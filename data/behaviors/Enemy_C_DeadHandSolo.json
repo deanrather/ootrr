@@ -1,0 +1,23 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_DeadHandSolo",
+  "base": "Enemy_DeadHand",
+  "changes": [
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "DisableIfInsideEnemyForbidArea",
+      "to": false
+    },
+    {
+      "op": "set",
+      "in": "file:AI/DeadHand.action.appear.module.ainb",
+      "node": {
+        "class": "ExecuteBlackboardSetBool",
+        "guid": "5abd788ee10822469e05d4543b65646d"
+      },
+      "value": "Bool",
+      "to": false
+    }
+  ]
+}

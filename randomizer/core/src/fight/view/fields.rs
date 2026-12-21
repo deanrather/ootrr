@@ -1,12 +1,20 @@
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
+
 use super::model::Fd;
-use crate::ainb::build::LINKED;
+use crate::ainb::build::{Slot as ASlot, LINKED};
 use crate::ainb::{Ainb, Input};
+use crate::difficulty::spawn::{BB_HEAD, BB_SIZES, BB_TYPES};
 use crate::fight::cards::{node_class, Card as Tc, Field, FieldSlot, Names, Tried, Type, Unit};
 use crate::json::Json as J;
 
-pub const WHY_ACTION: &str = "One setting for every use of this action, kept in his action file. This version cannot change it.";
-pub const WHY_NO_EFFECT: &str = "Tried in the game: he turned faster than this value, so it is not a limit.";
-pub const ANY_WAY: &str = "Any direction: he does not need to face Link.";
+pub const WHY_ACTION: &str = "Shared across every use of this action in the action root file (read-only in this version).";
+pub const WHY_NO_EFFECT: &str = "Tested in-game: this setting had no effect on turn speed.";
+pub const WHY_INSTANCE_PARAM: &str = "Set by map placement (IsInstanceParam); read-only.";
+pub const WHY_POINTER: &str = "Pointer / user-defined value; read-only.";
+pub const WHY_VEC3: &str = "Vector value; read-only in scalar editor.";
+pub const WHY_MULTI_FED: &str = "Read from several cards at once; read-only.";
+pub const WHY_AMBIGUOUS: &str = "Matches both a property and an input of the same name; read-only.";
+pub const ANY_WAY: &str = "Any direction (360° — does not need to face Link).";
 
 pub fn any_way(unit: &str, shown: f64) -> bool {
     unit == unit_text(Unit::Deg) && shown >= 180.0
@@ -88,6 +96,7 @@ pub fn unit_text(u: Unit) -> &'static str {
         Unit::Percent => "%",
         Unit::Ratio => "",
         Unit::Text => "",
+        Unit::None => "",
     }
 }
 
@@ -197,4 +206,405 @@ pub fn for_template(a: &Ainb, names: &Names, tc: &Tc, main: usize, nodes: &[usiz
         }
     }
     out
+}
+
+pub struct BbEntry {
+    pub bb_type: usize,
+    pub type_idx: usize,
+    pub key: String,
+    pub ty_name: &'static str,
+    pub value: J,
+    pub editable: bool,
+}
+
+fn u32_at(b: &[u8], o: usize) -> Option<u32> {
+    Some(u32::from_le_bytes([*b.get(o)?, *b.get(o + 1)?, *b.get(o + 2)?, *b.get(o + 3)?]))
+}
+
+fn i32_at(b: &[u8], o: usize) -> Option<i32> {
+    Some(i32::from_le_bytes([*b.get(o)?, *b.get(o + 1)?, *b.get(o + 2)?, *b.get(o + 3)?]))
+}
+
+fn f32_at(b: &[u8], o: usize) -> Option<f32> {
+    Some(f32::from_le_bytes([*b.get(o)?, *b.get(o + 1)?, *b.get(o + 2)?, *b.get(o + 3)?]))
+}
+
+fn vec3_json(b: &[u8], o: usize) -> Option<J> {
+    let x: f64 = f64::from(f32_at(b, o)?);
+    let y: f64 = f64::from(f32_at(b, o + 4)?);
+    let z: f64 = f64::from(f32_at(b, o + 8)?);
+    Some(J::Arr(vec![num(x), num(y), num(z)]))
+}
+
+pub fn bb_entries(a: &Ainb) -> Vec<BbEntry> {
+    let Some(head) = a.bb.get(..BB_HEAD) else {
+        return Vec::new();
+    };
+    let mut counts: [usize; BB_TYPES] = [0; BB_TYPES];
+    let mut total: usize = 0;
+    for t in 0..BB_TYPES {
+        counts[t] = u16::from_le_bytes([head[t * 8], head[t * 8 + 1]]) as usize;
+        total += counts[t];
+    }
+    let val_base: usize = BB_HEAD + total * 8;
+    let mut out: Vec<BbEntry> = Vec::new();
+    let mut row_idx: usize = 0;
+    let mut val_off: usize = 0;
+    for t in 0..BB_TYPES {
+        let sz: usize = BB_SIZES[t];
+        for idx in 0..counts[t] {
+            let Some(row) = a.bb.get(BB_HEAD + row_idx * 8..BB_HEAD + row_idx * 8 + 8) else {
+                return out;
+            };
+            let w: u32 = u32::from_le_bytes([row[0], row[1], row[2], row[3]]);
+            let key: String = a.s(w & 0x3f_ffff).to_string();
+            let off: usize = val_base + val_off;
+            let (ty_name, value, editable): (&'static str, J, bool) = if sz == 0 || off + sz > a.bb.len() {
+                ("ptr", J::Null, false)
+            } else {
+                match t {
+                    0 => ("str", u32_at(&a.bb, off).map_or(J::Null, |o| J::from(a.s(o))), true),
+                    1 => ("s32", i32_at(&a.bb, off).map_or(J::Null, |v| J::Int(i64::from(v))), true),
+                    2 => ("u32", u32_at(&a.bb, off).map_or(J::Null, |v| J::Int(i64::from(v))), false),
+                    3 => ("f32", f32_at(&a.bb, off).map_or(J::Null, |v| num(f64::from(v))), true),
+                    4 => ("bool", u32_at(&a.bb, off).map_or(J::Null, |v| J::Bool(v != 0)), true),
+                    5 => ("vec3", vec3_json(&a.bb, off).unwrap_or(J::Null), false),
+                    _ => ("ptr", J::Null, false),
+                }
+            };
+            out.push(BbEntry { bb_type: t, type_idx: idx, key, ty_name, value, editable });
+            row_idx += 1;
+            val_off += sz;
+        }
+    }
+    out
+}
+
+fn input_bb_type(k: usize) -> Option<usize> {
+    match k {
+        0 => Some(1),
+        1 => Some(4),
+        2 => Some(3),
+        3 => Some(0),
+        4 => Some(5),
+        5 => Some(6),
+        _ => None,
+    }
+}
+
+fn bb_key_for_input<'a>(bbs: &'a [BbEntry], k: usize, flags: u32) -> Option<&'a str> {
+    if flags & LINKED == 0 {
+        return None;
+    }
+    let bb_t: usize = input_bb_type(k)?;
+    let idx: usize = (flags & 0xffff) as usize;
+    bbs.iter().find(|e| e.bb_type == bb_t && e.type_idx == idx).map(|e| e.key.as_str())
+}
+
+fn slot_scalar(a: &Ainb, s: &ASlot) -> Option<J> {
+    match s.k {
+        0 => i32_at(&s.val, 0).map(|v| J::Int(i64::from(v))),
+        1 => u32_at(&s.val, 0).map(|v| J::Bool(v != 0)),
+        2 => f32_at(&s.val, 0).map(|v| num(f64::from(v))),
+        3 => u32_at(&s.val, 0).map(|o| J::from(a.s(o))),
+        4 => vec3_json(&s.val, 0),
+        _ => None,
+    }
+}
+
+fn auto_label(a: &Ainb, el: usize, names: &Names, slot_name: &str) -> (String, String) {
+    let class: String = node_class(a, el);
+    for q in names.questions_for(&class) {
+        if let Some(v) = q.values.iter().find(|v| v.key == slot_name) {
+            return (v.name.clone(), v.unit.clone());
+        }
+    }
+    (human(slot_name), String::new())
+}
+
+fn covered(already: &[Fd], el: usize, name: &str) -> bool {
+    already.iter().any(|f| f.key == name || f.set.as_ref().is_some_and(|(n, v)| *n == el && v == name))
+}
+
+fn blank_fd(key: &str, name: String, unit: String, value: J) -> Fd {
+    Fd {
+        key: key.to_string(),
+        name,
+        unit,
+        value,
+        choices: Vec::new(),
+        fixed: None,
+        read_only: None,
+        not_tried: true,
+        tried: "no".to_string(),
+        set: None,
+        note: None,
+        scale: 1.0,
+    }
+}
+
+pub fn auto_fields(a: &Ainb, el: usize, names: &Names, already: &[Fd], instance_keys: &BS<String>) -> Vec<Fd> {
+    if el >= a.els.len() {
+        return Vec::new();
+    }
+    let [props, ins, _]: [Vec<ASlot>; 3] = a.slots(el);
+    let bbs: Vec<BbEntry> = bb_entries(a);
+    let mut scalar_counts: BM<&str, usize> = BM::new();
+    for s in props.iter().chain(ins.iter()) {
+        if s.k < 4 {
+            *scalar_counts.entry(s.name).or_insert(0) += 1;
+        }
+    }
+    let mut seen: BS<String> = BS::new();
+    let mut out: Vec<Fd> = Vec::new();
+    for p in &props {
+        if covered(already, el, p.name) || !seen.insert(p.name.to_string()) {
+            continue;
+        }
+        let (label, unit): (String, String) = auto_label(a, el, names, p.name);
+        if p.k >= 4 {
+            let mut d: Fd = blank_fd(p.name, label, unit, slot_scalar(a, p).unwrap_or(J::Null));
+            d.read_only = Some(if p.k == 4 { WHY_VEC3 } else { WHY_POINTER }.to_string());
+            out.push(d);
+            continue;
+        }
+        let Some(v) = slot_scalar(a, p) else {
+            continue;
+        };
+        let mut d: Fd = blank_fd(p.name, label, unit, v);
+        if scalar_counts.get(p.name).copied().unwrap_or(0) > 1 {
+            d.read_only = Some(WHY_AMBIGUOUS.to_string());
+        } else {
+            d.set = Some((el, p.name.to_string()));
+        }
+        out.push(d);
+    }
+    for x in &ins {
+        if covered(already, el, x.name) || !seen.insert(x.name.to_string()) {
+            continue;
+        }
+        let (label, unit): (String, String) = auto_label(a, el, names, x.name);
+        if x.k >= 4 {
+            let mut d: Fd = blank_fd(x.name, label, unit, if x.src < 0 && x.flags & LINKED == 0 { slot_scalar(a, x).unwrap_or(J::Null) } else { J::Null });
+            d.read_only = Some(if x.k == 4 { WHY_VEC3 } else { WHY_POINTER }.to_string());
+            out.push(d);
+            continue;
+        }
+        if x.src >= 0 && (x.src as usize) < a.els.len() {
+            let mut d: Fd = blank_fd(x.name, label, unit, J::Null);
+            d.read_only = Some(format!("Another card feeds this value: {}.", feeder(a, names, x.src as usize)));
+            out.push(d);
+            continue;
+        }
+        if x.src <= -100 {
+            let mut d: Fd = blank_fd(x.name, label, unit, J::Null);
+            d.read_only = Some(WHY_MULTI_FED.to_string());
+            out.push(d);
+            continue;
+        }
+        if x.flags & LINKED != 0 {
+            let bb_key: Option<&str> = bb_key_for_input(&bbs, x.k, x.flags);
+            let mut d: Fd = blank_fd(x.name, label, unit, J::Null);
+            if bb_key.is_some_and(|k| instance_keys.contains(k)) {
+                d.read_only = Some(WHY_INSTANCE_PARAM.to_string());
+            } else if scalar_counts.get(x.name).copied().unwrap_or(0) > 1 {
+                d.read_only = Some(WHY_AMBIGUOUS.to_string());
+            } else {
+                d.fixed = Some("The game reads it from his own file. Setting it here makes it a fixed value.".to_string());
+                d.set = Some((el, x.name.to_string()));
+            }
+            out.push(d);
+            continue;
+        }
+        let Some(v) = slot_scalar(a, x) else {
+            continue;
+        };
+        let mut d: Fd = blank_fd(x.name, label, unit, v);
+        if scalar_counts.get(x.name).copied().unwrap_or(0) > 1 {
+            d.read_only = Some(WHY_AMBIGUOUS.to_string());
+        } else {
+            d.set = Some((el, x.name.to_string()));
+        }
+        out.push(d);
+    }
+    out
+}
+
+pub fn action_root_fields(a: &Ainb, row_name: &str) -> Vec<Fd> {
+    let el: usize = match a.cmd_root(row_name) {
+        Some(i) => i,
+        None => {
+            let hits: Vec<usize> = a.find_els(row_name);
+            match hits.as_slice() {
+                [one] => *one,
+                _ => return Vec::new(),
+            }
+        }
+    };
+    let [props, ins, _]: [Vec<ASlot>; 3] = a.slots(el);
+    let mut seen: BS<String> = BS::new();
+    let mut out: Vec<Fd> = Vec::new();
+    for p in &props {
+        if !seen.insert(p.name.to_string()) {
+            continue;
+        }
+        if p.k >= 4 {
+            let mut d: Fd = blank_fd(p.name, human(p.name), String::new(), slot_scalar(a, p).unwrap_or(J::Null));
+            d.read_only = Some(if p.k == 4 { WHY_VEC3 } else { WHY_POINTER }.to_string());
+            out.push(d);
+            continue;
+        }
+        let Some(v) = slot_scalar(a, p) else {
+            continue;
+        };
+        let mut d: Fd = blank_fd(p.name, human(p.name), String::new(), v);
+        if p.name == "RotateAngularSpeedRad" {
+            d.not_tried = false;
+            d.tried = "no effect".to_string();
+            d.read_only = Some(WHY_NO_EFFECT.to_string());
+        } else {
+            d.set = Some((el, p.name.to_string()));
+        }
+        out.push(d);
+    }
+    for x in &ins {
+        if !seen.insert(x.name.to_string()) {
+            continue;
+        }
+        if x.k >= 4 {
+            let mut d: Fd = blank_fd(x.name, human(x.name), String::new(), J::Null);
+            d.read_only = Some(if x.k == 4 { WHY_VEC3 } else { WHY_POINTER }.to_string());
+            out.push(d);
+            continue;
+        }
+        if (x.src >= 0 && (x.src as usize) < a.els.len()) || x.src <= -100 {
+            let mut d: Fd = blank_fd(x.name, human(x.name), String::new(), J::Null);
+            d.read_only = Some(WHY_MULTI_FED.to_string());
+            out.push(d);
+            continue;
+        }
+        let mut d: Fd = if x.flags & LINKED != 0 {
+            let mut fd: Fd = blank_fd(x.name, human(x.name), String::new(), J::Null);
+            fd.fixed = Some("The game reads it from his own file. Setting it here makes it a fixed value.".to_string());
+            fd
+        } else {
+            let Some(v) = slot_scalar(a, x) else {
+                continue;
+            };
+            blank_fd(x.name, human(x.name), String::new(), v)
+        };
+        if x.name == "RotateAngularSpeedRad" {
+            d.not_tried = false;
+            d.tried = "no effect".to_string();
+            d.read_only = Some(WHY_NO_EFFECT.to_string());
+        } else {
+            d.set = Some((el, x.name.to_string()));
+        }
+        out.push(d);
+    }
+    out
+}
+
+pub fn action_root_rows(a: &Ainb) -> Vec<(String, Vec<Fd>)> {
+    let mut out: Vec<(String, Vec<Fd>)> = Vec::new();
+    let mut o: usize = 0;
+    while o + 0x18 <= a.cmds.len() {
+        if let Some(off) = u32_at(&a.cmds, o) {
+            let name: String = a.s(off).to_string();
+            let fs: Vec<Fd> = action_root_fields(a, &name);
+            out.push((name, fs));
+        }
+        o += 0x18;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf as PB;
+
+    use super::*;
+    use crate::custom_enemies::pack as pk;
+    use crate::romfs::Romfs;
+    use crate::sarc::{self, Entry};
+
+    fn game() -> Option<Romfs> {
+        let p: PB = ootrr_game::test_romfs::path();
+        if !p.join("Pack").is_dir() {
+            eprintln!("skipped: no game folder at {}, set OOTRR_ROMFS and OOTRR_TESTS=all", p.display());
+            return None;
+        }
+        Some(Romfs::open(&p).unwrap())
+    }
+
+    fn graph_in(es: &[Entry], name: &str) -> Ainb {
+        let e: &Entry = es.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("no {name}"));
+        Ainb::parse(&e.data).unwrap()
+    }
+
+    #[test]
+    fn feat_auto_fields_exposes_scalars_and_locks_pointers_fed_and_instance_params() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Moblin_Club")).unwrap()).unwrap();
+        let names: Names = Names::load().unwrap();
+        let fight: Ainb = graph_in(&es, "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb");
+        let empty: BS<String> = BS::new();
+        let fs: Vec<Fd> = auto_fields(&fight, 5, &names, &[], &empty);
+        let reach: &Fd = fs.iter().find(|f| f.key == "ConsiderWeaponRange").expect("ConsiderWeaponRange exposed");
+        assert!(reach.set.is_some());
+        assert!(reach.read_only.is_none());
+        assert!(reach.not_tried);
+        assert_eq!(reach.tried, "no");
+        let val_in: &Fd = fs.iter().find(|f| f.key == "Distance").expect("fed Distance exposed as read-only");
+        assert!(val_in.set.is_none());
+        assert!(val_in.read_only.as_deref().is_some_and(|s| s.starts_with("Another card feeds")));
+        let bbs: Vec<BbEntry> = bb_entries(&fight);
+        let range_bb: String = {
+            let g: usize = fight.find_in(5, 2, "Range").unwrap();
+            let x: Input = fight.input(2, g).unwrap();
+            bb_key_for_input(&bbs, 2, x.flags).unwrap().to_string()
+        };
+        let mut inst: BS<String> = BS::new();
+        inst.insert(range_bb);
+        let locked: Vec<Fd> = auto_fields(&fight, 5, &names, &[], &inst);
+        let range_f: &Fd = locked.iter().find(|f| f.key == "Range").expect("Range present");
+        assert_eq!(range_f.read_only.as_deref(), Some(WHY_INSTANCE_PARAM));
+        assert!(range_f.set.is_none());
+        let swing_name: String = es.iter().find(|e| e.name.to_ascii_lowercase().ends_with(".action.basicattack.module.ainb")).unwrap().name.clone();
+        let swing: Ainb = graph_in(&es, &swing_name);
+        let mut saw_ptr: bool = false;
+        for el in 0..swing.els.len() {
+            for f in auto_fields(&swing, el, &names, &[], &empty) {
+                if f.read_only.as_deref() == Some(WHY_POINTER) {
+                    assert!(f.set.is_none());
+                    saw_ptr = true;
+                }
+            }
+        }
+        assert!(saw_ptr, "expected at least one pointer slot emitted as read-only with set: None");
+    }
+
+    #[test]
+    fn feat_action_root_fields_exposes_editable_scalars_and_marks_no_effect() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Moblin_Club")).unwrap()).unwrap();
+        let ar: Ainb = graph_in(&es, "AI/Enemy_Moblin_Club.action.root.ainb");
+        let run_fs: Vec<Fd> = action_root_fields(&ar, "Run");
+        let speed: &Fd = run_fs.iter().find(|f| f.key == "SpeedMps").expect("Run.SpeedMps exposed");
+        assert!(speed.set.is_some());
+        assert!(speed.read_only.is_none());
+        assert!(speed.not_tried);
+        assert_eq!(speed.tried, "no");
+        let turn_fs: Vec<Fd> = action_root_fields(&ar, "Turn");
+        let ang: &Fd = turn_fs.iter().find(|f| f.key == "RotateAngularSpeedRad").expect("Turn.RotateAngularSpeedRad present");
+        assert_eq!(ang.tried, "no effect");
+        assert!(!ang.not_tried);
+        assert_eq!(ang.read_only.as_deref(), Some(WHY_NO_EFFECT));
+        assert!(ang.set.is_none());
+        let lerp: &Fd = turn_fs.iter().find(|f| f.key == "RotateLerpRatio").expect("Turn.RotateLerpRatio exposed");
+        assert!(lerp.set.is_some());
+        assert!(lerp.read_only.is_none());
+        let rows: Vec<(String, Vec<Fd>)> = action_root_rows(&ar);
+        assert!(rows.iter().any(|(r, fs)| r == "Run" && !fs.is_empty()));
+    }
 }

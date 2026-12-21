@@ -213,13 +213,13 @@ def insanity_errors(places, kinds, data_dir):
     return out
 
 
-SOULS = frozenset("""Anubis Armos Beamos Biri Bubble Dark_Link Dead_Hand Deku_Baba Dinolfos Dodongo Flare_Dancer Floormaster Freezard
-Gerudo Gohma_Larvae Guay Iron_Knuckle Keese Leever Like_Like Lizalfos Moblin Octorok Peahat Poe ReDead Shabom Shell_Blade
+SOULS = frozenset("""Anubis Armos Beamos Biri Bubble Dark_Link Dead_Hand Deku_Baba Dinolfos Dodongo False_Door Flare_Dancer Floormaster Flying_Pot Flying_Tile Freezard
+Gerudo Gohma_Larvae Guay Iron_Knuckle Keese Leever Like_Like Lizalfos Mad_Scrub Moblin Octorok Peahat Poe ReDead Shabom Shell_Blade
 Skull_Kid Skulltula Spike Stalchild Stalfos Stinger Tailpasaran Tektite Torch_Slug Wallmaster Wolfos""".split())
 
 
 def soul_errors(kinds, places=None):
-    """Enemy Souls: a soul is one of the 39; one can_kill family has one soul; a custom kind has its base's soul;
+    """Enemy Souls: a soul is one of the 43; one can_kill family has one soul; a custom kind has its base's soul;
     a placeable kind is not soul_exempt; soul_exempt (on a kind or a placement) says why."""
     out = []
     family = {}
@@ -285,7 +285,7 @@ def main():
     gates = docs.get("gates")
     if kinds is not None:
         for k, v in kinds.items():
-            if isinstance(v, dict) and v.get("base") and v["base"] not in kinds:
+            if isinstance(v, dict) and v.get("base") and v["base"] not in kinds and not (v.get("source") == "custom" and str(v["base"]).startswith("Obj_")):
                 errors.append("enemy_kinds.json %s: base %s is not a kind" % (k, v["base"]))
             body, need = (v.get("body"), v.get("needs")) if isinstance(v, dict) else (None, None)
             if isinstance(body, dict) and isinstance(need, dict):

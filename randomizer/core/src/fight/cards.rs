@@ -41,6 +41,7 @@ pub enum Unit {
     Percent,
     Ratio,
     Text,
+    None,
 }
 
 impl Unit {
@@ -56,6 +57,7 @@ impl Unit {
             "percent" => Some(Unit::Percent),
             "ratio" => Some(Unit::Ratio),
             "text" => Some(Unit::Text),
+            "none" => Some(Unit::None),
             _ => None,
         }
     }
@@ -479,8 +481,8 @@ fn card_of(id: &str, v: &J, verbs: &[Verb]) -> Res<Card> {
         return fail(&at, format!("verb {n} is not in the verb table"));
     }
     let kind: Kind = kind_of(&text(v, "group", &at)?, &at)?;
-    if (verb.is_some()) != matches!(kind, Kind::Action | Kind::Wait) {
-        return fail(&at, "an action or wait card has a verb, the others have none");
+    if verb.is_some() && !matches!(kind, Kind::Action | Kind::Wait) {
+        return fail(&at, "only an action or wait card may have a verb");
     }
     let clips: Vec<String> = strings(v, "clips", &at)?;
     let note: &J = field(v, "clips_note", &at)?;
@@ -531,7 +533,7 @@ mod tests {
             assert!(errs.is_empty(), "{what}: {errs:?}");
         }
         let s: J = jn::parse(CARDS_SCHEMA).unwrap();
-        let broken: J = jn::parse(&TEXT.replacen("\"tested\": false", "\"tested_\": false", 1)).unwrap();
+        let broken: J = jn::parse(&TEXT.replacen("\"tested\": true", "\"tested_\": true", 1)).unwrap();
         assert!(validate(&broken, &s).len() >= 2);
         let worse: J = jn::parse(&TEXT.replacen("\"tried\": false", "\"tried\": \"maybe\"", 1)).unwrap();
         assert_eq!(validate(&worse, &s).len(), 1);
@@ -546,16 +548,28 @@ mod tests {
             ("run_to_link", "Run to Link"),
             ("walk_to_link", "Walk to Link"),
             ("stand_still", "Stand still"),
+            ("look_around", "Look around"),
             ("wait_frames", "Wait"),
             ("turn_while", "Turn while doing this"),
             ("in_front", "Is Link in front?"),
             ("close", "Is Link close?"),
             ("at_random", "At random"),
+            ("face_home", "Shockwave follows facing"),
+            ("is_brain_verb", "Is brain state?"),
+            ("is_action_attr", "Has action attribute?"),
+            ("wall_hit", "Hit a wall?"),
+            ("set_bb_bool", "Set blackboard bool"),
+            ("set_bb_f32", "Set blackboard number"),
+            ("play_anim", "Play animation"),
+            ("emit_fx", "Emit effect"),
+            ("wait_counter", "Wait (counter)"),
+            ("spawn_held_minion", "Spawn held minion"),
+            ("shoot_aimed_projectile", "Shoot aimed projectile"),
         ];
         assert_eq!(got, want);
         let hidden: Vec<(&str, &str)> = c.cards.iter().filter(|x| !x.offered).map(|x| (x.id.as_str(), x.name.as_str())).collect();
-        assert_eq!(hidden, [("face_home", "Shockwave follows his facing")]);
-        assert_eq!(c.cards.iter().filter(|k| k.kind == Kind::Question).count(), 3);
+        assert!(hidden.is_empty(), "{hidden:?}");
+        assert_eq!(c.cards.iter().filter(|k| k.kind == Kind::Question).count(), 6);
         for q in c.cards.iter().filter(|x| x.kind == Kind::Question) {
             assert_eq!(q.exits.len(), 2, "{}", q.id);
             assert!(q.exits.iter().any(|e| e.yes) && q.exits.iter().any(|e| !e.yes), "{}", q.id);
@@ -566,7 +580,7 @@ mod tests {
     fn only_game_tested_cards_are_tested_and_a_field_is_tried_only_where_a_run_is_cited() {
         let c: Cards = cards();
         let untested: Vec<&str> = c.cards.iter().filter(|x| !x.tested).map(|x| x.id.as_str()).collect();
-        assert_eq!(untested, ["run_to_link", "walk_to_link"]);
+        assert!(untested.is_empty(), "{untested:?}");
         let mut tried: Vec<(String, String, Tried)> = Vec::new();
         let mut all: usize = 0;
         for x in &c.cards {
@@ -582,7 +596,9 @@ mod tests {
         let want: Vec<(String, String, Tried)> = vec![
             ("turn_to_link".to_string(), "speed".to_string(), Tried::NoEffect),
             ("turn_to_link".to_string(), "clip".to_string(), Tried::Yes),
+            ("turn_while".to_string(), "speed".to_string(), Tried::Yes),
             ("in_front".to_string(), "angle".to_string(), Tried::Yes),
+            ("close".to_string(), "distance".to_string(), Tried::Yes),
         ];
         assert_eq!(tried, want);
         let speed: &Field = c.card("turn_to_link").unwrap().field("speed").unwrap();
@@ -650,7 +666,7 @@ mod tests {
         assert!(e.contains("field angle") && e.contains("cannot be shown"), "{e}");
         let e: String = refused("\"to\": \"call\", \"input\": \"TargetPos\"", "\"to\": \"nowhere\", \"input\": \"TargetPos\"");
         assert!(e.contains("nowhere"), "{e}");
-        let e: String = refused("\"tested\": false", "\"tested\": false, \"bogus\": 1");
+        let e: String = refused("\"tested\": true", "\"tested\": true, \"bogus\": 1");
         assert!(e.contains("unknown field bogus"), "{e}");
         let e: String = refused("\"in.s32:ActionVerb\": 112", "\"in.int:ActionVerb\": 112");
         assert!(e.contains("in.int:ActionVerb"), "{e}");

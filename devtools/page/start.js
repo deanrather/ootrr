@@ -12,6 +12,7 @@ function applyLongshotGate(on, dataEdit) {
   for (const studio of [window.RecolorStudio, window.ScaleStudio]) {
     if (studio && typeof studio.gateChanged === "function") studio.gateChanged();
   }
+  if (typeof ftGateChanged === "function") ftGateChanged();
 }
 async function begin() {
   const info = await get("/api/info");

@@ -914,6 +914,14 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             crate::difficulty::backup::size(&mut rf, t)?;
         }
     }
+    if p.enemy_souls_mode.on() {
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            crate::difficulty::minions::size(&mut rf, t)?;
+        }
+    }
     if p.difficulty.encounters {
         if rst.is_none() {
             rst = Some(rsizetable::load(&mut rf)?);
@@ -1385,7 +1393,8 @@ mod tests {
         let mut timers = |class: &str| -> Vec<f32> {
             let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(crate::custom_enemies::likelike_storage::pack_of(class))).unwrap();
             let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
-            let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&crate::sarc::get(&es, crate::custom_enemies::likelike_storage::UTILITY_GRAPH).unwrap().data).unwrap();
+            let util_path: String = format!("AI/{class}.utility.root.ainb");
+            let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&crate::sarc::get(&es, &util_path).unwrap().data).unwrap();
             a.find_els(crate::difficulty::backup::TIMER).iter().filter_map(|&i| a.prop_f32(i, "RandomAddCountFrames").filter(|r| *r == crate::difficulty::backup::RANDOM_FRAMES).and_then(|_| a.prop_f32(i, "CountFrames"))).collect()
         };
         assert_eq!(timers(crate::custom_enemies::likelike_storage::BASE), vec![crate::difficulty::backup::FRAMES]);

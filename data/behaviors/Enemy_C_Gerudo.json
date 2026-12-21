@@ -1,0 +1,62 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_Gerudo",
+  "base": "Enemy_MiddleBoss_GerudoThief",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": false,
+        "force_system_range": false,
+        "system_range": 30.0,
+        "use_sight": true,
+        "use_intuition": true,
+        "discover_angle": 180.0,
+        "discover_range": 30.0,
+        "vert_close_min": -10.0,
+        "vert_close_max": 10.0,
+        "vert_max": 10.0,
+        "alert_enabled": false,
+        "sight_occlusion": true,
+        "track_offset_y": 1.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "home",
+      "card": "free_roam_home",
+      "values": {
+        "enable_out_room_home_pos": true,
+        "return_to_home": true,
+        "idle_brain_verb_name": "Wait",
+        "invalid_inaccessible": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "open_battle",
+      "card": "gerudo_open_battle",
+      "values": {
+        "disable_arrest_spin": true,
+        "arrest_bb_key": "IsRequestArrestEvent",
+        "blank_boss_events": "Arrest,Death",
+        "battle_presentation_ref": "Component/BattlePresentationParam/EnemyCommon.game__component__BattlePresentationParam.bgyml",
+        "use_private_death_table": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "rupee_drop",
+      "card": "custom_ground_drop",
+      "values": {
+        "drop_actor": "Obj_Rupee_Red",
+        "drop_count": 1,
+        "drop_probability": 100,
+        "bad_luck_rate": 1.0,
+        "drop_type_hash": 995674644
+      }
+    }
+  ]
+}

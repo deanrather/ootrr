@@ -19,13 +19,14 @@ pub const MANIFEST: &str = "ootrr/archipelago.json";
 pub const BUILT_BY: &str = "ootrr/built_by.txt";
 
 /// The Python sources of the world, as `tools/build_apworld.py` packs them.
-pub const SOURCES: [(&str, &str); 6] = [
+pub const SOURCES: [(&str, &str); 7] = [
     ("__init__.py", include_str!("../../../../archipelago/ootrr/__init__.py")),
     ("client.py", include_str!("../../../../archipelago/ootrr/client.py")),
     ("components.py", include_str!("../../../../archipelago/ootrr/components.py")),
     ("logic.py", include_str!("../../../../archipelago/ootrr/logic.py")),
     ("options.py", include_str!("../../../../archipelago/ootrr/options.py")),
     ("tables.py", include_str!("../../../../archipelago/ootrr/tables.py")),
+    ("toast.py", include_str!("../../../../archipelago/ootrr/toast.py")),
 ];
 const MANIFEST_SRC: &str = include_str!("../../../../archipelago/ootrr/archipelago.json");
 const LICENSE: &str = include_str!("../../../../LICENSE");

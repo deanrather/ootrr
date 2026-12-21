@@ -2,13 +2,20 @@ pub mod anchors;
 pub mod anubis;
 pub mod beamos;
 pub mod big_octo;
+pub mod bombchu_gibdo;
+pub mod bongo_hand;
 pub mod bubble;
 pub mod darklink;
+pub mod dead_hand;
+pub mod dev_pack;
 pub mod dodongo;
 pub mod flare_dancer;
 pub mod floormaster_mini;
 pub mod gerudo;
 pub mod guay;
+pub mod gossip_missile;
+pub mod kamikaze_keese;
+pub mod kit;
 pub mod knuckles;
 pub mod leevers;
 pub mod likelike_sign;
@@ -24,6 +31,7 @@ pub mod skin;
 pub mod skull_kid;
 pub mod stalchild;
 pub mod tektites;
+pub mod titan_tektite;
 pub mod volvagia;
 pub mod volvagia_die;
 pub mod wallmaster;
@@ -70,12 +78,13 @@ fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&s
     tektites::write(rf, pk, rst, &tektites::classes(placed))
 }
 
-pub const FAMILIES: [Family; 20] = [
+pub const FAMILIES: [Family; 26] = [
     Family { name: "leevers", base_of: leevers::base_of, sources: || vec![pack::pack_of(leevers::BASE), pack::pack_of(leevers::GIANT_BASE), leevers::GLOBAL.to_string()], scan: Scan::Leevers, write: Write::Placed(leevers::write) },
     Family { name: "tektites", base_of: tektites::base_of, sources: || pairs(&tektites::PAIRS), scan: Scan::Seen(tektites::placed), write: Write::Placed(write_tektites) },
     Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Placed(knuckles::write) },
     Family { name: "gerudo", base_of: gerudo::base_of, sources: gerudo::sources, scan: Scan::Seen(gerudo::placed), write: Write::Placed(gerudo::write) },
     Family { name: "darklink", base_of: darklink::base_of, sources: darklink::sources, scan: Scan::Seen(darklink::placed), write: Write::Placed(darklink::write) },
+    Family { name: "dead_hand", base_of: dead_hand::base_of, sources: || packs(&[dead_hand::BASE, dead_hand::HAND_BASE]), scan: Scan::Seen(dead_hand::placed), write: Write::Placed(dead_hand::write) },
     Family { name: "anubis", base_of: anubis::base_of, sources: || packs(&[anubis::BASE]), scan: Scan::Seen(anubis::placed), write: Write::Placed(anubis::write) },
     Family { name: "bubble", base_of: bubble::base_of, sources: || pairs(&bubble::PAIRS), scan: Scan::Seen(bubble::placed), write: Write::Placed(bubble::write) },
     Family { name: "moblin_club", base_of: moblin_club::base_of, sources: || packs(&[moblin_club::BASE]), scan: Scan::Seen(moblin_club::placed), write: Write::Placed(moblin_club::write) },
@@ -103,6 +112,11 @@ pub const FAMILIES: [Family; 20] = [
         write: Write::Encounter(floormaster_mini::write),
     },
     Family { name: "dodongo", base_of: dodongo::base_of, sources: dodongo::sources, scan: Scan::Seen(dodongo::placed), write: Write::Placed(dodongo::write) },
+    Family { name: "titan_tektite", base_of: titan_tektite::base_of, sources: || packs(&[titan_tektite::BASE]), scan: Scan::Seen(titan_tektite::placed), write: Write::Placed(titan_tektite::write) },
+    Family { name: "bombchu_gibdo", base_of: bombchu_gibdo::base_of, sources: || packs(&[bombchu_gibdo::BASE]), scan: Scan::Seen(bombchu_gibdo::placed), write: Write::Placed(bombchu_gibdo::write) },
+    Family { name: "kamikaze_keese", base_of: kamikaze_keese::base_of, sources: kamikaze_keese::sources, scan: Scan::Seen(kamikaze_keese::placed), write: Write::Placed(kamikaze_keese::write) },
+    Family { name: "bongo_hand", base_of: bongo_hand::base_of, sources: bongo_hand::sources, scan: Scan::Seen(bongo_hand::placed), write: Write::Placed(bongo_hand::write) },
+    Family { name: "gossip_missile", base_of: gossip_missile::base_of, sources: gossip_missile::sources, scan: Scan::Seen(gossip_missile::placed), write: Write::Placed(gossip_missile::write) },
 ];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
@@ -193,12 +207,13 @@ mod tests {
     #[test]
     fn the_families_are_listed_once_each_in_the_order_they_are_written() {
         let names: Vec<&str> = FAMILIES.iter().map(|f| f.name).collect();
-        let want: [&str; 20] = [
+        let want: [&str; 26] = [
             "leevers",
             "tektites",
             "knuckles",
             "gerudo",
             "darklink",
+            "dead_hand",
             "anubis",
             "bubble",
             "moblin_club",
@@ -214,6 +229,11 @@ mod tests {
             "beamos",
             "floormaster_mini",
             "dodongo",
+            "titan_tektite",
+            "bombchu_gibdo",
+            "kamikaze_keese",
+            "bongo_hand",
+            "gossip_missile",
         ];
         assert_eq!(names, want);
         let late: Vec<&str> = FAMILIES.iter().filter(|f| matches!(f.write, Write::Encounter(_))).map(|f| f.name).collect();

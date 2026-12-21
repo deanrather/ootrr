@@ -35,6 +35,7 @@ const BARRIER_STYLE: &str = "enemy_barrier_";
 const COUNTER_KIND: &str = "Obj_EnemyCounter_A_";
 pub const RANK_MIN: u8 = 1;
 pub const RANK_MAX: u8 = 10;
+const SPAWNED_SOULS: [(&str, &str); 1] = [("BigOcto", "Shabom")];
 const VOID_REACH: f64 = 3.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -278,18 +279,21 @@ pub struct Kind {
     pub perches: bool,
 }
 
+fn in_groups(raw: &str) -> bool {
+    SOULS.iter().any(|(k, _, _)| *k != OTHER_SOUL && k.eq_ignore_ascii_case(raw))
+}
+
 impl Kind {
     pub fn filter_key(&self) -> &str {
-        let raw: &str = self.soul.as_deref().unwrap_or(&self.family);
-        if SOULS.iter().any(|(k, _, _)| *k != OTHER_SOUL && k.eq_ignore_ascii_case(raw)) {
-            raw
-        } else {
-            OTHER_SOUL
-        }
+        [self.soul.as_deref(), Some(self.family.as_str())].into_iter().flatten().find(|r| in_groups(r)).unwrap_or(OTHER_SOUL)
     }
 
     pub fn is_miniboss(&self) -> bool {
         self.kind_type == KindType::Miniboss
+    }
+
+    pub fn spawned_soul(&self) -> Option<&'static str> {
+        SPAWNED_SOULS.iter().find(|x| x.0 == self.family).map(|x| x.1)
     }
 }
 
@@ -665,7 +669,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         kind_type: must(j, w, "type", word(KIND_TYPES), "ordinary, miniboss, boss, mimic or other")?,
         base: maybe(j, w, "base", text, "text")?,
         family: must(j, w, "family", text, "text")?,
-        soul: maybe(j, w, "soul", |v: &J| text(v).filter(|s| SOULS.iter().any(|(k, _, _)| *k != OTHER_SOUL && k.eq_ignore_ascii_case(s))), "a known enemy soul or null")?,
+        soul: maybe(j, w, "soul", |v: &J| text(v).filter(|s| in_groups(s) || crate::enemy_souls::souls::of_suffix(s).is_some_and(|b| crate::enemy_souls::souls::SOULS.contains(b))), "a known enemy soul or null")?,
         can_kill: maybe(j, w, "can_kill", text, "text")?,
         dies_by: dies(j, w)?,
         dies_by_combo: if j.get("dies_by_combo").is_some() { must(j, w, "dies_by_combo", combos, "a list of pairs of two different weapon names")? } else { Vec::new() },
@@ -1445,8 +1449,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1091, 324));
-        assert_eq!(ranked, 150);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (369, 1090, 323));
+        assert_eq!(ranked, 158);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -1574,7 +1578,7 @@ mod tests {
     fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
         let d: &Data = data().unwrap();
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
-        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
+        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_C_TitanTektite", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
         for k in d.kinds.values() {
             assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen") || n.contains("on the user's order")), "{}", k.id);
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
@@ -1712,15 +1716,16 @@ mod tests {
     }
 
     #[test]
-    fn the_distinct_souls_of_the_kinds_not_exempt_are_the_39_of_the_spec() {
-        const SOULS: [&str; 39] = [
-            "Anubis", "Armos", "Beamos", "Biri", "Bubble", "Dark_Link", "Dead_Hand", "Deku_Baba", "Dinolfos", "Dodongo", "Flare_Dancer", "Floormaster", "Freezard", "Gerudo", "Gohma_Larvae", "Guay", "Iron_Knuckle", "Keese", "Leever", "Like_Like", "Lizalfos", "Moblin", "Octorok", "Peahat", "Poe", "ReDead", "Shabom", "Shell_Blade", "Skull_Kid", "Skulltula", "Spike", "Stalchild", "Stalfos", "Stinger", "Tailpasaran", "Tektite", "Torch_Slug", "Wallmaster", "Wolfos",
+    fn the_distinct_souls_of_the_kinds_not_exempt_are_the_43_of_the_spec() {
+        const SOULS: [&str; 43] = [
+            "Anubis", "Armos", "Beamos", "Biri", "Bubble", "Dark_Link", "Dead_Hand", "Deku_Baba", "Dinolfos", "Dodongo", "False_Door", "Flare_Dancer", "Floormaster", "Flying_Pot", "Flying_Tile", "Freezard", "Gerudo", "Gohma_Larvae", "Guay", "Iron_Knuckle", "Keese", "Leever", "Like_Like", "Lizalfos", "Mad_Scrub", "Moblin", "Octorok", "Peahat", "Poe", "ReDead", "Shabom", "Shell_Blade", "Skull_Kid", "Skulltula", "Spike", "Stalchild", "Stalfos", "Stinger", "Tailpasaran", "Tektite", "Torch_Slug", "Wallmaster", "Wolfos",
         ];
         let d: &Data = data().unwrap();
         let got: std::collections::BTreeSet<&str> = d.kinds.values().filter(|k| !k.soul_exempt).filter_map(|k| k.soul.as_deref()).collect();
         let want: std::collections::BTreeSet<&str> = SOULS.iter().copied().collect();
         assert_eq!(got, want);
-        assert_eq!(got.len(), 39);
+        assert_eq!(got.len(), 43);
+        assert_eq!(d.kind("Enemy_Scrub_Mad").map(|k| (k.soul.as_deref(), k.filter_key())), Some((Some("Mad_Scrub"), "Scrub")));
         assert!(d.kinds.values().filter(|k| k.soul_exempt).all(|k| k.soul_exempt_reason.is_some()));
         assert!(d.placements.iter().filter(|p| p.soul_exempt).all(|p| p.soul_exempt_reason.is_some()));
         println!("SOUL_EXEMPT {} kinds, {} placements", d.kinds.values().filter(|k| k.soul_exempt).count(), d.placements.iter().filter(|p| p.soul_exempt).count());
@@ -1935,8 +1940,11 @@ mod tests {
         assert_eq!(d.kind("Enemy_DeadHand").map(|k| k.joint_count), Some(117));
         assert_eq!(d.kind("Enemy_Dekubaba").map(|k| k.joint_count), Some(78));
         for k in d.kinds.values().filter(|k| k.id.starts_with("Enemy_C_")) {
-            let b: &Kind = k.base.as_deref().and_then(|b| d.kind(b)).unwrap();
-            assert_eq!(k.joint_count, b.joint_count, "{}", k.id);
+            let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)) else {
+                continue;
+            };
+            let want: u32 = if k.id == "Enemy_C_DeadHandSolo" { 45 } else { b.joint_count };
+            assert_eq!(k.joint_count, want, "{}", k.id);
         }
         let e: String = Data::parse(&one_kind("true").replace(r#""joint_count": 0, "#, ""), "[]", "{}").unwrap_err().to_string();
         assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field joint_count is missing"), "{e}");
@@ -2072,7 +2080,7 @@ mod tests {
         const WAYS: [&str; 11] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrows"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 360);
+        assert_eq!(all.len(), 368);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));

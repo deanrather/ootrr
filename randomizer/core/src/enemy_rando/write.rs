@@ -8,7 +8,7 @@ use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
 use crate::enemy_rando::door_locks as dl;
-use crate::custom_enemies::{self as cp, beamos as bm, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk, volvagia as vg, wallmaster as wm};
+use crate::custom_enemies::{self as cp, beamos as bm, dead_hand as dh, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk, volvagia as vg, wallmaster as wm};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
@@ -47,12 +47,21 @@ pub const BARE: &[&str] = &[
     "Enemy_C_PoeFlat",
     "Enemy_C_PoeSharp",
     "Enemy_C_PoeBig",
+    "Enemy_C_DeadHandSolo",
+    "Enemy_C_DeadHandHand",
 ];
 pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
 pub const MAX_BANC_ACTORS: usize = 4_600;
 
+fn has_dead_hand_hands(kind: &str) -> bool {
+    kind == enc::HAND || kind == dh::MOB_CLASS
+}
+
 pub fn spawn_slots(kind: &str) -> usize {
+    if kind == dh::CLASS || kind == dh::HAND_CLASS {
+        return 1;
+    }
     match crate::custom_enemies::origin(kind) {
         "Enemy_DeadHand" => 5,
         "Enemy_Peahat" | "Enemy_Peahat_AircraftCarrier" | "Enemy_Bari" | "Enemy_Leever_Big" | "Enemy_Floormaster" | "Enemy_Floormaster_Truth" => 4,
@@ -630,6 +639,7 @@ fn dead_hand_body(body: &mut Nd, rm: Option<i32>) {
 }
 
 fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i32>, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (Vec<Nd>, Vec<u64>) {
+    let hand_kind: &str = if gy(body) == dh::MOB_CLASS { dh::MOB_HAND_CLASS } else { enc::FINGERS };
     dead_hand_body(body, rm);
     let pres: Option<Nd> = body.get("Presence").cloned();
     let ring: am::Frame = am::Frame { at, yaw };
@@ -643,7 +653,7 @@ fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i
     let mut ids: Vec<u64> = Vec::new();
     for (off, face, (k, v)) in spots {
         let hh: u64 = fresh(seen, rng);
-        let mut h: Nd = am::actor(enc::FINGERS, hh, ring.point(off), am::euler(0.0, ring.turn(face)));
+        let mut h: Nd = am::actor(hand_kind, hh, ring.point(off), am::euler(0.0, ring.turn(face)));
         let mut hd: Vec<(String, Nd)> = vec![(k.to_string(), v)];
         if let Some(r) = rm {
             hd.push((ROOM.to_string(), Nd::I32(r)));
@@ -776,7 +786,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                     }
                     rails.entry(into).or_default().push(rail);
                 }
-                if origin(&p.to) == enc::HAND && p.from != enc::HAND {
+                if has_dead_hand_hands(&p.to) && p.from != enc::HAND {
                     let mut at: [f32; 3] = pos(&n).unwrap_or([0.0; 3]);
                     if !pointed && matches!(fate, Fate::Kept | Fate::Stayed) {
                         if let Some(drop) = ed::data()?.placement(&p.id).and_then(|pl| pl.spot.as_ref()).and_then(|sp| sp.floor_drop).filter(|&v| v > 0.0) {
@@ -805,7 +815,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                     }
                 }
                 let orig_pos: Option<[f32; 3]> = if p.from.starts_with("Enemy_IronKnuckle_") && p.from != p.to { pos(a) } else { None };
-                let hand_dsts: Vec<u64> = if p.from == enc::HAND && origin(&p.to) != enc::HAND { dead_hand_refs(a, p.hash) } else { Vec::new() };
+                let hand_dsts: Vec<u64> = if p.from == enc::HAND && p.to != enc::HAND { dead_hand_refs(a, p.hash) } else { Vec::new() };
                 *a = n;
                 if let Some(kp) = orig_pos {
                     swapped_knuckles.push(kp);
@@ -955,7 +965,7 @@ fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, dele
     Ok(el)
 }
 
-fn dead_hand_refs(body: &Nd, bh: u64) -> Vec<u64> {
+pub fn dead_hand_refs(body: &Nd, bh: u64) -> Vec<u64> {
     let Some(links) = body.get("Links").and_then(|l| l.as_arr()) else {
         return Vec::new();
     };
@@ -990,7 +1000,7 @@ fn never_present() -> Nd {
 }
 
 fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
-    let bodies: Vec<u64> = picks.iter().filter(|p| origin(&p.to) == enc::HAND && p.from != enc::HAND).map(|p| p.hash).collect();
+    let bodies: Vec<u64> = picks.iter().filter(|p| has_dead_hand_hands(&p.to) && p.from != enc::HAND).map(|p| p.hash).collect();
     if bodies.is_empty() {
         return Ok(());
     }
@@ -1168,7 +1178,9 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
     let mut outs: Vec<Ot> = Vec::new();
     let has_ambush: bool = adds.iter().any(|a| a.behavior.as_deref() == Some("zora_ambush"));
     if has_ambush {
-        outs.extend(am::stage(rf, have)?);
+        let (o, ps): (Vec<Ot>, Vec<Put>) = am::stage(rf, have)?;
+        outs.extend(o);
+        puts.extend(ps);
     }
     let live: Vec<&Ad> = adds.iter().filter(|a| a.behavior.as_deref() != Some("zora_ambush")).collect();
     if live.is_empty() {
@@ -1223,7 +1235,7 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
                 slots += cost;
                 let at: [f32; 3] = [a.pos[0] as f32, a.pos[1] as f32, a.pos[2] as f32];
                 let yaw: f32 = a.rot_y as f32;
-                if origin(&a.kind) == enc::HAND {
+                if has_dead_hand_hands(&a.kind) {
                     let bh: u64 = fresh(&mut seen, &mut rng);
                     let rm: Option<i32> = a.room.map(|r| r as i32);
                     let mut body: Nd = am::actor(&a.kind, bh, at, [0.0; 3]);
@@ -3231,5 +3243,62 @@ mod tests {
         assert!(!notes_two[0].contains(';') && !notes_two[0].contains('\u{2014}'));
         let outs_plain: Vec<Ot> = write_extras(&mut rf, &filled_have, &[keese, dead_hand, scrub]).unwrap();
         assert_eq!(outs_plain.len(), outs_two.len());
+    }
+
+    #[test]
+    fn feat_dead_hand_solo_uses_one_spawn_slot_and_attaches_no_hands() {
+        assert_eq!(spawn_slots(dh::CLASS), 1);
+        assert_eq!(spawn_slots(enc::HAND), 5);
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d
+            .placements
+            .iter()
+            .find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.can_be_swapped && p.room.is_some() && p.kind != enc::HAND && !p.id.contains('/'))
+            .unwrap();
+        let pick: Pk = pick_of(&pl.id, dh::CLASS);
+        let w: Written = write_forced(&mut rf, &none, std::slice::from_ref(&pick), &[]).unwrap();
+        assert!(!w.outs.iter().any(|o| o.path.contains("Ootrr_DeadHand_")));
+        let mut found_body: bool = false;
+        for o in w.outs.iter().filter(|o| o.path.starts_with(BANC) && o.path.ends_with(EXT)) {
+            let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let acts: &[Nd] = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]);
+            assert!(!acts.iter().any(|a| gy(a) == enc::FINGERS));
+            if let Some(body) = acts.iter().find(|a| hof(a) == Some(pick.hash)) {
+                assert_eq!(gy(body), dh::CLASS);
+                assert!(dead_hand_refs(body, pick.hash).is_empty());
+                found_body = true;
+            }
+        }
+        assert!(found_body);
+    }
+
+    #[test]
+    fn feat_dead_hand_solo_extra_spawns_without_hands() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let solo: Ad = Ad {
+            id: "test/solo_dead_hand".to_string(),
+            map: "DeathMountainTrail".to_string(),
+            age: Age::Child,
+            room: None,
+            kind: dh::CLASS.to_string(),
+            pos: [0.0, 0.0, 0.0],
+            rot_y: 0.0,
+            scale: None,
+            behavior: None,
+        };
+        let outs: Vec<Ot> = write_extras(&mut rf, &none, &[solo]).unwrap();
+        let mut solo_count: usize = 0;
+        for o in outs.iter().filter(|o| o.path.starts_with(BANC) && o.path.ends_with(EXT)) {
+            let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let acts: &[Nd] = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]);
+            assert!(!acts.iter().any(|a| gy(a) == enc::FINGERS));
+            solo_count += acts.iter().filter(|a| gy(a) == dh::CLASS).count();
+        }
+        assert_eq!(solo_count, 1);
     }
 }

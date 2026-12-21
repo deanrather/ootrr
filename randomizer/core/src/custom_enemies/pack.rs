@@ -180,6 +180,32 @@ pub fn tags_as(who: &str, t: &mut Table, from: &str, class: &str) -> Res<()> {
     Ok(())
 }
 
+fn sync_model_info(info: &mut Byml, idx: usize, class: &str, es: &[Entry]) -> Res<()> {
+    let own: String = actor_file(class);
+    let Some(ae) = es.iter().find(|e| e.name == own) else { return Ok(()) };
+    let ay: Byml = Byml::parse(&ae.data)?;
+    let Some(mref) = ay.root.get("Components").and_then(|c| c.get("ModelInfoRef")).and_then(Node::as_str) else {
+        return Ok(());
+    };
+    let path: &str = mref.strip_prefix('?').unwrap_or(mref);
+    let Some(me) = es.iter().find(|e| e.name == path) else { return Ok(()) };
+    let my: Byml = Byml::parse(&me.data)?;
+    let proj: Option<String> = my.root.get("ModelProjectName").and_then(Node::as_str).map(|s| s.to_string());
+    let fmdb: Option<String> = my.root.get("FmdbName").and_then(Node::as_str).map(|s| s.to_string());
+    if proj.is_none() && fmdb.is_none() {
+        return Ok(());
+    }
+    let list: &mut Vec<Node> = info.root.as_arr_mut().ok_or(E::Format("custom enemy: ActorInfo is not an array"))?;
+    let row: &mut Node = list.get_mut(idx).ok_or(E::Format("custom enemy: ActorInfo row out of range"))?;
+    if let Some(p) = proj {
+        row.set("ModelProjectName", Node::Str(p));
+    }
+    if let Some(f) = fmdb {
+        row.set("FmdbName", Node::Str(f));
+    }
+    Ok(())
+}
+
 pub fn tags(t: &mut Table, from: &str, class: &str) -> Res<()> {
     tags_as("custom enemy", t, from, class)
 }
@@ -214,6 +240,73 @@ impl Tables {
     }
 }
 
+pub fn stage_one(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    class: &str,
+    from: &str,
+    build: impl FnOnce(&[Entry], &str, &str) -> Res<Vec<Entry>>,
+) -> Res<Made> {
+    let mut m: Made = Made::default();
+    let mut t: Tables = Tables::load(rf, have)?;
+    stage_entry(rf, have, rst, &mut m, &mut t, class, from, build)?;
+    t.outs(&mut m.outs)?;
+    Ok(m)
+}
+
+fn stage_entry(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    m: &mut Made,
+    t: &mut Tables,
+    class: &str,
+    from: &str,
+    build: impl FnOnce(&[Entry], &str, &str) -> Res<Vec<Entry>>,
+) -> Res<()> {
+    stage_entry_with_peers(rf, have, rst, m, t, class, from, &[], build)
+}
+
+pub fn stage_entry_with_peers(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    m: &mut Made,
+    t: &mut Tables,
+    class: &str,
+    from: &str,
+    extra_peers: &[(String, usize)],
+    build: impl FnOnce(&[Entry], &str, &str) -> Res<Vec<Entry>>,
+) -> Res<()> {
+    if rf.has(&pack_of(class))? {
+        return Err(E::Msg(format!("custom enemy: the game already ships {class}")));
+    }
+    let bz: Vec<u8> = read_z(rf, have, &pack_of(from))?;
+    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let base: Vec<Entry> = sarc::parse(&braw)?;
+    let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
+    let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    near.extend_from_slice(extra_peers);
+    let es: Vec<Entry> = build(&base, from, class)?;
+    let raw: Vec<u8> = sarc::write(&es)?;
+    let own: String = actor_file(class);
+    m.sizes.push((own.clone(), file_size(rst, &near, &own, get(&es, &own)?.data.len())?));
+    for e in es.iter().filter(|e| e.name != own && !base.iter().any(|b| b.name == e.name)) {
+        match file_size(rst, &near, &e.name, e.data.len()) {
+            Ok(sz) => m.sizes.push((e.name.clone(), sz)),
+            Err(_) if rst.get(&e.name).is_some_and(|sz| sz as usize >= e.data.len()) => {}
+            Err(err) => return Err(err),
+        }
+    }
+    grown(m, rst, &es, &[&base]);
+    packed(m, class, &raw, pid)?;
+    let idx: usize = rows(&mut t.info, &mut t.game, from, class, braw.len(), raw.len())?;
+    sync_model_info(&mut t.info, idx, class, &es)?;
+    tags(&mut t.tag, from, class)?;
+    Ok(())
+}
+
 pub fn stage_with(
     rf: &mut Romfs,
     have: &dyn Fn(&str) -> Option<Vec<u8>>,
@@ -226,22 +319,7 @@ pub fn stage_with(
     let mut t: Tables = Tables::load(rf, have)?;
     for class in classes {
         let from: &str = base_of(class).ok_or_else(|| E::Msg(format!("custom enemy: {class} is not one of the clones")))?;
-        if rf.has(&pack_of(class))? {
-            return Err(E::Msg(format!("custom enemy: the game already ships {class}")));
-        }
-        let bz: Vec<u8> = read_z(rf, have, &pack_of(from))?;
-        let braw: Vec<u8> = rf.zs.decompress(&bz)?;
-        let base: Vec<Entry> = sarc::parse(&braw)?;
-        let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-        let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-        let es: Vec<Entry> = build(&base, from, class)?;
-        let raw: Vec<u8> = sarc::write(&es)?;
-        let own: String = actor_file(class);
-        m.sizes.push((own.clone(), file_size(rst, &near, &own, get(&es, &own)?.data.len())?));
-        grown(&mut m, rst, &es, &[&base]);
-        packed(&mut m, class, &raw, pid)?;
-        rows(&mut t.info, &mut t.game, from, class, braw.len(), raw.len())?;
-        tags(&mut t.tag, from, class)?;
+        stage_entry(rf, have, rst, &mut m, &mut t, class, from, &build)?;
     }
     t.outs(&mut m.outs)?;
     Ok(m)
@@ -263,16 +341,35 @@ pub fn packed(m: &mut Made, class: &str, raw: &[u8], pid: u32) -> Res<()> {
 }
 
 pub fn size_new(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, m: &mut Made, from: &str, class: &str, paths: &[&str]) -> Res<()> {
+    size_new_with_peers(rf, have, rst, m, from, class, &[], paths)
+}
+
+pub fn size_new_with_peers(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    m: &mut Made,
+    from: &str,
+    class: &str,
+    extra_peers: &[(String, usize)],
+    paths: &[&str],
+) -> Res<()> {
     let bz: Vec<u8> = read_z(rf, have, &pack_of(from))?;
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
-    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    near.extend_from_slice(extra_peers);
     let out_pack: &Out = m.outs.iter().find(|o| o.path == pack_of(class)).ok_or_else(|| E::Msg(format!("custom enemy: missing staged pack for {class}")))?;
     let raw: Vec<u8> = rf.zs.decompress(&out_pack.z)?;
     let es: Vec<Entry> = sarc::parse(&raw)?;
     for p in paths {
         let len: usize = get(&es, p)?.data.len();
-        m.sizes.push(((*p).to_string(), file_size(rst, &near, p, len)?));
+        let sz: u32 = file_size(rst, &near, p, len)?;
+        if let Some(slot) = m.sizes.iter_mut().find(|(k, _)| k == *p) {
+            slot.1 = sz;
+        } else {
+            m.sizes.push(((*p).to_string(), sz));
+        }
     }
     Ok(())
 }
@@ -323,6 +420,96 @@ mod tests {
     use super::*;
     use crate::pickup_pack::rows::tests::{row, table};
     use crate::pickup_pack::tag::{HEAD, TAIL};
+
+    fn test_romfs() -> Option<Romfs> {
+        let p: PB = std::env::var_os("OOTRR_ROMFS").map(PB::from)?;
+        if p.is_dir() { Some(Romfs::open(&p).unwrap()) } else { None }
+    }
+
+    #[test]
+    fn sync_model_info_updates_actor_info_row_when_model_ref_present() {
+        let mut info: Byml = Byml {
+            root: Node::Arr(vec![Node::Map(vec![
+                (ROW_ID.to_string(), Node::Str("Enemy_C_Test".to_string())),
+                ("ModelProjectName".to_string(), Node::Str("OldProj".to_string())),
+                ("FmdbName".to_string(), Node::Str("OldFmdb".to_string())),
+            ])]),
+            version: 7,
+            big: false,
+        };
+        let model_path: &str = "Component/ModelInfo/Enemy_C_Test.engine__component__ModelInfo.bgyml";
+        let actor_bytes: Vec<u8> = actor_param_with("Enemy_Tektite_Red", &[("ModelInfoRef", format!("?{model_path}"))]).unwrap();
+        let model_bytes: Vec<u8> = Byml {
+            root: Node::Map(vec![
+                ("ModelProjectName".to_string(), Node::Str("NewProj".to_string())),
+                ("FmdbName".to_string(), Node::Str("NewFmdb".to_string())),
+            ]),
+            version: 7,
+            big: false,
+        }
+        .write()
+        .unwrap();
+        let es: Vec<Entry> = vec![
+            Entry { name: actor_file("Enemy_C_Test"), data: actor_bytes },
+            Entry { name: model_path.to_string(), data: model_bytes },
+        ];
+        sync_model_info(&mut info, 0, "Enemy_C_Test", &es).unwrap();
+        let row: &Node = &info.root.as_arr().unwrap()[0];
+        assert_eq!(row.get("ModelProjectName").and_then(Node::as_str), Some("NewProj"));
+        assert_eq!(row.get("FmdbName").and_then(Node::as_str), Some("NewFmdb"));
+    }
+
+    #[test]
+    fn sync_model_info_leaves_row_unchanged_without_model_ref() {
+        let mut info: Byml = Byml {
+            root: Node::Arr(vec![Node::Map(vec![
+                (ROW_ID.to_string(), Node::Str("Enemy_C_Test".to_string())),
+                ("ModelProjectName".to_string(), Node::Str("OrigProj".to_string())),
+                ("FmdbName".to_string(), Node::Str("OrigFmdb".to_string())),
+            ])]),
+            version: 7,
+            big: false,
+        };
+        let es: Vec<Entry> = vec![Entry { name: actor_file("Enemy_C_Test"), data: actor_param("Enemy_Tektite_Red").unwrap() }];
+        sync_model_info(&mut info, 0, "Enemy_C_Test", &es).unwrap();
+        let row: &Node = &info.root.as_arr().unwrap()[0];
+        assert_eq!(row.get("ModelProjectName").and_then(Node::as_str), Some("OrigProj"));
+        assert_eq!(row.get("FmdbName").and_then(Node::as_str), Some("OrigFmdb"));
+    }
+
+    #[test]
+    fn stage_with_auto_sizes_new_subfiles_and_dedups_size_new() {
+        let Some(mut rf) = test_romfs() else { return };
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let base_of: Base = |c: &str| if c == "Enemy_C_PackUnitTest" { Some("Enemy_Tektite_Red") } else { None };
+        let perc_data: Vec<u8> = Byml { root: Node::Map(Vec::new()), version: 7, big: false }.write().unwrap();
+        let build: Build = |base: &[Entry], from: &str, class: &str| -> Res<Vec<Entry>> {
+            let mut es: Vec<Entry> = base.to_vec();
+            let perc: String = perception_file(class);
+            es.push(Entry { name: perc.clone(), data: Byml { root: Node::Map(Vec::new()), version: 7, big: false }.write()? });
+            es.push(Entry { name: actor_file(class), data: actor_param_with(from, &[("PerceptionReceiverParamRef", format!("?{perc}"))])? });
+            Ok(es)
+        };
+        let mut m: Made = stage_with(&mut rf, &none, &rst, &["Enemy_C_PackUnitTest"], base_of, build).unwrap();
+        let perc: String = perception_file("Enemy_C_PackUnitTest");
+        let braw: Vec<u8> = rf.read_zs(&pack_of("Enemy_Tektite_Red")).unwrap();
+        let base: Vec<Entry> = sarc::parse(&braw).unwrap();
+        let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+        let want: u32 = file_size(&rst, &near, &perc, perc_data.len()).unwrap();
+        assert_eq!(m.sizes.iter().find(|(k, _)| k == &perc).map(|(_, sz)| *sz), Some(want));
+        let before: usize = m.sizes.len();
+        size_new(&mut rf, &none, &rst, &mut m, "Enemy_Tektite_Red", "Enemy_C_PackUnitTest", &[&perc]).unwrap();
+        assert_eq!(m.sizes.len(), before);
+        assert_eq!(m.sizes.iter().find(|(k, _)| k == &perc).map(|(_, sz)| *sz), Some(want));
+        let bad_build: Build = |base: &[Entry], from: &str, class: &str| -> Res<Vec<Entry>> {
+            let mut es: Vec<Entry> = base.to_vec();
+            es.push(Entry { name: "Custom/UnknownExt.bin".to_string(), data: vec![0u8; 64] });
+            es.push(Entry { name: actor_file(class), data: actor_param(from)? });
+            Ok(es)
+        };
+        assert!(stage_with(&mut rf, &none, &rst, &["Enemy_C_PackUnitTest"], base_of, bad_build).is_err());
+    }
 
     fn none(_p: &str) -> Option<Vec<u8>> {
         None

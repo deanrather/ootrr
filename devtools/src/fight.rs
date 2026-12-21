@@ -1,9 +1,11 @@
+use std::collections::BTreeMap as BM;
 use std::fs;
 use std::io::ErrorKind as IK;
 use std::path::{Path as P, PathBuf as PB};
 use std::sync::MutexGuard as MG;
 
 use ootrr_core::custom_enemies::pack as pk;
+use ootrr_core::enemy_rando::data as ed;
 use ootrr_core::error::Res;
 use ootrr_core::fight::cards::{Cards as Cs, Names as Nm};
 use ootrr_core::fight::recipe::{self as rc, Recipe as Rp};
@@ -14,39 +16,227 @@ use ootrr_core::sarc::{self as sr, Entry as En};
 use ootrr_web::error::{Fail, Hr};
 
 pub const ENEMY: &str = "Enemy_C_MoblinClub";
+#[cfg(test)]
 pub const BASE: &str = "Enemy_Moblin_Club";
 
 pub type Out = (u16, Json);
 
-fn other() -> Fail {
-    Fail::bad(&format!("only {ENEMY} on {BASE} has a fight page"))
+pub struct Entry {
+    pub enemy: String,
+    pub base: String,
+    pub name: String,
+    pub has_recipe: bool,
 }
 
-pub fn ours(enemy: &str) -> Hr<()> {
-    if enemy == ENEMY { Ok(()) } else { Err(other()) }
+pub struct BaseEntry {
+    pub id: String,
+    pub name: String,
 }
 
+fn human_base(id: &str) -> String {
+    let stripped: &str = id.strip_prefix("Enemy_").unwrap_or(id);
+    let mut out: String = String::with_capacity(stripped.len() + 4);
+    let mut prev_lower: bool = false;
+    for ch in stripped.chars() {
+        if ch == '_' {
+            if !out.ends_with(' ') && !out.is_empty() {
+                out.push(' ');
+            }
+            prev_lower = false;
+        } else {
+            if prev_lower && ch.is_ascii_uppercase() {
+                out.push(' ');
+            }
+            out.push(ch);
+            prev_lower = ch.is_ascii_lowercase();
+        }
+    }
+    out
+}
+
+pub fn bases(game: Option<&P>) -> Vec<BaseEntry> {
+    let Some(g) = game else {
+        return Vec::new();
+    };
+    let Ok(rf) = Rf::open(g) else {
+        return Vec::new();
+    };
+    let Ok(files) = rf.list("Pack/Actor") else {
+        return Vec::new();
+    };
+    let kd: Option<&ed::Data> = ed::data().ok();
+    let mut out: Vec<BaseEntry> = Vec::new();
+    for path in files {
+        let file: &str = path.rsplit('/').next().unwrap_or(path.as_str());
+        let Some(id) = file.strip_suffix(".pack.zs") else {
+            continue;
+        };
+        if !id.starts_with("Enemy_") || id.starts_with("Enemy_C_") {
+            continue;
+        }
+        let name: String = kd
+            .and_then(|d| d.kinds.get(id))
+            .map(|k| k.name.clone())
+            .unwrap_or_else(|| human_base(id));
+        out.push(BaseEntry { id: id.to_string(), name });
+    }
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    out
+}
+
+fn dir_of(data: &P) -> PB {
+    data.join("behaviors")
+}
+
+pub(crate) fn file_of(data: &P, enemy: &str) -> PB {
+    dir_of(data).join(format!("{enemy}.json"))
+}
+
+pub fn all(data: Option<&P>) -> Vec<Entry> {
+    let mut map: BM<String, Entry> = BM::new();
+    let kd: Option<&ed::Data> = ed::data().ok();
+    if let Some(d) = kd {
+        for k in d.kinds.values() {
+            if k.source != ed::Source::Custom {
+                continue;
+            }
+            let Some(base) = k.base.as_deref().filter(|b| !b.is_empty()) else {
+                continue;
+            };
+            let has_recipe: bool = data.is_some_and(|dir| file_of(dir, &k.id).is_file());
+            map.insert(k.id.clone(), Entry { enemy: k.id.clone(), base: base.to_string(), name: k.name.clone(), has_recipe });
+        }
+    }
+    if let Some(dir) = data
+        && let Ok(rd) = fs::read_dir(dir_of(dir))
+    {
+        for e in rd.flatten() {
+            let p: PB = e.path();
+            if p.extension().and_then(|s| s.to_str()) != Some("json") {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(&p) else {
+                continue;
+            };
+            let Ok(r) = rc::parse(&text) else {
+                continue;
+            };
+            if let Some(cur) = map.get_mut(&r.enemy) {
+                cur.has_recipe = true;
+            } else {
+                let name: String = kd.and_then(|d| d.kinds.get(&r.base)).map(|k| k.name.clone()).unwrap_or_else(|| r.enemy.trim_start_matches("Enemy_C_").to_string());
+                map.insert(r.enemy.clone(), Entry { enemy: r.enemy, base: r.base, name, has_recipe: true });
+            }
+        }
+    }
+    let mut out: Vec<Entry> = map.into_values().collect();
+    out.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.enemy.cmp(&b.enemy)));
+    out
+}
+
+pub fn base_of(data: Option<&P>, enemy: &str) -> Option<String> {
+    all(data).into_iter().find(|e| e.enemy == enemy).map(|e| e.base)
+}
+
+pub fn name_of(enemy: &str) -> String {
+    all(None).into_iter().find(|e| e.enemy == enemy).map_or_else(|| "enemy".to_string(), |e| e.name)
+}
+
+pub fn list(game: Option<&P>, data: Option<&P>) -> Json {
+    let rows: Vec<Json> = all(data)
+        .into_iter()
+        .map(|e| Json::obj().with("enemy", Json::Str(e.enemy)).with("base", Json::Str(e.base)).with("name", Json::Str(e.name)).with("has_recipe", Json::Bool(e.has_recipe)))
+        .collect();
+    let base_rows: Vec<Json> = bases(game)
+        .into_iter()
+        .map(|b| Json::obj().with("id", Json::Str(b.id)).with("name", Json::Str(b.name)))
+        .collect();
+    Json::obj().with("enemies", Json::Arr(rows)).with("bases", Json::Arr(base_rows))
+}
+
+fn valid_custom_id(enemy: &str) -> bool {
+    let Some(rest) = enemy.strip_prefix("Enemy_C_") else {
+        return false;
+    };
+    (9..=64).contains(&enemy.len()) && !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn valid_base_id(base: &str) -> bool {
+    let Some(rest) = base.strip_prefix("Enemy_") else {
+        return false;
+    };
+    !base.starts_with("Enemy_C_") && !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+pub fn create(game: Option<&P>, data: Option<&P>, enemy: &str, base: &str) -> Hr<Out> {
+    if !valid_custom_id(enemy) {
+        return Err(Fail::bad("custom enemy id must start with Enemy_C_, be 9-64 characters, and use only letters, digits, or underscores"));
+    }
+    if !valid_base_id(base) {
+        return Err(Fail::bad("base must be a vanilla Enemy_* actor id"));
+    }
+    let d: &P = need(data)?;
+    let g: &P = game.ok_or_else(|| Fail::new(409, "the behavior page reads the game from one folder or package: open it without an update"))?;
+    let rf: Rf = Rf::open(g)?;
+    if !rf.has(&pk::pack_of(base))? {
+        return Err(Fail::bad(&format!("vanilla base enemy {base} was not found in the game")));
+    }
+    let p: PB = file_of(d, enemy);
+    {
+        let _g: MG<'static, ()> = crate::data_lock::hold();
+        if p.exists() || base_of(Some(d), enemy).is_some() {
+            return Err(Fail::new(409, &format!("{enemy} already exists")));
+        }
+        let r: Rp = Rp { format: rc::FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+        let fail = |e: String| Fail::new(500, &format!("{} was not created: {e}", p.display()));
+        fs::create_dir_all(dir_of(d)).map_err(|e| fail(e.to_string()))?;
+        crate::logic_win::write_atomic(&p, &rc::write(&r)).map_err(|e| fail(e.to_string()))?;
+    }
+    let (st, a): Out = view(Some(g), Some(d), enemy)?;
+    Ok((st, a.with("ok", Json::Bool(true)).with("enemy", Json::Str(enemy.to_string())).with("base", Json::Str(base.to_string()))))
+}
+
+fn other(enemy: &str) -> Fail {
+    Fail::bad(&format!("{enemy} is not a known custom enemy"))
+}
+
+pub fn ours(data: Option<&P>, enemy: &str) -> Hr<String> {
+    base_of(data, enemy).ok_or_else(|| other(enemy))
+}
+
+#[cfg(test)]
 pub(crate) fn file(data: &P) -> PB {
-    data.join("fights").join(format!("{ENEMY}.json"))
+    file_of(data, ENEMY)
+}
+
+fn empty_recipe(enemy: &str, base: &str) -> Json {
+    Json::obj()
+        .with("format", Json::Int(i64::from(rc::FORMAT_V2)))
+        .with("enemy", Json::Str(enemy.to_string()))
+        .with("base", Json::Str(base.to_string()))
+        .with("changes", Json::Arr(Vec::new()))
 }
 
 fn look(game: &P, r: &Rp) -> Res<Json> {
     let mut rf: Rf = Rf::open(game)?;
-    let pack: Vec<En> = sr::parse(&rf.read_zs(&pk::pack_of(BASE))?)?;
-    let asb: Vec<u8> = rf.read_zs(&format!("AS/{BASE}.root.asb.zs"))?;
+    let pack: Vec<En> = sr::parse(&rf.read_zs(&pk::pack_of(&r.base))?)?;
+    let asb_path: String = format!("AS/{}.root.asb.zs", r.base);
+    let asb: Option<Vec<u8>> = if rf.has(&asb_path)? { Some(rf.read_zs(&asb_path)?) } else { None };
     let (cs, nm): (Cs, Nm) = (Cs::load()?, Nm::load()?);
-    Ok(fv::view(&In { pack: &pack, recipe: r, cards: &cs, names: &nm, asb: Some(&asb) }, &mut rf))
+    Ok(fv::view(&In { pack: &pack, recipe: r, cards: &cs, names: &nm, asb: asb.as_deref() }, &mut rf))
 }
 
-fn checked(game: Option<&P>, rec: &Json) -> Hr<Result<(Rp, Json), Json>> {
-    if rec.get("enemy").and_then(Json::as_str) != Some(ENEMY) || rec.get("base").and_then(Json::as_str) != Some(BASE) {
-        return Err(other());
+fn checked(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Result<(Rp, Json), Json>> {
+    let enemy: &str = rec.get("enemy").and_then(Json::as_str).unwrap_or("");
+    let want_base: String = ours(data, enemy)?;
+    if rec.get("base").and_then(Json::as_str) != Some(want_base.as_str()) {
+        return Err(other(enemy));
     }
     let r: Rp = match rc::parse(&rec.to_string()) {
         Ok(r) => r,
         Err(f) => return Ok(Err(Json::obj().with("refusal", f.json()))),
     };
-    let g: &P = game.ok_or_else(|| Fail::new(409, "the fight page reads the game from one folder or package: open it without an update"))?;
+    let g: &P = game.ok_or_else(|| Fail::new(409, "the behavior page reads the game from one folder or package: open it without an update"))?;
     let v: Json = look(g, &r)?;
     Ok(Ok((r, Json::obj().with("view", v).with("recipe", rec.clone()))))
 }
@@ -56,15 +246,18 @@ fn need(data: Option<&P>) -> Hr<&P> {
 }
 
 pub fn view(game: Option<&P>, data: Option<&P>, enemy: &str) -> Hr<Out> {
-    ours(enemy)?;
-    let p: PB = file(need(data)?);
-    let text: String = fs::read_to_string(&p).map_err(|e| Fail::new(404, &format!("{} was not read: {e}", p.display())))?;
-    let rec: Json = jn::parse(&text).map_err(|e| Fail::new(422, &format!("{}: {e}", p.display())))?;
-    check(game, &rec)
+    let base: String = ours(data, enemy)?;
+    let p: PB = file_of(need(data)?, enemy);
+    let rec: Json = match fs::read_to_string(&p) {
+        Ok(text) => jn::parse(&text).map_err(|e| Fail::new(422, &format!("{}: {e}", p.display())))?,
+        Err(e) if e.kind() == IK::NotFound => empty_recipe(enemy, &base),
+        Err(e) => return Err(Fail::new(500, &format!("{} was not read: {e}", p.display()))),
+    };
+    check(game, data, &rec)
 }
 
-pub fn check(game: Option<&P>, rec: &Json) -> Hr<Out> {
-    Ok(match checked(game, rec)? {
+pub fn check(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Out> {
+    Ok(match checked(game, data, rec)? {
         Ok((_, a)) => (200, a),
         Err(b) => (422, b),
     })
@@ -72,7 +265,7 @@ pub fn check(game: Option<&P>, rec: &Json) -> Hr<Out> {
 
 pub fn save(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Out> {
     let d: &P = need(data)?;
-    let (r, a): (Rp, Json) = match checked(game, rec)? {
+    let (r, a): (Rp, Json) = match checked(game, data, rec)? {
         Ok(x) => x,
         Err(b) => return Ok((422, b)),
     };
@@ -80,7 +273,7 @@ pub fn save(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Out> {
         let f: Json = f.clone();
         return Ok((422, a.with("refusal", f)));
     }
-    let p: PB = file(d);
+    let p: PB = file_of(d, &r.enemy);
     let _g: MG<'static, ()> = crate::data_lock::hold();
     let same: bool = match fs::read_to_string(&p) {
         Ok(t) => rc::parse(&t).is_ok_and(|o| o == r),
@@ -89,7 +282,7 @@ pub fn save(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Out> {
     };
     if !same {
         let fail = |e: String| Fail::new(500, &format!("{} was not saved: {e}", p.display()));
-        fs::create_dir_all(d.join("fights")).map_err(|e| fail(e.to_string()))?;
+        fs::create_dir_all(dir_of(d)).map_err(|e| fail(e.to_string()))?;
         crate::logic_win::write_atomic(&p, &rc::write(&r)).map_err(|e| fail(e.to_string()))?;
     }
     Ok((200, a))
@@ -99,7 +292,7 @@ pub fn save(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Out> {
 pub(crate) mod tests {
     use super::*;
 
-    pub const SHIPPED: &str = include_str!("../../data/fights/Enemy_C_MoblinClub.json");
+    pub const SHIPPED: &str = include_str!("../../data/behaviors/Enemy_C_MoblinClub.json");
 
     pub fn game() -> Option<PB> {
         let p: PB = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()).map(PB::from)?;
@@ -109,7 +302,7 @@ pub(crate) mod tests {
     pub fn data(name: &str) -> PB {
         let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-fight-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
-        fs::create_dir_all(d.join("fights")).unwrap();
+        fs::create_dir_all(dir_of(&d)).unwrap();
         fs::write(file(&d), SHIPPED).unwrap();
         d
     }
@@ -134,11 +327,11 @@ pub(crate) mod tests {
         let v: &Json = a.get("view").unwrap();
         let ids: Vec<&str> = v.get("levels").and_then(Json::as_arr).unwrap().iter().filter_map(|l| l.get("id").and_then(Json::as_str)).collect();
         println!("levels {ids:?}, refusal {}", v.get("refusal").unwrap());
-        assert_eq!((st, ids, v.get("refusal")), (200, vec!["fight", "swing"], Some(&Json::Null)));
+        assert_eq!((st, ids.len() >= 2, ids.contains(&"fight"), ids.contains(&"swing"), v.get("refusal")), (200, true, true, true, Some(&Json::Null)));
         assert_eq!(v.get("enemy").and_then(Json::as_str), Some(ENEMY));
         assert_eq!(a.get("recipe"), Some(&jn::parse(SHIPPED).unwrap()));
         let t: std::time::Instant = std::time::Instant::now();
-        let (st, _): Out = check(Some(&g), &changed()).unwrap();
+        let (st, _): Out = check(Some(&g), Some(&d), &changed()).unwrap();
         println!("one check took {} ms", t.elapsed().as_millis());
         assert_eq!(st, 200);
         let _ = fs::remove_dir_all(&d);
@@ -147,8 +340,8 @@ pub(crate) mod tests {
     #[test]
     fn feat_a_recipe_that_does_not_parse_is_refused_with_the_view_s_refusal_fields() {
         let d: PB = data("parse");
-        let bad: Json = jn::parse(&format!(r#"{{"format": 2, "enemy": "{ENEMY}", "base": "{BASE}", "changes": []}}"#)).unwrap();
-        for (st, a) in [check(None, &bad).unwrap(), save(None, Some(&d), &bad).unwrap()] {
+        let bad: Json = jn::parse(&format!(r#"{{"format": 3, "enemy": "{ENEMY}", "base": "{BASE}", "changes": []}}"#)).unwrap();
+        for (st, a) in [check(None, Some(&d), &bad).unwrap(), save(None, Some(&d), &bad).unwrap()] {
             let f: &Json = refusal(&a);
             let keys: Vec<&str> = f.as_obj().unwrap().iter().map(|(k, _)| k.as_str()).collect();
             assert_eq!((st, f.get("kind").and_then(Json::as_str)), (422, Some("format")), "{a}");
@@ -190,7 +383,96 @@ pub(crate) mod tests {
         assert_eq!(save(Some(&g), Some(&d), &c).unwrap().0, 200);
         let back: Out = view(Some(&g), Some(&d), ENEMY).unwrap();
         assert_eq!(rc::parse(&back.1.get("recipe").unwrap().to_string()).unwrap(), rc::parse(&c.to_string()).unwrap());
-        assert!(fs::read_dir(d.join("fights")).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+        assert!(fs::read_dir(dir_of(&d)).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_dinolfos_view_and_list_work() {
+        let d: PB = data("dinolfos");
+        fs::write(file_of(&d, "Enemy_C_Dinolfos"), include_str!("../../data/behaviors/Enemy_C_Dinolfos.json")).unwrap();
+        let l: Json = list(None, Some(&d));
+        let arr: &[Json] = l.get("enemies").and_then(Json::as_arr).unwrap();
+        assert!(arr.len() >= 43, "expected >= 43 enemies, got {}", arr.len());
+        let names: Vec<&str> = arr.iter().filter_map(|x| x.get("name").and_then(Json::as_str)).collect();
+        let mut sorted: Vec<&str> = names.clone();
+        sorted.sort();
+        assert_eq!(names, sorted);
+        let club: &Json = arr.iter().find(|x| x.get("enemy").and_then(Json::as_str) == Some(ENEMY)).unwrap();
+        assert_eq!(club.get("has_recipe"), Some(&Json::Bool(true)));
+        let dino: &Json = arr.iter().find(|x| x.get("enemy").and_then(Json::as_str) == Some("Enemy_C_Dinolfos")).unwrap();
+        assert_eq!(dino.get("has_recipe"), Some(&Json::Bool(true)));
+        let anubis: &Json = arr.iter().find(|x| x.get("enemy").and_then(Json::as_str) == Some("Enemy_C_Anubis")).unwrap();
+        assert_eq!(anubis.get("has_recipe"), Some(&Json::Bool(false)));
+        let Some(g) = game() else {
+            let _ = fs::remove_dir_all(&d);
+            return;
+        };
+        let (st, a): Out = view(Some(&g), Some(&d), "Enemy_C_Dinolfos").unwrap();
+        let v: &Json = a.get("view").unwrap();
+        assert_eq!((st, v.get("refusal")), (200, Some(&Json::Null)));
+        assert_eq!(v.get("enemy_name").and_then(Json::as_str), Some("Dinolfos"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_view_synthesizes_empty_v2_recipe_for_custom_enemy_without_file() {
+        let Some(g) = game() else {
+            return;
+        };
+        let d: PB = data("synth");
+        for (enemy, base) in [("Enemy_C_Anubis", "Enemy_Anubis"), ("Enemy_C_KnuckleBlack", "Enemy_IronKnuckle_Black")] {
+            assert!(!file_of(&d, enemy).exists());
+            let (st, a): Out = view(Some(&g), Some(&d), enemy).unwrap();
+            let v: &Json = a.get("view").unwrap();
+            let r: &Json = a.get("recipe").unwrap();
+            assert_eq!((st, v.get("refusal")), (200, Some(&Json::Null)), "{enemy}: {v}");
+            assert_eq!(r.get("format"), Some(&Json::Int(2)));
+            assert_eq!(r.get("enemy").and_then(Json::as_str), Some(enemy));
+            assert_eq!(r.get("base").and_then(Json::as_str), Some(base));
+            assert_eq!(r.get("changes").and_then(Json::as_arr).map(<[Json]>::len), Some(0));
+            assert!(!file_of(&d, enemy).exists());
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_bases_lists_vanilla_enemies_and_excludes_customs() {
+        let Some(g) = game() else {
+            return;
+        };
+        let bs: Vec<BaseEntry> = bases(Some(&g));
+        assert!(bs.len() >= 20, "expected >= 20 vanilla bases, got {}", bs.len());
+        assert!(bs.iter().all(|b| b.id.starts_with("Enemy_") && !b.id.starts_with("Enemy_C_")));
+        assert!(bs.windows(2).all(|w| w[0].id <= w[1].id));
+        assert!(bs.iter().any(|b| b.id == BASE));
+        let l: Json = list(Some(&g), None);
+        assert!(l.get("bases").and_then(Json::as_arr).is_some_and(|a| a.len() == bs.len()));
+    }
+
+    #[test]
+    fn feat_create_validates_names_bases_duplicates_and_writes_v2_file() {
+        let d: PB = data("create-val");
+        assert_eq!(create(None, Some(&d), "BadName", BASE).unwrap_err().status, 400);
+        assert_eq!(create(None, Some(&d), "Enemy_C_", BASE).unwrap_err().status, 400);
+        assert_eq!(create(None, Some(&d), "Enemy_C_Bad-Name", BASE).unwrap_err().status, 400);
+        assert_eq!(create(None, Some(&d), "Enemy_C_Valid", "../Enemy_Moblin").unwrap_err().status, 400);
+        assert_eq!(create(None, Some(&d), "Enemy_C_Valid", "Enemy_C_MoblinClub").unwrap_err().status, 400);
+        let Some(g) = game() else {
+            let _ = fs::remove_dir_all(&d);
+            return;
+        };
+        assert_eq!(create(Some(&g), Some(&d), "Enemy_C_BrandNew", "Enemy_DoesNotExist_999").unwrap_err().status, 400);
+        assert_eq!(create(Some(&g), Some(&d), ENEMY, BASE).unwrap_err().status, 409);
+        let (st, a): Out = create(Some(&g), Some(&d), "Enemy_C_BrandNew", BASE).unwrap();
+        assert_eq!(st, 200);
+        assert_eq!(a.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(a.get("enemy").and_then(Json::as_str), Some("Enemy_C_BrandNew"));
+        assert_eq!(a.get("base").and_then(Json::as_str), Some(BASE));
+        assert_eq!(a.get("recipe").and_then(|r| r.get("format")), Some(&Json::Int(2)));
+        assert!(a.get("view").and_then(|v| v.get("overview")).is_some());
+        assert!(file_of(&d, "Enemy_C_BrandNew").is_file());
+        assert_eq!(create(Some(&g), Some(&d), "Enemy_C_BrandNew", BASE).unwrap_err().status, 409);
         let _ = fs::remove_dir_all(&d);
     }
 }

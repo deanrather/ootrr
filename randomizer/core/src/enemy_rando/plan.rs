@@ -504,6 +504,7 @@ fn extra_kind_remap(kind: &str) -> &str {
     match kind {
         "Enemy_Guay_Fixed" => "Enemy_Guay",
         "Enemy_Wallmaster" => "Enemy_C_Wallmaster",
+        "Enemy_DeadHand" => "Enemy_C_DeadHandSolo",
         "Enemy_Bubble_Red" => "Enemy_Bubble_Green",
         _ => kind,
     }
@@ -2055,7 +2056,7 @@ mod tests {
         }
     }
 
-    const DH: &str = "Enemy_DeadHand";
+    const DH: &str = "Enemy_C_DeadHandMob";
 
     fn crowd(spots: &[(&str, f64, &str, bool)]) -> Data {
         crowd_of(21, spots)
@@ -2312,6 +2313,7 @@ mod tests {
         let real: &Data = data();
         let base: &Placement = present(real).next().unwrap().1;
         let mut d: Data = crowd(&[]);
+        d.kinds.retain(|id, _| id == DH);
         for (id, x) in [("x_near", 50.0), ("x_far", 1_000.0)] {
             let mut p: Placement = base.clone();
             (p.id, p.map, p.room, p.age, p.pos, p.kind, p.can_be_swapped) = (id.to_string(), "M".to_string(), Some(1), Age::Adult, [x, 0.0, 0.0], DH.to_string(), true);

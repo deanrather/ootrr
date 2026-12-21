@@ -1,10 +1,10 @@
 (function () {
   "use strict";
   const TABS = ["map", "data", "logic", "actor_mod", "lighting", "ui_editor", "romfs", "settings"];
-  const SUBS = { romfs: ["files", "graph", "groups", "flags", "actors"], actor_mod: ["color", "scale", "fight"] };
+  const SUBS = { romfs: ["files", "graph", "groups", "flags", "actors"], actor_mod: ["color", "scale", "behavior"] };
   const SUB_PANES = {
     romfs: { files: "panel-files", graph: "panel-graph", groups: "panel-groups", flags: "panel-flags", actors: "panel-romfs-actors" },
-    actor_mod: { color: "panel-recolor", scale: "sc-panel", fight: "panel-fight" }
+    actor_mod: { color: "panel-recolor", scale: "sc-panel", behavior: "panel-behavior" }
   };
   const SUB_BARS = { romfs: "romfs-subtabs", actor_mod: "actor-mod-subtabs" };
   const LEGACY_TABS = { graph: ["romfs", "graph"], flags: ["romfs", "flags"], recolor: ["actor_mod", "color"] };
@@ -108,8 +108,15 @@
     if (t === "recolor") {
       return { tab: "actor_mod", sub: "color", graph: "", params: p, rewriteHash: subHash("actor_mod", "color", restParams(p)) };
     }
+    if (t === "behavior" || t === "fight") {
+      return { tab: "actor_mod", sub: "behavior", graph: "", params: p, rewriteHash: subHash("actor_mod", "behavior", restParams(p)) };
+    }
     if (t === "actor_mod") {
-      return { tab: "actor_mod", sub: validSub("actor_mod", p.get("sub")) || "color", graph: "", params: p };
+      const rawSub = (p.get("sub") || "").toLowerCase();
+      if (rawSub === "fight") {
+        return { tab: "actor_mod", sub: "behavior", graph: "", params: p, rewriteHash: subHash("actor_mod", "behavior", restParams(p)) };
+      }
+      return { tab: "actor_mod", sub: validSub("actor_mod", rawSub) || "color", graph: "", params: p };
     }
     if (t === "logic" || t === "settings" || t === "map" || t === "ui_editor" || t === "lighting") {
       return { tab: t, sub: "", graph: "", params: p };
@@ -151,7 +158,7 @@
     if (tab === "romfs" && sub === "actors") return window.ActorsStudio && window.ActorsStudio.getHashParams ? window.ActorsStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "color") return window.RecolorStudio && window.RecolorStudio.getHashParams ? window.RecolorStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "scale") return window.ScaleStudio && window.ScaleStudio.getHashParams ? window.ScaleStudio.getHashParams() : "";
-    if (tab === "actor_mod" && sub === "fight") return window.FightStudio ? window.FightStudio.getHashParams() : "";
+    if (tab === "actor_mod" && sub === "behavior") return window.FightStudio ? window.FightStudio.getHashParams() : "";
     return "";
   }
 
@@ -243,7 +250,7 @@
     if (tab === "romfs" && sub === "actors" && window.ActorsStudio) window.ActorsStudio.open();
     if (tab === "actor_mod" && sub === "color" && window.RecolorStudio) window.RecolorStudio.open();
     if (tab === "actor_mod" && sub === "scale" && window.ScaleStudio) window.ScaleStudio.open();
-    if (tab === "actor_mod" && sub === "fight" && window.FightStudio) window.FightStudio.open();
+    if (tab === "actor_mod" && sub === "behavior" && window.FightStudio) window.FightStudio.open();
   }
 
   function switchTab(tab, opts) {
@@ -323,7 +330,7 @@
     }
     switchTab(r.tab, { sub: r.sub, skipHash: true, skipOpen: true });
     if (currentTab !== r.tab) return;
-    const studio = r.sub === "files" ? window.FilesStudio : r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "actors" ? window.ActorsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : r.sub === "fight" ? window.FightStudio : null;
+    const studio = r.sub === "files" ? window.FilesStudio : r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "actors" ? window.ActorsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : r.sub === "behavior" ? window.FightStudio : null;
     if (studio && studio.applyHash) studio.applyHash(r.params);
     else if (studio) studio.open();
   }

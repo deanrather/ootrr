@@ -10,7 +10,7 @@ use crate::staging::Out;
 pub const BASE: &str = "Enemy_Moblin_Club";
 pub const CLASS: &str = "Enemy_C_MoblinClub";
 pub const KIND: &str = CLASS;
-const RECIPE: &str = include_str!("../../../../data/fights/Enemy_C_MoblinClub.json");
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
@@ -61,6 +61,18 @@ mod tests {
         let m: Made = stage(&mut rf, &none, &rst).unwrap();
         assert!(m.outs.iter().any(|o| o.path == pk::pack_of(CLASS)));
         assert!(!m.outs.iter().any(|o| o.path == pk::pack_of(BASE)));
+        let sw: &Out = m.outs.iter().find(|o| o.path == pk::pack_of("Enemy_MoblinClub_ShockWave")).unwrap();
+        let sw_es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&sw.z).unwrap()).unwrap();
+        let atk: &crate::sarc::Entry = sw_es.iter().find(|e| e.name == "Phive/ShapeParam/Enemy_MoblinClub_ShockWave_Atk.phive__ShapeParam.bgyml").unwrap();
+        let ay: crate::byml::Byml = crate::byml::Byml::parse(&atk.data).unwrap();
+        let caps: &[crate::byml::Node] = ay.root.get("Capsule").and_then(crate::byml::Node::as_arr).unwrap();
+        assert_eq!(caps.len(), 1);
+        assert_eq!(caps[0].get("CenterA").and_then(|c| c.get("Y")), Some(&crate::byml::Node::F32(3.5)));
+        assert_eq!(caps[0].get("CenterB").and_then(|c| c.get("Y")), Some(&crate::byml::Node::F32(-2.5)));
+        assert_eq!(caps[0].get("Radius"), Some(&crate::byml::Node::F32(1.0)));
+        let sh: &crate::sarc::Entry = sw_es.iter().find(|e| e.name == "Component/SensorHitParam/Enemy_MoblinClub_ShockWave.game__component__SensorHitParam.bgyml").unwrap();
+        let shy: crate::byml::Byml = crate::byml::Byml::parse(&sh.data).unwrap();
+        assert_eq!(shy.root.get("IsIgnoreOcclusionCheckAtHit"), Some(&crate::byml::Node::Bool(true)));
         let dir: std::path::PathBuf = std::env::temp_dir().join("ootrr-moblin-club-t16-empty");
         let _ = std::fs::remove_dir_all(&dir);
         let pack: Pack = Pack::begin(&dir, "0100000000000000", "empty").unwrap();
