@@ -41,6 +41,8 @@ mod graph;
 mod graph_live;
 mod gs;
 mod gs_map;
+mod hazard_try;
+mod hazards;
 mod help;
 mod horde;
 mod land;

@@ -8,6 +8,7 @@ const REPO: &str = "repos/ootrr";
 const PLACEMENTS: &str = "enemy_placements.json";
 const KINDS: &str = "enemy_kinds.json";
 const GATES: &str = "gates.json";
+const EXTRA_HAZARDS: &str = "extra_hazards.json";
 
 #[derive(Default)]
 pub struct Tables {
@@ -15,6 +16,7 @@ pub struct Tables {
     pub placements: Option<Json>,
     pub kinds: Option<Json>,
     pub gates: Option<Json>,
+    pub hazards: Option<Json>,
     pub why: Option<String>,
 }
 
@@ -29,7 +31,7 @@ fn every_row_has(doc: Option<&Json>, field: &str) -> bool {
 impl Tables {
     pub fn folder(dir: &P) -> Tables {
         let read = |n: &str| -> Option<Json> { crate::tables::read_json_file(&dir.join(n)) };
-        Tables { source: crate::gs::shown(dir), placements: read(PLACEMENTS), kinds: read(KINDS), gates: read(GATES), why: None }
+        Tables { source: crate::gs::shown(dir), placements: read(PLACEMENTS), kinds: read(KINDS), gates: read(GATES), hazards: read(EXTRA_HAZARDS), why: None }
     }
 
     pub fn has_placements_goal(&self) -> bool {
@@ -95,6 +97,7 @@ fn read_ref(repo: &P, r: &str) -> Result<Tables, String> {
         placements: Some(at_commit(repo, commit, PLACEMENTS)?),
         kinds: Some(at_commit(repo, commit, KINDS)?),
         gates: Some(at_commit(repo, commit, GATES)?),
+        hazards: at_commit(repo, commit, EXTRA_HAZARDS).ok(),
         why: None,
     })
 }
