@@ -13,6 +13,12 @@ pub const PACE_EXT: &str = ".game__gamebalance__AttackInterval.bgyml";
 pub const SCRIPTED_LIFE: i32 = 100;
 pub const INSTA_KILL: i64 = 25;
 pub const EXTRA_ATTACKERS: [&str; 3] = ["Keese", "BeamosBeam", "ScrubDeku_DekuNut"];
+pub(crate) const GANON_LIFE: i32 = 70;
+pub(crate) const GANON_BOSS: &str = "Game/DungeonBossCommonParam/Enemy_DungeonBoss_Ganondorf.game__enemy__DungeonBossCommonParam.bgyml";
+pub(crate) const GANON_FLY: &str = "Game/BSA/ActionVerbContainerSelector/Enemy_DungeonBoss_Ganondorf_FlyingBattle_SecoundHalf.game__bsa__ActionVerbContainerSelector.bgyml";
+pub(crate) const KOTAKE_LIFE: i32 = 12;
+pub(crate) const KOTAKE_PARAM: &str = "Game/KotakeParam/Enemy_DungeonBoss_Kotake.game__enemy__KotakeParam.bgyml";
+pub(crate) const KOTAKE_MANAGER: &str = "Component/Blackboard/BlackboardParamTable/Enemy_KotakeKoumeBattleManager.engine__component__BlackboardParamTable.bgyml";
 
 pub fn stem<'a>(name: &'a str, dir: &str, ext: &str) -> Option<&'a str> {
     name.strip_prefix(dir)?.strip_suffix(ext)
@@ -146,6 +152,95 @@ pub fn pace(raw: &[u8], pct: i64) -> Res<Option<Vec<u8>>> {
     if !each_f32(&mut y, |k| k.contains("Interval"), |x| x / f) {
         return Ok(None);
     }
+    Ok(Some(done(&y, raw)?))
+}
+
+pub(crate) fn boss_life(base: i32, pct: i64, one_hit: bool) -> i32 {
+    if one_hit { 1 } else { scaled_life(base, pct) }
+}
+
+fn ganon_unuse(max: i32) -> i32 {
+    if max == 1 { 0 } else { (max / 5).saturating_sub(2).min(12) }
+}
+
+pub(crate) fn ganon_boss(raw: &[u8], max: i32) -> Res<Option<Vec<u8>>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let Some(ct) = y.root.get_mut("ChanceTimeParameters") else {
+        return Ok(None);
+    };
+    let u: i32 = ganon_unuse(max);
+    let mut hit: bool = false;
+    for k in ["Default", "Final"] {
+        if let Some(p) = ct.get_mut(k)
+            && matches!(p.get("AdditionalChanceTimeUnuseDamage"), Some(Node::I32(v)) if *v != u)
+        {
+            p.set("AdditionalChanceTimeUnuseDamage", Node::I32(u));
+            hit = true;
+        }
+    }
+    if !hit {
+        return Ok(None);
+    }
+    Ok(Some(y.write()?))
+}
+
+pub(crate) fn ganon_fly(raw: &[u8], max: i32) -> Res<Option<Vec<u8>>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let u: i32 = ganon_unuse(max);
+    let pct: f32 = (((u + 2).min(max) as f32 / max as f32) * 100.0).ceil().clamp(20.0, 100.0);
+    let Some(c) = y.root.get_mut("ActionVerbContainers").and_then(Node::as_arr_mut).and_then(|a| a.get_mut(2)) else {
+        return Ok(None);
+    };
+    let Some(cond) = c.get_mut("PickConditions").and_then(Node::as_arr_mut).and_then(|a| a.first_mut()) else {
+        return Ok(None);
+    };
+    match cond.get("LifePercent") {
+        Some(Node::F32(v)) if *v != pct => cond.set("LifePercent", Node::F32(pct)),
+        _ => return Ok(None),
+    };
+    Ok(Some(y.write()?))
+}
+
+pub(crate) fn kotake_param(raw: &[u8], max: i32) -> Res<Option<Vec<u8>>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    if !matches!(y.root.get("ConfusionAnimeParam"), Some(Node::Arr(_))) {
+        return Ok(None);
+    }
+    let mut out: Vec<Node> = Vec::with_capacity(max as usize);
+    for hp in 1..=max {
+        let m: Vec<(String, Node)> = if max <= 4 || hp > (2 * max) / 3 {
+            vec![("Life".to_string(), Node::I32(hp))]
+        } else if hp <= max / 3 {
+            vec![
+                ("AttackerProvokeStartFrame".to_string(), Node::F32(180.0)),
+                ("FollowerProvokeEndFrame".to_string(), Node::F32(300.0)),
+                ("IsFakeAnime".to_string(), Node::Bool(true)),
+                ("Life".to_string(), Node::I32(hp)),
+            ]
+        } else {
+            vec![
+                ("AttackerProvokeStartFrame".to_string(), Node::F32(180.0)),
+                ("Life".to_string(), Node::I32(hp)),
+            ]
+        };
+        out.push(Node::Map(m));
+    }
+    y.root.set("ConfusionAnimeParam", Node::Arr(out));
+    Ok(Some(y.write()?))
+}
+
+pub(crate) fn kotake_sync(raw: &[u8], max: i32) -> Res<Option<Vec<u8>>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let Some(arr) = y.root.get_mut("BlackboardParamS32Array").and_then(Node::as_arr_mut) else {
+        return Ok(None);
+    };
+    let Some(row) = arr.iter_mut().find(|x| x.get("BBKey").and_then(Node::as_str) == Some("SyncLife")) else {
+        return Ok(None);
+    };
+    match row.get("InitVal") {
+        Some(Node::I32(v)) if *v != max => row.set("InitVal", Node::I32(max)),
+        _ => return Ok(None),
+    };
     Ok(Some(done(&y, raw)?))
 }
 
