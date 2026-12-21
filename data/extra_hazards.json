@@ -56,10 +56,10 @@
       "room": 0,
       "can_be_used": true,
       "cannot_be_used_reason": null,
-      "center": [0.0, 100.25, -6.0],
+      "center": [-0.19, 100.28, -4.11],
       "radius_x": 3.5,
       "radius_z": 3.5,
-      "yaw": 0.0,
+      "yaw": 0,
       "speed": 6.0,
       "reverse": true
     },
@@ -70,10 +70,10 @@
       "room": 0,
       "can_be_used": true,
       "cannot_be_used_reason": null,
-      "center": [0.0, 100.25, 1.0],
-      "radius_x": 3.0,
-      "radius_z": 3.0,
-      "yaw": 0.0,
+      "center": [-0.34, 100.27, -2.41],
+      "radius_x": 4.67,
+      "radius_z": 8.39,
+      "yaw": 0,
       "speed": 7.0,
       "reverse": true
     },
@@ -182,18 +182,6 @@
       "cannot_be_used_reason": null,
       "start": [-6.0, 99.25, -2.5],
       "end": [3.5, 99.25, -2.5],
-      "speed": 7.0,
-      "cooldown": 90.0
-    },
-    {
-      "id": "spirit_r0_fireboulder",
-      "kind": "giant_fireball",
-      "map": "SpiritTemple",
-      "room": 0,
-      "can_be_used": true,
-      "cannot_be_used_reason": null,
-      "start": [-4.2, 100.25, -4.0],
-      "end": [5.0, 100.25, -4.0],
       "speed": 7.0,
       "cooldown": 90.0
     },
@@ -436,6 +424,57 @@
       "center": [-36.0, 148.2, 120.0],
       "scale": 1.0,
       "lift": 0.0
+    },
+    {
+      "kind": "sliding_spike",
+      "map": "SpiritTemple",
+      "can_be_used": true,
+      "cannot_be_used_reason": null,
+      "room": 0,
+      "start": [-11.36, 103.28, -22.2],
+      "end": [12.24, 103.28, -22.11],
+      "speed": 5,
+      "id": "spirittemple_sliding_spike_01"
+    },
+    {
+      "kind": "flame_wall",
+      "map": "SpiritTemple",
+      "can_be_used": true,
+      "cannot_be_used_reason": null,
+      "room": 0,
+      "pos": [-6.15, 100.25, 1.59],
+      "yaw": -0.024,
+      "id": "spirittemple_flame_wall_01"
+    },
+    {
+      "kind": "flame_wall",
+      "map": "SpiritTemple",
+      "can_be_used": true,
+      "cannot_be_used_reason": null,
+      "room": 0,
+      "pos": [-11.96, 100.25, 5.94],
+      "yaw": 2.35,
+      "id": "spirittemple_flame_wall_02"
+    },
+    {
+      "kind": "flame_wall",
+      "map": "SpiritTemple",
+      "can_be_used": true,
+      "cannot_be_used_reason": null,
+      "room": 0,
+      "pos": [5.81, 100.25, 8.77],
+      "yaw": -3.121,
+      "id": "spirittemple_flame_wall_03"
+    },
+    {
+      "kind": "flame_wall",
+      "map": "SpiritTemple",
+      "can_be_used": true,
+      "cannot_be_used_reason": null,
+      "room": 0,
+      "pos": [8.94, 100.25, 0.9],
+      "yaw": 0.759,
+      "id": "spirittemple_flame_wall_04"
     }
   ]
 }
