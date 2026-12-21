@@ -603,6 +603,7 @@ fn verify_applied(ap: &crate::fight::apply::Applied, discovered: &[overview::Gra
 }
 
 pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
+    stats::ensure_loaded(rf);
     let base_name: String = i.recipe.base.clone();
     let top: J = J::obj().with("format", J::Int(1)).with("enemy", J::from(i.recipe.enemy.as_str())).with("base", J::from(base_name.as_str())).with("enemy_name", J::from(i.names.enemies.iter().find(|e| e.key == base_name).map_or(base_name.as_str(), |e| e.name.as_str())));
     let fs: overview::Files = overview::files(i.pack, &base_name);

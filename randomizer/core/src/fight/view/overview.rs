@@ -134,6 +134,19 @@ impl<'a> Files<'a> {
             .or_else(|| self.gpt_extra.iter().find(|x| x.0 == key).map(|x| x.1))
     }
 
+    pub(super) fn entries(&self) -> Vec<(&str, &'a [u8])> {
+        let mut out: Vec<(&str, &'a [u8])> = Vec::new();
+        for (k, v) in &self.fixed {
+            if let Some(raw) = v {
+                out.push((*k, *raw));
+            }
+        }
+        for (k, raw) in &self.gpt_extra {
+            out.push((k.as_str(), *raw));
+        }
+        out
+    }
+
     fn has(&self, key: &str) -> bool {
         self.raw(key).is_some()
     }
