@@ -106,6 +106,7 @@ pub fn build_try_mod(game: &P, out_root: &P, hazards_list: &[hd::Hazard]) -> Res
         files_written += 1;
     }
     fs::write(pk.root.join("mod.toml"), format!("id = \"{TRY_MOD_ID}\"\nname = \"{TRY_NAME}\"\n"))?;
+    fs::write(pk.root.join("preset.json"), "{\"skip_intro\":true,\"skip_cutscenes\":\"all\",\"faster_chests\":true}\n")?;
     let staged_ids: Vec<String> = hazards_list.iter().map(|h| h.id.clone()).collect();
     Ok(BuildResult { mod_dir: pk.root, files_written, staged_ids })
 }
@@ -180,12 +181,22 @@ fn py_cmd(tools: &P, script: &[&str], args: &[&str]) -> Cmd {
 fn pick_save(tools: &P, map: &str) -> String {
     let saves_dir: PB = tools.parent().unwrap_or(tools).join("tmp").join("saves");
     let fam: &str = warp::family(map);
-    for cand in [format!("spot-{map}"), format!("spot-{fam}"), "spot-hyrule-field".to_string(), "hyrule-field-adult".to_string()] {
+    let mut cands: Vec<String> = Vec::new();
+    if map == "SpiritTemple" {
+        cands.push("spot-made-eh-spirit-r0".to_string());
+        cands.push("spot-er-spirit".to_string());
+    }
+    cands.push(format!("spot-{map}"));
+    cands.push(format!("spot-{fam}"));
+    cands.push("spot-hf-center".to_string());
+    cands.push("spot-temple-adult".to_string());
+    cands.push("arsenal".to_string());
+    for cand in cands {
         if saves_dir.join(&cand).is_dir() {
             return cand;
         }
     }
-    "spot-hyrule-field".to_string()
+    "arsenal".to_string()
 }
 
 pub fn launch_async(tools: PB, mod_dir: PB, map: String, spot: V3) {
@@ -199,6 +210,8 @@ pub fn launch_async(tools: PB, mod_dir: PB, map: String, spot: V3) {
             &[
                 "--name",
                 TRY_NAME,
+                "--workstream",
+                "dev-tools",
                 "--mod",
                 &mod_str,
                 "--save",
@@ -211,9 +224,13 @@ pub fn launch_async(tools: PB, mod_dir: PB, map: String, spot: V3) {
         )
         .output();
         let Ok(o) = out else {
+            eprintln!("hazard_try: failed to spawn spinup.py");
             return;
         };
         if !o.status.success() {
+            let err: String = String::from_utf8_lossy(&o.stderr).into_owned();
+            let out_s: String = String::from_utf8_lossy(&o.stdout).into_owned();
+            eprintln!("hazard_try: spinup.py failed ({}): {} {}", o.status, out_s.trim(), err.trim());
             return;
         }
         let stdout: String = String::from_utf8_lossy(&o.stdout).into_owned();
