@@ -21,7 +21,7 @@ use crate::song_models::NAMES;
 
 pub type Read<'a> = &'a mut dyn FnMut(&str) -> Res<Option<Vec<u8>>>;
 
-pub const PLAIN: [&str; 18] = [
+pub const PLAIN: [&str; 19] = [
     "Enemy_C_Anubis",
     "Enemy_C_BigOcto",
     "Enemy_C_BubbleGreenBig",
@@ -40,6 +40,7 @@ pub const PLAIN: [&str; 18] = [
     "Enemy_C_PoeSharp",
     "Enemy_C_Stalchild",
     "Enemy_C_StalchildBig",
+    "Enemy_C_Tailpasaran",
 ];
 pub const LOOK: [&str; 14] = [
     "Enemy_C_BubbleBlue",
@@ -404,7 +405,7 @@ pub(crate) fn sources() -> Vec<String> {
     reads(&file::load().unwrap_or_default())
 }
 
-const READS: [(&str, &[&str]); 32] = [
+const READS: [(&str, &[&str]); 33] = [
     ("Enemy_C_Anubis", &["Model/Enemy_Anubis.Enemy_Anubis.bfres.zs", "Model/Enemy_Anubis_Animation.anim.bfres.zs"]),
     ("Enemy_C_BigOcto", &["Model/Enemy_MiddleBoss_BigOcto.Enemy_MiddleBoss_BigOcto.bfres.zs", "Model/Enemy_MiddleBoss_BigOcto_Animation.anim.bfres.zs"]),
     ("Enemy_C_BubbleBlue", &["Model/Enemy_Bubble.Enemy_Bubble.bfres.zs", "Model/Enemy_Bubble_Animation.anim.bfres.zs", "Model/Enemy_Bubble.anim.bfres.zs"]),
@@ -434,6 +435,7 @@ const READS: [(&str, &[&str]); 32] = [
     ("Enemy_C_SkullKid", &["Model/Enemy_SkullKid.Enemy_SkullKid.bfres.zs", "Model/Enemy_SkullKid_Animation.anim.bfres.zs", "Model/Enemy_Skullkid_Npc_Animation.anim.bfres.zs", "Model/Enemy_SkullKid.anim.bfres.zs"]),
     ("Enemy_C_Stalchild", &["Model/Enemy_Stalchild.Enemy_Stalchild.bfres.zs", "Model/Enemy_Stalchild_Animation.anim.bfres.zs"]),
     ("Enemy_C_StalchildBig", &["Model/Enemy_Stalchild_Big.Enemy_Stalchild_Big.bfres.zs", "Model/Enemy_Stalchild_Animation.anim.bfres.zs"]),
+    ("Enemy_C_Tailpasaran", &["Model/Enemy_Tailpasaran.Enemy_Tailpasaran.bfres.zs", "Model/Enemy_Tailpasaran_Animation.anim.bfres.zs"]),
     ("Enemy_C_TektiteBlue", &["Model/Enemy_Tektite_Blue.Enemy_Tektite_Blue.bfres.zs", "Model/Enemy_Tektite_Red_Animation.anim.bfres.zs"]),
     ("Enemy_C_TektiteRed", &["Model/Enemy_Tektite_Red.Enemy_Tektite_Red.bfres.zs", "Model/Enemy_Tektite_Red_Animation.anim.bfres.zs"]),
     ("Enemy_C_Wallmaster", &["Model/Enemy_Floormaster.Enemy_Floormaster.bfres.zs", "Model/Enemy_Floormaster_Animation.anim.bfres.zs", "Model/Enemy_Floormaster.anim.bfres.zs"]),

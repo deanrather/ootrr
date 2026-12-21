@@ -76,16 +76,26 @@ mod tests {
         assert!(audit(&a).is_empty(), "{:?}", audit(&a));
         assert_eq!(a.params[0].group(2).len(), 4);
         assert!(a.find_els("OneShotASPlay").into_iter().all(|i| a.prop_str(i, "ASCommand") != Some("Wait")));
-        for i in a.find_els("OneShotPhysicsSetActivateTailBoneController") {
+        let ctrls: Vec<usize> = a.find_els("OneShotPhysicsSetActivateTailBoneController");
+        assert!(!ctrls.is_empty());
+        for i in ctrls {
             let g: usize = a.find_in(i, 1, "IsActivate").unwrap();
             assert_eq!(a.input(1, g).unwrap().val, vec![1, 0, 0, 0]);
         }
-        for i in a.find_els("OneShotGenericActorPushPauseMask") {
+        let pauses: Vec<usize> = a.find_els("OneShotGenericActorPushPauseMask");
+        assert!(!pauses.is_empty());
+        for i in pauses {
             let g: usize = a.find_in(i, 1, "IsPhysics").unwrap();
             assert_eq!(a.input(1, g).unwrap().val, vec![0, 0, 0, 0]);
         }
         let idle_eul: usize = a.params[0].group(2)[0].a as usize;
+        let idle_enter: usize = a.params[idle_eul].group(2)[0].a as usize;
+        for cls in ["OneShotPerceptionResetTracked", "OneShotTargetClearSlotInfo", "OneShotDeleteMemoryData"] {
+            assert!(a.params[idle_enter].group(2).iter().any(|p| a.el_name(p.a as usize) == cls), "missing {cls} in idle enter");
+        }
         let idle_update: usize = a.params[idle_eul].group(2)[1].a as usize;
         assert!(a.params[idle_update].group(2).iter().all(|p| a.el_name(p.a as usize) != "ExecuteInvincible"));
+        let warp_home: usize = a.find_els("OneShotWarpToHomeMatrix")[0];
+        assert!(a.params.iter().any(|p| p.group(2).iter().any(|pl| pl.a as usize == warp_home) && p.group(2).iter().any(|pl| a.el_name(pl.a as usize) == "ExecuteGenericSetResultSuccess")));
     }
 }

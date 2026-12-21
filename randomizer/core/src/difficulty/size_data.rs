@@ -213,7 +213,7 @@ mod tests {
         assert_eq!(t.kinds.len(), 79);
         let specs: usize = t.kinds.values().map(|k| k.len()).sum();
         assert_eq!(specs, 78 * 4 + 2);
-        assert_eq!(t.tiers("Enemy_Tailpasaran"), vec![Tier::M, Tier::L, Tier::Xl]);
+        assert_eq!(t.tiers("Enemy_C_Tailpasaran"), vec![Tier::M, Tier::L, Tier::Xl]);
         assert_eq!(t.tiers("Enemy_Stalfos"), Tier::ALL.to_vec());
         assert_eq!(t.tiers("Enemy_Nobody"), vec![Tier::M]);
         println!("SIZES {} kinds, {specs} sized clones", t.kinds.len());

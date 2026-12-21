@@ -851,6 +851,7 @@ mod tests {
             "Enemy_C_MoblinClub" => ce::moblin_club::stage(rf, &none, rst),
             "Enemy_C_MoblinSpear" => ce::moblin_spear::stage(rf, &none, rst),
             "Enemy_C_SkullKid" => ce::skull_kid::stage(rf, &none, rst),
+            "Enemy_C_Tailpasaran" => ce::tailpasaran::stage(rf, &none, rst),
             "Enemy_C_Wallmaster" => ce::wallmaster::stage(rf, &none, rst),
             k if k.starts_with("Enemy_C_Bubble") => ce::bubble::stage(rf, &none, rst, one),
             k if k.starts_with("Enemy_C_Knuckle") => ce::knuckles::stage(rf, &none, rst, one),
