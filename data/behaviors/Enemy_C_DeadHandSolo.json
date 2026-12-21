@@ -5,6 +5,12 @@
   "changes": [
     {
       "op": "data",
+      "file": "LifeParameters",
+      "path": "MaxLife",
+      "to": 14
+    },
+    {
+      "op": "data",
       "file": "PerceptionReceiverParam",
       "path": "DisableIfInsideEnemyForbidArea",
       "to": false

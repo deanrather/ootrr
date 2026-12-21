@@ -296,6 +296,42 @@
         { "role": "self", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/MoblinClub.action.basicattack.module.ainb", "class": "QueryActorGetPosition", "guid": "e5bbdc75858cd14ca982492caa420d59", "note": "his own swing reads his position with this node; the Guay's copy of the distance node reads StartPosition from a blackboard entry instead" }
       ]
     },
+    "near_home": {
+      "name": "Near home?",
+      "group": "question",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": false,
+      "nodes": [
+        { "id": "home", "class": "QueryEnemyGetHomeOrNestPositionAndRotation", "note": "home/nest spawn position" },
+        { "id": "self", "class": "QueryActorGetPosition", "note": "his own position, where the distance is measured from" },
+        { "id": "dist", "class": "QueryMathCalcDirAndDistToTarget", "props": { "CalcOnXZPlane": true } },
+        { "id": "sel", "class": "SelectorRangeAntiChattering" }
+      ],
+      "links": [
+        { "from": "self", "output": "Position", "to": "dist", "input": "StartPosition" },
+        { "from": "home", "output": "Position", "to": "dist", "input": "TargetPosition" },
+        { "from": "dist", "output": "TargetDistance", "to": "sel", "input": "Distance" }
+      ],
+      "needs_linked": [
+        { "node": "dist", "output": "TargetDistance", "why": "ensure TargetDistance read bit is set" }
+      ],
+      "exits": [
+        { "node": "sel", "name": "InsideRange", "means": "yes" },
+        { "node": "sel", "name": "OutsideRange", "means": "no" }
+      ],
+      "fields": {
+        "distance": { "node": "sel", "slot": "input", "name": "Range", "type": "f32", "unit": "m", "shown_unit": "m", "default": 6.0, "seen": { "min": 1.0, "max": 20.0, "count": 1, "unit": "m", "note": "distance from HomePos on XZ plane" }, "tried": false }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_Guay", "graph": "AI/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ainb", "class": "SelectorRangeAntiChattering", "guid": "c19bc3ee3b73023a790e1b76222b5c9b", "expect": { "in.f32:Range": 5.0 } },
+        { "role": "distance", "pack": "Actor/Enemy_Guay", "graph": "AI/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ainb", "class": "QueryMathCalcDirAndDistToTarget", "guid": "c1b43533d5a3112cc2c916225d5514b4" },
+        { "role": "home", "pack": "Actor/Enemy_Wolfos", "graph": "AI/Wolfos.brain.returntohomeposition.module.ainb", "class": "QueryEnemyGetHomeOrNestPositionAndRotation", "guid": "a4694cdb8534b46e8d7a4bd1b6033347" },
+        { "role": "self", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/MoblinClub.action.basicattack.module.ainb", "class": "QueryActorGetPosition", "guid": "e5bbdc75858cd14ca982492caa420d59" }
+      ]
+    },
     "at_random": {
       "name": "At random",
       "group": "question",
