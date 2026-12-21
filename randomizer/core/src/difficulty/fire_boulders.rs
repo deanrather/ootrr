@@ -45,12 +45,12 @@ const BULLET_OWN_AI: &str = "AI/DungeonBossDodongo_Bullet_FireBoulder.root.ainb"
 const BULLET_OWN_AI_INFO: &str = "AI/AIInfo/DungeonBossDodongo_Bullet_FireBoulder.engine__actor__AIInfo.bgyml";
 const BULLET_OWN_SHOOTABLE: &str = "Component/ShootableParam/DungeonBossDodongo_Bullet_FireBoulder.game__component__ShootableParam.bgyml";
 
-const COOLDOWN_FRAMES: f32 = 60.0;
+const COOLDOWN_FRAMES: f32 = 90.0;
 const COOLDOWN_RAND: f32 = 0.0;
 const RANGE: f32 = 30.0;
-const SPEED: f32 = 6.0;
-const FLIGHT_FRAMES: f32 = 55.0;
-const LIFT: f32 = 0.8;
+const SPEED: f32 = 7.0;
+const FLIGHT_FRAMES: f32 = 50.0;
+const LIFT: f32 = 1.5;
 const EXTRA_HEAP: i32 = 0x20000;
 const STRAIGHT_TYPE: u32 = 2542976835;
 
@@ -64,8 +64,8 @@ pub struct Lane {
 }
 
 pub const LANES: [Lane; 3] = [
-    Lane { name: "gtg_r0_fireboulder", map: "GerudoTrainingGround", room: 0, start: [-7.5, 99.25 + LIFT, -2.5], end: [3.5, 99.25 + LIFT, -2.5] },
-    Lane { name: "spirit_r0_fireboulder", map: "SpiritTemple", room: 0, start: [-5.0, 100.25 + LIFT, -4.0], end: [5.0, 100.25 + LIFT, -4.0] },
+    Lane { name: "gtg_r0_fireboulder", map: "GerudoTrainingGround", room: 0, start: [-6.0, 99.25 + LIFT, -2.5], end: [3.5, 99.25 + LIFT, -2.5] },
+    Lane { name: "spirit_r0_fireboulder", map: "SpiritTemple", room: 0, start: [-4.2, 100.25 + LIFT, -4.0], end: [5.0, 100.25 + LIFT, -4.0] },
     Lane { name: "fire_r1_fireboulder", map: "FireTemple", room: 1, start: [34.0, 101.45 + LIFT, -18.0], end: [42.0, 101.45 + LIFT, -18.0] },
 ];
 
@@ -141,6 +141,11 @@ fn build_bullet_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
             .kid(flight, "")
             .kid(sleep, ""),
     )?;
+    let vel: usize = a.add_node(
+        &Spec::node("ExecutePhysicsRigidBodySetVelocityMps", "fb bullet vel")
+            .constant(4, "AngularVelocity", vec3b([0.0; 3]))
+            .constant(4, "LinearVelocity", vec3b([SPEED, 0.0, 0.0])),
+    )?;
     let root_id: usize = graft::root(&a).ok_or(E::Format("fire boulders: bullet AI has no root"))?;
     let upd: usize = a.params[root_id]
         .group(2)
@@ -151,9 +156,11 @@ fn build_bullet_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
     let empty_off: u32 = a.pool.add("");
     a.params[upd].remove_plug(2, 0)?;
     a.params[upd].add_plug(2, 0, Plug { a: seq as u32, b: empty_off, extra: Vec::new() })?;
+    let vel_idx: usize = a.params[upd].group(2).len();
+    a.params[upd].add_plug(2, vel_idx, Plug { a: vel as u32, b: empty_off, extra: Vec::new() })?;
     let issues: Vec<String> = audit(&a);
     if !issues.is_empty() {
-        return Err(E::Msg(format!("fire boulders: bullet AI audit failed: {}", issues.join("; "))));
+        return Err(E::Msg(format!("fire boulders: bullet AI audit failed: {}", issues.join(", "))));
     }
     a.write()
 }
@@ -262,7 +269,7 @@ fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
     graft::set_root(&mut a, root)?;
     let issues: Vec<String> = audit(&a);
     if !issues.is_empty() {
-        return Err(E::Msg(format!("fire boulders: AI audit failed: {}", issues.join("; "))));
+        return Err(E::Msg(format!("fire boulders: AI audit failed: {}", issues.join(", "))));
     }
     a.write()
 }
