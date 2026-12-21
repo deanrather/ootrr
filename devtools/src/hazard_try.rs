@@ -204,25 +204,26 @@ pub fn launch_async(tools: PB, mod_dir: PB, map: String, spot: V3) {
         let _ = py_cmd(&tools, &SPINUP, &["--stop", TRY_NAME]).output();
         let save: String = pick_save(&tools, &map);
         let mod_str: String = mod_dir.to_string_lossy().into_owned();
-        let out: std::io::Result<std::process::Output> = py_cmd(
-            &tools,
-            &SPINUP,
-            &[
-                "--name",
-                TRY_NAME,
-                "--workstream",
-                "dev-tools",
-                "--mod",
-                &mod_str,
-                "--save",
-                &save,
-                "--why-not-spot",
-                "DevTools hazard preview",
-                "--task",
-                "DevTools hazard preview",
-            ],
-        )
-        .output();
+        let over: Option<String> = std::env::var("OOTRR_OVER_BUDGET").ok().filter(|s| !s.trim().is_empty());
+        let mut args: Vec<&str> = vec![
+            "--name",
+            TRY_NAME,
+            "--workstream",
+            "dev-tools",
+            "--mod",
+            &mod_str,
+            "--save",
+            &save,
+            "--why-not-spot",
+            "DevTools hazard preview",
+            "--task",
+            "DevTools hazard preview",
+        ];
+        if let Some(ref why) = over {
+            args.push("--over-budget");
+            args.push(why);
+        }
+        let out: std::io::Result<std::process::Output> = py_cmd(&tools, &SPINUP, &args).output();
         let Ok(o) = out else {
             eprintln!("hazard_try: failed to spawn spinup.py");
             return;
