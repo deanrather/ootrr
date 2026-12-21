@@ -981,14 +981,84 @@ function wireQueryBar() {
 }
 wireQueryBar();
 $("mapq").addEventListener("input", listMaps);
+if ($("map-dream")) $("map-dream").addEventListener("change", listMaps);
+function isDreamMap(m) {
+  return m.area === "DreamWorld" || m.name.endsWith("Stage") || m.name.startsWith("Demo_") || m.name === "BossRushIntervalRoom" || m.name === "EnemyMuseum";
+}
+function mapGroupBase(name) {
+  return name.replace(/_(Child|Adult)(_.*)?$/, "");
+}
+function mapVariantLabel(name) {
+  const m = name.match(/_(Child|Adult)(?:_(.*))?$/);
+  if (!m) return "";
+  if (!m[2]) return m[1];
+  if (m[2] === "Alternative") return m[1] + " Alt";
+  if (m[2] === "WithLakeHyliaDrained") return "Drained";
+  if (m[2] === "FixedBridge") return "FixedBridge";
+  return m[2];
+}
+function mapVariantRank(name) {
+  if (name.endsWith("_Child")) return 0;
+  if (name.endsWith("_Adult")) return 1;
+  return 2;
+}
+function updateMapBtn() {
+  const btn = $("mapbtn");
+  if (!btn) return;
+  const now = S.map ? S.map.name : S.wait;
+  btn.textContent = (now || "Map") + " ▾";
+  btn.title = now ? `Current map: ${now} (click to switch)` : "Switch map";
+}
 function listMaps() {
+  updateMapBtn();
   const q = $("mapq").value.toLowerCase().split(/\s+/).filter(Boolean), now = S.map ? S.map.name : S.wait;
-  const rows = S.maps.filter(m => q.every(w => (m.name + " " + m.area + " " + m.age).toLowerCase().includes(w)));
-  $("maps").replaceChildren(...rows.map(m => {
-    const d = el("div", { className: m.name === now ? "on" : "", title: m.variant ? `the same files as ${m.variant}` : m.area }, el("span", { textContent: m.name }), el("span", { textContent: m.age + (m.mods.length ? " *" : "") }));
-    d.addEventListener("click", () => openMap(m.name)); return d;
-  }));
-  if (!rows.length) $("maps").textContent = S.maps.length ? "no map has that name" : "connecting...";
+  const showDream = !!($("map-dream") && $("map-dream").checked) || q.length > 0;
+  const rows = S.maps.filter(m => {
+    if (!showDream && isDreamMap(m) && m.name !== now) return false;
+    return q.every(w => (m.name + " " + m.area + " " + m.age).toLowerCase().includes(w));
+  });
+  const groups = new Map();
+  for (const m of rows) {
+    const base = mapGroupBase(m.name);
+    if (!groups.has(base)) groups.set(base, []);
+    groups.get(base).push(m);
+  }
+  const items = [];
+  for (const [base, list] of groups) {
+    list.sort((a, b) => mapVariantRank(a.name) - mapVariantRank(b.name) || a.name.localeCompare(b.name));
+    const hasNow = list.some(m => m.name === now);
+    if (list.length === 1) {
+      const m = list[0];
+      const lbl = mapVariantLabel(m.name);
+      const tag = (lbl || m.age) + (m.mods.length ? " *" : "");
+      const d = el("div", { className: "map-row" + (m.name === now ? " on" : ""), title: m.variant ? `the same files as ${m.variant}` : m.area },
+        el("span", { className: "map-name", textContent: m.name }),
+        tag ? el("span", { className: "map-vars" }, el("span", { className: "map-var" + (m.name === now ? " on" : ""), textContent: tag })) : "");
+      d.addEventListener("click", () => openMap(m.name));
+      items.push(d);
+    } else {
+      const vars = el("span", { className: "map-vars" }, ...list.map(m => {
+        const b = el("button", {
+          type: "button",
+          className: "map-var" + (m.name === now ? " on" : ""),
+          textContent: (mapVariantLabel(m.name) || m.name) + (m.mods.length ? " *" : ""),
+          title: m.variant ? `${m.name} (the same files as ${m.variant})` : m.name,
+        });
+        b.addEventListener("click", ev => { ev.stopPropagation(); openMap(m.name); });
+        return b;
+      }));
+      const d = el("div", { className: "map-row" + (hasNow ? " on" : ""), title: list[0].area || base },
+        el("span", { className: "map-name", textContent: base }),
+        vars);
+      d.addEventListener("click", () => {
+        const cur = list.find(m => m.name === now);
+        openMap((cur || list[0]).name);
+      });
+      items.push(d);
+    }
+  }
+  $("maps").replaceChildren(...items);
+  if (!items.length) $("maps").textContent = S.maps.length ? "no map has that name" : "connecting...";
   const on = $("maps").querySelector(".on");
   if (on) $("maps").scrollTop = on.offsetTop - $("maps").offsetTop - 60;
 }
@@ -1511,29 +1581,58 @@ function drawMinimap(F) {
   ctx.beginPath(); ctx.arc(ex, ey, 3.2 * dpr, 0, 7); ctx.fill();
   ctx.fillStyle = "#9aa3b2"; ctx.font = `bold ${10 * dpr}px system-ui, sans-serif`;
   ctx.fillText("N", sizePx - 14 * dpr, 13 * dpr);
+  if ((S.miniZoom || 1) > 1.05) {
+    ctx.fillText(`${(S.miniZoom || 1).toFixed(1)}x`, 6 * dpr, 13 * dpr);
+  }
 }
 (function wireMinimap() {
   const cv = $("minimap");
   if (!cv) return;
-  let dragging = false;
-  const moveCam = e => {
-    if (!S.map) return;
+  let st = null;
+  const jumpAt = (e, mf) => {
     const b = cv.getBoundingClientRect();
     const u = (e.clientX - b.left) / (b.width || 1) - 0.5;
     const v = (e.clientY - b.top) / (b.height || 1) - 0.5;
-    const mf = minimapFrame();
     S.t = [mf.cx + u * mf.span, S.t[1], mf.cz + v * mf.span];
     changed();
   };
   cv.addEventListener("pointerdown", e => {
-    if (e.button !== 0) return;
-    dragging = true;
+    if (e.button !== 0 || !S.map) return;
+    const mf = minimapFrame();
+    const zoomed = (S.miniZoom || 1) > 1.01;
+    st = { mf, zoomed, sx: e.clientX, sy: e.clientY, startT: S.t.slice(), dragged: false };
     try { cv.setPointerCapture(e.pointerId); } catch {}
-    moveCam(e);
+    if (!zoomed) jumpAt(e, mf);
   });
-  cv.addEventListener("pointermove", e => { if (dragging) moveCam(e); });
-  cv.addEventListener("pointerup", () => { dragging = false; });
-  cv.addEventListener("pointercancel", () => { dragging = false; });
+  cv.addEventListener("pointermove", e => {
+    if (!st || !S.map) return;
+    const dx = e.clientX - st.sx, dy = e.clientY - st.sy;
+    if (!st.zoomed) {
+      jumpAt(e, st.mf);
+      return;
+    }
+    if (!st.dragged && Math.hypot(dx, dy) < 4) return;
+    st.dragged = true;
+    const b = cv.getBoundingClientRect();
+    const wx = -dx / (b.width || 1) * st.mf.span;
+    const wz = -dy / (b.height || 1) * st.mf.span;
+    S.t = [st.startT[0] + wx, st.startT[1], st.startT[2] + wz];
+    changed();
+  });
+  const end = e => {
+    if (!st) return;
+    const cur = st;
+    st = null;
+    if (cur.zoomed && !cur.dragged && S.map) jumpAt(e, cur.mf);
+  };
+  cv.addEventListener("pointerup", end);
+  cv.addEventListener("pointercancel", () => { st = null; });
+  cv.addEventListener("dblclick", e => {
+    e.preventDefault();
+    if (!S.map) return;
+    S.miniZoom = 1;
+    touch();
+  });
   cv.addEventListener("wheel", e => {
     e.preventDefault();
     const k = Math.sign(e.deltaY);
