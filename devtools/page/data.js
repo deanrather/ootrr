@@ -363,7 +363,7 @@
     const q = D.q.trim().toLowerCase(), mp = D.map;
     if (D.sub === "kinds") {
       const base = D.data.kinds || [];
-      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + (STATUS_LABELS[r.status] || "") + " " + (placedText(r) === "no" ? "" : placedText(r)) + " " + r.reason + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
+      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + (STATUS_LABELS[r.status] || "") + " " + (placedText(r) === "no" ? "" : placedText(r)) + " " + (r.can_guard === false ? "no guard " + (r.cannot_guard_reason || "") : "can guard") + " " + r.reason + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
       if (D.kills) {
         return {
           base,
@@ -388,6 +388,9 @@
           { k: "kind", l: "Actor Kind" },
           { k: "in_goal", l: "Goal", fmt: r => goalPill(r.in_goal) },
           { k: "placed", l: "Placeable", sortVal: placedText, fmt: placedPill },
+          { k: "can_guard", l: "Guard", sortVal: r => r.can_guard === false ? "no: " + (r.cannot_guard_reason || "") : "yes", fmt: r => r.can_guard === false
+            ? mk("span", { className: "dt-pill warn", textContent: "no" + (r.cannot_guard_reason ? " (" + r.cannot_guard_reason + ")" : ""), title: r.cannot_guard_reason || "Cannot guard gates" })
+            : mk("span", { className: "dt-pill ok", textContent: "yes" }) },
           { k: "status", l: "Status", fmt: r => statusPill(r.status) },
           { k: "custom", l: "Source", fmt: r => mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "custom" : "vanilla" }) },
           { k: "family", l: "Family" },

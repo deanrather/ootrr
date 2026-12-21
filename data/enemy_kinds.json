@@ -1024,7 +1024,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_Bubble_Green_Big": {
     "name": "Bubble (Green, Big)",
@@ -1688,7 +1690,7 @@
     ],
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE",
+    "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root, and neither its donor (BARE) nor the enemy it replaces (carry in write.rs) gives it IsIntendedForEventAppear",
     "soul_exempt": false,
     "holds_item": false,
     "dies": "respawns_on_load"
@@ -1744,7 +1746,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_C_BubbleGreenBig": {
     "name": "Custom Bubble (Green, Big)",
@@ -1851,7 +1855,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_C_DarkLink": {
     "name": "Custom Dark Link",
@@ -2526,7 +2532,7 @@
     ],
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc and drops IsIntendedForEventAppear via BARE",
+    "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc, and neither its donor (BARE) nor the enemy it replaces (carry in write.rs) gives it IsIntendedForEventAppear",
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load"
@@ -2733,7 +2739,9 @@
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeFire": {
     "name": "Custom Poe (Fire)",
@@ -2786,7 +2794,9 @@
     "can_be_hand_placed": true,
     "ground_lift": 2.19,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeFlat": {
     "name": "Custom Poe (Flat)",
@@ -2834,7 +2844,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeGreen": {
     "name": "Custom Poe (Green)",
@@ -2885,7 +2897,9 @@
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeMeg": {
     "name": "Custom Poe Sister (Meg)",
@@ -2945,7 +2959,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "poe.rs wakes unlinked Meg via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_MiddleBoss_Poe_Meg.brain.root.ainb and clears PoeMeg_IsBattleDisabledUntilAppear",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeRed": {
     "name": "Custom Poe (Red)",
@@ -2996,7 +3012,9 @@
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeSharp": {
     "name": "Custom Poe (Sharp)",
@@ -3044,7 +3062,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_SkullKid": {
     "name": "Custom Skull Kid",
@@ -3391,7 +3411,9 @@
     "can_be_hand_placed": true,
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_CrazyFloorTile": {
     "name": "Flying Tile",
@@ -7287,7 +7309,9 @@
     "can_be_hand_placed": true,
     "ground_lift": 1.57,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_Guay_Boss": {
     "name": "Guay (Boss)",
@@ -7844,7 +7868,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_Keese_Dictionary": {
     "name": "Keese",
@@ -7970,7 +7996,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_Keese_Fire_Dictionary": {
     "name": "Keeze (Fire)",
@@ -8096,7 +8124,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_Keese_Ice_Dictionary": {
     "name": "Keeze (Ice)",
@@ -8222,7 +8252,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_KotakeKoumeBattleManager": {
     "name": "Kotake Koume (Battle Manager)",
@@ -10475,7 +10507,9 @@
     "soul_exempt": false,
     "ground_lift": 0.43,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_PhantomGanonHorse": {
     "name": "Phantom Ganon' Horse",
@@ -10606,7 +10640,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_Poe_Amy": {
     "name": "Poe Amy",
@@ -12788,7 +12824,9 @@
     "can_be_hand_placed": true,
     "ground_lift": 0.75,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_Shabom_AlwaysRespawn": {
     "name": "Shabom (Respawns)",
@@ -14367,7 +14405,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_Stinger_Dictionary": {
     "name": "Stinger",
@@ -14494,7 +14534,9 @@
     "links_not_needed": "its brain reads its anchors ReferenceCenterPos, ReferenceEscapePosA and ReferenceEscapePosB only through a select on the link query's IsValid output (Enemy_Stinger_UnderWater.brain.root), so a copy with none takes the other input",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_Tailpasaran": {
     "name": "Tailpasaran",

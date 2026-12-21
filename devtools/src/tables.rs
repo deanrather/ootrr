@@ -151,7 +151,7 @@ fn kinds_goal_summary(kinds: &[(String, Json)], standing: &BS<String>, not_goal:
 fn gates_goal_summary(gates: &BM<String, Json>) -> Json {
     goal_counts(gates.values().map(|r| {
         let (in_goal, _, reason): (bool, &str, &str) = gate_eval(Some(r), r.get("map").and_then(Json::as_str).unwrap_or(""), true);
-        (in_goal, r.get("guards_can_be_swapped").and_then(Json::as_bool) == Some(true), reason)
+        (in_goal, r.get("can_be_swapped").and_then(Json::as_bool) == Some(true), reason)
     }))
 }
 
@@ -242,32 +242,27 @@ pub fn placements_goal_summary(rows: &[Json]) -> Json {
         )
 }
 
+const GOAL_LOCKS: [&str; 1] = ["enemies"];
+const KEPT: [&str; 4] = ["every guard is kept", "every guard is left", "kept room", "out of scope"];
+
 fn gate_eval<'a>(mk_g: Option<&'a Json>, map: &str, default_is_gate: bool) -> (bool, &'static str, &'a str) {
-    let is_gate: bool = mk_g.and_then(|r| r.get("is_gate")).and_then(Json::as_bool).unwrap_or(default_is_gate);
-    let swaps: Option<bool> = mk_g.and_then(|r| r.get("guards_can_be_swapped")).and_then(Json::as_bool);
-    let swap_reason: &str = mk_g.and_then(|r| r.get("guards_cannot_be_swapped_reason")).and_then(Json::as_str).unwrap_or("");
-    let not_gate_reason: &str = mk_g.and_then(|r| r.get("not_a_gate_reason")).and_then(Json::as_str).unwrap_or("");
-    let kept: bool = ["every guard is kept", "every guard is left", "kept room", "out of scope"].iter().any(|s| swap_reason.starts_with(s));
-    let in_goal: bool = is_gate
-        && (swaps == Some(true) || !kept)
-        && map != "DreamWorld"
-        && !map.starts_with("DreamWorld_")
-        && !swap_reason.contains("dream_world")
-        && !swap_reason.contains("gold_skulltula")
-        && !swap_reason.contains("boss");
+    let Some(r) = mk_g else {
+        let in_goal: bool = default_is_gate && map != "DreamWorld" && !map.starts_with("DreamWorld_");
+        return (in_goal, if in_goal { "in scope, not yet" } else { "out of scope" }, "");
+    };
+    let locked: bool = r.get("locks").and_then(Json::as_arr).unwrap_or(&[]).iter().any(|l| l.get("type").and_then(Json::as_str).is_some_and(|t| GOAL_LOCKS.contains(&t)));
+    let is_gate: bool = r.get("source").and_then(Json::as_str) == Some("extra") || locked;
+    let swapped: bool = r.get("can_be_swapped").and_then(Json::as_bool) == Some(true);
+    let reason: &str = r.get("cannot_be_swapped_reason").and_then(Json::as_str).unwrap_or("");
+    let in_goal: bool = is_gate && (swapped || !KEPT.iter().any(|k| reason.starts_with(k)));
     let status: &'static str = if !in_goal {
         "out of scope"
-    } else if swaps == Some(true) {
+    } else if swapped {
         "swapped"
-    } else if swap_reason.starts_with("needs fixing:") || swap_reason.contains("FAIL") {
+    } else if reason.starts_with("needs fixing:") || reason.contains("FAIL") {
         "needs fixing"
     } else {
         "in scope, not yet"
-    };
-    let reason: &str = if !is_gate && !not_gate_reason.is_empty() {
-        not_gate_reason
-    } else {
-        swap_reason
     };
     (in_goal, status, reason)
 }
@@ -591,6 +586,8 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<J
                 .with("movement", movement.into())
                 .with("can_be_randomly_placed", flag(mk_rec, "can_be_randomly_placed").into())
                 .with("can_be_hand_placed", flag(mk_rec, "can_be_hand_placed").into())
+                .with("can_guard", mk_rec.and_then(|r| r.get("can_guard")).and_then(Json::as_bool).unwrap_or(true).into())
+                .with("cannot_guard_reason", mk_rec.and_then(|r| r.get("cannot_guard_reason")).and_then(Json::as_str).unwrap_or("").into())
                 .with("in_goal", in_goal.into())
                 .with("status", status.into())
                 .with("reason", reason.into())
@@ -602,15 +599,15 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<J
     let mut gates_out: Vec<Json> = Vec::with_capacity(modkit_gates.len());
     for (id, rec) in &modkit_gates {
         let custom: bool = id.starts_with("extra/");
-        let barrier: Option<&Json> = rec.get("barrier");
-        let name: &str = barrier.and_then(|b| b.get("name")).and_then(Json::as_str).unwrap_or("");
+        let wall: Option<&Json> = crate::gates::wall(rec);
+        let name: &str = wall.and_then(|b| b.get("name")).and_then(Json::as_str).unwrap_or("");
         let rec_map: &str = rec.get("map").and_then(Json::as_str).unwrap_or("");
-        let barrier_map: Option<&str> = barrier.and_then(|b| b.get("map")).and_then(Json::as_str).filter(|s| !s.is_empty());
+        let wall_map: Option<&str> = wall.and_then(|b| b.get("map")).and_then(Json::as_str).filter(|s| !s.is_empty());
         let prefix: Option<&str> = if !custom { id.split_once('/').map(|(p, _)| p).filter(|s| !s.is_empty()) } else { None };
-        let map: &str = barrier_map.or(prefix).unwrap_or(rec_map);
-        let held: bool = barrier.and_then(|b| b.get("held")).and_then(Json::as_bool).unwrap_or(false);
-        let walls: usize = barrier.and_then(|b| b.get("walls")).and_then(Json::as_arr).map_or(0, |w| w.len());
-        let has_zone: bool = barrier.and_then(|b| b.get("zone")).is_some_and(|z| !matches!(z, Json::Null));
+        let map: &str = wall_map.or(prefix).unwrap_or(rec_map);
+        let held: bool = crate::gates::held(rec);
+        let walls: usize = wall.and_then(|b| b.get("walls")).and_then(Json::as_arr).map_or(0, |w| w.len());
+        let has_zone: bool = crate::gates::enemies(rec).and_then(|e| e.get("zone")).is_some_and(|z| !matches!(z, Json::Null));
         let mut guard_ids: BS<&str> = BS::new();
         if let Some(pls) = gate_placements.get(id.as_str()) {
             for p in pls {
@@ -713,25 +710,30 @@ mod tests {
 
     #[test]
     fn gate_eval_shares_scope_and_status_rules() {
-        let swapped: Json = Json::obj().with("is_gate", true.into()).with("guards_can_be_swapped", true.into());
-        assert_eq!(gate_eval(Some(&swapped), "HyruleField", false), (true, "swapped", ""));
-
-        let fixing: Json = Json::obj()
-            .with("is_gate", true.into())
-            .with("guards_can_be_swapped", false.into())
-            .with("guards_cannot_be_swapped_reason", "needs fixing: held".into());
-        assert_eq!(gate_eval(Some(&fixing), "LostWood", false), (true, "needs fixing", "needs fixing: held"));
-
-        let not_gate: Json = Json::obj()
-            .with("is_gate", false.into())
-            .with("not_a_gate_reason", "not a gate: test".into())
-            .with("guards_can_be_swapped", true.into());
-        assert_eq!(gate_eval(Some(&not_gate), "BottomOfTheWell", true), (false, "out of scope", "not a gate: test"));
-
-        let dream: Json = Json::obj().with("is_gate", true.into()).with("guards_can_be_swapped", true.into());
-        assert_eq!(gate_eval(Some(&dream), "DreamWorld", true), (false, "out of scope", ""));
+        let row = |src: &str, lock: &str, can: bool, why: Option<&str>| -> Json {
+            ootrr_core::json::parse(&format!(r#"{{"source":"{src}","locks":[{lock}],"can_be_swapped":{can},"cannot_be_swapped_reason":{}}}"#, why.map_or("null".to_string(), |w| format!("\"{w}\"")))).unwrap()
+        };
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"}"#, true, None)), "HyruleField", false), (true, "swapped", ""));
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"silver_rupees"}"#, false, Some("the silver rupee shuffle does not handle this room yet"))), "IceCavern", false), (false, "out of scope", "the silver rupee shuffle does not handle this room yet"));
+        assert_eq!(gate_eval(Some(&row("extra", "", false, Some("needs fixing: held"))), "LostWood", false), (true, "needs fixing", "needs fixing: held"));
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"},{"type":"switch"}"#, false, Some("handson-7 FAIL"))), "Jabu", false).1, "needs fixing");
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"small_key"}"#, false, Some("not this work"))), "ForestTemple", true), (false, "out of scope", "not this work"));
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"}"#, false, Some("kept room: story fight"))), "DeathMountainCrater", true).0, false);
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"}"#, true, None)), "DreamWorld", true), (true, "swapped", ""));
+        assert_eq!(gate_eval(None, "DreamWorld", true), (false, "out of scope", ""));
         assert_eq!(gate_eval(None, "KokiriForest", true), (true, "in scope, not yet", ""));
         assert_eq!(gate_eval(None, "KokiriForest", false), (false, "out of scope", ""));
+    }
+
+    #[test]
+    fn the_gate_goal_of_the_real_data_counts_as_goal_status_does() {
+        let all: Json = ootrr_core::json::parse(ootrr_core::enemy_rando::data::GATES).unwrap();
+        let rows: Vec<(bool, &str, &str)> = all.as_obj().unwrap().iter().map(|(_, r)| gate_eval(Some(r), "", true)).collect();
+        let goal: usize = rows.iter().filter(|r| r.0).count();
+        let done: usize = rows.iter().filter(|r| r.1 == "swapped").count();
+        let fixing: usize = rows.iter().filter(|r| r.1 == "needs fixing").count();
+        println!("GATES GOAL {done} / {goal} done, {fixing} needs fixing, {} untested, {} out of scope", goal - done - fixing, rows.len() - goal);
+        assert!(done <= goal && goal <= rows.len() && done > 0);
     }
 
     #[test]
@@ -758,7 +760,8 @@ mod tests {
         assert_eq!(g.get("pct").and_then(Json::as_f64), Some(71.4));
 
         let gate = |is_gate: bool, swapped: bool, reason: &str| {
-            Json::obj().with("map", "KokiriForest".into()).with("is_gate", is_gate.into()).with("guards_can_be_swapped", swapped.into()).with("guards_cannot_be_swapped_reason", reason.into())
+            let locks: Vec<Json> = if is_gate { vec![Json::obj().with("type", "enemies".into())] } else { Vec::new() };
+            Json::obj().with("map", "KokiriForest".into()).with("source", "vanilla".into()).with("locks", Json::Arr(locks)).with("can_be_swapped", swapped.into()).with("cannot_be_swapped_reason", reason.into())
         };
         let gates: BM<String, Json> = BM::from([
             ("a".to_string(), gate(true, true, "")),
@@ -835,43 +838,53 @@ mod tests {
         let gates_json: &str = r#"{
             "BottomOfTheWell/BottomOfTheWell_Level_Room_06_Prefab_9f8c": {
                 "map": "BottomOfTheWell",
-                "is_gate": true,
-                "guards_can_be_swapped": true,
+                "locks": [{"type": "enemies"}],
+                "can_be_swapped": true,
+                "cannot_be_swapped_reason": null,
                 "watches": [{"placement": "101"}, {"placement": "102"}]
             },
             "DeathMountainCrater_Adult/HidingHole_Level_Hole_25_Prefab_784f": {
                 "map": "DeathMountainCrater",
-                "is_gate": false,
-                "not_a_gate_reason": "not a gate: test",
-                "guards_can_be_swapped": true,
+                "locks": [{"type": "small_key"}],
+                "can_be_swapped": false,
+                "cannot_be_swapped_reason": "not a gate: test",
                 "watches": [{"placement": "201"}]
             },
             "extra/gate_05": {
+                "source": "extra",
                 "map": "ZoraRiver",
-                "is_gate": true,
-                "guards_can_be_swapped": true,
                 "watches": [{"placement": "extra/gate/05/0"}, {"placement": "extra/gate/05/1"}],
-                "barrier": {
+                "targets": [{
+                    "kind": "wall",
+                    "style": "enemy_barrier_08",
                     "name": "River barrier",
                     "map": "ZoraRiver_Child",
-                    "held": false,
-                    "walls": [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], [[2.0, 0.0, 0.0], [3.0, 0.0, 0.0]]],
-                    "zone": {"center": [0.0, 0.0, 0.0], "half": [1.0, 1.0], "height": 4.0, "yaw": 0.0}
-                }
+                    "walls": [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], [[2.0, 0.0, 0.0], [3.0, 0.0, 0.0]]]
+                }],
+                "locks": [],
+                "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": {"center": [0.0, 0.0, 0.0], "half": [1.0, 1.0], "height": 4.0, "yaw": 0.0}}},
+                "can_be_swapped": true,
+                "cannot_be_swapped_reason": null,
+                "can_be_used": true,
+                "cannot_be_used_reason": null
             },
             "extra/gate_07": {
+                "source": "extra",
                 "map": "LostWood",
-                "is_gate": true,
-                "guards_can_be_swapped": false,
-                "guards_cannot_be_swapped_reason": "needs fixing: held",
                 "watches": [{"placement": "extra/gate/07/0"}],
-                "barrier": {
+                "targets": [{
+                    "kind": "wall",
+                    "style": "enemy_barrier_08",
                     "name": "Held barrier",
                     "map": "",
-                    "held": true,
-                    "walls": [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]],
-                    "zone": null
-                }
+                    "walls": [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]]
+                }],
+                "locks": [],
+                "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": null}},
+                "can_be_swapped": false,
+                "cannot_be_swapped_reason": "needs fixing: held",
+                "can_be_used": false,
+                "cannot_be_used_reason": "needs fixing: held"
             }
         }"#;
         fs::write(data_d.join("gates.json"), gates_json).unwrap();
