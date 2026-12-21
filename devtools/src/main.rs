@@ -47,6 +47,7 @@ mod help;
 mod horde;
 mod land;
 mod library;
+mod lighting;
 mod links;
 mod live;
 mod logic_win;

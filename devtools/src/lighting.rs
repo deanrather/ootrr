@@ -1,0 +1,603 @@
+use std::collections::BTreeSet as BS;
+use std::fs;
+use std::path::{Path as P, PathBuf as PB};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration as Dur;
+
+use ootrr_core::difficulty::darkness::FACTOR_KEYS;
+use ootrr_core::json::{self, Json};
+use ootrr_web::body;
+use ootrr_web::error::{Fail, Hr};
+
+use crate::data_lock;
+use crate::gs;
+use crate::recolor;
+use crate::warp;
+
+pub const FILE: &str = "darkness_config.json";
+pub const MIN_FACTOR: f64 = 0.0;
+pub const MAX_FACTOR: f64 = 16.0;
+pub const GROUP_KEYS: [&str; 3] = ["all", "sky", "vfogemission"];
+const EMBEDDED_CONFIG: &str = include_str!("../../data/darkness_config.json");
+const LIVE_TIMEOUT: Dur = Dur::from_secs(10);
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn is_valid_factor_key(name: &str) -> bool {
+    FACTOR_KEYS.contains(&name)
+}
+
+pub fn is_valid_live_key(name: &str) -> bool {
+    FACTOR_KEYS.contains(&name) || GROUP_KEYS.contains(&name)
+}
+
+pub fn format_factor(v: f64) -> String {
+    let clean: f64 = if v == 0.0 { 0.0 } else { v };
+    format!("{clean}")
+}
+
+pub fn parse_factor(v: &Json, label: &str) -> Hr<f64> {
+    let n: f64 = v
+        .as_f64()
+        .filter(|x| x.is_finite())
+        .ok_or_else(|| Fail::bad(&format!("{label} must be a finite number")))?;
+    if !(MIN_FACTOR..=MAX_FACTOR).contains(&n) {
+        return Err(Fail::bad(&format!("{label} must be between {MIN_FACTOR} and {MAX_FACTOR}")));
+    }
+    Ok(if n == 0.0 { 0.0 } else { n })
+}
+
+fn validate_factors_obj(v: &Json, label: &str) -> Hr<Json> {
+    let pairs: &[(String, Json)] = v
+        .as_obj()
+        .ok_or_else(|| Fail::bad(&format!("{label} must be an object")))?;
+    let mut out: Vec<(String, Json)> = Vec::with_capacity(pairs.len());
+    for (k, val) in pairs {
+        if !is_valid_factor_key(k) {
+            return Err(Fail::bad(&format!("{label}.{k} is not a known lighting factor")));
+        }
+        let n: f64 = parse_factor(val, &format!("{label}.{k}"))?;
+        out.push((k.clone(), Json::Num(n)));
+    }
+    Ok(Json::Obj(out))
+}
+
+fn validate_str_list(v: &Json, label: &str) -> Hr<Json> {
+    let items: &[Json] = v
+        .as_arr()
+        .ok_or_else(|| Fail::bad(&format!("{label} must be an array of strings")))?;
+    let mut out: Vec<Json> = Vec::with_capacity(items.len());
+    for (i, item) in items.iter().enumerate() {
+        let s: &str = item
+            .as_str()
+            .ok_or_else(|| Fail::bad(&format!("{label}[{i}] must be a string")))?;
+        if s.trim().is_empty() || s.chars().any(char::is_control) {
+            return Err(Fail::bad(&format!("{label}[{i}] must be a non-empty plain string")));
+        }
+        out.push(Json::Str(s.to_string()));
+    }
+    Ok(Json::Arr(out))
+}
+
+pub fn validate_config(doc: &Json) -> Hr<Json> {
+    if doc.as_obj().is_none() {
+        return Err(Fail::bad("config must be a JSON object"));
+    }
+    let version: i64 = doc
+        .get("version")
+        .and_then(Json::as_i64)
+        .ok_or_else(|| Fail::bad("version must be 1"))?;
+    if version != 1 {
+        return Err(Fail::bad("version must be 1"));
+    }
+    let def_raw: &Json = doc
+        .get("default")
+        .ok_or_else(|| Fail::bad("default object is missing"))?;
+    if def_raw.as_obj().is_none() {
+        return Err(Fail::bad("default must be an object"));
+    }
+    let def_storm: bool = match def_raw.get("storm") {
+        None => false,
+        Some(v) => v.as_bool().ok_or_else(|| Fail::bad("default.storm must be a boolean"))?,
+    };
+    let def_factors: Json = match def_raw.get("factors") {
+        None => Json::obj(),
+        Some(v) => validate_factors_obj(v, "default.factors")?,
+    };
+    let def_clean: Json = Json::obj()
+        .with("storm", Json::Bool(def_storm))
+        .with("factors", def_factors);
+
+    let areas_raw: &[(String, Json)] = doc
+        .get("areas")
+        .and_then(Json::as_obj)
+        .ok_or_else(|| Fail::bad("areas must be an object"))?;
+    let mut areas_out: Vec<(String, Json)> = Vec::with_capacity(areas_raw.len());
+    for (area_key, area_val) in areas_raw {
+        if area_key.trim().is_empty() || area_key.chars().any(char::is_control) {
+            return Err(Fail::bad("area key must be a non-empty plain string"));
+        }
+        if area_val.as_obj().is_none() {
+            return Err(Fail::bad(&format!("areas.{area_key} must be an object")));
+        }
+        let mut entry: Vec<(String, Json)> = Vec::new();
+        if let Some(lbl) = area_val.get("label") {
+            let s: &str = lbl
+                .as_str()
+                .ok_or_else(|| Fail::bad(&format!("areas.{area_key}.label must be a string")))?;
+            entry.push(("label".to_string(), Json::Str(s.to_string())));
+        }
+        if let Some(maps) = area_val.get("maps") {
+            entry.push(("maps".to_string(), validate_str_list(maps, &format!("areas.{area_key}.maps"))?));
+        } else {
+            entry.push(("maps".to_string(), Json::Arr(Vec::new())));
+        }
+        if let Some(pals) = area_val.get("palettes") {
+            entry.push(("palettes".to_string(), validate_str_list(pals, &format!("areas.{area_key}.palettes"))?));
+        } else {
+            entry.push(("palettes".to_string(), Json::Arr(Vec::new())));
+        }
+        let storm: bool = match area_val.get("storm") {
+            None => false,
+            Some(v) => v
+                .as_bool()
+                .ok_or_else(|| Fail::bad(&format!("areas.{area_key}.storm must be a boolean")))?,
+        };
+        entry.push(("storm".to_string(), Json::Bool(storm)));
+        let factors: Json = match area_val.get("factors") {
+            None => Json::obj(),
+            Some(v) => validate_factors_obj(v, &format!("areas.{area_key}.factors"))?,
+        };
+        entry.push(("factors".to_string(), factors));
+        let overrides: Json = match area_val.get("palette_overrides") {
+            None => Json::obj(),
+            Some(v) => {
+                let ov_pairs: &[(String, Json)] = v
+                    .as_obj()
+                    .ok_or_else(|| Fail::bad(&format!("areas.{area_key}.palette_overrides must be an object")))?;
+                let mut ov_out: Vec<(String, Json)> = Vec::with_capacity(ov_pairs.len());
+                for (pal_name, pal_factors) in ov_pairs {
+                    if pal_name.trim().is_empty() || pal_name.chars().any(char::is_control) {
+                        return Err(Fail::bad(&format!("areas.{area_key}.palette_overrides has an invalid key")));
+                    }
+                    let clean_pf: Json = validate_factors_obj(
+                        pal_factors,
+                        &format!("areas.{area_key}.palette_overrides.{pal_name}"),
+                    )?;
+                    ov_out.push((pal_name.clone(), clean_pf));
+                }
+                Json::Obj(ov_out)
+            }
+        };
+        entry.push(("palette_overrides".to_string(), overrides));
+        areas_out.push((area_key.clone(), Json::Obj(entry)));
+    }
+
+    Ok(Json::obj()
+        .with("version", Json::Int(1))
+        .with("default", def_clean)
+        .with("areas", Json::Obj(areas_out)))
+}
+
+fn is_scalar_arr(items: &[Json]) -> bool {
+    items.iter().all(|v| matches!(v, Json::Null | Json::Bool(_) | Json::Int(_) | Json::Num(_) | Json::Str(_)))
+}
+
+pub fn pretty_json(v: &Json, indent: usize) -> String {
+    match v {
+        Json::Null | Json::Bool(_) | Json::Int(_) | Json::Num(_) | Json::Str(_) => v.to_string(),
+        Json::Arr(items) => {
+            if items.is_empty() {
+                return "[]".to_string();
+            }
+            if is_scalar_arr(items) {
+                let parts: Vec<String> = items.iter().map(Json::to_string).collect();
+                let inline: String = format!("[{}]", parts.join(", "));
+                if inline.len() <= 100 {
+                    return inline;
+                }
+            }
+            let pad: String = " ".repeat(indent + 2);
+            let close: String = " ".repeat(indent);
+            let mut out: String = "[\n".to_string();
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(",\n");
+                }
+                out.push_str(&pad);
+                out.push_str(&pretty_json(item, indent + 2));
+            }
+            out.push('\n');
+            out.push_str(&close);
+            out.push(']');
+            out
+        }
+        Json::Obj(pairs) => {
+            if pairs.is_empty() {
+                return "{}".to_string();
+            }
+            let pad: String = " ".repeat(indent + 2);
+            let close: String = " ".repeat(indent);
+            let mut out: String = "{\n".to_string();
+            for (i, (k, val)) in pairs.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(",\n");
+                }
+                out.push_str(&pad);
+                out.push_str(&Json::Str(k.clone()).to_string());
+                out.push_str(": ");
+                out.push_str(&pretty_json(val, indent + 2));
+            }
+            out.push('\n');
+            out.push_str(&close);
+            out.push('}');
+            out
+        }
+    }
+}
+
+fn config_reply(doc: Json, path: Option<&P>, editable: bool) -> Json {
+    let shown: String = path.map(gs::shown).unwrap_or_default();
+    doc.with("path", Json::Str(shown)).with("editable", Json::Bool(editable))
+}
+
+pub fn read_config(path: Option<&P>) -> Hr<Json> {
+    if let Some(p) = path
+        && p.is_file()
+    {
+        let raw: String = fs::read_to_string(p)
+            .map_err(|e| Fail::new(500, &format!("{FILE} could not be read: {e}")))?;
+        let parsed: Json = json::parse(&raw)
+            .map_err(|e| Fail::new(422, &format!("{FILE} is not valid JSON: {e}")))?;
+        let valid: Json = validate_config(&parsed)?;
+        return Ok(config_reply(valid, Some(p), true));
+    }
+    let parsed: Json = json::parse(EMBEDDED_CONFIG)
+        .map_err(|e| Fail::new(500, &format!("embedded {FILE} is not valid JSON: {e}")))?;
+    let valid: Json = validate_config(&parsed)?;
+    let editable: bool = path.is_some();
+    Ok(config_reply(valid, path, editable))
+}
+
+pub fn write_config(path: &P, doc: &Json) -> Hr<Json> {
+    let valid: Json = validate_config(doc)?;
+    let text: String = format!("{}\n", pretty_json(&valid, 0));
+    let _guard: MutexGuard<'static, ()> = data_lock::hold();
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)
+            .map_err(|e| Fail::new(500, &format!("{} could not be created: {e}", dir.display())))?;
+    }
+    let mut tmp_os: std::ffi::OsString = path.as_os_str().to_os_string();
+    tmp_os.push(".tmp");
+    let tmp: PB = PB::from(tmp_os);
+    fs::write(&tmp, text.as_bytes())
+        .map_err(|e| Fail::new(500, &format!("{FILE} could not be written: {e}")))?;
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(Fail::new(500, &format!("{FILE} could not be saved in place: {e}")));
+    }
+    Ok(config_reply(valid, Some(path), true).with("ok", Json::Bool(true)))
+}
+
+pub fn parse_pid_opt(j: &Json) -> Hr<Option<u32>> {
+    match j.get("pid") {
+        None | Some(Json::Null) => Ok(None),
+        Some(v) => {
+            let n: i64 = v.as_i64().ok_or_else(|| Fail::bad("pid must be a positive integer"))?;
+            let p: u32 = u32::try_from(n)
+                .ok()
+                .filter(|x| *x > 0)
+                .ok_or_else(|| Fail::bad("pid must be a positive integer"))?;
+            Ok(Some(p))
+        }
+    }
+}
+
+pub fn parse_set(j: &Json) -> Hr<(String, f64)> {
+    let name: &str = body::text(j, "name")?.trim();
+    if !is_valid_live_key(name) {
+        return Err(Fail::bad(&format!("unknown lighting factor or group: {name}")));
+    }
+    let raw: &Json = j.get("factor").ok_or_else(|| Fail::bad("factor is missing"))?;
+    let factor: f64 = parse_factor(raw, "factor")?;
+    Ok((name.to_string(), factor))
+}
+
+pub fn parse_batch(j: &Json) -> Hr<(Vec<(String, f64)>, bool)> {
+    let pairs: &[(String, Json)] = j
+        .get("factors")
+        .and_then(Json::as_obj)
+        .ok_or_else(|| Fail::bad("factors must be an object"))?;
+    if pairs.is_empty() {
+        return Err(Fail::bad("factors must be a non-empty object"));
+    }
+    let mut out: Vec<(String, f64)> = Vec::with_capacity(pairs.len());
+    for (raw_name, raw_val) in pairs {
+        let name: &str = raw_name.trim();
+        if !is_valid_live_key(name) {
+            return Err(Fail::bad(&format!("unknown lighting factor or group: {name}")));
+        }
+        let factor: f64 = parse_factor(raw_val, &format!("factors.{name}"))?;
+        out.push((name.to_string(), factor));
+    }
+    let reset_first: bool = match j.get("reset_first") {
+        None | Some(Json::Null) => false,
+        Some(v) => v.as_bool().ok_or_else(|| Fail::bad("reset_first must be a boolean"))?,
+    };
+    Ok((out, reset_first))
+}
+
+pub fn parse_time(j: &Json) -> Hr<i64> {
+    let raw: &Json = j.get("hour").ok_or_else(|| Fail::bad("hour is missing"))?;
+    let h: i64 = raw
+        .as_i64()
+        .ok_or_else(|| Fail::bad("hour must be an integer 0 to 23"))?;
+    if !(0..=23).contains(&h) {
+        return Err(Fail::bad("hour must be an integer 0 to 23"));
+    }
+    Ok(h)
+}
+
+pub fn args_get() -> Vec<String> {
+    vec!["light".to_string(), "get".to_string()]
+}
+
+pub fn args_set(name: &str, factor: f64) -> Vec<String> {
+    vec!["light".to_string(), "set".to_string(), name.to_string(), format_factor(factor)]
+}
+
+pub fn args_reset() -> Vec<String> {
+    vec!["light".to_string(), "reset".to_string()]
+}
+
+pub fn args_time(hour: i64) -> Vec<String> {
+    vec!["time".to_string(), hour.to_string()]
+}
+
+fn call_ctl(tools: &P, target: &str, extra: &[String], timeout: Dur) -> Hr<Json> {
+    let argv: Vec<String> = recolor::build_argv(recolor::python_bin(), tools, target, extra);
+    let text: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    let sink: Arc<Mutex<String>> = Arc::clone(&text);
+    let got: Result<Option<i32>, String> = warp::run(
+        &argv,
+        timeout,
+        Arc::new(move |l: &str| lock(&sink).push_str(&format!("{l}\n"))),
+    );
+    let out: String = lock(&text).clone();
+    match got {
+        Ok(Some(0)) => recolor::reply(&out).map_err(|e| Fail::new(502, &e)),
+        Ok(Some(code)) => {
+            let msg: String = match recolor::last_line(&out) {
+                Some(l) => format!("lighting command failed (code {code}): {l}"),
+                None => format!("lighting command failed (code {code})"),
+            };
+            Err(Fail::new(502, &msg))
+        }
+        Ok(None) => Err(Fail::new(504, "the lighting tool did not finish in time")),
+        Err(e) => Err(Fail::new(500, &e)),
+    }
+}
+
+pub fn live_get(tools: &P, target: &str) -> Hr<Json> {
+    call_ctl(tools, target, &args_get(), LIVE_TIMEOUT)
+}
+
+pub fn live_set(tools: &P, target: &str, name: &str, factor: f64) -> Hr<Json> {
+    call_ctl(tools, target, &args_set(name, factor), LIVE_TIMEOUT)
+}
+
+pub fn live_reset(tools: &P, target: &str) -> Hr<Json> {
+    call_ctl(tools, target, &args_reset(), LIVE_TIMEOUT)
+}
+
+pub fn live_time(tools: &P, target: &str, hour: i64) -> Hr<Json> {
+    let mut doc: Json = call_ctl(tools, target, &args_time(hour), LIVE_TIMEOUT)?;
+    if doc.get("ok").is_none() {
+        let applied: bool = doc.get("applied").and_then(Json::as_bool).unwrap_or(true);
+        doc.put("ok", Json::Bool(applied));
+    }
+    if doc.get("hour").is_none() {
+        doc.put("hour", Json::Int(hour));
+    }
+    Ok(doc)
+}
+
+pub fn execute_batch_with<F>(factors: &[(String, f64)], reset_first: bool, mut run_cmd: F) -> Hr<Json>
+where
+    F: FnMut(&[String]) -> Hr<Json>,
+{
+    let mut applied: Vec<Json> = Vec::new();
+    let mut reset: Vec<Json> = Vec::new();
+    let mut errors: Vec<Json> = Vec::new();
+    let mut target_names: BS<String> = BS::new();
+    for (name, factor) in factors {
+        target_names.insert(name.clone());
+        let args: Vec<String> = args_set(name, *factor);
+        match run_cmd(&args) {
+            Ok(res) if res.get("ok").and_then(Json::as_bool) != Some(false) => {
+                applied.push(Json::Str(name.clone()));
+            }
+            Ok(res) => {
+                let err_msg: &str = res.get("error").and_then(Json::as_str).unwrap_or("set failed");
+                errors.push(
+                    Json::obj()
+                        .with("name", Json::Str(name.clone()))
+                        .with("error", Json::Str(err_msg.to_string())),
+                );
+            }
+            Err(f) => {
+                errors.push(
+                    Json::obj()
+                        .with("name", Json::Str(name.clone()))
+                        .with("error", Json::Str(f.msg)),
+                );
+            }
+        }
+    }
+    if reset_first && !target_names.contains("all") {
+        let cur: Json = run_cmd(&args_get())?;
+        let rows: &[Json] = cur.get("values").and_then(Json::as_arr).unwrap_or(&[]);
+        for row in rows {
+            let rname: &str = row.get("name").and_then(Json::as_str).unwrap_or("");
+            if rname.is_empty() || target_names.contains(rname) {
+                continue;
+            }
+            let rgroup: &str = row.get("group").and_then(Json::as_str).unwrap_or("");
+            if !rgroup.is_empty() && target_names.contains(rgroup) {
+                continue;
+            }
+            let rf: f64 = row.get("factor").and_then(Json::as_f64).unwrap_or(1.0);
+            if (rf - 1.0).abs() > 0.001 {
+                let rargs: Vec<String> = args_set(rname, 1.0);
+                let _ = run_cmd(&rargs);
+                reset.push(Json::Str(rname.to_string()));
+            }
+        }
+    }
+    Ok(Json::obj()
+        .with("ok", Json::Bool(errors.is_empty()))
+        .with("applied", Json::Arr(applied))
+        .with("reset", Json::Arr(reset))
+        .with("errors", Json::Arr(errors)))
+}
+
+pub fn live_batch(tools: &P, target: &str, factors: &[(String, f64)], reset_first: bool) -> Hr<Json> {
+    execute_batch_with(factors, reset_first, |args: &[String]| {
+        call_ctl(tools, target, args, LIVE_TIMEOUT)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PB {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-lighting-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn config_round_trip_writes_pretty_atomically_and_reads_back() {
+        let dir: PB = temp_dir("roundtrip");
+        let path: PB = dir.join(FILE);
+        let initial: Json = read_config(None).unwrap();
+        assert_eq!(initial.get("version").and_then(Json::as_i64), Some(1));
+        assert_eq!(initial.get("editable").and_then(Json::as_bool), Some(false));
+        assert!(initial.get("areas").and_then(|a| a.get("KokiriForest")).is_some());
+
+        let written: Json = write_config(&path, &initial).unwrap();
+        assert_eq!(written.get("ok").and_then(Json::as_bool), Some(true));
+        assert_eq!(written.get("editable").and_then(Json::as_bool), Some(true));
+        assert!(!dir.join("darkness_config.json.tmp").exists());
+
+        let raw: String = fs::read_to_string(&path).unwrap();
+        assert!(raw.contains("\"version\": 1"));
+        assert!(raw.contains("\"KokiriForest\""));
+
+        let reread: Json = read_config(Some(&path)).unwrap();
+        assert_eq!(reread.get("version").and_then(Json::as_i64), Some(1));
+        assert_eq!(reread.get("editable").and_then(Json::as_bool), Some(true));
+        assert_eq!(
+            reread.get("default").and_then(|d| d.get("factors")).and_then(|f| f.get("hemi")).and_then(Json::as_f64),
+            Some(0.15)
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validation_rejects_bad_version_bounds_and_unknown_factor_names() {
+        for bad in [
+            r#"{"version":2,"default":{"storm":false,"factors":{}},"areas":{}}"#,
+            r#"{"version":1,"default":{"storm":false,"factors":{"bogus":0.5}},"areas":{}}"#,
+            r#"{"version":1,"default":{"storm":false,"factors":{"hemi":-0.1}},"areas":{}}"#,
+            r#"{"version":1,"default":{"storm":false,"factors":{"hemi":16.5}},"areas":{}}"#,
+            r#"{"version":1,"default":{"storm":"yes","factors":{}},"areas":{}}"#,
+            r#"{"version":1,"default":{"storm":false,"factors":{}},"areas":{"KF":{"factors":{"nope":1.0}}}}"#,
+            r#"{"version":1,"default":{"storm":false,"factors":{}},"areas":{"KF":{"palette_overrides":{"P":{"hemi":99}}}}}"#,
+        ] {
+            let doc: Json = json::parse(bad).unwrap();
+            let err: Fail = validate_config(&doc).unwrap_err();
+            assert_eq!(err.status, 400, "{bad}");
+        }
+
+        for bad_set in [
+            r#"{"name":"","factor":1.0}"#,
+            r#"{"name":"bogus","factor":1.0}"#,
+            r#"{"name":"hemi","factor":-1.0}"#,
+            r#"{"name":"hemi","factor":16.01}"#,
+            r#"{"name":"hemi","factor":"loud"}"#,
+        ] {
+            let j: Json = json::parse(bad_set).unwrap();
+            assert_eq!(parse_set(&j).unwrap_err().status, 400, "{bad_set}");
+        }
+
+        assert_eq!(parse_set(&json::parse(r#"{"name":"all","factor":0}"#).unwrap()).unwrap(), ("all".to_string(), 0.0));
+        assert_eq!(parse_set(&json::parse(r#"{"name":"sky","factor":2.5}"#).unwrap()).unwrap(), ("sky".to_string(), 2.5));
+        assert_eq!(parse_set(&json::parse(r#"{"name":"vfogemission","factor":16}"#).unwrap()).unwrap(), ("vfogemission".to_string(), 16.0));
+
+        assert_eq!(parse_time(&json::parse(r#"{"hour":0}"#).unwrap()).unwrap(), 0);
+        assert_eq!(parse_time(&json::parse(r#"{"hour":23}"#).unwrap()).unwrap(), 23);
+        for bad_t in [r#"{}"#, r#"{"hour":-1}"#, r#"{"hour":24}"#, r#"{"hour":"noon"}"#] {
+            assert_eq!(parse_time(&json::parse(bad_t).unwrap()).unwrap_err().status, 400, "{bad_t}");
+        }
+    }
+
+    #[test]
+    fn batch_applies_target_factors_before_resetting_untouched_modified_rows() {
+        let mut seen: Vec<Vec<String>> = Vec::new();
+        let factors: Vec<(String, f64)> = vec![
+            ("bgdif".to_string(), 0.0),
+            ("skysun".to_string(), 0.0),
+        ];
+        let live_state: Json = json::parse(
+            r#"{"ok":true,"values":[
+                {"name":"bgdif","factor":0.0},
+                {"name":"skysun","factor":0.0},
+                {"name":"hemi","factor":0.15},
+                {"name":"ambient","factor":1.0},
+                {"name":"fogcolor","factor":0.2}
+            ]}"#,
+        )
+        .unwrap();
+
+        let out: Json = execute_batch_with(&factors, true, |args: &[String]| {
+            seen.push(args.to_vec());
+            if args == ["light", "get"] {
+                Ok(live_state.clone())
+            } else {
+                Ok(Json::obj().with("ok", Json::Bool(true)))
+            }
+        })
+        .unwrap();
+
+        assert_eq!(out.get("ok").and_then(Json::as_bool), Some(true));
+        assert_eq!(
+            seen,
+            vec![
+                vec!["light".to_string(), "set".to_string(), "bgdif".to_string(), "0".to_string()],
+                vec!["light".to_string(), "set".to_string(), "skysun".to_string(), "0".to_string()],
+                vec!["light".to_string(), "get".to_string()],
+                vec!["light".to_string(), "set".to_string(), "hemi".to_string(), "1".to_string()],
+                vec!["light".to_string(), "set".to_string(), "fogcolor".to_string(), "1".to_string()],
+            ]
+        );
+        assert!(!seen.iter().any(|cmd| cmd == &["light", "reset"]));
+    }
+
+    #[test]
+    fn batch_with_all_skips_extra_reset_pass() {
+        let mut seen: Vec<Vec<String>> = Vec::new();
+        let factors: Vec<(String, f64)> = vec![("all".to_string(), 0.0)];
+        let out: Json = execute_batch_with(&factors, true, |args: &[String]| {
+            seen.push(args.to_vec());
+            Ok(Json::obj().with("ok", Json::Bool(true)))
+        })
+        .unwrap();
+        assert_eq!(out.get("ok").and_then(Json::as_bool), Some(true));
+        assert_eq!(seen, vec![vec!["light".to_string(), "set".to_string(), "all".to_string(), "0".to_string()]]);
+    }
+}

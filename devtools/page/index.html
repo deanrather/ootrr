@@ -1069,6 +1069,40 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 #uie-aside legend { color: #a2a9b2; padding: 0 0 2px; font-size: 12.5px; }
 #uie-aside fieldset label { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; font-size: 12.5px; }
 @media (max-width: 760px) { #uie-main { grid-template-columns: minmax(0, 1fr); } #uie-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+#panel-lighting { display: none; flex: 1; min-height: 0; overflow: auto; padding: 14px; background: var(--bg); flex-direction: column; gap: 12px; }
+.lt-wrap { width: 100%; max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.lt-banner { padding: 7px 12px; border-radius: 6px; border: 1px solid var(--warn); background: #2c2012; color: #fde68a; font-size: 12px; }
+.lt-banner[hidden] { display: none; }
+.lt-pals { display: flex; flex-wrap: wrap; gap: 6px; }
+.lt-pal { display: inline-flex; flex-direction: column; gap: 1px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); font-size: 12px; font-weight: 600; }
+.lt-pal small { font-size: 10.5px; font-weight: 400; color: var(--soft); font-family: ui-monospace, Consolas, monospace; }
+.lt-pal.demo { border-color: var(--hot); color: var(--hot); }
+.lt-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--soft); }
+.lt-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+.lt-sec { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--soft); margin-top: 4px; }
+.lt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 8px; }
+.lt-srow { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; }
+.lt-srow.mod { border-color: var(--hot); box-shadow: inset 3px 0 0 var(--hot); }
+.lt-srow.dim { opacity: .62; }
+.lt-shead { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; }
+.lt-sname { display: inline-flex; align-items: center; gap: 6px; }
+.lt-skey { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--soft); padding: 0 5px; border-radius: 4px; border: 1px solid var(--line); background: var(--bg); }
+.lt-sdesc { font-size: 11.5px; color: var(--soft); }
+.lt-smeta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--soft); font-family: ui-monospace, Consolas, monospace; }
+.lt-sctrl { display: grid; grid-template-columns: 1fr 78px auto auto; gap: 6px; align-items: center; margin-top: 3px; }
+.lt-sctrl.rgb { grid-template-columns: auto 1fr 68px auto auto; }
+.lt-sctrl input[type=range] { width: 100%; accent-color: var(--hot); margin: 0; }
+.lt-num { width: 100%; text-align: right; font-family: ui-monospace, Consolas, monospace; font-size: 12px; padding: 3px 6px; }
+.lt-mini { min-width: 28px; padding: 3px 7px; font-size: 12px; font-weight: 600; }
+.lt-mini:disabled, #panel-lighting button:disabled { opacity: .45; cursor: not-allowed; }
+.lt-picker { width: 32px; height: 26px; padding: 1px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); cursor: pointer; }
+.lt-picker:disabled { opacity: .4; cursor: not-allowed; }
+.lt-swatch { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--line); display: inline-block; vertical-align: middle; flex: none; }
+.lt-swatch.sm { width: 12px; height: 12px; }
+.lt-badge { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line); color: var(--soft); margin-left: 4px; }
+.lt-badge.mod { border-color: var(--hot); color: var(--hot); }
+.lt-badge.warn { border-color: var(--warn); color: var(--warn); }
+.lt-badge.ok { border-color: var(--ok); color: var(--ok); }
 </style>
 </head>
 <body data-tab="map">
@@ -1079,6 +1113,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
     <button id="tab-data">Data</button>
     <button id="tab-logic">Logic</button>
     <button id="tab-actor-mod">Actor Modifier</button>
+    <button id="tab-lighting">Lighting</button>
     <button id="tab-ui-editor">UI Editor</button>
     <button id="tab-romfs">RomFS</button>
     <button id="tab-settings">Settings</button>
@@ -1579,6 +1614,8 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
   </div>
   </div>
 
+  <div id="panel-lighting"></div>
+
   <div id="panel-ui-editor">
     <div id="uie-setup" hidden><h2 id="uie-setup-title"></h2><code id="uie-setup-text"></code></div>
     <div id="uie-page" hidden>
@@ -1664,6 +1701,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 <script src="logic-win.js"></script>
 <script src="silver.js"></script>
 <script src="recolor.js"></script>
+<script src="lighting.js"></script>
 <script src="skin.js"></script>
 <script src="scale.js"></script>
 <script src="score_frame.js"></script>

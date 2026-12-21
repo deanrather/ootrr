@@ -99,6 +99,7 @@ pub struct Api {
     control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
+    lighting: Mutex<()>,
     skinning: Mutex<()>,
     editing: Mutex<()>,
     page_dir: Option<PB>,
@@ -209,6 +210,10 @@ fn is_game_press(path: &str) -> bool {
             | "/api/live/select"
             | "/api/silver/game"
             | "/api/recolor/game"
+            | "/api/lighting/live/set"
+            | "/api/lighting/live/batch"
+            | "/api/lighting/live/reset"
+            | "/api/lighting/live/time"
             | "/api/skin/live"
             | "/api/editor/game"
     )
@@ -246,6 +251,10 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/live/control"
             | "/api/silver/game"
             | "/api/recolor/game"
+            | "/api/lighting/live/set"
+            | "/api/lighting/live/batch"
+            | "/api/lighting/live/reset"
+            | "/api/lighting/live/time"
             | "/api/skin/live"
             | "/api/skin/recipes"
             | "/api/skin/mod"
@@ -256,7 +265,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), minimap: Mutex::new(None), score_port: None, fight_mod: None, fight_try: None, gate_try: crate::gate_try::GateTry::new() }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), lighting: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), minimap: Mutex::new(None), score_port: None, fight_mod: None, fight_try: None, gate_try: crate::gate_try::GateTry::new() }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -680,6 +689,149 @@ impl Api {
         };
         let target: String = warp::target(&row);
         crate::recolor::execute(tools, &target, &op)
+    }
+
+    fn darkness_config_path(&self) -> Option<PB> {
+        if let Some(dd) = self.current_data_dir()
+            && dd.join(crate::lighting::FILE).is_file()
+        {
+            return Some(dd.join(crate::lighting::FILE));
+        }
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && let Ok(t) = crate::export::default_target(mk)
+        {
+            let p: PB = t.join("data").join(crate::lighting::FILE);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        if let Some(rd) = self.remake_dir() {
+            let p: PB = rd.join(crate::lighting::FILE);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        if let Some(dd) = self.current_data_dir()
+            && dd.is_dir()
+        {
+            return Some(dd.join(crate::lighting::FILE));
+        }
+        None
+    }
+
+    fn lighting_config_get(&self) -> Hr<Json> {
+        let p: Option<PB> = self.darkness_config_path();
+        crate::lighting::read_config(p.as_deref())
+    }
+
+    fn lighting_config_post(&self, j: &Json) -> Hr<Json> {
+        let p: PB = self
+            .darkness_config_path()
+            .ok_or_else(|| Fail::new(409, "no editable data directory is open for darkness_config.json"))?;
+        crate::lighting::write_config(&p, j)
+    }
+
+    fn lighting_target(&self, pid_opt: Option<u32>) -> Hr<(&P, String, Option<u32>, String)> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        if !warp::ls4ctl_of(tools).is_file() {
+            return Err(no("lighting needs tools/game/ls4ctl.py"));
+        }
+        if let Some(pid) = pid_opt {
+            let found: Option<Result<Row, String>> = self.found(Some(pid));
+            if let Some(why) = warp::why_not(true, Some(pid), false, found.as_ref()) {
+                return Err(no(&why));
+            }
+            let Some(Ok(row)) = found else {
+                return Err(no("no control pipe was found for this game"));
+            };
+            let map: String = self
+                .live_now()
+                .ok()
+                .filter(|st| st.get("pid").and_then(Json::as_i64) == Some(i64::from(pid)))
+                .and_then(|st| st.get("map").and_then(Json::as_str).map(str::to_string))
+                .unwrap_or_default();
+            return Ok((tools, warp::target(&row), Some(row.pid), map));
+        }
+        let (row, here): (Row, String) = self.game_ctl(false)?;
+        Ok((tools, warp::target(&row), Some(row.pid), here))
+    }
+
+    fn lighting_live(&self, pid_opt: Option<u32>) -> Hr<Json> {
+        let games_doc: Json = self.live_games()?;
+        let games: Json = games_doc.get("games").cloned().unwrap_or_else(|| Json::Arr(Vec::new()));
+        let target_pid: Json = games_doc.get("target_pid").cloned().unwrap_or(Json::Null);
+        let offline = |reason: &str, pid: Option<u32>, map: &str| {
+            Json::obj()
+                .with("ok", true.into())
+                .with("connected", false.into())
+                .with("reason", reason.into())
+                .with("games", games.clone())
+                .with("targetPid", target_pid.clone())
+                .with("pid", pid.map(|v| Json::Int(i64::from(v))).unwrap_or(Json::Null))
+                .with("map", map.into())
+                .with("palettes", Json::Arr(Vec::new()))
+                .with("values", Json::Arr(Vec::new()))
+        };
+        let (tools, target, pid, map): (&P, String, Option<u32>, String) = match self.lighting_target(pid_opt) {
+            Ok(t) => t,
+            Err(f) => return Ok(offline(&f.msg, pid_opt, "")),
+        };
+        let _guard: MutexGuard<()> = lock(&self.lighting);
+        match crate::lighting::live_get(tools, &target) {
+            Ok(mut doc) => {
+                if doc.get("ok").and_then(Json::as_bool) == Some(false) {
+                    let why: String = doc
+                        .get("error")
+                        .and_then(Json::as_str)
+                        .unwrap_or("live lighting query failed")
+                        .to_string();
+                    return Ok(offline(&why, pid, &map));
+                }
+                doc.put("ok", true.into());
+                doc.put("connected", true.into());
+                doc.put("games", games);
+                doc.put("targetPid", target_pid);
+                doc.put("pid", pid.map(|v| Json::Int(i64::from(v))).unwrap_or(Json::Null));
+                doc.put("map", map.as_str().into());
+                Ok(doc)
+            }
+            Err(f) => Ok(offline(&f.msg, pid, &map)),
+        }
+    }
+
+    fn lighting_live_set(&self, j: &Json) -> Hr<Json> {
+        let pid: Option<u32> = crate::lighting::parse_pid_opt(j)?;
+        let (name, factor): (String, f64) = crate::lighting::parse_set(j)?;
+        let (tools, target, _, _): (&P, String, Option<u32>, String) = self.lighting_target(pid)?;
+        let _guard: MutexGuard<()> = lock(&self.lighting);
+        crate::lighting::live_set(tools, &target, &name, factor)
+    }
+
+    fn lighting_live_batch(&self, j: &Json) -> Hr<Json> {
+        let pid: Option<u32> = crate::lighting::parse_pid_opt(j)?;
+        let (factors, reset_first): (Vec<(String, f64)>, bool) = crate::lighting::parse_batch(j)?;
+        let (tools, target, _, _): (&P, String, Option<u32>, String) = self.lighting_target(pid)?;
+        let _guard: MutexGuard<()> = lock(&self.lighting);
+        crate::lighting::live_batch(tools, &target, &factors, reset_first)
+    }
+
+    fn lighting_live_reset(&self, j: &Json) -> Hr<Json> {
+        let pid: Option<u32> = crate::lighting::parse_pid_opt(j)?;
+        let (tools, target, _, _): (&P, String, Option<u32>, String) = self.lighting_target(pid)?;
+        let _guard: MutexGuard<()> = lock(&self.lighting);
+        crate::lighting::live_reset(tools, &target)
+    }
+
+    fn lighting_live_time(&self, j: &Json) -> Hr<Json> {
+        let pid: Option<u32> = crate::lighting::parse_pid_opt(j)?;
+        let hour: i64 = crate::lighting::parse_time(j)?;
+        let (tools, target, _, _): (&P, String, Option<u32>, String) = self.lighting_target(pid)?;
+        let _guard: MutexGuard<()> = lock(&self.lighting);
+        crate::lighting::live_time(tools, &target, hour)
     }
 
     fn skin_live(&self, j: &Json) -> Hr<Json> {
@@ -1798,6 +1950,14 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::ui_editor::get(&data, mk))
             }
+            "/api/lighting/config" => Answer::json(&self.lighting_config_get()?),
+            "/api/lighting/live" => {
+                let pid_opt: Option<u32> = match r.param("pid") {
+                    None | Some("") => None,
+                    Some(raw) => Some(raw.parse::<u32>().map_err(|_| Fail::bad("pid must be a positive integer"))?),
+                };
+                Answer::json(&self.lighting_live(pid_opt)?)
+            }
             path if path.starts_with("/api/ui/asset/") => {
                 let mk: &P = self.require_longshot_mod()?;
                 let name: &str = path.strip_prefix("/api/ui/asset/").unwrap_or("");
@@ -2099,6 +2259,16 @@ impl Api {
             }
             "/api/silver/game" => Answer::json(&self.silver_game(&j)?),
             "/api/recolor/game" => Answer::json(&self.recolor_game(&j)?),
+            "/api/lighting/config" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("lighting config edits are accepted from this program's own page only"));
+                }
+                Answer::json(&self.lighting_config_post(&j)?)
+            }
+            "/api/lighting/live/set" => Answer::json(&self.lighting_live_set(&j)?),
+            "/api/lighting/live/batch" => Answer::json(&self.lighting_live_batch(&j)?),
+            "/api/lighting/live/reset" => Answer::json(&self.lighting_live_reset(&j)?),
+            "/api/lighting/live/time" => Answer::json(&self.lighting_live_time(&j)?),
             "/api/editor/game" => Answer::json(&self.editor_live(&j)?),
             "/api/live/control" => Answer::json(&self.set_control(&j)?),
             "/api/live/select" => Answer::json(&self.select_live(&j)?),
@@ -4611,6 +4781,63 @@ mod tests {
         assert_eq!(rows[0].get("bn").and_then(Json::as_str), Some("FieldGrass"));
         assert_eq!(rows[0].get("in").and_then(Json::as_str), Some("GrassSpot_01"));
         assert_eq!(j.get("loc").and_then(|l| l.get("Obj_Plant_Grass_A_01")).and_then(Json::as_str), Some("Grass"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lighting_api_routes_roundtrip_config_and_handle_offline_gracefully() {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-lighting-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a: Api = Api::new(false, false).with_data_dir(Some(dir.clone()));
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let ct: (&str, &str) = ("content-type", "application/json");
+
+        let get_cfg: Answer = a.answer(&rq("GET", "/api/lighting/config", &[], ""));
+        assert_eq!(get_cfg.status, 200);
+        let cfg: Json = ootrr_core::json::parse(&String::from_utf8(get_cfg.body).unwrap()).unwrap();
+        assert_eq!(cfg.get("version").and_then(Json::as_i64), Some(1));
+        assert_eq!(cfg.get("editable").and_then(Json::as_bool), Some(true));
+
+        let payload: String = r#"{"version":1,"default":{"storm":true,"factors":{"hemi":0.2}},"areas":{}}"#.to_string();
+        assert_eq!(a.answer(&rq("POST", "/api/lighting/config", &[ct], &payload)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/lighting/config", &[ct, ("origin", "https://evil.example")], &payload)).status, 403);
+        let saved: Answer = a.answer(&rq("POST", "/api/lighting/config", &[ct, own], &payload));
+        assert_eq!(saved.status, 200);
+        assert!(dir.join("darkness_config.json").is_file());
+
+        let bad_cfg: Answer = a.answer(&rq("POST", "/api/lighting/config", &[ct, own], r#"{"version":1,"default":{"storm":false,"factors":{"hemi":99}},"areas":{}}"#));
+        assert_eq!(bad_cfg.status, 400);
+
+        let live: Answer = a.answer(&rq("GET", "/api/lighting/live", &[], ""));
+        assert_eq!(live.status, 200);
+        let live_j: Json = ootrr_core::json::parse(&String::from_utf8(live.body).unwrap()).unwrap();
+        assert_eq!(live_j.get("ok").and_then(Json::as_bool), Some(true));
+        assert_eq!(live_j.get("connected").and_then(Json::as_bool), Some(false));
+
+        for path in [
+            "/api/lighting/live/set",
+            "/api/lighting/live/batch",
+            "/api/lighting/live/reset",
+            "/api/lighting/live/time",
+        ] {
+            assert!(is_game_press(path), "{path}");
+            assert_eq!(a.answer(&rq("POST", path, &[ct, own], "{}")).status, 404, "{path}");
+        }
+
+        let with_ls: Api = Api::new(false, false).with_longshot_mod(Some(dir.clone()));
+        for path in [
+            "/api/lighting/live/set",
+            "/api/lighting/live/batch",
+            "/api/lighting/live/reset",
+            "/api/lighting/live/time",
+        ] {
+            assert_eq!(with_ls.answer(&rq("POST", path, &[ct], "{}")).status, 403, "{path}");
+        }
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/set", &[ct, own], r#"{"name":"bogus","factor":1}"#)).status, 400);
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/time", &[ct, own], r#"{"hour":25}"#)).status, 400);
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/reset", &[ct, own], "{}")).status, 409);
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
