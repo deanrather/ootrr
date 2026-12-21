@@ -52,9 +52,9 @@
       "id": "floor",
       "card": "skullwalltula_floor_mode",
       "values": {
-        "crawl_speed": 3.2,
-        "attack_range": 4.5,
-        "attack_cooldown_frames": 30.0,
+        "crawl_speed": 3.5,
+        "attack_range": 4.0,
+        "attack_cooldown_frames": 75.0,
         "ground_physics": true
       }
     }

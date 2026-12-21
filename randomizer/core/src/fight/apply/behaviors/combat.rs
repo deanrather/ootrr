@@ -1012,12 +1012,57 @@ pub(super) fn apply_attach_shooter_projectile(
 
 const SW_LAND_AINB: &str = "AI/Enemy_Skullwalltula_LandBattle.actionseq.root.ainb";
 const SW_BACK_HOME_AINB: &str = "AI/SkullwalltulaBackHome.module.ainb";
+const SW_WAIT_AINB: &str = "AI/SkullwalltulaWait.module.ainb";
 const SW_MOVE_FREE: &str = "ExecutePhysicsSetCharacterMoveStateFree";
 const SW_HOME_POS: &str = "QueryActorGetHomePosition";
+const SW_ACTOR_POS: &str = "QueryActorGetPosition";
+const SW_DIST_Q: &str = "QueryMathCalcVectorDistance";
+const SW_LEQ_F32: &str = "SelectorMathLessOrEqualF32";
 const SW_APPROACH_SPEED: &str = "QueryApproachSpeed";
 const SW_DIV_F32: &str = "QueryMathDivF32";
 const SW_FORCE_RESULT: &str = "SelectorGenericForceResult";
 const SW_PHYSICS_REF: &str = "PhysicsRef";
+
+fn sw_home_readers(a: &Ainb) -> Res<Vec<(usize, String)>> {
+    let home_els: Vec<usize> = a.find_els(SW_HOME_POS);
+    if home_els.is_empty() {
+        return Err(E::Msg(format!("skullwalltula_floor_mode: {SW_BACK_HOME_AINB} lacks {SW_HOME_POS}")));
+    }
+    let mut readers: Vec<(usize, String)> = Vec::new();
+    for i in 0..a.els.len() {
+        for g in a.input_ids(i, VEC3F) {
+            let Some(x) = a.input(VEC3F, g) else {
+                continue;
+            };
+            if home_els.iter().any(|&h| x.src == h as i16) {
+                readers.push((i, a.s(x.name).to_string()));
+            }
+        }
+    }
+    if readers.is_empty() {
+        return Err(E::Msg(format!("skullwalltula_floor_mode: {SW_BACK_HOME_AINB} has no {SW_HOME_POS} readers")));
+    }
+    Ok(readers)
+}
+
+fn sw_set_dist_stop(a: &mut Ainb, stop_dist: f32) -> Res<()> {
+    let dist_els: Vec<usize> = a.find_els(SW_DIST_Q);
+    let mut touched: usize = 0;
+    for i in a.find_els(SW_LEQ_F32) {
+        let reads_dist: bool = a
+            .find_in(i, F32_IN, "F32")
+            .and_then(|g| a.input(F32_IN, g))
+            .is_some_and(|x| dist_els.iter().any(|&d| x.src == d as i16));
+        if reads_dist {
+            a.force_f32(i, "F32Base", stop_dist)?;
+            touched += 1;
+        }
+    }
+    if touched == 0 {
+        return Err(E::Msg(format!("skullwalltula_floor_mode: {SW_BACK_HOME_AINB} has no distance stop selector")));
+    }
+    Ok(())
+}
 
 fn replace_exact_str(node: &mut Nd, from: &str, to: &str) -> usize {
     match node {
@@ -1082,6 +1127,7 @@ pub(super) fn apply_skullwalltula_floor_mode(
         let mrb_new: String = st.ensure_byml(base_pack, &mrb_old, n.new(&mrb_old))?;
         if let Some((_, mby)) = st.bymls.get_mut(&mrb_old) {
             mby.root.set("SubLayerEntity", Nd::Str("Enemy".to_string()));
+            mby.root.set("ContactMassScalePushedCharacter", Nd::F32(1.0));
         }
         let ctrl_new: String = st.ensure_byml(base_pack, &ctrl_old, n.new(&ctrl_old))?;
         if let Some((_, cby)) = st.bymls.get_mut(&ctrl_old) {
@@ -1102,30 +1148,15 @@ pub(super) fn apply_skullwalltula_floor_mode(
         .ainbs
         .remove(SW_BACK_HOME_AINB)
         .ok_or_else(|| E::Msg(format!("{}: missing staged {SW_BACK_HOME_AINB}", def.id)))?;
-    let home_els: Vec<usize> = back_a.find_els(SW_HOME_POS);
-    if home_els.is_empty() {
-        return Err(E::Msg(format!("{}: {SW_BACK_HOME_AINB} lacks {SW_HOME_POS}", def.id)).into());
-    }
-    let mut readers: Vec<(usize, String)> = Vec::new();
-    for i in 0..back_a.els.len() {
-        for g in back_a.input_ids(i, VEC3F) {
-            let Some(x) = back_a.input(VEC3F, g) else {
-                continue;
-            };
-            if home_els.iter().any(|&h| x.src == h as i16) {
-                readers.push((i, back_a.s(x.name).to_string()));
-            }
-        }
-    }
-    if readers.is_empty() {
-        return Err(E::Msg(format!("{}: {SW_BACK_HOME_AINB} has no {SW_HOME_POS} readers", def.id)).into());
-    }
+    let back_raw: Ainb = back_a.clone();
+    let readers: Vec<(usize, String)> = sw_home_readers(&back_a)?;
     let mut bg: kit::Graph = kit::Graph::from_ainb(back_a);
     let player_el: usize = bg.player_pos("sw crawl player")?;
     let mut patched_back: Ainb = bg.into_ainb();
     for (el, name) in &readers {
         patched_back.feed(*el, VEC3F, name, player_el, "Position")?;
     }
+    sw_set_dist_stop(&mut patched_back, attack_range)?;
     for i in patched_back.find_els(SW_APPROACH_SPEED) {
         patched_back.force_f32(i, "DesiredSpeed", crawl_speed)?;
     }
@@ -1135,12 +1166,52 @@ pub(super) fn apply_skullwalltula_floor_mode(
     st.ainbs.insert(SW_BACK_HOME_AINB.to_string(), (back_path, patched_back));
     st.repoint_ainb(base_pack, n, SW_BACK_HOME_AINB, &back_new, &mut BS::new())?;
 
+    let scuttle_new: String = st.ensure_ainb(base_pack, n, SW_WAIT_AINB)?;
+    let scuttle_readers: Vec<(usize, String)> = sw_home_readers(&back_raw)?;
+    let pos_el: usize = *back_raw
+        .find_els(SW_ACTOR_POS)
+        .first()
+        .ok_or_else(|| E::Msg(format!("{}: {SW_BACK_HOME_AINB} lacks {SW_ACTOR_POS}", def.id)))?;
+    let mut sg: kit::Graph = kit::Graph::from_ainb(back_raw);
+    let s_player: usize = sg.player_pos("sw scuttle player")?;
+    let mut scuttle_a: Ainb = sg.into_ainb();
+    let diff_el: usize = scuttle_a.add_node(
+        &Spec::query("QueryMathSubVector3f", "sw scuttle diff")
+            .linked(VEC3F, "InputA", pos_el, 0)
+            .linked(VEC3F, "InputB", s_player, 0)
+            .out(VEC3F, "Result"),
+    )?;
+    let scaled_el: usize = scuttle_a.add_node(
+        &Spec::query("QueryMathMulF32AndVector3f", "sw scuttle scale")
+            .constant(F32_IN, "F32", 5.0f32.to_le_bytes().to_vec())
+            .linked(VEC3F, "Vector", diff_el, 0)
+            .out(VEC3F, "Vector"),
+    )?;
+    let away_el: usize = scuttle_a.add_node(
+        &Spec::query("QueryMathAddVector3f", "sw scuttle away")
+            .linked(VEC3F, "InputA", pos_el, 0)
+            .linked(VEC3F, "InputB", scaled_el, 0)
+            .out(VEC3F, "Result"),
+    )?;
+    for (el, name) in &scuttle_readers {
+        scuttle_a.feed(*el, VEC3F, name, away_el, "Result")?;
+    }
+    sw_set_dist_stop(&mut scuttle_a, 0.0)?;
+    for i in scuttle_a.find_els(SW_APPROACH_SPEED) {
+        scuttle_a.force_f32(i, "DesiredSpeed", crawl_speed)?;
+    }
+    for i in scuttle_a.find_els(SW_DIV_F32) {
+        scuttle_a.force_f32(i, "InputB", crawl_speed)?;
+    }
+    st.ainbs.insert(SW_WAIT_AINB.to_string(), (scuttle_new.clone(), scuttle_a));
+    st.repoint_ainb(base_pack, n, SW_WAIT_AINB, &scuttle_new, &mut BS::new())?;
+
     let land_new: String = st.ensure_ainb(base_pack, n, SW_LAND_AINB)?;
-    let (land_path, mut land_a): (String, Ainb) = st
+    let (land_path, land_a): (String, Ainb) = st
         .ainbs
         .remove(SW_LAND_AINB)
         .ok_or_else(|| E::Msg(format!("{}: missing staged {SW_LAND_AINB}", def.id)))?;
-    let wait_el: usize = land_a
+    let scuttle_el: usize = land_a
         .find_els(SET_VERB)
         .into_iter()
         .find(|&i| land_a.in_s32(i, "ActionVerb") == Some(40))
@@ -1154,13 +1225,13 @@ pub(super) fn apply_skullwalltula_floor_mode(
         .find_els(SW_FORCE_RESULT)
         .first()
         .ok_or_else(|| E::Msg(format!("{}: {SW_LAND_AINB} lacks {SW_FORCE_RESULT}", def.id)))?;
-    land_a.force_s32(wait_el, "ActionVerb", 11)?;
 
     let mut g: kit::Graph = kit::Graph::from_ainb(land_a);
+    let crawl_el: usize = g.set_action_verb("sw floor crawl", 11, 0)?;
     let cd_done: usize = g.set_success("sw floor cd done")?;
-    let cd_crawl: usize = g.frame_counter("sw floor cd", attack_cooldown, false, wait_el, cd_done)?;
-    let atk_seq: usize = g.sequential("sw floor atk", false, &[atk_el, cd_crawl])?;
-    let range_sel: usize = g.when_within("sw floor range", attack_range, atk_seq, wait_el)?;
+    let cd_scuttle: usize = g.frame_counter("sw floor scuttle", attack_cooldown, false, scuttle_el, cd_done)?;
+    let atk_seq: usize = g.sequential("sw floor atk", false, &[atk_el, cd_scuttle])?;
+    let range_sel: usize = g.when_within("sw floor range", attack_range, atk_seq, crawl_el)?;
     let mut patched: Ainb = g.into_ainb();
     let count: usize = patched.params[root_el].pl[2][0] as usize;
     let base: usize = patched.params[root_el].pl[2][1] as usize;

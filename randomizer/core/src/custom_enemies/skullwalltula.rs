@@ -111,6 +111,7 @@ mod tests {
         let mrb_path: String = unwork(mrbs[0].get("FilePath").and_then(Nd::as_str).unwrap()).unwrap();
         let mrb: By = By::parse(&made.iter().find(|e| e.name == mrb_path).unwrap().data).unwrap();
         assert_eq!(mrb.root.get("SubLayerEntity"), Some(&Nd::Str("Enemy".to_string())));
+        assert_eq!(mrb.root.get("ContactMassScalePushedCharacter"), Some(&Nd::F32(1.0)));
 
         let bsa_path: &str = comps.get("BSARef").and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();
         let bsa: By = By::parse(&made.iter().find(|e| e.name == bsa_path).unwrap().data).unwrap();
@@ -133,7 +134,11 @@ mod tests {
         let speed_g: usize = crawl.find_in(app_el, 2, "DesiredSpeed").unwrap();
         let speed_in: crate::ainb::Input = crawl.input(2, speed_g).unwrap();
         let speed_val: f32 = f32::from_le_bytes(speed_in.val[..4].try_into().unwrap());
-        assert_eq!(speed_val, 3.2);
+        assert_eq!(speed_val, 3.5);
+        let scuttle_mod: &str = action_files.iter().copied().find(|f| f.contains("Wait")).unwrap();
+        let scuttle: Ainb = Ainb::parse(&made.iter().find(|e| e.name == format!("AI/{scuttle_mod}")).unwrap().data).unwrap();
+        assert!(!scuttle.find_els("QueryMathSubVector3f").is_empty());
+        assert!(!scuttle.find_els("QueryMathAddVector3f").is_empty());
 
         for e in made.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();
