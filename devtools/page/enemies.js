@@ -430,8 +430,6 @@ function drawGates(F, g) {
           emLine(F, g, b, emUp(b, 3));
         }
       }
-      g.strokeStyle = held ? "#9ca3af" : colour; g.lineWidth = (sel ? 2.5 : 1.75) * k;
-      emLine(F, g, w[0], w[1]);
     }
     if (gt.zone) {
       const z = emZone(gt.zone), h = gt.zone.height, pb = z.map(v => project(F, v)), pt = z.map(v => project(F, emUp(v, h)));

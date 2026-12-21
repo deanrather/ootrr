@@ -613,16 +613,36 @@ function gedDrawWallPreview(F, g, p1, p2) {
   }
   return s;
 }
+function gedWallAngle(w) {
+  return Math.atan2(w[1][0] - w[0][0], w[1][2] - w[0][2]);
+}
+function gedWallPanels(w) {
+  const len = Math.hypot(w[1][0] - w[0][0], w[1][2] - w[0][2]);
+  return Math.max(1, Math.ceil(len / 4.0));
+}
+function gedWallWithPanels(w, panels) {
+  const n = Math.max(1, Math.round(panels));
+  const dx = w[1][0] - w[0][0], dz = w[1][2] - w[0][2];
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  const dist = n * 4.0;
+  return [
+    w[0].slice(),
+    [gedR(w[0][0] + ux * dist), w[0][1], gedR(w[0][2] + uz * dist)],
+  ];
+}
+function gedWallTip(w) {
+  if (typeof emWallSpan === "function") return emWallSpan(w).e1;
+  return [w[1][0], w[0][1], w[1][2]];
+}
 function gedWallSelValid(gt) {
   const ws = GED.wallSel;
   if (!gt || !ws || ws.id !== gt.id || !Array.isArray(gt.walls)) return null;
-  if (!gt.walls[ws.wi]) return null;
-  if (ws.end !== "mid" && !gt.walls[ws.wi][ws.end]) return null;
-  return ws;
+  if (!gt.walls[ws.wi] || !gt.walls[ws.wi][0]) return null;
+  return { id: ws.id, wi: ws.wi, end: 0 };
 }
 function gedWallSelPos(gt, ws) {
-  const w = gt.walls[ws.wi];
-  return ws.end === "mid" ? gedWallMid(w) : w[ws.end];
+  return gt.walls[ws.wi][0];
 }
 function gedPlaytestOf(gt) {
   if (!gt) return null;
@@ -679,33 +699,42 @@ function gedHandle(x, y) {
   const ws = gedWallSelValid(gt);
   if (ws) {
     const wpt = gedWallSelPos(gt, ws);
-    const gh = gizmoHit(F, wpt, x, y, { rot: false });
+    const gh = gizmoHit(F, wpt, x, y, { rot: true });
     if (gh) {
-      if (gh.part === "ground") return { id: gt.id, wi: ws.wi, end: ws.end, mode: "ground", part: "ground", from: gedCopy(gt.walls), moved: false };
+      if (gh.part === "ground") return { id: gt.id, wi: ws.wi, end: 0, mode: "ground", part: "ground", from: gedCopy(gt.walls), moved: false };
       if (gh.part === "xz") {
-        const g0 = gedPlane(x, y, wpt[1]);
-        if (g0) return { id: gt.id, wi: ws.wi, end: ws.end, mode: "xz", part: "xz", from: gedCopy(gt.walls), start: g0, moved: false };
+        const g0 = gedPlaneSafe(x, y, wpt[1], wpt, 80);
+        if (g0) return { id: gt.id, wi: ws.wi, end: 0, mode: "xz", part: "xz", from: gedCopy(gt.walls), start: g0, moved: false };
+      }
+      if (gh.part === "yaw") {
+        return { id: gt.id, wi: ws.wi, end: 0, mode: "turn", part: "yaw", from: gedCopy(gt.walls), a0: gizmoRingAngle(F, wpt, x, y), moved: false };
       }
       return {
-        id: gt.id, wi: ws.wi, end: ws.end, mode: "axis", part: gh.part, axis: gh.vec,
+        id: gt.id, wi: ws.wi, end: 0, mode: "axis", part: gh.part, axis: gh.vec,
         from: gedCopy(gt.walls), t0: gizmoAxisT(F, wpt, gh.vec, x, y), moved: false,
       };
     }
   }
   let best = null, bd = lim;
   (gt.walls || []).forEach((w, wi) => {
-    [0, 1].forEach(end => {
-      const p = project(F, w[end]); if (!p) return;
-      const d = Math.hypot(p[0] - x, p[1] - y);
-      if (d < bd) { bd = d; best = { id: gt.id, wi, end, from: gedCopy(gt.walls), moved: false }; }
-    });
-    const mp = project(F, gedWallMid(w));
-    if (mp) {
-      const md = Math.hypot(mp[0] - x, mp[1] - y);
-      if (md < bd) {
-        bd = md;
-        const mpos = gedWallMid(w), g0 = gedPlane(x, y, mpos[1]);
-        best = { id: gt.id, wi, end: "mid", mode: "xz", part: "xz", from: gedCopy(gt.walls), start: g0 || mpos, moved: false };
+    const p0 = project(F, w[0]);
+    if (p0) {
+      const d0 = Math.hypot(p0[0] - x, p0[1] - y);
+      if (d0 < bd) {
+        bd = d0;
+        const already = ws && ws.wi === wi;
+        const g0 = already ? gedPlaneSafe(x, y, w[0][1], w[0], 60) : null;
+        best = g0
+          ? { id: gt.id, wi, end: 0, mode: "xz", part: "xz", from: gedCopy(gt.walls), start: g0, moved: false }
+          : { id: gt.id, wi, end: 0, mode: "select", part: "select", from: gedCopy(gt.walls), moved: false };
+      }
+    }
+    const tip = gedWallTip(w), p1 = project(F, tip);
+    if (p1) {
+      const d1 = Math.hypot(p1[0] - x, p1[1] - y);
+      if (d1 < bd) {
+        bd = d1;
+        best = { id: gt.id, wi, end: 1, mode: "len", part: "len", from: gedCopy(gt.walls), moved: false };
       }
     }
   });
@@ -839,42 +868,56 @@ function gedMove() {
   } else if (dr && dr.zone) {
     const g = gedPlane(m[0], m[1], dr.from.center[1]);
     if (g) gedZoneDrag(dr, g, GED.shift);
+  } else if (dr && dr.mode === "select") {
+    return;
   } else if (dr && dr.mode === "axis") {
     const gt = EM.gates.find(g => g.id === dr.id); if (!gt) return;
-    const orig = dr.end === "mid" ? gedWallMid(dr.from[dr.wi]) : dr.from[dr.wi][dr.end];
+    const orig = dr.from[dr.wi][0];
     const t = gizmoAxisT(frame(), orig, dr.axis, m[0], m[1]);
     if (t === null || dr.t0 === null) return;
     let delta = t - dr.t0;
     if (GED.shift) delta = Math.round(delta * 2) / 2;
-    if (dr.end === "mid") {
-      for (const e of [0, 1]) {
-        const p0 = dr.from[dr.wi][e];
-        gt.walls[dr.wi][e] = [gedR(p0[0] + dr.axis[0] * delta), gedR(p0[1] + dr.axis[1] * delta), gedR(p0[2] + dr.axis[2] * delta)];
-      }
-    } else {
-      gt.walls[dr.wi][dr.end] = [
-        gedR(orig[0] + dr.axis[0] * delta),
-        gedR(orig[1] + dr.axis[1] * delta),
-        gedR(orig[2] + dr.axis[2] * delta),
-      ];
-    }
+    const w0 = dr.from[dr.wi][0], w1 = dr.from[dr.wi][1];
+    const ny = gedR(w0[1] + dr.axis[1] * delta);
+    gt.walls[dr.wi][0] = [gedR(w0[0] + dr.axis[0] * delta), ny, gedR(w0[2] + dr.axis[2] * delta)];
+    gt.walls[dr.wi][1] = [gedR(w1[0] + dr.axis[0] * delta), ny, gedR(w1[2] + dr.axis[2] * delta)];
     dr.moved = true; dr.delta = delta;
   } else if (dr && dr.mode === "xz") {
     const gt = EM.gates.find(g => g.id === dr.id); if (!gt) return;
-    const orig = dr.end === "mid" ? gedWallMid(dr.from[dr.wi]) : dr.from[dr.wi][dr.end];
-    const g = gedPlane(m[0], m[1], orig[1]);
+    const orig = dr.from[dr.wi][0];
+    const g = gedPlaneSafe(m[0], m[1], orig[1], orig, 150);
     if (!g) return;
     let dx = g[0] - dr.start[0], dz = g[2] - dr.start[2];
+    if (Math.hypot(dx, dz) > 150) return;
     if (GED.shift) { dx = Math.round(dx * 2) / 2; dz = Math.round(dz * 2) / 2; }
-    if (dr.end === "mid") {
-      for (const e of [0, 1]) {
-        const p0 = dr.from[dr.wi][e];
-        gt.walls[dr.wi][e] = [gedR(p0[0] + dx), p0[1], gedR(p0[2] + dz)];
-      }
-    } else {
-      gt.walls[dr.wi][dr.end] = [gedR(orig[0] + dx), orig[1], gedR(orig[2] + dz)];
-    }
+    const w0 = dr.from[dr.wi][0], w1 = dr.from[dr.wi][1];
+    gt.walls[dr.wi][0] = [gedR(w0[0] + dx), w0[1], gedR(w0[2] + dz)];
+    gt.walls[dr.wi][1] = [gedR(w1[0] + dx), w0[1], gedR(w1[2] + dz)];
     dr.moved = true;
+  } else if (dr && dr.mode === "turn") {
+    const gt = EM.gates.find(g => g.id === dr.id); if (!gt) return;
+    const w0 = dr.from[dr.wi][0], w1 = dr.from[dr.wi][1];
+    const ang = gizmoRingAngle(frame(), w0, m[0], m[1]);
+    if (ang === null || typeof dr.a0 !== "number") return;
+    const baseYaw = gedWallAngle(dr.from[dr.wi]);
+    let yaw = baseYaw + (ang - dr.a0);
+    if (GED.shift) yaw = Math.round(yaw / (Math.PI / 12)) * (Math.PI / 12);
+    const len = Math.max(0.5, Math.hypot(w1[0] - w0[0], w1[2] - w0[2]));
+    gt.walls[dr.wi][0] = w0.slice();
+    gt.walls[dr.wi][1] = [gedR(w0[0] + Math.sin(yaw) * len), w0[1], gedR(w0[2] + Math.cos(yaw) * len)];
+    dr.moved = true; dr.yaw = yaw;
+  } else if (dr && dr.mode === "len") {
+    const gt = EM.gates.find(g => g.id === dr.id); if (!gt) return;
+    const w0 = dr.from[dr.wi][0], w1 = dr.from[dr.wi][1];
+    const g = gedPlaneSafe(m[0], m[1], w0[1], w0, 200);
+    if (!g) return;
+    const dx = w1[0] - w0[0], dz = w1[2] - w0[2];
+    const baseLen = Math.hypot(dx, dz) || 1;
+    const ux = dx / baseLen, uz = dz / baseLen;
+    const proj = (g[0] - w0[0]) * ux + (g[2] - w0[2]) * uz;
+    const panels = Math.max(1, Math.min(30, Math.round(proj / 4.0)));
+    gt.walls[dr.wi] = gedWallWithPanels(dr.from[dr.wi], panels);
+    dr.moved = true; dr.panels = panels;
   } else if (dr) {
     const gt = EM.gates.find(g => g.id === dr.id); if (!gt) return;
     const old = gt.walls[dr.wi][dr.end], g = gedGround(m[0], m[1], old[1]);
@@ -952,7 +995,7 @@ $("gl").addEventListener("pointerdown", e => {
     return;
   }
   if (h.playtest) { GED.ptSel = h.id; GED.wallSel = null; }
-  else if (!h.zone) { GED.wallSel = { id: h.id, wi: h.wi, end: h.end }; GED.ptSel = ""; }
+  else if (!h.zone) { GED.wallSel = { id: h.id, wi: h.wi, end: 0 }; GED.ptSel = ""; }
   else { GED.ptSel = ""; }
   GED.drag = h; emDown = null; GED.mouse = gedAt(e);
   gedCursor("grabbing");
@@ -1012,7 +1055,7 @@ $("gl").addEventListener("pointerup", e => {
     const gt = EM.gates.find(g => g.id === dr.id);
     if (gt && dr.moved && dr.playtest) gedRun(dr.id, { playtest: gedCopy(gt.playtest) }, dr.mode === "turn" ? "rotated playtest spawn" : "moved playtest spawn");
     else if (gt && dr.moved && dr.zone) gedRun(dr.id, { zone: gedCopy(gt.zone) }, GED_WHAT[dr.mode]);
-    else if (gt && dr.moved) gedRun(dr.id, { walls: gedCopy(gt.walls) }, dr.end === "mid" ? `moved wall ${dr.wi + 1}` : `moved the ${dr.end ? "far" : "near"} end of wall ${dr.wi + 1}`);
+    else if (gt && dr.moved) gedRun(dr.id, { walls: gedCopy(gt.walls) }, dr.mode === "turn" ? `rotated wall ${dr.wi + 1}` : dr.mode === "len" ? `set wall ${dr.wi + 1} length to ${dr.panels} panels` : `moved wall ${dr.wi + 1}`);
     else touch();
     return;
   }
@@ -1469,42 +1512,40 @@ function gedDraw(F, g) {
   }
   const ws = gedWallSelValid(gt);
   (gt.walls || []).forEach((w, wi) => {
-    [0, 1].forEach(end => {
-      const p = project(F, w[end]); if (!p) return;
-      const sel = ws && ws.wi === wi && ws.end === end;
-      const on = dr && !dr.zone && !dr.playtest && dr.wi === wi && dr.end === end;
-      const hot = hv && !hv.zone && !hv.playtest && hv.wi === wi && hv.end === end;
-      if (end === 0) {
-        const r = (on ? 7 : sel ? 6.5 : hot ? 6.5 : 5.5) * k;
-        g.fillStyle = on || sel ? "#ffe066" : hot ? "#9be7ff" : "#fff";
-        g.strokeStyle = "#000"; g.lineWidth = 2 * k;
-        g.beginPath(); g.rect(p[0] - r, p[1] - r, r * 2, r * 2); g.fill(); g.stroke();
-      } else {
-        const r = (on ? 6.5 : sel ? 6 : hot ? 6 : 4.5) * k;
-        g.fillStyle = on || sel ? "#ffe066" : "rgba(15,23,42,0.75)";
-        g.strokeStyle = on || sel ? "#000" : hot ? "#9be7ff" : "#cbd5e1";
-        g.lineWidth = 2 * k;
-        g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.fill(); g.stroke();
-      }
-    });
-    const mp = project(F, gedWallMid(w));
-    if (mp) {
-      const sel = ws && ws.wi === wi && ws.end === "mid";
-      const on = dr && !dr.zone && !dr.playtest && dr.wi === wi && dr.end === "mid";
-      const hot = hv && !hv.zone && !hv.playtest && hv.wi === wi && hv.end === "mid";
-      gedDot(g, mp, on ? 7 : sel ? 6.5 : hot ? 6.5 : 5, on || sel ? "#ffe066" : hot ? "#9be7ff" : "#fbbf24", true);
+    const p0 = project(F, w[0]);
+    if (p0) {
+      const sel = ws && ws.wi === wi;
+      const on = dr && !dr.zone && !dr.playtest && dr.wi === wi && dr.end === 0;
+      const hot = hv && !hv.zone && !hv.playtest && hv.wi === wi && hv.end === 0;
+      const r = (on ? 7 : sel ? 6.5 : hot ? 6.5 : 5.5) * k;
+      g.fillStyle = on || sel ? "#ffe066" : hot ? "#9be7ff" : "#fff";
+      g.strokeStyle = "#000"; g.lineWidth = 2 * k;
+      g.beginPath(); g.rect(p0[0] - r, p0[1] - r, r * 2, r * 2); g.fill(); g.stroke();
+    }
+    const tip = gedWallTip(w), p1 = project(F, tip);
+    if (p1) {
+      const on = dr && !dr.zone && !dr.playtest && dr.wi === wi && dr.mode === "len";
+      const hot = hv && !hv.zone && !hv.playtest && hv.wi === wi && hv.mode === "len";
+      const r = (on ? 6.5 : hot ? 6 : 4.5) * k;
+      g.fillStyle = on ? "#ffe066" : hot ? "#9be7ff" : "rgba(15,23,42,0.85)";
+      g.strokeStyle = on ? "#000" : hot ? "#000" : "#ffe066";
+      g.lineWidth = 2 * k;
+      g.beginPath(); g.arc(p1[0], p1[1], r, 0, Math.PI * 2); g.fill(); g.stroke();
     }
   });
   if (ws && GED.recs[gt.id]) {
     const pt = gedWallSelPos(gt, ws);
+    const w = gt.walls[ws.wi];
     gizmoDraw(F, g, pt, {
-      rot: false,
-      active: dr && !dr.zone && !dr.playtest ? (dr.mode === "xz" ? "xz" : dr.mode === "axis" ? dr.part : "") : "",
-      hover: hv && !hv.zone && !hv.playtest ? (hv.mode === "xz" ? "xz" : hv.mode === "ground" ? "ground" : hv.mode === "axis" ? hv.part : "") : "",
+      rot: true,
+      yaw: gedWallAngle(w),
+      active: dr && !dr.zone && !dr.playtest ? (dr.mode === "turn" ? "yaw" : dr.mode === "xz" ? "xz" : dr.mode === "axis" ? dr.part : "") : "",
+      hover: hv && !hv.zone && !hv.playtest ? (hv.mode === "turn" ? "yaw" : hv.mode === "xz" ? "xz" : hv.mode === "ground" ? "ground" : hv.mode === "axis" ? hv.part : "") : "",
     });
-    if (dr && !dr.zone && !dr.playtest && dr.mode === "axis") {
+    if (dr && !dr.zone && !dr.playtest) {
       const pp = project(F, pt);
-      if (pp) gedPillText(g, pp[0], pp[1] - 16 * k, `${dr.part.toUpperCase()} ${(dr.delta || 0) >= 0 ? "+" : ""}${(dr.delta || 0).toFixed(1)}m (${pt[1].toFixed(1)}y)`);
+      if (pp && dr.mode === "axis") gedPillText(g, pp[0], pp[1] - 16 * k, `${dr.part.toUpperCase()} ${(dr.delta || 0) >= 0 ? "+" : ""}${(dr.delta || 0).toFixed(1)}m (${pt[1].toFixed(1)}y)`);
+      else if (pp && dr.mode === "turn") gedPillText(g, pp[0], pp[1] - 16 * k, `${Math.round(((dr.yaw || 0) * 180 / Math.PI + 360) % 360)}°`);
     }
   }
   if (dr && !dr.zone && dr.mode !== "axis" && gt.walls && gt.walls[dr.wi]) {
@@ -2689,17 +2730,26 @@ function gedControls(gt, box) {
   box.append(banner);
   const walls = gt.walls || [];
   const wallRows = walls.map((w, i) => {
-    const len = Math.hypot(w[1][0] - w[0][0], w[1][2] - w[0][2]);
+    const pieces = gedWallPanels(w);
+    const setPanels = nextN => {
+      const n = Math.max(1, Math.min(30, nextN));
+      if (n === pieces) return;
+      const next = walls.map((seg, j) => (j === i ? gedWallWithPanels(seg, n) : gedCopy(seg)));
+      gedRun(gt.id, { walls: next }, `set wall ${i + 1} to ${n} panel${n === 1 ? "" : "s"}`);
+    };
+    const dec = el("button", { className: "ged-icon-btn", textContent: "−", disabled: pieces <= 1 || GED.busy, title: "Remove one 4m panel" });
+    dec.addEventListener("click", () => setPanels(pieces - 1));
+    const inc = el("button", { className: "ged-icon-btn", textContent: "+", disabled: pieces >= 30 || GED.busy, title: "Add one 4m panel" });
+    inc.addEventListener("click", () => setPanels(pieces + 1));
     const b = el("button", { className: "ged-rm ged-icon-btn", textContent: "×", disabled: walls.length <= 1 || GED.busy, title: walls.length <= 1 ? "A gate keeps at least one wall" : "Remove this wall" });
     b.addEventListener("click", () => {
       if (walls.length <= 1) { GED.msg = "A gate keeps at least one wall."; emInfo(); return; }
       gedAddOff();
       gedRun(gt.id, { walls: walls.filter((_, j) => j !== i).map(gedCopy) }, `removed wall ${i + 1}`);
     });
-    const pieces = Math.max(1, Math.ceil(len / 4));
     return el("div", { className: "ged-wall-row" },
-      el("span", { textContent: `Wall ${i + 1} · ${len.toFixed(1)}m (${pieces} × 4m)` }),
-      b
+      el("span", { textContent: `Wall ${i + 1} · ${pieces * 4}m (${pieces} × 4m)` }),
+      el("span", { style: "display:inline-flex;gap:3px;align-items:center" }, dec, inc, b)
     );
   });
   const a = el("button", { id: "ged-add", textContent: GED.add ? "Cancel add wall" : "+ Add wall", disabled: GED.busy, title: "Click the floor twice: the two ends of the new wall" });
