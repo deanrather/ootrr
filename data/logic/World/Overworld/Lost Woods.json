@@ -113,7 +113,7 @@
             "SFM Maze Wonderitem 3": "True",
             "SFM Maze Wonderitem 4": "True",
             "SFM Maze Wonderitem 5": "True",
-            "SFM GS": "can_use(Hookshot)",
+            "SFM GS": "is_adult and can_use(Hookshot)",
             "SFM Maze Gossip Stone (Lower)": "True",
             "SFM Maze Gossip Stone (Upper)": "True",
             "SFM Saria Gossip Stone": "True",
