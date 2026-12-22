@@ -885,7 +885,8 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 }
                 None => false,
             };
-            if !sw.is_empty() || stayed || railed || handed {
+            let focused: bool = is_static && drop_focus_shutter_events(&mut y.root, &ps, ed::data()?);
+            if !sw.is_empty() || stayed || railed || handed || focused {
                 let new: Vec<u8> = y.write()?;
                 all.push((Ot { path: f.to_string(), old: b.len(), new: new.len(), z: zp::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? }, sw));
             }
@@ -901,6 +902,60 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
         }
     }
     Ok((all, notes, fates, points))
+}
+
+fn drop_focus_shutter_events(root: &mut Nd, ps: &[&Pk], d: &ed::Data) -> bool {
+    let swapped: std::collections::BTreeSet<u64> = ps.iter().filter(|p| p.from != p.to).map(|p| p.hash).collect();
+    if swapped.is_empty() {
+        return false;
+    }
+    let rooms: std::collections::BTreeSet<i64> = ps.iter().filter(|p| p.from != p.to).filter_map(|p| d.placement(&p.id).and_then(|pl| pl.room)).collect();
+    let mut grouped: std::collections::BTreeSet<u64> = std::collections::BTreeSet::new();
+    for ag in root.get("AiGroups").and_then(|v| v.as_arr()).unwrap_or(&[]) {
+        let refs: Vec<u64> = ag
+            .get("References")
+            .and_then(|v| v.as_arr())
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|r| match r.get("Reference") {
+                Some(Nd::U64(h)) => Some(*h),
+                _ => None,
+            })
+            .collect();
+        if refs.iter().any(|h| swapped.contains(h)) {
+            grouped.extend(refs);
+        }
+    }
+    let Some(acts) = root.get_mut("Actors").and_then(|v| v.as_arr_mut()) else {
+        return false;
+    };
+    let mut changed: bool = false;
+    for a in acts.iter_mut() {
+        if !gy(a).contains("SwitchShutter") {
+            continue;
+        }
+        let in_group: bool = hof(a).is_some_and(|h| grouped.contains(&h));
+        let Some(Nd::Map(dyn_map)) = a.get_mut("Dynamic") else {
+            continue;
+        };
+        let has_focus: bool = dyn_map.iter().any(|(k, v)| k == "ShutterEvent" && v.as_str().is_some_and(|s| s.contains("Focus")));
+        if !has_focus {
+            continue;
+        }
+        let in_room: bool = dyn_map.iter().any(|(k, v)| {
+            k == "DefaultDungeonRoomIndex"
+                && match v {
+                    Nd::I32(r) => rooms.contains(&i64::from(*r)),
+                    Nd::U32(r) => rooms.contains(&i64::from(*r)),
+                    _ => false,
+                }
+        });
+        if in_group || in_room {
+            dyn_map.retain(|(k, _)| k != "ShutterEvent");
+            changed = true;
+        }
+    }
+    changed
 }
 
 fn vanilla_of(rf: &mut Rf, fs: &[&String], stem: &str) -> Res<Vec<Nd>> {
@@ -3233,5 +3288,21 @@ mod tests {
         assert!(!notes_two[0].contains(';') && !notes_two[0].contains('\u{2014}'));
         let outs_plain: Vec<Ot> = write_extras(&mut rf, &filled_have, &[keese, dead_hand, scrub]).unwrap();
         assert_eq!(outs_plain.len(), outs_two.len());
+    }
+
+    #[test]
+    fn feat_focus_shutter_event_is_dropped_when_room_enemy_swaps() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let p: Pk = pick_of("16bf797c856ddcc9", "Enemy_Gohma_Larva");
+        let w: Written = write(&mut rf, &none, &[p]).unwrap();
+        let st: &Ot = w.outs.iter().find(|o| o.path == format!("{BANC}ForestTemple/ForestTemple_Static{EXT}")).unwrap();
+        let y: By = By::parse(&rf.zs.decompress(&st.z).unwrap()).unwrap();
+        let acts: &[Nd] = y.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let door4: &Nd = acts.iter().find(|a| hof(a) == Some(16735262355305115878)).unwrap();
+        assert!(door4.get("Dynamic").and_then(|d| d.get("ShutterEvent")).is_none(), "room 4 focus shutter event must be dropped");
+        let door16: &Nd = acts.iter().find(|a| hof(a) == Some(8429336115493724386)).unwrap();
+        assert_eq!(door16.get("Dynamic").and_then(|d| d.get("ShutterEvent")).and_then(|v| v.as_str()), Some("ForestTemple_OpenShutterPlusZ_FocusOnEnemy_02"), "unswapped room 16 door must stay untouched");
     }
 }
