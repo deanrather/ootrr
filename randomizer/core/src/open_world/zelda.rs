@@ -121,12 +121,6 @@ pub fn count_after_send_off(b: &mut Bf) -> Res<usize> {
         let g: u16 = crate::bfevfl::idx(f.events.len())?;
         let at: u16 = crate::bfevfl::idx(i)?;
         super::guard::retarget(f, at, g);
-        // An entry's sub list names its sub calls (they are preloaded): it keeps naming the count.
-        for e in f.entries.iter_mut() {
-            for s in e.subs.iter_mut().filter(|s| **s == g) {
-                *s = at;
-            }
-        }
         let params: Cont = Cont { items: vec![("GameDataName".to_string(), Val::Str(SENT_OFF.to_string()))] };
         let cases: Vec<Case> = vec![Case { val: 0, ev: at }, Case { val: 1, ev: skip }];
         f.events.push(Event { name: format!("{COUNT_PREFIX}{n}"), kind: Kind::Switch { actor: slot.0, query: slot.1, cases, params: Some(params) } });

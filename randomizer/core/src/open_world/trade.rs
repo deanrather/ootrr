@@ -331,6 +331,13 @@ mod tests {
             }
             sword(&mut b).unwrap();
             assert!(once(&mut b).is_err());
+            let f: &Flow = &b.flows[0];
+            for e in &f.entries {
+                for &s in &e.subs {
+                    let ev: &crate::bfevfl::Event = &f.events[s as usize];
+                    assert!(matches!(ev.kind, Kind::Sub { .. } | Kind::SubSwitch { .. }), "checks {checks}, entry {} lists non-sub {s} ({})", e.name, ev.name);
+                }
+            }
             let mut fl: HM<String, Flow> = HM::new();
             fl.insert(BIGGORON.to_string(), b.flows.remove(0));
             let mut s = sim(&r, fl).unwrap();
@@ -419,5 +426,27 @@ mod tests {
         let after: Vec<Fin> = run(&mut s, &sc).unwrap();
         assert!(after.iter().any(|f| granted(f, "Item_CojiroCucco") == 1 && granted(f, "Item_PocketCucco") == -1), "Anju hands Cojiro over");
         assert!(after.iter().filter(|f| granted(f, "Item_CojiroCucco") == 1).all(|f| f.m.reqs.iter().any(|q| q.starts_with("SubEvent_GetSwordBigGoron -> Step03"))));
+    }
+
+    #[test]
+    fn bug_biggoron_claim_check_keeps_sub_call_in_entry_subs() {
+        let Some(r) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let b: Bf = edited(&mut rf, BIGGORON);
+        let f: &Flow = &b.flows[0];
+        let give: u16 = event_index(f, SWORD_GIVE).unwrap();
+        let step11: &crate::bfevfl::Entry = f.entries.iter().find(|e| e.name == "SubEvent_GetSwordBigGoron_Step11").unwrap();
+        assert!(step11.subs.contains(&give), "Step11 subs must still list {SWORD_GIVE} ({give}): {:?}", step11.subs);
+        for e in &f.entries {
+            for &s in &e.subs {
+                let ev: &crate::bfevfl::Event = &f.events[s as usize];
+                assert!(
+                    matches!(ev.kind, Kind::Sub { .. } | Kind::SubSwitch { .. }),
+                    "entry {} lists non-sub event {s} ({}) in subs",
+                    e.name,
+                    ev.name
+                );
+            }
+        }
     }
 }
