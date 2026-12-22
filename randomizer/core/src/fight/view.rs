@@ -1528,6 +1528,8 @@ mod tests {
 
     #[test]
     fn feat_no_sentence_or_note_on_the_page_holds_a_value_slot_or_a_commit() {
+        let Some(mut rf) = game() else { return };
+        stats::ensure_loaded(&mut rf);
         let Some((es, v)) = base_view() else { return };
         let club: J = run(&es, &parse(CLUB).unwrap(), None);
         let mut all: Vec<(String, String)> = Vec::new();
