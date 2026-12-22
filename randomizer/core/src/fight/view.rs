@@ -7,6 +7,9 @@ mod stats;
 mod swing;
 mod words;
 
+pub use fields::{human, human_class, infer_unit};
+pub use stats::{class_display, verb_display};
+
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use crate::ainb::Ainb;
