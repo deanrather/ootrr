@@ -7,7 +7,6 @@ use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
-use crate::enemy_rando::door_locks as dl;
 use crate::custom_enemies::{self as cp, beamos as bm, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk, volvagia as vg, wallmaster as wm};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
@@ -1107,7 +1106,6 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     msf::attach(rf, picks, &mut all)?;
     let mut outs: Vec<Ot> = sc::fix(rf, have, all)?;
     outs.extend(smb::fix(rf, have, picks)?);
-    let _: usize = dl::apply(rf, have, picks, &mut outs)?;
     wire_dead_hand_aigroups(rf, have, picks, &mut outs)?;
     let woke: bool = picks.iter().any(|p| p.to == hd::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
