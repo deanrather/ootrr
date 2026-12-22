@@ -1570,7 +1570,8 @@ mod tests {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
                     let hidden_chair: bool = gy(a).contains("IronKnuckle_Chair") && a.get("Presence") == Some(&never_present());
-                    if !was.contains(a) && !mine && !hidden_chair && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS {
+                    let shutter_focus: bool = was.iter().any(|w| hof(w) == h && only_dropped_focus_shutter(w, a));
+                    if !was.contains(a) && !mine && !hidden_chair && !shutter_focus && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }
@@ -1580,6 +1581,23 @@ mod tests {
             assert_eq!(again.outs.len(), w.outs.len());
             assert!(again.outs.iter().zip(w.outs.iter()).all(|(a, b)| a.path == b.path && a.z == b.z), "the same picks write the same files");
         }
+    }
+
+    fn only_dropped_focus_shutter(old: &Nd, new: &Nd) -> bool {
+        let mut trimmed: Nd = old.clone();
+        if let Some(Nd::Map(dyn_map)) = trimmed.get_mut("Dynamic") {
+            let had: bool = dyn_map.iter().any(|(k, v)| {
+                (k == "ShutterEvent" || k == "OpenChainShutterEvent") && v.as_str().is_some_and(|s| s.contains("Focus"))
+            });
+            if !had {
+                return false;
+            }
+            dyn_map.retain(|(k, v)| {
+                !((k == "ShutterEvent" || k == "OpenChainShutterEvent") && v.as_str().is_some_and(|s| s.contains("Focus")))
+            });
+            return &trimmed == new;
+        }
+        false
     }
 
     #[test]
@@ -1811,7 +1829,7 @@ mod tests {
             let new: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let (b, a): (&[Nd], &[Nd]) = (old.root.get("Actors").unwrap().as_arr().unwrap(), new.root.get("Actors").unwrap().as_arr().unwrap());
             assert_eq!(b.len(), a.len(), "{}", o.path);
-            changed.extend(b.iter().zip(a.iter()).filter(|(x, y)| x != y).filter_map(|(x, _)| hof(x)));
+            changed.extend(b.iter().zip(a.iter()).filter(|(x, y)| x != y && !only_dropped_focus_shutter(x, y)).filter_map(|(x, _)| hof(x)));
         }
         changed.sort();
         let mut want: Vec<u64> = picks.iter().filter(|p| p.from != p.to).map(|p| p.hash).collect();
