@@ -908,10 +908,11 @@ pub(crate) fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Ve
         }
         es.push(e.clone());
     }
+    let player: String = crate::difficulty::darkness::area_bgm_player_name(track);
     let bgm_param: Vec<u8> = Byml {
         root: Node::Map(vec![
-            ("AreaBgmName".to_string(), Node::Str(track.to_string())),
-            ("AreaBgmNameHash".to_string(), Node::U32(murmur3_32(track.as_bytes(), 0))),
+            ("AreaBgmName".to_string(), Node::Str(player.clone())),
+            ("AreaBgmNameHash".to_string(), Node::U32(murmur3_32(player.as_bytes(), 0))),
             ("IsIgnoreEffectiveDistance".to_string(), Node::Bool(true)),
             ("IsIndoorBgm".to_string(), Node::Bool(false)),
             ("Priority".to_string(), Node::F32(10.0)),
