@@ -11,6 +11,21 @@ use ootrr_core::json::{self as jn, Json};
 
 use crate::fight_mod::{ID, NO_ROOM, PRESS_RESTART};
 
+pub struct Selection {
+    pub file: PB,
+    pub paused: Option<Vec<String>>,
+}
+
+impl Selection {
+    fn read(&self) -> Result<ootrr_core::fight::recipe::Recipe, String> {
+        let r: ootrr_core::fight::recipe::Recipe = crate::fight_mod::saved(&self.file).map_err(|e| e.to_string())?;
+        match &self.paused {
+            None => Ok(r),
+            Some(ids) => r.effective(&ids.iter().map(String::as_str).collect::<Vec<_>>()).map_err(|e| e.to_string()),
+        }
+    }
+}
+
 const LAUNCHER: [&str; 3] = ["tools", "machine", "playtest_launcher.py"];
 const SPINUP: [&str; 3] = ["tools", "game", "spinup.py"];
 const LIVE: [&str; 2] = ["starting", "switching"];
@@ -55,8 +70,8 @@ pub trait Host: Send + Sync {
     fn launch(&self, hid: &str) -> Result<Box<dyn Ends>, String>;
     fn stop(&self, hid: &str) -> Result<(), String>;
     fn ls4(&self, run: &P, args: &[&str]) -> Result<Vec<String>, String>;
-    fn reserve(&self, game: &P, saved: &P) -> Result<(), String>;
-    fn put(&self, game: &P, saved: &P) -> Result<bool, String>;
+    fn reserve(&self, game: &P, saved: &Selection) -> Result<(), String>;
+    fn put(&self, game: &P, saved: &Selection) -> Result<bool, String>;
     fn now(&self) -> Dur;
     fn sleep(&self, d: Dur);
 }
@@ -252,7 +267,7 @@ impl Try {
         self.0.kept().busy = false;
     }
 
-    pub fn go(&self, game: PB, saved: PB, enemy: String, restart: bool) -> Json {
+    pub fn go(&self, game: PB, saved: Selection, enemy: String, restart: bool) -> Json {
         let j: Json = {
             let mut k: MG<Kept> = self.0.kept();
             (k.st, k.text) = (St::Changing, CHANGING.to_string());
@@ -340,7 +355,7 @@ impl In {
         (k.st, k.text) = now;
     }
 
-    fn work(&self, game: &P, saved: &P, enemy: &str, restart: bool) {
+    fn work(&self, game: &P, saved: &Selection, enemy: &str, restart: bool) {
         let s: Said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.steps(game, saved, enemy, restart))).unwrap_or_else(|_| (St::Failed, FAULT.to_string()));
         let mut k: MG<Kept> = self.kept();
         k.stuck = s.0 == St::Failed;
@@ -348,7 +363,7 @@ impl In {
         k.busy = false;
     }
 
-    fn steps(&self, game: &P, saved: &P, enemy: &str, restart: bool) -> Said {
+    fn steps(&self, game: &P, saved: &Selection, enemy: &str, restart: bool) -> Said {
         if restart {
             return self.restart(game, saved, enemy);
         }
@@ -374,7 +389,7 @@ impl In {
         }
     }
 
-    fn first(&self, game: &P, saved: &P, enemy: &str, ours: &[i64]) -> Said {
+    fn first(&self, game: &P, saved: &Selection, enemy: &str, ours: &[i64]) -> Said {
         if let Err(s) = self.tests_open(Some(ours)) {
             return s;
         }
@@ -453,7 +468,7 @@ impl In {
         }
     }
 
-    fn swap(&self, game: &P, saved: &P, enemy: &str, sitting: &P, pids: &[i64]) -> Said {
+    fn swap(&self, game: &P, saved: &Selection, enemy: &str, sitting: &P, pids: &[i64]) -> Said {
         let Some(log) = run_log(sitting, pids) else {
             return (St::Starting, STILL_STARTING.to_string());
         };
@@ -534,7 +549,7 @@ impl In {
         }
     }
 
-    fn restart(&self, game: &P, saved: &P, enemy: &str) -> Said {
+    fn restart(&self, game: &P, saved: &Selection, enemy: &str) -> Said {
         match self.who() {
             Ok(Who::Ours { .. }) => {}
             Ok(Who::Nobody | Who::Stale) => return self.first(game, saved, enemy, &[]),
@@ -670,14 +685,14 @@ impl Host for Real {
         ls4_end(args[0], code, lines)
     }
 
-    fn reserve(&self, game: &P, saved: &P) -> Result<(), String> {
+    fn reserve(&self, game: &P, saved: &Selection) -> Result<(), String> {
         let _g: MG<'static, ()> = crate::data_lock::hold();
-        crate::fight_mod::saved(saved).and_then(|r| crate::fight_mod::reserve(&self.m, game, &r)).map(|_| ()).map_err(|e| e.to_string())
+        crate::fight_mod::reserve(&self.m, game, &saved.read()?).map(|_| ()).map_err(|e| e.to_string())
     }
 
-    fn put(&self, game: &P, saved: &P) -> Result<bool, String> {
+    fn put(&self, game: &P, saved: &Selection) -> Result<bool, String> {
         let _g: MG<'static, ()> = crate::data_lock::hold();
-        crate::fight_mod::saved(saved).and_then(|r| crate::fight_mod::put(&self.m, game, &r)).map(|x| x.1).map_err(|e| e.to_string())
+        crate::fight_mod::put(&self.m, game, &saved.read()?).map(|x| x.1).map_err(|e| e.to_string())
     }
 
     fn now(&self) -> Dur {
@@ -872,11 +887,11 @@ pub(crate) mod tests {
             self.call(name);
             if name == "kill" { self.kill.clone() } else { self.spawn.clone() }
         }
-        fn reserve(&self, _: &P, _: &P) -> Result<(), String> {
+        fn reserve(&self, _: &P, _: &Selection) -> Result<(), String> {
             self.call("reserve");
             Ok(())
         }
-        fn put(&self, _: &P, _: &P) -> Result<bool, String> {
+        fn put(&self, _: &P, _: &Selection) -> Result<bool, String> {
             self.call("put");
             if self.panics {
                 panic!("a fault in put");
@@ -920,10 +935,10 @@ pub(crate) mod tests {
         fn ls4(&self, run: &P, args: &[&str]) -> Result<Vec<String>, String> {
             T::ls4(self, run, args)
         }
-        fn reserve(&self, g: &P, s: &P) -> Result<(), String> {
+        fn reserve(&self, g: &P, s: &Selection) -> Result<(), String> {
             T::reserve(self, g, s)
         }
-        fn put(&self, g: &P, s: &P) -> Result<bool, String> {
+        fn put(&self, g: &P, s: &Selection) -> Result<bool, String> {
             T::put(self, g, s)
         }
         fn now(&self) -> Dur {
@@ -942,7 +957,7 @@ pub(crate) mod tests {
 
     fn run_enemy(t: &Try, enemy: &str, restart: bool) -> Json {
         assert!(t.claim());
-        t.0.work(P::new("game"), P::new("saved"), enemy, restart);
+        t.0.work(P::new("game"), &Selection { file: PB::from("saved"), paused: None }, enemy, restart);
         let k: MG<Kept> = t.0.kept();
         assert!(!k.busy);
         In::json(&k)
@@ -1357,7 +1372,7 @@ pub(crate) mod tests {
         let saved: PB = crate::fight::file(&d);
         fs::write(&saved, crate::fight::tests::changed().to_string()).unwrap();
         let real: Real = Real::new(PB::new(), m.clone());
-        assert_eq!(real.put(&g, &saved), Ok(true));
+        assert_eq!(real.put(&g, &Selection { file: saved.clone(), paused: None }), Ok(true));
         let now: ootrr_core::fight::recipe::Recipe = rc::parse(&fs::read_to_string(&saved).unwrap()).unwrap();
         assert_eq!(crate::fight_mod::put(&m, &g, &now).map(|x| x.1).map_err(|e| e.to_string()), Ok(false));
         let _ = fs::remove_dir_all(&m);

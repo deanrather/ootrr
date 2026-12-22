@@ -4,7 +4,7 @@ use crate::json::{self as jn, Json as J};
 
 type R<T> = Result<T, Refusal>;
 
-const TOP: [&str; 5] = ["format", "enemy", "base", "changes", "layout"];
+const TOP: [&str; 6] = ["format", "enemy", "base", "changes", "layout", "enhanced"];
 
 pub fn parse(text: &str) -> R<Recipe> {
     let v: J = jn::parse(text).map_err(|e| Refusal::new(Kind::Json, e.to_string()))?;
@@ -37,7 +37,82 @@ pub fn parse(text: &str) -> R<Recipe> {
         Some(l @ J::Obj(_)) => Some(l.clone()),
         Some(_) => return Err(Refusal::new(Kind::Shape, "layout must be an object")),
     };
-    Ok(Recipe { format, enemy, base, changes, layout })
+    let enhanced: Vec<J> = match v.get("enhanced") {
+        None => Vec::new(),
+        Some(J::Arr(a)) if format == FORMAT_V2 => a.clone(),
+        Some(_) => return Err(Refusal::new(Kind::Shape, format!("{enemy}: enhanced must be a list in format 2"))),
+    };
+    let r: Recipe = Recipe { format, enemy, base, changes, enhanced, layout };
+    if !r.enhanced.is_empty() {
+        r.effective(&[])?;
+    }
+    Ok(r)
+}
+
+impl Recipe {
+    pub fn effective(&self, paused: &[&str]) -> R<Recipe> {
+        let mut out: Recipe = self.clone();
+        out.enhanced.clear();
+        let mut ids: Vec<&str> = Vec::new();
+        for (i, edit) in self.enhanced.iter().enumerate() {
+            let id: &str = edit.get("id").and_then(J::as_str).unwrap_or("");
+            let fail = |reason: &str| Refusal::new(Kind::BadTarget, format!("{}: enhanced {id}: {reason}", self.enemy)).at_card(id);
+            if ids.contains(&id) {
+                return Err(fail("more than one edit targets this card"));
+            }
+            ids.push(id);
+            let op: &str = edit.get("op").and_then(J::as_str).unwrap_or("");
+            let target: Option<usize> = out.changes.iter().position(|c| matches!(c, Change::Behavior { id: k, .. } if k == id));
+            if op == "behavior" {
+                if target.is_some() {
+                    return Err(fail("already in Normal, use an override"));
+                }
+                let c: Change = change(edit, i)?;
+                if !paused.contains(&id) {
+                    out.changes.push(c);
+                }
+                continue;
+            }
+            let at: usize = target.ok_or_else(|| fail("no matching card in Normal"))?;
+            let Change::Behavior { card, values: params, .. } = &mut out.changes[at] else { unreachable!() };
+            if edit.get("card").and_then(J::as_str) != Some(card.as_str()) {
+                return Err(fail("the card type has changed"));
+            }
+            match op {
+                "disable" => {
+                    fields(edit, &["op", "id", "card"], Some(i))?;
+                    if !paused.contains(&id) {
+                        out.changes.remove(at);
+                    }
+                }
+                "override" => {
+                    fields(edit, &["op", "id", "card", "values"], Some(i))?;
+                    let overrides: Vec<(String, J)> = values(edit.get("values"), Some(i))?;
+                    if overrides.is_empty() {
+                        return Err(fail("an override needs at least one value"));
+                    }
+                    if !paused.contains(&id) {
+                        for (k, v) in overrides {
+                            if let Some((_, old)) = params.iter_mut().find(|(key, _)| *key == k) {
+                                *old = v;
+                            } else {
+                                params.push((k, v));
+                            }
+                        }
+                    }
+                }
+                _ => return Err(fail("unknown edit")),
+            }
+        }
+        if let Some(id) = paused.iter().find(|id| !ids.contains(id)) {
+            return Err(Refusal::new(Kind::BadTarget, format!("{}: no enhanced edit {id} to pause", self.enemy)));
+        }
+        super::check(&out).map_err(|mut e| {
+            e.text = format!("{}: enhanced: {}", self.enemy, e.text);
+            e
+        })?;
+        Ok(out)
+    }
 }
 
 fn tag(r: Refusal, ix: Option<usize>) -> Refusal {

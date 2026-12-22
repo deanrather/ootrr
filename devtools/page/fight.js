@@ -749,6 +749,7 @@ function ftDrawBar() {
     q.value = FT.enemyQuery;
     const sel = ftEl("select", "ft-who");
     sel.title = "Choose enemy";
+    sel.disabled = !!(FT.busy || FT.want);
     ftFillEnemySelect(sel);
     q.addEventListener("input", () => {
       FT.enemyQuery = q.value;
@@ -773,6 +774,16 @@ function ftDrawBar() {
   const addNew = ftButton("+ New", "Create a new custom enemy from a vanilla base", false, ftOpenCreateModal);
   addNew.className = "ft-new-btn";
   ui.bar.append(addNew);
+  if (FT.recipe) {
+    const mode = ftEl("select", "ft-mode");
+    mode.setAttribute("aria-label", "Behavior mode");
+    mode.title = "Preview and edit behavior cards. This does not change the seed setting.";
+    for (const label of ["Normal", "Enhanced"]) mode.append(ftEl("option", "", label));
+    mode.value = FT.paused ? "Enhanced" : "Normal";
+    mode.disabled = !!(FT.want || FT.busy);
+    mode.addEventListener("change", () => ftPreview(mode.value === "Enhanced" ? [] : undefined));
+    ui.bar.append(mode);
+  }
   const crumb = ftEl("nav", "ft-crumb"), here = ov ? "overview" : lv && lv.id;
   const allSteps = (all ? [{ id: "overview", title: all.title || "Overview" }] : []).concat(ftLevels());
   const coreIds = new Set(["overview", "fight", "swing", "basic_attack", "brain", "utility", "action_root"]);
@@ -1325,7 +1336,7 @@ function ftStore(v, scale) {
 
 function ftField(f) {
   const s = ftEl("div", "ft-field");
-  const edit = !f.read_only && !f.fixed && f.set && FT.recipe;
+  const edit = !FT.paused && !f.read_only && !f.fixed && f.set && FT.recipe;
   const value = edit ? ftInput(f.value, f.choices, x => ftSetField(f, x)) : ftNum(f.value);
   const tags = [];
   if (f.not_tried) tags.push(ftUntried());
@@ -1473,7 +1484,7 @@ function ftOvVal(path) {
 
 function ftOvValue(s, x) {
   const unit = !x.unit ? "" : x.unit.startsWith("°") ? x.unit : " " + x.unit;
-  const edit = x.set && !x.read_only && FT.recipe;
+  const edit = !FT.paused && x.set && !x.read_only && FT.recipe;
   const value = edit ? ftInput(x.value, x.choices, y => ftSetData(x, y)) : ftNum(x.value) + unit;
   const tags = [];
   if (x.not_tried) tags.push(ftUntried());
@@ -1501,22 +1512,41 @@ function ftBehaviorCards() {
 function ftRenderBehaviorCards(s, o) {
   const active = (o && Array.isArray(o.behaviors) && o.behaviors) || [];
   const catalog = ftBehaviorCards();
-  if (!active.length && !catalog.length) return;
+  const edits = FT.paused && FT.recipe ? FT.recipe.enhanced || [] : [];
+  if (!active.length && !catalog.length && !edits.length) return;
   s.append(ftEl("h4", "", "Behavior cards (" + active.length + ")"));
+  for (const e of edits) {
+    if (active.some(b => b.id === e.id)) continue;
+    const box = ftEl("div", "ft-bh");
+    box.append(ftEl("b", "", (FT.paused.includes(e.id) ? "Paused: " : "Disabled: ") + e.id));
+    ftEditControls(box, e);
+    s.append(box);
+  }
   for (const b of active) {
+    const delta = edits.find(x => x.id === b.id);
+    const paused = FT.paused?.includes(b.id);
     const box = ftEl("div", "ft-bh");
     const head = ftEl("div", "ft-bh-head");
     head.append(ftEl("b", "", b.name || b.card));
-    if (FT.recipe) {
+    if (FT.paused) {
+      head.append(ftEl("span", "soft", paused ? "Paused" : !delta ? "Inherited" : delta.op === "behavior" ? "Added" : "Overridden"));
+    } else if (FT.recipe) {
       const rm = ftButton("×", "Remove behavior card", false, () => ftRemoveBehavior(b.id));
       head.append(rm);
     }
     box.append(head);
+    if (delta) ftEditControls(box, delta);
+    if (FT.paused && !paused && delta?.op !== "behavior") {
+      box.append(ftButton("Disable", "Suppress this card in Enhanced only", false, () => ftRemoveBehavior(b.id)));
+    }
     if (b.summary) box.append(ftEl("div", "ft-why", b.summary));
     for (const p of b.params || []) {
-      const edit = !!FT.recipe;
+      const edit = !!FT.recipe && !paused;
       const val = edit ? ftInput(p.value, p.choices || null, x => ftSetBehaviorParam(b, p, x)) : ftNum(p.value);
       const tags = p.not_tried ? [ftUntried()] : [];
+      if (!paused && delta?.op === "override" && Object.hasOwn(delta.values, p.key)) {
+        tags.push(ftButton("Reset", "Use the current Normal value", false, () => ftResetBehavior(b.id, p.key)));
+      }
       box.append(ftRow((p.name || p.key) + (p.unit ? " (" + p.unit + ")" : ""), val, tags));
       if (p.note) box.append(ftEl("div", "ft-why", p.note));
       if (p.changed) box.append(ftEl("div", "ft-why", "Default: " + ftNum(p.default) + (p.unit ? " " + p.unit : "")));
@@ -1850,6 +1880,7 @@ function ftUnlink(level, card, exit) {
 function ftNewId(recipe, card) {
   const base = String(card).split("_")[0].replace(/[^A-Za-z0-9]/g, "") || "card";
   const taken = new Set(["start", "end"]);
+  for (const x of recipe.enhanced || []) taken.add(x.id);
   for (const x of recipe.changes || []) if (x.op === "add" || x.op === "behavior") taken.add(x.id);
   for (const l of ftLevels()) for (const c of l.cards || []) taken.add(c.id);
   if (!taken.has(base)) return base;
@@ -1868,7 +1899,24 @@ function ftAddBehaviorCard(def) {
     }
     const ch = { op: "behavior", id, card: def.id };
     if (Object.keys(vals).length) ch.values = vals;
-    s.recipe.changes.push(ch);
+    (FT.paused ? (s.recipe.enhanced ||= []) : s.recipe.changes).push(ch);
+    return s;
+  });
+}
+
+function ftEditControls(box, delta) {
+  const paused = FT.paused.includes(delta.id);
+  box.append(ftButton(paused ? "Resume" : "Pause", "Only for this preview and test build", FT.busy, () =>
+    ftPreview(paused ? FT.paused.filter(id => id !== delta.id) : FT.paused.concat(delta.id))));
+  if (!paused) box.append(ftButton(delta.op === "behavior" ? "Remove" : "Reset card", "Discard this Enhanced edit", false, () => ftResetBehavior(delta.id)));
+}
+
+function ftResetBehavior(id, key) {
+  return ftEdit(s => {
+    const e = s.recipe.enhanced.find(x => x.id === id);
+    if (key) delete e.values[key];
+    if (!key || !Object.keys(e.values).length) s.recipe.enhanced = s.recipe.enhanced.filter(x => x.id !== id);
+    if (!s.recipe.enhanced.length) delete s.recipe.enhanced;
     return s;
   });
 }
@@ -1876,6 +1924,12 @@ function ftAddBehaviorCard(def) {
 function ftRemoveBehavior(id) {
   if (!FT.recipe) return Promise.resolve();
   return ftEdit(s => {
+    if (FT.paused) {
+      const base = s.recipe.changes.find(x => x.op === "behavior" && x.id === id);
+      s.recipe.enhanced = (s.recipe.enhanced || []).filter(x => x.id !== id);
+      s.recipe.enhanced.push({ op: "disable", id, card: base.card });
+      return s;
+    }
     s.recipe.changes = s.recipe.changes.filter(x => !(x.op === "behavior" && x.id === id));
     return s;
   });
@@ -1884,10 +1938,11 @@ function ftRemoveBehavior(id) {
 function ftSetBehaviorParam(b, p, val) {
   if (!FT.recipe) return Promise.resolve();
   return ftEdit(s => {
-    let ch = s.recipe.changes.find(x => x.op === "behavior" && x.id === b.id);
+    const edits = FT.paused ? (s.recipe.enhanced ||= []) : s.recipe.changes;
+    let ch = edits.find(x => x.id === b.id && (x.op === "behavior" || x.op === "override"));
     if (!ch) {
-      ch = { op: "behavior", id: b.id, card: b.card, values: ftCopy(b.values || {}) };
-      s.recipe.changes.push(ch);
+      ch = { op: FT.paused ? "override" : "behavior", id: b.id, card: b.card, values: FT.paused ? {} : ftCopy(b.values || {}) };
+      edits.push(ch);
     }
     ch.values = Object.assign({}, ch.values || {}, { [p.key]: val });
     return s;
@@ -2034,8 +2089,12 @@ function ftMove(level, card, at) {
   return ftLocal(s => { const L = s.recipe.layout = s.recipe.layout || {}; (L[level] = L[level] || {})[card] = at; return s; });
 }
 
+function ftSnapshot() {
+  return { recipe: FT.recipe, view: FT.view, open: FT.open, paused: FT.paused };
+}
+
 function ftPush() {
-  FT.past.push({ recipe: FT.recipe, view: FT.view, open: FT.open });
+  FT.past.push(ftSnapshot());
   if (FT.past.length > 200) FT.past.shift();
   FT.next = [];
 }
@@ -2054,6 +2113,7 @@ function ftLocal(f) {
 
 function ftNeedsV2(recipe) {
   if (!recipe) return false;
+  if (recipe.enhanced?.length) return true;
   if (typeof recipe.base === "string" && recipe.base.startsWith("Obj_")) return true;
   for (const ch of recipe.changes || []) {
     if (ch.op === "blackboard" || ch.op === "action_root" || ch.op === "behavior") return true;
@@ -2067,6 +2127,11 @@ function ftEdit(f) {
   if (!FT.recipe) return Promise.resolve();
   const base = FT.want || { recipe: FT.recipe, open: FT.open };
   const s = f({ recipe: ftCopy(base.recipe), open: ftCopy(base.open), fills: ftCopy(base.fills) || [] });
+  if (FT.paused && JSON.stringify(s.recipe.changes) !== JSON.stringify(base.recipe.changes) && JSON.stringify(s.recipe) !== JSON.stringify(FT.saved)) {
+    FT.tell = "Switch to Normal for graph and base data edits. Enhanced edits behavior cards only.";
+    ftRender();
+    return Promise.resolve();
+  }
   if (ftNeedsV2(s.recipe)) s.recipe.format = Math.max(s.recipe.format || 1, 2);
   FT.msg = null;
   FT.tell = "";
@@ -2086,9 +2151,35 @@ function ftKeep(open, view) {
   });
 }
 
+async function ftPreview(paused) {
+  if (FT.busy || FT.want) return;
+  const rec = FT.recipe;
+  FT.busy = true;
+  ftDrawBar();
+  const a = await ftPost("/api/behavior/check", rec, { paused });
+  FT.busy = false;
+  if (rec !== FT.recipe || FT.want) {
+    ftDrawBar();
+    return ftPump();
+  }
+  if (a.status === 200 && a.view && !a.refusal) {
+    FT.paused = paused;
+    FT.view = a.view;
+    FT.msg = null;
+    FT.tell = paused?.length ? "Paused edits affect this session only." : "";
+    FT.level = FT.view.overview ? "overview" : FT.level;
+    FT.card = "";
+    FT.addingBehavior = false;
+    FT.open = ftKeep(FT.open, a.view);
+  } else FT.msg = { bad: true, lead: "Preview unavailable", refusal: a.refusal, error: a.error };
+  ftRender();
+  return ftPump();
+}
+
 async function ftPost(url, recipe, more) {
   try {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recipe, ...more }) });
+    const paused = FT.paused?.filter(id => recipe.enhanced?.some(e => e.id === id));
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recipe, paused, ...more }) });
     let j = null;
     try { j = await r.json(); } catch { j = null; }
     if (j && (j.view || j.refusal)) return { status: r.status, view: j.view || null, refusal: j.refusal || (j.view && j.view.refusal) || null, game: j.game || null, try: j.try || null };
@@ -2142,6 +2233,7 @@ function ftTidy(level) {
 
 function ftSet(st) {
   FT.recipe = st.recipe;
+  FT.paused = st.paused;
   FT.view = st.view;
   FT.open = st.open;
   FT.msg = null;
@@ -2161,7 +2253,7 @@ function ftUndo() {
   }
   const p = FT.past.pop();
   if (!p) return;
-  FT.next.push({ recipe: FT.recipe, view: FT.view, open: FT.open });
+  FT.next.push(ftSnapshot());
   ftSet(p);
 }
 
@@ -2169,7 +2261,7 @@ function ftRedo() {
   if (FT.want) return;
   const n = FT.next.pop();
   if (!n) return;
-  FT.past.push({ recipe: FT.recipe, view: FT.view, open: FT.open });
+  FT.past.push(ftSnapshot());
   ftSet(n);
 }
 
@@ -2239,6 +2331,7 @@ function ftTryNext(now) {
 
 async function ftLoad() {
   FT.error = "";
+  FT.paused = undefined;
   try {
     const r = await fetch("/api/behavior/view?enemy=" + encodeURIComponent(FT.enemy));
     let j = null;

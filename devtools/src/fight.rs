@@ -187,7 +187,7 @@ pub fn create(game: Option<&P>, data: Option<&P>, enemy: &str, base: &str) -> Hr
         if p.exists() || base_of(Some(d), enemy).is_some() {
             return Err(Fail::new(409, &format!("{enemy} already exists")));
         }
-        let r: Rp = Rp { format: rc::FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+        let r: Rp = Rp { format: rc::FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), layout: None };
         let fail = |e: String| Fail::new(500, &format!("{} was not created: {e}", p.display()));
         fs::create_dir_all(dir_of(d)).map_err(|e| fail(e.to_string()))?;
         crate::logic_win::write_atomic(&p, &rc::write(&r)).map_err(|e| fail(e.to_string()))?;
@@ -226,7 +226,7 @@ fn look(game: &P, r: &Rp) -> Res<Json> {
     Ok(fv::view(&In { pack: &pack, recipe: r, cards: &cs, names: &nm, asb: asb.as_deref() }, &mut rf))
 }
 
-fn checked(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Result<(Rp, Json), Json>> {
+fn checked(game: Option<&P>, data: Option<&P>, rec: &Json, preview: Option<&[Json]>, saving: bool) -> Hr<Result<(Rp, Json), Json>> {
     let enemy: &str = rec.get("enemy").and_then(Json::as_str).unwrap_or("");
     let want_base: String = ours(data, enemy)?;
     if rec.get("base").and_then(Json::as_str) != Some(want_base.as_str()) {
@@ -237,8 +237,29 @@ fn checked(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Result<(Rp, Jso
         Err(f) => return Ok(Err(Json::obj().with("refusal", f.json()))),
     };
     let g: &P = game.ok_or_else(|| Fail::new(409, "the behavior page reads the game from one folder or package: open it without an update"))?;
-    let v: Json = look(g, &r)?;
-    Ok(Ok((r, Json::obj().with("view", v).with("recipe", rec.clone()))))
+    let mut v: Json = look(g, &r)?;
+    let mut selected: Json = rec.clone();
+    if (saving || preview.is_some()) && !r.enhanced.is_empty() {
+        if let Some(f) = v.get("refusal").filter(|f| **f != Json::Null) {
+            return Ok(Err(Json::obj().with("refusal", f.clone())));
+        }
+        let paused: Vec<&str> = preview.unwrap_or_default().iter().map(|id| id.as_str().ok_or_else(|| Fail::bad("give card ids to pause"))).collect::<Hr<_>>()?;
+        if saving && (preview.is_none() || !paused.is_empty()) {
+            let full: Rp = r.effective(&[]).map_err(|e| Fail::bad(&e.text))?;
+            if let Some(f) = look(g, &full)?.get("refusal").filter(|f| **f != Json::Null) {
+                return Ok(Err(Json::obj().with("refusal", f.clone())));
+            }
+        }
+        if preview.is_some() {
+            let effective: Rp = match r.effective(&paused) {
+                Ok(x) => x,
+                Err(e) => return Ok(Err(Json::obj().with("refusal", e.json()))),
+            };
+            v = look(g, &effective)?;
+            selected = jn::parse(&rc::write(&effective))?;
+        }
+    }
+    Ok(Ok((r, Json::obj().with("view", v).with("recipe", selected))))
 }
 
 fn need(data: Option<&P>) -> Hr<&P> {
@@ -257,18 +278,23 @@ pub fn view(game: Option<&P>, data: Option<&P>, enemy: &str) -> Hr<Out> {
 }
 
 pub fn check(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Out> {
-    Ok(match checked(game, data, rec)? {
-        Ok((_, a)) => (200, a),
-        Err(b) => (422, b),
-    })
+    edit(game, data, rec, None, false)
 }
 
+#[cfg(test)]
 pub fn save(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Out> {
-    let d: &P = need(data)?;
-    let (r, a): (Rp, Json) = match checked(game, data, rec)? {
+    edit(game, data, rec, None, true)
+}
+
+pub fn edit(game: Option<&P>, data: Option<&P>, rec: &Json, preview: Option<&[Json]>, saving: bool) -> Hr<Out> {
+    let (r, a): (Rp, Json) = match checked(game, data, rec, preview, saving)? {
         Ok(x) => x,
         Err(b) => return Ok((422, b)),
     };
+    if !saving {
+        return Ok((200, a));
+    }
+    let d: &P = need(data)?;
     if let Some(f) = a.get("view").and_then(|v| v.get("refusal")).filter(|f| **f != Json::Null) {
         let f: Json = f.clone();
         return Ok((422, a.with("refusal", f)));
@@ -384,6 +410,27 @@ pub(crate) mod tests {
         let back: Out = view(Some(&g), Some(&d), ENEMY).unwrap();
         assert_eq!(rc::parse(&back.1.get("recipe").unwrap().to_string()).unwrap(), rc::parse(&c.to_string()).unwrap());
         assert!(fs::read_dir(dir_of(&d)).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_saving_a_paused_edit_keeps_the_full_recipe_and_checks_both_modes() {
+        let Some(g) = game() else { return };
+        let d: PB = data("paused");
+        let mut rec: Json = jn::parse(SHIPPED).unwrap();
+        let delta: Json = jn::parse(r#"[{"op":"override","id":"shockwave","card":"shockwave_hitbox","values":{"hits_enemies":false}}]"#).unwrap();
+        rec.put("enhanced", delta);
+        let (status, saved): Out = edit(Some(&g), Some(&d), &rec, Some(&[Json::from("shockwave")]), true).unwrap();
+        assert_eq!(status, 200, "{saved}");
+        assert_eq!(saved.get("recipe"), Some(&jn::parse(SHIPPED).unwrap()));
+        let back: Json = view(Some(&g), Some(&d), ENEMY).unwrap().1;
+        assert_eq!(back.get("recipe"), Some(&rec));
+        let full: Out = edit(Some(&g), Some(&d), &rec, Some(&[]), false).unwrap();
+        assert_eq!(full.0, 200);
+        assert_eq!(full.1.get("recipe"), Some(&jn::parse(&SHIPPED.replace("\"hits_enemies\": true", "\"hits_enemies\": false")).unwrap()));
+        let bad: Json = jn::parse(&rec.to_string().replace("hits_enemies\":false", "unknown\":false")).unwrap();
+        assert_eq!(save(Some(&g), Some(&d), &bad).unwrap().0, 422);
+        assert_eq!(view(Some(&g), Some(&d), ENEMY).unwrap().1.get("recipe"), Some(&rec));
         let _ = fs::remove_dir_all(&d);
     }
 

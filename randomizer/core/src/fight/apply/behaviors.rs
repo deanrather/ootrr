@@ -3378,7 +3378,7 @@ mod tests {
     }
 
     fn recipe_v2(enemy: &str, base: &str, changes: Vec<Change>) -> Recipe {
-        Recipe { format: FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes, layout: None }
+        Recipe { format: FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes, enhanced: Vec::new(), layout: None }
     }
 
     #[test]

@@ -1391,7 +1391,7 @@ mod tests {
     }
 
     fn recipe(changes: Vec<Change>) -> Recipe {
-        Recipe { format: FORMAT, enemy: ENEMY.to_string(), base: BASE.to_string(), changes, layout: None }
+        Recipe { format: FORMAT, enemy: ENEMY.to_string(), base: BASE.to_string(), changes, enhanced: Vec::new(), layout: None }
     }
 
     fn fight() -> Graph {
@@ -2687,7 +2687,7 @@ mod tests {
         let enemy: &str = "Enemy_C_Dinolfos";
         let es: Vec<Entry> = pack_of(&mut rf, base);
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
-        let base_r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+        let base_r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), layout: None };
         let (m, notes): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &base_r).unwrap();
         assert!(notes.is_empty());
         assert!(m.outs.iter().any(|o| o.path == pk::pack_of(enemy)));
@@ -2700,6 +2700,7 @@ mod tests {
                     add_of(fight(), "go", card_id, Vec::new()),
                     link(fight(), Source::Start, None, Target::Card(by_id("go"))),
                 ],
+                enhanced: Vec::new(),
                 layout: None,
             };
             let ap: Applied = apply(&es, &r).unwrap();
@@ -2709,14 +2710,14 @@ mod tests {
             assert!(st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{card_id}");
         }
         for (enemy, base) in [("Enemy_C_TorchSlug", "Enemy_TorchSlug"), ("Enemy_C_ShellBlade", "Enemy_ShellBlade")] {
-            let r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+            let r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), layout: None };
             let (st, n): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &r).unwrap();
             assert!(n.is_empty() && st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{enemy}");
         }
     }
 
     fn recipe_v2(enemy: &str, base: &str, changes: Vec<Change>) -> Recipe {
-        Recipe { format: FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes, layout: None }
+        Recipe { format: FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes, enhanced: Vec::new(), layout: None }
     }
 
     #[test]

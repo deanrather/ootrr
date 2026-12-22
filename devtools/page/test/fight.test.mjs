@@ -1299,6 +1299,33 @@ test("feat: Overview behavior cards can be added, edited with params, and remove
   assert.deepEqual(plain(calls[2].recipe.changes), []);
 });
 
+test("feat: Enhanced pauses are session-only and resetting the last override restores inheritance", async () => {
+  const base = { op: "behavior", id: "finish", card: "attack_chain", values: { recovery: 50, gap: 6 } };
+  const r = { ...recipe(), format: 2, changes: [base] };
+  const show = value => ok(view({ overview: { ...OVR(), behaviors: [{ ...base, params: [{ key: "recovery", value }] }] } }), r);
+  const answers = [50, 40, 50, 40, 50];
+  const { ctx, calls } = load(show(50), () => show(answers.shift()));
+  await ctx.ftApplyHash(new URLSearchParams("level=overview"));
+  const mode = walk(ctx.FT.ui.bar).find(n => n.className === "ft-mode");
+  mode.value = "Enhanced";
+  mode.fire("change");
+  await flush();
+  assert.match(textOf(ctx.FT.ui.side), /Inherited/);
+  const field = walk(ctx.FT.ui.side).find(n => n.tagName === "INPUT" && n.value === "50");
+  field.value = "40";
+  field.fire("change");
+  await flush();
+  assert.deepEqual(plain(calls[1].recipe.enhanced), [{ op: "override", id: "finish", card: "attack_chain", values: { recovery: 40 } }]);
+  for (const label of ["Pause", "Resume", "Reset"]) {
+    button(ctx.FT.ui.side, label).fire("click");
+    await flush();
+  }
+  assert.deepEqual(plain(calls[2].body.paused), ["finish"]);
+  assert.deepEqual(plain(calls[2].recipe), plain(calls[1].recipe));
+  assert.deepEqual(plain(calls[4].recipe), r);
+  assert.match(textOf(ctx.FT.ui.side), /Inherited/);
+});
+
 test("feat: action_root and blackboard params emit v2 ops and show read-only lock icons on IsInstanceParam fields", async () => {
   const v = view({
     action_root: [

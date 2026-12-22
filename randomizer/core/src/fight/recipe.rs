@@ -17,6 +17,7 @@ pub struct Recipe {
     pub enemy: String,
     pub base: String,
     pub changes: Vec<Change>,
+    pub enhanced: Vec<J>,
     pub layout: Option<J>,
 }
 
@@ -131,6 +132,9 @@ pub fn write(r: &Recipe) -> String {
         .with("enemy", J::from(r.enemy.as_str()))
         .with("base", J::from(r.base.as_str()))
         .with("changes", J::Arr(changes));
+    if !r.enhanced.is_empty() {
+        o.put("enhanced", J::Arr(r.enhanced.clone()));
+    }
     if let Some(l) = &r.layout {
         o.put("layout", l.clone());
     }
@@ -653,6 +657,7 @@ mod tests {
                 enemy: r.enemy.clone(),
                 base: r.base.clone(),
                 changes: vec![c.clone()],
+                enhanced: Vec::new(),
                 layout: None,
             };
             if idx < 5 {
@@ -667,9 +672,40 @@ mod tests {
             enemy: r.enemy.clone(),
             base: r.base.clone(),
             changes: vec![r.changes[0].clone()],
+            enhanced: Vec::new(),
             layout: None,
         };
         assert_eq!(parse(&write(&promoted)).unwrap().format, FORMAT_V2);
+    }
+
+    #[test]
+    fn feat_enhanced_card_edits_survive_reload() {
+        let text: &str = r#"{"format":2,"enemy":"Enemy_C_Test","base":"Enemy_IronKnuckle_White","changes":[{"op":"behavior","id":"finish","card":"attack_chain","values":{"gap":6,"recovery":60}}],"enhanced":[{"op":"override","id":"finish","card":"attack_chain","values":{"recovery":40}}]}"#;
+        let r: Recipe = parse(text).unwrap();
+        assert_eq!(crate::json::parse(&write(&r)).unwrap(), crate::json::parse(text).unwrap());
+        let updated: Recipe = parse(&text.replace("60", "50").replace(":6,", ":9,")).unwrap();
+        let vals = |r: &Recipe| match &r.changes[0] {
+            Change::Behavior { values, .. } => pairs_json(values),
+            _ => panic!(),
+        };
+        assert_eq!(vals(&updated.effective(&[]).unwrap()), J::obj().with("gap", J::Int(9)).with("recovery", J::Int(40)));
+        assert_eq!(vals(&updated.effective(&["finish"]).unwrap()), vals(&updated));
+        let mut reset: Recipe = updated.clone();
+        reset.enhanced.clear();
+        assert_eq!(vals(&reset.effective(&[]).unwrap()).get("recovery"), Some(&J::Int(50)));
+        let mut edits: Recipe = updated.clone();
+        edits.enhanced = vec![J::obj().with("op", J::from("disable")).with("id", J::from("finish")).with("card", J::from("attack_chain"))];
+        assert!(edits.effective(&[]).unwrap().changes.is_empty());
+        edits.enhanced.push(change_json(&updated.changes[0]).with("id", J::from("extra")));
+        assert!(matches!(&edits.effective(&[]).unwrap().changes[..], [Change::Behavior { id, .. }] if id == "extra"));
+        edits.enhanced.extend(updated.enhanced.clone());
+        assert!(parse(&write(&edits)).unwrap_err().text.contains("finish"));
+        for key in ["id", "card"] {
+            let mut stale: Recipe = updated.clone();
+            stale.enhanced[0].put(key, J::from("missing"));
+            let err: Refusal = parse(&write(&stale)).unwrap_err();
+            assert!(err.text.contains("Enemy_C_Test") && err.card.is_some());
+        }
     }
 
     #[test]
@@ -717,7 +753,7 @@ mod tests {
     #[test]
     fn bug_write_promotes_v2_graphs_and_data_files_to_format_2() {
         let make = |c: Change| -> Recipe {
-            Recipe { format: FORMAT, enemy: "Enemy_C_MoblinClub".to_string(), base: "Enemy_Moblin_Club".to_string(), changes: vec![c], layout: None }
+            Recipe { format: FORMAT, enemy: "Enemy_C_MoblinClub".to_string(), base: "Enemy_Moblin_Club".to_string(), changes: vec![c], enhanced: Vec::new(), layout: None }
         };
         let v1_cases: Vec<Change> = vec![
             Change::Add { graph: Graph::Fight("LandBattle".to_string()), id: "a".to_string(), card: "wait_frames".to_string(), values: Vec::new() },
