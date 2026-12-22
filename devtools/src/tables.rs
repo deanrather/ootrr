@@ -628,6 +628,19 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<J
             None => Json::strs(["gates.json"]),
         };
         let graph_key_json: Json = graph_key.map_or(Json::Null, Json::from);
+        let guard_ids_json: Json = Json::strs(guard_ids.iter().copied());
+        let guard_kind_json: Json = crate::gates::enemies(rec).and_then(|e| e.get("guard_kind")).cloned().unwrap_or(Json::Null);
+        let opens_json: Json = rec.get("opens").cloned().unwrap_or(Json::Null);
+        let cannot_use_json: Json = rec.get("cannot_be_used_reason").cloned().unwrap_or(Json::Null);
+        let can_swap: bool = rec.get("can_be_swapped").and_then(Json::as_bool).unwrap_or(false);
+        let cannot_swap_json: Json = rec.get("cannot_be_swapped_reason").cloned().unwrap_or(Json::Null);
+        let room_json: Json = rec.get("room").cloned().unwrap_or(Json::Null);
+        let setting_json: Json = rec.get("setting").cloned().unwrap_or(Json::Null);
+        let special_json: Json = rec.get("special").cloned().unwrap_or(Json::Null);
+        let timed: bool = rec.get("timed").and_then(Json::as_bool).unwrap_or(false);
+        let cameras_json: Json = rec.get("cameras").cloned().unwrap_or(Json::Null);
+        let playtest_json: Json = rec.get("playtest").cloned().unwrap_or(Json::Null);
+        let targets_json: Json = rec.get("targets").cloned().unwrap_or(Json::Arr(Vec::new()));
         gates_out.push(
             Json::obj()
                 .with("id", id.as_str().into())
@@ -635,9 +648,23 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<J
                 .with("map", map.into())
                 .with("custom", Json::Bool(custom))
                 .with("held", Json::Bool(held))
+                .with("can_be_used", Json::Bool(!held))
+                .with("cannot_be_used_reason", cannot_use_json)
+                .with("can_be_swapped", Json::Bool(can_swap))
+                .with("cannot_be_swapped_reason", cannot_swap_json)
+                .with("opens", opens_json)
                 .with("walls", Json::Int(walls as i64))
                 .with("has_zone", Json::Bool(has_zone))
                 .with("guards", Json::Int(guards as i64))
+                .with("guard_ids", guard_ids_json)
+                .with("guard_kind", guard_kind_json)
+                .with("room", room_json)
+                .with("setting", setting_json)
+                .with("special", special_json)
+                .with("timed", Json::Bool(timed))
+                .with("cameras", cameras_json)
+                .with("playtest", playtest_json)
+                .with("targets", targets_json)
                 .with("in_goal", Json::Bool(in_goal))
                 .with("status", status.into())
                 .with("reason", reason.into())
