@@ -1021,8 +1021,22 @@ fn register_area_bgm_players(raw: &[u8], tracks: &BS<String>) -> Res<Vec<u8>> {
                 return Err(bad(&format!("bgm.Product missing source track {t}")));
             };
             let mut copy: Node = src.clone();
-            copy.set("StartConditionBin", Node::Bin(area_bgm_cond(&player, 0x06)));
+            let start_cond: Vec<u8> = area_bgm_cond(&player, 0x06);
+            copy.set("StartConditionBin", Node::Bin(start_cond.clone()));
             copy.set("StopConditionBin", Node::Bin(area_bgm_cond(&player, 0x07)));
+            if let Some(Node::Arr(nodes)) = copy.get_mut("Node") {
+                for nd in nodes.iter_mut() {
+                    if nd.get("Type").and_then(Node::as_str) == Some("Start")
+                        && let Some(Node::Arr(trs)) = nd.get_mut("Transition")
+                    {
+                        for tr in trs.iter_mut() {
+                            if tr.get("ConditionBin").is_some() {
+                                tr.set("ConditionBin", Node::Bin(start_cond.clone()));
+                            }
+                        }
+                    }
+                }
+            }
             to_add.push((player.clone(), copy));
             cloned.push(player);
         }
