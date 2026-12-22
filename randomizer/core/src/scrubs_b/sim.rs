@@ -444,16 +444,19 @@ mod tests {
     }
 
     #[test]
-    fn the_vanilla_item_placed_back_makes_no_job_and_other_items_do() {
+    fn every_placed_menu_scrub_makes_a_job_including_its_listed_vanilla_item() {
         let d: Data = Data::load().unwrap();
-        assert!(jobs(&d, &seed(&[("LW Deku Scrub Grotto Rear", "Deku Seeds (30)"), ("Jabu Jabus Belly Deku Scrub", "Deku Nuts (5)")])).unwrap().is_empty());
+        let van: Vec<Job> = jobs(&d, &seed(&[("LW Deku Scrub Grotto Rear", "Deku Seeds (30)"), ("Jabu Jabus Belly Deku Scrub", "Deku Nuts (5)")])).unwrap();
+        assert_eq!(van.len(), 2);
+        let rear: &Job = van.iter().find(|j| j.scrub.location == "LW Deku Scrub Grotto Rear").unwrap();
+        let jabu: &Job = van.iter().find(|j| j.scrub.location == "Jabu Jabus Belly Deku Scrub").unwrap();
+        assert_eq!((rear.sale.entry.as_str(), rear.sale.actor.as_str(), rear.sale.price), ("OOTRR_Scrub_LwGrottoRear", "TBox_DekuSeedBundle", 30));
+        assert_eq!((jabu.sale.entry.as_str(), jabu.sale.actor.as_str(), jabu.sale.price), ("OOTRR_Scrub_Jabu", "TBox_DekuNutBundle", 20));
         let j: Vec<Job> = jobs(&d, &seed(&[("LW Deku Scrub Grotto Rear", "Hover Boots"), ("Jabu Jabus Belly Deku Scrub", "Deku Nuts (5)"), ("HF Paradox Deku Scrub Grotto", "Lens of Truth")])).unwrap();
-        assert_eq!(j.len(), 1);
-        assert_eq!((j[0].sale.entry.as_str(), j[0].sale.actor.as_str(), j[0].sale.price), ("OOTRR_Scrub_LwGrottoRear", "Item_HoverBoot", 30));
-        assert_eq!(j[0].sale.flag, "HavePlayedEvent.Enemy_Scrub_Business_DekuStick_01");
-        // A menu scrub sells any item with a remake actor, and an upgrade the tier the reach order
-        // fixes for its sale (crate::slice::tier_order). An item the remake has no actor for has
-        // nothing to sell.
+        assert_eq!(j.len(), 2);
+        let rear: &Job = j.iter().find(|x| x.scrub.location == "LW Deku Scrub Grotto Rear").unwrap();
+        assert_eq!((rear.sale.entry.as_str(), rear.sale.actor.as_str(), rear.sale.price), ("OOTRR_Scrub_LwGrottoRear", "Item_HoverBoot", 30));
+        assert_eq!(rear.sale.flag, "HavePlayedEvent.Enemy_Scrub_Business_DekuStick_01");
         let j: Vec<Job> = jobs(&d, &seed(&[("Jabu Jabus Belly Deku Scrub", "Rupees (50)")])).unwrap();
         assert_eq!((j.len(), j[0].item.as_str()), (1, "Rupees (50)"));
         let j: Vec<Job> = jobs(&d, &seed(&[("Jabu Jabus Belly Deku Scrub", "Progressive Hookshot")])).unwrap();
@@ -671,56 +674,45 @@ mod tests {
     }
 
     #[test]
-    fn a_built_mod_with_the_nuts_scrub_at_its_vanilla_item_leaves_it_and_its_flower_without_a_presence() {
+    fn bug_menu_scrubs_holding_listed_vanilla_item_still_randomize() {
         let Some(r) = root() else { return };
         let d: Data = Data::load().unwrap();
-        let nuts: &str = "HF Grotto South of LLR Wall Business Scrub Nuts";
-        assert_eq!(d.vanilla_of(nuts), Some("Deku Nuts (5)"));
-        let picks: Vec<(&str, &str)> = MENU.iter().map(|(l, i)| (*l, if *l == nuts { "Deku Nuts (5)" } else { *i })).collect();
+        let picks: Vec<(&str, String)> = MENU.iter().map(|(l, _)| (*l, d.vanilla_of(l).unwrap().to_string())).collect();
         let mut s: Settings = Settings::default();
         s.set("shuffle_rewards", Value::s("supported")).unwrap();
         s.set(crate::scrubs_a::SETTING, Value::Bool(true)).unwrap();
         s.set(crate::scrubs_b::SETTING, Value::Bool(true)).unwrap();
         let o: crate::slice::GenOpts = crate::slice::GenOpts {
-            plando: picks.iter().map(|(l, i)| crate::slice::plando::Entry { location: l.to_string(), item: i.to_string() }).collect(),
+            plando: picks.iter().map(|(l, i)| crate::slice::plando::Entry { location: l.to_string(), item: i.clone() }).collect(),
             ..Default::default()
         };
-        let sf: SeedFile = crate::slice::generate::generate_data(&d, &s, "sb nuts", &o).unwrap().seed_file;
-        assert_eq!(sf.placements[nuts], "Deku Nuts (5)");
+        let sf: SeedFile = crate::slice::generate::generate_data(&d, &s, "sb all van", &o).unwrap().seed_file;
         let js: Vec<Job> = jobs(&d, &sf).unwrap();
-        assert_eq!(js.len(), 9);
-        assert!(!js.iter().any(|j| j.scrub.location == nuts));
-        let load: PB = std::env::temp_dir().join(format!("sbn_{}", std::process::id()));
+        assert_eq!(js.len(), 10);
+        let load: PB = std::env::temp_dir().join(format!("sbv_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&load);
         let out: PB = crate::slice::edit::build(&sf, &r, &load, "sb").unwrap().root.join("romfs");
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let mut m: usize = 0;
-        for (l, _) in picks.iter().copied() {
+        for (l, _) in &picks {
+            let j: &Job = js.iter().find(|j| j.scrub.location == *l).unwrap_or_else(|| panic!("{l} has no job"));
+            let want: Node = gone(&j.sale.flag);
             let got: Vec<(u64, Option<Node>, Option<Node>)> = built_presences(&mut rf, &out, l);
-            if l == nuts {
-                for (h, sp, fl) in got {
-                    assert!(sp.is_none(), "{l} {h} scrub {sp:?}");
-                    assert!(fl.is_none(), "{l} {h} flower {fl:?}");
-                }
-            } else {
-                let j: &Job = js.iter().find(|j| j.scrub.location == l).unwrap_or_else(|| panic!("{l} has no job"));
-                let want: Node = gone(&j.sale.flag);
-                for (h, sp, fl) in got {
-                    assert_eq!(sp.as_ref(), Some(&want), "{l} {h} scrub");
-                    assert_eq!(fl.as_ref(), Some(&want), "{l} {h} flower");
-                    m += 1;
-                }
+            for (h, sp, fl) in got {
+                assert_eq!(sp.as_ref(), Some(&want), "{l} {h} scrub");
+                assert_eq!(fl.as_ref(), Some(&want), "{l} {h} flower");
+                m += 1;
             }
         }
-        assert_eq!(m, 11);
-        assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none(), "flow-loads failed on the nuts vanilla build");
+        assert_eq!(m, 12);
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none(), "flow-loads failed on the vanilla-item menu scrubs build");
         let _ = std::fs::remove_dir_all(&load);
     }
 
     #[test]
     fn a_seed_with_no_menu_scrub_job_stages_no_scrub_flow() {
         let d: Data = Data::load().unwrap();
-        let j: Vec<Job> = jobs(&d, &seed(&[("LW Deku Scrub Grotto Rear", "Deku Seeds (30)"), ("Jabu Jabus Belly Deku Scrub", "Deku Nuts (5)")])).unwrap();
+        let j: Vec<Job> = jobs(&d, &seed(&[])).unwrap();
         assert!(j.is_empty());
         let mut rf: Romfs = Romfs::bare(P::new("."));
         let mut files: Vec<StagedFile> = Vec::new();

@@ -11,11 +11,42 @@ use crate::rsizetable::{self, Rst};
 use crate::staging::Out;
 use crate::zs;
 
+pub const DEFAULT: &str = "default";
 pub const NONE: &str = "none";
+pub const RARELY: &str = "rarely";
+pub const UNCOMMONLY: &str = "uncommonly";
+pub const COMMONLY: &str = "commonly";
+pub const PCT_RARELY: u64 = 10;
+pub const PCT_UNCOMMONLY: u64 = 20;
+pub const PCT_COMMONLY: u64 = 30;
 pub const FLAG: &str = "IsAppearWithGlassTruth";
 pub const BIT: &str = "AppearWithGlassTruth";
 pub const ENEMY: &str = "Enemy_";
 pub const NOTE: &str = "Every enemy can be seen without the Lens of Truth, including Bongo Bongo. The logic still counts on the Lens of Truth where it normally would.";
+
+pub fn extra_note(pct: u64) -> String {
+    format!("In areas locked behind logic until you can obtain both the Lens of Truth and magic, about {pct}% of eligible ordinary enemies can only be seen through the Lens. Earlier areas, bosses, minibosses and room-counted enemies stay visible.")
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Default,
+    None,
+    Extra(u64),
+}
+
+impl Mode {
+    pub fn from_setting(s: &str) -> Self {
+        match s {
+            NONE => Self::None,
+            RARELY => Self::Extra(PCT_RARELY),
+            UNCOMMONLY => Self::Extra(PCT_UNCOMMONLY),
+            COMMONLY => Self::Extra(PCT_COMMONLY),
+            _ => Self::Default,
+        }
+    }
+}
 
 pub fn lens_only_enemies(game: &Byml) -> Vec<String> {
     game.root.as_arr().unwrap_or(&[]).iter().filter(|r| r.get(FLAG) == Some(&Node::Bool(true))).filter_map(rows::id).filter(|n| n.starts_with(ENEMY)).map(str::to_string).collect()

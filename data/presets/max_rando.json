@@ -92,6 +92,7 @@
       "gerudo_training_ground",
       "treasure_chest_game"
     ],
+    "invisible_enemies": "commonly",
     "shuffle_boss_souls": "dungeons",
     "shuffle_ganon_soul": true,
     "shuffle_enemy_souls": true,

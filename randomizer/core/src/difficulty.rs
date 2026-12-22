@@ -4,6 +4,7 @@ pub mod gates;
 pub mod hook;
 pub mod hurt;
 pub mod invisible;
+pub mod invisible_extra;
 pub mod backup;
 pub mod battle_bgm;
 pub mod bottle_notice;
@@ -25,6 +26,7 @@ pub mod ground;
 pub mod moving_ground;
 pub mod horde;
 pub mod fairy;
+pub mod fairy_cutscene;
 pub mod fast_redead;
 pub mod flows;
 pub use ootrr_game::elink;
@@ -193,7 +195,7 @@ pub struct Opts {
     pub minibosses_anywhere: bool,
     pub random_sizes: bool,
     pub one_hit: bool,
-    pub visible: bool,
+    pub invisible: invisible::Mode,
     pub forest_open: bool,
     pub market_open: bool,
     pub shops: bool,
@@ -206,7 +208,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, visible: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() }
     }
 }
 
@@ -370,8 +372,10 @@ impl Opts {
         if self.fairy_helps {
             out.push("When you use a bottled fairy, or one revives you, every enemy and boss that is awake heals to full health too.".to_string());
         }
-        if self.visible {
-            out.push(invisible::NOTE.to_string());
+        match self.invisible {
+            invisible::Mode::None => out.push(invisible::NOTE.to_string()),
+            invisible::Mode::Extra(pct) => out.push(invisible::extra_note(pct)),
+            invisible::Mode::Default => {}
         }
         if self.random_sizes {
             out.push(SIZES_NOTE.to_string());
@@ -461,7 +465,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), visible: false, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let market_open: bool = s.text(crate::start_age::SETTING).map(|t| t == "adult").unwrap_or(false) && s.text(crate::door_gate::SETTING).map(|t| t != crate::door_gate::OPEN).unwrap_or(false) && s.flag(crate::enemy_souls::SETTING).unwrap_or(false);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
@@ -479,8 +483,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     };
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
     let insanity: crate::slice::support::Mode = crate::enemy_insanity::plan::read(s, bad);
-    let visible: bool = chosen(s.text(INVISIBLE), bad).is_some_and(|t| t == invisible::NONE);
-    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, visible, ..o }
+    let invisible: invisible::Mode = chosen(s.text(INVISIBLE), bad).map(invisible::Mode::from_setting).unwrap_or_default();
+    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, invisible, ..o }
 
 }
 
@@ -674,9 +678,13 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.fairy_helps {
         step(rf, &mut outs, have, |rf, have| Ok(fairy::stage(rf, have, ACTOR_PACKS)?.1))?;
     }
-    if o.regen || o.fairy_helps {
-        step(rf, &mut outs, have, fx::link_stage)?;
-    } else if o.mega_like {
+    if o.regen {
+        step(rf, &mut outs, have, |rf, have| fx::link_stage_parts(rf, have, &fx::REGEN_PARTS, fx::REGEN_FRAMES))?;
+    }
+    if o.fairy_helps {
+        step(rf, &mut outs, have, |rf, have| fx::link_stage_parts(rf, have, &fx::FAIRY_PARTS, fx::FAIRY_FRAMES))?;
+    }
+    if o.mega_like {
         step(rf, &mut outs, have, |rf, have| fx::link_stage_for(rf, have, vec![crate::custom_enemies::likelike_storage::BASE.to_string()]))?;
     }
     if o.backup && soul_mode != crate::enemy_souls::Mode::Enemies {
@@ -692,6 +700,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.fairy_helps {
         step(rf, &mut outs, have, |rf, have| Ok(vec![edit_zs(rf, have, flows::OVER_FILE, |raw| flows::fairy_used(raw, flows::OVER_FLOW, flows::REVIVE))?]))?;
         step(rf, &mut outs, have, |rf, have| Ok(vec![edit_zs(rf, have, flows::OUT_FAIRY_FILE, |raw| flows::fairy_used(raw, flows::OUT_FAIRY_FLOW, flows::OUT_FAIRY))?]))?;
+        step(rf, &mut outs, have, fairy_cutscene::stage)?;
     }
     if o.no_bottles {
         for (file, name) in flows::BOTTLE_FLOWS {
@@ -1185,12 +1194,18 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         let mut s: Settings = Settings::default();
         let o: Opts = read(&s, &mut bad);
-        assert!(bad.is_empty() && !o.visible);
+        assert!(bad.is_empty() && o.invisible == invisible::Mode::Default);
         assert!(!o.notes().iter().any(|n| n == invisible::NOTE));
         s.set(INVISIBLE, Value::s(invisible::NONE)).unwrap();
         let o: Opts = read(&s, &mut bad);
-        assert!(bad.is_empty() && o.visible);
+        assert!(bad.is_empty() && o.invisible == invisible::Mode::None);
         assert_eq!(o.notes(), vec![invisible::NOTE.to_string()]);
+        for (choice, pct) in [(invisible::RARELY, invisible::PCT_RARELY), (invisible::UNCOMMONLY, invisible::PCT_UNCOMMONLY), (invisible::COMMONLY, invisible::PCT_COMMONLY)] {
+            s.set(INVISIBLE, Value::s(choice)).unwrap();
+            let o: Opts = read(&s, &mut bad);
+            assert!(bad.is_empty() && o.invisible == invisible::Mode::Extra(pct), "{choice}");
+            assert_eq!(o.notes(), vec![invisible::extra_note(pct)]);
+        }
     }
 
     #[test]
@@ -1911,7 +1926,7 @@ mod tests {
         }
         at(bowling::PACK);
         at(bowling::PACK_B);
-        assert!(!outs.iter().any(|x| x.path.contains("Player_")), "the player packs are left alone");
+        assert!(fairy_cutscene::PLAYER_PACKS.iter().all(|p| outs.iter().any(|x| x.path == *p)), "the fairy cutscene patches all three player packs");
         let plain: Vec<Out> = stage(&mut rf, &Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_ammo: true, no_target: true, ..Opts::default() }, &none, "seed").unwrap();
         for x in plain.iter().filter(|x| x.path.ends_with(".pack.zs")) {
             if x.new > x.old {
@@ -1981,7 +1996,7 @@ mod tests {
         let vanilla_emits = |n: &str| -> usize { crate::ainb::Ainb::parse(&sarc::get(&vanilla, n).unwrap().data).unwrap().find_els(fx::EMIT).len() };
         for name in ["AI/Enemy_Stalfos.utility.root.ainb", "AI/EnemyBase.utility.root.ainb"] {
             let caller: crate::ainb::Ainb = crate::ainb::Ainb::parse(&sarc::get(&shared, name).unwrap().data).unwrap();
-            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (4, 1, 1, 7),"{name} carries regen, fairy and backup, each with its flash");
+            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (4, 1, 1, 4), "{name} carries regen, fairy and backup, each with its flash");
             assert!(crate::ainb::audit(&caller).is_empty());
         }
         assert_eq!(outs.iter().filter(|x| x.path == "Pack/Actor/Enemy_Stalfos.pack.zs").count(), 1);
@@ -1990,7 +2005,8 @@ mod tests {
         let heap = |y: &Byml, n: &str| -> Option<Node> { crate::pickup_pack::rows::find(y, n)?.get(crate::pickup_pack::rows::HEAP).cloned() };
         let Some(Node::I32(h)) = heap(&before, "Enemy_Stalfos") else { panic!() };
         assert_eq!(heap(&table, "Enemy_Stalfos"), Some(Node::I32(h + regen::HEAP_EXTRA + fairy::HEAP_EXTRA + backup::HEAP_EXTRA)), "the heap growth of each graph edit adds up");
-        assert_eq!(heap(&table, "Player_Child"), heap(&before, "Player_Child"));
+        let Some(Node::I32(ph)) = heap(&before, "Player_Child") else { panic!() };
+        assert_eq!(heap(&table, "Player_Child"), Some(Node::I32(ph + fairy_cutscene::PLAYER_HEAP)));
         for (file, name, used, other) in [(flows::OVER_FILE, flows::OVER_FLOW, flows::REVIVE, flows::HEART_MARK), (flows::OUT_FAIRY_FILE, flows::OUT_FAIRY_FLOW, flows::OUT_FAIRY, flows::BOTTLE_MARK)] {
             let b: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&rf.zs.decompress(&at(file).z).unwrap()).unwrap();
             let f: &crate::bfevfl::Flow = b.flows.iter().find(|f| f.name == name).unwrap();
@@ -2668,7 +2684,7 @@ mod tests {
         assert!(sarc::get(&es, backup::STALFOS_GRAPH).map(|e| &e.data) == sarc::get(&was, backup::STALFOS_GRAPH).map(|e| &e.data), "the module itself is vanilla");
         assert!(sarc::get(&es, backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1).is_some() && sarc::get(&was, backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1).is_none());
         assert_eq!(backup::holder_of(&es, "Enemy_Stalfos").unwrap().as_deref(), Some(backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1));
-        assert!(!outs.iter().any(|x| x.path.contains("Player_")), "the player packs are left alone");
+        assert!(fairy_cutscene::PLAYER_PACKS.iter().all(|p| outs.iter().any(|x| x.path == *p)), "the fairy cutscene patches all three player packs");
     }
 
     #[test]

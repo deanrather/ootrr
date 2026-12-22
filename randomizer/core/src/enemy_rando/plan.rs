@@ -102,8 +102,8 @@ pub fn fits_of_with<'a>(d: &'a Data, minibosses_anywhere: bool, souls: Option<&[
 
 fn space_fits(k: &Kind, p: &Placement, sizes: Option<&SizeTable>) -> bool {
     match sizes {
-        None => ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok(),
-        Some(t) => sp::any_fits(k, p.spot.as_ref(), t),
+        None => ed::resolve_spot(k, p, 1.0).is_some(),
+        Some(t) => sp::any_fits_on(k, p, t),
     }
 }
 
@@ -186,7 +186,7 @@ pub fn age_fits(k: &Kind, p: &Placement, gated: bool) -> bool {
 }
 
 pub fn rails(k: &Kind, p: &Placement) -> bool {
-    !rl::walks(k) || p.spot.as_ref().is_some_and(rl::room_for)
+    !rl::walks(k) || ed::resolve_spot(k, p, 1.0).or_else(|| ed::resolve_spot(k, p, 0.0)).map(|r| r.spot()).or(p.spot.as_ref()).is_some_and(rl::room_for)
 }
 
 fn open_for(k: &Kind, p: &Placement) -> bool {
@@ -687,7 +687,7 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
                     (mb_ok || !k.is_miniboss())
                         && gate_refusal(d, k, p).is_none()
                         && age_fits(k, p, false)
-                        && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok()
+                        && ed::fits(k, p)
                         && holds(d, k, p)
                         && rails(k, p)
                         && caps.allows(d, p.map.as_str(), p.room, p.age, &k.id)
@@ -762,7 +762,7 @@ pub(crate) fn extra_gate_picks_drawn(seed: &str, mix: Mix, active: &[(u8, u32)],
             }
             let mut kind: &str = p.kind.as_str();
             if drawn(mix, g, p) {
-                let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_guard && k.can_kill.is_some() && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+                let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_guard && k.can_kill.is_some() && age_fits(k, p, true) && ed::fits(k, p) && holds(d, k, p) && rails(k, p)).collect();
                 let ws: Vec<u64> = weigh(&w, &ok);
                 let total: u64 = ws.iter().sum();
                 if total > 0 {
@@ -822,7 +822,7 @@ mod tests {
                     let p: &Placement = d.placement(&k.id).unwrap();
                     let kind: &Kind = d.kind(&k.to).unwrap();
                     assert!(kind.can_be_randomly_placed, "{mix:?} {} -> {}", k.id, k.to);
-                    assert!(ed::fit_why(kind, p.spot.as_ref(), 1.0).is_ok(), "{mix:?} {} -> {}", k.id, k.to);
+                    assert!(ed::fits(kind, p), "{mix:?} {} -> {}", k.id, k.to);
                     assert!(p.can_be_swapped && p.scope == Scope::Enemy && p.source == Source::Vanilla, "{}", k.id);
                     assert_eq!((k.from.as_str(), Some(k.hash), k.map.as_str()), (p.kind.as_str(), p.hash, p.map.as_str()));
                     assert_ne!(k.from, k.to);
@@ -945,7 +945,7 @@ mod tests {
                 if fits {
                     assert!(holds(d, k, p), "{} -> {}", p.id, k.id);
                     kept += 1;
-                } else if ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && (p.can_be_swapped) {
+                } else if ed::fits(k, p) && (p.can_be_swapped) {
                     assert!(!holds(d, k, p) || termed(d).contains(p.id.as_str()), "{} -> {}", p.id, k.id);
                     cut += 1;
                 }
@@ -1363,7 +1363,15 @@ mod tests {
         let f: Fits = fits_of(d);
         let mut low: usize = 0;
         for (i, p) in present(d) {
-            let room: f64 = ed::offered(p.spot.as_ref().unwrap()).iter().filter(|o| o.anchor == ed::Anchor::Floor).filter_map(|o| o.space.headroom).fold(0.0, f64::max);
+            let room: f64 = p
+                .spot
+                .as_ref()
+                .into_iter()
+                .chain(p.alt_spot.as_ref().map(|a| &a.spot))
+                .flat_map(ed::offered)
+                .filter(|o| o.anchor == ed::Anchor::Floor)
+                .filter_map(|o| o.space.headroom)
+                .fold(0.0, f64::max);
             let peahat: bool = f.at[i].iter().any(|k| k.family == "Peahat" && k.body.is_some_and(|b| b.rise > 1.0 && b.height > 1.0));
             if room < 12.0 {
                 low += 1;

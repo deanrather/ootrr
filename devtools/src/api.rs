@@ -1240,7 +1240,7 @@ impl Api {
             if let Some((t, n)) = &tables
                 && s.facts.groups.is_none()
             {
-                s.facts.groups = Some(details::logic_maps(&crate::tables::summary(&mut s.lib, t, n)?));
+                s.facts.groups = Some(details::logic_maps(&crate::tables::summary(&mut s.lib, t, n, false)?));
             }
             s.facts.load(&mut s.lib.fs)?;
             let ix: &mut TreeIndex = TreeIndex::kept(&mut s.tree, &s.lib.fs, &look)?;
@@ -1535,7 +1535,8 @@ impl Api {
                 let from: crate::goals::Tables = self.goal_tables();
                 let not_goal: std::collections::BTreeSet<String> = self.not_goal();
                 let editors: Json = self.enemy_repo_root().map_or(Json::Null, |r| gs::shown(&r.join("data")).as_str().into());
-                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, &from, &not_goal))?.with("editors", editors))
+                let can_save_kinds: bool = self.tables_data_dir().is_some_and(|d| d.join("enemy_kinds.json").is_file());
+                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, &from, &not_goal, can_save_kinds))?.with("editors", editors))
             }
             "/api/enemies/placements" => {
                 let rk: PB = self.require_enemy_repo_root()?;
@@ -2015,6 +2016,14 @@ impl Api {
                 let diff: Option<(PB, &'static str)> = self.difficulty_dir();
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::difficulty::save_dir(diff.as_ref().map(|(p, _)| p.as_path()), &j)?)
+            }
+            "/api/tables/kinds" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("enemy kind edits are accepted from this program's own page only"));
+                }
+                let data_d: Option<PB> = self.tables_data_dir();
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::tables::save_kinds(data_d.as_deref(), &j)?)
             }
             "/api/enemies/sizes" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {

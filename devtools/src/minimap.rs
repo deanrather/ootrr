@@ -1,7 +1,7 @@
 use std::collections::BTreeMap as BM;
 use std::time::Instant as Inst;
 
-use ootrr_core::byml::Node;
+use ootrr_core::byml::{Byml, Node};
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 use ootrr_core::tex::bntx::{self, Tex};
@@ -133,12 +133,20 @@ fn lookup_meta(idx: Option<&BM<String, Meta>>, map: &str) -> Option<Meta> {
     None
 }
 
+fn view_opt(fs: &mut Files, rel: &str) -> Res<Option<Node>> {
+    let Some(b) = fs.read_opt(rel)? else {
+        return Ok(None);
+    };
+    let raw: Vec<u8> = if rel.ends_with(".zs") { fs.unpack(&b)? } else { b };
+    Ok(Some(Byml::view(&raw)?))
+}
+
 fn build_index(fs: &mut Files) -> Res<BM<String, Meta>> {
     let mut out: BM<String, Meta> = BM::new();
-    let Ok(menu) = fs.view(MENU) else {
+    let Some(menu) = view_opt(fs, MENU)? else {
         return Ok(out);
     };
-    let Ok(cap) = fs.view(CAP) else {
+    let Some(cap) = view_opt(fs, CAP)? else {
         return Ok(out);
     };
     let menus: &[Node] = menu.get("MapMenuParamArray").and_then(Node::as_arr).unwrap_or(&[]);
@@ -189,9 +197,7 @@ fn read_bntx(fs: &mut Files, path: &str) -> Res<Option<Img>> {
     let Some(t) = all.first() else {
         return Ok(None);
     };
-    let Ok(mut im) = surface::decode(&raw, t) else {
-        return Ok(None);
-    };
+    let mut im: Img = surface::decode(&raw, t)?;
     im.pick(t.comp);
     Ok(Some(im))
 }
@@ -227,12 +233,12 @@ fn dungeon_layers(tex: &str, files: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for (_, mut cands) in by_floor {
         cands.sort_by_key(|p| {
-            let score: u8 = if p.ends_with("_State00_Main.bntx.zs") {
-                1
-            } else if p.contains("_Lv1_State00_Main.bntx.zs") {
-                2
-            } else if !p.contains("_State") && !p.contains("_Lv") {
+            let score: u8 = if !p.contains("_State") && !p.contains("_Lv") {
                 0
+            } else if p.ends_with("_State00_Main.bntx.zs") && !p.contains("_Lv") {
+                1
+            } else if p.ends_with("_Lv1_State00_Main.bntx.zs") {
+                2
             } else {
                 3
             };
@@ -338,9 +344,23 @@ fn decode_entry(fs: &mut Files, meta: &Meta, dungeon_files: &[String]) -> Res<Op
 
 #[cfg(test)]
 mod tests {
+    use std::fs as sfs;
     use std::path::PathBuf as PB;
 
+    use ootrr_core::{sarc, zs};
+
     use super::*;
+
+    fn temp_romfs(tag: &str) -> PB {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr_minimap_{}_{}", std::process::id(), tag));
+        let _ = sfs::remove_dir_all(&dir);
+        let pack_dir: PB = dir.join("Pack");
+        sfs::create_dir_all(&pack_dir).unwrap();
+        let raw_sarc: Vec<u8> = sarc::write(&[]).unwrap();
+        let comp: Vec<u8> = zs::compress_raw(&raw_sarc, None).unwrap();
+        sfs::write(pack_dir.join("ZsDic.pack.zs"), comp).unwrap();
+        dir
+    }
 
     #[test]
     fn feat_dungeon_layers_sorts_floors_bottom_to_top_and_picks_default_state() {
@@ -350,8 +370,11 @@ mod tests {
             "UI/CustomTex/Map/Dungeon/FireTemple_1F_Main.bntx.zs".into(),
             "UI/CustomTex/Map/Dungeon/FireTemple_B1_Main.bntx.zs".into(),
             "UI/CustomTex/Map/Dungeon/FireTemple_1F_Back.bntx.zs".into(),
+            "UI/CustomTex/Map/Dungeon/WaterTemple_1F_Lv0_State00_Main.bntx.zs".into(),
             "UI/CustomTex/Map/Dungeon/WaterTemple_1F_Lv2_State00_Main.bntx.zs".into(),
             "UI/CustomTex/Map/Dungeon/WaterTemple_1F_Lv1_State00_Main.bntx.zs".into(),
+            "UI/CustomTex/Map/Dungeon/WaterTemple_2F_Lv1_State00_Main.bntx.zs".into(),
+            "UI/CustomTex/Map/Dungeon/WaterTemple_2F_State00_Main.bntx.zs".into(),
         ];
         let fire: Vec<String> = dungeon_layers("FireTemple", &files);
         assert_eq!(
@@ -363,7 +386,61 @@ mod tests {
             ]
         );
         let water: Vec<String> = dungeon_layers("WaterTemple", &files);
-        assert_eq!(water, vec!["UI/CustomTex/Map/Dungeon/WaterTemple_1F_Lv1_State00_Main.bntx.zs"]);
+        assert_eq!(
+            water,
+            vec![
+                "UI/CustomTex/Map/Dungeon/WaterTemple_1F_Lv1_State00_Main.bntx.zs",
+                "UI/CustomTex/Map/Dungeon/WaterTemple_2F_State00_Main.bntx.zs",
+            ]
+        );
+    }
+
+    #[test]
+    fn fix_minimap_missing_index_is_empty_and_corrupt_index_errors_without_caching() {
+        let dir: PB = temp_romfs("index_err");
+        let mut empty_store: Store = Store::new(Files::folder(&dir).unwrap());
+        let miss: Json = empty_store.info("HyruleField_Child").unwrap();
+        assert_eq!(miss.get("found"), Some(&Json::Bool(false)));
+
+        let menu_path: PB = dir.join(MENU);
+        sfs::create_dir_all(menu_path.parent().unwrap()).unwrap();
+        sfs::write(&menu_path, b"not-a-valid-byml").unwrap();
+
+        let mut bad_store: Store = Store::new(Files::folder(&dir).unwrap());
+        assert!(bad_store.info("HyruleField_Child").is_err());
+        assert!(bad_store.index.is_none());
+        assert!(bad_store.info("HyruleField_Child").is_err());
+        let _ = sfs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fix_minimap_read_bntx_propagates_surface_decode_error() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        if root.is_empty() {
+            return;
+        }
+        let mut real_fs: Files = Files::folder(&PB::from(root)).unwrap();
+        let src: &str = "UI/CustomTex/Map/Field/HyruleField.bntx.zs";
+        let Some(packed) = real_fs.read_opt(src).unwrap() else {
+            return;
+        };
+        let mut raw: Vec<u8> = real_fs.unpack(&packed).unwrap();
+        let all: Vec<Tex> = bntx::parse(&raw).unwrap();
+        let first: &Tex = all.first().unwrap();
+        assert!(first.off > 0 && first.off < raw.len());
+        raw.truncate(first.off + 4);
+        assert!(!bntx::parse(&raw).unwrap().is_empty());
+
+        let dir: PB = temp_romfs("bntx_err");
+        let rel: &str = "UI/CustomTex/Map/Field/Broken.bntx";
+        let full: PB = dir.join(rel);
+        sfs::create_dir_all(full.parent().unwrap()).unwrap();
+        sfs::write(&full, &raw).unwrap();
+        let mut fs: Files = Files::folder(&dir).unwrap();
+        assert!(read_bntx(&mut fs, rel).is_err());
+        let _ = sfs::remove_dir_all(&dir);
     }
 
     #[test]
