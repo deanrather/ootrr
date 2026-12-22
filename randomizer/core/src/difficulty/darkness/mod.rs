@@ -23,6 +23,8 @@ use crate::zs;
 const CONFIG_JSON: &str = include_str!("../../../../../data/darkness_config.json");
 
 pub const PALETTES: &str = "Pack/EnvPalette.pack.zs";
+pub const BGM_GENERAL_PARAM: &str = "Sound/Bgm/Game/BGMGeneralParam/BGMGeneralParam_Default.game__sound__BGMGeneralParam.bgyml";
+const BGM_AREA_PROC: &str = "Work/Sound/Bgm/Game/BgmBaseParam/AreaBgmWithFadeDelay.game__sound__BgmProcParam.gyml";
 pub const RES_ENV_DIR: &str = "WorldMgr/ResEnvPalette/";
 pub const RES_ENV_EXT: &str = ".game__wm__ResEnvPalette.bgyml";
 pub const FALLBACK_PALETTE: &str = "WorldMgr/ResEnvPalette/FixedField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml";
@@ -773,6 +775,7 @@ pub fn weather_file(map: &str) -> String {
 pub fn sources() -> Vec<String> {
     let mut out: BS<String> = BS::new();
     out.insert(PALETTES.to_string());
+    out.insert(crate::key_log::MENU_PACK.to_string());
     for s in dynamic::sources() {
         out.insert(s);
     }
@@ -978,6 +981,31 @@ pub fn add_cloned_palettes(es: &mut Vec<Entry>, p: &DarknessPlan, cfg: &Config) 
     Ok(added)
 }
 
+fn register_bgm_params(es: &mut [Entry], tracks: &BS<String>) -> Res<bool> {
+    if tracks.is_empty() {
+        return Ok(false);
+    }
+    let Some(entry) = es.iter_mut().find(|e| e.name == BGM_GENERAL_PARAM) else {
+        return Err(bad("Bootup pack missing BGMGeneralParam_Default"));
+    };
+    let mut b: Byml = Byml::parse(&entry.data)?;
+    let Some(Node::Map(params)) = b.root.get_mut("BgmParams") else {
+        return Err(bad("BGMGeneralParam_Default missing BgmParams map"));
+    };
+    let mut changed: bool = false;
+    for t in tracks {
+        if !params.iter().any(|(k, _)| k == t) {
+            params.push((t.clone(), Node::Str(BGM_AREA_PROC.to_string())));
+            changed = true;
+        }
+    }
+    if changed {
+        params.sort_by(|a, b| a.0.cmp(&b.0));
+        entry.data = b.write()?;
+    }
+    Ok(changed)
+}
+
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec<String>) -> Res<Vec<Out>> {
     let cfg: &Config = config()?;
     let p: DarknessPlan = plan(seed, level, cfg);
@@ -992,6 +1020,17 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec
     }
     let out: Vec<u8> = sarc::write(&es)?;
     outs.push(Out { path: PALETTES.to_string(), old, new: out.len(), z: zs::compress_raw(&out, zs::dict_of(&z))? });
+    let tracks: BS<String> = p.maps.values().filter(|m| !m.bgm.is_empty()).map(|m| m.bgm.clone()).collect();
+    let (bz, bold, mut bes): (Vec<u8>, usize, Vec<Entry>) = hook::opened(rf, have, crate::key_log::MENU_PACK)?;
+    if register_bgm_params(&mut bes, &tracks)? {
+        let bout: Vec<u8> = sarc::write(&bes)?;
+        outs.push(Out {
+            path: crate::key_log::MENU_PACK.to_string(),
+            old: bold,
+            new: bout.len(),
+            z: zs::compress_raw(&bout, zs::dict_of(&bz))?,
+        });
+    }
     if !p.flags.is_empty() {
         let flag_refs: Vec<&str> = p.flags.iter().map(String::as_str).collect();
         outs.push(edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &flag_refs))?);
@@ -1036,6 +1075,23 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
                     let sz: u32 = file_size(t, &peers, &e.name, e.data.len())?;
                     t.set_size(&e.name, sz)?;
                 }
+            }
+        }
+    }
+    if let Some(t) = rst.as_mut()
+        && let Some(cur) = t.get(BGM_GENERAL_PARAM)
+    {
+        let staged_root: PB = pack.work.join("romfs");
+        if let Some(z) = crate::staging::staged(&staged_root, crate::key_log::MENU_PACK)? {
+            let orig_boot: Vec<Entry> = sarc::parse(&rf.read_zs(crate::key_log::MENU_PACK)?)?;
+            let new_boot: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
+            if let (Some(oe), Some(ne)) = (sarc::get(&orig_boot, BGM_GENERAL_PARAM), sarc::get(&new_boot, BGM_GENERAL_PARAM))
+                && ne.data.len() > oe.data.len()
+            {
+                let delta: u64 = (ne.data.len() - oe.data.len()) as u64;
+                let grown: u64 = crate::rsizetable::align(u64::from(cur) + delta * 4 + 4096);
+                let sz: u32 = u32::try_from(grown).unwrap_or(u32::MAX);
+                t.set_size(BGM_GENERAL_PARAM, sz)?;
             }
         }
     }
@@ -1270,6 +1326,25 @@ mod tests {
         let param_b: Byml = Byml::parse(&param_e.data).unwrap();
         assert_eq!(param_b.root.get("IsIndoorBgm"), Some(&Node::Bool(false)));
         assert_eq!(param_b.root.get("AreaBgmName"), Some(&Node::Str("BGM_ShadowTemple".to_string())));
+        let bgm_gen_raw: Vec<u8> = mk_byml(vec![(
+            "BgmParams",
+            Node::Map(vec![(
+                "BGM_GanonTower".to_string(),
+                Node::Str("Work/Sound/Bgm/Game/BgmBaseParam/BGM_GanonTower.game__sound__BgmGanonTowerParam.gyml".to_string()),
+            )]),
+        )]);
+        let mut boot_es: Vec<Entry> = vec![Entry { name: BGM_GENERAL_PARAM.to_string(), data: bgm_gen_raw }];
+        let mut tracks: BS<String> = BS::new();
+        tracks.insert("BGM_BottomOfTheWell".to_string());
+        tracks.insert("BGM_GanonTower".to_string());
+        assert!(register_bgm_params(&mut boot_es, &tracks).unwrap());
+        let gen_b: Byml = Byml::parse(&boot_es[0].data).unwrap();
+        let params: &Node = gen_b.root.get("BgmParams").unwrap();
+        assert_eq!(params.get("BGM_BottomOfTheWell"), Some(&Node::Str(BGM_AREA_PROC.to_string())));
+        assert_eq!(
+            params.get("BGM_GanonTower"),
+            Some(&Node::Str("Work/Sound/Bgm/Game/BgmBaseParam/BGM_GanonTower.game__sound__BgmGanonTowerParam.gyml".to_string()))
+        );
     }
 
     #[test]
