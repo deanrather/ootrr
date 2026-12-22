@@ -59,18 +59,8 @@ pub struct Spot {
     pub clear_radius: f32,
 }
 
-pub fn is_indoor_map(map: &str) -> bool {
-    !map.ends_with("_Child")
-        && !map.ends_with("_Adult")
-        && !matches!(map, "HyruleCastle" | "GanonCastle")
-}
-
-pub fn bgm_actor_name(track: &str, indoor: bool) -> String {
-    if indoor {
-        format!("{BGM_PREFIX}In_{track}")
-    } else {
-        format!("{BGM_PREFIX}{track}")
-    }
+pub fn bgm_actor_name(track: &str) -> String {
+    format!("{BGM_PREFIX}{track}")
 }
 
 pub fn logic_paths(map: &str) -> (String, String) {
@@ -845,7 +835,7 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
             }
         }
 
-        let bgm_gyaml: String = bgm_actor_name(&mp.bgm, is_indoor_map(map));
+        let bgm_gyaml: String = bgm_actor_name(&mp.bgm);
         let bgm_spots: Vec<[f32; 3]> = if map.starts_with("HyruleField") {
             vec![
                 bgm_pos,
@@ -904,7 +894,7 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
     Ok(outs)
 }
 
-fn build_bgm_pack(base: &[Entry], class: &str, track: &str, indoor: bool) -> Res<Vec<Entry>> {
+pub(crate) fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Vec<Entry>> {
     let mut es: Vec<Entry> = Vec::with_capacity(base.len());
     let bgm_param_path: String =
         format!("Sound/Bgm/Game/AreaBgmParam/{class}.game__sound__AreaBgmParam.bgyml");
@@ -923,7 +913,7 @@ fn build_bgm_pack(base: &[Entry], class: &str, track: &str, indoor: bool) -> Res
             ("AreaBgmName".to_string(), Node::Str(track.to_string())),
             ("AreaBgmNameHash".to_string(), Node::U32(murmur3_32(track.as_bytes(), 0))),
             ("IsIgnoreEffectiveDistance".to_string(), Node::Bool(true)),
-            ("IsIndoorBgm".to_string(), Node::Bool(indoor)),
+            ("IsIndoorBgm".to_string(), Node::Bool(false)),
             ("Priority".to_string(), Node::F32(10.0)),
         ]),
         version: 7,
@@ -995,9 +985,8 @@ fn stage_bgm_actor(
     m: &mut Made,
     tables: &mut Tables,
     track: &str,
-    indoor: bool,
 ) -> Res<()> {
-    let class: String = bgm_actor_name(track, indoor);
+    let class: String = bgm_actor_name(track);
     if rf.has(&pk::pack_of(&class))? {
         return Err(E::Msg(format!("extra darkness: game already ships {class}")));
     }
@@ -1006,7 +995,7 @@ fn stage_bgm_actor(
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
     let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-    let es: Vec<Entry> = build_bgm_pack(&base, &class, track, indoor)?;
+    let es: Vec<Entry> = build_bgm_pack(&base, &class, track)?;
     let raw: Vec<u8> = sarc::write(&es)?;
     for e in es.iter().filter(|e| !base.iter().any(|b| b.name == e.name)) {
         match file_size(rst, &near, &e.name, e.data.len()) {
@@ -1025,10 +1014,10 @@ fn stage_bgm_actor(
 }
 
 pub fn write_packs(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, plan: &DarknessPlan) -> Res<usize> {
-    let mut tracks: BS<(String, bool)> = BS::new();
+    let mut tracks: BS<String> = BS::new();
     for mp in plan.maps.values() {
         if !mp.bgm.is_empty() {
-            tracks.insert((mp.bgm.clone(), is_indoor_map(&mp.map)));
+            tracks.insert(mp.bgm.clone());
         }
     }
     if tracks.is_empty() {
@@ -1037,8 +1026,8 @@ pub fn write_packs(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, plan: &Da
     pk::write_staged(rf, pack, rst, "extra darkness: no size table", |rf, have, t| {
         let mut m: Made = Made::default();
         let mut tables: Tables = Tables::load(rf, have)?;
-        for (track, indoor) in &tracks {
-            stage_bgm_actor(rf, have, t, &mut m, &mut tables, track, *indoor)?;
+        for track in &tracks {
+            stage_bgm_actor(rf, have, t, &mut m, &mut tables, track)?;
         }
         tables.outs(&mut m.outs)?;
         Ok(m)

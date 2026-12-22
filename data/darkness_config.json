@@ -137,7 +137,8 @@
         "cubemap": 0.05,
         "fieldobj": 0.1,
         "vfog1emissioncolor": 0.1,
-        "vfog2emissioncolor": 0.1
+        "vfog2emissioncolor": 0.1,
+        "exposure": 2.0
       },
       "tier_overrides": {},
       "palette_overrides": {}
@@ -149,7 +150,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -160,7 +163,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -171,7 +176,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -182,7 +189,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -193,7 +202,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -204,7 +215,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -215,7 +228,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -226,7 +241,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -237,7 +254,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -248,7 +267,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -259,7 +280,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -271,7 +294,9 @@
       "cursed_by": "DeathMountainTrail",
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -282,7 +307,9 @@
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -293,7 +320,9 @@
       "dead_hands": 2,
       "storm": true,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 2.0
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },

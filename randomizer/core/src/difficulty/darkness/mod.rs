@@ -49,7 +49,7 @@ pub const MIN_FACTOR: f32 = 0.0;
 pub const MAX_FACTOR: f32 = 16.0;
 pub const MAX_DEAD_HANDS: u8 = 3;
 pub const BGM_AUTO: &str = "auto";
-pub const FACTOR_KEYS: [&str; 24] = [
+pub const FACTOR_KEYS: [&str; 25] = [
     "bgdif",
     "skysun",
     "hemi",
@@ -74,6 +74,7 @@ pub const FACTOR_KEYS: [&str; 24] = [
     "cubemap",
     "bakeexp",
     "fieldobj",
+    "exposure",
 ];
 const DEFAULT_ONE_SCALARS: [&str; 6] = [
     "DirectionalLightBounceScale",
@@ -224,6 +225,7 @@ fn target_of(key: &str) -> Option<Target> {
         "cubemap" => Some(Target::Rgb("CubeMapAmbientColor")),
         "bakeexp" => Some(Target::Scalar(&["ExposureBakeLightMaxLuminance", "ExposureBakeLightMinLuminance"])),
         "fieldobj" => Some(Target::Scalar(&["FieldObjCharaLightIntensity"])),
+        "exposure" => Some(Target::Scalar(&[EXPOSURE])),
         _ => None,
     }
 }
@@ -458,6 +460,8 @@ fn tier_step(key: &str, tier: Tier) -> f32 {
         Tier::Medium => {
             if direct_sun {
                 0.0
+            } else if key == "exposure" {
+                0.50
             } else if fog_shape {
                 0.55
             } else {
@@ -467,6 +471,8 @@ fn tier_step(key: &str, tier: Tier) -> f32 {
         Tier::Little => {
             if direct_sun {
                 0.02
+            } else if key == "exposure" {
+                0.75
             } else if fog_shape {
                 0.80
             } else {
@@ -863,9 +869,6 @@ fn apply_factors(orig: &BM<String, Byml>, name: &str, target: &mut Byml, factors
         match t {
             Target::Scalar(keys) => {
                 for k in keys {
-                    if *k == EXPOSURE {
-                        continue;
-                    }
                     if let Some(base) = resolve_field(orig, name, k, 0) {
                         if let Some(scaled) = scale_f32(&base, *fv) {
                             target.root.set(k, scaled);
@@ -1192,10 +1195,11 @@ mod tests {
     }
 
     #[test]
-    fn cloned_palettes_leave_vanilla_untouched_and_preserve_exposure() {
+    fn bug_dungeon_exposure_and_bgm_flag() {
         let cfg: &Config = config().unwrap();
         let parent_name: String = "WorldMgr/ResEnvPalette/Parent_Dungeon.game__wm__ResEnvPalette.bgyml".to_string();
         let deku_name: String = "WorldMgr/ResEnvPalette/InsideTheDekuTree.game__wm__ResEnvPalette.bgyml".to_string();
+        let hf_name: String = "WorldMgr/ResEnvPalette/MainField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml".to_string();
         let parent_raw: Vec<u8> = mk_byml(vec![
             ("AmbientIntensity", Node::F32(1.0)),
             ("BgDifIntensity", Node::F32(2.0)),
@@ -1210,18 +1214,25 @@ mod tests {
         ]);
         let deku_raw: Vec<u8> = mk_byml(vec![
             ("$parent", Node::Str("Work/WorldMgr/ResEnvPalette/Parent_Dungeon.game__wm__ResEnvPalette.gyml".to_string())),
-            ("ExposureValue", Node::F32(1.5)),
+            ("ExposureValue", Node::F32(3.0)),
             ("Name", Node::Str("VanillaDeku".to_string())),
+        ]);
+        let hf_raw: Vec<u8> = mk_byml(vec![
+            ("BgDifIntensity", Node::F32(100000.0)),
+            ("ExposureValue", Node::F32(14.0)),
+            ("Name", Node::Str("MainField_Bluesky_3_Noon".to_string())),
         ]);
         let mut es: Vec<Entry> = vec![
             Entry { name: parent_name.clone(), data: parent_raw.clone() },
             Entry { name: deku_name.clone(), data: deku_raw.clone() },
+            Entry { name: hf_name.clone(), data: hf_raw.clone() },
         ];
         let p: DarknessPlan = plan("clone-test", 10, cfg);
         let added: usize = add_cloned_palettes(&mut es, &p, cfg).unwrap();
         assert!(added >= 2);
         assert_eq!(es[0].data, parent_raw);
         assert_eq!(es[1].data, deku_raw);
+        assert_eq!(es[2].data, hf_raw);
         let super_entry: &Entry = es
             .iter()
             .find(|e| e.name == palette_entry_path("OotrrDark_InsideTheDekuTree_Super"))
@@ -1230,12 +1241,18 @@ mod tests {
             .iter()
             .find(|e| e.name == palette_entry_path("OotrrDark_InsideTheDekuTree_Med"))
             .unwrap();
+        let hf_super: &Entry = es
+            .iter()
+            .find(|e| e.name == palette_entry_path("OotrrDark_HyruleField_Child_Super"))
+            .unwrap();
         let s_byml: Byml = Byml::parse(&super_entry.data).unwrap();
         let m_byml: Byml = Byml::parse(&med_entry.data).unwrap();
+        let hf_byml: Byml = Byml::parse(&hf_super.data).unwrap();
         assert_eq!(s_byml.root.get("Name"), Some(&Node::Str("OotrrDark_InsideTheDekuTree_Super".to_string())));
         assert_eq!(m_byml.root.get("Name"), Some(&Node::Str("OotrrDark_InsideTheDekuTree_Med".to_string())));
-        assert_eq!(s_byml.root.get(EXPOSURE), Some(&Node::F32(1.5)));
-        assert_eq!(m_byml.root.get(EXPOSURE), Some(&Node::F32(1.5)));
+        assert_eq!(s_byml.root.get(EXPOSURE), Some(&Node::F32(6.0)));
+        assert_eq!(m_byml.root.get(EXPOSURE), Some(&Node::F32(4.5)));
+        assert_eq!(hf_byml.root.get(EXPOSURE), Some(&Node::F32(14.0)));
         assert_eq!(s_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
         assert_eq!(m_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
         assert_eq!(s_byml.root.get("AmbientIntensity"), Some(&Node::F32(0.05)));
@@ -1248,6 +1265,11 @@ mod tests {
         assert_eq!(s_byml.root.get("SubCharaLightIntensity"), Some(&Node::F32(0.06)));
         assert_eq!(s_byml.root.get("VolumeFogProbeSkyLightScale"), Some(&Node::F32(0.096)));
         assert_eq!(s_byml.root.get("VolumeFogProbeBounceLightScale"), Some(&Node::F32(0.096)));
+        let bgm_es: Vec<Entry> = dynamic::build_bgm_pack(&[], "BGM_OotrrDark_BGM_ShadowTemple", "BGM_ShadowTemple").unwrap();
+        let param_e: &Entry = bgm_es.iter().find(|e| e.name.contains("AreaBgmParam/")).unwrap();
+        let param_b: Byml = Byml::parse(&param_e.data).unwrap();
+        assert_eq!(param_b.root.get("IsIndoorBgm"), Some(&Node::Bool(false)));
+        assert_eq!(param_b.root.get("AreaBgmName"), Some(&Node::Str("BGM_ShadowTemple".to_string())));
     }
 
     #[test]
