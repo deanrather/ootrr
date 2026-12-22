@@ -55,6 +55,7 @@ pub enum Scan {
 #[derive(Clone, Copy)]
 pub enum Write {
     Placed(Writer),
+    Layered(fn(&mut Romfs, &Pack, &mut Option<Rst>, &[&str], bool) -> Res<usize>),
     Encounter(fn(&mut Romfs, &Pack, &mut Option<Rst>) -> Res<usize>),
 }
 
@@ -81,7 +82,7 @@ fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&s
 pub const FAMILIES: [Family; 25] = [
     Family { name: "leevers", base_of: leevers::base_of, sources: || vec![pack::pack_of(leevers::BASE), pack::pack_of(leevers::GIANT_BASE), leevers::GLOBAL.to_string()], scan: Scan::Leevers, write: Write::Placed(leevers::write) },
     Family { name: "tektites", base_of: tektites::base_of, sources: || pairs(&tektites::PAIRS), scan: Scan::Seen(tektites::placed), write: Write::Placed(write_tektites) },
-    Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Placed(knuckles::write) },
+    Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Layered(knuckles::write) },
     Family { name: "gerudo", base_of: gerudo::base_of, sources: gerudo::sources, scan: Scan::Seen(gerudo::placed), write: Write::Placed(gerudo::write) },
     Family { name: "darklink", base_of: darklink::base_of, sources: darklink::sources, scan: Scan::Seen(darklink::placed), write: Write::Placed(darklink::write) },
     Family { name: "anubis", base_of: anubis::base_of, sources: || packs(&[anubis::BASE]), scan: Scan::Seen(anubis::placed), write: Write::Placed(anubis::write) },
@@ -169,13 +170,14 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
     Ok(Placed { found })
 }
 
-pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed, encounters: bool) -> Res<usize> {
+pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed, opts: &crate::difficulty::Opts) -> Res<usize> {
     let mut extra: usize = 0;
     for (f, placed) in FAMILIES.iter().zip(&p.found) {
         match f.write {
             Write::Placed(w) => extra += w(rf, pk, rst, placed)?,
+            Write::Layered(w) => extra += w(rf, pk, rst, placed, opts.enhance_enemies.enabled)?,
             Write::Encounter(w) => {
-                if encounters || !placed.is_empty() {
+                if opts.encounters || !placed.is_empty() {
                     extra += w(rf, pk, rst)?;
                 }
             }
@@ -292,7 +294,8 @@ mod tests {
         let none: Placed = scan_placed(&mut rf, &[], false, false).unwrap();
         assert_eq!(none.found.len(), FAMILIES.len());
         assert!(none.found.iter().all(|v| v.is_empty()));
-        assert_eq!(write_placed(&mut rf, &pk, &mut rst, &none, false).unwrap(), 0);
+        let mut opts: crate::difficulty::Opts = crate::difficulty::Opts::default();
+        assert_eq!(write_placed(&mut rf, &pk, &mut rst, &none, &opts).unwrap(), 0);
         assert!(rst.is_none() && !dir.exists());
         let at: usize = FAMILIES.iter().position(|f| f.name == "leevers").unwrap();
         let giant: Placed = scan_placed(&mut rf, &[], true, false).unwrap();
@@ -300,7 +303,8 @@ mod tests {
         let swapped: Placed = scan_placed(&mut rf, &[], false, true).unwrap();
         assert_eq!(swapped.found[at], vec![leevers::SMALL_CLASS]);
         assert_eq!(swapped.found.iter().filter(|v| !v.is_empty()).count(), 1);
-        assert!(write_placed(&mut rf, &pk, &mut rst, &none, true).is_err());
+        opts.encounters = true;
+        assert!(write_placed(&mut rf, &pk, &mut rst, &none, &opts).is_err());
     }
 
     #[test]

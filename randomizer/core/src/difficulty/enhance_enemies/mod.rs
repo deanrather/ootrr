@@ -18,9 +18,9 @@ use crate::zs;
 
 pub const SETTING: &str = "enemy_enhancements";
 pub const NUM: u16 = 166;
-pub const LABEL: &str = "enemy enhancements";
-pub const TITLE: &str = "Enemy enhancements";
-pub const TIP: &str = "Some enemies hesitate mid-swing before striking, and may guard or step back if you swing first. Experimental.";
+pub const LABEL: &str = "enhanced enemies";
+pub const TITLE: &str = "Enhanced Enemies";
+pub const TIP: &str = "Enemies mix up their attacks, react to your tactics and can hurt each other. Their size, health and damage stay the same.";
 pub const ENEMY_PREFIX: &str = "Enemy_";
 pub const GET_INT: &str = "QueryGetNonStructGameDataInt";
 pub const RAND_S32: &str = "QueryMathRandomS32Once";
@@ -40,7 +40,7 @@ impl Opts {
     }
 
     pub fn note(&self) -> Option<String> {
-        self.enabled.then(|| "Enemy enhancements: Stalfos, Lizalfos, Dinolfos, Iron Knuckles, Deku Babas, Wolfos, Club Moblins and Stalchildren sometimes hesitate mid-swing before striking, and Stalfos, Wolfos and Dinolfos may guard or step back if you swing first. Experimental.".to_string())
+        self.enabled.then(|| format!("{TITLE}: On"))
     }
 }
 
@@ -247,8 +247,7 @@ mod tests {
         let on: Opts = Opts { enabled: true };
         assert!(on.any());
         let n: String = on.note().unwrap();
-        assert!(n.starts_with("Enemy enhancements:"));
-        assert!(n.ends_with("Experimental."));
+        assert_eq!(n, "Enhanced Enemies: On");
         assert!(!n.contains(';') && !n.contains('\u{2014}'));
     }
 

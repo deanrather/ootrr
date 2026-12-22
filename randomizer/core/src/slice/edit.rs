@@ -958,7 +958,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     let (cow_files, cow_lines): (usize, Vec<String>) = crate::cow_clone::write(&mut rf, &pk, &mut rst)?;
     extra += cow_files;
     extra += crate::triforce_look::write(&mut rf, &pk, &mut rst, p.triforce.is_some())?;
-    extra += crate::custom_enemies::write_placed(&mut rf, &pk, &mut rst, &custom_placed, p.difficulty.encounters)?;
+    extra += crate::custom_enemies::write_placed(&mut rf, &pk, &mut rst, &custom_placed, &p.difficulty)?;
     let volvagia_lines: Vec<String> = if p.difficulty.volvagia {
         let (n, l): (usize, Vec<String>) = crate::custom_enemies::volvagia::write(&mut rf, &pk, &mut rst)?;
         extra += n;
@@ -966,9 +966,6 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     } else {
         Vec::new()
     };
-    if p.difficulty.gohma_laser {
-        extra += crate::custom_enemies::gohma_laser::write(&mut rf, &pk, &mut rst)?;
-    }
     let mega_lines: Vec<String> = if p.difficulty.mega_like {
         let (n, l): (usize, Vec<String>) = crate::custom_enemies::likelike_storage::write(&mut rf, &pk, &mut rst)?;
         extra += n;

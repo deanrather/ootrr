@@ -45,8 +45,11 @@ fn recipe_for(class: &str) -> Res<Recipe> {
     parse(raw).map_err(|e| Error::Msg(format!("iron knuckle copies recipe for {class}: {e}")))
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
-    let parsed: Vec<Recipe> = classes.iter().map(|c| recipe_for(c)).collect::<Res<Vec<Recipe>>>()?;
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], enhanced: bool) -> Res<Made> {
+    let parsed: Vec<Recipe> = classes.iter().map(|c| {
+        let r: Recipe = recipe_for(c)?;
+        if enhanced { r.effective(&[]).map_err(|e| Error::Msg(e.to_string())) } else { Ok(r) }
+    }).collect::<Res<_>>()?;
     let refs: Vec<&Recipe> = parsed.iter().collect();
     let (m, notes): (Made, Vec<fa::Note>) = fa::stage_many(rf, have, rst, &refs).map_err(|f| Error::Msg(f.to_string()))?;
     if !notes.is_empty() {
@@ -59,11 +62,11 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     tektites::placed_of(rf, outs, &copies())
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], enhanced: bool) -> Res<usize> {
     if classes.is_empty() {
         return Ok(0);
     }
-    pk::write_staged(rf, pk, rst, "iron knuckle copies: no size table", |rf, have, t| stage(rf, have, t, classes))
+    pk::write_staged(rf, pk, rst, "iron knuckle copies: no size table", |rf, have, t| stage(rf, have, t, classes, enhanced))
 }
 
 #[cfg(test)]
@@ -117,7 +120,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut t: Rst = rsizetable::load(&mut rf).unwrap();
-        let m: Made = stage(&mut rf, &none, &t, &copies()).unwrap();
+        let m: Made = stage(&mut rf, &none, &t, &copies(), false).unwrap();
         assert!(m.grown.is_empty());
         for (b, c) in PAIRS {
             assert!(!m.outs.iter().any(|o| o.path == tektites::pack_of(b)), "{b}");
@@ -175,7 +178,7 @@ mod tests {
         wake::patch_entries(&mut woke).unwrap();
         let woke_z: Vec<u8> = zs::compress_raw(&sarc::write(&woke).unwrap(), zs::dict_of(&orig_z)).unwrap();
         let have = |p: &str| -> Option<Vec<u8>> { (p == wake::PACK).then(|| woke_z.clone()) };
-        let m: Made = stage(&mut rf, &have, &t, &[PAIRS[0].1]).unwrap();
+        let m: Made = stage(&mut rf, &have, &t, &[PAIRS[0].1], false).unwrap();
         let o: &Out = m.outs.iter().find(|o| o.path == tektites::pack_of(PAIRS[0].1)).unwrap();
         let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
         let sit_e: &Entry = now.iter().find(|e| e.name.contains(".action.Sit.module.ainb") && e.name != wake::SIT).unwrap();

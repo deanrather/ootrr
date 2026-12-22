@@ -8,7 +8,8 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
 /// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
 /// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 18] = [
+pub const RETIRED: [(u16, &str); 19] = [
+    (crate::difficulty::GOHMA_LASER_NUM, crate::difficulty::GOHMA_LASER),
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
@@ -273,8 +274,6 @@ fn difficulty() -> Vec<Setting> {
             .tip("Hold both sticks in and press D-pad Down to spawn a random enemy, or Up for the same kind again."),
         Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia Roams Hyrule Field", false)
             .tip("As an adult, Volvagia roams Hyrule Field and drops a Purple Rupee when beaten. She returns each visit until defeated in the Fire Temple. Untested in game."),
-        Setting::toggle(d::GOHMA_LASER_NUM, d::GOHMA_LASER, "difficulty", "Queen Gohma Laser POC", false)
-            .tip("Queen Gohma winds up faster and sweeps a laser across the floor after a missed claw strike."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-Storage Like Likes", false)
             .tip("Small green Like Likes near the Deku Tree store your shield for a shieldless run. They stay where they are and fall to one hit. Beat one to get your shield back. Untested in game."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random Fuses", false)
@@ -1112,10 +1111,11 @@ mod tests {
         use crate::settings::Settings as S;
 
         let sc: Schema = build();
-        assert!(sc.settings.iter().all(|s| s.id != "enemy_feints"));
+        assert!(sc.settings.iter().all(|s| !matches!(s.id.as_str(), "enemy_feints" | "gohma_laser_poc")));
+        assert_eq!(retired_num(790), Some("gohma_laser_poc"));
         let s: &Setting = sc.settings.iter().find(|s| s.id == d::enhance_enemies::SETTING).unwrap();
-        assert_eq!(s.num, d::enhance_enemies::NUM);
-        assert_eq!(s.label, d::enhance_enemies::TITLE);
+        assert_eq!(s.num, 166);
+        assert_eq!(s.label, "Enhanced Enemies");
         assert_eq!(s.tip, d::enhance_enemies::TIP);
         assert_eq!(s.default, Value::Bool(false));
         assert!(s.choices.is_empty());
@@ -1127,7 +1127,7 @@ mod tests {
         let back: S = S::decode(&on.encode().unwrap()).unwrap().settings;
         let o: d::Opts = d::read(&back, &mut bad);
         assert!(bad.is_empty() && o.enhance_enemies.enabled && o.any() && !o.packs());
-        assert_eq!(o.notes().len(), 1);
+        assert_eq!(o.notes(), ["Enhanced Enemies: On"]);
         let mut off: S = S::default();
         off.set(d::enhance_enemies::SETTING, Value::Bool(false)).unwrap();
         assert_eq!(off.encode().unwrap(), S::default().encode().unwrap());

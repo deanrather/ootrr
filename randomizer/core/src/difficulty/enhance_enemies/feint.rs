@@ -368,7 +368,7 @@ mod tests {
         let fg: Vec<&str> = graphs();
         let shared: Set<String> = callers(&global, &fg);
 
-        let km: pk::Made = kn::stage(&mut rf, &have, &rst, &kn::copies()).unwrap();
+        let km: pk::Made = kn::stage(&mut rf, &have, &rst, &kn::copies(), true).unwrap();
         for (base, clone) in kn::PAIRS {
             check_clone_pack(&mut rf, &outs, &vanilla_info, &fg, &shared, &km, base, clone, Some((TARGETS[6].graph, true)));
         }

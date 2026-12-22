@@ -24,5 +24,19 @@
         "protect_self": true
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "override",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": { "protect_self": false }
+    },
+    {
+      "op": "behavior",
+      "id": "finish",
+      "card": "attack_chain",
+      "values": { "move": "Iron Knuckle: heavy finish", "gap": 6, "recovery": 36 }
+    }
   ]
 }

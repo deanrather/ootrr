@@ -25,6 +25,7 @@
   "enemies_respawn_sooner": {"true": {"difficulty": 5}},
   "enemy_backup": {"true": {"randomness": 1, "difficulty": 3}},
   "enemy_damage": [{"at": 50, "difficulty": -10}, {"at": 100}, {"at": 500, "difficulty": 15}],
+  "enemy_enhancements": {"true": {"randomness": 5, "difficulty": 8}},
   "enemy_gates": {"true": {"randomness": 5, "difficulty": 10}},
   "enemy_groups": {"unticked": {"randomness": -3, "difficulty": -5}},
   "enemy_health": [{"at": 25, "difficulty": -100}, {"at": 50, "difficulty": -10}, {"at": 100}, {"at": 500, "difficulty": 15}],
@@ -153,6 +154,5 @@
   "triforce_hunt_ganon": {"true": {"randomness": 1, "difficulty": 4}},
   "unbreakable_bowling_grass": {"true": {"difficulty": 1}},
   "volvagia_roams": {"true": {"randomness": 1, "difficulty": 1}},
-  "gohma_laser_poc": {"true": {"difficulty": 3}},
   "zora_fountain": {"open": {"randomness": 1}}
 }
