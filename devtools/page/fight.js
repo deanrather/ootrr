@@ -1544,10 +1544,10 @@ function ftRenderBehaviorCards(s, o) {
       const edit = !!FT.recipe && !paused;
       const val = edit ? ftInput(p.value, p.choices || null, x => ftSetBehaviorParam(b, p, x)) : ftNum(p.value);
       const tags = p.not_tried ? [ftUntried()] : [];
-      if (!paused && delta?.op === "override" && Object.hasOwn(delta.values, p.key)) {
-        tags.push(ftButton("Reset", "Use the current Normal value", false, () => ftResetBehavior(b.id, p.key)));
-      }
       box.append(ftRow((p.name || p.key) + (p.unit ? " (" + p.unit + ")" : ""), val, tags));
+      if (!paused && delta?.op === "override" && Object.hasOwn(delta.values, p.key)) {
+        box.append(ftButton("Reset", "Use the current Normal value for " + (p.name || p.key), false, () => ftResetBehavior(b.id, p.key)));
+      }
       if (p.note) box.append(ftEl("div", "ft-why", p.note));
       if (p.changed) box.append(ftEl("div", "ft-why", "Default: " + ftNum(p.default) + (p.unit ? " " + p.unit : "")));
     }
