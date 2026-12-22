@@ -2611,3 +2611,40 @@ test("42. bug: wall panel count round-trips over all 360 angles, wall ground-sna
   assert.equal("cameras" in srv.state.gates["extra/gate_30"], false, "Sync clears cameras via unset");
   assert.equal("playtest" in srv.state.gates["extra/gate_30"], false, "Sync clears playtest via unset");
 });
+
+test("43. feat: Copy to lists all map variations (e.g. GerudoValley FixedBridge) and copies to chosen variant", async () => {
+  const srv = makeServer({ placements: [], gates: {} });
+  const ctx = loadApp(srv.fetch);
+  const gvRec = {
+    source: "extra", setting: "enemy_gates", map: "GerudoValley",
+    opens: { exits: ["Gerudo Valley -> Gerudo Fortress"], locations: [], entries: [] },
+    watches: [],
+    targets: [{ kind: "wall", style: "enemy_counter", name: "GV Bridge", map: "GerudoValley_Adult", walls: [[[0, 10, 0], [8, 10, 0]]], sink: 0, radius: 4, loose: [], scale: 1, closed_forest_only: false, spot: [4, 10, 4] }],
+    locks: [],
+    can_have: { enemies: { guard_kind: "Enemy_Stalfos", more_kind: null, zone: { center: [4, 10, 4], half: [5, 5], height: 8, yaw: 0 } } },
+    can_be_used: true, cannot_be_used_reason: null,
+  };
+  srv.state.gates = { "extra/gate_12": gvRec };
+  ctx.S.maps = [
+    { name: "GerudoValley_Child", age: "child" },
+    { name: "GerudoValley_Adult", age: "adult" },
+    { name: "GerudoValley_Adult_FixedBridge", age: "adult" },
+  ];
+  ctx.S.map = { name: "GerudoValley_Adult" };
+  ctx.EM.name = "GerudoValley_Adult";
+  ctx.EM.open = true;
+  ctx.GED.ver = "gv1";
+  ctx.GED.revs = { "extra/gate_12": "r1" };
+  ctx.GED.recs = { "extra/gate_12": gvRec };
+  ctx.EM.gates = [ctx.gedRow("extra/gate_12", gvRec)];
+  ctx.EM.gsel = "extra/gate_12";
+
+  const twins = ctx.gedTwinMaps("GerudoValley_Adult");
+  assert.deepEqual(twins.map(t => t.to), ["GerudoValley_Child", "GerudoValley_Adult_FixedBridge"]);
+  assert.equal(twins[1].label, "FixedBridge");
+
+  await ctx.gedCopyToAge(ctx.EM.gates[0], twins[1]);
+  const addedId = Object.keys(srv.state.gates).find(k => k !== "extra/gate_12");
+  assert.ok(addedId, "created copied gate");
+  assert.equal(srv.state.gates[addedId].targets[0].map, "GerudoValley_Adult_FixedBridge");
+});

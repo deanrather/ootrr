@@ -2471,12 +2471,46 @@ function gedDeleteControls(gt, box) {
   box.append(el("div", { className: "ged-footer" }, b));
 }
 
+function gedVariantLabel(mapName) {
+  if (typeof mapVariantLabel === "function") {
+    const lbl = mapVariantLabel(mapName);
+    if (lbl) return lbl;
+  }
+  const m = String(mapName || "").match(/_(Child|Adult)(?:_(.*))?$/);
+  if (!m) return String(mapName || "");
+  if (!m[2]) return m[1].toLowerCase();
+  if (m[2] === "Alternative") return m[1] + " Alt";
+  if (m[2] === "WithLakeHyliaDrained") return "Drained";
+  if (m[2] === "FixedBridge") return "FixedBridge";
+  return m[2];
+}
+
 function gedTwinMap(mapName) {
   if (!mapName) return null;
   const to = mapName.replace(/_(Child|Adult)$/, (_, a) => "_" + (a === "Child" ? "Adult" : "Child"));
   if (to === mapName) return null;
   if (typeof S === "object" && S && Array.isArray(S.maps) && S.maps.length && !S.maps.some(m => m.name === to)) return null;
-  return { to, age: to.endsWith("_Adult") ? "adult" : "child" };
+  const age = to.endsWith("_Adult") ? "adult" : "child";
+  return { to, age, label: gedVariantLabel(to) };
+}
+
+function gedTwinMaps(mapName) {
+  if (!mapName) return [];
+  const base = typeof mapGroupBase === "function" ? mapGroupBase(mapName) : mapName.replace(/_(Child|Adult)(_.*)?$/, "");
+  if (typeof S === "object" && S && Array.isArray(S.maps) && S.maps.length) {
+    const list = S.maps
+      .filter(m => m && m.name && m.name !== mapName && (typeof mapGroupBase === "function" ? mapGroupBase(m.name) : m.name.replace(/_(Child|Adult)(_.*)?$/, "")) === base)
+      .slice();
+    const rank = typeof mapVariantRank === "function" ? mapVariantRank : (n => n.endsWith("_Child") ? 0 : n.endsWith("_Adult") ? 1 : 2);
+    list.sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
+    return list.map(m => ({
+      to: m.name,
+      age: m.age || (m.name.includes("_Adult") ? "adult" : "child"),
+      label: gedVariantLabel(m.name),
+    }));
+  }
+  const one = gedTwinMap(mapName);
+  return one ? [one] : [];
 }
 
 function gedTwinStatus(gt, rec, twin) {
@@ -2504,7 +2538,8 @@ function gedTwinStatus(gt, rec, twin) {
     }
   }
   if (!bestRec) {
-    return { state: "missing", label: `Not on ${twin.age}`, cls: "ged-twin-miss", title: `No matching gate found on ${twin.to}` };
+    const lbl = twin.label || twin.age;
+    return { state: "missing", label: `Not on ${lbl}`, cls: "ged-twin-miss", title: `No matching gate found on ${twin.to}` };
   }
   const near = (a, b, eps = 0.06) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= eps;
   const arrNear = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => near(v, b[i]));
@@ -2528,11 +2563,12 @@ function gedTwinStatus(gt, rec, twin) {
   return { state: "diff", id: bestId, diffs, label: `Differs (${diffs.join(", ")})`, cls: "ged-twin-diff", title: `Differs from ${shortId} on ${twin.to}: ${diffs.join(", ")}` };
 }
 
-async function gedCopyToAge(gt) {
+async function gedCopyToAge(gt, targetTwin) {
   const rec = GED.recs[gt.id], w = gedWall(rec);
   const srcMap = (w && w.map) || (typeof S === "object" && S.map && S.map.name) || "";
-  const twin = gedTwinMap(srcMap);
+  const twin = targetTwin || gedTwinMap(srcMap) || gedTwinMaps(srcMap)[0] || null;
   if (!rec || !w || !twin || GED.busy || EM.busy || UNDO.busy) return;
+  const lbl = twin.label || twin.age;
   const base = undoBase(srcMap);
   const guards = typeof emGuards === "function" ? emGuards(gt).filter(r => r && !r.draft && r.fill === undefined) : [];
   const existing = gedTwinStatus(gt, rec, twin);
@@ -2569,7 +2605,7 @@ async function gedCopyToAge(gt) {
       if (unset.length) payload.unset = unset;
       const upd = await post("/api/gates/edit", payload);
       GED.ver = upd.version; GED.revs[existingId] = upd.rev; GED.recs[existingId] = upd.record;
-      undoPush(`synced ${gt.id} to ${existingId} (${twin.age})`, [{ kind: "gate", map: base, id: existingId, before, after: gedWallParts(upd.record), rev: upd.rev }]);
+      undoPush(`synced ${gt.id} to ${existingId} (${lbl})`, [{ kind: "gate", map: base, id: existingId, before, after: gedWallParts(upd.record), rev: upd.rev }]);
       GED.msg = `Synced ${gt.id.replace("extra/", "")} to ${existingId.replace("extra/", "")} (${twin.to}).`;
     } else {
       const draft = gedCopy(rec);
@@ -2590,7 +2626,7 @@ async function gedCopyToAge(gt) {
         let pver = (await get("/api/placements?map=" + encodeURIComponent(base))).version;
         for (let idx = 0; idx < guards.length; idx++) {
           const g = guards[idx];
-          const cp = (await post("/api/enemies/copy-age", { map: srcMap, id: g.id })).record;
+          const cp = (await post("/api/enemies/copy-age", { map: srcMap, to: twin.to, id: g.id })).record;
           cp.id = `extra/gate/${nn}/${idx}`;
           cp.gate = newId;
           cp.setting = "enemy_gates";
@@ -2611,11 +2647,11 @@ async function gedCopyToAge(gt) {
       entries[0].after = upd.record;
       entries[0].rev = upd.rev;
       GED.ver = upd.version; GED.revs[newId] = upd.rev; GED.recs[newId] = upd.record;
-      undoPush(`copied ${gt.id} to ${twin.age}`, entries);
+      undoPush(`copied ${gt.id} to ${lbl}`, entries);
       GED.msg = `Copied ${gt.id} to ${twin.to} as ${newId} (${copiedIds.length ? `active, ${copiedIds.length} guard${copiedIds.length === 1 ? "" : "s"}` : "held, no guards to copy"}). Switch to ${twin.to} to tweak it.`;
     }
   } catch (e) {
-    GED.msg = `Copy to ${twin.age} failed: ${e.message}`;
+    GED.msg = `Copy to ${lbl} failed: ${e.message}`;
   }
   GED.busy = false; EM.busy = false; gedToast(GED.msg); emInfo(); touch();
 }
@@ -2643,21 +2679,28 @@ function gedMetaControls(gt, box) {
   inp.addEventListener("change", saveName);
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); saveName(); } });
   const rows = [gedProp("Place", inp, saveBtn)];
-  const twin = gedTwinMap(b.map || (typeof S === "object" && S.map && S.map.name) || "");
-  if (twin && gt.id.startsWith("extra/gate_")) {
-    const st = gedTwinStatus(gt, rec, twin);
-    const hasTwin = !!(st && st.id);
-    const cpBtn = el("button", {
-      id: "ged-copy-age",
-      textContent: hasTwin ? `Sync to ${twin.age}` : `Copy to ${twin.age}`,
-      disabled: GED.busy || EM.busy || (st && st.state === "same"),
-      title: hasTwin
-        ? `Update ${st.id.replace("extra/", "")} on ${twin.to} to match this gate's walls, zone, cameras, and playtest spawn`
-        : `Create an active copy of this wall gate, trigger zone, and guards on ${twin.to}`,
+  const twins = gedTwinMaps(b.map || (typeof S === "object" && S.map && S.map.name) || "");
+  if (twins.length && gt.id.startsWith("extra/gate_")) {
+    const list = el("div", { className: "ged-twin-list", style: "display:flex;flex-direction:column;gap:4px;" });
+    twins.forEach((twin, idx) => {
+      const st = gedTwinStatus(gt, rec, twin);
+      const hasTwin = !!(st && st.id);
+      const lbl = twin.label || twin.age;
+      const cpBtn = el("button", {
+        ...(idx === 0 ? { id: "ged-copy-age" } : {}),
+        className: "ged-copy-variant",
+        textContent: hasTwin ? `Sync to ${lbl}` : `Copy to ${lbl}`,
+        disabled: GED.busy || EM.busy || (st && st.state === "same"),
+        title: hasTwin
+          ? `Update ${st.id.replace("extra/", "")} on ${twin.to} to match this gate's walls, zone, cameras, and playtest spawn`
+          : `Create an active copy of this wall gate, trigger zone, and guards on ${twin.to}`,
+      });
+      cpBtn.dataset.to = twin.to;
+      cpBtn.addEventListener("click", () => { gedAddOff(); gedCopyToAge(gt, twin); });
+      const badge = st ? el("span", { ...(idx === 0 ? { id: "ged-copy-age-status" } : {}), className: `dt-pill ${st.cls}`, textContent: st.label, title: st.title }) : null;
+      list.append(el("div", { style: "display:flex;align-items:center;gap:6px;flex-wrap:wrap;" }, cpBtn, badge));
     });
-    cpBtn.addEventListener("click", () => { gedAddOff(); gedCopyToAge(gt); });
-    const badge = st ? el("span", { id: "ged-copy-age-status", className: `dt-pill ${st.cls}`, textContent: st.label, title: st.title }) : null;
-    rows.push(gedProp("Age Twin", cpBtn, badge));
+    rows.push(gedProp("Copy to", list));
   }
   const heldWrap = el("div", {});
   gedHeldBox(gt, heldWrap, !!b.held);
