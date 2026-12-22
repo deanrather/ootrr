@@ -1439,6 +1439,24 @@ test("feat: infinity-duration card linked to another card warns on card and insp
   assert.match(textOf(warnNote), /finite duration/);
 });
 
+test("bug: vanilla Look around with ResultPolicy 0 is finite and does not warn infinity blocks next", async () => {
+  const v = view();
+  v.levels[0].cards = [
+    card("look", "action", "Look around", [exit("done", "done", "stand")], {
+      fields: [{ key: "ResultPolicy", name: "Result policy", unit: "", value: 0 }]
+    }),
+    card("stand", "action", "Stand still", [exit("done", "done", "end")], {
+      fields: [{ key: "ResultPolicy", name: "Result policy", unit: "", value: 2 }]
+    })
+  ];
+  v.levels[0].start.to = "look";
+  const { ctx, root } = load(ok(v));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight&card=look"));
+  const lookEl = walk(root).find(n => n.dataset && n.dataset.id === "look");
+  assert.doesNotMatch(textOf(lookEl), /∞/);
+  assert.doesNotMatch(textOf(lookEl), /⚠ ∞ blocks next/);
+});
+
 test("feat: locked exits label square pin with reason and unlinked editable exits show ends cue and tooltip", async () => {
   const v = view();
   v.levels[0].cards = [
@@ -1699,6 +1717,14 @@ test("feat: ftAnimPoll skips /api/recolor/game when RecolorStudio is present and
   assert.equal(calls.filter(c => c.url === "/api/recolor/game").length, 1);
   ctx.window.FightStudio.setLive({ live: false });
   assert.equal(ctx.FT.anim, null);
+});
+
+test("feat: ftDurInfo keys infinity badge on ActionVerb 40/73 and excludes verb 72", async () => {
+  const { ctx } = load(ok(view()));
+  assert.equal(ctx.ftDurInfo(card("v72", "action", "Look around", [], { fields: [field({ key: "ActionVerb", value: 72 }), field({ key: "ResultPolicy", value: 1 })] })), null);
+  assert.equal(ctx.ftDurInfo(card("v73", "action", "Look around", [], { fields: [field({ key: "ActionVerb", value: 73 }), field({ key: "ResultPolicy", value: 1 })] })).text, "∞");
+  assert.equal(ctx.ftDurInfo(card("v73_rp0", "action", "Look around", [], { fields: [field({ key: "ActionVerb", value: 73 }), field({ key: "ResultPolicy", value: 0 })] })), null);
+  assert.equal(ctx.ftDurInfo(card("v40", "action", "Stand still", [], { fields: [field({ key: "ActionVerb", value: 40 })] })).text, "∞");
 });
 
 test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {

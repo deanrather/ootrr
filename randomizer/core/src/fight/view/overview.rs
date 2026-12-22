@@ -1,6 +1,7 @@
-use std::collections::BTreeSet as BS;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use super::fields::{human, unit_text};
+use super::fields::{human, infer_unit, unit_text};
+use super::stats;
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack as pk;
 use crate::difficulty::size_shapes::unwork;
@@ -15,9 +16,28 @@ const DEATH_PARAM: &str = "DeathParam";
 const ENEMY_COMMON: &str = "EnemyCommonParam";
 const MOVEMENT_PARAM: &str = "MovementParam";
 const ATTACK_PARAM: &str = "AttackParam";
-const DODONGO_PARAM: &str = "DodongoParam";
 const ACTOR_HOLDER: &str = "ActorHolderParam";
 const BB_TABLE: &str = "BlackboardParamTable";
+const GPT_SKIP: [&str; 18] = [
+    "EnemyCommonParam",
+    "MovementParam",
+    "gamebalance_AttackParam",
+    "EnemyDictionaryParam",
+    "PictureBookParam",
+    "GameLODParam",
+    "NaviAttentionParam",
+    "RagdollReactionParam",
+    "ConstantEmitterParam",
+    "LockOnParam",
+    "FoliageLikeBoneModifierParam",
+    "GameCameraAlpha",
+    "GamePhysicsControllerParam",
+    "ImpactIntensityParam",
+    "GhostPicturePerformerParam",
+    "HariboteParam",
+    "CctComponentPlayerRagdollParam",
+    "RagdollKnockBackParam",
+];
 const MAX_COMPACT_UNEDITED: usize = 24;
 const AI_DIR: &str = "AI/";
 const BASIC_ATTACK_END: &str = ".action.basicattack.module.ainb";
@@ -100,11 +120,31 @@ const CURATED_GROUPS: [(&str, &[Val]); 4] = [
     ("Defeated", &DYING),
 ];
 
-pub struct Files<'a>([(&'static str, Option<&'a [u8]>); 12]);
+pub struct Files<'a> {
+    fixed: [(&'static str, Option<&'a [u8]>); 11],
+    gpt_extra: Vec<(String, &'a [u8])>,
+}
 
 impl<'a> Files<'a> {
     fn raw(&self, key: &str) -> Option<&'a [u8]> {
-        self.0.iter().find(|x| x.0 == key).and_then(|x| x.1)
+        self.fixed
+            .iter()
+            .find(|x| x.0 == key)
+            .and_then(|x| x.1)
+            .or_else(|| self.gpt_extra.iter().find(|x| x.0 == key).map(|x| x.1))
+    }
+
+    pub(super) fn entries(&self) -> Vec<(&str, &'a [u8])> {
+        let mut out: Vec<(&str, &'a [u8])> = Vec::new();
+        for (k, v) in &self.fixed {
+            if let Some(raw) = v {
+                out.push((*k, *raw));
+            }
+        }
+        for (k, raw) in &self.gpt_extra {
+            out.push((k.as_str(), *raw));
+        }
+        out
     }
 
     fn has(&self, key: &str) -> bool {
@@ -228,6 +268,34 @@ fn bb_table_bytes<'a>(es: &'a [Entry], actor: Option<&'a [u8]>, base: &str) -> O
     entry(es, picked)
 }
 
+fn collect_gpt_extra<'a>(es: &'a [Entry], gpt: Option<&'a [u8]>) -> Vec<(String, &'a [u8])> {
+    let mut found: BM<String, &'a [u8]> = BM::new();
+    let mut cur: Option<&'a [u8]> = gpt;
+    for _ in 0..DEPTH {
+        let Some(raw) = cur else {
+            break;
+        };
+        let Ok(y) = By::parse(raw) else {
+            break;
+        };
+        if let Some(Nd::Map(comps)) = y.root.get("Components") {
+            for (k, v) in comps {
+                if GPT_SKIP.contains(&k.as_str()) || found.contains_key(k) {
+                    continue;
+                }
+                if let Some(r) = v.as_str()
+                    && let Some(p) = resolve_ref(r)
+                    && let Some(bytes) = entry(es, &p)
+                {
+                    found.insert(k.clone(), bytes);
+                }
+            }
+        }
+        cur = y.root.get("$parent").and_then(Nd::as_str).and_then(resolve_ref).and_then(|p| entry(es, &p));
+    }
+    found.into_iter().collect()
+}
+
 pub fn files<'a>(es: &'a [Entry], base: &str) -> Files<'a> {
     let actor: Option<&[u8]> = entry(es, &pk::actor_file(base));
     let bsa: Option<&[u8]> = refd(es, actor, "Components/BSARef").or_else(|| entry(es, &pk::bsa_file(base)));
@@ -235,20 +303,22 @@ pub fn files<'a>(es: &'a [Entry], base: &str) -> Files<'a> {
     let life: Option<&[u8]> = refd(es, actor, "Components/LifeRef");
     let gpt: Option<&[u8]> = refd(es, actor, "Components/GameParameterTableRef");
     let sight: Option<&[u8]> = refd(es, actor, "Components/PerceptionReceiverRef").or_else(|| entry(es, &pk::perception_file(base)));
-    Files([
-        (SIGHT, sight),
-        (COUNTER, refd(es, actor, "Components/GeneralCounterRef")),
-        (SEQ, refd(es, sched, SEQ)),
-        (LIFE, refd(es, life, LIFE)),
-        (DAMAGE_RATES, refd(es, life, "DamageParameters")),
-        (DEATH_PARAM, refd(es, actor, "Components/DeathRef")),
-        (ENEMY_COMMON, refd(es, gpt, "Components/EnemyCommonParam")),
-        (MOVEMENT_PARAM, refd(es, gpt, "Components/MovementParam")),
-        (ATTACK_PARAM, refd(es, gpt, "Components/gamebalance_AttackParam")),
-        (DODONGO_PARAM, refd(es, gpt, "Components/DodongoParam")),
-        (ACTOR_HOLDER, refd(es, actor, "Components/ActorHolderRef")),
-        (BB_TABLE, bb_table_bytes(es, actor, base)),
-    ])
+    Files {
+        fixed: [
+            (SIGHT, sight),
+            (COUNTER, refd(es, actor, "Components/GeneralCounterRef")),
+            (SEQ, refd(es, sched, SEQ)),
+            (LIFE, refd(es, life, LIFE)),
+            (DAMAGE_RATES, refd(es, life, "DamageParameters")),
+            (DEATH_PARAM, refd(es, actor, "Components/DeathRef")),
+            (ENEMY_COMMON, refd(es, gpt, "Components/EnemyCommonParam")),
+            (MOVEMENT_PARAM, refd(es, gpt, "Components/MovementParam")),
+            (ATTACK_PARAM, refd(es, gpt, "Components/gamebalance_AttackParam")),
+            (ACTOR_HOLDER, refd(es, actor, "Components/ActorHolderRef")),
+            (BB_TABLE, bb_table_bytes(es, actor, base)),
+        ],
+        gpt_extra: collect_gpt_extra(es, gpt),
+    }
 }
 
 fn times(j: &J, s: f64) -> J {
@@ -277,6 +347,7 @@ fn value(w: &Val, fs: &Files, r: &Recipe) -> Option<J> {
             .with("tried", J::from(if w.tried { "yes" } else { "no" }))
             .with("scale", J::Num(scale))
             .with("set", J::obj().with("file", J::from(w.file)).with("paths", J::strs(w.paths.iter().copied())))
+            .with("note", stats::bgyml(w.file, w.paths[0]).map_or(J::Null, J::from))
             .with("read_only", J::Null),
     )
 }
@@ -326,7 +397,7 @@ fn auto_label(path: &str) -> String {
     parts.join(" / ")
 }
 
-fn auto_bgyml_values(fs: &Files, r: &Recipe, file: &'static str, filter: impl Fn(&str) -> bool) -> Vec<J> {
+fn auto_bgyml_values(fs: &Files, r: &Recipe, file: &str, filter: impl Fn(&str) -> bool) -> Vec<J> {
     let Some(raw) = fs.raw(file) else {
         return Vec::new();
     };
@@ -342,10 +413,11 @@ fn auto_bgyml_values(fs: &Files, r: &Recipe, file: &'static str, filter: impl Fn
         }
         let now: Option<&J> = changed(r, file, &path);
         let label: String = auto_label(&path);
+        let unit: &str = infer_unit(&path);
         out.push(
             J::obj()
                 .with("name", J::from(label.as_str()))
-                .with("unit", J::from(""))
+                .with("unit", J::from(unit))
                 .with("value", now.cloned().unwrap_or_else(|| base.clone()))
                 .with("base", base)
                 .with("changed", J::Bool(now.is_some()))
@@ -353,6 +425,7 @@ fn auto_bgyml_values(fs: &Files, r: &Recipe, file: &'static str, filter: impl Fn
                 .with("tried", J::from("no"))
                 .with("scale", J::Num(1.0))
                 .with("set", J::obj().with("file", J::from(file)).with("paths", J::strs([path.as_str()])))
+                .with("note", stats::bgyml(file, &path).map_or(J::Null, J::from))
                 .with("read_only", J::Null),
         );
     }
@@ -820,6 +893,11 @@ pub(super) fn json(fs: &Files, r: &Recipe, graphs: &[GraphEntry]) -> J {
     let has_dying: bool = die_open.is_some() || fs.has(LIFE) || fs.has(DEATH_PARAM);
     let mut states: Vec<J> = Vec::new();
     let mut spawn_vals: Vec<J> = auto_bgyml_values(fs, r, ENEMY_COMMON, |_| true);
+    if !has_fight {
+        for (key, _) in &fs.gpt_extra {
+            spawn_vals.extend(auto_bgyml_values(fs, r, key, |_| true));
+        }
+    }
     spawn_vals.extend(compact_bgyml_values(fs, r, ACTOR_HOLDER, MAX_COMPACT_UNEDITED));
     spawn_vals.extend(compact_bgyml_values(fs, r, BB_TABLE, 0));
     states.push(state_obj("appears", "Spawn", "lock", "Enemy loads or spawns into the room.", None, spawn_vals, &[]));
@@ -835,7 +913,9 @@ pub(super) fn json(fs: &Files, r: &Recipe, graphs: &[GraphEntry]) -> J {
     if has_fight {
         let mut fight_vals: Vec<J> = auto_bgyml_values(fs, r, MOVEMENT_PARAM, |_| true);
         fight_vals.extend(auto_bgyml_values(fs, r, ATTACK_PARAM, |_| true));
-        fight_vals.extend(auto_bgyml_values(fs, r, DODONGO_PARAM, |_| true));
+        for (key, _) in &fs.gpt_extra {
+            fight_vals.extend(auto_bgyml_values(fs, r, key, |_| true));
+        }
         let fight_says: &str = if fight_open.is_some() { "Active combat behavior. Click below to edit." } else { "Active combat behavior." };
         states.push(state_obj("fight", "Fight", "act", fight_says, fight_open, fight_vals, &[("Engine state", "LandBattle")]));
     }
@@ -926,20 +1006,22 @@ mod tests {
         }
         .write()
         .unwrap();
-        let fs: Files = Files([
-            (SIGHT, None),
-            (COUNTER, None),
-            (SEQ, None),
-            (LIFE, None),
-            (DAMAGE_RATES, None),
-            (DEATH_PARAM, None),
-            (ENEMY_COMMON, None),
-            (MOVEMENT_PARAM, None),
-            (ATTACK_PARAM, None),
-            (DODONGO_PARAM, None),
-            (ACTOR_HOLDER, Some(&actor_holder_byml)),
-            (BB_TABLE, Some(&bb_byml)),
-        ]);
+        let fs: Files = Files {
+            fixed: [
+                (SIGHT, None),
+                (COUNTER, None),
+                (SEQ, None),
+                (LIFE, None),
+                (DAMAGE_RATES, None),
+                (DEATH_PARAM, None),
+                (ENEMY_COMMON, None),
+                (MOVEMENT_PARAM, None),
+                (ATTACK_PARAM, None),
+                (ACTOR_HOLDER, Some(&actor_holder_byml)),
+                (BB_TABLE, Some(&bb_byml)),
+            ],
+            gpt_extra: Vec::new(),
+        };
         let r: Recipe = parse(
             r#"{
                 "format": 2,
@@ -964,5 +1046,79 @@ mod tests {
         let holder_edit: &J = vals.iter().find(|v| v.get("changed") == Some(&J::Bool(true)) && v.get("set").and_then(|s| s.get("file")).and_then(J::as_str) == Some(ACTOR_HOLDER)).unwrap();
         assert_eq!(holder_edit.get("value").and_then(J::as_str), Some("Weapon_Sword"));
         assert_eq!(holder_edit.get("base").and_then(J::as_str), Some("Weapon_Club"));
+    }
+
+    #[test]
+    fn feat_overview_auto_discovers_species_gpt_params_and_skips_boilerplate() {
+        let species_path: &str = "GameParameter/KeeseParam/Enemy_Keese.game__enemy__KeeseParam.bgyml";
+        let lod_path: &str = "GameParameter/GameLODParam/Enemy_Keese.game__lod__GameLODParam.bgyml";
+        let gpt_path: &str = "GameParameter/GameParameterTable/Enemy_Keese.engine__actor__GameParameterTable.bgyml";
+        let actor_path: String = pk::actor_file("Enemy_Keese");
+        let species_byml: Vec<u8> = By {
+            version: 7,
+            big: false,
+            root: Nd::Map(vec![("FlySpeed".to_string(), Nd::F32(6.5))]),
+        }
+        .write()
+        .unwrap();
+        let lod_byml: Vec<u8> = By {
+            version: 7,
+            big: false,
+            root: Nd::Map(vec![("LodDistance".to_string(), Nd::F32(100.0))]),
+        }
+        .write()
+        .unwrap();
+        let gpt_byml: Vec<u8> = By {
+            version: 7,
+            big: false,
+            root: Nd::Map(vec![(
+                "Components".to_string(),
+                Nd::Map(vec![
+                    ("KeeseParam".to_string(), Nd::Str(format!("?{species_path}"))),
+                    ("GameLODParam".to_string(), Nd::Str(format!("?{lod_path}"))),
+                ]),
+            )]),
+        }
+        .write()
+        .unwrap();
+        let actor_byml: Vec<u8> = By {
+            version: 7,
+            big: false,
+            root: Nd::Map(vec![(
+                "Components".to_string(),
+                Nd::Map(vec![("GameParameterTableRef".to_string(), Nd::Str(format!("?{gpt_path}")))]),
+            )]),
+        }
+        .write()
+        .unwrap();
+        let es: Vec<Entry> = vec![
+            Entry { name: actor_path, data: actor_byml },
+            Entry { name: gpt_path.to_string(), data: gpt_byml },
+            Entry { name: species_path.to_string(), data: species_byml },
+            Entry { name: lod_path.to_string(), data: lod_byml },
+        ];
+        let fs: Files = files(&es, "Enemy_Keese");
+        assert_eq!(fs.gpt_extra.len(), 1);
+        assert_eq!(fs.gpt_extra[0].0, "KeeseParam");
+        let r: Recipe = parse(
+            r#"{
+                "format": 2,
+                "enemy": "Enemy_C_KeeseTest",
+                "base": "Enemy_Keese",
+                "changes": [
+                    { "op": "data", "file": "KeeseParam", "path": "FlySpeed", "to": 12.0 }
+                ]
+            }"#,
+        )
+        .unwrap();
+        let ov: J = json(&fs, &r, &[]);
+        let states: &[J] = ov.get("states").and_then(J::as_arr).unwrap();
+        let spawn: &J = states.iter().find(|s| s.get("id").and_then(J::as_str) == Some("appears")).unwrap();
+        let vals: &[J] = spawn.get("values").and_then(J::as_arr).unwrap();
+        assert_eq!(vals.len(), 1, "expected only KeeseParam FlySpeed, got {vals:?}");
+        assert_eq!(vals[0].get("set").and_then(|s| s.get("file")).and_then(J::as_str), Some("KeeseParam"));
+        assert_eq!(vals[0].get("value"), Some(&J::Num(12.0)));
+        assert_eq!(vals[0].get("base"), Some(&J::Num(6.5)));
+        assert_eq!(vals[0].get("changed"), Some(&J::Bool(true)));
     }
 }

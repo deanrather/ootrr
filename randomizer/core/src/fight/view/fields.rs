@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::model::Fd;
+use super::stats;
 use crate::ainb::build::{Slot as ASlot, LINKED};
 use crate::ainb::{Ainb, Input};
 use crate::difficulty::spawn::{BB_HEAD, BB_SIZES, BB_TYPES};
@@ -100,12 +101,143 @@ pub fn unit_text(u: Unit) -> &'static str {
     }
 }
 
-pub fn human(key: &str) -> String {
-    let mut s: String = key.replace('_', " ");
-    if let Some(c) = s.get(..1) {
-        s = c.to_uppercase() + &s[1..];
+fn split_words(key: &str) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    let mut cur: String = String::new();
+    let chars: Vec<char> = key.chars().collect();
+    for (i, &ch) in chars.iter().enumerate() {
+        if ch == '_' || ch == '-' || ch == '.' || ch == ' ' {
+            if !cur.is_empty() {
+                words.push(std::mem::take(&mut cur));
+            }
+            continue;
+        }
+        let prev: Option<char> = i.checked_sub(1).and_then(|j| chars.get(j).copied());
+        let next: Option<char> = chars.get(i + 1).copied();
+        let split: bool = !cur.is_empty()
+            && ((ch.is_uppercase() && prev.is_some_and(char::is_lowercase))
+                || (ch.is_uppercase() && prev.is_some_and(char::is_uppercase) && next.is_some_and(char::is_lowercase))
+                || (ch.is_ascii_digit() && prev.is_some_and(|p| p.is_ascii_alphabetic()) && cur != "F" && cur != "S" && cur != "Vec" && cur != "U")
+                || (ch.is_ascii_alphabetic() && prev.is_some_and(|p| p.is_ascii_digit()) && cur != "3D" && cur != "2D"));
+        if split {
+            words.push(std::mem::take(&mut cur));
+        }
+        cur.push(ch);
     }
-    s
+    if !cur.is_empty() {
+        words.push(cur);
+    }
+    words
+}
+
+fn expand_word(w: &str) -> &str {
+    match w {
+        "Mps" => "m/s",
+        "Deg" => "deg",
+        "Rad" => "rad",
+        "Dist" => "distance",
+        "Pos" => "position",
+        "Rot" => "rotation",
+        "Vel" => "velocity",
+        "Dir" => "direction",
+        "Dmg" => "damage",
+        "Anim" | "Anm" | "AS" => "animation",
+        "BB" => "blackboard",
+        "Cct" => "character",
+        "F32" => "number",
+        "S32" => "integer",
+        "Param" => "param",
+        "Max" => "max",
+        "Min" => "min",
+        "Sec" => "seconds",
+        "Num" => "count",
+        "Info" => "info",
+        "Obj" => "object",
+        "Tg" => "target",
+        "H" => "horizontal",
+        "V" => "vertical",
+        _ => w,
+    }
+}
+
+pub fn human(key: &str) -> String {
+    if key.starts_with("0x") && key.len() > 2 && key[2..].chars().all(|c| c.is_ascii_hexdigit()) {
+        return key.to_string();
+    }
+    let raw: Vec<String> = split_words(key);
+    if raw.is_empty() {
+        return key.to_string();
+    }
+    let mut parts: Vec<String> = Vec::with_capacity(raw.len());
+    for (i, w) in raw.iter().enumerate() {
+        let exp: &str = expand_word(w);
+        if i == 0 {
+            let mut cs: std::str::Chars<'_> = exp.chars();
+            let first: String = cs.next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+            let rest: String = if exp == w && w.chars().all(|c| c.is_uppercase() || c.is_ascii_digit()) && w.len() <= 3 {
+                cs.collect()
+            } else {
+                cs.as_str().to_lowercase()
+            };
+            parts.push(format!("{first}{rest}"));
+        } else if exp == w && w.chars().all(|c| c.is_uppercase() || c.is_ascii_digit()) && w.len() <= 3 {
+            parts.push(w.clone());
+        } else {
+            parts.push(exp.to_lowercase());
+        }
+    }
+    parts.join(" ")
+}
+
+pub fn infer_unit(key: &str) -> &'static str {
+    let leaf: &str = key.rsplit('/').next().unwrap_or(key);
+    if leaf.ends_with("Mps") || leaf.ends_with("Speed") && leaf.contains("Mps") {
+        "m/s"
+    } else if leaf.ends_with("Deg") || leaf.ends_with("Degree") || leaf.ends_with("Degree180") || leaf.ends_with("Angle") {
+        "\u{b0}"
+    } else if leaf.ends_with("Rad") {
+        "rad"
+    } else if leaf.ends_with("Frame") || leaf.ends_with("Frames") || leaf.ends_with("FrameTime") {
+        "frames"
+    } else if leaf.ends_with("Sec") || leaf.ends_with("Second") || leaf.ends_with("Seconds") {
+        "s"
+    } else if leaf.ends_with("Dist") || leaf.ends_with("Distance") || leaf.ends_with("Range") || leaf.ends_with("Radius") || leaf.ends_with("Length") || leaf.ends_with("Height") || leaf.ends_with("Width") {
+        "m"
+    } else {
+        ""
+    }
+}
+
+pub fn human_class(class: &str) -> Option<(String, String)> {
+    if let Some(stem) = class.strip_suffix(".module") {
+        let last: &str = stem.rsplit('.').next().unwrap_or(stem);
+        let clean: &str = last
+            .strip_prefix("Execute")
+            .or_else(|| last.strip_prefix("OneShot"))
+            .or_else(|| last.strip_prefix("Oneshot"))
+            .or_else(|| last.strip_prefix("Selector"))
+            .unwrap_or(last);
+        let title: String = human(clean);
+        let says: String = format!("Shared module ({stem})");
+        return Some((title, says));
+    }
+    let (body, kind_desc): (&str, &str) = if let Some(b) = class.strip_prefix("Execute") {
+        (b, "Continuous action step")
+    } else if let Some(b) = class.strip_prefix("OneShot").or_else(|| class.strip_prefix("Oneshot")) {
+        (b, "One-shot action step")
+    } else if let Some(b) = class.strip_prefix("Selector") {
+        (b, "Branching condition")
+    } else if let Some(b) = class.strip_prefix("Query") {
+        (b, "Value query")
+    } else {
+        return None;
+    };
+    if body.is_empty() {
+        return None;
+    }
+    let title: String = human(body);
+    let title: String = if kind_desc == "Branching condition" && !title.ends_with('?') { format!("{title}?") } else { title };
+    Some((title, kind_desc.to_string()))
 }
 
 pub(super) fn name_of(f: &Field) -> String {
@@ -319,7 +451,7 @@ fn auto_label(a: &Ainb, el: usize, names: &Names, slot_name: &str) -> (String, S
             return (v.name.clone(), v.unit.clone());
         }
     }
-    (human(slot_name), String::new())
+    (human(slot_name), infer_unit(slot_name).to_string())
 }
 
 fn covered(already: &[Fd], el: usize, name: &str) -> bool {
@@ -391,7 +523,7 @@ pub fn auto_fields(a: &Ainb, el: usize, names: &Names, already: &[Fd], instance_
             continue;
         }
         if x.src >= 0 && (x.src as usize) < a.els.len() {
-            let mut d: Fd = blank_fd(x.name, label, unit, J::Null);
+            let mut d: Fd = blank_fd(x.name, label, String::new(), J::Null);
             d.read_only = Some(format!("Another card feeds this value: {}.", feeder(a, names, x.src as usize)));
             out.push(d);
             continue;
@@ -426,6 +558,14 @@ pub fn auto_fields(a: &Ainb, el: usize, names: &Names, already: &[Fd], instance_
             d.set = Some((el, x.name.to_string()));
         }
         out.push(d);
+    }
+    let class: String = node_class(a, el);
+    for d in &mut out {
+        if d.note.is_none()
+            && let Some(stat) = stats::ainb(&class, &d.key)
+        {
+            d.note = Some(stat.to_string());
+        }
     }
     out
 }
@@ -501,6 +641,14 @@ pub fn action_root_fields(a: &Ainb, row_name: &str) -> Vec<Fd> {
             d.set = Some((el, x.name.to_string()));
         }
         out.push(d);
+    }
+    let class: String = node_class(a, el);
+    for d in &mut out {
+        if d.note.is_none()
+            && let Some(stat) = stats::ainb(&class, &d.key)
+        {
+            d.note = Some(stat.to_string());
+        }
     }
     out
 }
@@ -606,5 +754,37 @@ mod tests {
         assert!(lerp.read_only.is_none());
         let rows: Vec<(String, Vec<Fd>)> = action_root_rows(&ar);
         assert!(rows.iter().any(|(r, fs)| r == "Run" && !fs.is_empty()));
+    }
+
+    #[test]
+    fn unit_human_preserves_hex_and_does_not_mangle_at() {
+        assert_eq!(human("0x1a2b3c4d"), "0x1a2b3c4d");
+        assert_eq!(human("LookAtTarget"), "Look at target");
+        assert_eq!(human("SpeedMps"), "Speed m/s");
+        assert_eq!(human("MaxDist"), "Max distance");
+    }
+
+    #[test]
+    fn unit_infer_unit_does_not_mislabel_frame_times_or_ratio_percents() {
+        assert_eq!(infer_unit("ChangeWaitTimeInSeconds"), "s");
+        assert_eq!(infer_unit("TimeoutTimeInSeconds"), "s");
+        assert_eq!(infer_unit("BaseFrameTime"), "frames");
+        assert_eq!(infer_unit("VanishTime"), "");
+        assert_eq!(infer_unit("AfterAttackAnimeTime"), "");
+        assert_eq!(infer_unit("DropEquipmentSmashLifePercent"), "");
+        assert_eq!(infer_unit("SpeedMps"), "m/s");
+        assert_eq!(infer_unit("SightRange"), "m");
+        assert_eq!(infer_unit("TurnAngle"), "\u{b0}");
+    }
+
+    #[test]
+    fn unit_human_class_formats_modules_and_prefixes() {
+        let (t, s): (String, String) = human_class("Foo.ExecuteBasicAttack.module").unwrap();
+        assert_eq!(t, "Basic attack");
+        assert!(s.contains("Foo.ExecuteBasicAttack"));
+        let (t2, s2): (String, String) = human_class("SelectorCheckDistance").unwrap();
+        assert_eq!(t2, "Check distance?");
+        assert_eq!(s2, "Branching condition");
+        assert!(human_class("UnknownNode").is_none());
     }
 }

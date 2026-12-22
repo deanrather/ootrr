@@ -259,6 +259,8 @@ pub fn turn_from(g: &Gate, at: [f32; 3]) -> f32 {
     (m[0] - at[0]).atan2(m[2] - at[2])
 }
 
+pub const MARKET_EXIT: u8 = 11;
+
 pub fn active(g: &Gate, forest_open: bool, mido_gone: bool, entrances: Shuffle) -> bool {
     let shuffle_ok: bool = match (entrances, g.target.chest()) {
         (Shuffle::Off, _) => true,

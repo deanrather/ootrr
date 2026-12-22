@@ -65,10 +65,9 @@ pub const ENEMY_COMMON: &str = "EnemyCommonParam";
 pub const PERIMETER: &str = "PerimeterAnalyserParam";
 pub const SLOPE: &str = "FittingModelToSlopeParam";
 pub const EQUIPMENT: &str = "EquipmentUserParam";
-pub const DODONGO_PARAM: &str = "DodongoParam";
 pub const SHOOTER_PARAM: &str = "ShooterParam";
 pub const FILES: [&str; 4] = [SIGHT, COUNTER, SEQ, LIFE];
-pub const FILES_V2: [&str; 18] = [
+pub const FILES_V2: [&str; 17] = [
     SIGHT,
     COUNTER,
     SEQ,
@@ -85,7 +84,6 @@ pub const FILES_V2: [&str; 18] = [
     PERIMETER,
     SLOPE,
     EQUIPMENT,
-    DODONGO_PARAM,
     SHOOTER_PARAM,
 ];
 
