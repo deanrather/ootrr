@@ -209,7 +209,18 @@ fn play<'a>(seed: &'a str, cmd: u32, empty: u32, keep: bool) -> Spec<'a> {
         .prop(3, "Partial", empty.to_le_bytes().to_vec())
 }
 
-fn hold_counter(a: &mut Ainb, seed: &str) -> Res<usize> {
+#[derive(Clone, Copy)]
+pub(crate) struct Tuning {
+    pub chance: i32,
+    pub reaction: i32,
+    pub hold: i32,
+    pub extra: i32,
+}
+
+fn hold_counter(a: &mut Ainb, seed: &str, tuning: Option<Tuning>) -> Res<usize> {
+    if let Some(t) = tuning {
+        return a.add_node(&counter(seed, t.hold as f32, t.extra as f32));
+    }
     let base_i: usize = ee::get_int(a, &format!("{seed} base"), HOLD_BASE_FLAG)?;
     let base_f: usize = ee::cast_f32(a, &format!("{seed} base f32"), base_i)?;
     let extra_i: usize = ee::get_int(a, &format!("{seed} extra"), HOLD_EXTRA_FLAG)?;
@@ -226,9 +237,13 @@ fn hold_counter(a: &mut Ainb, seed: &str) -> Res<usize> {
     )
 }
 
-fn watch(a: &mut Ainb, seed: &str, still: usize, r: &React) -> Res<usize> {
+fn watch(a: &mut Ainb, seed: &str, still: usize, r: &React, tuning: Option<Tuning>) -> Res<usize> {
     let swing: usize = a.add_node(&Spec::query(TRIGGER, &format!("{seed} player swings")).idle(0, "TargetSlot", MAIN_SLOT.to_le_bytes().to_vec()).out(1, "Bool"))?;
-    let roll: usize = ee::chance_draw(a, &format!("{seed} react roll"), REACT_PCT_FLAG)?;
+    let tag: String = format!("{seed} react roll");
+    let roll: usize = match tuning {
+        Some(t) => a.add_node(&draw(&tag, t.reaction as f32 / 100.0))?,
+        None => ee::chance_draw(a, &tag, REACT_PCT_FLAG)?,
+    };
     let both: usize = a.add_node(&Spec::query(AND, &format!("{seed} react now")).linked(1, "ValueA", swing, 0).linked(1, "ValueB", roll, 0).out(1, "Result"))?;
     let until: usize = a.add_node(&Spec::node(UNTIL, &format!("{seed} hold until the player swings")).prop(0, "FalseResult", 0i32.to_le_bytes().to_vec()).prop(0, "TrueResult", DONE.to_le_bytes().to_vec()).linked(1, "Bool", both, 0))?;
     let wait: usize = a.add_node(&timed(&format!("{seed} watch"), &[until, still]))?;
@@ -260,18 +275,18 @@ fn latch(a: &mut Ainb, seed: &str, r: &React, attack: usize) -> Res<usize> {
     a.add_node(&hook::switch(&format!("{seed} react latch"), on, tail, attack))
 }
 
-fn held(a: &mut Ainb, seed: &str, run: usize, at: f32, how: Hold, react: Option<&React>, lead: bool) -> Res<usize> {
+fn held(a: &mut Ainb, seed: &str, run: usize, at: f32, how: Hold, react: Option<&React>, lead: bool, tuning: Option<Tuning>) -> Res<usize> {
     if lead {
-        let timer: usize = hold_counter(a, &format!("{seed} hold timer"))?;
+        let timer: usize = hold_counter(a, &format!("{seed} hold timer"), tuning)?;
         let still: usize = pose(a, seed, how)?;
         let hold: usize = a.add_node(&timed(&format!("{seed} hold before"), &[timer, still]))?;
         return a.add_node(&sequence(&format!("{seed} hold then attack"), &[hold, run]));
     }
     let wind: usize = a.add_node(&counter(&format!("{seed} wind up"), at, 0.0))?;
-    let timer: usize = hold_counter(a, &format!("{seed} hold timer"))?;
+    let timer: usize = hold_counter(a, &format!("{seed} hold timer"), tuning)?;
     let mut still: usize = pose(a, seed, how)?;
     if let Some(r) = react {
-        still = watch(a, seed, still, r)?;
+        still = watch(a, seed, still, r, tuning)?;
     }
     let hold: usize = a.add_node(&timed(&format!("{seed} hold"), &[timer, still]))?;
     let after: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} then play on")))?;
@@ -315,14 +330,19 @@ pub fn entry(a: &Ainb, sh: &Shape, label: &str) -> Res<Vec<usize>> {
     Ok(at)
 }
 
-pub fn build(a: &mut Ainb, sh: &Shape, how: Hold, label: &str) -> Res<Option<usize>> {
+pub(crate) fn build(a: &mut Ainb, sh: &Shape, how: Hold, label: &str, tuning: Option<Tuning>) -> Res<Option<usize>> {
+    let choose = |a: &mut Ainb, seed: &str, yes: usize, no: usize| -> Res<usize> {
+        let Some(t) = tuning else { return ee::chance_gate(a, seed, PCT_FLAG, yes, no) };
+        let roll: usize = a.add_node(&draw(&format!("{seed} roll"), t.chance as f32 / 100.0))?;
+        a.add_node(&gate(&format!("{seed} gate"), roll, yes, no))
+    };
     let gap_how: Hold = sh.gap_how(how);
     let how: Hold = sh.how(how);
     let at: Vec<usize> = entry(a, sh, label)?;
     let tag: String = format!("ootrr enemy feints {label}");
     let mut hs: Vec<usize> = Vec::new();
     for (i, h) in sh.holds.iter().enumerate() {
-        hs.push(held(a, &format!("{tag} {i}"), sh.body, *h, how, sh.react.as_ref(), sh.lead)?);
+        hs.push(held(a, &format!("{tag} {i}"), sh.body, *h, how, sh.react.as_ref(), sh.lead, tuning)?);
     }
     let branch: Option<usize> = match hs.as_slice() {
         [] if sh.gap.is_some() => None,
@@ -339,7 +359,7 @@ pub fn build(a: &mut Ainb, sh: &Shape, how: Hold, label: &str) -> Res<Option<usi
         let Some(st) = sh.state else {
             return Err(Error::Msg(format!("{label}: a front hold needs a state element")));
         };
-        let t: usize = ee::chance_gate(a, &tag, PCT_FLAG, b, sh.body)?;
+        let t: usize = choose(a, &tag, b, sh.body)?;
         for j in at {
             a.params[st].plugs[j].a = t as u32;
         }
@@ -349,8 +369,8 @@ pub fn build(a: &mut Ainb, sh: &Shape, how: Hold, label: &str) -> Res<Option<usi
         let seed: String = format!("{tag} gap");
         let j: usize = a.params[g.seq].pl[2][1] as usize + g.pos;
         let second: usize = a.params[g.seq].plugs[j].a as usize;
-        let wrap: usize = held(a, &seed, second, g.at, gap_how, None, false)?;
-        let gated: usize = ee::chance_gate(a, &seed, PCT_FLAG, wrap, second)?;
+        let wrap: usize = held(a, &seed, second, g.at, gap_how, None, false, tuning)?;
+        let gated: usize = choose(a, &seed, wrap, second)?;
         a.params[g.seq].plugs[j].a = gated as u32;
     }
     Ok(top)
@@ -361,7 +381,7 @@ pub fn patch(raw: &[u8], sh: &Shape, how: Hold, label: &str) -> Res<Vec<u8>> {
     if taken(&a) {
         return Err(Error::Msg(format!("{label}: the attack module is already patched")));
     }
-    build(&mut a, sh, how, label)?;
+    build(&mut a, sh, how, label, None)?;
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
         return Err(Error::Msg(format!("{label}: {}", bad.join(", "))));
@@ -861,6 +881,6 @@ pub mod tests {
         assert!(patch(b"nope", &TARGETS[0].shape, Hold::Sway, "t").is_err());
         let mut a: Ainb = crate::ainb::tests::synth();
         assert!(entry(&a, &TARGETS[0].shape, "t").is_err());
-        assert!(build(&mut a, &TARGETS[0].shape, Hold::Sway, "t").is_err());
+        assert!(build(&mut a, &TARGETS[0].shape, Hold::Sway, "t", None).is_err());
     }
 }

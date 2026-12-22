@@ -279,21 +279,29 @@ pub fn start(dir: &P, game: Option<&P>, data: Option<&P>) -> Res<PB> {
     Ok(m)
 }
 
+pub fn trial(game: &P, mut r: Rp) -> Res<Rp> {
+    let mut rf: Rf = Rf::open(game)?;
+    let base: Vec<En> = sr::parse(&rf.read_zs(&pk::pack_of(&r.base))?)?;
+    if ap::behaviors::can_feint(&base, &r) {
+        r.changes.push(rc::Change::Behavior { id: "shared_feint".into(), card: "feint".into(), values: Vec::new() });
+    }
+    Ok(r)
+}
+
 pub fn answer(m: &P, game: &P, saved: &Json, open: &dyn Fn() -> Option<bool>) -> (Json, bool) {
-    let got: Res<(Room, bool)> = match saved.get("recipe").map(|j| rc::parse(&j.to_string())) {
-        Some(Ok(r)) => {
-            let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
-            match put(m, game, &r) {
-                Err(E::Msg(e)) if e == NO_ROOM => match open() {
-                    Some(false) => reserve(m, game, &r).map(|x| (x.0, true)),
-                    Some(true) => Err(E::Msg(format!("{NO_ROOM}: {PRESS_RESTART}"))),
-                    None => Err(E::Msg(format!("{NO_ROOM}: {START_AGAIN}"))),
-                },
-                x => x,
-            }
+    let recipe: Res<Rp> = saved.get("recipe").and_then(|j| rc::parse(&j.to_string()).ok()).ok_or_else(|| E::Msg("the saved answer holds no recipe".to_string()));
+    let got: Res<(Room, bool)> = recipe.and_then(|r| {
+        let r: Rp = if saved.get("enhanced") == Some(&Json::Bool(true)) { trial(game, r)? } else { r };
+        let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
+        match put(m, game, &r) {
+            Err(E::Msg(e)) if e == NO_ROOM => match open() {
+                Some(false) => reserve(m, game, &r).map(|x| (x.0, true)),
+                Some(true) => Err(E::Msg(format!("{NO_ROOM}: {PRESS_RESTART}"))),
+                None => Err(E::Msg(format!("{NO_ROOM}: {START_AGAIN}"))),
+            },
+            x => x,
         }
-        _ => Err(E::Msg("the saved answer holds no recipe".to_string())),
-    };
+    });
     let who: String = saved.get("recipe").and_then(|j| j.get("enemy")).and_then(Json::as_str).map_or_else(|| "enemy".to_string(), crate::fight::name_of);
     match got {
         Ok((_, swapped)) => (Json::obj().with("written", Json::Bool(true)).with("text", Json::Str(format!("Test mod updated: newly spawned {who} instances will use this fight."))), swapped),
@@ -398,6 +406,28 @@ pub(crate) mod tests {
         assert!(e.contains(&format!("romfs/{}", pk::pack_of(ENEMY))) && !e.contains("mod.toml"), "{e}");
         assert!(open(&d.join("none")).unwrap_err().to_string().contains("plain folder"));
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_trying_inherited_feints_leaves_the_normal_fight_intact() {
+        let Some(g) = crate::fight::tests::game() else { return };
+        let m: PB = fixture("trial-feint", &g);
+        let recipe: Json = ootrr_core::json::parse(include_str!("../../data/behaviors/Enemy_C_KnuckleWhite.json")).unwrap();
+        let r: Rp = rc::parse(&recipe.to_string()).unwrap();
+        reserve(&m, &g, &r).unwrap();
+        let p: PB = romfs(&m, &pk::pack_of(&r.enemy));
+        let normal: Vec<u8> = fs::read(&p).unwrap();
+        for enhanced in [true, false] {
+            let response: Json = Json::obj().with("recipe", recipe.clone()).with("enhanced", Json::Bool(enhanced));
+            let (result, swapped): (Json, bool) = answer(&m, &g, &response, &|| Some(false));
+            assert!(swapped, "{result}");
+            let bytes: Vec<u8> = fs::read(&p).unwrap();
+            assert_eq!(bytes == normal, !enhanced);
+            let mut rf: Rf = Rf::open(&g).unwrap();
+            let es: Vec<En> = sr::parse(&rf.zs.decompress(&bytes).unwrap()).unwrap();
+            assert_eq!(es.iter().filter(|e| e.name.contains("KnuckleWhite.action.") && e.name.ends_with("Attack.module.ainb")).count(), if enhanced { 2 } else { 0 });
+        }
+        let _ = fs::remove_dir_all(&m);
     }
 
     #[test]

@@ -268,6 +268,7 @@ fn behavior_cards_json(es: &[Entry], r: &Recipe) -> J {
     let items: Vec<J> = behaviors::catalog()
         .iter()
         .filter(|c| c.id != "attack_chain" || !moves.is_empty())
+        .filter(|c| c.id != "feint" || behaviors::can_feint(es, r))
         .map(|c| {
             let params: Vec<J> = c
                 .params

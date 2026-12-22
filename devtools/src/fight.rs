@@ -263,7 +263,7 @@ fn checked(game: Option<&P>, data: Option<&P>, rec: &Json, preview: Option<&[Jso
             selected = jn::parse(&rc::write(&effective))?;
         }
     }
-    Ok(Ok((r, Json::obj().with("view", v).with("recipe", selected))))
+    Ok(Ok((r, Json::obj().with("view", v).with("recipe", selected).with("enhanced", Json::Bool(preview.is_some())))))
 }
 
 fn need(data: Option<&P>) -> Hr<&P> {

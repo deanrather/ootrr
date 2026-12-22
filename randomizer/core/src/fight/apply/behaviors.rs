@@ -1,6 +1,7 @@
 mod advanced;
 pub(crate) mod chains;
 mod combat;
+mod feints;
 mod miniboss;
 mod poe;
 
@@ -327,6 +328,7 @@ const WALLMASTER_FREE_ROAM_PARAMS: &[ParamDef] = &[
 
 pub const CARDS: &[BehaviorCardDef] = &[
     chains::CARD,
+    feints::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
         name: "Gohma Claw Windup",
@@ -706,12 +708,16 @@ pub fn find(id: &str) -> Option<&'static BehaviorCardDef> {
     CARDS.iter().find(|c| c.id == id)
 }
 
+pub fn can_feint(es: &[Entry], r: &crate::fight::recipe::Recipe) -> bool {
+    !r.changes.iter().any(|c| matches!(c, crate::fight::recipe::Change::Behavior { card, .. } if card == "feint")) && !feints::targets(es).is_empty()
+}
+
 pub fn category_of(id: &str) -> &'static str {
     if id.contains("perception") || id.contains("sight") || id.contains("indoor") || id.contains("daytime") || id.contains("visible") {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -828,6 +834,7 @@ pub(super) fn apply(
     let def: &BehaviorCardDef = find(card).ok_or_else(|| Refusal::new(Kind::NoCard, format!("unknown behavior card {card}")).at_change(at).at_card(card))?;
     match def.id {
         "attack_chain" => chains::apply(base_pack, n, st, at, values),
+        "feint" => feints::apply(base_pack, rf, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {
@@ -3384,7 +3391,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 62);
+        assert_eq!(all.len(), 63);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3559,6 +3566,28 @@ mod tests {
             other => panic!("expected refusal, got {other:?}"),
         };
         assert_eq!((err.kind, err.change, err.card.as_deref()), (Kind::NoCard, Some(0), Some("not_a_real_card")));
+    }
+
+    #[test]
+    fn feat_feints_change_only_the_selected_knights_attacks() {
+        let Some(mut rf) = game() else { return };
+        let base: &str = "Enemy_IronKnuckle_White";
+        let es: Vec<Entry> = pack_of(&mut rf, base);
+        let make = |chance: i64| recipe_v2("Enemy_C_Test", base, vec![Change::Behavior {
+            id: "hesitate".into(), card: "feint".into(), values: vec![("chance".into(), J::Int(chance)), ("hold".into(), J::Int(19))],
+        }]);
+        let ap: Applied = apply_recipe(&es, &make(75), &mut rf).unwrap();
+        let root: Ainb = Ainb::parse(&find_entry(&ap.entries, "AI/Enemy_C_Test.action.root.ainb").unwrap().data).unwrap();
+        for attack in ["BasicAttack", "LargeAttack"] {
+            let suffix: String = format!(".action.{attack}.module.ainb");
+            let path: &String = ap.own.iter().find(|p| p.ends_with(&suffix)).unwrap();
+            assert!(files(&root).contains(&file(path)));
+            let a: Ainb = Ainb::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap();
+            assert!(a.find_els("ExecuteGenericCounter").iter().any(|&i| a.prop_f32(i, "BaseFrameTime") == Some(19.0)));
+            assert!(!crate::difficulty::enhance_enemies::feint::taken(&a));
+        }
+        assert!(es.iter().all(|e| ap.entries.contains(e)));
+        assert!(matches!(apply_recipe(&es, &make(101), &mut rf), Err(Fail::Refused(_))));
     }
 
     #[test]
