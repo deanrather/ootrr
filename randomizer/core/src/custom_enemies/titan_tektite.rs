@@ -1,10 +1,9 @@
-use super::floormaster_mini::{file, rename, repoint, stem};
-use crate::ainb::graft::SEQUENTIAL;
-use crate::ainb::{audit, retitle, Ainb};
-use crate::byml::{Byml, Node};
-use crate::custom_enemies::kit::{self, Graph};
+use std::path::Path as P;
+
 use crate::custom_enemies::pack as pk;
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Change, Recipe};
 use crate::json::Json;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
@@ -21,13 +20,15 @@ pub const DISCOVER_DST: &str = "AI/Enemy_C_TitanTektite_Discover.actionseq.root.
 pub const ACTION_ROOT_SRC: &str = "AI/Enemy_Tektite_Red.action.root.ainb";
 pub const ACTION_ROOT_DST: &str = "AI/Enemy_C_TitanTektite.action.root.ainb";
 pub const JUMP_SRC: &str = "AI/Enemy_Tektite.action.Jump.module.ainb";
-pub const JUMP_DST: &str = "AI/Enemy_C_TitanTektite.action.Jump.module.ainb";
+pub const JUMP_DST: &str = "AI/Enemy_TektiteC_TitanTektite.action.Jump.module.ainb";
 pub const JUMP_ATK_SRC: &str = "AI/Enemy_Tektite.action.JumpAttack.module.ainb";
-pub const JUMP_ATK_DST: &str = "AI/Enemy_C_TitanTektite.action.JumpAttack.module.ainb";
+pub const JUMP_ATK_DST: &str = "AI/Enemy_TektiteC_TitanTektite.action.JumpAttack.module.ainb";
 pub const ACTION_ASC_SRC: &str = "Game/BSA/ActionSeqContainer/Enemy_Tektite_Red.game__bsa__ActionSeqContainer.bgyml";
 pub const ACTION_ASC_DST: &str = "Game/BSA/ActionSeqContainer/Enemy_C_TitanTektite.game__bsa__ActionSeqContainer.bgyml";
 pub const SCHED_SRC: &str = "BSA/SchedulerParam/Enemy_Tektite_Red.game__bsa__SchedulerParam.bgyml";
 pub const SCHED_DST: &str = "BSA/SchedulerParam/Enemy_C_TitanTektite.game__bsa__SchedulerParam.bgyml";
+
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_TitanTektite.json");
 
 const MAX_HP: i32 = 50;
 const SPAWN_HP_DELTA: i32 = -40;
@@ -212,199 +213,102 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[CLASS])
 }
 
-fn find<'a>(base: &'a [Entry], path: &str) -> Res<&'a Entry> {
-    base.iter()
-        .find(|e| e.name == path)
-        .ok_or_else(|| E::Msg(format!("titan tektite: pack has no {path}")))
-}
-
-fn ain_work(path: &str) -> String {
-    format!("Work/AI/Root/Enemy/{}.ain", stem(path))
-}
-
-fn build_utility(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
-    kit::attach_parallel(raw, stem(UTILITY_DST), "tt root", |g: &mut Graph| {
-        g.assert_el_name(11, "QueryTargetGetTargetInfoActor")?;
-        let life: usize = g.query_life("tt u life")?;
-        let dmg: usize = g.is_damaged("tt u dmg")?;
-        let clamp: usize = g.heal_life("tt spawn clamp", cfg.spawn_hp_delta)?;
-
-        let t1_steady: usize = g.change_scale("tt t1 steady", cfg.scales[0])?;
-        let t1_down: usize = g.bulge_scale("tt t1 down", cfg.scales[1], cfg.scales[0] * 0.9, cfg.scales[0], cfg.bulge_half_frames)?;
-        let t1_sc: usize = g.bool_switch("tt t1 dir", 1, dmg, t1_down, t1_steady)?;
-        let t1_atk: usize = g.setup_attack("tt t1 atk", 0, 0, cfg.dmg_rates[0])?;
-        let t1: usize = g.parallel("tt t1", 0, 0, &[t1_sc, t1_atk])?;
-
-        let mut tiers: Vec<usize> = vec![t1];
-        for idx in 1..4 {
-            let up_sc: usize = g.bulge_scale(&format!("tt t{idx} up"), cfg.scales[idx - 1], cfg.scales[idx] * 1.3, cfg.scales[idx], cfg.bulge_half_frames)?;
-            let flash_gl: usize = g.glow(&format!("tt t{idx} fl"), true, false)?;
-            let flash_done: usize = g.dummy(&format!("tt t{idx} fl done"))?;
-            let flash: usize = g.frame_counter(&format!("tt t{idx} fl fc"), cfg.bulge_half_frames * 2.0, false, flash_gl, flash_done)?;
-            let up: usize = g.parallel(&format!("tt t{idx} up par"), 0, 0, &[up_sc, flash])?;
-            let down: usize = g.bulge_scale(&format!("tt t{idx} dn"), cfg.scales[idx + 1], cfg.scales[idx] * 0.9, cfg.scales[idx], cfg.bulge_half_frames)?;
-            let sc: usize = g.bool_switch(&format!("tt t{idx} dir"), 1, dmg, down, up)?;
-            let atk: usize = g.setup_attack(&format!("tt t{idx} atk"), 0, 0, cfg.dmg_rates[idx])?;
-            tiers.push(g.parallel(&format!("tt t{idx}"), 0, 0, &[sc, atk])?);
-        }
-
-        let t5_sc: usize = g.bulge_scale("tt t5 up", cfg.scales[3], cfg.scales[4] * 1.3, cfg.scales[4], cfg.bulge_half_frames)?;
-        let t5_gl: usize = g.glow("tt t5 rage", true, false)?;
-        let t5_atk: usize = g.setup_attack("tt t5 atk", 0, 0, cfg.dmg_rates[4])?;
-        let t5: usize = g.parallel("tt t5", 0, 0, &[t5_sc, t5_gl, t5_atk])?;
-        tiers.push(t5);
-
-        let dispatch: usize = g.life_tier("tt tier", life, &cfg.tiers, &tiers)?;
-
-        let cooldown: usize = g.wait_frames("tt grow cd", cfg.grow_cooldown_frames)?;
-        let windup_as: usize = g.as_play("tt grow windup", "Finding")?;
-        let windup_gl: usize = g.glow("tt grow gl", true, false)?;
-        let windup_t: usize = g.wait_frames("tt grow wt", cfg.grow_windup_frames)?;
-        let windup: usize = g.parallel("tt grow wu par", 1, 0, &[windup_as, windup_gl, windup_t])?;
-        let heal: usize = g.heal_life("tt grow heal", cfg.grow_heal)?;
-        let grow_seq: usize = g.sequential("tt grow seq", false, &[windup, heal])?;
-        let cancel: usize = g.set_success("tt grow cancel")?;
-        let grow_move: usize = g.bool_switch("tt grow int", 0, dmg, cancel, grow_seq)?;
-        let no_grow: usize = g.set_success("tt grow skip")?;
-        let roll: usize = g.random_branch("tt grow roll", cfg.grow_true_prob, cfg.grow_false_prob, grow_move, no_grow)?;
-        let max_skip: usize = g.set_success("tt grow max")?;
-        let gated: usize = g.less_or_equal_s32("tt grow cap", life, 1, cfg.tiers[3], roll, max_skip)?;
-        let grow_loop: usize = g.sequential("tt grow loop", true, &[cooldown, gated])?;
-        let calm_idle: usize = g.dummy("tt grow calm")?;
-        let engaged_grow: usize = g.bool_switch_out("tt grow seen", 0, 11, 2, grow_loop, calm_idle)?;
-
-        let live: usize = g.parallel("tt util live", 0, 0, &[dispatch, engaged_grow])?;
-        g.sequential("tt util seq", false, &[clamp, live])
-    })
-}
-
-fn build_discover(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
-    let mut g: Graph = Graph::from_base(raw)?;
-    g.assert_el_type(1, SEQUENTIAL)?;
-    let life: usize = g.query_life("tt disc life")?;
-    let heal: usize = g.heal_life("tt disc intro", cfg.grow_heal)?;
-    let skip: usize = g.dummy("tt disc skip")?;
-    let intro: usize = g.less_or_equal_s32("tt disc check", life, 1, cfg.tiers[0], heal, skip)?;
-    g.append_kid(1, intro, "")?;
-    g.finish_retitle(stem(DISCOVER_DST))
-}
-
-fn build_jump_module(raw: &[u8], dst: &str, tag: &str, speed_node: usize, height_node: usize, cfg: &Config) -> Res<Vec<u8>> {
-    let mut g: Graph = Graph::from_base(raw)?;
-    g.assert_el_name(speed_node, "QueryApproachSpeed")?;
-    g.assert_el_name(height_node, "QueryTektiteGetJumpHight")?;
-    let life: usize = g.query_life(&format!("{tag} life"))?;
-    let val: usize = g.tier_f32_query(&format!("{tag} val"), life, &cfg.tiers, &cfg.jump_vals)?;
-    g.relink_f32_input(speed_node, "DesiredSpeed", val, 0)?;
-    g.relink_f32_input(height_node, "JumpHight", val, 0)?;
-    g.relink_f32_input(height_node, "Speed", val, 0)?;
-    g.finish_retitle(stem(dst))
-}
-
-fn build_action_root(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    for (old_p, new_p) in [(JUMP_SRC, JUMP_DST), (JUMP_ATK_SRC, JUMP_ATK_DST)] {
-        let ids: Vec<usize> = a.find_els(stem(old_p));
-        if ids.is_empty() {
-            return Err(E::Msg(format!("titan tektite: action root lacks {}", stem(old_p))));
-        }
-        for i in ids {
-            rename(&mut a, i, stem(new_p));
-        }
-        repoint(&mut a, file(old_p), file(new_p))?;
+fn set_val(values: &mut Vec<(String, Json)>, key: &str, val: Json) {
+    if let Some(pair) = values.iter_mut().find(|(k, _)| k == key) {
+        pair.1 = val;
+    } else {
+        values.push((key.to_string(), val));
     }
-    retitle(&mut a, stem(ACTION_ROOT_DST));
-    let bad: Vec<String> = audit(&a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("titan tektite: action root: {}", bad.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params || back.ins != a.ins {
-        return Err(E::Format("titan tektite: action root does not read back"));
-    }
-    Ok(out)
 }
 
-fn patch_action_asc(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    let Node::Arr(seqs) = y.root.get_mut("ActionSeqs").ok_or(E::Format("titan tektite: ActionSeqContainer has no ActionSeqs"))? else {
-        return Err(E::Format("titan tektite: ActionSeqs is not an array"));
-    };
-    let mut hits: usize = 0;
-    let old_ain: String = ain_work(DISCOVER_SRC);
-    let new_ain: String = ain_work(DISCOVER_DST);
-    for s in seqs.iter_mut() {
-        if s.get("AinPath").and_then(Node::as_str) == Some(old_ain.as_str()) {
-            s.set("AinPath", Node::Str(new_ain.clone()));
-            hits += 1;
+pub fn recipe_for(cfg: &Config) -> Res<Recipe> {
+    cfg.validate()?;
+    let mut r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("titan tektite recipe: {e}")))?;
+    for ch in &mut r.changes {
+        match ch {
+            Change::Data { file, path, to, .. } if file == "LifeParameters" && path == "MaxLife" => {
+                *to = Some(Json::Int(i64::from(cfg.max_hp)));
+            }
+            Change::Data { file, path, to, .. } if file == "PerceptionReceiverParam" && path == "SightParam/TrackHorizontalRange" => {
+                *to = Some(Json::Num(f64::from(cfg.track_range)));
+            }
+            Change::Behavior { card, values, .. } if card == "hp_tier_growth" => {
+                set_val(values, "spawn_hp_delta", Json::Int(i64::from(cfg.spawn_hp_delta)));
+                set_val(values, "grow_heal", Json::Int(i64::from(cfg.grow_heal)));
+                for (i, &t) in cfg.tiers.iter().enumerate() {
+                    set_val(values, &format!("tier_{}", i + 1), Json::Int(i64::from(t)));
+                }
+                for (i, &s) in cfg.scales.iter().enumerate() {
+                    set_val(values, &format!("scale_{}", i + 1), Json::Num(f64::from(s)));
+                }
+                for (i, &d) in cfg.dmg_rates.iter().enumerate() {
+                    set_val(values, &format!("dmg_rate_{}", i + 1), Json::Num(f64::from(d)));
+                }
+                set_val(values, "bulge_half_frames", Json::Num(f64::from(cfg.bulge_half_frames)));
+                set_val(values, "grow_cooldown_frames", Json::Num(f64::from(cfg.grow_cooldown_frames)));
+                set_val(values, "grow_windup_frames", Json::Num(f64::from(cfg.grow_windup_frames)));
+                set_val(values, "grow_true_prob", Json::Num(f64::from(cfg.grow_true_prob)));
+                set_val(values, "grow_false_prob", Json::Num(f64::from(cfg.grow_false_prob)));
+            }
+            Change::Behavior { card, values, .. } if card == "discover_intro_heal" => {
+                set_val(values, "hp_threshold", Json::Int(i64::from(cfg.tiers[0])));
+                set_val(values, "heal_amount", Json::Int(i64::from(cfg.grow_heal)));
+            }
+            Change::Behavior { card, values, .. } if card == "hp_tier_jump_scaling" => {
+                for (i, &t) in cfg.tiers.iter().enumerate() {
+                    set_val(values, &format!("tier_{}", i + 1), Json::Int(i64::from(t)));
+                }
+                for (i, &j) in cfg.jump_vals.iter().enumerate() {
+                    set_val(values, &format!("jump_{}", i + 1), Json::Num(f64::from(j)));
+                }
+            }
+            _ => {}
         }
     }
-    if hits < 1 {
-        return Err(E::Format("titan tektite: ActionSeqContainer missing Discover"));
-    }
-    y.write()
-}
-
-fn patch_sched(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    let Node::Arr(verbs) = y.root.get_mut("BrainVerbs").ok_or(E::Format("titan tektite: SchedulerParam has no BrainVerbs"))? else {
-        return Err(E::Format("titan tektite: BrainVerbs is not an array"));
-    };
-    let old_asc: String = pk::work(ACTION_ASC_SRC);
-    let new_asc: String = pk::work(ACTION_ASC_DST);
-    let mut hits: usize = 0;
-    for v in verbs.iter_mut() {
-        if v.get("ActionSeqContainer").and_then(Node::as_str) == Some(old_asc.as_str()) {
-            v.set("ActionSeqContainer", Node::Str(new_asc.clone()));
-            hits += 1;
-        }
-    }
-    if hits == 0 {
-        return Err(E::Format("titan tektite: SchedulerParam missing ActionSeqContainer"));
-    }
-    y.write()
+    Ok(r)
 }
 
 pub fn build_with(base: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<Vec<Entry>> {
-    cfg.validate()?;
-    let mut out: Vec<Entry> = base.to_vec();
-    out.push(Entry { name: UTILITY_DST.to_string(), data: build_utility(&find(base, UTILITY_SRC)?.data, cfg)? });
-    out.push(Entry { name: DISCOVER_DST.to_string(), data: build_discover(&find(base, DISCOVER_SRC)?.data, cfg)? });
-    out.push(Entry { name: JUMP_DST.to_string(), data: build_jump_module(&find(base, JUMP_SRC)?.data, JUMP_DST, "tt jmp", 2, 37, cfg)? });
-    out.push(Entry { name: JUMP_ATK_DST.to_string(), data: build_jump_module(&find(base, JUMP_ATK_SRC)?.data, JUMP_ATK_DST, "tt jatk", 1, 55, cfg)? });
-    out.push(Entry { name: ACTION_ROOT_DST.to_string(), data: build_action_root(&find(base, ACTION_ROOT_SRC)?.data)? });
-    out.push(Entry { name: ACTION_ASC_DST.to_string(), data: patch_action_asc(&find(base, ACTION_ASC_SRC)?.data)? });
-    out.push(Entry { name: SCHED_DST.to_string(), data: patch_sched(&find(base, SCHED_SRC)?.data)? });
-
-    let bsa_ref: (&str, String) = kit::override_bsa(&mut out, base, class, BASE, |by: &mut Byml| {
-        by.root.set("UtilityAinPath", Node::Str(ain_work(UTILITY_DST)));
-        by.root.set("ActionSlotMainAin", Node::Str(ain_work(ACTION_ROOT_DST)));
-        by.root.set("SchedulerParamPath", Node::Str(pk::work(SCHED_DST)));
-        Ok(())
-    })?;
-    let life_ref: (&str, String) = kit::override_life(&mut out, base, class, BASE, cfg.max_hp, false)?;
-    let perc_ref: (&str, String) = kit::override_perception(&mut out, base, class, BASE, |py: &mut Byml| {
-        let sight: &mut Node = py.root.get_mut("SightParam").ok_or(E::Format("titan tektite: PerceptionReceiverParam has no SightParam"))?;
-        sight.set("TrackHorizontalRange", Node::F32(cfg.track_range));
-        Ok(())
-    })?;
-    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[bsa_ref, life_ref, perc_ref])? });
-    Ok(out)
+    let mut r: Recipe = recipe_for(cfg)?;
+    r.base = from.to_string();
+    r.enemy = class.to_string();
+    let mut rf: Romfs = Romfs::bare(P::new("."));
+    let ap: fa::Applied = fa::apply(base, &r, &mut rf).map_err(|f| E::Msg(f.to_string()))?;
+    if !ap.notes.is_empty() {
+        return Err(E::Msg(format!("titan tektite recipe: unexpected notes: {:?}", ap.notes)));
+    }
+    Ok(ap.entries)
 }
 
 pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     build_with(base, from, class, &Config::default())
 }
 
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<pk::Made> {
+    if !classes.contains(&CLASS) {
+        return Ok(pk::Made::default());
+    }
+    let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("titan tektite recipe: {e}")))?;
+    let (m, notes): (pk::Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
+    if !notes.is_empty() {
+        return Err(E::Msg(format!("titan tektite recipe: unexpected notes: {notes:?}")));
+    }
+    Ok(m)
+}
+
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    pk::write_with(rf, pk, rst, classes, base_of, build)
+    if !classes.contains(&CLASS) {
+        return Ok(0);
+    }
+    pk::write_staged(rf, pk, rst, "titan tektite: no size table", |rf, have, t| stage(rf, have, t, classes))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ainb::show::show;
+    use crate::ainb::{audit, Ainb};
+    use crate::byml::{Byml, Node};
     use std::path::PathBuf as PB;
 
     #[test]

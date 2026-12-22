@@ -363,6 +363,7 @@ function rcShowLive(info) {
   rcUpdateConnBadge();
   rcRenderPidSelect();
   if (typeof window !== "undefined" && window.ScaleStudio && window.ScaleStudio.setLive) window.ScaleStudio.setLive(RC.liveInfo);
+  if (typeof window !== "undefined" && window.FightStudio && window.FightStudio.setLive) window.FightStudio.setLive(RC.liveInfo);
 }
 
 function rcApplyGate() {

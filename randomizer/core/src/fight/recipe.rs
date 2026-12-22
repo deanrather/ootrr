@@ -9,9 +9,11 @@ pub use parse::parse;
 pub use refusal::{Kind, Refusal};
 
 pub const FORMAT: u32 = 1;
+pub const FORMAT_V2: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recipe {
+    pub format: u32,
     pub enemy: String,
     pub base: String,
     pub changes: Vec<Change>,
@@ -22,9 +24,14 @@ pub struct Recipe {
 pub enum Graph {
     Fight(String),
     Action(String),
+    ActionRoot,
     Reaction(String),
-    Brain,
+    Brain(Option<String>),
+    Utility,
+    Interrupt(String),
     Idle,
+    Root,
+    File(String),
 }
 
 impl Graph {
@@ -32,9 +39,15 @@ impl Graph {
         match self {
             Graph::Fight(n) => format!("fight:{n}"),
             Graph::Action(n) => format!("action:{n}"),
+            Graph::ActionRoot => "action_root".to_string(),
             Graph::Reaction(n) => format!("reaction:{n}"),
-            Graph::Brain => "brain".to_string(),
+            Graph::Brain(None) => "brain".to_string(),
+            Graph::Brain(Some(n)) => format!("brain:{n}"),
+            Graph::Utility => "utility".to_string(),
+            Graph::Interrupt(n) => format!("interrupt:{n}"),
             Graph::Idle => "idle".to_string(),
+            Graph::Root => "root".to_string(),
+            Graph::File(p) => format!("file:{p}"),
         }
     }
 }
@@ -79,12 +92,42 @@ pub enum Change {
     Feed { graph: Graph, node: Card, value: String, source: Card, source_value: String },
     Data { file: String, path: String, mode: Mode, to: Option<J> },
     Code { routine: String, values: Vec<(String, J)> },
+    Blackboard { graph: Graph, key: String, to: J },
+    ActionRoot { row: String, prop: String, to: J },
+    Behavior { id: String, card: String, values: Vec<(String, J)> },
+}
+
+fn graph_is_v2(g: &Graph) -> bool {
+    !matches!(g, Graph::Fight(n) if n == "LandBattle") && !matches!(g, Graph::Action(n) if n == "BasicAttack")
+}
+
+fn uses_v2(r: &Recipe) -> bool {
+    if r.base.starts_with("Obj_") {
+        return true;
+    }
+    r.changes.iter().any(|c| match c {
+        Change::Blackboard { .. } | Change::ActionRoot { .. } | Change::Behavior { .. } => true,
+        Change::Link { graph, .. }
+        | Change::Add { graph, .. }
+        | Change::Remove { graph, .. }
+        | Change::Set { graph, .. }
+        | Change::Feed { graph, .. } => graph_is_v2(graph),
+        Change::Data { file, .. } => !crate::fight::apply::FILES.contains(&file.as_str()),
+        Change::Code { .. } => false,
+    })
 }
 
 pub fn write(r: &Recipe) -> String {
+    let fmt: u32 = if r.format >= FORMAT_V2 || uses_v2(r) {
+        FORMAT_V2
+    } else if r.format == 0 {
+        FORMAT
+    } else {
+        r.format
+    };
     let changes: Vec<J> = r.changes.iter().map(change_json).collect();
     let mut o: J = J::obj()
-        .with("format", J::Int(FORMAT as i64))
+        .with("format", J::Int(fmt as i64))
         .with("enemy", J::from(r.enemy.as_str()))
         .with("base", J::from(r.base.as_str()))
         .with("changes", J::Arr(changes));
@@ -166,6 +209,23 @@ fn change_json(c: &Change) -> J {
             }
             o
         }
+        Change::Blackboard { graph, key, to } => J::obj()
+            .with("op", J::from("blackboard"))
+            .with("in", J::from(graph.text()))
+            .with("key", J::from(key.as_str()))
+            .with("to", to.clone()),
+        Change::ActionRoot { row, prop, to } => J::obj()
+            .with("op", J::from("action_root"))
+            .with("row", J::from(row.as_str()))
+            .with("prop", J::from(prop.as_str()))
+            .with("to", to.clone()),
+        Change::Behavior { id, card, values } => {
+            let mut o: J = J::obj().with("op", J::from("behavior")).with("id", J::from(id.as_str())).with("card", J::from(card.as_str()));
+            if !values.is_empty() {
+                o.put("values", pairs_json(values));
+            }
+            o
+        }
     }
 }
 
@@ -232,6 +292,9 @@ mod tests {
                 Change::Feed { .. } => "feed",
                 Change::Data { .. } => "data",
                 Change::Code { .. } => "code",
+                Change::Blackboard { .. } => "blackboard",
+                Change::ActionRoot { .. } => "action_root",
+                Change::Behavior { .. } => "behavior",
             })
             .collect();
         assert_eq!(ops, ["add", "link", "link", "remove", "set", "feed", "data", "data"]);
@@ -268,11 +331,11 @@ mod tests {
 
     #[test]
     fn an_unknown_format_is_refused() {
-        for f in ["2", "0", "\"1\"", "1.5"] {
+        for f in ["3", "0", "\"1\"", "1.5"] {
             let e: Refusal = refused(&wrap("").replace("\"format\": 1", &format!("\"format\": {f}")));
             assert_eq!(e.kind, Kind::Format, "{f}");
         }
-        let newer: String = r#"{"format": 2, "enemy": "x", "newkey": true}"#.to_string();
+        let newer: String = r#"{"format": 3, "enemy": "x", "newkey": true}"#.to_string();
         assert_eq!(refused(&newer).kind, Kind::Format);
         assert_eq!(refused(r#"{"enemy": "x"}"#).kind, Kind::Missing);
     }
@@ -522,5 +585,174 @@ mod tests {
         let r: Recipe = parse(&wrap("")).unwrap();
         check(&r).unwrap();
         assert!(r.changes.is_empty());
+    }
+
+    fn wrap_v2(enemy: &str, base: &str, changes: &str) -> String {
+        format!(r#"{{"format": 2, "enemy": "{enemy}", "base": "{base}", "changes": [{changes}]}}"#)
+    }
+
+    #[test]
+    fn feat_format2_graphs_parse_and_round_trip() {
+        let cases: [(&str, Graph, &str); 12] = [
+            ("fight:LandBattle", Graph::Fight("LandBattle".to_string()), "fight:LandBattle"),
+            ("actionseq:LandBattle", Graph::Fight("LandBattle".to_string()), "fight:LandBattle"),
+            ("action:BasicAttack", Graph::Action("BasicAttack".to_string()), "action:BasicAttack"),
+            ("action_root", Graph::ActionRoot, "action_root"),
+            ("reaction:Hurt", Graph::Reaction("Hurt".to_string()), "reaction:Hurt"),
+            ("brain", Graph::Brain(None), "brain"),
+            ("brain:Daytime", Graph::Brain(Some("Daytime".to_string())), "brain:Daytime"),
+            ("utility", Graph::Utility, "utility"),
+            ("interrupt:Die", Graph::Interrupt("Die".to_string()), "interrupt:Die"),
+            ("idle", Graph::Idle, "idle"),
+            ("root", Graph::Root, "root"),
+            ("file:AI/Enemy_Moblin_Club.root.ainb", Graph::File("AI/Enemy_Moblin_Club.root.ainb".to_string()), "file:AI/Enemy_Moblin_Club.root.ainb"),
+        ];
+        for (input, expected, canonical) in cases {
+            let text: String = wrap_v2("Enemy_C_MoblinClub", "Enemy_Moblin_Club", &add("a", input));
+            let r: Recipe = parse(&text).unwrap();
+            assert_eq!(r.format, FORMAT_V2);
+            match &r.changes[0] {
+                Change::Add { graph, .. } => {
+                    assert_eq!(*graph, expected, "{input}");
+                    assert_eq!(graph.text(), canonical, "{input}");
+                }
+                other => panic!("unexpected {other:?}"),
+            }
+            let written: String = write(&r);
+            let r2: Recipe = parse(&written).unwrap();
+            assert_eq!(r, r2, "{input}");
+            assert_eq!(write(&r2), written, "{input}");
+        }
+    }
+
+    #[test]
+    fn feat_format2_changes_parse_write_round_trip_and_check_cards() {
+        let changes: &str = concat!(
+            r#"{"op": "blackboard", "in": "brain:Daytime", "key": "StayAwake", "to": true},"#,
+            r#"{"op": "blackboard", "in": "file:AI/Foo.root.ainb", "key": "Offset", "to": [1.0, 2.0, 3.0]},"#,
+            r#"{"op": "action_root", "row": "Run", "prop": "Speed", "to": 1.5},"#,
+            r#"{"op": "behavior", "id": "b1", "card": "slope_alignment", "values": {"max_pitch_deg": 45.0, "allow_stranding": true}},"#,
+            r#"{"op": "behavior", "id": "b2", "card": "ignore_indoor_check"},"#,
+            r#"{"op": "behavior", "id": "b3", "card": "stay_awake"}"#
+        );
+        let r: Recipe = parse(&wrap_v2("Enemy_C_MoblinClub", "Enemy_Moblin_Club", changes)).unwrap();
+        assert_eq!(r.format, FORMAT_V2);
+        assert_eq!(r.changes.len(), 6);
+        assert!(matches!(&r.changes[0], Change::Blackboard { graph: Graph::Brain(Some(n)), key, to: J::Bool(true) } if n == "Daytime" && key == "StayAwake"));
+        assert!(matches!(&r.changes[1], Change::Blackboard { graph: Graph::File(p), key, to: J::Arr(_) } if p == "AI/Foo.root.ainb" && key == "Offset"));
+        assert!(matches!(&r.changes[2], Change::ActionRoot { row, prop, to: J::Num(_) } if row == "Run" && prop == "Speed"));
+        assert!(matches!(&r.changes[3], Change::Behavior { id, card, values } if id == "b1" && card == "slope_alignment" && values.len() == 2));
+        assert!(matches!(&r.changes[4], Change::Behavior { id, card, values } if id == "b2" && card == "ignore_indoor_check" && values.is_empty()));
+        assert!(matches!(&r.changes[5], Change::Behavior { id, card, values } if id == "b3" && card == "stay_awake" && values.is_empty()));
+        let w: String = write(&r);
+        assert_eq!(parse(&w).unwrap(), r);
+        assert_eq!(write(&parse(&w).unwrap()), w);
+        for (idx, c) in r.changes.iter().enumerate() {
+            let single: Recipe = Recipe {
+                format: FORMAT_V2,
+                enemy: r.enemy.clone(),
+                base: r.base.clone(),
+                changes: vec![c.clone()],
+                layout: None,
+            };
+            if idx < 5 {
+                check(&single).unwrap();
+            } else {
+                let e: Refusal = check(&single).unwrap_err();
+                assert_eq!((e.kind, e.change, e.card.as_deref()), (Kind::NoCard, Some(0), Some("stay_awake")), "idx {idx}");
+            }
+        }
+        let promoted: Recipe = Recipe {
+            format: FORMAT,
+            enemy: r.enemy.clone(),
+            base: r.base.clone(),
+            changes: vec![r.changes[0].clone()],
+            layout: None,
+        };
+        assert_eq!(parse(&write(&promoted)).unwrap().format, FORMAT_V2);
+    }
+
+    #[test]
+    fn feat_format2_obj_base_is_accepted_and_bad_base_refused() {
+        let ok: String = wrap_v2("Enemy_C_MimicGossipStone", "Obj_GossipStone_A_01", "");
+        let r: Recipe = parse(&ok).unwrap();
+        assert_eq!(r.base, "Obj_GossipStone_A_01");
+        assert_eq!(parse(&write(&r)).unwrap(), r);
+        let bad: String = wrap_v2("Enemy_C_MimicGossipStone", "Npc_Kokiri", "");
+        assert_eq!(parse(&bad).unwrap_err().kind, Kind::Shape);
+    }
+
+    #[test]
+    fn feat_format2_invalid_file_graph_paths_are_refused() {
+        let bad_paths: [&str; 9] = [
+            "file:../AI/Foo.ainb",
+            "file:AI/../Foo.ainb",
+            "file:/AI/Foo.ainb",
+            "file:AI/Foo.bgyml",
+            "file:AI/Foo",
+            "file:.ainb",
+            "file:AI/.ainb",
+            "file:AI/Foo Bar.ainb",
+            "file:AI//Foo.ainb",
+        ];
+        for g in bad_paths {
+            let e: Refusal = parse(&wrap_v2("Enemy_C_MoblinClub", "Enemy_Moblin_Club", &add("a", g))).unwrap_err();
+            assert_eq!((e.kind, e.change), (Kind::Graph, Some(0)), "{g}");
+        }
+        let bad_ops: [&str; 6] = [
+            r#"{"op": "blackboard", "in": "brain", "key": "K", "to": 1, "extra": 1}"#,
+            r#"{"op": "blackboard", "in": "brain", "key": "K", "to": null}"#,
+            r#"{"op": "action_root", "row": "Run", "prop": "Speed", "to": 1, "extra": 1}"#,
+            r#"{"op": "action_root", "row": "Run", "prop": "Speed", "to": null}"#,
+            r#"{"op": "behavior", "id": "b1", "card": "c", "extra": 1}"#,
+            r#"{"op": "behavior", "id": "start", "card": "c"}"#,
+        ];
+        let expected: [Kind; 6] = [Kind::Key, Kind::Shape, Kind::Key, Kind::Shape, Kind::Key, Kind::Shape];
+        for (body, kind) in bad_ops.iter().zip(expected.iter()) {
+            let e: Refusal = parse(&wrap_v2("Enemy_C_MoblinClub", "Enemy_Moblin_Club", body)).unwrap_err();
+            assert_eq!((e.kind, e.change), (*kind, Some(0)), "{body}");
+        }
+    }
+
+    #[test]
+    fn bug_write_promotes_v2_graphs_and_data_files_to_format_2() {
+        let make = |c: Change| -> Recipe {
+            Recipe { format: FORMAT, enemy: "Enemy_C_MoblinClub".to_string(), base: "Enemy_Moblin_Club".to_string(), changes: vec![c], layout: None }
+        };
+        let v1_cases: Vec<Change> = vec![
+            Change::Add { graph: Graph::Fight("LandBattle".to_string()), id: "a".to_string(), card: "wait_frames".to_string(), values: Vec::new() },
+            Change::Add { graph: Graph::Action("BasicAttack".to_string()), id: "a".to_string(), card: "turn_while".to_string(), values: Vec::new() },
+            Change::Data { file: "PerceptionReceiverParam".to_string(), path: "SightParam/DiscoverHorizontalRange".to_string(), mode: Mode::Set, to: Some(J::Num(10.0)) },
+        ];
+        for c in v1_cases {
+            let out: Recipe = parse(&write(&make(c.clone()))).unwrap();
+            assert_eq!(out.format, FORMAT, "{c:?}");
+        }
+        let v2_cases: Vec<Change> = vec![
+            Change::Add { graph: Graph::Brain(None), id: "a".to_string(), card: "wait_frames".to_string(), values: Vec::new() },
+            Change::Add { graph: Graph::Idle, id: "a".to_string(), card: "wait_frames".to_string(), values: Vec::new() },
+            Change::Add { graph: Graph::Fight("Wait".to_string()), id: "a".to_string(), card: "wait_frames".to_string(), values: Vec::new() },
+            Change::Add { graph: Graph::Reaction("Hurt".to_string()), id: "a".to_string(), card: "wait_frames".to_string(), values: Vec::new() },
+            Change::Data { file: "EnemyCommonParam".to_string(), path: "IsReturnToHomePosition".to_string(), mode: Mode::Set, to: Some(J::Bool(false)) },
+        ];
+        for c in v2_cases {
+            let out: Recipe = parse(&write(&make(c.clone()))).unwrap();
+            assert_eq!(out.format, FORMAT_V2, "{c:?}");
+            check(&out).unwrap();
+        }
+    }
+
+    #[test]
+    fn bug_duplicate_behavior_id_is_refused() {
+        let dup: String = wrap_v2(
+            "Enemy_C_MoblinClub",
+            "Enemy_Moblin_Club",
+            concat!(
+                r#"{"op": "behavior", "id": "b1", "card": "ignore_indoor_check"},"#,
+                r#"{"op": "behavior", "id": "b1", "card": "slope_alignment"}"#
+            ),
+        );
+        let e: Refusal = refused(&dup);
+        assert_eq!((e.kind, e.change, e.card.as_deref()), (Kind::IdTwice, Some(1), Some("b1")));
     }
 }

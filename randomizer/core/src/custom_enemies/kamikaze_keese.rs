@@ -1,12 +1,12 @@
-use crate::byml::{Byml, Node};
-use crate::custom_enemies::kit::{self, Graph};
+use crate::custom_enemies::kit;
 use crate::custom_enemies::pack as pk;
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Change, Recipe};
 use crate::json::Json;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
-use crate::sarc::{self, Entry};
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_Keese";
@@ -15,6 +15,8 @@ pub const DONOR: &str = kit::BOMB_DONOR;
 pub const BSA_BASE: &str = "Keese";
 pub const UTILITY_SRC: &str = "AI/Enemy_Keese.utility.root.ainb";
 pub const UTILITY_DST: &str = "AI/Enemy_C_KamikazeKeese.utility.root.ainb";
+
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_KamikazeKeese.json");
 
 const ARM_DISTANCE_M: f32 = 3.0;
 const FUSE_FRAMES: f32 = 25.0;
@@ -89,49 +91,36 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[CLASS])
 }
 
-fn find<'a>(base: &'a [Entry], path: &str) -> Res<&'a Entry> {
-    base.iter()
-        .find(|e| e.name == path)
-        .ok_or_else(|| E::Msg(format!("kamikaze keese: pack has no {path}")))
+fn set_val(values: &mut Vec<(String, Json)>, key: &str, val: Json) {
+    if let Some(pair) = values.iter_mut().find(|(k, _)| k == key) {
+        pair.1 = val;
+    } else {
+        values.push((key.to_string(), val));
+    }
 }
 
-fn stem(path: &str) -> &str {
-    let file: &str = path.rsplit('/').next().unwrap_or(path);
-    file.strip_suffix(".ainb").unwrap_or(file)
-}
-
-fn ain_work(path: &str) -> String {
-    format!("Work/AI/Root/Enemy/{}.ain", stem(path))
-}
-
-fn build_utility(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
-    kit::attach_parallel(raw, stem(UTILITY_DST), "kk root", |g: &mut Graph| {
-        let det: usize = g.detonate_and_die("kk det", cfg.fuse_frames, cfg.strobe_period_frames)?;
-        let poll: usize = g.wait_frames("kk poll", 3.0)?;
-        let arm: usize = g.when_within("kk arm", cfg.arm_distance_m, det, poll)?;
-        g.sequential("kk watch", true, &[arm])
-    })
-}
-
-pub fn build_with(base: &[Entry], donor: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<Vec<Entry>> {
+pub fn recipe_for(cfg: &Config) -> Res<Recipe> {
     cfg.validate()?;
-    let mut out: Vec<Entry> = base.to_vec();
-    out.push(Entry { name: UTILITY_DST.to_string(), data: build_utility(&find(base, UTILITY_SRC)?.data, cfg)? });
-    let bsa_ref: (&str, String) = kit::override_bsa(&mut out, base, class, BSA_BASE, |by: &mut Byml| {
-        by.root.set("UtilityAinPath", Node::Str(ain_work(UTILITY_DST)));
-        Ok(())
-    })?;
-    let mut comps: Vec<(&str, String)> = vec![bsa_ref];
-    comps.extend(kit::bomb_support(&mut out, base, donor, from, class)?);
-    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &comps)? });
-    Ok(out)
+    let mut r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("kamikaze keese recipe: {e}")))?;
+    for ch in &mut r.changes {
+        if let Change::Behavior { card, values, .. } = ch
+            && card == "kamikaze_detonate"
+        {
+            set_val(values, "arm_distance_m", Json::Num(f64::from(cfg.arm_distance_m)));
+            set_val(values, "fuse_frames", Json::Num(f64::from(cfg.fuse_frames)));
+            set_val(values, "strobe_period_frames", Json::Num(f64::from(cfg.strobe_period_frames)));
+        }
+    }
+    Ok(r)
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cfg: &Config) -> Res<pk::Made> {
-    let dz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(DONOR))?;
-    let draw: Vec<u8> = rf.zs.decompress(&dz)?;
-    let donor: Vec<Entry> = sarc::parse(&draw)?;
-    pk::stage_one(rf, have, rst, CLASS, BASE, |b, f, c| build_with(b, &donor, f, c, cfg))
+    let r: Recipe = recipe_for(cfg)?;
+    let (m, notes): (pk::Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
+    if !notes.is_empty() {
+        return Err(E::Msg(format!("kamikaze keese recipe: unexpected notes: {notes:?}")));
+    }
+    Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
@@ -145,7 +134,15 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str])
 mod tests {
     use super::*;
     use crate::ainb::{audit, Ainb};
+    use crate::byml::{Byml, Node};
+    use crate::sarc::{self, Entry};
     use std::path::PathBuf as PB;
+
+    fn find<'a>(base: &'a [Entry], path: &str) -> Res<&'a Entry> {
+        base.iter()
+            .find(|e| e.name == path)
+            .ok_or_else(|| E::Msg(format!("kamikaze keese: pack has no {path}")))
+    }
 
     #[test]
     fn kamikaze_keese_is_hand_only_and_excluded_from_random_pool() {
@@ -214,9 +211,6 @@ mod tests {
         let base_es: Vec<Entry> = sarc::parse(&base_raw).unwrap();
         let base_atk: Byml = Byml::parse(&find(&base_es, "GameBalance/AttackParam/Keese.game__gamebalance__AttackParam.bgyml").unwrap().data).unwrap();
         assert_eq!(base_atk.root.get("AttackParams").and_then(Node::as_arr).unwrap().len() + 1, ps.len());
-        let donor_raw: Vec<u8> = rf.read_zs(&pk::pack_of(DONOR)).unwrap();
-        let donor_es: Vec<Entry> = sarc::parse(&donor_raw).unwrap();
-        assert!(kit::bomb_support(&mut es.clone(), &es, &donor_es, CLASS, CLASS).is_err());
     }
 
     #[test]

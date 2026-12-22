@@ -1,12 +1,11 @@
-use crate::byml::{Byml, Node};
-use crate::custom_enemies::kit::{self, Graph};
 use crate::custom_enemies::pack as pk;
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Change, Recipe};
 use crate::json::Json;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
-use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_DungeonBoss_BongoBongo_RightHand";
@@ -29,6 +28,8 @@ pub const SWEEP_RIGHT: i32 = 5;
 pub const SWEEP_TYPE: i32 = 3;
 pub const SWEEP_DAMAGE_RATE: f32 = 1.0;
 
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_BongoHand.json");
+
 const GUARD_DISTANCE_M: f32 = 7.5;
 const HAND_SCALE: f32 = 0.3;
 const WINDUP_FRAMES: f32 = 35.0;
@@ -36,7 +37,6 @@ const SWEEP_HALF_FRAMES: f32 = 35.0;
 const SWEEP_SPEED_MPS: f32 = 7.0;
 const FOLLOW_FRAMES: f32 = 25.0;
 const COOLDOWN_FRAMES: f32 = 90.0;
-const POLL_FRAMES: f32 = 3.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -141,127 +141,47 @@ pub fn cues() -> Vec<&'static str> {
     v
 }
 
-fn find<'a>(base: &'a [Entry], path: &str) -> Res<&'a Entry> {
-    base.iter().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("bongo hand: pack has no {path}")))
-}
-
-fn root_name(path: &str) -> &str {
-    let file: &str = path.rsplit('/').next().unwrap_or(path);
-    file.strip_suffix(".ainb").unwrap_or(file)
-}
-
-fn timed(g: &mut Graph, tag: &str, frames: f32, during: usize) -> Res<usize> {
-    let done: usize = g.set_success(&format!("{tag} done"))?;
-    g.frame_counter(tag, frames, false, during, done)
-}
-
-fn sweep(g: &mut Graph, tag: &str, direction: i32, speed_mps: f32, frames: f32) -> Res<usize> {
-    let atk: usize = g.setup_attack(&format!("{tag} atk"), direction, SWEEP_TYPE, SWEEP_DAMAGE_RATE)?;
-    let vel: usize = g.cct_velocity(&format!("{tag} vel"), [speed_mps, 0.0, 0.0])?;
-    let body: usize = g.parallel(&format!("{tag} body"), 0, 0, &[atk, vel])?;
-    timed(g, tag, frames, body)
-}
-
-fn build_utility(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
-    let mut g: Graph = Graph::from_base(raw)?;
-    let scale: usize = g.change_scale("bh scale", cfg.hand_scale)?;
-    let wait0: usize = g.oneshot_as("bh wait0", "Wait")?;
-
-    let mut strike: Vec<usize> = Vec::new();
-    for key in CUE_APPEAR {
-        strike.push(g.emit_fx(&format!("bh appear {key}"), key)?);
+fn set_val(values: &mut Vec<(String, Json)>, key: &str, val: Json) {
+    if let Some(pair) = values.iter_mut().find(|(k, _)| k == key) {
+        pair.1 = val;
+    } else {
+        values.push((key.to_string(), val));
     }
-    strike.push(g.set_visible("bh show", true)?);
-    strike.push(g.oneshot_as("bh chop st", "ChopSt")?);
-    let wind_hold: usize = g.dummy("bh windup hold")?;
-    strike.push(timed(&mut g, "bh windup", cfg.windup_frames, wind_hold)?);
-    strike.push(g.oneshot_as("bh chop", "Chop")?);
-    strike.push(g.emit_fx("bh strike", CUE_STRIKE)?);
-    strike.push(sweep(&mut g, "bh sweep l", SWEEP_LEFT, cfg.sweep_speed_mps, cfg.sweep_half_frames)?);
-    strike.push(sweep(&mut g, "bh sweep r", SWEEP_RIGHT, -cfg.sweep_speed_mps, cfg.sweep_half_frames)?);
-    strike.push(g.oneshot_as("bh chop ed", "ChopEd")?);
-    let follow_hold: usize = g.dummy("bh follow hold")?;
-    strike.push(timed(&mut g, "bh follow", cfg.follow_frames, follow_hold)?);
-    strike.push(g.emit_fx("bh vanish", CUE_VANISH)?);
-    strike.push(g.oneshot_as("bh wait1", "Wait")?);
-    strike.push(g.set_visible("bh hide", false)?);
-    let cool_lens: usize = g.lens_truth_visibility("bh cool")?;
-    strike.push(timed(&mut g, "bh cooldown", cfg.cooldown_frames, cool_lens)?);
-    let attack: usize = g.sequential("bh attack", false, &strike)?;
-
-    let lurk_lens: usize = g.lens_truth_visibility("bh lurk")?;
-    let lurk: usize = timed(&mut g, "bh lurk", POLL_FRAMES, lurk_lens)?;
-    let guard: usize = g.when_within("bh guard", cfg.guard_distance_m, attack, lurk)?;
-    let watch: usize = g.sequential("bh watch", true, &[guard])?;
-    let life: usize = g.sequential("bh life", false, &[wait0, watch])?;
-    let top: usize = g.parallel("bh top", 0, 0, &[scale, life])?;
-    g.finish(top, root_name(UTILITY_DST))
 }
 
-fn build_brain(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut g: Graph = Graph::from_base(raw)?;
-    let perc: usize = g.find("Common.MinimumPerceptionSetTarget.module")?;
-    let wait: usize = g.wait_frames("bh perc wait", POLL_FRAMES)?;
-    let top: usize = g.sequential("bh brain", true, &[perc, wait])?;
-    g.finish(top, root_name(BRAIN_DST))
-}
-
-fn build_idle(raw: &[u8], dst: &str, seed: &str) -> Res<Vec<u8>> {
-    let mut g: Graph = Graph::from_base(raw)?;
-    let hold: usize = g.dummy(seed)?;
-    g.finish(hold, root_name(dst))
-}
-
-pub fn build_with(base: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<Vec<Entry>> {
+pub fn recipe_for(cfg: &Config) -> Res<Recipe> {
     cfg.validate()?;
-    let mut out: Vec<Entry> = base.to_vec();
-    let brain_src: &[u8] = &find(base, BRAIN_SRC)?.data;
-    let brain: Vec<u8> = build_brain(brain_src)?;
-    let action: Vec<u8> = build_idle(brain_src, ACTION_DST, "bh action hold")?;
-    let utility: Vec<u8> = build_utility(&find(base, UTILITY_SRC)?.data, cfg)?;
-    let bsa_ref: (&str, String) = kit::attach_bsa_ai(
-        &mut out,
-        base,
-        class,
-        BASE,
-        vec![("BrainAinPath", BRAIN_DST, brain), ("ActionSlotMainAin", ACTION_DST, action), ("UtilityAinPath", UTILITY_DST, utility)],
-    )?;
-    let life_ref: (&str, String) = kit::override_life_with(&mut out, base, class, BASE, (kit::ONE_LIFE_FILE, kit::one_life()?), true, true)?;
-    let perc_ref: (&str, String) = kit::override_perception(&mut out, base, class, PERC_BASE, |py: &mut Byml| {
-        py.root.set("DisableIfInsideEnemyForbidArea", Node::Bool(false));
-        py.root.set("UseSight", Node::Bool(true));
-        py.root.set("UseIntuition", Node::Bool(true));
-        if let Some(sight) = py.root.get_mut("SightParam") {
-            sight.set("DiscoverAngle", Node::F32(180.0));
+    let mut r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("bongo hand recipe: {e}")))?;
+    for ch in &mut r.changes {
+        if let Change::Behavior { card, values, .. } = ch
+            && card == "phantom_hand_ambush"
+        {
+            set_val(values, "guard_distance_m", Json::Num(f64::from(cfg.guard_distance_m)));
+            set_val(values, "hand_scale", Json::Num(f64::from(cfg.hand_scale)));
+            set_val(values, "windup_frames", Json::Num(f64::from(cfg.windup_frames)));
+            set_val(values, "sweep_half_frames", Json::Num(f64::from(cfg.sweep_half_frames)));
+            set_val(values, "sweep_speed_mps", Json::Num(f64::from(cfg.sweep_speed_mps)));
+            set_val(values, "follow_frames", Json::Num(f64::from(cfg.follow_frames)));
+            set_val(values, "cooldown_frames", Json::Num(f64::from(cfg.cooldown_frames)));
         }
-        if let Some(intuit) = py.root.get_mut("IntuitionParam") {
-            intuit.set("Range", Node::F32(15.0));
-            intuit.set("TrackRange", Node::F32(20.0));
-        }
-        Ok(())
-    })?;
-    let comps: [(&str, String); 6] = [
-        bsa_ref,
-        life_ref,
-        perc_ref,
-        ("DeathRef", DEATH_COMMON.to_string()),
-        ("ActorLogicNodeRef", LOGIC_SIMPLE.to_string()),
-        ("ActorGameDataSetting", NO_RESPAWN.to_string()),
-    ];
-    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &comps)? });
-    Ok(out)
-}
-
-pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
-    build_with(base, from, class, &Config::default())
+    }
+    Ok(r)
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cfg: &Config) -> Res<pk::Made> {
-    pk::stage_one(rf, have, rst, CLASS, BASE, |b, f, c| build_with(b, f, c, cfg))
+    let r: Recipe = recipe_for(cfg)?;
+    let (m, notes): (pk::Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
+    if !notes.is_empty() {
+        return Err(E::Msg(format!("bongo hand recipe: unexpected notes: {notes:?}")));
+    }
+    Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    pk::write_with(rf, pk, rst, classes, base_of, build)
+    if !classes.contains(&CLASS) {
+        return Ok(0);
+    }
+    pk::write_staged(rf, pk, rst, "bongo hand: no size table", |rf, have, t| stage(rf, have, t, &Config::default()))
 }
 
 #[cfg(test)]
@@ -270,10 +190,15 @@ mod tests {
     use crate::ainb::show::show;
     use crate::ainb::{audit, Ainb};
     use crate::byml::{Byml, Node};
+    use crate::custom_enemies::kit;
     use crate::difficulty::elink::{self, Link};
     use crate::difficulty::fx::RUNTIME_NAME;
-    use crate::sarc;
+    use crate::sarc::{self, Entry};
     use std::path::PathBuf as PB;
+
+    fn find<'a>(base: &'a [Entry], path: &str) -> Res<&'a Entry> {
+        base.iter().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("bongo hand: pack has no {path}")))
+    }
 
     const HAND_SET: &str = "Effect/Enemy_DungeonBoss_BongoBongo_RightHand.Nin_Ounce_NVN2.vsetb.byml.zs";
     const STATIC_SET: &str = "Effect/static.Nin_Ounce_NVN2.vsetb.byml.zs";
