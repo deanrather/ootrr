@@ -786,7 +786,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                     }
                     rails.entry(into).or_default().push(rail);
                 }
-                if has_dead_hand_hands(&p.to) && p.from != enc::HAND {
+                if has_dead_hand_hands(&p.to) && p.to != p.from {
                     let mut at: [f32; 3] = pos(&n).unwrap_or([0.0; 3]);
                     if !pointed && matches!(fate, Fate::Kept | Fate::Stayed) {
                         if let Some(drop) = ed::data()?.placement(&p.id).and_then(|pl| pl.spot.as_ref()).and_then(|sp| sp.floor_drop).filter(|&v| v > 0.0) {
@@ -987,7 +987,7 @@ fn dead_hand_links(acts: &[Nd], bh: u64) -> Vec<u64> {
     };
     dead_hand_refs(body, bh)
         .into_iter()
-        .filter(|dst| acts.iter().any(|a| hof(a) == Some(*dst) && gy(a) == enc::FINGERS))
+        .filter(|dst| acts.iter().any(|a| hof(a) == Some(*dst) && (gy(a) == enc::FINGERS || gy(a) == dh::MOB_HAND_CLASS)))
         .collect()
 }
 
@@ -1000,7 +1000,7 @@ fn never_present() -> Nd {
 }
 
 fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
-    let bodies: Vec<u64> = picks.iter().filter(|p| has_dead_hand_hands(&p.to) && p.from != enc::HAND).map(|p| p.hash).collect();
+    let bodies: Vec<u64> = picks.iter().filter(|p| has_dead_hand_hands(&p.to) && p.to != p.from).map(|p| p.hash).collect();
     if bodies.is_empty() {
         return Ok(());
     }
@@ -3300,5 +3300,31 @@ mod tests {
             solo_count += acts.iter().filter(|a| gy(a) == dh::CLASS).count();
         }
         assert_eq!(solo_count, 1);
+    }
+
+    #[test]
+    fn bug_swapped_vanilla_dead_hand_to_mob_attaches_four_mob_hands_and_aigroup() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d
+            .placements
+            .iter()
+            .find(|p| p.source == Src::Vanilla && p.can_be_swapped && p.kind == enc::HAND)
+            .unwrap();
+        let pick: Pk = pick_of(&pl.id, dh::MOB_CLASS);
+        let w: Written = write_forced(&mut rf, &none, std::slice::from_ref(&pick), &[]).unwrap();
+        assert!(w.outs.iter().any(|o| o.path.contains("Ootrr_DeadHand_")), "missing Dead Hand AiGroup graph");
+        let mut mob_bodies: usize = 0;
+        let mut mob_hands: usize = 0;
+        for o in w.outs.iter().filter(|o| o.path.starts_with(BANC) && o.path.ends_with(EXT)) {
+            let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let acts: &[Nd] = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]);
+            mob_bodies += acts.iter().filter(|a| hof(a) == pl.hash && gy(a) == dh::MOB_CLASS).count();
+            mob_hands += acts.iter().filter(|a| gy(a) == dh::MOB_HAND_CLASS).count();
+        }
+        assert_eq!(mob_bodies, 1);
+        assert_eq!(mob_hands, 4);
     }
 }

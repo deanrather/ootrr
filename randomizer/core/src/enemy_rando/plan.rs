@@ -44,7 +44,7 @@ impl Keep {
             Keep::NotPlaceable => "shuffle: its kind has can_be_randomly_placed false",
             Keep::NoKindFits => "no kind fits",
             Keep::DrewOwnKind => "drew_its_own_kind",
-            Keep::Cap => "max_per_room",
+            Keep::Cap => "joint_budget",
             Keep::NoTrade => "shuffle: no spot to trade with",
         }
     }
@@ -59,11 +59,10 @@ pub struct Plan {
 
 pub struct Fits<'a> {
     pub at: Vec<Vec<&'a Kind>>,
+    pub fallback: Vec<Vec<&'a Kind>>,
     pub must: Set<&'a str>,
     pub filtered: bool,
 }
-
-type Room<'a> = (&'a str, Option<i64>);
 
 fn vanilla(p: &Placement) -> bool {
     p.source == Source::Vanilla && p.scope == Scope::Enemy
@@ -109,18 +108,20 @@ fn space_fits(k: &Kind, p: &Placement, sizes: Option<&SizeTable>) -> bool {
 
 pub fn fits_of_sized<'a>(d: &'a Data, minibosses_anywhere: bool, souls: Option<&[String]>, sizes: Option<&SizeTable>) -> Fits<'a> {
     let pool: Vec<&Kind> = eligible_kinds(d, souls);
+    let all: Vec<&Kind> = if souls.is_some() { d.placeable() } else { Vec::new() };
     let watched: Set<&str> = termed(d);
     let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
+    let mut fallback: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
     for (i, p) in present(d) {
         let gated: bool = watched.contains(p.id.as_str());
         let spot_mb: bool = d.kind(&p.kind).is_some_and(Kind::is_miniboss);
-        at[i] = pool
-            .iter()
-            .copied()
-            .filter(|k| (minibosses_anywhere || k.is_miniboss() == spot_mb) && gate_refusal(d, k, p).is_none() && age_fits(k, p, gated) && space_fits(k, p, sizes) && holds(d, k, p) && rails(k, p))
-            .collect();
+        let ok = |k: &&Kind| -> bool { (minibosses_anywhere || k.is_miniboss() == spot_mb) && gate_refusal(d, k, p).is_none() && age_fits(k, p, gated) && space_fits(k, p, sizes) && holds(d, k, p) && rails(k, p) };
+        at[i] = pool.iter().copied().filter(ok).collect();
+        if souls.is_some() {
+            fallback[i] = all.iter().copied().filter(ok).collect();
+        }
     }
-    Fits { at, must: Set::new(), filtered: souls.is_some() }
+    Fits { at, fallback, must: Set::new(), filtered: souls.is_some() }
 }
 
 pub fn fits_of_souls<'a>(d: &'a Data, souls: Option<&[String]>) -> Fits<'a> {
@@ -147,6 +148,7 @@ pub fn holding<'a>(d: &'a Data, mut f: Fits<'a>, insanity: bool) -> Fits<'a> {
     for (i, p) in present(d) {
         if f.must.contains(p.id.as_str()) {
             f.at[i].retain(|k| counts(k));
+            f.fallback[i].retain(|k| counts(k));
         }
     }
     f
@@ -237,40 +239,6 @@ pub fn plan_with(seed: &str, mix: Mix, d: &Data, forced: &[Entry], minibosses_an
     Ok(planned(seed, mix, d, &fits_of_with(d, minibosses_anywhere, souls), forced)?.picks)
 }
 
-fn cap(d: &Data, kind: &str) -> u32 {
-    d.kind(kind).and_then(|k| k.max_per_room).unwrap_or(u32::MAX)
-}
-
-fn room(p: &Placement) -> Room<'_> {
-    (p.map.as_str(), p.room)
-}
-
-struct Rooms<'a> {
-    n: Tree<Room<'a>, Tree<&'a str, u32>>,
-}
-
-impl<'a> Rooms<'a> {
-    fn of(d: &'a Data) -> Rooms<'a> {
-        let mut n: Tree<Room<'a>, Tree<&'a str, u32>> = Tree::new();
-        for (_, p) in present(d) {
-            *n.entry(room(p)).or_default().entry(p.kind.as_str()).or_insert(0) += 1;
-        }
-        Rooms { n }
-    }
-
-    fn room_for(&self, d: &Data, r: Room<'a>, kind: &str) -> bool {
-        r.1.is_none() || self.n.get(&r).and_then(|m| m.get(kind)).copied().unwrap_or(0) < cap(d, kind)
-    }
-
-    fn put(&mut self, r: Room<'a>, from: &'a str, to: &'a str) {
-        let m: &mut Tree<&'a str, u32> = self.n.entry(r).or_default();
-        if let Some(c) = m.get_mut(from) {
-            *c = c.saturating_sub(1);
-        }
-        *m.entry(to).or_insert(0) += 1;
-    }
-}
-
 pub fn names(e: &Entry, p: &Placement) -> bool {
     let Some(m) = e.map.as_deref() else {
         return true;
@@ -309,7 +277,6 @@ fn overrun<'a>(j: &Joints<'a>, skip: &Set<(&'a str, u8)>, why: &str, warn: &mut 
 pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry]) -> Res<Plan> {
     let mut joints: Joints<'a> = Joints::of(d)?;
     let mut out: Plan = Plan::default();
-    let mut rooms: Rooms<'a> = Rooms::of(d);
     let mut done: Set<&str> = Set::new();
     for e in forced {
         let hit: Vec<&Placement> = d.at_hash(e.hash).into_iter().filter(|p| names(e, p)).collect();
@@ -323,7 +290,6 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
             if f.must.contains(p.id.as_str()) && !d.kind(&e.kind).is_some_and(counts) {
                 return Err(E::Msg(format!("enemy plan: the forced entry {e} puts {} at {}, which holds a shuffled item and needs a kind that is proven to hold one (holds_item) and has a kill rule", e.kind, p.id)));
             }
-            rooms.put(room(p), p.kind.as_str(), e.kind.as_str());
             if vanilla(p) {
                 let (was, now): (u32, u32) = (jb::cost(d, &p.kind, &p.id)?, jb::cost(d, &e.kind, &p.id)?);
                 match e.at {
@@ -359,9 +325,9 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
         }
     }
     if mix == Mix::Shuffle {
-        shuffle(seed, d, f, &open, &mut rooms, &mut joints, &mut out)?;
+        shuffle(seed, d, f, &open, &mut joints, &mut out)?;
     } else {
-        draw(seed, mix, d, f, &open, &mut rooms, &mut joints, &mut out)?;
+        draw(seed, mix, d, f, &open, &mut joints, &mut out)?;
     }
     overrun(&joints, &Set::new(), "plando", &mut out.warn);
     Ok(out)
@@ -379,23 +345,29 @@ fn row(mix: Mix) -> Res<[u32; RANKS]> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan) -> Res<()> {
+fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], joints: &mut Joints<'a>, out: &mut Plan) -> Res<()> {
     let w: [u32; RANKS] = row(mix)?;
     let mut missed: usize = 0;
     for &(i, p) in open {
-        if f.at[i].is_empty() {
-            out.kept.push((p.id.clone(), Keep::NoKindFits));
-            if f.filtered {
-                missed += 1;
-            }
-            continue;
-        }
         let was: u32 = jb::cost(d, &p.kind, &p.id)?;
-        let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| (k.id == p.kind || rooms.room_for(d, room(p), &k.id)) && swap_fits(joints, p, was, k.joint_count)).collect();
-        let ws: Vec<u64> = weigh(&w, &ok);
-        let total: u64 = ws.iter().sum();
+        let usable = |pool: &[&'a Kind]| -> (Vec<&'a Kind>, Vec<u64>, u64) {
+            let ok: Vec<&'a Kind> = pool.iter().copied().filter(|k| swap_fits(joints, p, was, k.joint_count)).collect();
+            let ws: Vec<u64> = weigh(&w, &ok);
+            let total: u64 = ws.iter().sum();
+            (ok, ws, total)
+        };
+        let (mut ok, mut ws, mut total): (Vec<&'a Kind>, Vec<u64>, u64) = usable(&f.at[i]);
+        let mut from_empty: bool = f.at[i].is_empty();
+        if total == 0 && f.filtered {
+            missed += 1;
+            let fb: (Vec<&'a Kind>, Vec<u64>, u64) = usable(&f.fallback[i]);
+            ok = fb.0;
+            ws = fb.1;
+            total = fb.2;
+            from_empty = f.fallback[i].is_empty();
+        }
         if total == 0 {
-            out.kept.push((p.id.clone(), Keep::Cap));
+            out.kept.push((p.id.clone(), if from_empty { Keep::NoKindFits } else { Keep::Cap }));
             continue;
         }
         let mut rng: Rng = Rng::from_text(&format!("enemy-plan|{seed}|{}", p.id));
@@ -404,17 +376,16 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
             out.kept.push((p.id.clone(), Keep::DrewOwnKind));
             continue;
         }
-        rooms.put(room(p), p.kind.as_str(), k.id.as_str());
         joints.swap(&p.map, p.age, p.pos, was, k.joint_count)?;
         out.picks.push(pick(p, &k.id));
     }
     if missed > 0 {
-        out.warn.push(format!("enemy kinds: {missed} placement(s) kept their original kind because no enabled kind fit"));
+        out.warn.push(format!("enemy kinds: {missed} placement(s) fell back to a random enemy because no enabled kind fit"));
     }
     Ok(())
 }
 
-fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan) -> Res<()> {
+fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], joints: &mut Joints<'a>, out: &mut Plan) -> Res<()> {
     let mut live: Vec<&'a Placement> = Vec::new();
     let mut fit: Vec<Set<&str>> = Vec::new();
     let mut cost: Vec<u32> = Vec::new();
@@ -424,17 +395,22 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             out.kept.push((p.id.clone(), Keep::NotPlaceable));
             continue;
         }
-        if f.filtered && f.at[i].is_empty() {
-            out.kept.push((p.id.clone(), Keep::NoKindFits));
+        let pool: &[&Kind] = if f.filtered && f.at[i].is_empty() {
             missed += 1;
-            continue;
-        }
+            if f.fallback[i].is_empty() {
+                out.kept.push((p.id.clone(), Keep::NoKindFits));
+                continue;
+            }
+            &f.fallback[i]
+        } else {
+            &f.at[i]
+        };
         cost.push(jb::cost(d, &p.kind, &p.id)?);
         live.push(p);
-        fit.push(f.at[i].iter().map(|k| k.id.as_str()).collect());
+        fit.push(pool.iter().map(|k| k.id.as_str()).collect());
     }
     if missed > 0 {
-        out.warn.push(format!("enemy kinds: {missed} placement(s) kept their original kind because no enabled kind fit"));
+        out.warn.push(format!("enemy kinds: {missed} placement(s) fell back to a random enemy because no enabled kind fit"));
     }
     let orig: Vec<&'a str> = live.iter().map(|p| p.kind.as_str()).collect();
     let mut cur: Vec<&'a str> = orig.clone();
@@ -446,16 +422,15 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             if cur[i] != orig[i] {
                 continue;
             }
-            let (ri, a): (Room<'a>, &'a str) = (room(live[i]), cur[i]);
+            let a: &'a str = cur[i];
             let mates: Vec<usize> = (0..live.len())
                 .filter(|j| {
-                    let (rj, b): (Room<'a>, &'a str) = (room(live[*j]), cur[*j]);
+                    let b: &'a str = cur[*j];
                     b != a
                         && b != orig[i]
                         && a != orig[*j]
                         && fit[i].contains(b)
                         && fit[*j].contains(a)
-                        && (ri == rj || (rooms.room_for(d, ri, b) && rooms.room_for(d, rj, a)))
                         && swap_fits(joints, live[i], cost[i], cost[*j])
                         && swap_fits(joints, live[*j], cost[*j], cost[i])
                 })
@@ -464,9 +439,6 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
                 continue;
             }
             let j: usize = mates[rng.below(mates.len() as u64) as usize];
-            let (rj, b): (Room<'a>, &'a str) = (room(live[j]), cur[j]);
-            rooms.put(ri, a, b);
-            rooms.put(rj, b, a);
             joints.swap(&live[i].map, live[i].age, live[i].pos, cost[i], cost[j])?;
             joints.swap(&live[j].map, live[j].age, live[j].pos, cost[j], cost[i])?;
             cur.swap(i, j);
@@ -574,36 +546,11 @@ pub fn extra_fill_index(seed: &str) -> usize {
     rng.below(ed::extra_fill_count() as u64) as usize
 }
 
-struct ExtraCaps<'a> {
-    n: Tree<(&'a str, Option<i64>, u8), Tree<&'a str, u32>>,
-}
-
 pub(crate) fn ages(a: Age) -> &'static [u8] {
     match a {
         Age::Child => &[0],
         Age::Adult => &[1],
         Age::Both => &[0, 1],
-    }
-}
-
-impl<'a> ExtraCaps<'a> {
-    fn of(d: &'a Data) -> ExtraCaps<'a> {
-        let mut out: ExtraCaps<'a> = ExtraCaps { n: Tree::new() };
-        for (_, p) in present(d) {
-            out.put(p.map.as_str(), p.room, p.age, p.kind.as_str());
-        }
-        out
-    }
-
-    fn allows(&self, d: &Data, map: &'a str, room: Option<i64>, age: Age, kind: &str) -> bool {
-        let c: u32 = cap(d, kind);
-        ages(age).iter().all(|g| self.n.get(&(map, room, *g)).and_then(|m| m.get(kind)).copied().unwrap_or(0) < c)
-    }
-
-    fn put(&mut self, map: &'a str, room: Option<i64>, age: Age, kind: &'a str) {
-        for g in ages(age) {
-            *self.n.entry((map, room, *g)).or_default().entry(kind).or_insert(0) += 1;
-        }
     }
 }
 
@@ -627,7 +574,7 @@ pub(crate) fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<
     Ok(extras_with(seed, mix, extra_pct, d, None, &[])?.adds)
 }
 
-pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Option<&[String]>, base: &[Pick]) -> Res<Extras> {
+pub(crate) fn extras_with<'a>(seed: &str, mix: Mix, extra_pct: i64, d: &'a Data, groups: Option<&[String]>, base: &[Pick]) -> Res<Extras> {
     let mut joints: Joints<'_> = Joints::after(d, base)?;
     let mut res: Extras = Extras::default();
     let swapped: Set<(&str, u8)> = over_maps(&joints);
@@ -666,37 +613,39 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
         }
     }
     let bag: Vec<&Kind> = eligible_kinds(d, groups);
+    let all: Vec<&Kind> = if groups.is_some() { d.placeable() } else { Vec::new() };
     let w: [u32; RANKS] = row(mix)?;
-    let mut caps: ExtraCaps<'_> = ExtraCaps::of(d);
-    if mix.on() {
-        for p in &active {
-            if !p.can_be_swapped {
-                caps.put(p.map.as_str(), p.room, p.age, p.kind.as_str());
-            }
-        }
-    }
     for p in active {
         let mut kind: &str = if p.always { p.kind.as_str() } else { extra_kind_remap(p.kind.as_str()) };
         let mb_ok: bool = p.always || !(p.map == "KokiriForest" && p.age != Age::Adult);
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         let swappable: bool = mix.on() && p.can_be_swapped;
         if swappable {
-            let ok: Vec<&Kind> = bag
-                .iter()
-                .copied()
-                .filter(|k| {
-                    (mb_ok || !k.is_miniboss())
-                        && gate_refusal(d, k, p).is_none()
-                        && age_fits(k, p, false)
-                        && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok()
-                        && holds(d, k, p)
-                        && rails(k, p)
-                        && caps.allows(d, p.map.as_str(), p.room, p.age, &k.id)
-                        && joints.fits(&p.map, p.age, p.pos, k.joint_count)
-                })
-                .collect();
-            let ws: Vec<u64> = weigh(&w, &ok);
-            let total: u64 = ws.iter().sum();
+            let pick_from = |pool: &[&'a Kind]| -> (Vec<&'a Kind>, Vec<u64>, u64) {
+                let ok: Vec<&'a Kind> = pool
+                    .iter()
+                    .copied()
+                    .filter(|k| {
+                        (mb_ok || !k.is_miniboss())
+                            && gate_refusal(d, k, p).is_none()
+                            && age_fits(k, p, false)
+                            && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok()
+                            && holds(d, k, p)
+                            && rails(k, p)
+                            && joints.fits(&p.map, p.age, p.pos, k.joint_count)
+                    })
+                    .collect();
+                let ws: Vec<u64> = weigh(&w, &ok);
+                let total: u64 = ws.iter().sum();
+                (ok, ws, total)
+            };
+            let (mut ok, mut ws, mut total): (Vec<&'a Kind>, Vec<u64>, u64) = pick_from(&bag);
+            if total == 0 && groups.is_some() {
+                let fb: (Vec<&'a Kind>, Vec<u64>, u64) = pick_from(&all);
+                ok = fb.0;
+                ws = fb.1;
+                total = fb.2;
+            }
             if total > 0 {
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
             }
@@ -715,9 +664,6 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
             continue;
         }
         joints.put(&p.map, p.age, p.pos, c);
-        if swappable {
-            caps.put(p.map.as_str(), p.room, p.age, kind);
-        }
         res.adds.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_on(kind, p), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
     }
     overrun(&joints, &guarded, "fixed extra or a kind with no joints", &mut res.warn);
@@ -740,11 +686,12 @@ pub(crate) fn redrawable(d: &Data, mix: Mix, gid: &str) -> bool {
     d.gates.get(gid).is_some_and(|g| gate_guards(d, g).any(|p| drawn(mix, g, p)))
 }
 
-pub(crate) fn extra_gate_picks_drawn(seed: &str, mix: Mix, active: &[(u8, u32)], d: &Data, base: &[Pick], groups: Option<&[String]>) -> Res<Vec<Pick>> {
+pub(crate) fn extra_gate_picks_drawn<'a>(seed: &str, mix: Mix, active: &[(u8, u32)], d: &'a Data, base: &[Pick], groups: Option<&[String]>) -> Res<Vec<Pick>> {
     if active.is_empty() {
         return Ok(Vec::new());
     }
     let bag: Vec<&Kind> = eligible_kinds(d, groups);
+    let all: Vec<&Kind> = if groups.is_some() { d.placeable() } else { Vec::new() };
     let w: [u32; RANKS] = row(mix)?;
     let by: Map<&str, &Pick> = base.iter().map(|p| (p.id.as_str(), p)).collect();
     let mut out: Vec<Pick> = Vec::new();
@@ -763,9 +710,19 @@ pub(crate) fn extra_gate_picks_drawn(seed: &str, mix: Mix, active: &[(u8, u32)],
             }
             let mut kind: &str = p.kind.as_str();
             if drawn(mix, g, p) {
-                let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_guard && k.can_kill.is_some() && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
-                let ws: Vec<u64> = weigh(&w, &ok);
-                let total: u64 = ws.iter().sum();
+                let pick_from = |pool: &[&'a Kind]| -> (Vec<&'a Kind>, Vec<u64>, u64) {
+                    let ok: Vec<&'a Kind> = pool.iter().copied().filter(|k| k.can_kill.is_some() && (!g.shut_in || k.dies_by.sword == Some(true)) && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+                    let ws: Vec<u64> = weigh(&w, &ok);
+                    let total: u64 = ws.iter().sum();
+                    (ok, ws, total)
+                };
+                let (mut ok, mut ws, mut total): (Vec<&'a Kind>, Vec<u64>, u64) = pick_from(&bag);
+                if total == 0 && groups.is_some() {
+                    let fb: (Vec<&'a Kind>, Vec<u64>, u64) = pick_from(&all);
+                    ok = fb.0;
+                    ws = fb.1;
+                    total = fb.2;
+                }
                 if total > 0 {
                     let text: String = if n == 0 { format!("enemy-gate|{seed}|{}", p.id) } else { format!("enemy-gate|{seed}|{}|{n}", p.id) };
                     let mut r: Rng = Rng::from_text(&text);
@@ -815,10 +772,6 @@ mod tests {
         for mix in DRAWN {
             for s in 0..5 {
                 let plan: Plan = planned(&format!("fit-{s}"), *mix, d, &f, &[]).unwrap();
-                let mut by: Tree<Room, Tree<&str, u32>> = Tree::new();
-                for (_, p) in present(d) {
-                    *by.entry(room(p)).or_default().entry(p.kind.as_str()).or_insert(0) += 1;
-                }
                 for k in &plan.picks {
                     let p: &Placement = d.placement(&k.id).unwrap();
                     let kind: &Kind = d.kind(&k.to).unwrap();
@@ -827,15 +780,6 @@ mod tests {
                     assert!(p.can_be_swapped && p.scope == Scope::Enemy && p.source == Source::Vanilla, "{}", k.id);
                     assert_eq!((k.from.as_str(), Some(k.hash), k.map.as_str()), (p.kind.as_str(), p.hash, p.map.as_str()));
                     assert_ne!(k.from, k.to);
-                    let m: &mut Tree<&str, u32> = by.entry(room(p)).or_default();
-                    *m.get_mut(k.from.as_str()).unwrap() -= 1;
-                    *m.entry(k.to.as_str()).or_insert(0) += 1;
-                }
-                for k in &plan.picks {
-                    let p: &Placement = d.placement(&k.id).unwrap();
-                    if p.room.is_some() {
-                        assert!(by[&room(p)][k.to.as_str()] <= cap(d, &k.to), "{mix:?} {} over max_per_room in {:?}", k.to, room(p));
-                    }
                 }
                 n += plan.picks.len();
             }
@@ -1020,53 +964,6 @@ mod tests {
         println!("CHI {} with {} kinds over {runs} seeds: chi-square {chi:.1}, df {df}, p=0.001 limit {crit:.1}, min {} max {}", p.id, kinds.len(), seen.values().min().unwrap(), seen.values().max().unwrap());
         assert!(kinds.len() >= 10 && e >= 5.0, "{}", kinds.len());
         assert!(chi < crit, "{chi} >= {crit}");
-    }
-
-    fn over_cap(d: &Data, picks: &[Pick], kind: &str) -> usize {
-        let mut n: Tree<Room, i64> = Tree::new();
-        let mut start: Tree<Room, i64> = Tree::new();
-        for (_, p) in present(d).filter(|(_, p)| p.kind == kind && p.room.is_some()) {
-            *start.entry(room(p)).or_insert(0) += 1;
-        }
-        n.extend(start.iter().map(|(r, c)| (*r, *c)));
-        for k in picks {
-            let p: &Placement = d.placement(&k.id).unwrap();
-            if p.room.is_none() {
-                continue;
-            }
-            if k.from == kind {
-                *n.entry(room(p)).or_insert(0) -= 1;
-            }
-            if k.to == kind {
-                *n.entry(room(p)).or_insert(0) += 1;
-            }
-        }
-        n.iter().filter(|(r, c)| **c > (*start.get(*r).unwrap_or(&0)).max(1)).count()
-    }
-
-    #[test]
-    fn max_per_room_holds_when_a_kind_is_capped_at_one() {
-        let d: &Data = data();
-        let f: Fits = fits_of(d);
-        let mut vanilla: Tree<&str, usize> = Tree::new();
-        for (_, p) in present(d).filter(|(_, p)| p.can_be_swapped && p.room.is_some()) {
-            *vanilla.entry(p.kind.as_str()).or_insert(0) += 1;
-        }
-        let kind: &str = d.placeable().iter().map(|k| k.id.as_str()).max_by_key(|k| (vanilla.get(k).copied().unwrap_or(0), f.at.iter().filter(|a| a.iter().any(|x| x.id == *k)).count())).unwrap();
-        let mut alt: Data = d.clone();
-        alt.kinds.get_mut(kind).unwrap().max_per_room = Some(1);
-        let g: Fits = fits_of(&alt);
-        for mix in [Mix::PureRandom, Mix::Shuffle] {
-            let (mut free, mut capped): (usize, usize) = (0, 0);
-            for s in 0..20 {
-                let seed: String = format!("cap-{s}");
-                free += over_cap(d, &planned(&seed, mix, d, &f, &[]).unwrap().picks, kind);
-                capped += over_cap(&alt, &planned(&seed, mix, &alt, &g, &[]).unwrap().picks, kind);
-            }
-            println!("CAP {kind} at 1 in {mix:?}: rooms over the cap, uncapped {free}, capped {capped}");
-            assert!(free > 0, "{mix:?}: the cap never binds");
-            assert_eq!(capped, 0, "{mix:?}");
-        }
     }
 
     #[test]
@@ -1547,47 +1444,6 @@ mod tests {
         assert!(best > MAX_EXTRAS_PER_ROOM, "expected a dungeon room with more than {MAX_EXTRAS_PER_ROOM} extras, got {best}");
     }
 
-    fn extras_over_cap(d: &Data, adds: &[Add], kind: &str, limit: usize) -> usize {
-        let mut n: Tree<(&str, Option<i64>, u8), usize> = Tree::new();
-        let mut start: Tree<(&str, Option<i64>, u8), usize> = Tree::new();
-        for (_, p) in present(d).filter(|(_, p)| p.kind == kind) {
-            for g in ages(p.age) {
-                *start.entry((p.map.as_str(), p.room, *g)).or_insert(0) += 1;
-            }
-        }
-        n.extend(start.iter().map(|(k, v)| (*k, *v)));
-        for a in adds.iter().filter(|a| a.kind == kind) {
-            for g in ages(a.age) {
-                *n.entry((a.map.as_str(), a.room, *g)).or_insert(0) += 1;
-            }
-        }
-        n.iter().filter(|(k, c)| **c > (*start.get(*k).unwrap_or(&0)).max(limit)).count()
-    }
-
-    #[test]
-    fn extras_respects_max_per_room_and_per_map_age_cap() {
-        let d: &Data = data();
-        let mut counts: Tree<String, usize> = Tree::new();
-        for a in extras("cap-probe", Mix::PureRandom, 900, d).unwrap() {
-            *counts.entry(a.kind).or_insert(0) += 1;
-        }
-        let kind: &str = d.placeable().iter().filter(|k| k.source == Source::Custom).map(|k| k.id.as_str()).max_by_key(|k| counts.get(*k).copied().unwrap_or(0)).unwrap();
-        let mut alt: Data = d.clone();
-        alt.kinds.get_mut(kind).unwrap().max_per_room = Some(1);
-        let (mut free, mut capped, mut dark): (usize, usize, usize) = (0, 0, 0);
-        let dark_cap: usize = cap(d, "Enemy_C_DarkLink") as usize;
-        for s in 0..10 {
-            let seed: String = format!("extra-cap-{s}");
-            let base: Vec<Add> = extras(&seed, Mix::PureRandom, 900, d).unwrap();
-            free += extras_over_cap(d, &base, kind, 1);
-            dark += extras_over_cap(d, &base, "Enemy_C_DarkLink", dark_cap);
-            capped += extras_over_cap(&alt, &extras(&seed, Mix::PureRandom, 900, &alt).unwrap(), kind, 1);
-        }
-        assert!(free > 0, "the cap never binds for {kind}");
-        assert_eq!(capped, 0, "{kind} exceeded cap of 1 in extras");
-        assert_eq!(dark, 0, "Enemy_C_DarkLink exceeded cap of {dark_cap} in extras");
-    }
-
     #[test]
     fn extras_caps_3d_80m_neighborhood_density_at_ten_x() {
         let d: &Data = data();
@@ -1665,30 +1521,37 @@ mod tests {
         let f: Fits = fits_of_souls(d, Some(&allow));
         let p: Plan = planned("grp-1", Mix::PureRandom, d, &f, &[]).unwrap();
         assert!(!p.picks.is_empty());
-        assert!(p.picks.iter().all(|k| allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(&k.to).unwrap().filter_key()))));
-        let adds: Vec<Add> = extras_with("grp-1", Mix::PureRandom, 100, d, Some(&allow), &[]).unwrap().adds;
+        let allowed = |kind: &str| -> bool { allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(kind).unwrap().filter_key())) };
+        let allowed_picks: usize = p.picks.iter().filter(|k| allowed(&k.to)).count();
+        let fallback_picks: usize = p.picks.len() - allowed_picks;
+        assert!(allowed_picks > 0 && fallback_picks > 0, "expected both allowed ({allowed_picks}) and random fallback ({fallback_picks}) picks");
+        let adds_rand: Vec<Add> = extras_with("grp-1", Mix::PureRandom, 100, d, Some(&allow), &[]).unwrap().adds;
+        let adds_van: Vec<Add> = extras_with("grp-1", Mix::Vanilla, 100, d, Some(&allow), &[]).unwrap().adds;
         let g1: Map<String, Placement> = fill_map("grp-1");
-        for a in &adds {
+        let mut extra_fallback_changed: usize = 0;
+        for a in &adds_rand {
             let fp: &Placement = find_extra(d, &g1, &a.id);
             let orig: &str = if fp.always { fp.kind.as_str() } else { extra_kind_remap(fp.kind.as_str()) };
-            if a.kind != orig {
-                assert!(allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(&a.kind).unwrap().filter_key())));
+            if a.kind != orig && !allowed(&a.kind) {
+                extra_fallback_changed += 1;
             }
+        }
+        assert!(extra_fallback_changed > 0, "expected random fallback on extras when no filtered kind fits");
+        for a in &adds_van {
+            let fp: &Placement = find_extra(d, &g1, &a.id);
+            let orig: &str = if fp.always { fp.kind.as_str() } else { extra_kind_remap(fp.kind.as_str()) };
+            assert_eq!(a.kind, orig, "vanilla extras must keep placed kind when random enemies is off");
         }
         let ids: Vec<u8> = vec![6, 12, 13, 19, 20];
         let gp: Vec<Pick> = extra_gate_picks_with("grp-1", Mix::PureRandom, &ids, d, &p.picks, Some(&allow)).unwrap();
-        for k in &gp {
-            if k.from != k.to {
-                assert!(allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(&k.to).unwrap().filter_key())));
-            }
-        }
+        assert!(gp.iter().any(|k| allowed(&k.to)));
         let none_allowed: Vec<String> = Vec::new();
         let empty_fits: Fits = fits_of_souls(d, Some(&none_allowed));
         for mix in [Mix::PureRandom, Mix::Shuffle] {
             let ep: Plan = planned("grp-empty", mix, d, &empty_fits, &[]).unwrap();
-            assert!(ep.picks.is_empty(), "{mix:?}");
+            assert!(!ep.picks.is_empty(), "{mix:?} should fall back to random enemies when no enabled kind fits");
             assert_eq!(ep.warn.len(), 1, "{mix:?} should emit one summary warning on empty pool");
-            assert!(ep.warn[0].starts_with("enemy kinds:") && ep.warn[0].contains("placement(s) kept their original kind because no enabled kind fit"), "{mix:?}: {:?}", ep.warn);
+            assert!(ep.warn[0].starts_with("enemy kinds:") && ep.warn[0].contains("fell back to a random enemy because no enabled kind fit"), "{mix:?}: {:?}", ep.warn);
         }
     }
 
@@ -1871,7 +1734,10 @@ mod tests {
             let from_mb: bool = d.kind(&pk.from).is_some_and(Kind::is_miniboss);
             let to: &Kind = d.kind(&pk.to).unwrap();
             assert_eq!(from_mb, to.is_miniboss(), "{} -> {}", pk.from, pk.to);
-            assert!(allow.iter().any(|s| s.eq_ignore_ascii_case(to.filter_key())), "{} not in allow", pk.to);
+            let idx: usize = d.placements.iter().position(|pl| pl.id == pk.id).unwrap();
+            if !f.at[idx].is_empty() {
+                assert!(allow.iter().any(|s| s.eq_ignore_ascii_case(to.filter_key())), "{} not in allow", pk.to);
+            }
         }
     }
 
@@ -2086,7 +1952,7 @@ mod tests {
     }
 
     fn fits_at<'a>(d: &'a Data, at: &[(usize, Vec<&'a Kind>)]) -> Fits<'a> {
-        let mut f: Fits = Fits { at: vec![Vec::new(); d.placements.len()], must: Set::new(), filtered: false };
+        let mut f: Fits = Fits { at: vec![Vec::new(); d.placements.len()], fallback: vec![Vec::new(); d.placements.len()], must: Set::new(), filtered: false };
         for (i, ks) in at {
             f.at[*i] = ks.clone();
         }
@@ -2103,8 +1969,9 @@ mod tests {
 
     fn refit<'a>(f: &Fits, z: &'a Data) -> Fits<'a> {
         let at: Vec<Vec<&Kind>> = f.at.iter().map(|ks| ks.iter().map(|k| z.kind(&k.id).unwrap()).collect()).collect();
+        let fallback: Vec<Vec<&Kind>> = f.fallback.iter().map(|ks| ks.iter().map(|k| z.kind(&k.id).unwrap()).collect()).collect();
         let must: Set<&str> = f.must.iter().map(|id| z.placement(id).unwrap().id.as_str()).collect();
-        Fits { at, must, filtered: f.filtered }
+        Fits { at, fallback, must, filtered: f.filtered }
     }
 
     fn both<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>) -> (Plan, Plan) {

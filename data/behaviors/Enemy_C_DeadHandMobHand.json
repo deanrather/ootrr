@@ -59,14 +59,27 @@
       }
     },
     {
+      "op": "link",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "from": {
+        "class": "Sequential",
+        "guid": "d430b828b4852e409092e38c68b51b4d"
+      },
+      "exit": "#1",
+      "to": {
+        "class": "ExecuteGenericSetResultSuccess",
+        "guid": "a12d14e2b5f523479b40c44b93410efe"
+      }
+    },
+    {
       "op": "set",
       "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
       "node": {
-        "class": "Common.ExecuteStopAndPlayAS.module",
-        "guid": "3515493b24407340bf6fe64bc59b1942"
+        "class": "ExecuteGenericCounter",
+        "guid": "d3f806f5920469409ef0de3f59d1be4d"
       },
-      "value": "ASCommand",
-      "to": "Appear_Before_Before"
+      "value": "BaseFrameTime",
+      "to": 1.0
     },
     {
       "op": "set",

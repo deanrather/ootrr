@@ -260,4 +260,24 @@ mod tests {
         assert_eq!(change(&mut root, "ExternalDamageParameters/DamageRates/0x12345678", Mode::Remove, None).unwrap_err().kind, Kind::DataPath);
         assert_eq!(change(&mut root, "ExternalDamageParameters/DamageRates/Sword", Mode::Set, Some(&J::Str("x".to_string()))).unwrap_err().kind, Kind::DataType);
     }
+
+    #[test]
+    fn feat_bbkey_array_stepping_handles_hit_nested_and_missing_key() {
+        let mut root: Nd = Nd::Map(vec![(
+            "BlackboardParamBoolArray".to_string(),
+            Nd::Arr(vec![Nd::Map(vec![
+                ("BBKey".to_string(), Nd::Str("FlagA".to_string())),
+                ("InitVal".to_string(), Nd::Bool(false)),
+                ("Nested".to_string(), Nd::Map(vec![("Count".to_string(), Nd::I32(1))])),
+            ])]),
+        )]);
+        assert_eq!(change(&mut root, "BlackboardParamBoolArray/FlagA/InitVal", Mode::Set, Some(&J::Bool(true))).unwrap(), None);
+        assert_eq!(change(&mut root, "BlackboardParamBoolArray/FlagA/Nested/Count", Mode::Set, Some(&J::Int(5))).unwrap(), None);
+        let arr: &[Nd] = root.get("BlackboardParamBoolArray").and_then(Nd::as_arr).unwrap();
+        assert_eq!(arr[0].get("InitVal"), Some(&Nd::Bool(true)));
+        assert_eq!(arr[0].get("Nested").and_then(|n| n.get("Count")), Some(&Nd::I32(5)));
+        let err: Refusal = change(&mut root, "BlackboardParamBoolArray/NoSuchKey/InitVal", Mode::Set, Some(&J::Bool(true))).unwrap_err();
+        assert_eq!(err.kind, Kind::DataPath);
+        assert!(err.text.contains("no BBKey entry named NoSuchKey"));
+    }
 }

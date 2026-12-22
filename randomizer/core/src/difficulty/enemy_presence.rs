@@ -227,7 +227,7 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
             *hits.entry(pid.clone()).or_insert(0) += 1;
             n += 1;
         }
-        for a in acts.iter_mut().filter(|a| gyaml(a) == FINGERS) {
+        for a in acts.iter_mut().filter(|a| gyaml(a) == FINGERS || gyaml(a) == crate::custom_enemies::dead_hand::MOB_HAND_CLASS) {
             let Some((was, f)) = hof(a).and_then(|h| hands.get(&h)) else {
                 continue;
             };
@@ -823,8 +823,10 @@ mod tests {
             return false;
         };
         let g: &str = crate::difficulty::extras::gyaml(a);
-        if ad.behavior.as_deref() == Some("dead_hand_hands") || ad.kind == enc::HAND {
-            return (g == enc::HAND || g == enc::FINGERS) && (p[0] - at[0]).hypot(p[2] - at[2]) <= enc::RING * 1.01 && (p[1] - at[1]).abs() < 0.01;
+        if ad.behavior.as_deref() == Some("dead_hand_hands") || ad.kind == enc::HAND || ad.kind == crate::custom_enemies::dead_hand::MOB_CLASS {
+            return (g == enc::HAND || g == enc::FINGERS || g == crate::custom_enemies::dead_hand::MOB_CLASS || g == crate::custom_enemies::dead_hand::MOB_HAND_CLASS)
+                && (p[0] - at[0]).hypot(p[2] - at[2]) <= enc::RING * 1.01
+                && (p[1] - at[1]).abs() < 0.01;
         }
         g == ad.kind && p == at
     }

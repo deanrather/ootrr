@@ -84,7 +84,7 @@ pub const FAMILIES: [Family; 26] = [
     Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Placed(knuckles::write) },
     Family { name: "gerudo", base_of: gerudo::base_of, sources: gerudo::sources, scan: Scan::Seen(gerudo::placed), write: Write::Placed(gerudo::write) },
     Family { name: "darklink", base_of: darklink::base_of, sources: darklink::sources, scan: Scan::Seen(darklink::placed), write: Write::Placed(darklink::write) },
-    Family { name: "dead_hand", base_of: dead_hand::base_of, sources: || packs(&[dead_hand::BASE, dead_hand::HAND_BASE]), scan: Scan::Seen(dead_hand::placed), write: Write::Placed(dead_hand::write) },
+    Family { name: "dead_hand", base_of: dead_hand::base_of, sources: dead_hand::sources, scan: Scan::Seen(dead_hand::placed), write: Write::Placed(dead_hand::write) },
     Family { name: "anubis", base_of: anubis::base_of, sources: || packs(&[anubis::BASE]), scan: Scan::Seen(anubis::placed), write: Write::Placed(anubis::write) },
     Family { name: "bubble", base_of: bubble::base_of, sources: || pairs(&bubble::PAIRS), scan: Scan::Seen(bubble::placed), write: Write::Placed(bubble::write) },
     Family { name: "moblin_club", base_of: moblin_club::base_of, sources: || packs(&[moblin_club::BASE]), scan: Scan::Seen(moblin_club::placed), write: Write::Placed(moblin_club::write) },
