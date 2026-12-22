@@ -938,7 +938,9 @@ fn drop_focus_shutter_events(root: &mut Nd, ps: &[&Pk], d: &ed::Data) -> bool {
         let Some(Nd::Map(dyn_map)) = a.get_mut("Dynamic") else {
             continue;
         };
-        let has_focus: bool = dyn_map.iter().any(|(k, v)| k == "ShutterEvent" && v.as_str().is_some_and(|s| s.contains("Focus")));
+        let has_focus: bool = dyn_map.iter().any(|(k, v)| {
+            (k == "ShutterEvent" || k == "OpenChainShutterEvent") && v.as_str().is_some_and(|s| s.contains("Focus"))
+        });
         if !has_focus {
             continue;
         }
@@ -951,7 +953,9 @@ fn drop_focus_shutter_events(root: &mut Nd, ps: &[&Pk], d: &ed::Data) -> bool {
                 }
         });
         if in_group || in_room {
-            dyn_map.retain(|(k, _)| k != "ShutterEvent");
+            dyn_map.retain(|(k, v)| {
+                !((k == "ShutterEvent" || k == "OpenChainShutterEvent") && v.as_str().is_some_and(|s| s.contains("Focus")))
+            });
             changed = true;
         }
     }
@@ -3304,5 +3308,13 @@ mod tests {
         assert!(door4.get("Dynamic").and_then(|d| d.get("ShutterEvent")).is_none(), "room 4 focus shutter event must be dropped");
         let door16: &Nd = acts.iter().find(|a| hof(a) == Some(8429336115493724386)).unwrap();
         assert_eq!(door16.get("Dynamic").and_then(|d| d.get("ShutterEvent")).and_then(|v| v.as_str()), Some("ForestTemple_OpenShutterPlusZ_FocusOnEnemy_02"), "unswapped room 16 door must stay untouched");
+        let fp: Pk = pick_of("f4abfb38bdc1276c", "Enemy_Gohma_Larva");
+        let fw: Written = write(&mut rf, &none, &[fp]).unwrap();
+        let fst: &Ot = fw.outs.iter().find(|o| o.path == format!("{BANC}FireTemple/FireTemple_Static{EXT}")).unwrap();
+        let fy: By = By::parse(&rf.zs.decompress(&fst.z).unwrap()).unwrap();
+        let facts: &[Nd] = fy.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let door24: &Nd = facts.iter().find(|a| hof(a) == Some(8886594954069367001)).unwrap();
+        assert!(door24.get("Dynamic").and_then(|d| d.get("ShutterEvent")).is_none(), "room 24 focus shutter event must be dropped");
+        assert!(door24.get("Dynamic").and_then(|d| d.get("OpenChainShutterEvent")).is_none(), "room 24 focus open-chain shutter event must be dropped");
     }
 }
