@@ -108,7 +108,7 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
     let mut ring: Vec<Node> = Vec::new();
     if makes(g) {
         let seed: String = format!("{SEED} gate {} guard", g.id);
-        let first: &str = overrides.get(&format!("extra/gate/{:02}/0", g.id)).map(|s| s.as_str()).unwrap_or(&g.new_kind);
+        let first: &str = overrides.get(&format!("extra/gate/{:02}/0", g.id)).map(|s| s.as_str()).unwrap_or_else(|| spot_kind(g, 0));
         match first {
             HAND if g.more.is_empty() => {
                 let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(g.spot, turn(g), raws, &seed);
@@ -128,7 +128,7 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
                 let spots: Vec<[f32; 3]> = std::iter::once(g.spot).chain(g.more.iter().copied()).collect();
                 for (j, at) in spots.iter().enumerate() {
                     let s: String = if j == 0 { seed.clone() } else { format!("{seed} {j}") };
-                    let base_k: &str = if j == 0 || g.more_kind.is_empty() { &g.new_kind } else { &g.more_kind };
+                    let base_k: &str = spot_kind(g, j);
                     let k: &str = overrides.get(&format!("extra/gate/{:02}/{j}", g.id)).map(|x| x.as_str()).unwrap_or(base_k);
                     let mut n: Node = if k == HAND {
                         let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(*at, turn_from(g, *at), raws, &s);
@@ -142,7 +142,7 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
                         let up: f32 = ed::data()?.lifted_at(k, &format!("extra/gate/{:02}/{j}", g.id), f64::from(at[1])) as f32;
                         actor(k, h, [at[0], up, at[2]], euler(0.0, turn_from(g, *at)))
                     };
-                    if j == 0 && g.scale != 1.0 && k == g.new_kind {
+                    if j == 0 && g.scale != 1.0 && k == base_k {
                         n.set("Scale", floats([g.scale; 3]));
                     }
                     add.push(n.clone());

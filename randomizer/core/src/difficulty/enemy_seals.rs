@@ -418,7 +418,7 @@ fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate, mode: crate::enemy_souls::Mo
         }
     }
     if out.is_empty() {
-        for kind in [g.new_kind.as_str(), g.more_kind.as_str()].into_iter().filter(|k| !k.is_empty()) {
+        for kind in [g.new_kind.as_str(), g.more_kind.as_str()].into_iter().chain(g.spot_kinds.iter().map(String::as_str)).filter(|k| !k.is_empty()) {
             if let Some(k) = d.kind(kind).filter(|k| !k.soul_exempt) {
                 if mode.regional() {
                     if let Some(s) = crate::enemy_souls::souls::region_for_map(&g.map).and_then(|b| b.flag.strip_prefix(crate::enemy_souls::souls::FLAG_PREFIX)) {

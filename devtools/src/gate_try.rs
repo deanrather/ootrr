@@ -7,11 +7,15 @@ use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ootrr_core::TITLE_ID;
+use ootrr_core::custom_enemies as ce;
+use ootrr_core::difficulty::gates::LEEVER_GIANT;
 use ootrr_core::enemy_rando::data as ed;
 use ootrr_core::enemy_souls::Mode as SoulsMode;
 use ootrr_core::gates::build::{Gate, build, stage_in};
 use ootrr_core::json::{self as jn, Json};
+use ootrr_core::modpack::Pack;
 use ootrr_core::romfs::Romfs;
+use ootrr_core::rsizetable::{self, Rst};
 use ootrr_core::staging::{self, Out};
 
 const MOD_NAME: &str = "gate-try";
@@ -188,8 +192,13 @@ pub fn prune_old_saves(work: &P, keep: usize) {
 
 pub fn recipe_json(map: &str, age: &str, pos: [f64; 3], yaw: f64) -> String {
     let r = |v: f64| -> f64 { (v * 1000.0).round() / 1000.0 };
+    let worn: &str = if age == "adult" {
+        ",\n  \"worn\": {\"weapon\": \"Weapon_Sword_Master\"}"
+    } else {
+        ""
+    };
     format!(
-        "{{\n  \"recipe_version\": 1,\n  \"name\": \"gate-try\",\n  \"note\": \"DevTools Try in game save on {map} ({age}).\",\n  \"base\": \"arsenal\",\n  \"forget_keys\": \"all\",\n  \"age\": \"{age}\",\n  \"map\": \"{map}\",\n  \"pos\": [{}, {}, {}],\n  \"yaw\": {},\n  \"measured\": \"DevTools Try in game ({map})\",\n  \"hearts\": 20,\n  \"max_hearts\": 20,\n  \"rupees\": 99\n}}\n",
+        "{{\n  \"recipe_version\": 1,\n  \"name\": \"gate-try\",\n  \"note\": \"DevTools Try in game save on {map} ({age}).\",\n  \"base\": \"arsenal\",\n  \"forget_keys\": \"all\",\n  \"age\": \"{age}\",\n  \"map\": \"{map}\",\n  \"pos\": [{}, {}, {}],\n  \"yaw\": {},\n  \"measured\": \"DevTools Try in game ({map})\",\n  \"hearts\": 20,\n  \"max_hearts\": 20,\n  \"rupees\": 99{worn}\n}}\n",
         r(pos[0]),
         r(pos[1]),
         r(pos[2]),
@@ -203,12 +212,10 @@ fn mod_toml_text() -> &'static str {
 
 fn run_cmd(prog: &str, args: &[&str], cwd: &P) -> Result<Output, String> {
     let dir: PB = clean_path(cwd);
-    Cmd::new(prog)
-        .args(args)
-        .current_dir(&dir)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("could not run {prog}: {e}"))
+    let mut cmd: Cmd = Cmd::new(prog);
+    cmd.args(args).current_dir(&dir).stdin(Stdio::null());
+    crate::warp::no_window(&mut cmd);
+    cmd.output().map_err(|e| format!("could not run {prog}: {e}"))
 }
 
 fn build_gate_mod(req: &ReqSpec, map: &str, load_dir: &P) -> Result<(PB, usize), String> {
@@ -225,7 +232,21 @@ fn build_gate_mod(req: &ReqSpec, map: &str, load_dir: &P) -> Result<(PB, usize),
     let mut rf: Romfs = Romfs::open(&req.romfs).map_err(|e| format!("open romfs: {e}"))?;
     let none = |_p: &str| -> Option<Vec<u8>> { None };
     let (outs, _): (Vec<Out>, _) = stage_in(&mut rf, &none, &d, &picked, &Map::new(), SoulsMode::Off).map_err(|e| format!("stage gates: {e}"))?;
-    staging::commit(&mut rf, load_dir, MOD_NAME, &outs, None).map_err(|e| format!("write mod: {e}"))?;
+    let giant: bool = picked.iter().any(|g| g.new_kind == LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == LEEVER_GIANT));
+    let custom: ce::Placed = ce::scan_placed(&mut rf, &outs, giant, false).map_err(|e| format!("scan custom enemies: {e}"))?;
+    let pk: Pack = Pack::create(load_dir, TITLE_ID, MOD_NAME).map_err(|e| format!("create mod pack: {e}"))?;
+    let mut rst: Option<Rst> = Some(rsizetable::load(&mut rf).map_err(|e| format!("load size table: {e}"))?);
+    for x in &outs {
+        pk.write_romfs(&x.path, &x.z).map_err(|e| format!("write {}: {e}", x.path))?;
+        if let Some(t) = rst.as_mut() {
+            staging::grow_out(&mut rf, t, x).map_err(|e| format!("size {}: {e}", x.path))?;
+        }
+    }
+    ce::write_placed(&mut rf, &pk, &mut rst, &custom, false).map_err(|e| format!("write custom enemies: {e}"))?;
+    if let Some(t) = rst {
+        let z: Vec<u8> = t.to_zs().map_err(|e| format!("encode size table: {e}"))?;
+        pk.write_romfs(rsizetable::TABLE_PATH, &z).map_err(|e| format!("write size table: {e}"))?;
+    }
     fs::write(mod_dir.join("mod.toml"), mod_toml_text()).map_err(|e| format!("write mod.toml: {e}"))?;
     Ok((mod_dir, picked.len()))
 }
@@ -289,6 +310,8 @@ fn run_try(req: &ReqSpec, progress: &dyn Fn(&str)) -> Result<String, String> {
             &work_s,
             "--v4-profile",
             "play",
+            "--v4-set",
+            "system/graphics:fullscreen=false",
             "--print-v4-launch",
         ],
         &req.workspace,
@@ -311,6 +334,7 @@ fn run_try(req: &ReqSpec, progress: &dyn Fn(&str)) -> Result<String, String> {
     };
     let mut cmd: Cmd = Cmd::new(prog);
     cmd.args(rest).current_dir(&work).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    crate::warp::no_window(&mut cmd);
     if let Some(Json::Obj(entries)) = plan.get("env") {
         for (k, v) in entries {
             if let Some(s) = v.as_str() {
@@ -343,6 +367,12 @@ mod tests {
         assert_eq!(j.get("age").and_then(Json::as_str), Some("child"));
         assert_eq!(j.get("map").and_then(Json::as_str), Some("LostWood_Child"));
         assert_eq!(j.get("yaw").and_then(Json::as_f64), Some(90.0));
+        assert!(j.get("worn").is_none());
+
+        let adult_txt: String = recipe_json("LostWood_Adult", "adult", [1.0, 2.0, 3.0], 180.0);
+        let aj: Json = jn::parse(&adult_txt).unwrap();
+        assert_eq!(aj.get("age").and_then(Json::as_str), Some("adult"));
+        assert_eq!(aj.get("worn").and_then(|w| w.get("weapon")).and_then(Json::as_str), Some("Weapon_Sword_Master"));
     }
 
     #[test]

@@ -8,9 +8,10 @@ fight "Fight" start Start->n5
   999999,
   999999
 ] NT RO, TargetPos=null NT RO
-  n6 [action] "Stand still" (ExecuteBSASetActionVerb) rm exits: done->end fields: ActionSlot=0 NT, ResultPolicy=2 NT, ActionVerb=40 NT, ActionVerbVariation="" NT
-  n8 [action] "Look around" (ExecuteBSASetActionVerb) rm exits: done->n6 fields: ActionSlot=0 NT, ResultPolicy=0 NT, ActionVerb=73 NT, ActionVerbVariation="" NT
-  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) exits: yes->n0, no->n8 fields: angle=57238.4837°, KeepTimeInOutMax=0 NT, KeepTimeInOutMin=0 NT, KeepTimeOutInMax=0 NT, KeepTimeOutInMin=0 NT, NoChangeWhenChildIsBusy=true NT, SelectChildOnEnterOnly=false NT, AntiChatteringRatioIn2Out=0.05 NT, AntiChatteringRatioOut2In=0.05 NT, WeaponRangeCalcMethod=0 NT, WeaponRangeType=1 NT, ConsiderWeaponRange=false NT, Distance=null NT RO
+  n8 [action] "Look around" (ExecuteBSASetActionVerb) exits: done->endL fields: ActionSlot=0 NT, ResultPolicy=0 NT, ActionVerb=73 NT, ActionVerbVariation="" NT
+  roll [question] "At random" (SelectorMathLessOrEqualF32) exits: 75%->n0, 25%->n8 fields: chance=75% NT
+  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) exits: yes->roll, no->n8 fields: angle=57238.4837°, KeepTimeInOutMax=0 NT, KeepTimeInOutMin=0 NT, KeepTimeOutInMax=0 NT, KeepTimeOutInMin=0 NT, NoChangeWhenChildIsBusy=true NT, SelectChildOnEnterOnly=false NT, AntiChatteringRatioIn2Out=0.05 NT, AntiChatteringRatioOut2In=0.05 NT, WeaponRangeCalcMethod=0 NT, WeaponRangeType=1 NT, ConsiderWeaponRange=false NT, Distance=null NT RO
+  n6 [action] "Stand still" (ExecuteBSASetActionVerb) exits: done->endL fields: ActionSlot=0 NT, ResultPolicy=2 NT, ActionVerb=40 NT, ActionVerbVariation="" NT
   folded "ExecuteBlackboardSetF32" x1 NO NAME
   folded "QueryCalcTargetAngleSubs" x1 NO NAME
   folded "One after another" x1
@@ -42,6 +43,11 @@ swing "Swing the club" start The swing begins->pickL
   folded "QueryTargetGetTargetInfoActor" x1 NO NAME
 In the fight: “Is Link in front?”, angle set to any direction.
 In the fight: “Is Link in front?”, include weapon reach set to off.
+In the fight: took “Stand still” out of its row.
+In the fight: added the card “At random”.
+In the fight: “Is Link in front?”, “yes” now leads to the new card “At random”.
+In the fight: the new card “At random”, “if_true” now leads to “Swing the club”.
+In the fight: the new card “At random”, “if_false” now leads to “Look around”.
 In the swing: added the card “Shockwave follows facing”.
 In the swing: the shockwave's direction now comes from the new card “Shockwave follows facing”.
 In the swing: the shockwave's direction, only once set to off.
@@ -51,4 +57,8 @@ In the swing: added the card “Turn while doing this”.
 In the swing: “At the same time” gets one more exit, to the new card “Turn while doing this”.
 In the swing: “At the same time” gets one more exit, to the new card “Shockwave follows facing”.
 Applies behavior card “Shockwave Vertical Hitbox”.
-Notices Link: sight angle set to 360° (was 90°).
+Notices Link: sight angle set to 180° (was 90°).
+Notices Link: sight distance set to 25 m (was 28 m).
+Loses Link: lose-sight distance set to 25 m (was 28.5 m).
+File PerceptionReceiverParam: SightParam/TrackAngle set to 180.
+File EnemyCommonParam: IsReturnToHomePosition set to off.

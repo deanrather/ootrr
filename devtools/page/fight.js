@@ -997,7 +997,13 @@ function ftDurInfo(c) {
     if (a !== null && b !== null && b >= a) return { text: ((b - a) / 60).toFixed(1) + "s", tip: "Frames " + a + "–" + b + " (" + (b - a) + " frames @ 60 fps)" };
   }
   if (c.title === "Swing the club") return { text: "1.3s", tip: "75 frames @ 60 fps" };
-  if (c.title === "Stand still" || c.title === "Look around") return { text: "∞", tip: "Loops until interrupted (set Duration > 0 to limit)" };
+  const verb = ftCardVerb(c);
+  const isLoopVerb = verb === 40 || verb === 73 || (verb === null && (c.title === "Stand still" || c.title === "Look around"));
+  if (isLoopVerb) {
+    const rp = fs.find(f => f.key === "ResultPolicy");
+    if (rp && rp.value === 0) return null;
+    return { text: "∞", tip: "Loops until interrupted (set Duration > 0 to limit)" };
+  }
   return null;
 }
 
@@ -1475,6 +1481,7 @@ function ftOvValue(s, x) {
   s.append(ftRow(x.name + (edit && x.unit ? " (" + x.unit + ")" : ""), value, tags));
   if (x.changed) s.append(ftEl("div", "ft-why", "Default: " + ftNum(x.base) + unit));
   if (x.read_only) s.append(ftEl("div", "ft-why", "Read only: " + x.read_only));
+  if (x.note) s.append(ftEl("div", "ft-why", x.note));
   if (x.set && (x.set.paths || []).includes("SightParam/TrackHorizontalRange")) {
     const sight = ftOvVal("SightParam/DiscoverHorizontalRange");
     if (sight && typeof sight.value === "number" && typeof x.value === "number" && sight.value > x.value) {
