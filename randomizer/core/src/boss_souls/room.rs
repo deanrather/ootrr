@@ -10,6 +10,13 @@ use crate::romfs::Romfs;
 use crate::staging::{edit_staged, Out};
 
 pub const SEED: &str = "ootrr boss soul";
+const STEP_DRIVE: &str = "IsDrive";
+const STEP_PREFIX: &str = "TriggerChallengeSetStep";
+const APPROACH_MODULES: [(&str, &str); 3] = [
+    ("Phantom", "Logic/ForestTemple_Level_Room_22_Prefab_4d67.logic.module.ainb"),
+    ("Bongo", "Logic/ShadowTemple_Level_Room_B3FB4F_P_Prefab_8f09.logic.module.ainb"),
+    ("Twinrova", "Logic/SpiritTemple_Level_Room_34_Prefab_10d5.logic.module.ainb"),
+];
 
 pub fn call_of(a: &Ainb, b: &Boss) -> Res<usize> {
     match a.find_els(b.call).as_slice() {
@@ -45,11 +52,57 @@ pub fn gate(a: &mut Ainb, b: &Boss) -> Res<usize> {
         let name: u32 = a.pool.add(input);
         rewire(a, i, g, x.src, name, gate, TRUE_OUT)?;
     }
+    let steps: usize = gate_steps(a, b.flag, b.tag, Some(soul))?;
     let bad: Vec<String> = audit(a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("boss souls: the room graph of {} no longer checks out: {}", b.name, bad.join(", "))));
     }
-    Ok(b.gates.len())
+    Ok(b.gates.len() + steps)
+}
+
+fn gate_steps(a: &mut Ainb, flag: &str, tag: &str, existing_soul: Option<usize>) -> Res<usize> {
+    let targets: Vec<usize> = (0..a.els.len())
+        .filter(|&e| a.el_name(e).starts_with(STEP_PREFIX) && a.in_str(e, "StepName") != Some("Complete"))
+        .collect();
+    if targets.is_empty() {
+        return Ok(0);
+    }
+    let soul: usize = match existing_soul {
+        Some(s) => s,
+        None => bool_node(a, flag, &format!("{SEED} {tag} step read"))?,
+    };
+    let mut n: usize = 0;
+    for (k, e) in targets.into_iter().enumerate() {
+        let g: usize = a.find_in(e, BOOL, STEP_DRIVE).ok_or_else(|| E::Msg(format!("boss souls: step writer {e} of {tag} has no {STEP_DRIVE}, the game files differ")))?;
+        let x: Input = a.input(BOOL, g).ok_or(E::Format("boss souls: step input out of range"))?;
+        if x.src < 0 {
+            return Err(E::Msg(format!("boss souls: step writer {e} of {tag} is not linked, the game files differ")));
+        }
+        let from: u16 = u16::try_from(x.plug).map_err(|_| E::Format("boss souls: bad step output index"))?;
+        let gate: usize = multi_node(a, AND, &format!("{SEED} {tag} step {k}"), &[(x.src as usize, from), (soul, 0)])?;
+        let name: u32 = a.pool.add(STEP_DRIVE);
+        rewire(a, e, g, x.src, name, gate, TRUE_OUT)?;
+        n += 1;
+    }
+    Ok(n)
+}
+
+fn patch_approach(raw: &[u8], tag: &str, flag: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let n: usize = gate_steps(&mut a, flag, tag, None)?;
+    if n == 0 {
+        return Err(E::Msg(format!("boss souls: approach module of {tag} has no step writer, the game files differ")));
+    }
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("boss souls: the approach graph of {tag} no longer checks out: {}", bad.join(", "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || !audit(&back).is_empty() {
+        return Err(E::Msg(format!("boss souls: the patched approach graph of {tag} does not read back")));
+    }
+    Ok(out)
 }
 
 pub fn patch(raw: &[u8], b: &Boss) -> Res<Vec<u8>> {
@@ -76,6 +129,10 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, work: &P, m: Mode) -> Res<()> 
     }
     // The Jabu-Jabu boss door gate is Barinade's, so Ganondorf's soul alone leaves it.
     if m.dungeons() {
+        for (tag, module) in APPROACH_MODULES {
+            let b: &Boss = crate::boss_souls::of_tag(tag).ok_or_else(|| E::Msg(format!("boss souls: unknown tag {tag}")))?;
+            edit_staged(rf, more, work, module, false, |raw: &[u8]| patch_approach(raw, tag, b.flag))?;
+        }
         crate::boss_souls::door::stage(rf, more, work)?;
     }
     Ok(())
@@ -119,7 +176,10 @@ mod tests {
             let old: Ainb = Ainb::parse(&raw).unwrap();
             let new: Ainb = Ainb::parse(&patch(&raw, b).unwrap()).unwrap();
             assert!(audit(&new).is_empty(), "{}", b.name);
-            assert_eq!(new.els.len(), old.els.len() + 2 + b.gates.len(), "{}", b.name);
+            let step_writers: Vec<usize> = (0..old.els.len())
+                .filter(|&e| old.el_name(e).starts_with(STEP_PREFIX) && old.in_str(e, "StepName") != Some("Complete"))
+                .collect();
+            assert_eq!(new.els.len(), old.els.len() + 2 + b.gates.len() + step_writers.len(), "{}", b.name);
             let i: usize = call_of(&new, b).unwrap();
             assert_eq!(i, call_of(&old, b).unwrap());
             let soul: Vec<usize> = (0..new.els.len()).filter(|&e| reads(&new, e, b.flag)).collect();
@@ -148,6 +208,9 @@ mod tests {
                     for gi in old.input_ids(e, k) {
                         let (x, y): (Input, Input) = (old.input(k, gi).unwrap(), new.input(k, gi).unwrap());
                         if e == i && k == BOOL && gated.contains(&old.s(x.name)) {
+                            continue;
+                        }
+                        if step_writers.contains(&e) && k == BOOL && old.s(x.name) == STEP_DRIVE {
                             continue;
                         }
                         assert_eq!((x.src, x.plug, x.flags, &x.val), (y.src, y.plug, y.flags, &y.val), "{} element {e} input {}", b.name, old.s(x.name));
@@ -319,6 +382,47 @@ mod tests {
                 assert!(!off, "{}: {:?} near the boss door or the boss turns saving off", b.name, n.get("Gyaml"));
             }
             assert!(seen > 10, "{}: only {seen} actors near the room", b.name);
+        }
+    }
+
+    #[test]
+    fn bug_boss_room_without_soul_does_not_enter_safety_step() {
+        let Some(r) = root() else { return };
+        let rf: Romfs = Romfs::open(&r).unwrap();
+        let check = |raw: &[u8], patched: &[u8], flag: &str, label: &str| {
+            let old: Ainb = Ainb::parse(raw).unwrap();
+            let new: Ainb = Ainb::parse(patched).unwrap();
+            assert!(audit(&new).is_empty(), "{label}");
+            let soul: usize = (0..new.els.len()).find(|&e| reads(&new, e, flag)).unwrap_or_else(|| panic!("{label}: missing soul read"));
+            let mut gated: usize = 0;
+            for e in 0..old.els.len() {
+                if !old.el_name(e).starts_with(STEP_PREFIX) || old.in_str(e, "StepName") == Some("Complete") {
+                    continue;
+                }
+                let g: usize = old.find_in(e, BOOL, STEP_DRIVE).unwrap();
+                let was: Input = old.input(BOOL, g).unwrap();
+                let now: Input = new.input(BOOL, g).unwrap();
+                assert_ne!(was.src, now.src, "{label}: step writer {e} was not gated");
+                let gate_el: usize = now.src as usize;
+                assert_eq!(now.plug, TRUE_OUT, "{label}");
+                assert_eq!(new.el_name(gate_el), AND, "{label}");
+                let s: Vec<(usize, i16)> = srcs(&new, gate_el);
+                assert_eq!(s, vec![(was.src as usize, was.plug), (soul, 0)], "{label}");
+                gated += 1;
+            }
+            assert!(gated > 0, "{label}: expected at least one gated step writer");
+        };
+        for tag in ["Gohma", "Volvagia", "Morpha"] {
+            let b: &Boss = crate::boss_souls::of_tag(tag).unwrap();
+            let raw: Vec<u8> = rf.read(b.module).unwrap();
+            let patched: Vec<u8> = patch(&raw, b).unwrap();
+            check(&raw, &patched, b.flag, b.name);
+        }
+        for (tag, module) in APPROACH_MODULES {
+            let b: &Boss = crate::boss_souls::of_tag(tag).unwrap();
+            let raw: Vec<u8> = rf.read(module).unwrap();
+            let patched: Vec<u8> = patch_approach(&raw, tag, b.flag).unwrap();
+            check(&raw, &patched, b.flag, tag);
         }
     }
 
