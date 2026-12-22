@@ -11,24 +11,31 @@
   "default": {
     "storm": false,
     "hands": {
-      "max_active": 3,
+      "max_active": 6,
       "interval_frames": 300
     },
     "factors": {
       "bgdif": 0.0,
       "skysun": 0.0,
-      "hemi": 0.15,
-      "ambient": 0.1,
-      "skybounce": 0.15,
-      "skyadhoc": 0.15,
-      "vfogmainlight": 0.25,
-      "fogcolor": 0.2,
-      "vfogbake": 0.05,
+      "hemi": 0.06,
+      "ambient": 0.05,
+      "skybounce": 0.06,
+      "skyadhoc": 0.06,
+      "vfogmainlight": 0.12,
+      "fogcolor": 0.08,
+      "fogend": 0.08,
+      "vfog1near": 3.5,
+      "vfog1far": 3.5,
+      "vfog1mie": 3.0,
+      "vfog2near": 3.5,
+      "vfog2far": 3.5,
+      "vfog2mie": 3.0,
+      "vfogbake": 0.02,
       "specular": 0.0,
-      "cubemap": 0.05,
-      "fieldobj": 0.1,
-      "vfog1emissioncolor": 0.1,
-      "vfog2emissioncolor": 0.1
+      "cubemap": 0.02,
+      "fieldobj": 0.05,
+      "vfog1emissioncolor": 0.08,
+      "vfog2emissioncolor": 0.08
     }
   },
   "areas": {
@@ -79,15 +86,7 @@
       "cursed_by": "Graveyard",
       "storm": true,
       "bgm": "auto",
-      "factors": {
-        "bgdif": 0.0,
-        "skysun": 0.0,
-        "hemi": 0.15,
-        "skybounce": 0.15,
-        "skyadhoc": 0.15,
-        "vfogmainlight": 0.2,
-        "fogcolor": 0.15
-      },
+      "factors": {},
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -98,15 +97,7 @@
       "dead_hands": 1,
       "storm": true,
       "bgm": "auto",
-      "factors": {
-        "bgdif": 0.0,
-        "skysun": 0.0,
-        "hemi": 0.15,
-        "skybounce": 0.15,
-        "skyadhoc": 0.15,
-        "vfogmainlight": 0.15,
-        "fogcolor": 0.15
-      },
+      "factors": {},
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -117,15 +108,11 @@
       "dead_hands": 3,
       "storm": true,
       "bgm": "auto",
-      "factors": {
-        "bgdif": 0.0,
-        "skysun": 0.0,
-        "hemi": 0.12,
-        "skybounce": 0.12,
-        "skyadhoc": 0.12,
-        "vfogmainlight": 0.2,
-        "fogcolor": 0.15
+      "hands": {
+        "max_active": 16,
+        "interval_frames": 300
       },
+      "factors": {},
       "tier_overrides": {},
       "palette_overrides": {}
     },

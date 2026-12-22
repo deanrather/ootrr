@@ -35,17 +35,20 @@ pub const LOGIC_PREFIX: &str = "Ootrr_Darkness_";
 pub const MAX_MAP_JOINTS: u32 = 3_000;
 pub const MOB_JOINTS: u32 = 117;
 pub const HAND_JOINTS: u32 = 18;
-const BGM_SCALE: [f32; 3] = [1000.0, 1000.0, 1000.0];
-const DEFAULT_BGM_POS: [f32; 3] = [0.0, 100.0, 0.0];
+const BGM_SCALE: [f32; 3] = [2000.0, 2000.0, 2000.0];
+const DEFAULT_BGM_POS: [f32; 3] = [0.0, -200.0, 0.0];
 const MIN_SPOT_DIST_SQ: f64 = 36.0;
 const ROOM_BONUS_SQ: f64 = 1_000_000.0;
 const SEED: &str = "ootrr extra darkness";
 const SETTLE_FRAMES: f32 = 60.0;
 const ENV_HOLD: &str = "HoldWmSetEnvPalette";
-const ENV_DEFAULT: &str = "HoldWmSetForceDefaultEnvPalette";
+const ENV_CHANGE_SPEED: i32 = 1;
+const ENV_PRIORITY: i32 = 2;
 const WEATHER_HOLD: &str = "HoldWmSetWeather";
 const WEATHER_DEFAULT: &str = "HoldWmSetWeatherDefault";
 const RIDDLE: &str = "TriggerGeneralStartReadRiddle";
+const RIDDLE_FINAL: i32 = 0;
+const RIDDLE_PARTIAL: i32 = 1;
 const ROOM_KEY: &str = "DefaultDungeonRoomIndex";
 
 #[derive(Clone, Copy, Debug)]
@@ -53,10 +56,21 @@ pub struct Spot {
     pub pos: [f32; 3],
     pub rot_deg: f32,
     pub room: Option<i32>,
+    pub clear_radius: f32,
 }
 
-pub fn bgm_actor_name(track: &str) -> String {
-    format!("{BGM_PREFIX}{track}")
+pub fn is_indoor_map(map: &str) -> bool {
+    !map.ends_with("_Child")
+        && !map.ends_with("_Adult")
+        && !matches!(map, "HyruleCastle" | "GanonCastle")
+}
+
+pub fn bgm_actor_name(track: &str, indoor: bool) -> String {
+    if indoor {
+        format!("{BGM_PREFIX}In_{track}")
+    } else {
+        format!("{BGM_PREFIX}{track}")
+    }
 }
 
 pub fn logic_paths(map: &str) -> (String, String) {
@@ -140,10 +154,41 @@ fn split_map_age(map: &str) -> (&str, Option<Age>) {
     }
 }
 
-fn has_floor_offer(p: &Placement) -> bool {
-    p.spot
-        .as_ref()
-        .is_some_and(|s| s.offers.iter().any(|o| o.anchor == Anchor::Floor))
+fn floor_metrics(p: &Placement) -> Option<(f32, f32)> {
+    let sp: &ed::Spot = p.spot.as_ref()?;
+    let mut best_r: f32 = -1.0;
+    let mut best_h: f32 = 0.0;
+    for o in &sp.offers {
+        if o.anchor == Anchor::Floor {
+            let r: f32 = o.space.clear_radius.unwrap_or(0.0) as f32;
+            let h: f32 = o.space.headroom.unwrap_or(100.0) as f32;
+            if r > best_r {
+                best_r = r;
+                best_h = h;
+            }
+        }
+    }
+    if best_r >= 0.0 {
+        Some((best_r, best_h))
+    } else {
+        None
+    }
+}
+
+fn is_grotto_spot(p: &Placement, indoor: bool) -> bool {
+    if let Some(reg) = p.region.as_deref() {
+        let low: String = reg.to_ascii_lowercase();
+        if low.contains("grotto") || low.contains("hidinghole") || low.contains("hiddenhole") {
+            return true;
+        }
+    }
+    if !indoor
+        && let Some((_, headroom)) = floor_metrics(p)
+        && headroom < 25.0
+    {
+        return true;
+    }
+    false
 }
 
 fn age_matches(p_age: Age, want: Option<Age>) -> bool {
@@ -154,10 +199,12 @@ fn age_matches(p_age: Age, want: Option<Age>) -> bool {
 }
 
 fn spot_from(p: &Placement) -> Spot {
+    let clear_radius: f32 = floor_metrics(p).map_or(0.0, |(r, _)| r);
     Spot {
         pos: [p.pos[0] as f32, p.pos[1] as f32, p.pos[2] as f32],
         rot_deg: p.rot_y as f32,
         room: p.room.map(|r| r as i32),
+        clear_radius,
     }
 }
 
@@ -168,45 +215,78 @@ fn dist_sq(a: [f32; 3], b: [f32; 3]) -> f64 {
     dx * dx + dy * dy + dz * dz
 }
 
-fn valid_floor_candidate(p: &Placement, base: &str) -> bool {
+fn valid_floor_candidate(p: &Placement, base: &str, indoor: bool) -> bool {
     p.map == base
         && p.scope == Scope::Enemy
         && p.kind != "Enemy_DeadHand"
         && p.kind != "Enemy_DeadHand_Hand"
-        && has_floor_offer(p)
+        && !is_grotto_spot(p, indoor)
+        && floor_metrics(p).is_some()
 }
 
-fn collect_candidates(d: &Data, map: &str, need: usize) -> Res<Vec<Spot>> {
+fn is_open_mob_spot(p: &Placement, min_clear: f32, strict_surface: bool) -> bool {
+    let Some(sp) = p.spot.as_ref() else {
+        return false;
+    };
+    let Some((clear_r, _)) = floor_metrics(p) else {
+        return false;
+    };
+    if clear_r < min_clear {
+        return false;
+    }
+    if strict_surface {
+        if sp.water_depth.is_some() || sp.has_voids == Some(true) {
+            return false;
+        }
+        if sp.floor_drop.is_some_and(|d| d > 1.5) {
+            return false;
+        }
+    }
+    true
+}
+
+fn gather_raw_placements(d: &Data, map: &str, open_sky: bool) -> Res<Vec<Placement>> {
     let (base, want_age): (&str, Option<Age>) = split_map_age(map);
-    let mut out: Vec<Spot> = Vec::new();
+    let indoor: bool = !open_sky;
+    let mut out: Vec<Placement> = Vec::new();
     for p in &d.placements {
-        if valid_floor_candidate(p, base) && age_matches(p.age, want_age) {
-            out.push(spot_from(p));
+        if valid_floor_candidate(p, base, indoor) && age_matches(p.age, want_age) {
+            out.push(p.clone());
         }
     }
-    if out.len() < need && want_age.is_some() {
+    if want_age.is_some() {
         for p in &d.placements {
-            if valid_floor_candidate(p, base) && !age_matches(p.age, want_age) {
-                out.push(spot_from(p));
+            if valid_floor_candidate(p, base, indoor) && !age_matches(p.age, want_age) {
+                out.push(p.clone());
             }
         }
     }
-    if out.len() < need {
-        let extras: Vec<Placement> = ed::extra_fill(0)?;
-        for p in &extras {
-            if valid_floor_candidate(p, base) && age_matches(p.age, want_age) {
-                out.push(spot_from(p));
-            }
+    let extras: Vec<Placement> = ed::extra_fill(0)?;
+    for p in &extras {
+        if valid_floor_candidate(p, base, indoor) && age_matches(p.age, want_age) {
+            out.push(p.clone());
         }
-        if out.len() < need && want_age.is_some() {
-            for p in &extras {
-                if valid_floor_candidate(p, base) && !age_matches(p.age, want_age) {
-                    out.push(spot_from(p));
-                }
+    }
+    if want_age.is_some() {
+        for p in &extras {
+            if valid_floor_candidate(p, base, indoor) && !age_matches(p.age, want_age) {
+                out.push(p.clone());
             }
         }
     }
     Ok(out)
+}
+
+fn hand_candidates(raw: &[Placement]) -> Vec<Spot> {
+    let mut out: Vec<Spot> = raw
+        .iter()
+        .filter(|p| is_open_mob_spot(p, 0.5, true))
+        .map(spot_from)
+        .collect();
+    if out.is_empty() {
+        out = raw.iter().map(spot_from).collect();
+    }
+    out
 }
 
 fn pick_farthest(cands: &[Spot], chosen: &[Spot], prefer_distinct_room: bool, min_dist_sq: f64) -> Option<Spot> {
@@ -244,26 +324,56 @@ fn pick_farthest(cands: &[Spot], chosen: &[Spot], prefer_distinct_room: bool, mi
     best.map(|(_, s)| s)
 }
 
-fn pick_spots(d: &Data, map: &str, mob_count: usize, max_hands: usize) -> Res<(Vec<Spot>, Vec<Spot>)> {
-    let need: usize = mob_count + max_hands;
-    let cands: Vec<Spot> = collect_candidates(d, map, need)?;
+fn pick_from_cands(cands: &[Spot], mob_count: usize) -> Vec<Spot> {
     let mut mobs: Vec<Spot> = Vec::with_capacity(mob_count);
     for _ in 0..mob_count {
-        if let Some(s) = pick_farthest(&cands, &mobs, true, MIN_SPOT_DIST_SQ) {
+        if let Some(s) = pick_farthest(cands, &mobs, true, MIN_SPOT_DIST_SQ) {
             mobs.push(s);
-        } else if let Some(s) = pick_farthest(&cands, &mobs, true, 1.0) {
+        } else if let Some(s) = pick_farthest(cands, &mobs, true, 1.0) {
             mobs.push(s);
         } else {
-            return Err(E::Msg(format!(
-                "extra darkness: not enough floor spots for {map} (needed {mob_count}, found {})",
-                cands.len()
-            )));
+            break;
         }
     }
+    mobs
+}
+
+fn pick_spots(d: &Data, map: &str, open_sky: bool, mob_count: usize, max_hands: usize) -> Res<(Vec<Spot>, Vec<Spot>)> {
+    let mut raw: Vec<Placement> = gather_raw_placements(d, map, open_sky)?;
+    if raw.len() < mob_count && open_sky {
+        raw = gather_raw_placements(d, map, false)?;
+    }
+    let mut mobs: Vec<Spot> = Vec::new();
+    for &(min_clear, strict) in &[(4.5_f32, true), (3.5_f32, true), (2.5_f32, true), (2.0_f32, false), (0.0_f32, false)] {
+        let mut cands: Vec<Spot> = raw
+            .iter()
+            .filter(|p| is_open_mob_spot(p, min_clear, strict))
+            .map(spot_from)
+            .collect();
+        cands.sort_by(|a, b| b.clear_radius.total_cmp(&a.clear_radius));
+        let picked: Vec<Spot> = pick_from_cands(&cands, mob_count);
+        if picked.len() == mob_count {
+            mobs = picked;
+            break;
+        }
+    }
+    if mobs.len() < mob_count && open_sky {
+        raw = gather_raw_placements(d, map, false)?;
+        let mut cands: Vec<Spot> = raw.iter().map(spot_from).collect();
+        cands.sort_by(|a, b| b.clear_radius.total_cmp(&a.clear_radius));
+        mobs = pick_from_cands(&cands, mob_count);
+    }
+    if mobs.len() < mob_count {
+        return Err(E::Msg(format!(
+            "extra darkness: not enough floor spots for {map} (needed {mob_count}, found {})",
+            mobs.len()
+        )));
+    }
+    let hand_cands: Vec<Spot> = hand_candidates(&raw);
     let mut all_chosen: Vec<Spot> = mobs.clone();
     let mut hands: Vec<Spot> = Vec::with_capacity(max_hands);
     for _ in 0..max_hands {
-        if let Some(s) = pick_farthest(&cands, &all_chosen, true, MIN_SPOT_DIST_SQ) {
+        if let Some(s) = pick_farthest(&hand_cands, &all_chosen, true, MIN_SPOT_DIST_SQ) {
             all_chosen.push(s);
             hands.push(s);
         } else {
@@ -371,18 +481,10 @@ fn hold_env_palette(a: &mut Ainb, seed: &str, pal_name: &str, speed: i32, from: 
     let empty_bytes: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
     let mut s: Spec = Spec::node(ENV_HOLD, seed)
         .constant(INT, "ChangeSpeed", speed.to_le_bytes().to_vec())
-        .idle(INT, "Priority", 0i32.to_le_bytes().to_vec())
+        .constant(INT, "Priority", ENV_PRIORITY.to_le_bytes().to_vec())
         .linked(BOOL, "BootUp", from, plug)
         .constant(STR, "EnvPaletteResName", pal_bytes)
         .idle(STR, "EnvTimeTableResName", empty_bytes);
-    s.role = QUERY;
-    a.add_node(&s)
-}
-
-fn hold_force_default_env(a: &mut Ainb, seed: &str, speed: i32, from: usize, plug: i16) -> Res<usize> {
-    let mut s: Spec = Spec::node(ENV_DEFAULT, seed)
-        .constant(INT, "ChangeSpeed", speed.to_le_bytes().to_vec())
-        .linked(BOOL, "BootUp", from, plug);
     s.role = QUERY;
     a.add_node(&s)
 }
@@ -474,10 +576,9 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
                 .palettes
                 .get(&Tier::Super)
                 .ok_or_else(|| E::Msg(format!("extra darkness: missing Super palette for {map}")))?;
-            hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, 5, n0, 0)?;
-            hold_force_default_env(a, &format!("{SEED} {map} env def"), 2, n0, 1)?;
+            hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, ENV_CHANGE_SPEED, n0, 0)?;
             if let Some(&d0) = newly_dead.first() {
-                trigger_riddle(a, &format!("{SEED} {map} riddle final"), 1, d0, 1)?;
+                trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, d0, 1)?;
             }
             ((n0, 0), (n0, 1))
         }
@@ -508,18 +609,17 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
                 .palettes
                 .get(&Tier::Medium)
                 .ok_or_else(|| E::Msg(format!("extra darkness: missing Medium palette for {map}")))?;
-            hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, 5, both_alive, 1)?;
-            hold_env_palette(a, &format!("{SEED} {map} env med"), med_pal, 5, one_cleared, 1)?;
-            hold_force_default_env(a, &format!("{SEED} {map} env def"), 2, all_cleared, 1)?;
+            hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, ENV_CHANGE_SPEED, both_alive, 1)?;
+            hold_env_palette(a, &format!("{SEED} {map} env med"), med_pal, ENV_CHANGE_SPEED, one_cleared, 1)?;
             if newly_dead.len() == 2 {
                 let p0: usize = multi_node(a, AND, &format!("{SEED} {map} partial 0"), &[(newly_dead[0], 1), (nots[1], 0)])?;
                 let p1: usize = multi_node(a, AND, &format!("{SEED} {map} partial 1"), &[(newly_dead[1], 1), (nots[0], 0)])?;
                 let any_p: usize = multi_node(a, OR, &format!("{SEED} {map} any partial"), &[(p0, 1), (p1, 1)])?;
-                trigger_riddle(a, &format!("{SEED} {map} riddle partial"), 0, any_p, 1)?;
+                trigger_riddle(a, &format!("{SEED} {map} riddle partial"), RIDDLE_PARTIAL, any_p, 1)?;
                 let f0: usize = multi_node(a, AND, &format!("{SEED} {map} final 0"), &[(newly_dead[0], 1), (gets[1], 0)])?;
                 let f1: usize = multi_node(a, AND, &format!("{SEED} {map} final 1"), &[(newly_dead[1], 1), (gets[0], 0)])?;
                 let any_f: usize = multi_node(a, OR, &format!("{SEED} {map} any final"), &[(f0, 1), (f1, 1)])?;
-                trigger_riddle(a, &format!("{SEED} {map} riddle final"), 1, any_f, 1)?;
+                trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
             }
             ((all_cleared, 0), (all_cleared, 1))
         }
@@ -596,10 +696,9 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
                 .palettes
                 .get(&Tier::Little)
                 .ok_or_else(|| E::Msg(format!("extra darkness: missing Little palette for {map}")))?;
-            hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, 5, all_alive, 1)?;
-            hold_env_palette(a, &format!("{SEED} {map} env med"), med_pal, 5, one_cleared, 1)?;
-            hold_env_palette(a, &format!("{SEED} {map} env lit"), lit_pal, 5, two_cleared, 1)?;
-            hold_force_default_env(a, &format!("{SEED} {map} env def"), 2, all_cleared, 1)?;
+            hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, ENV_CHANGE_SPEED, all_alive, 1)?;
+            hold_env_palette(a, &format!("{SEED} {map} env med"), med_pal, ENV_CHANGE_SPEED, one_cleared, 1)?;
+            hold_env_palette(a, &format!("{SEED} {map} env lit"), lit_pal, ENV_CHANGE_SPEED, two_cleared, 1)?;
             if newly_dead.len() == 3 {
                 let f0: usize = multi_node(
                     a,
@@ -625,7 +724,7 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
                     &format!("{SEED} {map} any final"),
                     &[(f0, 1), (f1, 1), (f2, 1)],
                 )?;
-                trigger_riddle(a, &format!("{SEED} {map} riddle final"), 1, any_f, 1)?;
+                trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
                 let any_d: usize = multi_node(
                     a,
                     OR,
@@ -638,13 +737,13 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
                     &format!("{SEED} {map} any partial"),
                     &[(any_d, 1), (any_f, 0)],
                 )?;
-                trigger_riddle(a, &format!("{SEED} {map} riddle partial"), 0, any_p, 1)?;
+                trigger_riddle(a, &format!("{SEED} {map} riddle partial"), RIDDLE_PARTIAL, any_p, 1)?;
             }
             ((all_cleared, 0), (all_cleared, 1))
         }
     };
     if mp.storm {
-        hold_weather(a, &format!("{SEED} {map} storm"), STORM, 3, cursed.0, cursed.1)?;
+        hold_weather(a, &format!("{SEED} {map} storm"), STORM, 1, cursed.0, cursed.1)?;
         hold_weather_default(a, &format!("{SEED} {map} weather def"), 1, cleared.0, cleared.1)?;
     }
     for (i, hid) in ids.extra_hands.iter().enumerate() {
@@ -705,7 +804,7 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
             let budget_left: u32 = MAX_MAP_JOINTS.saturating_sub(existing_joints + mob_joints + 1);
             let max_by_budget: usize = (budget_left / HAND_JOINTS) as usize;
             let want_hands: usize = (mp.hands.max_active as usize).min(max_by_budget);
-            let (mob_spots, hand_spots): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, map, mob_n, want_hands)?;
+            let (mob_spots, hand_spots): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, map, mp.storm, mob_n, want_hands)?;
             for (i, spot) in mob_spots.iter().enumerate() {
                 let (body, hands): (Node, Vec<Node>) =
                     mob_nodes(spot, &raws, &mut taken_h, &format!("{SEED} {map} mob {i}"));
@@ -746,13 +845,13 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
             }
         }
 
-        let bgm_gyaml: String = bgm_actor_name(&mp.bgm);
+        let bgm_gyaml: String = bgm_actor_name(&mp.bgm, is_indoor_map(map));
         let bgm_spots: Vec<[f32; 3]> = if map.starts_with("HyruleField") {
             vec![
                 bgm_pos,
-                [-250.0, 130.0, 400.0],
-                [0.0, 150.0, 350.0],
-                [0.0, 150.0, -300.0],
+                [-250.0, -200.0, 400.0],
+                [0.0, -200.0, 350.0],
+                [0.0, -200.0, -300.0],
             ]
         } else {
             vec![bgm_pos]
@@ -805,7 +904,7 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
     Ok(outs)
 }
 
-fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Vec<Entry>> {
+fn build_bgm_pack(base: &[Entry], class: &str, track: &str, indoor: bool) -> Res<Vec<Entry>> {
     let mut es: Vec<Entry> = Vec::with_capacity(base.len());
     let bgm_param_path: String =
         format!("Sound/Bgm/Game/AreaBgmParam/{class}.game__sound__AreaBgmParam.bgyml");
@@ -824,8 +923,8 @@ fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Vec<Entry>> {
             ("AreaBgmName".to_string(), Node::Str(track.to_string())),
             ("AreaBgmNameHash".to_string(), Node::U32(murmur3_32(track.as_bytes(), 0))),
             ("IsIgnoreEffectiveDistance".to_string(), Node::Bool(true)),
-            ("IsIndoorBgm".to_string(), Node::Bool(false)),
-            ("Priority".to_string(), Node::F32(2.0)),
+            ("IsIndoorBgm".to_string(), Node::Bool(indoor)),
+            ("Priority".to_string(), Node::F32(10.0)),
         ]),
         version: 7,
         big: false,
@@ -896,8 +995,9 @@ fn stage_bgm_actor(
     m: &mut Made,
     tables: &mut Tables,
     track: &str,
+    indoor: bool,
 ) -> Res<()> {
-    let class: String = bgm_actor_name(track);
+    let class: String = bgm_actor_name(track, indoor);
     if rf.has(&pk::pack_of(&class))? {
         return Err(E::Msg(format!("extra darkness: game already ships {class}")));
     }
@@ -906,7 +1006,7 @@ fn stage_bgm_actor(
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
     let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-    let es: Vec<Entry> = build_bgm_pack(&base, &class, track)?;
+    let es: Vec<Entry> = build_bgm_pack(&base, &class, track, indoor)?;
     let raw: Vec<u8> = sarc::write(&es)?;
     for e in es.iter().filter(|e| !base.iter().any(|b| b.name == e.name)) {
         match file_size(rst, &near, &e.name, e.data.len()) {
@@ -925,10 +1025,10 @@ fn stage_bgm_actor(
 }
 
 pub fn write_packs(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, plan: &DarknessPlan) -> Res<usize> {
-    let mut tracks: BS<String> = BS::new();
+    let mut tracks: BS<(String, bool)> = BS::new();
     for mp in plan.maps.values() {
         if !mp.bgm.is_empty() {
-            tracks.insert(mp.bgm.clone());
+            tracks.insert((mp.bgm.clone(), is_indoor_map(&mp.map)));
         }
     }
     if tracks.is_empty() {
@@ -937,8 +1037,8 @@ pub fn write_packs(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, plan: &Da
     pk::write_staged(rf, pack, rst, "extra darkness: no size table", |rf, have, t| {
         let mut m: Made = Made::default();
         let mut tables: Tables = Tables::load(rf, have)?;
-        for track in &tracks {
-            stage_bgm_actor(rf, have, t, &mut m, &mut tables, track)?;
+        for (track, indoor) in &tracks {
+            stage_bgm_actor(rf, have, t, &mut m, &mut tables, track, *indoor)?;
         }
         tables.outs(&mut m.outs)?;
         Ok(m)

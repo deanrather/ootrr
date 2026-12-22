@@ -711,7 +711,7 @@ pub(crate) fn extra_gate_picks_drawn<'a>(seed: &str, mix: Mix, active: &[(u8, u3
             let mut kind: &str = p.kind.as_str();
             if drawn(mix, g, p) {
                 let pick_from = |pool: &[&'a Kind]| -> (Vec<&'a Kind>, Vec<u64>, u64) {
-                    let ok: Vec<&'a Kind> = pool.iter().copied().filter(|k| k.can_kill.is_some() && (!g.shut_in || k.dies_by.sword == Some(true)) && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+                    let ok: Vec<&'a Kind> = pool.iter().copied().filter(|k| k.can_guard && k.can_kill.is_some() && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
                     let ws: Vec<u64> = weigh(&w, &ok);
                     let total: u64 = ws.iter().sum();
                     (ok, ws, total)

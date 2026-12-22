@@ -49,7 +49,7 @@ pub const MIN_FACTOR: f32 = 0.0;
 pub const MAX_FACTOR: f32 = 16.0;
 pub const MAX_DEAD_HANDS: u8 = 3;
 pub const BGM_AUTO: &str = "auto";
-pub const FACTOR_KEYS: [&str; 23] = [
+pub const FACTOR_KEYS: [&str; 24] = [
     "bgdif",
     "skysun",
     "hemi",
@@ -57,6 +57,7 @@ pub const FACTOR_KEYS: [&str; 23] = [
     "skybounce",
     "skyadhoc",
     "fogcolor",
+    "fogend",
     "vfogmainlight",
     "vfog1emission",
     "vfog2emission",
@@ -196,6 +197,7 @@ fn target_of(key: &str) -> Option<Target> {
         "skybounce" => Some(Target::Scalar(&["SkyLightBounceScale", "DirectionalLightBounceScale"])),
         "skyadhoc" => Some(Target::Scalar(&["SkyLightAdhocScale"])),
         "fogcolor" => Some(Target::Rgb("FogColor")),
+        "fogend" => Some(Target::Scalar(&["FogEnd"])),
         "vfogmainlight" => Some(Target::Scalar(&[
             "VolumeFogMainLightScale",
             "VFMainLightScale",
@@ -213,7 +215,12 @@ fn target_of(key: &str) -> Option<Target> {
         "vfog1far" => Some(Target::NestedScalar("VolumeFogParams1", "FarDensity")),
         "vfog2far" => Some(Target::NestedScalar("VolumeFogParams2", "FarDensity")),
         "vfogbake" => Some(Target::Scalar(&["VolumeFogProbeBakeLightScale"])),
-        "specular" => Some(Target::Scalar(&["SpecularIntensity", "AddSpecLightIntensity", "SkyCubeMapCoef"])),
+        "specular" => Some(Target::Scalar(&[
+            "SpecularIntensity",
+            "AddSpecLightIntensity",
+            "SkyCubeMapCoef",
+            "CausticsReflectionIntensity",
+        ])),
         "cubemap" => Some(Target::Rgb("CubeMapAmbientColor")),
         "bakeexp" => Some(Target::Scalar(&["ExposureBakeLightMaxLuminance", "ExposureBakeLightMinLuminance"])),
         "fieldobj" => Some(Target::Scalar(&["FieldObjCharaLightIntensity"])),
@@ -442,10 +449,30 @@ pub fn config() -> Res<&'static Config> {
 
 fn tier_step(key: &str, tier: Tier) -> f32 {
     let direct_sun: bool = matches!(key, "bgdif" | "skysun");
+    let fog_shape: bool = matches!(
+        key,
+        "fogend" | "vfog1near" | "vfog2near" | "vfog1far" | "vfog2far" | "vfog1mie" | "vfog2mie"
+    );
     match tier {
         Tier::Super => 0.0,
-        Tier::Medium => if direct_sun { 0.04 } else { 0.35 },
-        Tier::Little => if direct_sun { 0.20 } else { 0.65 },
+        Tier::Medium => {
+            if direct_sun {
+                0.0
+            } else if fog_shape {
+                0.55
+            } else {
+                0.15
+            }
+        }
+        Tier::Little => {
+            if direct_sun {
+                0.02
+            } else if fog_shape {
+                0.80
+            } else {
+                0.40
+            }
+        }
         Tier::Normal => 1.0,
     }
 }
@@ -454,13 +481,12 @@ pub fn tier_factors(area: &AreaConfig, def: &DefaultConfig, tier: Tier) -> BM<St
     if tier == Tier::Normal {
         return BM::new();
     }
-    let base: &BM<String, f32> = if area.factors.is_empty() {
-        &def.factors
-    } else {
-        &area.factors
-    };
+    let mut base: BM<String, f32> = def.factors.clone();
+    for (k, v) in &area.factors {
+        base.insert(k.clone(), *v);
+    }
     let mut out: BM<String, f32> = BM::new();
-    for (k, s) in base {
+    for (k, s) in &base {
         let step: f32 = tier_step(k, tier);
         let v: f32 = if step == 0.0 {
             *s
@@ -1038,7 +1064,7 @@ mod tests {
         let cfg: &Config = config().unwrap();
         assert_eq!(cfg.version, 2);
         assert_eq!(cfg.bgm_candidates.len(), 6);
-        assert_eq!(cfg.default.hands, HandsConfig { max_active: 3, interval_frames: 300 });
+        assert_eq!(cfg.default.hands, HandsConfig { max_active: 6, interval_frames: 300 });
         assert_eq!(cfg.areas.len(), 34);
         let host_count: usize = cfg.areas.values().filter(|a| a.dead_hands >= 1).count();
         let linked_count: usize = cfg.areas.values().filter(|a| a.cursed_by.is_some()).count();
@@ -1057,7 +1083,7 @@ mod tests {
         assert_eq!(cfg.areas.get("DekuTree").unwrap().maps, vec!["InsideTheDekuTree"]);
         assert_eq!(cfg.areas.get("JabuJabu").unwrap().maps, vec!["InsideJabuJabuBelly"]);
         assert!(cfg.areas.get("TempleOfTime").unwrap().maps.is_empty());
-        assert_eq!(cfg.default.factors.get("ambient"), Some(&0.1));
+        assert_eq!(cfg.default.factors.get("ambient"), Some(&0.05));
         for bad_json in [
             r#"{"version":1,"bgm_candidates":["BGM_ShadowTemple"],"default":{"storm":false,"factors":{}},"areas":{"A":{"maps":[],"palettes":[],"dead_hands":1}}}"#,
             r#"{"version":2,"bgm_candidates":[],"default":{"storm":false,"factors":{}},"areas":{"A":{"maps":[],"palettes":[],"dead_hands":1}}}"#,
@@ -1087,17 +1113,18 @@ mod tests {
         let norm_f: BM<String, f32> = tier_factors(&area, &cfg.default, Tier::Normal);
         assert!(norm_f.is_empty());
         assert!((super_f["bgdif"] - 0.0).abs() < 1e-6);
-        assert!((med_f["bgdif"] - 0.04).abs() < 1e-6);
-        assert!((lit_f["bgdif"] - 0.20).abs() < 1e-6);
-        assert!((super_f["hemi"] - 0.12).abs() < 1e-6);
-        assert!((med_f["hemi"] - 0.428).abs() < 1e-6);
-        assert!((lit_f["hemi"] - 0.692).abs() < 1e-6);
+        assert!((med_f["bgdif"] - 0.0).abs() < 1e-6);
+        assert!((lit_f["bgdif"] - 0.02).abs() < 1e-6);
+        assert!((super_f["hemi"] - 0.06).abs() < 1e-6);
+        assert!((med_f["hemi"] - 0.201).abs() < 1e-5);
+        assert!((lit_f["hemi"] - 0.436).abs() < 1e-5);
+        assert!((super_f["specular"] - 0.0).abs() < 1e-6);
         let mut med_ov: BM<String, f32> = BM::new();
         med_ov.insert("hemi".to_string(), 0.33);
         area.tier_overrides.insert("medium".to_string(), med_ov);
         let med_overridden: BM<String, f32> = tier_factors(&area, &cfg.default, Tier::Medium);
         assert!((med_overridden["hemi"] - 0.33).abs() < 1e-6);
-        assert!((med_overridden["bgdif"] - 0.04).abs() < 1e-6);
+        assert!((med_overridden["bgdif"] - 0.0).abs() < 1e-6);
     }
 
     #[test]
@@ -1210,17 +1237,17 @@ mod tests {
         assert_eq!(s_byml.root.get(EXPOSURE), Some(&Node::F32(1.5)));
         assert_eq!(m_byml.root.get(EXPOSURE), Some(&Node::F32(1.5)));
         assert_eq!(s_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
-        assert_eq!(m_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.08)));
-        assert_eq!(s_byml.root.get("AmbientIntensity"), Some(&Node::F32(0.1)));
-        assert_eq!(s_byml.root.get("DirectionalLightBounceScale"), Some(&Node::F32(0.15)));
-        assert_eq!(s_byml.root.get("SkyLightBounceScale"), Some(&Node::F32(0.15)));
-        assert_eq!(s_byml.root.get("SkyLightAdhocScale"), Some(&Node::F32(0.15)));
-        assert_eq!(s_byml.root.get("VolumeFogProbeBakeLightScale"), Some(&Node::F32(0.05)));
+        assert_eq!(m_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
+        assert_eq!(s_byml.root.get("AmbientIntensity"), Some(&Node::F32(0.05)));
+        assert_eq!(s_byml.root.get("DirectionalLightBounceScale"), Some(&Node::F32(0.06)));
+        assert_eq!(s_byml.root.get("SkyLightBounceScale"), Some(&Node::F32(0.06)));
+        assert_eq!(s_byml.root.get("SkyLightAdhocScale"), Some(&Node::F32(0.06)));
+        assert_eq!(s_byml.root.get("VolumeFogProbeBakeLightScale"), Some(&Node::F32(0.02)));
         assert_eq!(s_byml.root.get("SpecularIntensity"), Some(&Node::F32(0.0)));
         assert_eq!(s_byml.root.get("SkyCubeMapCoef"), Some(&Node::F32(0.0)));
-        assert_eq!(s_byml.root.get("SubCharaLightIntensity"), Some(&Node::F32(0.15)));
-        assert_eq!(s_byml.root.get("VolumeFogProbeSkyLightScale"), Some(&Node::F32(0.2)));
-        assert_eq!(s_byml.root.get("VolumeFogProbeBounceLightScale"), Some(&Node::F32(0.2)));
+        assert_eq!(s_byml.root.get("SubCharaLightIntensity"), Some(&Node::F32(0.06)));
+        assert_eq!(s_byml.root.get("VolumeFogProbeSkyLightScale"), Some(&Node::F32(0.096)));
+        assert_eq!(s_byml.root.get("VolumeFogProbeBounceLightScale"), Some(&Node::F32(0.096)));
     }
 
     #[test]
@@ -1273,7 +1300,7 @@ mod tests {
             let a: Ainb = Ainb::parse(&go.z).unwrap();
             assert!(audit(&a).is_empty(), "audit failed for {graph_path}: {:?}", audit(&a));
             assert_eq!(a.find_els("HoldWmSetEnvPalette").len(), mp.dead_hands as usize, "{graph_path}");
-            assert_eq!(a.find_els("HoldWmSetForceDefaultEnvPalette").len(), 1, "{graph_path}");
+            assert_eq!(a.find_els("HoldWmSetForceDefaultEnvPalette").len(), 0, "{graph_path}");
             assert_eq!(a.find_els("HoldWmSetWeather").len(), usize::from(mp.storm), "{graph_path}");
             let want_riddle: usize = if !mp.is_host { 0 } else if mp.dead_hands == 1 { 1 } else { 2 };
             assert_eq!(a.find_els("TriggerGeneralStartReadRiddle").len(), want_riddle, "{graph_path}");
@@ -1302,7 +1329,7 @@ mod tests {
             assert_eq!(area_act.get("Gyaml").and_then(Node::as_str), Some("Area"), "{static_path} bgm area gyaml");
             assert_eq!(
                 area_act.get("Scale"),
-                Some(&Node::Arr(vec![Node::F32(1000.0), Node::F32(1000.0), Node::F32(1000.0)])),
+                Some(&Node::Arr(vec![Node::F32(2000.0), Node::F32(2000.0), Node::F32(2000.0)])),
                 "{static_path} bgm area scale"
             );
             let joints: u32 = dynamic::map_joint_count(ed, &sb, &db);

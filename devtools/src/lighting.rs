@@ -779,7 +779,7 @@ mod tests {
         );
         assert_eq!(
             reread.get("default").and_then(|d| d.get("factors")).and_then(|f| f.get("hemi")).and_then(Json::as_f64),
-            Some(0.15)
+            Some(0.06)
         );
         let _ = fs::remove_dir_all(&dir);
     }
@@ -993,10 +993,10 @@ mod tests {
         let custom_tf: Json = computed_tier_factors(&custom_cfg);
         let c: &Json = custom_tf.get("Custom").unwrap();
         assert_eq!(c.get("super").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.0));
-        assert_eq!(c.get("medium").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.04));
+        assert_eq!(c.get("medium").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.0));
         assert_eq!(c.get("medium").and_then(|t| t.get("hemi")).and_then(Json::as_f64), Some(0.45));
         assert_eq!(c.get("little").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.8));
-        assert_eq!(c.get("little").and_then(|t| t.get("hemi")).and_then(Json::as_f64), Some(0.72));
+        assert_eq!(c.get("little").and_then(|t| t.get("hemi")).and_then(Json::as_f64), Some(0.52));
         assert_eq!(c.get("normal").and_then(Json::as_obj).map(<[_]>::len), Some(0));
     }
 }
