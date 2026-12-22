@@ -4646,7 +4646,7 @@
         }
       }
     },
-    "Enemy_Skullwalltula": {
+    "Enemy_C_Skullwalltula": {
       "XS": {
         "actor": "Enemy_C_XS_Skullwalltula",
         "scale": 0.314,
