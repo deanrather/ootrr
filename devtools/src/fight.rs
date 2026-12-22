@@ -5,6 +5,7 @@ use std::path::{Path as P, PathBuf as PB};
 use std::sync::MutexGuard as MG;
 
 use ootrr_core::custom_enemies::pack as pk;
+use ootrr_core::difficulty::enhance_enemies::feint as ft;
 use ootrr_core::enemy_rando::data as ed;
 use ootrr_core::error::Res;
 use ootrr_core::fight::cards::{Cards as Cs, Names as Nm};
@@ -217,9 +218,12 @@ fn empty_recipe(enemy: &str, base: &str) -> Json {
         .with("changes", Json::Arr(Vec::new()))
 }
 
-fn look(game: &P, r: &Rp) -> Res<Json> {
+fn look(game: &P, r: &Rp, enhanced: bool) -> Res<Json> {
     let mut rf: Rf = Rf::open(game)?;
-    let pack: Vec<En> = sr::parse(&rf.read_zs(&pk::pack_of(&r.base))?)?;
+    let mut pack: Vec<En> = sr::parse(&rf.read_zs(&pk::pack_of(&r.base))?)?;
+    if enhanced {
+        ft::patch_pack(&mut pack, ft::Hold::Sway, &mut Default::default())?;
+    }
     let asb_path: String = format!("AS/{}.root.asb.zs", r.base);
     let asb: Option<Vec<u8>> = if rf.has(&asb_path)? { Some(rf.read_zs(&asb_path)?) } else { None };
     let (cs, nm): (Cs, Nm) = (Cs::load()?, Nm::load()?);
@@ -237,16 +241,16 @@ fn checked(game: Option<&P>, data: Option<&P>, rec: &Json, preview: Option<&[Jso
         Err(f) => return Ok(Err(Json::obj().with("refusal", f.json()))),
     };
     let g: &P = game.ok_or_else(|| Fail::new(409, "the behavior page reads the game from one folder or package: open it without an update"))?;
-    let mut v: Json = look(g, &r)?;
+    let mut v: Json = look(g, &r, false)?;
     let mut selected: Json = rec.clone();
-    if (saving || preview.is_some()) && !r.enhanced.is_empty() {
+    if saving || preview.is_some() {
         if let Some(f) = v.get("refusal").filter(|f| **f != Json::Null) {
             return Ok(Err(Json::obj().with("refusal", f.clone())));
         }
         let paused: Vec<&str> = preview.unwrap_or_default().iter().map(|id| id.as_str().ok_or_else(|| Fail::bad("give card ids to pause"))).collect::<Hr<_>>()?;
         if saving && (preview.is_none() || !paused.is_empty()) {
             let full: Rp = r.effective(&[]).map_err(|e| Fail::bad(&e.text))?;
-            if let Some(f) = look(g, &full)?.get("refusal").filter(|f| **f != Json::Null) {
+            if let Some(f) = look(g, &full, true)?.get("refusal").filter(|f| **f != Json::Null) {
                 return Ok(Err(Json::obj().with("refusal", f.clone())));
             }
         }
@@ -255,7 +259,7 @@ fn checked(game: Option<&P>, data: Option<&P>, rec: &Json, preview: Option<&[Jso
                 Ok(x) => x,
                 Err(e) => return Ok(Err(Json::obj().with("refusal", e.json()))),
             };
-            v = look(g, &effective)?;
+            v = look(g, &effective, true)?;
             selected = jn::parse(&rc::write(&effective))?;
         }
     }
@@ -410,6 +414,24 @@ pub(crate) mod tests {
         let back: Out = view(Some(&g), Some(&d), ENEMY).unwrap();
         assert_eq!(rc::parse(&back.1.get("recipe").unwrap().to_string()).unwrap(), rc::parse(&c.to_string()).unwrap());
         assert!(fs::read_dir(dir_of(&d)).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_enhanced_preview_inherits_the_shared_feint_without_local_edits() {
+        let Some(g) = game() else { return };
+        let d: PB = data("shared-feint");
+        let rec: Json = empty_recipe("Enemy_C_KnuckleWhite", "Enemy_IronKnuckle_White");
+        for (paused, expected) in [(None, false), (Some(&[][..]), true), (None, false)] {
+            let (status, result): Out = edit(Some(&g), Some(&d), &rec, paused, false).unwrap();
+            assert_eq!(status, 200, "{result}");
+            let view: &Json = result.get("view").unwrap();
+            assert_eq!(view.get("refusal"), Some(&Json::Null));
+            let swing: &Json = view.get("levels").and_then(Json::as_arr).unwrap().iter().find(|l| l.get("id").and_then(Json::as_str) == Some("swing")).unwrap();
+            let cards: Vec<&str> = swing.get("cards").and_then(Json::as_arr).unwrap().iter().filter_map(|c| c.get("game_name").and_then(Json::as_str)).collect();
+            assert_eq!(cards.contains(&"ExecuteGenericCounterByPlug"), expected);
+            assert_eq!(cards.contains(&"ExecuteSetASRate"), expected);
+        }
         let _ = fs::remove_dir_all(&d);
     }
 
