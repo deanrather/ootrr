@@ -624,7 +624,7 @@ mod tests {
         let p: Vec<&Node> = named(&y, WALL_SPOT);
         assert_eq!(p.len(), 1);
         let at: [f32; 3] = vec3(p[0], "Translate").unwrap();
-        assert!(close(at, [-62.31, 99.85, -7.88]));
+        assert!(close(at, wall_mid(a, b)), "{at:?}");
         let yaw: f32 = facing(vec3(p[0], "Rotate").unwrap()).unwrap();
         assert!((side[0] - at[0]) * yaw.sin() + (side[2] - at[2]) * yaw.cos() > 0.0);
         let wall: [f32; 2] = [b[0] - a[0], b[2] - a[2]];
@@ -741,7 +741,11 @@ mod tests {
         assert_eq!(a.el_name(g.latch), LATCH);
         assert_eq!(a.el_name(g.request), REQUEST_NODE);
         assert_eq!(a.prop_str(g.request, NAME), Some(s.request.as_str()));
-        assert_eq!(link_of(a, g.request, "EventRequestTrigger"), from);
+        let (mask, mp): (usize, i16) = link_of(a, g.request, "EventRequestTrigger");
+        assert_eq!((a.el_name(mask), mp), (crate::gerudo_card::AND, 1));
+        let mask_ins: Vec<(usize, u16)> = multi_of(a, mask);
+        assert_eq!(mask_ins.len(), 2);
+        assert_eq!(mask_ins[0], (from.0, from.1 as u16));
         let (either, plug): (usize, i16) = link_of(a, g.latch, "BoolMulti");
         assert_eq!((a.el_name(either), plug), (OR, 1));
         let ins: Vec<(usize, u16)> = multi_of(a, either);

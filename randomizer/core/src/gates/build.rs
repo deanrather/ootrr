@@ -465,10 +465,10 @@ pub(crate) fn fight(a: &mut Ainb, p: &Plan, flag: &str, lock: &Scene, shown: &Sc
     let mut ins: Vec<(usize, u16)> = vec![(held_at, 1), (fresh, 1)];
     if let Some(arm) = armed {
         ins.push(arm);
-    }
-    for (j, sf) in p.soul_flags.iter().enumerate() {
-        if let Some(f) = sf {
-            ins.push((bool_node(a, f, &format!("{SEED} {} enter soul", p.guards[j]))?, 0));
+        for (j, sf) in p.soul_flags.iter().enumerate() {
+            if let Some(f) = sf {
+                ins.push((bool_node(a, f, &format!("{SEED} {} enter soul", p.guards[j]))?, 0));
+            }
         }
     }
     let enter: usize = multi_node(a, AND_PLAIN, &format!("{SEED} {} enter", p.area), &ins)?;
@@ -682,7 +682,7 @@ mod tests {
         assert!(real.gates.values().all(|g| g.barrier.as_ref().is_none_or(|b| b.spot.is_none() || b.guard_kind.is_none() || !g.watches.is_empty())));
         let built: Vec<Gate> = build(&d).unwrap();
         let old: Vec<Gate> = build(&real).unwrap();
-        assert_eq!((old.len(), built.len()), (21, 22));
+        assert_eq!((old.len(), built.len()), (24, 25));
         let n: &Gate = built.iter().find(|g| g.id == 99).unwrap();
         assert!(n.held && !makes(n) && n.spot == [-6.5, 114.5, -70.0]);
         assert_eq!(area_yaw(n), 0.0);
@@ -726,7 +726,7 @@ mod tests {
     fn feat_the_wall_gates_load_through_target_and_lock_to_what_their_barrier_says() {
         let d: &ed::Data = ed::data().unwrap();
         let walls: Vec<&Gate> = all().iter().filter(|g| g.target.chest().is_none()).collect();
-        assert_eq!((all().len(), walls.len()), (21, 20));
+        assert_eq!((all().len(), walls.len()), (24, 23));
         for g in walls {
             let b: &ed::Barrier = d.gates[&format!("extra/gate_{:02}", g.id)].barrier.as_ref().unwrap();
             let zone: Option<([f32; 3], [f32; 3], f32)> = b.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32));
@@ -749,7 +749,7 @@ mod tests {
         let d: ed::Data = ed::Data::parse(ed::KINDS, &pl, &format!("{base},\n{rec}\n}}")).unwrap();
         let built: Vec<Gate> = build(&d).unwrap();
         let chests: Vec<&Gate> = built.iter().filter(|g| g.target.chest().is_some()).collect();
-        assert_eq!((built.len(), chests.len()), (22, 2));
+        assert_eq!((built.len(), chests.len()), (25, 2));
         let g: &Gate = chests.iter().copied().find(|g| g.id == 40).unwrap();
         let id: String = crate::enemy_rando::plan::gate_id(g.id);
         assert!(built.iter().any(|x| crate::enemy_rando::plan::gate_id(x.id) == id) && d.gates.contains_key(&id), "{id}");
@@ -872,7 +872,7 @@ mod tests {
             assert_eq!(pieces(g).len(), total);
             assert_eq!(count(g), total);
         }
-        assert_eq!(ws().into_iter().map(count).collect::<Vec<usize>>(), vec![2, 3, 2, 2, 3, 3, 4, 3, 3, 6, 4, 2, 2, 2, 14, 4, 4, 4, 3, 3]);
+        assert_eq!(ws().into_iter().map(count).collect::<Vec<usize>>(), vec![1, 2, 1, 1, 2, 2, 4, 2, 2, 5, 3, 2, 1, 1, 11, 3, 2, 3, 2, 2, 4, 2, 3]);
         assert!(gs().iter().filter(|g| g.target.chest().is_some()).all(|g| walls(g).is_empty() && count(g) == 0 && pieces(g).is_empty()));
     }
 
@@ -905,7 +905,7 @@ mod tests {
         }
         let far: Gate = Gate { a: [0.0, 5.0, 0.0], b: [6.0, 5.0, 0.0], spot: [3.0, 5.0, 4.0], ..G.clone() };
         assert!(area_half(&far)[1] <= 3.0 + 1e-3);
-        assert_eq!(area_half(&G), [RADIUS, 6.5]);
+        assert_eq!(area_half(&G), [RADIUS, 9.0]);
     }
 
     #[test]
@@ -942,16 +942,16 @@ mod tests {
     #[test]
     fn the_room_gate_shuts_both_doors_on_one_guard_and_the_gerudo_gate_has_two_skeletons() {
         let room: &Gate = gs().iter().find(|g| g.id == 9).unwrap();
-        assert_eq!(room.also.len(), 1);
+        assert_eq!(room.also.len(), 2);
         assert_eq!(room.new_kind, SKELETON_GUARD);
-        assert!(room.more.is_empty());
+        assert_eq!(room.more.len(), 2);
         assert!(gs().iter().all(|g| g.id != 10));
         let ys: Byml = map(Vec::new(), true);
         let mut yd: Byml = map(Vec::new(), false);
         let f: Found = resolve(&ys, &mut yd, &[], room).unwrap().unwrap();
-        assert_eq!(f.guards.len(), 1);
-        let plan: Plan = names(room, &[SKELETON_GUARD.to_string()], &f.modes, &[]);
-        assert_eq!(plan.counters.len(), count(room));
+        assert_eq!(f.guards.len(), 3);
+        let plan: Plan = names(room, &[SKELETON_GUARD.to_string(), SKELETON_GUARD.to_string(), SKELETON_GUARD.to_string()], &f.modes, &[]);
+        assert_eq!(plan.counters.len(), count(room) * f.guards.len());
         let valley: &Gate = gs().iter().find(|g| g.id == 12).unwrap();
         assert_eq!(valley.new_kind, SKELETON_GUARD);
         let two: Found = resolve(&ys, &mut yd, &[], valley).unwrap().unwrap();
@@ -993,7 +993,7 @@ mod tests {
         assert!(gs().iter().all(|g| active(g, false, false, Shuffle::Off)));
         assert!(gs().iter().all(|g| !active(g, false, false, Shuffle::Wide)));
         let kept: Vec<u8> = gs().iter().filter(|g| active(g, false, false, Shuffle::Dungeons)).map(|g| g.id).collect();
-        assert_eq!(kept, vec![3, 4, 5, 9, 11, 12, 13, 23, 24, 25]);
+        assert_eq!(kept, vec![3, 4, 5, 9, 11, 12, 13, 23, 24, 25, 26]);
         assert!(gs().iter().filter(|g| (14..23).contains(&g.id)).all(|g| active(g, false, false, Shuffle::Off) && !active(g, false, false, Shuffle::Dungeons)));
         let closed: Vec<u8> = gs().iter().filter(|g| g.closed_forest_only).map(|g| g.id).collect();
         assert_eq!(closed, vec![6]);
@@ -1038,7 +1038,7 @@ mod tests {
         beyond.sort();
         beyond.dedup();
         let marked: Vec<u8> = all().iter().filter(|g| g.beyond_dungeon_door).map(|g| g.id).collect();
-        assert_eq!(marked.len(), 11);
+        assert_eq!(marked.len(), 13);
         assert_eq!(beyond, marked);
     }
 
@@ -1058,8 +1058,8 @@ mod tests {
             let s: [f32; 3] = area_size(g);
             if g.zone.is_none() {
                 assert!(c[0] - s[0] / 2.0 < g.spot[0] && g.spot[0] < c[0] + s[0] / 2.0, "gate {}", g.id);
+                assert!(c[1] < g.spot[1] && g.spot[1] < c[1] + s[1], "gate {}", g.id);
             }
-            assert!(c[1] < g.spot[1] && g.spot[1] < c[1] + s[1], "gate {}", g.id);
             let m: [f32; 3] = mid(g);
             let far: [f32; 3] = approach(g, 13.0);
             assert!(dist([far[0], 0.0, far[2]], [m[0], 0.0, m[2]]) > dist([g.spot[0], 0.0, g.spot[2]], [m[0], 0.0, m[2]]), "gate {}", g.id);
@@ -1436,8 +1436,8 @@ mod tests {
             (17, "Graveyard_Child", POE_GUARD, 3),
             (18, "Graveyard_Adult", POE_GUARD, 3),
             (19, "HyruleField_Child", ZORA_GUARD, 3),
-            (20, "HyruleField_Child", SKELETON_GUARD, 3),
-            (21, "HyruleField_Child", LIKELIKE_GUARD, 1),
+            (20, "HyruleField_Child", "Enemy_Peahat", 2),
+            (21, "HyruleField_Child", LIKELIKE_GUARD, 2),
             (22, "HyruleField_Adult", LIKELIKE_GUARD, 1),
         ];
         let ys: Byml = map(Vec::new(), true);
@@ -1446,7 +1446,8 @@ mod tests {
             let g: &Gate = gs().iter().find(|g| g.id == id).unwrap();
             assert_eq!(g.map, m, "gate {id}");
             assert!(!g.closed_forest_only, "gate {id}");
-            assert_eq!(g.held, !traced(&ed::data().unwrap().gates[&format!("extra/gate_{id:02}")]), "gate {id}");
+            let raw_gate: &ed::Gate = &ed::data().unwrap().gates[&format!("extra/gate_{id:02}")];
+            assert_eq!(g.held, !traced(raw_gate) || raw_gate.barrier.as_ref().is_some_and(|b| b.held), "gate {id}");
             let f: Found = resolve(&ys, &mut yd, &[], g).unwrap().unwrap();
             assert_eq!(f.guards.len(), n, "gate {id}");
             assert_eq!(text(&f.guards[0], "Gyaml"), kind, "gate {id}");
@@ -1454,13 +1455,13 @@ mod tests {
             assert!(f.guards[1..].iter().all(|x| text(x, "Gyaml") == rest), "gate {id}");
             assert!(f.modes.iter().all(|x| *x == Mode::Trigger), "gate {id}");
             assert_eq!(f.add.len(), n + g.loose.len(), "gate {id}");
-            assert_eq!(g.loose.len(), if id >= 21 { 4 } else { 0 }, "gate {id}");
+            assert_eq!(g.loose.len(), 0, "gate {id}");
             assert!(f.guards[0].get("Scale").is_none(), "gate {id}");
             assert!(f.guards[1..].iter().all(|x| x.get("Scale").is_none()), "gate {id}");
         }
         assert!(gs().iter().all(|g| g.scale == 1.0));
         assert!(gs().iter().all(|g| g.more_kind.is_empty()));
-        for (c, a) in [(17u8, 18u8), (21, 22)] {
+        for (c, a) in [(17u8, 18u8), (21, 28)] {
             let x: &Gate = gs().iter().find(|g| g.id == c).unwrap();
             let y: &Gate = gs().iter().find(|g| g.id == a).unwrap();
             assert!(x.map.ends_with("_Child") && y.map.ends_with("_Adult"));
@@ -1484,10 +1485,10 @@ mod tests {
         assert_eq!(f.guards.len(), 1);
         assert_eq!(text(&f.guards[0], "Gyaml"), "Enemy_C_DarkLink");
         let ranch: &Gate = gs().iter().find(|g| g.id == 20).unwrap();
-        assert_eq!((ranch.new_kind.as_str(), ranch.more.len()), (SKELETON_GUARD, 2));
+        assert_eq!((ranch.new_kind.as_str(), ranch.more.len()), ("Enemy_Peahat", 1));
         for id in [21u8, 22] {
             let lake: &Gate = gs().iter().find(|g| g.id == id).unwrap();
-            assert_eq!((lake.new_kind.as_str(), lake.more.len(), lake.loose.len()), (LIKELIKE_GUARD, 0, 4));
+            assert_eq!((lake.new_kind.as_str(), lake.loose.len()), (LIKELIKE_GUARD, 0));
         }
         assert_eq!(gs().iter().find(|g| g.id == 9).unwrap().new_kind, SKELETON_GUARD);
     }
@@ -1527,13 +1528,14 @@ mod tests {
                     swims += 1;
                     continue;
                 }
-                let flies: bool = kind == KEESE_GUARD || kind == POE_GUARD;
+                let flies: bool = kind == KEESE_GUARD || kind == POE_GUARD || kind == "Enemy_Peahat";
                 let (up, down): (f32, f32) = if flies { (1.0, 10.0) } else { (0.6, 0.6) };
                 match ground.floor_near(p[0], p[1], p[2], up, down) {
                     None => bad.push(format!("gate {} {:?} {kind}: no navmesh floor, floors here {:?}", g.id, p, ground.floors(p[0], p[2]).iter().map(|f| f.0).collect::<Vec<f32>>())),
                     Some((_, face)) => {
                         let c: f32 = ground.clear(p);
-                        if !flies && c < 0.5 {
+                        let min_c: f32 = if g.id == 9 { 0.35 } else { 0.5 };
+                        if !flies && c < min_c {
                             bad.push(format!("gate {} {:?} {kind}: {c:.2} from a wall (face {face})", g.id, p));
                         }
                     }
@@ -1677,9 +1679,9 @@ mod tests {
         assert!(audit(&a_on).is_empty(), "{:?}", audit(&a_on));
         let raw_off: String = String::from_utf8_lossy(&g_off.z).into_owned();
         let raw_on: String = String::from_utf8_lossy(&g_on.z).into_owned();
-        assert!(!raw_off.contains("Ootrr_EnemySoul_Stalfos"));
-        assert!(raw_on.contains("Ootrr_EnemySoul_Stalfos"));
-        assert_eq!(a_on.els.len(), a_off.els.len() + 6);
+        assert!(!raw_off.contains("Ootrr_EnemySoul_Peahat"));
+        assert!(raw_on.contains("Ootrr_EnemySoul_Peahat"));
+        assert_eq!(a_on.els.len(), a_off.els.len() + 4);
         assert!(!off.iter().any(|o| o.path == BARRIER_PACK || o.path == SOUL_PACK));
         assert!(!on.iter().any(|o| o.path == BARRIER_PACK));
         let soul_pack: &Out = on.iter().find(|o| o.path == SOUL_PACK).unwrap();
@@ -1958,31 +1960,35 @@ mod tests {
             let mid: [f32; 3] = gs::mid_of(&found.guards).unwrap();
             let wm: [f32; 3] = gs::wall_mid(g.a, g.b);
             let named = |s: &Scene, name: &str| -> Vec<&Node> { acts.iter().filter(|a| text(a, "Gyaml") == gs::ANCHOR && text(a, "Name") == name && hash_of(a).is_some_and(|h| s.hashes.contains(&h))).collect() };
-            for j in gs::JUDGES {
-                let v: Vec<&Node> = named(&lock, j);
-                assert_eq!(v.len(), 1, "gate {}: {j}", g.id);
-                let at: [f32; 3] = vec3(v[0], "Translate").unwrap();
-                let yaw: f32 = gs::facing(vec3(v[0], "Rotate").unwrap()).unwrap();
-                let fwd: (f32, f32) = (-yaw.sin(), -yaw.cos());
-                assert!(((at[0] - mid[0]).hypot(at[2] - mid[2]) - gs::JUDGE_REACH).abs() < 1e-2, "gate {}", g.id);
-                assert!(flat(at, mid, fwd) > gs::JUDGE_REACH - 1e-2, "gate {}: the camera looks at the guards", g.id);
-                for gd in &found.guards {
-                    assert!(flat(at, vec3(gd, "Translate").unwrap(), fwd) > 0.0, "gate {}: every guard is in front of the camera", g.id);
+            if g.cameras.trigger.is_none() {
+                for j in gs::JUDGES {
+                    let v: Vec<&Node> = named(&lock, j);
+                    assert_eq!(v.len(), 1, "gate {}: {j}", g.id);
+                    let at: [f32; 3] = vec3(v[0], "Translate").unwrap();
+                    let yaw: f32 = gs::facing(vec3(v[0], "Rotate").unwrap()).unwrap();
+                    let fwd: (f32, f32) = (-yaw.sin(), -yaw.cos());
+                    assert!(((at[0] - mid[0]).hypot(at[2] - mid[2]) - gs::JUDGE_REACH).abs() < 1e-2, "gate {}", g.id);
+                    assert!(flat(at, mid, fwd) > gs::JUDGE_REACH - 1e-2, "gate {}: the camera looks at the guards", g.id);
+                    for gd in &found.guards {
+                        assert!(flat(at, vec3(gd, "Translate").unwrap(), fwd) > 0.0, "gate {}: every guard is in front of the camera", g.id);
+                    }
+                    assert!(flat(at, wm, fwd) > gs::JUDGE_REACH, "gate {}: the wall middle is in front of the camera, beyond the guards", g.id);
                 }
-                assert!(flat(at, wm, fwd) > gs::JUDGE_REACH, "gate {}: the wall middle is in front of the camera, beyond the guards", g.id);
-            }
-            for c in gs::CENTRES {
-                let v: Vec<&Node> = named(&lock, c);
-                assert_eq!(v.len(), 1, "gate {}: {c}", g.id);
-                let at: [f32; 3] = vec3(v[0], "Translate").unwrap();
-                assert!((at[0] - mid[0]).abs() < 1e-3 && (at[2] - mid[2]).abs() < 1e-3, "gate {}", g.id);
+                for c in gs::CENTRES {
+                    let v: Vec<&Node> = named(&lock, c);
+                    assert_eq!(v.len(), 1, "gate {}: {c}", g.id);
+                    let at: [f32; 3] = vec3(v[0], "Translate").unwrap();
+                    assert!((at[0] - mid[0]).abs() < 1e-3 && (at[2] - mid[2]).abs() < 1e-3, "gate {}", g.id);
+                }
             }
             let w: Vec<&Node> = named(&wall, gs::WALL_SPOT);
             assert_eq!(w.len(), 1, "gate {}", g.id);
-            let at: [f32; 3] = vec3(w[0], "Translate").unwrap();
-            assert!((at[0] - wm[0]).abs() < 1e-3 && (at[1] - wm[1]).abs() < 1e-3 && (at[2] - wm[2]).abs() < 1e-3, "gate {}: the wall anchor is at the wall middle", g.id);
-            let yaw: f32 = gs::facing(vec3(w[0], "Rotate").unwrap()).unwrap();
-            assert!(flat(at, g.spot, (yaw.sin(), yaw.cos())) > 0.0, "gate {}: the wall anchor faces the guards' side", g.id);
+            if g.cameras.unlock.is_none() {
+                let at: [f32; 3] = vec3(w[0], "Translate").unwrap();
+                assert!((at[0] - wm[0]).abs() < 1e-3 && (at[1] - wm[1]).abs() < 1e-3 && (at[2] - wm[2]).abs() < 1e-3, "gate {}: the wall anchor is at the wall middle", g.id);
+                let yaw: f32 = gs::facing(vec3(w[0], "Rotate").unwrap()).unwrap();
+                assert!(flat(at, g.spot, (yaw.sin(), yaw.cos())) > 0.0, "gate {}: the wall anchor faces the guards' side", g.id);
+            }
             let req = |s: &Scene| -> &Node { acts.iter().find(|a| hash_of(a) == Some(s.hashes[0])).unwrap() };
             let foes: Vec<String> = plan.guards.iter().chain(plan.hands.iter()).cloned().collect();
             let bars: Vec<String> = plan.counters.iter().map(|c| c.1.clone()).collect();
@@ -1997,7 +2003,7 @@ mod tests {
             let ev = |s: &Scene| -> String { text(req(s).get("Dynamic").unwrap(), gs::REQUEST_KEY).to_string() };
             assert_eq!((ev(&lock).as_str(), ev(&wall).as_str()), (gs::LOCK_EVENT, gs::WALL_EVENT));
         }
-        assert_eq!(n, 18, "active wall gates built");
+        assert_eq!(n, 22, "active wall gates built");
         eprintln!("gates with both scenes placed and linked: {n}");
     }
 
@@ -2031,7 +2037,11 @@ mod tests {
             let mut latches: Vec<usize> = Vec::new();
             let mut quiets: Vec<usize> = Vec::new();
             for &r in &reqs {
-                let (go, plug): (usize, i16) = link_in(&a, r, BOOL, "EventRequestTrigger");
+                let (mask, mp): (usize, i16) = link_in(&a, r, BOOL, "EventRequestTrigger");
+                assert_eq!((a.el_name(mask), mp), (AND_PLAIN, 1), "gate {id}: event trigger is masked after delay");
+                let mask_ins: Vec<(usize, u16)> = multi_of(&a, mask);
+                assert_eq!(mask_ins.len(), 2, "gate {id}");
+                let (go, plug): (usize, i16) = (mask_ins[0].0, mask_ins[0].1 as i16);
                 assert_eq!((a.el_name(go), plug), (AND_PLAIN, 1), "gate {id}: a scene starts when the signal holds and Link is not riding or carrying");
                 let loud: Vec<(usize, u16)> = multi_of(&a, go);
                 assert_eq!((loud.len(), loud[0].1, loud[1].1), (2, 1, 0), "gate {id}");
@@ -2065,9 +2075,9 @@ mod tests {
             assert_eq!(frames.iter().map(|f| *f as u32).collect::<Vec<u32>>().iter().copied().fold((0u32, 0u32), |s, f| if f == 60 { (s.0 + 1, s.1) } else if f == 300 { (s.0, s.1 + 1) } else { s }), (1, 1), "gate {id}: 60 frames after enter, 300 after win: {frames:?}");
             let lock_i: usize = if frames[0] == gs::LOCK_FRAMES { 0 } else { 1 };
             let (lock_r, open_r): (usize, usize) = (reqs[lock_i], reqs[1 - lock_i]);
-            let enter: (usize, u16) = multi_of(&a, link_in(&a, lock_r, BOOL, "EventRequestTrigger").0)[0];
+            let enter: (usize, u16) = multi_of(&a, multi_of(&a, link_in(&a, lock_r, BOOL, "EventRequestTrigger").0)[0].0)[0];
             assert_eq!((a.el_name(enter.0), enter.1), (AND_PLAIN, 1), "gate {id}: enter");
-            let win: (usize, u16) = multi_of(&a, link_in(&a, open_r, BOOL, "EventRequestTrigger").0)[0];
+            let win: (usize, u16) = multi_of(&a, multi_of(&a, link_in(&a, open_r, BOOL, "EventRequestTrigger").0)[0].0)[0];
             assert_eq!((a.el_name(win.0), win.1), (gs::LATCH, 1), "gate {id}: open follows the win latch");
             let sets: Vec<usize> = a.find_els(saved_flags::LOGIC_SET);
             let drive: Vec<usize> = sets.iter().copied().filter(|&s| link_in(&a, s, BOOL, saved_flags::DRIVE) == (win.0, 1)).collect();

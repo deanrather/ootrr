@@ -1449,7 +1449,7 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1091, 324));
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1097, 326));
         assert_eq!(ranked, 150);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
@@ -1510,7 +1510,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (1091, 16));
+        assert_eq!((scoped, misfits.len()), (1097, 16));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1650,7 +1650,9 @@ mod tests {
                     bad.push(format!("{} fits {v} {name} extra points in rooms with a void", k.id));
                 }
             }
-            assert!(could > 0, "{name}");
+            if !from {
+                assert!(could > 0, "{name}");
+            }
         }
         assert!(bad.is_empty(), "{bad:#?}");
         assert!(pit.iter().all(|p| ks.iter().all(|k| fit_why(k, p.spot.as_ref(), 1.0).is_err())));
@@ -1930,7 +1932,7 @@ mod tests {
         assert!(d.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_04_Prefab_5200").is_some_and(|g| g.by_enemies() && g.watches.is_empty()));
         let swapped: std::collections::BTreeSet<&str> = d.gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect();
         assert!(d.gates.values().filter(|g| !g.qualifies()).all(|g| g.watches.iter().all(|w| !swapped.contains(w.placement.as_str()))));
-        assert_eq!(crate::enemy_rando::plan::gate_keeps(d).len(), 50);
+        assert_eq!(crate::enemy_rando::plan::gate_keeps(d).len(), 48);
         assert!(d.gates.values().filter(|g| !g.by_enemies()).all(|g| g.watches.is_empty() && g.target.is_none()));
     }
 

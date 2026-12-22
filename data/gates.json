@@ -14333,7 +14333,7 @@
     "locks": [],
     "can_have": {
       "enemies": {
-        "guard_kind": "Enemy_Stalfos",
+        "guard_kind": "Enemy_Peahat",
         "more_kind": null,
         "zone": {
           "center": [

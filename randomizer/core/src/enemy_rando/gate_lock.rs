@@ -468,8 +468,8 @@ mod tests {
         }
         println!("CHESTS {} by reason: {by:?}", locs.len());
         assert_eq!(locs.len(), 196);
-        assert_eq!((by.get("ok"), by.get("taken")), (Some(&51), Some(&3)));
-        assert_eq!((why_of["HF South Poe Chest"], why_of["ZR Open Grotto Chest"]), ("taken", "taken"));
+        assert_eq!((by.get("ok"), by.get("taken")), (Some(&52), Some(&2)));
+        assert_eq!((why_of["HF South Poe Chest"], why_of["ZR Open Grotto Chest"]), ("taken", "ok"));
         assert_eq!(why_of["HF Paradox Chest"], "no_hidden_version");
         assert_eq!(why_of["Kak Windmill Roof Chest"], "more_than_one_id");
         assert_eq!(why_of["LW Bridge Bean Chest Above Scrub"], "more_than_one_id");
@@ -486,7 +486,7 @@ mod tests {
     #[test]
     fn feat_a_lock_asks_for_what_kills_its_picked_guards() {
         let d: &Data = crate::enemy_rando::data::data().unwrap();
-        let g: &Gate = d.gate("extra/gate_15").unwrap();
+        let g: &Gate = d.gate("extra/gate_20").unwrap();
         let l: &Lock = pick(d, g).unwrap();
         let armos: Set<String> = rule(d, g, l, &picked(g, "Enemy_Amos")).unwrap();
         println!("RULE gate 15 with an Armos: {armos:?}");
