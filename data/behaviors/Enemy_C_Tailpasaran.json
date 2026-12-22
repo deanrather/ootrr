@@ -11,7 +11,8 @@
         "idle_as": "Move",
         "enable_tail_physics": true,
         "disable_ground_dive": true,
-        "vulnerable_while_idle": true
+        "vulnerable_while_idle": true,
+        "roam_while_idle": true
       }
     },
     {

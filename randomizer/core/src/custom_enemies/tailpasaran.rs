@@ -93,8 +93,12 @@ mod tests {
         for cls in ["OneShotPerceptionResetTracked", "OneShotTargetClearSlotInfo", "OneShotDeleteMemoryData"] {
             assert!(a.params[idle_enter].group(2).iter().any(|p| a.el_name(p.a as usize) == cls), "missing {cls} in idle enter");
         }
+        assert!(a.params[idle_enter].group(2).iter().all(|p| a.el_name(p.a as usize) != "OneShotChangeForceNoHitModeRigidBody"));
         let idle_update: usize = a.params[idle_eul].group(2)[1].a as usize;
         assert!(a.params[idle_update].group(2).iter().all(|p| a.el_name(p.a as usize) != "ExecuteInvincible"));
+        for cls in ["OneShotPhysicsRigidBodySetLinearVelocityToMoveTo", "ExecutePhysicsMainRigidBodyAngularVelocityMps", "ExecuteLODForbidModelOnlyLODForAI"] {
+            assert!(a.params[idle_update].group(2).iter().any(|p| a.el_name(p.a as usize) == cls), "missing {cls} in idle update");
+        }
         let warp_home: usize = a.find_els("OneShotWarpToHomeMatrix")[0];
         assert!(a.params.iter().any(|p| p.group(2).iter().any(|pl| pl.a as usize == warp_home) && p.group(2).iter().any(|pl| a.el_name(pl.a as usize) == "ExecuteGenericSetResultSuccess")));
     }

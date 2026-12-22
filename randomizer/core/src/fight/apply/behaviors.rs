@@ -328,6 +328,7 @@ const TAILPASARAN_LAND_MODE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "enable_tail_physics", title: "Live Tail Physics In Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "disable_ground_dive", title: "Disable Underground Dive Cycle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "vulnerable_while_idle", title: "Vulnerable While Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "roam_while_idle", title: "Roam In Circles While Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const CARDS: &[BehaviorCardDef] = &[
@@ -3304,6 +3305,7 @@ fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &N
     const TAIL_CTRL: &str = "OneShotPhysicsSetActivateTailBoneController";
     const PAUSE_MASK: &str = "OneShotGenericActorPushPauseMask";
     const INVINCIBLE: &str = "ExecuteInvincible";
+    const NO_HIT_RB: &str = "OneShotChangeForceNoHitModeRigidBody";
     const WARP_HOME: &str = "OneShotWarpToHomeMatrix";
     const RESET_TRACKED: &str = "OneShotPerceptionResetTracked";
     const CLEAR_TARGET: &str = "OneShotTargetClearSlotInfo";
@@ -3311,10 +3313,17 @@ fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &N
     const ROOM_CHECK: &str = "EnemyCommon.SelectorCheckDungeonRoom.module";
     const OUTSIDE_TERR: &str = "QueryNestIsOutsideOfTerritory";
     const SET_SUCCESS: &str = "ExecuteGenericSetResultSuccess";
+    const SET_BB_F32: &str = "ExecuteBlackboardSetF32";
+    const MOVE_TO: &str = "OneShotPhysicsRigidBodySetLinearVelocityToMoveTo";
+    const LOOK_IK: &str = "ExecuteLookIKActivateAndSetLookTarget";
+    const FORBID_LOD: &str = "ExecuteLODForbidModelOnlyLODForAI";
+    const ANG_VEL: &str = "ExecutePhysicsMainRigidBodyAngularVelocityMps";
+    const BONE_CTRL: &str = "ExecutePhysicsBoneMatrixControl";
     let idle_as: String = param_str(def, values, "idle_as", at)?;
     let enable_tail_physics: bool = param_bool(def, values, "enable_tail_physics", at)?;
     let disable_ground_dive: bool = param_bool(def, values, "disable_ground_dive", at)?;
     let vulnerable_while_idle: bool = param_bool(def, values, "vulnerable_while_idle", at)?;
+    let roam_while_idle: bool = param_bool(def, values, "roam_while_idle", at)?;
     let actor: String = pk::actor_file(&n.base);
     let ai_info_old: String = refd_opt(base_pack, &actor, &format!("Components/{AI_INFO_REF}"))
         .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no AIInfo", n.base)).at_change(at).at_card(def.id))?;
@@ -3405,6 +3414,18 @@ fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &N
         let seq_i: usize = root_seq.ok_or(E::Format("tailpasaran_land_mode: missing lifecycle Sequential"))?;
         let idle_eul: usize = a.params[seq_i].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle phase"))?;
         if a.el_type(idle_eul) == EUL_TY {
+            let enter_par: usize = a.params[idle_eul].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle enter"))?;
+            if a.el_type(enter_par) == PAR_TY {
+                let mut pos: usize = 0;
+                while pos < a.params[enter_par].group(2).len() {
+                    let target: usize = a.params[enter_par].group(2)[pos].a as usize;
+                    if a.el_name(target) == NO_HIT_RB {
+                        a.params[enter_par].remove_plug(2, pos)?;
+                    } else {
+                        pos += 1;
+                    }
+                }
+            }
             let update_par: usize = a.params[idle_eul].group(2).get(1).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle update"))?;
             if a.el_type(update_par) == PAR_TY {
                 let mut pos: usize = 0;
@@ -3415,6 +3436,81 @@ fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &N
                     } else {
                         pos += 1;
                     }
+                }
+            }
+        }
+    }
+    if roam_while_idle {
+        let seq_i: usize = root_seq.ok_or(E::Format("tailpasaran_land_mode: missing lifecycle Sequential"))?;
+        let idle_eul: usize = a.params[seq_i].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle phase"))?;
+        let swim_eul: usize = a.params[seq_i].group(2).get(3).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing circular swim phase"))?;
+        if a.el_type(idle_eul) == EUL_TY && a.el_type(swim_eul) == EUL_TY {
+            let idle_enter: usize = a.params[idle_eul].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle enter"))?;
+            let idle_update: usize = a.params[idle_eul].group(2).get(1).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle update"))?;
+            let swim_enter: usize = a.params[swim_eul].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing swim enter"))?;
+            let swim_update: usize = a.params[swim_eul].group(2).get(1).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing swim update"))?;
+            let phase_init: usize = a.params[swim_enter]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == SET_BB_F32 && a.prop_str(i, "BlackboardKey") == Some("MoveWavePhase"))
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim MoveWavePhase init"))?;
+            let ground_seq: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_type(i) == SEQ_TY)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim ground-follow Sequential"))?;
+            let phase_step: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == SET_BB_F32 && a.prop_str(i, "BlackboardKey") == Some("MoveWavePhase"))
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim MoveWavePhase step"))?;
+            let swim_move: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == MOVE_TO)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim linear velocity"))?;
+            let swim_look: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == LOOK_IK)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim LookIK"))?;
+            let swim_lod: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == FORBID_LOD)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim LOD forbid"))?;
+            let idle_turn: usize = a.add_node(
+                &Spec::node(ANG_VEL, "tailpasaran#idle_turn")
+                    .constant(1, "IsLocal", b_bytes(false))
+                    .constant(4, "AngularVelocity", v3_bytes([0.0, 0.75, 0.0])),
+            )?;
+            let enter_tpl: Plug = a.params[idle_enter].group(2).first().cloned().ok_or(E::Format("tailpasaran_land_mode: idle enter has no plugs"))?;
+            if !a.params[idle_enter].group(2).iter().any(|p| p.a as usize == phase_init) {
+                let end: usize = a.params[idle_enter].group(2).len();
+                a.params[idle_enter].add_plug(2, end, Plug { a: phase_init as u32, b: enter_tpl.b, extra: vec![0; enter_tpl.extra.len()] })?;
+            }
+            let mut pos: usize = 0;
+            while pos < a.params[idle_update].group(2).len() {
+                let target: usize = a.params[idle_update].group(2)[pos].a as usize;
+                let is_wait_offset: bool = a.el_name(target) == BONE_CTRL
+                    && a.find_in(target, 1, "EnableTranslation").and_then(|g| a.input(1, g)).is_some_and(|x| x.val == vec![1, 0, 0, 0]);
+                if is_wait_offset {
+                    a.params[idle_update].remove_plug(2, pos)?;
+                } else {
+                    pos += 1;
+                }
+            }
+            let upd_tpl: Plug = a.params[idle_update].group(2).first().cloned().ok_or(E::Format("tailpasaran_land_mode: idle update has no plugs"))?;
+            for node_i in [ground_seq, phase_step, swim_move, swim_look, swim_lod, idle_turn] {
+                if !a.params[idle_update].group(2).iter().any(|p| p.a as usize == node_i) {
+                    let end: usize = a.params[idle_update].group(2).len();
+                    a.params[idle_update].add_plug(2, end, Plug { a: node_i as u32, b: upd_tpl.b, extra: vec![0; upd_tpl.extra.len()] })?;
                 }
             }
         }
@@ -3459,7 +3555,7 @@ mod tests {
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
         assert_eq!(all.len(), 57);
-        assert_eq!(find("tailpasaran_land_mode").unwrap().params.len(), 4);
+        assert_eq!(find("tailpasaran_land_mode").unwrap().params.len(), 5);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3913,6 +4009,7 @@ mod tests {
                     ("enable_tail_physics".to_string(), J::Bool(false)),
                     ("disable_ground_dive".to_string(), J::Bool(false)),
                     ("vulnerable_while_idle".to_string(), J::Bool(false)),
+                    ("roam_while_idle".to_string(), J::Bool(false)),
                 ],
             }],
         );

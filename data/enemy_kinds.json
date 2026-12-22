@@ -3426,7 +3426,7 @@
     "enters_voids": null,
     "spawns_alone": null,
     "companions": [],
-    "max_per_room": 20,
+    "max_per_room": null,
     "joint_count": 21,
     "drops": "Drop_LowLevelEnemy_03",
     "outputs": [
