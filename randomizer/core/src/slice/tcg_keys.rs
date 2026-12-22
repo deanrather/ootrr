@@ -3398,19 +3398,32 @@ mod tests {
     }
 
     #[test]
-    fn a_build_with_a_bombchu_at_medigoron_keeps_the_pouch_room_question() {
+    fn bug_a_shuffled_medigoron_bypasses_the_pouch_room_question_for_any_item_and_vanilla_keeps_it() {
         let Some(r) = real() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let van: Bf = Bf::parse(&rf.read_zs(SHOP_FILE).unwrap()).unwrap();
         let Kind::Switch { cases: vc, .. } = &van.flows[0].events[crate::ocarina_hold::ROOM.0].kind else { panic!("SimpleShop event 15 is not a switch in the game") };
-        let want: Vec<(u32, u16)> = vc.iter().map(|c| (c.val, c.ev)).collect();
+        let sell: u16 = vc.iter().find(|c| c.val == 0).unwrap().ev;
         let x: Build = make(&r, &medi_only(), "tcg medigoron chu", &[format!("{}={CHU}", crate::flow_extra::MEDIGORON)], "chu");
         assert_eq!(x.seed.placements.get(crate::flow_extra::MEDIGORON).map(|s| s.as_str()), Some(CHU));
         let b: Bf = mod_flow(&r, &x.b, SHOP_FILE);
         let e: &Event = &b.flows[0].events[crate::ocarina_hold::ROOM.0];
         assert_eq!(e.name, crate::ocarina_hold::ROOM.1);
         let Kind::Switch { cases, .. } = &e.kind else { panic!("SimpleShop event 15 is not a switch in the mod") };
-        assert_eq!(cases.iter().map(|c| (c.val, c.ev)).collect::<Vec<(u32, u16)>>(), want);
+        assert_eq!(cases.len(), vc.len());
+        for c in cases {
+            assert_eq!(c.ev, sell, "case {} does not go to the sale", c.val);
+        }
+        let mut off_s: Settings = medi_only();
+        off_s.set(crate::flow_extra::MERCHANTS_SETTING, Value::s("off")).unwrap();
+        let off: Build = make(&r, &off_s, "medigoron unshuffled", &[], "unshuf");
+        assert!(!off.seed.placements.contains_key(crate::flow_extra::MEDIGORON));
+        let shop_path: std::path::PathBuf = off.b.root.join("romfs").join(SHOP_FILE);
+        if shop_path.is_file() {
+            let ob: Bf = mod_flow(&r, &off.b, SHOP_FILE);
+            let Kind::Switch { cases: oc, .. } = &ob.flows[0].events[crate::ocarina_hold::ROOM.0].kind else { panic!() };
+            assert_eq!(oc.iter().map(|c| (c.val, c.ev)).collect::<Vec<(u32, u16)>>(), vc.iter().map(|c| (c.val, c.ev)).collect::<Vec<(u32, u16)>>());
+        }
     }
 
     const FULL_NAME: &str = "Small Key (Treasure Chest Game)";
