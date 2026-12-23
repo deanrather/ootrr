@@ -9,6 +9,7 @@ use crate::error::Res;
 
 const SEQUENCE: u16 = 2;
 const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
+const SET_VERB: &str = "ExecuteBSASetActionVerb";
 const ASC_PREFIX: &str = "Game/BSA/ActionSeqContainer/";
 const ASC_SUFFIX: &str = ".bgyml";
 const DRAW: &str = "QueryGenericGetRandomBool";
@@ -520,13 +521,57 @@ pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
     let has_seq: bool = es.iter().any(|e| {
         e.name.ends_with("_LandBattle.actionseq.root.ainb")
             && Ainb::parse(&e.data).ok().is_some_and(|a| {
-                a.find_els(INVOKE)
-                    .into_iter()
-                    .any(|i| a.in_s32(i, "ActionVerb") == Some(112) && a.in_str(i, "ActionVerbVariation") == Some(""))
+                !plain_verb_els(&a, INVOKE, 112).is_empty() || !plain_verb_els(&a, SET_VERB, 112).is_empty()
             })
     });
     let has_sel: bool = has_matching_selector(es, murmur3_32(b"BasicAttack", 0));
     has_root && (has_seq || has_sel)
+}
+
+fn plain_verb_els(a: &Ainb, node: &str, verb: i32) -> Vec<usize> {
+    a.find_els(node)
+        .into_iter()
+        .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb) && a.in_str(i, "ActionVerbVariation") == Some(""))
+        .collect()
+}
+
+fn sticky_switch(a: &mut Ainb, seed: &str, input: usize, yes: usize, no: usize) -> Res<usize> {
+    let mut sw: Spec = hook::switch(seed, input, yes, no);
+    for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
+        x.2 = flag(true);
+    }
+    a.add_node(&sw)
+}
+
+fn dispatch_at_root(
+    es: &[Entry],
+    n: &Names,
+    st: &mut State,
+    command: &str,
+    variation: &str,
+    specs: &[(String, i32, f32)],
+    chance: i32,
+) -> Result<bool, Fail> {
+    let action_path: String = resolve_graph(es, n, &Graph::ActionRoot)?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&action_path).ok_or(E::Format("Missing action root graph"))?;
+    let cur_root: usize = a.cmd_root(command).ok_or(E::Format("Missing base command root"))?;
+    let mut var_roots: Vec<usize> = Vec::with_capacity(specs.len());
+    for (var_name, _, _) in specs {
+        var_roots.push(a.cmd_root(&format!("{command}:{var_name}")).ok_or(E::Format("Missing variation command root"))?);
+    }
+    let seed: String = format!("{} root dispatch {command}:{variation}", n.enemy);
+    let var_branch: usize = match var_roots.as_slice() {
+        [] => return Ok(false),
+        [one] => *one,
+        [first, second, ..] => {
+            let split_roll: usize = a.add_node(&build_draw(&format!("{seed} split roll"), 50))?;
+            sticky_switch(a, &format!("{seed} split gate"), split_roll, *first, *second)?
+        }
+    };
+    let roll: usize = a.add_node(&build_draw(&format!("{seed} roll"), chance))?;
+    let sel: usize = sticky_switch(a, &format!("{seed} gate"), roll, var_branch, cur_root)?;
+    crate::ainb::graft::set_command(a, command, sel)?;
+    Ok(true)
 }
 
 pub(super) fn patch_dispatch(
@@ -600,6 +645,14 @@ pub(super) fn patch_dispatch(
                 }
             }
             st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
+        } else if !matched_sel {
+            let sets_verb: bool = match st.ainbs.get(&seq_path) {
+                Some((_, a)) => !plain_verb_els(a, SET_VERB, verb_num).is_empty(),
+                None => !plain_verb_els(&Ainb::parse(&find_entry(es, &seq_path)?.data)?, SET_VERB, verb_num).is_empty(),
+            };
+            if sets_verb {
+                return dispatch_at_root(es, n, st, command, variation, specs, chance);
+            }
         }
     }
     Ok(matched_sel || matched_seq)
@@ -1132,6 +1185,55 @@ mod tests {
         assert_eq!(aa.find_els(TRIGGER).len(), 0);
         assert_eq!(aa.find_els(OR).len(), 0);
         assert_eq!(aa.find_els(DAMAGED).len(), 1);
+    }
+
+    #[test]
+    fn feat_skulltula_enhanced_recipe_builds_cleanly() {
+        let Some(mut rf) = romfs() else { return };
+        for enemy in ["Enemy_Skulltula", "Enemy_Skulltula_Truth"] {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
+            assert!(can_feint_pack(&es), "{enemy}");
+            let raw: String = std::fs::read_to_string(
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{enemy}.json")),
+            )
+            .unwrap();
+            let parsed: Recipe = crate::fight::recipe::parse(&raw).unwrap();
+
+            let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&parsed).unwrap();
+            assert!(off.changes.is_empty(), "{enemy}");
+            let plain: Applied = apply_recipe(&es, &off, &mut rf).unwrap();
+            assert!(plain.own.is_empty(), "{enemy} off wrote {:?}", plain.own);
+            assert_eq!(plain.entries.len(), es.len(), "{enemy}");
+            for (x, y) in plain.entries.iter().zip(&es) {
+                assert!(x.name == y.name && x.data == y.data, "{enemy} off changed {}", y.name);
+            }
+
+            let on: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
+            let ap: Applied = apply_recipe(&es, &on, &mut rf).unwrap();
+            for p in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
+                let g: Ainb = Ainb::parse(&find_entry(&ap.entries, p).unwrap().data).unwrap();
+                assert!(audit(&g).is_empty(), "{enemy} {p} audit: {:?}", audit(&g));
+            }
+            assert!(!ap.own.iter().any(|p| p.contains("LandBattle") && p.ends_with(".ainb")), "{enemy} LandBattle must stay vanilla");
+
+            let vanilla: &Entry = es.iter().find(|e| e.name.ends_with(".action.root.ainb")).unwrap();
+            let base: usize = Ainb::parse(&vanilla.data).unwrap().cmd_root("BasicAttack").unwrap();
+            let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+            let a: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+            let root = |v: &str| a.cmd_root(&format!("BasicAttack:{v}")).unwrap_or_else(|| panic!("{enemy} missing BasicAttack:{v}"));
+            let kids = |i: usize| -> Vec<usize> {
+                assert_eq!(a.params[i].plugs.len(), 3, "{enemy} node {i} is not a roll with two branches");
+                a.params[i].plugs[1..].iter().map(|p| p.a as usize).collect()
+            };
+            let drop_gate: Vec<usize> = kids(a.cmd_root("BasicAttack").unwrap());
+            assert_eq!(drop_gate[0], root("WebDrop"), "{enemy}");
+            let spin_gate: Vec<usize> = kids(drop_gate[1]);
+            assert_eq!(spin_gate[0], root("DoubleSpin"), "{enemy}");
+            let coil_gate: Vec<usize> = kids(spin_gate[1]);
+            assert_eq!(kids(coil_gate[0]), [root("CoilFeintShort"), root("CoilFeintLong")], "{enemy}");
+            assert_eq!(coil_gate[1], base, "{enemy}");
+            assert_eq!(a.find_els(DRAW).len(), 4, "{enemy}");
+        }
     }
 
     #[test]

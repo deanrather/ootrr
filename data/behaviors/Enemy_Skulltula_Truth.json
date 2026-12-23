@@ -1,0 +1,64 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Skulltula_Truth",
+  "base": "Enemy_Skulltula_Truth",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "coil_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "CoilFeint",
+        "chance": 50,
+        "at": 10,
+        "hold": 26,
+        "hold_long": 50,
+        "mode": "sway",
+        "react_as": "Damage_Sway_Top",
+        "react_frames": 40,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_spin",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleSpin",
+        "chance": 35,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 8,
+        "cut": 95,
+        "recovery": 54,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "web_drop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "WebDrop",
+        "chance": 35,
+        "steps": ["StandUp", "GetOff", "BasicAttack"],
+        "gap": 4,
+        "cut": 45,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}
