@@ -25,6 +25,7 @@ const PLAYING: &str = "QueryASIsPlayingSame";
 const NOT: &str = "QueryInvertBool";
 const ON_FINISH: i32 = 2;
 const FIRST_CHILD: i32 = 1;
+const CHILD_PLUGS: usize = 2;
 const MAIN_SLOT: i32 = 0;
 const HOLD_RATE: f32 = 0.0;
 const SWAY_RATE: f32 = 0.5;
@@ -69,6 +70,10 @@ fn verb_id(command: &str) -> Option<i32> {
     match command {
         "BasicAttack" => Some(112),
         "DodgeAttack" => Some(118),
+        "Run" => Some(1),
+        "Walk" => Some(4),
+        "PreparatoryOperation01" => Some(109),
+        "Turn" => Some(22),
         _ => None,
     }
 }
@@ -269,14 +274,34 @@ fn input_closure(a: &Ainb, root: usize) -> Vec<usize> {
                 }
             }
         }
-        for p in &a.params[cur].plugs {
-            let dst: usize = p.a as usize;
-            if dst < a.els.len() && !out.contains(&dst) {
-                out.push(dst);
+        for k in 0..a.params[cur].pl.len() {
+            for p in a.params[cur].group(k) {
+                let dst: usize = p.a as usize;
+                if dst < a.els.len() && !out.contains(&dst) && (k == CHILD_PLUGS || !reads_from(a, dst, cur)) {
+                    out.push(dst);
+                }
             }
         }
     }
     out
+}
+
+fn reads_from(a: &Ainb, i: usize, src: usize) -> bool {
+    (0..6).any(|k| a.input_ids(i, k).into_iter().any(|g| a.input(k, g).is_some_and(|x| i32::from(x.src) == src as i32)))
+}
+
+fn trim_plugs(a: &Ainb, ids: &[usize]) -> Res<Ainb> {
+    let mut out: Ainb = a.clone();
+    for &i in ids {
+        for k in 0..out.params[i].pl.len() {
+            for j in (0..out.params[i].group(k).len()).rev() {
+                if !ids.contains(&(out.params[i].group(k)[j].a as usize)) {
+                    out.params[i].remove_plug(k, j)?;
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn is_matching_action(item: &Nd, verb_hash: u32) -> bool {
@@ -571,11 +596,12 @@ pub(super) fn patch_dispatch(
                     let (parent, plug_idx): (usize, usize) = a.parent_of(orig_inv)?;
                     let seed: String = format!("{} dispatch {command}:{variation} {idx}", n.enemy);
                     let ids: Vec<usize> = input_closure(&snap, orig_inv);
+                    let lone: Ainb = trim_plugs(&snap, &ids)?;
                     let mut invs: Vec<usize> = Vec::with_capacity(specs.len());
                     for (var_idx, (var_name, _, _)) in specs.iter().enumerate() {
-                        let copied: Vec<usize> = graft(a, &snap, &ids, &format!("{seed} invoke {var_idx}"))?;
+                        let copied: Vec<usize> = graft(a, &lone, &ids, &format!("{seed} invoke {var_idx}"))?;
                         let feint_inv: usize = copied[0];
-                        a.force_str(feint_inv, "ActionVerbVariation", var_name)?;
+                        a.force_str_const(feint_inv, "ActionVerbVariation", var_name)?;
                         invs.push(feint_inv);
                     }
                     let feint_branch: usize = if invs.len() == 1 {
@@ -659,7 +685,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, valu
     for (var_name, _, _) in &specs {
         let full_cmd: String = format!("{command}:{var_name}");
         if !valid_command_name(&full_cmd) {
-            return Err(refuse(format!("Feint command name {full_cmd:?} must be 1 to 32 printable ASCII chars")).into());
+            return Err(refuse(format!("Feint command name {full_cmd:?} must be 1 to 40 printable ASCII chars")).into());
         }
     }
     let react: Option<(&str, i32, &str)> = if react_as.is_empty() {
@@ -698,7 +724,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, valu
 mod tests {
     use super::*;
     use crate::ainb::audit;
-    use crate::fight::apply::{apply as apply_recipe, Applied};
+    use crate::fight::apply::{ain_ref_opt, apply as apply_recipe, refd, Applied};
     use crate::fight::recipe::{Change, Recipe};
 
     fn romfs() -> Option<Romfs> {
@@ -916,7 +942,7 @@ mod tests {
     fn feat_two_move_feint_refuses_bad_variation_and_out_of_range_params() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_IronKnuckle_White")).unwrap()).unwrap();
-        let long_var: String = "F".repeat(25);
+        let long_var: String = "F".repeat(29);
         for bad in [
             vec![("chance", J::Int(101))],
             vec![("hold", J::Int(0))],
@@ -1219,6 +1245,110 @@ mod tests {
                 });
                 assert_eq!(has_armor_cond, is_rage, "HasArmor condition mismatch in {}", avcs_e.name);
             }
+        }
+    }
+
+    fn shipped(name: &str) -> Recipe {
+        let p: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{name}.json"));
+        crate::fight::recipe::parse(&std::fs::read_to_string(p).unwrap()).unwrap()
+    }
+
+    fn battle_chain(es: &[Entry], actor: &str) -> (String, String, String) {
+        let bsa: String = refd(es, &pk::actor_file(actor), "Components/BSARef").unwrap();
+        let sched: String = refd(es, &bsa, "SchedulerParamPath").unwrap();
+        let sy: By = By::parse(&find_entry(es, &sched).unwrap().data).unwrap();
+        let want: i64 = i64::from(murmur3_32(b"LandBattle", 0));
+        let verb: &Nd = sy.root.get("BrainVerbs").and_then(Nd::as_arr).unwrap().iter().find(|v| pk::verb_id(v) == Some(want)).unwrap();
+        let asc: String = verb.get("ActionSeqContainer").and_then(Nd::as_str).and_then(resolve_ref).unwrap();
+        let ay: By = By::parse(&find_entry(es, &asc).unwrap().data).unwrap();
+        let ains: Vec<&str> = ay.root.get("ActionSeqs").and_then(Nd::as_arr).unwrap().iter().map(|s| s.get("AinPath").and_then(Nd::as_str).unwrap()).collect();
+        assert_eq!(ains.len(), 3, "{actor}");
+        assert!(ains[0].ends_with("_Discover.actionseq.root.ain"), "{actor}: {}", ains[0]);
+        assert!(ains[1].ends_with("/Enemy_Tektite_Red_FirstJump.actionseq.root.ain"), "{actor}: {}", ains[1]);
+        let graph: String = format!("AI/{}b", ains[2].rsplit('/').next().unwrap());
+        let root: String = ain_ref_opt(es, &bsa, "ActionSlotMainAin").unwrap();
+        (root, asc, graph)
+    }
+
+    fn assert_enhanced_tektite(ap: &Applied, actor: &str) -> [String; 3] {
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{actor} {}: {:?}", e.name, audit(&a));
+        }
+        let (root, asc, graph): (String, String, String) = battle_chain(&ap.entries, actor);
+        for p in [&root, &asc, &graph] {
+            assert!(ap.own.contains(p), "{actor} still uses the shared {p}");
+        }
+        let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, &root).unwrap().data).unwrap();
+        for cmd in ["PreparatoryOperation01:FeintShort", "PreparatoryOperation01:FeintLong", "Run:Double", "Run:HopLunge", "Walk:DoubleHop"] {
+            assert!(aa.cmd_root(cmd).is_some(), "{actor} missing {cmd}");
+        }
+        let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, &graph).unwrap().data).unwrap();
+        for (verb, var, want) in [
+            (109, "", 1),
+            (109, "FeintShort", 1),
+            (109, "FeintLong", 1),
+            (1, "", 1),
+            (1, "Double", 1),
+            (1, "HopLunge", 1),
+            (4, "", 3),
+            (4, "DoubleHop", 3),
+            (22, "", 1),
+        ] {
+            assert_eq!(sa.find_els("SelectorGameBalanceAttackPermission").len(), 1, "{actor} copied the attack branch");
+            let hits: Vec<usize> = sa
+                .find_els(INVOKE)
+                .into_iter()
+                .filter(|&i| sa.in_s32(i, "ActionVerb") == Some(verb) && sa.in_str(i, "ActionVerbVariation") == Some(var))
+                .collect();
+            assert_eq!(hits.len(), want, "{actor} verb {verb} variation {var:?}");
+            for i in hits {
+                assert!(sa.parent_of(i).is_ok(), "{actor} verb {verb} variation {var:?} is unreachable");
+                if !var.is_empty() {
+                    let g: usize = sa.find_in(i, 3, "ActionVerbVariation").unwrap();
+                    assert_eq!(sa.input(3, g).unwrap().flags, crate::ainb::build::CONST, "{actor} {var}");
+                }
+            }
+        }
+        [root, asc, graph]
+    }
+
+    #[test]
+    fn feat_tektite_enhanced_moves_dispatch_from_private_files_on_every_tektite() {
+        let Some(mut rf) = romfs() else { return };
+        let mut seen: BS<String> = BS::new();
+        for (actor, base) in [
+            ("Enemy_Tektite_Red", "Enemy_Tektite_Red"),
+            ("Enemy_Tektite_Blue", "Enemy_Tektite_Blue"),
+            ("Enemy_C_TektiteRed", "Enemy_Tektite_Red"),
+            ("Enemy_C_TektiteBlue", "Enemy_Tektite_Blue"),
+            ("Enemy_C_TitanTektite", "Enemy_Tektite_Red"),
+        ] {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
+            let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&shipped(actor)).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap_or_else(|e| panic!("{actor}: {e}"));
+            for p in assert_enhanced_tektite(&ap, actor) {
+                assert_eq!(actor == base, p.contains("_Ootrr"), "{actor}: {p}");
+                assert!(seen.insert(p.clone()), "{actor} shares {p}");
+            }
+            for b in es.iter().filter(|b| b.name != pk::actor_file(actor)) {
+                assert_eq!(find_entry(&ap.entries, &b.name).unwrap().data, b.data, "{actor} changed {}", b.name);
+            }
+        }
+        assert_eq!(seen.len(), 15);
+    }
+
+    #[test]
+    fn feat_tektite_without_enhanced_adds_friendly_fire_and_no_variations() {
+        let Some(mut rf) = romfs() else { return };
+        for actor in ["Enemy_Tektite_Red", "Enemy_Tektite_Blue"] {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(actor)).unwrap()).unwrap();
+            let r: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&shipped(actor)).unwrap();
+            assert_eq!(r.changes.len(), 1, "{actor}");
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap_or_else(|e| panic!("{actor}: {e}"));
+            assert!(!ap.own.is_empty(), "{actor} friendly fire wrote nothing");
+            assert!(ap.own.iter().all(|p| !p.ends_with(".ainb")), "{actor}: {:?}", ap.own);
+            assert_eq!(battle_chain(&ap.entries, actor), battle_chain(&es, actor));
         }
     }
 }

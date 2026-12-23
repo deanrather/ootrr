@@ -137,7 +137,7 @@ const ROOT_AT: usize = 0x14;
 const CMD: usize = 0x18;
 const ENTRY_AT: usize = 6;
 const ENTRY: u8 = 4;
-const MAX_CMD_LEN: usize = 32;
+const MAX_CMD_LEN: usize = 40;
 
 pub fn valid_command_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_CMD_LEN && name.bytes().all(|b| (0x20..=0x7e).contains(&b))
@@ -256,8 +256,8 @@ mod tests {
     #[test]
     fn feat_add_command_refuses_invalid_names_and_bad_targets() {
         let mut a: Ainb = super::super::tests::synth();
-        let too_long: String = "A".repeat(33);
-        let exact_max: String = "B".repeat(32);
+        let too_long: String = "A".repeat(41);
+        let exact_max: String = "B".repeat(40);
         assert!(add_command(&mut a, "", 1, "s").is_err());
         assert!(add_command(&mut a, &too_long, 1, "s").is_err());
         assert!(add_command(&mut a, "Bad\x1fName", 1, "s").is_err());
