@@ -1180,8 +1180,8 @@ mod tests {
     fn feat_wolfos_recipes_privatize_the_global_fight_graph_and_compose_three_moves() {
         let Some(mut rf) = romfs() else { return };
         for (enemy, variations) in [
-            ("Enemy_Wolfos", ["FeintShort", "FeintLong", "Disengage", "Ambush"]),
-            ("Enemy_Wolfos_White", ["FeintShort", "FeintLong", "Ambush", "Double"]),
+            ("Enemy_Wolfos", ["FeintShort", "FeintLong", "Disengage", "BackstepLunge"]),
+            ("Enemy_Wolfos_White", ["FeintShort", "FeintLong", "BackstepLunge", "Double"]),
         ] {
             let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
             assert!(!es.iter().any(|e| e.name.ends_with("LandBattle.actionseq.root.ainb")), "{enemy}");

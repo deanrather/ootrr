@@ -121,6 +121,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "rush_from", title: "Rush from frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames into each non-last step before speeding up." },
         ParamDef { key: "rush_rate", title: "Rush rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.2 to 4.0 playback rate applied after Rush from on each non-last step." },
         ParamDef { key: "cut", title: "Step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cut each non-last step short." },
+        ParamDef { key: "cut_last", title: "Last step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cap the last step." },
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<trigger>:<variation>) so the vanilla attack stays in the move pool." },
         ParamDef { key: "chance", title: "Variation chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(100), tried: Tried::No, choices: &[], note: "0 to 100 chance to pick the variation when Variation name is set." },
         ParamDef { key: "weight_mult", title: "Conditional weight multiplier", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.1 to 5.0 multiplier on the cloned selector weight when Require blackboard bool is set." },
@@ -176,11 +177,12 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     let rush_rate: f32 = read_f32_or(values, "rush_rate", 1.0);
     let weight_mult: f32 = read_f32_or(values, "weight_mult", 1.0);
     let cut: i32 = read_s32_or(values, "cut", 0);
+    let cut_last: i32 = read_s32_or(values, "cut_last", 0);
     if !(0..=30).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
         return Err(refuse("Use 0 to 30 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
     }
-    if !(0..=300).contains(&rush_from) || !(0..=300).contains(&cut) || !(0.2..=4.0).contains(&rush_rate) || !(0.1..=5.0).contains(&weight_mult) {
-        return Err(refuse("Use 0 to 300 for rush_from and cut, 0.2 to 4.0 for rush_rate, and 0.1 to 5.0 for weight_mult".into()));
+    if !(0..=300).contains(&rush_from) || !(0..=300).contains(&cut) || !(0..=300).contains(&cut_last) || !(0.2..=4.0).contains(&rush_rate) || !(0.1..=5.0).contains(&weight_mult) {
+        return Err(refuse("Use 0 to 300 for rush_from, cut, and cut_last, 0.2 to 4.0 for rush_rate, and 0.1 to 5.0 for weight_mult".into()));
     }
     if cut > 0 && rush_from > 0 && rush_from >= cut {
         return Err(refuse("rush_from must be less than cut".into()));
@@ -250,6 +252,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let rush_from: i32 = param_s32(&CARD, values, "rush_from", at)?;
     let rush_rate: f32 = param_f32(&CARD, values, "rush_rate", at)?;
     let cut: i32 = param_s32(&CARD, values, "cut", at)?;
+    let cut_last: i32 = param_s32(&CARD, values, "cut_last", at)?;
     let variation: String = param_str(&CARD, values, "variation", at)?;
     let chance: i32 = param_s32(&CARD, values, "chance", at)?;
     let weight_mult: f32 = param_f32(&CARD, values, "weight_mult", at)?;
@@ -308,6 +311,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
                 kids.push(rush_seq);
             }
             steps.push(a.add_node(&super::feints::timed(&format!("{label} step {i} timed"), &kids))?);
+        } else if i == last_idx && cut_last > 0 {
+            let cap: usize = a.add_node(&super::feints::counter(&format!("{label} last cut"), cut_last as f32))?;
+            steps.push(a.add_node(&super::feints::timed(&format!("{label} last timed"), &[cap, step_root]))?);
         } else {
             steps.push(step_root);
         }

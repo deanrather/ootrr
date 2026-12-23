@@ -28,24 +28,27 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Disengage",
-        "chance": 30,
+        "chance": 35,
         "steps": ["BasicAttack", "BackFlip"],
-        "gap": 4,
+        "cut": 150,
+        "gap": 0,
         "recovery": 28,
         "recover_as": "Wait"
       }
     },
     {
       "op": "behavior",
-      "id": "flank_ambush",
+      "id": "backstep_lunge",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
-        "variation": "Ambush",
-        "chance": 40,
-        "steps": ["Jump:ToBehind", "Turn:Quick", "BasicAttack"],
+        "variation": "BackstepLunge",
+        "chance": 45,
+        "steps": ["BackStep", "BasicAttack"],
+        "cut": 42,
+        "cut_last": 180,
         "gap": 0,
-        "recovery": 36,
+        "recovery": 32,
         "recover_as": "Wait"
       }
     }
