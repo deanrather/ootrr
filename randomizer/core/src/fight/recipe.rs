@@ -8,6 +8,7 @@ use crate::json::Json as J;
 
 pub use check::{check, class_of, label_of, resolve};
 pub use parse::parse;
+pub(crate) use parse::{is_value, is_word, parse_change};
 pub use refusal::{Kind, Refusal};
 
 pub const FORMAT: u32 = 1;
@@ -138,6 +139,27 @@ fn uses_v2(r: &Recipe) -> bool {
         Change::Data { file, .. } => !crate::fight::apply::FILES.contains(&file.as_str()),
         Change::Code { .. } => false,
     })
+}
+
+pub fn validate_multiplayer(r: &Recipe, schema_text: &str) -> Result<(), Vec<String>> {
+    if r.multiplayer.is_empty() {
+        return Ok(());
+    }
+    let schema: J = match crate::json::parse(schema_text) {
+        Ok(v) => v,
+        Err(e) => return Err(vec![format!("multiplayer schema json: {e}")]),
+    };
+    let mut errs: Vec<String> = Vec::new();
+    if schema.get("type").and_then(J::as_str) == Some("array") {
+        errs = crate::fight::cards::schema::validate(&J::Arr(r.multiplayer.clone()), &schema);
+    } else {
+        for (i, item) in r.multiplayer.iter().enumerate() {
+            for e in crate::fight::cards::schema::validate(item, &schema) {
+                errs.push(format!("multiplayer[{i}]{e}"));
+            }
+        }
+    }
+    if errs.is_empty() { Ok(()) } else { Err(errs) }
 }
 
 pub fn write(r: &Recipe) -> String {
@@ -941,5 +963,47 @@ mod tests {
         assert!(matches!(&resolved.changes[0], Change::Add { id, .. } if id == "a1"));
         assert!(matches!(&resolved.changes[7], Change::ActionRoot { row, .. } if row == "Run"));
         assert!(matches!(&resolved.changes[8], Change::Blackboard { key, .. } if key == "MpFlag"));
+    }
+
+    #[test]
+    fn feat_string_list_values_parse_write_round_trip_and_reject_mixed_arrays() {
+        let ok: &str = r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [{"op": "behavior", "id": "c1", "card": "attack_chain", "values": {"trigger": "BasicAttack", "steps": ["BasicAttack", "LargeAttack"], "gap": 6, "recovery": 36}}]}"#;
+        let r: Recipe = parse(ok).unwrap();
+        check(&r).unwrap();
+        let w: String = write(&r);
+        assert_eq!(parse(&w).unwrap(), r);
+        let mixed: &str = r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [{"op": "behavior", "id": "c1", "card": "attack_chain", "values": {"steps": ["BasicAttack", 2]}}]}"#;
+        assert_eq!(parse(mixed).unwrap_err().kind, Kind::Shape);
+    }
+
+    #[test]
+    fn feat_validate_multiplayer_against_optional_schema() {
+        let schema: &str = r#"{
+            "type": "object",
+            "required": ["op", "id", "card"],
+            "properties": {
+                "op": { "enum": ["behavior", "override", "disable"] },
+                "id": { "type": "string", "minLength": 1 },
+                "card": { "enum": ["attack_chain", "gamedata_int_gte"] },
+                "values": { "type": "object" }
+            },
+            "additionalProperties": false
+        }"#;
+        let ok_rec: Recipe = parse(concat!(
+            r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [],"#,
+            r#""multiplayer": [{"op": "behavior", "id": "mp_gate", "card": "gamedata_int_gte", "values": {"flag": "Squadala_FightPlayerCount", "value": 2}}]}"#
+        ))
+        .unwrap();
+        assert!(validate_multiplayer(&ok_rec, schema).is_ok());
+        let bad_rec: Recipe = parse(concat!(
+            r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [],"#,
+            r#""multiplayer": [{"op": "behavior", "id": "mp_elem", "card": "attack_element", "values": {"element": "fire"}}]}"#
+        ))
+        .unwrap();
+        let errs: Vec<String> = validate_multiplayer(&bad_rec, schema).unwrap_err();
+        assert!(!errs.is_empty());
+        assert!(errs[0].contains("multiplayer[0]"), "{errs:?}");
+        let empty_rec: Recipe = parse(r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": []}"#).unwrap();
+        assert!(validate_multiplayer(&empty_rec, schema).is_ok());
     }
 }

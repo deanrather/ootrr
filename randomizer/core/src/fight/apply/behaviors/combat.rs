@@ -8,11 +8,12 @@ use crate::ainb::{Ainb, Input, Plug};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
 use crate::custom_enemies::pack as pk;
-use crate::difficulty::hook::SWITCH;
+use crate::difficulty::enhance_enemies as ee;
+use crate::difficulty::hook::{self, flag, SWITCH};
 use crate::error::{Error as E, Res};
-use crate::fight::apply::{refd_opt, resolve_ref, ATTACK_PARAM, DEATH_PARAM, Fail, Names, Note, State, SHOOTER_PARAM};
+use crate::fight::apply::{refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DEATH_PARAM, Fail, Names, Note, State, SHOOTER_PARAM};
 use crate::fight::cards::{Tried, Type, Unit};
-use crate::fight::recipe::{Kind, Refusal};
+use crate::fight::recipe::{Graph, Kind, Refusal};
 use crate::json::Json as J;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
@@ -102,6 +103,25 @@ pub const ATTACH_SHOOTER_PROJECTILE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "radius_scale", title: "Radius Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "Overrides BeamRadiusScale when present." },
     ParamDef { key: "power_rate", title: "Power Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "Overrides BeamPowerRate when present." },
     ParamDef { key: "damage", title: "Damage", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "Overrides BeamosBeamDamage when present." },
+];
+
+pub const SHOOTER_MOVE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "donor_actor", title: "Shooter Donor Actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_Beamos"), tried: Tried::No, choices: &[], note: "Actor whose ShooterParam component is copied onto this enemy." },
+    ParamDef { key: "donor_projectile", title: "Donor Projectile Actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BeamosBeam"), tried: Tried::No, choices: &[], note: "Vanilla projectile actor pack cloned for this enemy." },
+    ParamDef { key: "projectile_name", title: "Projectile Name Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to derive a unique projectile name from the enemy id." },
+    ParamDef { key: "range", title: "Projectile Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::No, choices: &[], note: "" },
+    ParamDef { key: "radius_scale", title: "Radius Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "" },
+    ParamDef { key: "power_rate", title: "Power Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "" },
+    ParamDef { key: "damage", title: "Damage", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::No, choices: &[], note: "" },
+];
+
+pub const GAMEDATA_INT_GTE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "flag", title: "GameDataInt Flag", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(ee::FIGHT_PLAYER_COUNT_FLAG), tried: Tried::No, choices: &[], note: "GameDataInt flag name to read." },
+    ParamDef { key: "value", title: "Minimum Value", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::No, choices: &[], note: "Branch true when flag >= value." },
+    ParamDef { key: "command", title: "ActionRoot Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BasicAttack"), tried: Tried::No, choices: &[], note: "ActionRoot command entry to gate." },
+    ParamDef { key: "when_true", title: "Command When True", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ActionRoot command when flag >= value (empty keeps command)." },
+    ParamDef { key: "when_false", title: "Command When False", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "Optional ActionRoot command when flag < value (empty keeps command)." },
+    ParamDef { key: "default", title: "Flag Default", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(ee::FIGHT_PLAYER_COUNT_DEFAULT), tried: Tried::No, choices: &[], note: "Default value registered in GameDataList when this flag is emitted." },
 ];
 const GERUDO_IDLE: &str = "ExecuteGenericDummyAction";
 const GERUDO_EVENTS: &str = "EventStartParameters";
@@ -1063,37 +1083,35 @@ fn check_actor_token(def: &BehaviorCardDef, at: usize, name: &str, val: &str) ->
     Ok(())
 }
 
-pub(super) fn apply_attach_shooter_projectile(
+fn attach_shooter_pack(
     def: &BehaviorCardDef,
     rf: &mut Romfs,
     n: &Names,
     st: &mut State,
     at: usize,
-    values: &[(String, J)],
+    donor_actor: &str,
+    donor_projectile: &str,
+    projectile_name: &str,
+    range: f32,
+    radius_scale: f32,
+    power_rate: f32,
+    damage: i32,
 ) -> Result<(), Fail> {
-    let donor_actor: String = param_str(def, values, "donor_actor", at)?;
-    let donor_projectile: String = param_str(def, values, "donor_projectile", at)?;
-    let projectile_name: String = param_str(def, values, "projectile_name", at)?;
-    let range: f32 = param_f32(def, values, "range", at)?;
-    let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
-    let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
-    let damage: i32 = param_s32(def, values, "damage", at)?;
-
-    check_actor_token(def, at, "donor_actor", &donor_actor)?;
-    check_actor_token(def, at, "donor_projectile", &donor_projectile)?;
-    check_actor_token(def, at, "projectile_name", &projectile_name)?;
+    check_actor_token(def, at, "donor_actor", donor_actor)?;
+    check_actor_token(def, at, "donor_projectile", donor_projectile)?;
+    check_actor_token(def, at, "projectile_name", projectile_name)?;
     for (nm, v) in [("range", range), ("radius_scale", radius_scale), ("power_rate", power_rate)] {
         if !v.is_finite() || v <= 0.0 {
-            return Err(Refusal::new(Kind::BadValue, format!("attach_shooter_projectile: {nm} must be positive and finite")).at_change(at).at_card(def.id).into());
+            return Err(Refusal::new(Kind::BadValue, format!("{}: {nm} must be positive and finite", def.id)).at_change(at).at_card(def.id).into());
         }
     }
     if damage < 0 {
-        return Err(Refusal::new(Kind::BadValue, "attach_shooter_projectile: damage must be non-negative".to_string()).at_change(at).at_card(def.id).into());
+        return Err(Refusal::new(Kind::BadValue, format!("{}: damage must be non-negative", def.id)).at_change(at).at_card(def.id).into());
     }
 
-    let proj_base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&donor_projectile))?)?;
+    let proj_base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(donor_projectile))?)?;
     let mut proj_new: Vec<Entry> = proj_base.clone();
-    let proj_actor_path: String = pk::actor_file(&donor_projectile);
+    let proj_actor_path: String = pk::actor_file(donor_projectile);
     let mut proj_refs: Vec<(&str, String)> = Vec::new();
     if let Some(bb_info_old) = refd_opt(&proj_base, &proj_actor_path, "Components/BlackboardRef") {
         let mut info_by: By = By::parse(&find_entry(&proj_base, &bb_info_old)?.data)?;
@@ -1135,13 +1153,13 @@ pub(super) fn apply_attach_shooter_projectile(
         proj_new.push(Entry { name: bb_info_new.clone(), data: info_by.write()? });
         proj_refs.push(("BlackboardRef", format!("?{bb_info_new}")));
     }
-    let proj_ap: Vec<u8> = pk::actor_param_with(&donor_projectile, &proj_refs)?;
-    proj_new.push(Entry { name: pk::actor_file(&projectile_name), data: proj_ap });
-    st.add_extra_pack(projectile_name.clone(), Some(donor_projectile.clone()), proj_base, proj_new);
+    let proj_ap: Vec<u8> = pk::actor_param_with(donor_projectile, &proj_refs)?;
+    proj_new.push(Entry { name: pk::actor_file(projectile_name), data: proj_ap });
+    st.add_extra_pack(projectile_name.to_string(), Some(donor_projectile.to_string()), proj_base, proj_new);
 
-    let donor_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&donor_actor))?)?;
-    let shooter_src: String = refd_opt(&donor_es, &pk::actor_file(&donor_actor), "Components/ShooterRef")
-        .ok_or_else(|| E::Msg(format!("attach_shooter_projectile: {donor_actor} has no ShooterRef")))?;
+    let donor_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(donor_actor))?)?;
+    let shooter_src: String = refd_opt(&donor_es, &pk::actor_file(donor_actor), "Components/ShooterRef")
+        .ok_or_else(|| E::Msg(format!("{}: {donor_actor} has no ShooterRef", def.id)))?;
     let shooter_entry: &Entry = find_entry(&donor_es, &shooter_src)?;
     let mut shooter_by: By = By::parse(&shooter_entry.data)?;
     let settings: &mut Vec<Nd> = shooter_by
@@ -1150,12 +1168,109 @@ pub(super) fn apply_attach_shooter_projectile(
         .and_then(Nd::as_arr_mut)
         .ok_or(E::Format("attach_shooter_projectile: ShooterParam has no ShootableActorSettings"))?;
     let first: &mut Nd = settings.first_mut().ok_or(E::Format("attach_shooter_projectile: ShootableActorSettings is empty"))?;
-    first.set("Actor", Nd::Str(pk::work(&pk::actor_file(&projectile_name))));
+    first.set("Actor", Nd::Str(pk::work(&pk::actor_file(projectile_name))));
     let shooter_new: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
     st.add_peer(shooter_src.clone(), shooter_entry.data.len());
     st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
     st.set_actor_ref("ShooterRef", &shooter_new);
     Ok(())
+}
+
+pub(super) fn apply_attach_shooter_projectile(
+    def: &BehaviorCardDef,
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let donor_actor: String = param_str(def, values, "donor_actor", at)?;
+    let donor_projectile: String = param_str(def, values, "donor_projectile", at)?;
+    let projectile_name: String = param_str(def, values, "projectile_name", at)?;
+    let range: f32 = param_f32(def, values, "range", at)?;
+    let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
+    let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
+    let damage: i32 = param_s32(def, values, "damage", at)?;
+    attach_shooter_pack(def, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage)
+}
+
+pub(super) fn derived_projectile_name(donor_projectile: &str, enemy: &str, override_name: &str) -> String {
+    if !override_name.is_empty() {
+        return override_name.to_string();
+    }
+    format!("{donor_projectile}_{enemy}")
+}
+
+pub(super) fn apply_shooter_move(
+    def: &BehaviorCardDef,
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let donor_actor: String = param_str(def, values, "donor_actor", at)?;
+    let donor_projectile: String = param_str(def, values, "donor_projectile", at)?;
+    let raw_name: String = param_str(def, values, "projectile_name", at)?;
+    let projectile_name: String = derived_projectile_name(&donor_projectile, &n.enemy, &raw_name);
+    let range: f32 = param_f32(def, values, "range", at)?;
+    let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
+    let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
+    let damage: i32 = param_s32(def, values, "damage", at)?;
+    attach_shooter_pack(def, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage)
+}
+
+pub fn gate_int_gte(a: &mut Ainb, seed: &str, flag_name: &str, threshold: i32, yes: usize, no: usize) -> Res<usize> {
+    let val: usize = ee::get_int(a, &format!("{seed} val"), flag_name)?;
+    let cmp_seed: String = format!("{seed} gte");
+    let le: Spec = Spec::query(ee::LE_S32, &cmp_seed)
+        .constant(0, "S32", threshold.to_le_bytes().to_vec())
+        .linked(0, "S32Base", val, 0)
+        .out(1, "Result");
+    let cond: usize = ee::add_linked_int(a, &le)?;
+    let sw_seed: String = format!("{seed} gate");
+    let mut sw: Spec = hook::switch(&sw_seed, cond, yes, no);
+    for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
+        x.2 = flag(true);
+    }
+    a.add_node(&sw)
+}
+
+pub(super) fn apply_gamedata_int_gte(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(def.id);
+    let flag_name: String = param_str(def, values, "flag", at)?;
+    let threshold: i32 = param_s32(def, values, "value", at)?;
+    let command: String = param_str(def, values, "command", at)?;
+    let when_true: String = param_str(def, values, "when_true", at)?;
+    let when_false: String = param_str(def, values, "when_false", at)?;
+    if flag_name.is_empty() {
+        return Err(refuse("gamedata_int_gte: flag must not be empty".into()).into());
+    }
+    if command.is_empty() {
+        return Err(refuse("gamedata_int_gte: command must not be empty".into()).into());
+    }
+    if when_true.is_empty() && when_false.is_empty() {
+        return Err(refuse("gamedata_int_gte: set when_true or when_false".into()).into());
+    }
+    let path: String = resolve_graph(base_pack, n, &Graph::ActionRoot)?;
+    let original: Ainb = Ainb::parse(&find_entry(base_pack, &path)?.data)?;
+    let dst: String = st.ensure_ainb(base_pack, n, &path)?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("gamedata_int_gte: ActionRoot missing"))?;
+    let lookup = |cmd: &str| original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)));
+    let base_root: usize = lookup(&command)?;
+    let yes_root: usize = if when_true.is_empty() { base_root } else { lookup(&when_true)? };
+    let no_root: usize = if when_false.is_empty() { base_root } else { lookup(&when_false)? };
+    let seed: String = format!("gd_gte:{}:{flag_name}:{command}", n.enemy);
+    let gate: usize = gate_int_gte(a, &seed, &flag_name, threshold, yes_root, no_root)?;
+    crate::ainb::graft::set_command(a, &command, gate)?;
+    st.repoint_ainb(base_pack, n, &path, &dst, &mut BS::new())
 }
 
 pub(super) fn apply_can_hurt_other_enemies(
@@ -1333,4 +1448,35 @@ pub(super) fn apply_attack_element(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ainb::audit;
+    use crate::ainb::tests::synth;
+
+    #[test]
+    fn feat_gamedata_int_gte_audits_clean_and_round_trips() {
+        let mut a: Ainb = synth();
+        let gate: usize = gate_int_gte(&mut a, "test gd gate", ee::FIGHT_PLAYER_COUNT_FLAG, 2, 0, 0).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        assert_eq!(a.el_type(gate), SWITCH);
+        assert_eq!(a.find_els(ee::GET_INT).len(), 1);
+        assert_eq!(a.find_els(ee::LE_S32).len(), 1);
+        let bytes: Vec<u8> = a.write().unwrap();
+        let back: Ainb = Ainb::parse(&bytes).unwrap();
+        assert_eq!(back.write().unwrap(), bytes);
+        assert!(audit(&back).is_empty(), "{:?}", audit(&back));
+    }
+
+    #[test]
+    fn feat_shooter_move_derives_enemy_scoped_projectile_name() {
+        let a: String = derived_projectile_name("BeamosBeam", "Enemy_IronKnuckle_White_Ootrr", "");
+        let b: String = derived_projectile_name("BeamosBeam", "Enemy_Moblin_Club_Ootrr", "");
+        assert_eq!(a, "BeamosBeam_Enemy_IronKnuckle_White_Ootrr");
+        assert_eq!(b, "BeamosBeam_Enemy_Moblin_Club_Ootrr");
+        assert_ne!(a, b);
+        assert_eq!(derived_projectile_name("BeamosBeam", "Enemy_A", "CustomBeam"), "CustomBeam");
+    }
 }

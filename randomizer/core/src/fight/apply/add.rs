@@ -110,7 +110,7 @@ fn kind_of(t: Type) -> usize {
         Type::S32 => 0,
         Type::Bool => 1,
         Type::F32 => 2,
-        Type::Str => STR,
+        Type::Str | Type::StrList => STR,
     }
 }
 

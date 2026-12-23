@@ -793,6 +793,7 @@ fn type_name(t: Type) -> &'static str {
         Type::Bool => "bool",
         Type::F32 => "f32",
         Type::Str => "str",
+        Type::StrList => "str_list",
     }
 }
 

@@ -235,6 +235,10 @@ fn tag(r: Refusal, ix: Option<usize>) -> Refusal {
     }
 }
 
+pub(crate) fn is_word(s: &str) -> bool {
+    word_ok(s, "")
+}
+
 fn word_ok(s: &str, extra: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || extra.contains(c))
 }
@@ -282,11 +286,23 @@ fn scalar(v: &J) -> bool {
     matches!(v, J::Bool(_) | J::Int(_) | J::Num(_) | J::Str(_))
 }
 
+pub(crate) fn is_value(v: &J) -> bool {
+    scalar(v) || matches!(v, J::Arr(xs) if xs.iter().all(|x| matches!(x, J::Str(_))))
+}
+
 fn scalar_of(v: &J, k: &str, ix: Option<usize>) -> R<J> {
     if scalar(v) {
         Ok(v.clone())
     } else {
         Err(tag(Refusal::new(Kind::Shape, format!("{k} must be a number, a text or true or false")), ix))
+    }
+}
+
+fn value_of(v: &J, k: &str, ix: Option<usize>) -> R<J> {
+    if is_value(v) {
+        Ok(v.clone())
+    } else {
+        Err(tag(Refusal::new(Kind::Shape, format!("{k} must be a number, a text, a list of texts or true or false")), ix))
     }
 }
 
@@ -302,7 +318,7 @@ fn values(v: Option<&J>, ix: Option<usize>) -> R<Vec<(String, J)>> {
         if !word_ok(k, "") {
             return Err(tag(Refusal::new(Kind::Shape, format!("value name {k}: letters, digits and _ only")), ix));
         }
-        out.push((k.clone(), scalar_of(x, k, ix)?));
+        out.push((k.clone(), value_of(x, k, ix)?));
     }
     Ok(out)
 }
@@ -382,6 +398,10 @@ fn exit_of(v: &J, ix: Option<usize>) -> R<String> {
         return Err(tag(Refusal::new(Kind::Shape, format!("exit {s}: the exit's own name, + for a new exit, or #n for the n-th exit that has no name")).at_exit(s), ix));
     }
     Ok(s)
+}
+
+pub(crate) fn parse_change(v: &J, i: usize) -> R<Change> {
+    change(v, i)
 }
 
 fn change(v: &J, i: usize) -> R<Change> {

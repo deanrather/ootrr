@@ -22,6 +22,8 @@ pub const LABEL: &str = "enhanced enemies";
 pub const TITLE: &str = "Enhanced Enemies";
 pub const TIP: &str = "Enemies mix up their attacks, react to your tactics and can hurt each other. Their size, health and damage stay the same.";
 pub const ENEMY_PREFIX: &str = "Enemy_";
+pub const FIGHT_PLAYER_COUNT_FLAG: &str = "Squadala_FightPlayerCount";
+pub const FIGHT_PLAYER_COUNT_DEFAULT: i32 = 1;
 pub const GET_INT: &str = "QueryGetNonStructGameDataInt";
 pub const RAND_S32: &str = "QueryMathRandomS32Once";
 pub const LE_S32: &str = "QueryMathLessOrEqualS32";
@@ -153,6 +155,63 @@ pub fn chance_gate(a: &mut Ainb, seed: &str, name: &str, yes: usize, no: usize) 
         x.2 = flag(true);
     }
     a.add_node(&s)
+}
+
+pub fn ensure_int_flags(raw: &[u8], flags: &[(&str, i32)], label: &str) -> Res<Vec<u8>> {
+    if flags.is_empty() {
+        return Ok(raw.to_vec());
+    }
+    let mut y: Byml = Byml::parse(raw)?;
+    let data: &mut Node = y.root.get_mut("Data").ok_or_else(|| Error::Msg(format!("{label}: GameDataList has no Data map")))?;
+    let ints: &mut Vec<Node> = data.get_mut("Int").and_then(Node::as_arr_mut).ok_or_else(|| Error::Msg(format!("{label}: GameDataList has no Data.Int list")))?;
+    let mut want: Vec<u32> = Vec::new();
+    for &(name, val) in flags {
+        let h: u32 = murmur3_32(name.as_bytes(), 0);
+        if !ints.iter().any(|row| row.get("Hash") == Some(&Node::U32(h))) {
+            ints.push(Node::Map(vec![
+                ("DefaultValue".to_string(), Node::I32(val)),
+                ("Hash".to_string(), Node::U32(h)),
+                ("ResetTypeValue".to_string(), Node::I32(0)),
+                ("SaveFileIndex".to_string(), Node::I32(-1)),
+            ]));
+        }
+        want.push(h);
+    }
+    let out: Vec<u8> = y.write()?;
+    let back: Byml = Byml::parse(&out)?;
+    let check: &[Node] = back.root.get("Data").and_then(|d| d.get("Int")).and_then(Node::as_arr).ok_or_else(|| Error::Msg(format!("{label}: GameDataList does not read back")))?;
+    for h in want {
+        if !check.iter().any(|row| row.get("Hash") == Some(&Node::U32(h))) {
+            return Err(Error::Msg(format!("{label}: GameDataList flag 0x{h:08x} does not read back")));
+        }
+    }
+    Ok(out)
+}
+
+pub fn collect_gamedata_flags(changes: &[crate::fight::recipe::Change]) -> Vec<(String, i32)> {
+    let mut seen: Map<String, i32> = Map::new();
+    for ch in changes {
+        if let crate::fight::recipe::Change::Behavior { card, values, .. } = ch
+            && card == "gamedata_int_gte"
+        {
+            let name: String = values
+                .iter()
+                .rev()
+                .find(|(k, _)| k == "flag")
+                .and_then(|(_, v)| v.as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| FIGHT_PLAYER_COUNT_FLAG.to_string());
+            let default_val: i32 = values
+                .iter()
+                .rev()
+                .find(|(k, _)| k == "default")
+                .and_then(|(_, v)| v.as_i64())
+                .and_then(|n| i32::try_from(n).ok())
+                .unwrap_or(if name == FIGHT_PLAYER_COUNT_FLAG { FIGHT_PLAYER_COUNT_DEFAULT } else { 0 });
+            seen.entry(name).or_insert(default_val);
+        }
+    }
+    seen.into_iter().collect()
 }
 
 pub fn add_int_flags(raw: &[u8], flags: &[(&str, i32)], label: &str) -> Res<Vec<u8>> {
@@ -333,5 +392,37 @@ mod tests {
         let h1: i32 = rows::find(&after, "Enemy_Stalfos").and_then(heap_of).unwrap();
         assert_eq!(h1, h0 + crate::difficulty::regen::HEAP_EXTRA + feint::HEAP_EXTRA);
         assert!(outs.iter().any(|x| x.path == LIST));
+    }
+
+    #[test]
+    fn feat_ensure_int_flags_reserves_fight_player_count_and_deduplicates() {
+        let y: Byml = Byml {
+            root: Node::Map(vec![("Data".to_string(), Node::Map(vec![("Int".to_string(), Node::Arr(Vec::new()))]))]),
+            version: 2,
+            big: true,
+        };
+        let raw: Vec<u8> = y.write().unwrap();
+        let none: Vec<u8> = ensure_int_flags(&raw, &[], "t06").unwrap();
+        assert_eq!(none, raw);
+        let flags: [(&str, i32); 1] = [(FIGHT_PLAYER_COUNT_FLAG, FIGHT_PLAYER_COUNT_DEFAULT)];
+        let once: Vec<u8> = ensure_int_flags(&raw, &flags, "t06").unwrap();
+        let twice: Vec<u8> = ensure_int_flags(&once, &flags, "t06").unwrap();
+        let back: Byml = Byml::parse(&twice).unwrap();
+        let ints: &[Node] = back.root.get("Data").unwrap().get("Int").unwrap().as_arr().unwrap();
+        assert_eq!(ints.len(), 1);
+        let h: u32 = murmur3_32(FIGHT_PLAYER_COUNT_FLAG.as_bytes(), 0);
+        assert_eq!(ints[0].get("Hash"), Some(&Node::U32(h)));
+        assert_eq!(ints[0].get("DefaultValue"), Some(&Node::I32(1)));
+        assert_eq!(ints[0].get("ResetTypeValue"), Some(&Node::I32(0)));
+        assert_eq!(ints[0].get("SaveFileIndex"), Some(&Node::I32(-1)));
+
+        let r: crate::fight::recipe::Recipe = crate::fight::recipe::parse(concat!(
+            r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": ["#,
+            r#"{"op": "behavior", "id": "g1", "card": "gamedata_int_gte", "values": {"value": 2}}"#,
+            r#"]}"#
+        ))
+        .unwrap();
+        assert_eq!(collect_gamedata_flags(&r.changes), vec![(FIGHT_PLAYER_COUNT_FLAG.to_string(), 1)]);
+        assert!(collect_gamedata_flags(&[]).is_empty());
     }
 }

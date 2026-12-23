@@ -56,6 +56,15 @@ chains! {
     "Wolfos: slash and disengage", WOLVES, "BasicAttack" => ["BasicAttack", "BackFlip"];
 }
 
+pub const MAX_CHAIN_FRAMES: i32 = 480;
+const EST_STEP_FRAMES: i32 = 90;
+
+pub fn estimate_frames(step_count: usize, gap: i32, recovery: i32) -> i32 {
+    let n: i32 = i32::try_from(step_count).unwrap_or(i32::MAX);
+    let gaps: i32 = n.saturating_sub(1).saturating_mul(gap);
+    n.saturating_mul(EST_STEP_FRAMES).saturating_add(gaps).saturating_add(recovery)
+}
+
 impl Chain {
     fn fits(&self, base: &str) -> bool {
         self.bases.is_empty() || self.bases.contains(&base.trim_start_matches("Enemy_"))
@@ -71,6 +80,11 @@ pub(crate) fn available(es: &[Entry], r: &R, editing: Option<&str>) -> Vec<J> {
         let Op::Behavior { id, card, values }: &Op = op else { return None };
         if card != CARD.id || Some(id.as_str()) == editing {
             return None;
+        }
+        if let Some(J::Str(t)) = raw_val(values, "trigger")
+            && !t.is_empty()
+        {
+            return Some(t.as_str());
         }
         let name: &str = match raw_val(values, "move") {
             Some(J::Str(s)) => s,
@@ -96,41 +110,161 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     summary: "Choose a sequence for the base enemy. Its normal attack decision starts the move. Each sequence ends with a chance to retaliate.",
     params: &[
         ParamDef { key: "move", title: "Sequence", unit: Unit::Text, ty: Type::Str, default: CHOICES[0], tried: Tried::No, choices: CHOICES, note: "Use one sequence per attack. Any requires a basic attack." },
+        ParamDef { key: "trigger", title: "Trigger action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Action command that starts a custom JSON chain." },
+        ParamDef { key: "steps", title: "Chain steps", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Ordered list of ActionRoot commands to run in sequence." },
         ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 30 frames after each action except the last." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 extra frames after the last action." },
     ],
     heap_extra: 0,
 };
 
+fn read_s32_or(values: &[(String, J)], key: &str, default: i32) -> i32 {
+    match raw_val(values, key) {
+        Some(J::Int(i)) => i32::try_from(*i).unwrap_or(i32::MAX),
+        Some(J::Num(f)) if f.fract() == 0.0 && f.abs() < 2e9 => *f as i32,
+        _ => default,
+    }
+}
+
+pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
+    let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_card(CARD.id);
+    let gap: i32 = read_s32_or(values, "gap", 6);
+    let recovery: i32 = read_s32_or(values, "recovery", 36);
+    if !(0..=30).contains(&gap) || !(12..=120).contains(&recovery) {
+        return Err(refuse("Use 0 to 30 frames between actions and 12 to 120 for the opening".into()));
+    }
+    let trigger: &str = match raw_val(values, "trigger") {
+        Some(J::Str(s)) => s.as_str(),
+        _ => "",
+    };
+    let steps: Vec<&str> = match raw_val(values, "steps") {
+        Some(J::Arr(xs)) => xs.iter().filter_map(J::as_str).collect(),
+        _ => Vec::new(),
+    };
+    let step_count: usize = if !trigger.is_empty() || !steps.is_empty() {
+        if trigger.is_empty() {
+            return Err(refuse("attack_chain with steps requires a non-empty trigger".into()));
+        }
+        if steps.is_empty() || steps.iter().any(|s| s.is_empty()) {
+            return Err(refuse("attack_chain with trigger requires a non-empty steps list".into()));
+        }
+        steps.len()
+    } else {
+        let name: &str = match raw_val(values, "move") {
+            Some(J::Str(s)) => s.as_str(),
+            _ => MOVES[0].name,
+        };
+        let Some(m) = MOVES.iter().find(|m| m.name == name) else {
+            return Err(refuse(format!("Unknown attack chain: {name}")));
+        };
+        m.steps.len()
+    };
+    let total: i32 = estimate_frames(step_count, gap, recovery);
+    if total > MAX_CHAIN_FRAMES {
+        return Err(refuse(format!("attack_chain estimated {total} frames exceeds {MAX_CHAIN_FRAMES} frame (8 s) cap")));
+    }
+    Ok(())
+}
+
 pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(CARD.id);
-    let name: String = param_str(&CARD, values, "move", at)?;
-    let m: &Chain = MOVES.iter().find(|m| m.name == name).ok_or_else(|| refuse(format!("Unknown attack chain: {name}")))?;
-    if !m.fits(&n.base) {
-        return Err(refuse(format!("{name} does not fit {}", n.base)).into());
-    }
+    check_values(values).map_err(|e| e.at_change(at))?;
     let gap: i32 = param_s32(&CARD, values, "gap", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
-    if !(0..=30).contains(&gap) || !(12..=120).contains(&recovery) {
-        return Err(refuse("Use 0 to 30 frames between actions and 12 to 120 for the opening".into()).into());
-    }
+    let trigger_in: String = param_str(&CARD, values, "trigger", at)?;
+    let steps_in: Vec<String> = param_str_list(&CARD, values, "steps", at)?;
+    let (label, trigger, step_cmds): (String, String, Vec<String>) = if !trigger_in.is_empty() || !steps_in.is_empty() {
+        (format!("chain:{trigger_in}"), trigger_in, steps_in)
+    } else {
+        let name: String = param_str(&CARD, values, "move", at)?;
+        let m: &Chain = MOVES.iter().find(|m| m.name == name).ok_or_else(|| refuse(format!("Unknown attack chain: {name}")))?;
+        if !m.fits(&n.base) {
+            return Err(refuse(format!("{name} does not fit {}", n.base)).into());
+        }
+        (name, m.trigger.to_string(), m.steps.iter().map(|s| (*s).to_string()).collect())
+    };
     let path: String = resolve_graph(es, n, &Graph::ActionRoot)?;
     let original: Ainb = Ainb::parse(&find_entry(es, &path)?.data)?;
     let dst: String = st.ensure_ainb(es, n, &path)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
     let root = |cmd: &str| original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)));
-    if a.cmd_root(m.trigger) != Some(root(m.trigger)?) {
-        return Err(refuse(format!("{} already has a different sequence", m.trigger)).into());
+    if a.cmd_root(&trigger) != Some(root(&trigger)?) {
+        return Err(refuse(format!("{trigger} already has a different sequence")).into());
     }
     let mut steps: Vec<usize> = Vec::new();
-    for (i, cmd) in m.steps.iter().enumerate() {
+    for (i, cmd) in step_cmds.iter().enumerate() {
         if i > 0 && gap > 0 {
-            steps.push(hook::counter_node(a, &format!("{name} gap {i}"), gap as f32)?);
+            steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
         }
         steps.push(root(cmd)?);
     }
-    steps.push(hook::counter_node(a, &format!("{name} opening"), recovery as f32)?);
-    let entry: usize = hook::sequence(a, &name, &steps)?;
-    crate::ainb::graft::set_command(a, m.trigger, entry)?;
+    steps.push(hook::counter_node(a, &format!("{label} opening"), recovery as f32)?);
+    let entry: usize = hook::sequence(a, &label, &steps)?;
+    crate::ainb::graft::set_command(a, &trigger, entry)?;
     st.repoint_ainb(es, n, &path, &dst, &mut BS::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fight::recipe::{check, parse, Recipe};
+
+    #[test]
+    fn feat_json_attack_chain_parses_and_checks_trigger_and_steps() {
+        let raw: &str = r#"{
+            "format": 2,
+            "enemy": "Enemy_IronKnuckle_White",
+            "base": "Enemy_IronKnuckle_White",
+            "changes": [
+                {
+                    "op": "behavior",
+                    "id": "combo",
+                    "card": "attack_chain",
+                    "values": {
+                        "trigger": "BasicAttack",
+                        "steps": ["BasicAttack", "LargeAttack"],
+                        "gap": 6,
+                        "recovery": 36
+                    }
+                }
+            ]
+        }"#;
+        let r: Recipe = parse(raw).unwrap();
+        check(&r).unwrap();
+        assert!(estimate_frames(2, 6, 36) <= MAX_CHAIN_FRAMES);
+    }
+
+    #[test]
+    fn feat_attack_chain_refuses_chains_over_480_frames() {
+        let raw: &str = r#"{
+            "format": 2,
+            "enemy": "Enemy_IronKnuckle_White",
+            "base": "Enemy_IronKnuckle_White",
+            "changes": [
+                {
+                    "op": "behavior",
+                    "id": "too_long",
+                    "card": "attack_chain",
+                    "values": {
+                        "trigger": "BasicAttack",
+                        "steps": ["BasicAttack", "LargeAttack", "BasicAttack", "LargeAttack", "BasicAttack", "LargeAttack"],
+                        "gap": 6,
+                        "recovery": 36
+                    }
+                }
+            ]
+        }"#;
+        let r: Recipe = parse(raw).unwrap();
+        let err: Refusal = check(&r).unwrap_err();
+        assert_eq!(err.kind, Kind::BadValue);
+        assert!(err.text.contains("480") && err.text.contains("8 s"), "{}", err.text);
+    }
+
+    #[test]
+    fn feat_attack_chain_requires_both_trigger_and_steps_when_custom() {
+        let only_steps: Vec<(String, J)> = vec![("steps".to_string(), J::Arr(vec![J::from("BasicAttack")]))];
+        assert_eq!(check_values(&only_steps).unwrap_err().kind, Kind::BadValue);
+        let only_trigger: Vec<(String, J)> = vec![("trigger".to_string(), J::from("BasicAttack"))];
+        assert_eq!(check_values(&only_trigger).unwrap_err().kind, Kind::BadValue);
+    }
 }
