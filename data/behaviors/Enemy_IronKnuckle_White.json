@@ -13,8 +13,11 @@
         "variation": "Feint",
         "chance": 30,
         "at": 17,
-        "hold": 24,
-        "mode": "sway"
+        "hold": 18,
+        "hold_long": 44,
+        "mode": "sway",
+        "react_as": "GuardShock",
+        "react_frames": 45
       }
     }
   ]

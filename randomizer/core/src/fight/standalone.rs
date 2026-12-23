@@ -97,11 +97,11 @@ pub fn write_clone_with_fallback<T>(
     warnings: &mut Vec<String>,
     mut f: impl FnMut(&Layers) -> Res<T>,
 ) -> Res<(T, Vec<String>)> {
+    let has_clone: bool = layers.overlays.contains_key(enemy);
+    let has_base: bool = has_extra_base(layers, base);
     match f(layers) {
-        Ok(v) => Ok((v, active_layers(layers.enhanced, layers.multiplayer))),
+        Ok(v) => Ok((v, active_layers(layers.enhanced, layers.multiplayer && (has_clone || has_base)))),
         Err(e) => {
-            let has_clone: bool = layers.overlays.contains_key(enemy);
-            let has_base: bool = has_extra_base(layers, base);
             if strict || !layers.multiplayer || (!has_clone && !has_base) {
                 return Err(e);
             }
@@ -708,7 +708,8 @@ mod tests {
                 .find(|e| e.name.contains(actor) && e.name.ends_with(".action.root.ainb"))
                 .unwrap();
             let ar: crate::ainb::Ainb = crate::ainb::Ainb::parse(&ar_entry.data).unwrap();
-            assert!(ar.cmd_root("BasicAttack:Feint").is_some(), "{actor} lost shipped feint");
+            assert!(ar.cmd_root("BasicAttack:FeintShort").is_some(), "{actor} lost shipped short feint");
+            assert!(ar.cmd_root("BasicAttack:FeintLong").is_some(), "{actor} lost shipped long feint");
         }
 
         let strict_load: PB = temp_dir("dup-feint-strict");
@@ -782,7 +783,7 @@ mod tests {
     fn feat_write_clone_with_fallback_drops_clone_overlay_without_mutating_siblings() {
         let dir: PB = temp_dir("fallback-unit");
         let base_ov: &str = r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [{"op": "behavior", "id": "g1", "card": "gamedata_int_gte", "values": {"value": 2}}]}"#;
-        let clone_a: &str = r#"{"format": 2, "enemy": "Enemy_C_KnuckleWhite", "base": "Enemy_IronKnuckle_White", "changes": [], "multiplayer": [{"op": "override", "id": "no_such_card", "card": "can_hurt_other_enemies", "values": {"enabled": false}}]}"#;
+        let clone_a: &str = r#"{"format": 2, "enemy": "Enemy_C_KnuckleWhite", "base": "Enemy_IronKnuckle_White", "changes": [], "multiplayer": [{"op": "behavior", "id": "c1", "card": "gamedata_int_gte", "values": {"value": 2}}]}"#;
         fs::write(dir.join("001-base.json"), base_ov).unwrap();
         fs::write(dir.join("002-clone-a.json"), clone_a).unwrap();
 
