@@ -328,6 +328,7 @@ fn shipped_clone_recipe(enemy: &str) -> Option<&'static str> {
         "Enemy_C_PoeRed" => Some(include_str!("../../../../data/behaviors/Enemy_C_PoeRed.json")),
         "Enemy_C_PoeSharp" => Some(include_str!("../../../../data/behaviors/Enemy_C_PoeSharp.json")),
         "Enemy_C_ShellBlade" => Some(include_str!("../../../../data/behaviors/Enemy_C_ShellBlade.json")),
+        "Enemy_C_Skullfloortulla" => Some(include_str!("../../../../data/behaviors/Enemy_C_Skullfloortulla.json")),
         "Enemy_C_SkullKid" => Some(include_str!("../../../../data/behaviors/Enemy_C_SkullKid.json")),
         "Enemy_C_Stalchild" => Some(include_str!("../../../../data/behaviors/Enemy_C_Stalchild.json")),
         "Enemy_C_StalchildBig" => Some(include_str!("../../../../data/behaviors/Enemy_C_StalchildBig.json")),

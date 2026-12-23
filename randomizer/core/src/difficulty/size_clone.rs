@@ -1,6 +1,6 @@
 use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml, Node};
-use crate::custom_enemies::floormaster_mini::{file as ai_file, rename, repoint, stem as ai_stem};
+use crate::custom_enemies::floormaster_mini::{file as ai_file, files as ai_files, rename, repoint, stem as ai_stem};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::custom_enemies::readback as rb;
 use crate::difficulty::size_data::SizeSpec;
@@ -39,6 +39,7 @@ pub const SLOPE_RAY_KEYS: &[&str] = &["RayCastLength", "RayCastStartPosYOffset"]
 const DODONGO_BASIC_MOD: &str = "Dodongo.action.basicattack.module";
 const DODONGO_BASIC_AINB: &str = "AI/Dodongo.action.basicattack.module.ainb";
 const ACTION_MAIN_KEY: &str = "ActionSlotMainAin";
+const SCHED_PARAM_KEY: &str = "SchedulerParamPath";
 const AI_CONST_FLAG: u32 = 0x80_0000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -470,6 +471,143 @@ impl Job<'_> {
         self.comps.push((BSA_KEY, format!("?{bto}")));
         Ok(())
     }
+
+    fn skullfloortulla_ai(&mut self) -> Res<()> {
+        if self.kind != crate::custom_enemies::skullwalltula::CLASS {
+            return Ok(());
+        }
+        let Some(bsa_src) = comp(self.base, &self.actor, BSA_KEY)? else {
+            return Ok(());
+        };
+        let bsas: Vec<Byml> = chain(self.base, &bsa_src)?;
+        let Some(main_work) = find(&bsas, &[ACTION_MAIN_KEY]).and_then(Node::as_str) else {
+            return Ok(());
+        };
+        let Some(main_name) = main_work.rsplit('/').next().and_then(|s| s.strip_suffix(".ain")) else {
+            return Ok(());
+        };
+        let main_ainb: String = format!("AI/{main_name}.ainb");
+        if self.base.iter().all(|e| e.name != main_ainb) {
+            return Ok(());
+        }
+        let speed_scale: f32 = (self.spec.speed_mult * self.global.speed as f64) as f32;
+        let interval_mult: f64 = self.spec.attack_interval_mult;
+
+        let mut main_g: Ainb = Ainb::parse(&entry(self.base, &main_ainb)?.data)?;
+        let main_refs: Vec<String> = ai_files(&main_g).into_iter().map(|s| s.to_string()).collect();
+        let mut main_changed: bool = false;
+        for (needle, tag) in [("BackHome", "BackHome"), ("Alert", "Alert")] {
+            let Some(mod_file) = main_refs.iter().find(|f| f.contains(needle)) else {
+                continue;
+            };
+            let mod_path: String = format!("AI/{mod_file}");
+            if self.base.iter().all(|e| e.name != mod_path) {
+                continue;
+            }
+            let new_mod: String = format!("AI/Skullwalltula{tag}_{}.module.ainb", self.class);
+            let mut m: Ainb = Ainb::parse(&entry(self.base, &mod_path)?.data)?;
+            for i in m.find_els("QueryApproachSpeed") {
+                scale_f32_in(&mut m, i, "DesiredSpeed", speed_scale)?;
+            }
+            for i in m.find_els("QueryMathDivF32") {
+                scale_f32_in(&mut m, i, "InputB", speed_scale)?;
+            }
+            retitle(&mut m, ai_stem(&new_mod));
+            rb::sound(&m, format_args!("enemy sizes skullfloortulla {tag}: "), "; ")?;
+            let old_stem: &str = ai_stem(&mod_path);
+            for i in main_g.find_els(old_stem) {
+                rename(&mut main_g, i, ai_stem(&new_mod));
+            }
+            repoint(&mut main_g, ai_file(&mod_path), ai_file(&new_mod))?;
+            self.out.push(Entry { name: new_mod, data: m.write()? });
+            main_changed = true;
+        }
+
+        let mut sched_new_work: Option<String> = None;
+        if let Some(sched_work) = find(&bsas, &[SCHED_PARAM_KEY]).and_then(Node::as_str)
+            && let Some(sched_src) = unwork(sched_work)
+            && self.base.iter().any(|e| e.name == sched_src)
+        {
+            let (sched_to, mut sched_by): (String, Byml) = self.copy(&sched_src)?;
+            let mut sched_changed: bool = false;
+            if let Some(Node::Arr(verbs)) = sched_by.root.get_mut("BrainVerbs") {
+                for v in verbs.iter_mut() {
+                    let Some(asc_work) = v.get("ActionSeqContainer").and_then(Node::as_str).map(str::to_string) else {
+                        continue;
+                    };
+                    let Some(asc_src) = unwork(&asc_work) else {
+                        continue;
+                    };
+                    if self.base.iter().all(|e| e.name != asc_src) {
+                        continue;
+                    }
+                    let (asc_to, mut asc_by): (String, Byml) = self.copy(&asc_src)?;
+                    let mut asc_changed: bool = false;
+                    if let Some(Node::Arr(seqs)) = asc_by.root.get_mut("ActionSeqs") {
+                        for s in seqs.iter_mut() {
+                            let Some(ain_work) = s.get("AinPath").and_then(Node::as_str).map(str::to_string) else {
+                                continue;
+                            };
+                            if !ain_work.contains("LandBattle") {
+                                continue;
+                            }
+                            let Some(lb_name) = ain_work.rsplit('/').next().and_then(|x| x.strip_suffix(".ain")) else {
+                                continue;
+                            };
+                            let lb_path: String = format!("AI/{lb_name}.ainb");
+                            if self.base.iter().all(|e| e.name != lb_path) {
+                                continue;
+                            }
+                            let lb_prefix: &str = ain_work.rsplit_once('/').map(|(p, _)| p).unwrap_or("Work/AI/Root/Enemy");
+                            let new_lb: String = format!("AI/Enemy_Skullwalltula_LandBattle_{}.actionseq.root.ainb", self.class);
+                            let new_lb_work: String = format!("{lb_prefix}/Enemy_Skullwalltula_LandBattle_{}.actionseq.root.ain", self.class);
+                            let mut lb: Ainb = Ainb::parse(&entry(self.base, &lb_path)?.data)?;
+                            for i in lb.find_els("SelectorGenericFrameCounter") {
+                                if let Some(old) = lb.prop_f32(i, "CountFrames") {
+                                    let next: f32 = interval_of(old as f64, interval_mult) as f32;
+                                    lb.set_prop_f32(i, "CountFrames", next)?;
+                                }
+                            }
+                            retitle(&mut lb, ai_stem(&new_lb));
+                            rb::sound(&lb, format_args!("enemy sizes skullfloortulla landbattle: "), "; ")?;
+                            self.out.push(Entry { name: new_lb, data: lb.write()? });
+                            s.set("AinPath", Node::Str(new_lb_work));
+                            asc_changed = true;
+                        }
+                    }
+                    if asc_changed {
+                        self.put(asc_to.clone(), &asc_by)?;
+                        v.set("ActionSeqContainer", Node::Str(work(&asc_to)));
+                        sched_changed = true;
+                    }
+                }
+            }
+            if sched_changed {
+                self.put(sched_to.clone(), &sched_by)?;
+                sched_new_work = Some(work(&sched_to));
+            }
+        }
+
+        if !main_changed && sched_new_work.is_none() {
+            return Ok(());
+        }
+        let (bto, mut by): (String, Byml) = self.copy(&bsa_src)?;
+        if main_changed {
+            let prefix: &str = main_work.rsplit_once('/').map(|(p, _)| p).unwrap_or("Work/AI/Root/Enemy");
+            let new_main: String = format!("AI/{}.action.root.ainb", self.class);
+            let new_main_work: String = format!("{prefix}/{}.action.root.ain", self.class);
+            retitle(&mut main_g, ai_stem(&new_main));
+            rb::sound(&main_g, format_args!("enemy sizes skullfloortulla action: "), "; ")?;
+            self.out.push(Entry { name: new_main, data: main_g.write()? });
+            by.root.set(ACTION_MAIN_KEY, Node::Str(new_main_work));
+        }
+        if let Some(sw) = sched_new_work {
+            by.root.set(SCHED_PARAM_KEY, Node::Str(sw));
+        }
+        self.put(bto.clone(), &by)?;
+        self.comps.push((BSA_KEY, format!("?{bto}")));
+        Ok(())
+    }
 }
 
 fn scale_f32_in(a: &mut Ainb, i: usize, name: &str, s: f32) -> Res<()> {
@@ -528,6 +666,7 @@ pub fn clone_pack_entries(base_entries: &[Entry], base_kind: &str, spec: &SizeSp
     j.sense()?;
     j.slope()?;
     j.dodongo_fire_ai()?;
+    j.skullfloortulla_ai()?;
     if let Some(e) = j.out.iter().find(|e| base_entries.iter().any(|b| b.name == e.name)) {
         return Err(E::Msg(format!("enemy sizes: {class} would overwrite the shared file {}", e.name)));
     }
@@ -1073,7 +1212,7 @@ mod tests {
         let kinds: J = js::parse(KINDS).unwrap();
         let placeable: Vec<String> = kinds.as_obj().unwrap().iter().filter(|(_, v)| ["can_be_randomly_placed", "can_be_hand_placed"].iter().any(|f| v.get(f).and_then(J::as_bool) == Some(true))).map(|(k, _)| k.clone()).collect();
         let all: Vec<String> = t.kinds.keys().cloned().collect();
-        assert_eq!(all.len(), 79);
+        assert_eq!(all.len(), 80);
         for k in &placeable {
             assert!(all.contains(k), "{k} is placeable but has no size row");
         }

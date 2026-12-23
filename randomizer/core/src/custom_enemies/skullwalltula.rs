@@ -8,11 +8,11 @@ use crate::rsizetable::Rst;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_Skullwalltula";
-pub const CLASS: &str = "Enemy_C_Skullwalltula";
+pub const CLASS: &str = "Enemy_C_Skullfloortulla";
 pub const KIND: &str = CLASS;
 pub const SLOPE_DONOR: &str = "Enemy_Tektite_Red";
 
-const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_Skullwalltula.json");
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_Skullfloortulla.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
@@ -137,10 +137,26 @@ mod tests {
         let speed_in: crate::ainb::Input = crawl.input(2, speed_g).unwrap();
         let speed_val: f32 = f32::from_le_bytes(speed_in.val[..4].try_into().unwrap());
         assert_eq!(speed_val, 3.5);
-        let scuttle_mod: &str = action_files.iter().copied().find(|f| f.contains("Wait")).unwrap();
+        let scuttle_mod: &str = action_files.iter().copied().find(|f| f.contains("Alert")).unwrap();
         let scuttle: Ainb = Ainb::parse(&made.iter().find(|e| e.name == format!("AI/{scuttle_mod}")).unwrap().data).unwrap();
         assert!(!scuttle.find_els("QueryMathSubVector3f").is_empty());
         assert!(!scuttle.find_els("QueryMathAddVector3f").is_empty());
+
+        let wait_mod: &str = action_files.iter().copied().find(|f| f.contains("Wait")).unwrap();
+        assert_eq!(wait_mod, "SkullwalltulaWait.module.ainb");
+
+        let Nd::Arr(rbs) = ctrl.root.get("RigidBodySensorNamePathAry").unwrap() else {
+            panic!("missing RigidBodySensorNamePathAry");
+        };
+        let has_atk_all: bool = rbs.iter().any(|item| {
+            item.get("FilePath")
+                .and_then(Nd::as_str)
+                .and_then(unwork)
+                .and_then(|p| made.iter().find(|e| e.name == p))
+                .and_then(|e| By::parse(&e.data).ok())
+                .is_some_and(|y| y.root.get("LayerSensor") == Some(&Nd::Str("AttackAll".to_string())))
+        });
+        assert!(has_atk_all, "can_hurt_other_enemies must rewire RigidBodySensor to AttackAll");
 
         for e in made.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();
@@ -151,5 +167,73 @@ mod tests {
         for (p, sz) in &m1.sizes {
             assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
         }
+    }
+
+    #[test]
+    fn feat_skullfloortulla_enhanced_layer_and_size_scaling_and_refusals() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let enh_layers: Layers = Layers { enhanced: true, ..Layers::default() };
+        let enh: Made = stage_with(&mut rf, &|_| None, &rst, &enh_layers).unwrap();
+        let enh_pack: &Out = enh.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
+        let enh_entries: Vec<Entry> = sarc::parse(&rf.zs.decompress(&enh_pack.z).unwrap()).unwrap();
+        let act: By = By::parse(&enh_entries.iter().find(|e| e.name == pk::actor_file(CLASS)).unwrap().data).unwrap();
+        let bsa_path: &str = act.root.get("Components").unwrap().get("BSARef").and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();
+        let bsa: By = By::parse(&enh_entries.iter().find(|e| e.name == bsa_path).unwrap().data).unwrap();
+        let action_path: String = ain_to_path(bsa.root.get("ActionSlotMainAin").and_then(Nd::as_str).unwrap());
+        let action: Ainb = Ainb::parse(&enh_entries.iter().find(|e| e.name == action_path).unwrap().data).unwrap();
+        let crawl_mod: &str = crate::custom_enemies::floormaster_mini::files(&action).into_iter().find(|f| f.contains("BackHome")).unwrap();
+        let crawl: Ainb = Ainb::parse(&enh_entries.iter().find(|e| e.name == format!("AI/{crawl_mod}")).unwrap().data).unwrap();
+        let app_el: usize = crawl.find_els("QueryApproachSpeed")[0];
+        let speed_in: crate::ainb::Input = crawl.input(2, crawl.find_in(app_el, 2, "DesiredSpeed").unwrap()).unwrap();
+        assert_eq!(f32::from_le_bytes(speed_in.val[..4].try_into().unwrap()), 4.5);
+
+        let tbl: &crate::difficulty::size_data::SizeTable = crate::difficulty::size_data::table().unwrap();
+        let xs_spec: &crate::difficulty::size_data::SizeSpec = &tbl.kinds[CLASS][&crate::difficulty::size_data::Tier::Xs];
+        let xs_entries: Vec<Entry> = crate::difficulty::size_clone::clone_pack_entries(&enh_entries, CLASS, xs_spec, crate::difficulty::size_clone::GlobalScale::default()).unwrap();
+        let xs_act: By = By::parse(&xs_entries.iter().find(|e| e.name == pk::actor_file(&xs_spec.actor)).unwrap().data).unwrap();
+        let xs_bsa_path: &str = xs_act.root.get("Components").unwrap().get("BSARef").and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();
+        let xs_bsa: By = By::parse(&xs_entries.iter().find(|e| e.name == xs_bsa_path).unwrap().data).unwrap();
+        let xs_action: Ainb = Ainb::parse(&xs_entries.iter().find(|e| e.name == ain_to_path(xs_bsa.root.get("ActionSlotMainAin").and_then(Nd::as_str).unwrap())).unwrap().data).unwrap();
+        let xs_crawl_mod: &str = crate::custom_enemies::floormaster_mini::files(&xs_action).into_iter().find(|f| f.contains("BackHome")).unwrap();
+        let xs_crawl: Ainb = Ainb::parse(&xs_entries.iter().find(|e| e.name == format!("AI/{xs_crawl_mod}")).unwrap().data).unwrap();
+        let xs_app: usize = xs_crawl.find_els("QueryApproachSpeed")[0];
+        let xs_speed: f32 = f32::from_le_bytes(xs_crawl.input(2, xs_crawl.find_in(xs_app, 2, "DesiredSpeed").unwrap()).unwrap().val[..4].try_into().unwrap());
+        assert!((xs_speed - 4.5 * xs_spec.speed_mult as f32).abs() < 1e-4, "xs_speed={xs_speed}");
+        let xs_sched_path: String = unwork(xs_bsa.root.get("SchedulerParamPath").and_then(Nd::as_str).unwrap()).unwrap();
+        let xs_sched: By = By::parse(&xs_entries.iter().find(|e| e.name == xs_sched_path).unwrap().data).unwrap();
+        let xs_lb_path: String = xs_sched
+            .root
+            .get("BrainVerbs")
+            .and_then(Nd::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.get("ActionSeqContainer").and_then(Nd::as_str).and_then(unwork))
+            .filter_map(|p| xs_entries.iter().find(|e| e.name == p))
+            .filter_map(|e| By::parse(&e.data).ok())
+            .flat_map(|y| {
+                y.root
+                    .get("ActionSeqs")
+                    .and_then(Nd::as_arr)
+                    .map(|a| a.iter().filter_map(|s| s.get("AinPath").and_then(Nd::as_str).map(str::to_string)).collect::<Vec<String>>())
+                    .unwrap_or_default()
+            })
+            .find(|p| p.contains("LandBattle"))
+            .map(|p| ain_to_path(&p))
+            .unwrap();
+        let xs_lb: Ainb = Ainb::parse(&xs_entries.iter().find(|e| e.name == xs_lb_path).unwrap().data).unwrap();
+        let xs_fc_el: usize = xs_lb.find_els("SelectorGenericFrameCounter")[0];
+        let xs_fc: f32 = xs_lb.prop_f32(xs_fc_el, "CountFrames").unwrap();
+        assert_eq!(xs_fc, crate::difficulty::size_clone::interval_of(45.0, xs_spec.attack_interval_mult) as f32);
+
+        let mut in_place: Recipe = parse(RECIPE).unwrap();
+        in_place.enemy = BASE.to_string();
+        assert!(fa::stage(&mut rf, &|_| None, &rst, &in_place).is_err(), "in-place skullwalltula_floor_mode must be refused");
+
+        let bad_json: String = RECIPE.replace("\"crawl_speed\": 3.5", "\"crawl_speed\": 0.0");
+        let bad_recipe: Recipe = parse(&bad_json).unwrap();
+        assert!(fa::stage(&mut rf, &|_| None, &rst, &bad_recipe).is_err(), "non-positive crawl_speed must be refused");
     }
 }

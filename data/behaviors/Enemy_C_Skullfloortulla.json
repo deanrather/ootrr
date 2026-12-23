@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "enemy": "Enemy_C_Skullwalltula",
+  "enemy": "Enemy_C_Skullfloortulla",
   "base": "Enemy_Skullwalltula",
   "changes": [
     {
@@ -56,6 +56,26 @@
         "attack_range": 4.0,
         "attack_cooldown_frames": 75.0,
         "ground_physics": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "friendly_fire",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "override",
+      "id": "floor",
+      "card": "skullwalltula_floor_mode",
+      "values": {
+        "crawl_speed": 4.5,
+        "attack_cooldown_frames": 45.0
       }
     }
   ]

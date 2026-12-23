@@ -13744,8 +13744,8 @@
     "holds_item": true,
     "dies": "respawns_on_load"
   },
-  "Enemy_C_Skullwalltula": {
-    "name": "Skullwalltula (Floor)",
+  "Enemy_C_Skullfloortulla": {
+    "name": "Skullfloortulla",
     "rank": 2,
     "source": "custom",
     "type": "ordinary",

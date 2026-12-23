@@ -38,7 +38,7 @@ pub const PLAIN: [&str; 19] = [
     "Enemy_C_PoeMeg",
     "Enemy_C_PoeRed",
     "Enemy_C_PoeSharp",
-    "Enemy_C_Skullwalltula",
+    "Enemy_C_Skullfloortulla",
     "Enemy_C_Stalchild",
     "Enemy_C_StalchildBig",
 ];
@@ -433,7 +433,7 @@ const READS: [(&str, &[&str]); 33] = [
     ("Enemy_C_PoeRed", &["Model/Enemy_Poe_Joelle.Enemy_Poe_Joelle.bfres.zs", "Model/Enemy_Poe_Joelle_Animation.anim.bfres.zs"]),
     ("Enemy_C_PoeSharp", &["Model/Enemy_Poe_Sharp.Enemy_Poe_Sharp.bfres.zs", "Model/Enemy_Poe_Sharp_Animation.anim.bfres.zs"]),
     ("Enemy_C_SkullKid", &["Model/Enemy_SkullKid.Enemy_SkullKid.bfres.zs", "Model/Enemy_SkullKid_Animation.anim.bfres.zs", "Model/Enemy_Skullkid_Npc_Animation.anim.bfres.zs", "Model/Enemy_SkullKid.anim.bfres.zs"]),
-    ("Enemy_C_Skullwalltula", &["Model/Enemy_Skullwalltula.Enemy_Skullwalltula.bfres.zs", "Model/Enemy_Skulltula_Gold_Animation.anim.bfres.zs", "Model/Enemy_Skullwalltula_Animation.anim.bfres.zs"]),
+    ("Enemy_C_Skullfloortulla", &["Model/Enemy_Skullwalltula.Enemy_Skullwalltula.bfres.zs", "Model/Enemy_Skulltula_Gold_Animation.anim.bfres.zs", "Model/Enemy_Skullwalltula_Animation.anim.bfres.zs"]),
     ("Enemy_C_Stalchild", &["Model/Enemy_Stalchild.Enemy_Stalchild.bfres.zs", "Model/Enemy_Stalchild_Animation.anim.bfres.zs"]),
     ("Enemy_C_StalchildBig", &["Model/Enemy_Stalchild_Big.Enemy_Stalchild_Big.bfres.zs", "Model/Enemy_Stalchild_Animation.anim.bfres.zs"]),
     ("Enemy_C_TektiteBlue", &["Model/Enemy_Tektite_Blue.Enemy_Tektite_Blue.bfres.zs", "Model/Enemy_Tektite_Red_Animation.anim.bfres.zs"]),

@@ -4646,7 +4646,77 @@
         }
       }
     },
-    "Enemy_C_Skullwalltula": {
+    "Enemy_C_Skullfloortulla": {
+      "XS": {
+        "actor": "Enemy_C_XS_Skullfloortulla",
+        "scale": 0.314,
+        "hp_mult": 0.314,
+        "damage_mult": 0.499,
+        "speed_mult": 1.684,
+        "turn_speed_mult": 1.684,
+        "attack_interval_mult": 0.594,
+        "sight_mult": 0.706,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      },
+      "S": {
+        "actor": "Enemy_C_S_Skullfloortulla",
+        "scale": 0.493,
+        "hp_mult": 0.493,
+        "damage_mult": 0.654,
+        "speed_mult": 1.375,
+        "turn_speed_mult": 1.375,
+        "attack_interval_mult": 0.727,
+        "sight_mult": 0.809,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      },
+      "L": {
+        "actor": "Enemy_C_L_Skullfloortulla",
+        "scale": 1.927,
+        "hp_mult": 1.927,
+        "damage_mult": 1.482,
+        "speed_mult": 0.744,
+        "turn_speed_mult": 0.744,
+        "attack_interval_mult": 1.343,
+        "sight_mult": 1.217,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      },
+      "XL": {
+        "actor": "Enemy_C_XL_Skullfloortulla",
+        "scale": 3.278,
+        "hp_mult": 3.278,
+        "damage_mult": 2.039,
+        "speed_mult": 0.586,
+        "turn_speed_mult": 0.586,
+        "attack_interval_mult": 1.706,
+        "sight_mult": 1.428,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      }
+    },
+    "Enemy_Skullwalltula": {
       "XS": {
         "actor": "Enemy_C_XS_Skullwalltula",
         "scale": 0.314,

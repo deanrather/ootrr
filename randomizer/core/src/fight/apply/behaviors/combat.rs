@@ -1186,7 +1186,7 @@ fn attach_shooter_pack(
 
 const SW_LAND_AINB: &str = "AI/Enemy_Skullwalltula_LandBattle.actionseq.root.ainb";
 const SW_BACK_HOME_AINB: &str = "AI/SkullwalltulaBackHome.module.ainb";
-const SW_WAIT_AINB: &str = "AI/SkullwalltulaWait.module.ainb";
+const SW_ALERT_AINB: &str = "AI/SkullwalltulaAlert.module.ainb";
 const SW_MOVE_FREE: &str = "ExecutePhysicsSetCharacterMoveStateFree";
 const SW_HOME_POS: &str = "QueryActorGetHomePosition";
 const SW_ACTOR_POS: &str = "QueryActorGetPosition";
@@ -1413,6 +1413,9 @@ pub(super) fn apply_skullwalltula_floor_mode(
     at: usize,
     values: &[(String, J)],
 ) -> Result<(), Fail> {
+    if n.in_place || n.enemy == n.base {
+        return Err(Refusal::new(Kind::BadValue, "skullwalltula_floor_mode cannot run in-place on a vanilla enemy").at_change(at).at_card(def.id).into());
+    }
     let crawl_speed: f32 = param_f32(def, values, "crawl_speed", at)?;
     let attack_range: f32 = param_f32(def, values, "attack_range", at)?;
     let attack_cooldown: f32 = param_f32(def, values, "attack_cooldown_frames", at)?;
@@ -1494,7 +1497,7 @@ pub(super) fn apply_skullwalltula_floor_mode(
     st.ainbs.insert(SW_BACK_HOME_AINB.to_string(), (back_path, patched_back));
     st.repoint_ainb(base_pack, n, SW_BACK_HOME_AINB, &back_new, &mut BS::new())?;
 
-    let scuttle_new: String = st.ensure_ainb(base_pack, n, SW_WAIT_AINB)?;
+    let scuttle_new: String = st.ensure_ainb(base_pack, n, SW_ALERT_AINB)?;
     let scuttle_readers: Vec<(usize, String)> = sw_home_readers(&back_raw)?;
     let pos_el: usize = *back_raw
         .find_els(SW_ACTOR_POS)
@@ -1531,8 +1534,8 @@ pub(super) fn apply_skullwalltula_floor_mode(
     for i in scuttle_a.find_els(SW_DIV_F32) {
         scuttle_a.force_f32(i, "InputB", crawl_speed)?;
     }
-    st.ainbs.insert(SW_WAIT_AINB.to_string(), (scuttle_new.clone(), scuttle_a));
-    st.repoint_ainb(base_pack, n, SW_WAIT_AINB, &scuttle_new, &mut BS::new())?;
+    st.ainbs.insert(SW_ALERT_AINB.to_string(), (scuttle_new.clone(), scuttle_a));
+    st.repoint_ainb(base_pack, n, SW_ALERT_AINB, &scuttle_new, &mut BS::new())?;
 
     let land_new: String = st.ensure_ainb(base_pack, n, SW_LAND_AINB)?;
     let (land_path, land_a): (String, Ainb) = st
@@ -1542,8 +1545,8 @@ pub(super) fn apply_skullwalltula_floor_mode(
     let scuttle_el: usize = land_a
         .find_els(SET_VERB)
         .into_iter()
-        .find(|&i| land_a.in_s32(i, "ActionVerb") == Some(40))
-        .ok_or_else(|| E::Msg(format!("{}: {SW_LAND_AINB} lacks ActionVerb 40", def.id)))?;
+        .find(|&i| land_a.in_s32(i, "ActionVerb") == Some(65))
+        .ok_or_else(|| E::Msg(format!("{}: {SW_LAND_AINB} lacks ActionVerb 65", def.id)))?;
     let atk_el: usize = land_a
         .find_els(SET_VERB)
         .into_iter()
