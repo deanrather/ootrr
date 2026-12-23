@@ -326,7 +326,7 @@ pub fn load_dir_with_goal(data_dir: Option<&P>, goal_dir: Option<&P>, data_sourc
         kinds_at_rank[(rank - 1) as usize] += 1;
         let name: String = r.get("name").and_then(Json::as_str).map(str::to_string).unwrap_or_else(|| id.clone());
         let anchors: Json = r.get("anchors").filter(|v| v.as_arr().is_some()).cloned().unwrap_or_else(|| Json::Arr(Vec::new()));
-        let cap: Json = r.get("max_per_room").filter(|v| !matches!(v, Json::Null)).or_else(|| r.get("max_placed")).cloned().unwrap_or(Json::Null);
+        let cap: Json = r.get("max_placed").cloned().unwrap_or(Json::Null);
         let source: &str = r.get("source").and_then(Json::as_str).unwrap_or("vanilla");
         let item: Json = Json::obj()
             .with("id", id.as_str().into())
@@ -801,7 +801,6 @@ mod tests {
             "  \"rank\": 1,\n",
             "  \"source\": \"vanilla\",\n",
             "  \"anchors\": [\"air\"],\n",
-            "  \"max_per_room\": 20,\n",
             "  \"can_be_placed\": true\n",
             " },\n",
             " \"Enemy_C_DarkLink\": {\n",
