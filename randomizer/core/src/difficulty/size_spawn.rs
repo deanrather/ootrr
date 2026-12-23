@@ -6,6 +6,7 @@ use crate::ainb::{self as ai, Ainb as Ab, Plug as Pg};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack as pk;
 use crate::difficulty::backup::{flag, switch, IDLE};
+use crate::difficulty::hook;
 use crate::difficulty::minions as mn;
 use crate::difficulty::size_data::{sized_actor_name, SizeTable as ST, Tier as Tr};
 use crate::difficulty::size_place as sp;
@@ -15,6 +16,7 @@ use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack as MP;
 use crate::murmur::murmur3_32;
+use crate::pickup_pack::rows::ACTOR_INFO;
 use crate::pickup_pack::sizes::{file_size, pack_size};
 use crate::pickup_pack::PACK_DICT;
 use crate::romfs::Romfs as Rf;
@@ -306,7 +308,14 @@ pub fn patch_gohma_summon(raw: &[u8], t: &ST) -> Res<Vec<u8>> {
     if a.els.len() <= GOHMA_CREATE_PARENT || a.el_name(GOHMA_CREATE_NODE) != GOHMA_CREATE_CLASS {
         return Err(E::Format("enemy sizes: Queen Gohma egg create node moved, the game files differ"));
     }
+    let idx_g: usize = a.find_in(GOHMA_CREATE_NODE, 0, "Index").ok_or(E::Format("enemy sizes: Queen Gohma node 14 has no Index input"))?;
+    let idx_inp: ai::Input = a.input(0, idx_g).ok_or(E::Format("enemy sizes: Queen Gohma node 14 Index out of range"))?;
     let tree: usize = random_create_tree(&mut a, "ootrr sz gohma egg", GOHMA_BOSS_KEY, 0, GOHMA_BOSS_CHILD, t)?;
+    for leaf in a.find_els(CREATE) {
+        let g: usize = a.find_in(leaf, 0, "Index").ok_or(E::Format("enemy sizes: create leaf missing Index"))?;
+        a.set_in_flags(0, g, idx_inp.flags)?;
+        a.set_in_val(0, g, &idx_inp.val)?;
+    }
     let p: &mut ai::Param = a.params.get_mut(GOHMA_CREATE_PARENT).ok_or(E::Format("enemy sizes: Queen Gohma summon selector missing"))?;
     let s: usize = p.pl[0][0] as usize + p.pl[1][0] as usize;
     let e: usize = s + p.pl[2][0] as usize;
@@ -380,22 +389,31 @@ fn patch_holder_pack(raw: &[u8], s: HolderSpawn, t: &ST) -> Res<(Vec<u8>, Vec<(S
     Ok((sa::write(&es)?, grown))
 }
 
-fn patch_egg_pack(raw: &[u8], t: &ST) -> Res<Option<(Vec<u8>, Vec<(String, usize, String, usize)>)>> {
+fn patch_egg_pack(raw: &[u8], t: &ST) -> Res<(Vec<u8>, Vec<(String, usize, String, usize)>)> {
     let mut es: Vec<En> = sa::parse(raw)?;
-    if sa::get(&es, mn::EGG_AI).is_some() {
-        return Ok(None);
-    }
     let h_raw: Vec<u8> = sa::get(&es, EGG_HOLDER).ok_or(E::Format("enemy sizes: egg pack has no holder"))?.data.clone();
     let g_raw: Vec<u8> = sa::get(&es, EGG_AI).ok_or(E::Format("enemy sizes: egg pack has no AI root"))?.data.clone();
     let h_new: Vec<u8> = patch_holder_wild(&h_raw, "Gohma_Larva", 1)?;
     let g_new: Vec<u8> = patch_egg_graph(&g_raw, t)?;
-    let grown: Vec<(String, usize, String, usize)> = vec![
+    let mut grown: Vec<(String, usize, String, usize)> = vec![
         (EGG_HOLDER.to_string(), h_new.len(), EGG_HOLDER.to_string(), h_raw.len()),
         (EGG_AI.to_string(), g_new.len(), EGG_AI.to_string(), g_raw.len()),
     ];
     replace_entry(&mut es, EGG_HOLDER, h_new);
     replace_entry(&mut es, EGG_AI, g_new);
-    Ok(Some((sa::write(&es)?, grown)))
+    if let Some(priv_raw) = sa::get(&es, mn::EGG_AI).map(|e| e.data.clone()) {
+        let mut pa: Ab = Ab::parse(&priv_raw)?;
+        let hits: Vec<usize> = pa.find_els(READY_STATE);
+        if !hits.is_empty() {
+            for i in hits {
+                crate::custom_enemies::floormaster_mini::rename(&mut pa, i, VALID_LINK);
+            }
+            let p_new: Vec<u8> = verify_ainb(&pa, "boss egg larvaless")?;
+            grown.push((mn::EGG_AI.to_string(), p_new.len(), mn::EGG_AI.to_string(), priv_raw.len()));
+            replace_entry(&mut es, mn::EGG_AI, p_new);
+        }
+    }
+    Ok((sa::write(&es)?, grown))
 }
 
 fn patch_gohma_boss_pack(raw: &[u8], t: &ST) -> Res<(Vec<u8>, Vec<(String, usize, String, usize)>)> {
@@ -419,8 +437,11 @@ fn patch_floormaster_truth_pack(raw: &[u8], t: &ST) -> Res<(Vec<u8>, Vec<(String
     let u_raw: Vec<u8> = sa::get(&es, FLOOR_UTIL_SRC).ok_or(E::Format("enemy sizes: Floormaster Truth has no utility graph"))?.data.clone();
     let b_raw: Vec<u8> = sa::get(&es, FLOOR_BSA_SRC).ok_or(E::Format("enemy sizes: Floormaster Truth has no BSAParam"))?.data.clone();
     let a_raw: Vec<u8> = sa::get(&es, FLOOR_TRUTH_ACTOR).ok_or(E::Format("enemy sizes: Floormaster Truth has no ActorParam"))?.data.clone();
+    let shared_h_path: &str = UTILITY_SPAWNS[1].holder;
+    let shared_h_raw: Option<Vec<u8>> = sa::get(&es, shared_h_path).map(|e| e.data.clone());
 
     let h_new: Vec<u8> = patch_holder_wild(&h_raw, "Little", 3)?;
+    let shared_u_new: Vec<u8> = patch_utility_graph(&u_raw, "Little", 3, UTILITY_SPAWNS[1].child, t)?;
     let mut u_graph: Ab = Ab::parse(&patch_utility_graph(&u_raw, "Little", 3, FLOOR_TRUTH_CHILD, t)?)?;
     ai::retitle(&mut u_graph, FLOOR_TRUTH_UTIL_TITLE);
     let u_new: Vec<u8> = verify_ainb(&u_graph, "Floormaster Truth utility")?;
@@ -437,16 +458,23 @@ fn patch_floormaster_truth_pack(raw: &[u8], t: &ST) -> Res<(Vec<u8>, Vec<(String
     comps.set(BSA_REF, Nd::Str(format!("?{FLOOR_TRUTH_BSA}")));
     let a_new: Vec<u8> = a_byml.write()?;
 
-    let grown: Vec<(String, usize, String, usize)> = vec![
+    let mut grown: Vec<(String, usize, String, usize)> = vec![
         (FLOOR_TRUTH_HOLDER.to_string(), h_new.len(), FLOOR_TRUTH_HOLDER.to_string(), h_raw.len()),
+        (FLOOR_UTIL_SRC.to_string(), shared_u_new.len(), FLOOR_UTIL_SRC.to_string(), u_raw.len()),
         (FLOOR_TRUTH_UTIL.to_string(), u_new.len(), FLOOR_UTIL_SRC.to_string(), u_raw.len()),
         (FLOOR_TRUTH_BSA.to_string(), b_new.len(), FLOOR_BSA_SRC.to_string(), b_raw.len()),
         (FLOOR_TRUTH_ACTOR.to_string(), a_new.len(), FLOOR_TRUTH_ACTOR.to_string(), a_raw.len()),
     ];
     replace_entry(&mut es, FLOOR_TRUTH_HOLDER, h_new);
+    replace_entry(&mut es, FLOOR_UTIL_SRC, shared_u_new);
     replace_entry(&mut es, FLOOR_TRUTH_UTIL, u_new);
     replace_entry(&mut es, FLOOR_TRUTH_BSA, b_new);
     replace_entry(&mut es, FLOOR_TRUTH_ACTOR, a_new);
+    if let Some(sh_raw) = shared_h_raw {
+        let sh_new: Vec<u8> = patch_holder_wild(&sh_raw, "Little", 3)?;
+        grown.push((shared_h_path.to_string(), sh_new.len(), shared_h_path.to_string(), sh_raw.len()));
+        replace_entry(&mut es, shared_h_path, sh_new);
+    }
     Ok((sa::write(&es)?, grown))
 }
 
@@ -614,9 +642,8 @@ pub fn write(rf: &mut Rf, pack: &MP, rst: &mut Option<Rst>, seed: &str, t: &ST) 
         }
         for ep in [EGG_PACK, BOSS_EGG_PACK] {
             let (raw, id): (Vec<u8>, u32) = read_pack(rf, have, ep)?;
-            if let Some((new_raw, inner)) = patch_egg_pack(&raw, t)? {
-                jobs.push((ep.to_string(), new_raw, id, inner));
-            }
+            let (new_raw, inner): (Vec<u8>, Vec<(String, usize, String, usize)>) = patch_egg_pack(&raw, t)?;
+            jobs.push((ep.to_string(), new_raw, id, inner));
         }
         {
             let (raw, id): (Vec<u8>, u32) = read_pack(rf, have, GOHMA_BOSS_PACK)?;
@@ -640,9 +667,36 @@ pub fn write(rf: &mut Rf, pack: &MP, rst: &mut Option<Rst>, seed: &str, t: &ST) 
         }
         Ok(())
     })?;
-    let count: usize = jobs.len();
+    let mut actor_info_out: Option<(Vec<u8>, u32)> = None;
+    crate::staging::with_staged(&root, |have| -> Res<()> {
+        let (iraw, iid): (Vec<u8>, u32) = pk::current(rf, have, ACTOR_INFO)?;
+        let small: Set<String> = [
+            "Enemy_Bari",
+            "Enemy_Floormaster",
+            "Enemy_Floormaster_Truth",
+            "Enemy_Gohma_Egg",
+            "Enemy_DungeonBoss_Gohma_Egg",
+            "Enemy_DungeonBoss_Gohma",
+            "Enemy_Peahat",
+            "Enemy_Peahat_AircraftCarrier",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+        let big: Set<String> = ["Enemy_DungeonBoss_Dodongo", "Enemy_MiddleBoss_BigOcto"].into_iter().map(str::to_string).collect();
+        let step1: Vec<u8> = hook::grow_heap(&iraw, &small, 0x10000, "enemy sizes spawners")?;
+        let step2: Vec<u8> = hook::grow_heap(&step1, &big, 0x40000, "enemy sizes big spawners")?;
+        actor_info_out = Some((step2, iid));
+        Ok(())
+    })?;
+    let mut count: usize = jobs.len();
     for (path, raw, id, inner) in jobs {
         emit_pack(pack, tb, &path, raw, id, &inner)?;
+    }
+    if let Some((raw, id)) = actor_info_out {
+        let z: Vec<u8> = zs::compress_raw(&raw, Some(id))?;
+        pack.write_romfs(ACTOR_INFO, &z)?;
+        count += 1;
     }
     Ok(count)
 }
@@ -710,23 +764,41 @@ mod tests {
         }
         let egg_raw: Vec<u8> = rf.zs.decompress(&rf.read(EGG_PACK).unwrap()).unwrap();
         let boss_egg_raw: Vec<u8> = rf.zs.decompress(&rf.read(BOSS_EGG_PACK).unwrap()).unwrap();
-        let (egg_out, _): (Vec<u8>, _) = patch_egg_pack(&egg_raw, t).unwrap().unwrap();
-        let (boss_egg_out, _): (Vec<u8>, _) = patch_egg_pack(&boss_egg_raw, t).unwrap().unwrap();
+        let (egg_out, _): (Vec<u8>, _) = patch_egg_pack(&egg_raw, t).unwrap();
+        let (boss_egg_out, _): (Vec<u8>, _) = patch_egg_pack(&boss_egg_raw, t).unwrap();
         let egg_es: Vec<En> = sa::parse(&egg_out).unwrap();
         let boss_egg_es: Vec<En> = sa::parse(&boss_egg_out).unwrap();
         assert_eq!(sa::get(&egg_es, EGG_AI).unwrap().data, sa::get(&boss_egg_es, EGG_AI).unwrap().data);
         assert_eq!(sa::get(&egg_es, EGG_HOLDER).unwrap().data, sa::get(&boss_egg_es, EGG_HOLDER).unwrap().data);
 
+        let larvaless_raw: Vec<u8> = mn::no_larvae(&boss_egg_raw).unwrap();
+        let (larvaless_out, _): (Vec<u8>, _) = patch_egg_pack(&larvaless_raw, t).unwrap();
+        let larvaless_es: Vec<En> = sa::parse(&larvaless_out).unwrap();
+        assert_eq!(sa::get(&egg_es, EGG_AI).unwrap().data, sa::get(&larvaless_es, EGG_AI).unwrap().data);
+        assert_eq!(sa::get(&egg_es, EGG_HOLDER).unwrap().data, sa::get(&larvaless_es, EGG_HOLDER).unwrap().data);
+        let priv_g: Ab = Ab::parse(&sa::get(&larvaless_es, mn::EGG_AI).unwrap().data).unwrap();
+        assert!(priv_g.find_els(READY_STATE).is_empty());
+
         let gohma_raw: Vec<u8> = rf.zs.decompress(&rf.read(GOHMA_BOSS_PACK).unwrap()).unwrap();
         let (gohma_out, _): (Vec<u8>, _) = patch_gohma_boss_pack(&gohma_raw, t).unwrap();
         let gohma_g: Ab = Ab::parse(&sa::get(&sa::parse(&gohma_out).unwrap(), GOHMA_SUMMON).unwrap().data).unwrap();
         assert!(ai::audit(&gohma_g).is_empty());
+        let orig_idx: ai::Input = gohma_g.input(0, gohma_g.find_in(GOHMA_CREATE_NODE, 0, "Index").unwrap()).unwrap();
+        for leaf in gohma_g.find_els(CREATE) {
+            let got: ai::Input = gohma_g.input(0, gohma_g.find_in(leaf, 0, "Index").unwrap()).unwrap();
+            assert_eq!(got.flags, orig_idx.flags);
+        }
 
+        let fm_raw: Vec<u8> = rf.zs.decompress(&rf.read(UTILITY_SPAWNS[1].pack).unwrap()).unwrap();
+        let (fm_out, _): (Vec<u8>, _) = patch_holder_pack(&fm_raw, UTILITY_SPAWNS[1], t).unwrap();
+        let fm_es: Vec<En> = sa::parse(&fm_out).unwrap();
         let truth_raw: Vec<u8> = rf.zs.decompress(&rf.read(FLOOR_TRUTH_PACK).unwrap()).unwrap();
         let (truth_out, _): (Vec<u8>, _) = patch_floormaster_truth_pack(&truth_raw, t).unwrap();
         let truth_es: Vec<En> = sa::parse(&truth_out).unwrap();
         assert!(sa::get(&truth_es, FLOOR_TRUTH_UTIL).is_some());
         assert!(sa::get(&truth_es, FLOOR_TRUTH_BSA).is_some());
+        assert_eq!(sa::get(&fm_es, FLOOR_UTIL_SRC).unwrap().data, sa::get(&truth_es, FLOOR_UTIL_SRC).unwrap().data);
+        assert_eq!(sa::get(&fm_es, UTILITY_SPAWNS[1].holder).unwrap().data, sa::get(&truth_es, UTILITY_SPAWNS[1].holder).unwrap().data);
 
         let bari_raw: Vec<u8> = rf.zs.decompress(&rf.read(BARINADE_PACK).unwrap()).unwrap();
         let (bari_out, _): (Vec<u8>, _) = patch_barinade_pack(&bari_raw, "test-seed", t).unwrap();
