@@ -346,7 +346,56 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fight::recipe::{check, parse, Recipe};
+    use crate::fight::apply::{apply as apply_recipe, Applied};
+    use crate::fight::recipe::{check, parse, Layers, Recipe};
+
+    #[test]
+    fn feat_dark_link_enhanced_moves_apply_cleanly_to_vanilla_and_clone() {
+        let Some(dir): Option<std::path::PathBuf> = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_MiddleBoss_DarkLink")).unwrap()).unwrap();
+        let layers: Layers = Layers::enhanced(true);
+        for raw in [
+            include_str!("../../../../../../data/behaviors/Enemy_MiddleBoss_DarkLink.json"),
+            include_str!("../../../../../../data/behaviors/Enemy_C_DarkLink.json"),
+        ] {
+            let r: Recipe = layers.resolve(&parse(raw).unwrap()).unwrap();
+            let enemy: &str = &r.enemy;
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+            let action: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+            let findings: Vec<String> = audit(&action);
+            assert!(findings.is_empty(), "{enemy} action audit: {findings:?}");
+            let selectors: Vec<By> = ap
+                .entries
+                .iter()
+                .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
+                .map(|e| By::parse(&e.data).unwrap())
+                .collect();
+            for (trigger, variation) in [("BasicAttack", "Spin"), ("Charge", "FlankLeap"), ("Rolling", "JumpCut"), ("BasicAttack", "Fade")] {
+                let command: String = format!("{trigger}:{variation}");
+                assert!(action.cmd_root(&command).is_some(), "{enemy} missing {command}");
+                let hash: u32 = murmur3_32(trigger.as_bytes(), 0);
+                let picked: bool = selectors
+                    .iter()
+                    .filter_map(|y| y.root.get("ActionVerbContainers").and_then(Nd::as_arr))
+                    .flatten()
+                    .filter_map(|c| c.get("ActionList").and_then(Nd::as_arr))
+                    .flatten()
+                    .any(|item| {
+                        let verb: Option<u32> = match item.get("ActionVerb") {
+                            Some(Nd::U32(v)) => Some(*v),
+                            Some(Nd::I32(v)) => Some(*v as u32),
+                            _ => None,
+                        };
+                        verb == Some(hash) && item.get("ActionVerbVariation").and_then(Nd::as_str) == Some(variation)
+                    });
+                assert!(picked, "{enemy} selectors never pick {command}");
+            }
+        }
+    }
 
     #[test]
     fn feat_json_attack_chain_parses_and_checks_trigger_and_steps() {

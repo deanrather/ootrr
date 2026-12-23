@@ -6,15 +6,59 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "cut_fade",
+      "id": "spin_finisher",
       "card": "attack_chain",
-      "values": { "move": "Dark Link: cut and fade", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Spin",
+        "chance": 35,
+        "steps": ["BasicAttack", "Charge:ChargeAttack", "ChargeAttack"],
+        "gap": 0,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flank_leap",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Charge",
+        "variation": "FlankLeap",
+        "chance": 35,
+        "steps": ["SideStep:Left", "JumpAttack"],
+        "gap": 0,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
     },
     {
       "op": "behavior",
       "id": "rolling_jump",
       "card": "attack_chain",
-      "values": { "move": "Dark Link: rolling jump cut", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "Rolling",
+        "variation": "JumpCut",
+        "chance": 45,
+        "steps": ["Rolling", "JumpAttack"],
+        "gap": 0,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "cut_fade",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Fade",
+        "chance": 30,
+        "steps": ["BasicAttack", "BackFlip"],
+        "gap": 0,
+        "recovery": 30,
+        "recover_as": "Wait"
+      }
     }
   ]
 }
