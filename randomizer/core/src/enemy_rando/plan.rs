@@ -354,14 +354,16 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
         }
         let was: u32 = jb::cost(d, &p.kind, &p.id)?;
         let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| swap_fits(joints, p, was, k.joint_count)).collect();
-        let ws: Vec<u64> = weigh(&w, &ok);
+        let other: Vec<&Kind> = ok.iter().copied().filter(|k| k.id != p.kind).collect();
+        let pool: &[&Kind] = if other.is_empty() { &ok } else { &other };
+        let ws: Vec<u64> = weigh(&w, pool);
         let total: u64 = ws.iter().sum();
         if total == 0 {
             out.kept.push((p.id.clone(), Keep::Cap));
             continue;
         }
         let mut rng: Rng = Rng::from_text(&format!("enemy-plan|{seed}|{}", p.id));
-        let k: &Kind = ok[mx::at(&ws, rng.below(total))];
+        let k: &Kind = pool[mx::at(&ws, rng.below(total))];
         if k.id == p.kind {
             out.kept.push((p.id.clone(), Keep::DrewOwnKind));
             continue;
@@ -911,8 +913,8 @@ mod tests {
         let f: Fits = fits_of(d);
         let shut: Map<&str, Keep> = gate_keeps(d);
         let (i, p): (usize, &Placement) = present(d).filter(|(i, p)| p.can_be_swapped && p.hash.is_some() && !shut.contains_key(p.id.as_str()) && f.at[*i].iter().any(|k| k.id == p.kind)).max_by_key(|(i, _)| f.at[*i].len()).unwrap();
-        let kinds: Vec<&str> = f.at[i].iter().map(|k| k.id.as_str()).collect();
-        assert!(kinds.contains(&p.kind.as_str()));
+        let kinds: Vec<&str> = f.at[i].iter().map(|k| k.id.as_str()).filter(|&k| k != p.kind.as_str()).collect();
+        assert!(!kinds.contains(&p.kind.as_str()));
         let runs: usize = 2000;
         let mut seen: Tree<&str, u32> = kinds.iter().map(|k| (*k, 0)).collect();
         let mut own: u32 = 0;
@@ -921,11 +923,11 @@ mod tests {
             let to: &str = plan.picks.iter().find(|k| k.id == p.id).map_or(p.kind.as_str(), |k| k.to.as_str());
             if to == p.kind {
                 own += 1;
-                assert!(plan.kept.contains(&(p.id.clone(), Keep::DrewOwnKind)));
+            } else {
+                *seen.get_mut(to).unwrap() += 1;
             }
-            *seen.get_mut(to).unwrap() += 1;
         }
-        assert!(own > 0);
+        assert_eq!(own, 0);
         let e: f64 = runs as f64 / kinds.len() as f64;
         let chi: f64 = seen.values().map(|o| (*o as f64 - e).powi(2) / e).sum();
         let df: f64 = (kinds.len() - 1) as f64;
