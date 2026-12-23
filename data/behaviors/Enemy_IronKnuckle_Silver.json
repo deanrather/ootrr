@@ -22,12 +22,12 @@
         "command": "BasicAttack",
         "variation": "Feint",
         "chance": 30,
-        "at": 17,
+        "at": 8,
         "hold": 18,
         "hold_long": 44,
         "mode": "sway",
-        "react_as": "GuardShock",
-        "react_frames": 45
+        "react_as": "SmallDamageFront",
+        "react_frames": 30
       }
     },
     {
@@ -36,7 +36,7 @@
       "card": "attack_chain",
       "values": {
         "move": "Iron Knuckle: heavy finish",
-        "gap": 6,
+        "gap": 0,
         "recovery": 36
       }
     },
@@ -46,7 +46,7 @@
       "card": "attack_chain",
       "values": {
         "move": "Iron Knuckle: dodge into cleave",
-        "gap": 6,
+        "gap": 0,
         "recovery": 36
       }
     }

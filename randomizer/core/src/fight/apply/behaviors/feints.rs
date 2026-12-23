@@ -26,7 +26,8 @@ const FIRST_CHILD: i32 = 1;
 const MAIN_SLOT: i32 = 0;
 const HOLD_RATE: f32 = 0.0;
 const SWAY_RATE: f32 = 0.5;
-const SWAY_FRAMES: f32 = 8.0;
+const MAX_SWAY_REWIND: f32 = 8.0;
+const MIN_SWAY_RATE: f32 = 0.05;
 const DEFAULT_CHANCE: i32 = 30;
 const DEFAULT_AT: i32 = 17;
 const DEFAULT_HOLD: i32 = 24;
@@ -102,19 +103,24 @@ fn run_of<'a>(seed: &'a str, kids: &[usize], looped: bool) -> Spec<'a> {
     s
 }
 
-fn sway_step(a: &mut Ainb, seed: &str, v: f32) -> Res<usize> {
-    let t: usize = a.add_node(&counter(&format!("{seed} timer"), SWAY_FRAMES))?;
+fn sway_step(a: &mut Ainb, seed: &str, frames: f32, v: f32) -> Res<usize> {
+    let t: usize = a.add_node(&counter(&format!("{seed} timer"), frames))?;
     let r: usize = a.add_node(&rate(&format!("{seed} rate"), v))?;
     a.add_node(&timed(seed, &[t, r]))
 }
 
-fn build_pose(a: &mut Ainb, seed: &str, mode: &str) -> Res<usize> {
+fn build_pose(a: &mut Ainb, seed: &str, mode: &str, at: i32, hold: i32) -> Res<usize> {
     if mode == "freeze" {
         return a.add_node(&rate(&format!("{seed} freeze"), HOLD_RATE));
     }
-    let back: usize = sway_step(a, &format!("{seed} sway back"), -SWAY_RATE)?;
-    let on: usize = sway_step(a, &format!("{seed} sway on"), SWAY_RATE)?;
-    a.add_node(&run_of(&format!("{seed} sway"), &[back, on], true))
+    let half: f32 = (hold as f32 * 0.5).max(1.0);
+    let max_rewind: f32 = ((at - 2).max(1) as f32).min(MAX_SWAY_REWIND);
+    let excursion: f32 = (half * SWAY_RATE).min(max_rewind);
+    let speed: f32 = (excursion / half).max(MIN_SWAY_RATE);
+    let back: usize = sway_step(a, &format!("{seed} sway back"), half, -speed)?;
+    let on: usize = sway_step(a, &format!("{seed} sway on"), half, speed)?;
+    let end: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} sway end")))?;
+    a.add_node(&run_of(&format!("{seed} sway"), &[back, on, end], false))
 }
 
 fn build_play<'a>(seed: &'a str, cmd: u32, empty: u32, keep: bool) -> Spec<'a> {
@@ -186,7 +192,7 @@ fn build_hold(
 ) -> Res<usize> {
     let wind: usize = a.add_node(&counter(&format!("{seed} wind"), at as f32))?;
     let timer: usize = a.add_node(&counter(&format!("{seed} hold timer"), hold as f32))?;
-    let mut pose: usize = build_pose(a, seed, mode)?;
+    let mut pose: usize = build_pose(a, seed, mode, at, hold)?;
     if let Some((react_as, _)) = react {
         pose = build_watch(a, seed, pose, react_as)?;
     }
@@ -885,7 +891,14 @@ mod tests {
             assert!(action_a.cmd_root("BasicAttack:Feint").is_none());
             assert!(action_a.find_els(COUNTER).iter().any(|&i| action_a.prop_f32(i, "BaseFrameTime") == Some(18.0)));
             assert!(action_a.find_els(COUNTER).iter().any(|&i| action_a.prop_f32(i, "BaseFrameTime") == Some(44.0)));
+            assert!(action_a.find_els(COUNTER).iter().any(|&i| action_a.prop_f32(i, "BaseFrameTime") == Some(9.0)));
+            assert!(action_a.find_els(COUNTER).iter().any(|&i| action_a.prop_f32(i, "BaseFrameTime") == Some(22.0)));
             assert!(action_a.find_els(COUNTER).iter().any(|&i| action_a.prop_f32(i, "BaseFrameTime") == Some(45.0)));
+            assert!(
+                (0..action_a.els.len())
+                    .all(|i| action_a.el_type(i) != SEQUENCE || action_a.prop_bool(i, "IsLoop") != Some(true)),
+                "{enemy} sway must be a single non-looping boomerang"
+            );
             assert_eq!(action_a.find_els(TRIGGER).len(), 2, "{enemy}");
             assert_eq!(action_a.find_els(PLAYING).len(), 4, "{enemy}");
             assert!(action_a.find_els(DRAW).is_empty(), "{enemy} must have zero inner RNG");
