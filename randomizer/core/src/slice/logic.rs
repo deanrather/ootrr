@@ -119,6 +119,7 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     crate::slice::gold_rules::apply(&mut files, d, crate::gold_souls::wanted(over))?;
     crate::boss_souls::logic::apply(&mut files, crate::boss_souls::logic::wanted(over))?;
     crate::spots::inject(&mut files, over)?;
+    crate::slice::soul_rules::apply_flying(&mut files, soul_mode)?;
     if crate::flow_extra::potion::wanted(over) {
         crate::flow_extra::potion::apply(&mut files)?;
     }
@@ -702,8 +703,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        14951502439122924339, 15540603328681624735, 12086089525202856163, 12086089525202856163,
-        5918497706596652828, 11464533717948696316, 12086089525202856163, 12086089525202856163,
+        1719490674029398557, 14666105134414366663, 12086089525202856163, 12086089525202856163,
+        6382998091170798476, 12989443271124153996, 12086089525202856163, 12086089525202856163,
     ];
 
     #[test]

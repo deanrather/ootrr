@@ -15,7 +15,7 @@ const FIXED = new Set(["enemy", "vanilla"]);
 const COLOUR_ORDER = ["gate", "enemy", "gold", "skull", "other", "ootrr", "vanilla", "base"];
 const LOOK = {
   xray: ["Actors through walls", true],
-  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", false], areas: ["Area trigger boxes", true], water: ["Water surfaces", false], mesh: ["Collision", true],
+  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", true], areas: ["Area trigger boxes", true], water: ["Water surfaces", false], mesh: ["Collision", true],
 };
 const NAMED_COLOUR = "#3cff9a";
 const WALLS = {
@@ -67,7 +67,7 @@ function labelOf(r, kind = S.label) {
   const names = kind === "item" ? distinct(logicFirst(dataRows(r)).map(s => s.u ? "" : s.v)) : ootrrNames(r);
   if (!names.length) {
     const l = locNameOf(r.n);
-    return l ? [l, true] : [r.n, true];
+    return l ? [l, !isEnemy(r.n)] : [r.n, !isEnemy(r.n)];
   }
   return [names[0] + (names.length > 1 ? ` (+${names.length - 1} more)` : ""), false];
 }
@@ -75,9 +75,9 @@ function labelOf(r, kind = S.label) {
 const S = { label: "ootrr", maps: [], map: null, rows: [], shown: [], shownSet: new Set(), layerMatches: new Map(), tiles: [], mods: [], on: {}, modon: [], look: {}, q: "", cutOn: false, cut: 0, flOn: false, fl: 0, lo: 0, hi: 1, sel: -1, hover: -1, mode: "orbit",
   t: [0, 0, 0], d: 80, yaw: 0.6, pitch: -0.6, seq: 0, failed: [], empty: 0, loaded: 0, ms: 0, start: null,
   data: [], unmappable: [], dataOn: null, boxes: null, boxesWhy: "", boxesBusy: false, loc: null, locWhy: "", locBusy: false, water: null, waterMap: "", waterBusy: false, gameSeq: 0, multi: new Set(),
-  vis: loadVis(), stack: { list: [], idx: 0, x: -999, y: -999, clientX: 0, clientY: 0 }, miniZoom: 1, miniBounds: null };
+  vis: loadVis(), stack: { list: [], idx: 0, x: -999, y: -999, clientX: 0, clientY: 0 }, miniZoom: 1, miniBounds: null, miniArt: null };
 for (const k in TAGS) S.on[k] = true;
-for (const k of KINDS) S.on[kindTag(k.id)] = k.group === "Interesting";
+for (const k of KINDS) S.on[kindTag(k.id)] = k.group === "Interesting" || k.id === "marker";
 const allKeys = () => [...Object.keys(TAGS), ...KINDS.map(k => kindTag(k.id)), ...S.data.map(d => d.id)];
 const tagLabel = t => t in TAGS ? TAGS[t][0] : KIND_BY_TAG[t] ? KIND_BY_TAG[t].label : dataLabel(t);
 const dataLabel = id => { const d = S.data.find(x => x.id === id); return d ? d.label : id; };
@@ -93,7 +93,15 @@ const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const eye = () => S.mode === "2d" ? [S.t[0], S.t[1] + 500, S.t[2]] : S.mode === "fly" ? S.t : add(S.t, fwd(), -S.d);
-const FOV = 60 * Math.PI / 180;
+let FOV = 60 * Math.PI / 180;
+function setFov(deg) {
+  const d = Math.max(20, Math.min(120, Number(deg) || 60));
+  FOV = d * Math.PI / 180;
+  const el = $("fov");
+  if (el && String(el.value) !== String(d)) el.value = String(d);
+  if (typeof changed === "function") changed();
+}
+if ($("fov")) $("fov").addEventListener("change", e => setFov(e.target.value));
 function frame() {
   const w = gl.canvas.width, h = gl.canvas.height;
   if (S.mode === "2d") {
@@ -328,6 +336,34 @@ function labels(F) {
       if (!b || taken.some(q => b.x < q.x + q.w + 8 && q.x < b.x + b.w + 8 && Math.abs(q.y - b.y) < 16 * devicePixelRatio)) continue;
       taken.push(b); put(b);
     }
+    if (typeof EM === "object" && EM && EM.open && EM.name === S.map.name && !EM.why && Array.isArray(EM.rows)) {
+      const seenHashes = new Set(taken.map(b => b.r && b.r.h).filter(Boolean));
+      const emNear = [];
+      for (const r of EM.rows) {
+        if (!r || !r.pos || (typeof emShown === "function" && !emShown(r))) continue;
+        if (r.hash && seenHashes.has(r.hash)) continue;
+        if (!visibleY({ p: r.pos })) continue;
+        const p = project(F, r.pos);
+        if (p && p[2] < 60 && p[0] > 0 && p[0] < F.w && p[1] > 0 && p[1] < F.h) emNear.push([p, r]);
+      }
+      emNear.sort((a, b) => a[0][2] - b[0][2]);
+      for (const [p, r] of emNear) {
+        if (taken.length >= 60) break;
+        const kinfo = Array.isArray(EM.kinds) ? EM.kinds.find(k => k.kind === r.kind) : null;
+        const baseName = S.label === "game" ? r.kind : (kinfo && kinfo.name ? kinfo.name : r.kind);
+        const isG = typeof emGuard === "function" && emGuard(r);
+        const t = isG ? `${baseName} [guard]` : baseName;
+        l2.font = `${11 * devicePixelRatio}px system-ui, sans-serif`;
+        const w = l2.measureText(t).width, x = p[0] + 9 * devicePixelRatio, y = p[1] + 4 * devicePixelRatio;
+        if (taken.some(q => x < q.x + q.w + 8 && q.x < x + w + 8 && Math.abs(q.y - y) < 16 * devicePixelRatio)) continue;
+        const col = isG ? (typeof EM_GUARD === "string" ? EM_GUARD : "#ff9f1a") : ((typeof EM_COLOUR === "object" && typeof emOrigin === "function" && EM_COLOUR[emOrigin(r)]) || "#f08c40");
+        l2.fillStyle = "#0008"; l2.fillRect(x - 3, y - 12 * devicePixelRatio, w + 6, 16 * devicePixelRatio);
+        l2.fillStyle = col; l2.fillText(t, x, y);
+        const b = { r: { col: "enemy" }, t, dim: false, strong: false, x, y, w };
+        taken.push(b);
+        S.drawnLabels.push({ text: t, dim: false, strong: false });
+      }
+    }
   }
   for (const i of new Set([S.sel, S.hover])) {
     const r = S.rows[i]; if (!r || !S.shown.includes(i)) continue;
@@ -421,13 +457,13 @@ async function openMap(name, view, keep) {
   if (typeof hzOnMapChange === "function") hzOnMapChange("");
   if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange("");
   if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange("");
-  drop(); S.map = null; S.rows = []; S.shown = []; S.shownSet = new Set(); S.layerMatches = new Map(); S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = ""; S.miniBounds = null; S.miniZoom = 1; hideStackPop(); S.stack.list = [];
-  $("card").style.display = $("none").style.display = "none"; listMaps(); rebuild(); absentShow();
+  drop(); S.map = null; S.rows = []; S.shown = []; S.shownSet = new Set(); S.layerMatches = new Map(); S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = ""; S.miniBounds = null; S.miniZoom = 1; S.miniArt = null; hideStackPop(); S.stack.list = [];
+  $("card").style.display = $("none").style.display = "none"; listMaps(); rebuild(); absentShow(); loadMinimapArt(name, seq);
   let m;
-  try { m = await get("/api/map?name=" + encodeURIComponent(name)); } catch (e) { if (seq === S.seq) { S.wait = ""; fail(`${name} can't be shown: ${e.message}`); status(); } return; }
+  try { m = await get("/api/map?name=" + encodeURIComponent(name)); } catch (e) { if (seq === S.seq) { S.wait = ""; listMaps(); fail(`${name} can't be shown: ${e.message}`); status(); } return; }
   if (seq !== S.seq) return;
   S.map = m; S.rows = m.rows; S.wait = "";
-  for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOf(r.n); }
+  for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOfRow(r); }
   kindCheck();
   const ps = S.rows.map(r => r.p), mid = k => { const v = ps.map(p => p[k]).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; };
   const st = S.rows.find(r => r.n === "StartPos");
@@ -833,7 +869,7 @@ function showFilters() {
     const t = kindTag(k.id), l = check("f_" + t, k.label, S.on[t], v => { S.on[t] = v; rebuild(); }, [el("span", { className: "dot" })]);
     l.querySelector(".dot").style.background = TAGS.base[1]; l.append(el("span", { className: "n", id: "n_" + t })); return l;
   };
-  const kindGroups = () => [el("h4", { textContent: "The game's own actors, by kind" }), ...KIND_GROUPS.map(g => el("div", { className: "kgroup" }, el("h5", { textContent: g + (g === "Interesting" ? " (on by default)" : " (off by default)") }), ...KINDS.filter(k => k.group === g).map(kindRow)))];
+  const kindGroups = () => [el("h4", { textContent: "The game's own actors, by kind" }), ...KIND_GROUPS.map(g => el("div", { className: "kgroup" }, el("h5", { textContent: g + (g === "Interesting" ? " (on by default)" : g === "Markers and triggers" ? "" : " (off by default)") }), ...KINDS.filter(k => k.group === g).map(kindRow)))];
   $("filters").replaceChildren(buttons(), ...kindGroups(), el("h4", { textContent: "OOTRR and other kinds" }), ...Object.keys(TAGS).filter(k => k !== "base" && !FIXED.has(k)).map(k => {
     const l = check("f_" + k, TAGS[k][0], S.on[k], v => { S.on[k] = v; rebuild(); }, [Object.assign(el("span", { className: "dot" }), {})]);
     l.querySelector(".dot").style.background = TAGS[k][1]; l.append(el("span", { className: "n", id: "n_" + k })); return l;
@@ -983,14 +1019,84 @@ function wireQueryBar() {
 }
 wireQueryBar();
 $("mapq").addEventListener("input", listMaps);
+if ($("map-dream")) $("map-dream").addEventListener("change", listMaps);
+function isDreamMap(m) {
+  return m.area === "DreamWorld" || m.name.endsWith("Stage") || m.name.startsWith("Demo_") || m.name === "BossRushIntervalRoom" || m.name === "EnemyMuseum";
+}
+function mapGroupBase(name) {
+  return name.replace(/_(Child|Adult)(_.*)?$/, "");
+}
+function mapVariantLabel(name) {
+  const m = name.match(/_(Child|Adult)(?:_(.*))?$/);
+  if (!m) return "";
+  if (!m[2]) return m[1];
+  if (m[2] === "Alternative") return m[1] + " Alt";
+  if (m[2] === "WithLakeHyliaDrained") return "Drained";
+  if (m[2] === "FixedBridge") return "FixedBridge";
+  return m[2];
+}
+function mapVariantRank(name) {
+  if (name.endsWith("_Child")) return 0;
+  if (name.endsWith("_Adult")) return 1;
+  return 2;
+}
+function updateMapBtn() {
+  const btn = $("mapbtn");
+  if (!btn) return;
+  const now = S.map ? S.map.name : S.wait;
+  btn.textContent = (now || "Map") + " ▾";
+  btn.title = now ? `Current map: ${now} (click to switch)` : "Switch map";
+}
 function listMaps() {
+  updateMapBtn();
   const q = $("mapq").value.toLowerCase().split(/\s+/).filter(Boolean), now = S.map ? S.map.name : S.wait;
-  const rows = S.maps.filter(m => q.every(w => (m.name + " " + m.area + " " + m.age).toLowerCase().includes(w)));
-  $("maps").replaceChildren(...rows.map(m => {
-    const d = el("div", { className: m.name === now ? "on" : "", title: m.variant ? `the same files as ${m.variant}` : m.area }, el("span", { textContent: m.name }), el("span", { textContent: m.age + (m.mods.length ? " *" : "") }));
-    d.addEventListener("click", () => openMap(m.name)); return d;
-  }));
-  if (!rows.length) $("maps").textContent = S.maps.length ? "no map has that name" : "connecting...";
+  const showDream = !!($("map-dream") && $("map-dream").checked) || q.length > 0;
+  const rows = S.maps.filter(m => {
+    if (!showDream && isDreamMap(m) && m.name !== now) return false;
+    return q.every(w => (m.name + " " + m.area + " " + m.age).toLowerCase().includes(w));
+  });
+  const groups = new Map();
+  for (const m of rows) {
+    const base = mapGroupBase(m.name);
+    if (!groups.has(base)) groups.set(base, []);
+    groups.get(base).push(m);
+  }
+  const items = [];
+  for (const [base, list] of groups) {
+    list.sort((a, b) => mapVariantRank(a.name) - mapVariantRank(b.name) || a.name.localeCompare(b.name));
+    const hasNow = list.some(m => m.name === now);
+    if (list.length === 1) {
+      const m = list[0];
+      const lbl = mapVariantLabel(m.name);
+      const tag = (lbl || m.age) + (m.mods.length ? " *" : "");
+      const d = el("div", { className: "map-row" + (m.name === now ? " on" : ""), title: m.variant ? `the same files as ${m.variant}` : m.area },
+        el("span", { className: "map-name", textContent: m.name }),
+        tag ? el("span", { className: "map-vars" }, el("span", { className: "map-var" + (m.name === now ? " on" : ""), textContent: tag })) : "");
+      d.addEventListener("click", () => openMap(m.name));
+      items.push(d);
+    } else {
+      const vars = el("span", { className: "map-vars" }, ...list.map(m => {
+        const b = el("button", {
+          type: "button",
+          className: "map-var" + (m.name === now ? " on" : ""),
+          textContent: (mapVariantLabel(m.name) || m.name) + (m.mods.length ? " *" : ""),
+          title: m.variant ? `${m.name} (the same files as ${m.variant})` : m.name,
+        });
+        b.addEventListener("click", ev => { ev.stopPropagation(); openMap(m.name); });
+        return b;
+      }));
+      const d = el("div", { className: "map-row" + (hasNow ? " on" : ""), title: list[0].area || base },
+        el("span", { className: "map-name", textContent: base }),
+        vars);
+      d.addEventListener("click", () => {
+        const cur = list.find(m => m.name === now);
+        openMap((cur || list[0]).name);
+      });
+      items.push(d);
+    }
+  }
+  $("maps").replaceChildren(...items);
+  if (!items.length) $("maps").textContent = S.maps.length ? "no map has that name" : "connecting...";
   const on = $("maps").querySelector(".on");
   if (on) $("maps").scrollTop = on.offsetTop - $("maps").offsetTop - 60;
 }
@@ -1340,7 +1446,7 @@ async function refreshMapActors(keepHash) {
     S.map.loc = m.loc || S.map.loc || {};
     S.map.rows = m.rows;
     S.rows = m.rows;
-    for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOf(r.n); }
+    for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOfRow(r); }
     kindCheck();
     if (sj && sj.checks && typeof P !== "undefined") {
       P.checks = sj.checks;
@@ -1402,7 +1508,24 @@ function click(x, y, shift, clientX, clientY) {
   touch();
 }
 
+function loadMinimapArt(name, seq) {
+  get("/api/minimap?map=" + encodeURIComponent(name)).then(info => {
+    if (seq !== S.seq || !info || !info.found || !info.url) return;
+    const img = new Image();
+    img.onload = () => {
+      if (seq !== S.seq) return;
+      S.miniArt = { img, cx: info.cx, cz: info.cz, spanX: info.span_x, spanZ: info.span_z };
+      S.miniBounds = null;
+      touch();
+    };
+    img.src = info.url;
+  }).catch(() => {});
+}
+
 function minimapBounds() {
+  if (S.miniArt) {
+    return { cx: S.miniArt.cx, cz: S.miniArt.cz, span: Math.max(S.miniArt.spanX, S.miniArt.spanZ) * 1.04 };
+  }
   if (S.miniBounds) return S.miniBounds;
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const t of S.tiles) {
@@ -1429,7 +1552,7 @@ function minimapBounds() {
 }
 function minimapFrame() {
   const b = minimapBounds();
-  const z = Math.max(1, Math.min(6, S.miniZoom || 1));
+  const z = Math.max(1, Math.min(12, S.miniZoom || 1));
   const span = b.span / z;
   const cx = z > 1.01 ? S.t[0] : b.cx;
   const cz = z > 1.01 ? S.t[2] : b.cz;
@@ -1456,12 +1579,19 @@ function drawMinimap(F) {
     const p = sizePx * i / 4;
     ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, sizePx); ctx.moveTo(0, p); ctx.lineTo(sizePx, p); ctx.stroke();
   }
-  ctx.fillStyle = "#5f748f55";
-  for (const t of S.tiles) {
-    for (const c of t.chunks) {
-      const x1 = toX(c[2]), x2 = toX(c[5]), y1 = toY(c[4]), y2 = toY(c[7]);
-      if (x2 < 0 || x1 > sizePx || y2 < 0 || y1 > sizePx) continue;
-      ctx.fillRect(x1, y1, Math.max(1.5, x2 - x1), Math.max(1.5, y2 - y1));
+  if (S.miniArt && S.miniArt.img && S.miniArt.img.complete) {
+    const a = S.miniArt;
+    const x1 = toX(a.cx - a.spanX * 0.5), y1 = toY(a.cz - a.spanZ * 0.5);
+    const w = (a.spanX / mf.span) * sizePx, h = (a.spanZ / mf.span) * sizePx;
+    ctx.drawImage(a.img, x1, y1, w, h);
+  } else {
+    ctx.fillStyle = "#5f748f55";
+    for (const t of S.tiles) {
+      for (const c of t.chunks) {
+        const x1 = toX(c[2]), x2 = toX(c[5]), y1 = toY(c[4]), y2 = toY(c[7]);
+        if (x2 < 0 || x1 > sizePx || y2 < 0 || y1 > sizePx) continue;
+        ctx.fillRect(x1, y1, Math.max(1.5, x2 - x1), Math.max(1.5, y2 - y1));
+      }
     }
   }
   for (const i of S.shown) {
@@ -1493,29 +1623,67 @@ function drawMinimap(F) {
 (function wireMinimap() {
   const cv = $("minimap");
   if (!cv) return;
-  let dragging = false;
-  const moveCam = e => {
+  let st = null, clickTimer = null;
+  const cancelClick = () => { if (clickTimer !== null) { clearTimeout(clickTimer); clickTimer = null; } };
+  const jumpAt = (e, mf) => {
     if (!S.map) return;
     const b = cv.getBoundingClientRect();
     const u = (e.clientX - b.left) / (b.width || 1) - 0.5;
     const v = (e.clientY - b.top) / (b.height || 1) - 0.5;
-    const mf = minimapFrame();
     S.t = [mf.cx + u * mf.span, S.t[1], mf.cz + v * mf.span];
     changed();
   };
   cv.addEventListener("pointerdown", e => {
-    if (e.button !== 0) return;
-    dragging = true;
+    if (e.button !== 0 || !S.map) return;
+    cancelClick();
+    const mf = minimapFrame();
+    const zoomed = (S.miniZoom || 1) > 1.01;
+    st = { mf, zoomed, map: S.map, sx: e.clientX, sy: e.clientY, startT: S.t.slice(), dragged: false };
     try { cv.setPointerCapture(e.pointerId); } catch {}
-    moveCam(e);
+    if (!zoomed) jumpAt(e, mf);
   });
-  cv.addEventListener("pointermove", e => { if (dragging) moveCam(e); });
-  cv.addEventListener("pointerup", () => { dragging = false; });
-  cv.addEventListener("pointercancel", () => { dragging = false; });
+  cv.addEventListener("pointermove", e => {
+    if (!st || !S.map) return;
+    const dx = e.clientX - st.sx, dy = e.clientY - st.sy;
+    if (!st.zoomed) {
+      jumpAt(e, st.mf);
+      return;
+    }
+    if (!st.dragged && Math.hypot(dx, dy) < 4) return;
+    st.dragged = true;
+    const b = cv.getBoundingClientRect();
+    const wx = -dx / (b.width || 1) * st.mf.span;
+    const wz = -dy / (b.height || 1) * st.mf.span;
+    S.t = [st.startT[0] + wx, st.startT[1], st.startT[2] + wz];
+    changed();
+  });
+  const end = e => {
+    if (!st) return;
+    const cur = st;
+    st = null;
+    if (cur.zoomed && !cur.dragged && S.map === cur.map) {
+      const pt = { clientX: e.clientX, clientY: e.clientY };
+      cancelClick();
+      clickTimer = setTimeout(() => {
+        clickTimer = null;
+        if (S.map === cur.map) jumpAt(pt, cur.mf);
+      }, 220);
+    }
+  };
+  cv.addEventListener("pointerup", end);
+  cv.addEventListener("pointercancel", () => { cancelClick(); st = null; });
+  cv.addEventListener("dblclick", e => {
+    e.preventDefault();
+    cancelClick();
+    st = null;
+    if (!S.map) return;
+    S.miniZoom = 1;
+    touch();
+  });
   cv.addEventListener("wheel", e => {
     e.preventDefault();
     const k = Math.sign(e.deltaY);
-    S.miniZoom = Math.max(1, Math.min(6, (S.miniZoom || 1) * (k > 0 ? 1 / 1.25 : 1.25)));
+    S.miniZoom = Math.max(1, Math.min(12, (S.miniZoom || 1) * (k > 0 ? 1 / 1.25 : 1.25)));
     touch();
   }, { passive: false });
 })();
@@ -1544,7 +1712,7 @@ C.addEventListener("pointermove", e => {
   else { const k = S.mode === "fly" ? 0.003 : 0.006; S.yaw -= dx * k; S.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, S.pitch - dy * k)); }
   changed();
 });
-C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey) && !(window.LogicEditor && window.LogicEditor.uncoveredClick && window.LogicEditor.uncoveredClick(...at(e)))) click(...at(e), e.shiftKey, e.clientX, e.clientY); drag = null; });
+C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey) && !(typeof EM !== "undefined" && EM.open && typeof emPickGate === "function" && emPickGate(...at(e))) && !(window.LogicEditor && window.LogicEditor.uncoveredClick && window.LogicEditor.uncoveredClick(...at(e)))) click(...at(e), e.shiftKey, e.clientX, e.clientY); drag = null; });
 C.addEventListener("pointercancel", () => { drag = null; });
 C.addEventListener("wheel", e => {
   e.preventDefault(); const k = Math.sign(e.deltaY);

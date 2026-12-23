@@ -33,9 +33,9 @@
             "GC Near Bed Pot 1": "True",
             "GC Near Bed Pot 2": "is_child",
             "GC Near Bed Pot (Adult)": "is_adult",
-            "GC Boulder Maze Crate": "can_blast_or_smash and can_break_crate",
+            "GC Boulder Maze Crate": "is_child and can_blast_or_smash and can_break_crate",
             "GC GS Boulder Maze in Crate": "is_child and Bombs",
-            "GC GS Center Platform": "can_use(Hookshot) and can_get_night_gs",
+            "GC GS Center Platform": "is_adult and can_use(Hookshot) and can_get_night_gs",
             "GC Maze Gossip Stone": "can_blast_or_smash",
             "GC Medigoron Gossip Stone": "can_blast_or_smash or Progressive_Strength_Upgrade",
             "Gossip Stone Fairy": "

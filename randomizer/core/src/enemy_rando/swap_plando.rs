@@ -131,7 +131,7 @@ pub fn hits<'a>(d: &'a Ed, e: &Entry) -> Vec<&'a Pl> {
 }
 
 pub fn gates_of<'a>(d: &'a Ed, p: &Pl) -> Vec<&'a Eg> {
-    d.gates.values().filter(|g| g.is_gate && g.watches.iter().any(|w| w.placement == p.id)).collect()
+    d.gates.values().filter(|g| g.by_enemies() && g.watches.iter().any(|w| w.placement == p.id)).collect()
 }
 
 fn warn(e: &Entry, p: &Pl, w: W) -> String {
@@ -167,9 +167,9 @@ pub fn checks(d: &Ed, e: &Entry, p: &Pl) -> Vec<String> {
     }
     if e.at.is_some() {
         out.push(point(e, p));
-    } else if p.spot.as_ref().is_some_and(|s| ed::walled(k, s)) {
+    } else if ed::resolve_spot(k, p, 1.0).is_none() && p.spot.as_ref().is_some_and(|s| ed::walled(k, s)) {
         out.push(stays(e, &p.kind));
-    } else if let Err(w) = ed::fit_why(k, p.spot.as_ref(), 1.0) {
+    } else if let Err(w) = ed::fit_why_on(k, p, 1.0) {
         ws.push(w);
     } else if !plan::holds(d, k, p) {
         ws.push(W::Percher);
@@ -177,10 +177,10 @@ pub fn checks(d: &Ed, e: &Entry, p: &Pl) -> Vec<String> {
         ws.push(W::FitRail);
     }
     for g in gates_of(d, p) {
-        if !g.guards_can_be_swapped {
+        if !g.can_be_swapped {
             ws.push(W::GateGuards);
         }
-        if g.opens.is_none() || !g.guards_can_be_swapped {
+        if g.opens.is_none() || !g.can_be_swapped {
             out.push(logic(e, p, &format!("the door of {} waits on this enemy and the enemy data does not trace what it opens or does not let its guards change, so the item logic is not changed for it", g.id)));
         }
     }
@@ -195,7 +195,7 @@ pub fn unhelped(d: &Ed, e: &Entry, p: &Pl) -> Option<String> {
     if k.can_kill.is_some() {
         return None;
     }
-    let g: &Eg = gates_of(d, p).into_iter().find(|g| g.opens.is_some() && g.guards_can_be_swapped)?;
+    let g: &Eg = gates_of(d, p).into_iter().find(|g| g.opens.is_some() && g.can_be_swapped)?;
     Some(format!("enemy plando: {} {:016x} ({} -> {}): the door of {} waits on this enemy and the enemy data has no kill helper for {}, so the item logic cannot be asked what kills it", e.map(), e.hash, p.kind, e.kind, g.id, e.kind))
 }
 
@@ -395,7 +395,7 @@ mod tests {
     #[test]
     fn a_forced_kind_in_a_kill_room_needs_a_kill_helper_or_the_entry_is_refused() {
         let d: &Ed = data();
-        let g: &Eg = d.gates.values().find(|g| g.is_gate && g.guards_can_be_swapped && g.opens.is_some() && g.watches.iter().any(|w| d.placement(&w.placement).is_some_and(|p| p.can_be_swapped && p.hash.is_some() && p.kind != "Enemy_Wolfos"))).unwrap();
+        let g: &Eg = d.gates.values().find(|g| g.by_enemies() && g.can_be_swapped && g.opens.is_some() && g.watches.iter().any(|w| d.placement(&w.placement).is_some_and(|p| p.can_be_swapped && p.hash.is_some() && p.kind != "Enemy_Wolfos"))).unwrap();
         let p: &Pl = g.watches.iter().filter_map(|w| d.placement(&w.placement)).find(|p| p.can_be_swapped && p.hash.is_some() && p.kind != "Enemy_Wolfos").unwrap();
         assert!(d.kind("Enemy_Wolfos").unwrap().can_kill.is_some());
         let ok: Vec<Fixed> = resolve(&[entry(p, "Enemy_Wolfos")]).unwrap();
@@ -408,7 +408,7 @@ mod tests {
     #[test]
     fn a_forced_kind_at_a_gate_that_is_not_traced_or_has_fixed_guards_says_the_logic_is_not_changed() {
         let d: &Ed = data();
-        let g: &Eg = d.gates.values().find(|g| g.is_gate && (g.opens.is_none() || !g.guards_can_be_swapped) && g.watches.iter().any(|w| d.placement(&w.placement).is_some_and(|p| p.can_be_swapped && p.hash.is_some()))).unwrap();
+        let g: &Eg = d.gates.values().find(|g| g.by_enemies() && (g.opens.is_none() || !g.can_be_swapped) && g.watches.iter().any(|w| d.placement(&w.placement).is_some_and(|p| p.can_be_swapped && p.hash.is_some()))).unwrap();
         let p: &Pl = g.watches.iter().filter_map(|w| d.placement(&w.placement)).find(|p| p.can_be_swapped && p.hash.is_some() && p.kind != "Enemy_Wolfos").unwrap();
         let w: Vec<String> = checks(d, &entry(p, "Enemy_Wolfos"), p);
         assert!(w.iter().any(|l| l.contains("is not in logic") && l.contains(&g.id)), "{w:?}");
@@ -492,5 +492,16 @@ mod tests {
         }
         let f: &Pl = d.placements.iter().find(|p| p.can_be_swapped && p.hash.is_some()).unwrap();
         assert!(parse(&format!("{:016x}=Enemy_Keese", f.hash.unwrap())).is_ok());
+    }
+
+    #[test]
+    fn feat_plando_accepts_ground_kind_on_alt_spot_and_refuses_ground_on_fliers_only_lava() {
+        let d: &Ed = data();
+        let flare: &Pl = d.placement("ebc4852cbd574191").unwrap();
+        let ok: Vec<String> = checks(d, &entry(flare, "Enemy_Gohma_Larva"), flare);
+        assert!(!ok.iter().any(|l| l.contains("is forced past fit_")), "{ok:?}");
+        let lava: &Pl = d.placement("04c8be0e59759e82").unwrap();
+        let bad: Vec<String> = checks(d, &entry(lava, "Enemy_Gohma_Larva"), lava);
+        assert!(bad.iter().any(|l| l.contains("is forced past fit_")), "{bad:?}");
     }
 }

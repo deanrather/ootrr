@@ -240,6 +240,7 @@ pub fn build_plan(s: &crate::settings::Settings, seed: &SeedFile) -> Res<(crate:
     if let Some(r) = &spawn {
         p.qol.homes = r.homes()?;
     }
+    p.difficulty.regates = seed.regates.clone();
     Ok((p, spawn))
 }
 
@@ -773,6 +774,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if p.master_sword {
         crate::master_sword::stage(&mut rf, &mut late, &work, &give_for(crate::master_sword::LOC))?;
     }
+    crate::qol::navi_return::stage_warp_safety(&mut rf, &mut late, &work)?;
     if p.sot_swap {
         crate::sot_swap::stage(&mut rf, &mut late, &work, &p.door, p.age, p.ageless.master_sword)?;
     }
@@ -840,6 +842,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     crate::entr::story::stage(&mut rf, seed, &mut late, &work)?;
     crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some(), p.tcg_keys)?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
+    crate::gates::special::stage_flow(&mut rf, &mut late, &work)?;
     // The forest exit's first-visit write is cleared on top of the castle flow as the build left it
     // (it holds Malon's gift, Saria's gift and the owl cuts): rewriting it from the game's file here
     // dropped the location edits, and Malon handed out the Weird Egg whatever her check held.
@@ -884,7 +887,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
     crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
-    let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
+    let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == crate::difficulty::gates::LEEVER_GIANT));
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let sized_placed: Vec<(String, crate::difficulty::size_data::Tier)> = match p.difficulty.sizes()? {
         Some(t) => crate::difficulty::size_place::placed(&mut rf, &late, t)?,
@@ -910,6 +913,14 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         }
         if let Some(t) = rst.as_mut() {
             crate::difficulty::backup::size(&mut rf, t)?;
+        }
+    }
+    if p.enemy_souls_mode.on() {
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            crate::difficulty::minions::size(&mut rf, t)?;
         }
     }
     if p.difficulty.encounters {
@@ -981,8 +992,14 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
     }
-    if p.difficulty.visible {
-        extra += crate::difficulty::invisible::write(&mut rf, &pk, &mut rst)?;
+    match p.difficulty.invisible {
+        crate::difficulty::invisible::Mode::None => {
+            extra += crate::difficulty::invisible::write(&mut rf, &pk, &mut rst)?;
+        }
+        crate::difficulty::invisible::Mode::Extra(pct) => {
+            extra += crate::difficulty::invisible_extra::write(&mut rf, &pk, &mut rst, &d, seed, pct)?;
+        }
+        crate::difficulty::invisible::Mode::Default => {}
     }
     if p.open.epona {
         extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
@@ -1888,6 +1905,17 @@ mod tests {
     }
 
     #[test]
+    fn feat_changed_gates_in_the_seed_file_reach_the_build_options() {
+        let s: crate::settings::Settings = crate::settings::Settings::default();
+        let ids: Vec<String> = crate::difficulty::gates::all().iter().take(2).map(|g| crate::enemy_rando::plan::gate_id(g.id)).collect();
+        let mut seed: SeedFile = SeedFile::new("s", &s, "g", Default::default()).unwrap();
+        seed.regates = std::collections::BTreeMap::from([(ids[0].clone(), crate::difficulty::Regate::Draw(2)), (ids[1].clone(), crate::difficulty::Regate::Out)]);
+        let (p, _): (crate::slice::support::Plan, Option<crate::spawn::Roll>) = build_plan(&s, &seed).unwrap();
+        assert_eq!(p.difficulty.regates, seed.regates);
+        assert!(plan(&s).unwrap().difficulty.regates.is_empty());
+    }
+
+    #[test]
     fn a_default_start_writes_no_adult_state() {
         let d: Data = Data::load().unwrap();
         let s: crate::settings::Settings = crate::settings::Settings::default();
@@ -2099,7 +2127,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let tag: &'static str = crate::slice::silver::ROOMS[0].tag;
+        let tag: &'static str = crate::slice::silver::rooms().unwrap()[0].tag;
         let kids: Vec<(String, String)> = vec![(special::MORE[0].parent.to_string(), special::SMALL_BASE.to_string())];
         let mut outs: Vec<crate::staging::Out> = Vec::new();
         assert!(!merge_kids(&mut rf, &mut outs, &kids).unwrap());

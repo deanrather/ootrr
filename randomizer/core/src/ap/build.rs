@@ -361,4 +361,72 @@ mod tests {
         assert!(give.flows.iter().any(|f| f.entries.iter().any(|e| e.name == "OOTRR_AP_aaaaaaaaaaaa")));
         let _ = std::fs::remove_dir_all(&load);
     }
+
+    /// Enemy souls (and the Gold Skulltula Soul) from another world arrive through the mailbox
+    /// and show their chest content, and an enemy drop holds another player's item as its AP
+    /// pickup. Runs on its own like the test above:
+    /// `cargo test --release -p ootrr-core --lib -- --ignored a_slot_with_enemy_souls`.
+    #[test]
+    #[ignore]
+    fn a_slot_with_enemy_souls_and_enemy_drops_builds() {
+        use crate::settings::Value;
+        use crate::slice::generate::{generate_data, GenOpts};
+        let romfs = ootrr_game::test_romfs::path();
+        if !romfs.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", romfs.display());
+            return;
+        }
+        let d: Data = Data::load().unwrap();
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(crate::qol::NAVI, Value::s("everywhere")).unwrap();
+        s.set(crate::enemy_souls::SETTING, Value::Bool(true)).unwrap();
+        s.set(crate::gold_souls::SETTING, Value::s(crate::gold_souls::ONE)).unwrap();
+        s.set(crate::enemy_insanity::plan::SETTING, Value::s("all")).unwrap();
+        let s = s.finish().unwrap();
+        let seed: &str = super::super::export::SEED;
+        let g = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
+        let mut placements = g.seed_file.placements.clone();
+        let (at, soul): (String, String) = placements.iter().find(|(_, i)| crate::enemy_souls::is_item(i) && !crate::enemy_souls::souls::is_gold(i)).map(|(l, i)| (l.clone(), i.clone())).unwrap();
+        let (gat, gold): (String, String) = placements.iter().find(|(_, i)| crate::enemy_souls::souls::is_gold(i)).map(|(l, i)| (l.clone(), i.clone())).unwrap();
+        let foe: String = placements.keys().find(|l| crate::enemy_insanity::check::is_check(l) && **l != at && **l != gat).cloned().unwrap();
+        let mut foreign: std::collections::BTreeMap<String, Foreign> = Default::default();
+        for (loc, key) in [(&at, "0123456789ab"), (&gat, "0123456789ac"), (&foe, "0123456789ad")] {
+            let label: String = format!("AP: {key}");
+            placements.insert(loc.clone(), label.clone());
+            foreign.insert(loc.clone(), Foreign { label, item: "Key".to_string(), player: "Ami".to_string(), progression: true });
+        }
+        let remote = |key: &str, item: &str| super::super::patch::Remote { key: key.to_string(), item: item.to_string(), player: "Ami".to_string(), location: "Somewhere".to_string() };
+        let p: Patch = Patch {
+            app: String::new(),
+            extra: Vec::new(),
+            preset: "custom".to_string(),
+            settings: s.encode().unwrap(),
+            seed: seed.to_string(),
+            seed_name: "1".to_string(),
+            slot: "Link".to_string(),
+            seed_key: "0123456789ab".to_string(),
+            placements,
+            foreign,
+            remote: vec![remote("aaaaaaaaaaaa", &soul), remote("bbbbbbbbbbbb", &gold)],
+            start: Vec::new(),
+            location_ids: Default::default(),
+        };
+        let load: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_ap_enemy_souls_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let (b, _) = build(&p, &romfs, &load, "ap enemy souls", Host::Longshot).unwrap();
+        let mut rf: Romfs = Romfs::open(&romfs).unwrap();
+        let mut file = |path: &str| -> Vec<u8> { rf.zs.decompress(&std::fs::read(path.split('/').fold(b.root.join("romfs"), |a, x| a.join(x))).unwrap()).unwrap() };
+        for item in [&soul, &gold] {
+            let tag: &str = crate::boss_souls::of_item(item).unwrap().tag;
+            let pack: String = crate::pickup_pack::pack_of(&crate::boss_souls::tbox::name(tag));
+            assert!(pack.split('/').fold(b.root.join("romfs"), |a, x| a.join(x)).is_file(), "{item}: {pack}");
+        }
+        let give: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&file(super::super::mailbox::GIVE_FILE)).unwrap();
+        for k in ["aaaaaaaaaaaa", "bbbbbbbbbbbb"] {
+            assert!(give.flows.iter().any(|f| f.entries.iter().any(|e| e.name == format!("OOTRR_AP_{k}"))), "{k}");
+        }
+        let ap: String = crate::pickup_pack::pack_of(&super::super::pickup::pick(&super::super::item::actor("AP: 0123456789ad")).unwrap().pack);
+        assert!(ap.split('/').fold(b.root.join("romfs"), |a, x| a.join(x)).is_file(), "{foe}: {ap}");
+        let _ = std::fs::remove_dir_all(&load);
+    }
 }

@@ -202,12 +202,11 @@ fn rooms(d: &Data) -> &'static BM<String, String> {
     MAP.get_or_init(|| {
         let mut over: Vec<(&str, &str)> = crate::spots::FULL.to_vec();
         over.extend([(grotto::LOGIC_KEY, "true"), (scrubs::KEY, scrubs::ON)]);
-        let (Ok(w), Ok(few), Ok(e)) = (crate::slice::logic::world_with(d, &over), crate::slice::logic::world(d), crate::enemy_rando::data::data()) else {
+        let (Ok(w), Ok(e)) = (crate::slice::logic::world_with(d, &over), crate::enemy_rando::data::data()) else {
             return BM::new();
         };
         let foes: Vec<(String, String)> = e.placements.iter().filter_map(|p| Some((p.drop.clone()?, p.region.clone()?))).collect();
-        let all: Vec<(String, String)> = w.locs.iter().map(|l| (l.name.clone(), w.regions[l.region].name.clone())).chain(foes).collect();
-        all.into_iter().filter(|(n, r)| few.loc(n).is_some() || BOSS.iter().all(|b| b.room != r)).collect()
+        w.locs.iter().map(|l| (l.name.clone(), w.regions[l.region].name.clone())).chain(foes).collect()
     })
 }
 

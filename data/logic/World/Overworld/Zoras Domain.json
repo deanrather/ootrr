@@ -12,7 +12,7 @@
         },
         "locations": {
             "ZD Diving Minigame": "is_child",
-            "ZD Chest": "can_use(Sticks)",
+            "ZD Chest": "is_child and can_use(Sticks)",
             "ZD King Zora Thawed": "'King Zora Thawed'",
             "ZD Pot 1": "True",
             "ZD Pot 2": "True",

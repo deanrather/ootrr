@@ -7,14 +7,13 @@ use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
-use crate::enemy_rando::door_locks as dl;
-use crate::custom_enemies::{self as cp, beamos as bm, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk};
+use crate::custom_enemies::{self as cp, beamos as bm, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk, volvagia as vg, wallmaster as wm};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::enemy_rando::swap_ceiling::{self as sc, Wrote as Wr};
-use crate::enemy_rando::swap_miniboss as smb;
 use crate::enemy_rando::swap_plando::{self, Entry as En};
+use crate::gates::special as smb;
 use crate::difficulty::{horde as hd, wake as wk};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -108,6 +107,7 @@ const INT_DIR: &str = "BSA/InterruptSeqParam/";
 const INT_EXT: &str = ".game__bsa__InterruptSeqParam.bgyml";
 const INT_KEY: &str = "InterruptSeqParam";
 const DROWN_KEY: &str = "IsDrownWhenInWater";
+const BOOT_KEY: &str = "Wallmaster_BootEventName";
 
 type Shapes = Map<String, (Vec<(String, Nd)>, bool)>;
 pub type Done = (Vec<(Ot, Vec<Wr>)>, Vec<String>, Vec<(String, Fate)>, Vec<String>);
@@ -223,7 +223,7 @@ pub fn linked(a: &Nd) -> bool {
 
 pub fn carry(a: &Nd, n: &mut Nd) {
     let kept: Vec<(String, Nd)> = match a.get("Dynamic") {
-        Some(Nd::Map(old)) => old.iter().filter(|e| TIED.iter().any(|t| e.0.contains(t))).cloned().collect(),
+        Some(Nd::Map(old)) => old.iter().filter(|e| TIED.iter().any(|t| e.0.contains(t)) && e.0 != vg::APPEAR_KEY && (e.0 != BOOT_KEY || gy(n) == wm::CLASS)).cloned().collect(),
         _ => Vec::new(),
     };
     if kept.is_empty() {
@@ -534,7 +534,16 @@ fn built(a: &Nd, p: &Pk, sh: &Shapes, tilts: &Map<String, bool>, g: Option<&Gr>)
             n.set("Scale", am::floats([sc.min as f32; 3]));
         }
     }
-    let fate: Fate = mounted(a, &mut n, from, to, tilts.get(&p.to).copied().unwrap_or(false), d.placement(&p.id).and_then(|x| x.spot.as_ref()), g);
+    let pl: Option<&ed::Placement> = d.placement(&p.id);
+    if let Some(pl) = pl
+        && let Some(ed::ResolvedSpot::Alt(alt)) = ed::resolve_spot(to, pl, 1.0).or_else(|| ed::resolve_spot(to, pl, 0.0))
+    {
+        let y: f64 = d.lifted(&p.to, &alt.spot, alt.pos[1]).unwrap_or(alt.pos[1]);
+        set_pos(&mut n, [alt.pos[0] as f32, y as f32, alt.pos[2] as f32]);
+        set_rot(&mut n, [0.0, alt.rot_y.unwrap_or(pl.rot_y) as f32, 0.0]);
+        return Ok((n, Fate::Opened));
+    }
+    let fate: Fate = mounted(a, &mut n, from, to, tilts.get(&p.to).copied().unwrap_or(false), pl.and_then(|x| x.spot.as_ref()), g);
     Ok((n, fate))
 }
 
@@ -885,7 +894,8 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 }
                 None => false,
             };
-            if !sw.is_empty() || stayed || railed || handed {
+            let focused: bool = is_static && drop_focus_shutter_events(&mut y.root, &ps, ed::data()?);
+            if !sw.is_empty() || stayed || railed || handed || focused {
                 let new: Vec<u8> = y.write()?;
                 all.push((Ot { path: f.to_string(), old: b.len(), new: new.len(), z: zp::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? }, sw));
             }
@@ -901,6 +911,64 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
         }
     }
     Ok((all, notes, fates, points))
+}
+
+fn drop_focus_shutter_events(root: &mut Nd, ps: &[&Pk], d: &ed::Data) -> bool {
+    let swapped: std::collections::BTreeSet<u64> = ps.iter().filter(|p| p.from != p.to).map(|p| p.hash).collect();
+    if swapped.is_empty() {
+        return false;
+    }
+    let rooms: std::collections::BTreeSet<i64> = ps.iter().filter(|p| p.from != p.to).filter_map(|p| d.placement(&p.id).and_then(|pl| pl.room)).collect();
+    let mut grouped: std::collections::BTreeSet<u64> = std::collections::BTreeSet::new();
+    for ag in root.get("AiGroups").and_then(|v| v.as_arr()).unwrap_or(&[]) {
+        let refs: Vec<u64> = ag
+            .get("References")
+            .and_then(|v| v.as_arr())
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|r| match r.get("Reference") {
+                Some(Nd::U64(h)) => Some(*h),
+                _ => None,
+            })
+            .collect();
+        if refs.iter().any(|h| swapped.contains(h)) {
+            grouped.extend(refs);
+        }
+    }
+    let Some(acts) = root.get_mut("Actors").and_then(|v| v.as_arr_mut()) else {
+        return false;
+    };
+    let mut changed: bool = false;
+    for a in acts.iter_mut() {
+        if !gy(a).contains("SwitchShutter") {
+            continue;
+        }
+        let in_group: bool = hof(a).is_some_and(|h| grouped.contains(&h));
+        let Some(Nd::Map(dyn_map)) = a.get_mut("Dynamic") else {
+            continue;
+        };
+        let has_focus: bool = dyn_map.iter().any(|(k, v)| {
+            (k == "ShutterEvent" || k == "OpenChainShutterEvent") && v.as_str().is_some_and(|s| s.contains("Focus"))
+        });
+        if !has_focus {
+            continue;
+        }
+        let in_room: bool = dyn_map.iter().any(|(k, v)| {
+            k == "DefaultDungeonRoomIndex"
+                && match v {
+                    Nd::I32(r) => rooms.contains(&i64::from(*r)),
+                    Nd::U32(r) => rooms.contains(&i64::from(*r)),
+                    _ => false,
+                }
+        });
+        if in_group || in_room {
+            dyn_map.retain(|(k, v)| {
+                !((k == "ShutterEvent" || k == "OpenChainShutterEvent") && v.as_str().is_some_and(|s| s.contains("Focus")))
+            });
+            changed = true;
+        }
+    }
+    changed
 }
 
 fn vanilla_of(rf: &mut Rf, fs: &[&String], stem: &str) -> Res<Vec<Nd>> {
@@ -954,7 +1022,7 @@ fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, dele
     Ok(el)
 }
 
-fn dead_hand_refs(body: &Nd, bh: u64) -> Vec<u64> {
+pub fn dead_hand_refs(body: &Nd, bh: u64) -> Vec<u64> {
     let Some(links) = body.get("Links").and_then(|l| l.as_arr()) else {
         return Vec::new();
     };
@@ -1106,7 +1174,6 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     msf::attach(rf, picks, &mut all)?;
     let mut outs: Vec<Ot> = sc::fix(rf, have, all)?;
     outs.extend(smb::fix(rf, have, picks)?);
-    let _: usize = dl::apply(rf, have, picks, &mut outs)?;
     wire_dead_hand_aigroups(rf, have, picks, &mut outs)?;
     let woke: bool = picks.iter().any(|p| p.to == hd::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
@@ -1167,7 +1234,9 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
     let mut outs: Vec<Ot> = Vec::new();
     let has_ambush: bool = adds.iter().any(|a| a.behavior.as_deref() == Some("zora_ambush"));
     if has_ambush {
-        outs.extend(am::stage(rf, have)?);
+        let (o, ps): (Vec<Ot>, Vec<Put>) = am::stage(rf, have)?;
+        outs.extend(o);
+        puts.extend(ps);
     }
     let live: Vec<&Ad> = adds.iter().filter(|a| a.behavior.as_deref() != Some("zora_ambush")).collect();
     if live.is_empty() {
@@ -1422,6 +1491,9 @@ mod tests {
                 bad.push(format!("{g}: pack {has}, donor {}", got.is_some()));
             }
             let (keys, ln): (Vec<String>, bool) = got.map(|x| (x.0.into_iter().map(|e| e.0).collect(), x.1.is_some_and(linked))).unwrap_or_default();
+            if keys.iter().any(|k| k == vg::APPEAR_KEY || k == BOOT_KEY) {
+                bad.push(format!("{g}: the donor brings {}", keys.join(" ")));
+            }
             rows.push(format!("| {g} | {o} | {n} | {ln} | {} |", keys.join(" ")));
         }
         println!("{} placeable kinds, {} without a pack or a donor\n{}", kinds.len(), bad.len(), rows.join("\n"));
@@ -1498,7 +1570,8 @@ mod tests {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
                     let hidden_chair: bool = gy(a).contains("IronKnuckle_Chair") && a.get("Presence") == Some(&never_present());
-                    if !was.contains(a) && !mine && !hidden_chair && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS {
+                    let shutter_focus: bool = was.iter().any(|w| hof(w) == h && only_dropped_focus_shutter(w, a));
+                    if !was.contains(a) && !mine && !hidden_chair && !shutter_focus && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }
@@ -1508,6 +1581,23 @@ mod tests {
             assert_eq!(again.outs.len(), w.outs.len());
             assert!(again.outs.iter().zip(w.outs.iter()).all(|(a, b)| a.path == b.path && a.z == b.z), "the same picks write the same files");
         }
+    }
+
+    fn only_dropped_focus_shutter(old: &Nd, new: &Nd) -> bool {
+        let mut trimmed: Nd = old.clone();
+        if let Some(Nd::Map(dyn_map)) = trimmed.get_mut("Dynamic") {
+            let had: bool = dyn_map.iter().any(|(k, v)| {
+                (k == "ShutterEvent" || k == "OpenChainShutterEvent") && v.as_str().is_some_and(|s| s.contains("Focus"))
+            });
+            if !had {
+                return false;
+            }
+            dyn_map.retain(|(k, v)| {
+                !((k == "ShutterEvent" || k == "OpenChainShutterEvent") && v.as_str().is_some_and(|s| s.contains("Focus")))
+            });
+            return &trimmed == new;
+        }
+        false
     }
 
     #[test]
@@ -1642,6 +1732,47 @@ mod tests {
     }
 
     #[test]
+    fn bug_a_swapped_enemy_waits_unseen_for_a_scene_that_names_the_old_one() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let rows: [(&str, &str, &str, bool); 8] = [
+            ("e86cb93bc02db550", "Enemy_Wolfos", vg::APPEAR_KEY, false),
+            ("9cbd9c524b24df87", "Enemy_Wolfos", vg::APPEAR_KEY, false),
+            ("01fa0074fddbc182", "Enemy_Stalfos", vg::APPEAR_KEY, false),
+            ("155ce1b2ba5028cf", "Enemy_Wolfos", vg::APPEAR_KEY, false),
+            ("23456e4b5b005315", "Enemy_Stalfos", vg::APPEAR_KEY, false),
+            ("d6b7c249e2fea293", "Enemy_Stalfos", vg::APPEAR_KEY, false),
+            ("6f884669d4775aa9", "Enemy_Wolfos", BOOT_KEY, false),
+            ("4d7e47789c6f2627", wm::CLASS, BOOT_KEY, true),
+        ];
+        let picks: Vec<Pk> = rows.iter().map(|r| pick_of(r.0, r.1)).collect();
+        let w: Written = write(&mut rf, &none, &picks).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let mut others: usize = 0;
+        for (p, (id, to, key, stays)) in picks.iter().zip(rows) {
+            let old: Nd = vanilla(&mut rf, p);
+            let new: Nd = written_of(&mut rf, &w, p);
+            assert_eq!(gy(&new), to, "{id}");
+            let Some(Nd::Map(was)) = old.get("Dynamic") else {
+                panic!("{id} has no Dynamic");
+            };
+            assert!(was.iter().any(|e| e.0 == key), "{id} has no {key} in the game");
+            let now = |k: &str| new.get("Dynamic").and_then(|d| d.get(k));
+            if now(key).is_some() != stays {
+                bad.push(format!("{id} -> {to}: {key} {:?}", now(key)));
+            }
+            for (k, v) in was.iter().filter(|e| e.0 == ROOM || (e.0 != key && TIED.iter().any(|t| e.0.contains(t)))) {
+                println!("{id} -> {to}: {k} {v:?}");
+                assert_eq!(now(k), Some(v), "{id} {k}");
+                others += 1;
+            }
+        }
+        assert!(others > 0);
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
     fn a_donor_with_links_rails_a_name_or_presence_is_marked_linked() {
         let plain: Nd = Nd::Map(vec![("Dynamic".to_string(), Nd::Map(vec![("Own".to_string(), Nd::I32(1))])), ("Gyaml".to_string(), Nd::Str("Enemy_Moblin".to_string())), ("Hash".to_string(), Nd::U64(5))]);
         assert!(!linked(&plain));
@@ -1698,7 +1829,7 @@ mod tests {
             let new: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let (b, a): (&[Nd], &[Nd]) = (old.root.get("Actors").unwrap().as_arr().unwrap(), new.root.get("Actors").unwrap().as_arr().unwrap());
             assert_eq!(b.len(), a.len(), "{}", o.path);
-            changed.extend(b.iter().zip(a.iter()).filter(|(x, y)| x != y).filter_map(|(x, _)| hof(x)));
+            changed.extend(b.iter().zip(a.iter()).filter(|(x, y)| x != y && !only_dropped_focus_shutter(x, y)).filter_map(|(x, _)| hof(x)));
         }
         changed.sort();
         let mut want: Vec<u64> = picks.iter().filter(|p| p.from != p.to).map(|p| p.hash).collect();
@@ -1966,12 +2097,13 @@ mod tests {
         }
     }
 
-    const INSIDE: [&str; 13] = [
+    const INSIDE: [&str; 15] = [
         "17b56952c160d7fc",
         "27cbb357d566f0a0",
         "489228920fa0060b",
         "6b81391bef01efe8",
         "6e0f7c7c3a1593c4",
+        "9cbd9c524b24df87",
         "a77c50f6f6fcadbf",
         "b3407d11a768ae6c",
         "b846608897049b15",
@@ -1980,6 +2112,7 @@ mod tests {
         "e323e21b0d9e20ba",
         "ebc4852cbd574191",
         "extra/encounter/like_like_lake_hylia_north_east_shore",
+        "extra/hand/143ce2aa734aed84",
     ];
 
     #[test]
@@ -3186,5 +3319,95 @@ mod tests {
         assert!(!notes_two[0].contains(';') && !notes_two[0].contains('\u{2014}'));
         let outs_plain: Vec<Ot> = write_extras(&mut rf, &filled_have, &[keese, dead_hand, scrub]).unwrap();
         assert_eq!(outs_plain.len(), outs_two.len());
+    }
+
+    #[test]
+    fn feat_focus_shutter_event_is_dropped_when_room_enemy_swaps() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let p: Pk = pick_of("16bf797c856ddcc9", "Enemy_Gohma_Larva");
+        let w: Written = write(&mut rf, &none, &[p]).unwrap();
+        let st: &Ot = w.outs.iter().find(|o| o.path == format!("{BANC}ForestTemple/ForestTemple_Static{EXT}")).unwrap();
+        let y: By = By::parse(&rf.zs.decompress(&st.z).unwrap()).unwrap();
+        let acts: &[Nd] = y.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let door4: &Nd = acts.iter().find(|a| hof(a) == Some(16735262355305115878)).unwrap();
+        assert!(door4.get("Dynamic").and_then(|d| d.get("ShutterEvent")).is_none(), "room 4 focus shutter event must be dropped");
+        let door16: &Nd = acts.iter().find(|a| hof(a) == Some(8429336115493724386)).unwrap();
+        assert_eq!(door16.get("Dynamic").and_then(|d| d.get("ShutterEvent")).and_then(|v| v.as_str()), Some("ForestTemple_OpenShutterPlusZ_FocusOnEnemy_02"), "unswapped room 16 door must stay untouched");
+        let fp: Pk = pick_of("f4abfb38bdc1276c", "Enemy_Gohma_Larva");
+        let fw: Written = write(&mut rf, &none, &[fp]).unwrap();
+        let fst: &Ot = fw.outs.iter().find(|o| o.path == format!("{BANC}FireTemple/FireTemple_Static{EXT}")).unwrap();
+        let fy: By = By::parse(&rf.zs.decompress(&fst.z).unwrap()).unwrap();
+        let facts: &[Nd] = fy.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let door24: &Nd = facts.iter().find(|a| hof(a) == Some(8886594954069367001)).unwrap();
+        assert!(door24.get("Dynamic").and_then(|d| d.get("ShutterEvent")).is_none(), "room 24 focus shutter event must be dropped");
+        assert!(door24.get("Dynamic").and_then(|d| d.get("OpenChainShutterEvent")).is_none(), "room 24 focus open-chain shutter event must be dropped");
+    }
+
+    #[test]
+    fn built_relocates_ground_kind_to_alt_spot_and_keeps_flier_and_vanilla_at_primary() {
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d.placement("ebc4852cbd574191").unwrap();
+        let alt: &ed::AltSpot = pl.alt_spot.as_ref().unwrap();
+        let raw_actor: Nd = Nd::Map(vec![
+            ("Gyaml".to_string(), Nd::Str("Enemy_MiddleBoss_FlareDancer".to_string())),
+            ("Hash".to_string(), Nd::U64(pl.hash.unwrap())),
+            ("Rotate".to_string(), Nd::Arr(vec![Nd::F32(0.0), Nd::F32(0.0), Nd::F32(0.0)])),
+            ("Translate".to_string(), Nd::Arr(pl.pos.iter().map(|v| Nd::F32(*v as f32)).collect())),
+        ]);
+        let mut sh: Shapes = Map::new();
+        sh.insert("Enemy_Stalfos".to_string(), (Vec::new(), false));
+        sh.insert("Enemy_Keese".to_string(), (Vec::new(), false));
+        sh.insert("Enemy_MiddleBoss_FlareDancer".to_string(), (Vec::new(), false));
+        let tilts: Map<String, bool> = Map::new();
+        let pk_ground: Pk = Pk {
+            id: pl.id.clone(),
+            hash: pl.hash.unwrap(),
+            map: pl.map.clone(),
+            from: pl.kind.clone(),
+            to: "Enemy_Stalfos".to_string(),
+        };
+        let (n_ground, fate_ground): (Nd, Fate) = built(&raw_actor, &pk_ground, &sh, &tilts, None).unwrap();
+        assert_eq!(fate_ground, Fate::Opened);
+        let p_ground: [f32; 3] = pos(&n_ground).unwrap();
+        assert!((p_ground[0] - alt.pos[0] as f32).abs() < 1e-3);
+        assert!((p_ground[1] - alt.pos[1] as f32).abs() < 1e-3);
+        assert!((p_ground[2] - alt.pos[2] as f32).abs() < 1e-3);
+        let pk_flier: Pk = Pk { to: "Enemy_Keese".to_string(), ..pk_ground.clone() };
+        let (n_flier, _): (Nd, Fate) = built(&raw_actor, &pk_flier, &sh, &tilts, None).unwrap();
+        let p_flier: [f32; 3] = pos(&n_flier).unwrap();
+        assert!((p_flier[0] - pl.pos[0] as f32).abs() < 1e-3);
+        assert!((p_flier[1] - pl.pos[1] as f32).abs() < 1e-3);
+        assert!((p_flier[2] - pl.pos[2] as f32).abs() < 1e-3);
+        let pk_same: Pk = Pk { to: pl.kind.clone(), ..pk_ground };
+        let (n_same, fate_same): (Nd, Fate) = built(&raw_actor, &pk_same, &sh, &tilts, None).unwrap();
+        assert_eq!(fate_same, Fate::Kept);
+        let p_same: [f32; 3] = pos(&n_same).unwrap();
+        assert!((p_same[0] - pl.pos[0] as f32).abs() < 1e-3);
+        sh.insert("Enemy_Tailpasaran".to_string(), (Vec::new(), false));
+        let pk_lift: Pk = Pk { id: pl.id.clone(), hash: pl.hash.unwrap(), map: pl.map.clone(), from: pl.kind.clone(), to: "Enemy_Tailpasaran".to_string() };
+        let (n_lift, fate_lift): (Nd, Fate) = built(&raw_actor, &pk_lift, &sh, &tilts, None).unwrap();
+        assert_eq!(fate_lift, Fate::Opened);
+        let lift: f64 = d.kind("Enemy_Tailpasaran").unwrap().ground_lift.unwrap();
+        let want_y: f64 = alt.pos[1] + (lift - alt.spot.floor_drop.unwrap_or(0.0)).max(0.0);
+        let p_lift: [f32; 3] = pos(&n_lift).unwrap();
+        assert!((f64::from(p_lift[1]) - want_y).abs() < 1e-3);
+        let beamos: &ed::Placement = d.placement("897c76ac556e04a3").unwrap();
+        let beamos_alt: &ed::AltSpot = beamos.alt_spot.as_ref().unwrap();
+        let raw_beamos: Nd = Nd::Map(vec![
+            ("Gyaml".to_string(), Nd::Str(beamos.kind.clone())),
+            ("Hash".to_string(), Nd::U64(beamos.hash.unwrap())),
+            ("Rotate".to_string(), Nd::Arr(vec![Nd::F32(0.0), Nd::F32(0.0), Nd::F32(0.0)])),
+            ("Translate".to_string(), Nd::Arr(beamos.pos.iter().map(|v| Nd::F32(*v as f32)).collect())),
+        ]);
+        sh.insert("Enemy_C_MoblinClub".to_string(), (Vec::new(), false));
+        let pk_shrunk: Pk = Pk { id: beamos.id.clone(), hash: beamos.hash.unwrap(), map: beamos.map.clone(), from: beamos.kind.clone(), to: "Enemy_C_MoblinClub".to_string() };
+        assert!(ed::resolve_spot(d.kind("Enemy_C_MoblinClub").unwrap(), beamos, 1.0).is_none());
+        let (n_shrunk, fate_shrunk): (Nd, Fate) = built(&raw_beamos, &pk_shrunk, &sh, &tilts, None).unwrap();
+        assert_eq!(fate_shrunk, Fate::Opened);
+        let p_shrunk: [f32; 3] = pos(&n_shrunk).unwrap();
+        assert!((p_shrunk[0] - beamos_alt.pos[0] as f32).abs() < 1e-3);
+        assert!((p_shrunk[2] - beamos_alt.pos[2] as f32).abs() < 1e-3);
     }
 }

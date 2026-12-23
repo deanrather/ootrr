@@ -80,7 +80,7 @@ pub const FAMILIES: [Family; 20] = [
     Family { name: "bubble", base_of: bubble::base_of, sources: || pairs(&bubble::PAIRS), scan: Scan::Seen(bubble::placed), write: Write::Placed(bubble::write) },
     Family { name: "moblin_club", base_of: moblin_club::base_of, sources: || packs(&[moblin_club::BASE]), scan: Scan::Seen(moblin_club::placed), write: Write::Placed(moblin_club::write) },
     Family { name: "moblin_spear", base_of: moblin_spear::base_of, sources: || packs(&[moblin_spear::BASE_KIND]), scan: Scan::Seen(moblin_spear::placed), write: Write::Placed(moblin_spear::write) },
-    Family { name: "poe", base_of: poe::base_of, sources: || pairs(&poe::PAIRS), scan: Scan::Seen(poe::placed), write: Write::Placed(poe::write) },
+    Family { name: "poe", base_of: poe::base_of, sources: poe::sources, scan: Scan::Seen(poe::placed), write: Write::Placed(poe::write) },
     Family { name: "stalchild", base_of: stalchild::base_of, sources: || pairs(&stalchild::PAIRS), scan: Scan::Seen(stalchild::placed), write: Write::Placed(stalchild::write) },
     Family { name: "wallmaster", base_of: wallmaster::base_of, sources: || vec![pack::pack_of(wallmaster::BASE), wallmaster::RETURN_FLOW.to_string()], scan: Scan::Seen(wallmaster::placed), write: Write::Placed(wallmaster::write) },
     Family { name: "guay", base_of: guay::base_of, sources: || packs(&[guay::FLOCK_BASE, guay::BOSS_BASE]), scan: Scan::Seen(guay::placed), write: Write::Placed(guay::write) },
