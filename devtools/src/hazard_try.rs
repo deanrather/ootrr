@@ -1,6 +1,7 @@
 use std::collections::BTreeSet as BS;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
+use std::process::Child;
 use std::sync::{Arc, Mutex, MutexGuard as MG, PoisonError};
 use std::thread;
 
@@ -75,6 +76,7 @@ struct Kept {
     selected_id: Option<String>,
     seq: u64,
     live: Option<LiveSession>,
+    child: Option<Child>,
 }
 
 struct Inner {
@@ -100,6 +102,7 @@ impl Tracker {
             selected_id: None,
             seq: 0,
             live: None,
+            child: None,
         };
         Tracker(Arc::new(Inner {
             kept: Mutex::new(kept),
@@ -144,6 +147,40 @@ impl Tracker {
         k.live = None;
     }
 
+    pub fn set_child(&self, seq: u64, child: Child) {
+        let mut k: MG<'_, Kept> = self.kept();
+        if k.seq == seq {
+            k.child = Some(child);
+        }
+    }
+
+    pub fn stop_child(&self) -> bool {
+        let taken: Option<Child> = {
+            let mut k: MG<'_, Kept> = self.kept();
+            k.child.take()
+        };
+        let Some(mut child) = taken else {
+            return false;
+        };
+        let was_alive: bool = matches!(child.try_wait(), Ok(None));
+        if was_alive {
+            tl::kill_child_tree(&mut child);
+        }
+        was_alive
+    }
+
+    fn check_child_alive(&self) -> Option<bool> {
+        let mut k: MG<'_, Kept> = self.kept();
+        let child: &mut Child = k.child.as_mut()?;
+        match child.try_wait() {
+            Ok(None) => Some(true),
+            Ok(Some(_)) | Err(_) => {
+                k.child = None;
+                Some(false)
+            }
+        }
+    }
+
     fn ready_live_seq(&self) -> Option<u64> {
         let k: MG<'_, Kept> = self.kept();
         if k.state == TryState::Ready && k.live.is_some() { Some(k.seq) } else { None }
@@ -156,16 +193,25 @@ impl Tracker {
         let mut k: MG<'_, Kept> = self.kept();
         if k.seq == checked_seq && k.state == TryState::Ready {
             k.live = None;
+            k.child = None;
             k.state = TryState::Idle;
             k.text.clear();
         }
     }
 
     pub fn status_json_checked(&self, tools: Option<&P>) -> Json {
-        if let (Some(t), Some(checked_seq)) = (tools, self.ready_live_seq()) {
-            let ws: PB = workspace_from_tools(t);
-            let work: PB = save_work_dir(t);
-            let alive: bool = tl::find_live_run(&ws, &work, TRY_NAME).is_some();
+        if let Some(checked_seq) = self.ready_live_seq() {
+            let alive: bool = match self.check_child_alive() {
+                Some(v) => v,
+                None => match tools {
+                    Some(t) => {
+                        let ws: PB = workspace_from_tools(t);
+                        let work: PB = save_work_dir(t);
+                        tl::find_live_run(&ws, &work, TRY_NAME).is_some()
+                    }
+                    None => true,
+                },
+            };
             self.clear_live_if_stale(checked_seq, alive);
         }
         self.status_json()
@@ -203,6 +249,7 @@ impl Tracker {
             k.state = TryState::Failed;
             k.text = format!("failed: {reason}");
             k.live = None;
+            k.child = None;
         }
     }
 }
@@ -247,7 +294,7 @@ pub fn preview_spot(h: &hd::Hazard) -> V3 {
         }
         hd::HazardKind::FloorSpikes { pos, yaw, scale, .. } => {
             let y: f64 = f64::from(*yaw);
-            let off: f64 = 4.56 * f64::from(*scale) + 2.0;
+            let off: f64 = 2.0 * f64::from(*scale) + 2.5;
             [f64::from(pos[0]) + y.sin() * off, f64::from(pos[1]) + PREVIEW_LIFT, f64::from(pos[2]) + y.cos() * off]
         }
     }
@@ -461,7 +508,9 @@ pub fn prepare_and_build(
     if let Some(tools) = tools_for_launch {
         let ws: PB = workspace_from_tools(tools);
         let work: PB = save_work_dir(tools);
-        restarted = tl::find_live_run(&ws, &work, TRY_NAME).is_some();
+        let had_child: bool = tracker.stop_child();
+        let had_live: bool = tl::find_live_run(&ws, &work, TRY_NAME).is_some();
+        restarted = had_child || had_live;
         tl::stop_instance(&ws, TRY_NAME);
         tracker.clear_live();
     }
@@ -486,18 +535,18 @@ pub fn prepare_and_build(
     }
 }
 
-fn run_spinup(tools: &P, mod_dir: &P, save_dir: &P) -> Result<String, String> {
+fn run_spinup(tools: &P, mod_dir: &P, save_dir: &P) -> Result<Option<Child>, String> {
     let ws: PB = workspace_from_tools(tools);
     let work: PB = save_work_dir(tools);
     tl::check_no_live_game(&ws)?;
-    tl::launch_v4_play(&ws, &work, TRY_NAME, save_dir, mod_dir, "DevTools hazard preview")?;
-    Ok(work.to_string_lossy().into_owned())
+    let child: Child = tl::launch_v4_play(&ws, &work, TRY_NAME, save_dir, mod_dir, "DevTools hazard preview")?;
+    Ok(Some(child))
 }
 
 pub fn run_launch<B, S>(tracker: &Tracker, seq: u64, map: &str, spot: V3, bake: B, spinup: S)
 where
     B: FnOnce() -> Result<PB, String>,
-    S: FnOnce(&P) -> Result<String, String>,
+    S: FnOnce(&P) -> Result<Option<Child>, String>,
 {
     tracker.set_starting(seq, &format!("Baking direct save on {map}..."));
     let save_dir: PB = match bake() {
@@ -509,7 +558,12 @@ where
     };
     tracker.set_starting(seq, &format!("Launching Longshot directly at {map} [{:.2}, {:.2}, {:.2}]...", spot[0], spot[1], spot[2]));
     match spinup(&save_dir) {
-        Ok(_) => tracker.finish_ready(seq, &format!("Longshot is ready at {map} [{:.2}, {:.2}, {:.2}].", spot[0], spot[1], spot[2])),
+        Ok(child) => {
+            if let Some(c) = child {
+                tracker.set_child(seq, c);
+            }
+            tracker.finish_ready(seq, &format!("Longshot is ready at {map} [{:.2}, {:.2}, {:.2}].", spot[0], spot[1], spot[2]));
+        }
         Err(reason) => tracker.finish_failed(seq, &reason),
     }
 }
@@ -613,11 +667,11 @@ mod tests {
             };
             let spot: V3 = preview_spot(&h);
             let s: f64 = f64::from(scale);
-            let expected_x: f64 = 4.56 * s + 2.0;
+            let expected_x: f64 = 2.0 * s + 2.5;
             assert!((spot[0] - expected_x).abs() < 1e-5);
             assert!((spot[1] - 10.5).abs() < 1e-5);
             assert!(spot[2].abs() < 1e-5);
-            assert!(spot[0] > 4.56 * s);
+            assert!(spot[0] > 2.0 * s);
         }
     }
 
@@ -704,13 +758,13 @@ mod tests {
         let seq1: u64 = tracker.begin("SpiritTemple", Some("h1"), "Launching...");
         assert_eq!(tracker.status_json().get("state").and_then(Json::as_str), Some("starting"));
 
-        run_launch(&tracker, seq1, "SpiritTemple", [1.0, 2.0, 3.0], || Ok(PB::from("save-1")), |_| Ok("run1".to_string()));
+        run_launch(&tracker, seq1, "SpiritTemple", [1.0, 2.0, 3.0], || Ok(PB::from("save-1")), |_| Ok(None));
         let ready: Json = tracker.status_json();
         assert_eq!(ready.get("state").and_then(Json::as_str), Some("ready"));
         assert!(ready.get("text").and_then(Json::as_str).unwrap().contains("SpiritTemple"));
 
         let seq2: u64 = tracker.begin("SpiritTemple", Some("h1"), "Launching...");
-        run_launch(&tracker, seq2, "SpiritTemple", [1.0, 2.0, 3.0], || Err("save_maker failed".to_string()), |_| Ok("run2".to_string()));
+        run_launch(&tracker, seq2, "SpiritTemple", [1.0, 2.0, 3.0], || Err("save_maker failed".to_string()), |_| Ok(None));
         let fail_bake: Json = tracker.status_json();
         assert_eq!(fail_bake.get("state").and_then(Json::as_str), Some("failed"));
         assert_eq!(fail_bake.get("text").and_then(Json::as_str), Some("failed: save_maker failed"));
@@ -788,5 +842,68 @@ mod tests {
         let cleared: Json = tracker.status_json();
         assert_eq!(cleared.get("state").and_then(Json::as_str), Some("idle"));
         assert!(cleared.get("live_map").is_some_and(|v| matches!(v, Json::Null)));
+    }
+
+    #[test]
+    fn tracker_tracks_spawned_child_via_try_wait_and_clears_when_stopped() {
+        use std::process::{Command as Cmd, Stdio};
+
+        let tracker: Tracker = Tracker::new();
+        let seq: u64 = tracker.begin("GerudoTrainingGround", Some("b1"), "Launching...");
+        tracker.set_live(
+            seq,
+            LiveSession {
+                mod_dir: PB::from("tmp/hazard-try"),
+                map: "GerudoTrainingGround".to_string(),
+                staged_paths: BS::new(),
+            },
+        );
+        #[cfg(windows)]
+        let child: Child = Cmd::new("cmd")
+            .args(["/C", "ping -n 15 127.0.0.1 >nul"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        #[cfg(not(windows))]
+        let child: Child = Cmd::new("sleep")
+            .arg("15")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        tracker.set_child(seq, child);
+        tracker.finish_ready(seq, "Longshot is ready.");
+
+        let alive_st: Json = tracker.status_json_checked(Some(P::new("nonexistent/modkit")));
+        assert_eq!(alive_st.get("state").and_then(Json::as_str), Some("ready"));
+        assert_eq!(alive_st.get("live_map").and_then(Json::as_str), Some("GerudoTrainingGround"));
+
+        assert!(tracker.stop_child());
+        assert!(!tracker.stop_child());
+
+        #[cfg(windows)]
+        let mut short_child: Child = Cmd::new("cmd")
+            .args(["/C", "exit 0"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        #[cfg(not(windows))]
+        let mut short_child: Child = Cmd::new("true")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let _ = short_child.wait();
+        tracker.set_child(seq, short_child);
+
+        let dead_st: Json = tracker.status_json_checked(Some(P::new("nonexistent/modkit")));
+        assert_eq!(dead_st.get("state").and_then(Json::as_str), Some("idle"));
+        assert!(dead_st.get("live_map").is_some_and(|v| matches!(v, Json::Null)));
     }
 }

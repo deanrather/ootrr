@@ -25,7 +25,7 @@ pub const RAIL_SPIKE: &str = "Obj_MoveSpike_A_01";
 pub const BLADE: &str = "Obj_ShadowTemple_RotateBlade_A_01";
 pub const FIRE_WALL: &str = "Obj_FireWallTrap_A_01";
 pub const FAKE_FIRE_WALL: &str = "Obj_FireWallTrap_Fake";
-pub const FLOOR_SPIKES: &str = "Obj_ShadowTemple_Spike_A_01";
+pub const FLOOR_SPIKES: &str = "WallSpike";
 pub const SEED: &str = "ootrr extra hazards";
 pub const CIRCLE_EPS: f32 = 0.05;
 pub const OVAL_POINTS: usize = 16;
@@ -304,7 +304,9 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], entries: &[&Hazard]) -> Res<usize> {
                 made.push(bl);
             }
             HazardKind::FloorSpikes { pos, yaw, scale } => {
-                let mut sp: Node = actor(FLOOR_SPIKES, h, pos, [0.0, yaw, 0.0]);
+                let half: f32 = 2.0 * scale;
+                let tr: [f32; 3] = [pos[0] + half * yaw.sin(), pos[1], pos[2] + half * yaw.cos()];
+                let mut sp: Node = actor(FLOOR_SPIKES, h, tr, [-std::f32::consts::FRAC_PI_2, yaw, 0.0]);
                 if (scale - 1.0).abs() > 1e-4 {
                     sp.set("Scale", Node::Arr(vec![Node::F32(scale), Node::F32(scale), Node::F32(scale)]));
                 }
@@ -565,7 +567,7 @@ mod tests {
         let hd_acts: &[Node] = hd_now.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
         let spike: &Node = hd_acts.last().unwrap();
         assert_eq!(text(spike, "Gyaml"), FLOOR_SPIKES);
-        assert_eq!(vec3(spike, "Rotate"), Some([0.0, 1.57, 0.0]));
+        assert_eq!(vec3(spike, "Rotate"), Some([-std::f32::consts::FRAC_PI_2, 1.57, 0.0]));
         assert_eq!(vec3(spike, "Scale"), Some([0.75, 0.75, 0.75]));
         assert_eq!(spike.get("Phive").and_then(|p| p.get("Placement")).and_then(|p| p.get("ID")), spike.get("Hash"));
 

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet as BS;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
-use std::process::{Command as Cmd, Output, Stdio};
+use std::process::{Child, Command as Cmd, Output, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ootrr_core::json::{self as jn, Json};
@@ -233,7 +233,17 @@ pub fn stop_instance(workspace: &P, name: &str) {
     let _ = run_cmd("python", &["-I", &spinup_s, "--stop", name], workspace);
 }
 
-pub fn launch_v4_play(workspace: &P, work: &P, name: &str, save_dir: &P, mod_dir: &P, task: &str) -> Result<(), String> {
+pub fn kill_child_tree(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        let pid: String = child.id().to_string();
+        let _ = run_cmd("taskkill", &["/PID", &pid, "/T", "/F"], P::new("."));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+pub fn launch_v4_play(workspace: &P, work: &P, name: &str, save_dir: &P, mod_dir: &P, task: &str) -> Result<Child, String> {
     let spinup: PB = workspace.join("modkit").join("tools").join("game").join("spinup.py");
     let spinup_s: String = spinup.to_string_lossy().to_string();
     let save_s: String = save_dir.to_string_lossy().to_string();
@@ -295,8 +305,7 @@ pub fn launch_v4_play(workspace: &P, work: &P, name: &str, save_dir: &P, mod_dir
             }
         }
     }
-    cmd.spawn().map_err(|e| format!("launch Longshot failed: {e}"))?;
-    Ok(())
+    cmd.spawn().map_err(|e| format!("launch Longshot failed: {e}"))
 }
 
 #[cfg(test)]

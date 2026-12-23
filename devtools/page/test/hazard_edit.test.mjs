@@ -522,7 +522,7 @@ test("3. flame_wall orientation/rings, floor_spikes geom, roaming_volvagia 8-hol
   const sp = hzFloorSpikesGeom([10, 5, 20], 0, 0.5);
   assert.equal(sp.bot.length, 4);
   assert.equal(sp.top.length, 4);
-  assert.deepEqual(plain(sp.handle), [12, 5, 20]);
+  assert.deepEqual(plain(sp.handle), [11.25, 5, 20]);
 
   const holes = hzVolvagiaHoles([0, 10, 0], 1.5);
   assert.equal(holes.length, 8);
@@ -902,7 +902,7 @@ test("10. Playtest spawn actor: hzAutoPlaytest, hzPlaytestOf, set/reset custom p
   assert.deepEqual(plain(hzPlaytestOf(row)), plain(autoFw));
 
   const autoSp = hzAutoPlaytest({ kind: "floor_spikes", pos: [0, 10, 0], yaw: Math.PI / 2, scale: 1.0 });
-  assert.deepEqual(plain(autoSp.pos), [6.56, 10.5, 0]);
+  assert.deepEqual(plain(autoSp.pos), [4.5, 10.5, 0]);
   assert.equal(autoSp.yaw, 270);
 
   assert.equal(ctx.$("hz-pt-reset"), null);
@@ -977,4 +977,87 @@ test("11. spinning_blade uses 10m sweep radius and +12m auto playtest offset, an
   assert.equal(ctx.HZ.tryLiveMap, "");
   assert.equal(ctx.$("hz-try-btn").textContent, "Try in game");
   assert.equal(ctx.$("hz-try-btn").title, "");
+});
+
+test("12. 3D gizmo spec, axis lift/translate, yaw rotation, and snap-to-ground across hazard kinds", async () => {
+  const srv = makeHazardServer([
+    {
+      id: "spirit_fb",
+      kind: "giant_fireball",
+      map: "SpiritTemple",
+      room: 0,
+      can_be_used: true,
+      cannot_be_used_reason: null,
+      start: [0, 100, 0],
+      end: [0, 100, 6],
+      speed: 7,
+      cooldown: 90,
+    },
+    {
+      id: "spirit_spikes",
+      kind: "floor_spikes",
+      map: "SpiritTemple",
+      room: 0,
+      can_be_used: true,
+      cannot_be_used_reason: null,
+      pos: [2, 102.5, 4],
+      yaw: 0,
+      scale: 1.0,
+    },
+    {
+      id: "spirit_blade",
+      kind: "spinning_blade",
+      map: "SpiritTemple",
+      room: 0,
+      can_be_used: true,
+      cannot_be_used_reason: null,
+      pos: [5, 101, -3],
+      speed: 55,
+    },
+  ], { roomResult: [3] });
+  const ctx = loadHazardEnv(srv.fetch);
+  const { hzLoad, hzGizmoSpec, hzTranslateRec, hzRotateRec, hzApplyGizmoDrag, hzSnapHazardToGround } = ctx.window.HazardEditor;
+
+  ctx.HZ.open = true;
+  await hzLoad("SpiritTemple");
+
+  const fb = ctx.HZ.rows.find(r => r.id === "spirit_fb");
+  const sp = ctx.HZ.rows.find(r => r.id === "spirit_spikes");
+  const bl = ctx.HZ.rows.find(r => r.id === "spirit_blade");
+
+  assert.deepEqual(plain(hzGizmoSpec(fb)), { origin: [0, 100, 0], rot: true, yaw: 0 });
+  assert.deepEqual(plain(hzGizmoSpec(sp)), { origin: [2, 102.5, 4], rot: true, yaw: 0 });
+  assert.deepEqual(plain(hzGizmoSpec(bl)), { origin: [5, 101, -3], rot: false, yaw: 0 });
+
+  const fbFrom = JSON.parse(JSON.stringify(fb));
+  hzTranslateRec(fb, fbFrom, 1.5, 2.0, -0.5);
+  assert.deepEqual(plain(fb.start), [1.5, 102, -0.5]);
+  assert.deepEqual(plain(fb.end), [1.5, 102, 5.5]);
+
+  const fbRotFrom = JSON.parse(JSON.stringify(fb));
+  hzRotateRec(fb, fbRotFrom, Math.PI / 2, false);
+  assert.deepEqual(plain(fb.start), [1.5, 102, -0.5]);
+  assert.deepEqual(plain(fb.end), [7.5, 102, -0.5]);
+
+  ctx.gizmoAxisT = (_F, _orig, _axis, _x, y) => (300 - y) / 10;
+  ctx.gizmoRingAngle = (_F, _orig, x) => x / 100;
+  const spFrom = JSON.parse(JSON.stringify(sp));
+  const liftDrag = { id: sp.id, gizmo: true, mode: "axis", part: "y", axis: [0, 1, 0], origin: spFrom.pos, t0: 0, from: spFrom, moved: false };
+  hzApplyGizmoDrag(liftDrag, [400, 287], true);
+  assert.equal(liftDrag.moved, true);
+  assert.deepEqual(plain(sp.pos), [2, 104, 4]);
+
+  const turnFrom = JSON.parse(JSON.stringify(sp));
+  const turnDrag = { id: sp.id, gizmo: true, mode: "turn", part: "yaw", origin: turnFrom.pos, a0: 0, from: turnFrom, moved: false };
+  hzApplyGizmoDrag(turnDrag, [50, 300], true);
+  assert.equal(turnDrag.moved, true);
+  assert.ok(Math.abs(sp.yaw - Math.PI / 6) < 0.01);
+
+  ctx.gedSnapGround = (x, z) => [x, 100.0, z];
+  await hzSnapHazardToGround(sp.id);
+  assert.deepEqual(plain(ctx.HZ.rows.find(r => r.id === "spirit_spikes").pos), [2, 100, 4]);
+  assert.equal(ctx.HZ.rows.find(r => r.id === "spirit_spikes").room, 3);
+
+  await ctx.undoRun();
+  assert.deepEqual(plain(ctx.HZ.rows.find(r => r.id === "spirit_spikes").pos), [2, 104, 4]);
 });
