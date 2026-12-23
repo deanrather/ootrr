@@ -231,7 +231,7 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
             let Some((was, f)) = hof(a).and_then(|h| hands.get(&h)) else {
                 continue;
             };
-            if a.get(KEY) != was.as_ref() {
+            if a.get(KEY).is_some() && a.get(KEY) != was.as_ref() {
                 continue;
             }
             if apply(a, f, &list, &mut exps)? {

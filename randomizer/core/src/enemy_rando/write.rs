@@ -813,6 +813,9 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                         }
                     }
                 }
+                if matches!(p.hash, 0x34945c06ddf34f46 | 0x4b139a2d7a540629) && p.to != p.from {
+                    n.remove("Links");
+                }
                 let orig_pos: Option<[f32; 3]> = if p.from.starts_with("Enemy_IronKnuckle_") && p.from != p.to { pos(a) } else { None };
                 let hand_dsts: Vec<u64> = if p.from == enc::HAND && origin(&p.to) != enc::HAND { dead_hand_refs(a, p.hash) } else { Vec::new() };
                 *a = n;
@@ -1170,12 +1173,150 @@ fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<O
     Ok(())
 }
 
+fn redead_simple_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, delete: Option<(usize, i16)>, respawn: Option<(usize, i16)>) -> Res<usize> {
+    let nm: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
+    let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
+    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
+    let seed: String = format!("ootrr redead {id}");
+    let mut s: Sp = Sp::node("ActorLogicSimpleActor", &seed).prop(3, "InstanceName", nm);
+    s = match create {
+        Some((src, plug)) => s.linked(1, "Logic_Create", src, plug),
+        None => s.idle(1, "Logic_Create", one),
+    };
+    s = match delete {
+        Some((src, plug)) => s.linked(1, "Logic_Delete", src, plug),
+        None => s.idle(1, "Logic_Delete", zero.clone()),
+    };
+    s = match respawn {
+        Some((src, plug)) => s.linked(1, "RespawnTrigger", src, plug),
+        None => s.idle(1, "RespawnTrigger", zero),
+    };
+    s = s.out(1, "Dead").spare(1, "Logic_Alive");
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
+fn rewrite_redead_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
+    let swapped: Vec<u64> = picks.iter().filter(|p| p.from == "Enemy_ReDead_ClimaxOnly" && origin(&p.to) != "Enemy_ReDead").map(|p| p.hash).collect();
+    if swapped.is_empty() {
+        return Ok(());
+    }
+    let static_suffix: String = format!("_Static{EXT}");
+    let static_idxs: Vec<usize> = outs.iter().enumerate().filter(|(_, o)| o.path.starts_with(BANC) && o.path.ends_with(&static_suffix)).map(|(i, _)| i).collect();
+    let mut new_graphs: Vec<Ot> = Vec::new();
+    for oi in static_idxs {
+        let path: String = outs[oi].path.clone();
+        let id: u32 = dict_id(&outs[oi].z).unwrap_or(BANC_DICT);
+        let raw_b: Vec<u8> = rf.zs.decompress(&outs[oi].z)?;
+        let mut y: By = By::parse(&raw_b)?;
+        let Some(groups) = y.root.get_mut("AiGroups").and_then(|v| v.as_arr_mut()) else {
+            continue;
+        };
+        let mut changed: bool = false;
+        for ag in groups.iter_mut() {
+            let Some(ag_hash) = hof(ag) else {
+                continue;
+            };
+            let Some(logic) = ag.get("Logic").and_then(|v| v.as_str()).map(str::to_string) else {
+                continue;
+            };
+            let Some(stem) = logic.rsplit('/').next() else {
+                continue;
+            };
+            let matches: Vec<String> = ag
+                .get("References")
+                .and_then(|v| v.as_arr())
+                .unwrap_or(&[])
+                .iter()
+                .filter_map(|r| {
+                    let Nd::U64(h) = r.get("Reference")? else {
+                        return None;
+                    };
+                    if !swapped.contains(h) {
+                        return None;
+                    }
+                    r.get("Id").and_then(|v| v.as_str()).map(str::to_string)
+                })
+                .collect();
+            if matches.is_empty() {
+                continue;
+            }
+            let src_path: String = format!("Logic/{stem}b");
+            let src_raw: Vec<u8> = if let Some(o) = outs.iter().find(|o| o.path == src_path) {
+                o.z.clone()
+            } else if let Some(b) = have(&src_path) {
+                b
+            } else if let Some(b) = rf.read_opt(&src_path)? {
+                b
+            } else {
+                continue;
+            };
+            let mut a: Ai = Ai::parse(&src_raw)?;
+            let mut rewired: bool = false;
+            for rid in &matches {
+                let Some(old_el) = (0..a.els.len()).find(|&i| a.el_name(i) == "ActorLogicEnemyReDead" && a.prop_str(i, "InstanceName") == Some(rid.as_str())) else {
+                    continue;
+                };
+                let create: Option<(usize, i16)> = dead_hand_input_src(&a, old_el, "Logic_Create");
+                let delete: Option<(usize, i16)> = dead_hand_input_src(&a, old_el, "Logic_Delete");
+                let respawn: Option<(usize, i16)> = dead_hand_input_src(&a, old_el, "RespawnTrigger");
+                let new_el: usize = redead_simple_node(&mut a, rid, create, delete, respawn)?;
+                let mut k: usize = 0;
+                while 8 * (k + 1) <= a.multi.len() {
+                    let src: u16 = u16::from_le_bytes([a.multi[8 * k], a.multi[8 * k + 1]]);
+                    if src == old_el as u16 {
+                        let nb: [u8; 2] = (new_el as u16).to_le_bytes();
+                        a.multi[8 * k] = nb[0];
+                        a.multi[8 * k + 1] = nb[1];
+                        a.multi[8 * k + 2] = 0;
+                        a.multi[8 * k + 3] = 0;
+                    }
+                    k += 1;
+                }
+                a.set_prop_str(old_el, "InstanceName", "")?;
+                for name in ["Logic_Create", "Logic_Delete", "SignalDeathProcedure", "RespawnTrigger"] {
+                    let _ = a.force_bool(old_el, name, false);
+                }
+                rewired = true;
+            }
+            if !rewired {
+                continue;
+            }
+            for i in 0..a.els.len() {
+                a.sync_queries(i)?;
+            }
+            let tag: u32 = m32(format!("ootrr redead {path} {ag_hash:016x}").as_bytes(), 0);
+            let mod_name: String = format!("Ootrr_ReDead_{tag:08x}");
+            let new_logic: String = format!("Logic/Module/{mod_name}/{mod_name}.logic.module.ain");
+            let new_ainb: String = format!("Logic/{mod_name}.logic.module.ainb");
+            retitle(&mut a, &format!("{mod_name}.logic.module"));
+            let bad: Vec<String> = audit(&a);
+            if !bad.is_empty() {
+                return Err(E::Msg(format!("enemy write: {new_ainb}: {}", bad.join("; "))));
+            }
+            let written: Vec<u8> = a.write()?;
+            let new_len: usize = written.len();
+            new_graphs.push(Ot { path: new_ainb, old: 0, new: new_len, z: written });
+            ag.set("Logic", Nd::Str(new_logic));
+            changed = true;
+        }
+        if changed {
+            let next_raw: Vec<u8> = y.write()?;
+            let old_len: usize = outs[oi].old;
+            outs[oi] = Ot { path, old: old_len, new: next_raw.len(), z: zp::compress_raw(&next_raw, Some(id))? };
+        }
+    }
+    outs.extend(new_graphs);
+    Ok(())
+}
+
 pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Written> {
     let (mut all, linked, fates, points): Done = staged_with(rf, have, picks, forced)?;
     msf::attach(rf, picks, &mut all)?;
     let mut outs: Vec<Ot> = sc::fix(rf, have, all)?;
     outs.extend(smb::fix(rf, have, picks)?);
     wire_dead_hand_aigroups(rf, have, picks, &mut outs)?;
+    rewrite_redead_aigroups(rf, have, picks, &mut outs)?;
     let woke: bool = picks.iter().any(|p| p.to == hd::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
@@ -3584,5 +3725,29 @@ mod tests {
         patch_sun_switch_appear_flows(&mut rf, &none, &[pk_swap], &mut outs).unwrap();
         assert_eq!(outs.len(), 1);
         assert_eq!(outs[0].path, SPIRIT_R19_FLOW_FILE);
+    }
+
+    #[test]
+    fn feat_crumbling_ganon_redead_and_stalfos_swaps_rewrite_aigroup_and_drop_mutual_links() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let picks: Vec<Pk> = vec![
+            Pk { id: "0372b23ba087916e".to_string(), hash: 0x0372b23ba087916e, map: "GanonCastle".to_string(), from: "Enemy_ReDead_ClimaxOnly".to_string(), to: "Enemy_Gohma_Larva".to_string() },
+            Pk { id: "34945c06ddf34f46".to_string(), hash: 0x34945c06ddf34f46, map: "GanonCastle".to_string(), from: "Enemy_Stalfos_AlwaysRespawn".to_string(), to: "Enemy_Gohma_Larva".to_string() },
+        ];
+        let w: Written = write(&mut rf, &none, &picks).unwrap();
+        let g: &Ot = w.outs.iter().find(|o| o.path.starts_with("Logic/Ootrr_ReDead_")).unwrap();
+        let a: Ai = Ai::parse(&g.z).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        assert!(a.find_els("ActorLogicSimpleActor").iter().any(|&i| a.prop_str(i, "InstanceName") == Some("Enemy_ReDead_ClimaxOnly_3a3c")));
+        assert!(!a.find_els("ActorLogicEnemyReDead").iter().any(|&i| a.prop_str(i, "InstanceName") == Some("Enemy_ReDead_ClimaxOnly_3a3c")));
+        let st: &Ot = w.outs.iter().find(|o| o.path == "Banc/GanonCastle/CrumblingGanonCastle_Static.bcett.byml.zs").unwrap();
+        let y: By = By::parse(&rf.zs.decompress(&st.z).unwrap()).unwrap();
+        let acts: &[Nd] = y.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let stalfos: &Nd = acts.iter().find(|a| hof(a) == Some(0x34945c06ddf34f46)).unwrap();
+        assert_eq!(stalfos.get("Gyaml").and_then(|v| v.as_str()), Some("Enemy_Gohma_Larva"));
+        assert!(stalfos.get("Links").is_none());
     }
 }
