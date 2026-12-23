@@ -753,7 +753,7 @@ fn banc_files(c: &mut Ctx, d: &Data, info: &Byml, traps: &[Trap]) -> Res<Vec<Fil
             Place::Ground => chest::Swap::Actor(ground::name_for(&t.fake), ground::lift(d, info, &t.look, &t.actor)),
             Place::Shop(_) | Place::Skull | Place::Holder | Place::Flow => continue,
         };
-        let l: &crate::catalog::Location = d.cat.by_name(&t.loc).ok_or_else(|| E::Msg(format!("{} is not in the location list", t.loc)))?;
+        let l: &crate::catalog::Loc = d.cat.by_name(&t.loc).ok_or_else(|| E::Msg(format!("{} is not in the location list", t.loc)))?;
         for r in &l.refs {
             for f in r.files.iter().cloned().chain(r.files.iter().filter_map(|f| crate::enemy_insanity::give::static_of(f))) {
                 by_file.entry(f).or_default().insert(r.hash, swap.clone());
@@ -985,7 +985,7 @@ mod tests {
             return;
         };
         let d: Data = Data::load().unwrap();
-        let l: &crate::catalog::Location = d.cat.by_name("GV Chest").unwrap();
+        let l: &crate::catalog::Loc = d.cat.by_name("GV Chest").unwrap();
         let (h, dyn_f): (u64, String) = (l.refs[0].hash, l.refs[0].files[0].clone());
         let st_f: String = crate::enemy_insanity::give::static_of(&dyn_f).unwrap();
         assert_ne!(dyn_f, st_f);

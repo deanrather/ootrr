@@ -933,7 +933,7 @@ mod tests {
                     let name: String = param(params, "GameDataName").unwrap_or_default();
                     if does == ADD && COUNTS.iter().any(|c| count_flag(c.0).unwrap() == name) {
                         out.insert((name, true));
-                    } else if does == SET && ROOMS.iter().any(|r| r.spare.contains(&name.as_str()) || r.solved.contains(&name.as_str())) {
+                    } else if does == SET && rooms().unwrap().iter().any(|r| r.spare.contains(&name.as_str()) || r.solved.contains(&name.as_str())) {
                         out.insert((name, false));
                     }
                     todo.push(*next);
@@ -954,7 +954,7 @@ mod tests {
 
     fn whole(tag: &str) -> Vec<(String, bool)> {
         let r: &Room = room(tag).unwrap();
-        let all: BS<(String, bool)> = r.spare.iter().chain(r.solved).map(|f| (f.to_string(), false)).chain([(count_flag(tag).unwrap(), true)]).collect();
+        let all: BS<(String, bool)> = r.spare.iter().chain(r.solved.iter()).map(|f| (f.to_string(), false)).chain([(count_flag(tag).unwrap(), true)]).collect();
         all.into_iter().collect()
     }
 
