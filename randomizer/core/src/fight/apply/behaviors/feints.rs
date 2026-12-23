@@ -17,7 +17,9 @@ const RATE: &str = "ExecuteSetASRate";
 const IDLE: &str = "ExecuteGenericDummyAction";
 const PLAY: &str = "ExecuteASPlay";
 const TRIGGER: &str = "QueryTargetIsInAttackMotionLastFrame";
+const DAMAGED: &str = "QueryLifeIsExternalDamaged";
 const AND: &str = "QueryLogicalConjunction";
+const OR: &str = "QueryLogicalDisjunction";
 const UNTIL: &str = "ExecuteGenericBoolForceResult";
 const PLAYING: &str = "QueryASIsPlayingSame";
 const NOT: &str = "QueryInvertBool";
@@ -149,11 +151,18 @@ fn build_watch(a: &mut Ainb, seed: &str, still: usize, react_as: &str) -> Res<us
             .idle(0, "TargetSlot", MAIN_SLOT.to_le_bytes().to_vec())
             .out(1, "Bool"),
     )?;
+    let hit: usize = a.add_node(&Spec::query(DAMAGED, &format!("{seed} hit during hold")).out(1, "Bool"))?;
+    let tripped: usize = a.add_node(
+        &Spec::query(OR, &format!("{seed} swing or hit"))
+            .linked(1, "ValueA", swing, 0)
+            .linked(1, "ValueB", hit, 0)
+            .out(1, "Result"),
+    )?;
     let until: usize = a.add_node(
         &Spec::node(UNTIL, &format!("{seed} hold until swing"))
             .prop(0, "FalseResult", 0i32.to_le_bytes().to_vec())
             .prop(0, "TrueResult", ON_FINISH.to_le_bytes().to_vec())
-            .linked(1, "Bool", swing, 0),
+            .linked(1, "Bool", tripped, 0),
     )?;
     let wait: usize = a.add_node(&timed(&format!("{seed} watch"), &[until, still]))?;
     let cmd: u32 = a.pool.add(react_as);
@@ -900,6 +909,8 @@ mod tests {
                 "{enemy} sway must be a single non-looping boomerang"
             );
             assert_eq!(action_a.find_els(TRIGGER).len(), 2, "{enemy}");
+            assert_eq!(action_a.find_els(DAMAGED).len(), 2, "{enemy}");
+            assert_eq!(action_a.find_els(OR).len(), 2, "{enemy}");
             assert_eq!(action_a.find_els(PLAYING).len(), 4, "{enemy}");
             assert!(action_a.find_els(DRAW).is_empty(), "{enemy} must have zero inner RNG");
             let action_raw: Vec<u8> = action_a.write().unwrap();
