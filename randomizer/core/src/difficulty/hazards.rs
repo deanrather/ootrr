@@ -38,6 +38,9 @@ const FAKE_FIRE_WALL_AI: &str = "AI/Obj_FireWallTrap_Fake.root.ainb";
 const FAKE_FIRE_WALL_AI_INFO: &str = "AI/AIInfo/Obj_FireWallTrap_Fake.engine__actor__AIInfo.bgyml";
 const FAKE_FIRE_WALL_TABLE: &str = "GameParameter/GameParameterTable/Obj_FireWallTrap_Fake.engine__actor__GameParameterTable.bgyml";
 const FAKE_FIRE_WALL_PARAM: &str = "GameParameter/FireWallTrapParam/Obj_FireWallTrap_Fake.game__object__FireWallTrapParam.bgyml";
+const FAKE_FIRE_WALL_PHYSICS: &str = "Component/Physics/Obj_FireWallTrap_Fake.engine__component__PhysicsParam.bgyml";
+const FAKE_FIRE_WALL_CTRL_SET: &str = "Phive/ControllerSetParam/Obj_FireWallTrap_Fake.phive__ControllerSetParam.bgyml";
+const FAKE_FIRE_WALL_BODY: &str = "Phive/RigidBodyEntityParam/Obj_FireWallTrap_Fake_Body.phive__RigidBodyEntityParam.bgyml";
 const F32_KIND: usize = 2;
 const F32_PROP_SIZE: usize = 12;
 
@@ -77,7 +80,9 @@ fn build_fake_flame_wall_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
     }
     let mut patched_phys: usize = 0;
     for el in a.find_els("ExecuteFireTrapAddRemovePhycial") {
-        if set_f32_param(&mut a, el, "AddRigidBodyPlayerLength", 0.0)? {
+        let len_ok: bool = set_f32_param(&mut a, el, "AddRigidBodyPlayerLength", -100.0)?;
+        let anti_ok: bool = set_f32_param(&mut a, el, "RemoveRigidBodyAntiChatteringLength", 0.0)?;
+        if len_ok && anti_ok {
             patched_phys += 1;
         }
     }
@@ -89,6 +94,13 @@ fn build_fake_flame_wall_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Msg(format!("hazards: fake flame wall AI audit failed: {}", issues.join(", "))));
     }
     a.write()
+}
+
+fn name_path_entry(name: &str, file_path: &str) -> Node {
+    let mut m: Node = Node::Map(Vec::new());
+    m.set("FilePath", Node::Str(file_path.to_string()));
+    m.set("Name", Node::Str(name.to_string()));
+    m
 }
 
 fn build_fake_flame_wall_pack(base: &[Entry]) -> Res<Vec<Entry>> {
@@ -104,6 +116,7 @@ fn build_fake_flame_wall_pack(base: &[Entry]) -> Res<Vec<Entry>> {
         &[
             ("AIInfoRef", format!("?{FAKE_FIRE_WALL_AI_INFO}")),
             ("GameParameterTableRef", format!("?{FAKE_FIRE_WALL_TABLE}")),
+            ("PhysicsRef", format!("?{FAKE_FIRE_WALL_PHYSICS}")),
         ],
     )?;
     let table_entry: &Entry = sarc::get(base, FIRE_WALL_TABLE).ok_or(E::Format("hazards: Obj_FireWallTrap_A_01 has no GameParameterTable"))?;
@@ -115,11 +128,37 @@ fn build_fake_flame_wall_pack(base: &[Entry]) -> Res<Vec<Entry>> {
     let mut gp: Byml = Byml::parse(&gp_entry.data)?;
     gp.root.set("BurnDistance", Node::F32(0.0));
     let gp_bytes: Vec<u8> = gp.write()?;
+
+    let mut phys_root: Node = Node::Map(Vec::new());
+    phys_root.set("$parent", Node::Str("Work/Component/Physics/Obj_FireWallTrap_A_02.engine__component__PhysicsParam.gyml".to_string()));
+    phys_root.set("ControllerSetPath", Node::Str("Work/Phive/ControllerSetParam/Obj_FireWallTrap_Fake.phive__ControllerSetParam.gyml".to_string()));
+    let phys_bytes: Vec<u8> = Byml { root: phys_root, version: 7, big: false }.write()?;
+
+    let mut ctrl_root: Node = Node::Map(Vec::new());
+    ctrl_root.set("$parent", Node::Str("Work/Phive/ControllerSetParam/Obj_FireWallTrap_A_02.phive__ControllerSetParam.gyml".to_string()));
+    ctrl_root.set(
+        "RigidBodyEntityNamePathAry",
+        Node::Arr(vec![
+            name_path_entry("Physical", "Work/Phive/RigidBodyEntityParam/Obj_FireWallTrap_Fake_Body.phive__RigidBodyEntityParam.gyml"),
+            name_path_entry("PhysicalNaviSweepOut", "Work/Phive/RigidBodyEntityParam/Obj_FireWall_Body_NaviSweepOut.phive__RigidBodyEntityParam.gyml"),
+            name_path_entry("StaticCutting", "Work/Phive/RigidBodyEntityParam/Obj_FireTemple_FireWallTrap_A_01_StaticCutting.phive__RigidBodyEntityParam.gyml"),
+        ]),
+    );
+    let ctrl_bytes: Vec<u8> = Byml { root: ctrl_root, version: 7, big: false }.write()?;
+
+    let mut body_root: Node = Node::Map(Vec::new());
+    body_root.set("$parent", Node::Str("Work/Phive/RigidBodyEntityParam/Obj_FireWall_Body.phive__RigidBodyEntityParam.gyml".to_string()));
+    body_root.set("EnableLayerHitMask", Node::Str("NoHit".to_string()));
+    let body_bytes: Vec<u8> = Byml { root: body_root, version: 7, big: false }.write()?;
+
     sarc::set(&mut es, &pk::actor_file(FAKE_FIRE_WALL), ap_bytes);
     sarc::set(&mut es, FAKE_FIRE_WALL_AI_INFO, ai_info_bytes);
     sarc::set(&mut es, FAKE_FIRE_WALL_AI, ai_bytes);
     sarc::set(&mut es, FAKE_FIRE_WALL_TABLE, table_bytes);
     sarc::set(&mut es, FAKE_FIRE_WALL_PARAM, gp_bytes);
+    sarc::set(&mut es, FAKE_FIRE_WALL_PHYSICS, phys_bytes);
+    sarc::set(&mut es, FAKE_FIRE_WALL_CTRL_SET, ctrl_bytes);
+    sarc::set(&mut es, FAKE_FIRE_WALL_BODY, body_bytes);
     Ok(es)
 }
 
@@ -137,7 +176,16 @@ pub fn stage_fake_flame_wall(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u
     let es: Vec<Entry> = build_fake_flame_wall_pack(&base)?;
     let raw: Vec<u8> = sarc::write(&es)?;
     let own: String = pk::actor_file(FAKE_FIRE_WALL);
-    for p in [own.as_str(), FAKE_FIRE_WALL_AI_INFO, FAKE_FIRE_WALL_AI, FAKE_FIRE_WALL_TABLE, FAKE_FIRE_WALL_PARAM] {
+    for p in [
+        own.as_str(),
+        FAKE_FIRE_WALL_AI_INFO,
+        FAKE_FIRE_WALL_AI,
+        FAKE_FIRE_WALL_TABLE,
+        FAKE_FIRE_WALL_PARAM,
+        FAKE_FIRE_WALL_PHYSICS,
+        FAKE_FIRE_WALL_CTRL_SET,
+        FAKE_FIRE_WALL_BODY,
+    ] {
         let len: usize = sarc::get(&es, p).ok_or_else(|| E::Msg(format!("hazards: missing {p}")))?.data.len();
         m.sizes.push((p.to_string(), file_size(rst, &near, p, len)?));
     }
@@ -501,6 +549,11 @@ mod tests {
 
         let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
         let made: pk::Made = stage_fake_flame_wall(&mut rf, &none, &rst).unwrap();
-        assert!(made.outs.iter().any(|o| o.path == pk::pack_of(FAKE_FIRE_WALL)));
+        let pack_out: &Out = made.outs.iter().find(|o| o.path == pk::pack_of(FAKE_FIRE_WALL)).unwrap();
+        let fake_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&pack_out.z).unwrap()).unwrap();
+        let fake_body: Byml = Byml::parse(&sarc::get(&fake_es, FAKE_FIRE_WALL_BODY).unwrap().data).unwrap();
+        assert_eq!(fake_body.root.get("EnableLayerHitMask"), Some(&Node::Str("NoHit".to_string())));
+        let real_body: Byml = Byml::parse(&sarc::get(&fake_es, "Phive/RigidBodyEntityParam/Obj_FireWall_Body.phive__RigidBodyEntityParam.bgyml").unwrap().data).unwrap();
+        assert_eq!(real_body.root.get("EnableLayerHitMask"), Some(&Node::Str("HitOnlyPlayer".to_string())));
     }
 }
