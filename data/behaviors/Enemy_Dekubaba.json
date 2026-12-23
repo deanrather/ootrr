@@ -1,0 +1,66 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Dekubaba",
+  "base": "Enemy_Dekubaba",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "bite_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 40,
+        "at": 8,
+        "hold": 30,
+        "hold_long": 54,
+        "mode": "sway",
+        "react_as": "Stun_Start",
+        "react_frames": 30,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_lunge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 40,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 4,
+        "recovery": 42,
+        "rush_from": 36,
+        "rush_rate": 1.8,
+        "cut": 48,
+        "recover_as": "Turn"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "burrow_ambush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Ambush",
+        "chance": 40,
+        "steps": ["Dive", "GetUp", "BasicAttack"],
+        "gap": 0,
+        "recovery": 42,
+        "recover_as": "Turn"
+      }
+    }
+  ]
+}

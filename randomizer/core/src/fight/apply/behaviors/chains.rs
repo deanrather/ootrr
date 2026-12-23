@@ -241,7 +241,7 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     Ok(())
 }
 
-pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(CARD.id);
     check_values(values).map_err(|e| e.at_change(at))?;
     let gap: i32 = param_s32(&CARD, values, "gap", at)?;
@@ -280,9 +280,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
             ("DefineNameHash".to_string(), Nd::U32(BB_BOOL_DEFINE_HASH)),
         ]))
     };
-    let path: String = resolve_graph(es, n, &Graph::ActionRoot)?;
-    let original: Ainb = Ainb::parse(&find_entry(es, &path)?.data)?;
-    let dst: String = st.ensure_ainb(es, n, &path)?;
+    let (path, dst, original): (String, String, Ainb) = super::feints::own_action_root(es, rf, n, st, at, CARD.id)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
     let root = |cmd: &str| original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)));
     if variation.is_empty() && a.cmd_root(&trigger) != Some(root(&trigger)?) {

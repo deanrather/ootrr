@@ -9,7 +9,8 @@ use crate::error::Res;
 
 const SEQUENCE: u16 = 2;
 const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
-const ASC_PREFIX: &str = "Game/BSA/ActionSeqContainer/";
+const SET_VERB: &str = "ExecuteBSASetActionVerb";
+const ASC_PREFIX:&str = "Game/BSA/ActionSeqContainer/";
 const ASC_SUFFIX: &str = ".bgyml";
 const DRAW: &str = "QueryGenericGetRandomBool";
 const COUNTER: &str = "ExecuteGenericCounter";
@@ -529,6 +530,14 @@ pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
     has_root && (has_seq || has_sel)
 }
 
+fn matching_invokes(a: &Ainb, verb_num: i32, variation: &str) -> Vec<usize> {
+    let mut found: Vec<usize> = a.find_els(INVOKE);
+    found.extend(a.find_els(SET_VERB));
+    found.sort_unstable();
+    found.retain(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(variation));
+    found
+}
+
 pub(super) fn patch_dispatch(
     es: &[Entry],
     n: &Names,
@@ -548,18 +557,8 @@ pub(super) fn patch_dispatch(
         && let Ok(seq_path) = resolve_graph(es, n, &Graph::Fight("LandBattle".to_string()))
     {
         let seq_invokes: Vec<usize> = match st.ainbs.get(&seq_path) {
-            Some((_, a)) => a
-                .find_els(INVOKE)
-                .into_iter()
-                .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(""))
-                .collect(),
-            None => {
-                let a: Ainb = Ainb::parse(&find_entry(es, &seq_path)?.data)?;
-                a.find_els(INVOKE)
-                    .into_iter()
-                    .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(""))
-                    .collect()
-            }
+            Some((_, a)) => matching_invokes(a, verb_num, ""),
+            None => matching_invokes(&Ainb::parse(&find_entry(es, &seq_path)?.data)?, verb_num, ""),
         };
         if !seq_invokes.is_empty() {
             matched_seq = true;
@@ -568,14 +567,17 @@ pub(super) fn patch_dispatch(
                 let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("Missing LandBattle graph"))?;
                 let snap: Ainb = a.clone();
                 for (idx, orig_inv) in seq_invokes.into_iter().enumerate() {
-                    let (parent, plug_idx): (usize, usize) = a.parent_of(orig_inv)?;
+                    let parents: Vec<(usize, usize)> = a.parents_of(orig_inv);
+                    if parents.is_empty() {
+                        return Err(E::Format("LandBattle attack invoke has no parent").into());
+                    }
                     let seed: String = format!("{} dispatch {command}:{variation} {idx}", n.enemy);
                     let ids: Vec<usize> = input_closure(&snap, orig_inv);
                     let mut invs: Vec<usize> = Vec::with_capacity(specs.len());
                     for (var_idx, (var_name, _, _)) in specs.iter().enumerate() {
                         let copied: Vec<usize> = graft(a, &snap, &ids, &format!("{seed} invoke {var_idx}"))?;
                         let feint_inv: usize = copied[0];
-                        a.force_str(feint_inv, "ActionVerbVariation", var_name)?;
+                        a.force_str_const(feint_inv, "ActionVerbVariation", var_name)?;
                         invs.push(feint_inv);
                     }
                     let feint_branch: usize = if invs.len() == 1 {
@@ -596,7 +598,9 @@ pub(super) fn patch_dispatch(
                         x.2 = flag(true);
                     }
                     let sel: usize = a.add_node(&sw)?;
-                    a.params[parent].plugs[plug_idx].a = sel as u32;
+                    for (parent, plug_idx) in parents {
+                        a.params[parent].plugs[plug_idx].a = sel as u32;
+                    }
                 }
             }
             st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
@@ -605,7 +609,27 @@ pub(super) fn patch_dispatch(
     Ok(matched_sel || matched_seq)
 }
 
-pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, values: &[(String, J)]) -> Result<(), Fail> {
+pub(super) fn own_action_root(
+    es: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    card_id: &str,
+) -> Result<(String, String, Ainb), Fail> {
+    if n.root.is_some() {
+        let path: String = resolve_graph(es, n, &Graph::ActionRoot)?;
+        let original: Ainb = Ainb::parse(&find_entry(es, &path)?.data)?;
+        let dst: String = st.ensure_ainb(es, n, &path)?;
+        return Ok((path, dst, original));
+    }
+    let (path, dst): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, card_id)?;
+    let global: Vec<Entry> = read_global(rf, st)?;
+    let original: Ainb = Ainb::parse(&find_entry(&global, &path)?.data)?;
+    Ok((path, dst, original))
+}
+
+pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_idx: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, format!("{}: {why}", n.enemy)).at_change(at_idx).at_card(CARD.id);
     let command: String = param_str(&CARD, values, "command", at_idx)?;
     let variation: String = param_str(&CARD, values, "variation", at_idx)?;
@@ -668,12 +692,10 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, valu
         Some((react_as.as_str(), react_frames, react_on.as_str()))
     };
 
-    let action_path: String = resolve_graph(es, n, &Graph::ActionRoot)?;
-    let original_action: Ainb = Ainb::parse(&find_entry(es, &action_path)?.data)?;
+    let (action_path, action_dst, original_action): (String, String, Ainb) = own_action_root(es, rf, n, st, at_idx, CARD.id)?;
     let base_root: usize = original_action
         .cmd_root(&command)
         .ok_or_else(|| refuse(format!("{} has no {command} action", n.base)))?;
-    let action_dst: String = st.ensure_ainb(es, n, &action_path)?;
     {
         let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&action_path).ok_or(E::Format("Missing action root graph"))?;
         for (var_name, hold_f, _) in &specs {
@@ -1132,6 +1154,135 @@ mod tests {
         assert_eq!(aa.find_els(TRIGGER).len(), 0);
         assert_eq!(aa.find_els(OR).len(), 0);
         assert_eq!(aa.find_els(DAMAGED).len(), 1);
+    }
+
+    fn apply_shipped(rf: &mut Romfs, enemy: &str) -> (Vec<Entry>, Applied) {
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
+        let shipped: Vec<Recipe> = crate::custom_enemies::shipped_in_place().unwrap();
+        let recipe: &Recipe = shipped.iter().find(|r| r.enemy == enemy).unwrap();
+        let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(recipe).unwrap();
+        let ap: Applied = apply_recipe(&es, &r, rf).unwrap();
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{enemy} {}: {:?}", e.name, audit(&a));
+            assert_eq!(a.write().unwrap(), e.data, "{enemy} {}", e.name);
+        }
+        (es, ap)
+    }
+
+    fn own_graph(ap: &Applied, path: &str) -> Ainb {
+        assert!(ap.own.iter().any(|p| p == path), "{path} not in {:?}", ap.own);
+        Ainb::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap()
+    }
+
+    fn assert_action_slot(ap: &Applied, enemy: &str) {
+        let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file(enemy)).unwrap().data).unwrap();
+        let bsa_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap();
+        let bsa_path: String = resolve_ref(bsa_ref).unwrap();
+        assert!(ap.own.contains(&bsa_path), "{enemy} {bsa_path}");
+        let bsa_by: By = By::parse(&find_entry(&ap.entries, &bsa_path).unwrap().data).unwrap();
+        assert_eq!(
+            bsa_by.root.get("ActionSlotMainAin").and_then(Nd::as_str),
+            Some(format!("Work/AI/Root/Enemy/{enemy}_Ootrr.action.root.ain").as_str())
+        );
+    }
+
+    #[test]
+    fn feat_dekubaba_moveset_privatizes_its_global_action_root_and_gates_every_shared_plug() {
+        let Some(mut rf) = romfs() else { return };
+        let (es, ap): (Vec<Entry>, Applied) = apply_shipped(&mut rf, "Enemy_Dekubaba");
+        assert!(!es.iter().any(|e| e.name.ends_with(".action.root.ainb")));
+        assert_action_slot(&ap, "Enemy_Dekubaba");
+        let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap();
+        let vanilla: Ainb = Ainb::parse(&find_entry(&global, "AI/Enemy_Dekubaba.action.root.ainb").unwrap().data).unwrap();
+        let aa: Ainb = own_graph(&ap, "AI/Enemy_Dekubaba_Ootrr.action.root.ainb");
+        for cmd in ["BasicAttack", "Dive", "GetUp"] {
+            assert!(vanilla.cmd_root(cmd).is_some(), "{cmd}");
+            assert_eq!(aa.cmd_root(cmd), vanilla.cmd_root(cmd), "{cmd}");
+        }
+        let variations: [&str; 4] = ["FeintShort", "FeintLong", "Double", "Ambush"];
+        for var in variations {
+            assert!(vanilla.cmd_root(&format!("BasicAttack:{var}")).is_none(), "{var}");
+            assert!(aa.cmd_root(&format!("BasicAttack:{var}")).is_some(), "{var}");
+        }
+
+        let old: Ainb = Ainb::parse(&find_entry(&es, "AI/Enemy_Dekubaba_LandBattle.actionseq.root.ainb").unwrap().data).unwrap();
+        let sa: Ainb = own_graph(&ap, "AI/Enemy_Dekubaba_Ootrr_LandBattle.actionseq.root.ainb");
+        let bites: Vec<usize> = matching_invokes(&old, 112, "");
+        assert_eq!(bites.len(), 3);
+        assert!(bites.iter().all(|&i| old.el_name(i) == SET_VERB));
+        assert_eq!(bites.iter().filter(|&&i| old.parents_of(i).len() == 2).count(), 1);
+        assert_eq!(matching_invokes(&sa, 112, ""), bites);
+        for var in variations {
+            let picks: Vec<usize> = matching_invokes(&sa, 112, var);
+            assert_eq!(picks.len(), bites.len(), "{var}");
+            assert!(picks.iter().all(|&i| sa.el_name(i) == SET_VERB), "{var}");
+        }
+        assert_eq!(sa.find_els(DRAW).len(), bites.len() * 4);
+        for &bite in &bites {
+            let mut tops: BS<usize> = BS::new();
+            for (parent, plug) in old.parents_of(bite) {
+                let top: usize = sa.params[parent].plugs[plug].a as usize;
+                assert_ne!(top, bite);
+                assert_eq!(sa.el_type(top), hook::SWITCH);
+                tops.insert(top);
+            }
+            assert_eq!(tops.len(), 1, "Enter and Update must share one gate");
+        }
+    }
+
+    #[test]
+    fn feat_dekubaba_withered_moveset_adds_feints_and_double() {
+        let Some(mut rf) = romfs() else { return };
+        let enemy: &str = "Enemy_Dekubaba_Withered";
+        let (es, ap): (Vec<Entry>, Applied) = apply_shipped(&mut rf, enemy);
+        assert_action_slot(&ap, enemy);
+        let aa: Ainb = own_graph(&ap, "AI/Enemy_Dekubaba_Withered_Ootrr.action.root.ainb");
+        let old: Ainb = Ainb::parse(&find_entry(&es, "AI/Enemy_Dekubaba_Withered_LandBattle.actionseq.root.ainb").unwrap().data).unwrap();
+        let sa: Ainb = own_graph(&ap, "AI/Enemy_Dekubaba_Withered_Ootrr_LandBattle.actionseq.root.ainb");
+        let bites: Vec<usize> = matching_invokes(&old, 112, "");
+        assert_eq!(bites.len(), 1);
+        assert_eq!(matching_invokes(&sa, 112, ""), bites);
+        assert!(aa.cmd_root("BasicAttack").is_some());
+        for var in ["FeintShort", "FeintLong", "Double"] {
+            assert!(aa.cmd_root(&format!("BasicAttack:{var}")).is_some(), "{var}");
+            assert_eq!(matching_invokes(&sa, 112, var).len(), 1, "{var}");
+        }
+        assert_eq!(sa.find_els(DRAW).len(), 3);
+    }
+
+    #[test]
+    fn feat_dekubaba_movesets_ship_in_the_standalone_enemy_build() {
+        let Some(dir) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            return;
+        };
+        for enhanced in [true, false] {
+            let load: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-dekubaba-build-{enhanced}"));
+            let _ = std::fs::remove_dir_all(&load);
+            std::fs::create_dir_all(&load).unwrap();
+            let opts: crate::fight::standalone::BuildEnemiesOpts = crate::fight::standalone::BuildEnemiesOpts {
+                enhanced,
+                extra_behaviors: None,
+                strict_behaviors: true,
+                actors: Vec::new(),
+                host: crate::modpack::Host::Eden,
+            };
+            let built: crate::fight::standalone::BuiltEnemies =
+                crate::fight::standalone::build_enemies(&dir, &load, "dekubaba", &opts).unwrap();
+            let mut rf: Romfs = Romfs::open(&dir).unwrap();
+            for enemy in ["Enemy_Dekubaba", "Enemy_Dekubaba_Withered"] {
+                assert!(built.manifest.actors.contains_key(enemy), "{enemy}");
+                let z: Vec<u8> = std::fs::read(built.root.join("romfs").join(pk::pack_of(enemy))).unwrap();
+                let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+                let path: String = format!("AI/{enemy}_Ootrr.action.root.ainb");
+                let has_double: bool = es
+                    .iter()
+                    .find(|e| e.name == path)
+                    .is_some_and(|e| Ainb::parse(&e.data).unwrap().cmd_root("BasicAttack:Double").is_some());
+                assert_eq!(has_double, enhanced, "{enemy}");
+            }
+            let _ = std::fs::remove_dir_all(&load);
+        }
     }
 
     #[test]
