@@ -22,6 +22,7 @@ use crate::sarc::{self as sa, Entry as En};
 use crate::staging::Out as Ot;
 use crate::zs;
 
+pub const VALID_LINK: &str = "QueryActorHolderIsValidActorLink";
 pub const READY_STATE: &str = "QueryActorHolderIsReadyState";
 pub const HOLDER_REF: &str = "ActorHolderRef";
 pub const BSA_REF: &str = "BSARef";
@@ -196,7 +197,7 @@ fn build_weighted(a: &mut Ab, prefix: &str, hold_key: &str, index: i32, child: &
 fn slot_filler(a: &mut Ab, prefix: &str, hold_key: &str, index: i32, child: &str, t: &ST) -> Res<usize> {
     let key_b: Vec<u8> = key_bytes(a, hold_key);
     let ready: usize = a.add_node(
-        &Sp::query(READY_STATE, &format!("{prefix} ready {index}"))
+        &Sp::query(VALID_LINK, &format!("{prefix} valid {index}"))
             .constant(0, "index", index.to_le_bytes().to_vec())
             .constant(3, "key", key_b)
             .out(1, "Bool"),
@@ -241,6 +242,9 @@ pub fn patch_utility_graph(raw: &[u8], hold_key: &str, max: i32, child: &str, t:
     let mut a: Ab = Ab::parse(raw)?;
     if !a.find_els(CREATE).is_empty() {
         return Err(E::Msg(format!("enemy sizes: {child} utility graph is already patched")));
+    }
+    for i in a.find_els(READY_STATE) {
+        crate::custom_enemies::floormaster_mini::rename(&mut a, i, VALID_LINK);
     }
     let top: usize = ai::root(&a).ok_or_else(|| E::Msg(format!("enemy sizes: {child} utility graph has no root")))?;
     let filler: usize = multi_slot_filler(&mut a, &format!("ootrr sz {hold_key}"), hold_key, max, child, t)?;
