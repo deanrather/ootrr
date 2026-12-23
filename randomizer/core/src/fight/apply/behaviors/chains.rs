@@ -241,7 +241,15 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     Ok(())
 }
 
-pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+fn original_graph(es: &[Entry], rf: &mut Romfs, st: &State, path: &str) -> Result<Ainb, Fail> {
+    if let Some(e) = es.iter().find(|e| e.name == path) {
+        return Ok(Ainb::parse(&e.data)?);
+    }
+    let global: Vec<Entry> = read_global(rf, st)?;
+    Ok(Ainb::parse(&find_entry(&global, path)?.data)?)
+}
+
+pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(CARD.id);
     check_values(values).map_err(|e| e.at_change(at))?;
     let gap: i32 = param_s32(&CARD, values, "gap", at)?;
@@ -280,9 +288,8 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
             ("DefineNameHash".to_string(), Nd::U32(BB_BOOL_DEFINE_HASH)),
         ]))
     };
-    let path: String = resolve_graph(es, n, &Graph::ActionRoot)?;
-    let original: Ainb = Ainb::parse(&find_entry(es, &path)?.data)?;
-    let dst: String = st.ensure_ainb(es, n, &path)?;
+    let (path, _): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, CARD.id)?;
+    let original: Ainb = original_graph(es, rf, st, &path)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
     let root = |cmd: &str| original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)));
     if variation.is_empty() && a.cmd_root(&trigger) != Some(root(&trigger)?) {
@@ -324,9 +331,10 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     let entry: usize = hook::sequence(a, &label, &steps)?;
     if variation.is_empty() {
         crate::ainb::graft::set_command(a, &trigger, entry)?;
-        st.repoint_ainb(es, n, &path, &dst, &mut BS::new())
+        Ok(())
     } else {
-        let full_cmd: String = format!("{trigger}:{variation}");
+        let base_verb: &str = trigger.split_once(':').map(|(v, _)| v).unwrap_or(trigger.as_str());
+        let full_cmd: String = format!("{base_verb}:{variation}");
         if !crate::ainb::graft::valid_command_name(&full_cmd) || variation.contains(':') {
             return Err(refuse(format!("Invalid chain variation name {full_cmd:?}")).into());
         }
@@ -334,7 +342,6 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
             return Err(refuse(format!("{full_cmd} already exists in ActionRoot")).into());
         }
         crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
-        st.repoint_ainb(es, n, &path, &dst, &mut BS::new())?;
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, if cond.is_some() { weight_mult } else { 1.0 })];
         if !super::feints::patch_dispatch(es, n, st, &trigger, &variation, &specs, chance, cond.as_ref())? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
