@@ -13556,326 +13556,197 @@
     "cannot_be_used_reason": null
   },
   "extra/gate_11": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "Market",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [],
-      "exits": [
-        "Market -> Market Entrance"
-      ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/11/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "the ruined Market, south entrance",
-        "map": "Market_Adult",
-        "walls": [
-          [
-            [
-              2.07,
-              102.04,
-              52.19
-            ],
-            [
-              -3.09,
-              102.04,
-              52.25
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_DeadHand",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -1.67,
-            99.07,
-            32.58
-          ],
-          "half": [
-            10.0,
-            10.0
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "can_be_used": true,
-    "cannot_be_used_reason": null
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "Market",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Market -> Market Entrance"
+   ],
+   "entries": []
   },
-  "extra/gate_12": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "GerudoValley",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [],
-      "exits": [
-        "GV Fortress Side -> Gerudo Fortress"
+  "watches": [
+   {
+    "placement": "extra/gate/11/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "targets": [
+   {
+    "kind": "wall",
+    "style": "enemy_barrier_08",
+    "name": "the ruined Market, south entrance",
+    "map": "Market_Adult",
+    "walls": [
+     [
+      [
+       2.07,
+       102.04,
+       52.19
       ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/12/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      },
-      {
-        "placement": "extra/gate/12/1",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
+      [
+       -3.09,
+       102.04,
+       52.25
+      ]
+     ]
     ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "Gerudo Valley, the way on to the fortress",
-        "map": "GerudoValley_Adult",
-        "walls": [
-          [
-            [
-              10.8,
-              98.0,
-              1.11
-            ],
-            [
-              11.21,
-              98.0,
-              -6.17
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_Stalfos",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            21.14,
-            97.18,
-            -3.23
-          ],
-          "half": [
-            6.0265555,
-            10.0
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "can_be_used": true,
-    "cannot_be_used_reason": null
+    "sink": 0.0,
+    "radius": 10.0,
+    "loose": [],
+    "scale": 1.0,
+    "closed_forest_only": false
+   }
+  ],
+  "locks": [],
+  "can_have": {
+   "enemies": {
+    "guard_kind": "Enemy_DeadHand",
+    "more_kind": null,
+    "zone": {
+     "center": [
+      0.33,
+      99.07,
+      45.82
+     ],
+     "half": [
+      9.76,
+      0.95
+     ],
+     "height": 8.0,
+     "yaw": 0.0
+    }
+   }
   },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "challenge": null,
+  "special": null,
+  "can_be_used": true,
+  "cannot_be_used_reason": null,
+  "playtest": {
+   "pos": [
+    -0.74,
+    100.09,
+    37.54
+   ],
+   "yaw": 340.56
+  }
+ },
   "extra/gate_13": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "HyruleField",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [],
-      "exits": [
-        "Hyrule Field -> Gerudo Valley"
-      ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/13/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "Hyrule Field, the way to Gerudo Valley",
-        "map": "HyruleField_Adult",
-        "walls": [
-          [
-            [
-              -251.44,
-              135.53,
-              206.42
-            ],
-            [
-              -246.51,
-              135.53,
-              187.8
-            ]
-          ]
-        ],
-        "sink": 0.5,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_IronKnuckle_Silver",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -214.24,
-            128.62,
-            194.89
-          ],
-          "half": [
-            10.0,
-            10.0
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "can_be_used": true,
-    "cannot_be_used_reason": null
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "HyruleField",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Hyrule Field -> Gerudo Valley"
+   ],
+   "entries": []
   },
-  "extra/gate_14": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "DeathMountainCrater",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [],
-      "exits": [
-        "DMC Ladder Area Nearby -> DMC Lower Nearby"
+  "watches": [
+   {
+    "placement": "extra/hand/11c3be99a4ddac59",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "targets": [
+   {
+    "kind": "wall",
+    "style": "enemy_barrier_08",
+    "name": "Hyrule Field, the way to Gerudo Valley",
+    "map": "HyruleField_Adult",
+    "walls": [
+     [
+      [
+       -251.42,
+       135.66,
+       206.06
       ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/14/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
+      [
+       -245.4,
+       135.66,
+       187.01
+      ]
+     ]
     ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "Death Mountain Crater, the west ledge by the Deku Scrub",
-        "map": "DeathMountainCrater_Adult",
-        "walls": [
-          [
-            [
-              -28.25,
-              119.35,
-              33.0
-            ],
-            [
-              -16.75,
-              119.35,
-              33.0
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 5.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_Dodongo",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -21.5,
-            118.39,
-            38.5
-          ],
-          "half": [
-            2.0,
-            2.0
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "beyond_dungeon_door": true,
-    "can_be_used": true,
-    "cannot_be_used_reason": null
+    "sink": 0.5,
+    "radius": 10.0,
+    "loose": [],
+    "scale": 1.0,
+    "closed_forest_only": false
+   }
+  ],
+  "locks": [],
+  "can_have": {
+   "enemies": {
+    "guard_kind": "Enemy_IronKnuckle_Silver",
+    "more_kind": null,
+    "zone": {
+     "center": [
+      -241.72,
+      128.62,
+      196.39
+     ],
+     "half": [
+      0.5,
+      18.74
+     ],
+     "height": 8.0,
+     "yaw": -0.28
+    }
+   }
   },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "challenge": null,
+  "special": null,
+  "can_be_used": true,
+  "cannot_be_used_reason": null,
+  "playtest": {
+   "pos": [
+    -231.64,
+    130.85,
+    202.98
+   ],
+   "yaw": 247.47
+  },
+  "cameras": {
+   "trigger": {
+    "pos": [
+     -231.06,
+     139.86,
+     217.34
+    ],
+    "yaw": 0.84,
+    "pitch": -0.03
+   },
+   "unlock": {
+    "pos": [
+     -226.27,
+     135.46,
+     189.07
+    ],
+    "yaw": 1.85,
+    "pitch": -0.12
+   }
+  }
+ },
   "extra/gate_16": {
     "source": "extra",
     "setting": "enemy_gates",
@@ -14504,87 +14375,6 @@
       }
     }
   },
-  "extra/gate_22": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "HyruleField",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [
-        "LH Freestanding PoH"
-      ],
-      "exits": [
-        "Lake Hylia -> LH Lab"
-      ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/22/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "Lake Hylia, the bridge by the laboratory",
-        "map": "HyruleField_Adult",
-        "walls": [
-          [
-            [
-              -169.45,
-              137.3,
-              428.0
-            ],
-            [
-              -159.75,
-              137.3,
-              428.0
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_LikeLike",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -161.0,
-            136.02,
-            419.5
-          ],
-          "half": [
-            10.0,
-            5.0
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "beyond_dungeon_door": true,
-    "can_be_used": false,
-    "cannot_be_used_reason": "live FAIL (s128-34): swapped guard Enemy_TorchSlug (a260e26375392dfb) fell ydrop ~51u to y=86.58 under Lake Hylia bridge (y=137.39), keeping barrier locked"
-  },
   "extra/gate_23": {
     "source": "extra",
     "setting": "enemy_gates",
@@ -14664,160 +14454,180 @@
     "cannot_be_used_reason": null
   },
   "extra/gate_24": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "HyruleField",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [
-        "HF South Poe Chest"
-      ],
-      "exits": [],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/24/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "chest",
-        "name": "HF South Poe Chest",
-        "map": "HyruleField_Adult",
-        "hash": "10266fe15a73cb29",
-        "pos": [
-          -5.732,
-          146.19,
-          406.862
-        ]
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_Lizalfos",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -0.46,
-            146.19,
-            404.46
-          ],
-          "half": [
-            15.57,
-            11.04
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "can_be_used": true,
-    "cannot_be_used_reason": null
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "HyruleField",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [
+    "HF South Poe Chest"
+   ],
+   "exits": [],
+   "entries": []
   },
+  "watches": [
+   {
+    "placement": "extra/hand/8889924bf98d4026",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "targets": [
+   {
+    "kind": "chest",
+    "name": "HF South Poe Chest",
+    "map": "HyruleField_Adult",
+    "hash": "10266fe15a73cb29",
+    "pos": [
+     -5.732,
+     146.19,
+     406.862
+    ]
+   }
+  ],
+  "locks": [],
+  "can_have": {
+   "enemies": {
+    "guard_kind": "Enemy_Lizalfos",
+    "more_kind": null,
+    "zone": {
+     "center": [
+      -2.64,
+      146.19,
+      405.31
+     ],
+     "half": [
+      5.13,
+      1.27
+     ],
+     "height": 8.0,
+     "yaw": 0.0
+    }
+   }
+  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "challenge": null,
+  "special": null,
+  "can_be_used": true,
+  "cannot_be_used_reason": null
+ },
   "extra/gate_25": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "DeathMountainTrail",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [],
-      "exits": [
-        "Death Mountain -> Death Mountain Summit"
-      ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/hand/cf25d326b9b9f10e",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      },
-      {
-        "placement": "extra/hand/795910bb56ba2d44",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "DMT Upper",
-        "map": "DeathMountainTrail_Child",
-        "walls": [
-          [
-            [
-              -10.67,
-              156.73,
-              -46.12
-            ],
-            [
-              -16.32,
-              156.73,
-              -46.43
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false,
-        "spot": [
-          -17.77,
-          153.34,
-          -37.04
-        ]
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_C_Dodongo",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -17.69,
-            152.34,
-            -40.54
-          ],
-          "half": [
-            5.89,
-            1.31
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "can_be_used": true,
-    "cannot_be_used_reason": null
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "DeathMountainTrail",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Death Mountain -> Death Mountain Summit"
+   ],
+   "entries": []
   },
+  "watches": [
+   {
+    "placement": "extra/hand/cf25d326b9b9f10e",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/hand/795910bb56ba2d44",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "targets": [
+   {
+    "kind": "wall",
+    "style": "enemy_barrier_08",
+    "name": "DMT Upper",
+    "map": "DeathMountainTrail_Child",
+    "walls": [
+     [
+      [
+       -10.67,
+       156.73,
+       -46.12
+      ],
+      [
+       -16.32,
+       156.73,
+       -46.43
+      ]
+     ]
+    ],
+    "sink": 0.0,
+    "radius": 10.0,
+    "loose": [],
+    "scale": 1.0,
+    "closed_forest_only": false,
+    "spot": [
+     -17.77,
+     153.34,
+     -37.04
+    ]
+   }
+  ],
+  "locks": [],
+  "can_have": {
+   "enemies": {
+    "guard_kind": "Enemy_C_Dodongo",
+    "more_kind": null,
+    "zone": {
+     "center": [
+      -17.69,
+      152.34,
+      -40.54
+     ],
+     "half": [
+      5.89,
+      1.31
+     ],
+     "height": 8.0,
+     "yaw": 0.0
+    }
+   }
+  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "challenge": null,
+  "special": null,
+  "can_be_used": true,
+  "cannot_be_used_reason": null,
+  "cameras": {
+   "trigger": {
+    "pos": [
+     -19.46,
+     157.34,
+     -32
+    ],
+    "yaw": -0.15,
+    "pitch": 0.18
+   },
+   "unlock": {
+    "pos": [
+     -19.46,
+     157.34,
+     -32
+    ],
+    "yaw": -0.15,
+    "pitch": 0.18
+   }
+  }
+ },
   "extra/gate_26": {
     "source": "extra",
     "setting": "enemy_gates",
@@ -15036,101 +14846,6 @@
         "yaw": 2.58,
         "pitch": -0.15
       }
-    }
-  },
-  "extra/gate_30": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "HyruleField",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [],
-      "exits": [
-        "Hyrule Field -> Lon Lon Ranch"
-      ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/30/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      },
-      {
-        "placement": "extra/gate/30/1",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "Lon Lon Ranch, the north gate",
-        "map": "HyruleField_Adult",
-        "walls": [
-          [
-            [
-              -67.68,
-              149.45,
-              182.88
-            ],
-            [
-              -56.16,
-              153.65,
-              185.27
-            ]
-          ]
-        ],
-        "sink": 0,
-        "radius": 10,
-        "loose": [],
-        "scale": 1,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_Peahat",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -61.44,
-            150.21,
-            172.76
-          ],
-          "half": [
-            10,
-            10
-          ],
-          "height": 8,
-          "yaw": -0.22
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "beyond_dungeon_door": true,
-    "can_be_used": true,
-    "cannot_be_used_reason": null,
-    "playtest": {
-      "pos": [
-        -68.31,
-        150.22,
-        192.04
-      ],
-      "yaw": 358.14
     }
   }
 }
