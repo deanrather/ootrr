@@ -391,7 +391,10 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
             continue;
         }
         let was: u32 = jb::cost(d, &p.kind, &p.id)?;
-        let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| (k.id == p.kind || rooms.room_for(d, room(p), &k.id)) && swap_fits(joints, p, was, k.joint_count)).collect();
+        let mut ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| (k.id == p.kind || rooms.room_for(d, room(p), &k.id)) && swap_fits(joints, p, was, k.joint_count)).collect();
+        if ok.is_empty() && f.filtered {
+            ok = f.at[i].iter().copied().filter(|k| swap_fits(joints, p, was, k.joint_count)).collect();
+        }
         let ws: Vec<u64> = weigh(&w, &ok);
         let total: u64 = ws.iter().sum();
         if total == 0 {
@@ -680,7 +683,7 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         let swappable: bool = mix.on() && p.can_be_swapped;
         if swappable {
-            let ok: Vec<&Kind> = bag
+            let geom: Vec<&Kind> = bag
                 .iter()
                 .copied()
                 .filter(|k| {
@@ -690,14 +693,28 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
                         && ed::fits(k, p)
                         && holds(d, k, p)
                         && rails(k, p)
-                        && caps.allows(d, p.map.as_str(), p.room, p.age, &k.id)
-                        && joints.fits(&p.map, p.age, p.pos, k.joint_count)
                 })
                 .collect();
+            if geom.is_empty() && groups.is_some() && !p.always && !bag.iter().any(|k| k.id == kind) {
+                continue;
+            }
+            let mut ok: Vec<&Kind> = geom
+                .iter()
+                .copied()
+                .filter(|k| caps.allows(d, p.map.as_str(), p.room, p.age, &k.id) && joints.fits(&p.map, p.age, p.pos, k.joint_count))
+                .collect();
+            if ok.is_empty() && groups.is_some() {
+                ok = geom.iter().copied().filter(|k| joints.fits(&p.map, p.age, p.pos, k.joint_count)).collect();
+            }
             let ws: Vec<u64> = weigh(&w, &ok);
             let total: u64 = ws.iter().sum();
             if total > 0 {
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
+            } else if groups.is_some() && !p.always && !bag.iter().any(|k| k.id == kind) {
+                if !geom.is_empty() {
+                    *res.left.entry(format!("{}_{:?}", p.map, p.age)).or_insert(0) += 1;
+                }
+                continue;
             }
         }
         if !p.always {
@@ -2366,5 +2383,21 @@ mod tests {
         assert_eq!(off.warn.iter().filter(|w| w.ends_with("(plando or gate guard)")).count(), want.len(), "More enemies off: {:?}", off.warn);
         let none: Extras = extras_with("heavy", Mix::Vanilla, 900, &d, None, &[]).unwrap();
         assert!(none.warn.iter().all(|w| !w.ends_with("(plando or gate guard)")), "{:?}", none.warn);
+    }
+
+    #[test]
+    fn bug_enemy_filter_ignores_max_per_room_and_skips_unfiltered_extras() {
+        let d: &Data = data();
+        let allow: Vec<String> = vec!["gohma_larvae".to_string()];
+        let ex: Extras = extras_with("gohma-cap-test", Mix::PureRandom, 900, d, Some(&allow), &[]).unwrap();
+        let hf_gohma: usize = ex.adds.iter().filter(|a| a.map == "HyruleField" && a.age == Age::Adult && d.kind(&a.kind).is_some_and(|k| k.soul.as_deref() == Some("Gohma_Larvae"))).count();
+        assert!(hf_gohma > 20, "expected >20 Gohma Larvae in HyruleField Adult with 10x + filter, got {hf_gohma}");
+        let always_ids: Set<&str> = always(d).map(|p| p.id.as_str()).collect();
+        let leaked: Vec<&Add> = ex
+            .adds
+            .iter()
+            .filter(|a| !always_ids.contains(a.id.as_str()) && d.placement(&a.id).is_none_or(|p| p.can_be_swapped) && d.kind(&a.kind).is_none_or(|k| k.soul.as_deref() != Some("Gohma_Larvae")))
+            .collect();
+        assert!(leaked.is_empty(), "filtered 10x extras leaked non-Gohma kinds: {:?}", leaked.iter().take(5).map(|a| (&a.id, &a.kind)).collect::<Vec<_>>());
     }
 }
