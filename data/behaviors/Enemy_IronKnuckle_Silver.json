@@ -23,9 +23,27 @@
         "variation": "Feint",
         "chance": 30,
         "at": 8,
-        "hold": 18,
-        "hold_long": 44,
+        "hold": 36,
+        "hold_long": 60,
         "mode": "sway",
+        "react_as": "SmallDamageFront",
+        "react_frames": 45,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feint_mid",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "MidFeint",
+        "chance": 35,
+        "at": 68,
+        "hold": 48,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.15,
         "react_as": "SmallDamageFront",
         "react_frames": 45,
         "react_on": "hit"
@@ -40,10 +58,10 @@
         "variation": "Feint",
         "chance": 30,
         "at": 20,
-        "hold": 36,
+        "hold": 60,
         "hold_long": 0,
         "mode": "slow",
-        "slow_rate": 0.2,
+        "slow_rate": 0.1,
         "react_as": "SmallDamageFront",
         "react_frames": 45,
         "react_on": "hit"
@@ -60,9 +78,9 @@
         "steps": ["LargeAttack", "LargeAttack"],
         "gap": 0,
         "recovery": 36,
-        "rush_from": 60,
-        "rush_rate": 1.6,
-        "cut": 98,
+        "rush_from": 55,
+        "rush_rate": 2.5,
+        "cut": 78,
         "recover_as": "Wait"
       }
     },
@@ -73,12 +91,12 @@
       "values": {
         "command": "LargeAttack",
         "variation": "Buried",
-        "chance": 30,
-        "at": 88,
-        "hold": 40,
+        "chance": 35,
+        "at": 75,
+        "hold": 75,
         "hold_long": 0,
         "mode": "slow",
-        "slow_rate": 0.45
+        "slow_rate": 0.15
       }
     },
     {
@@ -88,7 +106,7 @@
       "values": {
         "trigger": "DodgeAttack",
         "variation": "Cleave",
-        "chance": 50,
+        "chance": 80,
         "steps": ["DodgeAttack", "LargeAttack"],
         "gap": 0,
         "recovery": 48,
@@ -103,6 +121,7 @@
         "trigger": "BasicAttack",
         "variation": "Rage",
         "chance": 100,
+        "weight_mult": 3.0,
         "steps": ["BasicAttack", "LargeAttack"],
         "gap": 0,
         "recovery": 60,

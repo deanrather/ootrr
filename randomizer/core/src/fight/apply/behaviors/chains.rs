@@ -123,6 +123,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "cut", title: "Step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cut each non-last step short." },
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<trigger>:<variation>) so the vanilla attack stays in the move pool." },
         ParamDef { key: "chance", title: "Variation chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(100), tried: Tried::No, choices: &[], note: "0 to 100 chance to pick the variation when Variation name is set." },
+        ParamDef { key: "weight_mult", title: "Conditional weight multiplier", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.1 to 5.0 multiplier on the cloned selector weight when Require blackboard bool is set." },
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key required in the selector (for example HasArmor)." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
     ],
@@ -173,12 +174,13 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     let chance: i32 = read_s32_or(values, "chance", 100);
     let rush_from: i32 = read_s32_or(values, "rush_from", 0);
     let rush_rate: f32 = read_f32_or(values, "rush_rate", 1.0);
+    let weight_mult: f32 = read_f32_or(values, "weight_mult", 1.0);
     let cut: i32 = read_s32_or(values, "cut", 0);
     if !(0..=30).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
         return Err(refuse("Use 0 to 30 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
     }
-    if !(0..=300).contains(&rush_from) || !(0..=300).contains(&cut) || !(0.2..=4.0).contains(&rush_rate) {
-        return Err(refuse("Use 0 to 300 for rush_from and cut, and 0.2 to 4.0 for rush_rate".into()));
+    if !(0..=300).contains(&rush_from) || !(0..=300).contains(&cut) || !(0.2..=4.0).contains(&rush_rate) || !(0.1..=5.0).contains(&weight_mult) {
+        return Err(refuse("Use 0 to 300 for rush_from and cut, 0.2 to 4.0 for rush_rate, and 0.1 to 5.0 for weight_mult".into()));
     }
     if cut > 0 && rush_from > 0 && rush_from >= cut {
         return Err(refuse("rush_from must be less than cut".into()));
@@ -250,6 +252,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     let cut: i32 = param_s32(&CARD, values, "cut", at)?;
     let variation: String = param_str(&CARD, values, "variation", at)?;
     let chance: i32 = param_s32(&CARD, values, "chance", at)?;
+    let weight_mult: f32 = param_f32(&CARD, values, "weight_mult", at)?;
     let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
     let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
     let trigger_in: String = param_str(&CARD, values, "trigger", at)?;
@@ -332,7 +335,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
         }
         crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
         st.repoint_ainb(es, n, &path, &dst, &mut BS::new())?;
-        let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
+        let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, if cond.is_some() { weight_mult } else { 1.0 })];
         if !super::feints::patch_dispatch(es, n, st, &trigger, &variation, &specs, chance, cond.as_ref())? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
