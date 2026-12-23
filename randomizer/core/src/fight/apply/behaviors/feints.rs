@@ -11,6 +11,7 @@ const SEQUENCE: u16 = 2;
 const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
 const ASC_PREFIX: &str = "Game/BSA/ActionSeqContainer/";
 const ASC_SUFFIX: &str = ".bgyml";
+const LAND_BATTLE: &str = "LandBattle";
 const DRAW: &str = "QueryGenericGetRandomBool";
 const COUNTER: &str = "ExecuteGenericCounter";
 const RATE: &str = "ExecuteSetASRate";
@@ -529,8 +530,59 @@ pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
     has_root && (has_seq || has_sel)
 }
 
+fn base_invokes(a: &Ainb, verb: i32) -> Vec<usize> {
+    a.find_els(INVOKE)
+        .into_iter()
+        .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb) && a.in_str(i, "ActionVerbVariation") == Some(""))
+        .collect()
+}
+
+fn seq_graph_paths(es: &[Entry]) -> Vec<String> {
+    let mut paths: Vec<String> = Vec::new();
+    for e in es {
+        if !e.name.starts_with(ASC_PREFIX) || !e.name.contains(LAND_BATTLE) || !e.name.ends_with(ASC_SUFFIX) {
+            continue;
+        }
+        let Ok(y): Res<By> = By::parse(&e.data) else {
+            continue;
+        };
+        for seq in y.root.get("ActionSeqs").and_then(Nd::as_arr).into_iter().flatten() {
+            let name: Option<&str> = seq
+                .get("AinPath")
+                .and_then(Nd::as_str)
+                .and_then(|p| p.rsplit('/').next())
+                .and_then(|f| f.strip_suffix(".ain"));
+            if let Some(name) = name {
+                let path: String = format!("{AI_DIR}{name}.ainb");
+                if !paths.contains(&path) {
+                    paths.push(path);
+                }
+            }
+        }
+    }
+    paths
+}
+
+fn fight_graphs(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, verb: i32) -> Result<Vec<String>, Fail> {
+    if let Ok(path) = resolve_graph(es, n, &Graph::Fight(LAND_BATTLE.to_string())) {
+        return Ok(vec![path]);
+    }
+    let mut used: Vec<String> = Vec::new();
+    for path in seq_graph_paths(es) {
+        let staged: bool = st.ainbs.contains_key(&path);
+        ensure_global_or_pack_ainb(es, rf, n, st, &path, CARD.id)?;
+        if st.ainbs.get(&path).is_some_and(|(_, a)| !base_invokes(a, verb).is_empty()) {
+            used.push(path);
+        } else if !staged {
+            st.ainbs.remove(&path);
+        }
+    }
+    Ok(used)
+}
+
 pub(super) fn patch_dispatch(
     es: &[Entry],
+    rf: &mut Romfs,
     n: &Names,
     st: &mut State,
     command: &str,
@@ -539,27 +591,17 @@ pub(super) fn patch_dispatch(
     chance: i32,
     cond: Option<&Nd>,
 ) -> Result<bool, Fail> {
-    let verb: Option<i32> = verb_id(command);
     let verb_hash: u32 = murmur3_32(command.as_bytes(), 0);
     let matched_sel: bool = apply_selectors(es, n, st, verb_hash, specs, chance, cond)?;
     let mut matched_seq: bool = false;
-    if cond.is_none()
-        && let Some(verb_num) = verb
-        && let Ok(seq_path) = resolve_graph(es, n, &Graph::Fight("LandBattle".to_string()))
-    {
+    let (verb_num, seq_paths): (i32, Vec<String>) = match verb_id(command) {
+        Some(v) if cond.is_none() => (v, fight_graphs(es, rf, n, st, v)?),
+        _ => (0, Vec::new()),
+    };
+    for seq_path in seq_paths {
         let seq_invokes: Vec<usize> = match st.ainbs.get(&seq_path) {
-            Some((_, a)) => a
-                .find_els(INVOKE)
-                .into_iter()
-                .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(""))
-                .collect(),
-            None => {
-                let a: Ainb = Ainb::parse(&find_entry(es, &seq_path)?.data)?;
-                a.find_els(INVOKE)
-                    .into_iter()
-                    .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(""))
-                    .collect()
-            }
+            Some((_, a)) => base_invokes(a, verb_num),
+            None => base_invokes(&Ainb::parse(&find_entry(es, &seq_path)?.data)?, verb_num),
         };
         if !seq_invokes.is_empty() {
             matched_seq = true;
@@ -605,7 +647,7 @@ pub(super) fn patch_dispatch(
     Ok(matched_sel || matched_seq)
 }
 
-pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, values: &[(String, J)]) -> Result<(), Fail> {
+pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_idx: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, format!("{}: {why}", n.enemy)).at_change(at_idx).at_card(CARD.id);
     let command: String = param_str(&CARD, values, "command", at_idx)?;
     let variation: String = param_str(&CARD, values, "variation", at_idx)?;
@@ -688,7 +730,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, valu
     }
     st.repoint_ainb(es, n, &action_path, &action_dst, &mut BS::new())?;
 
-    if !patch_dispatch(es, n, st, &command, &variation, &specs, chance, None)? {
+    if !patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, None)? {
         return Err(refuse(format!("LandBattle has no {command} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())
@@ -1132,6 +1174,65 @@ mod tests {
         assert_eq!(aa.find_els(TRIGGER).len(), 0);
         assert_eq!(aa.find_els(OR).len(), 0);
         assert_eq!(aa.find_els(DAMAGED).len(), 1);
+    }
+
+    #[test]
+    fn feat_wolfos_recipes_privatize_the_global_fight_graph_and_compose_three_moves() {
+        let Some(mut rf) = romfs() else { return };
+        for (enemy, variations) in [
+            ("Enemy_Wolfos", ["FeintShort", "FeintLong", "Disengage", "Ambush"]),
+            ("Enemy_Wolfos_White", ["FeintShort", "FeintLong", "Ambush", "Double"]),
+        ] {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
+            assert!(!es.iter().any(|e| e.name.ends_with("LandBattle.actionseq.root.ainb")), "{enemy}");
+            let file: std::path::PathBuf =
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{enemy}.json"));
+            let parsed: Recipe = crate::fight::recipe::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+            assert!(parsed.changes.is_empty(), "{enemy}");
+            let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+
+            let bsa_path: String = {
+                let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file(enemy)).unwrap().data).unwrap();
+                let bsa_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap();
+                resolve_ref(bsa_ref).unwrap()
+            };
+            assert!(ap.own.contains(&bsa_path), "{enemy} {bsa_path}");
+            let bsa_by: By = By::parse(&find_entry(&ap.entries, &bsa_path).unwrap().data).unwrap();
+            let sched_path: String = bsa_by.root.get("SchedulerParamPath").and_then(Nd::as_str).and_then(resolve_ref).unwrap();
+            assert!(ap.own.contains(&sched_path), "{enemy} {sched_path}");
+            let sched_by: By = By::parse(&find_entry(&ap.entries, &sched_path).unwrap().data).unwrap();
+            let asc_path: String = sched_by
+                .root
+                .get("BrainVerbs")
+                .and_then(Nd::as_arr)
+                .unwrap()
+                .iter()
+                .filter_map(|v| v.get("ActionSeqContainer").and_then(Nd::as_str).and_then(resolve_ref))
+                .find(|p| p.contains(LAND_BATTLE))
+                .unwrap();
+            assert!(ap.own.contains(&asc_path), "{enemy} {asc_path}");
+            let seq_paths: Vec<String> = seq_graph_paths(std::slice::from_ref(find_entry(&ap.entries, &asc_path).unwrap()));
+            assert_eq!(seq_paths.len(), 1, "{enemy} {seq_paths:?}");
+            assert!(ap.own.contains(&seq_paths[0]), "{enemy} {seq_paths:?}");
+
+            let seq_a: Ainb = Ainb::parse(&find_entry(&ap.entries, &seq_paths[0]).unwrap().data).unwrap();
+            assert!(audit(&seq_a).is_empty(), "{enemy} seq audit: {:?}", audit(&seq_a));
+            let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+            let action_a: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+            assert!(audit(&action_a).is_empty(), "{enemy} action audit: {:?}", audit(&action_a));
+
+            assert_eq!(base_invokes(&seq_a, 112).len(), 1, "{enemy}");
+            for var in variations {
+                assert!(action_a.cmd_root(&format!("BasicAttack:{var}")).is_some(), "{enemy} missing {var}");
+                let invokes: usize = seq_a
+                    .find_els(INVOKE)
+                    .into_iter()
+                    .filter(|&i| seq_a.in_s32(i, "ActionVerb") == Some(112) && seq_a.in_str(i, "ActionVerbVariation") == Some(var))
+                    .count();
+                assert_eq!(invokes, 1, "{enemy} {var}");
+            }
+        }
     }
 
     #[test]

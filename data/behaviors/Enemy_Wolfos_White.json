@@ -6,9 +6,48 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "leap_behind",
+      "id": "feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 30,
+        "at": 10,
+        "hold": 32,
+        "hold_long": 56,
+        "mode": "sway",
+        "react_as": "GuardShock",
+        "react_frames": 45,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "alpha_ambush",
       "card": "attack_chain",
-      "values": { "move": "Wolfos: leap behind and strike", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Ambush",
+        "chance": 40,
+        "steps": ["Jump:ToBehind", "Turn:Quick", "BasicAttack"],
+        "gap": 0,
+        "recovery": 36,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feral_double",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 45,
+        "steps": ["BasicAttack", "Turn:Quick", "BasicAttack"],
+        "gap": 6,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
     }
   ]
 }
