@@ -24,6 +24,7 @@ pub const STATE_KEY: &str = "EventQueryPlayerState";
 pub const INT: usize = 0;
 pub const F32: usize = 2;
 pub const EVENT_BOOL: i16 = 1;
+const EVENT_FINISH: i16 = 4;
 pub const RIDING: i32 = 1;
 pub const CARRYING: i32 = 12;
 pub const FALLBACK_FRAMES: f32 = 180.0;
@@ -153,7 +154,7 @@ fn requester(a: &mut Ainb, id: &str, trigger: (usize, i16)) -> Res<usize> {
         .out(BOOL, "EventBool")
         .spare(BOOL, "EventBoolEX1")
         .spare(BOOL, "EventBoolEX2")
-        .spare(BOOL, "EventFinish")
+        .out(BOOL, "EventFinish")
         .spare(BOOL, "Logic_Alive");
     s.role = QUERY;
     a.add_node(&s)
@@ -186,9 +187,17 @@ pub fn wire(a: &mut Ainb, r: &Reveal, enemy: (usize, i16), flag: &str, quiet_nod
         &format!("{SEED} {} trig", r.request),
         &[(enemy.0, enemy.1 as u16), (not_done, 0), (quiet_node, 0)],
     )?;
-    let req: usize = requester(a, &r.request, (trig, 1))?;
+    let trig_latch: usize = one_input(a, LATCH, &format!("{SEED} {} trig_latch", r.request), trig, 1)?;
+    let req: usize = requester(a, &r.request, (trig_latch, 1))?;
     let d: usize = delay(a, &format!("{SEED} {} delay", r.request), enemy.0, enemy.1, FALLBACK_FRAMES)?;
     let q_now: usize = multi_node(a, AND, &format!("{SEED} {} qnow", r.request), &[(enemy.0, enemy.1 as u16), (quiet_node, 1)])?;
+    let del: usize = multi_node(
+        a,
+        LATCH,
+        &format!("{SEED} {} del", r.request),
+        &[(done, 0), (req, EVENT_FINISH as u16), (d, 0), (q_now, 1)],
+    )?;
+    a.link_bool(req, "Logic_Delete", del as i16, 1)?;
     let either: usize = multi_node(a, OR, &format!("{SEED} {} either", r.request), &[(req, EVENT_BOOL as u16), (d, 0), (q_now, 1)])?;
     let latch: usize = one_input(a, LATCH, &format!("{SEED} {} latch", r.request), either, 1)?;
     Ok((latch, 1))
@@ -232,5 +241,48 @@ mod tests {
         let bytes: Vec<u8> = a.write().unwrap();
         let back: Ainb = Ainb::parse(&bytes).unwrap();
         assert!(audit(&back).is_empty());
+    }
+
+    #[test]
+    fn bug_reveal_trigger_latches_and_deletes_requester_so_cutscene_cannot_replay() {
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {}", root.display());
+            return;
+        }
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read(GRAPH).unwrap();
+        let mut a: Ainb = Ainb::parse(&raw).unwrap();
+        let q: usize = quiet(&mut a, "test").unwrap();
+        let enemy: usize = bool_node(&mut a, "IsGet.Weapon_Sword_Kokiri", "test enemy").unwrap();
+        let r: Reveal = Reveal { request: "EventRequestActor_0001".to_string(), anchor: "DestinationAnchor_0001".to_string() };
+        wire(&mut a, &r, (enemy, 0), "RandoEnm.0000000000000001", q).unwrap();
+        let req: usize = a.find_els(REQUEST_NODE)[0];
+        let tr: crate::ainb::Input = a.find_in(req, BOOL, "EventRequestTrigger").and_then(|g| a.input(BOOL, g)).unwrap();
+        assert!(tr.src >= 0);
+        let tr_node: usize = tr.src as usize;
+        assert_eq!(a.el_name(tr_node), LATCH);
+        assert_eq!(tr.plug, 1);
+        let del: crate::ainb::Input = a.find_in(req, BOOL, "Logic_Delete").and_then(|g| a.input(BOOL, g)).unwrap();
+        assert!(del.src >= 0, "Logic_Delete must be linked to delete the requester once done");
+        let del_node: usize = del.src as usize;
+        assert_eq!(a.el_name(del_node), LATCH);
+        assert_eq!(del.plug, 1);
+        let dm: crate::ainb::Input = a.find_in(del_node, BOOL, "BoolMulti").and_then(|g| a.input(BOOL, g)).unwrap();
+        assert!(dm.src <= -100);
+        let start: usize = (-100 - i32::from(dm.src)) as usize;
+        let mut srcs: Vec<(String, i16)> = Vec::new();
+        for k in 0..dm.plug as usize {
+            let o: usize = (start + k) * 8;
+            let node: usize = u16::from_le_bytes([a.multi[o], a.multi[o + 1]]) as usize;
+            let plug: i16 = i16::from_le_bytes([a.multi[o + 2], a.multi[o + 3]]);
+            srcs.push((a.el_name(node).to_string(), plug));
+        }
+        assert!(srcs.contains(&("HoldGameDataGetBoolSimple".to_string(), 0)), "{srcs:?}");
+        assert!(srcs.contains(&(REQUEST_NODE.to_string(), 4)), "{srcs:?}");
+        assert!(srcs.contains(&(DELAY.to_string(), 0)), "{srcs:?}");
+        assert!(srcs.contains(&(AND.to_string(), 1)), "{srcs:?}");
+        let fin_word: u32 = a.out_word(req, BOOL, 4).unwrap();
+        assert_ne!(fin_word & crate::ainb::build::LINKED, 0);
     }
 }
