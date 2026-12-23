@@ -63,7 +63,6 @@ pub struct Fits<'a> {
     pub filtered: bool,
 }
 
-
 fn vanilla(p: &Placement) -> bool {
     p.source == Source::Vanilla && p.scope == Scope::Enemy
 }
@@ -2197,7 +2196,7 @@ mod tests {
     }
 
     #[test]
-    fn bug_enemy_filter_ignores_max_per_room_and_skips_unfiltered_extras() {
+    fn bug_enemy_filter_skips_unfiltered_extras_without_room_cap() {
         let d: &Data = data();
         let allow: Vec<String> = vec!["gohma_larvae".to_string()];
         let ex: Extras = extras_with("gohma-cap-test", Mix::PureRandom, 900, d, Some(&allow), &[]).unwrap();

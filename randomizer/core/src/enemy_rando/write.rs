@@ -3454,11 +3454,13 @@ mod tests {
         let mo: &Ot = ex_outs.iter().find(|o| o.path == "Banc/Market/Market_Adult_Static.bcett.byml.zs").unwrap();
         let my: By = By::parse(&rf.zs.decompress(&mo.z).unwrap()).unwrap();
         let Nd::Arr(actors) = my.root.get("Actors").unwrap() else { panic!() };
-        let statues: Vec<&Nd> = actors.iter().filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(bm::CLASS)).collect();
+        let (statues, plain): (Vec<&Nd>, Vec<&Nd>) = actors
+            .iter()
+            .filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(bm::CLASS))
+            .partition(|a| a.get("Dynamic").and_then(|d| d.get(bm::STATUE_KEY)) == Some(&Nd::Bool(true)));
         assert_eq!(statues.len(), 10);
-        for st in statues {
-            let has_statue: bool = st.get("Dynamic").and_then(|d| d.get(bm::STATUE_KEY)) == Some(&Nd::Bool(true));
-            assert!(has_statue, "temple beamos missing {}", bm::STATUE_KEY);
+        for ex_bm in plain {
+            assert_eq!(ex_bm.get("Dynamic").and_then(|d| d.get(bm::STATUE_KEY)), None);
         }
         let w: Written = write(&mut rf, &none, &picks).unwrap();
         if let Some(pk) = picks.first() {

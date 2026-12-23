@@ -398,10 +398,18 @@ fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate, mode: crate::enemy_souls::Mo
     }
     let by_id: std::collections::HashMap<&str, &Row> = rows.iter().filter(|r| matches!(r.verdict, Verdict::Bound(_))).map(|r| (r.id.as_str(), r)).collect();
     let mut out: Set<String> = Set::new();
-    let mut j: usize = 0;
-    while let Some(r) = by_id.get(format!("extra/gate/{:02}/{j}", g.id).as_str()) {
-        out.extend(r.souls(d));
-        j += 1;
+    if g.spot_ids.is_empty() {
+        let mut j: usize = 0;
+        while let Some(r) = by_id.get(format!("extra/gate/{:02}/{j}", g.id).as_str()) {
+            out.extend(r.souls(d));
+            j += 1;
+        }
+    } else {
+        for sid in &g.spot_ids {
+            if let Some(r) = by_id.get(sid.as_str()) {
+                out.extend(r.souls(d));
+            }
+        }
     }
     if out.is_empty() {
         for s in souls_of(d, rows, &gid) {
@@ -627,6 +635,19 @@ mod tests {
         assert!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Regional).is_empty());
     }
 
+    #[test]
+    fn feat_gate_souls_reads_mixed_hand_and_gate_spot_ids() {
+        let d: &ed::Data = ed::data().unwrap();
+        let g: &Gate = gates::all().iter().find(|g| g.spot_ids.iter().any(|s| s.starts_with("extra/gate/")) && g.spot_ids.iter().any(|s| s.starts_with("extra/hand/"))).unwrap();
+        let gate_spot: &String = g.spot_ids.iter().find(|s| s.starts_with("extra/gate/")).unwrap();
+        let hand_spot: &String = g.spot_ids.iter().find(|s| s.starts_with("extra/hand/")).unwrap();
+        let rows: Vec<Row> = vec![
+            Row { id: gate_spot.clone(), kind: "Enemy_Stalfos".to_string(), verdict: Verdict::Bound("Stalfos".to_string()) },
+            Row { id: hand_spot.clone(), kind: "Enemy_Beamos".to_string(), verdict: Verdict::Bound("Beamos".to_string()) },
+        ];
+        assert_eq!(gate_souls(d, &rows, g, crate::enemy_souls::Mode::Enemies), vec!["Beamos".to_string(), "Stalfos".to_string()]);
+    }
+
     const TOMB_DOOR: u64 = 0x1bdd9050f374513c;
 
     #[test]
@@ -669,7 +690,8 @@ mod tests {
     fn feat_with_souls_by_enemy_a_big_octo_guard_seals_its_gate_with_the_octorok_soul_and_the_shabom_soul() {
         let d: &ed::Data = ed::data().unwrap();
         let g20: Gate = gates::all().iter().find(|g| g.id == 20).unwrap().clone();
-        let rows: Vec<Row> = vec![Row { id: "extra/gate/20/0".to_string(), kind: "Enemy_C_BigOcto".to_string(), verdict: Verdict::Bound("Octorok".to_string()) }];
+        let spot_id: String = g20.spot_ids.first().cloned().unwrap_or_else(|| "extra/gate/20/0".to_string());
+        let rows: Vec<Row> = vec![Row { id: spot_id, kind: "Enemy_C_BigOcto".to_string(), verdict: Verdict::Bound("Octorok".to_string()) }];
         assert_eq!(gate_souls(d, &rows, &g20, crate::enemy_souls::Mode::Enemies), vec!["Octorok".to_string(), "Shabom".to_string()]);
     }
 

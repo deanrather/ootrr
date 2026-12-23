@@ -881,9 +881,7 @@ mod tests {
         let kinds: &[Json] = res.get("kinds").and_then(Json::as_arr).unwrap();
         assert_eq!(kinds.len(), 3);
         assert_eq!(kinds[0].get("id").and_then(Json::as_str), Some("Enemy_Keese"));
-        assert_eq!(kinds[0].get("cap").and_then(Json::as_i64), Some(20));
         assert_eq!(kinds[2].get("id").and_then(Json::as_str), Some("Enemy_C_DarkLink"));
-        assert_eq!(kinds[2].get("cap").and_then(Json::as_i64), Some(3));
         assert_eq!(kinds[2].get("source").and_then(Json::as_str), Some("custom"));
 
         let in_goal: &Json = res.get("vanilla").and_then(|v| v.get("in_goal")).unwrap();

@@ -1406,4 +1406,19 @@ mod tests {
         crate::slice::logic::world_from(s_off).unwrap();
     }
 
+    #[test]
+    fn feat_crumbling_ganon_escape_gates_require_kill_rules_for_ganon() {
+        let ed: &Ed = crate::enemy_rando::data::data().unwrap();
+        for (gate_id, spot_id, from_kind) in [
+            ("CrumblingGanonCastle/CrumblingGanonCastle_Prefab_235a", "34945c06ddf34f46", "Enemy_Stalfos"),
+            ("CrumblingGanonCastle/CrumblingGanonCastle_Prefab_5b8c", "0372b23ba087916e", "Enemy_ReDead"),
+        ] {
+            let picks: Vec<Pk> = vec![Pk { id: spot_id.to_string(), map: "CrumblingGanonCastle".to_string(), hash: 0, from: from_kind.to_string(), to: "Enemy_Beamos".to_string() }];
+            let ts: Vec<Term> = terms(&picks, ed).unwrap();
+            let t: &Term = ts.iter().find(|t| t.gate == gate_id).unwrap_or_else(|| panic!("missing term for {gate_id}"));
+            assert_eq!(t.locations, vec!["Ganon".to_string()]);
+            assert!(t.term.contains("can_kill_beamos"), "{gate_id}: {}", t.term);
+        }
+    }
+
 }

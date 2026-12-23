@@ -357,7 +357,9 @@
     "module": "CrumblingGanonCastle_Prefab_235a",
     "timed": true,
     "opens": {
-      "locations": [],
+      "locations": [
+        "Ganon"
+      ],
       "exits": [],
       "entries": []
     },
@@ -447,7 +449,9 @@
     "module": "CrumblingGanonCastle_Prefab_5b8c",
     "timed": true,
     "opens": {
-      "locations": [],
+      "locations": [
+        "Ganon"
+      ],
       "exits": [],
       "entries": []
     },
