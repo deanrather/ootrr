@@ -6,21 +6,77 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "cut_vault",
-      "card": "attack_chain",
-      "values": { "move": "Gerudo: cut and vault away", "gap": 6, "recovery": 36 }
+      "id": "feint_scimitar",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 10,
+        "hold": 30,
+        "hold_long": 54,
+        "mode": "sway",
+        "react_as": "QuickGuard",
+        "react_frames": 36,
+        "react_on": "hit"
+      }
     },
     {
       "op": "behavior",
-      "id": "rolling_flank",
+      "id": "cut_vault",
       "card": "attack_chain",
-      "values": { "move": "Gerudo: rolling flank", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "CutVault",
+        "chance": 30,
+        "steps": ["BasicAttack", "BackFlip"],
+        "gap": 0,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "roll_slash",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "RollSlash",
+        "chance": 30,
+        "steps": ["Rolling", "BasicAttack:Side"],
+        "gap": 4,
+        "recovery": 45,
+        "recover_as": "Wait"
+      }
     },
     {
       "op": "behavior",
       "id": "backstep_leap",
       "card": "attack_chain",
-      "values": { "move": "Gerudo: backstep into leap", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "JumpAttack",
+        "variation": "CoilLeap",
+        "chance": 45,
+        "steps": ["BackStep", "JumpAttack"],
+        "gap": 4,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "whirlwind_feint",
+      "card": "feint",
+      "values": {
+        "command": "LargeAttack",
+        "variation": "Feint",
+        "chance": 45,
+        "at": 12,
+        "hold": 42,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.15
+      }
     }
   ]
 }
