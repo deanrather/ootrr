@@ -67,6 +67,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "react_as", title: "Counter AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played when triggered during the feint hold (for example GuardShock or SmallDamageFront)." },
         ParamDef { key: "react_frames", title: "Counter length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_REACT_FRAMES), tried: Tried::No, choices: &[], note: "1 to 120 frames to hold the counter animation when Counter AS command is set." },
         ParamDef { key: "react_on", title: "Counter trigger", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("swing_or_hit"), tried: Tried::No, choices: &[ParamDefault::Str("swing_or_hit"), ParamDefault::Str("hit")], note: "Trigger counter on player swing or damage (swing_or_hit) or damage only (hit)." },
+        ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick variations inside ActionRoot instead of editing LandBattle." },
     ],
     heap_extra: 0x18000,
 };
@@ -608,6 +609,19 @@ fn sticky_switch(a: &mut Ainb, seed: &str, input: usize, yes: usize, no: usize) 
     a.add_node(&sw)
 }
 
+pub(super) fn dispatch_in_root(a: &mut Ainb, command: &str, seed: &str, branches: &[usize], chance: i32) -> Res<()> {
+    let cur: usize = a.cmd_root(command).ok_or(E::Format("Missing command root"))?;
+    let alt: usize = if branches.len() == 1 {
+        branches[0]
+    } else {
+        let split_roll: usize = a.add_node(&build_draw(&format!("{seed} split roll"), 50))?;
+        sticky_switch(a, &format!("{seed} split gate"), split_roll, branches[0], branches[1])?
+    };
+    let roll: usize = a.add_node(&build_draw(&format!("{seed} roll"), chance))?;
+    let sel: usize = sticky_switch(a, &format!("{seed} gate"), roll, alt, cur)?;
+    crate::ainb::graft::set_command(a, command, sel)
+}
+
 fn build_roll(a: &mut Ainb, seed: &str, chance: i32, verb_num: i32, key: Option<u32>) -> Res<usize> {
     let roll: usize = a.add_node(&build_draw(&format!("{seed} roll"), chance))?;
     let Some(key) = key else {
@@ -723,6 +737,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
     let react_as: String = param_str(&CARD, values, "react_as", at_idx)?;
     let react_frames: i32 = param_s32(&CARD, values, "react_frames", at_idx)?;
     let react_on: String = param_str(&CARD, values, "react_on", at_idx)?;
+    let in_action_root: bool = param_bool(&CARD, values, "in_action_root", at_idx)?;
     if !(0..=100).contains(&chance) || !(1..=MAX_WIND_AT).contains(&wind_at) || !(1..=MAX_HOLD).contains(&hold) {
         return Err(refuse("Use 0 to 100 percent, 1 to 120 wind-up frames and 1 to 90 hold frames".into()).into());
     }
@@ -781,6 +796,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
     let action_dst: String = st.ensure_ainb(es, n, &action_path)?;
     {
         let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&action_path).ok_or(E::Format("Missing action root graph"))?;
+        let mut feint_roots: Vec<usize> = Vec::with_capacity(specs.len());
         for (var_name, hold_f, _) in &specs {
             let full_cmd: String = format!("{command}:{var_name}");
             if a.cmd_root(&full_cmd).is_some() {
@@ -789,11 +805,15 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
             let seed: String = format!("{} feint {}", n.enemy, full_cmd);
             let feint_root: usize = build_hold(a, &seed, base_root, wind_at, *hold_f, &mode, slow_rate, react)?;
             add_command(a, &full_cmd, feint_root, &format!("{seed} cmd"))?;
+            feint_roots.push(feint_root);
+        }
+        if in_action_root {
+            dispatch_in_root(a, &command, &format!("{} root feint {command}:{variation}", n.enemy), &feint_roots, chance)?;
         }
     }
     st.repoint_ainb(es, n, &action_path, &action_dst, &mut BS::new())?;
 
-    if !patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, None, false)? {
+    if !in_action_root && !patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, None, false)? {
         return Err(refuse(format!("LandBattle has no {command} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())
@@ -802,7 +822,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ainb::{audit, EXB_COUNT};
+    use crate::ainb::audit;
     use crate::fight::apply::{apply as apply_recipe, Applied};
     use crate::fight::recipe::{Change, Recipe};
 
@@ -1243,22 +1263,6 @@ mod tests {
         input_closure(a, top).into_iter().collect()
     }
 
-    fn move_odds(a: &Ainb, at: usize, p: f32, out: &mut BM<String, f32>) {
-        if a.el_name(at) == INVOKE {
-            *out.entry(a.in_str(at, "ActionVerbVariation").unwrap().to_string()).or_insert(0.0) += p;
-            return;
-        }
-        let input: usize = usize::try_from(a.input(1, a.find_in(at, 1, "Input").unwrap()).unwrap().src).unwrap();
-        let draws: Vec<usize> = below(a, input).into_iter().filter(|&i| a.el_name(i) == DRAW).collect();
-        assert_eq!(draws.len(), 1);
-        let raw: Vec<u8> = a.input(2, a.find_in(draws[0], 2, "TrueProbability").unwrap()).unwrap().val;
-        let yes: f32 = f32::from_le_bytes(raw.try_into().unwrap());
-        for g in a.params[at].group(2) {
-            let share: f32 = if a.s(g.b) == "True" { yes } else { 1.0 - yes };
-            move_odds(a, g.a as usize, p * share, out);
-        }
-    }
-
     fn pinned(a: &Ainb, i: usize, name: &str) -> bool {
         let first: usize = a.params[i].pe[2][0] as usize;
         let n: usize = a.params[i].pe[2][1] as usize;
@@ -1271,7 +1275,6 @@ mod tests {
         let Some(mut rf) = romfs() else { return };
         const SEQ: &str = "AI/AmosMoveToTarget.actionseq.root.ainb";
         const JUMP_FRAME: f32 = 7.0;
-        let global: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/AI.Global.Product.111.pack.zs").unwrap()).unwrap();
         for enemy in ["Enemy_Amos", "Enemy_Amos_AlwaysRespawn"] {
             let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
             assert!(!es.iter().any(|e| e.name == SEQ), "{enemy}");
@@ -1283,75 +1286,28 @@ mod tests {
             let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
             let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
 
-            let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file(enemy)).unwrap().data).unwrap();
-            let bsa: String = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).and_then(resolve_ref).unwrap();
-            let sched: String = refd_opt(&ap.entries, &bsa, "SchedulerParamPath").unwrap();
-            let sched_by: By = By::parse(&find_entry(&ap.entries, &sched).unwrap().data).unwrap();
-            let land: String = sched_by
-                .root
-                .get("BrainVerbs")
-                .and_then(Nd::as_arr)
-                .unwrap()
-                .iter()
-                .filter_map(|v| v.get("ActionSeqContainer").and_then(Nd::as_str).and_then(resolve_ref))
-                .find(|p| p.contains(LAND_BATTLE))
-                .unwrap();
-            assert!(ap.own.contains(&land), "{enemy} {land}");
-            let seqs: Vec<String> = seq_graph_paths(std::slice::from_ref(find_entry(&ap.entries, &land).unwrap()));
-            assert_eq!(seqs.len(), 1, "{enemy} {seqs:?}");
-            assert!(ap.own.contains(&seqs[0]) && seqs[0] != SEQ, "{enemy} {seqs:?}");
-
-            let seq: Ainb = Ainb::parse(&find_entry(&ap.entries, &seqs[0]).unwrap().data).unwrap();
-            assert!(audit(&seq).is_empty(), "{enemy} seq audit: {:?}", audit(&seq));
-            let vanilla: usize = Ainb::parse(&find_entry(&global, SEQ).unwrap().data).unwrap().expressions();
-            assert_eq!(seq.expressions(), vanilla + 4, "{enemy}");
-            assert_eq!(seq.exb.as_ref().unwrap()[EXB_COUNT..EXB_COUNT + 4], (seq.expressions() as u32).to_le_bytes(), "{enemy}");
-            let live: BS<usize> = below(&seq, seq.cmd_root("Root").unwrap());
-            let named: Vec<usize> = live
-                .iter()
-                .copied()
-                .filter(|&i| seq.el_name(i) == INVOKE && seq.in_str(i, "ActionVerbVariation") != Some(""))
-                .collect();
-            assert_eq!(named.len(), 4, "{enemy}");
-            for &i in &named {
-                assert_eq!(seq.in_key(i, S32_KIND, "ActionVerb").and_then(|k| seq.s32_key_name(k)), Some("ActionVerb"), "{enemy}");
-                let x: crate::ainb::Input = seq.input(STR_KIND, seq.find_in(i, STR_KIND, "ActionVerbVariation").unwrap()).unwrap();
-                assert_eq!(x.flags, crate::ainb::build::CONST, "{enemy}");
-                let tracked: bool = seq.input(VEC3_KIND, seq.find_in(i, VEC3_KIND, "TargetPos").unwrap()).unwrap().src >= 0;
-                assert_eq!(tracked, seq.in_str(i, "ActionVerbVariation") == Some("DoubleSlam"), "{enemy}");
-            }
-            let checks: Vec<usize> = live
-                .iter()
-                .copied()
-                .filter(|&i| seq.el_name(i) == SAME_S32 && seq.in_s32(i, "S32Base") == Some(112))
-                .collect();
-            assert_eq!(checks.len(), 3, "{enemy}");
-            for i in checks {
-                assert_eq!(seq.in_key(i, S32_KIND, "S32").and_then(|k| seq.s32_key_name(k)), Some("ActionVerb"), "{enemy}");
-            }
-            let mut top: usize = named[0];
-            while seq.el_name(seq.parents_of(top)[0].0).is_empty() && seq.el_type(seq.parents_of(top)[0].0) == seq.el_type(seq.parents_of(named[0])[0].0) {
-                top = seq.parents_of(top)[0].0;
-            }
-            let mut odds: BM<String, f32> = BM::new();
-            move_odds(&seq, top, 1.0, &mut odds);
-            for (var, want) in [("CoilShort", 0.175), ("CoilLong", 0.175), ("DoubleSlam", 0.26), ("SkySlam", 0.195), ("", 0.195)] {
-                assert!((odds[var] - want).abs() < 1e-4, "{enemy} {var:?} {odds:?}");
-            }
-
+            assert!(!ap.own.iter().any(|p| p.contains("AmosMoveToTarget")), "{enemy} should not privatize AmosMoveToTarget");
             let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
             let act: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
             assert!(audit(&act).is_empty(), "{enemy} action audit: {:?}", audit(&act));
+            let base_root: usize = Ainb::parse(&find_entry(&es, "AI/Enemy_Amos.action.root.ainb").unwrap().data)
+                .unwrap()
+                .cmd_root("BasicAttack")
+                .unwrap();
+            let live_basic: BS<usize> = below(&act, act.cmd_root("BasicAttack").unwrap());
+            assert!(live_basic.contains(&base_root), "{enemy} vanilla BasicAttack must remain reachable");
+            for cmd in ["BasicAttack:CoilShort", "BasicAttack:CoilLong", "BasicAttack:DoubleSlam", "BasicAttack:SkySlam"] {
+                let r_id: usize = act.cmd_root(cmd).unwrap();
+                assert!(live_basic.contains(&r_id), "{enemy} {cmd} must be reachable from BasicAttack");
+            }
             let modules = |cmd: &str| -> Vec<usize> {
                 below(&act, act.cmd_root(cmd).unwrap()).into_iter().filter(|&i| act.prop_f32(i, "JumpBaseHeight").is_some()).collect()
             };
-            for cmd in ["BasicAttack", "BasicAttack:CoilShort", "BasicAttack:CoilLong", "BasicAttack:DoubleSlam"] {
+            for cmd in ["BasicAttack:CoilShort", "BasicAttack:CoilLong", "BasicAttack:DoubleSlam"] {
                 assert!(modules(cmd).iter().all(|&i| !pinned(&act, i, "JumpBaseHeight")), "{enemy} {cmd}");
             }
-            assert_eq!(modules("BasicAttack:DoubleSlam"), modules("BasicAttack"), "{enemy}");
             let sky: Vec<usize> = modules("BasicAttack:SkySlam");
             assert_eq!(sky.len(), 1, "{enemy}");
-            assert_ne!(sky, modules("BasicAttack"), "{enemy}");
             assert_eq!((act.prop_f32(sky[0], "JumpBaseHeight"), act.prop_f32(sky[0], "CurvePlayFrame")), (Some(1.7), Some(34.0)), "{enemy}");
             assert!(pinned(&act, sky[0], "JumpBaseHeight") && pinned(&act, sky[0], "CurvePlayFrame"), "{enemy}");
             for (cmd, hold) in [("BasicAttack:CoilShort", 24.0), ("BasicAttack:CoilLong", 48.0)] {

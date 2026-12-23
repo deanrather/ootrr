@@ -28,7 +28,8 @@
         "mode": "sway",
         "react_as": "SmallDamage",
         "react_frames": 36,
-        "react_on": "hit"
+        "react_on": "hit",
+        "in_action_root": true
       }
     },
     {
@@ -42,8 +43,8 @@
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 0,
         "recovery": 48,
-        "track": true,
-        "recover_as": "Wait"
+        "recover_as": "Wait",
+        "in_action_root": true
       }
     },
     {
@@ -58,7 +59,8 @@
         "tune": ["CurvePlayFrame=34", "JumpBaseHeight=1.7"],
         "gap": 0,
         "recovery": 60,
-        "recover_as": "Wait"
+        "recover_as": "Wait",
+        "in_action_root": true
       }
     }
   ]
