@@ -326,7 +326,7 @@ pub fn load_dir_with_goal(data_dir: Option<&P>, goal_dir: Option<&P>, data_sourc
         kinds_at_rank[(rank - 1) as usize] += 1;
         let name: String = r.get("name").and_then(Json::as_str).map(str::to_string).unwrap_or_else(|| id.clone());
         let anchors: Json = r.get("anchors").filter(|v| v.as_arr().is_some()).cloned().unwrap_or_else(|| Json::Arr(Vec::new()));
-        let cap: Json = r.get("max_per_room").filter(|v| !matches!(v, Json::Null)).or_else(|| r.get("max_placed")).cloned().unwrap_or(Json::Null);
+        let cap: Json = r.get("max_placed").cloned().unwrap_or(Json::Null);
         let source: &str = r.get("source").and_then(Json::as_str).unwrap_or("vanilla");
         let item: Json = Json::obj()
             .with("id", id.as_str().into())
@@ -801,7 +801,6 @@ mod tests {
             "  \"rank\": 1,\n",
             "  \"source\": \"vanilla\",\n",
             "  \"anchors\": [\"air\"],\n",
-            "  \"max_per_room\": 20,\n",
             "  \"can_be_placed\": true\n",
             " },\n",
             " \"Enemy_C_DarkLink\": {\n",
@@ -882,9 +881,7 @@ mod tests {
         let kinds: &[Json] = res.get("kinds").and_then(Json::as_arr).unwrap();
         assert_eq!(kinds.len(), 3);
         assert_eq!(kinds[0].get("id").and_then(Json::as_str), Some("Enemy_Keese"));
-        assert_eq!(kinds[0].get("cap").and_then(Json::as_i64), Some(20));
         assert_eq!(kinds[2].get("id").and_then(Json::as_str), Some("Enemy_C_DarkLink"));
-        assert_eq!(kinds[2].get("cap").and_then(Json::as_i64), Some(3));
         assert_eq!(kinds[2].get("source").and_then(Json::as_str), Some("custom"));
 
         let in_goal: &Json = res.get("vanilla").and_then(|v| v.get("in_goal")).unwrap();

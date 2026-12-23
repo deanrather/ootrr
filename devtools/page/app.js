@@ -15,7 +15,7 @@ const FIXED = new Set(["enemy", "vanilla"]);
 const COLOUR_ORDER = ["gate", "enemy", "gold", "skull", "other", "ootrr", "vanilla", "base"];
 const LOOK = {
   xray: ["Actors through walls", true],
-  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", false], areas: ["Area trigger boxes", true], water: ["Water surfaces", false], mesh: ["Collision", true],
+  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", true], areas: ["Area trigger boxes", true], water: ["Water surfaces", false], mesh: ["Collision", true],
 };
 const NAMED_COLOUR = "#3cff9a";
 const WALLS = {
@@ -67,7 +67,7 @@ function labelOf(r, kind = S.label) {
   const names = kind === "item" ? distinct(logicFirst(dataRows(r)).map(s => s.u ? "" : s.v)) : ootrrNames(r);
   if (!names.length) {
     const l = locNameOf(r.n);
-    return l ? [l, true] : [r.n, true];
+    return l ? [l, !isEnemy(r.n)] : [r.n, !isEnemy(r.n)];
   }
   return [names[0] + (names.length > 1 ? ` (+${names.length - 1} more)` : ""), false];
 }
@@ -77,7 +77,7 @@ const S = { label: "ootrr", maps: [], map: null, rows: [], shown: [], shownSet: 
   data: [], unmappable: [], dataOn: null, boxes: null, boxesWhy: "", boxesBusy: false, loc: null, locWhy: "", locBusy: false, water: null, waterMap: "", waterBusy: false, gameSeq: 0, multi: new Set(),
   vis: loadVis(), stack: { list: [], idx: 0, x: -999, y: -999, clientX: 0, clientY: 0 }, miniZoom: 1, miniBounds: null, miniArt: null };
 for (const k in TAGS) S.on[k] = true;
-for (const k of KINDS) S.on[kindTag(k.id)] = k.group === "Interesting";
+for (const k of KINDS) S.on[kindTag(k.id)] = k.group === "Interesting" || k.id === "marker";
 const allKeys = () => [...Object.keys(TAGS), ...KINDS.map(k => kindTag(k.id)), ...S.data.map(d => d.id)];
 const tagLabel = t => t in TAGS ? TAGS[t][0] : KIND_BY_TAG[t] ? KIND_BY_TAG[t].label : dataLabel(t);
 const dataLabel = id => { const d = S.data.find(x => x.id === id); return d ? d.label : id; };
@@ -93,7 +93,15 @@ const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const eye = () => S.mode === "2d" ? [S.t[0], S.t[1] + 500, S.t[2]] : S.mode === "fly" ? S.t : add(S.t, fwd(), -S.d);
-const FOV = 60 * Math.PI / 180;
+let FOV = 60 * Math.PI / 180;
+function setFov(deg) {
+  const d = Math.max(20, Math.min(120, Number(deg) || 60));
+  FOV = d * Math.PI / 180;
+  const el = $("fov");
+  if (el && String(el.value) !== String(d)) el.value = String(d);
+  if (typeof changed === "function") changed();
+}
+if ($("fov")) $("fov").addEventListener("change", e => setFov(e.target.value));
 function frame() {
   const w = gl.canvas.width, h = gl.canvas.height;
   if (S.mode === "2d") {
@@ -328,6 +336,34 @@ function labels(F) {
       if (!b || taken.some(q => b.x < q.x + q.w + 8 && q.x < b.x + b.w + 8 && Math.abs(q.y - b.y) < 16 * devicePixelRatio)) continue;
       taken.push(b); put(b);
     }
+    if (typeof EM === "object" && EM && EM.open && EM.name === S.map.name && !EM.why && Array.isArray(EM.rows)) {
+      const seenHashes = new Set(taken.map(b => b.r && b.r.h).filter(Boolean));
+      const emNear = [];
+      for (const r of EM.rows) {
+        if (!r || !r.pos || (typeof emShown === "function" && !emShown(r))) continue;
+        if (r.hash && seenHashes.has(r.hash)) continue;
+        if (!visibleY({ p: r.pos })) continue;
+        const p = project(F, r.pos);
+        if (p && p[2] < 60 && p[0] > 0 && p[0] < F.w && p[1] > 0 && p[1] < F.h) emNear.push([p, r]);
+      }
+      emNear.sort((a, b) => a[0][2] - b[0][2]);
+      for (const [p, r] of emNear) {
+        if (taken.length >= 60) break;
+        const kinfo = Array.isArray(EM.kinds) ? EM.kinds.find(k => k.kind === r.kind) : null;
+        const baseName = S.label === "game" ? r.kind : (kinfo && kinfo.name ? kinfo.name : r.kind);
+        const isG = typeof emGuard === "function" && emGuard(r);
+        const t = isG ? `${baseName} [guard]` : baseName;
+        l2.font = `${11 * devicePixelRatio}px system-ui, sans-serif`;
+        const w = l2.measureText(t).width, x = p[0] + 9 * devicePixelRatio, y = p[1] + 4 * devicePixelRatio;
+        if (taken.some(q => x < q.x + q.w + 8 && q.x < x + w + 8 && Math.abs(q.y - y) < 16 * devicePixelRatio)) continue;
+        const col = isG ? (typeof EM_GUARD === "string" ? EM_GUARD : "#ff9f1a") : ((typeof EM_COLOUR === "object" && typeof emOrigin === "function" && EM_COLOUR[emOrigin(r)]) || "#f08c40");
+        l2.fillStyle = "#0008"; l2.fillRect(x - 3, y - 12 * devicePixelRatio, w + 6, 16 * devicePixelRatio);
+        l2.fillStyle = col; l2.fillText(t, x, y);
+        const b = { r: { col: "enemy" }, t, dim: false, strong: false, x, y, w };
+        taken.push(b);
+        S.drawnLabels.push({ text: t, dim: false, strong: false });
+      }
+    }
   }
   for (const i of new Set([S.sel, S.hover])) {
     const r = S.rows[i]; if (!r || !S.shown.includes(i)) continue;
@@ -426,7 +462,7 @@ async function openMap(name, view, keep) {
   try { m = await get("/api/map?name=" + encodeURIComponent(name)); } catch (e) { if (seq === S.seq) { S.wait = ""; listMaps(); fail(`${name} can't be shown: ${e.message}`); status(); } return; }
   if (seq !== S.seq) return;
   S.map = m; S.rows = m.rows; S.wait = "";
-  for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOf(r.n); }
+  for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOfRow(r); }
   kindCheck();
   const ps = S.rows.map(r => r.p), mid = k => { const v = ps.map(p => p[k]).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; };
   const st = S.rows.find(r => r.n === "StartPos");
@@ -447,7 +483,7 @@ async function openMap(name, view, keep) {
     while (seq === S.seq && todo.length) {
       const ids = todo.splice(0, batch).map(t => t.id);
       let got;
-      try { got = unpackTiles(await get(`/api/tiles?map=${encodeURIComponent(name)}&ids=${encodeURIComponent(ids.join(","))}`, "buffer")); }
+      try { got = await fetchTiles(name, ids, () => seq === S.seq); }
       catch (e) { got = ids.map(id => ({ id, why: e.message })); }
       if (seq !== S.seq) return;
       for (const g of got) {
@@ -831,7 +867,7 @@ function showFilters() {
     const t = kindTag(k.id), l = check("f_" + t, k.label, S.on[t], v => { S.on[t] = v; rebuild(); }, [el("span", { className: "dot" })]);
     l.querySelector(".dot").style.background = TAGS.base[1]; l.append(el("span", { className: "n", id: "n_" + t })); return l;
   };
-  const kindGroups = () => [el("h4", { textContent: "The game's own actors, by kind" }), ...KIND_GROUPS.map(g => el("div", { className: "kgroup" }, el("h5", { textContent: g + (g === "Interesting" ? " (on by default)" : " (off by default)") }), ...KINDS.filter(k => k.group === g).map(kindRow)))];
+  const kindGroups = () => [el("h4", { textContent: "The game's own actors, by kind" }), ...KIND_GROUPS.map(g => el("div", { className: "kgroup" }, el("h5", { textContent: g + (g === "Interesting" ? " (on by default)" : g === "Markers and triggers" ? "" : " (off by default)") }), ...KINDS.filter(k => k.group === g).map(kindRow)))];
   $("filters").replaceChildren(buttons(), ...kindGroups(), el("h4", { textContent: "OOTRR and other kinds" }), ...Object.keys(TAGS).filter(k => k !== "base" && !FIXED.has(k)).map(k => {
     const l = check("f_" + k, TAGS[k][0], S.on[k], v => { S.on[k] = v; rebuild(); }, [Object.assign(el("span", { className: "dot" }), {})]);
     l.querySelector(".dot").style.background = TAGS[k][1]; l.append(el("span", { className: "n", id: "n_" + k })); return l;
@@ -1408,7 +1444,7 @@ async function refreshMapActors(keepHash) {
     S.map.loc = m.loc || S.map.loc || {};
     S.map.rows = m.rows;
     S.rows = m.rows;
-    for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOf(r.n); }
+    for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOfRow(r); }
     kindCheck();
     if (sj && sj.checks && typeof P !== "undefined") {
       P.checks = sj.checks;
@@ -1674,7 +1710,7 @@ C.addEventListener("pointermove", e => {
   else { const k = S.mode === "fly" ? 0.003 : 0.006; S.yaw -= dx * k; S.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, S.pitch - dy * k)); }
   changed();
 });
-C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey) && !(window.LogicEditor && window.LogicEditor.uncoveredClick && window.LogicEditor.uncoveredClick(...at(e)))) click(...at(e), e.shiftKey, e.clientX, e.clientY); drag = null; });
+C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey) && !(typeof EM !== "undefined" && EM.open && typeof emPickGate === "function" && emPickGate(...at(e))) && !(window.LogicEditor && window.LogicEditor.uncoveredClick && window.LogicEditor.uncoveredClick(...at(e)))) click(...at(e), e.shiftKey, e.clientX, e.clientY); drag = null; });
 C.addEventListener("pointercancel", () => { drag = null; });
 C.addEventListener("wheel", e => {
   e.preventDefault(); const k = Math.sign(e.deltaY);

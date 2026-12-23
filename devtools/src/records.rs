@@ -473,6 +473,10 @@ pub fn batch(p: &P, k: Kind, j: &Json) -> Hr<Json> {
 }
 
 pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
+    edit_checked(p, k, j, &mut |_: &str, _: &str| Ok(()))
+}
+
+pub fn edit_checked(p: &P, k: Kind, j: &Json, build_check: &mut dyn FnMut(&str, &str) -> Hr<()>) -> Hr<Json> {
     let op: &str = body::text(j, "op")?;
     if op == "batch" {
         return batch(p, k, j);
@@ -571,6 +575,7 @@ pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
         if check.items.len() != want {
             return Err(Fail::new(500, "refused to save: the edit would change the number of records wrongly"));
         }
+        build_check(&d.text, &out)?;
         save(p, &k, &out)?;
     }
     let after: Doc = if changed { read(p, k)? } else { d };

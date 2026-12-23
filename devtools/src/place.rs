@@ -203,6 +203,7 @@ pub fn record(c: &Click, p: &Put, base: &str, age: &str, spot: Json, room: Optio
         .with("spot", spot)
         .with("drop", Json::obj().with("location", Json::Null))
         .with("can_be_swapped", Json::Bool(true))
+        .with("spot_geometry_status", "verified".into())
         .with("always", Json::Bool(false))
 }
 
@@ -282,7 +283,7 @@ mod tests {
         };
         assert_eq!(
             keys,
-            ["hash", "source", "origin", "setting", "shuffle", "map", "room", "age", "kind", "scale", "scope", "pos", "rot_y", "spot", "drop", "can_be_swapped", "always"]
+            ["hash", "source", "origin", "setting", "shuffle", "map", "room", "age", "kind", "scale", "scope", "pos", "rot_y", "spot", "drop", "can_be_swapped", "spot_geometry_status", "always"]
         );
         assert_eq!(r.get("origin").and_then(Json::as_str), Some("hand"));
         assert_eq!(r.get("always"), Some(&Json::Bool(false)));

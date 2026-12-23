@@ -1084,7 +1084,7 @@
       mk(
         "div",
         { className: "eq-card-title" },
-        mk("span", {}, "Expected Spawn Share % & Count per Rank ", mk("small", { textContent: "(count × weight / total mass; excludes spot-anchor & max_per_room filtering)" })),
+        mk("span", {}, "Expected Spawn Share % & Count per Rank ", mk("small", { textContent: "(count × weight / total mass; excludes spot-anchor & joint-budget filtering)" })),
         rankCountsLabel
       ),
       mk(

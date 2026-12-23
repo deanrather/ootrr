@@ -14,6 +14,7 @@
     pool: "all",
     status: "all",
     gateScope: "all",
+    selGate: (typeof sessionStorage !== "undefined" && sessionStorage.getItem("dt.selGate")) || "",
     kills: false,
     invisOnly: false,
     selectedKind: null,
@@ -321,7 +322,7 @@
     if (D.gateScope === "all") return true;
     if (D.gateScope === "custom") return !!r.custom;
     if (D.gateScope === "vanilla") return !r.custom;
-    if (D.gateScope === "held") return !!r.held;
+    if (D.gateScope === "held" || D.gateScope === "unused") return !gateCanUse(r);
     if (D.gateScope === "goal" || D.gateScope === "in_goal") return !!r.in_goal;
     if (D.gateScope === "out" || D.gateScope === "out_of_scope") return !r.in_goal;
     return true;
@@ -355,7 +356,31 @@
     return mk("span", { className: "dt-pill " + (v ? "ok" : "dim"), textContent: v ? "in goal" : "out" });
   }
 
+  function gateCanUse(r) {
+    return r && (r.can_be_used !== undefined ? !!r.can_be_used : !r.held);
+  }
+
+  function gateOpensInfo(r) {
+    const o = r && r.opens && typeof r.opens === "object" ? r.opens : null;
+    const exits = o && Array.isArray(o.exits) ? o.exits : [];
+    const locations = o && Array.isArray(o.locations) ? o.locations : [];
+    const entries = o && Array.isArray(o.entries) ? o.entries : [];
+    const all = [...exits, ...locations, ...entries];
+    return { exits, locations, entries, all, wired: all.length > 0 };
+  }
+
+  function setSelGate(id) {
+    D.selGate = id || "";
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        if (D.selGate) sessionStorage.setItem("dt.selGate", D.selGate);
+        else sessionStorage.removeItem("dt.selGate");
+      }
+    } catch (_) {}
+  }
+
   function openGateMap(r) {
+    if (r && r.id) setSelGate(r.id);
     if (typeof window !== "undefined" && typeof window.openMapGate === "function") {
       window.openMapGate(r.map, r.id);
     } else if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openMapActor === "function") {
@@ -363,6 +388,55 @@
     } else if (typeof openMapActor === "function") {
       openMapActor(r.map, null, "gate");
     }
+  }
+
+  function gateDetailRow(r, colCount) {
+    const o = gateOpensInfo(r);
+    const canUse = gateCanUse(r);
+    const kv = (label, node) => mk("div", { style: "display:flex;gap:8px;align-items:flex-start;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.06);" },
+      mk("div", { style: "min-width:130px;color:#9aa4b2;font-weight:600;flex-shrink:0;", textContent: label }),
+      mk("div", { style: "flex:1;min-width:0;word-break:break-word;" }, node)
+    );
+    const opensNode = o.wired
+      ? mk("div", {},
+          o.exits.length ? mk("div", {}, mk("span", { className: "dt-pill mod", textContent: "Exits" }), " ", mk("span", { textContent: o.exits.join(" · ") })) : null,
+          o.locations.length ? mk("div", { style: "margin-top:3px;" }, mk("span", { className: "dt-pill ok", textContent: "Locations" }), " ", mk("span", { textContent: o.locations.join(" · ") })) : null,
+          o.entries.length ? mk("div", { style: "margin-top:3px;" }, mk("span", { className: "dt-pill dim", textContent: "Entries" }), " ", mk("span", { textContent: o.entries.join(" · ") })) : null
+        )
+      : mk("span", { className: "dt-pill warn", textContent: "Unwired (opens is null/empty — kept out of builds)" });
+    const useNode = canUse
+      ? mk("span", { className: "dt-pill ok", textContent: "Yes (can_be_used: true)" })
+      : mk("span", {}, mk("span", { className: "dt-pill warn", textContent: "No (can_be_used: false)" }), r.cannot_be_used_reason ? " " + r.cannot_be_used_reason : "");
+    const swapNode = r.can_be_swapped
+      ? mk("span", { className: "dt-pill ok", textContent: "Yes" })
+      : mk("span", {}, mk("span", { className: "dt-pill dim", textContent: "No" }), r.cannot_be_swapped_reason ? " " + r.cannot_be_swapped_reason : "");
+    const gIds = Array.isArray(r.guard_ids) ? r.guard_ids : [];
+    const guardsNode = mk("div", {},
+      mk("span", { textContent: `${r.guards || 0}` + (r.guard_kind ? ` (${r.guard_kind})` : "") }),
+      gIds.length ? mk("div", { className: "soft", style: "margin-top:2px;font-family:monospace;font-size:11px;", textContent: gIds.join(", ") }) : null
+    );
+    const cam = r.cameras && typeof r.cameras === "object" ? r.cameras : null;
+    const camParts = [];
+    if (cam && cam.trigger) camParts.push("trigger");
+    if (cam && cam.unlock) camParts.push("unlock");
+    const pt = r.playtest && Array.isArray(r.playtest.pos) ? `[${r.playtest.pos.map(v => Number(v).toFixed(1)).join(", ")}] yaw ${Number(r.playtest.yaw || 0).toFixed(0)}°` : "default";
+    const metaParts = [
+      r.setting ? `setting: ${r.setting}` : "",
+      r.room !== undefined && r.room !== null ? `room: ${r.room}` : "",
+      r.timed ? "timed" : "",
+      r.special ? `special: ${r.special}` : "",
+      r.graph_key ? `graph: ${r.graph_key}` : "",
+      Array.isArray(r.sources) && r.sources.length ? `sources: ${r.sources.join(", ")}` : ""
+    ].filter(Boolean);
+    const box = mk("div", { className: "dt-gate-detail", style: "padding:10px 14px;background:rgba(197,139,255,0.08);border-left:3px solid #c58bff;font-size:12px;" },
+      kv("Opens (Logic)", opensNode),
+      kv("Can be used", useNode),
+      kv("Can be swapped", swapNode),
+      kv("Guards", guardsNode),
+      kv("Cameras / Playtest", mk("span", { textContent: `Cameras: ${camParts.length ? camParts.join(" + ") : "auto"} · Playtest spawn: ${pt}` })),
+      metaParts.length ? kv("Metadata", mk("span", { className: "soft", textContent: metaParts.join(" · ") })) : null
+    );
+    return mk("tr", { className: "dt-detail-row" }, mk("td", { colSpan: colCount, style: "padding:0;" }, box));
   }
 
   function canSaveKinds() {
@@ -580,7 +654,7 @@
     const q = D.q.trim().toLowerCase(), mp = D.map;
     if (D.sub === "kinds") {
       const base = D.data.kinds || [];
-      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (!D.invisOnly || curVal(r, "can_be_invisible") === true) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + (STATUS_LABELS[r.status] || "") + " " + (placedText(r) === "no" ? "" : placedText(r)) + " " + r.reason + " " + (r.cannot_be_invisible_reason || "") + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
+      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (!D.invisOnly || curVal(r, "can_be_invisible") === true) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + (STATUS_LABELS[r.status] || "") + " " + (placedText(r) === "no" ? "" : placedText(r)) + " " + (r.can_guard === false ? "no guard " + (r.cannot_guard_reason || "") : "can guard") + " " + r.reason + " " + (r.cannot_be_invisible_reason || "") + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
       if (D.kills) {
         return {
           base,
@@ -605,6 +679,9 @@
           { k: "kind", l: "Actor Kind" },
           { k: "in_goal", l: "Goal", fmt: r => goalPill(r.in_goal) },
           { k: "placed", l: "Placeable", sortVal: placedText, fmt: placedPill },
+          { k: "can_guard", l: "Guard", sortVal: r => r.can_guard === false ? "no: " + (r.cannot_guard_reason || "") : "yes", fmt: r => r.can_guard === false
+            ? mk("span", { className: "dt-pill warn", textContent: "no" + (r.cannot_guard_reason ? " (" + r.cannot_guard_reason + ")" : ""), title: r.cannot_guard_reason || "Cannot guard gates" })
+            : mk("span", { className: "dt-pill ok", textContent: "yes" }) },
           { k: "status", l: "Status", fmt: r => statusPill(r.status) },
           { k: "custom", l: "Source", fmt: r => mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "custom" : "vanilla" }) },
           { k: "family", l: "Family" },
@@ -654,7 +731,8 @@
       const base = D.data.gates || [];
       let rows = base.filter(r => passGateScope(r) && (!mp || r.map === mp) && (!q || (
         (r.id || "") + " " + (r.name || "") + " " + (r.map || "") + " "
-        + (r.custom ? "custom" : "vanilla") + " " + (r.held ? "held" : "") + " "
+        + (r.custom ? "custom" : "vanilla") + " " + (!gateCanUse(r) ? "not used unused held " + (r.cannot_be_used_reason || "") : "can be used") + " "
+        + gateOpensInfo(r).all.join(" ") + " " + (gateOpensInfo(r).wired ? "" : "unwired") + " "
         + (r.status || "") + " " + (r.reason || "") + " "
         + (r.sources || []).join(" ") + " " + (r.graph_key || "")
       ).toLowerCase().includes(q)));
@@ -665,10 +743,16 @@
             ? mk("div", {}, mk("div", { textContent: r.id || "" }), mk("div", { className: "soft", textContent: r.name }))
             : mk("span", { textContent: r.id || "" }) },
           { k: "map", l: "Map" },
-          { k: "type", l: "Type", sortVal: r => (r.custom ? 2 : 0) + (r.held ? 1 : 0), fmt: r => mk("div", { className: "dt-acts" },
+          { k: "type", l: "Type", sortVal: r => (r.custom ? 2 : 0) + (!gateCanUse(r) ? 1 : 0), fmt: r => mk("div", { className: "dt-acts" },
             mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "Custom" : "Vanilla" }),
-            r.held ? mk("span", { className: "dt-pill warn", textContent: "Held" }) : null
+            !gateCanUse(r) ? mk("span", { className: "dt-pill warn", textContent: "Not used", title: r.cannot_be_used_reason || "can_be_used: false" }) : null
           ) },
+          { k: "opens", l: "Opens", sortVal: r => gateOpensInfo(r).all.join(", "), fmt: r => {
+            const o = gateOpensInfo(r);
+            if (!o.wired) return mk("span", { className: "dt-pill warn", textContent: "Unwired", title: "opens is null/empty — kept out of builds until wired" });
+            const shown = o.all.slice(0, 2).join(" · ") + (o.all.length > 2 ? ` (+${o.all.length - 2})` : "");
+            return mk("span", { textContent: shown, title: o.all.join("\n") });
+          } },
           { k: "guards", l: "Guards", sortVal: r => Number(r.guards) || 0, fmt: r => String(r.guards !== undefined && r.guards !== null ? r.guards : 0) },
           { k: "walls", l: "Walls / Zone", sortVal: r => (Number(r.walls) || 0) * 2 + (r.has_zone ? 1 : 0), fmt: r => {
             const w = Number(r.walls) || 0;
@@ -774,14 +858,14 @@
     if (D.sub === "gates") {
       const cCustom = base.filter(r => r.custom).length;
       const cVanilla = base.length - cCustom;
-      const cHeld = base.filter(r => r.held).length;
+      const cHeld = base.filter(r => !gateCanUse(r)).length;
       const cGoal = base.filter(r => r.in_goal).length;
       const cOut = base.length - cGoal;
       const chips = [
         ["all", "All (" + base.length + ")"],
         ["custom", "Custom (" + cCustom + ")"],
         ["vanilla", "Vanilla (" + cVanilla + ")"],
-        ["held", "Held (" + cHeld + ")"],
+        ["unused", "Not used (" + cHeld + ")"],
         ["goal", "In Goal (" + cGoal + ")"],
         ["out", "Out of Scope (" + cOut + ")"]
       ];
@@ -872,12 +956,27 @@
       if (!c.nosort) { th.className = "sortable"; th.addEventListener("click", () => { if (D.sort === c.k) D.asc = !D.asc; else { D.sort = c.k; D.asc = true; } render(); syncHash(false); }); }
       return th;
     })));
-    const tbody = mk("tbody", {}, ...shown.map(r => {
-      const tr = mk("tr", {}, ...spec.cols.map(c => {
+    const bodyRows = [];
+    let selTr = null;
+    for (const r of shown) {
+      const isGate = D.sub === "gates";
+      const isSel = isGate && !!D.selGate && r.id === D.selGate;
+      const tr = mk("tr", {
+        className: isSel ? "dt-row-sel" : "",
+        style: isGate ? ("cursor:pointer;" + (isSel ? "background:rgba(197,139,255,0.22);outline:1px solid #c58bff;" : "")) : ""
+      }, ...spec.cols.map(c => {
         const val = c.fmt ? c.fmt(r) : (r[c.k] === undefined || r[c.k] === null ? "" : String(r[c.k]));
         return mk("td", {}, val);
       }));
-      if (D.sub === "kinds") {
+      if (isGate) {
+        tr.dataset.gateId = r.id || "";
+        tr.addEventListener("click", ev => {
+          if (ev.target && ev.target.closest && ev.target.closest("button,a,input,select")) return;
+          setSelGate(D.selGate === r.id ? "" : r.id);
+          render();
+          syncHash(false);
+        });
+      } else if (D.sub === "kinds") {
         tr.style.cursor = "pointer";
         if (D.selectedKind === r.kind) tr.style.background = "rgba(90, 150, 255, 0.14)";
         tr.addEventListener("click", () => {
@@ -885,11 +984,19 @@
           render();
         });
       }
-      return tr;
-    }));
+      bodyRows.push(tr);
+      if (isSel) {
+        selTr = tr;
+        bodyRows.push(gateDetailRow(r, spec.cols.length));
+      }
+    }
+    const tbody = mk("tbody", {}, ...bodyRows);
     const detail = renderKindDetail(spec.base);
     if (detail) wrap.replaceChildren(detail, mk("table", { className: "dt-grid" }, thead, tbody));
     else wrap.replaceChildren(mk("table", { className: "dt-grid" }, thead, tbody));
+    if (selTr && typeof selTr.scrollIntoView === "function") {
+      try { selTr.scrollIntoView({ block: "nearest" }); } catch (_) {}
+    }
   }
 
   function syncHash(push) {
@@ -906,6 +1013,7 @@
       if (D.kills) p.set("kills", "1");
     } else if (D.sub === "gates") {
       if (D.gateScope && D.gateScope !== "all") p.set("scope", D.gateScope);
+      if (D.selGate) p.set("sel", D.selGate);
     } else if (D.sub === "placements") {
       if (D.goal && D.goal !== "goal") p.set("goal", D.goal);
     } else if (D.goal && D.goal !== "all") {
@@ -945,6 +1053,7 @@
     D.pool = poolOf(p.get("pool"));
     D.status = p.get("status") || "all";
     D.gateScope = p.get("scope") || p.get("goal") || "all";
+    if (p.has("sel")) setSelGate(p.get("sel") || "");
     D.kills = p.get("kills") === "1";
     if (D.sub === "kinds" && !p.get("pool") && !p.get("status") && D.goal !== "all") {
       if (D.goal === "goal") D.pool = "goal";

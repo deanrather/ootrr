@@ -231,7 +231,7 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
             let Some((was, f)) = hof(a).and_then(|h| hands.get(&h)) else {
                 continue;
             };
-            if a.get(KEY) != was.as_ref() {
+            if a.get(KEY).is_some() && a.get(KEY) != was.as_ref() {
                 continue;
             }
             if apply(a, f, &list, &mut exps)? {
@@ -899,12 +899,14 @@ mod tests {
         for x in off.iter().filter(|x| x.path.ends_with(EXT)) {
             let y: By = By::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
             let m: &mut Map<u64, String> = souls.entry(x.path.clone()).or_default();
-            for a in actors(&y).iter().filter(|a| crate::difficulty::extras::gyaml(a) == HAND) {
+            let acts_y: Vec<Nd> = actors(&y);
+            let fingers: BS<u64> = acts_y.iter().filter(|a| crate::difficulty::extras::gyaml(a) == FINGERS).filter_map(hof).collect();
+            for a in acts_y.iter().filter(|a| crate::difficulty::extras::gyaml(a) == HAND) {
                 let Some(f) = hof(a).and_then(|h| m.get(&h)).cloned() else {
                     continue;
                 };
                 for h in dead_hand_refs(a, hof(a).unwrap()) {
-                    if !m.contains_key(&h) {
+                    if fingers.contains(&h) && !m.contains_key(&h) {
                         m.insert(h, f.clone());
                         swapped_hands += 1;
                     }
