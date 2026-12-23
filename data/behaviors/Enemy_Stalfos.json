@@ -21,7 +21,7 @@
       "values": {
         "command": "BasicAttack:Chance",
         "variation": "Feint",
-        "chance": 35,
+        "chance": 40,
         "at": 12,
         "hold": 30,
         "hold_long": 54,
@@ -38,7 +38,7 @@
       "values": {
         "command": "ConsecutiveAttack:Chance",
         "variation": "LateFinish",
-        "chance": 40,
+        "chance": 45,
         "at": 110,
         "hold": 48,
         "hold_long": 0,
@@ -85,7 +85,7 @@
       "values": {
         "trigger": "BasicAttack:Chance",
         "variation": "LeapFollow",
-        "chance": 30,
+        "chance": 55,
         "steps": ["BasicAttack:Chance", "JumpAttack:Chance"],
         "gap": 6,
         "recovery": 48,
