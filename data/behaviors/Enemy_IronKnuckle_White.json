@@ -32,6 +32,33 @@
     },
     {
       "op": "behavior",
+      "id": "feint_overhead",
+      "card": "feint",
+      "values": {
+        "command": "LargeAttack",
+        "variation": "Feint",
+        "chance": 30,
+        "at": 17,
+        "hold": 18,
+        "hold_long": 44,
+        "mode": "freeze",
+        "react_as": "SmallDamageFront",
+        "react_frames": 30
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_overhead",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "LargeAttack",
+        "steps": ["LargeAttack", "LargeAttack"],
+        "gap": 0,
+        "recovery": 36
+      }
+    },
+    {
+      "op": "behavior",
       "id": "heavy_finish",
       "card": "attack_chain",
       "values": {
