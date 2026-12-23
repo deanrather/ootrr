@@ -1695,7 +1695,7 @@ function hzRenderInspector(rec) {
         el("span", { className: "soft", style: "width:54px", textContent: "Playtest" }),
         el("span", { id: "hz-pt-pos", className: "soft", style: "font-size:11px;font-variant-numeric:tabular-nums;flex:1", textContent: ptText }),
         ptFocus,
-        ptReset
+        ...(ptReset ? [ptReset] : [])
       )
     );
   }
@@ -1778,7 +1778,7 @@ function hzRenderPanel() {
   }
 
   const msgEl = HZ.msg ? el("div", { id: "hz-msg", className: "hz-banner" + (HZ.msgBad ? " bad" : " ok"), textContent: HZ.msg }) : null;
-  panel.replaceChildren(head, addBar, hint, list, msgEl, hzRenderInspector(hzSelected()));
+  panel.replaceChildren(...[head, addBar, hint, list, msgEl, hzRenderInspector(hzSelected())].filter(Boolean));
 }
 
 async function openMapHazard(mapName, hazardId) {

@@ -246,10 +246,6 @@ fn s32b(v: i32) -> Vec<u8> {
     v.to_le_bytes().to_vec()
 }
 
-fn b32b(v: bool) -> Vec<u8> {
-    u32::from(v).to_le_bytes().to_vec()
-}
-
 fn f32b(v: f32) -> Vec<u8> {
     v.to_le_bytes().to_vec()
 }
@@ -317,48 +313,41 @@ pub fn build_random_storm_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
     let q_rad: usize = a.add_node(
         &Spec::query("QueryBlackboardGetF32", "rs#rad")
             .prop(0, "BlackboardType", s32b(1))
-            .prop(1, "OutputOnlyOnEnter", b32b(false))
             .prop(3, "BlackboardKey", k_rad)
             .out(2, "F32"),
     )?;
     let q_base_int: usize = a.add_node(
         &Spec::query("QueryBlackboardGetF32", "rs#base_int")
             .prop(0, "BlackboardType", s32b(1))
-            .prop(1, "OutputOnlyOnEnter", b32b(false))
             .prop(3, "BlackboardKey", k_int)
             .out(2, "F32"),
     )?;
     let q_rand_int: usize = a.add_node(
         &Spec::query("QueryBlackboardGetF32", "rs#rand_int")
             .prop(0, "BlackboardType", s32b(1))
-            .prop(1, "OutputOnlyOnEnter", b32b(false))
             .prop(3, "BlackboardKey", k_rand)
             .out(2, "F32"),
     )?;
     let q_dist: usize = a.add_node(
         &Spec::query("QueryMathRandomInRangeF32", "rs#dist")
-            .prop(1, "OutputOnlyOnEnter", b32b(false))
             .constant(2, "ValueA", f32b(0.0))
             .linked(2, "ValueB", q_rad, 0)
             .out(2, "Output"),
     )?;
     let q_ang: usize = a.add_node(
         &Spec::query("QueryMathRandomInRangeF32", "rs#ang")
-            .prop(1, "OutputOnlyOnEnter", b32b(false))
             .constant(2, "ValueA", f32b(0.0))
             .constant(2, "ValueB", f32b(TAU))
             .out(2, "Output"),
     )?;
     let q_vec: usize = a.add_node(
         &Spec::query("QueryMathMulF32AndVector3f", "rs#vec")
-            .prop(1, "OutputOnlyOnEnter", b32b(false))
             .linked(2, "F32", q_dist, 0)
             .constant(4, "Vector", vec3b([1.0, 0.0, 0.0]))
             .out(4, "Vector"),
     )?;
     let q_rot: usize = a.add_node(
         &Spec::query("QueryMathRotateVectorAboutAxis", "rs#rot")
-            .prop(1, "OutputOnlyOnEnter", b32b(false))
             .linked(2, "SignedAngleRad", q_ang, 0)
             .constant(4, "Axis", vec3b([0.0, 1.0, 0.0]))
             .linked(4, "Input", q_vec, 0)
@@ -367,7 +356,6 @@ pub fn build_random_storm_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
     let pre_pos_idx: i16 = a.read_out(4, 4, "PreActorPos")?;
     let q_tgt: usize = a.add_node(
         &Spec::query("QueryMathAddVector3f", "rs#tgt")
-            .prop(1, "OutputOnlyOnEnter", b32b(false))
             .linked(4, "InputA", 4, pre_pos_idx)
             .linked(4, "InputB", q_rot, 0)
             .out(4, "Result"),
@@ -824,6 +812,7 @@ mod tests {
     #[test]
     fn feat_random_storm_pack_audits_and_places_center_anchor_with_radius_and_jitter() {
         let Some(root): Option<std::path::PathBuf> = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
