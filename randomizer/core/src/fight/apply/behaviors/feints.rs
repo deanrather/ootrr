@@ -3,7 +3,7 @@ use std::collections::BTreeMap as BM;
 use super::super::resolve_ref;
 use super::*;
 use crate::ainb::build::Spec;
-use crate::ainb::graft::{add_command, graft, valid_command_name};
+use crate::ainb::graft::{add_command, clone_leaf, valid_command_name};
 use crate::difficulty::hook::{self, flag, PARALLEL};
 use crate::error::Res;
 
@@ -254,34 +254,6 @@ fn build_draw(seed: &str, chance: i32) -> Spec<'_> {
         x.2 = flag(true);
     }
     s
-}
-
-fn input_closure(a: &Ainb, root: usize) -> Vec<usize> {
-    let mut out: Vec<usize> = vec![root];
-    let mut at: usize = 0;
-    while at < out.len() {
-        let cur: usize = out[at];
-        at += 1;
-        for k in 0..6 {
-            for g in a.input_ids(cur, k) {
-                if let Some(inp) = a.input(k, g)
-                    && inp.src >= 0
-                {
-                    let src: usize = inp.src as usize;
-                    if !out.contains(&src) {
-                        out.push(src);
-                    }
-                }
-            }
-        }
-        for p in &a.params[cur].plugs {
-            let dst: usize = p.a as usize;
-            if dst < a.els.len() && !out.contains(&dst) {
-                out.push(dst);
-            }
-        }
-    }
-    out
 }
 
 fn is_matching_action(item: &Nd, verb_hash: u32, base_var: &str) -> bool {
@@ -572,15 +544,12 @@ pub(super) fn patch_dispatch(
             let seq_dst: String = st.ensure_ainb(es, n, &seq_path)?;
             {
                 let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("Missing LandBattle graph"))?;
-                let snap: Ainb = a.clone();
                 for (idx, orig_inv) in seq_invokes.into_iter().enumerate() {
                     let (parent, plug_idx): (usize, usize) = a.parent_of(orig_inv)?;
                     let seed: String = format!("{} dispatch {command}:{variation} {idx}", n.enemy);
-                    let ids: Vec<usize> = input_closure(&snap, orig_inv);
                     let mut invs: Vec<usize> = Vec::with_capacity(specs.len());
                     for (var_idx, (var_name, _, _)) in specs.iter().enumerate() {
-                        let copied: Vec<usize> = graft(a, &snap, &ids, &format!("{seed} invoke {var_idx}"))?;
-                        let feint_inv: usize = copied[0];
+                        let feint_inv: usize = clone_leaf(a, orig_inv, &format!("{seed} invoke {var_idx}"))?;
                         a.force_str(feint_inv, "ActionVerbVariation", var_name)?;
                         invs.push(feint_inv);
                     }
@@ -914,6 +883,7 @@ mod tests {
             let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
             let old_live: BS<usize> = reachable(&old);
             let live: BS<usize> = reachable(&sa);
+            assert_eq!(sa.els.len(), old.els.len() + 15, "{enemy} LandBattle node bloat");
             for (verb, from, to, count) in [
                 (112i32, "", "Feint", 1usize),
                 (112, "", "DoubleLunge", 1),
@@ -927,7 +897,6 @@ mod tests {
                 assert_eq!(added.len(), count, "{enemy} {to}");
                 let was_live: usize = vanilla.iter().filter(|i| old_live.contains(i)).count();
                 let now_live: usize = added.iter().filter(|i| live.contains(i)).count();
-                eprintln!("{enemy} {to}: {now_live} of {count} invokes reachable");
                 assert_eq!(now_live, was_live, "{enemy} {to}");
             }
         }

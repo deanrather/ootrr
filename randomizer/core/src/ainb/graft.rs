@@ -1,7 +1,7 @@
 use super::attach::{BASE, COUNT};
 use super::node::guid;
 use super::tab::{INSZ, OUTSZ, PSZ};
-use super::{Ainb, EL};
+use super::{Ainb, Param, EL};
 use crate::error::{Error, Res};
 
 const FLAG: u32 = 0x8000_0000;
@@ -129,6 +129,58 @@ pub fn graft(dst: &mut Ainb, src: &Ainb, ids: &[usize], seed: &str) -> Res<Vec<u
         fresh.push(first + n);
     }
     Ok(fresh)
+}
+
+pub fn clone_leaf(a: &mut Ainb, t: usize, seed: &str) -> Res<usize> {
+    let first: usize = a.els.len();
+    if first >= 0xffff || t >= first {
+        return Err(Error::Format("ainb clone_leaf: bad element index"));
+    }
+    if !a.params[t].group(2).is_empty() {
+        return Err(Error::Format("ainb clone_leaf: element has children"));
+    }
+    let snap: Ainb = a.clone();
+    let mut e: [u8; EL] = snap.els[t];
+    w16(&mut e, 2, first as i16);
+    e[0x2c..0x3c].copy_from_slice(&guid(seed));
+    let consumes: usize = u16::from_le_bytes([e[0x26], e[0x27]]) as usize;
+    if consumes > 0 {
+        let orig_base: usize = u16::from_le_bytes([e[0x24], e[0x25]]) as usize;
+        let new_base: usize = a.qids.len() / 4;
+        if new_base > 0xffff {
+            return Err(Error::Format("ainb clone_leaf: query list too long"));
+        }
+        let qslice: &[u8] = snap
+            .qids
+            .get(orig_base * 4..(orig_base + consumes) * 4)
+            .ok_or(Error::Format("ainb clone_leaf: qids out of range"))?;
+        a.qids.extend_from_slice(qslice);
+        w16(&mut e, LINKS, new_base as i16);
+    }
+    let mut p: Param = snap.params[t].clone();
+    for k in 0..6 {
+        let pr: Vec<u8> = slice(&snap.props[k], p.pe[k][0], p.pe[k][1], PSZ[k])?;
+        p.pe[k][0] = a.put_props(k, &pr)?;
+        let ins: Vec<u8> = slice(&snap.ins[k], p.ioe[k][0], p.ioe[k][1], INSZ[k])?;
+        p.ioe[k][0] = (a.ins[k].len() / INSZ[k]) as u32;
+        a.ins[k].extend(ins);
+        let outs: Vec<u8> = slice(&snap.outs[k], p.ioe[k][2], p.ioe[k][3], OUTSZ[k])?;
+        p.ioe[k][2] = (a.outs[k].len() / OUTSZ[k]) as u32;
+        a.outs[k].extend(outs);
+    }
+    let had: Vec<usize> = snap.el_atts(t);
+    e[COUNT..COUNT + 2].copy_from_slice(&[0; 2]);
+    w32(&mut e, BASE, (a.att_idx.len() / 4) as u32);
+    a.els.push(e);
+    a.params.push(p);
+    if !had.is_empty() {
+        let mut mine: Vec<usize> = Vec::with_capacity(had.len());
+        for j in had {
+            mine.push(a.copy_att(&snap, j)?);
+        }
+        a.set_el_atts(first, &mine)?;
+    }
+    Ok(first)
 }
 
 pub const SEQUENTIAL: u16 = 2;
