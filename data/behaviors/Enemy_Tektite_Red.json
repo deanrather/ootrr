@@ -22,7 +22,7 @@
         "command": "PreparatoryOperation01",
         "variation": "Feint",
         "chance": 40,
-        "at": 32,
+        "at": 18,
         "hold": 28,
         "hold_long": 52,
         "mode": "slow",
