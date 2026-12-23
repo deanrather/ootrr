@@ -929,6 +929,7 @@ pub fn build_data_held_with(
         None => Vec::new(),
     };
     let mut debug_missed: Vec<String> = Vec::new();
+    crate::difficulty::dead_hand_darkness::stage(&mut rf, &mut late)?;
     crate::staging::once("late", late.iter().map(|o| o.path.as_str()))?;
     for o in late {
         pk.write_romfs(&o.path, &o.z)?;
