@@ -8,6 +8,7 @@ use ootrr_core::json::Json;
 
 use crate::diff::{KINDS, hash_of};
 use crate::goals::Tables;
+use crate::human;
 use crate::library::Library;
 use crate::maps::{Def, vec3};
 use crate::place::{age_of, base_of};
@@ -321,12 +322,15 @@ fn added_row(defs: &[Def], rec: &Json, not_goal: &BS<String>) -> Json {
     let (gy, base, age): (&str, &str, &str) = (text("kind"), text("map"), text("age"));
     let fits = |d: &&Def| -> bool { !d.variant && base_of(&d.base) == base && (age == "both" || [age, "both"].contains(&age_of(&d.base))) };
     let def: Option<&Def> = defs.iter().find(fits);
+    let map_raw: &str = def.map_or(base, |d| d.base.as_str());
     let row: Json = Json::obj()
         .with("hash", "".into())
         .with("hex", "".into())
         .with("id", text("id").into())
         .with("kind", gy.into())
-        .with("map", def.map_or(base, |d| d.base.as_str()).into())
+        .with("kind_label", human::actor_name(gy).into())
+        .with("map", map_raw.into())
+        .with("map_label", human::map_name(map_raw).into())
         .with("area", def.map_or(base, |d| d.area.as_str()).into())
         .with("file", "".into());
     with_goal_fields(row, Some(rec), gy, in_goal(Some(rec), gy, not_goal))
@@ -445,6 +449,14 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<J
                 }
                 if !foes.is_empty() || stem.contains("Gate") || stem.contains("Defeat") {
                     let foe_str: String = foes.iter().map(|(k, v)| if *v > 1 { format!("{k} x{v}") } else { k.clone() }).collect::<Vec<_>>().join(", ");
+                    let foe_human: String = foes
+                        .iter()
+                        .map(|(k, v)| {
+                            let nm: String = human::actor_name(k);
+                            if *v > 1 { format!("{nm} ×{v}") } else { nm }
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
                     let mk_g: Option<&Json> = matched_key.and_then(|k| modkit_gates.get(k));
                     let (gate_in_goal, gate_status, _): (bool, &str, &str) = gate_eval(mk_g, &d.base, stem.contains("Gate") || stem.contains("Defeat"));
                     let has_enemies: bool = !foes.is_empty();
@@ -452,10 +464,13 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<J
                         Json::obj()
                             .with("key", gkey.as_str().into())
                             .with("map", d.base.as_str().into())
+                            .with("map_label", human::map_name(&d.base).into())
                             .with("area", d.area.as_str().into())
                             .with("logic", stem.into())
+                            .with("logic_label", human::module_name(stem).into())
                             .with("refs", Json::Int(refs_n))
                             .with("enemies", foe_str.into())
+                            .with("enemies_label", foe_human.into())
                             .with("enemy_count", Json::Int(foes.values().sum()))
                             .with("in_gates", Json::Bool(mk_g.is_some()))
                             .with("has_enemies", Json::Bool(has_enemies))
@@ -490,7 +505,9 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<J
                     .with("hash", h.to_string().into())
                     .with("hex", hex_h.as_str().into())
                     .with("kind", gy.into())
+                    .with("kind_label", human::actor_name(gy).into())
                     .with("map", d.base.as_str().into())
+                    .with("map_label", human::map_name(&d.base).into())
                     .with("area", d.area.as_str().into())
                     .with("file", file_kind.into());
                 placements.push(

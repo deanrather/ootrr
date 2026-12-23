@@ -13,7 +13,7 @@ use crate::difficulty::battle_bgm as bgm;
 use crate::difficulty::stats;
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Recipe};
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
@@ -175,8 +175,13 @@ fn apply_reskin_pack(base: &[Entry], es: &mut Vec<Entry>) -> Res<()> {
     Ok(())
 }
 
+fn rows_heap(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize, extra: i32) -> Res<usize> {
+    let total: i32 = HEAP_EXTRA.saturating_add(extra);
+    pack::rows_by("mega like likes", info, game, BASE, CLASS, |own| heap(own, base_len, len)?.checked_add(total).ok_or(E::Format("mega like likes: the heap size does not fit")), &[("FmdbName", Node::Str(FMDB.to_string()))])
+}
+
 pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Res<usize> {
-    pack::rows_by("mega like likes", info, game, BASE, CLASS, |own| heap(own, base_len, len)?.checked_add(HEAP_EXTRA).ok_or(E::Format("mega like likes: the heap size does not fit")), &[("FmdbName", Node::Str(FMDB.to_string()))])
+    rows_heap(info, game, base_len, len, 0)
 }
 
 pub fn tags(t: &mut Table) -> Res<()> {
@@ -198,6 +203,7 @@ pub struct Made {
     pub sizes: Vec<(String, u32)>,
     pub grown: Vec<(String, usize, usize)>,
     pub lines: Vec<String>,
+    pub records: Vec<fa::StageRecord>,
 }
 
 pub fn sources() -> Vec<String> {
@@ -206,7 +212,7 @@ pub fn sources() -> Vec<String> {
     out
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
     let mut m: Made = Made::default();
     if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("mega like likes: the game already ships {CLASS}")));
@@ -216,10 +222,8 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("mega like likes recipe: {e}")))?;
-    let mut ap: fa::Applied = fa::apply(&base, &r, rf).map_err(|f| E::Msg(f.to_string()))?;
-    if !ap.notes.is_empty() {
-        return Err(E::Msg(format!("mega like likes recipe: unexpected notes: {:?}", ap.notes)));
-    }
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let mut ap: fa::Applied = fa::apply_with_cards(&base, &r, rf, have, layers.cards.as_ref()).map_err(|f| E::Msg(f.to_string()))?;
     apply_reskin_pack(&base, &mut ap.entries)?;
     let raw: Vec<u8> = sarc::write(&ap.entries)?;
     let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
@@ -250,16 +254,35 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
     let mut info: Byml = Byml::parse(&iraw)?;
     let mut game: Byml = Byml::parse(&graw)?;
-    rows(&mut info, &mut game, braw.len(), raw.len())?;
+    rows_heap(&mut info, &mut game, braw.len(), raw.len(), ap.heap_extra)?;
+    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
+    let mut t: Table = Table::parse(&traw)?;
+    tags(&mut t)?;
+    let projectiles: Vec<(String, Option<String>)> = fa::stage_extra_packs(
+        rf,
+        have,
+        rst,
+        &mut m.outs,
+        &mut m.sizes,
+        &mut m.grown,
+        &mut info,
+        &mut game,
+        &mut t,
+        ap.extra_packs,
+    )?;
     for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw.len(), gid)] {
         let out: Vec<u8> = y.write()?;
         m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
     }
-    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
-    let mut t: Table = Table::parse(&traw)?;
-    tags(&mut t)?;
     let tout: Vec<u8> = t.write()?;
     m.outs.push(Out { path: TAG.to_string(), z: zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
+    m.records.push(fa::StageRecord {
+        enemy: CLASS.to_string(),
+        base: BASE.to_string(),
+        in_place: false,
+        projectiles,
+        gamedata_flags: crate::difficulty::enhance_enemies::collect_gamedata_flags(&r.changes),
+    });
     for map in maps() {
         let file: String = banc(map);
         let (mraw, mid): (Vec<u8>, u32) = current(rf, have, &file)?;
@@ -302,18 +325,27 @@ pub fn sized(rf: &mut Romfs, t: &mut Rst, m: &Made) -> Res<usize> {
     Ok(n)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    stage_with(rf, have, rst, &Layers::default())
+}
+
+pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<(usize, Vec<String>, Vec<fa::StageRecord>)> {
     let root: PB = pk.work.join("romfs");
     if rst.is_none() {
         *rst = Some(rsizetable::load(rf)?);
     }
     let t: &mut Rst = rst.as_mut().ok_or(E::Format("mega like likes: no size table"))?;
-    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t))?;
+    let m: Made = crate::staging::with_staged(&root, |have| stage_with(rf, have, t, layers))?;
     for o in &m.outs {
         pk.write_romfs(&o.path, &o.z)?;
     }
     sized(rf, t, &m)?;
-    Ok((m.outs.len(), m.lines))
+    Ok((m.outs.len(), m.lines, m.records))
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
+    let (n, lines, _): (usize, Vec<String>, Vec<fa::StageRecord>) = write_with(rf, pk, rst, &Layers::default())?;
+    Ok((n, lines))
 }
 
 #[cfg(test)]

@@ -46,6 +46,7 @@
     "enemy_randomizer": "random",
     "random_fuses": true,
     "harder_talon_cuccos": true,
+    "enemy_enhancements": true,
     "triforce_hunt_ganon": true,
     "lacs_triforce": 1,
     "shuffle_ice_traps": true,

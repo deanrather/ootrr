@@ -134,6 +134,7 @@ pub fn build(a: &[String]) -> Res<()> {
     let mut layout_file: Option<&str> = None;
     let mut host: Host = Host::Eden;
     let mut cos: Cosmetics = Cosmetics::default();
+    let mut behaviors: ootrr_core::fight::extra::BehaviorOpts = ootrr_core::fight::extra::BehaviorOpts::default();
     let mut update: Option<String> = None;
     let mut with_update: bool = false;
     let mut i: usize = 0;
@@ -235,6 +236,17 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 2;
             continue;
         }
+        if a[i] == "--extra-behaviors" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing directory after --extra-behaviors"))?;
+            behaviors.extra_dir = Some(std::path::PathBuf::from(v));
+            i += 2;
+            continue;
+        }
+        if a[i] == "--strict-behaviors" {
+            behaviors.strict = true;
+            i += 1;
+            continue;
+        }
         rest.push(a[i].clone());
         i += 1;
     }
@@ -304,9 +316,9 @@ pub fn build(a: &[String]) -> Res<()> {
         Ok(())
     };
     let b: Built = if flair_scores.is_some() {
-        slice::build_for_with(&seed, romfs, P::new(load), name, host, Some(&mut flair_hook))?
+        slice::build_for_behaviors(&seed, romfs, P::new(load), name, host, Some(&mut flair_hook), &behaviors)?
     } else {
-        slice::build_for(&seed, romfs, P::new(load), name, host)?
+        slice::build_for_behaviors(&seed, romfs, P::new(load), name, host, None, &behaviors)?
     };
     let c: &BuildCounts = &b.counts;
     print!("{}", b.report);
@@ -339,6 +351,76 @@ pub fn build(a: &[String]) -> Res<()> {
     let zn: u64 = ootrr_core::mod_out::zip_dir(&b.root, name, &zip)?;
     println!("zip of the mod ({:.1} MB): {}", zn as f64 / 1_048_576.0, zip.display());
     println!("changed {} of {} placed chests", c.changed, c.placed);
+    Ok(())
+}
+
+pub fn build_enemies(a: &[String]) -> Res<()> {
+    let mut rest: Vec<String> = Vec::new();
+    let mut opts: ootrr_core::fight::standalone::BuildEnemiesOpts = ootrr_core::fight::standalone::BuildEnemiesOpts::default();
+    let mut i: usize = 0;
+    while i < a.len() {
+        if a[i] == "--enhanced" {
+            opts.enhanced = true;
+            i += 1;
+            continue;
+        }
+        if a[i] == "--extra-behaviors" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing directory after --extra-behaviors"))?;
+            opts.extra_behaviors = Some(std::path::PathBuf::from(v));
+            i += 2;
+            continue;
+        }
+        if a[i] == "--strict-behaviors" {
+            opts.strict_behaviors = true;
+            i += 1;
+            continue;
+        }
+        if a[i] == "--actors" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing actor list after --actors"))?;
+            for item in v.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                opts.actors.push(item.to_string());
+            }
+            i += 2;
+            continue;
+        }
+        if a[i] == "--host" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing host after --host"))?;
+            opts.host = Host::parse(v).ok_or(Error::Format("--host is eden, hookshot, longshot or nx2navi"))?;
+            i += 2;
+            continue;
+        }
+        rest.push(a[i].clone());
+        i += 1;
+    }
+    let game: &str = arg(&rest, 0, "missing romfs_root")?;
+    let load: &str = arg(&rest, 1, "missing load_dir")?;
+    let name: &str = arg(&rest, 2, "missing mod_name")?;
+    let source: Option<Source> = match game_input::check(P::new(game), None) {
+        Found::Ok(s) => Some(s),
+        Found::Refused(why) => return Err(Error::Msg(format!("game: {why}"))),
+        Found::Unknown(_) => None,
+    };
+    let prepared: Option<Prepared> = match &source {
+        Some(s) => {
+            if let Some(step) = s.step() {
+                println!("{step}");
+            }
+            Some(game_input::prepare(s).map_err(Error::Msg)?)
+        }
+        None => None,
+    };
+    let romfs: &P = prepared.as_ref().map(|p| p.romfs.as_path()).unwrap_or(P::new(game));
+    let built: ootrr_core::fight::standalone::BuiltEnemies = ootrr_core::fight::standalone::build_enemies(romfs, P::new(load), name, &opts)?;
+    for w in &built.warnings {
+        eprintln!("{w}");
+    }
+    println!(
+        "built enemies mod at {} ({} actors, {} projectiles, {} skipped)",
+        built.root.display(),
+        built.manifest.actors.len(),
+        built.manifest.projectiles.len(),
+        built.manifest.skipped.len()
+    );
     Ok(())
 }
 

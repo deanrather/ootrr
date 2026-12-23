@@ -21,7 +21,7 @@ use tab::{INSZ, OUTSZ, PSZ};
 
 pub use param::{Param, Plug};
 pub use audit::audit;
-pub use graft::{graft, root, set_root};
+pub use graft::{add_command, graft, root, set_root};
 pub use pool::Pool;
 pub use view::Input;
 
@@ -288,6 +288,9 @@ impl Ainb {
         if self.els.len() != self.params.len() {
             return Err(Error::Format("ainb: element and parameter counts differ"));
         }
+        if self.cmds.len() % 0x18 != 0 {
+            return Err(Error::Format("ainb: bad command table size"));
+        }
         let eb: usize = HDR + self.cmds.len();
         let bbp: usize = eb + EL * self.els.len();
         let mut pos: usize = bbp + self.bb.len();
@@ -324,6 +327,7 @@ impl Ainb {
         let has_exb: bool = self.exb.is_some();
         let w: usize = if has_exb { 5 } else { 4 };
         let mut h: [u8; HDR] = self.hdr;
+        put(&mut h, 0x0c, self.cmds.len() / 0x18);
         put(&mut h, 0x10, self.els.len());
         put(&mut h, 0x14, self.els.iter().filter(|e| e[build::ROLE] & build::QUERY != 0).count());
         put(&mut h, 0x18, na);
