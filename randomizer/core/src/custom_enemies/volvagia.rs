@@ -9,7 +9,7 @@ use crate::difficulty::ambush::{actor, fresh, vec3};
 use crate::difficulty::respawn;
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Change, Recipe};
+use crate::fight::recipe::{parse, Change, Layers, Recipe};
 use crate::flow_locations::dict_id;
 use crate::json::Json as J;
 use crate::modpack::Pack;
@@ -134,17 +134,19 @@ fn recipe_for(scale: f32) -> Res<Recipe> {
     Ok(r)
 }
 
-pub fn build(base: &[Entry], scale: f32) -> Res<Vec<Entry>> {
+pub fn build_with(base: &[Entry], scale: f32, layers: &Layers) -> Res<(Vec<Entry>, i32)> {
     if base.iter().any(|e| e.name.contains(CLASS)) {
         return Err(E::Msg(format!("volvagia roams: the {BASE} pack already holds files named {CLASS}")));
     }
     let r: Recipe = recipe_for(scale)?;
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
     let mut rf: Romfs = Romfs::bare(P::new("."));
     let ap: fa::Applied = fa::apply(base, &r, &mut rf).map_err(|f| E::Msg(f.to_string()))?;
-    if !ap.notes.is_empty() {
-        return Err(E::Msg(format!("volvagia roams recipe: unexpected notes: {:?}", ap.notes)));
-    }
-    Ok(ap.entries)
+    Ok((ap.entries, ap.heap_extra))
+}
+
+pub fn build(base: &[Entry], scale: f32) -> Res<Vec<Entry>> {
+    build_with(base, scale, &Layers::default()).map(|x| x.0)
 }
 
 pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize, extra: i32) -> Res<usize> {
@@ -266,7 +268,7 @@ pub struct Made {
     pub lines: Vec<String>,
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, s: &Shape) -> Res<Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, s: &Shape, layers: &Layers) -> Res<Made> {
     let mut m: Made = Made::default();
     if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("volvagia roams: the game already ships {CLASS}")));
@@ -275,7 +277,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-    let es: Vec<Entry> = build(&base, s.scale)?;
+    let (es, extra_heap): (Vec<Entry>, i32) = build_with(&base, s.scale, layers)?;
     let raw: Vec<u8> = sarc::write(&es)?;
     let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
     for p in own() {
@@ -288,7 +290,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
     let mut info: Byml = Byml::parse(&iraw)?;
     let mut game: Byml = Byml::parse(&graw)?;
-    rows(&mut info, &mut game, braw.len(), raw.len(), vd::HEAP_ROOM)?;
+    rows(&mut info, &mut game, braw.len(), raw.len(), vd::HEAP_ROOM.saturating_add(extra_heap))?;
     for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw.len(), gid)] {
         let out: Vec<u8> = y.write()?;
         m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
@@ -334,18 +336,26 @@ pub fn sources(s: &Shape) -> Vec<String> {
     vec![pack_of(BASE), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), respawn::file(DEATH_TABLE_BASE), respawn::file(DEATH_TABLE_PARENT), STAGE.to_string(), s.arena.file.to_string()]
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, s: &Shape) -> Res<Made> {
+    stage_with(rf, have, rst, s, &Layers::default())
+}
+
+pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<(usize, Vec<String>)> {
     let root: PB = pk.work.join("romfs");
     if rst.is_none() {
         *rst = Some(rsizetable::load(rf)?);
     }
     let t: &mut Rst = rst.as_mut().ok_or(E::Format("volvagia roams: no size table"))?;
-    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t, &SHAPE))?;
+    let m: Made = crate::staging::with_staged(&root, |have| stage_with(rf, have, t, &SHAPE, layers))?;
     for o in &m.outs {
         pk.write_romfs(&o.path, &o.z)?;
     }
     sized(rf, t, &m)?;
     Ok((m.outs.len(), m.lines))
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
+    write_with(rf, pk, rst, &Layers::default())
 }
 
 #[cfg(test)]

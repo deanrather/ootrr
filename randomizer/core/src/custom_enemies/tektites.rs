@@ -2,7 +2,7 @@ use crate::ainb::Ainb;
 pub use crate::custom_enemies::pack::{actor_file, actor_param, actor_param_with, pack_of, placed_of, rows, size_new, stage_with, tags, work, write_with, Base, Build, Made};
 use crate::error::{Error, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Recipe};
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
@@ -58,21 +58,25 @@ fn recipe_for(class: &str) -> Res<Recipe> {
     parse(raw).map_err(|e| Error::Msg(format!("tektites recipe for {class}: {e}")))
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
-    let parsed: Vec<Recipe> = classes.iter().map(|c| recipe_for(c)).collect::<Res<Vec<Recipe>>>()?;
+pub fn stage_layered(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], layers: &Layers) -> Res<Made> {
+    let parsed: Vec<Recipe> = classes.iter().map(|c| {
+        let r: Recipe = recipe_for(c)?;
+        layers.resolve(&r).map_err(|e| Error::Msg(e.to_string()))
+    }).collect::<Res<Vec<Recipe>>>()?;
     let refs: Vec<&Recipe> = parsed.iter().collect();
-    let (m, notes): (Made, Vec<fa::Note>) = fa::stage_many(rf, have, rst, &refs).map_err(|f| Error::Msg(f.to_string()))?;
-    if !notes.is_empty() {
-        return Err(Error::Msg(format!("tektites recipe: unexpected notes: {notes:?}")));
-    }
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_many(rf, have, rst, &refs).map_err(|f| Error::Msg(f.to_string()))?;
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
+    stage_layered(rf, have, rst, classes, &Layers::default())
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<usize> {
     if classes.is_empty() {
         return Ok(0);
     }
-    crate::custom_enemies::pack::write_staged(rf, pk, rst, "tektites: no size table", |rf, have, t| stage(rf, have, t, classes))
+    crate::custom_enemies::pack::write_staged(rf, pk, rst, "tektites: no size table", |rf, have, t| stage_layered(rf, have, t, classes, layers))
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "extra", title: "Extra random delay", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(ft::HOLD_EXTRA), tried: Tried::No, choices: &[], note: "0 to 60 frames." },
         ParamDef { key: "reaction", title: "Reaction chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(ft::REACT_PCT), tried: Tried::No, choices: &[], note: "0 to 100 when Link swings during a feint. Only affects attacks with a counter." },
     ],
+    heap_extra: 0x18000,
 };
 
 pub(crate) fn targets(es: &[Entry]) -> Vec<&'static ft::Target> {

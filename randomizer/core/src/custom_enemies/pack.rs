@@ -279,6 +279,21 @@ pub fn stage_entry_with_peers(
     extra_peers: &[(String, usize)],
     build: impl FnOnce(&[Entry], &str, &str) -> Res<Vec<Entry>>,
 ) -> Res<()> {
+    stage_entry_with_peers_heap(rf, have, rst, m, t, class, from, extra_peers, 0, build)
+}
+
+pub fn stage_entry_with_peers_heap(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    m: &mut Made,
+    t: &mut Tables,
+    class: &str,
+    from: &str,
+    extra_peers: &[(String, usize)],
+    heap_extra: i32,
+    build: impl FnOnce(&[Entry], &str, &str) -> Res<Vec<Entry>>,
+) -> Res<()> {
     if rf.has(&pack_of(class))? {
         return Err(E::Msg(format!("custom enemy: the game already ships {class}")));
     }
@@ -301,7 +316,11 @@ pub fn stage_entry_with_peers(
     }
     grown(m, rst, &es, &[&base]);
     packed(m, class, &raw, pid)?;
-    let idx: usize = rows(&mut t.info, &mut t.game, from, class, braw.len(), raw.len())?;
+    let idx: usize = if heap_extra == 0 {
+        rows(&mut t.info, &mut t.game, from, class, braw.len(), raw.len())?
+    } else {
+        rows_by("custom enemy", &mut t.info, &mut t.game, from, class, |own| heap(own.saturating_add(heap_extra), braw.len(), raw.len()), &[])?
+    };
     sync_model_info(&mut t.info, idx, class, &es)?;
     tags(&mut t.tag, from, class)?;
     Ok(())

@@ -121,6 +121,7 @@ pub struct Applied {
     pub own: Vec<String>,
     pub peers: Vec<(String, usize)>,
     pub extra_packs: Vec<ExtraPack>,
+    pub heap_extra: i32,
     pub fight_adds: Adds,
     pub module_adds: Adds,
 }
@@ -1280,7 +1281,8 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
     let refs: Vec<(&str, String)> = st.actor_refs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
     out.push(Entry { name: pk::actor_file(&n.enemy), data: pk::actor_param_with(&n.base, &refs)? });
     notes.sort_by_key(|x| x.change);
-    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, fight_adds, module_adds })
+    let heap_extra: i32 = behaviors::heap_extra(&r.changes);
+    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, heap_extra, fight_adds, module_adds })
 }
 
 pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, recipes: &[&Recipe]) -> Result<(Made, Vec<Note>), Fail> {
@@ -1295,7 +1297,7 @@ pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         let raw: Vec<u8> = rf.zs.decompress(&bz)?;
         let es: Vec<Entry> = sarc::parse(&raw)?;
         let ap: Applied = apply(&es, r, rf)?;
-        pk::stage_entry_with_peers(rf, have, rst, &mut m, &mut t, &r.enemy, &r.base, &ap.peers, |_, _, _| Ok(ap.entries.clone()))?;
+        pk::stage_entry_with_peers_heap(rf, have, rst, &mut m, &mut t, &r.enemy, &r.base, &ap.peers, ap.heap_extra, |_, _, _| Ok(ap.entries.clone()))?;
         let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
         pk::size_new_with_peers(rf, have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
         for ep in ap.extra_packs {
@@ -1391,7 +1393,7 @@ mod tests {
     }
 
     fn recipe(changes: Vec<Change>) -> Recipe {
-        Recipe { format: FORMAT, enemy: ENEMY.to_string(), base: BASE.to_string(), changes, enhanced: Vec::new(), layout: None }
+        Recipe { format: FORMAT, enemy: ENEMY.to_string(), base: BASE.to_string(), changes, enhanced: Vec::new(), multiplayer: Vec::new(), inherit_base_layers: true, layout: None }
     }
 
     fn fight() -> Graph {
@@ -2687,7 +2689,7 @@ mod tests {
         let enemy: &str = "Enemy_C_Dinolfos";
         let es: Vec<Entry> = pack_of(&mut rf, base);
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
-        let base_r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), layout: None };
+        let base_r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), multiplayer: Vec::new(), inherit_base_layers: true, layout: None };
         let (m, notes): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &base_r).unwrap();
         assert!(notes.is_empty());
         assert!(m.outs.iter().any(|o| o.path == pk::pack_of(enemy)));
@@ -2701,6 +2703,8 @@ mod tests {
                     link(fight(), Source::Start, None, Target::Card(by_id("go"))),
                 ],
                 enhanced: Vec::new(),
+                multiplayer: Vec::new(),
+                inherit_base_layers: true,
                 layout: None,
             };
             let ap: Applied = apply(&es, &r).unwrap();
@@ -2710,14 +2714,14 @@ mod tests {
             assert!(st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{card_id}");
         }
         for (enemy, base) in [("Enemy_C_TorchSlug", "Enemy_TorchSlug"), ("Enemy_C_ShellBlade", "Enemy_ShellBlade")] {
-            let r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), layout: None };
+            let r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), multiplayer: Vec::new(), inherit_base_layers: true, layout: None };
             let (st, n): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &r).unwrap();
             assert!(n.is_empty() && st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{enemy}");
         }
     }
 
     fn recipe_v2(enemy: &str, base: &str, changes: Vec<Change>) -> Recipe {
-        Recipe { format: FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes, enhanced: Vec::new(), layout: None }
+        Recipe { format: FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes, enhanced: Vec::new(), multiplayer: Vec::new(), inherit_base_layers: true, layout: None }
     }
 
     #[test]

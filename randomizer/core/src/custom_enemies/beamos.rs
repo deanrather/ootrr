@@ -8,7 +8,7 @@ pub use crate::custom_enemies::pack::{actor_file, pack_of};
 use crate::custom_enemies::pack::{self, current, Made};
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Recipe};
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
@@ -214,7 +214,7 @@ pub fn tags(t: &mut Table) -> Res<()> {
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
     let mut m: Made = Made::default();
     if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("temple beamos: the game already ships {CLASS}")));
@@ -224,10 +224,8 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("temple beamos recipe: {e}")))?;
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
     let mut ap: fa::Applied = fa::apply(&base, &r, rf).map_err(|f| E::Msg(f.to_string()))?;
-    if !ap.notes.is_empty() {
-        return Err(E::Msg(format!("temple beamos recipe: unexpected notes: {:?}", ap.notes)));
-    }
     apply_reskin_pack(&base, &mut ap.entries)?;
     let raw: Vec<u8> = sarc::write(&ap.entries)?;
     let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
@@ -288,8 +286,12 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
-    pack::write_staged(rf, pk, rst, "temple beamos: no size table", stage)
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    stage_with(rf, have, rst, &Layers::default())
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<usize> {
+    pack::write_staged(rf, pk, rst, "temple beamos: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]

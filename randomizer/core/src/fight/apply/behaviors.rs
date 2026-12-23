@@ -101,6 +101,7 @@ pub struct BehaviorCardDef {
     pub name: &'static str,
     pub summary: &'static str,
     pub params: &'static [ParamDef],
+    pub heap_extra: i32,
 }
 
 const SLOPE_PARAMS: &[ParamDef] = &[
@@ -334,6 +335,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
         name: "Gohma Claw Windup",
         summary: "Set a consistent delay before the claw strike without shortening the opening afterward.",
         params: &[ParamDef { key: "windup", title: "Windup", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(gohma::WINDUP), tried: Tried::No, choices: &[], note: "" }],
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "gohma_eye_beam",
@@ -343,360 +345,420 @@ pub const CARDS: &[BehaviorCardDef] = &[
             ParamDef { key: "charge", title: "Delay before shot", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(gohma::CHARGE), tried: Tried::No, choices: &[], note: "" },
             ParamDef { key: "burst", title: "Beam duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(gohma::BURST), tried: Tried::No, choices: &[], note: "" },
         ],
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "gohma_ceiling_wait",
         name: "Gohma Ceiling Wait",
         summary: "Limit the wait in the ceiling summon action. Leave egg spawning to the original action.",
         params: &[ParamDef { key: "wait", title: "Ceiling wait", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(gohma::CEILING_WAIT_FRAMES), tried: Tried::No, choices: &[], note: "" }],
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "slope_alignment",
         name: "Slope Alignment",
         summary: "Tilt the enemy model to match sloped terrain using FittingModelToSlopeParam.",
         params: SLOPE_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "ignore_indoor_check",
         name: "Ignore Indoor Check",
         summary: "Force all QueryTargetIsIndoor readers to false so the enemy acts normally indoors.",
         params: INDOOR_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "omni_perception",
         name: "Omni Perception",
         summary: "Configure 360-degree sight, vertical range, intuition, and forbid-area bypass in PerceptionReceiverParam.",
         params: OMNI_PERCEPTION_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "ground_ray_length",
         name: "Ground Ray Length",
         summary: "Extend the PerimeterAnalyserParam ground raycast length so floating enemies detect the floor from higher up.",
         params: GROUND_RAY_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "bubble_flight",
         name: "Bubble Flight Tuning",
         summary: "Tune float height, wander approach distance, escape time, and optional circling flight in BubbleBaseParam.",
         params: BUBBLE_FLIGHT_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "idle_wander_roam",
         name: "Idle Wander & Roam",
         summary: "Set default idle verb, out-of-room home position, and return-home distance in EnemyCommonParam.",
         params: IDLE_WANDER_ROAM_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "bubble_free_flight_ai",
         name: "Bubble Free-Flight AI",
         summary: "Grant a stationary Bubble full free-roaming combat AI, animation command remaps, and Bubble character controller.",
         params: BUBBLE_FREE_FLIGHT_AI_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "knight_wake",
         name: "Iron Knuckle Wake",
         summary: "Wake a seated Iron Knuckle immediately or when Link enters a configurable radius using a blackboard flag.",
         params: KNIGHT_WAKE_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "system_range_perception",
         name: "System Range Perception",
         summary: "Detect Link by system distance instead of sight cone, updating PerceptionReceiverParam and IsCheckTargetBySystem in the brain graph.",
         params: SYSTEM_RANGE_PERCEPTION_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "sight_cone",
         name: "Sight Cone",
         summary: "Tune SightParam horizontal discover range and cone angle in PerceptionReceiverParam.",
         params: SIGHT_CONE_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "beamos_statue_sleep",
         name: "Beamos Statue Sleep",
         summary: "Keep Beamos dormant as a stone statue until Link enters a wake sphere or damages it, while keeping lethal hits functional.",
         params: BEAMOS_STATUE_SLEEP_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "harmless_attack",
         name: "Attack Power & Multiplier",
         summary: "Set BaseAttackPower and override every AttackParams DamageMultiplier in AttackParam.",
         params: HARMLESS_ATTACK_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "restraint_grip",
         name: "Restraint Grip Tuning",
         summary: "Scale GachaInputFrame and MaxRestraintFrame and set RestraintDamage in RestraintParam.",
         params: RESTRAINT_GRIP_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "stationary_movement",
         name: "Movement Speed Scale",
         summary: "Scale all locomotion speeds in MovementParam (0% roots the enemy in place while keeping turn speed).",
         params: STATIONARY_MOVEMENT_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "quiet_bgm",
         name: "Silence Battle Music",
         summary: "Replace BattlePresentationParam with a silent copy so the enemy does not trigger battle music.",
         params: QUIET_BGM_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "shield_storage_ai",
         name: "Shield Storage AI",
         summary: "Store swallowed shields in Like Like's swallow and death graphs, remove vanilla shield steal, and push backup-caller timers out.",
         params: SHIELD_STORAGE_AI_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "perception_tuning",
         name: "Perception Tuning",
         summary: "Configure sight, intuition, system range, vertical bounds, occlusion, and forbid-area bypass in PerceptionReceiverParam.",
         params: PERCEPTION_TUNING_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "free_roam_home",
         name: "Free Roam Home Position",
         summary: "Allow out-of-room home positions, toggle return-to-home, and optionally set the default idle brain verb in EnemyCommonParam.",
         params: FREE_ROAM_HOME_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "detach_room_anchor",
         name: "Detach Room Anchor",
         summary: "Remove ExecuteSetHomePosFromRoomAnchor from the utility graph (including AI.Global roots) and optionally disable QueryTimeDivision.",
         params: DETACH_ROOM_ANCHOR_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "ignore_dungeon_room_check",
         name: "Ignore Dungeon Room Check",
         summary: "Bypass SelectorCheckDungeonRoom in the landbattle brain module so the enemy fights outside its home room.",
         params: IGNORE_DUNGEON_ROOM_CHECK_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "stay_awake_daytime",
         name: "Stay Awake In Daytime",
         summary: "Allow 24-hour spawning in StalchildParam, ignore daytime checks, rewrite Disappear verbs to Wait, and forbid underground diving.",
         params: STAY_AWAKE_DAYTIME_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "skip_flock_despawn",
         name: "Skip Flock Despawn & Solo Flight",
         summary: "Convert flock-bound flyers into standalone combatants with 24-hour spawn windows, solo attack/wander graphs, and no disappear verbs.",
         params: SKIP_FLOCK_DESPAWN_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "skull_kid_stay_in_fight",
         name: "Skull Kid Stay In Fight",
         summary: "Disable Skull Kid disappear and retreat triggers, broaden wait sensing, optionally disable hit-dodge vanish, and wire private death procedures.",
         params: SKULL_KID_STAY_IN_FIGHT_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "bypass_territory_gate",
         name: "Bypass Territory Gate",
         summary: "Disable territory perception filters, rewire out-of-territory checks to fight, and disable dungeon-room brain switching.",
         params: BYPASS_TERRITORY_GATE_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "prevent_hand_merge",
         name: "Prevent Hand Merge",
         summary: "Cut mini Floormaster enlargement-merge steps in action modules so standalone hands stay independent.",
         params: PREVENT_HAND_MERGE_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "wallmaster_free_roam",
         name: "Wallmaster Free Roam",
         summary: "Force Wallmaster logic active, remap unmapped brain verbs, bypass multi-bool grab gating, and hide cleanly on disappear and grab lift.",
         params: WALLMASTER_FREE_ROAM_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "poe_wake_unlinked",
         name: "Poe Wake Without Anchor",
         summary: "Wake a Poe immediately when unlinked from a Forest Temple room anchor or IsBoot logic plug, optionally rewriting GetUp verbs and EventPerformerRef.",
         params: poe::POE_WAKE_UNLINKED_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "poe_stay_in_fight",
         name: "Poe Stay In Fight",
         summary: "Broaden Poe target sensing, enable system checks on wait states, strip return-home/breakup verbs from landbattle, and keep return-from-event in combat.",
         params: poe::POE_STAY_IN_FIGHT_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "poe_meg_target_refresh",
         name: "Poe Meg Target Refresh",
         summary: "Inject continuous target re-acquisition into Meg's landbattle graph and clear the battle-disabled blackboard flag.",
         params: poe::POE_MEG_TARGET_REFRESH_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "poe_visible_no_despawn",
         name: "Poe Visible & No Despawn",
         summary: "Keep a Poe visible without Sleep/Vanish or self-delete actions, optionally tune guard calculator extension and target sensor SubLayerSensor.",
         params: poe::POE_VISIBLE_NO_DESPAWN_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "poe_big_free_roam",
         name: "Big Poe Free Roam",
         summary: "Strip Big Poe rail-move, quest init, and respawn-flag nodes, guard GetUp alpha fade, swap to Hyrule Poe's scheduler, and wire drop/death refs.",
         params: poe::POE_BIG_FREE_ROAM_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "poe_strip_death_drops",
         name: "Poe Strip Death Drops",
         summary: "Remove hardcoded equipment or bottle drop-create calls from a Poe's death action module.",
         params: poe::POE_STRIP_DEATH_DROPS_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "charge_stop_distance",
         name: "Charge Stop Distance",
         summary: "Override the charge-attack stop distance threshold in a RushAttack action module so charges stop cleanly on short or custom rails.",
         params: combat::CHARGE_STOP_DISTANCE_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "ignore_sand_surface_check",
         name: "Ignore Sand Surface Check",
         summary: "Cut QueryPhysicsIsMaterialContactToSphere checks across Leever action and LandBattle graphs so Leevers fight off sand.",
         params: combat::IGNORE_SAND_SURFACE_CHECK_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "leever_chase_fix",
         name: "Leever Chase & Bounce Fix",
         summary: "Remove Leever dive-away despawns, fix Wait-to-Run chase tracking, add bounce-on-hit recovery, and optionally remap Giant Run to RushAttack.",
         params: combat::LEEVER_CHASE_FIX_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "gerudo_open_battle",
         name: "Gerudo Open Battle",
         summary: "Disable spin-attack arrest triggers, blank boss Arrest/Death cutscene events, switch to common battle presentation, and wire a private death table.",
         params: combat::GERUDO_OPEN_BATTLE_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "custom_ground_drop",
         name: "Custom Ground Drop",
         summary: "Replace an enemy's DropParam with a private single-item drop table and sub-table.",
         params: combat::CUSTOM_GROUND_DROP_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "anubis_home_symmetry",
         name: "Anubis Home-Anchor Symmetry",
         summary: "Enable point-symmetry movement when linked to a custom HomePos anchor and optionally skip the Spirit Temple spawn warp.",
         params: miniboss::ANUBIS_HOME_SYMMETRY_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "reroute_brain",
         name: "Reroute Brain Graph",
         summary: "Point BSAParam BrainAinPath to another actor's brain root AINB so unlinked minibosses fight independently.",
         params: miniboss::REROUTE_BRAIN_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "skip_intro_wait",
         name: "Skip Intro Wait",
         summary: "Pre-set intro jump and wait blackboard bool keys in BlackboardParamTable so minibosses engage immediately.",
         params: miniboss::SKIP_INTRO_WAIT_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "orbit_home_center",
         name: "Orbit Home Center",
         summary: "Set a compact orbit radius and append OneShotSetActorHomePosAndRot on the unlinked fallback branch so circling minibosses orbit an arena center.",
         params: miniboss::ORBIT_HOME_CENTER_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "boss_clone_roam",
         name: "Boss Clone Roam Setup",
         summary: "Strip boss intro and death cutscenes, switch to common battle presentation, wire private death procedures, and scale arena distances.",
         params: advanced::BOSS_CLONE_ROAM_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "custom_death_flee_drop",
         name: "Custom Death Flee & Wake Drop",
         summary: "Replace the opening Die animation in interruptdie with a timed flee/hide/death-signal sequence and wake + disconnect a sleeping pickup from ActorHolderParam.",
         params: advanced::CUSTOM_DEATH_FLEE_DROP_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "hp_tier_growth",
         name: "HP-Tier Growth & Bulge Scale",
         summary: "Clamp starting HP and attach a 5-tier HP-driven bulge-scale, attack-rate scaling, and interruptible engaged growth loop to utility.root.",
         params: advanced::HP_TIER_GROWTH_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "discover_intro_heal",
         name: "Discover Intro Growth",
         summary: "Append a one-time HP-gated heal to the Discover ActionSeq so the enemy grows on first sight.",
         params: advanced::DISCOVER_INTRO_HEAL_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "hp_tier_jump_scaling",
         name: "HP-Tier Jump Scaling",
         summary: "Relink Jump and JumpAttack speed and height inputs to a 5-tier HP curve.",
         params: advanced::HP_TIER_JUMP_SCALING_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "kamikaze_detonate",
         name: "Kamikaze Proximity Detonation",
         summary: "Attach a proximity-armed fuse, strobe glow, and self-detonation sequence to utility.root and copy bomb chemistry and blast attack parameters from a donor.",
         params: advanced::KAMIKAZE_DETONATE_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "retarget_npc_model",
         name: "Retarget NPC Model & Skeleton",
         summary: "Swap ModelInfo to a donor NPC model, enable skeleton retargeting in AnimationParam, strip cloth and LookIK from ControllerSetParam, and remap RidableParam bones.",
         params: advanced::RETARGET_NPC_MODEL_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "vulnerable_enemy_vitals",
         name: "Vulnerable Enemy Vitals & Lifecycle",
         summary: "Configure MaxLife, strip initial invincibility, optionally convert boss DamageParameters to enemy damage, and wire standard enemy death, logic, and no-respawn refs.",
         params: advanced::VULNERABLE_ENEMY_VITALS_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "phantom_hand_ambush",
         name: "Phantom Hand Lens Ambush",
         summary: "Replace brain, action, and utility graphs with a Lens-of-Truth invisible ambush hand that scales down, telegraphs with effects, sweeps left and right, and vanishes.",
         params: advanced::PHANTOM_HAND_AMBUSH_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "homing_missile_mimic",
         name: "Homing Missile Mimic",
         summary: "Replace a prop actor's root AI with a proximity-armed strobe, vertical rocket launch, homing dive, and bomb detonation sequence with donor bomb chemistry.",
         params: advanced::HOMING_MISSILE_MIMIC_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "shockwave_hitbox",
         name: "Shockwave Vertical Hitbox",
         summary: "Replace Enemy_MoblinClub_ShockWave's small sphere attack hitbox with a tall vertical capsule so shockwaves still hit across terrain height differences.",
         params: combat::SHOCKWAVE_HITBOX_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "can_hurt_other_enemies",
         name: "Can Hurt Other Enemies",
         summary: "Allow this enemy's attacks to damage other enemies via AttackAll sensors, Neutral ForceOverwriteAffiliation, and an optional self-hit DamageBlackList guard.",
         params: combat::CAN_HURT_OTHER_ENEMIES_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "attack_element",
         name: "Elemental Attack (Fire / Ice)",
         summary: "Add Fire and/or Ice (Freeze) damage elements to this enemy's AttackParams.",
         params: combat::ATTACK_ELEMENT_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "fire_breath_clearance",
         name: "Fire Breath Slope Clearance",
         summary: "Shrink the wall-obstruction spherecast radius in BasicAttack so fire breath does not clip into sloped terrain right in front of the enemy.",
         params: combat::FIRE_BREATH_CLEARANCE_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "attach_shooter_projectile",
         name: "Attach Shooter & Projectile",
         summary: "Clone a donor projectile pack with tuned blackboard stats, stage it in extra_packs, and attach a donor ShooterParam to this enemy.",
         params: combat::ATTACH_SHOOTER_PROJECTILE_PARAMS,
+        heap_extra: 0x20000,
     },
     BehaviorCardDef {
         id: "wall_orbit_reversal",
         name: "Wall-Hit Orbit Reversal",
         summary: "Watch for wall hits during orbit movement with a cooldown, randomize MoveRadius, and toggle IsTurn so orbiting enemies do not pin into walls.",
         params: miniboss::WALL_ORBIT_REVERSAL_PARAMS,
+        heap_extra: 0,
     },
     BehaviorCardDef {
         id: "damage_guard_tuning",
         name: "Damage & Guard Calculator Tuning",
         summary: "Override DamageCalculatorExtensionType and GuardCalculatorExtensionType, enforce minimum Hookshot/Arrow/Hammer stun rates, and optionally remap stun reactions.",
         params: miniboss::DAMAGE_GUARD_TUNING_PARAMS,
+        heap_extra: 0,
     },
 ];
 
@@ -706,6 +768,18 @@ pub fn catalog() -> &'static [BehaviorCardDef] {
 
 pub fn find(id: &str) -> Option<&'static BehaviorCardDef> {
     CARDS.iter().find(|c| c.id == id)
+}
+
+pub fn heap_extra(changes: &[crate::fight::recipe::Change]) -> i32 {
+    let mut total: i32 = 0;
+    for ch in changes {
+        if let crate::fight::recipe::Change::Behavior { card, .. } = ch
+            && let Some(def) = find(card)
+        {
+            total = total.saturating_add(def.heap_extra);
+        }
+    }
+    total
 }
 
 pub fn can_feint(es: &[Entry], r: &crate::fight::recipe::Recipe) -> bool {
@@ -3385,7 +3459,7 @@ mod tests {
     }
 
     fn recipe_v2(enemy: &str, base: &str, changes: Vec<Change>) -> Recipe {
-        Recipe { format: FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes, enhanced: Vec::new(), layout: None }
+        Recipe { format: FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes, enhanced: Vec::new(), multiplayer: Vec::new(), inherit_base_layers: true, layout: None }
     }
 
     #[test]
@@ -4104,5 +4178,22 @@ mod tests {
             }],
         );
         assert!(apply_recipe(&es, &r_bad, &mut rf).is_err());
+    }
+
+    #[test]
+    fn feat_behavior_card_heap_extra_sums_budgets() {
+        let shooter: &BehaviorCardDef = find("attach_shooter_projectile").unwrap();
+        let feint: &BehaviorCardDef = find("feint").unwrap();
+        let chain: &BehaviorCardDef = find("attack_chain").unwrap();
+        assert_eq!(shooter.heap_extra, 0x20000);
+        assert_eq!(feint.heap_extra, 0x18000);
+        assert_eq!(chain.heap_extra, 0);
+        let changes: Vec<Change> = vec![
+            Change::Behavior { id: "s".to_string(), card: "attach_shooter_projectile".to_string(), values: Vec::new() },
+            Change::Behavior { id: "f".to_string(), card: "feint".to_string(), values: Vec::new() },
+            Change::Behavior { id: "c".to_string(), card: "attack_chain".to_string(), values: Vec::new() },
+        ];
+        assert_eq!(heap_extra(&changes), 0x38000);
+        assert_eq!(heap_extra(&[]), 0);
     }
 }

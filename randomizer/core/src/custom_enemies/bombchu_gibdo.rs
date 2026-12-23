@@ -1,7 +1,7 @@
 use crate::custom_enemies::pack as pk;
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Change, Recipe};
+use crate::fight::recipe::{parse, Change, Layers, Recipe};
 use crate::json::Json;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
@@ -95,20 +95,22 @@ pub fn recipe_for(cfg: &Config) -> Res<Recipe> {
     Ok(r)
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cfg: &Config) -> Res<pk::Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cfg: &Config, layers: &Layers) -> Res<pk::Made> {
     let r: Recipe = recipe_for(cfg)?;
-    let (m, notes): (pk::Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
-    if !notes.is_empty() {
-        return Err(E::Msg(format!("bombchu gibdo recipe: unexpected notes: {notes:?}")));
-    }
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let (m, _notes): (pk::Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cfg: &Config) -> Res<pk::Made> {
+    stage_with(rf, have, rst, cfg, &Layers::default())
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<usize> {
     if !classes.contains(&CLASS) {
         return Ok(0);
     }
-    pk::write_staged(rf, pk, rst, "bombchu gibdo: no size table", |rf, have, t| stage(rf, have, t, &Config::default()))
+    pk::write_staged(rf, pk, rst, "bombchu gibdo: no size table", |rf, have, t| stage_with(rf, have, t, &Config::default(), layers))
 }
 
 #[cfg(test)]

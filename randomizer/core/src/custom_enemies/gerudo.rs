@@ -4,7 +4,7 @@ use crate::custom_enemies::pack::{self, Made};
 use crate::difficulty::respawn;
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Recipe};
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
 use crate::pickup_pack::sizes::FILE_MARGIN;
 use crate::romfs::Romfs;
@@ -156,12 +156,10 @@ pub fn parent_of(p: &str) -> String {
     }
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("gerudo fighter recipe: {e}")))?;
-    let (mut m, notes): (Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
-    if !notes.is_empty() {
-        return Err(E::Msg(format!("gerudo fighter recipe: unexpected notes: {notes:?}")));
-    }
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let (mut m, _notes): (Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
     if let Some(out_pack) = m.outs.iter().find(|o| o.path == pack_of(CLASS)) {
         let raw: Vec<u8> = rf.zs.decompress(&out_pack.z)?;
         let es: Vec<Entry> = sarc::parse(&raw)?;
@@ -184,6 +182,10 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     Ok(m)
 }
 
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    stage_with(rf, have, rst, &Layers::default())
+}
+
 pub fn sources() -> Vec<String> {
     vec![pack_of(BASE), pack_of(FROM), death_table_of(BASE)]
 }
@@ -192,11 +194,11 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     pack::placed_of(rf, outs, &[CLASS])
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<usize> {
     if !classes.contains(&CLASS) {
         return Ok(0);
     }
-    pack::write_staged(rf, pk, rst, "gerudo fighter: no size table", stage)
+    pack::write_staged(rf, pk, rst, "gerudo fighter: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]

@@ -13,7 +13,7 @@ use crate::difficulty::battle_bgm as bgm;
 use crate::difficulty::stats;
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Recipe};
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
@@ -206,7 +206,7 @@ pub fn sources() -> Vec<String> {
     out
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
     let mut m: Made = Made::default();
     if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("mega like likes: the game already ships {CLASS}")));
@@ -216,10 +216,8 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("mega like likes recipe: {e}")))?;
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
     let mut ap: fa::Applied = fa::apply(&base, &r, rf).map_err(|f| E::Msg(f.to_string()))?;
-    if !ap.notes.is_empty() {
-        return Err(E::Msg(format!("mega like likes recipe: unexpected notes: {:?}", ap.notes)));
-    }
     apply_reskin_pack(&base, &mut ap.entries)?;
     let raw: Vec<u8> = sarc::write(&ap.entries)?;
     let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
@@ -302,18 +300,26 @@ pub fn sized(rf: &mut Romfs, t: &mut Rst, m: &Made) -> Res<usize> {
     Ok(n)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    stage_with(rf, have, rst, &Layers::default())
+}
+
+pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<(usize, Vec<String>)> {
     let root: PB = pk.work.join("romfs");
     if rst.is_none() {
         *rst = Some(rsizetable::load(rf)?);
     }
     let t: &mut Rst = rst.as_mut().ok_or(E::Format("mega like likes: no size table"))?;
-    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t))?;
+    let m: Made = crate::staging::with_staged(&root, |have| stage_with(rf, have, t, layers))?;
     for o in &m.outs {
         pk.write_romfs(&o.path, &o.z)?;
     }
     sized(rf, t, &m)?;
     Ok((m.outs.len(), m.lines))
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
+    write_with(rf, pk, rst, &Layers::default())
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@ use super::pack::{self, Made};
 use crate::ainb::Ainb;
 use crate::error::{Error, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Recipe};
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
 use crate::murmur::murmur3_32;
 use crate::romfs::Romfs;
@@ -69,12 +69,10 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     pack::placed_of(rf, outs, &[CLASS])
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
     let r: Recipe = parse(RECIPE).map_err(|e| Error::Msg(format!("small hand recipe: {e}")))?;
-    let (mut m, notes): (Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| Error::Msg(f.to_string()))?;
-    if !notes.is_empty() {
-        return Err(Error::Msg(format!("small hand recipe: unexpected notes: {notes:?}")));
-    }
+    let r: Recipe = layers.resolve(&r).map_err(|e| Error::Msg(e.to_string()))?;
+    let (mut m, _notes): (Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| Error::Msg(f.to_string()))?;
     if let Some(parent) = rst.get(ACTOR)
         && let Some(slot) = m.sizes.iter_mut().find(|(p, _)| p == ACTOR_NEW)
     {
@@ -93,8 +91,12 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
-    pack::write_staged(rf, pk, rst, "small hand: no size table", stage)
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    stage_with(rf, have, rst, &Layers::default())
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<usize> {
+    pack::write_staged(rf, pk, rst, "small hand: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]

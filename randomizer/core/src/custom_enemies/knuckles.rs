@@ -4,7 +4,7 @@ use crate::custom_enemies::tektites;
 use crate::difficulty::wake;
 use crate::error::{Error, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Recipe};
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
@@ -45,28 +45,29 @@ fn recipe_for(class: &str) -> Res<Recipe> {
     parse(raw).map_err(|e| Error::Msg(format!("iron knuckle copies recipe for {class}: {e}")))
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], enhanced: bool) -> Res<Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], layers: &Layers) -> Res<Made> {
     let parsed: Vec<Recipe> = classes.iter().map(|c| {
         let r: Recipe = recipe_for(c)?;
-        if enhanced { r.effective(&[]).map_err(|e| Error::Msg(e.to_string())) } else { Ok(r) }
+        layers.resolve(&r).map_err(|e| Error::Msg(e.to_string()))
     }).collect::<Res<_>>()?;
     let refs: Vec<&Recipe> = parsed.iter().collect();
-    let (m, notes): (Made, Vec<fa::Note>) = fa::stage_many(rf, have, rst, &refs).map_err(|f| Error::Msg(f.to_string()))?;
-    if !notes.is_empty() {
-        return Err(Error::Msg(format!("iron knuckle copies recipe: unexpected notes: {notes:?}")));
-    }
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_many(rf, have, rst, &refs).map_err(|f| Error::Msg(f.to_string()))?;
     Ok(m)
+}
+
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], enhanced: bool) -> Res<Made> {
+    stage_with(rf, have, rst, classes, &Layers::enhanced(enhanced))
 }
 
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     tektites::placed_of(rf, outs, &copies())
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], enhanced: bool) -> Res<usize> {
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<usize> {
     if classes.is_empty() {
         return Ok(0);
     }
-    pk::write_staged(rf, pk, rst, "iron knuckle copies: no size table", |rf, have, t| stage(rf, have, t, classes, enhanced))
+    pk::write_staged(rf, pk, rst, "iron knuckle copies: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
 }
 
 #[cfg(test)]

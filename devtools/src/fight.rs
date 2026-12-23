@@ -188,7 +188,7 @@ pub fn create(game: Option<&P>, data: Option<&P>, enemy: &str, base: &str) -> Hr
         if p.exists() || base_of(Some(d), enemy).is_some() {
             return Err(Fail::new(409, &format!("{enemy} already exists")));
         }
-        let r: Rp = Rp { format: rc::FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), layout: None };
+        let r: Rp = Rp { format: rc::FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), multiplayer: Vec::new(), inherit_base_layers: true, layout: None };
         let fail = |e: String| Fail::new(500, &format!("{} was not created: {e}", p.display()));
         fs::create_dir_all(dir_of(d)).map_err(|e| fail(e.to_string()))?;
         crate::logic_win::write_atomic(&p, &rc::write(&r)).map_err(|e| fail(e.to_string()))?;

@@ -4,7 +4,7 @@ use crate::json::{self as jn, Json as J};
 
 type R<T> = Result<T, Refusal>;
 
-const TOP: [&str; 6] = ["format", "enemy", "base", "changes", "layout", "enhanced"];
+const TOP: [&str; 8] = ["format", "enemy", "base", "changes", "layout", "enhanced", "multiplayer", "inherit_base_layers"];
 
 pub fn parse(text: &str) -> R<Recipe> {
     let v: J = jn::parse(text).map_err(|e| Refusal::new(Kind::Json, e.to_string()))?;
@@ -18,12 +18,15 @@ pub fn parse(text: &str) -> R<Recipe> {
     };
     fields(&v, &TOP, None)?;
     let enemy: String = word(need(&v, "enemy", None)?, "enemy", None)?;
-    if !enemy.starts_with("Enemy_C_") {
-        return Err(Refusal::new(Kind::Shape, format!("enemy {enemy}: only a custom enemy, named Enemy_C_..., can have a recipe")));
-    }
     let base: String = word(need(&v, "base", None)?, "base", None)?;
-    if (!base.starts_with("Enemy_") && !base.starts_with("Obj_")) || base == enemy {
-        return Err(Refusal::new(Kind::Shape, format!("base {base}: must be another Enemy_... or Obj_... kind")));
+    let in_place: bool = format == FORMAT_V2 && enemy == base && enemy.starts_with("Enemy_") && !enemy.starts_with("Enemy_C_");
+    if !in_place {
+        if !enemy.starts_with("Enemy_C_") {
+            return Err(Refusal::new(Kind::Shape, format!("enemy {enemy}: only a custom enemy, named Enemy_C_..., can have a recipe")));
+        }
+        if (!base.starts_with("Enemy_") && !base.starts_with("Obj_")) || base == enemy {
+            return Err(Refusal::new(Kind::Shape, format!("base {base}: must be another Enemy_... or Obj_... kind")));
+        }
     }
     let J::Arr(list) = need(&v, "changes", None)? else {
         return Err(Refusal::new(Kind::Shape, "changes must be a list"));
@@ -42,76 +45,186 @@ pub fn parse(text: &str) -> R<Recipe> {
         Some(J::Arr(a)) if format == FORMAT_V2 => a.clone(),
         Some(_) => return Err(Refusal::new(Kind::Shape, format!("{enemy}: enhanced must be a list in format 2"))),
     };
-    let r: Recipe = Recipe { format, enemy, base, changes, enhanced, layout };
+    let multiplayer: Vec<J> = match v.get("multiplayer") {
+        None => Vec::new(),
+        Some(J::Arr(a)) if format == FORMAT_V2 => a.clone(),
+        Some(_) => return Err(Refusal::new(Kind::Shape, format!("{enemy}: multiplayer must be a list in format 2"))),
+    };
+    let inherit_base_layers: bool = match v.get("inherit_base_layers") {
+        None => true,
+        Some(J::Bool(b)) if format == FORMAT_V2 => *b,
+        Some(_) => return Err(Refusal::new(Kind::Shape, format!("{enemy}: inherit_base_layers must be true or false in format 2"))),
+    };
+    let r: Recipe = Recipe { format, enemy, base, changes, enhanced, multiplayer, inherit_base_layers, layout };
+    let can_inherit: bool = r.inherit_base_layers && r.enemy != r.base;
     if !r.enhanced.is_empty() {
-        r.effective(&[])?;
+        validate_layer(&r.enemy, "enhanced", &r.enhanced, &r.changes, can_inherit)?;
+    }
+    if !r.multiplayer.is_empty() {
+        validate_layer(&r.enemy, "multiplayer", &r.multiplayer, &r.changes, can_inherit || !r.enhanced.is_empty())?;
+    }
+    if !can_inherit && (!r.enhanced.is_empty() || !r.multiplayer.is_empty()) {
+        r.resolve_layers(None, !r.enhanced.is_empty(), !r.multiplayer.is_empty(), &[])?;
     }
     Ok(r)
 }
 
-impl Recipe {
-    pub fn effective(&self, paused: &[&str]) -> R<Recipe> {
-        let mut out: Recipe = self.clone();
-        out.enhanced.clear();
-        let mut ids: Vec<&str> = Vec::new();
-        for (i, edit) in self.enhanced.iter().enumerate() {
-            let id: &str = edit.get("id").and_then(J::as_str).unwrap_or("");
-            let fail = |reason: &str| Refusal::new(Kind::BadTarget, format!("{}: enhanced {id}: {reason}", self.enemy)).at_card(id);
-            if ids.contains(&id) {
-                return Err(fail("more than one edit targets this card"));
-            }
-            ids.push(id);
-            let op: &str = edit.get("op").and_then(J::as_str).unwrap_or("");
-            let target: Option<usize> = out.changes.iter().position(|c| matches!(c, Change::Behavior { id: k, .. } if k == id));
-            if op == "behavior" {
-                if target.is_some() {
+fn is_low_level_op(op: &str) -> bool {
+    matches!(op, "add" | "link" | "set" | "feed" | "remove" | "data" | "blackboard" | "action_root")
+}
+
+fn validate_layer(enemy: &str, layer: &str, list: &[J], changes: &[Change], allow_external: bool) -> R<()> {
+    let mut ids: Vec<&str> = Vec::new();
+    for (i, edit) in list.iter().enumerate() {
+        let op: &str = edit.get("op").and_then(J::as_str).unwrap_or("");
+        if is_low_level_op(op) {
+            let _: Change = change(edit, i)?;
+            continue;
+        }
+        let id: &str = edit.get("id").and_then(J::as_str).unwrap_or("");
+        let fail = |reason: &str| Refusal::new(Kind::BadTarget, format!("{enemy}: {layer} {id}: {reason}")).at_card(id);
+        if ids.contains(&id) {
+            return Err(fail("more than one edit targets this card"));
+        }
+        ids.push(id);
+        let existing: Option<&str> = changes.iter().find_map(|c| match c {
+            Change::Behavior { id: k, card, .. } if k == id => Some(card.as_str()),
+            _ => None,
+        });
+        match op {
+            "behavior" => {
+                if existing.is_some() {
                     return Err(fail("already in Normal, use an override"));
                 }
-                let c: Change = change(edit, i)?;
+                let _: Change = change(edit, i)?;
+            }
+            "disable" => {
+                fields(edit, &["op", "id", "card"], Some(i))?;
+                let want: Option<&str> = edit.get("card").and_then(J::as_str);
+                match existing {
+                    Some(card) if want != Some(card) => return Err(fail("the card type has changed")),
+                    None if !allow_external => return Err(fail("no matching card in Normal")),
+                    _ => {}
+                }
+            }
+            "override" => {
+                fields(edit, &["op", "id", "card", "values"], Some(i))?;
+                let overrides: Vec<(String, J)> = values(edit.get("values"), Some(i))?;
+                if overrides.is_empty() {
+                    return Err(fail("an override needs at least one value"));
+                }
+                let want: Option<&str> = edit.get("card").and_then(J::as_str);
+                match existing {
+                    Some(card) if want != Some(card) => return Err(fail("the card type has changed")),
+                    None if !allow_external => return Err(fail("no matching card in Normal")),
+                    _ => {}
+                }
+            }
+            _ => return Err(fail("unknown edit")),
+        }
+    }
+    Ok(())
+}
+
+fn apply_layer(enemy: &str, layer: &str, list: &[J], out: &mut Vec<Change>, paused: &[&str]) -> R<()> {
+    let mut ids: Vec<&str> = Vec::new();
+    for (i, edit) in list.iter().enumerate() {
+        let op: &str = edit.get("op").and_then(J::as_str).unwrap_or("");
+        if is_low_level_op(op) {
+            let c: Change = change(edit, i)?;
+            out.push(c);
+            continue;
+        }
+        let id: &str = edit.get("id").and_then(J::as_str).unwrap_or("");
+        let fail = |reason: &str| Refusal::new(Kind::BadTarget, format!("{enemy}: {layer} {id}: {reason}")).at_card(id);
+        if ids.contains(&id) {
+            return Err(fail("more than one edit targets this card"));
+        }
+        ids.push(id);
+        let target: Option<usize> = out.iter().position(|c| matches!(c, Change::Behavior { id: k, .. } if k == id));
+        if op == "behavior" {
+            if target.is_some() {
+                return Err(fail("already in Normal, use an override"));
+            }
+            let c: Change = change(edit, i)?;
+            if !paused.contains(&id) {
+                out.push(c);
+            }
+            continue;
+        }
+        let at: usize = target.ok_or_else(|| fail("no matching card in Normal"))?;
+        let Change::Behavior { card, values: params, .. } = &mut out[at] else { unreachable!() };
+        if edit.get("card").and_then(J::as_str) != Some(card.as_str()) {
+            return Err(fail("the card type has changed"));
+        }
+        match op {
+            "disable" => {
+                fields(edit, &["op", "id", "card"], Some(i))?;
                 if !paused.contains(&id) {
-                    out.changes.push(c);
+                    out.remove(at);
                 }
-                continue;
             }
-            let at: usize = target.ok_or_else(|| fail("no matching card in Normal"))?;
-            let Change::Behavior { card, values: params, .. } = &mut out.changes[at] else { unreachable!() };
-            if edit.get("card").and_then(J::as_str) != Some(card.as_str()) {
-                return Err(fail("the card type has changed"));
-            }
-            match op {
-                "disable" => {
-                    fields(edit, &["op", "id", "card"], Some(i))?;
-                    if !paused.contains(&id) {
-                        out.changes.remove(at);
-                    }
+            "override" => {
+                fields(edit, &["op", "id", "card", "values"], Some(i))?;
+                let overrides: Vec<(String, J)> = values(edit.get("values"), Some(i))?;
+                if overrides.is_empty() {
+                    return Err(fail("an override needs at least one value"));
                 }
-                "override" => {
-                    fields(edit, &["op", "id", "card", "values"], Some(i))?;
-                    let overrides: Vec<(String, J)> = values(edit.get("values"), Some(i))?;
-                    if overrides.is_empty() {
-                        return Err(fail("an override needs at least one value"));
-                    }
-                    if !paused.contains(&id) {
-                        for (k, v) in overrides {
-                            if let Some((_, old)) = params.iter_mut().find(|(key, _)| *key == k) {
-                                *old = v;
-                            } else {
-                                params.push((k, v));
-                            }
+                if !paused.contains(&id) {
+                    for (k, v) in overrides {
+                        if let Some((_, old)) = params.iter_mut().find(|(key, _)| *key == k) {
+                            *old = v;
+                        } else {
+                            params.push((k, v));
                         }
                     }
                 }
-                _ => return Err(fail("unknown edit")),
             }
+            _ => return Err(fail("unknown edit")),
         }
-        if let Some(id) = paused.iter().find(|id| !ids.contains(id)) {
+    }
+    if let Some(id) = paused.iter().find(|id| !ids.contains(id)) {
+        return Err(Refusal::new(Kind::BadTarget, format!("{enemy}: no {layer} edit {id} to pause")));
+    }
+    Ok(())
+}
+
+impl Recipe {
+    pub fn resolve_layers(&self, base: Option<&Recipe>, enhanced: bool, multiplayer: bool, paused: &[&str]) -> R<Recipe> {
+        let mut out: Recipe = self.clone();
+        out.enhanced.clear();
+        out.multiplayer.clear();
+        if !enhanced && !multiplayer {
+            if let Some(id) = paused.first() {
+                return Err(Refusal::new(Kind::BadTarget, format!("{}: no enhanced edit {id} to pause", self.enemy)));
+            }
+            return Ok(out);
+        }
+        let inherit: Option<&Recipe> = if self.inherit_base_layers && self.enemy != self.base { base } else { None };
+        if enhanced {
+            if let Some(b) = inherit {
+                apply_layer(&self.enemy, "base enhanced", &b.enhanced, &mut out.changes, &[])?;
+            }
+            apply_layer(&self.enemy, "enhanced", &self.enhanced, &mut out.changes, paused)?;
+        } else if let Some(id) = paused.first() {
             return Err(Refusal::new(Kind::BadTarget, format!("{}: no enhanced edit {id} to pause", self.enemy)));
         }
+        if multiplayer {
+            if let Some(b) = inherit {
+                apply_layer(&self.enemy, "base multiplayer", &b.multiplayer, &mut out.changes, &[])?;
+            }
+            apply_layer(&self.enemy, "multiplayer", &self.multiplayer, &mut out.changes, &[])?;
+        }
         super::check(&out).map_err(|mut e| {
-            e.text = format!("{}: enhanced: {}", self.enemy, e.text);
+            let label: &str = if multiplayer && !enhanced { "multiplayer" } else { "enhanced" };
+            e.text = format!("{}: {label}: {}", self.enemy, e.text);
             e
         })?;
         Ok(out)
+    }
+
+    pub fn effective(&self, paused: &[&str]) -> R<Recipe> {
+        self.resolve_layers(None, true, false, paused)
     }
 }
 

@@ -8,6 +8,7 @@ use crate::custom_enemies::readback as rb;
 use crate::difficulty::backup::feed;
 use crate::difficulty::hook::{counter_node, flag, sequence, PARALLEL};
 use crate::error::{Error as E, Res};
+use crate::fight::recipe::Layers;
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{self, ACTOR_INFO, HEAP};
@@ -18,6 +19,7 @@ use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
 
 pub const BASE: &str = "Enemy_DungeonBoss_Gohma";
+pub const CLASS: &str = "Enemy_C_GohmaLaser";
 pub const BEAM_BASE: &str = "BeamosBeam";
 pub const BEAM_CLASS: &str = "BeamosBeam_C_Gohma";
 pub const BEAMOS_BASE: &str = "Enemy_Beamos";
@@ -485,8 +487,12 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
+pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, _layers: &Layers) -> Res<usize> {
     pack::write_staged(rf, pk, rst, "gohma laser: no size table", |rf, have, t| stage(rf, have, t))
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
+    write_with(rf, pk, rst, &Layers::default())
 }
 
 #[cfg(test)]
