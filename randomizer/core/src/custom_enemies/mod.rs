@@ -197,6 +197,11 @@ pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed
     write_placed_with(rf, pk, rst, p, opts.encounters, &layers)
 }
 
+pub fn snapshot_bases(rf: &mut Romfs, pk: &Pack, actors: &[&str]) -> Res<pack::PackSnapshot> {
+    let root: std::path::PathBuf = pk.work.join("romfs");
+    pack::PackSnapshot::capture_work(rf, &root, actors)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

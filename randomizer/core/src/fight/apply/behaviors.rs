@@ -1328,7 +1328,7 @@ fn apply_bubble_free_flight_ai(
             }
         }
     }
-    let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL)?)?;
+    let global: Vec<Entry> = read_global(rf, st)?;
     for e in extra.iter().chain(global.iter()) {
         st.add_peer(e.name.clone(), e.data.len());
     }
@@ -1990,7 +1990,7 @@ fn apply_beamos_statue_sleep(
     let rb_motion_type: i32 = param_s32(def, values, "rb_motion_type", at)?;
     let wake_on_damage: bool = param_bool(def, values, "wake_on_damage", at)?;
 
-    let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL)?)?;
+    let global: Vec<Entry> = read_global(rf, st)?;
     let ai_raw: &[u8] = &find_entry(&global, BEAMOS_AI_FILE)?.data;
     st.add_peer(BEAMOS_AI_FILE.to_string(), ai_raw.len());
     let ai_dst: String = format!("AI/{}.root.ainb", n.enemy);
@@ -2398,6 +2398,14 @@ fn bsa_ainb_path(es: &[Entry], bsa: &str, slot: &str) -> Option<String> {
     Some(format!("{AI_DIR}{st}.ainb"))
 }
 
+fn read_global(rf: &mut Romfs, st: &State) -> Res<Vec<Entry>> {
+    let raw: Vec<u8> = match st.global_z.as_deref() {
+        Some(z) => rf.zs.decompress(z)?,
+        None => rf.read_zs(GLOBAL)?,
+    };
+    sarc::parse(&raw)
+}
+
 fn ensure_bsa_slot_ainb(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, slot: &str, at: usize, card_id: &str) -> Result<(String, String), Fail> {
     let bsa: String = n
         .bsa
@@ -2413,7 +2421,7 @@ fn ensure_bsa_slot_ainb(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut
     if let Some((np, _)) = st.ainbs.get(&old_path) {
         return Ok((old_path, np.clone()));
     }
-    let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL)?)?;
+    let global: Vec<Entry> = read_global(rf, st)?;
     let ge: &Entry = global
         .iter()
         .find(|e| e.name == old_path)
@@ -2438,7 +2446,7 @@ fn ensure_global_or_pack_ainb(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st
     if base_pack.iter().any(|e| e.name == old_path) {
         return st.ensure_ainb(base_pack, n, old_path);
     }
-    let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL)?)?;
+    let global: Vec<Entry> = read_global(rf, st)?;
     let ge: &Entry = global
         .iter()
         .find(|e| e.name == old_path)

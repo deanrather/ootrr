@@ -1,7 +1,7 @@
 use std::collections::BTreeSet as BS;
 
 use super::{
-    ensure_bsa_slot_ainb, ensure_global_or_pack_ainb, find_entry, param_bool, param_f32, param_s32, param_str, BehaviorCardDef, ParamDef, ParamDefault,
+    ensure_bsa_slot_ainb, ensure_global_or_pack_ainb, find_entry, param_bool, param_f32, param_s32, param_str, read_global, BehaviorCardDef, ParamDef, ParamDefault,
 };
 use crate::ainb::build::Spec;
 use crate::ainb::{Ainb, Input, Plug};
@@ -308,7 +308,7 @@ pub(super) fn apply_ignore_sand_surface_check(
     } else {
         Vec::new()
     };
-    let global: Vec<Entry> = sarc::parse(&rf.read_zs(crate::custom_enemies::leevers::GLOBAL)?)?;
+    let global: Vec<Entry> = read_global(rf, st)?;
     for old_mod in mod_paths {
         let raw_opt: Option<&[u8]> = base_pack
             .iter()
