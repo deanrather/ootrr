@@ -62,6 +62,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "react_as", title: "Counter AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played when triggered during the feint hold (for example GuardShock or SmallDamageFront)." },
         ParamDef { key: "react_frames", title: "Counter length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_REACT_FRAMES), tried: Tried::No, choices: &[], note: "1 to 120 frames to hold the counter animation when Counter AS command is set." },
         ParamDef { key: "react_on", title: "Counter trigger", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("swing_or_hit"), tried: Tried::No, choices: &[ParamDefault::Str("swing_or_hit"), ParamDefault::Str("hit")], note: "Trigger counter on player swing or damage (swing_or_hit) or damage only (hit)." },
+        ParamDef { key: "cut", title: "Max attack frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 360 frames to cap the feinted attack." },
     ],
     heap_extra: 0x18000,
 };
@@ -223,6 +224,7 @@ fn build_hold(
     mode: &str,
     slow_rate: f32,
     react: Option<(&str, i32, &str)>,
+    cut: i32,
 ) -> Res<usize> {
     let wind: usize = a.add_node(&counter(&format!("{seed} wind"), at as f32))?;
     let timer: usize = a.add_node(&counter(&format!("{seed} hold timer"), hold as f32))?;
@@ -233,7 +235,12 @@ fn build_hold(
     let hold_par: usize = a.add_node(&timed(&format!("{seed} hold"), &[timer, pose]))?;
     let after: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} after")))?;
     let side: usize = a.add_node(&run_of(&format!("{seed} timing"), &[wind, hold_par, after], false))?;
-    let attack: usize = a.add_node(&timed(&format!("{seed} attack"), &[base_root, side]))?;
+    let attack: usize = if cut > 0 {
+        let cap: usize = a.add_node(&counter(&format!("{seed} cut"), cut as f32))?;
+        a.add_node(&timed(&format!("{seed} attack"), &[cap, base_root, side]))?
+    } else {
+        a.add_node(&timed(&format!("{seed} attack"), &[base_root, side]))?
+    };
     match react {
         Some((react_as, react_frames, _)) => build_latch(a, seed, react_as, react_frames, attack),
         None => Ok(attack),
@@ -660,6 +667,10 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
     let react_as: String = param_str(&CARD, values, "react_as", at_idx)?;
     let react_frames: i32 = param_s32(&CARD, values, "react_frames", at_idx)?;
     let react_on: String = param_str(&CARD, values, "react_on", at_idx)?;
+    let cut: i32 = param_s32(&CARD, values, "cut", at_idx)?;
+    if !(0..=360).contains(&cut) {
+        return Err(refuse("Use 0 to 360 frames for cut".into()).into());
+    }
     if !(0..=100).contains(&chance) || !(1..=MAX_WIND_AT).contains(&wind_at) || !(1..=MAX_HOLD).contains(&hold) {
         return Err(refuse("Use 0 to 100 percent, 1 to 120 wind-up frames and 1 to 90 hold frames".into()).into());
     }
@@ -724,7 +735,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
                 return Err(refuse(format!("{full_cmd} already exists in ActionRoot")).into());
             }
             let seed: String = format!("{} feint {}", n.enemy, full_cmd);
-            let feint_root: usize = build_hold(a, &seed, base_root, wind_at, *hold_f, &mode, slow_rate, react)?;
+            let feint_root: usize = build_hold(a, &seed, base_root, wind_at, *hold_f, &mode, slow_rate, react, cut)?;
             add_command(a, &full_cmd, feint_root, &format!("{seed} cmd"))?;
         }
     }

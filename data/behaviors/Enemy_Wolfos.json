@@ -18,7 +18,8 @@
         "mode": "sway",
         "react_as": "GuardShock",
         "react_frames": 40,
-        "react_on": "hit"
+        "react_on": "hit",
+        "cut": 230
       }
     },
     {
