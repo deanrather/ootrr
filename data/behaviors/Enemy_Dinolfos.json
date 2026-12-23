@@ -6,21 +6,71 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "right_flank",
+      "id": "feint_backstep",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 10,
+        "hold": 36,
+        "hold_long": 54,
+        "mode": "sway",
+        "react_as": "BackStep",
+        "react_frames": 36,
+        "react_on": "swing_or_hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flank_double",
       "card": "attack_chain",
-      "values": { "move": "Dinolfos: right flank", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "FlankDouble",
+        "chance": 35,
+        "steps": ["SideStep:Right", "BasicAttack", "BasicAttack:Fast"],
+        "gap": 4,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
     },
     {
       "op": "behavior",
       "id": "cross_rush",
       "card": "attack_chain",
-      "values": { "move": "Dinolfos: cross behind the rush", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "RushAttack",
+        "variation": "CrossRush",
+        "chance": 45,
+        "steps": ["RushAttack", "SideStep:Left", "BasicAttack:Fast"],
+        "gap": 4,
+        "recovery": 45,
+        "recover_as": "Wait"
+      }
     },
     {
       "op": "behavior",
-      "id": "warning_cry",
+      "id": "roar_rush",
       "card": "attack_chain",
-      "values": { "move": "Lizalfos or Dinolfos: warning cry", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "RushAttack",
+        "variation": "RoarRush",
+        "chance": 35,
+        "steps": ["Uproar", "RushAttack"],
+        "gap": 4,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_blade",
+      "card": "attack_element",
+      "values": {
+        "element": "fire",
+        "replace_existing": false
+      }
     }
   ]
 }
