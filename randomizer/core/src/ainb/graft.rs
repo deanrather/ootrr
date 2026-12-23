@@ -137,6 +137,35 @@ const ROOT_AT: usize = 0x14;
 const CMD: usize = 0x18;
 const ENTRY_AT: usize = 6;
 const ENTRY: u8 = 4;
+const MAX_CMD_LEN: usize = 32;
+
+pub fn valid_command_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= MAX_CMD_LEN && name.bytes().all(|b| (0x20..=0x7e).contains(&b))
+}
+
+pub fn add_command(a: &mut Ainb, name: &str, i: usize, seed: &str) -> Res<usize> {
+    if !valid_command_name(name) {
+        return Err(Error::Format("ainb: invalid command name"));
+    }
+    if i >= a.els.len() {
+        return Err(Error::Format("ainb: invalid command target"));
+    }
+    if a.cmds.len() % CMD != 0 {
+        return Err(Error::Format("ainb: bad command table size"));
+    }
+    if a.cmd_root(name).is_some() {
+        return Err(Error::Format("ainb: command already exists"));
+    }
+    let idx: usize = a.cmds.len() / CMD;
+    let off: u32 = a.pool.add(name);
+    let mut row: [u8; CMD] = [0; CMD];
+    w32(&mut row, 0, off);
+    row[4..20].copy_from_slice(&guid(seed));
+    w32(&mut row, ROOT_AT, i as u32);
+    a.cmds.extend_from_slice(&row);
+    a.els[i][ENTRY_AT] |= ENTRY;
+    Ok(idx)
+}
 
 pub fn root(a: &Ainb) -> Option<usize> {
     let c: &[u8] = a.cmds.get(ROOT_AT..ROOT_AT + 4)?;
@@ -201,5 +230,66 @@ mod tests {
         let g: usize = s.find_in(x, 0, "In").unwrap();
         s.ins[0][g * INSZ[0] + 4..g * INSZ[0] + 6].copy_from_slice(&1i16.to_le_bytes());
         assert!(graft(&mut d, &s, &[x], "t").is_err());
+    }
+
+    #[test]
+    fn feat_add_command_appends_row_updates_header_0x0c_and_round_trips() {
+        let mut a: Ainb = super::super::tests::synth();
+        let before: usize = a.cmds.len() / CMD;
+        let idx: usize = add_command(&mut a, "BasicAttack:Feint", 1, "t08:feint").unwrap();
+        assert_eq!(idx, before);
+        assert_eq!(a.cmd_root("BasicAttack:Feint"), Some(1));
+        assert_ne!(a.els[1][ENTRY_AT] & ENTRY, 0);
+        assert!(audit(&a).is_empty());
+        let raw: Vec<u8> = a.write().unwrap();
+        let hdr_nc: u32 = r32(&raw, 0x0c);
+        assert_eq!(hdr_nc as usize, before + 1);
+        let back: Ainb = Ainb::parse(&raw).unwrap();
+        assert!(audit(&back).is_empty());
+        assert_eq!(back.cmd_root("BasicAttack:Feint"), Some(1));
+        assert_eq!(back.write().unwrap(), raw);
+        let mut a2: Ainb = super::super::tests::synth();
+        add_command(&mut a2, "BasicAttack:Feint", 1, "t08:feint").unwrap();
+        assert_eq!(a2.write().unwrap(), raw);
+    }
+
+    #[test]
+    fn feat_add_command_refuses_invalid_names_and_bad_targets() {
+        let mut a: Ainb = super::super::tests::synth();
+        let too_long: String = "A".repeat(33);
+        let exact_max: String = "B".repeat(32);
+        assert!(add_command(&mut a, "", 1, "s").is_err());
+        assert!(add_command(&mut a, &too_long, 1, "s").is_err());
+        assert!(add_command(&mut a, "Bad\x1fName", 1, "s").is_err());
+        assert!(add_command(&mut a, "Bad\x7fName", 1, "s").is_err());
+        assert!(add_command(&mut a, "Bad\nName", 1, "s").is_err());
+        assert!(add_command(&mut a, "Bad\u{00e9}", 1, "s").is_err());
+        let n: usize = a.els.len();
+        assert!(add_command(&mut a, "Valid", n, "s").is_err());
+        assert!(add_command(&mut a, &exact_max, 1, "s").is_ok());
+        assert!(add_command(&mut a, &exact_max, 1, "s2").is_err());
+    }
+
+    #[test]
+    fn feat_add_command_romfs_iron_knuckle_action_root_round_trips() {
+        let Some(dir) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&dir).unwrap();
+        let raw_pack: Vec<u8> = rf.read_zs("Pack/Actor/Enemy_IronKnuckle_White.pack.zs").unwrap();
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw_pack).unwrap();
+        let orig: &[u8] = &es.iter().find(|e| e.name == "AI/Enemy_IronKnuckle.action.root.ainb").unwrap().data;
+        let mut a: Ainb = Ainb::parse(orig).unwrap();
+        assert_eq!(a.write().unwrap(), orig);
+        let before: usize = a.cmds.len() / CMD;
+        let basic: usize = a.cmd_root("BasicAttack").unwrap();
+        let idx: usize = add_command(&mut a, "BasicAttack:Feint", basic, "t08:ik:feint").unwrap();
+        assert_eq!(idx, before);
+        let out: Vec<u8> = a.write().unwrap();
+        assert_eq!(r32(&out, 0x0c) as usize, before + 1);
+        let back: Ainb = Ainb::parse(&out).unwrap();
+        assert!(audit(&back).is_empty(), "{:?}", audit(&back));
+        assert_eq!(back.cmd_root("BasicAttack:Feint"), Some(basic));
+        assert_eq!(back.write().unwrap(), out);
     }
 }
