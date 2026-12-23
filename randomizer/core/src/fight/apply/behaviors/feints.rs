@@ -70,8 +70,8 @@ fn verb_id(command: &str) -> Option<i32> {
     match command {
         "BasicAttack" => Some(112),
         "DodgeAttack" => Some(118),
-        "Run" => Some(1),
-        "Walk" => Some(4),
+        "Walk" => Some(1),
+        "Run" => Some(4),
         "PreparatoryOperation01" => Some(109),
         "Turn" => Some(22),
         _ => None,
@@ -1280,7 +1280,7 @@ mod tests {
             assert!(ap.own.contains(p), "{actor} still uses the shared {p}");
         }
         let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, &root).unwrap().data).unwrap();
-        for cmd in ["PreparatoryOperation01:FeintShort", "PreparatoryOperation01:FeintLong", "Run:Double", "Run:HopLunge", "Walk:DoubleHop"] {
+        for cmd in ["PreparatoryOperation01:FeintShort", "PreparatoryOperation01:FeintLong", "Walk:Double", "Walk:HighLeap", "Run:DoubleHop"] {
             assert!(aa.cmd_root(cmd).is_some(), "{actor} missing {cmd}");
         }
         let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, &graph).unwrap().data).unwrap();
@@ -1290,7 +1290,7 @@ mod tests {
             (109, "FeintLong", 1),
             (1, "", 1),
             (1, "Double", 1),
-            (1, "HopLunge", 1),
+            (1, "HighLeap", 1),
             (4, "", 3),
             (4, "DoubleHop", 3),
             (22, "", 1),

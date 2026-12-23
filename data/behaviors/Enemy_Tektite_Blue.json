@@ -34,40 +34,40 @@
       "id": "double_pounce",
       "card": "attack_chain",
       "values": {
-        "trigger": "Run",
+        "trigger": "Walk",
         "variation": "Double",
         "chance": 40,
-        "steps": ["Run", "Run"],
-        "gap": 8,
-        "recovery": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "hop_lunge",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "Run",
-        "variation": "HopLunge",
-        "chance": 40,
-        "steps": ["Walk", "Run"],
-        "gap": 6,
-        "recovery": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "skitter_double_hop",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "Walk",
-        "variation": "DoubleHop",
-        "chance": 35,
         "steps": ["Walk", "Walk"],
         "gap": 6,
         "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "high_leap_combo",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Walk",
+        "variation": "HighLeap",
+        "chance": 40,
+        "steps": ["Walk", "Run"],
+        "gap": 6,
+        "recovery": 45,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "approach_double_hop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Run",
+        "variation": "DoubleHop",
+        "chance": 40,
+        "steps": ["Run", "Run"],
+        "gap": 6,
+        "recovery": 36,
         "recover_as": "Wait"
       }
     }
