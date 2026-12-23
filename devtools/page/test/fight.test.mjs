@@ -1375,24 +1375,41 @@ test("feat: action_root and blackboard params emit v2 ops and show read-only loc
   ]);
 });
 
-test("feat: enemy selector filters 42+ custom enemies by name or ID without losing current selection", async () => {
-  const enemies = Array.from({ length: 45 }, (_, i) => ({
-    enemy: i === 0 ? "Enemy_C_MoblinClub" : "Enemy_C_Custom" + i,
-    base: "Enemy_Base" + i,
-    name: i === 0 ? "Club Moblin" : i === 42 ? "Grow Keese" : "Custom Enemy " + i,
-    has_recipe: i === 0
-  }));
-  const { ctx } = load(ok(view()));
+test("feat: grouped enemy picker filters out non-combat junk, groups variants, and jumps to live enemy", async () => {
+  const enemies = [
+    { enemy: "Enemy_IronKnuckle_White", base: "Enemy_IronKnuckle_White", name: "Iron Knuckle (White)", family: "Iron Knuckle", kind_type: "miniboss", has_recipe: true, in_place: true, non_combat: false },
+    { enemy: "Enemy_IronKnuckle_Silver", base: "Enemy_IronKnuckle_Silver", name: "Iron Knuckle (Silver)", family: "Iron Knuckle", kind_type: "miniboss", has_recipe: false, in_place: true, non_combat: false },
+    { enemy: "Enemy_C_KnuckleWhite", base: "Enemy_IronKnuckle_White", name: "Custom Iron Knuckle (White)", family: "Iron Knuckle", kind_type: "miniboss", has_recipe: true, in_place: false, non_combat: false },
+    { enemy: "Enemy_IronKnuckle_White_Dictionary", base: "Enemy_IronKnuckle_White_Dictionary", name: "Iron Knuckle (White)", family: "Iron Knuckle", kind_type: "miniboss", has_recipe: false, in_place: true, non_combat: true },
+    { enemy: "Enemy_C_MoblinClub", base: "Enemy_Moblin_Club", name: "Club Moblin", family: "Moblin", kind_type: "ordinary", has_recipe: true, in_place: false, non_combat: false }
+  ];
+  const { ctx } = load(ok(view()), null, null, (url, body) => {
+    if (url === "/api/recolor/game" && body && body.op === "nearby") {
+      return { status: 200, body: { actors: [{ name: "Enemy_IronKnuckle_White", key: "ik-1" }] } };
+    }
+    return null;
+  });
   ctx.FT.enemies = enemies;
   await ctx.ftOpen();
-  const search = walk(ctx.FT.ui.bar).find(n => n.className === "ft-search");
-  const sel = walk(ctx.FT.ui.bar).find(n => n.tagName === "SELECT" && n.className === "ft-who");
-  assert.ok(search && sel);
-  assert.equal(sel.children.length, 45);
-  search.value = "grow";
+  const whoBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ft-who-btn");
+  assert.ok(whoBtn);
+  whoBtn.fire("click");
+  const pop = walk(ctx.FT.ui.bar).find(n => n.className === "ft-picker");
+  assert.ok(pop);
+  const listEl = walk(pop).find(n => n.className === "ft-picker-list");
+  const vars = walk(listEl).filter(n => n.className && n.className.includes("ft-var-btn"));
+  assert.deepEqual(vars.map(v => v.dataset.enemy), ["Enemy_IronKnuckle_Silver", "Enemy_IronKnuckle_White", "Enemy_C_KnuckleWhite"]);
+  assert.ok(!vars.some(v => v.dataset.enemy === "Enemy_IronKnuckle_White_Dictionary"));
+  const search = walk(pop).find(n => n.className === "ft-search");
+  search.value = "moblin";
   search.fire("input");
-  assert.deepEqual(sel.children.map(o => o.value), ["Enemy_C_MoblinClub", "Enemy_C_Custom42"]);
-  assert.equal(sel.value, "Enemy_C_MoblinClub");
+  const rows = walk(listEl).filter(n => n.className && n.className.includes("ft-single"));
+  assert.deepEqual(rows.map(r => r.dataset.enemy), ["Enemy_C_MoblinClub"]);
+  const jumpBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ft-live-jump" || n.className === "ft-live-find");
+  assert.ok(jumpBtn);
+  jumpBtn.fire("click");
+  await flush();
+  assert.equal(ctx.FT.enemy, "Enemy_IronKnuckle_White");
 });
 
 test("bug: editing a v2 graph or v2 data file on a format-1 recipe promotes recipe.format to 2 while v1 edits stay format 1", async () => {
@@ -1793,8 +1810,10 @@ test("feat: in-place vanilla enemy labels cleanly and round-trips Normal -> Enha
     { enemy: "Enemy_C_KnuckleWhite", base: "Enemy_IronKnuckle_White", name: "White Iron Knuckle", has_recipe: true, in_place: false }
   ];
   await ctx.ftApplyHash(new URLSearchParams("enemy=Enemy_IronKnuckle_White&level=overview"));
-  const sel = walk(ctx.FT.ui.bar).find(n => n.className === "ft-who");
-  assert.deepEqual(sel.children.map(o => o.textContent), ["White Iron Knuckle (in-place)", "White Iron Knuckle"]);
+  const whoBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ft-who-btn");
+  assert.ok(whoBtn);
+  assert.match(textOf(whoBtn), /White Iron Knuckle/);
+  assert.match(textOf(whoBtn), /Vanilla/);
   assert.match(textOf(ctx.FT.ui.side), /in-place vanilla/);
   assert.doesNotMatch(textOf(ctx.FT.ui.side), /Attack feint/);
   const mode = walk(ctx.FT.ui.bar).find(n => n.className === "ft-mode");

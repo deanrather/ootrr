@@ -25,7 +25,30 @@ pub struct Entry {
     pub enemy: String,
     pub base: String,
     pub name: String,
+    pub family: String,
+    pub kind_type: String,
     pub has_recipe: bool,
+    pub non_combat: bool,
+}
+
+fn kind_type_str(t: ed::KindType) -> &'static str {
+    match t {
+        ed::KindType::Ordinary => "ordinary",
+        ed::KindType::Miniboss => "miniboss",
+        ed::KindType::Boss => "boss",
+        ed::KindType::Mimic => "mimic",
+        ed::KindType::Other => "other",
+    }
+}
+
+fn is_non_combat_actor(id: &str, reason: Option<&str>) -> bool {
+    id.contains("_Dictionary")
+        || id.ends_with("_Haribote")
+        || id.ends_with("_Dummy")
+        || id.ends_with("_EffectLocater")
+        || id.ends_with("_ClimaxOnly")
+        || id.ends_with("_Leaf")
+        || reason.is_some_and(|r| r.contains("not an enemy") || r.contains("out of scope"))
 }
 
 pub struct BaseEntry {
@@ -74,6 +97,10 @@ pub fn bases(game: Option<&P>) -> Vec<BaseEntry> {
         if !id.starts_with("Enemy_") || id.starts_with("Enemy_C_") {
             continue;
         }
+        let reason: Option<&str> = kd.and_then(|d| d.kinds.get(id)).and_then(|k| k.soul_exempt_reason.as_deref());
+        if is_non_combat_actor(id, reason) {
+            continue;
+        }
         let name: String = kd
             .and_then(|d| d.kinds.get(id))
             .map(|k| k.name.clone())
@@ -106,7 +133,13 @@ pub fn all(data: Option<&P>) -> Vec<Entry> {
                 _ => continue,
             };
             let has_recipe: bool = data.is_some_and(|dir| file_of(dir, &k.id).is_file());
-            map.insert(k.id.clone(), Entry { enemy: k.id.clone(), base: base.to_string(), name: k.name.clone(), has_recipe });
+            let family: String = if k.family.is_empty() { k.name.clone() } else { human_base(&k.family) };
+            let kind_type: String = kind_type_str(k.kind_type).to_string();
+            let non_combat: bool = !k.id.starts_with("Enemy_C_") && is_non_combat_actor(&k.id, k.soul_exempt_reason.as_deref());
+            map.insert(
+                k.id.clone(),
+                Entry { enemy: k.id.clone(), base: base.to_string(), name: k.name.clone(), family, kind_type, has_recipe, non_combat },
+            );
         }
     }
     if let Some(dir) = data
@@ -126,8 +159,12 @@ pub fn all(data: Option<&P>) -> Vec<Entry> {
             if let Some(cur) = map.get_mut(&r.enemy) {
                 cur.has_recipe = true;
             } else {
-                let name: String = kd.and_then(|d| d.kinds.get(&r.base)).map(|k| k.name.clone()).unwrap_or_else(|| r.enemy.trim_start_matches("Enemy_C_").to_string());
-                map.insert(r.enemy.clone(), Entry { enemy: r.enemy, base: r.base, name, has_recipe: true });
+                let base_k: Option<&ed::Kind> = kd.and_then(|d| d.kinds.get(&r.base));
+                let name: String = base_k.map(|k| k.name.clone()).unwrap_or_else(|| r.enemy.trim_start_matches("Enemy_C_").to_string());
+                let family: String = base_k.map(|k| if k.family.is_empty() { k.name.clone() } else { human_base(&k.family) }).unwrap_or_else(|| name.clone());
+                let kind_type: String = base_k.map(|k| kind_type_str(k.kind_type)).unwrap_or("ordinary").to_string();
+                let non_combat: bool = !r.enemy.starts_with("Enemy_C_") && is_non_combat_actor(&r.enemy, None);
+                map.insert(r.enemy.clone(), Entry { enemy: r.enemy, base: r.base, name, family, kind_type, has_recipe: true, non_combat });
             }
         }
     }
@@ -156,8 +193,11 @@ pub fn list(game: Option<&P>, data: Option<&P>) -> Json {
                 .with("enemy", Json::Str(e.enemy))
                 .with("base", Json::Str(e.base))
                 .with("name", Json::Str(e.name))
+                .with("family", Json::Str(e.family))
+                .with("kind_type", Json::Str(e.kind_type))
                 .with("has_recipe", Json::Bool(e.has_recipe))
                 .with("in_place", Json::Bool(in_place))
+                .with("non_combat", Json::Bool(e.non_combat))
         })
         .collect();
     let base_rows: Vec<Json> = bases(game)
@@ -477,7 +517,7 @@ pub(crate) mod tests {
                 .any(|c| {
                     c.get("fields")
                         .and_then(Json::as_arr)
-                        .is_some_and(|fs| fs.iter().any(|f| f.get("key").and_then(Json::as_str) == Some("ActionVerbVariation") && f.get("value").and_then(Json::as_str) == Some("Feint")))
+                        .is_some_and(|fs| fs.iter().any(|f| f.get("key").and_then(Json::as_str) == Some("ActionVerbVariation") && f.get("value").and_then(Json::as_str) == Some("FeintShort")))
                 });
             assert_eq!(has_feint_invoke, expected);
         }
@@ -506,7 +546,7 @@ pub(crate) mod tests {
             assert_eq!(feint.is_some(), expected);
             if let Some(f) = feint {
                 let keys: Vec<&str> = f.get("params").and_then(Json::as_arr).unwrap().iter().filter_map(|p| p.get("key").and_then(Json::as_str)).collect();
-                assert_eq!(keys, ["command", "variation", "chance", "at", "hold", "mode"]);
+                assert_eq!(keys, ["command", "variation", "chance", "at", "hold", "hold_long", "mode", "react_as", "react_frames"]);
             }
             let cards: &[Json] = v.get("behavior_cards").and_then(Json::as_arr).unwrap();
             let chain: &Json = cards.iter().find(|c| c.get("id").and_then(Json::as_str) == Some("attack_chain")).unwrap();
@@ -603,10 +643,17 @@ pub(crate) mod tests {
         let bs: Vec<BaseEntry> = bases(Some(&g));
         assert!(bs.len() >= 20, "expected >= 20 vanilla bases, got {}", bs.len());
         assert!(bs.iter().all(|b| b.id.starts_with("Enemy_") && !b.id.starts_with("Enemy_C_")));
+        assert!(bs.iter().all(|b| !b.id.contains("_Dictionary") && !b.id.ends_with("_Haribote")));
         assert!(bs.windows(2).all(|w| w[0].id <= w[1].id));
         assert!(bs.iter().any(|b| b.id == BASE));
         let l: Json = list(Some(&g), None);
         assert!(l.get("bases").and_then(Json::as_arr).is_some_and(|a| a.len() == bs.len()));
+        let rows: &[Json] = l.get("enemies").and_then(Json::as_arr).unwrap();
+        let dict_row: &Json = rows.iter().find(|x| x.get("enemy").and_then(Json::as_str) == Some("Enemy_Amos_Dictionary")).unwrap();
+        assert_eq!(dict_row.get("non_combat"), Some(&Json::Bool(true)));
+        let ik_row: &Json = rows.iter().find(|x| x.get("enemy").and_then(Json::as_str) == Some("Enemy_IronKnuckle_White")).unwrap();
+        assert_eq!(ik_row.get("non_combat"), Some(&Json::Bool(false)));
+        assert_eq!(ik_row.get("family").and_then(Json::as_str), Some("Iron Knuckle"));
     }
 
     #[test]
