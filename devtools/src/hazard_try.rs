@@ -3,7 +3,7 @@ use std::path::{Path as P, PathBuf as PB};
 use std::process::{Command as Cmd, Output, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard as MG, PoisonError};
 use std::thread;
-use std::time::Duration as Dur;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use ootrr_core::difficulty::{self, hazard_data as hd};
 use ootrr_core::error::Res;
@@ -17,15 +17,15 @@ use ootrr_web::error::{Fail, Hr};
 
 use crate::hazards;
 use crate::mat::V3;
-use crate::warp;
 
 const SPINUP: [&str; 3] = ["tools", "game", "spinup.py"];
+const SAVE_MAKER: [&str; 4] = [".claude", "skills", "save-maker", "save_maker.py"];
 const TRY_NAME: &str = "hazard-try";
 const TRY_MOD_ID: &str = "local/hazard-try";
 const TITLE_ID: &str = "0100000000000000";
 const PREVIEW_OFFSET: f64 = 6.0;
 const PREVIEW_LIFT: f64 = 0.5;
-const WARP_WAIT: Dur = Dur::from_secs(120);
+const KEEP_SAVES: usize = 3;
 
 #[derive(Clone, Debug)]
 pub struct BuildResult {
@@ -293,25 +293,105 @@ fn py_cmd(tools: &P, script: &[&str], args: &[&str]) -> Cmd {
     c
 }
 
-fn pick_save(tools: &P, map: &str) -> String {
-    let saves_dir: PB = tools.parent().unwrap_or(tools).join("tmp").join("saves");
-    let fam: &str = warp::family(map);
-    let mut cands: Vec<String> = Vec::new();
-    if map == "SpiritTemple" {
-        cands.push("spot-made-eh-spirit-r0".to_string());
-        cands.push("spot-er-spirit".to_string());
+fn hazard_target(h: &hd::Hazard) -> V3 {
+    match &h.kind {
+        hd::HazardKind::GiantFireball { start, .. } => [f64::from(start[0]), f64::from(start[1]), f64::from(start[2])],
+        hd::HazardKind::SlidingSpike { start, end, .. } => [
+            (f64::from(start[0]) + f64::from(end[0])) * 0.5,
+            (f64::from(start[1]) + f64::from(end[1])) * 0.5,
+            (f64::from(start[2]) + f64::from(end[2])) * 0.5,
+        ],
+        hd::HazardKind::OrbitSpike { center, .. } => [f64::from(center[0]), f64::from(center[1]), f64::from(center[2])],
+        hd::HazardKind::FlameWall { pos, .. } => [f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2])],
+        hd::HazardKind::SpinningBlade { pos, .. } => [f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2])],
+        hd::HazardKind::FireballStorm { area, .. } => [f64::from(area[0]), f64::from(area[1]), f64::from(area[2])],
+        hd::HazardKind::RoamingVolvagia { center, .. } => [f64::from(center[0]), f64::from(center[1]), f64::from(center[2])],
+        hd::HazardKind::FloorSpikes { pos, .. } => [f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2])],
     }
-    cands.push(format!("spot-{map}"));
-    cands.push(format!("spot-{fam}"));
-    cands.push("spot-hf-center".to_string());
-    cands.push("spot-temple-adult".to_string());
-    cands.push("arsenal".to_string());
-    for cand in cands {
-        if saves_dir.join(&cand).is_dir() {
-            return cand;
+}
+
+pub fn preview_yaw(h: &hd::Hazard, spot: V3) -> f64 {
+    let tgt: V3 = hazard_target(h);
+    let dx: f64 = tgt[0] - spot[0];
+    let dz: f64 = tgt[2] - spot[2];
+    if dx.hypot(dz) > 1e-4 { dx.atan2(dz).to_degrees() } else { 0.0 }
+}
+
+pub fn age_for_map(map: &str) -> &'static str {
+    if map.ends_with("_Child")
+        || matches!(
+            map,
+            "InsideTheDekuTree" | "DodongosCavern" | "InsideJabuJabusBelly" | "BottomOfTheWell"
+        )
+    {
+        "child"
+    } else {
+        "adult"
+    }
+}
+
+pub fn recipe_json(map: &str, age: &str, pos: V3, yaw: f64) -> String {
+    let r = |v: f64| -> f64 {
+        let q: f64 = (v * 1000.0).round() / 1000.0;
+        if q == 0.0 { 0.0 } else { q }
+    };
+    let worn: &str = if age == "adult" {
+        ",\n  \"worn\": {\"weapon\": \"Weapon_Sword_Master\"}"
+    } else {
+        ""
+    };
+    format!(
+        "{{\n  \"recipe_version\": 1,\n  \"name\": \"{TRY_NAME}\",\n  \"note\": \"DevTools hazard preview save on {map} ({age}).\",\n  \"base\": \"arsenal\",\n  \"forget_keys\": \"all\",\n  \"age\": \"{age}\",\n  \"map\": \"{map}\",\n  \"pos\": [{}, {}, {}],\n  \"yaw\": {},\n  \"measured\": \"DevTools hazard preview ({map})\",\n  \"hearts\": 20,\n  \"max_hearts\": 20,\n  \"rupees\": 99{worn}\n}}\n",
+        r(pos[0]),
+        r(pos[1]),
+        r(pos[2]),
+        r(yaw)
+    )
+}
+
+fn prune_old_saves(work: &P, keep: usize) {
+    let Ok(rd) = fs::read_dir(work) else {
+        return;
+    };
+    let mut dirs: Vec<(SystemTime, String, PB)> = Vec::new();
+    for entry in rd.flatten() {
+        let p: PB = entry.path();
+        if !p.is_dir() {
+            continue;
         }
+        let name: String = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("save-") {
+            continue;
+        }
+        let mt: SystemTime = entry.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH);
+        dirs.push((mt, name, p));
     }
-    "arsenal".to_string()
+    dirs.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    for (_, _, p) in dirs.into_iter().skip(keep) {
+        let _ = fs::remove_dir_all(&p);
+    }
+}
+
+fn bake_save(tools: &P, work: &P, map: &str, spot: V3, yaw: f64) -> Result<PB, String> {
+    fs::create_dir_all(work).map_err(|e| format!("create save work dir: {e}"))?;
+    let stamp: u128 = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let age: &str = age_for_map(map);
+    let recipe_path: PB = work.join("recipe.json");
+    let save_dir: PB = work.join(format!("save-{stamp}"));
+    fs::write(&recipe_path, recipe_json(map, age, spot, yaw)).map_err(|e| format!("write recipe.json: {e}"))?;
+    let recipe_s: String = recipe_path.to_string_lossy().into_owned();
+    let save_s: String = save_dir.to_string_lossy().into_owned();
+    let o: Output = py_cmd(tools, &SAVE_MAKER, &["make", &recipe_s, "--out", &save_s])
+        .output()
+        .map_err(|e| format!("failed to spawn save_maker.py: {e}"))?;
+    if !o.status.success() {
+        let stderr: String = String::from_utf8_lossy(&o.stderr).into_owned();
+        let stdout: String = String::from_utf8_lossy(&o.stdout).into_owned();
+        let detail: &str = last_non_empty(&stderr).or_else(|| last_non_empty(&stdout)).unwrap_or("save_maker.py exited with an error");
+        return Err(format!("save_maker.py ({}): {detail}", o.status));
+    }
+    prune_old_saves(work, KEEP_SAVES);
+    Ok(save_dir)
 }
 
 pub fn prepare_and_build(
@@ -339,9 +419,9 @@ fn last_non_empty(text: &str) -> Option<&str> {
     text.lines().rev().map(str::trim).find(|l| !l.is_empty())
 }
 
-fn run_spinup(tools: &P, mod_dir: &P, map: &str) -> Result<String, String> {
-    let save: String = pick_save(tools, map);
+fn run_spinup(tools: &P, mod_dir: &P, save_dir: &P) -> Result<String, String> {
     let mod_str: String = mod_dir.to_string_lossy().into_owned();
+    let save_str: String = save_dir.to_string_lossy().into_owned();
     let over: Option<String> = std::env::var("OOTRR_OVER_BUDGET").ok().filter(|s| !s.trim().is_empty());
     let mut args: Vec<&str> = vec![
         "--name",
@@ -351,7 +431,7 @@ fn run_spinup(tools: &P, mod_dir: &P, map: &str) -> Result<String, String> {
         "--mod",
         &mod_str,
         "--save",
-        &save,
+        &save_str,
         "--why-not-spot",
         "DevTools hazard preview",
         "--task",
@@ -377,56 +457,35 @@ fn run_spinup(tools: &P, mod_dir: &P, map: &str) -> Result<String, String> {
         .ok_or_else(|| "spinup.py succeeded without returning a run directory".to_string())
 }
 
-fn run_warp_cmd(tools: &P, run_dir: &str, map: &str, spot: V3) -> Result<(), String> {
-    let argv: Vec<String> = warp::warp_command(crate::editor_live::python_bin(), tools, run_dir, map, spot);
-    let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-    let keep: Arc<Mutex<Vec<String>>> = Arc::clone(&lines);
-    let code: Option<i32> = warp::run(
-        &argv,
-        WARP_WAIT,
-        Arc::new(move |l: &str| {
-            keep.lock().unwrap_or_else(PoisonError::into_inner).push(l.to_string());
-        }),
-    )
-    .map_err(|e| format!("warp failed: {e}"))?;
-    match code {
-        Some(0) => Ok(()),
-        Some(n) => {
-            let captured: Vec<String> = lines.lock().unwrap_or_else(PoisonError::into_inner).clone();
-            let detail: &str = captured.iter().rev().map(|s| s.trim()).find(|l| !l.is_empty()).unwrap_or("warp exited with an error");
-            Err(format!("warp exited with code {n}: {detail}"))
-        }
-        None => Err("warp timed out".to_string()),
-    }
-}
-
-pub fn run_launch<S, W>(tracker: &Tracker, seq: u64, map: &str, spot: V3, spinup: S, run_warp: W)
+pub fn run_launch<B, S>(tracker: &Tracker, seq: u64, map: &str, spot: V3, bake: B, spinup: S)
 where
-    S: FnOnce() -> Result<String, String>,
-    W: FnOnce(&str) -> Result<(), String>,
+    B: FnOnce() -> Result<PB, String>,
+    S: FnOnce(&P) -> Result<String, String>,
 {
-    let run_dir: String = match spinup() {
+    tracker.set_starting(seq, &format!("Baking direct save on {map}..."));
+    let save_dir: PB = match bake() {
         Ok(dir) => dir,
         Err(reason) => {
             tracker.finish_failed(seq, &reason);
             return;
         }
     };
-    match run_warp(&run_dir) {
-        Ok(()) => tracker.finish_ready(seq, &format!("Longshot is ready at {map} [{:.2}, {:.2}, {:.2}].", spot[0], spot[1], spot[2])),
+    tracker.set_starting(seq, &format!("Launching Longshot directly at {map} [{:.2}, {:.2}, {:.2}]...", spot[0], spot[1], spot[2]));
+    match spinup(&save_dir) {
+        Ok(_) => tracker.finish_ready(seq, &format!("Longshot is ready at {map} [{:.2}, {:.2}, {:.2}].", spot[0], spot[1], spot[2])),
         Err(reason) => tracker.finish_failed(seq, &reason),
     }
 }
 
-pub fn launch_async(tracker: Tracker, seq: u64, tools: PB, mod_dir: PB, map: String, spot: V3) {
+pub fn launch_async(tracker: Tracker, seq: u64, tools: PB, out_root: PB, mod_dir: PB, map: String, spot: V3, yaw: f64) {
     thread::spawn(move || {
         run_launch(
             &tracker,
             seq,
             &map,
             spot,
-            || run_spinup(&tools, &mod_dir, &map),
-            |run_dir| run_warp_cmd(&tools, run_dir, &map, spot),
+            || bake_save(&tools, &out_root, &map, spot, yaw),
+            |save_dir| run_spinup(&tools, &mod_dir, save_dir),
         );
     });
 }
@@ -522,6 +581,53 @@ mod tests {
     }
 
     #[test]
+    fn preview_yaw_faces_back_toward_hazard_and_recipe_uses_direct_spot() {
+        let fw: hd::Hazard = hd::Hazard {
+            id: "fw0".to_string(),
+            maps: vec!["SpiritTemple".to_string()],
+            dir: None,
+            room: Some(0),
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            kind: hd::HazardKind::FlameWall { pos: [0.0, 100.0, 0.0], yaw: 0.0, fake: false },
+        };
+        let fw_spot: V3 = preview_spot(&fw);
+        assert!((preview_yaw(&fw, fw_spot).abs() - 180.0).abs() < 1e-5);
+
+        let sp: hd::Hazard = hd::Hazard {
+            id: "sp90".to_string(),
+            maps: vec!["ShadowTemple".to_string()],
+            dir: None,
+            room: Some(0),
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            kind: hd::HazardKind::FloorSpikes { pos: [0.0, 10.0, 0.0], yaw: std::f32::consts::FRAC_PI_2, scale: 1.0 },
+        };
+        let sp_spot: V3 = preview_spot(&sp);
+        assert!((preview_yaw(&sp, sp_spot) + 90.0).abs() < 1e-5);
+
+        assert_eq!(age_for_map("HyruleField_Child"), "child");
+        assert_eq!(age_for_map("InsideTheDekuTree"), "child");
+        assert_eq!(age_for_map("SpiritTemple"), "adult");
+        assert_eq!(age_for_map("HyruleField_Adult"), "adult");
+
+        let adult_txt: String = recipe_json("SpiritTemple", "adult", [1.25, 100.5, 6.0], 180.0);
+        let aj: Json = jn::parse(&adult_txt).unwrap();
+        assert_eq!(aj.get("base").and_then(Json::as_str), Some("arsenal"));
+        assert_eq!(aj.get("age").and_then(Json::as_str), Some("adult"));
+        assert_eq!(aj.get("map").and_then(Json::as_str), Some("SpiritTemple"));
+        assert_eq!(aj.get("yaw").and_then(Json::as_f64), Some(180.0));
+        assert_eq!(aj.get("worn").and_then(|w| w.get("weapon")).and_then(Json::as_str), Some("Weapon_Sword_Master"));
+
+        let child_txt: String = recipe_json("HyruleField_Child", "child", [0.0, 10.0, 5.0], 0.0);
+        let cj: Json = jn::parse(&child_txt).unwrap();
+        assert_eq!(cj.get("age").and_then(Json::as_str), Some("child"));
+        assert!(cj.get("worn").is_none());
+    }
+
+    #[test]
     fn tracker_transitions_through_starting_ready_and_failed_on_errors() {
         let tracker: Tracker = Tracker::new();
         assert_eq!(tracker.status_json().get("state").and_then(Json::as_str), Some("idle"));
@@ -529,22 +635,22 @@ mod tests {
         let seq1: u64 = tracker.begin("SpiritTemple", Some("h1"), "Launching...");
         assert_eq!(tracker.status_json().get("state").and_then(Json::as_str), Some("starting"));
 
-        run_launch(&tracker, seq1, "SpiritTemple", [1.0, 2.0, 3.0], || Ok("run1".to_string()), |_| Ok(()));
+        run_launch(&tracker, seq1, "SpiritTemple", [1.0, 2.0, 3.0], || Ok(PB::from("save-1")), |_| Ok("run1".to_string()));
         let ready: Json = tracker.status_json();
         assert_eq!(ready.get("state").and_then(Json::as_str), Some("ready"));
         assert!(ready.get("text").and_then(Json::as_str).unwrap().contains("SpiritTemple"));
 
         let seq2: u64 = tracker.begin("SpiritTemple", Some("h1"), "Launching...");
-        run_launch(&tracker, seq2, "SpiritTemple", [1.0, 2.0, 3.0], || Err("over budget".to_string()), |_| Ok(()));
+        run_launch(&tracker, seq2, "SpiritTemple", [1.0, 2.0, 3.0], || Err("save_maker failed".to_string()), |_| Ok("run2".to_string()));
+        let fail_bake: Json = tracker.status_json();
+        assert_eq!(fail_bake.get("state").and_then(Json::as_str), Some("failed"));
+        assert_eq!(fail_bake.get("text").and_then(Json::as_str), Some("failed: save_maker failed"));
+
+        let seq3: u64 = tracker.begin("SpiritTemple", Some("h1"), "Launching...");
+        run_launch(&tracker, seq3, "SpiritTemple", [1.0, 2.0, 3.0], || Ok(PB::from("save-3")), |_| Err("over budget".to_string()));
         let fail_spin: Json = tracker.status_json();
         assert_eq!(fail_spin.get("state").and_then(Json::as_str), Some("failed"));
         assert_eq!(fail_spin.get("text").and_then(Json::as_str), Some("failed: over budget"));
-
-        let seq3: u64 = tracker.begin("SpiritTemple", Some("h1"), "Launching...");
-        run_launch(&tracker, seq3, "SpiritTemple", [1.0, 2.0, 3.0], || Ok("run3".to_string()), |_| Err("warp timed out".to_string()));
-        let fail_warp: Json = tracker.status_json();
-        assert_eq!(fail_warp.get("state").and_then(Json::as_str), Some("failed"));
-        assert_eq!(fail_warp.get("text").and_then(Json::as_str), Some("failed: warp timed out"));
 
         tracker.finish_ready(seq1, "stale");
         assert_eq!(tracker.status_json().get("state").and_then(Json::as_str), Some("failed"));

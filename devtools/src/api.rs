@@ -860,6 +860,7 @@ impl Api {
             Some(tools.to_path_buf())
         };
         let spot: V3 = selected.as_ref().map(crate::hazard_try::preview_spot).unwrap_or([0.0; 3]);
+        let yaw: f64 = selected.as_ref().map(|h| crate::hazard_try::preview_yaw(h, spot)).unwrap_or(0.0);
         let out_root: PB = std::env::temp_dir().join("ootrr-devtools-hazard-try");
         let sel_id_str: Option<&str> = selected.as_ref().map(|h| h.id.as_str());
         let seq: u64 = self.hazard_try.begin(map, sel_id_str, &format!("Building hazard preview mod for {map}..."));
@@ -875,13 +876,13 @@ impl Api {
         let launched: bool = tools_for_launch.is_some();
         let sel_id: Json = sel_id_str.map(Json::from).unwrap_or(Json::Null);
         let msg: String = if launched {
-            format!("Built hazard preview mod ({} hazards) and launching Longshot at {map} [{:.2}, {:.2}, {:.2}].", built.staged_ids.len(), spot[0], spot[1], spot[2])
+            format!("Built hazard preview mod ({} hazards) and launching Longshot directly at {map} [{:.2}, {:.2}, {:.2}].", built.staged_ids.len(), spot[0], spot[1], spot[2])
         } else {
             format!("Built hazard preview mod ({} hazards) for {map}.", built.staged_ids.len())
         };
         if let Some(tools) = tools_for_launch {
             self.hazard_try.set_starting(seq, &msg);
-            crate::hazard_try::launch_async(self.hazard_try.clone(), seq, tools, built.mod_dir.clone(), map.to_string(), spot);
+            crate::hazard_try::launch_async(self.hazard_try.clone(), seq, tools, out_root, built.mod_dir.clone(), map.to_string(), spot, yaw);
         } else {
             self.hazard_try.finish_ready(seq, &msg);
         }
