@@ -201,7 +201,7 @@ pub fn holds(d: &Data, k: &Kind, p: &Placement) -> bool {
         return own || open_for(k, p);
     }
     if k.anchors.contains(&ed::Anchor::Floor) && wall_spot(d, p) {
-        return open_for(k, p);
+        return open_for(k, p) || p.alt_spot.as_ref().is_some_and(|a| a.spot.offers.iter().any(|o| o.anchor == ed::Anchor::Floor));
     }
     true
 }
@@ -1553,7 +1553,13 @@ mod tests {
         let stal: &Kind = d.kind("Enemy_Stalfos").unwrap();
         let keese: &Kind = d.kind("Enemy_Keese").unwrap();
         let skwall: &Kind = d.kind("Enemy_Skullwalltula").unwrap();
-        let (gi, gp): (usize, &Placement) = present(d).find(|(_, p)| p.id == "6cb11fd96af0346f").unwrap();
+        let (gi, gp): (usize, &Placement) = present(d)
+            .find(|(_, p)| {
+                p.kind == "Enemy_Skullwalltula"
+                    && p.alt_spot.is_none()
+                    && !p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && o.anchor == ed::Anchor::Floor)
+            })
+            .unwrap();
         assert_eq!(gp.kind, "Enemy_Skullwalltula");
         assert!(!holds(d, stal, gp));
         assert!(f.at[gi].iter().all(|k| !k.anchors.contains(&ed::Anchor::Floor) || cl(k)), "{:?}", f.at[gi].iter().map(|k| &k.id).collect::<Vec<_>>());
@@ -1563,13 +1569,14 @@ mod tests {
         let (mut wall_places, mut open_floor_wall): (usize, usize) = (0, 0);
         for (i, p) in present(d).filter(|(_, p)| p.can_be_swapped && d.kind(&p.kind).is_some_and(|k| cl(k) && k.anchors.contains(&ed::Anchor::Wall))) {
             wall_places += 1;
-            let has_open: bool = p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && o.anchor == ed::Anchor::Floor);
+            let has_alt_floor: bool = p.alt_spot.as_ref().is_some_and(|a| a.spot.offers.iter().any(|o| o.anchor == ed::Anchor::Floor));
+            let has_open: bool = has_alt_floor || p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && o.anchor == ed::Anchor::Floor);
             if has_open {
                 open_floor_wall += 1;
             }
             for k in &floor_kinds {
                 let ok: bool = holds(d, k, p);
-                let want: bool = p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor));
+                let want: bool = has_alt_floor || p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor));
                 assert_eq!(ok, want, "{} -> {}", p.id, k.id);
                 if !want {
                     assert!(!f.at[i].iter().any(|x| x.id == k.id), "{} should not fit {}", p.id, k.id);
@@ -1583,7 +1590,7 @@ mod tests {
                 let plan: Plan = planned(&format!("wall-{s}"), *mix, d, &f, &[]).unwrap();
                 for pk in &plan.picks {
                     let pl: &Placement = d.placement(&pk.id).unwrap();
-                    if pl.map == "DesertColossus" && d.kind(&pk.from).is_some_and(|k| cl(k) && k.anchors.contains(&ed::Anchor::Wall)) {
+                    if pl.map == "DesertColossus" && pl.alt_spot.is_none() && d.kind(&pk.from).is_some_and(|k| cl(k) && k.anchors.contains(&ed::Anchor::Wall)) {
                         let to: &Kind = d.kind(&pk.to).unwrap();
                         assert!(!to.anchors.contains(&ed::Anchor::Floor) || cl(to), "{mix:?} {} -> {}", pk.id, pk.to);
                     }
@@ -1721,12 +1728,14 @@ mod tests {
             assert!(s.offers.iter().all(|o| o.anchor == ed::Anchor::Air), "{} has non-air offer", p.id);
             assert!(s.nearest_open.is_none(), "{} has nearest_open", p.id);
             if p.can_be_swapped {
-                ids.insert(p.id.as_str());
                 assert!(!f.at[i].is_empty(), "{} has no fitting kinds", p.id);
-                assert!(f.at[i].iter().all(|k| k.anchors.contains(&ed::Anchor::Air)), "{} fits non-air kind", p.id);
+                if p.alt_spot.is_none() {
+                    ids.insert(p.id.as_str());
+                    assert!(f.at[i].iter().all(|k| k.anchors.contains(&ed::Anchor::Air)), "{} fits non-air kind", p.id);
+                }
             }
         }
-        assert_eq!(ids.len(), 32, "expected 32 swappable lava red bubble spots");
+        assert_eq!(ids.len(), 28, "expected 28 swappable lava red bubble spots without alt_spot");
         let mut drawn: usize = 0;
         for mix in DRAWN {
             for s in 0..10 {
@@ -2209,5 +2218,15 @@ mod tests {
             .filter(|a| !always_ids.contains(a.id.as_str()) && d.placement(&a.id).is_none_or(|p| p.can_be_swapped) && d.kind(&a.kind).is_none_or(|k| k.soul.as_deref() != Some("Gohma_Larvae")))
             .collect();
         assert!(leaked.is_empty(), "filtered 10x extras leaked non-Gohma kinds: {:?}", leaked.iter().take(5).map(|a| (&a.id, &a.kind)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn feat_wall_spot_with_floor_alt_spot_holds_floor_enemies() {
+        let d: &Data = data();
+        let p: &Placement = d.placement("3772b833758e44e3").unwrap();
+        let k: &Kind = d.kind("Enemy_Gohma_Larva").unwrap();
+        assert!(wall_spot(d, p));
+        assert!(p.alt_spot.is_some());
+        assert!(holds(d, k, p));
     }
 }
