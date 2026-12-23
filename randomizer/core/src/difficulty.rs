@@ -45,6 +45,7 @@ pub mod size_data;
 pub mod size_clone;
 pub mod size_place;
 pub mod size_shapes;
+pub mod size_spawn;
 pub mod target;
 pub mod timers;
 pub mod wake;

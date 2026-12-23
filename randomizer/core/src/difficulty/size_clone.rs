@@ -1073,7 +1073,7 @@ mod tests {
         let kinds: J = js::parse(KINDS).unwrap();
         let placeable: Vec<String> = kinds.as_obj().unwrap().iter().filter(|(_, v)| ["can_be_randomly_placed", "can_be_hand_placed"].iter().any(|f| v.get(f).and_then(J::as_bool) == Some(true))).map(|(k, _)| k.clone()).collect();
         let all: Vec<String> = t.kinds.keys().cloned().collect();
-        assert_eq!(all.len(), 79);
+        assert_eq!(all.len(), 79 + 7);
         for k in &placeable {
             assert!(all.contains(k), "{k} is placeable but has no size row");
         }
