@@ -1,5 +1,7 @@
+use std::collections::BTreeSet as BS;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
+use std::process::Output;
 use std::sync::{Arc, Mutex, MutexGuard as MG, PoisonError};
 use std::thread;
 
@@ -21,14 +23,31 @@ const TRY_NAME: &str = "hazard-try";
 const TRY_MOD_ID: &str = "local/hazard-try";
 const TITLE_ID: &str = "0100000000000000";
 const PREVIEW_OFFSET: f64 = 6.0;
+const BLADE_SWEEP_RADIUS: f64 = 10.0;
+const BLADE_PREVIEW_OFFSET: f64 = BLADE_SWEEP_RADIUS + 2.0;
 const PREVIEW_LIFT: f64 = 0.5;
 const KEEP_SAVES: usize = 3;
+const BANC_HEADROOM: u32 = 512 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct BuildResult {
     pub mod_dir: PB,
     pub files_written: usize,
     pub staged_ids: Vec<String>,
+    pub staged_paths: BS<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct LiveSession {
+    pub mod_dir: PB,
+    pub map: String,
+    pub staged_paths: BS<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct PrepareOutcome {
+    pub built: BuildResult,
+    pub synced_run: Option<PB>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +75,7 @@ struct Kept {
     map: String,
     selected_id: Option<String>,
     seq: u64,
+    live: Option<LiveSession>,
 }
 
 struct Inner {
@@ -80,6 +100,7 @@ impl Tracker {
             map: String::new(),
             selected_id: None,
             seq: 0,
+            live: None,
         };
         Tracker(Arc::new(Inner {
             kept: Mutex::new(kept),
@@ -98,12 +119,35 @@ impl Tracker {
     pub fn status_json(&self) -> Json {
         let k: MG<'_, Kept> = self.kept();
         let sel: Json = k.selected_id.as_deref().map(Json::from).unwrap_or(Json::Null);
+        let live_map: Json = if k.state != TryState::Failed {
+            k.live.as_ref().map(|l| Json::from(l.map.as_str())).unwrap_or(Json::Null)
+        } else {
+            Json::Null
+        };
         Json::obj()
             .with("state", k.state.name().into())
             .with("text", k.text.as_str().into())
             .with("map", k.map.as_str().into())
+            .with("live_map", live_map)
             .with("selected_id", sel)
             .with("seq", Json::Int(k.seq as i64))
+    }
+
+    pub fn live_session(&self) -> Option<LiveSession> {
+        let k: MG<'_, Kept> = self.kept();
+        k.live.clone()
+    }
+
+    pub fn set_live(&self, seq: u64, session: LiveSession) {
+        let mut k: MG<'_, Kept> = self.kept();
+        if k.seq == seq {
+            k.live = Some(session);
+        }
+    }
+
+    pub fn clear_live(&self) {
+        let mut k: MG<'_, Kept> = self.kept();
+        k.live = None;
     }
 
     pub fn begin(&self, map: &str, selected_id: Option<&str>, text: &str) -> u64 {
@@ -137,6 +181,7 @@ impl Tracker {
         if k.seq == seq {
             k.state = TryState::Failed;
             k.text = format!("failed: {reason}");
+            k.live = None;
         }
     }
 }
@@ -169,7 +214,7 @@ pub fn preview_spot(h: &hd::Hazard) -> V3 {
             [f64::from(pos[0]) + y.sin() * PREVIEW_OFFSET, f64::from(pos[1]) + PREVIEW_LIFT, f64::from(pos[2]) + y.cos() * PREVIEW_OFFSET]
         }
         hd::HazardKind::SpinningBlade { pos, .. } => {
-            [f64::from(pos[0]), f64::from(pos[1]) + PREVIEW_LIFT, f64::from(pos[2]) + PREVIEW_OFFSET]
+            [f64::from(pos[0]), f64::from(pos[1]) + PREVIEW_LIFT, f64::from(pos[2]) + BLADE_PREVIEW_OFFSET]
         }
         hd::HazardKind::FireballStorm { area, size, .. } => {
             let off: f64 = f64::from(size[2].abs()) * 0.5 + PREVIEW_OFFSET;
@@ -185,6 +230,41 @@ pub fn preview_spot(h: &hd::Hazard) -> V3 {
             [f64::from(pos[0]) + y.sin() * off, f64::from(pos[1]) + PREVIEW_LIFT, f64::from(pos[2]) + y.cos() * off]
         }
     }
+}
+
+fn collect_romfs_paths_rec(root: &P, dir: &P, out: &mut BS<String>) {
+    let Ok(rd) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in rd.flatten() {
+        let p: PB = entry.path();
+        if p.is_dir() {
+            collect_romfs_paths_rec(root, &p, out);
+        } else if p.is_file()
+            && let Ok(rel) = p.strip_prefix(root)
+        {
+            let s: String = rel.to_string_lossy().replace('\\', "/");
+            if !s.is_empty() {
+                out.insert(s);
+            }
+        }
+    }
+}
+
+pub fn collect_romfs_paths(romfs_dir: &P) -> BS<String> {
+    let mut out: BS<String> = BS::new();
+    collect_romfs_paths_rec(romfs_dir, romfs_dir, &mut out);
+    out
+}
+
+pub fn can_hot_sync(live: Option<&LiveSession>, run_dir: Option<&P>, map: &str, needed_paths: &BS<String>) -> bool {
+    let Some(sess) = live else {
+        return false;
+    };
+    if run_dir.is_none() || sess.map != map || needed_paths.is_empty() {
+        return false;
+    }
+    needed_paths.is_subset(&sess.staged_paths)
 }
 
 pub fn build_try_mod(game: &P, out_root: &P, hazards_list: &[hd::Hazard]) -> Res<BuildResult> {
@@ -209,6 +289,13 @@ pub fn build_try_mod(game: &P, out_root: &P, hazards_list: &[hd::Hazard]) -> Res
         files_written += 1;
         if let Some(t) = rst.as_mut() {
             staging::grow_out(&mut rf, t, o)?;
+            if o.path.starts_with("Banc/")
+                && o.path.ends_with(".bcett.byml.zs")
+                && let Some(cur) = t.get(&o.path)
+            {
+                let padded: u32 = cur.saturating_add(BANC_HEADROOM);
+                t.set_size(&o.path, padded)?;
+            }
         }
     }
     let (extra, _): (usize, Vec<String>) = difficulty::write_hazard_packs(&mut rf, &pk, &mut rst, &sel)?;
@@ -220,7 +307,8 @@ pub fn build_try_mod(game: &P, out_root: &P, hazards_list: &[hd::Hazard]) -> Res
     fs::write(pk.root.join("mod.toml"), format!("id = \"{TRY_MOD_ID}\"\nname = \"{TRY_NAME}\"\n"))?;
     fs::write(pk.root.join("preset.json"), "{\"skip_intro\":true,\"skip_cutscenes\":\"all\",\"faster_chests\":true}\n")?;
     let staged_ids: Vec<String> = hazards_list.iter().map(|h| h.id.clone()).collect();
-    Ok(BuildResult { mod_dir: pk.root, files_written, staged_ids })
+    let staged_paths: BS<String> = collect_romfs_paths(&pk.root.join("romfs"));
+    Ok(BuildResult { mod_dir: pk.root, files_written, staged_ids, staged_paths })
 }
 
 pub fn resolve_hazards(file_path: Option<&P>, map: &str, req: &Json) -> Hr<(Vec<hd::Hazard>, Option<hd::Hazard>)> {
@@ -348,25 +436,159 @@ fn bake_save(tools: &P, map: &str, spot: V3, yaw: f64) -> Result<PB, String> {
     tl::bake_save(&ws, &work, TRY_NAME, &note, &measured, map, age, spot, yaw, KEEP_SAVES)
 }
 
+fn copy_staged_in_place(src_mod: &P, dst_mod: &P, rel_paths: &BS<String>) -> Res<()> {
+    let src_romfs: PB = src_mod.join("romfs");
+    let dst_romfs: PB = dst_mod.join("romfs");
+    for rel in rel_paths {
+        let src: PB = src_romfs.join(rel);
+        let dst: PB = dst_romfs.join(rel);
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let bytes: Vec<u8> = fs::read(&src)?;
+        fs::write(&dst, bytes)?;
+    }
+    Ok(())
+}
+
 pub fn prepare_and_build(
     tracker: &Tracker,
     seq: u64,
-    stop_tools: Option<&P>,
+    tools_for_launch: Option<&P>,
+    map: &str,
     game: &P,
     out_root: &P,
     hazards_list: &[hd::Hazard],
-) -> Res<BuildResult> {
+) -> Res<PrepareOutcome> {
     let _guard: MG<'_, ()> = tracker.lock_build();
-    if let Some(tools) = stop_tools {
-        tl::stop_instance(&workspace_from_tools(tools), TRY_NAME);
+    if let Some(tools) = tools_for_launch {
+        let ws: PB = workspace_from_tools(tools);
+        let work: PB = save_work_dir(tools);
+        let live_run: Option<PB> = tl::find_live_run(&ws, &work, TRY_NAME);
+        let live_sess: Option<LiveSession> = tracker.live_session();
+        if let (Some(run_dir), Some(sess)) = (&live_run, &live_sess)
+            && sess.map == map
+            && sess.mod_dir.join("romfs").is_dir()
+        {
+            let stage_root: PB = out_root.join("_stage");
+            let staged_res: Res<BuildResult> = build_try_mod(game, &stage_root, hazards_list);
+            match staged_res {
+                Ok(staged) => {
+                    if can_hot_sync(Some(sess), Some(run_dir.as_path()), map, &staged.staged_paths) {
+                        let copy_res: Res<()> = copy_staged_in_place(&staged.mod_dir, &sess.mod_dir, &staged.staged_paths);
+                        let _ = fs::remove_dir_all(&stage_root);
+                        match copy_res {
+                            Ok(()) => {
+                                let built: BuildResult = BuildResult {
+                                    mod_dir: sess.mod_dir.clone(),
+                                    files_written: staged.files_written,
+                                    staged_ids: staged.staged_ids,
+                                    staged_paths: staged.staged_paths,
+                                };
+                                return Ok(PrepareOutcome { built, synced_run: Some(run_dir.clone()) });
+                            }
+                            Err(e) => {
+                                tracker.finish_failed(seq, &e.to_string());
+                                return Err(e);
+                            }
+                        }
+                    }
+                    let _ = fs::remove_dir_all(&stage_root);
+                }
+                Err(e) => {
+                    let _ = fs::remove_dir_all(&stage_root);
+                    tracker.finish_failed(seq, &e.to_string());
+                    return Err(e);
+                }
+            }
+        }
+        tl::stop_instance(&ws, TRY_NAME);
+        tracker.clear_live();
     }
     match build_try_mod(game, out_root, hazards_list) {
-        Ok(res) => Ok(res),
+        Ok(res) => {
+            if tools_for_launch.is_some() {
+                tracker.set_live(
+                    seq,
+                    LiveSession {
+                        mod_dir: res.mod_dir.clone(),
+                        map: map.to_string(),
+                        staged_paths: res.staged_paths.clone(),
+                    },
+                );
+            }
+            Ok(PrepareOutcome { built: res, synced_run: None })
+        }
         Err(e) => {
             tracker.finish_failed(seq, &e.to_string());
             Err(e)
         }
     }
+}
+
+fn run_ls4ctl_reload(tools: &P, run_dir: &P) -> Result<(), String> {
+    let ws: PB = workspace_from_tools(tools);
+    let ctl: PB = ws.join("modkit").join("tools").join("game").join("ls4ctl.py");
+    let ctl_s: String = ctl.to_string_lossy().to_string();
+    let run_s: String = run_dir.to_string_lossy().to_string();
+    let out: Output = tl::run_cmd("python", &["-I", &ctl_s, "--run", &run_s, "reload"], &ws)?;
+    if !out.status.success() {
+        let err: String = String::from_utf8_lossy(&out.stderr).to_string();
+        let std_out: String = String::from_utf8_lossy(&out.stdout).to_string();
+        return Err(format!("ls4ctl reload failed: {}", tl::summarize_err(&err, &std_out)));
+    }
+    Ok(())
+}
+
+fn run_ls4ctl_warp(tools: &P, run_dir: &P, spot: V3) -> Result<(), String> {
+    let ws: PB = workspace_from_tools(tools);
+    let ctl: PB = ws.join("modkit").join("tools").join("game").join("ls4ctl.py");
+    let ctl_s: String = ctl.to_string_lossy().to_string();
+    let run_s: String = run_dir.to_string_lossy().to_string();
+    let xs: String = format!("{:.3}", spot[0]);
+    let ys: String = format!("{:.3}", spot[1]);
+    let zs: String = format!("{:.3}", spot[2]);
+    let out: Output = tl::run_cmd("python", &["-I", &ctl_s, "--run", &run_s, "warp", &xs, &ys, &zs], &ws)?;
+    if !out.status.success() {
+        let err: String = String::from_utf8_lossy(&out.stderr).to_string();
+        let std_out: String = String::from_utf8_lossy(&out.stdout).to_string();
+        return Err(format!("ls4ctl warp failed: {}", tl::summarize_err(&err, &std_out)));
+    }
+    Ok(())
+}
+
+pub fn run_sync<R, W>(tracker: &Tracker, seq: u64, map: &str, count: usize, spot: V3, reload: R, warp: W)
+where
+    R: FnOnce() -> Result<(), String>,
+    W: FnOnce() -> Result<(), String>,
+{
+    tracker.set_starting(seq, "Syncing hazards to running game...");
+    if let Err(reason) = reload() {
+        tracker.finish_failed(seq, &reason);
+        return;
+    }
+    if let Err(reason) = warp() {
+        tracker.finish_failed(seq, &reason);
+        return;
+    }
+    tracker.finish_ready(
+        seq,
+        &format!("Synced {count} hazards to running game at {map} [{:.2}, {:.2}, {:.2}].", spot[0], spot[1], spot[2]),
+    );
+}
+
+pub fn sync_async(tracker: Tracker, seq: u64, tools: PB, run_dir: PB, map: String, count: usize, spot: V3) {
+    thread::spawn(move || {
+        run_sync(
+            &tracker,
+            seq,
+            &map,
+            count,
+            spot,
+            || run_ls4ctl_reload(&tools, &run_dir),
+            || run_ls4ctl_warp(&tools, &run_dir, spot),
+        );
+    });
 }
 
 fn run_spinup(tools: &P, mod_dir: &P, save_dir: &P) -> Result<String, String> {
@@ -622,6 +844,98 @@ mod tests {
         assert!(built.files_written >= 2);
         assert!(built.mod_dir.join("mod.toml").is_file());
         assert!(built.mod_dir.join("romfs").join(TABLE_PATH).is_file());
+        assert!(!built.staged_paths.is_empty());
         let _ = fs::remove_dir_all(&out_root);
+    }
+
+    #[test]
+    fn preview_spot_spinning_blade_clears_10m_sweep_radius() {
+        let h: hd::Hazard = hd::Hazard {
+            id: "gtg_blade".to_string(),
+            maps: vec!["GerudoTrainingGround".to_string()],
+            dir: None,
+            room: Some(3),
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            playtest: None,
+            kind: hd::HazardKind::SpinningBlade { pos: [-2.1, 99.25, -8.77], speed: 55.0 },
+        };
+        let spot: V3 = preview_spot(&h);
+        let dx: f64 = spot[0] - (-2.1);
+        let dz: f64 = spot[2] - (-8.77);
+        let dist: f64 = dx.hypot(dz);
+        assert!(dist >= 12.0 - 1e-5, "expected >= 12.0m, got {dist}");
+        assert!(dist > 10.0);
+        assert!((spot[1] - 99.75).abs() < 1e-5);
+    }
+
+    #[test]
+    fn can_hot_sync_checks_map_run_and_staged_paths_subset() {
+        let mut staged: BS<String> = BS::new();
+        staged.insert("Banc/GerudoTrainingGround_Static.bcett.byml.zs".to_string());
+        staged.insert(TABLE_PATH.to_string());
+        let sess: LiveSession = LiveSession {
+            mod_dir: PB::from("tmp/hazard-try"),
+            map: "GerudoTrainingGround".to_string(),
+            staged_paths: staged.clone(),
+        };
+        let run: PB = PB::from("tmp/devtools-hazard-try/runs/run-1");
+
+        assert!(can_hot_sync(Some(&sess), Some(run.as_path()), "GerudoTrainingGround", &staged));
+        assert!(!can_hot_sync(None, Some(run.as_path()), "GerudoTrainingGround", &staged));
+        assert!(!can_hot_sync(Some(&sess), None, "GerudoTrainingGround", &staged));
+        assert!(!can_hot_sync(Some(&sess), Some(run.as_path()), "SpiritTemple", &staged));
+
+        let mut with_new_pack: BS<String> = staged;
+        with_new_pack.insert("Pack/Actor/Obj_FakeFlameWall.pack.zs".to_string());
+        assert!(!can_hot_sync(Some(&sess), Some(run.as_path()), "GerudoTrainingGround", &with_new_pack));
+    }
+
+    #[test]
+    fn run_sync_transitions_starting_ready_and_failed() {
+        let tracker: Tracker = Tracker::new();
+        let mut staged: BS<String> = BS::new();
+        staged.insert("Banc/GerudoTrainingGround_Static.bcett.byml.zs".to_string());
+
+        let seq1: u64 = tracker.begin("GerudoTrainingGround", Some("b1"), "Building...");
+        tracker.set_live(
+            seq1,
+            LiveSession {
+                mod_dir: PB::from("tmp/hazard-try"),
+                map: "GerudoTrainingGround".to_string(),
+                staged_paths: staged.clone(),
+            },
+        );
+        run_sync(&tracker, seq1, "GerudoTrainingGround", 3, [1.25, 99.75, 3.5], || Ok(()), || Ok(()));
+        let ready: Json = tracker.status_json();
+        assert_eq!(ready.get("state").and_then(Json::as_str), Some("ready"));
+        assert_eq!(ready.get("live_map").and_then(Json::as_str), Some("GerudoTrainingGround"));
+        assert_eq!(
+            ready.get("text").and_then(Json::as_str),
+            Some("Synced 3 hazards to running game at GerudoTrainingGround [1.25, 99.75, 3.50].")
+        );
+
+        let seq2: u64 = tracker.begin("GerudoTrainingGround", Some("b1"), "Building...");
+        run_sync(&tracker, seq2, "GerudoTrainingGround", 3, [1.25, 99.75, 3.5], || Err("reload failed".to_string()), || Ok(()));
+        let fail_reload: Json = tracker.status_json();
+        assert_eq!(fail_reload.get("state").and_then(Json::as_str), Some("failed"));
+        assert_eq!(fail_reload.get("text").and_then(Json::as_str), Some("failed: reload failed"));
+        assert!(fail_reload.get("live_map").is_some_and(|v| matches!(v, Json::Null)));
+
+        let seq3: u64 = tracker.begin("GerudoTrainingGround", Some("b1"), "Building...");
+        tracker.set_live(
+            seq3,
+            LiveSession {
+                mod_dir: PB::from("tmp/hazard-try"),
+                map: "GerudoTrainingGround".to_string(),
+                staged_paths: staged,
+            },
+        );
+        run_sync(&tracker, seq3, "GerudoTrainingGround", 2, [0.0, 1.0, 2.0], || Ok(()), || Err("warp failed".to_string()));
+        let fail_warp: Json = tracker.status_json();
+        assert_eq!(fail_warp.get("state").and_then(Json::as_str), Some("failed"));
+        assert_eq!(fail_warp.get("text").and_then(Json::as_str), Some("failed: warp failed"));
+        assert!(fail_warp.get("live_map").is_some_and(|v| matches!(v, Json::Null)));
     }
 }

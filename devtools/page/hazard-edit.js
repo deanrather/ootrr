@@ -45,7 +45,7 @@ const HZ_FLAME_HANDLE_DIST = 2.6;
 const HZ_SPIKES_MIN = [-6.52, 0.0, -2.47];
 const HZ_SPIKES_MAX = [6.51, 1.18, 4.56];
 const HZ_SPIKES_HANDLE_DIST = 4.0;
-const HZ_BLADE_SWEEP_RADIUS = 2.5;
+const HZ_BLADE_SWEEP_RADIUS = 10.0;
 const HZ_VOLVAGIA_BASE_RADIUS = 12.0;
 const HZ_CIRCLE_EPS = 0.05;
 const HZ_PREVIEW_OFFSET = 6.0;
@@ -73,6 +73,7 @@ const HZ = {
   msgBad: false,
   tryStatus: "",
   tryBad: false,
+  tryLiveMap: "",
   tryPollTimer: 0,
   loadSeq: 0,
   down: null,
@@ -341,7 +342,7 @@ function hzAutoPlaytest(row) {
     const y = Number(row.yaw) || 0;
     pos = [Number(row.pos[0]) + Math.sin(y) * HZ_PREVIEW_OFFSET, Number(row.pos[1]) + HZ_PREVIEW_LIFT, Number(row.pos[2]) + Math.cos(y) * HZ_PREVIEW_OFFSET];
   } else if (row.kind === "spinning_blade" && Array.isArray(row.pos)) {
-    pos = [Number(row.pos[0]), Number(row.pos[1]) + HZ_PREVIEW_LIFT, Number(row.pos[2]) + HZ_PREVIEW_OFFSET];
+    pos = [Number(row.pos[0]), Number(row.pos[1]) + HZ_PREVIEW_LIFT, Number(row.pos[2]) + HZ_BLADE_SWEEP_RADIUS + 2.0];
   } else if (row.kind === "fireball_storm" && Array.isArray(row.area) && Array.isArray(row.size)) {
     const off = Math.abs(Number(row.size[2]) || 0) * 0.5 + HZ_PREVIEW_OFFSET;
     pos = [Number(row.area[0]), Number(row.area[1]) + HZ_PREVIEW_LIFT, Number(row.area[2]) + off];
@@ -1194,6 +1195,7 @@ async function hzPollTryStatus() {
     if (st.state === "failed") {
       HZ.tryStatus = st.text || "Try in game failed.";
       HZ.tryBad = true;
+      HZ.tryLiveMap = "";
       HZ.trying = false;
       hzRenderPanel();
       return st;
@@ -1201,6 +1203,7 @@ async function hzPollTryStatus() {
     if (st.state === "ready") {
       HZ.tryStatus = st.text || HZ.tryStatus || "Longshot is ready.";
       HZ.tryBad = false;
+      HZ.tryLiveMap = typeof st.live_map === "string" ? st.live_map : "";
       HZ.trying = false;
       hzRenderPanel();
       return st;
@@ -1208,18 +1211,21 @@ async function hzPollTryStatus() {
     if (st.state === "starting") {
       if (st.text) HZ.tryStatus = st.text;
       HZ.tryBad = false;
+      if ("live_map" in st) HZ.tryLiveMap = typeof st.live_map === "string" ? st.live_map : "";
       hzRenderPanel();
       if (HZ.open && HZ.trying) {
         HZ.tryPollTimer = setTimeout(() => { hzPollTryStatus(); }, 1500);
       }
       return st;
     }
+    HZ.tryLiveMap = "";
     HZ.trying = false;
     hzRenderPanel();
     return st;
   } catch (e) {
     HZ.tryStatus = `Try status check failed: ${e.message}`;
     HZ.tryBad = true;
+    HZ.tryLiveMap = "";
     HZ.trying = false;
     hzRenderPanel();
     return null;
@@ -1230,8 +1236,9 @@ async function hzTryInGame() {
   const rec = hzSelected();
   if (!rec || HZ.trying) return;
   hzStopTryPoll();
+  const isSync = !!(HZ.tryLiveMap && HZ.tryLiveMap === HZ.map);
   HZ.trying = true;
-  HZ.tryStatus = `Building preview mod for ${rec.id}...`;
+  HZ.tryStatus = isSync ? "Syncing hazards to running game..." : `Building preview mod for ${rec.id}...`;
   HZ.tryBad = false;
   hzRenderPanel();
   try {
@@ -1246,6 +1253,11 @@ async function hzTryInGame() {
     const count = Array.isArray(res.staged_ids) ? res.staged_ids.length : 1;
     HZ.tryStatus = res.message || `Ready (${count} hazard${count === 1 ? "" : "s"} staged).`;
     HZ.tryBad = !res.ok;
+    if (res && "live_map" in res) {
+      HZ.tryLiveMap = typeof res.live_map === "string" ? res.live_map : "";
+    } else if (res && res.ok && res.synced) {
+      HZ.tryLiveMap = HZ.map;
+    }
     if (res.ok && res.launched) {
       HZ.tryPollTimer = setTimeout(() => { hzPollTryStatus(); }, 1500);
     } else {
@@ -1254,6 +1266,7 @@ async function hzTryInGame() {
   } catch (e) {
     HZ.tryStatus = `Try in game failed: ${e.message}`;
     HZ.tryBad = true;
+    HZ.tryLiveMap = "";
     HZ.trying = false;
   }
   hzRenderPanel();
@@ -1529,7 +1542,14 @@ function hzRenderInspector(rec) {
 
   const onlyCb = el("input", { type: "checkbox", checked: !!HZ.onlySelected });
   onlyCb.addEventListener("change", () => { HZ.onlySelected = onlyCb.checked; });
-  const tryBtn = el("button", { id: "hz-try-btn", className: "warpbtn", disabled: HZ.trying, textContent: HZ.trying ? "Launching..." : "Try in game" });
+  const canSync = !!(HZ.tryLiveMap && HZ.tryLiveMap === HZ.map);
+  const tryBtn = el("button", {
+    id: "hz-try-btn",
+    className: "warpbtn",
+    disabled: HZ.trying,
+    title: canSync ? "Hot-reload updated hazards into the running game without restarting" : "",
+    textContent: HZ.trying ? (canSync ? "Syncing..." : "Launching...") : (canSync ? "Sync to game" : "Try in game"),
+  });
   tryBtn.addEventListener("click", hzTryInGame);
   const focusBtn = el("button", { textContent: "Focus" });
   focusBtn.addEventListener("click", () => hzFocus(rec));
@@ -1814,6 +1834,7 @@ if (typeof window !== "undefined") {
     HZ_KINDS,
     HZ_LABELS,
     HZ_COLORS,
+    HZ_BLADE_SWEEP_RADIUS,
     hzSegmentInfo,
     hzDragEndpoint,
     hzOrbitShape,

@@ -930,3 +930,51 @@ test("10. Playtest spawn actor: hzAutoPlaytest, hzPlaytestOf, set/reset custom p
   await ctx.undoRun();
   assert.deepEqual(plain(ctx.HZ.rows[0].playtest), { pos: [4, 100.5, 0], yaw: 270 });
 });
+
+test("11. spinning_blade uses 10m sweep radius and +12m auto playtest offset, and Try button switches to Sync to game when live_map matches", async () => {
+  const srv = makeHazardServer([
+    {
+      id: "gtg_blade",
+      kind: "spinning_blade",
+      map: "GerudoTrainingGround",
+      room: 3,
+      can_be_used: true,
+      cannot_be_used_reason: null,
+      pos: [-2.1, 99.25, -8.77],
+      speed: 55,
+    },
+  ], {
+    tryStatus: {
+      state: "ready",
+      text: "Longshot is ready at GerudoTrainingGround [-2.10, 99.75, 3.23].",
+      map: "GerudoTrainingGround",
+      live_map: "GerudoTrainingGround",
+      selected_id: "gtg_blade",
+      seq: 1,
+    },
+  });
+  const ctx = loadHazardEnv(srv.fetch);
+  const { HZ_BLADE_SWEEP_RADIUS, hzLoad, hzAutoPlaytest, hzPollTryStatus, hzStopTryPoll } = ctx.window.HazardEditor;
+
+  assert.equal(HZ_BLADE_SWEEP_RADIUS, 10);
+  const autoBlade = hzAutoPlaytest({ kind: "spinning_blade", pos: [-2.1, 99.25, -8.77], speed: 55 });
+  assert.deepEqual(plain(autoBlade.pos), [-2.1, 99.75, 3.23]);
+  assert.equal(autoBlade.yaw, 180);
+
+  ctx.HZ.open = true;
+  ctx.S.map = { name: "GerudoTrainingGround" };
+  await hzLoad("GerudoTrainingGround");
+  assert.equal(ctx.$("hz-try-btn").textContent, "Try in game");
+
+  await hzPollTryStatus();
+  hzStopTryPoll();
+  assert.equal(ctx.HZ.tryLiveMap, "GerudoTrainingGround");
+  assert.equal(ctx.$("hz-try-btn").textContent, "Sync to game");
+  assert.match(ctx.$("hz-try-btn").title, /Hot-reload updated hazards/);
+
+  srv.state.tryStatus = { state: "idle", text: "", map: "", live_map: null, selected_id: null, seq: 1 };
+  await hzPollTryStatus();
+  assert.equal(ctx.HZ.tryLiveMap, "");
+  assert.equal(ctx.$("hz-try-btn").textContent, "Try in game");
+  assert.equal(ctx.$("hz-try-btn").title, "");
+});
