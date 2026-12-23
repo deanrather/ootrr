@@ -1,0 +1,70 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Moblin_Club",
+  "base": "Enemy_Moblin_Club",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "set",
+      "in": "action:BasicAttack",
+      "node": {
+        "class": "Sequential",
+        "guid": "1a7c6ba08188324f84d68f37de0fbf85"
+      },
+      "value": "IsLoop",
+      "to": false
+    },
+    {
+      "op": "behavior",
+      "id": "feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 14,
+        "hold": 30,
+        "hold_long": 54,
+        "mode": "sway",
+        "react_as": "Shivering",
+        "react_frames": 45,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "crush_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Crush",
+        "chance": 35,
+        "at": 18,
+        "hold": 54,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.15,
+        "react_as": "Shivering",
+        "react_frames": 45,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_slam",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleSlam",
+        "chance": 55,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 0,
+        "recovery": 60,
+        "rush_from": 55,
+        "rush_rate": 1.8,
+        "cut": 78,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}
