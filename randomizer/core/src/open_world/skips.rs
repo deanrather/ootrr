@@ -14,6 +14,8 @@ pub const EPONA_FLOW: &str = "Dm_SY_Ocarina_EponaSong";
 pub const ASK_OWNED: &str = "Event1";
 pub const HAS_HORSE: &str = "EventQueryHasOwnedHorse";
 pub const CAN_RIDE: &str = "EventQueryIsCurrentSceneEnableRide";
+const INSIDE_FENCE: &str = "LonLonRanch_GambleRace_IsInsideFence";
+const PLAYING_HORSE_RIDING: &str = "LonLonRanch_PlayingHorseRiding";
 pub const EPONA_ACTOR: &str = "Animal_Epona_Adult";
 /// Owning a horse is engine state (the owned horse list), not game data: only this action on an
 /// Epona actor writes it, and Epona's Song only calls an owned horse. In the original game it runs
@@ -254,6 +256,13 @@ fn epona_member(base: &Actor) -> Actor {
 /// that it is told to create. An Epona member here made a new Epona at every Ocarina use, so she
 /// lives in her own event, which only this path starts (as the Ocarina event starts Pierre's).
 /// Returns the added events.
+fn game_data_name(e: &Event) -> Option<&str> {
+    match e.kind.params()?.get("GameDataName")? {
+        Val::Str(s) => Some(s.as_str()),
+        _ => None,
+    }
+}
+
 pub fn patch_epona(b: &mut Bf) -> Res<usize> {
     let f: &mut Flow = flow_mut(b, EPONA_FLOW)?;
     if f.events.iter().any(|e| e.name.starts_with(EPONA_PREFIX)) {
@@ -273,6 +282,23 @@ pub fn patch_epona(b: &mut Bf) -> Res<usize> {
         Kind::Switch { actor, query, .. } if f.actors.get(*actor as usize).and_then(|a| a.queries.get(*query as usize)).is_some_and(|q| q == CAN_RIDE) => (*actor, *query),
         _ => return Err(Error::Msg(format!("skips: the owned horse path of {EPONA_FLOW} does not start with the riding check"))),
     };
+    let fence: &Event = f.events.get(unowned as usize).ok_or(Error::Format("skips: unowned horse target out of range"))?;
+    let riding: usize = match &fence.kind {
+        Kind::Switch { cases, .. } if game_data_name(fence) == Some(INSIDE_FENCE) => match cases.iter().find(|c| c.val == 1) {
+            Some(c) => c.ev as usize,
+            None => return Err(Error::Msg(format!("skips: {INSIDE_FENCE} check has no false case"))),
+        },
+        _ => return Err(Error::Msg(format!("skips: unowned horse path does not check {INSIDE_FENCE}, the game files differ"))),
+    };
+    let riding_ev: &Event = f.events.get(riding).ok_or(Error::Format("skips: horse riding target out of range"))?;
+    match &riding_ev.kind {
+        Kind::Switch { cases, .. } if game_data_name(riding_ev) == Some(PLAYING_HORSE_RIDING) => {
+            if cases.iter().any(|c| c.val == 1) {
+                return Err(Error::Msg(format!("skips: {PLAYING_HORSE_RIDING} check already has a false case")));
+            }
+        }
+        _ => return Err(Error::Msg(format!("skips: unowned horse path does not check {PLAYING_HORSE_RIDING}, the game files differ"))),
+    }
     if f.actors.iter().any(|a| a.name == EPONA_ACTOR) {
         return Err(Error::Msg(format!("skips: {EPONA_FLOW} has an Epona member, the game files differ")));
     }
@@ -291,7 +317,7 @@ pub fn patch_epona(b: &mut Bf) -> Res<usize> {
     }
     let at = |k: usize| (n + k) as u16;
     let chain: Vec<Kind> = vec![
-        Kind::Switch { actor: ra, query: rq, cases: vec![Case { val: 0, ev: at(1) }, Case { val: 1, ev: unowned }], params: None },
+        Kind::Switch { actor: ra, query: rq, cases: vec![Case { val: 0, ev: at(1) }], params: None },
         Kind::Action {
             next: owned,
             actor: mv as u16,
@@ -305,10 +331,8 @@ pub fn patch_epona(b: &mut Bf) -> Res<usize> {
     for (k, kind) in chain.into_iter().enumerate() {
         f.events.push(Event { name: format!("{EPONA_PREFIX}{k}"), kind });
     }
-    if let Kind::Switch { cases, .. } = &mut f.events[ask].kind {
-        for c in cases.iter_mut().filter(|c| c.val == 1) {
-            c.ev = at(0);
-        }
+    if let Kind::Switch { cases, .. } = &mut f.events[riding].kind {
+        cases.push(Case { val: 1, ev: at(0) });
     }
     Ok(added)
 }
@@ -486,14 +510,18 @@ mod tests {
         let f: &Flow = b.flows.iter().find(|x| x.name == EPONA_FLOW).unwrap();
         assert_eq!(f.events.len(), of.events.len() + 2);
         let ask: usize = event_at(f, ASK_OWNED).unwrap();
+        let Kind::Switch { cases: was, .. } = &of.events[ask].kind else { panic!() };
+        let fence: usize = was.iter().find(|c| c.val == 1).unwrap().ev as usize;
+        let Kind::Switch { cases: fence_cases, .. } = &of.events[fence].kind else { panic!() };
+        let riding: usize = fence_cases.iter().find(|c| c.val == 1).unwrap().ev as usize;
         for i in 0..of.events.len() {
-            if i != ask {
+            if i != riding {
                 assert_eq!(f.events[i], of.events[i], "{}", of.events[i].name);
             }
         }
-        let Kind::Switch { cases, .. } = &f.events[ask].kind else { panic!() };
-        let Kind::Switch { cases: was, .. } = &of.events[ask].kind else { panic!() };
-        assert_eq!(cases[0], was[0]);
+        let Kind::Switch { cases, .. } = &f.events[riding].kind else { panic!() };
+        let Kind::Switch { cases: riding_was, .. } = &of.events[riding].kind else { panic!() };
+        assert_eq!(cases[0], riding_was[0]);
         let first: &Event = &f.events[cases.iter().find(|c| c.val == 1).unwrap().ev as usize];
         assert_eq!(first.name, format!("{EPONA_PREFIX}0"));
         let names = |e: &Event| -> (String, String) {
@@ -549,6 +577,32 @@ mod tests {
             assert!(own_row(&mut y, analyzed).is_err());
         }
         assert!(epona_bytes(&out).is_err());
+    }
+
+    #[test]
+    fn bug_ingo_corral_epona_song_keeps_ranch_horse_call() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let raw: Vec<u8> = rf.read_zs(EPONA_FILE).unwrap();
+        let old: Bf = Bf::parse(&raw).unwrap();
+        let of: &Flow = old.flows.iter().find(|x| x.name == EPONA_FLOW).unwrap();
+        let out: Vec<u8> = epona_bytes(&raw).unwrap();
+        let b: Bf = Bf::parse(&out).unwrap();
+        let f: &Flow = b.flows.iter().find(|x| x.name == EPONA_FLOW).unwrap();
+        let ask: usize = event_at(f, ASK_OWNED).unwrap();
+        let Kind::Switch { cases: ask_cases, .. } = &f.events[ask].kind else { panic!() };
+        let Kind::Switch { cases: old_ask_cases, .. } = &of.events[ask].kind else { panic!() };
+        let unowned: usize = ask_cases.iter().find(|c| c.val == 1).unwrap().ev as usize;
+        let old_unowned: usize = old_ask_cases.iter().find(|c| c.val == 1).unwrap().ev as usize;
+        assert_eq!(unowned, old_unowned, "unowned adult song must still check LonLonRanch_GambleRace_IsInsideFence before auto-owning Epona");
+        assert_eq!(text(&f.events[unowned], "GameDataName"), Some("LonLonRanch_GambleRace_IsInsideFence"));
+        let Kind::Switch { cases: fence_cases, .. } = &f.events[unowned].kind else { panic!() };
+        let riding: usize = fence_cases.iter().find(|c| c.val == 1).unwrap().ev as usize;
+        assert_eq!(text(&f.events[riding], "GameDataName"), Some("LonLonRanch_PlayingHorseRiding"));
+        let Kind::Switch { cases: riding_cases, .. } = &f.events[riding].kind else { panic!() };
+        let auto_own: usize = riding_cases.iter().find(|c| c.val == 1).unwrap().ev as usize;
+        assert_eq!(f.events[auto_own].name, format!("{EPONA_PREFIX}0"));
     }
 
     #[test]
