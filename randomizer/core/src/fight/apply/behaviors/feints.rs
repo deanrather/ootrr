@@ -1197,12 +1197,12 @@ mod tests {
         assert_eq!((basic.len(), fast.len()), (1, 3));
         assert_eq!(vanilla.parents_of(basic[0]).len(), 2);
         assert_eq!(fast.iter().filter(|&&i| vanilla.parents_of(i).len() == 2).count(), 1);
-        for (variation, count) in [("", 1usize), ("Fast", 3), ("FeintShort", 1), ("FeintLong", 1), ("EchoCut", 1), ("FlankLeap", 1), ("RoarSlash", 3)] {
+        for (variation, count) in [("", 1usize), ("Fast", 3), ("FeintShort", 1), ("FeintLong", 1), ("EchoCut", 1), ("FlankLeap", 1), ("RoarSlash", 1)] {
             let cmd: String = if variation.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{variation}") };
             assert!(aa.cmd_root(&cmd).is_some(), "missing ActionRoot command {cmd}");
             assert_eq!(matching_invokes(&sa, 112, variation).len(), count, "{cmd}");
         }
-        for (base_var, gates) in [("", 3usize), ("Fast", 1)] {
+        for (base_var, gates) in [("", 4usize)] {
             let mut want: Vec<usize> = matching_invokes(&vanilla, 112, base_var).iter().map(|&i| vanilla.parents_of(i).len()).collect();
             let mut got: Vec<usize> = Vec::new();
             for i in matching_invokes(&sa, 112, base_var) {

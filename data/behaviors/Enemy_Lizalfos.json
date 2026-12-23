@@ -11,7 +11,7 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 35,
+        "chance": 15,
         "at": 12,
         "hold": 30,
         "hold_long": 54,
@@ -28,9 +28,23 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "EchoCut",
-        "chance": 45,
+        "chance": 35,
         "steps": ["BasicAttack", "BasicAttack:Fast"],
         "gap": 6,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "warning_cry",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "RoarSlash",
+        "chance": 36,
+        "steps": ["Uproar", "BasicAttack:Fast"],
+        "gap": 4,
         "recovery": 42,
         "recover_as": "Wait"
       }
@@ -42,24 +56,10 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "FlankLeap",
-        "chance": 50,
-        "steps": ["Jump", "BasicAttack:Fast"],
-        "gap": 0,
-        "recovery": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "warning_cry",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack:Fast",
-        "variation": "RoarSlash",
-        "chance": 35,
-        "steps": ["Uproar", "BasicAttack:Fast"],
+        "chance": 45,
+        "steps": ["BasicAttack", "Jump", "BasicAttack:Fast"],
         "gap": 4,
-        "recovery": 42,
+        "recovery": 48,
         "recover_as": "Wait"
       }
     }
