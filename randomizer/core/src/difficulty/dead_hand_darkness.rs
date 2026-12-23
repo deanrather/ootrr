@@ -25,14 +25,27 @@ const OUTDOOR_FALLBACK: &str = "WorldMgr/ResEnvPalette/FixedField_Bluesky_3_Noon
 const HYRULE_FIELD_BASE: &str = "WorldMgr/ResEnvPalette/MainField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml";
 const ENV_HOLD: &str = "HoldWmSetEnvPalette";
 const SEED: &str = "ootrr deadhand proximity darkness";
-const CHANGE_SPEED: i32 = 3;
+const CHANGE_SPEED: i32 = 2;
 const ENV_PRIORITY: i32 = 2;
-const RINGS: [(f32, f32); 5] = [
-    (30.0, 0.20),
-    (22.0, 0.40),
-    (15.0, 0.60),
-    (10.0, 0.80),
-    (5.0, 1.00),
+
+struct RingSpec {
+    radius: f32,
+    dungeon_t: f32,
+    bgdif: f32,
+    hemi: f32,
+    fog_rgb: f32,
+    fog_start: f32,
+    fog_end: f32,
+    vf_near: f32,
+    vf_far: f32,
+}
+
+const RINGS: [RingSpec; 5] = [
+    RingSpec { radius: 30.0, dungeon_t: 0.20, bgdif: 0.35, hemi: 0.55, fog_rgb: 0.65, fog_start: 15.0, fog_end: 120.0, vf_near: 0.25, vf_far: 0.60 },
+    RingSpec { radius: 22.0, dungeon_t: 0.40, bgdif: 0.15, hemi: 0.38, fog_rgb: 0.48, fog_start: 8.0, fog_end: 65.0, vf_near: 0.60, vf_far: 1.40 },
+    RingSpec { radius: 15.0, dungeon_t: 0.60, bgdif: 0.06, hemi: 0.27, fog_rgb: 0.35, fog_start: 5.0, fog_end: 40.0, vf_near: 1.10, vf_far: 2.40 },
+    RingSpec { radius: 10.0, dungeon_t: 0.80, bgdif: 0.02, hemi: 0.20, fog_rgb: 0.24, fog_start: 3.0, fog_end: 25.0, vf_near: 1.80, vf_far: 3.60 },
+    RingSpec { radius: 5.0, dungeon_t: 1.00, bgdif: 0.00, hemi: 0.15, fog_rgb: 0.14, fog_start: 1.5, fog_end: 16.0, vf_near: 2.60, vf_far: 4.80 },
 ];
 
 const OUTDOOR_ZERO: [&str; 2] = ["BgDifIntensity", "SkySunColorIntensity"];
@@ -187,7 +200,7 @@ fn resolve_field(orig: &BM<String, Byml>, name: &str, key: &str, depth: usize) -
     resolve_field(orig, &parent_entry_name(p), key, depth + 1)
 }
 
-fn scale_rgb(n: &Node, f: f32) -> Option<Node> {
+fn scale_fog_color(n: &Node, f: f32) -> Option<Node> {
     let Node::Map(m) = n else {
         return None;
     };
@@ -199,11 +212,23 @@ fn scale_rgb(n: &Node, f: f32) -> Option<Node> {
         {
             out.push((k.clone(), Node::F32(*x * f)));
             hit = true;
+        } else if k == "A" {
+            out.push((k.clone(), Node::F32(1.0)));
         } else {
             out.push((k.clone(), v.clone()));
         }
     }
     if hit { Some(Node::Map(out)) } else { None }
+}
+
+fn set_nested_f32(orig: &BM<String, Byml>, base_name: &str, target: &mut Byml, pk: &str, sk: &str, val: f32) {
+    if target.root.get(pk).is_none() {
+        let base: Node = resolve_field(orig, base_name, pk, 0).unwrap_or_else(|| Node::Map(Vec::new()));
+        target.root.set(pk, base);
+    }
+    if let Some(sub) = target.root.get_mut(pk) {
+        sub.set(sk, Node::F32(val));
+    }
 }
 
 fn pick_base_palette(orig: &BM<String, Byml>, map: &str) -> String {
@@ -231,7 +256,7 @@ fn pick_base_palette(orig: &BM<String, Byml>, map: &str) -> String {
     OUTDOOR_FALLBACK.to_string()
 }
 
-fn build_tier_palette(orig: &BM<String, Byml>, base_name: &str, t: f32) -> Res<Vec<u8>> {
+fn build_tier_palette(orig: &BM<String, Byml>, base_name: &str, spec: &RingSpec) -> Res<Vec<u8>> {
     let mut b: Byml = orig
         .get(base_name)
         .ok_or_else(|| E::Msg(format!("deadhand darkness: missing base palette {base_name}")))?
@@ -242,41 +267,44 @@ fn build_tier_palette(orig: &BM<String, Byml>, base_name: &str, t: f32) -> Res<V
     let is_dungeon: bool = bgdif.abs() < 1e-4;
     if is_dungeon {
         if let Some(ev) = resolve_field(orig, base_name, "ExposureValue", 0).and_then(|n| node_f32(&n)) {
-            b.root.set("ExposureValue", Node::F32(ev * (1.0 + t)));
+            b.root.set("ExposureValue", Node::F32(ev * (1.0 + spec.dungeon_t)));
         }
-        let f_dim: f32 = 1.0 - 0.85 * t;
         for k in ["HemiLightIntensity", "AmbientIntensity", "SubCharaLightIntensity"] {
             if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * f_dim));
+                b.root.set(k, Node::F32(v * spec.hemi));
             }
         }
     } else {
-        let f_zero: f32 = 1.0 - t;
-        let f_dim: f32 = 1.0 - 0.85 * t;
-        let f_fog: f32 = 1.0 - 0.80 * t;
         for k in OUTDOOR_ZERO {
             if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * f_zero));
+                b.root.set(k, Node::F32(v * spec.bgdif));
             }
         }
         for k in OUTDOOR_DIM {
             if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * f_dim));
+                b.root.set(k, Node::F32(v * spec.hemi));
             } else {
-                b.root.set(k, Node::F32(f_dim));
+                b.root.set(k, Node::F32(spec.hemi));
             }
         }
         for k in OUTDOOR_FOG {
             if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * f_fog));
+                b.root.set(k, Node::F32(v * spec.fog_rgb));
             }
         }
-        if let Some(fc) = resolve_field(orig, base_name, "FogColor", 0)
-            && let Some(scaled) = scale_rgb(&fc, f_fog)
-        {
-            b.root.set("FogColor", scaled);
-        }
     }
+    if let Some(fc) = resolve_field(orig, base_name, "FogColor", 0)
+        && let Some(scaled) = scale_fog_color(&fc, spec.fog_rgb)
+    {
+        b.root.set("FogColor", scaled);
+    }
+    b.root.set("FogStart", Node::F32(spec.fog_start));
+    b.root.set("FogEnd", Node::F32(spec.fog_end));
+    b.root.set("VolumeFogIsEnabled", Node::Bool(true));
+    b.root.set("VolumeFogEnableFog1", Node::Bool(true));
+    b.root.set("VolumeFogEnableFog2", Node::Bool(true));
+    set_nested_f32(orig, base_name, &mut b, "VolumeFogParams1", "NearDensity", spec.vf_near);
+    set_nested_f32(orig, base_name, &mut b, "VolumeFogParams2", "FarDensity", spec.vf_far);
     b.write()
 }
 
@@ -426,13 +454,14 @@ fn wire_banc_side(
         };
         let mut area_ids: [String; 5] = [String::new(), String::new(), String::new(), String::new(), String::new()];
         let acts: &mut Vec<Node> = ensure_list(&mut y, "Actors")?;
-        for (k, (radius, _)) in RINGS.iter().enumerate() {
+        for (k, spec) in RINGS.iter().enumerate() {
+            let radius: f32 = spec.radius;
             let ah: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} {suffix} area {i} {k}"));
             let aid: String = id_for("Area", &format!("{SEED} {map} {suffix} area {i} {k}"), &taken_id);
             taken_id.push(aid.clone());
-            let pos: [f32; 3] = [t.pos[0], t.pos[1] - *radius, t.pos[2]];
+            let pos: [f32; 3] = [t.pos[0], t.pos[1] - radius, t.pos[2]];
             let mut an: Node = actor("Area", ah, pos, [0.0; 3]);
-            let d: f32 = *radius * 2.0;
+            let d: f32 = radius * 2.0;
             an.set("Scale", floats([d, d, d]));
             acts.push(an);
             refs.push(link(&aid, ah));
@@ -534,10 +563,10 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>) -> Res<usize> {
 
     for (map, (ts, td)) in &per_map {
         let base_pal: String = pick_base_palette(&orig, map);
-        for (k, (_, frac)) in RINGS.iter().enumerate() {
+        for (k, spec) in RINGS.iter().enumerate() {
             let pname: String = tier_pal_name(map, k);
             let entry_name: String = format!("{PAL_DIR}{pname}{PAL_EXT}");
-            let data: Vec<u8> = build_tier_palette(&orig, &base_pal, *frac)?;
+            let data: Vec<u8> = build_tier_palette(&orig, &base_pal, spec)?;
             entries.retain(|e| e.name != entry_name);
             entries.push(Entry { name: entry_name, data });
         }
