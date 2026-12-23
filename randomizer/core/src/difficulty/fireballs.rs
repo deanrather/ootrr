@@ -1,8 +1,10 @@
 use std::collections::BTreeMap as BM;
+use std::f32::consts::TAU;
 
 use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::{audit, Ainb};
+use crate::ainb::{audit, retitle, Ainb, Plug};
 use crate::byml::{Byml, Node};
+use crate::custom_enemies::pack as pk;
 use super::enemy_presence::{presence as pr, KEY as PK};
 use super::spawner_presence::soul_of as so;
 use crate::difficulty::ambush::{actor, euler, floats, link, list, text, vec3};
@@ -13,13 +15,20 @@ use crate::enemy_souls::Mode as SM;
 use crate::difficulty::gates::{id_for, AND_NODE, AREA, AREA_NODE, BOOL, CREATE, DELETE, GRAPH as SOURCE, HIT_NODE, INT, NAME, POINTER, RESPAWN, SHARED, STR};
 use crate::difficulty::hazard_data::{Hazard, HazardKind, Selection};
 use crate::error::{Error as E, Res};
+use crate::flow_locations::dict_id;
+use crate::modpack::Pack;
 use crate::murmur::murmur3_32;
+use crate::pickup_pack::sizes::file_size;
+use crate::pickup_pack::PACK_DICT;
 use crate::placement::hash_of;
 use crate::qol::Have;
 use crate::romfs::Romfs;
+use crate::rsizetable::Rst;
+use crate::sarc::{self, Entry};
 use crate::staging::Out;
 
 pub const MANAGER: &str = "Obj_FallingRockManager_A_04";
+pub const RANDOM_MANAGER: &str = "Obj_FallingRockManager_RandomStorm";
 pub const NODE: &str = "ActorLogicFallingRockManager";
 pub const ANCHOR: &str = "DestinationAnchor";
 pub const PREFIX: &str = "Hazard_FireballStorm_";
@@ -31,6 +40,17 @@ const RED_CLOUD: &str = "EftLoc_DeathMountain_CloudRed_Far_00";
 const ERUPT: &[&str] = &["HyruleField_Child", "HyruleCastle"];
 const WEATHER_NODE: &str = "HoldWmSetWeather";
 const ASH_WEATHER: &str = "Work/WorldMgr/ResWeatherInfluenceParam/Cloudy_Ash.game__wm__ResWeatherInfluenceParam.gyml";
+const BASE_PACK: &str = "Pack/Actor/Obj_FallingRockManager_A_04.pack.zs";
+const BASE_AI: &str = "AI/Obj_FallingRockManager_A_04.root.ainb";
+const OWN_AI: &str = "AI/Obj_FallingRockManager_RandomStorm.root.ainb";
+const OWN_AI_INFO: &str = "AI/AIInfo/Obj_FallingRockManager_RandomStorm.engine__actor__AIInfo.bgyml";
+const BASE_BB_INFO: &str = "Component/Blackboard/BlackboardInfo/Obj_FallingRockManager_A_04.engine__component__BlackboardInfo.bgyml";
+const OWN_BB_INFO: &str = "Component/Blackboard/BlackboardInfo/Obj_FallingRockManager_RandomStorm.engine__component__BlackboardInfo.bgyml";
+const BASE_BB_TABLE: &str = "Component/Blackboard/BlackboardParamTable/Obj_FallingRockManager_A_04.engine__component__BlackboardParamTable.bgyml";
+const OWN_BB_TABLE: &str = "Component/Blackboard/BlackboardParamTable/Obj_FallingRockManager_RandomStorm.engine__component__BlackboardParamTable.bgyml";
+const STORM_RADIUS_KEY: &str = "StormRadius";
+const RAND_INTERVAL_KEY: &str = "RandomIntervalFrame";
+const EXTRA_HEAP: i32 = 0x10000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plan {
@@ -126,7 +146,7 @@ pub fn graph(raw: &[u8], id: &str) -> Res<Out> {
 }
 
 pub fn place(y: &mut Byml, raws: &[&[u8]], h: &Hazard, map: &str, souls: SM) -> Res<usize> {
-    let HazardKind::FireballStorm { area, size, manager: mgr_pos, anchors: anchor_pts, slug: slug_pos, interval, fall, .. } = &h.kind else {
+    let HazardKind::FireballStorm { area, size, radius, manager: mgr_pos, anchors: anchor_pts, slug: slug_pos, interval, interval_jitter, fall, .. } = &h.kind else {
         return Err(E::Format("fireball storms: expected fireball_storm hazard"));
     };
     let p: Plan = plan(&h.id);
@@ -141,21 +161,37 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], h: &Hazard, map: &str, souls: SM) -> 
     let manager: u64 = pick_hash(raws, &mut taken, &format!("{seed} manager"));
     let area_h: u64 = pick_hash(raws, &mut taken, &format!("{seed} area"));
     let group: u64 = pick_hash(raws, &mut taken, &format!("{seed} group"));
+    let use_random: bool = radius.is_some();
+    let placed_anchors: Vec<[f32; 3]> = if use_random { vec![*area] } else { anchor_pts.clone() };
     let mut anchors: Vec<u64> = Vec::new();
-    for i in 0..anchor_pts.len() {
+    for i in 0..placed_anchors.len() {
         anchors.push(pick_hash(raws, &mut taken, &format!("{seed} anchor {i}")));
     }
-    let mut m: Node = actor(MANAGER, manager, *mgr_pos, euler(0.0, 0.0));
+    let mgr_gyaml: &str = if use_random { RANDOM_MANAGER } else { MANAGER };
+    let mut m: Node = actor(mgr_gyaml, manager, *mgr_pos, euler(0.0, 0.0));
     let mut mdyn: Node = Node::Map(Vec::new());
     if let Some(r) = h.room {
         mdyn.set(ROOM, Node::I32(r));
     }
     mdyn.set("FallTime", Node::F32(*fall));
-    mdyn.set("IntervalFrame", Node::F32(*interval));
+    if let Some(r) = *radius {
+        let base_s: f32 = (*interval / 30.0 - *interval_jitter).max(0.1);
+        let base_frames: f32 = base_s * 30.0;
+        let rand_frames: f32 = (*interval_jitter * 2.0 * 30.0).max(0.0);
+        mdyn.set("IntervalFrame", Node::F32(base_frames));
+        mdyn.set(RAND_INTERVAL_KEY, Node::F32(rand_frames));
+        mdyn.set(STORM_RADIUS_KEY, Node::F32(r));
+    } else {
+        mdyn.set("IntervalFrame", Node::F32(*interval));
+    }
     m.set("Dynamic", mdyn);
     m.set("Links", Node::Arr(anchors.iter().map(|a| reference(manager, *a)).collect()));
+    let area_scale: [f32; 3] = match *radius {
+        Some(r) => [r * 2.0, size[1].max(20.0), r * 2.0],
+        None => *size,
+    };
     let mut b: Node = actor(AREA, area_h, *area, euler(0.0, 0.0));
-    b.set("Scale", floats(*size));
+    b.set("Scale", floats(area_scale));
     if let Some(r) = h.room {
         let mut bdyn: Node = Node::Map(Vec::new());
         bdyn.set(ROOM, Node::I32(r));
@@ -163,7 +199,7 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], h: &Hazard, map: &str, souls: SM) -> 
     }
     let acts: &mut Vec<Node> = list(y, "Actors")?;
     acts.push(m);
-    for (i, at) in anchor_pts.iter().enumerate() {
+    for (i, at) in placed_anchors.iter().enumerate() {
         let mut n: Node = actor(ANCHOR, anchors[i], *at, [0.0; 3]);
         n.set("Name", Node::Str(i.to_string()));
         if let Some(r) = h.room {
@@ -203,7 +239,225 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], h: &Hazard, map: &str, souls: SM) -> 
     let gs: &mut Vec<Node> = list(y, "AiGroups")?;
     let i: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > group)).unwrap_or(gs.len());
     gs.insert(i, g);
-    Ok(anchor_pts.len() + 2 + usize::from(slug_at.is_some()))
+    Ok(placed_anchors.len() + 2 + usize::from(slug_at.is_some()))
+}
+
+fn s32b(v: i32) -> Vec<u8> {
+    v.to_le_bytes().to_vec()
+}
+
+fn b32b(v: bool) -> Vec<u8> {
+    u32::from(v).to_le_bytes().to_vec()
+}
+
+fn f32b(v: f32) -> Vec<u8> {
+    v.to_le_bytes().to_vec()
+}
+
+fn vec3b(v: [f32; 3]) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::with_capacity(12);
+    for x in v {
+        out.extend_from_slice(&x.to_le_bytes());
+    }
+    out
+}
+
+fn ai_info_random_storm() -> Res<Vec<u8>> {
+    let mut root: Node = Node::Map(Vec::new());
+    root.set("RootAIRef", Node::Str(format!("Work/AI/Root/{RANDOM_MANAGER}.root.ain")));
+    Byml { root, version: 7, big: false }.write()
+}
+
+fn bb_f32_row(key: &str, init: f32) -> Node {
+    Node::Map(vec![
+        ("BBKey".to_string(), Node::Str(key.to_string())),
+        ("InitVal".to_string(), Node::F32(init)),
+        ("IsInstanceParam".to_string(), Node::Bool(true)),
+        ("IsRecord".to_string(), Node::Bool(false)),
+        ("IsSafeParamForExternalTools".to_string(), Node::Bool(false)),
+    ])
+}
+
+fn bb_table_random_storm(base: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(base)?;
+    let Some(Node::Arr(f32s)) = y.root.get_mut("BlackboardParamF32Array") else {
+        return Err(E::Format("fireball storms: BlackboardParamTable has no BlackboardParamF32Array"));
+    };
+    for (key, init) in [(STORM_RADIUS_KEY, 10.0), (RAND_INTERVAL_KEY, 0.0)] {
+        if !f32s.iter().any(|n| n.get("BBKey").and_then(|v| v.as_str()) == Some(key)) {
+            f32s.push(bb_f32_row(key, init));
+        }
+    }
+    y.write()
+}
+
+fn bb_info_random_storm(base: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(base)?;
+    let old_tbl: String = pk::work(BASE_BB_TABLE);
+    let new_tbl: String = pk::work(OWN_BB_TABLE);
+    let Some(Node::Arr(arr)) = y.root.get_mut("BlackboardParamTables") else {
+        return Err(E::Format("fireball storms: BlackboardInfo has no BlackboardParamTables"));
+    };
+    for item in arr.iter_mut() {
+        if item.as_str() == Some(old_tbl.as_str()) {
+            *item = Node::Str(new_tbl.clone());
+        }
+    }
+    y.write()
+}
+
+pub fn build_random_storm_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(base_raw)?;
+    retitle(&mut a, &format!("{RANDOM_MANAGER}.root"));
+
+    let k_rad: Vec<u8> = a.pool.add(STORM_RADIUS_KEY).to_le_bytes().to_vec();
+    let k_int: Vec<u8> = a.pool.add("IntervalFrame").to_le_bytes().to_vec();
+    let k_rand: Vec<u8> = a.pool.add(RAND_INTERVAL_KEY).to_le_bytes().to_vec();
+
+    let q_rad: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#rad")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(1, "OutputOnlyOnEnter", b32b(false))
+            .prop(3, "BlackboardKey", k_rad)
+            .out(2, "F32"),
+    )?;
+    let q_base_int: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#base_int")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(1, "OutputOnlyOnEnter", b32b(false))
+            .prop(3, "BlackboardKey", k_int)
+            .out(2, "F32"),
+    )?;
+    let q_rand_int: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#rand_int")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(1, "OutputOnlyOnEnter", b32b(false))
+            .prop(3, "BlackboardKey", k_rand)
+            .out(2, "F32"),
+    )?;
+    let q_dist: usize = a.add_node(
+        &Spec::query("QueryMathRandomInRangeF32", "rs#dist")
+            .prop(1, "OutputOnlyOnEnter", b32b(false))
+            .constant(2, "ValueA", f32b(0.0))
+            .linked(2, "ValueB", q_rad, 0)
+            .out(2, "Output"),
+    )?;
+    let q_ang: usize = a.add_node(
+        &Spec::query("QueryMathRandomInRangeF32", "rs#ang")
+            .prop(1, "OutputOnlyOnEnter", b32b(false))
+            .constant(2, "ValueA", f32b(0.0))
+            .constant(2, "ValueB", f32b(TAU))
+            .out(2, "Output"),
+    )?;
+    let q_vec: usize = a.add_node(
+        &Spec::query("QueryMathMulF32AndVector3f", "rs#vec")
+            .prop(1, "OutputOnlyOnEnter", b32b(false))
+            .linked(2, "F32", q_dist, 0)
+            .constant(4, "Vector", vec3b([1.0, 0.0, 0.0]))
+            .out(4, "Vector"),
+    )?;
+    let q_rot: usize = a.add_node(
+        &Spec::query("QueryMathRotateVectorAboutAxis", "rs#rot")
+            .prop(1, "OutputOnlyOnEnter", b32b(false))
+            .linked(2, "SignedAngleRad", q_ang, 0)
+            .constant(4, "Axis", vec3b([0.0, 1.0, 0.0]))
+            .linked(4, "Input", q_vec, 0)
+            .out(4, "Output"),
+    )?;
+    let pre_pos_idx: i16 = a.read_out(4, 4, "PreActorPos")?;
+    let q_tgt: usize = a.add_node(
+        &Spec::query("QueryMathAddVector3f", "rs#tgt")
+            .prop(1, "OutputOnlyOnEnter", b32b(false))
+            .linked(4, "InputA", 4, pre_pos_idx)
+            .linked(4, "InputB", q_rot, 0)
+            .out(4, "Result"),
+    )?;
+
+    let tgt_in: usize = a.find_in(6, 4, "TargetPos").ok_or(E::Format("fireball storms: node 6 missing TargetPos"))?;
+    a.set_in_link(4, tgt_in, q_tgt as i16, 0)?;
+    let old_pos: Option<usize> = a.params[6].group(0).iter().position(|p| p.a == 4);
+    if let Some(pos) = old_pos {
+        let p: Plug = a.params[6].remove_plug(0, pos)?;
+        a.params[6].add_plug(0, pos, Plug { a: q_tgt as u32, b: p.b, extra: p.extra })?;
+    }
+
+    let wait_node: usize = a.add_node(
+        &Spec::node("ExecuteGenericCounterByPlug", "rs#wait")
+            .constant(0, "ResultBeforeFinish", s32b(0))
+            .constant(0, "ResultOnFinish", s32b(2))
+            .linked(2, "BaseFrameTime", q_base_int, 0)
+            .linked(2, "RandomTimeMax", q_rand_int, 0)
+            .spare(2, "ElapsedFrameTime")
+            .spare(2, "PercentComplete")
+            .spare(2, "RemainingFrameTime"),
+    )?;
+    let empty_off: u32 = a.pool.add("");
+    if a.params[13].group(2).len() >= 2 {
+        a.params[13].remove_plug(2, 1)?;
+        a.params[13].add_plug(2, 1, Plug { a: wait_node as u32, b: empty_off, extra: Vec::new() })?;
+    }
+    if a.params[0].group(2).len() >= 3 {
+        a.params[0].remove_plug(2, 2)?;
+    }
+
+    let issues: Vec<String> = audit(&a);
+    if !issues.is_empty() {
+        return Err(E::Msg(format!("fireball storms: random storm AI audit failed: {}", issues.join(", "))));
+    }
+    a.write()
+}
+
+pub fn build_random_storm_pack(base: &[Entry]) -> Res<Vec<Entry>> {
+    let mut es: Vec<Entry> = base.to_vec();
+    let ai_entry: &Entry = sarc::get(base, BASE_AI).ok_or(E::Format("fireball storms: base pack has no root AI"))?;
+    let bbi_entry: &Entry = sarc::get(base, BASE_BB_INFO).ok_or(E::Format("fireball storms: base pack has no BlackboardInfo"))?;
+    let bbt_entry: &Entry = sarc::get(base, BASE_BB_TABLE).ok_or(E::Format("fireball storms: base pack has no BlackboardParamTable"))?;
+    let ai_bytes: Vec<u8> = build_random_storm_ai(&ai_entry.data)?;
+    let ap: Vec<u8> = pk::actor_param_with(
+        MANAGER,
+        &[
+            ("AIInfoRef", format!("?{OWN_AI_INFO}")),
+            ("BlackboardRef", format!("?{OWN_BB_INFO}")),
+        ],
+    )?;
+    sarc::set(&mut es, &pk::actor_file(RANDOM_MANAGER), ap);
+    sarc::set(&mut es, OWN_AI_INFO, ai_info_random_storm()?);
+    sarc::set(&mut es, OWN_AI, ai_bytes);
+    sarc::set(&mut es, OWN_BB_INFO, bb_info_random_storm(&bbi_entry.data)?);
+    sarc::set(&mut es, OWN_BB_TABLE, bb_table_random_storm(&bbt_entry.data)?);
+    Ok(es)
+}
+
+pub fn stage_random_storm_pack(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<pk::Made> {
+    if rf.has(&pk::pack_of(RANDOM_MANAGER))? {
+        return Err(E::Msg(format!("fireball storms: the game already ships {RANDOM_MANAGER}")));
+    }
+    let mut m: pk::Made = pk::Made::default();
+    let mut t: pk::Tables = pk::Tables::load(rf, have)?;
+    let bz: Vec<u8> = pk::read_z(rf, have, BASE_PACK)?;
+    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let base: Vec<Entry> = sarc::parse(&braw)?;
+    let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
+    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let es: Vec<Entry> = build_random_storm_pack(&base)?;
+    let raw: Vec<u8> = sarc::write(&es)?;
+    let own: String = pk::actor_file(RANDOM_MANAGER);
+    for p in [own.as_str(), OWN_AI_INFO, OWN_AI, OWN_BB_INFO, OWN_BB_TABLE] {
+        let len: usize = sarc::get(&es, p).ok_or_else(|| E::Msg(format!("fireball storms: missing {p}")))?.data.len();
+        m.sizes.push((p.to_string(), file_size(rst, &near, p, len)?));
+    }
+    pk::grown(&mut m, rst, &es, &[&base]);
+    pk::packed(&mut m, RANDOM_MANAGER, &raw, pid)?;
+    pk::rows_by("fireball storms", &mut t.info, &mut t.game, MANAGER, RANDOM_MANAGER, |own_h| Ok(own_h + EXTRA_HEAP), &[])?;
+    if !t.tag.tags_of(MANAGER).is_empty() {
+        pk::tags_as("fireball storms", &mut t.tag, MANAGER, RANDOM_MANAGER)?;
+    }
+    t.outs(&mut m.outs)?;
+    Ok(m)
+}
+
+pub fn write_random_storm(rf: &mut Romfs, pk_out: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
+    pk::write_staged(rf, pk_out, rst, "fireball storms: no size table", stage_random_storm_pack)
 }
 
 fn erupt(y: &mut Byml) -> Res<usize> {
@@ -565,5 +819,63 @@ mod tests {
         };
         assert_eq!(count(SM::Enemies), (want, want));
         assert_eq!(count(SM::Regional), (want - 1, want - 1));
+    }
+
+    #[test]
+    fn feat_random_storm_pack_audits_and_places_center_anchor_with_radius_and_jitter() {
+        let Some(root): Option<std::path::PathBuf> = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let made: pk::Made = stage_random_storm_pack(&mut rf, &none, &rst).unwrap();
+        assert!(made.outs.iter().any(|o| o.path == pk::pack_of(RANDOM_MANAGER)));
+
+        let bz: Vec<u8> = rf.read(BASE_PACK).unwrap();
+        let braw: Vec<u8> = rf.zs.decompress(&bz).unwrap();
+        let base: Vec<Entry> = sarc::parse(&braw).unwrap();
+        let es: Vec<Entry> = build_random_storm_pack(&base).unwrap();
+        let ai: Ainb = Ainb::parse(&sarc::get(&es, OWN_AI).unwrap().data).unwrap();
+        assert!(audit(&ai).is_empty());
+        assert_eq!(ai.find_els("QueryMathRandomInRangeF32").len(), 2);
+        assert_eq!(ai.find_els("ExecuteGenericCounterByPlug").len(), 1);
+        let bbt: Byml = Byml::parse(&sarc::get(&es, OWN_BB_TABLE).unwrap().data).unwrap();
+        let f32s: &[Node] = bbt.root.get("BlackboardParamF32Array").unwrap().as_arr().unwrap();
+        assert!(f32s.iter().any(|n| n.get("BBKey").and_then(Node::as_str) == Some(STORM_RADIUS_KEY)));
+        assert!(f32s.iter().any(|n| n.get("BBKey").and_then(Node::as_str) == Some(RAND_INTERVAL_KEY)));
+
+        let raw: Vec<u8> = rf.read_zs("Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs").unwrap();
+        let mut y: Byml = Byml::parse(&raw).unwrap();
+        let h: Hazard = Hazard {
+            id: "test_random_storm".to_string(),
+            maps: vec!["HyruleField_Adult".to_string()],
+            dir: None,
+            room: None,
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            playtest: None,
+            kind: HazardKind::FireballStorm {
+                area: [10.0, 100.0, 20.0],
+                size: [24.0, 20.0, 24.0],
+                radius: Some(12.0),
+                manager: [10.0, 105.0, 20.0],
+                volcano: [0.0, 1.0],
+                anchors: Vec::new(),
+                slug: None,
+                interval: 60.0,
+                interval_jitter: 0.5,
+                fall: 3.5,
+            },
+        };
+        let added: usize = place(&mut y, &[&raw], &h, "HyruleField_Adult", SM::Off).unwrap();
+        assert_eq!(added, 3);
+        let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
+        let mgr: &Node = acts.iter().find(|a| text(a, "Gyaml") == RANDOM_MANAGER).unwrap();
+        let dynm: &Node = mgr.get("Dynamic").unwrap();
+        assert_eq!(dynm.get(STORM_RADIUS_KEY), Some(&Node::F32(12.0)));
+        assert_eq!(dynm.get("IntervalFrame"), Some(&Node::F32(45.0)));
+        assert_eq!(dynm.get(RAND_INTERVAL_KEY), Some(&Node::F32(30.0)));
+        assert_eq!(dynm.get("FallTime"), Some(&Node::F32(3.5)));
     }
 }

@@ -36,19 +36,6 @@ pub struct BuildResult {
     pub staged_paths: BS<String>,
 }
 
-#[derive(Clone, Debug)]
-pub struct LiveSession {
-    pub mod_dir: PB,
-    pub map: String,
-    pub staged_paths: BS<String>,
-}
-
-#[derive(Clone, Debug)]
-pub struct PrepareOutcome {
-    pub built: BuildResult,
-    pub restarted: bool,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TryState {
     Idle,
@@ -74,8 +61,6 @@ struct Kept {
     map: String,
     selected_id: Option<String>,
     seq: u64,
-    live: Option<LiveSession>,
-    live_pid: Option<u32>,
 }
 
 struct Inner {
@@ -100,8 +85,6 @@ impl Tracker {
             map: String::new(),
             selected_id: None,
             seq: 0,
-            live: None,
-            live_pid: None,
         };
         Tracker(Arc::new(Inner {
             kept: Mutex::new(kept),
@@ -120,104 +103,12 @@ impl Tracker {
     pub fn status_json(&self) -> Json {
         let k: MG<'_, Kept> = self.kept();
         let sel: Json = k.selected_id.as_deref().map(Json::from).unwrap_or(Json::Null);
-        let live_map: Json = if k.state != TryState::Failed {
-            k.live.as_ref().map(|l| Json::from(l.map.as_str())).unwrap_or(Json::Null)
-        } else {
-            Json::Null
-        };
         Json::obj()
             .with("state", k.state.name().into())
             .with("text", k.text.as_str().into())
             .with("map", k.map.as_str().into())
-            .with("live_map", live_map)
             .with("selected_id", sel)
             .with("seq", Json::Int(k.seq as i64))
-    }
-
-    pub fn set_live(&self, seq: u64, session: LiveSession) {
-        let mut k: MG<'_, Kept> = self.kept();
-        if k.seq == seq {
-            k.live = Some(session);
-        }
-    }
-
-    pub fn clear_live(&self) {
-        let mut k: MG<'_, Kept> = self.kept();
-        k.live = None;
-    }
-
-    pub fn set_live_pid(&self, seq: u64, pid: u32) {
-        let mut k: MG<'_, Kept> = self.kept();
-        if k.seq == seq {
-            k.live_pid = Some(pid);
-        }
-    }
-
-    pub fn stop_tracked_pid(&self) -> bool {
-        let pid: Option<u32> = {
-            let mut k: MG<'_, Kept> = self.kept();
-            k.live_pid.take()
-        };
-        let Some(p) = pid else {
-            return false;
-        };
-        if !tl::pid_is_alive(p) {
-            return false;
-        }
-        tl::kill_pid_tree(p);
-        true
-    }
-
-    fn check_live_pid(&self) -> Option<bool> {
-        let pid: u32 = {
-            let k: MG<'_, Kept> = self.kept();
-            k.live_pid?
-        };
-        if tl::pid_is_alive(pid) {
-            Some(true)
-        } else {
-            let mut k: MG<'_, Kept> = self.kept();
-            if k.live_pid == Some(pid) {
-                k.live_pid = None;
-            }
-            Some(false)
-        }
-    }
-
-    fn ready_live_seq(&self) -> Option<u64> {
-        let k: MG<'_, Kept> = self.kept();
-        if k.state == TryState::Ready && k.live.is_some() { Some(k.seq) } else { None }
-    }
-
-    pub fn clear_live_if_stale(&self, checked_seq: u64, is_alive: bool) {
-        if is_alive {
-            return;
-        }
-        let mut k: MG<'_, Kept> = self.kept();
-        if k.seq == checked_seq && k.state == TryState::Ready {
-            k.live = None;
-            k.live_pid = None;
-            k.state = TryState::Idle;
-            k.text.clear();
-        }
-    }
-
-    pub fn status_json_checked(&self, tools: Option<&P>) -> Json {
-        if let Some(checked_seq) = self.ready_live_seq() {
-            let alive: bool = match self.check_live_pid() {
-                Some(v) => v,
-                None => match tools {
-                    Some(t) => {
-                        let ws: PB = workspace_from_tools(t);
-                        let work: PB = save_work_dir(t);
-                        tl::find_live_run(&ws, &work, TRY_NAME).is_some()
-                    }
-                    None => true,
-                },
-            };
-            self.clear_live_if_stale(checked_seq, alive);
-        }
-        self.status_json()
     }
 
     pub fn begin(&self, map: &str, selected_id: Option<&str>, text: &str) -> u64 {
@@ -251,8 +142,6 @@ impl Tracker {
         if k.seq == seq {
             k.state = TryState::Failed;
             k.text = format!("failed: {reason}");
-            k.live = None;
-            k.live_pid = None;
         }
     }
 }
@@ -287,8 +176,8 @@ pub fn preview_spot(h: &hd::Hazard) -> V3 {
         hd::HazardKind::SpinningBlade { pos, .. } => {
             [f64::from(pos[0]), f64::from(pos[1]) + PREVIEW_LIFT, f64::from(pos[2]) + BLADE_PREVIEW_OFFSET]
         }
-        hd::HazardKind::FireballStorm { area, size, .. } => {
-            let off: f64 = f64::from(size[2].abs()) * 0.5 + PREVIEW_OFFSET;
+        hd::HazardKind::FireballStorm { area, size, radius, .. } => {
+            let off: f64 = radius.map(f64::from).unwrap_or_else(|| f64::from(size[2].abs()) * 0.5) + PREVIEW_OFFSET;
             [f64::from(area[0]), f64::from(area[1]) + PREVIEW_LIFT, f64::from(area[2]) + off]
         }
         hd::HazardKind::RoamingVolvagia { center, scale, .. } => {
@@ -500,45 +389,13 @@ fn bake_save(tools: &P, map: &str, spot: V3, yaw: f64) -> Result<PB, String> {
 pub fn prepare_and_build(
     tracker: &Tracker,
     seq: u64,
-    tools_for_launch: Option<&P>,
-    map: &str,
     game: &P,
     out_root: &P,
     hazards_list: &[hd::Hazard],
-) -> Res<PrepareOutcome> {
+) -> Res<BuildResult> {
     let _guard: MG<'_, ()> = tracker.lock_build();
-    let mut restarted: bool = false;
-    if let Some(tools) = tools_for_launch {
-        let ws: PB = workspace_from_tools(tools);
-        let work: PB = save_work_dir(tools);
-        let had_tracked: bool = tracker.stop_tracked_pid();
-        let mut had_live: bool = false;
-        if let Some(run_dir) = tl::find_live_run(&ws, &work, TRY_NAME) {
-            had_live = true;
-            if let Some(pid) = tl::manifest_pid(&run_dir)
-                && tl::pid_is_alive(pid)
-            {
-                tl::kill_pid_tree(pid);
-            }
-        }
-        restarted = had_tracked || had_live;
-        tl::stop_instance(&ws, TRY_NAME);
-        tracker.clear_live();
-    }
     match build_try_mod(game, out_root, hazards_list) {
-        Ok(res) => {
-            if tools_for_launch.is_some() {
-                tracker.set_live(
-                    seq,
-                    LiveSession {
-                        mod_dir: res.mod_dir.clone(),
-                        map: map.to_string(),
-                        staged_paths: res.staged_paths.clone(),
-                    },
-                );
-            }
-            Ok(PrepareOutcome { built: res, restarted })
-        }
+        Ok(res) => Ok(res),
         Err(e) => {
             tracker.finish_failed(seq, &e.to_string());
             Err(e)
@@ -546,18 +403,18 @@ pub fn prepare_and_build(
     }
 }
 
-fn run_spinup(tools: &P, mod_dir: &P, save_dir: &P) -> Result<Option<u32>, String> {
+fn run_spinup(tools: &P, mod_dir: &P, save_dir: &P) -> Result<(), String> {
     let ws: PB = workspace_from_tools(tools);
     let work: PB = save_work_dir(tools);
     tl::check_no_live_game(&ws)?;
-    let launched: tl::LaunchedRun = tl::launch_v4_play(&ws, &work, TRY_NAME, save_dir, mod_dir, "DevTools hazard preview")?;
-    Ok(launched.pid)
+    let _launched: tl::LaunchedRun = tl::launch_v4_play(&ws, &work, TRY_NAME, save_dir, mod_dir, "DevTools hazard preview")?;
+    Ok(())
 }
 
 pub fn run_launch<B, S>(tracker: &Tracker, seq: u64, map: &str, spot: V3, bake: B, spinup: S)
 where
     B: FnOnce() -> Result<PB, String>,
-    S: FnOnce(&P) -> Result<Option<u32>, String>,
+    S: FnOnce(&P) -> Result<(), String>,
 {
     tracker.set_starting(seq, &format!("Baking direct save on {map}..."));
     let save_dir: PB = match bake() {
@@ -569,12 +426,7 @@ where
     };
     tracker.set_starting(seq, &format!("Launching Longshot directly at {map} [{:.2}, {:.2}, {:.2}]...", spot[0], spot[1], spot[2]));
     match spinup(&save_dir) {
-        Ok(pid) => {
-            if let Some(p) = pid {
-                tracker.set_live_pid(seq, p);
-            }
-            tracker.finish_ready(seq, &format!("Longshot is ready at {map} [{:.2}, {:.2}, {:.2}].", spot[0], spot[1], spot[2]));
-        }
+        Ok(()) => tracker.finish_ready(seq, &format!("Longshot is ready at {map} [{:.2}, {:.2}, {:.2}].", spot[0], spot[1], spot[2])),
         Err(reason) => tracker.finish_failed(seq, &reason),
     }
 }
@@ -769,13 +621,13 @@ mod tests {
         let seq1: u64 = tracker.begin("SpiritTemple", Some("h1"), "Launching...");
         assert_eq!(tracker.status_json().get("state").and_then(Json::as_str), Some("starting"));
 
-        run_launch(&tracker, seq1, "SpiritTemple", [1.0, 2.0, 3.0], || Ok(PB::from("save-1")), |_| Ok(None));
+        run_launch(&tracker, seq1, "SpiritTemple", [1.0, 2.0, 3.0], || Ok(PB::from("save-1")), |_| Ok(()));
         let ready: Json = tracker.status_json();
         assert_eq!(ready.get("state").and_then(Json::as_str), Some("ready"));
         assert!(ready.get("text").and_then(Json::as_str).unwrap().contains("SpiritTemple"));
 
         let seq2: u64 = tracker.begin("SpiritTemple", Some("h1"), "Launching...");
-        run_launch(&tracker, seq2, "SpiritTemple", [1.0, 2.0, 3.0], || Err("save_maker failed".to_string()), |_| Ok(None));
+        run_launch(&tracker, seq2, "SpiritTemple", [1.0, 2.0, 3.0], || Err("save_maker failed".to_string()), |_| Ok(()));
         let fail_bake: Json = tracker.status_json();
         assert_eq!(fail_bake.get("state").and_then(Json::as_str), Some("failed"));
         assert_eq!(fail_bake.get("text").and_then(Json::as_str), Some("failed: save_maker failed"));
@@ -828,78 +680,5 @@ mod tests {
         assert!(dist >= 12.0 - 1e-5, "expected >= 12.0m, got {dist}");
         assert!(dist > 10.0);
         assert!((spot[1] - 99.75).abs() < 1e-5);
-    }
-
-    #[test]
-    fn tracker_clears_live_session_when_process_exited() {
-        let tracker: Tracker = Tracker::new();
-        let mut staged: BS<String> = BS::new();
-        staged.insert("Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs".to_string());
-        let seq: u64 = tracker.begin("GerudoTrainingGround", Some("b1"), "Launching...");
-        tracker.set_live(
-            seq,
-            LiveSession {
-                mod_dir: PB::from("tmp/hazard-try"),
-                map: "GerudoTrainingGround".to_string(),
-                staged_paths: staged,
-            },
-        );
-        tracker.finish_ready(seq, "Longshot is ready.");
-        tracker.clear_live_if_stale(seq, true);
-        assert_eq!(tracker.status_json().get("live_map").and_then(Json::as_str), Some("GerudoTrainingGround"));
-        tracker.clear_live_if_stale(seq + 1, false);
-        assert_eq!(tracker.status_json().get("live_map").and_then(Json::as_str), Some("GerudoTrainingGround"));
-        tracker.clear_live_if_stale(seq, false);
-        let cleared: Json = tracker.status_json();
-        assert_eq!(cleared.get("state").and_then(Json::as_str), Some("idle"));
-        assert!(cleared.get("live_map").is_some_and(|v| matches!(v, Json::Null)));
-    }
-
-    #[test]
-    fn tracker_tracks_live_pid_and_clears_when_stopped() {
-        use std::process::{Child, Command as Cmd, Stdio};
-
-        let tracker: Tracker = Tracker::new();
-        let seq: u64 = tracker.begin("GerudoTrainingGround", Some("b1"), "Launching...");
-        tracker.set_live(
-            seq,
-            LiveSession {
-                mod_dir: PB::from("tmp/hazard-try"),
-                map: "GerudoTrainingGround".to_string(),
-                staged_paths: BS::new(),
-            },
-        );
-        #[cfg(windows)]
-        let mut child: Child = Cmd::new("cmd")
-            .args(["/C", "ping -n 15 127.0.0.1 >nul"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
-        #[cfg(not(windows))]
-        let mut child: Child = Cmd::new("sleep")
-            .arg("15")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
-        let pid: u32 = child.id();
-        tracker.set_live_pid(seq, pid);
-        tracker.finish_ready(seq, "Longshot is ready.");
-
-        let alive_st: Json = tracker.status_json_checked(Some(P::new("nonexistent/modkit")));
-        assert_eq!(alive_st.get("state").and_then(Json::as_str), Some("ready"));
-        assert_eq!(alive_st.get("live_map").and_then(Json::as_str), Some("GerudoTrainingGround"));
-
-        assert!(tracker.stop_tracked_pid());
-        let _ = child.wait();
-        assert!(!tracker.stop_tracked_pid());
-
-        tracker.set_live_pid(seq, pid);
-        let dead_st: Json = tracker.status_json_checked(Some(P::new("nonexistent/modkit")));
-        assert_eq!(dead_st.get("state").and_then(Json::as_str), Some("idle"));
-        assert!(dead_st.get("live_map").is_some_and(|v| matches!(v, Json::Null)));
     }
 }

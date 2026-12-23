@@ -39,7 +39,7 @@ const ALLOWED_KEYS: [&str; 26] = [
     "anchors",
     "slug",
 ];
-const EXTRA_KEYS: [&str; 5] = ["interval", "fall", "scale", "lift", "fake"];
+const EXTRA_KEYS: [&str; 7] = ["radius", "interval", "interval_jitter", "fall", "scale", "lift", "fake"];
 
 pub fn path(root: &P) -> PB {
     root.join(FILE)

@@ -931,7 +931,7 @@ test("10. Playtest spawn actor: hzAutoPlaytest, hzPlaytestOf, set/reset custom p
   assert.deepEqual(plain(ctx.HZ.rows[0].playtest), { pos: [4, 100.5, 0], yaw: 270 });
 });
 
-test("11. spinning_blade uses 10m sweep radius and +12m auto playtest offset, and Try button switches to Sync to game when live_map matches", async () => {
+test("11. spinning_blade uses 10m sweep radius and +12m auto playtest offset, and fireball_storm uses radius, jitter, and tooltips", async () => {
   const srv = makeHazardServer([
     {
       id: "gtg_blade",
@@ -943,40 +943,47 @@ test("11. spinning_blade uses 10m sweep radius and +12m auto playtest offset, an
       pos: [-2.1, 99.25, -8.77],
       speed: 55,
     },
-  ], {
-    tryStatus: {
-      state: "ready",
-      text: "Longshot is ready at GerudoTrainingGround [-2.10, 99.75, 3.23].",
+    {
+      id: "gtg_storm",
+      kind: "fireball_storm",
       map: "GerudoTrainingGround",
-      live_map: "GerudoTrainingGround",
-      selected_id: "gtg_blade",
-      seq: 1,
+      room: 3,
+      can_be_used: false,
+      cannot_be_used_reason: "draft",
+      area: [10, 100, 20],
+      radius: 12,
+      interval: 60,
+      interval_jitter: 0.5,
+      fall: 3.5,
     },
-  });
+  ]);
   const ctx = loadHazardEnv(srv.fetch);
-  const { HZ_BLADE_SWEEP_RADIUS, hzLoad, hzAutoPlaytest, hzPollTryStatus, hzStopTryPoll } = ctx.window.HazardEditor;
+  const { HZ_BLADE_SWEEP_RADIUS, hzLoad, hzAutoPlaytest, hzStormRadius, hzDefaultRecord } = ctx.window.HazardEditor;
 
   assert.equal(HZ_BLADE_SWEEP_RADIUS, 10);
   const autoBlade = hzAutoPlaytest({ kind: "spinning_blade", pos: [-2.1, 99.25, -8.77], speed: 55 });
   assert.deepEqual(plain(autoBlade.pos), [-2.1, 99.75, 3.23]);
   assert.equal(autoBlade.yaw, 180);
 
+  const defStorm = hzDefaultRecord("fireball_storm", "GerudoTrainingGround", [1, 2, 3], 3);
+  assert.equal(defStorm.radius, 10);
+  assert.equal(defStorm.interval_jitter, 0.5);
+  assert.equal("anchors" in defStorm, false);
+  assert.equal(hzStormRadius({ size: [30, 20, 18] }), 15);
+  assert.equal(hzStormRadius({ radius: 8, size: [30, 20, 18] }), 8);
+
   ctx.HZ.open = true;
   ctx.S.map = { name: "GerudoTrainingGround" };
   await hzLoad("GerudoTrainingGround");
   assert.equal(ctx.$("hz-try-btn").textContent, "Try in game");
 
-  await hzPollTryStatus();
-  hzStopTryPoll();
-  assert.equal(ctx.HZ.tryLiveMap, "GerudoTrainingGround");
-  assert.equal(ctx.$("hz-try-btn").textContent, "Sync to game");
-  assert.match(ctx.$("hz-try-btn").title, /restart Longshot with updated hazards/);
-
-  srv.state.tryStatus = { state: "idle", text: "", map: "", live_map: null, selected_id: null, seq: 1 };
-  await hzPollTryStatus();
-  assert.equal(ctx.HZ.tryLiveMap, "");
-  assert.equal(ctx.$("hz-try-btn").textContent, "Try in game");
-  assert.equal(ctx.$("hz-try-btn").title, "");
+  ctx.HZ.sel = "gtg_storm";
+  ctx.hzRenderPanel();
+  const insp = ctx.$("hz-inspector");
+  const inputs = insp.querySelectorAll("input");
+  assert.ok(inputs.some(i => /random variation/i.test(i.title || "")));
+  assert.ok(inputs.some(i => /fall from the sky/i.test(i.title || "")));
+  assert.ok(inputs.some(i => /radius in meters/i.test(i.title || "")));
 });
 
 test("12. 3D gizmo spec, axis lift/translate, yaw rotation, and snap-to-ground across hazard kinds", async () => {

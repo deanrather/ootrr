@@ -41,7 +41,7 @@ pub enum HazardKind {
     OrbitSpike { center: [f32; 3], radius_x: f32, radius_z: f32, yaw: f32, speed: f32, reverse: bool },
     FlameWall { pos: [f32; 3], yaw: f32, fake: bool },
     SpinningBlade { pos: [f32; 3], speed: f32 },
-    FireballStorm { area: [f32; 3], size: [f32; 3], manager: [f32; 3], volcano: [f32; 2], anchors: Vec<[f32; 3]>, slug: Option<[f32; 3]>, interval: f32, fall: f32 },
+    FireballStorm { area: [f32; 3], size: [f32; 3], radius: Option<f32>, manager: [f32; 3], volcano: [f32; 2], anchors: Vec<[f32; 3]>, slug: Option<[f32; 3]>, interval: f32, interval_jitter: f32, fall: f32 },
     RoamingVolvagia { center: [f32; 3], scale: f32, lift: f32 },
     FloorSpikes { pos: [f32; 3], yaw: f32, scale: f32 },
 }
@@ -151,12 +151,20 @@ fn req_vec3(obj: &J, key: &str, ctx: &str) -> Res<[f32; 3]> {
     parse_vec3(req(obj, key, ctx)?, ctx, key)
 }
 
-fn req_vec2(obj: &J, key: &str, ctx: &str) -> Res<[f32; 2]> {
-    let arr: &[J] = req(obj, key, ctx)?.as_arr().ok_or_else(|| bad(ctx, &format!("field {key} is not an array")))?;
+fn parse_vec2(v: &J, ctx: &str, key: &str) -> Res<[f32; 2]> {
+    let arr: &[J] = v.as_arr().ok_or_else(|| bad(ctx, &format!("field {key} is not an array")))?;
     if arr.len() != 2 {
         return Err(bad(ctx, &format!("field {key} must have 2 numbers")));
     }
     Ok([as_f32(&arr[0], ctx, key)?, as_f32(&arr[1], ctx, key)?])
+}
+
+fn opt_nonneg_f32(obj: &J, key: &str, def: f32, ctx: &str) -> Res<f32> {
+    let v: f32 = opt_f32(obj, key, def, ctx)?;
+    if v < 0.0 {
+        return Err(bad(ctx, &format!("field {key} must be >= 0")));
+    }
+    Ok(v)
 }
 
 fn valid_id(id: &str) -> bool {
@@ -264,26 +272,58 @@ fn parse_kind(obj: &J, ctx: &str) -> Res<HazardKind> {
         "flame_wall" => Ok(HazardKind::FlameWall { pos: req_vec3(obj, "pos", ctx)?, yaw: opt_f32(obj, "yaw", 0.0, ctx)?, fake: opt_bool(obj, "fake", false, ctx)? }),
         "spinning_blade" => Ok(HazardKind::SpinningBlade { pos: req_vec3(obj, "pos", ctx)?, speed: opt_pos_f32(obj, "speed", 55.0, ctx)? }),
         "fireball_storm" => {
-            let raw_anchors: &[J] = req(obj, "anchors", ctx)?.as_arr().ok_or_else(|| bad(ctx, "field anchors is not an array"))?;
-            if raw_anchors.is_empty() {
-                return Err(bad(ctx, "field anchors must not be empty"));
+            let area: [f32; 3] = req_vec3(obj, "area", ctx)?;
+            let radius: Option<f32> = match obj.get("radius") {
+                None | Some(J::Null) => None,
+                Some(v) => {
+                    let n: f32 = as_f32(v, ctx, "radius")?;
+                    if n <= 0.0 {
+                        return Err(bad(ctx, "field radius must be > 0"));
+                    }
+                    Some(n)
+                }
+            };
+            let size: [f32; 3] = match obj.get("size") {
+                Some(v) if !matches!(v, J::Null) => parse_vec3(v, ctx, "size")?,
+                _ => match radius {
+                    Some(r) => [r * 2.0, 20.0, r * 2.0],
+                    None => return Err(bad(ctx, "missing required field size or radius")),
+                },
+            };
+            let manager: [f32; 3] = match obj.get("manager") {
+                Some(v) if !matches!(v, J::Null) => parse_vec3(v, ctx, "manager")?,
+                _ => [area[0], area[1] + 5.0, area[2]],
+            };
+            let volcano: [f32; 2] = match obj.get("volcano") {
+                Some(v) if !matches!(v, J::Null) => parse_vec2(v, ctx, "volcano")?,
+                _ => [0.0, 1.0],
+            };
+            let mut anchors: Vec<[f32; 3]> = Vec::new();
+            if let Some(raw_anchors) = obj.get("anchors")
+                && !matches!(raw_anchors, J::Null)
+            {
+                let arr: &[J] = raw_anchors.as_arr().ok_or_else(|| bad(ctx, "field anchors is not an array"))?;
+                for a in arr {
+                    anchors.push(parse_vec3(a, ctx, "anchors")?);
+                }
             }
-            let mut anchors: Vec<[f32; 3]> = Vec::with_capacity(raw_anchors.len());
-            for a in raw_anchors {
-                anchors.push(parse_vec3(a, ctx, "anchors")?);
+            if anchors.is_empty() && radius.is_none() {
+                return Err(bad(ctx, "field anchors must not be empty when radius is omitted"));
             }
             let slug: Option<[f32; 3]> = match obj.get("slug") {
                 None | Some(J::Null) => None,
                 Some(v) => Some(parse_vec3(v, ctx, "slug")?),
             };
             Ok(HazardKind::FireballStorm {
-                area: req_vec3(obj, "area", ctx)?,
-                size: req_vec3(obj, "size", ctx)?,
-                manager: req_vec3(obj, "manager", ctx)?,
-                volcano: req_vec2(obj, "volcano", ctx)?,
+                area,
+                size,
+                radius,
+                manager,
+                volcano,
                 anchors,
                 slug,
                 interval: opt_pos_f32(obj, "interval", 45.0, ctx)?,
+                interval_jitter: opt_nonneg_f32(obj, "interval_jitter", 0.0, ctx)?,
                 fall: opt_pos_f32(obj, "fall", 3.5, ctx)?,
             })
         }
@@ -384,6 +424,10 @@ impl Selection {
 
     pub fn has_fireball_storm(&self) -> bool {
         self.hazards.iter().any(|h| matches!(h.kind, HazardKind::FireballStorm { .. }))
+    }
+
+    pub fn has_random_fireball_storm(&self) -> bool {
+        self.hazards.iter().any(|h| matches!(h.kind, HazardKind::FireballStorm { radius: Some(_), .. }))
     }
 
     pub fn has_roaming_volvagia(&self) -> bool {

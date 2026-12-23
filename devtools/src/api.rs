@@ -888,23 +888,17 @@ impl Api {
         let out_root: PB = std::env::temp_dir().join("ootrr-devtools-hazard-try");
         let sel_id_str: Option<&str> = selected.as_ref().map(|h| h.id.as_str());
         let seq: u64 = self.hazard_try.begin(map, sel_id_str, &format!("Building hazard preview mod for {map}..."));
-        let outcome: crate::hazard_try::PrepareOutcome = crate::hazard_try::prepare_and_build(
+        let built: crate::hazard_try::BuildResult = crate::hazard_try::prepare_and_build(
             &self.hazard_try,
             seq,
-            tools_for_launch.as_deref(),
-            map,
             &game,
             &out_root,
             &list,
         )
         .map_err(|e| Fail::new(500, &e.to_string()))?;
-        let built: crate::hazard_try::BuildResult = outcome.built;
         let launched: bool = tools_for_launch.is_some();
-        let synced: bool = outcome.restarted;
         let sel_id: Json = sel_id_str.map(Json::from).unwrap_or(Json::Null);
-        let msg: String = if synced {
-            format!("Restarting Longshot with {} updated hazards at {map} [{:.2}, {:.2}, {:.2}]...", built.staged_ids.len(), spot[0], spot[1], spot[2])
-        } else if launched {
+        let msg: String = if launched {
             format!("Built hazard preview mod ({} hazards) and launching Longshot directly at {map} [{:.2}, {:.2}, {:.2}].", built.staged_ids.len(), spot[0], spot[1], spot[2])
         } else {
             format!("Built hazard preview mod ({} hazards) for {map}.", built.staged_ids.len())
@@ -915,11 +909,9 @@ impl Api {
         } else {
             self.hazard_try.finish_ready(seq, &msg);
         }
-        let live_map: Json = if launched { Json::from(map) } else { Json::Null };
         Ok(Json::obj()
             .with("ok", true.into())
             .with("map", map.into())
-            .with("live_map", live_map)
             .with("selected_id", sel_id)
             .with("staged_ids", Json::strs(built.staged_ids.iter().map(String::as_str)))
             .with("mod_dir", built.mod_dir.to_string_lossy().as_ref().into())
@@ -927,7 +919,6 @@ impl Api {
             .with("preview_spot", crate::hazard_try::round_spot(spot))
             .with("preview_yaw", Json::Num(crate::hazard_try::round_yaw(yaw)))
             .with("launched", Json::Bool(launched))
-            .with("synced", Json::Bool(synced))
             .with("seq", Json::Int(seq as i64))
             .with("message", msg.as_str().into()))
     }
@@ -1765,7 +1756,7 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::hazards::list(&f, r.param("map"))?)
             }
-            "/api/hazards/try" => Answer::json(&self.hazard_try.status_json_checked(self.tools.as_deref())),
+            "/api/hazards/try" => Answer::json(&self.hazard_try.status_json()),
             "/api/silver-rooms" => {
                 let f: PB = self.silver_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);

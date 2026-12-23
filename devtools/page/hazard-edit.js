@@ -73,7 +73,6 @@ const HZ = {
   msgBad: false,
   tryStatus: "",
   tryBad: false,
-  tryLiveMap: "",
   tryPollTimer: 0,
   loadSeq: 0,
   down: null,
@@ -315,6 +314,14 @@ function hzYawToward(from, to) {
   return hzRound(deg, 100);
 }
 
+function hzStormRadius(rec) {
+  if (rec && Number(rec.radius) > 0) return hzRound(Number(rec.radius), 100);
+  if (rec && Array.isArray(rec.size) && rec.size.length >= 3) {
+    return hzRound(Math.max(1.0, Math.max(Math.abs(Number(rec.size[0]) || 0), Math.abs(Number(rec.size[2]) || 0)) * 0.5), 100);
+  }
+  return 10.0;
+}
+
 function hzAutoPlaytest(row) {
   if (!row || typeof row !== "object") return null;
   let pos = null;
@@ -343,8 +350,8 @@ function hzAutoPlaytest(row) {
     pos = [Number(row.pos[0]) + Math.sin(y) * HZ_PREVIEW_OFFSET, Number(row.pos[1]) + HZ_PREVIEW_LIFT, Number(row.pos[2]) + Math.cos(y) * HZ_PREVIEW_OFFSET];
   } else if (row.kind === "spinning_blade" && Array.isArray(row.pos)) {
     pos = [Number(row.pos[0]), Number(row.pos[1]) + HZ_PREVIEW_LIFT, Number(row.pos[2]) + HZ_BLADE_SWEEP_RADIUS + 2.0];
-  } else if (row.kind === "fireball_storm" && Array.isArray(row.area) && Array.isArray(row.size)) {
-    const off = Math.abs(Number(row.size[2]) || 0) * 0.5 + HZ_PREVIEW_OFFSET;
+  } else if (row.kind === "fireball_storm" && Array.isArray(row.area)) {
+    const off = hzStormRadius(row) + HZ_PREVIEW_OFFSET;
     pos = [Number(row.area[0]), Number(row.area[1]) + HZ_PREVIEW_LIFT, Number(row.area[2]) + off];
   } else if (row.kind === "roaming_volvagia" && Array.isArray(row.center)) {
     const off = Math.max(10.0 * (Number(row.scale) || 1.0), HZ_PREVIEW_OFFSET);
@@ -468,11 +475,12 @@ function hzDefaultRecord(kind, mapName, point, room, endPoint) {
     rec.speed = 55.0;
   } else if (kind === "fireball_storm") {
     rec.area = p;
+    rec.radius = 10.0;
     rec.size = [20.0, 20.0, 20.0];
     rec.manager = [p[0], hzRound(p[1] + 5.0), p[2]];
     rec.volcano = [0.0, 1.0];
-    rec.anchors = [p.slice(), [hzRound(p[0] + 4.0), p[1], p[2]]];
     rec.interval = 45.0;
+    rec.interval_jitter = 0.5;
     rec.fall = 3.5;
   } else if (kind === "roaming_volvagia") {
     rec.center = p;
@@ -684,24 +692,20 @@ function hzDrawOne(F, g, rec, selected) {
       [rec.pos[0], rec.pos[1], rec.pos[2] + HZ_BLADE_SWEEP_RADIUS],
     ], false);
     hzDrawDot(F, g, rec.pos, selected ? 7 : 5, color, "#fff");
-  } else if (rec.kind === "fireball_storm" && rec.area && rec.size) {
-    const hx = (rec.size[0] || 10) * 0.5;
-    const hy = (rec.size[1] || 10) * 0.5;
-    const hz = (rec.size[2] || 10) * 0.5;
+  } else if (rec.kind === "fireball_storm" && rec.area) {
     const a = rec.area;
-    const bot = [
-      [a[0] - hx, a[1] - hy, a[2] - hz],
-      [a[0] + hx, a[1] - hy, a[2] - hz],
-      [a[0] + hx, a[1] - hy, a[2] + hz],
-      [a[0] - hx, a[1] - hy, a[2] + hz],
-    ];
-    const top = bot.map(c => [c[0], a[1] + hy, c[2]]);
-    hzDrawPolyline(F, g, bot, true);
-    hzDrawPolyline(F, g, top, true);
-    for (let i = 0; i < 4; i++) hzDrawPolyline(F, g, [bot[i], top[i]], false);
+    const r = hzStormRadius(rec);
+    hzDrawCircle(F, g, a, r, 28);
     hzDrawDot(F, g, a, selected ? 7 : 5, color, "#fff");
-    for (const anc of rec.anchors || []) {
-      hzDrawDot(F, g, anc, selected ? 5.5 : 4, "#ffd166", "#000");
+    if (selected) {
+      const hr = [a[0] + r, a[1], a[2]];
+      hzDrawPolyline(F, g, [a, hr], false);
+      hzDrawDot(F, g, hr, 5.5, "#ff8080", "#000");
+    }
+    if (!rec.radius) {
+      for (const anc of rec.anchors || []) {
+        hzDrawDot(F, g, anc, selected ? 5.5 : 4, "#ffd166", "#000");
+      }
     }
     if (Array.isArray(rec.volcano) && rec.volcano.length >= 2) {
       const vl = Math.hypot(rec.volcano[0], rec.volcano[1]) || 1;
@@ -947,8 +951,14 @@ function hzHandlesOf(rec) {
   } else if (rec.kind === "spinning_blade") {
     if (rec.pos) out.push({ mode: "pos", pt: rec.pos });
   } else if (rec.kind === "fireball_storm") {
-    if (rec.area) out.push({ mode: "area", pt: rec.area });
-    (rec.anchors || []).forEach((anc, idx) => out.push({ mode: "anchor", idx, pt: anc }));
+    if (rec.area) {
+      out.push({ mode: "area", pt: rec.area });
+      const r = hzStormRadius(rec);
+      out.push({ mode: "storm_radius", pt: [rec.area[0] + r, rec.area[1], rec.area[2]] });
+    }
+    if (!rec.radius) {
+      (rec.anchors || []).forEach((anc, idx) => out.push({ mode: "anchor", idx, pt: anc }));
+    }
   } else if (rec.kind === "roaming_volvagia") {
     if (rec.center) {
       out.push({ mode: "center", pt: rec.center });
@@ -1138,6 +1148,11 @@ function hzApplyDragToRec(dr, g) {
     if (Array.isArray(dr.from.manager)) {
       rec.manager = hzVec3([dr.from.manager[0] + dx, dr.from.manager[1] + dy, dr.from.manager[2] + dz]);
     }
+  } else if (dr.mode === "storm_radius") {
+    const r = hzRound(Math.max(1.0, Math.hypot(pt[0] - dr.from.area[0], pt[2] - dr.from.area[2])), 100);
+    rec.radius = r;
+    const h = (Array.isArray(dr.from.size) && Number(dr.from.size[1]) > 0) ? Number(dr.from.size[1]) : 20.0;
+    rec.size = [hzRound(r * 2, 100), h, hzRound(r * 2, 100)];
   } else if (dr.mode === "anchor" && Array.isArray(rec.anchors)) {
     rec.anchors[dr.idx] = pt;
   } else if (dr.mode === "scale") {
@@ -1327,7 +1342,6 @@ async function hzPollTryStatus() {
     if (st.state === "failed") {
       HZ.tryStatus = st.text || "Try in game failed.";
       HZ.tryBad = true;
-      HZ.tryLiveMap = "";
       HZ.trying = false;
       hzRenderPanel();
       return st;
@@ -1335,25 +1349,19 @@ async function hzPollTryStatus() {
     if (st.state === "ready") {
       HZ.tryStatus = st.text || HZ.tryStatus || "Longshot is ready.";
       HZ.tryBad = false;
-      HZ.tryLiveMap = typeof st.live_map === "string" ? st.live_map : "";
       HZ.trying = false;
       hzRenderPanel();
-      if (HZ.open && HZ.tryLiveMap) {
-        HZ.tryPollTimer = setTimeout(() => { hzPollTryStatus(); }, 3000);
-      }
       return st;
     }
     if (st.state === "starting") {
       if (st.text) HZ.tryStatus = st.text;
       HZ.tryBad = false;
-      if ("live_map" in st) HZ.tryLiveMap = typeof st.live_map === "string" ? st.live_map : "";
       hzRenderPanel();
       if (HZ.open && HZ.trying) {
         HZ.tryPollTimer = setTimeout(() => { hzPollTryStatus(); }, 1500);
       }
       return st;
     }
-    HZ.tryLiveMap = "";
     HZ.tryStatus = "";
     HZ.tryBad = false;
     HZ.trying = false;
@@ -1362,7 +1370,6 @@ async function hzPollTryStatus() {
   } catch (e) {
     HZ.tryStatus = `Try status check failed: ${e.message}`;
     HZ.tryBad = true;
-    HZ.tryLiveMap = "";
     HZ.trying = false;
     hzRenderPanel();
     return null;
@@ -1373,9 +1380,8 @@ async function hzTryInGame() {
   const rec = hzSelected();
   if (!rec || HZ.trying) return;
   hzStopTryPoll();
-  const isSync = !!(HZ.tryLiveMap && HZ.tryLiveMap === HZ.map);
   HZ.trying = true;
-  HZ.tryStatus = isSync ? "Syncing hazards to running game..." : `Building preview mod for ${rec.id}...`;
+  HZ.tryStatus = `Building preview mod for ${rec.id}...`;
   HZ.tryBad = false;
   hzRenderPanel();
   try {
@@ -1390,11 +1396,6 @@ async function hzTryInGame() {
     const count = Array.isArray(res.staged_ids) ? res.staged_ids.length : 1;
     HZ.tryStatus = res.message || `Ready (${count} hazard${count === 1 ? "" : "s"} staged).`;
     HZ.tryBad = !res.ok;
-    if (res && "live_map" in res) {
-      HZ.tryLiveMap = typeof res.live_map === "string" ? res.live_map : "";
-    } else if (res && res.ok && res.synced) {
-      HZ.tryLiveMap = HZ.map;
-    }
     if (res.ok && res.launched) {
       HZ.tryPollTimer = setTimeout(() => { hzPollTryStatus(); }, 1500);
     } else {
@@ -1403,7 +1404,6 @@ async function hzTryInGame() {
   } catch (e) {
     HZ.tryStatus = `Try in game failed: ${e.message}`;
     HZ.tryBad = true;
-    HZ.tryLiveMap = "";
     HZ.trying = false;
   }
   hzRenderPanel();
@@ -1438,7 +1438,6 @@ function hzToggle() {
     HZ.open = true;
     const cur = typeof S !== "undefined" && S && S.map ? S.map.name : "";
     hzLoad(cur);
-    hzPollTryStatus();
   } else {
     hzClose();
   }
@@ -1461,22 +1460,23 @@ function hzOnMapChange(nextMap) {
   else HZ.map = nextMap;
 }
 
-function hzNumInput(val, step, onChange) {
-  const inp = el("input", { type: "number", step: String(step || "0.1"), value: val === undefined || val === null ? "" : String(val), style: "width:72px" });
+function hzNumInput(val, step, onChange, title) {
+  const inp = el("input", { type: "number", step: String(step || "0.1"), value: val === undefined || val === null ? "" : String(val), style: "width:72px", title: title || "" });
   if (onChange) inp.addEventListener("change", () => onChange(Number(inp.value)));
   return inp;
 }
 
-function hzVecRow(label, vec, onApply) {
+function hzVecRow(label, vec, onApply, title) {
   const v = hzVec3(vec);
-  const ix = hzNumInput(v[0], "0.1");
-  const iy = hzNumInput(v[1], "0.1");
-  const iz = hzNumInput(v[2], "0.1");
+  const tip = title || "";
+  const ix = hzNumInput(v[0], "0.1", null, tip);
+  const iy = hzNumInput(v[1], "0.1", null, tip);
+  const iz = hzNumInput(v[2], "0.1", null, tip);
   const fire = () => onApply([hzRound(ix.value), hzRound(iy.value), hzRound(iz.value)]);
   ix.addEventListener("change", fire);
   iy.addEventListener("change", fire);
   iz.addEventListener("change", fire);
-  return el("div", { className: "row hz-field" }, el("span", { className: "soft", style: "width:54px", textContent: label }), ix, iy, iz);
+  return el("div", { className: "row hz-field", title: tip }, el("span", { className: "soft", style: "width:54px", textContent: label, title: tip }), ix, iy, iz);
 }
 
 function hzRenderInspector(rec) {
@@ -1494,18 +1494,19 @@ function hzRenderInspector(rec) {
   box.append(el("div", { className: "soft", style: "font-size:11.5px;margin-top:2px", textContent: `Map: ${mapText}` }));
 
   if (dungeon) {
+    const roomTip = "Dungeon room index where this hazard spawns (auto-detected on placement)";
     const roomIn = hzNumInput(rec.room ?? 0, "1", v => {
       if (Number.isFinite(v)) hzUpdate(rec.id, { room: Math.trunc(v) }, [], `set room of ${rec.id}`);
-    });
-    box.append(el("div", { className: "row hz-field" },
+    }, roomTip);
+    box.append(el("div", { className: "row hz-field", title: roomTip },
       el("span", { className: "soft", style: "width:54px", textContent: "Room" }),
       roomIn,
       el("span", { className: "soft", style: "font-size:11px", textContent: "auto-filled on dungeons" })
     ));
   }
 
-  const canCb = el("input", { type: "checkbox", id: "hz-can-be-used", checked: !!rec.can_be_used });
-  const reasonIn = el("input", { type: "text", id: "hz-reason", value: rec.cannot_be_used_reason || "", placeholder: "Required when not usable", style: "flex:1;min-width:120px" });
+  const canCb = el("input", { type: "checkbox", id: "hz-can-be-used", checked: !!rec.can_be_used, title: "Include this hazard in the Extra Hazards randomizer pool" });
+  const reasonIn = el("input", { type: "text", id: "hz-reason", value: rec.cannot_be_used_reason || "", placeholder: "Required when not usable", style: "flex:1;min-width:120px", title: "Reason this hazard is held out of the randomizer pool" });
   const readyBtn = el("button", { id: "hz-ready-save", textContent: "Apply" });
   const applyReadiness = () => {
     const patch = canCb.checked
@@ -1526,7 +1527,7 @@ function hzRenderInspector(rec) {
   readyBtn.addEventListener("click", applyReadiness);
   box.append(
     el("div", { className: "row hz-field" },
-      el("label", {}, canCb, "can_be_used"),
+      el("label", { title: "Include this hazard in the Extra Hazards randomizer pool" }, canCb, "can_be_used"),
       reasonIn,
       readyBtn
     )
@@ -1535,107 +1536,128 @@ function hzRenderInspector(rec) {
   if (rec.kind === "giant_fireball" || rec.kind === "sliding_spike") {
     const seg = hzSegmentInfo(rec.start, rec.end);
     box.append(
-      hzVecRow("Start", rec.start, v => hzUpdate(rec.id, { start: v }, [], `moved start of ${rec.id}`)),
-      hzVecRow("End", rec.end, v => hzUpdate(rec.id, { end: v }, [], `moved end of ${rec.id}`)),
+      hzVecRow("Start", rec.start, v => hzUpdate(rec.id, { start: v }, [], `moved start of ${rec.id}`), "Starting position [X, Y, Z]"),
+      hzVecRow("End", rec.end, v => hzUpdate(rec.id, { end: v }, [], `moved end of ${rec.id}`), "Target / end position [X, Y, Z]"),
       el("div", { className: "soft", style: "font-size:11.5px;margin-top:3px", textContent: `Length: ${seg.length.toFixed(2)} m · Yaw: ${(seg.yaw * 180 / Math.PI).toFixed(1)} deg` })
     );
+    const speedTip = "Travel speed in meters per second";
     const spIn = hzNumInput(rec.speed ?? (rec.kind === "giant_fireball" ? 7.0 : 6.0), "0.5", v => {
       if (v > 0) hzUpdate(rec.id, { speed: hzRound(v, 100) }, [], `set speed of ${rec.id}`);
-    });
-    const row = el("div", { className: "row hz-field" }, el("span", { className: "soft", textContent: "Speed" }), spIn);
+    }, speedTip);
+    const row = el("div", { className: "row hz-field" }, el("span", { className: "soft", textContent: "Speed", title: speedTip }), spIn);
     if (rec.kind === "giant_fireball") {
+      const cdTip = "Frames between fireballs at 30 fps (90 = 3.0 s)";
       const cdIn = hzNumInput(rec.cooldown ?? 90.0, "5", v => {
         if (v > 0) hzUpdate(rec.id, { cooldown: hzRound(v, 100) }, [], `set cooldown of ${rec.id}`);
-      });
-      row.append(el("span", { className: "soft", textContent: "Cooldown" }), cdIn);
+      }, cdTip);
+      row.append(el("span", { className: "soft", textContent: "Cooldown", title: cdTip }), cdIn);
     }
     box.append(row);
   } else if (rec.kind === "orbit_spike") {
     const shape = hzOrbitShape(rec.radius_x, rec.radius_z);
+    const rxTip = "Orbit radius along local X axis in meters";
+    const rzTip = "Orbit radius along local Z axis in meters";
+    const yawTip = "Horizontal rotation in radians around the Y axis";
+    const speedTip = "Travel speed along the orbit path in m/s";
+    const revTip = "Orbit counter-clockwise when checked";
     box.append(
-      hzVecRow("Center", rec.center, v => hzUpdate(rec.id, { center: v }, [], `moved center of ${rec.id}`)),
+      hzVecRow("Center", rec.center, v => hzUpdate(rec.id, { center: v }, [], `moved center of ${rec.id}`), "Center position [X, Y, Z] of the spike orbit"),
       el("div", { className: "row hz-field" },
-        el("span", { className: "soft", textContent: "Rx" }),
-        hzNumInput(rec.radius_x ?? 3.5, "0.25", v => { if (v > 0) hzUpdate(rec.id, { radius_x: hzRound(v, 100) }, [], `set radius_x of ${rec.id}`); }),
-        el("span", { className: "soft", textContent: "Rz" }),
-        hzNumInput(rec.radius_z ?? 3.5, "0.25", v => { if (v > 0) hzUpdate(rec.id, { radius_z: hzRound(v, 100) }, [], `set radius_z of ${rec.id}`); }),
+        el("span", { className: "soft", textContent: "Rx", title: rxTip }),
+        hzNumInput(rec.radius_x ?? 3.5, "0.25", v => { if (v > 0) hzUpdate(rec.id, { radius_x: hzRound(v, 100) }, [], `set radius_x of ${rec.id}`); }, rxTip),
+        el("span", { className: "soft", textContent: "Rz", title: rzTip }),
+        hzNumInput(rec.radius_z ?? 3.5, "0.25", v => { if (v > 0) hzUpdate(rec.id, { radius_z: hzRound(v, 100) }, [], `set radius_z of ${rec.id}`); }, rzTip),
         el("span", { className: "hz-pill", textContent: shape.shape })
       ),
       el("div", { className: "row hz-field" },
-        el("span", { className: "soft", textContent: "Yaw" }),
-        hzNumInput(rec.yaw ?? 0, "0.1", v => hzUpdate(rec.id, { yaw: hzRound(v, 1000) }, [], `set yaw of ${rec.id}`)),
-        el("span", { className: "soft", textContent: "Speed" }),
-        hzNumInput(rec.speed ?? 6.0, "0.5", v => { if (v > 0) hzUpdate(rec.id, { speed: hzRound(v, 100) }, [], `set speed of ${rec.id}`); }),
+        el("span", { className: "soft", textContent: "Yaw", title: yawTip }),
+        hzNumInput(rec.yaw ?? 0, "0.1", v => hzUpdate(rec.id, { yaw: hzRound(v, 1000) }, [], `set yaw of ${rec.id}`), yawTip),
+        el("span", { className: "soft", textContent: "Speed", title: speedTip }),
+        hzNumInput(rec.speed ?? 6.0, "0.5", v => { if (v > 0) hzUpdate(rec.id, { speed: hzRound(v, 100) }, [], `set speed of ${rec.id}`); }, speedTip),
         (() => {
-          const cb = el("input", { type: "checkbox", checked: rec.reverse !== undefined ? !!rec.reverse : true });
+          const cb = el("input", { type: "checkbox", checked: rec.reverse !== undefined ? !!rec.reverse : true, title: revTip });
           cb.addEventListener("change", () => hzUpdate(rec.id, { reverse: cb.checked }, [], `set reverse of ${rec.id}`));
-          return el("label", {}, cb, "Reverse");
+          return el("label", { title: revTip }, cb, "Reverse");
         })()
       )
     );
   } else if (rec.kind === "flame_wall") {
-    const fakeCb = el("input", { type: "checkbox", id: "hz-fake", checked: !!rec.fake });
+    const yawTip = "Horizontal rotation in radians around the Y axis";
+    const fakeTip = "Shows the 7 m proximity omen without flaring or blocking Link";
+    const fakeCb = el("input", { type: "checkbox", id: "hz-fake", checked: !!rec.fake, title: fakeTip });
     fakeCb.addEventListener("change", () => hzUpdate(rec.id, { fake: fakeCb.checked }, [], `set fake=${fakeCb.checked} on ${rec.id}`));
     box.append(
-      hzVecRow("Pos", rec.pos, v => hzUpdate(rec.id, { pos: v }, [], `moved ${rec.id}`)),
+      hzVecRow("Pos", rec.pos, v => hzUpdate(rec.id, { pos: v }, [], `moved ${rec.id}`), "Center position [X, Y, Z] of the flame wall"),
       el("div", { className: "row hz-field" },
-        el("span", { className: "soft", style: "width:54px", textContent: "Yaw" }),
-        hzNumInput(rec.yaw ?? 0, "0.1", v => hzUpdate(rec.id, { yaw: hzRound(v, 1000) }, [], `rotated ${rec.id}`)),
-        el("label", {}, fakeCb, "Fake (dud)"),
+        el("span", { className: "soft", style: "width:54px", textContent: "Yaw", title: yawTip }),
+        hzNumInput(rec.yaw ?? 0, "0.1", v => hzUpdate(rec.id, { yaw: hzRound(v, 1000) }, [], `rotated ${rec.id}`), yawTip),
+        el("label", { title: fakeTip }, fakeCb, "Fake (dud)"),
         el("span", { className: "soft", style: "font-size:11px", textContent: rec.fake ? "Omen 7m (no flare)" : "Burn 3m · Sign 7m" })
       )
     );
   } else if (rec.kind === "floor_spikes") {
     const scale = Number(rec.scale) || 1.0;
+    const yawTip = "Horizontal rotation in radians around the Y axis";
+    const scaleTip = "Uniform size multiplier (1.0 = 4 m × 4 m spike bed)";
     box.append(
-      hzVecRow("Pos", rec.pos, v => hzUpdate(rec.id, { pos: v }, [], `moved ${rec.id}`)),
+      hzVecRow("Pos", rec.pos, v => hzUpdate(rec.id, { pos: v }, [], `moved ${rec.id}`), "Center position [X, Y, Z] of the spike bed"),
       el("div", { className: "row hz-field" },
-        el("span", { className: "soft", textContent: "Yaw" }),
-        hzNumInput(rec.yaw ?? 0, "0.1", v => hzUpdate(rec.id, { yaw: hzRound(v, 1000) }, [], `rotated ${rec.id}`)),
-        el("span", { className: "soft", textContent: "Scale" }),
-        hzNumInput(scale, "0.1", v => { if (v > 0) hzUpdate(rec.id, { scale: hzRound(v, 100) }, [], `set scale of ${rec.id}`); })
+        el("span", { className: "soft", textContent: "Yaw", title: yawTip }),
+        hzNumInput(rec.yaw ?? 0, "0.1", v => hzUpdate(rec.id, { yaw: hzRound(v, 1000) }, [], `rotated ${rec.id}`), yawTip),
+        el("span", { className: "soft", textContent: "Scale", title: scaleTip }),
+        hzNumInput(scale, "0.1", v => { if (v > 0) hzUpdate(rec.id, { scale: hzRound(v, 100) }, [], `set scale of ${rec.id}`); }, scaleTip)
       )
     );
   } else if (rec.kind === "spinning_blade") {
+    const speedTip = "Spin speed in degrees per second";
     box.append(
-      hzVecRow("Pos", rec.pos, v => hzUpdate(rec.id, { pos: v }, [], `moved ${rec.id}`)),
+      hzVecRow("Pos", rec.pos, v => hzUpdate(rec.id, { pos: v }, [], `moved ${rec.id}`), "Center hub position [X, Y, Z] (10 m sweep radius)"),
       el("div", { className: "row hz-field" },
-        el("span", { className: "soft", style: "width:54px", textContent: "Speed" }),
-        hzNumInput(rec.speed ?? 55.0, "5", v => { if (v > 0) hzUpdate(rec.id, { speed: hzRound(v, 100) }, [], `set speed of ${rec.id}`); })
+        el("span", { className: "soft", style: "width:54px", textContent: "Speed", title: speedTip }),
+        hzNumInput(rec.speed ?? 55.0, "5", v => { if (v > 0) hzUpdate(rec.id, { speed: hzRound(v, 100) }, [], `set speed of ${rec.id}`); }, speedTip)
       )
     );
   } else if (rec.kind === "fireball_storm") {
+    const r = hzStormRadius(rec);
+    const intervalSec = hzRound((Number(rec.interval) || 45.0) / 30.0, 100);
+    const jitterSec = hzRound(Number(rec.interval_jitter) || 0, 100);
+    const radTip = "Radius in meters where fireballs land at random each volley (also sets trigger area)";
+    const intTip = "Average seconds between fireballs (stored as 30 fps frames)";
+    const jitTip = "Random variation (± seconds) applied to Interval each volley";
+    const fallTip = "Seconds a fireball takes to fall from the sky to impact (warning shadow time)";
     box.append(
-      hzVecRow("Area", rec.area, v => hzUpdate(rec.id, { area: v }, [], `moved area of ${rec.id}`)),
-      hzVecRow("Size", rec.size, v => hzUpdate(rec.id, { size: v }, [], `resized ${rec.id}`)),
+      hzVecRow("Center", rec.area, v => hzUpdate(rec.id, { area: v }, [], `moved center of ${rec.id}`), "Center [X, Y, Z] of the fireball storm"),
       el("div", { className: "row hz-field" },
-        el("span", { className: "soft", textContent: "Interval" }),
-        hzNumInput(rec.interval ?? 45.0, "5", v => { if (v > 0) hzUpdate(rec.id, { interval: hzRound(v, 100) }, [], `set interval of ${rec.id}`); }),
-        el("span", { className: "soft", textContent: "Fall" }),
-        hzNumInput(rec.fall ?? 3.5, "0.5", v => { if (v > 0) hzUpdate(rec.id, { fall: hzRound(v, 100) }, [], `set fall of ${rec.id}`); })
+        el("span", { className: "soft", textContent: "Radius (m)", title: radTip }),
+        hzNumInput(r, "0.5", v => {
+          if (v > 0) {
+            const nr = hzRound(v, 100);
+            const h = (Array.isArray(rec.size) && Number(rec.size[1]) > 0) ? Number(rec.size[1]) : 20.0;
+            const unset = Array.isArray(rec.anchors) ? ["anchors"] : [];
+            hzUpdate(rec.id, { radius: nr, size: [hzRound(nr * 2, 100), h, hzRound(nr * 2, 100)] }, unset, `set radius of ${rec.id}`);
+          }
+        }, radTip),
+        el("span", { className: "soft", textContent: "Fall (s)", title: fallTip }),
+        hzNumInput(rec.fall ?? 3.5, "0.5", v => { if (v > 0) hzUpdate(rec.id, { fall: hzRound(v, 100) }, [], `set fall of ${rec.id}`); }, fallTip)
       ),
       el("div", { className: "row hz-field" },
-        el("span", { className: "soft", textContent: `Anchors: ${(rec.anchors || []).length}` }),
-        (() => {
-          const b = el("button", { textContent: "+ Anchor" });
-          b.addEventListener("click", () => {
-            const next = (rec.anchors || []).slice();
-            next.push([hzRound(rec.area[0] + next.length * 2), rec.area[1], rec.area[2]]);
-            hzUpdate(rec.id, { anchors: next }, [], `added anchor to ${rec.id}`);
-          });
-          return b;
-        })()
+        el("span", { className: "soft", textContent: "Interval (s)", title: intTip }),
+        hzNumInput(intervalSec, "0.1", v => { if (v > 0) hzUpdate(rec.id, { interval: hzRound(v * 30.0, 100) }, [], `set interval of ${rec.id}`); }, intTip),
+        el("span", { className: "soft", textContent: "± (s)", title: jitTip }),
+        hzNumInput(jitterSec, "0.1", v => { if (v >= 0) hzUpdate(rec.id, { interval_jitter: hzRound(v, 100) }, [], `set jitter of ${rec.id}`); }, jitTip)
       )
     );
   } else if (rec.kind === "roaming_volvagia") {
     const scale = Number(rec.scale) || 1.0;
+    const scaleTip = "Multiplier on the 12 m hole ring radius";
+    const liftTip = "Vertical offset above center in meters";
     box.append(
-      hzVecRow("Center", rec.center, v => hzUpdate(rec.id, { center: v }, [], `moved ${rec.id}`)),
+      hzVecRow("Center", rec.center, v => hzUpdate(rec.id, { center: v }, [], `moved ${rec.id}`), "Center [X, Y, Z] of Volvagia's 8-hole ring"),
       el("div", { className: "row hz-field" },
-        el("span", { className: "soft", textContent: "Scale" }),
-        hzNumInput(scale, "0.1", v => { if (v > 0) hzUpdate(rec.id, { scale: hzRound(v, 100) }, [], `set scale of ${rec.id}`); }),
-        el("span", { className: "soft", textContent: "Lift" }),
-        hzNumInput(rec.lift ?? 0, "0.5", v => hzUpdate(rec.id, { lift: hzRound(v, 100) }, [], `set lift of ${rec.id}`)),
+        el("span", { className: "soft", textContent: "Scale", title: scaleTip }),
+        hzNumInput(scale, "0.1", v => { if (v > 0) hzUpdate(rec.id, { scale: hzRound(v, 100) }, [], `set scale of ${rec.id}`); }, scaleTip),
+        el("span", { className: "soft", textContent: "Lift", title: liftTip }),
+        hzNumInput(rec.lift ?? 0, "0.5", v => hzUpdate(rec.id, { lift: hzRound(v, 100) }, [], `set lift of ${rec.id}`), liftTip),
         el("span", { className: "soft", style: "font-size:11px", textContent: `Ring r=${(HZ_VOLVAGIA_BASE_RADIUS * scale).toFixed(1)}m` })
       )
     );
@@ -1680,13 +1702,12 @@ function hzRenderInspector(rec) {
 
   const onlyCb = el("input", { type: "checkbox", checked: !!HZ.onlySelected });
   onlyCb.addEventListener("change", () => { HZ.onlySelected = onlyCb.checked; });
-  const canSync = !!(HZ.tryLiveMap && HZ.tryLiveMap === HZ.map);
   const tryBtn = el("button", {
     id: "hz-try-btn",
     className: "warpbtn",
     disabled: HZ.trying,
-    title: canSync ? "Rebuild mod and restart Longshot with updated hazards" : "",
-    textContent: HZ.trying ? (canSync ? "Syncing..." : "Launching...") : (canSync ? "Sync to game" : "Try in game"),
+    title: "Build a temporary mod and launch Longshot at the Playtest spawn",
+    textContent: HZ.trying ? "Launching..." : "Try in game",
   });
   tryBtn.addEventListener("click", hzTryInGame);
   const focusBtn = el("button", { textContent: "Focus" });
@@ -1807,14 +1828,16 @@ async function hzCommitDrag(dr) {
     return hzUpdate(dr.id, { playtest: hzCopy(rec.playtest) }, [], dr.mode === "turn" ? "rotated playtest spawn" : "moved playtest spawn", dr.from);
   }
   const patch = {};
-  for (const k of ["start", "end", "center", "pos", "radius_x", "radius_z", "yaw", "area", "manager", "anchors", "scale"]) {
+  for (const k of ["start", "end", "center", "pos", "radius", "radius_x", "radius_z", "yaw", "area", "size", "manager", "anchors", "scale"]) {
     if (k in rec) patch[k] = rec[k];
   }
+  const unset = (dr.mode === "storm_radius" && Array.isArray(dr.from && dr.from.anchors)) ? ["anchors"] : [];
+  if (unset.length) delete patch.anchors;
   if (HZ_POS_DRAG_MODES.has(dr.mode)) {
     const room = await hzLookupRoom(HZ.map, hzPrimaryPos(rec));
     if (typeof room === "number" && Number.isFinite(room)) patch.room = room;
   }
-  return hzUpdate(dr.id, patch, [], `edited ${dr.id}`, dr.from);
+  return hzUpdate(dr.id, patch, unset, `edited ${dr.id}`, dr.from);
 }
 
 function hzRestoreDrag() {
@@ -1956,9 +1979,6 @@ function hzBindEvents() {
   }, true);
 
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-    window.addEventListener("focus", () => {
-      if (HZ.open && !HZ.trying && HZ.tryLiveMap) hzPollTryStatus();
-    });
     window.addEventListener("keydown", e => {
       if (!HZ.open || hzTyping(e)) return;
       if (e.key === "Escape") {
@@ -1998,6 +2018,7 @@ if (typeof window !== "undefined") {
     hzFilterRows,
     hzSummarizeRows,
     hzDefaultRecord,
+    hzStormRadius,
     hzPrimaryPos,
     hzTargetPos,
     hzYawToward,
