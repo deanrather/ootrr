@@ -104,7 +104,7 @@ impl CompositeSet {
             return Ok(set);
         }
         let mut paths: Vec<PB> = Vec::new();
-        let rd = fs::read_dir(dir).map_err(|e| Refusal::new(Kind::Shape, format!("{}: {e}", dir.display())))?;
+        let rd: fs::ReadDir = fs::read_dir(dir).map_err(|e| Refusal::new(Kind::Shape, format!("{}: {e}", dir.display())))?;
         for entry in rd {
             let p: PB = entry.map_err(|e| Refusal::new(Kind::Shape, e.to_string()))?.path();
             if p.extension().and_then(|x| x.to_str()) == Some("json") {

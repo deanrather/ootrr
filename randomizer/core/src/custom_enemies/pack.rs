@@ -531,10 +531,7 @@ pub fn write_staged_with_snapshot(
     }
     let t: &mut Rst = rst.as_mut().ok_or(E::Format(none))?;
     let m: Made = crate::staging::with_staged(&root, |have| match snap {
-        Some(s) => {
-            let over = s.overlay(have);
-            stage(rf, &over, t)
-        }
+        Some(s) => stage(rf, &s.overlay(have), t),
         None => stage(rf, have, t),
     })?;
     for o in &m.outs {
@@ -907,7 +904,7 @@ mod tests {
                 None
             }
         };
-        let over = snap.overlay(&live);
+        let over: Box<dyn Fn(&str) -> Option<Vec<u8>> + '_> = Box::new(snap.overlay(&live));
         assert_eq!(over(&pack_of("Enemy_A")), Some(b"snap_a".to_vec()));
         assert_eq!(over(ACTOR_INFO), Some(b"live_info".to_vec()));
         assert_eq!(over(&pack_of("Enemy_Z")), None);

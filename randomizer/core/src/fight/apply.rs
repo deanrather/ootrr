@@ -1394,8 +1394,8 @@ pub fn stage_many_with_cards(
     let mut t: pk::Tables = pk::Tables::load(rf, have)?;
     for r in recipes {
         let in_place: bool = r.enemy == r.base;
-        let clone_have = snap.overlay(have);
-        let src_have: &dyn Fn(&str) -> Option<Vec<u8>> = if in_place { have } else { &clone_have };
+        let clone_have: Box<dyn Fn(&str) -> Option<Vec<u8>> + '_> = Box::new(snap.overlay(have));
+        let src_have: &dyn Fn(&str) -> Option<Vec<u8>> = if in_place { have } else { &*clone_have };
         let bz: Vec<u8> = pk::read_z(rf, src_have, &pk::pack_of(&r.base))?;
         let raw: Vec<u8> = rf.zs.decompress(&bz)?;
         let es: Vec<Entry> = sarc::parse(&raw)?;
@@ -3336,10 +3336,9 @@ mod tests {
         pk::sized(&mut rf, &mut rst, &bongo_made).unwrap();
         let work_romfs: PB = pack_dir.work.join("romfs");
         let bongo_hand_made: pk::Made = crate::staging::with_staged(&work_romfs, |have| {
-            let over = snap.overlay(have);
             crate::custom_enemies::bongo_hand::stage_with(
                 &mut rf,
-                &over,
+                &snap.overlay(have),
                 &rst,
                 &crate::custom_enemies::bongo_hand::Config::default(),
                 &crate::fight::recipe::Layers::default(),

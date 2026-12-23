@@ -2382,8 +2382,7 @@ mod tests {
         .unwrap();
         assert!(b.root.join(crate::fight::manifest::MANIFEST_FILE).is_file());
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let flow_res = crate::flow_extra::analyzed::worked(&mut rf, &b.root.join("romfs")).unwrap();
-        assert!(flow_res.is_none());
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &b.root.join("romfs")).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&load);
         let _ = std::fs::remove_dir_all(&extra);
     }

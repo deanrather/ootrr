@@ -507,8 +507,7 @@ mod tests {
             assert_eq!(built.manifest.gamedata_flags[0].name, ee::FIGHT_PLAYER_COUNT_FLAG);
 
             let mut rf: Romfs = Romfs::open(&romfs).unwrap();
-            let flow_res = crate::flow_extra::analyzed::worked(&mut rf, &built.root.join("romfs")).unwrap();
-            assert!(flow_res.is_none());
+            assert!(crate::flow_extra::analyzed::worked(&mut rf, &built.root.join("romfs")).unwrap().is_none());
 
             digests.push(built.manifest.built_files_sha256.clone());
             let _ = fs::remove_dir_all(&load);
