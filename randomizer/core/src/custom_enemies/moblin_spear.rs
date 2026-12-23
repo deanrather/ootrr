@@ -480,8 +480,8 @@ mod tests {
         let (mut open, mut shut): (usize, usize) = (0, 0);
         let fits: plan::Fits = plan::fits_of(d);
         for (i, p) in plan::present(d) {
-            let s: &Spot = p.spot.as_ref().unwrap_or_else(|| panic!("{}", p.id));
-            let before: bool = ed::fit_why(k, Some(s), 1.0).is_ok() && plan::holds(d, k, p);
+            let s: &Spot = ed::resolve_spot(k, p, 1.0).or_else(|| ed::resolve_spot(k, p, 0.0)).map(|r| r.spot()).or(p.spot.as_ref()).unwrap_or_else(|| panic!("{}", p.id));
+            let before: bool = ed::resolve_spot(k, p, 1.0).is_some() && plan::holds(d, k, p);
             let now: bool = fits.at[i].iter().any(|x| x.id == KIND);
             assert_eq!(now, before && room_for(s), "{}", p.id);
             assert_eq!(plan::rails(k, p), room_for(s), "{}", p.id);
@@ -501,7 +501,8 @@ mod tests {
                 let picks: Vec<Pk> = plan::plan(&format!("rail-{i}"), mix, d, &[]).unwrap();
                 for p in picks.iter().filter(|p| p.to == KIND) {
                     let pl: &Pl = d.placement(&p.id).unwrap();
-                    assert!(room_for(pl.spot.as_ref().unwrap()), "{} {mix:?}", p.id);
+                    let s: &Spot = ed::resolve_spot(k, pl, 1.0).or_else(|| ed::resolve_spot(k, pl, 0.0)).map(|r| r.spot()).or(pl.spot.as_ref()).unwrap();
+                    assert!(room_for(s), "{} {mix:?}", p.id);
                 }
             }
         }

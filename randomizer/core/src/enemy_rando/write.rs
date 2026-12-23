@@ -1839,8 +1839,9 @@ mod tests {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
                     let hidden_chair: bool = gy(a).contains("IronKnuckle_Chair") && a.get("Presence") == Some(&never_present());
+                    let hidden_flock: bool = matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") && a.get("Presence") == Some(&never_present());
                     let shutter_focus: bool = was.iter().any(|w| hof(w) == h && only_dropped_focus_shutter(w, a));
-                    if !was.contains(a) && !mine && !hidden_chair && !shutter_focus && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS {
+                    if !was.contains(a) && !mine && !hidden_chair && !hidden_flock && !shutter_focus && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }
@@ -2088,6 +2089,9 @@ mod tests {
             let out: f32 = (a[0] - b[0]).hypot(a[2] - b[2]);
             if w.fates.iter().any(|f| f.0 == p.id && f.1 == Fate::Pushed) {
                 assert!((out - WALL_OUT).abs() < 1e-3, "{}: {a:?} -> {b:?}", p.id);
+            } else if w.fates.iter().any(|f| f.0 == p.id && f.1 == Fate::Opened) {
+                let alt: &ed::AltSpot = d.placement(&p.id).and_then(|x| x.alt_spot.as_ref()).unwrap();
+                assert!((b[0] - alt.pos[0] as f32).abs() < 1e-3 && (b[2] - alt.pos[2] as f32).abs() < 1e-3, "{}: {a:?} -> {b:?}", p.id);
             } else {
                 assert!(out == 0.0, "{}: {a:?} -> {b:?}", p.id);
             }
@@ -2575,8 +2579,14 @@ mod tests {
             e.0 += 1;
             let Some(m) = mount_of(&old) else {
                 plain += 1;
-                assert_eq!(fate, Fate::Kept, "{}", p.id);
-                assert_eq!(rot(&new), rot(&old), "{}", p.id);
+                let pl: &ed::Placement = d.placement(&p.id).unwrap();
+                let to_k: &ed::Kind = d.kind(to).unwrap();
+                if matches!(ed::resolve_spot(to_k, pl, 1.0).or_else(|| ed::resolve_spot(to_k, pl, 0.0)), Some(ed::ResolvedSpot::Alt(_))) {
+                    assert_eq!(fate, Fate::Opened, "{}", p.id);
+                } else {
+                    assert_eq!(fate, Fate::Kept, "{}", p.id);
+                    assert_eq!(rot(&new), rot(&old), "{}", p.id);
+                }
                 continue;
             };
             e.1 += 1;
@@ -2601,9 +2611,15 @@ mod tests {
                     } else {
                         assert_eq!(fate, Fate::Opened, "{}", p.id);
                         opened += 1;
-                        let o: ed::Open = d.placement(&p.id).and_then(|x| x.spot.as_ref()).and_then(|s| s.nearest_open).unwrap();
-                        assert_eq!(o.anchor, ed::Anchor::Floor, "{}", p.id);
-                        assert!((b[0] - o.pos[0] as f32).abs() < 1e-3 && (b[2] - o.pos[2] as f32).abs() < 1e-3, "{}: did not land on nearest_open {b:?}", p.id);
+                        let pl: &ed::Placement = d.placement(&p.id).unwrap();
+                        let to_k: &ed::Kind = d.kind(to).unwrap();
+                        if let Some(ed::ResolvedSpot::Alt(alt)) = ed::resolve_spot(to_k, pl, 1.0).or_else(|| ed::resolve_spot(to_k, pl, 0.0)) {
+                            assert!((b[0] - alt.pos[0] as f32).abs() < 1e-3 && (b[2] - alt.pos[2] as f32).abs() < 1e-3, "{}: did not land on alt_spot {b:?}", p.id);
+                        } else {
+                            let o: ed::Open = pl.spot.as_ref().and_then(|s| s.nearest_open).unwrap();
+                            assert_eq!(o.anchor, ed::Anchor::Floor, "{}", p.id);
+                            assert!((b[0] - o.pos[0] as f32).abs() < 1e-3 && (b[2] - o.pos[2] as f32).abs() < 1e-3, "{}: did not land on nearest_open {b:?}", p.id);
+                        }
                     }
                 }
                 Mount::Ceiling(_) => {
@@ -3176,7 +3192,7 @@ mod tests {
                 for pk in &plan.picks {
                     if let Some(pl) = walls.iter().find(|w| w.id == pk.id) {
                         let to: &ed::Kind = d.kind(&pk.to).unwrap();
-                        if pl.map == "DesertColossus" || pl.id == "6cb11fd96af0346f" {
+                        if (pl.map == "DesertColossus" || pl.id == "6cb11fd96af0346f") && pl.alt_spot.is_none() {
                             assert!(!to.anchors.contains(&ed::Anchor::Floor) || clings(to), "{} got floor enemy {} in {:?}", pl.id, pk.to, mix);
                         }
                     }
@@ -3213,7 +3229,7 @@ mod tests {
                     old.clone()
                 }
             };
-            if p.map == "DesertColossus" || p.id == "6cb11fd96af0346f" {
+            if (p.map == "DesertColossus" || p.id == "6cb11fd96af0346f") && d.placement(&p.id).is_none_or(|x| x.alt_spot.is_none()) {
                 assert_eq!(fate, Fate::Stayed, "DesertColossus grotto spot {} should never stay in wall", p.id);
                 assert_eq!(gy(&new), p.from, "{} should remain vanilla {} instead of embedded Stalfos", p.id, p.from);
             }
@@ -3225,11 +3241,18 @@ mod tests {
                     let g: Gr = ground::load(&mut rf, &stem).unwrap().unwrap();
                     assert!(wall_floor(&g, b[0], a[1], b[2], FLOOR_BAND, PERCH_DROP, stal).is_some(), "{} placed Stalfos on invalid wall ground {:?}", p.id, b);
                 } else {
-                    let o: ed::Open = d.placement(&p.id).and_then(|x| x.spot.as_ref()).and_then(|s| s.nearest_open).unwrap();
-                    assert_eq!(o.anchor, ed::Anchor::Floor, "{}", p.id);
-                    assert!((b[0] - o.pos[0] as f32).abs() < 1e-3 && (b[2] - o.pos[2] as f32).abs() < 1e-3, "{} did not land on nearest_open {:?}", p.id, b);
+                    let pl: &ed::Placement = d.placement(&p.id).unwrap();
+                    if let Some(ed::ResolvedSpot::Alt(alt)) = ed::resolve_spot(stal, pl, 1.0).or_else(|| ed::resolve_spot(stal, pl, 0.0)) {
+                        assert!((b[0] - alt.pos[0] as f32).abs() < 1e-3 && (b[2] - alt.pos[2] as f32).abs() < 1e-3, "{} did not land on alt_spot {:?}", p.id, b);
+                    } else {
+                        let o: ed::Open = pl.spot.as_ref().and_then(|s| s.nearest_open).unwrap();
+                        assert_eq!(o.anchor, ed::Anchor::Floor, "{}", p.id);
+                        assert!((b[0] - o.pos[0] as f32).abs() < 1e-3 && (b[2] - o.pos[2] as f32).abs() < 1e-3, "{} did not land on nearest_open {:?}", p.id, b);
+                    }
                 }
-                assert!((a[0] - b[0]).hypot(a[2] - b[2]) >= WALL_OUT - 1e-3, "{} did not leave wall: {a:?} -> {b:?}", p.id);
+                if fate == Fate::Pushed {
+                    assert!((a[0] - b[0]).hypot(a[2] - b[2]) >= WALL_OUT - 1e-3, "{} did not leave wall: {a:?} -> {b:?}", p.id);
+                }
                 moved_count += 1;
             } else {
                 assert_eq!((fate, gy(&new)), (Fate::Stayed, p.from.as_str()), "{}", p.id);
@@ -3335,6 +3358,9 @@ mod tests {
             let g: Option<&Gr> = stem.as_ref().and_then(|st| grounds.get(st)).and_then(|g| g.as_ref());
             for to in &fits.at[i] {
                 if to.id == p.kind || !to.anchors.contains(&ed::Anchor::Floor) || clings(to) {
+                    continue;
+                }
+                if matches!(ed::resolve_spot(to, p, 1.0).or_else(|| ed::resolve_spot(to, p, 0.0)), Some(ed::ResolvedSpot::Alt(_))) {
                     continue;
                 }
                 let mut n: Nd = a.clone();
