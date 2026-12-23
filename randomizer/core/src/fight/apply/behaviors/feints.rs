@@ -1253,7 +1253,7 @@ mod tests {
             assert!(find_selector_weights(&avcs_by, basic_hash, "Rage").is_empty());
             let mid_w: Vec<(f32, f32)> = find_selector_weights(&avcs_by, basic_hash, "MidFeint");
             assert_eq!(mid_w.len(), 2, "expected base + close-range MidFeint rows in {}", avcs_e.name);
-            assert!(mid_w.iter().any(|&(rw, aw)| (rw - 1.0).abs() < 1e-5 && (aw - 1.0).abs() < 1e-5));
+            assert!(mid_w.iter().any(|&(rw, aw)| (rw - 0.4).abs() < 1e-5 && (aw - 0.4).abs() < 1e-5));
         }
     }
 }

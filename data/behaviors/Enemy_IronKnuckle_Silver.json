@@ -52,7 +52,7 @@
         "mode": "slow",
         "slow_rate": 0.15,
         "close_within": 2.2,
-        "close_weight": 1.0,
+        "close_weight": 0.4,
         "react_as": "SmallDamageFront",
         "react_frames": 45,
         "react_on": "hit"
