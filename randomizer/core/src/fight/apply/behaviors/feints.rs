@@ -9,6 +9,7 @@ use crate::error::Res;
 
 const SEQUENCE: u16 = 2;
 const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
+const SET_VERB: &str = "ExecuteBSASetActionVerb";
 const ASC_PREFIX: &str = "Game/BSA/ActionSeqContainer/";
 const ASC_SUFFIX: &str = ".bgyml";
 const DRAW: &str = "QueryGenericGetRandomBool";
@@ -69,8 +70,17 @@ fn verb_id(command: &str) -> Option<i32> {
     match command {
         "BasicAttack" => Some(112),
         "DodgeAttack" => Some(118),
+        "PreLaunch" => Some(179),
         _ => None,
     }
+}
+
+fn find_dispatches(a: &Ainb, verb_num: i32, variation: &str) -> Vec<usize> {
+    [INVOKE, SET_VERB]
+        .into_iter()
+        .flat_map(|cls| a.find_els(cls))
+        .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(variation))
+        .collect()
 }
 
 pub(super) fn counter<'a>(seed: &'a str, frames: f32) -> Spec<'a> {
@@ -519,11 +529,7 @@ pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
     });
     let has_seq: bool = es.iter().any(|e| {
         e.name.ends_with("_LandBattle.actionseq.root.ainb")
-            && Ainb::parse(&e.data).ok().is_some_and(|a| {
-                a.find_els(INVOKE)
-                    .into_iter()
-                    .any(|i| a.in_s32(i, "ActionVerb") == Some(112) && a.in_str(i, "ActionVerbVariation") == Some(""))
-            })
+            && Ainb::parse(&e.data).ok().is_some_and(|a| !find_dispatches(&a, 112, "").is_empty())
     });
     let has_sel: bool = has_matching_selector(es, murmur3_32(b"BasicAttack", 0));
     has_root && (has_seq || has_sel)
@@ -548,18 +554,8 @@ pub(super) fn patch_dispatch(
         && let Ok(seq_path) = resolve_graph(es, n, &Graph::Fight("LandBattle".to_string()))
     {
         let seq_invokes: Vec<usize> = match st.ainbs.get(&seq_path) {
-            Some((_, a)) => a
-                .find_els(INVOKE)
-                .into_iter()
-                .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(""))
-                .collect(),
-            None => {
-                let a: Ainb = Ainb::parse(&find_entry(es, &seq_path)?.data)?;
-                a.find_els(INVOKE)
-                    .into_iter()
-                    .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(""))
-                    .collect()
-            }
+            Some((_, a)) => find_dispatches(a, verb_num, ""),
+            None => find_dispatches(&Ainb::parse(&find_entry(es, &seq_path)?.data)?, verb_num, ""),
         };
         if !seq_invokes.is_empty() {
             matched_seq = true;
@@ -1132,6 +1128,54 @@ mod tests {
         assert_eq!(aa.find_els(TRIGGER).len(), 0);
         assert_eq!(aa.find_els(OR).len(), 0);
         assert_eq!(aa.find_els(DAMAGED).len(), 1);
+    }
+
+    #[test]
+    fn feat_freezard_shipped_recipe_wires_three_variations_through_both_dispatch_nodes() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Freezard")).unwrap()).unwrap();
+        assert!(can_feint_pack(&es));
+        let parsed: Recipe = crate::custom_enemies::shipped_in_place()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.enemy == "Enemy_Freezard")
+            .unwrap();
+        let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{} audit: {:?}", e.name, audit(&a));
+        }
+        assert!(ap.own.iter().any(|p| p.contains("Enemy_Freezard") && p.contains("_AtkAll_")));
+
+        let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+        let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+        let seq_path: &String = ap
+            .own
+            .iter()
+            .find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb"))
+            .unwrap();
+        let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
+        for (command, variation, verb_num, cls, p) in [
+            ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.40f32),
+            ("BasicAttack", "DelayedBreath", 112i32, SET_VERB, 0.45f32),
+            ("BasicAttack", "TurnBreath", 112i32, SET_VERB, 0.50f32),
+        ] {
+            assert!(aa.cmd_root(command).is_some(), "missing vanilla {command}");
+            assert!(aa.cmd_root(&format!("{command}:{variation}")).is_some(), "missing {command}:{variation}");
+            let hits: Vec<usize> = find_dispatches(&sa, verb_num, variation);
+            assert_eq!(hits.len(), 1, "{command}:{variation}");
+            assert!(sa.find_els(cls).contains(&hits[0]), "{command}:{variation} node class");
+            let (gate, _): (usize, usize) = sa.parent_of(hits[0]).unwrap();
+            let roll: crate::ainb::Input = sa.input(1, sa.find_in(gate, 1, "Input").unwrap()).unwrap();
+            let draw: usize = usize::try_from(roll.src).unwrap();
+            assert!(sa.find_els(DRAW).contains(&draw), "{command}:{variation} gate is not a random draw");
+            let odds: crate::ainb::Input = sa.input(2, sa.find_in(draw, 2, "TrueProbability").unwrap()).unwrap();
+            let got: f32 = f32::from_le_bytes([odds.val[0], odds.val[1], odds.val[2], odds.val[3]]);
+            assert!((got - p).abs() < 1e-5, "{command}:{variation} chance {got}");
+        }
+        assert_eq!(find_dispatches(&sa, 112, "").len(), 1);
+        assert_eq!(sa.find_els(DRAW).len(), 3);
     }
 
     #[test]

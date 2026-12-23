@@ -116,6 +116,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "trigger", title: "Trigger action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Action command that starts a custom JSON chain." },
         ParamDef { key: "steps", title: "Chain steps", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Ordered list of ActionRoot commands to run in sequence." },
         ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 30 frames after each action except the last." },
+        ParamDef { key: "gap_as", title: "Between-action AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during each inter-step gap (for example Attack)." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 extra frames after the last action." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during the opening instead of holding the last pose (for example Wait)." },
         ParamDef { key: "rush_from", title: "Rush from frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames into each non-last step before speeding up." },
@@ -245,6 +246,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(CARD.id);
     check_values(values).map_err(|e| e.at_change(at))?;
     let gap: i32 = param_s32(&CARD, values, "gap", at)?;
+    let gap_as: String = param_str(&CARD, values, "gap_as", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
     let recover_as: String = param_str(&CARD, values, "recover_as", at)?;
     let rush_from: i32 = param_s32(&CARD, values, "rush_from", at)?;
@@ -292,7 +294,15 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     let mut steps: Vec<usize> = Vec::new();
     for (i, cmd) in step_cmds.iter().enumerate() {
         if i > 0 && gap > 0 {
-            steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
+            if gap_as.is_empty() {
+                steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
+            } else {
+                let t: usize = a.add_node(&super::feints::counter(&format!("{label} gap {i} timer"), gap as f32))?;
+                let gap_cmd: u32 = a.pool.add(&gap_as);
+                let empty: u32 = a.pool.add("");
+                let mv: usize = a.add_node(&super::feints::build_play(&format!("{label} gap {i} anim"), gap_cmd, empty, false))?;
+                steps.push(a.add_node(&super::feints::timed(&format!("{label} gap {i}"), &[t, mv]))?);
+            }
         }
         let step_root: usize = root(cmd)?;
         if i < last_idx && (cut > 0 || rush_from > 0) {

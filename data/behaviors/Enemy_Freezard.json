@@ -1,0 +1,65 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Freezard",
+  "base": "Enemy_Freezard",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "double_breath",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleBreath",
+        "chance": 40,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 30,
+        "gap_as": "Attack",
+        "recovery": 60,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "delayed_breath",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DelayedBreath",
+        "chance": 45,
+        "steps": ["Wait", "BasicAttack"],
+        "gap": 24,
+        "gap_as": "Attack",
+        "cut": 36,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "turn_breath",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "TurnBreath",
+        "chance": 50,
+        "steps": ["Turn:Quick", "BasicAttack"],
+        "gap": 24,
+        "gap_as": "Attack",
+        "cut": 24,
+        "recovery": 54,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}
