@@ -734,6 +734,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
             let mut drop_hashes: Vec<u64> = Vec::new();
             let mut swapped_knuckles: Vec<[f32; 3]> = Vec::new();
             let mut swapped_hands: Vec<u64> = Vec::new();
+            let mut swapped_flocks: Vec<[f32; 3]> = Vec::new();
             let mut slots: usize = acts.len();
             for a in acts.iter_mut() {
                 let Some(h) = hof(a) else {
@@ -817,10 +818,14 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                     n.remove("Links");
                 }
                 let orig_pos: Option<[f32; 3]> = if p.from.starts_with("Enemy_IronKnuckle_") && p.from != p.to { pos(a) } else { None };
+                let flock_pos: Option<[f32; 3]> = if p.from == "Enemy_FlockGuayManager" && p.from != p.to { pos(a) } else { None };
                 let hand_dsts: Vec<u64> = if p.from == enc::HAND && origin(&p.to) != enc::HAND { dead_hand_refs(a, p.hash) } else { Vec::new() };
                 *a = n;
                 if let Some(kp) = orig_pos {
                     swapped_knuckles.push(kp);
+                }
+                if let Some(fp) = flock_pos {
+                    swapped_flocks.push(fp);
                 }
                 swapped_hands.extend(hand_dsts);
                 fates.push((p.id.clone(), fate));
@@ -858,6 +863,23 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 for a in acts.iter_mut() {
                     if gy(a) == enc::FINGERS && hof(a).is_some_and(|h| swapped_hands.contains(&h)) {
                         a.set("Presence", hide.clone());
+                    }
+                }
+            }
+            if !swapped_flocks.is_empty() {
+                let hide: Nd = never_present();
+                for a in acts.iter_mut() {
+                    if !matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") {
+                        continue;
+                    }
+                    if let Some(ap) = pos(a) {
+                        if swapped_flocks.iter().any(|fp| {
+                            let dx: f32 = ap[0] - fp[0];
+                            let dz: f32 = ap[2] - fp[2];
+                            dx * dx + dz * dz < 225.0
+                        }) {
+                            a.set("Presence", hide.clone());
+                        }
                     }
                 }
             }
@@ -3751,5 +3773,30 @@ mod tests {
         let stalfos: &Nd = acts.iter().find(|a| hof(a) == Some(0x34945c06ddf34f46)).unwrap();
         assert_eq!(stalfos.get("Gyaml").and_then(|v| v.as_str()), Some("Enemy_Gohma_Larva"));
         assert!(stalfos.get("Links").is_none());
+    }
+
+    #[test]
+    fn feat_swapped_flock_guay_manager_hides_its_15_spawn_anchors() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let picks: Vec<Pk> = vec![
+            Pk { id: "0217ef86e62da57f".to_string(), hash: 0x0217ef86e62da57f, map: "HyruleField".to_string(), from: "Enemy_FlockGuayManager".to_string(), to: "Enemy_Poe".to_string() },
+            Pk { id: "826de4f9f7f02092".to_string(), hash: 0x826de4f9f7f02092, map: "DesertColossus".to_string(), from: "Enemy_FlockGuayManager".to_string(), to: "Enemy_Poe".to_string() },
+        ];
+        let w: Written = write(&mut rf, &none, &picks).unwrap();
+        let hf: &Ot = w.outs.iter().find(|o| o.path == "Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs").unwrap();
+        let hy: By = By::parse(&rf.zs.decompress(&hf.z).unwrap()).unwrap();
+        let hacts: &[Nd] = hy.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let hide: Nd = never_present();
+        let h_hidden: usize = hacts.iter().filter(|a| matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") && a.get("Presence") == Some(&hide)).count();
+        let h_shown: usize = hacts.iter().filter(|a| matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") && a.get("Presence").is_none()).count();
+        assert_eq!((h_hidden, h_shown), (15, 30));
+        let dc: &Ot = w.outs.iter().find(|o| o.path == "Banc/DesertColossus/DesertColossus_Adult_Static.bcett.byml.zs").unwrap();
+        let dy: By = By::parse(&rf.zs.decompress(&dc.z).unwrap()).unwrap();
+        let dacts: &[Nd] = dy.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let d_hidden: usize = dacts.iter().filter(|a| matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") && a.get("Presence") == Some(&hide)).count();
+        assert_eq!(d_hidden, 15);
     }
 }
