@@ -169,13 +169,23 @@
     );
   }
 
+  function hnMap(m) {
+    return (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(m)) || m || "";
+  }
+  function hnScope(s) {
+    return (typeof window !== "undefined" && window.HumanNames && window.HumanNames.scope(s)) || s || "";
+  }
+  function hnStatus(s) {
+    return (typeof window !== "undefined" && window.HumanNames && window.HumanNames.status(s)) || s || "";
+  }
+
   function fillMaps() {
     const sel = byId("dt-map");
     if (!sel || !D.data) return;
     const maps = new Set();
     (D.data.placements || []).forEach(p => { if (p.map) maps.add(p.map); });
     (D.data.gates || []).forEach(g => { if (g.map) maps.add(g.map); });
-    sel.replaceChildren(mk("option", { value: "", textContent: "All maps" }), ...[...maps].sort().map(m => mk("option", { value: m, textContent: m })));
+    sel.replaceChildren(mk("option", { value: "", textContent: "All maps" }), ...[...maps].sort().map(m => mk("option", { value: m, textContent: hnMap(m), title: m })));
     sel.value = D.map;
   }
 
@@ -229,16 +239,16 @@
   }
 
   function roomLogicPill(st) {
-    if (st === "ok") return mk("span", { className: "dt-pill ok", textContent: "ok" });
-    if (st === "blocked") return mk("span", { className: "dt-pill bad", textContent: "blocked" });
-    if (st === "untested") return mk("span", { className: "dt-pill warn", textContent: "untested" });
-    return mk("span", { className: "dt-pill dim", textContent: st || "out_of_scope" });
+    if (st === "ok") return mk("span", { className: "dt-pill ok", textContent: "OK" });
+    if (st === "blocked") return mk("span", { className: "dt-pill bad", textContent: "Blocked" });
+    if (st === "untested") return mk("span", { className: "dt-pill warn", textContent: "Untested" });
+    return mk("span", { className: "dt-pill dim", textContent: hnStatus(st || "out_of_scope"), title: st || "out_of_scope" });
   }
 
   function spotGeometryPill(st) {
-    if (st === "verified") return mk("span", { className: "dt-pill ok", textContent: "verified" });
-    if (st === "needs_fix") return mk("span", { className: "dt-pill bad", textContent: "needs_fix" });
-    return mk("span", { className: "dt-pill dim", textContent: st || "auto_captured" });
+    if (st === "verified") return mk("span", { className: "dt-pill ok", textContent: "Verified" });
+    if (st === "needs_fix") return mk("span", { className: "dt-pill bad", textContent: "Needs fix", title: st });
+    return mk("span", { className: "dt-pill dim", textContent: hnStatus(st || "auto_captured"), title: st || "auto_captured" });
   }
 
   const GOALS = {
@@ -404,17 +414,17 @@
     }
     if (D.sub === "placements") {
       const base = D.data.placements || [];
-      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || (r.kind + " " + r.map + " " + r.hash + " " + (r.id || "") + " " + r.scope + " " + (isAdded(r) ? "added" : "") + " " + r.status + " " + (r.room_logic_status || "") + " " + (r.spot_geometry_status || "") + " " + r.reason + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
+      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || ((r.kind_label || "") + " " + r.kind + " " + (r.map_label || hnMap(r.map)) + " " + r.map + " " + r.hash + " " + (r.id || "") + " " + hnScope(r.scope) + " " + r.scope + " " + (isAdded(r) ? "added" : "") + " " + r.status + " " + (r.room_logic_status || "") + " " + (r.spot_geometry_status || "") + " " + r.reason + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
       return {
         base,
         cols: [
-          { k: "kind", l: "Enemy Kind" },
-          { k: "map", l: "Map" },
+          { k: "kind", l: "Enemy", sortVal: r => r.kind_label || r.kind || "", fmt: r => mk("span", { textContent: r.kind_label || ((typeof window !== "undefined" && window.HumanNames && window.HumanNames.actorFallback(r.kind)) || r.kind), title: r.kind }) },
+          { k: "map", l: "Map", sortVal: r => r.map_label || hnMap(r.map), fmt: r => mk("span", { textContent: r.map_label || hnMap(r.map), title: r.map }) },
           { k: "in_goal", l: "Goal", fmt: r => goalPill(r.in_goal) },
           { k: "room_logic_status", l: "Room Logic", fmt: r => roomLogicPill(r.room_logic_status) },
           { k: "spot_geometry_status", l: "Spot Geometry", fmt: r => spotGeometryPill(r.spot_geometry_status) },
           { k: "scope", l: "Scope", fmt: r => mk("div", {},
-            mk("span", { className: "dt-pill dim", textContent: r.scope || "enemy" }),
+            mk("span", { className: "dt-pill dim", textContent: hnScope(r.scope || "enemy"), title: r.scope || "enemy" }),
             ...(isAdded(r) ? [" ", mk("span", { className: "dt-pill mod", textContent: "added", title: "OOTRR adds this enemy: it is not in the game files. " + (r.id || "") })] : [])
           ) },
           { k: "pos", l: "Position", fmt: r => (r.pos || []).map(v => Number(v).toFixed(1)).join(", ") },
@@ -434,7 +444,7 @@
     if (D.sub === "gates") {
       const base = D.data.gates || [];
       let rows = base.filter(r => passGateScope(r) && (!mp || r.map === mp) && (!q || (
-        (r.id || "") + " " + (r.name || "") + " " + (r.map || "") + " "
+        (r.id || "") + " " + (r.name || "") + " " + hnMap(r.map) + " " + (r.map || "") + " "
         + (r.custom ? "custom" : "vanilla") + " " + (r.held ? "held" : "") + " "
         + (r.status || "") + " " + (r.reason || "") + " "
         + (r.sources || []).join(" ") + " " + (r.graph_key || "")
@@ -442,10 +452,10 @@
       return {
         base,
         cols: [
-          { k: "id", l: "Gate (ID / Name)", sortVal: r => String(r.id || r.name || ""), fmt: r => r.name
-            ? mk("div", {}, mk("div", { textContent: r.id || "" }), mk("div", { className: "soft", textContent: r.name }))
+          { k: "id", l: "Gate", sortVal: r => String(r.name || r.id || ""), fmt: r => r.name
+            ? mk("div", { title: r.id || "" }, mk("div", { textContent: r.name }), mk("div", { className: "soft", textContent: r.id || "" }))
             : mk("span", { textContent: r.id || "" }) },
-          { k: "map", l: "Map" },
+          { k: "map", l: "Map", sortVal: r => hnMap(r.map), fmt: r => mk("span", { textContent: hnMap(r.map), title: r.map || "" }) },
           { k: "type", l: "Type", sortVal: r => (r.custom ? 2 : 0) + (r.held ? 1 : 0), fmt: r => mk("div", { className: "dt-acts" },
             mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "Custom" : "Vanilla" }),
             r.held ? mk("span", { className: "dt-pill warn", textContent: "Held" }) : null

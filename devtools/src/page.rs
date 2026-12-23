@@ -1,11 +1,12 @@
 use std::path::{Path as P, PathBuf as PB};
 
-const FILES: [(&str, &str, &str); 42] = [
+const FILES: [(&str, &str, &str); 43] = [
     ("/", "text/html; charset=utf-8", include_str!("../page/index.html")),
     ("/kinds.js", "text/javascript; charset=utf-8", include_str!("../page/kinds.js")),
     ("/query.js", "text/javascript; charset=utf-8", include_str!("../page/query.js")),
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../page/app.js")),
     ("/api.js", "text/javascript; charset=utf-8", include_str!("../page/api.js")),
+    ("/human.js", "text/javascript; charset=utf-8", include_str!("../page/human.js")),
     ("/panel.js", "text/javascript; charset=utf-8", include_str!("../page/panel.js")),
     ("/start.js", "text/javascript; charset=utf-8", include_str!("../page/start.js")),
     ("/live.js", "text/javascript; charset=utf-8", include_str!("../page/live.js")),
