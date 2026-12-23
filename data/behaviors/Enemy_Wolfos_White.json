@@ -1,0 +1,14 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Wolfos_White",
+  "base": "Enemy_Wolfos_White",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "leap_behind",
+      "card": "attack_chain",
+      "values": { "move": "Wolfos: leap behind and strike", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

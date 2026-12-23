@@ -8,7 +8,7 @@ pub use crate::custom_enemies::pack::{actor_file, pack_of};
 use crate::custom_enemies::pack::{self, current, Made};
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Recipe};
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
@@ -198,8 +198,12 @@ pub(crate) fn entry_size(rst: &Rst, near: &[(String, usize)], path: &str, data: 
     }
 }
 
+fn rows_heap(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize, extra: i32) -> Res<usize> {
+    pack::rows_by("temple beamos", info, game, BASE, CLASS, |own| heap(own.saturating_add(extra), base_len, len), &[("FmdbName", Node::Str(FMDB.to_string()))])
+}
+
 pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Res<usize> {
-    pack::rows_by("temple beamos", info, game, BASE, CLASS, |own| heap(own, base_len, len), &[("FmdbName", Node::Str(FMDB.to_string()))])
+    rows_heap(info, game, base_len, len, 0)
 }
 
 pub fn tags(t: &mut Table) -> Res<()> {
@@ -214,7 +218,7 @@ pub fn tags(t: &mut Table) -> Res<()> {
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
     let mut m: Made = Made::default();
     if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("temple beamos: the game already ships {CLASS}")));
@@ -224,10 +228,8 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("temple beamos recipe: {e}")))?;
-    let mut ap: fa::Applied = fa::apply(&base, &r, rf).map_err(|f| E::Msg(f.to_string()))?;
-    if !ap.notes.is_empty() {
-        return Err(E::Msg(format!("temple beamos recipe: unexpected notes: {:?}", ap.notes)));
-    }
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let mut ap: fa::Applied = fa::apply_with_cards(&base, &r, rf, have, layers.cards.as_ref()).map_err(|f| E::Msg(f.to_string()))?;
     apply_reskin_pack(&base, &mut ap.entries)?;
     let raw: Vec<u8> = sarc::write(&ap.entries)?;
     let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
@@ -245,6 +247,12 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     for (dst, src, src_len) in &pairs {
         let data: &[u8] = &get(&ap.entries, dst)?.data;
         m.sizes.push((dst.clone(), entry_size(rst, &near, dst, data, src, *src_len)?));
+    }
+    for p in &ap.own {
+        if !m.sizes.iter().any(|(k, _)| k == p) {
+            let len: usize = get(&ap.entries, p)?.data.len();
+            m.sizes.push((p.clone(), file_size(rst, &near, p, len)?));
+        }
     }
     pack::packed(&mut m, CLASS, &raw, pid)?;
     let mz: Vec<u8> = pack::read_z(rf, have, MODEL_SRC)?;
@@ -275,21 +283,44 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let (graw_i, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
     let mut info: Byml = Byml::parse(&iraw)?;
     let mut game: Byml = Byml::parse(&graw_i)?;
-    rows(&mut info, &mut game, braw.len(), raw.len())?;
+    rows_heap(&mut info, &mut game, braw.len(), raw.len(), ap.heap_extra)?;
+    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
+    let mut t: Table = Table::parse(&traw)?;
+    tags(&mut t)?;
+    let projectiles: Vec<(String, Option<String>)> = fa::stage_extra_packs(
+        rf,
+        have,
+        rst,
+        &mut m.outs,
+        &mut m.sizes,
+        &mut m.grown,
+        &mut info,
+        &mut game,
+        &mut t,
+        ap.extra_packs,
+    )?;
     for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw_i.len(), gid)] {
         let out: Vec<u8> = y.write()?;
         m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
     }
-    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
-    let mut t: Table = Table::parse(&traw)?;
-    tags(&mut t)?;
     let tout: Vec<u8> = t.write()?;
     m.outs.push(Out { path: TAG.to_string(), z: zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
+    m.records.push(fa::StageRecord {
+        enemy: CLASS.to_string(),
+        base: BASE.to_string(),
+        in_place: false,
+        projectiles,
+        gamedata_flags: crate::difficulty::enhance_enemies::collect_gamedata_flags(&r.changes),
+    });
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
-    pack::write_staged(rf, pk, rst, "temple beamos: no size table", stage)
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    stage_with(rf, have, rst, &Layers::default())
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
+    pack::write_staged_records(rf, pk, rst, "temple beamos: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]
@@ -475,5 +506,32 @@ mod tests {
         let child: String = actor_file(CLASS);
         let parent: String = actor_file(BASE);
         assert!(size(&child) >= t.get(&parent).unwrap(), "{} against {}", size(&child), t.get(&parent).unwrap());
+    }
+
+    #[test]
+    fn feat_extra_card_private_files_get_size_table_entries() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let ov: Recipe = parse(concat!(
+            r#"{"format": 2, "enemy": "Enemy_C_BeamosLongRange", "base": "Enemy_Beamos", "changes": ["#,
+            r#"{"op": "behavior", "id": "beam", "card": "shooter_move", "values": {"range": 25.0}}"#,
+            r#"]}"#
+        ))
+        .unwrap();
+        let mut layers: Layers = Layers::default();
+        layers.multiplayer = true;
+        layers.overlays.insert(CLASS.to_string(), ov);
+        let m: Made = stage_with(&mut rf, &none, &t, &layers).unwrap();
+        let packed: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == pack_of(CLASS)).unwrap().z).unwrap()).unwrap();
+        let extra_own: Vec<&str> = packed
+            .iter()
+            .filter(|e| e.name.contains(CLASS))
+            .map(|e| e.name.as_str())
+            .collect();
+        assert!(extra_own.len() > 7);
+        for p in extra_own {
+            assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size entry for {p}");
+        }
     }
 }

@@ -25,7 +25,30 @@ pub struct Entry {
     pub enemy: String,
     pub base: String,
     pub name: String,
+    pub family: String,
+    pub kind_type: String,
     pub has_recipe: bool,
+    pub non_combat: bool,
+}
+
+fn kind_type_str(t: ed::KindType) -> &'static str {
+    match t {
+        ed::KindType::Ordinary => "ordinary",
+        ed::KindType::Miniboss => "miniboss",
+        ed::KindType::Boss => "boss",
+        ed::KindType::Mimic => "mimic",
+        ed::KindType::Other => "other",
+    }
+}
+
+fn is_non_combat_actor(id: &str, reason: Option<&str>) -> bool {
+    id.contains("_Dictionary")
+        || id.ends_with("_Haribote")
+        || id.ends_with("_Dummy")
+        || id.ends_with("_EffectLocater")
+        || id.ends_with("_ClimaxOnly")
+        || id.ends_with("_Leaf")
+        || reason.is_some_and(|r| r.contains("not an enemy") || r.contains("out of scope"))
 }
 
 pub struct BaseEntry {
@@ -74,6 +97,10 @@ pub fn bases(game: Option<&P>) -> Vec<BaseEntry> {
         if !id.starts_with("Enemy_") || id.starts_with("Enemy_C_") {
             continue;
         }
+        let reason: Option<&str> = kd.and_then(|d| d.kinds.get(id)).and_then(|k| k.soul_exempt_reason.as_deref());
+        if is_non_combat_actor(id, reason) {
+            continue;
+        }
         let name: String = kd
             .and_then(|d| d.kinds.get(id))
             .map(|k| k.name.clone())
@@ -97,14 +124,22 @@ pub fn all(data: Option<&P>) -> Vec<Entry> {
     let kd: Option<&ed::Data> = ed::data().ok();
     if let Some(d) = kd {
         for k in d.kinds.values() {
-            if k.source != ed::Source::Custom {
-                continue;
-            }
-            let Some(base) = k.base.as_deref().filter(|b| !b.is_empty()) else {
-                continue;
+            let base: &str = match k.source {
+                ed::Source::Custom => match k.base.as_deref().filter(|b| !b.is_empty()) {
+                    Some(b) => b,
+                    None => continue,
+                },
+                ed::Source::Vanilla if valid_base_id(&k.id) => k.id.as_str(),
+                _ => continue,
             };
             let has_recipe: bool = data.is_some_and(|dir| file_of(dir, &k.id).is_file());
-            map.insert(k.id.clone(), Entry { enemy: k.id.clone(), base: base.to_string(), name: k.name.clone(), has_recipe });
+            let family: String = if k.family.is_empty() { k.name.clone() } else { human_base(&k.family) };
+            let kind_type: String = kind_type_str(k.kind_type).to_string();
+            let non_combat: bool = !k.id.starts_with("Enemy_C_") && is_non_combat_actor(&k.id, k.soul_exempt_reason.as_deref());
+            map.insert(
+                k.id.clone(),
+                Entry { enemy: k.id.clone(), base: base.to_string(), name: k.name.clone(), family, kind_type, has_recipe, non_combat },
+            );
         }
     }
     if let Some(dir) = data
@@ -124,8 +159,12 @@ pub fn all(data: Option<&P>) -> Vec<Entry> {
             if let Some(cur) = map.get_mut(&r.enemy) {
                 cur.has_recipe = true;
             } else {
-                let name: String = kd.and_then(|d| d.kinds.get(&r.base)).map(|k| k.name.clone()).unwrap_or_else(|| r.enemy.trim_start_matches("Enemy_C_").to_string());
-                map.insert(r.enemy.clone(), Entry { enemy: r.enemy, base: r.base, name, has_recipe: true });
+                let base_k: Option<&ed::Kind> = kd.and_then(|d| d.kinds.get(&r.base));
+                let name: String = base_k.map(|k| k.name.clone()).unwrap_or_else(|| r.enemy.trim_start_matches("Enemy_C_").to_string());
+                let family: String = base_k.map(|k| if k.family.is_empty() { k.name.clone() } else { human_base(&k.family) }).unwrap_or_else(|| name.clone());
+                let kind_type: String = base_k.map(|k| kind_type_str(k.kind_type)).unwrap_or("ordinary").to_string();
+                let non_combat: bool = !r.enemy.starts_with("Enemy_C_") && is_non_combat_actor(&r.enemy, None);
+                map.insert(r.enemy.clone(), Entry { enemy: r.enemy, base: r.base, name, family, kind_type, has_recipe: true, non_combat });
             }
         }
     }
@@ -139,13 +178,27 @@ pub fn base_of(data: Option<&P>, enemy: &str) -> Option<String> {
 }
 
 pub fn name_of(enemy: &str) -> String {
-    all(None).into_iter().find(|e| e.enemy == enemy).map_or_else(|| "enemy".to_string(), |e| e.name)
+    all(None)
+        .into_iter()
+        .find(|e| e.enemy == enemy)
+        .map_or_else(|| if valid_base_id(enemy) { human_base(enemy) } else { "enemy".to_string() }, |e| e.name)
 }
 
 pub fn list(game: Option<&P>, data: Option<&P>) -> Json {
     let rows: Vec<Json> = all(data)
         .into_iter()
-        .map(|e| Json::obj().with("enemy", Json::Str(e.enemy)).with("base", Json::Str(e.base)).with("name", Json::Str(e.name)).with("has_recipe", Json::Bool(e.has_recipe)))
+        .map(|e| {
+            let in_place: bool = e.enemy == e.base;
+            Json::obj()
+                .with("enemy", Json::Str(e.enemy))
+                .with("base", Json::Str(e.base))
+                .with("name", Json::Str(e.name))
+                .with("family", Json::Str(e.family))
+                .with("kind_type", Json::Str(e.kind_type))
+                .with("has_recipe", Json::Bool(e.has_recipe))
+                .with("in_place", Json::Bool(in_place))
+                .with("non_combat", Json::Bool(e.non_combat))
+        })
         .collect();
     let base_rows: Vec<Json> = bases(game)
         .into_iter()
@@ -187,7 +240,7 @@ pub fn create(game: Option<&P>, data: Option<&P>, enemy: &str, base: &str) -> Hr
         if p.exists() || base_of(Some(d), enemy).is_some() {
             return Err(Fail::new(409, &format!("{enemy} already exists")));
         }
-        let r: Rp = Rp { format: rc::FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+        let r: Rp = Rp { format: rc::FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), multiplayer: Vec::new(), inherit_base_layers: true, layout: None };
         let fail = |e: String| Fail::new(500, &format!("{} was not created: {e}", p.display()));
         fs::create_dir_all(dir_of(d)).map_err(|e| fail(e.to_string()))?;
         crate::logic_win::write_atomic(&p, &rc::write(&r)).map_err(|e| fail(e.to_string()))?;
@@ -197,11 +250,37 @@ pub fn create(game: Option<&P>, data: Option<&P>, enemy: &str, base: &str) -> Hr
 }
 
 fn other(enemy: &str) -> Fail {
-    Fail::bad(&format!("{enemy} is not a known custom enemy"))
+    Fail::bad(&format!("{enemy} is not a known enemy"))
 }
 
-pub fn ours(data: Option<&P>, enemy: &str) -> Hr<String> {
-    base_of(data, enemy).ok_or_else(|| other(enemy))
+fn ours_with(game: Option<&P>, data: Option<&P>, enemy: &str) -> Hr<String> {
+    if let Some(base) = base_of(data, enemy) {
+        return Ok(base);
+    }
+    if valid_base_id(enemy)
+        && let Some(g) = game
+        && Rf::open(g).ok().and_then(|r| r.has(&pk::pack_of(enemy)).ok()).unwrap_or(false)
+    {
+        return Ok(enemy.to_string());
+    }
+    Err(other(enemy))
+}
+
+fn base_recipe(data: Option<&P>, base: &str) -> Option<Rp> {
+    if let Some(dir) = data
+        && let Ok(text) = fs::read_to_string(file_of(dir, base))
+        && let Ok(rec) = rc::parse(&text)
+    {
+        return Some(rec);
+    }
+    ootrr_core::custom_enemies::shipped_in_place()
+        .ok()
+        .and_then(|list| list.into_iter().find(|x| x.enemy == base))
+}
+
+pub(crate) fn resolve_enhanced(data: Option<&P>, r: &Rp, paused: &[&str]) -> Result<Rp, rc::Refusal> {
+    let base: Option<Rp> = if r.enemy == r.base { None } else { base_recipe(data, &r.base) };
+    r.resolve_layers(base.as_ref(), true, false, paused)
 }
 
 #[cfg(test)]
@@ -226,9 +305,9 @@ fn look(game: &P, r: &Rp) -> Res<Json> {
     Ok(fv::view(&In { pack: &pack, recipe: r, cards: &cs, names: &nm, asb: asb.as_deref() }, &mut rf))
 }
 
-fn checked(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Result<(Rp, Json), Json>> {
+fn checked(game: Option<&P>, data: Option<&P>, rec: &Json, preview: Option<&[Json]>, saving: bool) -> Hr<Result<(Rp, Json), Json>> {
     let enemy: &str = rec.get("enemy").and_then(Json::as_str).unwrap_or("");
-    let want_base: String = ours(data, enemy)?;
+    let want_base: String = ours_with(game, data, enemy)?;
     if rec.get("base").and_then(Json::as_str) != Some(want_base.as_str()) {
         return Err(other(enemy));
     }
@@ -237,8 +316,32 @@ fn checked(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Result<(Rp, Jso
         Err(f) => return Ok(Err(Json::obj().with("refusal", f.json()))),
     };
     let g: &P = game.ok_or_else(|| Fail::new(409, "the behavior page reads the game from one folder or package: open it without an update"))?;
-    let v: Json = look(g, &r)?;
-    Ok(Ok((r, Json::obj().with("view", v).with("recipe", rec.clone()))))
+    let mut v: Json = look(g, &r)?;
+    let mut selected: Json = rec.clone();
+    if saving || preview.is_some() {
+        if let Some(f) = v.get("refusal").filter(|f| **f != Json::Null) {
+            return Ok(Err(Json::obj().with("refusal", f.clone())));
+        }
+        let paused: Vec<&str> = preview.unwrap_or_default().iter().map(|id| id.as_str().ok_or_else(|| Fail::bad("give card ids to pause"))).collect::<Hr<_>>()?;
+        if saving && (preview.is_none() || !paused.is_empty()) {
+            let full: Rp = match resolve_enhanced(data, &r, &[]) {
+                Ok(x) => x,
+                Err(e) => return Ok(Err(Json::obj().with("refusal", e.json()))),
+            };
+            if let Some(f) = look(g, &full)?.get("refusal").filter(|f| **f != Json::Null) {
+                return Ok(Err(Json::obj().with("refusal", f.clone())));
+            }
+        }
+        if preview.is_some() {
+            let effective: Rp = match resolve_enhanced(data, &r, &paused) {
+                Ok(x) => x,
+                Err(e) => return Ok(Err(Json::obj().with("refusal", e.json()))),
+            };
+            v = look(g, &effective)?;
+            selected = jn::parse(&rc::write(&effective))?;
+        }
+    }
+    Ok(Ok((r, Json::obj().with("view", v).with("recipe", selected).with("enhanced", Json::Bool(preview.is_some())))))
 }
 
 fn need(data: Option<&P>) -> Hr<&P> {
@@ -246,7 +349,7 @@ fn need(data: Option<&P>) -> Hr<&P> {
 }
 
 pub fn view(game: Option<&P>, data: Option<&P>, enemy: &str) -> Hr<Out> {
-    let base: String = ours(data, enemy)?;
+    let base: String = ours_with(game, data, enemy)?;
     let p: PB = file_of(need(data)?, enemy);
     let rec: Json = match fs::read_to_string(&p) {
         Ok(text) => jn::parse(&text).map_err(|e| Fail::new(422, &format!("{}: {e}", p.display())))?,
@@ -257,18 +360,23 @@ pub fn view(game: Option<&P>, data: Option<&P>, enemy: &str) -> Hr<Out> {
 }
 
 pub fn check(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Out> {
-    Ok(match checked(game, data, rec)? {
-        Ok((_, a)) => (200, a),
-        Err(b) => (422, b),
-    })
+    edit(game, data, rec, None, false)
 }
 
+#[cfg(test)]
 pub fn save(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Out> {
-    let d: &P = need(data)?;
-    let (r, a): (Rp, Json) = match checked(game, data, rec)? {
+    edit(game, data, rec, None, true)
+}
+
+pub fn edit(game: Option<&P>, data: Option<&P>, rec: &Json, preview: Option<&[Json]>, saving: bool) -> Hr<Out> {
+    let (r, a): (Rp, Json) = match checked(game, data, rec, preview, saving)? {
         Ok(x) => x,
         Err(b) => return Ok((422, b)),
     };
+    if !saving {
+        return Ok((200, a));
+    }
+    let d: &P = need(data)?;
     if let Some(f) = a.get("view").and_then(|v| v.get("refusal")).filter(|f| **f != Json::Null) {
         let f: Json = f.clone();
         return Ok((422, a.with("refusal", f)));
@@ -388,6 +496,97 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn feat_enhanced_preview_inherits_the_shared_feint_without_local_edits() {
+        let Some(g) = game() else { return };
+        let d: PB = data("shared-feint");
+        let rec: Json = empty_recipe("Enemy_C_KnuckleWhite", "Enemy_IronKnuckle_White");
+        for (paused, expected) in [(None, false), (Some(&[][..]), true), (None, false)] {
+            let (status, result): Out = edit(Some(&g), Some(&d), &rec, paused, false).unwrap();
+            assert_eq!(status, 200, "{result}");
+            let view: &Json = result.get("view").unwrap();
+            assert_eq!(view.get("refusal"), Some(&Json::Null));
+            let behaviors: &[Json] = view.get("overview").and_then(|o| o.get("behaviors")).and_then(Json::as_arr).unwrap();
+            assert_eq!(behaviors.iter().any(|b| b.get("card").and_then(Json::as_str) == Some("feint")), expected);
+            let fight: &Json = view.get("levels").and_then(Json::as_arr).unwrap().iter().find(|l| l.get("id").and_then(Json::as_str) == Some("fight")).unwrap();
+            let has_feint_invoke: bool = fight
+                .get("cards")
+                .and_then(Json::as_arr)
+                .unwrap()
+                .iter()
+                .filter(|c| c.get("game_name").and_then(Json::as_str) == Some("ExecuteBSAInvokeActionVerbWithArgs"))
+                .any(|c| {
+                    c.get("fields")
+                        .and_then(Json::as_arr)
+                        .is_some_and(|fs| fs.iter().any(|f| f.get("key").and_then(Json::as_str) == Some("ActionVerbVariation") && f.get("value").and_then(Json::as_str) == Some("FeintShort")))
+                });
+            assert_eq!(has_feint_invoke, expected);
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_in_place_vanilla_enemy_normal_enhanced_normal_preview_round_trip() {
+        let Some(g) = game() else { return };
+        let d: PB = data("in-place-round-trip");
+        let shipped_knuckle: &str = include_str!("../../data/behaviors/Enemy_IronKnuckle_White.json");
+        fs::write(file_of(&d, "Enemy_IronKnuckle_White"), shipped_knuckle).unwrap();
+        let (st0, opened): Out = view(Some(&g), Some(&d), "Enemy_IronKnuckle_White").unwrap();
+        assert_eq!(st0, 200, "{opened}");
+        let rec: Json = opened.get("recipe").unwrap().clone();
+        assert_eq!(rec.get("enemy").and_then(Json::as_str), Some("Enemy_IronKnuckle_White"));
+        assert_eq!(rec.get("base").and_then(Json::as_str), Some("Enemy_IronKnuckle_White"));
+        let mut normal_views: Vec<Json> = Vec::new();
+        for (paused, expected) in [(None, false), (Some(&[][..]), true), (None, false)] {
+            let (status, result): Out = edit(Some(&g), Some(&d), &rec, paused, false).unwrap();
+            assert_eq!(status, 200, "{result}");
+            let v: &Json = result.get("view").unwrap();
+            assert_eq!(v.get("refusal"), Some(&Json::Null));
+            let behaviors: &[Json] = v.get("overview").and_then(|o| o.get("behaviors")).and_then(Json::as_arr).unwrap();
+            let feint: Option<&Json> = behaviors.iter().find(|b| b.get("card").and_then(Json::as_str) == Some("feint"));
+            assert_eq!(feint.is_some(), expected);
+            if let Some(f) = feint {
+                let keys: Vec<&str> = f.get("params").and_then(Json::as_arr).unwrap().iter().filter_map(|p| p.get("key").and_then(Json::as_str)).collect();
+                assert_eq!(keys, ["command", "variation", "chance", "at", "hold", "hold_long", "mode", "react_as", "react_frames"]);
+            }
+            let cards: &[Json] = v.get("behavior_cards").and_then(Json::as_arr).unwrap();
+            let chain: &Json = cards.iter().find(|c| c.get("id").and_then(Json::as_str) == Some("attack_chain")).unwrap();
+            let steps: &Json = chain.get("params").and_then(Json::as_arr).unwrap().iter().find(|p| p.get("key").and_then(Json::as_str) == Some("steps")).unwrap();
+            assert_eq!(steps.get("type").and_then(Json::as_str), Some("str_list"));
+            if !expected {
+                normal_views.push(v.clone());
+            }
+        }
+        assert_eq!(normal_views[0], normal_views[1]);
+        let (mob_st, mob_out): Out = view(Some(&g), Some(&d), "Enemy_Moblin_Club").unwrap();
+        assert_eq!(mob_st, 200, "{mob_out}");
+        assert_eq!(mob_out.get("view").and_then(|v| v.get("refusal")), Some(&Json::Null));
+        assert_eq!(mob_out.get("recipe").and_then(|r| r.get("enemy")).and_then(Json::as_str), Some("Enemy_Moblin_Club"));
+        assert_eq!(mob_out.get("recipe").and_then(|r| r.get("base")).and_then(Json::as_str), Some("Enemy_Moblin_Club"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_saving_a_paused_edit_keeps_the_full_recipe_and_checks_both_modes() {
+        let Some(g) = game() else { return };
+        let d: PB = data("paused");
+        let mut rec: Json = jn::parse(SHIPPED).unwrap();
+        let delta: Json = jn::parse(r#"[{"op":"override","id":"shockwave","card":"shockwave_hitbox","values":{"hits_enemies":false}}]"#).unwrap();
+        rec.put("enhanced", delta);
+        let (status, saved): Out = edit(Some(&g), Some(&d), &rec, Some(&[Json::from("shockwave")]), true).unwrap();
+        assert_eq!(status, 200, "{saved}");
+        assert_eq!(saved.get("recipe"), Some(&jn::parse(SHIPPED).unwrap()));
+        let back: Json = view(Some(&g), Some(&d), ENEMY).unwrap().1;
+        assert_eq!(back.get("recipe"), Some(&rec));
+        let full: Out = edit(Some(&g), Some(&d), &rec, Some(&[]), false).unwrap();
+        assert_eq!(full.0, 200);
+        assert_eq!(full.1.get("recipe"), Some(&jn::parse(&SHIPPED.replace("\"hits_enemies\": true", "\"hits_enemies\": false")).unwrap()));
+        let bad: Json = jn::parse(&rec.to_string().replace("hits_enemies\":false", "unknown\":false")).unwrap();
+        assert_eq!(save(Some(&g), Some(&d), &bad).unwrap().0, 422);
+        assert_eq!(view(Some(&g), Some(&d), ENEMY).unwrap().1.get("recipe"), Some(&rec));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn feat_dinolfos_view_and_list_work() {
         let d: PB = data("dinolfos");
         fs::write(file_of(&d, "Enemy_C_Dinolfos"), include_str!("../../data/behaviors/Enemy_C_Dinolfos.json")).unwrap();
@@ -444,10 +643,17 @@ pub(crate) mod tests {
         let bs: Vec<BaseEntry> = bases(Some(&g));
         assert!(bs.len() >= 20, "expected >= 20 vanilla bases, got {}", bs.len());
         assert!(bs.iter().all(|b| b.id.starts_with("Enemy_") && !b.id.starts_with("Enemy_C_")));
+        assert!(bs.iter().all(|b| !b.id.contains("_Dictionary") && !b.id.ends_with("_Haribote")));
         assert!(bs.windows(2).all(|w| w[0].id <= w[1].id));
         assert!(bs.iter().any(|b| b.id == BASE));
         let l: Json = list(Some(&g), None);
         assert!(l.get("bases").and_then(Json::as_arr).is_some_and(|a| a.len() == bs.len()));
+        let rows: &[Json] = l.get("enemies").and_then(Json::as_arr).unwrap();
+        let dict_row: &Json = rows.iter().find(|x| x.get("enemy").and_then(Json::as_str) == Some("Enemy_Amos_Dictionary")).unwrap();
+        assert_eq!(dict_row.get("non_combat"), Some(&Json::Bool(true)));
+        let ik_row: &Json = rows.iter().find(|x| x.get("enemy").and_then(Json::as_str) == Some("Enemy_IronKnuckle_White")).unwrap();
+        assert_eq!(ik_row.get("non_combat"), Some(&Json::Bool(false)));
+        assert_eq!(ik_row.get("family").and_then(Json::as_str), Some("Iron Knuckle"));
     }
 
     #[test]

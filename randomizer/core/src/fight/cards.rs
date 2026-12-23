@@ -1,12 +1,11 @@
 mod clips;
 mod names;
 mod read;
+pub(crate) mod schema;
 mod source;
 
 #[cfg(test)]
 mod game;
-#[cfg(test)]
-mod schema;
 
 use crate::error::Res;
 use crate::json::{self as jn, Json as J};
@@ -79,6 +78,7 @@ pub enum Type {
     F32,
     S32,
     Str,
+    StrList,
     Bool,
 }
 
@@ -221,7 +221,17 @@ pub struct Cards {
     pub cards: Vec<Card>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MergeOutcome {
+    pub added: Vec<String>,
+    pub duplicates: Vec<String>,
+}
+
 impl Cards {
+    pub fn catalogue_text() -> &'static str {
+        TEXT
+    }
+
     pub fn load() -> Res<Cards> {
         Cards::parse(TEXT)
     }
@@ -241,6 +251,39 @@ impl Cards {
             cards.push(card_of(k, x, &verbs)?);
         }
         Ok(Cards { note: text(&v, "note", FILE)?, verbs, cards })
+    }
+
+    pub fn merge_json(&mut self, extra_src: &str) -> Res<MergeOutcome> {
+        let v: J = jn::parse(extra_src)?;
+        keys(&v, &["format", "note", "verbs", "cards"], FILE)?;
+        if field(&v, "format", FILE)?.as_i64() != Some(FORMAT) {
+            return fail(FILE, format!("format must be {FORMAT}"));
+        }
+        let mut all_verbs: Vec<Verb> = self.verbs.clone();
+        let mut new_verbs: Vec<Verb> = Vec::new();
+        for (k, x) in opt_pairs(&v, "verbs", FILE)? {
+            let vb: Verb = verb_of(k, x)?;
+            if !all_verbs.iter().any(|old| old.number == vb.number) {
+                all_verbs.push(vb.clone());
+                new_verbs.push(vb);
+            }
+        }
+        let mut parsed: Vec<Card> = Vec::new();
+        for (k, x) in pairs(&v, "cards", FILE)? {
+            parsed.push(card_of(k, x, &all_verbs)?);
+        }
+        self.verbs.extend(new_verbs);
+        let mut added: Vec<String> = Vec::new();
+        let mut duplicates: Vec<String> = Vec::new();
+        for c in parsed {
+            if self.card(&c.id).is_some() {
+                duplicates.push(c.id);
+            } else {
+                added.push(c.id.clone());
+                self.cards.push(c);
+            }
+        }
+        Ok(MergeOutcome { added, duplicates })
     }
 
     pub fn card(&self, id: &str) -> Option<&Card> {
@@ -749,5 +792,72 @@ mod tests {
         assert!(has_clip(&club, "Wait") && has_clip(&club, "Attack") && has_clip(&club, "DictionaryPose"));
         assert!(!has_clip(&club, "Turn") && c.card("turn_to_link").unwrap().clips.is_empty());
         assert!(has_clip(&spear, "Run") && has_clip(&spear, "Walk") && clip_names(&spear).contains("Run_Lp"));
+    }
+
+    #[test]
+    fn feat_merge_extra_fight_cards_adds_new_and_reports_duplicates() {
+        let mut c: Cards = cards();
+        let before: usize = c.cards.len();
+        let extra: &str = r#"{
+            "format": 1,
+            "cards": {
+                "custom_wait_extra": {
+                    "name": "Custom Wait Extra",
+                    "group": "wait",
+                    "verb": null,
+                    "command": null,
+                    "clips": [],
+                    "clips_note": "No clip required.",
+                    "tested": false,
+                    "nodes": [
+                        {"id": "w", "class": "ExecuteGenericCounter", "props": {"BaseFrameTime": 15.0}}
+                    ],
+                    "links": [],
+                    "exits": [],
+                    "fields": {},
+                    "sources": [
+                        {
+                            "role": "wait",
+                            "pack": "Actor/Enemy_Moblin_Club",
+                            "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb",
+                            "class": "ExecuteGenericCounter",
+                            "guid": "00112233445566778899aabbccddeeff",
+                            "expect": {}
+                        }
+                    ]
+                },
+                "wait_frames": {
+                    "name": "Duplicate Wait",
+                    "group": "wait",
+                    "verb": null,
+                    "command": null,
+                    "clips": [],
+                    "clips_note": "Duplicate test.",
+                    "tested": false,
+                    "nodes": [
+                        {"id": "w", "class": "ExecuteGenericCounter", "props": {"BaseFrameTime": 10.0}}
+                    ],
+                    "links": [],
+                    "exits": [],
+                    "fields": {},
+                    "sources": [
+                        {
+                            "role": "wait",
+                            "pack": "Actor/Enemy_Moblin_Club",
+                            "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb",
+                            "class": "ExecuteGenericCounter",
+                            "guid": "00112233445566778899aabbccddeeff",
+                            "expect": {}
+                        }
+                    ]
+                }
+            }
+        }"#;
+        let out: MergeOutcome = c.merge_json(extra).unwrap();
+        assert_eq!(out.added, vec!["custom_wait_extra".to_string()]);
+        assert_eq!(out.duplicates, vec!["wait_frames".to_string()]);
+        assert_eq!(c.cards.len(), before + 1);
+        assert_eq!(c.card("custom_wait_extra").unwrap().name, "Custom Wait Extra");
+        assert_eq!(c.card("wait_frames").unwrap().name, "Wait");
     }
 }

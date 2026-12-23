@@ -215,6 +215,18 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
 }
 
 pub fn build_held(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut crate::slice::edit::Hook>) -> Res<Built> {
+    build_held_with(seed, romfs, load, mod_name, host, hook, &crate::fight::extra::BehaviorOpts::default())
+}
+
+pub fn build_held_with(
+    seed: &SeedFile,
+    romfs: &P,
+    load: &P,
+    mod_name: &str,
+    host: Host,
+    hook: Option<&mut crate::slice::edit::Hook>,
+    behaviors: &crate::fight::extra::BehaviorOpts,
+) -> Res<Built> {
     let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
     let order: Verdict = fixed_actors(&d, seed)?;
     let wants: BM<String, Want> = need(&d, seed, &order.assign)?;
@@ -222,7 +234,7 @@ pub fn build_held(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Ho
     let foes: Vec<crate::enemy_insanity::credit::Item> = crate::enemy_insanity::credit::items(&d, seed, &order.assign)?;
     let twins: Vec<&str> = fall::wanted(gives.iter().map(|g| g.actor.as_str()).chain(foes.iter().map(|g| g.actor.as_str())));
     if wants.is_empty() && twins.is_empty() {
-        let mut b: Built = crate::slice::edit::build_data_held(Data::load()?, seed, romfs, load, mod_name, host, &Extra::default(), hook)?;
+        let mut b: Built = crate::slice::edit::build_data_held_with(Data::load()?, seed, romfs, load, mod_name, host, &Extra::default(), hook, behaviors)?;
         souls(&d, seed, romfs, &mut b)?;
         return Ok(b);
     }
@@ -232,7 +244,7 @@ pub fn build_held(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Ho
     let x: Extra = if wants.is_empty() { Extra::default() } else { pool(romfs, host, &wants)? };
     let mut rf: Romfs = Romfs::open(romfs)?;
     check_swaps_with(&mut rf, &[], &x)?;
-    let mut b: Built = crate::slice::edit::build_data_held(Data::load()?, seed, romfs, load, mod_name, host, &x, hook)?;
+    let mut b: Built = crate::slice::edit::build_data_held_with(Data::load()?, seed, romfs, load, mod_name, host, &x, hook, behaviors)?;
     let base: PB = b.root.join("romfs");
     batch::run(romfs, Some(&base), &jobs(&wants, false)?)?;
     if !twins.is_empty() {

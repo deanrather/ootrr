@@ -1,7 +1,7 @@
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Recipe};
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
 use crate::romfs::Romfs as Rf;
 use crate::rsizetable::Rst;
@@ -32,24 +32,28 @@ fn recipe_for(class: &str) -> Res<Recipe> {
     parse(raw).map_err(|e| E::Msg(format!("guay recipe for {class}: {e}")))
 }
 
-pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
+pub fn stage_with(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], layers: &Layers) -> Res<Made> {
     if classes.is_empty() {
         return Ok(Made::default());
     }
-    let parsed: Vec<Recipe> = classes.iter().map(|c| recipe_for(c)).collect::<Res<Vec<Recipe>>>()?;
+    let parsed: Vec<Recipe> = classes.iter().map(|c| {
+        let r: Recipe = recipe_for(c)?;
+        layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))
+    }).collect::<Res<Vec<Recipe>>>()?;
     let refs: Vec<&Recipe> = parsed.iter().collect();
-    let (m, notes): (Made, Vec<fa::Note>) = fa::stage_many(rf, have, rst, &refs).map_err(|f| E::Msg(f.to_string()))?;
-    if !notes.is_empty() {
-        return Err(E::Msg(format!("guay recipe: unexpected notes: {notes:?}")));
-    }
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_many_layers(rf, have, rst, &refs, layers).map_err(|f| E::Msg(f.to_string()))?;
     Ok(m)
 }
 
-pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
+    stage_with(rf, have, rst, classes, &Layers::default())
+}
+
+pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
     if classes.is_empty() {
-        return Ok(0);
+        return Ok((0, Vec::new()));
     }
-    pk::write_staged(rf, pack, rst, "guay copy: no size table", |rf, have, t| stage(rf, have, t, classes))
+    pk::write_staged_records(rf, pack, rst, "guay copy: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
 }
 
 #[cfg(test)]
