@@ -6,15 +6,62 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 12,
+        "hold": 30,
+        "hold_long": 54,
+        "mode": "sway",
+        "react_as": "SmallDamage",
+        "react_frames": 40,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "echo_cut",
       "card": "attack_chain",
-      "values": { "move": "Lizalfos or Dinolfos: echo cut", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "EchoCut",
+        "chance": 45,
+        "steps": ["BasicAttack", "BasicAttack:Fast"],
+        "gap": 6,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flank_leap",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "FlankLeap",
+        "chance": 50,
+        "steps": ["Jump", "BasicAttack:Fast"],
+        "gap": 0,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
     },
     {
       "op": "behavior",
       "id": "warning_cry",
       "card": "attack_chain",
-      "values": { "move": "Lizalfos or Dinolfos: warning cry", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "BasicAttack:Fast",
+        "variation": "RoarSlash",
+        "chance": 35,
+        "steps": ["Uproar", "BasicAttack:Fast"],
+        "gap": 4,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
     }
   ]
 }

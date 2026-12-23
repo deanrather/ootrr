@@ -121,7 +121,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "rush_from", title: "Rush from frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames into each non-last step before speeding up." },
         ParamDef { key: "rush_rate", title: "Rush rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.2 to 4.0 playback rate applied after Rush from on each non-last step." },
         ParamDef { key: "cut", title: "Step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cut each non-last step short." },
-        ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<trigger>:<variation>) so the vanilla attack stays in the move pool." },
+        ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<verb>:<variation>, any variation in the trigger is replaced) so the vanilla attack stays in the move pool." },
         ParamDef { key: "chance", title: "Variation chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(100), tried: Tried::No, choices: &[], note: "0 to 100 chance to pick the variation when Variation name is set." },
         ParamDef { key: "weight_mult", title: "Conditional weight multiplier", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.1 to 5.0 multiplier on the cloned selector weight when Require blackboard bool is set." },
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key required in the selector (for example HasArmor)." },
@@ -241,7 +241,7 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     Ok(())
 }
 
-pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(CARD.id);
     check_values(values).map_err(|e| e.at_change(at))?;
     let gap: i32 = param_s32(&CARD, values, "gap", at)?;
@@ -326,7 +326,8 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
         crate::ainb::graft::set_command(a, &trigger, entry)?;
         st.repoint_ainb(es, n, &path, &dst, &mut BS::new())
     } else {
-        let full_cmd: String = format!("{trigger}:{variation}");
+        let base_cmd: &str = trigger.split_once(':').map(|(b, _)| b).unwrap_or(&trigger);
+        let full_cmd: String = format!("{base_cmd}:{variation}");
         if !crate::ainb::graft::valid_command_name(&full_cmd) || variation.contains(':') {
             return Err(refuse(format!("Invalid chain variation name {full_cmd:?}")).into());
         }
@@ -336,7 +337,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
         crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
         st.repoint_ainb(es, n, &path, &dst, &mut BS::new())?;
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, if cond.is_some() { weight_mult } else { 1.0 })];
-        if !super::feints::patch_dispatch(es, n, st, &trigger, &variation, &specs, chance, cond.as_ref())? {
+        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, cond.as_ref())? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
         Ok(())
