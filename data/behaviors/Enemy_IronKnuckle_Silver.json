@@ -39,8 +39,8 @@
         "variation": "Feint",
         "chance": 30,
         "at": 17,
-        "hold": 18,
-        "hold_long": 44,
+        "hold": 28,
+        "hold_long": 0,
         "mode": "freeze",
         "react_as": "SmallDamageFront",
         "react_frames": 30
@@ -52,27 +52,9 @@
       "card": "attack_chain",
       "values": {
         "trigger": "LargeAttack",
+        "variation": "Double",
+        "chance": 43,
         "steps": ["LargeAttack", "LargeAttack"],
-        "gap": 0,
-        "recovery": 36
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "heavy_finish",
-      "card": "attack_chain",
-      "values": {
-        "move": "Iron Knuckle: heavy finish",
-        "gap": 0,
-        "recovery": 36
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "dodge_cleave",
-      "card": "attack_chain",
-      "values": {
-        "move": "Iron Knuckle: dodge into cleave",
         "gap": 0,
         "recovery": 36
       }

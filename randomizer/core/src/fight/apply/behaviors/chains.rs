@@ -114,6 +114,8 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "steps", title: "Chain steps", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Ordered list of ActionRoot commands to run in sequence." },
         ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 30 frames after each action except the last." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 extra frames after the last action." },
+        ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<trigger>:<variation>) so the vanilla attack stays in the move pool." },
+        ParamDef { key: "chance", title: "Variation chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(100), tried: Tried::No, choices: &[], note: "0 to 100 chance to pick the variation when Variation name is set." },
     ],
     heap_extra: 0,
 };
@@ -130,8 +132,9 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_card(CARD.id);
     let gap: i32 = read_s32_or(values, "gap", 6);
     let recovery: i32 = read_s32_or(values, "recovery", 36);
-    if !(0..=30).contains(&gap) || !(12..=120).contains(&recovery) {
-        return Err(refuse("Use 0 to 30 frames between actions and 12 to 120 for the opening".into()));
+    let chance: i32 = read_s32_or(values, "chance", 100);
+    if !(0..=30).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
+        return Err(refuse("Use 0 to 30 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
     }
     let trigger: &str = match raw_val(values, "trigger") {
         Some(J::Str(s)) => s.as_str(),
@@ -171,10 +174,12 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     check_values(values).map_err(|e| e.at_change(at))?;
     let gap: i32 = param_s32(&CARD, values, "gap", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
+    let variation: String = param_str(&CARD, values, "variation", at)?;
+    let chance: i32 = param_s32(&CARD, values, "chance", at)?;
     let trigger_in: String = param_str(&CARD, values, "trigger", at)?;
     let steps_in: Vec<String> = param_str_list(&CARD, values, "steps", at)?;
     let (label, trigger, step_cmds): (String, String, Vec<String>) = if !trigger_in.is_empty() || !steps_in.is_empty() {
-        (format!("chain:{trigger_in}"), trigger_in, steps_in)
+        (format!("chain:{trigger_in}:{variation}"), trigger_in, steps_in)
     } else {
         let name: String = param_str(&CARD, values, "move", at)?;
         let m: &Chain = MOVES.iter().find(|m| m.name == name).ok_or_else(|| refuse(format!("Unknown attack chain: {name}")))?;
@@ -188,7 +193,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     let dst: String = st.ensure_ainb(es, n, &path)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
     let root = |cmd: &str| original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)));
-    if a.cmd_root(&trigger) != Some(root(&trigger)?) {
+    if variation.is_empty() && a.cmd_root(&trigger) != Some(root(&trigger)?) {
         return Err(refuse(format!("{trigger} already has a different sequence")).into());
     }
     let mut steps: Vec<usize> = Vec::new();
@@ -200,8 +205,25 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     }
     steps.push(hook::counter_node(a, &format!("{label} opening"), recovery as f32)?);
     let entry: usize = hook::sequence(a, &label, &steps)?;
-    crate::ainb::graft::set_command(a, &trigger, entry)?;
-    st.repoint_ainb(es, n, &path, &dst, &mut BS::new())
+    if variation.is_empty() {
+        crate::ainb::graft::set_command(a, &trigger, entry)?;
+        st.repoint_ainb(es, n, &path, &dst, &mut BS::new())
+    } else {
+        let full_cmd: String = format!("{trigger}:{variation}");
+        if !crate::ainb::graft::valid_command_name(&full_cmd) || variation.contains(':') {
+            return Err(refuse(format!("Invalid chain variation name {full_cmd:?}")).into());
+        }
+        if a.cmd_root(&full_cmd).is_some() {
+            return Err(refuse(format!("{full_cmd} already exists in ActionRoot")).into());
+        }
+        crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
+        st.repoint_ainb(es, n, &path, &dst, &mut BS::new())?;
+        let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
+        if !super::feints::patch_dispatch(es, n, st, &trigger, &variation, &specs, chance)? {
+            return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
