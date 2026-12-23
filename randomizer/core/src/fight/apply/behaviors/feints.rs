@@ -9,6 +9,7 @@ use crate::error::Res;
 
 const SEQUENCE: u16 = 2;
 const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
+const SET_VERB: &str = "ExecuteBSASetActionVerb";
 const ASC_PREFIX: &str = "Game/BSA/ActionSeqContainer/";
 const ASC_SUFFIX: &str = ".bgyml";
 const DRAW: &str = "QueryGenericGetRandomBool";
@@ -512,6 +513,13 @@ fn apply_selectors(
     Ok(matched_any)
 }
 
+fn find_verb_nodes(a: &Ainb, verb_num: i32) -> Vec<usize> {
+    let mut found: Vec<usize> = a.find_els(INVOKE);
+    found.extend(a.find_els(SET_VERB));
+    found.retain(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(""));
+    found
+}
+
 pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
     let has_root: bool = es.iter().any(|e| {
         e.name.ends_with(".action.root.ainb")
@@ -519,11 +527,7 @@ pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
     });
     let has_seq: bool = es.iter().any(|e| {
         e.name.ends_with("_LandBattle.actionseq.root.ainb")
-            && Ainb::parse(&e.data).ok().is_some_and(|a| {
-                a.find_els(INVOKE)
-                    .into_iter()
-                    .any(|i| a.in_s32(i, "ActionVerb") == Some(112) && a.in_str(i, "ActionVerbVariation") == Some(""))
-            })
+            && Ainb::parse(&e.data).ok().is_some_and(|a| !find_verb_nodes(&a, 112).is_empty())
     });
     let has_sel: bool = has_matching_selector(es, murmur3_32(b"BasicAttack", 0));
     has_root && (has_seq || has_sel)
@@ -548,18 +552,8 @@ pub(super) fn patch_dispatch(
         && let Ok(seq_path) = resolve_graph(es, n, &Graph::Fight("LandBattle".to_string()))
     {
         let seq_invokes: Vec<usize> = match st.ainbs.get(&seq_path) {
-            Some((_, a)) => a
-                .find_els(INVOKE)
-                .into_iter()
-                .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(""))
-                .collect(),
-            None => {
-                let a: Ainb = Ainb::parse(&find_entry(es, &seq_path)?.data)?;
-                a.find_els(INVOKE)
-                    .into_iter()
-                    .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(""))
-                    .collect()
-            }
+            Some((_, a)) => find_verb_nodes(a, verb_num),
+            None => find_verb_nodes(&Ainb::parse(&find_entry(es, &seq_path)?.data)?, verb_num),
         };
         if !seq_invokes.is_empty() {
             matched_seq = true;
@@ -575,7 +569,7 @@ pub(super) fn patch_dispatch(
                     for (var_idx, (var_name, _, _)) in specs.iter().enumerate() {
                         let copied: Vec<usize> = graft(a, &snap, &ids, &format!("{seed} invoke {var_idx}"))?;
                         let feint_inv: usize = copied[0];
-                        a.force_str(feint_inv, "ActionVerbVariation", var_name)?;
+                        a.force_str_const(feint_inv,"ActionVerbVariation", var_name)?;
                         invs.push(feint_inv);
                     }
                     let feint_branch: usize = if invs.len() == 1 {
@@ -1132,6 +1126,61 @@ mod tests {
         assert_eq!(aa.find_els(TRIGGER).len(), 0);
         assert_eq!(aa.find_els(OR).len(), 0);
         assert_eq!(aa.find_els(DAMAGED).len(), 1);
+    }
+
+    #[test]
+    fn feat_shell_blade_enhanced_moves_dispatch_through_set_action_verb_and_default_off_has_none() {
+        let Some(mut rf) = romfs() else { return };
+        let vars: [&str; 5] = ["FeintShort", "FeintLong", "Double", "BaitExpose", "DiveLunge"];
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_ShellBlade")).unwrap()).unwrap();
+        assert!(can_feint_pack(&es));
+        let raw: &str = include_str!("../../../../../../data/behaviors/Enemy_ShellBlade.json");
+        let parsed: Recipe = crate::fight::recipe::parse(raw).unwrap();
+        for enhanced in [true, false] {
+            let r: Recipe = crate::fight::recipe::Layers::enhanced(enhanced).resolve(&parsed).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+                if es.iter().any(|o| o.name == e.name && o.data == e.data) {
+                    continue;
+                }
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "enhanced {enhanced} {}: {:?}", e.name, audit(&a));
+                assert_eq!(a.write().unwrap(), e.data, "enhanced {enhanced} {}", e.name);
+            }
+            let action_e: &Entry = ap
+                .entries
+                .iter()
+                .find(|e| e.name.ends_with(".action.root.ainb") && (!enhanced || ap.own.contains(&e.name)))
+                .unwrap();
+            let action_a: Ainb = Ainb::parse(&action_e.data).unwrap();
+            let seq_e: &Entry = ap
+                .entries
+                .iter()
+                .find(|e| e.name.contains("LandBattle") && e.name.ends_with(".actionseq.root.ainb") && (!enhanced || ap.own.contains(&e.name)))
+                .unwrap();
+            let seq_a: Ainb = Ainb::parse(&seq_e.data).unwrap();
+            assert!(action_a.cmd_root("BasicAttack").is_some());
+            assert_eq!(find_verb_nodes(&seq_a, 112).len(), 1, "enhanced {enhanced}");
+            for var in vars {
+                let full: String = format!("BasicAttack:{var}");
+                assert_eq!(action_a.cmd_root(&full).is_some(), enhanced, "enhanced {enhanced} {full}");
+                let nodes: Vec<usize> = seq_a
+                    .find_els(SET_VERB)
+                    .into_iter()
+                    .filter(|&i| seq_a.in_s32(i, "ActionVerb") == Some(112) && seq_a.in_str(i, "ActionVerbVariation") == Some(var))
+                    .collect();
+                assert_eq!(nodes.len(), usize::from(enhanced), "enhanced {enhanced} {full}");
+                for i in nodes {
+                    let flags: u32 = seq_a.input(3, seq_a.find_in(i, 3, "ActionVerbVariation").unwrap()).unwrap().flags;
+                    assert_eq!(flags, crate::ainb::build::CONST, "{full} must not carry the use-default flag");
+                    assert!(seq_a.parent_of(i).is_ok(), "{full} is not reachable");
+                }
+            }
+            if !enhanced {
+                assert_eq!(action_e.data, find_entry(&es, "AI/Enemy_ShellBlade.action.root.ainb").unwrap().data);
+                assert_eq!(seq_e.data, find_entry(&es, "AI/Enemy_ShellBlade_LandBattle.actionseq.root.ainb").unwrap().data);
+            }
+        }
     }
 
     #[test]

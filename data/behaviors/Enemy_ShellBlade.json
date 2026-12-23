@@ -2,13 +2,71 @@
   "format": 2,
   "enemy": "Enemy_ShellBlade",
   "base": "Enemy_ShellBlade",
-  "changes": [],
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
   "enhanced": [
+    {
+      "op": "behavior",
+      "id": "snap_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 25,
+        "at": 6,
+        "hold": 30,
+        "hold_long": 54,
+        "mode": "slow",
+        "slow_rate": 0.15
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_torpedo",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 33,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 10,
+        "recovery": 48
+      }
+    },
     {
       "op": "behavior",
       "id": "bait_expose",
       "card": "attack_chain",
-      "values": { "move": "Shell Blade: bait and expose", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "BaitExpose",
+        "chance": 40,
+        "steps": ["Provoke", "BasicAttack", "GetAngry"],
+        "gap": 6,
+        "recovery": 36
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "swim_ambush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DiveLunge",
+        "chance": 50,
+        "steps": ["Swim", "BasicAttack"],
+        "gap": 4,
+        "recovery": 42
+      }
     }
   ]
 }
