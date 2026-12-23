@@ -1221,4 +1221,46 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn feat_dodongo_four_move_kit_applies_and_is_inherited_by_clone() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Dodongo")).unwrap()).unwrap();
+        let basic_hash: u32 = murmur3_32(b"BasicAttack", 0);
+        let dir: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
+        for enemy in ["Enemy_Dodongo", "Enemy_C_Dodongo"] {
+            let raw: String = std::fs::read_to_string(dir.join(format!("{enemy}.json"))).unwrap();
+            let parsed: Recipe = crate::fight::recipe::parse(&raw).unwrap();
+            let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&parsed).unwrap();
+            assert_eq!(off.changes, parsed.changes, "{enemy} changes with enhancements off");
+            let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
+            assert_eq!(r.changes.len(), parsed.changes.len() + 4, "{enemy}");
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            let mut audited: usize = 0;
+            for p in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&find_entry(&ap.entries, p).unwrap().data).unwrap();
+                assert!(audit(&a).is_empty(), "{enemy} {p} audit: {:?}", audit(&a));
+                audited += 1;
+            }
+            assert!(audited > 0, "{enemy} wrote no graphs");
+            let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+            let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+            let selectors: Vec<&Entry> = ap
+                .entries
+                .iter()
+                .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
+                .collect();
+            assert_eq!(selectors.len(), 1, "{enemy}");
+            let sel: By = By::parse(&selectors[0].data).unwrap();
+            for (var, share) in [("", 0.25125f32), ("Feint", 0.25), ("FlameTail", 0.2475), ("DoubleSpin", 0.25125)] {
+                let cmd: String = if var.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{var}") };
+                assert!(aa.cmd_root(&cmd).is_some(), "{enemy} missing {cmd}");
+                let w: Vec<(f32, f32)> = find_selector_weights(&sel, basic_hash, var);
+                assert_eq!(w.len(), 2, "{enemy} {cmd}");
+                for (weight, _) in w {
+                    assert!(weight > 0.0 && (weight - share).abs() < 1e-4, "{enemy} {cmd} weight {weight}");
+                }
+            }
+        }
+    }
 }
