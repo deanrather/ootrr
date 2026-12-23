@@ -363,6 +363,14 @@ impl Ainb {
 
     /// The parent and plug position of the one child plug that points at `child`.
     pub fn parent_of(&self, child: usize) -> Res<(usize, usize)> {
+        match self.parents_of(child).as_slice() {
+            [one] => Ok(*one),
+            [] => Err(Error::Format("ainb: the node has no parent")),
+            _ => Err(Error::Format("ainb: the node has more than one parent")),
+        }
+    }
+
+    pub fn parents_of(&self, child: usize) -> Vec<(usize, usize)> {
         let mut hits: Vec<(usize, usize)> = Vec::new();
         for (i, p) in self.params.iter().enumerate() {
             let b: usize = p.pl[2][1] as usize;
@@ -372,11 +380,7 @@ impl Ainb {
                 }
             }
         }
-        match hits.as_slice() {
-            [one] => Ok(*one),
-            [] => Err(Error::Format("ainb: the node has no parent")),
-            _ => Err(Error::Format("ainb: the node has more than one parent")),
-        }
+        hits
     }
 }
 

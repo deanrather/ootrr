@@ -942,8 +942,8 @@ pub(super) fn apply(
     check_card(card, values).map_err(|e| e.at_change(at))?;
     let def: &BehaviorCardDef = find(card).ok_or_else(|| Refusal::new(Kind::NoCard, format!("unknown behavior card {card}")).at_change(at).at_card(card))?;
     match def.id {
-        "attack_chain" => chains::apply(base_pack, n, st, at, values),
-        "feint" => feints::apply(base_pack, n, st, at, values),
+        "attack_chain" => chains::apply(base_pack, rf, n, st, at, values),
+        "feint" => feints::apply(base_pack, rf, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {

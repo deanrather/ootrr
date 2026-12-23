@@ -1,0 +1,65 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Amos",
+  "base": "Enemy_Amos",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "coiled_spring",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Coil",
+        "chance": 35,
+        "at": 4,
+        "hold": 24,
+        "hold_long": 48,
+        "mode": "sway",
+        "react_as": "SmallDamage",
+        "react_frames": 36,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_slam",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleSlam",
+        "chance": 40,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 0,
+        "recovery": 48,
+        "track": true,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "sky_slam",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "SkySlam",
+        "chance": 50,
+        "steps": ["BasicAttack"],
+        "tune": ["CurvePlayFrame=34", "JumpBaseHeight=1.7"],
+        "gap": 0,
+        "recovery": 60,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

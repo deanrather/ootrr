@@ -121,6 +121,8 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "rush_from", title: "Rush from frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames into each non-last step before speeding up." },
         ParamDef { key: "rush_rate", title: "Rush rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.2 to 4.0 playback rate applied after Rush from on each non-last step." },
         ParamDef { key: "cut", title: "Step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cut each non-last step short." },
+        ParamDef { key: "track", title: "Re-aim each step", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Aim at the target's current position instead of where it stood when the chain began. Needs a variation name and a fight graph that invokes the attack itself." },
+        ParamDef { key: "tune", title: "Last step tuning", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <property>=<0 to 300> values set on a private copy of the last step's modules (for example CurvePlayFrame=34)." },
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<trigger>:<variation>) so the vanilla attack stays in the move pool." },
         ParamDef { key: "chance", title: "Variation chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(100), tried: Tried::No, choices: &[], note: "0 to 100 chance to pick the variation when Variation name is set." },
         ParamDef { key: "weight_mult", title: "Conditional weight multiplier", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.1 to 5.0 multiplier on the cloned selector weight when Require blackboard bool is set." },
@@ -144,6 +146,29 @@ fn read_f32_or(values: &[(String, J)], key: &str, default: f32) -> f32 {
         Some(J::Int(i)) => *i as f32,
         _ => default,
     }
+}
+
+fn parse_tune(s: &str) -> Option<(&str, f32)> {
+    let (key, raw): (&str, &str) = s.split_once('=')?;
+    let v: f32 = raw.parse::<f32>().ok()?;
+    let named: bool = !key.is_empty() && key.len() <= 64 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    (named && (0.0..=300.0).contains(&v)).then_some((key, v))
+}
+
+fn tuned_copy(a: &mut Ainb, step: usize, tune: &[(&str, f32)], seed: &str) -> Res<Option<usize>> {
+    let snap: Ainb = a.clone();
+    let ids: Vec<usize> = super::feints::input_closure(&snap, step);
+    let copied: Vec<usize> = crate::ainb::graft::graft(a, &snap, &ids, seed)?;
+    for &(key, v) in tune {
+        let hits: Vec<usize> = copied.iter().copied().filter(|&i| a.prop_f32(i, key).is_some()).collect();
+        if hits.is_empty() {
+            return Ok(None);
+        }
+        for i in hits {
+            a.pin_prop_f32(i, key, v)?;
+        }
+    }
+    Ok(copied.first().copied())
 }
 
 fn find_bb_bool_table(es: &[Entry], st: &State, key: &str) -> Option<String> {
@@ -208,6 +233,15 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
             return Err(refuse("require_bool requires a non-empty variation name".into()));
         }
     }
+    if matches!(raw_val(values, "track"), Some(J::Bool(true))) && variation.is_empty() {
+        return Err(refuse("track requires a non-empty variation name".into()));
+    }
+    if let Some(J::Arr(xs)) = raw_val(values, "tune") {
+        for x in xs {
+            let s: &str = x.as_str().unwrap_or("");
+            parse_tune(s).ok_or_else(|| refuse(format!("Invalid tune entry {s:?}: use <property>=<0 to 300>")))?;
+        }
+    }
     let trigger: &str = match raw_val(values, "trigger") {
         Some(J::Str(s)) => s.as_str(),
         _ => "",
@@ -241,7 +275,7 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     Ok(())
 }
 
-pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(CARD.id);
     check_values(values).map_err(|e| e.at_change(at))?;
     let gap: i32 = param_s32(&CARD, values, "gap", at)?;
@@ -250,6 +284,9 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     let rush_from: i32 = param_s32(&CARD, values, "rush_from", at)?;
     let rush_rate: f32 = param_f32(&CARD, values, "rush_rate", at)?;
     let cut: i32 = param_s32(&CARD, values, "cut", at)?;
+    let track: bool = param_bool(&CARD, values, "track", at)?;
+    let tune_in: Vec<String> = param_str_list(&CARD, values, "tune", at)?;
+    let tune: Vec<(&str, f32)> = tune_in.iter().filter_map(|s| parse_tune(s)).collect();
     let variation: String = param_str(&CARD, values, "variation", at)?;
     let chance: i32 = param_s32(&CARD, values, "chance", at)?;
     let weight_mult: f32 = param_f32(&CARD, values, "weight_mult", at)?;
@@ -294,7 +331,11 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
         if i > 0 && gap > 0 {
             steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
         }
-        let step_root: usize = root(cmd)?;
+        let mut step_root: usize = root(cmd)?;
+        if i == last_idx && !tune.is_empty() {
+            step_root = tuned_copy(a, step_root, &tune, &format!("{label} tuned step"))?
+                .ok_or_else(|| refuse(format!("{cmd} lacks a property named in tune {tune_in:?}")))?;
+        }
         if i < last_idx && (cut > 0 || rush_from > 0) {
             let mut kids: Vec<usize> = Vec::new();
             if cut > 0 {
@@ -336,7 +377,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
         crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
         st.repoint_ainb(es, n, &path, &dst, &mut BS::new())?;
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, if cond.is_some() { weight_mult } else { 1.0 })];
-        if !super::feints::patch_dispatch(es, n, st, &trigger, &variation, &specs, chance, cond.as_ref())? {
+        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, cond.as_ref(), track)? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
         Ok(())
@@ -405,6 +446,18 @@ mod tests {
         assert_eq!(check_values(&only_steps).unwrap_err().kind, Kind::BadValue);
         let only_trigger: Vec<(String, J)> = vec![("trigger".to_string(), J::from("BasicAttack"))];
         assert_eq!(check_values(&only_trigger).unwrap_err().kind, Kind::BadValue);
+    }
+
+    #[test]
+    fn feat_attack_chain_validates_tune_entries_and_track() {
+        assert_eq!(parse_tune("CurvePlayFrame=34"), Some(("CurvePlayFrame", 34.0)));
+        for bad in ["CurvePlayFrame", "=3", "Curve Frame=3", "CurvePlayFrame=x", "CurvePlayFrame=NaN", "CurvePlayFrame=-1", "CurvePlayFrame=301"] {
+            assert_eq!(parse_tune(bad), None, "{bad}");
+            let values: Vec<(String, J)> = vec![("tune".to_string(), J::Arr(vec![J::from(bad)]))];
+            assert_eq!(check_values(&values).unwrap_err().kind, Kind::BadValue, "{bad}");
+        }
+        let track: Vec<(String, J)> = vec![("track".to_string(), J::Bool(true))];
+        assert_eq!(check_values(&track).unwrap_err().kind, Kind::BadValue);
     }
 
     #[test]

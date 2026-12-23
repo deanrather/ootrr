@@ -200,6 +200,8 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
 }
 
 pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
+    ("Enemy_Amos", include_str!("../../../../data/behaviors/Enemy_Amos.json")),
+    ("Enemy_Amos_AlwaysRespawn", include_str!("../../../../data/behaviors/Enemy_Amos_AlwaysRespawn.json")),
     ("Enemy_Biri", include_str!("../../../../data/behaviors/Enemy_Biri.json")),
     ("Enemy_Dinolfos", include_str!("../../../../data/behaviors/Enemy_Dinolfos.json")),
     ("Enemy_Dodongo", include_str!("../../../../data/behaviors/Enemy_Dodongo.json")),
