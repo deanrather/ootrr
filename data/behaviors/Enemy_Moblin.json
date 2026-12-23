@@ -36,7 +36,7 @@
       "values": {
         "trigger": "RushAttack",
         "variation": "Shiver",
-        "chance": 30,
+        "chance": 35,
         "steps": ["DodgeAttack", "RushAttack"],
         "gap": 6,
         "recovery": 42,
@@ -50,25 +50,10 @@
       "values": {
         "trigger": "RushAttack",
         "variation": "Double",
-        "chance": 35,
+        "chance": 45,
         "steps": ["RushAttack", "RushAttack"],
         "gap": 6,
         "recovery": 54,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "retreat_charge",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "RushAttack",
-        "variation": "Retreat",
-        "chance": 30,
-        "steps": ["WalkBackwards", "RushAttack"],
-        "cut": 24,
-        "gap": 4,
-        "recovery": 42,
         "recover_as": "Wait"
       }
     }
