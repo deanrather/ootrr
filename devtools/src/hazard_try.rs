@@ -1,7 +1,6 @@
 use std::collections::BTreeSet as BS;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
-use std::process::Child;
 use std::sync::{Arc, Mutex, MutexGuard as MG, PoisonError};
 use std::thread;
 
@@ -76,7 +75,7 @@ struct Kept {
     selected_id: Option<String>,
     seq: u64,
     live: Option<LiveSession>,
-    child: Option<Child>,
+    live_pid: Option<u32>,
 }
 
 struct Inner {
@@ -102,7 +101,7 @@ impl Tracker {
             selected_id: None,
             seq: 0,
             live: None,
-            child: None,
+            live_pid: None,
         };
         Tracker(Arc::new(Inner {
             kept: Mutex::new(kept),
@@ -147,37 +146,41 @@ impl Tracker {
         k.live = None;
     }
 
-    pub fn set_child(&self, seq: u64, child: Child) {
+    pub fn set_live_pid(&self, seq: u64, pid: u32) {
         let mut k: MG<'_, Kept> = self.kept();
         if k.seq == seq {
-            k.child = Some(child);
+            k.live_pid = Some(pid);
         }
     }
 
-    pub fn stop_child(&self) -> bool {
-        let taken: Option<Child> = {
+    pub fn stop_tracked_pid(&self) -> bool {
+        let pid: Option<u32> = {
             let mut k: MG<'_, Kept> = self.kept();
-            k.child.take()
+            k.live_pid.take()
         };
-        let Some(mut child) = taken else {
+        let Some(p) = pid else {
             return false;
         };
-        let was_alive: bool = matches!(child.try_wait(), Ok(None));
-        if was_alive {
-            tl::kill_child_tree(&mut child);
+        if !tl::pid_is_alive(p) {
+            return false;
         }
-        was_alive
+        tl::kill_pid_tree(p);
+        true
     }
 
-    fn check_child_alive(&self) -> Option<bool> {
-        let mut k: MG<'_, Kept> = self.kept();
-        let child: &mut Child = k.child.as_mut()?;
-        match child.try_wait() {
-            Ok(None) => Some(true),
-            Ok(Some(_)) | Err(_) => {
-                k.child = None;
-                Some(false)
+    fn check_live_pid(&self) -> Option<bool> {
+        let pid: u32 = {
+            let k: MG<'_, Kept> = self.kept();
+            k.live_pid?
+        };
+        if tl::pid_is_alive(pid) {
+            Some(true)
+        } else {
+            let mut k: MG<'_, Kept> = self.kept();
+            if k.live_pid == Some(pid) {
+                k.live_pid = None;
             }
+            Some(false)
         }
     }
 
@@ -193,7 +196,7 @@ impl Tracker {
         let mut k: MG<'_, Kept> = self.kept();
         if k.seq == checked_seq && k.state == TryState::Ready {
             k.live = None;
-            k.child = None;
+            k.live_pid = None;
             k.state = TryState::Idle;
             k.text.clear();
         }
@@ -201,7 +204,7 @@ impl Tracker {
 
     pub fn status_json_checked(&self, tools: Option<&P>) -> Json {
         if let Some(checked_seq) = self.ready_live_seq() {
-            let alive: bool = match self.check_child_alive() {
+            let alive: bool = match self.check_live_pid() {
                 Some(v) => v,
                 None => match tools {
                     Some(t) => {
@@ -249,7 +252,7 @@ impl Tracker {
             k.state = TryState::Failed;
             k.text = format!("failed: {reason}");
             k.live = None;
-            k.child = None;
+            k.live_pid = None;
         }
     }
 }
@@ -508,9 +511,17 @@ pub fn prepare_and_build(
     if let Some(tools) = tools_for_launch {
         let ws: PB = workspace_from_tools(tools);
         let work: PB = save_work_dir(tools);
-        let had_child: bool = tracker.stop_child();
-        let had_live: bool = tl::find_live_run(&ws, &work, TRY_NAME).is_some();
-        restarted = had_child || had_live;
+        let had_tracked: bool = tracker.stop_tracked_pid();
+        let mut had_live: bool = false;
+        if let Some(run_dir) = tl::find_live_run(&ws, &work, TRY_NAME) {
+            had_live = true;
+            if let Some(pid) = tl::manifest_pid(&run_dir)
+                && tl::pid_is_alive(pid)
+            {
+                tl::kill_pid_tree(pid);
+            }
+        }
+        restarted = had_tracked || had_live;
         tl::stop_instance(&ws, TRY_NAME);
         tracker.clear_live();
     }
@@ -535,18 +546,18 @@ pub fn prepare_and_build(
     }
 }
 
-fn run_spinup(tools: &P, mod_dir: &P, save_dir: &P) -> Result<Option<Child>, String> {
+fn run_spinup(tools: &P, mod_dir: &P, save_dir: &P) -> Result<Option<u32>, String> {
     let ws: PB = workspace_from_tools(tools);
     let work: PB = save_work_dir(tools);
     tl::check_no_live_game(&ws)?;
-    let child: Child = tl::launch_v4_play(&ws, &work, TRY_NAME, save_dir, mod_dir, "DevTools hazard preview")?;
-    Ok(Some(child))
+    let launched: tl::LaunchedRun = tl::launch_v4_play(&ws, &work, TRY_NAME, save_dir, mod_dir, "DevTools hazard preview")?;
+    Ok(launched.pid)
 }
 
 pub fn run_launch<B, S>(tracker: &Tracker, seq: u64, map: &str, spot: V3, bake: B, spinup: S)
 where
     B: FnOnce() -> Result<PB, String>,
-    S: FnOnce(&P) -> Result<Option<Child>, String>,
+    S: FnOnce(&P) -> Result<Option<u32>, String>,
 {
     tracker.set_starting(seq, &format!("Baking direct save on {map}..."));
     let save_dir: PB = match bake() {
@@ -558,9 +569,9 @@ where
     };
     tracker.set_starting(seq, &format!("Launching Longshot directly at {map} [{:.2}, {:.2}, {:.2}]...", spot[0], spot[1], spot[2]));
     match spinup(&save_dir) {
-        Ok(child) => {
-            if let Some(c) = child {
-                tracker.set_child(seq, c);
+        Ok(pid) => {
+            if let Some(p) = pid {
+                tracker.set_live_pid(seq, p);
             }
             tracker.finish_ready(seq, &format!("Longshot is ready at {map} [{:.2}, {:.2}, {:.2}].", spot[0], spot[1], spot[2]));
         }
@@ -845,8 +856,8 @@ mod tests {
     }
 
     #[test]
-    fn tracker_tracks_spawned_child_via_try_wait_and_clears_when_stopped() {
-        use std::process::{Command as Cmd, Stdio};
+    fn tracker_tracks_live_pid_and_clears_when_stopped() {
+        use std::process::{Child, Command as Cmd, Stdio};
 
         let tracker: Tracker = Tracker::new();
         let seq: u64 = tracker.begin("GerudoTrainingGround", Some("b1"), "Launching...");
@@ -859,7 +870,7 @@ mod tests {
             },
         );
         #[cfg(windows)]
-        let child: Child = Cmd::new("cmd")
+        let mut child: Child = Cmd::new("cmd")
             .args(["/C", "ping -n 15 127.0.0.1 >nul"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -867,41 +878,26 @@ mod tests {
             .spawn()
             .unwrap();
         #[cfg(not(windows))]
-        let child: Child = Cmd::new("sleep")
+        let mut child: Child = Cmd::new("sleep")
             .arg("15")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        tracker.set_child(seq, child);
+        let pid: u32 = child.id();
+        tracker.set_live_pid(seq, pid);
         tracker.finish_ready(seq, "Longshot is ready.");
 
         let alive_st: Json = tracker.status_json_checked(Some(P::new("nonexistent/modkit")));
         assert_eq!(alive_st.get("state").and_then(Json::as_str), Some("ready"));
         assert_eq!(alive_st.get("live_map").and_then(Json::as_str), Some("GerudoTrainingGround"));
 
-        assert!(tracker.stop_child());
-        assert!(!tracker.stop_child());
+        assert!(tracker.stop_tracked_pid());
+        let _ = child.wait();
+        assert!(!tracker.stop_tracked_pid());
 
-        #[cfg(windows)]
-        let mut short_child: Child = Cmd::new("cmd")
-            .args(["/C", "exit 0"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
-        #[cfg(not(windows))]
-        let mut short_child: Child = Cmd::new("true")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
-        let _ = short_child.wait();
-        tracker.set_child(seq, short_child);
-
+        tracker.set_live_pid(seq, pid);
         let dead_st: Json = tracker.status_json_checked(Some(P::new("nonexistent/modkit")));
         assert_eq!(dead_st.get("state").and_then(Json::as_str), Some("idle"));
         assert!(dead_st.get("live_map").is_some_and(|v| matches!(v, Json::Null)));

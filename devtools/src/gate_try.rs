@@ -198,7 +198,7 @@ fn run_try(req: &ReqSpec, progress: &dyn Fn(&str)) -> Result<String, String> {
     tl::check_no_live_game(&req.workspace)?;
 
     progress("Launching Longshot...");
-    let _child: std::process::Child = tl::launch_v4_play(&req.workspace, &work, MOD_NAME, &save_dir, &mod_dir, "DevTools Try in game")?;
+    let _run: tl::LaunchedRun = tl::launch_v4_play(&req.workspace, &work, MOD_NAME, &save_dir, &mod_dir, "DevTools Try in game")?;
     Ok(format!("Launched Longshot on {map} ({age}, {count} gate{}) at {:.1}, {:.1}, {:.1}.", if count == 1 { "" } else { "s" }, req.pos[0], req.pos[1], req.pos[2]))
 }
 

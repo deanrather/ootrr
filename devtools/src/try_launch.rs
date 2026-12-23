@@ -1,8 +1,9 @@
 use std::collections::BTreeSet as BS;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
-use std::process::{Child, Command as Cmd, Output, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::process::{Command as Cmd, Output, Stdio};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ootrr_core::json::{self as jn, Json};
 
@@ -233,17 +234,120 @@ pub fn stop_instance(workspace: &P, name: &str) {
     let _ = run_cmd("python", &["-I", &spinup_s, "--stop", name], workspace);
 }
 
-pub fn kill_child_tree(child: &mut Child) {
-    #[cfg(windows)]
-    {
-        let pid: String = child.id().to_string();
-        let _ = run_cmd("taskkill", &["/PID", &pid, "/T", "/F"], P::new("."));
-    }
-    let _ = child.kill();
-    let _ = child.wait();
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LaunchedRun {
+    pub pid: Option<u32>,
+    pub run_dir: Option<PB>,
 }
 
-pub fn launch_v4_play(workspace: &P, work: &P, name: &str, save_dir: &P, mod_dir: &P, task: &str) -> Result<Child, String> {
+pub fn pid_is_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        let filter: String = format!("PID eq {pid}");
+        let Ok(out) = run_cmd("tasklist", &["/FI", &filter, "/FO", "CSV", "/NH"], P::new(".")) else {
+            return false;
+        };
+        if !out.status.success() {
+            return false;
+        }
+        let text: String = String::from_utf8_lossy(&out.stdout).into_owned();
+        text.contains(&format!(",\"{pid}\","))
+    }
+    #[cfg(not(windows))]
+    {
+        let pid_s: String = pid.to_string();
+        run_cmd("kill", &["-0", &pid_s], P::new(".")).is_ok_and(|o| o.status.success())
+    }
+}
+
+pub fn kill_pid_tree(pid: u32) {
+    if pid == 0 {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        let pid_s: String = pid.to_string();
+        let _ = run_cmd("taskkill", &["/PID", &pid_s, "/T", "/F"], P::new("."));
+    }
+    #[cfg(not(windows))]
+    {
+        let pid_s: String = pid.to_string();
+        let _ = run_cmd("kill", &["-TERM", &pid_s], P::new("."));
+    }
+    for _ in 0..20 {
+        if !pid_is_alive(pid) {
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+pub fn manifest_pid(run_dir: &P) -> Option<u32> {
+    let raw: String = fs::read_to_string(run_dir.join("manifest.json")).ok()?;
+    let doc: Json = jn::parse(&raw).ok()?;
+    if doc.get("process_exited").and_then(Json::as_bool) == Some(true) {
+        return None;
+    }
+    if doc.get("state").and_then(Json::as_str) == Some("finished") {
+        return None;
+    }
+    let pid: i64 = doc.get("pid").and_then(Json::as_i64)?;
+    u32::try_from(pid).ok()
+}
+
+pub fn parse_launched_run(stdout: &str, work: &P) -> LaunchedRun {
+    let from_json = |text: &str| -> Option<LaunchedRun> {
+        let doc: Json = jn::parse(text).ok()?;
+        let pid: Option<u32> = doc.get("pid").and_then(Json::as_i64).and_then(|v| u32::try_from(v).ok());
+        let run_dir: Option<PB> = doc.get("run").and_then(Json::as_str).filter(|s| !s.is_empty()).map(|s| clean_path(P::new(s)));
+        if pid.is_some() || run_dir.is_some() {
+            Some(LaunchedRun { pid, run_dir })
+        } else {
+            None
+        }
+    };
+    if let Some(hit) = from_json(stdout.trim()) {
+        if hit.pid.is_some() {
+            return hit;
+        }
+    }
+    for line in stdout.lines().rev() {
+        let trimmed: &str = line.trim();
+        if trimmed.starts_with('{')
+            && let Some(hit) = from_json(trimmed)
+            && hit.pid.is_some()
+        {
+            return hit;
+        }
+    }
+    let runs_dir: PB = work.join("runs");
+    let Ok(rd) = fs::read_dir(&runs_dir) else {
+        return LaunchedRun::default();
+    };
+    let mut found: Vec<(SystemTime, String, PB, u32)> = Vec::new();
+    for entry in rd.flatten() {
+        let dir: PB = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let Some(pid) = manifest_pid(&dir) else {
+            continue;
+        };
+        let mt: SystemTime = dir.join("manifest.json").metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH);
+        let dname: String = entry.file_name().to_string_lossy().to_string();
+        found.push((mt, dname, clean_path(&dir), pid));
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    match found.into_iter().next() {
+        Some((_, _, dir, pid)) => LaunchedRun { pid: Some(pid), run_dir: Some(dir) },
+        None => LaunchedRun::default(),
+    }
+}
+
+pub fn launch_v4_play(workspace: &P, work: &P, name: &str, save_dir: &P, mod_dir: &P, task: &str) -> Result<LaunchedRun, String> {
     let spinup: PB = workspace.join("modkit").join("tools").join("game").join("spinup.py");
     let spinup_s: String = spinup.to_string_lossy().to_string();
     let save_s: String = save_dir.to_string_lossy().to_string();
@@ -292,7 +396,7 @@ pub fn launch_v4_play(workspace: &P, work: &P, name: &str, save_dir: &P, mod_dir
         return Err("launch plan argv is empty".to_string());
     };
     let mut cmd: Cmd = Cmd::new(prog);
-    cmd.args(rest).current_dir(work).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.args(rest).current_dir(work).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -305,7 +409,13 @@ pub fn launch_v4_play(workspace: &P, work: &P, name: &str, save_dir: &P, mod_dir
             }
         }
     }
-    cmd.spawn().map_err(|e| format!("launch Longshot failed: {e}"))
+    let out: Output = cmd.output().map_err(|e| format!("launch Longshot failed: {e}"))?;
+    let stdout: String = String::from_utf8_lossy(&out.stdout).into_owned();
+    let stderr: String = String::from_utf8_lossy(&out.stderr).into_owned();
+    if !out.status.success() {
+        return Err(format!("launch Longshot failed: {}", summarize_err(&stderr, &stdout)));
+    }
+    Ok(parse_launched_run(&stdout, work))
 }
 
 #[cfg(test)]
@@ -401,6 +511,29 @@ mod tests {
 
         let unrelated: Json = jn::parse(r#"{"live":[9999],"runs":[],"other":[9999]}"#).unwrap();
         assert_eq!(match_live_run(&unrelated, &work, "hazard-try"), None);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn feat_parse_launched_run_reads_stdout_json_and_manifest_fallback() {
+        let root: PB = std::env::temp_dir().join(format!("ootrr-try-launch-parse-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let run_dir: PB = root.join("runs").join("run-abc");
+        fs::create_dir_all(&run_dir).unwrap();
+        fs::write(run_dir.join("manifest.json"), r#"{"pid":49732,"state":"running","process_exited":false}"#).unwrap();
+
+        let from_stdout: LaunchedRun = parse_launched_run("booting...\n{\"pid\":12345,\"run\":\"tmp/run-1\"}\n", &root);
+        assert_eq!(from_stdout.pid, Some(12345));
+        assert_eq!(from_stdout.run_dir, Some(PB::from("tmp/run-1")));
+
+        let from_manifest: LaunchedRun = parse_launched_run("", &root);
+        assert_eq!(from_manifest.pid, Some(49732));
+        assert_eq!(from_manifest.run_dir, Some(clean_path(&run_dir)));
+        assert_eq!(manifest_pid(&run_dir), Some(49732));
+
+        fs::write(run_dir.join("manifest.json"), r#"{"pid":49732,"state":"finished","process_exited":true}"#).unwrap();
+        assert_eq!(manifest_pid(&run_dir), None);
 
         let _ = fs::remove_dir_all(&root);
     }
