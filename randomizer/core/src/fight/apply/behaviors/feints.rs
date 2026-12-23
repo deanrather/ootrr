@@ -1,3 +1,6 @@
+use std::collections::BTreeMap as BM;
+
+use super::super::resolve_ref;
 use super::*;
 use crate::ainb::build::Spec;
 use crate::ainb::graft::{add_command, graft, valid_command_name};
@@ -6,6 +9,8 @@ use crate::error::Res;
 
 const SEQUENCE: u16 = 2;
 const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
+const ASC_PREFIX: &str = "Game/BSA/ActionSeqContainer/";
+const ASC_SUFFIX: &str = ".bgyml";
 const DRAW: &str = "QueryGenericGetRandomBool";
 const COUNTER: &str = "ExecuteGenericCounter";
 const RATE: &str = "ExecuteSetASRate";
@@ -151,6 +156,200 @@ fn input_closure(a: &Ainb, root: usize) -> Vec<usize> {
     out
 }
 
+fn is_matching_action(item: &Nd, verb_hash: u32) -> bool {
+    let verb_ok: bool = match item.get("ActionVerb") {
+        Some(Nd::U32(v)) => *v == verb_hash,
+        Some(Nd::I32(v)) => (*v as u32) == verb_hash,
+        _ => false,
+    };
+    verb_ok && item.get("ActionVerbVariation").and_then(Nd::as_str) == Some("")
+}
+
+fn container_matches(c: &Nd, verb_hash: u32) -> bool {
+    c.get("ActionList")
+        .and_then(Nd::as_arr)
+        .is_some_and(|list| list.iter().any(|item| is_matching_action(item, verb_hash)))
+}
+
+fn selector_matches(y: &By, verb_hash: u32) -> bool {
+    y.root
+        .get("ActionVerbContainers")
+        .and_then(Nd::as_arr)
+        .is_some_and(|arr| arr.iter().any(|c| container_matches(c, verb_hash)))
+}
+
+fn scale_f32_field(node: &mut Nd, key: &str, factor: f32) {
+    if let Some(Nd::F32(v)) = node.get(key) {
+        let scaled: f32 = *v * factor;
+        node.set(key, Nd::F32(scaled));
+    }
+}
+
+fn patch_selector(y: &mut By, verb_hash: u32, variation: &str, chance: i32) -> bool {
+    let Some(Nd::Arr(arr)) = y.root.get_mut("ActionVerbContainers") else {
+        return false;
+    };
+    let mut matched: bool = false;
+    let mut added: Vec<Nd> = Vec::new();
+    let keep: f32 = (100 - chance) as f32 / 100.0;
+    let take: f32 = chance as f32 / 100.0;
+    for c in arr.iter_mut() {
+        if !container_matches(c, verb_hash) {
+            continue;
+        }
+        matched = true;
+        if chance == 0 {
+            continue;
+        }
+        if chance == 100 {
+            if let Some(Nd::Arr(list)) = c.get_mut("ActionList") {
+                for item in list.iter_mut() {
+                    if is_matching_action(item, verb_hash) {
+                        item.set("ActionVerbVariation", Nd::Str(variation.to_string()));
+                    }
+                }
+            }
+            continue;
+        }
+        let mut dup: Nd = c.clone();
+        scale_f32_field(c, "RandomWeight", keep);
+        scale_f32_field(c, "AddWeightOnNotPicked", keep);
+        if let Some(Nd::Arr(list)) = dup.get_mut("ActionList") {
+            for item in list.iter_mut() {
+                if is_matching_action(item, verb_hash) {
+                    item.set("ActionVerbVariation", Nd::Str(variation.to_string()));
+                }
+            }
+        }
+        scale_f32_field(&mut dup, "RandomWeight", take);
+        scale_f32_field(&mut dup, "AddWeightOnNotPicked", take);
+        added.push(dup);
+    }
+    arr.extend(added);
+    matched
+}
+
+fn asc_selector_paths(y: &By) -> Vec<String> {
+    let mut paths: Vec<String> = Vec::new();
+    let Some(seqs) = y.root.get("ActionSeqs").and_then(Nd::as_arr) else {
+        return paths;
+    };
+    for seq in seqs {
+        if let Some(p) = seq.get("ActionVerbContainerSelectorPath").and_then(Nd::as_str).and_then(resolve_ref)
+            && !paths.contains(&p)
+        {
+            paths.push(p);
+        }
+        if let Some(Nd::Map(extra)) = seq.get("AddActionVerbContSelectorPaths") {
+            for (_, v) in extra {
+                if let Some(p) = v.as_str().and_then(resolve_ref)
+                    && !paths.contains(&p)
+                {
+                    paths.push(p);
+                }
+            }
+        }
+    }
+    paths
+}
+
+fn has_matching_selector(es: &[Entry], verb_hash: u32) -> bool {
+    es.iter()
+        .filter(|e| e.name.starts_with(ASC_PREFIX) && e.name.ends_with(ASC_SUFFIX))
+        .any(|asc_entry| {
+            By::parse(&asc_entry.data).ok().is_some_and(|asc_by| {
+                asc_selector_paths(&asc_by).into_iter().any(|avcs_path| {
+                    es.iter()
+                        .find(|e| e.name == avcs_path)
+                        .and_then(|e| By::parse(&e.data).ok())
+                        .is_some_and(|y| selector_matches(&y, verb_hash))
+                })
+            })
+        })
+}
+
+fn apply_selectors(es: &[Entry], n: &Names, st: &mut State, verb_hash: u32, variation: &str, chance: i32) -> Result<bool, Fail> {
+    let mut patched: BM<String, String> = BM::new();
+    let mut matched_any: bool = false;
+    let asc_paths: Vec<String> = es
+        .iter()
+        .filter(|e| e.name.starts_with(ASC_PREFIX) && e.name.ends_with(ASC_SUFFIX))
+        .map(|e| e.name.clone())
+        .collect();
+    for asc in asc_paths {
+        let asc_by: By = match By::parse(&find_entry(es, &asc)?.data) {
+            Ok(y) => y,
+            Err(_) => continue,
+        };
+        let refs: Vec<String> = asc_selector_paths(&asc_by);
+        let mut asc_hits: Vec<String> = Vec::new();
+        for avcs_path in refs {
+            if patched.contains_key(&avcs_path) {
+                asc_hits.push(avcs_path);
+                continue;
+            }
+            let Some(avcs_entry) = es.iter().find(|e| e.name == avcs_path) else {
+                continue;
+            };
+            let Ok(avcs_by) = By::parse(&avcs_entry.data) else {
+                continue;
+            };
+            if !selector_matches(&avcs_by, verb_hash) {
+                continue;
+            }
+            let avcs_new: String = st.ensure_byml(es, &avcs_path, n.new(&avcs_path))?;
+            if let Some((_, y)) = st.bymls.get_mut(&avcs_path) {
+                patch_selector(y, verb_hash, variation, chance);
+            }
+            patched.insert(avcs_path.clone(), avcs_new);
+            asc_hits.push(avcs_path);
+        }
+        if asc_hits.is_empty() {
+            continue;
+        }
+        matched_any = true;
+        let asc_new: String = if n.asc.as_deref() == Some(asc.as_str()) {
+            n.asc_new.clone().unwrap_or_else(|| n.new(&asc))
+        } else {
+            n.new(&asc)
+        };
+        let asc_np: String = st.ensure_byml(es, &asc, asc_new)?;
+        if let Some((_, by)) = st.bymls.get_mut(&asc)
+            && let Some(Nd::Arr(seqs)) = by.root.get_mut("ActionSeqs")
+        {
+            for seq in seqs.iter_mut() {
+                if let Some(p) = seq.get("ActionVerbContainerSelectorPath").and_then(Nd::as_str).and_then(resolve_ref)
+                    && let Some(avcs_new) = patched.get(&p)
+                {
+                    seq.set("ActionVerbContainerSelectorPath", Nd::Str(pk::work(avcs_new)));
+                }
+                if let Some(Nd::Map(extra)) = seq.get_mut("AddActionVerbContSelectorPaths") {
+                    for (_, v) in extra.iter_mut() {
+                        if let Some(p) = v.as_str().and_then(resolve_ref)
+                            && let Some(avcs_new) = patched.get(&p)
+                        {
+                            *v = Nd::Str(pk::work(avcs_new));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(sched) = st.ensure_sched(es, n)?
+            && let Some((_, sby)) = st.bymls.get_mut(&sched)
+            && let Some(Nd::Arr(verbs)) = sby.root.get_mut("BrainVerbs")
+        {
+            let old_work: String = pk::work(&asc);
+            let new_work: String = pk::work(&asc_np);
+            for v in verbs.iter_mut() {
+                if v.get("ActionSeqContainer").and_then(Nd::as_str) == Some(old_work.as_str()) {
+                    v.set("ActionSeqContainer", Nd::Str(new_work.clone()));
+                }
+            }
+        }
+    }
+    Ok(matched_any)
+}
+
 pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
     let has_root: bool = es.iter().any(|e| {
         e.name.ends_with(".action.root.ainb")
@@ -164,7 +363,8 @@ pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
                     .any(|i| a.in_s32(i, "ActionVerb") == Some(112) && a.in_str(i, "ActionVerbVariation") == Some(""))
             })
     });
-    has_root && has_seq
+    let has_sel: bool = has_matching_selector(es, murmur3_32(b"BasicAttack", 0));
+    has_root && (has_seq || has_sel)
 }
 
 pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, values: &[(String, J)]) -> Result<(), Fail> {
@@ -188,7 +388,8 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, valu
     if !valid_command_name(&full_cmd) {
         return Err(refuse(format!("Feint command name {full_cmd:?} must be 1 to 32 printable ASCII chars")).into());
     }
-    let verb: i32 = verb_id(&command).ok_or_else(|| refuse(format!("Unsupported feint command {command}")))?;
+    let verb: Option<i32> = verb_id(&command);
+    let verb_hash: u32 = murmur3_32(command.as_bytes(), 0);
 
     let action_path: String = resolve_graph(es, n, &Graph::ActionRoot)?;
     let original_action: Ainb = Ainb::parse(&find_entry(es, &action_path)?.data)?;
@@ -207,37 +408,54 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, valu
     }
     st.repoint_ainb(es, n, &action_path, &action_dst, &mut BS::new())?;
 
-    let seq_path: String = resolve_graph(es, n, &Graph::Fight("LandBattle".to_string()))?;
-    let seq_dst: String = st.ensure_ainb(es, n, &seq_path)?;
+    let matched_sel: bool = apply_selectors(es, n, st, verb_hash, &variation, chance)?;
+    let mut matched_seq: bool = false;
+    if let Some(verb_num) = verb
+        && let Ok(seq_path) = resolve_graph(es, n, &Graph::Fight("LandBattle".to_string()))
     {
-        let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("Missing LandBattle graph"))?;
-        let invokes: Vec<usize> = a
-            .find_els(INVOKE)
-            .into_iter()
-            .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb) && a.in_str(i, "ActionVerbVariation") == Some(""))
-            .collect();
-        if invokes.is_empty() {
-            return Err(refuse(format!("LandBattle has no {command} invoke node (ActionVerb={verb})")).into());
-        }
-        let snap: Ainb = a.clone();
-        for (idx, orig_inv) in invokes.into_iter().enumerate() {
-            let (parent, plug_idx): (usize, usize) = a.parent_of(orig_inv)?;
-            let seed: String = format!("{} feint seq {full_cmd} {idx}", n.enemy);
-            let ids: Vec<usize> = input_closure(&snap, orig_inv);
-            let copied: Vec<usize> = graft(a, &snap, &ids, &format!("{seed} invoke"))?;
-            let feint_inv: usize = copied[0];
-            a.force_str(feint_inv, "ActionVerbVariation", &variation)?;
-            let roll: usize = a.add_node(&build_draw(&format!("{seed} roll"), chance))?;
-            let gate_seed: String = format!("{seed} gate");
-            let mut sw: Spec = hook::switch(&gate_seed, roll, feint_inv, orig_inv);
-            for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
-                x.2 = flag(true);
+        let seq_invokes: Vec<usize> = match st.ainbs.get(&seq_path) {
+            Some((_, a)) => a
+                .find_els(INVOKE)
+                .into_iter()
+                .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(""))
+                .collect(),
+            None => {
+                let a: Ainb = Ainb::parse(&find_entry(es, &seq_path)?.data)?;
+                a.find_els(INVOKE)
+                    .into_iter()
+                    .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb_num) && a.in_str(i, "ActionVerbVariation") == Some(""))
+                    .collect()
             }
-            let sel: usize = a.add_node(&sw)?;
-            a.params[parent].plugs[plug_idx].a = sel as u32;
+        };
+        if !seq_invokes.is_empty() {
+            matched_seq = true;
+            let seq_dst: String = st.ensure_ainb(es, n, &seq_path)?;
+            {
+                let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("Missing LandBattle graph"))?;
+                let snap: Ainb = a.clone();
+                for (idx, orig_inv) in seq_invokes.into_iter().enumerate() {
+                    let (parent, plug_idx): (usize, usize) = a.parent_of(orig_inv)?;
+                    let seed: String = format!("{} feint seq {full_cmd} {idx}", n.enemy);
+                    let ids: Vec<usize> = input_closure(&snap, orig_inv);
+                    let copied: Vec<usize> = graft(a, &snap, &ids, &format!("{seed} invoke"))?;
+                    let feint_inv: usize = copied[0];
+                    a.force_str(feint_inv, "ActionVerbVariation", &variation)?;
+                    let roll: usize = a.add_node(&build_draw(&format!("{seed} roll"), chance))?;
+                    let gate_seed: String = format!("{seed} gate");
+                    let mut sw: Spec = hook::switch(&gate_seed, roll, feint_inv, orig_inv);
+                    for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
+                        x.2 = flag(true);
+                    }
+                    let sel: usize = a.add_node(&sw)?;
+                    a.params[parent].plugs[plug_idx].a = sel as u32;
+                }
+            }
+            st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
         }
     }
-    st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
+    if !matched_sel && !matched_seq {
+        return Err(refuse(format!("LandBattle has no {command} invoke or ActionVerbContainerSelector entry")).into());
+    }
     Ok(())
 }
 
@@ -270,12 +488,90 @@ mod tests {
         }
     }
 
+    fn find_selector_weights(y: &By, verb_hash: u32, variation: &str) -> Vec<(f32, f32)> {
+        let mut out: Vec<(f32, f32)> = Vec::new();
+        let Some(arr) = y.root.get("ActionVerbContainers").and_then(Nd::as_arr) else {
+            return out;
+        };
+        for c in arr {
+            let hit: bool = c.get("ActionList").and_then(Nd::as_arr).is_some_and(|list| {
+                list.iter().any(|item| {
+                    let v_ok: bool = match item.get("ActionVerb") {
+                        Some(Nd::U32(v)) => *v == verb_hash,
+                        Some(Nd::I32(v)) => (*v as u32) == verb_hash,
+                        _ => false,
+                    };
+                    v_ok && item.get("ActionVerbVariation").and_then(Nd::as_str) == Some(variation)
+                })
+            });
+            if hit {
+                let rw: f32 = match c.get("RandomWeight") {
+                    Some(Nd::F32(v)) => *v,
+                    _ => -1.0,
+                };
+                let aw: f32 = match c.get("AddWeightOnNotPicked") {
+                    Some(Nd::F32(v)) => *v,
+                    _ => -1.0,
+                };
+                out.push((rw, aw));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn feat_feint_selector_weight_splitting_handles_zero_partial_and_full_chance() {
+        let h: u32 = murmur3_32(b"BasicAttack", 0);
+        let mk = |verb_node: Nd| -> By {
+            By {
+                version: 7,
+                big: false,
+                root: Nd::Map(vec![(
+                    "ActionVerbContainers".to_string(),
+                    Nd::Arr(vec![Nd::Map(vec![
+                        (
+                            "ActionList".to_string(),
+                            Nd::Arr(vec![Nd::Map(vec![
+                                ("ActionVerb".to_string(), verb_node),
+                                ("ActionVerbVariation".to_string(), Nd::Str(String::new())),
+                            ])]),
+                        ),
+                        ("AddWeightOnNotPicked".to_string(), Nd::F32(0.5)),
+                        ("RandomWeight".to_string(), Nd::F32(1.0)),
+                    ])]),
+                )]),
+            }
+        };
+
+        let mut y30: By = mk(Nd::U32(h));
+        assert!(patch_selector(&mut y30, h, "Feint", 30));
+        let orig30: Vec<(f32, f32)> = find_selector_weights(&y30, h, "");
+        let feint30: Vec<(f32, f32)> = find_selector_weights(&y30, h, "Feint");
+        assert_eq!(orig30.len(), 1);
+        assert_eq!(feint30.len(), 1);
+        assert!((orig30[0].0 - 0.7).abs() < 1e-5);
+        assert!((orig30[0].1 - 0.35).abs() < 1e-5);
+        assert!((feint30[0].0 - 0.3).abs() < 1e-5);
+        assert!((feint30[0].1 - 0.15).abs() < 1e-5);
+
+        let mut y100: By = mk(Nd::I32(h as i32));
+        assert!(patch_selector(&mut y100, h, "Feint", 100));
+        assert!(find_selector_weights(&y100, h, "").is_empty());
+        assert_eq!(find_selector_weights(&y100, h, "Feint"), vec![(1.0, 0.5)]);
+
+        let mut y0: By = mk(Nd::U32(h));
+        assert!(patch_selector(&mut y0, h, "Feint", 0));
+        assert_eq!(find_selector_weights(&y0, h, ""), vec![(1.0, 0.5)]);
+        assert!(find_selector_weights(&y0, h, "Feint").is_empty());
+    }
+
     #[test]
     fn feat_two_move_feint_iron_knuckle_in_place_and_moblin_club() {
         let Some(mut rf) = romfs() else { return };
-        for (enemy, at, hold, mode, expected_invokes) in [
-            ("Enemy_IronKnuckle_White", 17i64, 24i64, "sway", 2usize),
-            ("Enemy_Moblin_Club", 20i64, 24i64, "sway", 1usize),
+        let basic_hash: u32 = murmur3_32(b"BasicAttack", 0);
+        for (enemy, at, hold, mode, expected_invokes, expect_selectors) in [
+            ("Enemy_IronKnuckle_White", 17i64, 24i64, "sway", 2usize, true),
+            ("Enemy_Moblin_Club", 20i64, 24i64, "sway", 1usize, false),
         ] {
             let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
             assert!(can_feint_pack(&es), "{enemy}");
@@ -320,6 +616,43 @@ mod tests {
             assert_eq!(seq_a.find_els(DRAW).len(), expected_invokes, "{enemy}");
             let seq_raw: Vec<u8> = seq_a.write().unwrap();
             assert_eq!(Ainb::parse(&seq_raw).unwrap().write().unwrap(), seq_raw);
+
+            if expect_selectors {
+                let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file(enemy)).unwrap().data).unwrap();
+                let bsa_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap();
+                let bsa_path: String = resolve_ref(bsa_ref).unwrap();
+                assert!(ap.own.contains(&bsa_path), "{enemy} BSAParam not privatized: {bsa_path}");
+                let bsa_by: By = By::parse(&find_entry(&ap.entries, &bsa_path).unwrap().data).unwrap();
+                let sched_ref: &str = bsa_by.root.get("SchedulerParamPath").and_then(Nd::as_str).unwrap();
+                let sched_path: String = resolve_ref(sched_ref).unwrap();
+                assert!(ap.own.contains(&sched_path), "{enemy} SchedulerParam not privatized: {sched_path}");
+                let sched_by: By = By::parse(&find_entry(&ap.entries, &sched_path).unwrap().data).unwrap();
+                let asc_path: String = sched_by
+                    .root
+                    .get("BrainVerbs")
+                    .and_then(Nd::as_arr)
+                    .unwrap()
+                    .iter()
+                    .filter_map(|v| v.get("ActionSeqContainer").and_then(Nd::as_str).and_then(resolve_ref))
+                    .find(|p| p.contains("LandBattle"))
+                    .unwrap();
+                assert!(ap.own.contains(&asc_path), "{enemy} ActionSeqContainer not privatized: {asc_path}");
+                let asc_by: By = By::parse(&find_entry(&ap.entries, &asc_path).unwrap().data).unwrap();
+                let avcs_paths: Vec<String> = asc_selector_paths(&asc_by);
+                assert_eq!(avcs_paths.len(), 2, "{enemy} expected 2 selectors: {avcs_paths:?}");
+                for avcs_path in &avcs_paths {
+                    assert!(ap.own.contains(avcs_path), "{enemy} selector not privatized: {avcs_path}");
+                    let avcs_by: By = By::parse(&find_entry(&ap.entries, avcs_path).unwrap().data).unwrap();
+                    let orig_w: Vec<(f32, f32)> = find_selector_weights(&avcs_by, basic_hash, "");
+                    let feint_w: Vec<(f32, f32)> = find_selector_weights(&avcs_by, basic_hash, "Feint");
+                    assert!(!orig_w.is_empty(), "{enemy} {avcs_path} missing normal BasicAttack");
+                    assert_eq!(orig_w.len(), feint_w.len(), "{enemy} {avcs_path} mismatched feint count");
+                    for ((ow, _), (fw, _)) in orig_w.iter().zip(feint_w.iter()) {
+                        assert!((ow - 0.7).abs() < 1e-5, "{enemy} {avcs_path} normal weight {ow}");
+                        assert!((fw - 0.3).abs() < 1e-5, "{enemy} {avcs_path} feint weight {fw}");
+                    }
+                }
+            }
         }
     }
 
@@ -362,6 +695,7 @@ mod tests {
         assert!(built.manifest.actors.contains_key("Enemy_C_KnuckleWhite"));
         let mut rf: Romfs = Romfs::open(&dir).unwrap();
         let romfs_out: std::path::PathBuf = built.root.join("romfs");
+        let basic_hash: u32 = murmur3_32(b"BasicAttack", 0);
         for (actor, tag) in [
             ("Enemy_IronKnuckle_White", "_Ootrr"),
             ("Enemy_C_KnuckleWhite", "KnuckleWhite"),
@@ -381,6 +715,15 @@ mod tests {
                 .filter(|&i| sa.in_s32(i, "ActionVerb") == Some(112) && sa.in_str(i, "ActionVerbVariation") == Some("Feint"))
                 .count();
             assert_eq!(feint_inv, 2, "{actor}");
+            let avcs_entries: Vec<&Entry> = es
+                .iter()
+                .filter(|e| e.name.contains(tag) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
+                .collect();
+            assert_eq!(avcs_entries.len(), 2, "{actor} expected 2 privatized selectors");
+            for avcs_e in avcs_entries {
+                let avcs_by: By = By::parse(&avcs_e.data).unwrap();
+                assert!(!find_selector_weights(&avcs_by, basic_hash, "Feint").is_empty(), "{actor} {} missing Feint", avcs_e.name);
+            }
         }
         let flow_res: Option<(crate::staging::Out, crate::flow_extra::analyzed::Added)> =
             crate::flow_extra::analyzed::worked(&mut rf, &romfs_out).unwrap();
