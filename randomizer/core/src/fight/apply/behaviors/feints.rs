@@ -802,7 +802,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ainb::audit;
+    use crate::ainb::{audit, EXB_COUNT};
     use crate::fight::apply::{apply as apply_recipe, Applied};
     use crate::fight::recipe::{Change, Recipe};
 
@@ -1271,6 +1271,7 @@ mod tests {
         let Some(mut rf) = romfs() else { return };
         const SEQ: &str = "AI/AmosMoveToTarget.actionseq.root.ainb";
         const JUMP_FRAME: f32 = 7.0;
+        let global: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/AI.Global.Product.111.pack.zs").unwrap()).unwrap();
         for enemy in ["Enemy_Amos", "Enemy_Amos_AlwaysRespawn"] {
             let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
             assert!(!es.iter().any(|e| e.name == SEQ), "{enemy}");
@@ -1302,6 +1303,9 @@ mod tests {
 
             let seq: Ainb = Ainb::parse(&find_entry(&ap.entries, &seqs[0]).unwrap().data).unwrap();
             assert!(audit(&seq).is_empty(), "{enemy} seq audit: {:?}", audit(&seq));
+            let vanilla: usize = Ainb::parse(&find_entry(&global, SEQ).unwrap().data).unwrap().expressions();
+            assert_eq!(seq.expressions(), vanilla + 4, "{enemy}");
+            assert_eq!(seq.exb.as_ref().unwrap()[EXB_COUNT..EXB_COUNT + 4], (seq.expressions() as u32).to_le_bytes(), "{enemy}");
             let live: BS<usize> = below(&seq, seq.cmd_root("Root").unwrap());
             let named: Vec<usize> = live
                 .iter()
