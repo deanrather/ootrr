@@ -1,0 +1,52 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Keese_Ice",
+  "base": "Enemy_Keese_Ice",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "swoop_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 40,
+        "at": 75,
+        "hold": 28,
+        "hold_long": 48,
+        "mode": "slow",
+        "slow_rate": 0.15
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_swoop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 55,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 6,
+        "recovery": 48,
+        "recover_as": "Hovering"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flank_swoop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Flank",
+        "chance": 45,
+        "steps": ["CircleMove", "BasicAttack"],
+        "cut": 45,
+        "gap": 0,
+        "recovery": 42,
+        "recover_as": "Hovering"
+      }
+    }
+  ]
+}

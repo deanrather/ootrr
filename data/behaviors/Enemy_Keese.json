@@ -1,0 +1,52 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Keese",
+  "base": "Enemy_Keese",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "swoop_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 75,
+        "hold": 24,
+        "hold_long": 42,
+        "mode": "slow",
+        "slow_rate": 0.15
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_swoop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 55,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 6,
+        "recovery": 48,
+        "recover_as": "Hovering"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flank_swoop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Flank",
+        "chance": 45,
+        "steps": ["CircleMove", "BasicAttack"],
+        "cut": 45,
+        "gap": 0,
+        "recovery": 42,
+        "recover_as": "Hovering"
+      }
+    }
+  ]
+}
