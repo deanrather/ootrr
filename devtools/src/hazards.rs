@@ -11,7 +11,7 @@ use crate::warp;
 
 pub const FILE: &str = "data/extra_hazards.json";
 const BIG: JL = JL { depth: 64, bytes: 1 << 28 };
-const ALLOWED_KEYS: [&str; 25] = [
+const ALLOWED_KEYS: [&str; 26] = [
     "id",
     "kind",
     "map",
@@ -21,6 +21,7 @@ const ALLOWED_KEYS: [&str; 25] = [
     "can_be_used",
     "cannot_be_used_reason",
     "note",
+    "playtest",
     "start",
     "end",
     "center",
@@ -559,6 +560,38 @@ mod tests {
         }
 
         assert_eq!(fs::read_to_string(&f).unwrap(), SAMPLE);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn edit_accepts_valid_playtest_and_null_reset_and_rejects_invalid() {
+        let (dir, f): (PB, PB) = temp_file("playtest", SAMPLE);
+        let rv: String = list(&f, None).unwrap().get("rev").and_then(Json::as_str).unwrap().to_string();
+
+        let set_pt: Json = ask(
+            &f,
+            &format!(r#"{{"op":"update","id":"spirit_r0_spike","rev":"{rv}","record":{{"playtest":{{"pos":[1.5,100.5,-2.0],"yaw":135.0}}}}}}"#),
+        )
+        .unwrap();
+        assert_eq!(
+            set_pt.get("record").and_then(|r| r.get("playtest")).and_then(|p| p.get("yaw")).and_then(Json::as_f64),
+            Some(135.0)
+        );
+        let rv2: String = set_pt.get("rev").and_then(Json::as_str).unwrap().to_string();
+
+        let bad_pt: Fail = ask(
+            &f,
+            &format!(r#"{{"op":"update","id":"spirit_r0_spike","rev":"{rv2}","record":{{"playtest":{{"pos":[1.0,2.0],"yaw":0.0}}}}}}"#),
+        )
+        .unwrap_err();
+        assert_eq!(bad_pt.status, 400);
+
+        let cleared: Json = ask(
+            &f,
+            &format!(r#"{{"op":"update","id":"spirit_r0_spike","rev":"{rv2}","record":{{"playtest":null}}}}"#),
+        )
+        .unwrap();
+        assert_eq!(cleared.get("record").and_then(|r| r.get("playtest")), Some(&Json::Null));
         fs::remove_dir_all(&dir).unwrap();
     }
 }

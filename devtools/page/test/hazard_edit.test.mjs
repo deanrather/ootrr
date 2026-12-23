@@ -875,3 +875,58 @@ test("9. Data Table reason input in-flight guard prevents duplicate concurrent P
   assert.equal(editsAfter - editsBefore, 1);
   assert.equal(srv.state.hazards[0].cannot_be_used_reason, "clips wall");
 });
+
+test("10. Playtest spawn actor: hzAutoPlaytest, hzPlaytestOf, set/reset custom playtest, and undo/redo", async () => {
+  const srv = makeHazardServer([
+    {
+      id: "spirit_r0_wall",
+      kind: "flame_wall",
+      map: "SpiritTemple",
+      room: 0,
+      can_be_used: true,
+      cannot_be_used_reason: null,
+      pos: [0, 100, 0],
+      yaw: 0,
+    },
+  ]);
+  const ctx = loadHazardEnv(srv.fetch);
+  const { hzLoad, hzAutoPlaytest, hzPlaytestOf, hzSetPlaytestAt, hzResetPlaytest } = ctx.window.HazardEditor;
+
+  ctx.HZ.open = true;
+  await hzLoad("SpiritTemple");
+  const row = ctx.HZ.rows[0];
+
+  const autoFw = hzAutoPlaytest(row);
+  assert.deepEqual(plain(autoFw.pos), [0, 100.5, 6]);
+  assert.equal(autoFw.yaw, 180);
+  assert.deepEqual(plain(hzPlaytestOf(row)), plain(autoFw));
+
+  const autoSp = hzAutoPlaytest({ kind: "floor_spikes", pos: [0, 10, 0], yaw: Math.PI / 2, scale: 1.0 });
+  assert.deepEqual(plain(autoSp.pos), [6.56, 10.5, 0]);
+  assert.equal(autoSp.yaw, 270);
+
+  assert.equal(ctx.$("hz-pt-reset"), null);
+  assert.match(ctx.$("hz-pt-pos").textContent, /Auto/);
+
+  await hzSetPlaytestAt(row, [4, 100, 0]);
+  const updated = ctx.HZ.rows[0];
+  assert.deepEqual(plain(updated.playtest), { pos: [4, 100.5, 0], yaw: 270 });
+  assert.deepEqual(plain(hzPlaytestOf(updated)), { pos: [4, 100.5, 0], yaw: 270 });
+  assert.ok(ctx.$("hz-pt-reset"));
+  assert.doesNotMatch(ctx.$("hz-pt-pos").textContent, /Auto/);
+
+  await ctx.undoRun();
+  assert.equal(ctx.HZ.rows[0].playtest, undefined);
+  assert.deepEqual(plain(hzPlaytestOf(ctx.HZ.rows[0])), plain(autoFw));
+
+  await ctx.redoRun();
+  assert.deepEqual(plain(ctx.HZ.rows[0].playtest), { pos: [4, 100.5, 0], yaw: 270 });
+
+  await hzResetPlaytest(row.id);
+  assert.equal(ctx.HZ.rows[0].playtest, null);
+  assert.deepEqual(plain(hzPlaytestOf(ctx.HZ.rows[0])), plain(autoFw));
+  assert.equal(ctx.$("hz-pt-reset"), null);
+
+  await ctx.undoRun();
+  assert.deepEqual(plain(ctx.HZ.rows[0].playtest), { pos: [4, 100.5, 0], yaw: 270 });
+});

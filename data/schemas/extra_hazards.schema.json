@@ -131,7 +131,21 @@
         "fall": { "type": "number", "exclusiveMinimum": 0 },
         "scale": { "type": "number", "exclusiveMinimum": 0 },
         "lift": { "type": "number" },
-        "fake": { "type": "boolean" }
+        "fake": { "type": "boolean" },
+        "playtest": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["pos", "yaw"],
+              "properties": {
+                "pos": { "$ref": "#/$defs/point" },
+                "yaw": { "type": "number" }
+              }
+            }
+          ]
+        }
       }
     }
   }

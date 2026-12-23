@@ -107,6 +107,7 @@ mod target;
 mod tile;
 mod told;
 mod tree;
+mod try_launch;
 mod verify_placements;
 mod version_flag;
 mod versions;

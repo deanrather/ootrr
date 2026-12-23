@@ -15,6 +15,12 @@ pub struct HazardData {
     pub hazards: Vec<Hazard>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlaytestSpot {
+    pub pos: [f32; 3],
+    pub yaw: f32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hazard {
     pub id: String,
@@ -24,6 +30,7 @@ pub struct Hazard {
     pub can_be_used: bool,
     pub cannot_be_used_reason: Option<String>,
     pub note: Option<String>,
+    pub playtest: Option<PlaytestSpot>,
     pub kind: HazardKind,
 }
 
@@ -197,6 +204,24 @@ fn parse_room(obj: &J, ctx: &str) -> Res<Option<i32>> {
     }
 }
 
+fn parse_playtest(obj: &J, ctx: &str) -> Res<Option<PlaytestSpot>> {
+    let Some(v) = obj.get("playtest") else {
+        return Ok(None);
+    };
+    if matches!(v, J::Null) {
+        return Ok(None);
+    }
+    let entries: &[(String, J)] = v.as_obj().ok_or_else(|| bad(ctx, "field playtest is not an object or null"))?;
+    for (k, _) in entries {
+        if k != "pos" && k != "yaw" {
+            return Err(bad(ctx, &format!("unknown playtest field {k}")));
+        }
+    }
+    let pos: [f32; 3] = req_vec3(v, "pos", ctx)?;
+    let yaw: f32 = req_f32(v, "yaw", ctx)?;
+    Ok(Some(PlaytestSpot { pos, yaw }))
+}
+
 fn parse_kind(obj: &J, ctx: &str) -> Res<HazardKind> {
     match req_str(obj, "kind", ctx)? {
         "giant_fireball" => {
@@ -306,6 +331,7 @@ pub fn parse(src: &str) -> Res<HazardData> {
             return Err(bad(&id, "can_be_used is false so cannot_be_used_reason must be a non-empty string"));
         }
         let note: Option<String> = opt_str(item, "note", &id)?.map(|s| s.to_string());
+        let playtest: Option<PlaytestSpot> = parse_playtest(item, &id)?;
         let kind: HazardKind = parse_kind(item, &id)?;
         if matches!(kind, HazardKind::RoamingVolvagia { .. }) {
             for m in &maps {
@@ -314,7 +340,7 @@ pub fn parse(src: &str) -> Res<HazardData> {
                 }
             }
         }
-        hazards.push(Hazard { id, maps, dir, room, can_be_used, cannot_be_used_reason, note, kind });
+        hazards.push(Hazard { id, maps, dir, room, can_be_used, cannot_be_used_reason, note, playtest, kind });
     }
     Ok(HazardData { version, hazards })
 }
@@ -499,5 +525,22 @@ mod tests {
         assert_eq!(picked.total, total - 1);
         assert_eq!(picked.hazards.len(), usable_n - 1);
         assert!(picked.hazards.iter().all(|h| h.id != mixed.hazards[0].id));
+    }
+
+    #[test]
+    fn feat_extra_hazards_parses_and_validates_optional_playtest() {
+        let with_pt: &str = r#"{"version":1,"hazards":[{"id":"fw1","kind":"flame_wall","map":"SpiritTemple","room":0,"can_be_used":true,"cannot_be_used_reason":null,"pos":[1,2,3],"playtest":{"pos":[4.5,2.5,9.0],"yaw":180.0}},{"id":"fw2","kind":"flame_wall","map":"SpiritTemple","room":0,"can_be_used":true,"cannot_be_used_reason":null,"pos":[1,2,3],"playtest":null}]}"#;
+        let parsed: HazardData = parse(with_pt).unwrap();
+        assert_eq!(parsed.hazards[0].playtest, Some(PlaytestSpot { pos: [4.5, 2.5, 9.0], yaw: 180.0 }));
+        assert_eq!(parsed.hazards[1].playtest, None);
+
+        let bad_extra: &str = r#"{"version":1,"hazards":[{"id":"fw1","kind":"flame_wall","map":"SpiritTemple","can_be_used":true,"cannot_be_used_reason":null,"pos":[1,2,3],"playtest":{"pos":[1,2,3],"yaw":0,"extra":1}}]}"#;
+        assert!(parse(bad_extra).unwrap_err().to_string().contains("unknown playtest field"));
+
+        let bad_pos: &str = r#"{"version":1,"hazards":[{"id":"fw1","kind":"flame_wall","map":"SpiritTemple","can_be_used":true,"cannot_be_used_reason":null,"pos":[1,2,3],"playtest":{"pos":[1,2],"yaw":0}}]}"#;
+        assert!(parse(bad_pos).unwrap_err().to_string().contains("3 numbers"));
+
+        let missing_yaw: &str = r#"{"version":1,"hazards":[{"id":"fw1","kind":"flame_wall","map":"SpiritTemple","can_be_used":true,"cannot_be_used_reason":null,"pos":[1,2,3],"playtest":{"pos":[1,2,3]}}]}"#;
+        assert!(parse(missing_yaw).unwrap_err().to_string().contains("missing field yaw"));
     }
 }

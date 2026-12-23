@@ -641,6 +641,7 @@ mod tests {
                     can_be_used: true,
                     cannot_be_used_reason: None,
                     note: None,
+                    playtest: None,
                     kind: HazardKind::RoamingVolvagia { center: [-1.9, 100.07, 12.4], scale: 1.0, lift: 0.0 },
                 },
                 "Banc/Market/Market_Adult_Static.bcett.byml.zs",
@@ -657,6 +658,7 @@ mod tests {
                     can_be_used: true,
                     cannot_be_used_reason: None,
                     note: None,
+                    playtest: None,
                     kind: HazardKind::RoamingVolvagia { center: [-36.0, 148.2, 120.0], scale: 2.0, lift: 12.0 },
                 },
                 "Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs",
@@ -925,6 +927,7 @@ mod tests {
             can_be_used: true,
             cannot_be_used_reason: None,
             note: None,
+            playtest: None,
             kind: HazardKind::RoamingVolvagia { center: [-36.0, 148.2, 120.0], scale: 0.5, lift: 0.0 },
         };
         let m: Made = stage_selection(&mut rf, &none, &t, &one_sel(half.clone())).unwrap();
@@ -946,6 +949,7 @@ mod tests {
             can_be_used: true,
             cannot_be_used_reason: None,
             note: None,
+            playtest: None,
             kind: HazardKind::RoamingVolvagia { center: [-1.9, 100.07, 12.4], scale: 2.0, lift: 0.0 },
         };
         let mixed: Selection = Selection { pct: 100, total: 2, hazards: vec![half, other], dmt_boulders: false };

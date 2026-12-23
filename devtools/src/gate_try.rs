@@ -1,10 +1,8 @@
 use std::collections::HashMap as Map;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
-use std::process::{Command as Cmd, Output, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard as MG, PoisonError};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use ootrr_core::TITLE_ID;
 use ootrr_core::custom_enemies as ce;
@@ -12,11 +10,15 @@ use ootrr_core::difficulty::gates::LEEVER_GIANT;
 use ootrr_core::enemy_rando::data as ed;
 use ootrr_core::enemy_souls::Mode as SoulsMode;
 use ootrr_core::gates::build::{Gate, build, stage_in};
-use ootrr_core::json::{self as jn, Json};
+use ootrr_core::json::Json;
 use ootrr_core::modpack::Pack;
 use ootrr_core::romfs::Romfs;
 use ootrr_core::rsizetable::{self, Rst};
 use ootrr_core::staging::{self, Out};
+
+use crate::try_launch as tl;
+
+pub use crate::try_launch::{find_workspace, prune_old_saves, summarize_err};
 
 const MOD_NAME: &str = "gate-try";
 
@@ -88,31 +90,7 @@ impl GateTry {
 }
 
 fn clean_path(p: &P) -> PB {
-    let s: String = p.to_string_lossy().to_string();
-    if s.is_empty() {
-        return PB::from(".");
-    }
-    match s.strip_prefix(r"\\?\") {
-        Some(rest) => PB::from(rest),
-        None => p.to_path_buf(),
-    }
-}
-
-pub fn find_workspace(start: &P) -> Option<PB> {
-    let abs: PB = if start.is_relative() {
-        std::env::current_dir().map(|c| c.join(start)).unwrap_or_else(|_| start.to_path_buf())
-    } else {
-        start.to_path_buf()
-    };
-    let base: PB = clean_path(&abs);
-    let mut cur: Option<&P> = Some(base.as_path());
-    while let Some(d) = cur {
-        if d.join("modkit").join("tools").join("game").join("spinup.py").is_file() {
-            return Some(clean_path(d));
-        }
-        cur = d.parent();
-    }
-    None
+    tl::clean_path(p)
 }
 
 pub fn map_for_age(map: &str, age: &str) -> String {
@@ -158,68 +136,14 @@ pub fn check_requested_gate(all: &[Gate], map: &str, gate_id: Option<&str>) -> R
     Err(format!("Gate {gid} was not found on {map}"))
 }
 
-pub fn summarize_err(stderr: &str, stdout: &str) -> String {
-    let src: &str = if !stderr.trim().is_empty() { stderr } else { stdout };
-    let line: Option<&str> = src.lines().map(str::trim).rev().find(|l| !l.is_empty());
-    match line {
-        Some(s) => s.to_string(),
-        None => "unknown error".to_string(),
-    }
-}
-
-pub fn prune_old_saves(work: &P, keep: usize) {
-    let Ok(rd) = fs::read_dir(work) else {
-        return;
-    };
-    let mut dirs: Vec<(SystemTime, String, PB)> = Vec::new();
-    for entry in rd.flatten() {
-        let p: PB = entry.path();
-        if !p.is_dir() {
-            continue;
-        }
-        let name: String = entry.file_name().to_string_lossy().to_string();
-        if !name.starts_with("save-") {
-            continue;
-        }
-        let mt: SystemTime = entry.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH);
-        dirs.push((mt, name, p));
-    }
-    dirs.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    for (_, _, p) in dirs.into_iter().skip(keep) {
-        let _ = fs::remove_dir_all(&p);
-    }
-}
-
 pub fn recipe_json(map: &str, age: &str, pos: [f64; 3], yaw: f64) -> String {
-    let r = |v: f64| -> f64 { (v * 1000.0).round() / 1000.0 };
-    let worn: &str = if age == "adult" {
-        ",\n  \"worn\": {\"weapon\": \"Weapon_Sword_Master\"}"
-    } else {
-        ""
-    };
-    format!(
-        "{{\n  \"recipe_version\": 1,\n  \"name\": \"gate-try\",\n  \"note\": \"DevTools Try in game save on {map} ({age}).\",\n  \"base\": \"arsenal\",\n  \"forget_keys\": \"all\",\n  \"age\": \"{age}\",\n  \"map\": \"{map}\",\n  \"pos\": [{}, {}, {}],\n  \"yaw\": {},\n  \"measured\": \"DevTools Try in game ({map})\",\n  \"hearts\": 20,\n  \"max_hearts\": 20,\n  \"rupees\": 99{worn}\n}}\n",
-        r(pos[0]),
-        r(pos[1]),
-        r(pos[2]),
-        r(yaw)
-    )
+    let note: String = format!("DevTools Try in game save on {map} ({age}).");
+    let measured: String = format!("DevTools Try in game ({map})");
+    tl::recipe_json(MOD_NAME, &note, &measured, map, age, pos, yaw)
 }
 
 fn mod_toml_text() -> &'static str {
     "id = \"local/gate-try\"\nname = \"gate-try\"\nversion = \"0.9.0\"\ndescription = \"DevTools Try in game temporary gate build.\"\norder = \"last\"\n"
-}
-
-fn run_cmd(prog: &str, args: &[&str], cwd: &P) -> Result<Output, String> {
-    let dir: PB = clean_path(cwd);
-    let mut cmd: Cmd = Cmd::new(prog);
-    cmd.args(args).current_dir(&dir).stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    cmd.output().map_err(|e| format!("could not run {prog}: {e}"))
 }
 
 fn build_gate_mod(req: &ReqSpec, map: &str, load_dir: &P) -> Result<(PB, usize), String> {
@@ -258,7 +182,6 @@ fn build_gate_mod(req: &ReqSpec, map: &str, load_dir: &P) -> Result<(PB, usize),
 fn run_try(req: &ReqSpec, progress: &dyn Fn(&str)) -> Result<String, String> {
     let age: &str = if req.age == "adult" { "adult" } else { "child" };
     let map: String = map_for_age(&req.map, age);
-    let stamp: u64 = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let work: PB = req.workspace.join("tmp").join("devtools-undo-history");
     let load_dir: PB = work.join("load");
     fs::create_dir_all(&load_dir).map_err(|e| format!("create work dir: {e}"))?;
@@ -267,97 +190,22 @@ fn run_try(req: &ReqSpec, progress: &dyn Fn(&str)) -> Result<String, String> {
     let (mod_dir, count): (PB, usize) = build_gate_mod(req, &map, &load_dir)?;
 
     progress(&format!("Baking {age} save on {map}..."));
-    let recipe_path: PB = work.join("recipe.json");
-    let save_dir: PB = work.join(format!("save-{stamp}"));
-    fs::write(&recipe_path, recipe_json(&map, age, req.pos, req.yaw)).map_err(|e| format!("write recipe: {e}"))?;
-    let maker: PB = req.workspace.join("modkit").join(".claude").join("skills").join("save-maker").join("save_maker.py");
-    let maker_s: String = maker.to_string_lossy().to_string();
-    let recipe_s: String = recipe_path.to_string_lossy().to_string();
-    let save_s: String = save_dir.to_string_lossy().to_string();
-    let mk_out: Output = run_cmd("python", &["-I", &maker_s, "make", &recipe_s, "--out", &save_s], &req.workspace)?;
-    if !mk_out.status.success() {
-        let err: String = String::from_utf8_lossy(&mk_out.stderr).to_string();
-        let out: String = String::from_utf8_lossy(&mk_out.stdout).to_string();
-        return Err(format!("save_maker failed: {}", summarize_err(&err, &out)));
-    }
-    prune_old_saves(&work, 3);
+    let note: String = format!("DevTools Try in game save on {map} ({age}).");
+    let measured: String = format!("DevTools Try in game ({map})");
+    let save_dir: PB = tl::bake_save(&req.workspace, &work, MOD_NAME, &note, &measured, &map, age, req.pos, req.yaw, 3)?;
 
     progress("Checking for running Longshot games...");
-    let spinup: PB = req.workspace.join("modkit").join("tools").join("game").join("spinup.py");
-    let spinup_s: String = spinup.to_string_lossy().to_string();
-    let live_out: Output = run_cmd("python", &["-I", &spinup_s, "--v4-live"], &req.workspace)?;
-    if live_out.status.success()
-        && let Ok(j) = jn::parse(&String::from_utf8_lossy(&live_out.stdout))
-        && j.get("live").and_then(Json::as_arr).is_some_and(|a| !a.is_empty())
-    {
-        return Err("A Longshot game is already running: close it first, then press Try in game again.".to_string());
-    }
+    tl::check_no_live_game(&req.workspace)?;
 
     progress("Launching Longshot...");
-    let mod_s: String = mod_dir.to_string_lossy().to_string();
-    let work_s: String = work.to_string_lossy().to_string();
-    let plan_out: Output = run_cmd(
-        "python",
-        &[
-            "-I",
-            &spinup_s,
-            "--name",
-            MOD_NAME,
-            "--alt-v4",
-            "--save",
-            &save_s,
-            "--mod",
-            &mod_s,
-            "--task",
-            "DevTools Try in game",
-            "--test-dir",
-            &work_s,
-            "--v4-profile",
-            "play",
-            "--v4-set",
-            "system/graphics:fullscreen=false",
-            "--v4-set",
-            "system/graphics:output_res=1920x1080",
-            "--print-v4-launch",
-        ],
-        &req.workspace,
-    )?;
-    if !plan_out.status.success() {
-        let err: String = String::from_utf8_lossy(&plan_out.stderr).to_string();
-        let out: String = String::from_utf8_lossy(&plan_out.stdout).to_string();
-        return Err(format!("spinup plan failed: {}", summarize_err(&err, &out)));
-    }
-    let plan: Json = jn::parse(&String::from_utf8_lossy(&plan_out.stdout)).map_err(|e| format!("parse launch plan: {e}"))?;
-    let argv: Vec<String> = plan
-        .get("argv")
-        .and_then(Json::as_arr)
-        .ok_or_else(|| "launch plan missing argv".to_string())?
-        .iter()
-        .filter_map(|v| v.as_str().map(str::to_string))
-        .collect();
-    let Some((prog, rest)) = argv.split_first() else {
-        return Err("launch plan argv is empty".to_string());
-    };
-    let mut cmd: Cmd = Cmd::new(prog);
-    cmd.args(rest).current_dir(&work).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    if let Some(Json::Obj(entries)) = plan.get("env") {
-        for (k, v) in entries {
-            if let Some(s) = v.as_str() {
-                cmd.env(k, s);
-            }
-        }
-    }
-    cmd.spawn().map_err(|e| format!("launch Longshot failed: {e}"))?;
+    tl::launch_v4_play(&req.workspace, &work, MOD_NAME, &save_dir, &mod_dir, "DevTools Try in game")?;
     Ok(format!("Launched Longshot on {map} ({age}, {count} gate{}) at {:.1}, {:.1}, {:.1}.", if count == 1 { "" } else { "s" }, req.pos[0], req.pos[1], req.pos[2]))
 }
 
 #[cfg(test)]
 mod tests {
+    use ootrr_core::json as jn;
+
     use super::*;
 
     #[test]

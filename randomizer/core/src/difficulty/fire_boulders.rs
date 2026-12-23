@@ -614,6 +614,7 @@ mod tests {
                     can_be_used: true,
                     cannot_be_used_reason: None,
                     note: None,
+                    playtest: None,
                     kind: HazardKind::GiantFireball { start: [-30.0, 148.2, 115.0], end: [-20.0, 148.2, 125.0], speed: 7.0, cooldown: 90.0 },
                 },
                 Hazard {
@@ -624,6 +625,7 @@ mod tests {
                     can_be_used: true,
                     cannot_be_used_reason: None,
                     note: None,
+                    playtest: None,
                     kind: HazardKind::GiantFireball { start: [-10.0, 148.2, 115.0], end: [0.0, 148.2, 125.0], speed: 7.0, cooldown: 90.0 },
                 },
             ],

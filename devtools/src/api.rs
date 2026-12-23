@@ -884,8 +884,7 @@ impl Api {
             let tools: &P = self.tools.as_deref().ok_or_else(|| Fail::new(409, warp::NEEDS_TOOLS))?;
             Some(tools.to_path_buf())
         };
-        let spot: V3 = selected.as_ref().map(crate::hazard_try::preview_spot).unwrap_or([0.0; 3]);
-        let yaw: f64 = selected.as_ref().map(|h| crate::hazard_try::preview_yaw(h, spot)).unwrap_or(0.0);
+        let (spot, yaw): (V3, f64) = selected.as_ref().map(crate::hazard_try::preview_pose).unwrap_or(([0.0; 3], 0.0));
         let out_root: PB = std::env::temp_dir().join("ootrr-devtools-hazard-try");
         let sel_id_str: Option<&str> = selected.as_ref().map(|h| h.id.as_str());
         let seq: u64 = self.hazard_try.begin(map, sel_id_str, &format!("Building hazard preview mod for {map}..."));
@@ -919,6 +918,7 @@ impl Api {
             .with("mod_dir", built.mod_dir.to_string_lossy().as_ref().into())
             .with("files_written", Json::Int(built.files_written as i64))
             .with("preview_spot", crate::hazard_try::round_spot(spot))
+            .with("preview_yaw", Json::Num(crate::hazard_try::round_yaw(yaw)))
             .with("launched", Json::Bool(launched))
             .with("seq", Json::Int(seq as i64))
             .with("message", msg.as_str().into()))

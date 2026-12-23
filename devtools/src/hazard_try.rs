@@ -1,13 +1,11 @@
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
-use std::process::{Command as Cmd, Output, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard as MG, PoisonError};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use ootrr_core::difficulty::{self, hazard_data as hd};
 use ootrr_core::error::Res;
-use ootrr_core::json::{self as jn, Json};
+use ootrr_core::json::Json;
 use ootrr_core::modpack::{Host, Pack};
 use ootrr_core::romfs::Romfs;
 use ootrr_core::rsizetable::{self, Rst, TABLE_PATH};
@@ -17,9 +15,8 @@ use ootrr_web::error::{Fail, Hr};
 
 use crate::hazards;
 use crate::mat::V3;
+use crate::try_launch as tl;
 
-const SPINUP: [&str; 3] = ["tools", "game", "spinup.py"];
-const SAVE_MAKER: [&str; 4] = [".claude", "skills", "save-maker", "save_maker.py"];
 const TRY_NAME: &str = "hazard-try";
 const TRY_MOD_ID: &str = "local/hazard-try";
 const TITLE_ID: &str = "0100000000000000";
@@ -278,21 +275,6 @@ pub fn resolve_hazards(file_path: Option<&P>, map: &str, req: &Json) -> Hr<(Vec<
     Ok((to_stage, selected))
 }
 
-fn py_cmd(tools: &P, script: &[&str], args: &[&str]) -> Cmd {
-    let mut c: Cmd = Cmd::new(crate::editor_live::python_bin());
-    c.arg("-I")
-        .arg(script.iter().fold(tools.to_path_buf(), |p, s| p.join(s)))
-        .args(args)
-        .current_dir(tools)
-        .stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        c.creation_flags(0x0800_0000 | 0x0000_0200);
-    }
-    c
-}
-
 fn hazard_target(h: &hd::Hazard) -> V3 {
     match &h.kind {
         hd::HazardKind::GiantFireball { start, .. } => [f64::from(start[0]), f64::from(start[1]), f64::from(start[2])],
@@ -317,6 +299,19 @@ pub fn preview_yaw(h: &hd::Hazard, spot: V3) -> f64 {
     if dx.hypot(dz) > 1e-4 { dx.atan2(dz).to_degrees() } else { 0.0 }
 }
 
+pub fn preview_pose(h: &hd::Hazard) -> (V3, f64) {
+    if let Some(pt) = h.playtest {
+        return ([f64::from(pt.pos[0]), f64::from(pt.pos[1]), f64::from(pt.pos[2])], f64::from(pt.yaw));
+    }
+    let spot: V3 = preview_spot(h);
+    (spot, preview_yaw(h, spot))
+}
+
+pub fn round_yaw(yaw: f64) -> f64 {
+    let r: f64 = (yaw * 100.0).round() / 100.0;
+    if r == 0.0 { 0.0 } else { r }
+}
+
 pub fn age_for_map(map: &str) -> &'static str {
     if map.ends_with("_Child")
         || matches!(
@@ -331,72 +326,26 @@ pub fn age_for_map(map: &str) -> &'static str {
 }
 
 pub fn recipe_json(map: &str, age: &str, pos: V3, yaw: f64) -> String {
-    let r = |v: f64| -> f64 {
-        let q: f64 = (v * 1000.0).round() / 1000.0;
-        if q == 0.0 { 0.0 } else { q }
-    };
-    let worn: &str = if age == "adult" {
-        ",\n  \"worn\": {\"weapon\": \"Weapon_Sword_Master\"}"
-    } else {
-        ""
-    };
-    format!(
-        "{{\n  \"recipe_version\": 1,\n  \"name\": \"{TRY_NAME}\",\n  \"note\": \"DevTools hazard preview save on {map} ({age}).\",\n  \"base\": \"arsenal\",\n  \"forget_keys\": \"all\",\n  \"age\": \"{age}\",\n  \"map\": \"{map}\",\n  \"pos\": [{}, {}, {}],\n  \"yaw\": {},\n  \"measured\": \"DevTools hazard preview ({map})\",\n  \"hearts\": 20,\n  \"max_hearts\": 20,\n  \"rupees\": 99{worn}\n}}\n",
-        r(pos[0]),
-        r(pos[1]),
-        r(pos[2]),
-        r(yaw)
-    )
+    let note: String = format!("DevTools hazard preview save on {map} ({age}).");
+    let measured: String = format!("DevTools hazard preview ({map})");
+    tl::recipe_json(TRY_NAME, &note, &measured, map, age, pos, yaw)
 }
 
-fn prune_old_saves(work: &P, keep: usize) {
-    let Ok(rd) = fs::read_dir(work) else {
-        return;
-    };
-    let mut dirs: Vec<(SystemTime, String, PB)> = Vec::new();
-    for entry in rd.flatten() {
-        let p: PB = entry.path();
-        if !p.is_dir() {
-            continue;
-        }
-        let name: String = entry.file_name().to_string_lossy().into_owned();
-        if !name.starts_with("save-") {
-            continue;
-        }
-        let mt: SystemTime = entry.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH);
-        dirs.push((mt, name, p));
-    }
-    dirs.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    for (_, _, p) in dirs.into_iter().skip(keep) {
-        let _ = fs::remove_dir_all(&p);
-    }
+fn workspace_from_tools(tools: &P) -> PB {
+    tl::clean_path(tools.parent().unwrap_or(tools))
 }
 
 fn save_work_dir(tools: &P) -> PB {
-    tools.parent().unwrap_or(tools).join("tmp").join("devtools-hazard-try")
+    workspace_from_tools(tools).join("tmp").join("devtools-hazard-try")
 }
 
 fn bake_save(tools: &P, map: &str, spot: V3, yaw: f64) -> Result<PB, String> {
+    let ws: PB = workspace_from_tools(tools);
     let work: PB = save_work_dir(tools);
-    fs::create_dir_all(&work).map_err(|e| format!("create save work dir: {e}"))?;
-    let stamp: u128 = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     let age: &str = age_for_map(map);
-    let recipe_path: PB = work.join("recipe.json");
-    let save_dir: PB = work.join(format!("save-{stamp}"));
-    fs::write(&recipe_path, recipe_json(map, age, spot, yaw)).map_err(|e| format!("write recipe.json: {e}"))?;
-    let recipe_s: String = recipe_path.to_string_lossy().into_owned();
-    let save_s: String = save_dir.to_string_lossy().into_owned();
-    let o: Output = py_cmd(tools, &SAVE_MAKER, &["make", &recipe_s, "--out", &save_s])
-        .output()
-        .map_err(|e| format!("failed to spawn save_maker.py: {e}"))?;
-    if !o.status.success() {
-        let stderr: String = String::from_utf8_lossy(&o.stderr).into_owned();
-        let stdout: String = String::from_utf8_lossy(&o.stdout).into_owned();
-        let detail: &str = last_non_empty(&stderr).or_else(|| last_non_empty(&stdout)).unwrap_or("save_maker.py exited with an error");
-        return Err(format!("save_maker.py ({}): {detail}", o.status));
-    }
-    prune_old_saves(&work, KEEP_SAVES);
-    Ok(save_dir)
+    let note: String = format!("DevTools hazard preview save on {map} ({age}).");
+    let measured: String = format!("DevTools hazard preview ({map})");
+    tl::bake_save(&ws, &work, TRY_NAME, &note, &measured, map, age, spot, yaw, KEEP_SAVES)
 }
 
 pub fn prepare_and_build(
@@ -409,7 +358,7 @@ pub fn prepare_and_build(
 ) -> Res<BuildResult> {
     let _guard: MG<'_, ()> = tracker.lock_build();
     if let Some(tools) = stop_tools {
-        let _ = py_cmd(tools, &SPINUP, &["--stop", TRY_NAME]).output();
+        tl::stop_instance(&workspace_from_tools(tools), TRY_NAME);
     }
     match build_try_mod(game, out_root, hazards_list) {
         Ok(res) => Ok(res),
@@ -420,46 +369,12 @@ pub fn prepare_and_build(
     }
 }
 
-fn last_non_empty(text: &str) -> Option<&str> {
-    text.lines().rev().map(str::trim).find(|l| !l.is_empty())
-}
-
 fn run_spinup(tools: &P, mod_dir: &P, save_dir: &P) -> Result<String, String> {
-    let mod_str: String = mod_dir.to_string_lossy().into_owned();
-    let save_str: String = save_dir.to_string_lossy().into_owned();
-    let over: Option<String> = std::env::var("OOTRR_OVER_BUDGET").ok().filter(|s| !s.trim().is_empty());
-    let mut args: Vec<&str> = vec![
-        "--name",
-        TRY_NAME,
-        "--workstream",
-        "dev-tools",
-        "--mod",
-        &mod_str,
-        "--save",
-        &save_str,
-        "--why-not-spot",
-        "DevTools hazard preview",
-        "--task",
-        "DevTools hazard preview",
-    ];
-    if let Some(ref why) = over {
-        args.push("--over-budget");
-        args.push(why);
-    }
-    let o: Output = py_cmd(tools, &SPINUP, &args).output().map_err(|e| format!("failed to spawn spinup.py: {e}"))?;
-    let stdout: String = String::from_utf8_lossy(&o.stdout).into_owned();
-    let stderr: String = String::from_utf8_lossy(&o.stderr).into_owned();
-    if !o.status.success() {
-        let detail: &str = last_non_empty(&stderr).or_else(|| last_non_empty(&stdout)).unwrap_or("spinup.py exited with an error");
-        return Err(format!("spinup.py ({}): {detail}", o.status));
-    }
-    stdout
-        .lines()
-        .rev()
-        .find(|l| l.trim_start().starts_with('{'))
-        .and_then(|l| jn::parse(l.trim()).ok())
-        .and_then(|j| j.get("run").and_then(Json::as_str).map(str::to_string))
-        .ok_or_else(|| "spinup.py succeeded without returning a run directory".to_string())
+    let ws: PB = workspace_from_tools(tools);
+    let work: PB = save_work_dir(tools);
+    tl::check_no_live_game(&ws)?;
+    tl::launch_v4_play(&ws, &work, TRY_NAME, save_dir, mod_dir, "DevTools hazard preview")?;
+    Ok(work.to_string_lossy().into_owned())
 }
 
 pub fn run_launch<B, S>(tracker: &Tracker, seq: u64, map: &str, spot: V3, bake: B, spinup: S)
@@ -508,6 +423,8 @@ pub fn round_spot(spot: V3) -> Json {
 
 #[cfg(test)]
 mod tests {
+    use ootrr_core::json as jn;
+
     use super::*;
 
     fn draft_hazard() -> Json {
@@ -548,6 +465,7 @@ mod tests {
             can_be_used: true,
             cannot_be_used_reason: None,
             note: None,
+            playtest: None,
             kind: hd::HazardKind::FlameWall { pos: [10.0, 20.0, 30.0], yaw, fake: false },
         };
         let spot: V3 = preview_spot(&h);
@@ -573,6 +491,7 @@ mod tests {
                 can_be_used: true,
                 cannot_be_used_reason: None,
                 note: None,
+                playtest: None,
                 kind: hd::HazardKind::FloorSpikes { pos: [0.0, 10.0, 0.0], yaw, scale },
             };
             let spot: V3 = preview_spot(&h);
@@ -595,6 +514,7 @@ mod tests {
             can_be_used: true,
             cannot_be_used_reason: None,
             note: None,
+            playtest: None,
             kind: hd::HazardKind::FlameWall { pos: [0.0, 100.0, 0.0], yaw: 0.0, fake: false },
         };
         let fw_spot: V3 = preview_spot(&fw);
@@ -608,6 +528,7 @@ mod tests {
             can_be_used: true,
             cannot_be_used_reason: None,
             note: None,
+            playtest: None,
             kind: hd::HazardKind::FloorSpikes { pos: [0.0, 10.0, 0.0], yaw: std::f32::consts::FRAC_PI_2, scale: 1.0 },
         };
         let sp_spot: V3 = preview_spot(&sp);
@@ -633,6 +554,29 @@ mod tests {
 
         let work: PB = save_work_dir(&PB::from("ws").join("modkit"));
         assert_eq!(work, PB::from("ws").join("tmp").join("devtools-hazard-try"));
+    }
+
+    #[test]
+    fn preview_pose_uses_custom_playtest_and_falls_back_to_auto() {
+        let mut fw: hd::Hazard = hd::Hazard {
+            id: "fw_pt".to_string(),
+            maps: vec!["SpiritTemple".to_string()],
+            dir: None,
+            room: Some(0),
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            playtest: Some(hd::PlaytestSpot { pos: [12.5, 101.0, -3.5], yaw: 45.0 }),
+            kind: hd::HazardKind::FlameWall { pos: [0.0, 100.0, 0.0], yaw: 0.0, fake: false },
+        };
+        let (custom_spot, custom_yaw): (V3, f64) = preview_pose(&fw);
+        assert_eq!(custom_spot, [12.5, 101.0, -3.5]);
+        assert_eq!(custom_yaw, 45.0);
+
+        fw.playtest = None;
+        let (auto_spot, auto_yaw): (V3, f64) = preview_pose(&fw);
+        assert_eq!(auto_spot, preview_spot(&fw));
+        assert!((auto_yaw - preview_yaw(&fw, auto_spot)).abs() < 1e-6);
     }
 
     #[test]

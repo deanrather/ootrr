@@ -414,6 +414,7 @@ mod tests {
                     can_be_used: true,
                     cannot_be_used_reason: None,
                     note: None,
+                    playtest: None,
                     kind: HazardKind::SlidingSpike { start: [-4.5, 100.25, 1.5], end: [4.5, 100.25, 1.5], speed: 6.0, reverse: false },
                 },
                 Hazard {
@@ -424,6 +425,7 @@ mod tests {
                     can_be_used: true,
                     cannot_be_used_reason: None,
                     note: None,
+                    playtest: None,
                     kind: HazardKind::OrbitSpike { center: [0.0, 100.25, -4.5], radius_x: 3.5, radius_z: 1.8, yaw: 0.4, speed: 6.0, reverse: true },
                 },
                 Hazard {
@@ -434,6 +436,7 @@ mod tests {
                     can_be_used: true,
                     cannot_be_used_reason: None,
                     note: None,
+                    playtest: None,
                     kind: HazardKind::FlameWall { pos: [-28.0, 148.2, 120.0], yaw: 1.25, fake: false },
                 },
                 Hazard {
@@ -444,6 +447,7 @@ mod tests {
                     can_be_used: true,
                     cannot_be_used_reason: None,
                     note: None,
+                    playtest: None,
                     kind: HazardKind::SpinningBlade { pos: [-24.0, 148.2, 120.0], speed: 48.0 },
                 },
                 Hazard {
@@ -454,6 +458,7 @@ mod tests {
                     can_be_used: true,
                     cannot_be_used_reason: None,
                     note: None,
+                    playtest: None,
                     kind: HazardKind::FlameWall { pos: [-20.0, 148.2, 120.0], yaw: 0.5, fake: true },
                 },
                 Hazard {
@@ -464,6 +469,7 @@ mod tests {
                     can_be_used: true,
                     cannot_be_used_reason: None,
                     note: None,
+                    playtest: None,
                     kind: HazardKind::FloorSpikes { pos: [-16.0, 148.2, 120.0], yaw: 1.57, scale: 0.75 },
                 },
             ],
