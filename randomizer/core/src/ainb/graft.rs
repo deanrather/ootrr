@@ -131,6 +131,60 @@ pub fn graft(dst: &mut Ainb, src: &Ainb, ids: &[usize], seed: &str) -> Res<Vec<u
     Ok(fresh)
 }
 
+impl Ainb {
+    pub fn twin(&mut self, t: usize, seed: &str) -> Res<usize> {
+        let id: usize = self.els.len();
+        if id >= 0xffff || t >= id || !self.el_atts(t).is_empty() || !self.params[t].group(2).is_empty() {
+            return Err(Error::Format("ainb twin: only a plain leaf can be copied"));
+        }
+        let mut e: [u8; EL] = self.els[t];
+        let (from, reads): (usize, usize) = (r16(&e, LINKS) as u16 as usize, r16(&e, LINKS + 2) as u16 as usize);
+        w16(&mut e, 2, id as i16);
+        e[0x2c..0x3c].copy_from_slice(&guid(seed));
+        w32(&mut e, BASE, (self.att_idx.len() / 4) as u32);
+        if reads > 0 {
+            let base: u16 = u16::try_from(self.qids.len() / 4).map_err(|_| Error::Format("ainb twin: query list too long"))?;
+            let list: Vec<u8> = slice(&self.qids, from as u32, reads as u32, 4)?;
+            self.qids.extend(list);
+            w16(&mut e, LINKS, base as i16);
+        }
+        let mut sources: Vec<usize> = Vec::new();
+        let mut p: super::Param = self.params[t].clone();
+        for k in 0..6 {
+            for g in self.input_ids(t, k) {
+                let src: i16 = self.input(k, g).ok_or(Error::Format("ainb twin: input out of range"))?.src;
+                if src <= -100 {
+                    return Err(Error::Format("ainb twin: an input reads from several places"));
+                }
+                if let Ok(s) = usize::try_from(src)
+                    && !sources.contains(&s)
+                {
+                    sources.push(s);
+                }
+            }
+            let props: Vec<u8> = slice(&self.props[k], p.pe[k][0], p.pe[k][1], PSZ[k])?;
+            let ins: Vec<u8> = slice(&self.ins[k], p.ioe[k][0], p.ioe[k][1], INSZ[k])?;
+            let outs: Vec<u8> = slice(&self.outs[k], p.ioe[k][2], p.ioe[k][3], OUTSZ[k])?;
+            p.pe[k][0] = self.put_props(k, &props)?;
+            p.ioe[k][0] = (self.ins[k].len() / INSZ[k]) as u32;
+            p.ioe[k][2] = (self.outs[k].len() / OUTSZ[k]) as u32;
+            self.ins[k].extend(ins);
+            self.outs[k].extend(outs);
+        }
+        self.els.push(e);
+        self.params.push(p);
+        for s in sources {
+            let mine: Vec<super::Plug> = self.params[s].group(0).iter().filter(|g| g.a as usize == t).cloned().collect();
+            for mut g in mine {
+                g.a = id as u32;
+                let at: usize = self.params[s].group(0).len();
+                self.params[s].add_plug(0, at, g)?;
+            }
+        }
+        Ok(id)
+    }
+}
+
 pub const SEQUENTIAL: u16 = 2;
 pub const SIMULTANEOUS: u16 = 3;
 const ROOT_AT: usize = 0x14;

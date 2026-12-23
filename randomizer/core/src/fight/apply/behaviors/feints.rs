@@ -239,7 +239,7 @@ fn build_hold(
     }
 }
 
-fn build_draw(seed: &str, chance: i32) -> Spec<'_> {
+pub(super) fn build_draw(seed: &str, chance: i32) -> Spec<'_> {
     let p: f32 = chance as f32 / 100.0;
     let mut s: Spec = Spec::query(DRAW, seed)
         .constant(2, "FalseProbability", (1.0 - p).to_le_bytes().to_vec())

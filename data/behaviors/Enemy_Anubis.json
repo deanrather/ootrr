@@ -1,0 +1,24 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Anubis",
+  "base": "Enemy_Anubis",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "volley",
+      "card": "anubis_volley",
+      "values": {
+        "proactive_base_frames": 150.0,
+        "proactive_random_frames": 90.0,
+        "feint_chance": 40,
+        "at": 1,
+        "hold": 45,
+        "slow_rate": 0.05,
+        "double_chance": 45,
+        "double_gap": 24,
+        "recovery_frames": 24.0
+      }
+    }
+  ]
+}
