@@ -331,6 +331,7 @@ fn shipped_clone_recipe(enemy: &str) -> Option<&'static str> {
         "Enemy_C_SkullKid" => Some(include_str!("../../../../data/behaviors/Enemy_C_SkullKid.json")),
         "Enemy_C_Stalchild" => Some(include_str!("../../../../data/behaviors/Enemy_C_Stalchild.json")),
         "Enemy_C_StalchildBig" => Some(include_str!("../../../../data/behaviors/Enemy_C_StalchildBig.json")),
+        "Enemy_C_Tailpasaran" => Some(include_str!("../../../../data/behaviors/Enemy_C_Tailpasaran.json")),
         "Enemy_C_TektiteBlue" => Some(include_str!("../../../../data/behaviors/Enemy_C_TektiteBlue.json")),
         "Enemy_C_TektiteRed" => Some(include_str!("../../../../data/behaviors/Enemy_C_TektiteRed.json")),
         "Enemy_C_TitanTektite" => Some(include_str!("../../../../data/behaviors/Enemy_C_TitanTektite.json")),
@@ -553,5 +554,26 @@ mod tests {
         assert!(res.is_err());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn feat_every_shipped_clone_recipe_is_registered_in_extra() {
+        let dir: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
+        let mut checked: usize = 0;
+        for entry in fs::read_dir(&dir).unwrap() {
+            let p: PB = entry.unwrap().path();
+            if p.extension().and_then(|s| s.to_str()) != Some("json") {
+                continue;
+            }
+            let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else { continue };
+            if !stem.starts_with("Enemy_C_") {
+                continue;
+            }
+            if crate::custom_enemies::has_consumer(stem) {
+                assert!(shipped_clone_recipe(stem).is_some(), "missing shipped_clone_recipe arm for {stem}");
+                checked += 1;
+            }
+        }
+        assert!(checked >= 30, "expected >= 30 shipped clone recipes, got {checked}");
     }
 }
