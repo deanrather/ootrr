@@ -104,6 +104,9 @@ pub(super) fn cases() -> impl Iterator<Item = (&'static str, &'static str, &'sta
     })
 }
 
+const BB_BOOL_DEFINE_HASH: u32 = 2_007_522_863;
+const BB_TABLE_PREFIX: &str = "Component/Blackboard/BlackboardParamTable/";
+
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "attack_chain",
     name: "Attack Chain",
@@ -114,8 +117,14 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "steps", title: "Chain steps", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Ordered list of ActionRoot commands to run in sequence." },
         ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 30 frames after each action except the last." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 extra frames after the last action." },
+        ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during the opening instead of holding the last pose (for example Wait)." },
+        ParamDef { key: "rush_from", title: "Rush from frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames into each non-last step before speeding up." },
+        ParamDef { key: "rush_rate", title: "Rush rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.2 to 4.0 playback rate applied after Rush from on each non-last step." },
+        ParamDef { key: "cut", title: "Step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cut each non-last step short." },
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<trigger>:<variation>) so the vanilla attack stays in the move pool." },
         ParamDef { key: "chance", title: "Variation chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(100), tried: Tried::No, choices: &[], note: "0 to 100 chance to pick the variation when Variation name is set." },
+        ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key required in the selector (for example HasArmor)." },
+        ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
     ],
     heap_extra: 0,
 };
@@ -128,13 +137,74 @@ fn read_s32_or(values: &[(String, J)], key: &str, default: i32) -> i32 {
     }
 }
 
+fn read_f32_or(values: &[(String, J)], key: &str, default: f32) -> f32 {
+    match raw_val(values, key) {
+        Some(J::Num(f)) => *f as f32,
+        Some(J::Int(i)) => *i as f32,
+        _ => default,
+    }
+}
+
+fn find_bb_bool_table(es: &[Entry], st: &State, key: &str) -> Option<String> {
+    for e in es {
+        if !e.name.starts_with(BB_TABLE_PREFIX) || !e.name.ends_with(".bgyml") {
+            continue;
+        }
+        let Ok(by) = By::parse(&e.data) else {
+            continue;
+        };
+        let has_key: bool = by
+            .root
+            .get("BlackboardParamBoolArray")
+            .and_then(Nd::as_arr)
+            .is_some_and(|arr| arr.iter().any(|item| item.get("BBKey").and_then(Nd::as_str) == Some(key)));
+        if has_key {
+            let path: &str = st.bymls.get(&e.name).map(|(dst, _)| dst.as_str()).unwrap_or(&e.name);
+            return Some(pk::work(path));
+        }
+    }
+    None
+}
+
 pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_card(CARD.id);
     let gap: i32 = read_s32_or(values, "gap", 6);
     let recovery: i32 = read_s32_or(values, "recovery", 36);
     let chance: i32 = read_s32_or(values, "chance", 100);
+    let rush_from: i32 = read_s32_or(values, "rush_from", 0);
+    let rush_rate: f32 = read_f32_or(values, "rush_rate", 1.0);
+    let cut: i32 = read_s32_or(values, "cut", 0);
     if !(0..=30).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
         return Err(refuse("Use 0 to 30 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
+    }
+    if !(0..=300).contains(&rush_from) || !(0..=300).contains(&cut) || !(0.2..=4.0).contains(&rush_rate) {
+        return Err(refuse("Use 0 to 300 for rush_from and cut, and 0.2 to 4.0 for rush_rate".into()));
+    }
+    if cut > 0 && rush_from > 0 && rush_from >= cut {
+        return Err(refuse("rush_from must be less than cut".into()));
+    }
+    let recover_as: &str = match raw_val(values, "recover_as") {
+        Some(J::Str(s)) => s.as_str(),
+        _ => "",
+    };
+    if !recover_as.is_empty() && (recover_as.len() > 64 || !recover_as.bytes().all(|b| b.is_ascii_graphic())) {
+        return Err(refuse(format!("Invalid recover_as command {recover_as:?}")));
+    }
+    let require_bool: &str = match raw_val(values, "require_bool") {
+        Some(J::Str(s)) => s.as_str(),
+        _ => "",
+    };
+    let variation: &str = match raw_val(values, "variation") {
+        Some(J::Str(s)) => s.as_str(),
+        _ => "",
+    };
+    if !require_bool.is_empty() {
+        if require_bool.len() > 64 || !require_bool.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(refuse(format!("Invalid require_bool key {require_bool:?}")));
+        }
+        if variation.is_empty() {
+            return Err(refuse("require_bool requires a non-empty variation name".into()));
+        }
     }
     let trigger: &str = match raw_val(values, "trigger") {
         Some(J::Str(s)) => s.as_str(),
@@ -174,8 +244,14 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     check_values(values).map_err(|e| e.at_change(at))?;
     let gap: i32 = param_s32(&CARD, values, "gap", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
+    let recover_as: String = param_str(&CARD, values, "recover_as", at)?;
+    let rush_from: i32 = param_s32(&CARD, values, "rush_from", at)?;
+    let rush_rate: f32 = param_f32(&CARD, values, "rush_rate", at)?;
+    let cut: i32 = param_s32(&CARD, values, "cut", at)?;
     let variation: String = param_str(&CARD, values, "variation", at)?;
     let chance: i32 = param_s32(&CARD, values, "chance", at)?;
+    let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
+    let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
     let trigger_in: String = param_str(&CARD, values, "trigger", at)?;
     let steps_in: Vec<String> = param_str_list(&CARD, values, "steps", at)?;
     let (label, trigger, step_cmds): (String, String, Vec<String>) = if !trigger_in.is_empty() || !steps_in.is_empty() {
@@ -188,6 +264,19 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
         }
         (name, m.trigger.to_string(), m.steps.iter().map(|s| (*s).to_string()).collect())
     };
+    let cond: Option<Nd> = if require_bool.is_empty() {
+        None
+    } else {
+        let bb_table: String = find_bb_bool_table(es, st, &require_bool)
+            .ok_or_else(|| refuse(format!("{} has no BlackboardParamTable bool {require_bool}", n.base)))?;
+        Some(Nd::Map(vec![
+            ("$type".to_string(), Nd::Str("game__bsa__ActionVerbPickConditionBBBool".to_string())),
+            ("BBCondition".to_string(), Nd::Bool(require_value)),
+            ("BBName".to_string(), Nd::Str(require_bool.clone())),
+            ("BlackboardParamTable".to_string(), Nd::Str(bb_table)),
+            ("DefineNameHash".to_string(), Nd::U32(BB_BOOL_DEFINE_HASH)),
+        ]))
+    };
     let path: String = resolve_graph(es, n, &Graph::ActionRoot)?;
     let original: Ainb = Ainb::parse(&find_entry(es, &path)?.data)?;
     let dst: String = st.ensure_ainb(es, n, &path)?;
@@ -196,14 +285,39 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     if variation.is_empty() && a.cmd_root(&trigger) != Some(root(&trigger)?) {
         return Err(refuse(format!("{trigger} already has a different sequence")).into());
     }
+    let last_idx: usize = step_cmds.len().saturating_sub(1);
     let mut steps: Vec<usize> = Vec::new();
     for (i, cmd) in step_cmds.iter().enumerate() {
         if i > 0 && gap > 0 {
             steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
         }
-        steps.push(root(cmd)?);
+        let step_root: usize = root(cmd)?;
+        if i < last_idx && (cut > 0 || rush_from > 0) {
+            let mut kids: Vec<usize> = Vec::new();
+            if cut > 0 {
+                kids.push(a.add_node(&super::feints::counter(&format!("{label} step {i} cut"), cut as f32))?);
+            }
+            kids.push(step_root);
+            if rush_from > 0 {
+                let wait_rush: usize = a.add_node(&super::feints::counter(&format!("{label} step {i} rush wait"), rush_from as f32))?;
+                let fast: usize = a.add_node(&super::feints::rate(&format!("{label} step {i} rush rate"), rush_rate))?;
+                let rush_seq: usize = a.add_node(&super::feints::run_of(&format!("{label} step {i} rush"), &[wait_rush, fast], false))?;
+                kids.push(rush_seq);
+            }
+            steps.push(a.add_node(&super::feints::timed(&format!("{label} step {i} timed"), &kids))?);
+        } else {
+            steps.push(step_root);
+        }
     }
-    steps.push(hook::counter_node(a, &format!("{label} opening"), recovery as f32)?);
+    if recover_as.is_empty() {
+        steps.push(hook::counter_node(a, &format!("{label} opening"), recovery as f32)?);
+    } else {
+        let t: usize = a.add_node(&super::feints::counter(&format!("{label} opening timer"), recovery as f32))?;
+        let cmd: u32 = a.pool.add(&recover_as);
+        let empty: u32 = a.pool.add("");
+        let mv: usize = a.add_node(&super::feints::build_play(&format!("{label} opening anim"), cmd, empty, false))?;
+        steps.push(a.add_node(&super::feints::timed(&format!("{label} opening"), &[t, mv]))?);
+    }
     let entry: usize = hook::sequence(a, &label, &steps)?;
     if variation.is_empty() {
         crate::ainb::graft::set_command(a, &trigger, entry)?;
@@ -219,7 +333,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
         crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
         st.repoint_ainb(es, n, &path, &dst, &mut BS::new())?;
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-        if !super::feints::patch_dispatch(es, n, st, &trigger, &variation, &specs, chance)? {
+        if !super::feints::patch_dispatch(es, n, st, &trigger, &variation, &specs, chance, cond.as_ref())? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
         Ok(())
@@ -288,5 +402,32 @@ mod tests {
         assert_eq!(check_values(&only_steps).unwrap_err().kind, Kind::BadValue);
         let only_trigger: Vec<(String, J)> = vec![("trigger".to_string(), J::from("BasicAttack"))];
         assert_eq!(check_values(&only_trigger).unwrap_err().kind, Kind::BadValue);
+    }
+
+    #[test]
+    fn feat_attack_chain_validates_rush_cut_recover_and_require_bool() {
+        let bad_order: Vec<(String, J)> = vec![
+            ("rush_from".to_string(), J::Int(100)),
+            ("cut".to_string(), J::Int(98)),
+        ];
+        assert_eq!(check_values(&bad_order).unwrap_err().kind, Kind::BadValue);
+        let bad_rate: Vec<(String, J)> = vec![("rush_rate".to_string(), J::Num(5.0))];
+        assert_eq!(check_values(&bad_rate).unwrap_err().kind, Kind::BadValue);
+        let bad_recover: Vec<(String, J)> = vec![("recover_as".to_string(), J::from("Bad Space"))];
+        assert_eq!(check_values(&bad_recover).unwrap_err().kind, Kind::BadValue);
+        let bad_req: Vec<(String, J)> = vec![("require_bool".to_string(), J::from("HasArmor"))];
+        assert_eq!(check_values(&bad_req).unwrap_err().kind, Kind::BadValue);
+        let good: Vec<(String, J)> = vec![
+            ("trigger".to_string(), J::from("BasicAttack")),
+            ("steps".to_string(), J::Arr(vec![J::from("BasicAttack"), J::from("LargeAttack")])),
+            ("variation".to_string(), J::from("Rage")),
+            ("rush_from".to_string(), J::Int(115)),
+            ("rush_rate".to_string(), J::Num(1.6)),
+            ("cut".to_string(), J::Int(155)),
+            ("recover_as".to_string(), J::from("Wait")),
+            ("require_bool".to_string(), J::from("HasArmor")),
+            ("require_value".to_string(), J::Bool(false)),
+        ];
+        check_values(&good).unwrap();
     }
 }

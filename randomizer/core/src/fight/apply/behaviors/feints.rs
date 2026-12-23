@@ -35,6 +35,14 @@ const DEFAULT_AT: i32 = 17;
 const DEFAULT_HOLD: i32 = 24;
 const DEFAULT_HOLD_LONG: i32 = 0;
 const DEFAULT_REACT_FRAMES: i32 = 45;
+const DEFAULT_SLOW_RATE: f32 = 0.2;
+const SLOW_EASE_RATE: f32 = 0.6;
+const SLOW_EASE_IN: f32 = 6.0;
+const SLOW_EASE_OUT: f32 = 4.0;
+const MIN_SLOW_HOLD: i32 = 12;
+const MAX_WIND_AT: i32 = 120;
+const MIN_SLOW_RATE: f32 = 0.1;
+const MAX_SLOW_RATE: f32 = 0.9;
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "feint",
@@ -44,12 +52,14 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "command", title: "Attack command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BasicAttack"), tried: Tried::No, choices: &[], note: "ActionRoot command to feint (for example BasicAttack or LargeAttack)." },
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Feint"), tried: Tried::No, choices: &[], note: "Variation suffix appended as <command>:<variation> (<= 32 printable ASCII chars)." },
         ParamDef { key: "chance", title: "Feint chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(DEFAULT_CHANCE), tried: Tried::No, choices: &[], note: "0 to 100 chance to pick a feint variation before invoking the action." },
-        ParamDef { key: "at", title: "Wind-up frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_AT), tried: Tried::No, choices: &[], note: "1 to 60 frames into the attack before the hold begins (leave >= 22 frames of tell before hit)." },
+        ParamDef { key: "at", title: "Wind-up frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_AT), tried: Tried::No, choices: &[], note: "1 to 120 frames into the attack before the hold begins (leave >= 22 frames of tell before hit)." },
         ParamDef { key: "hold", title: "Hold length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_HOLD), tried: Tried::No, choices: &[], note: "1 to 60 fixed hold frames (or short hold when Long hold length is set)." },
         ParamDef { key: "hold_long", title: "Long hold length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_HOLD_LONG), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 90 frames for a second long-hold variation (<variation>Short and <variation>Long)." },
-        ParamDef { key: "mode", title: "Hold style", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("sway"), tried: Tried::No, choices: &[ParamDefault::Str("sway"), ParamDefault::Str("freeze")], note: "Use sway for in-place swings or freeze for root-motion swings." },
-        ParamDef { key: "react_as", title: "Counter AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played when the player swings during the feint hold (for example GuardShock or BackStep)." },
+        ParamDef { key: "mode", title: "Hold style", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("sway"), tried: Tried::No, choices: &[ParamDefault::Str("sway"), ParamDefault::Str("freeze"), ParamDefault::Str("slow")], note: "Use sway for in-place swings, freeze for static holds, or slow for forward root-safe holds." },
+        ParamDef { key: "slow_rate", title: "Slow rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(DEFAULT_SLOW_RATE), tried: Tried::No, choices: &[], note: "0.1 to 0.9 playback rate during the core of a slow-mode hold." },
+        ParamDef { key: "react_as", title: "Counter AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played when triggered during the feint hold (for example GuardShock or SmallDamageFront)." },
         ParamDef { key: "react_frames", title: "Counter length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_REACT_FRAMES), tried: Tried::No, choices: &[], note: "1 to 120 frames to hold the counter animation when Counter AS command is set." },
+        ParamDef { key: "react_on", title: "Counter trigger", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("swing_or_hit"), tried: Tried::No, choices: &[ParamDefault::Str("swing_or_hit"), ParamDefault::Str("hit")], note: "Trigger counter on player swing or damage (swing_or_hit) or damage only (hit)." },
     ],
     heap_extra: 0x18000,
 };
@@ -57,12 +67,12 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
 fn verb_id(command: &str) -> Option<i32> {
     match command {
         "BasicAttack" => Some(112),
-        "LargeAttack" => Some(118),
+        "DodgeAttack" => Some(118),
         _ => None,
     }
 }
 
-fn counter<'a>(seed: &'a str, frames: f32) -> Spec<'a> {
+pub(super) fn counter<'a>(seed: &'a str, frames: f32) -> Spec<'a> {
     Spec::node(COUNTER, seed)
         .prop(0, "ResultBeforeFinish", 0i32.to_le_bytes().to_vec())
         .prop(0, "ResultOnFinish", ON_FINISH.to_le_bytes().to_vec())
@@ -73,14 +83,14 @@ fn counter<'a>(seed: &'a str, frames: f32) -> Spec<'a> {
         .spare(2, "RemainingFrameTime")
 }
 
-fn rate(seed: &str, v: f32) -> Spec<'_> {
+pub(super) fn rate(seed: &str, v: f32) -> Spec<'_> {
     Spec::node(RATE, seed)
         .prop(1, "IsUndoOnLeave", flag(true))
         .idle(0, "ASSlot", MAIN_SLOT.to_le_bytes().to_vec())
         .constant(2, "ASRate", v.to_le_bytes().to_vec())
 }
 
-fn timed<'a>(seed: &'a str, kids: &[usize]) -> Spec<'a> {
+pub(super) fn timed<'a>(seed: &'a str, kids: &[usize]) -> Spec<'a> {
     let mut s: Spec = Spec::composite(PARALLEL, seed)
         .prop(0, "EndPolicy", vec![0; 4])
         .prop(0, "ResultPolicy", FIRST_CHILD.to_le_bytes().to_vec());
@@ -90,7 +100,7 @@ fn timed<'a>(seed: &'a str, kids: &[usize]) -> Spec<'a> {
     s
 }
 
-fn run_of<'a>(seed: &'a str, kids: &[usize], looped: bool) -> Spec<'a> {
+pub(super) fn run_of<'a>(seed: &'a str, kids: &[usize], looped: bool) -> Spec<'a> {
     let mut s: Spec = Spec::composite(SEQUENCE, seed)
         .prop(0, "BusyPolicy", vec![0; 4])
         .prop(0, "NumLoop", vec![0; 4])
@@ -111,9 +121,17 @@ fn sway_step(a: &mut Ainb, seed: &str, frames: f32, v: f32) -> Res<usize> {
     a.add_node(&timed(seed, &[t, r]))
 }
 
-fn build_pose(a: &mut Ainb, seed: &str, mode: &str, at: i32, hold: i32) -> Res<usize> {
+fn build_pose(a: &mut Ainb, seed: &str, mode: &str, at: i32, hold: i32, slow_rate: f32) -> Res<usize> {
     if mode == "freeze" {
         return a.add_node(&rate(&format!("{seed} freeze"), HOLD_RATE));
+    }
+    if mode == "slow" {
+        let core: f32 = (hold as f32 - (SLOW_EASE_IN + SLOW_EASE_OUT)).max(1.0);
+        let ease_in: usize = sway_step(a, &format!("{seed} ease in"), SLOW_EASE_IN, SLOW_EASE_RATE)?;
+        let slow: usize = sway_step(a, &format!("{seed} slow"), core, slow_rate)?;
+        let ease_out: usize = sway_step(a, &format!("{seed} ease out"), SLOW_EASE_OUT, SLOW_EASE_RATE)?;
+        let end: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} slow end")))?;
+        return a.add_node(&run_of(&format!("{seed} slow run"), &[ease_in, slow, ease_out, end], false));
     }
     let half: f32 = (hold as f32 * 0.5).max(1.0);
     let max_rewind: f32 = ((at - 2).max(1) as f32).min(MAX_SWAY_REWIND);
@@ -125,7 +143,7 @@ fn build_pose(a: &mut Ainb, seed: &str, mode: &str, at: i32, hold: i32) -> Res<u
     a.add_node(&run_of(&format!("{seed} sway"), &[back, on, end], false))
 }
 
-fn build_play<'a>(seed: &'a str, cmd: u32, empty: u32, keep: bool) -> Spec<'a> {
+pub(super) fn build_play<'a>(seed: &'a str, cmd: u32, empty: u32, keep: bool) -> Spec<'a> {
     Spec::node(PLAY, seed)
         .prop(1, "BusyUntilFinished", flag(false))
         .prop(1, "IsIgnoreSameCommand", flag(keep))
@@ -145,19 +163,23 @@ fn build_playing<'a>(seed: &'a str, cmd: u32, on_enter: bool) -> Spec<'a> {
     s
 }
 
-fn build_watch(a: &mut Ainb, seed: &str, still: usize, react_as: &str) -> Res<usize> {
-    let swing: usize = a.add_node(
-        &Spec::query(TRIGGER, &format!("{seed} player swings"))
-            .idle(0, "TargetSlot", MAIN_SLOT.to_le_bytes().to_vec())
-            .out(1, "Bool"),
-    )?;
+fn build_watch(a: &mut Ainb, seed: &str, still: usize, react_as: &str, react_on: &str) -> Res<usize> {
     let hit: usize = a.add_node(&Spec::query(DAMAGED, &format!("{seed} hit during hold")).out(1, "Bool"))?;
-    let tripped: usize = a.add_node(
-        &Spec::query(OR, &format!("{seed} swing or hit"))
-            .linked(1, "ValueA", swing, 0)
-            .linked(1, "ValueB", hit, 0)
-            .out(1, "Result"),
-    )?;
+    let tripped: usize = if react_on == "hit" {
+        hit
+    } else {
+        let swing: usize = a.add_node(
+            &Spec::query(TRIGGER, &format!("{seed} player swings"))
+                .idle(0, "TargetSlot", MAIN_SLOT.to_le_bytes().to_vec())
+                .out(1, "Bool"),
+        )?;
+        a.add_node(
+            &Spec::query(OR, &format!("{seed} swing or hit"))
+                .linked(1, "ValueA", swing, 0)
+                .linked(1, "ValueB", hit, 0)
+                .out(1, "Result"),
+        )?
+    };
     let until: usize = a.add_node(
         &Spec::node(UNTIL, &format!("{seed} hold until swing"))
             .prop(0, "FalseResult", 0i32.to_le_bytes().to_vec())
@@ -197,20 +219,21 @@ fn build_hold(
     at: i32,
     hold: i32,
     mode: &str,
-    react: Option<(&str, i32)>,
+    slow_rate: f32,
+    react: Option<(&str, i32, &str)>,
 ) -> Res<usize> {
     let wind: usize = a.add_node(&counter(&format!("{seed} wind"), at as f32))?;
     let timer: usize = a.add_node(&counter(&format!("{seed} hold timer"), hold as f32))?;
-    let mut pose: usize = build_pose(a, seed, mode, at, hold)?;
-    if let Some((react_as, _)) = react {
-        pose = build_watch(a, seed, pose, react_as)?;
+    let mut pose: usize = build_pose(a, seed, mode, at, hold, slow_rate)?;
+    if let Some((react_as, _, react_on)) = react {
+        pose = build_watch(a, seed, pose, react_as, react_on)?;
     }
     let hold_par: usize = a.add_node(&timed(&format!("{seed} hold"), &[timer, pose]))?;
     let after: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} after")))?;
     let side: usize = a.add_node(&run_of(&format!("{seed} timing"), &[wind, hold_par, after], false))?;
     let attack: usize = a.add_node(&timed(&format!("{seed} attack"), &[base_root, side]))?;
     match react {
-        Some((react_as, react_frames)) => build_latch(a, seed, react_as, react_frames, attack),
+        Some((react_as, react_frames, _)) => build_latch(a, seed, react_as, react_frames, attack),
         None => Ok(attack),
     }
 }
@@ -294,7 +317,7 @@ fn set_container_variation(c: &mut Nd, verb_hash: u32, variation: &str) {
     }
 }
 
-fn patch_selector(y: &mut By, verb_hash: u32, specs: &[(String, i32, f32)], chance: i32) -> bool {
+fn patch_selector(y: &mut By, verb_hash: u32, specs: &[(String, i32, f32)], chance: i32, cond: Option<&Nd>) -> bool {
     let Some(Nd::Arr(arr)) = y.root.get_mut("ActionVerbContainers") else {
         return false;
     };
@@ -311,6 +334,23 @@ fn patch_selector(y: &mut By, verb_hash: u32, specs: &[(String, i32, f32)], chan
             continue;
         }
         let orig: Nd = c.clone();
+        if let Some(pick_cond) = cond {
+            for (var, _, share) in specs {
+                let mut dup: Nd = orig.clone();
+                set_container_variation(&mut dup, verb_hash, var);
+                let factor: f32 = take * *share;
+                scale_f32_field(&mut dup, "RandomWeight", factor);
+                dup.set("AddWeightOnNotPicked", Nd::F32(0.0));
+                match dup.get_mut("PickConditions") {
+                    Some(Nd::Arr(pcs)) => pcs.push(pick_cond.clone()),
+                    _ => {
+                        dup.set("PickConditions", Nd::Arr(vec![pick_cond.clone()]));
+                    }
+                }
+                added.push(dup);
+            }
+            continue;
+        }
         if chance == 100 {
             let (first_var, _, first_share): &(String, i32, f32) = &specs[0];
             set_container_variation(c, verb_hash, first_var);
@@ -388,6 +428,7 @@ fn apply_selectors(
     verb_hash: u32,
     specs: &[(String, i32, f32)],
     chance: i32,
+    cond: Option<&Nd>,
 ) -> Result<bool, Fail> {
     let mut patched: BM<String, String> = BM::new();
     let mut matched_any: bool = false;
@@ -419,7 +460,7 @@ fn apply_selectors(
             }
             let avcs_new: String = st.ensure_byml(es, &avcs_path, n.new(&avcs_path))?;
             if let Some((_, y)) = st.bymls.get_mut(&avcs_path) {
-                patch_selector(y, verb_hash, specs, chance);
+                patch_selector(y, verb_hash, specs, chance, cond);
             }
             patched.insert(avcs_path.clone(), avcs_new);
             asc_hits.push(avcs_path);
@@ -495,12 +536,14 @@ pub(super) fn patch_dispatch(
     variation: &str,
     specs: &[(String, i32, f32)],
     chance: i32,
+    cond: Option<&Nd>,
 ) -> Result<bool, Fail> {
     let verb: Option<i32> = verb_id(command);
     let verb_hash: u32 = murmur3_32(command.as_bytes(), 0);
-    let matched_sel: bool = apply_selectors(es, n, st, verb_hash, specs, chance)?;
+    let matched_sel: bool = apply_selectors(es, n, st, verb_hash, specs, chance, cond)?;
     let mut matched_seq: bool = false;
-    if let Some(verb_num) = verb
+    if cond.is_none()
+        && let Some(verb_num) = verb
         && let Ok(seq_path) = resolve_graph(es, n, &Graph::Fight("LandBattle".to_string()))
     {
         let seq_invokes: Vec<usize> = match st.ainbs.get(&seq_path) {
@@ -570,10 +613,12 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, valu
     let hold: i32 = param_s32(&CARD, values, "hold", at_idx)?;
     let hold_long: i32 = param_s32(&CARD, values, "hold_long", at_idx)?;
     let mode: String = param_str(&CARD, values, "mode", at_idx)?;
+    let slow_rate: f32 = param_f32(&CARD, values, "slow_rate", at_idx)?;
     let react_as: String = param_str(&CARD, values, "react_as", at_idx)?;
     let react_frames: i32 = param_s32(&CARD, values, "react_frames", at_idx)?;
-    if !(0..=100).contains(&chance) || !(1..=60).contains(&wind_at) || !(1..=60).contains(&hold) {
-        return Err(refuse("Use 0 to 100 percent, 1 to 60 wind-up frames and 1 to 60 hold frames".into()).into());
+    let react_on: String = param_str(&CARD, values, "react_on", at_idx)?;
+    if !(0..=100).contains(&chance) || !(1..=MAX_WIND_AT).contains(&wind_at) || !(1..=60).contains(&hold) {
+        return Err(refuse("Use 0 to 100 percent, 1 to 120 wind-up frames and 1 to 60 hold frames".into()).into());
     }
     if !(0..=90).contains(&hold_long) {
         return Err(refuse("Use 0 to disable or 1 to 90 long hold frames".into()).into());
@@ -587,8 +632,17 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, valu
     if !react_as.is_empty() && (react_as.len() > 64 || !react_as.bytes().all(|b| b.is_ascii_graphic())) {
         return Err(refuse(format!("Invalid counter AS command {react_as:?}")).into());
     }
-    if mode != "sway" && mode != "freeze" {
-        return Err(refuse(format!("Unknown feint mode {mode}; use sway or freeze")).into());
+    if react_on != "swing_or_hit" && react_on != "hit" {
+        return Err(refuse(format!("Unknown react_on {react_on}: use swing_or_hit or hit")).into());
+    }
+    if mode != "sway" && mode != "freeze" && mode != "slow" {
+        return Err(refuse(format!("Unknown feint mode {mode}: use sway, freeze, or slow")).into());
+    }
+    if !(MIN_SLOW_RATE..=MAX_SLOW_RATE).contains(&slow_rate) {
+        return Err(refuse("Use 0.1 to 0.9 for slow_rate".into()).into());
+    }
+    if mode == "slow" && (hold < MIN_SLOW_HOLD || (hold_long > 0 && hold_long < MIN_SLOW_HOLD)) {
+        return Err(refuse("Slow mode requires hold length of at least 12 frames".into()).into());
     }
     if !valid_command_name(&variation) || variation.contains(':') {
         return Err(refuse(format!("Invalid feint variation name {variation:?}")).into());
@@ -607,10 +661,10 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, valu
             return Err(refuse(format!("Feint command name {full_cmd:?} must be 1 to 32 printable ASCII chars")).into());
         }
     }
-    let react: Option<(&str, i32)> = if react_as.is_empty() {
+    let react: Option<(&str, i32, &str)> = if react_as.is_empty() {
         None
     } else {
-        Some((react_as.as_str(), react_frames))
+        Some((react_as.as_str(), react_frames, react_on.as_str()))
     };
 
     let action_path: String = resolve_graph(es, n, &Graph::ActionRoot)?;
@@ -627,13 +681,13 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, valu
                 return Err(refuse(format!("{full_cmd} already exists in ActionRoot")).into());
             }
             let seed: String = format!("{} feint {}", n.enemy, full_cmd);
-            let feint_root: usize = build_hold(a, &seed, base_root, wind_at, *hold_f, &mode, react)?;
+            let feint_root: usize = build_hold(a, &seed, base_root, wind_at, *hold_f, &mode, slow_rate, react)?;
             add_command(a, &full_cmd, feint_root, &format!("{seed} cmd"))?;
         }
     }
     st.repoint_ainb(es, n, &action_path, &action_dst, &mut BS::new())?;
 
-    if !patch_dispatch(es, n, st, &command, &variation, &specs, chance)? {
+    if !patch_dispatch(es, n, st, &command, &variation, &specs, chance, None)? {
         return Err(refuse(format!("LandBattle has no {command} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())
@@ -730,7 +784,7 @@ mod tests {
         ];
 
         let mut y30: By = mk(Nd::U32(h));
-        assert!(patch_selector(&mut y30, h, &single, 30));
+        assert!(patch_selector(&mut y30, h, &single, 30, None));
         let orig30: Vec<(f32, f32)> = find_selector_weights(&y30, h, "");
         let feint30: Vec<(f32, f32)> = find_selector_weights(&y30, h, "Feint");
         assert_eq!(orig30.len(), 1);
@@ -741,17 +795,17 @@ mod tests {
         assert!((feint30[0].1 - 0.15).abs() < 1e-5);
 
         let mut y100: By = mk(Nd::I32(h as i32));
-        assert!(patch_selector(&mut y100, h, &single, 100));
+        assert!(patch_selector(&mut y100, h, &single, 100, None));
         assert!(find_selector_weights(&y100, h, "").is_empty());
         assert_eq!(find_selector_weights(&y100, h, "Feint"), vec![(1.0, 0.5)]);
 
         let mut y0: By = mk(Nd::U32(h));
-        assert!(patch_selector(&mut y0, h, &single, 0));
+        assert!(patch_selector(&mut y0, h, &single, 0, None));
         assert_eq!(find_selector_weights(&y0, h, ""), vec![(1.0, 0.5)]);
         assert!(find_selector_weights(&y0, h, "Feint").is_empty());
 
         let mut yd30: By = mk(Nd::U32(h));
-        assert!(patch_selector(&mut yd30, h, &dual, 30));
+        assert!(patch_selector(&mut yd30, h, &dual, 30, None));
         let od30: Vec<(f32, f32)> = find_selector_weights(&yd30, h, "");
         let sd30: Vec<(f32, f32)> = find_selector_weights(&yd30, h, "FeintShort");
         let ld30: Vec<(f32, f32)> = find_selector_weights(&yd30, h, "FeintLong");
@@ -760,7 +814,7 @@ mod tests {
         assert!((ld30[0].0 - 0.15).abs() < 1e-5);
 
         let mut yd100: By = mk(Nd::U32(h));
-        assert!(patch_selector(&mut yd100, h, &dual, 100));
+        assert!(patch_selector(&mut yd100, h, &dual, 100, None));
         assert!(find_selector_weights(&yd100, h, "").is_empty());
         assert_eq!(find_selector_weights(&yd100, h, "FeintShort"), vec![(0.5, 0.25)]);
         assert_eq!(find_selector_weights(&yd100, h, "FeintLong"), vec![(0.5, 0.25)]);
@@ -865,8 +919,12 @@ mod tests {
         for bad in [
             vec![("chance", J::Int(101))],
             vec![("hold", J::Int(0))],
-            vec![("at", J::Int(61))],
+            vec![("at", J::Int(121))],
             vec![("mode", J::from("teleport"))],
+            vec![("mode", J::from("slow")), ("hold", J::Int(11))],
+            vec![("slow_rate", J::Num(0.05))],
+            vec![("slow_rate", J::Num(0.95))],
+            vec![("react_on", J::from("bogus"))],
             vec![("variation", J::from(long_var.as_str()))],
             vec![("variation", J::from("Bad\x7f"))],
             vec![("hold_long", J::Int(91))],
@@ -1030,5 +1088,136 @@ mod tests {
             crate::flow_extra::analyzed::worked(&mut rf, &romfs_out).unwrap();
         assert!(flow_res.is_none());
         let _ = std::fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn feat_slow_mode_emits_only_positive_rates_and_hit_only_react_omits_swing() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_IronKnuckle_White")).unwrap()).unwrap();
+        let r: Recipe = make_feint_recipe(
+            "Enemy_IronKnuckle_White",
+            "Enemy_IronKnuckle_White",
+            vec![
+                ("command", J::from("LargeAttack")),
+                ("variation", J::from("Feint")),
+                ("chance", J::Int(30)),
+                ("at", J::Int(20)),
+                ("hold", J::Int(36)),
+                ("hold_long", J::Int(0)),
+                ("mode", J::from("slow")),
+                ("slow_rate", J::Num(0.2)),
+                ("react_as", J::from("SmallDamageFront")),
+                ("react_frames", J::Int(45)),
+                ("react_on", J::from("hit")),
+            ],
+        );
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+        let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+        assert!(audit(&aa).is_empty(), "action audit: {:?}", audit(&aa));
+        assert!(aa.cmd_root("LargeAttack:Feint").is_some());
+        let rates: Vec<f32> = aa
+            .find_els(RATE)
+            .into_iter()
+            .filter_map(|i| {
+                let x: crate::ainb::Input = aa.input(2, aa.find_in(i, 2, "ASRate")?)?;
+                Some(f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
+            })
+            .collect();
+        assert_eq!(rates.len(), 3);
+        assert!(rates.iter().all(|&v| v > 0.0), "slow mode emitted non-positive rates: {rates:?}");
+        assert!(rates.iter().any(|&v| (v - 0.6).abs() < 1e-5));
+        assert!(rates.iter().any(|&v| (v - 0.2).abs() < 1e-5));
+        assert_eq!(aa.find_els(TRIGGER).len(), 0);
+        assert_eq!(aa.find_els(OR).len(), 0);
+        assert_eq!(aa.find_els(DAMAGED).len(), 1);
+    }
+
+    #[test]
+    fn bug_verb_118_maps_to_dodge_attack_and_armor_rage_uses_has_armor_only_on_rage_row() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_IronKnuckle_White")).unwrap()).unwrap();
+        let raw: String = std::fs::read_to_string(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors/Enemy_IronKnuckle_White.json"),
+        )
+        .unwrap();
+        let parsed: Recipe = crate::fight::recipe::parse(&raw).unwrap();
+        let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+        let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+        assert!(audit(&aa).is_empty(), "action audit: {:?}", audit(&aa));
+        for cmd in [
+            "BasicAttack:FeintShort",
+            "BasicAttack:FeintLong",
+            "LargeAttack:Feint",
+            "LargeAttack:Double",
+            "LargeAttack:Buried",
+            "DodgeAttack:Cleave",
+            "BasicAttack:Rage",
+        ] {
+            assert!(aa.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
+        }
+        let seq_path: &String = ap
+            .own
+            .iter()
+            .find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb"))
+            .unwrap();
+        let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
+        assert!(audit(&sa).is_empty(), "seq audit: {:?}", audit(&sa));
+        let mut cleave_118: usize = 0;
+        for i in sa.find_els(INVOKE) {
+            let v: Option<i32> = sa.in_s32(i, "ActionVerb");
+            let var: &str = sa.in_str(i, "ActionVerbVariation").unwrap_or("");
+            if v == Some(118) {
+                let full: String = if var.is_empty() {
+                    "DodgeAttack".to_string()
+                } else {
+                    format!("DodgeAttack:{var}")
+                };
+                assert!(aa.cmd_root(&full).is_some(), "118 invoke names missing command {full}");
+                if var == "Cleave" {
+                    cleave_118 += 1;
+                }
+            }
+            if v == Some(112) {
+                assert_ne!(var, "Rage", "conditional Rage must not patch 112 graph invokes");
+            }
+        }
+        assert_eq!(cleave_118, 1);
+
+        let basic_hash: u32 = murmur3_32(b"BasicAttack", 0);
+        let avcs_entries: Vec<&Entry> = ap
+            .entries
+            .iter()
+            .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
+            .collect();
+        assert_eq!(avcs_entries.len(), 2);
+        for avcs_e in avcs_entries {
+            let avcs_by: By = By::parse(&avcs_e.data).unwrap();
+            let orig_w: Vec<(f32, f32)> = find_selector_weights(&avcs_by, basic_hash, "");
+            let rage_w: Vec<(f32, f32)> = find_selector_weights(&avcs_by, basic_hash, "Rage");
+            assert_eq!(orig_w.len(), 1);
+            assert_eq!(rage_w.len(), 1);
+            assert!((orig_w[0].0 - 0.7).abs() < 1e-5);
+            assert!((rage_w[0].0 - 0.7).abs() < 1e-5);
+            assert_eq!(rage_w[0].1, 0.0);
+            let arr: &[Nd] = avcs_by.root.get("ActionVerbContainers").and_then(Nd::as_arr).unwrap();
+            for c in arr {
+                let is_rage: bool = c.get("ActionList").and_then(Nd::as_arr).is_some_and(|list| {
+                    list.iter()
+                        .any(|item| item.get("ActionVerbVariation").and_then(Nd::as_str) == Some("Rage"))
+                });
+                let has_armor_cond: bool = c.get("PickConditions").and_then(Nd::as_arr).is_some_and(|pcs| {
+                    pcs.iter().any(|pc| {
+                        pc.get("$type").and_then(Nd::as_str) == Some("game__bsa__ActionVerbPickConditionBBBool")
+                            && pc.get("BBName").and_then(Nd::as_str) == Some("HasArmor")
+                            && matches!(pc.get("BBCondition"), Some(Nd::Bool(false)))
+                            && matches!(pc.get("DefineNameHash"), Some(Nd::U32(2_007_522_863)))
+                    })
+                });
+                assert_eq!(has_armor_cond, is_rage, "HasArmor condition mismatch in {}", avcs_e.name);
+            }
+        }
     }
 }

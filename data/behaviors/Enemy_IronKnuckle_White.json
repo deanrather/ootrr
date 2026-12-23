@@ -27,7 +27,8 @@
         "hold_long": 44,
         "mode": "sway",
         "react_as": "SmallDamageFront",
-        "react_frames": 30
+        "react_frames": 45,
+        "react_on": "hit"
       }
     },
     {
@@ -38,12 +39,14 @@
         "command": "LargeAttack",
         "variation": "Feint",
         "chance": 30,
-        "at": 17,
-        "hold": 28,
+        "at": 20,
+        "hold": 36,
         "hold_long": 0,
-        "mode": "freeze",
+        "mode": "slow",
+        "slow_rate": 0.2,
         "react_as": "SmallDamageFront",
-        "react_frames": 30
+        "react_frames": 45,
+        "react_on": "hit"
       }
     },
     {
@@ -56,7 +59,59 @@
         "chance": 43,
         "steps": ["LargeAttack", "LargeAttack"],
         "gap": 0,
-        "recovery": 36
+        "recovery": 36,
+        "rush_from": 60,
+        "rush_rate": 1.6,
+        "cut": 98,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "buried_axe",
+      "card": "feint",
+      "values": {
+        "command": "LargeAttack",
+        "variation": "Buried",
+        "chance": 30,
+        "at": 88,
+        "hold": 40,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.45
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "executioner_turn",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "DodgeAttack",
+        "variation": "Cleave",
+        "chance": 50,
+        "steps": ["DodgeAttack", "LargeAttack"],
+        "gap": 0,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "armor_rage",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Rage",
+        "chance": 100,
+        "steps": ["BasicAttack", "LargeAttack"],
+        "gap": 0,
+        "recovery": 60,
+        "rush_from": 115,
+        "rush_rate": 1.6,
+        "cut": 155,
+        "recover_as": "Wait",
+        "require_bool": "HasArmor",
+        "require_value": false
       }
     }
   ]
