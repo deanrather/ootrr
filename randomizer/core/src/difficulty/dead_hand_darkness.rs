@@ -69,9 +69,10 @@ pub fn is_darkness_target(gyaml: &str) -> bool {
 }
 
 fn map_name_of_banc(path: &str) -> Option<&str> {
-    let rest: &str = path.strip_prefix("Banc/")?;
-    rest.strip_suffix("_Dynamic.bcett.byml.zs")
-        .or_else(|| rest.strip_suffix("_Static.bcett.byml.zs"))
+    let fname: &str = path.strip_prefix("Banc/")?.rsplit('/').next()?;
+    fname
+        .strip_suffix("_Dynamic.bcett.byml.zs")
+        .or_else(|| fname.strip_suffix("_Static.bcett.byml.zs"))
 }
 
 fn node_f32(n: &Node) -> Option<f32> {
@@ -537,6 +538,8 @@ mod tests {
 
     #[test]
     fn feat_dead_hand_darkness_targets_only_mobs_and_solos() {
+        assert_eq!(map_name_of_banc("Banc/HyruleField/HyruleField_Child_Dynamic.bcett.byml.zs"), Some("HyruleField_Child"));
+        assert_eq!(map_name_of_banc("Banc/DekuTree/DekuTree_Static.bcett.byml.zs"), Some("DekuTree"));
         assert!(is_darkness_target("Enemy_C_DeadHandMob"));
         assert!(is_darkness_target("Enemy_C_DeadHandSolo"));
         assert!(is_darkness_target("Enemy_C_L_DeadHandMob"));
