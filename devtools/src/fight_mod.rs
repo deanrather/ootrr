@@ -172,7 +172,7 @@ pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
     let have = |p: &str| -> Option<Vec<u8>> { fs::read(romfs(m, p)).ok() };
     let mut tables: pk::Tables = pk::Tables::load(&mut rf, &have)?;
     let now: i32 = rw::own_heap(&tables.info, &b.enemy).map_err(|_| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
-    let want: i32 = heap(rw::own_heap(&tables.info, &b.base)?, b.base_len, b.raw.len() + PACK_ROOM)?;
+    let want: i32 = heap(rw::own_heap(&tables.info, &b.base)?, b.base_len, b.raw.len() + PACK_ROOM)?.saturating_add(b.made.heap_extra);
     let mut tables_dirty: bool = false;
     if now < want {
         let row: &mut Nd = tables.info.root.as_arr_mut().and_then(|v| v.iter_mut().find(|x| rw::id(x) == Some(b.enemy.as_str()))).ok_or_else(|| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
@@ -279,19 +279,9 @@ pub fn start(dir: &P, game: Option<&P>, data: Option<&P>) -> Res<PB> {
     Ok(m)
 }
 
-pub fn trial(game: &P, mut r: Rp) -> Res<Rp> {
-    let mut rf: Rf = Rf::open(game)?;
-    let base: Vec<En> = sr::parse(&rf.read_zs(&pk::pack_of(&r.base))?)?;
-    if ap::behaviors::can_feint(&base, &r) {
-        r.changes.push(rc::Change::Behavior { id: "shared_feint".into(), card: "feint".into(), values: Vec::new() });
-    }
-    Ok(r)
-}
-
 pub fn answer(m: &P, game: &P, saved: &Json, open: &dyn Fn() -> Option<bool>) -> (Json, bool) {
     let recipe: Res<Rp> = saved.get("recipe").and_then(|j| rc::parse(&j.to_string()).ok()).ok_or_else(|| E::Msg("the saved answer holds no recipe".to_string()));
     let got: Res<(Room, bool)> = recipe.and_then(|r| {
-        let r: Rp = if saved.get("enhanced") == Some(&Json::Bool(true)) { trial(game, r)? } else { r };
         let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
         match put(m, game, &r) {
             Err(E::Msg(e)) if e == NO_ROOM => match open() {
@@ -412,20 +402,24 @@ pub(crate) mod tests {
     fn feat_trying_inherited_feints_leaves_the_normal_fight_intact() {
         let Some(g) = crate::fight::tests::game() else { return };
         let m: PB = fixture("trial-feint", &g);
-        let recipe: Json = ootrr_core::json::parse(include_str!("../../data/behaviors/Enemy_C_KnuckleWhite.json")).unwrap();
+        let recipe: Json = ootrr_core::json::parse(include_str!("../../data/behaviors/Enemy_IronKnuckle_White.json")).unwrap();
         let r: Rp = rc::parse(&recipe.to_string()).unwrap();
+        let enhanced_r: Rp = crate::fight::resolve_enhanced(None, &r, &[]).unwrap();
+        let enhanced_json: Json = ootrr_core::json::parse(&rc::write(&enhanced_r)).unwrap();
         reserve(&m, &g, &r).unwrap();
         let p: PB = romfs(&m, &pk::pack_of(&r.enemy));
         let normal: Vec<u8> = fs::read(&p).unwrap();
-        for enhanced in [true, false] {
-            let response: Json = Json::obj().with("recipe", recipe.clone()).with("enhanced", Json::Bool(enhanced));
+        for (enhanced, rec) in [(true, enhanced_json), (false, recipe)] {
+            let response: Json = Json::obj().with("recipe", rec).with("enhanced", Json::Bool(enhanced));
             let (result, swapped): (Json, bool) = answer(&m, &g, &response, &|| Some(false));
             assert!(swapped, "{result}");
             let bytes: Vec<u8> = fs::read(&p).unwrap();
             assert_eq!(bytes == normal, !enhanced);
             let mut rf: Rf = Rf::open(&g).unwrap();
             let es: Vec<En> = sr::parse(&rf.zs.decompress(&bytes).unwrap()).unwrap();
-            assert_eq!(es.iter().filter(|e| e.name.contains("KnuckleWhite.action.") && e.name.ends_with("Attack.module.ainb")).count(), if enhanced { 2 } else { 0 });
+            let action: Option<&En> = es.iter().find(|e| e.name.contains("_Ootrr") && e.name.ends_with(".action.root.ainb"));
+            let has_feint: bool = action.is_some_and(|e| ootrr_core::ainb::Ainb::parse(&e.data).ok().is_some_and(|a| a.cmd_root("BasicAttack:Feint").is_some()));
+            assert_eq!(has_feint, enhanced);
         }
         let _ = fs::remove_dir_all(&m);
     }

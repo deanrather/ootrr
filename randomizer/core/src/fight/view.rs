@@ -570,17 +570,24 @@ fn shown_path_for(g: &overview::GraphEntry, own: &[String], base: &str, enemy: &
     {
         return p.clone();
     }
+    let in_place: bool = enemy == base;
+    let tag: String = if in_place { format!("{enemy}{}", crate::fight::apply::IN_PLACE_SUFFIX) } else { enemy.to_string() };
     let pref: String = format!("AI/{base}");
     if let Some(rest) = g.path.strip_prefix(&pref) {
-        let cand: String = format!("AI/{enemy}{rest}");
+        let cand: String = format!("AI/{tag}{rest}");
         if own.contains(&cand) {
             return cand;
         }
     }
     if let Some(fname) = g.path.strip_prefix("AI/") {
-        let tail: &str = enemy.strip_prefix("Enemy_C_").unwrap_or(enemy);
         if let Some((head, rest)) = fname.split_once('.') {
-            let cand: String = format!("AI/{head}C_{tail}.{rest}");
+            let cand: String = if in_place {
+                let tail: &str = enemy.strip_prefix("Enemy_").unwrap_or(enemy);
+                format!("AI/{head}_{tail}{}.{rest}", crate::fight::apply::IN_PLACE_SUFFIX)
+            } else {
+                let tail: &str = enemy.strip_prefix("Enemy_C_").unwrap_or(enemy);
+                format!("AI/{head}C_{tail}.{rest}")
+            };
             if own.contains(&cand) {
                 return cand;
             }

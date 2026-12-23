@@ -20,6 +20,7 @@ function ftNum(v) {
   if (typeof v === "boolean") return v ? "yes" : "no";
   if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100);
   if (v === null || v === undefined) return "";
+  if (Array.isArray(v)) return v.join(", ");
   return String(v);
 }
 
@@ -535,7 +536,9 @@ function ftFilteredEnemies() {
 function ftFillEnemySelect(sel) {
   sel.replaceChildren();
   for (const x of ftFilteredEnemies()) {
-    const o = ftEl("option", "", x.name || x.enemy);
+    const inPlace = x.in_place || (x.enemy && x.enemy === x.base);
+    const label = (x.name || x.enemy) + (inPlace ? " (in-place)" : "");
+    const o = ftEl("option", "", label);
     o.value = x.enemy;
     sel.append(o);
   }
@@ -576,6 +579,7 @@ function ftEnemySubtitle() {
   const parts = [];
   if (FT.enemy && FT.enemy !== ftEnemyDisplayName()) parts.push(FT.enemy);
   if (rec && rec.base && rec.base !== FT.enemy) parts.push("base: " + rec.base);
+  else if ((rec && rec.base === FT.enemy) || (FT.recipe && FT.recipe.enemy === FT.recipe.base)) parts.push("in-place vanilla");
   return parts.join(" · ");
 }
 
@@ -1300,7 +1304,7 @@ function ftNode(n) {
   return [n.class, n.guid].filter(Boolean).join(" ");
 }
 
-function ftInput(v, choices, done) {
+function ftInput(v, choices, done, type) {
   let el;
   if (choices && choices.length) {
     el = ftEl("select", "ft-input");
@@ -1310,6 +1314,18 @@ function ftInput(v, choices, done) {
     return el;
   }
   el = ftEl("input", "ft-input");
+  if (type === "str_list" || Array.isArray(v)) {
+    el.type = "text";
+    el.className = "ft-input ft-input-list";
+    el.placeholder = "BasicAttack, LargeAttack";
+    el.value = Array.isArray(v) ? v.join(", ") : String(v || "");
+    el.addEventListener("keydown", e => { if (e.key === "Enter" && el.blur) el.blur(); });
+    el.addEventListener("change", () => {
+      const items = String(el.value).split(",").map(s => s.trim()).filter(Boolean);
+      done(items);
+    });
+    return el;
+  }
   if (typeof v === "boolean") {
     el.type = "checkbox";
     el.checked = v;
@@ -1537,12 +1553,12 @@ function ftRenderBehaviorCards(s, o) {
     box.append(head);
     if (delta) ftEditControls(box, delta);
     if (FT.paused && !paused && delta?.op !== "behavior") {
-      box.append(ftButton("Disable", "Suppress this card in Enhanced only", false, () => ftRemoveBehavior(b.id)));
+      box.append(ftButton("Disable", "Suppress this card in Enhanced only", false, () => ftRemoveBehavior(b.id, b.card)));
     }
     if (b.summary) box.append(ftEl("div", "ft-why", b.summary));
     for (const p of b.params || []) {
       const edit = !!FT.recipe && !paused;
-      const val = edit ? ftInput(p.value, p.choices || null, x => ftSetBehaviorParam(b, p, x)) : ftNum(p.value);
+      const val = edit ? ftInput(p.value, p.choices || null, x => ftSetBehaviorParam(b, p, x), p.type) : ftNum(p.value);
       const tags = p.not_tried ? [ftUntried()] : [];
       box.append(ftRow((p.name || p.key) + (p.unit ? " (" + p.unit + ")" : ""), val, tags));
       if (!paused && delta?.op === "override" && Object.hasOwn(delta.values, p.key)) {
@@ -1921,13 +1937,13 @@ function ftResetBehavior(id, key) {
   });
 }
 
-function ftRemoveBehavior(id) {
+function ftRemoveBehavior(id, fallbackCard) {
   if (!FT.recipe) return Promise.resolve();
   return ftEdit(s => {
     if (FT.paused) {
       const base = s.recipe.changes.find(x => x.op === "behavior" && x.id === id);
       s.recipe.enhanced = (s.recipe.enhanced || []).filter(x => x.id !== id);
-      s.recipe.enhanced.push({ op: "disable", id, card: base.card });
+      s.recipe.enhanced.push({ op: "disable", id, card: base ? base.card : fallbackCard });
       return s;
     }
     s.recipe.changes = s.recipe.changes.filter(x => !(x.op === "behavior" && x.id === id));
@@ -1944,7 +1960,23 @@ function ftSetBehaviorParam(b, p, val) {
       ch = { op: FT.paused ? "override" : "behavior", id: b.id, card: b.card, values: FT.paused ? {} : ftCopy(b.values || {}) };
       edits.push(ch);
     }
-    ch.values = Object.assign({}, ch.values || {}, { [p.key]: val });
+    const next = Object.assign({}, ch.values || {}, { [p.key]: val });
+    if (b.card === "attack_chain") {
+      const curSteps = next.steps !== undefined ? next.steps : (b.values && b.values.steps);
+      const curTrigger = next.trigger !== undefined ? next.trigger : (b.values && b.values.trigger);
+      if (p.key === "trigger") {
+        const t = String(val || "").trim();
+        next.trigger = t;
+        if (t && (!Array.isArray(curSteps) || !curSteps.length)) next.steps = [t];
+        else if (!t) next.steps = [];
+      } else if (p.key === "steps") {
+        const list = Array.isArray(val) ? val : [];
+        next.steps = list;
+        if (list.length && !String(curTrigger || "").trim()) next.trigger = list[0];
+        else if (!list.length) next.trigger = "";
+      }
+    }
+    ch.values = next;
     return s;
   });
 }
@@ -2114,6 +2146,7 @@ function ftLocal(f) {
 function ftNeedsV2(recipe) {
   if (!recipe) return false;
   if (recipe.enhanced?.length) return true;
+  if (recipe.enemy && recipe.enemy === recipe.base) return true;
   if (typeof recipe.base === "string" && recipe.base.startsWith("Obj_")) return true;
   for (const ch of recipe.changes || []) {
     if (ch.op === "blackboard" || ch.op === "action_root" || ch.op === "behavior") return true;

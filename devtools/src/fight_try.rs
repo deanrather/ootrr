@@ -17,13 +17,14 @@ pub struct Selection {
 }
 
 impl Selection {
-    fn read(&self, game: &P) -> Result<ootrr_core::fight::recipe::Recipe, String> {
+    fn read(&self) -> Result<ootrr_core::fight::recipe::Recipe, String> {
         let r: ootrr_core::fight::recipe::Recipe = crate::fight_mod::saved(&self.file).map_err(|e| e.to_string())?;
         match &self.paused {
             None => Ok(r),
             Some(ids) => {
-                let selected: ootrr_core::fight::recipe::Recipe = r.effective(&ids.iter().map(String::as_str).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
-                crate::fight_mod::trial(game, selected).map_err(|e| e.to_string())
+                let data: Option<&P> = self.file.parent().and_then(P::parent);
+                let paused: Vec<&str> = ids.iter().map(String::as_str).collect();
+                crate::fight::resolve_enhanced(data, &r, &paused).map_err(|e| e.to_string())
             }
         }
     }
@@ -690,12 +691,12 @@ impl Host for Real {
 
     fn reserve(&self, game: &P, saved: &Selection) -> Result<(), String> {
         let _g: MG<'static, ()> = crate::data_lock::hold();
-        crate::fight_mod::reserve(&self.m, game, &saved.read(game)?).map(|_| ()).map_err(|e| e.to_string())
+        crate::fight_mod::reserve(&self.m, game, &saved.read()?).map(|_| ()).map_err(|e| e.to_string())
     }
 
     fn put(&self, game: &P, saved: &Selection) -> Result<bool, String> {
         let _g: MG<'static, ()> = crate::data_lock::hold();
-        crate::fight_mod::put(&self.m, game, &saved.read(game)?).map(|x| x.1).map_err(|e| e.to_string())
+        crate::fight_mod::put(&self.m, game, &saved.read()?).map(|x| x.1).map_err(|e| e.to_string())
     }
 
     fn now(&self) -> Dur {
