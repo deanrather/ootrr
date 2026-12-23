@@ -483,7 +483,7 @@ async function openMap(name, view, keep) {
     while (seq === S.seq && todo.length) {
       const ids = todo.splice(0, batch).map(t => t.id);
       let got;
-      try { got = unpackTiles(await get(`/api/tiles?map=${encodeURIComponent(name)}&ids=${encodeURIComponent(ids.join(","))}`, "buffer")); }
+      try { got = await fetchTiles(name, ids, () => seq === S.seq); }
       catch (e) { got = ids.map(id => ({ id, why: e.message })); }
       if (seq !== S.seq) return;
       for (const g of got) {
