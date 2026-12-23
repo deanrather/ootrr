@@ -15,6 +15,12 @@
   ],
   "enhanced": [
     {
+      "op": "data",
+      "file": "IronKnuckleParam",
+      "path": "BackAttackAngle",
+      "to": 90.0
+    },
+    {
       "op": "behavior",
       "id": "feint",
       "card": "feint",
@@ -22,10 +28,11 @@
         "command": "BasicAttack",
         "variation": "Feint",
         "chance": 30,
-        "at": 8,
-        "hold": 36,
-        "hold_long": 60,
-        "mode": "sway",
+        "at": 12,
+        "hold": 40,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.1,
         "react_as": "SmallDamageFront",
         "react_frames": 45,
         "react_on": "hit"
@@ -44,6 +51,8 @@
         "hold_long": 0,
         "mode": "slow",
         "slow_rate": 0.15,
+        "close_within": 2.2,
+        "close_weight": 1.0,
         "react_as": "SmallDamageFront",
         "react_frames": 45,
         "react_on": "hit"
@@ -78,9 +87,11 @@
         "steps": ["LargeAttack", "LargeAttack"],
         "gap": 0,
         "recovery": 36,
-        "rush_from": 55,
-        "rush_rate": 2.5,
-        "cut": 78,
+        "rush_from": 57,
+        "rush_rate": 3.5,
+        "cut": 76,
+        "lead_rate": 2.0,
+        "lead_frames": 18,
         "recover_as": "Wait"
       }
     },
@@ -92,11 +103,10 @@
         "command": "LargeAttack",
         "variation": "Buried",
         "chance": 35,
-        "at": 75,
-        "hold": 75,
+        "at": 92,
+        "hold": 52,
         "hold_long": 0,
-        "mode": "slow",
-        "slow_rate": 0.15
+        "mode": "tug"
       }
     },
     {
@@ -119,15 +129,12 @@
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
-        "variation": "Rage",
-        "chance": 100,
-        "weight_mult": 3.0,
         "steps": ["BasicAttack", "LargeAttack"],
         "gap": 0,
         "recovery": 60,
         "rush_from": 115,
-        "rush_rate": 1.6,
-        "cut": 155,
+        "rush_rate": 2.5,
+        "cut": 144,
         "recover_as": "Wait",
         "require_bool": "HasArmor",
         "require_value": false
