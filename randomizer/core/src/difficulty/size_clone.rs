@@ -890,7 +890,14 @@ mod tests {
             if at.contains("_Atk_Bullet.") {
                 continue;
             }
-            let y: Byml = sh::flat_shape(es, &entry(es, &at).map_err(s)?.data).map_err(s)?;
+            let mut y: Byml = sh::flat_shape(es, &entry(es, &at).map_err(s)?.data).map_err(s)?;
+            if let Some(Node::Arr(spheres)) = y.root.get_mut("Sphere") {
+                for sp in spheres.iter_mut() {
+                    if sp.get("Radius").is_none() {
+                        sp.set("Radius", Node::F32(1.0));
+                    }
+                }
+            }
             let mut v: Vec<f64> = Vec::new();
             lens(&y.root, false, &mut v);
             out.push(v);
