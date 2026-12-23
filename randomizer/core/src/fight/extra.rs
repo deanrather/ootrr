@@ -308,25 +308,57 @@ impl LoadedExtra {
         GroupedOverlays { in_place, clones }
     }
 
-    pub fn layers(&self, enhanced: bool) -> Layers {
+    pub fn build_layers(
+        &self,
+        enhanced: bool,
+        strict: bool,
+        skipped: &mut Vec<SkippedEntry>,
+        warnings: &mut Vec<String>,
+    ) -> Res<Layers> {
         let g: GroupedOverlays = self.group_overlays();
         let mut bases: BM<String, Recipe> = Layers::enhanced(enhanced).bases;
-        for (k, (_, r)) in g.in_place {
-            if let Some(prev) = bases.get(&k)
-                && let Ok(comb) = merge_recipe(prev, &r)
-            {
-                bases.insert(k, comb);
-            } else {
-                bases.insert(k, r);
+        for (k, (files, r)) in g.in_place {
+            let label: String = files.join(", ");
+            let cand: Result<Recipe, Refusal> = match bases.get(&k) {
+                Some(prev) => merge_recipe(prev, &r),
+                None => Ok(r),
+            };
+            match cand.and_then(|c| c.resolve_layers(None, enhanced, true, &[]).map(|_| c)) {
+                Ok(comb) => {
+                    bases.insert(k, comb);
+                }
+                Err(e) => {
+                    record_skip(strict, skipped, warnings, &label, &k, e.to_string())?;
+                }
             }
         }
-        let overlays: BM<String, Recipe> = g.clones.into_iter().map(|(k, (_, r))| (k, r)).collect();
-        Layers {
+        let mut overlays: BM<String, Recipe> = BM::new();
+        for (k, (files, r)) in g.clones {
+            let label: String = files.join(", ");
+            let base: Option<&Recipe> = bases.get(&r.base);
+            match r.resolve_layers(base, enhanced, true, &[]) {
+                Ok(_) => {
+                    overlays.insert(k, r);
+                }
+                Err(e) => {
+                    record_skip(strict, skipped, warnings, &label, &k, e.to_string())?;
+                }
+            }
+        }
+        Ok(Layers {
             enhanced,
             multiplayer: true,
             bases,
             overlays,
-        }
+            cards: Some(self.cards.clone()),
+        })
+    }
+
+    pub fn layers(&self, enhanced: bool) -> Layers {
+        let mut skipped: Vec<SkippedEntry> = Vec::new();
+        let mut warnings: Vec<String> = Vec::new();
+        self.build_layers(enhanced, false, &mut skipped, &mut warnings)
+            .unwrap_or_else(|_| Layers::enhanced(enhanced))
     }
 }
 

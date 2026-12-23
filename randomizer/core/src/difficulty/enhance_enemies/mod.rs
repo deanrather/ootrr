@@ -1,13 +1,11 @@
-use std::collections::{BTreeMap as Map, BTreeSet as Set};
+use std::collections::BTreeMap as Map;
 
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
-use crate::difficulty::hook::{self, flag};
+use crate::difficulty::hook::flag;
 use crate::error::{Error, Res};
 use crate::murmur::murmur3_32;
-use crate::pickup_pack::rows;
-use crate::sarc::Entry;
 
 pub const SETTING: &str = "enemy_enhancements";
 pub const NUM: u16 = 166;
@@ -41,52 +39,6 @@ impl Opts {
 
 pub fn module_of(graph: &str) -> &str {
     graph.strip_prefix("AI/").and_then(|g| g.strip_suffix(".ainb")).unwrap_or(graph)
-}
-
-pub fn callers(es: &[Entry], graphs: &[&str]) -> Set<String> {
-    es.iter().filter(|e| e.name.ends_with(".ainb") && !graphs.contains(&e.name.as_str()) && graphs.iter().any(|g| hook::has(&e.data, module_of(g)))).map(|e| e.name.clone()).collect()
-}
-
-pub fn runs(es: &[Entry], graphs: &[&str], shared: &Set<String>) -> bool {
-    es.iter().any(|e| graphs.contains(&e.name.as_str())) || !callers(es, graphs).is_empty() || !hook::shared_of(es, shared).is_empty()
-}
-
-fn heap_of(row: &Node) -> Option<i32> {
-    match row.get(rows::HEAP)? {
-        Node::I32(v) => Some(*v),
-        Node::U32(v) => i32::try_from(*v).ok(),
-        _ => None,
-    }
-}
-
-pub fn grow_heaps(raw: &[u8], extras: &Map<String, i32>, label: &str) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    let list: &mut Vec<Node> = y.root.as_arr_mut().ok_or_else(|| Error::Msg(format!("{label}: the actor table is not a row list")))?;
-    let mut want: Vec<(String, i32)> = Vec::new();
-    for row in list.iter_mut() {
-        let Some(name) = rows::id(row).map(str::to_string) else {
-            continue;
-        };
-        let Some(&extra) = extras.get(&name).filter(|v| **v > 0) else {
-            continue;
-        };
-        let Some(old) = heap_of(row).filter(|v| *v > 0) else {
-            continue;
-        };
-        let new: i32 = old.checked_add(extra).ok_or_else(|| Error::Msg(format!("{label}: the heap size does not fit")))?;
-        let v: Node = match row.get(rows::HEAP) {
-            Some(Node::U32(_)) => Node::U32(new as u32),
-            _ => Node::I32(new),
-        };
-        row.set(rows::HEAP, v);
-        want.push((name, new));
-    }
-    let out: Vec<u8> = y.write()?;
-    let back: Byml = Byml::parse(&out)?;
-    if want.iter().any(|(name, new)| rows::find(&back, name).and_then(heap_of) != Some(*new)) {
-        return Err(Error::Msg(format!("{label}: the actor table does not read back")));
-    }
-    Ok(out)
 }
 
 pub fn add_linked_int(a: &mut Ainb, s: &Spec) -> Res<usize> {
@@ -133,16 +85,6 @@ pub fn chance_draw(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
     let l_seed: String = format!("{seed} le");
     let le: Spec = Spec::query(LE_S32, &l_seed).linked(0, "S32", roll, 0).linked(0, "S32Base", pct, 0).out(1, "Result");
     add_linked_int(a, &le)
-}
-
-pub fn chance_gate(a: &mut Ainb, seed: &str, name: &str, yes: usize, no: usize) -> Res<usize> {
-    let cond: usize = chance_draw(a, seed, name)?;
-    let g_seed: String = format!("{seed} gate");
-    let mut s: Spec = hook::switch(&g_seed, cond, yes, no);
-    for x in s.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
-        x.2 = flag(true);
-    }
-    a.add_node(&s)
 }
 
 pub fn ensure_int_flags(raw: &[u8], flags: &[(&str, i32)], label: &str) -> Res<Vec<u8>> {
@@ -195,7 +137,7 @@ pub fn collect_gamedata_flags(changes: &[crate::fight::recipe::Change]) -> Vec<(
                 .find(|(k, _)| k == "default")
                 .and_then(|(_, v)| v.as_i64())
                 .and_then(|n| i32::try_from(n).ok())
-                .unwrap_or(if name == FIGHT_PLAYER_COUNT_FLAG { FIGHT_PLAYER_COUNT_DEFAULT } else { 0 });
+                .unwrap_or(FIGHT_PLAYER_COUNT_DEFAULT);
             seen.entry(name).or_insert(default_val);
         }
     }
@@ -240,6 +182,56 @@ pub fn add_int_flags(raw: &[u8], flags: &[(&str, i32)], label: &str) -> Res<Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::difficulty::hook;
+    use crate::pickup_pack::rows;
+
+    fn heap_of(row: &Node) -> Option<i32> {
+        match row.get(rows::HEAP)? {
+            Node::I32(v) => Some(*v),
+            Node::U32(v) => i32::try_from(*v).ok(),
+            _ => None,
+        }
+    }
+
+    fn grow_heaps(raw: &[u8], extras: &Map<String, i32>, label: &str) -> Res<Vec<u8>> {
+        let mut y: Byml = Byml::parse(raw)?;
+        let list: &mut Vec<Node> = y.root.as_arr_mut().ok_or_else(|| Error::Msg(format!("{label}: the actor table is not a row list")))?;
+        let mut want: Vec<(String, i32)> = Vec::new();
+        for row in list.iter_mut() {
+            let Some(name) = rows::id(row).map(str::to_string) else {
+                continue;
+            };
+            let Some(&extra) = extras.get(&name).filter(|v| **v > 0) else {
+                continue;
+            };
+            let Some(old) = heap_of(row).filter(|v| *v > 0) else {
+                continue;
+            };
+            let new: i32 = old.checked_add(extra).ok_or_else(|| Error::Msg(format!("{label}: the heap size does not fit")))?;
+            let v: Node = match row.get(rows::HEAP) {
+                Some(Node::U32(_)) => Node::U32(new as u32),
+                _ => Node::I32(new),
+            };
+            row.set(rows::HEAP, v);
+            want.push((name, new));
+        }
+        let out: Vec<u8> = y.write()?;
+        let back: Byml = Byml::parse(&out)?;
+        if want.iter().any(|(name, new)| rows::find(&back, name).and_then(heap_of) != Some(*new)) {
+            return Err(Error::Msg(format!("{label}: the actor table does not read back")));
+        }
+        Ok(out)
+    }
+
+    fn chance_gate(a: &mut Ainb, seed: &str, name: &str, yes: usize, no: usize) -> Res<usize> {
+        let cond: usize = chance_draw(a, seed, name)?;
+        let g_seed: String = format!("{seed} gate");
+        let mut s: Spec = hook::switch(&g_seed, cond, yes, no);
+        for x in s.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
+            x.2 = flag(true);
+        }
+        a.add_node(&s)
+    }
 
     #[test]
     fn opts_defaults_off_and_emits_plain_note_when_enabled() {

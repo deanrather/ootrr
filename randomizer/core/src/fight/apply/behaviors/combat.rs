@@ -1260,14 +1260,20 @@ pub(super) fn apply_gamedata_int_gte(
         return Err(refuse("gamedata_int_gte: set when_true or when_false".into()).into());
     }
     let path: String = resolve_graph(base_pack, n, &Graph::ActionRoot)?;
-    let original: Ainb = Ainb::parse(&find_entry(base_pack, &path)?.data)?;
     let dst: String = st.ensure_ainb(base_pack, n, &path)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("gamedata_int_gte: ActionRoot missing"))?;
-    let lookup = |cmd: &str| original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)));
-    let base_root: usize = lookup(&command)?;
-    let yes_root: usize = if when_true.is_empty() { base_root } else { lookup(&when_true)? };
-    let no_root: usize = if when_false.is_empty() { base_root } else { lookup(&when_false)? };
-    let seed: String = format!("gd_gte:{}:{flag_name}:{command}", n.enemy);
+    let base_root: usize = a.cmd_root(&command).ok_or_else(|| refuse(format!("{} has no {command} action", n.base)))?;
+    let yes_root: usize = if when_true.is_empty() {
+        base_root
+    } else {
+        a.cmd_root(&when_true).ok_or_else(|| refuse(format!("{} has no {when_true} action", n.base)))?
+    };
+    let no_root: usize = if when_false.is_empty() {
+        base_root
+    } else {
+        a.cmd_root(&when_false).ok_or_else(|| refuse(format!("{} has no {when_false} action", n.base)))?
+    };
+    let seed: String = format!("gd_gte:{}:{flag_name}:{command}:{at}", n.enemy);
     let gate: usize = gate_int_gte(a, &seed, &flag_name, threshold, yes_root, no_root)?;
     crate::ainb::graft::set_command(a, &command, gate)?;
     st.repoint_ainb(base_pack, n, &path, &dst, &mut BS::new())
@@ -1478,5 +1484,40 @@ mod tests {
         assert_eq!(b, "BeamosBeam_Enemy_Moblin_Club_Ootrr");
         assert_ne!(a, b);
         assert_eq!(derived_projectile_name("BeamosBeam", "Enemy_A", "CustomBeam"), "CustomBeam");
+    }
+
+    #[test]
+    fn feat_attack_chain_then_gamedata_int_gte_preserves_chain() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let raw: Vec<u8> = rf.read_zs(&pk::pack_of("Enemy_IronKnuckle_White")).unwrap();
+        let base: Vec<Entry> = crate::sarc::parse(&raw).unwrap();
+        let orig_ar_entry: &Entry = base.iter().find(|e| e.name.ends_with(".action.root.ainb")).unwrap();
+        let orig_ar: Ainb = Ainb::parse(&orig_ar_entry.data).unwrap();
+        let orig_root: usize = orig_ar.cmd_root("BasicAttack").unwrap();
+
+        let recipe_text: &str = concat!(
+            r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": ["#,
+            r#"{"op": "behavior", "id": "c1", "card": "attack_chain", "values": {"move": "Iron Knuckle: heavy finish", "gap": 6, "recovery": 36}},"#,
+            r#"{"op": "behavior", "id": "g1", "card": "gamedata_int_gte", "values": {"value": 2, "command": "BasicAttack", "when_true": "BasicAttack", "when_false": "Wait"}}"#,
+            r#"]}"#
+        );
+        let r: crate::fight::recipe::Recipe = crate::fight::recipe::parse(recipe_text).unwrap();
+        let ap: crate::fight::apply::Applied = crate::fight::apply::apply(&base, &r, &mut rf).unwrap();
+        let new_ar_entry: &Entry = ap
+            .entries
+            .iter()
+            .find(|e| e.name.contains(crate::fight::apply::IN_PLACE_SUFFIX) && e.name.ends_with(".action.root.ainb"))
+            .unwrap();
+        let new_ar: Ainb = Ainb::parse(&new_ar_entry.data).unwrap();
+        assert!(audit(&new_ar).is_empty(), "{:?}", audit(&new_ar));
+        let gate_root: usize = new_ar.cmd_root("BasicAttack").unwrap();
+        assert_eq!(new_ar.el_type(gate_root), SWITCH);
+        let plugs: Vec<usize> = new_ar.params[gate_root].group(0).iter().map(|pl| pl.a as usize).collect();
+        assert!(plugs.iter().any(|&idx| idx != orig_root && idx > orig_root));
+        assert!(!plugs.contains(&orig_root));
     }
 }

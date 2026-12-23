@@ -198,8 +198,12 @@ pub(crate) fn entry_size(rst: &Rst, near: &[(String, usize)], path: &str, data: 
     }
 }
 
+fn rows_heap(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize, extra: i32) -> Res<usize> {
+    pack::rows_by("temple beamos", info, game, BASE, CLASS, |own| heap(own.saturating_add(extra), base_len, len), &[("FmdbName", Node::Str(FMDB.to_string()))])
+}
+
 pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Res<usize> {
-    pack::rows_by("temple beamos", info, game, BASE, CLASS, |own| heap(own, base_len, len), &[("FmdbName", Node::Str(FMDB.to_string()))])
+    rows_heap(info, game, base_len, len, 0)
 }
 
 pub fn tags(t: &mut Table) -> Res<()> {
@@ -225,7 +229,7 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("temple beamos recipe: {e}")))?;
     let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
-    let mut ap: fa::Applied = fa::apply(&base, &r, rf).map_err(|f| E::Msg(f.to_string()))?;
+    let mut ap: fa::Applied = fa::apply_with_cards(&base, &r, rf, have, layers.cards.as_ref()).map_err(|f| E::Msg(f.to_string()))?;
     apply_reskin_pack(&base, &mut ap.entries)?;
     let raw: Vec<u8> = sarc::write(&ap.entries)?;
     let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
@@ -273,16 +277,35 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
     let (graw_i, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
     let mut info: Byml = Byml::parse(&iraw)?;
     let mut game: Byml = Byml::parse(&graw_i)?;
-    rows(&mut info, &mut game, braw.len(), raw.len())?;
+    rows_heap(&mut info, &mut game, braw.len(), raw.len(), ap.heap_extra)?;
+    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
+    let mut t: Table = Table::parse(&traw)?;
+    tags(&mut t)?;
+    let projectiles: Vec<(String, Option<String>)> = fa::stage_extra_packs(
+        rf,
+        have,
+        rst,
+        &mut m.outs,
+        &mut m.sizes,
+        &mut m.grown,
+        &mut info,
+        &mut game,
+        &mut t,
+        ap.extra_packs,
+    )?;
     for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw_i.len(), gid)] {
         let out: Vec<u8> = y.write()?;
         m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
     }
-    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
-    let mut t: Table = Table::parse(&traw)?;
-    tags(&mut t)?;
     let tout: Vec<u8> = t.write()?;
     m.outs.push(Out { path: TAG.to_string(), z: zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
+    m.records.push(fa::StageRecord {
+        enemy: CLASS.to_string(),
+        base: BASE.to_string(),
+        in_place: false,
+        projectiles,
+        gamedata_flags: crate::difficulty::enhance_enemies::collect_gamedata_flags(&r.changes),
+    });
     Ok(m)
 }
 
@@ -290,8 +313,8 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     stage_with(rf, have, rst, &Layers::default())
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<usize> {
-    pack::write_staged(rf, pk, rst, "temple beamos: no size table", |rf, have, t| stage_with(rf, have, t, layers))
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
+    pack::write_staged_records(rf, pk, rst, "temple beamos: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]

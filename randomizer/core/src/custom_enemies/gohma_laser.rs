@@ -8,7 +8,8 @@ use crate::custom_enemies::readback as rb;
 use crate::difficulty::backup::feed;
 use crate::difficulty::hook::{counter_node, flag, sequence, PARALLEL};
 use crate::error::{Error as E, Res};
-use crate::fight::recipe::Layers;
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{self, ACTOR_INFO, HEAP};
@@ -20,6 +21,7 @@ use crate::sarc::{self, Entry};
 
 pub const BASE: &str = "Enemy_DungeonBoss_Gohma";
 pub const CLASS: &str = "Enemy_C_GohmaLaser";
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_GohmaLaser.json");
 pub const BEAM_BASE: &str = "BeamosBeam";
 pub const BEAM_CLASS: &str = "BeamosBeam_C_Gohma";
 pub const BEAMOS_BASE: &str = "Enemy_Beamos";
@@ -487,12 +489,19 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     Ok(m)
 }
 
-pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, _layers: &Layers) -> Res<usize> {
-    pack::write_staged(rf, pk, rst, "gohma laser: no size table", |rf, have, t| stage(rf, have, t))
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
+    let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("gohma laser recipe: {e}")))?;
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(rf, have, rst, &r, layers).map_err(|f| E::Msg(f.to_string()))?;
+    Ok(m)
+}
+
+pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
+    pack::write_staged_records(rf, pk, rst, "gohma laser: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
-    write_with(rf, pk, rst, &Layers::default())
+    write_with(rf, pk, rst, &Layers::default()).map(|x| x.0)
 }
 
 #[cfg(test)]

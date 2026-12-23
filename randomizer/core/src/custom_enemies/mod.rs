@@ -38,6 +38,8 @@ pub mod wallmaster;
 
 use crate::byml::Node;
 use crate::error::Res;
+use crate::fight::apply::StageRecord;
+use crate::fight::extra::SkippedEntry;
 use crate::fight::recipe::Layers;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
@@ -45,7 +47,7 @@ use crate::rsizetable::Rst;
 use crate::staging::Out;
 
 pub type Seen = fn(&mut Romfs, &[Out]) -> Res<Vec<&'static str>>;
-pub type Writer = fn(&mut Romfs, &Pack, &mut Option<Rst>, &[&str], &Layers) -> Res<usize>;
+pub type Writer = fn(&mut Romfs, &Pack, &mut Option<Rst>, &[&str], &Layers) -> Res<(usize, Vec<StageRecord>)>;
 
 #[derive(Clone, Copy)]
 pub enum Scan {
@@ -56,7 +58,7 @@ pub enum Scan {
 #[derive(Clone, Copy)]
 pub enum Write {
     Placed(Writer),
-    Encounter(fn(&mut Romfs, &Pack, &mut Option<Rst>, &Layers) -> Res<usize>),
+    Encounter(fn(&mut Romfs, &Pack, &mut Option<Rst>, &Layers) -> Res<(usize, Vec<StageRecord>)>),
 }
 
 pub struct Family {
@@ -75,7 +77,7 @@ fn pairs(p: &[(&str, &str)]) -> Vec<String> {
     p.iter().map(|x| pack::pack_of(x.0)).collect()
 }
 
-fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&str], layers: &Layers) -> Res<usize> {
+fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&str], layers: &Layers) -> Res<(usize, Vec<StageRecord>)> {
     tektites::write(rf, pk, rst, &tektites::classes(placed), layers)
 }
 
@@ -219,19 +221,84 @@ pub fn has_consumer(enemy: &str) -> bool {
         || enemy == gohma_laser::CLASS
 }
 
-pub fn write_placed_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed, encounters: bool, layers: &Layers) -> Res<usize> {
+#[allow(clippy::too_many_arguments)]
+pub fn write_placed_records(
+    rf: &mut Romfs,
+    pk: &Pack,
+    rst: &mut Option<Rst>,
+    p: &Placed,
+    encounters: bool,
+    layers: &mut Layers,
+    strict: bool,
+    skipped: &mut Vec<SkippedEntry>,
+    warnings: &mut Vec<String>,
+) -> Res<(usize, Vec<StageRecord>)> {
     let mut extra: usize = 0;
+    let mut records: Vec<StageRecord> = Vec::new();
     for (f, placed) in FAMILIES.iter().zip(&p.found) {
         match f.write {
-            Write::Placed(w) => extra += w(rf, pk, rst, placed, layers)?,
+            Write::Placed(w) => {
+                if placed.is_empty() {
+                    continue;
+                }
+                match w(rf, pk, rst, placed, layers) {
+                    Ok((n, recs)) => {
+                        extra += n;
+                        records.extend(recs);
+                    }
+                    Err(e) => {
+                        if strict || !layers.multiplayer {
+                            return Err(e);
+                        }
+                        for &actor in placed {
+                            let base: &str = (f.base_of)(actor).unwrap_or(actor);
+                            let (n, recs): (usize, Vec<StageRecord>) =
+                                crate::fight::standalone::write_clone_with_fallback(
+                                    actor,
+                                    base,
+                                    layers,
+                                    strict,
+                                    skipped,
+                                    warnings,
+                                    |l| w(rf, pk, rst, &[actor], l),
+                                )?;
+                            extra += n;
+                            records.extend(recs);
+                        }
+                    }
+                }
+            }
             Write::Encounter(w) => {
                 if encounters || !placed.is_empty() {
-                    extra += w(rf, pk, rst, layers)?;
+                    let (actor, base): (&str, &str) = if f.name == "beamos" {
+                        (beamos::CLASS, beamos::BASE)
+                    } else {
+                        (floormaster_mini::CLASS, floormaster_mini::BASE)
+                    };
+                    let (n, recs): (usize, Vec<StageRecord>) =
+                        crate::fight::standalone::write_clone_with_fallback(
+                            actor,
+                            base,
+                            layers,
+                            strict,
+                            skipped,
+                            warnings,
+                            |l| w(rf, pk, rst, l),
+                        )?;
+                    extra += n;
+                    records.extend(recs);
                 }
             }
         }
     }
-    Ok(extra)
+    Ok((extra, records))
+}
+
+pub fn write_placed_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed, encounters: bool, layers: &Layers) -> Res<usize> {
+    let mut l: Layers = layers.clone();
+    let mut skipped: Vec<SkippedEntry> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
+    write_placed_records(rf, pk, rst, p, encounters, &mut l, true, &mut skipped, &mut warnings).map(|x| x.0)
 }
 
 pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed, opts: &crate::difficulty::Opts) -> Res<usize> {

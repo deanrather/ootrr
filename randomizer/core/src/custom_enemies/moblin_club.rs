@@ -23,7 +23,7 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
 pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("club moblin recipe: {e}")))?;
     let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
-    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(rf, have, rst, &r, layers).map_err(|f| E::Msg(f.to_string()))?;
     Ok(m)
 }
 
@@ -31,11 +31,11 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     stage_with(rf, have, rst, &Layers::default())
 }
 
-pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<usize> {
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
     if !classes.contains(&CLASS) {
-        return Ok(0);
+        return Ok((0, Vec::new()));
     }
-    pk::write_staged(rf, pack, rst, "club moblin: no size table", |rf, have, t| stage_with(rf, have, t, layers))
+    pk::write_staged_records(rf, pack, rst, "club moblin: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]
@@ -80,7 +80,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let pack: Pack = Pack::begin(&dir, "0100000000000000", "empty").unwrap();
         let mut opt: Option<Rst> = Some(rst);
-        assert_eq!(write(&mut rf, &pack, &mut opt, &[], &Layers::default()).unwrap(), 0);
+        assert_eq!(write(&mut rf, &pack, &mut opt, &[], &Layers::default()).unwrap().0, 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

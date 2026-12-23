@@ -111,11 +111,12 @@ pub fn compute_built_files_sha256(
     for name in &pack_actors {
         let rel: String = pk::pack_of(name);
         let full: PB = romfs_dir.join(&rel);
-        if full.is_file() {
-            let z: Vec<u8> = fs::read(&full)?;
-            let raw: Vec<u8> = rf.zs.decompress(&z)?;
-            items.insert(format!("pack:{rel}"), raw);
+        if !full.is_file() {
+            return Err(E::Msg(format!("enemies manifest: listed actor pack missing: {rel}")));
         }
+        let z: Vec<u8> = fs::read(&full)?;
+        let raw: Vec<u8> = rf.zs.decompress(&z)?;
+        items.insert(format!("pack:{rel}"), raw);
     }
     let info_path: PB = romfs_dir.join(ACTOR_INFO);
     if info_path.is_file() && !pack_actors.is_empty() {

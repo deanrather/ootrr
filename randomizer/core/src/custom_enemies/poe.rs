@@ -108,7 +108,7 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))
     }).collect::<Res<Vec<Recipe>>>()?;
     let refs: Vec<&Recipe> = parsed.iter().collect();
-    let (mut m, _notes): (Made, Vec<fa::Note>) = fa::stage_many(rf, have, rst, &refs).map_err(|f| E::Msg(f.to_string()))?;
+    let (mut m, _notes): (Made, Vec<fa::Note>) = fa::stage_many_layers(rf, have, rst, &refs, layers).map_err(|f| E::Msg(f.to_string()))?;
     if classes.iter().any(|c| is_big(c))
         && let Some(slot) = m.outs.iter_mut().find(|o| o.path == GAME_ACTOR_INFO)
     {
@@ -128,11 +128,11 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     stage_with(rf, have, rst, classes, &Layers::default())
 }
 
-pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<usize> {
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
     if classes.is_empty() {
-        return Ok(0);
+        return Ok((0, Vec::new()));
     }
-    pk::write_staged(rf, pack, rst, "enemy fix poe: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
+    pk::write_staged_records(rf, pack, rst, "enemy fix poe: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
 }
 
 #[cfg(test)]

@@ -265,7 +265,9 @@ pub fn place(y: &mut Byml, r: &Ring, s: &Shape, raws: &[&[u8]]) -> Res<Vec<u64>>
 pub struct Made {
     pub outs: Vec<Out>,
     pub sizes: Vec<(String, u32)>,
+    pub grown: Vec<(String, usize, usize)>,
     pub lines: Vec<String>,
+    pub records: Vec<fa::StageRecord>,
 }
 
 pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, s: &Shape, layers: &Layers) -> Res<Made> {
@@ -277,9 +279,17 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-    let (es, extra_heap): (Vec<Entry>, i32) = build_with(&base, s.scale, layers)?;
+    if base.iter().any(|e| e.name.contains(CLASS)) {
+        return Err(E::Msg(format!("volvagia roams: the {BASE} pack already holds files named {CLASS}")));
+    }
+    let rec: Recipe = recipe_for(s.scale)?;
+    let rec: Recipe = layers.resolve(&rec).map_err(|e| E::Msg(e.to_string()))?;
+    let ap: fa::Applied = fa::apply_with_cards(&base, &rec, rf, have, layers.cards.as_ref()).map_err(|f| E::Msg(f.to_string()))?;
+    let es: Vec<Entry> = ap.entries;
+    let extra_heap: i32 = ap.heap_extra;
     let raw: Vec<u8> = sarc::write(&es)?;
-    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    near.extend(ap.peers.iter().cloned());
     for p in own() {
         let len: usize = get(&es, &p)?.data.len();
         m.sizes.push((p.clone(), file_size(rst, &near, &p, len)?));
@@ -291,15 +301,34 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
     let mut info: Byml = Byml::parse(&iraw)?;
     let mut game: Byml = Byml::parse(&graw)?;
     rows(&mut info, &mut game, braw.len(), raw.len(), vd::HEAP_ROOM.saturating_add(extra_heap))?;
+    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
+    let mut t: Table = Table::parse(&traw)?;
+    tags(&mut t)?;
+    let projectiles: Vec<(String, Option<String>)> = fa::stage_extra_packs(
+        rf,
+        have,
+        rst,
+        &mut m.outs,
+        &mut m.sizes,
+        &mut m.grown,
+        &mut info,
+        &mut game,
+        &mut t,
+        ap.extra_packs,
+    )?;
     for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw.len(), gid)] {
         let out: Vec<u8> = y.write()?;
         m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
     }
-    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
-    let mut t: Table = Table::parse(&traw)?;
-    tags(&mut t)?;
     let tout: Vec<u8> = t.write()?;
     m.outs.push(Out { path: TAG.to_string(), z: zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
+    m.records.push(fa::StageRecord {
+        enemy: CLASS.to_string(),
+        base: BASE.to_string(),
+        in_place: false,
+        projectiles,
+        gamedata_flags: crate::difficulty::enhance_enemies::collect_gamedata_flags(&rec.changes),
+    });
     let tp: String = respawn::file(DEATH_TABLE_BASE);
     let traw2: Vec<u8> = pack::read_z(rf, have, &tp)?;
     let dt: Vec<u8> = procedures(&traw2)?;
@@ -326,6 +355,11 @@ pub fn sized(rf: &mut Romfs, t: &mut Rst, m: &Made) -> Res<usize> {
         t.set_size(p, *sz)?;
         n += 1;
     }
+    for (p, old, new) in &m.grown {
+        if new > old && t.grow(p, *old as u64, *new as u64, crate::staging::MARGIN)?.is_some() {
+            n += 1;
+        }
+    }
     for o in m.outs.iter().filter(|o| !m.sizes.iter().any(|s| s.0 == o.path)) {
         n += grow_out(rf, t, o)?;
     }
@@ -340,7 +374,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     stage_with(rf, have, rst, s, &Layers::default())
 }
 
-pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<(usize, Vec<String>)> {
+pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<(usize, Vec<String>, Vec<fa::StageRecord>)> {
     let root: PB = pk.work.join("romfs");
     if rst.is_none() {
         *rst = Some(rsizetable::load(rf)?);
@@ -351,11 +385,12 @@ pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Lay
         pk.write_romfs(&o.path, &o.z)?;
     }
     sized(rf, t, &m)?;
-    Ok((m.outs.len(), m.lines))
+    Ok((m.outs.len(), m.lines, m.records))
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
-    write_with(rf, pk, rst, &Layers::default())
+    let (n, lines, _): (usize, Vec<String>, Vec<fa::StageRecord>) = write_with(rf, pk, rst, &Layers::default())?;
+    Ok((n, lines))
 }
 
 #[cfg(test)]

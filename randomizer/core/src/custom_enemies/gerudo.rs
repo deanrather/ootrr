@@ -159,7 +159,7 @@ pub fn parent_of(p: &str) -> String {
 pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("gerudo fighter recipe: {e}")))?;
     let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
-    let (mut m, _notes): (Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
+    let (mut m, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(rf, have, rst, &r, layers).map_err(|f| E::Msg(f.to_string()))?;
     if let Some(out_pack) = m.outs.iter().find(|o| o.path == pack_of(CLASS)) {
         let raw: Vec<u8> = rf.zs.decompress(&out_pack.z)?;
         let es: Vec<Entry> = sarc::parse(&raw)?;
@@ -194,11 +194,11 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     pack::placed_of(rf, outs, &[CLASS])
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<usize> {
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
     if !classes.contains(&CLASS) {
-        return Ok(0);
+        return Ok((0, Vec::new()));
     }
-    pack::write_staged(rf, pk, rst, "gerudo fighter: no size table", |rf, have, t| stage_with(rf, have, t, layers))
+    pack::write_staged_records(rf, pk, rst, "gerudo fighter: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]

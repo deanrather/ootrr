@@ -39,7 +39,7 @@ pub fn stage_with(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst
     }
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("big octo recipe: {e}")))?;
     let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
-    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(rf, have, rst, &r, layers).map_err(|f| E::Msg(f.to_string()))?;
     Ok(m)
 }
 
@@ -47,11 +47,11 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cla
     stage_with(rf, have, rst, classes, &Layers::default())
 }
 
-pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<usize> {
+pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
     if !classes.contains(&CLASS) {
-        return Ok(0);
+        return Ok((0, Vec::new()));
     }
-    pk::write_staged(rf, pack, rst, "big octo copy: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
+    pk::write_staged_records(rf, pack, rst, "big octo copy: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
 }
 
 #[cfg(test)]

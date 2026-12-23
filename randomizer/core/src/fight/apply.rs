@@ -1371,9 +1371,80 @@ pub fn apply_with_cards(
     Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, heap_extra, fight_adds, module_adds })
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn stage_extra_packs(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    outs: &mut Vec<crate::staging::Out>,
+    sizes: &mut Vec<(String, u32)>,
+    grown: &mut Vec<(String, usize, usize)>,
+    info: &mut By,
+    game: &mut By,
+    tag: &mut crate::pickup_pack::tag::Table,
+    extra_packs: Vec<ExtraPack>,
+) -> Res<Vec<(String, Option<String>)>> {
+    let mut projectiles: Vec<(String, Option<String>)> = Vec::new();
+    for ep in extra_packs {
+        projectiles.push((ep.actor.clone(), ep.donor.clone()));
+        let raw: Vec<u8> = sarc::write(&ep.entries)?;
+        let near: Vec<(String, usize)> = ep.base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+        let mut tmp: Made = Made::default();
+        pk::grown(&mut tmp, rst, &ep.entries, &[&ep.base]);
+        grown.extend(tmp.grown);
+        for e in &ep.entries {
+            if !ep.base.iter().any(|b| b.name == e.name) {
+                sizes.push((e.name.clone(), crate::pickup_pack::sizes::file_size(rst, &near, &e.name, e.data.len())?));
+            }
+        }
+        let pid: u32 = match ep.donor.as_deref() {
+            Some(donor) => {
+                let dbz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(donor))?;
+                let draw: Vec<u8> = rf.zs.decompress(&dbz)?;
+                if crate::pickup_pack::rows::find(info, &ep.actor).is_none()
+                    && crate::pickup_pack::rows::find(game, &ep.actor).is_none()
+                {
+                    pk::rows(info, game, donor, &ep.actor, draw.len(), raw.len())?;
+                }
+                if tag.find(&ep.actor).is_none() {
+                    pk::tags(tag, donor, &ep.actor)?;
+                }
+                crate::flow_locations::dict_id(&dbz).unwrap_or(crate::pickup_pack::PACK_DICT)
+            }
+            None => crate::pickup_pack::PACK_DICT,
+        };
+        let mut pm: Made = Made::default();
+        pk::packed(&mut pm, &ep.actor, &raw, pid)?;
+        sizes.extend(pm.sizes);
+        outs.extend(pm.outs);
+    }
+    Ok(projectiles)
+}
+
 pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, recipes: &[&Recipe]) -> Result<(Made, Vec<Note>), Fail> {
     let (m, notes, _): (Made, Vec<Note>, Vec<StageRecord>) = stage_many_with_cards(rf, have, rst, recipes, None)?;
     Ok((m, notes))
+}
+
+pub fn stage_many_layers(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    recipes: &[&Recipe],
+    layers: &crate::fight::recipe::Layers,
+) -> Result<(Made, Vec<Note>), Fail> {
+    let (m, notes, _): (Made, Vec<Note>, Vec<StageRecord>) = stage_many_with_cards(rf, have, rst, recipes, layers.cards.as_ref())?;
+    Ok((m, notes))
+}
+
+pub fn stage_layers(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    r: &Recipe,
+    layers: &crate::fight::recipe::Layers,
+) -> Result<(Made, Vec<Note>), Fail> {
+    stage_many_layers(rf, have, rst, &[r], layers)
 }
 
 pub fn stage_many_with_cards(
@@ -1407,35 +1478,18 @@ pub fn stage_many_with_cards(
         }
         let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
         pk::size_new_with_peers(rf, src_have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
-        let mut projectiles: Vec<(String, Option<String>)> = Vec::new();
-        for ep in ap.extra_packs {
-            projectiles.push((ep.actor.clone(), ep.donor.clone()));
-            let raw: Vec<u8> = sarc::write(&ep.entries)?;
-            let near: Vec<(String, usize)> = ep.base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-            pk::grown(&mut m, rst, &ep.entries, &[&ep.base]);
-            for e in &ep.entries {
-                if !ep.base.iter().any(|b| b.name == e.name) {
-                    m.sizes.push((e.name.clone(), crate::pickup_pack::sizes::file_size(rst, &near, &e.name, e.data.len())?));
-                }
-            }
-            let pid: u32 = match ep.donor.as_deref() {
-                Some(donor) => {
-                    let dbz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(donor))?;
-                    let draw: Vec<u8> = rf.zs.decompress(&dbz)?;
-                    if crate::pickup_pack::rows::find(&t.info, &ep.actor).is_none()
-                        && crate::pickup_pack::rows::find(&t.game, &ep.actor).is_none()
-                    {
-                        pk::rows(&mut t.info, &mut t.game, donor, &ep.actor, draw.len(), raw.len())?;
-                    }
-                    if t.tag.find(&ep.actor).is_none() {
-                        pk::tags(&mut t.tag, donor, &ep.actor)?;
-                    }
-                    crate::flow_locations::dict_id(&dbz).unwrap_or(crate::pickup_pack::PACK_DICT)
-                }
-                None => crate::pickup_pack::PACK_DICT,
-            };
-            pk::packed(&mut m, &ep.actor, &raw, pid)?;
-        }
+        let projectiles: Vec<(String, Option<String>)> = stage_extra_packs(
+            rf,
+            have,
+            rst,
+            &mut m.outs,
+            &mut m.sizes,
+            &mut m.grown,
+            &mut t.info,
+            &mut t.game,
+            &mut t.tag,
+            ap.extra_packs,
+        )?;
         let gamedata_flags: Vec<(String, i32)> = crate::difficulty::enhance_enemies::collect_gamedata_flags(&r.changes);
         records.push(StageRecord {
             enemy: r.enemy.clone(),
@@ -1447,6 +1501,7 @@ pub fn stage_many_with_cards(
         notes.extend(ap.notes);
     }
     t.outs(&mut m.outs)?;
+    m.records = records.clone();
     Ok((m, notes, records))
 }
 

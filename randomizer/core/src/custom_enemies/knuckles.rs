@@ -51,7 +51,7 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         layers.resolve(&r).map_err(|e| Error::Msg(e.to_string()))
     }).collect::<Res<_>>()?;
     let refs: Vec<&Recipe> = parsed.iter().collect();
-    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_many(rf, have, rst, &refs).map_err(|f| Error::Msg(f.to_string()))?;
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_many_layers(rf, have, rst, &refs, layers).map_err(|f| Error::Msg(f.to_string()))?;
     Ok(m)
 }
 
@@ -63,11 +63,11 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     tektites::placed_of(rf, outs, &copies())
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<usize> {
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
     if classes.is_empty() {
-        return Ok(0);
+        return Ok((0, Vec::new()));
     }
-    pk::write_staged(rf, pk, rst, "iron knuckle copies: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
+    pk::write_staged_records(rf, pk, rst, "iron knuckle copies: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
 }
 
 #[cfg(test)]

@@ -46,7 +46,7 @@ fn patch_death_proc(raw: &[u8]) -> Res<Vec<u8>> {
 pub fn stage_with(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("skull kid recipe: {e}")))?;
     let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
-    let (mut m, _notes): (Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
+    let (mut m, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(rf, have, rst, &r, layers).map_err(|f| E::Msg(f.to_string()))?;
     if let Some(out_pack) = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)) {
         let raw: Vec<u8> = rf.zs.decompress(&out_pack.z)?;
         let es: Vec<Entry> = sarc::parse(&raw)?;
@@ -72,11 +72,11 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> 
     stage_with(rf, have, rst, &Layers::default())
 }
 
-pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<usize> {
+pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
     if classes.is_empty() {
-        return Ok(0);
+        return Ok((0, Vec::new()));
     }
-    pk::write_staged(rf, pack, rst, "skull kid copy: no size table", |rf, have, t| stage_with(rf, have, t, layers))
+    pk::write_staged_records(rf, pack, rst, "skull kid copy: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]

@@ -1000,50 +1000,74 @@ pub fn build_data_held_with(
     };
     let mut extra_skipped: Vec<crate::fight::extra::SkippedEntry> = loaded_extra.as_ref().map(|l| l.skipped.clone()).unwrap_or_default();
     let mut extra_warnings: Vec<String> = loaded_extra.as_ref().map(|l| l.warnings.clone()).unwrap_or_default();
-    let enemy_layers: crate::fight::recipe::Layers = match &loaded_extra {
-        Some(l) => l.layers(p.difficulty.enhance_enemies.enabled),
+    let mut enemy_layers: crate::fight::recipe::Layers = match &loaded_extra {
+        Some(l) => l.build_layers(p.difficulty.enhance_enemies.enabled, behaviors.strict, &mut extra_skipped, &mut extra_warnings)?,
         None => crate::fight::recipe::Layers::enhanced(p.difficulty.enhance_enemies.enabled),
     };
     let mut manifest_actors: BM<String, crate::fight::manifest::ManifestActor> = BM::new();
     let mut manifest_projectiles: Vec<crate::fight::manifest::ManifestProjectile> = Vec::new();
     let mut manifest_flags: BM<String, i32> = BM::new();
     let active_layers: Vec<String> = crate::fight::standalone::active_layers(p.difficulty.enhance_enemies.enabled, loaded_extra.is_some());
-    extra += crate::custom_enemies::write_placed_with(&mut rf, &pk, &mut rst, &custom_placed, p.difficulty.encounters, &enemy_layers)?;
-    for (actor, base) in custom_placed.actors(p.difficulty.encounters) {
-        manifest_actors.insert(
-            actor,
-            crate::fight::manifest::ManifestActor {
-                base: base.to_string(),
-                in_place: false,
-                layers: active_layers.clone(),
-            },
-        );
-    }
+    let (placed_n, placed_recs): (usize, Vec<crate::fight::apply::StageRecord>) = crate::custom_enemies::write_placed_records(
+        &mut rf,
+        &pk,
+        &mut rst,
+        &custom_placed,
+        p.difficulty.encounters,
+        &mut enemy_layers,
+        behaviors.strict,
+        &mut extra_skipped,
+        &mut extra_warnings,
+    )?;
+    extra += placed_n;
+    crate::fight::standalone::record_stage_records(
+        placed_recs,
+        &active_layers,
+        &mut manifest_actors,
+        &mut manifest_projectiles,
+        &mut manifest_flags,
+    );
     let volvagia_lines: Vec<String> = if p.difficulty.volvagia {
-        let (n, l): (usize, Vec<String>) = crate::custom_enemies::volvagia::write_with(&mut rf, &pk, &mut rst, &enemy_layers)?;
+        let (n, l, recs): (usize, Vec<String>, Vec<crate::fight::apply::StageRecord>) =
+            crate::fight::standalone::write_clone_with_fallback(
+                crate::custom_enemies::volvagia::CLASS,
+                crate::custom_enemies::volvagia::BASE,
+                &mut enemy_layers,
+                behaviors.strict,
+                &mut extra_skipped,
+                &mut extra_warnings,
+                |ly| crate::custom_enemies::volvagia::write_with(&mut rf, &pk, &mut rst, ly),
+            )?;
         extra += n;
-        manifest_actors.insert(
-            crate::custom_enemies::volvagia::CLASS.to_string(),
-            crate::fight::manifest::ManifestActor {
-                base: crate::custom_enemies::volvagia::BASE.to_string(),
-                in_place: false,
-                layers: active_layers.clone(),
-            },
+        crate::fight::standalone::record_stage_records(
+            recs,
+            &active_layers,
+            &mut manifest_actors,
+            &mut manifest_projectiles,
+            &mut manifest_flags,
         );
         l
     } else {
         Vec::new()
     };
     let mega_lines: Vec<String> = if p.difficulty.mega_like {
-        let (n, l): (usize, Vec<String>) = crate::custom_enemies::likelike_storage::write_with(&mut rf, &pk, &mut rst, &enemy_layers)?;
+        let (n, l, recs): (usize, Vec<String>, Vec<crate::fight::apply::StageRecord>) =
+            crate::fight::standalone::write_clone_with_fallback(
+                crate::custom_enemies::likelike_storage::CLASS,
+                crate::custom_enemies::likelike_storage::BASE,
+                &mut enemy_layers,
+                behaviors.strict,
+                &mut extra_skipped,
+                &mut extra_warnings,
+                |ly| crate::custom_enemies::likelike_storage::write_with(&mut rf, &pk, &mut rst, ly),
+            )?;
         extra += n;
-        manifest_actors.insert(
-            crate::custom_enemies::likelike_storage::CLASS.to_string(),
-            crate::fight::manifest::ManifestActor {
-                base: crate::custom_enemies::likelike_storage::BASE.to_string(),
-                in_place: false,
-                layers: active_layers.clone(),
-            },
+        crate::fight::standalone::record_stage_records(
+            recs,
+            &active_layers,
+            &mut manifest_actors,
+            &mut manifest_projectiles,
+            &mut manifest_flags,
         );
         l
     } else {
@@ -1245,7 +1269,7 @@ pub fn build_data_held_with(
             }
         }
     }
-    let emit_manifest: bool = loaded_extra.is_some() || p.difficulty.enhance_enemies.enabled || !manifest_actors.is_empty();
+    let emit_manifest: bool = loaded_extra.is_some() || p.difficulty.enhance_enemies.enabled;
     let enemy_manifest: Option<crate::fight::manifest::Manifest> = if emit_manifest {
         let flag_list: Vec<crate::fight::manifest::ManifestFlag> = manifest_flags
             .into_iter()

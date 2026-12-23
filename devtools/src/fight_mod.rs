@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
-use ootrr_core::byml::Node as Nd;
+use ootrr_core::byml::{Byml as By, Node as Nd};
 use ootrr_core::cow_clone::rows::heap;
 use ootrr_core::custom_enemies::pack as pk;
 use ootrr_core::error::{Error as E, Res};
@@ -171,8 +171,10 @@ pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
     let b: Built = build(&mut rf, r)?;
     let have = |p: &str| -> Option<Vec<u8>> { fs::read(romfs(m, p)).ok() };
     let mut tables: pk::Tables = pk::Tables::load(&mut rf, &have)?;
+    let vanilla_info: By = By::parse(&rf.read_zs(ACTOR_INFO)?)?;
+    let base_heap: i32 = rw::own_heap(&vanilla_info, &b.base).or_else(|_| rw::own_heap(&tables.info, &b.base))?;
     let now: i32 = rw::own_heap(&tables.info, &b.enemy).map_err(|_| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
-    let want: i32 = heap(rw::own_heap(&tables.info, &b.base)?, b.base_len, b.raw.len() + PACK_ROOM)?.saturating_add(b.made.heap_extra);
+    let want: i32 = heap(base_heap, b.base_len, b.raw.len() + PACK_ROOM)?.saturating_add(b.made.heap_extra);
     let mut tables_dirty: bool = false;
     if now < want {
         let row: &mut Nd = tables.info.root.as_arr_mut().and_then(|v| v.iter_mut().find(|x| rw::id(x) == Some(b.enemy.as_str()))).ok_or_else(|| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
@@ -519,6 +521,23 @@ pub(crate) mod tests {
         assert_eq!(rw::own_heap(&info, ENEMY).unwrap(), h);
         assert!(h >= heap(rw::own_heap(&info, BASE).unwrap(), b.base_len, b.raw.len() + PACK_ROOM).unwrap());
         assert_eq!(reserve(&m, &g, &shipped()).unwrap(), (room, h));
+        assert_eq!(snap(&m), once);
+        let _ = fs::remove_dir_all(&m);
+    }
+
+    #[test]
+    fn feat_in_place_reserve_is_idempotent() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let m: PB = fixture("in-place-twice", &g);
+        let raw: &str = r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [{"op": "behavior", "id": "feint", "card": "feint", "values": {"chance": 25, "at": 17, "hold": 24, "command": "BasicAttack"}}]}"#;
+        let r: Rp = rc::parse(raw).unwrap();
+        let (room1, h1): (Room, i32) = reserve(&m, &g, &r).unwrap();
+        let once: BM<PB, Vec<u8>> = snap(&m);
+        let (room2, h2): (Room, i32) = reserve(&m, &g, &r).unwrap();
+        assert_eq!(h1, h2);
+        assert_eq!(room1, room2);
         assert_eq!(snap(&m), once);
         let _ = fs::remove_dir_all(&m);
     }

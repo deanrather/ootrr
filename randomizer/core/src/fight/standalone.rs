@@ -50,6 +50,63 @@ pub struct BuiltEnemies {
     pub warnings: Vec<String>,
 }
 
+pub fn record_stage_records(
+    recs: Vec<StageRecord>,
+    layer_names: &[String],
+    actors: &mut BM<String, ManifestActor>,
+    projectiles: &mut Vec<ManifestProjectile>,
+    gamedata_flags: &mut BM<String, i32>,
+) {
+    for rec in recs {
+        for (proj, donor) in rec.projectiles {
+            let sync: String = projectile_sync(donor.as_deref(), &proj).to_string();
+            if !projectiles.iter().any(|p| p.actor == proj && p.maker == rec.enemy) {
+                projectiles.push(ManifestProjectile {
+                    actor: proj,
+                    maker: rec.enemy.clone(),
+                    sync,
+                });
+            }
+        }
+        for (name, def_val) in rec.gamedata_flags {
+            gamedata_flags.entry(name).or_insert(def_val);
+        }
+        actors.insert(
+            rec.enemy,
+            ManifestActor {
+                base: rec.base,
+                in_place: rec.in_place,
+                layers: layer_names.to_vec(),
+            },
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn write_clone_with_fallback<T>(
+    enemy: &str,
+    base: &str,
+    layers: &mut Layers,
+    strict: bool,
+    skipped: &mut Vec<SkippedEntry>,
+    warnings: &mut Vec<String>,
+    mut f: impl FnMut(&Layers) -> Res<T>,
+) -> Res<T> {
+    match f(layers) {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            let has_extra: bool = layers.overlays.contains_key(enemy) || layers.bases.contains_key(base);
+            if strict || !layers.multiplayer || !has_extra {
+                return Err(e);
+            }
+            record_skip(false, skipped, warnings, enemy, enemy, e.to_string())?;
+            let clean: Layers = layers.without_overlay(enemy, base);
+            *layers = clean;
+            f(layers)
+        }
+    }
+}
+
 pub fn active_layers(enhanced: bool, multiplayer: bool) -> Vec<String> {
     let mut out: Vec<String> = vec!["changes".to_string()];
     if enhanced {
@@ -108,6 +165,9 @@ pub fn apply_extra_in_place(
         .collect();
     let mut written: usize = 0;
     for (enemy, (files, recipe)) in grouped.in_place {
+        if skipped.iter().any(|s| s.enemy == enemy) {
+            continue;
+        }
         let label: String = files.join(", ");
         if !rf.has(&pk::pack_of(&recipe.base))? {
             record_skip(strict, skipped, warnings, &label, &enemy, format!("unknown enemy {}", recipe.base))?;
@@ -260,8 +320,8 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
     let mut skipped: Vec<SkippedEntry> = loaded.as_ref().map(|l| l.skipped.clone()).unwrap_or_default();
     let mut warnings: Vec<String> = loaded.as_ref().map(|l| l.warnings.clone()).unwrap_or_default();
     let extra_sha: Option<String> = loaded.as_ref().map(|l| l.extra_behaviors_sha256.clone());
-    let layers: Layers = match &loaded {
-        Some(l) => l.layers(opts.enhanced),
+    let mut layers: Layers = match &loaded {
+        Some(l) => l.build_layers(opts.enhanced, opts.strict_behaviors, &mut skipped, &mut warnings)?,
         None => Layers::enhanced(opts.enhanced),
     };
     let grouped: Option<GroupedOverlays> = loaded.as_ref().map(LoadedExtra::group_overlays);
@@ -270,53 +330,39 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
     let mut actors: BM<String, ManifestActor> = BM::new();
     let mut projectiles: Vec<ManifestProjectile> = Vec::new();
     let mut gamedata_flags: BM<String, i32> = BM::new();
+    let layer_names: Vec<String> = active_layers(opts.enhanced, loaded.is_some());
 
     for actor in &opts.actors {
         let handled_extra: bool = if let Some(ref g) = grouped
             && let Some((files, ov)) = g.clones.get(actor)
             && ce::base_of(actor).is_none()
         {
-            let label: String = files.join(", ");
-            if !rf.has(&pk::pack_of(&ov.base))? {
-                record_skip(opts.strict_behaviors, &mut skipped, &mut warnings, &label, actor, format!("unknown base {}", ov.base))?;
-            } else {
-                match layers.resolve(ov) {
-                    Err(e) => {
-                        record_skip(opts.strict_behaviors, &mut skipped, &mut warnings, &label, actor, e.to_string())?;
-                    }
-                    Ok(resolved) => {
-                        let cards_ref: Option<&Cards> = loaded.as_ref().map(|l| &l.cards);
-                        let mut recs: Vec<StageRecord> = Vec::new();
-                        let res: Res<usize> = pk::write_staged(&mut rf, &pk, &mut rst, "build-enemies: no size table", |rf, have, t| {
-                            let (m, _notes, r): (pk::Made, Vec<fa::Note>, Vec<StageRecord>) =
-                                fa::stage_many_with_cards(rf, have, t, &[&resolved], cards_ref)
-                                    .map_err(|f| E::Msg(f.to_string()))?;
-                            recs = r;
-                            Ok(m)
-                        });
-                        match res {
-                            Ok(_) => {
-                                let layer_names: Vec<String> = active_layers(opts.enhanced, loaded.is_some());
-                                for rec in recs {
-                                    for (proj, donor) in rec.projectiles {
-                                        let sync: String = projectile_sync(donor.as_deref(), &proj).to_string();
-                                        projectiles.push(ManifestProjectile { actor: proj, maker: rec.enemy.clone(), sync });
-                                    }
-                                    for (name, def_val) in rec.gamedata_flags {
-                                        gamedata_flags.entry(name).or_insert(def_val);
-                                    }
-                                    actors.insert(
-                                        rec.enemy,
-                                        ManifestActor {
-                                            base: rec.base,
-                                            in_place: false,
-                                            layers: layer_names.clone(),
-                                        },
-                                    );
+            if !skipped.iter().any(|s| s.enemy == *actor) {
+                let label: String = files.join(", ");
+                if !rf.has(&pk::pack_of(&ov.base))? {
+                    record_skip(opts.strict_behaviors, &mut skipped, &mut warnings, &label, actor, format!("unknown base {}", ov.base))?;
+                } else {
+                    match layers.resolve(ov) {
+                        Err(e) => {
+                            record_skip(opts.strict_behaviors, &mut skipped, &mut warnings, &label, actor, e.to_string())?;
+                        }
+                        Ok(resolved) => {
+                            let cards_ref: Option<&Cards> = loaded.as_ref().map(|l| &l.cards);
+                            let mut recs: Vec<StageRecord> = Vec::new();
+                            let res: Res<usize> = pk::write_staged(&mut rf, &pk, &mut rst, "build-enemies: no size table", |rf, have, t| {
+                                let (m, _notes, r): (pk::Made, Vec<fa::Note>, Vec<StageRecord>) =
+                                    fa::stage_many_with_cards(rf, have, t, &[&resolved], cards_ref)
+                                        .map_err(|f| E::Msg(f.to_string()))?;
+                                recs = r;
+                                Ok(m)
+                            });
+                            match res {
+                                Ok(_) => {
+                                    record_stage_records(recs, &layer_names, &mut actors, &mut projectiles, &mut gamedata_flags);
                                 }
-                            }
-                            Err(e) => {
-                                record_skip(opts.strict_behaviors, &mut skipped, &mut warnings, &label, actor, e.to_string())?;
+                                Err(e) => {
+                                    record_skip(opts.strict_behaviors, &mut skipped, &mut warnings, &label, actor, e.to_string())?;
+                                }
                             }
                         }
                     }
@@ -331,52 +377,52 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
         }
         if let Some(fam) = ce::FAMILIES.iter().find(|f| (f.base_of)(actor).is_some()) {
             let base: &str = (fam.base_of)(actor).unwrap_or(actor.as_str());
-            match fam.write {
-                Write::Placed(w) => {
-                    let _: usize = w(&mut rf, &pk, &mut rst, &[actor.as_str()], &layers)?;
-                }
-                Write::Encounter(w) => {
-                    let _: usize = w(&mut rf, &pk, &mut rst, &layers)?;
-                }
-            }
-            actors.insert(
-                actor.clone(),
-                ManifestActor {
-                    base: base.to_string(),
-                    in_place: false,
-                    layers: active_layers(opts.enhanced, loaded.is_some()),
+            let (_, recs): (usize, Vec<StageRecord>) = write_clone_with_fallback(
+                actor,
+                base,
+                &mut layers,
+                opts.strict_behaviors,
+                &mut skipped,
+                &mut warnings,
+                |l| match fam.write {
+                    Write::Placed(w) => w(&mut rf, &pk, &mut rst, &[actor.as_str()], l),
+                    Write::Encounter(w) => w(&mut rf, &pk, &mut rst, l),
                 },
-            );
+            )?;
+            record_stage_records(recs, &layer_names, &mut actors, &mut projectiles, &mut gamedata_flags);
         } else if actor == ce::volvagia::CLASS {
-            let _: (usize, Vec<String>) = ce::volvagia::write_with(&mut rf, &pk, &mut rst, &layers)?;
-            actors.insert(
-                actor.clone(),
-                ManifestActor {
-                    base: ce::volvagia::BASE.to_string(),
-                    in_place: false,
-                    layers: active_layers(opts.enhanced, loaded.is_some()),
-                },
-            );
+            let (_, _, recs): (usize, Vec<String>, Vec<StageRecord>) = write_clone_with_fallback(
+                ce::volvagia::CLASS,
+                ce::volvagia::BASE,
+                &mut layers,
+                opts.strict_behaviors,
+                &mut skipped,
+                &mut warnings,
+                |l| ce::volvagia::write_with(&mut rf, &pk, &mut rst, l),
+            )?;
+            record_stage_records(recs, &layer_names, &mut actors, &mut projectiles, &mut gamedata_flags);
         } else if actor == ce::likelike_storage::CLASS {
-            let _: (usize, Vec<String>) = ce::likelike_storage::write_with(&mut rf, &pk, &mut rst, &layers)?;
-            actors.insert(
-                actor.clone(),
-                ManifestActor {
-                    base: ce::likelike_storage::BASE.to_string(),
-                    in_place: false,
-                    layers: active_layers(opts.enhanced, loaded.is_some()),
-                },
-            );
+            let (_, _, recs): (usize, Vec<String>, Vec<StageRecord>) = write_clone_with_fallback(
+                ce::likelike_storage::CLASS,
+                ce::likelike_storage::BASE,
+                &mut layers,
+                opts.strict_behaviors,
+                &mut skipped,
+                &mut warnings,
+                |l| ce::likelike_storage::write_with(&mut rf, &pk, &mut rst, l),
+            )?;
+            record_stage_records(recs, &layer_names, &mut actors, &mut projectiles, &mut gamedata_flags);
         } else if actor == ce::gohma_laser::CLASS {
-            let _: usize = ce::gohma_laser::write_with(&mut rf, &pk, &mut rst, &layers)?;
-            actors.insert(
-                actor.clone(),
-                ManifestActor {
-                    base: ce::gohma_laser::BASE.to_string(),
-                    in_place: false,
-                    layers: active_layers(opts.enhanced, loaded.is_some()),
-                },
-            );
+            let (_, recs): (usize, Vec<StageRecord>) = write_clone_with_fallback(
+                ce::gohma_laser::CLASS,
+                ce::gohma_laser::BASE,
+                &mut layers,
+                opts.strict_behaviors,
+                &mut skipped,
+                &mut warnings,
+                |l| ce::gohma_laser::write_with(&mut rf, &pk, &mut rst, l),
+            )?;
+            record_stage_records(recs, &layer_names, &mut actors, &mut projectiles, &mut gamedata_flags);
         } else {
             return Err(E::Msg(format!("build-enemies: unknown actor {actor}")));
         }
@@ -591,5 +637,68 @@ mod tests {
         );
         assert!(res.is_err());
         let _ = fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn feat_build_enemies_skips_conflicting_feint_overlay_and_keeps_shipped_feint_on_clone() {
+        let Some(romfs) = romfs_dir() else { return };
+        let extra: PB = temp_dir("dup-feint-extra");
+        let conflicting: &str = concat!(
+            r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [], "enhanced": ["#,
+            r#"{"op": "behavior", "id": "feint", "card": "feint", "values": {"chance": 50, "at": 17, "hold": 24, "command": "BasicAttack"}}"#,
+            r#"]}"#
+        );
+        fs::write(extra.join("001-dup-feint.json"), conflicting).unwrap();
+
+        let load: PB = temp_dir("dup-feint-relaxed");
+        let built: BuiltEnemies = build_enemies(
+            &romfs,
+            &load,
+            "t10-dup-feint",
+            &BuildEnemiesOpts {
+                enhanced: true,
+                extra_behaviors: Some(extra.clone()),
+                strict_behaviors: false,
+                actors: vec!["Enemy_C_KnuckleWhite".to_string()],
+                host: Host::Eden,
+            },
+        )
+        .unwrap();
+        assert_eq!(built.manifest.skipped.len(), 1);
+        assert_eq!(built.manifest.skipped[0].enemy, "Enemy_IronKnuckle_White");
+        assert!(built.manifest.actors.contains_key("Enemy_IronKnuckle_White"));
+        assert!(built.manifest.actors.contains_key("Enemy_C_KnuckleWhite"));
+
+        let mut rf: Romfs = Romfs::open(&romfs).unwrap();
+        for actor in ["Enemy_IronKnuckle_White", "Enemy_C_KnuckleWhite"] {
+            let pz: Vec<u8> = fs::read(built.root.join("romfs").join(pk::pack_of(actor))).unwrap();
+            let raw: Vec<u8> = rf.zs.decompress(&pz).unwrap();
+            let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw).unwrap();
+            let ar_entry: &crate::sarc::Entry = es
+                .iter()
+                .find(|e| e.name.contains(actor) && e.name.ends_with(".action.root.ainb"))
+                .unwrap();
+            let ar: crate::ainb::Ainb = crate::ainb::Ainb::parse(&ar_entry.data).unwrap();
+            assert!(ar.cmd_root("BasicAttack:Feint").is_some(), "{actor} lost shipped feint");
+        }
+
+        let strict_load: PB = temp_dir("dup-feint-strict");
+        let strict_res: Res<BuiltEnemies> = build_enemies(
+            &romfs,
+            &strict_load,
+            "t10-dup-feint-strict",
+            &BuildEnemiesOpts {
+                enhanced: true,
+                extra_behaviors: Some(extra.clone()),
+                strict_behaviors: true,
+                actors: vec!["Enemy_C_KnuckleWhite".to_string()],
+                host: Host::Eden,
+            },
+        );
+        assert!(strict_res.is_err());
+
+        let _ = fs::remove_dir_all(&extra);
+        let _ = fs::remove_dir_all(&load);
+        let _ = fs::remove_dir_all(&strict_load);
     }
 }

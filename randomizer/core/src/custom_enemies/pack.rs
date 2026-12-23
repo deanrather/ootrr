@@ -26,6 +26,7 @@ pub struct Made {
     pub outs: Vec<Out>,
     pub sizes: Vec<(String, u32)>,
     pub grown: Vec<(String, usize, usize)>,
+    pub records: Vec<crate::fight::apply::StageRecord>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -517,14 +518,14 @@ pub fn sized(rf: &mut Romfs, t: &mut Rst, m: &Made) -> Res<usize> {
     Ok(n)
 }
 
-pub fn write_staged_with_snapshot(
+pub fn write_staged_with_snapshot_records(
     rf: &mut Romfs,
     pk: &Pack,
     rst: &mut Option<Rst>,
     snap: Option<&PackSnapshot>,
     none: &'static str,
     stage: impl FnOnce(&mut Romfs, &dyn Fn(&str) -> Option<Vec<u8>>, &Rst) -> Res<Made>,
-) -> Res<usize> {
+) -> Res<(usize, Vec<crate::fight::apply::StageRecord>)> {
     let root: PB = pk.work.join("romfs");
     if rst.is_none() {
         *rst = Some(rsizetable::load(rf)?);
@@ -538,7 +539,28 @@ pub fn write_staged_with_snapshot(
         pk.write_romfs(&o.path, &o.z)?;
     }
     sized(rf, t, &m)?;
-    Ok(m.outs.len())
+    Ok((m.outs.len(), m.records))
+}
+
+pub fn write_staged_with_snapshot(
+    rf: &mut Romfs,
+    pk: &Pack,
+    rst: &mut Option<Rst>,
+    snap: Option<&PackSnapshot>,
+    none: &'static str,
+    stage: impl FnOnce(&mut Romfs, &dyn Fn(&str) -> Option<Vec<u8>>, &Rst) -> Res<Made>,
+) -> Res<usize> {
+    write_staged_with_snapshot_records(rf, pk, rst, snap, none, stage).map(|x| x.0)
+}
+
+pub fn write_staged_records(
+    rf: &mut Romfs,
+    pk: &Pack,
+    rst: &mut Option<Rst>,
+    none: &'static str,
+    stage: impl FnOnce(&mut Romfs, &dyn Fn(&str) -> Option<Vec<u8>>, &Rst) -> Res<Made>,
+) -> Res<(usize, Vec<crate::fight::apply::StageRecord>)> {
+    write_staged_with_snapshot_records(rf, pk, rst, None, none, stage)
 }
 
 pub fn write_staged(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, none: &'static str, stage: impl FnOnce(&mut Romfs, &dyn Fn(&str) -> Option<Vec<u8>>, &Rst) -> Res<Made>) -> Res<usize> {
