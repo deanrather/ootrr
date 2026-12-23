@@ -276,6 +276,28 @@ pub fn patch_utility_graph(raw: &[u8], hold_key: &str, max: i32, child: &str, t:
     verify_ainb(&a, child)
 }
 
+pub fn patch_egg_graph(raw: &[u8], t: &ST) -> Res<Vec<u8>> {
+    let mut a: Ab = Ab::parse(raw)?;
+    if !a.find_els(CREATE).is_empty() {
+        return Err(E::Format("enemy sizes: Gohma egg graph is already patched"));
+    }
+    for i in a.find_els(READY_STATE) {
+        crate::custom_enemies::floormaster_mini::rename(&mut a, i, VALID_LINK);
+    }
+    let top: usize = ai::root(&a).ok_or(E::Format("enemy sizes: Gohma egg graph has no root"))?;
+    let key_b: Vec<u8> = key_bytes(&mut a, "Gohma_Larva");
+    let valid: usize = a.add_node(
+        &Sp::query(VALID_LINK, "ootrr sz egg valid")
+            .constant(0, "index", 0i32.to_le_bytes().to_vec())
+            .constant(3, "key", key_b)
+            .out(1, "Bool"),
+    )?;
+    let make: usize = random_create_tree(&mut a, "ootrr sz egg", "Gohma_Larva", 0, GOHMA_LARVA_CHILD, t)?;
+    let gate: usize = a.add_node(&switch("ootrr sz egg gate", valid, top, make))?;
+    ai::set_root(&mut a, gate)?;
+    verify_ainb(&a, "Gohma egg")
+}
+
 pub fn patch_gohma_summon(raw: &[u8], t: &ST) -> Res<Vec<u8>> {
     let mut a: Ab = Ab::parse(raw)?;
     if !a.find_els(CREATE).is_empty() {
@@ -317,7 +339,7 @@ pub fn patch_holder_wild(raw: &[u8], key: &str, max: i32) -> Res<Vec<u8>> {
     let held: &mut Nd = y.root.get_mut(HELD).ok_or_else(|| E::Msg(format!("enemy sizes: holder for {key} has no {HELD}")))?;
     let sleep_del: bool = match held.get(key).and_then(|e| e.get("IsEnableSleepDeleteWithHolder")) {
         Some(Nd::Bool(b)) => *b,
-        _ => true,
+        _ => false,
     };
     held.set(key, wild_holder_entry(max, sleep_del));
     y.write()
@@ -366,7 +388,7 @@ fn patch_egg_pack(raw: &[u8], t: &ST) -> Res<Option<(Vec<u8>, Vec<(String, usize
     let h_raw: Vec<u8> = sa::get(&es, EGG_HOLDER).ok_or(E::Format("enemy sizes: egg pack has no holder"))?.data.clone();
     let g_raw: Vec<u8> = sa::get(&es, EGG_AI).ok_or(E::Format("enemy sizes: egg pack has no AI root"))?.data.clone();
     let h_new: Vec<u8> = patch_holder_wild(&h_raw, "Gohma_Larva", 1)?;
-    let g_new: Vec<u8> = patch_utility_graph(&g_raw, "Gohma_Larva", 1, GOHMA_LARVA_CHILD, t)?;
+    let g_new: Vec<u8> = patch_egg_graph(&g_raw, t)?;
     let grown: Vec<(String, usize, String, usize)> = vec![
         (EGG_HOLDER.to_string(), h_new.len(), EGG_HOLDER.to_string(), h_raw.len()),
         (EGG_AI.to_string(), g_new.len(), EGG_AI.to_string(), g_raw.len()),
