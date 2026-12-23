@@ -201,7 +201,7 @@ pub fn holds(d: &Data, k: &Kind, p: &Placement) -> bool {
         return own || open_for(k, p);
     }
     if k.anchors.contains(&ed::Anchor::Floor) && wall_spot(d, p) {
-        return open_for(k, p) || p.alt_spot.as_ref().is_some_and(|a| a.spot.offers.iter().any(|o| o.anchor == ed::Anchor::Floor));
+        return open_for(k, p) || p.alt_spot.as_ref().is_some_and(|a| ed::fits_at(k, Some(&a.spot), 1.0));
     }
     true
 }
@@ -1576,7 +1576,8 @@ mod tests {
             }
             for k in &floor_kinds {
                 let ok: bool = holds(d, k, p);
-                let want: bool = has_alt_floor || p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor));
+                let want: bool = p.alt_spot.as_ref().is_some_and(|a| ed::fits_at(k, Some(&a.spot), 1.0))
+                    || p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor));
                 assert_eq!(ok, want, "{} -> {}", p.id, k.id);
                 if !want {
                     assert!(!f.at[i].iter().any(|x| x.id == k.id), "{} should not fit {}", p.id, k.id);

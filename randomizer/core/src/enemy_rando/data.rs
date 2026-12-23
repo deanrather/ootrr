@@ -1175,6 +1175,13 @@ pub fn fits_at(k: &Kind, s: Option<&Spot>, scale: f64) -> bool {
 }
 
 pub fn resolve_spot<'a>(k: &Kind, p: &'a Placement, scale: f64) -> Option<ResolvedSpot<'a>> {
+    let ground_only: bool = k.anchors.contains(&Anchor::Floor) && !k.anchors.contains(&Anchor::Wall) && !k.anchors.contains(&Anchor::Ceiling);
+    if ground_only
+        && let Some(a) = p.alt_spot.as_ref()
+        && fits_at(k, Some(&a.spot), scale)
+    {
+        return Some(ResolvedSpot::Alt(a));
+    }
     if let Some(s) = p.spot.as_ref()
         && fits_at(k, Some(s), scale)
     {
