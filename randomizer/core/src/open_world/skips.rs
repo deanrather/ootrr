@@ -30,6 +30,7 @@ pub const PROGRESS: &str = "EventExecuteProgressChallengeStep";
 pub const EPONA_STEP: &str = "Step_Get_Epona";
 pub const EPONA_CHALLENGE: &str = "Get_Epona";
 pub const ESCAPE_FLAG: &str = "Skullchild_JustAfterGetEpona";
+pub const TALON_RETURN_FLAG: &str = "KakarikoVillage_LeaveKakariko_Npc_Hylia_Talon_Adult";
 pub const EPONA_PREFIX: &str = "OOTRREpona";
 /// The event that makes and registers Epona: its event name, flow, entry and flow file.
 pub const OWN_EVENT: &str = "OOTRREponaOwn";
@@ -340,7 +341,7 @@ pub fn patch_epona(b: &mut Bf) -> Res<usize> {
 /// The event's one flow: create an Epona next to Link, register her as Link's horse the way the
 /// ranch escape does, take the created one off stage and mark the Epona quest complete. Built from
 /// the game's Epona's Song flow `song` (its file layout and member settings).
-pub fn own_flow(song: &Bf) -> Res<Bf> {
+pub fn own_flow(song: &Bf, return_talon: bool) -> Res<Bf> {
     let s: &Flow = song.flows.iter().find(|x| x.name == EPONA_FLOW).ok_or_else(|| Error::Msg(format!("skips: no flow named {EPONA_FLOW}")))?;
     let base: Actor = s.actors.first().cloned().ok_or(Error::Format("skips: the song flow has no actors"))?;
     let like = |name: &str| -> Res<Actor> {
@@ -359,7 +360,7 @@ pub fn own_flow(song: &Bf) -> Res<Bf> {
     let flag: u16 = action_slot(&mut f, 1, SET_BOOL);
     let set: u16 = action_slot(&mut f, 1, SET_ENUM);
     let step: u16 = action_slot(&mut f, 3, PROGRESS);
-    let chain: Vec<Kind> = vec![
+    let mut chain: Vec<Kind> = vec![
         Kind::Action {
             next: 1,
             actor: 0,
@@ -407,21 +408,28 @@ pub fn own_flow(song: &Bf) -> Res<Bf> {
             }),
         },
         Kind::Action {
-            next: NONE,
+            next: if return_talon { 6 } else { NONE },
             actor: 1,
             act: set,
             params: Some(Cont { items: vec![kv("GameDataName", Val::Str(EPONA_STEP.to_string())), kv("Value", Val::Str("Complete".to_string())), kv("Index", Val::Int(-1))] }),
         },
     ];
+    if return_talon {
+        chain.push(Kind::Action {
+            next: NONE,
+            actor: 1,
+            act: flag,
+            params: Some(Cont { items: vec![kv("Value", Val::Bool(TRUE)), kv("Index", Val::Int(-1)), kv("GameDataName", Val::Str(TALON_RETURN_FLAG.to_string()))] }),
+        });
+    }
     for (k, kind) in chain.into_iter().enumerate() {
         f.events.push(Event { name: format!("{EPONA_PREFIX}Own{k}"), kind });
     }
     Ok(Bf { name: OWN_EVENT.to_string(), flows: vec![f], tls: Vec::new(), ..song.clone() })
 }
 
-/// [`own_flow`] as file bytes, from the game's song flow file.
-pub fn own_bytes(song_raw: &[u8]) -> Res<Vec<u8>> {
-    let b: Bf = own_flow(&Bf::parse(song_raw)?)?;
+pub fn own_bytes(song_raw: &[u8], return_talon: bool) -> Res<Vec<u8>> {
+    let b: Bf = own_flow(&Bf::parse(song_raw)?, return_talon)?;
     let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
@@ -537,7 +545,7 @@ mod tests {
         assert_eq!(*next, was[0].ev, "after the event, the owned horse path calls her");
         assert_eq!(text(&f.events[of.events.len() + 1], "EventName"), Some(OWN_EVENT));
         assert!(!f.actors.iter().any(|a| a.name == EPONA_ACTOR), "no Epona is made whenever the song flow loads");
-        let own: Bf = Bf::parse(&own_bytes(&raw).unwrap()).unwrap();
+        let own: Bf = Bf::parse(&own_bytes(&raw, false).unwrap()).unwrap();
         let g: &Flow = &own.flows[0];
         assert_eq!((own.name.as_str(), g.name.as_str(), g.entries[0].name.as_str(), g.entries[0].main), (OWN_EVENT, OWN_EVENT, OWN_EVENT, 0));
         let acts: Vec<(String, String)> = g
@@ -603,6 +611,25 @@ mod tests {
         let Kind::Switch { cases: riding_cases, .. } = &f.events[riding].kind else { panic!() };
         let auto_own: usize = riding_cases.iter().find(|c| c.val == 1).unwrap().ev as usize;
         assert_eq!(f.events[auto_own].name, format!("{EPONA_PREFIX}0"));
+    }
+
+    #[test]
+    fn feat_auto_owning_epona_returns_talon_only_when_adult_trade_is_shuffled() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let raw: Vec<u8> = rf.read_zs(EPONA_FILE).unwrap();
+        let kept: Bf = Bf::parse(&own_bytes(&raw, false).unwrap()).unwrap();
+        let kg: &Flow = &kept.flows[0];
+        assert_eq!(kg.events.len(), 6);
+        assert!(!kg.events.iter().any(|e| text(e, "GameDataName") == Some(TALON_RETURN_FLAG)));
+        let freed: Bf = Bf::parse(&own_bytes(&raw, true).unwrap()).unwrap();
+        let fg: &Flow = &freed.flows[0];
+        assert_eq!(fg.events.len(), 7);
+        assert_eq!(text(&fg.events[6], "GameDataName"), Some(TALON_RETURN_FLAG));
+        assert_eq!(fg.events[6].kind.params().unwrap().get("Value"), Some(&Val::Bool(TRUE)));
+        let order: Vec<u16> = fg.events.iter().map(|e| if let Kind::Action { next, .. } = &e.kind { *next } else { panic!() }).collect();
+        assert_eq!(order, vec![1, 2, 3, 4, 5, 6, NONE]);
     }
 
     #[test]
