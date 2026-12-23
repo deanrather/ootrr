@@ -1,0 +1,71 @@
+{
+  "format": 2,
+  "enemy": "Enemy_ReDead",
+  "base": "Enemy_ReDead",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "lunge_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 30,
+        "at": 12,
+        "hold": 40,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.15,
+        "react_as": "SmallDamage_Stand",
+        "react_frames": 30,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_lunge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleLunge",
+        "chance": 35,
+        "steps": ["BasicAttack", "BasicAttack:NotRun"],
+        "gap": 4,
+        "recovery": 48,
+        "recover_as": "Tired_Loop",
+        "ignore_fail": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "shriek_lunge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Walk:Paralysis",
+        "variation": "ShriekLunge",
+        "chance": 50,
+        "steps": ["Walk:Paralysis", "BasicAttack:NotRun"],
+        "gap": 6,
+        "recovery": 48,
+        "recover_as": "Tired_Loop",
+        "ignore_fail": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pivot_grab",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "PivotGrab",
+        "chance": 40,
+        "steps": ["BasicAttack:NotRun", "Turn:Quick", "BasicAttack:NotRun"],
+        "gap": 4,
+        "recovery": 48,
+        "recover_as": "Tired_Loop",
+        "ignore_fail": true
+      }
+    }
+  ]
+}

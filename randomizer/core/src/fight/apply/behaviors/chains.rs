@@ -58,6 +58,7 @@ chains! {
 
 pub const MAX_CHAIN_FRAMES: i32 = 480;
 const EST_STEP_FRAMES: i32 = 90;
+const PLAY_ALL: i32 = 1;
 
 pub fn estimate_frames(step_count: usize, gap: i32, recovery: i32) -> i32 {
     let n: i32 = i32::try_from(step_count).unwrap_or(i32::MAX);
@@ -126,6 +127,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "weight_mult", title: "Conditional weight multiplier", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.1 to 5.0 multiplier on the cloned selector weight when Require blackboard bool is set." },
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key required in the selector (for example HasArmor)." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
+        ParamDef { key: "ignore_fail", title: "Continue on step failure", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Continue running later steps even if an earlier step returns Failure (for example a missed grab)." },
     ],
     heap_extra: 0,
 };
@@ -255,6 +257,7 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     let weight_mult: f32 = param_f32(&CARD, values, "weight_mult", at)?;
     let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
     let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
+    let ignore_fail: bool = param_bool(&CARD, values, "ignore_fail", at)?;
     let trigger_in: String = param_str(&CARD, values, "trigger", at)?;
     let steps_in: Vec<String> = param_str_list(&CARD, values, "steps", at)?;
     let (label, trigger, step_cmds): (String, String, Vec<String>) = if !trigger_in.is_empty() || !steps_in.is_empty() {
@@ -322,11 +325,15 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
         steps.push(a.add_node(&super::feints::timed(&format!("{label} opening"), &[t, mv]))?);
     }
     let entry: usize = hook::sequence(a, &label, &steps)?;
+    if ignore_fail {
+        a.set_prop_s32(entry, "PlayPolicy", PLAY_ALL)?;
+    }
     if variation.is_empty() {
         crate::ainb::graft::set_command(a, &trigger, entry)?;
         st.repoint_ainb(es, n, &path, &dst, &mut BS::new())
     } else {
-        let full_cmd: String = format!("{trigger}:{variation}");
+        let (base_verb, _): (&str, &str) = super::feints::split_command(&trigger);
+        let full_cmd: String = format!("{base_verb}:{variation}");
         if !crate::ainb::graft::valid_command_name(&full_cmd) || variation.contains(':') {
             return Err(refuse(format!("Invalid chain variation name {full_cmd:?}")).into());
         }

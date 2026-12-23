@@ -269,8 +269,12 @@ impl Names {
             .as_deref()
             .and_then(|b| refd_opt(base_pack, b, "SchedulerParamPath"))
             .or_else(|| find_opt(base_pack, &pk::sched_file(&r.base)));
-        let fight: Option<String> = find_opt(base_pack, &format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.base));
-        let fight_new: Option<String> = fight.as_ref().map(|_| format!("{AI_DIR}{enemy}_{FIGHT}.actionseq.root.ainb"));
+        let fight: Option<String> = find_opt(base_pack, &format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.base))
+            .or_else(|| find_opt(base_pack, &format!("{AI_DIR}{}_{FIGHT}.root.ainb", r.base)));
+        let fight_new: Option<String> = fight.as_ref().map(|p| {
+            let suffix: &str = if p.ends_with(".actionseq.root.ainb") { ".actionseq.root.ainb" } else { ".root.ainb" };
+            format!("{AI_DIR}{enemy}_{FIGHT}{suffix}")
+        });
         let asc: Option<String> = find_opt(base_pack, &format!("Game/BSA/ActionSeqContainer/{}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml", r.base));
         let asc_new: Option<String> = asc.as_ref().map(|_| format!("Game/BSA/ActionSeqContainer/{enemy}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml"));
         let root: Option<String> = bsa
@@ -396,7 +400,12 @@ fn resolve_graph(es: &[Entry], n: &Names, g: &Graph) -> Result<String, Fail> {
             if es.iter().any(|e| e.name == exact) {
                 return Ok(exact);
             }
+            let exact_root: String = format!("{AI_DIR}{}_{name}.root.ainb", n.base);
+            if es.iter().any(|e| e.name == exact_root) {
+                return Ok(exact_root);
+            }
             find_ci(&format!("_{name}.actionseq.root.ainb"))
+                .or_else(|_| find_ci(&format!("_{name}.root.ainb")))
         }
         Graph::Action(name) => {
             if name == ACTION
