@@ -900,10 +900,10 @@ impl Api {
         .map_err(|e| Fail::new(500, &e.to_string()))?;
         let built: crate::hazard_try::BuildResult = outcome.built;
         let launched: bool = tools_for_launch.is_some();
-        let synced: bool = outcome.synced_run.is_some();
+        let synced: bool = outcome.restarted;
         let sel_id: Json = sel_id_str.map(Json::from).unwrap_or(Json::Null);
         let msg: String = if synced {
-            format!("Syncing {} hazards to running game at {map} [{:.2}, {:.2}, {:.2}]...", built.staged_ids.len(), spot[0], spot[1], spot[2])
+            format!("Restarting Longshot with {} updated hazards at {map} [{:.2}, {:.2}, {:.2}]...", built.staged_ids.len(), spot[0], spot[1], spot[2])
         } else if launched {
             format!("Built hazard preview mod ({} hazards) and launching Longshot directly at {map} [{:.2}, {:.2}, {:.2}].", built.staged_ids.len(), spot[0], spot[1], spot[2])
         } else {
@@ -911,19 +911,7 @@ impl Api {
         };
         if let Some(tools) = tools_for_launch {
             self.hazard_try.set_starting(seq, &msg);
-            if let Some(run_dir) = outcome.synced_run {
-                crate::hazard_try::sync_async(
-                    self.hazard_try.clone(),
-                    seq,
-                    tools,
-                    run_dir,
-                    map.to_string(),
-                    built.staged_ids.len(),
-                    spot,
-                );
-            } else {
-                crate::hazard_try::launch_async(self.hazard_try.clone(), seq, tools, built.mod_dir.clone(), map.to_string(), spot, yaw);
-            }
+            crate::hazard_try::launch_async(self.hazard_try.clone(), seq, tools, built.mod_dir.clone(), map.to_string(), spot, yaw);
         } else {
             self.hazard_try.finish_ready(seq, &msg);
         }
@@ -1777,7 +1765,7 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::hazards::list(&f, r.param("map"))?)
             }
-            "/api/hazards/try" => Answer::json(&self.hazard_try.status_json()),
+            "/api/hazards/try" => Answer::json(&self.hazard_try.status_json_checked(self.tools.as_deref())),
             "/api/silver-rooms" => {
                 let f: PB = self.silver_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);

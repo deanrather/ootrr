@@ -970,7 +970,7 @@ test("11. spinning_blade uses 10m sweep radius and +12m auto playtest offset, an
   hzStopTryPoll();
   assert.equal(ctx.HZ.tryLiveMap, "GerudoTrainingGround");
   assert.equal(ctx.$("hz-try-btn").textContent, "Sync to game");
-  assert.match(ctx.$("hz-try-btn").title, /Hot-reload updated hazards/);
+  assert.match(ctx.$("hz-try-btn").title, /restart Longshot with updated hazards/);
 
   srv.state.tryStatus = { state: "idle", text: "", map: "", live_map: null, selected_id: null, seq: 1 };
   await hzPollTryStatus();

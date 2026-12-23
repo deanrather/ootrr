@@ -308,6 +308,11 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], entries: &[&Hazard]) -> Res<usize> {
                 if (scale - 1.0).abs() > 1e-4 {
                     sp.set("Scale", Node::Arr(vec![Node::F32(scale), Node::F32(scale), Node::F32(scale)]));
                 }
+                let mut phive_place: Node = Node::Map(Vec::new());
+                phive_place.set("ID", Node::U64(h));
+                let mut phive: Node = Node::Map(Vec::new());
+                phive.set("Placement", phive_place);
+                sp.set("Phive", phive);
                 if let Some(r) = s.room {
                     let mut dynm: Node = Node::Map(Vec::new());
                     dynm.set(ROOM, Node::I32(r));
@@ -326,12 +331,23 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], entries: &[&Hazard]) -> Res<usize> {
     Ok(count)
 }
 
+fn banc_layer(kind: &HazardKind) -> Option<&'static str> {
+    match kind {
+        HazardKind::SlidingSpike { .. }
+        | HazardKind::OrbitSpike { .. }
+        | HazardKind::FlameWall { .. }
+        | HazardKind::SpinningBlade { .. } => Some("Static"),
+        HazardKind::FloorSpikes { .. } => Some("Dynamic"),
+        _ => None,
+    }
+}
+
 pub fn stage(rf: &mut Romfs, have: Have, sel: &Selection) -> Res<Vec<Out>> {
     let mut by_file: BM<String, Vec<&Hazard>> = BM::new();
     for h in &sel.hazards {
-        if matches!(h.kind, HazardKind::SlidingSpike { .. } | HazardKind::OrbitSpike { .. } | HazardKind::FlameWall { .. } | HazardKind::SpinningBlade { .. } | HazardKind::FloorSpikes { .. }) {
+        if let Some(layer) = banc_layer(&h.kind) {
             for map in &h.maps {
-                by_file.entry(h.banc_file(map, "Static")).or_default().push(h);
+                by_file.entry(h.banc_file(map, layer)).or_default().push(h);
             }
         }
     }
@@ -369,9 +385,9 @@ mod tests {
         let sel: Selection = select(data().unwrap(), 100, "seed");
         let mut by_file: BM<String, Vec<&Hazard>> = BM::new();
         for h in &sel.hazards {
-            if matches!(h.kind, HazardKind::SlidingSpike { .. } | HazardKind::OrbitSpike { .. } | HazardKind::FlameWall { .. } | HazardKind::SpinningBlade { .. } | HazardKind::FloorSpikes { .. }) {
+            if let Some(layer) = banc_layer(&h.kind) {
                 for map in &h.maps {
-                    by_file.entry(h.banc_file(map, "Static")).or_default().push(h);
+                    by_file.entry(h.banc_file(map, layer)).or_default().push(h);
                 }
             }
         }
@@ -524,17 +540,17 @@ mod tests {
             dmt_boulders: false,
         };
         let outs: Vec<Out> = stage(&mut rf, &none, &sel).unwrap();
-        assert_eq!(outs.len(), 2);
+        assert_eq!(outs.len(), 3);
         let spirit: &Out = outs.iter().find(|o| o.path.contains("SpiritTemple")).unwrap();
         let s_now: Byml = Byml::parse(&rf.zs.decompress(&spirit.z).unwrap()).unwrap();
         let s_rails: &[Node] = s_now.root.get("Rails").and_then(|r| r.as_arr()).unwrap();
         assert!(s_rails.iter().any(|r| r.get("IsClosed") == Some(&Node::Bool(false)) && r.get("Points").and_then(|p| p.as_arr()).map(|p| p.len()) == Some(2)));
         assert!(s_rails.iter().any(|r| r.get("IsClosed") == Some(&Node::Bool(true)) && r.get("Points").and_then(|p| p.as_arr()).map(|p| p.len()) == Some(OVAL_POINTS)));
 
-        let hf: &Out = outs.iter().find(|o| o.path.contains("HyruleField_Adult")).unwrap();
+        let hf: &Out = outs.iter().find(|o| o.path.contains("HyruleField_Adult_Static")).unwrap();
         let h_now: Byml = Byml::parse(&rf.zs.decompress(&hf.z).unwrap()).unwrap();
         let h_acts: &[Node] = h_now.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
-        let added: &[Node] = &h_acts[h_acts.len() - 4..];
+        let added: &[Node] = &h_acts[h_acts.len() - 3..];
         assert_eq!(text(&added[0], "Gyaml"), FIRE_WALL);
         assert_eq!(vec3(&added[0], "Rotate"), Some([0.0, 1.25, 0.0]));
         assert!(added[0].get("Dynamic").is_none());
@@ -543,9 +559,15 @@ mod tests {
         assert_eq!(added[1].get("Dynamic").and_then(|d| d.get("RotateSpeed")), Some(&Node::F32(48.0)));
         assert_eq!(text(&added[2], "Gyaml"), FAKE_FIRE_WALL);
         assert_eq!(vec3(&added[2], "Rotate"), Some([0.0, 0.5, 0.0]));
-        assert_eq!(text(&added[3], "Gyaml"), FLOOR_SPIKES);
-        assert_eq!(vec3(&added[3], "Rotate"), Some([0.0, 1.57, 0.0]));
-        assert_eq!(vec3(&added[3], "Scale"), Some([0.75, 0.75, 0.75]));
+
+        let hf_dyn: &Out = outs.iter().find(|o| o.path.contains("HyruleField_Adult_Dynamic")).unwrap();
+        let hd_now: Byml = Byml::parse(&rf.zs.decompress(&hf_dyn.z).unwrap()).unwrap();
+        let hd_acts: &[Node] = hd_now.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
+        let spike: &Node = hd_acts.last().unwrap();
+        assert_eq!(text(spike, "Gyaml"), FLOOR_SPIKES);
+        assert_eq!(vec3(spike, "Rotate"), Some([0.0, 1.57, 0.0]));
+        assert_eq!(vec3(spike, "Scale"), Some([0.75, 0.75, 0.75]));
+        assert_eq!(spike.get("Phive").and_then(|p| p.get("Placement")).and_then(|p| p.get("ID")), spike.get("Hash"));
 
         let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
         let made: pk::Made = stage_fake_flame_wall(&mut rf, &none, &rst).unwrap();

@@ -1,7 +1,6 @@
 use std::collections::BTreeSet as BS;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
-use std::process::Output;
 use std::sync::{Arc, Mutex, MutexGuard as MG, PoisonError};
 use std::thread;
 
@@ -47,7 +46,7 @@ pub struct LiveSession {
 #[derive(Clone, Debug)]
 pub struct PrepareOutcome {
     pub built: BuildResult,
-    pub synced_run: Option<PB>,
+    pub restarted: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,11 +132,6 @@ impl Tracker {
             .with("seq", Json::Int(k.seq as i64))
     }
 
-    pub fn live_session(&self) -> Option<LiveSession> {
-        let k: MG<'_, Kept> = self.kept();
-        k.live.clone()
-    }
-
     pub fn set_live(&self, seq: u64, session: LiveSession) {
         let mut k: MG<'_, Kept> = self.kept();
         if k.seq == seq {
@@ -148,6 +142,33 @@ impl Tracker {
     pub fn clear_live(&self) {
         let mut k: MG<'_, Kept> = self.kept();
         k.live = None;
+    }
+
+    fn ready_live_seq(&self) -> Option<u64> {
+        let k: MG<'_, Kept> = self.kept();
+        if k.state == TryState::Ready && k.live.is_some() { Some(k.seq) } else { None }
+    }
+
+    pub fn clear_live_if_stale(&self, checked_seq: u64, is_alive: bool) {
+        if is_alive {
+            return;
+        }
+        let mut k: MG<'_, Kept> = self.kept();
+        if k.seq == checked_seq && k.state == TryState::Ready {
+            k.live = None;
+            k.state = TryState::Idle;
+            k.text.clear();
+        }
+    }
+
+    pub fn status_json_checked(&self, tools: Option<&P>) -> Json {
+        if let (Some(t), Some(checked_seq)) = (tools, self.ready_live_seq()) {
+            let ws: PB = workspace_from_tools(t);
+            let work: PB = save_work_dir(t);
+            let alive: bool = tl::find_live_run(&ws, &work, TRY_NAME).is_some();
+            self.clear_live_if_stale(checked_seq, alive);
+        }
+        self.status_json()
     }
 
     pub fn begin(&self, map: &str, selected_id: Option<&str>, text: &str) -> u64 {
@@ -255,16 +276,6 @@ pub fn collect_romfs_paths(romfs_dir: &P) -> BS<String> {
     let mut out: BS<String> = BS::new();
     collect_romfs_paths_rec(romfs_dir, romfs_dir, &mut out);
     out
-}
-
-pub fn can_hot_sync(live: Option<&LiveSession>, run_dir: Option<&P>, map: &str, needed_paths: &BS<String>) -> bool {
-    let Some(sess) = live else {
-        return false;
-    };
-    if run_dir.is_none() || sess.map != map || needed_paths.is_empty() {
-        return false;
-    }
-    needed_paths.is_subset(&sess.staged_paths)
 }
 
 pub fn build_try_mod(game: &P, out_root: &P, hazards_list: &[hd::Hazard]) -> Res<BuildResult> {
@@ -436,21 +447,6 @@ fn bake_save(tools: &P, map: &str, spot: V3, yaw: f64) -> Result<PB, String> {
     tl::bake_save(&ws, &work, TRY_NAME, &note, &measured, map, age, spot, yaw, KEEP_SAVES)
 }
 
-fn copy_staged_in_place(src_mod: &P, dst_mod: &P, rel_paths: &BS<String>) -> Res<()> {
-    let src_romfs: PB = src_mod.join("romfs");
-    let dst_romfs: PB = dst_mod.join("romfs");
-    for rel in rel_paths {
-        let src: PB = src_romfs.join(rel);
-        let dst: PB = dst_romfs.join(rel);
-        if let Some(parent) = dst.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let bytes: Vec<u8> = fs::read(&src)?;
-        fs::write(&dst, bytes)?;
-    }
-    Ok(())
-}
-
 pub fn prepare_and_build(
     tracker: &Tracker,
     seq: u64,
@@ -461,47 +457,11 @@ pub fn prepare_and_build(
     hazards_list: &[hd::Hazard],
 ) -> Res<PrepareOutcome> {
     let _guard: MG<'_, ()> = tracker.lock_build();
+    let mut restarted: bool = false;
     if let Some(tools) = tools_for_launch {
         let ws: PB = workspace_from_tools(tools);
         let work: PB = save_work_dir(tools);
-        let live_run: Option<PB> = tl::find_live_run(&ws, &work, TRY_NAME);
-        let live_sess: Option<LiveSession> = tracker.live_session();
-        if let (Some(run_dir), Some(sess)) = (&live_run, &live_sess)
-            && sess.map == map
-            && sess.mod_dir.join("romfs").is_dir()
-        {
-            let stage_root: PB = out_root.join("_stage");
-            let staged_res: Res<BuildResult> = build_try_mod(game, &stage_root, hazards_list);
-            match staged_res {
-                Ok(staged) => {
-                    if can_hot_sync(Some(sess), Some(run_dir.as_path()), map, &staged.staged_paths) {
-                        let copy_res: Res<()> = copy_staged_in_place(&staged.mod_dir, &sess.mod_dir, &staged.staged_paths);
-                        let _ = fs::remove_dir_all(&stage_root);
-                        match copy_res {
-                            Ok(()) => {
-                                let built: BuildResult = BuildResult {
-                                    mod_dir: sess.mod_dir.clone(),
-                                    files_written: staged.files_written,
-                                    staged_ids: staged.staged_ids,
-                                    staged_paths: staged.staged_paths,
-                                };
-                                return Ok(PrepareOutcome { built, synced_run: Some(run_dir.clone()) });
-                            }
-                            Err(e) => {
-                                tracker.finish_failed(seq, &e.to_string());
-                                return Err(e);
-                            }
-                        }
-                    }
-                    let _ = fs::remove_dir_all(&stage_root);
-                }
-                Err(e) => {
-                    let _ = fs::remove_dir_all(&stage_root);
-                    tracker.finish_failed(seq, &e.to_string());
-                    return Err(e);
-                }
-            }
-        }
+        restarted = tl::find_live_run(&ws, &work, TRY_NAME).is_some();
         tl::stop_instance(&ws, TRY_NAME);
         tracker.clear_live();
     }
@@ -517,78 +477,13 @@ pub fn prepare_and_build(
                     },
                 );
             }
-            Ok(PrepareOutcome { built: res, synced_run: None })
+            Ok(PrepareOutcome { built: res, restarted })
         }
         Err(e) => {
             tracker.finish_failed(seq, &e.to_string());
             Err(e)
         }
     }
-}
-
-fn run_ls4ctl_reload(tools: &P, run_dir: &P) -> Result<(), String> {
-    let ws: PB = workspace_from_tools(tools);
-    let ctl: PB = ws.join("modkit").join("tools").join("game").join("ls4ctl.py");
-    let ctl_s: String = ctl.to_string_lossy().to_string();
-    let run_s: String = run_dir.to_string_lossy().to_string();
-    let out: Output = tl::run_cmd("python", &["-I", &ctl_s, "--run", &run_s, "reload"], &ws)?;
-    if !out.status.success() {
-        let err: String = String::from_utf8_lossy(&out.stderr).to_string();
-        let std_out: String = String::from_utf8_lossy(&out.stdout).to_string();
-        return Err(format!("ls4ctl reload failed: {}", tl::summarize_err(&err, &std_out)));
-    }
-    Ok(())
-}
-
-fn run_ls4ctl_warp(tools: &P, run_dir: &P, spot: V3) -> Result<(), String> {
-    let ws: PB = workspace_from_tools(tools);
-    let ctl: PB = ws.join("modkit").join("tools").join("game").join("ls4ctl.py");
-    let ctl_s: String = ctl.to_string_lossy().to_string();
-    let run_s: String = run_dir.to_string_lossy().to_string();
-    let xs: String = format!("{:.3}", spot[0]);
-    let ys: String = format!("{:.3}", spot[1]);
-    let zs: String = format!("{:.3}", spot[2]);
-    let out: Output = tl::run_cmd("python", &["-I", &ctl_s, "--run", &run_s, "warp", &xs, &ys, &zs], &ws)?;
-    if !out.status.success() {
-        let err: String = String::from_utf8_lossy(&out.stderr).to_string();
-        let std_out: String = String::from_utf8_lossy(&out.stdout).to_string();
-        return Err(format!("ls4ctl warp failed: {}", tl::summarize_err(&err, &std_out)));
-    }
-    Ok(())
-}
-
-pub fn run_sync<R, W>(tracker: &Tracker, seq: u64, map: &str, count: usize, spot: V3, reload: R, warp: W)
-where
-    R: FnOnce() -> Result<(), String>,
-    W: FnOnce() -> Result<(), String>,
-{
-    tracker.set_starting(seq, "Syncing hazards to running game...");
-    if let Err(reason) = reload() {
-        tracker.finish_failed(seq, &reason);
-        return;
-    }
-    if let Err(reason) = warp() {
-        tracker.finish_failed(seq, &reason);
-        return;
-    }
-    tracker.finish_ready(
-        seq,
-        &format!("Synced {count} hazards to running game at {map} [{:.2}, {:.2}, {:.2}].", spot[0], spot[1], spot[2]),
-    );
-}
-
-pub fn sync_async(tracker: Tracker, seq: u64, tools: PB, run_dir: PB, map: String, count: usize, spot: V3) {
-    thread::spawn(move || {
-        run_sync(
-            &tracker,
-            seq,
-            &map,
-            count,
-            spot,
-            || run_ls4ctl_reload(&tools, &run_dir),
-            || run_ls4ctl_warp(&tools, &run_dir, spot),
-        );
-    });
 }
 
 fn run_spinup(tools: &P, mod_dir: &P, save_dir: &P) -> Result<String, String> {
@@ -871,71 +766,27 @@ mod tests {
     }
 
     #[test]
-    fn can_hot_sync_checks_map_run_and_staged_paths_subset() {
-        let mut staged: BS<String> = BS::new();
-        staged.insert("Banc/GerudoTrainingGround_Static.bcett.byml.zs".to_string());
-        staged.insert(TABLE_PATH.to_string());
-        let sess: LiveSession = LiveSession {
-            mod_dir: PB::from("tmp/hazard-try"),
-            map: "GerudoTrainingGround".to_string(),
-            staged_paths: staged.clone(),
-        };
-        let run: PB = PB::from("tmp/devtools-hazard-try/runs/run-1");
-
-        assert!(can_hot_sync(Some(&sess), Some(run.as_path()), "GerudoTrainingGround", &staged));
-        assert!(!can_hot_sync(None, Some(run.as_path()), "GerudoTrainingGround", &staged));
-        assert!(!can_hot_sync(Some(&sess), None, "GerudoTrainingGround", &staged));
-        assert!(!can_hot_sync(Some(&sess), Some(run.as_path()), "SpiritTemple", &staged));
-
-        let mut with_new_pack: BS<String> = staged;
-        with_new_pack.insert("Pack/Actor/Obj_FakeFlameWall.pack.zs".to_string());
-        assert!(!can_hot_sync(Some(&sess), Some(run.as_path()), "GerudoTrainingGround", &with_new_pack));
-    }
-
-    #[test]
-    fn run_sync_transitions_starting_ready_and_failed() {
+    fn tracker_clears_live_session_when_process_exited() {
         let tracker: Tracker = Tracker::new();
         let mut staged: BS<String> = BS::new();
-        staged.insert("Banc/GerudoTrainingGround_Static.bcett.byml.zs".to_string());
-
-        let seq1: u64 = tracker.begin("GerudoTrainingGround", Some("b1"), "Building...");
+        staged.insert("Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs".to_string());
+        let seq: u64 = tracker.begin("GerudoTrainingGround", Some("b1"), "Launching...");
         tracker.set_live(
-            seq1,
-            LiveSession {
-                mod_dir: PB::from("tmp/hazard-try"),
-                map: "GerudoTrainingGround".to_string(),
-                staged_paths: staged.clone(),
-            },
-        );
-        run_sync(&tracker, seq1, "GerudoTrainingGround", 3, [1.25, 99.75, 3.5], || Ok(()), || Ok(()));
-        let ready: Json = tracker.status_json();
-        assert_eq!(ready.get("state").and_then(Json::as_str), Some("ready"));
-        assert_eq!(ready.get("live_map").and_then(Json::as_str), Some("GerudoTrainingGround"));
-        assert_eq!(
-            ready.get("text").and_then(Json::as_str),
-            Some("Synced 3 hazards to running game at GerudoTrainingGround [1.25, 99.75, 3.50].")
-        );
-
-        let seq2: u64 = tracker.begin("GerudoTrainingGround", Some("b1"), "Building...");
-        run_sync(&tracker, seq2, "GerudoTrainingGround", 3, [1.25, 99.75, 3.5], || Err("reload failed".to_string()), || Ok(()));
-        let fail_reload: Json = tracker.status_json();
-        assert_eq!(fail_reload.get("state").and_then(Json::as_str), Some("failed"));
-        assert_eq!(fail_reload.get("text").and_then(Json::as_str), Some("failed: reload failed"));
-        assert!(fail_reload.get("live_map").is_some_and(|v| matches!(v, Json::Null)));
-
-        let seq3: u64 = tracker.begin("GerudoTrainingGround", Some("b1"), "Building...");
-        tracker.set_live(
-            seq3,
+            seq,
             LiveSession {
                 mod_dir: PB::from("tmp/hazard-try"),
                 map: "GerudoTrainingGround".to_string(),
                 staged_paths: staged,
             },
         );
-        run_sync(&tracker, seq3, "GerudoTrainingGround", 2, [0.0, 1.0, 2.0], || Ok(()), || Err("warp failed".to_string()));
-        let fail_warp: Json = tracker.status_json();
-        assert_eq!(fail_warp.get("state").and_then(Json::as_str), Some("failed"));
-        assert_eq!(fail_warp.get("text").and_then(Json::as_str), Some("failed: warp failed"));
-        assert!(fail_warp.get("live_map").is_some_and(|v| matches!(v, Json::Null)));
+        tracker.finish_ready(seq, "Longshot is ready.");
+        tracker.clear_live_if_stale(seq, true);
+        assert_eq!(tracker.status_json().get("live_map").and_then(Json::as_str), Some("GerudoTrainingGround"));
+        tracker.clear_live_if_stale(seq + 1, false);
+        assert_eq!(tracker.status_json().get("live_map").and_then(Json::as_str), Some("GerudoTrainingGround"));
+        tracker.clear_live_if_stale(seq, false);
+        let cleared: Json = tracker.status_json();
+        assert_eq!(cleared.get("state").and_then(Json::as_str), Some("idle"));
+        assert!(cleared.get("live_map").is_some_and(|v| matches!(v, Json::Null)));
     }
 }

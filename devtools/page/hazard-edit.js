@@ -1206,6 +1206,9 @@ async function hzPollTryStatus() {
       HZ.tryLiveMap = typeof st.live_map === "string" ? st.live_map : "";
       HZ.trying = false;
       hzRenderPanel();
+      if (HZ.open && HZ.tryLiveMap) {
+        HZ.tryPollTimer = setTimeout(() => { hzPollTryStatus(); }, 3000);
+      }
       return st;
     }
     if (st.state === "starting") {
@@ -1219,6 +1222,8 @@ async function hzPollTryStatus() {
       return st;
     }
     HZ.tryLiveMap = "";
+    HZ.tryStatus = "";
+    HZ.tryBad = false;
     HZ.trying = false;
     hzRenderPanel();
     return st;
@@ -1301,6 +1306,7 @@ function hzToggle() {
     HZ.open = true;
     const cur = typeof S !== "undefined" && S && S.map ? S.map.name : "";
     hzLoad(cur);
+    hzPollTryStatus();
   } else {
     hzClose();
   }
@@ -1547,7 +1553,7 @@ function hzRenderInspector(rec) {
     id: "hz-try-btn",
     className: "warpbtn",
     disabled: HZ.trying,
-    title: canSync ? "Hot-reload updated hazards into the running game without restarting" : "",
+    title: canSync ? "Rebuild mod and restart Longshot with updated hazards" : "",
     textContent: HZ.trying ? (canSync ? "Syncing..." : "Launching...") : (canSync ? "Sync to game" : "Try in game"),
   });
   tryBtn.addEventListener("click", hzTryInGame);
@@ -1810,6 +1816,9 @@ function hzBindEvents() {
   }, true);
 
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("focus", () => {
+      if (HZ.open && !HZ.trying && HZ.tryLiveMap) hzPollTryStatus();
+    });
     window.addEventListener("keydown", e => {
       if (!HZ.open || hzTyping(e)) return;
       if (e.key === "Escape") {
