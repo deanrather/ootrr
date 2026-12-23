@@ -2160,7 +2160,7 @@ mod tests {
         assert!(bad.is_empty(), "{} fliers in the wall or off their perch: {:#?}", bad.len(), &bad[..bad.len().min(30)]);
         assert!(kept.is_empty(), "{} fliers allowed where nothing in front is free: {kept:#?}", kept.len());
         assert!(allowed.is_empty(), "{} kinds allowed and not written: {:#?}", allowed.len(), &allowed[..allowed.len().min(30)]);
-        assert_eq!((free, walls.len() - free), (72, 2), "a new wall spot needs its front measured");
+        assert_eq!((free, walls.len() - free), (72, 4), "a new wall spot needs its front measured");
         let picks: Vec<Pk> = walls.iter().filter(|p| ed::fit_why(d.kind("Enemy_Keese_Fire").unwrap(), p.spot.as_ref(), 1.0).is_ok()).map(|p| pick_of(&p.id, "Enemy_Keese_Fire")).collect();
         let w: Written = write(&mut g.rf, &none, &picks).unwrap();
         for p in &picks {

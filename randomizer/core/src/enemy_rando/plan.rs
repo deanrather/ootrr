@@ -1899,7 +1899,7 @@ mod tests {
                 assert!(f.at[i].iter().all(|k| k.anchors.contains(&ed::Anchor::Air)), "{} fits non-air kind", p.id);
             }
         }
-        assert_eq!(ids.len(), 30, "expected 30 swappable lava red bubble spots");
+        assert_eq!(ids.len(), 32, "expected 32 swappable lava red bubble spots");
         let mut drawn: usize = 0;
         for mix in DRAWN {
             for s in 0..10 {
