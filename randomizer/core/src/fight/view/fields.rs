@@ -33,7 +33,7 @@ fn kind(t: Type) -> usize {
         Type::S32 => 0,
         Type::Bool => 1,
         Type::F32 => 2,
-        Type::Str => 3,
+        Type::Str | Type::StrList => 3,
     }
 }
 
@@ -60,7 +60,7 @@ pub fn read(a: &Ainb, el: usize, slot: FieldSlot, name: &str, ty: Type) -> Got {
             Type::F32 => a.prop_f32(el, name).map_or(Got::Missing, |v| Got::Value(J::Num(f64::from(v)))),
             Type::S32 => a.prop_s32(el, name).map_or(Got::Missing, |v| Got::Value(J::Int(i64::from(v)))),
             Type::Bool => a.prop_bool(el, name).map_or(Got::Missing, |v| Got::Value(J::Bool(v))),
-            Type::Str => a.prop_str(el, name).map_or(Got::Missing, |v| Got::Value(J::from(v))),
+            Type::Str | Type::StrList => a.prop_str(el, name).map_or(Got::Missing, |v| Got::Value(J::from(v))),
         },
         FieldSlot::Input => {
             let Some(g) = a.find_in(el, k, name) else {
@@ -79,7 +79,7 @@ pub fn read(a: &Ainb, el: usize, slot: FieldSlot, name: &str, ty: Type) -> Got {
                 Type::F32 => f32_of(&x).map_or(Got::Missing, |v| Got::Value(J::Num(v))),
                 Type::S32 => Got::Value(J::Int(i64::from(i32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]])))),
                 Type::Bool => Got::Value(J::Bool(x.val.first().is_some_and(|b| *b != 0))),
-                Type::Str => a.in_str(el, name).map_or(Got::Missing, |v| Got::Value(J::from(v))),
+                Type::Str | Type::StrList => a.in_str(el, name).map_or(Got::Missing, |v| Got::Value(J::from(v))),
             }
         }
     }
@@ -146,7 +146,6 @@ fn expand_word(w: &str) -> &str {
         "Cct" => "character",
         "F32" => "number",
         "S32" => "integer",
-        "Vec3f" => "vector",
         "Param" => "param",
         "Max" => "max",
         "Min" => "min",
@@ -155,7 +154,6 @@ fn expand_word(w: &str) -> &str {
         "Info" => "info",
         "Obj" => "object",
         "Tg" => "target",
-        "At" => "attack",
         "H" => "horizontal",
         "V" => "vertical",
         _ => w,
@@ -163,6 +161,9 @@ fn expand_word(w: &str) -> &str {
 }
 
 pub fn human(key: &str) -> String {
+    if key.starts_with("0x") && key.len() > 2 && key[2..].chars().all(|c| c.is_ascii_hexdigit()) {
+        return key.to_string();
+    }
     let raw: Vec<String> = split_words(key);
     if raw.is_empty() {
         return key.to_string();
@@ -171,7 +172,7 @@ pub fn human(key: &str) -> String {
     for (i, w) in raw.iter().enumerate() {
         let exp: &str = expand_word(w);
         if i == 0 {
-            let mut cs = exp.chars();
+            let mut cs: std::str::Chars<'_> = exp.chars();
             let first: String = cs.next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
             let rest: String = if exp == w && w.chars().all(|c| c.is_uppercase() || c.is_ascii_digit()) && w.len() <= 3 {
                 cs.collect()
@@ -198,12 +199,10 @@ pub fn infer_unit(key: &str) -> &'static str {
         "rad"
     } else if leaf.ends_with("Frame") || leaf.ends_with("Frames") || leaf.ends_with("FrameTime") {
         "frames"
-    } else if leaf.ends_with("Sec") || leaf.ends_with("Second") || leaf.ends_with("Seconds") || leaf.ends_with("Time") {
+    } else if leaf.ends_with("Sec") || leaf.ends_with("Second") || leaf.ends_with("Seconds") {
         "s"
     } else if leaf.ends_with("Dist") || leaf.ends_with("Distance") || leaf.ends_with("Range") || leaf.ends_with("Radius") || leaf.ends_with("Length") || leaf.ends_with("Height") || leaf.ends_with("Width") {
         "m"
-    } else if leaf.ends_with("Percent") {
-        "%"
     } else {
         ""
     }
@@ -755,5 +754,37 @@ mod tests {
         assert!(lerp.read_only.is_none());
         let rows: Vec<(String, Vec<Fd>)> = action_root_rows(&ar);
         assert!(rows.iter().any(|(r, fs)| r == "Run" && !fs.is_empty()));
+    }
+
+    #[test]
+    fn unit_human_preserves_hex_and_does_not_mangle_at() {
+        assert_eq!(human("0x1a2b3c4d"), "0x1a2b3c4d");
+        assert_eq!(human("LookAtTarget"), "Look at target");
+        assert_eq!(human("SpeedMps"), "Speed m/s");
+        assert_eq!(human("MaxDist"), "Max distance");
+    }
+
+    #[test]
+    fn unit_infer_unit_does_not_mislabel_frame_times_or_ratio_percents() {
+        assert_eq!(infer_unit("ChangeWaitTimeInSeconds"), "s");
+        assert_eq!(infer_unit("TimeoutTimeInSeconds"), "s");
+        assert_eq!(infer_unit("BaseFrameTime"), "frames");
+        assert_eq!(infer_unit("VanishTime"), "");
+        assert_eq!(infer_unit("AfterAttackAnimeTime"), "");
+        assert_eq!(infer_unit("DropEquipmentSmashLifePercent"), "");
+        assert_eq!(infer_unit("SpeedMps"), "m/s");
+        assert_eq!(infer_unit("SightRange"), "m");
+        assert_eq!(infer_unit("TurnAngle"), "\u{b0}");
+    }
+
+    #[test]
+    fn unit_human_class_formats_modules_and_prefixes() {
+        let (t, s): (String, String) = human_class("Foo.ExecuteBasicAttack.module").unwrap();
+        assert_eq!(t, "Basic attack");
+        assert!(s.contains("Foo.ExecuteBasicAttack"));
+        let (t2, s2): (String, String) = human_class("SelectorCheckDistance").unwrap();
+        assert_eq!(t2, "Check distance?");
+        assert_eq!(s2, "Branching condition");
+        assert!(human_class("UnknownNode").is_none());
     }
 }

@@ -1,4 +1,5 @@
-use std::path::PathBuf as PB;
+use std::collections::BTreeMap as BM;
+use std::path::{Path as P, PathBuf as PB};
 
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
@@ -25,6 +26,51 @@ pub struct Made {
     pub outs: Vec<Out>,
     pub sizes: Vec<(String, u32)>,
     pub grown: Vec<(String, usize, usize)>,
+    pub records: Vec<crate::fight::apply::StageRecord>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PackSnapshot {
+    packs: BM<String, Vec<u8>>,
+}
+
+impl PackSnapshot {
+    pub fn capture(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, actors: &[&str]) -> Res<PackSnapshot> {
+        let mut packs: BM<String, Vec<u8>> = BM::new();
+        for actor in actors {
+            let p: String = pack_of(actor);
+            if !packs.contains_key(&p) {
+                let z: Vec<u8> = read_z(rf, have, &p)?;
+                packs.insert(p, z);
+            }
+        }
+        Ok(PackSnapshot { packs })
+    }
+
+    pub fn capture_work(rf: &mut Romfs, work_romfs: &P, actors: &[&str]) -> Res<PackSnapshot> {
+        crate::staging::with_staged(work_romfs, |have| Self::capture(rf, have, actors))
+    }
+
+    pub fn overlay<'a>(&'a self, have: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> impl Fn(&str) -> Option<Vec<u8>> + 'a {
+        move |p: &str| -> Option<Vec<u8>> {
+            if let Some(z) = self.packs.get(p) {
+                return Some(z.clone());
+            }
+            have(p)
+        }
+    }
+
+    pub fn get(&self, actor: &str) -> Option<&[u8]> {
+        self.packs.get(&pack_of(actor)).map(Vec::as_slice)
+    }
+
+    pub fn len(&self) -> usize {
+        self.packs.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.packs.is_empty()
+    }
 }
 
 pub fn pack_of(name: &str) -> String {
@@ -168,6 +214,23 @@ pub fn rows(info: &mut Byml, game: &mut Byml, from: &str, class: &str, base_len:
     rows_as("custom enemy", info, game, from, class, base_len, len)
 }
 
+pub fn grow_heap(info: &mut Byml, class: &str, base_len: usize, len: usize, heap_extra: i32) -> Res<usize> {
+    let own: i32 = rows::own_heap(info, class)?;
+    let h: i32 = heap(own.saturating_add(heap_extra), base_len, len)?;
+    let list: &mut Vec<Node> = info.root.as_arr_mut().ok_or(E::Format("custom enemy: ActorInfo is not an array"))?;
+    let idx: usize = list
+        .iter()
+        .position(|r| rows::id(r) == Some(class))
+        .ok_or_else(|| E::Msg(format!("custom enemy: {class} has no row in {ACTOR_INFO}")))?;
+    let row: &mut Node = &mut list[idx];
+    let v: Node = match row.get(HEAP) {
+        Some(Node::U32(_)) => Node::U32(h.max(0) as u32),
+        _ => Node::I32(h),
+    };
+    row.set(HEAP, v);
+    Ok(idx)
+}
+
 pub fn tags_as(who: &str, t: &mut Table, from: &str, class: &str) -> Res<()> {
     let own: Vec<String> = t.tags_of(from);
     if own.is_empty() {
@@ -279,6 +342,21 @@ pub fn stage_entry_with_peers(
     extra_peers: &[(String, usize)],
     build: impl FnOnce(&[Entry], &str, &str) -> Res<Vec<Entry>>,
 ) -> Res<()> {
+    stage_entry_with_peers_heap(rf, have, rst, m, t, class, from, extra_peers, 0, build)
+}
+
+pub fn stage_entry_with_peers_heap(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    m: &mut Made,
+    t: &mut Tables,
+    class: &str,
+    from: &str,
+    extra_peers: &[(String, usize)],
+    heap_extra: i32,
+    build: impl FnOnce(&[Entry], &str, &str) -> Res<Vec<Entry>>,
+) -> Res<()> {
     if rf.has(&pack_of(class))? {
         return Err(E::Msg(format!("custom enemy: the game already ships {class}")));
     }
@@ -301,9 +379,58 @@ pub fn stage_entry_with_peers(
     }
     grown(m, rst, &es, &[&base]);
     packed(m, class, &raw, pid)?;
-    let idx: usize = rows(&mut t.info, &mut t.game, from, class, braw.len(), raw.len())?;
+    let idx: usize = if heap_extra == 0 {
+        rows(&mut t.info, &mut t.game, from, class, braw.len(), raw.len())?
+    } else {
+        rows_by("custom enemy", &mut t.info, &mut t.game, from, class, |own| heap(own.saturating_add(heap_extra), braw.len(), raw.len()), &[])?
+    };
     sync_model_info(&mut t.info, idx, class, &es)?;
     tags(&mut t.tag, from, class)?;
+    Ok(())
+}
+
+pub fn stage_in_place_with_peers_heap(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    m: &mut Made,
+    t: &mut Tables,
+    class: &str,
+    extra_peers: &[(String, usize)],
+    heap_extra: i32,
+    build: impl FnOnce(&[Entry], &str) -> Res<Vec<Entry>>,
+) -> Res<()> {
+    let pack_path: String = pack_of(class);
+    let bz: Vec<u8> = read_z(rf, have, &pack_path)?;
+    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let base: Vec<Entry> = sarc::parse(&braw)?;
+    let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
+    let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    near.extend_from_slice(extra_peers);
+    let es: Vec<Entry> = build(&base, class)?;
+    let raw: Vec<u8> = sarc::write(&es)?;
+    for e in es.iter().filter(|e| !base.iter().any(|b| b.name == e.name)) {
+        match file_size(rst, &near, &e.name, e.data.len()) {
+            Ok(sz) => m.sizes.push((e.name.clone(), sz)),
+            Err(_) if rst.get(&e.name).is_some_and(|sz| sz as usize >= e.data.len()) => {}
+            Err(err) => return Err(err),
+        }
+    }
+    grown(m, rst, &es, &[&base]);
+    let est: u32 = pack_size(raw.len())?;
+    let cur: u32 = rst.get(&pack_path).unwrap_or(0);
+    let grown_est: u32 = if raw.len() > braw.len() {
+        cur.saturating_add((raw.len() - braw.len()) as u32).saturating_add(MARGIN)
+    } else {
+        cur
+    };
+    let want: u32 = cur.max(est).max(grown_est);
+    if want > 0 {
+        m.sizes.push((pack_path.clone(), want));
+    }
+    m.outs.push(Out { path: pack_path, z: zs::compress_raw(&raw, Some(pid))?, old: braw.len(), new: raw.len() });
+    let idx: usize = grow_heap(&mut t.info, class, braw.len(), raw.len(), heap_extra)?;
+    sync_model_info(&mut t.info, idx, class, &es)?;
     Ok(())
 }
 
@@ -391,18 +518,53 @@ pub fn sized(rf: &mut Romfs, t: &mut Rst, m: &Made) -> Res<usize> {
     Ok(n)
 }
 
-pub fn write_staged(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, none: &'static str, stage: impl FnOnce(&mut Romfs, &dyn Fn(&str) -> Option<Vec<u8>>, &Rst) -> Res<Made>) -> Res<usize> {
+pub fn write_staged_with_snapshot_records(
+    rf: &mut Romfs,
+    pk: &Pack,
+    rst: &mut Option<Rst>,
+    snap: Option<&PackSnapshot>,
+    none: &'static str,
+    stage: impl FnOnce(&mut Romfs, &dyn Fn(&str) -> Option<Vec<u8>>, &Rst) -> Res<Made>,
+) -> Res<(usize, Vec<crate::fight::apply::StageRecord>)> {
     let root: PB = pk.work.join("romfs");
     if rst.is_none() {
         *rst = Some(rsizetable::load(rf)?);
     }
     let t: &mut Rst = rst.as_mut().ok_or(E::Format(none))?;
-    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t))?;
+    let m: Made = crate::staging::with_staged(&root, |have| match snap {
+        Some(s) => stage(rf, &s.overlay(have), t),
+        None => stage(rf, have, t),
+    })?;
     for o in &m.outs {
         pk.write_romfs(&o.path, &o.z)?;
     }
     sized(rf, t, &m)?;
-    Ok(m.outs.len())
+    Ok((m.outs.len(), m.records))
+}
+
+pub fn write_staged_with_snapshot(
+    rf: &mut Romfs,
+    pk: &Pack,
+    rst: &mut Option<Rst>,
+    snap: Option<&PackSnapshot>,
+    none: &'static str,
+    stage: impl FnOnce(&mut Romfs, &dyn Fn(&str) -> Option<Vec<u8>>, &Rst) -> Res<Made>,
+) -> Res<usize> {
+    write_staged_with_snapshot_records(rf, pk, rst, snap, none, stage).map(|x| x.0)
+}
+
+pub fn write_staged_records(
+    rf: &mut Romfs,
+    pk: &Pack,
+    rst: &mut Option<Rst>,
+    none: &'static str,
+    stage: impl FnOnce(&mut Romfs, &dyn Fn(&str) -> Option<Vec<u8>>, &Rst) -> Res<Made>,
+) -> Res<(usize, Vec<crate::fight::apply::StageRecord>)> {
+    write_staged_with_snapshot_records(rf, pk, rst, None, none, stage)
+}
+
+pub fn write_staged(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, none: &'static str, stage: impl FnOnce(&mut Romfs, &dyn Fn(&str) -> Option<Vec<u8>>, &Rst) -> Res<Made>) -> Res<usize> {
+    write_staged_with_snapshot(rf, pk, rst, None, none, stage)
 }
 
 pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], base_of: Base, build: Build) -> Res<usize> {
@@ -735,5 +897,38 @@ mod tests {
         let mut third: Vec<Out> = Vec::new();
         again.outs(&mut third).unwrap();
         assert_eq!(third[0].old, outs[0].new);
+    }
+
+    #[test]
+    fn feat_pack_snapshot_and_grow_heap_preserve_rows() {
+        let (mut info, _game): (Byml, Byml) = pair();
+        let before_len: usize = info.root.as_arr().unwrap().len();
+        let idx: usize = grow_heap(&mut info, "Enemy_A", 100, 140, 0x2000).unwrap();
+        assert_eq!(idx, 0);
+        assert_eq!(info.root.as_arr().unwrap().len(), before_len);
+        let want: i32 = heap(1000 + 0x2000, 100, 140).unwrap();
+        assert_eq!(rows::find(&info, "Enemy_A").unwrap().get(HEAP), Some(&Node::I32(want)));
+        let idx_z: usize = grow_heap(&mut info, "Enemy_Z", 50, 50, 0x100).unwrap();
+        assert_eq!(idx_z, 1);
+        assert_eq!(rows::find(&info, "Enemy_Z").unwrap().get(HEAP), Some(&Node::U32((64 + 0x100) as u32)));
+        let mut packs: BM<String, Vec<u8>> = BM::new();
+        packs.insert(pack_of("Enemy_A"), b"snap_a".to_vec());
+        let snap: PackSnapshot = PackSnapshot { packs };
+        assert_eq!(snap.len(), 1);
+        assert!(!snap.is_empty());
+        assert_eq!(snap.get("Enemy_A"), Some(b"snap_a".as_slice()));
+        let live = |p: &str| -> Option<Vec<u8>> {
+            if p == pack_of("Enemy_A") {
+                Some(b"edited_a".to_vec())
+            } else if p == ACTOR_INFO {
+                Some(b"live_info".to_vec())
+            } else {
+                None
+            }
+        };
+        let over: Box<dyn Fn(&str) -> Option<Vec<u8>> + '_> = Box::new(snap.overlay(&live));
+        assert_eq!(over(&pack_of("Enemy_A")), Some(b"snap_a".to_vec()));
+        assert_eq!(over(ACTOR_INFO), Some(b"live_info".to_vec()));
+        assert_eq!(over(&pack_of("Enemy_Z")), None);
     }
 }

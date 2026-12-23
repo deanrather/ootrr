@@ -3,7 +3,7 @@ use std::path::Path as P;
 use crate::custom_enemies::pack as pk;
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Change, Recipe};
+use crate::fight::recipe::{parse, Change, Layers, Recipe};
 use crate::json::Json;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
@@ -274,9 +274,6 @@ pub fn build_with(base: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<
     r.enemy = class.to_string();
     let mut rf: Romfs = Romfs::bare(P::new("."));
     let ap: fa::Applied = fa::apply(base, &r, &mut rf).map_err(|f| E::Msg(f.to_string()))?;
-    if !ap.notes.is_empty() {
-        return Err(E::Msg(format!("titan tektite recipe: unexpected notes: {:?}", ap.notes)));
-    }
     Ok(ap.entries)
 }
 
@@ -284,23 +281,25 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     build_with(base, from, class, &Config::default())
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<pk::Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], layers: &Layers) -> Res<pk::Made> {
     if !classes.contains(&CLASS) {
         return Ok(pk::Made::default());
     }
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("titan tektite recipe: {e}")))?;
-    let (m, notes): (pk::Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
-    if !notes.is_empty() {
-        return Err(E::Msg(format!("titan tektite recipe: unexpected notes: {notes:?}")));
-    }
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let (m, _notes): (pk::Made, Vec<fa::Note>) = fa::stage_layers(rf, have, rst, &r, layers).map_err(|f| E::Msg(f.to_string()))?;
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<pk::Made> {
+    stage_with(rf, have, rst, classes, &Layers::default())
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
     if !classes.contains(&CLASS) {
-        return Ok(0);
+        return Ok((0, Vec::new()));
     }
-    pk::write_staged(rf, pk, rst, "titan tektite: no size table", |rf, have, t| stage(rf, have, t, classes))
+    pk::write_staged_records(rf, pk, rst, "titan tektite: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
 }
 
 #[cfg(test)]

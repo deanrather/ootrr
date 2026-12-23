@@ -17,6 +17,7 @@ use crate::custom_enemies::readback as rb;
 use crate::difficulty::size_shapes::unwork;
 use crate::difficulty::spawn::{BB_HEAD, BB_SIZES, BB_TYPES};
 use crate::error::{Error as E, Res};
+use crate::fight::cards::Cards;
 use crate::fight::recipe::{check, Change, Graph, Kind, Recipe, Refusal, FORMAT_V2};
 use crate::json::Json as J;
 use crate::modpack::Pack;
@@ -36,6 +37,7 @@ pub use verify::{does_something, graph as check_graph, reached, runs, ALONE, LOO
 pub const BASES: [&str; 4] = ["Enemy_Moblin_Club", "Enemy_Dinolfos", "Enemy_TorchSlug", "Enemy_ShellBlade"];
 pub const FIGHT: &str = "LandBattle";
 pub const ACTION: &str = "BasicAttack";
+pub const IN_PLACE_SUFFIX: &str = "_Ootrr";
 const PERCEPTION_REF: &str = "PerceptionReceiverRef";
 const BSA_REF: &str = "BSARef";
 const COUNTER_REF: &str = "GeneralCounterRef";
@@ -115,19 +117,31 @@ pub struct ExtraPack {
 }
 
 #[derive(Clone, Debug)]
+pub struct StageRecord {
+    pub enemy: String,
+    pub base: String,
+    pub in_place: bool,
+    pub projectiles: Vec<(String, Option<String>)>,
+    pub gamedata_flags: Vec<(String, i32)>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Applied {
     pub entries: Vec<Entry>,
     pub notes: Vec<Note>,
     pub own: Vec<String>,
     pub peers: Vec<(String, usize)>,
     pub extra_packs: Vec<ExtraPack>,
+    pub heap_extra: i32,
     pub fight_adds: Adds,
     pub module_adds: Adds,
 }
 
 struct Names {
     base: String,
+    actor: String,
     enemy: String,
+    in_place: bool,
     fight: Option<String>,
     fight_new: Option<String>,
     asc: Option<String>,
@@ -154,6 +168,7 @@ struct State {
     peers: Vec<(String, usize)>,
     extra_packs: Vec<ExtraPack>,
     actor_refs: BM<String, String>,
+    global_z: Option<Vec<u8>>,
 }
 
 fn find<'a>(es: &'a [Entry], p: &str) -> Result<&'a Entry, Fail> {
@@ -220,7 +235,17 @@ impl Names {
     fn of(base_pack: &[Entry], r: &Recipe) -> Result<Names, Fail> {
         let actor: String = pk::actor_file(&r.base);
         find(base_pack, &actor)?;
-        let tail: &str = r.enemy.strip_prefix("Enemy_C_").unwrap_or(&r.enemy);
+        let in_place: bool = r.enemy == r.base;
+        let enemy: String = if in_place {
+            format!("{}{IN_PLACE_SUFFIX}", r.enemy)
+        } else {
+            r.enemy.clone()
+        };
+        let tail: &str = if in_place {
+            r.enemy.strip_prefix("Enemy_").unwrap_or(&r.enemy)
+        } else {
+            r.enemy.strip_prefix("Enemy_C_").unwrap_or(&r.enemy)
+        };
         let mods: Vec<&str> = base_pack
             .iter()
             .map(|e| e.name.as_str())
@@ -230,7 +255,12 @@ impl Names {
             [m] => {
                 let suf: &str = &m[m.len() - MODULE_END.len()..];
                 let short: &str = &m[AI_DIR.len()..m.len() - MODULE_END.len()];
-                (Some((*m).to_string()), Some(format!("{AI_DIR}{short}C_{tail}{suf}")))
+                let np: String = if in_place {
+                    format!("{AI_DIR}{short}_{tail}{IN_PLACE_SUFFIX}{suf}")
+                } else {
+                    format!("{AI_DIR}{short}C_{tail}{suf}")
+                };
+                (Some((*m).to_string()), Some(np))
             }
             _ => (None, None),
         };
@@ -240,23 +270,25 @@ impl Names {
             .and_then(|b| refd_opt(base_pack, b, "SchedulerParamPath"))
             .or_else(|| find_opt(base_pack, &pk::sched_file(&r.base)));
         let fight: Option<String> = find_opt(base_pack, &format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.base));
-        let fight_new: Option<String> = fight.as_ref().map(|_| format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.enemy));
+        let fight_new: Option<String> = fight.as_ref().map(|_| format!("{AI_DIR}{enemy}_{FIGHT}.actionseq.root.ainb"));
         let asc: Option<String> = find_opt(base_pack, &format!("Game/BSA/ActionSeqContainer/{}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml", r.base));
-        let asc_new: Option<String> = asc.as_ref().map(|_| format!("Game/BSA/ActionSeqContainer/{}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml", r.enemy));
+        let asc_new: Option<String> = asc.as_ref().map(|_| format!("Game/BSA/ActionSeqContainer/{enemy}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml"));
         let root: Option<String> = bsa
             .as_deref()
             .and_then(|b| ain_ref_opt(base_pack, b, "ActionSlotMainAin"))
             .or_else(|| find_opt(base_pack, &format!("{AI_DIR}{}.action.root.ainb", r.base)));
-        let root_new: Option<String> = root.as_ref().map(|_| format!("{AI_DIR}{}.action.root.ainb", r.enemy));
+        let root_new: Option<String> = root.as_ref().map(|_| format!("{AI_DIR}{enemy}.action.root.ainb"));
         let perc: Option<String> = refd_opt(base_pack, &actor, &format!("Components/{PERCEPTION_REF}")).or_else(|| find_opt(base_pack, &pk::perception_file(&r.base)));
-        let perc_new: Option<String> = perc.as_ref().map(|_| pk::perception_file(&r.enemy));
+        let perc_new: Option<String> = perc.as_ref().map(|_| pk::perception_file(&enemy));
         let counter: Option<String> = refd_opt(base_pack, &actor, &format!("Components/{COUNTER_REF}"));
         let seq: Option<String> = sched.as_deref().and_then(|s| refd_opt(base_pack, s, SEQ));
         let life: Option<String> = refd_opt(base_pack, &actor, &format!("Components/{LIFE_REF}"));
         let lp: Option<String> = life.as_deref().and_then(|l| refd_opt(base_pack, l, LIFE));
         Ok(Names {
             base: r.base.clone(),
-            enemy: r.enemy.clone(),
+            actor: r.enemy.clone(),
+            enemy,
+            in_place,
             fight,
             fight_new,
             asc,
@@ -309,6 +341,13 @@ impl Names {
             return format!("{AI_DIR}{}{rest}", self.enemy);
         }
         let fname: &str = file(old);
+        if self.in_place {
+            let tail: &str = self.actor.strip_prefix("Enemy_").unwrap_or(&self.actor);
+            return match fname.split_once('.') {
+                Some((head, rest)) => format!("{AI_DIR}{head}_{tail}{IN_PLACE_SUFFIX}.{rest}"),
+                None => format!("{AI_DIR}{}_{fname}", self.enemy),
+            };
+        }
         let tail: &str = self.enemy.strip_prefix("Enemy_C_").unwrap_or(&self.enemy);
         match fname.split_once('.') {
             Some((head, rest)) => format!("{AI_DIR}{head}C_{tail}.{rest}"),
@@ -648,8 +687,8 @@ fn apply_action_root(a: &mut Ainb, items: &[(usize, &str, &str, &J)], notes: &mu
 }
 
 impl State {
-    fn new() -> State {
-        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), actor_refs: BM::new() }
+    fn new(global_z: Option<Vec<u8>>) -> State {
+        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), actor_refs: BM::new(), global_z }
     }
 
     fn add_extra_pack(&mut self, actor: String, donor: Option<String>, base: Vec<Entry>, entries: Vec<Entry>) {
@@ -1086,8 +1125,27 @@ fn matching_map_keys(es: &[Entry], from: &str, sub: Option<&str>, q_old: &str, w
 }
 
 pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied, Fail> {
+    apply_with_cards(base_pack, r, rf, &|_| None, None)
+}
+
+pub fn apply_with(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Applied, Fail> {
+    apply_with_cards(base_pack, r, rf, have, None)
+}
+
+pub fn apply_with_cards(
+    base_pack: &[Entry],
+    r: &Recipe,
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    custom_cards: Option<&Cards>,
+) -> Result<Applied, Fail> {
     check(r)?;
-    if base_pack.iter().any(|e| e.name.contains(&r.enemy)) {
+    let in_place: bool = r.enemy == r.base;
+    if in_place {
+        if base_pack.iter().any(|e| e.name.contains(IN_PLACE_SUFFIX)) {
+            return Err(E::Msg(format!("fight editor: the {} pack already holds in-place files ({IN_PLACE_SUFFIX})", r.base)).into());
+        }
+    } else if base_pack.iter().any(|e| e.name.contains(&r.enemy)) {
         return Err(E::Msg(format!("fight editor: the {} pack already holds files named {}", r.base, r.enemy)).into());
     }
     let n: Names = Names::of(base_pack, r)?;
@@ -1142,9 +1200,15 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
         .iter()
         .filter_map(|c| if let Change::Add { card, .. } = c { Some(card.as_str()) } else { None })
         .collect();
-    let kit: Option<Kit> = if cards.is_empty() { None } else { Some(add::kit(rf, &r.base, base_pack, &cards)?) };
+    let kit: Option<Kit> = if cards.is_empty() {
+        None
+    } else if let Some(c) = custom_cards {
+        Some(add::kit_with(rf, &r.base, base_pack, &cards, c.clone())?)
+    } else {
+        Some(add::kit(rf, &r.base, base_pack, &cards)?)
+    };
     let mut notes: Vec<Note> = Vec::new();
-    let mut st: State = State::new();
+    let mut st: State = State::new(have(crate::custom_enemies::leevers::GLOBAL));
     let mut fight_adds: Adds = Adds::default();
     let mut module_adds: Adds = Adds::default();
     if r.format < FORMAT_V2 {
@@ -1252,8 +1316,12 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
         retitle(&mut a, stem(&new_path));
         rb::sound(&a, format_args!("fight editor: {old_path}: "), "; ")?;
         let bytes: Vec<u8> = rb::graph(&a, rb::Keep::Links, E::Msg(format!("fight editor: the written {new_path} does not read back")))?;
-        out.push(Entry { name: new_path.clone(), data: bytes });
-        own.push(new_path);
+        if let Some(at) = out.iter().position(|e| e.name == new_path) {
+            out[at].data = bytes;
+        } else {
+            out.push(Entry { name: new_path.clone(), data: bytes });
+            own.push(new_path);
+        }
     }
     for (_, (new_path, y)) in st.bymls {
         let bytes: Vec<u8> = rb::byml(&y, E::Msg(format!("fight editor: the changed {new_path} file does not read back")))?;
@@ -1277,58 +1345,164 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
             out.push(Entry { name: path, data });
         }
     }
-    let refs: Vec<(&str, String)> = st.actor_refs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-    out.push(Entry { name: pk::actor_file(&n.enemy), data: pk::actor_param_with(&n.base, &refs)? });
+    let actor_path: String = pk::actor_file(&n.actor);
+    if n.in_place {
+        let pos: usize = out
+            .iter()
+            .position(|e| e.name == actor_path)
+            .ok_or_else(|| E::Msg(format!("fight editor: {} missing {actor_path}", n.actor)))?;
+        let mut y: By = By::parse(&out[pos].data)?;
+        if !st.actor_refs.is_empty() {
+            if y.root.get("Components").is_none() {
+                y.root.set("Components", Nd::Map(Vec::new()));
+            }
+            let c: &mut Nd = y.root.get_mut("Components").ok_or(E::Format("fight editor: actor file has no Components"))?;
+            for (k, v) in &st.actor_refs {
+                c.set(k, Nd::Str(v.clone()));
+            }
+        }
+        out[pos].data = rb::byml(&y, E::Msg(format!("fight editor: the changed {actor_path} file does not read back")))?;
+    } else {
+        let refs: Vec<(&str, String)> = st.actor_refs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+        out.push(Entry { name: actor_path, data: pk::actor_param_with(&n.base, &refs)? });
+    }
     notes.sort_by_key(|x| x.change);
-    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, fight_adds, module_adds })
+    let heap_extra: i32 = behaviors::heap_extra(&r.changes);
+    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, heap_extra, fight_adds, module_adds })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn stage_extra_packs(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    outs: &mut Vec<crate::staging::Out>,
+    sizes: &mut Vec<(String, u32)>,
+    grown: &mut Vec<(String, usize, usize)>,
+    info: &mut By,
+    game: &mut By,
+    tag: &mut crate::pickup_pack::tag::Table,
+    extra_packs: Vec<ExtraPack>,
+) -> Res<Vec<(String, Option<String>)>> {
+    let mut projectiles: Vec<(String, Option<String>)> = Vec::new();
+    for ep in extra_packs {
+        projectiles.push((ep.actor.clone(), ep.donor.clone()));
+        let raw: Vec<u8> = sarc::write(&ep.entries)?;
+        let near: Vec<(String, usize)> = ep.base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+        let mut tmp: Made = Made::default();
+        pk::grown(&mut tmp, rst, &ep.entries, &[&ep.base]);
+        grown.extend(tmp.grown);
+        for e in &ep.entries {
+            if !ep.base.iter().any(|b| b.name == e.name) {
+                sizes.push((e.name.clone(), crate::pickup_pack::sizes::file_size(rst, &near, &e.name, e.data.len())?));
+            }
+        }
+        let pid: u32 = match ep.donor.as_deref() {
+            Some(donor) => {
+                let dbz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(donor))?;
+                let draw: Vec<u8> = rf.zs.decompress(&dbz)?;
+                if crate::pickup_pack::rows::find(info, &ep.actor).is_none()
+                    && crate::pickup_pack::rows::find(game, &ep.actor).is_none()
+                {
+                    pk::rows(info, game, donor, &ep.actor, draw.len(), raw.len())?;
+                }
+                if tag.find(&ep.actor).is_none() {
+                    pk::tags(tag, donor, &ep.actor)?;
+                }
+                crate::flow_locations::dict_id(&dbz).unwrap_or(crate::pickup_pack::PACK_DICT)
+            }
+            None => crate::pickup_pack::PACK_DICT,
+        };
+        let mut pm: Made = Made::default();
+        pk::packed(&mut pm, &ep.actor, &raw, pid)?;
+        sizes.extend(pm.sizes);
+        outs.extend(pm.outs);
+    }
+    Ok(projectiles)
 }
 
 pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, recipes: &[&Recipe]) -> Result<(Made, Vec<Note>), Fail> {
+    let (m, notes, _): (Made, Vec<Note>, Vec<StageRecord>) = stage_many_with_cards(rf, have, rst, recipes, None)?;
+    Ok((m, notes))
+}
+
+pub fn stage_many_layers(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    recipes: &[&Recipe],
+    layers: &crate::fight::recipe::Layers,
+) -> Result<(Made, Vec<Note>), Fail> {
+    let (m, notes, _): (Made, Vec<Note>, Vec<StageRecord>) = stage_many_with_cards(rf, have, rst, recipes, layers.cards.as_ref())?;
+    Ok((m, notes))
+}
+
+pub fn stage_layers(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    r: &Recipe,
+    layers: &crate::fight::recipe::Layers,
+) -> Result<(Made, Vec<Note>), Fail> {
+    stage_many_layers(rf, have, rst, &[r], layers)
+}
+
+pub fn stage_many_with_cards(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    recipes: &[&Recipe],
+    custom_cards: Option<&Cards>,
+) -> Result<(Made, Vec<Note>, Vec<StageRecord>), Fail> {
     let mut m: Made = Made::default();
     let mut notes: Vec<Note> = Vec::new();
+    let mut records: Vec<StageRecord> = Vec::new();
     if recipes.is_empty() {
-        return Ok((m, notes));
+        return Ok((m, notes, records));
     }
+    let in_place_actors: Vec<&str> = recipes.iter().filter(|r| r.enemy == r.base).map(|r| r.base.as_str()).collect();
+    let snap: pk::PackSnapshot = pk::PackSnapshot::capture(rf, have, &in_place_actors)?;
     let mut t: pk::Tables = pk::Tables::load(rf, have)?;
     for r in recipes {
-        let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(&r.base))?;
+        let in_place: bool = r.enemy == r.base;
+        let clone_have: Box<dyn Fn(&str) -> Option<Vec<u8>> + '_> = Box::new(snap.overlay(have));
+        let src_have: &dyn Fn(&str) -> Option<Vec<u8>> = if in_place { have } else { &*clone_have };
+        let bz: Vec<u8> = pk::read_z(rf, src_have, &pk::pack_of(&r.base))?;
         let raw: Vec<u8> = rf.zs.decompress(&bz)?;
         let es: Vec<Entry> = sarc::parse(&raw)?;
-        let ap: Applied = apply(&es, r, rf)?;
-        pk::stage_entry_with_peers(rf, have, rst, &mut m, &mut t, &r.enemy, &r.base, &ap.peers, |_, _, _| Ok(ap.entries.clone()))?;
-        let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
-        pk::size_new_with_peers(rf, have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
-        for ep in ap.extra_packs {
-            let raw: Vec<u8> = sarc::write(&ep.entries)?;
-            let near: Vec<(String, usize)> = ep.base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-            pk::grown(&mut m, rst, &ep.entries, &[&ep.base]);
-            for e in &ep.entries {
-                if !ep.base.iter().any(|b| b.name == e.name) {
-                    m.sizes.push((e.name.clone(), crate::pickup_pack::sizes::file_size(rst, &near, &e.name, e.data.len())?));
-                }
-            }
-            let pid: u32 = match ep.donor.as_deref() {
-                Some(donor) => {
-                    let dbz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(donor))?;
-                    let draw: Vec<u8> = rf.zs.decompress(&dbz)?;
-                    if crate::pickup_pack::rows::find(&t.info, &ep.actor).is_none()
-                        && crate::pickup_pack::rows::find(&t.game, &ep.actor).is_none()
-                    {
-                        pk::rows(&mut t.info, &mut t.game, donor, &ep.actor, draw.len(), raw.len())?;
-                    }
-                    if t.tag.find(&ep.actor).is_none() {
-                        pk::tags(&mut t.tag, donor, &ep.actor)?;
-                    }
-                    crate::flow_locations::dict_id(&dbz).unwrap_or(crate::pickup_pack::PACK_DICT)
-                }
-                None => crate::pickup_pack::PACK_DICT,
-            };
-            pk::packed(&mut m, &ep.actor, &raw, pid)?;
+        let ap: Applied = apply_with_cards(&es, r, rf, src_have, custom_cards)?;
+        if in_place {
+            pk::stage_in_place_with_peers_heap(rf, have, rst, &mut m, &mut t, &r.enemy, &ap.peers, ap.heap_extra, |_, _| Ok(ap.entries.clone()))?;
+        } else {
+            pk::stage_entry_with_peers_heap(rf, src_have, rst, &mut m, &mut t, &r.enemy, &r.base, &ap.peers, ap.heap_extra, |_, _, _| Ok(ap.entries.clone()))?;
         }
+        let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
+        pk::size_new_with_peers(rf, src_have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
+        let projectiles: Vec<(String, Option<String>)> = stage_extra_packs(
+            rf,
+            have,
+            rst,
+            &mut m.outs,
+            &mut m.sizes,
+            &mut m.grown,
+            &mut t.info,
+            &mut t.game,
+            &mut t.tag,
+            ap.extra_packs,
+        )?;
+        let gamedata_flags: Vec<(String, i32)> = crate::difficulty::enhance_enemies::collect_gamedata_flags(&r.changes);
+        records.push(StageRecord {
+            enemy: r.enemy.clone(),
+            base: r.base.clone(),
+            in_place,
+            projectiles,
+            gamedata_flags,
+        });
         notes.extend(ap.notes);
     }
     t.outs(&mut m.outs)?;
-    Ok((m, notes))
+    m.records = records.clone();
+    Ok((m, notes, records))
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, r: &Recipe) -> Result<(Made, Vec<Note>), Fail> {
@@ -1337,6 +1511,13 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
 
 pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, r: &Recipe) -> Res<usize> {
     pk::write_staged(rf, pack, rst, "fight editor: no size table", |rf, have, t| stage(rf, have, t, r).map(|x| x.0).map_err(|f| E::Msg(f.to_string())))
+}
+
+pub fn write_many(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, recipes: &[&Recipe]) -> Res<usize> {
+    if recipes.is_empty() {
+        return Ok(0);
+    }
+    pk::write_staged(rf, pack, rst, "fight editor: no size table", |rf, have, t| stage_many(rf, have, t, recipes).map(|x| x.0).map_err(|f| E::Msg(f.to_string())))
 }
 
 #[cfg(test)]
@@ -1391,7 +1572,7 @@ mod tests {
     }
 
     fn recipe(changes: Vec<Change>) -> Recipe {
-        Recipe { format: FORMAT, enemy: ENEMY.to_string(), base: BASE.to_string(), changes, layout: None }
+        Recipe { format: FORMAT, enemy: ENEMY.to_string(), base: BASE.to_string(), changes, enhanced: Vec::new(), multiplayer: Vec::new(), inherit_base_layers: true, layout: None }
     }
 
     fn fight() -> Graph {
@@ -2687,7 +2868,7 @@ mod tests {
         let enemy: &str = "Enemy_C_Dinolfos";
         let es: Vec<Entry> = pack_of(&mut rf, base);
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
-        let base_r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+        let base_r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), multiplayer: Vec::new(), inherit_base_layers: true, layout: None };
         let (m, notes): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &base_r).unwrap();
         assert!(notes.is_empty());
         assert!(m.outs.iter().any(|o| o.path == pk::pack_of(enemy)));
@@ -2700,6 +2881,9 @@ mod tests {
                     add_of(fight(), "go", card_id, Vec::new()),
                     link(fight(), Source::Start, None, Target::Card(by_id("go"))),
                 ],
+                enhanced: Vec::new(),
+                multiplayer: Vec::new(),
+                inherit_base_layers: true,
                 layout: None,
             };
             let ap: Applied = apply(&es, &r).unwrap();
@@ -2709,14 +2893,14 @@ mod tests {
             assert!(st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{card_id}");
         }
         for (enemy, base) in [("Enemy_C_TorchSlug", "Enemy_TorchSlug"), ("Enemy_C_ShellBlade", "Enemy_ShellBlade")] {
-            let r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+            let r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), enhanced: Vec::new(), multiplayer: Vec::new(), inherit_base_layers: true, layout: None };
             let (st, n): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &r).unwrap();
             assert!(n.is_empty() && st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{enemy}");
         }
     }
 
     fn recipe_v2(enemy: &str, base: &str, changes: Vec<Change>) -> Recipe {
-        Recipe { format: FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes, layout: None }
+        Recipe { format: FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes, enhanced: Vec::new(), multiplayer: Vec::new(), inherit_base_layers: true, layout: None }
     }
 
     #[test]
@@ -2955,5 +3139,321 @@ mod tests {
         let util_a: Ainb = graph_of(&gohma_ap.entries, &util_new);
         let util_errs: Vec<String> = crate::ainb::audit(&util_a);
         assert!(util_errs.is_empty(), "Gohma utility audit errors: {util_errs:?}");
+    }
+
+    #[test]
+    fn feat_apply_writes_discovered_gpt_component_and_refuses_unknown() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Dodongo");
+        assert!(State::has_gpt_comp(&es, "Enemy_Dodongo", "DodongoParam"));
+        assert!(!State::has_gpt_comp(&es, "Enemy_Dodongo", "NoSuchParam"));
+        let actor: String = pk::actor_file("Enemy_Dodongo");
+        let gpt: String = refd_opt(&es, &actor, &format!("Components/{GPT_REF}")).unwrap();
+        let dodongo_path: String = refd_opt(&es, &gpt, "Components/DodongoParam").unwrap();
+        let raw_dodongo: &Entry = es.iter().find(|e| e.name == dodongo_path).unwrap();
+        let by: By = By::parse(&raw_dodongo.data).unwrap();
+        let Nd::Map(ref entries) = by.root else { panic!("DodongoParam root is not Map") };
+        let (key, next_val): (String, J) = entries
+            .iter()
+            .find_map(|(k, v)| match v {
+                Nd::F32(f) => Some((k.clone(), J::Num(f64::from(*f) + 1.5))),
+                Nd::I32(n) => Some((k.clone(), J::Int(i64::from(*n) + 1))),
+                Nd::Bool(b) => Some((k.clone(), J::Bool(!*b))),
+                _ => None,
+            })
+            .expect("DodongoParam has at least one scalar key");
+        let r_ok: Recipe = recipe_v2(
+            "Enemy_C_DodongoDiscoveredTest",
+            "Enemy_Dodongo",
+            vec![Change::Data {
+                file: "DodongoParam".to_string(),
+                path: key.clone(),
+                mode: crate::fight::recipe::Mode::Set,
+                to: Some(next_val.clone()),
+            }],
+        );
+        let ap: Applied = super::apply(&es, &r_ok, &mut rf).unwrap();
+        let new_actor: String = pk::actor_file("Enemy_C_DodongoDiscoveredTest");
+        let new_gpt: String = refd_opt(&ap.entries, &new_actor, &format!("Components/{GPT_REF}")).unwrap();
+        let new_dodongo_path: String = refd_opt(&ap.entries, &new_gpt, "Components/DodongoParam").unwrap();
+        let new_entry: &Entry = ap.entries.iter().find(|e| e.name == new_dodongo_path).unwrap();
+        let new_by: By = By::parse(&new_entry.data).unwrap();
+        let got: &Nd = new_by.root.get(&key).unwrap();
+        match (&next_val, got) {
+            (J::Num(want), Nd::F32(v)) => assert!((f64::from(*v) - *want).abs() < 1e-3),
+            (J::Int(want), Nd::I32(v)) => assert_eq!(i64::from(*v), *want),
+            (J::Bool(want), Nd::Bool(v)) => assert_eq!(*v, *want),
+            other => panic!("unexpected value pair: {other:?}"),
+        }
+        let r_bad: Recipe = recipe_v2(
+            "Enemy_C_DodongoDiscoveredTest",
+            "Enemy_Dodongo",
+            vec![Change::Data {
+                file: "NoSuchParam".to_string(),
+                path: "Foo".to_string(),
+                mode: crate::fight::recipe::Mode::Set,
+                to: Some(J::Int(1)),
+            }],
+        );
+        match super::apply(&es, &r_bad, &mut rf) {
+            Err(Fail::Refused(rf_err)) => assert_eq!(rf_err.kind, Kind::DataFile),
+            other => panic!("expected DataFile refusal, got {other:?}"),
+        }
+    }
+
+    fn cmd_names(a: &Ainb) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut off: usize = 0;
+        while off + 24 <= a.cmds.len() {
+            let s_off: u32 = u32::from_le_bytes([a.cmds[off], a.cmds[off + 1], a.cmds[off + 2], a.cmds[off + 3]]);
+            out.push(a.s(s_off).to_string());
+            off += 24;
+        }
+        out
+    }
+
+    fn bb_keys(a: &Ainb) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        if a.bb.len() < BB_HEAD {
+            return out;
+        }
+        let mut total: usize = 0;
+        for t in 0..BB_TYPES {
+            total += u16::from_le_bytes([a.bb[t * 8], a.bb[t * 8 + 1]]) as usize;
+        }
+        for i in 0..total {
+            let at: usize = BB_HEAD + i * 8;
+            if at + 8 > a.bb.len() {
+                break;
+            }
+            let w: u32 = u32::from_le_bytes([a.bb[at], a.bb[at + 1], a.bb[at + 2], a.bb[at + 3]]);
+            out.push(a.s(w & 0x3f_ffff).to_string());
+        }
+        out
+    }
+
+    fn assert_in_place_pack_clean(rf: &mut Romfs, base_es: &[Entry], made: &pk::Made, enemy: &str) {
+        let pack_path: String = pk::pack_of(enemy);
+        let out: &crate::staging::Out = made.outs.iter().find(|o| o.path == pack_path).unwrap_or_else(|| panic!("missing {pack_path}"));
+        let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
+        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let mut names: BS<&str> = BS::new();
+        for e in &es {
+            assert!(names.insert(e.name.as_str()), "{enemy}: duplicate SARC entry {}", e.name);
+        }
+        let actor_path: String = pk::actor_file(enemy);
+        let orig_ap: By = By::parse(&base_es.iter().find(|e| e.name == actor_path).unwrap().data).unwrap();
+        let new_ap: By = By::parse(&es.iter().find(|e| e.name == actor_path).unwrap().data).unwrap();
+        assert_eq!(new_ap.root.get("$parent"), orig_ap.root.get("$parent"), "{enemy}: $parent changed");
+        let self_parent: String = pk::work(&actor_path);
+        assert_ne!(new_ap.root.get("$parent").and_then(Nd::as_str), Some(self_parent.as_str()), "{enemy}: self-inheriting $parent");
+        let mut private_count: usize = 0;
+        for e in &es {
+            if !base_es.iter().any(|b| b.name == e.name) {
+                assert!(e.name.contains(IN_PLACE_SUFFIX), "{enemy}: new entry {} lacks {IN_PLACE_SUFFIX}", e.name);
+                private_count += 1;
+                if e.name.ends_with(".ainb") {
+                    let a: Ainb = Ainb::parse(&e.data).unwrap();
+                    let errs: Vec<String> = crate::ainb::audit(&a);
+                    assert!(errs.is_empty(), "{enemy}: {} audit errors: {errs:?}", e.name);
+                }
+            }
+        }
+        assert!(private_count > 0, "{enemy}: expected at least one private {IN_PLACE_SUFFIX} file");
+        let info_out: &crate::staging::Out = made.outs.iter().find(|o| o.path == crate::pickup_pack::rows::ACTOR_INFO).unwrap();
+        let info_by: By = By::parse(&rf.zs.decompress(&info_out.z).unwrap()).unwrap();
+        let info_hits: usize = info_by.root.as_arr().unwrap().iter().filter(|r| crate::pickup_pack::rows::id(r) == Some(enemy)).count();
+        assert_eq!(info_hits, 1, "{enemy}: ActorInfo row count");
+        let game_out: &crate::staging::Out = made.outs.iter().find(|o| o.path == crate::pickup_pack::rows::GAME_ACTOR_INFO).unwrap();
+        let game_by: By = By::parse(&rf.zs.decompress(&game_out.z).unwrap()).unwrap();
+        let game_hits: usize = game_by.root.as_arr().unwrap().iter().filter(|r| crate::pickup_pack::rows::id(r) == Some(enemy)).count();
+        assert_eq!(game_hits, 1, "{enemy}: GameActorInfo row count");
+    }
+
+    #[test]
+    fn feat_in_place_vanilla_edits_and_bongo_snapshot() {
+        let Some(mut rf) = game() else { return };
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+
+        let gohma_es: Vec<Entry> = pack_of(&mut rf, "Enemy_DungeonBoss_Gohma");
+        let gohma_r: Recipe = recipe_v2(
+            "Enemy_DungeonBoss_Gohma",
+            "Enemy_DungeonBoss_Gohma",
+            vec![
+                Change::Behavior {
+                    id: "shooter".to_string(),
+                    card: "attach_shooter_projectile".to_string(),
+                    values: vec![
+                        ("donor_actor".to_string(), J::from("Enemy_Beamos")),
+                        ("donor_projectile".to_string(), J::from("BeamosBeam")),
+                        ("projectile_name".to_string(), J::from("BeamosBeam_Ootrr_Gohma")),
+                        ("range".to_string(), J::Num(50.0)),
+                        ("radius_scale".to_string(), J::Num(1.0)),
+                        ("power_rate".to_string(), J::Num(1.0)),
+                        ("damage".to_string(), J::Int(8)),
+                    ],
+                },
+                Change::Behavior {
+                    id: "claw".to_string(),
+                    card: "gohma_claw_windup".to_string(),
+                    values: vec![("windup".to_string(), J::Num(45.0))],
+                },
+                Change::Behavior {
+                    id: "eye".to_string(),
+                    card: "gohma_eye_beam".to_string(),
+                    values: vec![("charge".to_string(), J::Num(24.0)), ("burst".to_string(), J::Num(72.0))],
+                },
+            ],
+        );
+        let gohma_orig_heap: i32 = crate::pickup_pack::rows::own_heap(&pk::Tables::load(&mut rf, &none).unwrap().info, "Enemy_DungeonBoss_Gohma").unwrap();
+        let (gohma_made, _): (pk::Made, Vec<Note>) = stage(&mut rf, &none, &rst, &gohma_r).unwrap();
+        assert_in_place_pack_clean(&mut rf, &gohma_es, &gohma_made, "Enemy_DungeonBoss_Gohma");
+        let gohma_info_out: &crate::staging::Out = gohma_made.outs.iter().find(|o| o.path == crate::pickup_pack::rows::ACTOR_INFO).unwrap();
+        let gohma_info: By = By::parse(&rf.zs.decompress(&gohma_info_out.z).unwrap()).unwrap();
+        let gohma_new_heap: i32 = crate::pickup_pack::rows::own_heap(&gohma_info, "Enemy_DungeonBoss_Gohma").unwrap();
+        assert!(gohma_new_heap >= gohma_orig_heap + 0x20000, "Gohma heap {gohma_new_heap} < {gohma_orig_heap} + 0x20000");
+        let orig_gohma_atk: Ainb = graph_of(&gohma_es, crate::custom_enemies::gohma_laser::BASIC_ATTACK_OWN);
+        let gohma_pack_out: &crate::staging::Out = gohma_made.outs.iter().find(|o| o.path == pk::pack_of("Enemy_DungeonBoss_Gohma")).unwrap();
+        let gohma_new_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&gohma_pack_out.z).unwrap()).unwrap();
+        let new_gohma_atk_entry: &Entry = gohma_new_es.iter().find(|e| e.name.contains(IN_PLACE_SUFFIX) && e.name.contains("basicattack")).unwrap();
+        let new_gohma_atk: Ainb = Ainb::parse(&new_gohma_atk_entry.data).unwrap();
+        for c in cmd_names(&orig_gohma_atk) {
+            assert!(cmd_names(&new_gohma_atk).contains(&c), "Gohma lost command {c}");
+        }
+        for k in bb_keys(&orig_gohma_atk) {
+            assert!(bb_keys(&new_gohma_atk).contains(&k), "Gohma lost blackboard key {k}");
+        }
+
+        let ik_es: Vec<Entry> = pack_of(&mut rf, "Enemy_IronKnuckle_White");
+        let ik_r: Recipe = recipe_v2(
+            "Enemy_IronKnuckle_White",
+            "Enemy_IronKnuckle_White",
+            vec![Change::Behavior {
+                id: "finish".to_string(),
+                card: "attack_chain".to_string(),
+                values: vec![
+                    ("move".to_string(), J::from("Iron Knuckle: heavy finish")),
+                    ("gap".to_string(), J::Int(6)),
+                    ("recovery".to_string(), J::Int(36)),
+                ],
+            }],
+        );
+        let (ik_made, _): (pk::Made, Vec<Note>) = stage(&mut rf, &none, &rst, &ik_r).unwrap();
+        assert_in_place_pack_clean(&mut rf, &ik_es, &ik_made, "Enemy_IronKnuckle_White");
+        let orig_ik_rt_entry: &Entry = ik_es.iter().find(|e| e.name.ends_with(".action.root.ainb")).unwrap();
+        let orig_ik_rt: Ainb = Ainb::parse(&orig_ik_rt_entry.data).unwrap();
+        let ik_pack_out: &crate::staging::Out = ik_made.outs.iter().find(|o| o.path == pk::pack_of("Enemy_IronKnuckle_White")).unwrap();
+        let ik_new_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&ik_pack_out.z).unwrap()).unwrap();
+        let new_ik_rt_entry: &Entry = ik_new_es.iter().find(|e| e.name.contains(IN_PLACE_SUFFIX) && e.name.ends_with(".action.root.ainb")).unwrap();
+        let new_ik_rt: Ainb = Ainb::parse(&new_ik_rt_entry.data).unwrap();
+        for c in cmd_names(&orig_ik_rt) {
+            assert!(cmd_names(&new_ik_rt).contains(&c), "Iron Knuckle lost command {c}");
+        }
+        for k in bb_keys(&orig_ik_rt) {
+            assert!(bb_keys(&new_ik_rt).contains(&k), "Iron Knuckle lost blackboard key {k}");
+        }
+
+        let bongo_es: Vec<Entry> = pack_of(&mut rf, "Enemy_DungeonBoss_BongoBongo");
+        let hand_es: Vec<Entry> = pack_of(&mut rf, "Enemy_DungeonBoss_BongoBongo_RightHand");
+        let bongo_r: Recipe = recipe_v2(
+            "Enemy_DungeonBoss_BongoBongo",
+            "Enemy_DungeonBoss_BongoBongo",
+            vec![Change::Behavior {
+                id: "perc".to_string(),
+                card: "perception_tuning".to_string(),
+                values: vec![("ignore_forbid_area".to_string(), J::Bool(true))],
+            }],
+        );
+        let hand_r: Recipe = recipe_v2(
+            "Enemy_DungeonBoss_BongoBongo_RightHand",
+            "Enemy_DungeonBoss_BongoBongo_RightHand",
+            vec![Change::Behavior {
+                id: "perc".to_string(),
+                card: "perception_tuning".to_string(),
+                values: vec![("ignore_forbid_area".to_string(), J::Bool(true))],
+            }],
+        );
+        let dir: PB = std::env::temp_dir().join(format!("ootrr_t05_bongo_snap_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let pack_dir: Pack = Pack { root: dir.join("root"), work: dir.join("work") };
+        let snap: pk::PackSnapshot = crate::custom_enemies::snapshot_bases(
+            &mut rf,
+            &pack_dir,
+            &["Enemy_DungeonBoss_BongoBongo", "Enemy_DungeonBoss_BongoBongo_RightHand"],
+        )
+        .unwrap();
+        let mut rst_opt: Option<Rst> = Some(rst.clone());
+        write_many(&mut rf, &pack_dir, &mut rst_opt, &[&bongo_r, &hand_r]).unwrap();
+        let (bongo_made, _): (pk::Made, Vec<Note>) = stage_many(&mut rf, &none, &rst, &[&bongo_r, &hand_r]).unwrap();
+        assert_in_place_pack_clean(&mut rf, &bongo_es, &bongo_made, "Enemy_DungeonBoss_BongoBongo");
+        assert_in_place_pack_clean(&mut rf, &hand_es, &bongo_made, "Enemy_DungeonBoss_BongoBongo_RightHand");
+        pk::sized(&mut rf, &mut rst, &bongo_made).unwrap();
+        let work_romfs: PB = pack_dir.work.join("romfs");
+        let bongo_hand_made: pk::Made = crate::staging::with_staged(&work_romfs, |have| {
+            crate::custom_enemies::bongo_hand::stage_with(
+                &mut rf,
+                &snap.overlay(have),
+                &rst,
+                &crate::custom_enemies::bongo_hand::Config::default(),
+                &crate::fight::recipe::Layers::default(),
+            )
+        })
+        .unwrap();
+        let bh_out: &crate::staging::Out = bongo_hand_made.outs.iter().find(|o| o.path == pk::pack_of("Enemy_C_BongoHand")).unwrap();
+        let bh_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&bh_out.z).unwrap()).unwrap();
+        assert!(
+            !bh_es.iter().any(|e| e.name.contains(IN_PLACE_SUFFIX)),
+            "Enemy_C_BongoHand leaked in-place {IN_PLACE_SUFFIX} files"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn feat_in_place_regen_stacking_preserves_global_edits_and_heap() {
+        let Some(mut rf) = game() else { return };
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let orig_heap: i32 = crate::pickup_pack::rows::own_heap(&pk::Tables::load(&mut rf, &none).unwrap().info, "Enemy_Moblin_Club").unwrap();
+        let (_, regen_outs): (BS<String>, Vec<crate::staging::Out>) = crate::difficulty::regen::stage(&mut rf, &none, "Pack/Actor").unwrap();
+        let have_regen = |p: &str| -> Option<Vec<u8>> { regen_outs.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
+        let r: Recipe = recipe_v2(
+            "Enemy_Moblin_Club",
+            "Enemy_Moblin_Club",
+            vec![
+                Change::Behavior {
+                    id: "detach".to_string(),
+                    card: "detach_room_anchor".to_string(),
+                    values: vec![("enabled".to_string(), J::Bool(true))],
+                },
+                Change::Behavior {
+                    id: "shooter".to_string(),
+                    card: "attach_shooter_projectile".to_string(),
+                    values: vec![
+                        ("donor_actor".to_string(), J::from("Enemy_Beamos")),
+                        ("donor_projectile".to_string(), J::from("BeamosBeam")),
+                        ("projectile_name".to_string(), J::from("BeamosBeam_Ootrr_Moblin")),
+                        ("range".to_string(), J::Num(30.0)),
+                        ("radius_scale".to_string(), J::Num(1.0)),
+                        ("power_rate".to_string(), J::Num(1.0)),
+                        ("damage".to_string(), J::Int(4)),
+                    ],
+                },
+            ],
+        );
+        let (made, _): (pk::Made, Vec<Note>) = stage(&mut rf, &have_regen, &rst, &r).unwrap();
+        let mob_out: &crate::staging::Out = made.outs.iter().find(|o| o.path == pk::pack_of("Enemy_Moblin_Club")).unwrap();
+        let mob_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&mob_out.z).unwrap()).unwrap();
+        let util_entry: &Entry = mob_es.iter().find(|e| e.name.contains(IN_PLACE_SUFFIX) && e.name.ends_with(".utility.root.ainb")).unwrap();
+        let util_a: Ainb = Ainb::parse(&util_entry.data).unwrap();
+        assert!(crate::ainb::audit(&util_a).is_empty(), "{:?}", crate::ainb::audit(&util_a));
+        assert!(!util_a.find_els(crate::difficulty::regen::HEAL).is_empty(), "regen HEAL node was dropped when privatizing AI.Global");
+        let info_out: &crate::staging::Out = made.outs.iter().find(|o| o.path == crate::pickup_pack::rows::ACTOR_INFO).unwrap();
+        let info_by: By = By::parse(&rf.zs.decompress(&info_out.z).unwrap()).unwrap();
+        let hits: usize = info_by.root.as_arr().unwrap().iter().filter(|row| crate::pickup_pack::rows::id(row) == Some("Enemy_Moblin_Club")).count();
+        assert_eq!(hits, 1);
+        let new_heap: i32 = crate::pickup_pack::rows::own_heap(&info_by, "Enemy_Moblin_Club").unwrap();
+        let min_heap: i32 = orig_heap + crate::difficulty::regen::HEAP_EXTRA + 0x20000;
+        assert!(new_heap >= min_heap, "stacked heap {new_heap} < {min_heap}");
     }
 }
