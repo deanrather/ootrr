@@ -372,8 +372,13 @@ fn prune_old_saves(work: &P, keep: usize) {
     }
 }
 
-fn bake_save(tools: &P, work: &P, map: &str, spot: V3, yaw: f64) -> Result<PB, String> {
-    fs::create_dir_all(work).map_err(|e| format!("create save work dir: {e}"))?;
+fn save_work_dir(tools: &P) -> PB {
+    tools.parent().unwrap_or(tools).join("tmp").join("devtools-hazard-try")
+}
+
+fn bake_save(tools: &P, map: &str, spot: V3, yaw: f64) -> Result<PB, String> {
+    let work: PB = save_work_dir(tools);
+    fs::create_dir_all(&work).map_err(|e| format!("create save work dir: {e}"))?;
     let stamp: u128 = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     let age: &str = age_for_map(map);
     let recipe_path: PB = work.join("recipe.json");
@@ -390,7 +395,7 @@ fn bake_save(tools: &P, work: &P, map: &str, spot: V3, yaw: f64) -> Result<PB, S
         let detail: &str = last_non_empty(&stderr).or_else(|| last_non_empty(&stdout)).unwrap_or("save_maker.py exited with an error");
         return Err(format!("save_maker.py ({}): {detail}", o.status));
     }
-    prune_old_saves(work, KEEP_SAVES);
+    prune_old_saves(&work, KEEP_SAVES);
     Ok(save_dir)
 }
 
@@ -477,14 +482,14 @@ where
     }
 }
 
-pub fn launch_async(tracker: Tracker, seq: u64, tools: PB, out_root: PB, mod_dir: PB, map: String, spot: V3, yaw: f64) {
+pub fn launch_async(tracker: Tracker, seq: u64, tools: PB, mod_dir: PB, map: String, spot: V3, yaw: f64) {
     thread::spawn(move || {
         run_launch(
             &tracker,
             seq,
             &map,
             spot,
-            || bake_save(&tools, &out_root, &map, spot, yaw),
+            || bake_save(&tools, &map, spot, yaw),
             |save_dir| run_spinup(&tools, &mod_dir, save_dir),
         );
     });
@@ -625,6 +630,9 @@ mod tests {
         let cj: Json = jn::parse(&child_txt).unwrap();
         assert_eq!(cj.get("age").and_then(Json::as_str), Some("child"));
         assert!(cj.get("worn").is_none());
+
+        let work: PB = save_work_dir(&PB::from("ws").join("modkit"));
+        assert_eq!(work, PB::from("ws").join("tmp").join("devtools-hazard-try"));
     }
 
     #[test]

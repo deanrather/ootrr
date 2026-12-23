@@ -882,7 +882,7 @@ impl Api {
         };
         if let Some(tools) = tools_for_launch {
             self.hazard_try.set_starting(seq, &msg);
-            crate::hazard_try::launch_async(self.hazard_try.clone(), seq, tools, out_root, built.mod_dir.clone(), map.to_string(), spot, yaw);
+            crate::hazard_try::launch_async(self.hazard_try.clone(), seq, tools, built.mod_dir.clone(), map.to_string(), spot, yaw);
         } else {
             self.hazard_try.finish_ready(seq, &msg);
         }
