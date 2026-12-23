@@ -182,56 +182,6 @@ pub fn add_int_flags(raw: &[u8], flags: &[(&str, i32)], label: &str) -> Res<Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::hook;
-    use crate::pickup_pack::rows;
-
-    fn heap_of(row: &Node) -> Option<i32> {
-        match row.get(rows::HEAP)? {
-            Node::I32(v) => Some(*v),
-            Node::U32(v) => i32::try_from(*v).ok(),
-            _ => None,
-        }
-    }
-
-    fn grow_heaps(raw: &[u8], extras: &Map<String, i32>, label: &str) -> Res<Vec<u8>> {
-        let mut y: Byml = Byml::parse(raw)?;
-        let list: &mut Vec<Node> = y.root.as_arr_mut().ok_or_else(|| Error::Msg(format!("{label}: the actor table is not a row list")))?;
-        let mut want: Vec<(String, i32)> = Vec::new();
-        for row in list.iter_mut() {
-            let Some(name) = rows::id(row).map(str::to_string) else {
-                continue;
-            };
-            let Some(&extra) = extras.get(&name).filter(|v| **v > 0) else {
-                continue;
-            };
-            let Some(old) = heap_of(row).filter(|v| *v > 0) else {
-                continue;
-            };
-            let new: i32 = old.checked_add(extra).ok_or_else(|| Error::Msg(format!("{label}: the heap size does not fit")))?;
-            let v: Node = match row.get(rows::HEAP) {
-                Some(Node::U32(_)) => Node::U32(new as u32),
-                _ => Node::I32(new),
-            };
-            row.set(rows::HEAP, v);
-            want.push((name, new));
-        }
-        let out: Vec<u8> = y.write()?;
-        let back: Byml = Byml::parse(&out)?;
-        if want.iter().any(|(name, new)| rows::find(&back, name).and_then(heap_of) != Some(*new)) {
-            return Err(Error::Msg(format!("{label}: the actor table does not read back")));
-        }
-        Ok(out)
-    }
-
-    fn chance_gate(a: &mut Ainb, seed: &str, name: &str, yes: usize, no: usize) -> Res<usize> {
-        let cond: usize = chance_draw(a, seed, name)?;
-        let g_seed: String = format!("{seed} gate");
-        let mut s: Spec = hook::switch(&g_seed, cond, yes, no);
-        for x in s.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
-            x.2 = flag(true);
-        }
-        a.add_node(&s)
-    }
 
     #[test]
     fn opts_defaults_off_and_emits_plain_note_when_enabled() {
@@ -243,19 +193,6 @@ mod tests {
         let n: String = on.note().unwrap();
         assert_eq!(n, "Enhanced Enemies: On");
         assert!(!n.contains(';') && !n.contains('\u{2014}'));
-    }
-
-    #[test]
-    fn grow_heaps_adds_per_actor_amounts() {
-        let row = |n: &str, h: Node| -> Node { Node::Map(vec![(rows::HEAP.to_string(), h), (rows::ROW_ID.to_string(), Node::Str(n.to_string()))]) };
-        let y: Byml = Byml { root: Node::Arr(vec![row("Enemy_A", Node::I32(1000)), row("Enemy_B", Node::U32(2000)), row("Enemy_C", Node::I32(500))]), version: 7, big: false };
-        let mut extras: Map<String, i32> = Map::new();
-        extras.insert("Enemy_A".to_string(), 0x10000);
-        extras.insert("Enemy_B".to_string(), 0x20000);
-        let back: Byml = Byml::parse(&grow_heaps(&y.write().unwrap(), &extras, LABEL).unwrap()).unwrap();
-        assert_eq!(rows::find(&back, "Enemy_A").and_then(heap_of), Some(1000 + 0x10000));
-        assert_eq!(rows::find(&back, "Enemy_B").and_then(heap_of), Some(2000 + 0x20000));
-        assert_eq!(rows::find(&back, "Enemy_C").and_then(heap_of), Some(500));
     }
 
     #[test]
@@ -284,13 +221,13 @@ mod tests {
     }
 
     #[test]
-    fn chance_gate_and_cast_audit_clean_and_round_trip() {
+    fn chance_draw_and_cast_audit_clean_and_round_trip() {
         let mut a: Ainb = crate::ainb::tests::synth();
-        let g: usize = chance_gate(&mut a, "t gate", FIGHT_PLAYER_COUNT_FLAG, 1, 1).unwrap();
+        let d: usize = chance_draw(&mut a, "t gate", FIGHT_PLAYER_COUNT_FLAG).unwrap();
         let v: usize = get_int(&mut a, "t base", FIGHT_PLAYER_COUNT_FLAG).unwrap();
         let c: usize = cast_f32(&mut a, "t cast", v).unwrap();
         assert!(crate::ainb::audit(&a).is_empty(), "{:?}", crate::ainb::audit(&a));
-        assert_eq!(a.el_type(g), hook::SWITCH);
+        assert_eq!(a.el_name(d), LE_S32);
         assert_eq!(a.params[c].pl[5], [1, 0]);
         assert_eq!(a.params[c].pl[0], [0, 0]);
         assert_eq!(a.params[c].pl[6], [0, 1]);

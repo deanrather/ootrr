@@ -228,13 +228,13 @@ pub fn write_placed_records(
     rst: &mut Option<Rst>,
     p: &Placed,
     encounters: bool,
-    layers: &mut Layers,
+    layers: &Layers,
     strict: bool,
     skipped: &mut Vec<SkippedEntry>,
     warnings: &mut Vec<String>,
-) -> Res<(usize, Vec<StageRecord>)> {
+) -> Res<(usize, Vec<(StageRecord, Vec<String>)>)> {
     let mut extra: usize = 0;
-    let mut records: Vec<StageRecord> = Vec::new();
+    let mut records: Vec<(StageRecord, Vec<String>)> = Vec::new();
     for (f, placed) in FAMILIES.iter().zip(&p.found) {
         match f.write {
             Write::Placed(w) => {
@@ -244,7 +244,10 @@ pub fn write_placed_records(
                 match w(rf, pk, rst, placed, layers) {
                     Ok((n, recs)) => {
                         extra += n;
-                        records.extend(recs);
+                        let applied: Vec<String> = crate::fight::standalone::active_layers(layers.enhanced, layers.multiplayer);
+                        for rec in recs {
+                            records.push((rec, applied.clone()));
+                        }
                     }
                     Err(e) => {
                         if strict || !layers.multiplayer {
@@ -252,7 +255,7 @@ pub fn write_placed_records(
                         }
                         for &actor in placed {
                             let base: &str = (f.base_of)(actor).unwrap_or(actor);
-                            let (n, recs): (usize, Vec<StageRecord>) =
+                            let ((n, recs), applied): ((usize, Vec<StageRecord>), Vec<String>) =
                                 crate::fight::standalone::write_clone_with_fallback(
                                     actor,
                                     base,
@@ -263,7 +266,9 @@ pub fn write_placed_records(
                                     |l| w(rf, pk, rst, &[actor], l),
                                 )?;
                             extra += n;
-                            records.extend(recs);
+                            for rec in recs {
+                                records.push((rec, applied.clone()));
+                            }
                         }
                     }
                 }
@@ -275,7 +280,7 @@ pub fn write_placed_records(
                     } else {
                         (floormaster_mini::CLASS, floormaster_mini::BASE)
                     };
-                    let (n, recs): (usize, Vec<StageRecord>) =
+                    let ((n, recs), applied): ((usize, Vec<StageRecord>), Vec<String>) =
                         crate::fight::standalone::write_clone_with_fallback(
                             actor,
                             base,
@@ -286,7 +291,9 @@ pub fn write_placed_records(
                             |l| w(rf, pk, rst, l),
                         )?;
                     extra += n;
-                    records.extend(recs);
+                    for rec in recs {
+                        records.push((rec, applied.clone()));
+                    }
                 }
             }
         }
@@ -295,10 +302,9 @@ pub fn write_placed_records(
 }
 
 pub fn write_placed_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed, encounters: bool, layers: &Layers) -> Res<usize> {
-    let mut l: Layers = layers.clone();
     let mut skipped: Vec<SkippedEntry> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
-    write_placed_records(rf, pk, rst, p, encounters, &mut l, true, &mut skipped, &mut warnings).map(|x| x.0)
+    write_placed_records(rf, pk, rst, p, encounters, layers, true, &mut skipped, &mut warnings).map(|x| x.0)
 }
 
 pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed, opts: &crate::difficulty::Opts) -> Res<usize> {

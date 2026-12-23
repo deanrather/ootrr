@@ -1000,39 +1000,40 @@ pub fn build_data_held_with(
     };
     let mut extra_skipped: Vec<crate::fight::extra::SkippedEntry> = loaded_extra.as_ref().map(|l| l.skipped.clone()).unwrap_or_default();
     let mut extra_warnings: Vec<String> = loaded_extra.as_ref().map(|l| l.warnings.clone()).unwrap_or_default();
-    let mut enemy_layers: crate::fight::recipe::Layers = match &loaded_extra {
+    let (enemy_layers, refused_enemies): (crate::fight::recipe::Layers, BS<String>) = match &loaded_extra {
         Some(l) => l.build_layers(p.difficulty.enhance_enemies.enabled, behaviors.strict, &mut extra_skipped, &mut extra_warnings)?,
-        None => crate::fight::recipe::Layers::enhanced(p.difficulty.enhance_enemies.enabled),
+        None => (crate::fight::recipe::Layers::enhanced(p.difficulty.enhance_enemies.enabled), BS::new()),
     };
     let mut manifest_actors: BM<String, crate::fight::manifest::ManifestActor> = BM::new();
     let mut manifest_projectiles: Vec<crate::fight::manifest::ManifestProjectile> = Vec::new();
     let mut manifest_flags: BM<String, i32> = BM::new();
-    let active_layers: Vec<String> = crate::fight::standalone::active_layers(p.difficulty.enhance_enemies.enabled, loaded_extra.is_some());
-    let (placed_n, placed_recs): (usize, Vec<crate::fight::apply::StageRecord>) = crate::custom_enemies::write_placed_records(
+    let (placed_n, placed_recs): (usize, Vec<(crate::fight::apply::StageRecord, Vec<String>)>) = crate::custom_enemies::write_placed_records(
         &mut rf,
         &pk,
         &mut rst,
         &custom_placed,
         p.difficulty.encounters,
-        &mut enemy_layers,
+        &enemy_layers,
         behaviors.strict,
         &mut extra_skipped,
         &mut extra_warnings,
     )?;
     extra += placed_n;
-    crate::fight::standalone::record_stage_records(
-        placed_recs,
-        &active_layers,
-        &mut manifest_actors,
-        &mut manifest_projectiles,
-        &mut manifest_flags,
-    );
+    for (rec, applied) in placed_recs {
+        crate::fight::standalone::record_stage_records(
+            vec![rec],
+            &applied,
+            &mut manifest_actors,
+            &mut manifest_projectiles,
+            &mut manifest_flags,
+        );
+    }
     let volvagia_lines: Vec<String> = if p.difficulty.volvagia {
-        let (n, l, recs): (usize, Vec<String>, Vec<crate::fight::apply::StageRecord>) =
+        let ((n, l, recs), applied): ((usize, Vec<String>, Vec<crate::fight::apply::StageRecord>), Vec<String>) =
             crate::fight::standalone::write_clone_with_fallback(
                 crate::custom_enemies::volvagia::CLASS,
                 crate::custom_enemies::volvagia::BASE,
-                &mut enemy_layers,
+                &enemy_layers,
                 behaviors.strict,
                 &mut extra_skipped,
                 &mut extra_warnings,
@@ -1041,7 +1042,7 @@ pub fn build_data_held_with(
         extra += n;
         crate::fight::standalone::record_stage_records(
             recs,
-            &active_layers,
+            &applied,
             &mut manifest_actors,
             &mut manifest_projectiles,
             &mut manifest_flags,
@@ -1051,11 +1052,11 @@ pub fn build_data_held_with(
         Vec::new()
     };
     let mega_lines: Vec<String> = if p.difficulty.mega_like {
-        let (n, l, recs): (usize, Vec<String>, Vec<crate::fight::apply::StageRecord>) =
+        let ((n, l, recs), applied): ((usize, Vec<String>, Vec<crate::fight::apply::StageRecord>), Vec<String>) =
             crate::fight::standalone::write_clone_with_fallback(
                 crate::custom_enemies::likelike_storage::CLASS,
                 crate::custom_enemies::likelike_storage::BASE,
-                &mut enemy_layers,
+                &enemy_layers,
                 behaviors.strict,
                 &mut extra_skipped,
                 &mut extra_warnings,
@@ -1064,7 +1065,7 @@ pub fn build_data_held_with(
         extra += n;
         crate::fight::standalone::record_stage_records(
             recs,
-            &active_layers,
+            &applied,
             &mut manifest_actors,
             &mut manifest_projectiles,
             &mut manifest_flags,
@@ -1079,6 +1080,7 @@ pub fn build_data_held_with(
             &pk,
             &mut rst,
             le,
+            &refused_enemies,
             p.difficulty.enhance_enemies.enabled,
             behaviors.strict,
             &mut manifest_actors,

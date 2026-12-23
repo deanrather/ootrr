@@ -248,6 +248,12 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         let data: &[u8] = &get(&ap.entries, dst)?.data;
         m.sizes.push((dst.clone(), entry_size(rst, &near, dst, data, src, *src_len)?));
     }
+    for p in &ap.own {
+        if !m.sizes.iter().any(|(k, _)| k == p) {
+            let len: usize = get(&ap.entries, p)?.data.len();
+            m.sizes.push((p.clone(), file_size(rst, &near, p, len)?));
+        }
+    }
     pack::packed(&mut m, CLASS, &raw, pid)?;
     let mz: Vec<u8> = pack::read_z(rf, have, MODEL_SRC)?;
     let mid: Option<u32> = dict_id(&mz);
@@ -500,5 +506,32 @@ mod tests {
         let child: String = actor_file(CLASS);
         let parent: String = actor_file(BASE);
         assert!(size(&child) >= t.get(&parent).unwrap(), "{} against {}", size(&child), t.get(&parent).unwrap());
+    }
+
+    #[test]
+    fn feat_extra_card_private_files_get_size_table_entries() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let ov: Recipe = parse(concat!(
+            r#"{"format": 2, "enemy": "Enemy_C_BeamosLongRange", "base": "Enemy_Beamos", "changes": ["#,
+            r#"{"op": "behavior", "id": "beam", "card": "shooter_move", "values": {"range": 25.0}}"#,
+            r#"]}"#
+        ))
+        .unwrap();
+        let mut layers: Layers = Layers::default();
+        layers.multiplayer = true;
+        layers.overlays.insert(CLASS.to_string(), ov);
+        let m: Made = stage_with(&mut rf, &none, &t, &layers).unwrap();
+        let packed: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == pack_of(CLASS)).unwrap().z).unwrap()).unwrap();
+        let extra_own: Vec<&str> = packed
+            .iter()
+            .filter(|e| e.name.contains(CLASS))
+            .map(|e| e.name.as_str())
+            .collect();
+        assert!(extra_own.len() > 7);
+        for p in extra_own {
+            assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size entry for {p}");
+        }
     }
 }

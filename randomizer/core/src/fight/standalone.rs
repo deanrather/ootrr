@@ -1,4 +1,4 @@
-use std::collections::BTreeMap as BM;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
@@ -82,27 +82,54 @@ pub fn record_stage_records(
     }
 }
 
+fn has_extra_base(layers: &Layers, base: &str) -> bool {
+    layers.overlay_files.contains_key(base)
+        || layers.bases.get(base) != Layers::enhanced(layers.enhanced).bases.get(base)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn write_clone_with_fallback<T>(
     enemy: &str,
     base: &str,
-    layers: &mut Layers,
+    layers: &Layers,
     strict: bool,
     skipped: &mut Vec<SkippedEntry>,
     warnings: &mut Vec<String>,
     mut f: impl FnMut(&Layers) -> Res<T>,
-) -> Res<T> {
+) -> Res<(T, Vec<String>)> {
     match f(layers) {
-        Ok(v) => Ok(v),
+        Ok(v) => Ok((v, active_layers(layers.enhanced, layers.multiplayer))),
         Err(e) => {
-            let has_extra: bool = layers.overlays.contains_key(enemy) || layers.bases.contains_key(base);
-            if strict || !layers.multiplayer || !has_extra {
+            let has_clone: bool = layers.overlays.contains_key(enemy);
+            let has_base: bool = has_extra_base(layers, base);
+            if strict || !layers.multiplayer || (!has_clone && !has_base) {
                 return Err(e);
             }
-            record_skip(false, skipped, warnings, enemy, enemy, e.to_string())?;
+            let clone_file: &str = layers.overlay_files.get(enemy).map(String::as_str).unwrap_or(enemy);
+            let base_file: &str = layers.overlay_files.get(base).map(String::as_str).unwrap_or(base);
+            if has_clone {
+                let no_clone: Layers = layers.without_clone_overlay(enemy);
+                match f(&no_clone) {
+                    Ok(v) => {
+                        record_skip(false, skipped, warnings, clone_file, enemy, e.to_string())?;
+                        return Ok((v, active_layers(layers.enhanced, has_base)));
+                    }
+                    Err(e2) => {
+                        if !has_base {
+                            return Err(e2);
+                        }
+                        let clean: Layers = no_clone.without_overlay(enemy, base);
+                        let v: T = f(&clean)?;
+                        record_skip(false, skipped, warnings, clone_file, enemy, e.to_string())?;
+                        record_skip(false, skipped, warnings, base_file, enemy, e2.to_string())?;
+                        return Ok((v, active_layers(layers.enhanced, false)));
+                    }
+                }
+            }
             let clean: Layers = layers.without_overlay(enemy, base);
-            *layers = clean;
-            f(layers)
+            let v: T = f(&clean)?;
+            record_skip(false, skipped, warnings, base_file, enemy, e.to_string())?;
+            Ok((v, active_layers(layers.enhanced, false)))
         }
     }
 }
@@ -150,6 +177,7 @@ pub fn apply_extra_in_place(
     pk: &Pack,
     rst: &mut Option<Rst>,
     loaded: &LoadedExtra,
+    refused_enemies: &BS<String>,
     enhanced: bool,
     strict: bool,
     actors: &mut BM<String, ManifestActor>,
@@ -165,7 +193,7 @@ pub fn apply_extra_in_place(
         .collect();
     let mut written: usize = 0;
     for (enemy, (files, recipe)) in grouped.in_place {
-        if skipped.iter().any(|s| s.enemy == enemy) {
+        if refused_enemies.contains(&enemy) {
             continue;
         }
         let label: String = files.join(", ");
@@ -320,9 +348,9 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
     let mut skipped: Vec<SkippedEntry> = loaded.as_ref().map(|l| l.skipped.clone()).unwrap_or_default();
     let mut warnings: Vec<String> = loaded.as_ref().map(|l| l.warnings.clone()).unwrap_or_default();
     let extra_sha: Option<String> = loaded.as_ref().map(|l| l.extra_behaviors_sha256.clone());
-    let mut layers: Layers = match &loaded {
+    let (layers, refused_enemies): (Layers, BS<String>) = match &loaded {
         Some(l) => l.build_layers(opts.enhanced, opts.strict_behaviors, &mut skipped, &mut warnings)?,
-        None => Layers::enhanced(opts.enhanced),
+        None => (Layers::enhanced(opts.enhanced), BS::new()),
     };
     let grouped: Option<GroupedOverlays> = loaded.as_ref().map(LoadedExtra::group_overlays);
     let pk: Pack = Pack::begin_for(load, TITLE_ID, mod_name, opts.host)?;
@@ -337,7 +365,7 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
             && let Some((files, ov)) = g.clones.get(actor)
             && ce::base_of(actor).is_none()
         {
-            if !skipped.iter().any(|s| s.enemy == *actor) {
+            if !refused_enemies.contains(actor) {
                 let label: String = files.join(", ");
                 if !rf.has(&pk::pack_of(&ov.base))? {
                     record_skip(opts.strict_behaviors, &mut skipped, &mut warnings, &label, actor, format!("unknown base {}", ov.base))?;
@@ -377,10 +405,10 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
         }
         if let Some(fam) = ce::FAMILIES.iter().find(|f| (f.base_of)(actor).is_some()) {
             let base: &str = (fam.base_of)(actor).unwrap_or(actor.as_str());
-            let (_, recs): (usize, Vec<StageRecord>) = write_clone_with_fallback(
+            let ((_, recs), applied): ((usize, Vec<StageRecord>), Vec<String>) = write_clone_with_fallback(
                 actor,
                 base,
-                &mut layers,
+                &layers,
                 opts.strict_behaviors,
                 &mut skipped,
                 &mut warnings,
@@ -389,40 +417,40 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
                     Write::Encounter(w) => w(&mut rf, &pk, &mut rst, l),
                 },
             )?;
-            record_stage_records(recs, &layer_names, &mut actors, &mut projectiles, &mut gamedata_flags);
+            record_stage_records(recs, &applied, &mut actors, &mut projectiles, &mut gamedata_flags);
         } else if actor == ce::volvagia::CLASS {
-            let (_, _, recs): (usize, Vec<String>, Vec<StageRecord>) = write_clone_with_fallback(
+            let ((_, _, recs), applied): ((usize, Vec<String>, Vec<StageRecord>), Vec<String>) = write_clone_with_fallback(
                 ce::volvagia::CLASS,
                 ce::volvagia::BASE,
-                &mut layers,
+                &layers,
                 opts.strict_behaviors,
                 &mut skipped,
                 &mut warnings,
                 |l| ce::volvagia::write_with(&mut rf, &pk, &mut rst, l),
             )?;
-            record_stage_records(recs, &layer_names, &mut actors, &mut projectiles, &mut gamedata_flags);
+            record_stage_records(recs, &applied, &mut actors, &mut projectiles, &mut gamedata_flags);
         } else if actor == ce::likelike_storage::CLASS {
-            let (_, _, recs): (usize, Vec<String>, Vec<StageRecord>) = write_clone_with_fallback(
+            let ((_, _, recs), applied): ((usize, Vec<String>, Vec<StageRecord>), Vec<String>) = write_clone_with_fallback(
                 ce::likelike_storage::CLASS,
                 ce::likelike_storage::BASE,
-                &mut layers,
+                &layers,
                 opts.strict_behaviors,
                 &mut skipped,
                 &mut warnings,
                 |l| ce::likelike_storage::write_with(&mut rf, &pk, &mut rst, l),
             )?;
-            record_stage_records(recs, &layer_names, &mut actors, &mut projectiles, &mut gamedata_flags);
+            record_stage_records(recs, &applied, &mut actors, &mut projectiles, &mut gamedata_flags);
         } else if actor == ce::gohma_laser::CLASS {
-            let (_, recs): (usize, Vec<StageRecord>) = write_clone_with_fallback(
+            let ((_, recs), applied): ((usize, Vec<StageRecord>), Vec<String>) = write_clone_with_fallback(
                 ce::gohma_laser::CLASS,
                 ce::gohma_laser::BASE,
-                &mut layers,
+                &layers,
                 opts.strict_behaviors,
                 &mut skipped,
                 &mut warnings,
                 |l| ce::gohma_laser::write_with(&mut rf, &pk, &mut rst, l),
             )?;
-            record_stage_records(recs, &layer_names, &mut actors, &mut projectiles, &mut gamedata_flags);
+            record_stage_records(recs, &applied, &mut actors, &mut projectiles, &mut gamedata_flags);
         } else {
             return Err(E::Msg(format!("build-enemies: unknown actor {actor}")));
         }
@@ -434,6 +462,7 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
             &pk,
             &mut rst,
             extra,
+            &refused_enemies,
             opts.enhanced,
             opts.strict_behaviors,
             &mut actors,
@@ -568,7 +597,7 @@ mod tests {
     fn feat_build_enemies_skips_broken_overlay_in_default_mode_and_fails_in_strict_mode() {
         let Some(romfs) = romfs_dir() else { return };
         let extra: PB = temp_dir("skip-extra");
-        let good: &str = r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [{"op": "behavior", "id": "g1", "card": "gamedata_int_gte", "values": {"value": 2}}]}"#;
+        let good: &str = r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [], "multiplayer": [{"op": "behavior", "id": "g1", "card": "gamedata_int_gte", "values": {"value": 2}}]}"#;
         let bad_enemy: &str = r#"{"format": 2, "enemy": "Enemy_NotARealEnemy", "base": "Enemy_NotARealEnemy", "changes": [{"op": "behavior", "id": "g1", "card": "gamedata_int_gte", "values": {"value": 2}}]}"#;
         fs::write(extra.join("001-good.json"), good).unwrap();
         fs::write(extra.join("002-unknown-enemy.json"), bad_enemy).unwrap();
@@ -700,5 +729,127 @@ mod tests {
         let _ = fs::remove_dir_all(&extra);
         let _ = fs::remove_dir_all(&load);
         let _ = fs::remove_dir_all(&strict_load);
+    }
+
+    #[test]
+    fn feat_build_enemies_applies_good_file_to_vanilla_and_clone_when_second_file_for_same_enemy_fails() {
+        let Some(romfs) = romfs_dir() else { return };
+        let extra: PB = temp_dir("good-and-bad-same-enemy");
+        let good: &str = r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [], "multiplayer": [{"op": "behavior", "id": "g1", "card": "gamedata_int_gte", "values": {"value": 2}}]}"#;
+        let bad: &str = r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "unknown_key": 1, "changes": []}"#;
+        fs::write(extra.join("001-good.json"), good).unwrap();
+        fs::write(extra.join("002-bad.json"), bad).unwrap();
+
+        let load: PB = temp_dir("good-and-bad-out");
+        let built: BuiltEnemies = build_enemies(
+            &romfs,
+            &load,
+            "good-and-bad",
+            &BuildEnemiesOpts {
+                enhanced: false,
+                extra_behaviors: Some(extra.clone()),
+                strict_behaviors: false,
+                actors: vec!["Enemy_C_KnuckleWhite".to_string()],
+                host: Host::Eden,
+            },
+        )
+        .unwrap();
+        assert_eq!(built.manifest.skipped.len(), 1);
+        assert_eq!(built.manifest.skipped[0].file, "002-bad.json");
+        assert_eq!(built.manifest.skipped[0].enemy, "Enemy_IronKnuckle_White");
+        assert!(built.manifest.actors.contains_key("Enemy_IronKnuckle_White"));
+        assert!(built.manifest.actors.contains_key("Enemy_C_KnuckleWhite"));
+        assert_eq!(built.manifest.gamedata_flags.len(), 1);
+        assert_eq!(built.manifest.gamedata_flags[0].name, ee::FIGHT_PLAYER_COUNT_FLAG);
+
+        let mut rf: Romfs = Romfs::open(&romfs).unwrap();
+        for actor in ["Enemy_IronKnuckle_White", "Enemy_C_KnuckleWhite"] {
+            let pz: Vec<u8> = fs::read(built.root.join("romfs").join(pk::pack_of(actor))).unwrap();
+            let raw: Vec<u8> = rf.zs.decompress(&pz).unwrap();
+            let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw).unwrap();
+            let ar_entry: &crate::sarc::Entry = es
+                .iter()
+                .find(|e| e.name.contains(actor) && e.name.ends_with(".action.root.ainb"))
+                .unwrap();
+            assert!(ar_entry.data.windows(ee::FIGHT_PLAYER_COUNT_FLAG.len()).any(|w| w == ee::FIGHT_PLAYER_COUNT_FLAG.as_bytes()), "{actor} missing 001-good.json");
+        }
+
+        let _ = fs::remove_dir_all(&extra);
+        let _ = fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn feat_write_clone_with_fallback_drops_clone_overlay_without_mutating_siblings() {
+        let dir: PB = temp_dir("fallback-unit");
+        let base_ov: &str = r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [{"op": "behavior", "id": "g1", "card": "gamedata_int_gte", "values": {"value": 2}}]}"#;
+        let clone_a: &str = r#"{"format": 2, "enemy": "Enemy_C_KnuckleWhite", "base": "Enemy_IronKnuckle_White", "changes": [], "multiplayer": [{"op": "override", "id": "no_such_card", "card": "can_hurt_other_enemies", "values": {"enabled": false}}]}"#;
+        fs::write(dir.join("001-base.json"), base_ov).unwrap();
+        fs::write(dir.join("002-clone-a.json"), clone_a).unwrap();
+
+        let loaded: LoadedExtra = load_dir(&dir, false).unwrap();
+        let mut skipped: Vec<SkippedEntry> = Vec::new();
+        let mut warnings: Vec<String> = Vec::new();
+        let (layers, _): (Layers, BS<String>) = loaded.build_layers(false, false, &mut skipped, &mut warnings).unwrap();
+
+        let (seen_a, applied_a): (bool, Vec<String>) = write_clone_with_fallback(
+            "Enemy_C_KnuckleWhite",
+            "Enemy_IronKnuckle_White",
+            &layers,
+            false,
+            &mut skipped,
+            &mut warnings,
+            |l| {
+                if l.overlays.contains_key("Enemy_C_KnuckleWhite") {
+                    Err(E::Msg("bad clone overlay".to_string()))
+                } else {
+                    Ok(l.bases.contains_key("Enemy_IronKnuckle_White"))
+                }
+            },
+        )
+        .unwrap();
+        assert!(seen_a);
+        assert_eq!(applied_a, vec!["changes".to_string(), "multiplayer".to_string()]);
+        assert_eq!(skipped.len(), 1);
+        assert_eq!(skipped[0].file, "002-clone-a.json");
+        assert_eq!(skipped[0].enemy, "Enemy_C_KnuckleWhite");
+        assert!(layers.overlays.contains_key("Enemy_C_KnuckleWhite"));
+        assert!(layers.bases.contains_key("Enemy_IronKnuckle_White"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn feat_build_enemies_falls_back_on_clone_apply_failure_and_reports_applied_layers() {
+        let Some(romfs) = romfs_dir() else { return };
+        let extra: PB = temp_dir("clone-fallback-e2e");
+        let bad_clone: &str = concat!(
+            r#"{"format": 2, "enemy": "Enemy_C_KnuckleWhite", "base": "Enemy_IronKnuckle_White", "changes": [], "multiplayer": ["#,
+            r#"{"op": "override", "id": "nonexistent_card", "card": "can_hurt_other_enemies", "values": {"enabled": false}}"#,
+            r#"]}"#
+        );
+        fs::write(extra.join("001-bad-clone.json"), bad_clone).unwrap();
+
+        let load: PB = temp_dir("clone-fallback-e2e-out");
+        let built: BuiltEnemies = build_enemies(
+            &romfs,
+            &load,
+            "clone-fallback",
+            &BuildEnemiesOpts {
+                enhanced: false,
+                extra_behaviors: Some(extra.clone()),
+                strict_behaviors: false,
+                actors: vec!["Enemy_C_KnuckleWhite".to_string()],
+                host: Host::Eden,
+            },
+        )
+        .unwrap();
+        assert_eq!(built.manifest.skipped.len(), 1);
+        assert_eq!(built.manifest.skipped[0].file, "001-bad-clone.json");
+        assert_eq!(built.manifest.skipped[0].enemy, "Enemy_C_KnuckleWhite");
+        let actor_entry: &ManifestActor = built.manifest.actors.get("Enemy_C_KnuckleWhite").unwrap();
+        assert_eq!(actor_entry.layers, vec!["changes".to_string()]);
+
+        let _ = fs::remove_dir_all(&extra);
+        let _ = fs::remove_dir_all(&load);
     }
 }

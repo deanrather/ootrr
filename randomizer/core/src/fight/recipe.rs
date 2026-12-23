@@ -32,6 +32,7 @@ pub struct Layers {
     pub multiplayer: bool,
     pub bases: BM<String, Recipe>,
     pub overlays: BM<String, Recipe>,
+    pub overlay_files: BM<String, String>,
     pub cards: Option<crate::fight::cards::Cards>,
 }
 
@@ -43,18 +44,25 @@ impl Layers {
                 bases.insert(r.enemy.clone(), r);
             }
         }
-        Layers { enhanced: on, multiplayer: false, bases, overlays: BM::new(), cards: None }
+        Layers { enhanced: on, multiplayer: false, bases, overlays: BM::new(), overlay_files: BM::new(), cards: None }
+    }
+
+    pub fn without_clone_overlay(&self, enemy: &str) -> Layers {
+        let mut out: Layers = self.clone();
+        out.overlays.remove(enemy);
+        out.overlay_files.remove(enemy);
+        out
     }
 
     pub fn without_overlay(&self, enemy: &str, base: &str) -> Layers {
-        let mut out: Layers = self.clone();
-        out.overlays.remove(enemy);
+        let mut out: Layers = self.without_clone_overlay(enemy);
         let shipped: BM<String, Recipe> = Layers::enhanced(self.enhanced).bases;
         if let Some(orig) = shipped.get(base) {
             out.bases.insert(base.to_string(), orig.clone());
         } else {
             out.bases.remove(base);
         }
+        out.overlay_files.remove(base);
         out
     }
 
@@ -905,7 +913,7 @@ mod tests {
         );
         let base_rec: Recipe = parse(base_text).unwrap();
         let clone_rec: Recipe = parse(clone_text).unwrap();
-        let mut layers: Layers = Layers { enhanced: true, multiplayer: true, bases: BM::new(), overlays: BM::new(), cards: None };
+        let mut layers: Layers = Layers { enhanced: true, multiplayer: true, bases: BM::new(), overlays: BM::new(), overlay_files: BM::new(), cards: None };
         layers.bases.insert(base_rec.enemy.clone(), base_rec.clone());
         let resolved: Recipe = layers.resolve(&clone_rec).unwrap();
         assert!(resolved.enhanced.is_empty());

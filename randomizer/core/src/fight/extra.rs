@@ -1,4 +1,4 @@
-use std::collections::BTreeMap as BM;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
@@ -286,6 +286,13 @@ pub struct GroupedOverlays {
     pub clones: BM<String, (Vec<String>, Recipe)>,
 }
 
+fn is_shipped_clone(enemy: &str) -> bool {
+    crate::custom_enemies::base_of(enemy).is_some()
+        || enemy == crate::custom_enemies::volvagia::CLASS
+        || enemy == crate::custom_enemies::likelike_storage::CLASS
+        || enemy == crate::custom_enemies::gohma_laser::CLASS
+}
+
 impl LoadedExtra {
     pub fn group_overlays(&self) -> GroupedOverlays {
         let mut in_place: BM<String, (Vec<String>, Recipe)> = BM::new();
@@ -314,9 +321,11 @@ impl LoadedExtra {
         strict: bool,
         skipped: &mut Vec<SkippedEntry>,
         warnings: &mut Vec<String>,
-    ) -> Res<Layers> {
+    ) -> Res<(Layers, BS<String>)> {
         let g: GroupedOverlays = self.group_overlays();
         let mut bases: BM<String, Recipe> = Layers::enhanced(enhanced).bases;
+        let mut overlay_files: BM<String, String> = BM::new();
+        let mut refused_enemies: BS<String> = BS::new();
         for (k, (files, r)) in g.in_place {
             let label: String = files.join(", ");
             let cand: Result<Recipe, Refusal> = match bases.get(&k) {
@@ -325,9 +334,11 @@ impl LoadedExtra {
             };
             match cand.and_then(|c| c.resolve_layers(None, enhanced, true, &[]).map(|_| c)) {
                 Ok(comb) => {
+                    overlay_files.insert(k.clone(), label);
                     bases.insert(k, comb);
                 }
                 Err(e) => {
+                    refused_enemies.insert(k.clone());
                     record_skip(strict, skipped, warnings, &label, &k, e.to_string())?;
                 }
             }
@@ -335,30 +346,34 @@ impl LoadedExtra {
         let mut overlays: BM<String, Recipe> = BM::new();
         for (k, (files, r)) in g.clones {
             let label: String = files.join(", ");
+            if is_shipped_clone(&k) {
+                overlay_files.insert(k.clone(), label);
+                overlays.insert(k, r);
+                continue;
+            }
             let base: Option<&Recipe> = bases.get(&r.base);
             match r.resolve_layers(base, enhanced, true, &[]) {
                 Ok(_) => {
+                    overlay_files.insert(k.clone(), label);
                     overlays.insert(k, r);
                 }
                 Err(e) => {
+                    refused_enemies.insert(k.clone());
                     record_skip(strict, skipped, warnings, &label, &k, e.to_string())?;
                 }
             }
         }
-        Ok(Layers {
-            enhanced,
-            multiplayer: true,
-            bases,
-            overlays,
-            cards: Some(self.cards.clone()),
-        })
-    }
-
-    pub fn layers(&self, enhanced: bool) -> Layers {
-        let mut skipped: Vec<SkippedEntry> = Vec::new();
-        let mut warnings: Vec<String> = Vec::new();
-        self.build_layers(enhanced, false, &mut skipped, &mut warnings)
-            .unwrap_or_else(|_| Layers::enhanced(enhanced))
+        Ok((
+            Layers {
+                enhanced,
+                multiplayer: true,
+                bases,
+                overlays,
+                overlay_files,
+                cards: Some(self.cards.clone()),
+            },
+            refused_enemies,
+        ))
     }
 }
 
@@ -416,6 +431,39 @@ mod tests {
 
         let strict: Res<LoadedExtra> = load_dir(&dir, true);
         assert!(strict.is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn feat_shipped_clone_overlay_overrides_shipped_card_in_default_and_strict_modes() {
+        let dir: PB = temp_dir("shipped-clone-override");
+        let ov: &str = concat!(
+            r#"{"format": 2, "enemy": "Enemy_C_KnuckleWhite", "base": "Enemy_IronKnuckle_White", "changes": [], "multiplayer": ["#,
+            r#"{"op": "override", "id": "can_hurt_other_enemies", "card": "can_hurt_other_enemies", "values": {"protect_self": false}}"#,
+            r#"]}"#
+        );
+        fs::write(dir.join("001-knuckle-clone.json"), ov).unwrap();
+
+        for strict in [false, true] {
+            let loaded: LoadedExtra = load_dir(&dir, strict).unwrap();
+            let mut skipped: Vec<SkippedEntry> = loaded.skipped.clone();
+            let mut warnings: Vec<String> = loaded.warnings.clone();
+            let (layers, refused): (Layers, BS<String>) = loaded.build_layers(false, strict, &mut skipped, &mut warnings).unwrap();
+            assert!(skipped.is_empty());
+            assert!(refused.is_empty());
+            assert!(layers.overlays.contains_key("Enemy_C_KnuckleWhite"));
+            assert_eq!(layers.overlay_files.get("Enemy_C_KnuckleWhite").map(String::as_str), Some("001-knuckle-clone.json"));
+            let shipped: Recipe = recipe::parse(include_str!("../../../../data/behaviors/Enemy_C_KnuckleWhite.json")).unwrap();
+            let resolved: Recipe = layers.resolve(&shipped).unwrap();
+            let has_override: bool = resolved.changes.iter().any(|c| match c {
+                Change::Behavior { id, values, .. } => {
+                    id == "can_hurt_other_enemies" && values.iter().any(|(k, v)| k == "protect_self" && *v == J::Bool(false))
+                }
+                _ => false,
+            });
+            assert!(has_override);
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }
