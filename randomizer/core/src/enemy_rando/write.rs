@@ -2,6 +2,7 @@ use std::collections::{BTreeMap as Tree, HashMap as Map};
 
 use crate::ainb::build::{Spec as Sp, QUERY};
 use crate::ainb::{audit, retitle, Ainb as Ai, Input as Inp};
+use crate::bfevfl::{flow::NONE as BF_NONE, Bf, Flow as BfFlow, Kind as BfKind};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
@@ -1180,7 +1181,112 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
         outs.extend(wk::stage(rf, have)?);
     }
     cp::anchors::attach(rf, picks.iter().map(|p: &Pk| p.to.as_str()), &mut outs)?;
+    patch_sun_switch_appear_flows(rf, have, picks, &mut outs)?;
     Ok(Written { outs, leevers: picks.iter().any(|p| lv::is_custom(&p.to)), linked, fates, points })
+}
+
+const GANON_R17_FLOW_FILE: &str = "Event/EventFlow/Defeat_Ganon.bfevfl.zs";
+const GANON_R17_FLOW: &str = "Defeat_Ganon";
+const GANON_R17_SET_BOOL: [&str; 3] = ["Event558", "Event578", "Event597"];
+const GANON_R17_IDS: [&str; 12] = [
+    "2a457ff51d695e73",
+    "9360737c9b818fbd",
+    "fb671b27190cbe84",
+    "01d23f46e30c2c85",
+    "164b76c70f673f9b",
+    "216a1a0c23fe2a45",
+    "5def27ea37279e39",
+    "7a31decf81854833",
+    "7bbfd5f0fee1df36",
+    "98c0b68d138afa85",
+    "d4983cde9534a161",
+    "f12b951fe45ab14a",
+];
+const SPIRIT_R19_FLOW_FILE: &str = "Event/EventFlow/SageOfSpirit_FocusOnGimmick.bfevfl.zs";
+const SPIRIT_R19_FLOW: &str = "SageOfSpirit_FocusOnGimmick";
+const SPIRIT_R19_FORK: &str = "Event455";
+const SPIRIT_R19_ID: &str = "4ea801cbd839959f";
+
+fn patch_ganon_r17_appear_bytes(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut b: Bf = Bf::parse(raw)?;
+    let f: &mut BfFlow = b
+        .flows
+        .iter_mut()
+        .find(|f| f.name == GANON_R17_FLOW)
+        .ok_or(E::Format("enemy write: Defeat_Ganon has no Defeat_Ganon flow"))?;
+    for name in GANON_R17_SET_BOOL {
+        let idx: usize = f
+            .events
+            .iter()
+            .position(|e| e.name == name)
+            .ok_or(E::Format("enemy write: Defeat_Ganon missing sun-switch EventTriggerSetEventBool"))?;
+        let (actor, act, next_val): (u16, u16, u16) = match &f.events[idx].kind {
+            BfKind::Action { next, actor, act, .. } => (*actor, *act, *next),
+            _ => return Err(E::Format("enemy write: Defeat_Ganon sun-switch event is not an action")),
+        };
+        let ok: bool = f
+            .actors
+            .get(actor as usize)
+            .is_some_and(|a| a.name == "EventRequestActor" && a.actions.get(act as usize).map(String::as_str) == Some("EventTriggerSetEventBool"));
+        if !ok || next_val == BF_NONE {
+            return Err(E::Format("enemy write: Defeat_Ganon sun-switch event already patched or changed"));
+        }
+        if let BfKind::Action { next, .. } = &mut f.events[idx].kind {
+            *next = BF_NONE;
+        }
+    }
+    b.write_checked()
+}
+
+fn patch_spirit_r19_appear_bytes(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut b: Bf = Bf::parse(raw)?;
+    let f: &mut BfFlow = b
+        .flows
+        .iter_mut()
+        .find(|f| f.name == SPIRIT_R19_FLOW)
+        .ok_or(E::Format("enemy write: SageOfSpirit_FocusOnGimmick has no matching flow"))?;
+    let idx: usize = f
+        .events
+        .iter()
+        .position(|e| e.name == SPIRIT_R19_FORK)
+        .ok_or(E::Format("enemy write: SageOfSpirit_FocusOnGimmick missing Event455 fork"))?;
+    let is_wait = |ev_idx: u16| -> bool {
+        match f.events.get(ev_idx as usize).map(|e| &e.kind) {
+            Some(BfKind::Action { actor, act, .. }) => f
+                .actors
+                .get(*actor as usize)
+                .and_then(|a| a.actions.get(*act as usize))
+                .map(String::as_str)
+                == Some("EventWaitForActorPresence"),
+            _ => false,
+        }
+    };
+    let keep: Vec<u16> = match &f.events[idx].kind {
+        BfKind::Fork { forks, .. } => {
+            let waits: usize = forks.iter().filter(|&&br| is_wait(br)).count();
+            if waits != 1 {
+                return Err(E::Format("enemy write: Spirit Temple Room 19 fork already patched or changed"));
+            }
+            forks.iter().copied().filter(|&br| !is_wait(br)).collect()
+        }
+        _ => return Err(E::Format("enemy write: SageOfSpirit_FocusOnGimmick Event455 is not a fork")),
+    };
+    if let BfKind::Fork { forks, .. } = &mut f.events[idx].kind {
+        *forks = keep;
+    }
+    b.write_checked()
+}
+
+fn patch_sun_switch_appear_flows(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
+    let ganon_swapped: bool = picks.iter().any(|p| p.from != p.to && GANON_R17_IDS.contains(&p.id.as_str()));
+    if ganon_swapped {
+        outs.push(crate::qol::edit_zs(rf, have, GANON_R17_FLOW_FILE, patch_ganon_r17_appear_bytes)?);
+    }
+    let spirit_swapped: bool = picks.iter().any(|p| p.from != p.to && p.id == SPIRIT_R19_ID);
+    if spirit_swapped {
+        outs.push(crate::qol::edit_zs(rf, have, SPIRIT_R19_FLOW_FILE, patch_spirit_r19_appear_bytes)?);
+    }
+    Ok(())
 }
 
 fn age_ok(age: Age, file: &str) -> bool {
@@ -3409,5 +3515,74 @@ mod tests {
         let p_shrunk: [f32; 3] = pos(&n_shrunk).unwrap();
         assert!((p_shrunk[0] - beamos_alt.pos[0] as f32).abs() < 1e-3);
         assert!((p_shrunk[2] - beamos_alt.pos[2] as f32).abs() < 1e-3);
+    }
+
+    #[test]
+    fn bug_ganon_r17_sun_switch_appear_skips_wallmaster_wait_on_swap() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let z: Vec<u8> = rf.read(GANON_R17_FLOW_FILE).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&z).unwrap();
+        let patched: Vec<u8> = patch_ganon_r17_appear_bytes(&raw).unwrap();
+        let bf: Bf = Bf::parse(&patched).unwrap();
+        let f: &BfFlow = bf.flows.iter().find(|f| f.name == GANON_R17_FLOW).unwrap();
+        for name in GANON_R17_SET_BOOL {
+            let ev = f.events.iter().find(|e| e.name == name).unwrap();
+            assert!(matches!(ev.kind, BfKind::Action { next, .. } if next == BF_NONE), "{name} still branches to Wallmaster/Floormaster wait");
+        }
+        assert!(patch_ganon_r17_appear_bytes(&patched).is_err());
+        let pk_same: Pk = Pk {
+            id: "2a457ff51d695e73".to_string(),
+            hash: 0x2a457ff51d695e73,
+            map: "InsideGanonCastle".to_string(),
+            from: "Enemy_Wallmaster".to_string(),
+            to: "Enemy_Wallmaster".to_string(),
+        };
+        let mut outs_same: Vec<Ot> = Vec::new();
+        patch_sun_switch_appear_flows(&mut rf, &none, &[pk_same], &mut outs_same).unwrap();
+        assert!(outs_same.is_empty());
+        let pk_swap: Pk = Pk {
+            id: "2a457ff51d695e73".to_string(),
+            hash: 0x2a457ff51d695e73,
+            map: "InsideGanonCastle".to_string(),
+            from: "Enemy_Wallmaster".to_string(),
+            to: "Enemy_Gohma_Larva".to_string(),
+        };
+        let mut outs_swap: Vec<Ot> = Vec::new();
+        patch_sun_switch_appear_flows(&mut rf, &none, &[pk_swap], &mut outs_swap).unwrap();
+        assert_eq!(outs_swap.len(), 1);
+        assert_eq!(outs_swap[0].path, GANON_R17_FLOW_FILE);
+    }
+
+    #[test]
+    fn bug_spirit_r19_sun_switch_appear_skips_wallmaster_wait_on_swap() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let z: Vec<u8> = rf.read(SPIRIT_R19_FLOW_FILE).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&z).unwrap();
+        let patched: Vec<u8> = patch_spirit_r19_appear_bytes(&raw).unwrap();
+        let bf: Bf = Bf::parse(&patched).unwrap();
+        let f: &BfFlow = bf.flows.iter().find(|f| f.name == SPIRIT_R19_FLOW).unwrap();
+        let ev = f.events.iter().find(|e| e.name == SPIRIT_R19_FORK).unwrap();
+        match &ev.kind {
+            BfKind::Fork { forks, .. } => assert_eq!(forks.len(), 1),
+            _ => panic!("expected Fork"),
+        }
+        assert!(patch_spirit_r19_appear_bytes(&patched).is_err());
+        let pk_swap: Pk = Pk {
+            id: SPIRIT_R19_ID.to_string(),
+            hash: 0x4ea801cbd839959f,
+            map: "SpiritTemple".to_string(),
+            from: "Enemy_Wallmaster".to_string(),
+            to: "Enemy_Gohma_Larva".to_string(),
+        };
+        let mut outs: Vec<Ot> = Vec::new();
+        patch_sun_switch_appear_flows(&mut rf, &none, &[pk_swap], &mut outs).unwrap();
+        assert_eq!(outs.len(), 1);
+        assert_eq!(outs[0].path, SPIRIT_R19_FLOW_FILE);
     }
 }
