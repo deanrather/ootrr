@@ -619,6 +619,7 @@ mod tests {
     fn gate_souls_respects_regional_mode_on_swapped_fallback_and_skips_exempt() {
         let d: &ed::Data = ed::data().unwrap();
         let mut g20: Gate = gates::all().iter().find(|g| g.id == 20).unwrap().clone();
+        g20.spot_kinds.clear();
         g20.new_kind = "Enemy_Stalfos".to_string();
         assert_eq!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Enemies), vec!["Stalfos".to_string()]);
         assert_eq!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Regional), vec!["Region_HField".to_string()]);

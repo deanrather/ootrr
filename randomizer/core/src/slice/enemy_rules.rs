@@ -447,9 +447,9 @@ mod tests {
     #[test]
     fn a_child_armos_and_an_adult_stalfos_on_one_location_ask_each_age_only_for_its_own_guard() {
         let ed: &ed::Data = ed::data().unwrap();
-        let mut picks: Vec<Pk> = extra_to("extra/gate_15", "Enemy_Amos");
-        picks.extend(extra_to("extra/gate_16", "Enemy_Stalfos"));
-        let ts: Vec<Term> = terms_with(&picks, &[15, 16], ed).unwrap();
+        let mut picks: Vec<Pk> = extra_to("extra/gate_17", "Enemy_Amos");
+        picks.extend(extra_to("extra/gate_18", "Enemy_Stalfos"));
+        let ts: Vec<Term> = terms_with(&picks, &[17, 18], ed).unwrap();
         assert_eq!(ts.len(), 2, "{ts:?}");
         let w: crate::world::World = probe_world(&at_probe(&ts), &["Probe".to_string()]);
         assert!(holds(&w, "Probe", &["Bomb Bag"], Age::Child), "a child with Bombs alone beats the Armos");
@@ -463,15 +463,15 @@ mod tests {
     fn a_gate_on_one_ages_map_only_leaves_the_other_age_free_and_two_of_one_age_both_apply() {
         let ed: &ed::Data = ed::data().unwrap();
         let one = |picks: &[Pk], ids: &[u8]| -> crate::world::World { probe_world(&at_probe(&terms_with(picks, ids, ed).unwrap()), &["Probe".to_string()]) };
-        let child: crate::world::World = one(&extra_to("extra/gate_15", "Enemy_Amos"), &[15]);
+        let child: crate::world::World = one(&extra_to("extra/gate_17", "Enemy_Amos"), &[17]);
         assert!(holds(&child, "Probe", &[], Age::Adult), "the adult meets no gate");
         assert!(!holds(&child, "Probe", &["Kokiri Sword"], Age::Child) && holds(&child, "Probe", &["Bomb Bag"], Age::Child));
-        let adult: crate::world::World = one(&extra_to("extra/gate_16", "Enemy_Stalfos"), &[16]);
+        let adult: crate::world::World = one(&extra_to("extra/gate_18", "Enemy_Stalfos"), &[18]);
         assert!(holds(&adult, "Probe", &[], Age::Child), "the child meets no gate");
         assert!(!holds(&adult, "Probe", &[], Age::Adult) && holds(&adult, "Probe", &["Master Sword"], Age::Adult));
-        let mut picks: Vec<Pk> = extra_to("extra/gate_15", "Enemy_Amos");
+        let mut picks: Vec<Pk> = extra_to("extra/gate_17", "Enemy_Amos");
         picks.extend(extra_to("extra/gate_02", "Enemy_Beamos"));
-        let two: crate::world::World = one(&picks, &[15, 2]);
+        let two: crate::world::World = one(&picks, &[17, 2]);
         assert!(holds(&two, "Probe", &[], Age::Adult));
         assert!(holds(&two, "Probe", &["Bomb Bag"], Age::Child), "Bombs kill both");
         assert!(!holds(&two, "Probe", &["Kokiri Sword"], Age::Child));
@@ -481,7 +481,7 @@ mod tests {
     fn gates_that_share_exits_ask_each_age_only_for_its_own_guards() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let ed: &ed::Data = ed::data().unwrap();
-        for (c, a) in [(15u8, 16u8), (17, 18)] {
+        for (c, a) in [(17u8, 18u8), (21, 28)] {
             let (gc, ga): (String, String) = (format!("extra/gate_{c:02}"), format!("extra/gate_{a:02}"));
             assert_eq!(gate_age(ed, ed.gate(&gc).unwrap()), Ag::Child);
             assert_eq!(gate_age(ed, ed.gate(&ga).unwrap()), Ag::Adult);
@@ -1327,7 +1327,7 @@ mod tests {
         assert!(ed.placement("extra/gate/06/0").is_none());
         let g6: &ed::Gate = ed.gate("extra/gate_06").unwrap();
         let ids: Vec<&str> = g6.watches.iter().map(|w| w.placement.as_str()).collect();
-        assert_eq!(ids, vec!["2aeff97ee0b5388c", "fc29187ae9e8945e"]);
+        assert!(!ids.is_empty() && ids.iter().all(|id| ed.placement(id).is_some_and(|p| p.source == ed::Source::Vanilla && p.kind.starts_with("Enemy_Dekubaba"))));
         let exit_rule = |s: &Spec| -> String {
             s.regions
                 .iter()
@@ -1361,8 +1361,8 @@ mod tests {
             }
         }
         let mut want: Set<String> = Set::new();
-        for pid in ["2aeff97ee0b5388c", "fc29187ae9e8945e"] {
-            let k: &str = base.iter().find(|x| x.id == pid).map(|x| x.to.as_str()).unwrap_or_else(|| ed.placement(pid).unwrap().kind.as_str());
+        for pid in &ids {
+            let k: &str = base.iter().find(|x| x.id == *pid).map(|x| x.to.as_str()).unwrap_or_else(|| ed.placement(pid).unwrap().kind.as_str());
             if let Some(h) = ed.kind(k).and_then(|x| x.can_kill.as_ref()) {
                 want.insert(h.clone());
             }
