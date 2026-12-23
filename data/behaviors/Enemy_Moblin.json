@@ -2,13 +2,75 @@
   "format": 2,
   "enemy": "Enemy_Moblin",
   "base": "Enemy_Moblin",
-  "changes": [],
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
   "enhanced": [
+    {
+      "op": "behavior",
+      "id": "feint_rush",
+      "card": "feint",
+      "values": {
+        "command": "RushAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 10,
+        "hold": 36,
+        "hold_long": 54,
+        "mode": "slow",
+        "slow_rate": 0.15
+      }
+    },
     {
       "op": "behavior",
       "id": "shiver_charge",
       "card": "attack_chain",
-      "values": { "move": "Moblin: shiver before charging", "gap": 6, "recovery": 36 }
+      "values": {
+        "trigger": "RushAttack",
+        "variation": "Shiver",
+        "chance": 30,
+        "steps": ["DodgeAttack", "RushAttack"],
+        "gap": 6,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_charge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "RushAttack",
+        "variation": "Double",
+        "chance": 35,
+        "steps": ["RushAttack", "RushAttack"],
+        "gap": 6,
+        "recovery": 54,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "retreat_charge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "RushAttack",
+        "variation": "Retreat",
+        "chance": 30,
+        "steps": ["WalkBackwards", "RushAttack"],
+        "cut": 24,
+        "gap": 4,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
     }
   ]
 }
