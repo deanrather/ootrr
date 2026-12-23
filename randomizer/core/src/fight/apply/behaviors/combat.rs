@@ -1279,6 +1279,57 @@ pub(super) fn apply_gamedata_int_gte(
     st.repoint_ainb(base_pack, n, &path, &dst, &mut BS::new())
 }
 
+pub(crate) fn can_apply_friendly_fire(base_pack: &[Entry], base: &str) -> bool {
+    let actor_path: String = pk::actor_file(base);
+    let Some(phys_old) = refd_opt(base_pack, &actor_path, "Components/PhysicsRef") else {
+        return false;
+    };
+    let Some(cs_old) = refd_opt(base_pack, &phys_old, "ControllerSetPath") else {
+        return false;
+    };
+    let Some(cs_e) = base_pack.iter().find(|e| e.name == cs_old) else {
+        return false;
+    };
+    let Ok(csy) = By::parse(&cs_e.data) else {
+        return false;
+    };
+    let Some(gpt_old) = refd_opt(base_pack, &actor_path, "Components/GameParameterTableRef") else {
+        return false;
+    };
+    if refd_opt(base_pack, &gpt_old, "Components/gamebalance_AttackParam").is_none() {
+        return false;
+    }
+    let has_rb: bool = csy
+        .root
+        .get("RigidBodySensorNamePathAry")
+        .and_then(Nd::as_arr)
+        .is_some_and(|arr| {
+            arr.iter().any(|item| {
+                item.get("FilePath")
+                    .and_then(Nd::as_str)
+                    .and_then(resolve_ref)
+                    .and_then(|p| base_pack.iter().find(|e| e.name == p))
+                    .and_then(|e| By::parse(&e.data).ok())
+                    .is_some_and(|y| matches!(y.root.get("LayerSensor").and_then(Nd::as_str), Some("EnemyAttack" | "AttackEnemy")))
+            })
+        });
+    let has_cc: bool = csy
+        .root
+        .get("CColSensorNamePathAry")
+        .and_then(Nd::as_arr)
+        .is_some_and(|arr| {
+            arr.iter().any(|item| {
+                item.get("FilePath")
+                    .and_then(Nd::as_str)
+                    .and_then(resolve_ref)
+                    .and_then(|p| base_pack.iter().find(|e| e.name == p))
+                    .and_then(|e| By::parse(&e.data).ok())
+                    .is_some_and(|y| y.root.get("LayerHitMask").and_then(Nd::as_str) == Some("EnemyAttackReceipt"))
+            })
+        });
+    has_rb && has_cc
+}
+
 pub(super) fn apply_can_hurt_other_enemies(
     def: &BehaviorCardDef,
     base_pack: &[Entry],
@@ -1298,14 +1349,22 @@ pub(super) fn apply_can_hurt_other_enemies(
         .ok_or_else(|| Refusal::new(Kind::DataFile, format!("can_hurt_other_enemies: {} has no PhysicsRef", n.base)).at_change(at).at_card(def.id))?;
     let cs_old: String = refd_opt(base_pack, &phys_old, "ControllerSetPath")
         .ok_or_else(|| Refusal::new(Kind::DataFile, format!("can_hurt_other_enemies: {} has no ControllerSetPath", n.base)).at_change(at).at_card(def.id))?;
-    let cs_new: String = format!("Phive/ControllerSetParam/{}.phive__ControllerSetParam.bgyml", n.enemy);
+    let cs_new: String = if n.enemy == n.base {
+        n.new(&cs_old)
+    } else {
+        format!("Phive/ControllerSetParam/{}.phive__ControllerSetParam.bgyml", n.enemy)
+    };
     if st.own_raws.contains_key(&cs_new) {
         return Err(Refusal::new(Kind::DataFile, "can_hurt_other_enemies: ControllerSetParam was already replaced by another card".to_string())
             .at_change(at)
             .at_card(def.id)
             .into());
     }
-    let phys_new: String = format!("Component/Physics/{}.engine__component__PhysicsParam.bgyml", n.enemy);
+    let phys_new: String = if n.enemy == n.base {
+        n.new(&phys_old)
+    } else {
+        format!("Component/Physics/{}.engine__component__PhysicsParam.bgyml", n.enemy)
+    };
     let phys_np: String = st.ensure_byml(base_pack, &phys_old, phys_new)?;
     st.set_actor_ref("PhysicsRef", &phys_np);
     let cs_np: String = st.ensure_byml(base_pack, &cs_old, cs_new)?;

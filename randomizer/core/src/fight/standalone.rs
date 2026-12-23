@@ -262,6 +262,53 @@ pub fn apply_extra_in_place(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn is_default_friendly_fire_target(k: &crate::enemy_rando::data::Kind) -> bool {
+    if k.source != crate::enemy_rando::data::Source::Vanilla {
+        return false;
+    }
+    if k.kind_type == crate::enemy_rando::data::KindType::Boss || k.id.starts_with("Enemy_DungeonBoss_") {
+        return false;
+    }
+    if k.id.contains("_Dictionary")
+        || k.id.ends_with("_Haribote")
+        || k.id.ends_with("_Dummy")
+        || k.id.ends_with("_EffectLocater")
+        || k.id.ends_with("_ClimaxOnly")
+        || k.id.ends_with("_Leaf")
+    {
+        return false;
+    }
+    !k.soul_exempt_reason
+        .as_deref()
+        .is_some_and(|r| r.contains("not an enemy") || r.contains("out of scope"))
+}
+
+fn friendly_fire_op() -> crate::fight::recipe::Change {
+    crate::fight::recipe::Change::Behavior {
+        id: "can_hurt_other_enemies".to_string(),
+        card: "can_hurt_other_enemies".to_string(),
+        values: vec![
+            ("enabled".to_string(), crate::json::Json::Bool(true)),
+            ("protect_self".to_string(), crate::json::Json::Bool(true)),
+        ],
+    }
+}
+
+fn has_friendly_fire_op(changes: &[crate::fight::recipe::Change]) -> bool {
+    changes.iter().any(|c| matches!(c, crate::fight::recipe::Change::Behavior { card, .. } if card == "can_hurt_other_enemies"))
+}
+
+fn pack_supports_friendly_fire(rf: &mut Romfs, enemy: &str) -> bool {
+    let path: String = pk::pack_of(enemy);
+    let Ok(raw) = rf.read_zs(&path) else {
+        return false;
+    };
+    let Ok(es) = crate::sarc::parse(&raw) else {
+        return false;
+    };
+    crate::fight::apply::behaviors::can_apply_friendly_fire(&es, enemy)
+}
+
 pub fn apply_shipped_in_place(
     rf: &mut Romfs,
     pk: &Pack,
@@ -271,16 +318,17 @@ pub fn apply_shipped_in_place(
     projectiles: &mut Vec<ManifestProjectile>,
     gamedata_flags: &mut BM<String, i32>,
 ) -> Res<usize> {
-    if !enhanced {
-        return Ok(0);
-    }
     let shipped: Vec<Recipe> = ce::shipped_in_place()?;
     let mut written: usize = 0;
     for recipe in shipped {
         if actors.contains_key(&recipe.enemy) {
             continue;
         }
-        let resolved: Recipe = recipe.resolve_layers(None, true, false, &[]).map_err(|e| E::Msg(e.to_string()))?;
+        let mut resolved: Recipe = recipe.resolve_layers(None, enhanced, false, &[]).map_err(|e| E::Msg(e.to_string()))?;
+        let is_boss: bool = resolved.enemy.starts_with("Enemy_DungeonBoss_");
+        if !is_boss && !has_friendly_fire_op(&resolved.changes) && pack_supports_friendly_fire(rf, &resolved.enemy) {
+            resolved.changes.insert(0, friendly_fire_op());
+        }
         if resolved.changes.is_empty() {
             continue;
         }
@@ -292,27 +340,39 @@ pub fn apply_shipped_in_place(
             recs = r;
             Ok(m)
         })?;
-        let layers: Vec<String> = active_layers(true, false);
-        for rec in recs {
-            for (proj, donor) in rec.projectiles {
-                let sync: String = projectile_sync(donor.as_deref(), &proj).to_string();
-                projectiles.push(ManifestProjectile {
-                    actor: proj,
-                    maker: rec.enemy.clone(),
-                    sync,
-                });
+        let layers: Vec<String> = active_layers(enhanced && !recipe.enhanced.is_empty(), false);
+        record_stage_records(recs, &layers, actors, projectiles, gamedata_flags);
+    }
+    if let Ok(kd) = crate::enemy_rando::data::data() {
+        let mut ids: Vec<&str> = kd.kinds.values().filter(|k| is_default_friendly_fire_target(k)).map(|k| k.id.as_str()).collect();
+        ids.sort_unstable();
+        for enemy in ids {
+            if actors.contains_key(enemy) || !pack_supports_friendly_fire(rf, enemy) {
+                continue;
             }
-            for (name, def_val) in rec.gamedata_flags {
-                gamedata_flags.entry(name).or_insert(def_val);
+            let r: Recipe = Recipe {
+                format: crate::fight::recipe::FORMAT_V2,
+                enemy: enemy.to_string(),
+                base: enemy.to_string(),
+                changes: vec![friendly_fire_op()],
+                enhanced: Vec::new(),
+                multiplayer: Vec::new(),
+                inherit_base_layers: true,
+                layout: None,
+            };
+            let mut recs: Vec<StageRecord> = Vec::new();
+            let res: Res<usize> = pk::write_staged(rf, pk, rst, "friendly fire: no size table", |rf, have, t| {
+                let (m, _notes, rec): (pk::Made, Vec<fa::Note>, Vec<StageRecord>) =
+                    fa::stage_many_with_cards(rf, have, t, &[&r], None)
+                        .map_err(|f| E::Msg(f.to_string()))?;
+                recs = rec;
+                Ok(m)
+            });
+            if let Ok(n) = res {
+                written += n;
+                let layers: Vec<String> = active_layers(false, false);
+                record_stage_records(recs, &layers, actors, projectiles, gamedata_flags);
             }
-            actors.insert(
-                rec.enemy,
-                ManifestActor {
-                    base: rec.base,
-                    in_place: rec.in_place,
-                    layers: layers.clone(),
-                },
-            );
         }
     }
     Ok(written)

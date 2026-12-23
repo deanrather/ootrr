@@ -1,0 +1,14 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Dodongo",
+  "base": "Enemy_Dodongo",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "flame_tail",
+      "card": "attack_chain",
+      "values": { "move": "Dodongo: flame then tail", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

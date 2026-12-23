@@ -1,0 +1,20 @@
+{
+  "format": 2,
+  "enemy": "Enemy_MiddleBoss_DarkLink",
+  "base": "Enemy_MiddleBoss_DarkLink",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "cut_fade",
+      "card": "attack_chain",
+      "values": { "move": "Dark Link: cut and fade", "gap": 6, "recovery": 36 }
+    },
+    {
+      "op": "behavior",
+      "id": "rolling_jump",
+      "card": "attack_chain",
+      "values": { "move": "Dark Link: rolling jump cut", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

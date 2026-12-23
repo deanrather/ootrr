@@ -2,7 +2,17 @@
   "format": 2,
   "enemy": "Enemy_IronKnuckle_White",
   "base": "Enemy_IronKnuckle_White",
-  "changes": [],
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
   "enhanced": [
     {
       "op": "behavior",
@@ -18,6 +28,26 @@
         "mode": "sway",
         "react_as": "GuardShock",
         "react_frames": 45
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "heavy_finish",
+      "card": "attack_chain",
+      "values": {
+        "move": "Iron Knuckle: heavy finish",
+        "gap": 6,
+        "recovery": 36
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "dodge_cleave",
+      "card": "attack_chain",
+      "values": {
+        "move": "Iron Knuckle: dodge into cleave",
+        "gap": 6,
+        "recovery": 36
       }
     }
   ]

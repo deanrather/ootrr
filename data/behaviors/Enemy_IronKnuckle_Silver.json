@@ -1,0 +1,54 @@
+{
+  "format": 2,
+  "enemy": "Enemy_IronKnuckle_Silver",
+  "base": "Enemy_IronKnuckle_Silver",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 30,
+        "at": 17,
+        "hold": 18,
+        "hold_long": 44,
+        "mode": "sway",
+        "react_as": "GuardShock",
+        "react_frames": 45
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "heavy_finish",
+      "card": "attack_chain",
+      "values": {
+        "move": "Iron Knuckle: heavy finish",
+        "gap": 6,
+        "recovery": 36
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "dodge_cleave",
+      "card": "attack_chain",
+      "values": {
+        "move": "Iron Knuckle: dodge into cleave",
+        "gap": 6,
+        "recovery": 36
+      }
+    }
+  ]
+}

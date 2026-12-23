@@ -5,6 +5,8 @@ mod feints;
 mod miniboss;
 mod poe;
 
+pub(crate) use combat::can_apply_friendly_fire;
+
 use std::collections::BTreeSet as BS;
 
 use super::{
