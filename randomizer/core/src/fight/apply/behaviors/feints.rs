@@ -1134,6 +1134,64 @@ mod tests {
         assert_eq!(aa.find_els(DAMAGED).len(), 1);
     }
 
+    const LIKE_LIKE: &str = include_str!("../../../../../../data/behaviors/Enemy_LikeLike.json");
+    const LIKE_LIKE_STORAGE: &str = include_str!("../../../../../../data/behaviors/Enemy_C_LikeLikeStorage.json");
+
+    #[test]
+    fn feat_like_like_enhanced_moves_apply_to_the_vanilla_pack() {
+        let parsed: Recipe = crate::fight::recipe::parse(LIKE_LIKE).unwrap();
+        crate::fight::recipe::check(&parsed).unwrap();
+        let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&parsed).unwrap();
+        assert!(off.changes.is_empty());
+        let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
+        crate::fight::recipe::check(&r).unwrap();
+        assert_eq!(r.changes.len(), 3);
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_LikeLike")).unwrap()).unwrap();
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        for p in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&find_entry(&ap.entries, p).unwrap().data).unwrap();
+            assert!(audit(&a).is_empty(), "{p} audit: {:?}", audit(&a));
+        }
+        let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+        let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+        for cmd in ["BasicAttack", "BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:Creep", "BasicAttack:Double"] {
+            assert!(aa.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
+        }
+        let variations = |a: &Ainb, name: &str| -> usize {
+            a.find_els(INVOKE)
+                .into_iter()
+                .filter(|&i| a.in_s32(i, "ActionVerb") == Some(112) && a.in_str(i, "ActionVerbVariation") == Some(name))
+                .count()
+        };
+        let vanilla: Ainb = Ainb::parse(&find_entry(&es, "AI/Enemy_LikeLike_LandBattle.actionseq.root.ainb").unwrap().data).unwrap();
+        let invokes: usize = variations(&vanilla, "");
+        assert!(invokes > 0);
+        let seq_path: &String = ap
+            .own
+            .iter()
+            .find(|p| p.contains("LandBattle") && !p.contains("Escape") && p.ends_with(".actionseq.root.ainb"))
+            .unwrap();
+        let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
+        for name in ["", "FeintShort", "FeintLong", "Creep", "Double"] {
+            assert_eq!(variations(&sa, name), invokes, "LandBattle invokes for {name:?}");
+        }
+    }
+
+    #[test]
+    fn feat_like_like_storage_does_not_inherit_the_enhanced_moves() {
+        let layers: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        assert_eq!(layers.bases.get("Enemy_LikeLike").unwrap().enhanced.len(), 3);
+        let storage: Recipe = crate::fight::recipe::parse(LIKE_LIKE_STORAGE).unwrap();
+        assert!(!storage.inherit_base_layers);
+        let resolved: Recipe = layers.resolve(&storage).unwrap();
+        crate::fight::recipe::check(&resolved).unwrap();
+        assert_eq!(resolved.changes, storage.changes);
+        let mut inheriting: Recipe = storage.clone();
+        inheriting.inherit_base_layers = true;
+        assert_eq!(layers.resolve(&inheriting).unwrap().changes.len(), storage.changes.len() + 3);
+    }
+
     #[test]
     fn bug_verb_118_maps_to_dodge_attack_and_armor_rage_uses_has_armor_only_on_rage_row() {
         let Some(mut rf) = romfs() else { return };

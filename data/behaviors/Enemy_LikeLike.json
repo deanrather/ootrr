@@ -1,0 +1,57 @@
+{
+  "format": 2,
+  "enemy": "Enemy_LikeLike",
+  "base": "Enemy_LikeLike",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "feint_coil",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 30,
+        "at": 12,
+        "hold": 30,
+        "hold_long": 54,
+        "mode": "sway",
+        "react_as": "SmallDamage",
+        "react_frames": 40,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feint_lunge",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Creep",
+        "chance": 35,
+        "at": 82,
+        "hold": 42,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.18,
+        "react_as": "SmallDamage",
+        "react_frames": 36,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_gulp",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 45,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 0,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}
