@@ -3,7 +3,7 @@ use std::collections::BTreeMap as BM;
 use super::super::resolve_ref;
 use super::*;
 use crate::ainb::build::Spec;
-use crate::ainb::graft::{add_command, graft, valid_command_name};
+use crate::ainb::graft::{add_command, copy_sharing_sources, valid_command_name};
 use crate::difficulty::hook::{self, flag, PARALLEL};
 use crate::error::Res;
 
@@ -249,34 +249,6 @@ fn build_draw(seed: &str, chance: i32) -> Spec<'_> {
         x.2 = flag(true);
     }
     s
-}
-
-fn input_closure(a: &Ainb, root: usize) -> Vec<usize> {
-    let mut out: Vec<usize> = vec![root];
-    let mut at: usize = 0;
-    while at < out.len() {
-        let cur: usize = out[at];
-        at += 1;
-        for k in 0..6 {
-            for g in a.input_ids(cur, k) {
-                if let Some(inp) = a.input(k, g)
-                    && inp.src >= 0
-                {
-                    let src: usize = inp.src as usize;
-                    if !out.contains(&src) {
-                        out.push(src);
-                    }
-                }
-            }
-        }
-        for p in &a.params[cur].plugs {
-            let dst: usize = p.a as usize;
-            if dst < a.els.len() && !out.contains(&dst) {
-                out.push(dst);
-            }
-        }
-    }
-    out
 }
 
 fn is_matching_action(item: &Nd, verb_hash: u32) -> bool {
@@ -566,15 +538,12 @@ pub(super) fn patch_dispatch(
             let seq_dst: String = st.ensure_ainb(es, n, &seq_path)?;
             {
                 let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("Missing LandBattle graph"))?;
-                let snap: Ainb = a.clone();
                 for (idx, orig_inv) in seq_invokes.into_iter().enumerate() {
                     let (parent, plug_idx): (usize, usize) = a.parent_of(orig_inv)?;
                     let seed: String = format!("{} dispatch {command}:{variation} {idx}", n.enemy);
-                    let ids: Vec<usize> = input_closure(&snap, orig_inv);
                     let mut invs: Vec<usize> = Vec::with_capacity(specs.len());
                     for (var_idx, (var_name, _, _)) in specs.iter().enumerate() {
-                        let copied: Vec<usize> = graft(a, &snap, &ids, &format!("{seed} invoke {var_idx}"))?;
-                        let feint_inv: usize = copied[0];
+                        let feint_inv: usize = copy_sharing_sources(a, orig_inv, &format!("{seed} invoke {var_idx}"))?;
                         a.force_str(feint_inv, "ActionVerbVariation", var_name)?;
                         invs.push(feint_inv);
                     }
@@ -1134,6 +1103,72 @@ mod tests {
         assert_eq!(aa.find_els(DAMAGED).len(), 1);
     }
 
+    fn read_behavior(enemy: &str) -> Recipe {
+        let path: std::path::PathBuf =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{enemy}.json"));
+        crate::fight::recipe::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn feat_stalchild_movesets_change_nothing_when_enhanced_is_off() {
+        let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
+        for (enemy, cards) in [("Enemy_Stalchild", 4usize), ("Enemy_Stalchild_Big", 3usize)] {
+            assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy), "{enemy} not registered");
+            let shipped: Recipe = read_behavior(enemy);
+            assert_eq!(shipped.enhanced.len(), cards, "{enemy}");
+            assert!(off.resolve(&shipped).unwrap().changes.is_empty(), "{enemy}");
+        }
+        for enemy in ["Enemy_C_Stalchild", "Enemy_C_StalchildBig"] {
+            let shipped: Recipe = read_behavior(enemy);
+            assert_eq!(off.resolve(&shipped).unwrap().changes, shipped.changes, "{enemy}");
+        }
+    }
+
+    #[test]
+    fn feat_stalchild_movesets_apply_in_place_and_on_inheriting_clones() {
+        let Some(mut rf) = romfs() else { return };
+        let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        for (enemy, cards) in [
+            ("Enemy_Stalchild", 4usize),
+            ("Enemy_Stalchild_Big", 3usize),
+            ("Enemy_C_Stalchild", 4usize),
+            ("Enemy_C_StalchildBig", 3usize),
+        ] {
+            let shipped: Recipe = read_behavior(enemy);
+            let r: Recipe = on.resolve(&shipped).unwrap();
+            assert_eq!(r.changes.len(), shipped.changes.len() + cards, "{enemy}");
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            for path in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap();
+                assert!(audit(&a).is_empty(), "{enemy} {path} audit: {:?}", audit(&a));
+            }
+            let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+            let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+            let seq_path: &String = ap
+                .own
+                .iter()
+                .find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb"))
+                .unwrap();
+            let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
+            for variation in ["", "FeintShort", "FeintLong", "Double", "Rush"] {
+                let cmd: String = if variation.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{variation}") };
+                assert!(aa.cmd_root(&cmd).is_some(), "{enemy} missing ActionRoot command {cmd}");
+                let invokes: Vec<usize> = sa
+                    .find_els(INVOKE)
+                    .into_iter()
+                    .filter(|&i| sa.in_s32(i, "ActionVerb") == Some(112) && sa.in_str(i, "ActionVerbVariation") == Some(variation))
+                    .collect();
+                assert_eq!(invokes.len(), 2, "{enemy} LandBattle invokes of {cmd}");
+                for i in invokes {
+                    assert!(sa.parent_of(i).is_ok(), "{enemy} {cmd} invoke {i} is unreachable");
+                    assert_eq!(sa.queries_listed(i), sa.queries_read(i), "{enemy} {cmd} invoke {i} query list");
+                }
+            }
+            assert_eq!(sa.find_els(DRAW).len(), 8, "{enemy}");
+        }
+    }
+
     #[test]
     fn bug_verb_118_maps_to_dodge_attack_and_armor_rage_uses_has_armor_only_on_rage_row() {
         let Some(mut rf) = romfs() else { return };
@@ -1179,6 +1214,7 @@ mod tests {
                 assert!(aa.cmd_root(&full).is_some(), "118 invoke names missing command {full}");
                 if var == "Cleave" {
                     cleave_118 += 1;
+                    assert_eq!(sa.queries_listed(i), sa.queries_read(i), "Cleave invoke query list");
                 }
             }
             if v == Some(112) {

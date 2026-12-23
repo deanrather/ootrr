@@ -1,0 +1,68 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Stalchild",
+  "base": "Enemy_Stalchild",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "claw_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 6,
+        "hold": 24,
+        "hold_long": 44,
+        "mode": "sway",
+        "react_as": "SmallDamage",
+        "react_frames": 36,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_swipe",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 45,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 4,
+        "recovery": 42,
+        "rush_from": 34,
+        "rush_rate": 1.6,
+        "cut": 44,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "creeping_rush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Rush",
+        "chance": 45,
+        "steps": ["Walk", "BasicAttack"],
+        "gap": 0,
+        "recovery": 38,
+        "rush_from": 1,
+        "rush_rate": 1.6,
+        "cut": 28,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

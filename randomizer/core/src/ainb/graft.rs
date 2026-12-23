@@ -131,6 +131,30 @@ pub fn graft(dst: &mut Ainb, src: &Ainb, ids: &[usize], seed: &str) -> Res<Vec<u
     Ok(fresh)
 }
 
+pub fn copy_sharing_sources(a: &mut Ainb, i: usize, seed: &str) -> Res<usize> {
+    let mut lone: Ainb = a.clone();
+    let mut links: Vec<(usize, usize, i16)> = Vec::new();
+    for k in 0..6 {
+        let at: usize = if k == PTR { 8 } else { 4 };
+        for (n, g) in a.input_ids(i, k).into_iter().enumerate() {
+            let o: usize = g * INSZ[k] + at;
+            let from: i16 = r16(&lone.ins[k], o);
+            if from >= 0 {
+                links.push((k, n, from));
+                w16(&mut lone.ins[k], o, -1);
+            }
+        }
+    }
+    let copy: usize = graft(a, &lone, &[i], seed)?[0];
+    for (k, n, from) in links {
+        let at: usize = if k == PTR { 8 } else { 4 };
+        let o: usize = a.input_ids(copy, k)[n] * INSZ[k] + at;
+        w16(&mut a.ins[k], o, from);
+    }
+    a.sync_queries(copy)?;
+    Ok(copy)
+}
+
 pub const SEQUENTIAL: u16 = 2;
 pub const SIMULTANEOUS: u16 = 3;
 const ROOT_AT: usize = 0x14;

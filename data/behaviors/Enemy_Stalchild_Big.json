@@ -1,0 +1,59 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Stalchild_Big",
+  "base": "Enemy_Stalchild_Big",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "claw_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 6,
+        "hold": 28,
+        "hold_long": 50,
+        "mode": "sway",
+        "react_as": "SmallDamage",
+        "react_frames": 36,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_swipe",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 45,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 4,
+        "recovery": 46,
+        "rush_from": 38,
+        "rush_rate": 1.6,
+        "cut": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "creeping_rush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Rush",
+        "chance": 45,
+        "steps": ["Walk", "BasicAttack"],
+        "gap": 0,
+        "recovery": 42,
+        "rush_from": 1,
+        "rush_rate": 1.5,
+        "cut": 30,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}
