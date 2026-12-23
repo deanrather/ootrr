@@ -13275,7 +13275,8 @@
     "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
-      "underwater"
+      "underwater",
+      "water_surface"
     ],
     "body": {
       "radius": 0.95,
@@ -14660,7 +14661,8 @@
     "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
-      "underwater"
+      "underwater",
+      "water_surface"
     ],
     "body": {
       "radius": 0.8,
@@ -14844,7 +14846,8 @@
     "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
-      "floor"
+      "floor",
+      "underwater"
     ],
     "body": {
       "radius": 0.13,
