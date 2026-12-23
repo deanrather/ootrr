@@ -14,6 +14,7 @@ use crate::difficulty::spawn::{CREATE, DEPENDENCY, HELD, PARALLEL, RANDOM};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack as MP;
+use crate::murmur::murmur3_32;
 use crate::pickup_pack::sizes::{file_size, pack_size};
 use crate::pickup_pack::PACK_DICT;
 use crate::romfs::Romfs as Rf;
@@ -49,6 +50,19 @@ pub const BARINADE_HOLDER: &str = "Component/ActorHolderParam/Enemy_DungeonBoss_
 pub const BARINADE_CHILD: &str = "Enemy_DungeonBoss_Barinade_Jellyfish";
 pub const BARINADE_KEYS: [&str; 2] = ["JellyfishFirst", "JellyfishSecond"];
 pub const BARINADE_TIERS: [Tr; 3] = [Tr::S, Tr::M, Tr::L];
+pub const PEAHAT_PACKS: [&str; 2] = ["Pack/Actor/Enemy_Peahat.pack.zs", "Pack/Actor/Enemy_Peahat_AircraftCarrier.pack.zs"];
+pub const PEAHAT_SHOOTER: &str = "Component/ShooterParam/Enemy_Peahat.game__component__ShooterParam.bgyml";
+pub const PEAHAT_BB: &str = "Component/Blackboard/BlackboardParamTable/Enemy_Peahat.engine__component__BlackboardParamTable.bgyml";
+pub const PEAHAT_BB_KEY: &str = "OotrrPeahatActor";
+pub const PEAHAT_MODULES: [(&str, usize, usize, usize); 3] = [
+    ("AI/Enemy_Peahat.action.Boomerang.module.ainb", 28, 29, 30),
+    ("AI/Enemy_Peahat.action.Floating.module.ainb", 31, 32, 33),
+    ("AI/Enemy_Peahat.action.SmallHit.module.ainb", 3, 4, 5),
+];
+pub const SET_STR: &str = "ExecuteBlackboardSetString";
+pub const GET_STR: &str = "QueryBlackboardGetString";
+pub const SHOOT_PREPARE: &str = "ExecuteShooterPrepare";
+pub const SHOOT_FIRE: &str = "OneShotShooterShoot";
 const CHUNK: usize = 6;
 
 #[derive(Clone, Copy, Debug)]
@@ -122,6 +136,9 @@ pub fn sources() -> Vec<String> {
         out.insert(s.pack.to_string());
     }
     for p in [EGG_PACK, BOSS_EGG_PACK, GOHMA_BOSS_PACK, FLOOR_TRUTH_PACK, BARINADE_PACK] {
+        out.insert(p.to_string());
+    }
+    for p in PEAHAT_PACKS {
         out.insert(p.to_string());
     }
     out.into_iter().collect()
@@ -420,6 +437,117 @@ fn patch_barinade_pack(raw: &[u8], seed: &str, t: &ST) -> Res<(Vec<u8>, Vec<(Str
     Ok((sa::write(&es)?, grown))
 }
 
+fn build_weighted_bb_str(a: &mut Ab, prefix: &str, items: &[(Tr, u32)]) -> Res<usize> {
+    let (tier, w): (Tr, u32) = items[0];
+    let actor: String = actor_for(PEAHAT_CHILD, tier);
+    let path: String = work(&pk::actor_file(&actor));
+    let val_b: Vec<u8> = key_bytes(a, &path);
+    let key_b: Vec<u8> = key_bytes(a, PEAHAT_BB_KEY);
+    let leaf: usize = a.add_node(
+        &Sp::node(SET_STR, &format!("{prefix} set {actor}"))
+            .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", flag(false))
+            .prop(1, "IsIgnoreNotExistsError", flag(false))
+            .prop(3, "BlackboardKey", key_b)
+            .constant(3, "String", val_b),
+    )?;
+    if items.len() == 1 {
+        return Ok(leaf);
+    }
+    let rest: u32 = items[1..].iter().map(|(_, x)| *x).sum();
+    let other: usize = build_weighted_bb_str(a, prefix, &items[1..])?;
+    let q: usize = a.add_node(
+        &Sp::query(RANDOM, &format!("{prefix} rand {}", tier.key()))
+            .constant(2, "FalseProbability", (rest as f32).to_le_bytes().to_vec())
+            .constant(2, "TrueProbability", (w as f32).to_le_bytes().to_vec())
+            .out(1, "Bool"),
+    )?;
+    a.add_node(&switch(&format!("{prefix} pick {}", tier.key()), q, leaf, other))
+}
+
+pub fn patch_peahat_shooter(raw: &[u8], t: &ST) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let arr: &mut Vec<Nd> = y.root.get_mut("ShootableActorSettings").and_then(Nd::as_arr_mut).ok_or(E::Format("enemy sizes: Peahat ShooterParam has no ShootableActorSettings"))?;
+    let base: Nd = arr.first().ok_or(E::Format("enemy sizes: Peahat ShooterParam is empty"))?.clone();
+    let mut out: Vec<Nd> = Vec::new();
+    for tier in t.tiers(PEAHAT_CHILD) {
+        let actor: String = actor_for(PEAHAT_CHILD, tier);
+        let mut row: Nd = base.clone();
+        row.set("Actor", Nd::Str(work(&pk::actor_file(&actor))));
+        row.set("KeyHash", Nd::U32(murmur3_32(actor.as_bytes(), 0)));
+        row.set("MaxActors", Nd::I32(if tier == Tr::M { 3 } else { 2 }));
+        out.push(row);
+    }
+    *arr = out;
+    y.write()
+}
+
+pub fn patch_peahat_bb(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let row: Nd = Nd::Map(vec![
+        ("BBKey".to_string(), Nd::Str(PEAHAT_BB_KEY.to_string())),
+        ("InitVal".to_string(), Nd::Str(work(&pk::actor_file(PEAHAT_CHILD)))),
+        ("IsInstanceParam".to_string(), Nd::Bool(false)),
+        ("IsRecord".to_string(), Nd::Bool(false)),
+        ("IsSafeParamForExternalTools".to_string(), Nd::Bool(false)),
+    ]);
+    if y.root.get("BlackboardParamStringArray").is_none() {
+        y.root.set("BlackboardParamStringArray", Nd::Arr(Vec::new()));
+    }
+    let arr: &mut Vec<Nd> = y.root.get_mut("BlackboardParamStringArray").and_then(Nd::as_arr_mut).ok_or(E::Format("enemy sizes: Peahat BB StringArray not an array"))?;
+    if !arr.iter().any(|r| r.get("BBKey").and_then(Nd::as_str) == Some(PEAHAT_BB_KEY)) {
+        arr.push(row);
+    }
+    y.write()
+}
+
+pub fn patch_peahat_module(raw: &[u8], seq: usize, prep: usize, shoot: usize, t: &ST) -> Res<Vec<u8>> {
+    let mut a: Ab = Ab::parse(raw)?;
+    if !a.find_els(SET_STR).is_empty() {
+        return Err(E::Format("enemy sizes: Peahat module is already patched"));
+    }
+    if a.els.len() <= shoot || a.el_name(prep) != SHOOT_PREPARE || a.el_name(shoot) != SHOOT_FIRE {
+        return Err(E::Format("enemy sizes: Peahat shooter nodes moved, the game files differ"));
+    }
+    let tiers: Vec<Tr> = t.tiers(PEAHAT_CHILD);
+    let weighted: Vec<(Tr, u32)> = tiers.into_iter().map(|tr| (tr, t.weights.get(&tr).copied().unwrap_or(1).max(1))).collect();
+    let roll: usize = build_weighted_bb_str(&mut a, &format!("ootrr sz peahat {seq}"), &weighted)?;
+    let empty: u32 = a.pool.add("");
+    a.params[seq].add_plug(2, 0, Pg { a: roll as u32, b: empty, extra: Vec::new() })?;
+    let key_b: Vec<u8> = key_bytes(&mut a, PEAHAT_BB_KEY);
+    let get: usize = a.add_node(
+        &Sp::query(GET_STR, &format!("ootrr sz peahat get {seq}"))
+            .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+            .prop(3, "BlackboardKey", key_b)
+            .out(3, "String"),
+    )?;
+    a.link_str(prep, "ActorName", get as i16, 0)?;
+    a.link_str(shoot, "ActorName", get as i16, 0)?;
+    verify_ainb(&a, "Peahat shooter")
+}
+
+fn patch_peahat_pack(raw: &[u8], t: &ST) -> Res<(Vec<u8>, Vec<(String, usize, String, usize)>)> {
+    let mut es: Vec<En> = sa::parse(raw)?;
+    let mut grown: Vec<(String, usize, String, usize)> = Vec::new();
+    let s_raw: Vec<u8> = sa::get(&es, PEAHAT_SHOOTER).ok_or(E::Format("enemy sizes: Peahat has no ShooterParam"))?.data.clone();
+    let s_new: Vec<u8> = patch_peahat_shooter(&s_raw, t)?;
+    grown.push((PEAHAT_SHOOTER.to_string(), s_new.len(), PEAHAT_SHOOTER.to_string(), s_raw.len()));
+    replace_entry(&mut es, PEAHAT_SHOOTER, s_new);
+
+    let b_raw: Vec<u8> = sa::get(&es, PEAHAT_BB).ok_or(E::Format("enemy sizes: Peahat has no BlackboardParamTable"))?.data.clone();
+    let b_new: Vec<u8> = patch_peahat_bb(&b_raw)?;
+    grown.push((PEAHAT_BB.to_string(), b_new.len(), PEAHAT_BB.to_string(), b_raw.len()));
+    replace_entry(&mut es, PEAHAT_BB, b_new);
+
+    for (path, seq, prep, shoot) in PEAHAT_MODULES {
+        let m_raw: Vec<u8> = sa::get(&es, path).ok_or_else(|| E::Msg(format!("enemy sizes: Peahat has no {path}")))?.data.clone();
+        let m_new: Vec<u8> = patch_peahat_module(&m_raw, seq, prep, shoot, t)?;
+        grown.push((path.to_string(), m_new.len(), path.to_string(), m_raw.len()));
+        replace_entry(&mut es, path, m_new);
+    }
+    Ok((sa::write(&es)?, grown))
+}
+
 fn read_pack(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, path: &str) -> Res<(Vec<u8>, u32)> {
     let z: Vec<u8> = match have(path) {
         Some(v) => v,
@@ -482,6 +610,11 @@ pub fn write(rf: &mut Rf, pack: &MP, rst: &mut Option<Rst>, seed: &str, t: &ST) 
             let (raw, id): (Vec<u8>, u32) = read_pack(rf, have, BARINADE_PACK)?;
             let (new_raw, inner): (Vec<u8>, Vec<(String, usize, String, usize)>) = patch_barinade_pack(&raw, seed, t)?;
             jobs.push((BARINADE_PACK.to_string(), new_raw, id, inner));
+        }
+        for pp in PEAHAT_PACKS {
+            let (raw, id): (Vec<u8>, u32) = read_pack(rf, have, pp)?;
+            let (new_raw, inner): (Vec<u8>, Vec<(String, usize, String, usize)>) = patch_peahat_pack(&raw, t)?;
+            jobs.push((pp.to_string(), new_raw, id, inner));
         }
         Ok(())
     })?;
@@ -576,5 +709,17 @@ mod tests {
         let bari_raw: Vec<u8> = rf.zs.decompress(&rf.read(BARINADE_PACK).unwrap()).unwrap();
         let (bari_out, _): (Vec<u8>, _) = patch_barinade_pack(&bari_raw, "test-seed", t).unwrap();
         assert!(sa::get(&sa::parse(&bari_out).unwrap(), BARINADE_HOLDER).is_some());
+
+        let p0_raw: Vec<u8> = rf.zs.decompress(&rf.read(PEAHAT_PACKS[0]).unwrap()).unwrap();
+        let p1_raw: Vec<u8> = rf.zs.decompress(&rf.read(PEAHAT_PACKS[1]).unwrap()).unwrap();
+        let (p0_out, _): (Vec<u8>, _) = patch_peahat_pack(&p0_raw, t).unwrap();
+        let (p1_out, _): (Vec<u8>, _) = patch_peahat_pack(&p1_raw, t).unwrap();
+        let p0_es: Vec<En> = sa::parse(&p0_out).unwrap();
+        let p1_es: Vec<En> = sa::parse(&p1_out).unwrap();
+        assert_eq!(sa::get(&p0_es, PEAHAT_SHOOTER).unwrap().data, sa::get(&p1_es, PEAHAT_SHOOTER).unwrap().data);
+        assert_eq!(sa::get(&p0_es, PEAHAT_BB).unwrap().data, sa::get(&p1_es, PEAHAT_BB).unwrap().data);
+        for (path, _, _, _) in PEAHAT_MODULES {
+            assert_eq!(sa::get(&p0_es, path).unwrap().data, sa::get(&p1_es, path).unwrap().data);
+        }
     }
 }
