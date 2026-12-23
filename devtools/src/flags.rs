@@ -9,6 +9,7 @@ use ootrr_core::murmur::murmur3_32;
 
 use crate::diff::hash_of;
 use crate::graph::{flag_of, parse_ainb, read_banc_docs};
+use crate::human;
 use crate::library::Library;
 
 #[derive(Clone)]
@@ -24,10 +25,30 @@ pub struct FlagRef {
 
 impl FlagRef {
     fn to_json(&self) -> Json {
+        let (label_h, detail_h): (String, String) = match self.kind {
+            "banc" => {
+                let lh: String = match self.label.rsplit_once(" (") {
+                    Some((act, mp)) => format!("{} ({})", human::actor_name(act), human::map_name(mp.trim_end_matches(')'))),
+                    None => human::actor_name(&self.label),
+                };
+                let dh: String = match self.detail.as_str() {
+                    "Presence.FlagName" => "Spawn condition flag".to_string(),
+                    "Actor Dynamic" => "Actor dynamic property".to_string(),
+                    other => human::field_label(other),
+                };
+                (lh, dh)
+            }
+            "logic" => (human::module_name(&self.label), human::node_class(&self.detail).0),
+            "evflow" => (human::module_name(&self.label), human::node_class(&format!("EventSystemActor.{}", self.detail)).0),
+            "boolexp" => (human::flag_name(&self.label), self.detail.clone()),
+            _ => (human::field_label(&self.label), self.detail.clone()),
+        };
         let mut o: Json = Json::obj()
             .with("kind", self.kind.into())
             .with("label", self.label.as_str().into())
-            .with("detail", self.detail.as_str().into());
+            .with("label_human", label_h.into())
+            .with("detail", self.detail.as_str().into())
+            .with("detail_human", detail_h.into());
         if let Some(m) = &self.map {
             o.put("map", m.as_str().into());
         }
@@ -458,11 +479,13 @@ impl FlagIndex {
                 sources.insert(r.kind);
             }
             let src_arr: Vec<Json> = sources.into_iter().map(Json::from).collect();
+            let human_lbl: String = e.name.as_deref().map(human::flag_name).unwrap_or_default();
             rows.push(
                 Json::obj()
                     .with("hash", Json::Int(e.hash as i64))
                     .with("hex", format!("0x{:08x}", e.hash).into())
                     .with("name", e.name.as_deref().unwrap_or("").into())
+                    .with("label", human_lbl.into())
                     .with("ty", e.ty.as_str().into())
                     .with("default", e.default_val.clone())
                     .with("save", e.save.into())
@@ -503,16 +526,23 @@ impl FlagIndex {
                     .get(&ah)
                     .and_then(|x| x.name.clone())
                     .unwrap_or_else(|| format!("0x{ah:08x}"));
-                Json::obj().with("hash", Json::Int(ah as i64)).with("hex", format!("0x{ah:08x}").into()).with("name", nm.into())
+                let lbl: String = human::flag_name(&nm);
+                Json::obj()
+                    .with("hash", Json::Int(ah as i64))
+                    .with("hex", format!("0x{ah:08x}").into())
+                    .with("name", nm.into())
+                    .with("label", lbl.into())
             })
             .collect();
         let writers: Vec<Json> = e.writers.iter().map(FlagRef::to_json).collect();
         let readers: Vec<Json> = e.readers.iter().map(FlagRef::to_json).collect();
+        let human_lbl: String = e.name.as_deref().map(human::flag_name).unwrap_or_default();
         Some(
             Json::obj()
                 .with("hash", Json::Int(e.hash as i64))
                 .with("hex", format!("0x{:08x}", e.hash).into())
                 .with("name", e.name.as_deref().unwrap_or("").into())
+                .with("label", human_lbl.into())
                 .with("ty", e.ty.as_str().into())
                 .with("default", e.default_val.clone())
                 .with("save", e.save.into())

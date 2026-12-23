@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
-use ootrr_core::byml::Node as Nd;
+use ootrr_core::byml::{Byml as By, Node as Nd};
 use ootrr_core::cow_clone::rows::heap;
 use ootrr_core::custom_enemies::pack as pk;
 use ootrr_core::error::{Error as E, Res};
@@ -171,8 +171,10 @@ pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
     let b: Built = build(&mut rf, r)?;
     let have = |p: &str| -> Option<Vec<u8>> { fs::read(romfs(m, p)).ok() };
     let mut tables: pk::Tables = pk::Tables::load(&mut rf, &have)?;
+    let vanilla_info: By = By::parse(&rf.read_zs(ACTOR_INFO)?)?;
+    let base_heap: i32 = rw::own_heap(&vanilla_info, &b.base).or_else(|_| rw::own_heap(&tables.info, &b.base))?;
     let now: i32 = rw::own_heap(&tables.info, &b.enemy).map_err(|_| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
-    let want: i32 = heap(rw::own_heap(&tables.info, &b.base)?, b.base_len, b.raw.len() + PACK_ROOM)?;
+    let want: i32 = heap(base_heap, b.base_len, b.raw.len() + PACK_ROOM)?.saturating_add(b.made.heap_extra);
     let mut tables_dirty: bool = false;
     if now < want {
         let row: &mut Nd = tables.info.root.as_arr_mut().and_then(|v| v.iter_mut().find(|x| rw::id(x) == Some(b.enemy.as_str()))).ok_or_else(|| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
@@ -280,20 +282,18 @@ pub fn start(dir: &P, game: Option<&P>, data: Option<&P>) -> Res<PB> {
 }
 
 pub fn answer(m: &P, game: &P, saved: &Json, open: &dyn Fn() -> Option<bool>) -> (Json, bool) {
-    let got: Res<(Room, bool)> = match saved.get("recipe").map(|j| rc::parse(&j.to_string())) {
-        Some(Ok(r)) => {
-            let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
-            match put(m, game, &r) {
-                Err(E::Msg(e)) if e == NO_ROOM => match open() {
-                    Some(false) => reserve(m, game, &r).map(|x| (x.0, true)),
-                    Some(true) => Err(E::Msg(format!("{NO_ROOM}: {PRESS_RESTART}"))),
-                    None => Err(E::Msg(format!("{NO_ROOM}: {START_AGAIN}"))),
-                },
-                x => x,
-            }
+    let recipe: Res<Rp> = saved.get("recipe").and_then(|j| rc::parse(&j.to_string()).ok()).ok_or_else(|| E::Msg("the saved answer holds no recipe".to_string()));
+    let got: Res<(Room, bool)> = recipe.and_then(|r| {
+        let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
+        match put(m, game, &r) {
+            Err(E::Msg(e)) if e == NO_ROOM => match open() {
+                Some(false) => reserve(m, game, &r).map(|x| (x.0, true)),
+                Some(true) => Err(E::Msg(format!("{NO_ROOM}: {PRESS_RESTART}"))),
+                None => Err(E::Msg(format!("{NO_ROOM}: {START_AGAIN}"))),
+            },
+            x => x,
         }
-        _ => Err(E::Msg("the saved answer holds no recipe".to_string())),
-    };
+    });
     let who: String = saved.get("recipe").and_then(|j| j.get("enemy")).and_then(Json::as_str).map_or_else(|| "enemy".to_string(), crate::fight::name_of);
     match got {
         Ok((_, swapped)) => (Json::obj().with("written", Json::Bool(true)).with("text", Json::Str(format!("Test mod updated: newly spawned {who} instances will use this fight."))), swapped),
@@ -401,6 +401,32 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn feat_trying_inherited_feints_leaves_the_normal_fight_intact() {
+        let Some(g) = crate::fight::tests::game() else { return };
+        let m: PB = fixture("trial-feint", &g);
+        let recipe: Json = ootrr_core::json::parse(include_str!("../../data/behaviors/Enemy_IronKnuckle_White.json")).unwrap();
+        let r: Rp = rc::parse(&recipe.to_string()).unwrap();
+        let enhanced_r: Rp = crate::fight::resolve_enhanced(None, &r, &[]).unwrap();
+        let enhanced_json: Json = ootrr_core::json::parse(&rc::write(&enhanced_r)).unwrap();
+        reserve(&m, &g, &r).unwrap();
+        let p: PB = romfs(&m, &pk::pack_of(&r.enemy));
+        let normal: Vec<u8> = fs::read(&p).unwrap();
+        for (enhanced, rec) in [(true, enhanced_json), (false, recipe)] {
+            let response: Json = Json::obj().with("recipe", rec).with("enhanced", Json::Bool(enhanced));
+            let (result, swapped): (Json, bool) = answer(&m, &g, &response, &|| Some(false));
+            assert!(swapped, "{result}");
+            let bytes: Vec<u8> = fs::read(&p).unwrap();
+            assert_eq!(bytes == normal, !enhanced);
+            let mut rf: Rf = Rf::open(&g).unwrap();
+            let es: Vec<En> = sr::parse(&rf.zs.decompress(&bytes).unwrap()).unwrap();
+            let action: Option<&En> = es.iter().find(|e| e.name.contains("_Ootrr") && e.name.ends_with(".action.root.ainb"));
+            let has_feint: bool = action.is_some_and(|e| ootrr_core::ainb::Ainb::parse(&e.data).ok().is_some_and(|a| a.cmd_root("BasicAttack:Feint").is_some()));
+            assert_eq!(has_feint, enhanced);
+        }
+        let _ = fs::remove_dir_all(&m);
+    }
+
+    #[test]
     fn feat_put_of_the_shipped_fight_gives_a_pack_holding_exactly_the_applied_files() {
         let Some(g) = crate::fight::tests::game() else {
             return;
@@ -495,6 +521,23 @@ pub(crate) mod tests {
         assert_eq!(rw::own_heap(&info, ENEMY).unwrap(), h);
         assert!(h >= heap(rw::own_heap(&info, BASE).unwrap(), b.base_len, b.raw.len() + PACK_ROOM).unwrap());
         assert_eq!(reserve(&m, &g, &shipped()).unwrap(), (room, h));
+        assert_eq!(snap(&m), once);
+        let _ = fs::remove_dir_all(&m);
+    }
+
+    #[test]
+    fn feat_in_place_reserve_is_idempotent() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let m: PB = fixture("in-place-twice", &g);
+        let raw: &str = r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [{"op": "behavior", "id": "feint", "card": "feint", "values": {"chance": 25, "at": 17, "hold": 24, "command": "BasicAttack"}}]}"#;
+        let r: Rp = rc::parse(raw).unwrap();
+        let (room1, h1): (Room, i32) = reserve(&m, &g, &r).unwrap();
+        let once: BM<PB, Vec<u8>> = snap(&m);
+        let (room2, h2): (Room, i32) = reserve(&m, &g, &r).unwrap();
+        assert_eq!(h1, h2);
+        assert_eq!(room1, room2);
         assert_eq!(snap(&m), once);
         let _ = fs::remove_dir_all(&m);
     }

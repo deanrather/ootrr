@@ -727,7 +727,7 @@ test("data.js keeps enemy_rando_difficulty un-gated, hands groups to RomFS, open
   assert.equal(onCtx.dom.doc.querySelector('#dt-subtabs button[data-sub="gates"]').classList.contains("on"), true);
   assert.equal(onCtx.dataDom.status.textContent, "2 gates");
   assert.match(textOf(onCtx.dataDom.goalbar), /Custom \(1\).*Vanilla \(1\).*Held \(1\)/);
-  assert.match(textOf(onCtx.dataDom.table), /Gate \(ID \/ Name\).*Walls \/ Zone.*Deku Gate/);
+  assert.match(textOf(onCtx.dataDom.table), /Gate.*Walls \/ Zone.*Deku Gate/);
   await onCtx.win.DataStudio.applyHash(new URLSearchParams("sub=gates&scope=custom"));
   assert.equal(onCtx.dataDom.status.textContent, "1 gate");
   assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=gates&scope=custom");

@@ -78,6 +78,7 @@
     "enemy_randomizer": "random",
     "random_fuses": true,
     "harder_talon_cuccos": true,
+    "enemy_enhancements": true,
     "adult_trade_shuffle": true,
     "triforce_hunt_ganon": true,
     "bridge_triforce": 1,

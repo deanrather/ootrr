@@ -9,7 +9,7 @@ use crate::difficulty::ambush::{actor, fresh, vec3};
 use crate::difficulty::respawn;
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Change, Recipe};
+use crate::fight::recipe::{parse, Change, Layers, Recipe};
 use crate::flow_locations::dict_id;
 use crate::json::Json as J;
 use crate::modpack::Pack;
@@ -134,17 +134,19 @@ fn recipe_for(scale: f32) -> Res<Recipe> {
     Ok(r)
 }
 
-pub fn build(base: &[Entry], scale: f32) -> Res<Vec<Entry>> {
+pub fn build_with(base: &[Entry], scale: f32, layers: &Layers) -> Res<(Vec<Entry>, i32)> {
     if base.iter().any(|e| e.name.contains(CLASS)) {
         return Err(E::Msg(format!("volvagia roams: the {BASE} pack already holds files named {CLASS}")));
     }
     let r: Recipe = recipe_for(scale)?;
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
     let mut rf: Romfs = Romfs::bare(P::new("."));
     let ap: fa::Applied = fa::apply(base, &r, &mut rf).map_err(|f| E::Msg(f.to_string()))?;
-    if !ap.notes.is_empty() {
-        return Err(E::Msg(format!("volvagia roams recipe: unexpected notes: {:?}", ap.notes)));
-    }
-    Ok(ap.entries)
+    Ok((ap.entries, ap.heap_extra))
+}
+
+pub fn build(base: &[Entry], scale: f32) -> Res<Vec<Entry>> {
+    build_with(base, scale, &Layers::default()).map(|x| x.0)
 }
 
 pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize, extra: i32) -> Res<usize> {
@@ -263,10 +265,12 @@ pub fn place(y: &mut Byml, r: &Ring, s: &Shape, raws: &[&[u8]]) -> Res<Vec<u64>>
 pub struct Made {
     pub outs: Vec<Out>,
     pub sizes: Vec<(String, u32)>,
+    pub grown: Vec<(String, usize, usize)>,
     pub lines: Vec<String>,
+    pub records: Vec<fa::StageRecord>,
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, s: &Shape) -> Res<Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, s: &Shape, layers: &Layers) -> Res<Made> {
     let mut m: Made = Made::default();
     if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("volvagia roams: the game already ships {CLASS}")));
@@ -275,12 +279,26 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-    let es: Vec<Entry> = build(&base, s.scale)?;
+    if base.iter().any(|e| e.name.contains(CLASS)) {
+        return Err(E::Msg(format!("volvagia roams: the {BASE} pack already holds files named {CLASS}")));
+    }
+    let rec: Recipe = recipe_for(s.scale)?;
+    let rec: Recipe = layers.resolve(&rec).map_err(|e| E::Msg(e.to_string()))?;
+    let ap: fa::Applied = fa::apply_with_cards(&base, &rec, rf, have, layers.cards.as_ref()).map_err(|f| E::Msg(f.to_string()))?;
+    let es: Vec<Entry> = ap.entries;
+    let extra_heap: i32 = ap.heap_extra;
     let raw: Vec<u8> = sarc::write(&es)?;
-    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    near.extend(ap.peers.iter().cloned());
     for p in own() {
         let len: usize = get(&es, &p)?.data.len();
         m.sizes.push((p.clone(), file_size(rst, &near, &p, len)?));
+    }
+    for p in &ap.own {
+        if !m.sizes.iter().any(|(k, _)| k == p) {
+            let len: usize = get(&es, p)?.data.len();
+            m.sizes.push((p.clone(), file_size(rst, &near, p, len)?));
+        }
     }
     m.sizes.push((pack_of(CLASS), pack_size(raw.len())?));
     m.outs.push(Out { path: pack_of(CLASS), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
@@ -288,16 +306,35 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
     let mut info: Byml = Byml::parse(&iraw)?;
     let mut game: Byml = Byml::parse(&graw)?;
-    rows(&mut info, &mut game, braw.len(), raw.len(), vd::HEAP_ROOM)?;
+    rows(&mut info, &mut game, braw.len(), raw.len(), vd::HEAP_ROOM.saturating_add(extra_heap))?;
+    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
+    let mut t: Table = Table::parse(&traw)?;
+    tags(&mut t)?;
+    let projectiles: Vec<(String, Option<String>)> = fa::stage_extra_packs(
+        rf,
+        have,
+        rst,
+        &mut m.outs,
+        &mut m.sizes,
+        &mut m.grown,
+        &mut info,
+        &mut game,
+        &mut t,
+        ap.extra_packs,
+    )?;
     for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw.len(), gid)] {
         let out: Vec<u8> = y.write()?;
         m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
     }
-    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
-    let mut t: Table = Table::parse(&traw)?;
-    tags(&mut t)?;
     let tout: Vec<u8> = t.write()?;
     m.outs.push(Out { path: TAG.to_string(), z: zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
+    m.records.push(fa::StageRecord {
+        enemy: CLASS.to_string(),
+        base: BASE.to_string(),
+        in_place: false,
+        projectiles,
+        gamedata_flags: crate::difficulty::enhance_enemies::collect_gamedata_flags(&rec.changes),
+    });
     let tp: String = respawn::file(DEATH_TABLE_BASE);
     let traw2: Vec<u8> = pack::read_z(rf, have, &tp)?;
     let dt: Vec<u8> = procedures(&traw2)?;
@@ -324,6 +361,11 @@ pub fn sized(rf: &mut Romfs, t: &mut Rst, m: &Made) -> Res<usize> {
         t.set_size(p, *sz)?;
         n += 1;
     }
+    for (p, old, new) in &m.grown {
+        if new > old && t.grow(p, *old as u64, *new as u64, crate::staging::MARGIN)?.is_some() {
+            n += 1;
+        }
+    }
     for o in m.outs.iter().filter(|o| !m.sizes.iter().any(|s| s.0 == o.path)) {
         n += grow_out(rf, t, o)?;
     }
@@ -334,18 +376,27 @@ pub fn sources(s: &Shape) -> Vec<String> {
     vec![pack_of(BASE), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), respawn::file(DEATH_TABLE_BASE), respawn::file(DEATH_TABLE_PARENT), STAGE.to_string(), s.arena.file.to_string()]
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, s: &Shape) -> Res<Made> {
+    stage_with(rf, have, rst, s, &Layers::default())
+}
+
+pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<(usize, Vec<String>, Vec<fa::StageRecord>)> {
     let root: PB = pk.work.join("romfs");
     if rst.is_none() {
         *rst = Some(rsizetable::load(rf)?);
     }
     let t: &mut Rst = rst.as_mut().ok_or(E::Format("volvagia roams: no size table"))?;
-    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t, &SHAPE))?;
+    let m: Made = crate::staging::with_staged(&root, |have| stage_with(rf, have, t, &SHAPE, layers))?;
     for o in &m.outs {
         pk.write_romfs(&o.path, &o.z)?;
     }
     sized(rf, t, &m)?;
-    Ok((m.outs.len(), m.lines))
+    Ok((m.outs.len(), m.lines, m.records))
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
+    let (n, lines, _): (usize, Vec<String>, Vec<fa::StageRecord>) = write_with(rf, pk, rst, &Layers::default())?;
+    Ok((n, lines))
 }
 
 #[cfg(test)]
@@ -755,6 +806,34 @@ mod tests {
         for p in sources(&SHAPE) {
             assert!(rf.has(&p).unwrap(), "{p}");
             assert!(req.contains(&p), "{p}");
+        }
+    }
+
+    #[test]
+    fn feat_extra_card_private_files_get_size_table_entries() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let ov: Recipe = parse(concat!(
+            r#"{"format": 2, "enemy": "Enemy_C_Volvagia", "base": "Enemy_DungeonBoss_Volvagia", "changes": ["#,
+            r#"{"op": "behavior", "id": "beam", "card": "shooter_move", "values": {"range": 25.0}}"#,
+            r#"]}"#
+        ))
+        .unwrap();
+        let mut layers: Layers = Layers::default();
+        layers.multiplayer = true;
+        layers.overlays.insert(CLASS.to_string(), ov);
+        let m: Made = stage_with(&mut rf, &none, &t, &Shape { arena: FIELD, lift: 0.0, scale: 1.0 }, &layers).unwrap();
+        let packed: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == pack_of(CLASS)).unwrap().z).unwrap()).unwrap();
+        let extra_own: Vec<&str> = packed
+            .iter()
+            .filter(|e| e.name.contains(CLASS))
+            .map(|e| e.name.as_str())
+            .collect();
+        assert!(extra_own.len() > own().len());
+        for p in extra_own {
+            assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size entry for {p}");
         }
     }
 }

@@ -76,6 +76,10 @@ fn fmt_who(names: &[String]) -> String {
     }
 }
 
+fn is_stat_num(v: f64) -> bool {
+    v.is_finite() && v.abs() < 1_000_000.0
+}
+
 fn walk_byml(prefix: &str, node: &Nd, out: &mut BM<String, f64>) {
     match node {
         Nd::Map(entries) => {
@@ -94,19 +98,16 @@ fn walk_byml(prefix: &str, node: &Nd, out: &mut BM<String, f64>) {
                 walk_byml(&p, v, out);
             }
         }
-        Nd::F32(v) if v.is_finite() => {
+        Nd::F32(v) if is_stat_num(f64::from(*v)) => {
             out.entry(prefix.to_string()).or_insert(f64::from(*v));
         }
-        Nd::I32(v) => {
+        Nd::I32(v) if is_stat_num(f64::from(*v)) => {
             out.entry(prefix.to_string()).or_insert(f64::from(*v));
         }
-        Nd::U32(v) => {
-            out.entry(prefix.to_string()).or_insert(f64::from(*v));
-        }
-        Nd::F64(v) if v.is_finite() => {
+        Nd::F64(v) if is_stat_num(*v) => {
             out.entry(prefix.to_string()).or_insert(*v);
         }
-        Nd::I64(v) => {
+        Nd::I64(v) if is_stat_num(*v as f64) => {
             out.entry(prefix.to_string()).or_insert(*v as f64);
         }
         _ => {}
@@ -114,14 +115,12 @@ fn walk_byml(prefix: &str, node: &Nd, out: &mut BM<String, f64>) {
 }
 
 fn slot_num(s: &ASlot) -> Option<f64> {
-    match s.k {
-        0 => Some(f64::from(i32::from_le_bytes([*s.val.first()?, *s.val.get(1)?, *s.val.get(2)?, *s.val.get(3)?]))),
-        2 => {
-            let v: f32 = f32::from_le_bytes([*s.val.first()?, *s.val.get(1)?, *s.val.get(2)?, *s.val.get(3)?]);
-            v.is_finite().then_some(f64::from(v))
-        }
-        _ => None,
-    }
+    let v: f64 = match s.k {
+        0 => f64::from(i32::from_le_bytes([*s.val.first()?, *s.val.get(1)?, *s.val.get(2)?, *s.val.get(3)?])),
+        2 => f64::from(f32::from_le_bytes([*s.val.first()?, *s.val.get(1)?, *s.val.get(2)?, *s.val.get(3)?])),
+        _ => return None,
+    };
+    is_stat_num(v).then_some(v)
 }
 
 fn compute_from_romfs(rf: &mut Romfs) -> Map<String, String> {
