@@ -666,7 +666,7 @@ pub fn write_hazard_packs(rf: &mut Romfs, pk: &crate::modpack::Pack, rst: &mut O
         extra += hazards::write_fake_flame_wall(rf, pk, rst)?;
     }
     if sel.has_random_fireball_storm() {
-        extra += fireballs::write_random_storm(rf, pk, rst)?;
+        extra += fireballs::write_random_storms(rf, pk, rst, sel)?;
     }
     Ok((extra, volvagia_lines))
 }

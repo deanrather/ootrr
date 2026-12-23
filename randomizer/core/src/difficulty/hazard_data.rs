@@ -41,7 +41,7 @@ pub enum HazardKind {
     OrbitSpike { center: [f32; 3], radius_x: f32, radius_z: f32, yaw: f32, speed: f32, reverse: bool },
     FlameWall { pos: [f32; 3], yaw: f32, fake: bool },
     SpinningBlade { pos: [f32; 3], speed: f32 },
-    FireballStorm { area: [f32; 3], size: [f32; 3], radius: Option<f32>, manager: [f32; 3], volcano: [f32; 2], anchors: Vec<[f32; 3]>, slug: Option<[f32; 3]>, interval: f32, interval_jitter: f32, fall: f32 },
+    FireballStorm { area: [f32; 3], size: [f32; 3], radius: Option<f32>, manager: [f32; 3], volcano: [f32; 2], anchors: Vec<[f32; 3]>, slug: Option<[f32; 3]>, interval: f32, interval_jitter: f32, fall: f32, pool_size: u32, pool_jitter: u32 },
     RoamingVolvagia { center: [f32; 3], scale: f32, lift: f32 },
     FloorSpikes { pos: [f32; 3], yaw: f32, scale: f32 },
 }
@@ -137,6 +137,19 @@ fn opt_pos_f32(obj: &J, key: &str, default: f32, ctx: &str) -> Res<f32> {
         return Err(bad(ctx, &format!("field {key} must be > 0")));
     }
     Ok(v)
+}
+
+fn opt_u32(obj: &J, key: &str, default: u32, min: u32, ctx: &str) -> Res<u32> {
+    match obj.get(key) {
+        None | Some(J::Null) => Ok(default),
+        Some(v) => {
+            let n: i64 = v.as_i64().ok_or_else(|| bad(ctx, &format!("field {key} is not an integer")))?;
+            if n < i64::from(min) || n > i64::from(u32::MAX) {
+                return Err(bad(ctx, &format!("field {key} must be >= {min}")));
+            }
+            Ok(n as u32)
+        }
+    }
 }
 
 fn parse_vec3(v: &J, ctx: &str, key: &str) -> Res<[f32; 3]> {
@@ -325,6 +338,8 @@ fn parse_kind(obj: &J, ctx: &str) -> Res<HazardKind> {
                 interval: opt_pos_f32(obj, "interval", 45.0, ctx)?,
                 interval_jitter: opt_nonneg_f32(obj, "interval_jitter", 0.0, ctx)?,
                 fall: opt_pos_f32(obj, "fall", 3.5, ctx)?,
+                pool_size: opt_u32(obj, "pool_size", 10, 1, ctx)?,
+                pool_jitter: opt_u32(obj, "pool_jitter", 5, 0, ctx)?,
             })
         }
         "roaming_volvagia" => Ok(HazardKind::RoamingVolvagia { center: req_vec3(obj, "center", ctx)?, scale: opt_pos_f32(obj, "scale", 1.0, ctx)?, lift: opt_f32(obj, "lift", 0.0, ctx)? }),

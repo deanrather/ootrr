@@ -482,6 +482,8 @@ function hzDefaultRecord(kind, mapName, point, room, endPoint) {
     rec.interval = 45.0;
     rec.interval_jitter = 0.5;
     rec.fall = 3.5;
+    rec.pool_size = 10;
+    rec.pool_jitter = 5;
   } else if (kind === "roaming_volvagia") {
     rec.center = p;
     rec.scale = 1.0;
@@ -1621,10 +1623,14 @@ function hzRenderInspector(rec) {
     const r = hzStormRadius(rec);
     const intervalSec = hzRound((Number(rec.interval) || 45.0) / 30.0, 100);
     const jitterSec = hzRound(Number(rec.interval_jitter) || 0, 100);
+    const poolSize = Math.max(1, Math.min(25, Math.round(Number(rec.pool_size) || 10)));
+    const poolJitter = Math.max(0, Math.min(25, Math.round(rec.pool_jitter !== undefined && rec.pool_jitter !== null ? Number(rec.pool_jitter) : 5)));
     const radTip = "Radius in meters where fireballs land at random each volley (also sets trigger area)";
     const intTip = "Average seconds between fireballs (stored as 30 fps frames)";
     const jitTip = "Random variation (± seconds) applied to Interval each volley";
     const fallTip = "Seconds a fireball takes to fall from the sky to impact (warning shadow time)";
+    const poolTip = "Average maximum simultaneous fireballs in flight (pool size, 1–25)";
+    const poolJitTip = "Random variation (± fireballs) applied to Pool size per storm";
     box.append(
       hzVecRow("Center", rec.area, v => hzUpdate(rec.id, { area: v }, [], `moved center of ${rec.id}`), "Center [X, Y, Z] of the fireball storm"),
       el("div", { className: "row hz-field" },
@@ -1645,6 +1651,18 @@ function hzRenderInspector(rec) {
         hzNumInput(intervalSec, "0.1", v => { if (v > 0) hzUpdate(rec.id, { interval: hzRound(v * 30.0, 100) }, [], `set interval of ${rec.id}`); }, intTip),
         el("span", { className: "soft", textContent: "± (s)", title: jitTip }),
         hzNumInput(jitterSec, "0.1", v => { if (v >= 0) hzUpdate(rec.id, { interval_jitter: hzRound(v, 100) }, [], `set jitter of ${rec.id}`); }, jitTip)
+      ),
+      el("div", { className: "row hz-field" },
+        el("span", { className: "soft", textContent: "Pool", title: poolTip }),
+        hzNumInput(poolSize, "1", v => {
+          const n = Math.max(1, Math.min(25, Math.round(v)));
+          if (Number.isFinite(n)) hzUpdate(rec.id, { pool_size: n }, [], `set pool_size of ${rec.id}`);
+        }, poolTip),
+        el("span", { className: "soft", textContent: "±", title: poolJitTip }),
+        hzNumInput(poolJitter, "1", v => {
+          const n = Math.max(0, Math.min(25, Math.round(v)));
+          if (Number.isFinite(n)) hzUpdate(rec.id, { pool_jitter: n }, [], `set pool_jitter of ${rec.id}`);
+        }, poolJitTip)
       )
     );
   } else if (rec.kind === "roaming_volvagia") {
