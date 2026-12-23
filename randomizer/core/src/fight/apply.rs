@@ -17,6 +17,7 @@ use crate::custom_enemies::readback as rb;
 use crate::difficulty::size_shapes::unwork;
 use crate::difficulty::spawn::{BB_HEAD, BB_SIZES, BB_TYPES};
 use crate::error::{Error as E, Res};
+use crate::fight::cards::Cards;
 use crate::fight::recipe::{check, Change, Graph, Kind, Recipe, Refusal, FORMAT_V2};
 use crate::json::Json as J;
 use crate::modpack::Pack;
@@ -113,6 +114,15 @@ pub struct ExtraPack {
     pub donor: Option<String>,
     pub base: Vec<Entry>,
     pub entries: Vec<Entry>,
+}
+
+#[derive(Clone, Debug)]
+pub struct StageRecord {
+    pub enemy: String,
+    pub base: String,
+    pub in_place: bool,
+    pub projectiles: Vec<(String, Option<String>)>,
+    pub gamedata_flags: Vec<(String, i32)>,
 }
 
 #[derive(Clone, Debug)]
@@ -1115,10 +1125,20 @@ fn matching_map_keys(es: &[Entry], from: &str, sub: Option<&str>, q_old: &str, w
 }
 
 pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied, Fail> {
-    apply_with(base_pack, r, rf, &|_| None)
+    apply_with_cards(base_pack, r, rf, &|_| None, None)
 }
 
 pub fn apply_with(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Applied, Fail> {
+    apply_with_cards(base_pack, r, rf, have, None)
+}
+
+pub fn apply_with_cards(
+    base_pack: &[Entry],
+    r: &Recipe,
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    custom_cards: Option<&Cards>,
+) -> Result<Applied, Fail> {
     check(r)?;
     let in_place: bool = r.enemy == r.base;
     if in_place {
@@ -1180,7 +1200,13 @@ pub fn apply_with(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs, have: &dyn Fn
         .iter()
         .filter_map(|c| if let Change::Add { card, .. } = c { Some(card.as_str()) } else { None })
         .collect();
-    let kit: Option<Kit> = if cards.is_empty() { None } else { Some(add::kit(rf, &r.base, base_pack, &cards)?) };
+    let kit: Option<Kit> = if cards.is_empty() {
+        None
+    } else if let Some(c) = custom_cards {
+        Some(add::kit_with(rf, &r.base, base_pack, &cards, c.clone())?)
+    } else {
+        Some(add::kit(rf, &r.base, base_pack, &cards)?)
+    };
     let mut notes: Vec<Note> = Vec::new();
     let mut st: State = State::new(have(crate::custom_enemies::leevers::GLOBAL));
     let mut fight_adds: Adds = Adds::default();
@@ -1346,10 +1372,22 @@ pub fn apply_with(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs, have: &dyn Fn
 }
 
 pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, recipes: &[&Recipe]) -> Result<(Made, Vec<Note>), Fail> {
+    let (m, notes, _): (Made, Vec<Note>, Vec<StageRecord>) = stage_many_with_cards(rf, have, rst, recipes, None)?;
+    Ok((m, notes))
+}
+
+pub fn stage_many_with_cards(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    recipes: &[&Recipe],
+    custom_cards: Option<&Cards>,
+) -> Result<(Made, Vec<Note>, Vec<StageRecord>), Fail> {
     let mut m: Made = Made::default();
     let mut notes: Vec<Note> = Vec::new();
+    let mut records: Vec<StageRecord> = Vec::new();
     if recipes.is_empty() {
-        return Ok((m, notes));
+        return Ok((m, notes, records));
     }
     let in_place_actors: Vec<&str> = recipes.iter().filter(|r| r.enemy == r.base).map(|r| r.base.as_str()).collect();
     let snap: pk::PackSnapshot = pk::PackSnapshot::capture(rf, have, &in_place_actors)?;
@@ -1361,7 +1399,7 @@ pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         let bz: Vec<u8> = pk::read_z(rf, src_have, &pk::pack_of(&r.base))?;
         let raw: Vec<u8> = rf.zs.decompress(&bz)?;
         let es: Vec<Entry> = sarc::parse(&raw)?;
-        let ap: Applied = apply_with(&es, r, rf, src_have)?;
+        let ap: Applied = apply_with_cards(&es, r, rf, src_have, custom_cards)?;
         if in_place {
             pk::stage_in_place_with_peers_heap(rf, have, rst, &mut m, &mut t, &r.enemy, &ap.peers, ap.heap_extra, |_, _| Ok(ap.entries.clone()))?;
         } else {
@@ -1369,7 +1407,9 @@ pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         }
         let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
         pk::size_new_with_peers(rf, src_have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
+        let mut projectiles: Vec<(String, Option<String>)> = Vec::new();
         for ep in ap.extra_packs {
+            projectiles.push((ep.actor.clone(), ep.donor.clone()));
             let raw: Vec<u8> = sarc::write(&ep.entries)?;
             let near: Vec<(String, usize)> = ep.base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
             pk::grown(&mut m, rst, &ep.entries, &[&ep.base]);
@@ -1396,10 +1436,18 @@ pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
             };
             pk::packed(&mut m, &ep.actor, &raw, pid)?;
         }
+        let gamedata_flags: Vec<(String, i32)> = crate::difficulty::enhance_enemies::collect_gamedata_flags(&r.changes);
+        records.push(StageRecord {
+            enemy: r.enemy.clone(),
+            base: r.base.clone(),
+            in_place,
+            projectiles,
+            gamedata_flags,
+        });
         notes.extend(ap.notes);
     }
     t.outs(&mut m.outs)?;
-    Ok((m, notes))
+    Ok((m, notes, records))
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, r: &Recipe) -> Result<(Made, Vec<Note>), Fail> {

@@ -159,6 +159,33 @@ pub struct Placed {
     found: Vec<Vec<&'static str>>,
 }
 
+impl Placed {
+    pub fn actors(&self, encounters: bool) -> Vec<(String, &'static str)> {
+        let mut out: Vec<(String, &'static str)> = Vec::new();
+        for (f, placed) in FAMILIES.iter().zip(&self.found) {
+            match f.write {
+                Write::Placed(_) => {
+                    for &a in placed {
+                        if let Some(b) = (f.base_of)(a) {
+                            out.push((a.to_string(), b));
+                        }
+                    }
+                }
+                Write::Encounter(_) => {
+                    if encounters || !placed.is_empty() {
+                        if f.name == "beamos" {
+                            out.push((beamos::CLASS.to_string(), beamos::BASE));
+                        } else if f.name == "floormaster_mini" {
+                            out.push((floormaster_mini::CLASS.to_string(), floormaster_mini::BASE));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
 pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: bool) -> Res<Placed> {
     let mut found: Vec<Vec<&'static str>> = Vec::with_capacity(FAMILIES.len());
     for f in &FAMILIES {

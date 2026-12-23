@@ -228,6 +228,10 @@ pub struct MergeOutcome {
 }
 
 impl Cards {
+    pub fn catalogue_text() -> &'static str {
+        TEXT
+    }
+
     pub fn load() -> Res<Cards> {
         Cards::parse(TEXT)
     }

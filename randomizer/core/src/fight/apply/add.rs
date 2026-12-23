@@ -44,7 +44,10 @@ fn key(pack: &str, graph: &str) -> String {
 }
 
 pub fn kit(rf: &mut Romfs, base: &str, base_pack: &[Entry], cards: &[&str]) -> Res<Kit> {
-    let all: Cards = Cards::load()?;
+    kit_with(rf, base, base_pack, cards, Cards::load()?)
+}
+
+pub fn kit_with(rf: &mut Romfs, base: &str, base_pack: &[Entry], cards: &[&str], all: Cards) -> Res<Kit> {
     let mut graphs: BM<String, Ainb> = BM::new();
     let mut packs: BM<String, Vec<Entry>> = BM::new();
     for s in cards.iter().filter_map(|c| all.card(c)).flat_map(|c| c.sources.iter()) {

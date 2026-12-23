@@ -31,16 +31,21 @@ pub struct Layers {
     pub enhanced: bool,
     pub multiplayer: bool,
     pub bases: BM<String, Recipe>,
+    pub overlays: BM<String, Recipe>,
 }
 
 impl Layers {
     pub fn enhanced(on: bool) -> Layers {
-        Layers { enhanced: on, multiplayer: false, bases: BM::new() }
+        Layers { enhanced: on, multiplayer: false, bases: BM::new(), overlays: BM::new() }
     }
 
     pub fn resolve(&self, r: &Recipe) -> Result<Recipe, Refusal> {
-        let base: Option<&Recipe> = if r.enemy == r.base { None } else { self.bases.get(&r.base) };
-        r.resolve_layers(base, self.enhanced, self.multiplayer, &[])
+        let merged: Recipe = match self.overlays.get(&r.enemy) {
+            Some(ov) => crate::fight::extra::merge_recipe(r, ov)?,
+            None => r.clone(),
+        };
+        let base: Option<&Recipe> = if merged.enemy == merged.base { None } else { self.bases.get(&merged.base) };
+        merged.resolve_layers(base, self.enhanced, self.multiplayer, &[])
     }
 }
 
@@ -881,7 +886,7 @@ mod tests {
         );
         let base_rec: Recipe = parse(base_text).unwrap();
         let clone_rec: Recipe = parse(clone_text).unwrap();
-        let mut layers: Layers = Layers { enhanced: true, multiplayer: true, bases: BM::new() };
+        let mut layers: Layers = Layers { enhanced: true, multiplayer: true, bases: BM::new(), overlays: BM::new() };
         layers.bases.insert(base_rec.enemy.clone(), base_rec.clone());
         let resolved: Recipe = layers.resolve(&clone_rec).unwrap();
         assert!(resolved.enhanced.is_empty());
