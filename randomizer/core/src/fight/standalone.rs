@@ -102,6 +102,10 @@ pub fn apply_extra_in_place(
     warnings: &mut Vec<String>,
 ) -> Res<usize> {
     let grouped: GroupedOverlays = loaded.group_overlays();
+    let shipped_map: BM<String, Recipe> = ce::shipped_in_place()?
+        .into_iter()
+        .map(|r| (r.enemy.clone(), r))
+        .collect();
     let mut written: usize = 0;
     for (enemy, (files, recipe)) in grouped.in_place {
         let label: String = files.join(", ");
@@ -109,7 +113,17 @@ pub fn apply_extra_in_place(
             record_skip(strict, skipped, warnings, &label, &enemy, format!("unknown enemy {}", recipe.base))?;
             continue;
         }
-        let resolved: Recipe = match recipe.resolve_layers(None, enhanced, true, &[]) {
+        let combined: Recipe = match shipped_map.get(&enemy) {
+            Some(base_r) => match crate::fight::extra::merge_recipe(base_r, &recipe) {
+                Ok(c) => c,
+                Err(e) => {
+                    record_skip(strict, skipped, warnings, &label, &enemy, e.to_string())?;
+                    continue;
+                }
+            },
+            None => recipe,
+        };
+        let resolved: Recipe = match combined.resolve_layers(None, enhanced, true, &[]) {
             Ok(r) => r,
             Err(e) => {
                 record_skip(strict, skipped, warnings, &label, &enemy, e.to_string())?;
@@ -154,6 +168,63 @@ pub fn apply_extra_in_place(
             Err(e) => {
                 record_skip(strict, skipped, warnings, &label, &enemy, e.to_string())?;
             }
+        }
+    }
+    Ok(written)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn apply_shipped_in_place(
+    rf: &mut Romfs,
+    pk: &Pack,
+    rst: &mut Option<Rst>,
+    enhanced: bool,
+    actors: &mut BM<String, ManifestActor>,
+    projectiles: &mut Vec<ManifestProjectile>,
+    gamedata_flags: &mut BM<String, i32>,
+) -> Res<usize> {
+    if !enhanced {
+        return Ok(0);
+    }
+    let shipped: Vec<Recipe> = ce::shipped_in_place()?;
+    let mut written: usize = 0;
+    for recipe in shipped {
+        if actors.contains_key(&recipe.enemy) {
+            continue;
+        }
+        let resolved: Recipe = recipe.resolve_layers(None, true, false, &[]).map_err(|e| E::Msg(e.to_string()))?;
+        if resolved.changes.is_empty() {
+            continue;
+        }
+        let mut recs: Vec<StageRecord> = Vec::new();
+        written += pk::write_staged(rf, pk, rst, "enhanced enemies: no size table", |rf, have, t| {
+            let (m, _notes, r): (pk::Made, Vec<fa::Note>, Vec<StageRecord>) =
+                fa::stage_many_with_cards(rf, have, t, &[&resolved], None)
+                    .map_err(|f| E::Msg(f.to_string()))?;
+            recs = r;
+            Ok(m)
+        })?;
+        let layers: Vec<String> = active_layers(true, false);
+        for rec in recs {
+            for (proj, donor) in rec.projectiles {
+                let sync: String = projectile_sync(donor.as_deref(), &proj).to_string();
+                projectiles.push(ManifestProjectile {
+                    actor: proj,
+                    maker: rec.enemy.clone(),
+                    sync,
+                });
+            }
+            for (name, def_val) in rec.gamedata_flags {
+                gamedata_flags.entry(name).or_insert(def_val);
+            }
+            actors.insert(
+                rec.enemy,
+                ManifestActor {
+                    base: rec.base,
+                    in_place: rec.in_place,
+                    layers: layers.clone(),
+                },
+            );
         }
     }
     Ok(written)
@@ -326,6 +397,15 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
             &mut warnings,
         )?;
     }
+    let _: usize = apply_shipped_in_place(
+        &mut rf,
+        &pk,
+        &mut rst,
+        opts.enhanced,
+        &mut actors,
+        &mut projectiles,
+        &mut gamedata_flags,
+    )?;
 
     let _: usize = write_gamedata_flags(&mut rf, &pk, &mut rst, &gamedata_flags)?;
 

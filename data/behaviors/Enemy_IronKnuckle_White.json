@@ -1,0 +1,21 @@
+{
+  "format": 2,
+  "enemy": "Enemy_IronKnuckle_White",
+  "base": "Enemy_IronKnuckle_White",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 30,
+        "at": 17,
+        "hold": 24,
+        "mode": "sway"
+      }
+    }
+  ]
+}

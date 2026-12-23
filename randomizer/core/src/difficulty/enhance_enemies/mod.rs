@@ -1,20 +1,13 @@
-pub mod feint;
-
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
-use crate::chest_slot::LIST;
 use crate::difficulty::hook::{self, flag};
 use crate::error::{Error, Res};
 use crate::murmur::murmur3_32;
 use crate::pickup_pack::rows;
-use crate::qol::{edit_zs, Have};
-use crate::romfs::Romfs;
-use crate::sarc::{self, Entry};
-use crate::staging::Out;
-use crate::zs;
+use crate::sarc::Entry;
 
 pub const SETTING: &str = "enemy_enhancements";
 pub const NUM: u16 = 166;
@@ -56,11 +49,6 @@ pub fn callers(es: &[Entry], graphs: &[&str]) -> Set<String> {
 
 pub fn runs(es: &[Entry], graphs: &[&str], shared: &Set<String>) -> bool {
     es.iter().any(|e| graphs.contains(&e.name.as_str())) || !callers(es, graphs).is_empty() || !hook::shared_of(es, shared).is_empty()
-}
-
-fn repack(path: &str, z: &[u8], old: usize, es: &[Entry]) -> Res<Out> {
-    let out: Vec<u8> = sarc::write(es)?;
-    Ok(Out { path: path.to_string(), old, new: out.len(), z: zs::compress_raw(&out, zs::dict_of(z))? })
 }
 
 fn heap_of(row: &Node) -> Option<i32> {
@@ -249,51 +237,6 @@ pub fn add_int_flags(raw: &[u8], flags: &[(&str, i32)], label: &str) -> Res<Vec<
     Ok(out)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, dir: &str, opts: Opts) -> Res<(Set<String>, Vec<Out>)> {
-    if !opts.any() {
-        return Ok((Set::new(), Vec::new()));
-    }
-    let fg: Vec<&str> = feint::graphs();
-    let (z, old, mut es): (Vec<u8>, usize, Vec<Entry>) = hook::opened(rf, have, hook::GLOBAL)?;
-    let f_shared: Set<String> = if opts.enabled { callers(&es, &fg) } else { Set::new() };
-    let mut f_hit: Set<&'static str> = Set::new();
-    let mut outs: Vec<Out> = Vec::new();
-    let mut g_changed: bool = false;
-    if opts.enabled {
-        g_changed |= feint::patch_pack(&mut es, feint::Hold::Sway, &mut f_hit)?;
-    }
-    if g_changed {
-        outs.push(repack(hook::GLOBAL, &z, old, &es)?);
-    }
-    let mut heap: Map<String, i32> = Map::new();
-    for f in rf.list(dir)? {
-        let Some(name) = hook::actor_of(&f).filter(|n| n.starts_with(ENEMY_PREFIX)).map(str::to_string) else {
-            continue;
-        };
-        let (z, old, mut es): (Vec<u8>, usize, Vec<Entry>) = hook::opened(rf, have, &f)?;
-        let mut changed: bool = false;
-        if opts.enabled && runs(&es, &fg, &f_shared) {
-            *heap.entry(name).or_insert(0) += feint::HEAP_EXTRA;
-            changed |= feint::patch_pack(&mut es, feint::Hold::Sway, &mut f_hit)?;
-        }
-        if changed {
-            outs.push(repack(&f, &z, old, &es)?);
-        }
-    }
-    if opts.enabled {
-        feint::verify(&f_hit)?;
-    }
-    if heap.is_empty() {
-        return Err(Error::Msg(format!("{LABEL}: no actor runs an enhanced module")));
-    }
-    outs.push(edit_zs(rf, have, hook::ACTOR_INFO, |raw| grow_heaps(raw, &heap, LABEL))?);
-    if opts.enabled {
-        outs.push(edit_zs(rf, have, LIST, |raw| add_int_flags(raw, &feint::FLAGS, LABEL))?);
-    }
-    let who: Set<String> = heap.into_keys().collect();
-    Ok((who, outs))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,31 +276,26 @@ mod tests {
         ]);
         let y: Byml = Byml { root: Node::Map(vec![("Data".to_string(), Node::Map(vec![("Int".to_string(), Node::Arr(vec![existing]))]))]), version: 2, big: true };
         let raw: Vec<u8> = y.write().unwrap();
-        let out: Vec<u8> = add_int_flags(&raw, &feint::FLAGS, LABEL).unwrap();
+        let flags: [(&str, i32); 2] = [("Test_FlagA", 10), ("Test_FlagB", 20)];
+        let out: Vec<u8> = add_int_flags(&raw, &flags, LABEL).unwrap();
         let back: Byml = Byml::parse(&out).unwrap();
         let ints: &[Node] = back.root.get("Data").unwrap().get("Int").unwrap().as_arr().unwrap();
-        assert_eq!(ints.len(), 5);
-        let expected: [(u32, i32); 4] = [
-            (0xecd48831, 30),
-            (0x430a3fde, 30),
-            (0x00cd3d88, 24),
-            (0xf584126e, 30),
-        ];
-        for (i, (h, v)) in expected.iter().enumerate() {
+        assert_eq!(ints.len(), 3);
+        for (i, &(name, v)) in flags.iter().enumerate() {
             let row: &Node = &ints[1 + i];
-            assert_eq!(row.get("Hash"), Some(&Node::U32(*h)));
-            assert_eq!(row.get("DefaultValue"), Some(&Node::I32(*v)));
+            assert_eq!(row.get("Hash"), Some(&Node::U32(murmur3_32(name.as_bytes(), 0))));
+            assert_eq!(row.get("DefaultValue"), Some(&Node::I32(v)));
             assert_eq!(row.get("ResetTypeValue"), Some(&Node::I32(0)));
             assert_eq!(row.get("SaveFileIndex"), Some(&Node::I32(-1)));
         }
-        assert!(add_int_flags(&out, &feint::FLAGS, LABEL).is_err());
+        assert!(add_int_flags(&out, &flags, LABEL).is_err());
     }
 
     #[test]
     fn chance_gate_and_cast_audit_clean_and_round_trip() {
         let mut a: Ainb = crate::ainb::tests::synth();
-        let g: usize = chance_gate(&mut a, "t gate", feint::PCT_FLAG, 1, 1).unwrap();
-        let v: usize = get_int(&mut a, "t base", feint::HOLD_BASE_FLAG).unwrap();
+        let g: usize = chance_gate(&mut a, "t gate", FIGHT_PLAYER_COUNT_FLAG, 1, 1).unwrap();
+        let v: usize = get_int(&mut a, "t base", FIGHT_PLAYER_COUNT_FLAG).unwrap();
         let c: usize = cast_f32(&mut a, "t cast", v).unwrap();
         assert!(crate::ainb::audit(&a).is_empty(), "{:?}", crate::ainb::audit(&a));
         assert_eq!(a.el_type(g), hook::SWITCH);
@@ -367,31 +305,6 @@ mod tests {
         let b: Vec<u8> = a.write().unwrap();
         let back: Ainb = Ainb::parse(&b).unwrap();
         assert_eq!(back.write().unwrap(), b);
-    }
-
-    #[test]
-    fn stacking_regen_and_enemy_enhancements_preserves_both_and_sums_heaps() {
-        let Some(dir) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
-            eprintln!("skipped: set OOTRR_ROMFS");
-            return;
-        };
-        let mut rf: Romfs = Romfs::open(&dir).unwrap();
-        let none = |_p: &str| -> Option<Vec<u8>> { None };
-        let mut o: crate::difficulty::Opts = crate::difficulty::Opts::default();
-        o.regen = true;
-        o.enhance_enemies = Opts { enabled: true };
-        let outs: Vec<Out> = crate::difficulty::stage(&mut rf, &o, &none, "stack").unwrap();
-        let global: &Out = outs.iter().find(|x| x.path == hook::GLOBAL).unwrap();
-        let ges: Vec<Entry> = sarc::parse(&rf.zs.decompress(&global.z).unwrap()).unwrap();
-        assert!(ges.iter().any(|e| feint::target_of(&e.name).is_some() && feint::taken(&Ainb::parse(&e.data).unwrap())));
-        assert!(ges.iter().any(|e| hook::is_caller(e) && (crate::difficulty::regen::HOOK.taken)(&Ainb::parse(&e.data).unwrap())));
-        let info: &Out = outs.iter().find(|x| x.path == hook::ACTOR_INFO).unwrap();
-        let after: Byml = Byml::parse(&rf.zs.decompress(&info.z).unwrap()).unwrap();
-        let before: Byml = rf.read_byml(hook::ACTOR_INFO).unwrap();
-        let h0: i32 = rows::find(&before, "Enemy_Stalfos").and_then(heap_of).unwrap();
-        let h1: i32 = rows::find(&after, "Enemy_Stalfos").and_then(heap_of).unwrap();
-        assert_eq!(h1, h0 + crate::difficulty::regen::HEAP_EXTRA + feint::HEAP_EXTRA);
-        assert!(outs.iter().any(|x| x.path == LIST));
     }
 
     #[test]

@@ -197,8 +197,23 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
     Ok(Placed { found })
 }
 
+pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
+    ("Enemy_IronKnuckle_White", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_White.json")),
+];
+
+pub fn shipped_in_place() -> Res<Vec<crate::fight::recipe::Recipe>> {
+    let mut out: Vec<crate::fight::recipe::Recipe> = Vec::new();
+    for &(enemy, raw) in IN_PLACE_RECIPES {
+        let r: crate::fight::recipe::Recipe = crate::fight::recipe::parse(raw)
+            .map_err(|e| crate::error::Error::Msg(format!("in-place recipe {enemy}: {e}")))?;
+        out.push(r);
+    }
+    Ok(out)
+}
+
 pub fn has_consumer(enemy: &str) -> bool {
     base_of(enemy).is_some()
+        || IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy)
         || enemy == volvagia::CLASS
         || enemy == likelike_storage::CLASS
         || enemy == gohma_laser::CLASS

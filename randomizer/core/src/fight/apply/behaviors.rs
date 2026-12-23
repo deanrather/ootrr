@@ -799,7 +799,7 @@ pub fn heap_extra(changes: &[crate::fight::recipe::Change]) -> i32 {
 }
 
 pub fn can_feint(es: &[Entry], r: &crate::fight::recipe::Recipe) -> bool {
-    !r.changes.iter().any(|c| matches!(c, crate::fight::recipe::Change::Behavior { card, .. } if card == "feint")) && !feints::targets(es).is_empty()
+    !r.changes.iter().any(|c| matches!(c, crate::fight::recipe::Change::Behavior { card, .. } if card == "feint")) && feints::can_feint_pack(es)
 }
 
 pub fn category_of(id: &str) -> &'static str {
@@ -941,7 +941,7 @@ pub(super) fn apply(
     let def: &BehaviorCardDef = find(card).ok_or_else(|| Refusal::new(Kind::NoCard, format!("unknown behavior card {card}")).at_change(at).at_card(card))?;
     match def.id {
         "attack_chain" => chains::apply(base_pack, n, st, at, values),
-        "feint" => feints::apply(base_pack, rf, n, st, at, values),
+        "feint" => feints::apply(base_pack, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {
@@ -3695,14 +3695,9 @@ mod tests {
         }]);
         let ap: Applied = apply_recipe(&es, &make(75), &mut rf).unwrap();
         let root: Ainb = Ainb::parse(&find_entry(&ap.entries, "AI/Enemy_C_Test.action.root.ainb").unwrap().data).unwrap();
-        for attack in ["BasicAttack", "LargeAttack"] {
-            let suffix: String = format!(".action.{attack}.module.ainb");
-            let path: &String = ap.own.iter().find(|p| p.ends_with(&suffix)).unwrap();
-            assert!(files(&root).contains(&file(path)));
-            let a: Ainb = Ainb::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap();
-            assert!(a.find_els("ExecuteGenericCounter").iter().any(|&i| a.prop_f32(i, "BaseFrameTime") == Some(19.0)));
-            assert!(!crate::difficulty::enhance_enemies::feint::taken(&a));
-        }
+        assert!(root.cmd_root("BasicAttack").is_some());
+        assert!(root.cmd_root("BasicAttack:Feint").is_some());
+        assert!(root.find_els("ExecuteGenericCounter").iter().any(|&i| root.prop_f32(i, "BaseFrameTime") == Some(19.0)));
         assert!(es.iter().all(|e| ap.entries.contains(e)));
         assert!(matches!(apply_recipe(&es, &make(101), &mut rf), Err(Fail::Refused(_))));
     }

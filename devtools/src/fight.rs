@@ -5,7 +5,6 @@ use std::path::{Path as P, PathBuf as PB};
 use std::sync::MutexGuard as MG;
 
 use ootrr_core::custom_enemies::pack as pk;
-use ootrr_core::difficulty::enhance_enemies::feint as ft;
 use ootrr_core::enemy_rando::data as ed;
 use ootrr_core::error::Res;
 use ootrr_core::fight::cards::{Cards as Cs, Names as Nm};
@@ -218,12 +217,9 @@ fn empty_recipe(enemy: &str, base: &str) -> Json {
         .with("changes", Json::Arr(Vec::new()))
 }
 
-fn look(game: &P, r: &Rp, enhanced: bool) -> Res<Json> {
+fn look(game: &P, r: &Rp) -> Res<Json> {
     let mut rf: Rf = Rf::open(game)?;
-    let mut pack: Vec<En> = sr::parse(&rf.read_zs(&pk::pack_of(&r.base))?)?;
-    if enhanced {
-        ft::patch_pack(&mut pack, ft::Hold::Sway, &mut Default::default())?;
-    }
+    let pack: Vec<En> = sr::parse(&rf.read_zs(&pk::pack_of(&r.base))?)?;
     let asb_path: String = format!("AS/{}.root.asb.zs", r.base);
     let asb: Option<Vec<u8>> = if rf.has(&asb_path)? { Some(rf.read_zs(&asb_path)?) } else { None };
     let (cs, nm): (Cs, Nm) = (Cs::load()?, Nm::load()?);
@@ -241,7 +237,7 @@ fn checked(game: Option<&P>, data: Option<&P>, rec: &Json, preview: Option<&[Jso
         Err(f) => return Ok(Err(Json::obj().with("refusal", f.json()))),
     };
     let g: &P = game.ok_or_else(|| Fail::new(409, "the behavior page reads the game from one folder or package: open it without an update"))?;
-    let mut v: Json = look(g, &r, false)?;
+    let mut v: Json = look(g, &r)?;
     let mut selected: Json = rec.clone();
     if saving || preview.is_some() {
         if let Some(f) = v.get("refusal").filter(|f| **f != Json::Null) {
@@ -250,7 +246,7 @@ fn checked(game: Option<&P>, data: Option<&P>, rec: &Json, preview: Option<&[Jso
         let paused: Vec<&str> = preview.unwrap_or_default().iter().map(|id| id.as_str().ok_or_else(|| Fail::bad("give card ids to pause"))).collect::<Hr<_>>()?;
         if saving && (preview.is_none() || !paused.is_empty()) {
             let full: Rp = r.effective(&[]).map_err(|e| Fail::bad(&e.text))?;
-            if let Some(f) = look(g, &full, true)?.get("refusal").filter(|f| **f != Json::Null) {
+            if let Some(f) = look(g, &full)?.get("refusal").filter(|f| **f != Json::Null) {
                 return Ok(Err(Json::obj().with("refusal", f.clone())));
             }
         }
@@ -259,7 +255,7 @@ fn checked(game: Option<&P>, data: Option<&P>, rec: &Json, preview: Option<&[Jso
                 Ok(x) => x,
                 Err(e) => return Ok(Err(Json::obj().with("refusal", e.json()))),
             };
-            v = look(g, &effective, true)?;
+            v = look(g, &effective)?;
             selected = jn::parse(&rc::write(&effective))?;
         }
     }

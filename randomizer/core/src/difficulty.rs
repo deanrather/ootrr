@@ -676,9 +676,6 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.regen {
         step(rf, &mut outs, have, |rf, have| Ok(regen::stage(rf, have, ACTOR_PACKS)?.1))?;
     }
-    if o.enhance_enemies.any() {
-        step(rf, &mut outs, have, |rf, have| Ok(enhance_enemies::stage(rf, have, ACTOR_PACKS, o.enhance_enemies)?.1))?;
-    }
     if o.fairy_helps {
         step(rf, &mut outs, have, |rf, have| Ok(fairy::stage(rf, have, ACTOR_PACKS)?.1))?;
     }
@@ -2873,30 +2870,5 @@ mod tests {
             let sync: &Node = s32s.iter().find(|x| x.get("BBKey").and_then(Node::as_str) == Some("SyncLife")).unwrap();
             assert_eq!(sync.get("InitVal"), Some(&Node::I32(want_hp)), "SyncLife opts={o:?}");
         }
-    }
-
-    #[test]
-    fn enemy_enhancements_stack_on_regen_in_the_shared_pack() {
-        use crate::ainb::Ainb as A;
-        use crate::difficulty::enhance_enemies::feint::{self as ft, HEAP_EXTRA as FH, TARGETS as FT};
-        use crate::pickup_pack::rows as r;
-
-        let Some(d) = dump() else {
-            eprintln!("skipped: set OOTRR_ROMFS");
-            return;
-        };
-        let mut rf: Romfs = Romfs::open(&d).unwrap();
-        let o: Opts = Opts { regen: true, enhance_enemies: enhance_enemies::Opts { enabled: true }, ..Opts::default() };
-        let outs: Vec<Out> = stage(&mut rf, &o, &none, "t").unwrap();
-        let g: &Out = outs.iter().find(|x| x.path == hook::GLOBAL).unwrap();
-        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&g.z).unwrap()).unwrap();
-        assert!(ft::graph::taken(&A::parse(&sarc::get(&es, FT[0].graph).unwrap().data).unwrap()));
-        let base: A = A::parse(&sarc::get(&es, "AI/EnemyBase.utility.root.ainb").unwrap().data).unwrap();
-        assert!(!base.find_els(regen::HEAL).is_empty(), "regen is kept");
-        let table: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|x| x.path == hook::ACTOR_INFO).unwrap().z).unwrap()).unwrap();
-        let before: Byml = rf.read_byml(hook::ACTOR_INFO).unwrap();
-        let h = |y: &Byml| -> Option<Node> { r::find(y, "Enemy_Stalfos")?.get(r::HEAP).cloned() };
-        let Some(Node::I32(v)) = h(&before) else { panic!() };
-        assert_eq!(h(&table), Some(Node::I32(v + FH + regen::HEAP_EXTRA)));
     }
 }

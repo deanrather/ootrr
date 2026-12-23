@@ -36,7 +36,13 @@ pub struct Layers {
 
 impl Layers {
     pub fn enhanced(on: bool) -> Layers {
-        Layers { enhanced: on, multiplayer: false, bases: BM::new(), overlays: BM::new() }
+        let mut bases: BM<String, Recipe> = BM::new();
+        if let Ok(shipped) = crate::custom_enemies::shipped_in_place() {
+            for r in shipped {
+                bases.insert(r.enemy.clone(), r);
+            }
+        }
+        Layers { enhanced: on, multiplayer: false, bases, overlays: BM::new() }
     }
 
     pub fn resolve(&self, r: &Recipe) -> Result<Recipe, Refusal> {

@@ -310,7 +310,16 @@ impl LoadedExtra {
 
     pub fn layers(&self, enhanced: bool) -> Layers {
         let g: GroupedOverlays = self.group_overlays();
-        let bases: BM<String, Recipe> = g.in_place.into_iter().map(|(k, (_, r))| (k, r)).collect();
+        let mut bases: BM<String, Recipe> = Layers::enhanced(enhanced).bases;
+        for (k, (_, r)) in g.in_place {
+            if let Some(prev) = bases.get(&k)
+                && let Ok(comb) = merge_recipe(prev, &r)
+            {
+                bases.insert(k, comb);
+            } else {
+                bases.insert(k, r);
+            }
+        }
         let overlays: BM<String, Recipe> = g.clones.into_iter().map(|(k, (_, r))| (k, r)).collect();
         Layers {
             enhanced,

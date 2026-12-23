@@ -1063,6 +1063,17 @@ pub fn build_data_held_with(
             &mut extra_skipped,
             &mut extra_warnings,
         )?;
+    }
+    extra += crate::fight::standalone::apply_shipped_in_place(
+        &mut rf,
+        &pk,
+        &mut rst,
+        p.difficulty.enhance_enemies.enabled,
+        &mut manifest_actors,
+        &mut manifest_projectiles,
+        &mut manifest_flags,
+    )?;
+    if !manifest_flags.is_empty() {
         extra += crate::fight::standalone::write_gamedata_flags(&mut rf, &pk, &mut rst, &manifest_flags)?;
     }
     let (skin_files, skin_lines): (usize, Vec<String>) = crate::custom_enemies::skin::write(&mut rf, &pk, &mut rst)?;
