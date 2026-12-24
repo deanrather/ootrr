@@ -1,7 +1,11 @@
 use std::collections::HashMap as Map;
 
+use super::enemy_presence::{presence as pr, KEY as PK};
 use super::extras::{files, gyaml, own_body, raw, room, tally, EXT, ROOM, SKIP_DIR};
+use super::spawner_presence::soul_of as so;
 use crate::byml::{Byml, Node};
+use crate::enemy_souls::Mode as SM;
+use crate::slice::soul_rules::FLYING_POT;
 use crate::error::{Error, Res};
 use crate::pickup_pack::sizes;
 use crate::placement::hash_of;
@@ -73,6 +77,7 @@ pub const POT_KEYS: [&str; 8] = ["Dynamic", "Gyaml", "Hash", "IsPhysicsStable", 
 pub const RESETTER: &str = "SupplyItemResetSystemActor";
 pub const GROUPS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
 pub const NOTE: &str = "About 25 times in 100, cutting grass or breaking an ordinary pot lets out an enemy instead of the usual drop: a Poe or a small crawling hand from a pot, a Skulltula or a small hand from grass. A pot the game placed empty stays empty, and a pot that holds an item (a shuffled one, a key, a rupee) always gives its item and never an enemy. About 1 in 10 plain pots are flying pots in disguise (never pots that hold a key, a fairy, an item or a set drop, nor any in the first room of a dungeon). Experimental, untested in the game.";
+pub const SOULS_NOTE: &str = "With Enemy Souls on, pots and grass drop their usual items instead of spawning enemies. About 1 in 10 plain pots are disguised Flying Pots that appear once you have the Flying Pot soul, or their region's soul when grouped by region.";
 
 pub fn share(i: usize, n: usize) -> i32 {
     let over: Option<i32> = std::env::var(CHANCE_VAR).ok().and_then(|v| v.parse::<i32>().ok()).filter(|v| (1..=20).contains(v));
@@ -367,7 +372,7 @@ pub fn first_room(list: &[Node]) -> Option<i32> {
     list.iter().filter_map(room).min()
 }
 
-pub fn fake(y: &mut Byml, rng: &mut Rng, one_in: u64) -> usize {
+pub fn fake(y: &mut Byml, rng: &mut Rng, one_in: u64, soul: Option<&str>) -> usize {
     let mut seen: Map<u64, u32> = Map::new();
     tally(&y.root, &mut seen);
     let grouped: Map<u64, u32> = groups(&y.root);
@@ -388,6 +393,9 @@ pub fn fake(y: &mut Byml, rng: &mut Rng, one_in: u64) -> usize {
         };
         a.set("Gyaml", Node::Str(to.to_string()));
         a.remove("IsPhysicsStable");
+        if let Some(s) = soul {
+            a.set(PK, pr(s));
+        }
         gone.extend(hash_of(a));
     }
     for a in list.iter_mut().filter(|a| gyaml(a) == RESETTER) {
@@ -423,16 +431,20 @@ pub fn skipped(f: &str) -> bool {
     f.starts_with(SKIP_DIR) || !f.ends_with(EXT) || SHOPS.iter().any(|s| f.contains(s))
 }
 
-pub fn pots(rf: &mut Romfs, have: Have, seed: &str) -> Res<Vec<Out>> {
+pub fn pots(rf: &mut Romfs, have: Have, seed: &str, souls: SM) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in files(rf)? {
         if skipped(&f) {
             continue;
         }
+        let soul: Option<String> = so(souls, Some(FLYING_POT), &f).filter(|_| souls.on());
+        if souls.on() && soul.is_none() {
+            continue;
+        }
         let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, &f)?;
         let mut y: Byml = Byml::parse(&b)?;
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{f}"));
-        if fake(&mut y, &mut rng, ONE_IN) + unfix(&mut y) == 0 {
+        if fake(&mut y, &mut rng, ONE_IN, soul.as_deref()) + if souls.on() { 0 } else { unfix(&mut y) } == 0 {
             continue;
         }
         let new: Vec<u8> = y.write()?;
@@ -441,10 +453,12 @@ pub fn pots(rf: &mut Romfs, have: Have, seed: &str) -> Res<Vec<Out>> {
     Ok(outs)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str) -> Res<Vec<Out>> {
-    let mut outs: Vec<Out> = drops(rf, have)?;
-    outs.extend(pots(rf, have, seed)?);
-    outs.push(crate::qol::edit_plain(rf, have, super::lottery::FILE, |raw| super::lottery::share(raw, &SHARED_SURPRISES))?);
+pub fn stage(rf: &mut Romfs, have: Have, seed: &str, souls: SM) -> Res<Vec<Out>> {
+    let mut outs: Vec<Out> = if souls.on() { Vec::new() } else { drops(rf, have)? };
+    outs.extend(pots(rf, have, seed, souls)?);
+    if !souls.on() {
+        outs.push(crate::qol::edit_plain(rf, have, super::lottery::FILE, |raw| super::lottery::share(raw, &SHARED_SURPRISES))?);
+    }
     Ok(outs)
 }
 
@@ -683,7 +697,7 @@ mod tests {
     fn plain_pots_outside_the_first_room_become_their_matching_flying_pot() {
         let mut y: Byml = sample();
         let mut rng: Rng = Rng::from_text("seed");
-        assert_eq!(fake(&mut y, &mut rng, 1), 2);
+        assert_eq!(fake(&mut y, &mut rng, 1, None), 2);
         assert_eq!(kinds(&y), vec!["Obj_Pot_A_01", "Enemy_FlyingPot_IceCavern", "Obj_Pot_A_05", "Obj_Pot_A_01", "Obj_Pot_A_01", "Obj_Pot_A_08", "Enemy_FlyingPot_ShadowTemple", "Obj_Gerudo_HorsebackArcheryPot_A_01", RESETTER]);
         let list: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
         assert!(list[1].get("IsPhysicsStable").is_none() && list[6].get("IsPhysicsStable").is_none());
@@ -694,10 +708,33 @@ mod tests {
     }
 
     #[test]
+    fn feat_a_disguised_flying_pot_waits_for_the_flying_pot_soul() {
+        let f: String = super::super::enemy_presence::flag(crate::slice::soul_rules::FLYING_POT);
+        let mut plain: Byml = sample();
+        let mut souled: Byml = sample();
+        assert_eq!(fake(&mut plain, &mut Rng::from_text("seed"), 1, None), fake(&mut souled, &mut Rng::from_text("seed"), 1, Some(&f)));
+        let (p, s): (&[Node], &[Node]) = (plain.root.get("Actors").unwrap().as_arr().unwrap(), souled.root.get("Actors").unwrap().as_arr().unwrap());
+        let mut n: usize = 0;
+        for (a, b) in p.iter().zip(s) {
+            assert!(a.get(PK).is_none());
+            if gyaml(a).starts_with(PLAIN_POT) {
+                assert_eq!(b.get(PK), Some(&pr(&f)), "{}", gyaml(a));
+                let mut back: Node = b.clone();
+                back.remove(PK);
+                assert_eq!(&back, a);
+                n += 1;
+            } else {
+                assert_eq!(a, b);
+            }
+        }
+        assert_eq!(n, 2);
+    }
+
+    #[test]
     fn a_pot_with_a_link_of_its_own_or_one_pointing_at_it_is_not_fake() {
         let mut rng: Rng = Rng::from_text("x");
         let mut z: Byml = scene(vec![actor("Obj_Pot_A_03", A, None, vec![]), actor("Obj_Pot_A_03", B, None, vec![("Links", Node::Arr(vec![link(0x9_0000_0000)]))]), actor("Obj_Pot_A_03", C, None, vec![]), actor("Obj_Pot_A_03", D, None, vec![("Links", Node::Arr(vec![link(C)]))])], vec![]);
-        assert_eq!(fake(&mut z, &mut rng, 1), 1);
+        assert_eq!(fake(&mut z, &mut rng, 1, None), 1);
         assert_eq!(kinds(&z), vec![PLAIN_POT, "Obj_Pot_A_03", "Obj_Pot_A_03", "Obj_Pot_A_03"]);
     }
 
@@ -710,7 +747,7 @@ mod tests {
         let run = |s: &str| -> Vec<String> {
             let mut y: Byml = make();
             let mut rng: Rng = Rng::from_text(s);
-            fake(&mut y, &mut rng, ONE_IN);
+            fake(&mut y, &mut rng, ONE_IN, None);
             kinds(&y)
         };
         let a: Vec<String> = run("one");
@@ -774,7 +811,7 @@ mod tests {
         );
         let before: Byml = y.clone();
         let mut rng: Rng = Rng::from_text("x");
-        fake(&mut y, &mut rng, 1);
+        fake(&mut y, &mut rng, 1, None);
         unfix(&mut y);
         let now: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
         let was: &[Node] = before.root.get("Actors").unwrap().as_arr().unwrap();
@@ -811,7 +848,7 @@ mod tests {
                 let orig: Byml = Byml::parse(&e.bytes).unwrap();
                 let mut y: Byml = orig.clone();
                 let mut rng: Rng = Rng::from_text("all of them");
-                fake(&mut y, &mut rng, 1);
+                fake(&mut y, &mut rng, 1, None);
                 unfix(&mut y);
                 for t in ts.iter().filter(|t| t.files.contains(&e.file)) {
                     let p: Vec<Peek> = peek(&y, t.hash);
@@ -1005,9 +1042,9 @@ mod tests {
             let n: [String; 6] = names(k);
             assert!(n[3..].iter().all(|v| t.get(v).is_some()), "{} has size entries", k.own);
         }
-        let maps: Vec<Out> = pots(&mut rf, &none, "seed").unwrap();
+        let maps: Vec<Out> = pots(&mut rf, &none, "seed", SM::Off).unwrap();
         assert!(maps.len() >= 8, "{} maps carry fake pots", maps.len());
-        let again: Vec<Out> = pots(&mut rf, &none, "seed").unwrap();
+        let again: Vec<Out> = pots(&mut rf, &none, "seed", SM::Off).unwrap();
         assert_eq!(maps.iter().map(|m| (m.path.clone(), m.z.clone())).collect::<Vec<_>>(), again.iter().map(|m| (m.path.clone(), m.z.clone())).collect::<Vec<_>>());
         let mut total: usize = 0;
         let mut empty: usize = 0;
@@ -1034,6 +1071,49 @@ mod tests {
         }
         eprintln!("fake pots {total} in {} maps; {empty} actors placed with an empty drop in those maps, none changed", maps.len());
         assert!(total >= 3, "{total} fake pots in all maps");
+    }
+
+    fn swapped(rf: &mut Romfs, o: &Out) -> Vec<(Node, Node)> {
+        let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+        let was: Byml = Byml::parse(&rf.read_zs(&o.path).unwrap()).unwrap();
+        let (a, b): (&[Node], &[Node]) = (y.root.get("Actors").unwrap().as_arr().unwrap(), was.root.get("Actors").unwrap().as_arr().unwrap());
+        assert_eq!(a.len(), b.len(), "{}", o.path);
+        a.iter().cloned().zip(b.iter().cloned()).collect()
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_pots_and_grass_let_out_no_enemy_and_each_disguised_pot_waits_for_its_soul() {
+        let Some(mut rf) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let packs: Vec<String> = drop_packs(&rf).unwrap();
+        let off: Vec<Out> = stage(&mut rf, &none, "seed", SM::Off).unwrap();
+        assert!(off.iter().any(|o| packs.contains(&o.path)), "souls off still wires the surprises");
+        for mode in [SM::Enemies, SM::Regional] {
+            let on: Vec<Out> = stage(&mut rf, &none, "seed", mode).unwrap();
+            let tables: Vec<&str> = on.iter().filter(|o| !o.path.ends_with(EXT)).map(|o| o.path.as_str()).collect();
+            assert!(tables.is_empty(), "{mode:?}: pot or grass drops changed in {tables:?}");
+            let mut n: usize = 0;
+            for o in &on {
+                let f: String = so(mode, Some(crate::slice::soul_rules::FLYING_POT), &o.path).unwrap();
+                for (a, b) in swapped(&mut rf, o) {
+                    if gyaml(&a) != gyaml(&b) {
+                        assert_eq!(flying(gyaml(&b)), Some(gyaml(&a)));
+                        assert_eq!(a.get(PK), Some(&pr(&f)), "{mode:?} {} {:?}", o.path, hash_of(&a));
+                        n += 1;
+                    } else if gyaml(&a) != RESETTER {
+                        assert_eq!(a, b, "{mode:?} {}: only disguised pots change", o.path);
+                    }
+                }
+            }
+            let mut want: usize = 0;
+            for o in off.iter().filter(|o| o.path.ends_with(EXT) && so(mode, Some(crate::slice::soul_rules::FLYING_POT), &o.path).is_some()) {
+                want += swapped(&mut rf, o).iter().filter(|(a, b)| gyaml(a) != gyaml(b)).count();
+            }
+            eprintln!("{mode:?}: {n} disguised pots in {} maps wait for their soul", on.len());
+            assert!(n >= 3 && n == want, "{mode:?}: {n} disguised pots, {want} with souls off in maps that have a soul");
+        }
     }
 
     #[test]

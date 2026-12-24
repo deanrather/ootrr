@@ -232,3 +232,84 @@ fn enabling_only_ageless_strength_leaves_unrelated_helpers_identical_to_default(
         assert!(holds(&w_str, 10, Age::Adult, &["Fire Arrows"]));
     }
 }
+
+fn with_age_locked<R>(d: &Data, extra_over: &[(&str, &str)], age: &str, ask: impl FnOnce(&World, &crate::search::Search) -> R) -> R {
+    use crate::logic_items::ItemId;
+    use crate::search::{explore, Search};
+    use crate::slice::fill::vanilla_place;
+    use crate::slice::logic::world_with;
+    use crate::world::Placement;
+
+    let mut over: Vec<(&str, &str)> = vec![("starting_age", age), ("open_door_of_time", "sot")];
+    over.extend_from_slice(&crate::spots::FULL);
+    over.extend_from_slice(extra_over);
+    let mut w: World = world_with(d, &over).unwrap();
+    let tt: Option<ItemId> = w.item("Time Travel");
+    for l in w.locs.iter_mut() {
+        if l.event == tt && tt.is_some() {
+            l.event = None;
+        }
+    }
+    let skip: Vec<ItemId> = ["Farores Wind", "Song of Time", "Time Travel"].iter().filter_map(|n| w.item(n)).collect();
+    let mut p: Placement = vanilla_place(&w, d).unwrap();
+    for l in &w.real {
+        if p.get(*l).is_some_and(|i| skip.contains(&i)) {
+            p.item[*l] = None;
+        }
+    }
+    let mut extra: Vec<ItemId> = Vec::new();
+    for i in 0..w.items.names.len() {
+        if w.items.adv[i] && !w.items.event[i] && !skip.contains(&i) {
+            extra.extend([i; 3]);
+        }
+    }
+    let s: Search = explore(&w, &p, &extra);
+    let other_region: &str = if age == "child" { "Adult Spawn" } else { "Child Spawn" };
+    let other_age: Age = if age == "child" { Age::Adult } else { Age::Child };
+    assert!(!s.region_reached(w.region(other_region).unwrap(), Some(other_age)));
+    ask(&w, &s)
+}
+
+#[test]
+fn bug_lh_adult_grass_not_reachable_by_child_with_ageless_items() {
+    let d: Data = Data::load().unwrap();
+    let cases: [Vec<(&str, &str)>; 3] = [
+        vec![(crate::ageless::HAMMER, "true")],
+        vec![(BIGGORON_SWORD, "true")],
+        vec![(MASTER_SWORD, "true"), (crate::master_sword::SETTING, "true")],
+    ];
+    for over in &cases {
+        with_age_locked(&d, over, "child", |w, s| {
+            for loc in ["LH Scarecrow Island Adult Grass 3", "LH South Small Island Adult Grass 1"] {
+                assert!(!s.loc_access(w.loc(loc).unwrap()), "{loc} reachable by child under {over:?}");
+            }
+        });
+    }
+}
+
+#[test]
+fn bug_age_restricted_catalog_locations_reject_wrong_age() {
+    let d: Data = Data::load().unwrap();
+    let mut all_ageless: Vec<(&str, &str)> = ALL_IDS.iter().map(|&k| (k, "true")).collect();
+    all_ageless.push((crate::master_sword::SETTING, "true"));
+    let mut leaked: Vec<String> = Vec::new();
+    for age in ["child", "adult"] {
+        let want_age: &str = if age == "child" { "adult" } else { "child" };
+        with_age_locked(&d, &all_ageless, age, |w, s| {
+            for l in d.pots.locs.iter().chain(d.cat.locs.iter()) {
+                if l.age != want_age {
+                    continue;
+                }
+                if l.kind == "other_drop" || l.name == "KF Outside Know it All House Pot 2" || l.name == "LW Deku Scrub Grotto Rear" || l.name == "Spirit Temple Adult Anubis Room Pot" {
+                    continue;
+                }
+                if let Some(id) = w.loc(&l.name) {
+                    if s.loc_access(id) {
+                        leaked.push(format!("{} (age={}, reached by {})", l.name, l.age, age));
+                    }
+                }
+            }
+        });
+    }
+    assert!(leaked.is_empty(), "{} age-restricted locations leaked:\n{}", leaked.len(), leaked.join("\n"));
+}
