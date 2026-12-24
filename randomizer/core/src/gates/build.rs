@@ -2047,11 +2047,11 @@ mod tests {
             let mut latches: Vec<usize> = Vec::new();
             let mut quiets: Vec<usize> = Vec::new();
             for &r in &reqs {
-                let (mask, mp): (usize, i16) = link_in(&a, r, BOOL, "EventRequestTrigger");
-                assert_eq!((a.el_name(mask), mp), (AND_PLAIN, 1), "gate {id}: event trigger is masked after delay");
-                let mask_ins: Vec<(usize, u16)> = multi_of(&a, mask);
-                assert_eq!(mask_ins.len(), 2, "gate {id}");
-                let (go, plug): (usize, i16) = (mask_ins[0].0, mask_ins[0].1 as i16);
+                let req_errs: Vec<String> = crate::ainb::scene::check_one_shot_requester(&a, r);
+                assert!(req_errs.is_empty(), "gate {id}: {req_errs:?}");
+                let (trig_latch, tp): (usize, i16) = link_in(&a, r, BOOL, "EventRequestTrigger");
+                assert_eq!((a.el_name(trig_latch), tp), (gs::LATCH, 1), "gate {id}: event trigger is latched");
+                let (go, plug): (usize, i16) = link_in(&a, trig_latch, BOOL, crate::gerudo_card::MULTI);
                 assert_eq!((a.el_name(go), plug), (AND_PLAIN, 1), "gate {id}: a scene starts when the signal holds and Link is not riding or carrying");
                 let loud: Vec<(usize, u16)> = multi_of(&a, go);
                 assert_eq!((loud.len(), loud[0].1, loud[1].1), (2, 1, 0), "gate {id}");
@@ -2085,9 +2085,9 @@ mod tests {
             assert_eq!(frames.iter().map(|f| *f as u32).collect::<Vec<u32>>().iter().copied().fold((0u32, 0u32), |s, f| if f == 60 { (s.0 + 1, s.1) } else if f == 300 { (s.0, s.1 + 1) } else { s }), (1, 1), "gate {id}: 60 frames after enter, 300 after win: {frames:?}");
             let lock_i: usize = if frames[0] == gs::LOCK_FRAMES { 0 } else { 1 };
             let (lock_r, open_r): (usize, usize) = (reqs[lock_i], reqs[1 - lock_i]);
-            let enter: (usize, u16) = multi_of(&a, multi_of(&a, link_in(&a, lock_r, BOOL, "EventRequestTrigger").0)[0].0)[0];
+            let enter: (usize, u16) = multi_of(&a, link_in(&a, link_in(&a, lock_r, BOOL, "EventRequestTrigger").0, BOOL, crate::gerudo_card::MULTI).0)[0];
             assert_eq!((a.el_name(enter.0), enter.1), (AND_PLAIN, 1), "gate {id}: enter");
-            let win: (usize, u16) = multi_of(&a, multi_of(&a, link_in(&a, open_r, BOOL, "EventRequestTrigger").0)[0].0)[0];
+            let win: (usize, u16) = multi_of(&a, link_in(&a, link_in(&a, open_r, BOOL, "EventRequestTrigger").0, BOOL, crate::gerudo_card::MULTI).0)[0];
             assert_eq!((a.el_name(win.0), win.1), (gs::LATCH, 1), "gate {id}: open follows the win latch");
             let sets: Vec<usize> = a.find_els(saved_flags::LOGIC_SET);
             let drive: Vec<usize> = sets.iter().copied().filter(|&s| link_in(&a, s, BOOL, saved_flags::DRIVE) == (win.0, 1)).collect();
