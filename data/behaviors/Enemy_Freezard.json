@@ -21,11 +21,11 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "DoubleBreath",
-        "chance": 40,
+        "chance": 28,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 30,
         "gap_as": "Attack",
-        "recovery": 60,
+        "recovery": 48,
         "recover_as": "Wait"
       }
     },
@@ -36,7 +36,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "DelayedBreath",
-        "chance": 45,
+        "chance": 38,
         "steps": ["Wait", "BasicAttack"],
         "gap": 24,
         "gap_as": "Attack",
@@ -52,12 +52,12 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "TurnBreath",
-        "chance": 50,
+        "chance": 55,
         "steps": ["Turn:Quick", "BasicAttack"],
         "gap": 24,
         "gap_as": "Attack",
         "cut": 24,
-        "recovery": 54,
+        "recovery": 48,
         "recover_as": "Wait"
       }
     }

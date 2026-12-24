@@ -1506,7 +1506,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_freezard_shipped_recipe_wires_three_variations_through_both_dispatch_nodes() {
+    fn feat_freezard_shipped_recipe_wires_three_variations() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Freezard")).unwrap()).unwrap();
         assert!(can_feint_pack(&es));
@@ -1532,9 +1532,9 @@ mod tests {
             .unwrap();
         let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
         for (command, variation, verb_num, cls, p) in [
-            ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.40f32),
-            ("BasicAttack", "DelayedBreath", 112i32, SET_VERB, 0.45f32),
-            ("BasicAttack", "TurnBreath", 112i32, SET_VERB, 0.50f32),
+            ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.28f32),
+            ("BasicAttack", "DelayedBreath", 112i32, SET_VERB, 0.38f32),
+            ("BasicAttack", "TurnBreath", 112i32, SET_VERB, 0.55f32),
         ] {
             assert!(aa.cmd_root(command).is_some(), "missing vanilla {command}");
             assert!(aa.cmd_root(&format!("{command}:{variation}")).is_some(), "missing {command}:{variation}");
