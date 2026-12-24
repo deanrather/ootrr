@@ -1578,7 +1578,7 @@ mod tests {
     }
 
     fn leaks(rf: &mut Romfs, g: &Gate) -> Option<Vec<[f32; 3]>> {
-        let ground = crate::difficulty::ground::load(rf, &g.map).unwrap()?;
+        let ground: crate::difficulty::ground::Ground = crate::difficulty::ground::load(rf, &g.map).unwrap()?;
         if ground.tiles {
             return None;
         }

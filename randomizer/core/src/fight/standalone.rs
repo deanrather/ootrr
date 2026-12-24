@@ -768,8 +768,8 @@ mod tests {
                 .find(|e| e.name.contains(actor) && e.name.ends_with(".action.root.ainb"))
                 .unwrap();
             let ar: crate::ainb::Ainb = crate::ainb::Ainb::parse(&ar_entry.data).unwrap();
-            assert!(ar.cmd_root("BasicAttack:FeintShort").is_some(), "{actor} lost shipped short feint");
-            assert!(ar.cmd_root("BasicAttack:FeintLong").is_some(), "{actor} lost shipped long feint");
+            assert!(ar.cmd_root("BasicAttack:Feint").is_some(), "{actor} lost shipped wind-up feint");
+            assert!(ar.cmd_root("BasicAttack:MidFeint").is_some(), "{actor} lost shipped mid-combo feint");
         }
 
         let strict_load: PB = temp_dir("dup-feint-strict");

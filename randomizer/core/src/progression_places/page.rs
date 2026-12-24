@@ -24,7 +24,6 @@ const SONGS_PIN: &str = "Songs is on Song locations, so songs stay on song spots
 const REWARDS_PIN: &str = "Dungeon Rewards is on End of dungeons, so Stones and Medallions stay at the end of dungeons, ticked or not.";
 const LACS_PIN: &str = "Ganon's Boss Key still goes to the Light Arrows cutscene, ticked or not.";
 const RANDOM_SHOPS: &str = "With Random Shopsanity the number of deals varies from game to game. The largest number is the most.";
-const SILVER_PIN: &str = "Silver Rupees still go into their chests, ticked or not.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaceBox {
@@ -65,17 +64,15 @@ fn run(d: &Data, s: &Settings, level: Option<L>, forced: &[String], full: bool) 
     if !full {
         return Ok(Run { free, pins: Vec::new(), look: super::Look { tally: Tally { open: 0, need: 0 }, stuck: None }, all: p.places.all() });
     }
-    let pins: Vec<(&'static str, &'static str)> = pins(d, &p, &free);
+    let pins: Vec<(&'static str, &'static str)> = pins(&p);
     Ok(Run { free, pins, look: super::look(d, &w, &p, &pk.free, &base), all: p.places.all() })
 }
 
-fn pins(d: &Data, p: &Plan, free: &[(String, &'static str)]) -> Vec<(&'static str, &'static str)> {
-    let silver: bool = p.silver && free.iter().any(|f| f.1 == "chests" && crate::slice::silver::chest_ok(d, &f.0));
+fn pins(p: &Plan) -> Vec<(&'static str, &'static str)> {
     [
         (p.songs == Sg::Own, "songs", SONGS_PIN),
         (p.rewards.dungeon_own, "rewards", REWARDS_PIN),
         (p.keys.ganon == Kp::Lacs, "givers", LACS_PIN),
-        (silver, "chests", SILVER_PIN),
     ]
     .into_iter()
     .filter(|x| x.0)

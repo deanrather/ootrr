@@ -101,8 +101,11 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
         return Err(Fail::new(409, "Another build is running. Wait for it to finish, then build again."));
     }
     let cos: Cosmetics = api_build::cosmetics(b)?;
+    let s: Settings = Settings::decode(&p.settings).map_err(|e| refuse(&format!("Patch file: {e}")))?.settings;
+    api_build::check_battle_music(&cos, &s)?;
     let title: bool = cos.title;
     let icon: bool = cos.icon;
+    let flair: bool = cos.flair;
     let target: String = pathsafe::text(&pl.target);
     let n: usize = p.placements.len();
     let id: u64 = jobs.start(move |c: &Ctl| {
@@ -131,7 +134,7 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         }
         c.begin("Check the world with OOTRR's logic and build the mod");
-        let (mut built, s) = match ap_build::build(&p, &romfs, &pl.load, &pl.name, pl.host) {
+        let (mut built, s) = match ap_build::build_with(&p, &romfs, &pl.load, &pl.name, pl.host, flair) {
             Ok(x) => x,
             Err(e) => return fail(c, &e.to_string()),
         };
@@ -145,6 +148,12 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                     }
                 }
                 Err(e) => return fail(c, &e.to_string()),
+            }
+        }
+        if flair {
+            c.begin("Draw the Flair icons into the menu textures");
+            if let Err(e) = ootrr_core::flair::hud::apply_bntx(&built.root, &romfs) {
+                return fail(c, &e.to_string());
             }
         }
         if title {
@@ -615,5 +624,39 @@ mod tests {
         let p: Patch = Patch::parse(SMALL).unwrap();
         let t: String = note(&ap_build::summary(&p));
         assert!(t.contains("Slot: Link") && t.contains("Archipelago server"));
+    }
+
+    #[test]
+    fn bug_ap_build_refuses_battle_music_off_with_no_bottles_in_combat() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr_ap_battle_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let g: PB = d.join("game");
+        let m: PB = d.join("mods");
+        std::fs::create_dir_all(g.join("Pack")).unwrap();
+        std::fs::create_dir_all(g.join("Banc")).unwrap();
+        std::fs::write(g.join("Pack").join("ZsDic.pack.zs"), b"").unwrap();
+        crate::api_validate::fake_version(&g);
+        std::fs::create_dir_all(&m).unwrap();
+        let mut s: Settings = Settings::default();
+        s.set(ootrr_core::difficulty::NO_BOTTLES, ootrr_core::settings::Value::Bool(true)).unwrap();
+        let code: String = s.finish().unwrap().encode().unwrap();
+        let patch: String = SMALL.replace("\"settings\":\"x\"", &format!("\"settings\":\"{code}\""));
+        let jobs: Arc<Jobs> = Jobs::new();
+        let body: Json = Json::obj()
+            .with("patch_text", patch.as_str().into())
+            .with("game_dir", g.display().to_string().as_str().into())
+            .with("mod_dir", m.display().to_string().as_str().into())
+            .with("mod_name", "x".into())
+            .with("battle_music", false.into());
+        let err: Fail = build(&jobs, &body).unwrap_err();
+        assert_eq!(err.status, 422);
+        assert!(err.msg.contains("Battle music"), "{}", err.msg);
+        assert_eq!(jobs.running(), 0);
+        let ok_cos: Cosmetics = api_build::cosmetics(&body.clone().with("battle_music", true.into()).with("flair", true.into())).unwrap();
+        assert!(ok_cos.flair);
+        assert!(api_build::check_battle_music(&ok_cos, &Settings::decode(&code).unwrap().settings).is_ok());
+        let off_cos: Cosmetics = api_build::cosmetics(&body).unwrap();
+        assert!(api_build::check_battle_music(&off_cos, &Settings::default()).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

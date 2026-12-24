@@ -6,7 +6,7 @@
         "locations": {
             "GV Adult Upper Waterfall Wonderitem": "is_adult",
             "GV Adult Lower Waterfall Wonderitem": "is_adult",
-            "GV GS Small Bridge": "can_use(Boomerang) and can_get_night_gs",
+            "GV GS Small Bridge": "is_child and can_use(Boomerang) and can_get_night_gs",
             "Bug Rock": "is_child and has_bottle"
         },
         "exits": {
