@@ -459,7 +459,7 @@ async function openMap(name, view, keep) {
   drop(); S.map = null; S.rows = []; S.shown = []; S.shownSet = new Set(); S.layerMatches = new Map(); S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = ""; S.miniBounds = null; S.miniZoom = 1; S.miniArt = null; hideStackPop(); S.stack.list = [];
   $("card").style.display = $("none").style.display = "none"; listMaps(); rebuild(); absentShow(); loadMinimapArt(name, seq);
   let m;
-  try { m = await get("/api/map?name=" + encodeURIComponent(name)); } catch (e) { if (seq === S.seq) { S.wait = ""; fail(`${name} can't be shown: ${e.message}`); status(); } return; }
+  try { m = await get("/api/map?name=" + encodeURIComponent(name)); } catch (e) { if (seq === S.seq) { S.wait = ""; listMaps(); fail(`${name} can't be shown: ${e.message}`); status(); } return; }
   if (seq !== S.seq) return;
   S.map = m; S.rows = m.rows; S.wait = "";
   for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOfRow(r); }
@@ -1047,11 +1047,12 @@ function updateMapBtn() {
 }
 function listMaps() {
   updateMapBtn();
+  const hnMap = m => (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(m)) || m;
   const q = $("mapq").value.toLowerCase().split(/\s+/).filter(Boolean), now = S.map ? S.map.name : S.wait;
   const showDream = !!($("map-dream") && $("map-dream").checked) || q.length > 0;
   const rows = S.maps.filter(m => {
     if (!showDream && isDreamMap(m) && m.name !== now) return false;
-    return q.every(w => (m.name + " " + m.area + " " + m.age).toLowerCase().includes(w));
+    return q.every(w => (hnMap(m.name) + " " + m.name + " " + m.area + " " + m.age).toLowerCase().includes(w));
   });
   const groups = new Map();
   for (const m of rows) {
@@ -1067,8 +1068,8 @@ function listMaps() {
       const m = list[0];
       const lbl = mapVariantLabel(m.name);
       const tag = (lbl || m.age) + (m.mods.length ? " *" : "");
-      const d = el("div", { className: "map-row" + (m.name === now ? " on" : ""), title: m.variant ? `the same files as ${m.variant}` : m.area },
-        el("span", { className: "map-name", textContent: m.name }),
+      const d = el("div", { className: "map-row" + (m.name === now ? " on" : ""), title: m.variant ? `${m.name} (same files as ${m.variant})` : `${m.name} (${m.area})` },
+        el("span", { className: "map-name", textContent: hnMap(m.name) }),
         tag ? el("span", { className: "map-vars" }, el("span", { className: "map-var" + (m.name === now ? " on" : ""), textContent: tag })) : "");
       d.addEventListener("click", () => openMap(m.name));
       items.push(d);
@@ -1084,7 +1085,7 @@ function listMaps() {
         return b;
       }));
       const d = el("div", { className: "map-row" + (hasNow ? " on" : ""), title: list[0].area || base },
-        el("span", { className: "map-name", textContent: base }),
+        el("span", { className: "map-name", textContent: hnMap(base) }),
         vars);
       d.addEventListener("click", () => {
         const cur = list.find(m => m.name === now);
@@ -1099,9 +1100,10 @@ function listMaps() {
   if (on) $("maps").scrollTop = on.offsetTop - $("maps").offsetTop - 60;
 }
 function status() {
-  if (!S.map) { $("status").textContent = S.wait ? `loading ${S.wait}...` : "pick a map"; return; }
+  const hnMap = m => (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(m)) || m;
+  if (!S.map) { $("status").textContent = S.wait ? `loading ${hnMap(S.wait)}...` : "pick a map"; return; }
   const total = S.map.tiles.length, e = eye();
-  $("status").textContent = `${S.map.name}: ${S.loaded < total ? `loading ${S.loaded} of ${total}, ` : ""}${S.tiles.reduce((n, t) => n + t.tris, 0).toLocaleString("en")} triangles` +
+  $("status").textContent = `${hnMap(S.map.name)}: ${S.loaded < total ? `loading ${S.loaded} of ${total}, ` : ""}${S.tiles.reduce((n, t) => n + t.tris, 0).toLocaleString("en")} triangles` +
     `${S.loadMs ? `, loaded in ${(S.loadMs / 1000).toFixed(1)} s` : ""} | ${S.shown.length} actors | camera ${e.map(v => v.toFixed(2)).join(", ")}`;
 }
 
@@ -1381,13 +1383,15 @@ function select(i) {
   const hx = window.MapQuery && window.MapQuery.hashToHex ? window.MapQuery.hashToHex(r.h) : "";
   const logicName = names[0] || r.check || "";
   if (logicName && typeof lwSelect === "function") lwSelect({ kind: "location", id: logicName, label: logicName });
-  const dropSummary = [r.drop ? `Drop__DropActor: ${r.drop}` : "", r.dtab ? `Drop__DropTable: ${r.dtab}` : "", r.dsub ? `Substitute: ${r.dsub}` : "", r.dchk ? `CheckActor: ${r.dchk}` : ""].filter(Boolean).join("\n");
+  const hnAct = x => locNameOf(x) || (typeof window !== "undefined" && window.HumanNames && window.HumanNames.actorFallback(x)) || x;
+  const hnFld = x => (typeof window !== "undefined" && window.HumanNames && window.HumanNames.field(x)) || x;
+  const dropSummary = [r.drop ? `Drop actor: ${hnAct(r.drop)} (${r.drop})` : "", r.dtab ? `Drop table: ${hnFld(r.dtab)} (${r.dtab})` : "", r.dsub ? `Substitute: ${hnAct(r.dsub)}` : "", r.dchk ? `Check actor: ${hnAct(r.dchk)}` : ""].filter(Boolean).join("\n");
   card(title, [["game's name", title !== r.n ? r.n : ""], ["RomFS name", loc && loc !== title ? loc : ""], ["Banc name", r.bn || ""], ["Instance name", r.in || ""],
     ["hash", r.h ? (hx ? `${r.h} (${hx})` : r.h) : "none in the file"], ["position", two(r.p) + (r.nopos ? " (none in the file)" : "")], ["base drop", dropSummary], ["category", rowTags(r).filter(t => !isData(t)).map(tagLabel).join("; ")],
     ["named by the data", (r.dn || []).map(d => { const s = src[d]; return `${s.f}: ${s.n}${s.o && s.o !== s.n ? " / " + s.o : ""}${s.v ? " (vanilla: " + s.v + ")" : ""} [${s.k}]${s.t ? " - " + s.t : ""}${s.u ? " - the data has no logic location for it" : ""}`; }).join("\n")],
     ["data filters", (r.nf || []).map(dlab).join("\n")],
     ["mod", r.m !== undefined ? S.mods[r.m].name : "none (the game's own)"], ["what it does", r.s ? r.s.join(", ") : ""],
-    ["was at", r.was && r.s.includes("moved") ? two(r.was.p) : ""], ["was named", r.was && r.was.n !== r.n ? r.was.n : ""], ["changed", (r.keys || []).join(", ")],
+    ["was at", r.was && r.s.includes("moved") ? two(r.was.p) : ""], ["was named", r.was && r.was.n !== r.n ? hnAct(r.was.n) + ` (${r.was.n})` : ""], ["changed", (r.keys || []).map(hnFld).join(", ")],
     ["gate", rowTags(r).includes("gate") ? r.gatename : ""], ["check", r.check], ["file", r.f], ["turn", r.r ? r.r.join(", ") : ""], ["size", enemyBox(r) ? enemyBox(r)[1].map((v, i) => (v - enemyBox(r)[0][i]).toFixed(2)).join(" by ") : ""]], r.p, needsOf(r));
   if (S.stack.list.length > 1 && S.stack.list.includes(i)) {
     S.stack.idx = S.stack.list.indexOf(i);
@@ -1404,7 +1408,8 @@ function select(i) {
     for (const gi of r.groups || []) {
       const g = S.map && S.map.groups && S.map.groups[gi];
       if (!g || g.k !== "ai") continue;
-      const b = el("button", { className: "dt-linkbtn", textContent: "Graph: " + (g.n || "AiGroup") });
+      const gLbl = g.n ? ((typeof window !== "undefined" && window.HumanNames && window.HumanNames.field(g.n.replace(/\.logic\.module$/, ""))) || g.n) : "AiGroup";
+      const b = el("button", { className: "dt-linkbtn", textContent: "Graph: " + gLbl, title: g.n || "AiGroup" });
       b.addEventListener("click", () => window.DevTools.openGraph("", { hash: g.h, logic: g.n, map: S.map.area, actorHash: r.h }));
       nav.append(b);
     }
@@ -1621,7 +1626,8 @@ function drawMinimap(F) {
 (function wireMinimap() {
   const cv = $("minimap");
   if (!cv) return;
-  let st = null;
+  let st = null, clickTimer = null;
+  const cancelClick = () => { if (clickTimer !== null) { clearTimeout(clickTimer); clickTimer = null; } };
   const jumpAt = (e, mf) => {
     if (!S.map) return;
     const b = cv.getBoundingClientRect();
@@ -1632,9 +1638,10 @@ function drawMinimap(F) {
   };
   cv.addEventListener("pointerdown", e => {
     if (e.button !== 0 || !S.map) return;
+    cancelClick();
     const mf = minimapFrame();
     const zoomed = (S.miniZoom || 1) > 1.01;
-    st = { mf, zoomed, sx: e.clientX, sy: e.clientY, startT: S.t.slice(), dragged: false };
+    st = { mf, zoomed, map: S.map, sx: e.clientX, sy: e.clientY, startT: S.t.slice(), dragged: false };
     try { cv.setPointerCapture(e.pointerId); } catch {}
     if (!zoomed) jumpAt(e, mf);
   });
@@ -1657,12 +1664,21 @@ function drawMinimap(F) {
     if (!st) return;
     const cur = st;
     st = null;
-    if (cur.zoomed && !cur.dragged && S.map) jumpAt(e, cur.mf);
+    if (cur.zoomed && !cur.dragged && S.map === cur.map) {
+      const pt = { clientX: e.clientX, clientY: e.clientY };
+      cancelClick();
+      clickTimer = setTimeout(() => {
+        clickTimer = null;
+        if (S.map === cur.map) jumpAt(pt, cur.mf);
+      }, 220);
+    }
   };
   cv.addEventListener("pointerup", end);
-  cv.addEventListener("pointercancel", () => { st = null; });
+  cv.addEventListener("pointercancel", () => { cancelClick(); st = null; });
   cv.addEventListener("dblclick", e => {
     e.preventDefault();
+    cancelClick();
+    st = null;
     if (!S.map) return;
     S.miniZoom = 1;
     touch();

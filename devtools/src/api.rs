@@ -1413,7 +1413,7 @@ impl Api {
             if let Some((t, n)) = &tables
                 && s.facts.groups.is_none()
             {
-                s.facts.groups = Some(details::logic_maps(&crate::tables::summary(&mut s.lib, t, n)?));
+                s.facts.groups = Some(details::logic_maps(&crate::tables::summary(&mut s.lib, t, n, false)?));
             }
             s.facts.load(&mut s.lib.fs)?;
             let ix: &mut TreeIndex = TreeIndex::kept(&mut s.tree, &s.lib.fs, &look)?;
@@ -1708,7 +1708,8 @@ impl Api {
                 let from: crate::goals::Tables = self.goal_tables();
                 let not_goal: std::collections::BTreeSet<String> = self.not_goal();
                 let editors: Json = self.enemy_repo_root().map_or(Json::Null, |r| gs::shown(&r.join("data")).as_str().into());
-                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, &from, &not_goal))?.with("editors", editors))
+                let can_save_kinds: bool = self.tables_data_dir().is_some_and(|d| d.join("enemy_kinds.json").is_file());
+                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, &from, &not_goal, can_save_kinds))?.with("editors", editors))
             }
             "/api/enemies/placements" => {
                 let rk: PB = self.require_enemy_repo_root()?;
@@ -2198,6 +2199,14 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::difficulty::save_dir(diff.as_ref().map(|(p, _)| p.as_path()), &j)?)
             }
+            "/api/tables/kinds" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("enemy kind edits are accepted from this program's own page only"));
+                }
+                let data_d: Option<PB> = self.tables_data_dir();
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::tables::save_kinds(data_d.as_deref(), &j)?)
+            }
             "/api/enemies/sizes" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("enemy size edits are accepted from this program's own page only"));
@@ -2337,7 +2346,7 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::ui_editor::post(&data, mk, &j))
             }
-            "/api/behavior/check" => fought(crate::fight::check(self.fight_game().as_deref(), self.remake_dir().as_deref(), j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?)?),
+            "/api/behavior/check" => fought(crate::fight::edit(self.fight_game().as_deref(), self.remake_dir().as_deref(), j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?, j.get("paused").and_then(Json::as_arr), false)?),
             "/api/behavior/live" => Answer::json(&self.behavior_live(&j)?),
             "/api/behavior/create" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2352,7 +2361,7 @@ impl Api {
                     return Err(Fail::deny("a behavior is saved from this program's own page only"));
                 }
                 let rec: &Json = j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?;
-                fought(self.fight_tried(crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec)?))
+                fought(self.fight_tried(crate::fight::edit(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec, j.get("paused").and_then(Json::as_arr), true)?))
             }
             "/api/behavior/try" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2363,7 +2372,8 @@ impl Api {
                 if !t.claim() {
                     return Err(Fail::new(409, crate::fight_try::BUSY));
                 }
-                let o: Hr<crate::fight::Out> = crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec);
+                let paused: Option<&[Json]> = j.get("paused").and_then(Json::as_arr);
+                let o: Hr<crate::fight::Out> = crate::fight::edit(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec, paused, true);
                 let who: &str = rec.get("enemy").and_then(Json::as_str).filter(|s| !s.is_empty()).unwrap_or(crate::fight::ENEMY);
                 let go: Option<(PB, PB)> = match (&o, self.fight_game(), self.remake_dir()) {
                     (Ok((200, _)), Some(g), Some(d)) => Some((g, crate::fight::file_of(&d, who))),
@@ -2374,7 +2384,8 @@ impl Api {
                     return Ok(fought(o?));
                 };
                 let (st, body): crate::fight::Out = o?;
-                fought((st, body.with("try", t.go(g, saved, who.to_string(), j.get("restart") == Some(&Json::Bool(true))))))
+                let selection: crate::fight_try::Selection = crate::fight_try::Selection { file: saved, paused: paused.map(|ids| ids.iter().filter_map(Json::as_str).map(str::to_string).collect()) };
+                fought((st, body.with("try", t.go(g, selection, who.to_string(), j.get("restart") == Some(&Json::Bool(true))))))
             }
             "/api/skin/paint" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {

@@ -1299,6 +1299,33 @@ test("feat: Overview behavior cards can be added, edited with params, and remove
   assert.deepEqual(plain(calls[2].recipe.changes), []);
 });
 
+test("feat: Enhanced pauses are session-only and resetting the last override restores inheritance", async () => {
+  const base = { op: "behavior", id: "finish", card: "attack_chain", values: { recovery: 50, gap: 6 } };
+  const r = { ...recipe(), format: 2, changes: [base] };
+  const show = value => ok(view({ overview: { ...OVR(), behaviors: [{ ...base, params: [{ key: "recovery", value }] }] } }), r);
+  const answers = [50, 40, 50, 40, 50];
+  const { ctx, calls } = load(show(50), () => show(answers.shift()));
+  await ctx.ftApplyHash(new URLSearchParams("level=overview"));
+  const mode = walk(ctx.FT.ui.bar).find(n => n.className === "ft-mode");
+  mode.value = "Enhanced";
+  mode.fire("change");
+  await flush();
+  assert.match(textOf(ctx.FT.ui.side), /Inherited/);
+  const field = walk(ctx.FT.ui.side).find(n => n.tagName === "INPUT" && n.value === "50");
+  field.value = "40";
+  field.fire("change");
+  await flush();
+  assert.deepEqual(plain(calls[1].recipe.enhanced), [{ op: "override", id: "finish", card: "attack_chain", values: { recovery: 40 } }]);
+  for (const label of ["Pause", "Resume", "Reset"]) {
+    button(ctx.FT.ui.side, label).fire("click");
+    await flush();
+  }
+  assert.deepEqual(plain(calls[2].body.paused), ["finish"]);
+  assert.deepEqual(plain(calls[2].recipe), plain(calls[1].recipe));
+  assert.deepEqual(plain(calls[4].recipe), r);
+  assert.match(textOf(ctx.FT.ui.side), /Inherited/);
+});
+
 test("feat: action_root and blackboard params emit v2 ops and show read-only lock icons on IsInstanceParam fields", async () => {
   const v = view({
     action_root: [
@@ -1348,24 +1375,41 @@ test("feat: action_root and blackboard params emit v2 ops and show read-only loc
   ]);
 });
 
-test("feat: enemy selector filters 42+ custom enemies by name or ID without losing current selection", async () => {
-  const enemies = Array.from({ length: 45 }, (_, i) => ({
-    enemy: i === 0 ? "Enemy_C_MoblinClub" : "Enemy_C_Custom" + i,
-    base: "Enemy_Base" + i,
-    name: i === 0 ? "Club Moblin" : i === 42 ? "Grow Keese" : "Custom Enemy " + i,
-    has_recipe: i === 0
-  }));
-  const { ctx } = load(ok(view()));
+test("feat: grouped enemy picker filters out non-combat junk, groups variants, and jumps to live enemy", async () => {
+  const enemies = [
+    { enemy: "Enemy_IronKnuckle_White", base: "Enemy_IronKnuckle_White", name: "Iron Knuckle (White)", family: "Iron Knuckle", kind_type: "miniboss", has_recipe: true, in_place: true, non_combat: false },
+    { enemy: "Enemy_IronKnuckle_Silver", base: "Enemy_IronKnuckle_Silver", name: "Iron Knuckle (Silver)", family: "Iron Knuckle", kind_type: "miniboss", has_recipe: false, in_place: true, non_combat: false },
+    { enemy: "Enemy_C_KnuckleWhite", base: "Enemy_IronKnuckle_White", name: "Custom Iron Knuckle (White)", family: "Iron Knuckle", kind_type: "miniboss", has_recipe: true, in_place: false, non_combat: false },
+    { enemy: "Enemy_IronKnuckle_White_Dictionary", base: "Enemy_IronKnuckle_White_Dictionary", name: "Iron Knuckle (White)", family: "Iron Knuckle", kind_type: "miniboss", has_recipe: false, in_place: true, non_combat: true },
+    { enemy: "Enemy_C_MoblinClub", base: "Enemy_Moblin_Club", name: "Club Moblin", family: "Moblin", kind_type: "ordinary", has_recipe: true, in_place: false, non_combat: false }
+  ];
+  const { ctx } = load(ok(view()), null, null, (url, body) => {
+    if (url === "/api/recolor/game" && body && body.op === "nearby") {
+      return { status: 200, body: { actors: [{ name: "Enemy_IronKnuckle_White", key: "ik-1" }] } };
+    }
+    return null;
+  });
   ctx.FT.enemies = enemies;
   await ctx.ftOpen();
-  const search = walk(ctx.FT.ui.bar).find(n => n.className === "ft-search");
-  const sel = walk(ctx.FT.ui.bar).find(n => n.tagName === "SELECT" && n.className === "ft-who");
-  assert.ok(search && sel);
-  assert.equal(sel.children.length, 45);
-  search.value = "grow";
+  const whoBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ft-who-btn");
+  assert.ok(whoBtn);
+  whoBtn.fire("click");
+  const pop = walk(ctx.FT.ui.bar).find(n => n.className === "ft-picker");
+  assert.ok(pop);
+  const listEl = walk(pop).find(n => n.className === "ft-picker-list");
+  const vars = walk(listEl).filter(n => n.className && n.className.includes("ft-var-btn"));
+  assert.deepEqual(vars.map(v => v.dataset.enemy), ["Enemy_IronKnuckle_Silver", "Enemy_IronKnuckle_White", "Enemy_C_KnuckleWhite"]);
+  assert.ok(!vars.some(v => v.dataset.enemy === "Enemy_IronKnuckle_White_Dictionary"));
+  const search = walk(pop).find(n => n.className === "ft-search");
+  search.value = "moblin";
   search.fire("input");
-  assert.deepEqual(sel.children.map(o => o.value), ["Enemy_C_MoblinClub", "Enemy_C_Custom42"]);
-  assert.equal(sel.value, "Enemy_C_MoblinClub");
+  const rows = walk(listEl).filter(n => n.className && n.className.includes("ft-single"));
+  assert.deepEqual(rows.map(r => r.dataset.enemy), ["Enemy_C_MoblinClub"]);
+  const jumpBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ft-live-jump" || n.className === "ft-live-find");
+  assert.ok(jumpBtn);
+  jumpBtn.fire("click");
+  await flush();
+  assert.equal(ctx.FT.enemy, "Enemy_IronKnuckle_White");
 });
 
 test("bug: editing a v2 graph or v2 data file on a format-1 recipe promotes recipe.format to 2 while v1 edits stay format 1", async () => {
@@ -1725,6 +1769,96 @@ test("feat: ftDurInfo keys infinity badge on ActionVerb 40/73 and excludes verb 
   assert.equal(ctx.ftDurInfo(card("v73", "action", "Look around", [], { fields: [field({ key: "ActionVerb", value: 73 }), field({ key: "ResultPolicy", value: 1 })] })).text, "∞");
   assert.equal(ctx.ftDurInfo(card("v73_rp0", "action", "Look around", [], { fields: [field({ key: "ActionVerb", value: 73 }), field({ key: "ResultPolicy", value: 0 })] })), null);
   assert.equal(ctx.ftDurInfo(card("v40", "action", "Stand still", [], { fields: [field({ key: "ActionVerb", value: 40 })] })).text, "∞");
+});
+
+test("feat: in-place vanilla enemy labels cleanly and round-trips Normal -> Enhanced -> Normal", async () => {
+  const vanillaRec = {
+    format: 2,
+    enemy: "Enemy_IronKnuckle_White",
+    base: "Enemy_IronKnuckle_White",
+    changes: [],
+    enhanced: [
+      { op: "behavior", id: "feint", card: "feint", values: { command: "BasicAttack", variation: "Feint", chance: 30, at: 17, hold: 24, mode: "sway" } }
+    ]
+  };
+  const feintCard = {
+    id: "feint",
+    card: "feint",
+    name: "Attack feint",
+    summary: "Two-move feint.",
+    values: { command: "BasicAttack", variation: "Feint", chance: 30, at: 17, hold: 24, mode: "sway" },
+    params: [
+      { key: "command", name: "Attack command", unit: "", type: "str", value: "BasicAttack", default: "BasicAttack", choices: [] },
+      { key: "variation", name: "Variation name", unit: "", type: "str", value: "Feint", default: "Feint", choices: [] },
+      { key: "chance", name: "Feint chance", unit: "%", type: "s32", value: 30, default: 30, choices: [] },
+      { key: "at", name: "Wind-up frame", unit: "frames", type: "s32", value: 17, default: 17, choices: [] },
+      { key: "hold", name: "Hold length", unit: "frames", type: "s32", value: 24, default: 24, choices: [] },
+      { key: "mode", name: "Hold style", unit: "", type: "str", value: "sway", default: "sway", choices: ["sway", "freeze"] }
+    ]
+  };
+  const makeV = enhanced => view({
+    enemy: "Enemy_IronKnuckle_White",
+    base: "Enemy_IronKnuckle_White",
+    enemy_name: "White Iron Knuckle",
+    overview: { ...OVR(), behaviors: enhanced ? [feintCard] : [] }
+  });
+  const answers = [ok(makeV(true), vanillaRec), ok(makeV(false), vanillaRec)];
+  const { ctx, calls } = load(ok(makeV(false), vanillaRec), () => answers.shift());
+  ctx.FT.enemy = "Enemy_IronKnuckle_White";
+  ctx.FT.enemies = [
+    { enemy: "Enemy_IronKnuckle_White", base: "Enemy_IronKnuckle_White", name: "White Iron Knuckle", has_recipe: true, in_place: true },
+    { enemy: "Enemy_C_KnuckleWhite", base: "Enemy_IronKnuckle_White", name: "White Iron Knuckle", has_recipe: true, in_place: false }
+  ];
+  await ctx.ftApplyHash(new URLSearchParams("enemy=Enemy_IronKnuckle_White&level=overview"));
+  const whoBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ft-who-btn");
+  assert.ok(whoBtn);
+  assert.match(textOf(whoBtn), /White Iron Knuckle/);
+  assert.match(textOf(whoBtn), /Vanilla/);
+  assert.match(textOf(ctx.FT.ui.side), /in-place vanilla/);
+  assert.doesNotMatch(textOf(ctx.FT.ui.side), /Attack feint/);
+  const mode = walk(ctx.FT.ui.bar).find(n => n.className === "ft-mode");
+  mode.value = "Enhanced";
+  mode.fire("change");
+  await flush();
+  assert.deepEqual(plain(calls[0].body.paused), []);
+  assert.match(textOf(ctx.FT.ui.side), /Attack feint/);
+  const modeSel = walk(ctx.FT.ui.side).find(n => n.tagName === "SELECT");
+  assert.ok(modeSel);
+  assert.deepEqual(modeSel.children.map(o => o.textContent), ["sway", "freeze"]);
+  mode.value = "Normal";
+  mode.fire("change");
+  await flush();
+  assert.equal(calls[1].body.paused, undefined);
+  assert.doesNotMatch(textOf(ctx.FT.ui.side), /Attack feint/);
+  assert.equal(ctx.FT.paused, undefined);
+});
+
+test("feat: attack_chain str_list steps input parses comma-separated commands and pairs with trigger", async () => {
+  const chainCard = {
+    id: "combo",
+    card: "attack_chain",
+    name: "Attack Chain",
+    summary: "Custom chain.",
+    values: { move: "Any: opening after basic attack", trigger: "", steps: [], gap: 6, recovery: 36 },
+    params: [
+      { key: "move", name: "Sequence", unit: "", type: "str", value: "Any: opening after basic attack", default: "Any: opening after basic attack", choices: ["Any: opening after basic attack"] },
+      { key: "trigger", name: "Trigger action", unit: "", type: "str", value: "", default: "", choices: [] },
+      { key: "steps", name: "Chain steps", unit: "", type: "str_list", value: [], default: [], choices: [] },
+      { key: "gap", name: "Between actions", unit: "frames", type: "s32", value: 6, default: 6, choices: [] },
+      { key: "recovery", name: "Opening", unit: "frames", type: "s32", value: 36, default: 36, choices: [] }
+    ]
+  };
+  const rec = { format: 2, enemy: "Enemy_IronKnuckle_White", base: "Enemy_IronKnuckle_White", changes: [{ op: "behavior", id: "combo", card: "attack_chain", values: { gap: 6, recovery: 36 } }] };
+  const v = view({ enemy: "Enemy_IronKnuckle_White", base: "Enemy_IronKnuckle_White", overview: { ...OVR(), behaviors: [chainCard] } });
+  const { ctx, calls } = load(ok(v, rec), () => ok(v, rec));
+  await ctx.ftApplyHash(new URLSearchParams("level=overview"));
+  const stepsInp = walk(ctx.FT.ui.side).find(n => n.className === "ft-input ft-input-list");
+  assert.ok(stepsInp);
+  stepsInp.value = "BasicAttack, LargeAttack";
+  stepsInp.fire("change");
+  await flush();
+  assert.deepEqual(plain(calls[0].recipe.changes[0].values.steps), ["BasicAttack", "LargeAttack"]);
+  assert.equal(calls[0].recipe.changes[0].values.trigger, "BasicAttack");
 });
 
 test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {

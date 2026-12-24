@@ -235,7 +235,7 @@ pub fn place(y: &mut Byml, f: &Frame, raws: &[&[u8]], map: &str) -> Res<Vec<(Str
 
 pub fn graph(raw: &[u8], k: &Nook, sword: bool, soul: Option<&str>) -> Res<Out> {
     let mut p: Plan = k.plan(sword);
-    p.soul = soul.map(str::to_string);
+    p.soul_flags = vec![soul.map(str::to_string); p.guards.len()];
     let mut a: Ainb = Ainb::parse(raw)?;
     wire(&mut a, &p)?;
     let g: Vec<u8> = a.write()?;

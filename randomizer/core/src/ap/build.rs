@@ -143,6 +143,10 @@ pub fn read(text: &str) -> Res<Patch> {
 
 /// Checks the patch against OOTRR's own logic and writes its mod to `load/<name>`.
 pub fn build(p: &Patch, romfs: &P, load: &P, name: &str, host: Host) -> Res<(Built, Summary)> {
+    build_with(p, romfs, load, name, host, false)
+}
+
+pub fn build_with(p: &Patch, romfs: &P, load: &P, name: &str, host: Host, flair: bool) -> Res<(Built, Summary)> {
     let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _extras: Extras = Extras::on();
     let foreign: Vec<Foreign> = p.foreign_list();
@@ -175,9 +179,14 @@ pub fn build(p: &Patch, romfs: &P, load: &P, name: &str, host: Host) -> Res<(Bui
     let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::of(&c.seed);
     let forms: super::item::Forms = super::pickup::placed(&d, &c.seed.placements);
     let chests: Vec<u64> = chest_hashes(&d, &c.seed.placements);
+    let flair_scores: Option<(u16, u16)> = if flair { Some(crate::settings::scores::of_seed(&c.seed)?) } else { None };
     let mut hook = |rf: &mut Romfs, work: &P, outs: &mut Vec<Out>| -> Res<()> {
         super::stage(rf, outs, work, &key, &recs, &marks, &given, bag, &chests)?;
-        super::item::stage(rf, work, outs, &foreign, &forms)
+        super::item::stage(rf, work, outs, &foreign, &forms)?;
+        if let Some((r, d)) = flair_scores {
+            crate::flair::stage(rf, work, outs, r, d, &crate::flair::layout::shipped()?)?;
+        }
+        Ok(())
     };
     let mut b: Built = crate::slice::edit::build_for_with(&c.seed, romfs, load, name, host, Some(&mut hook))?;
     let s: Summary = summary(p);
@@ -428,5 +437,25 @@ mod tests {
         let ap: String = crate::pickup_pack::pack_of(&super::super::pickup::pick(&super::super::item::actor("AP: 0123456789ad")).unwrap().pack);
         assert!(ap.split('/').fold(b.root.join("romfs"), |a, x| a.join(x)).is_file(), "{foe}: {ap}");
         let _ = std::fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn bug_ap_and_flair_stage_together_without_duplicate_main_update() {
+        let romfs: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !romfs.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", romfs.display());
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&romfs).unwrap();
+        let rec: Record = Record::new("000000000001", "Item_Arrow_Fire").unwrap();
+        let mut outs: Vec<Out> = Vec::new();
+        super::super::stage(&mut rf, &mut outs, &romfs, "0123456789ab", &[rec], &[], &[], crate::bombchu_bag::Bag::One, &[]).unwrap();
+        let layout: crate::flair::layout::Layout = crate::flair::layout::shipped().unwrap();
+        crate::flair::stage(&mut rf, &romfs, &mut outs, 10, 20, &layout).unwrap();
+        crate::staging::once("hook", outs.iter().map(|o| o.path.as_str())).unwrap();
+        let main_out: &Out = outs.iter().find(|o| o.path == crate::flair::gameover::MAIN_UPDATE_AINB).unwrap();
+        let ainb: crate::ainb::Ainb = crate::ainb::Ainb::parse(&main_out.z).unwrap();
+        assert!((0..ainb.els.len()).any(|i| ainb.in_str(i, "GameDataFullName") == Some(crate::flair::state::PLAY_FRAMES)));
+        assert!((0..ainb.els.len()).any(|i| ainb.in_str(i, "EventName") == Some(super::super::mailbox::DISPATCH)));
     }
 }

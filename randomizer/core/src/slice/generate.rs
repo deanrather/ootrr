@@ -94,7 +94,7 @@ pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     }
     if crate::shops::is_loc(name) && p.shops.on() {
-        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || crate::enemy_souls::is_item(item) && crate::gold_souls::active(p.enemy_souls, p.gold_souls, item);
+        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || p.silver && crate::slice::silver::is_item(item) || crate::enemy_souls::is_item(item) && crate::gold_souls::active(p.enemy_souls, p.gold_souls, item);
     }
     if let Some(ok) = crate::slice::skulls::accepts(d, w, it, l).filter(|_| p.skulls != crate::slice::skulls::Mode::Off) {
         return ok;
@@ -2909,6 +2909,31 @@ pub(crate) mod tests {
                 let mut gone: Placement = pl.clone();
                 gone.item[at[0]] = None;
                 assert!(!crate::search::explore(&w, &gone, &[]).loc_access(ped), "{seed}: the pedestal is reached without {stone} at {}", w.locs[at[0]].name);
+            }
+        }
+    }
+
+    #[test]
+    fn an_adult_classic_seed_with_the_song_toggle_off_reaches_the_pedestal_on_the_stones_alone() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = classic_anywhere("adult");
+        s.set(crate::door_gate::SONG, Value::Bool(false)).unwrap();
+        for seed in ["a", "b", "c"] {
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            assert_eq!(age_of(&g), "adult", "{seed}");
+            let (w, pl): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            let ped: LocId = w.loc(crate::start_age::PEDESTAL).unwrap();
+            let without = |name: &str| -> bool {
+                let it: ItemId = w.item(name).unwrap_or_else(|| panic!("no item {name}"));
+                let mut gone: Placement = pl.clone();
+                for l in w.real.iter().copied().filter(|l| pl.get(*l) == Some(it)) {
+                    gone.item[l] = None;
+                }
+                crate::search::explore(&w, &gone, &[]).loc_access(ped)
+            };
+            assert!(without("Song of Time"), "{seed}: the pedestal still needs the Song of Time");
+            for stone in STONES {
+                assert!(!without(stone), "{seed}: the pedestal is reached without {stone}");
             }
         }
     }

@@ -47,6 +47,7 @@ mod gs;
 mod gs_map;
 mod help;
 mod horde;
+mod human;
 mod land;
 mod library;
 mod lighting;

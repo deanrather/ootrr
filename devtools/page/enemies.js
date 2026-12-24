@@ -356,7 +356,7 @@ function emShow() {
   if (EM.why) { org.append(el("div", { className: EM.why.startsWith("loading") ? "soft" : "warn", textContent: EM.why })); return; }
   if (!S.map) { org.append(el("div", { className: "soft", textContent: "pick a map" })); return; }
   const count = o => EM.rows.filter(r => emOrigin(r) === o).length;
-  for (const o of emOrigins()) emCheck(org, emColour(o), o, count(o), !EM.off.has(o), on => { if (on) EM.off.delete(o); else EM.off.add(o); rebuild(); });
+  for (const o of emOrigins()) emCheck(org, emColour(o), (typeof window !== "undefined" && window.HumanNames && window.HumanNames.origin(o)) || o, count(o), !EM.off.has(o), on => { if (on) EM.off.delete(o); else EM.off.add(o); rebuild(); });
   emCheck(marks, EM_GUARD, "guards (ringed)", EM.rows.filter(emGuard).length, EM.guards, on => { EM.guards = on; if (S.look.boxes) rebuild(); }, true);
   if (EM.gwhy) marks.append(el("div", { className: "warn", textContent: EM.gwhy }));
   else emCheck(marks, EM_GATE, "gates (walls, zone, lines)", EM.gates.length, EM.gshow, on => { EM.gshow = on; }, false);

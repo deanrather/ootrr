@@ -7,6 +7,9 @@ mod stats;
 mod swing;
 mod words;
 
+pub use fields::{human, human_class, infer_unit};
+pub use stats::{class_display, verb_display};
+
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use crate::ainb::Ainb;
@@ -68,7 +71,7 @@ pub(crate) fn finish(id: &'static str, title: &str, graph: &str, a: &Ainb, names
     }
     let mut folded: Vec<Fold> = named;
     for (class, nodes) in groups {
-        let s = names.step(&class);
+        let s: Option<&crate::fight::cards::Step> = names.step(&class);
         folded.push(Fold { name: s.map_or_else(|| class.clone(), |s| s.name.clone()), says: s.map(|s| s.says.clone()).unwrap_or_default(), no_name: s.is_none(), class, nodes });
     }
     Level { id, title: title.to_string(), graph: graph.to_string(), start, cards: cds, folded }
@@ -260,12 +263,16 @@ fn type_name(t: Type) -> &'static str {
         Type::Bool => "bool",
         Type::F32 => "f32",
         Type::Str => "str",
+        Type::StrList => "str_list",
     }
 }
 
-fn behavior_cards_json() -> J {
+fn behavior_cards_json(es: &[Entry], r: &Recipe) -> J {
+    let moves: Vec<J> = behaviors::chains::available(es, r, None);
     let items: Vec<J> = behaviors::catalog()
         .iter()
+        .filter(|c| c.id != "attack_chain" || !moves.is_empty())
+        .filter(|c| c.id != "feint" || behaviors::can_feint(es, r))
         .map(|c| {
             let params: Vec<J> = c
                 .params
@@ -276,14 +283,15 @@ fn behavior_cards_json() -> J {
                         Tried::Yes => "yes",
                         Tried::NoEffect => "no effect",
                     };
-                    let choices: Vec<J> = p.choices.iter().map(|c| c.to_json()).collect();
+                    let chain: bool = c.id == "attack_chain" && p.key == "move";
+                    let choices: Vec<J> = if chain { moves.clone() } else { p.choices.iter().map(|c| c.to_json()).collect() };
                     let note: J = if p.note.is_empty() { J::Null } else { J::from(p.note) };
                     J::obj()
                         .with("key", J::from(p.key))
                         .with("name", J::from(p.title))
                         .with("unit", J::from(fields::unit_text(p.unit)))
                         .with("type", J::from(type_name(p.ty)))
-                        .with("default", p.default.to_json())
+                        .with("default", if chain { moves[0].clone() } else { p.default.to_json() })
                         .with("choices", J::Arr(choices))
                         .with("note", note)
                         .with("not_tried", J::Bool(p.tried == Tried::No))
@@ -565,17 +573,24 @@ fn shown_path_for(g: &overview::GraphEntry, own: &[String], base: &str, enemy: &
     {
         return p.clone();
     }
+    let in_place: bool = enemy == base;
+    let tag: String = if in_place { format!("{enemy}{}", crate::fight::apply::IN_PLACE_SUFFIX) } else { enemy.to_string() };
     let pref: String = format!("AI/{base}");
     if let Some(rest) = g.path.strip_prefix(&pref) {
-        let cand: String = format!("AI/{enemy}{rest}");
+        let cand: String = format!("AI/{tag}{rest}");
         if own.contains(&cand) {
             return cand;
         }
     }
     if let Some(fname) = g.path.strip_prefix("AI/") {
-        let tail: &str = enemy.strip_prefix("Enemy_C_").unwrap_or(enemy);
         if let Some((head, rest)) = fname.split_once('.') {
-            let cand: String = format!("AI/{head}C_{tail}.{rest}");
+            let cand: String = if in_place {
+                let tail: &str = enemy.strip_prefix("Enemy_").unwrap_or(enemy);
+                format!("AI/{head}_{tail}{}.{rest}", crate::fight::apply::IN_PLACE_SUFFIX)
+            } else {
+                let tail: &str = enemy.strip_prefix("Enemy_C_").unwrap_or(enemy);
+                format!("AI/{head}C_{tail}.{rest}")
+            };
             if own.contains(&cand) {
                 return cand;
             }
@@ -686,11 +701,11 @@ pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
     let bf_ref: Option<(&Level, &Ainb)> = base_fight.as_ref().map(|(l, a)| (l, a));
     let bs_ref: Option<(&Level, &Ainb, bool)> = base_swing.as_ref().map(|(l, a, c)| (l, a, *c));
     top.with("levels", J::Arr(lv))
-        .with("overview", overview::json(&fs, i.recipe, &valid_graphs))
+        .with("overview", overview::json(&fs, i.recipe, &valid_graphs, i.pack))
         .with("action_root", action_root_json(shown_pack, own_paths))
         .with("swing_error", swing_error)
         .with("addable", addable(i))
-        .with("behavior_cards", behavior_cards_json())
+        .with("behavior_cards", behavior_cards_json(i.pack, i.recipe))
         .with("changes", J::Arr(words::words(i.recipe, &tts_of(bf_ref, bs_ref, i.names), i.cards, &fs).into_iter().map(J::from).collect()))
         .with("refusal", refusal)
 }
@@ -1276,7 +1291,7 @@ mod tests {
             }
         }
         eprintln!("{n} fields checked, tried in the cards file: {tried}, tried on the graph cards: {yes:?}");
-        assert_eq!(tried, 5);
+        assert_eq!(tried, 6);
         assert!(yes.iter().all(|y| y.ends_with(".angle") || y.ends_with(".clip") || y.ends_with(".distance")), "{yes:?}");
         assert!(es.len() > 5);
     }
@@ -1516,6 +1531,8 @@ mod tests {
 
     #[test]
     fn feat_no_sentence_or_note_on_the_page_holds_a_value_slot_or_a_commit() {
+        let Some(mut rf) = game() else { return };
+        stats::ensure_loaded(&mut rf);
         let Some((es, v)) = base_view() else { return };
         let club: J = run(&es, &parse(CLUB).unwrap(), None);
         let mut all: Vec<(String, String)> = Vec::new();
@@ -1917,6 +1934,24 @@ mod tests {
     }
 
     #[test]
+    fn feat_attack_chain_picker_only_offers_free_attacks_for_this_enemy() {
+        let Some(mut rf): Option<Romfs> = game() else { return };
+        let r: Recipe = parse(r#"{"format":2,"enemy":"Enemy_C_Volley","base":"Enemy_SkullKid","changes":[{"op":"behavior","id":"split","card":"attack_chain","values":{"move":"Skull Kid: split volley"}}]}"#).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+        let v: J = run(&es, &r, None);
+        assert_eq!(get(&v, "refusal"), &J::Null);
+        let add: &J = list(&v, "behavior_cards").iter().find(|c| text(c, "id") == "attack_chain").unwrap();
+        let choice: &J = &list(add, "params")[0];
+        assert_eq!(text(choice, "default"), "Skull Kid: vault before triple shot");
+        assert_eq!(list(choice, "choices"), &[get(choice, "default").clone()]);
+        let edited: &J = &list(get(&v, "overview"), "behaviors")[0];
+        let param: &J = &list(edited, "params")[0];
+        assert_eq!(text(param, "value"), "Skull Kid: split volley");
+        assert_eq!(text(param, "default"), "Skull Kid: split volley");
+        assert_eq!(list(param, "choices").len(), 2);
+    }
+
+    #[test]
     fn feat_blackboard_action_root_and_behavior_cards_in_view() {
         let Some(mut rf) = game() else { return };
         let base: &str = BASE;
@@ -2297,7 +2332,7 @@ mod tests {
             .filter(|k| k.source == crate::enemy_rando::data::Source::Custom)
             .map(|k| k.id.as_str())
             .collect();
-        assert_eq!(customs.len(), 42, "expected 42 custom enemies, got {}", customs.len());
+        assert_eq!(customs.len(), 46, "expected 46 custom enemies, got {}", customs.len());
         let dir: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
         let mut parsed: Vec<Recipe> = Vec::with_capacity(customs.len());
         for id in &customs {

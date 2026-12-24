@@ -6,6 +6,7 @@ const FILES: [(&str, &str, &str); 43] = [
     ("/query.js", "text/javascript; charset=utf-8", include_str!("../page/query.js")),
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../page/app.js")),
     ("/api.js", "text/javascript; charset=utf-8", include_str!("../page/api.js")),
+    ("/human.js", "text/javascript; charset=utf-8", include_str!("../page/human.js")),
     ("/panel.js", "text/javascript; charset=utf-8", include_str!("../page/panel.js")),
     ("/start.js", "text/javascript; charset=utf-8", include_str!("../page/start.js")),
     ("/live.js", "text/javascript; charset=utf-8", include_str!("../page/live.js")),

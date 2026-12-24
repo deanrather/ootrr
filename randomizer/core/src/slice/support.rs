@@ -1691,13 +1691,17 @@ mod tests {
     }
 
     #[test]
-    fn an_adult_classic_door_with_shuffled_stones_still_needs_the_song_when_the_song_is_not_required() {
+    fn an_adult_classic_door_with_shuffled_stones_opens_without_the_song_when_the_song_is_not_required() {
         for rewards in ["anywhere", "dungeons"] {
             let mut s: Settings = rewarded("adult", crate::door_gate::STONES, rewards);
             s.set(crate::door_gate::SONG, Value::Bool(false)).unwrap();
             let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{rewards}: {e}"));
-            keeps_classic(&p, rewards);
-            assert!(!p.notes.iter().any(|n| n == crate::door_gate::SONGLESS_NOTE), "{rewards}: {:?}", p.notes);
+            let want: crate::door_gate::Opts = crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song: false, only: false, open: false, moat: false };
+            assert_eq!(p.door, want, "{rewards}");
+            assert!(p.logic().contains(&("open_door_of_time", "req")), "{rewards}: {:?}", p.logic());
+            assert!(p.notes.iter().any(|n| n == crate::door_gate::SONGLESS_NOTE), "{rewards}: {:?}", p.notes);
+            assert_eq!(named(&p, "Song of Time"), vec![("Song of Time", 1)], "{rewards}: {:?}", p.kit.logic());
+            assert_eq!(named(&p, "Ocarina"), vec![("Ocarina", 1)], "{rewards}: {:?}", p.kit.logic());
         }
     }
 

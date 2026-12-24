@@ -33,7 +33,7 @@ fn kind(t: Type) -> usize {
         Type::S32 => 0,
         Type::Bool => 1,
         Type::F32 => 2,
-        Type::Str => 3,
+        Type::Str | Type::StrList => 3,
     }
 }
 
@@ -60,7 +60,7 @@ pub fn read(a: &Ainb, el: usize, slot: FieldSlot, name: &str, ty: Type) -> Got {
             Type::F32 => a.prop_f32(el, name).map_or(Got::Missing, |v| Got::Value(J::Num(f64::from(v)))),
             Type::S32 => a.prop_s32(el, name).map_or(Got::Missing, |v| Got::Value(J::Int(i64::from(v)))),
             Type::Bool => a.prop_bool(el, name).map_or(Got::Missing, |v| Got::Value(J::Bool(v))),
-            Type::Str => a.prop_str(el, name).map_or(Got::Missing, |v| Got::Value(J::from(v))),
+            Type::Str | Type::StrList => a.prop_str(el, name).map_or(Got::Missing, |v| Got::Value(J::from(v))),
         },
         FieldSlot::Input => {
             let Some(g) = a.find_in(el, k, name) else {
@@ -79,7 +79,7 @@ pub fn read(a: &Ainb, el: usize, slot: FieldSlot, name: &str, ty: Type) -> Got {
                 Type::F32 => f32_of(&x).map_or(Got::Missing, |v| Got::Value(J::Num(v))),
                 Type::S32 => Got::Value(J::Int(i64::from(i32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]])))),
                 Type::Bool => Got::Value(J::Bool(x.val.first().is_some_and(|b| *b != 0))),
-                Type::Str => a.in_str(el, name).map_or(Got::Missing, |v| Got::Value(J::from(v))),
+                Type::Str | Type::StrList => a.in_str(el, name).map_or(Got::Missing, |v| Got::Value(J::from(v))),
             }
         }
     }

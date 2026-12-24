@@ -308,7 +308,6 @@ pub fn pinned(d: &Data, p: &Plan, name: &str, item: &str) -> bool {
     (p.songs == Songs::Own && i.actor.as_deref().is_some_and(crate::slice::generate::is_song) && d.song_ok(name))
         || (p.rewards.dungeon_own && i.kind == "DungeonReward" && d.flow.by_name(name).is_some_and(|l| l.cat == DUNGEON_REWARD_CAT))
         || (p.keys.ganon == Keep::Lacs && item == crate::lacs_key::ITEM && name == crate::lacs_key::LOC)
-        || (p.silver && crate::slice::silver::is_item(item) && crate::slice::silver::chest_ok(d, name))
 }
 
 pub fn refuses(d: &Data, p: &Plan, name: &str, item: &str) -> bool {
@@ -322,7 +321,6 @@ fn pinned_item(d: &Data, p: &Plan, item: &str) -> bool {
     (p.songs == Songs::Own && i.actor.as_deref().is_some_and(crate::slice::generate::is_song))
         || (p.rewards.dungeon_own && i.kind == "DungeonReward")
         || (p.keys.ganon == Keep::Lacs && item == crate::lacs_key::ITEM)
-        || (p.silver && crate::slice::silver::is_item(item))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
