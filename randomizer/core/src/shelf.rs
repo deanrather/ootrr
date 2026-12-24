@@ -10,6 +10,7 @@ pub mod seed;
 pub mod signs;
 pub mod split;
 pub mod stage;
+pub mod stand;
 pub mod text;
 pub mod view;
 

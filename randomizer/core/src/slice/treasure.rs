@@ -75,13 +75,13 @@ pub fn view_of(actor: &str) -> String {
     match VIEWS.iter().find(|(a, _)| *a == actor) {
         Some((_, v)) => v.to_string(),
         None if actor.starts_with("Item_") => actor.to_string(),
-        None if crate::boss_souls::tbox::is(actor) => VIEWS[1].1.to_string(),
+        None if crate::boss_souls::tbox::is(actor) || crate::slice::silver_box::is(actor) => VIEWS[1].1.to_string(),
         None => VIEWS[0].1.to_string(),
     }
 }
 
 pub fn view_for(actor: &str, item: &str) -> String {
-    let known: bool = VIEWS.iter().any(|(a, _)| *a == actor) || actor.starts_with("Item_") || crate::boss_souls::tbox::is(actor);
+    let known: bool = VIEWS.iter().any(|(a, _)| *a == actor) || actor.starts_with("Item_") || crate::boss_souls::tbox::is(actor) || crate::slice::silver_box::is(actor);
     match crate::pot_slice::pickup::of(item) {
         Some(w) if !known => w.to_string(),
         _ => view_of(actor),
