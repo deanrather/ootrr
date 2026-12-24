@@ -28,15 +28,15 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     name: "Anubis Volley",
     summary: "Let Anubis fire without waiting for a swing, sometimes hold the charged orb before releasing it, and sometimes follow with one re-aimed second orb and a fixed opening.",
     params: &[
-        ParamDef { key: "proactive_base_frames", title: "Unprovoked shot delay", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(150.0), tried: Tried::No, choices: &[], note: "0 to disable, or 60 to 1200 frames between unprovoked shots. Swinging still provokes a shot." },
-        ParamDef { key: "proactive_random_frames", title: "Extra random delay", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(90.0), tried: Tried::No, choices: &[], note: "0 to 600 random frames added to each unprovoked shot delay." },
+        ParamDef { key: "proactive_base_frames", title: "Unprovoked shot delay", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(240.0), tried: Tried::No, choices: &[], note: "0 to disable, or 60 to 1200 frames between unprovoked shots. Swinging still provokes a shot." },
+        ParamDef { key: "proactive_random_frames", title: "Extra random delay", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(120.0), tried: Tried::No, choices: &[], note: "0 to 600 random frames added to each unprovoked shot delay." },
         ParamDef { key: "feint_chance", title: "Held shot chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(40), tried: Tried::No, choices: &[], note: "0 to 100 chance to hold the charged orb before releasing it." },
         ParamDef { key: "at", title: "Hold start frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::No, choices: &[], note: "1 to 3 frames into Fire. The orb leaves at frame 5." },
         ParamDef { key: "hold", title: "Hold length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(45), tried: Tried::No, choices: &[], note: "22 to 90 frames of slow motion. The hold must end before the orb leaves at frame 5." },
         ParamDef { key: "slow_rate", title: "Slow rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.05), tried: Tried::No, choices: &[], note: "0.01 to 0.9 playback rate during the hold." },
-        ParamDef { key: "double_chance", title: "Second shot chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(45), tried: Tried::No, choices: &[], note: "0 to 100 chance to follow with exactly one more shot, aimed again at the target." },
+        ParamDef { key: "double_chance", title: "Second shot chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(50), tried: Tried::No, choices: &[], note: "0 to 100 chance to follow with exactly one more shot, aimed again at the target." },
         ParamDef { key: "double_gap", title: "Second shot delay", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(24), tried: Tried::No, choices: &[], note: "22 to 90 frames with the second orb already glowing before Fire plays again." },
-        ParamDef { key: "recovery_frames", title: "Opening after the second shot", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(24.0), tried: Tried::No, choices: &[], note: "1 to 240 frames after the second Fire animation ends." },
+        ParamDef { key: "recovery_frames", title: "Opening after the second shot", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(42.0), tried: Tried::No, choices: &[], note: "1 to 240 frames after the second Fire animation ends." },
     ],
     heap_extra: 0x18000,
 };
@@ -333,7 +333,7 @@ mod tests {
             .iter()
             .filter(|&&i| {
                 let (p, _): (usize, usize) = a.parent_of(i).unwrap();
-                a.prop_bool(p, "IsLoop") == Some(true) && a.prop_f32(kids(a, p)[0], "RandomTimeMax") == Some(90.0)
+                a.prop_bool(p, "IsLoop") == Some(true) && a.prop_f32(kids(a, p)[0], "RandomTimeMax") == Some(120.0)
             })
             .count();
         assert_eq!(looped, 1);
@@ -352,7 +352,7 @@ mod tests {
         assert_eq!(a.prop_s32(tail[5], "TrueResult"), Some(BUSY));
         assert_eq!(a.prop_s32(tail[6], "FalseResult"), Some(BUSY));
         assert_eq!(a.prop_s32(tail[7], "ResultBeforeFinish"), Some(BUSY));
-        assert_eq!(a.prop_f32(tail[7], "BaseFrameTime"), Some(24.0));
+        assert_eq!(a.prop_f32(tail[7], "BaseFrameTime"), Some(42.0));
         let raw: Vec<u8> = a.write().unwrap();
         assert_eq!(Ainb::parse(&raw).unwrap().write().unwrap(), raw);
     }
