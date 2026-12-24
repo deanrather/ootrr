@@ -375,6 +375,11 @@ fn with_goal_fields(row: Json, rec: Option<&Json>, gy: &str, in_goal: bool) -> J
         .with("spot_geometry_status", spot_geometry_status_of(rec).into())
         .with("status", placement_status(rec, in_goal).into())
         .with("reason", text("cannot_be_swapped_reason", ""))
+        .with("room", rec.and_then(|r| r.get("room")).cloned().unwrap_or(Json::Null))
+        .with("age", text("age", ""))
+        .with("origin", text("origin", "vanilla"))
+        .with("spot", rec.and_then(|r| r.get("spot")).cloned().unwrap_or(Json::Null))
+        .with("alt_spot_info", rec.and_then(|r| r.get("alt_spot")).and_then(|a| a.get("spot")).cloned().unwrap_or(Json::Null))
         .with("alt_pos", alt_pos_of(rec))
 }
 

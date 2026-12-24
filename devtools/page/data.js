@@ -354,6 +354,22 @@
     return String((r && (r.id || r.hex || r.hash || ((r.map || "") + ":" + (r.kind || "") + ":" + (r.pos || []).join(",")))) || "");
   }
 
+  function fmtSpotSummary(sp) {
+    if (!sp || typeof sp !== "object") return "none";
+    const parts = [];
+    if (Array.isArray(sp.offers) && sp.offers.length) {
+      parts.push(sp.offers.map(o => `${o.anchor || "?"} (r=${o.clear_radius != null ? Number(o.clear_radius).toFixed(2) : "?"}, h=${o.headroom != null ? Number(o.headroom).toFixed(2) : "?"})`).join(" · "));
+    }
+    const meta = [];
+    if (sp.offers_from) meta.push(`from: ${sp.offers_from}`);
+    if (sp.floor_drop != null) meta.push(`floor_drop: ${Number(sp.floor_drop).toFixed(2)}`);
+    if (sp.water_depth != null) meta.push(`water_depth: ${Number(sp.water_depth).toFixed(2)}`);
+    if (sp.has_voids) meta.push("has_voids");
+    if (sp.water_near) meta.push("water_near");
+    if (meta.length) parts.push(`[${meta.join(", ")}]`);
+    return parts.join(" ") || "none";
+  }
+
   function placementDetailRow(r, colCount) {
     const kv = (label, node) => mk("div", { style: "display:flex;gap:8px;align-items:flex-start;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.06);" },
       mk("div", { style: "min-width:130px;color:#9aa4b2;font-weight:600;flex-shrink:0;", textContent: label }),
@@ -363,22 +379,90 @@
     const pOpts = { id: r.id, hash: r.hash, hex: r.hex, pos: r.pos, focus: "pos" };
     const altOpts = { id: r.id, hash: r.hash, hex: r.hex, pos: r.alt_pos, focus: "alt" };
     const fitKinds = Array.isArray(r.can_fit_kinds) ? r.can_fit_kinds : [];
+    const fitNode = fitKinds.length
+      ? mk("div", { style: "display:flex;flex-wrap:wrap;gap:4px;" }, ...fitKinds.map(k =>
+          dtLink(k.replace(/^Enemy_/, ""), "dt-btn", dt.hrefData ? dt.hrefData("kinds", k, { exact: true }) : "#", () => dt.openData && dt.openData("kinds", k, { exact: true }), `Open ${k} in Enemy Kinds (Ctrl+click for new tab)`)
+        ))
+      : mk("span", { className: "soft", textContent: "none" });
     const actions = [
       dtLink("Focus Original on Map", "dt-btn hot", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, pOpts) : "#", () => dt.openMapPlacement && dt.openMapPlacement(r.map, pOpts), "Focus original spot on 3D Map (Ctrl+click for new tab)"),
       Array.isArray(r.alt_pos) ? dtLink("Focus Alt Placement", "dt-btn hot", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, altOpts) : "#", () => dt.openMapPlacement && dt.openMapPlacement(r.map, altOpts), "Focus alt_spot on 3D Map (Ctrl+click for new tab)") : null,
       dtLink("Open Kind", "dt-btn", dt.hrefData ? dt.hrefData("kinds", r.kind, { exact: true }) : "#", () => dt.openData && dt.openData("kinds", r.kind, { exact: true }), "Open this enemy kind in Data (Ctrl+click for new tab)"),
       dtLink("Pack / AI", "dt-btn", dt.hrefGraphKind ? dt.hrefGraphKind(r.kind) : "#", () => dt.openGraphKind && dt.openGraphKind(r.kind), "Open actor pack & AI graphs (Ctrl+click for new tab)")
     ];
+    const metaStr = [
+      r.map || "—",
+      r.room !== null && r.room !== undefined ? `room ${r.room}` : "",
+      r.age ? `age: ${r.age}` : "",
+      r.origin ? `origin: ${r.origin}` : "",
+      r.scope || "enemy",
+      isAdded(r) ? "(added)" : "",
+      r.can_be_swapped ? "swappable" : "not swappable"
+    ].filter(Boolean).join(" · ");
     const body = mk("div", { style: "padding:10px 14px;background:rgba(15,23,42,0.55);border-top:1px solid rgba(79,143,214,0.35);font-size:12px;" },
       kv("Placement ID", mk("code", { textContent: r.id || "—" })),
       kv("Hash / Hex", mk("span", { textContent: [r.hash || "", r.hex ? `(${r.hex})` : ""].filter(Boolean).join(" ") || "—" })),
-      kv("Map / Scope", mk("span", { textContent: `${r.map || "—"} · ${r.scope || "enemy"}${isAdded(r) ? " (added)" : ""}` })),
+      kv("Map / Meta", mk("span", { textContent: metaStr })),
       kv("Position", mk("span", { textContent: Array.isArray(r.pos) ? r.pos.map(v => Number(v).toFixed(3)).join(", ") : "—" })),
+      kv("Spot Offers", mk("span", { textContent: fmtSpotSummary(r.spot) })),
       kv("Alt Placement", mk("span", { textContent: Array.isArray(r.alt_pos) ? r.alt_pos.map(v => Number(v).toFixed(3)).join(", ") : "none" })),
-      kv("Can Fit (" + fitKinds.length + ")", mk("span", { textContent: fitKinds.length ? fitKinds.join(", ") : "none" })),
+      r.alt_spot_info ? kv("Alt Spot Offers", mk("span", { textContent: fmtSpotSummary(r.alt_spot_info) })) : null,
+      kv("Can Fit (" + fitKinds.length + ")", fitNode),
       kv("AiGroups", mk("span", { textContent: (r.groups || []).length ? r.groups.join(", ") : "none" })),
       r.reason ? kv("Note", mk("span", { textContent: r.reason })) : null,
       mk("div", { className: "dt-acts", style: "margin-top:8px;" }, ...actions)
+    );
+    return mk("tr", { className: "dt-detail-row" }, mk("td", { colspan: String(colCount), style: "padding:0;" }, body));
+  }
+
+  function fmtKindNeeds(rec) {
+    if (!rec || typeof rec !== "object") return "No enemy_kinds.json record.";
+    const n = rec.needs;
+    if (!n || typeof n !== "object") return "No needs block specified.";
+    const parts = [];
+    for (const [k, v] of Object.entries(n)) {
+      if (v === null || v === undefined || v === false) continue;
+      if (Array.isArray(v)) parts.push(`${k}: ${v.join(", ")}`);
+      else if (typeof v === "object") parts.push(`${k}: ${JSON.stringify(v)}`);
+      else parts.push(`${k}: ${v}`);
+    }
+    return parts.length ? parts.join(" · ") : "none";
+  }
+
+  function kindInlineDetailRow(r, colCount) {
+    const kv = (label, node) => mk("div", { style: "display:flex;gap:8px;align-items:flex-start;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.06);" },
+      mk("div", { style: "min-width:130px;color:#9aa4b2;font-weight:600;flex-shrink:0;", textContent: label }),
+      mk("div", { style: "flex:1;min-width:0;word-break:break-word;" }, node)
+    );
+    const dt = window.DevTools || {};
+    const rec = r.record || {};
+    const dims = [
+      rec.radius != null ? `radius: ${rec.radius}` : "",
+      rec.height != null ? `height: ${rec.height}` : "",
+      rec.hp != null ? `hp: ${rec.hp}` : "",
+      r.movement ? `movement: ${r.movement}` : "",
+      r.family ? `family: ${r.family}` : "",
+      r.base ? `base: ${r.base}` : "",
+      r.rank ? `rank: ${r.rank}` : ""
+    ].filter(Boolean).join(" · ");
+    const elig = [
+      r.can_be_randomly_placed ? "randomly placeable" : "not random",
+      r.can_be_hand_placed ? "hand placeable" : "not hand",
+      r.can_guard === false ? `cannot guard (${r.cannot_guard_reason || "no reason"})` : "can guard",
+      r.can_be_invisible === true ? "can be invisible" : (r.can_be_invisible === false ? `cannot be invisible (${r.cannot_be_invisible_reason || "no reason"})` : "invisible: unset")
+    ].join(" · ");
+    const body = mk("div", { style: "padding:10px 14px;background:rgba(15,23,42,0.55);border-top:1px solid rgba(79,143,214,0.35);font-size:12px;" },
+      kv("Actor Kind", mk("code", { textContent: r.kind || "—" })),
+      kv("Needs", mk("span", { textContent: fmtKindNeeds(rec) })),
+      kv("Dimensions & Stats", mk("span", { textContent: dims || "—" })),
+      kv("Eligibility", mk("span", { textContent: elig })),
+      kv("can_kill", mk("span", { textContent: r.can_kill || "none" })),
+      r.pairs ? kv("Combo kills", mk("span", { textContent: r.pairs })) : null,
+      r.reason ? kv("Note", mk("span", { textContent: r.reason })) : null,
+      mk("div", { className: "dt-acts", style: "margin-top:8px;" },
+        dtLink(`Placements (${r.placements || 0})`, "dt-btn hot", dt.hrefData ? dt.hrefData("placements", r.kind, { exact: true }) : "#", () => dt.openData && dt.openData("placements", r.kind, { exact: true }), "Show all placements of this enemy kind (Ctrl+click for new tab)"),
+        dtLink("Pack / AI", "dt-btn", dt.hrefGraphKind ? dt.hrefGraphKind(r.kind) : "#", () => dt.openGraphKind && dt.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs (Ctrl+click for new tab)")
+      )
     );
     return mk("tr", { className: "dt-detail-row" }, mk("td", { colspan: String(colCount), style: "padding:0;" }, body));
   }
@@ -747,12 +831,12 @@
         return {
           base,
           cols: [
-            { k: "name", l: "Name" },
-            { k: "kind", l: "Actor Kind" },
-            ...WEAPONS.map(([w, lbl]) => ({ k: "k_" + w, l: lbl, sortVal: r => { const v = r.kills && r.kills[w]; return v === true ? 2 : v === false ? 1 : 0; }, fmt: r => killCell(r, w) })),
-            { k: "pairs", l: "Pairs" },
-            { k: "can_kill", l: "can_kill", fmt: r => r.can_kill ? mk("span", { textContent: r.can_kill }) : mk("span", { className: "dt-pill warn", textContent: "no can_kill" }) },
-            { k: "_act", l: "Open in", nosort: true, fmt: r => {
+            { k: "name", l: "Name", tip: "Player-facing enemy name" },
+            { k: "kind", l: "Actor Kind", tip: "Internal RomFS actor class name (Enemy_*)" },
+            ...WEAPONS.map(([w, lbl]) => ({ k: "k_" + w, l: lbl, tip: `Whether ${lbl} can kill this enemy kind`, sortVal: r => { const v = r.kills && r.kills[w]; return v === true ? 2 : v === false ? 1 : 0; }, fmt: r => killCell(r, w) })),
+            { k: "pairs", l: "Pairs", tip: "Two-weapon combo kills recorded for this enemy" },
+            { k: "can_kill", l: "can_kill", tip: "Logic expression required to kill this enemy", fmt: r => r.can_kill ? mk("span", { textContent: r.can_kill }) : mk("span", { className: "dt-pill warn", textContent: "no can_kill" }) },
+            { k: "_act", l: "Open in", tip: "Jump to Pack/AI graphs or filtered Placements (Ctrl+click for new tab)", nosort: true, fmt: r => {
               const dt = window.DevTools || {};
               return mk("div", { className: "dt-acts" },
                 dtLink("Pack / AI", "dt-btn hot", dt.hrefGraphKind ? dt.hrefGraphKind(r.kind) : "#", () => dt.openGraphKind && dt.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs (Ctrl+click for new tab)"),
@@ -766,22 +850,22 @@
       return {
         base,
         cols: [
-          { k: "name", l: "Name" },
-          { k: "kind", l: "Actor Kind" },
-          { k: "in_goal", l: "Goal", fmt: r => goalPill(r.in_goal) },
-          { k: "placed", l: "Placeable", sortVal: placedText, fmt: placedPill },
-          { k: "can_guard", l: "Guard", sortVal: r => r.can_guard === false ? "no: " + (r.cannot_guard_reason || "") : "yes", fmt: r => r.can_guard === false
+          { k: "name", l: "Name", tip: "Player-facing enemy name" },
+          { k: "kind", l: "Actor Kind", tip: "Internal RomFS actor class name (Enemy_*)" },
+          { k: "in_goal", l: "Goal", tip: "Whether this enemy kind is included in the randomization goal pool", fmt: r => goalPill(r.in_goal) },
+          { k: "placed", l: "Placeable", tip: "Whether OOTRR can place this kind randomly, by hand, or neither", sortVal: placedText, fmt: placedPill },
+          { k: "can_guard", l: "Guard", tip: "Whether this kind is allowed to guard locked enemy gates (can_guard)", sortVal: r => r.can_guard === false ? "no: " + (r.cannot_guard_reason || "") : "yes", fmt: r => r.can_guard === false
             ? mk("span", { className: "dt-pill warn", textContent: "no" + (r.cannot_guard_reason ? " (" + r.cannot_guard_reason + ")" : ""), title: r.cannot_guard_reason || "Cannot guard gates" })
             : mk("span", { className: "dt-pill ok", textContent: "yes" }) },
-          { k: "status", l: "Status", fmt: r => statusPill(r.status) },
-          { k: "custom", l: "Source", fmt: r => mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "custom" : "vanilla" }) },
-          { k: "family", l: "Family" },
-          { k: "rank", l: "Rank", fmt: editRankCell },
-          { k: "can_be_invisible", l: "Invisible", sortVal: r => curVal(r, "can_be_invisible") === true ? 2 : curVal(r, "can_be_invisible") === false ? 1 : 0, fmt: editInvisCell },
-          { k: "cannot_be_invisible_reason", l: "Cannot Be Invisible Reason", fmt: r => editTextCell(r, "cannot_be_invisible_reason", r.cannot_be_invisible_reason || "", "reason if unchecked", 210) },
-          { k: "placements", l: "Count" },
-          { k: "reason", l: "Note", fmt: noteCell },
-          { k: "_act", l: "Open in", nosort: true, fmt: r => {
+          { k: "status", l: "Status", tip: "Readiness state in the enemy pool (ready / needs work / broken / out of scope)", fmt: r => statusPill(r.status) },
+          { k: "custom", l: "Source", tip: "Vanilla game actor vs OOTRR custom cloned actor (Enemy_C_*)", fmt: r => mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "custom" : "vanilla" }) },
+          { k: "family", l: "Family", tip: "Enemy family grouping used for filters and balance" },
+          { k: "rank", l: "Rank", tip: "Combat difficulty rank (1–10)", fmt: editRankCell },
+          { k: "can_be_invisible", l: "Invisible", tip: "Whether this kind is allowed to spawn invisible when Invisible Enemies is on", sortVal: r => curVal(r, "can_be_invisible") === true ? 2 : curVal(r, "can_be_invisible") === false ? 1 : 0, fmt: editInvisCell },
+          { k: "cannot_be_invisible_reason", l: "Cannot Be Invisible Reason", tip: "Why this kind is excluded from Invisible Enemies", fmt: r => editTextCell(r, "cannot_be_invisible_reason", r.cannot_be_invisible_reason || "", "reason if unchecked", 210) },
+          { k: "placements", l: "Count", tip: "Total number of placements of this kind across all maps" },
+          { k: "reason", l: "Note", tip: "Why this kind cannot be placed or needs work", fmt: noteCell },
+          { k: "_act", l: "Open in", tip: "Jump to Pack/AI graphs or filtered Placements (Ctrl+click for new tab)", nosort: true, fmt: r => {
             const dt = window.DevTools || {};
             return mk("div", { className: "dt-acts" },
               dtLink("Pack / AI", "dt-btn hot", dt.hrefGraphKind ? dt.hrefGraphKind(r.kind) : "#", () => dt.openGraphKind && dt.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs (Ctrl+click for new tab)"),
@@ -798,39 +882,33 @@
       return {
         base,
         cols: [
-          { k: "kind", l: "Enemy Kind" },
-          { k: "map", l: "Map" },
-          { k: "in_goal", l: "Goal", fmt: r => goalPill(r.in_goal) },
-          { k: "room_logic_status", l: "Room Logic", fmt: r => roomLogicPill(r.room_logic_status) },
-          { k: "spot_geometry_status", l: "Spot Geometry", fmt: r => spotGeometryPill(r.spot_geometry_status) },
-          { k: "scope", l: "Scope", fmt: r => mk("div", {},
+          { k: "kind", l: "Enemy Kind", tip: "Vanilla or added enemy kind at this placement" },
+          { k: "map", l: "Map", tip: "Map (and age variant) containing this placement" },
+          { k: "in_goal", l: "Goal", tip: "Whether this placement is in scope for the Swappable Placements goal", fmt: r => goalPill(r.in_goal) },
+          { k: "room_logic_status", l: "Room Logic", tip: "Whether swapping this enemy breaks room puzzles, switches, or locks (ok / untested / blocked / out_of_scope)", fmt: r => roomLogicPill(r.room_logic_status) },
+          { k: "spot_geometry_status", l: "Spot Geometry", tip: "Collision and navmesh measurement state at this spot (verified / auto_captured / needs_fix)", fmt: r => spotGeometryPill(r.spot_geometry_status) },
+          { k: "scope", l: "Scope", tip: "Placement category (enemy, boss, miniboss, etc.) and whether OOTRR added it instead of vanilla RomFS", fmt: r => mk("div", {},
             mk("span", { className: "dt-pill dim", textContent: r.scope || "enemy" }),
             ...(isAdded(r) ? [" ", mk("span", { className: "dt-pill mod", textContent: "added", title: "OOTRR adds this enemy: it is not in the game files. " + (r.id || "") })] : [])
           ) },
-          { k: "pos", l: "Position", fmt: r => {
-            const dt = window.DevTools || {};
-            const txt = (r.pos || []).map(v => Number(v).toFixed(1)).join(", ");
-            const pOpts = { id: r.id, hash: r.hash, hex: r.hex, pos: r.pos, focus: "pos" };
-            return txt
-              ? dtLink(txt, "dt-btn", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, pOpts) : "#", () => dt.openMapPlacement ? dt.openMapPlacement(r.map, pOpts) : dt.openMapActor(r.map, r.hash, { pos: r.pos }), "Focus original position on the 3D Map (Ctrl+click for new tab)")
-              : mk("span", { className: "soft", textContent: "—" });
-          } },
-          { k: "alt_pos", l: "Alt Placement", sortVal: r => Array.isArray(r.alt_pos) ? 1 : 0, fmt: r => {
+          { k: "alt_pos", l: "Alt", tip: "Alternate ground placement (alt_spot) used so floor enemies can spawn on wall/air spots", sortVal: r => Array.isArray(r.alt_pos) ? 1 : 0, fmt: r => {
             if (!Array.isArray(r.alt_pos)) return mk("span", { className: "soft", textContent: "—" });
             const dt = window.DevTools || {};
             const pOpts = { id: r.id, hash: r.hash, hex: r.hex, pos: r.alt_pos, focus: "alt" };
-            return dtLink(r.alt_pos.map(v => Number(v).toFixed(1)).join(", "), "dt-btn", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, pOpts) : "#", () => dt.openMapPlacement ? dt.openMapPlacement(r.map, pOpts) : dt.openMapActor(r.map, r.hash, { pos: r.alt_pos, preferPos: true }), "Focus alt_spot on the 3D Map (Ctrl+click for new tab)");
+            const coords = r.alt_pos.map(v => Number(v).toFixed(1)).join(", ");
+            return dtLink("Map", "dt-btn", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, pOpts) : "#", () => dt.openMapPlacement ? dt.openMapPlacement(r.map, pOpts) : dt.openMapActor(r.map, r.hash, { pos: r.alt_pos, preferPos: true }), `Focus alt_spot (${coords}) on the 3D Map (Ctrl+click for new tab)`);
           } },
-          { k: "can_fit", l: "Can Fit", sortVal: r => typeof r.can_fit === "number" ? r.can_fit : -1, fmt: r => typeof r.can_fit === "number"
+          { k: "can_fit", l: "Can Fit", tip: "Number of randomly placeable enemy kinds (excluding this spot's vanilla kind) that satisfy this spot's offers and needs", sortVal: r => typeof r.can_fit === "number" ? r.can_fit : -1, fmt: r => typeof r.can_fit === "number"
             ? mk("span", { textContent: String(r.can_fit), title: (r.can_fit_kinds || []).length ? r.can_fit_kinds.join("\n") : "None" })
             : mk("span", { className: "soft", textContent: "—" }) },
-          { k: "reason", l: "Note" },
-          { k: "_act", l: "Open in", nosort: true, fmt: r => {
+          { k: "reason", l: "Note", tip: "Why this placement is blocked, excluded, or needs attention" },
+          { k: "_act", l: "Open in", tip: "Jump to the 3D Map, AiGroup Graph, or Actor Pack (Ctrl+click for new tab)", nosort: true, fmt: r => {
             const g0 = (r.groups || [])[0];
             const dt = window.DevTools || {};
             const pOpts = { id: r.id, hash: r.hash, hex: r.hex, pos: r.pos, focus: "pos" };
+            const coords = (r.pos || []).map(v => Number(v).toFixed(1)).join(", ");
             return mk("div", { className: "dt-acts" },
-              dtLink("Map", "dt-btn hot", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, pOpts) : "#", () => dt.openMapPlacement ? dt.openMapPlacement(r.map, pOpts) : dt.openMapActor(r.map, r.hash, { pos: r.pos }), "Focus this enemy on the 3D Map (Ctrl+click for new tab)"),
+              dtLink("Map", "dt-btn hot", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, pOpts) : "#", () => dt.openMapPlacement ? dt.openMapPlacement(r.map, pOpts) : dt.openMapActor(r.map, r.hash, { pos: r.pos }), `Focus this enemy (${coords}) on the 3D Map (Ctrl+click for new tab)`),
               g0 ? dtLink("Graph", "dt-btn", dt.hrefGraph ? dt.hrefGraph(g0, { actorHash: r.hash }) : "#", () => dt.openGraph && dt.openGraph(g0, { actorHash: r.hash }), "Open its AiGroup in Graph (Ctrl+click for new tab)") : null,
               dtLink("Pack", "dt-btn", dt.hrefGraphKind ? dt.hrefGraphKind(r.kind) : "#", () => dt.openGraphKind && dt.openGraphKind(r.kind), "Open enemy Pack & AI graphs (Ctrl+click for new tab)")
             );
@@ -851,22 +929,22 @@
       return {
         base,
         cols: [
-          { k: "id", l: "Gate (ID / Name)", sortVal: r => String(r.id || r.name || ""), fmt: r => r.name
+          { k: "id", l: "Gate (ID / Name)", tip: "Gate identifier and human-readable place name", sortVal: r => String(r.id || r.name || ""), fmt: r => r.name
             ? mk("div", {}, mk("div", { textContent: r.id || "" }), mk("div", { className: "soft", textContent: r.name }))
             : mk("span", { textContent: r.id || "" }) },
-          { k: "map", l: "Map" },
-          { k: "type", l: "Type", sortVal: r => (r.custom ? 2 : 0) + (!gateCanUse(r) ? 1 : 0), fmt: r => mk("div", { className: "dt-acts" },
+          { k: "map", l: "Map", tip: "Map containing this gate" },
+          { k: "type", l: "Type", tip: "Vanilla game gate vs custom OOTRR gate, and whether it is enabled in builds", sortVal: r => (r.custom ? 2 : 0) + (!gateCanUse(r) ? 1 : 0), fmt: r => mk("div", { className: "dt-acts" },
             mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "Custom" : "Vanilla" }),
             !gateCanUse(r) ? mk("span", { className: "dt-pill warn", textContent: "Not used", title: r.cannot_be_used_reason || "can_be_used: false" }) : null
           ) },
-          { k: "opens", l: "Opens", sortVal: r => gateOpensInfo(r).all.join(", "), fmt: r => {
+          { k: "opens", l: "Opens", tip: "Logic exits, locations, or entries unlocked when this gate's guards are defeated", sortVal: r => gateOpensInfo(r).all.join(", "), fmt: r => {
             const o = gateOpensInfo(r);
             if (!o.wired) return mk("span", { className: "dt-pill warn", textContent: "Unwired", title: "opens is null/empty — kept out of builds until wired" });
             const shown = o.all.slice(0, 2).join(" · ") + (o.all.length > 2 ? ` (+${o.all.length - 2})` : "");
             return mk("span", { textContent: shown, title: o.all.join("\n") });
           } },
-          { k: "guards", l: "Guards", sortVal: r => Number(r.guards) || 0, fmt: r => String(r.guards !== undefined && r.guards !== null ? r.guards : 0) },
-          { k: "walls", l: "Walls / Zone", sortVal: r => (Number(r.walls) || 0) * 2 + (r.has_zone ? 1 : 0), fmt: r => {
+          { k: "guards", l: "Guards", tip: "Number of enemy placements guarding this gate", sortVal: r => Number(r.guards) || 0, fmt: r => String(r.guards !== undefined && r.guards !== null ? r.guards : 0) },
+          { k: "walls", l: "Walls / Zone", tip: "Custom barrier walls and trigger zone attached to this gate", sortVal: r => (Number(r.walls) || 0) * 2 + (r.has_zone ? 1 : 0), fmt: r => {
             const w = Number(r.walls) || 0;
             if (!w && !r.has_zone) return mk("span", { className: "soft", textContent: "—" });
             const parts = [];
@@ -874,10 +952,10 @@
             if (r.has_zone) parts.push("zone");
             return mk("span", { textContent: parts.join(" · ") });
           } },
-          { k: "status", l: "Status", fmt: r => r.reason
+          { k: "status", l: "Status", tip: "Verification status and notes for this gate", fmt: r => r.reason
             ? mk("div", {}, statusPill(r.status), " ", mk("span", { className: "soft", textContent: r.reason }))
             : statusPill(r.status) },
-          { k: "_act", l: "Open in", nosort: true, fmt: r => {
+          { k: "_act", l: "Open in", tip: "Jump to this gate on the 3D Map or AiGroup Graph (Ctrl+click for new tab)", nosort: true, fmt: r => {
             const dt = window.DevTools || {};
             return mk("div", { className: "dt-acts" },
               dtLink("Map", "dt-btn hot", dt.hrefMapGate ? dt.hrefMapGate(r.map, r.id) : "#", () => openGateMap(r), "Focus this gate on the 3D Map (Ctrl+click for new tab)"),
@@ -905,41 +983,41 @@
       const cHand = byStatus.filter(r => r.can_be_hand_placed).length;
       const cCust = byStatus.filter(r => r.custom).length;
       const poolChips = [
-        ["all", "All (" + byStatus.length + ")"],
-        ["goal", "In Goal (" + cGoal + ")"],
-        ["remaining", "Remaining (" + cLeft + ")"],
-        ["random", "Randomly Placed (" + cRandom + ")"],
-        ["hand", "Hand Placed (" + cHand + ")"]
+        ["all", "All (" + byStatus.length + ")", "Show all enemy kinds regardless of goal or placement eligibility"],
+        ["goal", "In Goal (" + cGoal + ")", "Show enemy kinds included in the randomization goal pool"],
+        ["remaining", "Remaining (" + cLeft + ")", "Show in-goal enemy kinds that are not yet ready"],
+        ["random", "Randomly Placed (" + cRandom + ")", "Show kinds allowed to be drawn randomly by the enemy randomizer"],
+        ["hand", "Hand Placed (" + cHand + ")", "Show kinds allowed for hand-placed extras and custom gates"]
       ];
-      if (base.some(r => r.custom) || D.pool === "custom") poolChips.push(["custom", "Custom (" + cCust + ")"]);
+      if (base.some(r => r.custom) || D.pool === "custom") poolChips.push(["custom", "Custom (" + cCust + ")", "Show OOTRR custom cloned enemy kinds (Enemy_C_*)"]);
       const cReady = byPool.filter(r => r.status === "ready").length;
       const cWork = byPool.filter(r => r.status === "needs_work").length;
       const cBroken = byPool.filter(r => r.status === "broken").length;
       const cOut = byPool.filter(r => r.status === "out_of_scope").length;
       const statusChips = [
-        ["all", "All (" + byPool.length + ")"],
-        ["ready", "Ready (" + cReady + ")"],
-        ["needs_work", "Needs Work (" + cWork + ")"],
-        ["broken", "Broken (" + cBroken + ")"],
-        ["out_of_scope", "Out of Scope (" + cOut + ")"]
+        ["all", "All (" + byPool.length + ")", "Show all readiness statuses"],
+        ["ready", "Ready (" + cReady + ")", "Kinds ready for use in seeds"],
+        ["needs_work", "Needs Work (" + cWork + ")", "Kinds that still need fixes or verification"],
+        ["broken", "Broken (" + cBroken + ")", "Kinds with known crashes or softlocks"],
+        ["out_of_scope", "Out of Scope (" + cOut + ")", "Kinds excluded from the randomization goal"]
       ];
       const nodes = [
-        mk("span", { className: "dt-lbl", textContent: "Show" }),
-        ...poolChips.map(([k, label]) => {
-          const b = mk("button", { className: "dt-chip" + (D.pool === k ? " on" : ""), textContent: label });
+        mk("span", { className: "dt-lbl", textContent: "Show", title: "Filter enemy kinds by pool or eligibility" }),
+        ...poolChips.map(([k, label, tip]) => {
+          const b = mk("button", { className: "dt-chip" + (D.pool === k ? " on" : ""), textContent: label, title: tip });
           b.addEventListener("click", () => { D.pool = k; render(); syncHash(true); });
           return b;
         }),
         mk("span", { className: "dt-sep" }),
-        mk("span", { className: "dt-lbl", textContent: "Status" }),
-        ...statusChips.map(([k, label]) => {
-          const b = mk("button", { className: "dt-chip" + (D.status === k ? " on" : ""), textContent: label });
+        mk("span", { className: "dt-lbl", textContent: "Status", title: "Filter enemy kinds by readiness status" }),
+        ...statusChips.map(([k, label, tip]) => {
+          const b = mk("button", { className: "dt-chip" + (D.status === k ? " on" : ""), textContent: label, title: tip });
           b.addEventListener("click", () => { D.status = k; render(); syncHash(true); });
           return b;
         }),
         mk("span", { className: "dt-sep" })
       ];
-      const kb = mk("button", { className: "dt-chip" + (D.kills ? " on" : ""), textContent: "Kill Tracker" });
+      const kb = mk("button", { className: "dt-chip" + (D.kills ? " on" : ""), textContent: "Kill Tracker", title: "Switch table to weapon kill-matrix view (sword, bomb, bow, etc.)" });
       kb.addEventListener("click", () => {
         D.kills = !D.kills;
         if (D.kills && D.pool === "all") D.pool = "goal";
@@ -948,8 +1026,8 @@
       });
       nodes.push(kb);
       const cInvis = base.filter(r => curVal(r, "can_be_invisible") === true).length;
-      const ib = mk("button", { className: "dt-chip" + (D.invisOnly ? " on" : ""), textContent: "Can Be Invisible (" + cInvis + ")" });
-      ib.addEventListener("click", () => { D.invisOnly = !D.invisOnly; render(); });
+      const ib = mk("button", { className: "dt-chip" + (D.invisOnly ? " on" : ""), textContent: "Can Be Invisible (" + cInvis + ")", title: "Show only kinds allowed to spawn invisible" });
+      ib.addEventListener("click", () => { D.invisOnly = !D.invisOnly; render(); syncHash(true); });
       nodes.push(ib);
       if (canSaveKinds()) {
         const dc = dirtyCount();
@@ -977,26 +1055,26 @@
       const cHeld = base.length - cUsed;
       const cGoal = base.filter(r => r.in_goal).length;
       const cOut = base.length - cGoal;
-      const mkChip = (cur, val, label, onSet) => {
-        const b = mk("button", { className: "dt-chip" + (cur === val ? " on" : ""), textContent: label });
+      const mkChip = (cur, val, label, onSet, tip) => {
+        const b = mk("button", { className: "dt-chip" + (cur === val ? " on" : ""), textContent: label, title: tip || "" });
         b.addEventListener("click", () => { onSet(val); D.limit = 400; render(); syncHash(true); });
         return b;
       };
       box.replaceChildren(
-        mk("span", { className: "dt-lbl", textContent: "Type" }),
-        mkChip(D.gateType, "all", "All (" + base.length + ")", v => { D.gateType = v; D.gateScope = "all"; }),
-        mkChip(D.gateType, "custom", "Custom (" + cCustom + ")", v => { D.gateType = v; D.gateScope = "all"; }),
-        mkChip(D.gateType, "vanilla", "Vanilla (" + cVanilla + ")", v => { D.gateType = v; D.gateScope = "all"; }),
+        mk("span", { className: "dt-lbl", textContent: "Type", title: "Filter by vanilla game gates vs custom OOTRR gates" }),
+        mkChip(D.gateType, "all", "All (" + base.length + ")", v => { D.gateType = v; D.gateScope = "all"; }, "Show both vanilla and custom gates"),
+        mkChip(D.gateType, "custom", "Custom (" + cCustom + ")", v => { D.gateType = v; D.gateScope = "all"; }, "Show only custom OOTRR gates (extra/gate_*)"),
+        mkChip(D.gateType, "vanilla", "Vanilla (" + cVanilla + ")", v => { D.gateType = v; D.gateScope = "all"; }, "Show only vanilla game enemy-locked gates"),
         mk("span", { className: "dt-sep" }),
-        mk("span", { className: "dt-lbl", textContent: "Used" }),
-        mkChip(D.gateUsed, "all", "Any", v => { D.gateUsed = v; D.gateScope = "all"; }),
-        mkChip(D.gateUsed, "used", "Used (" + cUsed + ")", v => { D.gateUsed = v; D.gateScope = "all"; }),
-        mkChip(D.gateUsed, "unused", "Not used (" + cHeld + ")", v => { D.gateUsed = v; D.gateScope = "all"; }),
+        mk("span", { className: "dt-lbl", textContent: "Used", title: "Filter by whether the gate is enabled in built seeds" }),
+        mkChip(D.gateUsed, "all", "Any", v => { D.gateUsed = v; D.gateScope = "all"; }, "Show both enabled and disabled gates"),
+        mkChip(D.gateUsed, "used", "Used (" + cUsed + ")", v => { D.gateUsed = v; D.gateScope = "all"; }, "Show gates enabled in built seeds (can_be_used: true)"),
+        mkChip(D.gateUsed, "unused", "Not used (" + cHeld + ")", v => { D.gateUsed = v; D.gateScope = "all"; }, "Show disabled/held gates kept out of builds"),
         mk("span", { className: "dt-sep" }),
-        mk("span", { className: "dt-lbl", textContent: "Goal" }),
-        mkChip(D.gateGoal, "all", "Any", v => { D.gateGoal = v; D.gateScope = "all"; }),
-        mkChip(D.gateGoal, "goal", "In Goal (" + cGoal + ")", v => { D.gateGoal = v; D.gateScope = "all"; }),
-        mkChip(D.gateGoal, "out", "Out of Scope (" + cOut + ")", v => { D.gateGoal = v; D.gateScope = "all"; })
+        mk("span", { className: "dt-lbl", textContent: "Goal", title: "Filter by whether the gate is in the randomization goal" }),
+        mkChip(D.gateGoal, "all", "Any", v => { D.gateGoal = v; D.gateScope = "all"; }, "Show gates regardless of goal status"),
+        mkChip(D.gateGoal, "goal", "In Goal (" + cGoal + ")", v => { D.gateGoal = v; D.gateScope = "all"; }, "Show gates included in the goal"),
+        mkChip(D.gateGoal, "out", "Out of Scope (" + cOut + ")", v => { D.gateGoal = v; D.gateScope = "all"; }, "Show gates outside the goal")
       );
       return;
     }
@@ -1012,34 +1090,34 @@
     const cSgVer = base.filter(r => r.spot_geometry_status === "verified").length;
     const cHasAlt = base.filter(r => Array.isArray(r.alt_pos)).length;
     const cNoAlt = base.length - cHasAlt;
-    const mkPChip = (cur, val, label, onSet) => {
-      const b = mk("button", { className: "dt-chip" + (cur === val ? " on" : ""), textContent: label });
+    const mkPChip = (cur, val, label, onSet, tip) => {
+      const b = mk("button", { className: "dt-chip" + (cur === val ? " on" : ""), textContent: label, title: tip || "" });
       b.addEventListener("click", () => { onSet(val); D.limit = 400; render(); syncHash(true); });
       return b;
     };
     box.replaceChildren(
-      mk("span", { className: "dt-lbl", textContent: "Goal" }),
-      mkPChip(D.goal, "all", "All (" + base.length + ")", v => { D.goal = v; }),
-      mkPChip(D.goal, "goal", "In Goal (" + cGoal + ")", v => { D.goal = v; }),
-      mkPChip(D.goal, "remaining", "Remaining (" + cRem + ")", v => { D.goal = v; }),
-      mkPChip(D.goal, "out", "Out (" + cOut + ")", v => { D.goal = v; }),
+      mk("span", { className: "dt-lbl", textContent: "Goal", title: "Filter by whether this placement is in scope for the Swappable Placements goal" }),
+      mkPChip(D.goal, "all", "All (" + base.length + ")", v => { D.goal = v; }, "Show all placements regardless of goal status"),
+      mkPChip(D.goal, "goal", "In Goal (" + cGoal + ")", v => { D.goal = v; }, "Show placements included in the Swappable Placements goal"),
+      mkPChip(D.goal, "remaining", "Remaining (" + cRem + ")", v => { D.goal = v; }, "Show in-goal placements not yet swappable"),
+      mkPChip(D.goal, "out", "Out (" + cOut + ")", v => { D.goal = v; }, "Show placements excluded from the goal (bosses, cutscenes, etc.)"),
       mk("span", { className: "dt-sep" }),
-      mk("span", { className: "dt-lbl", textContent: "Room Logic" }),
-      mkPChip(D.roomLogic, "all", "Any", v => { D.roomLogic = v; }),
-      mkPChip(D.roomLogic, "ok", "OK (" + cRlOk + ")", v => { D.roomLogic = v; }),
-      mkPChip(D.roomLogic, "untested", "Untested (" + cRlUntested + ")", v => { D.roomLogic = v; }),
-      mkPChip(D.roomLogic, "blocked", "Blocked (" + cRlBlocked + ")", v => { D.roomLogic = v; }),
+      mk("span", { className: "dt-lbl", textContent: "Room Logic", title: "Whether swapping this enemy breaks room puzzles, switches, or locks" }),
+      mkPChip(D.roomLogic, "all", "Any", v => { D.roomLogic = v; }, "Show all room-logic states"),
+      mkPChip(D.roomLogic, "ok", "OK (" + cRlOk + ")", v => { D.roomLogic = v; }, "Room logic verified safe for swapping"),
+      mkPChip(D.roomLogic, "untested", "Untested (" + cRlUntested + ")", v => { D.roomLogic = v; }, "Room logic not yet verified"),
+      mkPChip(D.roomLogic, "blocked", "Blocked (" + cRlBlocked + ")", v => { D.roomLogic = v; }, "Room logic blocks swapping (needs fix or exclusion)"),
       mk("span", { className: "dt-sep" }),
-      mk("span", { className: "dt-lbl", textContent: "Spot Geometry" }),
-      mkPChip(D.spotGeom, "all", "Any", v => { D.spotGeom = v; }),
-      mkPChip(D.spotGeom, "verified", "Verified (" + cSgVer + ")", v => { D.spotGeom = v; }),
-      mkPChip(D.spotGeom, "auto_captured", "Auto (" + cSgAuto + ")", v => { D.spotGeom = v; }),
-      mkPChip(D.spotGeom, "needs_fix", "Needs Fix (" + cSgFix + ")", v => { D.spotGeom = v; }),
+      mk("span", { className: "dt-lbl", textContent: "Spot Geometry", title: "Collision & navmesh measurement status at this spot" }),
+      mkPChip(D.spotGeom, "all", "Any", v => { D.spotGeom = v; }, "Show all geometry states"),
+      mkPChip(D.spotGeom, "verified", "Verified (" + cSgVer + ")", v => { D.spotGeom = v; }, "Spot geometry manually verified in game or DevTools"),
+      mkPChip(D.spotGeom, "auto_captured", "Auto (" + cSgAuto + ")", v => { D.spotGeom = v; }, "Spot geometry automatically measured from RomFS collision"),
+      mkPChip(D.spotGeom, "needs_fix", "Needs Fix (" + cSgFix + ")", v => { D.spotGeom = v; }, "Spot geometry flagged as tight or invalid"),
       mk("span", { className: "dt-sep" }),
-      mk("span", { className: "dt-lbl", textContent: "Alt" }),
-      mkPChip(D.altFilter, "all", "Any", v => { D.altFilter = v; }),
-      mkPChip(D.altFilter, "has_alt", "Has Alt (" + cHasAlt + ")", v => { D.altFilter = v; }),
-      mkPChip(D.altFilter, "no_alt", "No Alt (" + cNoAlt + ")", v => { D.altFilter = v; })
+      mk("span", { className: "dt-lbl", textContent: "Alt", title: "Whether this placement has an alternate ground spot (alt_spot)" }),
+      mkPChip(D.altFilter, "all", "Any", v => { D.altFilter = v; }, "Show placements with or without an alt_spot"),
+      mkPChip(D.altFilter, "has_alt", "Has Alt (" + cHasAlt + ")", v => { D.altFilter = v; }, "Show only placements with an alt_spot"),
+      mkPChip(D.altFilter, "no_alt", "No Alt (" + cNoAlt + ")", v => { D.altFilter = v; }, "Show only placements without an alt_spot")
     );
   }
 
@@ -1085,7 +1163,7 @@
     const unit = shown.length === 1 && rows.length === 1 ? pair[0] : pair[1];
     if (status) status.textContent = shown.length + (rows.length > shown.length ? " of " + rows.length : "") + " " + unit;
     const thead = mk("thead", {}, mk("tr", {}, ...spec.cols.map(c => {
-      const th = mk("th", { textContent: c.l + (D.sort === c.k ? (D.asc ? " ▲" : " ▼") : "") });
+      const th = mk("th", { textContent: c.l + (D.sort === c.k ? (D.asc ? " ▲" : " ▼") : ""), title: c.tip || "" });
       if (!c.nosort) {
         th.className = "sortable";
         th.setAttribute("tabindex", "0");
@@ -1101,8 +1179,11 @@
     for (const r of shown) {
       const isGate = D.sub === "gates";
       const isPlace = D.sub === "placements";
+      const isKind = D.sub === "kinds";
       const pKey = isPlace ? placementKey(r) : "";
-      const isSel = (isGate && !!D.selGate && r.id === D.selGate) || (isPlace && !!D.expandedPlacement && pKey === D.expandedPlacement);
+      const isSel = (isGate && !!D.selGate && r.id === D.selGate)
+        || (isPlace && !!D.expandedPlacement && pKey === D.expandedPlacement)
+        || (isKind && !!D.selectedKind && r.kind === D.selectedKind);
       const tr = mk("tr", {
         className: isSel ? "dt-row-sel" : "",
         style: "cursor:pointer;" + (isSel ? "background:rgba(197,139,255,0.22);outline:1px solid #c58bff;" : "")
@@ -1126,8 +1207,8 @@
           render();
           syncHash(false);
         });
-      } else if (D.sub === "kinds") {
-        if (D.selectedKind === r.kind) tr.style.background = "rgba(90, 150, 255, 0.14)";
+      } else if (isKind) {
+        tr.dataset.kind = r.kind || "";
         tr.addEventListener("click", ev => {
           if (ev.target && ev.target.closest && ev.target.closest("button,a,input,select")) return;
           D.selectedKind = D.selectedKind === r.kind ? null : r.kind;
@@ -1138,7 +1219,7 @@
       bodyRows.push(tr);
       if (isSel) {
         selTr = tr;
-        bodyRows.push(isGate ? gateDetailRow(r, spec.cols.length) : placementDetailRow(r, spec.cols.length));
+        bodyRows.push(isGate ? gateDetailRow(r, spec.cols.length) : (isPlace ? placementDetailRow(r, spec.cols.length) : kindInlineDetailRow(r, spec.cols.length)));
       }
     }
     const tbody = mk("tbody", {}, ...bodyRows);
@@ -1150,8 +1231,7 @@
           })
         )
       : null;
-    const detail = renderKindDetail(spec.base);
-    const nodes = [detail, mk("table", { className: "dt-grid" }, thead, tbody), moreBtn].filter(Boolean);
+    const nodes = [mk("table", { className: "dt-grid" }, thead, tbody), moreBtn].filter(Boolean);
     wrap.replaceChildren(...nodes);
     if (selTr && typeof selTr.scrollIntoView === "function") {
       try { selTr.scrollIntoView({ block: "nearest" }); } catch (_) {}
