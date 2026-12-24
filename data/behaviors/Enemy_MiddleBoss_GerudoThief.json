@@ -11,10 +11,10 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 35,
+        "chance": 32,
         "at": 10,
-        "hold": 30,
-        "hold_long": 54,
+        "hold": 28,
+        "hold_long": 58,
         "mode": "sway",
         "react_as": "QuickGuard",
         "react_frames": 36,
@@ -28,10 +28,10 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "CutVault",
-        "chance": 30,
+        "chance": 32,
         "steps": ["BasicAttack", "BackFlip"],
         "gap": 0,
-        "recovery": 42,
+        "recovery": 38,
         "recover_as": "Wait"
       }
     },
@@ -42,10 +42,10 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "RollSlash",
-        "chance": 30,
+        "chance": 42,
         "steps": ["Rolling", "BasicAttack:Side"],
-        "gap": 4,
-        "recovery": 45,
+        "gap": 2,
+        "recovery": 38,
         "recover_as": "Wait"
       }
     },
@@ -56,10 +56,10 @@
       "values": {
         "trigger": "JumpAttack",
         "variation": "CoilLeap",
-        "chance": 45,
+        "chance": 48,
         "steps": ["BackStep", "JumpAttack"],
-        "gap": 4,
-        "recovery": 48,
+        "gap": 3,
+        "recovery": 42,
         "recover_as": "Wait"
       }
     },
@@ -72,7 +72,7 @@
         "variation": "Feint",
         "chance": 45,
         "at": 12,
-        "hold": 42,
+        "hold": 44,
         "hold_long": 0,
         "mode": "slow",
         "slow_rate": 0.15
