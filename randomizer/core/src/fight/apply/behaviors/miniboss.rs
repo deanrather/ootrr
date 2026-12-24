@@ -258,6 +258,20 @@ fn splice_or(a: &mut Ainb, sym: usize, home: usize, seed: &str) -> Res<()> {
     relink_bool_inputs(a, sym, or_id, 0)
 }
 
+pub(super) fn own_brain(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize) -> Result<String, Fail> {
+    let actor: String = pk::actor_file(&n.base);
+    let ai_info: String = refd_opt(base_pack, &actor, &format!("Components/{AI_INFO_REF}"))
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no AIInfo", n.base)).at_change(at).at_card(def.id))?;
+    let root_ref: String = ref_str_opt(base_pack, &ai_info, "RootAIRef")
+        .ok_or_else(|| Refusal::new(Kind::Graph, format!("{} AIInfo has no RootAIRef", n.base)).at_change(at).at_card(def.id))?;
+    let file_part: &str = root_ref.rsplit('/').next().unwrap_or(&root_ref);
+    let root_stem: &str = file_part.strip_suffix(".ain").or_else(|| file_part.strip_suffix(".ainb")).unwrap_or(file_part);
+    let brain_old: String = format!("{AI_DIR}{root_stem}.ainb");
+    let brain_new: String = st.ensure_ainb(base_pack, n, &brain_old)?;
+    st.repoint_ainb(base_pack, n, &brain_old, &brain_new, &mut BS::new())?;
+    Ok(brain_old)
+}
+
 pub(super) fn apply_anubis_home_symmetry(
     def: &BehaviorCardDef,
     base_pack: &[Entry],
@@ -271,17 +285,7 @@ pub(super) fn apply_anubis_home_symmetry(
     let symmetry_plug: String = param_str(def, values, "symmetry_plug", at)?;
     let skip_warp: bool = param_bool(def, values, "skip_initial_warp", at)?;
 
-    let actor: String = pk::actor_file(&n.base);
-    let ai_info: String = refd_opt(base_pack, &actor, &format!("Components/{AI_INFO_REF}"))
-        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no AIInfo", n.base)).at_change(at).at_card(def.id))?;
-    let root_ref: String = ref_str_opt(base_pack, &ai_info, "RootAIRef")
-        .ok_or_else(|| Refusal::new(Kind::Graph, format!("{} AIInfo has no RootAIRef", n.base)).at_change(at).at_card(def.id))?;
-    let file_part: &str = root_ref.rsplit('/').next().unwrap_or(&root_ref);
-    let root_stem: &str = file_part.strip_suffix(".ain").or_else(|| file_part.strip_suffix(".ainb")).unwrap_or(file_part);
-    let brain_old: String = format!("{AI_DIR}{root_stem}.ainb");
-    let brain_new: String = st.ensure_ainb(base_pack, n, &brain_old)?;
-    st.repoint_ainb(base_pack, n, &brain_old, &brain_new, &mut BS::new())?;
-
+    let brain_old: String = own_brain(def, base_pack, n, st, at)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&brain_old).ok_or(E::Format("anubis_home_symmetry: brain missing"))?;
     if !find_ref_by_links(a, &home_link, &center_name).is_empty() {
         return Ok(());

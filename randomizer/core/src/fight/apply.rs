@@ -293,6 +293,7 @@ impl Names {
         let asc: Option<String> = find_opt(base_pack, &pk::land_asc_file(&r.base)).or_else(|| battle_asc(base_pack, sched.as_deref()?));
         let asc_new: Option<String> = asc.as_ref().map(|p| named(p, &r.base, &enemy));
         let fight: Option<String> = find_opt(base_pack, &format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.base))
+            .or_else(|| find_opt(base_pack, &format!("{AI_DIR}{}_{FIGHT}.root.ainb", r.base)))
             .or_else(|| battle_graph(base_pack, asc.as_deref()?));
         let fight_new: Option<String> = fight.as_ref().map(|p| named(p, &r.base, &enemy));
         let root: Option<String> = bsa
@@ -423,7 +424,12 @@ fn resolve_graph(es: &[Entry], n: &Names, g: &Graph) -> Result<String, Fail> {
             if es.iter().any(|e| e.name == exact) {
                 return Ok(exact);
             }
+            let exact_root: String = format!("{AI_DIR}{}_{name}.root.ainb", n.base);
+            if es.iter().any(|e| e.name == exact_root) {
+                return Ok(exact_root);
+            }
             find_ci(&format!("_{name}.actionseq.root.ainb"))
+                .or_else(|_| find_ci(&format!("_{name}.root.ainb")))
         }
         Graph::Action(name) => {
             if name == ACTION

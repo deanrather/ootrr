@@ -695,13 +695,12 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, l: &Layout) -> Res<(
     };
     crate::story_skip::stage_late(rf, late, work, OVER_FLOW, patch_game_over_flow)?;
     crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, patch_boot_flow)?;
-    let have = |p: &str| -> Option<Vec<u8>> { std::fs::read(p.split('/').fold(work.to_path_buf(), |a, s| a.join(s))).ok() };
-    late.push(crate::qol::edit_plain(rf, &have, RETRY_AINB, patch_retry_ainb)?);
-    late.push(crate::qol::edit_plain(rf, &have, MAIN_UPDATE_AINB, |raw: &[u8]| timed(patch_main_update_ainb(raw)?, each_minute))?);
-    late.push(crate::qol::edit_plain(rf, &have, PLUS_MENU_AINB, patch_menu_refresh_ainb)?);
-    late.push(crate::qol::edit_plain(rf, &have, MINUS_MENU_AINB, patch_menu_refresh_ainb)?);
+    crate::staging::edit_staged(rf, late, work, RETRY_AINB, false, patch_retry_ainb)?;
+    crate::staging::edit_staged(rf, late, work, MAIN_UPDATE_AINB, false, |raw: &[u8]| timed(patch_main_update_ainb(raw)?, each_minute))?;
+    crate::staging::edit_staged(rf, late, work, PLUS_MENU_AINB, false, patch_menu_refresh_ainb)?;
+    crate::staging::edit_staged(rf, late, work, MINUS_MENU_AINB, false, patch_menu_refresh_ainb)?;
     for path in HUD_AINBS {
-        late.push(crate::qol::edit_plain(rf, &have, path, |raw: &[u8]| timed(patch_hud_toggle_ainb(raw)?, when_shown))?);
+        crate::staging::edit_staged(rf, late, work, path, false, |raw: &[u8]| timed(patch_hud_toggle_ainb(raw)?, when_shown))?;
     }
     Ok(())
 }

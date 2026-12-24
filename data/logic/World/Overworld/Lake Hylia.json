@@ -19,7 +19,7 @@
                 is_child and can_get_night_gs and
                 (Boomerang or (logic_lab_wall_gs and (Sticks or Kokiri_Sword)))",
             "LH GS Crawl Spot": "is_child and can_child_attack",
-            "LH GS Tree": "can_use(Longshot) and can_get_night_gs",
+            "LH GS Tree": "is_adult and can_use(Longshot) and can_get_night_gs",
             "LH Poe Camp Pot 1": "is_child",
             "LH Poe Camp Pot 2": "is_child",
             "LH Poe Camp Pot 3": "is_child",

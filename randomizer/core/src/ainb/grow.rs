@@ -59,6 +59,14 @@ impl Ainb {
         self.set_prop_4(F32, i, name, v.to_le_bytes(), "ainb: the element has no such f32 property")
     }
 
+    pub fn pin_prop_f32(&mut self, i: usize, name: &str, v: f32) -> Res<()> {
+        let g: usize = self.find_prop(F32, i, name).ok_or(Error::Format("ainb: the element has no such f32 property"))?;
+        let e: &mut [u8] = self.props[F32].get_mut(g * PSZ[F32]..(g + 1) * PSZ[F32]).ok_or(Error::Format("ainb: property out of range"))?;
+        e[4..8].copy_from_slice(&[0; 4]);
+        e[8..12].copy_from_slice(&v.to_le_bytes());
+        Ok(())
+    }
+
     pub fn set_prop_str(&mut self, i: usize, name: &str, v: &str) -> Res<()> {
         let off: u32 = self.pool.add(v);
         self.set_prop_4(STR, i, name, off.to_le_bytes(), "ainb: the element has no such str property")
@@ -171,6 +179,10 @@ impl Ainb {
     pub fn force_str_const(&mut self, i: usize, name: &str, v: &str) -> Res<bool> {
         let off: u32 = self.pool.add(v);
         self.force_val_flag(i, STR, name, off.to_le_bytes(), super::build::CONST)
+    }
+
+    pub fn force_s32_key(&mut self, i: usize, name: &str, key: u32) -> Res<bool> {
+        self.force_val_flag(i, S32, name, [0; 4], LINKED | key)
     }
 
     pub fn link_bool(&mut self, i: usize, name: &str, src: i16, out: i16) -> Res<()> {
