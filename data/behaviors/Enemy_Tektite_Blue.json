@@ -21,7 +21,7 @@
       "values": {
         "command": "PreparatoryOperation01",
         "variation": "Feint",
-        "chance": 40,
+        "chance": 44,
         "at": 18,
         "hold": 28,
         "hold_long": 52,
@@ -36,10 +36,10 @@
       "values": {
         "trigger": "Walk",
         "variation": "Double",
-        "chance": 40,
+        "chance": 35,
         "steps": ["Walk", "Walk"],
         "gap": 6,
-        "recovery": 42,
+        "recovery": 45,
         "recover_as": "Wait"
       }
     },
@@ -50,10 +50,10 @@
       "values": {
         "trigger": "Walk",
         "variation": "HighLeap",
-        "chance": 40,
+        "chance": 46,
         "steps": ["Walk", "Run"],
         "gap": 6,
-        "recovery": 45,
+        "recovery": 48,
         "recover_as": "Wait"
       }
     },
@@ -67,7 +67,7 @@
         "chance": 40,
         "steps": ["Run", "Run"],
         "gap": 6,
-        "recovery": 36,
+        "recovery": 42,
         "recover_as": "Wait"
       }
     }
