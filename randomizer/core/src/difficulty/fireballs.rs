@@ -1,7 +1,11 @@
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
+use super::enemy_presence::{presence as pr, KEY as PK};
+use super::spawner_presence::soul_of as so;
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
+use crate::enemy_rando::data as ed;
+use crate::enemy_souls::Mode as SM;
 use crate::difficulty::gates::{id_for, AND_NODE, AREA, AREA_NODE, BOOL, CREATE, DELETE, GRAPH as SOURCE, HIT_NODE, INT, NAME, POINTER, RESPAWN, SHARED, STR};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -294,8 +298,11 @@ fn next(raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> u64 {
     }
 }
 
-pub fn place(y: &mut Byml, raws: &[&[u8]], s: &Spot, map: &str) -> Res<usize> {
+pub fn place(y: &mut Byml, raws: &[&[u8]], s: &Spot, map: &str, souls: SM) -> Res<usize> {
     let p: Plan = s.plan();
+    let kind: Option<&str> = ed::data()?.kind(SLUG).and_then(|k| k.soul.as_deref());
+    let soul: Option<String> = so(souls, kind, &s.file(map, "Static")).filter(|_| souls.on());
+    let slug_at: Option<[f32; 3]> = s.slug.filter(|_| !souls.on() || soul.is_some());
     let seed: String = format!("{SEED} {map} {}", s.name);
     let mut taken: Vec<u64> = Vec::new();
     for a in y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[]) {
@@ -321,9 +328,13 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], s: &Spot, map: &str) -> Res<usize> {
         acts.push(n);
     }
     acts.push(b);
-    if let Some(at) = s.slug {
+    if let Some(at) = slug_at {
         let slug: u64 = next(raws, &mut taken, &format!("{seed} slug"));
-        acts.push(actor(SLUG, slug, at, [0.0; 3]));
+        let mut n: Node = actor(SLUG, slug, at, [0.0; 3]);
+        if let Some(f) = &soul {
+            n.set(PK, pr(f));
+        }
+        acts.push(n);
     }
     let mut all: Vec<u64> = anchors.clone();
     all.push(manager);
@@ -341,7 +352,7 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], s: &Spot, map: &str) -> Res<usize> {
     let gs: &mut Vec<Node> = list(y, "AiGroups")?;
     let i: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > group)).unwrap_or(gs.len());
     gs.insert(i, g);
-    Ok(s.added())
+    Ok(s.added() - usize::from(s.slug.is_some() && slug_at.is_none()))
 }
 
 fn source(rf: &Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
@@ -351,7 +362,7 @@ fn source(rf: &Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
     }
 }
 
-fn one(rf: &mut Romfs, have: Have, path: &str, spots: &[(&Spot, &str)]) -> Res<Out> {
+fn one(rf: &mut Romfs, have: Have, path: &str, spots: &[(&Spot, &str)], souls: SM) -> Res<Out> {
     let z: Vec<u8> = source(rf, have, path)?;
     let dict: u32 = dict_id(&z).unwrap_or(BANC_DICT);
     let raw: Vec<u8> = rf.zs.decompress(&z)?;
@@ -359,13 +370,13 @@ fn one(rf: &mut Romfs, have: Have, path: &str, spots: &[(&Spot, &str)]) -> Res<O
     let land: Vec<u8> = rf.zs.decompress(&source(rf, have, &dynamic)?)?;
     let mut y: Byml = Byml::parse(&raw)?;
     for (s, map) in spots {
-        place(&mut y, &[&raw, &land], s, map)?;
+        place(&mut y, &[&raw, &land], s, map, souls)?;
     }
     let bytes: Vec<u8> = y.write()?;
     Ok(Out { path: path.to_string(), old: raw.len(), new: bytes.len(), z: zs::compress_raw(&bytes, Some(dict))? })
 }
 
-pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Romfs, have: Have, souls: SM) -> Res<Vec<Out>> {
     let was: Vec<u8> = source(rf, have, SOURCE)?;
     let mut outs: Vec<Out> = Vec::new();
     for s in SPOTS.iter() {
@@ -385,7 +396,7 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
                 }
             }
         }
-        outs.push(one(rf, have, &f, &here)?);
+        outs.push(one(rf, have, &f, &here, souls)?);
     }
     Ok(outs)
 }
@@ -494,7 +505,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let all: Vec<Out> = stage(&mut rf, &none).unwrap();
+        let all: Vec<Out> = stage(&mut rf, &none, SM::Off).unwrap();
         let mut ids: Vec<String> = Vec::new();
         for s in SPOTS.iter() {
             let p: Plan = s.plan();
@@ -585,7 +596,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let all: Vec<Out> = stage(&mut rf, &none).unwrap();
+        let all: Vec<Out> = stage(&mut rf, &none, SM::Off).unwrap();
         let (graphs, maps): (Vec<Out>, Vec<Out>) = all.into_iter().partition(|o| o.path.ends_with(".ainb"));
         assert_eq!(graphs.len(), SPOTS.len() + TRAIL.len());
         assert_eq!(maps.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), files());
@@ -687,7 +698,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let on: Vec<Out> = stage(&mut rf, &none).unwrap();
+        let on: Vec<Out> = stage(&mut rf, &none, SM::Off).unwrap();
         for age in ["Child", "Adult"] {
             let y: Byml = rf.read_byml(&format!("Banc/DeathMountainTrail/DeathMountainTrail_{age}_Static.bcett.byml.zs")).unwrap();
             let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
@@ -728,6 +739,62 @@ mod tests {
         assert!(off.iter().all(|o| !o.path.contains("DeathMountainTrail")));
         let again: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts { fireballs: true, ..crate::difficulty::Opts::default() }, &none, "seed").unwrap();
         assert_eq!(again.iter().filter(|o| o.path.contains("DeathMountainTrail")).count(), TRAIL.len());
+    }
+
+    fn slugs(rf: &mut Romfs, souls: SM) -> Vec<(String, Option<Node>)> {
+        let mut out: Vec<(String, Option<Node>)> = Vec::new();
+        for o in stage(rf, &none, souls).unwrap().into_iter().filter(|o| !o.path.ends_with(".ainb")) {
+            let was: Vec<u64> = rf.read_byml(&o.path).unwrap().root.get("Actors").unwrap().as_arr().unwrap().iter().filter_map(hash_of).collect();
+            let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            for a in now.root.get("Actors").unwrap().as_arr().unwrap().iter().filter(|a| text(a, "Gyaml") == SLUG && hash_of(a).is_some_and(|h| !was.contains(&h))) {
+                out.push((o.path.clone(), a.get(PK).cloned()));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_every_storm_slug_waits_for_its_soul() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let want: usize = SPOTS.iter().filter(|s| s.slug.is_some()).map(|s| s.maps.len()).sum();
+        let off: Vec<(String, Option<Node>)> = slugs(&mut rf, SM::Off);
+        assert_eq!(off.len(), want);
+        assert!(off.iter().all(|(_, p)| p.is_none()), "souls off: {off:?}");
+        let en: Vec<(String, Option<Node>)> = slugs(&mut rf, SM::Enemies);
+        assert_eq!(en.len(), want);
+        for (f, p) in &en {
+            assert_eq!(p.as_ref(), Some(&pr("Ootrr_EnemySoul_Torch_Slug")), "{f}");
+        }
+        let rg: Vec<(String, Option<Node>)> = slugs(&mut rf, SM::Regional);
+        assert_eq!(rg.len(), want);
+        for (f, p) in &rg {
+            let b: &crate::boss_souls::Boss = crate::enemy_souls::souls::region_for_map(f.strip_prefix("Banc/").unwrap()).unwrap();
+            assert_eq!(p.as_ref(), Some(&pr(b.flag)), "{f}");
+        }
+        println!("STORM SLUGS {want}: none with souls off, each with its soul by enemy and by region");
+    }
+
+    #[test]
+    fn feat_by_region_a_storm_in_a_map_with_no_region_soul_brings_no_slug() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let s: Spot = Spot { dir: "Nowhere", ..SPOTS[0] };
+        let raw: Vec<u8> = rf.read_zs(&SPOTS[0].file(SPOTS[0].maps[1], "Static")).unwrap();
+        let count = |souls: SM| -> (usize, usize) {
+            let mut y: Byml = Byml::parse(&raw).unwrap();
+            let before: usize = y.root.get("Actors").unwrap().as_arr().unwrap().len();
+            let n: usize = place(&mut y, &[&raw], &s, "Nowhere", souls).unwrap();
+            (y.root.get("Actors").unwrap().as_arr().unwrap().len() - before, n)
+        };
+        assert_eq!(count(SM::Enemies), (s.added(), s.added()));
+        assert_eq!(count(SM::Regional), (s.added() - 1, s.added() - 1));
     }
 
     #[test]

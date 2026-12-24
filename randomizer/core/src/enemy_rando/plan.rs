@@ -98,8 +98,8 @@ pub fn fits_of_with<'a>(d: &'a Data, minibosses_anywhere: bool, souls: Option<&[
 
 fn space_fits(k: &Kind, p: &Placement, sizes: Option<&SizeTable>) -> bool {
     match sizes {
-        None => ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok(),
-        Some(t) => sp::any_fits(k, p.spot.as_ref(), t),
+        None => ed::resolve_spot(k, p, 1.0).is_some(),
+        Some(t) => sp::any_fits_on(k, p, t),
     }
 }
 

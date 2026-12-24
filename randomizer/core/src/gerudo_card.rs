@@ -135,6 +135,14 @@ pub fn multi_node(a: &mut Ainb, name: &str, seed: &str, srcs: &[(usize, u16)]) -
     Ok(id)
 }
 
+#[cfg(test)]
+pub fn multi_of(a: &Ainb, i: usize) -> Vec<(u16, u16)> {
+    let g: usize = a.find_in(i, BOOL, MULTI).unwrap();
+    let x: crate::ainb::Input = a.input(BOOL, g).unwrap();
+    let start: usize = (-100 - i32::from(x.src)) as usize;
+    (start..start + x.plug as usize).map(|j| crate::door_open::multi_entry(a, j).unwrap()).collect()
+}
+
 pub fn card_node(a: &mut Ainb, seed: &str) -> Res<usize> {
     bool_node(a, CARD, seed)
 }
@@ -307,13 +315,6 @@ mod tests {
     fn src_of(a: &Ainb, g: usize) -> (i16, i16) {
         let x = a.input(BOOL, g).unwrap();
         (x.src, x.plug)
-    }
-
-    fn multi_of(a: &Ainb, i: usize) -> Vec<(u16, u16)> {
-        let g: usize = a.find_in(i, BOOL, MULTI).unwrap();
-        let x = a.input(BOOL, g).unwrap();
-        let start: usize = (-100 - i32::from(x.src)) as usize;
-        (start..start + x.plug as usize).map(|j| crate::door_open::multi_entry(a, j).unwrap()).collect()
     }
 
     #[test]

@@ -262,6 +262,45 @@ pub fn is_nothing(f: &Flow, i: usize) -> bool {
     *next == NONE && a.is_some_and(|a| a.name == "Npc_Navi" && a.actions.get(*act as usize).is_some_and(|x| x == "EventDoNothing"))
 }
 
+const WARP_SAFETY: [(&str, &str); 2] = [
+    ("Dm_SY_Ocarina", "EventReserveBancChange"),
+    ("WarpEvent", "EventReserveBancChangeForFaroreWind"),
+];
+const LEAVE_SAFETY: &str = "EventTriggerLeaveGameSafetySection";
+
+fn patch_warp_safety(b: &mut Bf, flow: &str, act: &str) -> Res<usize> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == flow).ok_or(Error::Format("warp safety: flow is missing"))?;
+    let is_act = |f: &Flow, i: usize, target: &str| -> bool {
+        matches!(&f.events[i].kind, Kind::Action { actor, act: a, .. }
+            if f.actors.get(*actor as usize).is_some_and(|ac| ac.name == SYSTEM && ac.actions.get(*a as usize).is_some_and(|x| x == target)))
+    };
+    let at: Vec<usize> = (0..f.events.len()).filter(|&i| is_act(f, i, act)).collect();
+    if at.is_empty() {
+        return Err(Error::Format("warp safety: no warp action found"));
+    }
+    if at.iter().any(|&t| {
+        let Ok(ti) = idx(t) else { return false };
+        (0..f.events.len()).any(|i| is_act(f, i, LEAVE_SAFETY) && matches!(&f.events[i].kind, Kind::Action { next, .. } if *next == ti))
+    }) {
+        return Err(Error::Format("warp safety: already patched"));
+    }
+    let leave: (u16, u16) = slot(f, SYSTEM, LEAVE_SAFETY)?;
+    for &i in &at {
+        crate::debug_names::before(f, i, Kind::Action { next: idx(i)?, actor: leave.0, act: leave.1, params: None })?;
+    }
+    Ok(at.len())
+}
+
+pub(crate) fn stage_warp_safety(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -> Res<()> {
+    for (flow, act) in WARP_SAFETY {
+        crate::story_skip::stage_late(rf, late, work, flow, |b: &mut Bf| {
+            patch_warp_safety(b, flow, act)?;
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
 pub fn patch_flow(b: &mut Bf, mode: Mode) -> Res<usize> {
     patch_flow_to(b, mode, &Homes::default())
 }
@@ -710,6 +749,47 @@ mod tests {
         assert!(patch_flow(&mut b, Mode::Off).is_err());
         patch_flow(&mut b, Mode::Dungeons).unwrap();
         assert!(patch_flow(&mut b, Mode::Dungeons).is_err());
+    }
+
+    #[test]
+    fn bug_warp_songs_and_farores_wind_leave_safety_section() {
+        let r: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !r.join("Pack").join("ZsDic.pack.zs").is_file() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        for (flow, act) in WARP_SAFETY {
+            let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{flow}.bfevfl.zs")).unwrap()).unwrap();
+            let n: usize = patch_warp_safety(&mut b, flow, act).unwrap();
+            assert!(n >= 2, "{flow}: expected >=2 warp sites, got {n}");
+            assert!(patch_warp_safety(&mut b, flow, act).is_err(), "{flow}: second patch must be refused");
+            let out: Vec<u8> = b.write().unwrap();
+            let back: Bf = Bf::parse(&out).unwrap();
+            let f: &Flow = back.flows.iter().find(|f| f.name == flow).unwrap();
+            let act_of = |i: u16| -> Option<(&str, &str)> {
+                match &f.events.get(usize::from(i))?.kind {
+                    Kind::Action { actor, act: a, .. } => {
+                        let ac: &Actor = f.actors.get(usize::from(*actor))?;
+                        Some((ac.name.as_str(), ac.actions.get(usize::from(*a))?.as_str()))
+                    }
+                    _ => None,
+                }
+            };
+            let warps: Vec<u16> = (0..f.events.len()).filter_map(|i| idx(i).ok()).filter(|&i| act_of(i) == Some((SYSTEM, act))).collect();
+            assert_eq!(warps.len(), n, "{flow}");
+            for w in warps {
+                let preds: Vec<u16> = (0..f.events.len())
+                    .filter_map(|i| idx(i).ok())
+                    .filter(|&i| matches!(&f.events[usize::from(i)].kind, Kind::Action { next, .. } if *next == w))
+                    .collect();
+                assert!(!preds.is_empty(), "{flow}: warp {w} has no predecessor");
+                assert!(preds.iter().all(|&p| act_of(p) == Some((SYSTEM, "EventTriggerLeaveGameSafetySection"))), "{flow}: warp {w} predecessor is not leave");
+            }
+        }
+        let mut ocarina: Bf = Bf::parse(&rf.read_zs("Event/EventFlow/Dm_SY_Ocarina.bfevfl.zs").unwrap()).unwrap();
+        patch_warp_safety(&mut ocarina, "Dm_SY_Ocarina", "EventReserveBancChange").unwrap();
+        crate::sot_swap::patch_flow(&mut ocarina, &[], "OOTRR_Test").unwrap();
+        assert!(patch_warp_safety(&mut ocarina, "Dm_SY_Ocarina", "EventReserveBancChange").is_err());
     }
 
     #[test]

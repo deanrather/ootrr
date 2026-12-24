@@ -37,6 +37,7 @@ pub enum Kind {
     Compass,
     Soul,
     Tcg,
+    Silver,
 }
 
 impl Kind {
@@ -50,6 +51,7 @@ impl Kind {
             "Compass" => Some(Kind::Compass),
             crate::boss_souls::KIND | crate::enemy_souls::KIND => Some(Kind::Soul),
             crate::slice::tcg_keys::KEY_KIND | crate::slice::tcg_keys::RING_KIND => Some(Kind::Tcg),
+            crate::slice::silver::KIND => Some(Kind::Silver),
             _ => None,
         }
     }
@@ -62,6 +64,7 @@ impl Kind {
             Kind::Compass => "Compass",
             Kind::Soul => "Soul",
             Kind::Tcg => "TCGKey",
+            Kind::Silver => crate::slice::silver::KIND,
         }
     }
 
@@ -70,7 +73,7 @@ impl Kind {
             Kind::Small | Kind::Tcg => "Item_Dungeon_SmallKey",
             Kind::Boss => "Item_Dungeon_BossKey",
             Kind::Map => "Item_Dungeon_Map",
-            Kind::Compass | Kind::Soul => "Item_Dungeon_Compass",
+            Kind::Compass | Kind::Soul | Kind::Silver => "Item_Dungeon_Compass",
         }
     }
 
@@ -85,6 +88,7 @@ impl Kind {
         match self {
             Kind::Map => Some(Kind::Map.vanilla()),
             Kind::Soul => Some(crate::soul_model::TOKEN),
+            Kind::Silver => Some(crate::slice::silver::TOKEN),
             _ => None,
         }
     }
@@ -120,6 +124,7 @@ pub fn of_item(i: &Item) -> Option<Pack> {
     let dungeon: &'static str = match kind {
         Kind::Soul => crate::boss_souls::of_item(&i.name)?.tag,
         Kind::Tcg => crate::slice::tcg_keys::PACK_TAG,
+        Kind::Silver => crate::slice::silver::room_of_item(&i.name)?.tag,
         _ => i.dungeon.as_deref().and_then(struct_of)?,
     };
     Some(Pack { kind, dungeon })
@@ -132,6 +137,9 @@ pub fn by_name(name: &str) -> Option<Pack> {
     }
     if rest.strip_prefix(Kind::Tcg.tag()).and_then(|r| r.strip_prefix('_')) == Some(crate::slice::tcg_keys::PACK_TAG) {
         return Some(Pack { kind: Kind::Tcg, dungeon: crate::slice::tcg_keys::PACK_TAG });
+    }
+    if let Some(t) = rest.strip_prefix(Kind::Silver.tag()).and_then(|r| r.strip_prefix('_')) {
+        return crate::slice::silver::room(t).map(|r| Pack { kind: Kind::Silver, dungeon: r.tag });
     }
     Kind::ALL.iter().find_map(|k| {
         let d: &str = rest.strip_prefix(k.tag())?.strip_prefix('_')?;
@@ -213,6 +221,7 @@ pub fn credit(f: &mut Flow, p: Pack, end: u16) -> Res<u16> {
             push(f, Ev::Action { next: total, actor: a, act: add, params: Some(crate::dungeon_credit::add_keys(d, "SmallKeyNum")) })
         }
         Kind::Tcg => crate::slice::tcg_keys::doors(f, end),
+        Kind::Silver => crate::slice::silver::count_of(f, d, end),
         Kind::Soul => {
             let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(d).ok_or_else(|| E::Msg(format!("dungeon packs: {d} is not a boss soul")))?;
             push(f, Ev::Action { next: end, actor: a, act: set, params: Some(set_bool(b.flag.to_string())) })
@@ -385,6 +394,14 @@ fn tcg_text(m: &mut Msbt, own: &str, english: bool) -> Res<()> {
     Ok(())
 }
 
+fn silver_text(m: &mut Msbt, own: &str, tag: &str) -> Res<()> {
+    let r: &crate::slice::silver::Room = crate::slice::silver::room(tag).ok_or_else(|| E::Msg(format!("dungeon packs: {tag} is not a silver rupee room")))?;
+    m.put_markup(&format!("{own}_Name"), crate::slice::silver_box::ITEM_NAME)?;
+    m.put_markup(&format!("{own}_GetMessage"), r.text)?;
+    m.put_markup(&crate::shelf::text::caption(own), &r.text.replacen("You found a", "A", 1))?;
+    Ok(())
+}
+
 pub fn shop_text(text: &str) -> String {
     text.replacen("You found the soul of", "The soul of", 1).replacen(" can now be ", " can be ", 1)
 }
@@ -395,6 +412,8 @@ pub fn put_texts(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: bool,
         soul_text(m, &p, own, english, door)?;
     } else if p.kind == Kind::Tcg {
         tcg_text(m, own, english)?;
+    } else if p.kind == Kind::Silver {
+        silver_text(m, own, p.dungeon)?;
     } else {
         let plain: Vec<Tok> = text_of(m, &format!("{v}_Name"))?;
         let item: Vec<Tok> = if p.kind == Kind::Small { crate::dungeon_text::ring_item(&plain, crate::key_rings::amount(p.dungeon), english)? } else { plain };
