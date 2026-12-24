@@ -193,10 +193,21 @@ pub fn from_fireballs() -> Vec<Entry> {
         return out;
     };
     for h in &data.hazards {
-        let ootrr_core::difficulty::hazard_data::HazardKind::FireballStorm { anchors, slug, .. } = &h.kind else {
+        let ootrr_core::difficulty::hazard_data::HazardKind::FireballStorm { area, radius, anchors, slug, .. } = &h.kind else {
             continue;
         };
         for map in &h.maps {
+            if anchors.is_empty() && radius.is_some() {
+                out.push(Entry {
+                    id: format!("fireball/{}/center", h.id),
+                    source: "fireball_anchor",
+                    map: map.clone(),
+                    pos: [f64::from(area[0]), f64::from(area[1]), f64::from(area[2])],
+                    kind: fireballs::ANCHOR.to_string(),
+                    floor: false,
+                    height: 0.0,
+                });
+            }
             for (i, a) in anchors.iter().enumerate() {
                 out.push(Entry {
                     id: format!("fireball/{}/anchor/{i}", h.id),
