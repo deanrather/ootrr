@@ -30,6 +30,8 @@ pub const SURFACE: [&str; 3] = [OUT_TOP, OUT_GO, "HidingHole_HoseMovePos"];
 pub const LEAF: &str = "Obj_Plant_MagicBeanLeaf_A_02";
 pub const ENTRY_EVENT: &str = "HidingHole_Entry_01";
 const EXIT_PREFIX: &str = "HidingHole_Exit_0";
+const EXITS: [&str; 2] = ["HidingHole_Exit_01", "HidingHole_Exit_02"];
+const SETTLE: i32 = 60;
 const WARP: &str = "EventPlayerWarpToStarterLinkAnchor";
 pub const FLOW: &str = "GimmickFlow_Common";
 pub const GUARD: &str = "WellAreaEvent_M1194";
@@ -965,10 +967,48 @@ fn divert(f: &mut Flow, k: &Slots, entry: &str, anchor: &str, list: &[&Trip]) ->
     Ok(())
 }
 
+fn act_of(f: &Flow, i: u16) -> Option<&str> {
+    match &f.events.get(usize::from(i))?.kind {
+        Kind::Action { actor, act, .. } => f.actors.get(usize::from(*actor))?.actions.get(usize::from(*act)).map(String::as_str),
+        _ => None,
+    }
+}
+
+fn swap_act(f: &mut Flow, from: u16, name: &str, slot: (u16, u16), params: &Cont) -> Res<()> {
+    let hits: Vec<u16> = walk(f, from).into_iter().filter(|i| act_of(f, *i) == Some(name)).collect();
+    let [i] = hits.as_slice() else {
+        return Err(E::Msg(format!("grotto shuffle: a grotto exit has {} {name} steps", hits.len())));
+    };
+    if let Kind::Action { actor, act, params: p, .. } = &mut f.events[usize::from(*i)].kind {
+        (*actor, *act) = slot;
+        *p = Some(params.clone());
+    }
+    Ok(())
+}
+
+pub fn patch_exits(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = flow_mut(b)?;
+    let stand: (u16, u16) = slot(f, "Player_Event", "EventPlayerWait")?;
+    let ground: (u16, u16) = slot(f, "GameSystemActor", "EventPlayerWaitOnGround")?;
+    let still: Cont = cont(vec![("IsWaitEnd", Val::Bool(1))]);
+    let settle: Cont = cont(vec![("IsWaitEnd", Val::Bool(1)), ("TimeOutFrame", Val::Int(SETTLE))]);
+    for entry in EXITS {
+        let warp: u16 = warp_of(f, entry, OUT_TOP)?;
+        swap_act(f, warp, "EventPlayerStopInAir", stand, &still)?;
+        swap_act(f, warp, "EventPlayerJumpOut", ground, &settle)?;
+        if let Kind::Action { params: Some(c), .. } = &mut f.events[usize::from(warp)].kind {
+            for (_, v) in c.items.iter_mut().filter(|(k, _)| k == "InstanceName") {
+                *v = Val::Str(OUT_GO.to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn patch_flow(b: &mut Bf, trips: &[Trip]) -> Res<()> {
     patch_entry(b)?;
     if trips.is_empty() {
-        return Ok(());
+        return patch_exits(b);
     }
     let f: &mut Flow = flow_mut(b)?;
     let k: Slots = slots(f)?;
@@ -979,7 +1019,7 @@ pub fn patch_flow(b: &mut Bf, trips: &[Trip]) -> Res<()> {
         divert(f, &k, ev, anchor, &list)?;
         identify(f, &k, ev, &list)?;
     }
-    Ok(())
+    patch_exits(b)
 }
 
 pub fn patch_flags(raw: &[u8]) -> Res<Vec<u8>> {
@@ -1015,4 +1055,63 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, p: &Pa
     let list: Vec<Trip> = trips(&all, p)?;
     crate::story_skip::stage_late(rf, late, work, FLOW, |b| patch_flow(b, &list))?;
     crate::story_skip::stage_late_file(rf, late, work, crate::chest_slot::LIST, patch_flags)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flow() -> Option<(Romfs, Bf)> {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return None;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{FLOW}.bfevfl.zs")).unwrap()).unwrap();
+        Some((rf, b))
+    }
+
+    fn acts(f: &Flow, from: u16) -> Vec<String> {
+        walk(f, from).into_iter().filter_map(|i| act_of(f, i).map(str::to_string)).collect()
+    }
+
+    fn lands_on_the_ground(b: &Bf) {
+        let f: &Flow = b.flows.iter().find(|f| f.name == FLOW).unwrap();
+        for entry in EXITS {
+            assert!(warp_of(f, entry, OUT_TOP).is_err(), "{entry} still warps over the hole");
+            let a: Vec<String> = acts(f, warp_of(f, entry, OUT_GO).unwrap());
+            assert!(!a.iter().any(|x| x == "EventPlayerJumpOut" || x == "EventPlayerStopInAir"), "{entry}: {a:?}");
+            assert!(a.iter().any(|x| x == "EventPlayerWaitOnGround"), "{entry}: {a:?}");
+            assert!(a.iter().any(|x| x == "EventEventFadeIn"), "{entry}: {a:?}");
+            assert!(a.iter().any(|x| x == "EventTriggerRequestAutoSave"), "{entry}: {a:?}");
+        }
+    }
+
+    #[test]
+    fn every_way_out_of_a_grotto_puts_link_on_the_ground_beside_the_hole() {
+        let Some((mut rf, raw)) = flow() else { return };
+        let mut b: Bf = raw.clone();
+        patch_flow(&mut b, &[]).unwrap();
+        lands_on_the_ground(&b);
+        let all: Vec<Site> = sites(&mut rf).unwrap();
+        let p: Pairing = Pairing { to: (0..GROTTOS.len()).map(|i| if i < 30 { (i + 1) % 30 } else { i }).collect() };
+        let list: Vec<Trip> = trips(&all, &p).unwrap();
+        assert!(!list.is_empty());
+        let mut c: Bf = raw.clone();
+        patch_flow(&mut c, &list).unwrap();
+        lands_on_the_ground(&c);
+        let out: Vec<u8> = c.write_checked().unwrap();
+        assert_eq!(Bf::parse(&out).unwrap(), c);
+    }
+
+    #[test]
+    fn the_landing_beside_every_hole_is_clear_of_it() {
+        let Some((mut rf, _)) = flow() else { return };
+        for s in sites(&mut rf).unwrap() {
+            let at: [f32; 2] = GROTTOS[s.grotto].at;
+            let d: f32 = ((s.surface.pos[0] - at[0]).powi(2) + (s.surface.pos[2] - at[1]).powi(2)).sqrt();
+            assert!((1.7..2.3).contains(&d), "{} in {}: {d}", GROTTOS[s.grotto].name, s.variant);
+        }
+    }
 }

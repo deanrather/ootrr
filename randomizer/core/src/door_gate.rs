@@ -891,18 +891,26 @@ mod tests {
     #[test]
     fn an_adult_classic_door_with_the_stones_anywhere_stages_the_same_door_files_as_a_child() {
         let Some(mut rf) = real() else { return };
+        for song in [true, false] {
+            same_door_for_both_ages(&mut rf, song);
+        }
+    }
+
+    fn same_door_for_both_ages(rf: &mut Romfs, song: bool) {
         let mut plans: Vec<Opts> = Vec::new();
         for age in ["adult", "child"] {
             let mut s: Settings = Settings::default();
             s.set(crate::start_age::SETTING, Value::s(age)).unwrap();
             s.set(SETTING, Value::s(STONES)).unwrap();
+            s.set(SONG, Value::Bool(song)).unwrap();
             s.set(crate::slice::support::DUNGEON_REWARDS, Value::s("anywhere")).unwrap();
             let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap_or_else(|e| panic!("{age}: {e}"));
             plans.push(p.door);
         }
-        let adult: Vec<(String, Vec<u8>, usize, usize)> = door_files(&mut rf, &plans[0]);
-        let child: Vec<(String, Vec<u8>, usize, usize)> = door_files(&mut rf, &plans[1]);
+        let adult: Vec<(String, Vec<u8>, usize, usize)> = door_files(rf, &plans[0]);
+        let child: Vec<(String, Vec<u8>, usize, usize)> = door_files(rf, &plans[1]);
         assert!(!child.is_empty());
+        assert!(plans.iter().all(|p| p.song == song), "{plans:?}");
         let a: Vec<&String> = adult.iter().map(|x| &x.0).collect();
         let c: Vec<&String> = child.iter().map(|x| &x.0).collect();
         assert_eq!(a, c, "{:?} {:?}", plans[0], plans[1]);
