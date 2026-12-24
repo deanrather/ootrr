@@ -184,6 +184,7 @@ impl Ainb {
     pub fn force_s32_key(&mut self, i: usize, name: &str, key: u32) -> Res<bool> {
         self.force_val_flag(i, S32, name, [0; 4], LINKED | key)
     }
+
     pub fn link_bool(&mut self, i: usize, name: &str, src: i16, out: i16) -> Res<()> {
         let g: usize = self.find_in(i, BOOL, name).ok_or(Error::Format("ainb: the element has no such input"))?;
         let x: super::Input = self.input(BOOL, g).ok_or(Error::Format("ainb: input out of range"))?;
