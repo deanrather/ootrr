@@ -42,6 +42,7 @@ pub const PAID: &[&str] = &[
     "Graveyard Dampe Gravedigging Tour", "ZD Diving Minigame", "LLR Talons Chickens", "GF HBA 1000 Points", "GF HBA 1500 Points",
     "Mask of Truth Access", "Market Mask Shop Item 5", "Market Mask Shop Item 7", "Market Mask Shop Item 8", "Epona", "Links Cow",
 ];
+const PAID_EXITS: &[(&str, &str)] = &[("Gerudo Fortress", "Gerudo Training Ground Lobby")];
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> bool {
     crate::slice::support::toggle(s, SETTING, bad)
@@ -87,12 +88,13 @@ fn gate_rules(j: &mut Json, skip: &[&str]) {
     match j {
         Json::Arr(v) => v.iter_mut().for_each(|x| gate_rules(x, skip)),
         Json::Obj(fields) => {
+            let reg: Option<String> = fields.iter().find_map(|(k, v)| (k == "region_name").then(|| v.as_str()).flatten().map(str::to_string));
             for (k, v) in fields.iter_mut() {
                 if !matches!(k.as_str(), "locations" | "exits" | "events") {
                     gate_rules(v, skip);
                     continue;
                 }
-                let paid: bool = k != "exits";
+                let exit: bool = k == "exits";
                 let Json::Obj(rules) = v else {
                     continue;
                 };
@@ -104,7 +106,12 @@ fn gate_rules(j: &mut Json, skip: &[&str]) {
                         *t = shift(t);
                     }
                     let base: &str = name.split(crate::slice::data::SEP).next().unwrap_or(name);
-                    if paid && PAID.contains(&base) && !skip.contains(&base) {
+                    let need: bool = if exit {
+                        reg.as_deref().is_some_and(|r| PAID_EXITS.contains(&(r, base)))
+                    } else {
+                        PAID.contains(&base) && !skip.contains(&base)
+                    };
+                    if need {
                         *t = format!("({t}) and {WALLET}");
                     }
                 }
@@ -802,6 +809,42 @@ mod tests {
         assert!(shut.is_empty(), "priced shelves shut with three wallets: {shut:?}");
         let open: usize = PAID.iter().filter(|n| spots(&w, n).iter().any(|i| s3.loc_access(*i))).count();
         assert!(open * 2 > PAID.len(), "only {open} of {} paid names open with three wallets", PAID.len());
+    }
+
+    #[test]
+    fn bug_gerudo_training_ground_entrance_needs_a_wallet_with_child_wallet_shuffled() {
+        let d: Data = load(&on()).unwrap();
+        let s: Spec = spec(&d, &over_on(true)).unwrap();
+        let exit_rule = |region: &str, exit: &str| -> String {
+            s.regions
+                .iter()
+                .flat_map(|f| match f {
+                    Json::Arr(rs) => rs.as_slice(),
+                    _ => &[],
+                })
+                .find(|r| r.get("region_name").and_then(Json::as_str) == Some(region))
+                .and_then(|r| r.get("exits"))
+                .and_then(|e| e.get(exit))
+                .and_then(Json::as_str)
+                .unwrap_or_else(|| panic!("no exit {region} -> {exit}"))
+                .to_string()
+        };
+        let gf: String = exit_rule("Gerudo Fortress", "Gerudo Training Ground Lobby");
+        assert!(gf.ends_with(" and Progressive_Wallet"), "{gf}");
+        let fw: String = exit_rule("Farores Wind Warp", "Gerudo Training Ground Lobby");
+        assert!(!fw.contains(WALLET), "{fw}");
+        let mut w: World = world_with(&d, &over_on(true)).unwrap();
+        let v: Placement = no_wallets(&w, &d);
+        let pw: ItemId = w.item(PW).unwrap();
+        let chest: LocId = w.loc("Gerudo Training Ground Stalfos Chest").unwrap();
+        assert!(!explore(&w, &v, &[]).loc_access(chest), "reached GTG with no wallet");
+        assert!(explore(&w, &v, &[pw]).loc_access(chest), "GTG shut with one wallet");
+        let mut l: crate::entr::layout::Layout = crate::entr::layout::Layout::vanilla();
+        l.at.swap(crate::entr::pools::find("Gerudo Training Ground").unwrap(), crate::entr::pools::find("Ice Cavern").unwrap());
+        crate::entr::logic::apply(&mut w, &l).unwrap();
+        let ice: LocId = w.loc("Ice Cavern Map Chest").unwrap();
+        assert!(!explore(&w, &v, &[]).loc_access(ice), "reached swapped dungeon behind GTG door with no wallet");
+        assert!(explore(&w, &v, &[pw]).loc_access(ice), "swapped dungeon behind GTG door shut with one wallet");
     }
 
     #[test]

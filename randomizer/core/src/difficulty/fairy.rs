@@ -23,7 +23,7 @@ pub const IDLE: &str = "ExecuteGenericDummyAction";
 pub const FRAMES: f32 = 30.0;
 pub const TO_MAX: i32 = 1;
 pub const HEAP_EXTRA: i32 = 0x8000;
-pub const ADDED: usize = 14 + 1 + fx::HURT_ADDED;
+pub const ADDED: usize = 14 + 1 + fx::FAIRY_HURT_ADDED;
 pub const LABEL: &str = "fairy helps enemies";
 
 pub const HOOK: Hook = Hook { label: LABEL, taken, build };
@@ -49,7 +49,7 @@ pub fn build(a: &mut Ainb, tag: &str) -> Res<usize> {
     let dead: usize = a.add_node(&Spec::query(IS_DEAD, &s("is dead")).spare(0, "DeathReason").spare(0, "SubDeathReason").out(1, "IsDead"))?;
     let heal: usize = a.add_node(&heal_spec(&s("heal")))?;
     let topped: usize = a.add_node(&heal_spec(&s("heal at full")))?;
-    let shown: usize = fx::when_hurt(a, &s("heal"), topped, heal)?;
+    let shown: usize = fx::when_hurt(a, &s("heal"), topped, heal, &[fx::FAIRY_KEY, fx::FAIRY_VEIL_KEY])?;
     let gone: usize = a.add_node(&Spec::node(IDLE, &s("idle dead")))?;
     let alive: usize = a.add_node(&switch(&s("alive"), dead, gone, shown))?;
     let bare: usize = a.add_node(&Spec::node(IDLE, &s("idle no life")))?;

@@ -163,6 +163,9 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         if let Some(b) = crate::boss_souls::of_item(item).filter(|_| crate::boss_souls::carrier::of(d, loc).is_some_and(crate::boss_souls::tbox::shows)) {
             out.insert(loc.clone(), crate::boss_souls::tbox::content(b.tag));
         }
+        if let Some(r) = crate::slice::silver::room_of_item(item).filter(|_| crate::slice::silver::shown(d, loc)) {
+            out.insert(loc.clone(), crate::slice::silver_box::name(r.tag));
+        }
     }
     Ok(out)
 }
@@ -189,7 +192,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
     let views: BM<String, String> = crate::slice::tier_order::chest_views(d, seed)?;
     let wrapped: BM<String, &'static str> = flow_wraps(d, seed);
     for (loc, item) in &seed.placements {
-        if crate::pot_slice::targets::is_loc(d, loc) || crate::slice::skulls::is_skull(d, loc) || crate::shops::seed::skip(loc) || crate::slice::silver::is_item(item) {
+        if crate::pot_slice::targets::is_loc(d, loc) || crate::slice::skulls::is_skull(d, loc) || crate::shops::seed::skip(loc) || (crate::slice::silver::is_item(item) && crate::slice::silver::chest_ok(d, loc)) {
             continue;
         }
         if let Some(t) = crate::slice::silver::targets(loc, item)? {
@@ -289,7 +292,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         }
         let vanilla: &str = d.vanilla_of(loc).ok_or_else(|| E::Msg(format!("{loc} has no vanilla item")))?;
         let new: &crate::slice::data::Item = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
-        if new.actor.is_none() && !crate::boss_souls::is_item(item) && item != crate::triforce::ITEM {
+        if new.actor.is_none() && !crate::boss_souls::is_item(item) && !crate::slice::silver::is_item(item) && item != crate::triforce::ITEM {
             return Err(E::Msg(format!("{item} has no remake item actor and cannot be placed")));
         }
         let family: Option<&'static str> = d

@@ -428,9 +428,13 @@ mod tests {
         }
         let v: Vec<String> = volvagia::sources(&volvagia::SHAPE);
         assert!(v.iter().all(|s| all.contains(s)));
+        let g: Vec<String> = gohma_laser::sources();
+        assert!(g.iter().all(|s| all.contains(s)));
         let l: Vec<String> = likelike_storage::sources();
         assert!(l.iter().all(|s| all.contains(s)));
-        assert_eq!(all.len(), n + v.len() + l.len());
+        let sk: Vec<String> = skin::sources();
+        assert!(sk.iter().all(|s| all.contains(s)));
+        assert_eq!(all.len(), n + v.len() + g.len() + l.len() + sk.len());
         assert!(all.contains(&leevers::GLOBAL.to_string()) && all.contains(&beamos::MODEL_SRC.to_string()) && all.contains(&skull_kid::DEATH_PROC.to_string()));
     }
 
