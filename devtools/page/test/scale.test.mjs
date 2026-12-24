@@ -700,3 +700,14 @@ test("ScaleStudio.reload refetches after a Data path change and applyHash select
   assert.equal(s.state().kind, "Enemy_Keese");
   assert.ok(s.dom.byId("sc-status").textContent.includes("other/enemy_sizes.json"));
 });
+
+test("szPickSpawned matches actors whose file differs from their base class name", () => {
+  const s = loadScale(makeGame());
+  const actors = [
+    { id: "10.1", name: "Enemy_IronKnuckle", file: "Enemy_IronKnuckle_White", pos: [10, 2, 24] },
+    { id: "10.2", name: "Enemy_IronKnuckle", file: "Enemy_IronKnuckle_Black", pos: [12, 2, 24] }
+  ];
+  assert.equal(s.ctx.szPickSpawned(actors, "Enemy_IronKnuckle_White", new Set(), [10, 2, 24]), "10.1");
+  assert.equal(s.ctx.szPickSpawned(actors, "Enemy_IronKnuckle_Black", new Set(), [10, 2, 24]), "10.2");
+  assert.equal(s.ctx.szPickSpawned(actors, "Enemy_IronKnuckle_White", new Set(["10.1"]), [10, 2, 24]), "");
+});
