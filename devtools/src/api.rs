@@ -111,6 +111,7 @@ pub struct Api {
     loc_build: Mutex<()>,
     actors_index: Mutex<Option<(u64, Arc<crate::actor_index::ActorIndex>)>>,
     actors_build: Mutex<()>,
+    minimap: Mutex<Option<crate::minimap::Store>>,
     score_port: Option<u16>,
     fight_mod: Option<PB>,
     fight_try: Option<crate::fight_try::Try>,
@@ -258,7 +259,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), behavior_live: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), score_port: None, fight_mod: None, fight_try: None, gate_try: crate::gate_try::GateTry::new() }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), behavior_live: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), minimap: Mutex::new(None), score_port: None, fight_mod: None, fight_try: None, gate_try: crate::gate_try::GateTry::new() }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -1260,7 +1261,7 @@ impl Api {
             if let Some((t, n)) = &tables
                 && s.facts.groups.is_none()
             {
-                s.facts.groups = Some(details::logic_maps(&crate::tables::summary(&mut s.lib, t, n)?));
+                s.facts.groups = Some(details::logic_maps(&crate::tables::summary(&mut s.lib, t, n, false)?));
             }
             s.facts.load(&mut s.lib.fs)?;
             let ix: &mut TreeIndex = TreeIndex::kept(&mut s.tree, &s.lib.fs, &look)?;
@@ -1303,11 +1304,13 @@ impl Api {
         self.changes.start(move || Files::open(&g, u.as_deref()), found);
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
+        let mini_fs: Files = lib.fs.fork()?;
         *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default(), groups: None, tree: None, facts: Known::default(), worn: Default::default() });
         self.open_gen.fetch_add(1, Ordering::AcqRel);
         *lock(&self.gs_index) = None;
         *lock(&self.loc_names) = None;
         *lock(&self.actors_index) = None;
+        *lock(&self.minimap) = Some(crate::minimap::Store::new(mini_fs));
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
             update: update.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -1553,7 +1556,8 @@ impl Api {
                 let from: crate::goals::Tables = self.goal_tables();
                 let not_goal: std::collections::BTreeSet<String> = self.not_goal();
                 let editors: Json = self.enemy_repo_root().map_or(Json::Null, |r| gs::shown(&r.join("data")).as_str().into());
-                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, &from, &not_goal))?.with("editors", editors))
+                let can_save_kinds: bool = self.tables_data_dir().is_some_and(|d| d.join("enemy_kinds.json").is_file());
+                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, &from, &not_goal, can_save_kinds))?.with("editors", editors))
             }
             "/api/enemies/placements" => {
                 let rk: PB = self.require_enemy_repo_root()?;
@@ -1794,6 +1798,23 @@ impl Api {
                 let got: Result<Vec<u8>, String> = self.with(|s| crate::skins::png_of(&mut s.lib, name))?;
                 Answer::bytes("image/png", got.map_err(|why| Fail::new(404, &why))?)
             }
+            "/api/minimap" => {
+                let map: &str = p("map")?;
+                let mut slot: MutexGuard<Option<crate::minimap::Store>> = lock(&self.minimap);
+                let Some(store) = slot.as_mut() else {
+                    return Ok(Answer::json(&Json::obj().with("found", false.into())));
+                };
+                Answer::json(&store.info(map).map_err(|e| Fail::new(500, &e.to_string()))?)
+            }
+            "/api/minimap.png" => {
+                let map: &str = p("map")?;
+                let mut slot: MutexGuard<Option<crate::minimap::Store>> = lock(&self.minimap);
+                let Some(store) = slot.as_mut() else {
+                    return Err(Fail::new(404, "no minimap for this map"));
+                };
+                let got: Option<Vec<u8>> = store.png_of(map).map_err(|e| Fail::new(500, &e.to_string()))?;
+                Answer::bytes("image/png", got.ok_or_else(|| Fail::new(404, "no minimap for this map"))?)
+            }
             "/api/ui/layout" => {
                 let mk: &P = self.require_longshot_mod()?;
                 let data: PB = self.require_enemy_repo_root()?.join("data");
@@ -2017,6 +2038,14 @@ impl Api {
                 let diff: Option<(PB, &'static str)> = self.difficulty_dir();
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::difficulty::save_dir(diff.as_ref().map(|(p, _)| p.as_path()), &j)?)
+            }
+            "/api/tables/kinds" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("enemy kind edits are accepted from this program's own page only"));
+                }
+                let data_d: Option<PB> = self.tables_data_dir();
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::tables::save_kinds(data_d.as_deref(), &j)?)
             }
             "/api/enemies/sizes" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {

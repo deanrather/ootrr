@@ -4,6 +4,7 @@ use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of;
 use crate::shelf::actor::int;
+use crate::shelf::stand::Seat;
 
 pub const FOR_SALE: &str = "ForSale";
 
@@ -65,10 +66,28 @@ fn height(n: &Node) -> Option<f32> {
     }
 }
 
-/// Stands the shelf actors of `keeper` slot `slot` `dy` metres above where `stock` (the vanilla
-/// Banc) places them. Set from the vanilla height, so a second pass on a built mod does not lift
-/// twice, and a shelf two keepers share moves once. Returns how many actors were placed.
-pub fn seat(y: &mut Byml, stock: &Byml, keeper: &str, slot: usize, dy: f32) -> usize {
+/// Puts one placement on its seat, from the vanilla height `base`.
+fn sit(a: &mut Node, base: f32, seat: Seat) -> bool {
+    match seat.scale {
+        Some(k) => {
+            a.set("Scale", Node::Arr(vec![Node::F32(k); 3]));
+        }
+        None => {
+            a.remove("Scale");
+        }
+    }
+    let Some(Node::F32(v)) = a.get_mut("Translate").and_then(|t| t.as_arr_mut()).and_then(|t| t.get_mut(1)) else {
+        return false;
+    };
+    *v = base + seat.dy;
+    true
+}
+
+/// Seats the shelf actors of `keeper` slot `slot`, from where `stock` (the vanilla Banc) places
+/// them. Set from the vanilla height, so a second pass on a built mod does not lift twice, and a
+/// shelf two keepers share moves once. No vanilla shelf placement has a size of its own, so a seat
+/// without one takes away what an earlier pass set. Returns how many actors were placed.
+pub fn seat(y: &mut Byml, stock: &Byml, keeper: &str, slot: usize, to: Seat) -> usize {
     let hs: Vec<u64> = shelves(y, keeper, slot);
     let at: BM<u64, f32> = actors(stock).iter().filter_map(|n| Some((hash_of(n)?, height(n)?))).filter(|(h, _)| hs.contains(h)).collect();
     let mut n: usize = 0;
@@ -77,10 +96,7 @@ pub fn seat(y: &mut Byml, stock: &Byml, keeper: &str, slot: usize, dy: f32) -> u
             let Some(base) = hash_of(a).and_then(|h| at.get(&h)) else {
                 continue;
             };
-            if let Some(Node::F32(v)) = a.get_mut("Translate").and_then(|t| t.as_arr_mut()).and_then(|t| t.get_mut(1)) {
-                *v = base + dy;
-                n += 1;
-            }
+            n += usize::from(sit(a, *base, to));
         }
     }
     n
@@ -112,7 +128,7 @@ fn clone_hash(list: &[Node], h: u64, t: usize) -> Res<u64> {
     Err(E::Msg(format!("no free placement hash for a tier copy of {h:x}")))
 }
 
-pub fn spread(y: &mut Byml, stock: &Byml, keeper: &str, slot: usize, tiers: &[(String, f32)], own: usize, flag: &dyn Fn(u64, usize) -> String) -> Res<Vec<Gate>> {
+pub fn spread(y: &mut Byml, stock: &Byml, keeper: &str, slot: usize, tiers: &[(String, Seat)], own: usize, flag: &dyn Fn(u64, usize) -> String) -> Res<Vec<Gate>> {
     let at: BM<u64, f32> = actors(stock).iter().filter_map(|n| Some((hash_of(n)?, height(n)?))).collect();
     let hs: Vec<u64> = shelves(y, keeper, slot).into_iter().filter(|h| at.contains_key(h)).collect();
     let list: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|l| l.as_arr_mut()).ok_or(E::Format("shelf tiers: the Banc map has no actor list"))?;
@@ -132,7 +148,7 @@ pub fn spread(y: &mut Byml, stock: &Byml, keeper: &str, slot: usize, tiers: &[(S
         list[i].set("Presence", presence(&mine, lazy));
         out.push(Gate { flag: mine, tier: own, base: base.clone() });
         let orig: Node = list[i].clone();
-        for (t, (name, dy)) in tiers.iter().enumerate().filter(|(t, _)| *t != own) {
+        for (t, (name, seat)) in tiers.iter().enumerate().filter(|(t, _)| *t != own) {
             let k: u64 = clone_hash(list, h, t)?;
             let mut c: Node = orig.clone();
             let f: String = flag(h, t);
@@ -147,9 +163,7 @@ pub fn spread(y: &mut Byml, stock: &Byml, keeper: &str, slot: usize, tiers: &[(S
             if let Some(p) = c.get_mut("Phive").and_then(|p| p.get_mut("Placement")) {
                 p.set("ID", Node::U64(k));
             }
-            if let Some(Node::F32(v)) = c.get_mut("Translate").and_then(|t| t.as_arr_mut()).and_then(|t| t.get_mut(1)) {
-                *v = at[&h] + dy;
-            }
+            sit(&mut c, at[&h], *seat);
             for a in list.iter_mut() {
                 let Some(ls) = a.get_mut("Links").and_then(|l| l.as_arr_mut()) else {
                     continue;
@@ -220,8 +234,8 @@ mod tests {
             a.set("Translate", Node::Arr(vec![Node::F32(0.0), Node::F32(100.0), Node::F32(0.0)]));
         }
         let mut lifted: Byml = stock.clone();
-        assert_eq!(seat(&mut lifted, &stock, "Npc_Kokiri_001_Shop_Child", 6, 0.25), 1);
-        assert_eq!(seat(&mut lifted, &stock, "Npc_Kokiri_001_Shop_Child", 6, 0.25), 1);
+        assert_eq!(seat(&mut lifted, &stock, "Npc_Kokiri_001_Shop_Child", 6, up(0.25)), 1);
+        assert_eq!(seat(&mut lifted, &stock, "Npc_Kokiri_001_Shop_Child", 6, up(0.25)), 1);
         assert_eq!((at(&lifted, 11), at(&lifted, 20), at(&lifted, 10)), (Some(100.25), Some(100.0), Some(100.0)));
     }
 
@@ -256,8 +270,32 @@ mod tests {
         Byml { root: Node::Map(vec![("Actors".to_string(), Node::Arr(vec![keeper, placed(10, "Shop_Heart", 0, 100.0, None), placed(11, shelf, 6, y, presence), sign]))]), version: 7, big: false }
     }
 
-    fn tiers() -> Vec<(String, f32)> {
-        TIERS.iter().map(|(n, d)| (n.to_string(), *d)).collect()
+    fn up(dy: f32) -> Seat {
+        Seat { dy, scale: None }
+    }
+
+    fn tiers() -> Vec<(String, Seat)> {
+        TIERS.iter().map(|(n, d)| (n.to_string(), up(*d))).collect()
+    }
+
+    #[test]
+    fn a_shrunk_seat_sets_the_size_and_a_later_plain_one_takes_it_away() {
+        let stock: Byml = map("Shop_Weapon_Shield_Deku", 100.0, None);
+        let mut y: Byml = stock.clone();
+        let size = |y: &Byml, h: u64| actors(y).iter().find(|n| hash_of(n) == Some(h)).and_then(|n| n.get("Scale")).cloned();
+        assert_eq!(seat(&mut y, &stock, KEEPER, 6, Seat { dy: 0.25, scale: Some(0.5) }), 1);
+        assert_eq!((size(&y, 11), size(&y, 10)), (Some(Node::Arr(vec![Node::F32(0.5); 3])), None));
+        // A tier copy takes its own size, not the one of the placement it is copied from.
+        let mut ts: Vec<(String, Seat)> = tiers();
+        ts[1].1 = Seat { dy: 0.25, scale: Some(0.5) };
+        ts[2].1.scale = Some(0.75);
+        spread(&mut y, &stock, KEEPER, 6, &ts, 1, &crate::shelf::view::flag).unwrap();
+        assert_eq!(by_gyaml(&y, TIERS[0].0)[0].get("Scale"), None);
+        assert_eq!(by_gyaml(&y, TIERS[2].0)[0].get("Scale"), Some(&Node::Arr(vec![Node::F32(0.75); 3])));
+        let mut z: Byml = map("Shop_Weapon_Shield_Deku", 100.0, None);
+        seat(&mut z, &stock, KEEPER, 6, Seat { dy: 0.25, scale: Some(0.5) });
+        seat(&mut z, &stock, KEEPER, 6, up(0.0));
+        assert!(z == stock);
     }
 
     fn by_gyaml<'a>(y: &'a Byml, g: &str) -> Vec<&'a Node> {
@@ -363,7 +401,7 @@ mod tests {
         let keepers: Vec<String> = vec![KEEPER.to_string(), OTHER.to_string()];
         for k in &keepers {
             assert_eq!(swap(&mut y, k, 6, TIERS[1].0), 1);
-            seat(&mut y, &stock, k, 6, TIERS[1].1);
+            seat(&mut y, &stock, k, 6, up(TIERS[1].1));
             crate::shelf::signs::set(&mut y, &stock, &keepers, k, 6, None).unwrap();
         }
         let mut gates: Vec<Gate> = Vec::new();
