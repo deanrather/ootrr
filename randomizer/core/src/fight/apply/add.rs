@@ -191,7 +191,7 @@ fn build(a: &mut Ainb, kit: &Kit, c: &Tpl, n: &Node, seed: &str, els: &BM<String
         s.props.push((p.k, p.name, v));
     }
     for x in &ins {
-        let link = c.links.iter().find(|l| !l.child && l.to == n.id && l.input.as_deref() == Some(x.name));
+        let link: Option<&crate::fight::cards::Link> = c.links.iter().find(|l| !l.child && l.to == n.id && l.input.as_deref() == Some(x.name));
         let src: Src = match (link, val(true, x.name)) {
             (Some(l), _) => {
                 let from: usize = *els.get(&l.from).ok_or_else(|| E::Msg(format!("fight cards: {what}: {} is not built yet", l.from)))?;

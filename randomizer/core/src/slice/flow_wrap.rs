@@ -251,13 +251,13 @@ mod tests {
     }
 
     #[test]
-    fn the_crater_scrub_is_not_wrapped_only_while_a_menu_scrub_sells_another_item() {
+    fn the_crater_scrub_is_not_wrapped_while_any_menu_scrub_is_placed() {
         let d: Data = Data::load().unwrap();
         let mut early: BM<String, String> = BM::new();
         early.insert("DMC Deku Scrub".to_string(), "Progressive Hookshot".to_string());
         assert!(!crate::scrubs_b::shares_sale(&d, &early, "DMC Deku Scrub"));
         early.insert("Jabu Jabus Belly Deku Scrub".to_string(), d.vanilla_of("Jabu Jabus Belly Deku Scrub").unwrap().to_string());
-        assert!(!crate::scrubs_b::shares_sale(&d, &early, "DMC Deku Scrub"));
+        assert!(crate::scrubs_b::shares_sale(&d, &early, "DMC Deku Scrub"));
         early.insert("Jabu Jabus Belly Deku Scrub".to_string(), "Rupees (50)".to_string());
         assert!(crate::scrubs_b::shares_sale(&d, &early, "DMC Deku Scrub"));
         assert!(!crate::scrubs_b::shares_sale(&d, &early, "HF Paradox Deku Scrub Grotto"));

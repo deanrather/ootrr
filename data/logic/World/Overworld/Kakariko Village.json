@@ -9,7 +9,7 @@
             "Kakariko Village Gate Open": "is_child and Zeldas_Letter"
         },
         "locations": {
-            "Kak Windmill Roof Chest": "can_use(Longshot)",
+            "Kak Windmill Roof Chest": "is_adult and can_use(Longshot)",
             "Kak Bombable Grotto Beehive 1": "can_open_bomb_grotto and can_break_hole_beehive",
             "Kak Bombable Grotto Beehive 2": "can_open_bomb_grotto and can_break_hole_beehive",
             "Kak Bombable Grotto Beehive 3": "can_open_bomb_grotto and can_break_hole_beehive",

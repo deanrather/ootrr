@@ -428,4 +428,6 @@ test("app.js and index.html expose 2D ortho mode, minimap, elevation actor toggl
   ]) {
     assert.ok(html.includes('id="' + id + '"'), "index.html defines #" + id);
   }
+  assert.ok(app.includes('S.wait = ""; listMaps(); fail('), "openMap catch refreshes map button on load failure");
+  assert.ok(app.includes("cancelClick();"), "zoomed minimap cancels pending click jump on double-click");
 });
