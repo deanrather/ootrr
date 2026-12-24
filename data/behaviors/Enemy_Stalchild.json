@@ -20,10 +20,10 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 35,
+        "chance": 32,
         "at": 6,
-        "hold": 24,
-        "hold_long": 44,
+        "hold": 28,
+        "hold_long": 48,
         "mode": "sway",
         "react_as": "SmallDamage",
         "react_frames": 36,
@@ -37,7 +37,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
-        "chance": 45,
+        "chance": 36,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 4,
         "recovery": 42,
@@ -54,13 +54,15 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Rush",
-        "chance": 45,
+        "chance": 48,
         "steps": ["Walk", "BasicAttack"],
         "gap": 0,
-        "recovery": 38,
+        "recovery": 42,
         "rush_from": 1,
         "rush_rate": 1.6,
-        "cut": 28,
+        "cut": 34,
+        "lead_rate": 1.6,
+        "lead_frames": 22,
         "recover_as": "Wait"
       }
     }
