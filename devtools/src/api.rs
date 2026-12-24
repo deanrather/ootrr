@@ -838,7 +838,8 @@ impl Api {
         if let Some(a) = crate::respot::ask_alt(cur, &j)? {
             let v: Option<String> = self.with(|s| Ok(a.variants.iter().find(|v| s.lib.def(v).is_ok()).cloned()))?;
             let v: String = v.ok_or_else(|| Fail::new(409, &format!("no map named {} is in this game folder, so the moved alt_spot can't be measured", a.variants.join(" or "))))?;
-            let spot: Json = self.with(|s| place::measure_floor(&mut s.lib, &v, a.at))?;
+            let parent_spot: Option<&Json> = cur.and_then(|c| c.get("spot"));
+            let spot: Json = self.with(|s| place::measure_floor(&mut s.lib, &v, a.at, parent_spot))?;
             return Ok(crate::respot::with_alt_spot(&j, spot));
         }
         Ok(j)
@@ -1545,6 +1546,12 @@ impl Api {
                 let editors: Json = self.enemy_repo_root().map_or(Json::Null, |r| gs::shown(&r.join("data")).as_str().into());
                 let can_save_kinds: bool = self.tables_data_dir().is_some_and(|d| d.join("enemy_kinds.json").is_file());
                 Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, &from, &not_goal, can_save_kinds))?.with("editors", editors))
+            }
+            "/api/tables/kind-fits" => {
+                let from: crate::goals::Tables = self.goal_tables();
+                let not_goal: std::collections::BTreeSet<String> = self.not_goal();
+                let dd: Option<PB> = self.tables_data_dir();
+                Answer::json(&crate::tables::kind_fits(&from, &not_goal, dd.as_deref(), p("kind")?)?)
             }
             "/api/enemies/placements" => {
                 let rk: PB = self.require_enemy_repo_root()?;

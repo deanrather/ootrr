@@ -15,7 +15,7 @@ use crate::crowd::{self as ec, MAX_KINDS as MK};
 use crate::horde::room_near;
 use crate::land::Land;
 use crate::library::Library;
-use crate::one_spot::{floor_spot_at, r3, spot_for};
+use crate::one_spot::{alt_spot_for, r3, spot_for};
 
 const FAR: f64 = 1.0e6;
 
@@ -130,10 +130,10 @@ fn rooms_of(lib: &mut Library, land: &Land) -> Res<Vec<([f32; 3], i32)>> {
     Ok(rooms)
 }
 
-pub fn measure_floor(lib: &mut Library, variant: &str, at: [f64; 3]) -> Res<Json> {
+pub fn measure_floor(lib: &mut Library, variant: &str, at: [f64; 3], parent_spot: Option<&Json>) -> Res<Json> {
     let land: Land = Land::of(lib, variant)?;
     let p: [f32; 3] = [at[0] as f32, at[1] as f32, at[2] as f32];
-    Ok(floor_spot_at(p, land.nav.as_ref()))
+    Ok(alt_spot_for(p, land.nav.as_ref(), parent_spot))
 }
 
 pub fn measure(lib: &mut Library, variant: &str, k: &Kind, at: [f64; 3]) -> Res<(Option<Json>, Option<i32>)> {

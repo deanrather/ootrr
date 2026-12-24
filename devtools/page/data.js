@@ -32,6 +32,8 @@
     sort: "",
     asc: true,
     limit: 400,
+    kindFits: {},
+    fitFilter: null,
     data: null,
     helpOpen: false
   };
@@ -429,6 +431,30 @@
     return parts.length ? parts.join(" · ") : "none";
   }
 
+  async function loadKindFits(kindName) {
+    if (!kindName) return null;
+    D.kindFits[kindName] = { loading: true };
+    render();
+    try {
+      const r = await fetch("/api/tables/kind-fits?kind=" + encodeURIComponent(kindName), { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json();
+      D.kindFits[kindName] = { data: j };
+    } catch (e) {
+      D.kindFits[kindName] = { error: e.message || String(e) };
+    }
+    render();
+    return D.kindFits[kindName].data || null;
+  }
+
+  function openFitPlacements(kindName, tier, scale, ids) {
+    resetFilters("placements");
+    D.goal = "all";
+    D.fitFilter = { kind: kindName, tier, scale, ids: new Set((ids || []).map(x => String(x).toLowerCase())) };
+    render();
+    syncHash(true);
+  }
+
   function kindInlineDetailRow(r, colCount) {
     const kv = (label, node) => mk("div", { style: "display:flex;gap:8px;align-items:flex-start;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.06);" },
       mk("div", { style: "min-width:130px;color:#9aa4b2;font-weight:600;flex-shrink:0;", textContent: label }),
@@ -451,6 +477,24 @@
       r.can_guard === false ? `cannot guard (${r.cannot_guard_reason || "no reason"})` : "can guard",
       r.can_be_invisible === true ? "can be invisible" : (r.can_be_invisible === false ? `cannot be invisible (${r.cannot_be_invisible_reason || "no reason"})` : "invisible: unset")
     ].join(" · ");
+    const kf = D.kindFits[r.kind];
+    let fitRow = null;
+    if (kf && kf.loading) {
+      fitRow = kv("Can Fit (5 sizes)", mk("span", { className: "soft", textContent: "Scanning vanilla in-goal placements..." }));
+    } else if (kf && kf.error) {
+      fitRow = kv("Can Fit (5 sizes)", mk("span", { className: "dt-pill warn", textContent: "Error: " + kf.error }));
+    } else if (kf && kf.data && Array.isArray(kf.data.tiers)) {
+      const total = kf.data.total_in_goal || 0;
+      const tierBtns = kf.data.tiers.map(t =>
+        btn(
+          `${t.tier}: ${t.count}`,
+          "dt-btn" + (t.count > 0 ? " hot" : ""),
+          () => openFitPlacements(r.kind, t.tier, t.scale, t.ids),
+          `${r.name || r.kind} at ${t.tier} (scale ${t.scale}x) fits ${t.count} of ${total} vanilla in-goal placements — click to view in Placements`
+        )
+      );
+      fitRow = kv("Can Fit (5 sizes)", mk("div", { className: "dt-acts", style: "flex-wrap:wrap;gap:6px;" }, ...tierBtns));
+    }
     const body = mk("div", { style: "padding:10px 14px;background:rgba(15,23,42,0.55);border-top:1px solid rgba(79,143,214,0.35);font-size:12px;" },
       kv("Actor Kind", mk("code", { textContent: r.kind || "—" })),
       kv("Needs", mk("span", { textContent: fmtKindNeeds(rec) })),
@@ -459,8 +503,10 @@
       kv("can_kill", mk("span", { textContent: r.can_kill || "none" })),
       r.pairs ? kv("Combo kills", mk("span", { textContent: r.pairs })) : null,
       r.reason ? kv("Note", mk("span", { textContent: r.reason })) : null,
+      fitRow,
       mk("div", { className: "dt-acts", style: "margin-top:8px;" },
-        dtLink(`Placements (${r.placements || 0})`, "dt-btn hot", dt.hrefData ? dt.hrefData("placements", r.kind, { exact: true }) : "#", () => dt.openData && dt.openData("placements", r.kind, { exact: true }), "Show all placements of this enemy kind (Ctrl+click for new tab)"),
+        btn(kf && kf.data ? "Refresh Can Fit" : "Can Fit", "dt-btn hot", () => loadKindFits(r.kind), "Scan all vanilla in-goal placements for XS / S / M / L / XL variants of this kind"),
+        dtLink(`Placements (${r.placements || 0})`, "dt-btn", dt.hrefData ? dt.hrefData("placements", r.kind, { exact: true }) : "#", () => dt.openData && dt.openData("placements", r.kind, { exact: true }), "Show all placements of this enemy kind (Ctrl+click for new tab)"),
         dtLink("Pack / AI", "dt-btn", dt.hrefGraphKind ? dt.hrefGraphKind(r.kind) : "#", () => dt.openGraphKind && dt.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs (Ctrl+click for new tab)")
       )
     );
@@ -488,6 +534,7 @@
     D.limit = 400;
     D.selectedKind = null;
     D.expandedPlacement = "";
+    D.fitFilter = null;
     setSelGate("");
     const q = byId("dt-q"), mp = byId("dt-map");
     if (q) q.value = "";
@@ -878,7 +925,7 @@
     }
     if (D.sub === "placements") {
       const base = D.data.placements || [];
-      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || (r.kind + " " + r.map + " " + r.hash + " " + (r.hex || "") + " " + (r.id || "") + " " + r.scope + " " + (isAdded(r) ? "added" : "") + " " + r.status + " " + (r.room_logic_status || "") + " " + (r.spot_geometry_status || "") + " " + r.reason + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
+      let rows = base.filter(r => (!D.fitFilter || D.fitFilter.ids.has(String(r.hex || r.id || "").toLowerCase())) && passGoal(r) && (!mp || r.map === mp) && (!q || (r.kind + " " + r.map + " " + r.hash + " " + (r.hex || "") + " " + (r.id || "") + " " + r.scope + " " + (isAdded(r) ? "added" : "") + " " + r.status + " " + (r.room_logic_status || "") + " " + (r.spot_geometry_status || "") + " " + r.reason + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
       return {
         base,
         cols: [
@@ -1117,7 +1164,11 @@
       mk("span", { className: "dt-lbl", textContent: "Alt", title: "Whether this placement has an alternate ground spot (alt_spot)" }),
       mkPChip(D.altFilter, "all", "Any", v => { D.altFilter = v; }, "Show placements with or without an alt_spot"),
       mkPChip(D.altFilter, "has_alt", "Has Alt (" + cHasAlt + ")", v => { D.altFilter = v; }, "Show only placements with an alt_spot"),
-      mkPChip(D.altFilter, "no_alt", "No Alt (" + cNoAlt + ")", v => { D.altFilter = v; }, "Show only placements without an alt_spot")
+      mkPChip(D.altFilter, "no_alt", "No Alt (" + cNoAlt + ")", v => { D.altFilter = v; }, "Show only placements without an alt_spot"),
+      ...(D.fitFilter ? [
+        mk("span", { className: "dt-sep" }),
+        btn(`Can Fit: ${D.fitFilter.kind.replace(/^Enemy_/, "")} [${D.fitFilter.tier} ${D.fitFilter.scale}x] (${D.fitFilter.ids.size}) ✕`, "dt-chip on", () => { D.fitFilter = null; render(); syncHash(false); }, "Click to clear the Can Fit placement filter")
+      ] : [])
     );
   }
 
@@ -1443,6 +1494,7 @@
     },
     invalidate: function () {
       D.loaded = false;
+      D.kindFits = {};
       if (typeof window !== "undefined" && window.DevTools && window.DevTools.currentTab && window.DevTools.currentTab() === "data") {
         if (D.sub !== DIFF_SUB && D.sub !== UI_SUB) ensureLoaded();
       }

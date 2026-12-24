@@ -647,15 +647,20 @@ function drawEnemyDots(F, g) {
     const lit = EM.hi && r.kind === EM.hi;
     g.globalAlpha = EM.hi && !lit ? 0.18 : 1;
     if (EM.altShow !== false && r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3) {
+      const aOffs = (r.alt_spot.spot && Array.isArray(r.alt_spot.spot.offers)) ? r.alt_spot.spot.offers : [];
+      const aAnchors = aOffs.map(o => o && o.anchor);
+      const isUwAlt = aAnchors.includes("underwater") && !aAnchors.includes("floor");
+      const hasAirAlt = aAnchors.includes("air") || (!isUwAlt && aAnchors.length === 0);
+      const altCol = isUwAlt ? "#38bdf8" : "#f59e0b";
       g.setLineDash([4 * k, 4 * k]);
-      g.strokeStyle = "#f59e0b";
+      g.strokeStyle = altCol;
       g.lineWidth = 1.5 * k;
       emLine(F, g, r.pos, r.alt_spot.pos);
       g.setLineDash([]);
       const ap = project(F, r.alt_spot.pos);
       if (ap && ap[0] >= -20 && ap[0] <= F.w + 20 && ap[1] >= -20 && ap[1] <= F.h + 20) {
         const s = 5.5 * k;
-        g.fillStyle = "#f59e0b"; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
+        g.fillStyle = altCol; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
         g.beginPath();
         g.moveTo(ap[0], ap[1] - s);
         g.lineTo(ap[0] + s, ap[1]);
@@ -663,6 +668,19 @@ function drawEnemyDots(F, g) {
         g.lineTo(ap[0] - s, ap[1]);
         g.closePath();
         g.fill(); g.stroke();
+        if (hasAirAlt) {
+          const airPos = [r.alt_spot.pos[0], r.alt_spot.pos[1] + 1.0, r.alt_spot.pos[2]];
+          const airP = project(F, airPos);
+          if (airP && airP[0] >= -20 && airP[0] <= F.w + 20 && airP[1] >= -20 && airP[1] <= F.h + 20) {
+            g.setLineDash([2 * k, 2 * k]);
+            g.strokeStyle = "#fbbf24";
+            g.lineWidth = 1.2 * k;
+            g.beginPath(); g.moveTo(ap[0], ap[1]); g.lineTo(airP[0], airP[1]); g.stroke();
+            g.setLineDash([]);
+            g.fillStyle = "#fde68a"; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
+            g.beginPath(); g.arc(airP[0], airP[1], 3.2 * k, 0, 7); g.fill(); g.stroke();
+          }
+        }
         const altActive = (typeof MV !== "undefined" && ((MV.hoverAlt && MV.hoverAlt.id === r.id) || (MV.drag && MV.drag.kind === "alt" && MV.drag.ref && MV.drag.ref.id === r.id)));
         if (altActive) {
           g.strokeStyle = "#fff"; g.lineWidth = 2 * k;

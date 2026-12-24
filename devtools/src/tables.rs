@@ -356,6 +356,88 @@ fn fit_counts(from: &Tables) -> HM<String, (usize, Vec<String>)> {
     out
 }
 
+pub fn kind_fits(from: &Tables, not_goal: &BS<String>, data_dir: Option<&std::path::Path>, kind_name: &str) -> Res<Json> {
+    let (Some(k_json), Some(p_json)) = (&from.kinds, &from.placements) else {
+        return Err(ootrr_core::error::Error::Msg("enemy_kinds.json or enemy_placements.json not loaded".to_string()));
+    };
+    let ed: ootrr_core::enemy_rando::data::Data =
+        ootrr_core::enemy_rando::data::Data::parse(&k_json.to_string(), &p_json.to_string(), "{}")
+            .map_err(|e| ootrr_core::error::Error::Msg(e.to_string()))?;
+    let kind: &ootrr_core::enemy_rando::data::Kind = ed
+        .kind(kind_name)
+        .ok_or_else(|| ootrr_core::error::Error::Msg(format!("unknown enemy kind: {kind_name}")))?;
+
+    let sizes_json: Option<Json> = data_dir
+        .map(|d| d.join("enemy_sizes.json"))
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|s| ootrr_core::json::parse(&s).ok());
+    let kind_tiers: Option<&Json> = sizes_json.as_ref().and_then(|j| j.get("kinds")).and_then(|k| k.get(kind_name));
+    let scale_min: f64 = kind.scale.map_or(0.5, |s| s.min);
+    let scale_max: f64 = kind.scale.map_or(2.0, |s| s.max);
+    let tier_scale = |tier: &str, fallback: f64| -> f64 {
+        kind_tiers
+            .and_then(|t| t.get(tier))
+            .and_then(|e| e.get("scale"))
+            .and_then(Json::as_f64)
+            .unwrap_or(fallback)
+    };
+    let tiers_def: [(&str, f64); 5] = [
+        ("XS", tier_scale("XS", scale_min)),
+        ("S", tier_scale("S", scale_min.sqrt())),
+        ("M", 1.0),
+        ("L", tier_scale("L", scale_max.sqrt())),
+        ("XL", tier_scale("XL", scale_max)),
+    ];
+
+    let mut raw_by_hex: HM<String, &Json> = HM::new();
+    if let Some(arr) = p_json.as_arr() {
+        for r in arr {
+            if let Some(h) = r.get("hash").and_then(Json::as_str) {
+                raw_by_hex.insert(h.to_lowercase(), r);
+            }
+        }
+    }
+    let vanilla_goal: Vec<(&ootrr_core::enemy_rando::data::Placement, String)> = ed
+        .placements
+        .iter()
+        .filter_map(|p| {
+            let h: u64 = p.hash?;
+            let hex: String = format!("{h:016x}");
+            let rec: Option<&Json> = raw_by_hex.get(&hex).copied();
+            let src: &str = rec.and_then(|r| r.get("source")).and_then(Json::as_str).unwrap_or("vanilla");
+            if src != "vanilla" {
+                return None;
+            }
+            if !in_goal(rec, &p.kind, not_goal) {
+                return None;
+            }
+            Some((p, hex))
+        })
+        .collect();
+
+    let total_in_goal: usize = vanilla_goal.len();
+    let mut tiers_out: Vec<Json> = Vec::with_capacity(5);
+    for (tier, sc) in tiers_def {
+        let mut ids: Vec<String> = Vec::new();
+        for (p, hex) in &vanilla_goal {
+            if p.kind != kind_name && ootrr_core::enemy_rando::data::resolve_spot(kind, p, sc).is_some() {
+                ids.push(hex.clone());
+            }
+        }
+        tiers_out.push(
+            Json::obj()
+                .with("tier", tier.into())
+                .with("scale", Json::Num((sc * 1000.0).round() / 1000.0))
+                .with("count", Json::Int(ids.len() as i64))
+                .with("ids", Json::strs(ids.iter().map(String::as_str))),
+        );
+    }
+    Ok(Json::obj()
+        .with("kind", kind_name.into())
+        .with("total_in_goal", Json::Int(total_in_goal as i64))
+        .with("tiers", Json::Arr(tiers_out)))
+}
+
 fn with_fit_fields(row: Json, fit: Option<&(usize, Vec<String>)>) -> Json {
     match fit {
         Some((n, kinds)) => row
