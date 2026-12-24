@@ -11,10 +11,17 @@
     q: "",
     map: "",
     goal: "all",
+    roomLogic: "all",
+    spotGeom: "all",
+    altFilter: "all",
     pool: "all",
     status: "all",
     gateScope: "all",
+    gateType: "all",
+    gateUsed: "all",
+    gateGoal: "all",
     selGate: (typeof sessionStorage !== "undefined" && sessionStorage.getItem("dt.selGate")) || "",
+    expandedPlacement: "",
     kills: false,
     invisOnly: false,
     selectedKind: null,
@@ -24,6 +31,7 @@
     saveErr: false,
     sort: "",
     asc: true,
+    limit: 400,
     data: null,
     helpOpen: false
   };
@@ -92,6 +100,7 @@
   }
 
   const mk = (tag, props, ...kids) => {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.mk) return window.DtDom.mk(tag, props, ...kids);
     const e = document.createElement(tag);
     if (props) for (const [k, v] of Object.entries(props)) {
       if (k === "className") e.className = v;
@@ -103,12 +112,14 @@
   };
 
   function btn(text, cls, fn, title) {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.btn) return window.DtDom.btn(text, cls || "dt-btn", fn, title);
     const b = mk("button", { className: cls || "dt-btn", textContent: text, title: title || "" });
     b.addEventListener("click", e => { e.stopPropagation(); fn(); });
     return b;
   }
 
   function isInside(node, root) {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.isInside) return window.DtDom.isInside(node, root);
     let cur = node;
     while (cur) {
       if (cur === root) return true;
@@ -187,6 +198,7 @@
   }
 
   function cmp(a, b) {
+    if (typeof window !== "undefined" && window.DtTable && window.DtTable.cmp) return window.DtTable.cmp(a, b);
     if (typeof a === "number" && typeof b === "number") return a - b;
     if (typeof a === "boolean" && typeof b === "boolean") return (a ? 1 : 0) - (b ? 1 : 0);
     return String(a || "").localeCompare(String(b || ""));
@@ -220,19 +232,23 @@
   }
 
   function passGoal(r) {
-    if (D.goal === "all") return true;
-    if (D.goal === "goal" || D.goal === "kills") return !!r.in_goal;
-    if (D.goal === "remaining") return !!r.in_goal && !r.can_be_swapped;
-    if (D.goal === "rl_untested") return !!r.in_goal && r.room_logic_status === "untested";
-    if (D.goal === "rl_blocked") return !!r.in_goal && r.room_logic_status === "blocked";
-    if (D.goal === "sg_auto") return !!r.in_goal && r.spot_geometry_status === "auto_captured";
-    if (D.goal === "sg_fix") return !!r.in_goal && r.spot_geometry_status === "needs_fix";
-    if (D.goal === "has_alt") return Array.isArray(r.alt_pos);
-    if (D.goal === "out") return !r.in_goal;
-    if (D.goal === "done") return r.status === "placed" || r.status === "swapped";
-    if (D.goal === "fix") return r.status === "needs fixing";
-    if (D.goal === "todo") return r.status === "in scope, not yet";
-    if (D.goal === "custom") return !!r.custom;
+    if (D.goal === "goal" || D.goal === "kills") { if (!r.in_goal) return false; }
+    else if (D.goal === "remaining") { if (!r.in_goal || r.can_be_swapped) return false; }
+    else if (D.goal === "out") { if (r.in_goal) return false; }
+    else if (D.goal === "done") { if (r.status !== "placed" && r.status !== "swapped") return false; }
+    else if (D.goal === "fix") { if (r.status !== "needs fixing") return false; }
+    else if (D.goal === "todo") { if (r.status !== "in scope, not yet") return false; }
+    else if (D.goal === "custom") { if (!r.custom) return false; }
+    else if (D.goal === "rl_untested") { if (!r.in_goal || r.room_logic_status !== "untested") return false; }
+    else if (D.goal === "rl_blocked") { if (!r.in_goal || r.room_logic_status !== "blocked") return false; }
+    else if (D.goal === "sg_auto") { if (!r.in_goal || r.spot_geometry_status !== "auto_captured") return false; }
+    else if (D.goal === "sg_fix") { if (!r.in_goal || r.spot_geometry_status !== "needs_fix") return false; }
+    else if (D.goal === "has_alt") { if (!Array.isArray(r.alt_pos)) return false; }
+
+    if (D.roomLogic !== "all" && r.room_logic_status !== D.roomLogic) return false;
+    if (D.spotGeom !== "all" && r.spot_geometry_status !== D.spotGeom) return false;
+    if (D.altFilter === "has_alt" && !Array.isArray(r.alt_pos)) return false;
+    if (D.altFilter === "no_alt" && Array.isArray(r.alt_pos)) return false;
     return true;
   }
 
@@ -320,13 +336,78 @@
   }
 
   function passGateScope(r) {
-    if (D.gateScope === "all") return true;
-    if (D.gateScope === "custom") return !!r.custom;
-    if (D.gateScope === "vanilla") return !r.custom;
-    if (D.gateScope === "held" || D.gateScope === "unused") return !gateCanUse(r);
-    if (D.gateScope === "goal" || D.gateScope === "in_goal") return !!r.in_goal;
-    if (D.gateScope === "out" || D.gateScope === "out_of_scope") return !r.in_goal;
+    if (D.gateScope === "custom" && !r.custom) return false;
+    if (D.gateScope === "vanilla" && r.custom) return false;
+    if ((D.gateScope === "held" || D.gateScope === "unused") && gateCanUse(r)) return false;
+    if ((D.gateScope === "goal" || D.gateScope === "in_goal") && !r.in_goal) return false;
+    if ((D.gateScope === "out" || D.gateScope === "out_of_scope") && r.in_goal) return false;
+    if (D.gateType === "custom" && !r.custom) return false;
+    if (D.gateType === "vanilla" && r.custom) return false;
+    if (D.gateUsed === "used" && !gateCanUse(r)) return false;
+    if (D.gateUsed === "unused" && gateCanUse(r)) return false;
+    if (D.gateGoal === "goal" && !r.in_goal) return false;
+    if (D.gateGoal === "out" && r.in_goal) return false;
     return true;
+  }
+
+  function placementKey(r) {
+    return String((r && (r.id || r.hex || r.hash || ((r.map || "") + ":" + (r.kind || "") + ":" + (r.pos || []).join(",")))) || "");
+  }
+
+  function placementDetailRow(r, colCount) {
+    const kv = (label, node) => mk("div", { style: "display:flex;gap:8px;align-items:flex-start;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.06);" },
+      mk("div", { style: "min-width:130px;color:#9aa4b2;font-weight:600;flex-shrink:0;", textContent: label }),
+      mk("div", { style: "flex:1;min-width:0;word-break:break-word;" }, node)
+    );
+    const dt = window.DevTools || {};
+    const pOpts = { id: r.id, hash: r.hash, hex: r.hex, pos: r.pos, focus: "pos" };
+    const altOpts = { id: r.id, hash: r.hash, hex: r.hex, pos: r.alt_pos, focus: "alt" };
+    const fitKinds = Array.isArray(r.can_fit_kinds) ? r.can_fit_kinds : [];
+    const actions = [
+      dtLink("Focus Original on Map", "dt-btn hot", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, pOpts) : "#", () => dt.openMapPlacement && dt.openMapPlacement(r.map, pOpts), "Focus original spot on 3D Map (Ctrl+click for new tab)"),
+      Array.isArray(r.alt_pos) ? dtLink("Focus Alt Placement", "dt-btn hot", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, altOpts) : "#", () => dt.openMapPlacement && dt.openMapPlacement(r.map, altOpts), "Focus alt_spot on 3D Map (Ctrl+click for new tab)") : null,
+      dtLink("Open Kind", "dt-btn", dt.hrefData ? dt.hrefData("kinds", r.kind, { exact: true }) : "#", () => dt.openData && dt.openData("kinds", r.kind, { exact: true }), "Open this enemy kind in Data (Ctrl+click for new tab)"),
+      dtLink("Pack / AI", "dt-btn", dt.hrefGraphKind ? dt.hrefGraphKind(r.kind) : "#", () => dt.openGraphKind && dt.openGraphKind(r.kind), "Open actor pack & AI graphs (Ctrl+click for new tab)")
+    ];
+    const body = mk("div", { style: "padding:10px 14px;background:rgba(15,23,42,0.55);border-top:1px solid rgba(79,143,214,0.35);font-size:12px;" },
+      kv("Placement ID", mk("code", { textContent: r.id || "—" })),
+      kv("Hash / Hex", mk("span", { textContent: [r.hash || "", r.hex ? `(${r.hex})` : ""].filter(Boolean).join(" ") || "—" })),
+      kv("Map / Scope", mk("span", { textContent: `${r.map || "—"} · ${r.scope || "enemy"}${isAdded(r) ? " (added)" : ""}` })),
+      kv("Position", mk("span", { textContent: Array.isArray(r.pos) ? r.pos.map(v => Number(v).toFixed(3)).join(", ") : "—" })),
+      kv("Alt Placement", mk("span", { textContent: Array.isArray(r.alt_pos) ? r.alt_pos.map(v => Number(v).toFixed(3)).join(", ") : "none" })),
+      kv("Can Fit (" + fitKinds.length + ")", mk("span", { textContent: fitKinds.length ? fitKinds.join(", ") : "none" })),
+      kv("AiGroups", mk("span", { textContent: (r.groups || []).length ? r.groups.join(", ") : "none" })),
+      r.reason ? kv("Note", mk("span", { textContent: r.reason })) : null,
+      mk("div", { className: "dt-acts", style: "margin-top:8px;" }, ...actions)
+    );
+    return mk("tr", { className: "dt-detail-row" }, mk("td", { colspan: String(colCount), style: "padding:0;" }, body));
+  }
+
+  function resetFilters(nextSub) {
+    if (nextSub) D.sub = nextSub;
+    D.q = "";
+    D.map = "";
+    D.goal = D.sub === "placements" ? "goal" : "all";
+    D.roomLogic = "all";
+    D.spotGeom = "all";
+    D.altFilter = "all";
+    D.pool = "all";
+    D.status = "all";
+    D.gateScope = "all";
+    D.gateType = "all";
+    D.gateUsed = "all";
+    D.gateGoal = "all";
+    D.kills = false;
+    D.invisOnly = false;
+    D.sort = "";
+    D.asc = true;
+    D.limit = 400;
+    D.selectedKind = null;
+    D.expandedPlacement = "";
+    setSelGate("");
+    const q = byId("dt-q"), mp = byId("dt-map");
+    if (q) q.value = "";
+    if (mp) mp.value = "";
   }
 
   const STATUS_LABELS = { ready: "ready", needs_work: "needs work", broken: "broken", out_of_scope: "out of scope" };
@@ -380,14 +461,20 @@
     } catch (_) {}
   }
 
+  function dtLink(label, cls, href, fn, title) {
+    const dt = typeof window !== "undefined" ? window.DevTools : null;
+    if (dt && typeof dt.navLink === "function") return dt.navLink(label, cls, href, fn, title);
+    return btn(label, cls, fn, title);
+  }
+
   function openGateMap(r) {
     if (r && r.id) setSelGate(r.id);
-    if (typeof window !== "undefined" && typeof window.openMapGate === "function") {
+    if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openMapGate === "function") {
+      window.DevTools.openMapGate(r.map, r.id);
+    } else if (typeof window !== "undefined" && typeof window.openMapGate === "function") {
       window.openMapGate(r.map, r.id);
     } else if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openMapActor === "function") {
-      window.DevTools.openMapActor(r.map, null, "gate");
-    } else if (typeof openMapActor === "function") {
-      openMapActor(r.map, null, "gate");
+      window.DevTools.openMapActor(r.map, null, {});
     }
   }
 
@@ -665,10 +752,13 @@
             ...WEAPONS.map(([w, lbl]) => ({ k: "k_" + w, l: lbl, sortVal: r => { const v = r.kills && r.kills[w]; return v === true ? 2 : v === false ? 1 : 0; }, fmt: r => killCell(r, w) })),
             { k: "pairs", l: "Pairs" },
             { k: "can_kill", l: "can_kill", fmt: r => r.can_kill ? mk("span", { textContent: r.can_kill }) : mk("span", { className: "dt-pill warn", textContent: "no can_kill" }) },
-            { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
-              btn("Pack / AI", "dt-btn hot", () => window.DevTools.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs"),
-              btn("Placements", "dt-btn", () => window.DevTools.openData("placements", r.kind), "Filter Enemy Placements to this enemy kind")
-            ) }
+            { k: "_act", l: "Open in", nosort: true, fmt: r => {
+              const dt = window.DevTools || {};
+              return mk("div", { className: "dt-acts" },
+                dtLink("Pack / AI", "dt-btn hot", dt.hrefGraphKind ? dt.hrefGraphKind(r.kind) : "#", () => dt.openGraphKind && dt.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs (Ctrl+click for new tab)"),
+                dtLink("Placements", "dt-btn", dt.hrefData ? dt.hrefData("placements", r.kind, { exact: true }) : "#", () => dt.openData && dt.openData("placements", r.kind, { exact: true }), "Filter Enemy Placements to this enemy kind (Ctrl+click for new tab)")
+              );
+            } }
           ],
           rows
         };
@@ -691,17 +781,20 @@
           { k: "cannot_be_invisible_reason", l: "Cannot Be Invisible Reason", fmt: r => editTextCell(r, "cannot_be_invisible_reason", r.cannot_be_invisible_reason || "", "reason if unchecked", 210) },
           { k: "placements", l: "Count" },
           { k: "reason", l: "Note", fmt: noteCell },
-          { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
-            btn("Pack / AI", "dt-btn hot", () => window.DevTools.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs"),
-            btn("Placements", "dt-btn", () => window.DevTools.openData("placements", r.kind), "Filter Enemy Placements to this enemy kind")
-          ) }
+          { k: "_act", l: "Open in", nosort: true, fmt: r => {
+            const dt = window.DevTools || {};
+            return mk("div", { className: "dt-acts" },
+              dtLink("Pack / AI", "dt-btn hot", dt.hrefGraphKind ? dt.hrefGraphKind(r.kind) : "#", () => dt.openGraphKind && dt.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs (Ctrl+click for new tab)"),
+              dtLink("Placements", "dt-btn", dt.hrefData ? dt.hrefData("placements", r.kind, { exact: true }) : "#", () => dt.openData && dt.openData("placements", r.kind, { exact: true }), "Filter Enemy Placements to this enemy kind (Ctrl+click for new tab)")
+            );
+          } }
         ],
         rows
       };
     }
     if (D.sub === "placements") {
       const base = D.data.placements || [];
-      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || (r.kind + " " + r.map + " " + r.hash + " " + (r.id || "") + " " + r.scope + " " + (isAdded(r) ? "added" : "") + " " + r.status + " " + (r.room_logic_status || "") + " " + (r.spot_geometry_status || "") + " " + r.reason + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
+      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || (r.kind + " " + r.map + " " + r.hash + " " + (r.hex || "") + " " + (r.id || "") + " " + r.scope + " " + (isAdded(r) ? "added" : "") + " " + r.status + " " + (r.room_logic_status || "") + " " + (r.spot_geometry_status || "") + " " + r.reason + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
       return {
         base,
         cols: [
@@ -714,20 +807,32 @@
             mk("span", { className: "dt-pill dim", textContent: r.scope || "enemy" }),
             ...(isAdded(r) ? [" ", mk("span", { className: "dt-pill mod", textContent: "added", title: "OOTRR adds this enemy: it is not in the game files. " + (r.id || "") })] : [])
           ) },
-          { k: "pos", l: "Position", fmt: r => (r.pos || []).map(v => Number(v).toFixed(1)).join(", ") },
-          { k: "alt_pos", l: "Alt Placement", sortVal: r => Array.isArray(r.alt_pos) ? 1 : 0, fmt: r => Array.isArray(r.alt_pos)
-            ? btn(r.alt_pos.map(v => Number(v).toFixed(1)).join(", "), "dt-btn", () => window.DevTools.openMapActor(r.map, r.hash, { pos: r.alt_pos }), "Focus alt_spot on the 3D Map")
-            : mk("span", { className: "soft", textContent: "—" }) },
+          { k: "pos", l: "Position", fmt: r => {
+            const dt = window.DevTools || {};
+            const txt = (r.pos || []).map(v => Number(v).toFixed(1)).join(", ");
+            const pOpts = { id: r.id, hash: r.hash, hex: r.hex, pos: r.pos, focus: "pos" };
+            return txt
+              ? dtLink(txt, "dt-btn", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, pOpts) : "#", () => dt.openMapPlacement ? dt.openMapPlacement(r.map, pOpts) : dt.openMapActor(r.map, r.hash, { pos: r.pos }), "Focus original position on the 3D Map (Ctrl+click for new tab)")
+              : mk("span", { className: "soft", textContent: "—" });
+          } },
+          { k: "alt_pos", l: "Alt Placement", sortVal: r => Array.isArray(r.alt_pos) ? 1 : 0, fmt: r => {
+            if (!Array.isArray(r.alt_pos)) return mk("span", { className: "soft", textContent: "—" });
+            const dt = window.DevTools || {};
+            const pOpts = { id: r.id, hash: r.hash, hex: r.hex, pos: r.alt_pos, focus: "alt" };
+            return dtLink(r.alt_pos.map(v => Number(v).toFixed(1)).join(", "), "dt-btn", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, pOpts) : "#", () => dt.openMapPlacement ? dt.openMapPlacement(r.map, pOpts) : dt.openMapActor(r.map, r.hash, { pos: r.alt_pos, preferPos: true }), "Focus alt_spot on the 3D Map (Ctrl+click for new tab)");
+          } },
           { k: "can_fit", l: "Can Fit", sortVal: r => typeof r.can_fit === "number" ? r.can_fit : -1, fmt: r => typeof r.can_fit === "number"
             ? mk("span", { textContent: String(r.can_fit), title: (r.can_fit_kinds || []).length ? r.can_fit_kinds.join("\n") : "None" })
             : mk("span", { className: "soft", textContent: "—" }) },
           { k: "reason", l: "Note" },
           { k: "_act", l: "Open in", nosort: true, fmt: r => {
             const g0 = (r.groups || [])[0];
+            const dt = window.DevTools || {};
+            const pOpts = { id: r.id, hash: r.hash, hex: r.hex, pos: r.pos, focus: "pos" };
             return mk("div", { className: "dt-acts" },
-              btn("Map", "dt-btn hot", () => window.DevTools.openMapActor(r.map, r.hash, { pos: r.pos }), "Focus this enemy on the 3D Map"),
-              g0 ? btn("Graph", "dt-btn", () => window.DevTools.openGraph(g0, { actorHash: r.hash }), "Open its AiGroup in Graph") : null,
-              btn("Pack", "dt-btn", () => window.DevTools.openGraphKind(r.kind), "Open enemy Pack & AI graphs")
+              dtLink("Map", "dt-btn hot", dt.hrefMapPlacement ? dt.hrefMapPlacement(r.map, pOpts) : "#", () => dt.openMapPlacement ? dt.openMapPlacement(r.map, pOpts) : dt.openMapActor(r.map, r.hash, { pos: r.pos }), "Focus this enemy on the 3D Map (Ctrl+click for new tab)"),
+              g0 ? dtLink("Graph", "dt-btn", dt.hrefGraph ? dt.hrefGraph(g0, { actorHash: r.hash }) : "#", () => dt.openGraph && dt.openGraph(g0, { actorHash: r.hash }), "Open its AiGroup in Graph (Ctrl+click for new tab)") : null,
+              dtLink("Pack", "dt-btn", dt.hrefGraphKind ? dt.hrefGraphKind(r.kind) : "#", () => dt.openGraphKind && dt.openGraphKind(r.kind), "Open enemy Pack & AI graphs (Ctrl+click for new tab)")
             );
           } }
         ],
@@ -772,10 +877,13 @@
           { k: "status", l: "Status", fmt: r => r.reason
             ? mk("div", {}, statusPill(r.status), " ", mk("span", { className: "soft", textContent: r.reason }))
             : statusPill(r.status) },
-          { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
-            btn("Map", "dt-btn hot", () => openGateMap(r), "Focus this gate on the 3D Map"),
-            (!r.custom && r.graph_key) ? btn("Graph", "dt-btn", () => window.DevTools && window.DevTools.openGraph && window.DevTools.openGraph(r.graph_key, {}), "Open AiGroup in Graph") : null
-          ) }
+          { k: "_act", l: "Open in", nosort: true, fmt: r => {
+            const dt = window.DevTools || {};
+            return mk("div", { className: "dt-acts" },
+              dtLink("Map", "dt-btn hot", dt.hrefMapGate ? dt.hrefMapGate(r.map, r.id) : "#", () => openGateMap(r), "Focus this gate on the 3D Map (Ctrl+click for new tab)"),
+              (!r.custom && r.graph_key) ? dtLink("Graph", "dt-btn", dt.hrefGraph ? dt.hrefGraph(r.graph_key, {}) : "#", () => dt.openGraph && dt.openGraph(r.graph_key, {}), "Open AiGroup in Graph (Ctrl+click for new tab)") : null
+            );
+          } }
         ],
         rows
       };
@@ -865,57 +973,73 @@
     if (D.sub === "gates") {
       const cCustom = base.filter(r => r.custom).length;
       const cVanilla = base.length - cCustom;
-      const cHeld = base.filter(r => !gateCanUse(r)).length;
+      const cUsed = base.filter(r => gateCanUse(r)).length;
+      const cHeld = base.length - cUsed;
       const cGoal = base.filter(r => r.in_goal).length;
       const cOut = base.length - cGoal;
-      const chips = [
-        ["all", "All (" + base.length + ")"],
-        ["custom", "Custom (" + cCustom + ")"],
-        ["vanilla", "Vanilla (" + cVanilla + ")"],
-        ["unused", "Not used (" + cHeld + ")"],
-        ["goal", "In Goal (" + cGoal + ")"],
-        ["out", "Out of Scope (" + cOut + ")"]
-      ];
+      const mkChip = (cur, val, label, onSet) => {
+        const b = mk("button", { className: "dt-chip" + (cur === val ? " on" : ""), textContent: label });
+        b.addEventListener("click", () => { onSet(val); D.limit = 400; render(); syncHash(true); });
+        return b;
+      };
       box.replaceChildren(
-        mk("span", { className: "dt-lbl", textContent: "Scope" }),
-        ...chips.map(([k, label]) => {
-          const b = mk("button", { className: "dt-chip" + (D.gateScope === k ? " on" : ""), textContent: label });
-          b.addEventListener("click", () => { D.gateScope = k; render(); syncHash(true); });
-          return b;
-        })
+        mk("span", { className: "dt-lbl", textContent: "Type" }),
+        mkChip(D.gateType, "all", "All (" + base.length + ")", v => { D.gateType = v; D.gateScope = "all"; }),
+        mkChip(D.gateType, "custom", "Custom (" + cCustom + ")", v => { D.gateType = v; D.gateScope = "all"; }),
+        mkChip(D.gateType, "vanilla", "Vanilla (" + cVanilla + ")", v => { D.gateType = v; D.gateScope = "all"; }),
+        mk("span", { className: "dt-sep" }),
+        mk("span", { className: "dt-lbl", textContent: "Used" }),
+        mkChip(D.gateUsed, "all", "Any", v => { D.gateUsed = v; D.gateScope = "all"; }),
+        mkChip(D.gateUsed, "used", "Used (" + cUsed + ")", v => { D.gateUsed = v; D.gateScope = "all"; }),
+        mkChip(D.gateUsed, "unused", "Not used (" + cHeld + ")", v => { D.gateUsed = v; D.gateScope = "all"; }),
+        mk("span", { className: "dt-sep" }),
+        mk("span", { className: "dt-lbl", textContent: "Goal" }),
+        mkChip(D.gateGoal, "all", "Any", v => { D.gateGoal = v; D.gateScope = "all"; }),
+        mkChip(D.gateGoal, "goal", "In Goal (" + cGoal + ")", v => { D.gateGoal = v; D.gateScope = "all"; }),
+        mkChip(D.gateGoal, "out", "Out of Scope (" + cOut + ")", v => { D.gateGoal = v; D.gateScope = "all"; })
       );
       return;
     }
     const inGoalRows = base.filter(r => r.in_goal);
     const cGoal = inGoalRows.length;
     const cRem = inGoalRows.filter(r => !r.can_be_swapped).length;
-    const cRlUntested = inGoalRows.filter(r => r.room_logic_status === "untested").length;
-    const cRlBlocked = inGoalRows.filter(r => r.room_logic_status === "blocked").length;
-    const cSgAuto = inGoalRows.filter(r => r.spot_geometry_status === "auto_captured").length;
-    const cSgFix = inGoalRows.filter(r => r.spot_geometry_status === "needs_fix").length;
-    const cHasAlt = base.filter(r => Array.isArray(r.alt_pos)).length;
     const cOut = base.length - cGoal;
-    const chipBtn = ([k, label]) => {
-      const b = mk("button", { className: "dt-chip" + (D.goal === k ? " on" : ""), textContent: label });
-      b.addEventListener("click", () => { D.goal = k; render(); syncHash(true); });
+    const cRlUntested = base.filter(r => r.room_logic_status === "untested").length;
+    const cRlBlocked = base.filter(r => r.room_logic_status === "blocked").length;
+    const cRlOk = base.filter(r => r.room_logic_status === "ok").length;
+    const cSgAuto = base.filter(r => r.spot_geometry_status === "auto_captured").length;
+    const cSgFix = base.filter(r => r.spot_geometry_status === "needs_fix").length;
+    const cSgVer = base.filter(r => r.spot_geometry_status === "verified").length;
+    const cHasAlt = base.filter(r => Array.isArray(r.alt_pos)).length;
+    const cNoAlt = base.length - cHasAlt;
+    const mkPChip = (cur, val, label, onSet) => {
+      const b = mk("button", { className: "dt-chip" + (cur === val ? " on" : ""), textContent: label });
+      b.addEventListener("click", () => { onSet(val); D.limit = 400; render(); syncHash(true); });
       return b;
     };
     box.replaceChildren(
       mk("span", { className: "dt-lbl", textContent: "Goal" }),
-      chipBtn(["goal", "In Goal (" + cGoal + ")"]),
-      chipBtn(["remaining", "Remaining (" + cRem + ")"]),
+      mkPChip(D.goal, "all", "All (" + base.length + ")", v => { D.goal = v; }),
+      mkPChip(D.goal, "goal", "In Goal (" + cGoal + ")", v => { D.goal = v; }),
+      mkPChip(D.goal, "remaining", "Remaining (" + cRem + ")", v => { D.goal = v; }),
+      mkPChip(D.goal, "out", "Out (" + cOut + ")", v => { D.goal = v; }),
       mk("span", { className: "dt-sep" }),
       mk("span", { className: "dt-lbl", textContent: "Room Logic" }),
-      chipBtn(["rl_untested", "Untested (" + cRlUntested + ")"]),
-      chipBtn(["rl_blocked", "Blocked (" + cRlBlocked + ")"]),
+      mkPChip(D.roomLogic, "all", "Any", v => { D.roomLogic = v; }),
+      mkPChip(D.roomLogic, "ok", "OK (" + cRlOk + ")", v => { D.roomLogic = v; }),
+      mkPChip(D.roomLogic, "untested", "Untested (" + cRlUntested + ")", v => { D.roomLogic = v; }),
+      mkPChip(D.roomLogic, "blocked", "Blocked (" + cRlBlocked + ")", v => { D.roomLogic = v; }),
       mk("span", { className: "dt-sep" }),
       mk("span", { className: "dt-lbl", textContent: "Spot Geometry" }),
-      chipBtn(["sg_auto", "Auto (" + cSgAuto + ")"]),
-      chipBtn(["sg_fix", "Needs Fix (" + cSgFix + ")"]),
+      mkPChip(D.spotGeom, "all", "Any", v => { D.spotGeom = v; }),
+      mkPChip(D.spotGeom, "verified", "Verified (" + cSgVer + ")", v => { D.spotGeom = v; }),
+      mkPChip(D.spotGeom, "auto_captured", "Auto (" + cSgAuto + ")", v => { D.spotGeom = v; }),
+      mkPChip(D.spotGeom, "needs_fix", "Needs Fix (" + cSgFix + ")", v => { D.spotGeom = v; }),
       mk("span", { className: "dt-sep" }),
-      chipBtn(["has_alt", "Has Alt (" + cHasAlt + ")"]),
-      chipBtn(["out", "Out of Scope (" + cOut + ")"]),
-      chipBtn(["all", "All (" + base.length + ")"])
+      mk("span", { className: "dt-lbl", textContent: "Alt" }),
+      mkPChip(D.altFilter, "all", "Any", v => { D.altFilter = v; }),
+      mkPChip(D.altFilter, "has_alt", "Has Alt (" + cHasAlt + ")", v => { D.altFilter = v; }),
+      mkPChip(D.altFilter, "no_alt", "No Alt (" + cNoAlt + ")", v => { D.altFilter = v; })
     );
   }
 
@@ -955,24 +1079,33 @@
       const val = col && col.sortVal ? col.sortVal : r => r[D.sort];
       rows.sort((a, b) => (D.asc ? 1 : -1) * cmp(val(a), val(b)));
     }
-    const shown = rows.slice(0, 400);
+    const shown = rows.slice(0, D.limit || 400);
     const units = { kinds: ["kind", "kinds"], placements: ["placement", "placements"], gates: ["gate", "gates"] };
     const pair = units[D.sub] || ["row", "rows"];
     const unit = shown.length === 1 && rows.length === 1 ? pair[0] : pair[1];
     if (status) status.textContent = shown.length + (rows.length > shown.length ? " of " + rows.length : "") + " " + unit;
     const thead = mk("thead", {}, mk("tr", {}, ...spec.cols.map(c => {
       const th = mk("th", { textContent: c.l + (D.sort === c.k ? (D.asc ? " ▲" : " ▼") : "") });
-      if (!c.nosort) { th.className = "sortable"; th.addEventListener("click", () => { if (D.sort === c.k) D.asc = !D.asc; else { D.sort = c.k; D.asc = true; } render(); syncHash(false); }); }
+      if (!c.nosort) {
+        th.className = "sortable";
+        th.setAttribute("tabindex", "0");
+        th.setAttribute("aria-sort", D.sort === c.k ? (D.asc ? "ascending" : "descending") : "none");
+        const toggleSort = () => { if (D.sort === c.k) D.asc = !D.asc; else { D.sort = c.k; D.asc = true; } render(); syncHash(false); };
+        th.addEventListener("click", toggleSort);
+        th.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleSort(); } });
+      }
       return th;
     })));
     const bodyRows = [];
     let selTr = null;
     for (const r of shown) {
       const isGate = D.sub === "gates";
-      const isSel = isGate && !!D.selGate && r.id === D.selGate;
+      const isPlace = D.sub === "placements";
+      const pKey = isPlace ? placementKey(r) : "";
+      const isSel = (isGate && !!D.selGate && r.id === D.selGate) || (isPlace && !!D.expandedPlacement && pKey === D.expandedPlacement);
       const tr = mk("tr", {
         className: isSel ? "dt-row-sel" : "",
-        style: isGate ? ("cursor:pointer;" + (isSel ? "background:rgba(197,139,255,0.22);outline:1px solid #c58bff;" : "")) : ""
+        style: "cursor:pointer;" + (isSel ? "background:rgba(197,139,255,0.22);outline:1px solid #c58bff;" : "")
       }, ...spec.cols.map(c => {
         const val = c.fmt ? c.fmt(r) : (r[c.k] === undefined || r[c.k] === null ? "" : String(r[c.k]));
         return mk("td", {}, val);
@@ -985,24 +1118,41 @@
           render();
           syncHash(false);
         });
+      } else if (isPlace) {
+        tr.dataset.placementKey = pKey;
+        tr.addEventListener("click", ev => {
+          if (ev.target && ev.target.closest && ev.target.closest("button,a,input,select")) return;
+          D.expandedPlacement = D.expandedPlacement === pKey ? "" : pKey;
+          render();
+          syncHash(false);
+        });
       } else if (D.sub === "kinds") {
-        tr.style.cursor = "pointer";
         if (D.selectedKind === r.kind) tr.style.background = "rgba(90, 150, 255, 0.14)";
-        tr.addEventListener("click", () => {
+        tr.addEventListener("click", ev => {
+          if (ev.target && ev.target.closest && ev.target.closest("button,a,input,select")) return;
           D.selectedKind = D.selectedKind === r.kind ? null : r.kind;
           render();
+          syncHash(false);
         });
       }
       bodyRows.push(tr);
       if (isSel) {
         selTr = tr;
-        bodyRows.push(gateDetailRow(r, spec.cols.length));
+        bodyRows.push(isGate ? gateDetailRow(r, spec.cols.length) : placementDetailRow(r, spec.cols.length));
       }
     }
     const tbody = mk("tbody", {}, ...bodyRows);
+    const moreBtn = rows.length > shown.length
+      ? mk("div", { style: "padding:10px;text-align:center;" },
+          btn(`Show ${Math.min(400, rows.length - shown.length)} more (${shown.length} of ${rows.length})`, "dt-btn hot", () => {
+            D.limit = (D.limit || 400) + 400;
+            render();
+          })
+        )
+      : null;
     const detail = renderKindDetail(spec.base);
-    if (detail) wrap.replaceChildren(detail, mk("table", { className: "dt-grid" }, thead, tbody));
-    else wrap.replaceChildren(mk("table", { className: "dt-grid" }, thead, tbody));
+    const nodes = [detail, mk("table", { className: "dt-grid" }, thead, tbody), moreBtn].filter(Boolean);
+    wrap.replaceChildren(...nodes);
     if (selTr && typeof selTr.scrollIntoView === "function") {
       try { selTr.scrollIntoView({ block: "nearest" }); } catch (_) {}
     }
@@ -1020,11 +1170,20 @@
       if (D.pool && D.pool !== "all") p.set("pool", D.pool);
       if (D.status && D.status !== "all") p.set("status", D.status);
       if (D.kills) p.set("kills", "1");
+      if (D.invisOnly) p.set("invis", "1");
+      if (D.selectedKind) p.set("kind", D.selectedKind);
     } else if (D.sub === "gates") {
       if (D.gateScope && D.gateScope !== "all") p.set("scope", D.gateScope);
+      if (D.gateType && D.gateType !== "all") p.set("gtype", D.gateType);
+      if (D.gateUsed && D.gateUsed !== "all") p.set("gused", D.gateUsed);
+      if (D.gateGoal && D.gateGoal !== "all") p.set("ggoal", D.gateGoal);
       if (D.selGate) p.set("sel", D.selGate);
     } else if (D.sub === "placements") {
       if (D.goal && D.goal !== "goal") p.set("goal", D.goal);
+      if (D.roomLogic && D.roomLogic !== "all") p.set("rl", D.roomLogic);
+      if (D.spotGeom && D.spotGeom !== "all") p.set("sg", D.spotGeom);
+      if (D.altFilter && D.altFilter !== "all") p.set("alt", D.altFilter);
+      if (D.expandedPlacement) p.set("sel", D.expandedPlacement);
     } else if (D.goal && D.goal !== "all") {
       p.set("goal", D.goal);
     }
@@ -1059,11 +1218,36 @@
     if (rawSub === "groups" && openGroups(p.get("q") || undefined)) return;
     D.sub = VALID_SUBS.has(rawSub) ? rawSub : "kinds";
     D.goal = p.get("goal") || (D.sub === "placements" ? "goal" : "all");
+    D.roomLogic = p.get("rl") || "all";
+    D.spotGeom = p.get("sg") || "all";
+    D.altFilter = p.get("alt") || "all";
+    if (D.sub === "placements") {
+      if (D.goal === "rl_untested") { D.goal = "goal"; D.roomLogic = "untested"; }
+      else if (D.goal === "rl_blocked") { D.goal = "goal"; D.roomLogic = "blocked"; }
+      else if (D.goal === "sg_auto") { D.goal = "goal"; D.spotGeom = "auto_captured"; }
+      else if (D.goal === "sg_fix") { D.goal = "goal"; D.spotGeom = "needs_fix"; }
+      else if (D.goal === "has_alt") { D.goal = "all"; D.altFilter = "has_alt"; }
+    }
     D.pool = poolOf(p.get("pool"));
     D.status = p.get("status") || "all";
-    D.gateScope = p.get("scope") || p.get("goal") || "all";
-    if (p.has("sel")) setSelGate(p.get("sel") || "");
+    D.gateScope = p.get("scope") || "all";
+    D.gateType = p.get("gtype") || "all";
+    D.gateUsed = p.get("gused") || "all";
+    D.gateGoal = p.get("ggoal") || "all";
+    if (D.sub === "gates" && D.gateScope !== "all") {
+      if (D.gateScope === "custom" || D.gateScope === "vanilla") { D.gateType = D.gateScope; D.gateScope = "all"; }
+      else if (D.gateScope === "held" || D.gateScope === "unused") { D.gateUsed = "unused"; D.gateScope = "all"; }
+      else if (D.gateScope === "goal" || D.gateScope === "in_goal") { D.gateGoal = "goal"; D.gateScope = "all"; }
+      else if (D.gateScope === "out" || D.gateScope === "out_of_scope") { D.gateGoal = "out"; D.gateScope = "all"; }
+    }
+    if (p.has("sel")) {
+      if (D.sub === "gates") setSelGate(p.get("sel") || "");
+      else if (D.sub === "placements") D.expandedPlacement = p.get("sel") || "";
+    }
+    D.selectedKind = p.get("kind") || null;
     D.kills = p.get("kills") === "1";
+    D.invisOnly = p.get("invis") === "1";
+    D.limit = 400;
     if (D.sub === "kinds" && !p.get("pool") && !p.get("status") && D.goal !== "all") {
       if (D.goal === "goal") D.pool = "goal";
       else if (D.goal === "kills") { D.pool = "goal"; D.kills = true; }
@@ -1093,26 +1277,17 @@
     document.querySelectorAll("#dt-subtabs button").forEach(b => {
       if (b.dataset.sub === DIFF_SUB) b.hidden = false;
       b.addEventListener("click", async () => {
-        D.sub = b.dataset.sub;
-        D.goal = D.sub === "placements" ? "goal" : "all";
-        D.pool = "all";
-        D.status = "all";
-        D.gateScope = "all";
-        D.kills = false;
-        D.sort = "";
-        D.asc = true;
+        resetFilters(b.dataset.sub);
         if (D.sub !== DIFF_SUB && D.sub !== UI_SUB && !D.loaded) await ensureLoaded();
         render();
         syncHash(true);
       });
     });
     const q = byId("dt-q"), mp = byId("dt-map"), clr = byId("dt-clear");
-    if (q) q.addEventListener("input", () => { D.q = q.value; render(); syncHash(false); });
-    if (mp) mp.addEventListener("change", () => { D.map = mp.value; render(); syncHash(false); });
+    if (q) q.addEventListener("input", () => { D.q = q.value; D.limit = 400; render(); syncHash(false); });
+    if (mp) mp.addEventListener("change", () => { D.map = mp.value; D.limit = 400; render(); syncHash(false); });
     if (clr) clr.addEventListener("click", () => {
-      D.q = ""; D.map = ""; D.goal = D.sub === "placements" ? "goal" : "all"; D.pool = "all"; D.status = "all"; D.gateScope = "all"; D.kills = false;
-      if (q) q.value = "";
-      if (mp) mp.value = "";
+      resetFilters(D.sub);
       render();
       syncHash(false);
     });
@@ -1151,7 +1326,8 @@
   }
 
   window.DataStudio = {
-    open: async function (sub, filter) {
+    open: async function (sub, filter, opts) {
+      opts = opts || {};
       const want = sub ? normSub(sub) : "";
       if (want === "checks") {
         if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openLogic === "function") {
@@ -1163,14 +1339,17 @@
       if (want === "groups" && openGroups(filter)) return;
       const nextSub = sub ? (VALID_SUBS.has(want) ? want : "kinds") : D.sub;
       if (nextSub !== D.sub) {
-        D.sub = nextSub;
-        D.goal = D.sub === "placements" ? "goal" : "all";
-        D.pool = "all";
-        D.status = "all";
-        D.gateScope = "all";
-        D.kills = false;
-        D.sort = "";
-        D.asc = true;
+        resetFilters(nextSub);
+      }
+      if (opts.exact) {
+        resetFilters(D.sub);
+        D.goal = "all";
+      }
+      if (opts.goal) D.goal = String(opts.goal);
+      if (opts.map !== undefined) {
+        D.map = String(opts.map || "");
+        const mpEl = byId("dt-map");
+        if (mpEl) mpEl.value = D.map;
       }
       if (filter !== undefined) { D.q = String(filter || ""); const q = byId("dt-q"); if (q) q.value = D.q; }
       if (D.sub === DIFF_SUB || D.sub === UI_SUB) {
@@ -1181,6 +1360,12 @@
       await ensureLoaded();
       render();
       syncHash(false);
+    },
+    invalidate: function () {
+      D.loaded = false;
+      if (typeof window !== "undefined" && window.DevTools && window.DevTools.currentTab && window.DevTools.currentTab() === "data") {
+        if (D.sub !== DIFF_SUB && D.sub !== UI_SUB) ensureLoaded();
+      }
     },
     openSearch: function (q) {
       if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openLogic === "function") {

@@ -1121,6 +1121,14 @@ function hashText() {
   if (S.q) p.set("q", S.q);
   if (S.ltab !== "map") p.set("ltab", S.ltab);
   p.set("label", S.label);
+  if (typeof EM !== "undefined" && EM.open) {
+    p.set("em", "1");
+    if (typeof MV !== "undefined" && MV.picked && MV.picked.size === 1) {
+      const pid = [...MV.picked][0];
+      if (pid) p.set("placement", pid);
+    }
+    if (EM.gsel) p.set("gate", EM.gsel);
+  }
   if (D.on) { p.set("tab", "deps"); if (D.root) p.set("dep", D.root); }
   return "#" + p;
 }
@@ -1400,29 +1408,38 @@ function select(i) {
   const lines = stateLines(names); if (lines.length) $("card").querySelector(".row").after(...lines);
   $("card").querySelector(".row").append(...copies(names[0], r.h, r.p));
   if (window.DevTools) {
+    const dt = window.DevTools;
+    const mkNav = (label, href, fn, title) => typeof dt.navLink === "function"
+      ? dt.navLink(label, "dt-linkbtn", href, fn, title)
+      : (() => { const b = el("button", { className: "dt-linkbtn", textContent: label, title: title || "" }); b.addEventListener("click", fn); return b; })();
     const nav = el("div", { className: "row dt-navrow" });
     for (const gi of r.groups || []) {
       const g = S.map && S.map.groups && S.map.groups[gi];
       if (!g || g.k !== "ai") continue;
-      const b = el("button", { className: "dt-linkbtn", textContent: "Graph: " + (g.n || "AiGroup") });
-      b.addEventListener("click", () => window.DevTools.openGraph("", { hash: g.h, logic: g.n, map: S.map.area, actorHash: r.h }));
-      nav.append(b);
+      nav.append(mkNav("Graph: " + (g.n || "AiGroup"), dt.hrefGraph ? dt.hrefGraph("", { map: S.map.area, actorHash: r.h }) : "#", () => dt.openGraph("", { hash: g.h, logic: g.n, map: S.map.area, actorHash: r.h }), "Open AiGroup in Graph (Ctrl+click for new tab)"));
     }
     if (r.n) {
-      const bp = el("button", { className: "dt-linkbtn", textContent: isEnemy(r.n) ? "Graph: Enemy Pack / AI" : "Graph: Actor Pack" });
-      bp.addEventListener("click", () => window.DevTools.openGraphKind(r.n));
-      nav.append(bp);
+      nav.append(mkNav(isEnemy(r.n) ? "Graph: Enemy Pack / AI" : "Graph: Actor Pack", dt.hrefGraphKind ? dt.hrefGraphKind(r.n) : "#", () => dt.openGraphKind(r.n), "Open Actor Pack in Graph (Ctrl+click for new tab)"));
     }
     if (isEnemy(r.n)) {
-      const bd = el("button", { className: "dt-linkbtn", textContent: "Data: Placements" });
-      bd.addEventListener("click", () => window.DevTools.openData("placements", r.h || r.n));
-      nav.append(bd);
+      const qVal = hx || r.h || r.n;
+      nav.append(mkNav("Data: Placement", dt.hrefData ? dt.hrefData("placements", qVal, { exact: true }) : "#", () => dt.openData("placements", qVal, { exact: true }), "Open this placement in Data (Ctrl+click for new tab)"));
+      nav.append(mkNav("Data: Kind", dt.hrefData ? dt.hrefData("kinds", r.n, { exact: true }) : "#", () => dt.openData("kinds", r.n, { exact: true }), "Open this enemy kind in Data (Ctrl+click for new tab)"));
     } else if (r.h && (r.groups || []).length) {
-      const bd = el("button", { className: "dt-linkbtn", textContent: "RomFS: AiGroups" });
-      bd.addEventListener("click", () => window.DevTools.openRomfs("groups", S.map ? S.map.name : ""));
-      nav.append(bd);
+      nav.append(mkNav("RomFS: AiGroups", "#", () => dt.openRomfs("groups", S.map ? S.map.name : "")));
+    }
+    if (rowTags(r).includes("gate") && r.gatename) {
+      nav.append(mkNav("Data: Gate", dt.hrefData ? dt.hrefData("gates", r.gatename, { exact: true }) : "#", () => dt.openData("gates", r.gatename, { exact: true }), "Open this gate in Data (Ctrl+click for new tab)"));
     }
     if (nav.childNodes.length) $("card").querySelector(".row").after(nav);
+  }
+  if (typeof EM !== "undefined" && EM.open && typeof MV !== "undefined" && !S._syncingFromEm && r.h) {
+    const match = (EM.rows || []).find(p => p.hash && (String(p.hash) === String(r.h) || (hx && String(p.hash).toLowerCase() === hx.toLowerCase())));
+    if (match && (!MV.picked || MV.picked.size !== 1 || !MV.picked.has(match.id))) {
+      MV.picked = new Set([match.id]);
+      MV.map = EM.name;
+      if (typeof mvRefresh === "function") mvRefresh();
+    }
   }
   const lk = linkedEl(r); if (lk) $("card").append(lk);
   if (window.CrossMap && window.CrossMap.attachCard && S.map && r.h) {
