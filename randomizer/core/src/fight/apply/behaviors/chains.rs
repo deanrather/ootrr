@@ -58,6 +58,7 @@ chains! {
 
 pub const MAX_CHAIN_FRAMES: i32 = 480;
 const EST_STEP_FRAMES: i32 = 90;
+const PLAY_ALL: i32 = 1;
 
 pub fn estimate_frames(step_count: usize, gap: i32, recovery: i32) -> i32 {
     let n: i32 = i32::try_from(step_count).unwrap_or(i32::MAX);
@@ -133,6 +134,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key gating the trigger command in ActionRoot (for example HasArmor)." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
         ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick variation inside ActionRoot instead of editing LandBattle." },
+        ParamDef { key: "ignore_fail", title: "Continue on step failure", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Continue running later steps even if an earlier step returns Failure (for example a missed grab)." },
     ],
     heap_extra: 0,
 };
@@ -326,6 +328,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
     let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
     let in_action_root: bool = param_bool(&CARD, values, "in_action_root", at)?;
+    let ignore_fail: bool = param_bool(&CARD, values, "ignore_fail", at)?;
     let trigger_in: String = param_str(&CARD, values, "trigger", at)?;
     let steps_in: Vec<String> = param_str_list(&CARD, values, "steps", at)?;
     let (label, trigger, step_cmds): (String, String, Vec<String>) = if !trigger_in.is_empty() || !steps_in.is_empty() {
@@ -408,6 +411,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         steps.push(a.add_node(&super::feints::timed(&format!("{label} opening"), &[t, mv]))?);
     }
     let entry: usize = hook::sequence(a, &label, &steps)?;
+    if ignore_fail {
+        a.set_prop_s32(entry, "PlayPolicy", PLAY_ALL)?;
+    }
     if variation.is_empty() {
         let cmd_entry: usize = if require_bool.is_empty() {
             entry

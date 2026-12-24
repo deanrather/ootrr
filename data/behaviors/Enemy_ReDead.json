@@ -11,7 +11,7 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 30,
+        "chance": 50,
         "at": 12,
         "hold": 40,
         "hold_long": 0,
@@ -19,7 +19,8 @@
         "slow_rate": 0.15,
         "react_as": "SmallDamage_Stand",
         "react_frames": 30,
-        "react_on": "hit"
+        "react_on": "hit",
+        "in_action_root": true
       }
     },
     {
@@ -29,12 +30,13 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "DoubleLunge",
-        "chance": 35,
+        "chance": 33,
         "steps": ["BasicAttack", "BasicAttack:NotRun"],
         "gap": 4,
         "recovery": 48,
         "recover_as": "Tired_Loop",
-        "ignore_fail": true
+        "ignore_fail": true,
+        "in_action_root": true
       }
     },
     {
@@ -49,7 +51,8 @@
         "gap": 6,
         "recovery": 48,
         "recover_as": "Tired_Loop",
-        "ignore_fail": true
+        "ignore_fail": true,
+        "in_action_root": true
       }
     },
     {
@@ -59,12 +62,13 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "PivotGrab",
-        "chance": 40,
+        "chance": 25,
         "steps": ["BasicAttack:NotRun", "Turn:Quick", "BasicAttack:NotRun"],
         "gap": 4,
         "recovery": 48,
         "recover_as": "Tired_Loop",
-        "ignore_fail": true
+        "ignore_fail": true,
+        "in_action_root": true
       }
     }
   ]
