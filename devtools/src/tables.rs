@@ -309,6 +309,62 @@ pub fn in_goal(rec: Option<&Json>, gy: &str, not_goal: &BS<String>) -> bool {
     }
 }
 
+fn alt_pos_of(rec: Option<&Json>) -> Json {
+    let Some(arr) = rec.and_then(|r| r.get("alt_spot")).and_then(|a| a.get("pos")).and_then(Json::as_arr) else {
+        return Json::Null;
+    };
+    if arr.len() != 3 {
+        return Json::Null;
+    }
+    let mut out: Vec<Json> = Vec::with_capacity(3);
+    for v in arr {
+        let Some(n) = v.as_f64() else {
+            return Json::Null;
+        };
+        out.push(Json::Num((n * 100.0).round() / 100.0));
+    }
+    Json::Arr(out)
+}
+
+fn fit_counts(from: &Tables) -> HM<String, (usize, Vec<String>)> {
+    let mut out: HM<String, (usize, Vec<String>)> = HM::new();
+    let (Some(k_json), Some(p_json)) = (&from.kinds, &from.placements) else {
+        return out;
+    };
+    let Ok(ed) = ootrr_core::enemy_rando::data::Data::parse(&k_json.to_string(), &p_json.to_string(), "{}") else {
+        return out;
+    };
+    let rand_kinds: Vec<(&str, &ootrr_core::enemy_rando::data::Kind)> = ed
+        .kinds
+        .iter()
+        .filter(|(_, k)| k.can_be_randomly_placed)
+        .map(|(n, k)| (n.as_str(), k))
+        .collect();
+    for p in &ed.placements {
+        let mut names: Vec<String> = rand_kinds
+            .iter()
+            .filter(|(n, k)| *n != p.kind.as_str() && ootrr_core::enemy_rando::data::fits(k, p))
+            .map(|(n, _)| (*n).to_string())
+            .collect();
+        names.sort();
+        let entry: (usize, Vec<String>) = (names.len(), names);
+        if let Some(h) = p.hash {
+            out.insert(format!("{h:016x}"), entry.clone());
+        }
+        out.insert(p.id.to_lowercase(), entry);
+    }
+    out
+}
+
+fn with_fit_fields(row: Json, fit: Option<&(usize, Vec<String>)>) -> Json {
+    match fit {
+        Some((n, kinds)) => row
+            .with("can_fit", Json::Int(*n as i64))
+            .with("can_fit_kinds", Json::strs(kinds.iter().map(String::as_str))),
+        None => row,
+    }
+}
+
 fn with_goal_fields(row: Json, rec: Option<&Json>, gy: &str, in_goal: bool) -> Json {
     let text = |f: &str, or: &'static str| -> Json { rec.and_then(|r| r.get(f)).and_then(Json::as_str).unwrap_or(or).into() };
     row.with("scope", scope_of(rec, gy).into())
@@ -319,6 +375,7 @@ fn with_goal_fields(row: Json, rec: Option<&Json>, gy: &str, in_goal: bool) -> J
         .with("spot_geometry_status", spot_geometry_status_of(rec).into())
         .with("status", placement_status(rec, in_goal).into())
         .with("reason", text("cannot_be_swapped_reason", ""))
+        .with("alt_pos", alt_pos_of(rec))
 }
 
 fn added_row(defs: &[Def], rec: &Json, not_goal: &BS<String>) -> Json {
@@ -372,6 +429,7 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
         }
     }
     let has_modkit: bool = modkit_kinds.is_some() || !modkit_placements.is_empty() || !modkit_gates.is_empty();
+    let fits_by_key: HM<String, (usize, Vec<String>)> = fit_counts(from);
 
     let has_goal: bool = from.has_placements_goal();
     let mut kind_counts: BM<String, i64> = BM::new();
@@ -498,16 +556,18 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
                     .with("map", d.base.as_str().into())
                     .with("area", d.area.as_str().into())
                     .with("file", file_kind.into());
-                placements.push(
-                    with_goal_fields(row, mk_p, gy, in_goal)
-                        .with("pos", Json::Arr(pos.iter().map(|v| Json::Num((v * 100.0).round() / 100.0)).collect()))
-                        .with("groups", Json::Arr(gkeys)),
-                );
+                let base_row: Json = with_goal_fields(row, mk_p, gy, in_goal)
+                    .with("pos", Json::Arr(pos.iter().map(|v| Json::Num((v * 100.0).round() / 100.0)).collect()))
+                    .with("groups", Json::Arr(gkeys));
+                placements.push(with_fit_fields(base_row, fits_by_key.get(&hex_h)));
             }
         }
     }
 
-    placements.extend(all_rows.iter().filter(|r| r.get("source").and_then(Json::as_str) == Some("extra")).map(|r| added_row(&lib.defs, r, not_goal)));
+    placements.extend(all_rows.iter().filter(|r| r.get("source").and_then(Json::as_str) == Some("extra")).map(|r| {
+        let key: String = r.get("id").and_then(Json::as_str).unwrap_or("").to_lowercase();
+        with_fit_fields(added_row(&lib.defs, r, not_goal), fits_by_key.get(&key))
+    }));
 
     let mut kinds_out: Vec<Json> = Vec::new();
     let mut all_kinds: BM<String, bool> = BM::new();
