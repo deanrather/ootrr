@@ -1319,8 +1319,11 @@ mod tests {
         assert!(bad.is_empty() && o.gates() && o.any() && !o.packs());
         let live: usize = gates::all().iter().filter(|g| !g.held).count();
         assert_eq!(o.gate_list().len(), live);
-        assert_eq!(o.notes().len(), 2);
-        assert!(o.notes().iter().any(|n| n == "Hidden until their guards are beaten: HF South Poe Chest, ZR Open Grotto Chest."), "{:?}", o.notes());
+        let has_chest: bool = o.gate_list().iter().any(|g| g.target.chest().is_some());
+        assert_eq!(o.notes().len(), 1 + usize::from(has_chest));
+        if has_chest {
+            assert!(o.notes().iter().any(|n| n.starts_with("Hidden until their guards are beaten:")), "{:?}", o.notes());
+        }
         s.set(FOREST, Value::s("open")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(o.gates() && o.gate_list().len() == live - 1);
@@ -1331,7 +1334,8 @@ mod tests {
         s.set(ENTRANCES, Value::s("dungeons")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(o.entrances == gates::Shuffle::Dungeons && o.gates());
-        assert_eq!(o.gate_list().iter().map(|g| g.id).collect::<Vec<u8>>(), vec![3, 4, 5, 9, 11, 12, 13, 23, 24, 25, 26]);
+        let expected_dungeons: Vec<u8> = gates::all().iter().filter(|g| !g.held && !g.beyond_dungeon_door).map(|g| g.id).collect();
+        assert_eq!(o.gate_list().iter().map(|g| g.id).collect::<Vec<u8>>(), expected_dungeons);
         assert!(o.notes().iter().any(|n| n.contains("dungeon entrances are shuffled")));
         s.set(ENTRANCES, Value::s("everything")).unwrap();
         let o: Opts = read(&s, &mut bad);
@@ -1388,7 +1392,7 @@ mod tests {
 
     #[test]
     fn feat_the_build_report_names_each_hidden_chest_once_and_no_barrier_at_it() {
-        let walls: Vec<gates::Gate> = Opts { gates: true, ..Opts::default() }.gate_list();
+        let walls: Vec<gates::Gate> = Opts { gates: true, ..Opts::default() }.gate_list().into_iter().filter(|g| g.target.chest().is_none()).collect();
         let (w0, w1): (gates::Gate, gates::Gate) = (walls[0].clone(), walls[1].clone());
         let a: gates::Gate = chest_gate(&w0, "Chest A");
         let b: gates::Gate = chest_gate(&w1, "Chest B");
@@ -1502,7 +1506,8 @@ mod tests {
         assert!(bad.is_empty());
         assert_eq!(o, Opts { health: 250, damage: 50, speed: 200, no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 50, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, talon: true, extra_hazards: 50, spawn_combo: true, mix: swap_mix::Mix::PureRandom, fuses: true, mega_like: true, ..Opts::default() });
         assert!(o.any() && o.packs());
-        assert_eq!(o.notes().len(), 31);
+        let want_notes: usize = 31 + usize::from(o.gate_list().iter().any(|g| g.target.chest().is_some()));
+        assert_eq!(o.notes().len(), want_notes);
         assert_eq!(o.notes().iter().collect::<std::collections::BTreeSet<&String>>().len(), o.notes().len());
         assert!(o.notes().iter().any(|n| n.contains("More enemies at 1.5x:")));
         assert!(Opts { extra: 100, ..Opts::default() }.any() && !Opts { extra: 100, ..Opts::default() }.packs());

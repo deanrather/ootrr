@@ -2,6 +2,7 @@ use std::collections::{BTreeMap as Tree, HashMap as Map};
 
 use crate::ainb::build::{Spec as Sp, QUERY};
 use crate::ainb::{audit, retitle, Ainb as Ai, Input as Inp};
+use crate::bfevfl::{flow::NONE as BF_NONE, Bf, Flow as BfFlow, Kind as BfKind};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
@@ -733,6 +734,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
             let mut drop_hashes: Vec<u64> = Vec::new();
             let mut swapped_knuckles: Vec<[f32; 3]> = Vec::new();
             let mut swapped_hands: Vec<u64> = Vec::new();
+            let mut swapped_flocks: Vec<[f32; 3]> = Vec::new();
             let mut slots: usize = acts.len();
             for a in acts.iter_mut() {
                 let Some(h) = hof(a) else {
@@ -812,11 +814,18 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                         }
                     }
                 }
+                if matches!(p.hash, 0x34945c06ddf34f46 | 0x4b139a2d7a540629) && p.to != p.from {
+                    n.remove("Links");
+                }
                 let orig_pos: Option<[f32; 3]> = if p.from.starts_with("Enemy_IronKnuckle_") && p.from != p.to { pos(a) } else { None };
+                let flock_pos: Option<[f32; 3]> = if p.from == "Enemy_FlockGuayManager" && p.from != p.to { pos(a) } else { None };
                 let hand_dsts: Vec<u64> = if p.from == enc::HAND && origin(&p.to) != enc::HAND { dead_hand_refs(a, p.hash) } else { Vec::new() };
                 *a = n;
                 if let Some(kp) = orig_pos {
                     swapped_knuckles.push(kp);
+                }
+                if let Some(fp) = flock_pos {
+                    swapped_flocks.push(fp);
                 }
                 swapped_hands.extend(hand_dsts);
                 fates.push((p.id.clone(), fate));
@@ -854,6 +863,23 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 for a in acts.iter_mut() {
                     if gy(a) == enc::FINGERS && hof(a).is_some_and(|h| swapped_hands.contains(&h)) {
                         a.set("Presence", hide.clone());
+                    }
+                }
+            }
+            if !swapped_flocks.is_empty() {
+                let hide: Nd = never_present();
+                for a in acts.iter_mut() {
+                    if !matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") {
+                        continue;
+                    }
+                    if let Some(ap) = pos(a) {
+                        if swapped_flocks.iter().any(|fp| {
+                            let dx: f32 = ap[0] - fp[0];
+                            let dz: f32 = ap[2] - fp[2];
+                            dx * dx + dz * dz < 225.0
+                        }) {
+                            a.set("Presence", hide.clone());
+                        }
                     }
                 }
             }
@@ -1169,18 +1195,261 @@ fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<O
     Ok(())
 }
 
+fn redead_simple_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, delete: Option<(usize, i16)>, respawn: Option<(usize, i16)>) -> Res<usize> {
+    let nm: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
+    let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
+    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
+    let seed: String = format!("ootrr redead {id}");
+    let mut s: Sp = Sp::node("ActorLogicSimpleActor", &seed).prop(3, "InstanceName", nm);
+    s = match create {
+        Some((src, plug)) => s.linked(1, "Logic_Create", src, plug),
+        None => s.idle(1, "Logic_Create", one),
+    };
+    s = match delete {
+        Some((src, plug)) => s.linked(1, "Logic_Delete", src, plug),
+        None => s.idle(1, "Logic_Delete", zero.clone()),
+    };
+    s = match respawn {
+        Some((src, plug)) => s.linked(1, "RespawnTrigger", src, plug),
+        None => s.idle(1, "RespawnTrigger", zero),
+    };
+    s = s.out(1, "Dead").spare(1, "Logic_Alive");
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
+fn rewrite_redead_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
+    let swapped: Vec<u64> = picks.iter().filter(|p| p.from == "Enemy_ReDead_ClimaxOnly" && origin(&p.to) != "Enemy_ReDead").map(|p| p.hash).collect();
+    if swapped.is_empty() {
+        return Ok(());
+    }
+    let static_suffix: String = format!("_Static{EXT}");
+    let static_idxs: Vec<usize> = outs.iter().enumerate().filter(|(_, o)| o.path.starts_with(BANC) && o.path.ends_with(&static_suffix)).map(|(i, _)| i).collect();
+    let mut new_graphs: Vec<Ot> = Vec::new();
+    for oi in static_idxs {
+        let path: String = outs[oi].path.clone();
+        let id: u32 = dict_id(&outs[oi].z).unwrap_or(BANC_DICT);
+        let raw_b: Vec<u8> = rf.zs.decompress(&outs[oi].z)?;
+        let mut y: By = By::parse(&raw_b)?;
+        let Some(groups) = y.root.get_mut("AiGroups").and_then(|v| v.as_arr_mut()) else {
+            continue;
+        };
+        let mut changed: bool = false;
+        for ag in groups.iter_mut() {
+            let Some(ag_hash) = hof(ag) else {
+                continue;
+            };
+            let Some(logic) = ag.get("Logic").and_then(|v| v.as_str()).map(str::to_string) else {
+                continue;
+            };
+            let Some(stem) = logic.rsplit('/').next() else {
+                continue;
+            };
+            let matches: Vec<String> = ag
+                .get("References")
+                .and_then(|v| v.as_arr())
+                .unwrap_or(&[])
+                .iter()
+                .filter_map(|r| {
+                    let Nd::U64(h) = r.get("Reference")? else {
+                        return None;
+                    };
+                    if !swapped.contains(h) {
+                        return None;
+                    }
+                    r.get("Id").and_then(|v| v.as_str()).map(str::to_string)
+                })
+                .collect();
+            if matches.is_empty() {
+                continue;
+            }
+            let src_path: String = format!("Logic/{stem}b");
+            let src_raw: Vec<u8> = if let Some(o) = outs.iter().find(|o| o.path == src_path) {
+                o.z.clone()
+            } else if let Some(b) = have(&src_path) {
+                b
+            } else if let Some(b) = rf.read_opt(&src_path)? {
+                b
+            } else {
+                continue;
+            };
+            let mut a: Ai = Ai::parse(&src_raw)?;
+            let mut rewired: bool = false;
+            for rid in &matches {
+                let Some(old_el) = (0..a.els.len()).find(|&i| a.el_name(i) == "ActorLogicEnemyReDead" && a.prop_str(i, "InstanceName") == Some(rid.as_str())) else {
+                    continue;
+                };
+                let create: Option<(usize, i16)> = dead_hand_input_src(&a, old_el, "Logic_Create");
+                let delete: Option<(usize, i16)> = dead_hand_input_src(&a, old_el, "Logic_Delete");
+                let respawn: Option<(usize, i16)> = dead_hand_input_src(&a, old_el, "RespawnTrigger");
+                let new_el: usize = redead_simple_node(&mut a, rid, create, delete, respawn)?;
+                let mut k: usize = 0;
+                while 8 * (k + 1) <= a.multi.len() {
+                    let src: u16 = u16::from_le_bytes([a.multi[8 * k], a.multi[8 * k + 1]]);
+                    if src == old_el as u16 {
+                        let nb: [u8; 2] = (new_el as u16).to_le_bytes();
+                        a.multi[8 * k] = nb[0];
+                        a.multi[8 * k + 1] = nb[1];
+                        a.multi[8 * k + 2] = 0;
+                        a.multi[8 * k + 3] = 0;
+                    }
+                    k += 1;
+                }
+                a.set_prop_str(old_el, "InstanceName", "")?;
+                for name in ["Logic_Create", "Logic_Delete", "SignalDeathProcedure", "RespawnTrigger"] {
+                    let _ = a.force_bool(old_el, name, false);
+                }
+                rewired = true;
+            }
+            if !rewired {
+                continue;
+            }
+            for i in 0..a.els.len() {
+                a.sync_queries(i)?;
+            }
+            let tag: u32 = m32(format!("ootrr redead {path} {ag_hash:016x}").as_bytes(), 0);
+            let mod_name: String = format!("Ootrr_ReDead_{tag:08x}");
+            let new_logic: String = format!("Logic/Module/{mod_name}/{mod_name}.logic.module.ain");
+            let new_ainb: String = format!("Logic/{mod_name}.logic.module.ainb");
+            retitle(&mut a, &format!("{mod_name}.logic.module"));
+            let bad: Vec<String> = audit(&a);
+            if !bad.is_empty() {
+                return Err(E::Msg(format!("enemy write: {new_ainb}: {}", bad.join("; "))));
+            }
+            let written: Vec<u8> = a.write()?;
+            let new_len: usize = written.len();
+            new_graphs.push(Ot { path: new_ainb, old: 0, new: new_len, z: written });
+            ag.set("Logic", Nd::Str(new_logic));
+            changed = true;
+        }
+        if changed {
+            let next_raw: Vec<u8> = y.write()?;
+            let old_len: usize = outs[oi].old;
+            outs[oi] = Ot { path, old: old_len, new: next_raw.len(), z: zp::compress_raw(&next_raw, Some(id))? };
+        }
+    }
+    outs.extend(new_graphs);
+    Ok(())
+}
+
 pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Written> {
     let (mut all, linked, fates, points): Done = staged_with(rf, have, picks, forced)?;
     msf::attach(rf, picks, &mut all)?;
     let mut outs: Vec<Ot> = sc::fix(rf, have, all)?;
     outs.extend(smb::fix(rf, have, picks)?);
     wire_dead_hand_aigroups(rf, have, picks, &mut outs)?;
+    rewrite_redead_aigroups(rf, have, picks, &mut outs)?;
     let woke: bool = picks.iter().any(|p| p.to == hd::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
     }
     cp::anchors::attach(rf, picks.iter().map(|p: &Pk| p.to.as_str()), &mut outs)?;
+    patch_sun_switch_appear_flows(rf, have, picks, &mut outs)?;
     Ok(Written { outs, leevers: picks.iter().any(|p| lv::is_custom(&p.to)), linked, fates, points })
+}
+
+const GANON_R17_FLOW_FILE: &str = "Event/EventFlow/Defeat_Ganon.bfevfl.zs";
+const GANON_R17_FLOW: &str = "Defeat_Ganon";
+const GANON_R17_SET_BOOL: [&str; 3] = ["Event558", "Event578", "Event597"];
+const GANON_R17_IDS: [&str; 12] = [
+    "2a457ff51d695e73",
+    "9360737c9b818fbd",
+    "fb671b27190cbe84",
+    "01d23f46e30c2c85",
+    "164b76c70f673f9b",
+    "216a1a0c23fe2a45",
+    "5def27ea37279e39",
+    "7a31decf81854833",
+    "7bbfd5f0fee1df36",
+    "98c0b68d138afa85",
+    "d4983cde9534a161",
+    "f12b951fe45ab14a",
+];
+const SPIRIT_R19_FLOW_FILE: &str = "Event/EventFlow/SageOfSpirit_FocusOnGimmick.bfevfl.zs";
+const SPIRIT_R19_FLOW: &str = "SageOfSpirit_FocusOnGimmick";
+const SPIRIT_R19_FORK: &str = "Event455";
+const SPIRIT_R19_ID: &str = "4ea801cbd839959f";
+
+fn patch_ganon_r17_appear_bytes(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut b: Bf = Bf::parse(raw)?;
+    let f: &mut BfFlow = b
+        .flows
+        .iter_mut()
+        .find(|f| f.name == GANON_R17_FLOW)
+        .ok_or(E::Format("enemy write: Defeat_Ganon has no Defeat_Ganon flow"))?;
+    for name in GANON_R17_SET_BOOL {
+        let idx: usize = f
+            .events
+            .iter()
+            .position(|e| e.name == name)
+            .ok_or(E::Format("enemy write: Defeat_Ganon missing sun-switch EventTriggerSetEventBool"))?;
+        let (actor, act, next_val): (u16, u16, u16) = match &f.events[idx].kind {
+            BfKind::Action { next, actor, act, .. } => (*actor, *act, *next),
+            _ => return Err(E::Format("enemy write: Defeat_Ganon sun-switch event is not an action")),
+        };
+        let ok: bool = f
+            .actors
+            .get(actor as usize)
+            .is_some_and(|a| a.name == "EventRequestActor" && a.actions.get(act as usize).map(String::as_str) == Some("EventTriggerSetEventBool"));
+        if !ok || next_val == BF_NONE {
+            return Err(E::Format("enemy write: Defeat_Ganon sun-switch event already patched or changed"));
+        }
+        if let BfKind::Action { next, .. } = &mut f.events[idx].kind {
+            *next = BF_NONE;
+        }
+    }
+    b.write_checked()
+}
+
+fn patch_spirit_r19_appear_bytes(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut b: Bf = Bf::parse(raw)?;
+    let f: &mut BfFlow = b
+        .flows
+        .iter_mut()
+        .find(|f| f.name == SPIRIT_R19_FLOW)
+        .ok_or(E::Format("enemy write: SageOfSpirit_FocusOnGimmick has no matching flow"))?;
+    let idx: usize = f
+        .events
+        .iter()
+        .position(|e| e.name == SPIRIT_R19_FORK)
+        .ok_or(E::Format("enemy write: SageOfSpirit_FocusOnGimmick missing Event455 fork"))?;
+    let is_wait = |ev_idx: u16| -> bool {
+        match f.events.get(ev_idx as usize).map(|e| &e.kind) {
+            Some(BfKind::Action { actor, act, .. }) => f
+                .actors
+                .get(*actor as usize)
+                .and_then(|a| a.actions.get(*act as usize))
+                .map(String::as_str)
+                == Some("EventWaitForActorPresence"),
+            _ => false,
+        }
+    };
+    let keep: Vec<u16> = match &f.events[idx].kind {
+        BfKind::Fork { forks, .. } => {
+            let waits: usize = forks.iter().filter(|&&br| is_wait(br)).count();
+            if waits != 1 {
+                return Err(E::Format("enemy write: Spirit Temple Room 19 fork already patched or changed"));
+            }
+            forks.iter().copied().filter(|&br| !is_wait(br)).collect()
+        }
+        _ => return Err(E::Format("enemy write: SageOfSpirit_FocusOnGimmick Event455 is not a fork")),
+    };
+    if let BfKind::Fork { forks, .. } = &mut f.events[idx].kind {
+        *forks = keep;
+    }
+    b.write_checked()
+}
+
+fn patch_sun_switch_appear_flows(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
+    let ganon_swapped: bool = picks.iter().any(|p| p.from != p.to && GANON_R17_IDS.contains(&p.id.as_str()));
+    if ganon_swapped {
+        outs.push(crate::qol::edit_zs(rf, have, GANON_R17_FLOW_FILE, patch_ganon_r17_appear_bytes)?);
+    }
+    let spirit_swapped: bool = picks.iter().any(|p| p.from != p.to && p.id == SPIRIT_R19_ID);
+    if spirit_swapped {
+        outs.push(crate::qol::edit_zs(rf, have, SPIRIT_R19_FLOW_FILE, patch_spirit_r19_appear_bytes)?);
+    }
+    Ok(())
 }
 
 fn age_ok(age: Age, file: &str) -> bool {
@@ -1570,8 +1839,9 @@ mod tests {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
                     let hidden_chair: bool = gy(a).contains("IronKnuckle_Chair") && a.get("Presence") == Some(&never_present());
+                    let hidden_flock: bool = matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") && a.get("Presence") == Some(&never_present());
                     let shutter_focus: bool = was.iter().any(|w| hof(w) == h && only_dropped_focus_shutter(w, a));
-                    if !was.contains(a) && !mine && !hidden_chair && !shutter_focus && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS {
+                    if !was.contains(a) && !mine && !hidden_chair && !hidden_flock && !shutter_focus && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }
@@ -1819,6 +2089,9 @@ mod tests {
             let out: f32 = (a[0] - b[0]).hypot(a[2] - b[2]);
             if w.fates.iter().any(|f| f.0 == p.id && f.1 == Fate::Pushed) {
                 assert!((out - WALL_OUT).abs() < 1e-3, "{}: {a:?} -> {b:?}", p.id);
+            } else if w.fates.iter().any(|f| f.0 == p.id && f.1 == Fate::Opened) {
+                let alt: &ed::AltSpot = d.placement(&p.id).and_then(|x| x.alt_spot.as_ref()).unwrap();
+                assert!((b[0] - alt.pos[0] as f32).abs() < 1e-3 && (b[2] - alt.pos[2] as f32).abs() < 1e-3, "{}: {a:?} -> {b:?}", p.id);
             } else {
                 assert!(out == 0.0, "{}: {a:?} -> {b:?}", p.id);
             }
@@ -2054,7 +2327,7 @@ mod tests {
         assert!(bad.is_empty(), "{} fliers in the wall or off their perch: {:#?}", bad.len(), &bad[..bad.len().min(30)]);
         assert!(kept.is_empty(), "{} fliers allowed where nothing in front is free: {kept:#?}", kept.len());
         assert!(allowed.is_empty(), "{} kinds allowed and not written: {:#?}", allowed.len(), &allowed[..allowed.len().min(30)]);
-        assert_eq!((free, walls.len() - free), (72, 2), "a new wall spot needs its front measured");
+        assert_eq!((free, walls.len() - free), (72, 4), "a new wall spot needs its front measured");
         let picks: Vec<Pk> = walls.iter().filter(|p| ed::fit_why(d.kind("Enemy_Keese_Fire").unwrap(), p.spot.as_ref(), 1.0).is_ok()).map(|p| pick_of(&p.id, "Enemy_Keese_Fire")).collect();
         let w: Written = write(&mut g.rf, &none, &picks).unwrap();
         for p in &picks {
@@ -2306,8 +2579,14 @@ mod tests {
             e.0 += 1;
             let Some(m) = mount_of(&old) else {
                 plain += 1;
-                assert_eq!(fate, Fate::Kept, "{}", p.id);
-                assert_eq!(rot(&new), rot(&old), "{}", p.id);
+                let pl: &ed::Placement = d.placement(&p.id).unwrap();
+                let to_k: &ed::Kind = d.kind(to).unwrap();
+                if matches!(ed::resolve_spot(to_k, pl, 1.0).or_else(|| ed::resolve_spot(to_k, pl, 0.0)), Some(ed::ResolvedSpot::Alt(_))) {
+                    assert_eq!(fate, Fate::Opened, "{}", p.id);
+                } else {
+                    assert_eq!(fate, Fate::Kept, "{}", p.id);
+                    assert_eq!(rot(&new), rot(&old), "{}", p.id);
+                }
                 continue;
             };
             e.1 += 1;
@@ -2332,9 +2611,15 @@ mod tests {
                     } else {
                         assert_eq!(fate, Fate::Opened, "{}", p.id);
                         opened += 1;
-                        let o: ed::Open = d.placement(&p.id).and_then(|x| x.spot.as_ref()).and_then(|s| s.nearest_open).unwrap();
-                        assert_eq!(o.anchor, ed::Anchor::Floor, "{}", p.id);
-                        assert!((b[0] - o.pos[0] as f32).abs() < 1e-3 && (b[2] - o.pos[2] as f32).abs() < 1e-3, "{}: did not land on nearest_open {b:?}", p.id);
+                        let pl: &ed::Placement = d.placement(&p.id).unwrap();
+                        let to_k: &ed::Kind = d.kind(to).unwrap();
+                        if let Some(ed::ResolvedSpot::Alt(alt)) = ed::resolve_spot(to_k, pl, 1.0).or_else(|| ed::resolve_spot(to_k, pl, 0.0)) {
+                            assert!((b[0] - alt.pos[0] as f32).abs() < 1e-3 && (b[2] - alt.pos[2] as f32).abs() < 1e-3, "{}: did not land on alt_spot {b:?}", p.id);
+                        } else {
+                            let o: ed::Open = pl.spot.as_ref().and_then(|s| s.nearest_open).unwrap();
+                            assert_eq!(o.anchor, ed::Anchor::Floor, "{}", p.id);
+                            assert!((b[0] - o.pos[0] as f32).abs() < 1e-3 && (b[2] - o.pos[2] as f32).abs() < 1e-3, "{}: did not land on nearest_open {b:?}", p.id);
+                        }
                     }
                 }
                 Mount::Ceiling(_) => {
@@ -2907,7 +3192,7 @@ mod tests {
                 for pk in &plan.picks {
                     if let Some(pl) = walls.iter().find(|w| w.id == pk.id) {
                         let to: &ed::Kind = d.kind(&pk.to).unwrap();
-                        if pl.map == "DesertColossus" || pl.id == "6cb11fd96af0346f" {
+                        if (pl.map == "DesertColossus" || pl.id == "6cb11fd96af0346f") && pl.alt_spot.is_none() {
                             assert!(!to.anchors.contains(&ed::Anchor::Floor) || clings(to), "{} got floor enemy {} in {:?}", pl.id, pk.to, mix);
                         }
                     }
@@ -2944,7 +3229,7 @@ mod tests {
                     old.clone()
                 }
             };
-            if p.map == "DesertColossus" || p.id == "6cb11fd96af0346f" {
+            if (p.map == "DesertColossus" || p.id == "6cb11fd96af0346f") && d.placement(&p.id).is_none_or(|x| x.alt_spot.is_none()) {
                 assert_eq!(fate, Fate::Stayed, "DesertColossus grotto spot {} should never stay in wall", p.id);
                 assert_eq!(gy(&new), p.from, "{} should remain vanilla {} instead of embedded Stalfos", p.id, p.from);
             }
@@ -2956,11 +3241,18 @@ mod tests {
                     let g: Gr = ground::load(&mut rf, &stem).unwrap().unwrap();
                     assert!(wall_floor(&g, b[0], a[1], b[2], FLOOR_BAND, PERCH_DROP, stal).is_some(), "{} placed Stalfos on invalid wall ground {:?}", p.id, b);
                 } else {
-                    let o: ed::Open = d.placement(&p.id).and_then(|x| x.spot.as_ref()).and_then(|s| s.nearest_open).unwrap();
-                    assert_eq!(o.anchor, ed::Anchor::Floor, "{}", p.id);
-                    assert!((b[0] - o.pos[0] as f32).abs() < 1e-3 && (b[2] - o.pos[2] as f32).abs() < 1e-3, "{} did not land on nearest_open {:?}", p.id, b);
+                    let pl: &ed::Placement = d.placement(&p.id).unwrap();
+                    if let Some(ed::ResolvedSpot::Alt(alt)) = ed::resolve_spot(stal, pl, 1.0).or_else(|| ed::resolve_spot(stal, pl, 0.0)) {
+                        assert!((b[0] - alt.pos[0] as f32).abs() < 1e-3 && (b[2] - alt.pos[2] as f32).abs() < 1e-3, "{} did not land on alt_spot {:?}", p.id, b);
+                    } else {
+                        let o: ed::Open = pl.spot.as_ref().and_then(|s| s.nearest_open).unwrap();
+                        assert_eq!(o.anchor, ed::Anchor::Floor, "{}", p.id);
+                        assert!((b[0] - o.pos[0] as f32).abs() < 1e-3 && (b[2] - o.pos[2] as f32).abs() < 1e-3, "{} did not land on nearest_open {:?}", p.id, b);
+                    }
                 }
-                assert!((a[0] - b[0]).hypot(a[2] - b[2]) >= WALL_OUT - 1e-3, "{} did not leave wall: {a:?} -> {b:?}", p.id);
+                if fate == Fate::Pushed {
+                    assert!((a[0] - b[0]).hypot(a[2] - b[2]) >= WALL_OUT - 1e-3, "{} did not leave wall: {a:?} -> {b:?}", p.id);
+                }
                 moved_count += 1;
             } else {
                 assert_eq!((fate, gy(&new)), (Fate::Stayed, p.from.as_str()), "{}", p.id);
@@ -3066,6 +3358,9 @@ mod tests {
             let g: Option<&Gr> = stem.as_ref().and_then(|st| grounds.get(st)).and_then(|g| g.as_ref());
             for to in &fits.at[i] {
                 if to.id == p.kind || !to.anchors.contains(&ed::Anchor::Floor) || clings(to) {
+                    continue;
+                }
+                if matches!(ed::resolve_spot(to, p, 1.0).or_else(|| ed::resolve_spot(to, p, 0.0)), Some(ed::ResolvedSpot::Alt(_))) {
                     continue;
                 }
                 let mut n: Nd = a.clone();
@@ -3207,11 +3502,13 @@ mod tests {
         let mo: &Ot = ex_outs.iter().find(|o| o.path == "Banc/Market/Market_Adult_Static.bcett.byml.zs").unwrap();
         let my: By = By::parse(&rf.zs.decompress(&mo.z).unwrap()).unwrap();
         let Nd::Arr(actors) = my.root.get("Actors").unwrap() else { panic!() };
-        let statues: Vec<&Nd> = actors.iter().filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(bm::CLASS)).collect();
+        let (statues, plain): (Vec<&Nd>, Vec<&Nd>) = actors
+            .iter()
+            .filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(bm::CLASS))
+            .partition(|a| a.get("Dynamic").and_then(|d| d.get(bm::STATUE_KEY)) == Some(&Nd::Bool(true)));
         assert_eq!(statues.len(), 10);
-        for st in statues {
-            let has_statue: bool = st.get("Dynamic").and_then(|d| d.get(bm::STATUE_KEY)) == Some(&Nd::Bool(true));
-            assert!(has_statue, "temple beamos missing {}", bm::STATUE_KEY);
+        for ex_bm in plain {
+            assert_eq!(ex_bm.get("Dynamic").and_then(|d| d.get(bm::STATUE_KEY)), None);
         }
         let w: Written = write(&mut rf, &none, &picks).unwrap();
         if let Some(pk) = picks.first() {
@@ -3409,5 +3706,123 @@ mod tests {
         let p_shrunk: [f32; 3] = pos(&n_shrunk).unwrap();
         assert!((p_shrunk[0] - beamos_alt.pos[0] as f32).abs() < 1e-3);
         assert!((p_shrunk[2] - beamos_alt.pos[2] as f32).abs() < 1e-3);
+    }
+
+    #[test]
+    fn bug_ganon_r17_sun_switch_appear_skips_wallmaster_wait_on_swap() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let z: Vec<u8> = rf.read(GANON_R17_FLOW_FILE).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&z).unwrap();
+        let patched: Vec<u8> = patch_ganon_r17_appear_bytes(&raw).unwrap();
+        let bf: Bf = Bf::parse(&patched).unwrap();
+        let f: &BfFlow = bf.flows.iter().find(|f| f.name == GANON_R17_FLOW).unwrap();
+        for name in GANON_R17_SET_BOOL {
+            let ev = f.events.iter().find(|e| e.name == name).unwrap();
+            assert!(matches!(ev.kind, BfKind::Action { next, .. } if next == BF_NONE), "{name} still branches to Wallmaster/Floormaster wait");
+        }
+        assert!(patch_ganon_r17_appear_bytes(&patched).is_err());
+        let pk_same: Pk = Pk {
+            id: "2a457ff51d695e73".to_string(),
+            hash: 0x2a457ff51d695e73,
+            map: "InsideGanonCastle".to_string(),
+            from: "Enemy_Wallmaster".to_string(),
+            to: "Enemy_Wallmaster".to_string(),
+        };
+        let mut outs_same: Vec<Ot> = Vec::new();
+        patch_sun_switch_appear_flows(&mut rf, &none, &[pk_same], &mut outs_same).unwrap();
+        assert!(outs_same.is_empty());
+        let pk_swap: Pk = Pk {
+            id: "2a457ff51d695e73".to_string(),
+            hash: 0x2a457ff51d695e73,
+            map: "InsideGanonCastle".to_string(),
+            from: "Enemy_Wallmaster".to_string(),
+            to: "Enemy_Gohma_Larva".to_string(),
+        };
+        let mut outs_swap: Vec<Ot> = Vec::new();
+        patch_sun_switch_appear_flows(&mut rf, &none, &[pk_swap], &mut outs_swap).unwrap();
+        assert_eq!(outs_swap.len(), 1);
+        assert_eq!(outs_swap[0].path, GANON_R17_FLOW_FILE);
+    }
+
+    #[test]
+    fn bug_spirit_r19_sun_switch_appear_skips_wallmaster_wait_on_swap() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let z: Vec<u8> = rf.read(SPIRIT_R19_FLOW_FILE).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&z).unwrap();
+        let patched: Vec<u8> = patch_spirit_r19_appear_bytes(&raw).unwrap();
+        let bf: Bf = Bf::parse(&patched).unwrap();
+        let f: &BfFlow = bf.flows.iter().find(|f| f.name == SPIRIT_R19_FLOW).unwrap();
+        let ev = f.events.iter().find(|e| e.name == SPIRIT_R19_FORK).unwrap();
+        match &ev.kind {
+            BfKind::Fork { forks, .. } => assert_eq!(forks.len(), 1),
+            _ => panic!("expected Fork"),
+        }
+        assert!(patch_spirit_r19_appear_bytes(&patched).is_err());
+        let pk_swap: Pk = Pk {
+            id: SPIRIT_R19_ID.to_string(),
+            hash: 0x4ea801cbd839959f,
+            map: "SpiritTemple".to_string(),
+            from: "Enemy_Wallmaster".to_string(),
+            to: "Enemy_Gohma_Larva".to_string(),
+        };
+        let mut outs: Vec<Ot> = Vec::new();
+        patch_sun_switch_appear_flows(&mut rf, &none, &[pk_swap], &mut outs).unwrap();
+        assert_eq!(outs.len(), 1);
+        assert_eq!(outs[0].path, SPIRIT_R19_FLOW_FILE);
+    }
+
+    #[test]
+    fn feat_crumbling_ganon_redead_and_stalfos_swaps_rewrite_aigroup_and_drop_mutual_links() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let picks: Vec<Pk> = vec![
+            Pk { id: "0372b23ba087916e".to_string(), hash: 0x0372b23ba087916e, map: "GanonCastle".to_string(), from: "Enemy_ReDead_ClimaxOnly".to_string(), to: "Enemy_Gohma_Larva".to_string() },
+            Pk { id: "34945c06ddf34f46".to_string(), hash: 0x34945c06ddf34f46, map: "GanonCastle".to_string(), from: "Enemy_Stalfos_AlwaysRespawn".to_string(), to: "Enemy_Gohma_Larva".to_string() },
+        ];
+        let w: Written = write(&mut rf, &none, &picks).unwrap();
+        let g: &Ot = w.outs.iter().find(|o| o.path.starts_with("Logic/Ootrr_ReDead_")).unwrap();
+        let a: Ai = Ai::parse(&g.z).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        assert!(a.find_els("ActorLogicSimpleActor").iter().any(|&i| a.prop_str(i, "InstanceName") == Some("Enemy_ReDead_ClimaxOnly_3a3c")));
+        assert!(!a.find_els("ActorLogicEnemyReDead").iter().any(|&i| a.prop_str(i, "InstanceName") == Some("Enemy_ReDead_ClimaxOnly_3a3c")));
+        let st: &Ot = w.outs.iter().find(|o| o.path == "Banc/GanonCastle/CrumblingGanonCastle_Static.bcett.byml.zs").unwrap();
+        let y: By = By::parse(&rf.zs.decompress(&st.z).unwrap()).unwrap();
+        let acts: &[Nd] = y.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let stalfos: &Nd = acts.iter().find(|a| hof(a) == Some(0x34945c06ddf34f46)).unwrap();
+        assert_eq!(stalfos.get("Gyaml").and_then(|v| v.as_str()), Some("Enemy_Gohma_Larva"));
+        assert!(stalfos.get("Links").is_none());
+    }
+
+    #[test]
+    fn feat_swapped_flock_guay_manager_hides_its_15_spawn_anchors() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let picks: Vec<Pk> = vec![
+            Pk { id: "0217ef86e62da57f".to_string(), hash: 0x0217ef86e62da57f, map: "HyruleField".to_string(), from: "Enemy_FlockGuayManager".to_string(), to: "Enemy_Poe".to_string() },
+            Pk { id: "826de4f9f7f02092".to_string(), hash: 0x826de4f9f7f02092, map: "DesertColossus".to_string(), from: "Enemy_FlockGuayManager".to_string(), to: "Enemy_Poe".to_string() },
+        ];
+        let w: Written = write(&mut rf, &none, &picks).unwrap();
+        let hf: &Ot = w.outs.iter().find(|o| o.path == "Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs").unwrap();
+        let hy: By = By::parse(&rf.zs.decompress(&hf.z).unwrap()).unwrap();
+        let hacts: &[Nd] = hy.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let hide: Nd = never_present();
+        let h_hidden: usize = hacts.iter().filter(|a| matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") && a.get("Presence") == Some(&hide)).count();
+        let h_shown: usize = hacts.iter().filter(|a| matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") && a.get("Presence").is_none()).count();
+        assert_eq!((h_hidden, h_shown), (15, 30));
+        let dc: &Ot = w.outs.iter().find(|o| o.path == "Banc/DesertColossus/DesertColossus_Adult_Static.bcett.byml.zs").unwrap();
+        let dy: By = By::parse(&rf.zs.decompress(&dc.z).unwrap()).unwrap();
+        let dacts: &[Nd] = dy.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let d_hidden: usize = dacts.iter().filter(|a| matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") && a.get("Presence") == Some(&hide)).count();
+        assert_eq!(d_hidden, 15);
     }
 }

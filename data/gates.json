@@ -357,7 +357,9 @@
     "module": "CrumblingGanonCastle_Prefab_235a",
     "timed": true,
     "opens": {
-      "locations": [],
+      "locations": [
+        "Ganon"
+      ],
       "exits": [],
       "entries": []
     },
@@ -435,8 +437,8 @@
       }
     ],
     "can_have": {},
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "kept room: the timed escape from the collapsing castle: its Stalfos return, and More enemies skips the map too",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null
   },
@@ -447,7 +449,9 @@
     "module": "CrumblingGanonCastle_Prefab_5b8c",
     "timed": true,
     "opens": {
-      "locations": [],
+      "locations": [
+        "Ganon"
+      ],
       "exits": [],
       "entries": []
     },
@@ -521,8 +525,8 @@
       }
     ],
     "can_have": {},
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "kept room: the timed escape from the collapsing castle (ReDeads that only appear in the climax)",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null
   },

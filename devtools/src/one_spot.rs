@@ -10,6 +10,37 @@ fn anchor_name(a: Anchor) -> &'static str {
     ed::ANCHORS.iter().find(|x| x.1 == a).map_or("floor", |x| x.0)
 }
 
+pub fn floor_spot_at(at: [f32; 3], g: Option<&Ground>) -> J {
+    let clear: f64 = g.map_or(1.5, |m| m.clear(at) as f64).max(0.25);
+    let head: f64 = g
+        .and_then(|m| {
+            m.floors(at[0], at[2])
+                .into_iter()
+                .filter(|(y, _)| *y > at[1] + 0.5)
+                .map(|(y, _)| (y - at[1]) as f64)
+                .reduce(f64::min)
+        })
+        .unwrap_or(12.0)
+        .max(0.5);
+    let drop: f64 = g
+        .and_then(|m| m.floor_near(at[0], at[1], at[2], 0.5, 30.0).map(|(y, _)| (at[1] - y).max(0.0) as f64))
+        .unwrap_or(0.0);
+    let offers: Vec<J> = vec![
+        J::obj()
+            .with("anchor", J::Str("floor".to_string()))
+            .with("clear_radius", J::Num(r3(clear)))
+            .with("headroom", J::Num(r3(head))),
+    ];
+    J::obj()
+        .with("offers", J::Arr(offers))
+        .with("floor_drop", J::Num(r3(drop)))
+        .with("water_depth", J::Null)
+        .with("nearest_open", J::Null)
+        .with("has_voids", J::Bool(false))
+        .with("offers_from", J::Str("point".to_string()))
+        .with("water_near", J::Bool(false))
+}
+
 pub fn spot_for(k: &Kind, at: [f32; 3], g: Option<&Ground>) -> Option<J> {
     let clear: f64 = g.map_or(1.5, |m| m.clear(at) as f64).max(0.25);
     let head: f64 = g
@@ -74,5 +105,14 @@ mod tests {
         assert_eq!(offers[0].get("clear_radius").and_then(J::as_f64), Some(1.5));
         assert_eq!(offers[0].get("headroom").and_then(J::as_f64), Some(12.0));
         assert_eq!(s.get("floor_drop").and_then(J::as_f64), Some(0.0));
+    }
+
+    #[test]
+    fn floor_spot_at_always_offers_floor_anchor() {
+        let s: J = floor_spot_at([0.0, 0.0, 0.0], None);
+        assert_eq!(s.get("offers_from").and_then(J::as_str), Some("point"));
+        let offers: &[J] = s.get("offers").and_then(J::as_arr).unwrap();
+        assert_eq!(offers.len(), 1);
+        assert_eq!(offers[0].get("anchor").and_then(J::as_str), Some("floor"));
     }
 }

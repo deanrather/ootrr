@@ -1,10 +1,11 @@
 use std::f32::consts::PI;
 
 use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::scene as asc;
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{actor, euler, fresh, link, list, text, vec3, wrap, SLACK};
-use crate::gates::build::{id_for, turn_from, Gate, Plan, BOOL, CREATE, DELETE, INT, NAME, NODE, RESPAWN, STR};
+use crate::gates::build::{id_for, turn_from, Gate, Plan, BOOL, CREATE, DELETE, NAME, NODE, RESPAWN, STR};
 use crate::gates::locks::enemies::Found;
 use crate::gates::targets::wall::wall_yaw;
 use crate::enemy_rando::data as ed;
@@ -16,16 +17,16 @@ pub const SEED: &str = "ootrr gate scene";
 const MAX_TILT_DEG: f32 = 6.0;
 pub const NO_BAKE: &str = "_NoBake";
 pub const REQUEST: &str = "EventRequestActor";
-pub const REQUEST_NODE: &str = "ActorLogicEventRequestActor";
+pub const REQUEST_NODE: &str = asc::REQUEST_NODE;
 pub const REQUEST_KEY: &str = "RequestEventName";
 pub const ROOM_KEY: &str = "DefaultDungeonRoomIndex";
 pub const ANCHOR: &str = "DestinationAnchor";
 pub const CHEST_NODE: &str = "ActorLogicTreasureBox";
-pub const LATCH: &str = "OperateORFixInputTrue";
-pub const OR: &str = "OperateOR";
-pub const DELAY: &str = "HoldGeneralDelayBool";
+pub const LATCH: &str = asc::LATCH;
+pub const OR: &str = asc::OR;
+pub const DELAY: &str = asc::DELAY;
 pub const F32: usize = 2;
-pub const EVENT_BOOL: i16 = 1;
+pub const EVENT_BOOL: i16 = asc::EVENT_BOOL;
 pub const LOCK_EVENT: &str = "ForestTemple_Room17_TwoStalfosAppear";
 pub const JUDGES: [&str; 4] = ["judge_NE", "judge_SE", "judge_SW", "judge_NW"];
 pub const CENTRES: [&str; 2] = ["room06_StalfosCenter", "room06_stalfosD"];
@@ -38,10 +39,10 @@ pub const CHEST_VIEW: &str = "Point1";
 pub const VIEW_AHEAD: f32 = 2.75;
 pub const VIEW_UP: f32 = 1.15;
 pub const VIEW_PITCH: f32 = -0.2967;
-pub const STATE_NODE: &str = "HoldPlayerrCheckEventQueryPlayerState";
-pub const STATE_KEY: &str = "EventQueryPlayerState";
-pub const RIDING: i32 = 1;
-pub const CARRYING: i32 = 12;
+pub const STATE_NODE: &str = asc::STATE_NODE;
+pub const STATE_KEY: &str = asc::STATE_KEY;
+pub const RIDING: i32 = asc::RIDING;
+pub const CARRYING: i32 = asc::CARRYING;
 pub const LOCK_FRAMES: f32 = 60.0;
 pub const OPEN_FRAMES: f32 = 300.0;
 
@@ -388,16 +389,8 @@ fn bytes(v: u32) -> Vec<u8> {
     v.to_le_bytes().to_vec()
 }
 
-fn state(a: &mut Ainb, seed: &str, v: i32) -> Res<usize> {
-    let mut s: Spec = Spec::node(STATE_NODE, seed).constant(INT, STATE_KEY, v.to_le_bytes().to_vec()).spare(BOOL, "IsNotState").out(BOOL, "IsState");
-    s.role = QUERY;
-    a.add_node(&s)
-}
-
 pub fn quiet(a: &mut Ainb, seed: &str) -> Res<usize> {
-    let ride: usize = state(a, &format!("{seed} riding"), RIDING)?;
-    let carry: usize = state(a, &format!("{seed} carrying"), CARRYING)?;
-    multi_node(a, OR, &format!("{seed} quiet"), &[(ride, 1), (carry, 1)])
+    asc::quiet(a, seed)
 }
 
 fn src<'a>(s: Spec<'a>, name: &'a str, from: Option<(usize, i16)>, idle: u32) -> Spec<'a> {
@@ -420,47 +413,19 @@ fn simple(a: &mut Ainb, id: &str, create: Option<(usize, i16)>, delete: Option<(
     a.add_node(&s)
 }
 
-pub fn requester(a: &mut Ainb, id: &str, trigger: (usize, i16), read: bool) -> Res<usize> {
-    let n: Vec<u8> = bytes(a.pool.add(id));
-    let seed: String = format!("{SEED} {id} request");
-    let mut s: Spec = Spec::node(REQUEST_NODE, &seed)
-        .prop(STR, NAME, n)
-        .linked(BOOL, "EventRequestTrigger", trigger.0, trigger.1)
-        .idle(BOOL, CREATE, bytes(1))
-        .idle(BOOL, DELETE, bytes(0))
-        .idle(BOOL, RESPAWN, bytes(0))
-        .spare(BOOL, "Dead");
-    s = if read { s.out(BOOL, "EventBool") } else { s.spare(BOOL, "EventBool") };
-    s = s.spare(BOOL, "EventBoolEX1").spare(BOOL, "EventBoolEX2").spare(BOOL, "EventFinish").spare(BOOL, "Logic_Alive");
-    s.role = QUERY;
-    a.add_node(&s)
-}
-
-fn delay(a: &mut Ainb, seed: &str, from: usize, at: i16, frames: f32) -> Res<usize> {
-    let mut s: Spec = Spec::node(DELAY, seed)
-        .prop(BOOL, "NoEventPause", bytes(0))
-        .idle(INT, "DelayBoolValue", bytes(1))
-        .linked(BOOL, "Bool", from, at)
-        .constant(F32, "Frame", frames.to_le_bytes().to_vec())
-        .out(BOOL, "Bool");
-    s.role = QUERY;
-    a.add_node(&s)
-}
-
 pub fn one_input(a: &mut Ainb, name: &str, seed: &str, from: usize, at: i16) -> Res<usize> {
-    let mut s: Spec = Spec::node(name, seed).linked(BOOL, "BoolMulti", from, at).idle(BOOL, "UpdateOnce", bytes(0)).out(BOOL, "False").out(BOOL, "True");
-    s.role = QUERY;
-    a.add_node(&s)
+    asc::one_input(a, name, seed, from, at)
 }
 
 fn signal(a: &mut Ainb, s: &Scene, from: (usize, i16), also: &[(usize, u16)], frames: f32) -> Res<Signal> {
     for id in &s.anchors {
         simple(a, id, None, None, None)?;
     }
-    let d: usize = delay(a, &format!("{SEED} {} delay", s.request), from.0, from.1, frames)?;
-    let not_d: usize = one_input(a, OR, &format!("{SEED} {} once", s.request), d, 0)?;
-    let fire: usize = multi_node(a, crate::gerudo_card::AND, &format!("{SEED} {} fire", s.request), &[(from.0, from.1 as u16), (not_d, 0)])?;
-    let q: usize = requester(a, &s.request, (fire, 1), true)?;
+    let d: usize = asc::delay(a, &format!("{SEED} {} delay", s.request), from.0, from.1, frames)?;
+    let mut del_srcs: Vec<(usize, u16)> = Vec::with_capacity(also.len() + 1);
+    del_srcs.push((d, 0));
+    del_srcs.extend_from_slice(also);
+    let q: usize = asc::one_shot_requester(a, &s.request, &format!("{SEED} {}", s.request), from, &del_srcs, true)?;
     let mut srcs: Vec<(usize, u16)> = vec![(q, EVENT_BOOL as u16), (d, 0)];
     srcs.extend_from_slice(also);
     let either: usize = multi_node(a, OR, &format!("{SEED} {} either", s.request), &srcs)?;
@@ -741,11 +706,10 @@ mod tests {
         assert_eq!(a.el_name(g.latch), LATCH);
         assert_eq!(a.el_name(g.request), REQUEST_NODE);
         assert_eq!(a.prop_str(g.request, NAME), Some(s.request.as_str()));
-        let (mask, mp): (usize, i16) = link_of(a, g.request, "EventRequestTrigger");
-        assert_eq!((a.el_name(mask), mp), (crate::gerudo_card::AND, 1));
-        let mask_ins: Vec<(usize, u16)> = multi_of(a, mask);
-        assert_eq!(mask_ins.len(), 2);
-        assert_eq!(mask_ins[0], (from.0, from.1 as u16));
+        assert!(asc::check_one_shot_requester(a, g.request).is_empty(), "{:?}", asc::check_one_shot_requester(a, g.request));
+        let (trig_latch, tp): (usize, i16) = link_of(a, g.request, "EventRequestTrigger");
+        assert_eq!((a.el_name(trig_latch), tp), (LATCH, 1));
+        assert_eq!(link_of(a, trig_latch, "BoolMulti"), from);
         let (either, plug): (usize, i16) = link_of(a, g.latch, "BoolMulti");
         assert_eq!((a.el_name(either), plug), (OR, 1));
         let ins: Vec<(usize, u16)> = multi_of(a, either);

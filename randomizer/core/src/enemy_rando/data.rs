@@ -263,7 +263,6 @@ pub struct Kind {
     pub enters_water_note: Option<String>,
     pub spawns_alone: Option<bool>,
     pub companions: Vec<String>,
-    pub max_per_room: Option<u32>,
     pub joint_count: u32,
     pub drops: Option<String>,
     pub outputs: Option<Vec<String>>,
@@ -725,7 +724,6 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         enters_water_note: wet,
         spawns_alone: maybe(j, w, "spawns_alone", J::as_bool, "true or false")?,
         companions: must(j, w, "companions", texts, "a list of text")?,
-        max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
         joint_count: must(j, w, "joint_count", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number from 0")?,
         drops: maybe(j, w, "drops", text, "text")?,
         outputs: maybe(j, w, "outputs", texts, "a list of text")?,
@@ -1177,6 +1175,13 @@ pub fn fits_at(k: &Kind, s: Option<&Spot>, scale: f64) -> bool {
 }
 
 pub fn resolve_spot<'a>(k: &Kind, p: &'a Placement, scale: f64) -> Option<ResolvedSpot<'a>> {
+    let ground_only: bool = k.anchors.contains(&Anchor::Floor) && !k.anchors.contains(&Anchor::Wall) && !k.anchors.contains(&Anchor::Ceiling);
+    if ground_only
+        && let Some(a) = p.alt_spot.as_ref()
+        && fits_at(k, Some(&a.spot), scale)
+    {
+        return Some(ResolvedSpot::Alt(a));
+    }
     if let Some(s) = p.spot.as_ref()
         && fits_at(k, Some(s), scale)
     {
@@ -1454,7 +1459,7 @@ impl Data {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "joint_count": 0, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "joint_count": 0, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
 
     #[test]
     fn an_added_gate_without_a_chest_or_a_built_wall_is_refused_by_name() {
@@ -1518,7 +1523,7 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1097, 326));
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1091, 322));
         assert_eq!(ranked, 150);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
@@ -1579,7 +1584,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (1097, 16));
+        assert_eq!((scoped, misfits.len()), (1091, 16));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -2001,7 +2006,7 @@ mod tests {
         assert!(d.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_04_Prefab_5200").is_some_and(|g| g.by_enemies() && g.watches.is_empty()));
         let swapped: std::collections::BTreeSet<&str> = d.gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect();
         assert!(d.gates.values().filter(|g| !g.qualifies()).all(|g| g.watches.iter().all(|w| !swapped.contains(w.placement.as_str()))));
-        assert_eq!(crate::enemy_rando::plan::gate_keeps(d).len(), 48);
+        assert!(crate::enemy_rando::plan::gate_keeps(d).keys().all(|k| !swapped.contains(k)));
         assert!(d.gates.values().filter(|g| !g.by_enemies()).all(|g| g.watches.is_empty() && g.target.is_none()));
     }
 

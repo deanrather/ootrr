@@ -1,5 +1,5 @@
 "use strict";
-const MV = { picked: new Set(), map: "", drag: null, aim: null, mouse: null, hoverMouse: null, hover: null, shift: false, clip: [], raf: 0, names: {}, all: [], nmap: "", special: false };
+const MV = { picked: new Set(), map: "", drag: null, aim: null, mouse: null, hoverMouse: null, hover: null, hoverAlt: null, shift: false, clip: [], raf: 0, names: {}, all: [], nmap: "", special: false };
 const MV_NAME = /^[a-z][a-z0-9_]{0,47}$/;
 const mvVanilla = rows => rows.filter(r => r.origin === "vanilla");
 const mvPreview = rows => rows.filter(r => r.fill !== undefined || !!r.draft);
@@ -113,7 +113,10 @@ function mvPlane(x, y, py) {
 function mvApplyDrag() {
   MV.raf = 0;
   const d = MV.drag, m = MV.mouse; if (!d || !m) return;
-  if (d.kind === "move") {
+  if (d.kind === "alt") {
+    const g = pickGround(m[0], m[1]); if (!g) return;
+    d.ref.alt_spot = { ...d.ref.alt_spot, pos: [g[0], g[1], g[2]] };
+  } else if (d.kind === "move") {
     const g = pickGround(m[0], m[1]); if (!g) return;
     const dl = [g[0] - d.g0[0], g[1] - d.g0[1], g[2] - d.g0[2]];
     for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) r.pos = [o.pos[0] + dl[0], o.pos[1] + dl[1], o.pos[2] + dl[2]]; }
@@ -158,6 +161,10 @@ function mvApplyDrag() {
 }
 
 function mvRestore(d) {
+  if (d.kind === "alt") {
+    d.ref.alt_spot = d.origAlt;
+    return;
+  }
   for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) { r.pos = o.pos; r.rot_y = o.raw; } }
   if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild();
 }
@@ -284,6 +291,12 @@ async function mvDelete() {
 }
 
 function mvCommit(d) {
+  if (d.kind === "alt") {
+    const nextAlt = { ...d.ref.alt_spot, pos: mvPos(d.ref.alt_spot.pos) };
+    delete nextAlt.spot;
+    mvSave(`moved alt_spot for ${d.ref.kind}`, [{ id: d.ref.id, set: { alt_spot: nextAlt } }]);
+    return;
+  }
   const rows = mvRows();
   if (d.kind === "move" || d.kind === "axis" || d.kind === "xz") mvSave(rows.length === 1 ? `moved ${rows[0].kind}` : `moved ${rows.length} enemies`, rows.map(r => mvChange(r, { pos: mvPos(r.pos) })));
   else mvSave(rows.length === 1 ? `turned ${rows[0].kind}` : `turned ${rows.length} enemies`, rows.map(r => mvChange(r, { rot_y: r.rot_y })));
@@ -369,6 +382,16 @@ $("gl").addEventListener("pointerdown", e => {
   }
   if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || (typeof HZ !== "undefined" && HZ.open) || (typeof GED !== "undefined" && (GED.add || GED.nw || GED.mg || GED.drag)) || !S.map || S.map.name !== EM.name || EM.why) return;
   const [x, y] = mvAt(e), gh = mvHitGizmo(x, y);
+  const altHit = !gh && typeof emPickAlt === "function" ? emPickAlt(x, y) : null;
+  if (altHit) {
+    e.stopImmediatePropagation(); e.preventDefault(); emDown = null; $("gl").focus();
+    EM.gsel = ""; EM.said = null;
+    MV.drag = { kind: "alt", ref: altHit, origAlt: structuredClone(altHit.alt_spot), moved: false, x0: e.clientX, y0: e.clientY, far: false };
+    MV.mouse = [x, y];
+    try { $("gl").setPointerCapture(e.pointerId); } catch {}
+    touch();
+    return;
+  }
   const hit = (gh && gh.r) || emPick(x, y);
   if (!hit) return;
   e.stopImmediatePropagation(); e.preventDefault(); emDown = null; $("gl").focus();
@@ -416,17 +439,30 @@ $("gl").addEventListener("pointermove", e => {
   }
   const d = MV.drag;
   if (!d) {
-    if (EM.open && S.map && S.map.name === EM.name && !EM.why && mvPrimary()) {
-      const prev = MV.hover ? `${MV.hover.r.id}:${MV.hover.part}` : "";
-      const gh = mvHitGizmo(...MV.hoverMouse);
-      MV.hover = gh;
-      const next = gh ? `${gh.r.id}:${gh.part}` : "";
-      if (gh && typeof gedCursor === "function") gedCursor("pointer");
-      if (next !== prev) touch();
-    } else if (MV.hover) {
+    let changed = false;
+    if (EM.open && S.map && S.map.name === EM.name && !EM.why) {
+      const prevAlt = MV.hoverAlt ? MV.hoverAlt.id : "";
+      MV.hoverAlt = typeof emPickAlt === "function" ? emPickAlt(...MV.hoverMouse) : null;
+      const nextAlt = MV.hoverAlt ? MV.hoverAlt.id : "";
+      if (nextAlt !== prevAlt) changed = true;
+      if (MV.hoverAlt && typeof gedCursor === "function") gedCursor("grab");
+      if (mvPrimary()) {
+        const prev = MV.hover ? `${MV.hover.r.id}:${MV.hover.part}` : "";
+        const gh = mvHitGizmo(...MV.hoverMouse);
+        MV.hover = gh;
+        const next = gh ? `${gh.r.id}:${gh.part}` : "";
+        if (gh && typeof gedCursor === "function") gedCursor("pointer");
+        if (next !== prev) changed = true;
+      } else if (MV.hover) {
+        MV.hover = null;
+        changed = true;
+      }
+    } else if (MV.hover || MV.hoverAlt) {
       MV.hover = null;
-      touch();
+      MV.hoverAlt = null;
+      changed = true;
     }
+    if (changed) touch();
     return;
   }
   e.stopImmediatePropagation();

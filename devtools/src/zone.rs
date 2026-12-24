@@ -116,7 +116,7 @@ pub fn fresh(a: [f32; 3], b: [f32; 3], spot: [f32; 3]) -> Hr<Json> {
     if side < 0.1 {
         return Err(Fail::bad("the guard side is on the wall's line: click on one side of it"));
     }
-    let g: G = G { id: 0, key: String::new(), name: String::new(), map: String::new(), a, b, spot, more: Vec::new(), spot_kinds: Vec::new(), also: Vec::new(), sink: 0.0, radius: RAD, new_kind: String::new(), more_kind: String::new(), loose: Vec::new(), scale: 1.0, closed_forest_only: false, held: false, beyond_dungeon_door: false, cameras: Default::default(), zone: None, watched_vanilla: Vec::new(), target: Target::Wall { name: String::new(), map: String::new() }, lock: Lock { kind: Lk::Enemies, guard_kind: None, more_kind: None, zone: None } };
+    let g: G = G { id: 0, key: String::new(), name: String::new(), map: String::new(), a, b, spot, more: Vec::new(), spot_kinds: Vec::new(), spot_ids: Vec::new(), also: Vec::new(), sink: 0.0, radius: RAD, new_kind: String::new(), more_kind: String::new(), loose: Vec::new(), scale: 1.0, closed_forest_only: false, held: false, beyond_dungeon_door: false, cameras: Default::default(), zone: None, watched_vanilla: Vec::new(), target: Target::Wall { name: String::new(), map: String::new() }, lock: Lock { kind: Lk::Enemies, guard_kind: None, more_kind: None, zone: None } };
     let (c, h): ([f32; 2], [f32; 2]) = abox(&g);
     let (c, h): ([f32; 2], [f32; 2]) = ([n_f(c[0]), n_f(c[1])], [n_f(h[0]), n_f(h[1])]);
     let room: f32 = zone_room(a, b, spot, c, h, 0.0);
@@ -164,9 +164,9 @@ mod tests {
         assert_eq!(ok.get("guard").and_then(|g| g.get("id")).and_then(Json::as_str), Some("extra/gate/01/0"));
         let room: f64 = ok.get("walls").and_then(Json::as_arr).unwrap()[0].get("room").and_then(Json::as_f64).unwrap();
         assert!((room - 8.0).abs() < 1e-6);
-        let edge: Json = check(&d, "extra/gate_01", [5.0, 5.5], [2.0, 2.0], 0.0).unwrap();
+        let edge: Json = check(&d, "extra/gate_01", [5.0, 2.0 + INSET], [2.0, 2.0], 0.0).unwrap();
         assert_eq!(level(&edge), "ok");
-        let near: Json = check(&d, "extra/gate_01", [5.0, 5.4], [2.0, 2.0], 0.0).unwrap();
+        let near: Json = check(&d, "extra/gate_01", [5.0, 2.0 + INSET - 0.1], [2.0, 2.0], 0.0).unwrap();
         assert_eq!(level(&near), "warn");
         let w: &Json = &near.get("walls").and_then(Json::as_arr).unwrap()[0];
         assert_eq!((w.get("near").and_then(Json::as_bool), w.get("across").and_then(Json::as_bool)), (Some(true), Some(false)));
@@ -174,10 +174,11 @@ mod tests {
         assert_eq!(level(&across), "warn");
         assert_eq!(across.get("walls").and_then(Json::as_arr).unwrap()[0].get("across").and_then(Json::as_bool), Some(true));
         assert!(across.get("text").and_then(Json::as_str).unwrap().contains("crosses wall 1"));
-        let flat: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], 0.0).unwrap();
-        let turned: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], std::f32::consts::FRAC_PI_2).unwrap();
+        let z_turn: f32 = 4.0 + INSET - 0.5;
+        let flat: Json = check(&d, "extra/gate_01", [5.0, z_turn], [4.0, 0.5], 0.0).unwrap();
+        let turned: Json = check(&d, "extra/gate_01", [5.0, z_turn], [4.0, 0.5], std::f32::consts::FRAC_PI_2).unwrap();
         assert_eq!((level(&flat), level(&turned)), ("ok", "warn"));
-        let clear_turned: Json = check(&d, "extra/gate_01", [5.0, 6.0], [0.5, 4.0], std::f32::consts::FRAC_PI_2).unwrap();
+        let clear_turned: Json = check(&d, "extra/gate_01", [5.0, z_turn], [0.5, 4.0], std::f32::consts::FRAC_PI_2).unwrap();
         assert_eq!(level(&clear_turned), "ok");
         let w: &Json = &clear_turned.get("walls").and_then(Json::as_arr).unwrap()[0];
         assert_eq!(w.get("near").and_then(Json::as_bool), Some(false));

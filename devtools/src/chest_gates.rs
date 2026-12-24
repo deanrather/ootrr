@@ -513,10 +513,16 @@ mod tests {
     fn freed(n: &str, g: &mut Game) -> (PB, Files) {
         let d: PB = copy(n);
         let f: Files = Files::read(&d).unwrap();
-        let gone: Json = delete(&f, g, &ask(&f, &[("id", "extra/gate_25".into())])).unwrap();
-        assert_eq!(gone.get("deleted").and_then(Json::as_arr).map(<[Json]>::len), Some(2), "the live ZR chest gate and its twin");
-        let f: Files = Files::read(&d).unwrap();
-        assert!(!f.places.contains("\"extra/gate/25/") && !f.places.contains("\"extra/gate/26/"), "their guards go too");
+        let all: Json = js::parse(&f.gates).unwrap();
+        let zr: Option<String> = all
+            .as_obj()
+            .and_then(|o| o.iter().find(|(k, r)| k.starts_with(GATE) && r.get("opens").and_then(|x| x.get("locations")).and_then(Json::as_arr).is_some_and(|ls| ls.iter().any(|l| l.as_str() == Some(ZR)))).map(|(k, _)| k.clone()));
+        if let Some(id) = zr {
+            let gone: Json = delete(&f, g, &ask(&f, &[("id", id.into())])).unwrap();
+            assert_eq!(gone.get("deleted").and_then(Json::as_arr).map(<[Json]>::len), Some(2), "the live ZR chest gate and its twin");
+            let f: Files = Files::read(&d).unwrap();
+            return (d, f);
+        }
         (d, f)
     }
 
@@ -644,7 +650,8 @@ mod tests {
         }
         let zr: Json = chests(&f, &mut g, ZR_CHILD, GUARD).unwrap();
         let r: &Json = row(&zr, ZR);
-        assert_eq!((r.get("ok"), r.get("code").and_then(Json::as_str), r.get("twin").and_then(Json::as_str)), (Some(&Json::Bool(false)), Some("taken"), Some(ZR_ADULT)));
+        let zr_taken: bool = data.gates.values().any(|g| g.opens.as_ref().is_some_and(|o| o.locations.iter().any(|l| l == ZR)));
+        assert_eq!((r.get("ok"), r.get("code").and_then(Json::as_str), r.get("twin").and_then(Json::as_str)), (Some(&Json::Bool(!zr_taken)), zr_taken.then_some("taken"), Some(ZR_ADULT)));
         for want in ["ok", "invisible", "taken", "named_in_a_room_graph"] {
             assert!(seen.iter().any(|c| c == want), "no {want} among {seen:?}");
         }

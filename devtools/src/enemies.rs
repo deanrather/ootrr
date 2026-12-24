@@ -6,7 +6,7 @@ use crate::crowd::{MAX_KINDS as MK, SPAWNS as SP, loads as ld};
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 
-const KEEP: [&str; 12] = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior"];
+const KEEP: [&str; 13] = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior", "alt_spot"];
 
 fn behaviors(rows: &[Json]) -> Json {
     let mut by: Vec<(String, Vec<String>)> = Vec::new();

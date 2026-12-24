@@ -490,7 +490,7 @@ pub(crate) fn prepare_by(d: &Data, s: &Settings, seed: &str, plando: &[Entry], e
     let bosses: Option<crate::boss_shuffle::Pairing> = crate::boss_shuffle::choose(s, &mut w, seed, &base, &pk.free, gates.as_ref())?;
     let grottos: Option<crate::grotto_shuffle::Pairing> = crate::grotto_shuffle::choose(s, &mut w, seed, &base, &pk.free)?;
     let spawn: Option<crate::spawn::Roll> = if p.spawn && p.no_logic {
-        let mut real: World = crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref(), None)?;
+        let mut real: World = crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, enemies, gates.as_ref(), None)?;
         crate::spawn::choose_blind(true, &mut w, &mut real, seed, p.age == crate::start_age::Age::Adult)?
     } else {
         crate::spawn::choose(p.spawn, &mut w, seed, &base, &pk.free, p.age == crate::start_age::Age::Adult)?
@@ -778,7 +778,7 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
     // which changes nothing, and the assumed fill cannot place them since the logic counts
     // hearts. They keep their own spots.
     // No Logic with the lockout guard: the real (glitchless) world judges each fill.
-    let real: Option<World> = if p.lockout_guard { Some(crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref(), spawn.as_ref())?) } else { None };
+    let real: Option<World> = if p.lockout_guard { Some(crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, &enemies, gates.as_ref(), spawn.as_ref())?) } else { None };
     let mut guarded: u32 = 0;
     let got: Placement = loop {
         let g: Placement = if pk.free.is_empty() || hearts_only {

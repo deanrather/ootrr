@@ -265,6 +265,7 @@
     if (D.goal === "rl_blocked") return !!r.in_goal && r.room_logic_status === "blocked";
     if (D.goal === "sg_auto") return !!r.in_goal && r.spot_geometry_status === "auto_captured";
     if (D.goal === "sg_fix") return !!r.in_goal && r.spot_geometry_status === "needs_fix";
+    if (D.goal === "has_alt") return Array.isArray(r.alt_pos);
     if (D.goal === "out") return !r.in_goal;
     if (D.goal === "done") return r.status === "placed" || r.status === "swapped";
     if (D.goal === "fix") return r.status === "needs fixing";
@@ -864,6 +865,12 @@
             ...(isAdded(r) ? [" ", mk("span", { className: "dt-pill mod", textContent: "added", title: "OOTRR adds this enemy: it is not in the game files. " + (r.id || "") })] : [])
           ) },
           { k: "pos", l: "Position", fmt: r => (r.pos || []).map(v => Number(v).toFixed(1)).join(", ") },
+          { k: "alt_pos", l: "Alt Placement", sortVal: r => Array.isArray(r.alt_pos) ? 1 : 0, fmt: r => Array.isArray(r.alt_pos)
+            ? btn(r.alt_pos.map(v => Number(v).toFixed(1)).join(", "), "dt-btn", () => window.DevTools.openMapActor(r.map, r.hash, { pos: r.alt_pos }), "Focus alt_spot on the 3D Map")
+            : mk("span", { className: "soft", textContent: "—" }) },
+          { k: "can_fit", l: "Can Fit", sortVal: r => typeof r.can_fit === "number" ? r.can_fit : -1, fmt: r => typeof r.can_fit === "number"
+            ? mk("span", { textContent: String(r.can_fit), title: (r.can_fit_kinds || []).length ? r.can_fit_kinds.join("\n") : "None" })
+            : mk("span", { className: "soft", textContent: "—" }) },
           { k: "reason", l: "Note" },
           { k: "_act", l: "Open in", nosort: true, fmt: r => {
             const g0 = (r.groups || [])[0];
@@ -1153,6 +1160,7 @@
     const cRlBlocked = inGoalRows.filter(r => r.room_logic_status === "blocked").length;
     const cSgAuto = inGoalRows.filter(r => r.spot_geometry_status === "auto_captured").length;
     const cSgFix = inGoalRows.filter(r => r.spot_geometry_status === "needs_fix").length;
+    const cHasAlt = base.filter(r => Array.isArray(r.alt_pos)).length;
     const cOut = base.length - cGoal;
     const chipBtn = ([k, label]) => {
       const b = mk("button", { className: "dt-chip" + (D.goal === k ? " on" : ""), textContent: label });
@@ -1172,6 +1180,7 @@
       chipBtn(["sg_auto", "Auto (" + cSgAuto + ")"]),
       chipBtn(["sg_fix", "Needs Fix (" + cSgFix + ")"]),
       mk("span", { className: "dt-sep" }),
+      chipBtn(["has_alt", "Has Alt (" + cHasAlt + ")"]),
       chipBtn(["out", "Out of Scope (" + cOut + ")"]),
       chipBtn(["all", "All (" + base.length + ")"])
     );

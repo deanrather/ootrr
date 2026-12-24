@@ -827,15 +827,23 @@ impl Api {
     }
 
     fn respot(&self, cur: Option<&Json>, j: Json) -> Hr<Json> {
-        let Some(a) = crate::respot::ask(cur, &j)? else {
-            return Ok(j);
+        let j: Json = if let Some(a) = crate::respot::ask(cur, &j)? {
+            let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&a.kind)?;
+            let v: Option<String> = self.with(|s| Ok(a.variants.iter().find(|v| s.lib.def(v).is_ok()).cloned()))?;
+            let v: String = v.ok_or_else(|| Fail::new(409, &format!("no map named {} is in this game folder, so the moved enemy's spot can't be measured", a.variants.join(" or "))))?;
+            let (spot, _): (Option<Json>, Option<i32>) = self.with(|s| place::measure(&mut s.lib, &v, kind, a.at))?;
+            let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
+            crate::respot::with_spot(&j, spot)
+        } else {
+            j
         };
-        let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&a.kind)?;
-        let v: Option<String> = self.with(|s| Ok(a.variants.iter().find(|v| s.lib.def(v).is_ok()).cloned()))?;
-        let v: String = v.ok_or_else(|| Fail::new(409, &format!("no map named {} is in this game folder, so the moved enemy's spot can't be measured", a.variants.join(" or "))))?;
-        let (spot, _): (Option<Json>, Option<i32>) = self.with(|s| place::measure(&mut s.lib, &v, kind, a.at))?;
-        let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
-        Ok(crate::respot::with_spot(&j, spot))
+        if let Some(a) = crate::respot::ask_alt(cur, &j)? {
+            let v: Option<String> = self.with(|s| Ok(a.variants.iter().find(|v| s.lib.def(v).is_ok()).cloned()))?;
+            let v: String = v.ok_or_else(|| Fail::new(409, &format!("no map named {} is in this game folder, so the moved alt_spot can't be measured", a.variants.join(" or "))))?;
+            let spot: Json = self.with(|s| place::measure_floor(&mut s.lib, &v, a.at))?;
+            return Ok(crate::respot::with_alt_spot(&j, spot));
+        }
+        Ok(j)
     }
 
     fn gates_file(&self) -> Hr<PB> {
@@ -3748,7 +3756,6 @@ mod tests {
             "  \"rank\": 4,\n",
             "  \"source\": \"vanilla\",\n",
             "  \"anchors\": [\"floor\"],\n",
-            "  \"max_per_room\": 20,\n",
             "  \"can_be_placed\": true,\n",
             "  \"notes\": {\n",
             "   \"basis\": \"seen\",\n",
@@ -3760,7 +3767,6 @@ mod tests {
             "  \"rank\": 1,\n",
             "  \"source\": \"vanilla\",\n",
             "  \"anchors\": [\"air\"],\n",
-            "  \"max_per_room\": 20,\n",
             "  \"can_be_placed\": true,\n",
             "  \"notes\": {\"keep\": true}\n",
             " }\n",

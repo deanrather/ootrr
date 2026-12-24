@@ -309,13 +309,18 @@ function emHelpShow() {
   box.replaceChildren(
     el("h4", { textContent: "Shortcuts & Editing" }),
     el("ul", {},
-      el("li", {}, k("Ctrl+C"), " / ", k("Ctrl+V"), " — copy & paste selected enemy"),
-      el("li", {}, k("Ctrl+Z"), " — undo last enemy or gate edit (or use the Undo button)"),
-      el("li", {}, k("Delete"), " / ", k("Backspace"), " — delete selected enemy"),
-      el("li", {}, k("Q"), " / ", k("E"), " — aim selected enemy"),
-      el("li", {}, k("Esc"), " — cancel active drag, tool, or context menu"),
-      el("li", {}, el("b", { textContent: "Right-click" }), " ground, enemy, or gate for quick actions"),
-      el("li", {}, el("b", { textContent: "Gates & Actors:" }), " drag X/Y/Z arrows for 3D movement (off-ground or through walls), drag the cyan ring to rotate yaw (", k("Shift"), " snaps 15° / 0.5m), or drag white wall ends & zone corners"),
+      el("li", {}, el("b", { textContent: "Add:" }), " pick a kind in ", el("b", { textContent: "Placement" }), " and click the floor, or ", el("b", { textContent: "Right-click" }), " ground"),
+      el("li", {}, el("b", { textContent: "Select:" }), " click an enemy (", k("Shift+Click"), " for multi-select)"),
+      el("li", {}, el("b", { textContent: "Move:" }), " drag on the floor, or drag X/Y/Z arrows for 3D movement; drag amber diamonds to move ", el("code", { textContent: "alt_spot" }), "s"),
+      el("li", {}, el("b", { textContent: "Rotate:" }), " drag the cyan ring or press ", k("Q"), " / ", k("E"), " (", k("Shift"), " snaps 15° / 0.5m)"),
+      el("li", {}, el("b", { textContent: "Copy / Delete:" }), " ", k("Ctrl+C"), " / ", k("Ctrl+V"), " duplicates; ", k("Delete"), " / ", k("Backspace"), " removes"),
+      el("li", {}, el("b", { textContent: "Undo / Cancel:" }), " ", k("Ctrl+Z"), " undoes the last enemy or gate edit; ", k("Esc"), " cancels any active drag, tool, or menu")
+    ),
+    el("h4", { textContent: "Gate Guards & Walls" }),
+    el("ul", {},
+      el("li", {}, el("b", { textContent: "Edit guards:" }), " select a custom gate and click ", el("b", { textContent: "Edit guards" }), " — click enemies to attach/detach (cyan = guard, dashed = free, grey = locked), right-click a guard in the list to detach, ", k("Esc"), " ends"),
+      el("li", {}, el("b", { textContent: "Default kind (" }), el("code", { textContent: "guard_kind" }), el("b", { textContent: "):" }), " fallback enemy kind used for the gate's guards; kinds with ", el("code", { textContent: "can_guard: false" }), " show a warning"),
+      el("li", {}, el("b", { textContent: "Walls & Zones:" }), " drag X/Y/Z arrows, cyan yaw ring, or white wall ends & zone corners; ", el("b", { textContent: "Right-click" }), " a gate for quick actions"),
       el("li", {}, el("b", { textContent: "Try in game:" }), " builds this map's gates from disk and launches Longshot at the gate or right-clicked spot")
     ),
     el("h4", { textContent: "Sources" }),
@@ -605,10 +610,34 @@ function drawEnemyDots(F, g) {
   const k = devicePixelRatio;
   for (const r of EM.rows) {
     if (!emShown(r)) continue;
-    const p = project(F, r.pos);
-    if (!p || p[0] < -20 || p[0] > F.w + 20 || p[1] < -20 || p[1] > F.h + 20) continue;
     const lit = EM.hi && r.kind === EM.hi;
     g.globalAlpha = EM.hi && !lit ? 0.18 : 1;
+    if (r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3) {
+      g.setLineDash([4 * k, 4 * k]);
+      g.strokeStyle = "#f59e0b";
+      g.lineWidth = 1.5 * k;
+      emLine(F, g, r.pos, r.alt_spot.pos);
+      g.setLineDash([]);
+      const ap = project(F, r.alt_spot.pos);
+      if (ap && ap[0] >= -20 && ap[0] <= F.w + 20 && ap[1] >= -20 && ap[1] <= F.h + 20) {
+        const s = 5.5 * k;
+        g.fillStyle = "#f59e0b"; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
+        g.beginPath();
+        g.moveTo(ap[0], ap[1] - s);
+        g.lineTo(ap[0] + s, ap[1]);
+        g.lineTo(ap[0], ap[1] + s);
+        g.lineTo(ap[0] - s, ap[1]);
+        g.closePath();
+        g.fill(); g.stroke();
+        const altActive = (typeof MV !== "undefined" && ((MV.hoverAlt && MV.hoverAlt.id === r.id) || (MV.drag && MV.drag.kind === "alt" && MV.drag.ref && MV.drag.ref.id === r.id)));
+        if (altActive) {
+          g.strokeStyle = "#fff"; g.lineWidth = 2 * k;
+          g.beginPath(); g.arc(ap[0], ap[1], 9.5 * k, 0, 7); g.stroke();
+        }
+      }
+    }
+    const p = project(F, r.pos);
+    if (!p || p[0] < -20 || p[0] > F.w + 20 || p[1] < -20 || p[1] > F.h + 20) { g.globalAlpha = 1; continue; }
     g.fillStyle = emColour(emOrigin(r)); g.strokeStyle = "#000"; g.lineWidth = 1 * k;
     g.beginPath(); g.arc(p[0], p[1], 4.5 * k, 0, 7); g.fill(); g.stroke();
     if (emGuard(r)) { g.strokeStyle = EM_GUARD; g.lineWidth = 2 * k; g.beginPath(); g.arc(p[0], p[1], 8 * k, 0, 7); g.stroke(); }
@@ -622,6 +651,19 @@ function drawEnemyDots(F, g) {
     const p = project(F, EM.hover.pos);
     if (p) { g.strokeStyle = "#fff"; g.lineWidth = 2 * k; g.beginPath(); g.arc(p[0], p[1], 11 * k, 0, 7); g.stroke(); }
   }
+}
+
+function emPickAlt(x, y) {
+  if (!EM.open || !S.map || S.map.name !== EM.name) return null;
+  const F = frame();
+  let best = null, bd = (10 * devicePixelRatio) ** 2;
+  for (const r of EM.rows) {
+    if (!emShown(r) || !r.alt_spot || !Array.isArray(r.alt_spot.pos) || r.alt_spot.pos.length !== 3) continue;
+    const p = project(F, r.alt_spot.pos); if (!p) continue;
+    const d = (p[0] - x) ** 2 + (p[1] - y) ** 2;
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best;
 }
 
 function emPick(x, y) {
@@ -673,7 +715,7 @@ function emInfo() {
   if (typeof gedRefresh === "function") gedRefresh();
 }
 
-const EM_KEEP = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior"];
+const EM_KEEP = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior", "alt_spot"];
 const emRec = r => Object.fromEntries(EM_KEEP.filter(k => k in r).map(k => [k, r[k]]));
 const emPlacing = () => EM.open && EM.sel.size > 0 && !!S.map && S.map.name === EM.name && !EM.why;
 function emSay(text, bad) { EM.said = text ? { text, bad: !!bad } : null; emPlaceLine(); }
