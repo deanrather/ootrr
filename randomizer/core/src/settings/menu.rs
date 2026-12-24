@@ -99,7 +99,7 @@ const NO_LOGIC: View = View {
 const STARTING_AGE: View = View {
     id: "starting_age",
     label: "Starting Age",
-    tip: "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nOn an adult start, Closed - Classic needs the three Spiritual Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Play it at the altar, then use the Master Sword pedestal to become a child. You start with the Song of Time and an Ocarina when they are not shuffled. Adult cannot be used with Closed - Vanilla. Random can. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game.",
+    tip: "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nOn an adult start, Closed - Classic needs the three Spiritual Stones when Dungeon Rewards are shuffled, and the Song of Time unless you turn that off. Otherwise the closed choices need only the Song of Time. Open the door, then use the Master Sword pedestal to become a child. You start with the Song of Time and an Ocarina when they are not shuffled. Adult cannot be used with Closed - Vanilla. Random can. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game.",
     kind: Kind::Pick,
     opts: &[yes("Child", "child"), needs("Adult", "adult", "door_of_time_condition!=vanilla"), yes("Random", "random")],
 };

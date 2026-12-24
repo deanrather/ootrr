@@ -360,8 +360,8 @@ pub fn build() -> Schema {
             .tag(Tag::Core)
             .tip("Which Link you control at the start.")
             .opt("child", "Child", "Start as a child in Kokiri Forest.")
-            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game.")
-            .opt("random", "Random", "The seed picks child or adult. On an adult start, Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game."),
+            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. Closed - Classic needs the Stones when Dungeon Rewards are shuffled, and the Song of Time unless you turn that off. Otherwise the closed choices need only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game.")
+            .opt("random", "Random", "The seed picks child or adult. On an adult start, Closed - Classic needs the Stones when Dungeon Rewards are shuffled, and the Song of Time unless you turn that off. Otherwise the closed choices need only the Song of Time. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game."),
     );
     s.push(
         Setting::choice(3, "open_forest", "world", "Kokiri Forest", "closed")
@@ -686,7 +686,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(90, crate::slice::silver::SETTING, "shuffle", "Silver rupees", false)
-            .tip("The silver rupees of five rooms become items: the Forest and Light Trials in Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items that are found in chests anywhere, and the room opens when you have found all five. The spots where the silver rupees hung hold other rupees. Needs Chests shuffled, because the Silver Rupee items are only found in chests. Needs Return with Navi, because the Well basement door stays shut from inside until the fifth item. Experimental.")
+            .tip("The silver rupees of five rooms become items: the Forest and Light Trials in Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items that can be at any shuffled check, and the room opens when you have found all five. The spots where the silver rupees hung hold other rupees. Needs Chests shuffled, because those rupees come from chests. Needs Return with Navi, because the Well basement door stays shut from inside until the fifth item. Experimental.")
             .when_not("shuffle_chests", "off")
             .when_not(crate::qol::NAVI, "off"),
     );

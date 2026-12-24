@@ -17,7 +17,6 @@ pub struct Ctx<'a> {
     pub keys: &'a [&'static str],
     pub hearts: &'a [(u64, Vec<String>)],
     pub marked: &'a BS<(crate::dungeon_grant::Kind, &'static str)>,
-    pub silver: &'a BS<&'static str>,
     pub quiet: &'a [&'a str],
     pub work: &'a PB,
     pub pots: &'a [u64],
@@ -195,7 +194,8 @@ fn boss_souls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn silver_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    crate::slice::silver::stage_text(rf, more, c.silver)
+    let want: BS<&'static str> = crate::slice::silver_box::wanted(c.d, c.seed)?;
+    crate::slice::silver::stage_text(rf, more, &want)
 }
 
 fn bean_seller_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

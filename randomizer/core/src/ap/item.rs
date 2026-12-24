@@ -306,12 +306,10 @@ pub fn add_row(t: &mut Byml, i: usize, a: &str, look: Look) -> Res<()> {
             }
             r.set("ModelProjectName", s(logo::PROJECT));
             r.set("AnimationResources", crate::pickup_pack::model::shared_list());
-            if let (Some(h), Some(mh)) = (heap_of(&r), heap_of(m))
-                && mh > h
-            {
-                let v: Node = r.get(rows::HEAP).cloned().unwrap_or(Node::I32(0));
-                r.set(rows::HEAP, if matches!(v, Node::U32(_)) { Node::U32(mh as u32) } else { Node::I32(mh as i32) });
-            }
+            let spin: &Node = rows::need(t, SPIN_PACK, name)?;
+            let top: i64 = [&r, m, spin].into_iter().filter_map(heap_of).max().unwrap_or(0);
+            let n: i32 = i32::try_from((top + rows::HEAP_MARGIN as i64 + 7) / 8 * 8).map_err(|_| E::Format("ap item: the heap size does not fit in 32 bits"))?;
+            r.set(rows::HEAP, if matches!(r.get(rows::HEAP), Some(Node::U32(_))) { Node::U32(n as u32) } else { Node::I32(n) });
         }
     }
     rows::insert(t, r)?;
@@ -1232,6 +1230,20 @@ mod tests {
         assert_eq!([0.0, 1.0, -2.0].map(logo::to_half), [0, 0x3c00, 0xc000]);
         assert_eq!(logo::packed([0.0, 0.0, 1.0]), 511 << 20 | 1 << 30);
         assert_eq!(logo::packed([-1.0, 0.0, 0.0]) & 0x3ff, 1024 - 511);
+    }
+
+    #[test]
+    fn the_spinning_item_has_the_heap_the_game_gives_an_item_of_its_size_that_spins() {
+        let Some(p) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let mut t: Byml = rf.read_byml(ACTOR_INFO).unwrap();
+        let a: String = actor("AP: 0123456789ab");
+        add_row(&mut t, 0, &a, Look::Logo).unwrap();
+        let heap = |n: &str| -> i64 { heap_of(rows::need(&t, n, ACTOR_INFO).unwrap()).unwrap() };
+        assert!(heap("Item_Scale_Silver") > heap(TEMPLATE));
+        for n in [TEMPLATE, logo::DONOR, SPIN_PACK, "Item_Scale_Silver"] {
+            assert!(heap(&a) >= heap(n), "{n}");
+        }
     }
 
     #[test]

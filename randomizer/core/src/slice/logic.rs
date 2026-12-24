@@ -151,6 +151,7 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     } else {
         s.add_helpers(&crate::slice::soul_rules::text(&helpers, souls)?)?;
     }
+    crate::slice::age_rules::apply(&mut files, d)?;
     if crate::pot_slice::strict::wanted(over) {
         let mut base: Spec = s.clone();
         base.regions.extend(unique(files.clone()));
@@ -703,8 +704,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        1719490674029398557, 14666105134414366663, 12086089525202856163, 12086089525202856163,
-        6382998091170798476, 12989443271124153996, 12086089525202856163, 12086089525202856163,
+        4150554077121105580, 14198444564741473903, 12086089525202856163, 12086089525202856163,
+        10532152637343158580, 11030527445422826531, 12086089525202856163, 12086089525202856163,
     ];
 
     #[test]
