@@ -1589,11 +1589,11 @@ mod tests {
 
     const SIMPLE: &str = "AI/Simple.actionseq.root.ainb";
     const RUSHES: [(&str, f32); 5] = [
-        ("FeintShort", 0.175),
-        ("FeintLong", 0.175),
-        ("Shiver", 0.2275),
-        ("Double", 0.190125),
-        ("", 0.232375),
+        ("FeintShort", 0.16),
+        ("FeintLong", 0.16),
+        ("Shiver", 0.2448),
+        ("Double", 0.2176),
+        ("", 0.2176),
     ];
 
     fn shipped(enemy: &str, enhanced: bool) -> Recipe {

@@ -21,10 +21,10 @@
       "values": {
         "command": "RushAttack",
         "variation": "Feint",
-        "chance": 35,
+        "chance": 32,
         "at": 10,
-        "hold": 36,
-        "hold_long": 54,
+        "hold": 30,
+        "hold_long": 58,
         "mode": "slow",
         "slow_rate": 0.15
       }
@@ -36,10 +36,11 @@
       "values": {
         "trigger": "RushAttack",
         "variation": "Shiver",
-        "chance": 35,
+        "chance": 36,
         "steps": ["DodgeAttack", "RushAttack"],
-        "gap": 6,
-        "recovery": 42,
+        "cut": 68,
+        "gap": 2,
+        "recovery": 36,
         "recover_as": "Wait"
       }
     },
@@ -50,10 +51,10 @@
       "values": {
         "trigger": "RushAttack",
         "variation": "Double",
-        "chance": 45,
+        "chance": 50,
         "steps": ["RushAttack", "RushAttack"],
-        "gap": 6,
-        "recovery": 54,
+        "gap": 4,
+        "recovery": 48,
         "recover_as": "Wait"
       }
     }
