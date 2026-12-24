@@ -22,9 +22,9 @@
         "command": "BasicAttack",
         "variation": "Feint",
         "chance": 40,
-        "at": 8,
+        "at": 14,
         "hold": 30,
-        "hold_long": 54,
+        "hold_long": 50,
         "mode": "sway",
         "react_as": "Stun_Start",
         "react_frames": 30,
@@ -41,10 +41,10 @@
         "chance": 40,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 4,
-        "recovery": 42,
-        "rush_from": 36,
-        "rush_rate": 1.8,
-        "cut": 48,
+        "recovery": 24,
+        "rush_from": 52,
+        "rush_rate": 3.0,
+        "cut": 94,
         "recover_as": "Turn"
       }
     },
@@ -58,7 +58,7 @@
         "chance": 40,
         "steps": ["Dive", "GetUp", "BasicAttack"],
         "gap": 0,
-        "recovery": 42,
+        "recovery": 24,
         "recover_as": "Turn"
       }
     }
