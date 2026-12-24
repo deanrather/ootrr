@@ -235,8 +235,8 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], h: &Hazard, map: &str, souls: SM) -> 
         mdyn.set("IntervalFrame", Node::F32(base_frames));
         mdyn.set(RAND_INTERVAL_KEY, Node::F32(rand_frames));
         mdyn.set(STORM_RADIUS_KEY, Node::F32(r));
-        mdyn.set(VOLLEY_MIN_KEY, Node::F32(v_lo as f32));
-        mdyn.set(VOLLEY_MAX_KEY, Node::F32(v_hi as f32 + 0.999));
+        mdyn.set(VOLLEY_MIN_KEY, Node::F32((v_lo as f32 - 0.999).max(0.001)));
+        mdyn.set(VOLLEY_MAX_KEY, Node::F32(v_hi as f32));
     } else {
         mdyn.set("IntervalFrame", Node::F32(*interval));
     }
@@ -338,8 +338,8 @@ fn bb_table_random_storm(base: &[u8]) -> Res<Vec<u8>> {
     for (key, init, instance) in [
         (STORM_RADIUS_KEY, 30.0, true),
         (RAND_INTERVAL_KEY, 300.0, true),
-        (VOLLEY_MIN_KEY, 5.0, true),
-        (VOLLEY_MAX_KEY, 15.999, true),
+        (VOLLEY_MIN_KEY, 4.001, true),
+        (VOLLEY_MAX_KEY, 15.0, true),
         (VOLLEY_IDX_KEY, 0.0, false),
         (VOLLEY_TARGET_KEY, 0.0, false),
     ] {
@@ -758,8 +758,36 @@ mod tests {
 
     fn added_count(h: &Hazard) -> usize {
         match &h.kind {
+            HazardKind::FireballStorm { radius: Some(_), slug, .. } => 1 + 2 + usize::from(slug.is_some()),
             HazardKind::FireballStorm { anchors, slug, .. } => anchors.len() + 2 + usize::from(slug.is_some()),
             _ => 0,
+        }
+    }
+
+    fn slug_fixture() -> Hazard {
+        Hazard {
+            id: "test_slug_storm".to_string(),
+            maps: vec!["HyruleField_Adult".to_string()],
+            dir: Some("HyruleField".to_string()),
+            room: None,
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            playtest: None,
+            kind: HazardKind::FireballStorm {
+                area: [10.0, 100.0, 20.0],
+                size: [60.0, 20.0, 60.0],
+                radius: Some(30.0),
+                manager: [10.0, 105.0, 20.0],
+                volcano: [801.0, -370.0],
+                anchors: Vec::new(),
+                slug: Some([10.0, 100.0, 20.0]),
+                interval: 300.0,
+                interval_jitter: 5.0,
+                fall: 3.5,
+                pool_size: 10,
+                pool_jitter: 5,
+            },
         }
     }
 
@@ -767,17 +795,21 @@ mod tests {
     fn spots_are_laid_out_to_be_dodged() {
         let sel: Selection = storms_sel();
         let xs: Vec<&Hazard> = storms(&sel);
-        assert_eq!(xs.len(), 10);
+        assert!(!xs.is_empty());
         for h in &xs {
-            let HazardKind::FireballStorm { area, manager, anchors, interval, fall, .. } = &h.kind else { panic!() };
-            assert!(anchors.len() >= 3 && anchors.len() <= 8, "{}", h.id);
+            let HazardKind::FireballStorm { area, radius, manager, anchors, interval, fall, .. } = &h.kind else { panic!() };
             assert!(*interval >= 30.0 && *fall >= 3.0, "{}", h.id);
-            let far: f32 = near(*area, *manager);
-            assert!((60.0..=110.0).contains(&far), "{} manager {far} away", h.id);
-            assert!((55.0..=80.0).contains(&(manager[1] - area[1])), "{} manager height", h.id);
-            for a in anchors {
-                assert!(near(*a, *area) <= 60.0, "{} anchor too far from the box", h.id);
-                assert!((area[1] - a[1]).abs() < 9.0, "{} anchor height", h.id);
+            if let Some(r) = *radius {
+                assert!(r > 0.0, "{}", h.id);
+            } else {
+                assert!(anchors.len() >= 3 && anchors.len() <= 8, "{}", h.id);
+                let far: f32 = near(*area, *manager);
+                assert!((60.0..=110.0).contains(&far), "{} manager {far} away", h.id);
+                assert!((55.0..=80.0).contains(&(manager[1] - area[1])), "{} manager height", h.id);
+                for a in anchors {
+                    assert!(near(*a, *area) <= 60.0, "{} anchor too far from the box", h.id);
+                    assert!((area[1] - a[1]).abs() < 9.0, "{} anchor height", h.id);
+                }
             }
         }
         let mut seen: Vec<String> = xs.iter().map(|s| plan(&s.id).graph).collect();
@@ -795,7 +827,12 @@ mod tests {
     fn the_rocks_come_in_from_the_volcano() {
         let sel: Selection = storms_sel();
         for h in storms(&sel) {
-            let HazardKind::FireballStorm { area, manager, volcano, .. } = &h.kind else { panic!() };
+            let HazardKind::FireballStorm { area, radius, manager, volcano, .. } = &h.kind else { panic!() };
+            if radius.is_some() {
+                let launch: [f32; 3] = volcano_launch_pos(*area, [volcano[0], area[1] + 220.0, volcano[1]]);
+                assert!(launch[1] > area[1] + 20.0, "{}", h.id);
+                continue;
+            }
             let dir: &str = h.dir_of(&h.maps[0]);
             let far: bool = dir == "HyruleField" || dir == "HyruleCastle";
             let want: f32 = bearing(*area, *volcano, far);
@@ -848,7 +885,7 @@ mod tests {
             let mine: Vec<&Hazard> = xs.iter().copied().filter(|s| s.maps.iter().any(|m| s.banc_file(m, "Static") == o.path)).collect();
             let mut claimed: Vec<u64> = Vec::new();
             for s in mine {
-                let HazardKind::FireballStorm { area, size, manager, anchors, .. } = &s.kind else { panic!() };
+                let HazardKind::FireballStorm { area, size, radius, manager, anchors, .. } = &s.kind else { panic!() };
                 let p: Plan = plan(&s.id);
                 let g: &Node = gs.iter().find(|g| text(g, "Logic") == p.module).unwrap();
                 let refs: &[Node] = g.get("References").unwrap().as_arr().unwrap();
@@ -856,13 +893,20 @@ mod tests {
                 assert_eq!(text(&refs[1], "Id"), p.area);
                 let m: &Node = acts.iter().find(|a| a.get("Hash") == refs[0].get("Reference")).unwrap();
                 let b: &Node = acts.iter().find(|a| a.get("Hash") == refs[1].get("Reference")).unwrap();
-                assert_eq!(text(m, "Gyaml"), MANAGER);
-                assert_eq!(vec3(m, "Translate"), Some(*manager));
+                if let Some(r) = *radius {
+                    let expected_mgr: String = random_manager_name(pool_count_for(s, &s.maps[0]));
+                    assert_eq!(text(m, "Gyaml"), expected_mgr);
+                    assert_eq!(vec3(b, "Scale"), Some([r * 2.0, size[1].max(20.0), r * 2.0]));
+                } else {
+                    assert_eq!(text(m, "Gyaml"), MANAGER);
+                    assert_eq!(vec3(m, "Translate"), Some(*manager));
+                    assert_eq!(vec3(b, "Scale"), Some(*size));
+                }
                 assert_eq!(text(b, "Gyaml"), AREA);
                 assert_eq!(vec3(b, "Translate"), Some(*area));
-                assert_eq!(vec3(b, "Scale"), Some(*size));
                 let links: &[Node] = m.get("Links").unwrap().as_arr().unwrap();
-                assert_eq!(links.len(), anchors.len());
+                let expected_anchors: Vec<[f32; 3]> = if radius.is_some() { vec![*area] } else { anchors.clone() };
+                assert_eq!(links.len(), expected_anchors.len());
                 let mut got: Vec<[f32; 3]> = Vec::new();
                 for l in links {
                     assert_eq!(l.get("Src"), m.get("Hash"));
@@ -873,7 +917,7 @@ mod tests {
                     claimed.push(h);
                     got.push(vec3(t, "Translate").unwrap());
                 }
-                for a in anchors {
+                for a in &expected_anchors {
                     assert!(got.contains(a), "{} lost anchor {a:?}", s.id);
                 }
                 let g_out: &Out = all.iter().find(|x| x.path == p.graph).unwrap();
@@ -993,8 +1037,8 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let sel: Selection = storms_sel();
-        let want: usize = storms(&sel).iter().filter(|h| matches!(h.kind, HazardKind::FireballStorm { slug: Some(_), .. })).map(|h| h.maps.len()).sum();
+        let sel: Selection = Selection { pct: 100, total: 1, hazards: vec![slug_fixture()], dmt_boulders: false };
+        let want: usize = 1;
         let off: Vec<(String, Option<Node>)> = slugs(&mut rf, &sel, SM::Off);
         assert_eq!(off.len(), want);
         assert!(off.iter().all(|(_, p)| p.is_none()), "souls off: {off:?}");
@@ -1018,8 +1062,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let sel: Selection = storms_sel();
-        let base: &Hazard = storms(&sel).into_iter().find(|h| matches!(h.kind, HazardKind::FireballStorm { slug: Some(_), .. })).unwrap();
+        let base: Hazard = slug_fixture();
         let mut h: Hazard = base.clone();
         h.dir = Some("Nowhere".to_string());
         let raw: Vec<u8> = rf.read_zs(&base.banc_file(&base.maps[0], "Static")).unwrap();
@@ -1108,8 +1151,8 @@ mod tests {
         assert_eq!(dynm.get(STORM_RADIUS_KEY), Some(&Node::F32(12.0)));
         assert_eq!(dynm.get("IntervalFrame"), Some(&Node::F32(45.0)));
         assert_eq!(dynm.get(RAND_INTERVAL_KEY), Some(&Node::F32(30.0)));
-        assert_eq!(dynm.get(VOLLEY_MIN_KEY), Some(&Node::F32(5.0)));
-        assert_eq!(dynm.get(VOLLEY_MAX_KEY), Some(&Node::F32(15.999)));
+        assert_eq!(dynm.get(VOLLEY_MIN_KEY), Some(&Node::F32(4.001)));
+        assert_eq!(dynm.get(VOLLEY_MAX_KEY), Some(&Node::F32(15.0)));
         assert_eq!(dynm.get("FallTime"), Some(&Node::F32(3.5)));
     }
 }

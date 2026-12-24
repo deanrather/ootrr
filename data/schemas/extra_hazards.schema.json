@@ -70,7 +70,13 @@
         },
         {
           "if": { "properties": { "kind": { "const": "fireball_storm" } } },
-          "then": { "required": ["area", "size", "manager", "volcano", "anchors"] }
+          "then": {
+            "required": ["area"],
+            "anyOf": [
+              { "required": ["radius"] },
+              { "required": ["size", "manager", "volcano", "anchors"] }
+            ]
+          }
         },
         {
           "if": { "properties": { "kind": { "const": "roaming_volvagia" } } },

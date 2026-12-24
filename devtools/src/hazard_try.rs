@@ -33,6 +33,7 @@ pub struct BuildResult {
     pub mod_dir: PB,
     pub files_written: usize,
     pub staged_ids: Vec<String>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub staged_paths: BS<String>,
 }
 
@@ -363,6 +364,7 @@ pub fn age_for_map(map: &str) -> &'static str {
     }
 }
 
+#[cfg(test)]
 pub fn recipe_json(map: &str, age: &str, pos: V3, yaw: f64) -> String {
     let note: String = format!("DevTools hazard preview save on {map} ({age}).");
     let measured: String = format!("DevTools hazard preview ({map})");

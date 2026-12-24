@@ -142,6 +142,7 @@ pub fn check_no_live_game(workspace: &P) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(test)]
 fn manifest_matches_live(manifest_path: &P, live_pids: &BS<i64>) -> bool {
     let Ok(raw) = fs::read_to_string(manifest_path) else {
         return false;
@@ -164,6 +165,7 @@ fn manifest_matches_live(manifest_path: &P, live_pids: &BS<i64>) -> bool {
     pid_match || owner_match
 }
 
+#[cfg(test)]
 pub fn match_live_run(v4_live: &Json, work: &P, name: &str) -> Option<PB> {
     let live_pids: BS<i64> = v4_live
         .get("live")
@@ -217,72 +219,10 @@ pub fn match_live_run(v4_live: &Json, work: &P, name: &str) -> Option<PB> {
     found.into_iter().next().map(|(_, _, p)| p)
 }
 
-pub fn find_live_run(workspace: &P, work: &P, name: &str) -> Option<PB> {
-    let spinup: PB = workspace.join("modkit").join("tools").join("game").join("spinup.py");
-    let spinup_s: String = spinup.to_string_lossy().to_string();
-    let live_out: Output = run_cmd("python", &["-I", &spinup_s, "--v4-live"], workspace).ok()?;
-    if !live_out.status.success() {
-        return None;
-    }
-    let doc: Json = jn::parse(&String::from_utf8_lossy(&live_out.stdout)).ok()?;
-    match_live_run(&doc, work, name)
-}
-
-pub fn stop_instance(workspace: &P, name: &str) {
-    let spinup: PB = workspace.join("modkit").join("tools").join("game").join("spinup.py");
-    let spinup_s: String = spinup.to_string_lossy().to_string();
-    let _ = run_cmd("python", &["-I", &spinup_s, "--stop", name], workspace);
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LaunchedRun {
     pub pid: Option<u32>,
     pub run_dir: Option<PB>,
-}
-
-pub fn pid_is_alive(pid: u32) -> bool {
-    if pid == 0 {
-        return false;
-    }
-    #[cfg(windows)]
-    {
-        let filter: String = format!("PID eq {pid}");
-        let Ok(out) = run_cmd("tasklist", &["/FI", &filter, "/FO", "CSV", "/NH"], P::new(".")) else {
-            return false;
-        };
-        if !out.status.success() {
-            return false;
-        }
-        let text: String = String::from_utf8_lossy(&out.stdout).into_owned();
-        text.contains(&format!(",\"{pid}\","))
-    }
-    #[cfg(not(windows))]
-    {
-        let pid_s: String = pid.to_string();
-        run_cmd("kill", &["-0", &pid_s], P::new(".")).is_ok_and(|o| o.status.success())
-    }
-}
-
-pub fn kill_pid_tree(pid: u32) {
-    if pid == 0 {
-        return;
-    }
-    #[cfg(windows)]
-    {
-        let pid_s: String = pid.to_string();
-        let _ = run_cmd("taskkill", &["/PID", &pid_s, "/T", "/F"], P::new("."));
-    }
-    #[cfg(not(windows))]
-    {
-        let pid_s: String = pid.to_string();
-        let _ = run_cmd("kill", &["-TERM", &pid_s], P::new("."));
-    }
-    for _ in 0..20 {
-        if !pid_is_alive(pid) {
-            break;
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
 }
 
 pub fn manifest_pid(run_dir: &P) -> Option<u32> {

@@ -18,7 +18,9 @@ use ootrr_core::staging::{self, Out};
 
 use crate::try_launch as tl;
 
-pub use crate::try_launch::{find_workspace, prune_old_saves, summarize_err};
+pub use crate::try_launch::find_workspace;
+#[cfg(test)]
+pub use crate::try_launch::{prune_old_saves, summarize_err};
 
 const MOD_NAME: &str = "gate-try";
 
@@ -89,6 +91,7 @@ impl GateTry {
     }
 }
 
+#[cfg(test)]
 fn clean_path(p: &P) -> PB {
     tl::clean_path(p)
 }
@@ -136,6 +139,7 @@ pub fn check_requested_gate(all: &[Gate], map: &str, gate_id: Option<&str>) -> R
     Err(format!("Gate {gid} was not found on {map}"))
 }
 
+#[cfg(test)]
 pub fn recipe_json(map: &str, age: &str, pos: [f64; 3], yaw: f64) -> String {
     let note: String = format!("DevTools Try in game save on {map} ({age}).");
     let measured: String = format!("DevTools Try in game ({map})");

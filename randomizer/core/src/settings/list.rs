@@ -271,7 +271,7 @@ fn difficulty() -> Vec<Setting> {
             .tip("Talon's cucco game has more cuccos and only 20 seconds."),
         Setting::number(d::EXTRA_HAZARDS_NUM, d::EXTRA_HAZARDS, "difficulty", "Extra Hazards", 0, d::EXTRA_HAZARDS_RANGE.0, d::EXTRA_HAZARDS_RANGE.1)
             .step(d::EXTRA_HAZARDS_STEP)
-            .tip("Percentage of added traps, giant fire boulders, fireball storms and roaming hazards placed in the world."),
+            .tip("Percentage of added traps, fireball storms and roaming hazards placed in the world."),
         Setting::toggle(d::SPAWN_COMBO_NUM, d::SPAWN_COMBO, "difficulty", "Enemy Spawn Combo", false)
             .tip("Hold both sticks in and press D-pad Down to spawn a random enemy, or Up for the same kind again."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-Storage Like Likes", false)

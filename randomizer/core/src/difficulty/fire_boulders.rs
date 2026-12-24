@@ -562,7 +562,35 @@ mod tests {
     fn feat_fire_boulders_lanes_place_linked_throwers_and_anchors() {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let sel: Selection = crate::difficulty::hazard_data::select(crate::difficulty::hazard_data::data().unwrap(), 100, "seed");
+        let sel: Selection = Selection {
+            pct: 100,
+            total: 2,
+            hazards: vec![
+                Hazard {
+                    id: "spirit_fireball_a".to_string(),
+                    maps: vec!["SpiritTemple".to_string()],
+                    dir: Some("SpiritTemple".to_string()),
+                    room: Some(0),
+                    can_be_used: true,
+                    cannot_be_used_reason: None,
+                    note: None,
+                    playtest: None,
+                    kind: HazardKind::GiantFireball { start: [0.0, 100.3, -15.0], end: [0.0, 100.3, -2.0], speed: 7.0, cooldown: 90.0 },
+                },
+                Hazard {
+                    id: "gtg_fireball_a".to_string(),
+                    maps: vec!["GerudoTrainingGround".to_string()],
+                    dir: Some("GerudoTrainingGround".to_string()),
+                    room: Some(0),
+                    can_be_used: true,
+                    cannot_be_used_reason: None,
+                    note: None,
+                    playtest: None,
+                    kind: HazardKind::GiantFireball { start: [-8.0, 100.25, -4.0], end: [8.0, 100.25, -4.0], speed: 7.0, cooldown: 90.0 },
+                },
+            ],
+            dmt_boulders: false,
+        };
         let mut by_file: BM<String, Vec<&Hazard>> = BM::new();
         for h in &sel.hazards {
             if matches!(h.kind, HazardKind::GiantFireball { .. }) {
