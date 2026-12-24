@@ -588,16 +588,16 @@ pub(super) fn apply_wall_orbit_reversal(
             .kid(set_turn_true, ""),
     )?;
     let noop: usize = a.add_node(&Spec::node(RESULT_NONE, "ootrr big octo wall wait"))?;
-    let wall_sel: usize = a.add_node(
-        &Spec::composite(BOOL_SELECTOR, "ootrr big octo wall sel")
-            .prop(0, "CalculateTiming", 0i32.to_le_bytes().to_vec())
-            .prop(1, "ChildFrameSync", flag(false))
-            .prop(1, "InputValue", flag(false))
-            .prop(1, "IsNoSelectWhenChildBusy", flag(false))
-            .linked(1, "Input", wall_q, 0)
-            .kid(noop, "False")
-            .kid(on_wall, "True"),
-    )?;
+    let mut wall_sel_spec: Spec = Spec::composite(BOOL_SELECTOR, "ootrr big octo wall sel")
+        .prop(0, "CalculateTiming", 0i32.to_le_bytes().to_vec())
+        .prop(1, "ChildFrameSync", flag(false))
+        .prop(1, "InputValue", flag(false))
+        .prop(1, "IsNoSelectWhenChildBusy", flag(false))
+        .linked(1, "Input", wall_q, 0)
+        .kid(on_wall, "True")
+        .kid(noop, "False");
+    wall_sel_spec.link_extra = 8;
+    let wall_sel: usize = a.add_node(&wall_sel_spec)?;
     let cooldown: usize = a.add_node(
         &Spec::node(COUNTER, "ootrr big octo wall cooldown")
             .prop(0, "ResultBeforeFinish", 0i32.to_le_bytes().to_vec())

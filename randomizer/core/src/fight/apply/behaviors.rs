@@ -3910,7 +3910,15 @@ mod tests {
         let land: &Entry = ap.entries.iter().find(|e| e.name == "AI/Enemy_C_BigOcto_LandBattle.actionseq.root.ainb").unwrap();
         let land_a: Ainb = Ainb::parse(&land.data).unwrap();
         assert!(audit(&land_a).is_empty(), "{:?}", audit(&land_a));
-        assert!(!land_a.find_els("QueryPhysicsCctCheckWallHit").is_empty());
+        let walls: Vec<usize> = land_a.find_els("QueryPhysicsCctCheckWallHit");
+        let [wall_q] = walls.as_slice() else { panic!("{walls:?}") };
+        assert_eq!(land_a.prop_bool(*wall_q, "OutputOnlyOnEnter"), Some(false));
+        let wall_sel: usize = (0..land_a.els.len())
+            .find(|&i| land_a.el_type(i) == 7 && land_a.find_in(i, 1, "Input").and_then(|g| land_a.input(1, g)).is_some_and(|x| x.src == *wall_q as i16))
+            .unwrap();
+        let kids: Vec<(Option<&str>, &str)> = land_a.params[wall_sel].group(2).iter().map(|p| (land_a.pool.get(p.b), land_a.el_name(p.a as usize))).collect();
+        assert_eq!(kids, vec![(Some("True"), ""), (Some("False"), "ExecuteGenericSetResultNone")]);
+        assert!(land_a.params[wall_sel].group(0).iter().all(|p| p.extra.len() == 8));
         assert!(!land_a.find_els("QueryMathRandomF32").is_empty());
         let react: &Entry = ap
             .entries
