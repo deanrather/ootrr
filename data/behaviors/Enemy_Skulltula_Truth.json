@@ -20,11 +20,12 @@
       "values": {
         "command": "BasicAttack",
         "variation": "CoilFeint",
-        "chance": 50,
-        "at": 10,
-        "hold": 26,
-        "hold_long": 50,
+        "chance": 45,
+        "at": 22,
+        "hold": 44,
+        "hold_long": 76,
         "mode": "sway",
+        "cut": 270,
         "react_as": "Damage_Sway_Top",
         "react_frames": 40,
         "react_on": "hit"
@@ -39,9 +40,10 @@
         "variation": "DoubleSpin",
         "chance": 35,
         "steps": ["BasicAttack", "BasicAttack"],
-        "gap": 8,
-        "cut": 95,
-        "recovery": 54,
+        "gap": 14,
+        "cut": 75,
+        "cut_last": 210,
+        "recovery": 48,
         "recover_as": "Wait"
       }
     },
@@ -52,10 +54,11 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "WebDrop",
-        "chance": 35,
+        "chance": 30,
         "steps": ["StandUp", "GetOff", "BasicAttack"],
         "gap": 4,
-        "cut": 45,
+        "cut": 42,
+        "cut_last": 210,
         "recovery": 48,
         "recover_as": "Wait"
       }
