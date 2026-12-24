@@ -13,6 +13,7 @@ from CommonClient import ClientCommandProcessor, CommonContext, get_base_parser,
 from NetUtils import ClientStatus
 
 from .tables import GAME, LOCATION_NAME_TO_ID, bundle
+from .toast import LINES, Toasts, words
 
 # Skip Zelda Meeting gives these checks' items at new game, so the scene that would set their own
 # flags never plays. The send off after that scene is marked as played at new game then, and
@@ -76,6 +77,8 @@ class Entry(NamedTuple):
     key: str
     item: int
     what: str
+    # The slot that sent it, or -1 for a starting item or one the server sent itself.
+    player: int = -1
 
 
 def received_entries(items: Sequence[Any], spare: Dict[int, List[str]]) -> Tuple[List[Entry], List[Tuple[int, int]]]:
@@ -90,7 +93,7 @@ def received_entries(items: Sequence[Any], spare: Dict[int, List[str]]) -> Tuple
     sent: Dict[int, int] = {}
     for n in items:
         if n.location >= 0:
-            out.append(Entry(record_key(n.player, n.location), n.item, f"from player {n.player}"))
+            out.append(Entry(record_key(n.player, n.location), n.item, f"from player {n.player}", n.player))
         elif n.location == START:
             out.append(Entry(record_key("start", start), n.item, "starting item"))
             start += 1
@@ -321,7 +324,7 @@ class Bridge:
 
 class OOTRRCommands(ClientCommandProcessor):
     def _cmd_ootrr(self, action: str = "", choice: str = "") -> bool:
-        """Show the link to the game. With a word after it: queue, pause, resume, skip [number], unskip, resend [number] or link."""
+        """Show the link to the game. With a word after it: queue, pause, resume, skip [number], unskip, resend [number], link or popups [on/off]."""
         ctx: OOTRRContext = self.ctx
         for line in ctx.command(action.lower(), choice.lower()):
             logger.info(line)
@@ -362,6 +365,8 @@ class OOTRRContext(CommonContext):
         self.last: Dict[str, Optional[bool]] = {}
         self.starting_since: Optional[float] = None
         self.status = "Not connected to a room yet."
+        self.toasts = Toasts()
+        self.popups = True
 
     async def server_auth(self, password_requested: bool = False) -> None:
         # CommonClient sends locations_checked and finished_game again on every Connected, before
@@ -620,9 +625,41 @@ class OOTRRContext(CommonContext):
             room.save()
         if room is not self.room:
             return []
+        self.pop_up(v, p.state)
         self.last = p.state
         self.status = p.status if self.online else f"Not connected to the room. {p.status}"
         return self.due()
+
+    def arrived(self, v: View, state: Dict[str, Optional[bool]]) -> List[Entry]:
+        """The items the game took since the last poll: their Got flag went from off to on. Only
+        while the same linked save is read twice in a row, so loading a save or linking one does
+        not count every item it holds."""
+        seed = seed_flag(v.room.seed_key)
+        if not (self.last.get(seed) and state.get(seed)):
+            return []
+        return [e for e in v.entries if self.last.get(got(e.key)) is False and state.get(got(e.key))]
+
+    def sender(self, e: Entry) -> Tuple[str, str]:
+        if e.player < 0:
+            return self.item_text(e.item), " (starting item)" if e.what == "starting item" else ""
+        name = self.player_names.get(e.player) if isinstance(getattr(self, "player_names", None), dict) else None
+        return words(self.item_text(e.item), name or f"player {e.player}", e.player == self.slot)
+
+    def pop_up(self, v: View, state: Dict[str, Optional[bool]]) -> None:
+        """Shows each item that arrived, and who sent it, over the game (toast.py)."""
+        new = self.arrived(v, state)
+        if not new:
+            return
+        for e in new:
+            item, rest = self.sender(e)
+            logger.info(f"OOTRR: got {item}{rest}.")
+        if not self.popups:
+            return
+        shown = new if len(new) <= LINES else new[: LINES - 1]
+        for e in shown:
+            self.toasts.push(*self.sender(e))
+        if len(new) > len(shown):
+            self.toasts.push(f"{len(new) - len(shown)} more items", "")
 
     def due(self) -> List[Dict[str, Any]]:
         room = self.room
@@ -676,7 +713,10 @@ class OOTRRContext(CommonContext):
             return self.resend(room, have, choice)
         if action == "link":
             return self.relink(room, choice)
-        return [f"Unknown word: {action}. Use queue, pause, resume, skip, unskip, resend or link."]
+        if action == "popups":
+            self.popups = choice != "off" if choice in ("on", "off") else not self.popups
+            return ["Received items pop up over the game." if self.popups else "Received items no longer pop up. They are still listed here."]
+        return [f"Unknown word: {action}. Use queue, pause, resume, skip, unskip, resend, link or popups."]
 
     @staticmethod
     def numbered(rows: Sequence[Entry], choice: str) -> Optional[Entry]:
@@ -763,6 +803,7 @@ async def main(args) -> None:
     ctx.run_cli()
     ctx.game_task = asyncio.create_task(game_loop(ctx), name="game loop")
     await ctx.exit_event.wait()
+    ctx.toasts.close()
     ctx.bridge.close()
     await ctx.shutdown()
 

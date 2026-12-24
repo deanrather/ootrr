@@ -23,7 +23,7 @@ pub const AMOUNT: i32 = 1;
 pub const ADD: i32 = 0;
 pub const HEAP_EXTRA: i32 = 0x4000;
 pub const LABEL: &str = "enemy regen";
-pub const ADDED: usize = 14 + 1 + fx::HURT_ADDED;
+pub const ADDED: usize = 14 + 1 + fx::REGEN_HURT_ADDED;
 
 pub const HOOK: Hook = Hook { label: LABEL, taken, build };
 
@@ -37,7 +37,7 @@ pub fn build(a: &mut Ainb, tag: &str) -> Res<usize> {
     let dead: usize = a.add_node(&Spec::query(IS_DEAD, &s("is dead")).spare(0, "DeathReason").spare(0, "SubDeathReason").out(1, "IsDead"))?;
     let heal: usize = a.add_node(&heal_spec(&s("heal")))?;
     let topped: usize = a.add_node(&heal_spec(&s("heal at full")))?;
-    let shown: usize = fx::when_hurt(a, &s("heal"), topped, heal)?;
+    let shown: usize = fx::when_hurt(a, &s("heal"), topped, heal, &[fx::REGEN_KEY])?;
     let gone: usize = a.add_node(&Spec::node(IDLE, &s("idle dead")))?;
     let alive: usize = a.add_node(&switch(&s("alive"), dead, gone, shown))?;
     let bare: usize = a.add_node(&Spec::node(IDLE, &s("idle no life")))?;

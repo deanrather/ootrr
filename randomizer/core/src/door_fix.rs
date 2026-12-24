@@ -82,7 +82,11 @@ pub(crate) fn retarget(f: &mut Flow, from: u16, to: u16) -> Vec<String> {
                     hit = true;
                 }
             }
-            Kind::Fork { forks, .. } => {
+            Kind::Fork { join, forks } => {
+                if *join == from {
+                    *join = to;
+                    hit = true;
+                }
                 for x in forks.iter_mut().filter(|x| **x == from) {
                     *x = to;
                     hit = true;
@@ -95,16 +99,8 @@ pub(crate) fn retarget(f: &mut Flow, from: u16, to: u16) -> Vec<String> {
         }
     }
     for e in f.entries.iter_mut() {
-        let mut hit: bool = false;
         if e.main == from {
             e.main = to;
-            hit = true;
-        }
-        for s in e.subs.iter_mut().filter(|s| **s == from) {
-            *s = to;
-            hit = true;
-        }
-        if hit {
             out.push(format!("entry {}", e.name));
         }
     }

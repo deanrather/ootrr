@@ -40,9 +40,6 @@ pub fn jobs(d: &Data, seed: &SeedFile) -> Res<Vec<Job>> {
             continue;
         }
         let s: &Scrub = b.by_location(loc).ok_or_else(|| E::Msg(format!("{loc} has no scrub entry in data/scrubs_b.json")))?;
-        if d.vanilla_of(loc) == Some(item.as_str()) {
-            continue;
-        }
         let i = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
         if !crate::scrubs_b::fits(d, loc, i) {
             return Err(E::Msg(format!("{loc} cannot sell {item}")));

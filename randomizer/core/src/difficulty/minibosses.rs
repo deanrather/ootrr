@@ -10,6 +10,9 @@ use crate::qol::Have;
 use crate::romfs::Romfs;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
+use super::spawner_presence::soul_of as so;
+use crate::enemy_souls::Mode as SoulMode;
+use crate::gerudo_card::{multi_node as multi, AND as ALL};
 
 pub const HEART: &str = "Obj_Heart_Container_";
 pub const NODE: &str = "ActorLogicSimpleActor";
@@ -109,6 +112,19 @@ pub struct Plan {
 pub fn covered() -> String {
     let v: Vec<String> = SPOTS.iter().map(|s| format!("{} ({})", s.boss, s.label)).collect();
     v.join(", ")
+}
+
+pub fn note(souls: bool) -> String {
+    let gate: &str = if souls { " With Enemy Souls on, each joins only once you have its soul, or the dungeon's soul when souls are grouped by region." } else { "" };
+    format!("A strong enemy joins these boss fights when the boss appears and leaves when the boss is beaten: {}.{gate} Played with Gohma and Phantom Ganon; the other bosses are untested.", covered())
+}
+
+pub fn soul(mode: SoulMode, actor: &str, file: &str, boss: &str) -> Res<Option<String>> {
+    if !mode.on() {
+        return Ok(None);
+    }
+    let k: Option<&str> = crate::enemy_rando::data::data()?.kind(actor).filter(|k| !k.soul_exempt).and_then(|k| k.soul.as_deref());
+    so(mode, k, file).map(Some).ok_or_else(|| E::Msg(format!("enemy souls: no soul for the {actor} in the room of {boss}")))
 }
 
 pub fn logic_file(module: &str) -> Res<String> {
@@ -217,10 +233,6 @@ fn unset(a: &mut Ainb, i: usize, name: &str) -> Res<()> {
     Ok(())
 }
 
-pub fn wire(a: &mut Ainb, heart: &str, id: &str) -> Res<usize> {
-    wire_with(a, Some(heart), id, None)
-}
-
 pub fn reader(a: &Ainb, s: &Start) -> Option<usize> {
     let flag: String = s.flag();
     a.find_els(GET_BOOL).into_iter().find(|&i| a.in_str(i, FLAG_NAME) == Some(flag.as_str()))
@@ -237,7 +249,7 @@ pub fn signal(a: &mut Ainb, s: &Start) -> Res<(usize, i16)> {
     }
 }
 
-pub fn wire_with(a: &mut Ainb, heart: Option<&str>, id: &str, start: Option<&Start>) -> Res<usize> {
+pub fn wire_soul(a: &mut Ainb, heart: Option<&str>, id: &str, start: Option<&Start>, soul: Option<&str>) -> Res<usize> {
     if !named(a, id).is_empty() {
         return Err(E::Msg(format!("the room graph already has a node for {id}")));
     }
@@ -259,9 +271,18 @@ pub fn wire_with(a: &mut Ainb, heart: Option<&str>, id: &str, start: Option<&Sta
         }
         None => None,
     };
-    let from: Option<(usize, i16)> = match start {
+    let sig: Option<(usize, i16)> = match start {
         Some(s) => Some(signal(a, s)?),
         None => None,
+    };
+    let from: Option<(usize, i16)> = match (soul, sig) {
+        (Some(f), Some((m, plug))) => {
+            let k: usize = bool_node(a, f, &format!("{SEED} {id} soul"))?;
+            let p: u16 = u16::try_from(plug).map_err(|_| E::Format("boss minibosses: bad output index"))?;
+            Some((multi(a, ALL, &format!("{SEED} {id} soul and start"), &[(m, p), (k, 0)])?, 1))
+        }
+        (Some(f), None) => Some((bool_node(a, f, &format!("{SEED} {id} soul"))?, 0)),
+        (None, x) => x,
     };
     let name: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
     let seed: String = format!("{SEED} {id}");
@@ -299,7 +320,7 @@ pub fn wire_with(a: &mut Ainb, heart: Option<&str>, id: &str, start: Option<&Sta
     Ok(i)
 }
 
-pub fn one(rf: &mut Romfs, have: Have, s: &Spot) -> Res<[Out; 2]> {
+pub fn one(rf: &mut Romfs, have: Have, s: &Spot, soul: Option<&str>) -> Res<[Out; 2]> {
     let z: Vec<u8> = match have(s.file) {
         Some(b) => b,
         None => rf.read(s.file)?,
@@ -315,7 +336,7 @@ pub fn one(rf: &mut Romfs, have: Have, s: &Spot) -> Res<[Out; 2]> {
         None => rf.read(&p.logic)?,
     };
     let mut a: Ainb = Ainb::parse(&was)?;
-    wire_with(&mut a, Some(&p.heart), &p.id, s.start.as_ref())?;
+    wire_soul(&mut a, Some(&p.heart), &p.id, s.start.as_ref(), soul)?;
     let g: Vec<u8> = a.write()?;
     Ok([banc, Out { path: p.logic, old: was.len(), new: g.len(), z: g }])
 }
@@ -324,6 +345,14 @@ pub fn one(rf: &mut Romfs, have: Have, s: &Spot) -> Res<[Out; 2]> {
 mod tests {
     use super::*;
     use crate::ainb::tests::{node, synth};
+
+    fn wire(a: &mut Ainb, heart: &str, id: &str) -> Res<usize> {
+        wire_with(a, Some(heart), id, None)
+    }
+
+    fn wire_with(a: &mut Ainb, heart: Option<&str>, id: &str, start: Option<&Start>) -> Res<usize> {
+        wire_soul(a, heart, id, start, None)
+    }
 
     fn spot() -> Spot {
         Spot { boss: "Boss", file: "Banc/A/A_Static.bcett.byml.zs", actor: "Enemy_DungeonBoss_X", mini: "Enemy_Stalfos", label: "Stalfos", at: [1.0, 2.0, 3.0], start: None }
@@ -489,6 +518,31 @@ mod tests {
         }
         assert!(audit(&c).is_empty());
         assert!(wire_with(&mut a, Some("Obj_Heart_Container_c072"), "Enemy_Keese_00ab", Some(&INTRO)).is_err());
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_the_miniboss_comes_only_with_the_intro_and_its_soul() {
+        let (mut a, _heart, h): (Ainb, usize, Input) = boss_graph();
+        let r: usize = bool_node(&mut a, &INTRO.flag(), "t#4").unwrap();
+        let soul: &str = "Ootrr_EnemySoul_Stalfos";
+        let i: usize = wire_soul(&mut a, Some("Obj_Heart_Container_c072"), "Enemy_Stalfos_00aa", Some(&INTRO), Some(soul)).unwrap();
+        let j: usize = wire_soul(&mut a, Some("Obj_Heart_Container_c072"), "Enemy_Stalfos_00ab", None, Some(soul)).unwrap();
+        let c: Ainb = Ainb::parse(&a.write().unwrap()).unwrap();
+        assert!(audit(&c).is_empty());
+        let made: Input = c.input(BOOL, c.find_in(i, BOOL, CREATE).unwrap()).unwrap();
+        assert!(made.src >= 0 && made.flags & UNSET == 0, "the create input is linked: {made:?}");
+        let and: usize = made.src as usize;
+        assert_eq!((c.el_name(and), made.plug), (ALL, 1), "the miniboss reads the True side of an AND");
+        let srcs: Vec<(u16, u16)> = crate::gerudo_card::multi_of(&a, and);
+        assert_eq!(srcs.len(), 2);
+        assert_eq!(srcs[0], (r as u16, 0), "the intro reader the room has");
+        let k: usize = srcs[1].0 as usize;
+        assert_eq!((a.el_name(k), a.in_str(k, FLAG_NAME), srcs[1].1), (GET_BOOL, Some(soul), 0));
+        let gone: Input = c.input(BOOL, c.find_in(i, BOOL, DELETE).unwrap()).unwrap();
+        assert_eq!((gone.src, gone.plug), (h.src, h.plug));
+        let alone: Input = c.input(BOOL, c.find_in(j, BOOL, CREATE).unwrap()).unwrap();
+        assert!(alone.src >= 0 && alone.flags & UNSET == 0);
+        assert_eq!((c.in_str(alone.src as usize, FLAG_NAME), alone.plug), (Some(soul), 0), "with no intro the soul alone brings it");
     }
 
     #[test]

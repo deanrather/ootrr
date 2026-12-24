@@ -42,7 +42,6 @@ pub fn adjust(age: Age, door: &mut crate::door_gate::Opts, stones_shuffled: bool
         return false;
     }
     if door.need == crate::door_gate::Need::Stones && stones_shuffled {
-        door.song = true;
         return false;
     }
     door.only = true;
@@ -51,8 +50,8 @@ pub fn adjust(age: Age, door: &mut crate::door_gate::Opts, stones_shuffled: bool
 }
 
 pub const SARIA: &str = "LW Gift from Saria";
-pub const SONG_NOTE: &str = "You start with the Song of Time. It is not shuffled, and an adult needs it to open the Door of Time.";
-pub const OCARINA_NOTE: &str = "You start with an Ocarina. It is not shuffled, and an adult needs it to open the Door of Time.";
+pub const SONG_NOTE: &str = "You start with the Song of Time. It is not shuffled, and an adult start cannot reach its usual spot.";
+pub const OCARINA_NOTE: &str = "You start with an Ocarina. It is not shuffled, and an adult start cannot reach its usual spot.";
 
 pub fn needs_door(age: Age, door: &crate::door_gate::Opts) -> bool {
     age == Age::Adult && !door.open
@@ -81,8 +80,8 @@ pub const PEDESTAL: &str = "Master Sword Pedestal";
 pub const STUCK: &str = "an adult start cannot open the Door of Time with these settings. Set Door of Time to Open. Please report the settings string.";
 pub const STRANDED: &str = "these fixed placements leave an adult start unable to open the Door of Time. Move the Song of Time or the Ocarina to a spot an adult can reach.";
 pub const STUCK_STONES: &str = "an adult start cannot open the Door of Time with these settings, even holding the Spiritual Stones and the Song of Time. Set Door of Time to Open. Please report the settings string.";
-pub const STRANDED_STONES: &str = "these fixed placements leave an adult start unable to open the Door of Time. Move the Spiritual Stones, the Song of Time and the Ocarina to spots an adult can reach.";
-pub const UNFILLED_STONES: &str = "no fill of this seed let an adult start reach the three Spiritual Stones, the Song of Time and the Ocarina. Try another seed text.";
+pub const STRANDED_STONES: &str = "these fixed placements leave an adult start unable to open the Door of Time. Move the Spiritual Stones, and the Song of Time and the Ocarina if the door needs the Song, to spots an adult can reach.";
+pub const UNFILLED_STONES: &str = "no fill of this seed let an adult start reach the three Spiritual Stones, and the Song of Time and the Ocarina if the door needs the Song. Try another seed text.";
 
 fn stones(door: &crate::door_gate::Opts) -> bool {
     door.need == crate::door_gate::Need::Stones && !door.only
@@ -504,13 +503,21 @@ mod tests {
     }
 
     #[test]
+    fn a_door_that_opens_without_the_song_still_gives_the_unshuffled_song_and_ocarina() {
+        let o: crate::door_gate::Opts = crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song: false, only: false, open: false, moat: false };
+        let mut k: crate::start_items::give::Kit = crate::start_items::give::Kit::default();
+        assert_eq!(gifts(Age::Adult, &o, false, false, &mut k), [SONG_NOTE, OCARINA_NOTE]);
+        assert!(gifts(Age::Adult, &o, true, true, &mut crate::start_items::give::Kit::default()).is_empty());
+    }
+
+    #[test]
     fn an_adult_start_keeps_a_classic_door_when_the_stones_are_shuffled() {
         for song in [true, false] {
             for moat in [false, true] {
                 let o: crate::door_gate::Opts = crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song, only: false, open: false, moat };
                 let mut d: crate::door_gate::Opts = o;
                 assert!(!adjust(Age::Adult, &mut d, true), "{o:?}");
-                assert_eq!(d, crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song: true, only: false, open: false, moat }, "{o:?}");
+                assert_eq!(d, crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song, only: false, open: false, moat }, "{o:?}");
             }
         }
     }

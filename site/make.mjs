@@ -61,13 +61,13 @@ edit(js("run.js"), (t) => must(t, "Check the server window.", "Reload the page a
 edit(js("ap.js"), (t) => must(t, "Check the server window.", "Reload the page and try again."));
 
 edit(js("config.js"), (t) => {
-  let s = must(t, '  if (f.id === "game" || f.id === "mod" || f.id === "dev") {',
+  let s = must(t, "export function install_on() {\n  return !!state.install_folder || !!(state.info && state.info.dev);\n}", "export function install_on() {\n  return false;\n}");
+  s = must(s, "].map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));",
+    '].filter((f) => !["install", "dev", "delete_others", "n64_rom"].includes(f.id)).map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));');
+  s = must(s, '  if (f.id === "game" || f.id === "mod" || f.id === "dev") {',
     `  if (f.id === "mod") return row(f, terms, h("p", { class: "muted" }, "In the browser the mod is built in memory on your computer and offered as a zip download when it is ready. Unzip it into the game's mod folder. In Lichii or Eden, right click the game and choose Open Mod Data Location."));
   if (f.id === "game" || f.id === "mod" || f.id === "dev") {`);
   s = must(s, "  return `${base}${base.endsWith(sep) ? \"\" : sep}${mid}${state.paths.name}`;", "  return `${state.paths.name}, in the zip`;");
-  s = must(s, '  if (f.id === "n64_rom") {',
-    `  if (f.id === "n64_rom") return null;
-  if (f.id === "n64_rom") {`);
   s = must(s, '  if (f.id === "custom_music") {',
     `  if (f.id === "custom_music") return row(f, terms, h("p", { class: "muted" }, "Custom music needs the OOTRR app: the browser cannot read a folder of songs."));
   if (f.id === "custom_music") {`);
@@ -79,8 +79,9 @@ edit(js("config.js"), (t) => {
 
 edit(js("store.js"), (t) => {
   let s = must(t, 'paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "OOTRR-<seed>", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", dev: "", merge: "", name: "OOTRR-<seed>", host: "eden" },`);
+  s = must(s, 'if (s && typeof s.install_folder === "boolean") state.install_folder = s.install_folder;', "state.install_folder = false;");
   s = must(s, 'if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";',
-    `if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";\n    state.paths.mod = "${MODS}";`);
+    `if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";\n    state.paths.mod = "${MODS}";\n    state.paths.dev = "";`);
   return s;
 });
 

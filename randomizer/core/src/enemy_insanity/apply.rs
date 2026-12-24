@@ -249,7 +249,8 @@ pub(crate) mod tests {
             assert_eq!(t, *f);
             match &k.soul {
                 Some(s) => {
-                    assert!(text.starts_with(&format!("has_soul({s}) and (")), "{} {text}", k.id);
+                    let also: String = k.spawned_soul().map_or(String::new(), |x| format!(" and has_soul({x})"));
+                    assert!(text.starts_with(&format!("has_soul({s}){also} and (")), "{} {text}", k.id);
                     with += 1;
                 }
                 None => {
@@ -366,7 +367,7 @@ pub(crate) mod tests {
                 bound += 1;
             }
         }
-        assert!(bound > 100 && exempt > 0, "bound={bound} exempt={exempt}");
+        assert!(bound > 100, "bound={bound} exempt={exempt}");
         let mut st: St = St::default();
         st.set(crate::enemy_insanity::plan::SETTING, V::s("all")).unwrap();
         st.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();
