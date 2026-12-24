@@ -12,7 +12,8 @@ use crate::difficulty::banc_rails::{edit_static, pick_hash, reference};
 use crate::difficulty::extras::ROOM;
 use crate::enemy_rando::data as ed;
 use crate::enemy_souls::Mode as SM;
-use crate::difficulty::gates::{id_for, AND_NODE, AREA, AREA_NODE, BOOL, CREATE, DELETE, GRAPH as SOURCE, HIT_NODE, INT, NAME, POINTER, RESPAWN, SHARED, STR};
+use crate::difficulty::gates::{id_for, AREA, AREA_NODE, BOOL, CREATE, DELETE, GRAPH as SOURCE, HIT_NODE, INT, NAME, POINTER, RESPAWN, SHARED, STR};
+use crate::gerudo_card::AND as AND_NODE;
 use crate::difficulty::hazard_data::{Hazard, HazardKind, Selection};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -47,6 +48,10 @@ const BASE_BB_TABLE: &str = "Component/Blackboard/BlackboardParamTable/Obj_Falli
 const BASE_HOLDER: &str = "Component/ActorHolderParam/Obj_FallingRockManager_A_04.game__component__ActorHolderParam.bgyml";
 const STORM_RADIUS_KEY: &str = "StormRadius";
 const RAND_INTERVAL_KEY: &str = "RandomIntervalFrame";
+const VOLLEY_MIN_KEY: &str = "VolleyMin";
+const VOLLEY_MAX_KEY: &str = "VolleyMax";
+const VOLLEY_IDX_KEY: &str = "VolleyIdx";
+const VOLLEY_TARGET_KEY: &str = "VolleyTarget";
 const EXTRA_HEAP: i32 = 0x10000;
 pub const DEFAULT_POOL_SIZE: u32 = 10;
 pub const DEFAULT_POOL_JITTER: u32 = 5;
@@ -150,17 +155,12 @@ pub fn random_manager_name(count: u32) -> String {
     format!("{RANDOM_MANAGER}_{count}")
 }
 
-pub fn pool_count_for(h: &Hazard, map: &str) -> u32 {
+pub fn pool_count_for(h: &Hazard, _map: &str) -> u32 {
     let HazardKind::FireballStorm { pool_size, pool_jitter, .. } = h.kind else {
         return DEFAULT_POOL_SIZE;
     };
-    let lo: u32 = pool_size.saturating_sub(pool_jitter).max(1).min(MAX_POOL_SIZE);
-    let hi: u32 = pool_size.saturating_add(pool_jitter).max(lo).min(MAX_POOL_SIZE);
-    if lo == hi {
-        return lo;
-    }
-    let hsh: u32 = murmur3_32(format!("{SEED} {map} {} pool", h.id).as_bytes(), 0);
-    lo + (hsh % (hi - lo + 1))
+    let hi: u32 = pool_size.saturating_add(pool_jitter).max(1).min(MAX_POOL_SIZE);
+    hi.saturating_mul(2).min(MAX_POOL_SIZE)
 }
 
 fn death_mountain_crater(y: &Byml, area: [f32; 3], volcano: [f32; 2]) -> [f32; 3] {
@@ -192,7 +192,7 @@ fn volcano_launch_pos(area: [f32; 3], crater: [f32; 3]) -> [f32; 3] {
 }
 
 pub fn place(y: &mut Byml, raws: &[&[u8]], h: &Hazard, map: &str, souls: SM) -> Res<usize> {
-    let HazardKind::FireballStorm { area, size, radius, manager: mgr_pos, volcano, anchors: anchor_pts, slug: slug_pos, interval, interval_jitter, fall, .. } = &h.kind else {
+    let HazardKind::FireballStorm { area, size, radius, manager: mgr_pos, volcano, anchors: anchor_pts, slug: slug_pos, interval, interval_jitter, fall, pool_size, pool_jitter } = &h.kind else {
         return Err(E::Format("fireball storms: expected fireball_storm hazard"));
     };
     let p: Plan = plan(&h.id);
@@ -230,9 +230,13 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], h: &Hazard, map: &str, souls: SM) -> 
         let base_s: f32 = (*interval / 30.0 - *interval_jitter).max(0.1);
         let base_frames: f32 = base_s * 30.0;
         let rand_frames: f32 = (*interval_jitter * 2.0 * 30.0).max(0.0);
+        let v_lo: u32 = pool_size.saturating_sub(*pool_jitter).max(1).min(MAX_POOL_SIZE);
+        let v_hi: u32 = pool_size.saturating_add(*pool_jitter).max(v_lo).min(MAX_POOL_SIZE);
         mdyn.set("IntervalFrame", Node::F32(base_frames));
         mdyn.set(RAND_INTERVAL_KEY, Node::F32(rand_frames));
         mdyn.set(STORM_RADIUS_KEY, Node::F32(r));
+        mdyn.set(VOLLEY_MIN_KEY, Node::F32(v_lo as f32));
+        mdyn.set(VOLLEY_MAX_KEY, Node::F32(v_hi as f32 + 0.999));
     } else {
         mdyn.set("IntervalFrame", Node::F32(*interval));
     }
@@ -316,11 +320,11 @@ fn ai_info_random_storm(actor_name: &str) -> Res<Vec<u8>> {
     Byml { root, version: 7, big: false }.write()
 }
 
-fn bb_f32_row(key: &str, init: f32) -> Node {
+fn bb_f32_row(key: &str, init: f32, instance: bool) -> Node {
     Node::Map(vec![
         ("BBKey".to_string(), Node::Str(key.to_string())),
         ("InitVal".to_string(), Node::F32(init)),
-        ("IsInstanceParam".to_string(), Node::Bool(true)),
+        ("IsInstanceParam".to_string(), Node::Bool(instance)),
         ("IsRecord".to_string(), Node::Bool(false)),
         ("IsSafeParamForExternalTools".to_string(), Node::Bool(false)),
     ])
@@ -331,9 +335,16 @@ fn bb_table_random_storm(base: &[u8]) -> Res<Vec<u8>> {
     let Some(Node::Arr(f32s)) = y.root.get_mut("BlackboardParamF32Array") else {
         return Err(E::Format("fireball storms: BlackboardParamTable has no BlackboardParamF32Array"));
     };
-    for (key, init) in [(STORM_RADIUS_KEY, 10.0), (RAND_INTERVAL_KEY, 0.0)] {
+    for (key, init, instance) in [
+        (STORM_RADIUS_KEY, 10.0, true),
+        (RAND_INTERVAL_KEY, 0.0, true),
+        (VOLLEY_MIN_KEY, 5.0, true),
+        (VOLLEY_MAX_KEY, 15.999, true),
+        (VOLLEY_IDX_KEY, 0.0, false),
+        (VOLLEY_TARGET_KEY, 0.0, false),
+    ] {
         if !f32s.iter().any(|n| n.get("BBKey").and_then(|v| v.as_str()) == Some(key)) {
-            f32s.push(bb_f32_row(key, init));
+            f32s.push(bb_f32_row(key, init, instance));
         }
     }
     y.write()
@@ -373,6 +384,11 @@ pub fn build_random_storm_ai(base_raw: &[u8], actor_name: &str) -> Res<Vec<u8>> 
     let k_rad: Vec<u8> = a.pool.add(STORM_RADIUS_KEY).to_le_bytes().to_vec();
     let k_int: Vec<u8> = a.pool.add("IntervalFrame").to_le_bytes().to_vec();
     let k_rand: Vec<u8> = a.pool.add(RAND_INTERVAL_KEY).to_le_bytes().to_vec();
+    let k_vmin: Vec<u8> = a.pool.add(VOLLEY_MIN_KEY).to_le_bytes().to_vec();
+    let k_vmax: Vec<u8> = a.pool.add(VOLLEY_MAX_KEY).to_le_bytes().to_vec();
+    let k_vidx: Vec<u8> = a.pool.add(VOLLEY_IDX_KEY).to_le_bytes().to_vec();
+    let k_vtgt: Vec<u8> = a.pool.add(VOLLEY_TARGET_KEY).to_le_bytes().to_vec();
+    let zero_b: Vec<u8> = 0u32.to_le_bytes().to_vec();
 
     let q_rad: usize = a.add_node(
         &Spec::query("QueryBlackboardGetF32", "rs#rad")
@@ -391,6 +407,48 @@ pub fn build_random_storm_ai(base_raw: &[u8], actor_name: &str) -> Res<Vec<u8>> 
             .prop(0, "BlackboardType", s32b(1))
             .prop(3, "BlackboardKey", k_rand)
             .out(2, "F32"),
+    )?;
+    let q_vmin: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#vmin")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(3, "BlackboardKey", k_vmin)
+            .out(2, "F32"),
+    )?;
+    let q_vmax: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#vmax")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(3, "BlackboardKey", k_vmax)
+            .out(2, "F32"),
+    )?;
+    let q_vrand: usize = a.add_node(
+        &Spec::query("QueryMathRandomInRangeF32", "rs#vrand")
+            .linked(2, "ValueA", q_vmin, 0)
+            .linked(2, "ValueB", q_vmax, 0)
+            .out(2, "Output"),
+    )?;
+    let q_vidx: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#vidx")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(3, "BlackboardKey", k_vidx.clone())
+            .out(2, "F32"),
+    )?;
+    let q_vtgt: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#vtgt")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(3, "BlackboardKey", k_vtgt.clone())
+            .out(2, "F32"),
+    )?;
+    let q_more: usize = a.add_node(
+        &Spec::query("QueryMathLessF32", "rs#more")
+            .linked(2, "F32", q_vtgt, 0)
+            .linked(2, "F32Base", q_vidx, 0)
+            .out(1, "Bool"),
+    )?;
+    let q_vnext: usize = a.add_node(
+        &Spec::query("QueryMathAddF32", "rs#vnext")
+            .linked(2, "InputA", q_vidx, 0)
+            .constant(2, "InputB", f32b(1.0))
+            .out(2, "Result"),
     )?;
     let q_dist: usize = a.add_node(
         &Spec::query("QueryMathRandomInRangeF32", "rs#dist")
@@ -444,7 +502,68 @@ pub fn build_random_storm_ai(base_raw: &[u8], actor_name: &str) -> Res<Vec<u8>> 
         let p: Plug = a.params[6].remove_plug(0, pos)?;
         a.params[6].add_plug(0, pos, Plug { a: q_launch as u32, b: p.b, extra: p.extra })?;
     }
+    a.sync_queries(6)?;
 
+    let sel_in: usize = a.find_in(7, 1, "Input").ok_or(E::Format("fireball storms: node 7 missing Input"))?;
+    a.set_in_link(1, sel_in, q_more as i16, 0)?;
+    if let Some(pos) = a.params[7].group(0).iter().position(|p| p.a == 4) {
+        let p: Plug = a.params[7].remove_plug(0, pos)?;
+        a.params[7].add_plug(0, pos, Plug { a: q_more as u32, b: p.b, extra: p.extra })?;
+    }
+    a.sync_queries(7)?;
+
+    let set_vidx_0: usize = a.add_node(
+        &Spec::node("ExecuteBlackboardSetF32", "rs#vidx0")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(1, "ExecuteOnce", zero_b.clone())
+            .prop(1, "IsIgnoreNotExistsError", zero_b.clone())
+            .prop(3, "BlackboardKey", k_vidx.clone())
+            .constant(2, "F32", f32b(0.0)),
+    )?;
+    let set_vtgt: usize = a.add_node(
+        &Spec::node("ExecuteBlackboardSetF32", "rs#set_vtgt")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(1, "ExecuteOnce", zero_b.clone())
+            .prop(1, "IsIgnoreNotExistsError", zero_b.clone())
+            .prop(3, "BlackboardKey", k_vtgt)
+            .linked(2, "F32", q_vrand, 0),
+    )?;
+    let enter_sim: usize = a.add_node(
+        &Spec::composite(3, "rs#enter")
+            .prop(0, "EndPolicy", s32b(0))
+            .prop(0, "ResultPolicy", s32b(1))
+            .kid(11, "")
+            .kid(set_vidx_0, "")
+            .kid(set_vtgt, ""),
+    )?;
+    if let Some(pos) = a.params[3].group(2).iter().position(|p| p.a == 11) {
+        let p: Plug = a.params[3].remove_plug(2, pos)?;
+        a.params[3].add_plug(2, pos, Plug { a: enter_sim as u32, b: p.b, extra: p.extra })?;
+    }
+
+    let inc_vidx: usize = a.add_node(
+        &Spec::node("ExecuteBlackboardSetF32", "rs#inc_vidx")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(1, "ExecuteOnce", zero_b.clone())
+            .prop(1, "IsIgnoreNotExistsError", zero_b)
+            .prop(3, "BlackboardKey", k_vidx)
+            .linked(2, "F32", q_vnext, 0),
+    )?;
+    if let Some(pos) = a.params[16].group(2).iter().position(|p| p.a == 9) {
+        let p: Plug = a.params[16].remove_plug(2, pos)?;
+        a.params[16].add_plug(2, pos, Plug { a: inc_vidx as u32, b: p.b, extra: p.extra })?;
+    }
+
+    let stagger: usize = a.add_node(
+        &Spec::node("ExecuteGenericCounter", "rs#stagger")
+            .prop(0, "ResultBeforeFinish", s32b(0))
+            .prop(0, "ResultOnFinish", s32b(2))
+            .prop(2, "BaseFrameTime", f32b(2.0))
+            .prop(2, "RandomTimeMax", f32b(4.0))
+            .spare(2, "ElapsedFrameTime")
+            .spare(2, "PercentComplete")
+            .spare(2, "RemainingFrameTime"),
+    )?;
     let wait_node: usize = a.add_node(
         &Spec::node("ExecuteGenericCounterByPlug", "rs#wait")
             .idle(0, "ResultBeforeFinish", s32b(0))
@@ -458,6 +577,7 @@ pub fn build_random_storm_ai(base_raw: &[u8], actor_name: &str) -> Res<Vec<u8>> 
     let empty_off: u32 = a.pool.add("");
     if a.params[13].group(2).len() >= 2 {
         a.params[13].remove_plug(2, 1)?;
+        a.params[13].add_plug(2, 1, Plug { a: stagger as u32, b: empty_off, extra: Vec::new() })?;
     }
     if a.params[0].group(2).len() >= 3 {
         a.params[0].remove_plug(2, 2)?;
@@ -932,16 +1052,20 @@ mod tests {
         let es: Vec<Entry> = build_random_storm_pack_for(&base, 12).unwrap();
         let ai: Ainb = Ainb::parse(&sarc::get(&es, &format!("AI/{name12}.root.ainb")).unwrap().data).unwrap();
         assert!(audit(&ai).is_empty());
-        assert_eq!(ai.find_els("QueryMathRandomInRangeF32").len(), 2);
+        assert_eq!(ai.find_els("QueryMathRandomInRangeF32").len(), 3);
         assert_eq!(ai.find_els("QueryMathAddVector3f").len(), 2);
+        assert_eq!(ai.queries_listed(6), ai.queries_read(6));
+        assert_eq!(ai.queries_listed(7), ai.queries_read(7));
         let waits: Vec<usize> = ai.find_els("ExecuteGenericCounterByPlug");
         assert_eq!(waits.len(), 1);
         assert_eq!(ai.params[0].group(2)[2].a as usize, waits[0]);
-        assert_eq!(ai.params[13].group(2).len(), 1);
+        assert_eq!(ai.params[13].group(2).len(), 2);
         let bbt: Byml = Byml::parse(&sarc::get(&es, &format!("Component/Blackboard/BlackboardParamTable/{name12}.engine__component__BlackboardParamTable.bgyml")).unwrap().data).unwrap();
         let f32s: &[Node] = bbt.root.get("BlackboardParamF32Array").unwrap().as_arr().unwrap();
         assert!(f32s.iter().any(|n| n.get("BBKey").and_then(Node::as_str) == Some(STORM_RADIUS_KEY)));
         assert!(f32s.iter().any(|n| n.get("BBKey").and_then(Node::as_str) == Some(RAND_INTERVAL_KEY)));
+        assert!(f32s.iter().any(|n| n.get("BBKey").and_then(Node::as_str) == Some(VOLLEY_MIN_KEY)));
+        assert!(f32s.iter().any(|n| n.get("BBKey").and_then(Node::as_str) == Some(VOLLEY_MAX_KEY)));
         let holder: Byml = Byml::parse(&sarc::get(&es, &format!("Component/ActorHolderParam/{name12}.game__component__ActorHolderParam.bgyml")).unwrap().data).unwrap();
         assert_eq!(holder.root.get("ActorHoldSettings").unwrap().get("Rock").unwrap().get("MaxActors"), Some(&Node::I32(12)));
 
@@ -972,7 +1096,7 @@ mod tests {
             },
         };
         let expect_count: u32 = pool_count_for(&h, "HyruleField_Adult");
-        assert!((5..=15).contains(&expect_count));
+        assert_eq!(expect_count, 25);
         let added: usize = place(&mut y, &[&raw], &h, "HyruleField_Adult", SM::Off).unwrap();
         assert_eq!(added, 3);
         let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
@@ -984,6 +1108,8 @@ mod tests {
         assert_eq!(dynm.get(STORM_RADIUS_KEY), Some(&Node::F32(12.0)));
         assert_eq!(dynm.get("IntervalFrame"), Some(&Node::F32(45.0)));
         assert_eq!(dynm.get(RAND_INTERVAL_KEY), Some(&Node::F32(30.0)));
+        assert_eq!(dynm.get(VOLLEY_MIN_KEY), Some(&Node::F32(5.0)));
+        assert_eq!(dynm.get(VOLLEY_MAX_KEY), Some(&Node::F32(15.999)));
         assert_eq!(dynm.get("FallTime"), Some(&Node::F32(3.5)));
     }
 }
