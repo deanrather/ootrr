@@ -11,10 +11,10 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 30,
-        "at": 12,
-        "hold": 30,
-        "hold_long": 54,
+        "chance": 36,
+        "at": 26,
+        "hold": 36,
+        "hold_long": 66,
         "mode": "sway",
         "react_as": "SmallDamage",
         "react_frames": 40,
@@ -46,7 +46,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
-        "chance": 45,
+        "chance": 42,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 0,
         "recovery": 48,
