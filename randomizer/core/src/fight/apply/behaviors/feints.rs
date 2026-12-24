@@ -1623,11 +1623,11 @@ mod tests {
         let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
         let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
         let moves: [(&str, i32, &str, f32); 5] = [
-            ("BasicAttack", 112, "FeintShort", 0.35 * 0.5),
-            ("BasicAttack", 112, "FeintLong", 0.35 * 0.5),
-            ("BasicAttack", 112, "FlankDouble", 0.65 * 0.35),
-            ("RushAttack", 116, "CrossRush", 0.45),
-            ("RushAttack", 116, "RoarRush", 0.55 * 0.35),
+            ("BasicAttack", 112, "FeintShort", 0.30 * 0.5),
+            ("BasicAttack", 112, "FeintLong", 0.30 * 0.5),
+            ("BasicAttack", 112, "FlankDouble", 0.70 * 0.40),
+            ("RushAttack", 116, "CrossRush", 0.40),
+            ("RushAttack", 116, "RoarRush", 0.60 * 0.40),
         ];
         let seq_path: &String = ap.own.iter().find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb")).unwrap();
         let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();

@@ -11,7 +11,7 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 35,
+        "chance": 30,
         "at": 10,
         "hold": 36,
         "hold_long": 54,
@@ -28,10 +28,10 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "FlankDouble",
-        "chance": 35,
+        "chance": 40,
         "steps": ["SideStep:Right", "BasicAttack", "BasicAttack:Fast"],
-        "gap": 4,
-        "recovery": 42,
+        "gap": 8,
+        "recovery": 45,
         "recover_as": "Wait"
       }
     },
@@ -42,10 +42,10 @@
       "values": {
         "trigger": "RushAttack",
         "variation": "CrossRush",
-        "chance": 45,
+        "chance": 40,
         "steps": ["RushAttack", "SideStep:Left", "BasicAttack:Fast"],
-        "gap": 4,
-        "recovery": 45,
+        "gap": 8,
+        "recovery": 48,
         "recover_as": "Wait"
       }
     },
@@ -56,9 +56,9 @@
       "values": {
         "trigger": "RushAttack",
         "variation": "RoarRush",
-        "chance": 35,
+        "chance": 40,
         "steps": ["Uproar", "RushAttack"],
-        "gap": 4,
+        "gap": 8,
         "recovery": 42,
         "recover_as": "Wait"
       }
