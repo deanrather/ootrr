@@ -145,6 +145,14 @@ mod tests {
         let wait_mod: &str = action_files.iter().copied().find(|f| f.contains("Wait")).unwrap();
         assert_eq!(wait_mod, "SkullwalltulaWait.module.ainb");
 
+        let rth_entry: &Entry = made
+            .iter()
+            .find(|e| e.name.contains("RetrunToHome") && e.name.contains(CLASS) && e.name.ends_with(".ainb"))
+            .unwrap();
+        let rth: Ainb = Ainb::parse(&rth_entry.data).unwrap();
+        let rth_el: usize = rth.find_els("ExecuteBSASetActionVerb")[0];
+        assert_eq!(rth.in_s32(rth_el, "ActionVerb"), Some(40));
+
         let Nd::Arr(rbs) = ctrl.root.get("RigidBodySensorNamePathAry").unwrap() else {
             panic!("missing RigidBodySensorNamePathAry");
         };

@@ -1185,6 +1185,7 @@ fn attach_shooter_pack(
 }
 
 const SW_LAND_AINB: &str = "AI/Enemy_Skullwalltula_LandBattle.actionseq.root.ainb";
+const SW_RETURN_HOME_AINB: &str = "AI/Enemy_Skullwalltula_RetrunToHome.actionseq.root.ainb";
 const SW_BACK_HOME_AINB: &str = "AI/SkullwalltulaBackHome.module.ainb";
 const SW_ALERT_AINB: &str = "AI/SkullwalltulaAlert.module.ainb";
 const SW_MOVE_FREE: &str = "ExecutePhysicsSetCharacterMoveStateFree";
@@ -1572,6 +1573,21 @@ pub(super) fn apply_skullwalltula_floor_mode(
     patched.params[root_el].plugs[base].a = range_sel as u32;
     st.ainbs.insert(SW_LAND_AINB.to_string(), (land_path, patched));
     st.repoint_ainb(base_pack, n, SW_LAND_AINB, &land_new, &mut BS::new())?;
+
+    let rth_new: String = st.ensure_ainb(base_pack, n, SW_RETURN_HOME_AINB)?;
+    if let Some((_, rth_a)) = st.ainbs.get_mut(SW_RETURN_HOME_AINB) {
+        let mut patched_rth: bool = false;
+        for i in rth_a.find_els(SET_VERB) {
+            if rth_a.in_s32(i, "ActionVerb") == Some(11) {
+                rth_a.force_s32(i, "ActionVerb", 40)?;
+                patched_rth = true;
+            }
+        }
+        if !patched_rth {
+            return Err(E::Msg(format!("{}: {SW_RETURN_HOME_AINB} lacks ActionVerb 11", def.id)).into());
+        }
+    }
+    st.repoint_ainb(base_pack, n, SW_RETURN_HOME_AINB, &rth_new, &mut BS::new())?;
     Ok(())
 }
 
