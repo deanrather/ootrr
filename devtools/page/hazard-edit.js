@@ -319,7 +319,7 @@ function hzStormRadius(rec) {
   if (rec && Array.isArray(rec.size) && rec.size.length >= 3) {
     return hzRound(Math.max(1.0, Math.max(Math.abs(Number(rec.size[0]) || 0), Math.abs(Number(rec.size[2]) || 0)) * 0.5), 100);
   }
-  return 10.0;
+  return 30.0;
 }
 
 function hzAutoPlaytest(row) {
@@ -475,12 +475,12 @@ function hzDefaultRecord(kind, mapName, point, room, endPoint) {
     rec.speed = 55.0;
   } else if (kind === "fireball_storm") {
     rec.area = p;
-    rec.radius = 10.0;
-    rec.size = [20.0, 20.0, 20.0];
+    rec.radius = 30.0;
+    rec.size = [60.0, 20.0, 60.0];
     rec.manager = [p[0], hzRound(p[1] + 5.0), p[2]];
     rec.volcano = [0.0, 1.0];
-    rec.interval = 45.0;
-    rec.interval_jitter = 0.5;
+    rec.interval = 300.0;
+    rec.interval_jitter = 5.0;
     rec.fall = 3.5;
     rec.pool_size = 10;
     rec.pool_jitter = 5;
@@ -1621,16 +1621,16 @@ function hzRenderInspector(rec) {
     );
   } else if (rec.kind === "fireball_storm") {
     const r = hzStormRadius(rec);
-    const intervalSec = hzRound((Number(rec.interval) || 45.0) / 30.0, 100);
-    const jitterSec = hzRound(Number(rec.interval_jitter) || 0, 100);
+    const intervalSec = hzRound((Number(rec.interval) || 300.0) / 30.0, 100);
+    const jitterSec = hzRound(rec.interval_jitter !== undefined && rec.interval_jitter !== null ? Number(rec.interval_jitter) : 5.0, 100);
     const poolSize = Math.max(1, Math.min(25, Math.round(Number(rec.pool_size) || 10)));
     const poolJitter = Math.max(0, Math.min(25, Math.round(rec.pool_jitter !== undefined && rec.pool_jitter !== null ? Number(rec.pool_jitter) : 5)));
     const radTip = "Radius in meters where fireballs land at random each volley (also sets trigger area)";
-    const intTip = "Average seconds between fireballs (stored as 30 fps frames)";
+    const intTip = "Average seconds between volleys (stored as 30 fps frames)";
     const jitTip = "Random variation (± seconds) applied to Interval each volley";
     const fallTip = "Seconds a fireball takes to fall from the sky to impact (warning shadow time)";
-    const poolTip = "Average maximum simultaneous fireballs in flight (pool size, 1–25)";
-    const poolJitTip = "Random variation (± fireballs) applied to Pool size per storm";
+    const poolTip = "Average fireballs launched per volley (1–25)";
+    const poolJitTip = "Random variation (± fireballs) applied to volley count each volley";
     box.append(
       hzVecRow("Center", rec.area, v => hzUpdate(rec.id, { area: v }, [], `moved center of ${rec.id}`), "Center [X, Y, Z] of the fireball storm"),
       el("div", { className: "row hz-field" },

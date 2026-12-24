@@ -841,8 +841,12 @@ test("8. hzSyncUndo ignores other-map rows while updating rev, blocked hazard un
   const slideDef = hzDefaultRecord("sliding_spike", "SpiritTemple", [0, 0, 0], 0);
   assert.equal(slideDef.speed, 6.0);
   const stormDef = hzDefaultRecord("fireball_storm", "HyruleField_Adult", [0, 0, 0], null);
-  assert.equal(stormDef.interval, 45.0);
+  assert.equal(stormDef.radius, 30.0);
+  assert.equal(stormDef.interval, 300.0);
+  assert.equal(stormDef.interval_jitter, 5.0);
   assert.equal(stormDef.fall, 3.5);
+  assert.equal(stormDef.pool_size, 10);
+  assert.equal(stormDef.pool_jitter, 5);
   const fbDef = hzDefaultRecord("giant_fireball", "SpiritTemple", [0, 0, 0], 0);
   assert.equal(fbDef.speed, 7.0);
   assert.equal(fbDef.cooldown, 90.0);
@@ -966,8 +970,12 @@ test("11. spinning_blade uses 10m sweep radius and +12m auto playtest offset, an
   assert.equal(autoBlade.yaw, 180);
 
   const defStorm = hzDefaultRecord("fireball_storm", "GerudoTrainingGround", [1, 2, 3], 3);
-  assert.equal(defStorm.radius, 10);
-  assert.equal(defStorm.interval_jitter, 0.5);
+  assert.equal(defStorm.radius, 30);
+  assert.equal(defStorm.interval, 300);
+  assert.equal(defStorm.interval_jitter, 5);
+  assert.equal(defStorm.fall, 3.5);
+  assert.equal(defStorm.pool_size, 10);
+  assert.equal(defStorm.pool_jitter, 5);
   assert.equal("anchors" in defStorm, false);
   assert.equal(hzStormRadius({ size: [30, 20, 18] }), 15);
   assert.equal(hzStormRadius({ radius: 8, size: [30, 20, 18] }), 8);

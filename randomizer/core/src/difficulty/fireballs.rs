@@ -336,8 +336,8 @@ fn bb_table_random_storm(base: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("fireball storms: BlackboardParamTable has no BlackboardParamF32Array"));
     };
     for (key, init, instance) in [
-        (STORM_RADIUS_KEY, 10.0, true),
-        (RAND_INTERVAL_KEY, 0.0, true),
+        (STORM_RADIUS_KEY, 30.0, true),
+        (RAND_INTERVAL_KEY, 300.0, true),
         (VOLLEY_MIN_KEY, 5.0, true),
         (VOLLEY_MAX_KEY, 15.999, true),
         (VOLLEY_IDX_KEY, 0.0, false),
