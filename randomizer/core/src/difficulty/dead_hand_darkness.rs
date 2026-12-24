@@ -43,9 +43,9 @@ struct RingSpec {
 const RINGS: [RingSpec; 5] = [
     RingSpec { radius: 30.0, dungeon_t: 0.20, bgdif: 0.35, hemi: 0.55, fog_rgb: 0.65, fog_start: 15.0, fog_end: 120.0, vf_near: 0.25, vf_far: 0.60 },
     RingSpec { radius: 22.0, dungeon_t: 0.40, bgdif: 0.15, hemi: 0.38, fog_rgb: 0.48, fog_start: 8.0, fog_end: 65.0, vf_near: 0.60, vf_far: 1.40 },
-    RingSpec { radius: 15.0, dungeon_t: 0.60, bgdif: 0.06, hemi: 0.27, fog_rgb: 0.35, fog_start: 5.0, fog_end: 40.0, vf_near: 1.10, vf_far: 2.40 },
-    RingSpec { radius: 10.0, dungeon_t: 0.80, bgdif: 0.02, hemi: 0.20, fog_rgb: 0.24, fog_start: 3.0, fog_end: 25.0, vf_near: 1.80, vf_far: 3.60 },
-    RingSpec { radius: 5.0, dungeon_t: 1.00, bgdif: 0.00, hemi: 0.15, fog_rgb: 0.14, fog_start: 1.5, fog_end: 16.0, vf_near: 2.60, vf_far: 4.80 },
+    RingSpec { radius: 15.0, dungeon_t: 0.60, bgdif: 0.11, hemi: 0.35, fog_rgb: 0.40, fog_start: 5.0, fog_end: 40.0, vf_near: 1.10, vf_far: 2.40 },
+    RingSpec { radius: 10.0, dungeon_t: 0.80, bgdif: 0.07, hemi: 0.30, fog_rgb: 0.32, fog_start: 3.5, fog_end: 30.0, vf_near: 1.50, vf_far: 3.00 },
+    RingSpec { radius: 5.0, dungeon_t: 1.00, bgdif: 0.04, hemi: 0.26, fog_rgb: 0.24, fog_start: 2.5, fog_end: 22.0, vf_near: 1.90, vf_far: 3.60 },
 ];
 
 const OUTDOOR_ZERO: [&str; 2] = ["BgDifIntensity", "SkySunColorIntensity"];
