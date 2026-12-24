@@ -377,9 +377,6 @@ pub fn read_pose(pack: &[u8], table: &[u8], b: &Boss) -> Res<Pose> {
     let max: [f32; 3] = xyz(row.get("ModelAabbMax")).ok_or_else(|| E::Msg(format!("soul model: {} has no size", b.dict)))?;
     let heaps: [u32; 2] = [heap(row.get(HEAPS[0])).unwrap_or(0), heap(row.get(HEAPS[1])).unwrap_or(0)];
     let mut anims: Vec<String> = projects(row.get(ANIM_LIST));
-    if !anims.iter().any(|a| a == POSES) {
-        return Err(E::Msg(format!("soul model: {} does not load the figure poses", b.dict)));
-    }
     if !anims.iter().any(|a| a == b.poses) {
         return Err(E::Msg(format!("soul model: {} does not load {}", b.dict, b.poses)));
     }

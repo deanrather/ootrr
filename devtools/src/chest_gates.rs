@@ -197,9 +197,9 @@ fn slug(name: &str) -> String {
 }
 
 fn next_free(gates: &Json, places: &Json) -> u32 {
-    let g = gates.as_obj().unwrap_or(&[]).iter().filter_map(|(k, _)| k.strip_prefix(GATE).and_then(|n| n.parse::<u32>().ok()));
-    let p = places.as_arr().unwrap_or(&[]).iter().filter_map(|r| r.get("id").and_then(Json::as_str)).filter_map(|id| id.strip_prefix(SPOT).and_then(|r| r.split('/').next()).and_then(|n| n.parse::<u32>().ok()));
-    g.chain(p).max().unwrap_or(0) + 1
+    let g: u32 = gates.as_obj().unwrap_or(&[]).iter().filter_map(|(k, _)| k.strip_prefix(GATE).and_then(|n| n.parse::<u32>().ok())).max().unwrap_or(0);
+    let p: u32 = places.as_arr().unwrap_or(&[]).iter().filter_map(|r| r.get("id").and_then(Json::as_str)).filter_map(|id| id.strip_prefix(SPOT).and_then(|r| r.split('/').next()).and_then(|n| n.parse::<u32>().ok())).max().unwrap_or(0);
+    g.max(p) + 1
 }
 
 fn nums(v: &[f64]) -> Json {

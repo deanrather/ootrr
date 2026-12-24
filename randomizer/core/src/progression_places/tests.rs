@@ -388,7 +388,7 @@ fn every_box_unticked_is_the_plain_error() {
 }
 
 #[test]
-fn silver_rupees_with_chests_unticked_stay_in_chests_and_nothing_else_needed_does() {
+fn silver_rupees_leave_the_chests_with_chests_unticked_like_every_other_needed_item() {
     let d: Data = Data::load().unwrap();
     let s: Settings = with_off(everything(), &["chests"]);
     for seed in SEEDS {
@@ -396,14 +396,16 @@ fn silver_rupees_with_chests_unticked_stay_in_chests_and_nothing_else_needed_doe
         assert!(bad.is_empty(), "{seed}: {bad:?}");
         let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
         let mut silver: usize = 0;
+        let mut out: usize = 0;
         for (loc, item) in g.seed_file.placements.iter() {
             if crate::slice::silver::is_item(item) {
                 silver += 1;
-                assert!(crate::slice::silver::chest_ok(&d, loc), "{item} at {loc} is not a chest");
+                out += usize::from(!crate::slice::silver::chest_ok(&d, loc));
             }
         }
-        assert!(silver > 0, "{seed}: no silver rupee was placed");
-        println!("{seed}: {silver} silver rupee items, all in chests, with Chests unticked");
+        assert_eq!(silver, 25, "{seed}");
+        assert!(out > 0, "{seed}: every silver rupee is still in a chest");
+        println!("{seed}: {out} of {silver} silver rupee items outside chests with Chests unticked");
     }
 }
 
