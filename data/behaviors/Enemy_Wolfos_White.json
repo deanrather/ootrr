@@ -11,7 +11,7 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 30,
+        "chance": 34,
         "at": 10,
         "hold": 32,
         "hold_long": 56,
@@ -19,7 +19,7 @@
         "react_as": "GuardShock",
         "react_frames": 45,
         "react_on": "hit",
-        "cut": 230
+        "cut": 220
       }
     },
     {
@@ -29,12 +29,12 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "BackstepLunge",
-        "chance": 35,
+        "chance": 36,
         "steps": ["BackStep", "BasicAttack"],
-        "cut": 42,
-        "cut_last": 180,
+        "cut": 36,
+        "cut_last": 185,
         "gap": 0,
-        "recovery": 32,
+        "recovery": 26,
         "recover_as": "Wait"
       }
     },
@@ -45,12 +45,12 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
-        "chance": 45,
+        "chance": 48,
         "steps": ["BasicAttack", "BasicAttack"],
-        "cut": 135,
-        "cut_last": 180,
+        "cut": 130,
+        "cut_last": 165,
         "gap": 0,
-        "recovery": 42,
+        "recovery": 36,
         "recover_as": "Wait"
       }
     }

@@ -393,7 +393,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             steps.push(a.add_node(&super::feints::timed(&format!("{label} step {i} timed"), &kids))?);
         } else if i == last_idx && cut_last > 0 {
             let cap: usize = a.add_node(&super::feints::counter(&format!("{label} last cut"), cut_last as f32))?;
-            steps.push(a.add_node(&super::feints::timed(&format!("{label} last timed"), &[cap, step_node]))?);
+            let capped: usize = a.add_node(&unbusy(&format!("{label} last unbusy"), step_node))?;
+            steps.push(a.add_node(&super::feints::timed(&format!("{label} last timed"), &[cap, capped]))?);
         } else {
             steps.push(step_node);
         }

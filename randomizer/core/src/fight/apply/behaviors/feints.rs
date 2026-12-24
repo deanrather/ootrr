@@ -29,6 +29,7 @@ const DAMAGED: &str = "QueryLifeIsExternalDamaged";
 const AND: &str = "QueryLogicalConjunction";
 const OR: &str = "QueryLogicalDisjunction";
 const UNTIL: &str = "ExecuteGenericBoolForceResult";
+const UNBUSY: &str = "SelectorGenericForceResultOneToOne";
 const PLAYING: &str = "QueryASIsPlayingSame";
 const NOT: &str = "QueryInvertBool";
 const ON_FINISH: i32 = 2;
@@ -128,6 +129,17 @@ pub(super) fn timed<'a>(seed: &'a str, kids: &[usize]) -> Spec<'a> {
         s = s.kid(k, "");
     }
     s
+}
+
+pub(super) fn unbusy<'a>(seed: &'a str, kid: usize) -> Spec<'a> {
+    Spec::node(UNBUSY, seed)
+        .prop(0, "ForceResultFromBusy", 0i32.to_le_bytes().to_vec())
+        .prop(0, "ForceResultFromFailure", 3i32.to_le_bytes().to_vec())
+        .prop(0, "ForceResultFromNone", 0i32.to_le_bytes().to_vec())
+        .prop(0, "ForceResultFromSuccess", ON_FINISH.to_le_bytes().to_vec())
+        .prop(1, "NoChangeWhenChildIsBusy", flag(false))
+        .prop(1, "SelectChildOnEnterOnly", flag(false))
+        .kid(kid, "Execute")
 }
 
 pub(super) fn run_of<'a>(seed: &'a str, kids: &[usize], looped: bool) -> Spec<'a> {
@@ -275,7 +287,8 @@ fn build_hold(
     let side: usize = a.add_node(&run_of(&format!("{seed} timing"), &[wind, hold_par, after], false))?;
     let attack: usize = if cut > 0 {
         let cap: usize = a.add_node(&counter(&format!("{seed} cut"), cut as f32))?;
-        a.add_node(&timed(&format!("{seed} attack"), &[cap, base_root, side]))?
+        let capped: usize = a.add_node(&unbusy(&format!("{seed} unbusy"), base_root))?;
+        a.add_node(&timed(&format!("{seed} attack"), &[cap, capped, side]))?
     } else {
         a.add_node(&timed(&format!("{seed} attack"), &[base_root, side]))?
     };
@@ -1632,6 +1645,33 @@ mod tests {
             let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
             let action_a: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
             assert!(audit(&action_a).is_empty(), "{enemy} action audit: {:?}", audit(&action_a));
+
+            let feint_cut: f32 = r
+                .changes
+                .iter()
+                .find_map(|c| match c {
+                    Change::Behavior { card, values, .. } if card == CARD.id => values.iter().find_map(|(k, v)| match v {
+                        J::Int(i) if k == "cut" => Some(*i as f32),
+                        _ => None,
+                    }),
+                    _ => None,
+                })
+                .unwrap();
+            let caps: Vec<usize> = action_a
+                .find_els(COUNTER)
+                .into_iter()
+                .filter(|&i| action_a.prop_f32(i, "BaseFrameTime") == Some(feint_cut))
+                .collect();
+            assert_eq!(caps.len(), 2, "{enemy}");
+            let base_root: usize = action_a.cmd_root("BasicAttack").unwrap();
+            for cap in caps {
+                let (par, _): (usize, usize) = action_a.parents_of(cap)[0];
+                let kids: Vec<usize> = action_a.params[par].group(CHILD_PLUGS).iter().map(|p| p.a as usize).collect();
+                assert_eq!(kids[0], cap, "{enemy}");
+                assert!(!kids.contains(&base_root), "{enemy} a busy attack beside the cut timer never ends");
+                assert_eq!(action_a.el_name(kids[1]), UNBUSY, "{enemy}");
+                assert_eq!(action_a.params[kids[1]].group(CHILD_PLUGS)[0].a as usize, base_root, "{enemy}");
+            }
 
             let base_112: usize = seq_a
                 .find_els(INVOKE)
