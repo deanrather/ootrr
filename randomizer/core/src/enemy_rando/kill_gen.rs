@@ -53,8 +53,9 @@ pub fn rule(family: &str, kinds: &[&Kind]) -> Res<String> {
         return Ok("False".to_string());
     }
     let any: String = ways.join(" or ");
+    let also: String = kinds.first().and_then(|k| k.spawned_soul()).map_or(String::new(), |x| format!(" and has_soul({x})"));
     Ok(match soul {
-        Some(s) => format!("has_soul({s}) and ({any})"),
+        Some(s) => format!("has_soul({s}){also} and ({any})"),
         None => any,
     })
 }
@@ -155,6 +156,7 @@ mod tests {
         ("can_kill_peahat", Dir::Both, "upstream says child only so an adult now counts, and sticks are excluded"),
         ("can_kill_redead", Dir::Narrower, "sticks are excluded because Deku Sticks break in one hit"),
         ("can_kill_scrub", Dir::Narrower, "the Nuts-with-Bombs way is gone. Under shuffle_master_sword an adult's Bow alone is gone too"),
+        ("can_kill_mad_scrub", Dir::Narrower, "the Nuts-with-Bombs way is gone. Under shuffle_master_sword an adult's Bow alone is gone too"),
         ("can_kill_skulltula", Dir::Narrower, "the Boomerang way of a child (can_child_damage) is gone, and under shuffle_master_sword an adult's Bow alone. The kind's dies_by_boomerang and dies_by_bow are not true"),
         ("can_kill_stalfos", Dir::Broader, "Din's Fire is in, seen in the remake, 4 Dec 2026; nothing upstream gave is lost"),
         ("can_kill_stinger", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
@@ -168,7 +170,7 @@ mod tests {
 
     const NEW: &[(&str, &str, &str)] = &[
         ("can_kill_dark_link", "no upstream helper: Dark Link is placed only by the enemy randomizer", "has_soul(Dark_Link) and (has_sword or can_use(Megaton_Hammer))"),
-        ("can_kill_big_octo", "no upstream helper: Big Octo is placed only by the enemy randomizer", "has_soul(Octorok) and ((has_sword and can_use(Boomerang)))"),
+        ("can_kill_big_octo", "no upstream helper: Big Octo is placed only by the enemy randomizer", "has_soul(Octorok) and has_soul(Shabom) and ((has_sword and can_use(Boomerang)))"),
         ("can_kill_meg", "no upstream helper: Meg is placed only by the enemy randomizer", "has_soul(Poe) and (Bombs or (has_sword and can_use(Boomerang)) or (has_sword and can_use(Slingshot)))"),
         ("can_kill_gerudo_fighter", "no upstream helper: our Gerudo fighter, with the thief she copies, is placed only by the enemy randomizer", "has_soul(Gerudo) and (has_sword or can_use(Megaton_Hammer))"),
         ("can_kill_bari_enemy", "upstream's can_kill_bari is not used by any world file, so the kind gets its own name", "has_soul(Biri) and (has_sword or Bombs or can_use(Boomerang) or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
@@ -263,7 +265,7 @@ mod tests {
         let old: crate::logic_json::Json = crate::logic_json::parse(&old_text()).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
-        assert_eq!(fams.len(), 52);
+        assert_eq!(fams.len(), 53);
         assert!(ALLOWED.iter().all(|a| fams.contains_key(a.0) && !a.2.is_empty() && !new(a.0)));
         assert!(ALLOWED.iter().all(|a| a.0.starts_with(PREFIX)) && ALLOWED.len() < fams.len());
         for (f, why, text) in NEW {
