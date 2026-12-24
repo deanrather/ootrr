@@ -117,17 +117,22 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "trigger", title: "Trigger action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Action command that starts a custom JSON chain." },
         ParamDef { key: "steps", title: "Chain steps", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Ordered list of ActionRoot commands to run in sequence." },
         ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 30 frames after each action except the last." },
+        ParamDef { key: "gap_as", title: "Between-action AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during each inter-step gap (for example Attack)." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 extra frames after the last action." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during the opening instead of holding the last pose (for example Wait)." },
         ParamDef { key: "rush_from", title: "Rush from frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames into each non-last step before speeding up." },
         ParamDef { key: "rush_rate", title: "Rush rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.2 to 4.0 playback rate applied after Rush from on each non-last step." },
         ParamDef { key: "cut", title: "Step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cut each non-last step short." },
+        ParamDef { key: "cut_last", title: "Last step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cap the last step." },
         ParamDef { key: "lead_rate", title: "Follow-up lead rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.5 to 4.0 playback rate applied to the start of follow-up steps when Lead frames is set." },
         ParamDef { key: "lead_frames", title: "Follow-up lead frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 120 frames to speed up the start of each step after the first." },
-        ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<trigger>:<variation>) so the vanilla attack stays in the move pool." },
+        ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<verb>:<variation>, any variation in the trigger is replaced) so the vanilla attack stays in the move pool." },
+        ParamDef { key: "track", title: "Re-aim each step", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Aim at the target's current position instead of where it stood when the chain began. Needs a variation name and a fight graph that invokes the attack itself." },
+        ParamDef { key: "tune", title: "Last step tuning", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <property>=<0 to 300> values set on a private copy of the last step's modules (for example CurvePlayFrame=34)." },
         ParamDef { key: "chance", title: "Variation chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(100), tried: Tried::No, choices: &[], note: "0 to 100 chance to pick the variation when Variation name is set." },
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key gating the trigger command in ActionRoot (for example HasArmor)." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
+        ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick variation inside ActionRoot instead of editing LandBattle." },
     ],
     heap_extra: 0,
 };
@@ -159,6 +164,30 @@ fn read_f32_or(values: &[(String, J)], key: &str, default: f32) -> f32 {
     }
 }
 
+fn parse_tune(s: &str) -> Option<(&str, f32)> {
+    let (key, raw): (&str, &str) = s.split_once('=')?;
+    let v: f32 = raw.parse::<f32>().ok()?;
+    let named: bool = !key.is_empty() && key.len() <= 64 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    (named && (0.0..=300.0).contains(&v)).then_some((key, v))
+}
+
+fn tuned_copy(a: &mut Ainb, step: usize, tune: &[(&str, f32)], seed: &str) -> Res<Option<usize>> {
+    let snap: Ainb = a.clone();
+    let ids: Vec<usize> = super::feints::input_closure(&snap, step);
+    let lone: Ainb = super::feints::trim_plugs(&snap, &ids)?;
+    let copied: Vec<usize> = crate::ainb::graft::graft(a, &lone, &ids, seed)?;
+    for &(key, v) in tune {
+        let hits: Vec<usize> = copied.iter().copied().filter(|&i| a.prop_f32(i, key).is_some()).collect();
+        if hits.is_empty() {
+            return Ok(None);
+        }
+        for i in hits {
+            a.pin_prop_f32(i, key, v)?;
+        }
+    }
+    Ok(copied.first().copied())
+}
+
 fn find_bb_bool_table(es: &[Entry], st: &State, key: &str) -> Option<String> {
     for e in es {
         if !e.name.starts_with(BB_TABLE_PREFIX) || !e.name.ends_with(".bgyml") {
@@ -188,13 +217,14 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     let rush_from: i32 = read_s32_or(values, "rush_from", 0);
     let rush_rate: f32 = read_f32_or(values, "rush_rate", 1.0);
     let cut: i32 = read_s32_or(values, "cut", 0);
+    let cut_last: i32 = read_s32_or(values, "cut_last", 0);
     let lead_rate: f32 = read_f32_or(values, "lead_rate", 1.0);
     let lead_frames: i32 = read_s32_or(values, "lead_frames", 0);
     if !(0..=30).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
         return Err(refuse("Use 0 to 30 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
     }
-    if !(0..=300).contains(&rush_from) || !(0..=300).contains(&cut) || !(0.2..=4.0).contains(&rush_rate) {
-        return Err(refuse("Use 0 to 300 for rush_from and cut, and 0.2 to 4.0 for rush_rate".into()));
+    if !(0..=300).contains(&rush_from) || !(0..=300).contains(&cut) || !(0..=300).contains(&cut_last) || !(0.2..=4.0).contains(&rush_rate) {
+        return Err(refuse("Use 0 to 300 for rush_from, cut, and cut_last, and 0.2 to 4.0 for rush_rate".into()));
     }
     if !(0..=120).contains(&lead_frames) || !(0.5..=4.0).contains(&lead_rate) {
         return Err(refuse("Use 0 to 120 for lead_frames and 0.5 to 4.0 for lead_rate".into()));
@@ -223,6 +253,15 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
         }
         if !variation.is_empty() {
             return Err(refuse("require_bool gates the trigger command directly and requires an empty variation".into()));
+        }
+    }
+    if matches!(raw_val(values, "track"), Some(J::Bool(true))) && variation.is_empty() {
+        return Err(refuse("track requires a non-empty variation name".into()));
+    }
+    if let Some(J::Arr(xs)) = raw_val(values, "tune") {
+        for x in xs {
+            let s: &str = x.as_str().unwrap_or("");
+            parse_tune(s).ok_or_else(|| refuse(format!("Invalid tune entry {s:?}: use <property>=<0 to 300>")))?;
         }
     }
     let trigger: &str = match raw_val(values, "trigger") {
@@ -258,21 +297,35 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     Ok(())
 }
 
-pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+fn original_graph(es: &[Entry], rf: &mut Romfs, st: &State, path: &str) -> Result<Ainb, Fail> {
+    if let Some(e) = es.iter().find(|e| e.name == path) {
+        return Ok(Ainb::parse(&e.data)?);
+    }
+    let global: Vec<Entry> = read_global(rf, st)?;
+    Ok(Ainb::parse(&find_entry(&global, path)?.data)?)
+}
+
+pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(CARD.id);
     check_values(values).map_err(|e| e.at_change(at))?;
     let gap: i32 = param_s32(&CARD, values, "gap", at)?;
+    let gap_as: String = param_str(&CARD, values, "gap_as", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
     let recover_as: String = param_str(&CARD, values, "recover_as", at)?;
     let rush_from: i32 = param_s32(&CARD, values, "rush_from", at)?;
     let rush_rate: f32 = param_f32(&CARD, values, "rush_rate", at)?;
     let cut: i32 = param_s32(&CARD, values, "cut", at)?;
+    let cut_last: i32 = param_s32(&CARD, values, "cut_last", at)?;
     let lead_rate: f32 = param_f32(&CARD, values, "lead_rate", at)?;
     let lead_frames: i32 = param_s32(&CARD, values, "lead_frames", at)?;
+    let track: bool = param_bool(&CARD, values, "track", at)?;
+    let tune_in: Vec<String> = param_str_list(&CARD, values, "tune", at)?;
+    let tune: Vec<(&str, f32)> = tune_in.iter().filter_map(|s| parse_tune(s)).collect();
     let variation: String = param_str(&CARD, values, "variation", at)?;
     let chance: i32 = param_s32(&CARD, values, "chance", at)?;
     let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
     let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
+    let in_action_root: bool = param_bool(&CARD, values, "in_action_root", at)?;
     let trigger_in: String = param_str(&CARD, values, "trigger", at)?;
     let steps_in: Vec<String> = param_str_list(&CARD, values, "steps", at)?;
     let (label, trigger, step_cmds): (String, String, Vec<String>) = if !trigger_in.is_empty() || !steps_in.is_empty() {
@@ -288,9 +341,8 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     if !require_bool.is_empty() && find_bb_bool_table(es, st, &require_bool).is_none() {
         return Err(refuse(format!("{} has no BlackboardParamTable bool {require_bool}", n.base)).into());
     }
-    let path: String = resolve_graph(es, n, &Graph::ActionRoot)?;
-    let original: Ainb = Ainb::parse(&find_entry(es, &path)?.data)?;
-    let dst: String = st.ensure_ainb(es, n, &path)?;
+    let (path, _): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, CARD.id)?;
+    let original: Ainb = original_graph(es, rf, st, &path)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
     let root = |cmd: &str| original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)));
     if variation.is_empty() && a.cmd_root(&trigger) != Some(root(&trigger)?) {
@@ -300,9 +352,21 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
     let mut steps: Vec<usize> = Vec::new();
     for (i, cmd) in step_cmds.iter().enumerate() {
         if i > 0 && gap > 0 {
-            steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
+            if gap_as.is_empty() {
+                steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
+            } else {
+                let t: usize = a.add_node(&super::feints::counter(&format!("{label} gap {i} timer"), gap as f32))?;
+                let gap_cmd: u32 = a.pool.add(&gap_as);
+                let empty: u32 = a.pool.add("");
+                let mv: usize = a.add_node(&super::feints::build_play(&format!("{label} gap {i} anim"), gap_cmd, empty, false))?;
+                steps.push(a.add_node(&super::feints::timed(&format!("{label} gap {i}"), &[t, mv]))?);
+            }
         }
         let mut step_node: usize = root(cmd)?;
+        if i == last_idx && !tune.is_empty() {
+            step_node = tuned_copy(a, step_node, &tune, &format!("{label} tuned step"))?
+                .ok_or_else(|| refuse(format!("{cmd} lacks a property named in tune {tune_in:?}")))?;
+        }
         if i > 0 && lead_frames > 0 && (lead_rate - 1.0).abs() > 1e-4 {
             let lt: usize = a.add_node(&super::feints::counter(&format!("{label} step {i} lead timer"), lead_frames as f32))?;
             let lr: usize = a.add_node(&super::feints::rate(&format!("{label} step {i} lead rate"), lead_rate))?;
@@ -327,6 +391,9 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
                 kids.push(rush_seq);
             }
             steps.push(a.add_node(&super::feints::timed(&format!("{label} step {i} timed"), &kids))?);
+        } else if i == last_idx && cut_last > 0 {
+            let cap: usize = a.add_node(&super::feints::counter(&format!("{label} last cut"), cut_last as f32))?;
+            steps.push(a.add_node(&super::feints::timed(&format!("{label} last timed"), &[cap, step_node]))?);
         } else {
             steps.push(step_node);
         }
@@ -366,9 +433,10 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
             a.add_node(&sw)?
         };
         crate::ainb::graft::set_command(a, &trigger, cmd_entry)?;
-        st.repoint_ainb(es, n, &path, &dst, &mut BS::new())
+        Ok(())
     } else {
-        let full_cmd: String = format!("{trigger}:{variation}");
+        let base_verb: &str = trigger.split_once(':').map(|(v, _)| v).unwrap_or(trigger.as_str());
+        let full_cmd: String = format!("{base_verb}:{variation}");
         if !crate::ainb::graft::valid_command_name(&full_cmd) || variation.contains(':') {
             return Err(refuse(format!("Invalid chain variation name {full_cmd:?}")).into());
         }
@@ -376,9 +444,12 @@ pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at: usize, values: 
             return Err(refuse(format!("{full_cmd} already exists in ActionRoot")).into());
         }
         crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
-        st.repoint_ainb(es, n, &path, &dst, &mut BS::new())?;
+        if in_action_root {
+            super::feints::dispatch_in_root(a, &trigger, &format!("{} root {label}", n.enemy), &[entry], chance)?;
+            return Ok(());
+        }
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-        if !super::feints::patch_dispatch(es, n, st, &trigger, &variation, &specs, chance, None)? {
+        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track)? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
         Ok(())
@@ -447,6 +518,18 @@ mod tests {
         assert_eq!(check_values(&only_steps).unwrap_err().kind, Kind::BadValue);
         let only_trigger: Vec<(String, J)> = vec![("trigger".to_string(), J::from("BasicAttack"))];
         assert_eq!(check_values(&only_trigger).unwrap_err().kind, Kind::BadValue);
+    }
+
+    #[test]
+    fn feat_attack_chain_validates_tune_entries_and_track() {
+        assert_eq!(parse_tune("CurvePlayFrame=34"), Some(("CurvePlayFrame", 34.0)));
+        for bad in ["CurvePlayFrame", "=3", "Curve Frame=3", "CurvePlayFrame=x", "CurvePlayFrame=NaN", "CurvePlayFrame=-1", "CurvePlayFrame=301"] {
+            assert_eq!(parse_tune(bad), None, "{bad}");
+            let values: Vec<(String, J)> = vec![("tune".to_string(), J::Arr(vec![J::from(bad)]))];
+            assert_eq!(check_values(&values).unwrap_err().kind, Kind::BadValue, "{bad}");
+        }
+        let track: Vec<(String, J)> = vec![("track".to_string(), J::Bool(true))];
+        assert_eq!(check_values(&track).unwrap_err().kind, Kind::BadValue);
     }
 
     #[test]
