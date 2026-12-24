@@ -426,7 +426,7 @@ impl Work {
         match slot {
             Slot::In(k) => {
                 let g: usize = a.find_in(el, *k, name).ok_or(E::Format("fight editor: the input is gone"))?;
-                let x = a.input(*k, g).ok_or(E::Format("fight editor: the input is out of range"))?;
+                let x: crate::ainb::Input = a.input(*k, g).ok_or(E::Format("fight editor: the input is out of range"))?;
                 let same: Option<[u8; 4]> = if *k == 3 { None } else { bytes(*k, to) };
                 let fixed: bool = x.src == -1 && x.flags & 0x8000_0000 == 0;
                 if fixed && ((*k == 3 && matches!(to, J::Str(s) if a.in_str(el, name) == Some(s.as_str()))) || (*k != 3 && same.is_some_and(|b| x.val == b))) {

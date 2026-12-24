@@ -23,7 +23,7 @@ pub fn pack_of(item: Item, dungeon: &'static str) -> Option<Pack> {
     match item {
         Item::Small => Some(Pack { kind: Kind::Small, dungeon }),
         Item::Other(dungeon_grant::Kind::Boss) => Some(Pack { kind: Kind::Boss, dungeon }),
-        Item::Other(_) | Item::Soul(_) => None,
+        Item::Other(_) | Item::Soul(_) | Item::Silver(_) => None,
     }
 }
 
