@@ -162,8 +162,16 @@ fn read_out_or_romfs(rf: &mut Romfs, outs: &[Out], path: &str) -> Res<Vec<u8>> {
     rf.read(path)
 }
 
-fn upsert_out(outs: &mut Vec<Out>, o: Out) {
+fn read_out_or_romfs_opt(rf: &mut Romfs, outs: &[Out], path: &str) -> Res<Option<Vec<u8>>> {
+    if let Some(o) = outs.iter().rev().find(|x| x.path == path) {
+        return Ok(Some(o.z.clone()));
+    }
+    rf.read_opt(path)
+}
+
+fn upsert_out(outs: &mut Vec<Out>, mut o: Out) {
     if let Some(slot) = outs.iter_mut().find(|x| x.path == o.path) {
+        o.old = slot.old;
         *slot = o;
     } else {
         outs.push(o);
@@ -517,13 +525,11 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>) -> Res<usize> {
     for map in &maps {
         let ps: String = map_file(map, "Static");
         let pd: String = map_file(map, "Dynamic");
-        let zs_s: Vec<u8> = match read_out_or_romfs(rf, outs, &ps) {
-            Ok(b) => b,
-            Err(_) => continue,
+        let Some(zs_s) = read_out_or_romfs_opt(rf, outs, &ps)? else {
+            continue;
         };
-        let zs_d: Vec<u8> = match read_out_or_romfs(rf, outs, &pd) {
-            Ok(b) => b,
-            Err(_) => continue,
+        let Some(zs_d) = read_out_or_romfs_opt(rf, outs, &pd)? else {
+            continue;
         };
         let raw_s: Vec<u8> = rf.zs.decompress(&zs_s)?;
         let raw_d: Vec<u8> = rf.zs.decompress(&zs_d)?;
@@ -653,5 +659,14 @@ mod tests {
         assert!(bad.is_empty(), "audit failed: {bad:?}");
         let bytes: Vec<u8> = a.write().unwrap();
         assert!(!bytes.is_empty());
+    }
+
+    #[test]
+    fn bug_upsert_out_preserves_original_old_size_for_rst_growth() {
+        let mut outs: Vec<Out> = vec![Out { path: "Banc/Test/Test_Static.bcett.byml.zs".to_string(), old: 1000, new: 2500, z: vec![1] }];
+        upsert_out(&mut outs, Out { path: "Banc/Test/Test_Static.bcett.byml.zs".to_string(), old: 2500, new: 4200, z: vec![2] });
+        assert_eq!(outs.len(), 1);
+        assert_eq!(outs[0].old, 1000);
+        assert_eq!(outs[0].new, 4200);
     }
 }
