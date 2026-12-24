@@ -38,7 +38,7 @@
         "chance": 33,
         "steps": ["BasicAttack", "SpinAttack"],
         "gap": 6,
-        "recovery": 48,
+        "recovery": 42,
         "recover_as": "Wait"
       }
     },
@@ -51,8 +51,10 @@
         "variation": "DoubleSpin",
         "chance": 50,
         "steps": ["Discover", "SpinAttack", "Discover", "SpinAttack"],
-        "gap": 4,
-        "recovery": 54,
+        "gap": 2,
+        "lead_rate": 1.5,
+        "lead_frames": 24,
+        "recovery": 42,
         "recover_as": "Wait"
       }
     }
