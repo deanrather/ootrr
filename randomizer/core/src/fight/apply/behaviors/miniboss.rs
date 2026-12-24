@@ -10,7 +10,6 @@ use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::{kit, pack as pk, readback as rb};
 use crate::difficulty::hook::{self, flag};
 use crate::difficulty::hurt::{EXTERNAL, RATES};
-use crate::difficulty::lottery::{find as find_slot, Doc, Slot};
 use crate::error::{Error as E, Res};
 use crate::fight::apply::{find as find_entry, ref_str_opt, refd_opt, resolve_graph, resolve_ref, Fail, Names, State, AI_DIR, AI_INFO_REF, BB_TABLE, FIGHT, SEQ};
 use crate::fight::cards::{Tried, Type, Unit};
@@ -61,8 +60,7 @@ const HOOKSHOT_HASH: u32 = 3_010_012_571;
 const ARROW_HASH: u32 = 1_499_870_550;
 const HAMMER_HASH: u32 = 85_358_548;
 const INTERRUPT_BOOMERANG: u32 = 4_066_352_561;
-const BYML_F32: u8 = 0xD2;
-const BYML_U32: u8 = 0xD3;
+const HEADSHOT_CALC_SPHERE: u32 = 957_022_509;
 const CELL_LIST: &str = "CellList";
 const CELL_TYPE: &str = "game__life__ExternalDamageReactionTableCell";
 const ACTION_VERB: &str = "ActionVerb";
@@ -160,6 +158,36 @@ pub const DAMAGE_GUARD_TUNING_PARAMS: &[ParamDef] = &[
         tried: Tried::Yes,
         choices: &[],
         note: "Minimum DamageRates floor for Hookshot, Arrow, and Hammer (> 0 raises lower rates).",
+    },
+    ParamDef {
+        key: "stun_rate",
+        title: "Exact Stun Weapon Rate",
+        unit: Unit::Ratio,
+        ty: Type::F32,
+        default: ParamDefault::F32(0.0),
+        tried: Tried::Yes,
+        choices: &[],
+        note: "Exact DamageRates value for Hookshot and Arrow (> 0 overrides vanilla rate without changing Hammer).",
+    },
+    ParamDef {
+        key: "weak_bone",
+        title: "Weak Point Bone Name",
+        unit: Unit::Text,
+        ty: Type::Str,
+        default: ParamDefault::Str(""),
+        tried: Tried::Yes,
+        choices: &[],
+        note: "Enables IsHeadshotOnlyDamage and adds a HeadshotDamageParameters entry targeting this bone.",
+    },
+    ParamDef {
+        key: "weak_radius",
+        title: "Weak Point Bone Radius",
+        unit: Unit::M,
+        ty: Type::F32,
+        default: ParamDefault::F32(1.0),
+        tried: Tried::Yes,
+        choices: &[],
+        note: "Check and hit sphere radius around weak_bone when weak_bone is set.",
     },
     ParamDef {
         key: "remap_stun_reaction",
@@ -686,9 +714,18 @@ pub(super) fn apply_damage_guard_tuning(
     let damage_ext: String = param_str(def, values, "damage_ext", at)?;
     let guard_ext: String = param_str(def, values, "guard_ext", at)?;
     let min_stun_rate: f32 = param_f32(def, values, "min_stun_rate", at)?;
+    let stun_rate: f32 = param_f32(def, values, "stun_rate", at)?;
+    let weak_bone: String = param_str(def, values, "weak_bone", at)?;
+    let weak_radius: f32 = param_f32(def, values, "weak_radius", at)?;
     let remap_stun: bool = param_bool(def, values, "remap_stun_reaction", at)?;
     if !min_stun_rate.is_finite() || min_stun_rate < 0.0 {
         return Err(Refusal::new(Kind::BadValue, "damage_guard_tuning: min_stun_rate must be non-negative and finite".to_string()).at_change(at).at_card(def.id).into());
+    }
+    if !stun_rate.is_finite() || stun_rate < 0.0 {
+        return Err(Refusal::new(Kind::BadValue, "damage_guard_tuning: stun_rate must be non-negative and finite".to_string()).at_change(at).at_card(def.id).into());
+    }
+    if !weak_bone.is_empty() && (!weak_radius.is_finite() || weak_radius <= 0.0) {
+        return Err(Refusal::new(Kind::BadValue, "damage_guard_tuning: weak_radius must be positive and finite".to_string()).at_change(at).at_card(def.id).into());
     }
 
     let life_old: String = n
@@ -698,44 +735,73 @@ pub(super) fn apply_damage_guard_tuning(
     let life_new: String = st.ensure_byml(base_pack, &life_old, kit::life_file(&n.enemy))?;
     st.set_actor_ref("LifeRef", &life_new);
 
-    if !damage_ext.is_empty() || !guard_ext.is_empty() || min_stun_rate > 0.0 {
+    if !damage_ext.is_empty() || !guard_ext.is_empty() || min_stun_rate > 0.0 || stun_rate > 0.0 || !weak_bone.is_empty() {
         let dmg_old: String = refd_opt(base_pack, &life_old, "DamageParameters")
             .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} LifeParam has no DamageParameters", n.base)).at_change(at).at_card(def.id))?;
         let dmg_entry: &Entry = find_entry(base_pack, &dmg_old)?;
         let raw: &[u8] = &dmg_entry.data;
-        let d: Doc = Doc::open(raw)?;
-        let top: Vec<(String, Slot)> = d.map(d.root()?)?;
-        let mut out: Vec<u8> = raw.to_vec();
+        let mut dy: By = By::parse(raw)?;
 
         if !damage_ext.is_empty() {
-            let slot: Slot = find_slot(&top, DMG_EXT_KEY).ok_or(E::Format("damage_guard_tuning: DamageParameters lacks DamageCalculatorExtensionType"))?;
-            if slot.ty != BYML_U32 {
-                return Err(E::Format("damage_guard_tuning: DamageCalculatorExtensionType is not u32").into());
-            }
-            out.get_mut(slot.at..slot.at + 4)
-                .ok_or(E::Format("damage_guard_tuning: DamageCalculatorExtensionType offset out of bounds"))?
-                .copy_from_slice(&ext_hash(&damage_ext).to_le_bytes());
+            dy.root.set(DMG_EXT_KEY, Nd::U32(ext_hash(&damage_ext)));
         }
         if !guard_ext.is_empty() {
-            let slot: Slot = find_slot(&top, GRD_EXT_KEY).ok_or(E::Format("damage_guard_tuning: DamageParameters lacks GuardCalculatorExtensionType"))?;
-            if slot.ty != BYML_U32 {
-                return Err(E::Format("damage_guard_tuning: GuardCalculatorExtensionType is not u32").into());
-            }
-            out.get_mut(slot.at..slot.at + 4)
-                .ok_or(E::Format("damage_guard_tuning: GuardCalculatorExtensionType offset out of bounds"))?
-                .copy_from_slice(&ext_hash(&guard_ext).to_le_bytes());
+            dy.root.set(GRD_EXT_KEY, Nd::U32(ext_hash(&guard_ext)));
         }
-        if min_stun_rate > 0.0 {
-            let ext_dmg: Slot = find_slot(&top, EXTERNAL).ok_or(E::Format("damage_guard_tuning: DamageParameters lacks ExternalDamageParameters"))?;
-            let rates: Slot = find_slot(&d.map(ext_dmg)?, RATES).ok_or(E::Format("damage_guard_tuning: DamageParameters lacks DamageRates"))?;
-            for (h, s) in d.hash(rates)? {
-                if (h == HOOKSHOT_HASH || h == ARROW_HASH || h == HAMMER_HASH) && s.ty == BYML_F32 && f32::from_bits(s.val) < min_stun_rate {
-                    out.get_mut(s.at..s.at + 4)
-                        .ok_or(E::Format("damage_guard_tuning: DamageRates offset out of bounds"))?
-                        .copy_from_slice(&min_stun_rate.to_le_bytes());
+        if min_stun_rate > 0.0 || stun_rate > 0.0 || !weak_bone.is_empty() {
+            let ext: &mut Nd = dy
+                .root
+                .get_mut(EXTERNAL)
+                .ok_or(E::Format("damage_guard_tuning: DamageParameters lacks ExternalDamageParameters"))?;
+            if min_stun_rate > 0.0 || stun_rate > 0.0 {
+                let rates: &mut Nd = ext
+                    .get_mut(RATES)
+                    .ok_or(E::Format("damage_guard_tuning: DamageParameters lacks DamageRates"))?;
+                let Nd::Hash(pairs) = rates else {
+                    return Err(E::Format("damage_guard_tuning: DamageRates is not a hash map").into());
+                };
+                for (h, v) in pairs.iter_mut() {
+                    if min_stun_rate > 0.0 && (*h == HOOKSHOT_HASH || *h == ARROW_HASH || *h == HAMMER_HASH) {
+                        if let Nd::F32(cur) = v {
+                            if *cur < min_stun_rate {
+                                *cur = min_stun_rate;
+                            }
+                        }
+                    }
+                    if stun_rate > 0.0 && (*h == HOOKSHOT_HASH || *h == ARROW_HASH) {
+                        if let Nd::F32(cur) = v {
+                            *cur = stun_rate;
+                        }
+                    }
                 }
             }
+            if !weak_bone.is_empty() {
+                let zero_vec = || {
+                    Nd::Map(vec![
+                        ("X".to_string(), Nd::F32(0.0)),
+                        ("Y".to_string(), Nd::F32(0.0)),
+                        ("Z".to_string(), Nd::F32(0.0)),
+                    ])
+                };
+                let entry: Nd = Nd::Map(vec![
+                    ("CheckDirForAll".to_string(), Nd::Bool(false)),
+                    ("CheckDirForLightShock".to_string(), Nd::Bool(false)),
+                    ("CheckNonWeakPointHitDamage".to_string(), Nd::Bool(true)),
+                    ("HeadshotBoneForwardDir".to_string(), Nd::I32(0)),
+                    ("HeadshotBoneName".to_string(), Nd::Str(weak_bone)),
+                    ("HeadshotCalcType".to_string(), Nd::U32(HEADSHOT_CALC_SPHERE)),
+                    ("HeadshotCheckRadius".to_string(), Nd::F32(weak_radius)),
+                    ("HeadshotCheckRadiusOffset".to_string(), zero_vec()),
+                    ("HeadshotDamageRatio".to_string(), Nd::F32(1.0)),
+                    ("HeadshotHitRadius".to_string(), Nd::F32(weak_radius)),
+                    ("HeadshotHitRadiusOffset".to_string(), zero_vec()),
+                    ("HeadshotNoTutorialUI".to_string(), Nd::Bool(true)),
+                ]);
+                ext.set("IsHeadshotOnlyDamage", Nd::Bool(true));
+                ext.set("HeadshotDamageParameters", Nd::Arr(vec![entry]));
+            }
         }
+        let out: Vec<u8> = rb::byml(&dy, E::Format("damage_guard_tuning: DamageParameters does not read back"))?;
         let dmg_new: String = kit::damage_params_file(&n.enemy);
         st.add_peer(dmg_old, raw.len());
         st.add_own_raw(dmg_new.clone(), out);

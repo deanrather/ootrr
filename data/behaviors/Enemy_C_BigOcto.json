@@ -52,7 +52,10 @@
       "card": "damage_guard_tuning",
       "values": {
         "damage_ext": "None",
-        "min_stun_rate": 0.5,
+        "guard_ext": "None",
+        "stun_rate": 0.5,
+        "weak_bone": "WeakPoint_Ball",
+        "weak_radius": 1.0,
         "remap_stun_reaction": true
       }
     },

@@ -3573,7 +3573,7 @@ mod tests {
         assert_eq!(find("homing_missile_mimic").unwrap().params.len(), 12);
         assert_eq!(find("attach_shooter_projectile").unwrap().params.len(), 7);
         assert_eq!(find("wall_orbit_reversal").unwrap().params.len(), 4);
-        assert_eq!(find("damage_guard_tuning").unwrap().params.len(), 4);
+        assert_eq!(find("damage_guard_tuning").unwrap().params.len(), 7);
         assert!(find("no_such_card").is_none());
     }
 
