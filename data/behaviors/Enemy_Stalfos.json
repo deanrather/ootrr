@@ -56,7 +56,7 @@
       "values": {
         "command": "JumpAttack:Chance",
         "variation": "Coil",
-        "chance": 40,
+        "chance": 45,
         "at": 12,
         "hold": 42,
         "hold_long": 0,
@@ -74,7 +74,7 @@
         "chance": 35,
         "steps": ["SideStep:Right", "BasicAttack:Chance"],
         "gap": 0,
-        "recovery": 42,
+        "recovery": 36,
         "recover_as": "Wait"
       }
     },
@@ -87,7 +87,7 @@
         "variation": "LeapFollow",
         "chance": 55,
         "steps": ["BasicAttack:Chance", "JumpAttack:Chance"],
-        "gap": 6,
+        "gap": 4,
         "recovery": 48,
         "recover_as": "Wait"
       }
