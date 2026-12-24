@@ -3804,7 +3804,7 @@ mod tests {
         assert_eq!(sy.root.get("BackRightBoneName").and_then(Nd::as_str), Some("Leg_G_2"));
         assert_eq!(sy.root.get("MaxPitchDegree"), Some(&Nd::F32(30.0)));
         assert_eq!(sy.root.get("MaxRollDegree"), Some(&Nd::F32(30.0)));
-        assert_eq!(sy.root.get("LerpRatioUntilFit"), Some(&Nd::F32(0.15)));
+        assert_eq!(sy.root.get("LerpRatioUntilFit"), Some(&Nd::F32(0.22)));
         assert_eq!(sy.root.get("RayCastLength"), Some(&Nd::F32(2.5)));
         assert_eq!(sy.root.get("RayCastStartPosYOffset"), Some(&Nd::F32(1.0)));
         let perc: &Entry = es.iter().find(|e| e.name.contains("PerceptionReceiverParam/Enemy_LikeLike_Ootrr")).unwrap();

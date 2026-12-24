@@ -10,7 +10,7 @@
       "values": {
         "max_pitch_deg": 30.0,
         "max_roll_deg": 30.0,
-        "lerp_ratio": 0.15,
+        "lerp_ratio": 0.22,
         "ray_len": 2.5,
         "ray_y_offset": 1.0,
         "bone_name": "Root",
