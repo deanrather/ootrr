@@ -134,6 +134,19 @@ impl<'a> Files<'a> {
             .or_else(|| self.gpt_extra.iter().find(|x| x.0 == key).map(|x| x.1))
     }
 
+    pub(super) fn entries(&self) -> Vec<(&str, &'a [u8])> {
+        let mut out: Vec<(&str, &'a [u8])> = Vec::new();
+        for (k, v) in &self.fixed {
+            if let Some(raw) = v {
+                out.push((*k, *raw));
+            }
+        }
+        for (k, raw) in &self.gpt_extra {
+            out.push((k.as_str(), *raw));
+        }
+        out
+    }
+
     fn has(&self, key: &str) -> bool {
         self.raw(key).is_some()
     }
@@ -780,10 +793,11 @@ fn type_name(t: Type) -> &'static str {
         Type::Bool => "bool",
         Type::F32 => "f32",
         Type::Str => "str",
+        Type::StrList => "str_list",
     }
 }
 
-fn applied_behaviors(r: &Recipe) -> Vec<J> {
+fn applied_behaviors(r: &Recipe, es: &[Entry]) -> Vec<J> {
     let mut out: Vec<J> = Vec::new();
     for c in &r.changes {
         let Change::Behavior { id, card, values } = c else {
@@ -794,15 +808,20 @@ fn applied_behaviors(r: &Recipe) -> Vec<J> {
             let mut params: Vec<J> = Vec::new();
             for p in def.params {
                 let cur: Option<&J> = values.iter().rev().find(|(k, _)| k == p.key).map(|(_, v)| v);
-                let default: J = p.default.to_json();
-                let active: J = cur.cloned().unwrap_or_else(|| default.clone());
-                val_map.push((p.key.to_string(), active.clone()));
                 let tried: &str = match p.tried {
                     Tried::No => "no",
                     Tried::Yes => "yes",
                     Tried::NoEffect => "no effect",
                 };
-                let choices: Vec<J> = p.choices.iter().map(|c| c.to_json()).collect();
+                let chain: bool = card == "attack_chain" && p.key == "move";
+                let choices: Vec<J> = if chain {
+                    behaviors::chains::available(es, r, Some(id))
+                } else {
+                    p.choices.iter().map(|c| c.to_json()).collect()
+                };
+                let default: J = choices.first().filter(|_| chain).cloned().unwrap_or_else(|| p.default.to_json());
+                let active: J = cur.cloned().unwrap_or_else(|| default.clone());
+                val_map.push((p.key.to_string(), active.clone()));
                 let note: J = if p.note.is_empty() { J::Null } else { J::from(p.note) };
                 params.push(
                     J::obj()
@@ -865,7 +884,7 @@ fn arrow_obj(id: &str, from: &str, to: &str, title: Option<&str>, says: Option<&
         .with("read_only", rows(ro))
 }
 
-pub(super) fn json(fs: &Files, r: &Recipe, graphs: &[GraphEntry]) -> J {
+pub(super) fn json(fs: &Files, r: &Recipe, graphs: &[GraphEntry], es: &[Entry]) -> J {
     let top: J = J::obj().with("id", J::from("overview")).with("title", J::from("Overview"));
     let wait_open: Option<&str> = find_wait_level(graphs);
     let fight_open: Option<&str> = find_fight_level(graphs);
@@ -959,7 +978,7 @@ pub(super) fn json(fs: &Files, r: &Recipe, graphs: &[GraphEntry]) -> J {
     top.with("error", J::Null)
         .with("states", J::Arr(states))
         .with("arrows", J::Arr(arrows))
-        .with("behaviors", J::Arr(applied_behaviors(r)))
+        .with("behaviors", J::Arr(applied_behaviors(r, es)))
 }
 
 #[cfg(test)]
@@ -1021,7 +1040,7 @@ mod tests {
             }"#,
         )
         .unwrap();
-        let ov: J = json(&fs, &r, &[]);
+        let ov: J = json(&fs, &r, &[], &[]);
         let states: &[J] = ov.get("states").and_then(J::as_arr).unwrap();
         let spawn: &J = states.iter().find(|s| s.get("id").and_then(J::as_str) == Some("appears")).unwrap();
         let vals: &[J] = spawn.get("values").and_then(J::as_arr).unwrap();
@@ -1098,7 +1117,7 @@ mod tests {
             }"#,
         )
         .unwrap();
-        let ov: J = json(&fs, &r, &[]);
+        let ov: J = json(&fs, &r, &[], &es);
         let states: &[J] = ov.get("states").and_then(J::as_arr).unwrap();
         let spawn: &J = states.iter().find(|s| s.get("id").and_then(J::as_str) == Some("appears")).unwrap();
         let vals: &[J] = spawn.get("values").and_then(J::as_arr).unwrap();

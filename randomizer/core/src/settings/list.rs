@@ -8,7 +8,8 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
 /// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
 /// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 18] = [
+pub const RETIRED: [(u16, &str); 19] = [
+    (crate::difficulty::GOHMA_LASER_NUM, crate::difficulty::GOHMA_LASER),
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
@@ -322,13 +323,23 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::RANDOM_SIZES_NUM, d::RANDOM_SIZES, "difficulty", "Random Enemy Sizes", false)
             .tip("Enemies appear in five sizes from tiny to giant. Smaller enemies are faster and bigger ones are tougher. Untested in game."),
         Setting::choice(d::INVISIBLE_NUM, d::INVISIBLE, "difficulty", "Invisible Enemies", "default")
-            .opt("default", "Default", "Some enemies can only be seen through the Lens of Truth.")
-            .opt(d::invisible::NONE, "None", "Every enemy can be seen without the Lens.")
-            .tip("Default: some enemies can only be seen through the Lens of Truth, as in the game. None: every enemy can be seen without the Lens. Untested in game."),
+            .opt(d::invisible::NONE, "None", "Every enemy can be seen without the Lens of Truth.")
+            .wire_code(1)
+            .opt("default", "Vanilla", "Some enemies need the Lens of Truth to be seen.")
+            .wire_code(0)
+            .opt(d::invisible::RARELY, "After Lens + Magic: Rarely", "In areas locked behind logic until you can reach both the Lens of Truth and magic, about 10% of eligible ordinary enemies need the Lens of Truth to be seen.")
+            .wire_code(2)
+            .opt(d::invisible::UNCOMMONLY, "After Lens + Magic: Uncommonly", "In areas locked behind logic until you can reach both the Lens of Truth and magic, about 20% of eligible ordinary enemies need the Lens of Truth to be seen.")
+            .wire_code(3)
+            .opt(d::invisible::COMMONLY, "After Lens + Magic: Commonly", "In areas locked behind logic until you can reach both the Lens of Truth and magic, about 30% of eligible ordinary enemies need the Lens of Truth to be seen.")
+            .wire_code(4)
+            .tip("None: every enemy can be seen without the Lens of Truth. Vanilla: only the game's own lens enemies need the Lens. After Lens + Magic (Rarely 10% / Uncommonly 20% / Commonly 30%): in areas not reachable until you can obtain both the Lens of Truth and magic, that share of eligible ordinary enemies can only be seen through the Lens. Untested in game."),
         Setting::toggle(d::FAIRY_HELPS_NUM, d::FAIRY_HELPS, "difficulty", "Fairies Heal Enemies", false)
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
             .tip("For testing. Every boss has 1 health, so one hit wins the fight."),
+        Setting::toggle(d::enhance_enemies::NUM, d::enhance_enemies::SETTING, "difficulty", d::enhance_enemies::TITLE, false)
+            .tip(d::enhance_enemies::TIP),
     ]
 }
 
@@ -351,8 +362,8 @@ pub fn build() -> Schema {
             .tag(Tag::Core)
             .tip("Which Link you control at the start.")
             .opt("child", "Child", "Start as a child in Kokiri Forest.")
-            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game.")
-            .opt("random", "Random", "The seed picks child or adult. On an adult start, Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game."),
+            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. Closed - Classic needs the Stones when Dungeon Rewards are shuffled, and the Song of Time unless you turn that off. Otherwise the closed choices need only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game.")
+            .opt("random", "Random", "The seed picks child or adult. On an adult start, Closed - Classic needs the Stones when Dungeon Rewards are shuffled, and the Song of Time unless you turn that off. Otherwise the closed choices need only the Song of Time. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game."),
     );
     s.push(
         Setting::choice(3, "open_forest", "world", "Kokiri Forest", "closed")
@@ -677,7 +688,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(90, crate::slice::silver::SETTING, "shuffle", "Silver rupees", false)
-            .tip("The silver rupees of five rooms become items: the Forest and Light Trials in Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items that are found in chests anywhere, and the room opens when you have found all five. The spots where the silver rupees hung hold other rupees. Needs Chests shuffled, because the Silver Rupee items are only found in chests. Needs Return with Navi, because the Well basement door stays shut from inside until the fifth item. Experimental.")
+            .tip("The silver rupees of five rooms become items: the Forest and Light Trials in Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items that can be at any shuffled check, and the room opens when you have found all five. The spots where the silver rupees hung hold other rupees. Needs Chests shuffled, because those rupees come from chests. Needs Return with Navi, because the Well basement door stays shut from inside until the fifth item. Experimental.")
             .when_not("shuffle_chests", "off")
             .when_not(crate::qol::NAVI, "off"),
     );
@@ -692,7 +703,7 @@ pub fn build() -> Schema {
     s.push(
         Setting::choice(crate::enemy_souls::MODE_NUM, crate::enemy_souls::MODE_SETTING, "shuffle", "Enemy Soul Grouping", crate::enemy_souls::MODE_ENEMIES)
             .tip(crate::enemy_souls::MODE_TIP)
-            .opt(crate::enemy_souls::MODE_ENEMIES, "By Enemy (39)", "One soul for each of the 39 enemy groups.")
+            .opt(crate::enemy_souls::MODE_ENEMIES, "By Enemy (43)", "One soul for each of the 43 enemy groups.")
             .opt(crate::enemy_souls::MODE_REGIONAL, "By Region (32)", "One soul for all enemies in each dungeon or overworld area.")
             .dep(crate::enemy_souls::SETTING, super::model::Cond::Is(Value::Bool(true))),
     );
@@ -1100,5 +1111,33 @@ mod tests {
         assert!(t.contains("10x"), "{t}");
         assert!(t.contains("Untested in game."), "{t}");
         assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+    }
+
+    #[test]
+    fn enemy_enhancements_toggle_reads_and_defaults_off() {
+        use crate::difficulty as d;
+        use crate::settings::Settings as S;
+
+        let sc: Schema = build();
+        assert!(sc.settings.iter().all(|s| !matches!(s.id.as_str(), "enemy_feints" | "gohma_laser_poc")));
+        assert_eq!(retired_num(790), Some("gohma_laser_poc"));
+        let s: &Setting = sc.settings.iter().find(|s| s.id == d::enhance_enemies::SETTING).unwrap();
+        assert_eq!(s.num, 166);
+        assert_eq!(s.label, "Enhanced Enemies");
+        assert_eq!(s.tip, d::enhance_enemies::TIP);
+        assert_eq!(s.default, Value::Bool(false));
+        assert!(s.choices.is_empty());
+        let mut bad: Vec<String> = Vec::new();
+        let o: d::Opts = d::read(&S::default(), &mut bad);
+        assert!(bad.is_empty() && !o.enhance_enemies.enabled && !o.any());
+        let mut on: S = S::default();
+        on.set(d::enhance_enemies::SETTING, Value::Bool(true)).unwrap();
+        let back: S = S::decode(&on.encode().unwrap()).unwrap().settings;
+        let o: d::Opts = d::read(&back, &mut bad);
+        assert!(bad.is_empty() && o.enhance_enemies.enabled && o.any() && !o.packs());
+        assert_eq!(o.notes(), ["Enhanced Enemies: On"]);
+        let mut off: S = S::default();
+        off.set(d::enhance_enemies::SETTING, Value::Bool(false)).unwrap();
+        assert_eq!(off.encode().unwrap(), S::default().encode().unwrap());
     }
 }

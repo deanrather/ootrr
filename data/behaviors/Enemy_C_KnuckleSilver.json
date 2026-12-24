@@ -14,6 +14,15 @@
         "bone_name": "Spine_2",
         "init_val": false
       }
+    },
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
     }
   ]
 }

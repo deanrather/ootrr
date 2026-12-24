@@ -2,7 +2,7 @@ use crate::bfevfl::{Bf, Flow, Kind, Val};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
-use crate::fight::recipe::{parse, Recipe};
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::romfs::Romfs as Rf;
@@ -58,12 +58,10 @@ pub fn placed(rf: &mut Rf, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[CLASS])
 }
 
-pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+pub fn stage_with(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("wallmaster recipe: {e}")))?;
-    let (mut m, notes): (Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
-    if !notes.is_empty() {
-        return Err(E::Msg(format!("wallmaster recipe: unexpected notes: {notes:?}")));
-    }
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let (mut m, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(rf, have, rst, &r, layers).map_err(|f| E::Msg(f.to_string()))?;
     let rf_z: Vec<u8> = match have(RETURN_FLOW) {
         Some(z) => z,
         None => rf.read(RETURN_FLOW)?,
@@ -78,14 +76,18 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> 
     Ok(m)
 }
 
-pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    stage_with(rf, have, rst, &Layers::default())
+}
+
+pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
     if classes.is_empty() {
-        return Ok(0);
+        return Ok((0, Vec::new()));
     }
     if !classes.iter().all(|&c| c == CLASS) {
         return Err(E::Msg(format!("wallmaster fix: unknown class in {classes:?}")));
     }
-    pk::write_staged(rf, pack, rst, "custom enemy: no size table", stage)
+    pk::write_staged_records(rf, pack, rst, "custom enemy: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]

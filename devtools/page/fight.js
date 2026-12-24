@@ -1,5 +1,5 @@
 "use strict";
-const FT = { enemy: "Enemy_C_MoblinClub", enemies: [], bases: [], enemyQuery: "", creating: null, view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, addingBehavior: false, help: false, clip: null, mouse: null, sel: new Set(), anim: null, animTimer: null, animGone: false, aiGone: false, liveSig: "", dragging: false, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
+const FT = { enemy: "Enemy_C_MoblinClub", enemies: [], bases: [], enemyQuery: "", pickerOpen: false, enemyFilter: "all", showNonCombat: false, nearbyEnemies: [], creating: null, view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, addingBehavior: false, help: false, clip: null, mouse: null, sel: new Set(), anim: null, animTimer: null, animGone: false, aiGone: false, liveSig: "", dragging: false, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
 const FT_TRY_LINE = { done: "ft-ok", starting: "", changing: "", open: "", restart: "ft-note", failed: "ft-bad", other: "ft-note" };
 const FT_TRY_OFF = ["starting", "changing", "off", "other"];
 const FT_SVG = "http://www.w3.org/2000/svg";
@@ -20,6 +20,7 @@ function ftNum(v) {
   if (typeof v === "boolean") return v ? "yes" : "no";
   if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100);
   if (v === null || v === undefined) return "";
+  if (Array.isArray(v)) return v.join(", ");
   return String(v);
 }
 
@@ -328,6 +329,11 @@ function ftKeys(e) {
     ftCloseCreateModal();
     return;
   }
+  if (e.key === "Escape" && FT.pickerOpen) {
+    FT.pickerOpen = false;
+    ftDrawBar();
+    return;
+  }
   const typing = ftTyping(e.target) || ftTyping(document.activeElement);
   if (e.key === "Escape" && !typing) {
     if (FT.help) { FT.help = false; ftRender(); } else if (FT.addingBehavior) { FT.addingBehavior = false; ftRender(); } else if (FT.adding) { FT.adding = null; ftRender(); } else if (FT.card) ftGo(FT.level, "", true);
@@ -520,26 +526,163 @@ function ftButton(text, title, off, fn) {
   return b;
 }
 
-function ftFilteredEnemies() {
-  const q = String(FT.enemyQuery || "").trim().toLowerCase();
-  const list = !q ? FT.enemies : FT.enemies.filter(x =>
-    String(x.name || "").toLowerCase().includes(q) ||
-    String(x.enemy || "").toLowerCase().includes(q) ||
-    String(x.base || "").toLowerCase().includes(q)
-  );
-  if (list.some(x => x.enemy === FT.enemy)) return list;
-  const cur = FT.enemies.find(x => x.enemy === FT.enemy);
-  return cur ? [cur].concat(list) : list;
+function ftIsNonCombat(x) {
+  if (!x) return false;
+  if (typeof x.non_combat === "boolean") return x.non_combat;
+  const id = String(x.enemy || "");
+  return !id.startsWith("Enemy_C_") && (id.includes("_Dictionary") || id.endsWith("_Haribote") || id.endsWith("_Dummy") || id.endsWith("_EffectLocater") || id.endsWith("_ClimaxOnly") || id.endsWith("_Leaf"));
 }
 
-function ftFillEnemySelect(sel) {
-  sel.replaceChildren();
-  for (const x of ftFilteredEnemies()) {
-    const o = ftEl("option", "", x.name || x.enemy);
-    o.value = x.enemy;
-    sel.append(o);
+function ftFilteredEnemies() {
+  const q = String(FT.enemyQuery || "").trim().toLowerCase();
+  const words = q ? q.split(/\s+/).filter(Boolean) : [];
+  const f = FT.enemyFilter || "all";
+  return FT.enemies.filter(x => {
+    if (!FT.showNonCombat && ftIsNonCombat(x)) return false;
+    const inPlace = !!(x.in_place || (x.enemy && x.enemy === x.base));
+    if (f === "edited" && !x.has_recipe) return false;
+    if (f === "vanilla" && !inPlace) return false;
+    if (f === "custom" && inPlace) return false;
+    if (f === "bosses" && x.kind_type !== "boss" && x.kind_type !== "miniboss") return false;
+    if (!words.length) return true;
+    const hay = [x.name, x.family, x.enemy, x.base, x.kind_type].filter(Boolean).join(" ").toLowerCase();
+    return words.every(w => hay.includes(w));
+  });
+}
+
+function ftVariantLabel(x, fam) {
+  const inPlace = !!(x.in_place || (x.enemy && x.enemy === x.base));
+  const rawName = String(x.name || x.enemy || "");
+  if (!inPlace) {
+    const shortId = String(x.enemy || "").replace(/^Enemy_C_/, "");
+    return "Custom: " + (shortId || rawName);
   }
-  sel.value = FT.enemy;
+  const f = String(fam || "").trim();
+  if (f && rawName.toLowerCase() === f.toLowerCase()) return "Base";
+  if (f && rawName.toLowerCase().startsWith(f.toLowerCase())) {
+    const rest = rawName.slice(f.length).replace(/^[\s\-:(]+/, "").replace(/\)$/, "").trim();
+    if (rest) return rest;
+  }
+  return rawName;
+}
+
+function ftGroupedEnemies(list) {
+  const map = new Map();
+  for (const x of list) {
+    const fam = String(x.family || x.name || x.enemy || "");
+    const key = fam.toLowerCase();
+    if (!map.has(key)) map.set(key, { family: fam, items: [] });
+    map.get(key).items.push(x);
+  }
+  const groups = Array.from(map.values());
+  groups.sort((a, b) => a.family.localeCompare(b.family));
+  for (const g of groups) {
+    g.items.sort((a, b) => {
+      const ai = (a.in_place || a.enemy === a.base) ? 0 : 1;
+      const bi = (b.in_place || b.enemy === b.base) ? 0 : 1;
+      if (ai !== bi) return ai - bi;
+      return String(a.name || a.enemy).localeCompare(String(b.name || b.enemy)) || String(a.enemy).localeCompare(String(b.enemy));
+    });
+  }
+  return groups;
+}
+
+function ftSelectEnemy(enemyId) {
+  FT.pickerOpen = false;
+  if (!enemyId || enemyId === FT.enemy) {
+    ftDrawBar();
+    return;
+  }
+  FT.enemy = enemyId;
+  FT.level = "";
+  FT.card = "";
+  FT.msg = null;
+  FT.tell = "";
+  FT.addingBehavior = false;
+  FT.loaded = false;
+  ftSync(true);
+  ftLoad();
+}
+
+function ftExtractNearbyEnemies(actors) {
+  if (!Array.isArray(actors) || !FT.enemies.length) return [];
+  const byId = new Map(FT.enemies.map(e => [e.enemy, e]));
+  const seen = new Set();
+  const out = [];
+  for (const a of actors) {
+    if (!a) continue;
+    const id = [a.name, a.file, a.type].find(v => typeof v === "string" && byId.has(v));
+    if (!id || seen.has(id)) continue;
+    const entry = byId.get(id);
+    if (ftIsNonCombat(entry)) continue;
+    seen.add(id);
+    out.push(entry);
+  }
+  return out;
+}
+
+async function ftJumpToLiveEnemy() {
+  if (FT.nearbyEnemies.length) {
+    const target = FT.nearbyEnemies.find(e => e.enemy !== FT.enemy) || FT.nearbyEnemies[0];
+    ftSelectEnemy(target.enemy);
+    return;
+  }
+  const r = await ftLiveCall("/api/recolor/game", { op: "nearby" }, false);
+  if (r && r.ok) {
+    const j = await r.json();
+    FT.nearbyEnemies = ftExtractNearbyEnemies(j && j.actors);
+    if (FT.nearbyEnemies.length) {
+      const target = FT.nearbyEnemies.find(e => e.enemy !== FT.enemy) || FT.nearbyEnemies[0];
+      ftSelectEnemy(target.enemy);
+      return;
+    }
+  }
+  FT.msg = { ok: false, text: "No live enemy found near Link in the running game." };
+  ftDrawNotes();
+}
+
+function ftFillPickerList(listEl) {
+  listEl.replaceChildren();
+  const groups = ftGroupedEnemies(ftFilteredEnemies());
+  if (!groups.length) {
+    const empty = ftEl("div", "ft-picker-row ft-picker-meta", FT.enemies.length ? "No enemies match this filter." : "Loading enemies…");
+    listEl.append(empty);
+    return;
+  }
+  for (const g of groups) {
+    if (g.items.length === 1) {
+      const x = g.items[0];
+      const inPlace = !!(x.in_place || (x.enemy && x.enemy === x.base));
+      const row = ftEl("div", "ft-picker-row ft-single" + (x.enemy === FT.enemy ? " on" : ""));
+      row.title = x.enemy;
+      row.dataset.enemy = x.enemy;
+      row.append(
+        ftEl("span", "", x.name || x.enemy),
+        ftEl("span", "ft-picker-meta", (inPlace ? "Vanilla" : "Custom") + (x.has_recipe ? " *" : ""))
+      );
+      row.addEventListener("click", () => ftSelectEnemy(x.enemy));
+      listEl.append(row);
+      continue;
+    }
+    const row = ftEl("div", "ft-picker-row");
+    const head = ftEl("div", "ft-picker-head");
+    head.append(
+      ftEl("span", "", g.family),
+      ftEl("span", "ft-picker-meta", g.items.length + " variants")
+    );
+    const vars = ftEl("div", "ft-picker-vars");
+    for (const x of g.items) {
+      const lbl = ftVariantLabel(x, g.family) + (x.has_recipe ? " *" : "");
+      const btn = ftEl("button", "ft-var-btn" + (x.enemy === FT.enemy ? " on" : "") + (x.has_recipe ? " ft-edited" : ""), lbl);
+      btn.type = "button";
+      btn.title = (x.name || x.enemy) + " (" + x.enemy + ")";
+      btn.dataset.enemy = x.enemy;
+      btn.addEventListener("click", () => ftSelectEnemy(x.enemy));
+      vars.append(btn);
+    }
+    row.append(head, vars);
+    listEl.append(row);
+  }
 }
 
 function ftHumanTitle(t) {
@@ -576,6 +719,7 @@ function ftEnemySubtitle() {
   const parts = [];
   if (FT.enemy && FT.enemy !== ftEnemyDisplayName()) parts.push(FT.enemy);
   if (rec && rec.base && rec.base !== FT.enemy) parts.push("base: " + rec.base);
+  else if ((rec && rec.base === FT.enemy) || (FT.recipe && FT.recipe.enemy === FT.recipe.base)) parts.push("in-place vanilla");
   return parts.join(" · ");
 }
 
@@ -742,37 +886,107 @@ function ftDrawBar() {
   const ui = FT.ui, lv = ftLevel(), ov = ftOverview(), all = FT.view && FT.view.overview;
   ui.bar.replaceChildren();
   if (FT.enemies.length > 1) {
-    const q = ftEl("input", "ft-search");
-    q.type = "search";
-    q.placeholder = "Filter enemies (" + FT.enemies.length + ")…";
-    q.title = "Filter custom enemies by name or ID";
-    q.value = FT.enemyQuery;
-    const sel = ftEl("select", "ft-who");
-    sel.title = "Choose enemy";
-    ftFillEnemySelect(sel);
-    q.addEventListener("input", () => {
-      FT.enemyQuery = q.value;
-      ftFillEnemySelect(sel);
+    const wrap = ftEl("div", "ft-picker-wrap");
+    const cur = FT.enemies.find(x => x.enemy === FT.enemy);
+    const curInPlace = !!(cur && (cur.in_place || cur.enemy === cur.base));
+    const btn = ftEl("button", "ft-who-btn");
+    btn.type = "button";
+    btn.title = cur ? cur.enemy : FT.enemy;
+    btn.disabled = !!(FT.busy || FT.want);
+    btn.append(
+      ftEl("span", "", (cur && cur.name) || ftEnemyDisplayName()),
+      ftEl("span", "ft-who-tag", curInPlace ? "Vanilla" : "Custom"),
+      ftEl("span", "", "▾")
+    );
+    btn.addEventListener("click", ev => {
+      ev.stopPropagation();
+      FT.pickerOpen = !FT.pickerOpen;
+      ftDrawBar();
     });
-    sel.addEventListener("change", () => {
-      if (sel.value === FT.enemy) return;
-      FT.enemy = sel.value;
-      FT.level = "";
-      FT.card = "";
-      FT.msg = null;
-      FT.tell = "";
-      FT.addingBehavior = false;
-      FT.loaded = false;
-      ftSync(true);
-      ftLoad();
-    });
-    ui.bar.append(q, sel);
+    wrap.append(btn);
+    if (FT.pickerOpen) {
+      const pop = ftEl("div", "ft-picker");
+      pop.addEventListener("click", ev => ev.stopPropagation());
+      const q = ftEl("input", "ft-search");
+      q.type = "search";
+      q.placeholder = "Search enemies by name, family, or ID…";
+      q.value = FT.enemyQuery;
+      const listEl = ftEl("div", "ft-picker-list");
+      q.addEventListener("input", () => {
+        FT.enemyQuery = q.value;
+        ftFillPickerList(listEl);
+      });
+      const tabs = ftEl("div", "ft-picker-tabs");
+      for (const [key, label] of [["all", "All"], ["edited", "Edited"], ["vanilla", "Vanilla"], ["custom", "Custom"], ["bosses", "Bosses"]]) {
+        const t = ftEl("button", "ft-picker-tab" + ((FT.enemyFilter || "all") === key ? " on" : ""), label);
+        t.type = "button";
+        t.dataset.filter = key;
+        t.addEventListener("click", () => {
+          FT.enemyFilter = key;
+          for (const ch of tabs.children) if (ch.className && ch.className.includes("ft-picker-tab")) ch.className = "ft-picker-tab" + (ch.dataset.filter === key ? " on" : "");
+          ftFillPickerList(listEl);
+        });
+        tabs.append(t);
+      }
+      const chkLbl = ftEl("label", "ft-picker-chk");
+      const chk = ftEl("input", "");
+      chk.type = "checkbox";
+      chk.checked = !!FT.showNonCombat;
+      chk.addEventListener("change", () => {
+        FT.showNonCombat = !!chk.checked;
+        ftFillPickerList(listEl);
+      });
+      chkLbl.append(chk, ftEl("span", "", "Non-combat"));
+      tabs.append(chkLbl);
+      pop.append(q, tabs);
+      if (FT.nearbyEnemies.length) {
+        const liveRow = ftEl("div", "ft-picker-live");
+        liveRow.append(ftEl("span", "ft-picker-live-lbl", "Live in game:"));
+        for (const ne of FT.nearbyEnemies) {
+          const nb = ftEl("button", "ft-var-btn" + (ne.enemy === FT.enemy ? " on" : ""), ne.name || ne.enemy);
+          nb.type = "button";
+          nb.title = ne.enemy;
+          nb.dataset.enemy = ne.enemy;
+          nb.addEventListener("click", () => ftSelectEnemy(ne.enemy));
+          liveRow.append(nb);
+        }
+        pop.append(liveRow);
+      }
+      ftFillPickerList(listEl);
+      pop.append(listEl);
+      wrap.append(pop);
+    }
+    ui.bar.append(wrap);
+    const otherLive = FT.nearbyEnemies.find(e => e.enemy !== FT.enemy);
+    if (otherLive) {
+      const jb = ftButton("↗ Live: " + (otherLive.name || otherLive.enemy), "Jump to the active enemy in the running game (" + otherLive.enemy + ")", !!(FT.busy || FT.want), () => ftSelectEnemy(otherLive.enemy));
+      jb.className = "ft-live-jump";
+      ui.bar.append(jb);
+    } else if (FT.nearbyEnemies.some(e => e.enemy === FT.enemy)) {
+      const hereLive = ftEl("span", "ft-live-here", "● Live");
+      hereLive.title = "Editing the active enemy near Link";
+      ui.bar.append(hereLive);
+    } else if (!FT.animGone) {
+      const fb = ftButton("↗ Active", "Jump to the active enemy near Link in the running game", !!(FT.busy || FT.want), ftJumpToLiveEnemy);
+      fb.className = "ft-live-find";
+      ui.bar.append(fb);
+    }
   } else {
     ui.bar.append(ftEl("b", "ft-who", ftEnemyDisplayName()));
   }
   const addNew = ftButton("+ New", "Create a new custom enemy from a vanilla base", false, ftOpenCreateModal);
   addNew.className = "ft-new-btn";
   ui.bar.append(addNew);
+  if (FT.recipe) {
+    const mode = ftEl("select", "ft-mode");
+    mode.setAttribute("aria-label", "Behavior mode");
+    mode.title = "Preview and edit behavior cards. This does not change the seed setting.";
+    for (const label of ["Normal", "Enhanced"]) mode.append(ftEl("option", "", label));
+    mode.value = FT.paused ? "Enhanced" : "Normal";
+    mode.disabled = !!(FT.want || FT.busy);
+    mode.addEventListener("change", () => ftPreview(mode.value === "Enhanced" ? [] : undefined));
+    ui.bar.append(mode);
+  }
   const crumb = ftEl("nav", "ft-crumb"), here = ov ? "overview" : lv && lv.id;
   const allSteps = (all ? [{ id: "overview", title: all.title || "Overview" }] : []).concat(ftLevels());
   const coreIds = new Set(["overview", "fight", "swing", "basic_attack", "brain", "utility", "action_root"]);
@@ -997,7 +1211,9 @@ function ftDurInfo(c) {
     if (a !== null && b !== null && b >= a) return { text: ((b - a) / 60).toFixed(1) + "s", tip: "Frames " + a + "–" + b + " (" + (b - a) + " frames @ 60 fps)" };
   }
   if (c.title === "Swing the club") return { text: "1.3s", tip: "75 frames @ 60 fps" };
-  if (c.title === "Stand still" || c.title === "Look around") {
+  const verb = ftCardVerb(c);
+  const isLoopVerb = verb === 40 || verb === 73 || (verb === null && (c.title === "Stand still" || c.title === "Look around"));
+  if (isLoopVerb) {
     const rp = fs.find(f => f.key === "ResultPolicy");
     if (rp && rp.value === 0) return null;
     return { text: "∞", tip: "Loops until interrupted (set Duration > 0 to limit)" };
@@ -1287,7 +1503,7 @@ function ftNode(n) {
   return [n.class, n.guid].filter(Boolean).join(" ");
 }
 
-function ftInput(v, choices, done) {
+function ftInput(v, choices, done, type) {
   let el;
   if (choices && choices.length) {
     el = ftEl("select", "ft-input");
@@ -1297,6 +1513,18 @@ function ftInput(v, choices, done) {
     return el;
   }
   el = ftEl("input", "ft-input");
+  if (type === "str_list" || Array.isArray(v)) {
+    el.type = "text";
+    el.className = "ft-input ft-input-list";
+    el.placeholder = "BasicAttack, LargeAttack";
+    el.value = Array.isArray(v) ? v.join(", ") : String(v || "");
+    el.addEventListener("keydown", e => { if (e.key === "Enter" && el.blur) el.blur(); });
+    el.addEventListener("change", () => {
+      const items = String(el.value).split(",").map(s => s.trim()).filter(Boolean);
+      done(items);
+    });
+    return el;
+  }
   if (typeof v === "boolean") {
     el.type = "checkbox";
     el.checked = v;
@@ -1323,7 +1551,7 @@ function ftStore(v, scale) {
 
 function ftField(f) {
   const s = ftEl("div", "ft-field");
-  const edit = !f.read_only && !f.fixed && f.set && FT.recipe;
+  const edit = !FT.paused && !f.read_only && !f.fixed && f.set && FT.recipe;
   const value = edit ? ftInput(f.value, f.choices, x => ftSetField(f, x)) : ftNum(f.value);
   const tags = [];
   if (f.not_tried) tags.push(ftUntried());
@@ -1471,7 +1699,7 @@ function ftOvVal(path) {
 
 function ftOvValue(s, x) {
   const unit = !x.unit ? "" : x.unit.startsWith("°") ? x.unit : " " + x.unit;
-  const edit = x.set && !x.read_only && FT.recipe;
+  const edit = !FT.paused && x.set && !x.read_only && FT.recipe;
   const value = edit ? ftInput(x.value, x.choices, y => ftSetData(x, y)) : ftNum(x.value) + unit;
   const tags = [];
   if (x.not_tried) tags.push(ftUntried());
@@ -1499,23 +1727,42 @@ function ftBehaviorCards() {
 function ftRenderBehaviorCards(s, o) {
   const active = (o && Array.isArray(o.behaviors) && o.behaviors) || [];
   const catalog = ftBehaviorCards();
-  if (!active.length && !catalog.length) return;
+  const edits = FT.paused && FT.recipe ? FT.recipe.enhanced || [] : [];
+  if (!active.length && !catalog.length && !edits.length) return;
   s.append(ftEl("h4", "", "Behavior cards (" + active.length + ")"));
+  for (const e of edits) {
+    if (active.some(b => b.id === e.id)) continue;
+    const box = ftEl("div", "ft-bh");
+    box.append(ftEl("b", "", (FT.paused.includes(e.id) ? "Paused: " : "Disabled: ") + e.id));
+    ftEditControls(box, e);
+    s.append(box);
+  }
   for (const b of active) {
+    const delta = edits.find(x => x.id === b.id);
+    const paused = FT.paused?.includes(b.id);
     const box = ftEl("div", "ft-bh");
     const head = ftEl("div", "ft-bh-head");
     head.append(ftEl("b", "", b.name || b.card));
-    if (FT.recipe) {
+    if (FT.paused) {
+      head.append(ftEl("span", "soft", paused ? "Paused" : !delta ? "Inherited" : delta.op === "behavior" ? "Added" : "Overridden"));
+    } else if (FT.recipe) {
       const rm = ftButton("×", "Remove behavior card", false, () => ftRemoveBehavior(b.id));
       head.append(rm);
     }
     box.append(head);
+    if (delta) ftEditControls(box, delta);
+    if (FT.paused && !paused && delta?.op !== "behavior") {
+      box.append(ftButton("Disable", "Suppress this card in Enhanced only", false, () => ftRemoveBehavior(b.id, b.card)));
+    }
     if (b.summary) box.append(ftEl("div", "ft-why", b.summary));
     for (const p of b.params || []) {
-      const edit = !!FT.recipe;
-      const val = edit ? ftInput(p.value, p.choices || null, x => ftSetBehaviorParam(b, p, x)) : ftNum(p.value);
+      const edit = !!FT.recipe && !paused;
+      const val = edit ? ftInput(p.value, p.choices || null, x => ftSetBehaviorParam(b, p, x), p.type) : ftNum(p.value);
       const tags = p.not_tried ? [ftUntried()] : [];
       box.append(ftRow((p.name || p.key) + (p.unit ? " (" + p.unit + ")" : ""), val, tags));
+      if (!paused && delta?.op === "override" && Object.hasOwn(delta.values, p.key)) {
+        box.append(ftButton("Reset", "Use the current Normal value for " + (p.name || p.key), false, () => ftResetBehavior(b.id, p.key)));
+      }
       if (p.note) box.append(ftEl("div", "ft-why", p.note));
       if (p.changed) box.append(ftEl("div", "ft-why", "Default: " + ftNum(p.default) + (p.unit ? " " + p.unit : "")));
     }
@@ -1848,6 +2095,7 @@ function ftUnlink(level, card, exit) {
 function ftNewId(recipe, card) {
   const base = String(card).split("_")[0].replace(/[^A-Za-z0-9]/g, "") || "card";
   const taken = new Set(["start", "end"]);
+  for (const x of recipe.enhanced || []) taken.add(x.id);
   for (const x of recipe.changes || []) if (x.op === "add" || x.op === "behavior") taken.add(x.id);
   for (const l of ftLevels()) for (const c of l.cards || []) taken.add(c.id);
   if (!taken.has(base)) return base;
@@ -1866,14 +2114,37 @@ function ftAddBehaviorCard(def) {
     }
     const ch = { op: "behavior", id, card: def.id };
     if (Object.keys(vals).length) ch.values = vals;
-    s.recipe.changes.push(ch);
+    (FT.paused ? (s.recipe.enhanced ||= []) : s.recipe.changes).push(ch);
     return s;
   });
 }
 
-function ftRemoveBehavior(id) {
+function ftEditControls(box, delta) {
+  const paused = FT.paused.includes(delta.id);
+  box.append(ftButton(paused ? "Resume" : "Pause", "Only for this preview and test build", FT.busy, () =>
+    ftPreview(paused ? FT.paused.filter(id => id !== delta.id) : FT.paused.concat(delta.id))));
+  if (!paused) box.append(ftButton(delta.op === "behavior" ? "Remove" : "Reset card", "Discard this Enhanced edit", false, () => ftResetBehavior(delta.id)));
+}
+
+function ftResetBehavior(id, key) {
+  return ftEdit(s => {
+    const e = s.recipe.enhanced.find(x => x.id === id);
+    if (key) delete e.values[key];
+    if (!key || !Object.keys(e.values).length) s.recipe.enhanced = s.recipe.enhanced.filter(x => x.id !== id);
+    if (!s.recipe.enhanced.length) delete s.recipe.enhanced;
+    return s;
+  });
+}
+
+function ftRemoveBehavior(id, fallbackCard) {
   if (!FT.recipe) return Promise.resolve();
   return ftEdit(s => {
+    if (FT.paused) {
+      const base = s.recipe.changes.find(x => x.op === "behavior" && x.id === id);
+      s.recipe.enhanced = (s.recipe.enhanced || []).filter(x => x.id !== id);
+      s.recipe.enhanced.push({ op: "disable", id, card: base ? base.card : fallbackCard });
+      return s;
+    }
     s.recipe.changes = s.recipe.changes.filter(x => !(x.op === "behavior" && x.id === id));
     return s;
   });
@@ -1882,12 +2153,29 @@ function ftRemoveBehavior(id) {
 function ftSetBehaviorParam(b, p, val) {
   if (!FT.recipe) return Promise.resolve();
   return ftEdit(s => {
-    let ch = s.recipe.changes.find(x => x.op === "behavior" && x.id === b.id);
+    const edits = FT.paused ? (s.recipe.enhanced ||= []) : s.recipe.changes;
+    let ch = edits.find(x => x.id === b.id && (x.op === "behavior" || x.op === "override"));
     if (!ch) {
-      ch = { op: "behavior", id: b.id, card: b.card, values: ftCopy(b.values || {}) };
-      s.recipe.changes.push(ch);
+      ch = { op: FT.paused ? "override" : "behavior", id: b.id, card: b.card, values: FT.paused ? {} : ftCopy(b.values || {}) };
+      edits.push(ch);
     }
-    ch.values = Object.assign({}, ch.values || {}, { [p.key]: val });
+    const next = Object.assign({}, ch.values || {}, { [p.key]: val });
+    if (b.card === "attack_chain") {
+      const curSteps = next.steps !== undefined ? next.steps : (b.values && b.values.steps);
+      const curTrigger = next.trigger !== undefined ? next.trigger : (b.values && b.values.trigger);
+      if (p.key === "trigger") {
+        const t = String(val || "").trim();
+        next.trigger = t;
+        if (t && (!Array.isArray(curSteps) || !curSteps.length)) next.steps = [t];
+        else if (!t) next.steps = [];
+      } else if (p.key === "steps") {
+        const list = Array.isArray(val) ? val : [];
+        next.steps = list;
+        if (list.length && !String(curTrigger || "").trim()) next.trigger = list[0];
+        else if (!list.length) next.trigger = "";
+      }
+    }
+    ch.values = next;
     return s;
   });
 }
@@ -2032,8 +2320,12 @@ function ftMove(level, card, at) {
   return ftLocal(s => { const L = s.recipe.layout = s.recipe.layout || {}; (L[level] = L[level] || {})[card] = at; return s; });
 }
 
+function ftSnapshot() {
+  return { recipe: FT.recipe, view: FT.view, open: FT.open, paused: FT.paused };
+}
+
 function ftPush() {
-  FT.past.push({ recipe: FT.recipe, view: FT.view, open: FT.open });
+  FT.past.push(ftSnapshot());
   if (FT.past.length > 200) FT.past.shift();
   FT.next = [];
 }
@@ -2052,6 +2344,8 @@ function ftLocal(f) {
 
 function ftNeedsV2(recipe) {
   if (!recipe) return false;
+  if (recipe.enhanced?.length) return true;
+  if (recipe.enemy && recipe.enemy === recipe.base) return true;
   if (typeof recipe.base === "string" && recipe.base.startsWith("Obj_")) return true;
   for (const ch of recipe.changes || []) {
     if (ch.op === "blackboard" || ch.op === "action_root" || ch.op === "behavior") return true;
@@ -2065,6 +2359,11 @@ function ftEdit(f) {
   if (!FT.recipe) return Promise.resolve();
   const base = FT.want || { recipe: FT.recipe, open: FT.open };
   const s = f({ recipe: ftCopy(base.recipe), open: ftCopy(base.open), fills: ftCopy(base.fills) || [] });
+  if (FT.paused && JSON.stringify(s.recipe.changes) !== JSON.stringify(base.recipe.changes) && JSON.stringify(s.recipe) !== JSON.stringify(FT.saved)) {
+    FT.tell = "Switch to Normal for graph and base data edits. Enhanced edits behavior cards only.";
+    ftRender();
+    return Promise.resolve();
+  }
   if (ftNeedsV2(s.recipe)) s.recipe.format = Math.max(s.recipe.format || 1, 2);
   FT.msg = null;
   FT.tell = "";
@@ -2084,9 +2383,35 @@ function ftKeep(open, view) {
   });
 }
 
+async function ftPreview(paused) {
+  if (FT.busy || FT.want) return;
+  const rec = FT.recipe;
+  FT.busy = true;
+  ftDrawBar();
+  const a = await ftPost("/api/behavior/check", rec, { paused });
+  FT.busy = false;
+  if (rec !== FT.recipe || FT.want) {
+    ftDrawBar();
+    return ftPump();
+  }
+  if (a.status === 200 && a.view && !a.refusal) {
+    FT.paused = paused;
+    FT.view = a.view;
+    FT.msg = null;
+    FT.tell = paused?.length ? "Paused edits affect this session only." : "";
+    FT.level = FT.view.overview ? "overview" : FT.level;
+    FT.card = "";
+    FT.addingBehavior = false;
+    FT.open = ftKeep(FT.open, a.view);
+  } else FT.msg = { bad: true, lead: "Preview unavailable", refusal: a.refusal, error: a.error };
+  ftRender();
+  return ftPump();
+}
+
 async function ftPost(url, recipe, more) {
   try {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recipe, ...more }) });
+    const paused = FT.paused?.filter(id => recipe.enhanced?.some(e => e.id === id));
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recipe, paused, ...more }) });
     let j = null;
     try { j = await r.json(); } catch { j = null; }
     if (j && (j.view || j.refusal)) return { status: r.status, view: j.view || null, refusal: j.refusal || (j.view && j.view.refusal) || null, game: j.game || null, try: j.try || null };
@@ -2140,6 +2465,7 @@ function ftTidy(level) {
 
 function ftSet(st) {
   FT.recipe = st.recipe;
+  FT.paused = st.paused;
   FT.view = st.view;
   FT.open = st.open;
   FT.msg = null;
@@ -2159,7 +2485,7 @@ function ftUndo() {
   }
   const p = FT.past.pop();
   if (!p) return;
-  FT.next.push({ recipe: FT.recipe, view: FT.view, open: FT.open });
+  FT.next.push(ftSnapshot());
   ftSet(p);
 }
 
@@ -2167,7 +2493,7 @@ function ftRedo() {
   if (FT.want) return;
   const n = FT.next.pop();
   if (!n) return;
-  FT.past.push({ recipe: FT.recipe, view: FT.view, open: FT.open });
+  FT.past.push(ftSnapshot());
   ftSet(n);
 }
 
@@ -2237,6 +2563,7 @@ function ftTryNext(now) {
 
 async function ftLoad() {
   FT.error = "";
+  FT.paused = undefined;
   try {
     const r = await fetch("/api/behavior/view?enemy=" + encodeURIComponent(FT.enemy));
     let j = null;
@@ -2339,7 +2666,11 @@ async function ftAnimPoll() {
     }
     if (r.ok) {
       const j = await r.json();
-      const hit = (j && Array.isArray(j.actors) ? j.actors : []).find(a => a && (a.name === FT.enemy || a.file === FT.enemy || a.type === FT.enemy));
+      const actors = j && Array.isArray(j.actors) ? j.actors : [];
+      const nextNearby = ftExtractNearbyEnemies(actors);
+      const nearbyChanged = nextNearby.map(e => e.enemy).join(",") !== FT.nearbyEnemies.map(e => e.enemy).join(",");
+      FT.nearbyEnemies = nextNearby;
+      const hit = actors.find(a => a && (a.name === FT.enemy || a.file === FT.enemy || a.type === FT.enemy));
       if (hit) {
         const prev = FT.anim;
         const hitKey = hit.id || hit.key || "";
@@ -2389,6 +2720,8 @@ async function ftAnimPoll() {
         ftDrawBar();
         if (!FT.dragging) ftDrawCanvas();
         ftDrawSide();
+      } else if (nearbyChanged) {
+        ftDrawBar();
       }
     }
   } catch {

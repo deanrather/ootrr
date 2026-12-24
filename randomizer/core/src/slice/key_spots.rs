@@ -107,7 +107,8 @@ pub fn own_identity(name: &str) -> bool {
 pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     let i: &Item = d.item(item)?;
     let soul: Option<&'static str> = crate::boss_souls::of_item(item).map(|b| b.tag);
-    let dungeon: &str = match soul {
+    let silver: Option<&'static str> = crate::slice::silver::room_of_item(item).map(|r| r.tag);
+    let dungeon: &str = match soul.or(silver) {
         Some(t) => t,
         None => i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of)?,
     };
@@ -117,9 +118,10 @@ pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
         "Map" => "Map",
         "Compass" => "Compass",
         crate::boss_souls::KIND | crate::enemy_souls::KIND => crate::dungeon_packs::Kind::Soul.tag(),
+        crate::slice::silver::KIND => crate::dungeon_packs::Kind::Silver.tag(),
         _ => return None,
     };
-    let actor: String = match soul {
+    let actor: String = match soul.or(silver) {
         Some(_) => crate::dungeon_packs::Kind::Soul.template().to_string(),
         None => i.actor.clone()?,
     };
@@ -127,8 +129,8 @@ pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     // Pressed, so its get runs the Dm_SY_Get add that the key sweep follows
     // (crate::dungeon_credit::gets::key_sweep_after_add). A skulltula kit is always taken by touch.
     let mut args: Vec<String> = vec!["--name".to_string(), name.clone(), "--heap".to_string(), "199928".to_string(), "--press".to_string()];
-    if soul.is_some() {
-        args.extend(["--model-from".to_string(), crate::soul_model::TOKEN.to_string()]);
+    if let Some(m) = soul.map(|_| crate::soul_model::TOKEN).or(silver.map(|_| crate::slice::silver::TOKEN)) {
+        args.extend(["--model-from".to_string(), m.to_string()]);
     }
     Some(Pick { content: actor, pack: name, args })
 }

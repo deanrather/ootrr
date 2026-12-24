@@ -11,6 +11,7 @@ pub mod dodongo;
 pub mod flare_dancer;
 pub mod floormaster_mini;
 pub mod gerudo;
+pub mod gohma_laser;
 pub mod guay;
 pub mod gossip_missile;
 pub mod kamikaze_keese;
@@ -38,13 +39,16 @@ pub mod wallmaster;
 
 use crate::byml::Node;
 use crate::error::Res;
+use crate::fight::apply::StageRecord;
+use crate::fight::extra::SkippedEntry;
+use crate::fight::recipe::Layers;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::staging::Out;
 
 pub type Seen = fn(&mut Romfs, &[Out]) -> Res<Vec<&'static str>>;
-pub type Writer = fn(&mut Romfs, &Pack, &mut Option<Rst>, &[&str]) -> Res<usize>;
+pub type Writer = fn(&mut Romfs, &Pack, &mut Option<Rst>, &[&str], &Layers) -> Res<(usize, Vec<StageRecord>)>;
 
 #[derive(Clone, Copy)]
 pub enum Scan {
@@ -55,7 +59,7 @@ pub enum Scan {
 #[derive(Clone, Copy)]
 pub enum Write {
     Placed(Writer),
-    Encounter(fn(&mut Romfs, &Pack, &mut Option<Rst>) -> Res<usize>),
+    Encounter(fn(&mut Romfs, &Pack, &mut Option<Rst>, &Layers) -> Res<(usize, Vec<StageRecord>)>),
 }
 
 pub struct Family {
@@ -74,8 +78,8 @@ fn pairs(p: &[(&str, &str)]) -> Vec<String> {
     p.iter().map(|x| pack::pack_of(x.0)).collect()
 }
 
-fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&str]) -> Res<usize> {
-    tektites::write(rf, pk, rst, &tektites::classes(placed))
+fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&str], layers: &Layers) -> Res<(usize, Vec<StageRecord>)> {
+    tektites::write(rf, pk, rst, &tektites::classes(placed), layers)
 }
 
 pub const FAMILIES: [Family; 26] = [
@@ -129,6 +133,7 @@ pub fn origin(g: &str) -> &str {
 
 pub fn sources() -> Vec<String> {
     let mut out: Vec<String> = volvagia::sources(&volvagia::SHAPE);
+    out.extend(gohma_laser::sources());
     out.extend(likelike_storage::sources());
     for f in &FAMILIES {
         out.extend((f.sources)());
@@ -158,6 +163,33 @@ pub struct Placed {
     found: Vec<Vec<&'static str>>,
 }
 
+impl Placed {
+    pub fn actors(&self, encounters: bool) -> Vec<(String, &'static str)> {
+        let mut out: Vec<(String, &'static str)> = Vec::new();
+        for (f, placed) in FAMILIES.iter().zip(&self.found) {
+            match f.write {
+                Write::Placed(_) => {
+                    for &a in placed {
+                        if let Some(b) = (f.base_of)(a) {
+                            out.push((a.to_string(), b));
+                        }
+                    }
+                }
+                Write::Encounter(_) => {
+                    if encounters || !placed.is_empty() {
+                        if f.name == "beamos" {
+                            out.push((beamos::CLASS.to_string(), beamos::BASE));
+                        } else if f.name == "floormaster_mini" {
+                            out.push((floormaster_mini::CLASS.to_string(), floormaster_mini::BASE));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
 pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: bool) -> Res<Placed> {
     let mut found: Vec<Vec<&'static str>> = Vec::with_capacity(FAMILIES.len());
     for f in &FAMILIES {
@@ -169,19 +201,139 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
     Ok(Placed { found })
 }
 
-pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed, encounters: bool) -> Res<usize> {
+pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
+    ("Enemy_Biri", include_str!("../../../../data/behaviors/Enemy_Biri.json")),
+    ("Enemy_Dinolfos", include_str!("../../../../data/behaviors/Enemy_Dinolfos.json")),
+    ("Enemy_Dodongo", include_str!("../../../../data/behaviors/Enemy_Dodongo.json")),
+    ("Enemy_DungeonBoss_Ganon", include_str!("../../../../data/behaviors/Enemy_DungeonBoss_Ganon.json")),
+    ("Enemy_DungeonBoss_Twinrova", include_str!("../../../../data/behaviors/Enemy_DungeonBoss_Twinrova.json")),
+    ("Enemy_DungeonBoss_Volvagia", include_str!("../../../../data/behaviors/Enemy_DungeonBoss_Volvagia.json")),
+    ("Enemy_IronKnuckle_Black", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_Black.json")),
+    ("Enemy_IronKnuckle_Silver", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_Silver.json")),
+    ("Enemy_IronKnuckle_White", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_White.json")),
+    ("Enemy_Lizalfos", include_str!("../../../../data/behaviors/Enemy_Lizalfos.json")),
+    ("Enemy_MiddleBoss_DarkLink", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_DarkLink.json")),
+    ("Enemy_MiddleBoss_GerudoThief", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_GerudoThief.json")),
+    ("Enemy_MiddleBoss_Lizalfos", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_Lizalfos.json")),
+    ("Enemy_Moblin", include_str!("../../../../data/behaviors/Enemy_Moblin.json")),
+    ("Enemy_ShellBlade", include_str!("../../../../data/behaviors/Enemy_ShellBlade.json")),
+    ("Enemy_SkullKid", include_str!("../../../../data/behaviors/Enemy_SkullKid.json")),
+    ("Enemy_Wolfos", include_str!("../../../../data/behaviors/Enemy_Wolfos.json")),
+    ("Enemy_Wolfos_White", include_str!("../../../../data/behaviors/Enemy_Wolfos_White.json")),
+];
+
+pub fn shipped_in_place() -> Res<Vec<crate::fight::recipe::Recipe>> {
+    let mut out: Vec<crate::fight::recipe::Recipe> = Vec::new();
+    for &(enemy, raw) in IN_PLACE_RECIPES {
+        let r: crate::fight::recipe::Recipe = crate::fight::recipe::parse(raw)
+            .map_err(|e| crate::error::Error::Msg(format!("in-place recipe {enemy}: {e}")))?;
+        out.push(r);
+    }
+    Ok(out)
+}
+
+pub fn has_consumer(enemy: &str) -> bool {
+    base_of(enemy).is_some()
+        || IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy)
+        || enemy == volvagia::CLASS
+        || enemy == likelike_storage::CLASS
+        || enemy == gohma_laser::CLASS
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn write_placed_records(
+    rf: &mut Romfs,
+    pk: &Pack,
+    rst: &mut Option<Rst>,
+    p: &Placed,
+    encounters: bool,
+    layers: &Layers,
+    strict: bool,
+    skipped: &mut Vec<SkippedEntry>,
+    warnings: &mut Vec<String>,
+) -> Res<(usize, Vec<(StageRecord, Vec<String>)>)> {
     let mut extra: usize = 0;
+    let mut records: Vec<(StageRecord, Vec<String>)> = Vec::new();
     for (f, placed) in FAMILIES.iter().zip(&p.found) {
         match f.write {
-            Write::Placed(w) => extra += w(rf, pk, rst, placed)?,
+            Write::Placed(w) => {
+                if placed.is_empty() {
+                    continue;
+                }
+                match w(rf, pk, rst, placed, layers) {
+                    Ok((n, recs)) => {
+                        extra += n;
+                        let applied: Vec<String> = crate::fight::standalone::active_layers(layers.enhanced, layers.multiplayer);
+                        for rec in recs {
+                            records.push((rec, applied.clone()));
+                        }
+                    }
+                    Err(e) => {
+                        if strict || !layers.multiplayer {
+                            return Err(e);
+                        }
+                        for &actor in placed {
+                            let base: &str = (f.base_of)(actor).unwrap_or(actor);
+                            let ((n, recs), applied): ((usize, Vec<StageRecord>), Vec<String>) =
+                                crate::fight::standalone::write_clone_with_fallback(
+                                    actor,
+                                    base,
+                                    layers,
+                                    strict,
+                                    skipped,
+                                    warnings,
+                                    |l| w(rf, pk, rst, &[actor], l),
+                                )?;
+                            extra += n;
+                            for rec in recs {
+                                records.push((rec, applied.clone()));
+                            }
+                        }
+                    }
+                }
+            }
             Write::Encounter(w) => {
                 if encounters || !placed.is_empty() {
-                    extra += w(rf, pk, rst)?;
+                    let (actor, base): (&str, &str) = if f.name == "beamos" {
+                        (beamos::CLASS, beamos::BASE)
+                    } else {
+                        (floormaster_mini::CLASS, floormaster_mini::BASE)
+                    };
+                    let ((n, recs), applied): ((usize, Vec<StageRecord>), Vec<String>) =
+                        crate::fight::standalone::write_clone_with_fallback(
+                            actor,
+                            base,
+                            layers,
+                            strict,
+                            skipped,
+                            warnings,
+                            |l| w(rf, pk, rst, l),
+                        )?;
+                    extra += n;
+                    for rec in recs {
+                        records.push((rec, applied.clone()));
+                    }
                 }
             }
         }
     }
-    Ok(extra)
+    Ok((extra, records))
+}
+
+pub fn write_placed_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed, encounters: bool, layers: &Layers) -> Res<usize> {
+    let mut skipped: Vec<SkippedEntry> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
+    write_placed_records(rf, pk, rst, p, encounters, layers, true, &mut skipped, &mut warnings).map(|x| x.0)
+}
+
+pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed, opts: &crate::difficulty::Opts) -> Res<usize> {
+    let layers: Layers = Layers::enhanced(opts.enhance_enemies.enabled);
+    write_placed_with(rf, pk, rst, p, opts.encounters, &layers)
+}
+
+pub fn snapshot_bases(rf: &mut Romfs, pk: &Pack, actors: &[&str]) -> Res<pack::PackSnapshot> {
+    let root: std::path::PathBuf = pk.work.join("romfs");
+    pack::PackSnapshot::capture_work(rf, &root, actors)
 }
 
 #[cfg(test)]
@@ -278,9 +430,13 @@ mod tests {
         }
         let v: Vec<String> = volvagia::sources(&volvagia::SHAPE);
         assert!(v.iter().all(|s| all.contains(s)));
+        let g: Vec<String> = gohma_laser::sources();
+        assert!(g.iter().all(|s| all.contains(s)));
         let l: Vec<String> = likelike_storage::sources();
         assert!(l.iter().all(|s| all.contains(s)));
-        assert_eq!(all.len(), n + v.len() + l.len());
+        let sk: Vec<String> = skin::sources();
+        assert!(sk.iter().all(|s| all.contains(s)));
+        assert_eq!(all.len(), n + v.len() + g.len() + l.len() + sk.len());
         assert!(all.contains(&leevers::GLOBAL.to_string()) && all.contains(&beamos::MODEL_SRC.to_string()) && all.contains(&skull_kid::DEATH_PROC.to_string()));
     }
 
@@ -293,7 +449,8 @@ mod tests {
         let none: Placed = scan_placed(&mut rf, &[], false, false).unwrap();
         assert_eq!(none.found.len(), FAMILIES.len());
         assert!(none.found.iter().all(|v| v.is_empty()));
-        assert_eq!(write_placed(&mut rf, &pk, &mut rst, &none, false).unwrap(), 0);
+        let mut opts: crate::difficulty::Opts = crate::difficulty::Opts::default();
+        assert_eq!(write_placed(&mut rf, &pk, &mut rst, &none, &opts).unwrap(), 0);
         assert!(rst.is_none() && !dir.exists());
         let at: usize = FAMILIES.iter().position(|f| f.name == "leevers").unwrap();
         let giant: Placed = scan_placed(&mut rf, &[], true, false).unwrap();
@@ -301,7 +458,8 @@ mod tests {
         let swapped: Placed = scan_placed(&mut rf, &[], false, true).unwrap();
         assert_eq!(swapped.found[at], vec![leevers::SMALL_CLASS]);
         assert_eq!(swapped.found.iter().filter(|v| !v.is_empty()).count(), 1);
-        assert!(write_placed(&mut rf, &pk, &mut rst, &none, true).is_err());
+        opts.encounters = true;
+        assert!(write_placed(&mut rf, &pk, &mut rst, &none, &opts).is_err());
     }
 
     #[test]
@@ -354,5 +512,50 @@ mod tests {
             let shipped: &str = text.split("#[cfg(test)]").next().unwrap();
             assert!(!shipped.contains(&needle), "{} reads an environment variable outside its tests", f.display());
         }
+    }
+
+    #[test]
+    fn feat_every_shipped_recipe_with_layers_has_a_consumer() {
+        use std::fs;
+        use std::path::{Path as P, PathBuf as PB};
+
+        let dir: PB = P::new(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
+        let mut checked: usize = 0;
+        let mut layered: usize = 0;
+        for entry in fs::read_dir(&dir).unwrap() {
+            let p: PB = entry.unwrap().path();
+            if !p.extension().is_some_and(|x| x == "json") {
+                continue;
+            }
+            let text: String = fs::read_to_string(&p).unwrap();
+            let r: crate::fight::recipe::Recipe = crate::fight::recipe::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+            checked += 1;
+            if !r.enhanced.is_empty() || !r.multiplayer.is_empty() {
+                layered += 1;
+                assert!(has_consumer(&r.enemy), "{} has layered edits but no custom_enemies consumer", r.enemy);
+            }
+        }
+        assert!(checked >= 40, "{checked}");
+        assert!(layered >= 1, "{layered}");
+    }
+
+    #[test]
+    fn feat_custom_enemy_writers_do_not_abort_on_noop_notes() {
+        use std::fs;
+        use std::path::{Path as P, PathBuf as PB};
+
+        let dir: PB = P::new(env!("CARGO_MANIFEST_DIR")).join("src/custom_enemies");
+        let mut count: usize = 0;
+        for entry in fs::read_dir(&dir).unwrap() {
+            let p: PB = entry.unwrap().path();
+            if !p.extension().is_some_and(|x| x == "rs") {
+                continue;
+            }
+            let text: String = fs::read_to_string(&p).unwrap();
+            let shipped: &str = text.split("#[cfg(test)]").next().unwrap();
+            assert!(!shipped.contains("unexpected notes"), "{} still aborts on non-fatal notes", p.display());
+            count += 1;
+        }
+        assert!(count >= 25, "{count}");
     }
 }

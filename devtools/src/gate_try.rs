@@ -214,11 +214,7 @@ fn run_cmd(prog: &str, args: &[&str], cwd: &P) -> Result<Output, String> {
     let dir: PB = clean_path(cwd);
     let mut cmd: Cmd = Cmd::new(prog);
     cmd.args(args).current_dir(&dir).stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        cmd.creation_flags(0x0800_0000);
-    }
+    crate::warp::no_window(&mut cmd);
     cmd.output().map_err(|e| format!("could not run {prog}: {e}"))
 }
 
@@ -246,7 +242,7 @@ fn build_gate_mod(req: &ReqSpec, map: &str, load_dir: &P) -> Result<(PB, usize),
             staging::grow_out(&mut rf, t, x).map_err(|e| format!("size {}: {e}", x.path))?;
         }
     }
-    ce::write_placed(&mut rf, &pk, &mut rst, &custom, false).map_err(|e| format!("write custom enemies: {e}"))?;
+    ce::write_placed(&mut rf, &pk, &mut rst, &custom, &Default::default()).map_err(|e| format!("write custom enemies: {e}"))?;
     if let Some(t) = rst {
         let z: Vec<u8> = t.to_zs().map_err(|e| format!("encode size table: {e}"))?;
         pk.write_romfs(rsizetable::TABLE_PATH, &z).map_err(|e| format!("write size table: {e}"))?;
@@ -338,11 +334,7 @@ fn run_try(req: &ReqSpec, progress: &dyn Fn(&str)) -> Result<String, String> {
     };
     let mut cmd: Cmd = Cmd::new(prog);
     cmd.args(rest).current_dir(&work).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        cmd.creation_flags(0x0800_0000);
-    }
+    crate::warp::no_window(&mut cmd);
     if let Some(Json::Obj(entries)) = plan.get("env") {
         for (k, v) in entries {
             if let Some(s) = v.as_str() {

@@ -8,7 +8,11 @@ const fn soul(tag: &'static str, name: &'static str, item: &'static str, flag: &
     Bo { tag, name, item, event: "", table: TABLE, flag, text, module: "", call: "", gates: &[], dict, poses: Ps, below: 0.0 }
 }
 
-pub const SOULS: [Bo; 39] = [
+const fn posed(b: Bo, poses: &'static str) -> Bo {
+    Bo { poses, ..b }
+}
+
+pub const SOULS: [Bo; 43] = [
     soul("EAnubis", "Anubis", "Anubis Soul", "Ootrr_EnemySoul_Anubis", "You found the soul of the Anubis. Anubis now appear.", "Enemy_Anubis_Dictionary"),
     soul("EArmos", "Armos", "Armos Soul", "Ootrr_EnemySoul_Armos", "You found the soul of the Armos. Armos now appear.", "Enemy_Amos_Dictionary"),
     soul("EBeamos", "Beamos", "Beamos Soul", "Ootrr_EnemySoul_Beamos", "You found the soul of the Beamos. Beamos now appear.", "Enemy_Beamos_Dictionary"),
@@ -19,8 +23,11 @@ pub const SOULS: [Bo; 39] = [
     soul("EDekuBaba", "Deku Baba", "Deku Baba Soul", "Ootrr_EnemySoul_Deku_Baba", "You found the soul of the Deku Baba. Deku Babas now appear.", "Enemy_Dekubaba_Dictionary"),
     soul("EDinolfos", "Dinolfos", "Dinolfos Soul", "Ootrr_EnemySoul_Dinolfos", "You found the soul of the Dinolfos. Dinolfos now appear.", "Enemy_Dinolfos_Dictionary"),
     soul("EDodongo", "Dodongo", "Dodongo Soul", "Ootrr_EnemySoul_Dodongo", "You found the soul of the Dodongo. Dodongos now appear.", "Enemy_Dodongo_Dictionary"),
+    soul("EFalseDr", "False Door", "False Door Soul", "Ootrr_EnemySoul_False_Door", "You found the soul of the False Door. False Doors now appear.", "Enemy_TrickyDoor_Dictionary"),
     soul("EFlareDnc", "Flare Dancer", "Flare Dancer Soul", "Ootrr_EnemySoul_Flare_Dancer", "You found the soul of the Flare Dancer. Flare Dancers now appear.", "Enemy_MiddleBoss_FlareDancer_Dictionary"),
     soul("EFloorMst", "Floormaster", "Floormaster Soul", "Ootrr_EnemySoul_Floormaster", "You found the soul of the Floormaster. Floormasters now appear.", "Enemy_Floormaster_Dictionary"),
+    posed(soul("EFlyPot", "Flying Pot", "Flying Pot Soul", "Ootrr_EnemySoul_Flying_Pot", "You found the soul of the Flying Pot. Flying Pots now appear.", "Enemy_FlyingPot_Dictionary"), "Enemy_FlyingPot_Animation"),
+    posed(soul("EFlyTile", "Flying Tile", "Flying Tile Soul", "Ootrr_EnemySoul_Flying_Tile", "You found the soul of the Flying Tile. Flying Tiles now appear.", "Enemy_CrazyFloorTile_Dictionary"), "Enemy_CrazyFloorTile_Animation"),
     soul("EFreezard", "Freezard", "Freezard Soul", "Ootrr_EnemySoul_Freezard", "You found the soul of the Freezard. Freezards now appear.", "Enemy_Freezard_Dictionary"),
     soul("EGerudo", "Gerudo", "Gerudo Soul", "Ootrr_EnemySoul_Gerudo", "You found the soul of the Gerudo. Gerudo fighters now appear.", "Enemy_MiddleBoss_GerudoThief_Dictionary"),
     soul("EGohmaLrv", "Gohma Larvae", "Gohma Larvae Soul", "Ootrr_EnemySoul_Gohma_Larvae", "You found the soul of the Gohma Larvae. Gohma Larvae now appear.", "Enemy_Gohma_Larva_Dictionary"),
@@ -30,6 +37,7 @@ pub const SOULS: [Bo; 39] = [
     soul("ELeever", "Leever", "Leever Soul", "Ootrr_EnemySoul_Leever", "You found the soul of the Leever. Leevers now appear.", "Enemy_Leever_Dictionary"),
     soul("ELikeLike", "Like Like", "Like Like Soul", "Ootrr_EnemySoul_Like_Like", "You found the soul of the Like Like. Like Likes now appear.", "Enemy_LikeLike_Dictionary"),
     soul("ELizalfos", "Lizalfos", "Lizalfos Soul", "Ootrr_EnemySoul_Lizalfos", "You found the soul of the Lizalfos. Lizalfos now appear.", "Enemy_MiddleBoss_Lizalfos_Dictionary"),
+    soul("EMadScrub", "Mad Scrub", "Mad Scrub Soul", "Ootrr_EnemySoul_Mad_Scrub", "You found the soul of the Mad Scrub. Mad Scrubs now appear.", "Enemy_Scrub_Mad_Dictionary"),
     soul("EMoblin", "Moblin", "Moblin Soul", "Ootrr_EnemySoul_Moblin", "You found the soul of the Moblin. Moblins now appear.", "Enemy_Moblin_Dictionary"),
     soul("EOctorok", "Octorok", "Octorok Soul", "Ootrr_EnemySoul_Octorok", "You found the soul of the Octorok. Octoroks now appear.", "Enemy_Octorok_Dictionary"),
     soul("EPeahat", "Peahat", "Peahat Soul", "Ootrr_EnemySoul_Peahat", "You found the soul of the Peahat. Peahats now appear.", "Enemy_Peahat_Dictionary"),
@@ -252,10 +260,10 @@ mod tests {
     use crate::slice::data::Data as Da;
 
     #[test]
-    fn enemy_souls_are_the_39_souls_of_the_enemy_data_with_their_own_items_flags_and_texts() {
+    fn enemy_souls_are_the_43_souls_of_the_enemy_data_with_their_own_items_flags_and_texts() {
         let ed: &Ed = ed_mod::data().unwrap();
         let want: BS<String> = ed.kinds.values().filter(|k| !k.soul_exempt).filter_map(|k| k.soul.clone()).collect();
-        assert_eq!(want.len(), 39, "{want:?}");
+        assert_eq!(want.len(), 43, "{want:?}");
         let got: BS<String> = SOULS.iter().map(|b| b.flag.strip_prefix(FLAG_PREFIX).unwrap().to_string()).collect();
         assert_eq!(got, want);
         let d: Da = Da::load().unwrap();
@@ -308,12 +316,12 @@ mod tests {
         assert!(!want.contains("Gold_Skulltula") && !got.contains("Gold_Skulltula"));
         assert_eq!(d.items.iter().filter(|i| i.kind == KIND).count(), SOULS.len() + REGIONS.len() + GOLD.len());
         assert_eq!(flags_gold(crate::enemy_souls::Mode::Off, true), vec![g.flag.to_string()]);
-        assert_eq!(flags_gold(crate::enemy_souls::Mode::Enemies, true).len(), 40);
+        assert_eq!(flags_gold(crate::enemy_souls::Mode::Enemies, true).len(), 44);
         assert_eq!(flags_gold(crate::enemy_souls::Mode::Enemies, false), flags_for(crate::enemy_souls::Mode::Enemies));
         assert_eq!(of_item("Lizalfos Soul").unwrap().shown(), "Lizalfos Soul");
         assert_eq!(of_item("Forest Temple Soul").unwrap().shown(), "Forest Temple Soul");
         assert!(!is_item("Queen Gohma Soul") && is_item("Keese Soul") && is_item("Forest Temple Soul"));
-        assert_eq!(flags(true).len(), 39);
+        assert_eq!(flags(true).len(), 43);
         assert_eq!(flags_for(crate::enemy_souls::Mode::Regional).len(), 32);
         assert!(flags(false).is_empty());
     }

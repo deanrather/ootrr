@@ -78,6 +78,7 @@
     "enemy_randomizer": "random",
     "random_fuses": true,
     "harder_talon_cuccos": true,
+    "enemy_enhancements": true,
     "adult_trade_shuffle": true,
     "triforce_hunt_ganon": true,
     "bridge_triforce": 1,
@@ -111,6 +112,7 @@
       "gerudo_training_ground",
       "treasure_chest_game"
     ],
+    "invisible_enemies": "commonly",
     "shuffle_boss_souls": "dungeons",
     "shuffle_ganon_soul": true,
     "shuffle_enemy_souls": true,
