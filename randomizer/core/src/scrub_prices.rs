@@ -578,26 +578,27 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_menu_scrub_with_its_vanilla_item_gets_no_line() {
+    fn bug_menu_scrub_holding_listed_vanilla_item_gets_its_sale_line() {
         let Some(mut rf) = game() else { return };
         let d: Data = Data::load().unwrap();
         let sf: SeedFile = seed_of(&[("LW Deku Scrub Grotto Rear", "Deku Seeds (30)"), ("Jabu Jabus Belly Deku Scrub", "Hover Boots")]);
         let j: Vec<Job> = crate::scrubs_b::jobs(&d, &sf).unwrap();
-        assert_eq!(j.len(), 1);
+        assert_eq!(j.len(), 2);
         let mut outs: Vec<Out> = Vec::new();
         stage_text(&mut rf, &d, &sf, true, &j, &mut outs).unwrap();
+        let want: BS<String> = BS::from(["OOTRR_Scrub_JabuJabusBellyDekuScrub".to_string(), "OOTRR_Scrub_LWDekuScrubGrottoRear".to_string()]);
         for l in crate::hints::languages(&rf).unwrap() {
             let (old, _): (Msbt, Option<Msbt>) = msg_of(&rf.read_zs(&l).unwrap());
             let (new, _): (Msbt, Option<Msbt>) = msg_of(&built(&mut rf, &outs, &l));
             let got: BS<String> = added(&old, &new);
-            assert_eq!(got, BS::from(["OOTRR_Scrub_JabuJabusBellyDekuScrub".to_string()]), "{l}");
+            assert_eq!(got, want, "{l}");
         }
     }
 
     #[test]
     fn no_single_sale_and_no_menu_job_writes_nothing() {
         let d: Data = Data::load().unwrap();
-        let sf: SeedFile = seed_of(&[("LW Deku Scrub Grotto Rear", "Deku Seeds (30)"), ("Jabu Jabus Belly Deku Scrub", "Deku Nuts (5)")]);
+        let sf: SeedFile = seed_of(&[]);
         let j: Vec<Job> = crate::scrubs_b::jobs(&d, &sf).unwrap();
         assert!(j.is_empty());
         let mut rf: Romfs = Romfs::bare(std::path::Path::new("."));
