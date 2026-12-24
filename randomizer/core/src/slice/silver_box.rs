@@ -45,6 +45,10 @@ pub fn name(tag: &str) -> String {
     format!("{PREFIX}{tag}")
 }
 
+pub fn is(actor: &str) -> bool {
+    actor.strip_prefix(PREFIX).is_some_and(|t| room(t).is_some())
+}
+
 pub fn fresh(n: &str) -> [String; 2] {
     [actor_file(n), pouch_file(n)]
 }
@@ -291,7 +295,9 @@ pub fn quiet_check(es: &[sarc::Entry], pouches: &Byml, n: &str) -> Res<()> {
 }
 
 pub fn wanted(d: &Data, seed: &SeedFile) -> Res<BS<&'static str>> {
-    Ok(crate::slice::silver::grants(d, seed)?.into_values().collect())
+    let mut out: BS<&'static str> = crate::slice::silver::grants(d, seed)?.into_values().collect();
+    out.extend(seed.placements.iter().filter(|(l, _)| crate::slice::silver::shown(d, l)).filter_map(|(_, i)| crate::slice::silver::room_of_item(i)).map(|r| r.tag));
+    Ok(out)
 }
 
 pub fn after(seed: &SeedFile, romfs: &P, mut b: Built) -> Res<Built> {
@@ -311,7 +317,7 @@ pub fn after(seed: &SeedFile, romfs: &P, mut b: Built) -> Res<Built> {
 }
 
 pub fn report(names: &[String]) -> String {
-    format!("Silver Rupee items in chests use their own chest content actors ({}): a copy of the green rupee's with the silver rupee's model, as its own pouch item that adds nothing, whose get window says the Silver Rupee line.", names.join(", "))
+    format!("Silver Rupee items in chests and from characters use their own chest content actors ({}): a copy of the green rupee's with the silver rupee's model, as its own pouch item that adds nothing, whose get window says the Silver Rupee line.", names.join(", "))
 }
 
 #[cfg(test)]

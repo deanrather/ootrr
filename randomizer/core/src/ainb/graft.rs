@@ -131,6 +131,84 @@ pub fn graft(dst: &mut Ainb, src: &Ainb, ids: &[usize], seed: &str) -> Res<Vec<u
     Ok(fresh)
 }
 
+impl Ainb {
+    pub fn twin(&mut self, t: usize, seed: &str) -> Res<usize> {
+        let id: usize = self.els.len();
+        if id >= 0xffff || t >= id || !self.el_atts(t).is_empty() || !self.params[t].group(2).is_empty() {
+            return Err(Error::Format("ainb twin: only a plain leaf can be copied"));
+        }
+        let mut e: [u8; EL] = self.els[t];
+        let (from, reads): (usize, usize) = (r16(&e, LINKS) as u16 as usize, r16(&e, LINKS + 2) as u16 as usize);
+        w16(&mut e, 2, id as i16);
+        e[0x2c..0x3c].copy_from_slice(&guid(seed));
+        w32(&mut e, BASE, (self.att_idx.len() / 4) as u32);
+        if reads > 0 {
+            let base: u16 = u16::try_from(self.qids.len() / 4).map_err(|_| Error::Format("ainb twin: query list too long"))?;
+            let list: Vec<u8> = slice(&self.qids, from as u32, reads as u32, 4)?;
+            self.qids.extend(list);
+            w16(&mut e, LINKS, base as i16);
+        }
+        let mut sources: Vec<usize> = Vec::new();
+        let mut p: super::Param = self.params[t].clone();
+        for k in 0..6 {
+            for g in self.input_ids(t, k) {
+                let src: i16 = self.input(k, g).ok_or(Error::Format("ainb twin: input out of range"))?.src;
+                if src <= -100 {
+                    return Err(Error::Format("ainb twin: an input reads from several places"));
+                }
+                if let Ok(s) = usize::try_from(src)
+                    && !sources.contains(&s)
+                {
+                    sources.push(s);
+                }
+            }
+            let props: Vec<u8> = slice(&self.props[k], p.pe[k][0], p.pe[k][1], PSZ[k])?;
+            let ins: Vec<u8> = slice(&self.ins[k], p.ioe[k][0], p.ioe[k][1], INSZ[k])?;
+            let outs: Vec<u8> = slice(&self.outs[k], p.ioe[k][2], p.ioe[k][3], OUTSZ[k])?;
+            p.pe[k][0] = self.put_props(k, &props)?;
+            p.ioe[k][0] = (self.ins[k].len() / INSZ[k]) as u32;
+            p.ioe[k][2] = (self.outs[k].len() / OUTSZ[k]) as u32;
+            self.ins[k].extend(ins);
+            self.outs[k].extend(outs);
+        }
+        self.els.push(e);
+        self.params.push(p);
+        for s in sources {
+            let mine: Vec<super::Plug> = self.params[s].group(0).iter().filter(|g| g.a as usize == t).cloned().collect();
+            for mut g in mine {
+                g.a = id as u32;
+                let at: usize = self.params[s].group(0).len();
+                self.params[s].add_plug(0, at, g)?;
+            }
+        }
+        Ok(id)
+    }
+}
+
+pub fn copy_sharing_sources(a: &mut Ainb, i: usize, seed: &str) -> Res<usize> {
+    let mut lone: Ainb = a.clone();
+    let mut links: Vec<(usize, usize, i16)> = Vec::new();
+    for k in 0..6 {
+        let at: usize = if k == PTR { 8 } else { 4 };
+        for (n, g) in a.input_ids(i, k).into_iter().enumerate() {
+            let o: usize = g * INSZ[k] + at;
+            let from: i16 = r16(&lone.ins[k], o);
+            if from >= 0 {
+                links.push((k, n, from));
+                w16(&mut lone.ins[k], o, -1);
+            }
+        }
+    }
+    let copy: usize = graft(a, &lone, &[i], seed)?[0];
+    for (k, n, from) in links {
+        let at: usize = if k == PTR { 8 } else { 4 };
+        let o: usize = a.input_ids(copy, k)[n] * INSZ[k] + at;
+        w16(&mut a.ins[k], o, from);
+    }
+    a.sync_queries(copy)?;
+    Ok(copy)
+}
+
 pub fn clone_leaf(a: &mut Ainb, t: usize, seed: &str) -> Res<usize> {
     let first: usize = a.els.len();
     if first >= 0xffff || t >= first {
@@ -189,7 +267,7 @@ const ROOT_AT: usize = 0x14;
 const CMD: usize = 0x18;
 const ENTRY_AT: usize = 6;
 const ENTRY: u8 = 4;
-const MAX_CMD_LEN: usize = 32;
+const MAX_CMD_LEN: usize = 40;
 
 pub fn valid_command_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_CMD_LEN && name.bytes().all(|b| (0x20..=0x7e).contains(&b))
@@ -308,8 +386,8 @@ mod tests {
     #[test]
     fn feat_add_command_refuses_invalid_names_and_bad_targets() {
         let mut a: Ainb = super::super::tests::synth();
-        let too_long: String = "A".repeat(33);
-        let exact_max: String = "B".repeat(32);
+        let too_long: String = "A".repeat(41);
+        let exact_max: String = "B".repeat(40);
         assert!(add_command(&mut a, "", 1, "s").is_err());
         assert!(add_command(&mut a, &too_long, 1, "s").is_err());
         assert!(add_command(&mut a, "Bad\x1fName", 1, "s").is_err());

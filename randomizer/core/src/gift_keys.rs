@@ -32,6 +32,7 @@ pub enum Item {
     Small,
     Other(Grant),
     Soul(&'static str),
+    Silver(&'static str),
 }
 
 impl Item {
@@ -46,6 +47,9 @@ impl Item {
 pub fn credited(i: &crate::slice::data::Item) -> Option<(Item, &'static str)> {
     if let Some(b) = crate::boss_souls::of_item(&i.name) {
         return Some((Item::Soul(b.tag), b.tag));
+    }
+    if let Some(r) = crate::slice::silver::room_of_item(&i.name) {
+        return Some((Item::Silver(r.tag), r.tag));
     }
     let k: Item = Item::of(&i.kind)?;
     let d: &'static str = i.dungeon.as_deref().and_then(struct_of)?;
@@ -80,9 +84,9 @@ pub fn gifts(d: &Data, seed: &SeedFile) -> Res<Vec<Gift>> {
             continue;
         }
         let Some(i) = d.item(item) else { continue };
-        let Some(k) = crate::boss_souls::of_item(item).map(|b| Item::Soul(b.tag)).or_else(|| Item::of(&i.kind)) else { continue };
+        let Some(k) = crate::boss_souls::of_item(item).map(|b| Item::Soul(b.tag)).or_else(|| crate::slice::silver::room_of_item(item).map(|r| Item::Silver(r.tag))).or_else(|| Item::of(&i.kind)) else { continue };
         let dungeon: &'static str = match k {
-            Item::Soul(t) => t,
+            Item::Soul(t) | Item::Silver(t) => t,
             _ => i.dungeon.as_deref().and_then(struct_of).ok_or_else(|| E::Msg(format!("{item} at {loc} belongs to no dungeon this build can credit")))?,
         };
         let l = d.flow.by_name(loc).ok_or_else(|| E::Msg(format!("{loc} is not a flow location")))?;
@@ -100,7 +104,7 @@ pub fn marked(gs: &[Gift]) -> BS<(Grant, &'static str)> {
     gs.iter()
         .filter_map(|g| match g.item {
             Item::Other(k) => Some((k, g.dungeon)),
-            Item::Small | Item::Soul(_) => None,
+            Item::Small | Item::Soul(_) | Item::Silver(_) => None,
         })
         .collect()
 }
@@ -132,6 +136,9 @@ fn action_name(f: &Flow, i: usize) -> Option<String> {
 
 /// The credit writes and the dungeon line, ending on `end`. Returns the first event.
 pub fn credit(f: &mut Flow, item: Item, d: &'static str, end: u16) -> Res<u16> {
+    if let Item::Silver(tag) = item {
+        return crate::slice::silver::count_of(f, tag, end);
+    }
     let (a, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
     let at: u16 = idx16(f.events.len())?;
     match item {
@@ -152,6 +159,7 @@ pub fn credit(f: &mut Flow, item: Item, d: &'static str, end: u16) -> Res<u16> {
             let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(tag).ok_or_else(|| E::Msg(format!("gift keys: {tag} is not a boss soul")))?;
             push(f, Kind::Action { next: end, actor: a, act: set, params: Some(set_bool(b.flag.to_string())) })?;
         }
+        Item::Silver(_) => return Err(E::Format("gift keys: a silver rupee has its own credit")),
     }
     Ok(at)
 }

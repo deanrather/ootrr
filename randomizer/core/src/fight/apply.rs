@@ -21,6 +21,7 @@ use crate::fight::cards::Cards;
 use crate::fight::recipe::{check, Change, Graph, Kind, Recipe, Refusal, FORMAT_V2};
 use crate::json::Json as J;
 use crate::modpack::Pack;
+use crate::murmur::murmur3_32 as mm3;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
@@ -231,6 +232,26 @@ fn named(p: &str, base: &str, enemy: &str) -> String {
     }
 }
 
+fn battle_asc(es: &[Entry], sched: &str) -> Option<String> {
+    let want: i64 = i64::from(mm3(FIGHT.as_bytes(), 0));
+    let y: By = By::parse(&es.iter().find(|e| e.name == sched)?.data).ok()?;
+    let verbs: &[Nd] = y.root.get("BrainVerbs").and_then(Nd::as_arr)?;
+    let verb: &Nd = verbs.iter().find(|v| pk::verb_id(v) == Some(want))?;
+    let p: String = verb.get("ActionSeqContainer").and_then(Nd::as_str).and_then(resolve_ref)?;
+    find_opt(es, &p)
+}
+
+fn battle_graph(es: &[Entry], asc: &str) -> Option<String> {
+    let y: By = By::parse(&es.iter().find(|e| e.name == asc)?.data).ok()?;
+    let own: &str = asc.rsplit('/').next()?.split('.').next()?;
+    let tail: String = format!("/{own}.actionseq.root.ain");
+    let seqs: &[Nd] = y.root.get("ActionSeqs").and_then(Nd::as_arr)?;
+    if !seqs.iter().any(|s| s.get("AinPath").and_then(Nd::as_str).is_some_and(|p| p.ends_with(&tail))) {
+        return None;
+    }
+    find_opt(es, &format!("{AI_DIR}{own}.actionseq.root.ainb"))
+}
+
 impl Names {
     fn of(base_pack: &[Entry], r: &Recipe) -> Result<Names, Fail> {
         let actor: String = pk::actor_file(&r.base);
@@ -269,14 +290,12 @@ impl Names {
             .as_deref()
             .and_then(|b| refd_opt(base_pack, b, "SchedulerParamPath"))
             .or_else(|| find_opt(base_pack, &pk::sched_file(&r.base)));
+        let asc: Option<String> = find_opt(base_pack, &pk::land_asc_file(&r.base)).or_else(|| battle_asc(base_pack, sched.as_deref()?));
+        let asc_new: Option<String> = asc.as_ref().map(|p| named(p, &r.base, &enemy));
         let fight: Option<String> = find_opt(base_pack, &format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.base))
-            .or_else(|| find_opt(base_pack, &format!("{AI_DIR}{}_{FIGHT}.root.ainb", r.base)));
-        let fight_new: Option<String> = fight.as_ref().map(|p| {
-            let suffix: &str = if p.ends_with(".actionseq.root.ainb") { ".actionseq.root.ainb" } else { ".root.ainb" };
-            format!("{AI_DIR}{enemy}_{FIGHT}{suffix}")
-        });
-        let asc: Option<String> = find_opt(base_pack, &format!("Game/BSA/ActionSeqContainer/{}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml", r.base));
-        let asc_new: Option<String> = asc.as_ref().map(|_| format!("Game/BSA/ActionSeqContainer/{enemy}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml"));
+            .or_else(|| find_opt(base_pack, &format!("{AI_DIR}{}_{FIGHT}.root.ainb", r.base)))
+            .or_else(|| battle_graph(base_pack, asc.as_deref()?));
+        let fight_new: Option<String> = fight.as_ref().map(|p| named(p, &r.base, &enemy));
         let root: Option<String> = bsa
             .as_deref()
             .and_then(|b| ain_ref_opt(base_pack, b, "ActionSlotMainAin"))
@@ -396,6 +415,11 @@ fn resolve_graph(es: &[Entry], n: &Names, g: &Graph) -> Result<String, Fail> {
     };
     match g {
         Graph::Fight(name) => {
+            if name == FIGHT
+                && let Some(ref f) = n.fight
+            {
+                return Ok(f.clone());
+            }
             let exact: String = format!("{AI_DIR}{}_{name}.actionseq.root.ainb", n.base);
             if es.iter().any(|e| e.name == exact) {
                 return Ok(exact);
