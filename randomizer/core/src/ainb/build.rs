@@ -424,6 +424,21 @@ mod tests {
     }
 
     #[test]
+    fn feat_parents_of_lists_every_plug_that_shares_a_child() {
+        let mut a: Ainb = synth();
+        let x: usize = a.add_node(&Spec::node("X", "p#1")).unwrap();
+        assert!(a.parents_of(x).is_empty());
+        assert!(a.parent_of(x).is_err());
+        let s: usize = a.add_node(&Spec::composite(3, "p#2").kid(x, "")).unwrap();
+        assert_eq!(a.parents_of(x), vec![a.parent_of(x).unwrap()]);
+        let t: usize = a.add_node(&Spec::composite(3, "p#3").kid(x, "").kid(s, "").kid(x, "")).unwrap();
+        let hits: Vec<(usize, usize)> = a.parents_of(x);
+        assert_eq!(hits.iter().map(|h| h.0).collect::<Vec<usize>>(), vec![s, t, t]);
+        assert!(hits.iter().all(|&(p, j)| a.params[p].plugs[j].a as usize == x));
+        assert!(a.parent_of(x).is_err());
+    }
+
+    #[test]
     fn bad_specs_are_refused() {
         let mut a: Ainb = synth();
         assert!(a.add_node(&Spec::node("X", "b#1").linked(2, "A", 1, 0)).is_err());

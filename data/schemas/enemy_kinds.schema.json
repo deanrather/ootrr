@@ -111,10 +111,20 @@
           "description": "Required when soul_exempt is true: why the kind is never soul-bound.",
           "type": "string",
           "minLength": 1
+        },
+        "can_be_invisible": {
+          "description": "Optional. True when Invisible Enemies (Extra) may make placements of this kind Lens-of-Truth invisible at runtime.",
+          "type": "boolean"
+        },
+        "cannot_be_invisible_reason": {
+          "description": "Required when can_be_invisible is false: technical or playability reason why this kind is not made invisible.",
+          "type": "string",
+          "minLength": 1
         }
       },
       "allOf": [
         { "if": { "properties": { "soul_exempt": { "const": true } }, "required": ["soul_exempt"] }, "then": { "required": ["soul_exempt_reason"] } },
+        { "if": { "properties": { "can_be_invisible": { "const": false } }, "required": ["can_be_invisible"] }, "then": { "required": ["cannot_be_invisible_reason"] } },
         { "if": { "properties": { "can_be_hand_placed": { "const": false } } }, "then": { "required": ["cannot_be_placed_reason"] } },
         { "if": { "properties": { "can_be_randomly_placed": { "const": true } } }, "then": { "properties": { "can_be_hand_placed": { "const": true } } } },
         { "if": { "properties": { "enters_voids": { "type": "boolean" } } }, "then": { "required": ["enters_voids_note"] } },
