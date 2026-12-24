@@ -16,19 +16,17 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "coiled_spring",
-      "card": "feint",
+      "id": "sky_combo",
+      "card": "attack_chain",
       "values": {
-        "command": "BasicAttack",
-        "variation": "Coil",
-        "chance": 50,
-        "at": 10,
-        "hold": 52,
-        "hold_long": 0,
-        "mode": "tug",
-        "react_as": "SmallDamage",
-        "react_frames": 36,
-        "react_on": "hit",
+        "trigger": "BasicAttack",
+        "variation": "SkyCombo",
+        "chance": 40,
+        "steps": ["BasicAttack", "BasicAttack", "BasicAttack"],
+        "tune": ["CurvePlayFrame=34", "JumpBaseHeight=1.7"],
+        "gap": 0,
+        "recovery": 72,
+        "recover_as": "Wait",
         "in_action_root": true
       }
     },
