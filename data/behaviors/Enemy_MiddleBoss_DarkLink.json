@@ -5,6 +5,18 @@
   "changes": [],
   "enhanced": [
     {
+      "op": "data",
+      "file": "DarkLinkParam",
+      "path": "ChargeFrameForChargeAttacl",
+      "to": 54.0
+    },
+    {
+      "op": "data",
+      "file": "DarkLinkParam",
+      "path": "MiddleRangeActionStartFrame",
+      "to": 105.0
+    },
+    {
       "op": "behavior",
       "id": "spin_finisher",
       "card": "attack_chain",
@@ -53,7 +65,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Fade",
-        "chance": 30,
+        "chance": 42,
         "steps": ["BasicAttack", "BackFlip"],
         "gap": 0,
         "recovery": 30,
