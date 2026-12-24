@@ -1,4 +1,5 @@
 mod advanced;
+mod anubis;
 pub(crate) mod chains;
 mod combat;
 mod feints;
@@ -334,6 +335,7 @@ const WALLMASTER_FREE_ROAM_PARAMS: &[ParamDef] = &[
 pub const CARDS: &[BehaviorCardDef] = &[
     chains::CARD,
     feints::CARD,
+    anubis::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
         name: "Gohma Claw Windup",
@@ -942,8 +944,9 @@ pub(super) fn apply(
     check_card(card, values).map_err(|e| e.at_change(at))?;
     let def: &BehaviorCardDef = find(card).ok_or_else(|| Refusal::new(Kind::NoCard, format!("unknown behavior card {card}")).at_change(at).at_card(card))?;
     match def.id {
-        "attack_chain" => chains::apply(base_pack, n, st, at, values),
-        "feint" => feints::apply(base_pack, n, st, at, values),
+        "attack_chain" => chains::apply(base_pack, rf, n, st, at, values),
+        "feint" => feints::apply(base_pack, rf, n, st, at, values),
+        "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {
@@ -3510,7 +3513,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 65);
+        assert_eq!(all.len(), 66);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3558,6 +3561,7 @@ mod tests {
         assert_eq!(find("gerudo_open_battle").unwrap().params.len(), 5);
         assert_eq!(find("custom_ground_drop").unwrap().params.len(), 5);
         assert_eq!(find("anubis_home_symmetry").unwrap().params.len(), 4);
+        assert_eq!(find("anubis_volley").unwrap().params.len(), 9);
         assert_eq!(find("reroute_brain").unwrap().params.len(), 1);
         assert_eq!(find("skip_intro_wait").unwrap().params.len(), 2);
         assert_eq!(find("orbit_home_center").unwrap().params.len(), 5);

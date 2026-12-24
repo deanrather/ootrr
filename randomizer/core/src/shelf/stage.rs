@@ -17,6 +17,7 @@ use crate::sarc::{self, Entry};
 use crate::shelf::actor::{self, int, Shelf};
 use crate::shelf::goods::{self, Edit};
 use crate::shelf::banc::Gate;
+use crate::shelf::stand::{self, Seat, Spot, Stand};
 use crate::shelf::{banc, counters, hook, inner, signs, split, text, view, Job, What, BASE, KEEPER_PACKS};
 use crate::staging::{BANC_DICT, MARGIN};
 use crate::zs;
@@ -184,12 +185,25 @@ fn keeper_files(c: &mut Ctx, jobs: &[Job]) -> Res<(Vec<File>, BM<String, String>
     Ok((out, refs))
 }
 
-/// How far each new shelf actor stands above the vanilla shelf spot: its model hangs that far
-/// below its origin (lift::below_of), while the shop's own goods start at theirs.
-fn seats(c: &mut Ctx, made: &[Shelf]) -> Res<BM<String, f32>> {
+/// How far the posed model of every shelf actor the jobs show reaches around its origin.
+fn stands(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<BM<String, Stand>> {
     // The mod's table: a pickup it adds (a dungeon's key, another player's item) has no row in the game's.
     let t: Byml = Byml::parse(&c.read(ACTOR_INFO)?)?;
-    Ok(made.iter().map(|s| (s.name.clone(), rows::find(&t, &s.look).and_then(crate::pickup_pack::lift::below_of).unwrap_or(0.0))).collect())
+    let mut looks: BM<String, String> = made.iter().map(|s| (s.name.clone(), s.look.clone())).collect();
+    for j in jobs {
+        looks.entry(j.shelf_actor()).or_insert_with(|| j.shelf_actor());
+    }
+    let mut seen: BM<String, Stand> = BM::new();
+    let mut out: BM<String, Stand> = BM::new();
+    for (name, look) in looks {
+        let s: Stand = match seen.get(&look) {
+            Some(s) => *s,
+            None => stand::of(&t, &look, &mut |p| c.read(p)).unwrap_or(Stand { below: 0.0, above: 0.0 }),
+        };
+        seen.insert(look, s);
+        out.insert(name, s);
+    }
+    Ok(out)
 }
 
 fn counts(rf: &mut Romfs, jobs: &[Job], made: &[Shelf]) -> Res<BM<String, String>> {
@@ -209,6 +223,10 @@ fn counts(rf: &mut Romfs, jobs: &[Job], made: &[Shelf]) -> Res<BM<String, String
     Ok(out)
 }
 
+fn spot(j: &Job) -> Res<Spot> {
+    stand::spot(&j.shop, j.slot).ok_or_else(|| E::Msg(format!("{} has no measured shelf spot", j.label)))
+}
+
 fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<(Vec<File>, Vec<(Gate, &'static str)>)> {
     let mut bancs: BS<String> = BS::new();
     for j in jobs {
@@ -216,7 +234,8 @@ fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<(Vec<File>, Vec<
     }
     let stock: Vec<Byml> = bancs.iter().map(|b| Byml::parse(&c.rf.read_zs(b)?)).collect::<Res<Vec<Byml>>>()?;
     let count: BM<String, String> = counts(&mut c.rf, jobs, made)?;
-    let lift: BM<String, f32> = seats(c, made)?;
+    let stands: BM<String, Stand> = stands(c, jobs, made)?;
+    let seat_of = |actor: &str, at: Spot| -> Seat { stands.get(actor).map_or(Seat { dy: 0.0, scale: None }, |s| s.seat(at)) };
     let mut hits: BM<(String, usize), usize> = BM::new();
     let mut out: Vec<File> = Vec::new();
     let mut gates: Vec<(Gate, &'static str)> = Vec::new();
@@ -227,9 +246,10 @@ fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<(Vec<File>, Vec<
             for j in jobs.iter().filter(|j| j.bancs.contains(b)) {
                 for k in &j.keepers {
                     let h: usize = banc::swap(&mut y, k, j.slot, &j.shelf_actor());
-                    if let Some(dy) = lift.get(&j.shelf_actor()) {
-                        banc::seat(&mut y, vanilla, k, j.slot, *dy);
-                    }
+                    // Goods on the spot the game made for them stay exactly there.
+                    let home: bool = banc::on_shelf(vanilla, k, j.slot).contains(&j.shelf_actor());
+                    let to: Seat = if home { Seat { dy: 0.0, scale: None } } else { seat_of(&j.shelf_actor(), spot(j)?) };
+                    banc::seat(&mut y, vanilla, k, j.slot, to);
                     n += signs::set(&mut y, vanilla, &j.keepers, k, j.slot, count.get(&j.shelf_actor()).map(|s| s.as_str()))?;
                     *hits.entry((k.clone(), j.slot)).or_insert(0) += h;
                     n += h;
@@ -240,7 +260,8 @@ fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<(Vec<File>, Vec<
                     continue;
                 };
                 let vs: Vec<Job> = view::variants(j)?;
-                let ts: Vec<(String, f32)> = vs.iter().map(|v| (v.shelf_actor(), lift.get(&v.shelf_actor()).copied().unwrap_or(0.0))).collect();
+                let at: Spot = spot(j)?;
+                let ts: Vec<(String, Seat)> = vs.iter().map(|v| (v.shelf_actor(), seat_of(&v.shelf_actor(), at))).collect();
                 let own: usize = ts.iter().position(|t| t.0 == j.shelf_actor()).ok_or_else(|| E::Msg(format!("{} stands with no tier of {f}", j.label)))?;
                 for k in &j.keepers {
                     let gs: Vec<Gate> = banc::spread(&mut y, vanilla, k, j.slot, &ts, own, &view::flag)?;
@@ -449,7 +470,7 @@ mod tests {
         let f: String = goods::shop_ref(&es, "Npc_Kokiri_001_Shop_Child_ShortStock").unwrap();
         let g = goods::goods(&sarc::get(&es, &f).unwrap().data).unwrap();
         assert_eq!(g[6].get("StockNum"), Some(&crate::byml::Node::I32(1)));
-        // The Boomerang deal stands its model's depth below the origin above the vanilla spot.
+        // The Boomerang deal stands with its posed model's lowest point just above the board.
         let kf: &str = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs";
         let y_of = |y: &Byml, g: &str| -> Vec<f32> {
             let list = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap();
@@ -461,8 +482,9 @@ mod tests {
         let built: Byml = Byml::parse(&rf.zs.decompress(&fs::read(back.join(kf)).unwrap()).unwrap()).unwrap();
         let vanilla: Byml = Byml::parse(&rf.read_zs(kf).unwrap()).unwrap();
         let t: Byml = rf.read_byml(ACTOR_INFO).unwrap();
-        let dy: f32 = rows::find(&t, "Item_Boomerang").and_then(crate::pickup_pack::lift::below_of).unwrap();
-        assert!(dy > 0.02, "{dy}");
+        let s: Stand = stand::of(&t, "Item_Boomerang", &mut |p| rf.read_zs(p)).unwrap();
+        let dy: f32 = s.seat(stand::spot("KF Shop", 6).unwrap()).dy;
+        assert!((dy - (s.below - 0.006 + stand::AIR)).abs() < 1e-6, "{dy} {s:?}");
         let raised: Vec<f32> = y_of(&built, "Shop_OOTRR_Item_Boomerang_20");
         let shield: Vec<f32> = y_of(&vanilla, "Shop_Weapon_Shield_Deku");
         assert!(!raised.is_empty() && raised.len() <= shield.len(), "{raised:?} {shield:?}");

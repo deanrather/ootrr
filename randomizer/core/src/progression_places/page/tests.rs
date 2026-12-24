@@ -201,7 +201,7 @@ fn the_counts_with_everything_shuffled_match_the_census() {
     for silver in [false, true] {
         let got: PagePlaces = matches_census(&d, &everything_with(silver));
         assert_eq!(got.warning, "");
-        assert_eq!(noted(&got, "chests"), if silver { SILVER_PIN } else { "" });
+        assert_eq!(noted(&got, "chests"), "");
         for id in ["hearts", "skulltulas", "scrubs", "loose"] {
             assert_eq!(noted(&got, id), "", "{id}");
         }
@@ -280,13 +280,10 @@ fn the_boss_key_on_the_light_arrows_cutscene_is_noted_on_quest_givers() {
 }
 
 #[test]
-fn silver_rupees_in_chests_are_noted_on_the_chests_box() {
+fn silver_rupees_follow_the_ticked_places_so_the_chests_box_has_no_note() {
     let d: Data = Data::load().unwrap();
     let on: Settings = turned(Settings::default(), "shuffle_silver_rupees", true);
-    let said: &str = "Silver Rupees still go into their chests, ticked or not.";
-    pinned_note(&d, on.clone(), Settings::default(), "chests", said);
-    let p: Plan = plan(&on).unwrap();
-    assert!(pins(&d, &p, &[]).iter().all(|x| x.1 != said));
+    assert_eq!(noted(&places(&d, &on, &[]), "chests"), "");
 }
 
 #[test]
