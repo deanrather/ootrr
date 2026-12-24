@@ -625,7 +625,24 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::slice::tcg_keys::NOTE.to_string());
     }
     notes.extend(open.notes()?);
-    notes.extend(difficulty.notes());
+    notes.extend(difficulty.notes().into_iter().map(|n| {
+        if !enemy_souls_mode.on() {
+            n
+        } else if n == crate::difficulty::surprises::NOTE {
+            crate::difficulty::surprises::SOULS_NOTE.to_string()
+        } else if n == crate::difficulty::minibosses::note(false) {
+            crate::difficulty::minibosses::note(true)
+        } else if n == crate::difficulty::minions::NOTE {
+            crate::difficulty::minions::SOULS_NOTE.to_string()
+        } else if n == crate::difficulty::backup::NOTE && enemy_souls_mode == crate::enemy_souls::Mode::Enemies {
+            crate::difficulty::backup::SOULS_NOTE.to_string()
+        } else {
+            n
+        }
+    }));
+    if enemy_souls_mode.on() && !difficulty.minions {
+        notes.push(crate::difficulty::minions::BARE_NOTE.to_string());
+    }
     if bridge {
         notes.push(crate::deku_bridge::NOTE.to_string());
     }
@@ -1467,6 +1484,75 @@ mod tests {
         }
     }
 
+    #[test]
+    fn feat_with_enemy_souls_the_notes_say_pots_and_grass_let_out_no_enemy() {
+        use crate::difficulty::surprises::{NOTE, SOULS_NOTE};
+        for (souls, want, gone) in [(false, NOTE, SOULS_NOTE), (true, SOULS_NOTE, NOTE)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::MORE, Value::Int(200)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert!(p.notes.iter().any(|n| n == want) && !p.notes.iter().any(|n| n == gone), "souls {souls}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_the_notes_say_a_boss_fight_miniboss_waits_for_its_soul() {
+        use crate::difficulty::minibosses::note;
+        for souls in [false, true] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::MINIBOSSES, Value::Bool(true)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert!(p.notes.iter().any(|n| *n == note(souls)) && !p.notes.iter().any(|n| *n == note(!souls)), "souls {souls}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_the_notes_say_boss_minions_wait_for_their_soul() {
+        use crate::difficulty::minions::{NOTE, SOULS_NOTE};
+        assert!(!SOULS_NOTE.contains(';') && SOULS_NOTE.contains("King Dodongo calls no Baby Dodongos, and Queen Gohma's eggs hatch no larvae. Ganondorf and Ganon are unchanged"));
+        for (souls, want, gone) in [(false, NOTE, SOULS_NOTE), (true, SOULS_NOTE, NOTE)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::MINIONS, Value::Bool(true)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert!(p.notes.iter().any(|n| n == want) && !p.notes.iter().any(|n| n == gone), "souls {souls}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_the_notes_say_king_dodongo_calls_no_baby_dodongos_with_boss_minions_on_or_off() {
+        use crate::difficulty::minions::{BARE_NOTE, SOULS_NOTE};
+        for (souls, minions) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::MINIONS, Value::Bool(minions)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            let says: usize = p.notes.iter().filter(|n| n.contains("King Dodongo calls no Baby Dodongos")).count();
+            println!("souls {souls}, Boss Minions {minions}: {:?}", p.notes.iter().filter(|n| n.contains("King Dodongo")).collect::<Vec<&String>>());
+            assert_eq!(says, usize::from(souls), "souls {souls}, Boss Minions {minions}: {:?}", p.notes);
+            assert_eq!(p.notes.iter().filter(|n| n.contains("Queen Gohma's eggs hatch no larvae")).count(), usize::from(souls), "souls {souls}, Boss Minions {minions}: {:?}", p.notes);
+            assert_eq!(p.notes.iter().any(|n| n == BARE_NOTE), souls && !minions);
+            assert_eq!(p.notes.iter().any(|n| n == SOULS_NOTE), souls && minions);
+        }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_by_enemy_the_notes_say_no_enemy_calls_for_backup() {
+        use crate::difficulty::backup::{NOTE, SOULS_NOTE};
+        use crate::enemy_souls::{MODE_ENEMIES, MODE_REGIONAL, MODE_SETTING};
+        assert!(!SOULS_NOTE.contains(';') && SOULS_NOTE.ends_with(NOTE.split_once(". ").unwrap().1));
+        for (souls, mode, want, gone) in [(false, MODE_ENEMIES, NOTE, SOULS_NOTE), (true, MODE_ENEMIES, SOULS_NOTE, NOTE), (true, MODE_REGIONAL, NOTE, SOULS_NOTE)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::BACKUP, Value::Bool(true)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            s.set(MODE_SETTING, Value::s(mode)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert!(p.notes.iter().any(|n| n == want) && !p.notes.iter().any(|n| n == gone), "souls {souls} {mode}: {:?}", p.notes);
+        }
+    }
+
     fn forested(age: &str, forest: &str) -> Settings {
         let mut s: Settings = Settings::default();
         s.set(crate::start_age::SETTING, Value::s(age)).unwrap();
@@ -1605,13 +1691,17 @@ mod tests {
     }
 
     #[test]
-    fn an_adult_classic_door_with_shuffled_stones_still_needs_the_song_when_the_song_is_not_required() {
+    fn an_adult_classic_door_with_shuffled_stones_opens_without_the_song_when_the_song_is_not_required() {
         for rewards in ["anywhere", "dungeons"] {
             let mut s: Settings = rewarded("adult", crate::door_gate::STONES, rewards);
             s.set(crate::door_gate::SONG, Value::Bool(false)).unwrap();
             let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{rewards}: {e}"));
-            keeps_classic(&p, rewards);
-            assert!(!p.notes.iter().any(|n| n == crate::door_gate::SONGLESS_NOTE), "{rewards}: {:?}", p.notes);
+            let want: crate::door_gate::Opts = crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song: false, only: false, open: false, moat: false };
+            assert_eq!(p.door, want, "{rewards}");
+            assert!(p.logic().contains(&("open_door_of_time", "req")), "{rewards}: {:?}", p.logic());
+            assert!(p.notes.iter().any(|n| n == crate::door_gate::SONGLESS_NOTE), "{rewards}: {:?}", p.notes);
+            assert_eq!(named(&p, "Song of Time"), vec![("Song of Time", 1)], "{rewards}: {:?}", p.kit.logic());
+            assert_eq!(named(&p, "Ocarina"), vec![("Ocarina", 1)], "{rewards}: {:?}", p.kit.logic());
         }
     }
 
