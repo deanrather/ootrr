@@ -584,7 +584,12 @@ fn gate_invokes(
             };
             a.force_str_const(feint_inv, "ActionVerbVariation", var_name)?;
             if track {
-                let live: usize = snap.find_els(TARGET_POS).first().copied().ok_or(E::Format("The fight graph has no live target position"))?;
+                let slot: i32 = snap.in_s32(orig_inv, "TargetSlot").unwrap_or(0);
+                let live: usize = snap
+                    .find_els(TARGET_POS)
+                    .into_iter()
+                    .find(|&i| snap.in_s32(i, "TargetSlot") == Some(slot))
+                    .ok_or(E::Format("The fight graph has no live position for the attack target"))?;
                 a.feed(feint_inv, VEC3_KIND, "TargetPos", live, "TargetPos")?;
             }
             invs.push(feint_inv);
