@@ -2254,6 +2254,9 @@ test("34. feat: ? Help modal lists Shortcuts & Editing above Sources", () => {
   assert.match(txt, /Ctrl\+C/);
   assert.match(txt, /Ctrl\+Z/);
   assert.match(txt, /Delete/);
+  assert.match(txt, /Edit guards/);
+  assert.match(txt, /guard_kind/);
+  assert.match(txt, /alt_spot/);
   assert.match(txt, /Try in game/);
 });
 
