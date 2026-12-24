@@ -1,7 +1,7 @@
 use super::attach::{BASE, COUNT};
 use super::node::guid;
 use super::tab::{INSZ, OUTSZ, PSZ};
-use super::{Ainb, EL};
+use super::{Ainb, Param, EL};
 use crate::error::{Error, Res};
 
 const FLAG: u32 = 0x8000_0000;
@@ -185,13 +185,88 @@ impl Ainb {
     }
 }
 
+pub fn copy_sharing_sources(a: &mut Ainb, i: usize, seed: &str) -> Res<usize> {
+    let mut lone: Ainb = a.clone();
+    let mut links: Vec<(usize, usize, i16)> = Vec::new();
+    for k in 0..6 {
+        let at: usize = if k == PTR { 8 } else { 4 };
+        for (n, g) in a.input_ids(i, k).into_iter().enumerate() {
+            let o: usize = g * INSZ[k] + at;
+            let from: i16 = r16(&lone.ins[k], o);
+            if from >= 0 {
+                links.push((k, n, from));
+                w16(&mut lone.ins[k], o, -1);
+            }
+        }
+    }
+    let copy: usize = graft(a, &lone, &[i], seed)?[0];
+    for (k, n, from) in links {
+        let at: usize = if k == PTR { 8 } else { 4 };
+        let o: usize = a.input_ids(copy, k)[n] * INSZ[k] + at;
+        w16(&mut a.ins[k], o, from);
+    }
+    a.sync_queries(copy)?;
+    Ok(copy)
+}
+
+pub fn clone_leaf(a: &mut Ainb, t: usize, seed: &str) -> Res<usize> {
+    let first: usize = a.els.len();
+    if first >= 0xffff || t >= first {
+        return Err(Error::Format("ainb clone_leaf: bad element index"));
+    }
+    if !a.params[t].group(2).is_empty() {
+        return Err(Error::Format("ainb clone_leaf: element has children"));
+    }
+    let snap: Ainb = a.clone();
+    let mut e: [u8; EL] = snap.els[t];
+    w16(&mut e, 2, first as i16);
+    e[0x2c..0x3c].copy_from_slice(&guid(seed));
+    let consumes: usize = u16::from_le_bytes([e[0x26], e[0x27]]) as usize;
+    if consumes > 0 {
+        let orig_base: usize = u16::from_le_bytes([e[0x24], e[0x25]]) as usize;
+        let new_base: usize = a.qids.len() / 4;
+        if new_base > 0xffff {
+            return Err(Error::Format("ainb clone_leaf: query list too long"));
+        }
+        let qslice: &[u8] = snap
+            .qids
+            .get(orig_base * 4..(orig_base + consumes) * 4)
+            .ok_or(Error::Format("ainb clone_leaf: qids out of range"))?;
+        a.qids.extend_from_slice(qslice);
+        w16(&mut e, LINKS, new_base as i16);
+    }
+    let mut p: Param = snap.params[t].clone();
+    for k in 0..6 {
+        let pr: Vec<u8> = slice(&snap.props[k], p.pe[k][0], p.pe[k][1], PSZ[k])?;
+        p.pe[k][0] = a.put_props(k, &pr)?;
+        let ins: Vec<u8> = slice(&snap.ins[k], p.ioe[k][0], p.ioe[k][1], INSZ[k])?;
+        p.ioe[k][0] = (a.ins[k].len() / INSZ[k]) as u32;
+        a.ins[k].extend(ins);
+        let outs: Vec<u8> = slice(&snap.outs[k], p.ioe[k][2], p.ioe[k][3], OUTSZ[k])?;
+        p.ioe[k][2] = (a.outs[k].len() / OUTSZ[k]) as u32;
+        a.outs[k].extend(outs);
+    }
+    let had: Vec<usize> = snap.el_atts(t);
+    e[COUNT..COUNT + 2].copy_from_slice(&[0; 2]);
+    w32(&mut e, BASE, (a.att_idx.len() / 4) as u32);
+    a.els.push(e);
+    a.params.push(p);
+    if !had.is_empty() {
+        let mut mine: Vec<usize> = Vec::with_capacity(had.len());
+        for j in had {
+            mine.push(a.copy_att(&snap, j)?);
+        }
+        a.set_el_atts(first, &mine)?;
+    }
+    Ok(first)
+}
 pub const SEQUENTIAL: u16 = 2;
 pub const SIMULTANEOUS: u16 = 3;
 const ROOT_AT: usize = 0x14;
 const CMD: usize = 0x18;
 const ENTRY_AT: usize = 6;
 const ENTRY: u8 = 4;
-const MAX_CMD_LEN: usize = 32;
+const MAX_CMD_LEN: usize = 40;
 
 pub fn valid_command_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_CMD_LEN && name.bytes().all(|b| (0x20..=0x7e).contains(&b))
@@ -310,8 +385,8 @@ mod tests {
     #[test]
     fn feat_add_command_refuses_invalid_names_and_bad_targets() {
         let mut a: Ainb = super::super::tests::synth();
-        let too_long: String = "A".repeat(33);
-        let exact_max: String = "B".repeat(32);
+        let too_long: String = "A".repeat(41);
+        let exact_max: String = "B".repeat(40);
         assert!(add_command(&mut a, "", 1, "s").is_err());
         assert!(add_command(&mut a, &too_long, 1, "s").is_err());
         assert!(add_command(&mut a, "Bad\x1fName", 1, "s").is_err());

@@ -328,6 +328,25 @@ class Items(Case):
             self.assertEqual(self.g.given, self.keys[:1])
             self.g.load(new)
 
+    def test_each_item_the_game_takes_pops_up_once_with_its_sender(self):
+        shown = []
+        self.ctx.toasts.push = lambda item, rest="": shown.append((item, rest))
+        self.ctx.player_names = {1: "Link", 2: "Ami"}
+        self.start()
+        self.steps(12)
+        self.assertEqual(self.g.given, self.keys)
+        self.assertEqual(len(shown), 3, shown)
+        self.assertTrue(all(rest == " from Ami" for _, rest in shown), shown)
+        old = self.g.save()
+        self.g.load((dict(old[0], **{got(k): False for k in self.keys}), []))
+        self.g.on[seed_flag(A)] = False
+        self.steps(1)
+        self.g.load(old)
+        self.steps(4)
+        self.assertEqual(len(shown), 3, "loading a save that holds the items shows nothing")
+        self.ctx.command("popups", "off")
+        self.assertFalse(self.ctx.popups)
+
     def test_an_item_that_arrives_during_a_read_is_not_called_lost(self):
         self.start([])
         self.g.during_read = lambda: self.ctx.items_received.append(self.items[0]) if not self.ctx.items_received else None

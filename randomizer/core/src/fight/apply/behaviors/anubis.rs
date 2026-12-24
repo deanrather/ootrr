@@ -281,7 +281,6 @@ mod tests {
         let r: Recipe = Layers::enhanced(on).resolve(&parse(raw).unwrap()).unwrap();
         apply_recipe(es, &r, rf).unwrap()
     }
-
     fn brain_of(ap: &Applied) -> Ainb {
         let path: &String = ap.own.iter().find(|p| p.ends_with(".root.ainb")).unwrap();
         Ainb::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap()
@@ -389,7 +388,6 @@ mod tests {
             assert_eq!(find_entry(&on.entries, &e.name).unwrap().data, e.data, "the clone changed vanilla {}", e.name);
         }
     }
-
     #[test]
     fn feat_anubis_volley_refuses_unfair_values_and_zero_turns_each_move_off() {
         let Some(mut rf) = romfs() else { return };
