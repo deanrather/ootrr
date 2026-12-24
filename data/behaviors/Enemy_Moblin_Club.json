@@ -15,6 +15,14 @@
       "to": false
     },
     {
+      "op": "remove",
+      "in": "action:BasicAttack",
+      "node": {
+        "class": "Common.ExecuteStopAndPlayAS.module",
+        "guid": "a54716c301508c41bd19bc671282a9a1"
+      }
+    },
+    {
       "op": "behavior",
       "id": "feint",
       "card": "feint",
@@ -59,7 +67,7 @@
         "chance": 55,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 0,
-        "recovery": 60,
+        "recovery": 45,
         "rush_from": 55,
         "rush_rate": 1.8,
         "cut": 78,
