@@ -440,8 +440,8 @@ pub fn build_random_storm_ai(base_raw: &[u8], actor_name: &str) -> Res<Vec<u8>> 
     )?;
     let q_more: usize = a.add_node(
         &Spec::query("QueryMathLessF32", "rs#more")
-            .linked(2, "F32", q_vtgt, 0)
-            .linked(2, "F32Base", q_vidx, 0)
+            .linked(2, "F32", q_vidx, 0)
+            .linked(2, "F32Base", q_vtgt, 0)
             .out(1, "Bool"),
     )?;
     let q_vnext: usize = a.add_node(
