@@ -36,10 +36,10 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
-        "chance": 33,
+        "chance": 35,
         "steps": ["BasicAttack", "BasicAttack"],
-        "gap": 10,
-        "recovery": 48
+        "gap": 6,
+        "recovery": 40
       }
     },
     {
@@ -49,10 +49,10 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "BaitExpose",
-        "chance": 40,
+        "chance": 35,
         "steps": ["Provoke", "BasicAttack", "GetAngry"],
         "gap": 6,
-        "recovery": 36
+        "recovery": 30
       }
     },
     {
@@ -62,10 +62,10 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "DiveLunge",
-        "chance": 50,
+        "chance": 55,
         "steps": ["Swim", "BasicAttack"],
         "gap": 4,
-        "recovery": 42
+        "recovery": 36
       }
     }
   ]
