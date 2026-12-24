@@ -227,9 +227,9 @@ impl<'a> Rule<'a> {
         let mut cd: Cd;
         if self.is_call(el) {
             let v: Option<u32> = self.verb(el);
-            let act = v.and_then(|v| self.names.action_for_verb(v));
+            let act: Option<&crate::fight::cards::Action> = v.and_then(|v| self.names.action_for_verb(v));
             let tc: Option<&Tc> = v.and_then(|v| self.cards.cards.iter().find(|t| t.kind == Kind::Action && t.verb == Some(v)));
-            let own = act.and_then(|x| self.names.enemies.iter().find(|e| e.key == self.enemy).and_then(|e| e.actions.iter().find(|y| y.0 == x.key)));
+            let own: Option<&(String, String, Option<String>)> = act.and_then(|x| self.names.enemies.iter().find(|e| e.key == self.enemy).and_then(|e| e.actions.iter().find(|y| y.0 == x.key)));
             let (title, says, no): (String, String, bool) = match (own, act, v) {
                 (Some(o), _, _) => (o.1.clone(), o.2.clone().unwrap_or_default(), false),
                 (None, Some(x), _) => (x.name.clone(), x.says.clone().unwrap_or_default(), false),
