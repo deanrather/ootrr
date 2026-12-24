@@ -164,11 +164,13 @@ fn keep(p: &Plan, kind: &str) -> Option<crate::slice::support::Keep> {
 /// its setting is Anywhere and the mailbox can hand it over (crate::ap::mailbox::dungeon_item).
 fn local_only(d: &Data, p: &Plan, name: &str) -> bool {
     let Some(i) = d.item(name) else { return false };
-    // A boss soul goes anywhere: the mailbox hands one over (crate::ap::mailbox::soul).
-    if crate::boss_souls::is_item(name) {
+    // A boss soul, an enemy soul (by enemy or by region) and the Gold Skulltula Soul go anywhere:
+    // crate::boss_souls::all holds them all, and the mailbox hands one over by its chest content
+    // and saved flag (crate::ap::mailbox::soul).
+    if crate::boss_souls::is_item(name) || crate::enemy_souls::is_item(name) {
         return super::mailbox::soul(name).is_none();
     }
-    if crate::slice::silver::is_item(name) || crate::enemy_souls::is_item(name) {
+    if crate::slice::silver::is_item(name) {
         return true;
     }
     if super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) {
@@ -287,9 +289,11 @@ impl Detect {
 }
 
 /// True where the mod can hold another player's item: a chest, an NPC or scene gift, a shop deal,
-/// and a pickup on the ground, in a breakable or at a Gold Skulltula (crate::ap::pickup).
+/// and a pickup on the ground, in a breakable, dropped by an enemy (Shuffle Enemy Items) or at a
+/// Gold Skulltula (crate::ap::pickup). An enemy drop is the same world pickup a breakable drops,
+/// and its own `RandoEnm.` flag is set when it is taken.
 pub fn foreign_ok(d: &Data, name: &str) -> bool {
-    crate::shops::is_loc(name) || d.cat.by_name(name).is_some_and(|c| c.kind == "chest" || crate::slice::pickups::on_ground(c)) || d.flow.by_name(name).is_some() || d.pots.has(name) || crate::slice::skulls::is_skull(d, name)
+    crate::shops::is_loc(name) || d.cat.by_name(name).is_some_and(|c| c.kind == "chest" || crate::slice::pickups::on_ground(c)) || d.flow.by_name(name).is_some() || d.pots.has(name) || crate::slice::skulls::is_skull(d, name) || crate::enemy_insanity::check::is_check(name)
 }
 
 fn kind_of(d: &Data, name: &str) -> String {
@@ -653,7 +657,7 @@ mod tests {
             assert!(f.iter().all(|x| x.starts_with(crate::enemy_insanity::check::FLAG_HEAD)) && k.is_empty(), "{n}: {f:?} {k:?}");
             assert_eq!(f, crate::enemy_insanity::check::flags(n).unwrap(), "{n}");
             assert_eq!(kind_of(&d, n), "enemy");
-            assert!(!foreign_ok(&d, n));
+            assert!(foreign_ok(&d, n), "{n}: an enemy drop is a world pickup and takes another player's item");
         }
     }
 
@@ -1041,6 +1045,47 @@ mod tests {
             assert!(items.contains(boss.item), "{} is not in the names list", boss.item);
             assert!(give.contains(boss.item), "{} cannot be sent", boss.item);
             assert!(!local(&b, boss.item), "{}", boss.item);
+        }
+    }
+
+    /// Enemy souls (by enemy, by region, and the Gold Skulltula Soul) stayed in their own world,
+    /// and enemy drops took no other player's item.
+    #[test]
+    fn enemy_souls_cross_worlds_and_enemy_drops_take_foreign_items() {
+        let d: Data = Data::load().unwrap();
+        let n: Json = names(&d).unwrap();
+        let items: BS<&str> = arr(&n, "items").iter().filter_map(|x| x.as_str()).collect();
+        let give: BS<&str> = arr(&n, "give").iter().filter_map(|x| x.as_str()).collect();
+        let locs: BS<&str> = arr(&n, "locations").iter().filter_map(|x| x.as_str()).collect();
+        for b in crate::enemy_souls::souls::all() {
+            assert!(items.contains(b.item) && give.contains(b.item), "{} cannot be sent", b.item);
+            let (actor, k, tag) = super::super::mailbox::soul(b.item).unwrap();
+            assert_eq!((actor, k, tag), (crate::boss_souls::tbox::name(b.tag), crate::gift_keys::Item::Soul(b.tag), b.tag));
+        }
+        assert!(locs.contains("Hyrule Field Enemy 12"));
+        for mode in [crate::enemy_souls::MODE_ENEMIES, crate::enemy_souls::MODE_REGIONAL] {
+            let mut s: Settings = preset("full_shuffle");
+            s.set(crate::qol::NAVI, crate::settings::Value::s("everywhere")).unwrap();
+            s.set(crate::enemy_souls::SETTING, crate::settings::Value::Bool(true)).unwrap();
+            s.set(crate::enemy_souls::MODE_SETTING, crate::settings::Value::s(mode)).unwrap();
+            s.set(crate::gold_souls::SETTING, crate::settings::Value::s(crate::gold_souls::ONE)).unwrap();
+            s.set(crate::enemy_insanity::plan::SETTING, crate::settings::Value::s("all")).unwrap();
+            let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
+            let wl: &[Json] = arr(b.get("world").unwrap(), "locs");
+            let wi: &[Json] = arr(b.get("world").unwrap(), "items");
+            let pooled: BS<&str> = arr(&b, "pool_items").iter().filter_map(|m| wi[m.get("id").unwrap().as_i64().unwrap() as usize].get("name").and_then(|v| v.as_str())).collect();
+            let souls: Vec<&str> = pooled.iter().copied().filter(|i| crate::enemy_souls::is_item(i)).collect();
+            assert!(souls.len() > 1 && souls.contains(&crate::gold_souls::ITEM), "{mode}: {souls:?}");
+            for i in souls {
+                assert!(!local(&b, i), "{mode}: {i} stays in its own world");
+            }
+            let enemies: Vec<&Json> = arr(&b, "free").iter().filter(|r| r.get("kind").and_then(|v| v.as_str()) == Some("enemy")).collect();
+            assert!(enemies.len() > 50, "{mode}: {}", enemies.len());
+            for r in enemies {
+                let name: &str = wl[r.get("loc").unwrap().as_i64().unwrap() as usize].get("name").unwrap().as_str().unwrap();
+                assert_eq!(r.get("foreign").and_then(|v| v.as_bool()), Some(true), "{mode}: {name}");
+                assert!(!arr(r, "flags").is_empty(), "{mode}: {name} is blind");
+            }
         }
     }
 
