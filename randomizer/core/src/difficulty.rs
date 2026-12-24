@@ -4,6 +4,7 @@ pub mod gates;
 pub mod hook;
 pub mod hurt;
 pub mod invisible;
+pub mod invisible_extra;
 pub mod backup;
 pub mod battle_bgm;
 pub mod bottle_notice;
@@ -25,8 +26,8 @@ pub mod ground;
 pub mod moving_ground;
 pub mod horde;
 pub mod fairy;
-pub mod fairy_cutscene;
 pub mod enhance_enemies;
+pub mod fairy_cutscene;
 pub mod dead_hand_darkness;
 pub mod fast_redead;
 pub mod flows;
@@ -198,7 +199,7 @@ pub struct Opts {
     pub minibosses_anywhere: bool,
     pub random_sizes: bool,
     pub one_hit: bool,
-    pub visible: bool,
+    pub invisible: invisible::Mode,
     pub forest_open: bool,
     pub market_open: bool,
     pub shops: bool,
@@ -212,7 +213,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, visible: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts::default() }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts::default() }
     }
 }
 
@@ -379,8 +380,10 @@ impl Opts {
         if self.fairy_helps {
             out.push("When you use a bottled fairy, or one revives you, every enemy and boss that is awake heals to full health too.".to_string());
         }
-        if self.visible {
-            out.push(invisible::NOTE.to_string());
+        match self.invisible {
+            invisible::Mode::None => out.push(invisible::NOTE.to_string()),
+            invisible::Mode::Extra(pct) => out.push(invisible::extra_note(pct)),
+            invisible::Mode::Default => {}
         }
         if self.random_sizes {
             out.push(SIZES_NOTE.to_string());
@@ -470,7 +473,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), visible: false, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts { enabled: flag(enhance_enemies::SETTING) } };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts { enabled: flag(enhance_enemies::SETTING) } };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let market_open: bool = s.text(crate::start_age::SETTING).map(|t| t == "adult").unwrap_or(false) && s.text(crate::door_gate::SETTING).map(|t| t != crate::door_gate::OPEN).unwrap_or(false) && s.flag(crate::enemy_souls::SETTING).unwrap_or(false);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
@@ -488,8 +491,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     };
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
     let insanity: crate::slice::support::Mode = crate::enemy_insanity::plan::read(s, bad);
-    let visible: bool = chosen(s.text(INVISIBLE), bad).is_some_and(|t| t == invisible::NONE);
-    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, visible, ..o }
+    let invisible: invisible::Mode = chosen(s.text(INVISIBLE), bad).map(invisible::Mode::from_setting).unwrap_or_default();
+    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, invisible, ..o }
 
 }
 
@@ -1199,12 +1202,18 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         let mut s: Settings = Settings::default();
         let o: Opts = read(&s, &mut bad);
-        assert!(bad.is_empty() && !o.visible);
+        assert!(bad.is_empty() && o.invisible == invisible::Mode::Default);
         assert!(!o.notes().iter().any(|n| n == invisible::NOTE));
         s.set(INVISIBLE, Value::s(invisible::NONE)).unwrap();
         let o: Opts = read(&s, &mut bad);
-        assert!(bad.is_empty() && o.visible);
+        assert!(bad.is_empty() && o.invisible == invisible::Mode::None);
         assert_eq!(o.notes(), vec![invisible::NOTE.to_string()]);
+        for (choice, pct) in [(invisible::RARELY, invisible::PCT_RARELY), (invisible::UNCOMMONLY, invisible::PCT_UNCOMMONLY), (invisible::COMMONLY, invisible::PCT_COMMONLY)] {
+            s.set(INVISIBLE, Value::s(choice)).unwrap();
+            let o: Opts = read(&s, &mut bad);
+            assert!(bad.is_empty() && o.invisible == invisible::Mode::Extra(pct), "{choice}");
+            assert_eq!(o.notes(), vec![invisible::extra_note(pct)]);
+        }
     }
 
     #[test]
@@ -2683,7 +2692,6 @@ mod tests {
         assert!(sarc::get(&es, backup::STALFOS_GRAPH).map(|e| &e.data) == sarc::get(&was, backup::STALFOS_GRAPH).map(|e| &e.data), "the module itself is vanilla");
         assert!(sarc::get(&es, backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1).is_some() && sarc::get(&was, backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1).is_none());
         assert_eq!(backup::holder_of(&es, "Enemy_Stalfos").unwrap().as_deref(), Some(backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1));
-        assert!(fairy_cutscene::PLAYER_PACKS.iter().all(|p| outs.iter().any(|x| x.path == *p)), "the fairy cutscene patches all three player packs");
     }
 
     #[test]

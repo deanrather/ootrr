@@ -28,12 +28,13 @@ use crate::staging::Out;
 use crate::world::{LocId, World};
 
 pub const SETTING: &str = "shuffle_silver_rupees";
+pub const KIND: &str = "SilverRupee";
 pub const TOKEN: &str = "Obj_RupeeToken_Silver";
 pub const CONTENT: &str = "TBox_Rupee_Green";
 pub const ASK: &str = "EventQueryIsGameDataBool";
 pub const ENTRY: &str = "Success_Silver_";
-pub const NOTE: &str = "Silver rupees are shuffled in the Forest and Light Trials of Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items, found only in chests. Each one is held up with its own Silver Rupee line and no other text, adds no rupee, and counts on a spare saved flag, and the fifth sets the flag that opens the room. The spots where these silver rupees hung hold rupees, and the room's own logic no longer lets its counter set the flag or start the door scene, so picking up the rupees does not open the room and nothing happens on arrival. The counters are removed, except in the Ice Cavern, where the counter is the gate and stays until the fifth item, with one lit gem for each Silver Rupee held. The slopes room door to the next room in the Gerudo Training Ground stays locked from inside until the fifth item. The Bottom of the Well basement door stays locked from inside until the fifth item as well, and Return with Navi is the way out. The locked doors show their bars, the pause menu counts each room's Silver Rupees, the chest item looks like a silver rupee, and the Ice Cavern gate no longer counts the plain rupees. Only partly tested in the game.";
-pub const NEEDS_CHESTS: &str = "shuffle_silver_rupees needs shuffle_chests on, because the 25 Silver Rupee items can only be found in chests and the other chests are already full of items that have nowhere else to go";
+pub const NOTE: &str = "Silver rupees are shuffled in the Forest and Light Trials of Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items, found anywhere the seed shuffles: chests, characters, freestanding spots, shops, Gold Skulltulas, breakables and enemies. Each one is held up with its own Silver Rupee line and no other text, adds no rupee, and counts on a spare saved flag, and the fifth sets the flag that opens the room. The spots where these silver rupees hung hold rupees, and the room's own logic no longer lets its counter set the flag or start the door scene, so picking up the rupees does not open the room and nothing happens on arrival. The counters are removed, except in the Ice Cavern, where the counter is the gate and stays until the fifth item, with one lit gem for each Silver Rupee held. The slopes room door to the next room in the Gerudo Training Ground stays locked from inside until the fifth item. The Bottom of the Well basement door stays locked from inside until the fifth item as well, and Return with Navi is the way out. The locked doors show their bars, the pause menu counts each room's Silver Rupees, the item looks like a silver rupee, and the Ice Cavern gate no longer counts the plain rupees. Only partly tested in the game.";
+pub const NEEDS_CHESTS: &str = "shuffle_silver_rupees needs shuffle_chests on, because the spots where the 25 silver rupees hung take rupees, and the shuffled chests are what gives them";
 pub const NEEDS_NAVI: &str = "shuffle_silver_rupees needs navi_return on, because the Bottom of the Well basement door stays locked from inside until the fifth Silver Rupee item and Return with Navi is the way out";
 pub const LEFT: &str = "silver rupee spot is not in the logic world";
 
@@ -153,10 +154,16 @@ pub fn at(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> Option<bool> {
     if is_spot(name) {
         return Some(junk(item).is_some());
     }
-    if is_item(item) {
-        return Some(chest_ok(d, name));
-    }
-    None
+    let shelf: bool = !crate::shops::is_loc(name) || (p.shops.on() && p.shops.deals());
+    (is_item(item) && !(home(d, name) && shelf)).then_some(false)
+}
+
+pub fn home(d: &Data, name: &str) -> bool {
+    crate::boss_souls::carrier::lost(d, name) || crate::boss_souls::carrier::of(d, name).is_some()
+}
+
+pub fn shown(d: &Data, name: &str) -> bool {
+    crate::boss_souls::carrier::of(d, name).is_some_and(crate::boss_souls::carrier::shown)
 }
 
 pub fn select(w: &World, p: &Plan, free: &mut Vec<LocId>, left: &mut BM<String, usize>) -> usize {
@@ -211,8 +218,11 @@ pub fn grants(d: &Data, seed: &SeedFile) -> Res<BM<u64, &'static str>> {
         let Some(r) = room_of_item(item) else {
             continue;
         };
+        if !home(d, loc) {
+            return Err(E::Msg(format!("{item} at {loc} is at a spot this build cannot give a Silver Rupee from")));
+        }
         if !chest_ok(d, loc) {
-            return Err(E::Msg(format!("{item} at {loc} is not in a chest this build can route, a Silver Rupee can only be found in a chest")));
+            continue;
         }
         for x in &d.cat.by_name(loc).ok_or_else(|| E::Msg(format!("{loc} is not in the catalog")))?.refs {
             out.insert(x.hash, r.tag);
@@ -243,6 +253,7 @@ pub fn trap_hashes(d: &Data, seed: &SeedFile) -> Vec<u64> {
     seed.placements
         .iter()
         .filter(|(_, i)| is_item(i))
+        .filter(|(l, _)| chest_ok(d, l))
         .filter_map(|(l, _)| d.cat.by_name(l))
         .filter(|c| c.item == crate::slice::trap_chests::ACTOR)
         .flat_map(|c| c.refs.iter().map(|r| r.hash))
@@ -349,30 +360,36 @@ pub fn credit(f: &mut Flow, r: &Room) -> Res<()> {
         return Ok(());
     }
     let pad: u16 = f.entries.iter().find(|e| e.name == ROOT_ENTRY).map(|e| e.pad).ok_or(E::Format("silver: the chest flow has no Success_ entry"))?;
+    let c: Cont = Cont { items: vec![("ContentName".to_string(), Val::Str(crate::slice::silver_box::name(r.tag))), ("IsMiniGame".to_string(), Val::Bool(0))] };
+    let give: u16 = push(f, Ev::Sub { next: NONE, params: Some(c), flow: String::new(), entry: ROOT_ENTRY.to_string() })?;
+    let main: u16 = count(f, r, give)?;
+    f.entries.push(Entry { name, subs: vec![give], vars: Vec::new(), main, pad });
+    Ok(())
+}
+
+pub fn count_of(f: &mut Flow, tag: &str, end: u16) -> Res<u16> {
+    count(f, room(tag).ok_or_else(|| E::Msg(format!("{tag} is not a silver rupee room")))?, end)
+}
+
+pub fn count(f: &mut Flow, r: &Room, end: u16) -> Res<u16> {
     let (a, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
     let q: u16 = query_slot(f, a)?;
-    let base: u16 = idx16(f.events.len())?;
-    let give: u16 = base;
-    let first: u16 = base + 1;
+    let first: u16 = idx16(f.events.len())?;
     let solved: u16 = first + 2 * r.spare.len() as u16;
-    let c: Cont = Cont { items: vec![("ContentName".to_string(), Val::Str(crate::slice::silver_box::name(r.tag))), ("IsMiniGame".to_string(), Val::Bool(0))] };
-    push(f, Ev::Sub { next: NONE, params: Some(c), flow: String::new(), entry: ROOT_ENTRY.to_string() })?;
     for (i, s) in r.spare.iter().enumerate() {
         let here: u16 = first + 2 * i as u16;
         let next: u16 = if i + 1 < r.spare.len() { here + 2 } else { solved };
         push(f, Ev::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: next }, Case { val: 1, ev: here + 1 }], params: Some(ask(s)) })?;
-        push(f, Ev::Action { next: give, actor: a, act: set, params: Some(set_bool(s.to_string())) })?;
+        push(f, Ev::Action { next: end, actor: a, act: set, params: Some(set_bool(s.to_string())) })?;
     }
     for (j, s) in r.solved.iter().enumerate() {
-        let next: u16 = if j + 1 < r.solved.len() { solved + j as u16 + 1 } else { give };
+        let next: u16 = if j + 1 < r.solved.len() { solved + j as u16 + 1 } else { end };
         push(f, Ev::Action { next, actor: a, act: set, params: Some(set_bool(s.to_string())) })?;
     }
     let (_, add): (u16, u16) = action_slot(f, HOLDER, ADD)?;
     let one: u16 = push(f, Ev::Action { next: first, actor: a, act: add, params: Some(add_int(count_flag(r.tag)?)) })?;
     let done: &str = r.solved.first().ok_or(E::Format("silver: a room has no solved flag"))?;
-    let count: u16 = push(f, Ev::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: first }, Case { val: 1, ev: one }], params: Some(ask(done)) })?;
-    f.entries.push(Entry { name, subs: vec![give], vars: Vec::new(), main: count, pad });
-    Ok(())
+    push(f, Ev::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: first }, Case { val: 1, ev: one }], params: Some(ask(done)) })
 }
 
 pub fn edit_flow(f: &mut Flow, used: &BS<&'static str>) -> Res<()> {
@@ -783,7 +800,7 @@ mod tests {
             assert!(allowed(d, &w, &p, w.item(item).unwrap(), w.loc(loc).unwrap()), "{item} at {loc}");
             if let Some(r) = room_of_item(item) {
                 *count.entry(r.tag).or_insert(0) += 1;
-                assert!(chest_ok(d, loc), "{item} at {loc}");
+                assert!(home(d, loc), "{item} at {loc}");
                 assert!(!is_spot(loc));
             }
         }
@@ -796,7 +813,7 @@ mod tests {
     }
 
     #[test]
-    fn on_moves_the_silver_rupees_into_chests_and_rupees_onto_their_spots() {
+    fn on_moves_the_silver_rupees_to_shuffled_checks_and_rupees_onto_their_spots() {
         let d: Data = Data::load().unwrap();
         for n in 0..4 {
             let g: Generated = generate_data(&d, &with(true), &format!("silver on {n}"), &GenOpts::default()).unwrap();
@@ -829,18 +846,189 @@ mod tests {
         let item: ItemId = w.item("Silver Rupee (Ice Cavern Push Block)").unwrap();
         let mut chests: usize = 0;
         for l in 0..w.locs.len() {
+            let name: &str = &w.locs[l].name;
             let ok: bool = allowed(&d, &w, &p, item, l);
-            assert_eq!(ok, chest_ok(&d, &w.locs[l].name), "{}", w.locs[l].name);
-            chests += ok as usize;
+            assert!(!ok || home(&d, name), "{name}");
+            assert!(ok || !chest_ok(&d, name), "{name}");
+            chests += usize::from(ok && chest_ok(&d, name));
         }
         assert!(chests > 100, "{chests}");
-        for n in ["Song from Impa", "Kak Impas House Cow", "KF Shop Right Side Bottom Left", "Queen Gohma", "GV Waterfall Freestanding PoH"] {
+        for n in ["Song from Impa", "KF Shop Right Side Bottom Left", "HC Malon Egg", "Ganons Castle Light Trial Silver Rupee Center Top"] {
             if let Some(l) = w.loc(n) {
                 assert!(!allowed(&d, &w, &p, item, l), "{n}");
             }
         }
         let off: Plan = plan(&Settings::default()).unwrap();
         assert!(at(&d, &w, &off, item, spot_l).is_none());
+    }
+
+    const ANYWHERE: [(&str, &str, &str); 8] = [
+        ("KF Midos Top Left Chest", "Forest", "chest"),
+        ("Kak Man on Roof", "Light", "gift"),
+        ("Kak Impas House Freestanding PoH", "IceBlock", "ground"),
+        ("KF Shop Right Side Top Right", "Well", "shop"),
+        ("Market GS Guard House", "GtgSlopes", "skull"),
+        ("KF Outside Know it All House Pot 1", "IceBlock", "pot"),
+        ("Hyrule Field Enemy 4", "Forest", "enemy"),
+        ("Kak Impas House Cow", "Light", "cow"),
+    ];
+
+    fn wide() -> Settings {
+        let mut s: Settings = with(true);
+        for (k, v) in [(crate::slice::skulls::SETTING, crate::slice::skulls::ALL), ("shuffle_shops", "deals_4"), ("shuffle_pots", "all"), ("shuffle_freestanding_items", "all"), ("shuffle_rewards", "supported"), (crate::enemy_insanity::plan::SETTING, "all")] {
+            s.set(k, Value::s(v)).unwrap();
+        }
+        s.set("shuffle_cows", Value::Bool(true)).unwrap();
+        s
+    }
+
+    #[test]
+    fn a_silver_rupee_fits_every_kind_of_check_and_seeds_use_them() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = wide();
+        s.set(crate::enemy_insanity::plan::SETTING, Value::s("off")).unwrap();
+        let p: Plan = plan(&s).unwrap();
+        let w: World = world_with(&d, &p.logic()).unwrap();
+        for (loc, tag, kind) in ANYWHERE {
+            if kind == "enemy" {
+                assert_eq!(crate::enemy_insanity::credit::at(&d, loc, room(tag).unwrap().item), Some(true), "{loc}");
+                continue;
+            }
+            let l: LocId = w.loc(loc).unwrap_or_else(|| panic!("{loc}"));
+            assert!(allowed(&d, &w, &p, w.item(room(tag).unwrap().item).unwrap(), l), "{kind} {loc}");
+        }
+        let mut out: usize = 0;
+        for n in 0..3 {
+            let g: Generated = generate_data(&d, &s, &format!("silver wide {n}"), &GenOpts::default()).unwrap();
+            let pr: crate::slice::generate::Prep = crate::slice::generate::prepare(&d, &s, &format!("silver wide {n}"), &[]).unwrap();
+            let mut pl: Placement = pr.base.clone();
+            for (loc, item) in &g.seed_file.placements {
+                pl.put(pr.w.loc(loc).unwrap(), pr.w.item(item).unwrap());
+            }
+            assert!(crate::search::explore(&pr.w, &pl, &[]).won(), "silver wide {n}");
+            assert_eq!(g.seed_file.placements.values().filter(|i| is_item(i)).count(), 25);
+            out += g.seed_file.placements.iter().filter(|(l, i)| is_item(i) && !chest_ok(&d, l)).count();
+        }
+        assert!(out > 25, "{out} of 75 silver rupees outside chests");
+    }
+
+    fn param(c: &Option<Cont>, k: &str) -> Option<String> {
+        match c.as_ref().and_then(|c| c.get(k)) {
+            Some(Val::Str(s)) => Some(s.clone()),
+            _ => None,
+        }
+    }
+
+    fn counts(f: &Flow, from: u16, named: &str) -> Vec<(String, bool)> {
+        let mut out: BS<(String, bool)> = BS::new();
+        let mut seen: BS<u16> = BS::new();
+        let mut todo: Vec<u16> = vec![from];
+        while let Some(at) = todo.pop() {
+            if usize::from(at) >= f.events.len() || !seen.insert(at) {
+                continue;
+            }
+            match &f.events[usize::from(at)].kind {
+                Ev::Action { next, actor, act, params } => {
+                    let does: &str = &f.actors[usize::from(*actor)].actions[usize::from(*act)];
+                    let name: String = param(params, "GameDataName").unwrap_or_default();
+                    if does == ADD && COUNTS.iter().any(|c| count_flag(c.0).unwrap() == name) {
+                        out.insert((name, true));
+                    } else if does == SET && rooms().unwrap().iter().any(|r| r.spare.contains(&name.as_str()) || r.solved.contains(&name.as_str())) {
+                        out.insert((name, false));
+                    }
+                    todo.push(*next);
+                }
+                Ev::Sub { next, .. } | Ev::Join { next } => todo.push(*next),
+                Ev::Fork { join, forks } => todo.extend(std::iter::once(*join).chain(forks.iter().copied())),
+                Ev::Switch { cases, params, .. } => {
+                    let asks: bool = param(params, "GameDataName").is_some_and(|n| n == crate::dungeon_packs::PICKED || n == crate::dungeon_packs::ON_SALE);
+                    let hit: Option<u32> = asks.then(|| u32::from(param(params, "Value").as_deref() != Some(named)));
+                    todo.extend(cases.iter().filter(|c| hit.is_none_or(|h| c.val == h)).map(|c| c.ev));
+                }
+                Ev::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
+                Ev::Label { .. } => {}
+            }
+        }
+        out.into_iter().collect()
+    }
+
+    fn whole(tag: &str) -> Vec<(String, bool)> {
+        let r: &Room = room(tag).unwrap();
+        let all: BS<(String, bool)> = r.spare.iter().chain(r.solved.iter()).map(|f| (f.to_string(), false)).chain([(count_flag(tag).unwrap(), true)]).collect();
+        all.into_iter().collect()
+    }
+
+    #[test]
+    fn a_built_mod_counts_a_silver_rupee_from_every_kind_of_check_for_its_own_room_only() {
+        let Some(r) = root() else { return };
+        let d: Data = Data::load().unwrap();
+        let entries: Vec<crate::slice::plando::Entry> = ANYWHERE.iter().map(|(l, t, _)| crate::slice::plando::parse(&format!("{l}={}", room(t).unwrap().item)).unwrap()).collect();
+        let g: Generated = generate_data(&d, &wide(), "silver anywhere", &GenOpts { plando: entries, ..GenOpts::default() }).unwrap();
+        let load: PB = std::env::temp_dir().join(format!("ootrr_silver_anywhere_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-silver-anywhere", crate::modpack::Host::Longshot).unwrap();
+        let romfs: PB = b.root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let read = |rf: &mut Romfs, path: &str| -> Vec<u8> { rf.zs.decompress(&std::fs::read(romfs.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))).unwrap() };
+        let flow = |rf: &mut Romfs, stem: &str| -> Flow {
+            let bf: Bf = Bf::parse(&read(rf, &format!("Event/EventFlow/{stem}.bfevfl.zs"))).unwrap();
+            bf.flows.iter().find(|f| f.name == stem).cloned().unwrap_or_else(|| bf.flows[0].clone())
+        };
+        let pouch: Byml = Byml::parse(&read(&mut rf, crate::pickup_pack::rows::POUCH_INFO)).unwrap();
+        for (loc, tag, kind) in ANYWHERE {
+            let item: &str = room(tag).unwrap().item;
+            assert_eq!(g.seed_file.placements[loc], item);
+            let pack: String = crate::dungeon_packs::of(&d, item).unwrap().name();
+            let kit: String = crate::slice::key_spots::dungeon_pick(&d, item).unwrap().hang();
+            match kind {
+                "ground" | "pot" | "enemy" | "skull" => {
+                    let name: &str = if kind == "skull" { &kit } else { &pack };
+                    assert!(romfs.join(crate::pickup_pack::pack_of(name)).is_file(), "{kind} {name}");
+                    let row: &Node = crate::pickup_pack::rows::find(&pouch, name).unwrap();
+                    assert_eq!(text(row, crate::pickup_pack::rows::DEAL), crate::pickup_pack::rows::QUIET_DEAL, "{kind} {name} never fills the pouch, so all five can be taken");
+                    for (stem, i, _) in crate::dungeon_packs::GETS {
+                        let f: Flow = flow(&mut rf, stem);
+                        assert!(sound(&f).is_empty(), "{stem}");
+                        let Ev::Action { next, .. } = f.events[i].kind else { panic!("{stem}") };
+                        assert_eq!(counts(&f, next, name), whole(tag), "{kind} {loc} {stem}");
+                        assert!(counts(&f, next, "Obj_Rupee_Green").is_empty(), "{stem}");
+                    }
+                }
+                "shop" => {
+                    let f: Flow = flow(&mut rf, "DisplayShop");
+                    let asks: Vec<usize> = (0..f.events.len()).filter(|i| matches!(&f.events[*i].kind, Ev::Switch { params, .. } if param(params, "Value").as_deref() == Some(pack.as_str()))).collect();
+                    assert_eq!(asks.len(), crate::dungeon_packs::SHOP_GRANTS);
+                    for a in asks {
+                        assert_eq!(counts(&f, a as u16, &pack), whole(tag), "{loc}");
+                    }
+                }
+                "gift" | "cow" => {
+                    let stem: String = d.flow.by_name(loc).unwrap().edits.iter().find(|e| e.role == "grant" || e.role == "offer").unwrap().file.trim_end_matches(".bfevfl").to_string();
+                    let f: Flow = flow(&mut rf, &stem);
+                    let content: String = crate::slice::silver_box::name(tag);
+                    let adds: usize = f.events.iter().filter(|e| matches!(&e.kind, Ev::Action { params, .. } if param(params, "GameDataName").as_deref() == Some(count_flag(tag).unwrap().as_str()))).count();
+                    assert!(adds > 0, "{kind} {loc} counts nothing in {stem}");
+                    assert!(romfs.join(crate::pickup_pack::pack_of(&content)).is_file(), "{content}");
+                    assert!(f.events.iter().any(|e| e.kind.params().is_some_and(|c| c.items.iter().any(|x| matches!(&x.1, Val::Str(s) if *s == content)))), "{kind} {loc} shows {content} in {stem}");
+                }
+                _ => assert!(grants(&d, &g.seed_file).unwrap().values().any(|t| *t == tag), "{loc}"),
+            }
+        }
+        for l in languages(&rf).unwrap() {
+            let es: Vec<sarc::Entry> = sarc::parse(&read(&mut rf, &l)).unwrap();
+            let m: Msbt = msbt::parse(&sarc::get(&es, NAMES).unwrap().data).unwrap();
+            for (_, tag, kind) in ANYWHERE.iter().filter(|x| x.2 != "chest") {
+                let item: &str = room(tag).unwrap().item;
+                let n: String = match *kind {
+                    "gift" | "cow" => crate::slice::silver_box::name(tag),
+                    "skull" => crate::slice::key_spots::dungeon_pick(&d, item).unwrap().hang(),
+                    _ => crate::dungeon_packs::of(&d, item).unwrap().name(),
+                };
+                assert_eq!(msbt::to_markup(&m.text(&format!("{n}_GetMessage")).unwrap()), room(tag).unwrap().text, "{l} {n}");
+            }
+        }
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none(), "an edited event calls a flow its row does not load");
+        let _ = std::fs::remove_dir_all(&load);
     }
 
     #[test]

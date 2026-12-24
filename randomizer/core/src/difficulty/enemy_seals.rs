@@ -667,9 +667,9 @@ mod tests {
     #[test]
     fn feat_with_souls_by_enemy_a_big_octo_guard_seals_its_gate_with_the_octorok_soul_and_the_shabom_soul() {
         let d: &ed::Data = ed::data().unwrap();
-        let g20: Gate = gates::all().iter().find(|g| g.id == 20).unwrap().clone();
+        let g20: &Gate = gates::all().iter().find(|g| g.id == 20).unwrap();
         let rows: Vec<Row> = vec![Row { id: "extra/gate/20/0".to_string(), kind: "Enemy_C_BigOcto".to_string(), verdict: Verdict::Bound("Octorok".to_string()) }];
-        assert_eq!(gate_souls(d, &rows, &g20, crate::enemy_souls::Mode::Enemies), vec!["Octorok".to_string(), "Shabom".to_string()]);
+        assert_eq!(gate_souls(d, &rows, g20, crate::enemy_souls::Mode::Enemies), vec!["Octorok".to_string(), "Shabom".to_string()]);
     }
 
     fn dump() -> Option<std::path::PathBuf> {

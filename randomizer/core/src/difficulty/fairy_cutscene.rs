@@ -37,6 +37,7 @@ pub const MARK: &str = "OOTRRFairyCutscene";
 
 const ACTOR_LINK: &str = "game::actor::ActorLinkBase";
 const DMG_QUERY: &str = "QueryGetLastExternalDamageData";
+const IS_TARGET_AFF: &str = "QueryAffiliationIsTargetAffiliation";
 const ACTOR_NAME: &str = "QueryGenericGetActorName";
 const SET_BOOL: &str = "OneShotSetNonStructGameDataBool";
 const GET_BOOL: &str = "QueryGetNonStructGameDataBool";
@@ -74,6 +75,7 @@ const CAMERA: &str = "EventCamera";
 const MOVE_CAM: &str = "EventMoveToTargetPosCamera";
 const SYSTEM: &str = "EventSystemActor";
 const WAIT: &str = "EventWait";
+const IS_ABYSS: &str = "EventQueryPlayerIsAbyss";
 const TRUE: u32 = 0x8000_0001;
 const FALSE: u32 = 0;
 
@@ -181,7 +183,7 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
     let dmg: usize = a.add_node(
         &Spec::query(DMG_QUERY, "ootrr fairy killer dmg")
             .idle(0, "DamageAttr", 0i32.to_le_bytes().to_vec())
-            .spare(0, "AttackerAffiliation")
+            .out(0, "AttackerAffiliation")
             .spare(0, "DamageIntensity")
             .spare(0, "DamageRepresentativeActorLastAffiliation")
             .spare(0, "KnockbackIntensity")
@@ -195,6 +197,7 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
             .spare(4, "DamagePos")
             .out_ptr("AttackerActorLink", ACTOR_LINK),
     )?;
+    let is_enemy: usize = a.add_node(&Spec::query(IS_TARGET_AFF, "ootrr fairy killer is enemy").linked(0, "Affiliation", dmg, 0).out(1, "IsTarget"))?;
     let info: usize = a.add_node(
         &Spec::query(ACTOR_NAME, "ootrr fairy killer name")
             .linked_ptr("Actor", ACTOR_LINK, dmg)
@@ -210,7 +213,7 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
             .prop(1, "ExecuteEveryFrame", flag(false))
             .constant(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
             .linked(1, "Value", dmg, 3)
-            .constant(3, "GameDataFullName", valid_key),
+            .constant(3, "GameDataFullName", valid_key.clone()),
     )?;
     let set_name: usize = a.add_node(
         &Spec::node(SET_STR, "ootrr fairy killer actor name")
@@ -234,9 +237,17 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
             .kid(set_name, "")
             .kid(set_pos, ""),
     )?;
+    let clear_valid: usize = a.add_node(
+        &Spec::node(SET_BOOL, "ootrr fairy killer not enemy")
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .constant(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
+            .constant(1, "Value", flag(false))
+            .constant(3, "GameDataFullName", valid_key),
+    )?;
+    let check_enemy: usize = a.add_node(&switch("ootrr fairy killer enemy check", is_enemy, save, clear_valid))?;
     let at: usize = a.params[root].pl[2][0] as usize;
     let empty: u32 = a.pool.add("");
-    a.params[root].add_plug(2, at, Plug { a: save as u32, b: empty, extra: Vec::new() })?;
+    a.params[root].add_plug(2, at, Plug { a: check_enemy as u32, b: empty, extra: Vec::new() })?;
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("fairy cutscene predie: {}", bad.join("; "))));
@@ -495,6 +506,8 @@ pub fn patch_gameover_flow(raw: &[u8]) -> Res<Vec<u8>> {
         _ => return Err(E::Format("fairy cutscene: anchor is not an action")),
     };
     let (da, dq): (u16, u16) = ensure_query(f, DATA, IS_BOOL)?;
+    let (da_set, set_bool_act): (u16, u16) = flows::action(f, DATA, flows::SET_BOOL)?;
+    let (pa_q, is_abyss_q): (u16, u16) = ensure_query(f, flows::PLAYER, IS_ABYSS)?;
     let (ppa, pp_end): (u16, u16) = find_actor_action(f, POST_PROC, END_FILTER)?;
     let (ca, cm): (u16, u16) = find_actor_action(f, CAMERA, MOVE_CAM)?;
     let (sa, sw): (u16, u16) = find_actor_action(f, SYSTEM, WAIT)?;
@@ -526,8 +539,26 @@ pub fn patch_gameover_flow(raw: &[u8]) -> Res<Vec<u8>> {
             cases: vec![Case { val: 0, ev: wait_link }, Case { val: 1, ev: old_next }],
         },
     )?;
+    let clear_abyss: u16 = f.push(
+        format!("{MARK}ClearAbyss"),
+        Kind::Action {
+            next: old_next,
+            actor: da_set,
+            act: set_bool_act,
+            params: cont(vec![("GameDataName", Val::Str(TARGET_VALID.to_string())), ("Index", Val::Int(-1)), ("Value", Val::Bool(FALSE))]),
+        },
+    )?;
+    let is_abyss: u16 = f.push(
+        format!("{MARK}IsAbyss"),
+        Kind::Switch {
+            actor: pa_q,
+            query: is_abyss_q,
+            params: None,
+            cases: vec![Case { val: 0, ev: clear_abyss }, Case { val: 1, ev: ask }],
+        },
+    )?;
     if let Kind::Action { next, .. } = &mut f.events[anchor].kind {
-        *next = ask;
+        *next = is_abyss;
     }
     let end_filter_idx: usize = f
         .events
@@ -543,7 +574,6 @@ pub fn patch_gameover_flow(raw: &[u8]) -> Res<Vec<u8>> {
         Kind::Action { next, .. } => *next,
         _ => return Err(E::Format("fairy cutscene: end filter is not an action")),
     };
-    let (da_set, set_bool_act): (u16, u16) = flows::action(f, DATA, "EventTriggerSetGameDataBool")?;
     let clear_flag: u16 = f.push(
         format!("{MARK}Clear"),
         Kind::Action {
@@ -665,7 +695,7 @@ mod tests {
                 let a: Ainb = Ainb::parse(raw).unwrap();
                 assert!(audit(&a).is_empty(), "{pack} {graph} audit failed");
                 let txt: String = show(&a);
-                assert!(txt.contains(DMG_QUERY) && txt.contains(ACTOR_NAME) && txt.contains(TARGET_VALID) && txt.contains(TARGET_NAME) && txt.contains(TARGET_POS));
+                assert!(txt.contains(DMG_QUERY) && txt.contains(IS_TARGET_AFF) && txt.contains(ACTOR_NAME) && txt.contains(TARGET_VALID) && txt.contains(TARGET_NAME) && txt.contains(TARGET_POS));
                 assert!(patch_predie(raw).is_err(), "{graph} double patch refused");
             }
             predie_copies.push(sarc::get(&es, PREDIE_GRAPH).unwrap().data.clone());
@@ -683,18 +713,113 @@ mod tests {
         assert!(patch_revival_fairy(rev_raw).is_err(), "revival double patch refused");
         let bf: Bf = Bf::parse(&rf.zs.decompress(&at(OVER_FILE).z).unwrap()).unwrap();
         let fl: &Flow = bf.flows.iter().find(|fl| fl.name == OVER_FLOW).unwrap();
-        for suffix in ["Ask", "LinkWait", "Fade", "Cam", "Hold", "Clear", "SkipFilter"] {
+        for suffix in ["IsAbyss", "ClearAbyss", "Ask", "LinkWait", "Fade", "Cam", "Hold", "Clear", "SkipFilter"] {
             assert!(fl.events.iter().any(|ev| ev.name == format!("{MARK}{suffix}")), "missing {MARK}{suffix}");
         }
         assert!(!fl.actors.iter().any(|a| a.name == REVIVAL_ACTOR), "DmF_SY_GameOver must not bind or spawn RevivalFairy");
-        let (da_i, act_i): (u16, u16) = match fl.events.iter().find(|ev| ev.name == format!("{MARK}Clear")).unwrap().kind {
-            Kind::Action { actor, act, .. } => (actor, act),
-            _ => panic!("Clear must be an Action"),
-        };
-        assert_eq!(fl.actors[da_i as usize].actions[act_i as usize], "EventTriggerSetGameDataBool");
+        for clear_name in [format!("{MARK}Clear"), format!("{MARK}ClearAbyss")] {
+            let (da_i, act_i): (u16, u16) = match fl.events.iter().find(|ev| ev.name == clear_name).unwrap().kind {
+                Kind::Action { actor, act, .. } => (actor, act),
+                _ => panic!("{clear_name} must be an Action"),
+            };
+            assert_eq!(fl.actors[da_i as usize].actions[act_i as usize], flows::SET_BOOL);
+        }
         let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
         for o in &outs {
             crate::staging::grow_out(&mut rf, &mut rst, o).unwrap();
         }
+    }
+
+    #[test]
+    fn abyss_revive_skips_enemy_cutscene_and_clears_target_flag() {
+        use crate::bfevfl::flow::NONE;
+        use crate::bfevfl::{Actor, Entry as FlowEntry, Event};
+
+        let actor = |name: &str, actions: &[&str], queries: &[&str]| -> Actor {
+            Actor {
+                name: name.to_string(),
+                sub: String::new(),
+                arg: String::new(),
+                actions: actions.iter().map(|s| s.to_string()).collect(),
+                queries: queries.iter().map(|s| s.to_string()).collect(),
+                params: None,
+                ep: 0xFFFF,
+                cut: 1,
+            }
+        };
+        let cam_tpl: Option<Cont> = cont(vec![("Actor1ActorName", Val::Str(flows::PLAYER.to_string())), ("MoveTime", Val::Int(90))]);
+        let raw: Vec<u8> = Bf {
+            ver: [0, 4, 0, 0],
+            bom: 0xFEFF,
+            shift: 3,
+            pad: 0,
+            name: OVER_FLOW.to_string(),
+            flows: vec![Flow {
+                name: OVER_FLOW.to_string(),
+                actors: vec![
+                    actor(flows::PLAYER, &[REVIVE], &[IS_ABYSS]),
+                    actor(DATA, &[flows::SET_BOOL], &[IS_BOOL]),
+                    actor(POST_PROC, &[END_FILTER], &[]),
+                    actor(CAMERA, &[MOVE_CAM], &[]),
+                    actor(SYSTEM, &[WAIT], &[]),
+                ],
+                events: vec![
+                    Event { name: "Revive".to_string(), kind: Kind::Action { next: 1, actor: 0, act: 0, params: None } },
+                    Event { name: "ReviveFork".to_string(), kind: Kind::Fork { join: 2, forks: vec![3] } },
+                    Event { name: "ReviveJoin".to_string(), kind: Kind::Join { next: NONE } },
+                    Event { name: "AbyssCheck".to_string(), kind: Kind::Switch { actor: 0, query: 0, params: None, cases: vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: 4 }] } },
+                    Event { name: "NonAbyssFork".to_string(), kind: Kind::Fork { join: 5, forks: vec![6] } },
+                    Event { name: "NonAbyssJoin".to_string(), kind: Kind::Join { next: NONE } },
+                    Event { name: "VanillaFilter".to_string(), kind: Kind::Action { next: NONE, actor: 2, act: 0, params: cont(vec![("RequiredFrame", Val::Int(90))]) } },
+                    Event { name: "CamTemplate".to_string(), kind: Kind::Action { next: NONE, actor: 3, act: 0, params: cam_tpl } },
+                ],
+                entries: vec![FlowEntry { name: "FairyRecovery".to_string(), subs: Vec::new(), vars: Vec::new(), main: 0, pad: 0 }],
+            }],
+            tls: Vec::new(),
+        }
+        .write()
+        .unwrap();
+        let patched: Vec<u8> = patch_gameover_flow(&raw).unwrap();
+        let bf: Bf = Bf::parse(&patched).unwrap();
+        let fl: &Flow = &bf.flows[0];
+        let find = |suffix: &str| -> u16 { fl.events.iter().position(|ev| ev.name == format!("{MARK}{suffix}")).unwrap() as u16 };
+        let is_abyss_id: u16 = find("IsAbyss");
+        let clear_abyss_id: u16 = find("ClearAbyss");
+        let ask_id: u16 = find("Ask");
+        let wait_link_id: u16 = find("LinkWait");
+        let clear_id: u16 = find("Clear");
+        let skip_filter_id: u16 = find("SkipFilter");
+        assert!(matches!(fl.events[0].kind, Kind::Action { next, .. } if next == is_abyss_id));
+        let Kind::Switch { actor: pa, query: pq, params: p_none, cases: abyss_cases } = &fl.events[is_abyss_id as usize].kind else {
+            panic!("IsAbyss must be a Switch");
+        };
+        assert_eq!((fl.actors[*pa as usize].name.as_str(), fl.actors[*pa as usize].queries[*pq as usize].as_str()), (flows::PLAYER, IS_ABYSS));
+        assert!(p_none.is_none());
+        assert_eq!(abyss_cases, &vec![Case { val: 0, ev: clear_abyss_id }, Case { val: 1, ev: ask_id }]);
+        let Kind::Action { next: abyss_next, actor: da, act: da_act, params: Some(abyss_p) } = &fl.events[clear_abyss_id as usize].kind else {
+            panic!("ClearAbyss must be an Action");
+        };
+        assert_eq!(*abyss_next, 1, "abyss path clears flag and goes straight to old_next");
+        assert_eq!((fl.actors[*da as usize].name.as_str(), fl.actors[*da as usize].actions[*da_act as usize].as_str()), (DATA, flows::SET_BOOL));
+        assert_eq!(abyss_p.get("GameDataName"), Some(&Val::Str(TARGET_VALID.to_string())));
+        assert_eq!(abyss_p.get("Value"), Some(&Val::Bool(FALSE)));
+        let Kind::Switch { cases: ask_cases, .. } = &fl.events[ask_id as usize].kind else {
+            panic!("Ask must be a Switch");
+        };
+        assert_eq!(ask_cases, &vec![Case { val: 0, ev: wait_link_id }, Case { val: 1, ev: 1 }]);
+        let Kind::Fork { forks, .. } = &fl.events[4].kind else {
+            panic!("NonAbyssFork must be a Fork");
+        };
+        assert_eq!(forks, &vec![skip_filter_id]);
+        let Kind::Switch { cases: skip_cases, .. } = &fl.events[skip_filter_id as usize].kind else {
+            panic!("SkipFilter must be a Switch");
+        };
+        assert_eq!(skip_cases, &vec![Case { val: 0, ev: clear_id }, Case { val: 1, ev: 6 }]);
+        let Kind::Action { next: clear_next, params: Some(clear_p), .. } = &fl.events[clear_id as usize].kind else {
+            panic!("Clear must be an Action");
+        };
+        assert_eq!(*clear_next, NONE);
+        assert_eq!(clear_p.get("GameDataName"), Some(&Val::Str(TARGET_VALID.to_string())));
+        assert_eq!(clear_p.get("Value"), Some(&Val::Bool(FALSE)));
     }
 }

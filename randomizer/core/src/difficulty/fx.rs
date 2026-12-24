@@ -222,10 +222,6 @@ pub fn link_stage_parts(rf: &mut Romfs, have: Have, parts: &[Part], frames: f32)
     Ok(vec![edit_zs(rf, have, elink::FILE, |raw| Ok(add_parts(raw, &users, parts, frames)?.0))?])
 }
 
-pub fn link_stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
-    link_stage_parts(rf, have, &PARTS, HEAL_FRAMES)
-}
-
 fn one_source(a: &mut Ainb, el: usize, from: usize, name: &str) -> Res<()> {
     let e: &mut [u8] = &mut a.els[el];
     let n: u16 = u16::from_le_bytes([e[0x26], e[0x27]]);
@@ -495,7 +491,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&dir).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let outs: Vec<Out> = link_stage(&mut rf, &none).unwrap();
+        let outs: Vec<Out> = link_stage_parts(&mut rf, &none, &PARTS, HEAL_FRAMES).unwrap();
         assert_eq!(outs.len(), 1);
         assert_eq!(outs[0].path, elink::FILE);
         assert!(outs[0].new > outs[0].old);
@@ -507,7 +503,7 @@ mod tests {
         assert_eq!(crate::staging::grow_out(&mut rf, &mut t, &outs[0]).unwrap(), 1, "the size table grows with the file");
         let z: Vec<u8> = outs[0].z.clone();
         let have = move |p: &str| -> Option<Vec<u8>> { (p == elink::FILE).then(|| z.clone()) };
-        let twice: Vec<Out> = link_stage(&mut rf, &have).unwrap();
+        let twice: Vec<Out> = link_stage_parts(&mut rf, &have, &PARTS, HEAL_FRAMES).unwrap();
         assert_eq!(rf.zs.decompress(&twice[0].z).unwrap(), raw, "a second pass changes nothing");
     }
 
