@@ -596,6 +596,7 @@ mod tests {
             ("turn_while", "Turn while doing this"),
             ("in_front", "Is Link in front?"),
             ("close", "Is Link close?"),
+            ("near_home", "Near home?"),
             ("at_random", "At random"),
             ("face_home", "Shockwave follows facing"),
             ("is_brain_verb", "Is brain state?"),
@@ -612,7 +613,7 @@ mod tests {
         assert_eq!(got, want);
         let hidden: Vec<(&str, &str)> = c.cards.iter().filter(|x| !x.offered).map(|x| (x.id.as_str(), x.name.as_str())).collect();
         assert!(hidden.is_empty(), "{hidden:?}");
-        assert_eq!(c.cards.iter().filter(|k| k.kind == Kind::Question).count(), 6);
+        assert_eq!(c.cards.iter().filter(|k| k.kind == Kind::Question).count(), 7);
         for q in c.cards.iter().filter(|x| x.kind == Kind::Question) {
             assert_eq!(q.exits.len(), 2, "{}", q.id);
             assert!(q.exits.iter().any(|e| e.yes) && q.exits.iter().any(|e| !e.yes), "{}", q.id);
@@ -642,6 +643,7 @@ mod tests {
             ("turn_while".to_string(), "speed".to_string(), Tried::Yes),
             ("in_front".to_string(), "angle".to_string(), Tried::Yes),
             ("close".to_string(), "distance".to_string(), Tried::Yes),
+            ("near_home".to_string(), "distance".to_string(), Tried::Yes),
         ];
         assert_eq!(tried, want);
         let speed: &Field = c.card("turn_to_link").unwrap().field("speed").unwrap();

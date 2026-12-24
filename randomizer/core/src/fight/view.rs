@@ -1291,7 +1291,7 @@ mod tests {
             }
         }
         eprintln!("{n} fields checked, tried in the cards file: {tried}, tried on the graph cards: {yes:?}");
-        assert_eq!(tried, 5);
+        assert_eq!(tried, 6);
         assert!(yes.iter().all(|y| y.ends_with(".angle") || y.ends_with(".clip") || y.ends_with(".distance")), "{yes:?}");
         assert!(es.len() > 5);
     }
@@ -2332,7 +2332,7 @@ mod tests {
             .filter(|k| k.source == crate::enemy_rando::data::Source::Custom)
             .map(|k| k.id.as_str())
             .collect();
-        assert_eq!(customs.len(), 42, "expected 42 custom enemies, got {}", customs.len());
+        assert_eq!(customs.len(), 46, "expected 46 custom enemies, got {}", customs.len());
         let dir: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
         let mut parsed: Vec<Recipe> = Vec::with_capacity(customs.len());
         for id in &customs {

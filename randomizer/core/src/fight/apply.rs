@@ -2638,6 +2638,7 @@ mod tests {
                 "turn_while",
                 "in_front",
                 "close",
+                "near_home",
                 "at_random",
                 "face_home",
                 "is_brain_verb",
