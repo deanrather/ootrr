@@ -64,10 +64,8 @@ mod tests {
         watched(d, g)
             .iter()
             .filter_map(|id| rows.iter().find(|r| r.id == *id))
-            .filter_map(|r| match &r.verdict {
-                Vd::Bound(s) => Some(soul_item(s)),
-                Vd::Unbound(_) => None,
-            })
+            .flat_map(|r| r.souls(d))
+            .map(|s| soul_item(&s))
             .collect()
     }
 

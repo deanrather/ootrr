@@ -196,14 +196,19 @@ pub fn pack_zip(root: &std::path::Path, load: &std::path::Path, name: &str, zip_
     }
 }
 
+pub fn check_battle_music(cos: &Cosmetics, s: &ootrr_core::settings::Settings) -> Hr<()> {
+    if !cos.battle_music && s.flag(ootrr_core::difficulty::NO_BOTTLES).unwrap_or(false) {
+        return Err(refuse("Battle music: keep Battle music on while No bottles in combat is on, so ordinary fights know you are in combat."));
+    }
+    Ok(())
+}
+
 pub fn plan(b: &Json) -> Hr<Plan> {
     let (seed, race): (SeedFile, Option<ootrr_core::race::RaceFile>) = ootrr_core::race::open(body::text(b, "seed_text")?)?;
     let pl: Place = place_with(b, Some(&seed.seed))?;
     let cos: Cosmetics = cosmetics(b)?;
     let l: ootrr_core::settings::Loaded = seed.settings()?;
-    if !cos.battle_music && l.settings.flag(ootrr_core::difficulty::NO_BOTTLES).unwrap_or(false) {
-        return Err(refuse("Battle music: keep Battle music on while No bottles in combat is on, so ordinary fights know you are in combat."));
-    }
+    check_battle_music(&cos, &l.settings)?;
     let merge: PB = match body::opt_text(b, "merge_dir")? {
         None | Some("") => pl.load.clone(),
         Some(m) => {

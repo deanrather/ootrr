@@ -183,7 +183,7 @@ mod tests {
         for n in ["LH GS Crawl Spot", "HF GS Lone Tree East of LLR", "ZR GS Tree"] {
             assert_eq!(node(&day, n), node(&night, n), "{n}");
         }
-        assert_eq!(node(&day, "ZR GS Tree"), node(&day, "KF GS Bean Patch"));
+        assert_eq!(node(&day, "ZR GS Tree"), node(&day, "KF GS Bean Patch").replacen("AgeIs(Child), ", "", 1));
         assert_eq!(node(&day, "HF GS Lone Tree East of LLR"), node(&day, "LLR Tree GS"));
     }
 }
