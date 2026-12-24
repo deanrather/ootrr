@@ -108,12 +108,42 @@ export function changed(schema, vals) {
   return schema.settings.filter((s) => !same(now[s.id], base[s.id]));
 }
 
+const ENEMY_MIX = {
+  very_easy: "very_easy",
+  easy: "easy",
+  easier: "easy",
+  shuffle: "shuffle",
+  hard: "hard",
+  harder: "hard",
+  very_hard: "very_hard",
+  nightmare: "very_hard",
+  random: "random",
+  even: "random",
+  every: "random",
+};
+
+function migrated_value(s, raw) {
+  if (s.id === "door_of_time_condition" && !(s.id in raw) && raw.open_door_of_time === true) return "open";
+  if (s.id === "adult_trade_shuffle" && typeof raw.shuffle_trade_checks === "boolean") return raw.shuffle_trade_checks;
+  if (!(s.id in raw)) return undefined;
+  const v = raw[s.id];
+  if (s.id === "shuffle_treasure_reward" && typeof v === "boolean") return v ? "reward" : "off";
+  if (s.id === "shuffle_skulltulas" && (v === "pinned" || v === "matched")) return "all";
+  if (s.id === "enemy_randomizer") {
+    if (typeof v === "boolean") return v ? "ground" : "off";
+    if (v === "every") return typeof raw.enemy_mix === "string" && ENEMY_MIX[raw.enemy_mix] ? ENEMY_MIX[raw.enemy_mix] : "random";
+    if (typeof v === "string" && ENEMY_MIX[v]) return ENEMY_MIX[v];
+  }
+  return v;
+}
+
 export function sanitize(schema, raw) {
   const out = defaults(schema);
   if (!raw || typeof raw !== "object") return out;
   for (const s of schema.settings) {
-    if (s.legacy || !(s.id in raw)) continue;
-    const v = s.id === "shuffle_treasure_reward" && typeof raw[s.id] === "boolean" ? (raw[s.id] ? "reward" : "off") : raw[s.id];
+    if (s.legacy) continue;
+    const v = migrated_value(s, raw);
+    if (v === undefined) continue;
     if (s.kind === "toggle" && typeof v === "boolean") out[s.id] = v;
     else if (s.kind === "choice" && s.choices.some((c) => c.id === v)) out[s.id] = v;
     else if (s.kind === "number" && Number.isInteger(v)) out[s.id] = Math.max(s.min, Math.min(s.max, v));
