@@ -6,7 +6,7 @@ use crate::slice::data::{Data, Item};
 pub const SETTING: &str = "shuffle_scrubs_b";
 pub const CAT: &str = "scrub_menu";
 
-pub const NOTE: &str = "LW Deku Scrub Grotto Rear, Jabu Jabus Belly Deku Scrub, Dodongos Cavern Business Scrub, Bottom of the Well Business Scrub, Shadow Temple Business Scrub, HF Grotto South of LLR Wall Business Scrub Seeds, HF Grotto South of LLR Wall Business Scrub Nuts, HF Grotto South of LLR Wall Business Scrub Bombs, LW Theater Business Scrub Potion and LW Theater Business Scrub Bug become one time sales of the placed item. Each gets a new event row, its menu is gone once it holds another item, the scrub is gone after its sale, and the sale text says Mystery Item, or the item it sells with Scrub Hint Text.";
+pub const NOTE: &str = "LW Deku Scrub Grotto Rear, Jabu Jabus Belly Deku Scrub, Dodongos Cavern Business Scrub, Bottom of the Well Business Scrub, Shadow Temple Business Scrub, HF Grotto South of LLR Wall Business Scrub Seeds, HF Grotto South of LLR Wall Business Scrub Nuts, HF Grotto South of LLR Wall Business Scrub Bombs, LW Theater Business Scrub Potion and LW Theater Business Scrub Bug become one time sales of the placed item. Each gets a new event row, its menu is gone, the scrub is gone after its sale, and the sale text says Mystery Item, or the item it sells with Scrub Hint Text.";
 
 pub fn is_b(l: &Loc) -> bool {
     l.gated && l.cat == CAT
@@ -35,14 +35,14 @@ pub fn read(s: &Settings, rewards: bool, bad: &mut Vec<String>) -> bool {
 
 pub fn fits(d: &Data, name: &str, i: &Item) -> bool {
     match d.flow.by_name(name) {
-        Some(l) if is_b(l) => i.actor.is_some() || !i.tiers.is_empty() || d.vanilla_of(name) == Some(i.name.as_str()),
+        Some(l) if is_b(l) => i.actor.is_some() || !i.tiers.is_empty(),
         _ => true,
     }
 }
 
 pub fn shares_sale(d: &Data, placed: &std::collections::BTreeMap<String, String>, loc: &str) -> bool {
     let calls: bool = d.flow.by_name(loc).is_some_and(|l| l.edits.iter().any(|e| e.file == crate::scrubs_b::flow::FILE && crate::scrubs_b::flow::is_sale(e.index, &e.event)));
-    calls && placed.iter().any(|(l, i)| d.flow.by_name(l).is_some_and(is_b) && d.vanilla_of(l) != Some(i.as_str()))
+    calls && placed.keys().any(|l| d.flow.by_name(l).is_some_and(is_b))
 }
 
 #[cfg(test)]

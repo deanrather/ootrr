@@ -1,4 +1,5 @@
 pub mod advice;
+pub mod age_rules;
 pub mod banc;
 pub mod banc_edit;
 pub mod bombchus;

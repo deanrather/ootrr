@@ -57,45 +57,7 @@ pub fn step_of<'a>(f: &'a Flow, e: &'a Event, challenge: &str) -> Option<&'a str
 }
 
 pub fn retarget(f: &mut Flow, from: u16, to: u16) -> usize {
-    let mut n: usize = 0;
-    for e in f.events.iter_mut() {
-        match &mut e.kind {
-            Kind::Action { next, .. } | Kind::Join { next } | Kind::Sub { next, .. } => {
-                if *next == from {
-                    *next = to;
-                    n += 1;
-                }
-            }
-            Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => {
-                for c in cases.iter_mut().filter(|c| c.ev == from) {
-                    c.ev = to;
-                    n += 1;
-                }
-            }
-            Kind::Fork { join, forks } => {
-                if *join == from {
-                    *join = to;
-                    n += 1;
-                }
-                for x in forks.iter_mut().filter(|x| **x == from) {
-                    *x = to;
-                    n += 1;
-                }
-            }
-            Kind::Label { .. } => {}
-        }
-    }
-    for e in f.entries.iter_mut() {
-        if e.main == from {
-            e.main = to;
-            n += 1;
-        }
-        for s in e.subs.iter_mut().filter(|s| **s == from) {
-            *s = to;
-            n += 1;
-        }
-    }
-    n
+    crate::door_fix::retarget(f, from, to).len()
 }
 
 pub fn guard(f: &mut Flow, targets: &[usize], exp: &str, run: Run, prefix: &str) -> Res<Vec<String>> {
@@ -228,7 +190,7 @@ mod tests {
         let f: &Flow = &b.flows[0];
         assert_eq!(f.events.len(), 7);
         assert_eq!(f.entries[0].main, 5);
-        assert_eq!(f.entries[1].subs, vec![6]);
+        assert_eq!(f.entries[1].subs, vec![1]);
         assert_eq!(cases(f, "G0"), vec![(0, "G1".to_string()), (1, "E0".to_string())]);
         assert_eq!(cases(f, "G1"), vec![(1, "E1".to_string())]);
         assert_eq!(cases(f, "E4"), vec![(0, "G1".to_string()), (1, "E3".to_string())]);
@@ -295,5 +257,14 @@ mod tests {
         assert!(pin(&mut b, "Q", &["E4"], "Other", 0).is_err());
         assert!(pin(&mut b, "Q", &["E0"], "F", 0).is_err());
         assert!(pin(&mut b, "Q", &["E4"], "F", 7).is_err());
+    }
+
+    #[test]
+    fn bug_guard_retarget_keeps_entry_sub_calls() {
+        let mut b: Bf = sample();
+        b.flows[0].entries[0].subs = vec![1];
+        let n: usize = retarget(&mut b.flows[0], 1, 9);
+        assert_eq!(n, 2);
+        assert_eq!(b.flows[0].entries[0].subs, vec![1]);
     }
 }

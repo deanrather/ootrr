@@ -71,7 +71,7 @@ pub(crate) fn finish(id: &'static str, title: &str, graph: &str, a: &Ainb, names
     }
     let mut folded: Vec<Fold> = named;
     for (class, nodes) in groups {
-        let s = names.step(&class);
+        let s: Option<&crate::fight::cards::Step> = names.step(&class);
         folded.push(Fold { name: s.map_or_else(|| class.clone(), |s| s.name.clone()), says: s.map(|s| s.says.clone()).unwrap_or_default(), no_name: s.is_none(), class, nodes });
     }
     Level { id, title: title.to_string(), graph: graph.to_string(), start, cards: cds, folded }
