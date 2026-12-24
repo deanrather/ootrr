@@ -21,7 +21,7 @@ use crate::song_models::NAMES;
 
 pub type Read<'a> = &'a mut dyn FnMut(&str) -> Res<Option<Vec<u8>>>;
 
-pub const PLAIN: [&str; 19] = [
+pub const PLAIN: [&str; 18] = [
     "Enemy_C_Anubis",
     "Enemy_C_BigOcto",
     "Enemy_C_BubbleGreenBig",
@@ -29,7 +29,6 @@ pub const PLAIN: [&str; 19] = [
     "Enemy_C_FlareDancer",
     "Enemy_C_Leever",
     "Enemy_C_LeeverGiant",
-    "Enemy_C_LikeLike",
     "Enemy_C_MoblinClub",
     "Enemy_C_MoblinSpear",
     "Enemy_C_PoeBig",
@@ -405,7 +404,7 @@ pub(crate) fn sources() -> Vec<String> {
     reads(&file::load().unwrap_or_default())
 }
 
-const READS: [(&str, &[&str]); 33] = [
+const READS: [(&str, &[&str]); 32] = [
     ("Enemy_C_Anubis", &["Model/Enemy_Anubis.Enemy_Anubis.bfres.zs", "Model/Enemy_Anubis_Animation.anim.bfres.zs"]),
     ("Enemy_C_BigOcto", &["Model/Enemy_MiddleBoss_BigOcto.Enemy_MiddleBoss_BigOcto.bfres.zs", "Model/Enemy_MiddleBoss_BigOcto_Animation.anim.bfres.zs"]),
     ("Enemy_C_BubbleBlue", &["Model/Enemy_Bubble.Enemy_Bubble.bfres.zs", "Model/Enemy_Bubble_Animation.anim.bfres.zs", "Model/Enemy_Bubble.anim.bfres.zs"]),
@@ -421,7 +420,6 @@ const READS: [(&str, &[&str]); 33] = [
     ("Enemy_C_KnuckleWhite", &["Model/Enemy_IronKnuckle_Silver.Enemy_IronKnuckle_Silver.bfres.zs", "Model/Enemy_Ironknuckle_Silver_Animation.anim.bfres.zs", "Model/Enemy_IronKnuckle_Silver.anim.bfres.zs"]),
     ("Enemy_C_Leever", &["Model/Enemy_Leever.Enemy_Leever.bfres.zs", "Model/Enemy_Leever_Animation.anim.bfres.zs"]),
     ("Enemy_C_LeeverGiant", &["Model/Enemy_Leever_Big.Enemy_Leever_Big.bfres.zs", "Model/Enemy_Leever_Animation.anim.bfres.zs"]),
-    ("Enemy_C_LikeLike", &["Model/Enemy_LikeLike.Enemy_LikeLike.bfres.zs", "Model/Enemy_LikeLike_Animation.anim.bfres.zs"]),
     ("Enemy_C_MiddleBossLizalfos", &["Model/Enemy_Lizalfos.Enemy_Lizalfos.bfres.zs", "Model/Enemy_Lizalfos_Animation.anim.bfres.zs"]),
     ("Enemy_C_MoblinClub", &["Model/Enemy_Moblin_Club.Enemy_Moblin_Club.bfres.zs", "Model/Enemy_Moblin_Club_Animation.anim.bfres.zs"]),
     ("Enemy_C_MoblinSpear", &["Model/Enemy_Moblin.Enemy_Moblin.bfres.zs", "Model/Enemy_Moblin_Animation.anim.bfres.zs"]),

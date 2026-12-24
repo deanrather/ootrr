@@ -18,7 +18,6 @@ pub mod kamikaze_keese;
 pub mod kit;
 pub mod knuckles;
 pub mod leevers;
-pub mod likelike;
 pub mod likelike_sign;
 pub mod likelike_storage;
 pub mod mad_scrub;
@@ -82,7 +81,7 @@ fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&s
     tektites::write(rf, pk, rst, &tektites::classes(placed), layers)
 }
 
-pub const FAMILIES: [Family; 26] = [
+pub const FAMILIES: [Family; 25] = [
     Family { name: "leevers", base_of: leevers::base_of, sources: || vec![pack::pack_of(leevers::BASE), pack::pack_of(leevers::GIANT_BASE), leevers::GLOBAL.to_string()], scan: Scan::Leevers, write: Write::Placed(leevers::write) },
     Family { name: "tektites", base_of: tektites::base_of, sources: || pairs(&tektites::PAIRS), scan: Scan::Seen(tektites::placed), write: Write::Placed(write_tektites) },
     Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Placed(knuckles::write) },
@@ -120,7 +119,6 @@ pub const FAMILIES: [Family; 26] = [
     Family { name: "kamikaze_keese", base_of: kamikaze_keese::base_of, sources: kamikaze_keese::sources, scan: Scan::Seen(kamikaze_keese::placed), write: Write::Placed(kamikaze_keese::write) },
     Family { name: "bongo_hand", base_of: bongo_hand::base_of, sources: bongo_hand::sources, scan: Scan::Seen(bongo_hand::placed), write: Write::Placed(bongo_hand::write) },
     Family { name: "gossip_missile", base_of: gossip_missile::base_of, sources: gossip_missile::sources, scan: Scan::Seen(gossip_missile::placed), write: Write::Placed(gossip_missile::write) },
-    Family { name: "likelike", base_of: likelike::base_of, sources: likelike::sources, scan: Scan::Seen(likelike::placed), write: Write::Placed(likelike::write) },
 ];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
@@ -211,6 +209,7 @@ pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_IronKnuckle_Black", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_Black.json")),
     ("Enemy_IronKnuckle_Silver", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_Silver.json")),
     ("Enemy_IronKnuckle_White", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_White.json")),
+    ("Enemy_LikeLike", include_str!("../../../../data/behaviors/Enemy_LikeLike.json")),
     ("Enemy_Lizalfos", include_str!("../../../../data/behaviors/Enemy_Lizalfos.json")),
     ("Enemy_MiddleBoss_DarkLink", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_DarkLink.json")),
     ("Enemy_MiddleBoss_GerudoThief", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_GerudoThief.json")),
@@ -359,7 +358,7 @@ mod tests {
     #[test]
     fn the_families_are_listed_once_each_in_the_order_they_are_written() {
         let names: Vec<&str> = FAMILIES.iter().map(|f| f.name).collect();
-        let want: [&str; 26] = [
+        let want: [&str; 25] = [
             "leevers",
             "tektites",
             "knuckles",
@@ -385,7 +384,6 @@ mod tests {
             "kamikaze_keese",
             "bongo_hand",
             "gossip_missile",
-            "likelike",
         ];
         assert_eq!(names, want);
         let late: Vec<&str> = FAMILIES.iter().filter(|f| matches!(f.write, Write::Encounter(_))).map(|f| f.name).collect();

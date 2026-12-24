@@ -2778,59 +2778,6 @@
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
-  "Enemy_C_LikeLike": {
-    "name": "Custom Like Like",
-    "rank": 3,
-    "source": "custom",
-    "type": "ordinary",
-    "base": "Enemy_LikeLike",
-    "family": "LikeLike",
-    "soul": "Like_Like",
-    "can_kill": "can_kill_like_like",
-    "dies_by_sword": true,
-    "dies_by_bomb": true,
-    "dies_by_boomerang": null,
-    "dies_by_stick": false,
-    "dies_by_slingshot": true,
-    "dies_by_hammer": true,
-    "dies_by_dins_fire": true,
-    "dies_by_hookshot": null,
-    "dies_by_shield": null,
-    "dies_by_bow": null,
-    "dies_by_fire_arrows": null,
-    "movement": null,
-    "anchors": [
-      "floor"
-    ],
-    "body": {
-      "radius": 1.35,
-      "height": 2.0,
-      "rise": 0.0
-    },
-    "scale": {
-      "min": 0.5,
-      "max": 2.5
-    },
-    "needs": {
-      "clear_radius": 1.35,
-      "headroom": 2.0
-    },
-    "enters_voids": null,
-    "spawns_alone": true,
-    "companions": [],
-    "max_per_room": 10,
-    "joint_count": 61,
-    "drops": "Enemy_LikeLike",
-    "outputs": [
-      "Dead",
-      "Logic_Alive"
-    ],
-    "soul_exempt": false,
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true,
-    "holds_item": true,
-    "dies": "respawns_on_load"
-  },
   "Enemy_C_LikeLikeStorage": {
     "name": "Custom Like Like (Storage)",
     "rank": 6,
@@ -9265,9 +9212,8 @@
       "Logic_Alive"
     ],
     "soul_exempt": false,
-    "can_be_randomly_placed": false,
-    "can_be_hand_placed": false,
-    "cannot_be_placed_reason": "replaced by custom copy Enemy_C_LikeLike",
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true

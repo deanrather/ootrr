@@ -2105,7 +2105,7 @@ mod tests {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 7] = [
             (include_str!("../../../../data/behaviors/Enemy_C_Dodongo.json"), 2),
-            (include_str!("../../../../data/behaviors/Enemy_C_LikeLike.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_LikeLike.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_TektiteBlue.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_TektiteRed.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_BubbleBlue.json"), 3),

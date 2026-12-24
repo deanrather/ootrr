@@ -3776,6 +3776,55 @@ mod tests {
     }
 
     #[test]
+    fn feat_likelike_in_place_slope_alignment_and_sight_keeps_storage_untouched() {
+        let Some(mut rf) = game() else { return };
+        let raw: &str = include_str!("../../../../../data/behaviors/Enemy_LikeLike.json");
+        let r: Recipe = crate::fight::recipe::parse(raw).unwrap();
+        assert_eq!((r.enemy.as_str(), r.base.as_str()), ("Enemy_LikeLike", "Enemy_LikeLike"));
+        let rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let (made, notes): (pk::Made, Vec<Note>) = crate::fight::apply::stage(&mut rf, &|_| None, &rst, &r).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let out: &crate::staging::Out = made.outs.iter().find(|o| o.path == pk::pack_of("Enemy_LikeLike")).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        let own: &Entry = es.iter().find(|e| e.name == pk::actor_file("Enemy_LikeLike")).unwrap();
+        let ay: By = By::parse(&own.data).unwrap();
+        let expected_sf: String = slope_file("Enemy_LikeLike_Ootrr");
+        let expected_ref: String = format!("?{expected_sf}");
+        assert_eq!(ay.root.get("Components").and_then(|c| c.get(SLOPE_REF)).and_then(Nd::as_str), Some(expected_ref.as_str()));
+        let sf: &Entry = es.iter().find(|e| e.name == expected_sf).unwrap();
+        let sy: By = By::parse(&sf.data).unwrap();
+        assert_eq!(sy.root.get("ApplyToPitch"), Some(&Nd::Bool(true)));
+        assert_eq!(sy.root.get("ApplyToRoll"), Some(&Nd::Bool(true)));
+        assert_eq!(sy.root.get("IsAllowStranding"), Some(&Nd::Bool(true)));
+        assert_eq!(sy.root.get("RayCastBoneName").and_then(Nd::as_str), Some("Root"));
+        assert_eq!(sy.root.get("FittingMethod"), Some(&Nd::U32(1_258_993_814)));
+        assert_eq!(sy.root.get("FrontLeftBoneName").and_then(Nd::as_str), Some("Leg_O_2"));
+        assert_eq!(sy.root.get("FrontRightBoneName").and_then(Nd::as_str), Some("Leg_C_2"));
+        assert_eq!(sy.root.get("BackLeftBoneName").and_then(Nd::as_str), Some("Leg_K_2"));
+        assert_eq!(sy.root.get("BackRightBoneName").and_then(Nd::as_str), Some("Leg_G_2"));
+        assert_eq!(sy.root.get("MaxPitchDegree"), Some(&Nd::F32(30.0)));
+        assert_eq!(sy.root.get("MaxRollDegree"), Some(&Nd::F32(30.0)));
+        assert_eq!(sy.root.get("LerpRatioUntilFit"), Some(&Nd::F32(0.15)));
+        assert_eq!(sy.root.get("RayCastLength"), Some(&Nd::F32(2.5)));
+        assert_eq!(sy.root.get("RayCastStartPosYOffset"), Some(&Nd::F32(1.0)));
+        let perc: &Entry = es.iter().find(|e| e.name.contains("PerceptionReceiverParam/Enemy_LikeLike_Ootrr")).unwrap();
+        let py: By = By::parse(&perc.data).unwrap();
+        let sp: &Nd = py.root.get("SightParam").unwrap();
+        assert_eq!(sp.get("DiscoverVerticalRangeMax"), Some(&Nd::F32(6.0)));
+        assert_eq!(sp.get("DiscoverVerticalRangeMin"), Some(&Nd::F32(-6.0)));
+        assert_eq!(sp.get("TrackVerticalRangeMin"), Some(&Nd::F32(-10.0)));
+        let shape: &Entry = es.iter().find(|e| e.name == "Phive/ShapeParam/Enemy_LikeLike_Ootrr.phive__ShapeParam.bgyml").unwrap();
+        let shy: By = By::parse(&shape.data).unwrap();
+        let prism: &Nd = &shy.root.get("Prism").and_then(Nd::as_arr).unwrap()[0];
+        assert_eq!(prism.get("HeightStep"), Some(&Nd::F32(0.85)));
+        assert_eq!(prism.get("Radius"), Some(&Nd::F32(1.35)));
+        let storage_made: crate::custom_enemies::likelike_storage::Made = crate::custom_enemies::likelike_storage::stage(&mut rf, &|_| None, &rst).unwrap();
+        let storage_out: &crate::staging::Out = storage_made.outs.iter().find(|o| o.path == pk::pack_of(crate::custom_enemies::likelike_storage::CLASS)).unwrap();
+        let storage_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&storage_out.z).unwrap()).unwrap();
+        assert!(!storage_es.iter().any(|e| e.name.contains(crate::fight::apply::IN_PLACE_SUFFIX)));
+    }
+
+    #[test]
     fn feat_ignore_indoor_check_removes_readers_and_audits_clean_on_tektite_red() {
         let Some(mut rf) = game() else { return };
         let es: Vec<Entry> = pack_of(&mut rf, tektites::RED);

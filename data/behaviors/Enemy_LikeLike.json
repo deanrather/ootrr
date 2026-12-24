@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "enemy": "Enemy_C_LikeLike",
+  "enemy": "Enemy_LikeLike",
   "base": "Enemy_LikeLike",
   "changes": [
     {

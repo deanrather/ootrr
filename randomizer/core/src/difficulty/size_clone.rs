@@ -847,7 +847,6 @@ mod tests {
             "Enemy_C_FloormasterMini" => ce::floormaster_mini::stage(rf, &none, rst),
             "Enemy_C_Gerudo" => ce::gerudo::stage(rf, &none, rst),
             "Enemy_C_GuayFlock" => ce::guay::stage(rf, &none, rst, one),
-            "Enemy_C_LikeLike" => ce::likelike::stage(rf, &none, rst),
             "Enemy_C_MiddleBossLizalfos" => ce::middle_boss_lizalfos::stage(rf, &none, rst),
             "Enemy_C_MoblinClub" => ce::moblin_club::stage(rf, &none, rst),
             "Enemy_C_MoblinSpear" => ce::moblin_spear::stage(rf, &none, rst),
@@ -1185,14 +1184,17 @@ mod tests {
         let Some(root) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).filter(|p| p.is_dir()) else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
-        let made: Made = ce::likelike::stage(&mut rf, &|_| None, &rst).unwrap();
+        let raw: &str = include_str!("../../../../data/behaviors/Enemy_LikeLike.json");
+        let rec: crate::fight::recipe::Recipe = crate::fight::recipe::parse(raw).unwrap();
+        let (made, notes): (Made, Vec<crate::fight::apply::Note>) = crate::fight::apply::stage(&mut rf, &|_| None, &rst, &rec).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
         pk::sized(&mut rf, &mut rst, &made).unwrap();
-        let dz: Vec<u8> = made.outs.iter().find(|o| o.path == pk::pack_of(ce::likelike::CLASS)).unwrap().z.clone();
+        let dz: Vec<u8> = made.outs.iter().find(|o| o.path == pk::pack_of("Enemy_LikeLike")).unwrap().z.clone();
         let base: Vec<Entry> = sarc::parse(&rf.zs.decompress(&dz).unwrap()).unwrap();
         let t: &SizeTable = table().unwrap();
         for tier in [Tier::Xs, Tier::Xl] {
-            let sp: &SizeSpec = t.spec(ce::likelike::CLASS, tier).unwrap();
-            let es: Vec<Entry> = clone_pack_entries(&base, ce::likelike::CLASS, sp, GlobalScale::default()).unwrap();
+            let sp: &SizeSpec = t.spec("Enemy_LikeLike", tier).unwrap();
+            let es: Vec<Entry> = clone_pack_entries(&base, "Enemy_LikeLike", sp, GlobalScale::default()).unwrap();
             let sf_path: String = format!("Game/FittingModelToSlopeParam/{}.game__component__FittingModelToSlopeParam.bgyml", sp.actor);
             let sf: Byml = Byml::parse(&entry(&es, &sf_path).unwrap().data).unwrap();
             near(sf.root.get("RayCastLength"), (2.5 * sp.scale) as f32);
