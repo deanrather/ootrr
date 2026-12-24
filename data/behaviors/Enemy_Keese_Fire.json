@@ -11,8 +11,8 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 35,
-        "at": 75,
+        "chance": 32,
+        "at": 85,
         "hold": 24,
         "hold_long": 42,
         "mode": "slow",
@@ -26,7 +26,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
-        "chance": 60,
+        "chance": 45,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 6,
         "recovery": 48,
@@ -40,7 +40,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Flank",
-        "chance": 45,
+        "chance": 52,
         "steps": ["CircleMove", "BasicAttack"],
         "cut": 45,
         "gap": 0,
