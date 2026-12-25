@@ -1508,7 +1508,7 @@ mod tests {
     #[test]
     fn feat_shell_blade_enhanced_moves_dispatch_through_set_action_verb_and_default_off_has_none() {
         let Some(mut rf) = romfs() else { return };
-        let vars: [&str; 5] = ["FeintShort", "FeintLong", "Double", "BaitExpose", "DiveLunge"];
+        let vars: [&str; 3] = ["Double", "BaitExpose", "DiveLunge"];
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_ShellBlade")).unwrap()).unwrap();
         assert!(can_feint_pack(&es));
         let raw: &str = include_str!("../../../../../../data/behaviors/Enemy_ShellBlade.json");
@@ -1520,6 +1520,7 @@ mod tests {
                 if es.iter().any(|o| o.name == e.name && o.data == e.data) {
                     continue;
                 }
+                assert!(enhanced, "default-off changed {}", e.name);
                 let a: Ainb = Ainb::parse(&e.data).unwrap();
                 assert!(audit(&a).is_empty(), "enhanced {enhanced} {}: {:?}", e.name, audit(&a));
                 assert_eq!(a.write().unwrap(), e.data, "enhanced {enhanced} {}", e.name);
@@ -1552,6 +1553,10 @@ mod tests {
                     assert_eq!(flags, crate::ainb::build::CONST, "{full} must not carry the use-default flag");
                     assert!(seq_a.parent_of(i).is_ok(), "{full} is not reachable");
                 }
+            }
+            for var in ["FeintShort", "FeintLong"] {
+                assert!(action_a.cmd_root(&format!("BasicAttack:{var}")).is_none(), "enhanced {enhanced} {var}");
+                assert!(!seq_a.find_els(SET_VERB).into_iter().any(|i| seq_a.in_str(i, "ActionVerbVariation") == Some(var)), "enhanced {enhanced} {var}");
             }
             if !enhanced {
                 assert_eq!(action_e.data, find_entry(&es, "AI/Enemy_ShellBlade.action.root.ainb").unwrap().data);

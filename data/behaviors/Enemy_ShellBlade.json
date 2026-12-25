@@ -16,27 +16,12 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "snap_feint",
-      "card": "feint",
-      "values": {
-        "command": "BasicAttack",
-        "variation": "Feint",
-        "chance": 25,
-        "at": 6,
-        "hold": 30,
-        "hold_long": 54,
-        "mode": "slow",
-        "slow_rate": 0.15
-      }
-    },
-    {
-      "op": "behavior",
       "id": "double_torpedo",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
-        "chance": 35,
+        "chance": 30,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 6,
         "recovery": 40
@@ -62,7 +47,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "DiveLunge",
-        "chance": 55,
+        "chance": 50,
         "steps": ["Swim", "BasicAttack"],
         "gap": 4,
         "recovery": 36
