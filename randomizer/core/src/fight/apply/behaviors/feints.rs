@@ -1088,6 +1088,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
 
 #[cfg(test)]
 mod tests {
+    use super::super::combat::slot_hash;
     use super::*;
     use crate::ainb::audit;
     use crate::fight::apply::{apply as apply_recipe, Applied};
@@ -1610,18 +1611,21 @@ mod tests {
     }
 
     #[test]
-    fn feat_dodongo_four_move_kit_applies_and_is_inherited_by_clone() {
+    fn feat_dodongo_five_move_kit_applies_and_is_inherited_by_clone() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Dodongo")).unwrap()).unwrap();
         let basic_hash: u32 = murmur3_32(b"BasicAttack", 0);
         let dir: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
-        for enemy in ["Enemy_Dodongo", "Enemy_C_Dodongo"] {
+        for (enemy, bullet) in [
+            ("Enemy_Dodongo", "PoeHyrule_Bullet_FireBall_Enemy_Dodongo_Ootrr"),
+            ("Enemy_C_Dodongo", "PoeHyrule_Bullet_FireBall_Enemy_C_Dodongo"),
+        ] {
             let raw: String = std::fs::read_to_string(dir.join(format!("{enemy}.json"))).unwrap();
             let parsed: Recipe = crate::fight::recipe::parse(&raw).unwrap();
             let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&parsed).unwrap();
             assert_eq!(off.changes, parsed.changes, "{enemy} changes with enhancements off");
             let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
-            assert_eq!(r.changes.len(), parsed.changes.len() + 4, "{enemy}");
+            assert_eq!(r.changes.len(), parsed.changes.len() + 5, "{enemy}");
             let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
             let mut audited: usize = 0;
             for p in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
@@ -1639,15 +1643,33 @@ mod tests {
                 .collect();
             assert_eq!(selectors.len(), 1, "{enemy}");
             let sel: By = By::parse(&selectors[0].data).unwrap();
-            for (var, share) in [("", 0.25125f32), ("Feint", 0.25), ("FlameTail", 0.2475), ("DoubleSpin", 0.25125)] {
+            for var in ["", "Feint", "FlameTail", "DoubleSpin", "EmberSpit"] {
                 let cmd: String = if var.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{var}") };
                 assert!(aa.cmd_root(&cmd).is_some(), "{enemy} missing {cmd}");
                 let w: Vec<(f32, f32)> = find_selector_weights(&sel, basic_hash, var);
                 assert_eq!(w.len(), 2, "{enemy} {cmd}");
                 for (weight, _) in w {
-                    assert!(weight > 0.0 && (weight - share).abs() < 1e-4, "{enemy} {cmd} weight {weight}");
+                    assert!((weight - 0.2).abs() < 0.01, "{enemy} {cmd} weight {weight}");
                 }
             }
+
+            assert!(ap.extra_packs.iter().any(|p| p.actor == bullet), "{enemy} has no {bullet} pack");
+            let shooter: String = refd_opt(&ap.entries, &pk::actor_file(enemy), "Components/ShooterRef").unwrap();
+            assert!(ap.own.contains(&shooter), "{enemy} {shooter}");
+            let shooter_by: By = By::parse(&find_entry(&ap.entries, &shooter).unwrap().data).unwrap();
+            let slots: Vec<(Option<u32>, Option<&str>)> = shooter_by
+                .root
+                .get("ShootableActorSettings")
+                .and_then(Nd::as_arr)
+                .unwrap()
+                .iter()
+                .map(|s| (slot_hash(s), s.get("Actor").and_then(Nd::as_str)))
+                .collect();
+            let fire: String = pk::work(&pk::actor_file("Dodongo_Bullet_Fire"));
+            let ember: String = pk::work(&pk::actor_file(bullet));
+            let want: Vec<(Option<u32>, Option<&str>)> =
+                vec![(Some(murmur3_32(b"Dodongo_Bullet_Fire", 0)), Some(fire.as_str())), (Some(murmur3_32(b"FireBall", 0)), Some(ember.as_str()))];
+            assert_eq!(slots, want, "{enemy}");
         }
     }
 

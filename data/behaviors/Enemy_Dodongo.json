@@ -20,8 +20,8 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 25,
-        "at": 10,
+        "chance": 20,
+        "at": 40,
         "hold": 42,
         "hold_long": 0,
         "mode": "slow",
@@ -35,7 +35,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "FlameTail",
-        "chance": 33,
+        "chance": 25,
         "steps": ["BasicAttack", "SpinAttack"],
         "gap": 6,
         "recovery": 42,
@@ -49,13 +49,34 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "DoubleSpin",
-        "chance": 50,
+        "chance": 33,
         "steps": ["Discover", "SpinAttack", "Turn", "SpinAttack"],
         "gap": 2,
         "lead_rate": 1.5,
         "lead_frames": 24,
         "recovery": 42,
         "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ember_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "EmberSpit",
+        "chance": 50,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Item",
+        "charge": 50,
+        "charge_as": "Inhale_Start",
+        "face_frames": 12,
+        "speed": 8.5,
+        "follow": 8,
+        "recovery": 48,
+        "recover_as": "Inhale_Miss"
       }
     }
   ]

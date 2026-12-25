@@ -1203,8 +1203,17 @@ pub(super) fn waits_for_request(setting: &Nd) -> bool {
     }
 }
 
+pub(super) fn slot_hash(setting: &Nd) -> Option<u32> {
+    match setting.get("KeyHash")? {
+        Nd::U32(v) => Some(*v),
+        Nd::I32(v) => Some(*v as u32),
+        _ => None,
+    }
+}
+
 pub(super) fn attach_shooter_pack(
     def: &BehaviorCardDef,
+    es: &[Entry],
     rf: &mut Romfs,
     n: &Names,
     st: &mut State,
@@ -1217,7 +1226,8 @@ pub(super) fn attach_shooter_pack(
     power_rate: f32,
     damage: i32,
     convert: &Conversion,
-) -> Result<(), Fail> {
+    append: bool,
+) -> Result<Option<u32>, Fail> {
     check_actor_token(def, at, "donor_actor", donor_actor)?;
     check_actor_token(def, at, "donor_projectile", donor_projectile)?;
     check_actor_token(def, at, "projectile_name", projectile_name)?;
@@ -1305,15 +1315,35 @@ pub(super) fn attach_shooter_pack(
         .into());
     }
     first.set("Actor", Nd::Str(pk::work(&pk::actor_file(projectile_name))));
+    let slot: Option<u32> = slot_hash(first);
+    if append && refd_opt(es, &pk::actor_file(&n.base), "Components/ShooterRef").is_some() {
+        let row: Nd = first.clone();
+        let host: String = st.resolve_and_wire_data(es, n, SHOOTER_PARAM, at)?;
+        let (_, host_by): &mut (String, By) = st.bymls.get_mut(&host).ok_or(E::Format("The enemy's ShooterParam is missing"))?;
+        let rows: &mut Vec<Nd> = host_by
+            .root
+            .get_mut("ShootableActorSettings")
+            .and_then(Nd::as_arr_mut)
+            .ok_or(E::Format("The enemy's ShooterParam has no ShootableActorSettings"))?;
+        if slot.is_some() && rows.iter().any(|r| slot_hash(r) == slot) {
+            return Err(Refusal::new(Kind::BadValue, format!("{}: {} already has a shooter slot with the same name as the first one of {donor_actor}", def.id, n.base))
+                .at_change(at)
+                .at_card(def.id)
+                .into());
+        }
+        rows.push(row);
+        return Ok(slot);
+    }
     let shooter_new: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
     st.add_peer(shooter_src.clone(), shooter_entry.data.len());
     st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
     st.set_actor_ref("ShooterRef", &shooter_new);
-    Ok(())
+    Ok(slot)
 }
 
 pub(super) fn apply_attach_shooter_projectile(
     def: &BehaviorCardDef,
+    es: &[Entry],
     rf: &mut Romfs,
     n: &Names,
     st: &mut State,
@@ -1327,7 +1357,8 @@ pub(super) fn apply_attach_shooter_projectile(
     let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
     let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
     let damage: i32 = param_s32(def, values, "damage", at)?;
-    attach_shooter_pack(def, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default())
+    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false)?;
+    Ok(())
 }
 
 pub(super) fn derived_projectile_name(donor_projectile: &str, enemy: &str, override_name: &str) -> String {
@@ -1339,6 +1370,7 @@ pub(super) fn derived_projectile_name(donor_projectile: &str, enemy: &str, overr
 
 pub(super) fn apply_shooter_move(
     def: &BehaviorCardDef,
+    es: &[Entry],
     rf: &mut Romfs,
     n: &Names,
     st: &mut State,
@@ -1353,7 +1385,8 @@ pub(super) fn apply_shooter_move(
     let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
     let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
     let damage: i32 = param_s32(def, values, "damage", at)?;
-    attach_shooter_pack(def, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default())
+    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false)?;
+    Ok(())
 }
 
 pub fn gate_int_gte(a: &mut Ainb, seed: &str, flag_name: &str, threshold: i32, yes: usize, no: usize) -> Res<usize> {
