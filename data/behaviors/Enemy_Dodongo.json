@@ -51,7 +51,8 @@
         "variation": "DoubleSpin",
         "chance": 33,
         "steps": ["Discover", "SpinAttack", "Turn", "SpinAttack"],
-        "gap": 4,
+        "gap": 18,
+        "gap_as": "Wait",
         "recovery": 42,
         "recover_as": "Wait"
       }
