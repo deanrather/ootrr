@@ -718,6 +718,9 @@
       D.saveErr = false;
       const r2 = await fetch("/api/tables/summary", { cache: "no-store" });
       if (r2.ok) D.data = await r2.json();
+      if (typeof window !== "undefined" && window.DifficultyTab && typeof window.DifficultyTab.invalidateKinds === "function") {
+        window.DifficultyTab.invalidateKinds(sent);
+      }
     } catch (e) {
       D.saveMsg = "Save failed: " + (e.message || e);
       D.saveErr = true;
@@ -1348,7 +1351,8 @@
     }
     if (rawSub === "groups" && openGroups(p.get("q") || undefined)) return;
     D.sub = VALID_SUBS.has(rawSub) ? rawSub : "kinds";
-    D.goal = p.get("goal") || (D.sub === "placements" ? "goal" : "all");
+    const rawQ = p.get("q") || "";
+    D.goal = p.get("goal") || (D.sub === "placements" && !rawQ ? "goal" : "all");
     D.roomLogic = p.get("rl") || "all";
     D.spotGeom = p.get("sg") || "all";
     D.altFilter = p.get("alt") || "all";
@@ -1475,6 +1479,13 @@
       if (opts.exact) {
         resetFilters(D.sub);
         D.goal = "all";
+      } else if (filter !== undefined && String(filter || "") !== "") {
+        if (!opts.goal) D.goal = "all";
+        if (opts.map === undefined) {
+          D.map = "";
+          const mpEl = byId("dt-map");
+          if (mpEl) mpEl.value = "";
+        }
       }
       if (opts.goal) D.goal = String(opts.goal);
       if (opts.map !== undefined) {

@@ -582,8 +582,8 @@ async function svPoll() {
     }
   } finally {
     SV.pollBusy = false;
+    if (SV.editing && !SV.timer) SV.timer = setTimeout(svPoll, SV_POLL_MS);
   }
-  if (SV.editing) SV.timer = setTimeout(svPoll, SV_POLL_MS);
 }
 
 async function svLoad(keepDraft) {

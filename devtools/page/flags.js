@@ -496,6 +496,18 @@
       if (F.activeFlag) loadDetail(F.activeFlag);
       syncHash(false);
     },
+    reload: async function () {
+      F.loaded = false;
+      F.rows = [];
+      F.types = {};
+      W.byHex = new Map();
+      const active = typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "flags";
+      if (active) {
+        await ensureLoaded();
+        render();
+        if (F.activeFlag) loadDetail(F.activeFlag);
+      }
+    },
     getHashParams,
     live: { W, takeLive, feedRows, shownValue, addMark, askOrigin, liveLabel, renderFeed },
     applyHash: async function (p) {

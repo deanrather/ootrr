@@ -281,6 +281,20 @@
     if (!opts.skipHash) syncHash(!!opts.push);
   }
 
+  function reloadGraph() {
+    const f = byId("graph-frame");
+    if (!f) return;
+    graphReady = false;
+    const active = currentTab === "romfs" && romfsSub === "graph";
+    if (active) {
+      graphLoaded = true;
+      f.src = "/graph/logic-graphs.html?t=" + Date.now();
+    } else if (graphLoaded) {
+      graphLoaded = false;
+      f.src = "about:blank";
+    }
+  }
+
   function ensureGraphFrame(cb) {
     const f = byId("graph-frame");
     if (cb) pendingGraphCb = cb;
@@ -666,6 +680,7 @@
     hrefGraphKind,
     navLink,
     invalidateData,
+    reloadGraph,
     openGraph,
     openGraphKind,
     openEventFlow,
