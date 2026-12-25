@@ -76,6 +76,18 @@ fn patch_orbit(a: &mut Ainb, seed: &str, speed: f32) -> Res<bool> {
 }
 
 pub(super) fn orbit_module(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, module: &str, tag: &str, speed: f32) -> Result<Option<String>, Fail> {
+    copy_module(es, rf, n, st, module, tag, |a| patch_orbit(a, &format!("{} orbit {tag}", n.enemy), speed))
+}
+
+pub(super) fn copy_module(
+    es: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    module: &str,
+    tag: &str,
+    patch: impl FnOnce(&mut Ainb) -> Res<bool>,
+) -> Result<Option<String>, Fail> {
     let old: String = format!("{AI_DIR}{module}.ainb");
     let mut a: Ainb = match st.ainbs.get(&old) {
         Some((_, a)) => a.clone(),
@@ -91,11 +103,11 @@ pub(super) fn orbit_module(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut Sta
             }
         },
     };
-    if !patch_orbit(&mut a, &format!("{} orbit {tag}", n.enemy), speed)? {
+    if !patch(&mut a)? {
         return Ok(None);
     }
     let own: String = n.ainb_new(&old);
-    let (head, rest): (&str, &str) = file(&own).split_once('.').ok_or(E::Format("The orbit module has no file ending"))?;
+    let (head, rest): (&str, &str) = file(&own).split_once('.').ok_or(E::Format("The copied module has no file ending"))?;
     let path: String = format!("{AI_DIR}{head}_{tag}.{rest}");
     if st.ainbs.contains_key(&path) || es.iter().any(|e| e.name == path) {
         return Ok(None);

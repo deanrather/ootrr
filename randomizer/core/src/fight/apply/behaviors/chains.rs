@@ -144,16 +144,46 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "orbit_speed", title: "Orbit speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::No, choices: &[], note: "0.5 to 20 when Orbit step is set." },
         ParamDef { key: "orbit_frames", title: "Orbit length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(110), tried: Tried::No, choices: &[], note: "1 to 300 frames when Orbit step is set." },
         ParamDef { key: "orbit_as", title: "Orbit AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Glide"), tried: Tried::No, choices: &[], note: "ASCommand played while circling. It leans when it reads DirectionAngle." },
+        ParamDef { key: "back_hop", title: "Back-hop distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 to disable, or up to 3 metres to play the first step's hop backwards on a private module copy. The first step must call one module, a hop with a MoveDistance." },
     ],
     heap_extra: 0,
 };
 
 const RETREAT_HEAP: i32 = 0x8000;
 const ORBIT_HEAP: i32 = 0x10000;
+const BACK_HOP_HEAP: i32 = 0x8000;
+const HOP_DISTANCE: &str = "MoveDistance";
 
 pub(super) fn heap_extra(values: &[(String, J)]) -> i32 {
     let extra = |key: &str, room: i32| if str_or_empty(values, key).is_empty() { 0 } else { room };
-    extra("retreat_step", RETREAT_HEAP) + extra("orbit_step", ORBIT_HEAP)
+    let hop: i32 = if read_f32_or(values, "back_hop", 0.0) > 0.0 { BACK_HOP_HEAP } else { 0 };
+    extra("retreat_step", RETREAT_HEAP) + extra("orbit_step", ORBIT_HEAP) + hop
+}
+
+fn reverse_hop(a: &mut Ainb, distance: f32) -> Res<bool> {
+    let hits: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_f32(i, HOP_DISTANCE).is_some()).collect();
+    let &[hop] = hits.as_slice() else {
+        return Ok(false);
+    };
+    a.pin_prop_f32(hop, HOP_DISTANCE, -distance)?;
+    Ok(true)
+}
+
+fn module_calls(a: &Ainb, step: usize) -> Vec<usize> {
+    super::feints::input_closure(a, step).into_iter().filter(|&i| a.el_type(i) == 0 && a.el_name(i).ends_with(".module")).collect()
+}
+
+fn back_hop_step(a: &mut Ainb, step: usize, seed: &str, module: &str) -> Res<usize> {
+    let copy: usize = tuned_copy(a, step, &[], seed)?.ok_or(E::Format("The back hop step is empty"))?;
+    let calls: Vec<usize> = module_calls(a, copy);
+    let &[call] = calls.as_slice() else {
+        return Err(E::Format("The back hop step must call one module"));
+    };
+    rename(a, call, stem(module));
+    if !files(a).contains(&file(module)) {
+        super::poe::add_modc(a, file(module))?;
+    }
+    Ok(copy)
 }
 
 fn str_or_empty<'a>(values: &'a [(String, J)], key: &str) -> &'a str {
@@ -215,7 +245,7 @@ fn read_f32_or(values: &[(String, J)], key: &str, default: f32) -> f32 {
     }
 }
 
-fn parse_tune(s: &str) -> Option<(&str, f32)> {
+pub(super) fn parse_tune(s: &str) -> Option<(&str, f32)> {
     let (key, raw): (&str, &str) = s.split_once('=')?;
     let v: f32 = raw.parse::<f32>().ok()?;
     let named: bool = !key.is_empty() && key.len() <= 64 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
@@ -354,6 +384,13 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     {
         return Err(refuse(format!("Invalid orbit_as command {s:?}")));
     }
+    let back_hop: f32 = read_f32_or(values, "back_hop", 0.0);
+    if !(0.0..=3.0).contains(&back_hop) {
+        return Err(refuse("Use 0 to 3 metres for back_hop".into()));
+    }
+    if back_hop > 0.0 && steps.first().is_some_and(|s| ["retreat_step", "orbit_step"].iter().any(|k| str_or_empty(values, k) == *s)) {
+        return Err(refuse("back_hop cannot share the first step with retreat_step or orbit_step".into()));
+    }
     let step_count: usize = if !trigger.is_empty() || !steps.is_empty() {
         if trigger.is_empty() {
             return Err(refuse("attack_chain with steps requires a non-empty trigger".into()));
@@ -380,7 +417,7 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn original_graph(es: &[Entry], rf: &mut Romfs, st: &State, path: &str) -> Result<Ainb, Fail> {
+pub(super) fn original_graph(es: &[Entry], rf: &mut Romfs, st: &State, path: &str) -> Result<Ainb, Fail> {
     if let Some(e) = es.iter().find(|e| e.name == path) {
         return Ok(Ainb::parse(&e.data)?);
     }
@@ -449,6 +486,21 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             frames: param_s32(&CARD, values, "orbit_frames", at)?,
         })
     };
+    let back_hop: f32 = param_f32(&CARD, values, "back_hop", at)?;
+    let hop_module: Option<String> = match step_cmds.first() {
+        Some(cmd) if back_hop > 0.0 => {
+            let el: usize = original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)))?;
+            let tag: String = if variation.is_empty() { "backhop".to_string() } else { format!("{variation}_backhop") };
+            let calls: Vec<usize> = module_calls(&original, el);
+            let &[call] = calls.as_slice() else {
+                return Err(refuse(format!("{cmd} must call one hop module with a {HOP_DISTANCE} for back_hop")).into());
+            };
+            let module: String = super::flight::copy_module(es, rf, n, st, original.el_name(call), &tag, |m| reverse_hop(m, back_hop))?
+                .ok_or_else(|| refuse(format!("{cmd} does not call a hop module with one {HOP_DISTANCE} that can be copied")))?;
+            Some(module)
+        }
+        _ => None,
+    };
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
     let root = |cmd: &str| original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)));
     if variation.is_empty() && a.cmd_root(&trigger) != Some(root(&trigger)?) {
@@ -477,6 +529,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             && *cmd == orbit_cmd
         {
             step_node = super::flight::orbit_step(a, step_node, &format!("{label} step {i} orbit"), o)?;
+        }
+        if i == 0
+            && let Some(module) = hop_module.as_ref()
+        {
+            step_node = back_hop_step(a, step_node, &format!("{label} back hop"), module)?;
         }
         if i == last_idx && !tune.is_empty() {
             step_node = tuned_copy(a, step_node, &tune, &format!("{label} tuned step"))?
@@ -653,6 +710,9 @@ mod tests {
             ("retreat_frames", J::Int(0)),
             ("orbit_frames", J::Int(301)),
             ("orbit_as", J::from("")),
+            ("back_hop", J::Num(-0.5)),
+            ("back_hop", J::Num(3.5)),
+            ("back_hop", J::Num(1.5)),
         ] {
             assert_eq!(check_values(&with(key, v)).unwrap_err().kind, Kind::BadValue, "{key}");
         }
