@@ -21,7 +21,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "SpinBreath",
-        "chance": 25,
+        "chance": 33,
         "tell_verb": "PreLaunch",
         "tell_frames": 150,
         "attack_frames": 75,
@@ -41,44 +41,35 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "DoubleBreath",
-        "chance": 27,
+        "chance": 50,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 30,
         "gap_as": "Attack",
-        "recovery": 48,
+        "recovery": 12,
         "recover_as": "Wait"
       }
     },
     {
       "op": "behavior",
-      "id": "delayed_breath",
-      "card": "attack_chain",
+      "id": "frost_bolt",
+      "card": "projectile_attack",
       "values": {
-        "trigger": "BasicAttack",
-        "variation": "DelayedBreath",
-        "chance": 35,
-        "steps": ["Wait", "BasicAttack"],
-        "gap": 24,
-        "gap_as": "Attack",
-        "cut": 36,
-        "recovery": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "turn_breath",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "TurnBreath",
-        "chance": 50,
-        "steps": ["Turn:Quick", "BasicAttack"],
-        "gap": 24,
-        "gap_as": "Attack",
-        "cut": 24,
-        "recovery": 48,
-        "recover_as": "Wait"
+        "trigger": "PreLaunch",
+        "variation": "FrostBolt",
+        "chance": 40,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Effect_0",
+        "charge": 60,
+        "charge_as": "Attack",
+        "face_frames": 36,
+        "speed": 9.0,
+        "recovery": 60,
+        "recover_as": "Wait",
+        "element": "ice",
+        "damage": 2,
+        "elink_user": "Twinrova_Bullet_IceBullet"
       }
     }
   ]

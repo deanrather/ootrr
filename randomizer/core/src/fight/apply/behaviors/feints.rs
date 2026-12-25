@@ -1528,7 +1528,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_freezard_shipped_recipe_wires_four_variations() {
+    fn feat_freezard_shipped_recipe_wires_three_variations() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Freezard")).unwrap()).unwrap();
         assert!(can_feint_pack(&es));
@@ -1544,6 +1544,7 @@ mod tests {
             assert!(audit(&a).is_empty(), "{} audit: {:?}", e.name, audit(&a));
         }
         assert!(ap.own.iter().any(|p| p.contains("Enemy_Freezard") && p.contains("_AtkAll_")));
+        assert_eq!(ap.extra_packs.len(), 1);
 
         let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
         let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
@@ -1554,10 +1555,9 @@ mod tests {
             .unwrap();
         let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
         for (command, variation, verb_num, cls, p) in [
-            ("BasicAttack", "SpinBreath", 112i32, SET_VERB, 0.25f32),
-            ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.27f32),
-            ("BasicAttack", "DelayedBreath", 112i32, SET_VERB, 0.35f32),
-            ("BasicAttack", "TurnBreath", 112i32, SET_VERB, 0.50f32),
+            ("BasicAttack", "SpinBreath", 112i32, SET_VERB, 0.33f32),
+            ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.50f32),
+            ("PreLaunch", "FrostBolt", 179i32, INVOKE, 0.40f32),
         ] {
             assert!(aa.cmd_root(command).is_some(), "missing vanilla {command}");
             assert!(aa.cmd_root(&format!("{command}:{variation}")).is_some(), "missing {command}:{variation}");
@@ -1578,11 +1578,12 @@ mod tests {
             assert!((got - p).abs() < 1e-5, "{command}:{variation} chance {got}");
         }
         assert_eq!(matching_invokes(&sa, 112, "").len(), 1);
+        assert_eq!(matching_invokes(&sa, 179, "").len(), 1);
         assert!(aa.cmd_root("PreLaunch:SpinBreathTell").is_some());
         assert_eq!(matching_invokes(&sa, 179, "SpinBreathTell").len(), 1);
         assert!(aa.cmd_root("Wait:SpinBreathCool").is_some());
         assert_eq!(matching_invokes(&sa, 40, "SpinBreathCool").len(), 1);
-        assert_eq!(sa.find_els(DRAW).len(), 4);
+        assert_eq!(sa.find_els(DRAW).len(), 3);
         assert!(aa.find_els("ExecutePhysicsCctSetAngularVelocityMps").len() >= 4);
         let spin_mod_path: &String = ap.own.iter().find(|p| p.contains("SpinBreath") && p.ends_with(".module.ainb")).unwrap();
         let orig_mod_bytes: &[u8] = &find_entry(&es, "AI/Freezard.action.BasicAttack.module.ainb").unwrap().data;
