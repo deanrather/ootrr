@@ -1188,6 +1188,9 @@ const SW_LAND_AINB: &str = "AI/Enemy_Skullwalltula_LandBattle.actionseq.root.ain
 const SW_RETURN_HOME_AINB: &str = "AI/Enemy_Skullwalltula_RetrunToHome.actionseq.root.ainb";
 const SW_BACK_HOME_AINB: &str = "AI/SkullwalltulaBackHome.module.ainb";
 const SW_ALERT_AINB: &str = "AI/SkullwalltulaAlert.module.ainb";
+const SW_ATTACK_AINB: &str = "AI/SkullwalltulaBasicAttack.module.ainb";
+const SW_EXEC_AS: &str = "ExecuteASPlay";
+const SW_ROTATE_Q: &str = "QueryPhysicsCctCalcDirAxisRotateToTarget";
 const SW_MOVE_FREE: &str = "ExecutePhysicsSetCharacterMoveStateFree";
 const SW_HOME_POS: &str = "QueryActorGetHomePosition";
 const SW_ACTOR_POS: &str = "QueryActorGetPosition";
@@ -1589,6 +1592,38 @@ pub(super) fn apply_skullwalltula_floor_mode(
         }
     }
     st.repoint_ainb(base_pack, n, SW_RETURN_HOME_AINB, &rth_new, &mut BS::new())?;
+
+    let atk_new: String = st.ensure_ainb(base_pack, n, SW_ATTACK_AINB)?;
+    let (atk_path, atk_raw): (String, Ainb) = st
+        .ainbs
+        .remove(SW_ATTACK_AINB)
+        .ok_or_else(|| E::Msg(format!("{}: missing staged {SW_ATTACK_AINB}", def.id)))?;
+    let dash_st_el: usize = atk_raw
+        .find_els(SW_EXEC_AS)
+        .into_iter()
+        .find(|&i| atk_raw.prop_str(i, "ASCommand") == Some("Dash_St"))
+        .ok_or_else(|| E::Msg(format!("{}: {SW_ATTACK_AINB} lacks Dash_St", def.id)))?;
+    let (face_sim, dash_pos): (usize, usize) = (0..atk_raw.els.len())
+        .filter(|&i| atk_raw.el_type(i) == SIM_TY)
+        .find_map(|i| atk_raw.params.get(i).and_then(|p| p.group(2).iter().position(|pl| pl.a as usize == dash_st_el)).map(|pos| (i, pos)))
+        .ok_or_else(|| E::Msg(format!("{}: Dash_St not under Simultaneous in {SW_ATTACK_AINB}", def.id)))?;
+    let (seq_el, face_pos): (usize, usize) = (0..atk_raw.els.len())
+        .filter(|&i| atk_raw.el_type(i) == SEQ_TY)
+        .find_map(|i| atk_raw.params.get(i).and_then(|p| p.group(2).iter().position(|pl| pl.a as usize == face_sim)).map(|pos| (i, pos)))
+        .ok_or_else(|| E::Msg(format!("{}: face Simultaneous not under Sequential in {SW_ATTACK_AINB}", def.id)))?;
+    let mut ag: kit::Graph = kit::Graph::from_ainb(atk_raw);
+    let turn_as: usize = ag.oneshot_as("sw attack face turn", "Turn_R")?;
+    let mut atk_a: Ainb = ag.into_ainb();
+    let dash_plug: Plug = atk_a.params[face_sim].remove_plug(2, dash_pos)?;
+    let empty_name: u32 = atk_a.pool.add("");
+    let turn_plug: Plug = Plug { a: turn_as as u32, b: empty_name, extra: Vec::new() };
+    atk_a.params[seq_el].add_plug(2, face_pos, turn_plug)?;
+    atk_a.params[seq_el].add_plug(2, face_pos + 2, dash_plug)?;
+    for i in atk_a.find_els(SW_ROTATE_Q) {
+        atk_a.force_f32(i, "RotateAngularSpeed", 5.0)?;
+    }
+    st.ainbs.insert(SW_ATTACK_AINB.to_string(), (atk_path, atk_a));
+    st.repoint_ainb(base_pack, n, SW_ATTACK_AINB, &atk_new, &mut BS::new())?;
     Ok(())
 }
 

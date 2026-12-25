@@ -154,6 +154,18 @@ mod tests {
         let rth_el: usize = rth.find_els("ExecuteBSASetActionVerb")[0];
         assert_eq!(rth.in_s32(rth_el, "ActionVerb"), Some(40));
 
+        let atk_mod: &str = action_files.iter().copied().find(|f| f.contains("BasicAttack")).unwrap();
+        let atk_a: Ainb = Ainb::parse(&made.iter().find(|e| e.name == format!("AI/{atk_mod}")).unwrap().data).unwrap();
+        let dash_st_el: usize = atk_a.find_els("ExecuteASPlay").into_iter().find(|&i| atk_a.prop_str(i, "ASCommand") == Some("Dash_St")).unwrap();
+        let in_sim: bool = (0..atk_a.els.len())
+            .filter(|&i| atk_a.el_type(i) == 3)
+            .any(|i| atk_a.params.get(i).is_some_and(|p| p.group(2).iter().any(|pl| pl.a as usize == dash_st_el)));
+        assert!(!in_sim, "Dash_St must run after facing Link, not in parallel with turn Simultaneous");
+        let in_seq: bool = (0..atk_a.els.len())
+            .filter(|&i| atk_a.el_type(i) == 2)
+            .any(|i| atk_a.params.get(i).is_some_and(|p| p.group(2).iter().any(|pl| pl.a as usize == dash_st_el)));
+        assert!(in_seq, "Dash_St must be sequenced after face Simultaneous");
+
         let Nd::Arr(rbs) = ctrl.root.get("RigidBodySensorNamePathAry").unwrap() else {
             panic!("missing RigidBodySensorNamePathAry");
         };
