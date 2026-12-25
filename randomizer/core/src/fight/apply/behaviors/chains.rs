@@ -487,7 +487,15 @@ mod tests {
                 .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
                 .map(|e| By::parse(&e.data).unwrap())
                 .collect();
-            for (trigger, variation) in [("BasicAttack", "Spin"), ("Charge", "FlankLeap"), ("Rolling", "JumpCut"), ("BasicAttack", "Fade")] {
+            for (trigger, variation) in [
+                ("Charge", "FlankLeft"),
+                ("Charge", "FlankRight"),
+                ("Charge", "RollCut"),
+                ("BasicAttack", "Spin"),
+                ("BasicAttack", "Fade"),
+                ("BasicAttack", "FadeLeap"),
+                ("Rolling", "JumpCut"),
+            ] {
                 let command: String = format!("{trigger}:{variation}");
                 assert!(action.cmd_root(&command).is_some(), "{enemy} missing {command}");
                 let hash: u32 = murmur3_32(trigger.as_bytes(), 0);
