@@ -19,7 +19,7 @@ const HAS_PREPARED: &str = "QueryShooterHasPreparedActor";
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "projectile_attack",
     name: "Projectile Attack",
-    summary: "Give an enemy without a shooter a new ranged attack: stop and face the target, show a borrowed projectile on a bone, shoot it at the target, then leave an opening.",
+    summary: "Give an enemy a new ranged attack, next to any projectile it already has: stop and face the target, show a borrowed projectile on a bone, shoot it at the target, then leave an opening.",
     params: &[
         ParamDef { key: "trigger", title: "Trigger action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BasicAttack"), tried: Tried::No, choices: &[], note: "Action command whose pool the shot joins." },
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Shot"), tried: Tried::No, choices: &[], note: "Variation suffix of the new command (<verb>:<variation>)." },
@@ -249,16 +249,6 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     )
 }
 
-fn first_slot(st: &State) -> Option<u32> {
-    let path: &str = st.actor_refs.get("ShooterRef")?.strip_prefix('?')?;
-    let (_, y): &(String, By) = st.bymls.values().find(|(p, _)| p == path)?;
-    match y.root.get("ShootableActorSettings").and_then(Nd::as_arr)?.first()?.get("KeyHash")? {
-        Nd::U32(v) => Some(*v),
-        Nd::I32(v) => Some(*v as u32),
-        _ => None,
-    }
-}
-
 fn has_effect(es: &[Entry], rf: &mut Romfs, base: &str, key: &str) -> Result<bool, Fail> {
     let Some(path) = refd_opt(es, &pk::actor_file(base), "Components/ELinkRef") else {
         return Ok(false);
@@ -347,16 +337,16 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if !require_bool.is_empty() && find_bb_bool_table(es, st, &require_bool).is_none() {
         return Err(refuse(format!("no BlackboardParamTable bool {require_bool}")).into());
     }
-    if st.actor_refs.contains_key("ShooterRef") || refd_opt(es, &pk::actor_file(&n.base), "Components/ShooterRef").is_some() {
-        return Err(refuse("the enemy already has a shooter".into()).into());
+    if st.actor_refs.contains_key("ShooterRef") {
+        return Err(refuse("an earlier card already changed the enemy's shooter".into()).into());
     }
     if !charge_fx.is_empty() && !has_effect(es, rf, &n.base, &charge_fx)? {
         return Err(refuse(format!("the enemy's effect user has no key {charge_fx:?}")).into());
     }
     let projectile: String = derived_projectile_name(&donor_projectile, &n.enemy, &raw_name);
-    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user };
-    attach_shooter_pack(&CARD, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert)?;
-    if first_slot(st) != Some(murmur3_32(slot.as_bytes(), 0)) {
+    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, spare_enemies: false };
+    let donor_slot: Option<u32> = attach_shooter_pack(&CARD, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert, true)?;
+    if donor_slot != Some(murmur3_32(slot.as_bytes(), 0)) {
         return Err(refuse(format!("the first shooter setting of {donor_actor} is not named {slot}")).into());
     }
     let (path, _): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, CARD.id)?;
@@ -955,6 +945,32 @@ mod tests {
             let a: Ainb = Ainb::parse(&e.data).unwrap();
             let errs: Vec<String> = audit(&a);
             assert!(errs.is_empty(), "{}: {:?}", e.name, errs);
+        }
+    }
+
+    #[test]
+    fn feat_projectile_attack_refuses_a_slot_name_the_enemy_already_has() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Dodongo");
+        for (donor, bullet, why) in [
+            ("Enemy_Dodongo", "Dodongo_Bullet_Fire", "already has a shooter slot"),
+            ("Enemy_Poe_Hyrule", "PoeHyrule_Bullet_FireBall", "is not named Dodongo_Bullet_Fire"),
+        ] {
+            let ch: Change = Change::Behavior {
+                id: "spit".to_string(),
+                card: CARD.id.to_string(),
+                values: vec![
+                    ("variation".to_string(), J::from("Spit")),
+                    ("donor_actor".to_string(), J::from(donor)),
+                    ("donor_projectile".to_string(), J::from(bullet)),
+                    ("slot".to_string(), J::from("Dodongo_Bullet_Fire")),
+                ],
+            };
+            match apply_recipe(&es, &recipe_v2("Enemy_Dodongo", "Enemy_Dodongo", vec![ch]), &mut rf) {
+                Err(Fail::Refused(e)) => assert!(e.text.contains(why), "{donor}: {}", e.text),
+                Err(_) => panic!("{donor} failed without a refusal"),
+                Ok(_) => panic!("{donor} was accepted"),
+            }
         }
     }
 }

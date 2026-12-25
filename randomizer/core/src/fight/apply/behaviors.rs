@@ -11,6 +11,7 @@ mod spin;
 mod steer;
 
 pub(crate) use combat::can_apply_friendly_fire;
+pub use feints::{clear_on_enter, until};
 
 use std::collections::BTreeSet as BS;
 
@@ -1054,8 +1055,8 @@ pub(super) fn apply(
         "can_hurt_other_enemies" => combat::apply_can_hurt_other_enemies(def, base_pack, rf, n, st, at, values),
         "attack_element" => combat::apply_attack_element(def, base_pack, n, st, at, values),
         "fire_breath_clearance" => combat::apply_fire_breath_clearance(def, base_pack, n, st, at, values),
-        "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, rf, n, st, at, values),
-        "shooter_move" => combat::apply_shooter_move(def, rf, n, st, at, values),
+        "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, base_pack, rf, n, st, at, values),
+        "shooter_move" => combat::apply_shooter_move(def, base_pack, rf, n, st, at, values),
         "shield_bash" => combat::apply_shield_bash(def, base_pack, rf, n, st, at, values),
         "gamedata_int_gte" => combat::apply_gamedata_int_gte(def, base_pack, n, st, at, values),
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),

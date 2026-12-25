@@ -3,7 +3,8 @@ use std::collections::BTreeMap as BM;
 use super::super::resolve_ref;
 use super::*;
 use crate::ainb::build::{Spec, LINKED};
-use crate::ainb::graft::{add_command, clone_leaf, copy_sharing_sources, graft, valid_command_name};
+use crate::ainb::graft::{add_command, clone_leaf, copy_sharing_sources, graft, set_command, valid_command_name, SIMULTANEOUS};
+use crate::difficulty::backup::TIMER;
 use crate::difficulty::hook::{self, flag, PARALLEL};
 use crate::error::Res;
 
@@ -29,6 +30,9 @@ const DAMAGED: &str = "QueryLifeIsExternalDamaged";
 const AND: &str = "QueryLogicalConjunction";
 const OR: &str = "QueryLogicalDisjunction";
 const UNTIL: &str = "ExecuteGenericBoolForceResult";
+const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
+const SET_BB_BOOL: &str = "ExecuteBlackboardSetBool";
+const SPLIT_TIMING: u16 = 500;
 const PLAYING: &str = "QueryASIsPlayingSame";
 const NOT: &str = "QueryInvertBool";
 const ON_FINISH: i32 = 2;
@@ -1086,6 +1090,57 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
     Ok(())
 }
 
+pub fn until(a: &mut Ainb, seed: &str, frames: f32, cond: usize, hold: usize) -> Res<usize> {
+    let stop: usize = a.add_node(
+        &Spec::node(UNTIL, &format!("{seed} stop"))
+            .prop(0, "FalseResult", 0i32.to_le_bytes().to_vec())
+            .prop(0, "TrueResult", ON_FINISH.to_le_bytes().to_vec())
+            .linked(1, "Bool", cond, 0),
+    )?;
+    let done: usize = a.add_node(&Spec::node(SUCCESS, &format!("{seed} done")))?;
+    let limit: usize = a.add_node(
+        &Spec::node(TIMER, &format!("{seed} limit"))
+            .prop(1, "IsCountUpdateOnReset", flag(false))
+            .prop(1, "IsLoop", flag(false))
+            .prop(1, "NoChangeWhenChildIsBusy", flag(false))
+            .prop(1, "SelectChildOnEnterOnly", flag(false))
+            .prop(2, "CountFrames", frames.to_le_bytes().to_vec())
+            .prop(2, "RandomAddCountFrames", 0.0f32.to_le_bytes().to_vec())
+            .spare(2, "CurrentFrame")
+            .spare(2, "FinishFrame")
+            .kid(stop, "NotFinish")
+            .kid(done, "Finish"),
+    )?;
+    let par_seed: String = format!("{seed} par");
+    let mut par: Spec = Spec::composite(SIMULTANEOUS, &par_seed)
+        .prop(0, "EndPolicy", 0i32.to_le_bytes().to_vec())
+        .prop(0, "ResultPolicy", FIRST_CHILD.to_le_bytes().to_vec());
+    for c in [limit, hold] {
+        par = par.kid(c, "");
+    }
+    a.add_node(&par)
+}
+
+pub fn clear_on_enter(a: &mut Ainb, cmd: &str, key: &str, seed: &str) -> Res<()> {
+    let orig: usize = a.cmd_root(cmd).ok_or(E::Format("clear_on_enter: missing action command"))?;
+    let key_b: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
+    let clear: usize = a.add_node(
+        &Spec::node(SET_BB_BOOL, &format!("{seed} clear"))
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .prop(1, "Value", flag(false))
+            .prop(3, "BBKey", key_b),
+    )?;
+    let leave: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} leave")))?;
+    let split: usize = a.add_node(
+        &Spec::composite(SPLIT_TIMING, &format!("{seed} split"))
+            .prop(0, "ChildStateSyncPolicy", 0i32.to_le_bytes().to_vec())
+            .kid(clear, "Enter")
+            .kid(orig, "Update")
+            .kid(leave, "Leave"),
+    )?;
+    set_command(a, cmd, split)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1763,5 +1818,29 @@ mod tests {
                 assert!(action_a.cmd_root(&command).is_some(), "{enemy} missing {command}");
             }
         }
+    }
+
+    #[test]
+    fn feat_until_and_clear_on_enter_audit_clean_and_round_trip() {
+        let mut a: Ainb = crate::ainb::tests::synth();
+        let cond: usize = a.add_node(&build_draw("test cond", 50)).unwrap();
+        let hold: usize = a.add_node(&Spec::node(IDLE, "test hold")).unwrap();
+        let par: usize = until(&mut a, "test until", 30.0, cond, hold).unwrap();
+        assert_eq!(a.el_type(par), SIMULTANEOUS);
+        assert_eq!(a.prop_s32(par, "ResultPolicy"), Some(FIRST_CHILD));
+        let steps: Vec<usize> = a.params[par].group(2).iter().map(|p| p.a as usize).collect();
+        assert_eq!(steps.len(), 2);
+        assert_eq!(a.el_name(steps[0]), TIMER);
+        assert_eq!(a.prop_f32(steps[0], "CountFrames"), Some(30.0));
+        assert_eq!(steps[1], hold);
+        add_command(&mut a, "Wait", par, "test wait cmd").unwrap();
+        clear_on_enter(&mut a, "Wait", "IsTestFlag", "test clear").unwrap();
+        let wrapped: usize = a.cmd_root("Wait").unwrap();
+        assert_eq!(a.el_type(wrapped), SPLIT_TIMING);
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        let bytes: Vec<u8> = a.write().unwrap();
+        let back: Ainb = Ainb::parse(&bytes).unwrap();
+        assert_eq!(back.write().unwrap(), bytes);
+        assert!(audit(&back).is_empty(), "{:?}", audit(&back));
     }
 }
