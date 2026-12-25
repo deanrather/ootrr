@@ -21,11 +21,11 @@
         "command": "BasicAttack",
         "variation": "Feint",
         "chance": 20,
-        "at": 40,
-        "hold": 42,
+        "at": 32,
+        "hold": 66,
         "hold_long": 0,
         "mode": "slow",
-        "slow_rate": 0.15
+        "slow_rate": 0.12
       }
     },
     {
@@ -51,9 +51,7 @@
         "variation": "DoubleSpin",
         "chance": 33,
         "steps": ["Discover", "SpinAttack", "Turn", "SpinAttack"],
-        "gap": 2,
-        "lead_rate": 1.5,
-        "lead_frames": 24,
+        "gap": 4,
         "recovery": 42,
         "recover_as": "Wait"
       }
