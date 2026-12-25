@@ -552,6 +552,17 @@ fn container_invokes(a: &Ainb) -> Vec<usize> {
         .collect()
 }
 
+fn aims_live(a: &Ainb, invoke: usize) -> bool {
+    a.find_in(invoke, VEC3_KIND, "TargetPos")
+        .and_then(|g| a.input(VEC3_KIND, g))
+        .and_then(|x| usize::try_from(x.src).ok())
+        .is_some_and(|src| {
+            input_closure(a, src)
+                .into_iter()
+                .any(|i| a.el_name(i) == super::steer::LIVE_TARGET && a.prop_bool(i, "OutputOnlyOnEnter") == Some(false))
+        })
+}
+
 fn gate_invokes(
     a: &mut Ainb,
     invokes: Vec<(usize, Option<u32>)>,
@@ -584,8 +595,11 @@ fn gate_invokes(
             };
             a.force_str_const(feint_inv, "ActionVerbVariation", var_name)?;
             if track {
-                let live: usize = snap.find_els(TARGET_POS).first().copied().ok_or(E::Format("The fight graph has no live target position"))?;
-                a.feed(feint_inv, VEC3_KIND, "TargetPos", live, "TargetPos")?;
+                match snap.find_els(TARGET_POS).first() {
+                    Some(&live) => a.feed(feint_inv, VEC3_KIND, "TargetPos", live, "TargetPos")?,
+                    None if aims_live(&snap, orig_inv) => {}
+                    None => return Err(E::Format("The fight graph has no live target position")),
+                }
             }
             invs.push(feint_inv);
         }
@@ -1606,11 +1620,13 @@ mod tests {
         let Some(mut rf) = romfs() else { return };
         const SEQ: &str = "AI/Enemy_Keese_TurnMoveAndAttack.actionseq.root.ainb";
         const ASC: &str = "Game/BSA/ActionSeqContainer/Keese_LandBattle.game__bsa__ActionSeqContainer.bgyml";
-        for (enemy, base) in [
-            ("Enemy_Keese", "Enemy_Keese"),
-            ("Enemy_Keese_Fire", "Enemy_Keese_Fire"),
-            ("Enemy_Keese_Ice", "Enemy_Keese_Ice"),
-            ("Enemy_C_KamikazeKeese", "Enemy_Keese"),
+        const PLAIN: &[&str] = &["", "Double", "Flank"];
+        const FIRE: &[&str] = &["", "Double", "Flank", "Spit"];
+        for (enemy, base, moves) in [
+            ("Enemy_Keese", "Enemy_Keese", PLAIN),
+            ("Enemy_Keese_Fire", "Enemy_Keese_Fire", FIRE),
+            ("Enemy_Keese_Ice", "Enemy_Keese_Ice", PLAIN),
+            ("Enemy_C_KamikazeKeese", "Enemy_Keese", PLAIN),
         ] {
             let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
             assert!(!es.iter().any(|e| e.name == SEQ), "{enemy}");
@@ -1622,7 +1638,7 @@ mod tests {
             let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&parsed).unwrap();
             assert_eq!(off.changes, parsed.changes, "{enemy}");
             let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
-            assert_eq!(r.changes.len(), parsed.changes.len() + 3, "{enemy}");
+            assert_eq!(r.changes.len(), parsed.changes.len() + moves.len() - 1, "{enemy}");
             let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
 
             let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file(enemy)).unwrap().data).unwrap();
@@ -1666,7 +1682,15 @@ mod tests {
 
             let top: usize = seq_a.cmd_root("Root").unwrap();
             eprintln!("{enemy}: {} attack graph elements", seq_a.els.len());
-            for var in ["", "FeintShort", "FeintLong", "Double", "Flank"] {
+            let mut built: Vec<String> = seq_a
+                .find_els(INVOKE)
+                .into_iter()
+                .filter(|&i| seq_a.in_s32(i, "ActionVerb") == Some(112))
+                .filter_map(|i| seq_a.in_str(i, "ActionVerbVariation").map(str::to_string))
+                .collect();
+            built.sort();
+            assert_eq!(built, moves, "{enemy}");
+            for &var in moves {
                 let live: usize = seq_a
                     .find_els(INVOKE)
                     .into_iter()
@@ -1674,6 +1698,8 @@ mod tests {
                     .filter(|&i| runs_from(&seq_a, top, i))
                     .count();
                 assert_eq!(live, 1, "{enemy} {var:?}");
+                let aim: usize = matching_invokes(&seq_a, 112, var)[0];
+                assert!(aims_live(&seq_a, aim), "{enemy} {var:?}");
                 let command: String = if var.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{var}") };
                 assert!(action_a.cmd_root(&command).is_some(), "{enemy} missing {command}");
             }

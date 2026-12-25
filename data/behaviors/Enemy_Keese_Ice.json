@@ -6,31 +6,21 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "swoop_feint",
-      "card": "feint",
-      "values": {
-        "command": "BasicAttack",
-        "variation": "Feint",
-        "chance": 36,
-        "at": 85,
-        "hold": 28,
-        "hold_long": 48,
-        "mode": "slow",
-        "slow_rate": 0.15
-      }
-    },
-    {
-      "op": "behavior",
       "id": "double_swoop",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
         "chance": 40,
-        "steps": ["BasicAttack", "BasicAttack"],
-        "gap": 6,
+        "steps": ["BasicAttack", "Walk:AfterAttack", "BasicAttack"],
+        "retreat_step": "Walk:AfterAttack",
+        "retreat_speed": 6.0,
+        "retreat_distance": 7.0,
+        "retreat_frames": 75,
+        "track": true,
+        "gap": 0,
         "recovery": 48,
-        "recover_as": "Hovering"
+        "recover_as": "Walk"
       }
     },
     {
@@ -40,12 +30,15 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Flank",
-        "chance": 55,
-        "steps": ["CircleMove", "BasicAttack"],
-        "cut": 45,
+        "chance": 67,
+        "steps": ["CircleMove:AfterAttack", "BasicAttack"],
+        "orbit_step": "CircleMove:AfterAttack",
+        "orbit_speed": 6.0,
+        "orbit_frames": 110,
+        "orbit_as": "Glide",
         "gap": 0,
         "recovery": 42,
-        "recover_as": "Hovering"
+        "recover_as": "Walk"
       }
     }
   ]

@@ -133,11 +133,59 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key gating the trigger command in ActionRoot (for example HasArmor)." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
         ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick variation inside ActionRoot instead of editing LandBattle." },
+        ParamDef { key: "retreat_step", title: "Retreat step", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional entry of Chain steps to fly away from the target on a private copy (for example Walk:AfterAttack)." },
+        ParamDef { key: "retreat_speed", title: "Retreat speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::No, choices: &[], note: "0.5 to 20 when Retreat step is set." },
+        ParamDef { key: "retreat_distance", title: "Retreat distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(7.0), tried: Tried::No, choices: &[], note: "1 to 20 metres from the target when Retreat step is set." },
+        ParamDef { key: "retreat_frames", title: "Retreat length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(75), tried: Tried::No, choices: &[], note: "1 to 300 frames when Retreat step is set." },
+        ParamDef { key: "orbit_step", title: "Orbit step", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional entry of Chain steps to fly as a fast banked circle on a private module copy (for example CircleMove:AfterAttack). It must call the circling module directly." },
+        ParamDef { key: "orbit_speed", title: "Orbit speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::No, choices: &[], note: "0.5 to 20 when Orbit step is set." },
+        ParamDef { key: "orbit_frames", title: "Orbit length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(110), tried: Tried::No, choices: &[], note: "1 to 300 frames when Orbit step is set." },
+        ParamDef { key: "orbit_as", title: "Orbit AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Glide"), tried: Tried::No, choices: &[], note: "ASCommand played while circling. It leans when it reads DirectionAngle." },
     ],
     heap_extra: 0,
 };
 
-fn unbusy<'a>(seed: &'a str, kid: usize) -> Spec<'a> {
+const RETREAT_HEAP: i32 = 0x8000;
+const ORBIT_HEAP: i32 = 0x10000;
+
+pub(super) fn heap_extra(values: &[(String, J)]) -> i32 {
+    let extra = |key: &str, room: i32| if str_or_empty(values, key).is_empty() { 0 } else { room };
+    extra("retreat_step", RETREAT_HEAP) + extra("orbit_step", ORBIT_HEAP)
+}
+
+fn str_or_empty<'a>(values: &'a [(String, J)], key: &str) -> &'a str {
+    match raw_val(values, key) {
+        Some(J::Str(s)) => s.as_str(),
+        _ => "",
+    }
+}
+
+pub(super) fn pose(a: &mut Ainb, seed: &str, frames: i32, command: &str) -> Res<usize> {
+    let t: usize = a.add_node(&super::feints::counter(&format!("{seed} timer"), frames as f32))?;
+    let cmd: u32 = a.pool.add(command);
+    let empty: u32 = a.pool.add("");
+    let mv: usize = a.add_node(&super::feints::build_play(&format!("{seed} anim"), cmd, empty, false))?;
+    a.add_node(&super::feints::timed(seed, &[t, mv]))
+}
+
+pub(super) fn bool_gate(a: &mut Ainb, seed: &str, key: &str, want: bool, yes: usize, no: usize) -> Res<usize> {
+    let bb_key: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
+    let q: usize = a.add_node(
+        &Spec::query(BB_GET_BOOL, &format!("{seed} bb {key}"))
+            .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+            .prop(3, "BlackboardKey", bb_key)
+            .out(1, "Bool"),
+    )?;
+    let (t_branch, f_branch): (usize, usize) = if want { (yes, no) } else { (no, yes) };
+    let gate_seed: String = format!("{seed} bb gate");
+    let mut sw: Spec = hook::switch(&gate_seed, q, t_branch, f_branch);
+    for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
+        x.2 = hook::flag(true);
+    }
+    a.add_node(&sw)
+}
+
+pub(super) fn unbusy<'a>(seed: &'a str, kid: usize) -> Spec<'a> {
     Spec::node(UNBUSY, seed)
         .prop(0, "ForceResultFromBusy", 0i32.to_le_bytes().to_vec())
         .prop(0, "ForceResultFromFailure", 3i32.to_le_bytes().to_vec())
@@ -188,7 +236,7 @@ fn tuned_copy(a: &mut Ainb, step: usize, tune: &[(&str, f32)], seed: &str) -> Re
     Ok(copied.first().copied())
 }
 
-fn find_bb_bool_table(es: &[Entry], st: &State, key: &str) -> Option<String> {
+pub(super) fn find_bb_bool_table(es: &[Entry], st: &State, key: &str) -> Option<String> {
     for e in es {
         if !e.name.starts_with(BB_TABLE_PREFIX) || !e.name.ends_with(".bgyml") {
             continue;
@@ -272,6 +320,25 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
         Some(J::Arr(xs)) => xs.iter().filter_map(J::as_str).collect(),
         _ => Vec::new(),
     };
+    for key in ["retreat_step", "orbit_step"] {
+        let step: &str = str_or_empty(values, key);
+        if !step.is_empty() && !steps.contains(&step) {
+            return Err(refuse(format!("{key} {step} is not in the steps list")));
+        }
+    }
+    if !str_or_empty(values, "retreat_step").is_empty() && str_or_empty(values, "retreat_step") == str_or_empty(values, "orbit_step") {
+        return Err(refuse("retreat_step and orbit_step must be different steps".into()));
+    }
+    let speeds: bool = ["retreat_speed", "orbit_speed"].iter().all(|k| (0.5..=20.0).contains(&read_f32_or(values, k, 6.0)));
+    let lengths: bool = ["retreat_frames", "orbit_frames"].iter().all(|k| (1..=300).contains(&read_s32_or(values, k, 75)));
+    if !speeds || !lengths || !(1.0..=20.0).contains(&read_f32_or(values, "retreat_distance", 7.0)) {
+        return Err(refuse("Use 0.5 to 20 for retreat_speed and orbit_speed, 1 to 300 for their frames, and 1 to 20 for retreat_distance".into()));
+    }
+    if let Some(J::Str(s)) = raw_val(values, "orbit_as")
+        && (s.is_empty() || s.len() > 64 || !s.bytes().all(|b| b.is_ascii_graphic()))
+    {
+        return Err(refuse(format!("Invalid orbit_as command {s:?}")));
+    }
     let step_count: usize = if !trigger.is_empty() || !steps.is_empty() {
         if trigger.is_empty() {
             return Err(refuse("attack_chain with steps requires a non-empty trigger".into()));
@@ -343,6 +410,27 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     let (path, _): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, CARD.id)?;
     let original: Ainb = original_graph(es, rf, st, &path)?;
+    let retreat_cmd: String = param_str(&CARD, values, "retreat_step", at)?;
+    let retreat: super::flight::Retreat = super::flight::Retreat {
+        speed: param_f32(&CARD, values, "retreat_speed", at)?,
+        distance: param_f32(&CARD, values, "retreat_distance", at)?,
+        frames: param_s32(&CARD, values, "retreat_frames", at)?,
+    };
+    let orbit_cmd: String = param_str(&CARD, values, "orbit_step", at)?;
+    let orbit: Option<super::flight::Orbit> = if orbit_cmd.is_empty() {
+        None
+    } else {
+        let el: usize = original.cmd_root(&orbit_cmd).ok_or_else(|| refuse(format!("{} has no {orbit_cmd} action", n.base)))?;
+        let tag: &str = if variation.is_empty() { "Orbit" } else { &variation };
+        let speed: f32 = param_f32(&CARD, values, "orbit_speed", at)?;
+        let module: String = super::flight::orbit_module(es, rf, n, st, original.el_name(el), tag, speed)?
+            .ok_or_else(|| refuse(format!("{orbit_cmd} is not a circling module that can be copied")))?;
+        Some(super::flight::Orbit {
+            module,
+            pose: param_str(&CARD, values, "orbit_as", at)?,
+            frames: param_s32(&CARD, values, "orbit_frames", at)?,
+        })
+    };
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
     let root = |cmd: &str| original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)));
     if variation.is_empty() && a.cmd_root(&trigger) != Some(root(&trigger)?) {
@@ -355,14 +443,20 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             if gap_as.is_empty() {
                 steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
             } else {
-                let t: usize = a.add_node(&super::feints::counter(&format!("{label} gap {i} timer"), gap as f32))?;
-                let gap_cmd: u32 = a.pool.add(&gap_as);
-                let empty: u32 = a.pool.add("");
-                let mv: usize = a.add_node(&super::feints::build_play(&format!("{label} gap {i} anim"), gap_cmd, empty, false))?;
-                steps.push(a.add_node(&super::feints::timed(&format!("{label} gap {i}"), &[t, mv]))?);
+                steps.push(pose(a, &format!("{label} gap {i}"), gap, &gap_as)?);
             }
         }
         let mut step_node: usize = root(cmd)?;
+        if *cmd == retreat_cmd {
+            if !super::flight::can_retreat(a, step_node) {
+                return Err(refuse(format!("{cmd} cannot fly to a given position")).into());
+            }
+            step_node = super::flight::retreat_step(a, step_node, &format!("{label} step {i} retreat"), &retreat)?;
+        } else if let Some(o) = orbit.as_ref()
+            && *cmd == orbit_cmd
+        {
+            step_node = super::flight::orbit_step(a, step_node, &format!("{label} step {i} orbit"), o)?;
+        }
         if i == last_idx && !tune.is_empty() {
             step_node = tuned_copy(a, step_node, &tune, &format!("{label} tuned step"))?
                 .ok_or_else(|| refuse(format!("{cmd} lacks a property named in tune {tune_in:?}")))?;
@@ -401,11 +495,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if recover_as.is_empty() {
         steps.push(hook::counter_node(a, &format!("{label} opening"), recovery as f32)?);
     } else {
-        let t: usize = a.add_node(&super::feints::counter(&format!("{label} opening timer"), recovery as f32))?;
-        let cmd: u32 = a.pool.add(&recover_as);
-        let empty: u32 = a.pool.add("");
-        let mv: usize = a.add_node(&super::feints::build_play(&format!("{label} opening anim"), cmd, empty, false))?;
-        steps.push(a.add_node(&super::feints::timed(&format!("{label} opening"), &[t, mv]))?);
+        steps.push(pose(a, &format!("{label} opening"), recovery, &recover_as)?);
     }
     let entry: usize = hook::sequence(a, &label, &steps)?;
     if variation.is_empty() {
@@ -413,24 +503,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             entry
         } else {
             let orig_root: usize = root(&trigger)?;
-            let bb_key: Vec<u8> = a.pool.add(&require_bool).to_le_bytes().to_vec();
-            let q: usize = a.add_node(
-                &Spec::query(BB_GET_BOOL, &format!("{label} bb {require_bool}"))
-                    .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
-                    .prop(3, "BlackboardKey", bb_key)
-                    .out(1, "Bool"),
-            )?;
-            let (t_branch, f_branch): (usize, usize) = if require_value {
-                (entry, orig_root)
-            } else {
-                (orig_root, entry)
-            };
-            let gate_seed: String = format!("{label} bb gate");
-            let mut sw: Spec = hook::switch(&gate_seed, q, t_branch, f_branch);
-            for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
-                x.2 = hook::flag(true);
-            }
-            a.add_node(&sw)?
+            bool_gate(a, &label, &require_bool, require_value, entry, orig_root)?
         };
         crate::ainb::graft::set_command(a, &trigger, cmd_entry)?;
         Ok(())
@@ -530,6 +603,35 @@ mod tests {
         }
         let track: Vec<(String, J)> = vec![("track".to_string(), J::Bool(true))];
         assert_eq!(check_values(&track).unwrap_err().kind, Kind::BadValue);
+    }
+
+    #[test]
+    fn feat_attack_chain_validates_retreat_and_orbit_steps_and_budgets_their_heap() {
+        let with = |key: &str, v: J| -> Vec<(String, J)> {
+            vec![
+                ("trigger".to_string(), J::from("BasicAttack")),
+                ("steps".to_string(), J::Arr(vec![J::from("CircleMove"), J::from("Walk:AfterAttack")])),
+                ("retreat_step".to_string(), J::from("Walk:AfterAttack")),
+                ("orbit_step".to_string(), J::from("CircleMove")),
+                (key.to_string(), v),
+            ]
+        };
+        let good: Vec<(String, J)> = with("gap", J::Int(0));
+        check_values(&good).unwrap();
+        assert_eq!(heap_extra(&good), RETREAT_HEAP + ORBIT_HEAP);
+        assert_eq!(heap_extra(&[]), 0);
+        for (key, v) in [
+            ("retreat_step", J::from("Run")),
+            ("orbit_step", J::from("Walk:AfterAttack")),
+            ("retreat_speed", J::Num(0.0)),
+            ("orbit_speed", J::Num(21.0)),
+            ("retreat_distance", J::Num(0.5)),
+            ("retreat_frames", J::Int(0)),
+            ("orbit_frames", J::Int(301)),
+            ("orbit_as", J::from("")),
+        ] {
+            assert_eq!(check_values(&with(key, v)).unwrap_err().kind, Kind::BadValue, "{key}");
+        }
     }
 
     #[test]
