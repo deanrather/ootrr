@@ -42,13 +42,24 @@
     },
     {
       "op": "behavior",
+      "id": "back_walk",
+      "card": "back_walk",
+      "values": {
+        "frames": 75,
+        "speed": 1.6,
+        "rate": 0.85,
+        "settle": 24
+      }
+    },
+    {
+      "op": "behavior",
       "id": "double_swipe",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
         "chance": 25,
-        "steps": ["BasicAttack:Left", "BasicAttack:Right"],
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BackWalk"],
         "gap": 4,
         "gap_as": "Wait",
         "recovery": 16,
@@ -65,8 +76,8 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Triple",
-        "chance": 30,
-        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left"],
+        "chance": 33,
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BackWalk"],
         "gap": 4,
         "gap_as": "Wait",
         "recovery": 16,
@@ -83,33 +94,14 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Quad",
-        "chance": 33,
-        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BasicAttack:Right"],
+        "chance": 50,
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BasicAttack:Right", "BackWalk"],
         "gap": 4,
         "gap_as": "Wait",
         "recovery": 12,
         "rush_from": 38,
         "rush_rate": 1.6,
         "cut": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "creeping_rush",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "Rush",
-        "chance": 50,
-        "steps": ["Walk", "BasicAttack"],
-        "gap": 0,
-        "recovery": 46,
-        "rush_from": 1,
-        "rush_rate": 1.5,
-        "cut": 36,
-        "lead_rate": 1.6,
-        "lead_frames": 22,
         "recover_as": "Wait"
       }
     }

@@ -830,7 +830,7 @@ fn land_battle_invokes(
     }
 }
 
-fn fight_graphs(es: &[Entry], n: &Names) -> Vec<String> {
+pub(super) fn fight_graphs(es: &[Entry], n: &Names) -> Vec<String> {
     if let Ok(path) = resolve_graph(es, n, &Graph::Fight(LAND_BATTLE.to_string())) {
         return vec![path];
     }
@@ -1569,7 +1569,11 @@ mod tests {
             let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, &action_path).unwrap().data).unwrap();
             assert!(aa.cmd_root("BasicAttack:Left").is_some(), "{enemy} missing BasicAttack:Left");
             assert!(aa.cmd_root("BasicAttack:Right").is_some(), "{enemy} missing BasicAttack:Right");
+            assert!(aa.cmd_root("BackWalk").is_some(), "{enemy} missing BackWalk");
+            assert!(!aa.find_els("QueryMathSubVector3f").is_empty(), "{enemy} BackWalk missing away vector");
+            assert!(!aa.find_els("OneshotGameBalanceReleaseMeleeBattlePermission").is_empty(), "{enemy} BackWalk missing melee permission release");
             assert!(aa.cmd_root("BasicAttack:FeintLong").is_none(), "{enemy} FeintLong must be removed");
+            assert!(aa.cmd_root("BasicAttack:Rush").is_none(), "{enemy} Rush must be removed");
             let is_big: bool = enemy.contains("Big");
             let seq_path: &String = ap
                 .own
@@ -1577,7 +1581,7 @@ mod tests {
                 .find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb") && (!is_big || !p.contains("_Enemy_Stalchild_LandBattle")))
                 .unwrap();
             let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
-            for variation in ["", "Feint", "Double", "Triple", "Quad", "Rush"] {
+            for variation in ["", "Feint", "Double", "Triple", "Quad"] {
                 let cmd: String = if variation.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{variation}") };
                 assert!(aa.cmd_root(&cmd).is_some(), "{enemy} missing ActionRoot command {cmd}");
                 let invokes: Vec<usize> = sa
@@ -1591,7 +1595,7 @@ mod tests {
                     assert_eq!(sa.queries_listed(i), sa.queries_read(i), "{enemy} {cmd} invoke {i} query list");
                 }
             }
-            assert_eq!(sa.find_els(DRAW).len(), 10, "{enemy}");
+            assert_eq!(sa.find_els(DRAW).len(), 8, "{enemy}");
             let asc_path: &String = ap
                 .own
                 .iter()

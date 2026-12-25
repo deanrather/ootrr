@@ -1315,7 +1315,7 @@ fn bb_set_bool_node(a: &mut Ainb, seed: &str, key: &str, value: bool) -> Res<usi
     )
 }
 
-fn as_bb_set_f32_node(a: &mut Ainb, seed: &str, key: &str, value: f32) -> Res<usize> {
+pub(super) fn as_bb_set_f32_node(a: &mut Ainb, seed: &str, key: &str, value: f32) -> Res<usize> {
     let k: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
     a.add_node(
         &Spec::node("OneshotTrySetF32ToASBlackboard", seed)
