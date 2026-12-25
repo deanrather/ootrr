@@ -54,7 +54,14 @@ const SHOCKWAVE_PHYS: &str = "Component/Physics/Enemy_MoblinClub_ShockWave.engin
 const SHOCKWAVE_GPT: &str = "GameParameter/GameParameterTable/Enemy_MoblinClub_ShockWave.engine__actor__GameParameterTable.bgyml";
 const SHOCKWAVE_CC_VANILLA: &str = "Phive/ContactCollectionSensorParam/EnemyAttackReceipt.phive__ContactCollectionSensorParam.bgyml";
 const SHOCKWAVE_ATK_PARAM: &str = "GameBalance/AttackParam/Enemy_MoblinClub_ShockWave.game__gamebalance__AttackParam.bgyml";
+const SHOCKWAVE_SHOOTABLE: &str = "Component/ShootableParam/Enemy_MoblinClub_ShockWave.game__component__ShootableParam.bgyml";
+const SHOCKWAVE_ELINK: &str = "Component/ELink/Enemy_MoblinClub_ShockWave.engine__component__ELinkParam.bgyml";
+const SHOCKWAVE_DONOR: &str = "Enemy_Moblin_Club";
 const SHOCKWAVE_ATK_ID: &str = "MoblinClubShockWave";
+const SHIELD_BASH_ATK_ID: &str = "ShieldBashImpact";
+const MUL_VEC3: &str = "QueryMathMulF32AndVector3f";
+const SHOOT_PREPARE: &str = "ExecuteShooterPrepare";
+const SHOOT_FIRE: &str = "OneShotShooterShoot";
 const NEUTRAL_AFFILIATION: u32 = 3_418_411_509;
 const NO_SYNC_METHOD: u32 = 4_057_396_083;
 const RESIDENT_COMMON_PACK: &str = "Pack/ResidentCommon.pack.zs";
@@ -113,6 +120,23 @@ pub const SHOOTER_MOVE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "radius_scale", title: "Radius Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "" },
     ParamDef { key: "power_rate", title: "Power Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "" },
     ParamDef { key: "damage", title: "Damage", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::No, choices: &[], note: "" },
+];
+
+pub const SHIELD_BASH_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "trigger", title: "Trigger Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BasicAttack:Chance"), tried: Tried::No, choices: &[], note: "ActionRoot command whose selector pool splits off the shield bash variation." },
+    ParamDef { key: "variation", title: "Variation Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ShieldBash"), tried: Tried::No, choices: &[], note: "New ActionRoot variation added under the trigger verb." },
+    ParamDef { key: "chance", title: "Chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(30), tried: Tried::No, choices: &[], note: "0 to 100 share taken from the trigger command." },
+    ParamDef { key: "as_command", title: "Shield Animation", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("GuardShock"), tried: Tried::No, choices: &[], note: "AS command played during the shield bash." },
+    ParamDef { key: "windup", title: "Windup Frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(10), tried: Tried::No, choices: &[], note: "Frames of shield animation before the knockback burst fires." },
+    ParamDef { key: "active", title: "Follow-Through Frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(26), tried: Tried::No, choices: &[], note: "Frames the shield animation continues after impact." },
+    ParamDef { key: "recovery", title: "Recovery Frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(30), tried: Tried::No, choices: &[], note: "Punishable Wait frames after the shield bash." },
+    ParamDef { key: "recover_as", title: "Recovery Animation", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "AS command played during recovery." },
+    ParamDef { key: "radius", title: "Hitbox Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.4), tried: Tried::No, choices: &[], note: "Radius of the melee shield-bash impact capsule." },
+    ParamDef { key: "reach", title: "Bash Reach", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.2), tried: Tried::No, choices: &[], note: "Max travel distance of the shield-bash impact hitbox." },
+    ParamDef { key: "lifetime", title: "Impact Lifetime", unit: Unit::Text, ty: Type::F32, default: ParamDefault::F32(0.22), tried: Tried::No, choices: &[], note: "Seconds before the impact hitbox sleeps." },
+    ParamDef { key: "speed", title: "Impact Speed", unit: Unit::Text, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::No, choices: &[], note: "Forward speed (m/s) of the shield-bash burst." },
+    ParamDef { key: "damage", title: "Damage Power", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(4), tried: Tried::No, choices: &[], note: "BaseAttackPower of the shield bash (4 = 1 heart)." },
+    ParamDef { key: "impulse", title: "Push Impulse", unit: Unit::Text, ty: Type::F32, default: ParamDefault::F32(14.0), tried: Tried::No, choices: &[], note: "Knockback impulse pushing Link away." },
 ];
 
 pub const GAMEDATA_INT_GTE_PARAMS: &[ParamDef] = &[
@@ -1511,6 +1535,281 @@ pub(super) fn apply_attack_element(
         } else {
             item.set("DamageElements", Nd::Arr(desired.iter().map(|&h| Nd::U32(h)).collect()));
         }
+    }
+    Ok(())
+}
+
+fn vec3_bytes(x: f32, y: f32, z: f32) -> Vec<u8> {
+    let mut b: Vec<u8> = Vec::with_capacity(12);
+    b.extend_from_slice(&x.to_le_bytes());
+    b.extend_from_slice(&y.to_le_bytes());
+    b.extend_from_slice(&z.to_le_bytes());
+    b
+}
+
+pub(super) fn apply_shield_bash(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(def.id);
+    let trigger: String = param_str(def, values, "trigger", at)?;
+    let variation: String = param_str(def, values, "variation", at)?;
+    let chance: i32 = param_s32(def, values, "chance", at)?;
+    let as_command: String = param_str(def, values, "as_command", at)?;
+    let windup: i32 = param_s32(def, values, "windup", at)?;
+    let active: i32 = param_s32(def, values, "active", at)?;
+    let recovery: i32 = param_s32(def, values, "recovery", at)?;
+    let recover_as: String = param_str(def, values, "recover_as", at)?;
+    let radius: f32 = param_f32(def, values, "radius", at)?;
+    let reach: f32 = param_f32(def, values, "reach", at)?;
+    let lifetime: f32 = param_f32(def, values, "lifetime", at)?;
+    let speed: f32 = param_f32(def, values, "speed", at)?;
+    let damage: i32 = param_s32(def, values, "damage", at)?;
+    let impulse: f32 = param_f32(def, values, "impulse", at)?;
+
+    if !(0..=100).contains(&chance) {
+        return Err(refuse("chance must be 0..=100".into()).into());
+    }
+    if windup < 1 || active < 1 || recovery < 0 {
+        return Err(refuse("windup and active must be >= 1, recovery >= 0".into()).into());
+    }
+    if !radius.is_finite() || radius <= 0.0 || !reach.is_finite() || reach <= 0.0 || !lifetime.is_finite() || lifetime <= 0.0 || !speed.is_finite() || speed < 0.0 || !impulse.is_finite() || impulse < 0.0 {
+        return Err(refuse("radius, reach, lifetime must be positive and speed, impulse non-negative".into()).into());
+    }
+    let base_verb: &str = trigger.split_once(':').map(|(v, _)| v).unwrap_or(trigger.as_str());
+    let full_cmd: String = format!("{base_verb}:{variation}");
+    if variation.is_empty() || variation.contains(':') || !crate::ainb::graft::valid_command_name(&full_cmd) {
+        return Err(refuse(format!("Invalid shield_bash variation name {full_cmd:?}")).into());
+    }
+
+    let sw_actor: String = format!("{}_ShieldBash", n.enemy);
+    let base_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SHOCKWAVE_ACTOR))?)?;
+    let mut new_es: Vec<Entry> = base_es.clone();
+    let mut sw_refs: Vec<(&str, String)> = Vec::new();
+
+    let hi: f32 = 1.5;
+    let lo: f32 = 0.2;
+    let shape_e: &Entry = find_entry(&base_es, SHOCKWAVE_ATK_SHAPE)?;
+    let mut sy: By = By::parse(&shape_e.data)?;
+    let center_y: f32 = (hi + lo) * 0.5;
+    let h: f32 = hi - lo;
+    let vol: f32 = std::f32::consts::PI * radius * radius * (h + (4.0 / 3.0) * radius);
+    let auto_calc: Nd = Nd::Map(vec![
+        ("Axis".to_string(), vec3_node(0.0, 0.0, 0.0)),
+        ("Center".to_string(), vec3_node(0.0, center_y, 0.0)),
+        ("Max".to_string(), vec3_node(radius, hi + radius, radius)),
+        ("Min".to_string(), vec3_node(-radius, lo - radius, -radius)),
+        ("Tensor".to_string(), vec3_node(0.4, 0.4, 0.4)),
+        ("Volume".to_string(), Nd::F32(vol)),
+    ]);
+    let capsule: Nd = Nd::Map(vec![
+        ("CenterA".to_string(), vec3_node(0.0, hi, 0.0)),
+        ("CenterB".to_string(), vec3_node(0.0, lo, 0.0)),
+        ("MaterialPresets".to_string(), Nd::Arr(vec![Nd::Str("Material_Character".to_string())])),
+        ("Radius".to_string(), Nd::F32(radius)),
+    ]);
+    sy.root = Nd::Map(vec![("AutoCalc".to_string(), auto_calc), ("Capsule".to_string(), Nd::Arr(vec![capsule]))]);
+    let shape_new: String = format!("Phive/ShapeParam/{sw_actor}_Atk.phive__ShapeParam.bgyml");
+    new_es.push(Entry { name: shape_new.clone(), data: sy.write()? });
+
+    let cs_e: &Entry = find_entry(&base_es, SHOCKWAVE_CTRL_SET)?;
+    let mut csy: By = By::parse(&cs_e.data)?;
+    if let Some(arr) = csy.root.get_mut("ShapeNamePathAry").and_then(Nd::as_arr_mut) {
+        for item in arr.iter_mut() {
+            if item.get("FilePath").and_then(Nd::as_str).is_some_and(|p| p.contains("Enemy_MoblinClub_ShockWave_Atk")) {
+                item.set("FilePath", Nd::Str(pk::work(&shape_new)));
+            }
+        }
+    }
+    let cs_new: String = format!("Phive/ControllerSetParam/{sw_actor}.phive__ControllerSetParam.bgyml");
+    new_es.push(Entry { name: cs_new.clone(), data: csy.write()? });
+
+    let phys_e: &Entry = find_entry(&base_es, SHOCKWAVE_PHYS)?;
+    let mut physy: By = By::parse(&phys_e.data)?;
+    physy.root.set("ControllerSetPath", Nd::Str(pk::work(&cs_new)));
+    let phys_new: String = format!("Component/Physics/{sw_actor}.engine__component__PhysicsParam.bgyml");
+    new_es.push(Entry { name: phys_new.clone(), data: physy.write()? });
+    sw_refs.push(("PhysicsRef", format!("?{phys_new}")));
+
+    let sh_e: &Entry = find_entry(&base_es, SHOCKWAVE_SENSOR_HIT)?;
+    let mut shy: By = By::parse(&sh_e.data)?;
+    shy.root.set("IsIgnoreOcclusionCheckAtHit", Nd::Bool(true));
+    let sh_new: String = format!("Component/SensorHitParam/{sw_actor}.game__component__SensorHitParam.bgyml");
+    new_es.push(Entry { name: sh_new.clone(), data: shy.write()? });
+    sw_refs.push(("SensorHitRef", format!("?{sh_new}")));
+
+    let sp_e: &Entry = find_entry(&base_es, SHOCKWAVE_SHOOTABLE)?;
+    let mut spy: By = By::parse(&sp_e.data)?;
+    spy.root.set("StraightShootStateTimeOutTime", Nd::F32(lifetime));
+    spy.root.set("StraightSleepRange", Nd::F32(reach));
+    let sp_new: String = format!("Component/ShootableParam/{sw_actor}.game__component__ShootableParam.bgyml");
+    new_es.push(Entry { name: sp_new.clone(), data: spy.write()? });
+    sw_refs.push(("ShootableRef", format!("?{sp_new}")));
+
+    let el_e: &Entry = find_entry(&base_es, SHOCKWAVE_ELINK)?;
+    let mut ely: By = By::parse(&el_e.data)?;
+    ely.root.set("UserName", Nd::Str(String::new()));
+    let el_new: String = format!("Component/ELink/{sw_actor}.engine__component__ELinkParam.bgyml");
+    new_es.push(Entry { name: el_new.clone(), data: ely.write()? });
+    sw_refs.push(("ELinkRef", format!("?{el_new}")));
+
+    let ap_e: &Entry = find_entry(&base_es, SHOCKWAVE_ATK_PARAM)?;
+    let mut ay: By = By::parse(&ap_e.data)?;
+    let mut atk_ids: Vec<(String, u32)> = Vec::new();
+    if let Some(arr) = ay.root.get_mut("AttackParams").and_then(Nd::as_arr_mut) {
+        for item in arr.iter_mut() {
+            let pair: (String, u32) = ensure_attack_id(item, SHIELD_BASH_ATK_ID);
+            if !atk_ids.iter().any(|(_, h)| *h == pair.1) {
+                atk_ids.push(pair);
+            }
+            item.set("BaseAttackPower", Nd::I32(damage));
+            item.set("Impulse", Nd::F32(impulse));
+        }
+    }
+    let ap_new: String = format!("GameBalance/AttackParam/{sw_actor}.game__gamebalance__AttackParam.bgyml");
+    new_es.push(Entry { name: ap_new.clone(), data: ay.write()? });
+
+    let gpt_e: &Entry = find_entry(&base_es, SHOCKWAVE_GPT)?;
+    let mut gpty: By = By::parse(&gpt_e.data)?;
+    if let Some(comps) = gpty.root.get_mut("Components") {
+        comps.set("gamebalance_AttackParam", Nd::Str(format!("?{ap_new}")));
+    }
+    let gpt_new: String = format!("GameParameter/GameParameterTable/{sw_actor}.engine__actor__GameParameterTable.bgyml");
+    new_es.push(Entry { name: gpt_new.clone(), data: gpty.write()? });
+    sw_refs.push(("GameParameterTableRef", format!("?{gpt_new}")));
+
+    append_damage_blacklist(base_pack, rf, n, st, &atk_ids)?;
+
+    let sw_ap: Vec<u8> = pk::actor_param_with(SHOCKWAVE_ACTOR, &sw_refs)?;
+    new_es.push(Entry { name: pk::actor_file(&sw_actor), data: sw_ap });
+    st.add_extra_pack(sw_actor.clone(), Some(SHOCKWAVE_ACTOR.to_string()), base_es, new_es);
+
+    let donor_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SHOCKWAVE_DONOR))?)?;
+    let shooter_src: String = refd_opt(&donor_es, &pk::actor_file(SHOCKWAVE_DONOR), "Components/ShooterRef")
+        .ok_or_else(|| E::Msg(format!("{}: {SHOCKWAVE_DONOR} has no ShooterRef", def.id)))?;
+    let shooter_entry: &Entry = find_entry(&donor_es, &shooter_src)?;
+    let mut shooter_by: By = By::parse(&shooter_entry.data)?;
+    let settings: &mut Vec<Nd> = shooter_by
+        .root
+        .get_mut("ShootableActorSettings")
+        .and_then(Nd::as_arr_mut)
+        .ok_or(E::Format("shield_bash: ShooterParam has no ShootableActorSettings"))?;
+    let first: &mut Nd = settings.first_mut().ok_or(E::Format("shield_bash: ShootableActorSettings is empty"))?;
+    first.set("Actor", Nd::Str(pk::work(&pk::actor_file(&sw_actor))));
+    let shooter_new: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
+    st.add_peer(shooter_src.clone(), shooter_entry.data.len());
+    st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
+    st.set_actor_ref("ShooterRef", &shooter_new);
+
+    let (path, _): (String, String) = ensure_bsa_slot_ainb(base_pack, rf, n, st, "ActionSlotMainAin", at, def.id)?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
+    if a.cmd_root(&full_cmd).is_some() {
+        return Err(refuse(format!("{full_cmd} already exists in ActionRoot")).into());
+    }
+
+    let label: String = format!("shield_bash:{full_cmd}");
+    let key_str: Vec<u8> = a.pool.add("ShockWave").to_le_bytes().to_vec();
+    let bone_str: Vec<u8> = a.pool.add("Root").to_le_bytes().to_vec();
+
+    let stop_move: usize = a.add_node(
+        &Spec::node("OneShotPhysicsCctSetForwardSpeedMps", &format!("{label} stop"))
+            .prop(BOOL, "ExecuteEveryFrame", flag(false))
+            .constant(F32_IN, "SpeedMps", 0.0f32.to_le_bytes().to_vec()),
+    )?;
+    let self_pos: usize = a.add_node(
+        &Spec::query("QueryActorGetPosition", &format!("{label} self_pos"))
+            .out(VEC3F, "Position"),
+    )?;
+    let verb_args: usize = a.add_node(
+        &Spec::query("QueryBSAGetActionVerbArgs", &format!("{label} verb_args"))
+            .prop(0, "ActionSlot", 0i32.to_le_bytes().to_vec())
+            .spare(0, "TargetSlot")
+            .spare(BOOL, "IsAttackPosValid")
+            .spare(BOOL, "IsDesiredVeloctiyValid")
+            .spare(BOOL, "IsTargetPosValid")
+            .spare(BOOL, "IsUseNavMeshCharacterAvoidance")
+            .spare(BOOL, "IsUsePerceptionAvoidance")
+            .spare(VEC3F, "AttackPos")
+            .spare(VEC3F, "DesiredVelocity")
+            .out(VEC3F, "TargetPos"),
+    )?;
+    let dir_seed: String = format!("{label} dir");
+    let mut dir_spec: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", &dir_seed)
+        .prop(BOOL, "CalcOnXZPlane", flag(true))
+        .prop(BOOL, "OutputOnlyOnEnter", flag(false))
+        .linked(VEC3F, "StartPosition", self_pos, 0)
+        .linked(VEC3F, "TargetPosition", verb_args, 2)
+        .spare(F32_IN, "TargetDistance")
+        .spare(F32_IN, "TargetWorldYDistance")
+        .out(VEC3F, "TargetDirection");
+    dir_spec.role = crate::ainb::build::QUERY;
+    let dir_q: usize = a.add_node(&dir_spec)?;
+    let face_node: usize = a.add_node(
+        &Spec::node("ExecutePhysicsSetForwardDir", &format!("{label} face"))
+            .prop(BOOL, "IsDirZeroWhenLeave", flag(false))
+            .linked(VEC3F, "Vector", dir_q, 0),
+    )?;
+    let vel: usize = a.add_node(
+        &Spec::query(MUL_VEC3, &format!("{label} vel"))
+            .constant(F32_IN, "F32", speed.to_le_bytes().to_vec())
+            .linked(VEC3F, "Vector", dir_q, 0)
+            .out(VEC3F, "Vector"),
+    )?;
+    let prep: usize = a.add_node(
+        &Spec::node(SHOOT_PREPARE, &format!("{label} prep"))
+            .prop(BOOL, "IsSuccessOnPrepare", flag(true))
+            .constant(0, "ShootedIndex", (-1i32).to_le_bytes().to_vec())
+            .constant(BOOL, "IsEnabledAttention", flag(false))
+            .constant(BOOL, "IsSetParentChildDependency", flag(true))
+            .constant(F32_IN, "PrepareScale", 1.0f32.to_le_bytes().to_vec())
+            .constant(3, "ActorName", key_str.clone())
+            .constant(3, "TrackBoneName", bone_str)
+            .constant(VEC3F, "PreparePos", vec3_bytes(0.0, 0.0, 0.0))
+            .spare(0, "ShootableIndex"),
+    )?;
+    let windup_node: usize = a.add_node(&super::feints::counter(&format!("{label} windup"), windup as f32))?;
+    let shoot: usize = a.add_node(
+        &Spec::node(SHOOT_FIRE, &format!("{label} shoot"))
+            .prop(BOOL, "ExecuteEveryFrame", flag(false))
+            .constant(0, "ActorIndex", (-1i32).to_le_bytes().to_vec())
+            .constant(0, "AddDamage", 0i32.to_le_bytes().to_vec())
+            .constant(0, "AttackParamAttackType", 1i32.to_le_bytes().to_vec())
+            .constant(0, "LayerSensor", 8i32.to_le_bytes().to_vec())
+            .constant(BOOL, "IsAddBaseAttack", flag(false))
+            .constant(BOOL, "IsSetLayerSensorFromAffiliation", flag(false))
+            .constant(F32_IN, "DamageRate", 1.0f32.to_le_bytes().to_vec())
+            .constant(3, "ActorName", key_str)
+            .constant(VEC3F, "InitAngularVel", vec3_bytes(0.0, 0.0, 0.0))
+            .linked(VEC3F, "InitVel", vel, 0),
+    )?;
+    let active_node: usize = a.add_node(&super::feints::counter(&format!("{label} active"), active as f32))?;
+    let fire_seq: usize = hook::sequence(a, &format!("{label} fire_seq"), &[stop_move, windup_node, prep, shoot, active_node])?;
+    let anim_cmd: u32 = a.pool.add(&as_command);
+    let empty_u32: u32 = a.pool.add("");
+    let anim_node: usize = a.add_node(&super::feints::build_play(&format!("{label} anim"), anim_cmd, empty_u32, false))?;
+    let bash_par: usize = a.add_node(&super::feints::timed(&format!("{label} bash"), &[fire_seq, anim_node, face_node]))?;
+
+    let mut steps: Vec<usize> = vec![bash_par];
+    if recovery > 0 {
+        if recover_as.is_empty() {
+            steps.push(hook::counter_node(a, &format!("{label} recovery"), recovery as f32)?);
+        } else {
+            let t: usize = a.add_node(&super::feints::counter(&format!("{label} rec_timer"), recovery as f32))?;
+            let rcmd: u32 = a.pool.add(&recover_as);
+            let mv: usize = a.add_node(&super::feints::build_play(&format!("{label} rec_anim"), rcmd, empty_u32, false))?;
+            steps.push(a.add_node(&super::feints::timed(&format!("{label} recovery"), &[t, mv]))?);
+        }
+    }
+    let entry: usize = hook::sequence(a, &label, &steps)?;
+    crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
+    let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
+    if !super::feints::patch_dispatch(base_pack, rf, n, st, &trigger, &variation, &specs, chance, None, false)? {
+        return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())
 }

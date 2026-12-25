@@ -71,7 +71,7 @@
       "values": {
         "trigger": "BasicAttack:Chance",
         "variation": "FadeLeap",
-        "chance": 35,
+        "chance": 30,
         "steps": ["BackStep", "JumpAttack:Chance"],
         "gap": 0,
         "recovery": 36,
@@ -85,11 +85,32 @@
       "values": {
         "trigger": "BasicAttack:Chance",
         "variation": "LeapFollow",
-        "chance": 55,
+        "chance": 35,
         "steps": ["BasicAttack:Chance", "JumpAttack:Chance"],
         "gap": 4,
         "recovery": 48,
         "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "shield_bash",
+      "card": "shield_bash",
+      "values": {
+        "trigger": "BasicAttack:Chance",
+        "variation": "ShieldBash",
+        "chance": 55,
+        "as_command": "GuardShock",
+        "windup": 10,
+        "active": 26,
+        "recovery": 30,
+        "recover_as": "Wait",
+        "radius": 1.9,
+        "reach": 2.8,
+        "lifetime": 0.28,
+        "speed": 12.0,
+        "damage": 4,
+        "impulse": 18.0
       }
     }
   ]
