@@ -2332,7 +2332,7 @@ mod tests {
             .filter(|k| k.source == crate::enemy_rando::data::Source::Custom)
             .map(|k| k.id.as_str())
             .collect();
-        assert_eq!(customs.len(), 42, "expected 42 custom enemies, got {}", customs.len());
+        assert_eq!(customs.len(), 43, "expected 43 custom enemies, got {}", customs.len());
         let dir: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
         let mut parsed: Vec<Recipe> = Vec::with_capacity(customs.len());
         for id in &customs {
