@@ -2,13 +2,12 @@ use super::chains::{find_bb_bool_table, pose};
 use super::combat::{attach_shooter_pack, derived_projectile_name};
 use super::feints::{build_play, counter, patch_dispatch, run_of, timed, IDLE};
 use super::poe::add_modc;
-use super::steer::{f32_le, face_target, live_target, query, s32_le, toward, MAT33, U32_PTR, VEC3};
+use super::steer::{aim_bone, bone_matrix, f32_le, face_target, hold_bone, live_target, s32_le, toward, MAT33, MAT34, U32_PTR, VEC3};
 use super::*;
 use crate::ainb::graft::{add_command, valid_command_name};
 
 const STATE: u16 = 500;
 const MODULE_CALL: u8 = 2;
-const MAT34: &str = "const sead::Matrix34f";
 const OVERWRITE: &str = "bb::OverwriteParam";
 const RESET_SPEED: &str = "Cct.ResetForwardSpeed.module";
 const PREPARE: &str = "ExecuteShooterPrepare";
@@ -32,6 +31,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "charge", title: "Charge length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 frames of standing still with the projectile in view." },
         ParamDef { key: "charge_as", title: "Charge AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the charge." },
         ParamDef { key: "face_frames", title: "Turn length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120. The enemy stops turning after this many frames of the charge. 0, or the charge length or more, turns for the whole charge." },
+        ParamDef { key: "face_bone", title: "Turning bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to turn the whole enemy. For a rooted enemy that never turns its body (Deku Baba), name the bone to aim at the target with ExecutePhysicsBoneMatrixControl (for example Body_Root). The bone then holds its heading until the opening ends." },
         ParamDef { key: "speed", title: "Shot speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::No, choices: &[], note: "1 to 40 metres a second towards the target." },
         ParamDef { key: "follow", title: "Follow-through", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120 frames to keep the charge animation after the shot, before the opening. 0 goes straight to the opening." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(48), tried: Tried::No, choices: &[], note: "12 to 120 frames after the shot." },
@@ -48,6 +48,7 @@ struct Shot<'a> {
     charge: i32,
     charge_as: &'a str,
     face_frames: i32,
+    face_bone: &'a str,
     speed: f32,
     follow: i32,
     recovery: i32,
@@ -79,14 +80,7 @@ fn prepare(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
 
 fn velocity(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let bone: Vec<u8> = key(a, shot.bone);
-    let matrix: usize = a.add_node(
-        &query("QueryModelGetBoneMatrix34f", &format!("{seed} bone"))
-            .prop(1, "IsIgnoreNotBoneExistsError", hook::flag(false))
-            .prop(1, "OutputOnlyOnEnter", hook::flag(false))
-            .prop(3, "BoneName", bone)
-            .spare(1, "IsValid")
-            .out_ptr("Mat34F", MAT34),
-    )?;
+    let matrix: usize = bone_matrix(a, &format!("{seed} bone"), bone)?;
     let muzzle: usize = a.add_node(
         &Spec::query("QueryMathMtx34fToVec3fMat33f", &format!("{seed} muzzle"))
             .linked_ptr("Matrix34f", MAT34, matrix)
@@ -147,6 +141,20 @@ fn face_during(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     a.add_node(&run_of(&format!("{seed} turn then hold"), &[turn, still], false))
 }
 
+fn aim_then_hold(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+    let frames: i32 = if (1..shot.charge).contains(&shot.face_frames) { shot.face_frames } else { shot.charge };
+    let t: usize = a.add_node(&counter(&format!("{seed} timer"), frames as f32))?;
+    let aim: usize = aim_bone(a, &format!("{seed} aim"), shot.face_bone)?;
+    let turn: usize = a.add_node(&timed(&format!("{seed} window"), &[t, aim]))?;
+    let keep: usize = hold_bone(a, &format!("{seed} keep"), shot.face_bone)?;
+    let run_seed: String = format!("{seed} aim then hold");
+    let mut run: Spec = run_of(&run_seed, &[turn, keep], false);
+    for x in run.props.iter_mut().filter(|x| x.1 == "IsUpdateNextInFrame") {
+        x.2 = hook::flag(true);
+    }
+    a.add_node(&run)
+}
+
 fn follow_through(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let t: usize = a.add_node(&counter(&format!("{seed} timer"), shot.follow as f32))?;
     let cmd: u32 = a.pool.add(shot.charge_as);
@@ -168,16 +176,23 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let cmd: u32 = a.pool.add(shot.charge_as);
     let empty: u32 = a.pool.add("");
     let play: usize = a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false))?;
-    let face: usize = face_during(a, &format!("{seed} charge"), shot)?;
-    let hold: usize = prepare(a, &format!("{seed} prepare"), shot)?;
-    let charge: usize = a.add_node(&timed(&format!("{seed} charge"), &[timer, play, face, hold]))?;
+    let mut kids: Vec<usize> = vec![timer, play];
+    if shot.face_bone.is_empty() {
+        kids.push(face_during(a, &format!("{seed} charge"), shot)?);
+    }
+    kids.push(prepare(a, &format!("{seed} prepare"), shot)?);
+    let charge: usize = a.add_node(&timed(&format!("{seed} charge"), &kids))?;
     let fire: usize = shoot(a, &format!("{seed} shoot"), shot)?;
     let mut steps: Vec<usize> = vec![charge, fire];
     if shot.follow > 0 {
         steps.push(follow_through(a, &format!("{seed} follow"), shot)?);
     }
     steps.push(pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?);
-    let update: usize = hook::sequence(a, &format!("{seed} steps"), &steps)?;
+    let mut update: usize = hook::sequence(a, &format!("{seed} steps"), &steps)?;
+    if !shot.face_bone.is_empty() {
+        let heading: usize = aim_then_hold(a, &format!("{seed} heading"), shot)?;
+        update = a.add_node(&timed(&format!("{seed} aimed steps"), &[update, heading]))?;
+    }
     let leave: usize = sleep_unfired(a, &format!("{seed} leave"))?;
     a.add_node(
         &Spec::composite(STATE, seed)
@@ -211,6 +226,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let charge: i32 = param_s32(&CARD, values, "charge", at)?;
     let charge_as: String = param_str(&CARD, values, "charge_as", at)?;
     let face_frames: i32 = param_s32(&CARD, values, "face_frames", at)?;
+    let face_bone: String = param_str(&CARD, values, "face_bone", at)?;
     let speed: f32 = param_f32(&CARD, values, "speed", at)?;
     let follow: i32 = param_s32(&CARD, values, "follow", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
@@ -227,6 +243,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         if v.is_empty() || v.len() > 64 || !v.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(refuse(format!("Invalid {name} {v:?}")).into());
         }
+    }
+    if face_bone.len() > 64 || !face_bone.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err(refuse(format!("Invalid face_bone {face_bone:?}")).into());
     }
     let verb: &str = trigger.split_once(':').map_or(trigger.as_str(), |(v, _)| v);
     let command: String = format!("{verb}:{variation}");
@@ -253,7 +272,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("{command} already exists in ActionRoot")).into());
     }
     let seed: String = format!("{} shot {command}", n.enemy);
-    let shot: Shot = Shot { slot: &slot, bone: &bone, charge, charge_as: &charge_as, face_frames, speed, follow, recovery, recover_as: &recover_as };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, charge, charge_as: &charge_as, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
@@ -268,6 +287,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
 mod tests {
     use std::path::PathBuf as PB;
 
+    use super::super::combat::waits_for_request;
     use super::*;
     use crate::ainb::audit;
     use crate::fight::apply::{apply as apply_recipe, Applied};
@@ -441,6 +461,158 @@ mod tests {
             values: vec![("variation".to_string(), J::from("Spit2"))],
         };
         assert!(apply_recipe(&es, &recipe_v2("Enemy_Keese_Fire", "Enemy_Keese_Fire", vec![first, second]), &mut rf).is_err());
+    }
+
+    const CONTROL: &str = "ExecutePhysicsBoneMatrixControl";
+
+    fn text(a: &Ainb, v: &[u8]) -> String {
+        a.pool.get(u32::from_le_bytes([v[0], v[1], v[2], v[3]])).unwrap().to_string()
+    }
+
+    fn wiring(a: &Ainb, root: usize) -> BS<String> {
+        let mut todo: Vec<usize> = vec![root];
+        let mut out: BS<String> = BS::new();
+        while let Some(i) = todo.pop() {
+            let me: &str = a.el_name(i);
+            for p in &a.slots(i)[0] {
+                let v: String = if p.k == 3 { text(a, &p.val) } else { format!("{:?}", p.val) };
+                out.insert(format!("{me} prop {} = {v}", p.name));
+            }
+            for k in 0..6 {
+                for g in a.input_ids(i, k) {
+                    let x: crate::ainb::Input = a.input(k, g).unwrap();
+                    let name: &str = a.pool.get(x.name).unwrap();
+                    let Ok(from) = usize::try_from(x.src) else {
+                        let v: String = if k == 3 { text(a, &x.val) } else { format!("{:?}", x.val) };
+                        out.insert(format!("{me} in {name} = {v}"));
+                        continue;
+                    };
+                    let word: u32 = a.out_word(from, k, x.plug as usize).unwrap();
+                    out.insert(format!("{me} in {name} <- {}.{}", a.el_name(from), a.pool.get(word & !crate::ainb::build::LINKED).unwrap()));
+                    todo.push(from);
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn feat_dekubaba_nut_spit_aims_the_body_bone_like_the_vanilla_turn() {
+        let Some(mut rf) = romfs() else { return };
+        let enemy: &str = "Enemy_Dekubaba";
+        let es: Vec<Entry> = pack_of(&mut rf, enemy);
+        let shipped: Vec<Recipe> = crate::custom_enemies::shipped_in_place().unwrap();
+        let recipe: &Recipe = shipped.iter().find(|r| r.enemy == enemy).unwrap();
+        let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(recipe).unwrap();
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let errs: Vec<String> = audit(&Ainb::parse(&e.data).unwrap());
+            assert!(errs.is_empty(), "{}: {errs:?}", e.name);
+        }
+
+        let nut: &str = "ScrubDeku_DekuNut_Enemy_Dekubaba_Ootrr";
+        let pack: &crate::fight::apply::ExtraPack = ap.extra_packs.iter().find(|p| p.actor == nut).unwrap();
+        assert_eq!(pack.donor.as_deref(), Some("ScrubDeku_DekuNut"));
+        let shooter: String = format!("Component/ShooterParam/{enemy}_Ootrr.game__component__ShooterParam.bgyml");
+        let by: By = By::parse(&find_entry(&ap.entries, &shooter).unwrap().data).unwrap();
+        let first: &Nd = by.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap().first().unwrap();
+        assert!(first.get("CreateMethod").is_some());
+        assert!(!waits_for_request(first));
+        assert_eq!(first.get("Actor").and_then(Nd::as_str), Some(pk::work(&pk::actor_file(nut)).as_str()));
+
+        let model: Vec<u8> = rf.read_zs("Model/Enemy_Dekubaba.Enemy_Dekubaba.bfres.zs").unwrap();
+        let bones: Vec<crate::bfres::BonePose> = crate::bfres::bones(&model).unwrap();
+        for bone in ["Tongue_A_1", "Body_Root"] {
+            assert!(bones.iter().any(|b| b.name == bone), "{bone}");
+        }
+
+        let a: Ainb = Ainb::parse(&find_entry(&ap.entries, "AI/Enemy_Dekubaba_Ootrr.action.root.ainb").unwrap().data).unwrap();
+        assert!(a.cmd_root("BasicAttack:Spit").is_some());
+        assert!(a.find_els("ExecutePhysicsSetForwardDir").is_empty());
+        let fire: usize = a.find_els(SHOOT)[0];
+        let (steps, _): (usize, usize) = a.parent_of(fire).unwrap();
+        let stages: Vec<usize> = kids(&a, steps);
+        assert_eq!(stages.len(), 3);
+        assert_eq!(a.prop_str(kids(&a, stages[0])[1], "ASCommand"), Some("Attack"));
+        assert_eq!(a.prop_f32(kids(&a, stages[2])[0], "BaseFrameTime"), Some(60.0));
+        assert_eq!(a.prop_str(kids(&a, stages[2])[1], "ASCommand"), Some("Miss"));
+        let (whole, _): (usize, usize) = a.parent_of(steps).unwrap();
+        let sides: Vec<usize> = kids(&a, whole);
+        assert_eq!(sides.len(), 2);
+        assert_eq!(sides[0], steps);
+        let heading: Vec<usize> = kids(&a, sides[1]);
+        assert_eq!(heading.len(), 2);
+        let window: Vec<usize> = kids(&a, heading[0]);
+        assert_eq!(a.prop_f32(window[0], "BaseFrameTime"), Some(34.0));
+        assert_eq!(a.el_type(window[1]), hook::SWITCH);
+        let branches: Vec<usize> = kids(&a, window[1]);
+
+        let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap();
+        let turn: Ainb = Ainb::parse(&find_entry(&global, "AI/Dekubaba.action.turn.module.ainb").unwrap().data).unwrap();
+        let vanilla: Vec<usize> = turn.find_els(CONTROL);
+        assert_eq!(vanilla.len(), 2);
+        let live: &str = "QueryMathSubVector3f in InputA <- QueryTargetGetTargetInfoActor.LastUpdatedPos";
+        let own: &str = "QueryTargetGetTargetInfoActor";
+        let aimed: BS<String> = wiring(&a, branches[0]);
+        assert!(aimed.contains(live), "{aimed:?}");
+        let strip = |s: BS<String>| -> BS<String> {
+            s.into_iter().filter(|x| !x.starts_with("QueryMathSubVector3f in InputA") && !x.starts_with(own) && !x.starts_with("QueryBSAGetActionVerbArgs")).collect()
+        };
+        assert_eq!(strip(aimed), strip(wiring(&turn, vanilla[0])));
+        for keep in [branches[1], heading[1]] {
+            assert_eq!(a.el_name(keep), CONTROL);
+            assert_eq!(wiring(&a, keep), wiring(&turn, vanilla[1]));
+        }
+    }
+
+    #[test]
+    fn feat_projectile_face_frames_shorten_the_bone_turn_and_bad_bones_are_refused() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Dekubaba");
+        let mut spit = |bone: &str, frames: i64| -> Result<Applied, Fail> {
+            let values: Vec<(String, J)> = vec![
+                ("variation".to_string(), J::from("Spit")),
+                ("charge_as".to_string(), J::from("Attack")),
+                ("recover_as".to_string(), J::from("Miss")),
+                ("face_bone".to_string(), J::from(bone)),
+                ("face_frames".to_string(), J::Int(frames)),
+            ];
+            let ch: Change = Change::Behavior { id: "spit".to_string(), card: CARD.id.to_string(), values };
+            apply_recipe(&es, &recipe_v2("Enemy_Dekubaba", "Enemy_Dekubaba", vec![ch]), &mut rf)
+        };
+        let ap: Applied = spit("Body_Root", 20).unwrap();
+        let a: Ainb = Ainb::parse(&find_entry(&ap.entries, "AI/Enemy_Dekubaba_Ootrr.action.root.ainb").unwrap().data).unwrap();
+        assert_eq!(a.find_els(CONTROL).len(), 3);
+        let times: Vec<f32> = (0..a.els.len()).filter_map(|i| a.prop_f32(i, "BaseFrameTime")).collect();
+        assert_eq!(times.iter().filter(|&&t| t == 20.0).count(), 1, "{times:?}");
+        let plain: Applied = spit("", 0).unwrap();
+        let b: Ainb = Ainb::parse(&find_entry(&plain.entries, "AI/Enemy_Dekubaba_Ootrr.action.root.ainb").unwrap().data).unwrap();
+        assert!(b.find_els(CONTROL).is_empty());
+        assert_eq!(b.find_els("ExecutePhysicsSetForwardDir").len(), 1);
+        assert!(spit("Body Root", 0).is_err());
+    }
+
+    #[test]
+    fn feat_projectile_attack_refuses_donors_that_only_create_on_request() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Keese_Fire");
+        for donor in ["Enemy_Scrub_Deku", "Enemy_Scrub_Mad"] {
+            let ch: Change = Change::Behavior {
+                id: "dead".to_string(),
+                card: CARD.id.to_string(),
+                values: vec![
+                    ("variation".to_string(), J::from("Spit")),
+                    ("donor_actor".to_string(), J::from(donor)),
+                    ("donor_projectile".to_string(), J::from("ScrubDeku_DekuNut")),
+                ],
+            };
+            let Err(e) = apply_recipe(&es, &recipe_v2("Enemy_Keese_Fire", "Enemy_Keese_Fire", vec![ch]), &mut rf) else {
+                panic!("{donor} was accepted");
+            };
+            let why: String = format!("{e:?}");
+            assert!(why.contains(donor) && why.contains("on request"), "{why}");
+        }
     }
 
     #[test]

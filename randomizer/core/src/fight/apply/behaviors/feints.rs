@@ -1571,7 +1571,7 @@ mod tests {
             assert!(vanilla.cmd_root(cmd).is_some(), "{cmd}");
             assert_eq!(aa.cmd_root(cmd), vanilla.cmd_root(cmd), "{cmd}");
         }
-        let variations: [&str; 4] = ["FeintShort", "FeintLong", "Double", "Ambush"];
+        let variations: [&str; 5] = ["Spit", "FeintShort", "FeintLong", "Double", "Ambush"];
         for var in variations {
             assert!(vanilla.cmd_root(&format!("BasicAttack:{var}")).is_none(), "{var}");
             assert!(aa.cmd_root(&format!("BasicAttack:{var}")).is_some(), "{var}");
@@ -1589,7 +1589,7 @@ mod tests {
             assert_eq!(picks.len(), bites.len(), "{var}");
             assert!(picks.iter().all(|&i| sa.el_name(i) == SET_VERB), "{var}");
         }
-        assert_eq!(sa.find_els(DRAW).len(), bites.len() * 4);
+        assert_eq!(sa.find_els(DRAW).len(), bites.len() * 5);
         for &bite in &bites {
             let mut tops: BS<usize> = BS::new();
             for (parent, plug) in old.parents_of(bite) {
@@ -1620,6 +1620,26 @@ mod tests {
             assert_eq!(matching_invokes(&sa, 112, var).len(), 1, "{var}");
         }
         assert_eq!(sa.find_els(DRAW).len(), 3);
+        let mut rates: Vec<f32> = aa
+            .find_els(RATE)
+            .into_iter()
+            .filter_map(|i| {
+                let x: crate::ainb::Input = aa.input(2, aa.find_in(i, 2, "ASRate")?)?;
+                Some(f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
+            })
+            .collect();
+        rates.sort_by(f32::total_cmp);
+        assert!(rates.iter().any(|&r| r < 0.0), "sway feint rocks backward before lunging");
+        assert!(rates.contains(&1.6), "withered double rushes first recoil");
+        let mut lies: Vec<f32> = Vec::new();
+        for i in aa.find_els(PLAY).into_iter().filter(|&i| aa.prop_str(i, "ASCommand") == Some("Stun_Start")) {
+            for (stage, _) in aa.parents_of(i) {
+                let timer: usize = aa.params[stage].group(2)[0].a as usize;
+                lies.extend(aa.prop_f32(timer, "BaseFrameTime"));
+            }
+        }
+        lies.sort_by(f32::total_cmp);
+        assert_eq!(lies, [30.0, 60.0], "playing dead between the snaps and after them");
     }
 
     #[test]
@@ -1637,6 +1657,8 @@ mod tests {
                 strict_behaviors: true,
                 actors: Vec::new(),
                 host: crate::modpack::Host::Eden,
+                only: Vec::new(),
+                rstb_pad_kb: 0,
             };
             let built: crate::fight::standalone::BuiltEnemies =
                 crate::fight::standalone::build_enemies(&dir, &load, "dekubaba", &opts).unwrap();

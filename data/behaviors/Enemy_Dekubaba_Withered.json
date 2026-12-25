@@ -22,9 +22,9 @@
         "command": "BasicAttack",
         "variation": "Feint",
         "chance": 45,
-        "at": 3,
+        "at": 5,
         "hold": 26,
-        "hold_long": 44,
+        "hold_long": 42,
         "mode": "sway"
       }
     },
@@ -37,12 +37,13 @@
         "variation": "Double",
         "chance": 45,
         "steps": ["BasicAttack", "BasicAttack"],
-        "gap": 4,
-        "recovery": 40,
+        "gap": 30,
+        "gap_as": "Stun_Start",
+        "recovery": 60,
         "rush_from": 24,
         "rush_rate": 1.6,
         "cut": 56,
-        "recover_as": "Wait_Battle_Wither"
+        "recover_as": "Stun_Start"
       }
     }
   ]
