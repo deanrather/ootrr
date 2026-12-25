@@ -3601,7 +3601,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.13,
-      "headroom": 1.05
+      "headroom": 1.2
     },
     "enters_voids": null,
     "spawns_alone": null,
@@ -3615,7 +3615,7 @@
     ],
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "ground_lift": 0.75,
+    "ground_lift": 0.9,
     "soul_exempt": false,
     "holds_item": false,
     "dies": "respawns_on_load"
