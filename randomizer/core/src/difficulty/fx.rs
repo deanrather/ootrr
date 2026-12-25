@@ -8,6 +8,7 @@ use crate::romfs::Romfs;
 use crate::staging::Out;
 
 pub const EMIT: &str = "OneShotXLinkSearchAndEmit";
+pub const FADE: &str = "OneShotXLinkFadeByKey";
 pub const KEY: &str = "デクの実有効";
 pub const EFFECT: &str = "RctHit_DekuNutStun_00";
 pub const HEAL_KEY: &str = "OotrrHeal";
@@ -64,6 +65,18 @@ pub fn cue(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
             .constant(1, "SLinkCall", flag(false))
             .constant(3, "XLinkKeyName", key)
             .spare_ptr("HandleSet", HANDLE),
+    )
+}
+
+pub fn fade(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
+    let key: Vec<u8> = a.pool.add(name).to_le_bytes().to_vec();
+    a.add_node(
+        &Spec::node(FADE, seed)
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .idle(1, "IsELink", flag(true))
+            .idle(1, "IsKill", flag(false))
+            .constant(1, "IsSLink", flag(false))
+            .constant(3, "KeyName", key),
     )
 }
 
