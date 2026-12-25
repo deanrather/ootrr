@@ -1608,7 +1608,7 @@ mod tests {
             "BasicAttack:FeintLong",
             "ConsecutiveAttack:LateFinish",
             "JumpAttack:Coil",
-            "BasicAttack:FlankSlash",
+            "BasicAttack:FadeLeap",
             "BasicAttack:LeapFollow",
         ] {
             assert!(a.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
@@ -1628,7 +1628,7 @@ mod tests {
             .collect();
         assert!(!selectors.is_empty());
         for (verb, variations) in [
-            ("BasicAttack", vec!["FeintShort", "FeintLong", "FlankSlash", "LeapFollow"]),
+            ("BasicAttack", vec!["FeintShort", "FeintLong", "FadeLeap", "LeapFollow"]),
             ("ConsecutiveAttack", vec!["LateFinish"]),
             ("JumpAttack", vec!["Coil"]),
         ] {

@@ -66,13 +66,13 @@
     },
     {
       "op": "behavior",
-      "id": "flank_slash",
+      "id": "fade_leap",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack:Chance",
-        "variation": "FlankSlash",
+        "variation": "FadeLeap",
         "chance": 35,
-        "steps": ["SideStep:Right", "BasicAttack:Chance"],
+        "steps": ["BackStep", "JumpAttack:Chance"],
         "gap": 0,
         "recovery": 36,
         "recover_as": "Wait"
