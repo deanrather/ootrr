@@ -1,5 +1,5 @@
 use super::chains::{find_bb_bool_table, original_graph, parse_tune, pose, tuned_copy};
-use super::combat::{attach_shooter_pack, derived_projectile_name, Conversion, CONVERSION_ELEMENTS};
+use super::combat::{attach_shooter_pack, derived_projectile_name, slot_hash, Conversion, CONVERSION_ELEMENTS};
 use super::feints::{build_play, counter, dispatch_in_root, patch_dispatch, run_of, timed, IDLE};
 use super::poe::add_modc;
 use super::steer::{aim_bone, bone_matrix, f32_le, face_target, hold_bone, live_target, s32_le, toward, MAT33, MAT34, U32_PTR, VEC3};
@@ -252,11 +252,7 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
 fn first_slot(st: &State) -> Option<u32> {
     let path: &str = st.actor_refs.get("ShooterRef")?.strip_prefix('?')?;
     let (_, y): &(String, By) = st.bymls.values().find(|(p, _)| p == path)?;
-    match y.root.get("ShootableActorSettings").and_then(Nd::as_arr)?.first()?.get("KeyHash")? {
-        Nd::U32(v) => Some(*v),
-        Nd::I32(v) => Some(*v as u32),
-        _ => None,
-    }
+    slot_hash(y.root.get("ShootableActorSettings").and_then(Nd::as_arr)?.first()?)
 }
 
 fn has_effect(es: &[Entry], rf: &mut Romfs, base: &str, key: &str) -> Result<bool, Fail> {
@@ -354,7 +350,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("the enemy's effect user has no key {charge_fx:?}")).into());
     }
     let projectile: String = derived_projectile_name(&donor_projectile, &n.enemy, &raw_name);
-    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user };
+    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, spare_enemies: false };
     attach_shooter_pack(&CARD, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert)?;
     if first_slot(st) != Some(murmur3_32(slot.as_bytes(), 0)) {
         return Err(refuse(format!("the first shooter setting of {donor_actor} is not named {slot}")).into());

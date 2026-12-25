@@ -19,6 +19,21 @@
         "double_gap": 24,
         "recovery_frames": 42.0
       }
+    },
+    {
+      "op": "behavior",
+      "id": "rites",
+      "card": "anubis_rites",
+      "values": {
+        "mirror_chance": 30,
+        "mirror_min_dist": 2.5,
+        "mirror_charge_frames": 48.0,
+        "mirror_recovery_frames": 60.0,
+        "eye_chance": 25,
+        "eye_charge_frames": 40.0,
+        "eye_sweep_frames": 72.0,
+        "eye_recovery_frames": 50.0
+      }
     }
   ]
 }
