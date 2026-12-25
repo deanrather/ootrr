@@ -3521,7 +3521,8 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 66);
+        assert_eq!(all.len(), 67);
+        assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));

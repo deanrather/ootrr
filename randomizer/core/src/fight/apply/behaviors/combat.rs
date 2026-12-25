@@ -55,7 +55,6 @@ const SHOCKWAVE_GPT: &str = "GameParameter/GameParameterTable/Enemy_MoblinClub_S
 const SHOCKWAVE_CC_VANILLA: &str = "Phive/ContactCollectionSensorParam/EnemyAttackReceipt.phive__ContactCollectionSensorParam.bgyml";
 const SHOCKWAVE_ATK_PARAM: &str = "GameBalance/AttackParam/Enemy_MoblinClub_ShockWave.game__gamebalance__AttackParam.bgyml";
 const SHOCKWAVE_SHOOTABLE: &str = "Component/ShootableParam/Enemy_MoblinClub_ShockWave.game__component__ShootableParam.bgyml";
-const SHOCKWAVE_ELINK: &str = "Component/ELink/Enemy_MoblinClub_ShockWave.engine__component__ELinkParam.bgyml";
 const SHOCKWAVE_DONOR: &str = "Enemy_Moblin_Club";
 const SHOCKWAVE_ATK_ID: &str = "MoblinClubShockWave";
 const SHIELD_BASH_ATK_ID: &str = "ShieldBashImpact";
@@ -136,7 +135,7 @@ pub const SHIELD_BASH_PARAMS: &[ParamDef] = &[
     ParamDef { key: "lifetime", title: "Impact Lifetime", unit: Unit::Text, ty: Type::F32, default: ParamDefault::F32(0.22), tried: Tried::No, choices: &[], note: "Seconds before the impact hitbox sleeps." },
     ParamDef { key: "speed", title: "Impact Speed", unit: Unit::Text, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::No, choices: &[], note: "Forward speed (m/s) of the shield-bash burst." },
     ParamDef { key: "damage", title: "Damage Power", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(4), tried: Tried::No, choices: &[], note: "BaseAttackPower of the shield bash (4 = 1 heart)." },
-    ParamDef { key: "impulse", title: "Push Impulse", unit: Unit::Text, ty: Type::F32, default: ParamDefault::F32(14.0), tried: Tried::No, choices: &[], note: "Knockback impulse pushing Link away." },
+    ParamDef { key: "impulse", title: "Push Impulse", unit: Unit::Text, ty: Type::F32, default: ParamDefault::F32(1000.0), tried: Tried::No, choices: &[], note: "Knockback impulse pushing Link away." },
 ];
 
 pub const GAMEDATA_INT_GTE_PARAMS: &[ParamDef] = &[
@@ -1639,27 +1638,23 @@ pub(super) fn apply_shield_bash(
     let sh_e: &Entry = find_entry(&base_es, SHOCKWAVE_SENSOR_HIT)?;
     let mut shy: By = By::parse(&sh_e.data)?;
     shy.root.set("IsIgnoreOcclusionCheckAtHit", Nd::Bool(true));
+    shy.root.set("IsForceUseDynamicObjOccluCheck", Nd::Bool(false));
+    shy.root.set("AttackIdSyncMethod", Nd::U32(NO_SYNC_METHOD));
     let sh_new: String = format!("Component/SensorHitParam/{sw_actor}.game__component__SensorHitParam.bgyml");
     new_es.push(Entry { name: sh_new.clone(), data: shy.write()? });
     sw_refs.push(("SensorHitRef", format!("?{sh_new}")));
 
     let sp_e: &Entry = find_entry(&base_es, SHOCKWAVE_SHOOTABLE)?;
     let mut spy: By = By::parse(&sp_e.data)?;
-    spy.root.set("StraightShootStateTimeOutTime", Nd::F32(lifetime));
+    spy.root.set("StraightShootStateTimeOutTime", Nd::F32(lifetime * 60.0));
     spy.root.set("StraightSleepRange", Nd::F32(reach));
     let sp_new: String = format!("Component/ShootableParam/{sw_actor}.game__component__ShootableParam.bgyml");
     new_es.push(Entry { name: sp_new.clone(), data: spy.write()? });
     sw_refs.push(("ShootableRef", format!("?{sp_new}")));
 
-    let el_e: &Entry = find_entry(&base_es, SHOCKWAVE_ELINK)?;
-    let mut ely: By = By::parse(&el_e.data)?;
-    ely.root.set("UserName", Nd::Str(String::new()));
-    let el_new: String = format!("Component/ELink/{sw_actor}.engine__component__ELinkParam.bgyml");
-    new_es.push(Entry { name: el_new.clone(), data: ely.write()? });
-    sw_refs.push(("ELinkRef", format!("?{el_new}")));
-
     let ap_e: &Entry = find_entry(&base_es, SHOCKWAVE_ATK_PARAM)?;
     let mut ay: By = By::parse(&ap_e.data)?;
+    ay.root.set("BaseAttackPower", Nd::I32(damage));
     let mut atk_ids: Vec<(String, u32)> = Vec::new();
     if let Some(arr) = ay.root.get_mut("AttackParams").and_then(Nd::as_arr_mut) {
         for item in arr.iter_mut() {
@@ -1667,7 +1662,6 @@ pub(super) fn apply_shield_bash(
             if !atk_ids.iter().any(|(_, h)| *h == pair.1) {
                 atk_ids.push(pair);
             }
-            item.set("BaseAttackPower", Nd::I32(damage));
             item.set("Impulse", Nd::F32(impulse));
         }
     }
@@ -1723,72 +1717,87 @@ pub(super) fn apply_shield_bash(
     )?;
     let self_pos: usize = a.add_node(
         &Spec::query("QueryActorGetPosition", &format!("{label} self_pos"))
-            .out(VEC3F, "Position"),
+            .spare(VEC3F, "Position"),
     )?;
-    let verb_args: usize = a.add_node(
-        &Spec::query("QueryBSAGetActionVerbArgs", &format!("{label} verb_args"))
-            .prop(0, "ActionSlot", 0i32.to_le_bytes().to_vec())
-            .spare(0, "TargetSlot")
-            .spare(BOOL, "IsAttackPosValid")
-            .spare(BOOL, "IsDesiredVeloctiyValid")
-            .spare(BOOL, "IsTargetPosValid")
-            .spare(BOOL, "IsUseNavMeshCharacterAvoidance")
-            .spare(BOOL, "IsUsePerceptionAvoidance")
-            .spare(VEC3F, "AttackPos")
-            .spare(VEC3F, "DesiredVelocity")
-            .out(VEC3F, "TargetPos"),
+    let target_info: usize = a.add_node(
+        &Spec::query("QueryTargetGetTargetInfoActor", &format!("{label} target"))
+            .idle(0, "TargetSlot", 0i32.to_le_bytes().to_vec())
+            .spare(0, "Affinity")
+            .spare(BOOL, "isForbidAttackPermission")
+            .spare(BOOL, "IsTargetInfoUpToDate")
+            .spare(BOOL, "IsValidTargetInfo")
+            .spare(F32_IN, "FrameTimeSinceLastUpdate")
+            .spare(F32_IN, "FrameTimeSinceTargetSet")
+            .spare(VEC3F, "LastUpdatedAttackPos")
+            .spare(VEC3F, "LastUpdatedLinearVelocity")
+            .spare(VEC3F, "LastUpdatedLookAtPos")
+            .spare(VEC3F, "LastUpdatedPos")
+            .spare_ptr("ActorId", "engine::actor::ActorId")
+            .spare_ptr("LastUpdatedRot", "const sead::Matrix33f")
+            .spare_ptr("PerceptionEmitterID", "const u32")
+            .spare_ptr("TransceiverID", "const u32"),
     )?;
     let dir_seed: String = format!("{label} dir");
     let mut dir_spec: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", &dir_seed)
         .prop(BOOL, "CalcOnXZPlane", flag(true))
         .prop(BOOL, "OutputOnlyOnEnter", flag(false))
-        .linked(VEC3F, "StartPosition", self_pos, 0)
-        .linked(VEC3F, "TargetPosition", verb_args, 2)
+        .idle(VEC3F, "StartPosition", vec3_bytes(0.0, 0.0, 0.0))
+        .idle(VEC3F, "TargetPosition", vec3_bytes(0.0, 0.0, 0.0))
         .spare(F32_IN, "TargetDistance")
         .spare(F32_IN, "TargetWorldYDistance")
-        .out(VEC3F, "TargetDirection");
+        .spare(VEC3F, "TargetDirection");
     dir_spec.role = crate::ainb::build::QUERY;
     let dir_q: usize = a.add_node(&dir_spec)?;
+    a.feed(dir_q, VEC3F, "StartPosition", self_pos, "Position")?;
+    a.feed(dir_q, VEC3F, "TargetPosition", target_info, "LastUpdatedPos")?;
     let face_node: usize = a.add_node(
         &Spec::node("ExecutePhysicsSetForwardDir", &format!("{label} face"))
             .prop(BOOL, "IsDirZeroWhenLeave", flag(false))
-            .linked(VEC3F, "Vector", dir_q, 0),
+            .idle(VEC3F, "Vector", vec3_bytes(0.0, 0.0, 0.0)),
     )?;
+    a.feed(face_node, VEC3F, "Vector", dir_q, "TargetDirection")?;
     let vel: usize = a.add_node(
         &Spec::query(MUL_VEC3, &format!("{label} vel"))
             .constant(F32_IN, "F32", speed.to_le_bytes().to_vec())
-            .linked(VEC3F, "Vector", dir_q, 0)
-            .out(VEC3F, "Vector"),
+            .idle(VEC3F, "Vector", vec3_bytes(0.0, 0.0, 0.0))
+            .spare(VEC3F, "Vector"),
     )?;
+    a.feed(vel, VEC3F, "Vector", dir_q, "TargetDirection")?;
     let prep: usize = a.add_node(
         &Spec::node(SHOOT_PREPARE, &format!("{label} prep"))
-            .prop(BOOL, "IsSuccessOnPrepare", flag(true))
-            .constant(0, "ShootedIndex", (-1i32).to_le_bytes().to_vec())
-            .constant(BOOL, "IsEnabledAttention", flag(false))
+            .prop(BOOL, "IsSuccessOnPrepare", flag(false))
+            .idle(0, "ShootedIndex", (-1i32).to_le_bytes().to_vec())
+            .idle(BOOL, "IsEnabledAttention", flag(false))
             .constant(BOOL, "IsSetParentChildDependency", flag(true))
-            .constant(F32_IN, "PrepareScale", 1.0f32.to_le_bytes().to_vec())
+            .idle(F32_IN, "PrepareScale", (-1.0f32).to_le_bytes().to_vec())
             .constant(3, "ActorName", key_str.clone())
             .constant(3, "TrackBoneName", bone_str)
-            .constant(VEC3F, "PreparePos", vec3_bytes(0.0, 0.0, 0.0))
+            .constant(VEC3F, "PreparePos", vec3_bytes(0.0, 0.2, 1.0))
+            .idle_ptr("OverwriteParam", "bb::OverwriteParam")
+            .idle_ptr("PrepareRot", "const sead::Matrix33f")
             .spare(0, "ShootableIndex"),
     )?;
     let windup_node: usize = a.add_node(&super::feints::counter(&format!("{label} windup"), windup as f32))?;
+    let windup_prep: usize = a.add_node(&super::feints::timed(&format!("{label} windup_prep"), &[windup_node, prep]))?;
     let shoot: usize = a.add_node(
         &Spec::node(SHOOT_FIRE, &format!("{label} shoot"))
             .prop(BOOL, "ExecuteEveryFrame", flag(false))
-            .constant(0, "ActorIndex", (-1i32).to_le_bytes().to_vec())
-            .constant(0, "AddDamage", 0i32.to_le_bytes().to_vec())
-            .constant(0, "AttackParamAttackType", 1i32.to_le_bytes().to_vec())
-            .constant(0, "LayerSensor", 8i32.to_le_bytes().to_vec())
-            .constant(BOOL, "IsAddBaseAttack", flag(false))
-            .constant(BOOL, "IsSetLayerSensorFromAffiliation", flag(false))
-            .constant(F32_IN, "DamageRate", 1.0f32.to_le_bytes().to_vec())
+            .idle(0, "ActorIndex", (-1i32).to_le_bytes().to_vec())
+            .idle(0, "AddDamage", 0i32.to_le_bytes().to_vec())
+            .idle(0, "AttackParamAttackType", 1i32.to_le_bytes().to_vec())
+            .idle(0, "LayerSensor", 8i32.to_le_bytes().to_vec())
+            .idle(BOOL, "IsAddBaseAttack", flag(false))
+            .constant(BOOL, "IsSetLayerSensorFromAffiliation", flag(true))
+            .idle(F32_IN, "DamageRate", 1.0f32.to_le_bytes().to_vec())
             .constant(3, "ActorName", key_str)
-            .constant(VEC3F, "InitAngularVel", vec3_bytes(0.0, 0.0, 0.0))
-            .linked(VEC3F, "InitVel", vel, 0),
+            .idle(VEC3F, "InitAngularVel", vec3_bytes(0.0, 0.0, 0.0))
+            .idle(VEC3F, "InitVel", vec3_bytes(0.0, 0.0, 0.0))
+            .idle_ptr("ActorNameHash", "const u32")
+            .idle_ptr("OverwriteParam", "bb::OverwriteParam"),
     )?;
+    a.feed(shoot, VEC3F, "InitVel", vel, "Vector")?;
     let active_node: usize = a.add_node(&super::feints::counter(&format!("{label} active"), active as f32))?;
-    let fire_seq: usize = hook::sequence(a, &format!("{label} fire_seq"), &[stop_move, windup_node, prep, shoot, active_node])?;
+    let fire_seq: usize = hook::sequence(a, &format!("{label} fire_seq"), &[stop_move, windup_prep, shoot, active_node])?;
     let anim_cmd: u32 = a.pool.add(&as_command);
     let empty_u32: u32 = a.pool.add("");
     let anim_node: usize = a.add_node(&super::feints::build_play(&format!("{label} anim"), anim_cmd, empty_u32, false))?;
@@ -1805,7 +1814,26 @@ pub(super) fn apply_shield_bash(
             steps.push(a.add_node(&super::feints::timed(&format!("{label} recovery"), &[t, mv]))?);
         }
     }
-    let entry: usize = hook::sequence(a, &label, &steps)?;
+    let update: usize = hook::sequence(a, &format!("{label} steps"), &steps)?;
+    let enter: usize = a.add_node(&Spec::node("ExecuteGenericDummyAction", &format!("{label} enter")))?;
+    let held: usize = a.add_node(
+        &Spec::query("QueryShooterHasPreparedActor", &format!("{label} held"))
+            .out(BOOL, "HasPreparedActor")
+            .spare_ptr("ActorNameHash", "const u32"),
+    )?;
+    let sleep_prep: usize = a.add_node(
+        &Spec::node("OneShotPrapreShooterSleep", &format!("{label} sleep"))
+            .prop(BOOL, "ExecuteEveryFrame", flag(false)),
+    )?;
+    let none_prep: usize = a.add_node(&Spec::node("ExecuteGenericDummyAction", &format!("{label} none")))?;
+    let leave: usize = a.add_node(&hook::switch(&format!("{label} leave"), held, sleep_prep, none_prep))?;
+    let entry: usize = a.add_node(
+        &Spec::composite(500, &label)
+            .prop(0, "ChildStateSyncPolicy", 0i32.to_le_bytes().to_vec())
+            .kid(enter, "Enter")
+            .kid(update, "Update")
+            .kid(leave, "Leave"),
+    )?;
     crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
     if !super::feints::patch_dispatch(base_pack, rf, n, st, &trigger, &variation, &specs, chance, None, false)? {
