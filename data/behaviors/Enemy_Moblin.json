@@ -21,30 +21,10 @@
       "values": {
         "command": "RushAttack",
         "variation": "Feint",
-        "chance": 34,
+        "chance": 35,
         "at": 38,
-        "hold": 38,
-        "hold_long": 78,
+        "hold": 78,
         "mode": "sway"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "shiver_charge",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "RushAttack",
-        "variation": "Shiver",
-        "chance": 36,
-        "steps": ["DodgeAttack", "RushAttack"],
-        "rush_from": 1,
-        "rush_rate": 2.5,
-        "cut": 60,
-        "gap": 0,
-        "lead_frames": 60,
-        "lead_rate": 2.2,
-        "recovery": 36,
-        "recover_as": "Wait"
       }
     },
     {
@@ -57,11 +37,10 @@
         "chance": 50,
         "steps": ["RushAttack", "RushAttack"],
         "rush_from": 90,
-        "rush_rate": 2.8,
-        "cut": 145,
+        "rush_rate": 3.0,
         "gap": 2,
-        "lead_frames": 60,
-        "lead_rate": 2.0,
+        "lead_frames": 24,
+        "lead_rate": 1.6,
         "recovery": 48,
         "recover_as": "Wait"
       }
