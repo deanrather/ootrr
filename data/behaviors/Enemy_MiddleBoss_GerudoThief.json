@@ -6,12 +6,79 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "blade_wave",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "BladeWave",
+        "chance": 25,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Weapon_L",
+        "lead_step": "BackFlip",
+        "charge": 40,
+        "charge_as": "DoubleAttack_v2",
+        "face_frames": 26,
+        "speed": 13.0,
+        "follow": 30,
+        "recovery": 48,
+        "recover_as": "Wait",
+        "element": "fire",
+        "damage": 4,
+        "elink_user": "Twinrova_Bullet_FireBullet"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "coil_leap",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "CoilLeap",
+        "chance": 30,
+        "steps": ["BackStep", "JumpAttack"],
+        "gap": 3,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "roll_slash",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "RollSlash",
+        "chance": 30,
+        "steps": ["BackStep", "BackStep", "Rolling", "BasicAttack:Side"],
+        "gap": 0,
+        "recovery": 40,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "cut_vault",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "CutVault",
+        "chance": 30,
+        "steps": ["BasicAttack", "BackFlip"],
+        "gap": 0,
+        "recovery": 100,
+        "recover_as": "BattleStart"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "feint_scimitar",
       "card": "feint",
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 32,
+        "chance": 35,
         "at": 10,
         "hold": 28,
         "hold_long": 58,
@@ -23,59 +90,18 @@
     },
     {
       "op": "behavior",
-      "id": "cut_vault",
+      "id": "vault_cyclone",
       "card": "attack_chain",
       "values": {
-        "trigger": "BasicAttack",
-        "variation": "CutVault",
-        "chance": 32,
-        "steps": ["BasicAttack", "BackFlip"],
+        "trigger": "LargeAttack",
+        "variation": "VaultCyclone",
+        "chance": 50,
+        "steps": ["BackFlip", "LargeAttack"],
         "gap": 0,
-        "recovery": 38,
+        "lead_rate": 2.0,
+        "lead_frames": 50,
+        "recovery": 45,
         "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "roll_slash",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "RollSlash",
-        "chance": 42,
-        "steps": ["Rolling", "BasicAttack:Side"],
-        "gap": 2,
-        "recovery": 38,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "backstep_leap",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "JumpAttack",
-        "variation": "CoilLeap",
-        "chance": 48,
-        "steps": ["BackStep", "JumpAttack"],
-        "gap": 3,
-        "recovery": 42,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "whirlwind_feint",
-      "card": "feint",
-      "values": {
-        "command": "LargeAttack",
-        "variation": "Feint",
-        "chance": 45,
-        "at": 12,
-        "hold": 44,
-        "hold_long": 0,
-        "mode": "slow",
-        "slow_rate": 0.15
       }
     }
   ]
