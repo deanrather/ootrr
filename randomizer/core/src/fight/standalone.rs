@@ -28,6 +28,8 @@ pub struct BuildEnemiesOpts {
     pub extra_behaviors: Option<PB>,
     pub strict_behaviors: bool,
     pub actors: Vec<String>,
+    pub only: Vec<String>,
+    pub rstb_pad_kb: u32,
     pub host: Host,
 }
 
@@ -38,6 +40,8 @@ impl Default for BuildEnemiesOpts {
             extra_behaviors: None,
             strict_behaviors: false,
             actors: Vec::new(),
+            only: Vec::new(),
+            rstb_pad_kb: 0,
             host: Host::Eden,
         }
     }
@@ -186,6 +190,39 @@ pub fn apply_extra_in_place(
     skipped: &mut Vec<SkippedEntry>,
     warnings: &mut Vec<String>,
 ) -> Res<usize> {
+    apply_extra_in_place_filtered(
+        rf,
+        pk,
+        rst,
+        loaded,
+        refused_enemies,
+        enhanced,
+        strict,
+        None,
+        actors,
+        projectiles,
+        gamedata_flags,
+        skipped,
+        warnings,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_extra_in_place_filtered(
+    rf: &mut Romfs,
+    pk: &Pack,
+    rst: &mut Option<Rst>,
+    loaded: &LoadedExtra,
+    refused_enemies: &BS<String>,
+    enhanced: bool,
+    strict: bool,
+    only: Option<&BS<String>>,
+    actors: &mut BM<String, ManifestActor>,
+    projectiles: &mut Vec<ManifestProjectile>,
+    gamedata_flags: &mut BM<String, i32>,
+    skipped: &mut Vec<SkippedEntry>,
+    warnings: &mut Vec<String>,
+) -> Res<usize> {
     let grouped: GroupedOverlays = loaded.group_overlays();
     let shipped_map: BM<String, Recipe> = ce::shipped_in_place()?
         .into_iter()
@@ -193,7 +230,7 @@ pub fn apply_extra_in_place(
         .collect();
     let mut written: usize = 0;
     for (enemy, (files, recipe)) in grouped.in_place {
-        if refused_enemies.contains(&enemy) {
+        if refused_enemies.contains(&enemy) || only.is_some_and(|set| !set.contains(&enemy)) {
             continue;
         }
         let label: String = files.join(", ");
@@ -318,10 +355,24 @@ pub fn apply_shipped_in_place(
     projectiles: &mut Vec<ManifestProjectile>,
     gamedata_flags: &mut BM<String, i32>,
 ) -> Res<usize> {
+    apply_shipped_in_place_filtered(rf, pk, rst, enhanced, None, actors, projectiles, gamedata_flags)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_shipped_in_place_filtered(
+    rf: &mut Romfs,
+    pk: &Pack,
+    rst: &mut Option<Rst>,
+    enhanced: bool,
+    only: Option<&BS<String>>,
+    actors: &mut BM<String, ManifestActor>,
+    projectiles: &mut Vec<ManifestProjectile>,
+    gamedata_flags: &mut BM<String, i32>,
+) -> Res<usize> {
     let shipped: Vec<Recipe> = ce::shipped_in_place()?;
     let mut written: usize = 0;
     for recipe in shipped {
-        if actors.contains_key(&recipe.enemy) {
+        if actors.contains_key(&recipe.enemy) || only.is_some_and(|set| !set.contains(&recipe.enemy)) {
             continue;
         }
         let mut resolved: Recipe = recipe.resolve_layers(None, enhanced, false, &[]).map_err(|e| E::Msg(e.to_string()))?;
@@ -347,7 +398,7 @@ pub fn apply_shipped_in_place(
         let mut ids: Vec<&str> = kd.kinds.values().filter(|k| is_default_friendly_fire_target(k)).map(|k| k.id.as_str()).collect();
         ids.sort_unstable();
         for enemy in ids {
-            if actors.contains_key(enemy) || !pack_supports_friendly_fire(rf, enemy) {
+            if actors.contains_key(enemy) || only.is_some_and(|set| !set.contains(enemy)) || !pack_supports_friendly_fire(rf, enemy) {
                 continue;
             }
             let r: Recipe = Recipe {
@@ -376,6 +427,35 @@ pub fn apply_shipped_in_place(
         }
     }
     Ok(written)
+}
+
+fn pad_actor_rstb(
+    rf: &mut Romfs,
+    work_romfs: &P,
+    t: &mut Rst,
+    actors: &BM<String, ManifestActor>,
+    pad_bytes: u32,
+) -> Res<()> {
+    for enemy in actors.keys() {
+        let rel: String = pk::pack_of(enemy);
+        if let Some(cur) = t.get(&rel) {
+            t.set_size(&rel, cur.saturating_add(pad_bytes))?;
+        }
+        let staged: PB = work_romfs.join(&rel);
+        if let Ok(z) = fs::read(&staged)
+            && let Ok(raw) = rf.zs.decompress(&z)
+            && let Ok(entries) = crate::sarc::parse(&raw)
+        {
+            for entry in entries {
+                if (entry.name.ends_with(".ainb") || entry.name.ends_with(".bgyml"))
+                    && let Some(cur) = t.get(&entry.name)
+                {
+                    t.set_size(&entry.name, cur.saturating_add(pad_bytes))?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn write_standalone_mod_toml(root: &P, name: &str) -> Res<PB> {
@@ -430,7 +510,7 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
                 if !rf.has(&pk::pack_of(&ov.base))? {
                     record_skip(opts.strict_behaviors, &mut skipped, &mut warnings, &label, actor, format!("unknown base {}", ov.base))?;
                 } else {
-                    match layers.resolve(ov) {
+                    match layers.without_clone_overlay(actor).resolve(ov) {
                         Err(e) => {
                             record_skip(opts.strict_behaviors, &mut skipped, &mut warnings, &label, actor, e.to_string())?;
                         }
@@ -516,8 +596,13 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
         }
     }
 
+    let only_set: Option<BS<String>> = if opts.only.is_empty() {
+        None
+    } else {
+        Some(opts.only.iter().cloned().collect())
+    };
     if let Some(ref extra) = loaded {
-        let _: usize = apply_extra_in_place(
+        let _: usize = apply_extra_in_place_filtered(
             &mut rf,
             &pk,
             &mut rst,
@@ -525,6 +610,7 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
             &refused_enemies,
             opts.enhanced,
             opts.strict_behaviors,
+            only_set.as_ref(),
             &mut actors,
             &mut projectiles,
             &mut gamedata_flags,
@@ -532,11 +618,12 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
             &mut warnings,
         )?;
     }
-    let _: usize = apply_shipped_in_place(
+    let _: usize = apply_shipped_in_place_filtered(
         &mut rf,
         &pk,
         &mut rst,
         opts.enhanced,
+        only_set.as_ref(),
         &mut actors,
         &mut projectiles,
         &mut gamedata_flags,
@@ -557,6 +644,10 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
     let built_sha: String = compute_built_files_sha256(&mut rf, &work_romfs, &actors, &projectiles, &flag_list)?;
 
     if let Some(t) = &mut rst {
+        if opts.rstb_pad_kb > 0 {
+            let pad_bytes: u32 = opts.rstb_pad_kb.saturating_mul(1024);
+            pad_actor_rstb(&mut rf, &work_romfs, t, &actors, pad_bytes)?;
+        }
         if opts.host.one_table() {
             let _: rsizetable::Fold = rsizetable::fold_mods(t, load, mod_name)?;
         }
@@ -630,6 +721,7 @@ mod tests {
                 strict_behaviors: true,
                 actors: vec!["Enemy_C_KnuckleWhite".to_string()],
                 host,
+                ..BuildEnemiesOpts::default()
             };
             let built: BuiltEnemies = build_enemies(&romfs, &load, "t07-enemies", &opts).unwrap();
             assert!(!built.root.join(COOP_SEED_FILE).exists());
@@ -673,6 +765,7 @@ mod tests {
                 strict_behaviors: false,
                 actors: Vec::new(),
                 host: Host::Eden,
+                ..BuildEnemiesOpts::default()
             },
         )
         .unwrap();
@@ -695,6 +788,7 @@ mod tests {
                 strict_behaviors: true,
                 actors: Vec::new(),
                 host: Host::Eden,
+                ..BuildEnemiesOpts::default()
             },
         );
         assert!(strict_res.is_err());
@@ -722,6 +816,7 @@ mod tests {
                 strict_behaviors: false,
                 actors: Vec::new(),
                 host: Host::Hookshot,
+                ..BuildEnemiesOpts::default()
             },
         );
         assert!(res.is_err());
@@ -750,6 +845,7 @@ mod tests {
                 strict_behaviors: false,
                 actors: vec!["Enemy_C_KnuckleWhite".to_string()],
                 host: Host::Eden,
+                ..BuildEnemiesOpts::default()
             },
         )
         .unwrap();
@@ -783,6 +879,7 @@ mod tests {
                 strict_behaviors: true,
                 actors: vec!["Enemy_C_KnuckleWhite".to_string()],
                 host: Host::Eden,
+                ..BuildEnemiesOpts::default()
             },
         );
         assert!(strict_res.is_err());
@@ -812,6 +909,7 @@ mod tests {
                 strict_behaviors: false,
                 actors: vec!["Enemy_C_KnuckleWhite".to_string()],
                 host: Host::Eden,
+                ..BuildEnemiesOpts::default()
             },
         )
         .unwrap();
@@ -901,6 +999,7 @@ mod tests {
                 strict_behaviors: false,
                 actors: vec!["Enemy_C_KnuckleWhite".to_string()],
                 host: Host::Eden,
+                ..BuildEnemiesOpts::default()
             },
         )
         .unwrap();
@@ -912,5 +1011,66 @@ mod tests {
 
         let _ = fs::remove_dir_all(&extra);
         let _ = fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn feat_build_enemies_only_and_rstb_pad_and_extra_clone() {
+        let Some(romfs) = romfs_dir() else { return };
+        let extra: PB = temp_dir("only-pad-clone");
+        let clone_json: &str = concat!(
+            r#"{"format": 2, "enemy": "Enemy_C_WolfosTest", "base": "Enemy_Wolfos_White", "changes": ["#,
+            r#"{"op": "behavior", "id": "poc_disengage", "card": "attack_chain", "values": {"trigger": "BasicAttack", "variation": "Disengage", "chance": 100, "steps": ["BasicAttack", "BackFlip"], "cut": 150, "gap": 0, "recovery": 26, "recover_as": "Wait"}}"#,
+            r#"]}"#
+        );
+        fs::write(extra.join("Enemy_C_WolfosTest.json"), clone_json).unwrap();
+
+        let load_unpadded: PB = temp_dir("only-unpadded");
+        let built_unpadded: BuiltEnemies = build_enemies(
+            &romfs,
+            &load_unpadded,
+            "only-unpadded",
+            &BuildEnemiesOpts {
+                enhanced: true,
+                extra_behaviors: Some(extra.clone()),
+                strict_behaviors: true,
+                actors: vec!["Enemy_C_WolfosTest".to_string()],
+                only: vec!["Enemy_Wolfos_White".to_string()],
+                rstb_pad_kb: 0,
+                host: Host::Longshot,
+            },
+        )
+        .unwrap();
+        assert_eq!(built_unpadded.manifest.actors.len(), 2);
+        assert!(built_unpadded.manifest.actors.contains_key("Enemy_C_WolfosTest"));
+        assert!(built_unpadded.manifest.actors.contains_key("Enemy_Wolfos_White"));
+        assert_eq!(built_unpadded.manifest.skipped.len(), 0);
+
+        let load_padded: PB = temp_dir("only-padded");
+        let built_padded: BuiltEnemies = build_enemies(
+            &romfs,
+            &load_padded,
+            "only-padded",
+            &BuildEnemiesOpts {
+                enhanced: true,
+                extra_behaviors: Some(extra.clone()),
+                strict_behaviors: true,
+                actors: vec!["Enemy_C_WolfosTest".to_string()],
+                only: vec!["Enemy_Wolfos_White".to_string()],
+                rstb_pad_kb: 256,
+                host: Host::Longshot,
+            },
+        )
+        .unwrap();
+        let mut rf: Romfs = Romfs::open(&romfs).unwrap();
+        let raw_a: Vec<u8> = rf.zs.decompress(&fs::read(built_unpadded.root.join("romfs").join(rsizetable::TABLE_PATH)).unwrap()).unwrap();
+        let raw_b: Vec<u8> = rf.zs.decompress(&fs::read(built_padded.root.join("romfs").join(rsizetable::TABLE_PATH)).unwrap()).unwrap();
+        let rst_a: Rst = Rst::parse(&raw_a).unwrap();
+        let rst_b: Rst = Rst::parse(&raw_b).unwrap();
+        let key: String = pk::pack_of("Enemy_Wolfos_White");
+        assert_eq!(rst_b.get(&key).unwrap(), rst_a.get(&key).unwrap() + 256 * 1024);
+
+        let _ = fs::remove_dir_all(&extra);
+        let _ = fs::remove_dir_all(&load_unpadded);
+        let _ = fs::remove_dir_all(&load_padded);
     }
 }
