@@ -231,6 +231,21 @@ pub fn shipped_in_place() -> Res<Vec<crate::fight::recipe::Recipe>> {
     Ok(out)
 }
 
+pub fn donor_sources() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in shipped_in_place().unwrap_or_default() {
+        for values in r.enhanced.iter().filter_map(|c| c.get("values")) {
+            for key in ["donor_actor", "donor_projectile"] {
+                out.extend(values.get(key).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(pack::pack_of));
+            }
+            if ["elink_user", "charge_fx"].iter().any(|k| values.get(k).and_then(|v| v.as_str()).is_some_and(|u| !u.is_empty())) {
+                out.push(crate::difficulty::elink::FILE.to_string());
+            }
+        }
+    }
+    out
+}
+
 pub fn has_consumer(enemy: &str) -> bool {
     base_of(enemy).is_some()
         || IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy)

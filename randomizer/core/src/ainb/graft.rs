@@ -265,7 +265,7 @@ pub const SIMULTANEOUS: u16 = 3;
 const ROOT_AT: usize = 0x14;
 const CMD: usize = 0x18;
 const ENTRY_AT: usize = 6;
-const ENTRY: u8 = 4;
+pub(crate) const ENTRY: u8 = 4;
 const MAX_CMD_LEN: usize = 40;
 
 pub fn valid_command_name(name: &str) -> bool {
