@@ -777,6 +777,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0x20000,
     },
     BehaviorCardDef {
+        id: "shield_bash",
+        name: "Shield Bash",
+        summary: "Play a shield-block animation while firing a short-range knockback impact burst that pushes and knocks Link back.",
+        params: combat::SHIELD_BASH_PARAMS,
+        heap_extra: 0x20000,
+    },
+    BehaviorCardDef {
         id: "gamedata_int_gte",
         name: "GameData Int Gate",
         summary: "Gate an ActionRoot command on a GameDataInt flag being greater than or equal to a threshold.",
@@ -1043,6 +1050,7 @@ pub(super) fn apply(
         "fire_breath_clearance" => combat::apply_fire_breath_clearance(def, base_pack, n, st, at, values),
         "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, rf, n, st, at, values),
         "shooter_move" => combat::apply_shooter_move(def, rf, n, st, at, values),
+        "shield_bash" => combat::apply_shield_bash(def, base_pack, rf, n, st, at, values),
         "gamedata_int_gte" => combat::apply_gamedata_int_gte(def, base_pack, n, st, at, values),
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
         "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
@@ -3521,7 +3529,8 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 67);
+        assert_eq!(all.len(), 68);
+        assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
