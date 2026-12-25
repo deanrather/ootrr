@@ -25,6 +25,7 @@
         "ignore_forbid_area": true,
         "use_sight": true,
         "use_intuition": true,
+        "alert_enabled": false,
         "force_system_range": false,
         "sight_occlusion": false,
         "track_offset_y": 0.6,

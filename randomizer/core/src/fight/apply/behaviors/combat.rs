@@ -1564,13 +1564,14 @@ pub(super) fn apply_skullwalltula_floor_mode(
     let cd_scuttle: usize = g.frame_counter("sw floor scuttle", attack_cooldown, false, scuttle_el, cd_done)?;
     let atk_seq: usize = g.sequential("sw floor atk", false, &[atk_el, cd_scuttle])?;
     let range_sel: usize = g.when_within("sw floor range", attack_range, atk_seq, crawl_el)?;
+    let loop_seq: usize = g.sequential("sw floor loop", true, &[range_sel])?;
     let mut patched: Ainb = g.into_ainb();
     let count: usize = patched.params[root_el].pl[2][0] as usize;
     let base: usize = patched.params[root_el].pl[2][1] as usize;
     if count == 0 {
         return Err(E::Msg(format!("{}: {SW_FORCE_RESULT} lacks Execute child", def.id)).into());
     }
-    patched.params[root_el].plugs[base].a = range_sel as u32;
+    patched.params[root_el].plugs[base].a = loop_seq as u32;
     st.ainbs.insert(SW_LAND_AINB.to_string(), (land_path, patched));
     st.repoint_ainb(base_pack, n, SW_LAND_AINB, &land_new, &mut BS::new())?;
 

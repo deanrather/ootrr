@@ -100,6 +100,7 @@ mod tests {
         assert_eq!(perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Nd::Bool(false)));
         let sight: &Nd = perc.root.get("SightParam").unwrap();
         assert_eq!(sight.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(false)));
+        assert_eq!(sight.get("IsAlertEnabled"), Some(&Nd::Bool(false)));
         let intui: &Nd = perc.root.get("IntuitionParam").unwrap();
         assert_eq!(intui.get("Range"), Some(&Nd::F32(10.0)));
 
