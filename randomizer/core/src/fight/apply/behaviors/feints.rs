@@ -1648,9 +1648,22 @@ mod tests {
             ("BasicAttack", 112, "FeintShort", 0.30 * 0.5),
             ("BasicAttack", 112, "FeintLong", 0.30 * 0.5),
             ("BasicAttack", 112, "FlankDouble", 0.70 * 0.40),
-            ("RushAttack", 116, "CrossRush", 0.40),
-            ("RushAttack", 116, "RoarRush", 0.60 * 0.40),
+            ("RushAttack", 116, "FireBreath", 0.45),
+            ("RushAttack", 116, "CrossRush", 0.55 * 0.40),
         ];
+        for variation in ["FeintShort", "FeintLong"] {
+            let root: usize = aa.cmd_root(&format!("BasicAttack:{variation}")).unwrap();
+            assert_eq!(aa.el_type(root), PARALLEL, "{variation} must have no counter reaction switch");
+        }
+        let shooter: String = refd_opt(&ap.entries, &pk::actor_file("Enemy_Dinolfos"), "Components/ShooterRef").unwrap();
+        assert!(ap.own.contains(&shooter), "{shooter} is not a private file");
+        assert_eq!(ap.extra_packs.len(), 1);
+        let projectile: &str = "PoeHyrule_Bullet_FireBall_Enemy_Dinolfos_Ootrr";
+        assert_eq!(ap.extra_packs[0].actor, projectile);
+        assert_eq!(ap.extra_packs[0].donor.as_deref(), Some("PoeHyrule_Bullet_FireBall"));
+        let shooter_by: By = By::parse(&find_entry(&ap.entries, &shooter).unwrap().data).unwrap();
+        let shot: &Nd = shooter_by.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap().first().unwrap();
+        assert_eq!(shot.get("Actor").and_then(Nd::as_str), Some(pk::work(&pk::actor_file(projectile)).as_str()));
         let seq_path: &String = ap.own.iter().find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb")).unwrap();
         let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
         let invokes = |verb: i32, variation: &str| -> usize {
@@ -1720,7 +1733,7 @@ mod tests {
         assert_eq!(resolve_ref(atk_ref).as_deref(), Some(atk.name.as_str()));
 
         let as_raw: Vec<u8> = rf.read_zs("AS/Enemy_Dinolfos.root.asb.zs").unwrap();
-        for cmd in ["Wait", "BackStep"] {
+        for cmd in ["Wait", "Uproar"] {
             let name: Vec<u8> = [&[0u8], cmd.as_bytes(), &[0u8]].concat();
             assert!(as_raw.windows(name.len()).any(|w| w == name.as_slice()), "Dinolfos has no {cmd} animation command");
         }

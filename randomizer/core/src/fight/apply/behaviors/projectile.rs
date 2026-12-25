@@ -1,6 +1,6 @@
 use super::chains::{find_bb_bool_table, pose};
 use super::combat::{attach_shooter_pack, derived_projectile_name};
-use super::feints::{build_play, counter, patch_dispatch, timed, IDLE};
+use super::feints::{build_play, counter, patch_dispatch, run_of, timed, IDLE};
 use super::poe::add_modc;
 use super::steer::{f32_le, face_target, live_target, query, s32_le, toward, MAT33, U32_PTR, VEC3};
 use super::*;
@@ -31,7 +31,9 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "bone", title: "Muzzle bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Head"), tried: Tried::No, choices: &[], note: "Bone of this enemy that holds the projectile until the shot." },
         ParamDef { key: "charge", title: "Charge length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 frames of standing still with the projectile in view." },
         ParamDef { key: "charge_as", title: "Charge AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the charge." },
+        ParamDef { key: "face_frames", title: "Turn length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120. The enemy stops turning after this many frames of the charge. 0, or the charge length or more, turns for the whole charge." },
         ParamDef { key: "speed", title: "Shot speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::No, choices: &[], note: "1 to 40 metres a second towards the target." },
+        ParamDef { key: "follow", title: "Follow-through", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120 frames to keep the charge animation after the shot, before the opening. 0 goes straight to the opening." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(48), tried: Tried::No, choices: &[], note: "12 to 120 frames after the shot." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the opening." },
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key. The shot is never picked while it differs from Required bool value. Needs a fight graph that invokes the trigger itself." },
@@ -45,7 +47,9 @@ struct Shot<'a> {
     bone: &'a str,
     charge: i32,
     charge_as: &'a str,
+    face_frames: i32,
     speed: f32,
+    follow: i32,
     recovery: i32,
     recover_as: &'a str,
 }
@@ -132,6 +136,25 @@ fn sleep_unfired(a: &mut Ainb, seed: &str) -> Res<usize> {
     a.add_node(&hook::switch(seed, held, sleep, none))
 }
 
+fn face_during(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+    let face: usize = face_target(a, seed)?;
+    if shot.face_frames <= 0 || shot.face_frames >= shot.charge {
+        return Ok(face);
+    }
+    let t: usize = a.add_node(&counter(&format!("{seed} turn timer"), shot.face_frames as f32))?;
+    let turn: usize = a.add_node(&timed(&format!("{seed} turn window"), &[t, face]))?;
+    let still: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} turn done")))?;
+    a.add_node(&run_of(&format!("{seed} turn then hold"), &[turn, still], false))
+}
+
+fn follow_through(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+    let t: usize = a.add_node(&counter(&format!("{seed} timer"), shot.follow as f32))?;
+    let cmd: u32 = a.pool.add(shot.charge_as);
+    let empty: u32 = a.pool.add("");
+    let play: usize = a.add_node(&build_play(&format!("{seed} anim"), cmd, empty, true))?;
+    a.add_node(&timed(seed, &[t, play]))
+}
+
 fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let reset_file: String = format!("{RESET_SPEED}.ainb");
     if !files(a).contains(&reset_file.as_str()) {
@@ -145,12 +168,16 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let cmd: u32 = a.pool.add(shot.charge_as);
     let empty: u32 = a.pool.add("");
     let play: usize = a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false))?;
-    let face: usize = face_target(a, &format!("{seed} charge"))?;
+    let face: usize = face_during(a, &format!("{seed} charge"), shot)?;
     let hold: usize = prepare(a, &format!("{seed} prepare"), shot)?;
     let charge: usize = a.add_node(&timed(&format!("{seed} charge"), &[timer, play, face, hold]))?;
     let fire: usize = shoot(a, &format!("{seed} shoot"), shot)?;
-    let open: usize = pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?;
-    let update: usize = hook::sequence(a, &format!("{seed} steps"), &[charge, fire, open])?;
+    let mut steps: Vec<usize> = vec![charge, fire];
+    if shot.follow > 0 {
+        steps.push(follow_through(a, &format!("{seed} follow"), shot)?);
+    }
+    steps.push(pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?);
+    let update: usize = hook::sequence(a, &format!("{seed} steps"), &steps)?;
     let leave: usize = sleep_unfired(a, &format!("{seed} leave"))?;
     a.add_node(
         &Spec::composite(STATE, seed)
@@ -183,13 +210,18 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let bone: String = param_str(&CARD, values, "bone", at)?;
     let charge: i32 = param_s32(&CARD, values, "charge", at)?;
     let charge_as: String = param_str(&CARD, values, "charge_as", at)?;
+    let face_frames: i32 = param_s32(&CARD, values, "face_frames", at)?;
     let speed: f32 = param_f32(&CARD, values, "speed", at)?;
+    let follow: i32 = param_s32(&CARD, values, "follow", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
     let recover_as: String = param_str(&CARD, values, "recover_as", at)?;
     let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
     let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
     if !(12..=120).contains(&charge) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) || !(1.0..=40.0).contains(&speed) {
         return Err(refuse("Use 12 to 120 frames for charge and recovery, 0 to 100 for chance and 1 to 40 for speed".into()).into());
+    }
+    if !(0..=120).contains(&follow) || !(0..=120).contains(&face_frames) {
+        return Err(refuse("Use 0 to 120 frames for follow and face_frames".into()).into());
     }
     for (name, v) in [("slot", &slot), ("bone", &bone), ("charge_as", &charge_as), ("recover_as", &recover_as)] {
         if v.is_empty() || v.len() > 64 || !v.bytes().all(|b| b.is_ascii_graphic()) {
@@ -221,7 +253,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("{command} already exists in ActionRoot")).into());
     }
     let seed: String = format!("{} shot {command}", n.enemy);
-    let shot: Shot = Shot { slot: &slot, bone: &bone, charge, charge_as: &charge_as, speed, recovery, recover_as: &recover_as };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, charge, charge_as: &charge_as, face_frames, speed, follow, recovery, recover_as: &recover_as };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
@@ -303,6 +335,85 @@ mod tests {
             }
         }
         assert!(saw_cmd, "BasicAttack:Spit missing from ActionRoot");
+    }
+
+    fn dinolfos_breath(rf: &mut Romfs, extra: &[(&str, i64)]) -> Result<Applied, Fail> {
+        let es: Vec<Entry> = pack_of(rf, "Enemy_Dinolfos");
+        let mut values: Vec<(String, J)> = vec![
+            ("trigger".to_string(), J::from("RushAttack")),
+            ("variation".to_string(), J::from("Breath")),
+            ("bone".to_string(), J::from("Chin")),
+            ("charge".to_string(), J::Int(40)),
+            ("charge_as".to_string(), J::from("Uproar")),
+        ];
+        values.extend(extra.iter().map(|(k, v)| (k.to_string(), J::Int(*v))));
+        let ch: Change = Change::Behavior { id: "breath".to_string(), card: CARD.id.to_string(), values };
+        apply_recipe(&es, &recipe_v2("Enemy_Dinolfos", "Enemy_Dinolfos", vec![ch]), rf)
+    }
+
+    fn kids(a: &Ainb, i: usize) -> Vec<usize> {
+        a.params[i].group(2).iter().map(|p| p.a as usize).collect()
+    }
+
+    fn breath_steps(ap: &Applied) -> (Ainb, Vec<usize>) {
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            let errs: Vec<String> = audit(&a);
+            assert!(errs.is_empty(), "{}: {errs:?}", e.name);
+            if a.cmd_root("RushAttack:Breath").is_some() {
+                let shots: Vec<usize> = a.find_els(SHOOT);
+                assert_eq!(shots.len(), 1);
+                let (seq, _): (usize, usize) = a.parent_of(shots[0]).unwrap();
+                let steps: Vec<usize> = kids(&a, seq);
+                return (a, steps);
+            }
+        }
+        panic!("RushAttack:Breath missing from ActionRoot")
+    }
+
+    #[test]
+    fn feat_projectile_follow_and_face_frames_bound_the_turn_and_hold_the_pose() {
+        let Some(mut rf) = romfs() else { return };
+        let ap: Applied = dinolfos_breath(&mut rf, &[("follow", 18), ("face_frames", 28)]).unwrap();
+        let (a, steps): (Ainb, Vec<usize>) = breath_steps(&ap);
+        assert_eq!(steps.len(), 4);
+        assert_eq!(a.el_name(steps[1]), SHOOT);
+        let charge: Vec<usize> = kids(&a, steps[0]);
+        assert_eq!(charge.len(), 4);
+        assert_eq!(a.prop_f32(charge[0], "BaseFrameTime"), Some(40.0));
+        assert_eq!(a.prop_str(charge[1], "ASCommand"), Some("Uproar"));
+        assert_eq!(a.prop_bool(charge[1], "IsIgnoreSameCommand"), Some(false));
+        let turn: Vec<usize> = kids(&a, charge[2]);
+        assert_eq!(turn.len(), 2);
+        let window: Vec<usize> = kids(&a, turn[0]);
+        assert_eq!(a.prop_f32(window[0], "BaseFrameTime"), Some(28.0));
+        assert_eq!(a.el_name(window[1]), "ExecutePhysicsSetForwardDir");
+        assert_eq!(a.el_name(turn[1]), IDLE, "the turn branch must stay busy or it ends the charge early");
+        assert_eq!(a.el_name(charge[3]), PREPARE);
+        let follow: Vec<usize> = kids(&a, steps[2]);
+        assert_eq!(a.prop_f32(follow[0], "BaseFrameTime"), Some(18.0));
+        assert_eq!(a.prop_str(follow[1], "ASCommand"), Some("Uproar"));
+        assert_eq!(a.prop_bool(follow[1], "IsIgnoreSameCommand"), Some(true));
+        assert_eq!(a.prop_str(kids(&a, steps[3])[1], "ASCommand"), Some("Wait"));
+    }
+
+    #[test]
+    fn feat_projectile_follow_and_face_frames_default_to_the_plain_shot() {
+        let Some(mut rf) = romfs() else { return };
+        let plain: Applied = dinolfos_breath(&mut rf, &[]).unwrap();
+        let (a, steps): (Ainb, Vec<usize>) = breath_steps(&plain);
+        assert_eq!(steps.len(), 3);
+        assert_eq!(a.el_name(kids(&a, steps[0])[2]), "ExecutePhysicsSetForwardDir");
+        for face in [0, 40, 120] {
+            let same: Applied = dinolfos_breath(&mut rf, &[("follow", 0), ("face_frames", face)]).unwrap();
+            assert_eq!(same.entries.len(), plain.entries.len());
+            for (x, y) in same.entries.iter().zip(&plain.entries) {
+                assert_eq!((&x.name, &x.data), (&y.name, &y.data), "face_frames {face}");
+            }
+        }
+        for bad in [("follow", -1), ("follow", 121), ("face_frames", -1), ("face_frames", 121)] {
+            assert!(dinolfos_breath(&mut rf, &[bad]).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

@@ -15,10 +15,7 @@
         "at": 10,
         "hold": 36,
         "hold_long": 54,
-        "mode": "sway",
-        "react_as": "BackStep",
-        "react_frames": 36,
-        "react_on": "swing_or_hit"
+        "mode": "sway"
       }
     },
     {
@@ -37,6 +34,27 @@
     },
     {
       "op": "behavior",
+      "id": "fire_breath",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "RushAttack",
+        "variation": "FireBreath",
+        "chance": 45,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Chin",
+        "charge": 40,
+        "charge_as": "Uproar",
+        "follow": 18,
+        "face_frames": 28,
+        "speed": 12.0,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "cross_rush",
       "card": "attack_chain",
       "values": {
@@ -46,20 +64,6 @@
         "steps": ["RushAttack", "SideStep:Left", "BasicAttack:Fast"],
         "gap": 8,
         "recovery": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "roar_rush",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "RushAttack",
-        "variation": "RoarRush",
-        "chance": 40,
-        "steps": ["Uproar", "RushAttack"],
-        "gap": 8,
-        "recovery": 42,
         "recover_as": "Wait"
       }
     },
