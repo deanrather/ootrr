@@ -59,12 +59,35 @@
     },
     {
       "op": "behavior",
+      "id": "frost_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "FrostSpit",
+        "chance": 32,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Tooth_1",
+        "hop_step": "Run",
+        "hop_tune": ["Speed=1"],
+        "fire_at": 26,
+        "speed": 10.0,
+        "element": "ice",
+        "damage": 2,
+        "elink_user": "Twinrova_Bullet_IceBullet",
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "approach_double_hop",
       "card": "attack_chain",
       "values": {
         "trigger": "Run",
         "variation": "DoubleHop",
-        "chance": 40,
+        "chance": 35,
         "steps": ["Run", "Run"],
         "gap": 6,
         "recovery": 42,

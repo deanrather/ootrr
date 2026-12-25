@@ -31,12 +31,33 @@
     },
     {
       "op": "behavior",
+      "id": "quake_slam",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Walk",
+        "variation": "QuakeSlam",
+        "chance": 30,
+        "donor_actor": "Enemy_Moblin_Club",
+        "donor_projectile": "Enemy_MoblinClub_ShockWave",
+        "slot": "ShockWave",
+        "bone": "Skl_Root",
+        "hop_step": "Run",
+        "hop_tune": ["JumpHight=3.2", "Speed=1"],
+        "fire_at": 56,
+        "speed": 12.0,
+        "damage": 2,
+        "recovery": 60,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "double_pounce",
       "card": "attack_chain",
       "values": {
         "trigger": "Walk",
         "variation": "Double",
-        "chance": 35,
+        "chance": 30,
         "steps": ["Walk", "Walk"],
         "gap": 6,
         "recovery": 45,
@@ -50,7 +71,7 @@
       "values": {
         "trigger": "Walk",
         "variation": "HighLeap",
-        "chance": 46,
+        "chance": 45,
         "steps": ["Walk", "Run"],
         "gap": 6,
         "recovery": 48,
