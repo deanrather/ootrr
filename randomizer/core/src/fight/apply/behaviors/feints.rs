@@ -86,7 +86,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     heap_extra: 0x18000,
 };
 
-fn verb_id(command: &str) -> Option<i32> {
+pub(super) fn verb_id(command: &str) -> Option<i32> {
     match command {
         "BasicAttack" => Some(112),
         "RushAttack" => Some(116),
@@ -1556,10 +1556,28 @@ mod tests {
             assert!((got - p).abs() < 1e-5, "{command}:{variation} chance {got}");
         }
         assert_eq!(matching_invokes(&sa, 112, "").len(), 1);
+        assert!(aa.cmd_root("PreLaunch:SpinBreathTell").is_some());
+        assert_eq!(matching_invokes(&sa, 179, "SpinBreathTell").len(), 1);
         assert!(aa.cmd_root("Wait:SpinBreathCool").is_some());
         assert_eq!(matching_invokes(&sa, 40, "SpinBreathCool").len(), 1);
         assert_eq!(sa.find_els(DRAW).len(), 4);
         assert!(aa.find_els("ExecutePhysicsCctSetAngularVelocityMps").len() >= 4);
+        let spin_mod_path: &String = ap.own.iter().find(|p| p.contains("SpinBreath") && p.ends_with(".module.ainb")).unwrap();
+        let orig_mod_bytes: &[u8] = &find_entry(&es, "AI/Freezard.action.BasicAttack.module.ainb").unwrap().data;
+        let kept_mod_bytes: &[u8] = &find_entry(&ap.entries, "AI/Freezard.action.BasicAttack.module.ainb").unwrap().data;
+        assert_eq!(orig_mod_bytes, kept_mod_bytes);
+        let sm: Ainb = Ainb::parse(&find_entry(&ap.entries, spin_mod_path).unwrap().data).unwrap();
+        assert!(audit(&sm).is_empty(), "spin module audit: {:?}", audit(&sm));
+        assert!(files(&aa).contains(&file(spin_mod_path)));
+        assert!(sm.find_els("ExecuteGenericCounter").iter().any(|&i| sm.prop_f32(i, "BaseFrameTime") == Some(75.0)));
+        assert!(sm.find_els("ExecutePauseCounter").iter().any(|&i| sm.prop_f32(i, "BaseFrameTime") == Some(15.0)));
+        let read_f32 = |el: usize, name: &str| -> Option<f32> {
+            let x: crate::ainb::Input = sm.input(2, sm.find_in(el, 2, name)?)?;
+            Some(f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
+        };
+        assert!(sm.find_els("QueryMathLerpF32").iter().any(|&i| read_f32(i, "ToF32") == Some(7.0)));
+        assert!(sm.find_els("QueryMathMulF32AndVector3f").iter().any(|&i| read_f32(i, "F32") == Some(7.0)));
+        assert!(sm.find_els("QueryMathDivF32").iter().any(|&i| read_f32(i, "InputB") == Some(7.0)));
     }
 
     #[test]

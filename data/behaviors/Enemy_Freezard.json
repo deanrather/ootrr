@@ -22,12 +22,16 @@
         "trigger": "BasicAttack",
         "variation": "SpinBreath",
         "chance": 25,
-        "tell_frames": 180,
-        "attack_frames": 120,
-        "cooldown_frames": 180,
+        "tell_verb": "PreLaunch",
+        "tell_frames": 150,
+        "attack_frames": 75,
+        "cooldown_frames": 150,
         "tell_as": "Attack",
+        "tell_rate": 1.0,
         "cooldown_as": "Wait",
-        "revolutions": 1.0
+        "revolutions": 1.0,
+        "breath_length": 7.0,
+        "breath_grow_frames": 15
       }
     },
     {

@@ -420,7 +420,7 @@ fn node_outs(a: &Ainb, el: usize) -> Res<Vec<(usize, String, String)>> {
     Ok(out)
 }
 
-fn add_modc(a: &mut Ainb, mod_file: &str) -> Res<()> {
+pub(super) fn add_modc(a: &mut Ainb, mod_file: &str) -> Res<()> {
     if a.modc.len() < 4 {
         return Err(E::Format("poe_meg_target_refresh: malformed ainb module catalog"));
     }
