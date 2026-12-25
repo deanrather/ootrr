@@ -174,13 +174,13 @@ fn feat_keese_flank_flies_a_private_fast_banked_circle() {
         let orbit: &String = ap.own.iter().find(|p| p.contains("_Flank.action.circlemove")).unwrap();
         let circle: usize = only(&a, &arc, stem(orbit));
         assert_eq!(a.prop_str(circle, "ASCommand"), Some("Glide"), "{enemy}");
-        assert_eq!(a.prop_f32(only(&a, &arc, COUNTER), "BaseFrameTime"), Some(110.0), "{enemy}");
+        assert_eq!(a.prop_f32(only(&a, &arc, COUNTER), "BaseFrameTime"), Some(95.0), "{enemy}");
         assert_eq!(a.el_name(steps[1]), "Keese.action.basicattack.module", "{enemy}");
         assert_eq!(files(&a).iter().filter(|f| **f == file(orbit)).count(), 1, "{enemy}");
         assert_eq!(a.find_els(CIRCLE), graph(&es, "AI/Keese.action.root.ainb").find_els(CIRCLE), "{enemy}");
         let m: Ainb = graph(&ap.entries, orbit);
         assert_eq!(crate::ainb::title(&m), Some(stem(orbit)), "{enemy}");
-        assert_eq!(f32_in(&m, m.find_els("QuerySelectF32ByBool")[0], "B"), 6.0, "{enemy}");
+        assert_eq!(f32_in(&m, m.find_els("QuerySelectF32ByBool")[0], "B"), 6.5, "{enemy}");
         let bank: usize = m.find_els("ExecuteBlackboardSetF32")[0];
         assert_eq!((m.prop_s32(bank, "BlackboardType"), m.prop_str(bank, "BlackboardKey")), (Some(3), Some("DirectionAngle")), "{enemy}");
         let (par, _): (usize, usize) = m.parent_of(bank).unwrap();
@@ -208,12 +208,7 @@ fn feat_only_fire_keese_spits_and_cleans_up_an_unfired_ball() {
         let slot: &Nd = &param.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap()[0];
         assert_eq!(slot.get("Actor").and_then(Nd::as_str), Some(pk::work(&pk::actor_file(&ball.actor)).as_str()));
 
-        let gate: usize = a.cmd_root("BasicAttack:Spit").unwrap();
-        let asks: usize = source(&a, gate, BOOL, "Input");
-        assert_eq!(a.prop_str(asks, "BlackboardKey"), Some("IsFireKeese"));
-        let branches: Vec<usize> = kids(&a, gate);
-        assert_eq!(branches[1], a.cmd_root("BasicAttack").unwrap());
-        let phases: Vec<usize> = kids(&a, branches[0]);
+        let phases: Vec<usize> = kids(&a, a.cmd_root("BasicAttack:Spit").unwrap());
         assert_eq!(a.el_name(phases[0]), "Cct.ResetForwardSpeed.module");
         assert!(files(&a).contains(&"Cct.ResetForwardSpeed.module.ainb"));
         let steps: Vec<usize> = kids(&a, phases[1]);
@@ -234,6 +229,36 @@ fn feat_only_fire_keese_spits_and_cleans_up_an_unfired_ball() {
         assert_eq!(a.prop_f32(only(&a, &under(&a, steps[2]), COUNTER), "BaseFrameTime"), Some(48.0));
         assert_eq!(a.el_name(source(&a, phases[2], BOOL, "Input")), "QueryShooterHasPreparedActor");
         assert_eq!(a.el_name(kids(&a, phases[2])[0]), "OneShotPrapreShooterSleep");
+    }
+}
+
+#[test]
+fn feat_extinguished_fire_keese_is_never_told_to_spit() {
+    let Some(mut rf) = romfs() else { return };
+    for (enemy, base) in KINDS {
+        let (_, ap): (Vec<Entry>, Applied) = built(&mut rf, enemy, base);
+        let named = |a: &Ainb, variation: &str| -> Vec<usize> {
+            let invokes: Vec<usize> = a.find_els("ExecuteBSAInvokeActionVerbWithArgs");
+            invokes.into_iter().filter(|&i| a.in_str(i, "ActionVerbVariation") == Some(variation)).collect()
+        };
+        let mut fights: Vec<Ainb> = ap.own.iter().filter(|p| p.ends_with(".ainb")).map(|p| graph(&ap.entries, p)).collect();
+        fights.retain(|a| !named(a, "Double").is_empty());
+        let [a]: &[Ainb] = fights.as_slice() else { panic!("{enemy} has {} fight graphs", fights.len()) };
+        assert!(audit(a).is_empty(), "{enemy} {:?}", audit(a));
+        let spits: Vec<usize> = named(a, "Spit");
+        let guards: Vec<usize> = a.find_els("QueryBlackboardGetBoolNoError").into_iter().filter(|&i| a.prop_str(i, "BlackboardKey") == Some("IsFireKeese")).collect();
+        assert_eq!((spits.is_empty(), guards.len()), (enemy != "Enemy_Keese_Fire", spits.len()), "{enemy}");
+        for spit in spits {
+            let [(roll, _)]: [(usize, usize); 1] = a.parents_of(spit).try_into().unwrap();
+            assert_eq!(a.el_name(source(a, roll, BOOL, "Input")), "QueryGenericGetRandomBool");
+            let [(gate, _)]: [(usize, usize); 1] = a.parents_of(roll).try_into().unwrap();
+            let asks: usize = source(a, gate, BOOL, "Input");
+            assert_eq!((a.prop_s32(asks, "BlackboardType"), a.prop_str(asks, "BlackboardKey")), (Some(1), Some("IsFireKeese")));
+            let vanilla: usize = kids(a, roll)[1];
+            assert_eq!(kids(a, roll), [spit, vanilla]);
+            assert_eq!(kids(a, gate), [roll, vanilla]);
+            assert!(named(a, "").contains(&vanilla));
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-use super::chains::{bool_gate, find_bb_bool_table, pose};
+use super::chains::{find_bb_bool_table, pose};
 use super::combat::{attach_shooter_pack, derived_projectile_name};
 use super::feints::{build_play, counter, patch_dispatch, timed, IDLE};
 use super::poe::add_modc;
@@ -34,7 +34,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "speed", title: "Shot speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::No, choices: &[], note: "1 to 40 metres a second towards the target." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(48), tried: Tried::No, choices: &[], note: "12 to 120 frames after the shot." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the opening." },
-        ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key. The trigger action runs instead while it differs from Required bool value." },
+        ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key. The shot is never picked while it differs from Required bool value. Needs a fight graph that invokes the trigger itself." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
     ],
     heap_extra: 0x28000,
@@ -214,17 +214,19 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     let (path, _): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, CARD.id)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing action root graph"))?;
-    let base: usize = a.cmd_root(&trigger).ok_or_else(|| refuse(format!("no {trigger} action")))?;
+    if a.cmd_root(&trigger).is_none() {
+        return Err(refuse(format!("no {trigger} action")).into());
+    }
     if a.cmd_root(&command).is_some() {
         return Err(refuse(format!("{command} already exists in ActionRoot")).into());
     }
     let seed: String = format!("{} shot {command}", n.enemy);
     let shot: Shot = Shot { slot: &slot, bone: &bone, charge, charge_as: &charge_as, speed, recovery, recover_as: &recover_as };
     let state: usize = build(a, &seed, &shot)?;
-    let entry: usize = if require_bool.is_empty() { state } else { bool_gate(a, &seed, &require_bool, require_value, state, base)? };
-    add_command(a, &command, entry, &format!("{seed} cmd"))?;
+    add_command(a, &command, state, &format!("{seed} cmd"))?;
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-    if !patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false)? {
+    let guard: Option<(&str, bool)> = (!require_bool.is_empty()).then_some((require_bool.as_str(), require_value));
+    if !patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, guard)? {
         return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())

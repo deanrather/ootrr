@@ -571,6 +571,7 @@ fn gate_invokes(
     specs: &[(String, i32, f32)],
     chance: i32,
     track: bool,
+    guard: Option<(&str, bool)>,
 ) -> Res<()> {
     let snap: Ainb = a.clone();
     for (idx, (orig_inv, key)) in invokes.into_iter().enumerate() {
@@ -610,7 +611,11 @@ fn gate_invokes(
             sticky_switch(a, &format!("{seed} split gate"), split_roll, invs[0], invs[1])?
         };
         let roll: usize = build_roll(a, &seed, chance, verb_num, key)?;
-        let sel: usize = sticky_switch(a, &format!("{seed} gate"), roll, feint_branch, orig_inv)?;
+        let pick: usize = sticky_switch(a, &format!("{seed} gate"), roll, feint_branch, orig_inv)?;
+        let sel: usize = match guard {
+            Some((bb_key, want)) => super::chains::bool_gate(a, &seed, bb_key, want, pick, orig_inv)?,
+            None => pick,
+        };
         for (parent, plug_idx) in parents {
             a.params[parent].plugs[plug_idx].a = sel as u32;
         }
@@ -652,7 +657,7 @@ fn apply_simple_seqs(
                 if invokes.is_empty() {
                     return Err(Refusal::new(Kind::Graph, format!("{}: {key} never invokes the action of its container", n.enemy)).into());
                 }
-                gate_invokes(a, invokes, label, 0, specs, chance, false)?;
+                gate_invokes(a, invokes, label, 0, specs, chance, false, None)?;
             }
             own_container(es, n, st, &asc)?;
             if let Some((_, y)) = st.bymls.get_mut(&asc)
@@ -930,6 +935,7 @@ pub(super) fn patch_dispatch(
     chance: i32,
     close: Option<(f32, f32)>,
     track: bool,
+    guard: Option<(&str, bool)>,
 ) -> Result<bool, Fail> {
     let (base_verb, base_var): (&str, &str) = command.split_once(':').unwrap_or((command, ""));
     let verb: Option<i32> = verb_id(base_verb);
@@ -951,8 +957,9 @@ pub(super) fn patch_dispatch(
             hits.push((seq_path, invokes));
         }
     }
-    if track && (matched_sel || matched_simple || split) {
-        return Err(Refusal::new(Kind::BadValue, format!("{}: track needs a fight graph that invokes {command} itself", n.enemy)).into());
+    if (track || guard.is_some()) && (matched_sel || matched_simple || split) {
+        let what: &str = if track { "track" } else { "require_bool" };
+        return Err(Refusal::new(Kind::BadValue, format!("{}: {what} needs a fight graph that invokes {command} itself", n.enemy)).into());
     }
     if split && !matched_sel && !matched_simple {
         return dispatch_at_root(es, n, st, command, variation, specs, chance);
@@ -961,7 +968,7 @@ pub(super) fn patch_dispatch(
         matched_seq = true;
         let seq_dst: String = ensure_global_or_pack_ainb(es, rf, n, st, &seq_path, "feint")?;
         let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("Missing LandBattle graph"))?;
-        gate_invokes(a, seq_invokes, &label, verb_num, specs, chance, track)?;
+        gate_invokes(a, seq_invokes, &label, verb_num, specs, chance, track, guard)?;
         st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
     }
     Ok(matched_sel || matched_simple || matched_seq)
@@ -1073,7 +1080,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
         return Ok(());
     }
 
-    if !patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, close, false)? {
+    if !patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, close, false, None)? {
         return Err(refuse(format!("LandBattle has no {command} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())

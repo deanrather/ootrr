@@ -522,7 +522,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             return Ok(());
         }
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track)? {
+        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None)? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
         Ok(())
