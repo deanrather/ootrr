@@ -6,12 +6,52 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "frost_bolt",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "FrostBolt",
+        "chance": 32,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Head",
+        "lead_step": "BackFlip",
+        "charge": 42,
+        "charge_as": "GuardShock",
+        "charge_fx": "OmenAttackIce_1st",
+        "speed": 11.0,
+        "recovery": 48,
+        "recover_as": "Wait",
+        "element": "ice",
+        "damage": 4,
+        "elink_user": "Twinrova_Bullet_IceBullet"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "vault_lunge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "VaultLunge",
+        "chance": 38,
+        "steps": ["BackFlip", "BasicAttack"],
+        "cut": 0,
+        "cut_last": 185,
+        "gap": 0,
+        "recovery": 28,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "feint",
       "card": "feint",
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 34,
+        "chance": 45,
         "at": 10,
         "hold": 32,
         "hold_long": 56,
@@ -20,38 +60,6 @@
         "react_frames": 45,
         "react_on": "hit",
         "cut": 220
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "backstep_lunge",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "BackstepLunge",
-        "chance": 36,
-        "steps": ["BackStep", "BasicAttack"],
-        "cut": 36,
-        "cut_last": 185,
-        "gap": 0,
-        "recovery": 26,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "feral_double",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "Double",
-        "chance": 48,
-        "steps": ["BasicAttack", "BasicAttack"],
-        "cut": 130,
-        "cut_last": 165,
-        "gap": 0,
-        "recovery": 36,
-        "recover_as": "Wait"
       }
     }
   ]

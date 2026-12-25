@@ -47,6 +47,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(song_models::SONGS.iter().map(|s| song_models::pack_of(s)));
     out.extend(crate::soul_model::sources());
     out.extend(crate::custom_enemies::sources());
+    out.extend(crate::custom_enemies::donor_sources());
     out.extend(crate::difficulty::size_data::sources());
     out.extend(gates::sources(gates::all()));
     for b in gates::SOUL_BARRIERS {
@@ -111,6 +112,14 @@ mod tests {
         let l: Vec<String> = list(&d);
         for f in ["Logic/WaterTemple_Level_Room_22_Prefab_84cd.logic.module.ainb", "Logic/Enemy_MiddleBoss_BigOcto_Prefab_076e.logic.module.ainb"] {
             assert!(l.iter().any(|x| x == f), "missing {f}");
+        }
+    }
+
+    #[test]
+    fn feat_the_list_names_the_files_a_shipped_projectile_attack_borrows() {
+        let l: Vec<String> = list(&Data::load().unwrap());
+        for p in ["Pack/Actor/Enemy_Poe_Hyrule.pack.zs", "Pack/Actor/PoeHyrule_Bullet_FireBall.pack.zs", crate::difficulty::elink::FILE] {
+            assert!(l.iter().any(|x| x == p), "missing {p}");
         }
     }
 

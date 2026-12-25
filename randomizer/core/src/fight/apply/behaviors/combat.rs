@@ -9,6 +9,7 @@ use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
 use crate::custom_enemies::pack as pk;
 use crate::difficulty::enhance_enemies as ee;
+use crate::difficulty::elink;
 use crate::difficulty::hook::{self, flag, SWITCH};
 use crate::error::{Error as E, Res};
 use crate::fight::apply::{refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DEATH_PARAM, Fail, Names, Note, State, SHOOTER_PARAM};
@@ -1083,7 +1084,92 @@ fn check_actor_token(def: &BehaviorCardDef, at: usize, name: &str, val: &str) ->
     Ok(())
 }
 
-fn attach_shooter_pack(
+pub(super) const CONVERSION_ELEMENTS: &[ParamDefault] = &[ParamDefault::Str(""), ParamDefault::Str("fire"), ParamDefault::Str("ice"), ParamDefault::Str("fire_ice")];
+const MAX_CONVERSION_DAMAGE: i32 = 80;
+
+#[derive(Default)]
+pub(super) struct Conversion<'a> {
+    pub element: &'a str,
+    pub damage: i32,
+    pub elink_user: &'a str,
+}
+
+impl Conversion<'_> {
+    fn check(&self, rf: &mut Romfs) -> Result<Vec<u32>, Fail> {
+        let refuse = |why: String| Refusal::new(Kind::BadValue, why);
+        let elements: Vec<u32> = match self.element {
+            "" => Vec::new(),
+            "fire" => vec![ELEM_FIRE],
+            "ice" => vec![ELEM_ICE],
+            "fire_ice" => vec![ELEM_FIRE, ELEM_ICE],
+            other => return Err(refuse(format!("unsupported projectile element {other:?} (expected fire, ice, fire_ice or empty)")).into()),
+        };
+        if !(0..=MAX_CONVERSION_DAMAGE).contains(&self.damage) {
+            return Err(refuse(format!("Use 0 to {MAX_CONVERSION_DAMAGE} for the projectile damage")).into());
+        }
+        if !self.elink_user.is_empty() && elink::Link::parse(&rf.read_zs(elink::FILE)?)?.user(self.elink_user).is_none() {
+            return Err(refuse(format!("the game has no effect user {:?}", self.elink_user)).into());
+        }
+        Ok(elements)
+    }
+
+    fn write(&self, elements: &[u32], base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+        let actor: String = pk::actor_file(donor);
+        let need = |from: &str, key: &str| {
+            refd_opt(base, from, key).ok_or_else(|| Refusal::new(Kind::BadValue, format!("{donor} has no {key} file in its own pack to convert")))
+        };
+        if !elements.is_empty() || self.damage > 0 {
+            let table_old: String = need(&actor, "Components/GameParameterTableRef")?;
+            let attack_old: String = need(&table_old, "Components/gamebalance_AttackParam")?;
+            let mut attack: By = By::parse(&find_entry(base, &attack_old)?.data)?;
+            if !elements.is_empty() {
+                let rows: &mut Vec<Nd> = attack.root.get_mut("AttackParams").and_then(Nd::as_arr_mut).ok_or(E::Format("The donor projectile has no AttackParams"))?;
+                for row in rows.iter_mut() {
+                    row.set("DamageElements", Nd::Arr(elements.iter().map(|&h| Nd::U32(h)).collect()));
+                }
+            }
+            if self.damage > 0 {
+                attack.root.set("BaseAttackPower", Nd::I32(self.damage));
+            }
+            let attack_new: String = format!("GameBalance/AttackParam/{name}.game__gamebalance__AttackParam.bgyml");
+            let table_new: String = format!("GameParameter/GameParameterTable/{name}.engine__actor__GameParameterTable.bgyml");
+            let mut table: By = By::parse(&find_entry(base, &table_old)?.data)?;
+            let comps: &mut Nd = table.root.get_mut("Components").ok_or(E::Format("The donor projectile's parameter table has no Components"))?;
+            comps.set("gamebalance_AttackParam", Nd::Str(format!("?{attack_new}")));
+            out.push(Entry { name: attack_new, data: attack.write()? });
+            out.push(Entry { name: table_new.clone(), data: table.write()? });
+            refs.push(("GameParameterTableRef", format!("?{table_new}")));
+        }
+        if self.element == "ice"
+            && let Some(old) = refd_opt(base, &actor, "Components/ChemicalRef")
+        {
+            let mut chem: By = By::parse(&find_entry(base, &old)?.data)?;
+            let mut burning: usize = 0;
+            if let Some(objects) = chem.root.get_mut("Object").and_then(Nd::as_arr_mut) {
+                for o in objects.iter_mut().filter(|o| matches!(o.get("InitialBurn"), Some(Nd::Bool(true)))) {
+                    o.set("InitialBurn", Nd::Bool(false));
+                    burning += 1;
+                }
+            }
+            if burning > 0 {
+                let new: String = format!("Component/ChemicalParam/{name}.game__component__ChemicalParam.bgyml");
+                out.push(Entry { name: new.clone(), data: chem.write()? });
+                refs.push(("ChemicalRef", format!("?{new}")));
+            }
+        }
+        if !self.elink_user.is_empty() {
+            let old: String = need(&actor, "Components/ELinkRef")?;
+            let mut link: By = By::parse(&find_entry(base, &old)?.data)?;
+            link.root.set("UserName", Nd::Str(self.elink_user.to_string()));
+            let new: String = format!("Component/ELink/{name}.engine__component__ELinkParam.bgyml");
+            out.push(Entry { name: new.clone(), data: link.write()? });
+            refs.push(("ELinkRef", format!("?{new}")));
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn attach_shooter_pack(
     def: &BehaviorCardDef,
     rf: &mut Romfs,
     n: &Names,
@@ -1096,6 +1182,7 @@ fn attach_shooter_pack(
     radius_scale: f32,
     power_rate: f32,
     damage: i32,
+    convert: &Conversion,
 ) -> Result<(), Fail> {
     check_actor_token(def, at, "donor_actor", donor_actor)?;
     check_actor_token(def, at, "donor_projectile", donor_projectile)?;
@@ -1108,6 +1195,11 @@ fn attach_shooter_pack(
     if damage < 0 {
         return Err(Refusal::new(Kind::BadValue, format!("{}: damage must be non-negative", def.id)).at_change(at).at_card(def.id).into());
     }
+    let place = |f: Fail| match f {
+        Fail::Refused(r) => Fail::Refused(r.at_change(at).at_card(def.id)),
+        other => other,
+    };
+    let elements: Vec<u32> = convert.check(rf).map_err(place)?;
 
     let proj_base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(donor_projectile))?)?;
     let mut proj_new: Vec<Entry> = proj_base.clone();
@@ -1153,6 +1245,7 @@ fn attach_shooter_pack(
         proj_new.push(Entry { name: bb_info_new.clone(), data: info_by.write()? });
         proj_refs.push(("BlackboardRef", format!("?{bb_info_new}")));
     }
+    convert.write(&elements, &proj_base, donor_projectile, projectile_name, &mut proj_new, &mut proj_refs).map_err(place)?;
     let proj_ap: Vec<u8> = pk::actor_param_with(donor_projectile, &proj_refs)?;
     proj_new.push(Entry { name: pk::actor_file(projectile_name), data: proj_ap });
     st.add_extra_pack(projectile_name.to_string(), Some(donor_projectile.to_string()), proj_base, proj_new);
@@ -1191,7 +1284,7 @@ pub(super) fn apply_attach_shooter_projectile(
     let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
     let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
     let damage: i32 = param_s32(def, values, "damage", at)?;
-    attach_shooter_pack(def, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage)
+    attach_shooter_pack(def, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default())
 }
 
 pub(super) fn derived_projectile_name(donor_projectile: &str, enemy: &str, override_name: &str) -> String {
@@ -1217,7 +1310,7 @@ pub(super) fn apply_shooter_move(
     let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
     let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
     let damage: i32 = param_s32(def, values, "damage", at)?;
-    attach_shooter_pack(def, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage)
+    attach_shooter_pack(def, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default())
 }
 
 pub fn gate_int_gte(a: &mut Ainb, seed: &str, flag_name: &str, threshold: i32, yes: usize, no: usize) -> Res<usize> {

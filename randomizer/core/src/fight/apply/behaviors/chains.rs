@@ -125,7 +125,8 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "cut", title: "Step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cut each non-last step short." },
         ParamDef { key: "cut_last", title: "Last step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cap the last step." },
         ParamDef { key: "lead_rate", title: "Follow-up lead rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.5 to 4.0 playback rate applied to the start of follow-up steps when Lead frames is set." },
-        ParamDef { key: "lead_frames", title: "Follow-up lead frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 120 frames to speed up the start of each step after the first." },
+        ParamDef { key: "lead_as", title: "Lead pose AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played for Lead frames before the first step (for example Intimidation). Cannot be used with Follow-up lead rate." },
+        ParamDef { key: "lead_frames", title: "Lead frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "With a Lead pose, its length: 0 to skip it, or 12 to 120 frames. Without one, 0 to disable, or 1 to 120 frames to speed up the start of each step after the first." },
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<verb>:<variation>, any variation in the trigger is replaced) so the vanilla attack stays in the move pool." },
         ParamDef { key: "track", title: "Re-aim each step", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Aim at the target's current position instead of where it stood when the chain began. Needs a variation name and a fight graph that invokes the attack itself." },
         ParamDef { key: "tune", title: "Last step tuning", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <property>=<0 to 300> values set on a private copy of the last step's modules (for example CurvePlayFrame=34)." },
@@ -136,6 +137,31 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     ],
     heap_extra: 0,
 };
+
+pub(super) fn pose(a: &mut Ainb, seed: &str, frames: i32, command: &str) -> Res<usize> {
+    let t: usize = a.add_node(&super::feints::counter(&format!("{seed} timer"), frames as f32))?;
+    let cmd: u32 = a.pool.add(command);
+    let empty: u32 = a.pool.add("");
+    let mv: usize = a.add_node(&super::feints::build_play(&format!("{seed} anim"), cmd, empty, false))?;
+    a.add_node(&super::feints::timed(seed, &[t, mv]))
+}
+
+pub(super) fn bool_gate(a: &mut Ainb, seed: &str, key: &str, want: bool, yes: usize, no: usize) -> Res<usize> {
+    let bb_key: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
+    let q: usize = a.add_node(
+        &Spec::query(BB_GET_BOOL, &format!("{seed} bb {key}"))
+            .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+            .prop(3, "BlackboardKey", bb_key)
+            .out(1, "Bool"),
+    )?;
+    let (t_branch, f_branch): (usize, usize) = if want { (yes, no) } else { (no, yes) };
+    let gate_seed: String = format!("{seed} bb gate");
+    let mut sw: Spec = hook::switch(&gate_seed, q, t_branch, f_branch);
+    for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
+        x.2 = hook::flag(true);
+    }
+    a.add_node(&sw)
+}
 
 fn unbusy<'a>(seed: &'a str, kid: usize) -> Spec<'a> {
     Spec::node(UNBUSY, seed)
@@ -171,7 +197,7 @@ fn parse_tune(s: &str) -> Option<(&str, f32)> {
     (named && (0.0..=300.0).contains(&v)).then_some((key, v))
 }
 
-fn tuned_copy(a: &mut Ainb, step: usize, tune: &[(&str, f32)], seed: &str) -> Res<Option<usize>> {
+pub(super) fn tuned_copy(a: &mut Ainb, step: usize, tune: &[(&str, f32)], seed: &str) -> Res<Option<usize>> {
     let snap: Ainb = a.clone();
     let ids: Vec<usize> = super::feints::input_closure(&snap, step);
     let lone: Ainb = super::feints::trim_plugs(&snap, &ids)?;
@@ -188,7 +214,7 @@ fn tuned_copy(a: &mut Ainb, step: usize, tune: &[(&str, f32)], seed: &str) -> Re
     Ok(copied.first().copied())
 }
 
-fn find_bb_bool_table(es: &[Entry], st: &State, key: &str) -> Option<String> {
+pub(super) fn find_bb_bool_table(es: &[Entry], st: &State, key: &str) -> Option<String> {
     for e in es {
         if !e.name.starts_with(BB_TABLE_PREFIX) || !e.name.ends_with(".bgyml") {
             continue;
@@ -228,6 +254,21 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     }
     if !(0..=120).contains(&lead_frames) || !(0.5..=4.0).contains(&lead_rate) {
         return Err(refuse("Use 0 to 120 for lead_frames and 0.5 to 4.0 for lead_rate".into()));
+    }
+    let lead_as: &str = match raw_val(values, "lead_as") {
+        Some(J::Str(s)) => s.as_str(),
+        _ => "",
+    };
+    if !lead_as.is_empty() {
+        if lead_as.len() > 64 || !lead_as.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(refuse(format!("Invalid lead_as command {lead_as:?}")));
+        }
+        if (1..12).contains(&lead_frames) {
+            return Err(refuse("Use 0 or 12 to 120 for lead_frames when lead_as is set".into()));
+        }
+        if (lead_rate - 1.0).abs() > 1e-4 {
+            return Err(refuse("lead_as and lead_rate both use lead_frames, so set only one of them".into()));
+        }
     }
     if cut > 0 && rush_from > 0 && rush_from >= cut {
         return Err(refuse("rush_from must be less than cut".into()));
@@ -290,7 +331,8 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
         };
         m.steps.len()
     };
-    let total: i32 = estimate_frames(step_count, gap, recovery);
+    let lead_pose: i32 = if lead_as.is_empty() { 0 } else { lead_frames };
+    let total: i32 = estimate_frames(step_count, gap, recovery).saturating_add(lead_pose);
     if total > MAX_CHAIN_FRAMES {
         return Err(refuse(format!("attack_chain estimated {total} frames exceeds {MAX_CHAIN_FRAMES} frame (8 s) cap")));
     }
@@ -318,6 +360,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let cut_last: i32 = param_s32(&CARD, values, "cut_last", at)?;
     let lead_rate: f32 = param_f32(&CARD, values, "lead_rate", at)?;
     let lead_frames: i32 = param_s32(&CARD, values, "lead_frames", at)?;
+    let lead_as: String = param_str(&CARD, values, "lead_as", at)?;
     let track: bool = param_bool(&CARD, values, "track", at)?;
     let tune_in: Vec<String> = param_str_list(&CARD, values, "tune", at)?;
     let tune: Vec<(&str, f32)> = tune_in.iter().filter_map(|s| parse_tune(s)).collect();
@@ -350,16 +393,15 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     let last_idx: usize = step_cmds.len().saturating_sub(1);
     let mut steps: Vec<usize> = Vec::new();
+    if !lead_as.is_empty() && lead_frames > 0 {
+        steps.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
+    }
     for (i, cmd) in step_cmds.iter().enumerate() {
         if i > 0 && gap > 0 {
             if gap_as.is_empty() {
                 steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
             } else {
-                let t: usize = a.add_node(&super::feints::counter(&format!("{label} gap {i} timer"), gap as f32))?;
-                let gap_cmd: u32 = a.pool.add(&gap_as);
-                let empty: u32 = a.pool.add("");
-                let mv: usize = a.add_node(&super::feints::build_play(&format!("{label} gap {i} anim"), gap_cmd, empty, false))?;
-                steps.push(a.add_node(&super::feints::timed(&format!("{label} gap {i}"), &[t, mv]))?);
+                steps.push(pose(a, &format!("{label} gap {i}"), gap, &gap_as)?);
             }
         }
         let mut step_node: usize = root(cmd)?;
@@ -402,11 +444,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if recover_as.is_empty() {
         steps.push(hook::counter_node(a, &format!("{label} opening"), recovery as f32)?);
     } else {
-        let t: usize = a.add_node(&super::feints::counter(&format!("{label} opening timer"), recovery as f32))?;
-        let cmd: u32 = a.pool.add(&recover_as);
-        let empty: u32 = a.pool.add("");
-        let mv: usize = a.add_node(&super::feints::build_play(&format!("{label} opening anim"), cmd, empty, false))?;
-        steps.push(a.add_node(&super::feints::timed(&format!("{label} opening"), &[t, mv]))?);
+        steps.push(pose(a, &format!("{label} opening"), recovery, &recover_as)?);
     }
     let entry: usize = hook::sequence(a, &label, &steps)?;
     if variation.is_empty() {
@@ -414,24 +452,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             entry
         } else {
             let orig_root: usize = root(&trigger)?;
-            let bb_key: Vec<u8> = a.pool.add(&require_bool).to_le_bytes().to_vec();
-            let q: usize = a.add_node(
-                &Spec::query(BB_GET_BOOL, &format!("{label} bb {require_bool}"))
-                    .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
-                    .prop(3, "BlackboardKey", bb_key)
-                    .out(1, "Bool"),
-            )?;
-            let (t_branch, f_branch): (usize, usize) = if require_value {
-                (entry, orig_root)
-            } else {
-                (orig_root, entry)
-            };
-            let gate_seed: String = format!("{label} bb gate");
-            let mut sw: Spec = hook::switch(&gate_seed, q, t_branch, f_branch);
-            for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
-                x.2 = hook::flag(true);
-            }
-            a.add_node(&sw)?
+            bool_gate(a, &label, &require_bool, require_value, entry, orig_root)?
         };
         crate::ainb::graft::set_command(a, &trigger, cmd_entry)?;
         Ok(())
@@ -450,7 +471,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             return Ok(());
         }
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track)? {
+        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None)? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
         Ok(())
@@ -531,6 +552,31 @@ mod tests {
         }
         let track: Vec<(String, J)> = vec![("track".to_string(), J::Bool(true))];
         assert_eq!(check_values(&track).unwrap_err().kind, Kind::BadValue);
+    }
+
+    #[test]
+    fn feat_attack_chain_validates_the_lead_pose_and_counts_it_in_the_cap() {
+        let chain = |step_count: usize, extra: &[(&str, J)]| -> Vec<(String, J)> {
+            let mut v: Vec<(String, J)> = vec![
+                ("trigger".to_string(), J::from("BasicAttack")),
+                ("steps".to_string(), J::Arr(vec![J::from("BasicAttack"); step_count])),
+                ("gap".to_string(), J::Int(0)),
+            ];
+            v.extend(extra.iter().map(|(k, x)| (k.to_string(), x.clone())));
+            v
+        };
+        let pose_of = |frames: i64| -> [(&str, J); 2] { [("lead_as", J::from("Intimidation")), ("lead_frames", J::Int(frames))] };
+        for frames in [0, 12, 46, 120] {
+            check_values(&chain(1, &pose_of(frames))).unwrap();
+        }
+        for frames in [-1, 1, 11, 121] {
+            assert_eq!(check_values(&chain(1, &pose_of(frames))).unwrap_err().kind, Kind::BadValue, "{frames}");
+        }
+        assert_eq!(check_values(&chain(1, &[("lead_as", J::from("Bad Space")), ("lead_frames", J::Int(46))])).unwrap_err().kind, Kind::BadValue);
+        assert_eq!(check_values(&chain(1, &[("lead_as", J::from("Wait")), ("lead_frames", J::Int(46)), ("lead_rate", J::Num(2.0))])).unwrap_err().kind, Kind::BadValue);
+        check_values(&chain(2, &[("lead_frames", J::Int(1)), ("lead_rate", J::Num(2.0))])).unwrap();
+        check_values(&chain(4, &pose_of(84))).unwrap();
+        assert!(check_values(&chain(4, &pose_of(85))).unwrap_err().text.contains("481"));
     }
 
     #[test]
