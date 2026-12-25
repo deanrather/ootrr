@@ -6,7 +6,7 @@ use super::steer::{f32_le, face_target, live_target, query, s32_le, toward, MAT3
 use super::*;
 use crate::ainb::graft::{add_command, valid_command_name};
 
-const STATE: u16 = 500;
+pub(super) const STATE: u16 = 500;
 const MODULE_CALL: u8 = 2;
 const MAT34: &str = "const sead::Matrix34f";
 const OVERWRITE: &str = "bb::OverwriteParam";

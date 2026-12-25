@@ -1623,14 +1623,17 @@ mod tests {
         assert!(normal.changes.is_empty());
         let off: Applied = apply_recipe(&es, &normal, &mut rf).unwrap();
         assert!(off.own.is_empty(), "normal mode added {:?}", off.own);
+        assert!(off.elink_adds.is_empty(), "normal mode added {:?}", off.elink_adds);
         assert_eq!(off.entries.len(), es.len());
         for e in &es {
             assert_eq!(find_entry(&off.entries, &e.name).unwrap().data, e.data, "normal mode changed {}", e.name);
         }
 
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
-        assert_eq!(r.changes.len(), 5);
+        assert_eq!(r.changes.len(), 6);
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        assert_eq!(ap.elink_adds.len(), 6);
+        assert!(ap.elink_adds.iter().all(|x| x.user == "Enemy_Dinolfos" && x.bone == "Weapon_R"));
         let mut audited: usize = 0;
         for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
             if es.iter().any(|o| o.name == e.name && o.data == e.data) {
@@ -1653,7 +1656,8 @@ mod tests {
         ];
         for variation in ["FeintShort", "FeintLong"] {
             let root: usize = aa.cmd_root(&format!("BasicAttack:{variation}")).unwrap();
-            assert_eq!(aa.el_type(root), PARALLEL, "{variation} must have no counter reaction switch");
+            let update: usize = aa.params[root].group(2)[1].a as usize;
+            assert_eq!(aa.el_type(update), PARALLEL, "{variation} must have no counter reaction switch");
         }
         let shooter: String = refd_opt(&ap.entries, &pk::actor_file("Enemy_Dinolfos"), "Components/ShooterRef").unwrap();
         assert!(ap.own.contains(&shooter), "{shooter} is not a private file");

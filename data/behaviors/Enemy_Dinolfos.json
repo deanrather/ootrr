@@ -75,6 +75,27 @@
         "element": "fire",
         "replace_existing": false
       }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_blade_tell",
+      "card": "weapon_vfx",
+      "values": {
+        "effect": "Enm_Fire_Burn_L_00",
+        "light_effect": "Enm_Fire_Burn_PointLight_00",
+        "bone": "Weapon_R",
+        "offsets_z": "0.3,0.6,0.9,1.2,1.5",
+        "stagger": 4,
+        "commands": [
+          "BasicAttack",
+          "BasicAttack:Fast",
+          "BasicAttack:FeintShort",
+          "BasicAttack:FeintLong",
+          "BasicAttack:FlankDouble",
+          "RushAttack",
+          "RushAttack:CrossRush"
+        ]
+      }
     }
   ]
 }

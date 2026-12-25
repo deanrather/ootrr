@@ -14,6 +14,7 @@ use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::custom_enemies::readback as rb;
+use crate::difficulty::fx::{self, BoneFx};
 use crate::difficulty::size_shapes::unwork;
 use crate::difficulty::spawn::{BB_HEAD, BB_SIZES, BB_TYPES};
 use crate::error::{Error as E, Res};
@@ -133,6 +134,7 @@ pub struct Applied {
     pub own: Vec<String>,
     pub peers: Vec<(String, usize)>,
     pub extra_packs: Vec<ExtraPack>,
+    pub elink_adds: Vec<BoneFx>,
     pub heap_extra: i32,
     pub fight_adds: Adds,
     pub module_adds: Adds,
@@ -168,6 +170,7 @@ struct State {
     own_raws: BM<String, Vec<u8>>,
     peers: Vec<(String, usize)>,
     extra_packs: Vec<ExtraPack>,
+    elink_adds: Vec<BoneFx>,
     actor_refs: BM<String, String>,
     global_z: Option<Vec<u8>>,
 }
@@ -721,7 +724,7 @@ fn apply_action_root(a: &mut Ainb, items: &[(usize, &str, &str, &J)], notes: &mu
 
 impl State {
     fn new(global_z: Option<Vec<u8>>) -> State {
-        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), actor_refs: BM::new(), global_z }
+        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), elink_adds: Vec::new(), actor_refs: BM::new(), global_z }
     }
 
     fn add_extra_pack(&mut self, actor: String, donor: Option<String>, base: Vec<Entry>, entries: Vec<Entry>) {
@@ -1401,7 +1404,7 @@ pub fn apply_with_cards(
     }
     notes.sort_by_key(|x| x.change);
     let heap_extra: i32 = behaviors::heap_extra(&r.changes);
-    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, heap_extra, fight_adds, module_adds })
+    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, elink_adds: st.elink_adds, heap_extra, fight_adds, module_adds })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1496,6 +1499,7 @@ pub fn stage_many_with_cards(
     let in_place_actors: Vec<&str> = recipes.iter().filter(|r| r.enemy == r.base).map(|r| r.base.as_str()).collect();
     let snap: pk::PackSnapshot = pk::PackSnapshot::capture(rf, have, &in_place_actors)?;
     let mut t: pk::Tables = pk::Tables::load(rf, have)?;
+    let mut elink_adds: Vec<BoneFx> = Vec::new();
     for r in recipes {
         let in_place: bool = r.enemy == r.base;
         let clone_have: Box<dyn Fn(&str) -> Option<Vec<u8>> + '_> = Box::new(snap.overlay(have));
@@ -1531,8 +1535,10 @@ pub fn stage_many_with_cards(
             projectiles,
             gamedata_flags,
         });
+        elink_adds.extend(ap.elink_adds);
         notes.extend(ap.notes);
     }
+    m.outs.extend(fx::bone_stage(rf, have, &elink_adds)?);
     t.outs(&mut m.outs)?;
     m.records = records.clone();
     Ok((m, notes, records))
