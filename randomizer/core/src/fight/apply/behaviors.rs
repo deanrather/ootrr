@@ -7,6 +7,7 @@ mod flight;
 mod miniboss;
 mod poe;
 mod projectile;
+mod spin;
 mod steer;
 
 pub(crate) use combat::can_apply_friendly_fire;
@@ -338,6 +339,7 @@ const WALLMASTER_FREE_ROAM_PARAMS: &[ParamDef] = &[
 pub const CARDS: &[BehaviorCardDef] = &[
     chains::CARD,
     feints::CARD,
+    spin::CARD,
     anubis::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
@@ -864,6 +866,9 @@ pub fn check_card(card: &str, values: &[(String, J)]) -> Result<(), Refusal> {
     if card == chains::CARD.id {
         chains::check_values(values)?;
     }
+    if card == spin::CARD.id {
+        spin::check_values(values)?;
+    }
     Ok(())
 }
 
@@ -960,6 +965,7 @@ pub(super) fn apply(
     match def.id {
         "attack_chain" => chains::apply(base_pack, rf, n, st, at, values),
         "feint" => feints::apply(base_pack, rf, n, st, at, values),
+        "spin_attack" => spin::apply(base_pack, rf, n, st, at, values),
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
@@ -3529,7 +3535,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 68);
+        assert_eq!(all.len(), 69);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);

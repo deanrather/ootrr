@@ -86,7 +86,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     heap_extra: 0x18000,
 };
 
-fn verb_id(command: &str) -> Option<i32> {
+pub(super) fn verb_id(command: &str) -> Option<i32> {
     match command {
         "BasicAttack" => Some(112),
         "RushAttack" => Some(116),
