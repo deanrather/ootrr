@@ -142,13 +142,110 @@ mod tests {
         assert_eq!(fight.find_els(DRAW).len(), draws);
     }
 
+    fn alive(a: &Ainb) -> Vec<bool> {
+        let mut seen: Vec<bool> = vec![false; a.els.len()];
+        let mut todo: Vec<usize> = vec![a.cmd_root("Root").unwrap()];
+        while let Some(i) = todo.pop() {
+            if !std::mem::replace(&mut seen[i], true) {
+                todo.extend(a.params[i].group(2).iter().map(|q| q.a as usize));
+            }
+        }
+        seen
+    }
+
+    fn source_of(a: &Ainb, i: usize, k: usize, name: &str) -> usize {
+        usize::try_from(a.input(k, a.find_in(i, k, name).unwrap()).unwrap().src).unwrap()
+    }
+
+    fn key_of(a: &Ainb, i: usize, k: usize, name: &str) -> u32 {
+        a.input(k, a.find_in(i, k, name).unwrap()).unwrap().flags
+    }
+
+    fn f32_of(a: &Ainb, i: usize, name: &str) -> f32 {
+        let v: Vec<u8> = a.input(2, a.find_in(i, 2, name).unwrap()).unwrap().val;
+        f32::from_le_bytes([v[0], v[1], v[2], v[3]])
+    }
+
+    fn lanes(swing: &Ainb) -> Vec<i32> {
+        let seen: Vec<bool> = alive(swing);
+        let mut out: Vec<i32> = swing.find_els("ExecuteBlackboardSetS32").into_iter().filter(|&i| seen[i] && swing.prop_str(i, "BlackboardKey") == Some("CurrentDirection")).map(|i| swing.in_s32(i, "S32").unwrap()).collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    fn check_wave_follows_swing(swing: &Ainb) {
+        const HOME_FORWARD: u32 = 0x8000_0001;
+        const THROW_FRAME: f32 = 55.0;
+        let seen: Vec<bool> = alive(swing);
+        let live = |name: &str| -> Vec<usize> { swing.find_els(name).into_iter().filter(|&i| seen[i]).collect() };
+        let shoot: Vec<usize> = live("OneShotShooterShoot");
+        assert_eq!(shoot.len(), 1);
+        let speed: usize = source_of(swing, shoot[0], 4, "InitVel");
+        assert_eq!((swing.el_name(speed), key_of(swing, speed, 4, "Vector")), ("QueryMathMulF32AndVector3f", HOME_FORWARD));
+        let writers: Vec<usize> = live("ExecuteBlackboardSetVec3fToBlackBoard").into_iter().filter(|&i| swing.prop_str(i, "BlackboardKey") == Some("HomeForwardDir")).collect();
+        assert_eq!(writers.len(), 2);
+        for &w in &writers {
+            assert_eq!(swing.el_name(source_of(swing, w, 4, "Vector")), "QueryPhysicsCctGetForwardDir");
+            assert_eq!(swing.prop_bool(w, "ExecuteOnce"), Some(false));
+        }
+        for s in live("SelectorMathLessOrEqualF32") {
+            assert_eq!(swing.el_name(source_of(swing, s, 2, "F32")), "QueryMathRandomF32", "the side swings can still be picked");
+        }
+        assert_eq!(lanes(swing), [0]);
+        let turns: Vec<usize> = live("ExecutePhysicsSetForwardDir");
+        assert_eq!(turns.len(), 1);
+        let gate: usize = swing.parent_of(turns[0]).unwrap().0;
+        let both: usize = source_of(swing, gate, 1, "Input");
+        let until: usize = source_of(swing, both, 1, "ValueB");
+        assert!(f32_of(swing, until, "F32Base") < THROW_FRAME);
+    }
+
+    #[test]
+    fn bug_the_shockwave_leaves_along_the_swing_on_both_club_moblins_and_every_move() {
+        let Some(mut rf) = game() else { return };
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let base: Vec<Entry> = vanilla(&mut rf);
+        let game_swing: Ainb = Ainb::parse(&base.iter().find(|e| e.name == "AI/MoblinClub.action.basicattack.module.ainb").unwrap().data).unwrap();
+        assert_eq!(lanes(&game_swing), [0, 1, 2]);
+        let home: usize = game_swing.find_els("ExecuteBlackboardSetVec3fToBlackBoard").into_iter().find(|&i| game_swing.prop_str(i, "BlackboardKey") == Some("HomeForwardDir")).unwrap();
+        let axes: usize = source_of(&game_swing, home, 4, "Vector");
+        assert_eq!(game_swing.el_name(source_of(&game_swing, axes, 5, "Mat33F")), "QueryActorGetHomeRotation");
+        let on: Layers = Layers::enhanced(true);
+        let (vanilla_kind, _): (Made, Vec<fa::Note>) = fa::stage(&mut rf, &none, &rst, &on.resolve(&in_place()).unwrap()).unwrap();
+        let normal: Made = stage(&mut rf, &none, &rst).unwrap();
+        let custom: Made = stage_with(&mut rf, &none, &rst, &on).unwrap();
+        for (m, actor, enhanced) in [(&vanilla_kind, BASE, true), (&normal, CLASS, false), (&custom, CLASS, true)] {
+            let es: Vec<Entry> = entries(&mut rf, m, actor);
+            let (name, swing): (String, Ainb) = added_graph(&es, &base, ".action.basicattack.module.ainb");
+            check_wave_follows_swing(&swing);
+            let (_, root): (String, Ainb) = added_graph(&es, &base, ".action.root.ainb");
+            let module: &str = name.trim_start_matches("AI/").trim_end_matches(".ainb");
+            assert_eq!(root.find_els("MoblinClub.action.basicattack.module").len(), 0, "{actor}");
+            let own: Vec<usize> = root.find_els(module);
+            assert!(!own.is_empty(), "{actor}");
+            for v in VARIATIONS.iter().filter(|_| enhanced) {
+                let mut todo: Vec<usize> = vec![root.cmd_root(&format!("BasicAttack:{v}")).unwrap()];
+                let mut seen: Vec<usize> = Vec::new();
+                while let Some(i) = todo.pop() {
+                    if !seen.contains(&i) {
+                        seen.push(i);
+                        todo.extend(root.params[i].group(2).iter().map(|q| q.a as usize));
+                    }
+                }
+                assert!(seen.iter().any(|i| own.contains(i)), "{actor} {v} plays another swing");
+            }
+        }
+    }
+
     #[test]
     fn feat_club_moblin_in_place_adds_nothing_when_normal_and_four_moves_when_enhanced() {
         let r: Recipe = in_place();
         let normal: Recipe = Layers::enhanced(false).resolve(&r).unwrap();
         assert!(normal.changes.is_empty());
         let enhanced: Recipe = Layers::enhanced(true).resolve(&r).unwrap();
-        assert_eq!(enhanced.changes.len(), 12);
+        assert_eq!(enhanced.changes.len(), 19);
         let Some(mut rf) = game() else { return };
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
