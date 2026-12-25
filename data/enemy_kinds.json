@@ -3590,7 +3590,7 @@
     "can_be_hand_placed": true,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_C_StalchildBig": {
     "name": "Custom Stalchild (Big)",
@@ -3640,7 +3640,7 @@
     "can_be_hand_placed": true,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_C_TektiteBlue": {
     "name": "Custom Tektite (Blue)",
@@ -14987,7 +14987,7 @@
     "cannot_be_placed_reason": "needs fixing: disappears via ActionVerb 96 when !IsInCreateTime or !IsTargetInfoUpToDate even at night; use Enemy_C_Stalchild instead",
     "soul_exempt": false,
     "can_be_invisible": true,
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_Stalchild_Big": {
     "name": "Stalchild (Big)",
@@ -15033,7 +15033,7 @@
     "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (Disappear) with Link about 4 m away, 1 of 1 sweep run",
     "soul_exempt": false,
     "can_be_invisible": true,
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_Stalchild_Big_Dictionary": {
     "name": "Stalchild (Big)",

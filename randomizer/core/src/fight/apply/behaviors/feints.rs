@@ -853,7 +853,7 @@ fn land_battle_invokes(
     }
 }
 
-fn fight_graphs(es: &[Entry], n: &Names) -> Vec<String> {
+pub(super) fn fight_graphs(es: &[Entry], n: &Names) -> Vec<String> {
     if let Ok(path) = resolve_graph(es, n, &Graph::Fight(LAND_BATTLE.to_string())) {
         return vec![path];
     }
@@ -1580,6 +1580,111 @@ mod tests {
         assert_eq!(aa.find_els(TRIGGER).len(), 0);
         assert_eq!(aa.find_els(OR).len(), 0);
         assert_eq!(aa.find_els(DAMAGED).len(), 1);
+    }
+
+    fn read_behavior(enemy: &str) -> Recipe {
+        let path: std::path::PathBuf =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{enemy}.json"));
+        crate::fight::recipe::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn feat_stalchild_movesets_change_nothing_when_enhanced_is_off() {
+        let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
+        let unanimated: [&str; 4] = ["WalkBackwards", "Run", "Turn", "Strafe"];
+        for (enemy, cards) in [("Enemy_Stalchild", 8usize), ("Enemy_Stalchild_Big", 7usize)] {
+            assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy), "{enemy} not registered");
+            let shipped: Recipe = read_behavior(enemy);
+            assert_eq!(shipped.enhanced.len(), cards, "{enemy}");
+            for card in &shipped.enhanced {
+                let steps: Option<&[crate::json::Json]> = card.get("values").and_then(|v| v.get("steps")).and_then(crate::json::Json::as_arr);
+                if let Some(items) = steps {
+                    for step in items {
+                        let name: &str = step.as_str().unwrap().split(':').next().unwrap();
+                        assert!(!unanimated.contains(&name), "{enemy} chain step {name} has no animated AS clip");
+                    }
+                }
+            }
+            assert!(off.resolve(&shipped).unwrap().changes.is_empty(), "{enemy}");
+        }
+        for enemy in ["Enemy_C_Stalchild", "Enemy_C_StalchildBig"] {
+            let shipped: Recipe = read_behavior(enemy);
+            assert_eq!(off.resolve(&shipped).unwrap().changes, shipped.changes, "{enemy}");
+        }
+    }
+
+    #[test]
+    fn feat_stalchild_movesets_apply_in_place_and_on_inheriting_clones() {
+        let Some(mut rf) = romfs() else { return };
+        let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        for (enemy, cards) in [
+            ("Enemy_Stalchild", 8usize),
+            ("Enemy_Stalchild_Big", 7usize),
+            ("Enemy_C_Stalchild", 8usize),
+            ("Enemy_C_StalchildBig", 7usize),
+        ] {
+            let shipped: Recipe = read_behavior(enemy);
+            let r: Recipe = on.resolve(&shipped).unwrap();
+            assert_eq!(r.changes.len(), shipped.changes.len() + cards, "{enemy}");
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            for path in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap();
+                assert!(audit(&a).is_empty(), "{enemy} {path} audit: {:?}", audit(&a));
+            }
+            let bsa_entry: &Entry = ap
+                .own
+                .iter()
+                .find(|p| p.starts_with("Component/BSAParam/"))
+                .map(|p| find_entry(&ap.entries, p).unwrap())
+                .unwrap();
+            let bsa_by: crate::byml::Byml = crate::byml::Byml::parse(&bsa_entry.data).unwrap();
+            let action_ain: &str = bsa_by.root.get("ActionSlotMainAin").and_then(crate::byml::Node::as_str).unwrap();
+            let action_stem: &str = action_ain.rsplit('/').next().unwrap().strip_suffix(".ain").unwrap();
+            let action_path: String = format!("AI/{action_stem}.ainb");
+            let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, &action_path).unwrap().data).unwrap();
+            assert!(aa.cmd_root("BasicAttack:Left").is_some(), "{enemy} missing BasicAttack:Left");
+            assert!(aa.cmd_root("BasicAttack:Right").is_some(), "{enemy} missing BasicAttack:Right");
+            assert!(aa.cmd_root("BackWalk").is_some(), "{enemy} missing BackWalk");
+            assert!(!aa.find_els("QueryMathSubVector3f").is_empty(), "{enemy} BackWalk missing away vector");
+            assert!(!aa.find_els("OneshotGameBalanceReleaseMeleeBattlePermission").is_empty(), "{enemy} BackWalk missing melee permission release");
+            assert!(aa.cmd_root("BasicAttack:FeintLong").is_none(), "{enemy} FeintLong must be removed");
+            assert!(aa.cmd_root("BasicAttack:Rush").is_none(), "{enemy} Rush must be removed");
+            let is_big: bool = enemy.contains("Big");
+            let seq_path: &String = ap
+                .own
+                .iter()
+                .find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb") && (!is_big || !p.contains("_Enemy_Stalchild_LandBattle")))
+                .unwrap();
+            let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
+            for variation in ["", "Feint", "Double", "Triple", "Quad"] {
+                let cmd: String = if variation.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{variation}") };
+                assert!(aa.cmd_root(&cmd).is_some(), "{enemy} missing ActionRoot command {cmd}");
+                let invokes: Vec<usize> = sa
+                    .find_els(INVOKE)
+                    .into_iter()
+                    .filter(|&i| sa.in_s32(i, "ActionVerb") == Some(112) && sa.in_str(i, "ActionVerbVariation") == Some(variation))
+                    .collect();
+                assert_eq!(invokes.len(), 2, "{enemy} LandBattle invokes of {cmd}");
+                for i in invokes {
+                    assert!(sa.parent_of(i).is_ok(), "{enemy} {cmd} invoke {i} is unreachable");
+                    assert_eq!(sa.queries_listed(i), sa.queries_read(i), "{enemy} {cmd} invoke {i} query list");
+                }
+            }
+            assert_eq!(sa.find_els(DRAW).len(), 8, "{enemy}");
+            let asc_path: &String = ap
+                .own
+                .iter()
+                .find(|p| p.contains("LandBattle") && p.ends_with(".game__bsa__ActionSeqContainer.bgyml"))
+                .unwrap();
+            let asc_by: crate::byml::Byml = crate::byml::Byml::parse(&find_entry(&ap.entries, asc_path).unwrap().data).unwrap();
+            let seqs: &[crate::byml::Node] = asc_by.root.get("ActionSeqs").and_then(crate::byml::Node::as_arr).unwrap();
+            let range_keep: &crate::byml::Node = seqs
+                .iter()
+                .find(|s| s.get("$type").and_then(crate::byml::Node::as_str) == Some("game__bsa__ActionSeq_RangeKeepMove"))
+                .unwrap();
+            assert_eq!(range_keep.get("AttackPermissionLimit"), Some(&crate::byml::Node::I32(1)), "{enemy}");
+        }
     }
 
     #[test]
