@@ -1083,7 +1083,7 @@ fn check_actor_token(def: &BehaviorCardDef, at: usize, name: &str, val: &str) ->
     Ok(())
 }
 
-fn attach_shooter_pack(
+pub(super) fn attach_shooter_pack(
     def: &BehaviorCardDef,
     rf: &mut Romfs,
     n: &Names,
