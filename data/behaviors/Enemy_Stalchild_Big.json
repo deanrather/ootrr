@@ -6,15 +6,34 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "handed_swings",
+      "card": "handed_swings",
+      "values": {
+        "command": "BasicAttack",
+        "left_angle": -10.0,
+        "right_angle": 10.0,
+        "mirror_spawn_chance": 50,
+        "upper_postures": 5
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pack_turn_taking",
+      "card": "attack_permission_limit",
+      "values": {
+        "limit": 1
+      }
+    },
+    {
+      "op": "behavior",
       "id": "claw_feint",
       "card": "feint",
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 32,
+        "chance": 20,
         "at": 6,
         "hold": 32,
-        "hold_long": 54,
         "mode": "sway",
         "react_as": "SmallDamage",
         "react_frames": 36,
@@ -28,13 +47,50 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
-        "chance": 36,
-        "steps": ["BasicAttack", "BasicAttack"],
+        "chance": 25,
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "WalkBackwards"],
         "gap": 4,
-        "recovery": 46,
+        "recovery": 16,
         "rush_from": 38,
         "rush_rate": 1.6,
         "cut": 48,
+        "cut_last": 36,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "triple_swipe",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Triple",
+        "chance": 30,
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "WalkBackwards"],
+        "gap": 4,
+        "recovery": 16,
+        "rush_from": 38,
+        "rush_rate": 1.6,
+        "cut": 48,
+        "cut_last": 36,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "quad_swipe",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Quad",
+        "chance": 33,
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BasicAttack:Right", "WalkBackwards"],
+        "gap": 4,
+        "recovery": 12,
+        "rush_from": 38,
+        "rush_rate": 1.6,
+        "cut": 48,
+        "cut_last": 36,
         "recover_as": "Wait"
       }
     },
@@ -45,7 +101,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Rush",
-        "chance": 48,
+        "chance": 50,
         "steps": ["Walk", "BasicAttack"],
         "gap": 0,
         "recovery": 46,

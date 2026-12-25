@@ -1514,7 +1514,7 @@ mod tests {
     #[test]
     fn feat_stalchild_movesets_change_nothing_when_enhanced_is_off() {
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
-        for (enemy, cards) in [("Enemy_Stalchild", 4usize), ("Enemy_Stalchild_Big", 3usize)] {
+        for (enemy, cards) in [("Enemy_Stalchild", 8usize), ("Enemy_Stalchild_Big", 7usize)] {
             assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy), "{enemy} not registered");
             let shipped: Recipe = read_behavior(enemy);
             assert_eq!(shipped.enhanced.len(), cards, "{enemy}");
@@ -1531,10 +1531,10 @@ mod tests {
         let Some(mut rf) = romfs() else { return };
         let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
         for (enemy, cards) in [
-            ("Enemy_Stalchild", 4usize),
-            ("Enemy_Stalchild_Big", 3usize),
-            ("Enemy_C_Stalchild", 4usize),
-            ("Enemy_C_StalchildBig", 3usize),
+            ("Enemy_Stalchild", 8usize),
+            ("Enemy_Stalchild_Big", 7usize),
+            ("Enemy_C_Stalchild", 8usize),
+            ("Enemy_C_StalchildBig", 7usize),
         ] {
             let shipped: Recipe = read_behavior(enemy);
             let r: Recipe = on.resolve(&shipped).unwrap();
@@ -1545,15 +1545,28 @@ mod tests {
                 let a: Ainb = Ainb::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap();
                 assert!(audit(&a).is_empty(), "{enemy} {path} audit: {:?}", audit(&a));
             }
-            let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
-            let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+            let bsa_entry: &Entry = ap
+                .own
+                .iter()
+                .find(|p| p.starts_with("Component/BSAParam/"))
+                .map(|p| find_entry(&ap.entries, p).unwrap())
+                .unwrap();
+            let bsa_by: crate::byml::Byml = crate::byml::Byml::parse(&bsa_entry.data).unwrap();
+            let action_ain: &str = bsa_by.root.get("ActionSlotMainAin").and_then(crate::byml::Node::as_str).unwrap();
+            let action_stem: &str = action_ain.rsplit('/').next().unwrap().strip_suffix(".ain").unwrap();
+            let action_path: String = format!("AI/{action_stem}.ainb");
+            let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, &action_path).unwrap().data).unwrap();
+            assert!(aa.cmd_root("BasicAttack:Left").is_some(), "{enemy} missing BasicAttack:Left");
+            assert!(aa.cmd_root("BasicAttack:Right").is_some(), "{enemy} missing BasicAttack:Right");
+            assert!(aa.cmd_root("BasicAttack:FeintLong").is_none(), "{enemy} FeintLong must be removed");
+            let is_big: bool = enemy.contains("Big");
             let seq_path: &String = ap
                 .own
                 .iter()
-                .find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb"))
+                .find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb") && (!is_big || !p.contains("_Enemy_Stalchild_LandBattle")))
                 .unwrap();
             let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
-            for variation in ["", "FeintShort", "FeintLong", "Double", "Rush"] {
+            for variation in ["", "Feint", "Double", "Triple", "Quad", "Rush"] {
                 let cmd: String = if variation.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{variation}") };
                 assert!(aa.cmd_root(&cmd).is_some(), "{enemy} missing ActionRoot command {cmd}");
                 let invokes: Vec<usize> = sa
@@ -1567,7 +1580,19 @@ mod tests {
                     assert_eq!(sa.queries_listed(i), sa.queries_read(i), "{enemy} {cmd} invoke {i} query list");
                 }
             }
-            assert_eq!(sa.find_els(DRAW).len(), 8, "{enemy}");
+            assert_eq!(sa.find_els(DRAW).len(), 10, "{enemy}");
+            let asc_path: &String = ap
+                .own
+                .iter()
+                .find(|p| p.contains("LandBattle") && p.ends_with(".game__bsa__ActionSeqContainer.bgyml"))
+                .unwrap();
+            let asc_by: crate::byml::Byml = crate::byml::Byml::parse(&find_entry(&ap.entries, asc_path).unwrap().data).unwrap();
+            let seqs: &[crate::byml::Node] = asc_by.root.get("ActionSeqs").and_then(crate::byml::Node::as_arr).unwrap();
+            let range_keep: &crate::byml::Node = seqs
+                .iter()
+                .find(|s| s.get("$type").and_then(crate::byml::Node::as_str) == Some("game__bsa__ActionSeq_RangeKeepMove"))
+                .unwrap();
+            assert_eq!(range_keep.get("AttackPermissionLimit"), Some(&crate::byml::Node::I32(1)), "{enemy}");
         }
     }
 

@@ -344,10 +344,14 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let (path, _): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, CARD.id)?;
     let original: Ainb = original_graph(es, rf, st, &path)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
-    let root = |cmd: &str| original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)));
-    if variation.is_empty() && a.cmd_root(&trigger) != Some(root(&trigger)?) {
+    let resolve_root = |graph: &Ainb, cmd: &str| -> Result<usize, Refusal> {
+        original.cmd_root(cmd).or_else(|| graph.cmd_root(cmd)).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)))
+    };
+    let trig_root: usize = resolve_root(a, &trigger)?;
+    if variation.is_empty() && a.cmd_root(&trigger) != Some(trig_root) {
         return Err(refuse(format!("{trigger} already has a different sequence")).into());
     }
+    let step_roots: Vec<usize> = step_cmds.iter().map(|cmd| resolve_root(a, cmd)).collect::<Result<Vec<usize>, Refusal>>()?;
     let last_idx: usize = step_cmds.len().saturating_sub(1);
     let mut steps: Vec<usize> = Vec::new();
     for (i, cmd) in step_cmds.iter().enumerate() {
@@ -362,7 +366,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
                 steps.push(a.add_node(&super::feints::timed(&format!("{label} gap {i}"), &[t, mv]))?);
             }
         }
-        let mut step_node: usize = root(cmd)?;
+        let mut step_node: usize = step_roots[i];
         if i == last_idx && !tune.is_empty() {
             step_node = tuned_copy(a, step_node, &tune, &format!("{label} tuned step"))?
                 .ok_or_else(|| refuse(format!("{cmd} lacks a property named in tune {tune_in:?}")))?;
@@ -412,7 +416,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         let cmd_entry: usize = if require_bool.is_empty() {
             entry
         } else {
-            let orig_root: usize = root(&trigger)?;
+            let orig_root: usize = trig_root;
             let bb_key: Vec<u8> = a.pool.add(&require_bool).to_le_bytes().to_vec();
             let q: usize = a.add_node(
                 &Spec::query(BB_GET_BOOL, &format!("{label} bb {require_bool}"))

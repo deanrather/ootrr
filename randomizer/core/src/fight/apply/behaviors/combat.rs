@@ -1,7 +1,7 @@
 use std::collections::BTreeSet as BS;
 
 use super::{
-    ensure_bsa_slot_ainb, ensure_global_or_pack_ainb, find_entry, param_bool, param_f32, param_s32, param_str, read_global, BehaviorCardDef, ParamDef, ParamDefault,
+    bb_bool_row, bb_s32_row, ensure_bsa_slot_ainb, ensure_global_or_pack_ainb, find_entry, param_bool, param_f32, param_s32, param_str, read_global, wire_bb_table_prefer, BehaviorCardDef, ParamDef, ParamDefault,
 };
 use crate::ainb::build::Spec;
 use crate::ainb::{Ainb, Input, Plug};
@@ -122,6 +122,18 @@ pub const GAMEDATA_INT_GTE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "when_true", title: "Command When True", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ActionRoot command when flag >= value (empty keeps command)." },
     ParamDef { key: "when_false", title: "Command When False", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "Optional ActionRoot command when flag < value (empty keeps command)." },
     ParamDef { key: "default", title: "Flag Default", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(ee::FIGHT_PLAYER_COUNT_DEFAULT), tried: Tried::No, choices: &[], note: "Default value registered in GameDataList when this flag is emitted." },
+];
+
+pub const HANDED_SWINGS_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "command", title: "Attack Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BasicAttack"), tried: Tried::Yes, choices: &[], note: "ActionRoot command whose module sets DirectionAngle for normal/mirror animations." },
+    ParamDef { key: "left_angle", title: "Left Angle", unit: Unit::Text, ty: Type::F32, default: ParamDefault::F32(-10.0), tried: Tried::Yes, choices: &[], note: "AS DirectionAngle written for :Left swings." },
+    ParamDef { key: "right_angle", title: "Right Angle", unit: Unit::Text, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes, choices: &[], note: "AS DirectionAngle written for :Right swings." },
+    ParamDef { key: "mirror_spawn_chance", title: "Left-Handed Spawn Chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(50), tried: Tried::Yes, choices: &[], note: "0 to 100 percent chance an actor spawns left-handed by default." },
+    ParamDef { key: "upper_postures", title: "Upper Posture Count", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(5), tried: Tried::Yes, choices: &[], note: "0 to disable, or 2 to 5 to randomize UpperIndex on spawn." },
+];
+
+pub const ATTACK_PERMISSION_LIMIT_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "limit", title: "Attack Permission Limit", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "1 to 10 concurrent melee attackers allowed by LandBattle RangeKeepMove." },
 ];
 const GERUDO_IDLE: &str = "ExecuteGenericDummyAction";
 const GERUDO_EVENTS: &str = "EventStartParameters";
@@ -1277,6 +1289,336 @@ pub(super) fn apply_gamedata_int_gte(
     let gate: usize = gate_int_gte(a, &seed, &flag_name, threshold, yes_root, no_root)?;
     crate::ainb::graft::set_command(a, &command, gate)?;
     st.repoint_ainb(base_pack, n, &path, &dst, &mut BS::new())
+}
+
+fn bb_set_s32_node(a: &mut Ainb, seed: &str, key: &str, value: i32) -> Res<usize> {
+    let k: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
+    a.add_node(
+        &Spec::node("ExecuteBlackboardSetS32", seed)
+            .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", flag(true))
+            .prop(1, "IsIgnoreNotExistsError", flag(false))
+            .prop(3, "BlackboardKey", k)
+            .constant(0, "S32", value.to_le_bytes().to_vec()),
+    )
+}
+
+fn bb_set_bool_node(a: &mut Ainb, seed: &str, key: &str, value: bool) -> Res<usize> {
+    let k: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
+    a.add_node(
+        &Spec::node("ExecuteBlackboardSetBool", seed)
+            .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", flag(true))
+            .prop(1, "IsIgnoreNotExistsError", flag(false))
+            .prop(3, "BlackboardKey", k)
+            .constant(1, "Bool", flag(value)),
+    )
+}
+
+fn as_bb_set_f32_node(a: &mut Ainb, seed: &str, key: &str, value: f32) -> Res<usize> {
+    let k: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
+    a.add_node(
+        &Spec::node("OneshotTrySetF32ToASBlackboard", seed)
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .prop(3, "BlackboardKey", k)
+            .constant(2, "F32", value.to_le_bytes().to_vec()),
+    )
+}
+
+fn random_bool_node(a: &mut Ainb, seed: &str, true_prob: f32, false_prob: f32) -> Res<usize> {
+    a.add_node(
+        &Spec::query("QueryGenericGetRandomBool", seed)
+            .constant(2, "FalseProbability", false_prob.to_le_bytes().to_vec())
+            .constant(2, "TrueProbability", true_prob.to_le_bytes().to_vec())
+            .out(1, "Bool"),
+    )
+}
+
+fn switch_enter_only(a: &mut Ainb, seed: &str, cond: usize, when_true: usize, when_false: usize) -> Res<usize> {
+    let mut spec: Spec<'_> = hook::switch(seed, cond, when_true, when_false);
+    for p in spec.props.iter_mut().filter(|p| p.1 == "CalculateTiming") {
+        p.2 = 1i32.to_le_bytes().to_vec();
+    }
+    a.add_node(&spec)
+}
+
+fn build_uniform_s32_tree(a: &mut Ainb, seed: &str, key: &str, lo: i32, hi: i32) -> Res<usize> {
+    let count: i32 = hi - lo;
+    if count <= 1 {
+        return bb_set_s32_node(a, &format!("{seed} v{lo}"), key, lo);
+    }
+    let mid: i32 = lo + count / 2;
+    let left: usize = build_uniform_s32_tree(a, seed, key, lo, mid)?;
+    let right: usize = build_uniform_s32_tree(a, seed, key, mid, hi)?;
+    let left_w: f32 = (mid - lo) as f32;
+    let right_w: f32 = (hi - mid) as f32;
+    let roll: usize = random_bool_node(a, &format!("{seed} r{lo}_{hi}"), left_w, right_w)?;
+    switch_enter_only(a, &format!("{seed} s{lo}_{hi}"), roll, left, right)
+}
+
+fn seq_immediate(a: &mut Ainb, seed: &str, kids: &[usize]) -> Res<usize> {
+    let mut spec: Spec<'_> = Spec::composite(SEQ_TY, seed)
+        .prop(0, "BusyPolicy", vec![0; 4])
+        .prop(0, "NumLoop", vec![0; 4])
+        .prop(0, "PlayPolicy", vec![0; 4])
+        .prop(0, "ResultPolicy", vec![0; 4])
+        .prop(1, "IsDelayJudge", flag(false))
+        .prop(1, "IsLoop", flag(false))
+        .prop(1, "IsUpdateNextInFrame", flag(true));
+    for &k in kids {
+        spec = spec.kid(k, "");
+    }
+    a.add_node(&spec)
+}
+
+fn par_result(a: &mut Ainb, seed: &str, result_policy: i32, kids: &[usize]) -> Res<usize> {
+    let mut spec: Spec<'_> = Spec::composite(SIM_TY, seed)
+        .prop(0, "EndPolicy", vec![0; 4])
+        .prop(0, "ResultPolicy", result_policy.to_le_bytes().to_vec());
+    for &k in kids {
+        spec = spec.kid(k, "");
+    }
+    a.add_node(&spec)
+}
+
+pub(super) fn apply_handed_swings(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(def.id);
+    let command: String = param_str(def, values, "command", at)?;
+    let left_angle: f32 = param_f32(def, values, "left_angle", at)?;
+    let right_angle: f32 = param_f32(def, values, "right_angle", at)?;
+    let mirror_pct: i32 = param_s32(def, values, "mirror_spawn_chance", at)?;
+    let upper_postures: i32 = param_s32(def, values, "upper_postures", at)?;
+    if command.is_empty() || command.contains(':') {
+        return Err(refuse("handed_swings: command must be a non-empty base ActionRoot verb".into()).into());
+    }
+    if !(0..=100).contains(&mirror_pct) {
+        return Err(refuse("handed_swings: mirror_spawn_chance must be 0 to 100".into()).into());
+    }
+    if upper_postures != 0 && !(2..=5).contains(&upper_postures) {
+        return Err(refuse("handed_swings: upper_postures must be 0 or 2 to 5".into()).into());
+    }
+
+    let prefer_tbl: Option<String> = base_pack
+        .iter()
+        .find(|e| {
+            e.name.starts_with("Component/Blackboard/BlackboardParamTable/")
+                && e.name.ends_with(".bgyml")
+                && By::parse(&e.data).ok().is_some_and(|by| {
+                    by.root
+                        .get("BlackboardParamS32Array")
+                        .and_then(Nd::as_arr)
+                        .is_some_and(|arr| arr.iter().any(|r| r.get("BBKey").and_then(Nd::as_str) == Some("UpperIndex")))
+                })
+        })
+        .map(|e| e.name.clone());
+    let tbl_old: String = wire_bb_table_prefer(base_pack, n, st, prefer_tbl.as_deref(), at)?;
+    let (_, by): &mut (String, By) = st.bymls.get_mut(&tbl_old).ok_or(E::Format("handed_swings: blackboard table missing"))?;
+    if by.root.get("BlackboardParamBoolArray").is_none() {
+        by.root.set("BlackboardParamBoolArray", Nd::Arr(Vec::new()));
+    }
+    if let Some(Nd::Arr(bools)) = by.root.get_mut("BlackboardParamBoolArray") {
+        for key in ["OotrrLeftHanded", "OotrrInitDone"] {
+            if !bools.iter().any(|r| r.get("BBKey").and_then(Nd::as_str) == Some(key)) {
+                bools.push(bb_bool_row(key, false));
+            }
+        }
+    }
+    if by.root.get("BlackboardParamS32Array").is_none() {
+        by.root.set("BlackboardParamS32Array", Nd::Arr(Vec::new()));
+    }
+    if let Some(Nd::Arr(s32s)) = by.root.get_mut("BlackboardParamS32Array") {
+        if !s32s.iter().any(|r| r.get("BBKey").and_then(Nd::as_str) == Some("OotrrSwingHand")) {
+            s32s.push(bb_s32_row("OotrrSwingHand", 0));
+        }
+        if upper_postures >= 2 && !s32s.iter().any(|r| r.get("BBKey").and_then(Nd::as_str) == Some("UpperIndex")) {
+            s32s.push(bb_s32_row("UpperIndex", -1));
+        }
+    }
+
+    let ar_path: String = resolve_graph(base_pack, n, &Graph::ActionRoot)?;
+    let ar_dst: String = st.ensure_ainb(base_pack, n, &ar_path)?;
+    let mod_rel: String = {
+        let (_, ar): &(String, Ainb) = st.ainbs.get(&ar_path).ok_or(E::Format("handed_swings: ActionRoot missing"))?;
+        let atk_el: usize = ar.cmd_root(&command).ok_or_else(|| refuse(format!("{} has no {command} action", n.base)))?;
+        let mod_name: &str = ar.el_name(atk_el);
+        if !mod_name.ends_with(".module") {
+            return Err(refuse(format!("handed_swings: {command} root {mod_name} is not a .module call")).into());
+        }
+        format!("AI/{mod_name}.ainb")
+    };
+    if !base_pack.iter().any(|e| e.name == mod_rel) {
+        return Err(refuse(format!("handed_swings: {mod_rel} is not in {}'s pack", n.base)).into());
+    }
+    let mod_dst: String = st.ensure_ainb(base_pack, n, &mod_rel)?;
+    {
+        let (_, ma): &mut (String, Ainb) = st.ainbs.get_mut(&mod_rel).ok_or(E::Format("handed_swings: attack module missing"))?;
+        let dir_el: usize = ma
+            .find_els("ExecuteASSetDirectionAngleToTarget")
+            .into_iter()
+            .find(|&i| ma.prop_str(i, "BBKeyName") == Some("DirectionAngle"))
+            .ok_or_else(|| refuse(format!("handed_swings: {mod_rel} has no ExecuteASSetDirectionAngleToTarget(DirectionAngle)")))?;
+        let (parent, _): (usize, usize) = ma.parent_of(dir_el).map_err(|_| refuse(format!("handed_swings: DirectionAngle node {dir_el} has no parent")))?;
+        let plug_idx: usize = ma.params[parent]
+            .group(2)
+            .iter()
+            .position(|p| p.a as usize == dir_el)
+            .ok_or_else(|| refuse(format!("handed_swings: parent {parent} lacks child plug to {dir_el}")))?;
+        let seed: String = format!("hs:{}:{at}", n.enemy);
+        let set_left: usize = as_bb_set_f32_node(ma, &format!("{seed} left"), "DirectionAngle", left_angle)?;
+        let set_right: usize = as_bb_set_f32_node(ma, &format!("{seed} right"), "DirectionAngle", right_angle)?;
+        let hand_key: Vec<u8> = ma.pool.add("OotrrSwingHand").to_le_bytes().to_vec();
+        let q_hand: usize = ma.add_node(
+            &Spec::query("QueryBlackboardGetS32", &format!("{seed} qhand"))
+                .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+                .prop(3, "BlackboardKey", hand_key)
+                .out(0, "S32"),
+        )?;
+        let eq_left: usize = ma.add_node(
+            &Spec::query("QueryMathEqualS32", &format!("{seed} eqL"))
+                .linked(0, "S32", q_hand, 0)
+                .constant(0, "S32Base", 1i32.to_le_bytes().to_vec())
+                .out(1, "Bool"),
+        )?;
+        let eq_right: usize = ma.add_node(
+            &Spec::query("QueryMathEqualS32", &format!("{seed} eqR"))
+                .linked(0, "S32", q_hand, 0)
+                .constant(0, "S32Base", 2i32.to_le_bytes().to_vec())
+                .out(1, "Bool"),
+        )?;
+        let def_key: Vec<u8> = ma.pool.add("OotrrLeftHanded").to_le_bytes().to_vec();
+        let q_def: usize = ma.add_node(
+            &Spec::query("QueryBlackboardGetBoolNoError", &format!("{seed} qdef"))
+                .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+                .prop(3, "BlackboardKey", def_key)
+                .out(1, "Bool"),
+        )?;
+        let sw_def: usize = switch_enter_only(ma, &format!("{seed} swdef"), q_def, set_left, set_right)?;
+        let sw_right: usize = switch_enter_only(ma, &format!("{seed} swR"), eq_right, set_right, sw_def)?;
+        let sw_hand: usize = switch_enter_only(ma, &format!("{seed} swL"), eq_left, set_left, sw_right)?;
+        let label_off: u32 = ma.params[parent].group(2)[plug_idx].b;
+        let extra: Vec<u8> = ma.params[parent].group(2)[plug_idx].extra.clone();
+        ma.params[parent].remove_plug(2, plug_idx)?;
+        ma.params[parent].add_plug(2, plug_idx, Plug { a: sw_hand as u32, b: label_off, extra })?;
+    }
+    st.repoint_ainb(base_pack, n, &mod_rel, &mod_dst, &mut BS::new())?;
+    st.repoint_ainb(base_pack, n, &ar_path, &ar_dst, &mut BS::new())?;
+
+    let (_, ar): &mut (String, Ainb) = st.ainbs.get_mut(&ar_path).ok_or(E::Format("handed_swings: ActionRoot missing"))?;
+    let orig_atk: usize = ar.cmd_root(&command).ok_or_else(|| refuse(format!("{} has no {command} action", n.base)))?;
+    let seed: String = format!("hs_ar:{}:{at}", n.enemy);
+
+    let set_l: usize = bb_set_s32_node(ar, &format!("{seed} setL"), "OotrrSwingHand", 1)?;
+    let left_seq: usize = seq_immediate(ar, &format!("{seed} seqL"), &[set_l, orig_atk])?;
+    crate::ainb::graft::add_command(ar, &format!("{command}:Left"), left_seq, &format!("{seed} cmdL"))?;
+
+    let set_r: usize = bb_set_s32_node(ar, &format!("{seed} setR"), "OotrrSwingHand", 2)?;
+    let right_seq: usize = seq_immediate(ar, &format!("{seed} seqR"), &[set_r, orig_atk])?;
+    crate::ainb::graft::add_command(ar, &format!("{command}:Right"), right_seq, &format!("{seed} cmdR"))?;
+
+    let set_d: usize = bb_set_s32_node(ar, &format!("{seed} setD"), "OotrrSwingHand", 0)?;
+    let def_seq: usize = seq_immediate(ar, &format!("{seed} seqD"), &[set_d, orig_atk])?;
+    crate::ainb::graft::set_command(ar, &command, def_seq)?;
+
+    if mirror_pct > 0 || upper_postures >= 2 {
+        for hook_cmd in ["Appear", "Wait"] {
+            let Some(orig_cmd) = ar.cmd_root(hook_cmd) else {
+                continue;
+            };
+            let hseed: String = format!("{seed} init {hook_cmd}");
+            let mut inits: Vec<usize> = vec![bb_set_bool_node(ar, &format!("{hseed} mark"), "OotrrInitDone", true)?];
+            if mirror_pct > 0 {
+                let lh_t: usize = bb_set_bool_node(ar, &format!("{hseed} lhT"), "OotrrLeftHanded", true)?;
+                let lh_f: usize = bb_set_bool_node(ar, &format!("{hseed} lhF"), "OotrrLeftHanded", false)?;
+                let roll: usize = random_bool_node(ar, &format!("{hseed} lhR"), mirror_pct as f32, (100 - mirror_pct) as f32)?;
+                inits.push(switch_enter_only(ar, &format!("{hseed} lhS"), roll, lh_t, lh_f)?);
+            }
+            if upper_postures >= 2 {
+                inits.push(build_uniform_s32_tree(ar, &format!("{hseed} up"), "UpperIndex", 0, upper_postures)?);
+            }
+            let init_par: usize = par_result(ar, &format!("{hseed} par"), 0, &inits)?;
+            let done_idle: usize = ar.add_node(&Spec::node("ExecuteGenericDummyAction", &format!("{hseed} done")))?;
+            let done_key: Vec<u8> = ar.pool.add("OotrrInitDone").to_le_bytes().to_vec();
+            let q_done: usize = ar.add_node(
+                &Spec::query("QueryBlackboardGetBoolNoError", &format!("{hseed} qdone"))
+                    .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+                    .prop(3, "BlackboardKey", done_key)
+                    .out(1, "Bool"),
+            )?;
+            let gate: usize = switch_enter_only(ar, &format!("{hseed} gate"), q_done, done_idle, init_par)?;
+            let wrapped: usize = par_result(ar, &format!("{hseed} wrap"), 1, &[orig_cmd, gate])?;
+            crate::ainb::graft::set_command(ar, hook_cmd, wrapped)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn apply_attack_permission_limit(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(def.id);
+    let limit: i32 = param_s32(def, values, "limit", at)?;
+    if !(1..=10).contains(&limit) {
+        return Err(refuse("attack_permission_limit: limit must be 1 to 10".into()).into());
+    }
+    let asc_paths: Vec<String> = base_pack
+        .iter()
+        .filter(|e| {
+            e.name.starts_with("Game/BSA/ActionSeqContainer/")
+                && e.name.contains("LandBattle")
+                && e.name.ends_with(".bgyml")
+        })
+        .map(|e| e.name.clone())
+        .collect();
+    if asc_paths.is_empty() {
+        return Err(refuse(format!("{} has no LandBattle ActionSeqContainer", n.base)).into());
+    }
+    let mut updated: usize = 0;
+    for asc in asc_paths {
+        let asc_new: String = if n.asc.as_deref() == Some(asc.as_str()) {
+            n.asc_new.clone().unwrap_or_else(|| n.new(&asc))
+        } else {
+            n.new(&asc)
+        };
+        let asc_np: String = st.ensure_byml(base_pack, &asc, asc_new)?;
+        if let Some((_, by)) = st.bymls.get_mut(&asc)
+            && let Some(Nd::Arr(seqs)) = by.root.get_mut("ActionSeqs")
+        {
+            for seq in seqs.iter_mut() {
+                if seq.get("$type").and_then(Nd::as_str) == Some("game__bsa__ActionSeq_RangeKeepMove") {
+                    seq.set("AttackPermissionLimit", Nd::I32(limit));
+                    updated += 1;
+                }
+            }
+        }
+        if let Some(sched) = st.ensure_sched(base_pack, n)?
+            && let Some((_, sby)) = st.bymls.get_mut(&sched)
+            && let Some(Nd::Arr(verbs)) = sby.root.get_mut("BrainVerbs")
+        {
+            let old_work: String = pk::work(&asc);
+            let new_work: String = pk::work(&asc_np);
+            for v in verbs.iter_mut() {
+                if v.get("ActionSeqContainer").and_then(Nd::as_str) == Some(old_work.as_str()) {
+                    v.set("ActionSeqContainer", Nd::Str(new_work.clone()));
+                }
+            }
+        }
+    }
+    if updated == 0 {
+        return Err(refuse(format!("{} LandBattle ActionSeqContainer has no RangeKeepMove entry", n.base)).into());
+    }
+    Ok(())
 }
 
 pub(crate) fn can_apply_friendly_fire(base_pack: &[Entry], base: &str) -> bool {
