@@ -60,12 +60,17 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
-    use crate::ainb::{audit, Ainb};
+    use crate::ainb::{audit, title, Ainb};
     use crate::byml::{Byml as By, Node as Nd};
+    use crate::custom_enemies::floormaster_mini::{file, files, stem};
     use crate::custom_enemies::kit;
     use crate::rsizetable;
     use crate::sarc::{self, Entry};
 
+    const RUN: &str = "AI/Enemy_MiddleBoss_BigOcto.action.run.module.ainb";
+    const RUN_NEW: &str = "AI/Enemy_C_BigOcto.action.run.module.ainb";
+    const ACTION_ROOT_NEW: &str = "AI/Enemy_C_BigOcto.action.root.ainb";
+    const RADIUS_TARGET: &str = "Enemy_C_BigOcto_RadiusTarget";
     const SET_HOME: &str = "OneShotSetActorHomePosAndRot";
     const MUL_VEC: &str = "QueryMathMulF32AndVector3f";
     const USE_INTUITION: &str = "UseIntuition";
@@ -97,8 +102,8 @@ mod tests {
         };
         assert_eq!(hs.len(), 1);
         assert_eq!(hs[0].get("HeadshotBoneName"), Some(&Nd::Str("WeakPoint_Ball".to_string())));
-        assert_eq!(hs[0].get("HeadshotCheckRadius"), Some(&Nd::F32(1.0)));
-        assert_eq!(hs[0].get("HeadshotHitRadius"), Some(&Nd::F32(1.0)));
+        assert_eq!(hs[0].get("HeadshotCheckRadius"), Some(&Nd::F32(1.35)));
+        assert_eq!(hs[0].get("HeadshotHitRadius"), Some(&Nd::F32(1.35)));
         assert_eq!(hs[0].get("HeadshotDamageRatio"), Some(&Nd::F32(1.0)));
         assert_eq!(hs[0].get("CheckNonWeakPointHitDamage"), Some(&Nd::Bool(true)));
         let Nd::Hash(rates) = ext.get("DamageRates").unwrap() else {
@@ -146,11 +151,26 @@ mod tests {
         let mul: usize = br.find_els(MUL_VEC)[0];
         let g: usize = br.find_in(mul, 2, "F32").unwrap();
         assert_eq!(br.input(2, g).unwrap().val, &ORBIT_RADIUS.to_le_bytes());
+        let run: Ainb = Ainb::parse(&es.iter().find(|e| e.name == RUN_NEW).unwrap().data).unwrap();
+        assert!(audit(&run).is_empty(), "{:?}", audit(&run));
+        assert_eq!(title(&run), Some(stem(RUN_NEW)));
+        let top: Ainb = Ainb::parse(&es.iter().find(|e| e.name == ACTION_ROOT_NEW).unwrap().data).unwrap();
+        assert!(audit(&top).is_empty(), "{:?}", audit(&top));
+        assert_eq!(top.find_els(stem(RUN_NEW)).len(), 1);
+        assert!(top.find_els(stem(RUN)).is_empty());
+        assert!(files(&top).contains(&file(RUN_NEW)) && !files(&top).contains(&file(RUN)));
+        let bsa: By = By::parse(&es.iter().find(|e| e.name == BSA_NEW).unwrap().data).unwrap();
+        assert!(bsa.root.get("ActionSlotMainAin").and_then(Nd::as_str).is_some_and(|p| p.contains("Enemy_C_BigOcto.action.root")));
+        let bb: By = By::parse(&es.iter().find(|e| e.name == BB_TABLE_NEW).unwrap().data).unwrap();
+        let f32s: &[Nd] = bb.root.get("BlackboardParamF32Array").and_then(Nd::as_arr).unwrap();
+        let row: &Nd = f32s.iter().find(|r| r.get("BBKey").and_then(Nd::as_str) == Some(RADIUS_TARGET)).unwrap();
+        assert_eq!(row.get("InitVal"), Some(&Nd::F32(ORBIT_RADIUS)));
+        assert_eq!(row.get("IsInstanceParam"), Some(&Nd::Bool(false)));
         let perc: By = By::parse(&es.iter().find(|e| e.name == pk::perception_file(CLASS)).unwrap().data).unwrap();
         assert_eq!(perc.root.get(USE_INTUITION), Some(&Nd::Bool(true)));
         assert_eq!(perc.root.get(SIGHT_PARAM).and_then(|s| s.get(DISCOVER_ANGLE)), Some(&Nd::F32(FULL_ANGLE)));
         let perc_file: String = pk::perception_file(CLASS);
-        for p in [perc_file.as_str(), BRAIN_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW] {
+        for p in [perc_file.as_str(), BRAIN_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW, RUN_NEW, ACTION_ROOT_NEW] {
             assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size for {p}");
         }
         assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());

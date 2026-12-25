@@ -2254,7 +2254,7 @@ mod tests {
             (include_str!("../../../../data/behaviors/Enemy_C_Anubis.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_FlareDancer.json"), 0),
             (include_str!("../../../../data/behaviors/Enemy_C_MiddleBossLizalfos.json"), 1),
-            (include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json"), 5),
+            (include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json"), 6),
         ];
         let c: Cards = Cards::load().unwrap();
         let n: Names = Names::load().unwrap();

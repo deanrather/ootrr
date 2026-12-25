@@ -1,10 +1,10 @@
 use std::collections::BTreeSet as BS;
 
 use super::{
-    ensure_bsa_slot_ainb, param_bool, param_f32, param_str, BehaviorCardDef, ParamDef, ParamDefault,
+    bb_row, ensure_bsa_slot_ainb, param_bool, param_f32, param_str, BehaviorCardDef, ParamDef, ParamDefault,
 };
-use crate::ainb::build::Spec;
-use crate::ainb::graft::{SEQUENTIAL, SIMULTANEOUS};
+use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::graft::{root, SEQUENTIAL, SIMULTANEOUS};
 use crate::ainb::{Ainb, Plug};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::{kit, pack as pk, readback as rb};
@@ -34,6 +34,7 @@ const BRAIN_KEY: &str = "BrainAinPath";
 const BOOL_ARR: &str = "BlackboardParamBoolArray";
 const BB_KEY: &str = "BBKey";
 const INIT_VAL: &str = "InitVal";
+const BB_PROP: &str = "BlackboardKey";
 
 const SET_F32: &str = "ExecuteBlackboardSetF32";
 const MUL_VEC: &str = "QueryMathMulF32AndVector3f";
@@ -51,6 +52,25 @@ const SET_BOOL: &str = "ExecuteBlackboardSetBool";
 const MOVE_RADIUS_KEY: &str = "Enemy_MiddleBoss_BigOcto_MoveRadius";
 const IS_TURN_KEY: &str = "IsTurn";
 const BOOL_SELECTOR: u16 = 7;
+
+const F32_ARR: &str = "BlackboardParamF32Array";
+const RUN: &str = "run";
+const F32_KIND: usize = 2;
+const VEC3_KIND: usize = 4;
+const CALC_CIRCLE: &str = "QueryBigOctoCalcCircle";
+const SET_FORWARD: &str = "ExecutePhysicsSetForwardDir";
+const NORMALIZE: &str = "QueryMathNormalizeVector";
+const SUB_VEC: &str = "QueryMathSubVector3f";
+const VEC_DIST: &str = "QueryMathCalcVectorDistance";
+const SUB_F32: &str = "QueryMathSubF32";
+const CLAMP_F32: &str = "QueryMathClampF32";
+const CHASE_F32: &str = "QueryMathChaseF32ToF32";
+const GET_F32: &str = "QueryBlackboardGetF32";
+const FORCE_RESULT: &str = "SelectorGenericForceResult";
+const FRONT_DOT: &str = "QueryActorGetDotForwardAndDirToTarget";
+const LESS_EQUAL: &str = "SelectorMathLessOrEqualF32";
+const DIST_OUT: i16 = 0;
+const DOT_OUT: i16 = 1;
 
 const DMG_EXT_KEY: &str = "DamageCalculatorExtensionType";
 const GRD_EXT_KEY: &str = "GuardCalculatorExtensionType";
@@ -113,8 +133,23 @@ pub const ORBIT_HOME_CENTER_PARAMS: &[ParamDef] = &[
 pub const WALL_ORBIT_REVERSAL_PARAMS: &[ParamDef] = &[
     ParamDef { key: "wall_angle_deg", title: "Wall Angle Threshold", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(70.0), tried: Tried::Yes, choices: &[], note: "Minimum wall contact angle to trigger orbit reversal." },
     ParamDef { key: "cooldown_frames", title: "Reversal Cooldown", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(120.0), tried: Tried::Yes, choices: &[], note: "Frames before another wall hit can reverse orbit direction." },
-    ParamDef { key: "min_radius", title: "Min Random Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes, choices: &[], note: "Lower bound for randomized MoveRadius after hitting a wall." },
-    ParamDef { key: "max_radius", title: "Max Random Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes, choices: &[], note: "Upper bound for randomized MoveRadius after hitting a wall." },
+    ParamDef { key: "min_radius", title: "Min Random Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes, choices: &[], note: "Lower bound for the randomized radius after hitting a wall." },
+    ParamDef { key: "max_radius", title: "Max Random Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes, choices: &[], note: "Upper bound for the randomized radius after hitting a wall." },
+    ParamDef { key: "radius_target_key", title: "Radius Target Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Key a Donut Orbit card ramps toward. Empty writes MoveRadius directly." },
+    ParamDef { key: "front_angle_deg", title: "Front Turn Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(50.0), tried: Tried::No, choices: &[], note: "Turn around when Link is within this angle of straight ahead." },
+    ParamDef { key: "front_dist", title: "Front Turn Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "Turn around when Link is in front and this close. 0 turns it off." },
+    ParamDef { key: "front_cooldown_frames", title: "Front Turn Cooldown", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(180.0), tried: Tried::No, choices: &[], note: "Frames of walking before Link in front can cause a turn." },
+];
+
+pub const DONUT_ORBIT_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "radius_target_key", title: "Radius Target Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_C_BigOcto_RadiusTarget"), tried: Tried::No, choices: &[], note: "" },
+    ParamDef { key: "init_radius", title: "First Radius Target", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.5), tried: Tried::No, choices: &[], note: "" },
+    ParamDef { key: "min_radius", title: "Min Random Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::No, choices: &[], note: "" },
+    ParamDef { key: "max_radius", title: "Max Random Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(4.5), tried: Tried::No, choices: &[], note: "" },
+    ParamDef { key: "retarget_frames", title: "Retarget Time", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(240.0), tried: Tried::No, choices: &[], note: "Shortest time between two random radius targets." },
+    ParamDef { key: "retarget_random_frames", title: "Retarget Random Extra", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(180.0), tried: Tried::No, choices: &[], note: "Longest random time added to Retarget Time." },
+    ParamDef { key: "radius_step", title: "Radius Step Per Frame", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.03), tried: Tried::No, choices: &[], note: "" },
+    ParamDef { key: "max_steer", title: "Max Outward Steer", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.6), tried: Tried::No, choices: &[], note: "Largest outward pull mixed into the walk direction while inside the circle." },
 ];
 
 pub const DAMAGE_GUARD_TUNING_PARAMS: &[ParamDef] = &[
@@ -493,6 +528,238 @@ pub(super) fn apply_orbit_home_center(
     Ok(())
 }
 
+fn bytes(v: f32) -> Vec<u8> {
+    v.to_le_bytes().to_vec()
+}
+
+fn source(a: &Ainb, i: usize, k: usize, name: &str) -> Option<usize> {
+    a.find_in(i, k, name).and_then(|g| a.input(k, g)).and_then(|x| usize::try_from(x.src).ok())
+}
+
+fn get_f32(a: &mut Ainb, seed: &str, key: &str) -> Res<usize> {
+    let k: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
+    a.add_node(&Spec::query(GET_F32, seed).prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec()).prop(3, BB_PROP, k).out(F32_KIND, "F32"))
+}
+
+fn set_f32(a: &mut Ainb, seed: &str, key: &str, src: usize, at: i16) -> Res<usize> {
+    let k: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
+    a.add_node(
+        &Spec::node(SET_F32, seed)
+            .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", flag(false))
+            .prop(1, "IsIgnoreNotExistsError", flag(false))
+            .prop(3, BB_PROP, k)
+            .linked(F32_KIND, "F32", src, at),
+    )
+}
+
+fn set_turn(a: &mut Ainb, seed: &str, v: bool) -> Res<usize> {
+    let k: Vec<u8> = a.pool.add(IS_TURN_KEY).to_le_bytes().to_vec();
+    a.add_node(
+        &Spec::node(SET_BOOL, seed)
+            .prop(0, "BlackboardType", 0i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", flag(false))
+            .prop(1, "IsIgnoreNotExistsError", flag(false))
+            .prop(3, BB_PROP, k)
+            .constant(1, "Bool", flag(v)),
+    )
+}
+
+fn random_f32(a: &mut Ainb, seed: &str, min: f32, max: f32) -> Res<usize> {
+    a.add_node(&Spec::query(RAND_F32, seed).constant(F32_KIND, "Max", bytes(max)).constant(F32_KIND, "Min", bytes(min)).out(F32_KIND, "Output"))
+}
+
+fn counter(a: &mut Ainb, seed: &str, frames: f32, random: f32) -> Res<usize> {
+    a.add_node(
+        &Spec::node(COUNTER, seed)
+            .prop(0, "ResultBeforeFinish", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultOnFinish", 2i32.to_le_bytes().to_vec())
+            .prop(2, "BaseFrameTime", bytes(frames))
+            .prop(2, "RandomTimeMax", bytes(random))
+            .spare(F32_KIND, "ElapsedFrameTime")
+            .spare(F32_KIND, "PercentComplete")
+            .spare(F32_KIND, "RemainingFrameTime"),
+    )
+}
+
+fn sequence(a: &mut Ainb, seed: &str, looped: bool, next_in_frame: bool, kids: [usize; 2]) -> Res<usize> {
+    a.add_node(
+        &Spec::composite(SEQUENTIAL, seed)
+            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
+            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(1, "IsDelayJudge", flag(false))
+            .prop(1, "IsLoop", flag(looped))
+            .prop(1, "IsUpdateNextInFrame", flag(next_in_frame))
+            .kid(kids[0], "")
+            .kid(kids[1], ""),
+    )
+}
+
+fn watch_front(a: &mut Ainb, run_node: usize, angle: f32, dist: f32, cooldown: f32) -> Res<usize> {
+    let target: usize = source(a, run_node, VEC3_KIND, "TargetPos").ok_or(E::Format("wall_orbit_reversal: walk node lacks a linked TargetPos"))?;
+    let target_out: i16 = a.read_out(target, VEC3_KIND, "LastUpdatedPos")?;
+    let mut front_spec: Spec = Spec::node(FRONT_DOT, "ootrr big octo front dot");
+    front_spec.role = QUERY;
+    let front: usize = a.add_node(
+        &front_spec
+            .prop(1, "CalcOnXZPlane", flag(true))
+            .prop(1, "OutputOnlyOnEnter", flag(false))
+            .linked(VEC3_KIND, "TargetPos", target, target_out)
+            .out(F32_KIND, "DistanceToTarget")
+            .out(F32_KIND, "Dot"),
+    )?;
+    let turn: usize = set_turn(a, "ootrr big octo front turn", true)?;
+    let noop: usize = a.add_node(&Spec::node(RESULT_NONE, "ootrr big octo front wait"))?;
+    let near: usize = a.add_node(
+        &Spec::node(LESS_EQUAL, "ootrr big octo front near")
+            .prop(1, "NoChangeWhenChildIsBusy", flag(false))
+            .prop(1, "SelectChildOnEnterOnly", flag(false))
+            .linked(F32_KIND, "F32", front, DIST_OUT)
+            .constant(F32_KIND, "F32Base", bytes(dist))
+            .kid(turn, "if_true")
+            .kid(noop, "if_false"),
+    )?;
+    let cone: usize = a.add_node(
+        &Spec::node(LESS_EQUAL, "ootrr big octo front cone")
+            .prop(1, "NoChangeWhenChildIsBusy", flag(false))
+            .prop(1, "SelectChildOnEnterOnly", flag(false))
+            .constant(F32_KIND, "F32", bytes(angle.to_radians().cos()))
+            .linked(F32_KIND, "F32Base", front, DOT_OUT)
+            .kid(near, "if_true")
+            .kid(noop, "if_false"),
+    )?;
+    let wait: usize = counter(a, "ootrr big octo front cooldown", cooldown, 0.0)?;
+    sequence(a, "ootrr big octo watch front", false, true, [wait, cone])
+}
+
+fn steer_outward(a: &mut Ainb, radius: usize, max_steer: f32) -> Res<()> {
+    let circles: Vec<usize> = a.find_els(CALC_CIRCLE);
+    if circles.len() != 2 {
+        return Err(E::Format("donut_orbit: run module lacks its two circle queries"));
+    }
+    let home: usize = source(a, circles[0], VEC3_KIND, "CenterPos").ok_or(E::Format("donut_orbit: circle query lacks a linked CenterPos"))?;
+    let (outward, offset): (usize, usize) = a
+        .find_els(NORMALIZE)
+        .into_iter()
+        .find_map(|i| source(a, i, VEC3_KIND, "Vector3f").filter(|&s| a.el_name(s) == SUB_VEC).map(|s| (i, s)))
+        .ok_or(E::Format("donut_orbit: run module lacks its outward vector"))?;
+    let here: usize = source(a, offset, VEC3_KIND, "InputA").ok_or(E::Format("donut_orbit: outward vector lacks a linked position"))?;
+    let home_out: i16 = a.read_out(home, VEC3_KIND, "HomePosition")?;
+    let here_out: i16 = a.read_out(here, VEC3_KIND, "Position")?;
+    let outward_out: i16 = a.read_out(outward, VEC3_KIND, "Vector3f")?;
+    let mut dist_spec: Spec = Spec::node(VEC_DIST, "ootrr donut distance");
+    dist_spec.role = QUERY;
+    let dist: usize = a.add_node(
+        &dist_spec
+            .prop(1, "IsCalcSquareDistance", flag(false))
+            .prop(1, "IsCalcXZDistance", flag(true))
+            .prop(1, "OutputOnlyOnEnter", flag(false))
+            .linked(VEC3_KIND, "FromVector", here, here_out)
+            .linked(VEC3_KIND, "ToVector", home, home_out)
+            .out(F32_KIND, "F32"),
+    )?;
+    let gap: usize = a.add_node(&Spec::query(SUB_F32, "ootrr donut gap").linked(F32_KIND, "InputA", radius, 0).linked(F32_KIND, "InputB", dist, 0).out(F32_KIND, "Result"))?;
+    let pull: usize = a.add_node(
+        &Spec::query(CLAMP_F32, "ootrr donut pull")
+            .constant(F32_KIND, "Max", bytes(max_steer))
+            .idle(F32_KIND, "Min", bytes(0.0))
+            .linked(F32_KIND, "Value", gap, 0)
+            .out(F32_KIND, "F32"),
+    )?;
+    let steer: usize = a.add_node(&Spec::query(MUL_VEC, "ootrr donut steer").linked(F32_KIND, "F32", pull, 0).linked(VEC3_KIND, "Vector", outward, outward_out).out(VEC3_KIND, "Vector"))?;
+    for (circle, seed) in circles.into_iter().zip([["ootrr donut add 0", "ootrr donut dir 0"], ["ootrr donut add 1", "ootrr donut dir 1"]]) {
+        let mover: usize = a
+            .find_els(SET_FORWARD)
+            .into_iter()
+            .find(|&i| source(a, i, VEC3_KIND, "Vector") == Some(circle))
+            .ok_or(E::Format("donut_orbit: circle query drives no forward direction"))?;
+        let dir_out: i16 = a.read_out(circle, VEC3_KIND, "Dir")?;
+        let sum: usize = a.add_node(&Spec::query(ADD_VEC, seed[0]).linked(VEC3_KIND, "InputA", circle, dir_out).linked(VEC3_KIND, "InputB", steer, 0).out(VEC3_KIND, "Result"))?;
+        let dir: usize = a.add_node(&Spec::query(NORMALIZE, seed[1]).linked(VEC3_KIND, "Vector3f", sum, 0).spare(F32_KIND, "Magnitude").out(VEC3_KIND, "Vector3f"))?;
+        a.feed(mover, VEC3_KIND, "Vector", dir, "Vector3f")?;
+    }
+    Ok(())
+}
+
+pub(super) fn apply_donut_orbit(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let key: String = param_str(def, values, "radius_target_key", at)?;
+    let init: f32 = param_f32(def, values, "init_radius", at)?;
+    let min: f32 = param_f32(def, values, "min_radius", at)?;
+    let max: f32 = param_f32(def, values, "max_radius", at)?;
+    let frames: f32 = param_f32(def, values, "retarget_frames", at)?;
+    let random: f32 = param_f32(def, values, "retarget_random_frames", at)?;
+    let step: f32 = param_f32(def, values, "radius_step", at)?;
+    let max_steer: f32 = param_f32(def, values, "max_steer", at)?;
+    let bad = |why: &str| -> Fail { Refusal::new(Kind::BadValue, format!("donut_orbit: {why}")).at_change(at).at_card(def.id).into() };
+    if key.is_empty() || key == MOVE_RADIUS_KEY {
+        return Err(bad("radius_target_key must be a key of its own"));
+    }
+    if min <= 0.0 || max < min || init <= 0.0 {
+        return Err(bad("radii must be positive with max_radius >= min_radius"));
+    }
+    if frames < 1.0 || random < 0.0 {
+        return Err(bad("retarget_frames must be at least 1 and retarget_random_frames at least 0"));
+    }
+    if step <= 0.0 || max_steer < 0.0 {
+        return Err(bad("radius_step must be positive and max_steer at least 0"));
+    }
+
+    let tbl_old: String = st.resolve_and_wire_data(base_pack, n, BB_TABLE, at)?;
+    let (_, by): &mut (String, By) = st.bymls.get_mut(&tbl_old).ok_or(E::Format("donut_orbit: blackboard table missing"))?;
+    let rows: &mut Vec<Nd> = by.root.get_mut(F32_ARR).and_then(Nd::as_arr_mut).ok_or(E::Format("donut_orbit: blackboard lacks f32 array"))?;
+    if rows.iter().any(|r| r.get(BB_KEY).and_then(Nd::as_str) == Some(key.as_str())) {
+        return Err(bad("radius_target_key is already in the blackboard table"));
+    }
+    rows.push(bb_row(&key, Nd::F32(init), false));
+
+    let run_old: String = resolve_graph(base_pack, n, &Graph::Action(RUN.to_string()))?;
+    let run_new: String = st.ensure_ainb(base_pack, n, &run_old)?;
+    st.repoint_ainb(base_pack, n, &run_old, &run_new, &mut BS::new())?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&run_old).ok_or(E::Format("donut_orbit: run module missing"))?;
+    let top: usize = root(a).filter(|&i| a.el_type(i) == SIMULTANEOUS).ok_or(E::Format("donut_orbit: run module root is not a Simultaneous"))?;
+
+    let radius: usize = get_f32(a, "ootrr donut radius", MOVE_RADIUS_KEY)?;
+    steer_outward(a, radius, max_steer)?;
+
+    let target: usize = get_f32(a, "ootrr donut target", &key)?;
+    let chase: usize = a.add_node(
+        &Spec::query(CHASE_F32, "ootrr donut chase")
+            .linked(F32_KIND, "FromVal", radius, 0)
+            .constant(F32_KIND, "Speed", bytes(step))
+            .linked(F32_KIND, "ToVal", target, 0)
+            .spare(1, "IsArrived")
+            .out(F32_KIND, "Result"),
+    )?;
+    let ramp: usize = set_f32(a, "ootrr donut ramp", MOVE_RADIUS_KEY, chase, 0)?;
+
+    let pick: usize = random_f32(a, "ootrr donut pick", min, max)?;
+    let retarget: usize = set_f32(a, "ootrr donut retarget", &key, pick, 0)?;
+    let wait: usize = counter(a, "ootrr donut wait", frames, random)?;
+    let cycle: usize = sequence(a, "ootrr donut cycle", true, false, [wait, retarget])?;
+    let timer: usize = a.add_node(
+        &Spec::node(FORCE_RESULT, "ootrr donut timer")
+            .prop(0, "ForcedResult", 2i32.to_le_bytes().to_vec())
+            .prop(1, "NoChangeWhenChildIsBusy", flag(false))
+            .prop(1, "SelectChildOnEnterOnly", flag(false))
+            .kid(cycle, "Execute"),
+    )?;
+    let empty: u32 = a.pool.add("");
+    for kid in [ramp, timer] {
+        let pos: usize = a.params[top].group(2).len();
+        a.params[top].add_plug(2, pos, Plug { a: kid as u32, b: empty, extra: Vec::new() })?;
+    }
+    Ok(())
+}
+
 pub(super) fn apply_wall_orbit_reversal(
     def: &BehaviorCardDef,
     base_pack: &[Entry],
@@ -513,6 +780,13 @@ pub(super) fn apply_wall_orbit_reversal(
     }
     if !min_rad.is_finite() || !max_rad.is_finite() || min_rad <= 0.0 || max_rad < min_rad {
         return Err(Refusal::new(Kind::BadValue, "wall_orbit_reversal: radii must be positive with max_radius >= min_radius".to_string()).at_change(at).at_card(def.id).into());
+    }
+    let target_key: String = param_str(def, values, "radius_target_key", at)?;
+    let front_angle: f32 = param_f32(def, values, "front_angle_deg", at)?;
+    let front_dist: f32 = param_f32(def, values, "front_dist", at)?;
+    let front_cooldown: f32 = param_f32(def, values, "front_cooldown_frames", at)?;
+    if front_angle <= 0.0 || front_angle > 180.0 || front_dist < 0.0 || front_cooldown < 1.0 {
+        return Err(Refusal::new(Kind::BadValue, "wall_orbit_reversal: front_angle_deg must be in (0, 180], front_dist at least 0 and front_cooldown_frames at least 1".to_string()).at_change(at).at_card(def.id).into());
     }
 
     let land_old: String = resolve_graph(base_pack, n, &Graph::Fight(FIGHT.to_string()))?;
@@ -551,42 +825,11 @@ pub(super) fn apply_wall_orbit_reversal(
             .spare(4, "ContactWallNormal")
             .spare(4, "ContactWallPoint"),
     )?;
-    let rand_q: usize = a.add_node(
-        &Spec::query(RAND_F32, "ootrr big octo rand radius")
-            .constant(2, "Max", max_rad.to_le_bytes().to_vec())
-            .constant(2, "Min", min_rad.to_le_bytes().to_vec())
-            .out(2, "Output"),
-    )?;
-    let rad_key: Vec<u8> = a.pool.add(MOVE_RADIUS_KEY).to_le_bytes().to_vec();
-    let set_rad: usize = a.add_node(
-        &Spec::node(SET_F32, "ootrr big octo set radius")
-            .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
-            .prop(1, "ExecuteOnce", flag(false))
-            .prop(1, "IsIgnoreNotExistsError", flag(false))
-            .prop(3, "BlackboardKey", rad_key)
-            .linked(2, "F32", rand_q, 0),
-    )?;
-    let turn_key: Vec<u8> = a.pool.add(IS_TURN_KEY).to_le_bytes().to_vec();
-    let set_turn_true: usize = a.add_node(
-        &Spec::node(SET_BOOL, "ootrr big octo set turn true")
-            .prop(0, "BlackboardType", 0i32.to_le_bytes().to_vec())
-            .prop(1, "ExecuteOnce", flag(false))
-            .prop(1, "IsIgnoreNotExistsError", flag(false))
-            .prop(3, "BlackboardKey", turn_key.clone())
-            .constant(1, "Bool", flag(true)),
-    )?;
-    let on_wall: usize = a.add_node(
-        &Spec::composite(SEQUENTIAL, "ootrr big octo on wall")
-            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
-            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(1, "IsDelayJudge", flag(false))
-            .prop(1, "IsLoop", flag(false))
-            .prop(1, "IsUpdateNextInFrame", flag(true))
-            .kid(set_rad, "")
-            .kid(set_turn_true, ""),
-    )?;
+    let rand_q: usize = random_f32(a, "ootrr big octo rand radius", min_rad, max_rad)?;
+    let rad_key: &str = if target_key.is_empty() { MOVE_RADIUS_KEY } else { target_key.as_str() };
+    let set_rad: usize = set_f32(a, "ootrr big octo set radius", rad_key, rand_q, 0)?;
+    let set_turn_true: usize = set_turn(a, "ootrr big octo set turn true", true)?;
+    let on_wall: usize = sequence(a, "ootrr big octo on wall", false, true, [set_rad, set_turn_true])?;
     let noop: usize = a.add_node(&Spec::node(RESULT_NONE, "ootrr big octo wall wait"))?;
     let mut wall_sel_spec: Spec = Spec::composite(BOOL_SELECTOR, "ootrr big octo wall sel")
         .prop(0, "CalculateTiming", 0i32.to_le_bytes().to_vec())
@@ -598,55 +841,19 @@ pub(super) fn apply_wall_orbit_reversal(
         .kid(noop, "False");
     wall_sel_spec.link_extra = 8;
     let wall_sel: usize = a.add_node(&wall_sel_spec)?;
-    let cooldown: usize = a.add_node(
-        &Spec::node(COUNTER, "ootrr big octo wall cooldown")
-            .prop(0, "ResultBeforeFinish", 0i32.to_le_bytes().to_vec())
-            .prop(0, "ResultOnFinish", 2i32.to_le_bytes().to_vec())
-            .prop(2, "BaseFrameTime", cooldown_f.to_le_bytes().to_vec())
-            .prop(2, "RandomTimeMax", 0.0f32.to_le_bytes().to_vec())
-            .spare(2, "ElapsedFrameTime")
-            .spare(2, "PercentComplete")
-            .spare(2, "RemainingFrameTime"),
-    )?;
-    let watch_wall: usize = a.add_node(
-        &Spec::composite(SEQUENTIAL, "ootrr big octo watch wall")
-            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
-            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(1, "IsDelayJudge", flag(false))
-            .prop(1, "IsLoop", flag(false))
-            .prop(1, "IsUpdateNextInFrame", flag(true))
-            .kid(cooldown, "")
-            .kid(wall_sel, ""),
-    )?;
-    let run_and_watch: usize = a.add_node(
-        &Spec::composite(SIMULTANEOUS, "ootrr big octo run watch")
-            .prop(0, "EndPolicy", 1i32.to_le_bytes().to_vec())
-            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
-            .kid(run_node, "")
-            .kid(watch_wall, ""),
-    )?;
-    let set_turn_false: usize = a.add_node(
-        &Spec::node(SET_BOOL, "ootrr big octo set turn false")
-            .prop(0, "BlackboardType", 0i32.to_le_bytes().to_vec())
-            .prop(1, "ExecuteOnce", flag(false))
-            .prop(1, "IsIgnoreNotExistsError", flag(false))
-            .prop(3, "BlackboardKey", turn_key)
-            .constant(1, "Bool", flag(false)),
-    )?;
-    let turn_and_clear: usize = a.add_node(
-        &Spec::composite(SEQUENTIAL, "ootrr big octo turn clear")
-            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
-            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(1, "IsDelayJudge", flag(false))
-            .prop(1, "IsLoop", flag(false))
-            .prop(1, "IsUpdateNextInFrame", flag(true))
-            .kid(turn_node, "")
-            .kid(set_turn_false, ""),
-    )?;
+    let cooldown: usize = counter(a, "ootrr big octo wall cooldown", cooldown_f, 0.0)?;
+    let watch_wall: usize = sequence(a, "ootrr big octo watch wall", false, true, [cooldown, wall_sel])?;
+    let mut run_spec: Spec = Spec::composite(SIMULTANEOUS, "ootrr big octo run watch")
+        .prop(0, "EndPolicy", 1i32.to_le_bytes().to_vec())
+        .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+        .kid(run_node, "")
+        .kid(watch_wall, "");
+    if front_dist > 0.0 {
+        run_spec = run_spec.kid(watch_front(a, run_node, front_angle, front_dist, front_cooldown)?, "");
+    }
+    let run_and_watch: usize = a.add_node(&run_spec)?;
+    let set_turn_false: usize = set_turn(a, "ootrr big octo set turn false", false)?;
+    let turn_and_clear: usize = sequence(a, "ootrr big octo turn clear", false, true, [turn_node, set_turn_false])?;
 
     let [cnt, base]: [u8; 2] = a.params[turn_sel].pl[2];
     let mut hit_t: usize = 0;

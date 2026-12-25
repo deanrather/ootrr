@@ -755,9 +755,16 @@ pub const CARDS: &[BehaviorCardDef] = &[
     BehaviorCardDef {
         id: "wall_orbit_reversal",
         name: "Wall-Hit Orbit Reversal",
-        summary: "Watch for wall hits during orbit movement with a cooldown, randomize MoveRadius, and toggle IsTurn so orbiting enemies do not pin into walls.",
+        summary: "Watch for wall hits, and optionally for Link close in front, during orbit movement with a cooldown, randomize the orbit radius on wall hits, and toggle IsTurn so the enemy turns around.",
         params: miniboss::WALL_ORBIT_REVERSAL_PARAMS,
         heap_extra: 0,
+    },
+    BehaviorCardDef {
+        id: "donut_orbit",
+        name: "Donut Orbit",
+        summary: "Pick a new random orbit radius every few seconds, ramp MoveRadius toward it, and steer outward while inside the circle so the enemy sweeps a donut-shaped path.",
+        params: miniboss::DONUT_ORBIT_PARAMS,
+        heap_extra: 0x8000,
     },
     BehaviorCardDef {
         id: "damage_guard_tuning",
@@ -1037,6 +1044,7 @@ pub(super) fn apply(
         "shooter_move" => combat::apply_shooter_move(def, rf, n, st, at, values),
         "gamedata_int_gte" => combat::apply_gamedata_int_gte(def, base_pack, n, st, at, values),
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
+        "donut_orbit" => miniboss::apply_donut_orbit(def, base_pack, n, st, at, values),
         "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
@@ -2001,9 +2009,13 @@ pub(crate) fn patch_beamos_statue_ai(
 }
 
 fn bb_bool_row(key: &str, instance: bool) -> Nd {
+    bb_row(key, Nd::Bool(false), instance)
+}
+
+fn bb_row(key: &str, init: Nd, instance: bool) -> Nd {
     Nd::Map(vec![
         ("BBKey".to_string(), Nd::Str(key.to_string())),
-        ("InitVal".to_string(), Nd::Bool(false)),
+        ("InitVal".to_string(), init),
         ("IsInstanceParam".to_string(), Nd::Bool(instance)),
         ("IsRecord".to_string(), Nd::Bool(false)),
         ("IsSafeParamForExternalTools".to_string(), Nd::Bool(false)),
@@ -3513,7 +3525,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 66);
+        assert_eq!(all.len(), 67);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3576,7 +3588,8 @@ mod tests {
         assert_eq!(find("phantom_hand_ambush").unwrap().params.len(), 20);
         assert_eq!(find("homing_missile_mimic").unwrap().params.len(), 12);
         assert_eq!(find("attach_shooter_projectile").unwrap().params.len(), 7);
-        assert_eq!(find("wall_orbit_reversal").unwrap().params.len(), 4);
+        assert_eq!(find("wall_orbit_reversal").unwrap().params.len(), 8);
+        assert_eq!(find("donut_orbit").unwrap().params.len(), 8);
         assert_eq!(find("damage_guard_tuning").unwrap().params.len(), 7);
         assert!(find("no_such_card").is_none());
     }
@@ -3939,6 +3952,153 @@ mod tests {
             (crate::fight::cards::Cards::load().unwrap(), crate::fight::cards::Names::load().unwrap());
         let view: J = crate::fight::view::view(&crate::fight::view::Inputs { pack: &es, recipe: &r, cards: &cs, names: &nm, asb: None }, &mut rf);
         assert!(view.get("refusal").is_none_or(|v| matches!(v, J::Null)), "{view}");
+    }
+
+    fn src_of(a: &Ainb, i: usize, k: usize, name: &str) -> (i16, i16) {
+        let x: crate::ainb::Input = a.input(k, a.find_in(i, k, name).unwrap()).unwrap();
+        (x.src, x.plug)
+    }
+
+    fn const_f32(a: &Ainb, i: usize, name: &str) -> f32 {
+        let x: crate::ainb::Input = a.input(2, a.find_in(i, 2, name).unwrap()).unwrap();
+        assert_eq!(x.src, -1, "{name}");
+        f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]])
+    }
+
+    fn kids_of(a: &Ainb, i: usize) -> Vec<(String, usize)> {
+        a.params[i].group(2).iter().map(|p| (a.s(p.b).to_string(), p.a as usize)).collect()
+    }
+
+    fn big_octo_graph(rf: &mut Romfs, path: &str) -> Ainb {
+        let r: Recipe = crate::fight::recipe::parse(include_str!("../../../../../data/behaviors/Enemy_C_BigOcto.json")).unwrap();
+        let es: Vec<Entry> = pack_of(rf, &r.base);
+        let ap: Applied = apply_recipe(&es, &r, rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        let a: Ainb = Ainb::parse(&ap.entries.iter().find(|e| e.name == path).unwrap().data).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        a
+    }
+
+    #[test]
+    fn feat_big_octo_turns_around_when_link_is_close_in_front() {
+        let Some(mut rf) = game() else { return };
+        let a: Ainb = big_octo_graph(&mut rf, "AI/Enemy_C_BigOcto_LandBattle.actionseq.root.ainb");
+        let fronts: Vec<usize> = a.find_els("QueryActorGetDotForwardAndDirToTarget");
+        let [front] = fronts.as_slice() else { panic!("{fronts:?}") };
+        assert_eq!(a.prop_bool(*front, "CalcOnXZPlane"), Some(true));
+        let (target, out): (i16, i16) = src_of(&a, *front, 4, "TargetPos");
+        assert_eq!(a.el_name(target as usize), "QueryTargetGetTargetInfoActor");
+        assert_eq!(out, 3);
+
+        let sels: Vec<usize> = a.find_els("SelectorMathLessOrEqualF32");
+        let cone: usize = *sels.iter().find(|&&i| src_of(&a, i, 2, "F32Base").0 == *front as i16).unwrap();
+        assert_eq!(src_of(&a, cone, 2, "F32Base").1, 1);
+        assert!((const_f32(&a, cone, "F32") - 0.643).abs() < 0.001);
+        let cone_kids: Vec<(String, usize)> = kids_of(&a, cone);
+        assert_eq!((cone_kids[0].0.as_str(), cone_kids[1].0.as_str()), ("if_true", "if_false"));
+        assert_eq!(a.el_name(cone_kids[1].1), "ExecuteGenericSetResultNone");
+        let near: usize = cone_kids[0].1;
+        assert_eq!(src_of(&a, near, 2, "F32"), (*front as i16, 0));
+        assert_eq!(const_f32(&a, near, "F32Base"), 4.5);
+        let near_kids: Vec<(String, usize)> = kids_of(&a, near);
+        assert_eq!((near_kids[0].0.as_str(), near_kids[1].0.as_str()), ("if_true", "if_false"));
+        assert_eq!(a.prop_str(near_kids[0].1, "BlackboardKey"), Some("IsTurn"));
+        assert_eq!(a.prop_s32(near_kids[0].1, "BlackboardType"), Some(0));
+        assert_eq!(a.input(1, a.find_in(near_kids[0].1, 1, "Bool").unwrap()).unwrap().val, hook::flag(true));
+        assert_eq!(a.el_name(near_kids[1].1), "ExecuteGenericSetResultNone");
+
+        let (watch, at): (usize, usize) = a.parent_of(cone).unwrap();
+        assert_eq!((a.el_type(watch), at), (2, 1));
+        let wait: usize = kids_of(&a, watch)[0].1;
+        assert_eq!(a.prop_f32(wait, "BaseFrameTime"), Some(180.0));
+        assert_eq!(a.prop_s32(wait, "ResultOnFinish"), Some(2));
+        let (run, at): (usize, usize) = a.parent_of(watch).unwrap();
+        assert_eq!((a.el_type(run), at, kids_of(&a, run).len()), (3, 2, 3));
+
+        let picks: Vec<usize> = a.find_els("QueryMathRandomF32");
+        let [pick] = picks.as_slice() else { panic!("{picks:?}") };
+        assert_eq!((const_f32(&a, *pick, "Min"), const_f32(&a, *pick, "Max")), (1.5, 4.5));
+        let sets: Vec<usize> = a.find_els("ExecuteBlackboardSetF32");
+        let [set] = sets.as_slice() else { panic!("{sets:?}") };
+        assert_eq!(a.prop_str(*set, "BlackboardKey"), Some("Enemy_C_BigOcto_RadiusTarget"));
+    }
+
+    #[test]
+    fn feat_wall_orbit_reversal_defaults_write_move_radius_and_add_no_front_turn() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_MiddleBoss_BigOcto");
+        let r: Recipe = recipe_v2(
+            "Enemy_C_BigOcto",
+            "Enemy_MiddleBoss_BigOcto",
+            vec![Change::Behavior { id: "w".to_string(), card: "wall_orbit_reversal".to_string(), values: Vec::new() }],
+        );
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        let a: Ainb = Ainb::parse(&ap.entries.iter().find(|e| e.name == "AI/Enemy_C_BigOcto_LandBattle.actionseq.root.ainb").unwrap().data).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        assert!(a.find_els("QueryActorGetDotForwardAndDirToTarget").is_empty());
+        let set: usize = a.find_els("ExecuteBlackboardSetF32")[0];
+        assert_eq!(a.prop_str(set, "BlackboardKey"), Some("Enemy_MiddleBoss_BigOcto_MoveRadius"));
+        assert!(!ap.entries.iter().any(|e| e.name == "AI/Enemy_C_BigOcto.action.run.module.ainb"));
+    }
+
+    #[test]
+    fn feat_big_octo_run_module_ramps_a_random_radius_and_steers_outward() {
+        let Some(mut rf) = game() else { return };
+        let a: Ainb = big_octo_graph(&mut rf, "AI/Enemy_C_BigOcto.action.run.module.ainb");
+        let circles: Vec<usize> = a.find_els("QueryBigOctoCalcCircle");
+        assert_eq!(circles.len(), 2);
+        let mut circled: Vec<usize> = Vec::new();
+        let mut steers: Vec<i16> = Vec::new();
+        for mover in a.find_els("ExecutePhysicsSetForwardDir") {
+            let (dir, out): (i16, i16) = src_of(&a, mover, 4, "Vector");
+            let dir: usize = dir as usize;
+            assert_eq!((a.el_name(dir), out), ("QueryMathNormalizeVector", 0));
+            assert_eq!(a.queries_listed(mover), a.queries_read(mover));
+            let sum: usize = src_of(&a, dir, 4, "Vector3f").0 as usize;
+            assert_eq!(a.el_name(sum), "QueryMathAddVector3f");
+            circled.push(src_of(&a, sum, 4, "InputA").0 as usize);
+            steers.push(src_of(&a, sum, 4, "InputB").0);
+        }
+        circled.sort_unstable();
+        assert_eq!(circled, circles);
+        assert_eq!(steers[0], steers[1]);
+        let steer: usize = steers[0] as usize;
+        assert_eq!(a.el_name(steer), "QueryMathMulF32AndVector3f");
+        assert_eq!(a.el_name(src_of(&a, steer, 4, "Vector").0 as usize), "QueryMathNormalizeVector");
+        let pull: usize = src_of(&a, steer, 2, "F32").0 as usize;
+        assert_eq!(a.el_name(pull), "QueryMathClampF32");
+        assert_eq!((const_f32(&a, pull, "Min"), const_f32(&a, pull, "Max")), (0.0, 0.6));
+        let gap: usize = src_of(&a, pull, 2, "Value").0 as usize;
+        assert_eq!(a.el_name(gap), "QueryMathSubF32");
+        let radius: usize = src_of(&a, gap, 2, "InputA").0 as usize;
+        assert_eq!(a.prop_str(radius, "BlackboardKey"), Some("Enemy_MiddleBoss_BigOcto_MoveRadius"));
+        assert_eq!(a.prop_s32(radius, "BlackboardType"), Some(1));
+        let dist: usize = src_of(&a, gap, 2, "InputB").0 as usize;
+        assert_eq!((a.prop_bool(dist, "IsCalcXZDistance"), a.prop_bool(dist, "IsCalcSquareDistance")), (Some(true), Some(false)));
+        assert_eq!(a.el_name(src_of(&a, dist, 4, "FromVector").0 as usize), "QueryActorGetPosition");
+        assert_eq!(a.el_name(src_of(&a, dist, 4, "ToVector").0 as usize), "QueryActorGetHomePosition");
+
+        let top: Vec<(String, usize)> = kids_of(&a, crate::ainb::root(&a).unwrap());
+        assert_eq!(top.len(), 7);
+        let ramp: usize = top[5].1;
+        assert_eq!(a.prop_str(ramp, "BlackboardKey"), Some("Enemy_MiddleBoss_BigOcto_MoveRadius"));
+        assert_eq!(a.prop_bool(ramp, "ExecuteOnce"), Some(false));
+        let (chase, out): (i16, i16) = src_of(&a, ramp, 2, "F32");
+        let chase: usize = chase as usize;
+        assert_eq!((a.el_name(chase), out), ("QueryMathChaseF32ToF32", 0));
+        assert_eq!(src_of(&a, chase, 2, "FromVal").0 as usize, radius);
+        assert_eq!(a.prop_str(src_of(&a, chase, 2, "ToVal").0 as usize, "BlackboardKey"), Some("Enemy_C_BigOcto_RadiusTarget"));
+        assert_eq!(const_f32(&a, chase, "Speed"), 0.03);
+
+        let timer: usize = top[6].1;
+        assert_eq!((a.el_name(timer), a.prop_s32(timer, "ForcedResult")), ("SelectorGenericForceResult", Some(2)));
+        let cycle: usize = kids_of(&a, timer)[0].1;
+        assert_eq!((a.el_type(cycle), a.prop_bool(cycle, "IsLoop")), (2, Some(true)));
+        let steps: Vec<(String, usize)> = kids_of(&a, cycle);
+        assert_eq!((a.prop_f32(steps[0].1, "BaseFrameTime"), a.prop_f32(steps[0].1, "RandomTimeMax")), (Some(240.0), Some(180.0)));
+        assert_eq!(a.prop_str(steps[1].1, "BlackboardKey"), Some("Enemy_C_BigOcto_RadiusTarget"));
+        let pick: usize = src_of(&a, steps[1].1, 2, "F32").0 as usize;
+        assert_eq!((const_f32(&a, pick, "Min"), const_f32(&a, pick, "Max")), (1.5, 4.5));
     }
 
     #[test]

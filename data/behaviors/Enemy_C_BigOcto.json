@@ -37,13 +37,32 @@
     },
     {
       "op": "behavior",
+      "id": "donut",
+      "card": "donut_orbit",
+      "values": {
+        "radius_target_key": "Enemy_C_BigOcto_RadiusTarget",
+        "init_radius": 2.5,
+        "min_radius": 1.5,
+        "max_radius": 4.5,
+        "retarget_frames": 240.0,
+        "retarget_random_frames": 180.0,
+        "radius_step": 0.03,
+        "max_steer": 0.6
+      }
+    },
+    {
+      "op": "behavior",
       "id": "wall_orbit",
       "card": "wall_orbit_reversal",
       "values": {
         "wall_angle_deg": 70.0,
         "cooldown_frames": 120.0,
         "min_radius": 1.5,
-        "max_radius": 3.0
+        "max_radius": 4.5,
+        "radius_target_key": "Enemy_C_BigOcto_RadiusTarget",
+        "front_angle_deg": 50.0,
+        "front_dist": 4.5,
+        "front_cooldown_frames": 180.0
       }
     },
     {
@@ -55,7 +74,7 @@
         "guard_ext": "None",
         "stun_rate": 0.5,
         "weak_bone": "WeakPoint_Ball",
-        "weak_radius": 1.0,
+        "weak_radius": 1.35,
         "remap_stun_reaction": true
       }
     },
