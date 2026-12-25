@@ -1515,10 +1515,20 @@ mod tests {
     #[test]
     fn feat_stalchild_movesets_change_nothing_when_enhanced_is_off() {
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
+        let unanimated: [&str; 4] = ["WalkBackwards", "Run", "Turn", "Strafe"];
         for (enemy, cards) in [("Enemy_Stalchild", 8usize), ("Enemy_Stalchild_Big", 7usize)] {
             assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy), "{enemy} not registered");
             let shipped: Recipe = read_behavior(enemy);
             assert_eq!(shipped.enhanced.len(), cards, "{enemy}");
+            for card in &shipped.enhanced {
+                let steps: Option<&[crate::json::Json]> = card.get("values").and_then(|v| v.get("steps")).and_then(crate::json::Json::as_arr);
+                if let Some(items) = steps {
+                    for step in items {
+                        let name: &str = step.as_str().unwrap().split(':').next().unwrap();
+                        assert!(!unanimated.contains(&name), "{enemy} chain step {name} has no animated AS clip");
+                    }
+                }
+            }
             assert!(off.resolve(&shipped).unwrap().changes.is_empty(), "{enemy}");
         }
         for enemy in ["Enemy_C_Stalchild", "Enemy_C_StalchildBig"] {

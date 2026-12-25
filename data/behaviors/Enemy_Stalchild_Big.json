@@ -48,14 +48,13 @@
         "trigger": "BasicAttack",
         "variation": "Double",
         "chance": 25,
-        "steps": ["BasicAttack:Left", "BasicAttack:Right", "WalkBackwards"],
+        "steps": ["BasicAttack:Left", "BasicAttack:Right"],
         "gap": 4,
         "gap_as": "Wait",
         "recovery": 16,
         "rush_from": 38,
         "rush_rate": 1.6,
         "cut": 48,
-        "cut_last": 36,
         "recover_as": "Wait"
       }
     },
@@ -67,14 +66,13 @@
         "trigger": "BasicAttack",
         "variation": "Triple",
         "chance": 30,
-        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "WalkBackwards"],
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left"],
         "gap": 4,
         "gap_as": "Wait",
         "recovery": 16,
         "rush_from": 38,
         "rush_rate": 1.6,
         "cut": 48,
-        "cut_last": 36,
         "recover_as": "Wait"
       }
     },
@@ -86,14 +84,13 @@
         "trigger": "BasicAttack",
         "variation": "Quad",
         "chance": 33,
-        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BasicAttack:Right", "WalkBackwards"],
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BasicAttack:Right"],
         "gap": 4,
         "gap_as": "Wait",
         "recovery": 12,
         "rush_from": 38,
         "rush_rate": 1.6,
         "cut": 48,
-        "cut_last": 36,
         "recover_as": "Wait"
       }
     },
