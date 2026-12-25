@@ -50,7 +50,7 @@
         "trigger": "BasicAttack",
         "variation": "DoubleSpin",
         "chance": 50,
-        "steps": ["Discover", "SpinAttack", "Discover", "SpinAttack"],
+        "steps": ["Discover", "SpinAttack", "Turn", "SpinAttack"],
         "gap": 2,
         "lead_rate": 1.5,
         "lead_frames": 24,
