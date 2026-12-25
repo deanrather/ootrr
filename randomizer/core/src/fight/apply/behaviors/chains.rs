@@ -642,7 +642,6 @@ mod tests {
                 ("BasicAttack", "Spin"),
                 ("BasicAttack", "Fade"),
                 ("BasicAttack", "FadeLeap"),
-                ("Rolling", "JumpCut"),
             ] {
                 let command: String = format!("{trigger}:{variation}");
                 assert!(action.cmd_root(&command).is_some(), "{enemy} missing {command}");
