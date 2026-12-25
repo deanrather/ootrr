@@ -4,6 +4,8 @@ pub(crate) mod chains;
 mod combat;
 mod feints;
 mod flight;
+#[cfg(test)]
+mod keese;
 mod miniboss;
 mod poe;
 mod projectile;
