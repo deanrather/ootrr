@@ -1,8 +1,8 @@
-use super::feints::{build_draw, build_play, counter, run_of, IDLE};
+use super::feints::{build_draw, build_play, run_of, IDLE};
 use super::*;
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::graft::{set_command, SIMULTANEOUS};
-use crate::difficulty::backup::{feed, flag_query, state_row};
+use crate::difficulty::backup::{feed, flag_query, state_row, TIMER};
 use crate::difficulty::hook::{self, flag};
 
 const SPLIT_TIMING: u16 = 500;
@@ -27,6 +27,7 @@ const VEC_DIST: &str = "QueryMathCalcVectorDistance";
 const LE_F32: &str = "QueryMathLessOrEqualF32";
 const AND: &str = "QueryLogicalConjunction";
 const FORCE: &str = "ExecuteGenericBoolForceResult";
+const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
 const TARGET_ACTOR: &str = "QueryTargetGetTargetInfoActor";
 const SET_VEL: &str = "ExecutePhysicsCctSetForwardSpeedAndForwardSideVerticalSpeedRate";
 const SET_SPD: &str = "ExecutePhysicsCctSetForwardSpeedMps";
@@ -37,7 +38,9 @@ const ACTOR_ID: &str = "engine::actor::ActorId";
 const MAT33: &str = "const sead::Matrix33f";
 const U32_PTR: &str = "const u32";
 const SPIN_RAD: f32 = 0.34906585;
-const UP_CAP_FRAMES: f32 = 26.0;
+const ALL_CHILDREN: i32 = 0;
+const FIRST_CHILD: i32 = 1;
+const UP_CAP_FRAMES: f32 = 22.0;
 const DOWN_CAP_FRAMES: f32 = 22.0;
 const UP_MARGIN_M: f32 = 0.5;
 const DOWN_MARGIN_M: f32 = 0.25;
@@ -134,6 +137,25 @@ fn force_success_when(a: &mut Ainb, seed: &str, cond: usize) -> Res<usize> {
     )
 }
 
+fn until(a: &mut Ainb, seed: &str, frames: f32, cond: usize, hold: usize) -> Res<usize> {
+    let stop: usize = force_success_when(a, &format!("{seed} stop"), cond)?;
+    let done: usize = a.add_node(&Spec::node(SUCCESS, &format!("{seed} done")))?;
+    let limit: usize = a.add_node(
+        &Spec::node(TIMER, &format!("{seed} limit"))
+            .prop(1, "IsCountUpdateOnReset", flag(false))
+            .prop(1, "IsLoop", flag(false))
+            .prop(1, "NoChangeWhenChildIsBusy", flag(false))
+            .prop(1, "SelectChildOnEnterOnly", flag(false))
+            .prop(2, "CountFrames", f32b(frames))
+            .prop(2, "RandomAddCountFrames", f32b(0.0))
+            .spare(2, "CurrentFrame")
+            .spare(2, "FinishFrame")
+            .kid(stop, "NotFinish")
+            .kid(done, "Finish"),
+    )?;
+    parallel(a, &format!("{seed} par"), FIRST_CHILD, &[limit, hold])
+}
+
 fn set_vertical_vel(a: &mut Ainb, seed: &str, vy: f32) -> Res<usize> {
     a.add_node(
         &Spec::node(SET_VEL, seed)
@@ -174,7 +196,6 @@ fn build_spin_update(a: &mut Ainb, seed: &str) -> Res<usize> {
 
 fn build_phase_up(a: &mut Ainb, seed: &str, up_speed: f32) -> Res<usize> {
     let move_up: usize = set_vertical_vel(a, &format!("{seed} vel"), up_speed)?;
-    let cap: usize = a.add_node(&counter(&format!("{seed} cap"), UP_CAP_FRAMES))?;
     let home: usize = a.add_node(
         &Spec::query(GET_HOME, &format!("{seed} home"))
             .out(4, "Position")
@@ -203,13 +224,11 @@ fn build_phase_up(a: &mut Ainb, seed: &str, up_speed: f32) -> Res<usize> {
             .constant(2, "F32Base", f32b(UP_MARGIN_M))
             .out(1, "Bool"),
     )?;
-    let stop: usize = force_success_when(a, &format!("{seed} stop"), near_top)?;
-    parallel(a, &format!("{seed} par"), 0, &[move_up, cap, stop])
+    until(a, seed, UP_CAP_FRAMES, near_top, move_up)
 }
 
 fn build_phase_hover(a: &mut Ainb, seed: &str, wait_frames: i32, drop_radius: f32) -> Res<usize> {
     let hold_spd: usize = set_forward_speed_zero(a, &format!("{seed} stop spd"))?;
-    let timer: usize = a.add_node(&counter(&format!("{seed} timer"), wait_frames as f32))?;
     let tgt: usize = a.add_node(
         &Spec::query(TARGET_ACTOR, &format!("{seed} target"))
             .idle(0, "TargetSlot", s32(0))
@@ -253,13 +272,11 @@ fn build_phase_hover(a: &mut Ainb, seed: &str, wait_frames: i32, drop_radius: f3
             .linked(1, "ValueB", in_rad, 0)
             .out(1, "Result"),
     )?;
-    let trigger: usize = force_success_when(a, &format!("{seed} trigger"), under)?;
-    parallel(a, &format!("{seed} par"), 0, &[hold_spd, timer, trigger])
+    until(a, seed, wait_frames as f32, under, hold_spd)
 }
 
 fn build_phase_drop(a: &mut Ainb, seed: &str, drop_speed: f32) -> Res<usize> {
     let move_down: usize = set_vertical_vel(a, &format!("{seed} vel"), -drop_speed)?;
-    let cap: usize = a.add_node(&counter(&format!("{seed} cap"), DOWN_CAP_FRAMES))?;
     let pos: usize = a.add_node(&Spec::query(GET_POS, &format!("{seed} pos")).out(4, "Position"))?;
     let wait_key: Vec<u8> = a.pool.add(DEFAULT_WAIT_POS_KEY).to_le_bytes().to_vec();
     let wait_pos: usize = a.add_node(
@@ -290,8 +307,7 @@ fn build_phase_drop(a: &mut Ainb, seed: &str, drop_speed: f32) -> Res<usize> {
             .constant(2, "F32Base", f32b(DOWN_MARGIN_M))
             .out(1, "Bool"),
     )?;
-    let stop: usize = force_success_when(a, &format!("{seed} stop"), at_bottom)?;
-    parallel(a, &format!("{seed} par"), 0, &[move_down, cap, stop])
+    until(a, seed, DOWN_CAP_FRAMES, at_bottom, move_down)
 }
 
 fn build_phase_finish(a: &mut Ainb, seed: &str) -> Res<usize> {
@@ -299,14 +315,14 @@ fn build_phase_finish(a: &mut Ainb, seed: &str) -> Res<usize> {
     let empty: u32 = a.pool.add("");
     let end_as: usize = a.add_node(&build_play(&format!("{seed} end as"), cmd, empty, false))?;
     let stop_spd: usize = set_forward_speed_zero(a, &format!("{seed} stop spd"))?;
-    parallel(a, &format!("{seed} par"), 1, &[end_as, stop_spd])
+    parallel(a, &format!("{seed} par"), FIRST_CHILD, &[end_as, stop_spd])
 }
 
 fn build_fake_retreat(a: &mut Ainb, seed: &str, cfg: &Config) -> Res<usize> {
     let enter_clear: usize = set_bb_bool(a, &format!("{seed} enter clear"), SPIN_KEY, false)?;
     let enter_body: usize = set_bb_bool(a, &format!("{seed} enter body"), BLOCKED_BODY_KEY, true)?;
     let enter_as: usize = one_shot_as(a, &format!("{seed} enter as"), "BasicRoll_L")?;
-    let enter: usize = parallel(a, &format!("{seed} enter"), 0, &[enter_clear, enter_body, enter_as])?;
+    let enter: usize = parallel(a, &format!("{seed} enter"), ALL_CHILDREN, &[enter_clear, enter_body, enter_as])?;
 
     let p1: usize = build_phase_up(a, &format!("{seed} up"), cfg.up_speed)?;
     let p2: usize = build_phase_hover(a, &format!("{seed} hover"), cfg.wait_frames, cfg.drop_radius)?;
@@ -327,7 +343,7 @@ fn build_fake_retreat(a: &mut Ainb, seed: &str, cfg: &Config) -> Res<usize> {
         &Spec::node(SWEEP_OUT, &format!("{seed} sweep"))
             .constant(3, "SweepOutKeyName", atk_key),
     )?;
-    let update: usize = parallel(a, &format!("{seed} update"), 1, &[vertical, spin, setup_atk, sweep])?;
+    let update: usize = parallel(a, &format!("{seed} update"), FIRST_CHILD, &[vertical, spin, setup_atk, sweep])?;
 
     let reset_rate: usize = a.add_node(
         &Spec::node(SET_RATE, &format!("{seed} reset rate"))
@@ -337,7 +353,7 @@ fn build_fake_retreat(a: &mut Ainb, seed: &str, cfg: &Config) -> Res<usize> {
     )?;
     let leave_body: usize = set_bb_bool(a, &format!("{seed} leave body"), BLOCKED_BODY_KEY, false)?;
     let leave_clear: usize = set_bb_bool(a, &format!("{seed} leave clear"), SPIN_KEY, false)?;
-    let leave: usize = parallel(a, &format!("{seed} leave"), 0, &[reset_rate, leave_body, leave_clear])?;
+    let leave: usize = parallel(a, &format!("{seed} leave"), ALL_CHILDREN, &[reset_rate, leave_body, leave_clear])?;
 
     a.add_node(
         &Spec::composite(SPLIT_TIMING, &format!("{seed} split"))
@@ -504,6 +520,36 @@ mod tests {
         if dir.is_dir() { Romfs::open(&dir).ok() } else { None }
     }
 
+    fn kid(a: &Ainb, i: usize, label: &str) -> usize {
+        a.params[i].group(CHILDREN).iter().find(|p| a.pool.get(p.b) == Some(label)).unwrap().a as usize
+    }
+
+    fn kids(a: &Ainb, i: usize) -> Vec<usize> {
+        a.params[i].group(CHILDREN).iter().map(|p| p.a as usize).collect()
+    }
+
+    fn check_phases(a: &Ainb, split: usize, at: &str) {
+        let update: usize = kid(a, split, "Update");
+        assert_eq!((a.el_type(update), a.prop_s32(update, "ResultPolicy")), (SIMULTANEOUS, Some(FIRST_CHILD)), "{at}");
+        let vertical: usize = kids(a, update)[0];
+        assert_eq!(a.el_type(vertical), crate::ainb::graft::SEQUENTIAL, "{at}");
+        let phases: Vec<usize> = kids(a, vertical);
+        assert_eq!(phases.len(), 4, "{at}");
+        for (i, (frames, hold)) in [(22.0, SET_VEL), (180.0, SET_SPD), (22.0, SET_VEL)].into_iter().enumerate() {
+            let p: usize = phases[i];
+            assert_eq!(a.el_type(p), SIMULTANEOUS, "{at} phase {i}");
+            assert_eq!((a.prop_s32(p, "EndPolicy"), a.prop_s32(p, "ResultPolicy")), (Some(0), Some(FIRST_CHILD)), "{at} phase {i}");
+            let steps: Vec<usize> = kids(a, p);
+            assert_eq!(steps.iter().map(|&s| a.el_name(s)).collect::<Vec<_>>(), [TIMER, hold], "{at} phase {i}");
+            let limit: usize = steps[0];
+            assert_eq!(a.prop_f32(limit, "CountFrames"), Some(frames), "{at} phase {i}");
+            let stop: usize = kid(a, limit, "NotFinish");
+            assert_eq!(a.el_name(stop), FORCE, "{at} phase {i}");
+            assert_eq!((a.prop_s32(stop, "FalseResult"), a.prop_s32(stop, "TrueResult")), (Some(0), Some(2)), "{at} phase {i}");
+            assert_eq!(a.el_name(kid(a, limit, "Finish")), SUCCESS, "{at} phase {i}");
+        }
+    }
+
     #[test]
     fn feat_skulltula_enhanced_recipe_builds_cleanly() {
         let Some(mut rf) = romfs() else { return };
@@ -564,6 +610,7 @@ mod tests {
                 assert_eq!(kids.len(), 2, "{enemy} {cmd}");
                 assert_eq!(action.el_type(kids[0]), SPLIT_TIMING, "{enemy} {cmd}");
                 assert_eq!(kids[1], orig, "{enemy} {cmd}");
+                check_phases(&action, kids[0], &format!("{enemy} {cmd}"));
             }
             for cmd in ["LockOnWait", "Wait"] {
                 let root: usize = action.cmd_root(cmd).unwrap();
