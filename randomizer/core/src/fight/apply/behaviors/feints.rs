@@ -1506,7 +1506,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_freezard_shipped_recipe_wires_three_variations() {
+    fn feat_freezard_shipped_recipe_wires_four_variations() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Freezard")).unwrap()).unwrap();
         assert!(can_feint_pack(&es));
@@ -1532,9 +1532,10 @@ mod tests {
             .unwrap();
         let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
         for (command, variation, verb_num, cls, p) in [
-            ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.28f32),
-            ("BasicAttack", "DelayedBreath", 112i32, SET_VERB, 0.38f32),
-            ("BasicAttack", "TurnBreath", 112i32, SET_VERB, 0.55f32),
+            ("BasicAttack", "SpinBreath", 112i32, SET_VERB, 0.25f32),
+            ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.27f32),
+            ("BasicAttack", "DelayedBreath", 112i32, SET_VERB, 0.35f32),
+            ("BasicAttack", "TurnBreath", 112i32, SET_VERB, 0.50f32),
         ] {
             assert!(aa.cmd_root(command).is_some(), "missing vanilla {command}");
             assert!(aa.cmd_root(&format!("{command}:{variation}")).is_some(), "missing {command}:{variation}");
@@ -1542,7 +1543,12 @@ mod tests {
             assert_eq!(hits.len(), 1, "{command}:{variation}");
             assert!(sa.find_els(cls).contains(&hits[0]), "{command}:{variation} node class");
             let (gate, _): (usize, usize) = sa.parent_of(hits[0]).unwrap();
-            let roll: crate::ainb::Input = sa.input(1, sa.find_in(gate, 1, "Input").unwrap()).unwrap();
+            let draw_parent: usize = if sa.find_in(gate, 1, "Input").is_none() {
+                sa.parent_of(gate).unwrap().0
+            } else {
+                gate
+            };
+            let roll: crate::ainb::Input = sa.input(1, sa.find_in(draw_parent, 1, "Input").unwrap()).unwrap();
             let draw: usize = usize::try_from(roll.src).unwrap();
             assert!(sa.find_els(DRAW).contains(&draw), "{command}:{variation} gate is not a random draw");
             let odds: crate::ainb::Input = sa.input(2, sa.find_in(draw, 2, "TrueProbability").unwrap()).unwrap();
@@ -1550,7 +1556,10 @@ mod tests {
             assert!((got - p).abs() < 1e-5, "{command}:{variation} chance {got}");
         }
         assert_eq!(matching_invokes(&sa, 112, "").len(), 1);
-        assert_eq!(sa.find_els(DRAW).len(), 3);
+        assert!(aa.cmd_root("Wait:SpinBreathCool").is_some());
+        assert_eq!(matching_invokes(&sa, 40, "SpinBreathCool").len(), 1);
+        assert_eq!(sa.find_els(DRAW).len(), 4);
+        assert!(aa.find_els("ExecutePhysicsCctSetAngularVelocityMps").len() >= 4);
     }
 
     #[test]

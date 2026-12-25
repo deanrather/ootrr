@@ -16,12 +16,28 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "spin_breath",
+      "card": "spin_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "SpinBreath",
+        "chance": 25,
+        "tell_frames": 180,
+        "attack_frames": 120,
+        "cooldown_frames": 180,
+        "tell_as": "Attack",
+        "cooldown_as": "Wait",
+        "revolutions": 1.0
+      }
+    },
+    {
+      "op": "behavior",
       "id": "double_breath",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
         "variation": "DoubleBreath",
-        "chance": 28,
+        "chance": 27,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 30,
         "gap_as": "Attack",
@@ -36,7 +52,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "DelayedBreath",
-        "chance": 38,
+        "chance": 35,
         "steps": ["Wait", "BasicAttack"],
         "gap": 24,
         "gap_as": "Attack",
@@ -52,7 +68,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "TurnBreath",
-        "chance": 55,
+        "chance": 50,
         "steps": ["Turn:Quick", "BasicAttack"],
         "gap": 24,
         "gap_as": "Attack",
