@@ -143,7 +143,7 @@ pub fn apply(a: &mut Nd, soul: &str, list: &By, exps: &mut Tree<String, Vec<Nd>>
 pub fn put(w: &mut Want, file: &str, h: u64, id: &str, f: &str) -> Res<()> {
     let m: &mut Map<u64, (String, String)> = w.entry(file.to_string()).or_default();
     match m.get(&h) {
-        Some(x) if x.0 != id || x.1 != f => Err(E::Msg(format!("enemy souls: {file} {h:016x} is both {} and {id}", x.0))),
+        Some(x) if x.0 != id || x.1 != f => Err(E::Msg(format!("enemy souls: {file} {h:016x} is both {} ({}) and {id} ({f})", x.0, x.1))),
         Some(_) => Ok(()),
         None => {
             m.insert(h, (id.to_string(), f.to_string()));
@@ -1163,5 +1163,21 @@ mod tests {
         }
         assert_eq!(gold, all);
         assert!(enemy > 0);
+    }
+
+    #[test]
+    fn bug_enemy_gates_more_enemies_rando_and_souls_build_without_collision() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let mut o: Opts = Opts::default();
+        o.gates = true;
+        o.extra = 900;
+        o.mix = crate::enemy_rando::swap_mix::Mix::PureRandom;
+        let mut notes: Vec<String> = Vec::new();
+        let mut warn: bool = false;
+        let outs: Vec<Ot> = dm::stage_planned_mode(&mut rf, &o, &none, "max-rando-gate-extra-souls", &[], &mut notes, &mut warn, crate::enemy_souls::Mode::Enemies).unwrap();
+        assert!(outs.iter().any(|x| x.path == LIST), "expected GameDataList output");
+        assert!(outs.iter().any(|x| x.path.ends_with(EXT)), "expected modified map outputs");
     }
 }

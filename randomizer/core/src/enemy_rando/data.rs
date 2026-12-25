@@ -459,6 +459,7 @@ pub struct Gate {
     pub timed: bool,
     pub opens: Option<Opens>,
     pub watches: Vec<Watch>,
+    pub shadowed_watches: Vec<Watch>,
     pub can_be_swapped: bool,
     pub cannot_be_swapped_reason: Option<String>,
     pub beyond_dungeon_door: bool,
@@ -509,6 +510,10 @@ impl Gate {
 
     pub fn qualifies(&self) -> bool {
         self.by_enemies() && self.can_be_swapped && self.opens.is_some()
+    }
+
+    pub fn all_watches(&self) -> impl Iterator<Item = &Watch> {
+        self.watches.iter().chain(self.shadowed_watches.iter())
     }
 }
 
@@ -968,7 +973,9 @@ fn fold(gates: &mut Tree<String, Gate>) {
 fn shadow(gates: &mut Tree<String, Gate>) {
     let free: std::collections::BTreeSet<String> = gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.clone())).collect();
     for g in gates.values_mut().filter(|g| g.by_enemies() && !g.qualifies()) {
-        g.watches.retain(|w| !free.contains(&w.placement));
+        let (kept, moved): (Vec<Watch>, Vec<Watch>) = g.watches.drain(..).partition(|w| !free.contains(&w.placement));
+        g.watches = kept;
+        g.shadowed_watches = moved;
     }
 }
 
@@ -1042,6 +1049,7 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         timed: must(j, w, "timed", J::as_bool, "true or false")?,
         opens: maybe(j, w, "opens", |v: &J| Some(Opens { locations: texts(v.get("locations")?)?, exits: texts(v.get("exits")?)?, entries: texts(v.get("entries")?)? }), "null (not traced) or an object with locations, exits and entries")?,
         watches: must(j, w, "watches", |v: &J| v.as_arr()?.iter().map(watch).collect(), "a list of watched placements")?,
+        shadowed_watches: Vec::new(),
         can_be_swapped: can,
         cannot_be_swapped_reason: why,
         beyond_dungeon_door: if j.get("beyond_dungeon_door").is_some() { must(j, w, "beyond_dungeon_door", J::as_bool, "true or false")? } else { false },
@@ -2008,6 +2016,28 @@ mod tests {
         assert!(d.gates.values().filter(|g| !g.qualifies()).all(|g| g.watches.iter().all(|w| !swapped.contains(w.placement.as_str()))));
         assert!(crate::enemy_rando::plan::gate_keeps(d).keys().all(|k| !swapped.contains(k)));
         assert!(d.gates.values().filter(|g| !g.by_enemies()).all(|g| g.watches.is_empty() && g.target.is_none()));
+    }
+
+    #[test]
+    fn bug_shadowed_gates_preserve_shadowed_watches_without_freezing_guards() {
+        let d: &Data = data().unwrap();
+        let gtg: &Gate = d.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_04_Prefab_5b81").unwrap();
+        assert!(gtg.watches.is_empty());
+        assert_eq!(gtg.shadowed_watches.len(), 8);
+        let keeps: std::collections::HashMap<&str, crate::enemy_rando::plan::Keep> = crate::enemy_rando::plan::gate_keeps(d);
+        assert!(gtg.shadowed_watches.iter().all(|w| !keeps.contains_key(w.placement.as_str())));
+    }
+
+    #[test]
+    fn bug_every_vanilla_enemies_gate_has_at_least_one_watch() {
+        let d: &Data = data().unwrap();
+        let empty: Vec<&str> = d
+            .gates
+            .values()
+            .filter(|g| g.source == Source::Vanilla && g.by_enemies() && g.watches.is_empty() && g.shadowed_watches.is_empty())
+            .map(|g| g.id.as_str())
+            .collect();
+        assert!(empty.is_empty(), "vanilla enemies gates with no watches: {empty:?}");
     }
 
     #[test]

@@ -137,9 +137,9 @@ fn way(s: &str, id: &str) -> Res<(String, String)> {
     s.split_once(ARROW).map(|(a, b)| (a.to_string(), b.to_string())).ok_or_else(|| E::Msg(format!("enemy rules: {id}: the way {s} is not written as region -> region")))
 }
 
-pub(crate) fn watched(d: &Ed, g: &Eg) -> Vec<String> {
+fn resolve_watches<'a>(d: &Ed, ws: impl Iterator<Item = &'a crate::enemy_rando::data::Watch>) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
-    for w in &g.watches {
+    for w in ws {
         let near: Vec<String> = match d.placement(&w.placement).filter(|_| gt::bare(&w.placement)) {
             Some(a) => d
                 .placements
@@ -159,10 +159,20 @@ pub(crate) fn watched(d: &Ed, g: &Eg) -> Vec<String> {
     ids
 }
 
+pub(crate) fn watched(d: &Ed, g: &Eg) -> Vec<String> {
+    resolve_watches(d, g.all_watches())
+}
+
 pub(crate) fn kills(d: &Ed, g: &Eg, by: &Map<&str, &str>) -> Res<Set<String>> {
     let mut hs: Set<String> = Set::new();
-    let ids: Vec<String> = watched(d, g);
-    if !g.can_be_swapped || !ids.iter().any(|i| by.contains_key(i.as_str())) {
+    let ids: Vec<String> = if g.can_be_swapped {
+        watched(d, g)
+    } else if !g.shadowed_watches.is_empty() {
+        resolve_watches(d, g.shadowed_watches.iter())
+    } else {
+        return Ok(hs);
+    };
+    if !ids.iter().any(|i| by.contains_key(i.as_str())) {
         return Ok(hs);
     }
     for id in &ids {
@@ -1419,6 +1429,19 @@ mod tests {
             assert_eq!(t.locations, vec!["Ganon".to_string()]);
             assert!(t.term.contains("can_kill_beamos"), "{gate_id}: {}", t.term);
         }
+    }
+
+    #[test]
+    fn bug_shadowed_gate_emits_kill_terms_when_shared_guard_swaps() {
+        let ed: &Ed = crate::enemy_rando::data::data().unwrap();
+        let g: &Eg = ed.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_04_Prefab_5b81").unwrap();
+        assert!(!g.can_be_swapped && !g.shadowed_watches.is_empty());
+        let guard: &str = g.shadowed_watches[0].placement.as_str();
+        let picks: Vec<Pk> = vec![Pk { id: guard.to_string(), map: g.map.clone(), hash: 0, from: "Enemy_Wolfos".to_string(), to: "Enemy_Beamos".to_string() }];
+        let ts: Vec<Term> = terms(&picks, ed).unwrap();
+        let t: &Term = ts.iter().find(|t| t.gate == g.id).unwrap_or_else(|| panic!("missing term for shadowed gate {}", g.id));
+        assert_eq!(t.locations, vec!["Gerudo Training Ground Eye Statue Chest".to_string()]);
+        assert!(t.term.contains("can_kill_beamos"), "{}", t.term);
     }
 
 }

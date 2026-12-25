@@ -593,6 +593,9 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
     let mut active: Vec<&Placement> = Vec::with_capacity(always.len() + take);
     active.extend(always);
     for p in pool.into_iter().take(take) {
+        if counted.contains(p.id.as_str()) {
+            continue;
+        }
         if near.allows(p.map.as_str(), p.age, p.pos) {
             near.push(p.map.as_str(), p.age, p.pos);
             active.push(p);
@@ -2231,5 +2234,37 @@ mod tests {
         assert!(wall_spot(d, p));
         assert!(p.alt_spot.is_some());
         assert!(holds(d, k, p));
+    }
+
+    #[test]
+    fn bug_extras_with_skips_active_gate_guards_and_keeps_them_when_gates_are_off() {
+        let d: &Data = data();
+        let gate_ids: Vec<(u8, u32)> = d
+            .gates
+            .values()
+            .filter(|g| g.source == Source::Extra && !g.held)
+            .filter_map(|g| g.id.strip_prefix("extra/gate_").and_then(|s| s.parse::<u8>().ok()).map(|id| (id, 0)))
+            .collect();
+        let overlap: Set<&str> = d
+            .gates
+            .values()
+            .filter(|g| g.source == Source::Extra && !g.held)
+            .flat_map(|g| g.watches.iter().map(|w| w.placement.as_str()))
+            .filter(|id| d.placement(id).is_some_and(|p| p.setting.as_deref() == Some("more_enemies") && !p.always))
+            .collect();
+        assert!(!overlap.is_empty(), "expected overlapping more_enemies gate-guard spots");
+        let mut saw_when_off: usize = 0;
+        for seed in ["s1", "s2", "s3"] {
+            for mix in [Mix::Vanilla, Mix::PureRandom] {
+                let base: Vec<Pick> = extra_gate_picks_drawn(seed, mix, &gate_ids, d, &[], None).unwrap();
+                let base_ids: Set<&str> = base.iter().filter(|k| d.placement(&k.id).is_some_and(|p| !vanilla(p))).map(|k| k.id.as_str()).collect();
+                let ex: Extras = extras_with(seed, mix, 900, d, None, &base).unwrap();
+                let dupes: Vec<&str> = ex.adds.iter().map(|a| a.id.as_str()).filter(|id| base_ids.contains(id)).collect();
+                assert!(dupes.is_empty(), "seed={seed} mix={mix:?}: extras duplicated active gate guards: {dupes:?}");
+                let off: Extras = extras_with(seed, mix, 900, d, None, &[]).unwrap();
+                saw_when_off += off.adds.iter().filter(|a| overlap.contains(a.id.as_str())).count();
+            }
+        }
+        assert!(saw_when_off > 0, "overlapping spots should still appear when gates are off");
     }
 }
