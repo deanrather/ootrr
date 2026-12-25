@@ -1411,6 +1411,7 @@ mod tests {
             strict_behaviors: true,
             actors: vec!["Enemy_C_KnuckleWhite".to_string()],
             host: crate::modpack::Host::Eden,
+            ..Default::default()
         };
         let built: crate::fight::standalone::BuiltEnemies =
             crate::fight::standalone::build_enemies(&dir, &load, "t08-feint", &opts).unwrap();
