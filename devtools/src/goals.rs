@@ -12,6 +12,7 @@ const GATES: &str = "gates.json";
 #[derive(Default)]
 pub struct Tables {
     pub source: String,
+    pub from_ref: bool,
     pub placements: Option<Json>,
     pub kinds: Option<Json>,
     pub gates: Option<Json>,
@@ -29,7 +30,7 @@ fn every_row_has(doc: Option<&Json>, field: &str) -> bool {
 impl Tables {
     pub fn folder(dir: &P) -> Tables {
         let read = |n: &str| -> Option<Json> { crate::tables::read_json_file(&dir.join(n)) };
-        Tables { source: crate::gs::shown(dir), placements: read(PLACEMENTS), kinds: read(KINDS), gates: read(GATES), why: None }
+        Tables { source: crate::gs::shown(dir), from_ref: false, placements: read(PLACEMENTS), kinds: read(KINDS), gates: read(GATES), why: None }
     }
 
     pub fn has_placements_goal(&self) -> bool {
@@ -107,6 +108,7 @@ fn read_ref(repo: &P, r: &str) -> Result<Tables, String> {
     let (commit, date): (&str, &str) = head.trim().split_once(' ').ok_or("git named no commit")?;
     Ok(Tables {
         source: format!("{r} {}, {date}", commit.get(..8).unwrap_or(commit)),
+        from_ref: true,
         placements: Some(at_commit(repo, commit, PLACEMENTS)?),
         kinds: Some(at_commit(repo, commit, KINDS)?),
         gates: Some(at_commit(repo, commit, GATES)?),
@@ -116,7 +118,7 @@ fn read_ref(repo: &P, r: &str) -> Result<Tables, String> {
 
 pub fn at_ref(modkit: &P, r: &str) -> Tables {
     let repo: PB = modkit.parent().unwrap_or(modkit).join(REPO);
-    read_ref(&repo, r).unwrap_or_else(|why| Tables { source: r.to_string(), why: Some(why), ..Tables::default() })
+    read_ref(&repo, r).unwrap_or_else(|why| Tables { source: r.to_string(), from_ref: true, why: Some(why), ..Tables::default() })
 }
 
 #[cfg(test)]

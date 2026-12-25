@@ -1200,18 +1200,17 @@ function pickGround(x, y) {
   const h = pickHit(x, y);
   return h ? h.at : null;
 }
-function pickHit(x, y) {
-  const F = frame();
-  let D, O;
+function screenRay(F, x, y) {
   if (F.ortho) {
     const ox = (x / F.w * 2 - 1) * F.ow, oy = (1 - y / F.h * 2) * F.oh;
-    O = add(add(F.e, F.r, ox), F.u, oy);
-    D = F.f;
-  } else {
-    const dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k;
-    D = add(add(F.f, F.r, dx), F.u, dy);
-    O = F.e;
+    return { o: add(add(F.e, F.r, ox), F.u, oy), d: F.f };
   }
+  const dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k;
+  return { o: F.e, d: add(add(F.f, F.r, dx), F.u, dy) };
+}
+function pickHit(x, y) {
+  const F = frame();
+  const { o: O, d: D } = screenRay(F, x, y);
   let best = 1e9, bn = null, bt = null, bk = -1;
   if (!S.look.mesh) return null;
   for (const t of S.tiles) for (const c of t.chunks) {
@@ -1781,6 +1780,7 @@ window.addEventListener("blur", () => keys.clear());
 C.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("The graphics card dropped this page. Reload it."); });
 
 async function loadMaps() {
+  S.seq++; drop(); S.rows = []; S.failed = []; S.empty = 0;
   S.dataReady = false; S.map = null; S.gameSeq++; S.boxes = null; S.boxesWhy = ""; S.loc = null; S.locWhy = "";
   let r;
   try { r = await get("/api/maps"); } catch (e) { fail(`The list of maps can't be read: ${e.message}`); $("maps").textContent = "none"; return false; }

@@ -220,18 +220,18 @@ function gedPlaneY(gt) {
   return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0;
 }
 function gedPlane(x, y, py) {
-  const F = frame(), dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k, D = add(add(F.f, F.r, dx), F.u, dy);
+  const { o, d: D } = screenRay(frame(), x, y);
   if (Math.abs(D[1]) < 1e-9) return null;
-  const t = (py - F.e[1]) / D[1];
-  return t > 0 ? add(F.e, D, t) : null;
+  const t = (py - o[1]) / D[1];
+  return t > 0 ? add(o, D, t) : null;
 }
 function gedPlaneSafe(x, y, py, refPos, maxDist) {
-  const F = frame(), dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k, D = add(add(F.f, F.r, dx), F.u, dy);
+  const { o, d: D } = screenRay(frame(), x, y);
   const dlen = Math.hypot(D[0], D[1], D[2]) || 1;
   if (Math.abs(D[1]) / dlen < 0.03) return null;
-  const t = (py - F.e[1]) / D[1];
+  const t = (py - o[1]) / D[1];
   if (!(t > 0)) return null;
-  const hit = add(F.e, D, t);
+  const hit = add(o, D, t);
   if (refPos && maxDist && Math.hypot(hit[0] - refPos[0], hit[2] - refPos[2]) > maxDist) return null;
   return hit;
 }
@@ -390,10 +390,13 @@ function gedNote() {
 const gizmoDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const gizmoSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 function gizmoRay(F, x, y) {
-  const dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k;
-  const d = add(add(F.f, F.r, dx), F.u, dy);
-  const l = Math.hypot(d[0], d[1], d[2]) || 1;
-  return { o: F.e, d: [d[0] / l, d[1] / l, d[2] / l] };
+  const r = typeof screenRay === "function"
+    ? screenRay(F, x, y)
+    : (F.ortho
+      ? { o: add(add(F.e, F.r, (x / F.w * 2 - 1) * F.ow), F.u, (1 - y / F.h * 2) * F.oh), d: F.f }
+      : { o: F.e, d: add(add(F.f, F.r, (x / F.w * 2 - 1) / F.ax), F.u, (1 - y / F.h * 2) / F.k) });
+  const l = Math.hypot(r.d[0], r.d[1], r.d[2]) || 1;
+  return { o: r.o, d: [r.d[0] / l, r.d[1] / l, r.d[2] / l] };
 }
 function gizmoScale(F, origin) {
   if (!F || !origin) return 0;
