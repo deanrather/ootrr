@@ -281,7 +281,7 @@ fn feat_projectile_attack_refuses_a_wrong_slot_name_and_a_second_shooter() {
         values.push(("variation".to_string(), J::from("Second")));
     }
     twice.changes.push(again);
-    for (r, why) in [(wrong, "IceBall"), (twice, "already has a shooter")] {
+    for (r, why) in [(wrong, "IceBall"), (twice, "already changed the enemy's shooter")] {
         let e: String = crate::fight::apply::apply(&es, &r, &mut rf).err().unwrap().to_string();
         assert!(e.contains(why), "{e}");
     }
