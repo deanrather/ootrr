@@ -1,6 +1,6 @@
-use super::chains::{find_bb_bool_table, pose};
+use super::chains::{find_bb_bool_table, original_graph, parse_tune, pose, tuned_copy};
 use super::combat::{attach_shooter_pack, derived_projectile_name};
-use super::feints::{build_play, counter, patch_dispatch, run_of, timed, IDLE};
+use super::feints::{build_play, counter, dispatch_in_root, patch_dispatch, run_of, timed, IDLE};
 use super::poe::add_modc;
 use super::steer::{f32_le, face_target, live_target, query, s32_le, toward, MAT33, U32_PTR, VEC3};
 use super::*;
@@ -38,6 +38,10 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the opening." },
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key. The shot is never picked while it differs from Required bool value. Needs a fight graph that invokes the trigger itself." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
+        ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick the shot inside ActionRoot instead of editing LandBattle. Cannot be used with Require blackboard bool." },
+        ParamDef { key: "hop_step", title: "Hop action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ActionRoot command (for example BasicAttack) to run instead of the standing charge. The enemy never turns by itself, and Charge length and Charge AS command are unused." },
+        ParamDef { key: "hop_tune", title: "Hop action tuning", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <property>=<0 to 300> values set on the private copy of Hop action (for example CurvePlayFrame=34)." },
+        ParamDef { key: "fire_at", title: "Hop fire frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "1 to 180 frames into Hop action before the shot. Nothing is shot if the action ends first. Leave 0 without Hop action." },
     ],
     heap_extra: 0x28000,
 };
@@ -52,6 +56,12 @@ struct Shot<'a> {
     follow: i32,
     recovery: i32,
     recover_as: &'a str,
+    hop: Option<Hop>,
+}
+
+struct Hop {
+    node: usize,
+    fire_at: i32,
 }
 
 fn key(a: &mut Ainb, s: &str) -> Vec<u8> {
@@ -155,15 +165,7 @@ fn follow_through(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     a.add_node(&timed(seed, &[t, play]))
 }
 
-fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
-    let reset_file: String = format!("{RESET_SPEED}.ainb");
-    if !files(a).contains(&reset_file.as_str()) {
-        add_modc(a, &reset_file)?;
-    }
-    let reset_seed: String = format!("{seed} stop");
-    let mut stop: Spec = Spec::node(RESET_SPEED, &reset_seed);
-    stop.role = MODULE_CALL;
-    let enter: usize = a.add_node(&stop)?;
+fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     let timer: usize = a.add_node(&counter(&format!("{seed} charge timer"), shot.charge as f32))?;
     let cmd: u32 = a.pool.add(shot.charge_as);
     let empty: u32 = a.pool.add("");
@@ -176,6 +178,32 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     if shot.follow > 0 {
         steps.push(follow_through(a, &format!("{seed} follow"), shot)?);
     }
+    Ok(steps)
+}
+
+fn hop_shot(a: &mut Ainb, seed: &str, shot: &Shot, hop: &Hop) -> Res<usize> {
+    let timer: usize = a.add_node(&counter(&format!("{seed} fire timer"), hop.fire_at as f32))?;
+    let hold: usize = prepare(a, &format!("{seed} prepare"), shot)?;
+    let wait: usize = a.add_node(&timed(&format!("{seed} fire wait"), &[timer, hold]))?;
+    let fire: usize = shoot(a, &format!("{seed} shoot"), shot)?;
+    let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} fire done")))?;
+    let branch: usize = a.add_node(&run_of(&format!("{seed} fire branch"), &[wait, fire, rest], false))?;
+    a.add_node(&timed(&format!("{seed} hop"), &[hop.node, branch]))
+}
+
+fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+    let reset_file: String = format!("{RESET_SPEED}.ainb");
+    if !files(a).contains(&reset_file.as_str()) {
+        add_modc(a, &reset_file)?;
+    }
+    let reset_seed: String = format!("{seed} stop");
+    let mut stop: Spec = Spec::node(RESET_SPEED, &reset_seed);
+    stop.role = MODULE_CALL;
+    let enter: usize = a.add_node(&stop)?;
+    let mut steps: Vec<usize> = match shot.hop.as_ref() {
+        Some(hop) => vec![hop_shot(a, seed, shot, hop)?],
+        None => standing_shot(a, seed, shot)?,
+    };
     steps.push(pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?);
     let update: usize = hook::sequence(a, &format!("{seed} steps"), &steps)?;
     let leave: usize = sleep_unfired(a, &format!("{seed} leave"))?;
@@ -223,6 +251,29 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if !(0..=120).contains(&follow) || !(0..=120).contains(&face_frames) {
         return Err(refuse("Use 0 to 120 frames for follow and face_frames".into()).into());
     }
+    let in_action_root: bool = param_bool(&CARD, values, "in_action_root", at)?;
+    let hop_step: String = param_str(&CARD, values, "hop_step", at)?;
+    let hop_tune: Vec<String> = param_str_list(&CARD, values, "hop_tune", at)?;
+    let fire_at: i32 = param_s32(&CARD, values, "fire_at", at)?;
+    if in_action_root && !require_bool.is_empty() {
+        return Err(refuse("in_action_root cannot be combined with require_bool".into()).into());
+    }
+    if hop_step.is_empty() {
+        if fire_at != 0 || !hop_tune.is_empty() {
+            return Err(refuse("fire_at and hop_tune need a hop_step".into()).into());
+        }
+    } else {
+        if !(1..=180).contains(&fire_at) {
+            return Err(refuse("Use 1 to 180 frames for fire_at with hop_step".into()).into());
+        }
+        if follow > 0 || face_frames > 0 {
+            return Err(refuse("hop_step cannot be combined with follow or face_frames".into()).into());
+        }
+    }
+    let mut tune: Vec<(&str, f32)> = Vec::new();
+    for s in &hop_tune {
+        tune.push(parse_tune(s).ok_or_else(|| refuse(format!("Invalid hop_tune entry {s:?}: use <property>=<0 to 300>")))?);
+    }
     for (name, v) in [("slot", &slot), ("bone", &bone), ("charge_as", &charge_as), ("recover_as", &recover_as)] {
         if v.is_empty() || v.len() > 64 || !v.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(refuse(format!("Invalid {name} {v:?}")).into());
@@ -245,6 +296,12 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("the first shooter setting of {donor_actor} is not named {slot}")).into());
     }
     let (path, _): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, CARD.id)?;
+    let hop_root: Option<usize> = if hop_step.is_empty() {
+        None
+    } else {
+        let original: Ainb = original_graph(es, rf, st, &path)?;
+        Some(original.cmd_root(&hop_step).ok_or_else(|| refuse(format!("no {hop_step} action")))?)
+    };
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing action root graph"))?;
     if a.cmd_root(&trigger).is_none() {
         return Err(refuse(format!("no {trigger} action")).into());
@@ -253,9 +310,21 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("{command} already exists in ActionRoot")).into());
     }
     let seed: String = format!("{} shot {command}", n.enemy);
-    let shot: Shot = Shot { slot: &slot, bone: &bone, charge, charge_as: &charge_as, face_frames, speed, follow, recovery, recover_as: &recover_as };
+    let hop: Option<Hop> = match hop_root {
+        Some(el) => {
+            let node: usize = tuned_copy(a, el, &tune, &format!("{seed} hop step"))?
+                .ok_or_else(|| refuse(format!("{hop_step} lacks a property named in hop_tune {hop_tune:?}")))?;
+            Some(Hop { node, fire_at })
+        }
+        None => None,
+    };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, charge, charge_as: &charge_as, face_frames, speed, follow, recovery, recover_as: &recover_as, hop };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
+    if in_action_root {
+        dispatch_in_root(a, &trigger, &format!("{seed} root"), &[state], chance)?;
+        return Ok(());
+    }
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
     let guard: Option<(&str, bool)> = (!require_bool.is_empty()).then_some((require_bool.as_str(), require_value));
     if !patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, guard)? {
@@ -441,6 +510,154 @@ mod tests {
             values: vec![("variation".to_string(), J::from("Spit2"))],
         };
         assert!(apply_recipe(&es, &recipe_v2("Enemy_Keese_Fire", "Enemy_Keese_Fire", vec![first, second]), &mut rf).is_err());
+    }
+
+    const WALK: &str = "AI/Amos.action.walk.module.ainb";
+    const JUMP: &str = "Amos.action.walk.module";
+    const FACE: &str = "ExecutePhysicsSetForwardDir";
+    const ARMOS: &[(&str, &str)] = &[
+        ("Enemy_Amos", include_str!("../../../../../../data/behaviors/Enemy_Amos.json")),
+        ("Enemy_Amos_AlwaysRespawn", include_str!("../../../../../../data/behaviors/Enemy_Amos_AlwaysRespawn.json")),
+    ];
+
+    fn armos_root(ap: &Applied) -> Ainb {
+        let mut found: Option<Ainb> = None;
+        for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            let errs: Vec<String> = audit(&a);
+            assert!(errs.is_empty(), "{}: {errs:?}", e.name);
+            if a.cmd_root("BasicAttack:QuakeSlam").is_some() {
+                assert!(found.is_none(), "{}", e.name);
+                found = Some(a);
+            }
+        }
+        found.unwrap()
+    }
+
+    fn module_call(a: &Ainb, step: usize) -> usize {
+        let calls: Vec<usize> = kids(a, step).into_iter().filter(|&i| a.el_name(i).ends_with(".module")).collect();
+        assert_eq!(calls.len(), 1);
+        calls[0]
+    }
+
+    fn move_distances(a: &Ainb) -> Vec<f32> {
+        (0..a.els.len()).filter_map(|i| a.prop_f32(i, "MoveDistance")).collect()
+    }
+
+    #[test]
+    fn feat_armos_recipes_build_quake_recoil_and_sky_moves_without_a_slide() {
+        let Some(mut rf) = romfs() else { return };
+        for &(enemy, text) in ARMOS {
+            let raw: Recipe = crate::fight::recipe::parse(text).unwrap();
+            assert_eq!((raw.enemy.as_str(), raw.base.as_str()), (enemy, enemy));
+            let r: Recipe = raw.resolve_layers(None, true, false, &[]).unwrap();
+            let es: Vec<Entry> = pack_of(&mut rf, enemy);
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            assert!(ap.notes.is_empty(), "{enemy}: {:?}", ap.notes);
+            let packs: Vec<&str> = ap.extra_packs.iter().map(|p| p.actor.as_str()).collect();
+            assert_eq!(packs, vec![format!("Enemy_MoblinClub_ShockWave_{enemy}_Ootrr")]);
+            let a: Ainb = armos_root(&ap);
+            for cmd in ["SkyCombo", "RecoilSlam", "QuakeSlam"] {
+                assert!(a.cmd_root(&format!("BasicAttack:{cmd}")).is_some(), "{enemy} {cmd}");
+            }
+            assert!(a.find_els(FACE).is_empty(), "{enemy}");
+
+            let state: usize = a.cmd_root("BasicAttack:QuakeSlam").unwrap();
+            let steps: Vec<usize> = kids(&a, kids(&a, state)[1]);
+            assert_eq!(steps.len(), 2, "{enemy}");
+            let hop: Vec<usize> = kids(&a, steps[0]);
+            assert_eq!(hop.len(), 2, "{enemy}");
+            let slam: usize = module_call(&a, hop[0]);
+            assert_eq!(a.el_name(slam), JUMP, "the hop must be the plain slam and not the dispatch gate");
+            assert_eq!(a.prop_f32(slam, "CurvePlayFrame"), Some(34.0));
+            assert_eq!(a.prop_f32(slam, "JumpBaseHeight"), Some(1.7));
+            let fire: Vec<usize> = kids(&a, hop[1]);
+            assert_eq!(fire.len(), 3, "{enemy}");
+            let wait: Vec<usize> = kids(&a, fire[0]);
+            assert_eq!(a.el_name(wait[1]), PREPARE);
+            let want: J = raw.enhanced.iter().find(|c| c.get("id").and_then(J::as_str) == Some("quake_slam")).unwrap().clone();
+            let at: f32 = match want.get("values").and_then(|v| v.get("fire_at")) {
+                Some(J::Int(i)) => *i as f32,
+                other => panic!("{enemy}: {other:?}"),
+            };
+            assert_eq!(a.prop_f32(wait[0], "BaseFrameTime"), Some(at));
+            assert_eq!(a.el_name(fire[1]), SHOOT);
+            assert_eq!(a.find_els(SHOOT), vec![fire[1]]);
+            assert_eq!(a.el_name(fire[2]), IDLE, "the fire branch must stay busy or it ends the hop early");
+
+            let recoil: Vec<usize> = kids(&a, a.cmd_root("BasicAttack:RecoilSlam").unwrap());
+            let clone: String = format!("{AI_DIR}{}.ainb", a.el_name(module_call(&a, recoil[0])));
+            assert_ne!(clone, WALK);
+            assert!(files(&a).contains(&file(&clone)), "{enemy}");
+            let reversed: &Entry = ap.entries.iter().find(|e| e.name == clone).unwrap();
+            assert_eq!(move_distances(&Ainb::parse(&reversed.data).unwrap()), vec![-1.5]);
+            assert_eq!(a.el_name(module_call(&a, recoil[2])), JUMP);
+            let vanilla: &Entry = es.iter().find(|e| e.name == WALK).unwrap();
+            let kept: &Entry = ap.entries.iter().find(|e| e.name == WALK).unwrap();
+            assert_eq!(kept.data, vanilla.data, "{enemy}");
+            for e in ap.entries.iter().filter(|e| e.name != clone && e.name.ends_with(".ainb")) {
+                assert!(move_distances(&Ainb::parse(&e.data).unwrap()).iter().all(|d| *d >= 0.0), "{}", e.name);
+            }
+        }
+    }
+
+    fn armos_card(rf: &mut Romfs, card: &str, extra: &[(&str, J)]) -> Result<Applied, Fail> {
+        let es: Vec<Entry> = pack_of(rf, "Enemy_Amos");
+        let mut values: Vec<(String, J)> = vec![("trigger".to_string(), J::from("BasicAttack")), ("variation".to_string(), J::from("Test"))];
+        values.extend(extra.iter().map(|(k, v)| (k.to_string(), v.clone())));
+        let ch: Change = Change::Behavior { id: "test".to_string(), card: card.to_string(), values };
+        apply_recipe(&es, &recipe_v2("Enemy_Amos", "Enemy_Amos", vec![ch]), rf)
+    }
+
+    #[test]
+    fn feat_hop_shot_refuses_bad_or_mixed_values() {
+        let Some(mut rf) = romfs() else { return };
+        let hop: Vec<(&str, J)> = vec![
+            ("bone", J::from("Skl_Root")),
+            ("hop_step", J::from("BasicAttack")),
+            ("fire_at", J::Int(40)),
+            ("in_action_root", J::Bool(true)),
+        ];
+        armos_card(&mut rf, CARD.id, &hop).unwrap();
+        for (key, v, why) in [
+            ("fire_at", J::Int(0), "1 to 180"),
+            ("fire_at", J::Int(181), "1 to 180"),
+            ("follow", J::Int(10), "follow or face_frames"),
+            ("face_frames", J::Int(10), "follow or face_frames"),
+            ("require_bool", J::from("Any"), "require_bool"),
+            ("hop_step", J::from("Missing"), "no Missing action"),
+            ("hop_step", J::from(""), "need a hop_step"),
+            ("hop_tune", J::Arr(vec![J::from("CurvePlayFrame")]), "Invalid hop_tune"),
+            ("hop_tune", J::Arr(vec![J::from("Missing=3")]), "lacks a property"),
+        ] {
+            let mut values: Vec<(&str, J)> = hop.clone();
+            values.push((key, v));
+            match armos_card(&mut rf, CARD.id, &values) {
+                Err(Fail::Refused(e)) => assert!(e.text.contains(why), "{key}: {}", e.text),
+                Err(_) => panic!("{key} failed without a refusal"),
+                Ok(_) => panic!("{key} was accepted"),
+            }
+        }
+    }
+
+    #[test]
+    fn feat_back_hop_defaults_to_the_plain_chain_and_refuses_steps_without_a_hop() {
+        let Some(mut rf) = romfs() else { return };
+        let chain = |step: &str| -> (&'static str, J) { ("steps", J::Arr(vec![J::from(step), J::from("BasicAttack")])) };
+        let plain: Applied = armos_card(&mut rf, "attack_chain", &[chain("BasicAttack"), ("in_action_root", J::Bool(true))]).unwrap();
+        let zero: Applied = armos_card(&mut rf, "attack_chain", &[chain("BasicAttack"), ("in_action_root", J::Bool(true)), ("back_hop", J::Num(0.0))]).unwrap();
+        assert_eq!((plain.entries.len(), plain.heap_extra), (zero.entries.len(), zero.heap_extra));
+        for (x, y) in plain.entries.iter().zip(&zero.entries) {
+            assert_eq!((&x.name, &x.data), (&y.name, &y.data));
+        }
+        let back: Applied = armos_card(&mut rf, "attack_chain", &[chain("BasicAttack"), ("in_action_root", J::Bool(true)), ("back_hop", J::Num(1.5))]).unwrap();
+        assert!(back.heap_extra > plain.heap_extra);
+        assert_eq!(back.entries.len(), plain.entries.len() + 1);
+        match armos_card(&mut rf, "attack_chain", &[chain("Wait"), ("in_action_root", J::Bool(true)), ("back_hop", J::Num(1.5))]) {
+            Err(Fail::Refused(e)) => assert!(e.text.contains("MoveDistance"), "{}", e.text),
+            Err(_) => panic!("a step without a hop failed without a refusal"),
+            Ok(_) => panic!("a step without a hop was accepted"),
+        }
     }
 
     #[test]
