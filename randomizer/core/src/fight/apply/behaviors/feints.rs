@@ -735,7 +735,7 @@ pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
     has_root && (has_seq || has_sel)
 }
 
-fn matching_invokes(a: &Ainb, verb_num: i32, base_var: &str) -> Vec<usize> {
+pub(super) fn matching_invokes(a: &Ainb, verb_num: i32, base_var: &str) -> Vec<usize> {
     let mut found: Vec<usize> = a.find_els(INVOKE);
     found.extend(a.find_els(SET_VERB));
     found.sort_unstable();
@@ -830,14 +830,14 @@ fn land_battle_invokes(
     }
 }
 
-fn fight_graphs(es: &[Entry], n: &Names) -> Vec<String> {
+pub(super) fn fight_graphs(es: &[Entry], n: &Names) -> Vec<String> {
     if let Ok(path) = resolve_graph(es, n, &Graph::Fight(LAND_BATTLE.to_string())) {
         return vec![path];
     }
     seq_graph_paths(es)
 }
 
-fn sticky_switch(a: &mut Ainb, seed: &str, input: usize, yes: usize, no: usize) -> Res<usize> {
+pub(super) fn sticky_switch(a: &mut Ainb, seed: &str, input: usize, yes: usize, no: usize) -> Res<usize> {
     let mut sw: Spec = hook::switch(seed, input, yes, no);
     for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
         x.2 = flag(true);
@@ -1516,7 +1516,7 @@ mod tests {
         assert!(off.changes.is_empty());
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
         crate::fight::recipe::check(&r).unwrap();
-        assert_eq!(r.changes.len(), 3);
+        assert_eq!(r.changes.len(), 4);
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_LikeLike")).unwrap()).unwrap();
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
@@ -1526,8 +1526,34 @@ mod tests {
         }
         let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
         let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
-        for cmd in ["BasicAttack", "BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:Creep", "BasicAttack:Double"] {
+        for cmd in ["BasicAttack", "BasicAttack:Retract", "BasicAttack:Creep", "BasicAttack:Double", "PreparatoryOperation01:Retreat"] {
             assert!(aa.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
+        }
+        for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong"] {
+            assert!(aa.cmd_root(cmd).is_none(), "old ActionRoot command {cmd}");
+        }
+        let kids = |a: &Ainb, i: usize| -> Vec<usize> { a.params[i].group(2).iter().map(|p| p.a as usize).collect() };
+        let frames = |a: &Ainb, i: usize| -> Option<f32> { a.prop_f32(i, "BaseFrameTime") };
+        let number = |a: &Ainb, i: usize, name: &str| -> Option<f32> {
+            let x: crate::ainb::Input = a.input(2, a.find_in(i, 2, name)?)?;
+            Some(f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
+        };
+        let retract: Vec<usize> = kids(&aa, aa.cmd_root("BasicAttack:Retract").unwrap());
+        assert_eq!(retract.len(), 4);
+        let opening: Vec<usize> = kids(&aa, retract[0]);
+        assert_eq!(frames(&aa, opening[0]), Some(38.0));
+        assert_eq!(kids(&aa, opening[1]), [aa.cmd_root("BasicAttack").unwrap()]);
+        let closing: Vec<usize> = kids(&aa, retract[1]);
+        assert_eq!(frames(&aa, closing[0]), Some(60.0));
+        assert_eq!(aa.prop_str(closing[1], "ASCommand"), Some("EatMode_End"));
+        let strike: Vec<usize> = kids(&aa, retract[2]);
+        assert_eq!(strike[0], aa.cmd_root("BasicAttack").unwrap());
+        let boost: Vec<usize> = kids(&aa, kids(&aa, strike[1])[0]);
+        assert_eq!(frames(&aa, boost[0]), Some(70.0));
+        assert_eq!(number(&aa, boost[1], "ASRate"), Some(2.0));
+        let asb: Vec<u8> = rf.read_zs("AS/Enemy_LikeLike.root.asb.zs").unwrap();
+        for clip in ["EatMode_Start", "EatMode_End", "Walk", "Wait"] {
+            assert!(crate::fight::cards::has_clip(&asb, clip), "missing AS command {clip}");
         }
         let variations = |a: &Ainb, name: &str| -> usize {
             a.find_els(INVOKE)
@@ -1544,15 +1570,41 @@ mod tests {
             .find(|p| p.contains("LandBattle") && !p.contains("Escape") && p.ends_with(".actionseq.root.ainb"))
             .unwrap();
         let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
-        for name in ["", "FeintShort", "FeintLong", "Creep", "Double"] {
+        for name in ["", "Retract", "Creep", "Double"] {
             assert_eq!(variations(&sa, name), invokes, "LandBattle invokes for {name:?}");
         }
+        let motion: Vec<usize> = kids(&aa, aa.cmd_root("PreparatoryOperation01:Retreat").unwrap());
+        assert_eq!(motion.len(), 2);
+        let moving: Vec<usize> = kids(&aa, motion[0]);
+        assert_eq!(moving.len(), 5);
+        assert_eq!(number(&aa, moving[1], "SpeedMps"), Some(-1.6));
+        assert_eq!(aa.prop_str(moving[2], "ASCommand"), Some("Walk"));
+        assert_eq!(number(&aa, moving[3], "ASRate"), Some(2.5));
+        let until: Vec<usize> = kids(&aa, moving[0]);
+        assert_eq!(frames(&aa, until[1]), Some(108.0));
+        assert_eq!(aa.find_els("QueryPerimeterDetectorCliffCheck").len(), 1);
+        assert_eq!(aa.find_els("QueryPerimeterDetectorWallInfo").len(), 1);
+        let retreats: Vec<usize> = sa.find_els(INVOKE).into_iter().filter(|&i| sa.in_s32(i, "ActionVerb") == Some(109)).collect();
+        assert_eq!(retreats.len(), 1);
+        assert_eq!(sa.in_str(retreats[0], "ActionVerbVariation"), Some("Retreat"));
+        assert_eq!(sa.find_els(DAMAGED).len(), 1);
+        let key: &str = "Enemy_LikeLike_IsRetreatOnHit";
+        let sets: usize = sa.find_els("ExecuteBlackboardSetBool").into_iter().filter(|&i| sa.prop_str(i, "BlackboardKey") == Some(key)).count();
+        assert_eq!(sets, 2);
+        let rows: usize = ap
+            .entries
+            .iter()
+            .filter(|e| e.name.starts_with("Component/Blackboard/BlackboardParamTable/"))
+            .filter_map(|e| By::parse(&e.data).ok())
+            .filter_map(|y| y.root.get("BlackboardParamBoolArray").and_then(Nd::as_arr).map(|xs| xs.iter().filter(|x| x.get("BBKey").and_then(Nd::as_str) == Some(key)).count()))
+            .sum();
+        assert_eq!(rows, 1);
     }
 
     #[test]
     fn feat_like_like_storage_does_not_inherit_the_enhanced_moves() {
         let layers: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
-        assert_eq!(layers.bases.get("Enemy_LikeLike").unwrap().enhanced.len(), 3);
+        assert_eq!(layers.bases.get("Enemy_LikeLike").unwrap().enhanced.len(), 4);
         let storage: Recipe = crate::fight::recipe::parse(LIKE_LIKE_STORAGE).unwrap();
         assert!(!storage.inherit_base_layers);
         let resolved: Recipe = layers.resolve(&storage).unwrap();
@@ -1560,7 +1612,7 @@ mod tests {
         assert_eq!(resolved.changes, storage.changes);
         let mut inheriting: Recipe = storage.clone();
         inheriting.inherit_base_layers = true;
-        assert_eq!(layers.resolve(&inheriting).unwrap().changes.len(), storage.changes.len() + 3);
+        assert_eq!(layers.resolve(&inheriting).unwrap().changes.len(), storage.changes.len() + 4);
     }
 
     #[test]

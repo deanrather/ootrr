@@ -116,7 +116,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "move", title: "Sequence", unit: Unit::Text, ty: Type::Str, default: CHOICES[0], tried: Tried::No, choices: CHOICES, note: "Use one sequence per attack. Any requires a basic attack." },
         ParamDef { key: "trigger", title: "Trigger action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Action command that starts a custom JSON chain." },
         ParamDef { key: "steps", title: "Chain steps", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Ordered list of ActionRoot commands to run in sequence." },
-        ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 30 frames after each action except the last." },
+        ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 60 frames after each action except the last." },
         ParamDef { key: "gap_as", title: "Between-action AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during each inter-step gap (for example Attack)." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 extra frames after the last action." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during the opening instead of holding the last pose (for example Wait)." },
@@ -220,8 +220,8 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     let cut_last: i32 = read_s32_or(values, "cut_last", 0);
     let lead_rate: f32 = read_f32_or(values, "lead_rate", 1.0);
     let lead_frames: i32 = read_s32_or(values, "lead_frames", 0);
-    if !(0..=30).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
-        return Err(refuse("Use 0 to 30 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
+    if !(0..=60).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
+        return Err(refuse("Use 0 to 60 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
     }
     if !(0..=300).contains(&rush_from) || !(0..=300).contains(&cut) || !(0..=300).contains(&cut_last) || !(0.2..=4.0).contains(&rush_rate) {
         return Err(refuse("Use 0 to 300 for rush_from, cut, and cut_last, and 0.2 to 4.0 for rush_rate".into()));
