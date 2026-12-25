@@ -23,6 +23,58 @@
       }
     },
     {
+      "op": "add",
+      "in": "action:BasicAttack",
+      "id": "look_roll",
+      "card": "at_random",
+      "values": {
+        "weights": "25,75"
+      }
+    },
+    {
+      "op": "add",
+      "in": "action:BasicAttack",
+      "id": "quick_look",
+      "card": "play_anim",
+      "values": {
+        "clip": "Search",
+        "duration": 115
+      }
+    },
+    {
+      "op": "add",
+      "in": "action:BasicAttack",
+      "id": "no_look",
+      "card": "wait_counter",
+      "values": {
+        "frames": 1
+      }
+    },
+    {
+      "op": "link",
+      "in": "action:BasicAttack",
+      "from": {
+        "class": "Sequential",
+        "guid": "1a7c6ba08188324f84d68f37de0fbf85"
+      },
+      "exit": "+",
+      "to": "look_roll"
+    },
+    {
+      "op": "link",
+      "in": "action:BasicAttack",
+      "from": "look_roll",
+      "exit": "if_true",
+      "to": "quick_look"
+    },
+    {
+      "op": "link",
+      "in": "action:BasicAttack",
+      "from": "look_roll",
+      "exit": "if_false",
+      "to": "no_look"
+    },
+    {
       "op": "behavior",
       "id": "feint",
       "card": "feint",
@@ -53,8 +105,8 @@
         "command": "BasicAttack",
         "variation": "Crush",
         "chance": 35,
-        "at": 5,
-        "hold": 42,
+        "at": 14,
+        "hold": 36,
         "hold_long": 0,
         "mode": "slow",
         "slow_rate": 0.15,

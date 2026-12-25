@@ -148,7 +148,7 @@ mod tests {
         let normal: Recipe = Layers::enhanced(false).resolve(&r).unwrap();
         assert!(normal.changes.is_empty());
         let enhanced: Recipe = Layers::enhanced(true).resolve(&r).unwrap();
-        assert_eq!(enhanced.changes.len(), 6);
+        assert_eq!(enhanced.changes.len(), 12);
         let Some(mut rf) = game() else { return };
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
