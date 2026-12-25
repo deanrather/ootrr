@@ -6,50 +6,41 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "lunge_feint",
-      "card": "feint",
-      "values": {
-        "command": "BasicAttack",
-        "variation": "Feint",
-        "chance": 50,
-        "at": 10,
-        "hold": 34,
-        "hold_long": 54,
-        "mode": "slow",
-        "slow_rate": 0.18,
-        "react_as": "SmallDamage_Stand",
-        "react_frames": 30,
-        "react_on": "hit",
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "double_lunge",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "DoubleLunge",
-        "chance": 33,
-        "steps": ["BasicAttack", "BasicAttack:NotRun"],
-        "gap": 4,
-        "recovery": 36,
-        "recover_as": "Tired_Loop",
-        "ignore_fail": true,
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "shriek_lunge",
-      "card": "attack_chain",
+      "id": "soul_wail",
+      "card": "projectile_attack",
       "values": {
         "trigger": "Walk:Paralysis",
-        "variation": "ShriekLunge",
+        "variation": "SoulWail",
         "chance": 65,
-        "steps": ["Walk:Paralysis", "BasicAttack:NotRun"],
-        "gap": 6,
-        "recovery": 36,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Head",
+        "charge": 60,
+        "charge_as": "Shout",
+        "charge_fx": "Shout_Omen",
+        "face_frames": 24,
+        "speed": 7.5,
+        "follow": 36,
+        "recovery": 60,
+        "recover_as": "Tired_Loop",
+        "element": "ice",
+        "damage": 4,
+        "elink_user": "Twinrova_Bullet_IceBullet",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "relentless_lunge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "RelentlessLunge",
+        "chance": 50,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 18,
+        "recovery": 60,
         "recover_as": "Tired_Loop",
         "ignore_fail": true,
         "in_action_root": true
@@ -57,15 +48,17 @@
     },
     {
       "op": "behavior",
-      "id": "pivot_grab",
+      "id": "coffin_ambush",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
-        "variation": "PivotGrab",
-        "chance": 25,
-        "steps": ["BasicAttack:NotRun", "Turn:Quick", "BasicAttack:NotRun"],
-        "gap": 4,
-        "recovery": 36,
+        "variation": "CoffinAmbush",
+        "chance": 35,
+        "lead_as": "Sleep",
+        "lead_frames": 44,
+        "steps": ["BasicAttack"],
+        "gap": 0,
+        "recovery": 54,
         "recover_as": "Tired_Loop",
         "ignore_fail": true,
         "in_action_root": true
