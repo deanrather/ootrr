@@ -148,7 +148,7 @@ mod tests {
         let normal: Recipe = Layers::enhanced(false).resolve(&r).unwrap();
         assert!(normal.changes.is_empty());
         let enhanced: Recipe = Layers::enhanced(true).resolve(&r).unwrap();
-        assert_eq!(enhanced.changes.len(), 5);
+        assert_eq!(enhanced.changes.len(), 6);
         let Some(mut rf) = game() else { return };
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
@@ -167,6 +167,9 @@ mod tests {
         assert!(notes.is_empty(), "{notes:?}");
         let es: Vec<Entry> = entries(&mut rf, &m, BASE);
         check_moves(&es, &base, 4);
+        let ap: &Entry = es.iter().find(|e| e.name.ends_with(".game__gamebalance__AttackParam.bgyml")).unwrap();
+        let apy: crate::byml::Byml = crate::byml::Byml::parse(&ap.data).unwrap();
+        assert_eq!(apy.root.get("BaseAttackPower"), Some(&crate::byml::Node::I32(12)));
     }
 
     #[test]
@@ -184,5 +187,12 @@ mod tests {
         assert!(!m.outs.iter().any(|o| o.path == pk::pack_of(BASE)));
         let es: Vec<Entry> = entries(&mut rf, &m, CLASS);
         check_moves(&es, &base, 4);
+        let ap: &Entry = es.iter().find(|e| e.name.contains(CLASS) && e.name.ends_with(".game__gamebalance__AttackParam.bgyml")).unwrap();
+        let apy: crate::byml::Byml = crate::byml::Byml::parse(&ap.data).unwrap();
+        assert_eq!(apy.root.get("BaseAttackPower"), Some(&crate::byml::Node::I32(12)));
+        let sw_es: Vec<Entry> = entries(&mut rf, &m, "Enemy_C_MoblinClub_ShockWave");
+        let sw_ap: &Entry = sw_es.iter().find(|e| e.name.contains("Enemy_C_MoblinClub_ShockWave") && e.name.ends_with(".game__gamebalance__AttackParam.bgyml")).unwrap();
+        let sw_apy: crate::byml::Byml = crate::byml::Byml::parse(&sw_ap.data).unwrap();
+        assert_eq!(sw_apy.root.get("BaseAttackPower"), Some(&crate::byml::Node::I32(4)));
     }
 }

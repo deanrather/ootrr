@@ -40,6 +40,12 @@
       }
     },
     {
+      "op": "data",
+      "file": "AttackParam",
+      "path": "BaseAttackPower",
+      "to": 12
+    },
+    {
       "op": "behavior",
       "id": "crush_feint",
       "card": "feint",
@@ -47,8 +53,8 @@
         "command": "BasicAttack",
         "variation": "Crush",
         "chance": 35,
-        "at": 18,
-        "hold": 54,
+        "at": 5,
+        "hold": 42,
         "hold_long": 0,
         "mode": "slow",
         "slow_rate": 0.15,
