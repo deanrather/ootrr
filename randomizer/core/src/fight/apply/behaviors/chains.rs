@@ -1,4 +1,5 @@
 use super::*;
+use crate::ainb::build::ROLE;
 use crate::fight::recipe::{Change as Op, Recipe as R};
 
 struct Chain {
@@ -58,6 +59,7 @@ chains! {
 
 pub const MAX_CHAIN_FRAMES: i32 = 480;
 const EST_STEP_FRAMES: i32 = 90;
+const ENTRY: u8 = 4;
 
 pub fn estimate_frames(step_count: usize, gap: i32, recovery: i32) -> i32 {
     let n: i32 = i32::try_from(step_count).unwrap_or(i32::MAX);
@@ -116,7 +118,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "move", title: "Sequence", unit: Unit::Text, ty: Type::Str, default: CHOICES[0], tried: Tried::No, choices: CHOICES, note: "Use one sequence per attack. Any requires a basic attack." },
         ParamDef { key: "trigger", title: "Trigger action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Action command that starts a custom JSON chain." },
         ParamDef { key: "steps", title: "Chain steps", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Ordered list of ActionRoot commands to run in sequence." },
-        ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 60 frames after each action except the last." },
+        ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 90 frames after each action except the last." },
         ParamDef { key: "gap_as", title: "Between-action AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during each inter-step gap (for example Attack)." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 extra frames after the last action." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during the opening instead of holding the last pose (for example Wait)." },
@@ -164,18 +166,21 @@ fn read_f32_or(values: &[(String, J)], key: &str, default: f32) -> f32 {
     }
 }
 
-fn parse_tune(s: &str) -> Option<(&str, f32)> {
+pub(super) fn parse_tune(s: &str) -> Option<(&str, f32)> {
     let (key, raw): (&str, &str) = s.split_once('=')?;
     let v: f32 = raw.parse::<f32>().ok()?;
     let named: bool = !key.is_empty() && key.len() <= 64 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
     (named && (0.0..=300.0).contains(&v)).then_some((key, v))
 }
 
-fn tuned_copy(a: &mut Ainb, step: usize, tune: &[(&str, f32)], seed: &str) -> Res<Option<usize>> {
+pub(super) fn tuned_copy(a: &mut Ainb, step: usize, tune: &[(&str, f32)], seed: &str) -> Res<Option<usize>> {
     let snap: Ainb = a.clone();
     let ids: Vec<usize> = super::feints::input_closure(&snap, step);
     let lone: Ainb = super::feints::trim_plugs(&snap, &ids)?;
     let copied: Vec<usize> = crate::ainb::graft::graft(a, &lone, &ids, seed)?;
+    for &i in &copied {
+        a.els[i][ROLE] &= !ENTRY;
+    }
     for &(key, v) in tune {
         let hits: Vec<usize> = copied.iter().copied().filter(|&i| a.prop_f32(i, key).is_some()).collect();
         if hits.is_empty() {
@@ -220,8 +225,8 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     let cut_last: i32 = read_s32_or(values, "cut_last", 0);
     let lead_rate: f32 = read_f32_or(values, "lead_rate", 1.0);
     let lead_frames: i32 = read_s32_or(values, "lead_frames", 0);
-    if !(0..=60).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
-        return Err(refuse("Use 0 to 60 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
+    if !(0..=90).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
+        return Err(refuse("Use 0 to 90 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
     }
     if !(0..=300).contains(&rush_from) || !(0..=300).contains(&cut) || !(0..=300).contains(&cut_last) || !(0.2..=4.0).contains(&rush_rate) {
         return Err(refuse("Use 0 to 300 for rush_from, cut, and cut_last, and 0.2 to 4.0 for rush_rate".into()));
@@ -297,7 +302,7 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn original_graph(es: &[Entry], rf: &mut Romfs, st: &State, path: &str) -> Result<Ainb, Fail> {
+pub(super) fn original_graph(es: &[Entry], rf: &mut Romfs, st: &State, path: &str) -> Result<Ainb, Fail> {
     if let Some(e) = es.iter().find(|e| e.name == path) {
         return Ok(Ainb::parse(&e.data)?);
     }

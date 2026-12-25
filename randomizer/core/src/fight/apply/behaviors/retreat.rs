@@ -41,6 +41,12 @@ struct Motion<'a> {
     wall_key: &'a str,
 }
 
+pub(super) struct Aim {
+    pub(super) face: usize,
+    pub(super) target: usize,
+    pub(super) pos: i16,
+}
+
 pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     let num = |key: &str, default: f64| -> f64 {
         match raw_val(values, key) {
@@ -84,45 +90,50 @@ fn set_flag<'a>(seed: &'a str, key: u32, v: bool) -> Spec<'a> {
         .constant(BOOL, "Bool", flag(v))
 }
 
-fn build_blocked(a: &mut Ainb, seed: &str, m: &Motion) -> Res<usize> {
+pub(super) fn build_blocked(a: &mut Ainb, seed: &str, cliff: &str, wall: &str, back: bool) -> Res<usize> {
+    let side: &str = if back { "behind" } else { "ahead" };
     let ahead: usize = a.add_node(&Spec::query("QueryActorGetForwardDir", &format!("{seed} forward")).out(VEC3, "Forward"))?;
-    let behind: usize = a.add_node(&Spec::query("QueryMathInvertVecotr3f", &format!("{seed} backward")).linked(VEC3, "Vector", ahead, 0).out(VEC3, "Vector"))?;
+    let dir: usize = if back {
+        a.add_node(&Spec::query("QueryMathInvertVecotr3f", &format!("{seed} backward")).linked(VEC3, "Vector", ahead, 0).out(VEC3, "Vector"))?
+    } else {
+        ahead
+    };
     let here: usize = a.add_node(&Spec::query("QueryActorGetPosition", &format!("{seed} position")).out(VEC3, "Position"))?;
-    let cliff_key: Vec<u8> = a.pool.add(m.cliff_key).to_le_bytes().to_vec();
-    let wall_key: Vec<u8> = a.pool.add(m.wall_key).to_le_bytes().to_vec();
+    let cliff_key: Vec<u8> = a.pool.add(cliff).to_le_bytes().to_vec();
+    let wall_key: Vec<u8> = a.pool.add(wall).to_le_bytes().to_vec();
     let cliff: usize = a.add_node(
-        &detector("QueryPerimeterDetectorCliffCheck", &format!("{seed} ledge behind"))
+        &detector("QueryPerimeterDetectorCliffCheck", &format!("{seed} ledge {side}"))
             .prop(1, "IsManualBasePos", flag(true))
             .prop(1, "OutputOnlyOnEnter", flag(false))
             .constant(STR_KIND, "Key", cliff_key)
-            .linked(VEC3, "DetectBaseDir", behind, 0)
+            .linked(VEC3, "DetectBaseDir", dir, 0)
             .linked(VEC3, "DetectBasePos", here, 0)
             .out(BOOL, "IsCliff")
             .spare(VEC3, "CliffPos"),
     )?;
     let wall: usize = a.add_node(
-        &detector("QueryPerimeterDetectorWallInfo", &format!("{seed} wall behind"))
+        &detector("QueryPerimeterDetectorWallInfo", &format!("{seed} wall {side}"))
             .prop(1, "OutputOnlyOnEnter", flag(false))
             .constant(STR_KIND, "Key", wall_key)
-            .linked(VEC3, "DetectBaseDir", behind, 0)
+            .linked(VEC3, "DetectBaseDir", dir, 0)
             .spare(BOOL, "isHitWallAround")
             .out(BOOL, "IsHitWallFront")
             .spare(VEC3, "HitWallNormal")
             .spare(VEC3, "HitWallPos"),
     )?;
     a.add_node(
-        &Spec::query("QueryLogicalDisjunction", &format!("{seed} blocked behind"))
+        &Spec::query("QueryLogicalDisjunction", &format!("{seed} blocked {side}"))
             .linked(BOOL, "ValueA", cliff, 0)
             .linked(BOOL, "ValueB", wall, 1)
             .out(BOOL, "Result"),
     )
 }
 
-fn build_motion(a: &mut Ainb, fight: &Ainb, seed: &str, m: &Motion) -> Res<usize> {
-    let info: usize = fight.find_els(TARGET_INFO).first().copied().ok_or(E::Format("retreat_on_hit: the fight graph reads no target"))?;
+pub(super) fn build_aim(a: &mut Ainb, fight: &Ainb, seed: &str) -> Res<Aim> {
+    let info: usize = fight.find_els(TARGET_INFO).first().copied().ok_or(E::Format("The fight graph reads no target"))?;
     let ids: Vec<usize> = input_closure(fight, info);
     let lone: Ainb = trim_plugs(fight, &ids)?;
-    let target: usize = graft(a, &lone, &ids, &format!("{seed} target"))?.first().copied().ok_or(E::Format("retreat_on_hit: the target was not copied"))?;
+    let target: usize = graft(a, &lone, &ids, &format!("{seed} target"))?.first().copied().ok_or(E::Format("The target was not copied"))?;
     let pos: i16 = a.read_out(target, VEC3, "LastUpdatedPos")?;
     let turn: usize = a.add_node(
         &Spec::query("QueryPhysicsCctCalcDirAxisRotateToTarget", &format!("{seed} turn"))
@@ -137,7 +148,12 @@ fn build_motion(a: &mut Ainb, fight: &Ainb, seed: &str, m: &Motion) -> Res<usize
     let face: usize = a.add_node(
         &Spec::node("ExecutePhysicsSetForwardDir", &format!("{seed} face target")).prop(1, "IsDirZeroWhenLeave", flag(false)).linked(VEC3, "Vector", turn, 0),
     )?;
-    let blocked: usize = build_blocked(a, seed, m)?;
+    Ok(Aim { face, target, pos })
+}
+
+fn build_motion(a: &mut Ainb, fight: &Ainb, seed: &str, m: &Motion) -> Res<usize> {
+    let face: usize = build_aim(a, fight, seed)?.face;
+    let blocked: usize = build_blocked(a, seed, m.cliff_key, m.wall_key, true)?;
     let stop: usize = a.add_node(&Spec::node("ExecuteGenericSetResultSuccess", &format!("{seed} stop")))?;
     let clock: usize = a.add_node(&counter(&format!("{seed} timer"), m.frames))?;
     let until: usize = a.add_node(&switch(&format!("{seed} until blocked"), blocked, stop, clock))?;
@@ -236,7 +252,7 @@ fn hook_fight(a: &mut Ainb, seed: &str, flag_key: &str, chance: i32) -> Res<()> 
     Ok(())
 }
 
-fn has_detector(es: &[Entry], key: &str) -> bool {
+pub(super) fn has_detector(es: &[Entry], key: &str) -> bool {
     es.iter()
         .filter(|e| e.name.starts_with("Component/PerimeterAnalyserParam/"))
         .filter_map(|e| By::parse(&e.data).ok())

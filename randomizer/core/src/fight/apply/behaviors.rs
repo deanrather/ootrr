@@ -2,6 +2,7 @@ mod advanced;
 mod anubis;
 pub(crate) mod chains;
 mod combat;
+mod creep;
 mod feints;
 mod miniboss;
 mod poe;
@@ -338,6 +339,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     feints::CARD,
     anubis::CARD,
     retreat::CARD,
+    creep::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
         name: "Gohma Claw Windup",
@@ -855,6 +857,9 @@ pub fn check_card(card: &str, values: &[(String, J)]) -> Result<(), Refusal> {
     if card == retreat::CARD.id {
         retreat::check_values(values)?;
     }
+    if card == creep::CARD.id {
+        creep::check_values(values)?;
+    }
     Ok(())
 }
 
@@ -953,6 +958,7 @@ pub(super) fn apply(
         "feint" => feints::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "retreat_on_hit" => retreat::apply(base_pack, rf, n, st, at, values),
+        "creep_attack" => creep::apply(base_pack, rf, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {
@@ -3519,7 +3525,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 67);
+        assert_eq!(all.len(), 68);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3724,7 +3730,7 @@ mod tests {
         let fire: &str = "Dodongo: flame then tail";
         let tail: &str = "Dodongo: tail then flame";
         let pair = |second| recipe_v2("Enemy_C_Pivot", "Enemy_Dodongo", vec![change("one", fire, 0, 12), second]);
-        for bad in [change("two", fire, 6, 36), change("two", tail, 61, 36), change("two", tail, 0, 11), change("two", "Wolfos: howl then pounce", 0, 36)] {
+        for bad in [change("two", fire, 6, 36), change("two", tail, 91, 36), change("two", tail, 0, 11), change("two", "Wolfos: howl then pounce", 0, 36)] {
             assert!(matches!(apply_recipe(&es, &pair(bad), &mut rf), Err(Fail::Refused(_))));
         }
         let ap: Applied = apply_recipe(&es, &pair(change("two", tail, 30, 120)), &mut rf).unwrap();

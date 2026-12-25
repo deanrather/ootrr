@@ -13,31 +13,31 @@
         "variation": "Retract",
         "chance": 36,
         "steps": ["BasicAttack", "BasicAttack"],
-        "cut": 38,
-        "gap": 60,
+        "cut": 66,
+        "gap": 80,
         "gap_as": "EatMode_End",
-        "lead_rate": 2.0,
-        "lead_frames": 70,
+        "lead_rate": 2.2,
+        "lead_frames": 68,
         "recovery": 36,
         "recover_as": "Wait"
       }
     },
     {
       "op": "behavior",
-      "id": "feint_lunge",
-      "card": "feint",
+      "id": "hug_creep",
+      "card": "creep_attack",
       "values": {
         "command": "BasicAttack",
         "variation": "Creep",
         "chance": 35,
-        "at": 82,
-        "hold": 42,
-        "hold_long": 0,
-        "mode": "slow",
-        "slow_rate": 0.18,
-        "react_as": "SmallDamage",
-        "react_frames": 36,
-        "react_on": "hit"
+        "reach": 1.85,
+        "speed": 1.6,
+        "frames": 170,
+        "move_as": "Walk",
+        "move_rate": 0.9,
+        "snap_rate": 3.0,
+        "snap_frames": 30,
+        "tune": ["PreAttackTime=10"]
       }
     },
     {
