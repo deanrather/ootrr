@@ -16,6 +16,7 @@ use crate::fight::apply::{refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DE
 use crate::fight::cards::{Tried, Type, Unit};
 use crate::fight::recipe::{Graph, Kind, Refusal};
 use crate::json::Json as J;
+use crate::murmur::murmur3_32;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 
@@ -58,6 +59,7 @@ const SHOCKWAVE_ATK_PARAM: &str = "GameBalance/AttackParam/Enemy_MoblinClub_Shoc
 const SHOCKWAVE_ATK_ID: &str = "MoblinClubShockWave";
 const NEUTRAL_AFFILIATION: u32 = 3_418_411_509;
 const NO_SYNC_METHOD: u32 = 4_057_396_083;
+const ON_REQUEST: &str = "OnRequest";
 const RESIDENT_COMMON_PACK: &str = "Pack/ResidentCommon.pack.zs";
 const ENEMY_COMMON_SENSOR_HIT: &str = "Component/SensorHitParam/EnemyCommonNotAlwaysEntityAt.game__component__SensorHitParam.bgyml";
 const ELEM_FIRE: u32 = 1_305_706_849;
@@ -1169,6 +1171,15 @@ impl Conversion<'_> {
     }
 }
 
+pub(super) fn waits_for_request(setting: &Nd) -> bool {
+    match setting.get("CreateMethod") {
+        Some(Nd::U32(v)) => *v == murmur3_32(ON_REQUEST.as_bytes(), 0),
+        Some(Nd::I32(v)) => *v as u32 == murmur3_32(ON_REQUEST.as_bytes(), 0),
+        Some(Nd::Str(s)) => s == ON_REQUEST,
+        _ => false,
+    }
+}
+
 pub(super) fn attach_shooter_pack(
     def: &BehaviorCardDef,
     rf: &mut Romfs,
@@ -1261,6 +1272,15 @@ pub(super) fn attach_shooter_pack(
         .and_then(Nd::as_arr_mut)
         .ok_or(E::Format("attach_shooter_projectile: ShooterParam has no ShootableActorSettings"))?;
     let first: &mut Nd = settings.first_mut().ok_or(E::Format("attach_shooter_projectile: ShootableActorSettings is empty"))?;
+    if waits_for_request(first) {
+        return Err(Refusal::new(
+            Kind::BadValue,
+            format!("{}: {donor_actor} only creates its projectile on request, so the shooter would never fire. Use a donor that creates it on initialization", def.id),
+        )
+        .at_change(at)
+        .at_card(def.id)
+        .into());
+    }
     first.set("Actor", Nd::Str(pk::work(&pk::actor_file(projectile_name))));
     let shooter_new: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
     st.add_peer(shooter_src.clone(), shooter_entry.data.len());
