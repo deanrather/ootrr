@@ -3,9 +3,12 @@ mod anubis;
 pub(crate) mod chains;
 mod combat;
 mod feints;
+mod flight;
 mod miniboss;
 mod poe;
+mod projectile;
 mod skulltula;
+mod steer;
 
 pub(crate) use combat::can_apply_friendly_fire;
 
@@ -782,6 +785,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
         params: combat::GAMEDATA_INT_GTE_PARAMS,
         heap_extra: 0,
     },
+    projectile::CARD,
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -795,10 +799,13 @@ pub fn find(id: &str) -> Option<&'static BehaviorCardDef> {
 pub fn heap_extra(changes: &[crate::fight::recipe::Change]) -> i32 {
     let mut total: i32 = 0;
     for ch in changes {
-        if let crate::fight::recipe::Change::Behavior { card, .. } = ch
+        if let crate::fight::recipe::Change::Behavior { card, values, .. } = ch
             && let Some(def) = find(card)
         {
             total = total.saturating_add(def.heap_extra);
+            if def.id == chains::CARD.id {
+                total = total.saturating_add(chains::heap_extra(values));
+            }
         }
     }
     total
@@ -948,6 +955,7 @@ pub(super) fn apply(
     match def.id {
         "attack_chain" => chains::apply(base_pack, rf, n, st, at, values),
         "feint" => feints::apply(base_pack, rf, n, st, at, values),
+        "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
