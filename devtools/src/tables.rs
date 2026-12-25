@@ -721,9 +721,20 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
             })
             .unwrap_or_default();
         let mut kills_obj: Json = Json::obj();
-        for w in ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrow"] {
-            let field: String = format!("dies_by_{w}");
-            let v: Json = match mk_rec.and_then(|r| r.get(&field)) {
+        for (w, field) in [
+            ("sword", "dies_by_sword"),
+            ("bomb", "dies_by_bomb"),
+            ("boomerang", "dies_by_boomerang"),
+            ("stick", "dies_by_stick"),
+            ("slingshot", "dies_by_slingshot"),
+            ("hammer", "dies_by_hammer"),
+            ("dins_fire", "dies_by_dins_fire"),
+            ("hookshot", "dies_by_hookshot"),
+            ("shield", "dies_by_shield"),
+            ("bow", "dies_by_bow"),
+            ("fire_arrow", "dies_by_fire_arrows"),
+        ] {
+            let v: Json = match mk_rec.and_then(|r| r.get(field)) {
                 Some(Json::Bool(b)) => Json::Bool(*b),
                 _ => Json::Null,
             };
