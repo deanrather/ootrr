@@ -1,10 +1,11 @@
-use super::chains::{find_bb_bool_table, pose};
-use super::combat::{attach_shooter_pack, derived_projectile_name};
+use super::chains::{find_bb_bool_table, pose, tuned_copy};
+use super::combat::{attach_shooter_pack, derived_projectile_name, Conversion, CONVERSION_ELEMENTS};
 use super::feints::{build_play, counter, patch_dispatch, run_of, timed, IDLE};
 use super::poe::add_modc;
 use super::steer::{f32_le, face_target, live_target, query, s32_le, toward, MAT33, U32_PTR, VEC3};
 use super::*;
 use crate::ainb::graft::{add_command, valid_command_name};
+use crate::difficulty::elink::{self, Link};
 
 const STATE: u16 = 500;
 const MODULE_CALL: u8 = 2;
@@ -25,12 +26,14 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Shot"), tried: Tried::No, choices: &[], note: "Variation suffix of the new command (<verb>:<variation>)." },
         ParamDef { key: "chance", title: "Shot chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(25), tried: Tried::No, choices: &[], note: "0 to 100 chance to shoot instead of the trigger action." },
         ParamDef { key: "donor_actor", title: "Shooter donor actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_Poe_Hyrule"), tried: Tried::No, choices: &[], note: "Actor whose ShooterParam is copied onto this enemy." },
-        ParamDef { key: "donor_projectile", title: "Donor projectile actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PoeHyrule_Bullet_FireBall"), tried: Tried::No, choices: &[], note: "Projectile actor cloned for this enemy. Its own flight, range and damage are kept." },
+        ParamDef { key: "donor_projectile", title: "Donor projectile actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PoeHyrule_Bullet_FireBall"), tried: Tried::No, choices: &[], note: "Projectile actor cloned for this enemy. Its own flight and range are kept." },
         ParamDef { key: "projectile_name", title: "Projectile name override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to derive a unique projectile name from the enemy id." },
         ParamDef { key: "slot", title: "Shooter slot name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("FireBall"), tried: Tried::No, choices: &[], note: "Name whose hash is the KeyHash of the donor's first shooter setting." },
         ParamDef { key: "bone", title: "Muzzle bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Head"), tried: Tried::No, choices: &[], note: "Bone of this enemy that holds the projectile until the shot." },
+        ParamDef { key: "lead_step", title: "Lead action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional action command of this enemy played in full before the charge (for example BackFlip, to gain distance). Leave empty to charge at once." },
         ParamDef { key: "charge", title: "Charge length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 frames of standing still with the projectile in view." },
         ParamDef { key: "charge_as", title: "Charge AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the charge." },
+        ParamDef { key: "charge_fx", title: "Charge effect key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional effect key of this enemy's own effect user, started with the charge and faded out after the shot or when the attack is interrupted." },
         ParamDef { key: "face_frames", title: "Turn length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120. The enemy stops turning after this many frames of the charge. 0, or the charge length or more, turns for the whole charge." },
         ParamDef { key: "speed", title: "Shot speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::No, choices: &[], note: "1 to 40 metres a second towards the target." },
         ParamDef { key: "follow", title: "Follow-through", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120 frames to keep the charge animation after the shot, before the opening. 0 goes straight to the opening." },
@@ -38,6 +41,9 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the opening." },
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key. The shot is never picked while it differs from Required bool value. Needs a fight graph that invokes the trigger itself." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
+        ParamDef { key: "element", title: "Projectile element", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: CONVERSION_ELEMENTS, note: "Leave empty to keep the donor's element. Ice also puts out a burning donor projectile." },
+        ParamDef { key: "damage", title: "Projectile damage", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to keep the donor's damage, or 1 to 80. 4 is one heart." },
+        ParamDef { key: "elink_user", title: "Projectile effect user", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to keep the donor's look, or name an effect user of the game (for example Twinrova_Bullet_IceBullet). Sound and flight stay the donor's." },
     ],
     heap_extra: 0x28000,
 };
@@ -45,8 +51,10 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
 struct Shot<'a> {
     slot: &'a str,
     bone: &'a str,
+    lead: Option<usize>,
     charge: i32,
     charge_as: &'a str,
+    charge_fx: &'a str,
     face_frames: i32,
     speed: f32,
     follow: i32,
@@ -170,15 +178,26 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let play: usize = a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false))?;
     let face: usize = face_during(a, &format!("{seed} charge"), shot)?;
     let hold: usize = prepare(a, &format!("{seed} prepare"), shot)?;
-    let charge: usize = a.add_node(&timed(&format!("{seed} charge"), &[timer, play, face, hold]))?;
+    let mut parts: Vec<usize> = vec![timer, play, face, hold];
+    if !shot.charge_fx.is_empty() {
+        parts.push(fx::cue(a, &format!("{seed} charge glow"), shot.charge_fx)?);
+    }
+    let charge: usize = a.add_node(&timed(&format!("{seed} charge"), &parts))?;
     let fire: usize = shoot(a, &format!("{seed} shoot"), shot)?;
-    let mut steps: Vec<usize> = vec![charge, fire];
+    let mut open: usize = pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?;
+    let mut leave: usize = sleep_unfired(a, &format!("{seed} leave"))?;
+    if !shot.charge_fx.is_empty() {
+        let after: usize = fx::fade(a, &format!("{seed} glow end"), shot.charge_fx)?;
+        open = a.add_node(&timed(&format!("{seed} opening and glow end"), &[open, after]))?;
+        let cut: usize = fx::fade(a, &format!("{seed} glow cut"), shot.charge_fx)?;
+        leave = a.add_node(&hook::both(&format!("{seed} leave and glow cut"), leave, cut))?;
+    }
+    let mut steps: Vec<usize> = shot.lead.into_iter().chain([charge, fire]).collect();
     if shot.follow > 0 {
         steps.push(follow_through(a, &format!("{seed} follow"), shot)?);
     }
-    steps.push(pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?);
+    steps.push(open);
     let update: usize = hook::sequence(a, &format!("{seed} steps"), &steps)?;
-    let leave: usize = sleep_unfired(a, &format!("{seed} leave"))?;
     a.add_node(
         &Spec::composite(STATE, seed)
             .prop(0, "ChildStateSyncPolicy", s32_le(0))
@@ -198,6 +217,18 @@ fn first_slot(st: &State) -> Option<u32> {
     }
 }
 
+fn has_effect(es: &[Entry], rf: &mut Romfs, base: &str, key: &str) -> Result<bool, Fail> {
+    let Some(path) = refd_opt(es, &pk::actor_file(base), "Components/ELinkRef") else {
+        return Ok(false);
+    };
+    let file: By = By::parse(&find_entry(es, &path)?.data)?;
+    let Some(user) = file.root.get("UserName").and_then(Nd::as_str) else {
+        return Ok(false);
+    };
+    let link: Link = Link::parse(&rf.read_zs(elink::FILE)?)?;
+    Ok(link.user(user).and_then(|u| link.find_key(u, key)).is_some())
+}
+
 pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, format!("{}: {why}", n.enemy)).at_change(at).at_card(CARD.id);
     let trigger: String = param_str(&CARD, values, "trigger", at)?;
@@ -208,8 +239,10 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let raw_name: String = param_str(&CARD, values, "projectile_name", at)?;
     let slot: String = param_str(&CARD, values, "slot", at)?;
     let bone: String = param_str(&CARD, values, "bone", at)?;
+    let lead_step: String = param_str(&CARD, values, "lead_step", at)?;
     let charge: i32 = param_s32(&CARD, values, "charge", at)?;
     let charge_as: String = param_str(&CARD, values, "charge_as", at)?;
+    let charge_fx: String = param_str(&CARD, values, "charge_fx", at)?;
     let face_frames: i32 = param_s32(&CARD, values, "face_frames", at)?;
     let speed: f32 = param_f32(&CARD, values, "speed", at)?;
     let follow: i32 = param_s32(&CARD, values, "follow", at)?;
@@ -217,6 +250,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let recover_as: String = param_str(&CARD, values, "recover_as", at)?;
     let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
     let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
+    let element: String = param_str(&CARD, values, "element", at)?;
+    let damage: i32 = param_s32(&CARD, values, "damage", at)?;
+    let elink_user: String = param_str(&CARD, values, "elink_user", at)?;
     if !(12..=120).contains(&charge) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) || !(1.0..=40.0).contains(&speed) {
         return Err(refuse("Use 12 to 120 frames for charge and recovery, 0 to 100 for chance and 1 to 40 for speed".into()).into());
     }
@@ -239,8 +275,12 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if st.actor_refs.contains_key("ShooterRef") || refd_opt(es, &pk::actor_file(&n.base), "Components/ShooterRef").is_some() {
         return Err(refuse("the enemy already has a shooter".into()).into());
     }
+    if !charge_fx.is_empty() && !has_effect(es, rf, &n.base, &charge_fx)? {
+        return Err(refuse(format!("the enemy's effect user has no key {charge_fx:?}")).into());
+    }
     let projectile: String = derived_projectile_name(&donor_projectile, &n.enemy, &raw_name);
-    attach_shooter_pack(&CARD, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1)?;
+    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user };
+    attach_shooter_pack(&CARD, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert)?;
     if first_slot(st) != Some(murmur3_32(slot.as_bytes(), 0)) {
         return Err(refuse(format!("the first shooter setting of {donor_actor} is not named {slot}")).into());
     }
@@ -253,7 +293,13 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("{command} already exists in ActionRoot")).into());
     }
     let seed: String = format!("{} shot {command}", n.enemy);
-    let shot: Shot = Shot { slot: &slot, bone: &bone, charge, charge_as: &charge_as, face_frames, speed, follow, recovery, recover_as: &recover_as };
+    let lead: Option<usize> = if lead_step.is_empty() {
+        None
+    } else {
+        let step: usize = a.cmd_root(&lead_step).ok_or_else(|| refuse(format!("no {lead_step} action to lead with")))?;
+        tuned_copy(a, step, &[], &format!("{seed} lead"))?
+    };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, speed, follow, recovery, recover_as: &recover_as };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
@@ -485,6 +531,43 @@ mod tests {
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
         assert!(ap.notes.is_empty(), "{:?}", ap.notes);
         assert!(ap.heap_extra > 0);
+        for e in &ap.entries {
+            if !e.name.ends_with(".ainb") {
+                continue;
+            }
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            let errs: Vec<String> = audit(&a);
+            assert!(errs.is_empty(), "{}: {:?}", e.name, errs);
+        }
+    }
+
+    #[test]
+    fn feat_projectile_conversion_and_lead_step_audit_clean() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Dinolfos");
+        let ch: Change = Change::Behavior {
+            id: "frost".to_string(),
+            card: CARD.id.to_string(),
+            values: vec![
+                ("trigger".to_string(), J::from("RushAttack")),
+                ("variation".to_string(), J::from("Frost")),
+                ("chance".to_string(), J::Int(30)),
+                ("bone".to_string(), J::from("Chin")),
+                ("lead_step".to_string(), J::from("BackStep")),
+                ("charge_as".to_string(), J::from("Uproar")),
+                ("recover_as".to_string(), J::from("Wait")),
+                ("element".to_string(), J::from("ice")),
+                ("damage".to_string(), J::Int(4)),
+                ("elink_user".to_string(), J::from("Twinrova_Bullet_IceBullet")),
+            ],
+        };
+        let ap: Applied = apply_recipe(&es, &recipe_v2("Enemy_Dinolfos", "Enemy_Dinolfos", vec![ch]), &mut rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        assert_eq!(ap.extra_packs.len(), 1);
+        let proj: &crate::fight::apply::ExtraPack = &ap.extra_packs[0];
+        let elink_entry: &Entry = proj.entries.iter().find(|e| e.name.ends_with(".engine__component__ELinkParam.bgyml") && e.name.contains(&proj.actor)).unwrap();
+        let elink_by: By = By::parse(&elink_entry.data).unwrap();
+        assert_eq!(elink_by.root.get("UserName").and_then(Nd::as_str), Some("Twinrova_Bullet_IceBullet"));
         for e in &ap.entries {
             if !e.name.ends_with(".ainb") {
                 continue;
