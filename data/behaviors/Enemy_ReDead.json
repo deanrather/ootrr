@@ -32,33 +32,17 @@
     },
     {
       "op": "behavior",
-      "id": "relentless_lunge",
+      "id": "wailing_frenzy",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
-        "variation": "RelentlessLunge",
-        "chance": 50,
+        "variation": "WailingFrenzy",
+        "chance": 55,
+        "lead_as": "Shout",
+        "lead_frames": 48,
         "steps": ["BasicAttack", "BasicAttack"],
-        "gap": 18,
+        "gap": 12,
         "recovery": 60,
-        "recover_as": "Tired_Loop",
-        "ignore_fail": true,
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "false_slump",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "FalseSlump",
-        "chance": 35,
-        "lead_as": "Tired_Loop",
-        "lead_frames": 44,
-        "steps": ["BasicAttack"],
-        "gap": 0,
-        "recovery": 54,
         "recover_as": "Tired_Loop",
         "ignore_fail": true,
         "in_action_root": true
