@@ -21,12 +21,11 @@
       "values": {
         "command": "RushAttack",
         "variation": "Feint",
-        "chance": 32,
-        "at": 10,
-        "hold": 30,
-        "hold_long": 58,
-        "mode": "slow",
-        "slow_rate": 0.15
+        "chance": 34,
+        "at": 38,
+        "hold": 38,
+        "hold_long": 78,
+        "mode": "sway"
       }
     },
     {
@@ -38,8 +37,12 @@
         "variation": "Shiver",
         "chance": 36,
         "steps": ["DodgeAttack", "RushAttack"],
-        "cut": 68,
-        "gap": 2,
+        "rush_from": 1,
+        "rush_rate": 2.5,
+        "cut": 60,
+        "gap": 0,
+        "lead_frames": 60,
+        "lead_rate": 2.2,
         "recovery": 36,
         "recover_as": "Wait"
       }
@@ -53,7 +56,12 @@
         "variation": "Double",
         "chance": 50,
         "steps": ["RushAttack", "RushAttack"],
-        "gap": 4,
+        "rush_from": 90,
+        "rush_rate": 2.8,
+        "cut": 145,
+        "gap": 2,
+        "lead_frames": 60,
+        "lead_rate": 2.0,
         "recovery": 48,
         "recover_as": "Wait"
       }
