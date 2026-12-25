@@ -15,52 +15,15 @@
     },
     {
       "op": "behavior",
-      "id": "coil_feint",
-      "card": "feint",
+      "id": "fake_retreat",
+      "card": "skulltula_fake_retreat",
       "values": {
-        "command": "BasicAttack",
-        "variation": "CoilFeint",
-        "chance": 45,
-        "at": 22,
-        "hold": 44,
-        "hold_long": 76,
-        "mode": "sway",
-        "cut": 270,
-        "react_as": "Damage_Sway_Top",
-        "react_frames": 40,
-        "react_on": "hit"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "double_spin",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "DoubleSpin",
-        "chance": 35,
-        "steps": ["BasicAttack", "BasicAttack"],
-        "gap": 14,
-        "cut": 75,
-        "cut_last": 210,
-        "recovery": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "web_drop",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "WebDrop",
-        "chance": 30,
-        "steps": ["StandUp", "GetOff", "BasicAttack"],
-        "gap": 4,
-        "cut": 42,
-        "cut_last": 210,
-        "recovery": 48,
-        "recover_as": "Wait"
+        "chance": 100,
+        "up_speed": 7.0,
+        "wait_frames": 180,
+        "drop_radius": 2.5,
+        "drop_speed": 18.0,
+        "on_damage": true
       }
     }
   ]

@@ -1506,55 +1506,6 @@ mod tests {
     }
 
     #[test]
-    fn feat_skulltula_enhanced_recipe_builds_cleanly() {
-        let Some(mut rf) = romfs() else { return };
-        for enemy in ["Enemy_Skulltula", "Enemy_Skulltula_Truth"] {
-            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
-            assert!(can_feint_pack(&es), "{enemy}");
-            let raw: String = std::fs::read_to_string(
-                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{enemy}.json")),
-            )
-            .unwrap();
-            let parsed: Recipe = crate::fight::recipe::parse(&raw).unwrap();
-
-            let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&parsed).unwrap();
-            assert!(off.changes.is_empty(), "{enemy}");
-            let plain: Applied = apply_recipe(&es, &off, &mut rf).unwrap();
-            assert!(plain.own.is_empty(), "{enemy} off wrote {:?}", plain.own);
-            assert_eq!(plain.entries.len(), es.len(), "{enemy}");
-            for (x, y) in plain.entries.iter().zip(&es) {
-                assert!(x.name == y.name && x.data == y.data, "{enemy} off changed {}", y.name);
-            }
-
-            let on: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
-            let ap: Applied = apply_recipe(&es, &on, &mut rf).unwrap();
-            for p in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
-                let g: Ainb = Ainb::parse(&find_entry(&ap.entries, p).unwrap().data).unwrap();
-                assert!(audit(&g).is_empty(), "{enemy} {p} audit: {:?}", audit(&g));
-            }
-            assert!(!ap.own.iter().any(|p| p.contains("LandBattle") && p.ends_with(".ainb")), "{enemy} LandBattle must stay vanilla");
-
-            let vanilla: &Entry = es.iter().find(|e| e.name.ends_with(".action.root.ainb")).unwrap();
-            let base: usize = Ainb::parse(&vanilla.data).unwrap().cmd_root("BasicAttack").unwrap();
-            let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
-            let a: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
-            let root = |v: &str| a.cmd_root(&format!("BasicAttack:{v}")).unwrap_or_else(|| panic!("{enemy} missing BasicAttack:{v}"));
-            let kids = |i: usize| -> Vec<usize> {
-                assert_eq!(a.params[i].plugs.len(), 3, "{enemy} node {i} is not a roll with two branches");
-                a.params[i].plugs[1..].iter().map(|p| p.a as usize).collect()
-            };
-            let drop_gate: Vec<usize> = kids(a.cmd_root("BasicAttack").unwrap());
-            assert_eq!(drop_gate[0], root("WebDrop"), "{enemy}");
-            let spin_gate: Vec<usize> = kids(drop_gate[1]);
-            assert_eq!(spin_gate[0], root("DoubleSpin"), "{enemy}");
-            let coil_gate: Vec<usize> = kids(spin_gate[1]);
-            assert_eq!(kids(coil_gate[0]), [root("CoilFeintShort"), root("CoilFeintLong")], "{enemy}");
-            assert_eq!(coil_gate[1], base, "{enemy}");
-            assert_eq!(a.find_els(DRAW).len(), 4, "{enemy}");
-        }
-    }
-
-    #[test]
     fn bug_verb_118_maps_to_dodge_attack_and_armor_rage_uses_has_armor_only_on_rage_row() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_IronKnuckle_White")).unwrap()).unwrap();
