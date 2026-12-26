@@ -1178,4 +1178,46 @@ mod tests {
         let ms: f32 = f32::from_le_bytes([mx.val[0], mx.val[1], mx.val[2], mx.val[3]]);
         assert!((ms - xl.scale as f32).abs() < 1e-4, "{ms}");
     }
+
+    #[test]
+    fn feat_likelike_slope_and_cct_bevel_scale_with_size() {
+        let Some(root) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).filter(|p| p.is_dir()) else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let raw: &str = include_str!("../../../../data/behaviors/Enemy_LikeLike.json");
+        let rec: crate::fight::recipe::Recipe = crate::fight::recipe::parse(raw).unwrap();
+        let (made, notes): (Made, Vec<crate::fight::apply::Note>) = crate::fight::apply::stage(&mut rf, &|_| None, &rst, &rec).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        pk::sized(&mut rf, &mut rst, &made).unwrap();
+        let dz: Vec<u8> = made.outs.iter().find(|o| o.path == pk::pack_of("Enemy_LikeLike")).unwrap().z.clone();
+        let base: Vec<Entry> = sarc::parse(&rf.zs.decompress(&dz).unwrap()).unwrap();
+        let t: &SizeTable = table().unwrap();
+        for tier in [Tier::Xs, Tier::Xl] {
+            let sp: &SizeSpec = t.spec("Enemy_LikeLike", tier).unwrap();
+            let es: Vec<Entry> = clone_pack_entries(&base, "Enemy_LikeLike", sp, GlobalScale::default()).unwrap();
+            let sf_path: String = format!("Game/FittingModelToSlopeParam/{}.game__component__FittingModelToSlopeParam.bgyml", sp.actor);
+            let sf: Byml = Byml::parse(&entry(&es, &sf_path).unwrap().data).unwrap();
+            near(sf.root.get("RayCastLength"), (2.5 * sp.scale) as f32);
+            near(sf.root.get("RayCastStartPosYOffset"), (1.0 * sp.scale) as f32);
+            assert_eq!(sf.root.get("FittingMethod"), Some(&Node::U32(1_258_993_814)));
+            assert_eq!(sf.root.get("FrontLeftBoneName").and_then(Node::as_str), Some("Leg_O_2"));
+            assert_eq!(sf.root.get("FrontRightBoneName").and_then(Node::as_str), Some("Leg_C_2"));
+            assert_eq!(sf.root.get("BackLeftBoneName").and_then(Node::as_str), Some("Leg_K_2"));
+            assert_eq!(sf.root.get("BackRightBoneName").and_then(Node::as_str), Some("Leg_G_2"));
+            let set: Byml = Byml::parse(&entry(&es, &set_file(&sp.actor)).unwrap().data).unwrap();
+            let st: &Node = set
+                .root
+                .get("ShapeNamePathAry")
+                .and_then(Node::as_arr)
+                .unwrap()
+                .iter()
+                .find(|n| n.get("Name").and_then(Node::as_str) == Some("Standing"))
+                .unwrap();
+            let shape_path: String = unwork(st.get("FilePath").and_then(Node::as_str).unwrap()).unwrap();
+            let shy: Byml = Byml::parse(&entry(&es, &shape_path).unwrap().data).unwrap();
+            let prism: &Node = &shy.root.get("Prism").and_then(Node::as_arr).unwrap()[0];
+            near(prism.get("HeightStep"), (0.85 * sp.scale) as f32);
+            near(prism.get("Radius"), (1.35 * sp.scale) as f32);
+        }
+    }
 }
