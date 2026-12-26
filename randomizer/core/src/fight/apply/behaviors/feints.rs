@@ -1767,6 +1767,134 @@ mod tests {
         assert!(sm.find_els("QueryMathDivF32").iter().any(|&i| read_f32(i, "InputB") == Some(7.0)));
     }
 
+    fn apply_shipped(rf: &mut Romfs, enemy: &str) -> (Vec<Entry>, Applied) {
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
+        let shipped: Vec<Recipe> = crate::custom_enemies::shipped_in_place().unwrap();
+        let recipe: &Recipe = shipped.iter().find(|r| r.enemy == enemy).unwrap();
+        let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(recipe).unwrap();
+        let ap: Applied = apply_recipe(&es, &r, rf).unwrap();
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{enemy} {}: {:?}", e.name, audit(&a));
+            assert_eq!(a.write().unwrap(), e.data, "{enemy} {}", e.name);
+        }
+        (es, ap)
+    }
+
+    fn own_graph(ap: &Applied, path: &str) -> Ainb {
+        assert!(ap.own.iter().any(|p| p == path), "{path} not in {:?}", ap.own);
+        Ainb::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap()
+    }
+
+    fn assert_action_slot(ap: &Applied, enemy: &str) {
+        let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file(enemy)).unwrap().data).unwrap();
+        let bsa_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap();
+        let bsa_path: String = resolve_ref(bsa_ref).unwrap();
+        assert!(ap.own.contains(&bsa_path), "{enemy} {bsa_path}");
+        let bsa_by: By = By::parse(&find_entry(&ap.entries, &bsa_path).unwrap().data).unwrap();
+        assert_eq!(
+            bsa_by.root.get("ActionSlotMainAin").and_then(Nd::as_str),
+            Some(format!("Work/AI/Root/Enemy/{enemy}_Ootrr.action.root.ain").as_str())
+        );
+    }
+
+    #[test]
+    fn feat_dekubaba_moveset_privatizes_its_global_action_root_and_gates_every_shared_plug() {
+        let Some(mut rf) = romfs() else { return };
+        let (es, ap): (Vec<Entry>, Applied) = apply_shipped(&mut rf, "Enemy_Dekubaba");
+        assert!(!es.iter().any(|e| e.name.ends_with(".action.root.ainb")));
+        assert_action_slot(&ap, "Enemy_Dekubaba");
+        let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap();
+        let vanilla: Ainb = Ainb::parse(&find_entry(&global, "AI/Enemy_Dekubaba.action.root.ainb").unwrap().data).unwrap();
+        let aa: Ainb = own_graph(&ap, "AI/Enemy_Dekubaba_Ootrr.action.root.ainb");
+        for cmd in ["BasicAttack", "Dive", "GetUp"] {
+            assert!(vanilla.cmd_root(cmd).is_some(), "{cmd}");
+            assert_eq!(aa.cmd_root(cmd), vanilla.cmd_root(cmd), "{cmd}");
+        }
+        let variations: [&str; 5] = ["Spit", "FeintShort", "FeintLong", "Double", "Ambush"];
+        for var in variations {
+            assert!(vanilla.cmd_root(&format!("BasicAttack:{var}")).is_none(), "{var}");
+            assert!(aa.cmd_root(&format!("BasicAttack:{var}")).is_some(), "{var}");
+        }
+
+        let old: Ainb = Ainb::parse(&find_entry(&es, "AI/Enemy_Dekubaba_LandBattle.actionseq.root.ainb").unwrap().data).unwrap();
+        let sa: Ainb = own_graph(&ap, "AI/Enemy_Dekubaba_Ootrr_LandBattle.actionseq.root.ainb");
+        let bites: Vec<usize> = matching_invokes(&old, 112, "");
+        assert_eq!(bites.len(), 3);
+        assert!(bites.iter().all(|&i| old.el_name(i) == SET_VERB));
+        assert_eq!(bites.iter().filter(|&&i| old.parents_of(i).len() == 2).count(), 1);
+        assert_eq!(matching_invokes(&sa, 112, ""), bites);
+        for var in variations {
+            let picks: Vec<usize> = matching_invokes(&sa, 112, var);
+            assert_eq!(picks.len(), bites.len(), "{var}");
+            assert!(picks.iter().all(|&i| sa.el_name(i) == SET_VERB), "{var}");
+        }
+        assert_eq!(sa.find_els(DRAW).len(), bites.len() * 5);
+        for &bite in &bites {
+            let mut tops: BS<usize> = BS::new();
+            for (parent, plug) in old.parents_of(bite) {
+                let top: usize = sa.params[parent].plugs[plug].a as usize;
+                assert_ne!(top, bite);
+                assert_eq!(sa.el_type(top), hook::SWITCH);
+                tops.insert(top);
+            }
+            assert_eq!(tops.len(), 1, "Enter and Update must share one gate");
+        }
+    }
+
+    #[test]
+    fn feat_dekubaba_withered_moveset_adds_hidden_ambush() {
+        let Some(mut rf) = romfs() else { return };
+        let enemy: &str = "Enemy_Dekubaba_Withered";
+        let (es, ap): (Vec<Entry>, Applied) = apply_shipped(&mut rf, enemy);
+        assert_action_slot(&ap, enemy);
+        let aa: Ainb = own_graph(&ap, "AI/Enemy_Dekubaba_Withered_Ootrr.action.root.ainb");
+        let old: Ainb = Ainb::parse(&find_entry(&es, "AI/Enemy_Dekubaba_Withered.action.root.ainb").unwrap().data).unwrap();
+        assert!(aa.cmd_root("GetUp").is_some());
+        assert_ne!(aa.cmd_root("GetUp"), old.cmd_root("GetUp"), "GetUp replaced by jump-up-and-bite chain");
+        assert!(aa.cmd_root("BasicAttack").is_some());
+        let sense_path: &String = ap.own.iter().find(|p| p.contains("PerceptionReceiverParam")).unwrap();
+        let sense: By = By::parse(&find_entry(&ap.entries, sense_path).unwrap().data).unwrap();
+        assert_eq!(sense.root.get("UseSight"), Some(&Nd::Bool(false)));
+        assert_eq!(sense.root.get("UseIntuition"), Some(&Nd::Bool(true)));
+        let int: &Nd = sense.root.get("IntuitionParam").unwrap();
+        assert_eq!(int.get("Range"), Some(&Nd::F32(1.4)));
+        assert_eq!(int.get("TrackRange"), Some(&Nd::F32(2.6)));
+    }
+
+    #[test]
+    fn feat_dekubaba_movesets_ship_in_the_standalone_enemy_build() {
+        let Some(dir) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            return;
+        };
+        for enhanced in [true, false] {
+            let load: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-dekubaba-build-{enhanced}"));
+            let _ = std::fs::remove_dir_all(&load);
+            std::fs::create_dir_all(&load).unwrap();
+            let opts: crate::fight::standalone::BuildEnemiesOpts = crate::fight::standalone::BuildEnemiesOpts {
+                enhanced,
+                extra_behaviors: None,
+                strict_behaviors: true,
+                actors: Vec::new(),
+                host: crate::modpack::Host::Eden,
+                only: Vec::new(),
+                rstb_pad_kb: 0,
+            };
+            let built: crate::fight::standalone::BuiltEnemies =
+                crate::fight::standalone::build_enemies(&dir, &load, "dekubaba", &opts).unwrap();
+            let mut rf: Romfs = Romfs::open(&dir).unwrap();
+            for enemy in ["Enemy_Dekubaba", "Enemy_Dekubaba_Withered"] {
+                assert!(built.manifest.actors.contains_key(enemy), "{enemy}");
+                let z: Vec<u8> = std::fs::read(built.root.join("romfs").join(pk::pack_of(enemy))).unwrap();
+                let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+                let path: String = format!("AI/{enemy}_Ootrr.action.root.ainb");
+                let has_own_action: bool = es.iter().any(|e| e.name == path);
+                assert_eq!(has_own_action, enhanced, "{enemy}");
+            }
+            let _ = std::fs::remove_dir_all(&load);
+        }
+    }
+
     #[test]
     fn feat_shell_blade_enhanced_moves_dispatch_through_set_action_verb_and_default_off_has_none() {
         let Some(mut rf) = romfs() else { return };
