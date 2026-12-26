@@ -11,7 +11,7 @@
       "values": {
         "trigger": "Walk:Paralysis",
         "variation": "SoulWail",
-        "chance": 65,
+        "chance": 45,
         "donor_actor": "Enemy_Poe_Hyrule",
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "FireBall",
@@ -32,17 +32,40 @@
     },
     {
       "op": "behavior",
-      "id": "wailing_frenzy",
+      "id": "dread_shamble",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Walk:Paralysis",
+        "variation": "DreadShamble",
+        "chance": 35,
+        "steps": ["Walk:Paralysis", "Walk:ForRedead", "BasicAttack:NotRun"],
+        "gap": 0,
+        "cut": 240,
+        "recovery": 36,
+        "recover_as": "Tired_Loop",
+        "ignore_fail": true,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "paralyze_sprint",
+      "card": "paralyze_sprint",
+      "values": {
+        "condition_type": 3
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "false_slump",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
-        "variation": "WailingFrenzy",
-        "chance": 55,
-        "lead_as": "Shout",
-        "lead_frames": 48,
-        "steps": ["BasicAttack", "BasicAttack"],
-        "gap": 12,
-        "recovery": 60,
+        "variation": "FalseSlump",
+        "chance": 25,
+        "steps": ["Sit", "Stand", "BasicAttack:NotRun"],
+        "gap": 0,
+        "recovery": 36,
         "recover_as": "Tired_Loop",
         "ignore_fail": true,
         "in_action_root": true
