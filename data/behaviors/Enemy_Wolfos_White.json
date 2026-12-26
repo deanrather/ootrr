@@ -19,7 +19,7 @@
         "lead_step": "BackFlip",
         "charge": 42,
         "charge_as": "GuardShock",
-        "charge_fx": "OmenAttackIce_1st",
+        "charge_fx": "OmenAttackIce_2nd",
         "speed": 11.0,
         "recovery": 48,
         "recover_as": "Wait",
@@ -58,8 +58,32 @@
         "mode": "sway",
         "react_as": "GuardShock",
         "react_frames": 45,
-        "react_on": "hit",
+        "react_on": "swing_or_hit",
         "cut": 220
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "guard_frost_bolt",
+      "card": "selector_row",
+      "values": {
+        "selector": "ReturnFromGuard",
+        "command": "BasicAttack:FrostBolt",
+        "weight": 0.6,
+        "add_weight": 0.2,
+        "min_dist": 0.0,
+        "max_dist": 8.0,
+        "los": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "arrow_dodge",
+      "card": "arrow_dodge",
+      "values": {
+        "command": "BackFlip",
+        "chance": 50,
+        "cooldown": 180
       }
     }
   ]

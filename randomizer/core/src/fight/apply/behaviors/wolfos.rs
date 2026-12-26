@@ -48,6 +48,22 @@ fn action_root(ap: &Applied) -> Ainb {
     graph(&ap.entries, path)
 }
 
+fn fight_path(ap: &Applied) -> &String {
+    ap.own.iter().find(|p| p.ends_with(".ainb") && p.contains("LandBattle")).unwrap()
+}
+
+fn fight_graph(ap: &Applied) -> Ainb {
+    graph(&ap.entries, fight_path(ap))
+}
+
+fn shipped_fight(rf: &mut Romfs, enemy: &str) -> Ainb {
+    let mut es: Vec<Entry> = pack(rf, enemy);
+    let n: Names = Names::of(&es, &recipe(enemy, true)).unwrap();
+    let path: String = super::feints::fight_graphs(&es, &n).into_iter().next().unwrap();
+    es.extend(sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap());
+    graph(&es, &path)
+}
+
 fn kids(a: &Ainb, i: usize) -> Vec<usize> {
     a.params[i].group(CHILDREN).iter().map(|p| p.a as usize).collect()
 }
@@ -174,14 +190,183 @@ fn feat_wolfos_enhanced_graphs_audit_clean_and_new_nodes_match_shipped_shapes() 
             let known: &Vec<Shape> = shipped.get(a.el_name(i)).unwrap_or_else(|| panic!("{enemy} {} is not a shipped node", a.el_name(i)));
             assert!(known.contains(&shape(&a, i)), "{enemy} {} {:?}\nshipped {known:?}", a.el_name(i), shape(&a, i));
         }
+        let fight: Ainb = fight_graph(&ap);
+        let before: usize = shipped_fight(&mut rf, enemy).els.len();
+        assert!(fight.els.len() > before, "{enemy}");
+        for i in before..fight.els.len() {
+            let known: &Vec<Shape> = shipped.get(fight.el_name(i)).unwrap_or_else(|| panic!("{enemy} {} is not a shipped node", fight.el_name(i)));
+            assert!(known.contains(&shape(&fight, i)), "{enemy} {} {:?}\nshipped {known:?}", fight.el_name(i), shape(&fight, i));
+        }
     }
 }
 
 #[test]
 fn feat_wolfos_recipes_change_nothing_while_enhanced_enemies_is_off() {
+    let Some(mut rf) = romfs() else { return };
     for enemy in [GREY, WHITE] {
-        assert!(recipe(enemy, false).changes.is_empty(), "{enemy}");
+        let off: Recipe = recipe(enemy, false);
+        assert!(off.changes.is_empty(), "{enemy}");
+        let es: Vec<Entry> = pack(&mut rf, enemy);
+        let ap: Applied = crate::fight::apply::apply(&es, &off, &mut rf).unwrap();
+        assert!(ap.own.is_empty() && ap.extra_packs.is_empty(), "{enemy} {:?}", ap.own);
+        assert_eq!(ap.entries.len(), es.len(), "{enemy}");
+        for e in &es {
+            assert!(find_entry(&ap.entries, &e.name).unwrap().data == e.data, "{enemy} {}", e.name);
+        }
     }
+}
+
+#[test]
+fn feat_howl_pounce_howls_before_one_capped_pounce() {
+    let Some(mut rf) = romfs() else { return };
+    let (_, ap): (Vec<Entry>, Applied) = built(&mut rf, GREY);
+    let a: Ainb = action_root(&ap);
+    let run: Vec<usize> = steps(&a, "BasicAttack:HowlPounce");
+    assert_eq!(run.len(), 3);
+    assert_eq!(posed(&a, run[0]), (Some(55.0), Some("Intimidation")));
+    assert_eq!(a.prop_f32(kids(&a, run[1])[0], "BaseFrameTime"), Some(185.0));
+    assert!(under(&a, run[1]).contains(&a.cmd_root("BasicAttack").unwrap()));
+    assert_eq!(posed(&a, run[2]), (Some(32.0), Some("Wait")));
+}
+
+#[test]
+fn feat_white_wolfos_may_answer_from_its_guard_with_a_frost_bolt() {
+    let Some(mut rf) = romfs() else { return };
+    let (es, ap): (Vec<Entry>, Applied) = built(&mut rf, WHITE);
+    let own: &String = ap.own.iter().find(|p| p.contains("ReturnFromGuard")).unwrap();
+    let old: &Entry = es.iter().find(|e| e.name.contains("ReturnFromGuard") && e.name.contains("ActionVerbContainerSelector")).unwrap();
+    let rows = |y: &By| -> Vec<Nd> { y.root.get("ActionVerbContainers").and_then(Nd::as_arr).unwrap().to_vec() };
+    let made: Vec<Nd> = rows(&file_of(&ap.entries, own));
+    let is_bolt = |r: &&Nd| r.get("ActionList").and_then(Nd::as_arr).unwrap()[0].get("ActionVerbVariation").and_then(Nd::as_str) == Some("FrostBolt");
+    assert!(made.len() > rows(&By::parse(&old.data).unwrap()).len());
+    let row: &Nd = made.last().unwrap();
+    assert!(is_bolt(&row));
+    assert_eq!((row.get("RandomWeight"), row.get("AddWeightOnNotPicked")), (Some(&Nd::F32(0.6)), Some(&Nd::F32(0.2))));
+    assert_eq!(row.get("PickConditions").and_then(Nd::as_arr).unwrap().len(), 2);
+    let reads: usize = ap
+        .entries
+        .iter()
+        .filter(|e| ap.own.contains(&e.name) && e.name.contains("ActionSeqContainer/"))
+        .filter(|e| format!("{:?}", By::parse(&e.data).unwrap().root).contains(&pk::work(own)))
+        .count();
+    assert_eq!(reads, 1);
+}
+
+#[test]
+fn feat_arrow_dodge_waits_for_the_players_aim_only_between_attacks() {
+    let Some(mut rf) = romfs() else { return };
+    for (enemy, verb, in_place) in [(GREY, 31, true), (WHITE, 10, false)] {
+        let (es, ap): (Vec<Entry>, Applied) = built(&mut rf, enemy);
+        let a: Ainb = fight_graph(&ap);
+        let all: Vec<usize> = (0..a.els.len()).collect();
+        let aimed: usize = only(&a, &all, arrow_dodge::AIMED_AT);
+        assert_eq!((a.in_str(aimed, "SensorControllerName"), a.in_str(aimed, "SensorBodyName")), (Some("Tgt"), Some("Upper")), "{enemy}");
+        assert_eq!(arrow_dodge::hurt_sensor(&es, enemy), Some(("Tgt".to_string(), "Upper".to_string())));
+
+        let gates: Vec<usize> = a.find_els(arrow_dodge::TRIGGER).into_iter().filter(|&i| super::feints::input_closure(&a, source(&a, i, BOOL, "Input")).contains(&aimed)).collect();
+        assert_eq!(gates.len(), 1, "{enemy}");
+        let gate: usize = gates[0];
+        assert_eq!(a.el_name(source(&a, gate, BOOL, "Input")), "QueryLogicalConjunction");
+        let neutral: Vec<usize> = arrow_dodge::waiting_branches(&shipped_fight(&mut rf, enemy)).into_iter().collect();
+        assert_eq!(neutral.len(), 1, "{enemy}");
+        assert_eq!(a.parents_of(neutral[0]), [(gate, a.params[gate].plugs.iter().position(|p| a.s(p.b) == "NotTriggered").unwrap())]);
+        assert_eq!(arrow_dodge::waiting_branches(&a).into_iter().collect::<Vec<usize>>(), [gate]);
+
+        let answer: Vec<usize> = under(&a, a.params[gate].group(CHILDREN).iter().find(|p| a.s(p.b) == "Triggered").unwrap().a as usize);
+        let act: usize = only(&a, &answer, "ExecuteBSAInvokeActionVerbWithArgs");
+        assert_eq!(a.in_s32(act, "ActionVerb"), Some(verb), "{enemy}");
+        assert_eq!(a.input(BOOL, a.find_in(act, BOOL, "NotUseMoveControlSequence").unwrap()).unwrap().val[0] != 0, in_place, "{enemy}");
+        let waits: Vec<usize> = answer.iter().copied().filter(|&i| a.el_name(i) == "SetGeneralCounter").collect();
+        assert_eq!(waits.len(), 2, "{enemy}");
+        assert!(waits.iter().all(|&i| a.in_str(i, "CounterKey") == Some(arrow_dodge::WAIT_KEY)), "{enemy}");
+    }
+}
+
+#[test]
+fn feat_arrow_dodge_keeps_its_graph_and_cooldown_private_to_the_enemy() {
+    let Some(mut rf) = romfs() else { return };
+    for enemy in [GREY, WHITE] {
+        let (es, ap): (Vec<Entry>, Applied) = built(&mut rf, enemy);
+        let own: &String = fight_path(&ap);
+        assert!(own.contains(enemy.trim_start_matches("Enemy_")) && !es.iter().any(|e| e.name == *own), "{own}");
+        let shared: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap();
+        assert!(!shared.iter().any(|e| e.name == *own), "{own}");
+        let name: &str = own.rsplit('/').next().unwrap().strip_suffix(".ainb").unwrap();
+        let readers: Vec<&Entry> = ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".bgyml")).filter(|e| format!("{:?}", By::parse(&e.data).unwrap().root).contains(&format!("/{name}.ain\""))).collect();
+        assert!(!readers.is_empty() && readers.iter().all(|e| e.name.contains("ActionSeqContainer/")), "{enemy}");
+        let counters: By = file_of(&ap.entries, &comp(&file_of(&ap.entries, &pk::actor_file(enemy)), "GeneralCounterRef").unwrap());
+        let wait: &Nd = counters.root.get("CounterDefine").and_then(|c| c.get(arrow_dodge::WAIT_KEY)).unwrap();
+        assert_eq!(wait.get("Setting").and_then(|s| s.get("Default")).and_then(|d| d.get("Counter")), Some(&Nd::I32(180)), "{enemy}");
+    }
+}
+
+#[test]
+fn feat_arrow_dodge_refuses_values_the_game_cannot_use() {
+    let Some(mut rf) = romfs() else { return };
+    let es: Vec<Entry> = pack(&mut rf, GREY);
+    let mut base: Recipe = recipe(GREY, true);
+    base.changes.retain(|c| matches!(c, Change::Behavior { id, .. } if id == "arrow_dodge"));
+    let with = |key: &str, v: J| -> Recipe {
+        let mut r: Recipe = base.clone();
+        let Change::Behavior { values, .. } = &mut r.changes[0] else { panic!("the dodge is a card") };
+        values.push((key.to_string(), v));
+        r
+    };
+    for (key, v, why) in [
+        ("command", J::from("Teleport"), "Teleport"),
+        ("chance", J::Int(0), "1 to 100"),
+        ("chance", J::Int(101), "1 to 100"),
+        ("cooldown", J::Int(-1), "0 to 600"),
+        ("cooldown", J::Int(601), "0 to 600"),
+    ] {
+        let Err(Fail::Refused(r)) = crate::fight::apply::apply(&es, &with(key, v), &mut rf) else { panic!("{key} was not refused") };
+        assert!(r.text.contains(why), "{key}: {}", r.text);
+        assert_eq!((r.kind, r.change, r.card.as_deref()), (Kind::BadValue, Some(0), Some("arrow_dodge")), "{key}");
+    }
+    for (asked, want) in [(0, arrow_dodge::MIN_WAIT), (600, 600)] {
+        let ap: Applied = crate::fight::apply::apply(&es, &with("cooldown", J::Int(asked)), &mut rf).unwrap();
+        let counters: By = file_of(&ap.entries, ap.own.iter().find(|p| p.contains("GeneralCounter")).unwrap());
+        let set: &Nd = counters.root.get("CounterDefine").and_then(|c| c.get(arrow_dodge::WAIT_KEY)).and_then(|c| c.get("Setting")).unwrap();
+        assert_eq!(set.get("Default").and_then(|d| d.get("Counter")), Some(&Nd::I32(want)));
+    }
+    let mut twice: Recipe = base.clone();
+    twice.changes.push(base.changes[0].clone());
+    if let Change::Behavior { id, .. } = &mut twice.changes[1] {
+        *id = "second".to_string();
+    }
+    let e: String = crate::fight::apply::apply(&es, &twice, &mut rf).err().unwrap().to_string();
+    assert!(e.contains("already has an arrow dodge"), "{e}");
+}
+
+#[test]
+fn feat_arrow_dodge_fits_other_enemies_or_says_why_not() {
+    let Some(mut rf) = romfs() else { return };
+    let mut fits: Vec<String> = Vec::new();
+    for enemy in ["Enemy_Dinolfos", "Enemy_Lizalfos", "Enemy_Stalfos", "Enemy_Gerudo_Fighter", "Enemy_Moblin", "Enemy_SkullKid", "Enemy_Keese", "Enemy_Dekubaba"] {
+        if !rf.has(&pk::pack_of(enemy)).unwrap_or(false) {
+            continue;
+        }
+        let es: Vec<Entry> = pack(&mut rf, enemy);
+        for command in ["StepJump", "BackFlip", "BackStep"] {
+            let mut r: Recipe = recipe(GREY, true);
+            r.enemy = enemy.to_string();
+            r.base = enemy.to_string();
+            r.changes = vec![Change::Behavior { id: "dodge".to_string(), card: "arrow_dodge".to_string(), values: vec![("command".to_string(), J::from(command))] }];
+            match crate::fight::apply::apply(&es, &r, &mut rf) {
+                Ok(ap) => {
+                    for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+                        let a: Ainb = Ainb::parse(&e.data).unwrap();
+                        assert!(audit(&a).is_empty(), "{enemy} {}: {:?}", e.name, audit(&a));
+                    }
+                    fits.push(format!("{enemy} {command}"));
+                }
+                Err(Fail::Refused(r)) => eprintln!("{enemy} {command}: {}", r.text),
+                Err(e) => panic!("{enemy} {command}: {e}"),
+            }
+        }
+    }
+    eprintln!("{fits:?}");
+    assert!(!fits.is_empty());
 }
 
 #[test]
@@ -211,14 +396,20 @@ fn feat_wolfos_chains_play_their_steps_with_the_shipped_cuts() {
 }
 
 #[test]
-fn feat_wolfos_never_leap_straight_up_and_each_has_three_moves() {
-    for enemy in [GREY, WHITE] {
+fn feat_wolfos_never_leap_straight_up_and_each_has_five_moves() {
+    let moves: [(&str, [&str; 5]); 2] = [
+        (GREY, ["feint", "slash_backflip", "feral_flurry", "howl_pounce", "arrow_dodge"]),
+        (WHITE, ["frost_bolt", "vault_lunge", "feint", "guard_frost_bolt", "arrow_dodge"]),
+    ];
+    for (enemy, want) in moves {
         let r: Recipe = recipe(enemy, true);
-        assert_eq!(r.changes.len(), 3, "{enemy}");
+        let mut ids: Vec<&str> = Vec::new();
         for c in &r.changes {
-            let Change::Behavior { values, .. } = c else { panic!("{enemy} has a move that is not a card") };
+            let Change::Behavior { id, values, .. } = c else { panic!("{enemy} has a move that is not a card") };
             assert!(!values.iter().any(|(_, v)| v.to_string().contains("ToBehind")), "{enemy} {values:?}");
+            ids.push(id);
         }
+        assert_eq!(ids, want, "{enemy}");
     }
 }
 
@@ -287,9 +478,9 @@ fn feat_only_white_wolfos_shoots_and_aims_at_the_live_target() {
     let run: &[usize] = &all[1..];
     assert_eq!(posed(&a, run[0]), (Some(42.0), Some("GuardShock")));
     let charge: Vec<usize> = under(&a, run[0]);
-    assert_eq!(a.in_str(only(&a, &charge, fx::EMIT), "XLinkKeyName"), Some("OmenAttackIce_1st"));
+    assert_eq!(a.in_str(only(&a, &charge, fx::EMIT), "XLinkKeyName"), Some("OmenAttackIce_2nd"));
     for step in [run[2], phases[2]] {
-        assert_eq!(a.in_str(only(&a, &under(&a, step), fx::FADE), "KeyName"), Some("OmenAttackIce_1st"));
+        assert_eq!(a.in_str(only(&a, &under(&a, step), fx::FADE), "KeyName"), Some("OmenAttackIce_2nd"));
     }
     only(&a, &charge, "ExecutePhysicsSetForwardDir");
     let hold: usize = only(&a, &charge, "ExecuteShooterPrepare");
@@ -388,7 +579,7 @@ fn feat_projectile_attack_refuses_values_the_game_cannot_use() {
     }
     twice.changes.push(again);
     let e: String = crate::fight::apply::apply(&es, &twice, &mut rf).err().unwrap().to_string();
-    assert!(e.contains("already has a shooter"), "{e}");
+    assert!(e.contains("an earlier card already changed the enemy's shooter"), "{e}");
 }
 
 #[test]
