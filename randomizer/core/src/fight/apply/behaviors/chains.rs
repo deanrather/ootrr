@@ -118,8 +118,10 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "steps", title: "Chain steps", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Ordered list of ActionRoot commands to run in sequence." },
         ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 30 frames after each action except the last." },
         ParamDef { key: "gap_as", title: "Between-action AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during each inter-step gap (for example Attack)." },
+        ParamDef { key: "gap_verb", title: "Between-action verb", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional separate ActionVerb for each inter-step gap (for example PreLaunch) so verb-driven effects stop cleanly between steps." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 extra frames after the last action." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during the opening instead of holding the last pose (for example Wait)." },
+        ParamDef { key: "recover_verb", title: "Opening action verb", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional separate ActionVerb for the opening (for example Wait) so verb-driven effects stop cleanly during recovery." },
         ParamDef { key: "rush_from", title: "Rush from frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames into each non-last step before speeding up." },
         ParamDef { key: "rush_rate", title: "Rush rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.2 to 4.0 playback rate applied after Rush from on each non-last step." },
         ParamDef { key: "cut", title: "Step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cut each non-last step short." },
@@ -374,11 +376,24 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     if !recover_as.is_empty() && (recover_as.len() > 64 || !recover_as.bytes().all(|b| b.is_ascii_graphic())) {
         return Err(refuse(format!("Invalid recover_as command {recover_as:?}")));
     }
-    let require_bool: &str = match raw_val(values, "require_bool") {
+    let gap_verb: &str = str_or_empty(values, "gap_verb");
+    let recover_verb: &str = str_or_empty(values, "recover_verb");
+    for (k, v) in [("gap_verb", gap_verb), ("recover_verb", recover_verb)] {
+        if !v.is_empty() && super::feints::verb_id(v).is_none() {
+            return Err(refuse(format!("Unsupported {k} {v:?}")));
+        }
+    }
+    let variation: &str = match raw_val(values, "variation") {
         Some(J::Str(s)) => s.as_str(),
         _ => "",
     };
-    let variation: &str = match raw_val(values, "variation") {
+    if (!gap_verb.is_empty() || !recover_verb.is_empty()) && variation.is_empty() {
+        return Err(refuse("gap_verb and recover_verb require a non-empty variation name".into()));
+    }
+    if (!gap_verb.is_empty() || !recover_verb.is_empty()) && matches!(raw_val(values, "in_action_root"), Some(J::Bool(true))) {
+        return Err(refuse("gap_verb and recover_verb cannot be combined with in_action_root".into()));
+    }
+    let require_bool: &str = match raw_val(values, "require_bool") {
         Some(J::Str(s)) => s.as_str(),
         _ => "",
     };
@@ -472,8 +487,10 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     check_values(values).map_err(|e| e.at_change(at))?;
     let gap: i32 = param_s32(&CARD, values, "gap", at)?;
     let gap_as: String = param_str(&CARD, values, "gap_as", at)?;
+    let gap_verb: String = param_str(&CARD, values, "gap_verb", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
     let recover_as: String = param_str(&CARD, values, "recover_as", at)?;
+    let recover_verb: String = param_str(&CARD, values, "recover_verb", at)?;
     let rush_from: i32 = param_s32(&CARD, values, "rush_from", at)?;
     let rush_rate: f32 = param_f32(&CARD, values, "rush_rate", at)?;
     let cut: i32 = param_s32(&CARD, values, "cut", at)?;
@@ -554,21 +571,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     let step_roots: Vec<usize> = step_cmds.iter().map(|cmd| resolve_root(a, cmd)).collect::<Result<Vec<usize>, Refusal>>()?;
     let last_idx: usize = step_cmds.len().saturating_sub(1);
-    let mut steps: Vec<usize> = Vec::new();
-    if !lead_as.is_empty() && lead_frames > 0 {
-        steps.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
-    }
-    if !cue.is_empty() {
-        steps.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
-    }
+    let mut built_steps: Vec<usize> = Vec::with_capacity(step_cmds.len());
     for (i, cmd) in step_cmds.iter().enumerate() {
-        if i > 0 && gap > 0 {
-            if gap_as.is_empty() {
-                steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
-            } else {
-                steps.push(pose(a, &format!("{label} gap {i}"), gap, &gap_as)?);
-            }
-        }
         let mut step_node: usize = step_roots[i];
         if *cmd == retreat_cmd {
             if !super::flight::can_retreat(a, step_node) {
@@ -612,19 +616,135 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
                 let rush_seq: usize = a.add_node(&super::feints::run_of(&format!("{label} step {i} rush"), &[wait_rush, fast], false))?;
                 kids.push(rush_seq);
             }
-            steps.push(a.add_node(&super::feints::timed(&format!("{label} step {i} timed"), &kids))?);
+            built_steps.push(a.add_node(&super::feints::timed(&format!("{label} step {i} timed"), &kids))?);
         } else if i == last_idx && cut_last > 0 {
             let cap: usize = a.add_node(&super::feints::counter(&format!("{label} last cut"), cut_last as f32))?;
-            steps.push(a.add_node(&super::feints::timed(&format!("{label} last timed"), &[cap, step_node]))?);
+            built_steps.push(a.add_node(&super::feints::timed(&format!("{label} last timed"), &[cap, step_node]))?);
         } else {
-            steps.push(step_node);
+            built_steps.push(step_node);
         }
     }
-    if recover_as.is_empty() {
-        steps.push(hook::counter_node(a, &format!("{label} opening"), recovery as f32)?);
+    let open_node: usize = if recover_as.is_empty() {
+        hook::counter_node(a, &format!("{label} opening"), recovery as f32)?
     } else {
-        steps.push(pose(a, &format!("{label} opening"), recovery, &recover_as)?);
+        pose(a, &format!("{label} opening"), recovery, &recover_as)?
+    };
+    if !gap_verb.is_empty() || !recover_verb.is_empty() {
+        let base_verb: &str = trigger.split_once(':').map(|(v, _)| v).unwrap_or(trigger.as_str());
+        let full_cmd: String = format!("{base_verb}:{variation}");
+        if !crate::ainb::graft::valid_command_name(&full_cmd) || variation.contains(':') {
+            return Err(refuse(format!("Invalid chain variation name {full_cmd:?}")).into());
+        }
+        if a.cmd_root(&full_cmd).is_some() {
+            return Err(refuse(format!("{full_cmd} already exists in ActionRoot")).into());
+        }
+        let mut post_phases: Vec<(i32, String)> = Vec::new();
+        if !gap_verb.is_empty() {
+            let gap_vid: i32 = super::feints::verb_id(&gap_verb).ok_or_else(|| refuse(format!("Unsupported gap_verb {gap_verb:?}")))?;
+            let mut first_seq: Vec<usize> = Vec::new();
+            if !lead_as.is_empty() && lead_frames > 0 {
+                first_seq.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
+            }
+            if !cue.is_empty() {
+                first_seq.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
+            }
+            first_seq.push(built_steps[0]);
+            if built_steps.len() == 1 && recover_verb.is_empty() {
+                first_seq.push(open_node);
+            }
+            let first_entry: usize = hook::sequence(a, &label, &first_seq)?;
+            crate::ainb::graft::add_command(a, &full_cmd, first_entry, &format!("{label} cmd"))?;
+            for (i, &step_node) in built_steps.iter().enumerate().skip(1) {
+                if gap > 0 {
+                    let gnode: usize = if gap_as.is_empty() {
+                        hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?
+                    } else {
+                        pose(a, &format!("{label} gap {i}"), gap, &gap_as)?
+                    };
+                    let gvar: String = format!("{variation}Gap{i}");
+                    let gcmd: String = format!("{gap_verb}:{gvar}");
+                    if a.cmd_root(&gcmd).is_some() {
+                        return Err(refuse(format!("{gcmd} already exists in ActionRoot")).into());
+                    }
+                    let gentry: usize = hook::sequence(a, &format!("{label} gap {i} seq"), &[gnode])?;
+                    crate::ainb::graft::add_command(a, &gcmd, gentry, &format!("{label} gap {i} cmd"))?;
+                    post_phases.push((gap_vid, gvar));
+                }
+                let step_verb: &str = step_cmds[i].split_once(':').map(|(v, _)| v).unwrap_or(step_cmds[i].as_str());
+                let step_vid: i32 = super::feints::verb_id(step_verb).ok_or_else(|| refuse(format!("Unsupported step verb {step_verb:?}")))?;
+                let svar: String = format!("{variation}Step{i}");
+                let scmd: String = format!("{step_verb}:{svar}");
+                if a.cmd_root(&scmd).is_some() {
+                    return Err(refuse(format!("{scmd} already exists in ActionRoot")).into());
+                }
+                let mut sseq: Vec<usize> = vec![step_node];
+                if i == last_idx && recover_verb.is_empty() {
+                    sseq.push(open_node);
+                }
+                let sentry: usize = hook::sequence(a, &format!("{label} step {i} seq"), &sseq)?;
+                crate::ainb::graft::add_command(a, &scmd, sentry, &format!("{label} step {i} cmd"))?;
+                post_phases.push((step_vid, svar));
+            }
+        } else {
+            let mut steps: Vec<usize> = Vec::new();
+            if !lead_as.is_empty() && lead_frames > 0 {
+                steps.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
+            }
+            if !cue.is_empty() {
+                steps.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
+            }
+            for (i, &step_node) in built_steps.iter().enumerate() {
+                if i > 0 && gap > 0 {
+                    if gap_as.is_empty() {
+                        steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
+                    } else {
+                        steps.push(pose(a, &format!("{label} gap {i}"), gap, &gap_as)?);
+                    }
+                }
+                steps.push(step_node);
+            }
+            let entry: usize = hook::sequence(a, &label, &steps)?;
+            crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
+        }
+        if !recover_verb.is_empty() {
+            let rec_vid: i32 = super::feints::verb_id(&recover_verb).ok_or_else(|| refuse(format!("Unsupported recover_verb {recover_verb:?}")))?;
+            let rvar: String = format!("{variation}Cool");
+            let rcmd: String = format!("{recover_verb}:{rvar}");
+            if a.cmd_root(&rcmd).is_some() {
+                return Err(refuse(format!("{rcmd} already exists in ActionRoot")).into());
+            }
+            let rentry: usize = hook::sequence(a, &format!("{label} cool seq"), &[open_node])?;
+            crate::ainb::graft::add_command(a, &rcmd, rentry, &format!("{label} cool cmd"))?;
+            post_phases.push((rec_vid, rvar));
+        }
+        let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
+        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None)? {
+            return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
+        }
+        let post_refs: Vec<(i32, &str)> = post_phases.iter().map(|(v, s)| (*v, s.as_str())).collect();
+        if !post_refs.is_empty() && !super::spin::chain_land_battle_verbs(st, &path, &variation, &label, &[], &post_refs)? {
+            return Err(refuse(format!("Could not wire split verbs after {full_cmd} in LandBattle")).into());
+        }
+        return Ok(());
     }
+    let mut steps: Vec<usize> = Vec::new();
+    if !lead_as.is_empty() && lead_frames > 0 {
+        steps.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
+    }
+    if !cue.is_empty() {
+        steps.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
+    }
+    for (i, &step_node) in built_steps.iter().enumerate() {
+        if i > 0 && gap > 0 {
+            if gap_as.is_empty() {
+                steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
+            } else {
+                steps.push(pose(a, &format!("{label} gap {i}"), gap, &gap_as)?);
+            }
+        }
+        steps.push(step_node);
+    }
+    steps.push(open_node);
     let entry: usize = hook::sequence(a, &label, &steps)?;
     if variation.is_empty() {
         let cmd_entry: usize = if require_bool.is_empty() {
