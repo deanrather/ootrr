@@ -267,6 +267,9 @@ pub fn donor_sources() -> Vec<String> {
             for key in ["donor_actor", "donor_projectile"] {
                 out.extend(values.get(key).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(pack::pack_of));
             }
+            if values.get("donor_projectile").and_then(|v| v.as_str()) == Some("PhantomGanon_Bullet_Thunder") {
+                out.push(pack::pack_of("PhantomGanon_Bullet_Thunder_Shockwave"));
+            }
             if ["elink_user", "charge_fx"].iter().any(|k| values.get(k).and_then(|v| v.as_str()).is_some_and(|u| !u.is_empty())) {
                 out.push(crate::difficulty::elink::FILE.to_string());
             }

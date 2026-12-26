@@ -293,12 +293,12 @@ mod tests {
         assert!(!r.join(pack_of(CLASS)).is_file());
         let b: Vec<Entry> = base(&mut rf);
         let (_, back): (Made, Vec<Entry>) = staged_pack(&mut rf);
-        assert_eq!(back.len(), b.len() + 23);
-        for e in &b {
+        assert_eq!(back.len(), b.len() + 11);
+        for e in b.iter().filter(|e| e.name != actor_file(BASE)) {
             assert_eq!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
         }
         let a: Byml = y(&back, &actor_file(CLASS));
-        assert_eq!(s(&a.root, &["$parent"]), "Work/Actor/Enemy_MiddleBoss_GerudoThief.engine__actor__ActorParam.gyml");
+        assert_eq!(a.root.get("$parent"), None);
         assert_eq!(s(&a.root, &["Components", "BattlePresentationRef"]), SHOW);
         assert_eq!(s(&a.root, &["Components", DEATH_KEY]), format!("?{DEATH_CLONE}"));
         assert_eq!(s(&a.root, &["Components", DROP_KEY]), format!("?{DROP_PARAM_CLONE}"));
@@ -306,7 +306,8 @@ mod tests {
         assert_eq!(s(&a.root, &["Components", PERC_KEY]), format!("?{PERC_CLONE}"));
         assert_eq!(s(&a.root, &["Components", BSA_KEY]), format!("?{BSA_CLONE}"));
         let Some(Node::Map(c)) = a.root.get("Components") else { panic!() };
-        assert_eq!(c.len(), 9);
+        let thief: Byml = y(&b, &actor_file(BASE));
+        assert_eq!(c.iter().filter(|(k, v)| thief.root.get("Components").and_then(|t| t.get(k)) != Some(v)).count(), 6);
         let t: Byml = y(&back, &table_file(CLASS));
         assert_eq!(s(&t.root, &["Components", "DungeonBossCommonParam"]), format!("?{}", boss_file(CLASS)));
         assert_eq!(s(&t.root, &["Components", "EnemyCommonParam"]), format!("?{COMMON_CLONE}"));

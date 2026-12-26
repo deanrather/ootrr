@@ -234,8 +234,8 @@ mod tests {
         for (from, class) in PAIRS {
             let base: Vec<Entry> = entries(&mut rf, &pack_of(from));
             let es: Vec<Entry> = staged_entries(&mut rf, &m, class);
-            assert!(es.len() >= base.len() + 8, "{class}");
-            for b in &base {
+            assert!(es.iter().filter(|e| !base.iter().any(|b| b.name == e.name)).count() >= 8, "{class}");
+            for b in base.iter().filter(|b| !b.name.ends_with(".engine__actor__ActorParam.bgyml")) {
                 assert_eq!(get(&es, &b.name).unwrap().data, b.data, "{class} mutated {}", b.name);
             }
             assert!(es.iter().any(|e| e.name == actor_file(class)));

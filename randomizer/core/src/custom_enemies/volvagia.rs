@@ -523,6 +523,11 @@ mod tests {
         assert!(sources().contains(&respawn::file(DEATH_TABLE_PARENT)));
     }
 
+    fn changed_refs(own: &Byml, base: &Byml) -> Vec<String> {
+        let (Some(Node::Map(a)), Some(b)) = (own.root.get("Components"), base.root.get("Components")) else { panic!() };
+        a.iter().filter(|(k, v)| b.get(k) != Some(v)).map(|(k, _)| k.clone()).collect()
+    }
+
     #[test]
     fn the_clone_pack_is_the_volvagia_pack_plus_nine_files_of_its_own() {
         let Some(r) = root() else { return };
@@ -530,18 +535,22 @@ mod tests {
         assert!(!r.join(pack_of(CLASS)).is_file());
         let base: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(BASE)).unwrap()).unwrap();
         let es: Vec<Entry> = build(&base, 2.0).unwrap();
-        assert_eq!(es.len(), base.len() + 9);
+        assert_eq!(es.len(), base.len() + 8);
         let back: Vec<Entry> = sarc::parse(&sarc::write(&es).unwrap()).unwrap();
-        for e in &base {
+        for e in base.iter().filter(|e| e.name != actor_file(BASE)) {
             assert_eq!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
         }
+        assert!(sarc::get(&back, &actor_file(BASE)).is_none());
         for p in own() {
             assert!(sarc::get(&back, &p).is_some(), "{p}");
+            if p == actor_file(CLASS) {
+                continue;
+            }
             let vanilla: String = p.replace(CLASS, BASE);
             assert_eq!(sarc::get(&back, &vanilla).map(|x| &x.data), sarc::get(&base, &vanilla).map(|x| &x.data), "{vanilla}");
         }
         let a: Byml = y(&back, &actor_file(CLASS));
-        assert_eq!(s(&a.root, &["$parent"]), "Work/Actor/Enemy_DungeonBoss_Volvagia.engine__actor__ActorParam.gyml");
+        assert_eq!(a.root.get("$parent"), None);
         assert_eq!(s(&a.root, &["Components", vd::HOLDER_KEY]), format!("?{}", vd::HOLDER_CLONE));
         assert_eq!(s(&a.root, &["Components", vd::BSA_KEY]), format!("?{}", vd::BSA_CLONE));
         assert_eq!(s(&a.root, &["Components", "GameParameterTableRef"]), format!("?{}", table_file(CLASS)));
@@ -552,7 +561,7 @@ mod tests {
         assert!(!format!("{:?}", d.root).contains(BASE));
         assert_eq!(s(&d.root, &[PROCEDURES]), work(&death_table()));
         assert_eq!(s(&d.root, &["$parent"]), s(&y(&base, DEATH_OWN).root, &["$parent"]));
-        assert_eq!(a.root.get("Components").and_then(|c| if let Node::Map(m) = c { Some(m.len()) } else { None }), Some(5));
+        assert_eq!(changed_refs(&a, &y(&base, &actor_file(BASE))), vec![vd::HOLDER_KEY, vd::BSA_KEY, "BattlePresentationRef", DEATH_KEY, "GameParameterTableRef"]);
         let h: Byml = y(&back, vd::HOLDER_CLONE);
         let held: &Node = h.root.get(vd::HELD).unwrap();
         assert!(held.get(vd::SIGN_KEY).is_some() && held.get(vd::RUPEE_KEY).is_some());
@@ -845,13 +854,11 @@ mod tests {
         assert!(changed.iter().all(|n| n.starts_with("Life/") || n.contains("Attack") || n.contains("Speed") || n.contains("Move")), "{changed:?}");
         assert!(!changed.iter().any(|n| n.contains("Damage") || n.contains("Guard") || n.contains("Weak") || n.contains("Death") || n.contains("Reaction")), "{changed:?}");
         let es: Vec<Entry> = build(&st, 1.0).unwrap();
-        for e in &st {
+        for e in st.iter().filter(|e| e.name != actor_file(BASE)) {
             assert_eq!(sarc::get(&es, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
         }
         let a: Byml = y(&es, &actor_file(CLASS));
-        let Some(Node::Map(c)) = a.root.get("Components") else { panic!() };
-        let keys: Vec<&str> = c.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys, vec![vd::HOLDER_KEY, vd::BSA_KEY, "BattlePresentationRef", DEATH_KEY, "GameParameterTableRef"]);
+        assert_eq!(changed_refs(&a, &y(&st, &actor_file(BASE))), vec![vd::HOLDER_KEY, vd::BSA_KEY, "BattlePresentationRef", DEATH_KEY, "GameParameterTableRef"]);
         let own: Byml = y(&es, DEATH_CLONE);
         let game: Byml = y(&st, DEATH_OWN);
         assert_eq!(s(&own.root, &["$parent"]), s(&game.root, &["$parent"]));

@@ -122,7 +122,7 @@ mod tests {
         let was: Vec<Entry> = sarc::parse(&rf.read_zs(&tektites::pack_of(BASE)).unwrap()).unwrap();
         let o: &Out = m.outs.iter().find(|o| o.path == tektites::pack_of(CLASS)).unwrap();
         let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-        for b in &was {
+        for b in was.iter().filter(|b| b.name != tektites::actor_file(BASE)) {
             let got: &Entry = sarc::get(&now, &b.name).unwrap();
             assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
         }
@@ -162,7 +162,7 @@ mod tests {
         }
 
         let a: Byml = Byml::parse(&sarc::get(&now, &own).unwrap().data).unwrap();
-        assert_eq!(a.root.get("$parent").and_then(Node::as_str), Some(format!("Work/Actor/{BASE}.engine__actor__ActorParam.gyml").as_str()));
+        assert_eq!(a.root.get("$parent"), None);
         assert_eq!(a.root.get("Components").and_then(|c| c.get(REF)).and_then(Node::as_str), Some(format!("?{seen}").as_str()));
         assert_eq!(a.root.get("Components").and_then(|c| c.get(BSA_REF)).and_then(Node::as_str), Some(format!("?{BSA_NEW}").as_str()));
     }

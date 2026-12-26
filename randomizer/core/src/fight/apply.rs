@@ -1400,11 +1400,64 @@ pub fn apply_with_cards(
         out[pos].data = rb::byml(&y, E::Msg(format!("fight editor: the changed {actor_path} file does not read back")))?;
     } else {
         let refs: Vec<(&str, String)> = st.actor_refs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-        out.push(Entry { name: actor_path, data: pk::actor_param_with(&n.base, &refs)? });
+        out.push(Entry { name: actor_path.clone(), data: pk::actor_param_with(&n.base, &refs)? });
+    }
+    if !n.in_place || !r.changes.is_empty() {
+        flatten_actor(&mut out, &actor_path)?;
     }
     notes.sort_by_key(|x| x.change);
     let heap_extra: i32 = behaviors::heap_extra(&r.changes);
     Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, elink_adds: st.elink_adds, heap_extra, fight_adds, module_adds })
+}
+
+fn merge_over(under: Nd, over: Nd) -> Nd {
+    match (under, over) {
+        (Nd::Map(rows), Nd::Map(own)) => {
+            let mut out: Nd = Nd::Map(rows);
+            for (k, v) in own {
+                let merged: Nd = match out.get(&k) {
+                    Some(old) => merge_over(old.clone(), v),
+                    None => v,
+                };
+                out.set(&k, merged);
+            }
+            out
+        }
+        (_, own) => own,
+    }
+}
+
+fn flatten_actor(out: &mut Vec<Entry>, actor_path: &str) -> Res<()> {
+    let own: &Entry = out
+        .iter()
+        .find(|e| e.name == actor_path)
+        .ok_or_else(|| E::Msg(format!("fight editor: missing {actor_path}")))?;
+    let mut y: By = By::parse(&own.data)?;
+    let mut seen: BS<String> = BS::from([actor_path.to_string()]);
+    while let Some(up) = y.root.get("$parent").and_then(Nd::as_str).and_then(resolve_ref) {
+        if !up.starts_with("Actor/") || !up.ends_with(".engine__actor__ActorParam.bgyml") {
+            break;
+        }
+        if seen.contains(&up) {
+            return Err(E::Msg(format!("fight editor: {actor_path} inherits from itself through {up}")));
+        }
+        let Some(e) = out.iter().find(|e| e.name == up) else {
+            break;
+        };
+        let base: By = By::parse(&e.data)?;
+        y.root.remove("$parent");
+        y.root = merge_over(base.root, y.root);
+        seen.insert(up);
+    }
+    if seen.len() == 1 {
+        return Ok(());
+    }
+    let data: Vec<u8> = rb::byml(&y, E::Msg(format!("fight editor: the flattened {actor_path} file does not read back")))?;
+    out.retain(|e| e.name == actor_path || !seen.contains(&e.name));
+    for e in out.iter_mut().filter(|e| e.name == actor_path) {
+        e.data = data.clone();
+    }
+    Ok(())
 }
 
 pub fn sync_effect_user(info: &mut By, ep: &ExtraPack) -> Res<bool> {
@@ -1551,7 +1604,12 @@ pub fn stage_many_with_cards(
         } else {
             pk::stage_entry_with_peers_heap(rf, src_have, rst, &mut m, &mut t, &r.enemy, &r.base, &ap.peers, ap.heap_extra, |_, _, _| Ok(ap.entries.clone()))?;
         }
-        let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
+        let mut own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
+        let actor_path: String = pk::actor_file(&r.enemy);
+        if in_place && es.iter().any(|b| !ap.entries.iter().any(|e| e.name == b.name)) {
+            m.grown.retain(|g| g.0 != actor_path);
+            own.push(&actor_path);
+        }
         pk::size_new_with_peers(rf, src_have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
         let projectiles: Vec<(String, Option<String>)> = stage_extra_packs(
             rf,
@@ -2298,8 +2356,9 @@ mod tests {
         assert!(!m.outs.iter().any(|o| o.path == pk::pack_of(BASE)));
         let out: &crate::staging::Out = m.outs.iter().find(|o| o.path == pk::pack_of(ENEMY)).unwrap();
         let after: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
-        assert_eq!(after.len(), es.len() + 12);
-        for b in &es {
+        assert_eq!(after.len(), es.len() + 11);
+        assert!(!after.iter().any(|e| e.name == pk::actor_file(BASE)));
+        for b in es.iter().filter(|b| b.name != pk::actor_file(BASE)) {
             assert_eq!(after.iter().find(|e| e.name == b.name).unwrap().data, b.data, "{} changed", b.name);
         }
         let mut audited: usize = 0;
@@ -3322,9 +3381,14 @@ mod tests {
         let actor_path: String = pk::actor_file(enemy);
         let orig_ap: By = By::parse(&base_es.iter().find(|e| e.name == actor_path).unwrap().data).unwrap();
         let new_ap: By = By::parse(&es.iter().find(|e| e.name == actor_path).unwrap().data).unwrap();
-        assert_eq!(new_ap.root.get("$parent"), orig_ap.root.get("$parent"), "{enemy}: $parent changed");
-        let self_parent: String = pk::work(&actor_path);
-        assert_ne!(new_ap.root.get("$parent").and_then(Nd::as_str), Some(self_parent.as_str()), "{enemy}: self-inheriting $parent");
+        let embedded: Option<String> = orig_ap.root.get("$parent").and_then(Nd::as_str).and_then(resolve_ref).filter(|p| base_es.iter().any(|e| e.name == *p));
+        match embedded {
+            Some(up) => {
+                assert_ne!(new_ap.root.get("$parent"), orig_ap.root.get("$parent"), "{enemy}: $parent not flattened");
+                assert!(!names.contains(up.as_str()), "{enemy}: still holds {up}");
+            }
+            None => assert_eq!(new_ap.root.get("$parent"), orig_ap.root.get("$parent"), "{enemy}: $parent changed"),
+        }
         let mut private_count: usize = 0;
         for e in &es {
             if !base_es.iter().any(|b| b.name == e.name) {
@@ -3346,6 +3410,35 @@ mod tests {
         let game_by: By = By::parse(&rf.zs.decompress(&game_out.z).unwrap()).unwrap();
         let game_hits: usize = game_by.root.as_arr().unwrap().iter().filter(|r| crate::pickup_pack::rows::id(r) == Some(enemy)).count();
         assert_eq!(game_hits, 1, "{enemy}: GameActorInfo row count");
+    }
+
+    fn actor_entry(name: &str, parent: Option<&str>, comps: &[(&str, &str)]) -> Entry {
+        let rows: Vec<(String, Nd)> = comps.iter().map(|(k, v)| (k.to_string(), Nd::Str(v.to_string()))).collect();
+        let mut root: Nd = Nd::Map(vec![("Components".to_string(), Nd::Map(rows))]);
+        if let Some(p) = parent {
+            root.set("$parent", Nd::Str(pk::work(&pk::actor_file(p))));
+        }
+        Entry { name: pk::actor_file(name), data: By { root, version: 7, big: false }.write().unwrap() }
+    }
+
+    #[test]
+    fn bug_an_actor_file_takes_in_its_embedded_parents_and_the_child_value_wins() {
+        let mut es: Vec<Entry> = vec![
+            actor_entry("A", Some("Outside"), &[("ASRef", "a"), ("LifeRef", "a"), ("PhysicsRef", "a")]),
+            actor_entry("B", Some("A"), &[("BSARef", "b"), ("LifeRef", "b")]),
+            actor_entry("C", Some("B"), &[("BSARef", "c")]),
+            actor_entry("Other", None, &[("ASRef", "o")]),
+        ];
+        flatten_actor(&mut es, &pk::actor_file("C")).unwrap();
+        let names: Vec<&str> = es.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, [pk::actor_file("C"), pk::actor_file("Other")]);
+        let want: Entry = actor_entry("C", Some("Outside"), &[("ASRef", "a"), ("BSARef", "c"), ("LifeRef", "b"), ("PhysicsRef", "a")]);
+        assert_eq!(By::parse(&es[0].data).unwrap(), By::parse(&want.data).unwrap());
+        let before: Vec<u8> = es[0].data.clone();
+        flatten_actor(&mut es, &pk::actor_file("C")).unwrap();
+        assert_eq!((es.len(), &es[0].data), (2, &before));
+        let mut ring: Vec<Entry> = vec![actor_entry("A", Some("B"), &[]), actor_entry("B", Some("A"), &[])];
+        assert!(flatten_actor(&mut ring, &pk::actor_file("A")).unwrap_err().to_string().contains("inherits from itself"));
     }
 
     #[test]
