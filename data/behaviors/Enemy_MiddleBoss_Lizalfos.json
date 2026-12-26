@@ -8,13 +8,21 @@
       "op": "behavior",
       "id": "echo_cut",
       "card": "attack_chain",
-      "values": { "move": "Lizalfos or Dinolfos: echo cut", "gap": 6, "recovery": 36 }
+      "values": {
+        "move": "Lizalfos or Dinolfos: echo cut",
+        "gap": 13,
+        "recovery": 42
+      }
     },
     {
       "op": "behavior",
       "id": "warning_cry",
       "card": "attack_chain",
-      "values": { "move": "Lizalfos or Dinolfos: warning cry", "gap": 6, "recovery": 36 }
+      "values": {
+        "move": "Lizalfos or Dinolfos: warning cry",
+        "gap": 13,
+        "recovery": 42
+      }
     }
   ]
 }

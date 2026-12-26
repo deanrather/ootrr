@@ -608,7 +608,11 @@ fn gate_invokes(
             a.force_str_const(feint_inv, "ActionVerbVariation", var_name)?;
             if track {
                 let slot: i32 = snap.in_s32(orig_inv, "TargetSlot").unwrap_or(0);
-                let live: Option<usize> = snap.find_els(TARGET_POS).into_iter().find(|&i| snap.in_s32(i, "TargetSlot") == Some(slot));
+                let live: Option<usize> = snap
+                    .find_els(TARGET_POS)
+                    .into_iter()
+                    .find(|&i| snap.in_s32(i, "TargetSlot") == Some(slot))
+                    .or_else(|| snap.find_els(TARGET_POS).first().copied());
                 match live {
                     Some(node) => a.feed(feint_inv, VEC3_KIND, "TargetPos", node, "TargetPos")?,
                     None if aims_live(&snap, orig_inv) => {}
