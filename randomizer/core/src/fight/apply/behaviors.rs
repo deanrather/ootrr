@@ -1,16 +1,21 @@
 mod advanced;
 mod anubis;
+mod back_walk;
 pub(crate) mod chains;
 mod combat;
 mod feints;
 mod flight;
+#[cfg(test)]
+mod keese;
 mod miniboss;
 mod poe;
 mod projectile;
 mod skulltula;
+mod spin;
 mod steer;
 
 pub(crate) use combat::can_apply_friendly_fire;
+pub use feints::{clear_on_enter, until};
 
 use std::collections::BTreeSet as BS;
 
@@ -339,8 +344,10 @@ const WALLMASTER_FREE_ROAM_PARAMS: &[ParamDef] = &[
 pub const CARDS: &[BehaviorCardDef] = &[
     chains::CARD,
     feints::CARD,
+    spin::CARD,
     anubis::CARD,
     skulltula::CARD,
+    back_walk::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
         name: "Gohma Claw Windup",
@@ -779,6 +786,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0x20000,
     },
     BehaviorCardDef {
+        id: "shield_bash",
+        name: "Shield Bash",
+        summary: "Play a shield-block animation while firing a short-range knockback impact burst that pushes and knocks Link back.",
+        params: combat::SHIELD_BASH_PARAMS,
+        heap_extra: 0x20000,
+    },
+    BehaviorCardDef {
         id: "gamedata_int_gte",
         name: "GameData Int Gate",
         summary: "Gate an ActionRoot command on a GameDataInt flag being greater than or equal to a threshold.",
@@ -786,6 +800,20 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0,
     },
     projectile::CARD,
+    BehaviorCardDef {
+        id: "handed_swings",
+        name: "Handed Swings",
+        summary: "Add Left/Right attack variations via AS DirectionAngle, with optional random spawn handedness and UpperIndex posture variety.",
+        params: combat::HANDED_SWINGS_PARAMS,
+        heap_extra: 0x8000,
+    },
+    BehaviorCardDef {
+        id: "attack_permission_limit",
+        name: "Attack Permission Limit",
+        summary: "Set AttackPermissionLimit on LandBattle RangeKeepMove action sequences so nearby packmates take turns attacking.",
+        params: combat::ATTACK_PERMISSION_LIMIT_PARAMS,
+        heap_extra: 0,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -858,6 +886,12 @@ pub fn check_card(card: &str, values: &[(String, J)]) -> Result<(), Refusal> {
     }
     if card == chains::CARD.id {
         chains::check_values(values)?;
+    }
+    if card == spin::CARD.id {
+        spin::check_values(values)?;
+    }
+    if card == back_walk::CARD.id {
+        back_walk::check_values(values)?;
     }
     Ok(())
 }
@@ -955,9 +989,11 @@ pub(super) fn apply(
     match def.id {
         "attack_chain" => chains::apply(base_pack, rf, n, st, at, values),
         "feint" => feints::apply(base_pack, rf, n, st, at, values),
+        "spin_attack" => spin::apply(base_pack, rf, n, st, at, values),
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
+        "back_walk" => back_walk::apply(base_pack, rf, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {
@@ -1044,9 +1080,12 @@ pub(super) fn apply(
         "can_hurt_other_enemies" => combat::apply_can_hurt_other_enemies(def, base_pack, rf, n, st, at, values),
         "attack_element" => combat::apply_attack_element(def, base_pack, n, st, at, values),
         "fire_breath_clearance" => combat::apply_fire_breath_clearance(def, base_pack, n, st, at, values),
-        "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, rf, n, st, at, values),
-        "shooter_move" => combat::apply_shooter_move(def, rf, n, st, at, values),
+        "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, base_pack, rf, n, st, at, values),
+        "shooter_move" => combat::apply_shooter_move(def, base_pack, rf, n, st, at, values),
+        "shield_bash" => combat::apply_shield_bash(def, base_pack, rf, n, st, at, values),
         "gamedata_int_gte" => combat::apply_gamedata_int_gte(def, base_pack, n, st, at, values),
+        "handed_swings" => combat::apply_handed_swings(def, base_pack, n, st, at, values),
+        "attack_permission_limit" => combat::apply_attack_permission_limit(def, base_pack, n, st, at, values),
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
         "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
@@ -1561,7 +1600,7 @@ fn apply_bubble_free_flight_ai(
     Ok(())
 }
 
-fn wire_bb_table_prefer(base_pack: &[Entry], n: &Names, st: &mut State, prefer: Option<&str>, at: usize) -> Result<String, Fail> {
+pub(super) fn wire_bb_table_prefer(base_pack: &[Entry], n: &Names, st: &mut State, prefer: Option<&str>, at: usize) -> Result<String, Fail> {
     if let Some(pref) = prefer
         && base_pack.iter().any(|e| e.name == pref)
     {
@@ -2011,11 +2050,21 @@ pub(crate) fn patch_beamos_statue_ai(
     Ok(out)
 }
 
-fn bb_bool_row(key: &str, instance: bool) -> Nd {
+pub(super) fn bb_bool_row(key: &str, instance: bool) -> Nd {
     Nd::Map(vec![
         ("BBKey".to_string(), Nd::Str(key.to_string())),
         ("InitVal".to_string(), Nd::Bool(false)),
         ("IsInstanceParam".to_string(), Nd::Bool(instance)),
+        ("IsRecord".to_string(), Nd::Bool(false)),
+        ("IsSafeParamForExternalTools".to_string(), Nd::Bool(false)),
+    ])
+}
+
+pub(super) fn bb_s32_row(key: &str, init: i32) -> Nd {
+    Nd::Map(vec![
+        ("BBKey".to_string(), Nd::Str(key.to_string())),
+        ("InitVal".to_string(), Nd::I32(init)),
+        ("IsInstanceParam".to_string(), Nd::Bool(false)),
         ("IsRecord".to_string(), Nd::Bool(false)),
         ("IsSafeParamForExternalTools".to_string(), Nd::Bool(false)),
     ])
@@ -3524,7 +3573,8 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 68);
+        assert_eq!(all.len(), 73);
+        assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
