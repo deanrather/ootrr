@@ -6,12 +6,34 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "fire_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Spit",
+        "chance": 70,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Head",
+        "charge": 36,
+        "charge_as": "Walk",
+        "speed": 10.0,
+        "recovery": 48,
+        "recover_as": "Walk",
+        "require_bool": "IsFireKeese",
+        "require_value": true,
+        "reset_form_on_shoot": true
+      }
+    },
+    {
+      "op": "behavior",
       "id": "double_swoop",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
-        "chance": 30,
+        "chance": 40,
         "steps": ["BasicAttack", "Walk:AfterAttack", "BasicAttack"],
         "retreat_step": "Walk:AfterAttack",
         "retreat_speed": 6.0,
@@ -30,7 +52,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Flank",
-        "chance": 43,
+        "chance": 67,
         "steps": ["CircleMove:AfterAttack", "BasicAttack"],
         "orbit_step": "CircleMove:AfterAttack",
         "orbit_speed": 6.5,
@@ -43,23 +65,22 @@
     },
     {
       "op": "behavior",
-      "id": "fire_spit",
-      "card": "projectile_attack",
+      "id": "relight_from_fire",
+      "card": "keese_relight_from_fire",
       "values": {
-        "trigger": "BasicAttack",
-        "variation": "Spit",
-        "chance": 63,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "FireBall",
-        "bone": "Head",
-        "charge": 36,
-        "charge_as": "Walk",
-        "speed": 10.0,
-        "recovery": 48,
-        "recover_as": "Walk",
-        "require_bool": "IsFireKeese",
-        "require_value": true
+        "approach_speed": 5.5,
+        "reach_distance": 1.2,
+        "rescan_frames": 30.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "keep_engaged",
+      "card": "keep_engaged",
+      "values": {
+        "keep_battle_distance": 45.0,
+        "return_to_home_distance": 35.0,
+        "battle_range": 35.0
       }
     }
   ]
