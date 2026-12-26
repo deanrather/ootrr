@@ -791,7 +791,7 @@ pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
     has_root && (has_seq || has_sel)
 }
 
-fn matching_invokes(a: &Ainb, verb_num: i32, base_var: &str) -> Vec<usize> {
+pub(super) fn matching_invokes(a: &Ainb, verb_num: i32, base_var: &str) -> Vec<usize> {
     let mut found: Vec<usize> = a.find_els(INVOKE);
     found.extend(a.find_els(SET_VERB));
     found.sort_unstable();

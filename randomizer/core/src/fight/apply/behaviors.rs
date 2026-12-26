@@ -1,3 +1,4 @@
+mod action_cap;
 mod advanced;
 mod anubis;
 mod arrow_dodge;
@@ -836,6 +837,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     },
     projectile::CARD,
     overhead::CARD,
+    action_cap::CARD,
     flying_aggression::CARD,
     ground_field::CARD,
     selector_row::CARD,
@@ -1034,6 +1036,7 @@ pub(super) fn apply(
         "spin_attack" => spin::apply(base_pack, rf, n, st, at, values),
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
         "overhead_strike" => overhead::apply(base_pack, rf, n, st, at, values),
+        "action_cap" => action_cap::apply(base_pack, rf, n, st, at, values),
         "flying_aggression" => flying_aggression::apply(base_pack, rf, n, st, at, values),
         "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
@@ -3625,14 +3628,15 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 83);
+        assert_eq!(all.len(), 84);
+        assert_eq!(find("action_cap").unwrap().params.len(), 4);
         assert_eq!(find("flying_aggression").unwrap().params.len(), 3);
         assert_eq!(category_of("flying_aggression"), "Combat & Attacks");
         assert_eq!(find("moblin_open_arena").unwrap().params.len(), 2);
         assert_eq!(find("land_battle_stance").unwrap().params.len(), 3);
         assert_eq!(find("ground_field").unwrap().params.len(), 16);
         assert_eq!(category_of("ground_field"), "Combat & Attacks");
-        assert_eq!(find("overhead_strike").unwrap().params.len(), 19);
+        assert_eq!(find("overhead_strike").unwrap().params.len(), 20);
         assert_eq!(category_of("overhead_strike"), "Combat & Attacks");
         assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);
         assert_eq!(find("selector_row").unwrap().params.len(), 9);
