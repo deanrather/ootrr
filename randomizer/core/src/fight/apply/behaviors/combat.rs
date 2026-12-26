@@ -4,7 +4,7 @@ use super::{
     bb_bool_row, bb_s32_row, ensure_bsa_slot_ainb, ensure_global_or_pack_ainb, find_entry, param_bool, param_f32, param_s32, param_str, read_global, wire_bb_table_prefer, BehaviorCardDef, ParamDef, ParamDefault,
 };
 use crate::ainb::build::Spec;
-use crate::ainb::{Ainb, Input, Plug};
+use crate::ainb::{retitle, Ainb, Input, Plug};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
 use crate::custom_enemies::pack as pk;
@@ -12,7 +12,7 @@ use crate::difficulty::enhance_enemies as ee;
 use crate::difficulty::elink;
 use crate::difficulty::hook::{self, flag, SWITCH};
 use crate::error::{Error as E, Res};
-use crate::fight::apply::{data, refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DAMAGE_RATES, DEATH_PARAM, Fail, Names, Note, SEQ, State, SHOOTER_PARAM};
+use crate::fight::apply::{ain_ref_opt, data, refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DAMAGE_RATES, DEATH_PARAM, Fail, Names, Note, SEQ, State, SHOOTER_PARAM};
 use crate::fight::cards::{Tried, Type, Unit};
 use crate::fight::recipe::{Graph, Kind, Mode, Refusal};
 use crate::json::Json as J;
@@ -1407,8 +1407,11 @@ pub(super) struct Conversion<'a> {
     pub elink_user: &'a str,
     pub spare_enemies: bool,
     pub ignore_water: bool,
+    pub survive_water: bool,
 }
 
+const IN_WATER: &str = "QueryPhysicsMainRigidBodyIsInWater";
+const WATER_CONTACT: &str = "StraightIsCheckWaterContact";
 const ENEMY_LAYER: &str = "Enemy";
 const BUOYANCY_OFF: &str = "Disable";
 const BODY_ROWS: &str = "RigidBodyEntityNamePathAry";
@@ -1533,6 +1536,52 @@ fn ignore_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, r
     Ok(())
 }
 
+fn survive_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+    let actor: String = pk::actor_file(donor);
+    if let Some(info_old) = refd_opt(base, &actor, "Components/AIInfoRef")
+        && let Some(path) = ain_ref_opt(base, &info_old, "RootAIRef")
+    {
+        let mut a: Ainb = Ainb::parse(&find_entry(base, &path)?.data)?;
+        let wet: Vec<usize> = a.find_els(IN_WATER);
+        if !wet.is_empty() {
+            for i in 0..a.els.len() {
+                let fed: Vec<String> = a
+                    .input_ids(i, BOOL)
+                    .into_iter()
+                    .filter_map(|g| a.input(BOOL, g))
+                    .filter(|x| usize::try_from(x.src).is_ok_and(|s| wet.contains(&s)))
+                    .map(|x| a.s(x.name).to_string())
+                    .collect();
+                for input in &fed {
+                    a.force_bool(i, input, false)?;
+                }
+                if !fed.is_empty() {
+                    a.sync_queries(i)?;
+                }
+            }
+            let spots: Vec<u16> = wet.iter().filter_map(|&w| a.query_pos(w)).map(|p| p as u16).collect();
+            if (0..a.els.len()).any(|i| a.queries_read(i).iter().any(|q| spots.contains(q))) {
+                return Err(Refusal::new(Kind::Graph, format!("{donor} reads {IN_WATER} in a way survive_water cannot cut")).into());
+            }
+            retitle(&mut a, &format!("{name}.root"));
+            let info_new: String = format!("AI/AIInfo/{name}.engine__actor__AIInfo.bgyml");
+            let mut info: By = By::parse(&find_entry(base, &info_old)?.data)?;
+            info.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{name}.root.ain")));
+            out.push(Entry { name: format!("AI/{name}.root.ainb"), data: a.write()? });
+            out.push(Entry { name: info_new.clone(), data: info.write()? });
+            refs.push(("AIInfoRef", format!("?{info_new}")));
+        }
+    }
+    if let Some(shoot_old) = refd_opt(base, &actor, "Components/ShootableRef") {
+        let mut shoot: By = By::parse(&find_entry(base, &shoot_old)?.data)?;
+        shoot.root.set(WATER_CONTACT, Nd::Bool(false));
+        let shoot_new: String = format!("Component/ShootableParam/{name}.game__component__ShootableParam.bgyml");
+        out.push(Entry { name: shoot_new.clone(), data: shoot.write()? });
+        refs.push(("ShootableRef", format!("?{shoot_new}")));
+    }
+    Ok(())
+}
+
 pub(super) fn free_spawned_from_water(def: &BehaviorCardDef, rf: &mut Romfs, st: &mut State, at: usize, donor: &str, projectile: &str) -> Result<(), Fail> {
     let base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(donor))?)?;
     let Some(path) = refd_opt(&base, &pk::actor_file(donor), "Components/ShooterRef") else {
@@ -1634,6 +1683,9 @@ impl Conversion<'_> {
         }
         if self.ignore_water {
             ignore_water(base, donor, name, out, refs)?;
+        }
+        if self.survive_water {
+            survive_water(base, donor, name, out, refs)?;
         }
         Ok(())
     }
