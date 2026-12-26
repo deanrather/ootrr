@@ -6,6 +6,7 @@ pub(crate) mod chains;
 mod combat;
 mod feints;
 mod flight;
+mod ground_field;
 #[cfg(test)]
 mod keese;
 mod miniboss;
@@ -820,6 +821,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     },
     projectile::CARD,
     overhead::CARD,
+    ground_field::CARD,
     selector_row::CARD,
     BehaviorCardDef {
         id: "handed_swings",
@@ -1016,6 +1018,7 @@ pub(super) fn apply(
         "spin_attack" => spin::apply(base_pack, rf, n, st, at, values),
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
         "overhead_strike" => overhead::apply(base_pack, rf, n, st, at, values),
+        "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
@@ -3603,7 +3606,8 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 79);
+        assert_eq!(all.len(), 80);
+        assert_eq!(find("ground_field").unwrap().params.len(), 16);
         assert_eq!(find("overhead_strike").unwrap().params.len(), 16);
         assert_eq!(category_of("overhead_strike"), "Combat & Attacks");
         assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);

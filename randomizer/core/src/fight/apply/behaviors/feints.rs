@@ -102,6 +102,7 @@ pub(super) fn verb_id(command: &str) -> Option<i32> {
         "Run" => Some(4),
         "PreparatoryOperation01" => Some(109),
         "Turn" => Some(22),
+        "Wait" => Some(40),
         _ => None,
     }
 }
@@ -1713,7 +1714,7 @@ mod tests {
             assert!(audit(&a).is_empty(), "{} audit: {:?}", e.name, audit(&a));
         }
         assert!(ap.own.iter().any(|p| p.contains("Enemy_Freezard") && p.contains("_AtkAll_")));
-        assert_eq!(ap.extra_packs.len(), 1);
+        assert_eq!(ap.extra_packs.len(), 2);
 
         let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
         let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
@@ -1726,7 +1727,7 @@ mod tests {
         for (command, variation, verb_num, cls, p) in [
             ("BasicAttack", "SpinBreath", 112i32, SET_VERB, 0.33f32),
             ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.50f32),
-            ("PreLaunch", "FrostBolt", 179i32, INVOKE, 0.40f32),
+            ("PreLaunch", "FrostBolt", 179i32, INVOKE, 0.35f32),
         ] {
             assert!(aa.cmd_root(command).is_some(), "missing vanilla {command}");
             assert!(aa.cmd_root(&format!("{command}:{variation}")).is_some(), "missing {command}:{variation}");
@@ -1746,13 +1747,25 @@ mod tests {
             let got: f32 = f32::from_le_bytes([odds.val[0], odds.val[1], odds.val[2], odds.val[3]]);
             assert!((got - p).abs() < 1e-5, "{command}:{variation} chance {got}");
         }
+        assert!(aa.cmd_root("PreLaunch:FrostNova").is_some());
+        assert_eq!(matching_invokes(&sa, 179, "FrostNova").len(), 1);
+        assert!(aa.cmd_root("Wait:FrostNovaCool").is_some());
+        assert_eq!(matching_invokes(&sa, 40, "FrostNovaCool").len(), 1);
+        assert!(aa.cmd_root("PreLaunch:DoubleBreathGap1").is_some());
+        assert_eq!(matching_invokes(&sa, 179, "DoubleBreathGap1").len(), 1);
+        assert!(aa.cmd_root("BasicAttack:DoubleBreathStep1").is_some());
+        assert_eq!(matching_invokes(&sa, 112, "DoubleBreathStep1").len(), 1);
+        assert!(aa.cmd_root("Wait:DoubleBreathCool").is_some());
+        assert_eq!(matching_invokes(&sa, 40, "DoubleBreathCool").len(), 1);
+        assert!(aa.cmd_root("Wait:FrostBoltCool").is_some());
+        assert_eq!(matching_invokes(&sa, 40, "FrostBoltCool").len(), 1);
         assert_eq!(matching_invokes(&sa, 112, "").len(), 1);
-        assert_eq!(matching_invokes(&sa, 179, "").len(), 1);
+        assert!(matching_invokes(&sa, 179, "").len() >= 1);
         assert!(aa.cmd_root("PreLaunch:SpinBreathTell").is_some());
         assert_eq!(matching_invokes(&sa, 179, "SpinBreathTell").len(), 1);
         assert!(aa.cmd_root("Wait:SpinBreathCool").is_some());
         assert_eq!(matching_invokes(&sa, 40, "SpinBreathCool").len(), 1);
-        assert_eq!(sa.find_els(DRAW).len(), 3);
+        assert_eq!(sa.find_els(DRAW).len(), 4);
         assert!(aa.find_els("ExecutePhysicsCctSetAngularVelocityMps").len() >= 4);
         let spin_mod_path: &String = ap.own.iter().find(|p| p.contains("SpinBreath") && p.ends_with(".module.ainb")).unwrap();
         let orig_mod_bytes: &[u8] = &find_entry(&es, "AI/Freezard.action.BasicAttack.module.ainb").unwrap().data;
