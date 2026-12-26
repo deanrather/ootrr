@@ -127,6 +127,8 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "lead_rate", title: "Follow-up lead rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.5 to 4.0 playback rate applied to the start of follow-up steps when Lead frames is set." },
         ParamDef { key: "lead_as", title: "Lead pose AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played for Lead frames before the first step (for example Intimidation). Cannot be used with Follow-up lead rate." },
         ParamDef { key: "lead_frames", title: "Lead frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "With a Lead pose, its length: 0 to skip it, or 12 to 120 frames. Without one, 0 to disable, or 1 to 120 frames to speed up the start of each step after the first." },
+        ParamDef { key: "lead_partial_as", title: "Lead cue AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand started once on Lead cue slot before the first step, while the body waits for Lead frames (for example MaterialAnim_Awake). Cannot be used with Lead pose AS command or Follow-up lead rate." },
+        ParamDef { key: "lead_partial", title: "Lead cue slot", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("MaterialAnim"), tried: Tried::No, choices: &[], note: "Partial animation slot that plays Lead cue AS command. With a Lead cue, Lead frames is 0 to 60." },
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<verb>:<variation>, any variation in the trigger is replaced) so the vanilla attack stays in the move pool." },
         ParamDef { key: "track", title: "Re-aim each step", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Aim at the target's current position instead of where it stood when the chain began. Needs a variation name and a fight graph that invokes the attack itself." },
         ParamDef { key: "tune", title: "Last step tuning", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <property>=<0 to 300> values set on a private copy of the last step's modules (for example CurvePlayFrame=34)." },
@@ -151,6 +153,8 @@ const RETREAT_HEAP: i32 = 0x8000;
 const ORBIT_HEAP: i32 = 0x10000;
 const BACK_HOP_HEAP: i32 = 0x8000;
 const HOP_DISTANCE: &str = "MoveDistance";
+const MAX_CUE_FRAMES: i32 = 60;
+pub(super) const CUE_SLOT: &str = "MaterialAnim";
 
 pub(super) fn heap_extra(values: &[(String, J)]) -> i32 {
     let extra = |key: &str, room: i32| if str_or_empty(values, key).is_empty() { 0 } else { room };
@@ -197,6 +201,35 @@ pub(super) fn pose(a: &mut Ainb, seed: &str, frames: i32, command: &str) -> Res<
     let empty: u32 = a.pool.add("");
     let mv: usize = a.add_node(&super::feints::build_play(&format!("{seed} anim"), cmd, empty, false))?;
     a.add_node(&super::feints::timed(seed, &[t, mv]))
+}
+
+pub(super) fn cue_fault(command: &str, partial: &str, frames: i32) -> Option<String> {
+    if command.is_empty() {
+        return None;
+    }
+    let bad = |s: &str| s.is_empty() || s.len() > 64 || !s.bytes().all(|b| b.is_ascii_graphic());
+    if bad(command) || bad(partial) {
+        return Some(format!("Invalid lead_partial_as {command:?} or lead_partial {partial:?}"));
+    }
+    (!(0..=MAX_CUE_FRAMES).contains(&frames)).then(|| format!("Use 0 to {MAX_CUE_FRAMES} for lead_frames with lead_partial_as"))
+}
+
+pub(super) fn lead_cue(a: &mut Ainb, seed: &str, command: &str, partial: &str, frames: i32) -> Res<usize> {
+    let cmd: Vec<u8> = a.pool.add(command).to_le_bytes().to_vec();
+    let slot: Vec<u8> = a.pool.add(partial).to_le_bytes().to_vec();
+    let play: usize = a.add_node(
+        &Spec::node(ONE_SHOT_AS, &format!("{seed} play"))
+            .prop(1, "ExecuteEveryFrame", hook::flag(false))
+            .prop(1, "IsIgnoreSameCommand", hook::flag(false))
+            .prop(2, "PlayRate", 1.0f32.to_le_bytes().to_vec())
+            .prop(3, AS_CMD, cmd)
+            .prop(3, "Partial", slot),
+    )?;
+    if frames == 0 {
+        return Ok(play);
+    }
+    let body: usize = pose(a, &format!("{seed} body"), frames, "Wait")?;
+    a.add_node(&super::feints::timed(seed, &[body, play]))
 }
 
 pub(super) fn bool_gate(a: &mut Ainb, seed: &str, key: &str, want: bool, yes: usize, no: usize) -> Res<usize> {
@@ -320,6 +353,17 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
             return Err(refuse("lead_as and lead_rate both use lead_frames, so set only one of them".into()));
         }
     }
+    let cue: &str = str_or_empty(values, "lead_partial_as");
+    let cue_slot: &str = match raw_val(values, "lead_partial") {
+        Some(J::Str(s)) => s.as_str(),
+        _ => CUE_SLOT,
+    };
+    if let Some(why) = cue_fault(cue, cue_slot, lead_frames) {
+        return Err(refuse(why));
+    }
+    if !cue.is_empty() && (!lead_as.is_empty() || (lead_rate - 1.0).abs() > 1e-4) {
+        return Err(refuse("lead_partial_as, lead_as and lead_rate all use lead_frames, so set only one of them".into()));
+    }
     if cut > 0 && rush_from > 0 && rush_from >= cut {
         return Err(refuse("rush_from must be less than cut".into()));
     }
@@ -407,7 +451,7 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
         };
         m.steps.len()
     };
-    let lead_pose: i32 = if lead_as.is_empty() { 0 } else { lead_frames };
+    let lead_pose: i32 = if lead_as.is_empty() && cue.is_empty() { 0 } else { lead_frames };
     let total: i32 = estimate_frames(step_count, gap, recovery).saturating_add(lead_pose);
     if total > MAX_CHAIN_FRAMES {
         return Err(refuse(format!("attack_chain estimated {total} frames exceeds {MAX_CHAIN_FRAMES} frame (8 s) cap")));
@@ -437,6 +481,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let lead_rate: f32 = param_f32(&CARD, values, "lead_rate", at)?;
     let lead_frames: i32 = param_s32(&CARD, values, "lead_frames", at)?;
     let lead_as: String = param_str(&CARD, values, "lead_as", at)?;
+    let cue: String = param_str(&CARD, values, "lead_partial_as", at)?;
+    let cue_slot: String = param_str(&CARD, values, "lead_partial", at)?;
     let track: bool = param_bool(&CARD, values, "track", at)?;
     let tune_in: Vec<String> = param_str_list(&CARD, values, "tune", at)?;
     let tune: Vec<(&str, f32)> = tune_in.iter().filter_map(|s| parse_tune(s)).collect();
@@ -511,6 +557,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let mut steps: Vec<usize> = Vec::new();
     if !lead_as.is_empty() && lead_frames > 0 {
         steps.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
+    }
+    if !cue.is_empty() {
+        steps.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
     }
     for (i, cmd) in step_cmds.iter().enumerate() {
         if i > 0 && gap > 0 {
@@ -739,6 +788,25 @@ mod tests {
         check_values(&chain(2, &[("lead_frames", J::Int(1)), ("lead_rate", J::Num(2.0))])).unwrap();
         check_values(&chain(4, &pose_of(84))).unwrap();
         assert!(check_values(&chain(4, &pose_of(85))).unwrap_err().text.contains("481"));
+        let cue = |frames: i64, more: Option<(&'static str, J)>| -> Vec<(&'static str, J)> {
+            let mut v: Vec<(&'static str, J)> = vec![("lead_partial_as", J::from("MaterialAnim_Awake")), ("lead_frames", J::Int(frames))];
+            v.extend(more);
+            v
+        };
+        for frames in [0, 1, 14, 60] {
+            check_values(&chain(3, &cue(frames, None))).unwrap();
+        }
+        for bad in [
+            cue(-1, None),
+            cue(61, None),
+            cue(14, Some(("lead_partial", J::from("")))),
+            cue(14, Some(("lead_as", J::from("Wait")))),
+            cue(14, Some(("lead_rate", J::Num(2.0)))),
+        ] {
+            assert_eq!(check_values(&chain(3, &bad)).unwrap_err().kind, Kind::BadValue, "{bad:?}");
+        }
+        let long: Vec<(&'static str, J)> = cue(60, Some(("recovery", J::Int(61))));
+        assert!(check_values(&chain(4, &long)).unwrap_err().text.contains("481"));
     }
 
     #[test]
