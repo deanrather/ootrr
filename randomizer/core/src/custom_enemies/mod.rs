@@ -209,6 +209,9 @@ pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_IronKnuckle_Black", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_Black.json")),
     ("Enemy_IronKnuckle_Silver", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_Silver.json")),
     ("Enemy_IronKnuckle_White", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_White.json")),
+    ("Enemy_Keese", include_str!("../../../../data/behaviors/Enemy_Keese.json")),
+    ("Enemy_Keese_Fire", include_str!("../../../../data/behaviors/Enemy_Keese_Fire.json")),
+    ("Enemy_Keese_Ice", include_str!("../../../../data/behaviors/Enemy_Keese_Ice.json")),
     ("Enemy_Lizalfos", include_str!("../../../../data/behaviors/Enemy_Lizalfos.json")),
     ("Enemy_MiddleBoss_BigOcto", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_BigOcto.json")),
     ("Enemy_MiddleBoss_DarkLink", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_DarkLink.json")),
@@ -217,6 +220,10 @@ pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_Moblin", include_str!("../../../../data/behaviors/Enemy_Moblin.json")),
     ("Enemy_ShellBlade", include_str!("../../../../data/behaviors/Enemy_ShellBlade.json")),
     ("Enemy_SkullKid", include_str!("../../../../data/behaviors/Enemy_SkullKid.json")),
+    ("Enemy_Skulltula", include_str!("../../../../data/behaviors/Enemy_Skulltula.json")),
+    ("Enemy_Skulltula_Truth", include_str!("../../../../data/behaviors/Enemy_Skulltula_Truth.json")),
+    ("Enemy_Stalchild", include_str!("../../../../data/behaviors/Enemy_Stalchild.json")),
+    ("Enemy_Stalchild_Big", include_str!("../../../../data/behaviors/Enemy_Stalchild_Big.json")),
     ("Enemy_Wolfos", include_str!("../../../../data/behaviors/Enemy_Wolfos.json")),
     ("Enemy_Wolfos_White", include_str!("../../../../data/behaviors/Enemy_Wolfos_White.json")),
 ];
@@ -229,6 +236,21 @@ pub fn shipped_in_place() -> Res<Vec<crate::fight::recipe::Recipe>> {
         out.push(r);
     }
     Ok(out)
+}
+
+pub fn donor_sources() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in shipped_in_place().unwrap_or_default() {
+        for values in r.enhanced.iter().filter_map(|c| c.get("values")) {
+            for key in ["donor_actor", "donor_projectile"] {
+                out.extend(values.get(key).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(pack::pack_of));
+            }
+            if ["elink_user", "charge_fx"].iter().any(|k| values.get(k).and_then(|v| v.as_str()).is_some_and(|u| !u.is_empty())) {
+                out.push(crate::difficulty::elink::FILE.to_string());
+            }
+        }
+    }
+    out
 }
 
 pub fn has_consumer(enemy: &str) -> bool {
