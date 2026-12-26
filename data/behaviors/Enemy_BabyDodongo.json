@@ -1,0 +1,108 @@
+{
+  "format": 2,
+  "enemy": "Enemy_BabyDodongo",
+  "base": "Enemy_BabyDodongo",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "friendly_fire",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_immunity",
+      "card": "element_immunity",
+      "values": {
+        "element": "fire"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_lunge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleLunge",
+        "chance": 20,
+        "lead_as": "ExplosionSign",
+        "lead_frames": 28,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 14,
+        "gap_as": "Wait",
+        "recovery": 48,
+        "recover_as": "MissWait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ember_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "EmberSpit",
+        "chance": 25,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "EmberSpit",
+        "elink_user": "Twinrova_Bullet_FireBullet",
+        "element": "fire",
+        "damage": 2,
+        "bone": "Item",
+        "charge": 40,
+        "charge_as": "Eat",
+        "face_frames": 16,
+        "speed": 9.0,
+        "follow": 8,
+        "recovery": 45,
+        "recover_as": "MissWait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "magma_pool",
+      "card": "ground_field",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "MagmaPool",
+        "chance": 33,
+        "donor_actor": "Twinrova_Bullet_FireBeam",
+        "donor_projectile": "Twinrova_Bullet_FireField",
+        "slot": "MagmaPool",
+        "charge": 42,
+        "charge_as": "ExplosionSign",
+        "life": 120,
+        "damage": 2,
+        "recovery": 48,
+        "recover_as": "MissWait",
+        "spare_enemies": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "tremor_slam",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "TremorSlam",
+        "chance": 50,
+        "donor_actor": "Enemy_Moblin_Club",
+        "donor_projectile": "Enemy_MoblinClub_ShockWave",
+        "slot": "TremorSlam",
+        "bone": "Root",
+        "charge": 38,
+        "charge_as": "Jump",
+        "face_frames": 14,
+        "speed": 10.0,
+        "damage": 2,
+        "follow": 6,
+        "recovery": 48,
+        "recover_as": "MissWait"
+      }
+    }
+  ]
+}
