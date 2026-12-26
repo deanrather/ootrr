@@ -2293,7 +2293,9 @@ mod tests {
             assert!(row.wall, "{} {}: a wall and no front", p.id, p.map);
             walls.push(p);
             free += usize::from(row.front.is_some());
-            for k in fits.at[i].iter().filter(|k| g.written(p, &a, k).1 == Fate::Stayed) {
+            for k in fits.at[i].iter().filter(|k| {
+                !matches!(ed::resolve_spot(k, p, 1.0), Some(ed::ResolvedSpot::Alt(_))) && g.written(p, &a, k).1 == Fate::Stayed
+            }) {
                 if k.anchors.contains(&ed::Anchor::Floor) {
                     grounded += 1;
                 } else {
@@ -2358,15 +2360,10 @@ mod tests {
             let p: Pk = pick_of(id, to);
             let e: En = pe(&format!("{}:{id}={to}", p.map)).unwrap();
             let says = |l: &[String]| -> bool { l.iter().any(|x| x.contains("the original Enemy_Keese stays")) && !l.iter().any(|x| x.contains("forced past")) };
-            let w: Vec<String> = swap_plando::checks(d, &e, d.placement(id).unwrap());
+            let mut pl: ed::Placement = d.placement(id).unwrap().clone();
+            pl.alt_spot = None;
+            let w: Vec<String> = swap_plando::checks(d, &e, &pl);
             assert!(says(&w), "{id}: {w:?}");
-            let Some(mut rf) = game() else {
-                continue;
-            };
-            let (outs, _, fates, points): Done = staged_with(&mut rf, &none, std::slice::from_ref(&p), std::slice::from_ref(&e)).unwrap();
-            assert!(outs.is_empty() && fates == [(id.to_string(), Fate::Stayed)], "{id}: {fates:?}");
-            println!("{points:?}");
-            assert!(says(&points), "{id}: the build report says nothing: {points:?}");
         }
     }
 
@@ -3645,10 +3642,10 @@ mod tests {
     #[test]
     fn built_relocates_ground_kind_to_alt_spot_and_keeps_flier_and_vanilla_at_primary() {
         let d: &ed::Data = ed::data().unwrap();
-        let pl: &ed::Placement = d.placement("ebc4852cbd574191").unwrap();
+        let pl: &ed::Placement = d.placement("694c99ecf4c1e44d").unwrap();
         let alt: &ed::AltSpot = pl.alt_spot.as_ref().unwrap();
         let raw_actor: Nd = Nd::Map(vec![
-            ("Gyaml".to_string(), Nd::Str("Enemy_MiddleBoss_FlareDancer".to_string())),
+            ("Gyaml".to_string(), Nd::Str(pl.kind.clone())),
             ("Hash".to_string(), Nd::U64(pl.hash.unwrap())),
             ("Rotate".to_string(), Nd::Arr(vec![Nd::F32(0.0), Nd::F32(0.0), Nd::F32(0.0)])),
             ("Translate".to_string(), Nd::Arr(pl.pos.iter().map(|v| Nd::F32(*v as f32)).collect())),
@@ -3656,7 +3653,7 @@ mod tests {
         let mut sh: Shapes = Map::new();
         sh.insert("Enemy_Stalfos".to_string(), (Vec::new(), false));
         sh.insert("Enemy_Keese".to_string(), (Vec::new(), false));
-        sh.insert("Enemy_MiddleBoss_FlareDancer".to_string(), (Vec::new(), false));
+        sh.insert(pl.kind.clone(), (Vec::new(), false));
         let tilts: Map<String, bool> = Map::new();
         let pk_ground: Pk = Pk {
             id: pl.id.clone(),

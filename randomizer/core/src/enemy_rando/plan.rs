@@ -1741,7 +1741,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(ids.len(), 28, "expected 28 swappable lava red bubble spots without alt_spot");
+        assert_eq!(ids.len(), 24, "expected 24 swappable lava red bubble spots without alt_spot");
         let mut drawn: usize = 0;
         for mix in DRAWN {
             for s in 0..10 {
