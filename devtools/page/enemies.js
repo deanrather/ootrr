@@ -2,7 +2,7 @@
 const EM_COLOUR = { vanilla: "#ff9db0", special: "#ffd800", hand: "#3cff9a", generated: "#3fd0ff", fill: "#d17bff", preview: "#5eead4" };
 const EM_SPARE = ["#6ee7ff", "#ff7b72", "#ffffff"];
 const EM_GUARD = "#ff9f1a", EM_LIGHT = "#ff4df0";
-const EM = { open: false, helpOpen: false, name: "", placementsFor: "", loadingFor: "", loadPromise: null, baseRows: [], fill: "", fillRows: [], fills: [], fillsLoaded: false, fillsWhy: "", previewRows: [], previewDrop: new Set(), rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), hi: "", allOpen: false, sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false, target: "", goal: null, goalFor: "" };
+const EM = { open: false, helpOpen: false, name: "", placementsFor: "", loadingFor: "", loadPromise: null, baseRows: [], fill: "", fillRows: [], fills: [], fillsLoaded: false, fillsWhy: "", previewRows: [], previewDrop: new Set(), rows: [], seq: 0, off: new Set(), guards: true, altShow: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), hi: "", allOpen: false, sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false, target: "", goal: null, goalFor: "" };
 function emSyncRows() { EM.rows = EM.baseRows.filter(r => !EM.previewDrop.has(r.id)).concat(EM.fillRows, EM.previewRows); }
 const EM_GATE = "#c58bff", EM_HELD = "#8a8f99";
 const EM_COLS = [
@@ -65,7 +65,12 @@ function emRow(k, counts, onMap) {
   if (onMap) {
     const b = el("button", { className: "em-place", textContent: "Place", title: "Place this kind (Ctrl+click adds kinds)" });
     b.addEventListener("click", ev => { ev.stopPropagation(); emPick1(k.kind, ev); });
-    tr.append(el("td", {}, b));
+    const dt = typeof DevTools !== "undefined" ? DevTools : (typeof window !== "undefined" ? window.DevTools : null);
+    const db = dt && typeof dt.navLink === "function"
+      ? dt.navLink("Data", "dt-btn", dt.hrefData("kinds", k.kind, { exact: true }), () => dt.openData("kinds", k.kind, { exact: true }), "Open this enemy kind in Data (Ctrl+click for new tab)")
+      : null;
+    if (db) db.style.marginLeft = "4px";
+    tr.append(el("td", {}, b, db));
     tr.title = EM.hi === k.kind ? "Click to stop highlighting this kind" : "Click to highlight every placement of this kind";
     tr.addEventListener("click", () => emLight(k.kind));
   } else tr.addEventListener("click", ev => emPick1(k.kind, ev));
@@ -363,8 +368,37 @@ function emShow() {
   const count = o => EM.rows.filter(r => emOrigin(r) === o).length;
   for (const o of emOrigins()) emCheck(org, emColour(o), o, count(o), !EM.off.has(o), on => { if (on) EM.off.delete(o); else EM.off.add(o); rebuild(); });
   emCheck(marks, EM_GUARD, "guards (ringed)", EM.rows.filter(emGuard).length, EM.guards, on => { EM.guards = on; if (S.look.boxes) rebuild(); }, true);
+  const altRows = EM.rows.filter(r => r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3);
+  emCheck(marks, "#f59e0b", "alt spots (diamond)", altRows.length, EM.altShow !== false, on => { EM.altShow = on; touch(); }, false);
   if (EM.gwhy) marks.append(el("div", { className: "warn", textContent: EM.gwhy }));
   else emCheck(marks, EM_GATE, "gates (walls, zone, lines)", EM.gates.length, EM.gshow, on => { EM.gshow = on; }, false);
+  if (altRows.length) {
+    const det = el("details", { className: "em-alt-list", style: "margin-top:6px" },
+      el("summary", { className: "soft", style: "cursor:pointer;font-size:11.5px", textContent: `Alt spots on this map (${altRows.length})` })
+    );
+    const ul = el("div", { style: "display:flex;flex-direction:column;gap:2px;margin-top:4px;max-height:140px;overflow:auto;" });
+    for (const ar of altRows) {
+      const b = el("button", {
+        type: "button",
+        className: "dt-btn",
+        style: "text-align:left;justify-content:space-between;display:flex;gap:6px;",
+        title: `Focus alt_spot for ${ar.kind} (${ar.id})`,
+        textContent: `${ar.kind.replace(/^Enemy_/, "")} · ${ar.alt_spot.pos.map(v => Number(v).toFixed(1)).join(", ")}`
+      });
+      b.addEventListener("click", () => {
+        EM.altShow = true;
+        if (typeof MV !== "undefined") { MV.picked = new Set([ar.id]); MV.map = EM.name; }
+        EM.gsel = "";
+        emFocusPoint(ar.alt_spot.pos, 14);
+        emShow();
+        if (typeof mvRefresh === "function") mvRefresh(); else emInfo();
+        touch();
+      });
+      ul.append(b);
+    }
+    det.append(ul);
+    marks.append(det);
+  }
   org.append(el("div", { className: "soft", textContent: `${EM.rows.length} placements, ${EM.rows.filter(emShown).length} drawn` }));
 }
 
@@ -612,16 +646,21 @@ function drawEnemyDots(F, g) {
     if (!emShown(r)) continue;
     const lit = EM.hi && r.kind === EM.hi;
     g.globalAlpha = EM.hi && !lit ? 0.18 : 1;
-    if (r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3) {
+    if (EM.altShow !== false && r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3) {
+      const aOffs = (r.alt_spot.spot && Array.isArray(r.alt_spot.spot.offers)) ? r.alt_spot.spot.offers : [];
+      const aAnchors = aOffs.map(o => o && o.anchor);
+      const isUwAlt = aAnchors.includes("underwater") && !aAnchors.includes("floor");
+      const hasAirAlt = aAnchors.includes("air") || (!isUwAlt && aAnchors.length === 0);
+      const altCol = isUwAlt ? "#38bdf8" : "#f59e0b";
       g.setLineDash([4 * k, 4 * k]);
-      g.strokeStyle = "#f59e0b";
+      g.strokeStyle = altCol;
       g.lineWidth = 1.5 * k;
       emLine(F, g, r.pos, r.alt_spot.pos);
       g.setLineDash([]);
       const ap = project(F, r.alt_spot.pos);
       if (ap && ap[0] >= -20 && ap[0] <= F.w + 20 && ap[1] >= -20 && ap[1] <= F.h + 20) {
         const s = 5.5 * k;
-        g.fillStyle = "#f59e0b"; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
+        g.fillStyle = altCol; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
         g.beginPath();
         g.moveTo(ap[0], ap[1] - s);
         g.lineTo(ap[0] + s, ap[1]);
@@ -629,6 +668,19 @@ function drawEnemyDots(F, g) {
         g.lineTo(ap[0] - s, ap[1]);
         g.closePath();
         g.fill(); g.stroke();
+        if (hasAirAlt) {
+          const airPos = [r.alt_spot.pos[0], r.alt_spot.pos[1] + 1.0, r.alt_spot.pos[2]];
+          const airP = project(F, airPos);
+          if (airP && airP[0] >= -20 && airP[0] <= F.w + 20 && airP[1] >= -20 && airP[1] <= F.h + 20) {
+            g.setLineDash([2 * k, 2 * k]);
+            g.strokeStyle = "#fbbf24";
+            g.lineWidth = 1.2 * k;
+            g.beginPath(); g.moveTo(ap[0], ap[1]); g.lineTo(airP[0], airP[1]); g.stroke();
+            g.setLineDash([]);
+            g.fillStyle = "#fde68a"; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
+            g.beginPath(); g.arc(airP[0], airP[1], 3.2 * k, 0, 7); g.fill(); g.stroke();
+          }
+        }
         const altActive = (typeof MV !== "undefined" && ((MV.hoverAlt && MV.hoverAlt.id === r.id) || (MV.drag && MV.drag.kind === "alt" && MV.drag.ref && MV.drag.ref.id === r.id)));
         if (altActive) {
           g.strokeStyle = "#fff"; g.lineWidth = 2 * k;
@@ -654,7 +706,7 @@ function drawEnemyDots(F, g) {
 }
 
 function emPickAlt(x, y) {
-  if (!EM.open || !S.map || S.map.name !== EM.name) return null;
+  if (!EM.open || EM.altShow === false || !S.map || S.map.name !== EM.name) return null;
   const F = frame();
   let best = null, bd = (10 * devicePixelRatio) ** 2;
   for (const r of EM.rows) {
@@ -786,6 +838,7 @@ async function emPlace(x, y, aim) {
     const kept = turned && Math.abs(j.record.rot_y - body.rot_y) > 0.002;
     emSay(`Placed ${kind}, room ${j.record.room === null ? "none" : j.record.room}, at ${j.record.pos.map(v => v.toFixed(1)).join(", ")}.` + (kept ? " It faces out of the wall: a wall kind takes its facing from the wall, so the drag did not turn it." : "") + (j.warning ? " " + j.warning : ""), !!j.warning);
     emShow(); if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild(); touch();
+    if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") window.DevTools.invalidateData();
   } catch (e) { emSay(e.message, true); }
   EM.busy = false;
 }
@@ -872,6 +925,28 @@ function emCtxOpen(clientX, clientY, x, y) {
   }
   if (!EM.open || !S.map || S.map.name !== EM.name || EM.why) return;
   const menu = el("div", { id: "em-ctx" });
+  const altR = emPickAlt(x, y);
+  if (altR) {
+    if (typeof MV !== "undefined") { MV.picked = new Set([altR.id]); MV.map = EM.name; }
+    EM.gsel = "";
+    if (typeof mvRefresh === "function") mvRefresh(); else emInfo();
+    const isPrev = altR.fill !== undefined || altR.draft;
+    menu.append(el("div", { className: "ctx-head", textContent: `Alt spot: ${altR.kind}` }));
+    emCtxItem(menu, "Go to original spot", () => { emFocusPoint(altR.pos, 16); touch(); }, false);
+    emCtxItem(menu, "Remove alt spot", () => {
+      if (typeof mvSave === "function") mvSave(`removed alt_spot for ${altR.kind}`, [{ id: altR.id, set: {}, unset: ["alt_spot"] }]);
+    }, isPrev || EM.busy || (typeof UNDO !== "undefined" && UNDO.busy));
+    emCtxItem(menu, "Copy alt coordinates", () => emCtxCopy(altR.alt_spot.pos.map(v => Number(v).toFixed(3)).join(", ")), false);
+    const dt = typeof window !== "undefined" ? window.DevTools : null;
+    if (dt && typeof dt.openData === "function") {
+      emCtxItem(menu, "Open in Data", () => dt.openData("placements", altR.hash || altR.id || altR.kind, { exact: true }), false);
+    }
+    document.body.append(menu);
+    const pad = 6, mw = menu.offsetWidth || 210, mh = menu.offsetHeight || 140;
+    menu.style.left = Math.max(pad, Math.min(clientX, window.innerWidth - mw - pad)) + "px";
+    menu.style.top = Math.max(pad, Math.min(clientY, window.innerHeight - mh - pad)) + "px";
+    return;
+  }
   const r = emPick(x, y);
   const gt = !r ? emPickGate(x, y) : null;
   if (r) {
@@ -1080,15 +1155,27 @@ $("gl").addEventListener("pointerup", e => {
   const gt = emPickGate(x, y);
   EM.gsel = gt ? gt.id : ""; emInfo(); touch();
 });
+function emOpenPanel(opts) {
+  opts = opts || {};
+  if (typeof svClose === "function") svClose();
+  if (typeof hzClose === "function") hzClose();
+  if (typeof gsClose === "function") gsClose();
+  EM.open = true;
+  EM.hover = null;
+  if (opts.clearPlace) EM.sel = new Set();
+  if (opts.clearPicked && typeof mvClear === "function") mvClear();
+  if (opts.gatesOn) EM.gshow = true;
+  if (!EM.kinds.length) emLoadKinds();
+  if (!EM.fillsLoaded && (typeof window === "undefined" || window.LONGSHOT_MOD)) emLoadFills();
+}
+if (typeof window !== "undefined") window.emOpenPanel = emOpenPanel;
+
 $("em-btn").addEventListener("click", () => {
   if (!EM.open) {
-    if (typeof svClose === "function") svClose();
-    if (typeof hzClose === "function") hzClose();
-    gsClose();
-  }
-  EM.open = !EM.open;
-  EM.hover = null;
-  if (!EM.open) {
+    emOpenPanel();
+  } else {
+    EM.open = false;
+    EM.hover = null;
     emCtxClose();
     if (typeof gedCancelTools === "function") gedCancelTools();
     EM.sel = new Set();
@@ -1097,7 +1184,6 @@ $("em-btn").addEventListener("click", () => {
     emAim = null;
   }
   emInfo(); emShow(); emLoad();
-  if (EM.open) { emLoadKinds(); if (!EM.fillsLoaded && (typeof window === "undefined" || window.LONGSHOT_MOD)) emLoadFills(); }
   if (S.look.boxes) rebuild();
   touch();
 });
@@ -1116,48 +1202,141 @@ $("gl").addEventListener("pointermove", e => {
     touch();
   }
 });
+async function emEnsureMap(mapName, seq) {
+  const dt = typeof DevTools !== "undefined" ? DevTools : (typeof window !== "undefined" ? window.DevTools : null);
+  if (!mapName) return true;
+  const maps = typeof S !== "undefined" && S && Array.isArray(S.maps) ? S.maps : [];
+  const want = dt && typeof dt.resolveMapName === "function"
+    ? dt.resolveMapName(maps, mapName)
+    : ((maps.find(m => m.name === mapName) || maps.find(m => m.area === mapName) || maps.find(m => m.name.replace(/_(Adult|Child).*$/, "") === mapName) || {}).name || mapName);
+  const cur = typeof S !== "undefined" && S && S.map ? S.map : null;
+  const already = cur && (cur.name === want || cur.name === mapName || cur.area === mapName || cur.name.replace(/_(Adult|Child).*$/, "") === mapName);
+  if (!already) {
+    if (typeof loadMap === "function") await loadMap(want);
+    else if (typeof openMap === "function") await openMap(want, undefined, true);
+    else if (typeof window !== "undefined" && window.mapview && typeof window.mapview.openMap === "function") await window.mapview.openMap(want, undefined, true);
+  }
+  if (seq && dt && typeof dt.isMapJumpCurrent === "function" && !dt.isMapJumpCurrent(seq)) return false;
+  return true;
+}
+
+function emMatchRow(opts) {
+  const wantId = opts.id ? String(opts.id) : "";
+  const wantHex = opts.hex ? String(opts.hex).toLowerCase() : "";
+  const wantHash = opts.hash ? String(opts.hash).toLowerCase() : "";
+  const toHex = h => {
+    if (!h) return "";
+    const s = String(h).trim();
+    if (/^[0-9a-f]{16}$/i.test(s)) return s.toLowerCase();
+    if (typeof window !== "undefined" && window.MapQuery && typeof window.MapQuery.hashToHex === "function") {
+      return String(window.MapQuery.hashToHex(s) || "").toLowerCase();
+    }
+    try { return BigInt(s).toString(16).padStart(16, "0"); } catch { return s.toLowerCase(); }
+  };
+  const normWant = wantHex || (wantHash ? toHex(wantHash) : "");
+  return (EM.rows || []).find(r => {
+    if (wantId && r.id === wantId) return true;
+    if (wantId && r.hash && String(r.hash).toLowerCase() === wantId.toLowerCase()) return true;
+    if (normWant && r.hash && toHex(r.hash) === normWant) return true;
+    if (wantHash && r.hash && String(r.hash).toLowerCase() === wantHash) return true;
+    return false;
+  }) || null;
+}
+
+function emFocusPoint(pt, dist) {
+  if (!Array.isArray(pt) || pt.length !== 3) return;
+  if (typeof gedFocus === "function") {
+    gedFocus(pt);
+    if (typeof S !== "undefined" && S && dist) S.d = Math.min(S.d || dist, dist);
+    return;
+  }
+  if (typeof S !== "undefined" && S) {
+    S.mode = "orbit";
+    S.t = pt.slice();
+    S.d = Math.min(S.d || (dist || 18), dist || 18);
+  }
+}
+
+async function openMapPlacement(mapName, opts) {
+  opts = opts || {};
+  const dt = typeof DevTools !== "undefined" ? DevTools : (typeof window !== "undefined" ? window.DevTools : null);
+  const seq = dt && typeof dt.nextMapJumpSeq === "function" ? dt.nextMapJumpSeq() : 0;
+  if (dt && typeof dt.switchTab === "function") dt.switchTab("map", { push: true });
+  if (!(await emEnsureMap(mapName, seq))) return;
+  emOpenPanel({ clearPlace: true });
+  EM.gsel = "";
+  await emLoad();
+  if (seq && dt && typeof dt.isMapJumpCurrent === "function" && !dt.isMapJumpCurrent(seq)) return;
+  const r = emMatchRow(opts);
+  if (r) {
+    if (EM.orig && r.origin in EM.orig) EM.orig[r.origin] = true;
+    if (r.gate) EM.gshow = true;
+    if (typeof S !== "undefined" && S && S.cutOn) {
+      const y1 = r.pos ? r.pos[1] : null;
+      const y2 = (r.alt_spot && r.alt_spot.pos) ? r.alt_spot.pos[1] : null;
+      const needOff = (y1 !== null && (y1 > S.cut || (S.flOn && y1 < S.fl))) || (y2 !== null && (y2 > S.cut || (S.flOn && y2 < S.fl)));
+      if (needOff) {
+        S.cutOn = false;
+        if (typeof cutShow === "function") cutShow();
+      }
+    }
+    if (typeof MV !== "undefined") {
+      MV.picked = new Set([r.id]);
+      MV.map = EM.name;
+    }
+    const wantAlt = opts.focus === "alt" && r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3;
+    const targetPt = wantAlt ? r.alt_spot.pos : r.pos;
+    if (r.hash && typeof S !== "undefined" && S && Array.isArray(S.rows) && typeof select === "function") {
+      const idx = S.rows.findIndex(a => a.h && (String(a.h) === String(r.hash) || (window.MapQuery && window.MapQuery.hashToHex && String(window.MapQuery.hashToHex(a.h)).toLowerCase() === String(r.hash).toLowerCase())));
+      if (idx >= 0) {
+        S._syncingFromEm = true;
+        try { select(idx); } finally { S._syncingFromEm = false; }
+      }
+    }
+    emFocusPoint(targetPt, wantAlt ? 14 : 18);
+    emShow();
+    if (typeof mvRefresh === "function") mvRefresh(); else emInfo();
+    if (typeof gedRefresh === "function") gedRefresh();
+    if (typeof changed === "function") changed();
+    if (typeof touch === "function") touch();
+    return;
+  }
+  if (Array.isArray(opts.pos) && opts.pos.length === 3) {
+    emFocusPoint(opts.pos, opts.focus === "alt" ? 14 : 18);
+  }
+  if (dt && typeof dt.showMapToast === "function") {
+    dt.showMapToast(`Placement ${opts.id || opts.hex || opts.hash || ""} not found on ${EM.name || mapName || "this map"}.`);
+  }
+  emShow();
+  emInfo();
+  if (typeof touch === "function") touch();
+}
+if (typeof window !== "undefined") window.openMapPlacement = openMapPlacement;
+
 async function openMapGate(mapName, gateId) {
   const dt = typeof DevTools !== "undefined" ? DevTools : (typeof window !== "undefined" ? window.DevTools : null);
+  const seq = dt && typeof dt.nextMapJumpSeq === "function" ? dt.nextMapJumpSeq() : 0;
   if (dt && typeof dt.switchTab === "function") dt.switchTab("map", { push: true });
-  if (mapName) {
-    const maps = typeof S !== "undefined" && S && Array.isArray(S.maps) ? S.maps : [];
-    const target = maps.find(m => m.name === mapName)
-      || maps.find(m => m.area === mapName)
-      || maps.find(m => m.name.replace(/_(Adult|Child).*$/, "") === mapName);
-    const want = target ? target.name : mapName;
-    const cur = typeof S !== "undefined" && S && S.map ? S.map : null;
-    const already = cur && (cur.name === want || cur.name === mapName || cur.area === mapName || (!target && cur.name.replace(/_(Adult|Child).*$/, "") === mapName));
-    if (!already) {
-      if (typeof loadMap === "function") await loadMap(want);
-      else if (typeof openMap === "function") await openMap(want, undefined, true);
-      else if (typeof window !== "undefined" && window.mapview && typeof window.mapview.openMap === "function") await window.mapview.openMap(want, undefined, true);
-    }
-  }
-  if (typeof svClose === "function") svClose();
-  if (typeof hzClose === "function") hzClose();
-  if (typeof gsClose === "function") gsClose();
-  EM.open = true;
-  EM.gshow = true;
-  EM.hover = null;
-  if (typeof mvClear === "function") mvClear();
+  if (!(await emEnsureMap(mapName, seq))) return;
+  emOpenPanel({ clearPlace: true, clearPicked: true, gatesOn: true });
   await emLoad();
-  if (!EM.kinds.length) emLoadKinds();
-  if (!EM.fillsLoaded && (typeof window === "undefined" || window.LONGSHOT_MOD)) emLoadFills();
-  EM.gsel = gateId || "";
-  if (EM.gsel) {
+  if (seq && dt && typeof dt.isMapJumpCurrent === "function" && !dt.isMapJumpCurrent(seq)) return;
+  EM.gsel = "";
+  if (gateId) {
     const all = typeof gedAllGates === "function" ? gedAllGates() : EM.gates;
-    const gt = all.find(g => g.id === EM.gsel || g.id === "extra/" + EM.gsel);
+    const gt = all.find(g => g.id === gateId || g.id === "extra/" + gateId);
     if (gt) {
       EM.gsel = gt.id;
-      if (typeof gedFocus === "function") {
-        const focusPt = (gt.chest && gt.chest.pos) || (typeof emAnchor === "function" && emAnchor(gt));
-        if (focusPt) gedFocus(focusPt);
-      }
+      const focusPt = (gt.chest && gt.chest.pos) || (typeof emAnchor === "function" && emAnchor(gt));
+      if (focusPt) emFocusPoint(focusPt, 22);
+    } else if (dt && typeof dt.showMapToast === "function") {
+      dt.showMapToast(`Gate ${gateId} not found on ${EM.name || mapName || "this map"}.`);
     }
   }
   emShow();
   emInfo();
   if (typeof gedRefresh === "function") gedRefresh();
+  if (typeof changed === "function") changed();
   if (typeof touch === "function") touch();
 }
 if (typeof window !== "undefined") window.openMapGate = openMapGate;

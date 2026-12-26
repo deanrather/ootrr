@@ -220,18 +220,18 @@ function gedPlaneY(gt) {
   return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0;
 }
 function gedPlane(x, y, py) {
-  const F = frame(), dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k, D = add(add(F.f, F.r, dx), F.u, dy);
+  const { o, d: D } = screenRay(frame(), x, y);
   if (Math.abs(D[1]) < 1e-9) return null;
-  const t = (py - F.e[1]) / D[1];
-  return t > 0 ? add(F.e, D, t) : null;
+  const t = (py - o[1]) / D[1];
+  return t > 0 ? add(o, D, t) : null;
 }
 function gedPlaneSafe(x, y, py, refPos, maxDist) {
-  const F = frame(), dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k, D = add(add(F.f, F.r, dx), F.u, dy);
+  const { o, d: D } = screenRay(frame(), x, y);
   const dlen = Math.hypot(D[0], D[1], D[2]) || 1;
   if (Math.abs(D[1]) / dlen < 0.03) return null;
-  const t = (py - F.e[1]) / D[1];
+  const t = (py - o[1]) / D[1];
   if (!(t > 0)) return null;
-  const hit = add(F.e, D, t);
+  const hit = add(o, D, t);
   if (refPos && maxDist && Math.hypot(hit[0] - refPos[0], hit[2] - refPos[2]) > maxDist) return null;
   return hit;
 }
@@ -341,6 +341,7 @@ async function gedRun(id, patch, what) {
     GED.busy = false;
     if (GED.busyPromise === p) GED.busyPromise = null;
     gedToast(GED.msg); emInfo(); touch();
+    if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") window.DevTools.invalidateData();
   })();
   GED.busyPromise = p;
   return p;
@@ -389,10 +390,13 @@ function gedNote() {
 const gizmoDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const gizmoSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 function gizmoRay(F, x, y) {
-  const dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k;
-  const d = add(add(F.f, F.r, dx), F.u, dy);
-  const l = Math.hypot(d[0], d[1], d[2]) || 1;
-  return { o: F.e, d: [d[0] / l, d[1] / l, d[2] / l] };
+  const r = typeof screenRay === "function"
+    ? screenRay(F, x, y)
+    : (F.ortho
+      ? { o: add(add(F.e, F.r, (x / F.w * 2 - 1) * F.ow), F.u, (1 - y / F.h * 2) * F.oh), d: F.f }
+      : { o: F.e, d: add(add(F.f, F.r, (x / F.w * 2 - 1) / F.ax), F.u, (1 - y / F.h * 2) / F.k) });
+  const l = Math.hypot(r.d[0], r.d[1], r.d[2]) || 1;
+  return { o: r.o, d: [r.d[0] / l, r.d[1] / l, r.d[2] / l] };
 }
 function gizmoScale(F, origin) {
   if (!F || !origin) return 0;
@@ -2097,6 +2101,7 @@ async function gedDelete(gt) {
   GED.msg = ok ? `Saved: deleted gate ${name}${nGuards ? ` and cleared the gate of ${nGuards} guard${nGuards === 1 ? "" : "s"}` : ""}.` : `Not saved: ${bad}`;
   gedToast(GED.msg);
   if (EM.open && typeof emShow === "function") emShow();
+  if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") window.DevTools.invalidateData();
   emInfo(); touch();
 }
 async function gedChestDelete(gt) {
@@ -2116,6 +2121,7 @@ async function gedChestDelete(gt) {
   GED.msg = j ? `Saved: deleted chest gate ${names} and ${n} guard${n === 1 ? "" : "s"} made with it. Ctrl+Z does not bring it back.` : `Not saved: ${bad}`;
   gedToast(GED.msg);
   if (EM.open && typeof emShow === "function") emShow();
+  if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") window.DevTools.invalidateData();
   emInfo(); touch();
 }
 
@@ -2679,6 +2685,12 @@ function gedMetaControls(gt, box) {
   inp.addEventListener("change", saveName);
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); saveName(); } });
   const rows = [gedProp("Place", inp, saveBtn)];
+  const dt = typeof window !== "undefined" ? window.DevTools : null;
+  if (dt && typeof dt.navLink === "function") {
+    rows.push(el("div", { className: "row", style: "margin:2px 0;gap:4px" },
+      dt.navLink("Open in Data", "dt-btn", dt.hrefData("gates", gt.id, { exact: true }), () => dt.openData("gates", gt.id, { exact: true }), "Open this gate in Data (Ctrl+click for new tab)")
+    ));
+  }
   const twins = gedTwinMaps(b.map || (typeof S === "object" && S.map && S.map.name) || "");
   if (twins.length && gt.id.startsWith("extra/gate_")) {
     const list = el("div", { className: "ged-twin-list", style: "display:flex;flex-direction:column;gap:4px;" });

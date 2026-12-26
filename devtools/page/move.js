@@ -104,10 +104,10 @@ function mvHitGizmo(x, y) {
 }
 
 function mvPlane(x, y, py) {
-  const F = frame(), dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k, D = add(add(F.f, F.r, dx), F.u, dy);
+  const { o, d: D } = screenRay(frame(), x, y);
   if (Math.abs(D[1]) < 1e-9) return null;
-  const t = (py - F.e[1]) / D[1];
-  return t > 0 ? add(F.e, D, t) : null;
+  const t = (py - o[1]) / D[1];
+  return t > 0 ? add(o, D, t) : null;
 }
 
 function mvApplyDrag() {
@@ -184,7 +184,7 @@ function mvSync(rec) {
   const at = EM.baseRows.findIndex(x => x.id === rec.id);
   if (at < 0) return;
   EM.baseRows[at] = { ...EM.baseRows[at], ...emRec(rec) };
-  for (const k of ["gate", "behavior"]) if (!(k in rec)) delete EM.baseRows[at][k];
+  for (const k of ["gate", "behavior", "alt_spot"]) if (!(k in rec)) delete EM.baseRows[at][k];
   emSyncRows();
 }
 
@@ -243,6 +243,9 @@ async function mvSave(label, changes, note) {
     emSay(`Saved: ${label}.${tail ? " " + tail : ""}`, !!note);
   }
   emShow(); mvRefresh();
+  if (entries.length && typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") {
+    window.DevTools.invalidateData();
+  }
 }
 
 async function mvDelete() {
@@ -288,6 +291,9 @@ async function mvDelete() {
   if (bad) emSay(`Not saved: ${bad}${entries.length ? ` (${entries.length} of ${rows.length} were deleted and can be undone)` : ""}`, true);
   else emSay(`Deleted ${entries.length}. Ctrl+Z brings them back.`);
   EM.hover = null; emShow(); mvRefresh();
+  if (entries.length && typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") {
+    window.DevTools.invalidateData();
+  }
 }
 
 function mvCommit(d) {
@@ -384,12 +390,17 @@ $("gl").addEventListener("pointerdown", e => {
   const [x, y] = mvAt(e), gh = mvHitGizmo(x, y);
   const altHit = !gh && typeof emPickAlt === "function" ? emPickAlt(x, y) : null;
   if (altHit) {
+    if (altHit.fill !== undefined || altHit.draft) {
+      emSay("Preview alt_spot is read-only and cannot be dragged.", true);
+      return;
+    }
     e.stopImmediatePropagation(); e.preventDefault(); emDown = null; $("gl").focus();
     EM.gsel = ""; EM.said = null;
+    MV.picked = new Set([altHit.id]); MV.map = EM.name;
     MV.drag = { kind: "alt", ref: altHit, origAlt: structuredClone(altHit.alt_spot), moved: false, x0: e.clientX, y0: e.clientY, far: false };
     MV.mouse = [x, y];
     try { $("gl").setPointerCapture(e.pointerId); } catch {}
-    touch();
+    mvRefresh();
     return;
   }
   const hit = (gh && gh.r) || emPick(x, y);
@@ -547,7 +558,7 @@ function mvControls(box) {
   mvNames();
   const part = el("div", { id: "mv-controls" });
   if (r.origin === "vanilla") {
-    part.append(el("div", { className: "soft", textContent: "Vanilla: shown only. It can't be moved, turned or deleted." }));
+    part.append(el("div", { className: "soft", textContent: "Vanilla: original spot can't be moved, turned or deleted." }));
   } else if (r.fill !== undefined || r.draft) {
     part.append(el("div", { className: "soft", textContent: r.draft ? "Reshuffle preview: read-only (not written to enemy_placements.json)." : `Fill ${r.fill} preview: read-only (not stored in enemy_placements.json).` }));
   } else {
@@ -584,6 +595,48 @@ function mvControls(box) {
     } else if (r.origin === "generated") {
       part.append(el("div", { className: "soft", textContent: "Generated: moving or turning it makes it hand-placed." }));
     }
+  }
+  if (r.fill === undefined && !r.draft) {
+    const hasAlt = !!(r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3);
+    const altBox = el("div", { id: "mv-alt-box", style: "margin:6px 0 4px;padding:6px 8px;border:1px solid rgba(245,158,11,0.35);border-radius:6px;background:rgba(245,158,11,0.06);" });
+    const altBtns = [];
+    if (hasAlt) {
+      altBox.append(el("div", { style: "font-size:11.5px;margin-bottom:4px;", textContent: `Alt placement: ${r.alt_spot.pos.map(v => Number(v).toFixed(2)).join(", ")}` }));
+      const goAlt = el("button", { id: "mv-go-alt", className: "dt-btn", textContent: "Go to alt", title: "Focus camera on alt_spot diamond" });
+      goAlt.addEventListener("click", () => {
+        EM.altShow = true;
+        if (typeof emFocusPoint === "function") emFocusPoint(r.alt_spot.pos, 14);
+        emShow(); touch();
+      });
+      const goOrig = el("button", { id: "mv-go-orig", className: "dt-btn", textContent: "Go to original", title: "Focus camera on original enemy position" });
+      goOrig.addEventListener("click", () => {
+        if (typeof emFocusPoint === "function") emFocusPoint(r.pos, 16);
+        touch();
+      });
+      const rmAlt = el("button", { id: "mv-rm-alt", className: "dt-btn danger", textContent: "Remove alt spot", disabled: EM.busy || UNDO.busy, title: "Remove alt_spot (Ctrl+Z undoes)" });
+      rmAlt.addEventListener("click", () => mvSave(`removed alt_spot for ${r.kind}`, [{ id: r.id, set: {}, unset: ["alt_spot"] }]));
+      altBtns.push(goAlt, goOrig, rmAlt);
+    } else {
+      altBox.append(el("div", { className: "soft", style: "font-size:11.5px;margin-bottom:4px;", textContent: "No alt placement set." }));
+      const addAlt = el("button", { id: "mv-add-alt", className: "dt-btn", textContent: "Add alt spot", disabled: EM.busy || UNDO.busy, title: "Create an alt_spot diamond nearby (drag it to adjust, Ctrl+Z undoes)" });
+      addAlt.addEventListener("click", () => {
+        EM.altShow = true;
+        const seedPos = mvPos([r.pos[0] + 1.5, r.pos[1], r.pos[2]]);
+        mvSave(`added alt_spot for ${r.kind}`, [{ id: r.id, set: { alt_spot: { pos: seedPos } } }]);
+      });
+      altBtns.push(addAlt);
+    }
+    altBox.append(el("div", { className: "row", style: "gap:4px;flex-wrap:wrap;" }, ...altBtns));
+    part.append(altBox);
+  }
+  const dt = typeof window !== "undefined" ? window.DevTools : null;
+  if (dt && typeof dt.navLink === "function") {
+    const rowQ = r.hash || r.id || r.kind;
+    const links = el("div", { className: "row", style: "margin:4px 0;gap:4px" },
+      dt.navLink("Open in Data", "dt-btn", dt.hrefData("placements", rowQ, { exact: true }), () => dt.openData("placements", rowQ, { exact: true }), "Open this placement in Data (Ctrl+click for new tab)"),
+      dt.navLink("Kind in Data", "dt-btn", dt.hrefData("kinds", r.kind, { exact: true }), () => dt.openData("kinds", r.kind, { exact: true }), "Open this enemy kind in Data (Ctrl+click for new tab)")
+    );
+    part.append(links);
   }
   box.append(part);
 }

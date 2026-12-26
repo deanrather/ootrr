@@ -140,6 +140,7 @@ function undoFinish() {
   if (typeof HZ !== "undefined" && HZ.open && typeof hzRenderPanel === "function") hzRenderPanel();
   if (typeof gedRefresh === "function") gedRefresh();
   if (typeof touch === "function") touch();
+  if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") window.DevTools.invalidateData();
 }
 
 function undoSync(r, j) {

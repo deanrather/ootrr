@@ -33,8 +33,8 @@ label .n { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-
 h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); font-weight: 600; }
 button.warpbtn { background: #1f7a4d; border-color: #2fb575; color: #fff; }
 button.teleportbtn { background: #8a4b12; border-color: #d9822b; color: #fff; }
-button.dt-linkbtn { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; font-size: 12px; }
-button.dt-linkbtn:hover { background: #2d4c73; }
+button.dt-linkbtn, a.dt-linkbtn { background: #1f3550; border: 1px solid #4f8fd6; color: #e4e8ef; font-size: 12px; border-radius: 5px; padding: 3px 8px; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
+button.dt-linkbtn:hover, a.dt-linkbtn:hover { background: #2d4c73; }
 #warpbox { margin: 6px 0; } #warpbox div:empty { display: none; } #warpbox button:disabled, .teleportbtn:disabled { opacity: .5; cursor: not-allowed; }
 
 #panel-map { display: flex; flex: 1; min-height: 0; flex-direction: column; position: relative; }
@@ -709,7 +709,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .dt-grid tbody tr.le-sel { background: #1c2a3f; }
 .dt-acts { display: flex; gap: 4px; flex-wrap: wrap; }
 .dt-btn { font-size: 11.5px; padding: 2px 7px; border-radius: 4px; }
-.dt-btn.hot { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; }
+a.dt-btn { display: inline-flex; align-items: center; text-decoration: none; background: var(--bg); color: var(--text); border: 1px solid var(--line); cursor: pointer; line-height: 1.3; }
+a.dt-btn:hover { border-color: var(--hot); }
+.dt-btn.hot, a.dt-btn.hot { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; }
+a.dt-btn.hot:hover { background: #2d4c73; }
 .dt-btn.danger { background: #4d191d; border-color: #ff5c66; color: #ffd4d8; font-weight: 600; }
 .dt-btn.danger:hover:not(:disabled) { background: #7a2128; border-color: #ff7b82; color: #fff; }
 .dt-pill { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; border: 1px solid var(--line); white-space: nowrap; }
@@ -1154,18 +1157,21 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
         <span id="q-lbl" class="dt-pill mk"></span>
       </span>
       <span id="qn" class="soft"></span>
+      <span class="m-sep" aria-hidden="true" style="width:1px;height:18px;background:var(--line);margin:0 2px;"></span>
       <button data-pop="pop-checks">Checks ▾</button>
       <button data-pop="pop-show">Show ▾</button>
       <button data-pop="pop-view">View ▾</button>
       <button id="act-btn" title="Browse, filter, sort, and quick-jump to actors on this map">Actors</button>
       <span id="modbox" style="display:none"><button data-pop="pop-mods">Mods ▾</button></span>
-      <button data-pop="pop-audit">Audit ▾</button>
+      <span class="m-sep" aria-hidden="true" style="width:1px;height:18px;background:var(--line);margin:0 2px;"></span>
       <button id="em-btn" style="display:none" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
-      <button id="gs-btn" style="display:none" title="Gold Skulltula pool editor: add custom spots to each area's pool, test them in game and save them to gs_positions.json">GS <span id="gs-badge"></span></button>
+      <button id="gs-btn" style="display:none" aria-label="Gold Skulltulas" title="Gold Skulltula pool editor: add custom spots to each area's pool, test them in game and save them to gs_positions.json">Skulltulas <span id="gs-badge"></span></button>
+      <button id="sv-btn" style="display:none" aria-label="Silver Rupees" title="Silver rupee room editor: capture 5 rupee spots and timer switch via Longshot 4 and save to silver_rupee_rooms.json">Silver Rupees <span id="sv-badge"></span></button>
       <button id="lw-btn" title="Floating logic rules editor for whatever you select on the map">Rules</button>
-      <button id="sv-btn" style="display:none" title="Silver rupee room editor: capture 5 rupee spots and timer switch via Longshot 4 and save to silver_rupee_rooms.json">SR <span id="sv-badge"></span></button>
       <button id="hz-btn" style="display:none" title="Extra Hazards map editor: place, size, orient, test in game, and save hazards to extra_hazards.json">Hazards <span id="hz-badge"></span></button>
       <span id="edmode-wrap" style="display:none"><button id="edmode-btn" title="Toggle live in-game Editor Mode across Enemies, Gates, Gold Skulltulas, and Silver Rupees">Editor Mode</button><select id="edmode-select" aria-label="Editor render mode" title="In-game preview render mode"><option value="bbox">Bounding Box</option><option value="static">Static Model</option><option value="actor">Actual Actor</option></select></span>
+      <span class="m-sep" aria-hidden="true" style="width:1px;height:18px;background:var(--line);margin:0 2px;"></span>
+      <button data-pop="pop-audit">Audit ▾</button>
       <button id="unc-btn" title="Show uncovered item-delivering actors on this map">Uncovered <span id="unc-badge"></span></button>
       <span id="map-ver-cnt" class="dt-pill dim" style="display:none" title="Verified active catalog checks on this map"></span>
       <span id="notebox" style="display:none"><button data-pop="pop-notes" id="notesum">Notes (0)</button></span>
@@ -1701,6 +1707,8 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
   </div>
 </div>
 <script src="api.js"></script>
+<script src="dom.js"></script>
+<script src="table.js"></script>
 <script src="kinds.js"></script>
 <script src="query.js"></script>
 <script src="app.js"></script>
