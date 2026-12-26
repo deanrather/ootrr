@@ -98,7 +98,7 @@ pub const FAMILIES: [Family; 26] = [
     Family { name: "wallmaster", base_of: wallmaster::base_of, sources: || vec![pack::pack_of(wallmaster::BASE), wallmaster::RETURN_FLOW.to_string()], scan: Scan::Seen(wallmaster::placed), write: Write::Placed(wallmaster::write) },
     Family { name: "guay", base_of: guay::base_of, sources: || packs(&[guay::FLOCK_BASE, guay::BOSS_BASE]), scan: Scan::Seen(guay::placed), write: Write::Placed(guay::write) },
     Family { name: "skull_kid", base_of: skull_kid::base_of, sources: || vec![pack::pack_of(skull_kid::BASE), skull_kid::DEATH_PROC.to_string()], scan: Scan::Seen(skull_kid::placed), write: Write::Placed(skull_kid::write) },
-    Family { name: "big_octo", base_of: big_octo::base_of, sources: || packs(&[big_octo::BASE]), scan: Scan::Seen(big_octo::placed), write: Write::Placed(big_octo::write) },
+    Family { name: "big_octo", base_of: big_octo::base_of, sources: || vec![pack::pack_of(big_octo::BASE), big_octo::REACT_TABLE.to_string()], scan: Scan::Seen(big_octo::placed), write: Write::Placed(big_octo::write) },
     Family { name: "flare_dancer", base_of: flare_dancer::base_of, sources: || packs(&[flare_dancer::BASE]), scan: Scan::Seen(flare_dancer::placed), write: Write::Placed(flare_dancer::write) },
     Family { name: "middle_boss_lizalfos", base_of: middle_boss_lizalfos::base_of, sources: || packs(&[middle_boss_lizalfos::BASE]), scan: Scan::Seen(middle_boss_lizalfos::placed), write: Write::Placed(middle_boss_lizalfos::write) },
     Family {
@@ -223,6 +223,7 @@ pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_Keese_Ice", include_str!("../../../../data/behaviors/Enemy_Keese_Ice.json")),
     ("Enemy_LikeLike", include_str!("../../../../data/behaviors/Enemy_LikeLike.json")),
     ("Enemy_Lizalfos", include_str!("../../../../data/behaviors/Enemy_Lizalfos.json")),
+    ("Enemy_MiddleBoss_BigOcto", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_BigOcto.json")),
     ("Enemy_MiddleBoss_DarkLink", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_DarkLink.json")),
     ("Enemy_MiddleBoss_GerudoThief", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_GerudoThief.json")),
     ("Enemy_MiddleBoss_GerudoThief_02", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_GerudoThief_02.json")),
