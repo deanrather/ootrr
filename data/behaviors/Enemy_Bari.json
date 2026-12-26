@@ -30,7 +30,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "ThunderDrop",
-        "chance": 30,
+        "chance": 45,
         "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
         "donor_projectile": "PhantomGanon_Bullet_Thunder",
         "slot": "Thunder",
@@ -55,7 +55,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "VoltWave",
-        "chance": 30,
+        "chance": 40,
         "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
         "donor_projectile": "Ganondorf_Bullet_Thunder_Shockwave",
         "slot": "VoltWave",
@@ -67,32 +67,6 @@
         "damage": 4,
         "recovery": 42,
         "recover_as": "Wait",
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "storm_nova",
-      "card": "overhead_strike",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "StormNova",
-        "chance": 25,
-        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
-        "donor_projectile": "PhantomGanon_Bullet_Thunder",
-        "projectile_name": "PhantomGanon_Bullet_Thunder_Enemy_Bari_Nova",
-        "slot": "SelfThunder",
-        "tell_as": "Wait",
-        "tell_frames": 56,
-        "fire_at": 42,
-        "charge_fx": "CounterAttack",
-        "height": 3.5,
-        "drop_speed": 8.0,
-        "damage": 4,
-        "recovery": 42,
-        "recover_as": "Wait",
-        "spare_enemies": true,
-        "anchor": "self",
         "in_action_root": true
       }
     }
