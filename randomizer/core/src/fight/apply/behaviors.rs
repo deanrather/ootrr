@@ -1,3 +1,4 @@
+mod action_cap;
 mod advanced;
 mod anubis;
 mod arrow_dodge;
@@ -836,6 +837,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     },
     projectile::CARD,
     overhead::CARD,
+    action_cap::CARD,
     flying_aggression::CARD,
     ground_field::CARD,
     selector_row::CARD,
@@ -1034,6 +1036,7 @@ pub(super) fn apply(
         "spin_attack" => spin::apply(base_pack, rf, n, st, at, values),
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
         "overhead_strike" => overhead::apply(base_pack, rf, n, st, at, values),
+        "action_cap" => action_cap::apply(base_pack, rf, n, st, at, values),
         "flying_aggression" => flying_aggression::apply(base_pack, rf, n, st, at, values),
         "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),

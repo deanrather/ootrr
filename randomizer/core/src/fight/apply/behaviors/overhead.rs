@@ -21,6 +21,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "chance", title: "Strike chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(25), tried: Tried::No, choices: &[], note: "1 to 100 chance to strike instead of the trigger action." },
         ParamDef { key: "donor_actor", title: "Shooter donor actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_DungeonBoss_PhantomGanon"), tried: Tried::No, choices: &[], note: "Actor whose shooter setting for the donor projectile is copied onto this enemy." },
         ParamDef { key: "donor_projectile", title: "Donor projectile actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PhantomGanon_Bullet_Thunder"), tried: Tried::No, choices: &[], note: "Projectile actor cloned for this enemy. Anything it spawns on landing keeps its own damage." },
+        ParamDef { key: "projectile_name", title: "Projectile name override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to derive a unique projectile name from the enemy id." },
         ParamDef { key: "slot", title: "Shooter slot name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Thunder"), tried: Tried::No, choices: &[], note: "Name of the new shooter slot. It must differ from every slot the enemy already has." },
         ParamDef { key: "tell_step", title: "Warning action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "ActionRoot command of this enemy played in full as the warning (for example GetAngry). Set this or Warning AS command, not both." },
         ParamDef { key: "tell_as", title: "Warning AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "ASCommand played in place as the warning while the enemy faces the target (for example Walk_Attacker), for an enemy with no action that ends by itself. Set this or Warning action, not both." },
@@ -46,6 +47,7 @@ struct Strike {
     chance: i32,
     donor_actor: String,
     donor_projectile: String,
+    projectile_name: String,
     slot: String,
     tell_step: String,
     tell_as: String,
@@ -74,6 +76,7 @@ fn read(values: &[(String, J)], at: usize) -> Result<Strike, Fail> {
         chance: param_s32(&CARD, values, "chance", at)?,
         donor_actor: param_str(&CARD, values, "donor_actor", at)?,
         donor_projectile: param_str(&CARD, values, "donor_projectile", at)?,
+        projectile_name: param_str(&CARD, values, "projectile_name", at)?,
         slot: param_str(&CARD, values, "slot", at)?,
         tell_step: param_str(&CARD, values, "tell_step", at)?,
         tell_as: param_str(&CARD, values, "tell_as", at)?,
@@ -257,7 +260,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if s.in_action_root {
         dispatch_in_root(a, &s.trigger, &format!("{seed} root"), &[state], s.chance)?;
     }
-    let projectile: String = derived_projectile_name(&s.donor_projectile, &n.enemy, "");
+    let projectile: String = derived_projectile_name(&s.donor_projectile, &n.enemy, &s.projectile_name);
     let convert: Conversion = Conversion { damage: s.damage, spare_enemies: s.spare_enemies, ignore_water: true, ..Conversion::default() };
     clone_projectile(&CARD, rf, st, at, &s.donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert)?;
     free_spawned_from_water(&CARD, rf, st, at, &s.donor_projectile, &projectile)?;
