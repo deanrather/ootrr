@@ -715,6 +715,7 @@ pub fn build_data_held_with(
     crate::dungeon_fixes::stage(&mut rf, &mut late, &work)?;
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
+    crate::enemy_insanity::give::stage(&mut rf, &work, &mut late, &foes)?;
     let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_mode(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &mut late)?;
     let mut difficulty_notes: Vec<String> = difficulty_notes;
     difficulty_notes.extend(crate::difficulty::gold_presence::worked(&mut rf, &pk, p.gold_souls, &mut late)?);
@@ -929,7 +930,12 @@ pub fn build_data_held_with(
         None => Vec::new(),
     };
     let mut debug_missed: Vec<String> = Vec::new();
-    crate::difficulty::dead_hand_darkness::stage(&mut rf, &mut late)?;
+    let dh_dark_targets: usize = if p.difficulty.enhance_enemies.enabled {
+        let dark_maps: BS<String> = crate::difficulty::darkness::map_names(&seed.seed, p.difficulty.extra_darkness)?;
+        crate::difficulty::dead_hand_darkness::stage(&mut rf, &mut late, &dark_maps)?
+    } else {
+        0
+    };
     crate::staging::once("late", late.iter().map(|o| o.path.as_str()))?;
     for o in late {
         pk.write_romfs(&o.path, &o.z)?;
@@ -942,6 +948,9 @@ pub fn build_data_held_with(
                 grown += crate::staging::grow_out(&mut rf, t, &o)?;
             }
         }
+    }
+    if dh_dark_targets > 0 {
+        crate::difficulty::darkness::register_env_palettes(&mut rf, &pk, &mut rst)?;
     }
     if p.difficulty.backup {
         if rst.is_none() {
@@ -1100,6 +1109,7 @@ pub fn build_data_held_with(
         &mut manifest_projectiles,
         &mut manifest_flags,
     )?;
+    extra += crate::fight::standalone::sync_in_place_parents(&mut rf, &pk, &mut rst, &manifest_actors)?;
     if !manifest_flags.is_empty() {
         extra += crate::fight::standalone::write_gamedata_flags(&mut rf, &pk, &mut rst, &manifest_flags)?;
     }
@@ -1173,7 +1183,6 @@ pub fn build_data_held_with(
         crate::child_wallet::look::stage(&mut rf, &work, &mut key_outs)?;
     }
     crate::pot_slice::twin::stage(&mut rf, &work, &mut key_outs, &twins)?;
-    crate::enemy_insanity::give::stage(&mut rf, &work, &mut key_outs, &foes)?;
     if crate::slice::tcg_keys::ringed() {
         crate::key_colors::tcg_ring::files(&mut rf, &mut key_outs)?;
         crate::key_colors::tcg_ring::plain(&mut rf, &work, &mut key_outs)?;

@@ -8,7 +8,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
 /// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
 /// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 21] = [
+pub const RETIRED: [(u16, &str); 22] = [
     (crate::difficulty::GOHMA_LASER_NUM, crate::difficulty::GOHMA_LASER),
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
@@ -17,6 +17,7 @@ pub const RETIRED: [(u16, &str); 21] = [
     (crate::difficulty::SIZES_HEALTH_NUM, crate::difficulty::SIZES_HEALTH),
     (crate::difficulty::FIREBALLS_NUM, crate::difficulty::FIREBALLS),
     (crate::difficulty::VOLVAGIA_NUM, crate::difficulty::VOLVAGIA),
+    crate::difficulty::enhance_enemies::OLD_FEINTS,
     crate::open_world::trade_shuffle::OLD,
     crate::slice::skulls::OLD,
     (crate::qol::owl::NUM, crate::qol::owl::SETTING),
@@ -1124,8 +1125,9 @@ mod tests {
         let sc: Schema = build();
         assert!(sc.settings.iter().all(|s| !matches!(s.id.as_str(), "enemy_feints" | "gohma_laser_poc")));
         assert_eq!(retired_num(790), Some("gohma_laser_poc"));
+        assert_eq!(retired_num(166), Some("enemy_feints"));
         let s: &Setting = sc.settings.iter().find(|s| s.id == d::enhance_enemies::SETTING).unwrap();
-        assert_eq!(s.num, 166);
+        assert_eq!(s.num, 776);
         assert_eq!(s.label, "Enhanced Enemies");
         assert_eq!(s.tip, d::enhance_enemies::TIP);
         assert_eq!(s.default, Value::Bool(false));

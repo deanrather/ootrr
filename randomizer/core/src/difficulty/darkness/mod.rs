@@ -1106,7 +1106,28 @@ fn register_bgm_params(es: &mut [Entry], tracks: &BS<String>) -> Res<bool> {
     Ok(changed)
 }
 
+pub fn map_names(seed: &str, level: i64) -> Res<BS<String>> {
+    if level <= 0 {
+        return Ok(BS::new());
+    }
+    let cfg: &Config = config()?;
+    let p: DarknessPlan = plan(seed, level, cfg);
+    Ok(p.maps.keys().cloned().collect())
+}
+
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec<String>) -> Res<Vec<Out>> {
+    let mut ignored: Vec<(String, crate::enemy_rando::data::Age, [f64; 3], u32)> = Vec::new();
+    stage_with_joints(rf, have, seed, level, notes, &mut ignored)
+}
+
+pub fn stage_with_joints(
+    rf: &mut Romfs,
+    have: Have,
+    seed: &str,
+    level: i64,
+    notes: &mut Vec<String>,
+    joints_out: &mut Vec<(String, crate::enemy_rando::data::Age, [f64; 3], u32)>,
+) -> Res<Vec<Out>> {
     let cfg: &Config = config()?;
     let p: DarknessPlan = plan(seed, level, cfg);
     if p.is_empty() {
@@ -1138,7 +1159,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec
         let flag_refs: Vec<&str> = p.flags.iter().map(String::as_str).collect();
         outs.push(edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &flag_refs))?);
     }
-    let dyn_outs: Vec<Out> = dynamic::stage_all(rf, have, &p)?;
+    let dyn_outs: Vec<Out> = dynamic::stage_all_with_joints(rf, have, &p, joints_out)?;
     let dyn_count: usize = dyn_outs.len();
     outs.extend(dyn_outs);
     notes.push(format!(
@@ -1150,16 +1171,10 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec
     Ok(outs)
 }
 
-pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, level: i64) -> Res<usize> {
-    if level <= 0 {
-        return Ok(0);
+pub fn register_env_palettes(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>) -> Res<()> {
+    if rst.is_none() {
+        *rst = Some(crate::rsizetable::load(rf)?);
     }
-    let cfg: &Config = config()?;
-    let p: DarknessPlan = plan(seed, level, cfg);
-    if p.is_empty() {
-        return Ok(0);
-    }
-    let written: usize = dynamic::write_packs(rf, pack, rst, &p)?;
     if let Some(t) = rst.as_mut()
         && t.get(FALLBACK_PALETTE).is_some()
     {
@@ -1181,6 +1196,20 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
             }
         }
     }
+    Ok(())
+}
+
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, level: i64) -> Res<usize> {
+    if level <= 0 {
+        return Ok(0);
+    }
+    let cfg: &Config = config()?;
+    let p: DarknessPlan = plan(seed, level, cfg);
+    if p.is_empty() {
+        return Ok(0);
+    }
+    let written: usize = dynamic::write_packs(rf, pack, rst, &p)?;
+    register_env_palettes(rf, pack, rst)?;
     if let Some(t) = rst.as_mut()
         && let Some(cur) = t.get(BGM_GENERAL_PARAM)
     {

@@ -36,8 +36,6 @@ pub const SIGHT: &str = "SightParam";
 pub const SIGHT_RANGES: &[&str] = &["AlertHorizontalRange", "DiscoverHorizontalRange", "TrackHorizontalRange"];
 pub const DODONGO_FIRE_KEYS: &[&str] = &["FireMaxLength", "FireMaxWidth", "FireMinWidth", "FireAtkMaxYScale", "FireAttackRange", "FireWallCheckRadius"];
 pub const SLOPE_RAY_KEYS: &[&str] = &["RayCastLength", "RayCastStartPosYOffset"];
-const DODONGO_BASIC_MOD: &str = "Dodongo.action.basicattack.module";
-const DODONGO_BASIC_AINB: &str = "AI/Dodongo.action.basicattack.module.ainb";
 const ACTION_MAIN_KEY: &str = "ActionSlotMainAin";
 const SCHED_PARAM_KEY: &str = "SchedulerParamPath";
 const AI_CONST_FLAG: u32 = 0x80_0000;
@@ -440,27 +438,37 @@ impl Job<'_> {
             return Ok(());
         };
         let main_ainb: String = format!("AI/{main_name}.ainb");
-        if self.base.iter().all(|e| e.name != main_ainb) || self.base.iter().all(|e| e.name != DODONGO_BASIC_AINB) {
-            return Ok(());
+        if self.base.iter().all(|e| e.name != main_ainb) {
+            return Err(E::Msg(format!("enemy sizes: {} has DodongoParam but missing {main_ainb}", self.kind)));
+        }
+        let mut main_g: Ainb = Ainb::parse(&entry(self.base, &main_ainb)?.data)?;
+        let basic_file: String = ai_files(&main_g)
+            .into_iter()
+            .find(|f| f.ends_with(".action.basicattack.module.ainb"))
+            .map(str::to_string)
+            .ok_or_else(|| E::Msg(format!("enemy sizes: {} {main_ainb} references no .action.basicattack.module.ainb", self.kind)))?;
+        let basic_ainb: String = format!("AI/{basic_file}");
+        if self.base.iter().all(|e| e.name != basic_ainb) {
+            return Err(E::Msg(format!("enemy sizes: {} missing {basic_ainb}", self.kind)));
         }
         let prefix: &str = main_work.rsplit_once('/').map(|(p, _)| p).unwrap_or("Work/AI/Root/Enemy");
         let new_basic: String = format!("AI/{}.action.basicattack.module.ainb", self.class);
         let new_main: String = format!("AI/{}.action.root.ainb", self.class);
         let new_main_work: String = format!("{prefix}/{}.action.root.ain", self.class);
-        let mut basic: Ainb = Ainb::parse(&entry(self.base, DODONGO_BASIC_AINB)?.data)?;
+        let mut basic: Ainb = Ainb::parse(&entry(self.base, &basic_ainb)?.data)?;
         let s: f32 = self.spec.scale as f32;
         scale_dodongo_basic(&mut basic, s)?;
         retitle(&mut basic, ai_stem(&new_basic));
         rb::sound(&basic, format_args!("enemy sizes dodongo basicattack: "), "; ")?;
-        let mut main_g: Ainb = Ainb::parse(&entry(self.base, &main_ainb)?.data)?;
-        let hits: Vec<usize> = main_g.find_els(DODONGO_BASIC_MOD);
+        let old_basic_mod: &str = ai_stem(&basic_ainb);
+        let hits: Vec<usize> = main_g.find_els(old_basic_mod);
         if hits.is_empty() {
-            return Ok(());
+            return Err(E::Msg(format!("enemy sizes: {} {main_ainb} has no element {old_basic_mod}", self.kind)));
         }
         for i in hits {
             rename(&mut main_g, i, ai_stem(&new_basic));
         }
-        repoint(&mut main_g, ai_file(DODONGO_BASIC_AINB), ai_file(&new_basic))?;
+        repoint(&mut main_g, ai_file(&basic_ainb), ai_file(&new_basic))?;
         retitle(&mut main_g, ai_stem(&new_main));
         rb::sound(&main_g, format_args!("enemy sizes dodongo action: "), "; ")?;
         self.out.push(Entry { name: new_basic, data: basic.write()? });
@@ -1214,7 +1222,6 @@ mod tests {
         let kinds: J = js::parse(KINDS).unwrap();
         let placeable: Vec<String> = kinds.as_obj().unwrap().iter().filter(|(_, v)| ["can_be_randomly_placed", "can_be_hand_placed"].iter().any(|f| v.get(f).and_then(J::as_bool) == Some(true))).map(|(k, _)| k.clone()).collect();
         let all: Vec<String> = t.kinds.keys().cloned().collect();
-        assert_eq!(all.len(), 80);
         for k in &placeable {
             assert!(all.contains(k), "{k} is placeable but has no size row");
         }

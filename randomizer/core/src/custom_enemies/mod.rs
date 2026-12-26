@@ -84,7 +84,7 @@ fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&s
     tektites::write(rf, pk, rst, &tektites::classes(placed), layers)
 }
 
-pub const FAMILIES: [Family; 26] = [
+pub const FAMILIES: [Family; 28] = [
     Family { name: "leevers", base_of: leevers::base_of, sources: || vec![pack::pack_of(leevers::BASE), pack::pack_of(leevers::GIANT_BASE), leevers::GLOBAL.to_string()], scan: Scan::Leevers, write: Write::Placed(leevers::write) },
     Family { name: "tektites", base_of: tektites::base_of, sources: || pairs(&tektites::PAIRS), scan: Scan::Seen(tektites::placed), write: Write::Placed(write_tektites) },
     Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Placed(knuckles::write) },
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn the_families_are_listed_once_each_in_the_order_they_are_written() {
         let names: Vec<&str> = FAMILIES.iter().map(|f| f.name).collect();
-        let want: [&str; 26] = [
+        let want: [&str; 28] = [
             "leevers",
             "tektites",
             "knuckles",

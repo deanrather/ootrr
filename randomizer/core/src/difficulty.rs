@@ -830,9 +830,10 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.timers != NORMAL {
         step(rf, &mut outs, have, |rf, have| timers::stage(rf, have, o.timers))?;
     }
+    let mut dark_joints: Vec<(String, enemy_data::Age, [f64; 3], u32)> = Vec::new();
     if o.extra_darkness > 0 {
         let mut dn: Vec<String> = Vec::new();
-        step(rf, &mut outs, have, |rf, have| darkness::stage(rf, have, seed, o.extra_darkness, &mut dn))?;
+        step(rf, &mut outs, have, |rf, have| darkness::stage_with_joints(rf, have, seed, o.extra_darkness, &mut dn, &mut dark_joints))?;
         notes.extend(dn);
     }
     if o.spawn_combo {
@@ -877,7 +878,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     let mut puts: Vec<enemy_write::Put> = Vec::new();
     if o.extra > 0 || (!gl.is_empty() && (o.mix.on() || !plando.is_empty())) {
         let base: Vec<enemy_plan::Pick> = picked.iter().chain(gate.iter()).cloned().collect();
-        let ex: enemy_plan::Extras = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base)?;
+        let ex: enemy_plan::Extras = enemy_plan::extras_with_joints(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base, &dark_joints)?;
         notes.extend(ex.note());
         notes.extend(ex.warn);
         adds = ex.adds;

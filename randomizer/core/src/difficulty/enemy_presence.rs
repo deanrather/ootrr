@@ -902,8 +902,15 @@ mod tests {
             let y: By = By::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
             let m: &mut Map<u64, String> = souls.entry(x.path.clone()).or_default();
             let acts_y: Vec<Nd> = actors(&y);
-            let fingers: BS<u64> = acts_y.iter().filter(|a| crate::difficulty::extras::gyaml(a) == FINGERS).filter_map(hof).collect();
-            for a in acts_y.iter().filter(|a| crate::difficulty::extras::gyaml(a) == HAND) {
+            let fingers: BS<u64> = acts_y
+                .iter()
+                .filter(|a| matches!(crate::difficulty::extras::gyaml(a), FINGERS | crate::custom_enemies::dead_hand::MOB_HAND_CLASS))
+                .filter_map(hof)
+                .collect();
+            for a in acts_y
+                .iter()
+                .filter(|a| matches!(crate::difficulty::extras::gyaml(a), HAND | crate::custom_enemies::dead_hand::MOB_CLASS))
+            {
                 let Some(f) = hof(a).and_then(|h| m.get(&h)).cloned() else {
                     continue;
                 };

@@ -2,7 +2,17 @@
   "format": 2,
   "enemy": "Enemy_ReDead",
   "base": "Enemy_ReDead",
-  "changes": [],
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": false,
+        "protect_self": true
+      }
+    }
+  ],
   "enhanced": [
     {
       "op": "behavior",

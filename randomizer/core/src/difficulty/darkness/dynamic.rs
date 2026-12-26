@@ -763,7 +763,27 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
     Ok(())
 }
 
+fn map_stem_and_age(map: &str) -> (String, Age) {
+    if let Some(s) = map.strip_suffix("_Child") {
+        (s.to_string(), Age::Child)
+    } else if let Some(s) = map.strip_suffix("_Adult") {
+        (s.to_string(), Age::Adult)
+    } else {
+        (map.to_string(), Age::Both)
+    }
+}
+
 pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out>> {
+    let mut ignored: Vec<(String, Age, [f64; 3], u32)> = Vec::new();
+    stage_all_with_joints(rf, have, plan, &mut ignored)
+}
+
+pub fn stage_all_with_joints(
+    rf: &mut Romfs,
+    have: Have,
+    plan: &DarknessPlan,
+    joints_out: &mut Vec<(String, Age, [f64; 3], u32)>,
+) -> Res<Vec<Out>> {
     let base_graph: Vec<u8> = read_src(rf, have, GRAPH)?;
     let ed: &Data = ed::data()?;
     let mut outs: Vec<Out> = Vec::new();
@@ -794,8 +814,15 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
             let budget_left: u32 = MAX_MAP_JOINTS.saturating_sub(existing_joints + mob_joints + 1);
             let max_by_budget: usize = (budget_left / HAND_JOINTS) as usize;
             let want_hands: usize = (mp.hands.max_active as usize).min(max_by_budget);
+            let (stem, age): (String, Age) = map_stem_and_age(map);
             let (mob_spots, hand_spots): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, map, mp.storm, mob_n, want_hands)?;
             for (i, spot) in mob_spots.iter().enumerate() {
+                joints_out.push((
+                    stem.clone(),
+                    age,
+                    [f64::from(spot.pos[0]), f64::from(spot.pos[1]), f64::from(spot.pos[2])],
+                    MOB_JOINTS + 4 * HAND_JOINTS,
+                ));
                 let (body, hands): (Node, Vec<Node>) =
                     mob_nodes(spot, &raws, &mut taken_h, &format!("{SEED} {map} mob {i}"));
                 let bh: u64 = hash_of(&body).ok_or(E::Format("extra darkness: mob missing hash"))?;
@@ -825,6 +852,12 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
                 mob_ids.push((bid, hids));
             }
             for (i, spot) in hand_spots.iter().enumerate() {
+                joints_out.push((
+                    stem.clone(),
+                    age,
+                    [f64::from(spot.pos[0]), f64::from(spot.pos[1]), f64::from(spot.pos[2])],
+                    HAND_JOINTS,
+                ));
                 let h: Node = roam_hand_node(spot, &raws, &mut taken_h, &format!("{SEED} {map} roam {i}"));
                 let hh: u64 = hash_of(&h).ok_or(E::Format("extra darkness: roam hand missing hash"))?;
                 let hid: String = id_for(HAND_CLASS, &format!("{SEED} {map} roam {i} id"), &taken_id);

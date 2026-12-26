@@ -252,6 +252,9 @@ pub fn build(a: &[String]) -> Res<()> {
     }
     let layout: Layout = flair_layout(layout_file, cos.flair)?;
     let (seed, race): (SeedFile, Option<ootrr_core::race::RaceFile>) = ootrr_core::race::open(&fs::read_to_string(arg(&rest, 0, "missing seed file")?)?)?;
+    if race.is_some() && behaviors.extra_dir.is_some() {
+        return Err(Error::Msg("--extra-behaviors cannot be used with a race seed file".into()));
+    }
     check_cosmetics(&seed, &cos)?;
     // A race seed always shows its hash, which is drawn with the Randomizer line.
     let hash: Option<Vec<usize>> = race.as_ref().map(|_| ootrr_core::race::icons(&seed));

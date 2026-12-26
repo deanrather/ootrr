@@ -21,7 +21,7 @@ use crate::song_models::NAMES;
 
 pub type Read<'a> = &'a mut dyn FnMut(&str) -> Res<Option<Vec<u8>>>;
 
-pub const PLAIN: [&str; 19] = [
+pub const PLAIN: [&str; 20] = [
     "Enemy_C_Anubis",
     "Enemy_C_BigOcto",
     "Enemy_C_BubbleGreenBig",
@@ -59,11 +59,15 @@ pub const LOOK: [&str; 14] = [
     "Enemy_C_TektiteRed",
     "Enemy_C_Wallmaster",
 ];
-pub const NOT: [(&str, &str); 10] = [
+pub const NOT: [(&str, &str); 14] = [
     ("Enemy_C_BeamosLongRange", "part of its grey is set in its materials, so the picture on the page would be wrong"),
     ("Enemy_C_BombchuGibdo", "it wears a retargeted NPC model"),
     ("Enemy_C_BongoHand", "a custom build step makes its stealth and effects"),
     ("Enemy_C_DarkLink", "it wears the skins of Link"),
+    ("Enemy_C_DeadHandHand", "it shares its skin with the Dead Hand body"),
+    ("Enemy_C_DeadHandMob", "a custom build step sets up its body and hands"),
+    ("Enemy_C_DeadHandMobHand", "it shares its skin with the Dead Hand Mob body"),
+    ("Enemy_C_DeadHandSolo", "a custom build step sets up its solo encounter"),
     ("Enemy_C_Gerudo", "it wears the skins of the Gerudo"),
     ("Enemy_C_KamikazeKeese", "a custom build step adds its bomb and effects"),
     ("Enemy_C_LikeLikeStorage", "a build step of its own paints its model"),
@@ -406,7 +410,7 @@ pub(crate) fn sources() -> Vec<String> {
     reads(&file::load().unwrap_or_default())
 }
 
-const READS: [(&str, &[&str]); 33] = [
+const READS: [(&str, &[&str]); 34] = [
     ("Enemy_C_Anubis", &["Model/Enemy_Anubis.Enemy_Anubis.bfres.zs", "Model/Enemy_Anubis_Animation.anim.bfres.zs"]),
     ("Enemy_C_BigOcto", &["Model/Enemy_MiddleBoss_BigOcto.Enemy_MiddleBoss_BigOcto.bfres.zs", "Model/Enemy_MiddleBoss_BigOcto_Animation.anim.bfres.zs"]),
     ("Enemy_C_BubbleBlue", &["Model/Enemy_Bubble.Enemy_Bubble.bfres.zs", "Model/Enemy_Bubble_Animation.anim.bfres.zs", "Model/Enemy_Bubble.anim.bfres.zs"]),

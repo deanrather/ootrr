@@ -648,6 +648,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0,
     },
     BehaviorCardDef {
+        id: "land_battle_stance",
+        name: "Land Battle Stance",
+        summary: "Promote LandBattle ActionSeqContainer selector steps, enable guard-run against aiming players, and set AttackPermissionLimit.",
+        params: combat::LAND_BATTLE_STANCE_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
         id: "custom_ground_drop",
         name: "Custom Ground Drop",
         summary: "Replace an enemy's DropParam with a private single-item drop table and sub-table.",
@@ -1147,6 +1154,7 @@ pub(super) fn apply(
         "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
         "skullwalltula_floor_mode" => combat::apply_skullwalltula_floor_mode(def, base_pack, rf, n, st, at, values),
         "tailpasaran_land_mode" => apply_tailpasaran_land_mode(def, base_pack, n, st, at, values),
+        "land_battle_stance" => combat::apply_land_battle_stance(def, base_pack, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -3954,7 +3962,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 81);
+        assert_eq!(all.len(), 82);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         assert_eq!(find("tailpasaran_land_mode").unwrap().params.len(), 5);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
@@ -4980,5 +4988,88 @@ mod tests {
         ];
         assert_eq!(heap_extra(&changes), 0x38000);
         assert_eq!(heap_extra(&[]), 0);
+    }
+
+    #[test]
+    fn feat_every_catalog_behavior_card_mutates_pack_and_passes_audit() {
+        let Some(mut rf) = game() else { return };
+        let dir: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
+        let mut paths: Vec<PB> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok().map(|d| d.path()))
+            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("json"))
+            .collect();
+        paths.sort();
+        let mut samples: std::collections::BTreeMap<String, (String, String, Vec<Change>, Change)> = std::collections::BTreeMap::new();
+        for p in &paths {
+            let text: String = std::fs::read_to_string(p).unwrap();
+            let raw: Recipe = crate::fight::recipe::parse(&text).unwrap();
+            let rec: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&raw).unwrap();
+            for (idx, ch) in rec.changes.iter().enumerate() {
+                if let Change::Behavior { card, values, .. } = ch {
+                    let disabled: bool = values.iter().any(|(k, v)| k == "enabled" && *v == J::Bool(false));
+                    let entry = || (rec.enemy.clone(), rec.base.clone(), rec.changes[..idx].to_vec(), ch.clone());
+                    if disabled {
+                        samples.entry(card.clone()).or_insert_with(entry);
+                    } else if !samples.contains_key(card.as_str()) {
+                        samples.insert(card.clone(), entry());
+                    } else if let Some((_, _, _, Change::Behavior { values: prev, .. })) = samples.get(card.as_str()) {
+                        if prev.iter().any(|(k, v)| k == "enabled" && *v == J::Bool(false)) {
+                            samples.insert(card.clone(), entry());
+                        }
+                    }
+                }
+            }
+        }
+        for fallback in ["shooter_move", "gamedata_int_gte"] {
+            samples.entry(fallback.to_string()).or_insert_with(|| {
+                (
+                    "Enemy_C_CardAudit".to_string(),
+                    "Enemy_IronKnuckle_White".to_string(),
+                    Vec::new(),
+                    Change::Behavior { id: fallback.to_string(), card: fallback.to_string(), values: Vec::new() },
+                )
+            });
+        }
+        let all: &[BehaviorCardDef] = catalog();
+        let missing: Vec<&str> = all.iter().filter(|d| !samples.contains_key(d.id)).map(|d| d.id).collect();
+        assert!(missing.is_empty(), "catalog cards missing test samples: {:?}", missing);
+        let mut packs: std::collections::BTreeMap<String, Vec<Entry>> = std::collections::BTreeMap::new();
+        for def in all {
+            let (enemy, base, prefix, ch): &(String, String, Vec<Change>, Change) = samples.get(def.id).unwrap();
+            let es: &Vec<Entry> = packs.entry(base.clone()).or_insert_with(|| pack_of(&mut rf, base));
+            let base_ap: Option<Applied> = if prefix.is_empty() {
+                None
+            } else {
+                let r0: Recipe = recipe_v2(enemy, base, prefix.clone());
+                Some(apply_recipe(es, &r0, &mut rf).unwrap_or_else(|e| panic!("prefix for {} on {} ({}) failed: {:?}", def.id, enemy, base, e)))
+            };
+            let before_entries: &[Entry] = base_ap.as_ref().map(|a| a.entries.as_slice()).unwrap_or(es.as_slice());
+            let before: std::collections::BTreeMap<&str, &[u8]> = before_entries.iter().map(|e| (e.name.as_str(), e.data.as_slice())).collect();
+            let before_extra: usize = base_ap.as_ref().map(|a| a.extra_packs.len()).unwrap_or(0);
+            let before_own: usize = base_ap.as_ref().map(|a| a.own.len()).unwrap_or(0);
+            let mut full: Vec<Change> = prefix.clone();
+            full.push(ch.clone());
+            let r: Recipe = recipe_v2(enemy, base, full);
+            let ap: Applied = apply_recipe(es, &r, &mut rf).unwrap_or_else(|e| panic!("card {} on {} ({}) failed: {:?}", def.id, enemy, base, e));
+            assert!(ap.notes.is_empty(), "card {} produced notes: {:?}", def.id, ap.notes);
+            let mut mutated: usize = 0;
+            for entry in &ap.entries {
+                let changed: bool = before.get(entry.name.as_str()).map(|b| *b != entry.data.as_slice()).unwrap_or(true);
+                if !changed {
+                    continue;
+                }
+                mutated += 1;
+                if entry.name.ends_with(".ainb") {
+                    let parsed: Ainb = Ainb::parse(&entry.data).unwrap_or_else(|e| panic!("card {} invalid ainb {}: {:?}", def.id, entry.name, e));
+                    let errs: Vec<String> = audit(&parsed);
+                    assert!(errs.is_empty(), "card {} ainb audit failed on {}: {:?}", def.id, entry.name, errs);
+                } else if entry.name.ends_with(".bgyml") {
+                    By::parse(&entry.data).unwrap_or_else(|e| panic!("card {} invalid bgyml {}: {:?}", def.id, entry.name, e));
+                }
+            }
+            let has_effect: bool = mutated > 0 || ap.extra_packs.len() > before_extra || ap.own.len() > before_own;
+            assert!(has_effect, "card {} on {} ({}) produced no pack mutation", def.id, enemy, base);
+        }
     }
 }

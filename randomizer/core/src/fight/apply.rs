@@ -1429,28 +1429,6 @@ pub fn sync_effect_user(info: &mut By, ep: &ExtraPack) -> Res<bool> {
     Ok(true)
 }
 
-pub fn sync_effect_user(info: &mut By, ep: &ExtraPack) -> Res<bool> {
-    let actor: By = match ep.entries.iter().find(|e| e.name == pk::actor_file(&ep.actor)) {
-        Some(e) => By::parse(&e.data)?,
-        None => return Ok(false),
-    };
-    let Some(path) = actor.root.get("Components").and_then(|c| c.get("ELinkRef")).and_then(Nd::as_str).and_then(resolve_ref) else {
-        return Ok(false);
-    };
-    let link: By = By::parse(&find(&ep.entries, &path).map_err(|e| E::Msg(e.to_string()))?.data)?;
-    let user: &str = link.root.get("UserName").and_then(Nd::as_str).ok_or(E::Format("A cloned projectile's effect file names no user"))?;
-    let row: &mut Nd = info
-        .root
-        .as_arr_mut()
-        .and_then(|v| v.iter_mut().find(|x| crate::pickup_pack::rows::id(x) == Some(ep.actor.as_str())))
-        .ok_or_else(|| E::Msg(format!("{} has no actor row", ep.actor)))?;
-    if row.get(crate::soul_model::ELINK_ROW).and_then(Nd::as_str) == Some(user) {
-        return Ok(false);
-    }
-    row.set(crate::soul_model::ELINK_ROW, Nd::Str(user.to_string()));
-    Ok(true)
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn stage_extra_packs(
     rf: &mut Romfs,
@@ -1552,6 +1530,21 @@ pub fn stage_many_with_cards(
         let bz: Vec<u8> = pk::read_z(rf, src_have, &pk::pack_of(&r.base))?;
         let raw: Vec<u8> = rf.zs.decompress(&bz)?;
         let es: Vec<Entry> = sarc::parse(&raw)?;
+        let clone_ff: Option<Recipe> = if !in_place
+            && r.format >= crate::fight::recipe::FORMAT_V2
+            && !r.enemy.starts_with("Enemy_DungeonBoss_")
+            && !r.base.starts_with("Enemy_DungeonBoss_")
+            && !crate::fight::standalone::has_friendly_fire_op(&r.changes)
+            && !crate::fight::standalone::base_opted_out_friendly_fire(r)
+            && behaviors::can_apply_friendly_fire(&es, &r.base)
+        {
+            let mut copy: Recipe = (*r).clone();
+            copy.changes.push(crate::fight::standalone::friendly_fire_op());
+            Some(copy)
+        } else {
+            None
+        };
+        let r: &Recipe = clone_ff.as_ref().unwrap_or(r);
         let ap: Applied = apply_with_cards(&es, r, rf, src_have, custom_cards)?;
         if in_place {
             pk::stage_in_place_with_peers_heap(rf, have, rst, &mut m, &mut t, &r.enemy, &ap.peers, ap.heap_extra, |_, _| Ok(ap.entries.clone()))?;

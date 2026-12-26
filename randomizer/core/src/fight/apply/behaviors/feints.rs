@@ -1963,10 +1963,10 @@ mod tests {
         let parsed: Recipe = crate::fight::recipe::parse(LIKE_LIKE).unwrap();
         crate::fight::recipe::check(&parsed).unwrap();
         let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&parsed).unwrap();
-        assert!(off.changes.is_empty());
+        assert_eq!(off.changes.len(), 7);
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
         crate::fight::recipe::check(&r).unwrap();
-        assert_eq!(r.changes.len(), 4);
+        assert_eq!(r.changes.len(), 11);
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_LikeLike")).unwrap()).unwrap();
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();

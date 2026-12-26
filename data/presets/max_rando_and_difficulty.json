@@ -77,7 +77,6 @@
     "random_fuses": true,
     "harder_talon_cuccos": true,
     "extra_hazards": 50,
-    "enemy_enhancements": true,
     "adult_trade_shuffle": true,
     "triforce_hunt_ganon": true,
     "bridge_triforce": 1,
@@ -120,6 +119,8 @@
     "sunlight_arrows": true,
     "random_enemy_sizes": true,
     "minibosses_anywhere": true,
-    "shuffle_gold_skulltula_souls": "one"
+    "shuffle_gold_skulltula_souls": "one",
+    "extra_darkness": 9,
+    "enemy_enhancements": true
   }
 }

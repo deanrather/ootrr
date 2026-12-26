@@ -1,12 +1,15 @@
 use std::collections::{BTreeSet as Set, HashMap as Map};
 
 use crate::ainb::{audit, Ainb};
+use crate::byml::{Byml as By, Node as Nd};
 use crate::difficulty::enemy_bound::Row;
+use crate::difficulty::extras::EXT;
 use crate::enemy_rando::data as ed;
 use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::error::{Error as E, Res};
 use crate::gates as gs;
 use crate::gerudo_card::{bool_node, multi_node};
+use crate::placement::hash_of as hof;
 use crate::qol::Have;
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -126,6 +129,39 @@ pub fn wire(a: &mut Ainb, e: &Entry, souls: &[String]) -> Res<usize> {
     Ok(touched)
 }
 
+pub fn current_logic(rf: &mut Romfs, have: Have, map: &str, module: &str) -> Res<String> {
+    let default: String = format!("Logic/{module}.logic.module.ainb");
+    let dir: String = format!("Banc/{map}");
+    let suffix: String = format!("_Static{EXT}");
+    let want: String = format!("/{module}.logic.module.ain");
+    let files: Vec<String> = rf.list(&dir)?;
+    for bp in files.into_iter().filter(|f| f.ends_with(&suffix)) {
+        let Some(staged_z) = have(&bp) else {
+            continue;
+        };
+        let van_raw: Vec<u8> = rf.read_zs(&bp)?;
+        let van: By = By::parse(&van_raw)?;
+        let van_groups: &[Nd] = van.root.get("AiGroups").and_then(|v| v.as_arr()).unwrap_or(&[]);
+        let Some(ag_hash) = van_groups.iter().find_map(|ag| {
+            let logic: &str = ag.get("Logic").and_then(|v| v.as_str())?;
+            logic.ends_with(&want).then(|| hof(ag)).flatten()
+        }) else {
+            continue;
+        };
+        let st_raw: Vec<u8> = rf.zs.decompress(&staged_z)?;
+        let st: By = By::parse(&st_raw)?;
+        let st_groups: &[Nd] = st.root.get("AiGroups").and_then(|v| v.as_arr()).unwrap_or(&[]);
+        if let Some(stem) = st_groups.iter().find_map(|ag| {
+            (hof(ag) == Some(ag_hash))
+                .then(|| ag.get("Logic").and_then(|v| v.as_str()).and_then(|l| l.rsplit('/').next()))
+                .flatten()
+        }) {
+            return Ok(format!("Logic/{stem}b"));
+        }
+    }
+    Ok(default)
+}
+
 pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row]) -> Res<(Vec<Out>, usize)> {
     let mut outs: Vec<Out> = Vec::new();
     let mut doors: usize = 0;
@@ -134,7 +170,11 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row]) -> Res<(Vec
         if souls.is_empty() {
             continue;
         }
-        let path: String = format!("Logic/{}.logic.module.ainb", e.module);
+        let orig: String = format!("Logic/{}.logic.module.ainb", e.module);
+        let path: String = match d.gates.get(e.gate) {
+            Some(g) => current_logic(rf, have, &g.map, e.module)?,
+            None => orig.clone(),
+        };
         let raw: Vec<u8> = match have(&path) {
             Some(b) => b,
             None => rf.read(&path)?,
@@ -145,7 +185,8 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row]) -> Res<(Vec
             continue;
         }
         let out: Vec<u8> = a.write()?;
-        outs.push(Out { path, old: raw.len(), new: out.len(), z: out });
+        let old: usize = if path == orig { raw.len() } else { 0 };
+        outs.push(Out { path, old, new: out.len(), z: out });
         doors += 1;
     }
     Ok((outs, doors))
@@ -197,5 +238,40 @@ mod tests {
             let s: String = String::from_utf8_lossy(&o.z).into_owned();
             assert!(s.contains(FP), "{} lacks soul flag", o.path);
         }
+    }
+
+    #[test]
+    fn dead_hand_guard_repointed_shutter_graph_receives_soul_lock() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: &ed::Data = ed::data().unwrap();
+        let gate_id: &str = "ForestTemple/ForestTemple_Level_Room_06_Prefab_6b8c";
+        let g: &ed::Gate = d.gates.get(gate_id).unwrap();
+        let guard_id: &str = &g.watches[0].placement;
+        let pl: &ed::Placement = d.placement(guard_id).unwrap();
+        let pick: crate::enemy_rando::plan::Pick = crate::enemy_rando::plan::Pick {
+            id: pl.id.clone(),
+            hash: pl.hash.unwrap(),
+            map: pl.map.clone(),
+            from: pl.kind.clone(),
+            to: crate::custom_enemies::dead_hand::MOB_CLASS.to_string(),
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let written: crate::enemy_rando::write::Written = crate::enemy_rando::write::write(&mut rf, &none, &[pick.clone()]).unwrap();
+        let cloned: &Out = written.outs.iter().find(|o| o.path.starts_with("Logic/Ootrr_DeadHand_")).unwrap();
+        let cloned_path: String = cloned.path.clone();
+        let rows: Vec<Row> = enemy_bound::bound(d, true, &[pick], &[]);
+        let have = |p: &str| -> Option<Vec<u8>> { written.outs.iter().rev().find(|o| o.path == p).map(|o| o.z.clone()) };
+        let (outs, _): (Vec<Out>, usize) = stage(&mut rf, &have, d, &rows).unwrap();
+        let hit: &Out = outs.iter().find(|o| o.path == cloned_path).expect("expected soul lock on repointed Dead Hand graph");
+        assert!(outs.iter().all(|o| o.path != "Logic/ForestTemple_Level_Room_06_Prefab_6b8c.logic.module.ainb"));
+        let a: Ainb = Ainb::parse(&hit.z).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        let txt: String = String::from_utf8_lossy(&hit.z).into_owned();
+        let soul_name: &str = d.kind(crate::custom_enemies::dead_hand::MOB_CLASS).unwrap().soul.as_deref().unwrap();
+        assert!(txt.contains(&format!("{FP}{soul_name}")), "missing {FP}{soul_name}");
     }
 }

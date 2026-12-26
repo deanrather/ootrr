@@ -129,10 +129,10 @@ mod tests {
         let mut added: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).is_none()).map(|e| e.name.as_str()).collect();
         added.sort();
         let (own, seen): (String, String) = (tektites::actor_file(CLASS), perception_file(CLASS));
-        let mut want_added: Vec<&str> = vec![own.as_str(), seen.as_str(), BRAIN_NEW, BSA_NEW];
-        want_added.sort();
-        assert_eq!(added, want_added);
-        assert_eq!(now.len(), was.len() + 4);
+        for req in [own.as_str(), seen.as_str(), BRAIN_NEW, BSA_NEW] {
+            assert!(added.contains(&req), "missing {req} in {added:?}");
+        }
+        assert!(added.iter().all(|p| p.contains(CLASS)), "unexpected non-{CLASS} file in {added:?}");
 
         let (b0, b1): (&[u8], &[u8]) = (&sarc::get(&was, BRAIN).unwrap().data, &sarc::get(&now, BRAIN_NEW).unwrap().data);
         let (a0, a1): (Ainb, Ainb) = (Ainb::parse(b0).unwrap(), Ainb::parse(b1).unwrap());

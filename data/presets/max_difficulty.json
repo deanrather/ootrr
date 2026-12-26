@@ -45,7 +45,6 @@
     "random_fuses": true,
     "harder_talon_cuccos": true,
     "extra_hazards": 100,
-    "enemy_enhancements": true,
     "triforce_hunt_ganon": true,
     "lacs_triforce": 1,
     "shuffle_ice_traps": true,
@@ -65,6 +64,8 @@
     "shuffle_ganon_soul": true,
     "shuffle_enemy_items": "all",
     "random_enemy_sizes": true,
-    "minibosses_anywhere": true
+    "minibosses_anywhere": true,
+    "extra_darkness": 10,
+    "enemy_enhancements": true
   }
 }
