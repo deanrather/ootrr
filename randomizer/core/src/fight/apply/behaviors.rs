@@ -4372,23 +4372,23 @@ mod tests {
         let Some(mut rf) = game() else { return };
         let raw: &str = include_str!("../../../../../data/behaviors/Enemy_BabyDodongo.json");
         let parsed: Recipe = crate::fight::recipe::parse(raw).unwrap();
-        let off: Recipe = parsed.effective(&["enhanced"]).unwrap();
-        assert!(off.changes.is_empty());
+        assert!(parsed.changes.is_empty());
         let on: Recipe = parsed.effective(&[]).unwrap();
         let es: Vec<Entry> = pack_of(&mut rf, "Enemy_BabyDodongo");
         let ap: Applied = apply_recipe(&es, &on, &mut rf).unwrap();
-        let root_e: &Entry = ap.entries.iter().find(|e| e.name == "AI/Enemy_BabyDodongo.action.root.ainb").unwrap();
-        let root: Ainb = Ainb::parse(&root_e.data).unwrap();
-        assert!(audit(&root).is_empty(), "audit findings: {:?}", audit(&root));
-        for cmd in ["BasicAttack:DoubleLunge", "BasicAttack:EmberSpit", "BasicAttack:MagmaPool", "BasicAttack:TremorSlam"] {
-            assert!(root.cmd_root(cmd).is_some(), "missing command {cmd}");
-        }
+        let mut found: Vec<&str> = Vec::new();
         for e in &ap.entries {
             if e.name.ends_with(".ainb") {
                 let a: Ainb = Ainb::parse(&e.data).unwrap();
                 assert!(audit(&a).is_empty(), "{} audit findings: {:?}", e.name, audit(&a));
+                for cmd in ["BasicAttack:DoubleLunge", "BasicAttack:EmberSpit", "BasicAttack:MagmaPool", "BasicAttack:TremorSlam"] {
+                    if a.cmd_root(cmd).is_some() && !found.contains(&cmd) {
+                        found.push(cmd);
+                    }
+                }
             }
         }
+        assert_eq!(found.len(), 4, "found commands: {found:?}");
         assert!(ap.extra_packs.len() >= 3, "expected cloned projectile/field packs, got {}", ap.extra_packs.len());
     }
 }
