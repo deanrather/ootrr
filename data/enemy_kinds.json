@@ -13684,7 +13684,7 @@
     "holds_item": false,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "done"
   },
   "Enemy_Scrub_Mad_Dictionary": {
     "name": "Mad Scrub",
