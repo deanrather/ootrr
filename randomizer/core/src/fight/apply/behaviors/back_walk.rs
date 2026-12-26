@@ -19,6 +19,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     name: "Animated disengage walk",
     summary: "Add a BackWalk action that turns away from the target, walks away with genuine Walk animation while stopping at walls and ledges, then turns back and releases melee battle permission.",
     params: &[
+        ParamDef { key: "pause", title: "Pre-turn pause", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 60 pause frames before turning away." },
         ParamDef { key: "frames", title: "Retreat frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(75), tried: Tried::No, choices: &[], note: "20 to 180 frames of walking away." },
         ParamDef { key: "speed", title: "Retreat speed", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.6), tried: Tried::No, choices: &[], note: "0.3 to 4.0 metres per second." },
         ParamDef { key: "rate", title: "Walk AS rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.3), tried: Tried::No, choices: &[], note: "0.2 to 4.0 forward walk playback rate." },
@@ -35,7 +36,8 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
             _ => default,
         }
     };
-    let ranges: [(&str, f64, f64, f64); 4] = [
+    let ranges: [(&str, f64, f64, f64); 5] = [
+        ("pause", 0.0, 0.0, 60.0),
         ("frames", 75.0, 20.0, 180.0),
         ("speed", 1.6, 0.3, 4.0),
         ("rate", 1.3, 0.2, 4.0),
@@ -174,6 +176,7 @@ fn ensure_detectors(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut Sta
 
 pub(super) fn apply(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(CARD.id);
+    let pause_frames: i32 = param_s32(&CARD, values, "pause", at)?;
     let frames: i32 = param_s32(&CARD, values, "frames", at)?;
     let speed: f32 = param_f32(&CARD, values, "speed", at)?;
     let walk_rate: f32 = param_f32(&CARD, values, "rate", at)?;
@@ -227,7 +230,19 @@ pub(super) fn apply(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut Sta
             .prop(1, "ExecuteEveryFrame", flag(true)),
     )?;
     let settle: usize = a.add_node(&timed(&format!("{seed} settle"), &[rest, brake, wait, face_back, release]))?;
-    let seq: usize = sequence(a, &seed, &[moving, settle])?;
+    let seq: usize = if pause_frames > 0 {
+        let pause_clock: usize = a.add_node(&counter(&format!("{seed} pause timer"), pause_frames as f32))?;
+        let pause_brake: usize = a.add_node(
+            &Spec::node("ExecutePhysicsCctReduceVelocityByMovementParam", &format!("{seed} pause brake"))
+                .idle(S32, "AngularReduceVelStrength", REDUCE_NORMAL.to_le_bytes().to_vec())
+                .idle(S32, "LinearReduceVelStrength", REDUCE_NORMAL.to_le_bytes().to_vec()),
+        )?;
+        let pause_wait: usize = a.add_node(&build_play(&format!("{seed} pause wait"), wait_cmd, empty, false))?;
+        let pause: usize = a.add_node(&timed(&format!("{seed} pause"), &[pause_clock, pause_brake, pause_wait]))?;
+        sequence(a, &seed, &[pause, moving, settle])?
+    } else {
+        sequence(a, &seed, &[moving, settle])?
+    };
     add_command(a, BACK_WALK_CMD, seq, &format!("{seed} cmd"))?;
     Ok(())
 }
@@ -239,6 +254,8 @@ mod tests {
     #[test]
     fn feat_back_walk_refuses_out_of_range_values() {
         for (key, bad) in [
+            ("pause", J::Int(-1)),
+            ("pause", J::Int(61)),
             ("frames", J::Int(19)),
             ("speed", J::Num(4.5)),
             ("rate", J::Num(-0.5)),
@@ -247,5 +264,6 @@ mod tests {
             let values: Vec<(String, J)> = vec![(key.to_string(), bad)];
             assert_eq!(check_card(CARD.id, &values).unwrap_err().kind, Kind::BadValue, "{key}");
         }
+        assert!(check_card(CARD.id, &[("pause".to_string(), J::Int(26))]).is_ok());
     }
 }

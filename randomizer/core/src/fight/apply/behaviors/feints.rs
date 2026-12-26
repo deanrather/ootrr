@@ -1592,7 +1592,7 @@ mod tests {
     fn feat_stalchild_movesets_change_nothing_when_enhanced_is_off() {
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
         let unanimated: [&str; 4] = ["WalkBackwards", "Run", "Turn", "Strafe"];
-        for (enemy, cards) in [("Enemy_Stalchild", 8usize), ("Enemy_Stalchild_Big", 7usize)] {
+        for (enemy, cards) in [("Enemy_Stalchild", 9usize), ("Enemy_Stalchild_Big", 8usize)] {
             assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy), "{enemy} not registered");
             let shipped: Recipe = read_behavior(enemy);
             assert_eq!(shipped.enhanced.len(), cards, "{enemy}");
@@ -1618,8 +1618,8 @@ mod tests {
         let Some(mut rf) = romfs() else { return };
         let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
         for (enemy, cards) in [
-            ("Enemy_Stalchild", 8usize),
-            ("Enemy_Stalchild_Big", 7usize),
+            ("Enemy_Stalchild", 9usize),
+            ("Enemy_Stalchild_Big", 8usize),
             ("Enemy_C_Stalchild", 8usize),
             ("Enemy_C_StalchildBig", 7usize),
         ] {
@@ -1645,7 +1645,8 @@ mod tests {
             let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, &action_path).unwrap().data).unwrap();
             assert!(aa.cmd_root("BasicAttack:Left").is_some(), "{enemy} missing BasicAttack:Left");
             assert!(aa.cmd_root("BasicAttack:Right").is_some(), "{enemy} missing BasicAttack:Right");
-            assert!(aa.cmd_root("BackWalk").is_some(), "{enemy} missing BackWalk");
+            let back_walk_root: usize = aa.cmd_root("BackWalk").unwrap();
+            assert_eq!(aa.params[back_walk_root].group(2).len(), 3, "{enemy} BackWalk must have pause + moving + settle");
             assert!(!aa.find_els("QueryMathSubVector3f").is_empty(), "{enemy} BackWalk missing away vector");
             assert!(!aa.find_els("OneshotGameBalanceReleaseMeleeBattlePermission").is_empty(), "{enemy} BackWalk missing melee permission release");
             assert!(aa.cmd_root("BasicAttack:FeintLong").is_none(), "{enemy} FeintLong must be removed");

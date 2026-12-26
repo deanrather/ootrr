@@ -129,7 +129,15 @@ fn validate_layer(enemy: &str, layer: &str, list: &[J], changes: &[Change], allo
 fn not_already_in(list: &[J], own: &[Change]) -> Vec<J> {
     let repeats = |i: usize, edit: &J| -> bool {
         let op: &str = edit.get("op").and_then(J::as_str).unwrap_or("");
-        is_low_level_op(op) && change(edit, i).is_ok_and(|c| own.contains(&c))
+        if is_low_level_op(op) {
+            return change(edit, i).is_ok_and(|c| own.contains(&c));
+        }
+        if op == "behavior" {
+            let id: Option<&str> = edit.get("id").and_then(J::as_str);
+            let card: Option<&str> = edit.get("card").and_then(J::as_str);
+            return own.iter().any(|c| matches!(c, Change::Behavior { id: k, card: ck, .. } if Some(k.as_str()) == id && Some(ck.as_str()) == card));
+        }
+        false
     };
     list.iter().enumerate().filter(|(i, edit)| !repeats(*i, edit)).map(|(_, edit)| edit.clone()).collect()
 }
