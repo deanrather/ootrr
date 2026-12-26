@@ -24,10 +24,14 @@
     {
       "op": "behavior",
       "id": "open_sight",
-      "card": "sight_cone",
+      "card": "perception_tuning",
       "values": {
         "discover_range": 18.0,
-        "discover_angle": 135.0
+        "discover_angle": 135.0,
+        "vert_close_min": -4.0,
+        "vert_close_max": 4.0,
+        "vert_min": -4.0,
+        "vert_max": 4.0
       }
     }
   ]

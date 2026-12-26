@@ -402,6 +402,37 @@ pub(super) fn apply_moblin_open_arena(
                 }
             }
         }
+
+        let pos_qs: Vec<usize> = a
+            .find_els("QueryTargetGetTargetInfoPosition")
+            .into_iter()
+            .filter(|&q| a.in_s32(q, "TargetSlot") == Some(1))
+            .collect();
+        let act_qs: Vec<usize> = a
+            .find_els("QueryTargetGetTargetInfoActor")
+            .into_iter()
+            .filter(|&q| a.in_s32(q, "TargetSlot") == Some(0))
+            .collect();
+        if let (&[pos_q], &[act_q]) = (pos_qs.as_slice(), act_qs.as_slice()) {
+            let mut rewire: Vec<usize> = Vec::new();
+            for i in 0..a.els.len() {
+                for g in a.input_ids(i, 4) {
+                    if let Some(x) = a.input(4, g) {
+                        let is_pos_link: bool = x.src == pos_q as i16 && x.plug == 0 && x.flags == 0;
+                        let is_bb_target: bool = x.src == -1
+                            && x.flags == crate::ainb::build::LINKED
+                            && matches!(a.el_name(i), "QueryPhysicsCctCalcDirRotateToTarget" | "QueryMathCalcDirAndDistToTarget");
+                        if is_pos_link || is_bb_target {
+                            rewire.push(g);
+                        }
+                    }
+                }
+            }
+            for g in rewire {
+                a.set_in_link(4, g, act_q as i16, 3)?;
+                a.set_in_flags(4, g, 0)?;
+            }
+        }
     }
 
     Ok(())
@@ -3095,5 +3126,11 @@ mod tests {
         let warp: usize = rush_a.find_els("OneshotWarpToTargetPosAndRot")[0];
         let warp_sim: usize = rush_a.parents_of(warp).into_iter().map(|(p, _)| p).find(|&p| rush_a.el_type(p) == crate::ainb::graft::SIMULTANEOUS).unwrap();
         assert!(rush_a.parents_of(warp_sim).is_empty(), "rail-snap warp should be unreachable");
+        let act_q: usize = rush_a.find_els("QueryTargetGetTargetInfoActor")[0];
+        let move_set: usize = rush_a.find_els("ExecuteBlackboardSetVec3fToBlackBoard")[0];
+        let vec_in: usize = rush_a.find_in(move_set, 4, "Vector").unwrap();
+        let x: crate::ainb::Input = rush_a.input(4, vec_in).unwrap();
+        assert_eq!(x.src, act_q as i16);
+        assert_eq!(x.plug, 3);
     }
 }
