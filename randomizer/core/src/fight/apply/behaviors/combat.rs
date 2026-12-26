@@ -12,9 +12,9 @@ use crate::difficulty::enhance_enemies as ee;
 use crate::difficulty::elink;
 use crate::difficulty::hook::{self, flag, SWITCH};
 use crate::error::{Error as E, Res};
-use crate::fight::apply::{refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DEATH_PARAM, Fail, Names, Note, State, SHOOTER_PARAM};
+use crate::fight::apply::{data, refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DAMAGE_RATES, DEATH_PARAM, Fail, Names, Note, SEQ, State, SHOOTER_PARAM};
 use crate::fight::cards::{Tried, Type, Unit};
-use crate::fight::recipe::{Graph, Kind, Refusal};
+use crate::fight::recipe::{Graph, Kind, Mode, Refusal};
 use crate::json::Json as J;
 use crate::murmur::murmur3_32;
 use crate::romfs::Romfs;
@@ -89,6 +89,19 @@ pub const ATTACK_ELEMENT_PARAMS: &[ParamDef] = &[
         note: "Adds Fire and/or Ice (Freeze) damage elements to AttackParams. Use 'none' with Replace Existing Elements to clear all elements.",
     },
     ParamDef { key: "replace_existing", title: "Replace Existing Elements", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "When true, replaces existing DamageElements instead of appending (clears them when Attack Element is 'none')." },
+];
+
+pub const ELEMENT_IMMUNITY_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: "element",
+        title: "Immune To",
+        unit: Unit::Text,
+        ty: Type::Str,
+        default: ParamDefault::Str("fire"),
+        tried: Tried::No,
+        choices: &[ParamDefault::Str("fire"), ParamDefault::Str("ice"), ParamDefault::Str("electric")],
+        note: "Sets this enemy's damage rate for the element to 0. Fire also stops it flinching when it catches fire.",
+    },
 ];
 
 pub const SHOCKWAVE_HITBOX_PARAMS: &[ParamDef] = &[
@@ -2449,11 +2462,121 @@ pub(super) fn apply_shield_bash(
     Ok(())
 }
 
+pub(super) fn apply_element_immunity(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let element: String = param_str(def, values, "element", at)?;
+    let name: &str = match element.as_str() {
+        "fire" => "Fire",
+        "ice" => "Ice",
+        "electric" => "Electric",
+        other => {
+            return Err(Refusal::new(Kind::BadValue, format!("element_immunity: unsupported element '{other}' (expected fire, ice, or electric)"))
+                .at_change(at)
+                .at_card(def.id)
+                .into());
+        }
+    };
+    let rates_old: String = st.resolve_and_wire_data(base_pack, n, DAMAGE_RATES, at)?;
+    let (_, rates_by): &mut (String, By) = st.bymls.get_mut(&rates_old).ok_or(E::Format("element_immunity: DamageParameters missing"))?;
+    let hash: u32 = data::hash_key(name);
+    let listed: bool = match rates_by.root.get("ExternalDamageParameters").and_then(|x| x.get("DamageRates")) {
+        Some(Nd::Hash(rates)) => rates.iter().any(|(k, _)| *k == hash),
+        _ => return Err(E::Format("element_immunity: DamageParameters lacks DamageRates").into()),
+    };
+    let mode: Mode = if listed { Mode::Set } else { Mode::Add };
+    data::change(&mut rates_by.root, &format!("ExternalDamageParameters/DamageRates/{name}"), mode, Some(&J::Num(0.0)))
+        .map_err(|e| e.at_change(at).at_card(def.id))?;
+    if name == "Fire" && n.seq.is_some() {
+        let seq_old: String = st.resolve_and_wire_data(base_pack, n, SEQ, at)?;
+        let (_, seq_by): &mut (String, By) = st.bymls.get_mut(&seq_old).ok_or(E::Format("element_immunity: InterruptSeqParam missing"))?;
+        data::change(&mut seq_by.root, "InterruptSeqParam/IsInterruptCombust", Mode::Set, Some(&J::Bool(false)))
+            .map_err(|e| e.at_change(at).at_card(def.id))?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ainb::audit;
     use crate::ainb::tests::synth;
+    use crate::fight::apply::{apply as apply_recipe, Applied};
+    use crate::fight::recipe::{Change, Recipe, FORMAT_V2};
+
+    const DINOLFOS: &str = "Enemy_Dinolfos";
+
+    fn immunity_recipe(element: &str) -> Recipe {
+        Recipe {
+            format: FORMAT_V2,
+            enemy: DINOLFOS.to_string(),
+            base: DINOLFOS.to_string(),
+            changes: vec![Change::Behavior {
+                id: "immunity".to_string(),
+                card: "element_immunity".to_string(),
+                values: vec![("element".to_string(), J::from(element))],
+            }],
+            enhanced: Vec::new(),
+            multiplayer: Vec::new(),
+            inherit_base_layers: true,
+            layout: None,
+        }
+    }
+
+    fn damage_file(es: &[Entry]) -> String {
+        let life: String = refd_opt(es, &pk::actor_file(DINOLFOS), "Components/LifeRef").unwrap();
+        refd_opt(es, &life, "DamageParameters").unwrap()
+    }
+
+    fn rates_of(es: &[Entry], path: &str) -> Vec<(u32, Nd)> {
+        let y: By = By::parse(&find_entry(es, path).unwrap().data).unwrap();
+        match y.root.get("ExternalDamageParameters").and_then(|x| x.get("DamageRates")) {
+            Some(Nd::Hash(rates)) => rates.clone(),
+            other => panic!("DamageRates is {other:?}"),
+        }
+    }
+
+    #[test]
+    fn feat_element_immunity_zeroes_one_rate_in_a_private_copy() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(DINOLFOS)).unwrap()).unwrap();
+        let shared: String = damage_file(&es);
+        assert_eq!(shared, "Life/DamageParameters/Enemy_Lizalfos.game__life__DamageParameters.bgyml");
+        let was: Vec<(u32, Nd)> = rates_of(&es, &shared);
+        for (element, hash, listed) in [("fire", ELEM_FIRE, true), ("ice", 3_283_816_031, false), ("electric", 907_573_188, false)] {
+            let ap: Applied = apply_recipe(&es, &immunity_recipe(element), &mut rf).unwrap();
+            let own: String = damage_file(&ap.entries);
+            assert_ne!(own, shared, "{element}");
+            assert!(ap.own.contains(&own), "{element}: {own} is not a private file");
+            assert_eq!(find_entry(&ap.entries, &shared).unwrap().data, find_entry(&es, &shared).unwrap().data, "{element}");
+            assert_eq!(was.iter().any(|(k, _)| *k == hash), listed, "{element}");
+            let mut now: Vec<(u32, Nd)> = rates_of(&ap.entries, &own);
+            assert!(now.windows(2).all(|w| w[0].0 < w[1].0), "{element}: rates are out of order");
+            let at: usize = now.iter().position(|(k, _)| *k == hash).unwrap();
+            assert_eq!(now.remove(at).1, Nd::F32(0.0), "{element}");
+            let rest: Vec<(u32, Nd)> = was.iter().filter(|(k, _)| *k != hash).cloned().collect();
+            assert_eq!(now, rest, "{element}");
+
+            let seqs: Vec<&String> = ap.own.iter().filter(|x| x.starts_with("BSA/InterruptSeqParam/")).collect();
+            assert_eq!(seqs.len(), usize::from(element == "fire"), "{element}");
+            for seq in seqs {
+                let y: By = By::parse(&find_entry(&ap.entries, seq).unwrap().data).unwrap();
+                assert_eq!(y.root.get("InterruptSeqParam").and_then(|x| x.get("IsInterruptCombust")), Some(&Nd::Bool(false)));
+                let sched: &String = ap.own.iter().find(|x| x.starts_with("BSA/SchedulerParam/")).unwrap();
+                assert_eq!(refd_opt(&ap.entries, sched, SEQ).as_ref(), Some(seq));
+            }
+        }
+        assert!(matches!(apply_recipe(&es, &immunity_recipe("water"), &mut rf), Err(Fail::Refused(_))));
+    }
 
     #[test]
     fn feat_gamedata_int_gte_audits_clean_and_round_trips() {

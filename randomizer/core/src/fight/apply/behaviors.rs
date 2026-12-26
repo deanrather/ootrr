@@ -10,6 +10,7 @@ mod keese;
 mod miniboss;
 mod poe;
 mod projectile;
+mod selector_row;
 mod skulltula;
 mod spin;
 mod steer;
@@ -800,7 +801,15 @@ pub const CARDS: &[BehaviorCardDef] = &[
         params: combat::GAMEDATA_INT_GTE_PARAMS,
         heap_extra: 0,
     },
+    BehaviorCardDef {
+        id: "element_immunity",
+        name: "Element Immunity (Fire / Ice / Electric)",
+        summary: "Take no damage from one element, and for fire no flinch, through private DamageParameters and InterruptSeqParam copies.",
+        params: combat::ELEMENT_IMMUNITY_PARAMS,
+        heap_extra: 0,
+    },
     projectile::CARD,
+    selector_row::CARD,
     BehaviorCardDef {
         id: "handed_swings",
         name: "Handed Swings",
@@ -849,7 +858,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "selector_row" || id == "element_immunity" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -992,6 +1001,7 @@ pub(super) fn apply(
         "feint" => feints::apply(base_pack, rf, n, st, at, values),
         "spin_attack" => spin::apply(base_pack, rf, n, st, at, values),
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
+        "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
         "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
@@ -1081,6 +1091,7 @@ pub(super) fn apply(
         "shockwave_hitbox" => combat::apply_shockwave_hitbox(def, base_pack, rf, n, st, at, values),
         "can_hurt_other_enemies" => combat::apply_can_hurt_other_enemies(def, base_pack, rf, n, st, at, values),
         "attack_element" => combat::apply_attack_element(def, base_pack, n, st, at, values),
+        "element_immunity" => combat::apply_element_immunity(def, base_pack, n, st, at, values),
         "fire_breath_clearance" => combat::apply_fire_breath_clearance(def, base_pack, n, st, at, values),
         "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, base_pack, rf, n, st, at, values),
         "shooter_move" => combat::apply_shooter_move(def, base_pack, rf, n, st, at, values),
@@ -3575,7 +3586,9 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 74);
+        assert_eq!(all.len(), 76);
+        assert_eq!(find("selector_row").unwrap().params.len(), 9);
+        assert_eq!(find("element_immunity").unwrap().params.len(), 1);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);

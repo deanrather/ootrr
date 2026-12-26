@@ -388,6 +388,15 @@ fn set_container_variation(c: &mut Nd, verb_hash: u32, base_var: &str, variation
     }
 }
 
+pub(super) fn distance_condition(dist: f32, far: bool) -> Nd {
+    Nd::Map(vec![
+        ("$type".to_string(), Nd::Str("game__bsa__ActionVerbPickConditionDistance".to_string())),
+        ("DefineNameHash".to_string(), Nd::U32(DIST_COND_HASH)),
+        ("Distance".to_string(), Nd::F32(dist)),
+        ("IsUseFarDistance".to_string(), Nd::Bool(far)),
+    ])
+}
+
 fn patch_selector(y: &mut By, verb_hash: u32, base_var: &str, specs: &[(String, i32, f32)], chance: i32, close: Option<(f32, f32)>) -> bool {
     let Some(Nd::Arr(arr)) = y.root.get_mut("ActionVerbContainers") else {
         return false;
@@ -432,12 +441,7 @@ fn patch_selector(y: &mut By, verb_hash: u32, base_var: &str, specs: &[(String, 
             }
         }
         if let Some((dist, weight)) = close {
-            let dist_cond: Nd = Nd::Map(vec![
-                ("$type".to_string(), Nd::Str("game__bsa__ActionVerbPickConditionDistance".to_string())),
-                ("DefineNameHash".to_string(), Nd::U32(DIST_COND_HASH)),
-                ("Distance".to_string(), Nd::F32(dist)),
-                ("IsUseFarDistance".to_string(), Nd::Bool(false)),
-            ]);
+            let dist_cond: Nd = distance_condition(dist, false);
             for (var, _, share) in specs {
                 let mut near: Nd = orig.clone();
                 set_container_variation(&mut near, verb_hash, base_var, var);
@@ -686,8 +690,14 @@ fn apply_selectors(
     chance: i32,
     close: Option<(f32, f32)>,
 ) -> Result<bool, Fail> {
+    let edited: usize = edit_selectors(es, n, st, &|_: &str, y: &By| selector_matches(y, verb_hash, base_var), &|y: &mut By| {
+        patch_selector(y, verb_hash, base_var, specs, chance, close);
+    })?;
+    Ok(edited > 0)
+}
+
+pub(super) fn edit_selectors(es: &[Entry], n: &Names, st: &mut State, wants: &dyn Fn(&str, &By) -> bool, edit: &dyn Fn(&mut By)) -> Result<usize, Fail> {
     let mut patched: BM<String, String> = BM::new();
-    let mut matched_any: bool = false;
     for asc in container_paths(es) {
         let asc_by: By = match By::parse(&find_entry(es, &asc)?.data) {
             Ok(y) => y,
@@ -706,12 +716,12 @@ fn apply_selectors(
             let Ok(avcs_by) = By::parse(&avcs_entry.data) else {
                 continue;
             };
-            if !selector_matches(&avcs_by, verb_hash, base_var) {
+            if !wants(&avcs_path, &avcs_by) {
                 continue;
             }
             let avcs_new: String = st.ensure_byml(es, &avcs_path, n.new(&avcs_path))?;
             if let Some((_, y)) = st.bymls.get_mut(&avcs_path) {
-                patch_selector(y, verb_hash, base_var, specs, chance, close);
+                edit(y);
             }
             patched.insert(avcs_path.clone(), avcs_new);
             asc_hits.push(avcs_path);
@@ -719,7 +729,6 @@ fn apply_selectors(
         if asc_hits.is_empty() {
             continue;
         }
-        matched_any = true;
         own_container(es, n, st, &asc)?;
         if let Some((_, by)) = st.bymls.get_mut(&asc)
             && let Some(Nd::Arr(seqs)) = by.root.get_mut("ActionSeqs")
@@ -742,7 +751,7 @@ fn apply_selectors(
             }
         }
     }
-    Ok(matched_any)
+    Ok(patched.len())
 }
 
 pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
