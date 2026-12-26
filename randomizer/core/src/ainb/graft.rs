@@ -260,7 +260,6 @@ pub fn clone_leaf(a: &mut Ainb, t: usize, seed: &str) -> Res<usize> {
     }
     Ok(first)
 }
-
 pub const SEQUENTIAL: u16 = 2;
 pub const SIMULTANEOUS: u16 = 3;
 const ROOT_AT: usize = 0x14;
