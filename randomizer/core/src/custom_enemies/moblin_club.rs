@@ -87,7 +87,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    const VARIATIONS: [&str; 4] = ["FeintShort", "FeintLong", "Crush", "DoubleSlam"];
+    const VARIATIONS: [&str; 4] = ["FeintShort", "FeintLong", "HeavyTug", "DoubleSlam"];
     const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
     const DRAW: &str = "QueryGenericGetRandomBool";
     const SEQUENCE: u16 = 2;
@@ -294,7 +294,10 @@ mod tests {
     }
 
     #[test]
-    fn bug_crush_slow_mo_ends_before_shockwave_latch_frame() {
+    fn bug_club_moblin_feints_use_rewind_modes_before_shockwave_latch() {
+        const IMPACT_FRAME: f32 = 55.0;
+        const LATCH_FRAME: f32 = 16.0;
+        const MIN_TELL: f32 = 22.0;
         let r: Recipe = in_place();
         let enhanced: Recipe = Layers::enhanced(true).resolve(&r).unwrap();
         let mut checked: usize = 0;
@@ -307,18 +310,23 @@ mod tests {
         };
         for step in &enhanced.changes {
             if let crate::fight::recipe::Change::Behavior { card, values, .. } = step {
-                let is_slow: bool = values.iter().any(|(k, v)| k == "mode" && v.as_str() == Some("slow"));
-                if card == "feint" && is_slow {
+                if card == "feint" {
+                    let mode: &str = values.iter().find(|(k, _)| k == "mode").and_then(|(_, v)| v.as_str()).unwrap_or("sway");
+                    assert!(matches!(mode, "sway" | "tug"), "Club Moblin feint must use sway/tug rewind mode, got {mode}");
                     let at: f32 = num(values, "at").unwrap();
                     let hold: f32 = num(values, "hold").unwrap();
-                    let rate: f32 = num(values, "slow_rate").unwrap_or(0.2);
-                    let core: f32 = (hold - 10.0).max(1.0);
-                    let end_frame: f32 = at + 6.0 * 0.6 + core * rate + 4.0 * 0.6;
-                    assert!(end_frame < 16.0, "slow feint ends at frame {end_frame:.2} >= 16.0");
+                    let (peak_frame, end_frame): (f32, f32) = if mode == "tug" {
+                        let reps: f32 = ((hold as i32) / 26).max(1) as f32;
+                        (at + 0.6 * (reps - 1.0) + 4.5, at + 0.6 * reps)
+                    } else {
+                        (at, at)
+                    };
+                    assert!(peak_frame < LATCH_FRAME, "{mode} feint peaks at frame {peak_frame:.2} >= {LATCH_FRAME}");
+                    assert!(IMPACT_FRAME - end_frame >= MIN_TELL, "{mode} feint leaves {:.2}f tell < {MIN_TELL}", IMPACT_FRAME - end_frame);
                     checked += 1;
                 }
             }
         }
-        assert_eq!(checked, 1);
+        assert_eq!(checked, 2);
     }
 }

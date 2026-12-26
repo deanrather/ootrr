@@ -175,13 +175,12 @@
       "card": "feint",
       "values": {
         "command": "BasicAttack",
-        "variation": "Crush",
+        "variation": "HeavyTug",
         "chance": 35,
-        "at": 4,
-        "hold": 42,
+        "at": 10,
+        "hold": 52,
         "hold_long": 0,
-        "mode": "slow",
-        "slow_rate": 0.15,
+        "mode": "tug",
         "react_as": "Shivering",
         "react_frames": 45,
         "react_on": "hit"
