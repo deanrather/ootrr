@@ -80,15 +80,74 @@ fn replace_or_push(es: &mut Vec<Entry>, name: &str, data: Vec<u8>) {
     }
 }
 
-fn xyz(x: f32, y: f32, z: f32) -> Vec<u8> {
+pub(crate) fn xyz(x: f32, y: f32, z: f32) -> Vec<u8> {
     [x, y, z].iter().flat_map(|v| v.to_le_bytes()).collect()
 }
 
-fn key(a: &mut Ainb, k: &str) -> Vec<u8> {
+pub(crate) fn key(a: &mut Ainb, k: &str) -> Vec<u8> {
     a.pool.add(k).to_le_bytes().to_vec()
 }
 
-fn prepare_beam(a: &mut Ainb, seed: &str, beam_k: &[u8], empty_k: &[u8], q_split: usize, q_aim: usize) -> Res<usize> {
+pub(crate) fn hold_start(a: &mut Ainb, seed: &str, beam_k: &[u8], from: usize, out: &str) -> Res<usize> {
+    let n: usize = a.add_node(
+        &Spec::node("ExecuteShooterUpdateShootableActorDataOverrideStartPos", seed)
+            .constant(0, "ShootableActorIndex", 0i32.to_le_bytes().to_vec())
+            .constant(3, "ShootableActorName", beam_k.to_vec())
+            .linked(4, "StartPos", from, 0),
+    )?;
+    feed(a, from, n, out)?;
+    Ok(n)
+}
+
+pub(crate) fn aim_from_bone(a: &mut Ainb, seed: &str, bone_k: Vec<u8>) -> Res<(usize, usize)> {
+    let s = |n: &str| -> String { format!("{seed} {n}") };
+    let bone_seed: String = s("eye_bone");
+    let mut bone_spec: Spec = Spec::node(Q_BONE_MTX, &bone_seed)
+        .prop(1, "IsIgnoreNotBoneExistsError", flag(false))
+        .prop(1, "OutputOnlyOnEnter", flag(false))
+        .prop(3, "BoneName", bone_k)
+        .spare(1, "IsValid")
+        .out_ptr("Mat34F", MAT34);
+    bone_spec.role = QUERY;
+    let q_bone: usize = a.add_node(&bone_spec)?;
+    let q_split: usize = a.add_node(
+        &Spec::query(Q_MTX_SPLIT, &s("eye_split"))
+            .linked_ptr("Matrix34f", MAT34, q_bone)
+            .out(4, "Translation")
+            .spare_ptr("Rotation", MAT33),
+    )?;
+    feed(a, q_bone, q_split, "Mat34F")?;
+    let q_target: usize = a.add_node(
+        &Spec::query(Q_TARGET, &s("target_info"))
+            .idle(0, "TargetSlot", 0i32.to_le_bytes().to_vec())
+            .spare(0, "Affinity")
+            .spare(1, "isForbidAttackPermission")
+            .spare(1, "IsTargetInfoUpToDate")
+            .spare(1, "IsValidTargetInfo")
+            .spare(2, "FrameTimeSinceLastUpdate")
+            .spare(2, "FrameTimeSinceTargetSet")
+            .spare(4, "LastUpdatedAttackPos")
+            .spare(4, "LastUpdatedLinearVelocity")
+            .spare(4, "LastUpdatedLookAtPos")
+            .out(4, "LastUpdatedPos")
+            .spare_ptr("ActorId", ACTOR_ID)
+            .spare_ptr("LastUpdatedRot", MAT33)
+            .spare_ptr("PerceptionEmitterID", U32_PTR)
+            .spare_ptr("TransceiverID", U32_PTR),
+    )?;
+    let q_aim: usize = a.add_node(
+        &Spec::query(Q_CALC_ROT, &s("aim_rot"))
+            .linked(4, "FromPos", q_split, 0)
+            .linked(4, "TargetPos", q_target, 3)
+            .constant(4, "UpVec", xyz(0.0, 1.0, 0.0))
+            .out_ptr("Rotation", MAT33),
+    )?;
+    feed(a, q_split, q_aim, "Translation")?;
+    feed(a, q_target, q_aim, "LastUpdatedPos")?;
+    Ok((q_split, q_aim))
+}
+
+pub(crate) fn prepare_beam(a: &mut Ainb, seed: &str, beam_k: &[u8], empty_k: &[u8], q_split: usize, q_aim: usize) -> Res<usize> {
     let n: usize = a.add_node(
         &Spec::node(PREPARE, seed)
             .prop(1, "IsSuccessOnPrepare", flag(true))
@@ -108,7 +167,7 @@ fn prepare_beam(a: &mut Ainb, seed: &str, beam_k: &[u8], empty_k: &[u8], q_split
     Ok(n)
 }
 
-fn shoot_beam(a: &mut Ainb, seed: &str, beam_k: &[u8]) -> Res<usize> {
+pub(crate) fn shoot_beam(a: &mut Ainb, seed: &str, beam_k: &[u8]) -> Res<usize> {
     a.add_node(
         &Spec::node(SHOOT, seed)
             .prop(1, "ExecuteEveryFrame", flag(false))
@@ -127,7 +186,7 @@ fn shoot_beam(a: &mut Ainb, seed: &str, beam_k: &[u8]) -> Res<usize> {
     )
 }
 
-fn sleep_beam(a: &mut Ainb, seed: &str, beam_k: &[u8]) -> Res<usize> {
+pub(crate) fn sleep_beam(a: &mut Ainb, seed: &str, beam_k: &[u8]) -> Res<usize> {
     a.add_node(
         &Spec::node(SLEEP, seed)
             .prop(1, "ExecuteEveryFrame", flag(false))
@@ -328,49 +387,7 @@ pub(crate) fn eye_beam(a: &mut Ainb, charge: f32, burst: f32) -> Res<()> {
     let bone_k: Vec<u8> = key(a, EYE_BONE);
     let empty_k: Vec<u8> = key(a, "");
 
-    let bone_seed: String = s("eye_bone");
-    let mut bone_spec: Spec = Spec::node(Q_BONE_MTX, &bone_seed)
-        .prop(1, "IsIgnoreNotBoneExistsError", flag(false))
-        .prop(1, "OutputOnlyOnEnter", flag(false))
-        .prop(3, "BoneName", bone_k)
-        .spare(1, "IsValid")
-        .out_ptr("Mat34F", MAT34);
-    bone_spec.role = QUERY;
-    let q_bone: usize = a.add_node(&bone_spec)?;
-    let q_split: usize = a.add_node(
-        &Spec::query(Q_MTX_SPLIT, &s("eye_split"))
-            .linked_ptr("Matrix34f", MAT34, q_bone)
-            .out(4, "Translation")
-            .spare_ptr("Rotation", MAT33),
-    )?;
-    feed(a, q_bone, q_split, "Mat34F")?;
-    let q_target: usize = a.add_node(
-        &Spec::query(Q_TARGET, &s("target_info"))
-            .idle(0, "TargetSlot", 0i32.to_le_bytes().to_vec())
-            .spare(0, "Affinity")
-            .spare(1, "isForbidAttackPermission")
-            .spare(1, "IsTargetInfoUpToDate")
-            .spare(1, "IsValidTargetInfo")
-            .spare(2, "FrameTimeSinceLastUpdate")
-            .spare(2, "FrameTimeSinceTargetSet")
-            .spare(4, "LastUpdatedAttackPos")
-            .spare(4, "LastUpdatedLinearVelocity")
-            .spare(4, "LastUpdatedLookAtPos")
-            .out(4, "LastUpdatedPos")
-            .spare_ptr("ActorId", ACTOR_ID)
-            .spare_ptr("LastUpdatedRot", MAT33)
-            .spare_ptr("PerceptionEmitterID", U32_PTR)
-            .spare_ptr("TransceiverID", U32_PTR),
-    )?;
-    let q_aim: usize = a.add_node(
-        &Spec::query(Q_CALC_ROT, &s("aim_rot"))
-            .linked(4, "FromPos", q_split, 0)
-            .linked(4, "TargetPos", q_target, 3)
-            .constant(4, "UpVec", xyz(0.0, 1.0, 0.0))
-            .out_ptr("Rotation", MAT33),
-    )?;
-    feed(a, q_split, q_aim, "Translation")?;
-    feed(a, q_target, q_aim, "LastUpdatedPos")?;
+    let (q_split, q_aim): (usize, usize) = aim_from_bone(a, SEED, bone_k)?;
 
     let prep: usize = prepare_beam(a, &s("prepare"), &beam_k, &empty_k, q_split, q_aim)?;
     let fire: usize = shoot_beam(a, &s("fire"), &beam_k)?;
@@ -388,10 +405,7 @@ pub(crate) fn eye_beam(a: &mut Ainb, charge: f32, burst: f32) -> Res<()> {
             .linked(2, "Rad", angle, 0).linked(4, "Vector3f", heading, 0).out(4, "Vector3f"))?;
         let turn: usize = a.add_node(&Spec::node("ExecutePhysicsSetForwardDir", &format!("{name} turn"))
             .prop(1, "IsDirZeroWhenLeave", flag(false)).linked(4, "Vector", dir, 0))?;
-        let eye: usize = a.add_node(&Spec::node("ExecuteShooterUpdateShootableActorDataOverrideStartPos", &format!("{name} eye"))
-            .constant(0, "ShootableActorIndex", 0i32.to_le_bytes().to_vec())
-            .constant(3, "ShootableActorName", beam_k.clone()).linked(4, "StartPos", q_split, 0))?;
-        feed(a, q_split, eye, "Translation")?;
+        let eye: usize = hold_start(a, &format!("{name} eye"), &beam_k, q_split, "Translation")?;
         phases.push(together(a, &format!("{name} motion"), &[timer, turn, eye])?);
     }
     let [toward] = a.find_els("QueryApproachDesiredRotation")[..] else { return Err(E::Format("gohma: expected one claw turn")) };
