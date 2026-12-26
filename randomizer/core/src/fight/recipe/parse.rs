@@ -126,6 +126,14 @@ fn validate_layer(enemy: &str, layer: &str, list: &[J], changes: &[Change], allo
     Ok(())
 }
 
+fn not_already_in(list: &[J], own: &[Change]) -> Vec<J> {
+    let repeats = |i: usize, edit: &J| -> bool {
+        let op: &str = edit.get("op").and_then(J::as_str).unwrap_or("");
+        is_low_level_op(op) && change(edit, i).is_ok_and(|c| own.contains(&c))
+    };
+    list.iter().enumerate().filter(|(i, edit)| !repeats(*i, edit)).map(|(_, edit)| edit.clone()).collect()
+}
+
 fn apply_layer(enemy: &str, layer: &str, list: &[J], out: &mut Vec<Change>, paused: &[&str]) -> R<()> {
     let mut ids: Vec<&str> = Vec::new();
     for (i, edit) in list.iter().enumerate() {
@@ -203,7 +211,7 @@ impl Recipe {
         let inherit: Option<&Recipe> = if self.inherit_base_layers && self.enemy != self.base { base } else { None };
         if enhanced {
             if let Some(b) = inherit {
-                apply_layer(&self.enemy, "base enhanced", &b.enhanced, &mut out.changes, &[])?;
+                apply_layer(&self.enemy, "base enhanced", &not_already_in(&b.enhanced, &self.changes), &mut out.changes, &[])?;
             }
             apply_layer(&self.enemy, "enhanced", &self.enhanced, &mut out.changes, paused)?;
         } else if let Some(id) = paused.first() {
@@ -211,7 +219,7 @@ impl Recipe {
         }
         if multiplayer {
             if let Some(b) = inherit {
-                apply_layer(&self.enemy, "base multiplayer", &b.multiplayer, &mut out.changes, &[])?;
+                apply_layer(&self.enemy, "base multiplayer", &not_already_in(&b.multiplayer, &self.changes), &mut out.changes, &[])?;
             }
             apply_layer(&self.enemy, "multiplayer", &self.multiplayer, &mut out.changes, &[])?;
         }

@@ -492,7 +492,9 @@
         "play_rate": { "node": "play", "slot": "property", "name": "PlayRate", "type": "f32", "unit": "ratio", "shown_unit": "ratio", "default": 1.0, "tried": false, "title": "Play rate" }
       },
       "sources": [
-        { "role": "copy", "pack": "Actor/Enemy_DungeonBoss_Gohma", "graph": "AI/DungeonBossGohma.action.walk.module.ainb", "class": "OneShotASPlay", "guid": "20a6c537b7d6b443a0b28e9d0b42edc9", "expect": { "prop.f32:PlayRate": 1.0 } }
+        { "role": "copy", "pack": "Actor/Enemy_DungeonBoss_Gohma", "graph": "AI/DungeonBossGohma.action.walk.module.ainb", "class": "OneShotASPlay", "guid": "20a6c537b7d6b443a0b28e9d0b42edc9", "expect": { "prop.f32:PlayRate": 1.0 } },
+        { "role": "timer_group", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/MoblinClub.action.basicattack.module.ainb", "class": "Sequential", "el_type": 2, "guid": "1a7c6ba08188324f84d68f37de0fbf85" },
+        { "role": "timer_counter", "pack": "Actor/Enemy_Scrub_Mad", "graph": "AI/Enemy_Scrub_Mad_Wait.actionseq.root.ainb", "class": "ExecuteGenericCounter", "guid": "53f2036eb213474ba0a64a4e4b7cd578", "expect": { "prop.f32:BaseFrameTime": 30.0 } }
       ]
     },
     "emit_fx": {
