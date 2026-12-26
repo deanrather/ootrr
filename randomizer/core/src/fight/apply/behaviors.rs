@@ -352,6 +352,14 @@ const WALLMASTER_FREE_ROAM_PARAMS: &[ParamDef] = &[
     ParamDef { key: "lift_hide_fade_frame", title: "Lift Hide Fade Frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
+const TAILPASARAN_LAND_MODE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "idle_as", title: "Idle AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Move"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "enable_tail_physics", title: "Live Tail Physics In Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "disable_ground_dive", title: "Disable Underground Dive Cycle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "vulnerable_while_idle", title: "Vulnerable While Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "roam_while_idle", title: "Roam In Circles While Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
 pub const CARDS: &[BehaviorCardDef] = &[
     chains::CARD,
     feints::CARD,
@@ -844,6 +852,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         params: combat::SKULLWALLTULA_FLOOR_MODE_PARAMS,
         heap_extra: 0,
     },
+    BehaviorCardDef {
+        id: "tailpasaran_land_mode",
+        name: "Tailpasaran Land Mode",
+        summary: "Give land-placed Tailpasarans an animated idle with live tail physics, remove underground flip/dive/wait/appear phases, and allow idle ranged hits.",
+        params: TAILPASARAN_LAND_MODE_PARAMS,
+        heap_extra: 0,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -1131,6 +1146,7 @@ pub(super) fn apply(
         "donut_orbit" => miniboss::apply_donut_orbit(def, base_pack, n, st, at, values),
         "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
         "skullwalltula_floor_mode" => combat::apply_skullwalltula_floor_mode(def, base_pack, rf, n, st, at, values),
+        "tailpasaran_land_mode" => apply_tailpasaran_land_mode(def, base_pack, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -3681,6 +3697,231 @@ fn apply_wallmaster_free_roam(def: &BehaviorCardDef, base_pack: &[Entry], n: &Na
     Ok(())
 }
 
+fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    const SEQ_TY: u16 = 2;
+    const PAR_TY: u16 = 3;
+    const BOOL_TY: u16 = 7;
+    const EUL_TY: u16 = 500;
+    const TAIL_CTRL: &str = "OneShotPhysicsSetActivateTailBoneController";
+    const PAUSE_MASK: &str = "OneShotGenericActorPushPauseMask";
+    const INVINCIBLE: &str = "ExecuteInvincible";
+    const NO_HIT_RB: &str = "OneShotChangeForceNoHitModeRigidBody";
+    const WARP_HOME: &str = "OneShotWarpToHomeMatrix";
+    const RESET_TRACKED: &str = "OneShotPerceptionResetTracked";
+    const CLEAR_TARGET: &str = "OneShotTargetClearSlotInfo";
+    const DEL_MEMORY: &str = "OneShotDeleteMemoryData";
+    const ROOM_CHECK: &str = "EnemyCommon.SelectorCheckDungeonRoom.module";
+    const OUTSIDE_TERR: &str = "QueryNestIsOutsideOfTerritory";
+    const SET_SUCCESS: &str = "ExecuteGenericSetResultSuccess";
+    const SET_BB_F32: &str = "ExecuteBlackboardSetF32";
+    const MOVE_TO: &str = "OneShotPhysicsRigidBodySetLinearVelocityToMoveTo";
+    const LOOK_IK: &str = "ExecuteLookIKActivateAndSetLookTarget";
+    const FORBID_LOD: &str = "ExecuteLODForbidModelOnlyLODForAI";
+    const ANG_VEL: &str = "ExecutePhysicsMainRigidBodyAngularVelocityMps";
+    const BONE_CTRL: &str = "ExecutePhysicsBoneMatrixControl";
+    let idle_as: String = param_str(def, values, "idle_as", at)?;
+    let enable_tail_physics: bool = param_bool(def, values, "enable_tail_physics", at)?;
+    let disable_ground_dive: bool = param_bool(def, values, "disable_ground_dive", at)?;
+    let vulnerable_while_idle: bool = param_bool(def, values, "vulnerable_while_idle", at)?;
+    let roam_while_idle: bool = param_bool(def, values, "roam_while_idle", at)?;
+    let actor: String = pk::actor_file(&n.base);
+    let ai_info_old: String = refd_opt(base_pack, &actor, &format!("Components/{AI_INFO_REF}"))
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no AIInfo", n.base)).at_change(at).at_card(def.id))?;
+    let root_ref: String = ref_str_opt(base_pack, &ai_info_old, "RootAIRef")
+        .ok_or_else(|| Refusal::new(Kind::Graph, format!("{} AIInfo has no RootAIRef", n.base)).at_change(at).at_card(def.id))?;
+    let file_part: &str = root_ref.rsplit('/').next().unwrap_or(&root_ref);
+    let root_stem: &str = file_part.strip_suffix(".ain").or_else(|| file_part.strip_suffix(".ainb")).unwrap_or(file_part);
+    let ai_old: String = format!("{AI_DIR}{root_stem}.ainb");
+    let ai_new: String = st.ensure_ainb(base_pack, n, &ai_old)?;
+    st.repoint_ainb(base_pack, n, &ai_old, &ai_new, &mut BS::new())?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&ai_old).ok_or(E::Format("tailpasaran_land_mode: root graph missing"))?;
+    if !idle_as.is_empty() {
+        let known: BS<String> = (0..a.els.len()).filter_map(|i| a.prop_str(i, AS_CMD).map(str::to_string)).collect();
+        if !known.contains(&idle_as) {
+            return Err(Refusal::new(Kind::BadValue, format!("behavior {}.idle_as unknown ASCommand {idle_as}", def.id)).at_change(at).at_card(def.id).into());
+        }
+        let mut swapped: usize = 0;
+        for i in a.find_els(ONE_SHOT_AS) {
+            if a.prop_str(i, AS_CMD) == Some("Wait") {
+                a.set_prop_str(i, AS_CMD, &idle_as)?;
+                swapped += 1;
+            }
+        }
+        if swapped == 0 {
+            return Err(E::Format("tailpasaran_land_mode: no Wait OneShotASPlay found").into());
+        }
+    }
+    if enable_tail_physics {
+        let ctrls: Vec<usize> = a.find_els(TAIL_CTRL);
+        if ctrls.is_empty() {
+            return Err(E::Format("tailpasaran_land_mode: no tail bone controller node found").into());
+        }
+        for i in ctrls {
+            a.force_bool(i, "IsActivate", true)?;
+        }
+        for i in a.find_els(PAUSE_MASK) {
+            a.force_bool(i, "IsPhysics", false)?;
+        }
+    }
+    let root_seq: Option<usize> = (0..a.els.len()).find(|&i| a.el_type(i) == SEQ_TY && a.params.get(i).is_some_and(|p| p.group(2).len() == 8));
+    if disable_ground_dive {
+        let seq_i: usize = root_seq.ok_or(E::Format("tailpasaran_land_mode: missing 8-phase lifecycle Sequential"))?;
+        while a.params[seq_i].group(2).len() > 4 {
+            let last: usize = a.params[seq_i].group(2).len() - 1;
+            a.params[seq_i].remove_plug(2, last)?;
+        }
+        let idle_eul: usize = a.params[seq_i].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle phase"))?;
+        if a.el_type(idle_eul) == EUL_TY {
+            let enter_par: usize = a.params[idle_eul].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle enter"))?;
+            if a.el_type(enter_par) == PAR_TY {
+                let tpl: Plug = a.params[enter_par].group(2).first().cloned().ok_or(E::Format("tailpasaran_land_mode: idle enter has no plugs"))?;
+                for cls in [RESET_TRACKED, CLEAR_TARGET, DEL_MEMORY] {
+                    let node_i: usize = a.find_els(cls).into_iter().next().ok_or_else(|| E::Msg(format!("tailpasaran_land_mode: missing {cls}")))?;
+                    let has_it: bool = a.params[enter_par].group(2).iter().any(|p| p.a as usize == node_i);
+                    if !has_it {
+                        let end: usize = a.params[enter_par].group(2).len();
+                        a.params[enter_par].add_plug(2, end, Plug { a: node_i as u32, b: tpl.b, extra: vec![0; tpl.extra.len()] })?;
+                    }
+                }
+            }
+        }
+        let warp_home: usize = a.find_els(WARP_HOME).into_iter().next().ok_or(E::Format("tailpasaran_land_mode: missing OneShotWarpToHomeMatrix"))?;
+        let terr_q: Vec<usize> = a.find_els(OUTSIDE_TERR);
+        let terr_sel: usize = (0..a.els.len())
+            .find(|&i| a.el_type(i) == BOOL_TY && a.input_ids(i, BOOL).into_iter().any(|g| a.input(BOOL, g).is_some_and(|x| terr_q.iter().any(|&q| x.src == q as i16))))
+            .ok_or(E::Format("tailpasaran_land_mode: missing territory BoolSelector"))?;
+        let terr_true: usize = a.params[terr_sel].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing territory True plug"))?;
+        if a.el_name(terr_true) != SET_SUCCESS {
+            return Err(E::Format("tailpasaran_land_mode: territory True plug is not ExecuteGenericSetResultSuccess").into());
+        }
+        let room_sel: usize = a
+            .find_els(ROOM_CHECK)
+            .into_iter()
+            .find(|&i| a.params[i].group(2).iter().any(|p| p.a as usize == terr_sel))
+            .ok_or(E::Format("tailpasaran_land_mode: missing circular-swim room check"))?;
+        let room_out_pos: usize = a.params[room_sel]
+            .group(2)
+            .iter()
+            .position(|p| a.el_name(p.a as usize) == SET_SUCCESS)
+            .ok_or(E::Format("tailpasaran_land_mode: missing IsOutOfRoom ExecuteGenericSetResultSuccess"))?;
+        let return_par: usize = a.add_node(&hook::both("tailpasaran return home", warp_home, terr_true))?;
+        let room_base: usize = a.params[room_sel].pl[2][1] as usize;
+        a.params[room_sel].plugs[room_base + room_out_pos].a = return_par as u32;
+        let terr_base: usize = a.params[terr_sel].pl[2][1] as usize;
+        a.params[terr_sel].plugs[terr_base].a = return_par as u32;
+    }
+    if vulnerable_while_idle {
+        let seq_i: usize = root_seq.ok_or(E::Format("tailpasaran_land_mode: missing lifecycle Sequential"))?;
+        let idle_eul: usize = a.params[seq_i].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle phase"))?;
+        if a.el_type(idle_eul) == EUL_TY {
+            let enter_par: usize = a.params[idle_eul].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle enter"))?;
+            if a.el_type(enter_par) == PAR_TY {
+                let mut pos: usize = 0;
+                while pos < a.params[enter_par].group(2).len() {
+                    let target: usize = a.params[enter_par].group(2)[pos].a as usize;
+                    if a.el_name(target) == NO_HIT_RB {
+                        a.params[enter_par].remove_plug(2, pos)?;
+                    } else {
+                        pos += 1;
+                    }
+                }
+            }
+            let update_par: usize = a.params[idle_eul].group(2).get(1).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle update"))?;
+            if a.el_type(update_par) == PAR_TY {
+                let mut pos: usize = 0;
+                while pos < a.params[update_par].group(2).len() {
+                    let target: usize = a.params[update_par].group(2)[pos].a as usize;
+                    if a.el_name(target) == INVINCIBLE {
+                        a.params[update_par].remove_plug(2, pos)?;
+                    } else {
+                        pos += 1;
+                    }
+                }
+            }
+        }
+    }
+    if roam_while_idle {
+        let seq_i: usize = root_seq.ok_or(E::Format("tailpasaran_land_mode: missing lifecycle Sequential"))?;
+        let idle_eul: usize = a.params[seq_i].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle phase"))?;
+        let swim_eul: usize = a.params[seq_i].group(2).get(3).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing circular swim phase"))?;
+        if a.el_type(idle_eul) == EUL_TY && a.el_type(swim_eul) == EUL_TY {
+            let idle_enter: usize = a.params[idle_eul].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle enter"))?;
+            let idle_update: usize = a.params[idle_eul].group(2).get(1).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle update"))?;
+            let swim_enter: usize = a.params[swim_eul].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing swim enter"))?;
+            let swim_update: usize = a.params[swim_eul].group(2).get(1).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing swim update"))?;
+            let phase_init: usize = a.params[swim_enter]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == SET_BB_F32 && a.prop_str(i, "BlackboardKey") == Some("MoveWavePhase"))
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim MoveWavePhase init"))?;
+            let ground_seq: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_type(i) == SEQ_TY)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim ground-follow Sequential"))?;
+            let phase_step: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == SET_BB_F32 && a.prop_str(i, "BlackboardKey") == Some("MoveWavePhase"))
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim MoveWavePhase step"))?;
+            let swim_move: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == MOVE_TO)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim linear velocity"))?;
+            let swim_look: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == LOOK_IK)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim LookIK"))?;
+            let swim_lod: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == FORBID_LOD)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim LOD forbid"))?;
+            let idle_turn: usize = a.add_node(
+                &Spec::node(ANG_VEL, "tailpasaran#idle_turn")
+                    .constant(1, "IsLocal", b_bytes(false))
+                    .constant(4, "AngularVelocity", v3_bytes([0.0, 0.75, 0.0])),
+            )?;
+            let enter_tpl: Plug = a.params[idle_enter].group(2).first().cloned().ok_or(E::Format("tailpasaran_land_mode: idle enter has no plugs"))?;
+            if !a.params[idle_enter].group(2).iter().any(|p| p.a as usize == phase_init) {
+                let end: usize = a.params[idle_enter].group(2).len();
+                a.params[idle_enter].add_plug(2, end, Plug { a: phase_init as u32, b: enter_tpl.b, extra: vec![0; enter_tpl.extra.len()] })?;
+            }
+            let mut pos: usize = 0;
+            while pos < a.params[idle_update].group(2).len() {
+                let target: usize = a.params[idle_update].group(2)[pos].a as usize;
+                let is_wait_offset: bool = a.el_name(target) == BONE_CTRL
+                    && a.find_in(target, 1, "EnableTranslation").and_then(|g| a.input(1, g)).is_some_and(|x| x.val == vec![1, 0, 0, 0]);
+                if is_wait_offset {
+                    a.params[idle_update].remove_plug(2, pos)?;
+                } else {
+                    pos += 1;
+                }
+            }
+            let upd_tpl: Plug = a.params[idle_update].group(2).first().cloned().ok_or(E::Format("tailpasaran_land_mode: idle update has no plugs"))?;
+            for node_i in [ground_seq, phase_step, swim_move, swim_look, swim_lod, idle_turn] {
+                if !a.params[idle_update].group(2).iter().any(|p| p.a as usize == node_i) {
+                    let end: usize = a.params[idle_update].group(2).len();
+                    a.params[idle_update].add_plug(2, end, Plug { a: node_i as u32, b: upd_tpl.b, extra: vec![0; upd_tpl.extra.len()] })?;
+                }
+            }
+        }
+    }
+    let errs: Vec<String> = audit(a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("tailpasaran_land_mode: invalid AINB: {}", errs.join("; "))).into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf as PB;
@@ -3713,8 +3954,9 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 80);
+        assert_eq!(all.len(), 81);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
+        assert_eq!(find("tailpasaran_land_mode").unwrap().params.len(), 5);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 13);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -4528,6 +4770,46 @@ mod tests {
         let bl: &[Nd] = own_sh_y.root.get("DamageBlackList").and_then(Nd::as_arr).unwrap();
         assert_eq!(bl.len(), 1);
         assert_eq!(bl[0].get("AttackIdentifier").and_then(Nd::as_arr).and_then(|a| a.first()).and_then(Nd::as_str), Some("MoblinClubShockWave"));
+    }
+
+    #[test]
+    fn feat_tailpasaran_land_mode_respects_switches_and_rejects_bad_idle_as() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Tailpasaran");
+        let off: Recipe = recipe_v2(
+            "Enemy_C_Tailpasaran",
+            "Enemy_Tailpasaran",
+            vec![Change::Behavior {
+                id: "land".to_string(),
+                card: "tailpasaran_land_mode".to_string(),
+                values: vec![
+                    ("idle_as".to_string(), J::Str("".to_string())),
+                    ("enable_tail_physics".to_string(), J::Bool(false)),
+                    ("disable_ground_dive".to_string(), J::Bool(false)),
+                    ("vulnerable_while_idle".to_string(), J::Bool(false)),
+                    ("roam_while_idle".to_string(), J::Bool(false)),
+                ],
+            }],
+        );
+        let ap: Applied = apply_recipe(&es, &off, &mut rf).unwrap();
+        let ai: &Entry = ap.entries.iter().find(|e| e.name == "AI/Enemy_C_Tailpasaran.root.ainb").unwrap();
+        let a: Ainb = Ainb::parse(&ai.data).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        assert_eq!(a.params[0].group(2).len(), 8);
+        assert!(a.find_els(ONE_SHOT_AS).into_iter().any(|i| a.prop_str(i, AS_CMD) == Some("Wait")));
+        let idle_eul: usize = a.params[0].group(2)[0].a as usize;
+        let idle_update: usize = a.params[idle_eul].group(2)[1].a as usize;
+        assert!(a.params[idle_update].group(2).iter().any(|p| a.el_name(p.a as usize) == "ExecuteInvincible"));
+        let bad: Recipe = recipe_v2(
+            "Enemy_C_Tailpasaran",
+            "Enemy_Tailpasaran",
+            vec![Change::Behavior {
+                id: "land".to_string(),
+                card: "tailpasaran_land_mode".to_string(),
+                values: vec![("idle_as".to_string(), J::Str("NoSuchAnim".to_string()))],
+            }],
+        );
+        assert!(matches!(apply_recipe(&es, &bad, &mut rf), Err(Fail::Refused(_))));
     }
 
     #[test]

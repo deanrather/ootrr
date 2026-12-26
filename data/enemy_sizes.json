@@ -5336,7 +5336,7 @@
         }
       }
     },
-    "Enemy_Tailpasaran": {
+    "Enemy_C_Tailpasaran": {
       "L": {
         "actor": "Enemy_C_L_Tailpasaran",
         "scale": 2.216,

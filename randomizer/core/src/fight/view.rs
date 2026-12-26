@@ -2325,7 +2325,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_all_42_custom_enemies_have_recipes_and_open_cleanly_in_view() {
+    fn feat_all_43_custom_enemies_have_recipes_and_open_cleanly_in_view() {
         let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         let customs: Vec<&str> = d
             .kinds
@@ -2333,7 +2333,7 @@ mod tests {
             .filter(|k| k.source == crate::enemy_rando::data::Source::Custom)
             .map(|k| k.id.as_str())
             .collect();
-        assert_eq!(customs.len(), 47, "expected 47 custom enemies, got {}", customs.len());
+        assert_eq!(customs.len(), 48, "expected 48 custom enemies, got {}", customs.len());
         let dir: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
         let mut parsed: Vec<Recipe> = Vec::with_capacity(customs.len());
         for id in &customs {

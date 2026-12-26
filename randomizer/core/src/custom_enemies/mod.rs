@@ -32,6 +32,7 @@ pub mod skin;
 pub mod skull_kid;
 pub mod skullwalltula;
 pub mod stalchild;
+pub mod tailpasaran;
 pub mod tektites;
 pub mod titan_tektite;
 pub mod volvagia;
@@ -123,6 +124,7 @@ pub const FAMILIES: [Family; 26] = [
     Family { name: "bongo_hand", base_of: bongo_hand::base_of, sources: bongo_hand::sources, scan: Scan::Seen(bongo_hand::placed), write: Write::Placed(bongo_hand::write) },
     Family { name: "gossip_missile", base_of: gossip_missile::base_of, sources: gossip_missile::sources, scan: Scan::Seen(gossip_missile::placed), write: Write::Placed(gossip_missile::write) },
     Family { name: "skullwalltula", base_of: skullwalltula::base_of, sources: skullwalltula::sources, scan: Scan::Seen(skullwalltula::placed), write: Write::Placed(skullwalltula::write) },
+    Family { name: "tailpasaran", base_of: tailpasaran::base_of, sources: || packs(&[tailpasaran::BASE]), scan: Scan::Seen(tailpasaran::placed), write: Write::Placed(tailpasaran::write) },
 ];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
@@ -428,6 +430,7 @@ mod tests {
             "bongo_hand",
             "gossip_missile",
             "skullwalltula",
+            "tailpasaran",
         ];
         assert_eq!(names, want);
         let late: Vec<&str> = FAMILIES.iter().filter(|f| matches!(f.write, Write::Encounter(_))).map(|f| f.name).collect();

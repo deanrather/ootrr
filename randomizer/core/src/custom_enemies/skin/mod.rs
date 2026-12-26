@@ -41,6 +41,7 @@ pub const PLAIN: [&str; 19] = [
     "Enemy_C_Skullfloortulla",
     "Enemy_C_Stalchild",
     "Enemy_C_StalchildBig",
+    "Enemy_C_Tailpasaran",
 ];
 pub const LOOK: [&str; 14] = [
     "Enemy_C_BubbleBlue",
@@ -436,6 +437,7 @@ const READS: [(&str, &[&str]); 33] = [
     ("Enemy_C_Skullfloortulla", &["Model/Enemy_Skullwalltula.Enemy_Skullwalltula.bfres.zs", "Model/Enemy_Skulltula_Gold_Animation.anim.bfres.zs", "Model/Enemy_Skullwalltula_Animation.anim.bfres.zs"]),
     ("Enemy_C_Stalchild", &["Model/Enemy_Stalchild.Enemy_Stalchild.bfres.zs", "Model/Enemy_Stalchild_Animation.anim.bfres.zs"]),
     ("Enemy_C_StalchildBig", &["Model/Enemy_Stalchild_Big.Enemy_Stalchild_Big.bfres.zs", "Model/Enemy_Stalchild_Animation.anim.bfres.zs"]),
+    ("Enemy_C_Tailpasaran", &["Model/Enemy_Tailpasaran.Enemy_Tailpasaran.bfres.zs", "Model/Enemy_Tailpasaran_Animation.anim.bfres.zs"]),
     ("Enemy_C_TektiteBlue", &["Model/Enemy_Tektite_Blue.Enemy_Tektite_Blue.bfres.zs", "Model/Enemy_Tektite_Red_Animation.anim.bfres.zs"]),
     ("Enemy_C_TektiteRed", &["Model/Enemy_Tektite_Red.Enemy_Tektite_Red.bfres.zs", "Model/Enemy_Tektite_Red_Animation.anim.bfres.zs"]),
     ("Enemy_C_Wallmaster", &["Model/Enemy_Floormaster.Enemy_Floormaster.bfres.zs", "Model/Enemy_Floormaster_Animation.anim.bfres.zs", "Model/Enemy_Floormaster.anim.bfres.zs"]),
