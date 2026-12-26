@@ -1116,6 +1116,10 @@ mod tests {
         let link: String = refd_opt(&ball.entries, &pk::actor_file(&ball.actor), "Components/ELinkRef").unwrap();
         let link: By = By::parse(&find_entry(&ball.entries, &link).unwrap().data).unwrap();
         assert_eq!(link.root.get("UserName").and_then(Nd::as_str), Some(ICE));
+        let shoot: String = refd_opt(&ball.entries, &pk::actor_file(&ball.actor), "Components/ShootableRef").unwrap();
+        assert_eq!(shoot, format!("Component/ShootableParam/{}.game__component__ShootableParam.bgyml", ball.actor));
+        let shoot: By = By::parse(&find_entry(&ball.entries, &shoot).unwrap().data).unwrap();
+        assert_eq!(shoot.root.get("StraightIsCheckWaterContact"), Some(&Nd::Bool(false)));
     }
 
     #[test]
@@ -1133,7 +1137,7 @@ mod tests {
         assert_eq!(path, format!("AI/{FIREBALL}.root.ainb"));
         assert_eq!(a.queries_read(death_switch(&a)).len(), 1);
         let added: Vec<&str> = ball.entries.iter().map(|e| e.name.as_str()).filter(|n| !ball.base.iter().any(|b| b.name == *n)).collect();
-        assert!(added.iter().all(|n| !n.starts_with("AI/") && !n.starts_with("Phive/") && !n.starts_with("Component/Physics/")), "{added:?}");
+        assert!(added.iter().all(|n| !n.starts_with("AI/") && !n.starts_with("Phive/") && !n.starts_with("Component/Physics/") && !n.starts_with("Component/ShootableParam/")), "{added:?}");
     }
 
     fn shipped_octorok() -> Recipe {

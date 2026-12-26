@@ -1276,6 +1276,7 @@ pub(super) struct Conversion<'a> {
 }
 
 const IN_WATER: &str = "QueryPhysicsMainRigidBodyIsInWater";
+const WATER_CONTACT: &str = "StraightIsCheckWaterContact";
 const ENEMY_LAYER: &str = "Enemy";
 const BUOYANCY_OFF: &str = "Disable";
 const BODY_ROWS: &str = "RigidBodyEntityNamePathAry";
@@ -1401,43 +1402,48 @@ fn ignore_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, r
 }
 
 fn survive_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
-    let Some(info_old) = refd_opt(base, &pk::actor_file(donor), "Components/AIInfoRef") else {
-        return Ok(());
-    };
-    let Some(path) = ain_ref_opt(base, &info_old, "RootAIRef") else {
-        return Ok(());
-    };
-    let mut a: Ainb = Ainb::parse(&find_entry(base, &path)?.data)?;
-    let wet: Vec<usize> = a.find_els(IN_WATER);
-    if wet.is_empty() {
-        return Ok(());
-    }
-    for i in 0..a.els.len() {
-        let fed: Vec<String> = a
-            .input_ids(i, BOOL)
-            .into_iter()
-            .filter_map(|g| a.input(BOOL, g))
-            .filter(|x| usize::try_from(x.src).is_ok_and(|s| wet.contains(&s)))
-            .map(|x| a.s(x.name).to_string())
-            .collect();
-        for input in &fed {
-            a.force_bool(i, input, false)?;
+    let actor: String = pk::actor_file(donor);
+    if let Some(info_old) = refd_opt(base, &actor, "Components/AIInfoRef")
+        && let Some(path) = ain_ref_opt(base, &info_old, "RootAIRef")
+    {
+        let mut a: Ainb = Ainb::parse(&find_entry(base, &path)?.data)?;
+        let wet: Vec<usize> = a.find_els(IN_WATER);
+        if !wet.is_empty() {
+            for i in 0..a.els.len() {
+                let fed: Vec<String> = a
+                    .input_ids(i, BOOL)
+                    .into_iter()
+                    .filter_map(|g| a.input(BOOL, g))
+                    .filter(|x| usize::try_from(x.src).is_ok_and(|s| wet.contains(&s)))
+                    .map(|x| a.s(x.name).to_string())
+                    .collect();
+                for input in &fed {
+                    a.force_bool(i, input, false)?;
+                }
+                if !fed.is_empty() {
+                    a.sync_queries(i)?;
+                }
+            }
+            let spots: Vec<u16> = wet.iter().filter_map(|&w| a.query_pos(w)).map(|p| p as u16).collect();
+            if (0..a.els.len()).any(|i| a.queries_read(i).iter().any(|q| spots.contains(q))) {
+                return Err(Refusal::new(Kind::Graph, format!("{donor} reads {IN_WATER} in a way survive_water cannot cut")).into());
+            }
+            retitle(&mut a, &format!("{name}.root"));
+            let info_new: String = format!("AI/AIInfo/{name}.engine__actor__AIInfo.bgyml");
+            let mut info: By = By::parse(&find_entry(base, &info_old)?.data)?;
+            info.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{name}.root.ain")));
+            out.push(Entry { name: format!("AI/{name}.root.ainb"), data: a.write()? });
+            out.push(Entry { name: info_new.clone(), data: info.write()? });
+            refs.push(("AIInfoRef", format!("?{info_new}")));
         }
-        if !fed.is_empty() {
-            a.sync_queries(i)?;
-        }
     }
-    let spots: Vec<u16> = wet.iter().filter_map(|&w| a.query_pos(w)).map(|p| p as u16).collect();
-    if (0..a.els.len()).any(|i| a.queries_read(i).iter().any(|q| spots.contains(q))) {
-        return Err(Refusal::new(Kind::Graph, format!("{donor} reads {IN_WATER} in a way survive_water cannot cut")).into());
+    if let Some(shoot_old) = refd_opt(base, &actor, "Components/ShootableRef") {
+        let mut shoot: By = By::parse(&find_entry(base, &shoot_old)?.data)?;
+        shoot.root.set(WATER_CONTACT, Nd::Bool(false));
+        let shoot_new: String = format!("Component/ShootableParam/{name}.game__component__ShootableParam.bgyml");
+        out.push(Entry { name: shoot_new.clone(), data: shoot.write()? });
+        refs.push(("ShootableRef", format!("?{shoot_new}")));
     }
-    retitle(&mut a, &format!("{name}.root"));
-    let info_new: String = format!("AI/AIInfo/{name}.engine__actor__AIInfo.bgyml");
-    let mut info: By = By::parse(&find_entry(base, &info_old)?.data)?;
-    info.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{name}.root.ain")));
-    out.push(Entry { name: format!("AI/{name}.root.ainb"), data: a.write()? });
-    out.push(Entry { name: info_new.clone(), data: info.write()? });
-    refs.push(("AIInfoRef", format!("?{info_new}")));
     Ok(())
 }
 
