@@ -104,6 +104,19 @@ pub const ELEMENT_IMMUNITY_PARAMS: &[ParamDef] = &[
     },
 ];
 
+pub const PARALYZE_SPRINT_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: "condition_type",
+        title: "Target Bad Condition Type",
+        unit: Unit::None,
+        ty: Type::S32,
+        default: ParamDefault::S32(3),
+        tried: Tried::No,
+        choices: &[],
+        note: "Bad-condition enum checked on TargetSlot 0 (3 = SleepParalysis). Routes SelectorTwoRange OutsideRange into InsideRange while active.",
+    },
+];
+
 pub const SHOCKWAVE_HITBOX_PARAMS: &[ParamDef] = &[
     ParamDef { key: "top_y", title: "Top Height", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.5), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "bottom_y", title: "Bottom Depth", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-2.5), tried: Tried::Yes, choices: &[], note: "" },
@@ -2501,6 +2514,75 @@ pub(super) fn apply_element_immunity(
     Ok(())
 }
 
+pub(super) fn apply_paralyze_sprint(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(def.id);
+    let cond_type: i32 = param_s32(def, values, "condition_type", at)?;
+    if !(0..=32).contains(&cond_type) {
+        return Err(refuse(format!("paralyze_sprint: condition_type {cond_type} out of range 0..=32")).into());
+    }
+    let path: String = resolve_graph(base_pack, n, &Graph::Fight("LandBattle".to_string()))?;
+    let dst: String = st.ensure_ainb(base_pack, n, &path)?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("paralyze_sprint: LandBattle missing"))?;
+    let mut found: Option<(usize, usize, usize, usize)> = None;
+    for sel in a.find_els("SelectorTwoRange") {
+        let weapon_range: bool = a.prop_bool(sel, "ConsiderWeaponRange") == Some(true)
+            || a.find_in(sel, 1, "ConsiderWeaponRange")
+                .and_then(|g| a.input(1, g))
+                .is_some_and(|x| x.val.first().copied().unwrap_or(0) != 0);
+        if !weapon_range {
+            continue;
+        }
+        let g2_b: usize = a.params[sel].pl[2][1] as usize;
+        let g2_n: usize = a.params[sel].pl[2][0] as usize;
+        let mut inside: Option<usize> = None;
+        let mut outside: Option<(usize, usize)> = None;
+        for j in g2_b..g2_b + g2_n {
+            let label: Option<&str> = a.pool.get(a.params[sel].plugs[j].b);
+            if label == Some("InsideRange") {
+                inside = Some(a.params[sel].plugs[j].a as usize);
+            } else if label == Some("OutsideRange") {
+                outside = Some((j, a.params[sel].plugs[j].a as usize));
+            }
+        }
+        if let (Some(ins), Some((out_pos, out_node))) = (inside, outside) {
+            found = Some((sel, ins, out_pos, out_node));
+            break;
+        }
+    }
+    let (sel, inside_node, outside_pos, outside_node): (usize, usize, usize, usize) =
+        found.ok_or_else(|| refuse(format!("{} LandBattle has no ConsiderWeaponRange SelectorTwoRange with InsideRange/OutsideRange", n.base)))?;
+    let q_candidates: Vec<usize> = a.find_els("QueryIsBadConditionTargetActor");
+    let q_src: usize = q_candidates
+        .iter()
+        .copied()
+        .find(|&i| a.in_s32(i, "TargetSlot") == Some(0) && a.in_s32(i, "Type") == Some(cond_type))
+        .or_else(|| q_candidates.first().copied())
+        .ok_or_else(|| refuse(format!("{} LandBattle has no QueryIsBadConditionTargetActor", n.base)))?;
+    let seed: String = format!("paralyze_sprint:{}:{at}", n.enemy);
+    let q_clone: usize = crate::ainb::graft::clone_leaf(a, q_src, &format!("{seed} q"))?;
+    if let Some(slot_in) = a.find_in(q_clone, 0, "TargetSlot") {
+        a.set_in_val(0, slot_in, &0i32.to_le_bytes())?;
+    }
+    if let Some(type_in) = a.find_in(q_clone, 0, "Type") {
+        a.set_in_val(0, type_in, &cond_type.to_le_bytes())?;
+    }
+    let sw_seed: String = format!("{seed} sw");
+    let mut sw: Spec<'_> = hook::switch(&sw_seed, q_clone, inside_node, outside_node);
+    for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
+        x.2 = flag(true);
+    }
+    let sw_id: usize = a.add_node(&sw)?;
+    a.params[sel].plugs[outside_pos].a = sw_id as u32;
+    st.repoint_ainb(base_pack, n, &path, &dst, &mut BS::new())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2685,6 +2767,51 @@ mod tests {
             Err(Fail::Refused(e)) => assert!(e.text.contains("already has a shooter"), "{}", e.text),
             Err(_) => panic!("expected refusal for enemy with existing ShooterRef"),
             Ok(_) => panic!("shield_bash should refuse overwriting existing ShooterRef"),
+        }
+    }
+
+    #[test]
+    fn feat_paralyze_sprint_hooks_redead_and_gibdo_and_audits_clean() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        for enemy in ["Enemy_ReDead", "Enemy_Gibdo"] {
+            let raw_pack: Vec<u8> = rf.read_zs(&pk::pack_of(enemy)).unwrap();
+            let es: Vec<Entry> = crate::sarc::parse(&raw_pack).unwrap();
+            let r: Recipe = Recipe {
+                format: FORMAT_V2,
+                enemy: enemy.to_string(),
+                base: enemy.to_string(),
+                changes: vec![Change::Behavior {
+                    id: "sprint".to_string(),
+                    card: "paralyze_sprint".to_string(),
+                    values: vec![("condition_type".to_string(), J::from(3))],
+                }],
+                enhanced: Vec::new(),
+                multiplayer: Vec::new(),
+                inherit_base_layers: true,
+                layout: None,
+            };
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                let findings: Vec<String> = audit(&a);
+                assert!(findings.is_empty(), "{enemy} {} audit findings: {findings:?}", e.name);
+            }
+            let lb_e: &Entry = ap.entries.iter().find(|e| e.name.contains("LandBattle") && e.name.ends_with(".ainb") && e.name.contains("Ootrr")).unwrap();
+            let lb_a: Ainb = Ainb::parse(&lb_e.data).unwrap();
+            let sel: usize = lb_a
+                .find_els("SelectorTwoRange")
+                .into_iter()
+                .find(|&i| {
+                    lb_a.prop_bool(i, "ConsiderWeaponRange") == Some(true)
+                        || lb_a.find_in(i, 1, "ConsiderWeaponRange").and_then(|g| lb_a.input(1, g)).is_some_and(|x| x.val.first().copied().unwrap_or(0) != 0)
+                })
+                .unwrap();
+            let out_node: usize = lb_a.params[sel].group(2).iter().find(|p| lb_a.pool.get(p.b) == Some("OutsideRange")).unwrap().a as usize;
+            assert_eq!(lb_a.prop_bool(out_node, "IsNoSelectWhenChildBusy"), Some(true), "{enemy} switch missing IsNoSelectWhenChildBusy");
         }
     }
 }
