@@ -1460,6 +1460,56 @@ fn flatten_actor(out: &mut Vec<Entry>, actor_path: &str) -> Res<()> {
     Ok(())
 }
 
+fn merge_over(under: Nd, over: Nd) -> Nd {
+    match (under, over) {
+        (Nd::Map(rows), Nd::Map(own)) => {
+            let mut out: Nd = Nd::Map(rows);
+            for (k, v) in own {
+                let merged: Nd = match out.get(&k) {
+                    Some(old) => merge_over(old.clone(), v),
+                    None => v,
+                };
+                out.set(&k, merged);
+            }
+            out
+        }
+        (_, own) => own,
+    }
+}
+
+fn flatten_actor(out: &mut Vec<Entry>, actor_path: &str) -> Res<()> {
+    let own: &Entry = out
+        .iter()
+        .find(|e| e.name == actor_path)
+        .ok_or_else(|| E::Msg(format!("fight editor: missing {actor_path}")))?;
+    let mut y: By = By::parse(&own.data)?;
+    let mut seen: BS<String> = BS::from([actor_path.to_string()]);
+    while let Some(up) = y.root.get("$parent").and_then(Nd::as_str).and_then(resolve_ref) {
+        if !up.starts_with("Actor/") || !up.ends_with(".engine__actor__ActorParam.bgyml") {
+            break;
+        }
+        if seen.contains(&up) {
+            return Err(E::Msg(format!("fight editor: {actor_path} inherits from itself through {up}")));
+        }
+        let Some(e) = out.iter().find(|e| e.name == up) else {
+            break;
+        };
+        let base: By = By::parse(&e.data)?;
+        y.root.remove("$parent");
+        y.root = merge_over(base.root, y.root);
+        seen.insert(up);
+    }
+    if seen.len() == 1 {
+        return Ok(());
+    }
+    let data: Vec<u8> = rb::byml(&y, E::Msg(format!("fight editor: the flattened {actor_path} file does not read back")))?;
+    out.retain(|e| e.name == actor_path || !seen.contains(&e.name));
+    for e in out.iter_mut().filter(|e| e.name == actor_path) {
+        e.data = data.clone();
+    }
+    Ok(())
+}
+
 pub fn sync_effect_user(info: &mut By, ep: &ExtraPack) -> Res<bool> {
     let actor: By = match ep.entries.iter().find(|e| e.name == pk::actor_file(&ep.actor)) {
         Some(e) => By::parse(&e.data)?,

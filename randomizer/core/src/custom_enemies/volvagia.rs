@@ -528,6 +528,11 @@ mod tests {
         a.iter().filter(|(k, v)| b.get(k) != Some(v)).map(|(k, _)| k.clone()).collect()
     }
 
+    fn changed_refs(own: &Byml, base: &Byml) -> Vec<String> {
+        let (Some(Node::Map(a)), Some(b)) = (own.root.get("Components"), base.root.get("Components")) else { panic!() };
+        a.iter().filter(|(k, v)| b.get(k) != Some(v)).map(|(k, _)| k.clone()).collect()
+    }
+
     #[test]
     fn the_clone_pack_is_the_volvagia_pack_plus_nine_files_of_its_own() {
         let Some(r) = root() else { return };
