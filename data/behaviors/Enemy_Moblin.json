@@ -53,7 +53,7 @@
         "donor_actor": "Enemy_Moblin_Club",
         "donor_projectile": "Enemy_MoblinClub_ShockWave",
         "slot": "ShockWave",
-        "bone": "Spear_Base",
+        "bone": "Root",
         "charge": 42,
         "charge_as": "Find",
         "speed": 14.0,
