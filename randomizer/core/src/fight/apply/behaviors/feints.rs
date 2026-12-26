@@ -2222,4 +2222,63 @@ mod tests {
         assert_eq!(back.write().unwrap(), bytes);
         assert!(audit(&back).is_empty(), "{:?}", audit(&back));
     }
+
+    #[test]
+    fn feat_stalfos_in_place_enhanced_builds_and_audits_cleanly() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Stalfos")).unwrap()).unwrap();
+        let parsed: Recipe = crate::custom_enemies::shipped_in_place()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.enemy == "Enemy_Stalfos")
+            .unwrap();
+        let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        let action_path: &str = "AI/Enemy_Stalfos_Ootrr.action.root.ainb";
+        assert!(es.iter().all(|e| !e.name.ends_with("Enemy_Stalfos.action.root.ainb")));
+        let a: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+        assert!(audit(&a).is_empty(), "action audit: {:?}", audit(&a));
+        for cmd in [
+            "BasicAttack:Chance",
+            "BasicAttack:FeintShort",
+            "BasicAttack:FeintLong",
+            "ConsecutiveAttack:LateFinish",
+            "JumpAttack:Coil",
+            "BasicAttack:FadeLeap",
+            "BasicAttack:LeapFollow",
+            "BasicAttack:ShieldBash",
+        ] {
+            assert!(a.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
+        }
+
+        let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file("Enemy_Stalfos")).unwrap().data).unwrap();
+        let bsa_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap();
+        let bsa_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(bsa_ref).unwrap()).unwrap().data).unwrap();
+        let slot: &str = bsa_by.root.get("ActionSlotMainAin").and_then(Nd::as_str).unwrap();
+        assert!(slot.ends_with("/Enemy_Stalfos_Ootrr.action.root.ain"), "{slot}");
+
+        let selectors: Vec<By> = ap
+            .entries
+            .iter()
+            .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
+            .map(|e| By::parse(&e.data).unwrap())
+            .collect();
+        assert!(!selectors.is_empty());
+        for (verb, variations) in [
+            ("BasicAttack", vec!["FeintShort", "FeintLong", "FadeLeap", "LeapFollow", "ShieldBash"]),
+            ("ConsecutiveAttack", vec!["LateFinish"]),
+            ("JumpAttack", vec!["Coil"]),
+        ] {
+            let h: u32 = murmur3_32(verb.as_bytes(), 0);
+            let mut seen: usize = 0;
+            for y in &selectors {
+                let base: usize = find_selector_weights(y, h, "Chance").len();
+                seen += base;
+                for var in &variations {
+                    assert_eq!(find_selector_weights(y, h, var).len(), base, "{verb}:{var}");
+                }
+            }
+            assert!(seen > 0, "no privatized selector offers {verb}:Chance");
+        }
+    }
 }
