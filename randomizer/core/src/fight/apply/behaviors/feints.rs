@@ -29,13 +29,13 @@ const TRIGGER: &str = "QueryTargetIsInAttackMotionLastFrame";
 const DAMAGED: &str = "QueryLifeIsExternalDamaged";
 const AND: &str = "QueryLogicalConjunction";
 const OR: &str = "QueryLogicalDisjunction";
-const UNTIL: &str = "ExecuteGenericBoolForceResult";
+pub(super) const UNTIL: &str = "ExecuteGenericBoolForceResult";
 const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
 const SET_BB_BOOL: &str = "ExecuteBlackboardSetBool";
 const SPLIT_TIMING: u16 = 500;
-const PLAYING: &str = "QueryASIsPlayingSame";
+pub(super) const PLAYING: &str = "QueryASIsPlayingSame";
 const NOT: &str = "QueryInvertBool";
-const ON_FINISH: i32 = 2;
+pub(super) const ON_FINISH: i32 = 2;
 const FIRST_CHILD: i32 = 1;
 const CHILD_PLUGS: usize = 2;
 const MAIN_SLOT: i32 = 0;
@@ -197,7 +197,7 @@ pub(super) fn build_play<'a>(seed: &'a str, cmd: u32, empty: u32, keep: bool) ->
         .prop(3, "Partial", empty.to_le_bytes().to_vec())
 }
 
-fn build_playing<'a>(seed: &'a str, cmd: u32, on_enter: bool) -> Spec<'a> {
+pub(super) fn build_playing<'a>(seed: &'a str, cmd: u32, on_enter: bool) -> Spec<'a> {
     let mut s: Spec = Spec::query(PLAYING, seed)
         .constant(0, "Slot", MAIN_SLOT.to_le_bytes().to_vec())
         .constant(3, "ASCommand", cmd.to_le_bytes().to_vec())

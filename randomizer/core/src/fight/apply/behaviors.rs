@@ -1,5 +1,6 @@
 mod advanced;
 mod anubis;
+mod armos;
 mod arrow_dodge;
 mod back_walk;
 pub(crate) mod chains;
@@ -352,6 +353,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     skulltula::WEB_SLAM_CARD,
     back_walk::CARD,
     arrow_dodge::CARD,
+    armos::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
         name: "Gohma Claw Windup",
@@ -835,6 +837,10 @@ pub const CARDS: &[BehaviorCardDef] = &[
     },
 ];
 
+pub(crate) fn card_donor(card: &str) -> Option<String> {
+    (card == armos::CARD.id).then(armos::donor_pack)
+}
+
 pub fn catalog() -> &'static [BehaviorCardDef] {
     CARDS
 }
@@ -867,7 +873,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "selector_row" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "selector_row" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "armos_tactics" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -1019,6 +1025,7 @@ pub(super) fn apply(
         "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
         "back_walk" => back_walk::apply(base_pack, rf, n, st, at, values),
         "arrow_dodge" => arrow_dodge::apply(base_pack, rf, n, st, at, values),
+        "armos_tactics" => armos::apply(base_pack, rf, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {
@@ -3600,7 +3607,8 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 78);
+        assert_eq!(all.len(), 79);
+        assert_eq!(find("armos_tactics").unwrap().params.len(), 12);
         assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);
         assert_eq!(find("selector_row").unwrap().params.len(), 9);
         assert_eq!(find("element_immunity").unwrap().params.len(), 1);
