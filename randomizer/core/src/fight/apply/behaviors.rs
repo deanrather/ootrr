@@ -349,6 +349,15 @@ const TAILPASARAN_LAND_MODE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "roam_while_idle", title: "Roam In Circles While Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
+const TAILPASARAN_SURGE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "charge_ticks", title: "Charge Tell Frames", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(45.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "dash_ticks", title: "Surge Lunge Frames", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "dash_speed", title: "Surge Speed", unit: Unit::Text, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "spent_ticks", title: "Spent Recovery Frames", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(75.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "slow_speed", title: "Charge And Spent Speed", unit: Unit::Text, ty: Type::F32, default: ParamDefault::F32(0.6), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "bout_ticks", title: "Circular Swim Bout Cap", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(300.0), tried: Tried::Yes, choices: &[], note: "" },
+];
+
 pub const CARDS: &[BehaviorCardDef] = &[
     chains::CARD,
     feints::CARD,
@@ -830,6 +839,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         params: TAILPASARAN_LAND_MODE_PARAMS,
         heap_extra: 0,
     },
+    BehaviorCardDef {
+        id: "tailpasaran_surge",
+        name: "Tailpasaran Electric Surge",
+        summary: "Add a telegraphed slow electric charge-up, high-speed lunge surge, spent tail-ball recovery window, and brisk bout cap.",
+        params: TAILPASARAN_SURGE_PARAMS,
+        heap_extra: 0,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -1106,6 +1122,7 @@ pub(super) fn apply(
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
         "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
         "tailpasaran_land_mode" => apply_tailpasaran_land_mode(def, base_pack, n, st, at, values),
+        "tailpasaran_surge" => apply_tailpasaran_surge(def, base_pack, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -3568,11 +3585,9 @@ fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &N
     const PAUSE_MASK: &str = "OneShotGenericActorPushPauseMask";
     const INVINCIBLE: &str = "ExecuteInvincible";
     const NO_HIT_RB: &str = "OneShotChangeForceNoHitModeRigidBody";
-    const WARP_HOME: &str = "OneShotWarpToHomeMatrix";
     const RESET_TRACKED: &str = "OneShotPerceptionResetTracked";
     const CLEAR_TARGET: &str = "OneShotTargetClearSlotInfo";
     const DEL_MEMORY: &str = "OneShotDeleteMemoryData";
-    const ROOM_CHECK: &str = "EnemyCommon.SelectorCheckDungeonRoom.module";
     const OUTSIDE_TERR: &str = "QueryNestIsOutsideOfTerritory";
     const SET_SUCCESS: &str = "ExecuteGenericSetResultSuccess";
     const SET_BB_F32: &str = "ExecuteBlackboardSetF32";
@@ -3647,7 +3662,6 @@ fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &N
                 }
             }
         }
-        let warp_home: usize = a.find_els(WARP_HOME).into_iter().next().ok_or(E::Format("tailpasaran_land_mode: missing OneShotWarpToHomeMatrix"))?;
         let terr_q: Vec<usize> = a.find_els(OUTSIDE_TERR);
         let terr_sel: usize = (0..a.els.len())
             .find(|&i| a.el_type(i) == BOOL_TY && a.input_ids(i, BOOL).into_iter().any(|g| a.input(BOOL, g).is_some_and(|x| terr_q.iter().any(|&q| x.src == q as i16))))
@@ -3656,21 +3670,9 @@ fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &N
         if a.el_name(terr_true) != SET_SUCCESS {
             return Err(E::Format("tailpasaran_land_mode: territory True plug is not ExecuteGenericSetResultSuccess").into());
         }
-        let room_sel: usize = a
-            .find_els(ROOM_CHECK)
-            .into_iter()
-            .find(|&i| a.params[i].group(2).iter().any(|p| p.a as usize == terr_sel))
-            .ok_or(E::Format("tailpasaran_land_mode: missing circular-swim room check"))?;
-        let room_out_pos: usize = a.params[room_sel]
-            .group(2)
-            .iter()
-            .position(|p| a.el_name(p.a as usize) == SET_SUCCESS)
-            .ok_or(E::Format("tailpasaran_land_mode: missing IsOutOfRoom ExecuteGenericSetResultSuccess"))?;
-        let return_par: usize = a.add_node(&hook::both("tailpasaran return home", warp_home, terr_true))?;
-        let room_base: usize = a.params[room_sel].pl[2][1] as usize;
-        a.params[room_sel].plugs[room_base + room_out_pos].a = return_par as u32;
+        let terr_false: usize = a.params[terr_sel].group(2).get(1).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing territory False plug"))?;
         let terr_base: usize = a.params[terr_sel].pl[2][1] as usize;
-        a.params[terr_sel].plugs[terr_base].a = return_par as u32;
+        a.params[terr_sel].plugs[terr_base].a = terr_false as u32;
     }
     if vulnerable_while_idle {
         let seq_i: usize = root_seq.ok_or(E::Format("tailpasaran_land_mode: missing lifecycle Sequential"))?;
@@ -3784,6 +3786,133 @@ fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &N
     Ok(())
 }
 
+fn add_bb_f32_set(a: &mut Ainb, seed: &str, key: &str, val: f32) -> Res<usize> {
+    let key_id: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
+    a.add_node(
+        &Spec::node("ExecuteBlackboardSetF32", seed)
+            .prop(0, "BlackboardType", 0i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", b_bytes(true))
+            .prop(1, "IsIgnoreNotExistsError", b_bytes(false))
+            .prop(3, "BlackboardKey", key_id)
+            .constant(2, "F32", val.to_le_bytes().to_vec()),
+    )
+}
+
+fn apply_tailpasaran_surge(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    const SEQ_TY: u16 = 2;
+    const EUL_TY: u16 = 500;
+    const PERM_SEL: &str = "SelectorGameBalanceMeleeBattlePermission";
+    const FRAME_CTR: &str = "SelectorGenericFrameCounter";
+    let charge_ticks: f32 = param_f32(def, values, "charge_ticks", at)?;
+    let dash_ticks: f32 = param_f32(def, values, "dash_ticks", at)?;
+    let dash_speed: f32 = param_f32(def, values, "dash_speed", at)?;
+    let spent_ticks: f32 = param_f32(def, values, "spent_ticks", at)?;
+    let slow_speed: f32 = param_f32(def, values, "slow_speed", at)?;
+    let bout_ticks: f32 = param_f32(def, values, "bout_ticks", at)?;
+    let actor: String = pk::actor_file(&n.base);
+    let ai_info_old: String = refd_opt(base_pack, &actor, &format!("Components/{AI_INFO_REF}"))
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no AIInfo", n.base)).at_change(at).at_card(def.id))?;
+    let root_ref: String = ref_str_opt(base_pack, &ai_info_old, "RootAIRef")
+        .ok_or_else(|| Refusal::new(Kind::Graph, format!("{} AIInfo has no RootAIRef", n.base)).at_change(at).at_card(def.id))?;
+    let file_part: &str = root_ref.rsplit('/').next().unwrap_or(&root_ref);
+    let root_stem: &str = file_part.strip_suffix(".ain").or_else(|| file_part.strip_suffix(".ainb")).unwrap_or(file_part);
+    let ai_old: String = format!("{AI_DIR}{root_stem}.ainb");
+    let ai_new: String = st.ensure_ainb(base_pack, n, &ai_old)?;
+    st.repoint_ainb(base_pack, n, &ai_old, &ai_new, &mut BS::new())?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&ai_old).ok_or(E::Format("tailpasaran_surge: root graph missing"))?;
+    let perm_sel: usize = a.find_els(PERM_SEL).into_iter().next().ok_or(E::Format("tailpasaran_surge: missing permission selector"))?;
+    let perm_exec: usize = a.params[perm_sel].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_surge: missing permission Execute plug"))?;
+    if bout_ticks > 0.0
+        && let Some(bout_ctr) = a.params[perm_exec].group(2).iter().map(|p| p.a as usize).find(|&i| a.el_name(i) == FRAME_CTR)
+    {
+        a.set_prop_f32(bout_ctr, "CountFrames", bout_ticks)?;
+    }
+    let root_seq: Option<usize> = (0..a.els.len()).find(|&i| a.el_type(i) == SEQ_TY && a.params.get(i).is_some_and(|p| p.group(2).len() == 4 || p.group(2).len() == 8));
+    if let Some(seq_i) = root_seq
+        && let Some(swim_eul) = a.params[seq_i].group(2).get(3).map(|p| p.a as usize)
+        && a.el_type(swim_eul) == EUL_TY
+        && let Some(swim_enter) = a.params[swim_eul].group(2).first().map(|p| p.a as usize)
+    {
+        let reset_spd: usize = add_bb_f32_set(a, "tailpasaran#enter_spd", "RunSpeed", 2.0)?;
+        let enter_fade: usize = fx::fade(a, "tailpasaran#enter_fade", "Electric")?;
+        let tpl: Plug = a.params[swim_enter].group(2).first().cloned().ok_or(E::Format("tailpasaran_surge: swim enter has no plugs"))?;
+        for node_i in [reset_spd, enter_fade] {
+            let end: usize = a.params[swim_enter].group(2).len();
+            a.params[swim_enter].add_plug(2, end, Plug { a: node_i as u32, b: tpl.b, extra: vec![0; tpl.extra.len()] })?;
+        }
+    }
+    let set_charge_spd: usize = add_bb_f32_set(a, "tailpasaran#charge_spd", "RunSpeed", slow_speed)?;
+    let elec_on: usize = fx::cue(a, "tailpasaran#elec_on", "Electric")?;
+    let set_dash_spd: usize = add_bb_f32_set(a, "tailpasaran#dash_spd", "RunSpeed", dash_speed)?;
+    let set_spent_spd: usize = add_bb_f32_set(a, "tailpasaran#spent_spd", "RunSpeed", slow_speed)?;
+    let elec_off: usize = fx::fade(a, "tailpasaran#elec_off", "Electric")?;
+    let set_norm_spd: usize = add_bb_f32_set(a, "tailpasaran#norm_spd", "RunSpeed", 2.0)?;
+    let surge_seq: usize = {
+        let add_wait = |a: &mut Ainb, seed: &str, frames: f32| -> Res<usize> {
+            a.add_node(
+                &Spec::node("ExecuteGenericCounter", seed)
+                    .prop(2, "BaseFrameTime", frames.to_le_bytes().to_vec())
+                    .prop(2, "RandomTimeMax", 0f32.to_le_bytes().to_vec())
+                    .prop(0, "ResultBeforeFinish", 1i32.to_le_bytes().to_vec())
+                    .prop(0, "ResultOnFinish", 2i32.to_le_bytes().to_vec())
+                    .spare(2, "ElapsedFrameTime")
+                    .spare(2, "PercentComplete")
+                    .spare(2, "RemainingFrameTime"),
+            )
+        };
+        let add_as = |a: &mut Ainb, seed: &str, cmd: &str| -> Res<usize> {
+            let cmd_id: Vec<u8> = a.pool.add(cmd).to_le_bytes().to_vec();
+            let empty: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
+            a.add_node(
+                &Spec::node("ExecuteASPlay", seed)
+                    .prop(1, "BusyUntilFinished", b_bytes(false))
+                    .prop(1, "IsIgnoreSameCommand", b_bytes(true))
+                    .prop(2, "PlayRate", 1.0f32.to_le_bytes().to_vec())
+                    .prop(3, "ASCommand", cmd_id)
+                    .prop(3, "Partial", empty),
+            )
+        };
+        let add_par = |a: &mut Ainb, seed: &str, kids: &[usize]| -> Res<usize> {
+            let mut sp: Spec = Spec::composite(hook::PARALLEL, seed)
+                .prop(0, "EndPolicy", 0i32.to_le_bytes().to_vec())
+                .prop(0, "ResultPolicy", 1i32.to_le_bytes().to_vec());
+            for k in kids {
+                sp = sp.kid(*k, "");
+            }
+            a.add_node(&sp)
+        };
+        let wait_charge: usize = add_wait(a, "tailpasaran#wait_charge", charge_ticks)?;
+        let as_attack: usize = add_as(a, "tailpasaran#as_attack", "Attack")?;
+        let wait_dash: usize = add_wait(a, "tailpasaran#wait_dash", dash_ticks)?;
+        let as_move: usize = add_as(a, "tailpasaran#as_move", "Move")?;
+        let wait_spent: usize = add_wait(a, "tailpasaran#wait_spent", spent_ticks)?;
+        let charge_step: usize = add_par(a, "tailpasaran#charge_step", &[set_charge_spd, elec_on, wait_charge])?;
+        let dash_step: usize = add_par(a, "tailpasaran#dash_step", &[set_dash_spd, as_attack, wait_dash])?;
+        let spent_step: usize = add_par(a, "tailpasaran#spent_step", &[set_spent_spd, elec_off, as_move, wait_spent])?;
+        let normal_step: usize = add_par(a, "tailpasaran#normal_step", &[set_norm_spd, perm_exec])?;
+        let seq_sp: Spec = Spec::composite(2, "tailpasaran#surge_seq")
+            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(1, "IsDelayJudge", b_bytes(false))
+            .prop(1, "IsLoop", b_bytes(false))
+            .prop(1, "IsUpdateNextInFrame", b_bytes(true))
+            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
+            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+            .kid(charge_step, "")
+            .kid(dash_step, "")
+            .kid(spent_step, "")
+            .kid(normal_step, "");
+        a.add_node(&seq_sp)?
+    };
+    let perm_base: usize = a.params[perm_sel].pl[2][1] as usize;
+    a.params[perm_sel].plugs[perm_base].a = surge_seq as u32;
+    let errs: Vec<String> = audit(a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("tailpasaran_surge: invalid AINB: {}", errs.join("; "))).into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf as PB;
@@ -3816,9 +3945,10 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 75);
+        assert_eq!(all.len(), 76);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         assert_eq!(find("tailpasaran_land_mode").unwrap().params.len(), 5);
+        assert_eq!(find("tailpasaran_surge").unwrap().params.len(), 6);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -4415,6 +4545,28 @@ mod tests {
             }],
         );
         assert!(matches!(apply_recipe(&es, &bad, &mut rf), Err(Fail::Refused(_))));
+    }
+
+    #[test]
+    fn feat_tailpasaran_surge_wires_charge_dash_spent_and_audits_clean() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Tailpasaran");
+        let r: Recipe = recipe_v2(
+            "Enemy_C_Tailpasaran",
+            "Enemy_Tailpasaran",
+            vec![
+                Change::Behavior { id: "land".to_string(), card: "tailpasaran_land_mode".to_string(), values: Vec::new() },
+                Change::Behavior { id: "surge".to_string(), card: "tailpasaran_surge".to_string(), values: Vec::new() },
+            ],
+        );
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        let ai: &Entry = ap.entries.iter().find(|e| e.name == "AI/Enemy_C_Tailpasaran.root.ainb").unwrap();
+        let a: Ainb = Ainb::parse(&ai.data).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        let run_sets: usize = a.find_els("ExecuteBlackboardSetF32").into_iter().filter(|&i| a.prop_str(i, "BlackboardKey") == Some("RunSpeed")).count();
+        assert!(run_sets >= 5, "expected >= 5 RunSpeed setters, got {run_sets}");
+        assert!(!a.find_els(fx::EMIT).is_empty());
+        assert!(!a.find_els(fx::FADE).is_empty());
     }
 
     #[test]
