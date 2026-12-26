@@ -243,6 +243,20 @@ mod tests {
     }
 
     #[test]
+    fn every_placeable_kind_has_size_variants() {
+        let t: &SizeTable = table().unwrap();
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let missing: Vec<&str> = d
+            .kinds
+            .iter()
+            .filter(|(_, k)| k.can_be_randomly_placed || k.can_be_hand_placed)
+            .map(|(n, _)| n.as_str())
+            .filter(|n| !t.kinds.contains_key(*n))
+            .collect();
+        assert!(missing.is_empty(), "placeable enemy kinds missing from {FILE}: {missing:?}");
+    }
+
+    #[test]
     fn the_weights_sum_to_100() {
         let t: &SizeTable = table().unwrap();
         assert_eq!(t.weights.values().sum::<u32>(), 100);
