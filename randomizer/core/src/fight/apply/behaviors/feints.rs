@@ -1747,7 +1747,13 @@ mod tests {
             }
             let shooter: Option<&Entry> = ap.entries.iter().find(|e| e.name.starts_with("Component/ShooterParam/"));
             assert_eq!(shooter.is_some(), enhanced, "enhanced {enhanced} shooter");
-            assert_eq!(ap.extra_packs.len(), if enhanced { 2 } else { 0 });
+            let packs: Vec<&str> = ap.extra_packs.iter().map(|p| p.actor.as_str()).collect();
+            let staged: [&str; 3] = [
+                "PhantomGanon_Bullet_Thunder_Enemy_ShellBlade_Ootrr",
+                "PhantomGanon_Bullet_Thunder_Enemy_ShellBlade_Ootrr_0",
+                "Octorok_Bullet_Enemy_ShellBlade_Ootrr",
+            ];
+            assert_eq!(packs, if enhanced { &staged[..] } else { &[] });
             if let Some(e) = shooter {
                 let y: By = By::parse(&e.data).unwrap();
                 let rows: &[Nd] = y.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap();

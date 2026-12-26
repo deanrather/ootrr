@@ -14,7 +14,7 @@ const RESET_SPEED: &str = "Cct.ResetForwardSpeed.module";
 const PREPARE: &str = "ExecuteShooterPrepare";
 const SHOOT: &str = "OneShotShooterShoot";
 pub(super) const SLEEP_PREPARED: &str = "OneShotPrapreShooterSleep";
-pub(super) const HAS_PREPARED:&str = "QueryShooterHasPreparedActor";
+pub(super) const HAS_PREPARED: &str = "QueryShooterHasPreparedActor";
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "projectile_attack",
@@ -353,7 +353,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("the enemy's effect user has no key {charge_fx:?}")).into());
     }
     let projectile: String = derived_projectile_name(&donor_projectile, &n.enemy, &raw_name);
-    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, spare_enemies: false };
+    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, ..Conversion::default() };
     let own_slot: Option<&str> = (slot == variation).then_some(slot.as_str());
     let donor_slot: Option<u32> = attach_shooter_pack(&CARD, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert, true, own_slot)?;
     if donor_slot != Some(murmur3_32(slot.as_bytes(), 0)) {

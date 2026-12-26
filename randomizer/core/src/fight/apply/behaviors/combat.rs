@@ -1157,10 +1157,13 @@ pub(super) struct Conversion<'a> {
     pub damage: i32,
     pub elink_user: &'a str,
     pub spare_enemies: bool,
+    pub ignore_water: bool,
 }
 
 const ENEMY_LAYER: &str = "Enemy";
-const ENEMY_ONLY_SENSORS:[(&str, &str, &str, &str); 2] = [
+const BUOYANCY_OFF: &str = "Disable";
+const BODY_ROWS: &str = "RigidBodyEntityNamePathAry";
+const ENEMY_ONLY_SENSORS: [(&str, &str, &str, &str); 2] = [
     ("RigidBodySensorNamePathAry", "LayerSensor", "AttackAll", "EnemyAttack"),
     ("CColSensorNamePathAry", "LayerHitMask", "AttackAllReceipt", "EnemyAttackReceipt"),
 ];
@@ -1220,6 +1223,89 @@ fn spare_other_enemies(base: &[Entry], donor: &str, name: &str, out: &mut Vec<En
     out.push(Entry { name: set_new, data: set.write()? });
     out.push(Entry { name: physics_new.clone(), data: physics.write()? });
     refs.push(("PhysicsRef", format!("?{physics_new}")));
+    Ok(())
+}
+
+fn body_rows(es: &[Entry], set: &str) -> Option<Vec<Nd>> {
+    let y: By = By::parse(&es.iter().find(|e| e.name == set)?.data).ok()?;
+    match y.root.get(BODY_ROWS).and_then(Nd::as_arr) {
+        Some(rows) => Some(rows.to_vec()),
+        None => body_rows(es, &resolve_ref(y.root.get("$parent").and_then(Nd::as_str)?)?),
+    }
+}
+
+fn put_entry(out: &mut Vec<Entry>, name: String, data: Vec<u8>) {
+    match out.iter_mut().find(|e| e.name == name) {
+        Some(e) => e.data = data,
+        None => out.push(Entry { name, data }),
+    }
+}
+
+fn ignore_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+    let all: Vec<Entry> = base.iter().chain(out.iter()).cloned().collect();
+    let own: Option<String> = refs.iter().find(|(k, _)| *k == "PhysicsRef").and_then(|(_, r)| resolve_ref(r));
+    let Some(physics_old) = own.clone().or_else(|| refd_opt(&all, &pk::actor_file(donor), "Components/PhysicsRef")) else {
+        return Ok(());
+    };
+    let Some(set_old) = refd_opt(&all, &physics_old, "ControllerSetPath") else {
+        return Ok(());
+    };
+    let Some(mut rows) = body_rows(&all, &set_old) else {
+        return Ok(());
+    };
+    let mut changed: usize = 0;
+    for (i, row) in rows.iter_mut().enumerate() {
+        let Some(file) = row.get("FilePath").and_then(Nd::as_str).and_then(resolve_ref).and_then(|p| all.iter().find(|e| e.name == p)) else {
+            continue;
+        };
+        let mut body: By = By::parse(&file.data)?;
+        body.root.set("BuoyancySettingMethod", Nd::U32(murmur3_32(BUOYANCY_OFF.as_bytes(), 0)));
+        body.root.set("WaterFlowScale", Nd::F32(0.0));
+        body.root.set("WaterResistanceScale", Nd::F32(0.0));
+        let new: String = format!("Phive/RigidBodyEntityParam/{name}_{i}.phive__RigidBodyEntityParam.bgyml");
+        row.set("FilePath", Nd::Str(pk::work(&new)));
+        put_entry(out, new, body.write()?);
+        changed += 1;
+    }
+    if changed == 0 {
+        return Ok(());
+    }
+    let set_new: String = format!("Phive/ControllerSetParam/{name}.phive__ControllerSetParam.bgyml");
+    let physics_new: String = format!("Component/Physics/{name}.engine__component__PhysicsParam.bgyml");
+    let mut set: By = By::parse(&find_entry(&all, &set_old)?.data)?;
+    set.root.set(BODY_ROWS, Nd::Arr(rows));
+    let mut physics: By = By::parse(&find_entry(&all, &physics_old)?.data)?;
+    physics.root.set("ControllerSetPath", Nd::Str(pk::work(&set_new)));
+    put_entry(out, set_new, set.write()?);
+    put_entry(out, physics_new.clone(), physics.write()?);
+    if own.is_none() {
+        refs.push(("PhysicsRef", format!("?{physics_new}")));
+    }
+    Ok(())
+}
+
+pub(super) fn free_spawned_from_water(def: &BehaviorCardDef, rf: &mut Romfs, st: &mut State, at: usize, donor: &str, projectile: &str) -> Result<(), Fail> {
+    let base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(donor))?)?;
+    let Some(path) = refd_opt(&base, &pk::actor_file(donor), "Components/ShooterRef") else {
+        return Ok(());
+    };
+    let mut shooter: By = By::parse(&find_entry(&base, &path)?.data)?;
+    let convert: Conversion = Conversion { ignore_water: true, ..Conversion::default() };
+    for (i, row) in shooter_settings(&mut shooter)?.iter_mut().enumerate() {
+        let file: String = row.get("Actor").and_then(Nd::as_str).and_then(resolve_ref).ok_or(E::Format("shooter: a setting names no actor"))?;
+        let leaf: &str = file.rsplit('/').next().unwrap_or(&file);
+        let spawned: &str = leaf.split_once('.').map_or(leaf, |(head, _)| head);
+        let own: String = format!("{projectile}_{i}");
+        clone_projectile(def, rf, st, at, spawned, &own, 1.0, 1.0, 1.0, 1, &convert)?;
+        row.set("Actor", Nd::Str(pk::work(&pk::actor_file(&own))));
+    }
+    let new: String = format!("Component/ShooterParam/{projectile}.game__component__ShooterParam.bgyml");
+    let pack: &mut super::super::ExtraPack = st.extra_packs.iter_mut().find(|p| p.actor == projectile).ok_or(E::Format("The cloned projectile's pack is missing"))?;
+    let actor: &mut Entry = pack.entries.iter_mut().find(|e| e.name == pk::actor_file(projectile)).ok_or(E::Format("The cloned projectile has no actor file"))?;
+    let mut param: By = By::parse(&actor.data)?;
+    param.root.get_mut("Components").ok_or(E::Format("The cloned projectile has no Components"))?.set("ShooterRef", Nd::Str(format!("?{new}")));
+    actor.data = param.write()?;
+    pack.entries.push(Entry { name: new, data: shooter.write()? });
     Ok(())
 }
 
@@ -1296,6 +1382,9 @@ impl Conversion<'_> {
         }
         if self.spare_enemies {
             spare_other_enemies(base, donor, name, out, refs)?;
+        }
+        if self.ignore_water {
+            ignore_water(base, donor, name, out, refs)?;
         }
         Ok(())
     }

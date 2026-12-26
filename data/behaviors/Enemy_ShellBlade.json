@@ -28,12 +28,12 @@
         "tell_step": "GetAngry",
         "fire_at": 50,
         "height": 3.0,
-        "drop_speed": 8.0,
+        "drop_speed": 10.0,
         "damage": 4,
         "recovery": 30,
         "recover_as": "WaitWater",
         "spare_enemies": true,
-        "anchor": "target"
+        "anchor": "self"
       }
     },
     {
