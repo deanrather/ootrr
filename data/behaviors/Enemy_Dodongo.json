@@ -15,12 +15,20 @@
     },
     {
       "op": "behavior",
+      "id": "fire_immunity",
+      "card": "element_immunity",
+      "values": {
+        "element": "fire"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "feint_breath",
       "card": "feint",
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 20,
+        "chance": 17,
         "at": 32,
         "hold": 66,
         "hold_long": 0,
@@ -35,7 +43,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "FlameTail",
-        "chance": 25,
+        "chance": 20,
         "steps": ["BasicAttack", "SpinAttack"],
         "gap": 6,
         "recovery": 42,
@@ -49,7 +57,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "DoubleSpin",
-        "chance": 33,
+        "chance": 25,
         "steps": ["Discover", "SpinAttack", "Turn", "SpinAttack"],
         "gap": 18,
         "gap_as": "Wait",
@@ -64,18 +72,46 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "EmberSpit",
-        "chance": 50,
+        "chance": 33,
         "donor_actor": "Enemy_Poe_Hyrule",
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "FireBall",
+        "elink_user": "Twinrova_Bullet_FireBullet",
+        "element": "fire",
+        "damage": 2,
         "bone": "Item",
         "charge": 50,
         "charge_as": "Inhale_Start",
+        "charge_fx": "WindSuction_StartLoop",
         "face_frames": 12,
         "speed": 8.5,
         "follow": 8,
         "recovery": 48,
         "recover_as": "Inhale_Miss"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "magma_fling",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "MagmaFling",
+        "chance": 50,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "projectile_name": "Dodongo_Bullet_MagmaFling",
+        "slot": "MagmaFling",
+        "elink_user": "Twinrova_Bullet_FireBullet",
+        "element": "fire",
+        "damage": 2,
+        "bone": "Tail_3",
+        "hop_step": "SpinAttack",
+        "fire_at": 62,
+        "prepare_on_fire": true,
+        "speed": 10.0,
+        "recovery": 48,
+        "recover_as": "Wait"
       }
     }
   ]
