@@ -383,6 +383,20 @@ pub fn build_enemies(a: &[String]) -> Res<()> {
             i += 2;
             continue;
         }
+        if a[i] == "--only" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing actor list after --only"))?;
+            for item in v.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                opts.only.push(item.to_string());
+            }
+            i += 2;
+            continue;
+        }
+        if a[i] == "--rstb-pad" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing KB after --rstb-pad"))?;
+            opts.rstb_pad_kb = v.parse::<u32>().map_err(|_| Error::Format("--rstb-pad expects a non-negative integer KB"))?;
+            i += 2;
+            continue;
+        }
         if a[i] == "--host" {
             let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing host after --host"))?;
             opts.host = Host::parse(v).ok_or(Error::Format("--host is eden, hookshot, longshot or nx2navi"))?;

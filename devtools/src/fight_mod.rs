@@ -199,6 +199,7 @@ pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
             pk::set_int(row, HEAP, ewant);
             tables_dirty = true;
         }
+        tables_dirty |= ap::sync_effect_user(&mut tables.info, ep)?;
         if tables.tag.find(&ep.actor).is_none() {
             pk::tags(&mut tables.tag, donor, &ep.actor)?;
             tables_dirty = true;
