@@ -187,6 +187,7 @@ pub struct Api {
     score_port: Option<u16>,
     fight_mod: Option<PB>,
     fight_try: Option<crate::fight_try::Try>,
+    hazard_try: crate::hazard_try::Tracker,
     gate_try: crate::gate_try::GateTry,
 }
 
@@ -284,6 +285,7 @@ fn is_game_press(path: &str) -> bool {
             | "/api/recolor/game"
             | "/api/skin/live"
             | "/api/editor/game"
+            | "/api/hazards/try"
     )
 }
 
@@ -329,7 +331,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: Mutex::new(None), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), minimap: Mutex::new(None), score_port: None, fight_mod: None, fight_try: None, gate_try: crate::gate_try::GateTry::new() }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: Mutex::new(None), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), minimap: Mutex::new(None), score_port: None, fight_mod: None, fight_try: None, hazard_try: crate::hazard_try::Tracker::new(), gate_try: crate::gate_try::GateTry::new() }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -932,6 +934,87 @@ impl Api {
 
     fn gates_file(&self) -> Hr<PB> {
         Ok(crate::gates::path(&self.require_enemy_repo_root()?))
+    }
+
+    fn hazards_file(&self) -> Hr<PB> {
+        if let Some(dd) = self.current_data_dir()
+            && dd.join("extra_hazards.json").is_file()
+        {
+            return Ok(dd.join("extra_hazards.json"));
+        }
+        if let Some(rk) = self.enemy_repo_root() {
+            let p: PB = crate::hazards::path(&rk);
+            if p.is_file() {
+                return Ok(p);
+            }
+        }
+        if let Some(dd) = self.remake_dir() {
+            return Ok(dd.join("extra_hazards.json"));
+        }
+        if let Some(rk) = self.enemy_repo_root() {
+            return Ok(crate::hazards::path(&rk));
+        }
+        Err(Fail::new(404, "no extra_hazards.json folder found"))
+    }
+
+    fn hazard_try(&self, j: &Json) -> Hr<Json> {
+        let map: &str = body::text(j, "map")?;
+        if !warp::plain_name(map) {
+            return Err(Fail::bad("invalid map name"));
+        }
+        let build_only: bool = j.get("build_only").and_then(Json::as_bool).unwrap_or(false);
+        let fp: Option<PB> = self.hazards_file().ok();
+        let (list, selected): (Vec<ootrr_core::difficulty::hazard_data::Hazard>, Option<ootrr_core::difficulty::hazard_data::Hazard>) = {
+            let _g: MutexGuard<()> = lock(&self.placing);
+            crate::hazard_try::resolve_hazards(fp.as_deref(), map, j)?
+        };
+        let game: PB = self.fight_game().ok_or_else(|| Fail::new(409, "no game folder is open"))?;
+        let tools_for_launch: Option<PB> = if build_only {
+            None
+        } else {
+            if !(self.desktop && self.look) {
+                return Err(Fail::new(409, "this program isn't looking for a running game"));
+            }
+            let tools: &P = self.tools.as_deref().ok_or_else(|| Fail::new(409, warp::NEEDS_TOOLS))?;
+            Some(tools.to_path_buf())
+        };
+        let (spot, yaw): (V3, f64) = selected.as_ref().map(crate::hazard_try::preview_pose).unwrap_or(([0.0; 3], 0.0));
+        let out_root: PB = std::env::temp_dir().join("ootrr-devtools-hazard-try");
+        let sel_id_str: Option<&str> = selected.as_ref().map(|h| h.id.as_str());
+        let seq: u64 = self.hazard_try.begin(map, sel_id_str, &format!("Building hazard preview mod for {map}..."));
+        let built: crate::hazard_try::BuildResult = crate::hazard_try::prepare_and_build(
+            &self.hazard_try,
+            seq,
+            &game,
+            &out_root,
+            &list,
+        )
+        .map_err(|e| Fail::new(500, &e.to_string()))?;
+        let launched: bool = tools_for_launch.is_some();
+        let sel_id: Json = sel_id_str.map(Json::from).unwrap_or(Json::Null);
+        let msg: String = if launched {
+            format!("Built hazard preview mod ({} hazards) and launching Longshot directly at {map} [{:.2}, {:.2}, {:.2}].", built.staged_ids.len(), spot[0], spot[1], spot[2])
+        } else {
+            format!("Built hazard preview mod ({} hazards) for {map}.", built.staged_ids.len())
+        };
+        if let Some(tools) = tools_for_launch {
+            self.hazard_try.set_starting(seq, &msg);
+            crate::hazard_try::launch_async(self.hazard_try.clone(), seq, tools, built.mod_dir.clone(), map.to_string(), spot, yaw);
+        } else {
+            self.hazard_try.finish_ready(seq, &msg);
+        }
+        Ok(Json::obj()
+            .with("ok", true.into())
+            .with("map", map.into())
+            .with("selected_id", sel_id)
+            .with("staged_ids", Json::strs(built.staged_ids.iter().map(String::as_str)))
+            .with("mod_dir", built.mod_dir.to_string_lossy().as_ref().into())
+            .with("files_written", Json::Int(built.files_written as i64))
+            .with("preview_spot", crate::hazard_try::round_spot(spot))
+            .with("preview_yaw", Json::Num(crate::hazard_try::round_yaw(yaw)))
+            .with("launched", Json::Bool(launched))
+            .with("seq", Json::Int(seq as i64))
+            .with("message", msg.as_str().into()))
     }
 
     fn chest_files(&self) -> Hr<crate::chest_gates::Files> {
@@ -1840,6 +1923,12 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::gates::list(&f, r.param("map"))?)
             }
+            "/api/hazards" => {
+                let f: PB = self.hazards_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::hazards::list(&f, r.param("map"))?)
+            }
+            "/api/hazards/try" => Answer::json(&self.hazard_try.status_json()),
             "/api/silver-rooms" => {
                 let f: PB = self.silver_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
@@ -2275,6 +2364,15 @@ impl Api {
                     .map_err(|e| Fail::new(409, &e))?;
                 Answer::json(&out)
             }
+            "/api/hazards/edit" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("hazard edits are accepted from this program's own page only"));
+                }
+                let f: PB = self.hazards_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::hazards::edit(&f, &j)?)
+            }
+            "/api/hazards/try" => Answer::json(&self.hazard_try(&j)?),
             "/api/silver-rooms" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("silver room edits are accepted from this program's own page only"));
@@ -4805,6 +4903,44 @@ mod tests {
         assert_eq!(rows[0].get("bn").and_then(Json::as_str), Some("FieldGrass"));
         assert_eq!(rows[0].get("in").and_then(Json::as_str), Some("GrassSpot_01"));
         assert_eq!(j.get("loc").and_then(|l| l.get("Obj_Plant_Grass_A_01")).and_then(Json::as_str), Some("Grass"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hazards_api_round_trips_and_enforces_origin_and_stale_rev() {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-hazards-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data_d: PB = dir.join("data");
+        std::fs::create_dir_all(&data_d).unwrap();
+        std::fs::write(data_d.join("extra_hazards.json"), ootrr_core::difficulty::hazard_data::JSON).unwrap();
+        let api: Api = Api::new(false, false).with_data_dir(Some(data_d.clone()));
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let ct: (&str, &str) = ("content-type", "application/json");
+
+        let got: Answer = api.answer(&rq("GET", "/api/hazards", &[], ""));
+        assert_eq!(got.status, 200);
+        let listed: Json = ootrr_core::json::parse(&String::from_utf8(got.body).unwrap()).unwrap();
+        let expected_n: usize = ootrr_core::difficulty::hazard_data::data().unwrap().hazards.len();
+        assert_eq!(listed.get("hazards").and_then(Json::as_arr).map(<[Json]>::len), Some(expected_n));
+        let rv: String = listed.get("rev").and_then(Json::as_str).unwrap().to_string();
+
+        let add_body: String = format!(
+            r#"{{"op":"create","rev":"{rv}","record":{{"id":"test_api_slide","kind":"sliding_spike","map":"SpiritTemple","room":0,"can_be_used":false,"cannot_be_used_reason":"untested draft","start":[0.0,100.25,-4.0],"end":[4.0,100.25,-4.0],"speed":6.0}}}}"#
+        );
+        assert_eq!(api.answer(&rq("POST", "/api/hazards/edit", &[ct], &add_body)).status, 403);
+        let added: Answer = api.answer(&rq("POST", "/api/hazards/edit", &[ct, own], &add_body));
+        assert_eq!(added.status, 200, "{}", String::from_utf8_lossy(&added.body));
+        assert_eq!(api.answer(&rq("POST", "/api/hazards/edit", &[ct, own], &add_body)).status, 409);
+
+        let try_status: Answer = api.answer(&rq("GET", "/api/hazards/try", &[], ""));
+        assert_eq!(try_status.status, 200);
+        let try_json: Json = ootrr_core::json::parse(&String::from_utf8(try_status.body).unwrap()).unwrap();
+        assert_eq!(try_json.get("state").and_then(Json::as_str), Some("idle"));
+
+        let try_body: &str = r#"{"map":"SpiritTemple","id":"test_api_slide","build_only":true}"#;
+        assert_eq!(api.answer(&rq("POST", "/api/hazards/try", &[ct], try_body)).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/hazards/try", &[ct, own], try_body)).status, 409);
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -3,7 +3,27 @@
   const DIFF_SUB = "enemy_rando_difficulty";
   const UI_SUB = "score_manager";
   const LEGACY_UI_SUB = "ui_manager";
-  const VALID_SUBS = new Set(["kinds", "placements", "gates", DIFF_SUB, UI_SUB]);
+  const VALID_SUBS = new Set(["kinds", "placements", "gates", "hazards", DIFF_SUB, UI_SUB]);
+  const HZ_KIND_ORDER = [
+    "giant_fireball",
+    "sliding_spike",
+    "orbit_spike",
+    "flame_wall",
+    "spinning_blade",
+    "fireball_storm",
+    "roaming_volvagia",
+    "floor_spikes"
+  ];
+  const HZ_KIND_LABELS = {
+    giant_fireball: "Giant Fireball",
+    sliding_spike: "Sliding Spike",
+    orbit_spike: "Orbit Spike",
+    flame_wall: "Flame Wall",
+    spinning_blade: "Spinning Blade",
+    fireball_storm: "Fireball Storm",
+    roaming_volvagia: "Roaming Volvagia",
+    floor_spikes: "Floor Spikes"
+  };
   const D = {
     loaded: false,
     loading: false,
@@ -20,6 +40,10 @@
     gateType: "all",
     gateUsed: "all",
     gateGoal: "all",
+    hzKind: "all",
+    hzReady: "all",
+    hzRev: "",
+    hzErr: "",
     selGate: (typeof sessionStorage !== "undefined" && sessionStorage.getItem("dt.selGate")) || "",
     expandedPlacement: "",
     kills: false,
@@ -65,6 +89,16 @@
         { code: "python -I modkit/tools/data/goal_status.py summary" }
       ],
       writes: ["Read-only (edit barriers & guards in Map -> Enemies)"]
+    },
+    hazards: {
+      reads: [
+        { code: "<data>/extra_hazards.json" }, " · API: ",
+        { code: "GET /api/tables/summary" }, " (", { code: "hazards" }, "), ",
+        { code: "GET /api/hazards" }
+      ],
+      writes: [
+        { code: "<data>/extra_hazards.json" }, " via ", { code: "POST /api/hazards/edit" }
+      ]
     },
     enemy_rando_difficulty: {
       reads: [
@@ -195,6 +229,10 @@
     const maps = new Set();
     (D.data.placements || []).forEach(p => { if (p.map) maps.add(p.map); });
     (D.data.gates || []).forEach(g => { if (g.map) maps.add(g.map); });
+    ((D.data.hazards && D.data.hazards.rows) || []).forEach(h => {
+      if (Array.isArray(h.maps) && h.maps.length) h.maps.forEach(m => { if (m) maps.add(m); });
+      else if (h.map) maps.add(h.map);
+    });
     sel.replaceChildren(mk("option", { value: "", textContent: "All maps" }), ...[...maps].sort().map(m => mk("option", { value: m, textContent: m })));
     sel.value = D.map;
   }
@@ -303,6 +341,34 @@
   function renderGoalProgress() {
     const box = byId("dt-goal-progress");
     if (!box) return;
+    if (D.sub === "hazards") {
+      const hz = D.data && D.data.hazards;
+      if (!hz) {
+        box.hidden = true;
+        if (box.style) box.style.display = "none";
+        box.replaceChildren();
+        return;
+      }
+      const total = Number(hz.total || 0);
+      const ready = Number(hz.can_be_used || 0);
+      const notReady = Number(hz.cannot_be_used || 0);
+      const pct = total > 0 ? (ready * 100 / total) : 0;
+      const fill = mk("div", { className: "dt-gp-fill" });
+      if (fill.style) fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+      const byKind = hz.by_kind || {};
+      const kindStats = HZ_KIND_ORDER.map(k => {
+        const st = byKind[k] || { total: 0, can_be_used: 0, cannot_be_used: 0 };
+        return mk("span", { className: "dt-gp-stat", textContent: (HZ_KIND_LABELS[k] || k) + ": " + st.can_be_used + "/" + st.total });
+      });
+      box.hidden = false;
+      if (box.style) box.style.display = "flex";
+      box.replaceChildren(
+        mk("span", { className: "dt-gp-title", textContent: "Extra Hazards Readiness: " + ready + " / " + total + " usable (" + notReady + " cannot be used)" }),
+        mk("div", { className: "dt-gp-track" }, fill),
+        mk("div", { className: "dt-gp-meta dt-hz-ready-bar" }, ...kindStats)
+      );
+      return;
+    }
     const spec = GOALS[D.sub];
     const g = spec && D.data && D.data[spec.key];
     if (!g) {
@@ -527,6 +593,9 @@
     D.gateType = "all";
     D.gateUsed = "all";
     D.gateGoal = "all";
+    D.hzKind = "all";
+    D.hzReady = "all";
+    D.hzErr = "";
     D.kills = false;
     D.invisOnly = false;
     D.sort = "";
@@ -606,6 +675,90 @@
       window.openMapGate(r.map, r.id);
     } else if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openMapActor === "function") {
       window.DevTools.openMapActor(r.map, null, {});
+    }
+  }
+
+  function openHazardMap(r) {
+    const targetMap = (Array.isArray(r.maps) && r.maps[0]) || r.map || "";
+    if (typeof window !== "undefined" && typeof window.openMapHazard === "function") {
+      window.openMapHazard(targetMap, r.id);
+    } else if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openMapActor === "function") {
+      window.DevTools.openMapActor(targetMap, null, { pos: r.pos });
+    }
+  }
+
+  function recomputeHazardSummary() {
+    if (!D.data || !D.data.hazards) return;
+    const rows = D.data.hazards.rows || [];
+    const byKind = {};
+    for (const k of HZ_KIND_ORDER) byKind[k] = { total: 0, can_be_used: 0, cannot_be_used: 0 };
+    let total = 0, usable = 0, unusable = 0;
+    for (const r of rows) {
+      total++;
+      if (r.can_be_used) usable++;
+      else unusable++;
+      if (byKind[r.kind]) {
+        byKind[r.kind].total++;
+        if (r.can_be_used) byKind[r.kind].can_be_used++;
+        else byKind[r.kind].cannot_be_used++;
+      }
+    }
+    D.data.hazards.total = total;
+    D.data.hazards.can_be_used = usable;
+    D.data.hazards.cannot_be_used = unusable;
+    D.data.hazards.by_kind = byKind;
+  }
+
+  async function ensureHazardRev() {
+    if (D.hzRev) return D.hzRev;
+    const r = await fetch("/api/hazards", { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    D.hzRev = j.rev || "";
+    return D.hzRev;
+  }
+
+  async function saveHazardReadiness(row, canBeUsed, reasonText) {
+    const usable = !!canBeUsed;
+    const trimmed = typeof reasonText === "string" ? reasonText.trim() : "";
+    if (!usable && !trimmed) {
+      D.hzErr = row.id + ": cannot_be_used_reason is required when can_be_used is false.";
+      render();
+      return false;
+    }
+    const payload = usable
+      ? { can_be_used: true, cannot_be_used_reason: null }
+      : { can_be_used: false, cannot_be_used_reason: trimmed };
+    D.hzErr = "";
+    try {
+      let rev = await ensureHazardRev();
+      let res = await fetch("/api/hazards/edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "update", id: row.id, rev, record: payload })
+      });
+      if (res.status === 409) {
+        D.hzRev = "";
+        rev = await ensureHazardRev();
+        res = await fetch("/api/hazards/edit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "update", id: row.id, rev, record: payload })
+        });
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error((data && data.error) || ("HTTP " + res.status));
+      if (data && data.rev) D.hzRev = data.rev;
+      row.can_be_used = usable;
+      row.cannot_be_used_reason = usable ? null : trimmed;
+      if (data && data.record) row.record = data.record;
+      recomputeHazardSummary();
+      render();
+      return true;
+    } catch (e) {
+      D.hzErr = "Not saved (" + row.id + "): " + (e.message || e);
+      render();
+      return false;
     }
   }
 
@@ -1016,6 +1169,94 @@
         rows
       };
     }
+    if (D.sub === "hazards") {
+      const hz = D.data.hazards || {};
+      const base = hz.rows || [];
+      const rows = (typeof window !== "undefined" && window.HazardEditor && typeof window.HazardEditor.hzFilterRows === "function")
+        ? window.HazardEditor.hzFilterRows(base, { kind: D.hzKind, map: mp, ready: D.hzReady, q: D.q })
+        : base.filter(r => {
+            if (D.hzKind !== "all" && r.kind !== D.hzKind) return false;
+            if (mp) {
+              const maps = Array.isArray(r.maps) && r.maps.length ? r.maps : (r.map ? [r.map] : []);
+              if (!maps.includes(mp) && r.map !== mp) return false;
+            }
+            if (D.hzReady === "usable" && !r.can_be_used) return false;
+            if (D.hzReady === "unusable" && r.can_be_used) return false;
+            if (q) {
+              const hay = ((r.id || "") + " " + (r.kind || "") + " " + (HZ_KIND_LABELS[r.kind] || "") + " " + (r.map || "") + " " + (r.note || "") + " " + (r.cannot_be_used_reason || "") + " " + (r.summary || "")).toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            return true;
+          });
+      return {
+        base,
+        cols: [
+          { k: "id", l: "ID", sortVal: r => String(r.id || ""), fmt: r => r.note
+            ? mk("div", {}, mk("div", { textContent: r.id || "" }), mk("div", { className: "soft", textContent: r.note }))
+            : mk("span", { textContent: r.id || "" }) },
+          { k: "kind", l: "Kind", fmt: r => mk("span", { className: "dt-pill mod", textContent: HZ_KIND_LABELS[r.kind] || r.kind || "" }) },
+          { k: "map", l: "Map / Room", sortVal: r => String(r.map || ""), fmt: r => {
+            const kids = [mk("span", { textContent: r.map || "" })];
+            if (r.room !== null && r.room !== undefined) kids.push(" ", mk("span", { className: "dt-pill dim", textContent: "Room " + r.room }));
+            return mk("div", {}, ...kids);
+          } },
+          { k: "summary", l: "Geometry / Tuning" },
+          { k: "can_be_used", l: "Usable", sortVal: r => r.can_be_used ? 1 : 0, fmt: r => {
+            const cb = mk("input", { type: "checkbox", className: "dt-hz-can" });
+            cb.checked = !!r.can_be_used;
+            cb.addEventListener("change", () => {
+              if (cb.checked) {
+                saveHazardReadiness(r, true, null);
+              } else {
+                const reason = (r.cannot_be_used_reason || "").trim() || "needs work";
+                saveHazardReadiness(r, false, reason).then(ok => {
+                  if (!ok) return;
+                  const host = byId("dt-table");
+                  const inputs = host ? host.querySelectorAll(".dt-hz-reason") : [];
+                  for (const el of inputs) {
+                    if ((el.dataset && el.dataset.hzId === r.id) || (typeof el.getAttribute === "function" && el.getAttribute("data-hz-id") === r.id)) {
+                      if (typeof el.focus === "function") el.focus();
+                      if (typeof el.select === "function") el.select();
+                      break;
+                    }
+                  }
+                });
+              }
+            });
+            return cb;
+          } },
+          { k: "cannot_be_used_reason", l: "Cannot Be Used Reason", sortVal: r => String(r.cannot_be_used_reason || ""), fmt: r => {
+            const inp = mk("input", { type: "text", className: "dt-hz-reason", "data-hz-id": r.id, placeholder: r.can_be_used ? "(cleared when usable)" : "Required reason..." });
+            inp.value = r.cannot_be_used_reason || "";
+            let saving = false;
+            const commit = () => {
+              if (saving) return;
+              const txt = inp.value.trim();
+              const prev = (r.cannot_be_used_reason || "").trim();
+              if (!txt) {
+                if (!r.can_be_used) {
+                  inp.value = prev || "needs work";
+                  D.hzErr = r.id + ": cannot_be_used_reason cannot be empty when unusable.";
+                  render();
+                }
+                return;
+              }
+              if (!r.can_be_used && txt === prev) return;
+              saving = true;
+              saveHazardReadiness(r, false, txt).finally(() => { saving = false; });
+            };
+            inp.addEventListener("change", commit);
+            inp.addEventListener("blur", commit);
+            inp.addEventListener("keydown", e => { if (e && e.key === "Enter") commit(); });
+            return inp;
+          } },
+          { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
+            btn("Open in Map", "dt-btn hot", () => openHazardMap(r), "Open in Map -> Hazards mode centered on this hazard")
+          ) }
+        ],
+        rows
+      };
+    }
     return { base: null, cols: [], rows: [] };
   }
 
@@ -1128,6 +1369,35 @@
       );
       return;
     }
+    if (D.sub === "hazards") {
+      const cUsable = base.filter(r => r.can_be_used).length;
+      const cUnusable = base.length - cUsable;
+      const kindSel = mk("select", { id: "dt-hz-kind", "aria-label": "Filter by hazard kind" },
+        mk("option", { value: "all", textContent: "All kinds" }),
+        ...HZ_KIND_ORDER.map(k => mk("option", { value: k, textContent: HZ_KIND_LABELS[k] || k }))
+      );
+      kindSel.value = D.hzKind;
+      kindSel.addEventListener("change", () => { D.hzKind = kindSel.value; render(); syncHash(true); });
+      const readyChips = [
+        ["all", "All (" + base.length + ")"],
+        ["usable", "Usable (" + cUsable + ")"],
+        ["unusable", "Cannot be used (" + cUnusable + ")"]
+      ];
+      const nodes = [
+        mk("span", { className: "dt-lbl", textContent: "Kind" }),
+        kindSel,
+        mk("span", { className: "dt-sep" }),
+        mk("span", { className: "dt-lbl", textContent: "Readiness" }),
+        ...readyChips.map(([k, label]) => {
+          const b = mk("button", { className: "dt-chip" + (D.hzReady === k ? " on" : ""), textContent: label });
+          b.addEventListener("click", () => { D.hzReady = k; render(); syncHash(true); });
+          return b;
+        })
+      ];
+      if (D.hzErr) nodes.push(mk("span", { className: "dt-hz-err", textContent: D.hzErr }));
+      box.replaceChildren(...nodes);
+      return;
+    }
     const inGoalRows = base.filter(r => r.in_goal);
     const cGoal = inGoalRows.length;
     const cRem = inGoalRows.filter(r => !r.can_be_swapped).length;
@@ -1212,7 +1482,7 @@
       rows.sort((a, b) => (D.asc ? 1 : -1) * cmp(val(a), val(b)));
     }
     const shown = rows.slice(0, D.limit || 400);
-    const units = { kinds: ["kind", "kinds"], placements: ["placement", "placements"], gates: ["gate", "gates"] };
+    const units = { kinds: ["kind", "kinds"], placements: ["placement", "placements"], gates: ["gate", "gates"], hazards: ["hazard", "hazards"] };
     const pair = units[D.sub] || ["row", "rows"];
     const unit = shown.length === 1 && rows.length === 1 ? pair[0] : pair[1];
     if (status) status.textContent = shown.length + (rows.length > shown.length ? " of " + rows.length : "") + " " + unit;
@@ -1312,6 +1582,9 @@
       if (D.gateUsed && D.gateUsed !== "all") p.set("gused", D.gateUsed);
       if (D.gateGoal && D.gateGoal !== "all") p.set("ggoal", D.gateGoal);
       if (D.selGate) p.set("sel", D.selGate);
+    } else if (D.sub === "hazards") {
+      if (D.hzKind && D.hzKind !== "all") p.set("kind", D.hzKind);
+      if (D.hzReady && D.hzReady !== "all") p.set("ready", D.hzReady);
     } else if (D.sub === "placements") {
       if (D.goal && D.goal !== "goal") p.set("goal", D.goal);
       if (D.roomLogic && D.roomLogic !== "all") p.set("rl", D.roomLogic);
@@ -1375,6 +1648,8 @@
       else if (D.gateScope === "goal" || D.gateScope === "in_goal") { D.gateGoal = "goal"; D.gateScope = "all"; }
       else if (D.gateScope === "out" || D.gateScope === "out_of_scope") { D.gateGoal = "out"; D.gateScope = "all"; }
     }
+    D.hzKind = p.get("kind") || "all";
+    D.hzReady = p.get("ready") || "all";
     if (p.has("sel")) {
       if (D.sub === "gates") setSelGate(p.get("sel") || "");
       else if (D.sub === "placements") D.expandedPlacement = p.get("sel") || "";

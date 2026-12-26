@@ -2,7 +2,7 @@
 function applyLongshotGate(on, dataEdit) {
   window.LONGSHOT_MOD = !!on;
   const toolsOn = !!(on || dataEdit);
-  for (const id of ["em-btn", "gs-btn", "sv-btn"]) {
+  for (const id of ["em-btn", "gs-btn", "sv-btn", "hz-btn"]) {
     const node = $(id);
     if (node) node.style.display = toolsOn ? "" : "none";
   }

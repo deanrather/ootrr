@@ -68,6 +68,11 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::enhanced_camera::FADES.iter().map(|f| f.pack.to_string()));
     out.extend(crate::enemy_insanity::give::sources());
     out.insert(crate::child_wallet::pot::PACK.to_string());
+    out.insert(crate::difficulty::fire_boulders::BASE_PACK.to_string());
+    out.insert(crate::difficulty::fire_boulders::DODONGO_PACK.to_string());
+    out.insert(crate::difficulty::fire_boulders::BULLET_PACK.to_string());
+    out.extend(crate::difficulty::hazards::sources());
+    out.extend(crate::difficulty::fireballs::sources());
     out.insert(crate::open_world::WATER_FILE.to_string());
     out.extend(crate::gates::special::files());
     out.insert(crate::difficulty::minions::DODONGO_PACK.to_string());
@@ -144,6 +149,24 @@ mod tests {
         assert!(l.contains(&seal), "missing {seal}");
         for x in l.iter().filter(|x| x.starts_with("Event/EventFlow/")) {
             assert!(x.ends_with(".bfevfl.zs"), "{x}");
+        }
+    }
+
+    #[test]
+    fn the_list_names_all_hazard_packs_and_sources() {
+        let d: Data = Data::load().unwrap();
+        let l: Vec<String> = list(&d);
+        for p in [crate::difficulty::fire_boulders::BASE_PACK, crate::difficulty::fire_boulders::DODONGO_PACK, crate::difficulty::fire_boulders::BULLET_PACK] {
+            assert!(l.iter().any(|x| x == p), "missing {p}");
+        }
+        for p in crate::difficulty::hazards::sources() {
+            assert!(l.contains(&p), "missing {p}");
+        }
+        for p in crate::difficulty::fireballs::sources() {
+            assert!(l.contains(&p), "missing {p}");
+        }
+        for p in crate::custom_enemies::volvagia::sources() {
+            assert!(l.contains(&p), "missing {p}");
         }
     }
 

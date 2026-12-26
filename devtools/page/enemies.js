@@ -901,6 +901,28 @@ function emCtxCopy(text) {
 
 function emCtxOpen(clientX, clientY, x, y) {
   emCtxClose();
+  const hzMode = typeof HZ !== "undefined" && HZ.open && !!HZ.sel && !!S.map && S.map.name === HZ.map;
+  if (hzMode && !EM.open) {
+    const hit = typeof pickHit === "function" ? pickHit(x, y) : null;
+    const menu = el("div", { id: "em-ctx" });
+    menu.append(el("div", { className: "ctx-head", textContent: hit ? `Ground ${hit.at.map(v => v.toFixed(1)).join(", ")}` : "Empty space" }));
+    if (hit && typeof hzSetPlaytestAt === "function") {
+      emCtxItem(menu, "Set try spawn here", () => {
+        const rec = typeof hzSelected === "function" ? hzSelected() : null;
+        if (rec) hzSetPlaytestAt(rec, hit.at);
+      }, HZ.busy || HZ.trying);
+    }
+    if (hit) {
+      menu.append(el("div", { className: "ctx-sep" }));
+      emCtxItem(menu, "Copy coordinates", () => emCtxCopy(hit.at.map(v => Number(v.toFixed(2))).join(", ")));
+    }
+    const vw = (typeof window !== "undefined" && window.innerWidth) || 1200;
+    const vh = (typeof window !== "undefined" && window.innerHeight) || 800;
+    menu.style.left = Math.max(4, Math.min(clientX, vw - 220)) + "px";
+    menu.style.top = Math.max(4, Math.min(clientY, vh - 220)) + "px";
+    document.body.append(menu);
+    return;
+  }
   if (!EM.open || !S.map || S.map.name !== EM.name || EM.why) return;
   const menu = el("div", { id: "em-ctx" });
   const altR = emPickAlt(x, y);
@@ -1061,8 +1083,13 @@ function emCtxOpen(clientX, clientY, x, y) {
         const sg = $("em-sec-gates"); if (sg) sg.open = true;
         if (typeof gedChestOpen === "function") gedChestOpen();
       }, GED.busy);
-      if (hit && typeof gedSetTryPin === "function") {
+      if (hit && (typeof gedSetTryPin === "function" || (typeof HZ !== "undefined" && HZ.open && HZ.sel && typeof hzSetPlaytestAt === "function"))) {
         emCtxItem(menu, "Set try spawn here", () => {
+          if (typeof HZ !== "undefined" && HZ.open && HZ.sel && typeof hzSetPlaytestAt === "function") {
+            const rec = typeof hzSelected === "function" ? hzSelected() : null;
+            if (rec) hzSetPlaytestAt(rec, hit.at);
+            return;
+          }
           const sg = $("em-sec-gates"); if (sg) sg.open = true;
           const gt = typeof gedSel === "function" ? gedSel() : null;
           gedSetTryPin(hit.at, gt);
@@ -1113,7 +1140,8 @@ document.addEventListener("keydown", e => {
 $("gl").addEventListener("pointerdown", e => { emDown = [e.clientX, e.clientY, e.button]; });
 $("gl").addEventListener("pointerup", e => {
   const gatesOn = typeof gedGatesVisible === "function" ? gedGatesVisible() : (EM.open && EM.gshow && !!S.map && S.map.name === EM.name);
-  if (EM.open && emDown && emDown[2] === 2 && e.button === 2 && Math.abs(e.clientX - emDown[0]) + Math.abs(e.clientY - emDown[1]) < 4) {
+  const hzOn = typeof HZ !== "undefined" && HZ.open && !!HZ.sel && !!S.map && S.map.name === HZ.map;
+  if ((EM.open || hzOn) && emDown && emDown[2] === 2 && e.button === 2 && Math.abs(e.clientX - emDown[0]) + Math.abs(e.clientY - emDown[1]) < 4) {
     const b = $("gl").getBoundingClientRect(), x = (e.clientX - b.left) * $("gl").width / b.width, y = (e.clientY - b.top) * $("gl").height / b.height;
     emCtxOpen(e.clientX, e.clientY, x, y);
     return;
@@ -1130,6 +1158,7 @@ $("gl").addEventListener("pointerup", e => {
 function emOpenPanel(opts) {
   opts = opts || {};
   if (typeof svClose === "function") svClose();
+  if (typeof hzClose === "function") hzClose();
   if (typeof gsClose === "function") gsClose();
   EM.open = true;
   EM.hover = null;

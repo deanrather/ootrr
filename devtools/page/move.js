@@ -386,7 +386,7 @@ $("gl").addEventListener("pointerdown", e => {
     emSay("Aim cancelled."); mvRefresh();
     return;
   }
-  if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || (typeof GED !== "undefined" && (GED.add || GED.nw || GED.mg || GED.drag)) || !S.map || S.map.name !== EM.name || EM.why) return;
+  if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || (typeof HZ !== "undefined" && HZ.open) || (typeof GED !== "undefined" && (GED.add || GED.nw || GED.mg || GED.drag)) || !S.map || S.map.name !== EM.name || EM.why) return;
   const [x, y] = mvAt(e), gh = mvHitGizmo(x, y);
   const altHit = !gh && typeof emPickAlt === "function" ? emPickAlt(x, y) : null;
   if (altHit) {
