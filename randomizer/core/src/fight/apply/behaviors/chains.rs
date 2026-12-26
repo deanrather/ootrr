@@ -611,7 +611,118 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fight::recipe::{check, parse, Recipe};
+    use crate::fight::apply::{apply as apply_recipe, Applied};
+    use crate::fight::recipe::{check, parse, Layers, Recipe};
+
+    #[test]
+    fn feat_dark_link_enhanced_moves_apply_cleanly_to_vanilla_and_clone() {
+        let Some(dir): Option<std::path::PathBuf> = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_MiddleBoss_DarkLink")).unwrap()).unwrap();
+        let layers: Layers = Layers::enhanced(true);
+        for raw in [
+            include_str!("../../../../../../data/behaviors/Enemy_MiddleBoss_DarkLink.json"),
+            include_str!("../../../../../../data/behaviors/Enemy_C_DarkLink.json"),
+        ] {
+            let r: Recipe = layers.resolve(&parse(raw).unwrap()).unwrap();
+            let enemy: &str = &r.enemy;
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+            let action: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+            let findings: Vec<String> = audit(&action);
+            assert!(findings.is_empty(), "{enemy} action audit: {findings:?}");
+            let selectors: Vec<By> = ap
+                .entries
+                .iter()
+                .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
+                .map(|e| By::parse(&e.data).unwrap())
+                .collect();
+            for (trigger, variation) in [
+                ("Charge", "FlankLeft"),
+                ("Charge", "FlankRight"),
+                ("Charge", "RollCut"),
+                ("BasicAttack", "Spin"),
+                ("BasicAttack", "Fade"),
+                ("BasicAttack", "FadeLeap"),
+            ] {
+                let command: String = format!("{trigger}:{variation}");
+                assert!(action.cmd_root(&command).is_some(), "{enemy} missing {command}");
+                let hash: u32 = murmur3_32(trigger.as_bytes(), 0);
+                let picked: bool = selectors
+                    .iter()
+                    .filter_map(|y| y.root.get("ActionVerbContainers").and_then(Nd::as_arr))
+                    .flatten()
+                    .filter_map(|c| c.get("ActionList").and_then(Nd::as_arr))
+                    .flatten()
+                    .any(|item| {
+                        let verb: Option<u32> = match item.get("ActionVerb") {
+                            Some(Nd::U32(v)) => Some(*v),
+                            Some(Nd::I32(v)) => Some(*v as u32),
+                            _ => None,
+                        };
+                        verb == Some(hash) && item.get("ActionVerbVariation").and_then(Nd::as_str) == Some(variation)
+                    });
+                assert!(picked, "{enemy} selectors never pick {command}");
+            }
+            let dmg_entry: &Entry = ap
+                .entries
+                .iter()
+                .find(|e| ap.own.contains(&e.name) && e.name.starts_with("Life/DamageParameters/"))
+                .unwrap();
+            let dmg_doc: By = By::parse(&dmg_entry.data).unwrap();
+            let Nd::Hash(rates) = dmg_doc
+                .root
+                .get("ExternalDamageParameters")
+                .unwrap()
+                .get("DamageRates")
+                .unwrap()
+            else {
+                panic!("{enemy} DamageRates is not a hash map");
+            };
+            for (weapon, expected) in [
+                ("SlingshotBullet", 0.0f32),
+                ("Boomerang", 0.0f32),
+                ("Arrow", 1.0f32),
+                ("Hookshot", 1.0f32),
+            ] {
+                let key: u32 = murmur3_32(weapon.as_bytes(), 0);
+                let val: Option<&Nd> = rates.iter().find(|(k, _)| *k == key).map(|(_, v)| v);
+                assert_eq!(val, Some(&Nd::F32(expected)), "{enemy} DamageRates/{weapon}");
+            }
+        }
+        let normal_layers: Layers = Layers::enhanced(false);
+        let clone_normal: Recipe = normal_layers
+            .resolve(&parse(include_str!("../../../../../../data/behaviors/Enemy_C_DarkLink.json")).unwrap())
+            .unwrap();
+        let ap_clone_normal: Applied = apply_recipe(&es, &clone_normal, &mut rf).unwrap();
+        let dmg_entry: &Entry = ap_clone_normal
+            .entries
+            .iter()
+            .find(|e| ap_clone_normal.own.contains(&e.name) && e.name.starts_with("Life/DamageParameters/"))
+            .unwrap();
+        let dmg_doc: By = By::parse(&dmg_entry.data).unwrap();
+        let Nd::Hash(rates) = dmg_doc
+            .root
+            .get("ExternalDamageParameters")
+            .unwrap()
+            .get("DamageRates")
+            .unwrap()
+        else {
+            panic!("Enemy_C_DarkLink (normal) DamageRates is not a hash map");
+        };
+        for (weapon, expected) in [
+            ("SlingshotBullet", 0.0f32),
+            ("Boomerang", 0.0f32),
+            ("Arrow", 1.0f32),
+            ("Hookshot", 1.0f32),
+        ] {
+            let key: u32 = murmur3_32(weapon.as_bytes(), 0);
+            let val: Option<&Nd> = rates.iter().find(|(k, _)| *k == key).map(|(_, v)| v);
+            assert_eq!(val, Some(&Nd::F32(expected)), "Enemy_C_DarkLink (normal) DamageRates/{weapon}");
+        }
+    }
 
     #[test]
     fn feat_json_attack_chain_parses_and_checks_trigger_and_steps() {
