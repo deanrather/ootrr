@@ -3830,7 +3830,7 @@ mod tests {
         assert!(root.cmd_root("BasicAttack").is_some());
         assert!(root.cmd_root("BasicAttack:Feint").is_some());
         assert!(root.find_els("ExecuteGenericCounter").iter().any(|&i| root.prop_f32(i, "BaseFrameTime") == Some(19.0)));
-        assert!(es.iter().all(|e| ap.entries.contains(e)));
+        assert!(es.iter().filter(|e| e.name != pk::actor_file(base)).all(|e| ap.entries.contains(e)));
         assert!(matches!(apply_recipe(&es, &make(101), &mut rf), Err(Fail::Refused(_))));
     }
 

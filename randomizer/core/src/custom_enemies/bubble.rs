@@ -284,7 +284,7 @@ mod tests {
         assert!(!g_fly.find_els(AS_QUERY).into_iter().any(|i| g_fly.in_str(i, AS_CMD) == Some("Attack")));
         assert!(g_fly.find_els(AS_QUERY).into_iter().any(|i| g_fly.in_str(i, AS_CMD) == Some("Run")));
         let g_base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(GREEN_BIG_BASE)).unwrap()).unwrap();
-        for b in &g_base {
+        for b in g_base.iter().filter(|b| !b.name.ends_with(ACTOR_EXT)) {
             let got: &Entry = g_es.iter().find(|e| e.name == b.name).unwrap();
             assert_eq!(got.data, b.data, "vanilla shared path mutated: {}", b.name);
         }
@@ -348,6 +348,7 @@ mod tests {
         }
     }
 
+    const ACTOR_EXT: &str = ".engine__actor__ActorParam.bgyml";
     const RED_BASE: &str = "Enemy_Bubble_Red";
     const GREEN_BASE: &str = "Enemy_Bubble_Green";
     const GLOBAL_PACK: &str = "Pack/AI.Global.Product.111.pack.zs";
@@ -475,7 +476,7 @@ mod tests {
                 let a: Ainb = Ainb::parse(&entry(&ap.entries, path).data).unwrap();
                 assert!(audit(&a).is_empty(), "{enemy} {path}: {:?}", audit(&a));
             }
-            for b in es.iter().filter(|b| b.name != pk::actor_file(&r.base)) {
+            for b in es.iter().filter(|b| !b.name.ends_with(ACTOR_EXT)) {
                 assert_eq!(entry(&ap.entries, &b.name).data, b.data, "{enemy} mutated {}", b.name);
             }
             let (action, lands): (String, Vec<String>) = live_graphs(&ap.entries, enemy);
@@ -516,6 +517,43 @@ mod tests {
         for path in [SHARED_ACTION, SHARED_LAND] {
             assert!(global.iter().any(|e| e.name == path), "{path} is not in the global pack");
             assert!(!m.sizes.iter().any(|(p, _)| p == path), "{path} was resized");
+        }
+    }
+
+    #[test]
+    fn bug_enhanced_bubbles_hold_no_copy_of_the_blue_bubble_actor_file() {
+        let Some(mut rf) = game() else { return };
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let blue_path: String = pk::actor_file(BLUE_BASE);
+        let blue_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BLUE_BASE)).unwrap()).unwrap();
+        let blue_raw: &[u8] = &entry(&blue_es, &blue_path).data;
+        let blue: By = By::parse(blue_raw).unwrap();
+        let over: u32 = rst.get(&blue_path).unwrap() - blue_raw.len() as u32;
+        let on: Layers = Layers::enhanced(true);
+        let recipes: Vec<Recipe> = FAMILY.iter().map(|(e, _, _, _)| on.resolve(&shipped(e)).unwrap()).collect();
+        let refs: Vec<&Recipe> = recipes.iter().collect();
+        let (m, _): (Made, Vec<fa::Note>) = fa::stage_many_layers(&mut rf, &|_| None, &rst, &refs, &on).unwrap();
+        pk::sized(&mut rf, &mut rst, &m).unwrap();
+        for enemy in [GREEN_BASE, WHITE_BASE, BLUE, WHITE] {
+            let own: String = pk::actor_file(enemy);
+            let out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(enemy)).unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+            let actors: Vec<&str> = es.iter().map(|e| e.name.as_str()).filter(|n| n.ends_with(ACTOR_EXT)).collect();
+            assert_eq!(actors, [own.as_str()], "{enemy}");
+            let raw: &[u8] = &entry(&es, &own).data;
+            let actor: By = By::parse(raw).unwrap();
+            assert_eq!(actor.root.get("$parent"), None, "{enemy}");
+            let comps: &Nd = actor.root.get("Components").unwrap();
+            let Some(Nd::Map(rows)) = blue.root.get("Components") else { panic!("no Components in {blue_path}") };
+            for (k, _) in rows {
+                assert!(comps.get(k).is_some(), "{enemy} lost {k}");
+            }
+            for k in ["ASRef", "AnimationRef", "PhysicsRef"] {
+                assert!(comps.get(k).is_some(), "{enemy} has no {k}");
+            }
+            let size: u32 = rst.get(&own).unwrap();
+            println!("{enemy}: file {} size {size} blue overhead {over}", raw.len());
+            assert!(size >= raw.len() as u32 + over, "{enemy}: {size} for {} bytes", raw.len());
         }
     }
 
