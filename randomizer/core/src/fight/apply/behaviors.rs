@@ -610,6 +610,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0,
     },
     BehaviorCardDef {
+        id: "moblin_open_arena",
+        name: "Moblin Open Arena",
+        summary: "Bypass Spear Moblin's 2 m rail-distance aggro gate in Patrol and disable rail-steer and rail-snap warps in RushAttack.",
+        params: combat::MOBLIN_OPEN_ARENA_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
         id: "ignore_sand_surface_check",
         name: "Ignore Sand Surface Check",
         summary: "Cut QueryPhysicsIsMaterialContactToSphere checks across Leever action and LandBattle graphs so Leevers fight off sand.",
@@ -1096,6 +1103,7 @@ pub(super) fn apply(
         "poe_big_free_roam" => poe::apply_poe_big_free_roam(def, base_pack, rf, n, st, at, values),
         "poe_strip_death_drops" => poe::apply_poe_strip_death_drops(def, base_pack, rf, n, st, at, values),
         "charge_stop_distance" => combat::apply_charge_stop_distance(def, base_pack, n, st, at, values),
+        "moblin_open_arena" => combat::apply_moblin_open_arena(def, base_pack, n, st, at, values),
         "ignore_sand_surface_check" => combat::apply_ignore_sand_surface_check(def, base_pack, rf, n, st, at, values, notes),
         "leever_chase_fix" => combat::apply_leever_chase_fix(def, base_pack, rf, n, st, at, values),
         "gerudo_open_battle" => combat::apply_gerudo_open_battle(def, base_pack, n, st, at, values),
@@ -3614,7 +3622,8 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 81);
+        assert_eq!(all.len(), 82);
+        assert_eq!(find("moblin_open_arena").unwrap().params.len(), 2);
         assert_eq!(find("land_battle_stance").unwrap().params.len(), 3);
         assert_eq!(find("ground_field").unwrap().params.len(), 16);
         assert_eq!(category_of("ground_field"), "Combat & Attacks");
