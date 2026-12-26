@@ -1766,6 +1766,66 @@ mod tests {
     }
 
     #[test]
+    fn feat_shell_blade_enhanced_moves_dispatch_through_set_action_verb_and_default_off_has_none() {
+        let Some(mut rf) = romfs() else { return };
+        let vars: [&str; 3] = ["Double", "BaitExpose", "DiveLunge"];
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_ShellBlade")).unwrap()).unwrap();
+        assert!(can_feint_pack(&es));
+        let raw: &str = include_str!("../../../../../../data/behaviors/Enemy_ShellBlade.json");
+        let parsed: Recipe = crate::fight::recipe::parse(raw).unwrap();
+        for enhanced in [true, false] {
+            let r: Recipe = crate::fight::recipe::Layers::enhanced(enhanced).resolve(&parsed).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+                if es.iter().any(|o| o.name == e.name && o.data == e.data) {
+                    continue;
+                }
+                assert!(enhanced, "default-off changed {}", e.name);
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "enhanced {enhanced} {}: {:?}", e.name, audit(&a));
+                assert_eq!(a.write().unwrap(), e.data, "enhanced {enhanced} {}", e.name);
+            }
+            let action_e: &Entry = ap
+                .entries
+                .iter()
+                .find(|e| e.name.ends_with(".action.root.ainb") && (!enhanced || ap.own.contains(&e.name)))
+                .unwrap();
+            let action_a: Ainb = Ainb::parse(&action_e.data).unwrap();
+            let seq_e: &Entry = ap
+                .entries
+                .iter()
+                .find(|e| e.name.contains("LandBattle") && e.name.ends_with(".actionseq.root.ainb") && (!enhanced || ap.own.contains(&e.name)))
+                .unwrap();
+            let seq_a: Ainb = Ainb::parse(&seq_e.data).unwrap();
+            assert!(action_a.cmd_root("BasicAttack").is_some());
+            assert_eq!(matching_invokes(&seq_a, 112, "").len(), 1, "enhanced {enhanced}");
+            for var in vars {
+                let full: String = format!("BasicAttack:{var}");
+                assert_eq!(action_a.cmd_root(&full).is_some(), enhanced, "enhanced {enhanced} {full}");
+                let nodes: Vec<usize> = seq_a
+                    .find_els(SET_VERB)
+                    .into_iter()
+                    .filter(|&i| seq_a.in_s32(i, "ActionVerb") == Some(112) && seq_a.in_str(i, "ActionVerbVariation") == Some(var))
+                    .collect();
+                assert_eq!(nodes.len(), usize::from(enhanced), "enhanced {enhanced} {full}");
+                for i in nodes {
+                    let flags: u32 = seq_a.input(3, seq_a.find_in(i, 3, "ActionVerbVariation").unwrap()).unwrap().flags;
+                    assert_eq!(flags, crate::ainb::build::CONST, "{full} must not carry the use-default flag");
+                    assert!(seq_a.parent_of(i).is_ok(), "{full} is not reachable");
+                }
+            }
+            for var in ["FeintShort", "FeintLong"] {
+                assert!(action_a.cmd_root(&format!("BasicAttack:{var}")).is_none(), "enhanced {enhanced} {var}");
+                assert!(!seq_a.find_els(SET_VERB).into_iter().any(|i| seq_a.in_str(i, "ActionVerbVariation") == Some(var)), "enhanced {enhanced} {var}");
+            }
+            if !enhanced {
+                assert_eq!(action_e.data, find_entry(&es, "AI/Enemy_ShellBlade.action.root.ainb").unwrap().data);
+                assert_eq!(seq_e.data, find_entry(&es, "AI/Enemy_ShellBlade_LandBattle.actionseq.root.ainb").unwrap().data);
+            }
+        }
+    }
+
+    #[test]
     fn bug_verb_118_maps_to_dodge_attack_and_armor_rage_uses_has_armor_only_on_rage_row() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_IronKnuckle_White")).unwrap()).unwrap();
