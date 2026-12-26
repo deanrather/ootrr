@@ -8015,7 +8015,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Guay_Boss": {
     "name": "Guay (Boss)",
@@ -8238,7 +8238,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Guay_Flock": {
     "name": "Guay (Flock)",
