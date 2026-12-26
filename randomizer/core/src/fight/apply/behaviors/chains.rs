@@ -227,7 +227,7 @@ pub(super) fn unbusy<'a>(seed: &'a str, kid: usize) -> Spec<'a> {
         .kid(kid, "Execute")
 }
 
-fn read_s32_or(values: &[(String, J)], key: &str, default: i32) -> i32 {
+pub(super) fn read_s32_or(values: &[(String, J)], key: &str, default: i32) -> i32 {
     match raw_val(values, key) {
         Some(J::Int(i)) => i32::try_from(*i).unwrap_or(i32::MAX),
         Some(J::Num(f)) if f.fract() == 0.0 && f.abs() < 2e9 => *f as i32,
