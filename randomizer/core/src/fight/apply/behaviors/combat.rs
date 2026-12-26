@@ -2602,8 +2602,22 @@ pub(super) fn apply_paralyze_sprint(
     if let Some(type_in) = a.find_in(q_clone, 0, "Type") {
         a.set_in_val(0, type_in, &cond_type.to_le_bytes())?;
     }
+    let sprint_node: usize = if u16::from_le_bytes([a.els[inside_node][0], a.els[inside_node][1]]) == SWITCH {
+        let g2_b: usize = a.params[inside_node].pl[2][1] as usize;
+        let g2_n: usize = a.params[inside_node].pl[2][0] as usize;
+        let mut t_child: usize = inside_node;
+        for j in g2_b..g2_b + g2_n {
+            if a.pool.get(a.params[inside_node].plugs[j].b) == Some("True") {
+                t_child = a.params[inside_node].plugs[j].a as usize;
+                break;
+            }
+        }
+        t_child
+    } else {
+        inside_node
+    };
     let sw_seed: String = format!("{seed} sw");
-    let sw: Spec<'_> = hook::switch(&sw_seed, q_clone, inside_node, walk_node);
+    let sw: Spec<'_> = hook::switch(&sw_seed, q_clone, sprint_node, walk_node);
     let sw_id: usize = a.add_node(&sw)?;
     a.params[hook_parent].plugs[hook_pos].a = sw_id as u32;
     st.repoint_ainb(base_pack, n, &path, &dst, &mut BS::new())
