@@ -29,19 +29,11 @@ const TRIGGER: &str = "QueryTargetIsInAttackMotionLastFrame";
 const DAMAGED: &str = "QueryLifeIsExternalDamaged";
 const AND: &str = "QueryLogicalConjunction";
 const OR: &str = "QueryLogicalDisjunction";
-<<<<<<< HEAD
 pub(super) const UNTIL: &str = "ExecuteGenericBoolForceResult";
-const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
+pub(super) const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
 const SET_BB_BOOL: &str = "ExecuteBlackboardSetBool";
 const SPLIT_TIMING: u16 = 500;
 pub(super) const PLAYING: &str = "QueryASIsPlayingSame";
-=======
-const UNTIL: &str = "ExecuteGenericBoolForceResult";
-pub(super) const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
-const SET_BB_BOOL: &str = "ExecuteBlackboardSetBool";
-pub(super) const SPLIT_TIMING: u16 = 500;
-const PLAYING: &str = "QueryASIsPlayingSame";
->>>>>>> feature/improve-big-octo
 const NOT: &str = "QueryInvertBool";
 pub(super) const ON_FINISH: i32 = 2;
 const FIRST_CHILD: i32 = 1;
