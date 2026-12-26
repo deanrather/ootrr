@@ -16,34 +16,25 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "withered_feint",
-      "card": "feint",
+      "id": "withered_hidden_ambush_sense",
+      "card": "perception_tuning",
       "values": {
-        "command": "BasicAttack",
-        "variation": "Feint",
-        "chance": 45,
-        "at": 5,
-        "hold": 26,
-        "hold_long": 42,
-        "mode": "sway"
+        "ignore_forbid_area": false,
+        "use_sight": false,
+        "use_intuition": true,
+        "intuition_range": 1.4,
+        "intuition_track_range": 2.6
       }
     },
     {
       "op": "behavior",
-      "id": "withered_double",
+      "id": "withered_hidden_ambush",
       "card": "attack_chain",
       "values": {
-        "trigger": "BasicAttack",
-        "variation": "Double",
-        "chance": 45,
-        "steps": ["BasicAttack", "BasicAttack"],
-        "gap": 30,
-        "gap_as": "Stun_Start",
-        "recovery": 60,
-        "rush_from": 24,
-        "rush_rate": 1.6,
-        "cut": 56,
-        "recover_as": "Stun_Start"
+        "trigger": "GetUp",
+        "steps": ["GetUp", "BasicAttack"],
+        "gap": 0,
+        "recovery": 24
       }
     }
   ]

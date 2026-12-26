@@ -1603,43 +1603,23 @@ mod tests {
     }
 
     #[test]
-    fn feat_dekubaba_withered_moveset_adds_feints_and_double() {
+    fn feat_dekubaba_withered_moveset_adds_hidden_ambush() {
         let Some(mut rf) = romfs() else { return };
         let enemy: &str = "Enemy_Dekubaba_Withered";
         let (es, ap): (Vec<Entry>, Applied) = apply_shipped(&mut rf, enemy);
         assert_action_slot(&ap, enemy);
         let aa: Ainb = own_graph(&ap, "AI/Enemy_Dekubaba_Withered_Ootrr.action.root.ainb");
-        let old: Ainb = Ainb::parse(&find_entry(&es, "AI/Enemy_Dekubaba_Withered_LandBattle.actionseq.root.ainb").unwrap().data).unwrap();
-        let sa: Ainb = own_graph(&ap, "AI/Enemy_Dekubaba_Withered_Ootrr_LandBattle.actionseq.root.ainb");
-        let bites: Vec<usize> = matching_invokes(&old, 112, "");
-        assert_eq!(bites.len(), 1);
-        assert_eq!(matching_invokes(&sa, 112, ""), bites);
+        let old: Ainb = Ainb::parse(&find_entry(&es, "AI/Enemy_Dekubaba_Withered.action.root.ainb").unwrap().data).unwrap();
+        assert!(aa.cmd_root("GetUp").is_some());
+        assert_ne!(aa.cmd_root("GetUp"), old.cmd_root("GetUp"), "GetUp replaced by jump-up-and-bite chain");
         assert!(aa.cmd_root("BasicAttack").is_some());
-        for var in ["FeintShort", "FeintLong", "Double"] {
-            assert!(aa.cmd_root(&format!("BasicAttack:{var}")).is_some(), "{var}");
-            assert_eq!(matching_invokes(&sa, 112, var).len(), 1, "{var}");
-        }
-        assert_eq!(sa.find_els(DRAW).len(), 3);
-        let mut rates: Vec<f32> = aa
-            .find_els(RATE)
-            .into_iter()
-            .filter_map(|i| {
-                let x: crate::ainb::Input = aa.input(2, aa.find_in(i, 2, "ASRate")?)?;
-                Some(f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
-            })
-            .collect();
-        rates.sort_by(f32::total_cmp);
-        assert!(rates.iter().any(|&r| r < 0.0), "sway feint rocks backward before lunging");
-        assert!(rates.contains(&1.6), "withered double rushes first recoil");
-        let mut lies: Vec<f32> = Vec::new();
-        for i in aa.find_els(PLAY).into_iter().filter(|&i| aa.prop_str(i, "ASCommand") == Some("Stun_Start")) {
-            for (stage, _) in aa.parents_of(i) {
-                let timer: usize = aa.params[stage].group(2)[0].a as usize;
-                lies.extend(aa.prop_f32(timer, "BaseFrameTime"));
-            }
-        }
-        lies.sort_by(f32::total_cmp);
-        assert_eq!(lies, [30.0, 60.0], "playing dead between the snaps and after them");
+        let sense_path: &String = ap.own.iter().find(|p| p.contains("PerceptionReceiverParam")).unwrap();
+        let sense: By = By::parse(&find_entry(&ap.entries, sense_path).unwrap().data).unwrap();
+        assert_eq!(sense.root.get("UseSight"), Some(&Nd::Bool(false)));
+        assert_eq!(sense.root.get("UseIntuition"), Some(&Nd::Bool(true)));
+        let int: &Nd = sense.root.get("IntuitionParam").unwrap();
+        assert_eq!(int.get("Range"), Some(&Nd::F32(1.4)));
+        assert_eq!(int.get("TrackRange"), Some(&Nd::F32(2.6)));
     }
 
     #[test]
@@ -1668,11 +1648,8 @@ mod tests {
                 let z: Vec<u8> = std::fs::read(built.root.join("romfs").join(pk::pack_of(enemy))).unwrap();
                 let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
                 let path: String = format!("AI/{enemy}_Ootrr.action.root.ainb");
-                let has_double: bool = es
-                    .iter()
-                    .find(|e| e.name == path)
-                    .is_some_and(|e| Ainb::parse(&e.data).unwrap().cmd_root("BasicAttack:Double").is_some());
-                assert_eq!(has_double, enhanced, "{enemy}");
+                let has_own_action: bool = es.iter().any(|e| e.name == path);
+                assert_eq!(has_own_action, enhanced, "{enemy}");
             }
             let _ = std::fs::remove_dir_all(&load);
         }
