@@ -46,7 +46,7 @@
         "command": "BasicAttack",
         "variation": "MidFeint",
         "chance": 35,
-        "at": 68,
+        "at": 52,
         "hold": 48,
         "hold_long": 0,
         "mode": "slow",
@@ -120,6 +120,26 @@
         "steps": ["DodgeAttack", "LargeAttack"],
         "gap": 0,
         "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "axe_wave",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "LargeAttack",
+        "variation": "AxeWave",
+        "chance": 25,
+        "donor_actor": "Enemy_DungeonBoss_Ganon",
+        "donor_projectile": "DungeonBossGanon_Bullet_ShockWave",
+        "slot": "Shockwave",
+        "bone": "Root",
+        "hop_step": "LargeAttack",
+        "fire_at": 52,
+        "speed": 11.0,
+        "damage": 8,
+        "recovery": 24,
         "recover_as": "Wait"
       }
     },
