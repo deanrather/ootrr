@@ -2219,7 +2219,7 @@ mod tests {
     fn feat_wave4a_five_custom_enemies_open_cleanly_in_view() {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 5] = [
-            (include_str!("../../../../data/behaviors/Enemy_C_MoblinSpear.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_C_MoblinSpear.json"), 3),
             (include_str!("../../../../data/behaviors/Enemy_C_Leever.json"), 4),
             (include_str!("../../../../data/behaviors/Enemy_C_LeeverGiant.json"), 4),
             (include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json"), 4),
