@@ -137,7 +137,7 @@ mod tests {
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
         let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
         let shipped: [(&str, usize, &[&str]); 3] = [
-            ("Enemy_Peahat", 5, &["Run:SeedBarrage", "Run:GaleWave", "Run:StormDrop", "Run:PollenBlaze"]),
+            ("Enemy_Peahat", 4, &["Run:SeedBarrage", "Run:StormDrop", "Run:PollenBlaze"]),
             ("Enemy_Peahat_Larva_Independent", 3, &["BasicAttack:LarvaSeedShot", "BasicAttack:LarvaEmberSpit"]),
             ("Enemy_Peahat_AircraftCarrier", 2, &["Jump:StormDrop"]),
         ];

@@ -21,7 +21,7 @@
       "values": {
         "trigger": "Run",
         "variation": "SeedBarrage",
-        "chance": 30,
+        "chance": 35,
         "donor_actor": "Enemy_SkullKid",
         "donor_projectile": "SkullKid_Bullet",
         "slot": "SeedBarrage",
@@ -38,34 +38,12 @@
     },
     {
       "op": "behavior",
-      "id": "gale_wave",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "Run",
-        "variation": "GaleWave",
-        "chance": 25,
-        "donor_actor": "Enemy_Moblin_Club",
-        "donor_projectile": "Enemy_MoblinClub_ShockWave",
-        "slot": "GaleWave",
-        "bone": "Tail_1",
-        "aim_from_actor": true,
-        "charge": 44,
-        "charge_as": "TakeOffAnticipation",
-        "speed": 14.0,
-        "damage": 4,
-        "recovery": 48,
-        "recover_as": "Fly",
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
       "id": "storm_drop",
       "card": "overhead_strike",
       "values": {
         "trigger": "Run",
         "variation": "StormDrop",
-        "chance": 25,
+        "chance": 30,
         "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
         "donor_projectile": "PhantomGanon_Bullet_Thunder",
         "slot": "StormDrop",
@@ -89,7 +67,7 @@
       "values": {
         "trigger": "Run",
         "variation": "PollenBlaze",
-        "chance": 20,
+        "chance": 25,
         "donor_actor": "Enemy_Poe_Hyrule",
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "PollenBlaze",
