@@ -1232,14 +1232,18 @@ mod tests {
 
     #[test]
     fn feat_mad_scrub_moveset_applies_and_audits_cleanly() {
+        use std::fs as fs;
+        use std::path::{Path, PathBuf};
+        use crate::custom_enemies::IN_PLACE_RECIPES;
+        use crate::fight::recipe::{Layers, parse};
         let Some(mut rf) = romfs() else { return };
-        let path: std::path::PathBuf = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../data/behaviors/Enemy_Scrub_Mad.json");
-        let shipped: Recipe = crate::fight::recipe::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
-        assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == "Enemy_Scrub_Mad"));
-        let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
+        let shipped: Recipe = parse(&fs::read_to_string(p).unwrap()).unwrap();
+        assert!(IN_PLACE_RECIPES.iter().any(|(e, _)| *e == "Enemy_Scrub_Mad"));
+        let off: Layers = Layers::enhanced(false);
         assert!(off.resolve(&shipped).unwrap().changes.is_empty());
-        let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        let on: Layers = Layers::enhanced(true);
         let r: Recipe = on.resolve(&shipped).unwrap();
         assert_eq!(r.changes.len(), 4);
         let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Scrub_Mad");
@@ -1254,6 +1258,6 @@ mod tests {
         for cmd in ["BasicAttack:NutBarrage", "BasicAttack:EmberSeed", "BasicAttack:ThornDart", "BasicAttack:RootQuake"] {
             assert!(root.cmd_root(cmd).is_some(), "missing {cmd}");
         }
-        assert!(ap.extra_packs.len() >= 3);
+        assert_eq!(ap.extra_packs.len(), 3);
     }
 }

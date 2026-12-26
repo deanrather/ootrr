@@ -11,7 +11,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "NutBarrage",
-        "chance": 20,
+        "chance": 40,
         "steps": ["PreLaunch", "BasicAttack", "BasicAttack"],
         "gap": 8,
         "recovery": 30,
@@ -26,7 +26,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "EmberSeed",
-        "chance": 25,
+        "chance": 29,
         "donor_actor": "Enemy_Poe_Hyrule",
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "EmberSeed",
@@ -49,7 +49,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "ThornDart",
-        "chance": 25,
+        "chance": 18,
         "donor_actor": "Enemy_SkullKid",
         "donor_projectile": "SkullKid_Bullet",
         "slot": "ThornDart",
@@ -70,7 +70,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "RootQuake",
-        "chance": 33,
+        "chance": 15,
         "donor_actor": "Enemy_Moblin_Club",
         "donor_projectile": "Enemy_MoblinClub_ShockWave",
         "slot": "RootQuake",
