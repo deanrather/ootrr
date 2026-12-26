@@ -572,6 +572,7 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
             _ => Json::Null,
         };
         let cannot_be_invisible_reason: &str = mk_rec.and_then(|r| r.get("cannot_be_invisible_reason")).and_then(Json::as_str).unwrap_or("");
+        let enhanced: &str = mk_rec.and_then(|r| r.get("enhanced")).and_then(Json::as_str).unwrap_or("todo");
         let in_json: bool = mk_rec.is_some();
         let count: i64 = *kind_counts.get(&k).unwrap_or(&0);
         let (in_goal, status): (bool, &'static str) =
@@ -621,6 +622,7 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
                 .with("reason", reason.into())
                 .with("can_be_invisible", can_be_invisible)
                 .with("cannot_be_invisible_reason", cannot_be_invisible_reason.into())
+                .with("enhanced", enhanced.into())
                 .with("in_json", Json::Bool(in_json))
                 .with("record", mk_rec.cloned().unwrap_or(Json::Null))
                 .with("placements", Json::Int(count))
@@ -770,6 +772,17 @@ fn apply_kind_edit(id: &str, pairs: &mut Vec<(String, Json)>, patch: &[(String, 
                 let next: Option<Json> = text.map(Json::Str);
                 if pairs.iter().find(|(k, _)| k == field).map(|(_, v)| v) != next.as_ref() {
                     set_obj_field(pairs, field, next);
+                    changed = true;
+                }
+            }
+            "enhanced" => {
+                let s: &str = val.as_str().ok_or_else(|| Fail::bad(&format!("{id}.enhanced must be todo, wip, or done")))?;
+                if !matches!(s, "todo" | "wip" | "done") {
+                    return Err(Fail::bad(&format!("{id}.enhanced must be todo, wip, or done")));
+                }
+                let next: Json = Json::Str(s.to_string());
+                if pairs.iter().find(|(k, _)| k == "enhanced").map(|(_, v)| v) != Some(&next) {
+                    set_obj_field(pairs, "enhanced", Some(next));
                     changed = true;
                 }
             }
@@ -1308,6 +1321,21 @@ mod tests {
         );
         fs::write(&path, r#"{"Enemy_Keese":{"name":"Keese","family":"Keese","rank":2,"can_be_invisible":true,"can_be_hand_placed":false,"cannot_be_placed_reason":"test"}}"#).unwrap();
         assert!(save_kinds(Some(&dir), &bad_clear_placed_why).is_err());
+
+        let bad_enhanced: Json = Json::obj().with(
+            "edits",
+            Json::obj().with("Enemy_Keese", Json::obj().with("enhanced", "invalid".into())),
+        );
+        assert!(save_kinds(Some(&dir), &bad_enhanced).is_err());
+
+        let set_enhanced: Json = Json::obj().with(
+            "edits",
+            Json::obj().with("Enemy_Keese", Json::obj().with("enhanced", "done".into())),
+        );
+        let res3: Json = save_kinds(Some(&dir), &set_enhanced).unwrap();
+        assert_eq!(res3.get("saved").and_then(Json::as_i64), Some(1));
+        let disk3: Json = read_json_file(&path).unwrap();
+        assert_eq!(disk3.get("Enemy_Keese").and_then(|r| r.get("enhanced")).and_then(Json::as_str), Some("done"));
 
         let _ = fs::remove_dir_all(&dir);
     }

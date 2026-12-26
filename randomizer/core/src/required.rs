@@ -47,6 +47,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(song_models::SONGS.iter().map(|s| song_models::pack_of(s)));
     out.extend(crate::soul_model::sources());
     out.extend(crate::custom_enemies::sources());
+    out.extend(crate::custom_enemies::donor_sources());
     out.extend(crate::difficulty::size_data::sources());
     out.extend(gates::sources(gates::all()));
     for b in gates::SOUL_BARRIERS {
