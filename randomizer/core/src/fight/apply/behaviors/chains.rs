@@ -688,6 +688,36 @@ mod tests {
                 assert_eq!(val, Some(&Nd::F32(expected)), "{enemy} DamageRates/{weapon}");
             }
         }
+        let normal_layers: Layers = Layers::enhanced(false);
+        let clone_normal: Recipe = normal_layers
+            .resolve(&parse(include_str!("../../../../../../data/behaviors/Enemy_C_DarkLink.json")).unwrap())
+            .unwrap();
+        let ap_clone_normal: Applied = apply_recipe(&es, &clone_normal, &mut rf).unwrap();
+        let dmg_entry: &Entry = ap_clone_normal
+            .entries
+            .iter()
+            .find(|e| ap_clone_normal.own.contains(&e.name) && e.name.starts_with("Life/DamageParameters/"))
+            .unwrap();
+        let dmg_doc: By = By::parse(&dmg_entry.data).unwrap();
+        let Nd::Hash(rates) = dmg_doc
+            .root
+            .get("ExternalDamageParameters")
+            .unwrap()
+            .get("DamageRates")
+            .unwrap()
+        else {
+            panic!("Enemy_C_DarkLink (normal) DamageRates is not a hash map");
+        };
+        for (weapon, expected) in [
+            ("SlingshotBullet", 0.0f32),
+            ("Boomerang", 0.0f32),
+            ("Arrow", 1.0f32),
+            ("Hookshot", 1.0f32),
+        ] {
+            let key: u32 = murmur3_32(weapon.as_bytes(), 0);
+            let val: Option<&Nd> = rates.iter().find(|(k, _)| *k == key).map(|(_, v)| v);
+            assert_eq!(val, Some(&Nd::F32(expected)), "Enemy_C_DarkLink (normal) DamageRates/{weapon}");
+        }
     }
 
     #[test]

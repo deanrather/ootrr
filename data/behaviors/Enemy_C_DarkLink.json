@@ -15,6 +15,18 @@
         "sight_angle": 45.0,
         "check_target_by_system": true
       }
+    },
+    {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/SlingshotBullet",
+      "to": 0.0
+    },
+    {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/Boomerang",
+      "to": 0.0
     }
   ]
 }
