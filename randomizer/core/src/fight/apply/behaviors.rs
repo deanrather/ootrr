@@ -13,6 +13,7 @@ mod projectile;
 mod skulltula;
 mod spin;
 mod steer;
+mod weapon_vfx;
 
 pub(crate) use combat::can_apply_friendly_fire;
 pub use feints::{clear_on_enter, until};
@@ -815,6 +816,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
         params: combat::ATTACK_PERMISSION_LIMIT_PARAMS,
         heap_extra: 0,
     },
+    weapon_vfx::CARD,
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -849,7 +851,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "weapon_vfx" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -992,6 +994,7 @@ pub(super) fn apply(
         "feint" => feints::apply(base_pack, rf, n, st, at, values),
         "spin_attack" => spin::apply(base_pack, rf, n, st, at, values),
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
+        "weapon_vfx" => weapon_vfx::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
         "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
@@ -3575,7 +3578,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 74);
+        assert_eq!(all.len(), 75);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);

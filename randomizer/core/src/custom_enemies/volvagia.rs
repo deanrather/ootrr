@@ -301,6 +301,7 @@ pub fn stage_selection(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, r
     }
     let rec: Recipe = recipe_for(pack_scale)?;
     let ap: fa::Applied = fa::apply_with_cards(&base, &rec, rf, have, None).map_err(|f| E::Msg(f.to_string()))?;
+    m.outs.extend(crate::difficulty::fx::bone_stage(rf, have, &ap.elink_adds)?);
     let es: Vec<Entry> = ap.entries;
     let extra_heap: i32 = ap.heap_extra;
     let raw: Vec<u8> = sarc::write(&es)?;
