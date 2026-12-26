@@ -403,12 +403,23 @@ pub fn add<'k>(a: &mut Ainb, kit: &'k Kit, what: &str, id: &str, card: &str, val
         };
         return add_timed(a, kit, c, what, id, dur, open);
     }
+    let play_dur: Option<f64> = if card == "play_anim" {
+        match values.iter().find(|x| x.0 == "duration") {
+            Some((_, dv)) => Some(parse_duration(dv).map_err(|t| r(Kind::BadValue, t))?),
+            None => None,
+        }
+    } else {
+        None
+    };
     let mut vals: BM<(String, bool, String), J> = BM::new();
     for n in &c.nodes {
         vals.extend(n.props.iter().map(|(k, v)| ((n.id.clone(), false, k.clone()), v.clone())));
         vals.extend(n.inputs.iter().map(|(k, v)| ((n.id.clone(), true, k.clone()), v.clone())));
     }
     for (k, v) in values {
+        if card == "play_anim" && k == "duration" {
+            continue;
+        }
         let f: &Field = field_of(c, k).map_err(|e| Fail::Refused(e.at_card(id)))?;
         if !fits(kind_of(f.ty), v) {
             return Err(r(Kind::BadValue, format!("{k} of {} is {}, the value {v} does not fit it", c.name, KINDS[kind_of(f.ty)])));
@@ -442,7 +453,36 @@ pub fn add<'k>(a: &mut Ainb, kit: &'k Kit, what: &str, id: &str, card: &str, val
     let [first] = tops.as_slice() else {
         return Err(E::Msg(format!("fight cards: card {card} has {} nodes that could run first", tops.len())).into());
     };
+    let mut first: usize = *first;
+    if let Some(dur) = play_dur
+        && dur > 0.0
+    {
+        let cnt_n: Node = Node { id: "count".to_string(), class: "ExecuteGenericCounter".to_string(), el_type: 0, shared: false, action_root_row: None, props: Vec::new(), inputs: Vec::new() };
+        let mut cvals: BM<(String, bool, String), J> = BM::new();
+        cvals.insert(("count".to_string(), false, "ResultBeforeFinish".to_string()), J::Int(0));
+        cvals.insert(("count".to_string(), false, "ResultOnFinish".to_string()), J::Int(2));
+        cvals.insert(("count".to_string(), false, "BaseFrameTime".to_string()), J::Num(dur));
+        cvals.insert(("count".to_string(), false, "RandomTimeMax".to_string()), J::Num(0.0));
+        let cnt_el: usize = build(a, kit, c, &cnt_n, &format!("ootrr fight {what} {id} count"), &els, &cvals, open)?;
+        let sim_n: Node = Node { id: "both".to_string(), class: "Sequential".to_string(), el_type: 2, shared: false, action_root_row: None, props: Vec::new(), inputs: Vec::new() };
+        let mut svals: BM<(String, bool, String), J> = BM::new();
+        svals.insert(("both".to_string(), false, "IsLoop".to_string()), J::Bool(false));
+        svals.insert(("both".to_string(), false, "NumLoop".to_string()), J::Int(0));
+        svals.insert(("both".to_string(), false, "BusyPolicy".to_string()), J::Int(0));
+        svals.insert(("both".to_string(), false, "PlayPolicy".to_string()), J::Int(0));
+        svals.insert(("both".to_string(), false, "ResultPolicy".to_string()), J::Int(0));
+        svals.insert(("both".to_string(), false, "IsDelayJudge".to_string()), J::Bool(false));
+        svals.insert(("both".to_string(), false, "IsUpdateNextInFrame".to_string()), J::Bool(false));
+        let sim_el: usize = build(a, kit, c, &sim_n, &format!("ootrr fight {what} {id} both"), &els, &svals, open)?;
+        let nm: u32 = a.pool.add("");
+        a.params[sim_el].add_plug(2, 0, crate::ainb::Plug { a: first as u32, b: nm, extra: Vec::new() })?;
+        a.params[sim_el].add_plug(2, 1, crate::ainb::Plug { a: cnt_el as u32, b: nm, extra: Vec::new() })?;
+        els.insert("count".to_string(), cnt_el);
+        els.insert("both".to_string(), sim_el);
+        made.push(cnt_el);
+        made.push(sim_el);
+        first = sim_el;
+    }
     open.owners.extend(made.iter().map(|&e| (e, id.to_string())));
-    let first: usize = *first;
-    Ok(Added { card: c, els, made, first, exits: Vec::new(), weights: Vec::new(), duration: None })
+    Ok(Added { card: c, els, made, first, exits: Vec::new(), weights: Vec::new(), duration: play_dur })
 }
