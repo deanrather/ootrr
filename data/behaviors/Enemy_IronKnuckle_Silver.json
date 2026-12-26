@@ -46,8 +46,8 @@
         "command": "BasicAttack",
         "variation": "MidFeint",
         "chance": 35,
-        "at": 52,
-        "hold": 48,
+        "at": 45,
+        "hold": 42,
         "hold_long": 0,
         "mode": "slow",
         "slow_rate": 0.15,
@@ -65,7 +65,7 @@
       "values": {
         "command": "LargeAttack",
         "variation": "Feint",
-        "chance": 30,
+        "chance": 25,
         "at": 20,
         "hold": 60,
         "hold_long": 0,
@@ -83,7 +83,7 @@
       "values": {
         "trigger": "LargeAttack",
         "variation": "Double",
-        "chance": 43,
+        "chance": 30,
         "steps": ["LargeAttack", "LargeAttack"],
         "gap": 0,
         "recovery": 36,
@@ -102,7 +102,7 @@
       "values": {
         "command": "LargeAttack",
         "variation": "Buried",
-        "chance": 35,
+        "chance": 25,
         "at": 92,
         "hold": 52,
         "hold_long": 0,
@@ -130,7 +130,7 @@
       "values": {
         "trigger": "LargeAttack",
         "variation": "AxeWave",
-        "chance": 25,
+        "chance": 45,
         "donor_actor": "Enemy_DungeonBoss_Ganon",
         "donor_projectile": "DungeonBossGanon_Bullet_ShockWave",
         "slot": "Shockwave",
