@@ -78,6 +78,57 @@
         "crawl_speed": 4.5,
         "attack_cooldown_frames": 45.0
       }
+    },
+    {
+      "op": "behavior",
+      "id": "ee_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "mode": "slow",
+        "at": 22,
+        "hold": 24,
+        "slow_rate": 0.2,
+        "chance": 25,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ee_double",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "steps": ["BasicAttack", "BasicAttack"],
+        "variation": "Double",
+        "gap": 8,
+        "recovery": 42,
+        "recover_as": "Wait",
+        "chance": 25,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ee_silk_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "SilkSpit",
+        "chance": 25,
+        "donor_actor": "Enemy_Octorok",
+        "donor_projectile": "Octorok_Bullet",
+        "slot": "Octorok_Bullet",
+        "bone": "Root",
+        "charge": 30,
+        "charge_as": "Dash_St",
+        "speed": 14.0,
+        "recovery": 36,
+        "recover_as": "Wait",
+        "damage": 2,
+        "in_action_root": true
+      }
     }
   ]
 }

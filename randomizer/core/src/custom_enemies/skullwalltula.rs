@@ -11,6 +11,8 @@ pub const BASE: &str = "Enemy_Skullwalltula";
 pub const CLASS: &str = "Enemy_C_Skullfloortulla";
 pub const KIND: &str = CLASS;
 pub const SLOPE_DONOR: &str = "Enemy_Tektite_Red";
+pub const SHOT_DONOR: &str = "Enemy_Octorok";
+pub const SHOT_PROJ: &str = "Octorok_Bullet";
 
 const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_Skullfloortulla.json");
 
@@ -19,7 +21,7 @@ pub fn base_of(g: &str) -> Option<&'static str> {
 }
 
 pub fn sources() -> Vec<String> {
-    vec![pk::pack_of(BASE), pk::pack_of(SLOPE_DONOR)]
+    vec![pk::pack_of(BASE), pk::pack_of(SLOPE_DONOR), pk::pack_of(SHOT_DONOR), pk::pack_of(SHOT_PROJ)]
 }
 
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
