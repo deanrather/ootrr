@@ -16,6 +16,15 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "scorching_pounce",
+      "card": "attack_element",
+      "values": {
+        "element": "fire",
+        "replace_existing": false
+      }
+    },
+    {
+      "op": "behavior",
       "id": "crouch_feint",
       "card": "feint",
       "values": {
@@ -31,12 +40,12 @@
     },
     {
       "op": "behavior",
-      "id": "quake_slam",
+      "id": "magma_slam",
       "card": "projectile_attack",
       "values": {
         "trigger": "Walk",
         "variation": "QuakeSlam",
-        "chance": 30,
+        "chance": 35,
         "donor_actor": "Enemy_Moblin_Club",
         "donor_projectile": "Enemy_MoblinClub_ShockWave",
         "slot": "ShockWave",
@@ -45,8 +54,32 @@
         "hop_tune": ["JumpHight=3.2", "Speed=1"],
         "fire_at": 56,
         "speed": 12.0,
+        "element": "fire",
         "damage": 2,
         "recovery": 60,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "FireSpit",
+        "chance": 40,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Tooth_1",
+        "hop_step": "Run",
+        "hop_tune": ["Speed=1"],
+        "fire_at": 26,
+        "speed": 10.0,
+        "element": "fire",
+        "damage": 2,
+        "elink_user": "Twinrova_Bullet_FireBullet",
+        "recovery": 48,
         "recover_as": "Wait"
       }
     },
@@ -57,38 +90,10 @@
       "values": {
         "trigger": "Walk",
         "variation": "Double",
-        "chance": 30,
+        "chance": 35,
         "steps": ["Walk", "Walk"],
         "gap": 6,
         "recovery": 45,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "high_leap_combo",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "Walk",
-        "variation": "HighLeap",
-        "chance": 45,
-        "steps": ["Walk", "Run"],
-        "gap": 6,
-        "recovery": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "approach_double_hop",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "Run",
-        "variation": "DoubleHop",
-        "chance": 40,
-        "steps": ["Run", "Run"],
-        "gap": 6,
-        "recovery": 42,
         "recover_as": "Wait"
       }
     }

@@ -2,6 +2,7 @@
   "format": 2,
   "enemy": "Enemy_C_TitanTektite",
   "base": "Enemy_Tektite_Red",
+  "inherit_base_layers": false,
   "changes": [
     {
       "op": "data",

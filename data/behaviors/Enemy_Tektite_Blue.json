@@ -16,6 +16,14 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "frost_adapted",
+      "card": "element_immunity",
+      "values": {
+        "element": "ice"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "crouch_feint",
       "card": "feint",
       "values": {
@@ -31,40 +39,12 @@
     },
     {
       "op": "behavior",
-      "id": "double_pounce",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "Walk",
-        "variation": "Double",
-        "chance": 35,
-        "steps": ["Walk", "Walk"],
-        "gap": 6,
-        "recovery": 45,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "high_leap_combo",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "Walk",
-        "variation": "HighLeap",
-        "chance": 46,
-        "steps": ["Walk", "Run"],
-        "gap": 6,
-        "recovery": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
       "id": "frost_spit",
       "card": "projectile_attack",
       "values": {
         "trigger": "Run",
         "variation": "FrostSpit",
-        "chance": 32,
+        "chance": 40,
         "donor_actor": "Enemy_Poe_Hyrule",
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "FireBall",
@@ -82,15 +62,37 @@
     },
     {
       "op": "behavior",
-      "id": "approach_double_hop",
+      "id": "cryo_slam",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Walk",
+        "variation": "CryoSlam",
+        "chance": 35,
+        "donor_actor": "Enemy_Moblin_Club",
+        "donor_projectile": "Enemy_MoblinClub_ShockWave",
+        "slot": "ShockWave",
+        "bone": "Skl_Root",
+        "hop_step": "Run",
+        "hop_tune": ["JumpHight=3.2", "Speed=1"],
+        "fire_at": 56,
+        "speed": 10.5,
+        "element": "ice",
+        "damage": 2,
+        "recovery": 60,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_pounce",
       "card": "attack_chain",
       "values": {
-        "trigger": "Run",
-        "variation": "DoubleHop",
+        "trigger": "Walk",
+        "variation": "Double",
         "chance": 35,
-        "steps": ["Run", "Run"],
+        "steps": ["Walk", "Walk"],
         "gap": 6,
-        "recovery": 42,
+        "recovery": 45,
         "recover_as": "Wait"
       }
     }
