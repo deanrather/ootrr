@@ -43,6 +43,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "follow", title: "Follow-through", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120 frames to keep the charge animation after the shot, before the opening. 0 goes straight to the opening." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(48), tried: Tried::No, choices: &[], note: "12 to 120 frames after the shot." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the opening." },
+        ParamDef { key: "recover_verb", title: "Opening action verb", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional separate ActionVerb for the opening (for example Wait) so verb-driven effects stop cleanly after firing." },
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key. The shot is never picked while it differs from Required bool value. Needs a fight graph that invokes the trigger itself." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
         ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick the shot inside ActionRoot instead of editing LandBattle. Cannot be used with Require blackboard bool." },
@@ -71,6 +72,7 @@ struct Shot<'a> {
     follow: i32,
     recovery: i32,
     recover_as: &'a str,
+    split_recover: bool,
     hop: Option<Hop<'a>>,
 }
 
@@ -260,15 +262,22 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
         Some(hop) => shot.lead.iter().copied().chain([hop_shot(a, seed, shot, hop)?]).collect(),
         None => standing_shot(a, seed, shot)?,
     };
-    let mut open: usize = pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?;
     let mut leave: usize = sleep_unfired(a, &format!("{seed} leave"))?;
-    if !shot.charge_fx.is_empty() {
+    if !shot.split_recover {
+        let mut open: usize = pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?;
+        if !shot.charge_fx.is_empty() {
+            let after: usize = fx::fade(a, &format!("{seed} glow end"), shot.charge_fx)?;
+            open = a.add_node(&timed(&format!("{seed} opening and glow end"), &[open, after]))?;
+        }
+        steps.push(open);
+    } else if !shot.charge_fx.is_empty() {
         let after: usize = fx::fade(a, &format!("{seed} glow end"), shot.charge_fx)?;
-        open = a.add_node(&timed(&format!("{seed} opening and glow end"), &[open, after]))?;
+        steps.push(after);
+    }
+    if !shot.charge_fx.is_empty() {
         let cut: usize = fx::fade(a, &format!("{seed} glow cut"), shot.charge_fx)?;
         leave = a.add_node(&hook::both(&format!("{seed} leave and glow cut"), leave, cut))?;
     }
-    steps.push(open);
     let mut update: usize = hook::sequence(a, &format!("{seed} steps"), &steps)?;
     if !shot.face_bone.is_empty() {
         let heading: usize = aim_then_hold(a, &format!("{seed} heading"), shot)?;
@@ -315,6 +324,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let follow: i32 = param_s32(&CARD, values, "follow", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
     let recover_as: String = param_str(&CARD, values, "recover_as", at)?;
+    let recover_verb: String = param_str(&CARD, values, "recover_verb", at)?;
     let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
     let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
     let element: String = param_str(&CARD, values, "element", at)?;
@@ -343,6 +353,14 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     if in_action_root && !require_bool.is_empty() {
         return Err(refuse("in_action_root cannot be combined with require_bool".into()).into());
+    }
+    if !recover_verb.is_empty() {
+        if in_action_root {
+            return Err(refuse("recover_verb cannot be combined with in_action_root".into()).into());
+        }
+        if super::feints::verb_id(&recover_verb).is_none() {
+            return Err(refuse(format!("Unsupported recover_verb {recover_verb:?}")).into());
+        }
     }
     if hop_step.is_empty() {
         if fire_at != 0 || !hop_tune.is_empty() || prepare_on_fire || !fire_on_as.is_empty() {
@@ -429,9 +447,23 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         }
         None => None,
     };
-    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, hop };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), hop };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
+    let cool_info: Option<(i32, String)> = if !recover_verb.is_empty() {
+        let vid: i32 = super::feints::verb_id(&recover_verb).ok_or_else(|| refuse(format!("Unsupported recover_verb {recover_verb:?}")))?;
+        let rvar: String = format!("{variation}Cool");
+        let rcmd: String = format!("{recover_verb}:{rvar}");
+        if a.cmd_root(&rcmd).is_some() {
+            return Err(refuse(format!("{rcmd} already exists in ActionRoot")).into());
+        }
+        let open: usize = pose(a, &format!("{seed} opening"), recovery, &recover_as)?;
+        let rentry: usize = hook::sequence(a, &format!("{seed} cool seq"), &[open])?;
+        add_command(a, &rcmd, rentry, &format!("{seed} cool cmd"))?;
+        Some((vid, rvar))
+    } else {
+        None
+    };
     if in_action_root {
         dispatch_in_root(a, &trigger, &format!("{seed} root"), &[state], chance)?;
         return Ok(());
@@ -440,6 +472,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let guard: Option<(&str, bool)> = (!require_bool.is_empty()).then_some((require_bool.as_str(), require_value));
     if !patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, guard)? {
         return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
+    }
+    if let Some((vid, ref rvar)) = cool_info
+        && !super::spin::chain_land_battle_verbs(st, &path, &variation, &seed, &[], &[(vid, rvar.as_str())])?
+    {
+        return Err(refuse(format!("Could not wire {recover_verb}:{rvar} after {command} in LandBattle")).into());
     }
     Ok(())
 }
