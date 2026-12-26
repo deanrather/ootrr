@@ -156,7 +156,7 @@ fn kinds_goal_summary(kinds: &[(String, Json)], standing: &BS<String>, not_goal:
 fn gates_goal_summary(gates: &BM<String, Json>) -> Json {
     goal_counts(gates.values().map(|r| {
         let (in_goal, _, reason): (bool, &str, &str) = gate_eval(Some(r), r.get("map").and_then(Json::as_str).unwrap_or(""), true);
-        (in_goal, r.get("guards_can_be_swapped").and_then(Json::as_bool) == Some(true), reason)
+        (in_goal, r.get("can_be_swapped").and_then(Json::as_bool) == Some(true), reason)
     }))
 }
 
@@ -247,32 +247,27 @@ pub fn placements_goal_summary(rows: &[Json]) -> Json {
         )
 }
 
+const GOAL_LOCKS: [&str; 1] = ["enemies"];
+const KEPT: [&str; 4] = ["every guard is kept", "every guard is left", "kept room", "out of scope"];
+
 fn gate_eval<'a>(mk_g: Option<&'a Json>, map: &str, default_is_gate: bool) -> (bool, &'static str, &'a str) {
-    let is_gate: bool = mk_g.and_then(|r| r.get("is_gate")).and_then(Json::as_bool).unwrap_or(default_is_gate);
-    let swaps: Option<bool> = mk_g.and_then(|r| r.get("guards_can_be_swapped")).and_then(Json::as_bool);
-    let swap_reason: &str = mk_g.and_then(|r| r.get("guards_cannot_be_swapped_reason")).and_then(Json::as_str).unwrap_or("");
-    let not_gate_reason: &str = mk_g.and_then(|r| r.get("not_a_gate_reason")).and_then(Json::as_str).unwrap_or("");
-    let kept: bool = ["every guard is kept", "every guard is left", "kept room", "out of scope"].iter().any(|s| swap_reason.starts_with(s));
-    let in_goal: bool = is_gate
-        && (swaps == Some(true) || !kept)
-        && map != "DreamWorld"
-        && !map.starts_with("DreamWorld_")
-        && !swap_reason.contains("dream_world")
-        && !swap_reason.contains("gold_skulltula")
-        && !swap_reason.contains("boss");
+    let Some(r) = mk_g else {
+        let in_goal: bool = default_is_gate && map != "DreamWorld" && !map.starts_with("DreamWorld_");
+        return (in_goal, if in_goal { "in scope, not yet" } else { "out of scope" }, "");
+    };
+    let locked: bool = r.get("locks").and_then(Json::as_arr).unwrap_or(&[]).iter().any(|l| l.get("type").and_then(Json::as_str).is_some_and(|t| GOAL_LOCKS.contains(&t)));
+    let is_gate: bool = r.get("source").and_then(Json::as_str) == Some("extra") || locked;
+    let swapped: bool = r.get("can_be_swapped").and_then(Json::as_bool) == Some(true);
+    let reason: &str = r.get("cannot_be_swapped_reason").and_then(Json::as_str).unwrap_or("");
+    let in_goal: bool = is_gate && (swapped || !KEPT.iter().any(|k| reason.starts_with(k)));
     let status: &'static str = if !in_goal {
         "out of scope"
-    } else if swaps == Some(true) {
+    } else if swapped {
         "swapped"
-    } else if swap_reason.starts_with("needs fixing:") || swap_reason.contains("FAIL") {
+    } else if reason.starts_with("needs fixing:") || reason.contains("FAIL") {
         "needs fixing"
     } else {
         "in scope, not yet"
-    };
-    let reason: &str = if !is_gate && !not_gate_reason.is_empty() {
-        not_gate_reason
-    } else {
-        swap_reason
     };
     (in_goal, status, reason)
 }
@@ -314,6 +309,144 @@ pub fn in_goal(rec: Option<&Json>, gy: &str, not_goal: &BS<String>) -> bool {
     }
 }
 
+fn alt_pos_of(rec: Option<&Json>) -> Json {
+    let Some(arr) = rec.and_then(|r| r.get("alt_spot")).and_then(|a| a.get("pos")).and_then(Json::as_arr) else {
+        return Json::Null;
+    };
+    if arr.len() != 3 {
+        return Json::Null;
+    }
+    let mut out: Vec<Json> = Vec::with_capacity(3);
+    for v in arr {
+        let Some(n) = v.as_f64() else {
+            return Json::Null;
+        };
+        out.push(Json::Num((n * 100.0).round() / 100.0));
+    }
+    Json::Arr(out)
+}
+
+fn fit_counts(from: &Tables) -> HM<String, (usize, Vec<String>)> {
+    let mut out: HM<String, (usize, Vec<String>)> = HM::new();
+    let (Some(k_json), Some(p_json)) = (&from.kinds, &from.placements) else {
+        return out;
+    };
+    let Ok(ed) = ootrr_core::enemy_rando::data::Data::parse(&k_json.to_string(), &p_json.to_string(), "{}") else {
+        return out;
+    };
+    let rand_kinds: Vec<(&str, &ootrr_core::enemy_rando::data::Kind)> = ed
+        .kinds
+        .iter()
+        .filter(|(_, k)| k.can_be_randomly_placed)
+        .map(|(n, k)| (n.as_str(), k))
+        .collect();
+    for p in &ed.placements {
+        let mut names: Vec<String> = rand_kinds
+            .iter()
+            .filter(|(n, k)| *n != p.kind.as_str() && ootrr_core::enemy_rando::data::fits(k, p))
+            .map(|(n, _)| (*n).to_string())
+            .collect();
+        names.sort();
+        let entry: (usize, Vec<String>) = (names.len(), names);
+        if let Some(h) = p.hash {
+            out.insert(format!("{h:016x}"), entry.clone());
+        }
+        out.insert(p.id.to_lowercase(), entry);
+    }
+    out
+}
+
+pub fn kind_fits(from: &Tables, not_goal: &BS<String>, data_dir: Option<&std::path::Path>, kind_name: &str) -> Res<Json> {
+    let (Some(k_json), Some(p_json)) = (&from.kinds, &from.placements) else {
+        return Err(ootrr_core::error::Error::Msg("enemy_kinds.json or enemy_placements.json not loaded".to_string()));
+    };
+    let ed: ootrr_core::enemy_rando::data::Data =
+        ootrr_core::enemy_rando::data::Data::parse(&k_json.to_string(), &p_json.to_string(), "{}")
+            .map_err(|e| ootrr_core::error::Error::Msg(e.to_string()))?;
+    let kind: &ootrr_core::enemy_rando::data::Kind = ed
+        .kind(kind_name)
+        .ok_or_else(|| ootrr_core::error::Error::Msg(format!("unknown enemy kind: {kind_name}")))?;
+
+    let sizes_json: Option<Json> = data_dir
+        .map(|d| d.join("enemy_sizes.json"))
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|s| ootrr_core::json::parse(&s).ok());
+    let kind_tiers: Option<&Json> = sizes_json.as_ref().and_then(|j| j.get("kinds")).and_then(|k| k.get(kind_name));
+    let scale_min: f64 = kind.scale.map_or(0.5, |s| s.min);
+    let scale_max: f64 = kind.scale.map_or(2.0, |s| s.max);
+    let tier_scale = |tier: &str, fallback: f64| -> f64 {
+        kind_tiers
+            .and_then(|t| t.get(tier))
+            .and_then(|e| e.get("scale"))
+            .and_then(Json::as_f64)
+            .unwrap_or(fallback)
+    };
+    let tiers_def: [(&str, f64); 5] = [
+        ("XS", tier_scale("XS", scale_min)),
+        ("S", tier_scale("S", scale_min.sqrt())),
+        ("M", 1.0),
+        ("L", tier_scale("L", scale_max.sqrt())),
+        ("XL", tier_scale("XL", scale_max)),
+    ];
+
+    let mut raw_by_hex: HM<String, &Json> = HM::new();
+    if let Some(arr) = p_json.as_arr() {
+        for r in arr {
+            if let Some(h) = r.get("hash").and_then(Json::as_str) {
+                raw_by_hex.insert(h.to_lowercase(), r);
+            }
+        }
+    }
+    let vanilla_goal: Vec<(&ootrr_core::enemy_rando::data::Placement, String)> = ed
+        .placements
+        .iter()
+        .filter_map(|p| {
+            let h: u64 = p.hash?;
+            let hex: String = format!("{h:016x}");
+            let rec: Option<&Json> = raw_by_hex.get(&hex).copied();
+            let src: &str = rec.and_then(|r| r.get("source")).and_then(Json::as_str).unwrap_or("vanilla");
+            if src != "vanilla" {
+                return None;
+            }
+            if !in_goal(rec, &p.kind, not_goal) {
+                return None;
+            }
+            Some((p, hex))
+        })
+        .collect();
+
+    let total_in_goal: usize = vanilla_goal.len();
+    let mut tiers_out: Vec<Json> = Vec::with_capacity(5);
+    for (tier, sc) in tiers_def {
+        let mut ids: Vec<String> = Vec::new();
+        for (p, hex) in &vanilla_goal {
+            if p.kind != kind_name && ootrr_core::enemy_rando::data::resolve_spot(kind, p, sc).is_some() {
+                ids.push(hex.clone());
+            }
+        }
+        tiers_out.push(
+            Json::obj()
+                .with("tier", tier.into())
+                .with("scale", Json::Num((sc * 1000.0).round() / 1000.0))
+                .with("count", Json::Int(ids.len() as i64))
+                .with("ids", Json::strs(ids.iter().map(String::as_str))),
+        );
+    }
+    Ok(Json::obj()
+        .with("kind", kind_name.into())
+        .with("total_in_goal", Json::Int(total_in_goal as i64))
+        .with("tiers", Json::Arr(tiers_out)))
+}
+
+fn with_fit_fields(row: Json, fit: Option<&(usize, Vec<String>)>) -> Json {
+    match fit {
+        Some((n, kinds)) => row
+            .with("can_fit", Json::Int(*n as i64))
+            .with("can_fit_kinds", Json::strs(kinds.iter().map(String::as_str))),
+        None => row,
+    }
+}
+
 fn with_goal_fields(row: Json, rec: Option<&Json>, gy: &str, in_goal: bool) -> Json {
     let text = |f: &str, or: &'static str| -> Json { rec.and_then(|r| r.get(f)).and_then(Json::as_str).unwrap_or(or).into() };
     row.with("scope", scope_of(rec, gy).into())
@@ -324,6 +457,12 @@ fn with_goal_fields(row: Json, rec: Option<&Json>, gy: &str, in_goal: bool) -> J
         .with("spot_geometry_status", spot_geometry_status_of(rec).into())
         .with("status", placement_status(rec, in_goal).into())
         .with("reason", text("cannot_be_swapped_reason", ""))
+        .with("room", rec.and_then(|r| r.get("room")).cloned().unwrap_or(Json::Null))
+        .with("age", text("age", ""))
+        .with("origin", text("origin", "vanilla"))
+        .with("spot", rec.and_then(|r| r.get("spot")).cloned().unwrap_or(Json::Null))
+        .with("alt_spot_info", rec.and_then(|r| r.get("alt_spot")).and_then(|a| a.get("spot")).cloned().unwrap_or(Json::Null))
+        .with("alt_pos", alt_pos_of(rec))
 }
 
 fn added_row(defs: &[Def], rec: &Json, not_goal: &BS<String>) -> Json {
@@ -377,6 +516,7 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
         }
     }
     let has_modkit: bool = modkit_kinds.is_some() || !modkit_placements.is_empty() || !modkit_gates.is_empty();
+    let fits_by_key: HM<String, (usize, Vec<String>)> = fit_counts(from);
 
     let has_goal: bool = from.has_placements_goal();
     let mut kind_counts: BM<String, i64> = BM::new();
@@ -503,16 +643,18 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
                     .with("map", d.base.as_str().into())
                     .with("area", d.area.as_str().into())
                     .with("file", file_kind.into());
-                placements.push(
-                    with_goal_fields(row, mk_p, gy, in_goal)
-                        .with("pos", Json::Arr(pos.iter().map(|v| Json::Num((v * 100.0).round() / 100.0)).collect()))
-                        .with("groups", Json::Arr(gkeys)),
-                );
+                let base_row: Json = with_goal_fields(row, mk_p, gy, in_goal)
+                    .with("pos", Json::Arr(pos.iter().map(|v| Json::Num((v * 100.0).round() / 100.0)).collect()))
+                    .with("groups", Json::Arr(gkeys));
+                placements.push(with_fit_fields(base_row, fits_by_key.get(&hex_h)));
             }
         }
     }
 
-    placements.extend(all_rows.iter().filter(|r| r.get("source").and_then(Json::as_str) == Some("extra")).map(|r| added_row(&lib.defs, r, not_goal)));
+    placements.extend(all_rows.iter().filter(|r| r.get("source").and_then(Json::as_str) == Some("extra")).map(|r| {
+        let key: String = r.get("id").and_then(Json::as_str).unwrap_or("").to_lowercase();
+        with_fit_fields(added_row(&lib.defs, r, not_goal), fits_by_key.get(&key))
+    }));
 
     let mut kinds_out: Vec<Json> = Vec::new();
     let mut all_kinds: BM<String, bool> = BM::new();
@@ -579,9 +721,20 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
             })
             .unwrap_or_default();
         let mut kills_obj: Json = Json::obj();
-        for w in ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrow"] {
-            let field: String = format!("dies_by_{w}");
-            let v: Json = match mk_rec.and_then(|r| r.get(&field)) {
+        for (w, field) in [
+            ("sword", "dies_by_sword"),
+            ("bomb", "dies_by_bomb"),
+            ("boomerang", "dies_by_boomerang"),
+            ("stick", "dies_by_stick"),
+            ("slingshot", "dies_by_slingshot"),
+            ("hammer", "dies_by_hammer"),
+            ("dins_fire", "dies_by_dins_fire"),
+            ("hookshot", "dies_by_hookshot"),
+            ("shield", "dies_by_shield"),
+            ("bow", "dies_by_bow"),
+            ("fire_arrow", "dies_by_fire_arrows"),
+        ] {
+            let v: Json = match mk_rec.and_then(|r| r.get(field)) {
                 Some(Json::Bool(b)) => Json::Bool(*b),
                 _ => Json::Null,
             };
@@ -602,6 +755,8 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
                 .with("movement", movement.into())
                 .with("can_be_randomly_placed", flag(mk_rec, "can_be_randomly_placed").into())
                 .with("can_be_hand_placed", flag(mk_rec, "can_be_hand_placed").into())
+                .with("can_guard", mk_rec.and_then(|r| r.get("can_guard")).and_then(Json::as_bool).unwrap_or(true).into())
+                .with("cannot_guard_reason", mk_rec.and_then(|r| r.get("cannot_guard_reason")).and_then(Json::as_str).unwrap_or("").into())
                 .with("in_goal", in_goal.into())
                 .with("status", status.into())
                 .with("reason", reason.into())
@@ -617,15 +772,15 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
     let mut gates_out: Vec<Json> = Vec::with_capacity(modkit_gates.len());
     for (id, rec) in &modkit_gates {
         let custom: bool = id.starts_with("extra/");
-        let barrier: Option<&Json> = rec.get("barrier");
-        let name: &str = barrier.and_then(|b| b.get("name")).and_then(Json::as_str).unwrap_or("");
+        let wall: Option<&Json> = crate::gates::wall(rec);
+        let name: &str = wall.and_then(|b| b.get("name")).and_then(Json::as_str).unwrap_or("");
         let rec_map: &str = rec.get("map").and_then(Json::as_str).unwrap_or("");
-        let barrier_map: Option<&str> = barrier.and_then(|b| b.get("map")).and_then(Json::as_str).filter(|s| !s.is_empty());
+        let wall_map: Option<&str> = wall.and_then(|b| b.get("map")).and_then(Json::as_str).filter(|s| !s.is_empty());
         let prefix: Option<&str> = if !custom { id.split_once('/').map(|(p, _)| p).filter(|s| !s.is_empty()) } else { None };
-        let map: &str = barrier_map.or(prefix).unwrap_or(rec_map);
-        let held: bool = barrier.and_then(|b| b.get("held")).and_then(Json::as_bool).unwrap_or(false);
-        let walls: usize = barrier.and_then(|b| b.get("walls")).and_then(Json::as_arr).map_or(0, |w| w.len());
-        let has_zone: bool = barrier.and_then(|b| b.get("zone")).is_some_and(|z| !matches!(z, Json::Null));
+        let map: &str = wall_map.or(prefix).unwrap_or(rec_map);
+        let held: bool = crate::gates::held(rec);
+        let walls: usize = wall.and_then(|b| b.get("walls")).and_then(Json::as_arr).map_or(0, |w| w.len());
+        let has_zone: bool = crate::gates::enemies(rec).and_then(|e| e.get("zone")).is_some_and(|z| !matches!(z, Json::Null));
         let mut guard_ids: BS<&str> = BS::new();
         if let Some(pls) = gate_placements.get(id.as_str()) {
             for p in pls {
@@ -646,6 +801,19 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
             None => Json::strs(["gates.json"]),
         };
         let graph_key_json: Json = graph_key.map_or(Json::Null, Json::from);
+        let guard_ids_json: Json = Json::strs(guard_ids.iter().copied());
+        let guard_kind_json: Json = crate::gates::enemies(rec).and_then(|e| e.get("guard_kind")).cloned().unwrap_or(Json::Null);
+        let opens_json: Json = rec.get("opens").cloned().unwrap_or(Json::Null);
+        let cannot_use_json: Json = rec.get("cannot_be_used_reason").cloned().unwrap_or(Json::Null);
+        let can_swap: bool = rec.get("can_be_swapped").and_then(Json::as_bool).unwrap_or(false);
+        let cannot_swap_json: Json = rec.get("cannot_be_swapped_reason").cloned().unwrap_or(Json::Null);
+        let room_json: Json = rec.get("room").cloned().unwrap_or(Json::Null);
+        let setting_json: Json = rec.get("setting").cloned().unwrap_or(Json::Null);
+        let special_json: Json = rec.get("special").cloned().unwrap_or(Json::Null);
+        let timed: bool = rec.get("timed").and_then(Json::as_bool).unwrap_or(false);
+        let cameras_json: Json = rec.get("cameras").cloned().unwrap_or(Json::Null);
+        let playtest_json: Json = rec.get("playtest").cloned().unwrap_or(Json::Null);
+        let targets_json: Json = rec.get("targets").cloned().unwrap_or(Json::Arr(Vec::new()));
         gates_out.push(
             Json::obj()
                 .with("id", id.as_str().into())
@@ -653,9 +821,23 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
                 .with("map", map.into())
                 .with("custom", Json::Bool(custom))
                 .with("held", Json::Bool(held))
+                .with("can_be_used", Json::Bool(!held))
+                .with("cannot_be_used_reason", cannot_use_json)
+                .with("can_be_swapped", Json::Bool(can_swap))
+                .with("cannot_be_swapped_reason", cannot_swap_json)
+                .with("opens", opens_json)
                 .with("walls", Json::Int(walls as i64))
                 .with("has_zone", Json::Bool(has_zone))
                 .with("guards", Json::Int(guards as i64))
+                .with("guard_ids", guard_ids_json)
+                .with("guard_kind", guard_kind_json)
+                .with("room", room_json)
+                .with("setting", setting_json)
+                .with("special", special_json)
+                .with("timed", Json::Bool(timed))
+                .with("cameras", cameras_json)
+                .with("playtest", playtest_json)
+                .with("targets", targets_json)
                 .with("in_goal", Json::Bool(in_goal))
                 .with("status", status.into())
                 .with("reason", reason.into())
@@ -865,25 +1047,30 @@ mod tests {
 
     #[test]
     fn gate_eval_shares_scope_and_status_rules() {
-        let swapped: Json = Json::obj().with("is_gate", true.into()).with("guards_can_be_swapped", true.into());
-        assert_eq!(gate_eval(Some(&swapped), "HyruleField", false), (true, "swapped", ""));
-
-        let fixing: Json = Json::obj()
-            .with("is_gate", true.into())
-            .with("guards_can_be_swapped", false.into())
-            .with("guards_cannot_be_swapped_reason", "needs fixing: held".into());
-        assert_eq!(gate_eval(Some(&fixing), "LostWood", false), (true, "needs fixing", "needs fixing: held"));
-
-        let not_gate: Json = Json::obj()
-            .with("is_gate", false.into())
-            .with("not_a_gate_reason", "not a gate: test".into())
-            .with("guards_can_be_swapped", true.into());
-        assert_eq!(gate_eval(Some(&not_gate), "BottomOfTheWell", true), (false, "out of scope", "not a gate: test"));
-
-        let dream: Json = Json::obj().with("is_gate", true.into()).with("guards_can_be_swapped", true.into());
-        assert_eq!(gate_eval(Some(&dream), "DreamWorld", true), (false, "out of scope", ""));
+        let row = |src: &str, lock: &str, can: bool, why: Option<&str>| -> Json {
+            ootrr_core::json::parse(&format!(r#"{{"source":"{src}","locks":[{lock}],"can_be_swapped":{can},"cannot_be_swapped_reason":{}}}"#, why.map_or("null".to_string(), |w| format!("\"{w}\"")))).unwrap()
+        };
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"}"#, true, None)), "HyruleField", false), (true, "swapped", ""));
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"silver_rupees"}"#, false, Some("the silver rupee shuffle does not handle this room yet"))), "IceCavern", false), (false, "out of scope", "the silver rupee shuffle does not handle this room yet"));
+        assert_eq!(gate_eval(Some(&row("extra", "", false, Some("needs fixing: held"))), "LostWood", false), (true, "needs fixing", "needs fixing: held"));
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"},{"type":"switch"}"#, false, Some("handson-7 FAIL"))), "Jabu", false).1, "needs fixing");
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"small_key"}"#, false, Some("not this work"))), "ForestTemple", true), (false, "out of scope", "not this work"));
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"}"#, false, Some("kept room: story fight"))), "DeathMountainCrater", true).0, false);
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"}"#, true, None)), "DreamWorld", true), (true, "swapped", ""));
+        assert_eq!(gate_eval(None, "DreamWorld", true), (false, "out of scope", ""));
         assert_eq!(gate_eval(None, "KokiriForest", true), (true, "in scope, not yet", ""));
         assert_eq!(gate_eval(None, "KokiriForest", false), (false, "out of scope", ""));
+    }
+
+    #[test]
+    fn the_gate_goal_of_the_real_data_counts_as_goal_status_does() {
+        let all: Json = ootrr_core::json::parse(ootrr_core::enemy_rando::data::GATES).unwrap();
+        let rows: Vec<(bool, &str, &str)> = all.as_obj().unwrap().iter().map(|(_, r)| gate_eval(Some(r), "", true)).collect();
+        let goal: usize = rows.iter().filter(|r| r.0).count();
+        let done: usize = rows.iter().filter(|r| r.1 == "swapped").count();
+        let fixing: usize = rows.iter().filter(|r| r.1 == "needs fixing").count();
+        println!("GATES GOAL {done} / {goal} done, {fixing} needs fixing, {} untested, {} out of scope", goal - done - fixing, rows.len() - goal);
+        assert!(done <= goal && goal <= rows.len() && done > 0);
     }
 
     #[test]
@@ -910,7 +1097,8 @@ mod tests {
         assert_eq!(g.get("pct").and_then(Json::as_f64), Some(71.4));
 
         let gate = |is_gate: bool, swapped: bool, reason: &str| {
-            Json::obj().with("map", "KokiriForest".into()).with("is_gate", is_gate.into()).with("guards_can_be_swapped", swapped.into()).with("guards_cannot_be_swapped_reason", reason.into())
+            let locks: Vec<Json> = if is_gate { vec![Json::obj().with("type", "enemies".into())] } else { Vec::new() };
+            Json::obj().with("map", "KokiriForest".into()).with("source", "vanilla".into()).with("locks", Json::Arr(locks)).with("can_be_swapped", swapped.into()).with("cannot_be_swapped_reason", reason.into())
         };
         let gates: BM<String, Json> = BM::from([
             ("a".to_string(), gate(true, true, "")),
@@ -987,43 +1175,53 @@ mod tests {
         let gates_json: &str = r#"{
             "BottomOfTheWell/BottomOfTheWell_Level_Room_06_Prefab_9f8c": {
                 "map": "BottomOfTheWell",
-                "is_gate": true,
-                "guards_can_be_swapped": true,
+                "locks": [{"type": "enemies"}],
+                "can_be_swapped": true,
+                "cannot_be_swapped_reason": null,
                 "watches": [{"placement": "101"}, {"placement": "102"}]
             },
             "DeathMountainCrater_Adult/HidingHole_Level_Hole_25_Prefab_784f": {
                 "map": "DeathMountainCrater",
-                "is_gate": false,
-                "not_a_gate_reason": "not a gate: test",
-                "guards_can_be_swapped": true,
+                "locks": [{"type": "small_key"}],
+                "can_be_swapped": false,
+                "cannot_be_swapped_reason": "not a gate: test",
                 "watches": [{"placement": "201"}]
             },
             "extra/gate_05": {
+                "source": "extra",
                 "map": "ZoraRiver",
-                "is_gate": true,
-                "guards_can_be_swapped": true,
                 "watches": [{"placement": "extra/gate/05/0"}, {"placement": "extra/gate/05/1"}],
-                "barrier": {
+                "targets": [{
+                    "kind": "wall",
+                    "style": "enemy_barrier_08",
                     "name": "River barrier",
                     "map": "ZoraRiver_Child",
-                    "held": false,
-                    "walls": [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], [[2.0, 0.0, 0.0], [3.0, 0.0, 0.0]]],
-                    "zone": {"center": [0.0, 0.0, 0.0], "half": [1.0, 1.0], "height": 4.0, "yaw": 0.0}
-                }
+                    "walls": [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], [[2.0, 0.0, 0.0], [3.0, 0.0, 0.0]]]
+                }],
+                "locks": [],
+                "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": {"center": [0.0, 0.0, 0.0], "half": [1.0, 1.0], "height": 4.0, "yaw": 0.0}}},
+                "can_be_swapped": true,
+                "cannot_be_swapped_reason": null,
+                "can_be_used": true,
+                "cannot_be_used_reason": null
             },
             "extra/gate_07": {
+                "source": "extra",
                 "map": "LostWood",
-                "is_gate": true,
-                "guards_can_be_swapped": false,
-                "guards_cannot_be_swapped_reason": "needs fixing: held",
                 "watches": [{"placement": "extra/gate/07/0"}],
-                "barrier": {
+                "targets": [{
+                    "kind": "wall",
+                    "style": "enemy_barrier_08",
                     "name": "Held barrier",
                     "map": "",
-                    "held": true,
-                    "walls": [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]],
-                    "zone": null
-                }
+                    "walls": [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]]
+                }],
+                "locks": [],
+                "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": null}},
+                "can_be_swapped": false,
+                "cannot_be_swapped_reason": "needs fixing: held",
+                "can_be_used": false,
+                "cannot_be_used_reason": "needs fixing: held"
             }
         }"#;
         fs::write(data_d.join("gates.json"), gates_json).unwrap();

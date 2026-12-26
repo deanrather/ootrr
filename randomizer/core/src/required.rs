@@ -48,13 +48,14 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::soul_model::sources());
     out.extend(crate::custom_enemies::sources());
     out.extend(crate::difficulty::size_data::sources());
+    out.extend(gates::sources(gates::all()));
     for b in gates::SOUL_BARRIERS {
         out.insert(b.base_pack.to_string());
     }
     out.insert(enemy_seals::CHECK_PACK.to_string());
     out.insert(enemy_seals::TEMPLATE_LOGIC.to_string());
     out.insert(path_of(&format!("{}.bfevfl", enemy_seals::TEMPLATE_FLOW)));
-    out.extend(enemy_shutters::DOORS.iter().map(|d| format!("Logic/{}.logic.module.ainb", d.module)));
+    out.extend(enemy_shutters::doors().unwrap_or_default().iter().map(|d| format!("Logic/{}.logic.module.ainb", d.module)));
     out.extend(crate::enemy_rando::write::drown_packs());
     out.insert(crate::difficulty::fast_redead::FILE.to_string());
     out.extend(crate::difficulty::flows::BOTTLE_FLOWS.iter().map(|(f, _)| f.to_string()));
@@ -67,6 +68,8 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::enhanced_camera::FADES.iter().map(|f| f.pack.to_string()));
     out.extend(crate::enemy_insanity::give::sources());
     out.insert(crate::child_wallet::pot::PACK.to_string());
+    out.insert(crate::open_world::WATER_FILE.to_string());
+    out.extend(crate::gates::special::files());
     out.insert(crate::difficulty::minions::DODONGO_PACK.to_string());
     out.insert(crate::difficulty::minions::EGG_PACK.to_string());
     out.extend(crate::flair::sources());
@@ -103,6 +106,15 @@ mod tests {
         let goron_sched: String = crate::gerudo_card::schedule_path("Npc_Goron_012_Child");
         assert!(l.iter().any(|x| *x == goron_sched), "missing {goron_sched}");
         assert!(l.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn bug_a_build_from_a_game_package_lacks_the_logic_files_a_miniboss_swap_edits() {
+        let d: Data = Data::load().unwrap();
+        let l: Vec<String> = list(&d);
+        for f in ["Logic/WaterTemple_Level_Room_22_Prefab_84cd.logic.module.ainb", "Logic/Enemy_MiddleBoss_BigOcto_Prefab_076e.logic.module.ainb"] {
+            assert!(l.iter().any(|x| x == f), "missing {f}");
+        }
     }
 
     #[test]
