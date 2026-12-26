@@ -61,6 +61,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::difficulty::fast_redead::FILE.to_string());
     out.insert(crate::difficulty::dead_hand_darkness::PALETTES.to_string());
     out.extend(crate::difficulty::flows::BOTTLE_FLOWS.iter().map(|(f, _)| f.to_string()));
+    out.extend(crate::difficulty::darkness::sources());
     out.extend(crate::difficulty::fairy_cutscene::sources());
     out.extend(bomb_lift::PACKS.iter().map(|s| bomb_lift::pack_of(s)));
     out.insert(crate::dungeon_credit::POUCH_TABLE.to_string());

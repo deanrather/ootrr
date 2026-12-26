@@ -52,6 +52,7 @@ mod horde;
 mod human;
 mod land;
 mod library;
+mod lighting;
 mod links;
 mod live;
 mod logic_win;

@@ -339,6 +339,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
             .tip("For testing. Every boss has 1 health, so one hit wins the fight."),
+        Setting::number(d::EXTRA_DARKNESS_NUM, d::EXTRA_DARKNESS, "difficulty", "Extra Darkness", 0, d::DARKNESS_RANGE.0, d::DARKNESS_RANGE.1)
+            .tip("How many areas are cursed with darkness, spooky music and roaming Dead Hand hands. Defeating the area's Dead Hands lifts the darkness step by step and restores normal weather and music for the run."),
         Setting::toggle(d::enhance_enemies::NUM, d::enhance_enemies::SETTING, "difficulty", d::enhance_enemies::TITLE, false)
             .tip(d::enhance_enemies::TIP),
     ]

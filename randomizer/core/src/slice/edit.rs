@@ -1037,6 +1037,9 @@ pub fn build_data_held_with(
             &mut manifest_flags,
         );
     }
+    if p.difficulty.extra_darkness > 0 {
+        extra += crate::difficulty::darkness::write(&mut rf, &pk, &mut rst, &seed.seed, p.difficulty.extra_darkness)?;
+    }
     let hazard_sel: Option<crate::difficulty::hazard_data::Selection> = if p.difficulty.extra_hazards > 0 {
         Some(crate::difficulty::hazard_data::select(crate::difficulty::hazard_data::data()?, p.difficulty.extra_hazards as u8, &seed.seed))
     } else {

@@ -32,6 +32,7 @@ const FILES: [(&str, &str, &str); 46] = [
     ("/logic-win.js", "text/javascript; charset=utf-8", include_str!("../page/logic-win.js")),
     ("/silver.js", "text/javascript; charset=utf-8", include_str!("../page/silver.js")),
     ("/recolor.js", "text/javascript; charset=utf-8", include_str!("../page/recolor.js")),
+    ("/lighting.js", "text/javascript; charset=utf-8", include_str!("../page/lighting.js")),
     ("/skin.js", "text/javascript; charset=utf-8", include_str!("../page/skin.js")),
     ("/scale.js", "text/javascript; charset=utf-8", include_str!("../page/scale.js")),
     ("/score_frame.js", "text/javascript; charset=utf-8", include_str!("../page/score_frame.js")),
