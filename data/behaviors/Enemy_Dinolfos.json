@@ -69,11 +69,112 @@
     },
     {
       "op": "behavior",
+      "id": "solo_fire_breath",
+      "card": "selector_row",
+      "values": {
+        "selector": "LandBattle",
+        "command": "RushAttack:FireBreath",
+        "weight": 0.25,
+        "add_weight": 0.1,
+        "first": true,
+        "min_dist": 4.0,
+        "max_dist": 10.0,
+        "los": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "watcher_fire_breath",
+      "card": "selector_row",
+      "values": {
+        "selector": "RangeKeepMoveBackLayer",
+        "command": "RushAttack:FireBreath",
+        "weight": 1.5,
+        "add_weight": 0.25,
+        "first": true,
+        "min_dist": 5.0,
+        "max_dist": 12.0,
+        "los": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "watcher_jump_in",
+      "card": "selector_row",
+      "values": {
+        "selector": "RangeKeepMoveBackLayer",
+        "command": "Jump",
+        "weight": 0.5,
+        "add_weight": 0.25,
+        "first": false,
+        "min_dist": 4.0,
+        "max_dist": 8.0,
+        "los": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "spin_charge_fire_land",
+      "card": "selector_row",
+      "values": {
+        "selector": "LandBattle",
+        "command": "RushAttack:FireBreath",
+        "weight": 20.0,
+        "add_weight": 0.0,
+        "first": true,
+        "min_dist": 3.0,
+        "max_dist": 12.0,
+        "los": true,
+        "target_attr": "2287746642"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "spin_charge_fire_keep",
+      "card": "selector_row",
+      "values": {
+        "selector": "RangeKeepMove",
+        "command": "RushAttack:FireBreath",
+        "weight": 20.0,
+        "add_weight": 0.0,
+        "first": true,
+        "min_dist": 3.0,
+        "max_dist": 12.0,
+        "los": true,
+        "target_attr": "2287746642"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "spin_charge_fire_back",
+      "card": "selector_row",
+      "values": {
+        "selector": "RangeKeepMoveBackLayer",
+        "command": "RushAttack:FireBreath",
+        "weight": 20.0,
+        "add_weight": 0.0,
+        "first": true,
+        "min_dist": 3.0,
+        "max_dist": 12.0,
+        "los": true,
+        "target_attr": "2287746642"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "fire_blade",
       "card": "attack_element",
       "values": {
         "element": "fire",
         "replace_existing": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_immunity",
+      "card": "element_immunity",
+      "values": {
+        "element": "fire"
       }
     },
     {

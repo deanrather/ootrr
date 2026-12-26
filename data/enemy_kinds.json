@@ -4506,7 +4506,7 @@
     "dies_by_stick": false,
     "dies_by_slingshot": false,
     "dies_by_hammer": true,
-    "dies_by_dins_fire": true,
+    "dies_by_dins_fire": false,
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,

@@ -384,6 +384,15 @@ fn set_container_variation(c: &mut Nd, verb_hash: u32, base_var: &str, variation
     }
 }
 
+pub(super) fn distance_condition(dist: f32, far: bool) -> Nd {
+    Nd::Map(vec![
+        ("$type".to_string(), Nd::Str("game__bsa__ActionVerbPickConditionDistance".to_string())),
+        ("DefineNameHash".to_string(), Nd::U32(DIST_COND_HASH)),
+        ("Distance".to_string(), Nd::F32(dist)),
+        ("IsUseFarDistance".to_string(), Nd::Bool(far)),
+    ])
+}
+
 fn patch_selector(y: &mut By, verb_hash: u32, base_var: &str, specs: &[(String, i32, f32)], chance: i32, close: Option<(f32, f32)>) -> bool {
     let Some(Nd::Arr(arr)) = y.root.get_mut("ActionVerbContainers") else {
         return false;
@@ -428,12 +437,7 @@ fn patch_selector(y: &mut By, verb_hash: u32, base_var: &str, specs: &[(String, 
             }
         }
         if let Some((dist, weight)) = close {
-            let dist_cond: Nd = Nd::Map(vec![
-                ("$type".to_string(), Nd::Str("game__bsa__ActionVerbPickConditionDistance".to_string())),
-                ("DefineNameHash".to_string(), Nd::U32(DIST_COND_HASH)),
-                ("Distance".to_string(), Nd::F32(dist)),
-                ("IsUseFarDistance".to_string(), Nd::Bool(false)),
-            ]);
+            let dist_cond: Nd = distance_condition(dist, false);
             for (var, _, share) in specs {
                 let mut near: Nd = orig.clone();
                 set_container_variation(&mut near, verb_hash, base_var, var);
@@ -682,8 +686,14 @@ fn apply_selectors(
     chance: i32,
     close: Option<(f32, f32)>,
 ) -> Result<bool, Fail> {
+    let edited: usize = edit_selectors(es, n, st, &|_: &str, y: &By| selector_matches(y, verb_hash, base_var), &|y: &mut By| {
+        patch_selector(y, verb_hash, base_var, specs, chance, close);
+    })?;
+    Ok(edited > 0)
+}
+
+pub(super) fn edit_selectors(es: &[Entry], n: &Names, st: &mut State, wants: &dyn Fn(&str, &By) -> bool, edit: &dyn Fn(&mut By)) -> Result<usize, Fail> {
     let mut patched: BM<String, String> = BM::new();
-    let mut matched_any: bool = false;
     for asc in container_paths(es) {
         let asc_by: By = match By::parse(&find_entry(es, &asc)?.data) {
             Ok(y) => y,
@@ -702,12 +712,12 @@ fn apply_selectors(
             let Ok(avcs_by) = By::parse(&avcs_entry.data) else {
                 continue;
             };
-            if !selector_matches(&avcs_by, verb_hash, base_var) {
+            if !wants(&avcs_path, &avcs_by) {
                 continue;
             }
             let avcs_new: String = st.ensure_byml(es, &avcs_path, n.new(&avcs_path))?;
             if let Some((_, y)) = st.bymls.get_mut(&avcs_path) {
-                patch_selector(y, verb_hash, base_var, specs, chance, close);
+                edit(y);
             }
             patched.insert(avcs_path.clone(), avcs_new);
             asc_hits.push(avcs_path);
@@ -715,7 +725,6 @@ fn apply_selectors(
         if asc_hits.is_empty() {
             continue;
         }
-        matched_any = true;
         own_container(es, n, st, &asc)?;
         if let Some((_, by)) = st.bymls.get_mut(&asc)
             && let Some(Nd::Arr(seqs)) = by.root.get_mut("ActionSeqs")
@@ -738,7 +747,7 @@ fn apply_selectors(
             }
         }
     }
-    Ok(matched_any)
+    Ok(patched.len())
 }
 
 pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
@@ -1609,6 +1618,15 @@ mod tests {
         }
     }
 
+    struct NewRow {
+        selector: &'static str,
+        command: &'static str,
+        weights: [f32; 2],
+        first: bool,
+        range: [f32; 2],
+        attr: Option<u32>,
+    }
+
     #[test]
     fn feat_dinolfos_moveset_adds_five_variations_and_fire_only_when_enhanced() {
         let Some(mut rf) = romfs() else { return };
@@ -1630,7 +1648,8 @@ mod tests {
         }
 
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
-        assert_eq!(r.changes.len(), 6);
+        assert_eq!(r.changes.len(), 13);
+        assert!(matches!(r.changes.last(), Some(Change::Behavior { id, .. }) if id == "fire_blade_tell"));
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
         assert_eq!(ap.elink_adds.len(), 6);
         assert!(ap.elink_adds.iter().all(|x| x.user == "Enemy_Dinolfos" && x.bone == "Weapon_R"));
@@ -1684,7 +1703,41 @@ mod tests {
             .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
             .map(|e| (e, By::parse(&e.data).unwrap()))
             .collect();
-        assert_eq!(selectors.len(), 3);
+        assert_eq!(selectors.len(), 5);
+        let charge: Option<u32> = Some(2_287_746_642);
+        let new_rows: [NewRow; 6] = [
+            NewRow { selector: "_LandBattle.", command: "RushAttack:FireBreath", weights: [0.25, 0.1], first: true, range: [4.0, 10.0], attr: None },
+            NewRow { selector: "_LandBattle.", command: "RushAttack:FireBreath", weights: [20.0, 0.0], first: true, range: [3.0, 12.0], attr: charge },
+            NewRow { selector: "_RangeKeepMove.", command: "RushAttack:FireBreath", weights: [20.0, 0.0], first: true, range: [3.0, 12.0], attr: charge },
+            NewRow { selector: "_RangeKeepMoveBackLayer.", command: "RushAttack:FireBreath", weights: [1.5, 0.25], first: true, range: [5.0, 12.0], attr: None },
+            NewRow { selector: "_RangeKeepMoveBackLayer.", command: "Jump", weights: [0.5, 0.25], first: false, range: [4.0, 8.0], attr: None },
+            NewRow { selector: "_RangeKeepMoveBackLayer.", command: "RushAttack:FireBreath", weights: [20.0, 0.0], first: true, range: [3.0, 12.0], attr: charge },
+        ];
+        for NewRow { selector, command, weights, first, range, attr } in &new_rows {
+            let (verb, variation): (&str, &str) = command.split_once(':').unwrap_or((*command, ""));
+            let (_, y): &(&Entry, By) = selectors.iter().find(|(e, _)| e.name.replace("_Ootrr", "").contains(*selector)).unwrap();
+            let hash: u32 = murmur3_32(verb.as_bytes(), 0);
+            let found: Vec<&Nd> = y
+                .root
+                .get("ActionVerbContainers")
+                .and_then(Nd::as_arr)
+                .unwrap()
+                .iter()
+                .filter(|c| {
+                    let picks: &[Nd] = c.get("PickConditions").and_then(Nd::as_arr).unwrap_or(&[]);
+                    let seen: Option<&Nd> = picks.iter().filter(|p| p.get("IsNegativeActionVerbAttributes") == Some(&Nd::Bool(false))).find_map(|p| p.get("ActionVerbAttributes"));
+                    container_matches(c, hash, variation)
+                        && c.get("RandomWeight") == Some(&Nd::F32(weights[0]))
+                        && c.get("AddWeightOnNotPicked") == Some(&Nd::F32(weights[1]))
+                        && c.get("IsFirstPick") == Some(&Nd::Bool(*first))
+                        && picks.contains(&distance_condition(range[0], true))
+                        && picks.contains(&distance_condition(range[1], false))
+                        && picks.iter().any(|p| p.get("$type").and_then(Nd::as_str) == Some("game__bsa__ActionVerbPickConditionTargetLOS"))
+                        && seen == attr.map(Nd::U32).as_ref()
+                })
+                .collect();
+            assert_eq!(found.len(), 1, "{selector} {command} weights {weights:?}");
+        }
         for (command, verb, variation, share) in moves {
             assert!(aa.cmd_root(&format!("{command}:{variation}")).is_some(), "missing {command}:{variation}");
             assert_eq!(invokes(verb, variation), usize::from(command == "RushAttack"), "{command}:{variation}");
@@ -1702,11 +1755,13 @@ mod tests {
                 let kept: Vec<(f32, f32)> = find_selector_weights(y, hash, "");
                 let added: Vec<(f32, f32)> = find_selector_weights(y, hash, variation);
                 assert_eq!(kept.len(), was.len(), "{} {command}", e.name);
-                assert_eq!(added.len(), was.len(), "{} {command}:{variation}", e.name);
+                let full: String = format!("{command}:{variation}");
+                let appended: usize = new_rows.iter().filter(|x| x.command == full && e.name.replace("_Ootrr", "").contains(x.selector)).count();
+                assert_eq!(added.len(), was.len() + appended, "{} {command}:{variation}", e.name);
                 for (w, v) in was.iter().zip(&added) {
                     assert!((v.0 - w.0 * share).abs() < 1e-5, "{} {command}:{variation} weight {} of {}", e.name, v.0, w.0);
                 }
-                rows += added.len();
+                rows += was.len();
             }
             assert_eq!(rows, if command == "BasicAttack" { 2 } else { 4 }, "{command}:{variation}");
         }
@@ -1735,6 +1790,15 @@ mod tests {
             .and_then(Nd::as_str)
             .unwrap();
         assert_eq!(resolve_ref(atk_ref).as_deref(), Some(atk.name.as_str()));
+
+        let life: String = refd_opt(&ap.entries, &pk::actor_file("Enemy_Dinolfos"), "Components/LifeRef").unwrap();
+        let damage: String = refd_opt(&ap.entries, &life, "DamageParameters").unwrap();
+        assert!(ap.own.contains(&life) && ap.own.contains(&damage), "{life} and {damage} must be private files");
+        let damage_by: By = By::parse(&find_entry(&ap.entries, &damage).unwrap().data).unwrap();
+        let Some(Nd::Hash(rates)) = damage_by.root.get("ExternalDamageParameters").and_then(|x| x.get("DamageRates")) else {
+            panic!("no DamageRates in {damage}");
+        };
+        assert_eq!(rates.iter().find(|(k, _)| *k == murmur3_32(b"Fire", 0)).map(|(_, v)| v), Some(&Nd::F32(0.0)));
 
         let as_raw: Vec<u8> = rf.read_zs("AS/Enemy_Dinolfos.root.asb.zs").unwrap();
         for cmd in ["Wait", "Uproar"] {
