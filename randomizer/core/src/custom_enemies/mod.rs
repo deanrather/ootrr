@@ -201,6 +201,10 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
 
 pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_Biri", include_str!("../../../../data/behaviors/Enemy_Biri.json")),
+    ("Enemy_Bubble_Blue", include_str!("../../../../data/behaviors/Enemy_Bubble_Blue.json")),
+    ("Enemy_Bubble_Green", include_str!("../../../../data/behaviors/Enemy_Bubble_Green.json")),
+    ("Enemy_Bubble_Red", include_str!("../../../../data/behaviors/Enemy_Bubble_Red.json")),
+    ("Enemy_Bubble_White", include_str!("../../../../data/behaviors/Enemy_Bubble_White.json")),
     ("Enemy_Dinolfos", include_str!("../../../../data/behaviors/Enemy_Dinolfos.json")),
     ("Enemy_Dodongo", include_str!("../../../../data/behaviors/Enemy_Dodongo.json")),
     ("Enemy_DungeonBoss_Ganon", include_str!("../../../../data/behaviors/Enemy_DungeonBoss_Ganon.json")),
@@ -243,6 +247,9 @@ pub fn donor_sources() -> Vec<String> {
         for values in r.enhanced.iter().filter_map(|c| c.get("values")) {
             for key in ["donor_actor", "donor_projectile"] {
                 out.extend(values.get(key).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(pack::pack_of));
+            }
+            if values.get("donor_projectile").and_then(|v| v.as_str()) == Some("PhantomGanon_Bullet_Thunder") {
+                out.push(pack::pack_of("PhantomGanon_Bullet_Thunder_Shockwave"));
             }
             if ["elink_user", "charge_fx"].iter().any(|k| values.get(k).and_then(|v| v.as_str()).is_some_and(|u| !u.is_empty())) {
                 out.push(crate::difficulty::elink::FILE.to_string());

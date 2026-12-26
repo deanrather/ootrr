@@ -1014,6 +1014,50 @@ mod tests {
     }
 
     #[test]
+    fn feat_build_enemies_leaves_bubbles_at_the_default_edit_until_enhanced_is_on() {
+        let Some(romfs) = romfs_dir() else { return };
+        let bubbles: [&str; 4] = ["Enemy_Bubble_Blue", "Enemy_Bubble_Green", "Enemy_Bubble_Red", "Enemy_Bubble_White"];
+        let mut rf: Romfs = Romfs::open(&romfs).unwrap();
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        for enhanced in [false, true] {
+            let load: PB = temp_dir(&format!("bubbles-{enhanced}"));
+            let opts: BuildEnemiesOpts = BuildEnemiesOpts {
+                enhanced,
+                strict_behaviors: true,
+                only: bubbles.iter().map(|b| b.to_string()).collect(),
+                ..BuildEnemiesOpts::default()
+            };
+            let built: BuiltEnemies = build_enemies(&romfs, &load, "bubbles", &opts).unwrap();
+            assert!(built.manifest.skipped.is_empty());
+            assert!(!built.root.join("romfs").join(crate::difficulty::hook::GLOBAL).exists());
+            for enemy in bubbles {
+                let path: String = pk::pack_of(enemy);
+                let file: PB = built.root.join("romfs").join(&path);
+                assert_eq!(pack_supports_friendly_fire(&mut rf, enemy), enemy != "Enemy_Bubble_Red", "{enemy}");
+                if enemy == "Enemy_Bubble_Red" {
+                    assert_eq!(file.exists(), enhanced, "{enemy} enhanced {enhanced}");
+                    continue;
+                }
+                let plain: Recipe = Recipe {
+                    format: crate::fight::recipe::FORMAT_V2,
+                    enemy: enemy.to_string(),
+                    base: enemy.to_string(),
+                    changes: vec![friendly_fire_op()],
+                    enhanced: Vec::new(),
+                    multiplayer: Vec::new(),
+                    inherit_base_layers: true,
+                    layout: None,
+                };
+                let (made, _, _): (pk::Made, Vec<fa::Note>, Vec<StageRecord>) = fa::stage_many_with_cards(&mut rf, &|_| None, &rst, &[&plain], None).unwrap();
+                let want: Vec<u8> = rf.zs.decompress(&made.outs.iter().find(|o| o.path == path).unwrap().z).unwrap();
+                let got: Vec<u8> = rf.zs.decompress(&fs::read(&file).unwrap()).unwrap();
+                assert_eq!(got == want, !enhanced, "{enemy} enhanced {enhanced}");
+            }
+            let _ = fs::remove_dir_all(&load);
+        }
+    }
+
+    #[test]
     fn feat_build_enemies_only_and_rstb_pad_and_extra_clone() {
         let Some(romfs) = romfs_dir() else { return };
         let extra: PB = temp_dir("only-pad-clone");

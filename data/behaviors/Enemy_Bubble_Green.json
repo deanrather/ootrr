@@ -1,0 +1,24 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Bubble_Green",
+  "base": "Enemy_Bubble_Green",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "twin_rush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "TwinRush",
+        "chance": 45,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "cut": 95,
+        "gap": 24,
+        "gap_as": "Attack_St",
+        "recovery": 60,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

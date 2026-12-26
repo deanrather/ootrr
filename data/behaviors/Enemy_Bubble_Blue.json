@@ -1,0 +1,63 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Bubble_Blue",
+  "base": "Enemy_Bubble_Blue",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "frostfire_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "FrostfireSpit",
+        "chance": 35,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FrostfireSpit",
+        "bone": "Jaw",
+        "charge": 40,
+        "charge_as": "Attack_St",
+        "face_frames": 28,
+        "speed": 9.5,
+        "recovery": 55,
+        "recover_as": "Wait",
+        "element": "ice",
+        "damage": 2,
+        "elink_user": "Twinrova_Bullet_IceBullet"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "frostfire_nova",
+      "card": "ground_field",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "FrostfireNova",
+        "chance": 40,
+        "max_range": 4.5,
+        "donor_actor": "Twinrova_Bullet_IceBeam",
+        "donor_projectile": "Twinrova_Bullet_IceField",
+        "slot": "FrostfireNova",
+        "charge": 45,
+        "charge_as": "Attack_St",
+        "life": 90,
+        "recovery": 55,
+        "recover_as": "Wait",
+        "damage": 2
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "frostfire_body",
+      "card": "attack_element",
+      "values": { "element": "ice" }
+    },
+    {
+      "op": "behavior",
+      "id": "frostfire_immunity",
+      "card": "element_immunity",
+      "values": { "element": "ice" }
+    }
+  ]
+}

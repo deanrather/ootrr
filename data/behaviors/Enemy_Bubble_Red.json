@@ -1,0 +1,37 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Bubble_Red",
+  "base": "Enemy_Bubble_Red",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "magma_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "JumpAttack",
+        "variation": "MagmaSpit",
+        "chance": 40,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "MagmaSpit",
+        "bone": "Jaw",
+        "charge": 40,
+        "charge_as": "Attack_St",
+        "face_frames": 28,
+        "speed": 10.0,
+        "recovery": 55,
+        "recover_as": "Wait",
+        "element": "fire",
+        "damage": 2,
+        "elink_user": "Twinrova_Bullet_FireBullet"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "magma_immunity",
+      "card": "element_immunity",
+      "values": { "element": "fire" }
+    }
+  ]
+}
