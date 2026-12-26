@@ -66,7 +66,6 @@ const OUTDOOR_FOG: [&str; 3] = [
 struct TargetActor {
     hash: u64,
     pos: [f32; 3],
-    bound: bool,
 }
 
 pub fn is_darkness_target(gyaml: &str) -> bool {
@@ -127,7 +126,7 @@ fn collect_bound_hashes(y: &Byml, out: &mut BS<u64>) {
             continue;
         };
         for r in refs {
-            if let Some(Node::U64(h)) = r.get("Path") {
+            if let Some(Node::U64(h)) = r.get("Reference") {
                 out.insert(*h);
             }
         }
@@ -148,10 +147,13 @@ fn collect_targets(y: &Byml, bound: &BS<u64>, out: &mut Vec<TargetActor>) {
         let Some(h) = hash_of(a) else {
             continue;
         };
+        if bound.contains(&h) {
+            continue;
+        }
         let Some(pos) = translate_of(a) else {
             continue;
         };
-        out.push(TargetActor { hash: h, pos, bound: bound.contains(&h) });
+        out.push(TargetActor { hash: h, pos });
     }
 }
 
@@ -452,14 +454,10 @@ fn wire_banc_side(
     let mut wired: Vec<(Option<String>, [String; 5])> = Vec::with_capacity(targets.len());
 
     for (i, t) in targets.iter().enumerate() {
-        let enemy_id: Option<String> = if t.bound {
-            None
-        } else {
-            let eid: String = id_for(MOB_CLASS, &format!("{SEED} {map} {suffix} enemy {i}"), &taken_id);
-            taken_id.push(eid.clone());
-            refs.push(link(&eid, t.hash));
-            Some(eid)
-        };
+        let eid: String = id_for(MOB_CLASS, &format!("{SEED} {map} {suffix} enemy {i}"), &taken_id);
+        taken_id.push(eid.clone());
+        refs.push(link(&eid, t.hash));
+        let enemy_id: Option<String> = Some(eid);
         let mut area_ids: [String; 5] = [String::new(), String::new(), String::new(), String::new(), String::new()];
         let acts: &mut Vec<Node> = ensure_list(&mut y, "Actors")?;
         for (k, spec) in RINGS.iter().enumerate() {
@@ -510,10 +508,12 @@ fn wire_banc_side(
     Ok(targets.len())
 }
 
-pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>) -> Res<usize> {
+pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, skip_maps: &BS<String>) -> Res<usize> {
     let mut maps: BS<String> = BS::new();
     for o in outs.iter() {
-        if let Some(m) = map_name_of_banc(&o.path) {
+        if let Some(m) = map_name_of_banc(&o.path)
+            && !skip_maps.contains(m)
+        {
             maps.insert(m.to_string());
         }
     }
@@ -668,5 +668,51 @@ mod tests {
         assert_eq!(outs.len(), 1);
         assert_eq!(outs[0].old, 1000);
         assert_eq!(outs[0].new, 4200);
+    }
+
+    #[test]
+    fn bug_collect_bound_hashes_reads_reference_and_skips_bound_targets() {
+        let h_bound: u64 = 0x1111_2222_3333_4444;
+        let h_free: u64 = 0x5555_6666_7777_8888;
+        let a_bound: Node = actor(MOB_CLASS, h_bound, [1.0, 2.0, 3.0], [0.0; 3]);
+        let a_free: Node = actor(SOLO_CLASS, h_free, [4.0, 5.0, 6.0], [0.0; 3]);
+        let grp: Node = Node::Map(vec![
+            ("Hash".to_string(), Node::U64(0x9999)),
+            ("Logic".to_string(), Node::Str("Logic/Module/Test.ain".to_string())),
+            ("References".to_string(), Node::Arr(vec![link("DeadHand_0", h_bound)])),
+        ]);
+        let y: Byml = Byml {
+            big: false,
+            version: 7,
+            root: Node::Map(vec![
+                ("Actors".to_string(), Node::Arr(vec![a_bound, a_free])),
+                ("AiGroups".to_string(), Node::Arr(vec![grp])),
+            ]),
+        };
+        let mut bound: BS<u64> = BS::new();
+        collect_bound_hashes(&y, &mut bound);
+        assert!(bound.contains(&h_bound));
+        assert!(!bound.contains(&h_free));
+        let mut targets: Vec<TargetActor> = Vec::new();
+        collect_targets(&y, &bound, &mut targets);
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].hash, h_free);
+    }
+
+    #[test]
+    fn bug_stage_skips_maps_owned_by_extra_darkness() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let mut outs: Vec<Out> = vec![Out {
+            path: "Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs".to_string(),
+            old: 10,
+            new: 10,
+            z: Vec::new(),
+        }];
+        let skip: BS<String> = BS::from(["HyruleField_Child".to_string()]);
+        let n: usize = stage(&mut rf, &mut outs, &skip).unwrap();
+        assert_eq!(n, 0);
+        assert_eq!(outs.len(), 1);
     }
 }

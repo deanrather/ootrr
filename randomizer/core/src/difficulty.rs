@@ -778,11 +778,6 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.timers != NORMAL {
         step(rf, &mut outs, have, |rf, have| timers::stage(rf, have, o.timers))?;
     }
-    if o.extra_darkness > 0 {
-        let mut dn: Vec<String> = Vec::new();
-        step(rf, &mut outs, have, |rf, have| darkness::stage(rf, have, seed, o.extra_darkness, &mut dn))?;
-        notes.extend(dn);
-    }
     if o.spawn_combo {
         step(rf, &mut outs, have, spawn::stage)?;
     }
@@ -842,6 +837,11 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     if o.mix.on() || !plando.is_empty() || o.extra > 0 {
         step(rf, &mut outs, have, enemy_write::stage_drown)?;
+    }
+    if o.extra_darkness > 0 {
+        let mut dn: Vec<String> = Vec::new();
+        step(rf, &mut outs, have, |rf, have| darkness::stage(rf, have, seed, o.extra_darkness, &mut dn))?;
+        notes.extend(dn);
     }
     if o.mix.on() || !plando.is_empty() || o.extra > 0 || !gl.is_empty() || o.backup || o.encounters || o.spawn_combo {
         step(rf, &mut outs, have, fast_redead::stage)?;

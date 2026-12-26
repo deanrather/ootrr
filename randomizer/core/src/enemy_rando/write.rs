@@ -2738,10 +2738,12 @@ mod tests {
         let body_actor: &Nd = acts.iter().find(|x| hof(x) == Some(pick.hash)).unwrap();
         let body_y: f32 = pos(body_actor).unwrap()[1];
         assert!(body_y < 134.0, "body should be grounded from airborne Poe spot, got y={body_y}");
+        let gr: Option<Gr> = ground::load(&mut rf, "HyruleField_Adult").unwrap();
         for (idx, &hh) in hand_ids.iter().enumerate() {
             let h_actor: &Nd = acts.iter().find(|x| hof(x) == Some(hh)).unwrap();
-            let hy: f32 = pos(h_actor).unwrap()[1];
-            assert!((hy - body_y).abs() < 1e-3, "hand {idx} should match grounded body y={body_y}, got {hy}");
+            let h_pos: [f32; 3] = pos(h_actor).unwrap();
+            let want_y: f32 = gr.as_ref().and_then(|g| g.floor_near(h_pos[0], body_y, h_pos[2], 3.0, 3.0)).map(|(y, _)| y).unwrap_or(body_y);
+            assert!((h_pos[1] - want_y).abs() < 1e-3, "hand {idx} should match local floor y={want_y}, got {}", h_pos[1]);
             let hid: String = format!("Enemy_DeadHand_Hand_{:08x}_{idx}", pick.hash as u32);
             let hel: usize = (0..a.els.len()).find(|&i| a.prop_str(i, "InstanceName") == Some(hid.as_str())).expect("hand element");
             assert_eq!(a.el_name(hel), "ActorLogicSimpleActor");

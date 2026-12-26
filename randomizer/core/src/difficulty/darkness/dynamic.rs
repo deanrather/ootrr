@@ -224,18 +224,16 @@ fn is_open_mob_spot(p: &Placement, min_clear: f32, strict_surface: bool) -> bool
     if clear_r < min_clear {
         return false;
     }
-    if strict_surface {
-        if sp.water_depth.is_some() || sp.has_voids == Some(true) {
-            return false;
-        }
-        if sp.floor_drop.is_some_and(|d| d > 1.5) {
-            return false;
-        }
+    if sp.water_depth.is_some() || sp.has_voids == Some(true) {
+        return false;
+    }
+    if strict_surface && sp.floor_drop.is_some_and(|d| d > 1.5) {
+        return false;
     }
     true
 }
 
-fn gather_raw_placements(d: &Data, map: &str, open_sky: bool) -> Res<Vec<Placement>> {
+fn gather_raw_placements(d: &Data, map: &str, open_sky: bool, min_want: usize) -> Res<Vec<Placement>> {
     let (base, want_age): (&str, Option<Age>) = split_map_age(map);
     let indoor: bool = !open_sky;
     let mut out: Vec<Placement> = Vec::new();
@@ -244,20 +242,18 @@ fn gather_raw_placements(d: &Data, map: &str, open_sky: bool) -> Res<Vec<Placeme
             out.push(p.clone());
         }
     }
-    if want_age.is_some() {
-        for p in &d.placements {
-            if valid_floor_candidate(p, base, indoor) && !age_matches(p.age, want_age) {
-                out.push(p.clone());
-            }
-        }
-    }
     let extras: Vec<Placement> = ed::extra_fill(0)?;
     for p in &extras {
         if valid_floor_candidate(p, base, indoor) && age_matches(p.age, want_age) {
             out.push(p.clone());
         }
     }
-    if want_age.is_some() {
+    if want_age.is_some() && out.len() < min_want {
+        for p in &d.placements {
+            if valid_floor_candidate(p, base, indoor) && !age_matches(p.age, want_age) {
+                out.push(p.clone());
+            }
+        }
         for p in &extras {
             if valid_floor_candidate(p, base, indoor) && !age_matches(p.age, want_age) {
                 out.push(p.clone());
@@ -329,9 +325,9 @@ fn pick_from_cands(cands: &[Spot], mob_count: usize) -> Vec<Spot> {
 }
 
 fn pick_spots(d: &Data, map: &str, open_sky: bool, mob_count: usize, max_hands: usize) -> Res<(Vec<Spot>, Vec<Spot>)> {
-    let mut raw: Vec<Placement> = gather_raw_placements(d, map, open_sky)?;
+    let mut raw: Vec<Placement> = gather_raw_placements(d, map, open_sky, mob_count)?;
     if raw.len() < mob_count && open_sky {
-        raw = gather_raw_placements(d, map, false)?;
+        raw = gather_raw_placements(d, map, false, mob_count)?;
     }
     let mut mobs: Vec<Spot> = Vec::new();
     for &(min_clear, strict) in &[(4.5_f32, true), (3.5_f32, true), (2.5_f32, true), (2.0_f32, false), (0.0_f32, false)] {
@@ -348,8 +344,12 @@ fn pick_spots(d: &Data, map: &str, open_sky: bool, mob_count: usize, max_hands: 
         }
     }
     if mobs.len() < mob_count && open_sky {
-        raw = gather_raw_placements(d, map, false)?;
-        let mut cands: Vec<Spot> = raw.iter().map(spot_from).collect();
+        raw = gather_raw_placements(d, map, false, mob_count)?;
+        let mut cands: Vec<Spot> = raw
+            .iter()
+            .filter(|p| is_open_mob_spot(p, 0.0, false))
+            .map(spot_from)
+            .collect();
         cands.sort_by(|a, b| b.clear_radius.total_cmp(&a.clear_radius));
         mobs = pick_from_cands(&cands, mob_count);
     }
@@ -764,7 +764,7 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
 }
 
 pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out>> {
-    let base_graph: Vec<u8> = read_src(rf, have, GRAPH)?;
+    let base_graph: Vec<u8> = rf.read(GRAPH)?;
     let ed: &Data = ed::data()?;
     let mut outs: Vec<Out> = Vec::new();
     for mp in plan.maps.values() {

@@ -671,6 +671,9 @@ pub fn plan(seed: &str, level: i64, cfg: &Config) -> DarknessPlan {
         let Some(host_area) = cfg.areas.get(host_key) else {
             continue;
         };
+        if area.maps.is_empty() {
+            continue;
+        }
         linked_areas.push(ak.clone());
         let hands: HandsConfig = area.hands.clone().unwrap_or_else(|| cfg.default.hands.clone());
         for m in &area.maps {
@@ -1150,6 +1153,45 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec
     Ok(outs)
 }
 
+pub fn plan_maps(seed: &str, level: i64) -> Res<BS<String>> {
+    if level <= 0 {
+        return Ok(BS::new());
+    }
+    let cfg: &Config = config()?;
+    let p: DarknessPlan = plan(seed, level, cfg);
+    Ok(p.maps.keys().cloned().collect())
+}
+
+pub fn size_added_palettes(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
+    let Some(t) = rst.as_mut() else {
+        return Ok(0);
+    };
+    if t.get(FALLBACK_PALETTE).is_none() {
+        return Ok(0);
+    }
+    let staged_root: PB = pack.work.join("romfs");
+    let Some(z) = crate::staging::staged(&staged_root, PALETTES)? else {
+        return Ok(0);
+    };
+    let raw_pack: Vec<u8> = rf.read_zs(PALETTES)?;
+    let orig_es: Vec<Entry> = sarc::parse(&raw_pack)?;
+    let peers: Vec<(String, usize)> = orig_es
+        .iter()
+        .filter(|e| e.name.starts_with(RES_ENV_DIR))
+        .map(|e| (e.name.clone(), e.data.len()))
+        .collect();
+    let new_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
+    let mut added: usize = 0;
+    for e in &new_es {
+        if e.name.starts_with(RES_ENV_DIR) && !orig_es.iter().any(|o| o.name == e.name) {
+            let sz: u32 = file_size(t, &peers, &e.name, e.data.len())?;
+            t.set_size(&e.name, sz)?;
+            added += 1;
+        }
+    }
+    Ok(added)
+}
+
 pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, level: i64) -> Res<usize> {
     if level <= 0 {
         return Ok(0);
@@ -1160,27 +1202,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
         return Ok(0);
     }
     let written: usize = dynamic::write_packs(rf, pack, rst, &p)?;
-    if let Some(t) = rst.as_mut()
-        && t.get(FALLBACK_PALETTE).is_some()
-    {
-        let raw_pack: Vec<u8> = rf.read_zs(PALETTES)?;
-        let orig_es: Vec<Entry> = sarc::parse(&raw_pack)?;
-        let peers: Vec<(String, usize)> = orig_es
-            .iter()
-            .filter(|e| e.name.starts_with(RES_ENV_DIR))
-            .map(|e| (e.name.clone(), e.data.len()))
-            .collect();
-        let staged_root: PB = pack.work.join("romfs");
-        if let Some(z) = crate::staging::staged(&staged_root, PALETTES)? {
-            let new_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
-            for e in &new_es {
-                if e.name.starts_with(RES_ENV_DIR) && !orig_es.iter().any(|o| o.name == e.name) {
-                    let sz: u32 = file_size(t, &peers, &e.name, e.data.len())?;
-                    t.set_size(&e.name, sz)?;
-                }
-            }
-        }
-    }
+    size_added_palettes(rf, pack, rst)?;
     if let Some(t) = rst.as_mut()
         && let Some(cur) = t.get(BGM_GENERAL_PARAM)
     {
@@ -1309,7 +1331,7 @@ mod tests {
 
         let p10: DarknessPlan = plan("seed-a", 10, cfg);
         assert_eq!(p10.host_areas.len(), host_total);
-        assert_eq!(p10.linked_areas.len(), 7);
+        assert_eq!(p10.linked_areas.len(), 6);
 
         let gy_c: &MapPlan = p10.maps.get("Graveyard_Child").unwrap();
         assert!(gy_c.is_host);

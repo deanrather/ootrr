@@ -929,7 +929,8 @@ pub fn build_data_held_with(
         None => Vec::new(),
     };
     let mut debug_missed: Vec<String> = Vec::new();
-    crate::difficulty::dead_hand_darkness::stage(&mut rf, &mut late)?;
+    let dark_skip: BS<String> = crate::difficulty::darkness::plan_maps(&seed.seed, p.difficulty.extra_darkness)?;
+    let dh_dark: usize = crate::difficulty::dead_hand_darkness::stage(&mut rf, &mut late, &dark_skip)?;
     crate::staging::once("late", late.iter().map(|o| o.path.as_str()))?;
     for o in late {
         pk.write_romfs(&o.path, &o.z)?;
@@ -1039,6 +1040,11 @@ pub fn build_data_held_with(
     }
     if p.difficulty.extra_darkness > 0 {
         extra += crate::difficulty::darkness::write(&mut rf, &pk, &mut rst, &seed.seed, p.difficulty.extra_darkness)?;
+    } else if dh_dark > 0 {
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        grown += crate::difficulty::darkness::size_added_palettes(&mut rf, &pk, &mut rst)?;
     }
     let volvagia_lines: Vec<String> = if p.difficulty.volvagia {
         let ((n, l, recs), applied): ((usize, Vec<String>, Vec<crate::fight::apply::StageRecord>), Vec<String>) =
