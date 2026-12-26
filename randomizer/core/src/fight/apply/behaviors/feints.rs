@@ -1689,6 +1689,82 @@ mod tests {
     }
 
     #[test]
+    fn feat_freezard_shipped_recipe_wires_three_variations() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Freezard")).unwrap()).unwrap();
+        assert!(can_feint_pack(&es));
+        let parsed: Recipe = crate::custom_enemies::shipped_in_place()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.enemy == "Enemy_Freezard")
+            .unwrap();
+        let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{} audit: {:?}", e.name, audit(&a));
+        }
+        assert!(ap.own.iter().any(|p| p.contains("Enemy_Freezard") && p.contains("_AtkAll_")));
+        assert_eq!(ap.extra_packs.len(), 1);
+
+        let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+        let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+        let seq_path: &String = ap
+            .own
+            .iter()
+            .find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb"))
+            .unwrap();
+        let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
+        for (command, variation, verb_num, cls, p) in [
+            ("BasicAttack", "SpinBreath", 112i32, SET_VERB, 0.33f32),
+            ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.50f32),
+            ("PreLaunch", "FrostBolt", 179i32, INVOKE, 0.40f32),
+        ] {
+            assert!(aa.cmd_root(command).is_some(), "missing vanilla {command}");
+            assert!(aa.cmd_root(&format!("{command}:{variation}")).is_some(), "missing {command}:{variation}");
+            let hits: Vec<usize> = matching_invokes(&sa, verb_num, variation);
+            assert_eq!(hits.len(), 1, "{command}:{variation}");
+            assert!(sa.find_els(cls).contains(&hits[0]), "{command}:{variation} node class");
+            let (gate, _): (usize, usize) = sa.parent_of(hits[0]).unwrap();
+            let draw_parent: usize = if sa.find_in(gate, 1, "Input").is_none() {
+                sa.parent_of(gate).unwrap().0
+            } else {
+                gate
+            };
+            let roll: crate::ainb::Input = sa.input(1, sa.find_in(draw_parent, 1, "Input").unwrap()).unwrap();
+            let draw: usize = usize::try_from(roll.src).unwrap();
+            assert!(sa.find_els(DRAW).contains(&draw), "{command}:{variation} gate is not a random draw");
+            let odds: crate::ainb::Input = sa.input(2, sa.find_in(draw, 2, "TrueProbability").unwrap()).unwrap();
+            let got: f32 = f32::from_le_bytes([odds.val[0], odds.val[1], odds.val[2], odds.val[3]]);
+            assert!((got - p).abs() < 1e-5, "{command}:{variation} chance {got}");
+        }
+        assert_eq!(matching_invokes(&sa, 112, "").len(), 1);
+        assert_eq!(matching_invokes(&sa, 179, "").len(), 1);
+        assert!(aa.cmd_root("PreLaunch:SpinBreathTell").is_some());
+        assert_eq!(matching_invokes(&sa, 179, "SpinBreathTell").len(), 1);
+        assert!(aa.cmd_root("Wait:SpinBreathCool").is_some());
+        assert_eq!(matching_invokes(&sa, 40, "SpinBreathCool").len(), 1);
+        assert_eq!(sa.find_els(DRAW).len(), 3);
+        assert!(aa.find_els("ExecutePhysicsCctSetAngularVelocityMps").len() >= 4);
+        let spin_mod_path: &String = ap.own.iter().find(|p| p.contains("SpinBreath") && p.ends_with(".module.ainb")).unwrap();
+        let orig_mod_bytes: &[u8] = &find_entry(&es, "AI/Freezard.action.BasicAttack.module.ainb").unwrap().data;
+        let kept_mod_bytes: &[u8] = &find_entry(&ap.entries, "AI/Freezard.action.BasicAttack.module.ainb").unwrap().data;
+        assert_eq!(orig_mod_bytes, kept_mod_bytes);
+        let sm: Ainb = Ainb::parse(&find_entry(&ap.entries, spin_mod_path).unwrap().data).unwrap();
+        assert!(audit(&sm).is_empty(), "spin module audit: {:?}", audit(&sm));
+        assert!(files(&aa).contains(&file(spin_mod_path)));
+        assert!(sm.find_els("ExecuteGenericCounter").iter().any(|&i| sm.prop_f32(i, "BaseFrameTime") == Some(75.0)));
+        assert!(sm.find_els("ExecutePauseCounter").iter().any(|&i| sm.prop_f32(i, "BaseFrameTime") == Some(15.0)));
+        let read_f32 = |el: usize, name: &str| -> Option<f32> {
+            let x: crate::ainb::Input = sm.input(2, sm.find_in(el, 2, name)?)?;
+            Some(f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
+        };
+        assert!(sm.find_els("QueryMathLerpF32").iter().any(|&i| read_f32(i, "ToF32") == Some(7.0)));
+        assert!(sm.find_els("QueryMathMulF32AndVector3f").iter().any(|&i| read_f32(i, "F32") == Some(7.0)));
+        assert!(sm.find_els("QueryMathDivF32").iter().any(|&i| read_f32(i, "InputB") == Some(7.0)));
+    }
+
+    #[test]
     fn bug_verb_118_maps_to_dodge_attack_and_armor_rage_uses_has_armor_only_on_rage_row() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_IronKnuckle_White")).unwrap()).unwrap();
