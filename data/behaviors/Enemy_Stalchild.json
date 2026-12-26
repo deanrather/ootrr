@@ -15,6 +15,20 @@
     },
     {
       "op": "behavior",
+      "id": "daytime",
+      "card": "stay_awake_daytime",
+      "values": {
+        "create_start_hour": 0,
+        "create_end_hour": 24,
+        "ignore_time_range": true,
+        "disappear_verb": 96,
+        "replacement_verb": 40,
+        "result_policy": 2,
+        "forbid_diving": true
+      }
+    },
+    {
+      "op": "behavior",
       "id": "handed_swings",
       "card": "handed_swings",
       "values": {
@@ -54,6 +68,7 @@
       "id": "back_walk",
       "card": "back_walk",
       "values": {
+        "pause": 26,
         "frames": 75,
         "speed": 1.6,
         "rate": 1.3,
