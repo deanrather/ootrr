@@ -22,6 +22,16 @@
       "to": "Work/Actor/Enemy_C_DeadHandMobHand.engine__actor__ActorParam.gyml"
     },
     {
+      "op": "set",
+      "in": "file:AI/DeadHand.action.appear.module.ainb",
+      "node": {
+        "class": "ExecuteBlackboardSetBool",
+        "guid": "5abd788ee10822469e05d4543b65646d"
+      },
+      "value": "Bool",
+      "to": false
+    },
+    {
       "op": "add",
       "in": "file:AI/DeadHand.brain.landbattle.module.ainb",
       "id": "leash",

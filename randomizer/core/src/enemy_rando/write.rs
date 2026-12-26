@@ -647,7 +647,7 @@ fn dead_hand_body(body: &mut Nd, rm: Option<i32>) {
     body.set("Name", Nd::Str("DeadHand".to_string()));
 }
 
-fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i32>, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (Vec<Nd>, Vec<u64>) {
+fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i32>, ground: Option<&Gr>, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (Vec<Nd>, Vec<u64>) {
     let hand_kind: &str = if gy(body) == dh::MOB_CLASS { dh::MOB_HAND_CLASS } else { enc::FINGERS };
     dead_hand_body(body, rm);
     let pres: Option<Nd> = body.get("Presence").cloned();
@@ -662,7 +662,13 @@ fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i
     let mut ids: Vec<u64> = Vec::new();
     for (off, face, (k, v)) in spots {
         let hh: u64 = fresh(seen, rng);
-        let mut h: Nd = am::actor(hand_kind, hh, ring.point(off), am::euler(0.0, ring.turn(face)));
+        let mut hp: [f32; 3] = ring.point(off);
+        if let Some(gr) = ground
+            && let Some((fy, _)) = gr.floor_near(hp[0], hp[1], hp[2], 3.0, 3.0)
+        {
+            hp[1] = fy;
+        }
+        let mut h: Nd = am::actor(hand_kind, hh, hp, am::euler(0.0, ring.turn(face)));
         let mut hd: Vec<(String, Nd)> = vec![(k.to_string(), v)];
         if let Some(r) = rm {
             hd.push((ROOM.to_string(), Nd::I32(r)));
@@ -757,7 +763,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 let pointed: bool = to.is_some_and(|e| e.at.is_some());
                 let walks: bool = p.from != p.to && rl::walks(kind(ed::data()?, &p.id, &p.to)?);
                 if let Some(st) = &stem {
-                    if !grounds.contains_key(st) && (pointed || walks || reorients(a, p, &tilts)?) {
+                    if !grounds.contains_key(st) && (pointed || walks || reorients(a, p, &tilts)? || (has_dead_hand_hands(&p.to) && p.to != p.from)) {
                         grounds.insert(st.clone(), ground::load(rf, st)?);
                     }
                 }
@@ -809,7 +815,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                         if slots.saturating_add(4) <= MAX_BANC_ACTORS {
                             slots += 4;
                             let mut rng: Rng = Rng::from_text(&format!("{}|{}", enc::SEED, p.id));
-                            let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut n, p.hash, at, yaw, rm, &mut seen, &mut rng);
+                            let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut n, p.hash, at, yaw, rm, g, &mut seen, &mut rng);
                             extra_actors.extend(hands);
                             extra_groups.push((p.hash, group));
                         } else {
@@ -873,11 +879,12 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
             }
             let mut handed: bool = false;
             if let Some(queued) = dead_hands.remove(f.as_str()) {
+                let qg: Option<&Gr> = hd::map_of(f).as_ref().and_then(|st| grounds.get(st)).and_then(|g| g.as_ref());
                 for (mut body, bh, at, yaw, rm, pid) in queued {
                     if slots.saturating_add(5) <= MAX_BANC_ACTORS {
                         slots += 5;
                         let mut rng: Rng = Rng::from_text(&format!("{}|{pid}", enc::SEED));
-                        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, at, yaw, rm, &mut seen, &mut rng);
+                        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, at, yaw, rm, qg, &mut seen, &mut rng);
                         extra_actors.push(body);
                         extra_actors.extend(hands);
                         extra_groups.push((bh, group));
@@ -1245,11 +1252,15 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
                 let at: [f32; 3] = [a.pos[0] as f32, a.pos[1] as f32, a.pos[2] as f32];
                 let yaw: f32 = a.rot_y as f32;
                 if has_dead_hand_hands(&a.kind) {
+                    if !grounds.contains_key(&stem) {
+                        grounds.insert(stem.clone(), ground::load(rf, &stem)?);
+                    }
+                    let gr: Option<&Gr> = grounds.get(&stem).and_then(|g| g.as_ref());
                     let bh: u64 = fresh(&mut seen, &mut rng);
                     let rm: Option<i32> = a.room.map(|r| r as i32);
                     let mut body: Nd = am::actor(&a.kind, bh, at, [0.0; 3]);
                     body.set("Dynamic", Nd::Map(vec![("Drop__DropTable".to_string(), Nd::Str("None".to_string()))]));
-                    let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, at, yaw, rm, &mut seen, &mut rng);
+                    let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, at, yaw, rm, gr, &mut seen, &mut rng);
                     let acts: &mut Vec<Nd> = am::list(&mut y, "Actors")?;
                     acts.push(body);
                     acts.extend(hands);
@@ -2560,7 +2571,7 @@ mod tests {
         ]);
         let mut seen: Map<u64, u32> = Map::from([(bh, 1)]);
         let mut rng: Rng = Rng::from_text("dead-hand-unit-test");
-        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [5.0, 1.0, -2.0], 0.0, Some(7), &mut seen, &mut rng);
+        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [5.0, 1.0, -2.0], 0.0, Some(7), None, &mut seen, &mut rng);
         assert_eq!(hof(&body), Some(bh));
         assert_eq!(body.get("Name").and_then(|v| v.as_str()), Some("DeadHand"));
         assert_eq!(room(&body), Some(7));
@@ -2607,7 +2618,7 @@ mod tests {
         ]);
         let mut seen: Map<u64, u32> = Map::from([(bh, 1), (partner, 1), (other_a, 1), (other_b, 1)]);
         let mut rng: Rng = Rng::from_text("dead-hand-merge-test");
-        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [0.0, 0.0, 0.0], 0.0, Some(3), &mut seen, &mut rng);
+        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [0.0, 0.0, 0.0], 0.0, Some(3), None, &mut seen, &mut rng);
         let hand_ids: Vec<u64> = hands.iter().filter_map(hof).collect();
         assert_eq!(hand_ids.len(), 4);
         let mut root: Nd = Nd::Map(Vec::new());
@@ -3335,6 +3346,33 @@ mod tests {
         }
         assert_eq!(mob_bodies, 1);
         assert_eq!(mob_hands, 4);
+    }
+
+    #[test]
+    fn bug_dead_hand_attach_snaps_each_hand_to_slope_floor() {
+        let mesh: ground::Mesh = ground::Mesh {
+            verts: vec![
+                [-20.0, 6.0, -20.0],
+                [20.0, 14.0, -20.0],
+                [20.0, 14.0, 20.0],
+                [-20.0, 6.0, 20.0],
+            ],
+            faces: vec![vec![0, 1, 2, 3]],
+            open: vec![vec![true; 4]],
+            next: vec![vec![-1; 4]],
+        };
+        let gr: Gr = Gr::build(&[mesh]);
+        let bh: u64 = 0x5555_6666_7777_8888;
+        let mut body: Nd = am::actor(dh::MOB_CLASS, bh, [0.0, 10.0, 0.0], [0.0; 3]);
+        let mut seen: Map<u64, u32> = Map::from([(bh, 1)]);
+        let mut rng: Rng = Rng::from_text("dead-hand-slope-test");
+        let (hands, _): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [0.0, 10.0, 0.0], 0.0, None, Some(&gr), &mut seen, &mut rng);
+        assert_eq!(hands.len(), 4);
+        let ys: Vec<f32> = hands.iter().map(|h| pos(h).unwrap()[1]).collect();
+        let min_y: f32 = ys.iter().copied().fold(f32::INFINITY, f32::min);
+        let max_y: f32 = ys.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        assert!((min_y - (10.0 - enc::RING * 0.2)).abs() < 1e-3, "low hand y={min_y}");
+        assert!((max_y - (10.0 + enc::RING * 0.2)).abs() < 1e-3, "high hand y={max_y}");
     }
 
     #[test]

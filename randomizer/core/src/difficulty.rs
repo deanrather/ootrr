@@ -29,6 +29,7 @@ pub mod horde;
 pub mod fairy;
 pub mod enhance_enemies;
 pub mod fairy_cutscene;
+pub mod dead_hand_darkness;
 pub mod fast_redead;
 pub mod flows;
 pub use ootrr_game::elink;

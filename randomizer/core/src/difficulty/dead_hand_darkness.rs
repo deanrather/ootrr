@@ -1,0 +1,672 @@
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
+
+use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::{audit, Ainb};
+use crate::byml::{Byml, Node};
+use crate::custom_enemies::dead_hand::{CLASS as SOLO_CLASS, MOB_CLASS};
+use crate::difficulty::ambush::{actor, floats, fresh, link};
+use crate::difficulty::gates::{
+    id_for, map_file, AREA_NODE, BOOL, CREATE, DELETE, GRAPH, HIT_NODE, INT, NAME, NODE, POINTER,
+    RESPAWN, STR,
+};
+use crate::error::{Error as E, Res};
+use crate::flow_locations::dict_id;
+use crate::gerudo_card::{multi_node, AND, OR};
+use crate::placement::hash_of;
+use crate::romfs::Romfs;
+use crate::sarc::{self, Entry};
+use crate::staging::{Out, BANC_DICT};
+use crate::zs;
+
+pub const PALETTES: &str = "Pack/EnvPalette.pack.zs";
+const PAL_DIR: &str = "WorldMgr/ResEnvPalette/";
+const PAL_EXT: &str = ".game__wm__ResEnvPalette.bgyml";
+const OUTDOOR_FALLBACK: &str = "WorldMgr/ResEnvPalette/FixedField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml";
+const HYRULE_FIELD_BASE: &str = "WorldMgr/ResEnvPalette/MainField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml";
+const ENV_HOLD: &str = "HoldWmSetEnvPalette";
+const SEED: &str = "ootrr deadhand proximity darkness";
+const CHANGE_SPEED: i32 = 2;
+const ENV_PRIORITY: i32 = 2;
+
+struct RingSpec {
+    radius: f32,
+    dungeon_t: f32,
+    bgdif: f32,
+    hemi: f32,
+    fog_rgb: f32,
+    fog_start: f32,
+    fog_end: f32,
+    vf_near: f32,
+    vf_far: f32,
+}
+
+const RINGS: [RingSpec; 5] = [
+    RingSpec { radius: 30.0, dungeon_t: 0.20, bgdif: 0.35, hemi: 0.55, fog_rgb: 0.65, fog_start: 15.0, fog_end: 120.0, vf_near: 0.25, vf_far: 0.60 },
+    RingSpec { radius: 22.0, dungeon_t: 0.40, bgdif: 0.15, hemi: 0.38, fog_rgb: 0.48, fog_start: 8.0, fog_end: 65.0, vf_near: 0.60, vf_far: 1.40 },
+    RingSpec { radius: 15.0, dungeon_t: 0.60, bgdif: 0.11, hemi: 0.35, fog_rgb: 0.40, fog_start: 5.0, fog_end: 40.0, vf_near: 1.10, vf_far: 2.40 },
+    RingSpec { radius: 10.0, dungeon_t: 0.80, bgdif: 0.07, hemi: 0.30, fog_rgb: 0.32, fog_start: 3.5, fog_end: 30.0, vf_near: 1.50, vf_far: 3.00 },
+    RingSpec { radius: 5.0, dungeon_t: 1.00, bgdif: 0.04, hemi: 0.26, fog_rgb: 0.24, fog_start: 2.5, fog_end: 22.0, vf_near: 1.90, vf_far: 3.60 },
+];
+
+const OUTDOOR_ZERO: [&str; 2] = ["BgDifIntensity", "SkySunColorIntensity"];
+const OUTDOOR_DIM: [&str; 5] = [
+    "HemiLightIntensity",
+    "SubCharaLightIntensity",
+    "SkyLightBounceScale",
+    "DirectionalLightBounceScale",
+    "SkyLightAdhocScale",
+];
+const OUTDOOR_FOG: [&str; 3] = [
+    "VolumeFogMainLightScale",
+    "VolumeFogProbeSkyLightScale",
+    "VolumeFogProbeBounceLightScale",
+];
+
+#[derive(Clone, Debug)]
+struct TargetActor {
+    hash: u64,
+    pos: [f32; 3],
+    bound: bool,
+}
+
+pub fn is_darkness_target(gyaml: &str) -> bool {
+    if gyaml == MOB_CLASS || gyaml == SOLO_CLASS {
+        return true;
+    }
+    for prefix in ["Enemy_C_XS_", "Enemy_C_S_", "Enemy_C_L_", "Enemy_C_XL_"] {
+        if let Some(rest) = gyaml.strip_prefix(prefix)
+            && (rest == "DeadHandMob" || rest == "DeadHandSolo")
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn map_name_of_banc(path: &str) -> Option<&str> {
+    let fname: &str = path.strip_prefix("Banc/")?.rsplit('/').next()?;
+    fname
+        .strip_suffix("_Dynamic.bcett.byml.zs")
+        .or_else(|| fname.strip_suffix("_Static.bcett.byml.zs"))
+}
+
+fn node_f32(n: &Node) -> Option<f32> {
+    match n {
+        Node::F32(v) => Some(*v),
+        _ => None,
+    }
+}
+
+fn translate_of(n: &Node) -> Option<[f32; 3]> {
+    let arr: &[Node] = n.get("Translate")?.as_arr()?;
+    if arr.len() < 3 {
+        return None;
+    }
+    Some([node_f32(&arr[0])?, node_f32(&arr[1])?, node_f32(&arr[2])?])
+}
+
+fn next_hash(raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> u64 {
+    let mut n: u32 = 0;
+    loop {
+        let s: String = if n == 0 { seed.to_string() } else { format!("{seed} {n}") };
+        let h: u64 = fresh(raws, &s);
+        if !taken.contains(&h) {
+            taken.push(h);
+            return h;
+        }
+        n += 1;
+    }
+}
+
+fn collect_bound_hashes(y: &Byml, out: &mut BS<u64>) {
+    let Some(groups) = y.root.get("AiGroups").and_then(Node::as_arr) else {
+        return;
+    };
+    for g in groups {
+        let Some(refs) = g.get("References").and_then(Node::as_arr) else {
+            continue;
+        };
+        for r in refs {
+            if let Some(Node::U64(h)) = r.get("Path") {
+                out.insert(*h);
+            }
+        }
+    }
+}
+
+fn collect_targets(y: &Byml, bound: &BS<u64>, out: &mut Vec<TargetActor>) {
+    let Some(acts) = y.root.get("Actors").and_then(Node::as_arr) else {
+        return;
+    };
+    for a in acts {
+        let Some(g) = a.get("Gyaml").and_then(Node::as_str) else {
+            continue;
+        };
+        if !is_darkness_target(g) {
+            continue;
+        }
+        let Some(h) = hash_of(a) else {
+            continue;
+        };
+        let Some(pos) = translate_of(a) else {
+            continue;
+        };
+        out.push(TargetActor { hash: h, pos, bound: bound.contains(&h) });
+    }
+}
+
+fn read_out_or_romfs(rf: &mut Romfs, outs: &[Out], path: &str) -> Res<Vec<u8>> {
+    if let Some(o) = outs.iter().rev().find(|x| x.path == path) {
+        return Ok(o.z.clone());
+    }
+    rf.read(path)
+}
+
+fn read_out_or_romfs_opt(rf: &mut Romfs, outs: &[Out], path: &str) -> Res<Option<Vec<u8>>> {
+    if let Some(o) = outs.iter().rev().find(|x| x.path == path) {
+        return Ok(Some(o.z.clone()));
+    }
+    rf.read_opt(path)
+}
+
+fn upsert_out(outs: &mut Vec<Out>, mut o: Out) {
+    if let Some(slot) = outs.iter_mut().find(|x| x.path == o.path) {
+        o.old = slot.old;
+        *slot = o;
+    } else {
+        outs.push(o);
+    }
+}
+
+fn ensure_list<'a>(y: &'a mut Byml, key: &str) -> Res<&'a mut Vec<Node>> {
+    if y.root.get(key).is_none() {
+        y.root.set(key, Node::Arr(Vec::new()));
+    }
+    match y.root.get_mut(key) {
+        Some(Node::Arr(v)) => Ok(v),
+        _ => Err(E::Format("deadhand darkness: expected array in banc")),
+    }
+}
+
+fn parent_entry_name(p: &str) -> String {
+    let trimmed: &str = p.strip_prefix("Work/").unwrap_or(p);
+    match trimmed.strip_suffix(".gyml") {
+        Some(base) => format!("{base}.bgyml"),
+        None => trimmed.to_string(),
+    }
+}
+
+fn resolve_field(orig: &BM<String, Byml>, name: &str, key: &str, depth: usize) -> Option<Node> {
+    if depth > 16 {
+        return None;
+    }
+    let b: &Byml = orig.get(name)?;
+    if let Some(v) = b.root.get(key) {
+        return Some(v.clone());
+    }
+    let p: &str = b.root.get("$parent").and_then(Node::as_str)?;
+    resolve_field(orig, &parent_entry_name(p), key, depth + 1)
+}
+
+fn scale_fog_color(n: &Node, f: f32) -> Option<Node> {
+    let Node::Map(m) = n else {
+        return None;
+    };
+    let mut out: Vec<(String, Node)> = Vec::with_capacity(m.len());
+    let mut hit: bool = false;
+    for (k, v) in m {
+        if matches!(k.as_str(), "R" | "G" | "B")
+            && let Node::F32(x) = v
+        {
+            out.push((k.clone(), Node::F32(*x * f)));
+            hit = true;
+        } else if k == "A" {
+            out.push((k.clone(), Node::F32(1.0)));
+        } else {
+            out.push((k.clone(), v.clone()));
+        }
+    }
+    if hit { Some(Node::Map(out)) } else { None }
+}
+
+fn set_nested_f32(orig: &BM<String, Byml>, base_name: &str, target: &mut Byml, pk: &str, sk: &str, val: f32) {
+    if target.root.get(pk).is_none() {
+        let base: Node = resolve_field(orig, base_name, pk, 0).unwrap_or_else(|| Node::Map(Vec::new()));
+        target.root.set(pk, base);
+    }
+    if let Some(sub) = target.root.get_mut(pk) {
+        sub.set(sk, Node::F32(val));
+    }
+}
+
+fn pick_base_palette(orig: &BM<String, Byml>, map: &str) -> String {
+    if map.starts_with("HyruleField") && orig.contains_key(HYRULE_FIELD_BASE) {
+        return HYRULE_FIELD_BASE.to_string();
+    }
+    let exact: String = format!("{PAL_DIR}{map}{PAL_EXT}");
+    if orig.contains_key(&exact) {
+        return exact;
+    }
+    let stripped: &str = map
+        .strip_suffix("_Child")
+        .or_else(|| map.strip_suffix("_Adult"))
+        .unwrap_or(map);
+    let base_exact: String = format!("{PAL_DIR}{stripped}{PAL_EXT}");
+    if orig.contains_key(&base_exact) {
+        return base_exact;
+    }
+    for suffix in ["_Bluesky_3_Noon", "_BlueSky_3_Noon", "_Noon"] {
+        let cand: String = format!("{PAL_DIR}{stripped}{suffix}{PAL_EXT}");
+        if orig.contains_key(&cand) {
+            return cand;
+        }
+    }
+    OUTDOOR_FALLBACK.to_string()
+}
+
+fn build_tier_palette(orig: &BM<String, Byml>, base_name: &str, spec: &RingSpec) -> Res<Vec<u8>> {
+    let mut b: Byml = orig
+        .get(base_name)
+        .ok_or_else(|| E::Msg(format!("deadhand darkness: missing base palette {base_name}")))?
+        .clone();
+    let bgdif: f32 = resolve_field(orig, base_name, "BgDifIntensity", 0)
+        .and_then(|n| node_f32(&n))
+        .unwrap_or(0.0);
+    let is_dungeon: bool = bgdif.abs() < 1e-4;
+    if is_dungeon {
+        if let Some(ev) = resolve_field(orig, base_name, "ExposureValue", 0).and_then(|n| node_f32(&n)) {
+            b.root.set("ExposureValue", Node::F32(ev * (1.0 + spec.dungeon_t)));
+        }
+        for k in ["HemiLightIntensity", "AmbientIntensity", "SubCharaLightIntensity"] {
+            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
+                b.root.set(k, Node::F32(v * spec.hemi));
+            }
+        }
+    } else {
+        for k in OUTDOOR_ZERO {
+            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
+                b.root.set(k, Node::F32(v * spec.bgdif));
+            }
+        }
+        for k in OUTDOOR_DIM {
+            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
+                b.root.set(k, Node::F32(v * spec.hemi));
+            } else {
+                b.root.set(k, Node::F32(spec.hemi));
+            }
+        }
+        for k in OUTDOOR_FOG {
+            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
+                b.root.set(k, Node::F32(v * spec.fog_rgb));
+            }
+        }
+    }
+    if let Some(fc) = resolve_field(orig, base_name, "FogColor", 0)
+        && let Some(scaled) = scale_fog_color(&fc, spec.fog_rgb)
+    {
+        b.root.set("FogColor", scaled);
+    }
+    b.root.set("FogStart", Node::F32(spec.fog_start));
+    b.root.set("FogEnd", Node::F32(spec.fog_end));
+    b.root.set("VolumeFogIsEnabled", Node::Bool(true));
+    b.root.set("VolumeFogEnableFog1", Node::Bool(true));
+    b.root.set("VolumeFogEnableFog2", Node::Bool(true));
+    set_nested_f32(orig, base_name, &mut b, "VolumeFogParams1", "NearDensity", spec.vf_near);
+    set_nested_f32(orig, base_name, &mut b, "VolumeFogParams2", "FarDensity", spec.vf_far);
+    b.write()
+}
+
+fn tier_pal_name(map: &str, tier_idx: usize) -> String {
+    format!("OotrrDH_{map}_T{}", tier_idx + 1)
+}
+
+fn logic_paths(map: &str, suffix: &str) -> (String, String) {
+    let stem: String = format!("Ootrr_DH_Dark_{map}_{suffix}");
+    (format!("Logic/Module/{stem}.logic.module.ain"), format!("Logic/{stem}.logic.module.ainb"))
+}
+
+fn wire_ring_group(
+    a: &mut Ainb,
+    map: &str,
+    suffix: &str,
+    entries: &[(Option<String>, [String; 5])],
+) -> Res<()> {
+    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
+    let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
+    let empty: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
+    let player: Vec<u8> = a.pool.add("Player").to_le_bytes().to_vec();
+
+    let mut ring_hits: [Vec<(usize, u16)>; 5] = [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+
+    for (idx, (enemy_id, area_ids)) in entries.iter().enumerate() {
+        let dead_el: Option<usize> = match enemy_id.as_deref() {
+            Some(eid) => {
+                let name_b: Vec<u8> = a.pool.add(eid).to_le_bytes().to_vec();
+                let seed_e: String = format!("{SEED} {map} {suffix} enemy {idx}");
+                let mut s: Spec = Spec::node(NODE, &seed_e)
+                    .prop(STR, NAME, name_b)
+                    .idle(BOOL, CREATE, one.clone())
+                    .idle(BOOL, DELETE, zero.clone())
+                    .idle(BOOL, RESPAWN, zero.clone())
+                    .out(BOOL, "Dead")
+                    .spare(BOOL, "Logic_Alive");
+                s.role = QUERY;
+                Some(a.add_node(&s)?)
+            }
+            None => None,
+        };
+
+        for (k, aid) in area_ids.iter().enumerate() {
+            let aname: Vec<u8> = a.pool.add(aid).to_le_bytes().to_vec();
+            let seed_a: String = format!("{SEED} {map} {suffix} area {idx} {k}");
+            let mut area: Spec = Spec::node(AREA_NODE, &seed_a)
+                .prop(STR, "AddLayer", empty.clone())
+                .prop(STR, NAME, aname)
+                .prop(STR, "Layer", player.clone())
+                .idle(BOOL, CREATE, one.clone());
+            area = match dead_el {
+                Some(de) => area.linked(BOOL, DELETE, de, 0),
+                None => area.idle(BOOL, DELETE, zero.clone()),
+            };
+            area = area
+                .idle(BOOL, RESPAWN, zero.clone())
+                .spare(BOOL, "Dead")
+                .spare(BOOL, "Logic_Alive")
+                .out_ptr("SensorHitInfo", POINTER);
+            area.role = QUERY;
+            let area_at: usize = a.add_node(&area)?;
+
+            let seed_h: String = format!("{SEED} {map} {suffix} hit {idx} {k}");
+            let mut hit: Spec = Spec::node(HIT_NODE, &seed_h)
+                .prop(BOOL, "NoEventPause", one.clone())
+                .idle(INT, "ActorNum", one.clone())
+                .idle(BOOL, "IsRecordContactActorLink", zero.clone())
+                .idle(BOOL, "SendMessage", zero.clone())
+                .constant(STR, "ActorName", player.clone())
+                .linked_ptr("SensorHitInfoMulti", POINTER, area_at)
+                .out(BOOL, "IsHit")
+                .spare(BOOL, "IsNotHit")
+                .spare_ptr("ContactActorLinkPtr", POINTER);
+            hit.role = QUERY;
+            let hit_at: usize = a.add_node(&hit)?;
+            ring_hits[k].push((hit_at, 0));
+        }
+    }
+
+    let mut any_ring: [usize; 5] = [0; 5];
+    for (k, hits) in ring_hits.iter().enumerate() {
+        let seed_or: String = format!("{SEED} {map} {suffix} any {k}");
+        any_ring[k] = multi_node(a, OR, &seed_or, hits)?;
+    }
+
+    for k in 0..5 {
+        let (from_el, from_plug): (usize, i16) = if k == 4 {
+            (any_ring[4], 1)
+        } else {
+            let mut inputs: Vec<(usize, u16)> = Vec::with_capacity(5 - k);
+            inputs.push((any_ring[k], 1));
+            for &inner in &any_ring[(k + 1)..5] {
+                inputs.push((inner, 0));
+            }
+            let seed_and: String = format!("{SEED} {map} {suffix} excl {k}");
+            let excl: usize = multi_node(a, AND, &seed_and, &inputs)?;
+            (excl, 1)
+        };
+
+        let pal_name: String = tier_pal_name(map, k);
+        let pal_res: String = format!("Work/WorldMgr/ResEnvPalette/{pal_name}.game__wm__ResEnvPalette.gyml");
+        let pal_bytes: Vec<u8> = a.pool.add(&pal_res).to_le_bytes().to_vec();
+        let seed_p: String = format!("{SEED} {map} {suffix} env {k}");
+        let mut hold: Spec = Spec::node(ENV_HOLD, &seed_p)
+            .constant(INT, "ChangeSpeed", CHANGE_SPEED.to_le_bytes().to_vec())
+            .constant(INT, "Priority", ENV_PRIORITY.to_le_bytes().to_vec())
+            .linked(BOOL, "BootUp", from_el, from_plug)
+            .constant(STR, "EnvPaletteResName", pal_bytes)
+            .idle(STR, "EnvTimeTableResName", empty.clone());
+        hold.role = QUERY;
+        a.add_node(&hold)?;
+    }
+
+    Ok(())
+}
+
+fn wire_banc_side(
+    base_graph: &[u8],
+    map: &str,
+    suffix: &str,
+    path: String,
+    dict: u32,
+    raw: &[u8],
+    other_raw: &[u8],
+    targets: &[TargetActor],
+    outs: &mut Vec<Out>,
+) -> Res<usize> {
+    if targets.is_empty() {
+        return Ok(0);
+    }
+    let raws: [&[u8]; 2] = [raw, other_raw];
+    let mut y: Byml = Byml::parse(raw)?;
+    let mut taken_h: Vec<u64> = Vec::new();
+    let mut taken_id: Vec<String> = Vec::new();
+    let mut refs: Vec<Node> = Vec::new();
+    let mut wired: Vec<(Option<String>, [String; 5])> = Vec::with_capacity(targets.len());
+
+    for (i, t) in targets.iter().enumerate() {
+        let enemy_id: Option<String> = if t.bound {
+            None
+        } else {
+            let eid: String = id_for(MOB_CLASS, &format!("{SEED} {map} {suffix} enemy {i}"), &taken_id);
+            taken_id.push(eid.clone());
+            refs.push(link(&eid, t.hash));
+            Some(eid)
+        };
+        let mut area_ids: [String; 5] = [String::new(), String::new(), String::new(), String::new(), String::new()];
+        let acts: &mut Vec<Node> = ensure_list(&mut y, "Actors")?;
+        for (k, spec) in RINGS.iter().enumerate() {
+            let radius: f32 = spec.radius;
+            let ah: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} {suffix} area {i} {k}"));
+            let aid: String = id_for("Area", &format!("{SEED} {map} {suffix} area {i} {k}"), &taken_id);
+            taken_id.push(aid.clone());
+            let pos: [f32; 3] = [t.pos[0], t.pos[1] - radius, t.pos[2]];
+            let mut an: Node = actor("Area", ah, pos, [0.0; 3]);
+            let d: f32 = radius * 2.0;
+            an.set("Scale", floats([d, d, d]));
+            acts.push(an);
+            refs.push(link(&aid, ah));
+            area_ids[k] = aid;
+        }
+        wired.push((enemy_id, area_ids));
+    }
+
+    let mut a: Ainb = Ainb::parse(base_graph)?;
+    wire_ring_group(&mut a, map, suffix, &wired)?;
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("deadhand darkness: logic graph for {map} {suffix} failed audit: {}", bad.join(", "))));
+    }
+
+    let (module_path, graph_path): (String, String) = logic_paths(map, suffix);
+    let grp_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} {suffix} group"));
+    let mut grp: Node = Node::Map(Vec::new());
+    grp.set("Hash", Node::U64(grp_h));
+    grp.set("Logic", Node::Str(module_path));
+    grp.set("References", Node::Arr(refs));
+    let gs: &mut Vec<Node> = ensure_list(&mut y, "AiGroups")?;
+    let pos: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > grp_h)).unwrap_or(gs.len());
+    gs.insert(pos, grp);
+
+    let bs: Vec<u8> = y.write()?;
+    upsert_out(
+        outs,
+        Out {
+            path,
+            old: raw.len(),
+            new: bs.len(),
+            z: zs::compress_raw(&bs, Some(dict))?,
+        },
+    );
+    let graph_bytes: Vec<u8> = a.write()?;
+    upsert_out(outs, Out { path: graph_path, old: 0, new: graph_bytes.len(), z: graph_bytes });
+    Ok(targets.len())
+}
+
+pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>) -> Res<usize> {
+    let mut maps: BS<String> = BS::new();
+    for o in outs.iter() {
+        if let Some(m) = map_name_of_banc(&o.path) {
+            maps.insert(m.to_string());
+        }
+    }
+    if maps.is_empty() {
+        return Ok(0);
+    }
+
+    let mut per_map: BM<String, (Vec<TargetActor>, Vec<TargetActor>)> = BM::new();
+    for map in &maps {
+        let ps: String = map_file(map, "Static");
+        let pd: String = map_file(map, "Dynamic");
+        let Some(zs_s) = read_out_or_romfs_opt(rf, outs, &ps)? else {
+            continue;
+        };
+        let Some(zs_d) = read_out_or_romfs_opt(rf, outs, &pd)? else {
+            continue;
+        };
+        let raw_s: Vec<u8> = rf.zs.decompress(&zs_s)?;
+        let raw_d: Vec<u8> = rf.zs.decompress(&zs_d)?;
+        let ys: Byml = Byml::parse(&raw_s)?;
+        let yd: Byml = Byml::parse(&raw_d)?;
+        let mut bound: BS<u64> = BS::new();
+        collect_bound_hashes(&ys, &mut bound);
+        collect_bound_hashes(&yd, &mut bound);
+        let mut ts: Vec<TargetActor> = Vec::new();
+        let mut td: Vec<TargetActor> = Vec::new();
+        collect_targets(&ys, &bound, &mut ts);
+        collect_targets(&yd, &bound, &mut td);
+        if !ts.is_empty() || !td.is_empty() {
+            per_map.insert(map.clone(), (ts, td));
+        }
+    }
+    if per_map.is_empty() {
+        return Ok(0);
+    }
+
+    let pal_zs: Vec<u8> = read_out_or_romfs(rf, outs, PALETTES)?;
+    let pal_dict: u32 = dict_id(&pal_zs).unwrap_or(0);
+    let pal_raw: Vec<u8> = rf.zs.decompress(&pal_zs)?;
+    let mut entries: Vec<Entry> = sarc::parse(&pal_raw)?;
+    let mut orig: BM<String, Byml> = BM::new();
+    for e in &entries {
+        if e.name.starts_with(PAL_DIR)
+            && e.name.ends_with(PAL_EXT)
+            && let Ok(b) = Byml::parse(&e.data)
+        {
+            orig.insert(e.name.clone(), b);
+        }
+    }
+
+    let base_graph: Vec<u8> = rf.read(GRAPH)?;
+    let mut total_targets: usize = 0;
+
+    for (map, (ts, td)) in &per_map {
+        let base_pal: String = pick_base_palette(&orig, map);
+        for (k, spec) in RINGS.iter().enumerate() {
+            let pname: String = tier_pal_name(map, k);
+            let entry_name: String = format!("{PAL_DIR}{pname}{PAL_EXT}");
+            let data: Vec<u8> = build_tier_palette(&orig, &base_pal, spec)?;
+            entries.retain(|e| e.name != entry_name);
+            entries.push(Entry { name: entry_name, data });
+        }
+
+        let ps: String = map_file(map, "Static");
+        let pd: String = map_file(map, "Dynamic");
+        let zs_s: Vec<u8> = read_out_or_romfs(rf, outs, &ps)?;
+        let zs_d: Vec<u8> = read_out_or_romfs(rf, outs, &pd)?;
+        let dict_s: u32 = dict_id(&zs_s).unwrap_or(BANC_DICT);
+        let dict_d: u32 = dict_id(&zs_d).unwrap_or(BANC_DICT);
+        let raw_s: Vec<u8> = rf.zs.decompress(&zs_s)?;
+        let raw_d: Vec<u8> = rf.zs.decompress(&zs_d)?;
+
+        total_targets += wire_banc_side(&base_graph, map, "S", ps, dict_s, &raw_s, &raw_d, ts, outs)?;
+        total_targets += wire_banc_side(&base_graph, map, "D", pd, dict_d, &raw_d, &raw_s, td, outs)?;
+    }
+
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    let new_sarc: Vec<u8> = sarc::write(&entries)?;
+    let new_pal_zs: Vec<u8> = if pal_dict == 0 {
+        zs::compress_raw(&new_sarc, None)?
+    } else {
+        zs::compress_raw(&new_sarc, Some(pal_dict))?
+    };
+    upsert_out(
+        outs,
+        Out {
+            path: PALETTES.to_string(),
+            old: pal_raw.len(),
+            new: new_sarc.len(),
+            z: new_pal_zs,
+        },
+    );
+
+    Ok(total_targets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf as PB;
+
+    fn game() -> Option<Romfs> {
+        let p: PB = PB::from(std::env::var("OOTRR_ROMFS").ok()?);
+        p.is_dir().then(|| Romfs::open(&p).unwrap())
+    }
+
+    #[test]
+    fn feat_dead_hand_darkness_targets_only_mobs_and_solos() {
+        assert_eq!(map_name_of_banc("Banc/HyruleField/HyruleField_Child_Dynamic.bcett.byml.zs"), Some("HyruleField_Child"));
+        assert_eq!(map_name_of_banc("Banc/DekuTree/DekuTree_Static.bcett.byml.zs"), Some("DekuTree"));
+        assert!(is_darkness_target("Enemy_C_DeadHandMob"));
+        assert!(is_darkness_target("Enemy_C_DeadHandSolo"));
+        assert!(is_darkness_target("Enemy_C_L_DeadHandMob"));
+        assert!(is_darkness_target("Enemy_C_XS_DeadHandSolo"));
+        assert!(!is_darkness_target("Enemy_C_DeadHandHand"));
+        assert!(!is_darkness_target("Enemy_C_DeadHandMobHand"));
+        assert!(!is_darkness_target("Enemy_C_S_DeadHandHand"));
+        assert!(!is_darkness_target("Enemy_DeadHand"));
+        assert!(!is_darkness_target("Enemy_Octorok"));
+    }
+
+    #[test]
+    fn feat_dead_hand_darkness_logic_graph_passes_audit() {
+        let Some(rf) = game() else {
+            return;
+        };
+        let base_graph: Vec<u8> = rf.read(GRAPH).unwrap();
+        let mut a: Ainb = Ainb::parse(&base_graph).unwrap();
+        let entries: Vec<(Option<String>, [String; 5])> = vec![
+            (
+                Some("Enemy_0".to_string()),
+                [
+                    "Area_0".to_string(),
+                    "Area_1".to_string(),
+                    "Area_2".to_string(),
+                    "Area_3".to_string(),
+                    "Area_4".to_string(),
+                ],
+            ),
+        ];
+        wire_ring_group(&mut a, "HyruleField_Child", "D", &entries).unwrap();
+        let bad: Vec<String> = audit(&a);
+        assert!(bad.is_empty(), "audit failed: {bad:?}");
+        let bytes: Vec<u8> = a.write().unwrap();
+        assert!(!bytes.is_empty());
+    }
+
+    #[test]
+    fn bug_upsert_out_preserves_original_old_size_for_rst_growth() {
+        let mut outs: Vec<Out> = vec![Out { path: "Banc/Test/Test_Static.bcett.byml.zs".to_string(), old: 1000, new: 2500, z: vec![1] }];
+        upsert_out(&mut outs, Out { path: "Banc/Test/Test_Static.bcett.byml.zs".to_string(), old: 2500, new: 4200, z: vec![2] });
+        assert_eq!(outs.len(), 1);
+        assert_eq!(outs[0].old, 1000);
+        assert_eq!(outs[0].new, 4200);
+    }
+}

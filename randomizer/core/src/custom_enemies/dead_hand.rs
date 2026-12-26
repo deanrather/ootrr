@@ -134,7 +134,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_dead_hand_all_three_variants_stage_cleanly_from_romfs() {
+    fn feat_dead_hand_all_four_variants_stage_cleanly_from_romfs() {
         let Some(mut rf) = game() else {
             return;
         };
