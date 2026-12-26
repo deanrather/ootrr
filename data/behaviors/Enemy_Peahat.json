@@ -1,0 +1,111 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Peahat",
+  "base": "Enemy_Peahat",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "cap_run",
+      "card": "action_cap",
+      "values": {
+        "command": "Run",
+        "frames": 135,
+        "random_frames": 30
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "seed_barrage",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "SeedBarrage",
+        "chance": 30,
+        "donor_actor": "Enemy_SkullKid",
+        "donor_projectile": "SkullKid_Bullet",
+        "slot": "SeedBarrage",
+        "bone": "Tail_1",
+        "aim_from_actor": true,
+        "charge": 40,
+        "charge_as": "SpawnAir",
+        "speed": 16.0,
+        "damage": 4,
+        "recovery": 42,
+        "recover_as": "Fly",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "gale_wave",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "GaleWave",
+        "chance": 25,
+        "donor_actor": "Enemy_Moblin_Club",
+        "donor_projectile": "Enemy_MoblinClub_ShockWave",
+        "slot": "GaleWave",
+        "bone": "Tail_1",
+        "aim_from_actor": true,
+        "charge": 44,
+        "charge_as": "TakeOffAnticipation",
+        "speed": 14.0,
+        "damage": 4,
+        "recovery": 48,
+        "recover_as": "Fly",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "storm_drop",
+      "card": "overhead_strike",
+      "values": {
+        "trigger": "Run",
+        "variation": "StormDrop",
+        "chance": 25,
+        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
+        "donor_projectile": "PhantomGanon_Bullet_Thunder",
+        "slot": "StormDrop",
+        "tell_as": "SpawnAir",
+        "tell_frames": 58,
+        "fire_at": 48,
+        "height": 4.5,
+        "drop_speed": 10.0,
+        "damage": 4,
+        "recovery": 54,
+        "recover_as": "Fly",
+        "spare_enemies": true,
+        "anchor": "target",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pollen_blaze",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "PollenBlaze",
+        "chance": 20,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "PollenBlaze",
+        "bone": "Tail_1",
+        "aim_from_actor": true,
+        "elink_user": "Twinrova_Bullet_FireBullet",
+        "element": "fire",
+        "survive_water": true,
+        "charge": 42,
+        "charge_as": "FlyAir",
+        "speed": 12.0,
+        "damage": 4,
+        "recovery": 48,
+        "recover_as": "Fly",
+        "in_action_root": true
+      }
+    }
+  ]
+}
