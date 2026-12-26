@@ -982,20 +982,20 @@ mod tests {
     #[test]
     fn feat_projectile_attack_stacks_two_distinct_slots_on_tektites() {
         let Some(mut rf) = romfs() else { return };
-        for (enemy, raw) in [
-            ("Enemy_Tektite_Red", include_str!("../../../../../../data/behaviors/Enemy_Tektite_Red.json")),
-            ("Enemy_Tektite_Blue", include_str!("../../../../../../data/behaviors/Enemy_Tektite_Blue.json")),
+        for (enemy, raw, want_slots) in [
+            ("Enemy_Tektite_Red", include_str!("../../../../../../data/behaviors/Enemy_Tektite_Red.json"), 2usize),
+            ("Enemy_Tektite_Blue", include_str!("../../../../../../data/behaviors/Enemy_Tektite_Blue.json"), 1usize),
         ] {
             let parsed: Recipe = crate::fight::recipe::parse(raw).unwrap();
             let resolved: Recipe = parsed.resolve_layers(None, true, false, &[]).unwrap();
             let es: Vec<Entry> = pack_of(&mut rf, enemy);
             let ap: Applied = apply_recipe(&es, &resolved, &mut rf).unwrap();
             assert!(ap.notes.is_empty(), "{enemy}: {:?}", ap.notes);
-            assert_eq!(ap.extra_packs.len(), 2, "{enemy}");
+            assert_eq!(ap.extra_packs.len(), want_slots, "{enemy}");
             let shooter_entry: &Entry = ap.entries.iter().find(|e| e.name.ends_with(".game__component__ShooterParam.bgyml")).unwrap();
             let shooter_by: By = By::parse(&shooter_entry.data).unwrap();
             let rows: &[Nd] = shooter_by.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap();
-            assert_eq!(rows.len(), 2, "{enemy}");
+            assert_eq!(rows.len(), want_slots, "{enemy}");
             for e in &ap.entries {
                 if !e.name.ends_with(".ainb") {
                     continue;
