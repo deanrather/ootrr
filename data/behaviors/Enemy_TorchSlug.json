@@ -43,8 +43,9 @@
         "donor_actor": "Enemy_Poe_Hyrule",
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "CinderSpit",
-        "bone": "Head",
-        "aim_from_actor": true,
+        "bone": "Root",
+        "muzzle_y": 0.75,
+        "muzzle_z": 0.9,
         "charge": 36,
         "charge_as": "AttackRushSt",
         "speed": 11.0,
@@ -80,17 +81,17 @@
     },
     {
       "op": "behavior",
-      "id": "twin_lunge",
-      "card": "attack_chain",
+      "id": "delayed_lunge",
+      "card": "feint",
       "values": {
-        "trigger": "BasicAttack",
-        "variation": "TwinLunge",
+        "command": "BasicAttack",
+        "variation": "DelayedLunge",
         "chance": 25,
-        "steps": ["BasicAttack", "BasicAttack"],
-        "gap": 10,
-        "recovery": 48,
-        "recover_as": "Wait",
-        "track": true
+        "at": 16,
+        "hold": 48,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.12
       }
     }
   ]
