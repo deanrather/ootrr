@@ -199,14 +199,18 @@ pub(super) fn pose(a: &mut Ainb, seed: &str, frames: i32, command: &str) -> Res<
     a.add_node(&super::feints::timed(seed, &[t, mv]))
 }
 
-pub(super) fn bool_gate(a: &mut Ainb, seed: &str, key: &str, want: bool, yes: usize, no: usize) -> Res<usize> {
+pub(super) fn get_bool(a: &mut Ainb, seed: &str, key: &str) -> Res<usize> {
     let bb_key: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
-    let q: usize = a.add_node(
-        &Spec::query(BB_GET_BOOL, &format!("{seed} bb {key}"))
+    a.add_node(
+        &Spec::query(BB_GET_BOOL, seed)
             .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
             .prop(3, "BlackboardKey", bb_key)
             .out(1, "Bool"),
-    )?;
+    )
+}
+
+pub(super) fn bool_gate(a: &mut Ainb, seed: &str, key: &str, want: bool, yes: usize, no: usize) -> Res<usize> {
+    let q: usize = get_bool(a, &format!("{seed} bb {key}"), key)?;
     let (t_branch, f_branch): (usize, usize) = if want { (yes, no) } else { (no, yes) };
     let gate_seed: String = format!("{seed} bb gate");
     let mut sw: Spec = hook::switch(&gate_seed, q, t_branch, f_branch);
@@ -227,7 +231,7 @@ pub(super) fn unbusy<'a>(seed: &'a str, kid: usize) -> Spec<'a> {
         .kid(kid, "Execute")
 }
 
-fn read_s32_or(values: &[(String, J)], key: &str, default: i32) -> i32 {
+pub(super) fn read_s32_or(values: &[(String, J)], key: &str, default: i32) -> i32 {
     match raw_val(values, key) {
         Some(J::Int(i)) => i32::try_from(*i).unwrap_or(i32::MAX),
         Some(J::Num(f)) if f.fract() == 0.0 && f.abs() < 2e9 => *f as i32,

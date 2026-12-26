@@ -146,10 +146,13 @@ fn step_mut<'a>(at: &'a mut Nd, s: &str, path: &str) -> Result<&'a mut Nd, Refus
                 .map(|e| &mut e.1)
                 .ok_or_else(|| bad(Kind::DataPath, format!("{path}: no value named {s}"), path))
         }
-        Nd::Arr(arr) => arr
-            .iter_mut()
-            .find(|item| item.get("BBKey").and_then(Nd::as_str) == Some(s))
-            .ok_or_else(|| bad(Kind::DataPath, format!("{path}: no BBKey entry named {s}"), path)),
+        Nd::Arr(arr) => {
+            let len: usize = arr.len();
+            let named: Option<usize> = arr.iter().position(|item| item.get("BBKey").and_then(Nd::as_str) == Some(s));
+            let index: Option<usize> = s.bytes().all(|b| b.is_ascii_digit()).then(|| s.parse::<usize>().ok()).flatten();
+            let i: usize = named.or(index).ok_or_else(|| bad(Kind::DataPath, format!("{path}: no BBKey entry named {s}"), path))?;
+            arr.get_mut(i).ok_or_else(|| bad(Kind::DataPath, format!("{path}: no entry {s} in a list of {len}"), path))
+        }
         other => Err(bad(Kind::DataPath, format!("{path}: {s} sits under {}, not a group of values", shown(other)), path)),
     }
 }
@@ -259,5 +262,42 @@ mod tests {
         assert_eq!(change(&mut root, "ExternalDamageParameters/DamageRates/0x12345678", Mode::Remove, None).unwrap(), None);
         assert_eq!(change(&mut root, "ExternalDamageParameters/DamageRates/0x12345678", Mode::Remove, None).unwrap_err().kind, Kind::DataPath);
         assert_eq!(change(&mut root, "ExternalDamageParameters/DamageRates/Sword", Mode::Set, Some(&J::Str("x".to_string()))).unwrap_err().kind, Kind::DataType);
+    }
+
+    fn list_of(rows: Vec<Vec<(&str, Nd)>>) -> Nd {
+        let rows: Vec<Nd> = rows.into_iter().map(|r| Nd::Map(r.into_iter().map(|(k, v)| (k.to_string(), v)).collect())).collect();
+        Nd::Map(vec![("Rows".to_string(), Nd::Arr(rows))])
+    }
+
+    fn row(root: &Nd, i: usize) -> &Nd {
+        &root.get("Rows").and_then(Nd::as_arr).unwrap()[i]
+    }
+
+    #[test]
+    fn feat_data_path_reaches_list_entries_by_number() {
+        let mut root: Nd = list_of(vec![vec![("Life", Nd::I32(999))], vec![("Life", Nd::I32(6)), ("SummonTime", Nd::F32(180.0))]]);
+        assert_eq!(change(&mut root, "Rows/0/SummonTime", Mode::Add, Some(&J::Num(240.0))).unwrap(), None);
+        assert_eq!(change(&mut root, "Rows/1/SummonTime", Mode::Set, Some(&J::Int(90))).unwrap(), None);
+        assert_eq!(row(&root, 0).get("SummonTime"), Some(&Nd::F32(240.0)));
+        assert_eq!(row(&root, 0).get("Life"), Some(&Nd::I32(999)));
+        assert_eq!(row(&root, 1).get("SummonTime"), Some(&Nd::F32(90.0)));
+        assert_eq!(change(&mut root, "Rows/1/SummonTime", Mode::Remove, None).unwrap(), None);
+        assert_eq!(row(&root, 1).get("SummonTime"), None);
+        let before: Nd = root.clone();
+        for path in ["Rows/2/Life", "Rows/-1/Life", "Rows/+1/Life", "Rows/first/Life", "Rows//Life", "Rows/99999999999999999999999/Life"] {
+            assert_eq!(change(&mut root, path, Mode::Set, Some(&J::Int(1))).unwrap_err().kind, Kind::DataPath, "{path}");
+        }
+        assert_eq!(root, before);
+    }
+
+    #[test]
+    fn feat_data_path_prefers_a_blackboard_key_over_a_list_number() {
+        let named = |key: &str| vec![("BBKey", Nd::Str(key.to_string())), ("InitVal", Nd::Bool(false))];
+        let mut root: Nd = list_of(vec![named("IsTurn"), named("0")]);
+        assert_eq!(change(&mut root, "Rows/0/InitVal", Mode::Set, Some(&J::Bool(true))).unwrap(), None);
+        assert_eq!(row(&root, 0).get("InitVal"), Some(&Nd::Bool(false)));
+        assert_eq!(row(&root, 1).get("InitVal"), Some(&Nd::Bool(true)));
+        assert_eq!(change(&mut root, "Rows/IsTurn/InitVal", Mode::Set, Some(&J::Bool(true))).unwrap(), None);
+        assert_eq!(row(&root, 0).get("InitVal"), Some(&Nd::Bool(true)));
     }
 }

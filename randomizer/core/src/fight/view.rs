@@ -2274,6 +2274,26 @@ mod tests {
     }
 
     #[test]
+    fn feat_enhanced_big_octo_moves_open_cleanly_in_view() {
+        let Some(mut rf) = game() else { return };
+        let c: Cards = Cards::load().unwrap();
+        let n: Names = Names::load().unwrap();
+        let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        for (raw, plain) in [
+            (include_str!("../../../../data/behaviors/Enemy_MiddleBoss_BigOcto.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json"), 6),
+        ] {
+            let r: Recipe = on.resolve(&parse(raw).unwrap()).unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+            let v: J = view(&Inputs { pack: &es, recipe: &r, cards: &c, names: &n, asb: None }, &mut rf);
+            assert_eq!(get(&v, "refusal"), &J::Null, "{}: {}", r.enemy, get(&v, "refusal").pretty());
+            let shown: Vec<String> = list(get(&v, "overview"), "behaviors").iter().map(|b| text(b, "card")).collect();
+            assert_eq!(shown.len(), plain + 5, "{}: {shown:?}", r.enemy);
+            assert_eq!(shown[plain..], ["projectile_attack", "attack_chain", "attack_chain", "attack_chain", "timed_action"], "{}", r.enemy);
+        }
+    }
+
+    #[test]
     fn feat_wave5a_three_custom_enemies_open_cleanly_in_view() {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 3] = [

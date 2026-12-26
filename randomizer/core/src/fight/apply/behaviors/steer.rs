@@ -156,7 +156,7 @@ pub(super) fn hold_bone(a: &mut Ainb, seed: &str, bone: &str) -> Res<usize> {
     control_bone(a, &format!("{seed} hold"), bone, local, "Mat34F")
 }
 
-fn unit_vector(a: &mut Ainb, seed: &str, from: usize, out: &str) -> Res<usize> {
+pub(super) fn unit_vector(a: &mut Ainb, seed: &str, from: usize, out: &str) -> Res<usize> {
     let unit: usize = a.add_node(&Spec::query("QueryMathNormalizeVector", seed).idle(VEC3, "Vector3f", vec![0; 12]).spare(2, "Magnitude").spare(VEC3, "Vector3f"))?;
     a.feed(unit, VEC3, "Vector3f", from, out)?;
     Ok(unit)
