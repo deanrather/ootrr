@@ -16328,7 +16328,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_TorchSlug_Dictionary": {
     "name": "Torch Slug",

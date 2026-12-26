@@ -1,0 +1,98 @@
+{
+  "format": 2,
+  "enemy": "Enemy_TorchSlug",
+  "base": "Enemy_TorchSlug",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "fire_immunity",
+      "card": "element_immunity",
+      "values": {
+        "element": "fire"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "magma_pool",
+      "card": "ground_field",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "MagmaPool",
+        "chance": 25,
+        "donor_actor": "Twinrova_Bullet_FireBeam",
+        "donor_projectile": "Twinrova_Bullet_FireField",
+        "slot": "MagmaPool",
+        "charge": 42,
+        "charge_as": "AttackRushSt",
+        "life": 120,
+        "recovery": 48,
+        "recover_as": "Wait",
+        "damage": 4,
+        "max_range": 4.5
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "cinder_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "CinderSpit",
+        "chance": 25,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "CinderSpit",
+        "bone": "Root",
+        "muzzle_y": 0.75,
+        "muzzle_z": 0.9,
+        "charge": 36,
+        "charge_as": "AttackRushSt",
+        "speed": 11.0,
+        "recovery": 48,
+        "recover_as": "Wait",
+        "element": "fire",
+        "damage": 4,
+        "elink_user": "Twinrova_Bullet_FireBullet"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "magma_slam",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "MagmaSlam",
+        "chance": 25,
+        "donor_actor": "Enemy_Moblin_Club",
+        "donor_projectile": "Enemy_MoblinClub_ShockWave",
+        "slot": "MagmaSlam",
+        "bone": "Root",
+        "aim_from_actor": true,
+        "hop_step": "BasicAttack",
+        "fire_on_as": "AttackRushJumpEd",
+        "prepare_on_fire": true,
+        "speed": 9.0,
+        "recovery": 48,
+        "recover_as": "Wait",
+        "element": "fire",
+        "damage": 4
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "delayed_lunge",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "DelayedLunge",
+        "chance": 25,
+        "at": 16,
+        "hold": 48,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.12
+      }
+    }
+  ]
+}
