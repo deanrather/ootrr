@@ -871,7 +871,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "selector_row" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "selector_row" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "ground_field" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -3608,6 +3608,7 @@ mod tests {
         let all: &[BehaviorCardDef] = catalog();
         assert_eq!(all.len(), 80);
         assert_eq!(find("ground_field").unwrap().params.len(), 16);
+        assert_eq!(category_of("ground_field"), "Combat & Attacks");
         assert_eq!(find("overhead_strike").unwrap().params.len(), 16);
         assert_eq!(category_of("overhead_strike"), "Combat & Attacks");
         assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);

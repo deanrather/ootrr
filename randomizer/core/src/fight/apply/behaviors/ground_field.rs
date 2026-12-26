@@ -6,7 +6,6 @@ use super::steer::{f32_le, live_target, s32_le, MAT33, U32_PTR, VEC3};
 use super::*;
 use crate::ainb::build::{CONST, QUERY};
 use crate::ainb::graft::{add_command, valid_command_name};
-use crate::fight::apply::resolve_ref;
 
 const PREPARE: &str = "ExecuteShooterPrepareWithTarget";
 const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
@@ -193,55 +192,52 @@ fn tune_field_pack(st: &mut State, projectile: &str, life: i32) -> Result<(), Fa
         .find(|p| p.actor == projectile)
         .ok_or(E::Format("ground_field: cloned field pack is missing"))?;
     let actor_path: String = pk::actor_file(projectile);
-    let actor_bytes: Vec<u8> = pack
-        .entries
-        .iter()
-        .find(|e| e.name == actor_path)
-        .ok_or(E::Format("ground_field: cloned field actor file is missing"))?
-        .data
-        .clone();
+    let gpt_ref: String = refd_opt(&pack.entries, &actor_path, "Components/GameParameterTableRef")
+        .ok_or(E::Format("ground_field: cloned field has no GameParameterTableRef"))?;
+    let df_ref: String = refd_opt(&pack.entries, &gpt_ref, "Components/DungeonBossTwinrovaDamageFieldParam")
+        .ok_or(E::Format("ground_field: cloned field has no DungeonBossTwinrovaDamageFieldParam"))?;
+    let sh_ref: String = refd_opt(&pack.entries, &actor_path, "Components/ShootableRef")
+        .ok_or(E::Format("ground_field: cloned field has no ShootableRef"))?;
+
+    let mut gpt_by: By = By::parse(&find_entry(&pack.entries, &gpt_ref)?.data)?;
+    let mut df_by: By = By::parse(&find_entry(&pack.entries, &df_ref)?.data)?;
+    let mut sh_by: By = By::parse(&find_entry(&pack.entries, &sh_ref)?.data)?;
+
+    df_by.root.set("FieldKeepTime", Nd::F32(life as f32));
+    df_by.root.set("ShootAfterFieldDeletelTime", Nd::F32(30.0));
+    df_by.root.set("InnerFieldSpreadMinRandTime", Nd::F32(10.0));
+    df_by.root.set("InnerFieldSpreadMaxRandTime", Nd::F32(15.0));
+    df_by.root.set("OuterFieldSpreadMinRandTime", Nd::F32(20.0));
+    df_by.root.set("OuterFieldSpreadMaxRandTime", Nd::F32(30.0));
+
+    let new_df: String = format!("GameParameter/DungeonBossTwinrovaDamageFieldParam/{projectile}.game__enemy__DungeonBossTwinrovaDamageFieldParam.bgyml");
+    let new_gpt: String = format!("GameParameter/GameParameterTable/{projectile}.engine__actor__GameParameterTable.bgyml");
+    let new_sh: String = format!("Component/ShootableParam/{projectile}.game__component__ShootableParam.bgyml");
+
+    gpt_by
+        .root
+        .get_mut("Components")
+        .ok_or(E::Format("ground_field: GameParameterTable has no Components"))?
+        .set("DungeonBossTwinrovaDamageFieldParam", Nd::Str(format!("?{new_df}")));
+    sh_by.root.set("TimeKeepStationary", Nd::F32((life + 60) as f32));
+
+    let actor_bytes: Vec<u8> = find_entry(&pack.entries, &actor_path)?.data.clone();
     let mut actor_by: By = By::parse(&actor_bytes)?;
+    let comps: &mut Nd = actor_by.root.get_mut("Components").ok_or(E::Format("ground_field: ActorParam has no Components"))?;
+    comps.set("GameParameterTableRef", Nd::Str(format!("?{new_gpt}")));
+    comps.set("ShootableRef", Nd::Str(format!("?{new_sh}")));
 
-    if let Some(gpt_ref) = actor_by.root.get("Components").and_then(|c| c.get("GameParameterTableRef")).and_then(Nd::as_str).and_then(resolve_ref) {
-        if let Some(gpt_entry) = pack.entries.iter().find(|e| e.name == gpt_ref) {
-            let mut gpt_by: By = By::parse(&gpt_entry.data)?;
-            if let Some(df_ref) = gpt_by.root.get("Components").and_then(|c| c.get("DungeonBossTwinrovaDamageFieldParam")).and_then(Nd::as_str).and_then(resolve_ref) {
-                if let Some(df_entry) = pack.entries.iter().find(|e| e.name == df_ref) {
-                    let mut df_by: By = By::parse(&df_entry.data)?;
-                    df_by.root.set("FieldKeepTime", Nd::F32(life as f32));
-                    df_by.root.set("ShootAfterFieldDeletelTime", Nd::F32(30.0));
-                    df_by.root.set("InnerFieldSpreadMinRandTime", Nd::F32(10.0));
-                    df_by.root.set("InnerFieldSpreadMaxRandTime", Nd::F32(15.0));
-                    df_by.root.set("OuterFieldSpreadMinRandTime", Nd::F32(20.0));
-                    df_by.root.set("OuterFieldSpreadMaxRandTime", Nd::F32(30.0));
-                    let new_df: String = format!("GameParameter/DungeonBossTwinrovaDamageFieldParam/{projectile}.game__enemy__DungeonBossTwinrovaDamageFieldParam.bgyml");
-                    let new_gpt: String = format!("GameParameter/GameParameterTable/{projectile}.engine__actor__GameParameterTable.bgyml");
-                    gpt_by.root.get_mut("Components").ok_or(E::Format("ground_field: GameParameterTable has no Components"))?.set("DungeonBossTwinrovaDamageFieldParam", Nd::Str(format!("?{new_df}")));
-                    actor_by.root.get_mut("Components").ok_or(E::Format("ground_field: ActorParam has no Components"))?.set("GameParameterTableRef", Nd::Str(format!("?{new_gpt}")));
-                    let df_data: Vec<u8> = df_by.write()?;
-                    let gpt_data: Vec<u8> = gpt_by.write()?;
-                    pack.entries.retain(|e| e.name != new_df && e.name != new_gpt);
-                    pack.entries.push(Entry { name: new_df, data: df_data });
-                    pack.entries.push(Entry { name: new_gpt, data: gpt_data });
-                }
-            }
-        }
-    }
+    let df_data: Vec<u8> = df_by.write()?;
+    let gpt_data: Vec<u8> = gpt_by.write()?;
+    let sh_data: Vec<u8> = sh_by.write()?;
+    let actor_data: Vec<u8> = actor_by.write()?;
 
-    if let Some(sh_ref) = actor_by.root.get("Components").and_then(|c| c.get("ShootableRef")).and_then(Nd::as_str).and_then(resolve_ref) {
-        if let Some(sh_entry) = pack.entries.iter().find(|e| e.name == sh_ref) {
-            let mut sh_by: By = By::parse(&sh_entry.data)?;
-            sh_by.root.set("TimeKeepStationary", Nd::F32((life + 60) as f32));
-            let new_sh: String = format!("Component/ShootableParam/{projectile}.game__component__ShootableParam.bgyml");
-            actor_by.root.get_mut("Components").ok_or(E::Format("ground_field: ActorParam has no Components"))?.set("ShootableRef", Nd::Str(format!("?{new_sh}")));
-            let sh_data: Vec<u8> = sh_by.write()?;
-            pack.entries.retain(|e| e.name != new_sh);
-            pack.entries.push(Entry { name: new_sh, data: sh_data });
-        }
-    }
-
+    pack.entries.retain(|e| e.name != new_df && e.name != new_gpt && e.name != new_sh);
+    pack.entries.push(Entry { name: new_df, data: df_data });
+    pack.entries.push(Entry { name: new_gpt, data: gpt_data });
+    pack.entries.push(Entry { name: new_sh, data: sh_data });
     if let Some(ae) = pack.entries.iter_mut().find(|e| e.name == actor_path) {
-        ae.data = actor_by.write()?;
+        ae.data = actor_data;
     }
     Ok(())
 }
@@ -302,7 +298,7 @@ fn gate_by_range(st: &mut State, action_path: &str, trigger: &str, variation: &s
                     .constant(2, "F32Base", f32_le(max_range))
                     .out(1, "Bool"),
             )?;
-            let gate: usize = sa.add_node(&hook::switch(&format!("{label} range gate {idx}"), close, branch_root, fallback))?;
+            let gate: usize = super::feints::sticky_switch(sa, &format!("{label} range gate {idx}"), close, branch_root, fallback)?;
             for (parent, plug_idx) in parents {
                 sa.params[parent].plugs[plug_idx].a = gate as u32;
             }
@@ -425,6 +421,16 @@ mod tests {
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
         assert!(ap.notes.is_empty(), "{:?}", ap.notes);
         assert_eq!(ap.extra_packs.len(), 1);
+        let field_pack: &crate::fight::apply::ExtraPack = &ap.extra_packs[0];
+        let proj: &str = &field_pack.actor;
+        let df_path: String = format!("GameParameter/DungeonBossTwinrovaDamageFieldParam/{proj}.game__enemy__DungeonBossTwinrovaDamageFieldParam.bgyml");
+        let sh_path: String = format!("Component/ShootableParam/{proj}.game__component__ShootableParam.bgyml");
+        let df_by: By = By::parse(&find_entry(&field_pack.entries, &df_path).unwrap().data).unwrap();
+        assert!(matches!(df_by.root.get("FieldKeepTime"), Some(Nd::F32(v)) if (*v - 90.0).abs() < 1e-4));
+        let sh_by: By = By::parse(&find_entry(&field_pack.entries, &sh_path).unwrap().data).unwrap();
+        assert!(matches!(sh_by.root.get("TimeKeepStationary"), Some(Nd::F32(v)) if (*v - 150.0).abs() < 1e-4));
+        let actor_path: String = pk::actor_file(proj);
+        assert_eq!(refd_opt(&field_pack.entries, &actor_path, "Components/ShootableRef").as_deref(), Some(sh_path.as_str()));
         for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();
             let errs: Vec<String> = audit(&a);
