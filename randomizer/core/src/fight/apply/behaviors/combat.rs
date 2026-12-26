@@ -886,11 +886,16 @@ pub(super) fn apply_land_battle_stance(
                     (norm, low)
                 };
                 seq.set("ActionVerbContainerSelectorPath", Nd::Str(target_normal.clone()));
+                let want_num: Option<u32> = unlock_step.strip_prefix("Step").and_then(|s| s.parse::<u32>().ok());
                 if let Some(Nd::Map(entries)) = seq.get_mut("AddActionVerbContSelectorPaths") {
                     for (k, v) in entries.iter_mut() {
-                        if k.starts_with("Step") && !k.ends_with("_LowLife") {
+                        let base_k: Option<&str> = k.strip_prefix("Step");
+                        let is_low: bool = k.ends_with("_LowLife");
+                        let k_num: Option<u32> = base_k.and_then(|s| s.strip_suffix("_LowLife").unwrap_or(s).parse::<u32>().ok());
+                        let in_range: bool = want_num.zip(k_num).is_none_or(|(w, n)| n <= w);
+                        if base_k.is_some() && !is_low && in_range {
                             *v = Nd::Str(target_normal.clone());
-                        } else if k.starts_with("Step") && k.ends_with("_LowLife")
+                        } else if base_k.is_some() && is_low && in_range
                             && let Some(ref low) = target_low
                         {
                             *v = Nd::Str(low.clone());

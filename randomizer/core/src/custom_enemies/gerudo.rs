@@ -680,18 +680,28 @@ mod tests {
         assert_eq!(seq.get("AttackPermissionLimit"), Some(&Node::I32(1)));
 
         let recipes: Vec<Recipe> = crate::custom_enemies::shipped_in_place().unwrap();
+        let step3: &str = "Work/Game/BSA/ActionVerbContainerSelector/Enemy_MiddleBoss_GerudoThief_LandBattle_Step3.game__bsa__ActionVerbContainerSelector.gyml";
         for enemy in [BASE, "Enemy_MiddleBoss_GerudoThief_02", "Enemy_MiddleBoss_GerudoThief_03", "Enemy_MiddleBoss_GerudoThief_04"] {
             let rec: &Recipe = recipes.iter().find(|x| x.enemy == enemy).unwrap();
             let resolved: Recipe = enh.resolve(rec).unwrap();
             let (made, _): (Made, Vec<fa::Note>) = fa::stage_layers(&mut rf, &none, &t, &resolved, &enh).unwrap();
             let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&made.outs[0].z).unwrap()).unwrap();
             let a_ref: String = s(&y(&es, &actor_file(enemy)).root, &["Components", BSA_KEY]).trim_start_matches('?').to_string();
-            let ar_ref: String = s(&y(&es, &a_ref).root, &["ActionSlotMainAin"]).trim_start_matches("Work/AI/Root/Enemy/").replace(".ain", ".ainb");
+            let bsa_i: Byml = y(&es, &a_ref);
+            let ar_ref: String = s(&bsa_i.root, &["ActionSlotMainAin"]).trim_start_matches("Work/AI/Root/Enemy/").replace(".ain", ".ainb");
             let ar_i: Ainb = Ainb::parse(&sarc::get(&es, &format!("AI/{ar_ref}")).unwrap().data).unwrap();
             assert!(audit(&ar_i).is_empty(), "{enemy} audit failed");
             for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:CoilLeap", "BasicAttack:BladeWave"] {
                 assert!(ar_i.cmd_root(cmd).is_some(), "{enemy} missing {cmd}");
             }
+            let sched_p: String = s(&bsa_i.root, &["SchedulerParamPath"]).trim_start_matches("Work/").replace(".gyml", ".bgyml");
+            let sched_i: Byml = y(&es, &sched_p);
+            let asc_r: &str = sched_i.root.get("BrainVerbs").and_then(Node::as_arr).unwrap()[0].get("ActionSeqContainer").and_then(Node::as_str).unwrap();
+            let asc_i: Byml = y(&es, &asc_r.trim_start_matches("Work/").replace(".gyml", ".bgyml"));
+            let seq_i: &Node = &asc_i.root.get("ActionSeqs").and_then(Node::as_arr).unwrap()[0];
+            assert_eq!(seq_i.get("ActionVerbContainerSelectorPath").and_then(Node::as_str), Some(step3), "{enemy}");
+            assert_eq!(seq_i.get("IsGuardRunByAiming"), Some(&Node::Bool(true)), "{enemy}");
+            assert_eq!(seq_i.get("AttackPermissionLimit"), Some(&Node::I32(1)), "{enemy}");
         }
     }
 }
