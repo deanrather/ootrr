@@ -304,7 +304,7 @@ fn is_default_friendly_fire_target(k: &crate::enemy_rando::data::Kind) -> bool {
     if k.source != crate::enemy_rando::data::Source::Vanilla {
         return false;
     }
-    if k.kind_type == crate::enemy_rando::data::KindType::Boss || k.id.starts_with("Enemy_DungeonBoss_") {
+    if k.kind_type == crate::enemy_rando::data::KindType::Boss || k.id.starts_with("Enemy_DungeonBoss_") || k.id.starts_with("Enemy_Keese") {
         return false;
     }
     if k.id.contains("_Dictionary")
@@ -409,7 +409,9 @@ fn apply_shipped_in_place_filtered(
             continue;
         }
         let mut resolved: Recipe = recipe.resolve_layers(None, enhanced, false, &[]).map_err(|e| E::Msg(e.to_string()))?;
-        ensure_friendly_fire(rf, &mut resolved);
+        if !resolved.enemy.starts_with("Enemy_Keese") {
+            ensure_friendly_fire(rf, &mut resolved);
+        }
         if resolved.changes.is_empty() {
             continue;
         }

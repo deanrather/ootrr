@@ -829,6 +829,9 @@ pub const CARDS: &[BehaviorCardDef] = &[
         params: miniboss::DAMAGE_GUARD_TUNING_PARAMS,
         heap_extra: 0,
     },
+    flight::RELIGHT_CARD,
+    flight::KEEP_ENGAGED_CARD,
+    flight::SWARM_CARD,
     BehaviorCardDef {
         id: "shooter_move",
         name: "Shooter Move",
@@ -1201,6 +1204,9 @@ pub(super) fn apply(
         "skullwalltula_floor_mode" => combat::apply_skullwalltula_floor_mode(def, base_pack, rf, n, st, at, values),
         "tailpasaran_land_mode" => apply_tailpasaran_land_mode(def, base_pack, n, st, at, values),
         "land_battle_stance" => combat::apply_land_battle_stance(def, base_pack, n, st, at, values),
+        "keese_relight_from_fire" => flight::apply_relight_from_fire(base_pack, n, st, at, values),
+        "keep_engaged" => flight::apply_keep_engaged(base_pack, n, st, at, values),
+        "swarm_attack" => flight::apply_swarm_attack(base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
