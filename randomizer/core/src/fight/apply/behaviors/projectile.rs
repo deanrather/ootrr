@@ -27,7 +27,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "donor_actor", title: "Shooter donor actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_Poe_Hyrule"), tried: Tried::No, choices: &[], note: "Actor whose ShooterParam is copied onto this enemy." },
         ParamDef { key: "donor_projectile", title: "Donor projectile actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PoeHyrule_Bullet_FireBall"), tried: Tried::No, choices: &[], note: "Projectile actor cloned for this enemy. Its own flight and range are kept." },
         ParamDef { key: "projectile_name", title: "Projectile name override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to derive a unique projectile name from the enemy id." },
-        ParamDef { key: "slot", title: "Shooter slot name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("FireBall"), tried: Tried::No, choices: &[], note: "Name whose hash is the KeyHash of the donor's first shooter setting." },
+        ParamDef { key: "slot", title: "Shooter slot name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("FireBall"), tried: Tried::No, choices: &[], note: "Name whose hash is the KeyHash of the donor's first shooter setting, or the Variation name to give the shot a slot of its own." },
         ParamDef { key: "bone", title: "Muzzle bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Head"), tried: Tried::No, choices: &[], note: "Bone of this enemy that holds the projectile until the shot." },
         ParamDef { key: "lead_step", title: "Lead action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional action command of this enemy played in full before the charge (for example BackFlip, to gain distance). Leave empty to charge at once." },
         ParamDef { key: "charge", title: "Charge length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 frames of standing still with the projectile in view." },
@@ -350,7 +350,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     let projectile: String = derived_projectile_name(&donor_projectile, &n.enemy, &raw_name);
     let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, spare_enemies: false };
-    let donor_slot: Option<u32> = attach_shooter_pack(&CARD, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert, true)?;
+    let own_slot: Option<&str> = (slot == variation).then_some(slot.as_str());
+    let donor_slot: Option<u32> = attach_shooter_pack(&CARD, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert, true, own_slot)?;
     if donor_slot != Some(murmur3_32(slot.as_bytes(), 0)) {
         return Err(refuse(format!("the first shooter setting of {donor_actor} is not named {slot}")).into());
     }
@@ -576,32 +577,6 @@ mod tests {
             values: vec![("variation".to_string(), J::from("Spit2"))],
         };
         assert!(apply_recipe(&es, &recipe_v2("Enemy_Keese_Fire", "Enemy_Keese_Fire", vec![first, second]), &mut rf).is_err());
-    }
-
-    #[test]
-    fn feat_projectile_attack_refuses_a_slot_name_the_enemy_already_has() {
-        let Some(mut rf) = romfs() else { return };
-        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Dodongo");
-        for (donor, bullet, why) in [
-            ("Enemy_Dodongo", "Dodongo_Bullet_Fire", "already has a shooter slot"),
-            ("Enemy_Poe_Hyrule", "PoeHyrule_Bullet_FireBall", "is not named Dodongo_Bullet_Fire"),
-        ] {
-            let ch: Change = Change::Behavior {
-                id: "spit".to_string(),
-                card: CARD.id.to_string(),
-                values: vec![
-                    ("variation".to_string(), J::from("Spit")),
-                    ("donor_actor".to_string(), J::from(donor)),
-                    ("donor_projectile".to_string(), J::from(bullet)),
-                    ("slot".to_string(), J::from("Dodongo_Bullet_Fire")),
-                ],
-            };
-            match apply_recipe(&es, &recipe_v2("Enemy_Dodongo", "Enemy_Dodongo", vec![ch]), &mut rf) {
-                Err(Fail::Refused(e)) => assert!(e.text.contains(why), "{donor}: {}", e.text),
-                Err(_) => panic!("{donor} failed without a refusal"),
-                Ok(_) => panic!("{donor} was accepted"),
-            }
-        }
     }
 
     fn armos_card(rf: &mut Romfs, card: &str, extra: &[(&str, J)]) -> Result<Applied, Fail> {

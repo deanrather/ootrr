@@ -96,7 +96,7 @@ pub(super) fn verb_id(command: &str) -> Option<i32> {
         "RushAttack" => Some(116),
         "DodgeAttack" => Some(118),
         "Jump" => Some(13),
-        "StepJump" => Some(91),
+        "StepJump" => Some(31),
         "PreLaunch" => Some(179),
         "Walk" => Some(1),
         "Run" => Some(4),
@@ -869,7 +869,7 @@ pub(super) fn fight_graphs(es: &[Entry], n: &Names) -> Vec<String> {
     seq_graph_paths(es)
 }
 
-fn sticky_switch(a: &mut Ainb, seed: &str, input: usize, yes: usize, no: usize) -> Res<usize> {
+pub(super) fn sticky_switch(a: &mut Ainb, seed: &str, input: usize, yes: usize, no: usize) -> Res<usize> {
     let mut sw: Spec = hook::switch(seed, input, yes, no);
     for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
         x.2 = flag(true);
