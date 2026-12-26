@@ -7,14 +7,14 @@ use super::*;
 use crate::ainb::graft::{add_command, valid_command_name};
 use crate::difficulty::elink::{self, Link};
 
-const STATE: u16 = 500;
+pub(super) const STATE: u16 = 500;
 const MODULE_CALL: u8 = 2;
-const OVERWRITE: &str = "bb::OverwriteParam";
+pub(super) const OVERWRITE: &str = "bb::OverwriteParam";
 const RESET_SPEED: &str = "Cct.ResetForwardSpeed.module";
 const PREPARE: &str = "ExecuteShooterPrepare";
 const SHOOT: &str = "OneShotShooterShoot";
-const SLEEP_PREPARED: &str = "OneShotPrapreShooterSleep";
-const HAS_PREPARED: &str = "QueryShooterHasPreparedActor";
+pub(super) const SLEEP_PREPARED: &str = "OneShotPrapreShooterSleep";
+pub(super) const HAS_PREPARED: &str = "QueryShooterHasPreparedActor";
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "projectile_attack",
@@ -220,7 +220,7 @@ fn hop_shot(a: &mut Ainb, seed: &str, shot: &Shot, hop: &Hop) -> Res<usize> {
     a.add_node(&timed(&format!("{seed} hop"), &[hop.node, branch]))
 }
 
-fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+pub(super) fn halt(a: &mut Ainb, seed: &str) -> Res<usize> {
     let reset_file: String = format!("{RESET_SPEED}.ainb");
     if !files(a).contains(&reset_file.as_str()) {
         add_modc(a, &reset_file)?;
@@ -228,7 +228,11 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let reset_seed: String = format!("{seed} stop");
     let mut stop: Spec = Spec::node(RESET_SPEED, &reset_seed);
     stop.role = MODULE_CALL;
-    let enter: usize = a.add_node(&stop)?;
+    a.add_node(&stop)
+}
+
+fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+    let enter: usize = halt(a, seed)?;
     let mut steps: Vec<usize> = match shot.hop.as_ref() {
         Some(hop) => shot.lead.into_iter().chain([hop_shot(a, seed, shot, hop)?]).collect(),
         None => standing_shot(a, seed, shot)?,
@@ -349,7 +353,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("the enemy's effect user has no key {charge_fx:?}")).into());
     }
     let projectile: String = derived_projectile_name(&donor_projectile, &n.enemy, &raw_name);
-    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, spare_enemies: false };
+    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, ..Conversion::default() };
     let own_slot: Option<&str> = (slot == variation).then_some(slot.as_str());
     let donor_slot: Option<u32> = attach_shooter_pack(&CARD, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert, true, own_slot)?;
     if donor_slot != Some(murmur3_32(slot.as_bytes(), 0)) {
