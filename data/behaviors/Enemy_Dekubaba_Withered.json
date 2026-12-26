@@ -1,0 +1,50 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Dekubaba_Withered",
+  "base": "Enemy_Dekubaba_Withered",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "withered_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 45,
+        "at": 5,
+        "hold": 26,
+        "hold_long": 42,
+        "mode": "sway"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "withered_double",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 45,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 30,
+        "gap_as": "Stun_Start",
+        "recovery": 60,
+        "rush_from": 24,
+        "rush_rate": 1.6,
+        "cut": 56,
+        "recover_as": "Stun_Start"
+      }
+    }
+  ]
+}
