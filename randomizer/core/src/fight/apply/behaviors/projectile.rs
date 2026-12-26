@@ -52,6 +52,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "fire_at", title: "Hop fire frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "1 to 180 frames into Hop action before the shot. Nothing is shot if the action ends first. Leave 0 without Hop action. With Fire on AS command, the frames before it is looked for, or 0 for 10." },
         ParamDef { key: "fire_on_as", title: "Fire on AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand of Hop action that starts the shot when it plays (for example BasicAttack_End, the landing), instead of a fixed frame. Nothing is shot if it never plays." },
         ParamDef { key: "prepare_on_fire", title: "Prepare at fire frame", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Wait until Hop fire frame before preparing the projectile so ground-slam shockwaves do not appear mid-air." },
+        ParamDef { key: "aim_from_actor", title: "Aim from actor position", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Aim using actor world position to target feet instead of QueryModelGetBoneMatrix34f, for actors whose bone matrix query returns zero." },
         ParamDef { key: "element", title: "Projectile element", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: CONVERSION_ELEMENTS, note: "Leave empty to keep the donor's element. Ice also puts out a burning donor projectile." },
         ParamDef { key: "damage", title: "Projectile damage", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to keep the donor's damage, or 1 to 80. 4 is one heart." },
         ParamDef { key: "elink_user", title: "Projectile effect user", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to keep the donor's look, or name an effect user of the game (for example Twinrova_Bullet_IceBullet). Sound and flight stay the donor's." },
@@ -73,6 +74,7 @@ struct Shot<'a> {
     recovery: i32,
     recover_as: &'a str,
     split_recover: bool,
+    aim_from_actor: bool,
     hop: Option<Hop<'a>>,
 }
 
@@ -107,17 +109,22 @@ fn prepare(a: &mut Ainb, seed: &str, shot: &Shot, instant: bool) -> Res<usize> {
 }
 
 fn velocity(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
-    let bone: Vec<u8> = key(a, shot.bone);
-    let matrix: usize = bone_matrix(a, &format!("{seed} bone"), bone)?;
-    let muzzle: usize = a.add_node(
-        &Spec::query("QueryMathMtx34fToVec3fMat33f", &format!("{seed} muzzle"))
-            .linked_ptr("Matrix34f", MAT34, matrix)
-            .spare(VEC3, "Translation")
-            .spare_ptr("Rotation", MAT33),
-    )?;
-    backup::feed(a, matrix, muzzle, "Mat34F")?;
     let target: usize = live_target(a, &format!("{seed} target"))?;
-    let dir: usize = toward(a, &format!("{seed} direction"), false, (muzzle, "Translation"), (target, "LastUpdatedAttackPos"))?;
+    let dir: usize = if shot.aim_from_actor {
+        let me: usize = a.add_node(&Spec::query("QueryActorGetPosition", &format!("{seed} actor pos")).spare(VEC3, "Position"))?;
+        toward(a, &format!("{seed} direction"), false, (me, "Position"), (target, "LastUpdatedPos"))?
+    } else {
+        let bone: Vec<u8> = key(a, shot.bone);
+        let matrix: usize = bone_matrix(a, &format!("{seed} bone"), bone)?;
+        let muzzle: usize = a.add_node(
+            &Spec::query("QueryMathMtx34fToVec3fMat33f", &format!("{seed} muzzle"))
+                .linked_ptr("Matrix34f", MAT34, matrix)
+                .spare(VEC3, "Translation")
+                .spare_ptr("Rotation", MAT33),
+        )?;
+        backup::feed(a, matrix, muzzle, "Mat34F")?;
+        toward(a, &format!("{seed} direction"), false, (muzzle, "Translation"), (target, "LastUpdatedAttackPos"))?
+    };
     let vel: usize = a.add_node(
         &Spec::query("QueryMathMulF32AndVector3f", &format!("{seed} velocity"))
             .constant(2, "F32", f32_le(shot.speed))
@@ -341,6 +348,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let hop_tune: Vec<String> = param_str_list(&CARD, values, "hop_tune", at)?;
     let fire_at: i32 = param_s32(&CARD, values, "fire_at", at)?;
     let prepare_on_fire: bool = param_bool(&CARD, values, "prepare_on_fire", at)?;
+    let aim_from_actor: bool = param_bool(&CARD, values, "aim_from_actor", at)?;
     let fire_on_as: String = param_str(&CARD, values, "fire_on_as", at)?;
     let cue: String = param_str(&CARD, values, "lead_partial_as", at)?;
     let cue_slot: String = param_str(&CARD, values, "lead_partial", at)?;
@@ -447,7 +455,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         }
         None => None,
     };
-    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), hop };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, hop };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     let cool_info: Option<(i32, String)> = if !recover_verb.is_empty() {
