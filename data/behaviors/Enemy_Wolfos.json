@@ -11,14 +11,14 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 28,
+        "chance": 24,
         "at": 10,
         "hold": 30,
         "hold_long": 52,
         "mode": "sway",
         "react_as": "GuardShock",
         "react_frames": 40,
-        "react_on": "hit",
+        "react_on": "swing_or_hit",
         "cut": 215
       }
     },
@@ -29,7 +29,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Backflip",
-        "chance": 36,
+        "chance": 28,
         "steps": ["BasicAttack", "StepJump"],
         "cut": 62,
         "gap": 0,
@@ -44,13 +44,40 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Flurry",
-        "chance": 44,
+        "chance": 32,
         "steps": ["BasicAttack", "BasicAttack"],
         "cut": 125,
         "cut_last": 165,
         "gap": 0,
         "recovery": 36,
         "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "howl_pounce",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "HowlPounce",
+        "chance": 38,
+        "steps": ["BasicAttack"],
+        "lead_as": "Intimidation",
+        "lead_frames": 55,
+        "cut_last": 185,
+        "gap": 0,
+        "recovery": 32,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "arrow_dodge",
+      "card": "arrow_dodge",
+      "values": {
+        "command": "StepJump",
+        "chance": 50,
+        "cooldown": 180
       }
     }
   ]
