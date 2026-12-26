@@ -292,4 +292,33 @@ mod tests {
         let sw_apy: crate::byml::Byml = crate::byml::Byml::parse(&sw_ap.data).unwrap();
         assert_eq!(sw_apy.root.get("BaseAttackPower"), Some(&crate::byml::Node::I32(4)));
     }
+
+    #[test]
+    fn bug_crush_slow_mo_ends_before_shockwave_latch_frame() {
+        let r: Recipe = in_place();
+        let enhanced: Recipe = Layers::enhanced(true).resolve(&r).unwrap();
+        let mut checked: usize = 0;
+        let num = |vals: &[(String, crate::json::Json)], key: &str| -> Option<f32> {
+            vals.iter().find(|(k, _)| k == key).and_then(|(_, v)| match v {
+                crate::json::Json::Int(n) => Some(*n as f32),
+                crate::json::Json::Num(n) => Some(*n as f32),
+                _ => None,
+            })
+        };
+        for step in &enhanced.changes {
+            if let crate::fight::recipe::Change::Behavior { card, values, .. } = step {
+                let is_slow: bool = values.iter().any(|(k, v)| k == "mode" && v.as_str() == Some("slow"));
+                if card == "feint" && is_slow {
+                    let at: f32 = num(values, "at").unwrap();
+                    let hold: f32 = num(values, "hold").unwrap();
+                    let rate: f32 = num(values, "slow_rate").unwrap_or(0.2);
+                    let core: f32 = (hold - 10.0).max(1.0);
+                    let end_frame: f32 = at + 6.0 * 0.6 + core * rate + 4.0 * 0.6;
+                    assert!(end_frame < 16.0, "slow feint ends at frame {end_frame:.2} >= 16.0");
+                    checked += 1;
+                }
+            }
+        }
+        assert_eq!(checked, 1);
+    }
 }
