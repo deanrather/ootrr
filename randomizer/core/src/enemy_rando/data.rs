@@ -1534,8 +1534,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (369, 1091, 322));
-        assert_eq!(ranked, 158);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (370, 1091, 322));
+        assert_eq!(ranked, 159);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));

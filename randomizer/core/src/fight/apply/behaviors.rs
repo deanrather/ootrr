@@ -837,6 +837,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0,
     },
     weapon_vfx::CARD,
+    BehaviorCardDef {
+        id: "skullwalltula_floor_mode",
+        name: "Skullwalltula Floor Mode",
+        summary: "Switches a Skullwalltula to ground physics, remaps crawl animations to Move/Turn_L, and replaces the wall schedule with active floor chasing and dash-lunge attacks.",
+        params: combat::SKULLWALLTULA_FLOOR_MODE_PARAMS,
+        heap_extra: 0,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -1123,6 +1130,7 @@ pub(super) fn apply(
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
         "donut_orbit" => miniboss::apply_donut_orbit(def, base_pack, n, st, at, values),
         "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
+        "skullwalltula_floor_mode" => combat::apply_skullwalltula_floor_mode(def, base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -3705,7 +3713,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 79);
+        assert_eq!(all.len(), 80);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 13);

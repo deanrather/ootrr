@@ -207,12 +207,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_embedded_table_parses_with_all_79_kinds() {
+    fn the_embedded_table_parses_with_all_80_kinds() {
         let t: &SizeTable = table().unwrap();
         assert_eq!(t.version, 1);
-        assert_eq!(t.kinds.len(), 79);
+        assert_eq!(t.kinds.len(), 80);
         let specs: usize = t.kinds.values().map(|k| k.len()).sum();
-        assert_eq!(specs, 78 * 4 + 2);
+        assert_eq!(specs, 79 * 4 + 2);
         assert_eq!(t.tiers("Enemy_Tailpasaran"), vec![Tier::M, Tier::L, Tier::Xl]);
         assert_eq!(t.tiers("Enemy_Stalfos"), Tier::ALL.to_vec());
         assert_eq!(t.tiers("Enemy_Nobody"), vec![Tier::M]);
