@@ -2222,7 +2222,7 @@ mod tests {
             (include_str!("../../../../data/behaviors/Enemy_C_MoblinSpear.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_Leever.json"), 4),
             (include_str!("../../../../data/behaviors/Enemy_C_LeeverGiant.json"), 4),
-            (include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json"), 4),
+            (include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json"), 6),
             (include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json"), 1),
         ];
         let c: Cards = Cards::load().unwrap();
