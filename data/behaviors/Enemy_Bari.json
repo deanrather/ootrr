@@ -19,7 +19,8 @@
       "values": {
         "command": "BasicAttack",
         "frames": 150,
-        "random_frames": 30
+        "random_frames": 30,
+        "loop_in_land_battle": true
       }
     },
     {
