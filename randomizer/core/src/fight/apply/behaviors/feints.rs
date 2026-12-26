@@ -93,6 +93,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
 pub(super) fn verb_id(command: &str) -> Option<i32> {
     match command {
         "BasicAttack" => Some(112),
+        "JumpAttack" => Some(114),
         "RushAttack" => Some(116),
         "DodgeAttack" => Some(118),
         "Jump" => Some(13),
