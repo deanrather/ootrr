@@ -11,8 +11,8 @@ pub const BASE: &str = "Enemy_Skullwalltula";
 pub const CLASS: &str = "Enemy_C_Skullfloortulla";
 pub const KIND: &str = CLASS;
 pub const SLOPE_DONOR: &str = "Enemy_Tektite_Red";
-pub const SHOT_DONOR: &str = "Enemy_Octorok";
-pub const SHOT_PROJ: &str = "Octorok_Bullet";
+pub const SHOT_DONOR: &str = "Enemy_SkullKid";
+pub const SHOT_PROJ: &str = "SkullKid_Bullet";
 
 const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_Skullfloortulla.json");
 
