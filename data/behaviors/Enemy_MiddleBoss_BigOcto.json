@@ -16,5 +16,110 @@
         "remap_stun_reaction": true
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Walk",
+        "variation": "Spit",
+        "chance": 0,
+        "in_action_root": true,
+        "donor_actor": "Enemy_Octorok",
+        "donor_projectile": "Octorok_Bullet",
+        "slot": "Octorok_Bullet",
+        "bone": "Lip",
+        "charge": 48,
+        "charge_as": "Stop",
+        "charge_fx": "PreSign",
+        "face_frames": 36,
+        "speed": 14.0,
+        "damage": 4,
+        "recovery": 75,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "sweep",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "SpinAttack",
+        "steps": [
+          "SpinAttack"
+        ],
+        "variation": "Sweep",
+        "chance": 0,
+        "in_action_root": true,
+        "lead_as": "Stop",
+        "lead_frames": 36,
+        "gap": 0,
+        "recovery": 60,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "juke",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "TurnAround",
+        "steps": [
+          "TurnAround"
+        ],
+        "variation": "Juke",
+        "chance": 0,
+        "in_action_root": true,
+        "lead_as": "Stop",
+        "lead_frames": 30,
+        "gap": 0,
+        "recovery": 12,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "breach",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "SpinAttack",
+        "steps": [
+          "SpinAttack",
+          "Walk:Spit"
+        ],
+        "variation": "Breach",
+        "chance": 60,
+        "in_action_root": true,
+        "gap": 0,
+        "recovery": 12,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "walk_moves",
+      "card": "timed_action",
+      "values": {
+        "move": "Walk",
+        "min_frames": 150,
+        "random_frames": 120,
+        "realign_frames": 24,
+        "actions": [
+          "Walk:Spit|4.5|16|75",
+          "SpinAttack:Sweep|0|4.5|40",
+          "TurnAround:Juke|0|4.5|60",
+          "TurnAround:Juke|4.5|16|25"
+        ]
+      }
+    },
+    {
+      "op": "data",
+      "mode": "add",
+      "file": "BigOctoParam",
+      "path": "ShabomSummonArray/0/SummonTime",
+      "to": 240.0
+    }
   ]
 }

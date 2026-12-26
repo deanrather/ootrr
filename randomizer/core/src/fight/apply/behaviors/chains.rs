@@ -238,14 +238,18 @@ pub(super) fn lead_cue(a: &mut Ainb, seed: &str, command: &str, partial: &str, f
     a.add_node(&super::feints::timed(seed, &[body, play]))
 }
 
-pub(super) fn bool_gate(a: &mut Ainb, seed: &str, key: &str, want: bool, yes: usize, no: usize) -> Res<usize> {
+pub(super) fn get_bool(a: &mut Ainb, seed: &str, key: &str) -> Res<usize> {
     let bb_key: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
-    let q: usize = a.add_node(
-        &Spec::query(BB_GET_BOOL, &format!("{seed} bb {key}"))
+    a.add_node(
+        &Spec::query(BB_GET_BOOL, seed)
             .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
             .prop(3, "BlackboardKey", bb_key)
             .out(1, "Bool"),
-    )?;
+    )
+}
+
+pub(super) fn bool_gate(a: &mut Ainb, seed: &str, key: &str, want: bool, yes: usize, no: usize) -> Res<usize> {
+    let q: usize = get_bool(a, &format!("{seed} bb {key}"), key)?;
     let (t_branch, f_branch): (usize, usize) = if want { (yes, no) } else { (no, yes) };
     let gate_seed: String = format!("{seed} bb gate");
     let mut sw: Spec = hook::switch(&gate_seed, q, t_branch, f_branch);

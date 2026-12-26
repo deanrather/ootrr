@@ -31,36 +31,36 @@ const PTR_OUTSZ: usize = 8;
 
 const BRAIN_KEY: &str = "BrainAinPath";
 
-const BOOL_ARR: &str = "BlackboardParamBoolArray";
-const BB_KEY: &str = "BBKey";
+pub(super) const BOOL_ARR: &str = "BlackboardParamBoolArray";
+pub(super) const BB_KEY: &str = "BBKey";
 const INIT_VAL: &str = "InitVal";
 const BB_PROP: &str = "BlackboardKey";
 
 const SET_F32: &str = "ExecuteBlackboardSetF32";
 const MUL_VEC: &str = "QueryMathMulF32AndVector3f";
-const ADD_VEC: &str = "QueryMathAddVector3f";
+pub(super) const ADD_VEC: &str = "QueryMathAddVector3f";
 const SET_HOME: &str = "OneShotSetActorHomePosAndRot";
 const MATRIX_CLASS: &str = "const sead::Matrix33f";
 
 const WALL_HIT: &str = "QueryPhysicsCctCheckWallHit";
 const RAND_F32: &str = "QueryMathRandomF32";
 const COUNTER: &str = "ExecuteGenericCounter";
-const RESULT_NONE: &str = "ExecuteGenericSetResultNone";
-const INVOKE_ACTION: &str = "ExecuteBSAInvokeActionVerbWithArgs";
-const SET_ACTION: &str = "ExecuteBSASetActionVerb";
+pub(super) const RESULT_NONE: &str = "ExecuteGenericSetResultNone";
+pub(super) const INVOKE_ACTION: &str = "ExecuteBSAInvokeActionVerbWithArgs";
+pub(super) const SET_ACTION: &str = "ExecuteBSASetActionVerb";
 const SET_BOOL: &str = "ExecuteBlackboardSetBool";
-const MOVE_RADIUS_KEY: &str = "Enemy_MiddleBoss_BigOcto_MoveRadius";
+pub(super) const MOVE_RADIUS_KEY: &str = "Enemy_MiddleBoss_BigOcto_MoveRadius";
 const IS_TURN_KEY: &str = "IsTurn";
-const BOOL_SELECTOR: u16 = 7;
+pub(super) const BOOL_SELECTOR: u16 = 7;
 
 const F32_ARR: &str = "BlackboardParamF32Array";
-const RUN: &str = "run";
+pub(super) const RUN: &str = "run";
 const F32_KIND: usize = 2;
 const VEC3_KIND: usize = 4;
-const CALC_CIRCLE: &str = "QueryBigOctoCalcCircle";
-const SET_FORWARD: &str = "ExecutePhysicsSetForwardDir";
+pub(super) const CALC_CIRCLE: &str = "QueryBigOctoCalcCircle";
+pub(super) const SET_FORWARD: &str = "ExecutePhysicsSetForwardDir";
 const NORMALIZE: &str = "QueryMathNormalizeVector";
-const SUB_VEC: &str = "QueryMathSubVector3f";
+pub(super) const SUB_VEC: &str = "QueryMathSubVector3f";
 const VEC_DIST: &str = "QueryMathCalcVectorDistance";
 const SUB_F32: &str = "QueryMathSubF32";
 const CLAMP_F32: &str = "QueryMathClampF32";
@@ -68,7 +68,7 @@ const CHASE_F32: &str = "QueryMathChaseF32ToF32";
 const GET_F32: &str = "QueryBlackboardGetF32";
 const FORCE_RESULT: &str = "SelectorGenericForceResult";
 const FRONT_DOT: &str = "QueryActorGetDotForwardAndDirToTarget";
-const LESS_EQUAL: &str = "SelectorMathLessOrEqualF32";
+pub(super) const LESS_EQUAL: &str = "SelectorMathLessOrEqualF32";
 const DIST_OUT: i16 = 0;
 const DOT_OUT: i16 = 1;
 
@@ -536,7 +536,7 @@ fn source(a: &Ainb, i: usize, k: usize, name: &str) -> Option<usize> {
     a.find_in(i, k, name).and_then(|g| a.input(k, g)).and_then(|x| usize::try_from(x.src).ok())
 }
 
-fn get_f32(a: &mut Ainb, seed: &str, key: &str) -> Res<usize> {
+pub(super) fn get_f32(a: &mut Ainb, seed: &str, key: &str) -> Res<usize> {
     let k: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
     a.add_node(&Spec::query(GET_F32, seed).prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec()).prop(3, BB_PROP, k).out(F32_KIND, "F32"))
 }
@@ -554,10 +554,14 @@ fn set_f32(a: &mut Ainb, seed: &str, key: &str, src: usize, at: i16) -> Res<usiz
 }
 
 fn set_turn(a: &mut Ainb, seed: &str, v: bool) -> Res<usize> {
-    let k: Vec<u8> = a.pool.add(IS_TURN_KEY).to_le_bytes().to_vec();
+    set_bool(a, seed, 0, IS_TURN_KEY, v)
+}
+
+pub(super) fn set_bool(a: &mut Ainb, seed: &str, board: i32, key: &str, v: bool) -> Res<usize> {
+    let k: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
     a.add_node(
         &Spec::node(SET_BOOL, seed)
-            .prop(0, "BlackboardType", 0i32.to_le_bytes().to_vec())
+            .prop(0, "BlackboardType", board.to_le_bytes().to_vec())
             .prop(1, "ExecuteOnce", flag(false))
             .prop(1, "IsIgnoreNotExistsError", flag(false))
             .prop(3, BB_PROP, k)
@@ -569,7 +573,7 @@ fn random_f32(a: &mut Ainb, seed: &str, min: f32, max: f32) -> Res<usize> {
     a.add_node(&Spec::query(RAND_F32, seed).constant(F32_KIND, "Max", bytes(max)).constant(F32_KIND, "Min", bytes(min)).out(F32_KIND, "Output"))
 }
 
-fn counter(a: &mut Ainb, seed: &str, frames: f32, random: f32) -> Res<usize> {
+pub(super) fn counter(a: &mut Ainb, seed: &str, frames: f32, random: f32) -> Res<usize> {
     a.add_node(
         &Spec::node(COUNTER, seed)
             .prop(0, "ResultBeforeFinish", 0i32.to_le_bytes().to_vec())
@@ -582,19 +586,19 @@ fn counter(a: &mut Ainb, seed: &str, frames: f32, random: f32) -> Res<usize> {
     )
 }
 
-fn sequence(a: &mut Ainb, seed: &str, looped: bool, next_in_frame: bool, kids: [usize; 2]) -> Res<usize> {
-    a.add_node(
-        &Spec::composite(SEQUENTIAL, seed)
-            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
-            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(1, "IsDelayJudge", flag(false))
-            .prop(1, "IsLoop", flag(looped))
-            .prop(1, "IsUpdateNextInFrame", flag(next_in_frame))
-            .kid(kids[0], "")
-            .kid(kids[1], ""),
-    )
+pub(super) fn sequence(a: &mut Ainb, seed: &str, looped: bool, next_in_frame: bool, kids: &[usize]) -> Res<usize> {
+    let mut spec: Spec = Spec::composite(SEQUENTIAL, seed)
+        .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
+        .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
+        .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
+        .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+        .prop(1, "IsDelayJudge", flag(false))
+        .prop(1, "IsLoop", flag(looped))
+        .prop(1, "IsUpdateNextInFrame", flag(next_in_frame));
+    for &kid in kids {
+        spec = spec.kid(kid, "");
+    }
+    a.add_node(&spec)
 }
 
 fn watch_front(a: &mut Ainb, run_node: usize, angle: f32, dist: f32, cooldown: f32) -> Res<usize> {
@@ -631,7 +635,7 @@ fn watch_front(a: &mut Ainb, run_node: usize, angle: f32, dist: f32, cooldown: f
             .kid(noop, "if_false"),
     )?;
     let wait: usize = counter(a, "ootrr big octo front cooldown", cooldown, 0.0)?;
-    sequence(a, "ootrr big octo watch front", false, true, [wait, cone])
+    sequence(a, "ootrr big octo watch front", false, true, &[wait, cone])
 }
 
 fn steer_outward(a: &mut Ainb, radius: usize, max_steer: f32) -> Res<()> {
@@ -744,7 +748,7 @@ pub(super) fn apply_donut_orbit(
     let pick: usize = random_f32(a, "ootrr donut pick", min, max)?;
     let retarget: usize = set_f32(a, "ootrr donut retarget", &key, pick, 0)?;
     let wait: usize = counter(a, "ootrr donut wait", frames, random)?;
-    let cycle: usize = sequence(a, "ootrr donut cycle", true, false, [wait, retarget])?;
+    let cycle: usize = sequence(a, "ootrr donut cycle", true, false, &[wait, retarget])?;
     let timer: usize = a.add_node(
         &Spec::node(FORCE_RESULT, "ootrr donut timer")
             .prop(0, "ForcedResult", 2i32.to_le_bytes().to_vec())
@@ -829,7 +833,7 @@ pub(super) fn apply_wall_orbit_reversal(
     let rad_key: &str = if target_key.is_empty() { MOVE_RADIUS_KEY } else { target_key.as_str() };
     let set_rad: usize = set_f32(a, "ootrr big octo set radius", rad_key, rand_q, 0)?;
     let set_turn_true: usize = set_turn(a, "ootrr big octo set turn true", true)?;
-    let on_wall: usize = sequence(a, "ootrr big octo on wall", false, true, [set_rad, set_turn_true])?;
+    let on_wall: usize = sequence(a, "ootrr big octo on wall", false, true, &[set_rad, set_turn_true])?;
     let noop: usize = a.add_node(&Spec::node(RESULT_NONE, "ootrr big octo wall wait"))?;
     let mut wall_sel_spec: Spec = Spec::composite(BOOL_SELECTOR, "ootrr big octo wall sel")
         .prop(0, "CalculateTiming", 0i32.to_le_bytes().to_vec())
@@ -842,7 +846,7 @@ pub(super) fn apply_wall_orbit_reversal(
     wall_sel_spec.link_extra = 8;
     let wall_sel: usize = a.add_node(&wall_sel_spec)?;
     let cooldown: usize = counter(a, "ootrr big octo wall cooldown", cooldown_f, 0.0)?;
-    let watch_wall: usize = sequence(a, "ootrr big octo watch wall", false, true, [cooldown, wall_sel])?;
+    let watch_wall: usize = sequence(a, "ootrr big octo watch wall", false, true, &[cooldown, wall_sel])?;
     let mut run_spec: Spec = Spec::composite(SIMULTANEOUS, "ootrr big octo run watch")
         .prop(0, "EndPolicy", 1i32.to_le_bytes().to_vec())
         .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
@@ -853,7 +857,7 @@ pub(super) fn apply_wall_orbit_reversal(
     }
     let run_and_watch: usize = a.add_node(&run_spec)?;
     let set_turn_false: usize = set_turn(a, "ootrr big octo set turn false", false)?;
-    let turn_and_clear: usize = sequence(a, "ootrr big octo turn clear", false, true, [turn_node, set_turn_false])?;
+    let turn_and_clear: usize = sequence(a, "ootrr big octo turn clear", false, true, &[turn_node, set_turn_false])?;
 
     let [cnt, base]: [u8; 2] = a.params[turn_sel].pl[2];
     let mut hit_t: usize = 0;
