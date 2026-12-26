@@ -4030,7 +4030,76 @@
    }
   }
  },
-  {"id":"b83daeae9af4dd93","hash":"b83daeae9af4dd93","source":"vanilla","setting":null,"shuffle":true,"map":"InsideGanonCastle","room":10,"age":"both","kind":"Enemy_Bubble_Red","scale":null,"scope":"enemy","pos":[-25.742,99.543,-79.162],"rot_y":15.413,"spot":{"offers":[{"anchor":"air","clear_radius":6.779,"headroom":100.0}],"floor_drop":0.618,"water_depth":null,"nearest_open":null,"has_voids":true,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"origin":"vanilla","soul_exempt":false,"region":"Ganons Castle Fire Trial","item_spot":null,"spot_geometry_status":"auto_captured"},
+  {
+  "id": "b83daeae9af4dd93",
+  "hash": "b83daeae9af4dd93",
+  "source": "vanilla",
+  "setting": null,
+  "shuffle": true,
+  "map": "InsideGanonCastle",
+  "room": 10,
+  "age": "both",
+  "kind": "Enemy_Bubble_Red",
+  "scale": null,
+  "scope": "enemy",
+  "pos": [
+   -25.742,
+   99.543,
+   -79.162
+  ],
+  "rot_y": 15.413,
+  "spot": {
+   "offers": [
+    {
+     "anchor": "air",
+     "clear_radius": 6.779,
+     "headroom": 100.0
+    }
+   ],
+   "floor_drop": 0.618,
+   "water_depth": null,
+   "nearest_open": null,
+   "has_voids": true,
+   "offers_from": "point",
+   "water_near": false
+  },
+  "drop": {
+   "location": null
+  },
+  "can_be_swapped": true,
+  "origin": "vanilla",
+  "soul_exempt": false,
+  "region": "Ganons Castle Fire Trial",
+  "item_spot": null,
+  "spot_geometry_status": "auto_captured",
+  "alt_spot": {
+   "pos": [
+    -24.531,
+    102.901,
+    -90.575
+   ],
+   "spot": {
+    "offers": [
+     {
+      "anchor": "floor",
+      "clear_radius": 0.8,
+      "headroom": 26.495
+     },
+     {
+      "anchor": "air",
+      "clear_radius": 0.8,
+      "headroom": 26.495
+     }
+    ],
+    "floor_drop": 0.003,
+    "water_depth": null,
+    "nearest_open": null,
+    "has_voids": false,
+    "offers_from": "point",
+    "water_near": false
+   }
+  }
+ },
   {
   "id": "bb92cba0597a49ea",
   "hash": "bb92cba0597a49ea",
