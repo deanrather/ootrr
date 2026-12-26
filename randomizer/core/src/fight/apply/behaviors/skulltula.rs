@@ -1,7 +1,7 @@
-use super::feints::{build_draw, build_play, run_of, IDLE};
+use super::feints::{build_draw, build_play, counter, dispatch_in_root, run_of, timed, IDLE};
 use super::*;
 use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::graft::{set_command, SIMULTANEOUS};
+use crate::ainb::graft::{add_command, set_command, valid_command_name, SIMULTANEOUS};
 use crate::difficulty::backup::{feed, flag_query, state_row, TIMER};
 use crate::difficulty::hook::{self, flag};
 
@@ -64,6 +64,22 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     heap_extra: 0x18000,
 };
 
+pub(super) const WEB_SLAM_CARD: BehaviorCardDef = BehaviorCardDef {
+    id: "skulltula_web_slam",
+    name: "Skulltula Web Slam",
+    summary: "Proactive vertical web ambush: reel up the web thread as a clear tell, pause briefly overhead, then slam straight down spinning onto Link.",
+    params: &[
+        ParamDef { key: "trigger", title: "Trigger action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BasicAttack"), tried: Tried::No, choices: &[], note: "Action command whose pool the web slam joins." },
+        ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("WebSlam"), tried: Tried::No, choices: &[], note: "Variation suffix of the new command (<verb>:<variation>)." },
+        ParamDef { key: "chance", title: "Web slam chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(35), tried: Tried::No, choices: &[], note: "0 to 100 chance to reel up and web-slam instead of the trigger action." },
+        ParamDef { key: "up_speed", title: "Climb speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::No, choices: &[], note: "Upward vertical speed in m/s during the climb tell." },
+        ParamDef { key: "hover_frames", title: "Overhead pause frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(24), tried: Tried::No, choices: &[], note: "Frames to pause at the top of the web before slamming down." },
+        ParamDef { key: "drop_speed", title: "Slam drop speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(20.0), tried: Tried::No, choices: &[], note: "Downward vertical speed in m/s during the spinning slam." },
+        ParamDef { key: "spin_frames", title: "Ground spin frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "Frames to keep spinning at ground level after landing before recovery." },
+    ],
+    heap_extra: 0x18000,
+};
+
 struct Config {
     chance: i32,
     up_speed: f32,
@@ -71,6 +87,16 @@ struct Config {
     drop_radius: f32,
     drop_speed: f32,
     on_damage: bool,
+}
+
+struct WebSlamConfig<'a> {
+    trigger: &'a str,
+    variation: &'a str,
+    chance: i32,
+    up_speed: f32,
+    hover_frames: i32,
+    drop_speed: f32,
+    spin_frames: i32,
 }
 
 fn s32(v: i32) -> Vec<u8> {
@@ -436,6 +462,111 @@ fn patch_basic_attack(a: &mut Ainb, seed: &str) -> Res<()> {
     Ok(())
 }
 
+fn build_web_slam(a: &mut Ainb, seed: &str, cfg: &WebSlamConfig<'_>) -> Res<usize> {
+    let enter_body: usize = set_bb_bool(a, &format!("{seed} enter body"), BLOCKED_BODY_KEY, true)?;
+    let enter_as: usize = one_shot_as(a, &format!("{seed} enter as"), "Wait")?;
+    let enter: usize = parallel(a, &format!("{seed} enter"), ALL_CHILDREN, &[enter_body, enter_as])?;
+
+    let p1: usize = build_phase_up(a, &format!("{seed} up"), cfg.up_speed)?;
+    let hover_clk: usize = a.add_node(&counter(&format!("{seed} hover clk"), cfg.hover_frames as f32))?;
+    let hover_spd: usize = set_forward_speed_zero(a, &format!("{seed} hover spd"))?;
+    let p2: usize = a.add_node(&timed(&format!("{seed} hover"), &[hover_clk, hover_spd]))?;
+
+    let slam_as: usize = one_shot_as(a, &format!("{seed} slam as"), "BasicRoll_L")?;
+    let slam_drop: usize = build_phase_drop(a, &format!("{seed} drop"), cfg.drop_speed)?;
+    let burst_clk: usize = a.add_node(&counter(&format!("{seed} burst clk"), cfg.spin_frames as f32))?;
+    let burst_spd: usize = set_forward_speed_zero(a, &format!("{seed} burst spd"))?;
+    let slam_burst: usize = a.add_node(&timed(&format!("{seed} burst"), &[burst_clk, burst_spd]))?;
+    let slam_seq: usize = seq_immediate(a, &format!("{seed} slam seq"), &[slam_as, slam_drop, slam_burst])?;
+    let spin: usize = build_spin_update(a, &format!("{seed} spin"))?;
+    let setup_atk: usize = a.add_node(
+        &Spec::node(SETUP_ATK, &format!("{seed} setup atk"))
+            .idle(0, "AttackDirection", s32(0))
+            .constant(0, "AttackType", s32(9))
+            .idle(0, "ExtraAttributes", s32(0))
+            .idle(0, "ExtraDamage", s32(0))
+            .idle(2, "DamageRate", f32b(1.0)),
+    )?;
+    let atk_key: Vec<u8> = a.pool.add("Attack").to_le_bytes().to_vec();
+    let sweep: usize = a.add_node(
+        &Spec::node(SWEEP_OUT, &format!("{seed} sweep"))
+            .constant(3, "SweepOutKeyName", atk_key),
+    )?;
+    let p3: usize = parallel(a, &format!("{seed} slam"), FIRST_CHILD, &[slam_seq, spin, setup_atk, sweep])?;
+    let p4: usize = build_phase_finish(a, &format!("{seed} finish"))?;
+    let update: usize = seq_immediate(a, &format!("{seed} update"), &[p1, p2, p3, p4])?;
+
+    let reset_rate: usize = a.add_node(
+        &Spec::node(SET_RATE, &format!("{seed} reset rate"))
+            .idle(2, "ForwardSpeedRate", f32b(1.0))
+            .idle(2, "SideSpeedRate", f32b(0.0))
+            .idle(2, "VerticalSpeedRate", f32b(0.0)),
+    )?;
+    let leave_body: usize = set_bb_bool(a, &format!("{seed} leave body"), BLOCKED_BODY_KEY, false)?;
+    let leave: usize = parallel(a, &format!("{seed} leave"), ALL_CHILDREN, &[reset_rate, leave_body])?;
+
+    a.add_node(
+        &Spec::composite(SPLIT_TIMING, &format!("{seed} split"))
+            .prop(0, "ChildStateSyncPolicy", s32(0))
+            .kid(enter, "Enter")
+            .kid(update, "Update")
+            .kid(leave, "Leave"),
+    )
+}
+
+pub(super) fn apply_web_slam(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let refuse = |why: &str| Refusal::new(Kind::BadValue, format!("{}: {why}", n.enemy)).at_change(at_idx).at_card(WEB_SLAM_CARD.id);
+    if n.base != "Enemy_Skulltula" && n.base != "Enemy_Skulltula_Truth" {
+        return Err(refuse("skulltula_web_slam requires Enemy_Skulltula or Enemy_Skulltula_Truth").into());
+    }
+    let trigger: String = param_str(&WEB_SLAM_CARD, values, "trigger", at_idx)?;
+    let variation: String = param_str(&WEB_SLAM_CARD, values, "variation", at_idx)?;
+    let cfg: WebSlamConfig<'_> = WebSlamConfig {
+        trigger: &trigger,
+        variation: &variation,
+        chance: param_s32(&WEB_SLAM_CARD, values, "chance", at_idx)?,
+        up_speed: param_f32(&WEB_SLAM_CARD, values, "up_speed", at_idx)?,
+        hover_frames: param_s32(&WEB_SLAM_CARD, values, "hover_frames", at_idx)?,
+        drop_speed: param_f32(&WEB_SLAM_CARD, values, "drop_speed", at_idx)?,
+        spin_frames: param_s32(&WEB_SLAM_CARD, values, "spin_frames", at_idx)?,
+    };
+    if cfg.trigger.is_empty() || cfg.variation.is_empty() || cfg.variation.contains(':') {
+        return Err(refuse("trigger and variation must be non-empty and variation cannot contain ':'").into());
+    }
+    let cmd_name: String = format!("{}:{}", cfg.trigger, cfg.variation);
+    if !valid_command_name(&cmd_name) {
+        return Err(refuse("invalid web slam command name").into());
+    }
+    if !(0..=100).contains(&cfg.chance) {
+        return Err(refuse("chance must be 0 to 100").into());
+    }
+    if !(0.5..=40.0).contains(&cfg.up_speed) || !(1.0..=60.0).contains(&cfg.drop_speed) {
+        return Err(refuse("up_speed must be 0.5 to 40.0 and drop_speed must be 1.0 to 60.0").into());
+    }
+    if !(1..=180).contains(&cfg.hover_frames) || !(1..=180).contains(&cfg.spin_frames) {
+        return Err(refuse("hover_frames and spin_frames must be 1 to 180").into());
+    }
+    if cfg.chance == 0 {
+        return Ok(());
+    }
+    let seed: String = format!("{} web_slam {}", n.enemy, cfg.variation);
+    let root_new: String = st.ensure_ainb(es, n, ACTION_ROOT_PATH)?;
+    if let Some((_, a)) = st.ainbs.get_mut(ACTION_ROOT_PATH) {
+        if a.cmd_root(cfg.trigger).is_none() {
+            return Err(refuse("trigger command not found in action root").into());
+        }
+        let node: usize = build_web_slam(a, &seed, &cfg)?;
+        add_command(a, &cmd_name, node, &seed)?;
+        dispatch_in_root(a, cfg.trigger, &format!("{seed} dispatch"), &[node], cfg.chance)?;
+        let bad: Vec<String> = audit(a);
+        if !bad.is_empty() {
+            return Err(E::Msg(format!("skulltula_web_slam: action root audit failed: {}", bad.join("; "))).into());
+        }
+    }
+    st.repoint_ainb(es, n, ACTION_ROOT_PATH, &root_new, &mut BS::new())?;
+    Ok(())
+}
+
 pub(super) fn apply(es: &[Entry], n: &Names, st: &mut State, at_idx: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: &str| Refusal::new(Kind::BadValue, format!("{}: {why}", n.enemy)).at_change(at_idx).at_card(CARD.id);
     if n.base != "Enemy_Skulltula" && n.base != "Enemy_Skulltula_Truth" {
@@ -601,6 +732,11 @@ mod tests {
             let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
             let action: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
             let vanilla_action: Ainb = Ainb::parse(&find_entry(&es, ACTION_ROOT_PATH).unwrap().data).unwrap();
+            assert_eq!(ap.extra_packs.len(), 1, "{enemy} missing SilkOrb projectile pack");
+            assert!(action.cmd_root("BasicAttack:SilkOrb").is_some(), "{enemy} missing BasicAttack:SilkOrb");
+            let slam_root: usize = action.cmd_root("BasicAttack:WebSlam").unwrap();
+            assert_eq!(action.el_type(slam_root), SPLIT_TIMING, "{enemy} WebSlam");
+            assert_ne!(action.cmd_root("BasicAttack").unwrap(), vanilla_action.cmd_root("BasicAttack").unwrap(), "{enemy} BasicAttack dispatch");
             for cmd in ["InterruptGuard", "InterruptSmallHit"] {
                 let orig: usize = vanilla_action.cmd_root(cmd).unwrap();
                 let root: usize = action.cmd_root(cmd).unwrap();

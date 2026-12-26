@@ -347,6 +347,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     spin::CARD,
     anubis::CARD,
     skulltula::CARD,
+    skulltula::WEB_SLAM_CARD,
     back_walk::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
@@ -993,6 +994,7 @@ pub(super) fn apply(
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
+        "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
         "back_walk" => back_walk::apply(base_pack, rf, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
@@ -3573,7 +3575,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 73);
+        assert_eq!(all.len(), 74);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
