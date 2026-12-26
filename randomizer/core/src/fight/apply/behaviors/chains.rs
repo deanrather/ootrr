@@ -227,7 +227,7 @@ pub(super) fn unbusy<'a>(seed: &'a str, kid: usize) -> Spec<'a> {
         .kid(kid, "Execute")
 }
 
-fn read_s32_or(values: &[(String, J)], key: &str, default: i32) -> i32 {
+pub(super) fn read_s32_or(values: &[(String, J)], key: &str, default: i32) -> i32 {
     match raw_val(values, key) {
         Some(J::Int(i)) => i32::try_from(*i).unwrap_or(i32::MAX),
         Some(J::Num(f)) if f.fract() == 0.0 && f.abs() < 2e9 => *f as i32,
@@ -499,10 +499,14 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         _ => None,
     };
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
-    let root = |cmd: &str| original.cmd_root(cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)));
-    if variation.is_empty() && a.cmd_root(&trigger) != Some(root(&trigger)?) {
+    let resolve_root = |graph: &Ainb, cmd: &str| -> Result<usize, Refusal> {
+        original.cmd_root(cmd).or_else(|| graph.cmd_root(cmd)).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)))
+    };
+    let trig_root: usize = resolve_root(a, &trigger)?;
+    if variation.is_empty() && a.cmd_root(&trigger) != Some(trig_root) {
         return Err(refuse(format!("{trigger} already has a different sequence")).into());
     }
+    let step_roots: Vec<usize> = step_cmds.iter().map(|cmd| resolve_root(a, cmd)).collect::<Result<Vec<usize>, Refusal>>()?;
     let last_idx: usize = step_cmds.len().saturating_sub(1);
     let mut steps: Vec<usize> = Vec::new();
     if !lead_as.is_empty() && lead_frames > 0 {
@@ -516,7 +520,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
                 steps.push(pose(a, &format!("{label} gap {i}"), gap, &gap_as)?);
             }
         }
-        let mut step_node: usize = root(cmd)?;
+        let mut step_node: usize = step_roots[i];
         if *cmd == retreat_cmd {
             if !super::flight::can_retreat(a, step_node) {
                 return Err(refuse(format!("{cmd} cannot fly to a given position")).into());
@@ -577,7 +581,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         let cmd_entry: usize = if require_bool.is_empty() {
             entry
         } else {
-            let orig_root: usize = root(&trigger)?;
+            let orig_root: usize = trig_root;
             bool_gate(a, &label, &require_bool, require_value, entry, orig_root)?
         };
         crate::ainb::graft::set_command(a, &trigger, cmd_entry)?;
