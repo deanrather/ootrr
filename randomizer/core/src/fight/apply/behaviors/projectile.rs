@@ -55,6 +55,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "element", title: "Projectile element", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: CONVERSION_ELEMENTS, note: "Leave empty to keep the donor's element. Ice also puts out a burning donor projectile." },
         ParamDef { key: "damage", title: "Projectile damage", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to keep the donor's damage, or 1 to 80. 4 is one heart." },
         ParamDef { key: "elink_user", title: "Projectile effect user", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to keep the donor's look, or name an effect user of the game (for example Twinrova_Bullet_IceBullet). Sound and flight stay the donor's." },
+        ParamDef { key: "survive_water", title: "Survive water", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Keep the projectile flying straight when it touches water, even if the donor's own dies there (for example PoeHyrule_Bullet_FireBall)." },
     ],
     heap_extra: 0x28000,
 };
@@ -330,6 +331,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let element: String = param_str(&CARD, values, "element", at)?;
     let damage: i32 = param_s32(&CARD, values, "damage", at)?;
     let elink_user: String = param_str(&CARD, values, "elink_user", at)?;
+    let survive_water: bool = param_bool(&CARD, values, "survive_water", at)?;
     if !(12..=120).contains(&charge) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) || !(1.0..=40.0).contains(&speed) {
         return Err(refuse("Use 12 to 120 frames for charge and recovery, 0 to 100 for chance and 1 to 40 for speed".into()).into());
     }
@@ -410,7 +412,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("the enemy's effect user has no key {charge_fx:?}")).into());
     }
     let projectile: String = derived_projectile_name(&donor_projectile, &n.enemy, &raw_name);
-    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, ..Conversion::default() };
+    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, ignore_water: survive_water, survive_water, ..Conversion::default() };
     let own_slot: Option<&str> = (slot == variation).then_some(slot.as_str());
     let donor_slot: Option<u32> = attach_shooter_pack(&CARD, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert, true, own_slot)?;
     if donor_slot != Some(murmur3_32(slot.as_bytes(), 0)) {
@@ -1034,6 +1036,163 @@ mod tests {
             let errs: Vec<String> = audit(&a);
             assert!(errs.is_empty(), "{}: {:?}", e.name, errs);
         }
+    }
+
+    const OCTOROK: &str = "Enemy_Octorok";
+    const ICE: &str = "Twinrova_Bullet_IceBullet";
+    const FIREBALL: &str = "PoeHyrule_Bullet_FireBall";
+    const IN_WATER: &str = "QueryPhysicsMainRigidBodyIsInWater";
+    const REQUEST_DEATH: &str = "OneShotDeathRequestDeath";
+
+    fn octorok_frost(rf: &mut Romfs, survive: Option<bool>) -> Applied {
+        let es: Vec<Entry> = pack_of(rf, OCTOROK);
+        let mut values: Vec<(String, J)> = vec![
+            ("variation".to_string(), J::from("FrostSpit")),
+            ("slot".to_string(), J::from("FrostSpit")),
+            ("donor_projectile".to_string(), J::from(FIREBALL)),
+            ("bone".to_string(), J::from("Lip")),
+            ("charge_as".to_string(), J::from("Attack")),
+            ("element".to_string(), J::from("ice")),
+            ("elink_user".to_string(), J::from(ICE)),
+        ];
+        values.extend(survive.map(|v| ("survive_water".to_string(), J::Bool(v))));
+        let ch: Change = Change::Behavior { id: "frost".to_string(), card: CARD.id.to_string(), values };
+        apply_recipe(&es, &recipe_v2(OCTOROK, OCTOROK, vec![ch]), rf).unwrap()
+    }
+
+    fn assert_audited(entries: &[Entry]) {
+        for e in entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{}: {:?}", e.name, audit(&a));
+            assert_eq!(a.write().unwrap(), e.data, "{}", e.name);
+        }
+    }
+
+    fn projectile_brain(p: &crate::fight::apply::ExtraPack) -> (String, Ainb) {
+        let info: String = refd_opt(&p.entries, &pk::actor_file(&p.actor), "Components/AIInfoRef").unwrap();
+        let path: String = crate::fight::apply::ain_ref_opt(&p.entries, &info, "RootAIRef").unwrap();
+        let a: Ainb = Ainb::parse(&find_entry(&p.entries, &path).unwrap().data).unwrap();
+        (path, a)
+    }
+
+    fn death_switch(a: &Ainb) -> usize {
+        let &[death] = a.find_els(REQUEST_DEATH).as_slice() else { panic!("expected one death request") };
+        let &[(gate, _)] = a.parents_of(death).as_slice() else { panic!("expected one way to the death request") };
+        gate
+    }
+
+    #[test]
+    fn feat_survive_water_cuts_the_water_death_and_the_buoyancy_of_the_clone() {
+        let Some(mut rf) = romfs() else { return };
+        let ap: Applied = octorok_frost(&mut rf, Some(true));
+        assert_audited(&ap.entries);
+        let [ball]: &[crate::fight::apply::ExtraPack] = ap.extra_packs.as_slice() else { panic!("expected one projectile") };
+        assert_audited(&ball.entries);
+        for e in &ball.base {
+            assert_eq!(find_entry(&ball.entries, &e.name).unwrap().data, e.data, "{} changed", e.name);
+        }
+        let (path, a): (String, Ainb) = projectile_brain(ball);
+        assert_eq!(path, format!("AI/{}.root.ainb", ball.actor));
+        assert_eq!(crate::ainb::title(&a), Some(format!("{}.root", ball.actor).as_str()));
+        let gate: usize = death_switch(&a);
+        let input: crate::ainb::Input = a.input(BOOL, a.find_in(gate, BOOL, "Input").unwrap()).unwrap();
+        assert_eq!((input.src, input.val), (-1, vec![0; 4]));
+        assert!(a.queries_listed(gate).is_empty());
+        for w in a.find_els(IN_WATER) {
+            assert!(a.parents_of(w).is_empty(), "the water check still feeds a node");
+        }
+        let physics: String = refd_opt(&ball.entries, &pk::actor_file(&ball.actor), "Components/PhysicsRef").unwrap();
+        let set: String = refd_opt(&ball.entries, &physics, "ControllerSetPath").unwrap();
+        let set: By = By::parse(&find_entry(&ball.entries, &set).unwrap().data).unwrap();
+        let rows: &[Nd] = set.root.get("RigidBodyEntityNamePathAry").and_then(Nd::as_arr).unwrap();
+        assert!(!rows.is_empty());
+        for row in rows {
+            let file: String = row.get("FilePath").and_then(Nd::as_str).and_then(crate::fight::apply::resolve_ref).unwrap();
+            let body: By = By::parse(&find_entry(&ball.entries, &file).unwrap().data).unwrap();
+            assert_eq!(body.root.get("BuoyancySettingMethod"), Some(&Nd::U32(murmur3_32(b"Disable", 0))), "{file}");
+            assert_eq!(body.root.get("WaterFlowScale"), Some(&Nd::F32(0.0)), "{file}");
+            assert_eq!(body.root.get("WaterResistanceScale"), Some(&Nd::F32(0.0)), "{file}");
+        }
+        let link: String = refd_opt(&ball.entries, &pk::actor_file(&ball.actor), "Components/ELinkRef").unwrap();
+        let link: By = By::parse(&find_entry(&ball.entries, &link).unwrap().data).unwrap();
+        assert_eq!(link.root.get("UserName").and_then(Nd::as_str), Some(ICE));
+    }
+
+    #[test]
+    fn feat_survive_water_off_leaves_the_clone_as_it_was() {
+        let Some(mut rf) = romfs() else { return };
+        let plain: Applied = octorok_frost(&mut rf, None);
+        let off: Applied = octorok_frost(&mut rf, Some(false));
+        let on: Applied = octorok_frost(&mut rf, Some(true));
+        let same = |x: &[Entry], y: &[Entry]| x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.name == q.name && p.data == q.data);
+        assert!(same(&plain.entries, &off.entries));
+        assert!(same(&plain.entries, &on.entries), "survive_water only touches the projectile");
+        assert!(same(&plain.extra_packs[0].entries, &off.extra_packs[0].entries));
+        let ball: &crate::fight::apply::ExtraPack = &plain.extra_packs[0];
+        let (path, a): (String, Ainb) = projectile_brain(ball);
+        assert_eq!(path, format!("AI/{FIREBALL}.root.ainb"));
+        assert_eq!(a.queries_read(death_switch(&a)).len(), 1);
+        let added: Vec<&str> = ball.entries.iter().map(|e| e.name.as_str()).filter(|n| !ball.base.iter().any(|b| b.name == *n)).collect();
+        assert!(added.iter().all(|n| !n.starts_with("AI/") && !n.starts_with("Phive/") && !n.starts_with("Component/Physics/")), "{added:?}");
+    }
+
+    fn shipped_octorok() -> Recipe {
+        crate::custom_enemies::shipped_in_place().unwrap().into_iter().find(|r| r.enemy == OCTOROK).unwrap()
+    }
+
+    #[test]
+    fn feat_octorok_moveset_changes_nothing_when_enhanced_is_off() {
+        let shipped: Recipe = shipped_octorok();
+        assert_eq!(shipped.enhanced.len(), 5);
+        assert!(crate::fight::recipe::Layers::enhanced(false).resolve(&shipped).unwrap().changes.is_empty());
+    }
+
+    #[test]
+    fn feat_octorok_moveset_reaches_every_move_from_its_fight_graph() {
+        let Some(mut rf) = romfs() else { return };
+        let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&shipped_octorok()).unwrap();
+        assert_eq!(r.changes.len(), 5);
+        let es: Vec<Entry> = pack_of(&mut rf, OCTOROK);
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        assert_audited(&ap.entries);
+        for p in &ap.extra_packs {
+            assert_audited(&p.entries);
+        }
+        let own = |tail: &str| -> Ainb {
+            let e: &Entry = ap.entries.iter().find(|e| ap.own.contains(&e.name) && e.name.ends_with(tail)).unwrap();
+            Ainb::parse(&e.data).unwrap()
+        };
+        let root: Ainb = own(".action.root.ainb");
+        let fight: Ainb = own(".actionseq.root.ainb");
+        let invokes: Vec<usize> = fight.find_els("ExecuteBSAInvokeActionVerbWithArgs");
+        for variation in ["", "StormSurge", "FrostSpit", "DoubleSpit", "PumpFake", "DivePop"] {
+            let command: String = if variation.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{variation}") };
+            assert!(root.cmd_root(&command).is_some(), "{command}");
+            let hits: Vec<usize> = invokes
+                .iter()
+                .copied()
+                .filter(|&i| fight.in_s32(i, "ActionVerb") == Some(112) && fight.in_str(i, "ActionVerbVariation") == Some(variation))
+                .collect();
+            assert_eq!(hits.len(), 1, "{command}");
+            assert!(!fight.parents_of(hits[0]).is_empty(), "{command} is unreachable");
+            assert_eq!(fight.queries_listed(hits[0]), fight.queries_read(hits[0]), "{command}");
+        }
+        let commands: Vec<&str> = r
+            .changes
+            .iter()
+            .filter_map(|c| match c {
+                Change::Behavior { values, .. } => Some(values),
+                _ => None,
+            })
+            .flatten()
+            .flat_map(|(k, v)| match (k.as_str(), v) {
+                ("tell_step", J::Str(s)) => vec![s.as_str()],
+                ("steps", J::Arr(xs)) => xs.iter().filter_map(J::as_str).collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        assert_eq!(commands, ["BasicAttack"; 4], "GetUp and Sleep travel to the height of the attack target when an attack plays them");
     }
 
     #[test]
