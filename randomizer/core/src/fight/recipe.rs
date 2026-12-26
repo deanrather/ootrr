@@ -945,6 +945,26 @@ mod tests {
     }
 
     #[test]
+    fn bug_an_inherited_edit_the_clone_already_makes_is_taken_once_and_a_different_one_is_refused() {
+        let with = |frames: u32| -> (Recipe, Recipe) {
+            let edit = |f: u32| -> String { format!(r#"{{"op": "add", "in": "action:BasicAttack", "id": "a1", "card": "wait_frames", "values": {{"frames": {f}}}}}"#) };
+            let hook: &str = r#"{"op": "link", "in": "action:BasicAttack", "from": "start", "to": "a1"}"#;
+            let base: String = format!(
+                r#"{{"format": 2, "enemy": "Enemy_Moblin_Club", "base": "Enemy_Moblin_Club", "changes": [], "enhanced": [{}, {hook}, {{"op": "data", "file": "AttackParam", "path": "BaseAttackPower", "to": 12}}]}}"#,
+                edit(frames)
+            );
+            (parse(&base).unwrap(), parse(&wrap_v2("Enemy_C_MoblinClub", "Enemy_Moblin_Club", &format!("{}, {hook}", edit(5)))).unwrap())
+        };
+        let (base, clone): (Recipe, Recipe) = with(5);
+        let r: Recipe = clone.resolve_layers(Some(&base), true, false, &[]).unwrap();
+        assert_eq!(r.changes.len(), 3);
+        assert_eq!(r.changes[..2], clone.changes[..]);
+        assert!(matches!(&r.changes[2], Change::Data { file, .. } if file == "AttackParam"));
+        let (other, clone): (Recipe, Recipe) = with(6);
+        assert_eq!(clone.resolve_layers(Some(&other), true, false, &[]).unwrap_err().kind, Kind::IdTwice);
+    }
+
+    #[test]
     fn feat_inherit_base_layers_false_skips_base_and_round_trips() {
         let base_text: &str = concat!(
             r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [],"#,
