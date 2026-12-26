@@ -1429,6 +1429,28 @@ pub fn sync_effect_user(info: &mut By, ep: &ExtraPack) -> Res<bool> {
     Ok(true)
 }
 
+pub fn sync_effect_user(info: &mut By, ep: &ExtraPack) -> Res<bool> {
+    let actor: By = match ep.entries.iter().find(|e| e.name == pk::actor_file(&ep.actor)) {
+        Some(e) => By::parse(&e.data)?,
+        None => return Ok(false),
+    };
+    let Some(path) = actor.root.get("Components").and_then(|c| c.get("ELinkRef")).and_then(Nd::as_str).and_then(resolve_ref) else {
+        return Ok(false);
+    };
+    let link: By = By::parse(&find(&ep.entries, &path).map_err(|e| E::Msg(e.to_string()))?.data)?;
+    let user: &str = link.root.get("UserName").and_then(Nd::as_str).ok_or(E::Format("A cloned projectile's effect file names no user"))?;
+    let row: &mut Nd = info
+        .root
+        .as_arr_mut()
+        .and_then(|v| v.iter_mut().find(|x| crate::pickup_pack::rows::id(x) == Some(ep.actor.as_str())))
+        .ok_or_else(|| E::Msg(format!("{} has no actor row", ep.actor)))?;
+    if row.get(crate::soul_model::ELINK_ROW).and_then(Nd::as_str) == Some(user) {
+        return Ok(false);
+    }
+    row.set(crate::soul_model::ELINK_ROW, Nd::Str(user.to_string()));
+    Ok(true)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn stage_extra_packs(
     rf: &mut Romfs,

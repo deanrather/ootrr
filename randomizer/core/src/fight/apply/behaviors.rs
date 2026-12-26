@@ -14,6 +14,8 @@ mod skulltula;
 mod spin;
 mod steer;
 mod weapon_vfx;
+#[cfg(test)]
+mod wolfos;
 
 pub(crate) use combat::can_apply_friendly_fire;
 pub use feints::{clear_on_enter, until};

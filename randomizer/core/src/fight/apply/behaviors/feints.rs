@@ -279,7 +279,8 @@ fn build_hold(
     let side: usize = a.add_node(&run_of(&format!("{seed} timing"), &[wind, hold_par, after], false))?;
     let attack: usize = if cut > 0 {
         let cap: usize = a.add_node(&counter(&format!("{seed} cut"), cut as f32))?;
-        a.add_node(&timed(&format!("{seed} attack"), &[cap, base_root, side]))?
+        let capped: usize = a.add_node(&super::chains::unbusy(&format!("{seed} unbusy"), base_root))?;
+        a.add_node(&timed(&format!("{seed} attack"), &[cap, capped, side]))?
     } else {
         a.add_node(&timed(&format!("{seed} attack"), &[base_root, side]))?
     };
