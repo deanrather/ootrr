@@ -437,4 +437,31 @@ mod tests {
             assert!(errs.is_empty(), "{}: {:?}", e.name, errs);
         }
     }
+
+    #[test]
+    fn feat_torch_slug_moveset_applies_and_audits_clean() {
+        let Some(mut rf) = romfs() else { return };
+        let shipped: Recipe = parse(include_str!("../../../../../../data/behaviors/Enemy_TorchSlug.json")).unwrap();
+        let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
+        assert!(off.resolve(&shipped).unwrap().changes.is_empty());
+        let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        let r: Recipe = on.resolve(&shipped).unwrap();
+        assert_eq!(r.changes.len(), 5);
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_TorchSlug")).unwrap()).unwrap();
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        assert_eq!(ap.extra_packs.len(), 3);
+        let field_pack: &crate::fight::apply::ExtraPack = &ap.extra_packs[0];
+        let df_path: String = format!(
+            "GameParameter/DungeonBossTwinrovaDamageFieldParam/{}.game__enemy__DungeonBossTwinrovaDamageFieldParam.bgyml",
+            field_pack.actor
+        );
+        let df_by: By = By::parse(&find_entry(&field_pack.entries, &df_path).unwrap().data).unwrap();
+        assert!(matches!(df_by.root.get("FieldKeepTime"), Some(Nd::F32(v)) if (*v - 120.0).abs() < 1e-4));
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            let errs: Vec<String> = audit(&a);
+            assert!(errs.is_empty(), "{}: {:?}", e.name, errs);
+        }
+    }
 }
