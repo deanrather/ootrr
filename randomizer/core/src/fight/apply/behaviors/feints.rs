@@ -706,26 +706,48 @@ pub(super) fn edit_selectors(es: &[Entry], n: &Names, st: &mut State, wants: &dy
         };
         let refs: Vec<String> = asc_selector_paths(&asc_by);
         let mut asc_hits: Vec<String> = Vec::new();
-        for avcs_path in refs {
-            if patched.contains_key(&avcs_path) {
-                asc_hits.push(avcs_path);
+        for avcs_path in &refs {
+            if patched.contains_key(avcs_path) {
+                asc_hits.push(avcs_path.clone());
                 continue;
             }
-            let Some(avcs_entry) = es.iter().find(|e| e.name == avcs_path) else {
+            let Some(avcs_entry) = es.iter().find(|e| e.name == *avcs_path) else {
                 continue;
             };
             let Ok(avcs_by) = By::parse(&avcs_entry.data) else {
                 continue;
             };
-            if !wants(&avcs_path, &avcs_by) {
+            if !wants(avcs_path, &avcs_by) {
                 continue;
             }
-            let avcs_new: String = st.ensure_byml(es, &avcs_path, n.new(&avcs_path))?;
-            if let Some((_, y)) = st.bymls.get_mut(&avcs_path) {
+            let avcs_new: String = st.ensure_byml(es, avcs_path, n.new(avcs_path))?;
+            if let Some((_, y)) = st.bymls.get_mut(avcs_path) {
                 edit(y);
             }
             patched.insert(avcs_path.clone(), avcs_new);
-            asc_hits.push(avcs_path);
+            asc_hits.push(avcs_path.clone());
+        }
+        for avcs_path in &refs {
+            if patched.contains_key(avcs_path) {
+                continue;
+            }
+            let Some(parent_path) = es
+                .iter()
+                .find(|e| e.name == *avcs_path)
+                .and_then(|e| By::parse(&e.data).ok())
+                .and_then(|y| y.root.get("$parent").and_then(Nd::as_str).and_then(resolve_ref))
+            else {
+                continue;
+            };
+            let Some(parent_new) = patched.get(&parent_path).cloned() else {
+                continue;
+            };
+            let avcs_new: String = st.ensure_byml(es, avcs_path, n.new(avcs_path))?;
+            if let Some((_, y)) = st.bymls.get_mut(avcs_path) {
+                y.root.set("$parent", Nd::Str(pk::work(&parent_new)));
+            }
+            patched.insert(avcs_path.clone(), avcs_new);
+            asc_hits.push(avcs_path.clone());
         }
         if asc_hits.is_empty() {
             continue;
