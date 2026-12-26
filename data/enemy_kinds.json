@@ -360,7 +360,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "playability",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_BabyDodongo_Dictionary": {
     "name": "Baby Dodongo",
