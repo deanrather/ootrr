@@ -988,6 +988,8 @@ mod tests {
             "Enemy_C_Anubis" => ce::anubis::stage(rf, &none, rst),
             "Enemy_C_BeamosLongRange" => ce::beamos::stage(rf, &none, rst),
             "Enemy_C_BigOcto" => ce::big_octo::stage(rf, &none, rst, one),
+            "Enemy_C_BombchuGibdo" => ce::bombchu_gibdo::stage(rf, &none, rst, &ce::bombchu_gibdo::Config::default()),
+            "Enemy_C_BongoHand" => ce::bongo_hand::stage(rf, &none, rst, &ce::bongo_hand::Config::default()),
             "Enemy_C_DarkLink" => ce::darklink::stage(rf, &none, rst),
             k if k.starts_with("Enemy_C_DeadHand") => ce::dead_hand::stage(rf, &none, rst, one),
             "Enemy_C_Dodongo" => ce::dodongo::stage(rf, &none, rst),
@@ -995,11 +997,15 @@ mod tests {
             "Enemy_C_FloormasterMini" => ce::floormaster_mini::stage(rf, &none, rst),
             "Enemy_C_Gerudo" => ce::gerudo::stage(rf, &none, rst),
             "Enemy_C_GuayFlock" => ce::guay::stage(rf, &none, rst, one),
+            "Enemy_C_KamikazeKeese" => ce::kamikaze_keese::stage(rf, &none, rst, &ce::kamikaze_keese::Config::default()),
             "Enemy_C_MiddleBossLizalfos" => ce::middle_boss_lizalfos::stage(rf, &none, rst),
+            "Enemy_C_MimicGossipStone" => ce::gossip_missile::stage(rf, &none, rst, &ce::gossip_missile::Config::default()),
             "Enemy_C_MoblinClub" => ce::moblin_club::stage(rf, &none, rst),
             "Enemy_C_MoblinSpear" => ce::moblin_spear::stage(rf, &none, rst),
             "Enemy_C_SkullKid" => ce::skull_kid::stage(rf, &none, rst),
+            "Enemy_C_Skullfloortulla" => ce::skullwalltula::stage(rf, &none, rst),
             "Enemy_C_Tailpasaran" => ce::tailpasaran::stage(rf, &none, rst),
+            "Enemy_C_TitanTektite" => ce::titan_tektite::stage(rf, &none, rst, one),
             "Enemy_C_Wallmaster" => ce::wallmaster::stage(rf, &none, rst),
             k if k.starts_with("Enemy_C_Bubble") => ce::bubble::stage(rf, &none, rst, one),
             k if k.starts_with("Enemy_C_Knuckle") => ce::knuckles::stage(rf, &none, rst, one, false),
@@ -1039,7 +1045,14 @@ mod tests {
             if at.contains("_Atk_Bullet.") {
                 continue;
             }
-            let y: Byml = sh::flat_shape(es, &entry(es, &at).map_err(s)?.data).map_err(s)?;
+            let mut y: Byml = sh::flat_shape(es, &entry(es, &at).map_err(s)?.data).map_err(s)?;
+            if let Some(Node::Arr(spheres)) = y.root.get_mut("Sphere") {
+                for sp in spheres.iter_mut() {
+                    if sp.get("Radius").is_none() {
+                        sp.set("Radius", Node::F32(1.0));
+                    }
+                }
+            }
             let mut v: Vec<f64> = Vec::new();
             lens(&y.root, false, &mut v);
             out.push(v);

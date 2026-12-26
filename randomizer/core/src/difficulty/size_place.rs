@@ -82,7 +82,7 @@ pub fn kinds_placed(d: &Data, picks: &[Pick], gate: &[Pick], adds: &[Add]) -> Tr
 pub fn roll(seed: &str, d: &Data, t: &SizeTable, kinds: &Tree<String, String>, plando: &[En]) -> Vec<Resize> {
     let mut out: Vec<Resize> = Vec::new();
     for (id, kind) in kinds {
-        if !t.kinds.contains_key(kind) {
+        if !t.kinds.contains_key(kind) || t.spawn_only.contains(kind) {
             continue;
         }
         let (Some(p), Some(k)) = (d.placement(id), d.kind(kind)) else {
@@ -214,11 +214,13 @@ pub fn held(s: &SizeSpec, pin_life: bool) -> SizeSpec {
 }
 
 pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, placed: &[(String, Tier)], t: &SizeTable, pin_life: bool) -> Res<usize> {
-    if placed.is_empty() {
+    let mut all: Set<(String, Tier)> = placed.iter().cloned().collect();
+    all.extend(crate::difficulty::size_spawn::child_clones(t));
+    if all.is_empty() {
         return Ok(0);
     }
     let mut specs: Vec<(&str, SizeSpec)> = Vec::new();
-    for (k, tier) in placed {
+    for (k, tier) in &all {
         let s: &SizeSpec = t.spec(k, *tier).ok_or_else(|| E::Msg(format!("enemy sizes: {k} has no {} size", tier.key())))?;
         specs.push((k.as_str(), held(s, pin_life)));
     }
