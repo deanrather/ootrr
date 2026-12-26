@@ -1,0 +1,71 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Freezard_Fixed",
+  "base": "Enemy_Freezard_Fixed",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "double_breath",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleBreath",
+        "chance": 50,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 30,
+        "gap_as": "Attack",
+        "gap_verb": "PreLaunch",
+        "recovery": 12,
+        "recover_as": "Wait",
+        "recover_verb": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "frost_bolt",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "PreLaunch",
+        "variation": "FrostBolt",
+        "chance": 35,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Effect_0",
+        "charge": 60,
+        "charge_as": "Attack",
+        "face_frames": 36,
+        "speed": 9.0,
+        "recovery": 60,
+        "recover_as": "Wait",
+        "recover_verb": "Wait",
+        "element": "ice",
+        "damage": 2,
+        "elink_user": "Twinrova_Bullet_IceBullet"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "frost_nova",
+      "card": "ground_field",
+      "values": {
+        "trigger": "PreLaunch",
+        "variation": "FrostNova",
+        "chance": 55,
+        "donor_actor": "Twinrova_Bullet_IceBeam",
+        "donor_projectile": "Twinrova_Bullet_IceField",
+        "slot": "ChemicalArea",
+        "charge": 45,
+        "charge_as": "Attack",
+        "life": 90,
+        "recovery": 60,
+        "recover_as": "Wait",
+        "recover_verb": "Wait",
+        "damage": 2,
+        "max_range": 4.5,
+        "spare_enemies": false
+      }
+    }
+  ]
+}
