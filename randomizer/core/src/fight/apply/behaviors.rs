@@ -10,6 +10,7 @@ mod keese;
 mod miniboss;
 mod poe;
 mod projectile;
+mod skulltula;
 mod spin;
 mod steer;
 
@@ -345,6 +346,8 @@ pub const CARDS: &[BehaviorCardDef] = &[
     feints::CARD,
     spin::CARD,
     anubis::CARD,
+    skulltula::CARD,
+    skulltula::WEB_SLAM_CARD,
     back_walk::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
@@ -990,6 +993,8 @@ pub(super) fn apply(
         "spin_attack" => spin::apply(base_pack, rf, n, st, at, values),
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
+        "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
+        "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
         "back_walk" => back_walk::apply(base_pack, rf, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
@@ -3570,7 +3575,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 72);
+        assert_eq!(all.len(), 74);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
@@ -3620,6 +3625,7 @@ mod tests {
         assert_eq!(find("custom_ground_drop").unwrap().params.len(), 5);
         assert_eq!(find("anubis_home_symmetry").unwrap().params.len(), 4);
         assert_eq!(find("anubis_volley").unwrap().params.len(), 9);
+        assert_eq!(find("skulltula_fake_retreat").unwrap().params.len(), 6);
         assert_eq!(find("reroute_brain").unwrap().params.len(), 1);
         assert_eq!(find("skip_intro_wait").unwrap().params.len(), 2);
         assert_eq!(find("orbit_home_center").unwrap().params.len(), 5);

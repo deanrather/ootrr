@@ -14371,7 +14371,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_Skulltula_Dictionary": {
     "name": "Skulltula",
@@ -14632,7 +14632,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant",
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_Skullwalltula": {
     "name": "Skullwalltula",
