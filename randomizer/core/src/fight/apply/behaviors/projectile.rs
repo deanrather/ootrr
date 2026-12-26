@@ -45,6 +45,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "hop_step", title: "Hop action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ActionRoot command (for example BasicAttack) to run instead of the standing charge. The enemy never turns by itself, and Charge length and Charge AS command are unused." },
         ParamDef { key: "hop_tune", title: "Hop action tuning", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <property>=<0 to 300> values set on the private copy of Hop action (for example CurvePlayFrame=34)." },
         ParamDef { key: "fire_at", title: "Hop fire frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "1 to 180 frames into Hop action before the shot. Nothing is shot if the action ends first. Leave 0 without Hop action." },
+        ParamDef { key: "prepare_on_fire", title: "Prepare at fire frame", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Wait until Hop fire frame before preparing the projectile so ground-slam shockwaves do not appear mid-air." },
         ParamDef { key: "element", title: "Projectile element", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: CONVERSION_ELEMENTS, note: "Leave empty to keep the donor's element. Ice also puts out a burning donor projectile." },
         ParamDef { key: "damage", title: "Projectile damage", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to keep the donor's damage, or 1 to 80. 4 is one heart." },
         ParamDef { key: "elink_user", title: "Projectile effect user", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to keep the donor's look, or name an effect user of the game (for example Twinrova_Bullet_IceBullet). Sound and flight stay the donor's." },
@@ -71,18 +72,19 @@ struct Shot<'a> {
 struct Hop {
     node: usize,
     fire_at: i32,
+    prepare_on_fire: bool,
 }
 
 fn key(a: &mut Ainb, s: &str) -> Vec<u8> {
     a.pool.add(s).to_le_bytes().to_vec()
 }
 
-fn prepare(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+fn prepare(a: &mut Ainb, seed: &str, shot: &Shot, instant: bool) -> Res<usize> {
     let slot: Vec<u8> = key(a, shot.slot);
     let bone: Vec<u8> = key(a, shot.bone);
     a.add_node(
         &Spec::node(PREPARE, seed)
-            .prop(1, "IsSuccessOnPrepare", hook::flag(false))
+            .prop(1, "IsSuccessOnPrepare", hook::flag(instant))
             .idle(0, "ShootedIndex", s32_le(-1))
             .idle(1, "IsEnabledAttention", hook::flag(false))
             .constant(1, "IsSetParentChildDependency", hook::flag(true))
@@ -190,7 +192,7 @@ fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     if shot.face_bone.is_empty() {
         parts.push(face_during(a, &format!("{seed} charge"), shot)?);
     }
-    parts.push(prepare(a, &format!("{seed} prepare"), shot)?);
+    parts.push(prepare(a, &format!("{seed} prepare"), shot, false)?);
     if !shot.charge_fx.is_empty() {
         parts.push(fx::cue(a, &format!("{seed} charge glow"), shot.charge_fx)?);
     }
@@ -205,11 +207,16 @@ fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
 
 fn hop_shot(a: &mut Ainb, seed: &str, shot: &Shot, hop: &Hop) -> Res<usize> {
     let timer: usize = a.add_node(&counter(&format!("{seed} fire timer"), hop.fire_at as f32))?;
-    let hold: usize = prepare(a, &format!("{seed} prepare"), shot)?;
-    let wait: usize = a.add_node(&timed(&format!("{seed} fire wait"), &[timer, hold]))?;
     let fire: usize = shoot(a, &format!("{seed} shoot"), shot)?;
     let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} fire done")))?;
-    let branch: usize = a.add_node(&run_of(&format!("{seed} fire branch"), &[wait, fire, rest], false))?;
+    let branch: usize = if hop.prepare_on_fire {
+        let prep: usize = prepare(a, &format!("{seed} prepare"), shot, true)?;
+        a.add_node(&run_of(&format!("{seed} fire branch"), &[timer, prep, fire, rest], false))?
+    } else {
+        let hold: usize = prepare(a, &format!("{seed} prepare"), shot, false)?;
+        let wait: usize = a.add_node(&timed(&format!("{seed} fire wait"), &[timer, hold]))?;
+        a.add_node(&run_of(&format!("{seed} fire branch"), &[wait, fire, rest], false))?
+    };
     a.add_node(&timed(&format!("{seed} hop"), &[hop.node, branch]))
 }
 
@@ -296,12 +303,13 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let hop_step: String = param_str(&CARD, values, "hop_step", at)?;
     let hop_tune: Vec<String> = param_str_list(&CARD, values, "hop_tune", at)?;
     let fire_at: i32 = param_s32(&CARD, values, "fire_at", at)?;
+    let prepare_on_fire: bool = param_bool(&CARD, values, "prepare_on_fire", at)?;
     if in_action_root && !require_bool.is_empty() {
         return Err(refuse("in_action_root cannot be combined with require_bool".into()).into());
     }
     if hop_step.is_empty() {
-        if fire_at != 0 || !hop_tune.is_empty() {
-            return Err(refuse("fire_at and hop_tune need a hop_step".into()).into());
+        if fire_at != 0 || !hop_tune.is_empty() || prepare_on_fire {
+            return Err(refuse("fire_at, hop_tune and prepare_on_fire need a hop_step".into()).into());
         }
     } else {
         if !(1..=180).contains(&fire_at) {
@@ -371,7 +379,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         Some(el) => {
             let node: usize = tuned_copy(a, el, &tune, &format!("{seed} hop step"))?
                 .ok_or_else(|| refuse(format!("{hop_step} lacks a property named in hop_tune {hop_tune:?}")))?;
-            Some(Hop { node, fire_at })
+            Some(Hop { node, fire_at, prepare_on_fire })
         }
         None => None,
     };
