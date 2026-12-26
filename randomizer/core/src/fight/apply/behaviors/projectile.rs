@@ -30,6 +30,8 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "projectile_name", title: "Projectile name override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to derive a unique projectile name from the enemy id." },
         ParamDef { key: "slot", title: "Shooter slot name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("FireBall"), tried: Tried::No, choices: &[], note: "Name whose hash is the KeyHash of the donor's first shooter setting, or the Variation name to give the shot a slot of its own." },
         ParamDef { key: "bone", title: "Muzzle bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Head"), tried: Tried::No, choices: &[], note: "Bone of this enemy that holds the projectile until the shot." },
+        ParamDef { key: "muzzle_y", title: "Muzzle height offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "Vertical PreparePos offset in metres from Muzzle bone, so low floor-crawlers clear the ground and their own body." },
+        ParamDef { key: "muzzle_z", title: "Muzzle forward offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "Forward PreparePos offset in metres from Muzzle bone." },
         ParamDef { key: "lead_step", title: "Lead action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional action command of this enemy played in full before the charge (for example BackFlip, to gain distance). Leave empty to charge at once." },
         ParamDef { key: "lead_partial_as", title: "Lead cue AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand started once on Lead cue slot before anything else, while the body waits for Lead cue length (for example MaterialAnim_Awake)." },
         ParamDef { key: "lead_partial", title: "Lead cue slot", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(CUE_SLOT), tried: Tried::No, choices: &[], note: "Partial animation slot that plays Lead cue AS command." },
@@ -64,6 +66,8 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
 struct Shot<'a> {
     slot: &'a str,
     bone: &'a str,
+    muzzle_y: f32,
+    muzzle_z: f32,
     lead: Vec<usize>,
     charge: i32,
     charge_as: &'a str,
@@ -93,6 +97,10 @@ fn key(a: &mut Ainb, s: &str) -> Vec<u8> {
 fn prepare(a: &mut Ainb, seed: &str, shot: &Shot, instant: bool) -> Res<usize> {
     let slot: Vec<u8> = key(a, shot.slot);
     let bone: Vec<u8> = key(a, shot.bone);
+    let mut pos: Vec<u8> = Vec::with_capacity(12);
+    pos.extend_from_slice(&0f32.to_le_bytes());
+    pos.extend_from_slice(&shot.muzzle_y.to_le_bytes());
+    pos.extend_from_slice(&shot.muzzle_z.to_le_bytes());
     a.add_node(
         &Spec::node(PREPARE, seed)
             .prop(1, "IsSuccessOnPrepare", hook::flag(instant))
@@ -102,7 +110,7 @@ fn prepare(a: &mut Ainb, seed: &str, shot: &Shot, instant: bool) -> Res<usize> {
             .idle(2, "PrepareScale", f32_le(-1.0))
             .constant(3, "ActorName", slot)
             .constant(3, "TrackBoneName", bone)
-            .constant(VEC3, "PreparePos", vec![0; 12])
+            .constant(VEC3, "PreparePos", pos)
             .idle_ptr("OverwriteParam", OVERWRITE)
             .idle_ptr("PrepareRot", MAT33)
             .spare(0, "ShootableIndex"),
@@ -322,6 +330,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let raw_name: String = param_str(&CARD, values, "projectile_name", at)?;
     let slot: String = param_str(&CARD, values, "slot", at)?;
     let bone: String = param_str(&CARD, values, "bone", at)?;
+    let muzzle_y: f32 = param_f32(&CARD, values, "muzzle_y", at)?;
+    let muzzle_z: f32 = param_f32(&CARD, values, "muzzle_z", at)?;
+    if !muzzle_y.is_finite() || !muzzle_z.is_finite() || !(-5.0..=5.0).contains(&muzzle_y) || !(-5.0..=5.0).contains(&muzzle_z) {
+        return Err(refuse("Use -5.0 to 5.0 m for muzzle_y and muzzle_z".into()).into());
+    }
     let lead_step: String = param_str(&CARD, values, "lead_step", at)?;
     let charge: i32 = param_s32(&CARD, values, "charge", at)?;
     let charge_as: String = param_str(&CARD, values, "charge_as", at)?;
@@ -457,7 +470,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         }
         None => None,
     };
-    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, hop };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, hop };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     let cool_info: Option<(i32, String)> = if !recover_verb.is_empty() {
@@ -1169,6 +1182,38 @@ mod tests {
         assert!(root.cmd_root("BasicAttack:EmberSeed").is_some());
         assert!(!root.find_els("QueryActorGetPosition").is_empty());
         assert!(root.find_els("QueryModelGetBoneMatrix34f").is_empty());
+    }
+
+    #[test]
+    fn feat_muzzle_y_and_muzzle_z_write_prepare_pos_and_reject_out_of_range() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Scrub_Mad");
+        let make = |my: f64, mz: f64| -> Recipe {
+            let values: Vec<(String, J)> = vec![
+                ("variation".to_string(), J::from("CinderSpit")),
+                ("slot".to_string(), J::from("CinderSpit")),
+                ("donor_projectile".to_string(), J::from(FIREBALL)),
+                ("bone".to_string(), J::from("Skl_Root")),
+                ("muzzle_y".to_string(), J::Num(my)),
+                ("muzzle_z".to_string(), J::Num(mz)),
+                ("charge_as".to_string(), J::from("Attack")),
+                ("in_action_root".to_string(), J::Bool(true)),
+            ];
+            let ch: Change = Change::Behavior { id: "cinder".to_string(), card: CARD.id.to_string(), values };
+            recipe_v2("Enemy_Scrub_Mad", "Enemy_Scrub_Mad", vec![ch])
+        };
+        let ap: Applied = apply_recipe(&es, &make(0.75, 0.5), &mut rf).unwrap();
+        assert_audited(&ap.entries);
+        let root_p: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+        let root: Ainb = Ainb::parse(&find_entry(&ap.entries, root_p).unwrap().data).unwrap();
+        let prep: usize = root.find_els(PREPARE)[0];
+        let pos_in: usize = root.find_in(prep, VEC3, "PreparePos").unwrap();
+        let mut want: Vec<u8> = Vec::with_capacity(12);
+        want.extend_from_slice(&0f32.to_le_bytes());
+        want.extend_from_slice(&0.75f32.to_le_bytes());
+        want.extend_from_slice(&0.5f32.to_le_bytes());
+        assert_eq!(root.input(VEC3, pos_in).unwrap().val, want);
+        assert!(matches!(apply_recipe(&es, &make(6.0, 0.0), &mut rf), Err(Fail::Refused(_))));
     }
 
     #[test]
