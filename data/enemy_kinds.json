@@ -8138,7 +8138,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "roams too far"
   },
@@ -8358,7 +8358,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Guay_Flock": {
     "name": "Guay (Flock)",
