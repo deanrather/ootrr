@@ -113,7 +113,7 @@ pub const PARALYZE_SPRINT_PARAMS: &[ParamDef] = &[
         default: ParamDefault::S32(3),
         tried: Tried::No,
         choices: &[],
-        note: "Bad-condition enum checked on TargetSlot 0 (3 = SleepParalysis). Routes SelectorTwoRange OutsideRange into InsideRange while active.",
+        note: "Bad-condition enum checked on TargetSlot 0 (3 = SleepParalysis). Routes ActionRoot Walk into BasicAttack while active.",
     },
 ];
 
@@ -2527,99 +2527,27 @@ pub(super) fn apply_paralyze_sprint(
     if !(0..=32).contains(&cond_type) {
         return Err(refuse(format!("paralyze_sprint: condition_type {cond_type} out of range 0..=32")).into());
     }
-    let path: String = resolve_graph(base_pack, n, &Graph::Fight("LandBattle".to_string()))?;
+    let path: String = resolve_graph(base_pack, n, &Graph::ActionRoot)?;
     let dst: String = st.ensure_ainb(base_pack, n, &path)?;
-    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("paralyze_sprint: LandBattle missing"))?;
-    let mut found: Option<(usize, usize, usize)> = None;
-    for sel in a.find_els("SelectorTwoRange") {
-        let weapon_range: bool = a.prop_bool(sel, "ConsiderWeaponRange") == Some(true)
-            || a.find_in(sel, 1, "ConsiderWeaponRange")
-                .and_then(|g| a.input(1, g))
-                .is_some_and(|x| x.val.first().copied().unwrap_or(0) != 0);
-        if !weapon_range {
-            continue;
-        }
-        let g2_b: usize = a.params[sel].pl[2][1] as usize;
-        let g2_n: usize = a.params[sel].pl[2][0] as usize;
-        let mut inside: Option<usize> = None;
-        let mut outside: Option<usize> = None;
-        for j in g2_b..g2_b + g2_n {
-            let label: Option<&str> = a.pool.get(a.params[sel].plugs[j].b);
-            if label == Some("InsideRange") {
-                inside = Some(a.params[sel].plugs[j].a as usize);
-            } else if label == Some("OutsideRange") {
-                outside = Some(a.params[sel].plugs[j].a as usize);
-            }
-        }
-        if let (Some(ins), Some(out_node)) = (inside, outside) {
-            found = Some((sel, ins, out_node));
-            break;
-        }
-    }
-    let (sel, inside_node, outside_node): (usize, usize, usize) =
-        found.ok_or_else(|| refuse(format!("{} LandBattle has no ConsiderWeaponRange SelectorTwoRange with InsideRange/OutsideRange", n.base)))?;
-    let mut walk_hook: Option<(usize, usize, usize)> = None;
-    let mut queue: Vec<usize> = vec![outside_node];
-    let mut seen: BS<usize> = BS::new();
-    while let Some(cur) = queue.pop() {
-        if !seen.insert(cur) {
-            continue;
-        }
-        if a.el_name(cur) == "SelectorGenericMultiBool" {
-            let g2_b: usize = a.params[cur].pl[2][1] as usize;
-            let g2_n: usize = a.params[cur].pl[2][0] as usize;
-            for j in g2_b..g2_b + g2_n {
-                if a.pool.get(a.params[cur].plugs[j].b) == Some("False") {
-                    walk_hook = Some((cur, j, a.params[cur].plugs[j].a as usize));
-                    break;
-                }
-            }
-            if walk_hook.is_some() {
-                break;
-            }
-        }
-        let g2_b: usize = a.params[cur].pl[2][1] as usize;
-        let g2_n: usize = a.params[cur].pl[2][0] as usize;
-        for j in g2_b..g2_b + g2_n {
-            queue.push(a.params[cur].plugs[j].a as usize);
-        }
-    }
-    let (hook_parent, hook_pos, walk_node): (usize, usize, usize) = walk_hook.ok_or_else(|| {
-        refuse(format!("{} LandBattle OutsideRange ({sel}) has no SelectorGenericMultiBool False branch", n.base))
-    })?;
-    let q_candidates: Vec<usize> = a.find_els("QueryIsBadConditionTargetActor");
-    let q_src: usize = q_candidates
-        .iter()
-        .copied()
-        .find(|&i| a.in_s32(i, "TargetSlot") == Some(0) && a.in_s32(i, "Type") == Some(cond_type))
-        .or_else(|| q_candidates.first().copied())
-        .ok_or_else(|| refuse(format!("{} LandBattle has no QueryIsBadConditionTargetActor", n.base)))?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("paralyze_sprint: ActionRoot missing"))?;
+    let walk_root: usize = a.cmd_root("Walk").ok_or_else(|| refuse(format!("{} has no Walk action", n.base)))?;
+    let atk_root: usize = a.cmd_root("BasicAttack").ok_or_else(|| refuse(format!("{} has no BasicAttack action", n.base)))?;
     let seed: String = format!("paralyze_sprint:{}:{at}", n.enemy);
-    let q_clone: usize = crate::ainb::graft::clone_leaf(a, q_src, &format!("{seed} q"))?;
-    if let Some(slot_in) = a.find_in(q_clone, 0, "TargetSlot") {
-        a.set_in_val(0, slot_in, &0i32.to_le_bytes())?;
-    }
-    if let Some(type_in) = a.find_in(q_clone, 0, "Type") {
-        a.set_in_val(0, type_in, &cond_type.to_le_bytes())?;
-    }
-    let sprint_node: usize = if u16::from_le_bytes([a.els[inside_node][0], a.els[inside_node][1]]) == SWITCH {
-        let g2_b: usize = a.params[inside_node].pl[2][1] as usize;
-        let g2_n: usize = a.params[inside_node].pl[2][0] as usize;
-        let mut t_child: usize = inside_node;
-        for j in g2_b..g2_b + g2_n {
-            if a.pool.get(a.params[inside_node].plugs[j].b) == Some("True") {
-                t_child = a.params[inside_node].plugs[j].a as usize;
-                break;
-            }
-        }
-        t_child
+    let sprint_node: usize = if a.params[atk_root].group(2).is_empty() {
+        super::steer::private_leaf(a, atk_root, &format!("{seed} atk"))?
     } else {
-        inside_node
+        atk_root
     };
+    let q_seed: String = format!("{seed} q");
+    let q_spec: Spec = Spec::query("QueryIsBadConditionTargetActor", &q_seed)
+        .idle(0, "TargetSlot", 0i32.to_le_bytes().to_vec())
+        .idle(0, "Type", cond_type.to_le_bytes().to_vec())
+        .out(BOOL, "Bool");
+    let q_node: usize = a.add_node(&q_spec)?;
     let sw_seed: String = format!("{seed} sw");
-    let sw: Spec<'_> = hook::switch(&sw_seed, q_clone, sprint_node, walk_node);
+    let sw: Spec<'_> = hook::switch(&sw_seed, q_node, sprint_node, walk_root);
     let sw_id: usize = a.add_node(&sw)?;
-    a.params[hook_parent].plugs[hook_pos].a = sw_id as u32;
+    crate::ainb::graft::set_command(a, "Walk", sw_id)?;
     st.repoint_ainb(base_pack, n, &path, &dst, &mut BS::new())
 }
 
@@ -2838,20 +2766,10 @@ mod tests {
             assert!(root_a.cmd_root("Walk:DreadShamble").is_some(), "{enemy} missing Walk:DreadShamble");
             assert!(root_a.cmd_root("BasicAttack:FalseSlump").is_some(), "{enemy} missing BasicAttack:FalseSlump");
             assert_eq!(root_a.cmd_root("BasicAttack:CoffinLurch").is_some(), expect_coffin, "{enemy} CoffinLurch mismatch");
-            let lb_e: &Entry = ap.entries.iter().find(|e| e.name.contains("LandBattle") && e.name.ends_with(".ainb") && e.name.contains("Ootrr")).unwrap();
-            let lb_a: Ainb = Ainb::parse(&lb_e.data).unwrap();
-            let _sel: usize = lb_a
-                .find_els("SelectorTwoRange")
-                .into_iter()
-                .find(|&i| {
-                    lb_a.prop_bool(i, "ConsiderWeaponRange") == Some(true)
-                        || lb_a.find_in(i, 1, "ConsiderWeaponRange").and_then(|g| lb_a.input(1, g)).is_some_and(|x| x.val.first().copied().unwrap_or(0) != 0)
-                })
-                .unwrap();
-            let sw_node: usize = lb_a.els.len() - 1;
-            let sw_ty: u16 = u16::from_le_bytes([lb_a.els[sw_node][0], lb_a.els[sw_node][1]]);
-            assert_eq!(sw_ty, SWITCH, "{enemy} last node should be BoolSelector");
-            assert_eq!(lb_a.prop_bool(sw_node, "IsNoSelectWhenChildBusy"), Some(false), "{enemy} switch should interrupt Walk when paralyzed");
+            let walk_node: usize = root_a.cmd_root("Walk").unwrap();
+            let sw_ty: u16 = u16::from_le_bytes([root_a.els[walk_node][0], root_a.els[walk_node][1]]);
+            assert_eq!(sw_ty, SWITCH, "{enemy} Walk root should be BoolSelector");
+            assert_eq!(root_a.prop_bool(walk_node, "IsNoSelectWhenChildBusy"), Some(false), "{enemy} switch should interrupt Walk when paralyzed");
         }
     }
 }
