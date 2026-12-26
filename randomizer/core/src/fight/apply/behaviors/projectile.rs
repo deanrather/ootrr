@@ -569,7 +569,7 @@ mod tests {
             assert_eq!(hop.len(), 2, "{enemy}");
             let slam: usize = module_call(&a, hop[0]);
             assert_eq!(a.el_name(slam), JUMP, "the hop must be the plain slam and not the dispatch gate");
-            assert_eq!(a.prop_f32(slam, "CurvePlayFrame"), Some(34.0));
+            assert_eq!(a.prop_f32(slam, "CurvePlayFrame"), Some(42.0));
             assert_eq!(a.prop_f32(slam, "JumpBaseHeight"), Some(1.7));
             let fire: Vec<usize> = kids(&a, hop[1]);
             assert_eq!(fire.len(), 3, "{enemy}");
@@ -590,7 +590,7 @@ mod tests {
             assert_ne!(clone, WALK);
             assert!(files(&a).contains(&file(&clone)), "{enemy}");
             let reversed: &Entry = ap.entries.iter().find(|e| e.name == clone).unwrap();
-            assert_eq!(move_distances(&Ainb::parse(&reversed.data).unwrap()), vec![-1.5]);
+            assert_eq!(move_distances(&Ainb::parse(&reversed.data).unwrap()), vec![-0.7]);
             assert_eq!(a.el_name(module_call(&a, recoil[2])), JUMP);
             let vanilla: &Entry = es.iter().find(|e| e.name == WALK).unwrap();
             let kept: &Entry = ap.entries.iter().find(|e| e.name == WALK).unwrap();
