@@ -813,7 +813,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     BehaviorCardDef {
         id: "paralyze_sprint",
         name: "Paralyze Sprint",
-        summary: "Route LandBattle SelectorTwoRange OutsideRange into InsideRange while the target has a bad condition such as SleepParalysis.",
+        summary: "Route ActionRoot Walk into BasicAttack while the target has a bad condition such as SleepParalysis.",
         params: combat::PARALYZE_SPRINT_PARAMS,
         heap_extra: 0x4000,
     },
