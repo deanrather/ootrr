@@ -3,6 +3,7 @@ mod anubis;
 mod back_walk;
 pub(crate) mod chains;
 mod combat;
+mod creep;
 mod feints;
 mod flight;
 #[cfg(test)]
@@ -10,6 +11,7 @@ mod keese;
 mod miniboss;
 mod poe;
 mod projectile;
+mod retreat;
 mod skulltula;
 mod spin;
 mod steer;
@@ -353,6 +355,8 @@ pub const CARDS: &[BehaviorCardDef] = &[
     skulltula::WEB_SLAM_CARD,
     back_walk::CARD,
     anubis::RITES,
+    retreat::CARD,
+    creep::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
         name: "Gohma Claw Windup",
@@ -854,7 +858,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "weapon_vfx" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "weapon_vfx" || id == "retreat_on_hit" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -898,6 +902,12 @@ pub fn check_card(card: &str, values: &[(String, J)]) -> Result<(), Refusal> {
     }
     if card == back_walk::CARD.id {
         back_walk::check_values(values)?;
+    }
+    if card == retreat::CARD.id {
+        retreat::check_values(values)?;
+    }
+    if card == creep::CARD.id {
+        creep::check_values(values)?;
     }
     Ok(())
 }
@@ -1003,6 +1013,8 @@ pub(super) fn apply(
         "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
         "back_walk" => back_walk::apply(base_pack, rf, n, st, at, values),
         "anubis_rites" => anubis::apply_rites(base_pack, rf, n, st, at, values),
+        "retreat_on_hit" => retreat::apply(base_pack, rf, n, st, at, values),
+        "creep_attack" => creep::apply(base_pack, rf, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {
@@ -3582,7 +3594,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 76);
+        assert_eq!(all.len(), 78);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
@@ -3790,7 +3802,7 @@ mod tests {
         let fire: &str = "Dodongo: flame then tail";
         let tail: &str = "Dodongo: tail then flame";
         let pair = |second| recipe_v2("Enemy_C_Pivot", "Enemy_Dodongo", vec![change("one", fire, 0, 12), second]);
-        for bad in [change("two", fire, 6, 36), change("two", tail, 31, 36), change("two", tail, 0, 11), change("two", "Wolfos: howl then pounce", 0, 36)] {
+        for bad in [change("two", fire, 6, 36), change("two", tail, 91, 36), change("two", tail, 0, 11), change("two", "Wolfos: howl then pounce", 0, 36)] {
             assert!(matches!(apply_recipe(&es, &pair(bad), &mut rf), Err(Fail::Refused(_))));
         }
         let ap: Applied = apply_recipe(&es, &pair(change("two", tail, 30, 120)), &mut rf).unwrap();
