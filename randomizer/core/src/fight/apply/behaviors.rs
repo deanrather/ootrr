@@ -616,6 +616,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0,
     },
     BehaviorCardDef {
+        id: "land_battle_stance",
+        name: "Land Battle Stance",
+        summary: "Promote LandBattle ActionSeqContainer selector steps, enable guard-run against aiming players, and set AttackPermissionLimit.",
+        params: combat::LAND_BATTLE_STANCE_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
         id: "custom_ground_drop",
         name: "Custom Ground Drop",
         summary: "Replace an enemy's DropParam with a private single-item drop table and sub-table.",
@@ -1022,6 +1029,7 @@ pub(super) fn apply(
         "ignore_sand_surface_check" => combat::apply_ignore_sand_surface_check(def, base_pack, rf, n, st, at, values, notes),
         "leever_chase_fix" => combat::apply_leever_chase_fix(def, base_pack, rf, n, st, at, values),
         "gerudo_open_battle" => combat::apply_gerudo_open_battle(def, base_pack, n, st, at, values),
+        "land_battle_stance" => combat::apply_land_battle_stance(def, base_pack, n, st, at, values),
         "custom_ground_drop" => combat::apply_custom_ground_drop(def, base_pack, rf, n, st, at, values),
         "anubis_home_symmetry" => miniboss::apply_anubis_home_symmetry(def, base_pack, n, st, at, values),
         "reroute_brain" => miniboss::apply_reroute_brain(def, base_pack, n, st, at, values),
@@ -3521,7 +3529,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 67);
+        assert_eq!(all.len(), 68);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));

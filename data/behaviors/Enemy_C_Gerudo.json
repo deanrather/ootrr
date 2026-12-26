@@ -57,6 +57,39 @@
         "bad_luck_rate": 1.0,
         "drop_type_hash": 995674644
       }
+    },
+    {
+      "op": "behavior",
+      "id": "full_vanilla_moveset",
+      "card": "land_battle_stance",
+      "values": {
+        "unlock_step": "Step3",
+        "guard_run_by_aiming": false,
+        "attack_permission_limit": 0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    },
+    {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/0x7a706ca7",
+      "mode": "set",
+      "to": 0.0
+    },
+    {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/0xd1b7e25f",
+      "mode": "set",
+      "to": 0.0
     }
   ]
 }

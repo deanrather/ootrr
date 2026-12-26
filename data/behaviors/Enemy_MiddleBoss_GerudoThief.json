@@ -6,6 +6,47 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "duelist_stance",
+      "card": "land_battle_stance",
+      "values": {
+        "unlock_step": "Step3",
+        "guard_run_by_aiming": true,
+        "attack_permission_limit": 1
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feint_scimitar",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 10,
+        "hold": 28,
+        "hold_long": 58,
+        "mode": "sway",
+        "react_as": "QuickGuard",
+        "react_frames": 36,
+        "react_on": "swing_or_hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "coil_leap",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "CoilLeap",
+        "chance": 25,
+        "steps": ["BackStep", "JumpAttack"],
+        "gap": 3,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "blade_wave",
       "card": "projectile_attack",
       "values": {
@@ -27,81 +68,6 @@
         "element": "fire",
         "damage": 4,
         "elink_user": "Twinrova_Bullet_FireBullet"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "coil_leap",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "CoilLeap",
-        "chance": 30,
-        "steps": ["BackStep", "JumpAttack"],
-        "gap": 3,
-        "recovery": 42,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "roll_slash",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "RollSlash",
-        "chance": 30,
-        "steps": ["BackStep", "BackStep", "Rolling", "BasicAttack:Side"],
-        "gap": 0,
-        "recovery": 40,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "cut_vault",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "CutVault",
-        "chance": 30,
-        "steps": ["BasicAttack", "BackFlip"],
-        "gap": 0,
-        "recovery": 100,
-        "recover_as": "BattleStart"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "feint_scimitar",
-      "card": "feint",
-      "values": {
-        "command": "BasicAttack",
-        "variation": "Feint",
-        "chance": 35,
-        "at": 10,
-        "hold": 28,
-        "hold_long": 58,
-        "mode": "sway",
-        "react_as": "QuickGuard",
-        "react_frames": 36,
-        "react_on": "hit"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "vault_cyclone",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "LargeAttack",
-        "variation": "VaultCyclone",
-        "chance": 50,
-        "steps": ["BackFlip", "LargeAttack"],
-        "gap": 0,
-        "lead_rate": 2.0,
-        "lead_frames": 50,
-        "recovery": 45,
-        "recover_as": "Wait"
       }
     }
   ]

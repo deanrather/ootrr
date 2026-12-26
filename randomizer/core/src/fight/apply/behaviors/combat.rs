@@ -69,6 +69,12 @@ pub const CAN_HURT_OTHER_ENEMIES_PARAMS: &[ParamDef] = &[
     ParamDef { key: "protect_self", title: "Protect Self From Own Attack", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Tags AttackParam with an AttackIdentifier and adds it to this enemy's SensorHitParam DamageBlackList (other copies of the same enemy type share this protection)." },
 ];
 
+pub const LAND_BATTLE_STANCE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "unlock_step", title: "Unlock Selector Step", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "When non-empty (for example Step3), points base and lower Step* and Step*_LowLife selectors in LandBattle ActionSeqContainer to that step." },
+    ParamDef { key: "guard_run_by_aiming", title: "Guard Run Against Aiming", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Sets IsGuardRunByAiming to true in LandBattle ActionSeqContainer so the enemy keeps guard up while closing on an aiming player." },
+    ParamDef { key: "attack_permission_limit", title: "Attack Permission Limit", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "When > 0, sets AttackPermissionLimit in LandBattle ActionSeqContainer." },
+];
+
 pub const ATTACK_ELEMENT_PARAMS: &[ParamDef] = &[
     ParamDef {
         key: "element",
@@ -733,6 +739,109 @@ pub(super) fn apply_gerudo_open_battle(
         }
     }
 
+    Ok(())
+}
+
+pub(super) fn apply_land_battle_stance(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let unlock_step: String = param_str(def, values, "unlock_step", at)?;
+    let guard_aim: bool = param_bool(def, values, "guard_run_by_aiming", at)?;
+    let perm_limit: i32 = param_s32(def, values, "attack_permission_limit", at)?;
+    if perm_limit < 0 {
+        return Err(Refusal::new(Kind::BadValue, "land_battle_stance: attack_permission_limit must be >= 0".to_string()).at_change(at).at_card(def.id).into());
+    }
+    if unlock_step.is_empty() && !guard_aim && perm_limit == 0 {
+        return Ok(());
+    }
+    let bsa_old: String = st.resolve_and_wire_data(base_pack, n, crate::fight::apply::BSA_PARAM, at)?;
+    let sched_old: String = refd_opt(base_pack, &bsa_old, "SchedulerParamPath")
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("land_battle_stance: {} BSAParam lacks SchedulerParamPath", n.base)).at_change(at).at_card(def.id))?;
+    let sched_new: String = st.ensure_byml(base_pack, &sched_old, n.new(&sched_old))?;
+    if let Some((_, bby)) = st.bymls.get_mut(&bsa_old) {
+        bby.root.set("SchedulerParamPath", Nd::Str(pk::work(&sched_new)));
+    }
+    let sched_base: By = By::parse(&find_entry(base_pack, &sched_old)?.data)?;
+    let mut asc_targets: Vec<(usize, String)> = Vec::new();
+    if let Some(verbs) = sched_base.root.get("BrainVerbs").and_then(Nd::as_arr) {
+        for (idx, verb) in verbs.iter().enumerate() {
+            if let Some(asc_ref) = verb.get("ActionSeqContainer").and_then(Nd::as_str)
+                && asc_ref.contains("LandBattle")
+                && let Some(asc_old) = resolve_ref(asc_ref)
+            {
+                asc_targets.push((idx, asc_old));
+            }
+        }
+        if asc_targets.is_empty() {
+            for (idx, verb) in verbs.iter().enumerate() {
+                if let Some(asc_ref) = verb.get("ActionSeqContainer").and_then(Nd::as_str)
+                    && !asc_ref.is_empty()
+                    && let Some(asc_old) = resolve_ref(asc_ref)
+                {
+                    asc_targets.push((idx, asc_old));
+                    break;
+                }
+            }
+        }
+    }
+    if asc_targets.is_empty() {
+        return Err(Refusal::new(Kind::DataFile, format!("land_battle_stance: {} SchedulerParam has no ActionSeqContainer", n.base)).at_change(at).at_card(def.id).into());
+    }
+    for (idx, asc_old) in asc_targets {
+        let asc_new: String = st.ensure_byml(base_pack, &asc_old, n.new(&asc_old))?;
+        if let Some((_, sby)) = st.bymls.get_mut(&sched_old)
+            && let Some(verbs) = sby.root.get_mut("BrainVerbs").and_then(Nd::as_arr_mut)
+            && let Some(verb) = verbs.get_mut(idx)
+        {
+            verb.set("ActionSeqContainer", Nd::Str(pk::work(&asc_new)));
+        }
+        let (_, aby): &mut (String, By) = st.bymls.get_mut(&asc_old).ok_or(E::Format("land_battle_stance: ActionSeqContainer missing"))?;
+        let seqs: &mut Vec<Nd> = aby
+            .root
+            .get_mut("ActionSeqs")
+            .and_then(Nd::as_arr_mut)
+            .ok_or(E::Format("land_battle_stance: ActionSeqContainer has no ActionSeqs"))?;
+        for seq in seqs.iter_mut() {
+            if !unlock_step.is_empty() {
+                let low_key: String = format!("{unlock_step}_LowLife");
+                let (target_normal, target_low): (String, Option<String>) = {
+                    let map: &Nd = seq
+                        .get("AddActionVerbContSelectorPaths")
+                        .ok_or_else(|| Refusal::new(Kind::DataFile, "land_battle_stance: ActionSeq lacks AddActionVerbContSelectorPaths".to_string()).at_change(at).at_card(def.id))?;
+                    let norm: String = map
+                        .get(&unlock_step)
+                        .and_then(Nd::as_str)
+                        .map(str::to_string)
+                        .ok_or_else(|| Refusal::new(Kind::BadValue, format!("land_battle_stance: selector step {unlock_step} not found")).at_change(at).at_card(def.id))?;
+                    let low: Option<String> = map.get(&low_key).and_then(Nd::as_str).map(str::to_string);
+                    (norm, low)
+                };
+                seq.set("ActionVerbContainerSelectorPath", Nd::Str(target_normal.clone()));
+                if let Some(Nd::Map(entries)) = seq.get_mut("AddActionVerbContSelectorPaths") {
+                    for (k, v) in entries.iter_mut() {
+                        if k.starts_with("Step") && !k.ends_with("_LowLife") {
+                            *v = Nd::Str(target_normal.clone());
+                        } else if k.starts_with("Step") && k.ends_with("_LowLife")
+                            && let Some(ref low) = target_low
+                        {
+                            *v = Nd::Str(low.clone());
+                        }
+                    }
+                }
+            }
+            if guard_aim {
+                seq.set("IsGuardRunByAiming", Nd::Bool(true));
+            }
+            if perm_limit > 0 {
+                seq.set("AttackPermissionLimit", Nd::I32(perm_limit));
+            }
+        }
+    }
     Ok(())
 }
 

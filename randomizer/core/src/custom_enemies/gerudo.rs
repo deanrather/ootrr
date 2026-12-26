@@ -272,7 +272,11 @@ mod tests {
         assert_eq!(k.base.as_deref(), Some(BASE));
         let mut kd: crate::enemy_rando::data::Dies = k.dies_by.clone();
         assert_eq!((kd.hookshot, v.dies_by.hookshot), (Some(false), None));
+        assert_eq!((kd.slingshot, v.dies_by.slingshot), (Some(false), None));
+        assert_eq!((kd.boomerang, v.dies_by.boomerang), (Some(false), None));
         kd.hookshot = None;
+        kd.slingshot = None;
+        kd.boomerang = None;
         assert_eq!((kd, k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()));
         assert!(k.max_per_room.is_some() && v.max_per_room.is_some());
         assert!(k.outputs.as_ref().is_some_and(|o| o.iter().any(|x| x == "Dead") && o.iter().any(|x| x == "Logic_Alive")));
@@ -290,7 +294,7 @@ mod tests {
         assert!(!r.join(pack_of(CLASS)).is_file());
         let b: Vec<Entry> = base(&mut rf);
         let (_, back): (Made, Vec<Entry>) = staged_pack(&mut rf);
-        assert_eq!(back.len(), b.len() + 12);
+        assert_eq!(back.len(), b.len() + 23);
         for e in &b {
             assert_eq!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
         }
@@ -303,7 +307,7 @@ mod tests {
         assert_eq!(s(&a.root, &["Components", PERC_KEY]), format!("?{PERC_CLONE}"));
         assert_eq!(s(&a.root, &["Components", BSA_KEY]), format!("?{BSA_CLONE}"));
         let Some(Node::Map(c)) = a.root.get("Components") else { panic!() };
-        assert_eq!(c.len(), 6);
+        assert_eq!(c.len(), 9);
         let t: Byml = y(&back, &table_file(CLASS));
         assert_eq!(s(&t.root, &["Components", "DungeonBossCommonParam"]), format!("?{}", boss_file(CLASS)));
         assert_eq!(s(&t.root, &["Components", "EnemyCommonParam"]), format!("?{COMMON_CLONE}"));
@@ -516,7 +520,7 @@ mod tests {
         let want: Vec<String> = vec![pack_of(CLASS), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), death_table()];
         assert_eq!(m.outs.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), want);
         assert!(m.grown.is_empty());
-        assert_eq!(m.sizes.len(), 14);
+        assert_eq!(m.sizes.len(), 25);
         for (p, sz) in &m.sizes {
             assert!(*sz > 0 && t.get(p).is_none(), "{p}");
         }
@@ -608,5 +612,86 @@ mod tests {
         assert_eq!(cnow.root.get("SelectIdleBrainVerbDefault"), Some(&Node::U32(IDLE_WAIT)));
         assert_eq!(cnow.root.get("IsReturnToHomePosition"), Some(&Node::Bool(true)));
         assert_eq!(cnow.root.get("InvalidChangeToInaccessible"), Some(&Node::Bool(false)));
+    }
+
+    #[test]
+    fn feat_gerudo_fighter_baseline_unlocks_step3_hurts_other_enemies_and_blocks_slingshot_boomerang() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let (_, pk): (Made, Vec<Entry>) = staged_pack(&mut rf);
+        let bsa: Byml = y(&pk, BSA_CLONE);
+        let sched_path: String = s(&bsa.root, &["SchedulerParamPath"]).trim_start_matches("Work/").replace(".gyml", ".bgyml");
+        let sched: Byml = y(&pk, &sched_path);
+        let asc_ref: &str = sched.root.get("BrainVerbs").and_then(Node::as_arr).unwrap()[0].get("ActionSeqContainer").and_then(Node::as_str).unwrap();
+        let asc_path: String = asc_ref.trim_start_matches("Work/").replace(".gyml", ".bgyml");
+        let asc: Byml = y(&pk, &asc_path);
+        let seq: &Node = &asc.root.get("ActionSeqs").and_then(Node::as_arr).unwrap()[0];
+        let step3: &str = "Work/Game/BSA/ActionVerbContainerSelector/Enemy_MiddleBoss_GerudoThief_LandBattle_Step3.game__bsa__ActionVerbContainerSelector.gyml";
+        let step3_low: &str = "Work/Game/BSA/ActionVerbContainerSelector/Enemy_MiddleBoss_GerudoThief_LandBattle_Step3_LowLife.game__bsa__ActionVerbContainerSelector.gyml";
+        assert_eq!(seq.get("ActionVerbContainerSelectorPath").and_then(Node::as_str), Some(step3));
+        for k in ["Step1", "Step2", "Step3"] {
+            assert_eq!(seq.get("AddActionVerbContSelectorPaths").and_then(|m| m.get(k)).and_then(Node::as_str), Some(step3), "{k}");
+        }
+        for k in ["Step0_LowLife", "Step1_LowLife", "Step2_LowLife", "Step3_LowLife"] {
+            assert_eq!(seq.get("AddActionVerbContSelectorPaths").and_then(|m| m.get(k)).and_then(Node::as_str), Some(step3_low), "{k}");
+        }
+
+        let sh: Byml = y(&pk, &format!("Component/SensorHitParam/{CLASS}.game__component__SensorHitParam.bgyml"));
+        let bl: &[Node] = sh.root.get("DamageBlackList").and_then(Node::as_arr).unwrap();
+        assert!(!bl.is_empty());
+        let ap: Byml = y(&pk, &format!("GameBalance/AttackParam/{CLASS}.game__gamebalance__AttackParam.bgyml"));
+        let atk_arr: &[Node] = ap.root.get("AttackParams").and_then(Node::as_arr).unwrap();
+        assert!(atk_arr.iter().all(|item| item.get("ForceOverwriteAffiliation") == Some(&Node::U32(3_418_411_509))));
+        let rb_e: &Entry = pk.iter().find(|e| e.name.contains("_AtkAll_")).unwrap();
+        let rb: Byml = Byml::parse(&rb_e.data).unwrap();
+        assert_eq!(rb.root.get("LayerSensor").and_then(Node::as_str), Some("AttackAll"));
+        let cc_e: &Entry = pk.iter().find(|e| e.name.contains("_AttackAllReceipt_")).unwrap();
+        let cc: Byml = Byml::parse(&cc_e.data).unwrap();
+        assert_eq!(cc.root.get("LayerHitMask").and_then(Node::as_str), Some("AttackAllReceipt"));
+
+        let life: Byml = y(&pk, &format!("Component/LifeParam/{CLASS}.game__component__LifeParam.bgyml"));
+        let dmg_path: String = s(&life.root, &["DamageParameters"]).trim_start_matches("Work/").replace(".gyml", ".bgyml");
+        let dmg: Byml = y(&pk, &dmg_path);
+        let Node::Hash(rates) = dmg.root.get("ExternalDamageParameters").unwrap().get("DamageRates").unwrap() else { panic!() };
+        assert_eq!(rates.iter().find(|(k, _)| *k == 0x7a70_6ca7).map(|(_, v)| v), Some(&Node::F32(0.0)));
+        assert_eq!(rates.iter().find(|(k, _)| *k == 0xd1b7_e25f).map(|(_, v)| v), Some(&Node::F32(0.0)));
+    }
+
+    #[test]
+    fn feat_gerudo_thief_enhanced_kit_applies_to_all_four_fortress_encounters_and_custom_clone() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let enh: Layers = Layers::enhanced(true);
+        let m: Made = stage_with(&mut rf, &none, &t, &enh).unwrap();
+        let pk: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs[0].z).unwrap()).unwrap();
+        let ar: Ainb = Ainb::parse(&sarc::get(&pk, ACTION_ROOT_CLONE).unwrap().data).unwrap();
+        assert!(audit(&ar).is_empty());
+        for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:CoilLeap", "BasicAttack:BladeWave"] {
+            assert!(ar.cmd_root(cmd).is_some(), "{CLASS} missing {cmd}");
+        }
+        let bsa: Byml = y(&pk, BSA_CLONE);
+        let sched_path: String = s(&bsa.root, &["SchedulerParamPath"]).trim_start_matches("Work/").replace(".gyml", ".bgyml");
+        let sched: Byml = y(&pk, &sched_path);
+        let asc_ref: &str = sched.root.get("BrainVerbs").and_then(Node::as_arr).unwrap()[0].get("ActionSeqContainer").and_then(Node::as_str).unwrap();
+        let asc: Byml = y(&pk, &asc_ref.trim_start_matches("Work/").replace(".gyml", ".bgyml"));
+        let seq: &Node = &asc.root.get("ActionSeqs").and_then(Node::as_arr).unwrap()[0];
+        assert_eq!(seq.get("IsGuardRunByAiming"), Some(&Node::Bool(true)));
+        assert_eq!(seq.get("AttackPermissionLimit"), Some(&Node::I32(1)));
+
+        let recipes: Vec<Recipe> = crate::custom_enemies::shipped_in_place().unwrap();
+        for enemy in [BASE, "Enemy_MiddleBoss_GerudoThief_02", "Enemy_MiddleBoss_GerudoThief_03", "Enemy_MiddleBoss_GerudoThief_04"] {
+            let rec: &Recipe = recipes.iter().find(|x| x.enemy == enemy).unwrap();
+            let resolved: Recipe = enh.resolve(rec).unwrap();
+            let (made, _): (Made, Vec<fa::Note>) = fa::stage_layers(&mut rf, &none, &t, &resolved, &enh).unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&made.outs[0].z).unwrap()).unwrap();
+            let a_ref: String = s(&y(&es, &actor_file(enemy)).root, &["Components", BSA_KEY]).trim_start_matches('?').to_string();
+            let ar_ref: String = s(&y(&es, &a_ref).root, &["ActionSlotMainAin"]).trim_start_matches("Work/AI/Root/Enemy/").replace(".ain", ".ainb");
+            let ar_i: Ainb = Ainb::parse(&sarc::get(&es, &format!("AI/{ar_ref}")).unwrap().data).unwrap();
+            assert!(audit(&ar_i).is_empty(), "{enemy} audit failed");
+            for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:CoilLeap", "BasicAttack:BladeWave"] {
+                assert!(ar_i.cmd_root(cmd).is_some(), "{enemy} missing {cmd}");
+            }
+        }
     }
 }
