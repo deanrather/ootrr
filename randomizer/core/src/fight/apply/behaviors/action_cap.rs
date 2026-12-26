@@ -100,7 +100,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
 mod tests {
     use super::*;
     use crate::fight::apply::{apply as apply_recipe, Applied};
-    use crate::fight::recipe::{parse, Recipe};
+    use crate::fight::recipe::{parse, Layers, Recipe};
 
     fn romfs() -> Option<Romfs> {
         let dir: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -130,5 +130,25 @@ mod tests {
         assert_eq!(lb.prop_bool(loop_node, "IsLoop"), Some(true));
         assert_eq!(lb.prop_bool(loop_node, "IsUpdateNextInFrame"), Some(false));
         assert_eq!(lb.parents_of(loop_node).len(), 2);
+    }
+
+    #[test]
+    fn feat_biri_and_bari_enhanced_recipes_audit_clean() {
+        let Some(mut rf) = romfs() else { return };
+        let layers: Layers = Layers::enhanced(true);
+        for (enemy, raw) in [
+            ("Enemy_Biri", include_str!("../../../../../../data/behaviors/Enemy_Biri.json")),
+            ("Enemy_Bari", include_str!("../../../../../../data/behaviors/Enemy_Bari.json")),
+        ] {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
+            let r: Recipe = layers.resolve(&parse(raw).unwrap()).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            for e in &ap.entries {
+                if e.name.ends_with(".ainb") {
+                    let a: Ainb = Ainb::parse(&e.data).unwrap();
+                    assert!(audit(&a).is_empty(), "{enemy} {}: {:?}", e.name, audit(&a));
+                }
+            }
+        }
     }
 }
