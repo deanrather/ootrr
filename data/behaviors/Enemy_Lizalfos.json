@@ -12,7 +12,7 @@
         "command": "BasicAttack",
         "variation": "Feint",
         "chance": 20,
-        "at": 12,
+        "at": 9,
         "hold": 30,
         "hold_long": 54,
         "mode": "sway",
@@ -23,15 +23,15 @@
     },
     {
       "op": "behavior",
-      "id": "echo_cut",
+      "id": "flank_leap",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
-        "variation": "EchoCut",
-        "chance": 30,
-        "steps": ["BasicAttack", "BasicAttack:Fast"],
-        "gap": 12,
-        "recovery": 42,
+        "variation": "FlankLeap",
+        "chance": 25,
+        "steps": ["BasicAttack", "Jump", "BasicAttack:Fast"],
+        "gap": 4,
+        "recovery": 48,
         "recover_as": "Wait"
       }
     },
@@ -42,25 +42,57 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "RoarSlash",
-        "chance": 35,
+        "chance": 30,
         "steps": ["Uproar", "BasicAttack:Fast"],
-        "gap": 4,
+        "gap": 13,
         "recovery": 42,
         "recover_as": "Wait"
       }
     },
     {
       "op": "behavior",
-      "id": "flank_leap",
-      "card": "attack_chain",
+      "id": "magma_spit",
+      "card": "projectile_attack",
       "values": {
         "trigger": "BasicAttack",
-        "variation": "FlankLeap",
+        "variation": "MagmaSpit",
         "chance": 50,
-        "steps": ["BasicAttack", "Jump", "BasicAttack:Fast"],
-        "gap": 4,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Chin",
+        "charge": 40,
+        "charge_as": "Uproar",
+        "speed": 12.0,
+        "element": "fire",
+        "damage": 4,
+        "elink_user": "Twinrova_Bullet_FireBullet",
+        "follow": 8,
         "recovery": 48,
         "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pack_ambush",
+      "card": "selector_row",
+      "values": {
+        "selector": "BackLayer",
+        "command": "BasicAttack:MagmaSpit",
+        "weight": 3.0,
+        "add_weight": 0.5,
+        "first": false,
+        "min_dist": 4.5,
+        "max_dist": 14.0,
+        "los": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_immune",
+      "card": "element_immunity",
+      "values": {
+        "element": "fire"
       }
     }
   ]
