@@ -678,9 +678,17 @@ mod tests {
         let seq: &Node = &asc.root.get("ActionSeqs").and_then(Node::as_arr).unwrap()[0];
         assert_eq!(seq.get("IsGuardRunByAiming"), Some(&Node::Bool(true)));
         assert_eq!(seq.get("AttackPermissionLimit"), Some(&Node::I32(1)));
+        let step3_path: String = seq.get("ActionVerbContainerSelectorPath").and_then(Node::as_str).unwrap().trim_start_matches("Work/").replace(".gyml", ".bgyml");
+        assert!(step3_path.contains(CLASS), "{step3_path}");
+        let step3_by: Byml = y(&pk, &step3_path);
+        let step2_path: String = s(&step3_by.root, &["$parent"]).trim_start_matches("Work/").replace(".gyml", ".bgyml");
+        assert!(step2_path.contains(CLASS), "{step2_path}");
+        let step2_txt: String = format!("{:?}", y(&pk, &step2_path).root);
+        for var in ["FeintShort", "CoilLeap", "BladeWave"] {
+            assert!(step2_txt.contains(var), "{step2_path} missing {var}");
+        }
 
         let recipes: Vec<Recipe> = crate::custom_enemies::shipped_in_place().unwrap();
-        let step3: &str = "Work/Game/BSA/ActionVerbContainerSelector/Enemy_MiddleBoss_GerudoThief_LandBattle_Step3.game__bsa__ActionVerbContainerSelector.gyml";
         for enemy in [BASE, "Enemy_MiddleBoss_GerudoThief_02", "Enemy_MiddleBoss_GerudoThief_03", "Enemy_MiddleBoss_GerudoThief_04"] {
             let rec: &Recipe = recipes.iter().find(|x| x.enemy == enemy).unwrap();
             let resolved: Recipe = enh.resolve(rec).unwrap();
@@ -699,7 +707,7 @@ mod tests {
             let asc_r: &str = sched_i.root.get("BrainVerbs").and_then(Node::as_arr).unwrap()[0].get("ActionSeqContainer").and_then(Node::as_str).unwrap();
             let asc_i: Byml = y(&es, &asc_r.trim_start_matches("Work/").replace(".gyml", ".bgyml"));
             let seq_i: &Node = &asc_i.root.get("ActionSeqs").and_then(Node::as_arr).unwrap()[0];
-            assert_eq!(seq_i.get("ActionVerbContainerSelectorPath").and_then(Node::as_str), Some(step3), "{enemy}");
+            assert!(seq_i.get("ActionVerbContainerSelectorPath").and_then(Node::as_str).is_some_and(|p| p.contains("Step3") && p.contains(enemy)), "{enemy}");
             assert_eq!(seq_i.get("IsGuardRunByAiming"), Some(&Node::Bool(true)), "{enemy}");
             assert_eq!(seq_i.get("AttackPermissionLimit"), Some(&Node::I32(1)), "{enemy}");
         }
