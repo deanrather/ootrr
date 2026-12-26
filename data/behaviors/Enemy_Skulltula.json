@@ -15,35 +15,12 @@
     },
     {
       "op": "behavior",
-      "id": "silk_orb",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "SilkOrb",
-        "chance": 45,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "FireBall",
-        "bone": "Head",
-        "charge": 36,
-        "charge_as": "Wait",
-        "speed": 11.0,
-        "recovery": 48,
-        "recover_as": "Wait",
-        "in_action_root": true,
-        "element": "ice",
-        "damage": 4,
-        "elink_user": "Twinrova_Bullet_IceBullet"
-      }
-    },
-    {
-      "op": "behavior",
       "id": "web_slam",
       "card": "skulltula_web_slam",
       "values": {
         "trigger": "BasicAttack",
         "variation": "WebSlam",
-        "chance": 35,
+        "chance": 45,
         "up_speed": 6.0,
         "hover_frames": 24,
         "drop_speed": 20.0,

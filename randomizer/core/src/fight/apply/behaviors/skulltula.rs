@@ -732,8 +732,8 @@ mod tests {
             let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
             let action: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
             let vanilla_action: Ainb = Ainb::parse(&find_entry(&es, ACTION_ROOT_PATH).unwrap().data).unwrap();
-            assert_eq!(ap.extra_packs.len(), 1, "{enemy} missing SilkOrb projectile pack");
-            assert!(action.cmd_root("BasicAttack:SilkOrb").is_some(), "{enemy} missing BasicAttack:SilkOrb");
+            assert!(ap.extra_packs.is_empty(), "{enemy} unexpected extra projectile packs");
+            assert!(action.cmd_root("BasicAttack:SilkOrb").is_none(), "{enemy} unexpected BasicAttack:SilkOrb");
             let slam_root: usize = action.cmd_root("BasicAttack:WebSlam").unwrap();
             assert_eq!(action.el_type(slam_root), SPLIT_TIMING, "{enemy} WebSlam");
             assert_ne!(action.cmd_root("BasicAttack").unwrap(), vanilla_action.cmd_root("BasicAttack").unwrap(), "{enemy} BasicAttack dispatch");
