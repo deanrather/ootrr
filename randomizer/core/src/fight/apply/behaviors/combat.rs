@@ -1159,16 +1159,35 @@ pub(super) struct Conversion<'a> {
     pub spare_enemies: bool,
 }
 
-const ENEMY_ONLY_SENSORS: [(&str, &str, &str, &str); 2] = [
+const ENEMY_LAYER: &str = "Enemy";
+const ENEMY_ONLY_SENSORS:[(&str, &str, &str, &str); 2] = [
     ("RigidBodySensorNamePathAry", "LayerSensor", "AttackAll", "EnemyAttack"),
     ("CColSensorNamePathAry", "LayerHitMask", "AttackAllReceipt", "EnemyAttackReceipt"),
 ];
+
+fn already_spares(base: &[Entry], set: &Nd) -> bool {
+    ENEMY_ONLY_SENSORS.iter().all(|&(list, field, _, to)| {
+        let rows: &[Nd] = set.get(list).and_then(Nd::as_arr).unwrap_or_default();
+        !rows.is_empty()
+            && rows.iter().all(|row| {
+                row.get("FilePath")
+                    .and_then(Nd::as_str)
+                    .and_then(resolve_ref)
+                    .and_then(|path| base.iter().find(|e| e.name == path))
+                    .and_then(|e| By::parse(&e.data).ok())
+                    .is_some_and(|y| y.root.get(field).and_then(Nd::as_str).is_some_and(|v| v == to || v == ENEMY_LAYER))
+            })
+    })
+}
 
 fn spare_other_enemies(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
     let missing = || Refusal::new(Kind::DataFile, format!("{donor} has no AttackAll sensors in its own pack to narrow"));
     let physics_old: String = refd_opt(base, &pk::actor_file(donor), "Components/PhysicsRef").ok_or_else(missing)?;
     let set_old: String = refd_opt(base, &physics_old, "ControllerSetPath").ok_or_else(missing)?;
     let mut set: By = By::parse(&find_entry(base, &set_old)?.data)?;
+    if already_spares(base, &set.root) {
+        return Ok(());
+    }
     for (list, field, from, to) in ENEMY_ONLY_SENSORS {
         let mut narrowed: usize = 0;
         for (i, row) in set.root.get_mut(list).and_then(Nd::as_arr_mut).ok_or_else(missing)?.iter_mut().enumerate() {
@@ -1351,7 +1370,7 @@ pub(super) fn append_shooter_slot(
     if matches!(slot, Some("")) {
         return Err(refuse("a new shooter slot needs a name".into()).into());
     }
-    let (_, _, mut donor): (String, usize, By) = donor_shooter(def, rf, donor_actor)?;
+    let (donor_path, donor_len, mut donor): (String, usize, By) = donor_shooter(def, rf, donor_actor)?;
     let mut row: Nd = match slot {
         Some(_) => {
             let wanted: String = pk::work(&pk::actor_file(donor_projectile));
@@ -1375,6 +1394,11 @@ pub(super) fn append_shooter_slot(
     row.set("Actor", Nd::Str(actor.clone()));
 
     let own: Option<String> = st.actor_refs.get("ShooterRef").and_then(|r| r.strip_prefix('?')).map(str::to_string);
+    if own.is_none() && refd_opt(base_pack, &pk::actor_file(&n.base), "Components/ShooterRef").is_none() {
+        donor.root = Nd::Map(vec![("ShootableActorSettings".to_string(), Nd::Arr(vec![row]))]);
+        wire_shooter(n, st, donor_path, donor_len, donor);
+        return Ok(hash);
+    }
     let file: String = match own {
         Some(new) => st.bymls.iter().find(|(_, (p, _))| *p == new).map(|(old, _)| old.clone()).ok_or(E::Format("append_shooter_slot: the attached ShooterParam is missing"))?,
         None => st.resolve_and_wire_data(base_pack, n, SHOOTER_PARAM, at)?,
@@ -1518,11 +1542,15 @@ fn attach_shooter(
         Some(name) => Some(name_slot(first, name)),
         None => slot_hash(first),
     };
-    let shooter_new: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
-    st.add_peer(shooter_src.clone(), shooter_len);
-    st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
-    st.set_actor_ref("ShooterRef", &shooter_new);
+    wire_shooter(n, st, shooter_src, shooter_len, shooter_by);
     Ok(hash)
+}
+
+fn wire_shooter(n: &Names, st: &mut State, donor_path: String, donor_len: usize, shooter: By) {
+    let path: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
+    st.add_peer(donor_path.clone(), donor_len);
+    st.bymls.insert(donor_path, (path.clone(), shooter));
+    st.set_actor_ref("ShooterRef", &path);
 }
 
 pub(super) fn apply_attach_shooter_projectile(

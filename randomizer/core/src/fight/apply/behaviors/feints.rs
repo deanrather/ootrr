@@ -1699,7 +1699,7 @@ mod tests {
     #[test]
     fn feat_shell_blade_enhanced_moves_dispatch_through_set_action_verb_and_default_off_has_none() {
         let Some(mut rf) = romfs() else { return };
-        let vars: [&str; 3] = ["Double", "BaitExpose", "DiveLunge"];
+        let vars: [&str; 5] = ["AbyssalThunder", "PearlShot", "Double", "BaitExpose", "DiveLunge"];
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_ShellBlade")).unwrap()).unwrap();
         assert!(can_feint_pack(&es));
         let raw: &str = include_str!("../../../../../../data/behaviors/Enemy_ShellBlade.json");
@@ -1744,6 +1744,23 @@ mod tests {
                     assert_eq!(flags, crate::ainb::build::CONST, "{full} must not carry the use-default flag");
                     assert!(seq_a.parent_of(i).is_ok(), "{full} is not reachable");
                 }
+            }
+            let shooter: Option<&Entry> = ap.entries.iter().find(|e| e.name.starts_with("Component/ShooterParam/"));
+            assert_eq!(shooter.is_some(), enhanced, "enhanced {enhanced} shooter");
+            assert_eq!(ap.extra_packs.len(), if enhanced { 2 } else { 0 });
+            if let Some(e) = shooter {
+                let y: By = By::parse(&e.data).unwrap();
+                let rows: &[Nd] = y.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap();
+                let slots: Vec<(Option<u32>, Option<&str>)> =
+                    rows.iter().map(|s| (super::super::combat::slot_hash(s), s.get("Actor").and_then(Nd::as_str))).collect();
+                let thunder: String = pk::work(&pk::actor_file("PhantomGanon_Bullet_Thunder_Enemy_ShellBlade_Ootrr"));
+                let pearl: String = pk::work(&pk::actor_file("Octorok_Bullet_Enemy_ShellBlade_Ootrr"));
+                let want: [(Option<u32>, Option<&str>); 2] =
+                    [(Some(murmur3_32(b"Thunder", 0)), Some(&thunder)), (Some(murmur3_32(b"Octorok_Bullet", 0)), Some(&pearl))];
+                assert_eq!(slots, want);
+                let mut fired: Vec<Option<&str>> = action_a.find_els("OneShotShooterShoot").into_iter().map(|i| action_a.in_str(i, "ActorName")).collect();
+                fired.sort_unstable();
+                assert_eq!(fired, [Some("Octorok_Bullet"), Some("Thunder")]);
             }
             for var in ["FeintShort", "FeintLong"] {
                 assert!(action_a.cmd_root(&format!("BasicAttack:{var}")).is_none(), "enhanced {enhanced} {var}");

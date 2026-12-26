@@ -16,12 +16,55 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "abyssal_thunder",
+      "card": "overhead_strike",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "AbyssalThunder",
+        "chance": 20,
+        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
+        "donor_projectile": "PhantomGanon_Bullet_Thunder",
+        "slot": "Thunder",
+        "tell_step": "GetAngry",
+        "fire_at": 50,
+        "height": 3.0,
+        "drop_speed": 8.0,
+        "damage": 4,
+        "recovery": 30,
+        "recover_as": "WaitWater",
+        "spare_enemies": true,
+        "anchor": "target"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pearl_shot",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "PearlShot",
+        "chance": 25,
+        "donor_actor": "Enemy_Octorok",
+        "donor_projectile": "Octorok_Bullet",
+        "slot": "Octorok_Bullet",
+        "bone": "Scallop_Base",
+        "hop_step": "GetAngry",
+        "fire_at": 60,
+        "prepare_on_fire": true,
+        "speed": 12.0,
+        "damage": 4,
+        "recovery": 30,
+        "recover_as": "WaitWater"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "double_torpedo",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
-        "chance": 30,
+        "chance": 25,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 6,
         "recovery": 40
