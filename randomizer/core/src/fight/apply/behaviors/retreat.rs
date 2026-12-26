@@ -292,6 +292,21 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let seed: String = format!("{} retreat motion", n.enemy);
     let motion: usize = build_motion(a, &before, &seed, &m)?;
     add_command(a, RETREAT_CMD, motion, &format!("{seed} cmd"))?;
+    let mut hooked_roots: Vec<usize> = Vec::new();
+    for hit_cmd in ["InterruptSmallHit", "InterruptMediumHit"] {
+        if let Some(hit_root) = a.cmd_root(hit_cmd)
+            && !hooked_roots.contains(&hit_root)
+        {
+            hooked_roots.push(hit_root);
+            let k: u32 = a.pool.add(&flag_key);
+            let roll: usize = a.add_node(&build_draw(&format!("{seed} {hit_cmd} roll"), chance))?;
+            let set: usize = a.add_node(&set_flag(&format!("{seed} {hit_cmd} remember"), k, true).prop(1, "ExecuteOnce", flag(true)))?;
+            let missed: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} {hit_cmd} no retreat")))?;
+            let pick: usize = sticky_switch(a, &format!("{seed} {hit_cmd} chance"), roll, set, missed)?;
+            let wrapped: usize = a.add_node(&timed(&format!("{seed} on {hit_cmd}"), &[hit_root, pick]))?;
+            crate::ainb::graft::set_command(a, hit_cmd, wrapped)?;
+        }
+    }
     let table: String = st.resolve_and_wire_data(es, n, BB_TABLE, at)?;
     let (_, y): &mut (String, By) = st.bymls.get_mut(&table).ok_or(E::Format("retreat_on_hit: blackboard table missing"))?;
     let rows: &mut Vec<Nd> = y.root.get_mut("BlackboardParamBoolArray").and_then(Nd::as_arr_mut).ok_or(E::Format("retreat_on_hit: blackboard table has no bools"))?;

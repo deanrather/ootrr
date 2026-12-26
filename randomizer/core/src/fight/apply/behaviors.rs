@@ -7,6 +7,7 @@ mod feints;
 mod miniboss;
 mod poe;
 mod retreat;
+mod turn;
 
 pub(crate) use combat::can_apply_friendly_fire;
 
@@ -346,6 +347,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     anubis::CARD,
     retreat::CARD,
     creep::CARD,
+    turn::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
         name: "Gohma Claw Windup",
@@ -866,6 +868,9 @@ pub fn check_card(card: &str, values: &[(String, J)]) -> Result<(), Refusal> {
     if card == creep::CARD.id {
         creep::check_values(values)?;
     }
+    if card == turn::CARD.id {
+        turn::check_values(values)?;
+    }
     Ok(())
 }
 
@@ -965,6 +970,7 @@ pub(super) fn apply(
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "retreat_on_hit" => retreat::apply(base_pack, rf, n, st, at, values),
         "creep_attack" => creep::apply(base_pack, rf, n, st, at, values),
+        "turn_tuning" => turn::apply(base_pack, rf, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {

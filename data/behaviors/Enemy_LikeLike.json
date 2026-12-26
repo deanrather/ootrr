@@ -33,20 +33,13 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "retract_feint",
-      "card": "attack_chain",
+      "id": "turn_speed",
+      "card": "turn_tuning",
       "values": {
-        "trigger": "BasicAttack",
-        "variation": "Retract",
-        "chance": 36,
-        "steps": ["BasicAttack", "BasicAttack"],
-        "cut": 66,
-        "gap": 80,
-        "gap_as": "EatMode_End",
-        "lead_rate": 2.2,
-        "lead_frames": 68,
-        "recovery": 36,
-        "recover_as": "Wait"
+        "scale": 1.5,
+        "quick_chance": 20,
+        "quick_speed": 9.0,
+        "quick_lerp": 0.85
       }
     },
     {
@@ -56,7 +49,7 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Creep",
-        "chance": 35,
+        "chance": 45,
         "reach": 1.85,
         "speed": 1.6,
         "frames": 170,
@@ -69,15 +62,19 @@
     },
     {
       "op": "behavior",
-      "id": "double_gulp",
+      "id": "retract_feint",
       "card": "attack_chain",
       "values": {
         "trigger": "BasicAttack",
-        "variation": "Double",
-        "chance": 42,
+        "variation": "Retract",
+        "chance": 40,
         "steps": ["BasicAttack", "BasicAttack"],
-        "gap": 0,
-        "recovery": 48,
+        "cut": 66,
+        "gap": 80,
+        "gap_as": "EatMode_End",
+        "lead_rate": 2.2,
+        "lead_frames": 68,
+        "recovery": 36,
         "recover_as": "Wait"
       }
     },
@@ -86,11 +83,11 @@
       "id": "retreat",
       "card": "retreat_on_hit",
       "values": {
-        "chance": 60,
-        "frames": 108,
-        "speed": 1.6,
+        "chance": 80,
+        "frames": 84,
+        "speed": 2.4,
         "move_as": "Walk",
-        "move_rate": 2.5
+        "move_rate": 3.0
       }
     }
   ]
