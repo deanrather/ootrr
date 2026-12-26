@@ -1780,7 +1780,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_dodongo_five_move_kit_applies_and_is_inherited_by_clone() {
+    fn feat_dodongo_six_move_kit_applies_and_is_inherited_by_clone() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Dodongo")).unwrap()).unwrap();
         let basic_hash: u32 = murmur3_32(b"BasicAttack", 0);
@@ -1794,7 +1794,7 @@ mod tests {
             let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&parsed).unwrap();
             assert_eq!(off.changes, parsed.changes, "{enemy} changes with enhancements off");
             let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
-            assert_eq!(r.changes.len(), parsed.changes.len() + 5, "{enemy}");
+            assert_eq!(r.changes.len(), parsed.changes.len() + 7, "{enemy}");
             let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
             let mut audited: usize = 0;
             for p in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
@@ -1812,17 +1812,19 @@ mod tests {
                 .collect();
             assert_eq!(selectors.len(), 1, "{enemy}");
             let sel: By = By::parse(&selectors[0].data).unwrap();
-            for var in ["", "Feint", "FlameTail", "DoubleSpin", "EmberSpit"] {
+            for var in ["", "Feint", "FlameTail", "DoubleSpin", "EmberSpit", "MagmaFling"] {
                 let cmd: String = if var.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{var}") };
                 assert!(aa.cmd_root(&cmd).is_some(), "{enemy} missing {cmd}");
                 let w: Vec<(f32, f32)> = find_selector_weights(&sel, basic_hash, var);
                 assert_eq!(w.len(), 2, "{enemy} {cmd}");
                 for (weight, _) in w {
-                    assert!((weight - 0.2).abs() < 0.01, "{enemy} {cmd} weight {weight}");
+                    assert!((weight - 1.0 / 6.0).abs() < 0.01, "{enemy} {cmd} weight {weight}");
                 }
             }
 
+            let fling: &str = "Dodongo_Bullet_MagmaFling";
             assert!(ap.extra_packs.iter().any(|p| p.actor == bullet), "{enemy} has no {bullet} pack");
+            assert!(ap.extra_packs.iter().any(|p| p.actor == fling), "{enemy} has no {fling} pack");
             let shooter: String = refd_opt(&ap.entries, &pk::actor_file(enemy), "Components/ShooterRef").unwrap();
             assert!(ap.own.contains(&shooter), "{enemy} {shooter}");
             let shooter_by: By = By::parse(&find_entry(&ap.entries, &shooter).unwrap().data).unwrap();
@@ -1836,8 +1838,12 @@ mod tests {
                 .collect();
             let fire: String = pk::work(&pk::actor_file("Dodongo_Bullet_Fire"));
             let ember: String = pk::work(&pk::actor_file(bullet));
-            let want: Vec<(Option<u32>, Option<&str>)> =
-                vec![(Some(murmur3_32(b"Dodongo_Bullet_Fire", 0)), Some(fire.as_str())), (Some(murmur3_32(b"FireBall", 0)), Some(ember.as_str()))];
+            let magma: String = pk::work(&pk::actor_file(fling));
+            let want: Vec<(Option<u32>, Option<&str>)> = vec![
+                (Some(murmur3_32(b"Dodongo_Bullet_Fire", 0)), Some(fire.as_str())),
+                (Some(murmur3_32(b"FireBall", 0)), Some(ember.as_str())),
+                (Some(murmur3_32(b"MagmaFling", 0)), Some(magma.as_str())),
+            ];
             assert_eq!(slots, want, "{enemy}");
         }
     }
