@@ -17,6 +17,18 @@
       "to": 105.0
     },
     {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/SlingshotBullet",
+      "to": 0.0
+    },
+    {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/Boomerang",
+      "to": 0.0
+    },
+    {
       "op": "behavior",
       "id": "flank_leap_left",
       "card": "attack_chain",

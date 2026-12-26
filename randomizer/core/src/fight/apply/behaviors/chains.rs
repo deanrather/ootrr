@@ -662,6 +662,31 @@ mod tests {
                     });
                 assert!(picked, "{enemy} selectors never pick {command}");
             }
+            let dmg_entry: &Entry = ap
+                .entries
+                .iter()
+                .find(|e| ap.own.contains(&e.name) && e.name.starts_with("Life/DamageParameters/"))
+                .unwrap();
+            let dmg_doc: By = By::parse(&dmg_entry.data).unwrap();
+            let Nd::Hash(rates) = dmg_doc
+                .root
+                .get("ExternalDamageParameters")
+                .unwrap()
+                .get("DamageRates")
+                .unwrap()
+            else {
+                panic!("{enemy} DamageRates is not a hash map");
+            };
+            for (weapon, expected) in [
+                ("SlingshotBullet", 0.0f32),
+                ("Boomerang", 0.0f32),
+                ("Arrow", 1.0f32),
+                ("Hookshot", 1.0f32),
+            ] {
+                let key: u32 = murmur3_32(weapon.as_bytes(), 0);
+                let val: Option<&Nd> = rates.iter().find(|(k, _)| *k == key).map(|(_, v)| v);
+                assert_eq!(val, Some(&Nd::F32(expected)), "{enemy} DamageRates/{weapon}");
+            }
         }
     }
 
