@@ -3,7 +3,8 @@ use std::collections::BTreeMap as BM;
 use super::super::resolve_ref;
 use super::*;
 use crate::ainb::build::{Spec, LINKED};
-use crate::ainb::graft::{add_command, clone_leaf, copy_sharing_sources, graft, valid_command_name};
+use crate::ainb::graft::{add_command, clone_leaf, copy_sharing_sources, graft, set_command, valid_command_name, SIMULTANEOUS};
+use crate::difficulty::backup::TIMER;
 use crate::difficulty::hook::{self, flag, PARALLEL};
 use crate::error::Res;
 
@@ -29,6 +30,9 @@ const DAMAGED: &str = "QueryLifeIsExternalDamaged";
 const AND: &str = "QueryLogicalConjunction";
 const OR: &str = "QueryLogicalDisjunction";
 const UNTIL: &str = "ExecuteGenericBoolForceResult";
+const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
+const SET_BB_BOOL: &str = "ExecuteBlackboardSetBool";
+const SPLIT_TIMING: u16 = 500;
 const PLAYING: &str = "QueryASIsPlayingSame";
 const NOT: &str = "QueryInvertBool";
 const ON_FINISH: i32 = 2;
@@ -86,7 +90,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     heap_extra: 0x18000,
 };
 
-fn verb_id(command: &str) -> Option<i32> {
+pub(super) fn verb_id(command: &str) -> Option<i32> {
     match command {
         "BasicAttack" => Some(112),
         "RushAttack" => Some(116),
@@ -384,6 +388,15 @@ fn set_container_variation(c: &mut Nd, verb_hash: u32, base_var: &str, variation
     }
 }
 
+pub(super) fn distance_condition(dist: f32, far: bool) -> Nd {
+    Nd::Map(vec![
+        ("$type".to_string(), Nd::Str("game__bsa__ActionVerbPickConditionDistance".to_string())),
+        ("DefineNameHash".to_string(), Nd::U32(DIST_COND_HASH)),
+        ("Distance".to_string(), Nd::F32(dist)),
+        ("IsUseFarDistance".to_string(), Nd::Bool(far)),
+    ])
+}
+
 fn patch_selector(y: &mut By, verb_hash: u32, base_var: &str, specs: &[(String, i32, f32)], chance: i32, close: Option<(f32, f32)>) -> bool {
     let Some(Nd::Arr(arr)) = y.root.get_mut("ActionVerbContainers") else {
         return false;
@@ -428,12 +441,7 @@ fn patch_selector(y: &mut By, verb_hash: u32, base_var: &str, specs: &[(String, 
             }
         }
         if let Some((dist, weight)) = close {
-            let dist_cond: Nd = Nd::Map(vec![
-                ("$type".to_string(), Nd::Str("game__bsa__ActionVerbPickConditionDistance".to_string())),
-                ("DefineNameHash".to_string(), Nd::U32(DIST_COND_HASH)),
-                ("Distance".to_string(), Nd::F32(dist)),
-                ("IsUseFarDistance".to_string(), Nd::Bool(false)),
-            ]);
+            let dist_cond: Nd = distance_condition(dist, false);
             for (var, _, share) in specs {
                 let mut near: Nd = orig.clone();
                 set_container_variation(&mut near, verb_hash, base_var, var);
@@ -552,6 +560,17 @@ fn container_invokes(a: &Ainb) -> Vec<usize> {
         .collect()
 }
 
+fn aims_live(a: &Ainb, invoke: usize) -> bool {
+    a.find_in(invoke, VEC3_KIND, "TargetPos")
+        .and_then(|g| a.input(VEC3_KIND, g))
+        .and_then(|x| usize::try_from(x.src).ok())
+        .is_some_and(|src| {
+            input_closure(a, src)
+                .into_iter()
+                .any(|i| a.el_name(i) == super::steer::LIVE_TARGET && a.prop_bool(i, "OutputOnlyOnEnter") == Some(false))
+        })
+}
+
 fn gate_invokes(
     a: &mut Ainb,
     invokes: Vec<(usize, Option<u32>)>,
@@ -560,6 +579,7 @@ fn gate_invokes(
     specs: &[(String, i32, f32)],
     chance: i32,
     track: bool,
+    guard: Option<(&str, bool)>,
 ) -> Res<()> {
     let snap: Ainb = a.clone();
     for (idx, (orig_inv, key)) in invokes.into_iter().enumerate() {
@@ -585,12 +605,16 @@ fn gate_invokes(
             a.force_str_const(feint_inv, "ActionVerbVariation", var_name)?;
             if track {
                 let slot: i32 = snap.in_s32(orig_inv, "TargetSlot").unwrap_or(0);
-                let live: usize = snap
+                let live: Option<usize> = snap
                     .find_els(TARGET_POS)
                     .into_iter()
                     .find(|&i| snap.in_s32(i, "TargetSlot") == Some(slot))
-                    .ok_or(E::Format("The fight graph has no live position for the attack target"))?;
-                a.feed(feint_inv, VEC3_KIND, "TargetPos", live, "TargetPos")?;
+                    .or_else(|| snap.find_els(TARGET_POS).first().copied());
+                match live {
+                    Some(node) => a.feed(feint_inv, VEC3_KIND, "TargetPos", node, "TargetPos")?,
+                    None if aims_live(&snap, orig_inv) => {}
+                    None => return Err(E::Format("The fight graph has no live target position")),
+                }
             }
             invs.push(feint_inv);
         }
@@ -601,7 +625,11 @@ fn gate_invokes(
             sticky_switch(a, &format!("{seed} split gate"), split_roll, invs[0], invs[1])?
         };
         let roll: usize = build_roll(a, &seed, chance, verb_num, key)?;
-        let sel: usize = sticky_switch(a, &format!("{seed} gate"), roll, feint_branch, orig_inv)?;
+        let pick: usize = sticky_switch(a, &format!("{seed} gate"), roll, feint_branch, orig_inv)?;
+        let sel: usize = match guard {
+            Some((bb_key, want)) => super::chains::bool_gate(a, &seed, bb_key, want, pick, orig_inv)?,
+            None => pick,
+        };
         for (parent, plug_idx) in parents {
             a.params[parent].plugs[plug_idx].a = sel as u32;
         }
@@ -643,7 +671,7 @@ fn apply_simple_seqs(
                 if invokes.is_empty() {
                     return Err(Refusal::new(Kind::Graph, format!("{}: {key} never invokes the action of its container", n.enemy)).into());
                 }
-                gate_invokes(a, invokes, label, 0, specs, chance, false)?;
+                gate_invokes(a, invokes, label, 0, specs, chance, false, None)?;
             }
             own_container(es, n, st, &asc)?;
             if let Some((_, y)) = st.bymls.get_mut(&asc)
@@ -668,8 +696,14 @@ fn apply_selectors(
     chance: i32,
     close: Option<(f32, f32)>,
 ) -> Result<bool, Fail> {
+    let edited: usize = edit_selectors(es, n, st, &|_: &str, y: &By| selector_matches(y, verb_hash, base_var), &|y: &mut By| {
+        patch_selector(y, verb_hash, base_var, specs, chance, close);
+    })?;
+    Ok(edited > 0)
+}
+
+pub(super) fn edit_selectors(es: &[Entry], n: &Names, st: &mut State, wants: &dyn Fn(&str, &By) -> bool, edit: &dyn Fn(&mut By)) -> Result<usize, Fail> {
     let mut patched: BM<String, String> = BM::new();
-    let mut matched_any: bool = false;
     for asc in container_paths(es) {
         let asc_by: By = match By::parse(&find_entry(es, &asc)?.data) {
             Ok(y) => y,
@@ -688,12 +722,12 @@ fn apply_selectors(
             let Ok(avcs_by) = By::parse(&avcs_entry.data) else {
                 continue;
             };
-            if !selector_matches(&avcs_by, verb_hash, base_var) {
+            if !wants(&avcs_path, &avcs_by) {
                 continue;
             }
             let avcs_new: String = st.ensure_byml(es, &avcs_path, n.new(&avcs_path))?;
             if let Some((_, y)) = st.bymls.get_mut(&avcs_path) {
-                patch_selector(y, verb_hash, base_var, specs, chance, close);
+                edit(y);
             }
             patched.insert(avcs_path.clone(), avcs_new);
             asc_hits.push(avcs_path);
@@ -701,7 +735,6 @@ fn apply_selectors(
         if asc_hits.is_empty() {
             continue;
         }
-        matched_any = true;
         own_container(es, n, st, &asc)?;
         if let Some((_, by)) = st.bymls.get_mut(&asc)
             && let Some(Nd::Arr(seqs)) = by.root.get_mut("ActionSeqs")
@@ -724,7 +757,7 @@ fn apply_selectors(
             }
         }
     }
-    Ok(matched_any)
+    Ok(patched.len())
 }
 
 pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
@@ -835,7 +868,7 @@ fn land_battle_invokes(
     }
 }
 
-fn fight_graphs(es: &[Entry], n: &Names) -> Vec<String> {
+pub(super) fn fight_graphs(es: &[Entry], n: &Names) -> Vec<String> {
     if let Ok(path) = resolve_graph(es, n, &Graph::Fight(LAND_BATTLE.to_string())) {
         return vec![path];
     }
@@ -921,6 +954,7 @@ pub(super) fn patch_dispatch(
     chance: i32,
     close: Option<(f32, f32)>,
     track: bool,
+    guard: Option<(&str, bool)>,
 ) -> Result<bool, Fail> {
     let (base_verb, base_var): (&str, &str) = command.split_once(':').unwrap_or((command, ""));
     let verb: Option<i32> = verb_id(base_verb);
@@ -942,8 +976,9 @@ pub(super) fn patch_dispatch(
             hits.push((seq_path, invokes));
         }
     }
-    if track && (matched_sel || matched_simple || split) {
-        return Err(Refusal::new(Kind::BadValue, format!("{}: track needs a fight graph that invokes {command} itself", n.enemy)).into());
+    if (track || guard.is_some()) && (matched_sel || matched_simple || split) {
+        let what: &str = if track { "track" } else { "require_bool" };
+        return Err(Refusal::new(Kind::BadValue, format!("{}: {what} needs a fight graph that invokes {command} itself", n.enemy)).into());
     }
     if split && !matched_sel && !matched_simple {
         return dispatch_at_root(es, n, st, command, variation, specs, chance);
@@ -952,7 +987,7 @@ pub(super) fn patch_dispatch(
         matched_seq = true;
         let seq_dst: String = ensure_global_or_pack_ainb(es, rf, n, st, &seq_path, "feint")?;
         let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("Missing LandBattle graph"))?;
-        gate_invokes(a, seq_invokes, &label, verb_num, specs, chance, track)?;
+        gate_invokes(a, seq_invokes, &label, verb_num, specs, chance, track, guard)?;
         st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
     }
     Ok(matched_sel || matched_simple || matched_seq)
@@ -1064,10 +1099,61 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
         return Ok(());
     }
 
-    if !patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, close, false)? {
+    if !patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, close, false, None)? {
         return Err(refuse(format!("LandBattle has no {command} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())
+}
+
+pub fn until(a: &mut Ainb, seed: &str, frames: f32, cond: usize, hold: usize) -> Res<usize> {
+    let stop: usize = a.add_node(
+        &Spec::node(UNTIL, &format!("{seed} stop"))
+            .prop(0, "FalseResult", 0i32.to_le_bytes().to_vec())
+            .prop(0, "TrueResult", ON_FINISH.to_le_bytes().to_vec())
+            .linked(1, "Bool", cond, 0),
+    )?;
+    let done: usize = a.add_node(&Spec::node(SUCCESS, &format!("{seed} done")))?;
+    let limit: usize = a.add_node(
+        &Spec::node(TIMER, &format!("{seed} limit"))
+            .prop(1, "IsCountUpdateOnReset", flag(false))
+            .prop(1, "IsLoop", flag(false))
+            .prop(1, "NoChangeWhenChildIsBusy", flag(false))
+            .prop(1, "SelectChildOnEnterOnly", flag(false))
+            .prop(2, "CountFrames", frames.to_le_bytes().to_vec())
+            .prop(2, "RandomAddCountFrames", 0.0f32.to_le_bytes().to_vec())
+            .spare(2, "CurrentFrame")
+            .spare(2, "FinishFrame")
+            .kid(stop, "NotFinish")
+            .kid(done, "Finish"),
+    )?;
+    let par_seed: String = format!("{seed} par");
+    let mut par: Spec = Spec::composite(SIMULTANEOUS, &par_seed)
+        .prop(0, "EndPolicy", 0i32.to_le_bytes().to_vec())
+        .prop(0, "ResultPolicy", FIRST_CHILD.to_le_bytes().to_vec());
+    for c in [limit, hold] {
+        par = par.kid(c, "");
+    }
+    a.add_node(&par)
+}
+
+pub fn clear_on_enter(a: &mut Ainb, cmd: &str, key: &str, seed: &str) -> Res<()> {
+    let orig: usize = a.cmd_root(cmd).ok_or(E::Format("clear_on_enter: missing action command"))?;
+    let key_b: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
+    let clear: usize = a.add_node(
+        &Spec::node(SET_BB_BOOL, &format!("{seed} clear"))
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .prop(1, "Value", flag(false))
+            .prop(3, "BBKey", key_b),
+    )?;
+    let leave: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} leave")))?;
+    let split: usize = a.add_node(
+        &Spec::composite(SPLIT_TIMING, &format!("{seed} split"))
+            .prop(0, "ChildStateSyncPolicy", 0i32.to_le_bytes().to_vec())
+            .kid(clear, "Enter")
+            .kid(orig, "Update")
+            .kid(leave, "Leave"),
+    )?;
+    set_command(a, cmd, split)
 }
 
 #[cfg(test)]
@@ -1416,6 +1502,7 @@ mod tests {
             strict_behaviors: true,
             actors: vec!["Enemy_C_KnuckleWhite".to_string()],
             host: crate::modpack::Host::Eden,
+            ..Default::default()
         };
         let built: crate::fight::standalone::BuiltEnemies =
             crate::fight::standalone::build_enemies(&dir, &load, "t08-feint", &opts).unwrap();
@@ -1510,6 +1597,111 @@ mod tests {
         assert_eq!(aa.find_els(DAMAGED).len(), 1);
     }
 
+    fn read_behavior(enemy: &str) -> Recipe {
+        let path: std::path::PathBuf =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{enemy}.json"));
+        crate::fight::recipe::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn feat_stalchild_movesets_change_nothing_when_enhanced_is_off() {
+        let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
+        let unanimated: [&str; 4] = ["WalkBackwards", "Run", "Turn", "Strafe"];
+        for (enemy, cards) in [("Enemy_Stalchild", 8usize), ("Enemy_Stalchild_Big", 7usize)] {
+            assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy), "{enemy} not registered");
+            let shipped: Recipe = read_behavior(enemy);
+            assert_eq!(shipped.enhanced.len(), cards, "{enemy}");
+            for card in &shipped.enhanced {
+                let steps: Option<&[crate::json::Json]> = card.get("values").and_then(|v| v.get("steps")).and_then(crate::json::Json::as_arr);
+                if let Some(items) = steps {
+                    for step in items {
+                        let name: &str = step.as_str().unwrap().split(':').next().unwrap();
+                        assert!(!unanimated.contains(&name), "{enemy} chain step {name} has no animated AS clip");
+                    }
+                }
+            }
+            assert!(off.resolve(&shipped).unwrap().changes.is_empty(), "{enemy}");
+        }
+        for enemy in ["Enemy_C_Stalchild", "Enemy_C_StalchildBig"] {
+            let shipped: Recipe = read_behavior(enemy);
+            assert_eq!(off.resolve(&shipped).unwrap().changes, shipped.changes, "{enemy}");
+        }
+    }
+
+    #[test]
+    fn feat_stalchild_movesets_apply_in_place_and_on_inheriting_clones() {
+        let Some(mut rf) = romfs() else { return };
+        let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        for (enemy, cards) in [
+            ("Enemy_Stalchild", 8usize),
+            ("Enemy_Stalchild_Big", 7usize),
+            ("Enemy_C_Stalchild", 8usize),
+            ("Enemy_C_StalchildBig", 7usize),
+        ] {
+            let shipped: Recipe = read_behavior(enemy);
+            let r: Recipe = on.resolve(&shipped).unwrap();
+            assert_eq!(r.changes.len(), shipped.changes.len() + cards, "{enemy}");
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            for path in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap();
+                assert!(audit(&a).is_empty(), "{enemy} {path} audit: {:?}", audit(&a));
+            }
+            let bsa_entry: &Entry = ap
+                .own
+                .iter()
+                .find(|p| p.starts_with("Component/BSAParam/"))
+                .map(|p| find_entry(&ap.entries, p).unwrap())
+                .unwrap();
+            let bsa_by: crate::byml::Byml = crate::byml::Byml::parse(&bsa_entry.data).unwrap();
+            let action_ain: &str = bsa_by.root.get("ActionSlotMainAin").and_then(crate::byml::Node::as_str).unwrap();
+            let action_stem: &str = action_ain.rsplit('/').next().unwrap().strip_suffix(".ain").unwrap();
+            let action_path: String = format!("AI/{action_stem}.ainb");
+            let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, &action_path).unwrap().data).unwrap();
+            assert!(aa.cmd_root("BasicAttack:Left").is_some(), "{enemy} missing BasicAttack:Left");
+            assert!(aa.cmd_root("BasicAttack:Right").is_some(), "{enemy} missing BasicAttack:Right");
+            assert!(aa.cmd_root("BackWalk").is_some(), "{enemy} missing BackWalk");
+            assert!(!aa.find_els("QueryMathSubVector3f").is_empty(), "{enemy} BackWalk missing away vector");
+            assert!(!aa.find_els("OneshotGameBalanceReleaseMeleeBattlePermission").is_empty(), "{enemy} BackWalk missing melee permission release");
+            assert!(aa.cmd_root("BasicAttack:FeintLong").is_none(), "{enemy} FeintLong must be removed");
+            assert!(aa.cmd_root("BasicAttack:Rush").is_none(), "{enemy} Rush must be removed");
+            let is_big: bool = enemy.contains("Big");
+            let seq_path: &String = ap
+                .own
+                .iter()
+                .find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb") && (!is_big || !p.contains("_Enemy_Stalchild_LandBattle")))
+                .unwrap();
+            let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
+            for variation in ["", "Feint", "Double", "Triple", "Quad"] {
+                let cmd: String = if variation.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{variation}") };
+                assert!(aa.cmd_root(&cmd).is_some(), "{enemy} missing ActionRoot command {cmd}");
+                let invokes: Vec<usize> = sa
+                    .find_els(INVOKE)
+                    .into_iter()
+                    .filter(|&i| sa.in_s32(i, "ActionVerb") == Some(112) && sa.in_str(i, "ActionVerbVariation") == Some(variation))
+                    .collect();
+                assert_eq!(invokes.len(), 2, "{enemy} LandBattle invokes of {cmd}");
+                for i in invokes {
+                    assert!(sa.parent_of(i).is_ok(), "{enemy} {cmd} invoke {i} is unreachable");
+                    assert_eq!(sa.queries_listed(i), sa.queries_read(i), "{enemy} {cmd} invoke {i} query list");
+                }
+            }
+            assert_eq!(sa.find_els(DRAW).len(), 8, "{enemy}");
+            let asc_path: &String = ap
+                .own
+                .iter()
+                .find(|p| p.contains("LandBattle") && p.ends_with(".game__bsa__ActionSeqContainer.bgyml"))
+                .unwrap();
+            let asc_by: crate::byml::Byml = crate::byml::Byml::parse(&find_entry(&ap.entries, asc_path).unwrap().data).unwrap();
+            let seqs: &[crate::byml::Node] = asc_by.root.get("ActionSeqs").and_then(crate::byml::Node::as_arr).unwrap();
+            let range_keep: &crate::byml::Node = seqs
+                .iter()
+                .find(|s| s.get("$type").and_then(crate::byml::Node::as_str) == Some("game__bsa__ActionSeq_RangeKeepMove"))
+                .unwrap();
+            assert_eq!(range_keep.get("AttackPermissionLimit"), Some(&crate::byml::Node::I32(1)), "{enemy}");
+        }
+    }
+
     #[test]
     fn bug_verb_118_maps_to_dodge_attack_and_armor_rage_uses_has_armor_only_on_rage_row() {
         let Some(mut rf) = romfs() else { return };
@@ -1590,5 +1782,185 @@ mod tests {
             assert_eq!(mid_w.len(), 2, "expected base + close-range MidFeint rows in {}", avcs_e.name);
             assert!(mid_w.iter().any(|&(rw, aw)| (rw - 0.4).abs() < 1e-5 && (aw - 0.4).abs() < 1e-5));
         }
+    }
+
+    fn runs_from(a: &Ainb, top: usize, el: usize) -> bool {
+        let mut open: Vec<usize> = vec![el];
+        let mut seen: BS<usize> = BS::new();
+        while let Some(cur) = open.pop() {
+            if cur == top {
+                return true;
+            }
+            if seen.insert(cur) {
+                open.extend(a.parents_of(cur).into_iter().map(|(p, _)| p));
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn feat_keese_recipes_privatize_the_global_attack_graph_named_by_their_container() {
+        let Some(mut rf) = romfs() else { return };
+        const SEQ: &str = "AI/Enemy_Keese_TurnMoveAndAttack.actionseq.root.ainb";
+        const ASC: &str = "Game/BSA/ActionSeqContainer/Keese_LandBattle.game__bsa__ActionSeqContainer.bgyml";
+        const PLAIN: &[&str] = &["", "Double", "Flank"];
+        const FIRE: &[&str] = &["", "Double", "Flank", "Spit"];
+        let double: Change = Change::Behavior {
+            id: "dbl".to_string(),
+            card: "attack_chain".to_string(),
+            values: vec![
+                ("trigger".to_string(), J::from("BasicAttack")),
+                ("variation".to_string(), J::from("Double")),
+                ("chance".to_string(), J::Int(30)),
+                ("steps".to_string(), J::Arr(vec![J::from("BasicAttack"), J::from("Walk:AfterAttack"), J::from("BasicAttack")])),
+                ("retreat_step".to_string(), J::from("Walk:AfterAttack")),
+                ("retreat_speed".to_string(), J::Num(6.0)),
+                ("retreat_distance".to_string(), J::Num(7.0)),
+                ("retreat_frames".to_string(), J::Int(60)),
+                ("gap".to_string(), J::Int(0)),
+                ("recovery".to_string(), J::Int(24)),
+                ("recover_as".to_string(), J::from("Wait")),
+            ],
+        };
+        let flank: Change = Change::Behavior {
+            id: "flank".to_string(),
+            card: "attack_chain".to_string(),
+            values: vec![
+                ("trigger".to_string(), J::from("BasicAttack")),
+                ("variation".to_string(), J::from("Flank")),
+                ("chance".to_string(), J::Int(25)),
+                ("steps".to_string(), J::Arr(vec![J::from("CircleMove:AfterAttack"), J::from("BasicAttack")])),
+                ("orbit_step".to_string(), J::from("CircleMove:AfterAttack")),
+                ("orbit_speed".to_string(), J::Num(7.0)),
+                ("orbit_frames".to_string(), J::Int(90)),
+                ("orbit_as".to_string(), J::from("Wait")),
+                ("gap".to_string(), J::Int(0)),
+                ("recovery".to_string(), J::Int(24)),
+                ("recover_as".to_string(), J::from("Wait")),
+            ],
+        };
+        let spit: Change = Change::Behavior {
+            id: "spit".to_string(),
+            card: "projectile_attack".to_string(),
+            values: vec![
+                ("trigger".to_string(), J::from("BasicAttack")),
+                ("variation".to_string(), J::from("Spit")),
+                ("chance".to_string(), J::Int(30)),
+                ("require_bool".to_string(), J::from("IsFireKeese")),
+                ("require_value".to_string(), J::Bool(true)),
+            ],
+        };
+        for (enemy, base, moves, with_spit) in [
+            ("Enemy_Keese", "Enemy_Keese", PLAIN, false),
+            ("Enemy_Keese_Fire", "Enemy_Keese_Fire", FIRE, true),
+            ("Enemy_Keese_Ice", "Enemy_Keese_Ice", PLAIN, false),
+            ("Enemy_C_KamikazeKeese", "Enemy_Keese", PLAIN, false),
+        ] {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
+            assert!(!es.iter().any(|e| e.name == SEQ), "{enemy}");
+            assert!(seq_graph_paths(&es).iter().any(|p| p == SEQ), "{enemy}");
+            let mut changes: Vec<Change> = vec![double.clone(), flank.clone()];
+            if with_spit {
+                changes.push(spit.clone());
+            }
+            let r: Recipe = Recipe {
+                format: crate::fight::recipe::FORMAT_V2,
+                enemy: enemy.to_string(),
+                base: base.to_string(),
+                changes,
+                enhanced: Vec::new(),
+                multiplayer: Vec::new(),
+                inherit_base_layers: true,
+                layout: None,
+            };
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+
+            let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file(enemy)).unwrap().data).unwrap();
+            let bsa: String = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).and_then(resolve_ref).unwrap();
+            assert!(ap.own.contains(&bsa), "{enemy} {bsa}");
+            let sched: String = refd_opt(&ap.entries, &bsa, "SchedulerParamPath").unwrap();
+            assert!(ap.own.contains(&sched), "{enemy} {sched}");
+            let sched_by: By = By::parse(&find_entry(&ap.entries, &sched).unwrap().data).unwrap();
+            let ascs: Vec<String> = sched_by
+                .root
+                .get("BrainVerbs")
+                .and_then(Nd::as_arr)
+                .unwrap()
+                .iter()
+                .filter_map(|v| v.get("ActionSeqContainer").and_then(Nd::as_str).and_then(resolve_ref))
+                .collect();
+            assert!(!ascs.iter().any(|p| p == ASC), "{enemy} {ascs:?}");
+            let own_ascs: Vec<&String> = ascs.iter().filter(|p| ap.own.contains(p)).collect();
+            assert_eq!(own_ascs.len(), 1, "{enemy} {own_ascs:?}");
+            assert!(own_ascs[0].contains("Keese_LandBattle"), "{enemy} {own_ascs:?}");
+            let old_seqs: Vec<String> = seq_graph_paths(std::slice::from_ref(find_entry(&es, ASC).unwrap()));
+            let new_seqs: Vec<String> = seq_graph_paths(std::slice::from_ref(find_entry(&ap.entries, own_ascs[0]).unwrap()));
+            assert_eq!(old_seqs.len(), new_seqs.len(), "{enemy}");
+            let mut seq_new: Option<String> = None;
+            for (old, new) in old_seqs.iter().zip(&new_seqs) {
+                if old == SEQ {
+                    assert!(ap.own.contains(new), "{enemy} {new}");
+                    seq_new = Some(new.clone());
+                } else {
+                    assert_eq!(old, new, "{enemy}");
+                }
+            }
+
+            let seq_a: Ainb = Ainb::parse(&find_entry(&ap.entries, &seq_new.unwrap()).unwrap().data).unwrap();
+            assert!(audit(&seq_a).is_empty(), "{enemy} seq audit: {:?}", audit(&seq_a));
+            let action_ref: String = ref_str_opt(&ap.entries, &bsa, "ActionSlotMainAin").unwrap();
+            let action_path: String = format!("{AI_DIR}{}b", action_ref.rsplit('/').next().unwrap());
+            assert!(ap.own.contains(&action_path), "{enemy} {action_path}");
+            let action_a: Ainb = Ainb::parse(&find_entry(&ap.entries, &action_path).unwrap().data).unwrap();
+            assert!(audit(&action_a).is_empty(), "{enemy} action audit: {:?}", audit(&action_a));
+
+            let top: usize = seq_a.cmd_root("Root").unwrap();
+            eprintln!("{enemy}: {} attack graph elements", seq_a.els.len());
+            let mut built: Vec<String> = seq_a
+                .find_els(INVOKE)
+                .into_iter()
+                .filter(|&i| seq_a.in_s32(i, "ActionVerb") == Some(112))
+                .filter_map(|i| seq_a.in_str(i, "ActionVerbVariation").map(str::to_string))
+                .collect();
+            built.sort();
+            assert_eq!(built, moves, "{enemy}");
+            for &var in moves {
+                let live: usize = seq_a
+                    .find_els(INVOKE)
+                    .into_iter()
+                    .filter(|&i| seq_a.in_s32(i, "ActionVerb") == Some(112) && seq_a.in_str(i, "ActionVerbVariation") == Some(var))
+                    .filter(|&i| runs_from(&seq_a, top, i))
+                    .count();
+                assert_eq!(live, 1, "{enemy} {var:?}");
+                let aim: usize = matching_invokes(&seq_a, 112, var)[0];
+                assert!(aims_live(&seq_a, aim), "{enemy} {var:?}");
+                let command: String = if var.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{var}") };
+                assert!(action_a.cmd_root(&command).is_some(), "{enemy} missing {command}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_until_and_clear_on_enter_audit_clean_and_round_trip() {
+        let mut a: Ainb = crate::ainb::tests::synth();
+        let cond: usize = a.add_node(&build_draw("test cond", 50)).unwrap();
+        let hold: usize = a.add_node(&Spec::node(IDLE, "test hold")).unwrap();
+        let par: usize = until(&mut a, "test until", 30.0, cond, hold).unwrap();
+        assert_eq!(a.el_type(par), SIMULTANEOUS);
+        assert_eq!(a.prop_s32(par, "ResultPolicy"), Some(FIRST_CHILD));
+        let steps: Vec<usize> = a.params[par].group(2).iter().map(|p| p.a as usize).collect();
+        assert_eq!(steps.len(), 2);
+        assert_eq!(a.el_name(steps[0]), TIMER);
+        assert_eq!(a.prop_f32(steps[0], "CountFrames"), Some(30.0));
+        assert_eq!(steps[1], hold);
+        add_command(&mut a, "Wait", par, "test wait cmd").unwrap();
+        clear_on_enter(&mut a, "Wait", "IsTestFlag", "test clear").unwrap();
+        let wrapped: usize = a.cmd_root("Wait").unwrap();
+        assert_eq!(a.el_type(wrapped), SPLIT_TIMING);
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        let bytes: Vec<u8> = a.write().unwrap();
+        let back: Ainb = Ainb::parse(&bytes).unwrap();
+        assert_eq!(back.write().unwrap(), bytes);
+        assert!(audit(&back).is_empty(), "{:?}", audit(&back));
     }
 }
