@@ -1521,19 +1521,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_Leever",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.547,
+        "hp_mult": 2.547,
+        "damage_mult": 1.752,
+        "speed_mult": 0.657,
+        "turn_speed_mult": 0.657,
+        "attack_interval_mult": 1.523,
+        "sight_mult": 1.324,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_C_LeeverGiant": {
@@ -1859,19 +1860,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_PoeBlue",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.528,
+        "hp_mult": 2.528,
+        "damage_mult": 1.744,
+        "speed_mult": 0.659,
+        "turn_speed_mult": 0.659,
+        "attack_interval_mult": 1.518,
+        "sight_mult": 1.321,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_C_PoeFire": {
@@ -1925,19 +1927,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_PoeFire",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.615,
+        "hp_mult": 2.615,
+        "damage_mult": 1.78,
+        "speed_mult": 0.649,
+        "turn_speed_mult": 0.649,
+        "attack_interval_mult": 1.541,
+        "sight_mult": 1.334,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_C_PoeFlat": {
@@ -1991,19 +1994,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_PoeFlat",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.561,
+        "hp_mult": 2.561,
+        "damage_mult": 1.758,
+        "speed_mult": 0.655,
+        "turn_speed_mult": 0.655,
+        "attack_interval_mult": 1.527,
+        "sight_mult": 1.326,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_C_PoeGreen": {
@@ -2057,19 +2061,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_PoeGreen",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.642,
+        "hp_mult": 2.642,
+        "damage_mult": 1.791,
+        "speed_mult": 0.646,
+        "turn_speed_mult": 0.646,
+        "attack_interval_mult": 1.548,
+        "sight_mult": 1.338,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_C_PoeMeg": {
@@ -2123,19 +2128,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_PoeMeg",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.528,
+        "hp_mult": 2.528,
+        "damage_mult": 1.744,
+        "speed_mult": 0.659,
+        "turn_speed_mult": 0.659,
+        "attack_interval_mult": 1.518,
+        "sight_mult": 1.321,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_C_PoeRed": {
@@ -2189,19 +2195,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_PoeRed",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.561,
+        "hp_mult": 2.561,
+        "damage_mult": 1.758,
+        "speed_mult": 0.655,
+        "turn_speed_mult": 0.655,
+        "attack_interval_mult": 1.527,
+        "sight_mult": 1.326,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_C_PoeSharp": {
@@ -2255,19 +2262,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_PoeSharp",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.676,
+        "hp_mult": 2.676,
+        "damage_mult": 1.805,
+        "speed_mult": 0.642,
+        "turn_speed_mult": 0.642,
+        "attack_interval_mult": 1.557,
+        "sight_mult": 1.344,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_C_SkullKid": {
@@ -3081,19 +3089,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_DungeonBoss_Dodongo_SpawnBabyDodongo",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.425,
+        "hp_mult": 2.425,
+        "damage_mult": 1.701,
+        "speed_mult": 0.671,
+        "turn_speed_mult": 0.671,
+        "attack_interval_mult": 1.49,
+        "sight_mult": 1.304,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_DungeonBoss_Gohma_Egg": {
@@ -3236,19 +3245,20 @@
     "Enemy_Floormaster_Little": {
       "XS": {
         "actor": "Enemy_C_XS_Floormaster_Little",
-        "scale": 0.437,
-        "hp_mult": 0.437,
-        "damage_mult": 0.609,
-        "speed_mult": 1.451,
-        "turn_speed_mult": 1.451,
-        "attack_interval_mult": 0.689,
-        "sight_mult": 0.78,
+        "scale": 0.448,
+        "hp_mult": 0.448,
+        "damage_mult": 0.618,
+        "speed_mult": 1.435,
+        "turn_speed_mult": 1.435,
+        "attack_interval_mult": 0.697,
+        "sight_mult": 0.786,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "S": {
         "actor": "Enemy_C_S_Floormaster_Little",
@@ -3268,53 +3278,56 @@
       },
       "L": {
         "actor": "Enemy_C_L_Floormaster_Little",
-        "scale": 1.581,
-        "hp_mult": 1.581,
-        "damage_mult": 1.316,
-        "speed_mult": 0.814,
-        "turn_speed_mult": 0.814,
-        "attack_interval_mult": 1.229,
-        "sight_mult": 1.147,
+        "scale": 1.657,
+        "hp_mult": 1.657,
+        "damage_mult": 1.354,
+        "speed_mult": 0.797,
+        "turn_speed_mult": 0.797,
+        "attack_interval_mult": 1.255,
+        "sight_mult": 1.164,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "XL": {
         "actor": "Enemy_C_XL_Floormaster_Little",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.621,
+        "hp_mult": 2.621,
+        "damage_mult": 1.783,
+        "speed_mult": 0.648,
+        "turn_speed_mult": 0.648,
+        "attack_interval_mult": 1.543,
+        "sight_mult": 1.335,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_Floormaster_Little_Truth": {
       "XS": {
         "actor": "Enemy_C_XS_Floormaster_Little_Truth",
-        "scale": 0.437,
-        "hp_mult": 0.437,
-        "damage_mult": 0.609,
-        "speed_mult": 1.451,
-        "turn_speed_mult": 1.451,
-        "attack_interval_mult": 0.689,
-        "sight_mult": 0.78,
+        "scale": 0.471,
+        "hp_mult": 0.471,
+        "damage_mult": 0.637,
+        "speed_mult": 1.403,
+        "turn_speed_mult": 1.403,
+        "attack_interval_mult": 0.713,
+        "sight_mult": 0.798,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "S": {
         "actor": "Enemy_C_S_Floormaster_Little_Truth",
@@ -3334,35 +3347,37 @@
       },
       "L": {
         "actor": "Enemy_C_L_Floormaster_Little_Truth",
-        "scale": 1.581,
-        "hp_mult": 1.581,
-        "damage_mult": 1.316,
-        "speed_mult": 0.814,
-        "turn_speed_mult": 0.814,
-        "attack_interval_mult": 1.229,
-        "sight_mult": 1.147,
+        "scale": 1.674,
+        "hp_mult": 1.674,
+        "damage_mult": 1.362,
+        "speed_mult": 0.793,
+        "turn_speed_mult": 0.793,
+        "attack_interval_mult": 1.261,
+        "sight_mult": 1.167,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "XL": {
         "actor": "Enemy_C_XL_Floormaster_Little_Truth",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.621,
+        "hp_mult": 2.621,
+        "damage_mult": 1.783,
+        "speed_mult": 0.648,
+        "turn_speed_mult": 0.648,
+        "attack_interval_mult": 1.543,
+        "sight_mult": 1.335,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_Floormaster_Truth": {
@@ -3483,19 +3498,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_Freezard",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.444,
+        "hp_mult": 2.444,
+        "damage_mult": 1.709,
+        "speed_mult": 0.669,
+        "turn_speed_mult": 0.669,
+        "attack_interval_mult": 1.495,
+        "sight_mult": 1.307,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_Freezard_Fixed": {
@@ -3549,19 +3565,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_Freezard_Fixed",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.463,
+        "hp_mult": 2.463,
+        "damage_mult": 1.717,
+        "speed_mult": 0.667,
+        "turn_speed_mult": 0.667,
+        "attack_interval_mult": 1.5,
+        "sight_mult": 1.311,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_Gibdo": {
@@ -3705,67 +3722,71 @@
     "Enemy_Gohma_Larva": {
       "XS": {
         "actor": "Enemy_C_XS_Gohma_Larva",
-        "scale": 0.4,
-        "hp_mult": 0.4,
-        "damage_mult": 0.577,
-        "speed_mult": 1.51,
-        "turn_speed_mult": 1.51,
-        "attack_interval_mult": 0.662,
-        "sight_mult": 0.76,
+        "scale": 0.272,
+        "hp_mult": 0.272,
+        "damage_mult": 0.458,
+        "speed_mult": 1.797,
+        "turn_speed_mult": 1.797,
+        "attack_interval_mult": 0.557,
+        "sight_mult": 0.677,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "S": {
         "actor": "Enemy_C_S_Gohma_Larva",
-        "scale": 0.632,
-        "hp_mult": 0.632,
-        "damage_mult": 0.759,
-        "speed_mult": 1.229,
-        "turn_speed_mult": 1.229,
-        "attack_interval_mult": 0.813,
-        "sight_mult": 0.871,
+        "scale": 0.494,
+        "hp_mult": 0.494,
+        "damage_mult": 0.655,
+        "speed_mult": 1.373,
+        "turn_speed_mult": 1.373,
+        "attack_interval_mult": 0.728,
+        "sight_mult": 0.809,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "L": {
         "actor": "Enemy_C_L_Gohma_Larva",
-        "scale": 1.581,
-        "hp_mult": 1.581,
-        "damage_mult": 1.316,
-        "speed_mult": 0.814,
-        "turn_speed_mult": 0.814,
-        "attack_interval_mult": 1.229,
-        "sight_mult": 1.147,
+        "scale": 1.833,
+        "hp_mult": 1.833,
+        "damage_mult": 1.438,
+        "speed_mult": 0.761,
+        "turn_speed_mult": 0.761,
+        "attack_interval_mult": 1.313,
+        "sight_mult": 1.199,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "XL": {
         "actor": "Enemy_C_XL_Gohma_Larva",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.732,
+        "hp_mult": 2.732,
+        "damage_mult": 1.828,
+        "speed_mult": 0.636,
+        "turn_speed_mult": 0.636,
+        "attack_interval_mult": 1.572,
+        "sight_mult": 1.352,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_Guay": {
@@ -4461,85 +4482,90 @@
     "Enemy_Peahat_Larva": {
       "XS": {
         "actor": "Enemy_C_XS_Peahat_Larva",
-        "scale": 0.437,
-        "hp_mult": 0.437,
-        "damage_mult": 0.609,
-        "speed_mult": 1.451,
-        "turn_speed_mult": 1.451,
-        "attack_interval_mult": 0.689,
-        "sight_mult": 0.78,
+        "scale": 0.336,
+        "hp_mult": 0.336,
+        "damage_mult": 0.52,
+        "speed_mult": 1.634,
+        "turn_speed_mult": 1.634,
+        "attack_interval_mult": 0.612,
+        "sight_mult": 0.721,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "S": {
         "actor": "Enemy_C_S_Peahat_Larva",
-        "scale": 0.661,
-        "hp_mult": 0.661,
-        "damage_mult": 0.78,
-        "speed_mult": 1.205,
-        "turn_speed_mult": 1.205,
-        "attack_interval_mult": 0.83,
-        "sight_mult": 0.883,
+        "scale": 0.599,
+        "hp_mult": 0.599,
+        "damage_mult": 0.735,
+        "speed_mult": 1.259,
+        "turn_speed_mult": 1.259,
+        "attack_interval_mult": 0.794,
+        "sight_mult": 0.857,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "L": {
         "actor": "Enemy_C_L_Peahat_Larva",
-        "scale": 1.581,
-        "hp_mult": 1.581,
-        "damage_mult": 1.316,
-        "speed_mult": 0.814,
-        "turn_speed_mult": 0.814,
-        "attack_interval_mult": 1.229,
-        "sight_mult": 1.147,
+        "scale": 1.644,
+        "hp_mult": 1.644,
+        "damage_mult": 1.348,
+        "speed_mult": 0.8,
+        "turn_speed_mult": 0.8,
+        "attack_interval_mult": 1.251,
+        "sight_mult": 1.161,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "XL": {
         "actor": "Enemy_C_XL_Peahat_Larva",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.84,
+        "hp_mult": 2.84,
+        "damage_mult": 1.871,
+        "speed_mult": 0.625,
+        "turn_speed_mult": 0.625,
+        "attack_interval_mult": 1.6,
+        "sight_mult": 1.368,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_Peahat_Larva_Independent": {
       "XS": {
         "actor": "Enemy_C_XS_Peahat_Larva_Independent",
-        "scale": 0.437,
-        "hp_mult": 0.437,
-        "damage_mult": 0.609,
-        "speed_mult": 1.451,
-        "turn_speed_mult": 1.451,
-        "attack_interval_mult": 0.689,
-        "sight_mult": 0.78,
+        "scale": 0.363,
+        "hp_mult": 0.363,
+        "damage_mult": 0.544,
+        "speed_mult": 1.578,
+        "turn_speed_mult": 1.578,
+        "attack_interval_mult": 0.634,
+        "sight_mult": 0.738,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "S": {
         "actor": "Enemy_C_S_Peahat_Larva_Independent",
@@ -4559,35 +4585,37 @@
       },
       "L": {
         "actor": "Enemy_C_L_Peahat_Larva_Independent",
-        "scale": 1.581,
-        "hp_mult": 1.581,
-        "damage_mult": 1.316,
-        "speed_mult": 0.814,
-        "turn_speed_mult": 0.814,
-        "attack_interval_mult": 1.229,
-        "sight_mult": 1.147,
+        "scale": 1.64,
+        "hp_mult": 1.64,
+        "damage_mult": 1.346,
+        "speed_mult": 0.8,
+        "turn_speed_mult": 0.8,
+        "attack_interval_mult": 1.249,
+        "sight_mult": 1.16,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "XL": {
         "actor": "Enemy_C_XL_Peahat_Larva_Independent",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.718,
+        "hp_mult": 2.718,
+        "damage_mult": 1.822,
+        "speed_mult": 0.638,
+        "turn_speed_mult": 0.638,
+        "attack_interval_mult": 1.568,
+        "sight_mult": 1.35,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_Poe": {
@@ -4641,19 +4669,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_Poe",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.475,
+        "hp_mult": 2.475,
+        "damage_mult": 1.722,
+        "speed_mult": 0.665,
+        "turn_speed_mult": 0.665,
+        "attack_interval_mult": 1.504,
+        "sight_mult": 1.312,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_ReDead": {
@@ -5486,35 +5515,37 @@
     "Enemy_Stinger": {
       "XS": {
         "actor": "Enemy_C_XS_Stinger",
-        "scale": 0.4,
-        "hp_mult": 0.4,
-        "damage_mult": 0.577,
-        "speed_mult": 1.51,
-        "turn_speed_mult": 1.51,
-        "attack_interval_mult": 0.662,
-        "sight_mult": 0.76,
+        "scale": 0.286,
+        "hp_mult": 0.286,
+        "damage_mult": 0.472,
+        "speed_mult": 1.756,
+        "turn_speed_mult": 1.756,
+        "attack_interval_mult": 0.569,
+        "sight_mult": 0.687,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "S": {
         "actor": "Enemy_C_S_Stinger",
-        "scale": 0.632,
-        "hp_mult": 0.632,
-        "damage_mult": 0.759,
-        "speed_mult": 1.229,
-        "turn_speed_mult": 1.229,
-        "attack_interval_mult": 0.813,
-        "sight_mult": 0.871,
+        "scale": 0.523,
+        "hp_mult": 0.523,
+        "damage_mult": 0.678,
+        "speed_mult": 1.339,
+        "turn_speed_mult": 1.339,
+        "attack_interval_mult": 0.747,
+        "sight_mult": 0.823,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "L": {
         "actor": "Enemy_C_L_Stinger",
@@ -5534,37 +5565,39 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_Stinger",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.789,
+        "hp_mult": 2.789,
+        "damage_mult": 1.85,
+        "speed_mult": 0.63,
+        "turn_speed_mult": 0.63,
+        "attack_interval_mult": 1.587,
+        "sight_mult": 1.36,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_Stinger_UnderWater": {
       "XS": {
         "actor": "Enemy_C_XS_Stinger_UnderWater",
-        "scale": 0.4,
-        "hp_mult": 0.4,
-        "damage_mult": 0.577,
-        "speed_mult": 1.51,
-        "turn_speed_mult": 1.51,
-        "attack_interval_mult": 0.662,
-        "sight_mult": 0.76,
+        "scale": 0.35,
+        "hp_mult": 0.35,
+        "damage_mult": 0.533,
+        "speed_mult": 1.604,
+        "turn_speed_mult": 1.604,
+        "attack_interval_mult": 0.623,
+        "sight_mult": 0.73,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "S": {
         "actor": "Enemy_C_S_Stinger_UnderWater",
@@ -5600,19 +5633,20 @@
       },
       "XL": {
         "actor": "Enemy_C_XL_Stinger_UnderWater",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 2.621,
+        "hp_mult": 2.621,
+        "damage_mult": 1.783,
+        "speed_mult": 0.648,
+        "turn_speed_mult": 0.648,
+        "attack_interval_mult": 1.543,
+        "sight_mult": 1.335,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_Tailpasaran": {
