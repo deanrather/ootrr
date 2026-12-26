@@ -1799,14 +1799,44 @@ mod tests {
             "BasicAttack:FeintLong",
             "ConsecutiveAttack:LateFinish",
             "JumpAttack:Coil",
-            "BasicAttack:FadeLeap",
-            "BasicAttack:LeapFollow",
             "BasicAttack:ShieldBash",
+            "BasicAttack:GraveBolt",
         ] {
             assert!(a.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
         }
+        for cmd in ["BasicAttack:FadeLeap", "BasicAttack:LeapFollow"] {
+            assert!(a.cmd_root(cmd).is_none(), "{cmd} was dropped");
+        }
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let g: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&g).is_empty(), "{}: {:?}", e.name, audit(&g));
+        }
 
         let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file("Enemy_Stalfos")).unwrap().data).unwrap();
+        let mut packs: Vec<(&str, Option<&str>)> = ap.extra_packs.iter().map(|x| (x.actor.as_str(), x.donor.as_deref())).collect();
+        packs.sort();
+        let bash: &str = "Enemy_Stalfos_Ootrr_ShieldBash";
+        let bolt: &str = "PoeHyrule_Bullet_FireBall_Enemy_Stalfos_Ootrr";
+        assert_eq!(packs, [(bash, Some("Enemy_MoblinClub_ShockWave")), (bolt, Some("PoeHyrule_Bullet_FireBall"))]);
+        let shooter_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("ShooterRef")).and_then(Nd::as_str).unwrap();
+        let shooter_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(shooter_ref).unwrap()).unwrap().data).unwrap();
+        let rows: Vec<(Option<u32>, Option<&str>)> = shooter_by
+            .root
+            .get("ShootableActorSettings")
+            .and_then(Nd::as_arr)
+            .unwrap()
+            .iter()
+            .map(|s| (super::super::combat::slot_hash(s), s.get("Actor").and_then(Nd::as_str)))
+            .collect();
+        let bash_file: String = pk::work(&pk::actor_file(bash));
+        let bolt_file: String = pk::work(&pk::actor_file(bolt));
+        assert_eq!(
+            rows,
+            [
+                (Some(murmur3_32(b"ShieldBash", 0)), Some(bash_file.as_str())),
+                (Some(murmur3_32(b"GraveBolt", 0)), Some(bolt_file.as_str())),
+            ]
+        );
         let bsa_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap();
         let bsa_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(bsa_ref).unwrap()).unwrap().data).unwrap();
         let slot: &str = bsa_by.root.get("ActionSlotMainAin").and_then(Nd::as_str).unwrap();
@@ -1820,7 +1850,7 @@ mod tests {
             .collect();
         assert!(!selectors.is_empty());
         for (verb, variations) in [
-            ("BasicAttack", vec!["FeintShort", "FeintLong", "FadeLeap", "LeapFollow", "ShieldBash"]),
+            ("BasicAttack", vec!["FeintShort", "FeintLong", "ShieldBash", "GraveBolt"]),
             ("ConsecutiveAttack", vec!["LateFinish"]),
             ("JumpAttack", vec!["Coil"]),
         ] {

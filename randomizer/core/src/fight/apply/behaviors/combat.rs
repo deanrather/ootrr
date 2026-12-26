@@ -58,6 +58,7 @@ const SHOCKWAVE_CC_VANILLA: &str = "Phive/ContactCollectionSensorParam/EnemyAtta
 const SHOCKWAVE_ATK_PARAM: &str = "GameBalance/AttackParam/Enemy_MoblinClub_ShockWave.game__gamebalance__AttackParam.bgyml";
 const SHOCKWAVE_SHOOTABLE: &str = "Component/ShootableParam/Enemy_MoblinClub_ShockWave.game__component__ShootableParam.bgyml";
 const SHOCKWAVE_DONOR: &str = "Enemy_Moblin_Club";
+const SHIELD_BASH_SLOT: &str = "ShieldBash";
 const SHOCKWAVE_ATK_ID: &str = "MoblinClubShockWave";
 const SHIELD_BASH_ATK_ID: &str = "ShieldBashImpact";
 const MUL_VEC3: &str = "QueryMathMulF32AndVector3f";
@@ -1285,6 +1286,13 @@ pub(super) fn slot_hash(setting: &Nd) -> Option<u32> {
     }
 }
 
+fn name_slot(setting: &mut Nd, name: &str) -> u32 {
+    let h: u32 = murmur3_32(name.as_bytes(), 0);
+    let key: Nd = if matches!(setting.get("KeyHash"), Some(Nd::I32(_))) { Nd::I32(h as i32) } else { Nd::U32(h) };
+    setting.set("KeyHash", key);
+    h
+}
+
 fn shooter_settings(y: &mut By) -> Res<&mut Vec<Nd>> {
     y.root.get_mut("ShootableActorSettings").and_then(Nd::as_arr_mut).ok_or(E::Format("shooter: ShooterParam has no ShootableActorSettings"))
 }
@@ -1345,14 +1353,13 @@ pub(super) fn append_shooter_slot(
     check_ready_slot(def, at, donor_actor, &row)?;
     let (hash, dup_msg): (Option<u32>, String) = match slot {
         Some(name) => {
-            let h: u32 = murmur3_32(name.as_bytes(), 0);
-            let key: Nd = if matches!(row.get("KeyHash"), Some(Nd::I32(_))) { Nd::I32(h as i32) } else { Nd::U32(h) };
-            row.set("KeyHash", key);
+            let h: u32 = name_slot(&mut row, name);
             (Some(h), format!("{} already has a shooter slot named {name}", n.enemy))
         }
         None => (slot_hash(&row), format!("{} already has a shooter slot with the same name as the first one of {donor_actor}", n.base)),
     };
-    row.set("Actor", Nd::Str(pk::work(&pk::actor_file(projectile_name))));
+    let actor: String = pk::work(&pk::actor_file(projectile_name));
+    row.set("Actor", Nd::Str(actor.clone()));
 
     let own: Option<String> = st.actor_refs.get("ShooterRef").and_then(|r| r.strip_prefix('?')).map(str::to_string);
     let file: String = match own {
@@ -1363,6 +1370,9 @@ pub(super) fn append_shooter_slot(
     let settings: &mut Vec<Nd> = shooter_settings(mine)?;
     if hash.is_some() && settings.iter().any(|s| slot_hash(s) == hash) {
         return Err(refuse(dup_msg).into());
+    }
+    if settings.iter().any(|s| s.get("Actor").and_then(Nd::as_str) == Some(actor.as_str())) {
+        return Err(refuse(format!("{} already shoots {projectile_name}, so give this one its own projectile name", n.enemy)).into());
     }
     settings.push(row);
     Ok(hash)
@@ -1464,22 +1474,42 @@ pub(super) fn attach_shooter_pack(
     damage: i32,
     convert: &Conversion,
     append: bool,
+    slot: Option<&str>,
 ) -> Result<Option<u32>, Fail> {
     check_actor_token(def, at, "donor_actor", donor_actor)?;
     clone_projectile(def, rf, st, at, donor_projectile, projectile_name, range, radius_scale, power_rate, damage, convert)?;
+    attach_shooter(def, es, rf, n, st, at, donor_actor, donor_projectile, projectile_name, append, slot)
+}
+
+fn attach_shooter(
+    def: &BehaviorCardDef,
+    es: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    donor_actor: &str,
+    donor_projectile: &str,
+    projectile_name: &str,
+    append: bool,
+    slot: Option<&str>,
+) -> Result<Option<u32>, Fail> {
     if append && (st.actor_refs.contains_key("ShooterRef") || refd_opt(es, &pk::actor_file(&n.base), "Components/ShooterRef").is_some()) {
-        return append_shooter_slot(def, es, rf, n, st, at, donor_actor, donor_projectile, projectile_name, None);
+        return append_shooter_slot(def, es, rf, n, st, at, donor_actor, donor_projectile, projectile_name, slot);
     }
     let (shooter_src, shooter_len, mut shooter_by): (String, usize, By) = donor_shooter(def, rf, donor_actor)?;
     let first: &mut Nd = shooter_settings(&mut shooter_by)?.first_mut().ok_or(E::Format("attach_shooter_projectile: ShootableActorSettings is empty"))?;
     check_ready_slot(def, at, donor_actor, first)?;
     first.set("Actor", Nd::Str(pk::work(&pk::actor_file(projectile_name))));
-    let slot: Option<u32> = slot_hash(first);
+    let hash: Option<u32> = match slot {
+        Some(name) => Some(name_slot(first, name)),
+        None => slot_hash(first),
+    };
     let shooter_new: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
     st.add_peer(shooter_src.clone(), shooter_len);
     st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
     st.set_actor_ref("ShooterRef", &shooter_new);
-    Ok(slot)
+    Ok(hash)
 }
 
 pub(super) fn apply_attach_shooter_projectile(
@@ -1498,7 +1528,7 @@ pub(super) fn apply_attach_shooter_projectile(
     let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
     let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
     let damage: i32 = param_s32(def, values, "damage", at)?;
-    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false)?;
+    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false, None)?;
     Ok(())
 }
 
@@ -1526,7 +1556,7 @@ pub(super) fn apply_shooter_move(
     let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
     let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
     let damage: i32 = param_s32(def, values, "damage", at)?;
-    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false)?;
+    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false, None)?;
     Ok(())
 }
 
@@ -2202,9 +2232,6 @@ pub(super) fn apply_shield_bash(
     if variation.is_empty() || variation.contains(':') || !crate::ainb::graft::valid_command_name(&full_cmd) {
         return Err(refuse(format!("Invalid shield_bash variation name {full_cmd:?}")).into());
     }
-    if st.actor_refs.contains_key("ShooterRef") || refd_opt(base_pack, &pk::actor_file(&n.base), "Components/ShooterRef").is_some() {
-        return Err(refuse("the enemy already has a shooter".into()).into());
-    }
 
     let sw_actor: String = format!("{}_ShieldBash", n.enemy);
     let base_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SHOCKWAVE_ACTOR))?)?;
@@ -2303,22 +2330,7 @@ pub(super) fn apply_shield_bash(
     new_es.push(Entry { name: pk::actor_file(&sw_actor), data: sw_ap });
     st.add_extra_pack(sw_actor.clone(), Some(SHOCKWAVE_ACTOR.to_string()), base_es, new_es);
 
-    let donor_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SHOCKWAVE_DONOR))?)?;
-    let shooter_src: String = refd_opt(&donor_es, &pk::actor_file(SHOCKWAVE_DONOR), "Components/ShooterRef")
-        .ok_or_else(|| E::Msg(format!("{}: {SHOCKWAVE_DONOR} has no ShooterRef", def.id)))?;
-    let shooter_entry: &Entry = find_entry(&donor_es, &shooter_src)?;
-    let mut shooter_by: By = By::parse(&shooter_entry.data)?;
-    let settings: &mut Vec<Nd> = shooter_by
-        .root
-        .get_mut("ShootableActorSettings")
-        .and_then(Nd::as_arr_mut)
-        .ok_or(E::Format("shield_bash: ShooterParam has no ShootableActorSettings"))?;
-    let first: &mut Nd = settings.first_mut().ok_or(E::Format("shield_bash: ShootableActorSettings is empty"))?;
-    first.set("Actor", Nd::Str(pk::work(&pk::actor_file(&sw_actor))));
-    let shooter_new: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
-    st.add_peer(shooter_src.clone(), shooter_entry.data.len());
-    st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
-    st.set_actor_ref("ShooterRef", &shooter_new);
+    attach_shooter(def, base_pack, rf, n, st, at, SHOCKWAVE_DONOR, SHOCKWAVE_ACTOR, &sw_actor, true, Some(SHIELD_BASH_SLOT))?;
 
     let (path, _): (String, String) = ensure_bsa_slot_ainb(base_pack, rf, n, st, "ActionSlotMainAin", at, def.id)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
@@ -2327,7 +2339,7 @@ pub(super) fn apply_shield_bash(
     }
 
     let label: String = format!("shield_bash:{full_cmd}");
-    let key_str: Vec<u8> = a.pool.add("ShockWave").to_le_bytes().to_vec();
+    let key_str: Vec<u8> = a.pool.add(SHIELD_BASH_SLOT).to_le_bytes().to_vec();
     let bone_str: Vec<u8> = a.pool.add("Root").to_le_bytes().to_vec();
 
     let stop_move: usize = a.add_node(
@@ -2666,25 +2678,79 @@ mod tests {
         assert!(a.cmd_root("BasicAttack:ShieldBash").is_some());
     }
 
+    fn bash_recipe(rf: &mut Romfs, enemy: &str, cards: &[&str]) -> Result<Applied, Fail> {
+        let base: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
+        let text: String = format!(r#"{{"format": 2, "enemy": "{enemy}", "base": "{enemy}", "changes": [{}]}}"#, cards.join(","));
+        let r: Recipe = crate::fight::recipe::parse(&text).unwrap();
+        apply_recipe(&base, &r, rf)
+    }
+
+    fn shooter_rows(ap: &Applied) -> Vec<(u32, String)> {
+        let e: &Entry = ap.entries.iter().find(|e| ap.own.contains(&e.name) && e.name.starts_with("Component/ShooterParam/")).unwrap();
+        let mut y: By = By::parse(&e.data).unwrap();
+        shooter_settings(&mut y).unwrap().iter().map(|s| (slot_hash(s).unwrap(), s.get("Actor").and_then(Nd::as_str).unwrap().to_string())).collect()
+    }
+
+    fn slot_names(a: &Ainb, el: &str) -> Vec<String> {
+        let mut out: Vec<String> = a.find_els(el).into_iter().filter_map(|i| a.in_str(i, "ActorName").map(str::to_string)).collect();
+        out.sort();
+        out
+    }
+
     #[test]
-    fn bug_shield_bash_refuses_enemy_with_existing_shooter() {
+    fn feat_shield_bash_and_projectile_attack_share_a_shooter_in_both_orders() {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
             return;
         }
         let mut rf: Romfs = Romfs::open(&p).unwrap();
-        let raw: Vec<u8> = rf.read_zs(&pk::pack_of("Enemy_Dodongo")).unwrap();
-        let base: Vec<Entry> = crate::sarc::parse(&raw).unwrap();
-        let recipe_text: &str = concat!(
-            r#"{"format": 2, "enemy": "Enemy_Dodongo", "base": "Enemy_Dodongo", "changes": ["#,
-            r#"{"op": "behavior", "id": "bash", "card": "shield_bash", "values": {"trigger": "BasicAttack", "variation": "ShieldBash", "chance": 30}}"#,
-            r#"]}"#
-        );
-        let r: crate::fight::recipe::Recipe = crate::fight::recipe::parse(recipe_text).unwrap();
-        match crate::fight::apply::apply(&base, &r, &mut rf) {
-            Err(Fail::Refused(e)) => assert!(e.text.contains("already has a shooter"), "{}", e.text),
-            Err(_) => panic!("expected refusal for enemy with existing ShooterRef"),
-            Ok(_) => panic!("shield_bash should refuse overwriting existing ShooterRef"),
+        let bash: &str = r#"{"op": "behavior", "id": "bash", "card": "shield_bash", "values": {"trigger": "BasicAttack:Chance", "chance": 30}}"#;
+        let own: &str = r#"{"op": "behavior", "id": "bolt", "card": "projectile_attack", "values": {"trigger": "BasicAttack:Chance", "variation": "Bolt", "slot": "Bolt", "chance": 30}}"#;
+        let donor: &str = r#"{"op": "behavior", "id": "bolt", "card": "projectile_attack", "values": {"trigger": "BasicAttack:Chance", "variation": "Bolt", "chance": 30}}"#;
+        for (cards, shot, bash_row) in [([bash, own], "Bolt", 0), ([own, bash], "Bolt", 1), ([bash, donor], "FireBall", 0), ([donor, bash], "FireBall", 1)] {
+            let ap: Applied = bash_recipe(&mut rf, "Enemy_Stalfos", &cards).unwrap();
+            assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+            assert_eq!(ap.extra_packs.len(), 2);
+            let rows: Vec<(u32, String)> = shooter_rows(&ap);
+            assert_eq!(rows.len(), 2, "{rows:?}");
+            let bash_actor: &str = "Enemy_Stalfos_Ootrr_ShieldBash";
+            let shot_actor: String = ap.extra_packs.iter().map(|x| x.actor.clone()).find(|x| x != bash_actor).unwrap();
+            assert_eq!(rows[bash_row], (murmur3_32(b"ShieldBash", 0), pk::work(&pk::actor_file(bash_actor))));
+            assert_eq!(rows[1 - bash_row], (murmur3_32(shot.as_bytes(), 0), pk::work(&pk::actor_file(&shot_actor))));
+            for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{}: {:?}", e.name, audit(&a));
+            }
+            let root: &Entry = find_entry(&ap.entries, "AI/Enemy_Stalfos_Ootrr.action.root.ainb").unwrap();
+            let a: Ainb = Ainb::parse(&root.data).unwrap();
+            assert!(a.cmd_root("BasicAttack:ShieldBash").is_some() && a.cmd_root("BasicAttack:Bolt").is_some());
+            let mut wanted: Vec<String> = vec![shot.to_string(), "ShieldBash".to_string()];
+            wanted.sort();
+            assert_eq!(slot_names(&a, SHOOT_PREPARE), wanted);
+            assert_eq!(slot_names(&a, SHOOT_FIRE), wanted);
+        }
+    }
+
+    #[test]
+    fn feat_shield_bash_appends_to_a_vanilla_shooter_and_refuses_a_second_bash() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let first: &str = r#"{"op": "behavior", "id": "bash", "card": "shield_bash", "values": {"trigger": "BasicAttack", "chance": 30}}"#;
+        let again: &str = r#"{"op": "behavior", "id": "again", "card": "shield_bash", "values": {"trigger": "BasicAttack", "variation": "Again", "chance": 30}}"#;
+        let def: &BehaviorCardDef = super::super::find("shield_bash").unwrap();
+        let (_, _, mut vanilla): (String, usize, By) = donor_shooter(def, &mut rf, "Enemy_Dodongo").unwrap();
+        let before: usize = shooter_settings(&mut vanilla).unwrap().len();
+        let ap: Applied = bash_recipe(&mut rf, "Enemy_Dodongo", &[first]).unwrap();
+        let rows: Vec<(u32, String)> = shooter_rows(&ap);
+        assert_eq!(rows.len(), before + 1);
+        assert_eq!(rows[before].0, murmur3_32(b"ShieldBash", 0));
+        match bash_recipe(&mut rf, "Enemy_Dodongo", &[first, again]) {
+            Err(Fail::Refused(e)) => assert!(e.text.contains("already has a shooter slot named ShieldBash"), "{}", e.text),
+            Err(_) => panic!("expected a refusal for a second ShieldBash slot"),
+            Ok(_) => panic!("a second shield_bash must not reuse the ShieldBash slot"),
         }
     }
 }
