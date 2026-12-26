@@ -6,6 +6,7 @@ pub mod bombchu_gibdo;
 pub mod bongo_hand;
 pub mod bubble;
 pub mod darklink;
+pub mod dead_hand;
 pub mod dev_pack;
 pub mod dodongo;
 pub mod flare_dancer;
@@ -81,12 +82,13 @@ fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&s
     tektites::write(rf, pk, rst, &tektites::classes(placed), layers)
 }
 
-pub const FAMILIES: [Family; 25] = [
+pub const FAMILIES: [Family; 26] = [
     Family { name: "leevers", base_of: leevers::base_of, sources: || vec![pack::pack_of(leevers::BASE), pack::pack_of(leevers::GIANT_BASE), leevers::GLOBAL.to_string()], scan: Scan::Leevers, write: Write::Placed(leevers::write) },
     Family { name: "tektites", base_of: tektites::base_of, sources: || pairs(&tektites::PAIRS), scan: Scan::Seen(tektites::placed), write: Write::Placed(write_tektites) },
     Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Placed(knuckles::write) },
     Family { name: "gerudo", base_of: gerudo::base_of, sources: gerudo::sources, scan: Scan::Seen(gerudo::placed), write: Write::Placed(gerudo::write) },
     Family { name: "darklink", base_of: darklink::base_of, sources: darklink::sources, scan: Scan::Seen(darklink::placed), write: Write::Placed(darklink::write) },
+    Family { name: "dead_hand", base_of: dead_hand::base_of, sources: dead_hand::sources, scan: Scan::Seen(dead_hand::placed), write: Write::Placed(dead_hand::write) },
     Family { name: "anubis", base_of: anubis::base_of, sources: || packs(&[anubis::BASE]), scan: Scan::Seen(anubis::placed), write: Write::Placed(anubis::write) },
     Family { name: "bubble", base_of: bubble::base_of, sources: || pairs(&bubble::PAIRS), scan: Scan::Seen(bubble::placed), write: Write::Placed(bubble::write) },
     Family { name: "moblin_club", base_of: moblin_club::base_of, sources: || packs(&[moblin_club::BASE]), scan: Scan::Seen(moblin_club::placed), write: Write::Placed(moblin_club::write) },
@@ -395,12 +397,13 @@ mod tests {
     #[test]
     fn the_families_are_listed_once_each_in_the_order_they_are_written() {
         let names: Vec<&str> = FAMILIES.iter().map(|f| f.name).collect();
-        let want: [&str; 25] = [
+        let want: [&str; 26] = [
             "leevers",
             "tektites",
             "knuckles",
             "gerudo",
             "darklink",
+            "dead_hand",
             "anubis",
             "bubble",
             "moblin_club",
