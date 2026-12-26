@@ -2,7 +2,34 @@
   "format": 2,
   "enemy": "Enemy_LikeLike",
   "base": "Enemy_LikeLike",
-  "changes": [],
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "slope",
+      "card": "slope_alignment",
+      "values": {
+        "max_pitch_deg": 30.0,
+        "max_roll_deg": 30.0,
+        "lerp_ratio": 0.22,
+        "ray_len": 2.5,
+        "ray_y_offset": 1.0,
+        "bone_name": "Root",
+        "allow_stranding": true,
+        "fitting_method": 1258993814,
+        "front_left_bone": "Leg_O_2",
+        "front_right_bone": "Leg_C_2",
+        "back_left_bone": "Leg_K_2",
+        "back_right_bone": "Leg_G_2",
+        "cct_height_step": 0.85
+      }
+    },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalRangeMax", "to": 6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalCloseRangeMax", "to": 6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalRangeMin", "to": -6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalCloseRangeMin", "to": -6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/TrackVerticalRangeMin", "to": -10.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/TrackVerticalCloseRangeMin", "to": -10.0 }
+  ],
   "enhanced": [
     {
       "op": "behavior",

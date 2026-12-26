@@ -131,6 +131,12 @@ const SLOPE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "ray_y_offset", title: "Ray Start Y Offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "bone_name", title: "Ray Cast Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Root"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "allow_stranding", title: "Allow Stranding", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "fitting_method", title: "Fitting Method Hash", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "front_left_bone", title: "Front Left Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "front_right_bone", title: "Front Right Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "back_left_bone", title: "Back Left Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "back_right_bone", title: "Back Right Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "cct_height_step", title: "CCT Prism HeightStep", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const INDOOR_PARAMS: &[ParamDef] = &[
@@ -1125,6 +1131,38 @@ fn apply_slope_alignment(def: &BehaviorCardDef, base_pack: &[Entry], rf: &mut Ro
     let ray_y_offset: f32 = param_f32(def, values, "ray_y_offset", at)?;
     let bone_name: String = param_str(def, values, "bone_name", at)?;
     let allow_stranding: bool = param_bool(def, values, "allow_stranding", at)?;
+    let fitting_method: i32 = param_s32(def, values, "fitting_method", at)?;
+    let front_left_bone: String = param_str(def, values, "front_left_bone", at)?;
+    let front_right_bone: String = param_str(def, values, "front_right_bone", at)?;
+    let back_left_bone: String = param_str(def, values, "back_left_bone", at)?;
+    let back_right_bone: String = param_str(def, values, "back_right_bone", at)?;
+    let cct_height_step: f32 = param_f32(def, values, "cct_height_step", at)?;
+    let bones: [(&str, String); 4] = [
+        ("BackLeftBoneName", back_left_bone),
+        ("BackRightBoneName", back_right_bone),
+        ("FrontLeftBoneName", front_left_bone),
+        ("FrontRightBoneName", front_right_bone),
+    ];
+    let set_bones: usize = bones.iter().filter(|(_, v)| !v.is_empty()).count();
+    let has_method: bool = fitting_method != 0;
+    if (set_bones != 0 && set_bones != 4) || (has_method != (set_bones == 4)) {
+        return Err(Refusal::new(
+            Kind::BadValue,
+            "slope_alignment requires fitting_method and all four foot bones together, or none",
+        )
+        .at_change(at)
+        .at_card(def.id)
+        .into());
+    }
+    if cct_height_step < 0.0 {
+        return Err(Refusal::new(
+            Kind::BadValue,
+            format!("slope_alignment.cct_height_step must be >= 0, got {cct_height_step}"),
+        )
+        .at_change(at)
+        .at_card(def.id)
+        .into());
+    }
     if !base_pack.iter().any(|e| e.name.ends_with(SLOPE_EXT)) {
         let donor: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SLOPE_DONOR))?)?;
         let dlen: usize = donor
@@ -1135,26 +1173,87 @@ fn apply_slope_alignment(def: &BehaviorCardDef, base_pack: &[Entry], rf: &mut Ro
             .len();
         st.add_peer(SLOPE_DONOR_FILE.to_string(), dlen);
     }
-    let y: By = By {
-        root: Nd::Map(vec![
-            ("ApplyToPitch".to_string(), Nd::Bool(true)),
-            ("ApplyToRoll".to_string(), Nd::Bool(true)),
-            ("IsAllowStranding".to_string(), Nd::Bool(allow_stranding)),
-            ("IsDefaultEnable".to_string(), Nd::Bool(true)),
-            ("IsDisableInEvent".to_string(), Nd::Bool(true)),
-            ("LerpRatioUntilFit".to_string(), Nd::F32(lerp_ratio)),
-            ("MaxPitchDegree".to_string(), Nd::F32(max_pitch_deg)),
-            ("MaxRollDegree".to_string(), Nd::F32(max_roll_deg)),
-            ("RayCastBoneName".to_string(), Nd::Str(bone_name)),
-            ("RayCastLength".to_string(), Nd::F32(ray_len)),
-            ("RayCastStartPosYOffset".to_string(), Nd::F32(ray_y_offset)),
-        ]),
-        version: 7,
-        big: false,
-    };
+    let mut fields: Vec<(String, Nd)> = vec![
+        ("ApplyToPitch".to_string(), Nd::Bool(true)),
+        ("ApplyToRoll".to_string(), Nd::Bool(true)),
+        ("IsAllowStranding".to_string(), Nd::Bool(allow_stranding)),
+        ("IsDefaultEnable".to_string(), Nd::Bool(true)),
+        ("IsDisableInEvent".to_string(), Nd::Bool(true)),
+        ("LerpRatioUntilFit".to_string(), Nd::F32(lerp_ratio)),
+        ("MaxPitchDegree".to_string(), Nd::F32(max_pitch_deg)),
+        ("MaxRollDegree".to_string(), Nd::F32(max_roll_deg)),
+        ("RayCastBoneName".to_string(), Nd::Str(bone_name)),
+        ("RayCastLength".to_string(), Nd::F32(ray_len)),
+        ("RayCastStartPosYOffset".to_string(), Nd::F32(ray_y_offset)),
+    ];
+    if has_method {
+        fields.push(("FittingMethod".to_string(), Nd::U32(fitting_method as u32)));
+        for (k, v) in bones {
+            fields.push((k.to_string(), Nd::Str(v)));
+        }
+    }
+    fields.sort_by(|a, b| a.0.cmp(&b.0));
+    let y: By = By { root: Nd::Map(fields), version: 7, big: false };
     let sf: String = slope_file(&n.enemy);
     st.bymls.insert(sf.clone(), (sf.clone(), y));
     st.set_actor_ref(SLOPE_REF, &sf);
+    if cct_height_step > 0.0 {
+        let actor: String = pk::actor_file(&n.base);
+        let phys_src: String = refd_opt(base_pack, &actor, &format!("Components/{PHYSICS_REF}"))
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {} has no {PHYSICS_REF}", n.base)))?;
+        let mut phys_by: By = By::parse(&find_entry(base_pack, &phys_src)?.data)?;
+        let ctrl_work: &str = phys_by
+            .root
+            .get("ControllerSetPath")
+            .and_then(Nd::as_str)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {phys_src} has no ControllerSetPath")))?;
+        let ctrl_src: String = super::unwork(ctrl_work)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: bad ControllerSetPath {ctrl_work}")))?;
+        let mut ctrl_by: By = By::parse(&find_entry(base_pack, &ctrl_src)?.data)?;
+        let shapes: &mut Vec<Nd> = ctrl_by
+            .root
+            .get_mut("ShapeNamePathAry")
+            .and_then(Nd::as_arr_mut)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {ctrl_src} has no ShapeNamePathAry")))?;
+        let standing: &mut Nd = shapes
+            .iter_mut()
+            .find(|s| s.get("Name").and_then(Nd::as_str) == Some("Standing"))
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {ctrl_src} has no Standing shape")))?;
+        let shape_work: &str = standing
+            .get("FilePath")
+            .and_then(Nd::as_str)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: Standing shape in {ctrl_src} has no FilePath")))?;
+        let shape_src: String = super::unwork(shape_work)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: bad Standing FilePath {shape_work}")))?;
+        let mut shape_by: By = By::parse(&find_entry(base_pack, &shape_src)?.data)?;
+        let prisms: &mut Vec<Nd> = shape_by
+            .root
+            .get_mut("Prism")
+            .and_then(Nd::as_arr_mut)
+            .filter(|a| !a.is_empty())
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {shape_src} has no Prism")))?;
+        if let Some(Nd::F32(shoulder)) = prisms[0].get("HeightShoulder") {
+            if cct_height_step >= *shoulder {
+                return Err(Refusal::new(
+                    Kind::BadValue,
+                    format!("slope_alignment.cct_height_step {cct_height_step} must be < HeightShoulder {shoulder}"),
+                )
+                .at_change(at)
+                .at_card(def.id)
+                .into());
+            }
+        }
+        prisms[0].set("HeightStep", Nd::F32(cct_height_step));
+        let shape_dst: String = format!("Phive/ShapeParam/{}.phive__ShapeParam.bgyml", n.enemy);
+        standing.set("FilePath", Nd::Str(pk::work(&shape_dst)));
+        st.bymls.insert(shape_src, (shape_dst, shape_by));
+        let ctrl_dst: String = format!("Phive/ControllerSetParam/{}.phive__ControllerSetParam.bgyml", n.enemy);
+        phys_by.root.set("ControllerSetPath", Nd::Str(pk::work(&ctrl_dst)));
+        st.bymls.insert(ctrl_src, (ctrl_dst, ctrl_by));
+        let phys_dst: String = format!("Component/Physics/{}.engine__component__PhysicsParam.bgyml", n.enemy);
+        st.bymls.insert(phys_src, (phys_dst.clone(), phys_by));
+        st.set_actor_ref(PHYSICS_REF, &phys_dst);
+    }
     Ok(())
 }
 
@@ -3597,7 +3696,7 @@ mod tests {
         assert_eq!(all.len(), 78);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
-        assert_eq!(slope.params.len(), 7);
+        assert_eq!(slope.params.len(), 13);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
         let indoor: &BehaviorCardDef = find("ignore_indoor_check").unwrap();
         assert_eq!(indoor.params.len(), 1);
@@ -3707,6 +3806,106 @@ mod tests {
         assert_eq!(sy2.root.get("LerpRatioUntilFit"), Some(&Nd::F32(0.35)));
         assert_eq!(sy2.root.get("IsAllowStranding"), Some(&Nd::Bool(false)));
         assert_eq!(sy2.root.get("RayCastBoneName").and_then(Nd::as_str), Some("Hip"));
+    }
+
+    #[test]
+    fn feat_slope_alignment_validates_four_point_bones_signed_method_and_cct_step() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_LikeLike");
+        let r_signed: Recipe = recipe_v2(
+            "Enemy_C_LikeLike",
+            "Enemy_LikeLike",
+            vec![Change::Behavior {
+                id: "slope".to_string(),
+                card: "slope_alignment".to_string(),
+                values: vec![
+                    ("fitting_method".to_string(), J::Int(-1_454_536_840)),
+                    ("front_left_bone".to_string(), J::from("Leg_O_2")),
+                    ("front_right_bone".to_string(), J::from("Leg_C_2")),
+                    ("back_left_bone".to_string(), J::from("Leg_K_2")),
+                    ("back_right_bone".to_string(), J::from("Leg_G_2")),
+                ],
+            }],
+        );
+        let ap: Applied = apply_recipe(&es, &r_signed, &mut rf).unwrap();
+        let sf: &Entry = ap.entries.iter().find(|e| e.name == slope_file("Enemy_C_LikeLike")).unwrap();
+        let sy: By = By::parse(&sf.data).unwrap();
+        assert_eq!(sy.root.get("FittingMethod"), Some(&Nd::U32(2_840_430_456)));
+
+        let bad_cases: Vec<Vec<(String, J)>> = vec![
+            vec![("fitting_method".to_string(), J::Int(1_258_993_814))],
+            vec![
+                ("fitting_method".to_string(), J::Int(1_258_993_814)),
+                ("front_left_bone".to_string(), J::from("Leg_O_2")),
+                ("front_right_bone".to_string(), J::from("Leg_C_2")),
+            ],
+            vec![
+                ("front_left_bone".to_string(), J::from("Leg_O_2")),
+                ("front_right_bone".to_string(), J::from("Leg_C_2")),
+                ("back_left_bone".to_string(), J::from("Leg_K_2")),
+                ("back_right_bone".to_string(), J::from("Leg_G_2")),
+            ],
+            vec![("cct_height_step".to_string(), J::Num(-0.1))],
+            vec![("cct_height_step".to_string(), J::Num(1.3))],
+        ];
+        for vals in bad_cases {
+            let r_bad: Recipe = recipe_v2(
+                "Enemy_C_LikeLike",
+                "Enemy_LikeLike",
+                vec![Change::Behavior { id: "slope".to_string(), card: "slope_alignment".to_string(), values: vals }],
+            );
+            let err: Fail = apply_recipe(&es, &r_bad, &mut rf).unwrap_err();
+            assert!(matches!(err, Fail::Refused(ref r) if r.kind == Kind::BadValue), "{err:?}");
+        }
+    }
+
+    #[test]
+    fn feat_likelike_in_place_slope_alignment_and_sight_keeps_storage_untouched() {
+        let Some(mut rf) = game() else { return };
+        let raw: &str = include_str!("../../../../../data/behaviors/Enemy_LikeLike.json");
+        let r: Recipe = crate::fight::recipe::parse(raw).unwrap();
+        assert_eq!((r.enemy.as_str(), r.base.as_str()), ("Enemy_LikeLike", "Enemy_LikeLike"));
+        let rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let (made, notes): (pk::Made, Vec<Note>) = crate::fight::apply::stage(&mut rf, &|_| None, &rst, &r).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let out: &crate::staging::Out = made.outs.iter().find(|o| o.path == pk::pack_of("Enemy_LikeLike")).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        let own: &Entry = es.iter().find(|e| e.name == pk::actor_file("Enemy_LikeLike")).unwrap();
+        let ay: By = By::parse(&own.data).unwrap();
+        let expected_sf: String = slope_file("Enemy_LikeLike_Ootrr");
+        let expected_ref: String = format!("?{expected_sf}");
+        assert_eq!(ay.root.get("Components").and_then(|c| c.get(SLOPE_REF)).and_then(Nd::as_str), Some(expected_ref.as_str()));
+        let sf: &Entry = es.iter().find(|e| e.name == expected_sf).unwrap();
+        let sy: By = By::parse(&sf.data).unwrap();
+        assert_eq!(sy.root.get("ApplyToPitch"), Some(&Nd::Bool(true)));
+        assert_eq!(sy.root.get("ApplyToRoll"), Some(&Nd::Bool(true)));
+        assert_eq!(sy.root.get("IsAllowStranding"), Some(&Nd::Bool(true)));
+        assert_eq!(sy.root.get("RayCastBoneName").and_then(Nd::as_str), Some("Root"));
+        assert_eq!(sy.root.get("FittingMethod"), Some(&Nd::U32(1_258_993_814)));
+        assert_eq!(sy.root.get("FrontLeftBoneName").and_then(Nd::as_str), Some("Leg_O_2"));
+        assert_eq!(sy.root.get("FrontRightBoneName").and_then(Nd::as_str), Some("Leg_C_2"));
+        assert_eq!(sy.root.get("BackLeftBoneName").and_then(Nd::as_str), Some("Leg_K_2"));
+        assert_eq!(sy.root.get("BackRightBoneName").and_then(Nd::as_str), Some("Leg_G_2"));
+        assert_eq!(sy.root.get("MaxPitchDegree"), Some(&Nd::F32(30.0)));
+        assert_eq!(sy.root.get("MaxRollDegree"), Some(&Nd::F32(30.0)));
+        assert_eq!(sy.root.get("LerpRatioUntilFit"), Some(&Nd::F32(0.22)));
+        assert_eq!(sy.root.get("RayCastLength"), Some(&Nd::F32(2.5)));
+        assert_eq!(sy.root.get("RayCastStartPosYOffset"), Some(&Nd::F32(1.0)));
+        let perc: &Entry = es.iter().find(|e| e.name.contains("PerceptionReceiverParam/Enemy_LikeLike_Ootrr")).unwrap();
+        let py: By = By::parse(&perc.data).unwrap();
+        let sp: &Nd = py.root.get("SightParam").unwrap();
+        assert_eq!(sp.get("DiscoverVerticalRangeMax"), Some(&Nd::F32(6.0)));
+        assert_eq!(sp.get("DiscoverVerticalRangeMin"), Some(&Nd::F32(-6.0)));
+        assert_eq!(sp.get("TrackVerticalRangeMin"), Some(&Nd::F32(-10.0)));
+        let shape: &Entry = es.iter().find(|e| e.name == "Phive/ShapeParam/Enemy_LikeLike_Ootrr.phive__ShapeParam.bgyml").unwrap();
+        let shy: By = By::parse(&shape.data).unwrap();
+        let prism: &Nd = &shy.root.get("Prism").and_then(Nd::as_arr).unwrap()[0];
+        assert_eq!(prism.get("HeightStep"), Some(&Nd::F32(0.85)));
+        assert_eq!(prism.get("Radius"), Some(&Nd::F32(1.35)));
+        let storage_made: crate::custom_enemies::likelike_storage::Made = crate::custom_enemies::likelike_storage::stage(&mut rf, &|_| None, &rst).unwrap();
+        let storage_out: &crate::staging::Out = storage_made.outs.iter().find(|o| o.path == pk::pack_of(crate::custom_enemies::likelike_storage::CLASS)).unwrap();
+        let storage_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&storage_out.z).unwrap()).unwrap();
+        assert!(!storage_es.iter().any(|e| e.name.contains(crate::fight::apply::IN_PLACE_SUFFIX)));
     }
 
     #[test]
