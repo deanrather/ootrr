@@ -1,0 +1,26 @@
+{
+  "format": 2,
+  "enemy": "Enemy_MiddleBoss_GerudoThief",
+  "base": "Enemy_MiddleBoss_GerudoThief",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "cut_vault",
+      "card": "attack_chain",
+      "values": { "move": "Gerudo: cut and vault away", "gap": 6, "recovery": 36 }
+    },
+    {
+      "op": "behavior",
+      "id": "rolling_flank",
+      "card": "attack_chain",
+      "values": { "move": "Gerudo: rolling flank", "gap": 6, "recovery": 36 }
+    },
+    {
+      "op": "behavior",
+      "id": "backstep_leap",
+      "card": "attack_chain",
+      "values": { "move": "Gerudo: backstep into leap", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

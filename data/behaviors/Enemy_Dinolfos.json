@@ -1,0 +1,26 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Dinolfos",
+  "base": "Enemy_Dinolfos",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "right_flank",
+      "card": "attack_chain",
+      "values": { "move": "Dinolfos: right flank", "gap": 6, "recovery": 36 }
+    },
+    {
+      "op": "behavior",
+      "id": "cross_rush",
+      "card": "attack_chain",
+      "values": { "move": "Dinolfos: cross behind the rush", "gap": 6, "recovery": 36 }
+    },
+    {
+      "op": "behavior",
+      "id": "warning_cry",
+      "card": "attack_chain",
+      "values": { "move": "Lizalfos or Dinolfos: warning cry", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "format": 2,
+  "enemy": "Enemy_ShellBlade",
+  "base": "Enemy_ShellBlade",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "bait_expose",
+      "card": "attack_chain",
+      "values": { "move": "Shell Blade: bait and expose", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

@@ -58,6 +58,22 @@ impl Ainb {
         self.input_ids(i, k).into_iter().find(|&g| self.input(k, g).is_some_and(|x| self.s(x.name) == name))
     }
 
+    pub fn in_key(&self, i: usize, k: usize, name: &str) -> Option<u32> {
+        let x: Input = self.input(k, self.find_in(i, k, name)?)?;
+        (x.src == -1 && x.flags & !0xffff == super::build::LINKED).then_some(x.flags & 0xffff)
+    }
+
+    pub fn s32_key_name(&self, key: u32) -> Option<&str> {
+        let head: &[u8] = self.bb.get(8..12)?;
+        let n: u32 = u32::from(u16::from_le_bytes([head[0], head[1]]));
+        let first: u32 = u32::from(u16::from_le_bytes([head[2], head[3]]));
+        if key >= n {
+            return None;
+        }
+        let o: usize = 0x38 + 8 * (first + key) as usize;
+        Some(self.s(rd32(self.bb.get(o..o + 4)?, 0) & 0x3f_ffff))
+    }
+
     pub fn in_s32(&self, i: usize, name: &str) -> Option<i32> {
         let x: Input = self.input(0, self.find_in(i, 0, name)?)?;
         Some(i32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))

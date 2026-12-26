@@ -1,0 +1,14 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Wolfos",
+  "base": "Enemy_Wolfos",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "slash_disengage",
+      "card": "attack_chain",
+      "values": { "move": "Wolfos: slash and disengage", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

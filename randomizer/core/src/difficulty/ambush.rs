@@ -76,7 +76,7 @@ impl Nook {
         let tag: u32 = murmur3_32(format!("{SEED} {key} module").as_bytes(), 0) & 0xffff;
         let stem: String = if sword { format!("{}_{SWORD_KEY}", self.name) } else { self.name.to_string() };
         let name: String = format!("{PREFIX}{stem}_{tag:04x}");
-        Plan { module: format!("Logic/Module/{PREFIX}{stem}/{name}.logic.module.ain"), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes, hands: Vec::new(), area, counters: Vec::new(), sword, soul_flags: Vec::new(), soul: None }
+        Plan { module: format!("Logic/Module/{PREFIX}{stem}/{name}.logic.module.ain"), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes, hands: Vec::new(), area, counters: Vec::new(), sword, soul_flags: Vec::new() }
     }
 }
 
@@ -235,7 +235,7 @@ pub fn place(y: &mut Byml, f: &Frame, raws: &[&[u8]], map: &str) -> Res<Vec<(Str
 
 pub fn graph(raw: &[u8], k: &Nook, sword: bool, soul: Option<&str>) -> Res<Out> {
     let mut p: Plan = k.plan(sword);
-    p.soul = soul.map(str::to_string);
+    p.soul_flags = vec![soul.map(str::to_string); p.guards.len()];
     let mut a: Ainb = Ainb::parse(raw)?;
     wire(&mut a, &p)?;
     let g: Vec<u8> = a.write()?;
