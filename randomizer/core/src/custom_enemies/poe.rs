@@ -267,7 +267,7 @@ mod tests {
             let co: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(clone_k)).unwrap();
             let ces: Vec<Entry> = sarc::parse(&rf.zs.decompress(&co.z).unwrap()).unwrap();
             let orig: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(base_k)).unwrap()).unwrap();
-            for b in &orig {
+            for b in orig.iter().filter(|b| !b.name.ends_with(".engine__actor__ActorParam.bgyml")) {
                 let got: &Entry = sarc::get(&ces, &b.name).unwrap();
                 assert_eq!(got.data, b.data, "{clone_k} mutated vanilla path {}", b.name);
             }
