@@ -2282,4 +2282,141 @@ mod tests {
             assert!(seen > 0, "no privatized selector offers {verb}:Chance");
         }
     }
+
+    const SIMPLE: &str = "AI/Simple.actionseq.root.ainb";
+    const RUSHES: [(&str, f32); 3] = [
+        ("Feint", 0.35),
+        ("Double", 0.325),
+        ("", 0.325),
+    ];
+
+    fn shipped(enemy: &str, enhanced: bool) -> Recipe {
+        let path: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{enemy}.json"));
+        let parsed: Recipe = crate::fight::recipe::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+        crate::fight::recipe::Layers::enhanced(enhanced).resolve(&parsed).unwrap()
+    }
+
+    fn by_at(es: &[Entry], path: &str) -> By {
+        By::parse(&find_entry(es, path).unwrap().data).unwrap()
+    }
+
+    fn fight_container(ap: &Applied, enemy: &str) -> String {
+        let actor: By = by_at(&ap.entries, &pk::actor_file(enemy));
+        let bsa: String = actor.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).and_then(resolve_ref).unwrap();
+        let sched: String = by_at(&ap.entries, &bsa).root.get("SchedulerParamPath").and_then(Nd::as_str).and_then(resolve_ref).unwrap();
+        by_at(&ap.entries, &sched)
+            .root
+            .get("BrainVerbs")
+            .and_then(Nd::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.get("ActionSeqContainer").and_then(Nd::as_str).and_then(resolve_ref))
+            .find(|p| p.contains("LandBattle"))
+            .unwrap()
+    }
+
+    fn rush_odds(a: &Ainb, at: usize, p: f32, out: &mut BM<String, f32>) {
+        if a.el_type(at) != 7 {
+            *out.entry(a.in_str(at, "ActionVerbVariation").unwrap().to_string()).or_insert(0.0) += p;
+            return;
+        }
+        assert_eq!(a.prop_bool(at, "IsNoSelectWhenChildBusy"), Some(true));
+        let roll: usize = a.input(BOOL, a.find_in(at, BOOL, "Input").unwrap()).unwrap().src as usize;
+        assert_eq!(a.el_name(roll), DRAW);
+        let x: crate::ainb::Input = a.input(2, a.find_in(roll, 2, "TrueProbability").unwrap()).unwrap();
+        let yes: f32 = f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]);
+        for g in a.params[at].group(2) {
+            let share: f32 = if a.s(g.b) == "True" { yes } else { 1.0 - yes };
+            rush_odds(a, g.a as usize, p * share, out);
+        }
+    }
+
+    #[test]
+    fn feat_spear_moblin_moveset_gates_its_own_copy_of_the_shared_simple_sequence() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Moblin")).unwrap()).unwrap();
+        let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap();
+        let vanilla: Ainb = Ainb::parse(&find_entry(&global, SIMPLE).unwrap().data).unwrap();
+        assert_eq!(container_invokes(&vanilla).len(), 2);
+        for (enemy, seq_path) in [
+            ("Enemy_Moblin", "AI/Simple_Moblin_Ootrr.actionseq.root.ainb"),
+            ("Enemy_C_MoblinSpear", "AI/SimpleC_MoblinSpear.actionseq.root.ainb"),
+        ] {
+            let ap: Applied = apply_recipe(&es, &shipped(enemy, true), &mut rf).unwrap();
+            let graphs: Vec<&String> = ap.own.iter().filter(|p| p.ends_with(".ainb")).collect();
+            assert!(graphs.len() >= 2, "{enemy} {graphs:?}");
+            for p in graphs {
+                let a: Ainb = Ainb::parse(&find_entry(&ap.entries, p).unwrap().data).unwrap();
+                assert!(audit(&a).is_empty(), "{enemy} {p}: {:?}", audit(&a));
+            }
+            let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+            let action: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+            assert!(action.cmd_root("RushAttack").is_some());
+
+            let asc: String = fight_container(&ap, enemy);
+            assert!(ap.own.contains(&asc), "{asc}");
+            let asc_by: By = by_at(&ap.entries, &asc);
+            let rows: &[Nd] = asc_by.root.get("ActionSeqs").and_then(Nd::as_arr).unwrap();
+            assert_eq!(rows.len(), 1);
+            let want_ref: String = seq_path.replace("AI/", "Work/AI/Root/").replace(".ainb", ".ain");
+            assert_eq!(rows[0].get("AinPath").and_then(Nd::as_str), Some(want_ref.as_str()));
+            assert_eq!(rows[0].get("ActionVerbVariation").and_then(Nd::as_str), Some(""));
+            assert!(ap.own.iter().any(|p| p == seq_path));
+
+            let seq: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
+            assert_eq!(container_invokes(&seq), container_invokes(&vanilla), "{enemy}");
+            for class in [INVOKE, SET_VERB] {
+                let nodes: Vec<usize> = seq.find_els(class);
+                assert_eq!(nodes.len(), RUSHES.len(), "{enemy} {class}");
+                for &i in &nodes {
+                    let var: &str = seq.in_str(i, "ActionVerbVariation").unwrap();
+                    let x: crate::ainb::Input = seq.input(STR_KIND, seq.find_in(i, STR_KIND, "ActionVerbVariation").unwrap()).unwrap();
+                    assert_eq!(x.src, -1);
+                    assert_eq!(x.flags, if var.is_empty() { LINKED } else { crate::ainb::build::CONST }, "{enemy} {class} {var}");
+                    assert!(is_blackboard_input(&seq, i, S32_KIND, "ActionVerb"), "{enemy} {class} {var}");
+                }
+                let first: usize = vanilla.find_els(class)[0];
+                let (parent, plug): (usize, usize) = vanilla.parent_of(first).unwrap();
+                let mut odds: BM<String, f32> = BM::new();
+                rush_odds(&seq, seq.params[parent].plugs[plug].a as usize, 1.0, &mut odds);
+                assert_eq!(odds.len(), RUSHES.len(), "{enemy} {class} {odds:?}");
+                for (var, p) in RUSHES {
+                    assert!((odds[var] - p).abs() < 1e-5, "{enemy} {class} {var} {odds:?}");
+                    assert!(var.is_empty() || action.cmd_root(&format!("RushAttack:{var}")).is_some(), "{enemy} {var}");
+                }
+            }
+            for name in ["EnemyBase_Wait", "Enemy_Moblin_Patrol"] {
+                let p: String = format!("{ASC_PREFIX}{name}.game__bsa__ActionSeqContainer.bgyml");
+                assert_eq!(find_entry(&ap.entries, &p).unwrap().data, find_entry(&es, &p).unwrap().data, "{enemy} {p}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_spear_moblin_without_enhanced_keeps_every_vanilla_graph() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Moblin")).unwrap()).unwrap();
+        let r: Recipe = shipped("Enemy_Moblin", false);
+        assert_eq!(r.changes.len(), 1);
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        assert!(ap.own.iter().all(|p| !p.ends_with(".ainb") && !p.starts_with(ASC_PREFIX)), "{:?}", ap.own);
+        let ainbs = |v: &[Entry]| -> BM<String, Vec<u8>> { v.iter().filter(|e| e.name.ends_with(".ainb")).map(|e| (e.name.clone(), e.data.clone())).collect() };
+        assert!(ainbs(&ap.entries) == ainbs(&es));
+    }
+
+    #[test]
+    fn feat_a_simple_sequence_copy_serves_one_action_only() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Moblin")).unwrap()).unwrap();
+        let mut r: Recipe = make_feint_recipe("Enemy_Moblin", "Enemy_Moblin", vec![("command", J::from("RushAttack"))]);
+        let mut wait: Recipe = make_feint_recipe("Enemy_Moblin", "Enemy_Moblin", vec![("command", J::from("Wait"))]);
+        apply_recipe(&es, &r, &mut rf).unwrap();
+        if let Change::Behavior { id, .. } = &mut wait.changes[0] {
+            *id = "wait".to_string();
+        }
+        r.changes.append(&mut wait.changes);
+        let Err(Fail::Refused(e)) = apply_recipe(&es, &r, &mut rf) else { panic!("two actions shared one gated sequence") };
+        assert_eq!(e.kind, Kind::Graph);
+        assert!(e.text.contains("already serves another action"), "{}", e.text);
+    }
 }
