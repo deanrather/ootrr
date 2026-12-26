@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Octorok",
+  "base": "Enemy_Octorok",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "storm_surge",
+      "card": "overhead_strike",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "StormSurge",
+        "chance": 18,
+        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
+        "donor_projectile": "PhantomGanon_Bullet_Thunder",
+        "slot": "Thunder",
+        "tell_step": "BasicAttack",
+        "fire_at": 48,
+        "height": 3.0,
+        "drop_speed": 8.0,
+        "damage": 4,
+        "recovery": 36,
+        "recover_as": "Wait",
+        "spare_enemies": true,
+        "anchor": "target"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "frost_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "FrostSpit",
+        "chance": 22,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FrostSpit",
+        "bone": "Lip",
+        "charge": 30,
+        "charge_as": "Attack",
+        "charge_fx": "Omen_Bubbles",
+        "speed": 12.0,
+        "follow": 24,
+        "recovery": 36,
+        "recover_as": "Wait",
+        "element": "ice",
+        "damage": 4,
+        "elink_user": "Twinrova_Bullet_IceBullet",
+        "survive_water": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_spit",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleSpit",
+        "chance": 28,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 8,
+        "recovery": 48
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pump_fake",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "PumpFake",
+        "chance": 35,
+        "at": 6,
+        "hold": 30,
+        "mode": "sway"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "dive_pop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DivePop",
+        "chance": 45,
+        "steps": ["BasicAttack"],
+        "lead_as": "Down",
+        "lead_frames": 67,
+        "gap": 4,
+        "recovery": 48
+      }
+    }
+  ]
+}
