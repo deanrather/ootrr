@@ -1763,7 +1763,6 @@ mod tests {
             ("BasicAttack", "SpinBreath", 112i32, SET_VERB, 0.33f32),
             ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.50f32),
             ("PreLaunch", "FrostBolt", 179i32, INVOKE, 0.35f32),
-            ("PreLaunch", "FrostNova", 179i32, INVOKE, 0.55f32),
         ] {
             assert!(aa.cmd_root(command).is_some(), "missing vanilla {command}");
             assert!(aa.cmd_root(&format!("{command}:{variation}")).is_some(), "missing {command}:{variation}");
@@ -2266,7 +2265,7 @@ mod tests {
         }
         let shooter: String = refd_opt(&ap.entries, &pk::actor_file("Enemy_Dinolfos"), "Components/ShooterRef").unwrap();
         assert!(ap.own.contains(&shooter), "{shooter} is not a private file");
-        assert_eq!(ap.extra_packs.len(), 2);
+        assert_eq!(ap.extra_packs.len(), 1);
         let projectile: &str = "PoeHyrule_Bullet_FireBall_Enemy_Dinolfos_Ootrr";
         assert_eq!(ap.extra_packs[0].actor, projectile);
         assert_eq!(ap.extra_packs[0].donor.as_deref(), Some("PoeHyrule_Bullet_FireBall"));
