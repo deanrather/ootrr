@@ -169,7 +169,14 @@ fn floor_metrics(p: &Placement) -> Option<(f32, f32)> {
 fn is_grotto_spot(p: &Placement, indoor: bool) -> bool {
     if let Some(reg) = p.region.as_deref() {
         let low: String = reg.to_ascii_lowercase();
-        if low.contains("grotto") || low.contains("hidinghole") || low.contains("hiddenhole") {
+        if low.contains("grotto")
+            || low.contains("hidinghole")
+            || low.contains("hiddenhole")
+            || low.contains("tomb")
+            || low.contains("shield grave")
+            || low.contains("dampes grave")
+            || low.contains("heart piece grave")
+        {
             return true;
         }
     }

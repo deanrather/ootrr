@@ -407,7 +407,7 @@
     },
     "HyruleCastle": {
       "label": "Hyrule Castle",
-      "maps": ["HyruleCastle"],
+      "maps": [],
       "palettes": ["HyruleCastle"],
       "dead_hands": 0,
       "cursed_by": "HyruleField",
