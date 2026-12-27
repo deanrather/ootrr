@@ -46,7 +46,8 @@
         "brain_sense_type": 0,
         "disable_forbid_area": true,
         "enable_hit_bounce": true,
-        "remap_run_to_rush": false
+        "remap_run_to_rush": false,
+        "straight_line_frames": 90.0
       }
     }
   ]
