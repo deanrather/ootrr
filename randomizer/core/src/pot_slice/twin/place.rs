@@ -33,10 +33,6 @@ pub fn before(flag: &str) -> Node {
     presence(flag, true, false)
 }
 
-pub fn after(flag: &str) -> Node {
-    presence(flag, false, false)
-}
-
 fn actors(y: &Byml) -> &[Node] {
     y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[])
 }
@@ -131,7 +127,6 @@ pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str) -> Res<u
         }
     }
     t.set(PRESENCE, before(flag));
-    all[at].set(PRESENCE, after(flag));
     all.push(t);
     Ok(twin)
 }
@@ -319,11 +314,9 @@ mod tests {
         assert_eq!(t, twin_hash(1));
         let all: &[Node] = actors(&y);
         assert_eq!(all.len(), 3);
-        let mut old: Node = all[1].clone();
-        assert_eq!(old.get(PRESENCE), Some(&after("RandoBrk.x")));
-        assert_eq!(old.get(PRESENCE).unwrap().get("IsCheckLazy"), Some(&Node::Bool(false)));
-        old.remove(PRESENCE);
-        assert_eq!(&old, &actors(&before_edit)[1], "the actor of the game only gains its presence");
+        let old: &Node = &all[1];
+        assert_eq!(old.get(PRESENCE), None);
+        assert_eq!(old, &actors(&before_edit)[1], "the actor of the game is untouched");
         let tw: &Node = &all[2];
         assert_eq!((gyaml(tw), hash_of(tw)), ("Obj_Pot_A_01_Gold", Some(t)));
         assert_eq!(tw.get("Phive").and_then(|p| p.get("Placement")).and_then(|p| p.get("ID")), Some(&Node::U64(t)));
