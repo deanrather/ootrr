@@ -177,6 +177,7 @@ fn feat_a_built_mod_with_every_boss_moved_names_the_door_of_each_soul_in_every_l
     let _ = std::fs::remove_dir_all(&load);
     let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-souls-moved", crate::modpack::Host::Longshot).unwrap();
     let mut rf: Romfs = Romfs::open(&r).unwrap();
+    let req: BS<&'static str> = crate::boss_souls::required_tags(&d, &g.seed_file);
     let mut bad: Vec<String> = Vec::new();
     let mut judged: usize = 0;
     for l in crate::hints::languages(&rf).unwrap() {
@@ -184,17 +185,18 @@ fn feat_a_built_mod_with_every_boss_moved_names_the_door_of_each_soul_in_every_l
         let m: Msbt = names_of(&raw);
         for (i, bs) in BOSSES[..DUNGEON_BOSSES].iter().enumerate() {
             let door: usize = door_of(&p, i);
+            let want_plain: String = if req.contains(bs.tag) { crate::boss_souls::said_with(bs, None, true) } else { bs.text.to_string() };
             let chest: String = format!("{}_GetMessage", crate::boss_souls::tbox::name(bs.tag));
             let pack: String = Pack { kind: Kind::Soul, dungeon: bs.tag }.name();
             let mut here: usize = 0;
             if m.find(&chest).is_some() {
-                bad.extend(judge(&format!("{l} chest text"), &read_text(&m, &chest), i, door, bs.text, "You found the soul of"));
+                bad.extend(judge(&format!("{l} chest text"), &read_text(&m, &chest), i, door, &want_plain, "You found the soul of"));
                 here += 1;
             }
             let hung: Vec<String> = crate::dungeon_credit::gets::key_credits(&d, &g.seed_file).into_iter().filter(|c| c.pack == Some(Pack { kind: Kind::Soul, dungeon: bs.tag })).flat_map(|c| c.names).collect();
             for n in std::iter::once(&pack).chain(&hung) {
                 if m.find(&format!("{n}_GetMessage")).is_some() {
-                    bad.extend(judge(&format!("{l} pack text {n}"), &read_text(&m, &format!("{n}_GetMessage")), i, door, bs.text, "You found the soul of"));
+                    bad.extend(judge(&format!("{l} pack text {n}"), &read_text(&m, &format!("{n}_GetMessage")), i, door, &want_plain, "You found the soul of"));
                     here += 1;
                 }
             }

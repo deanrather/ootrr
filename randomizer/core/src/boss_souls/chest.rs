@@ -172,22 +172,30 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, used: &BS<&'static str>) -> Re
 }
 
 pub fn text_file(raw: &[u8], used: &BS<&'static str>, door: Option<&Pg>) -> Res<Vec<u8>> {
+    text_file_with(raw, used, door, &BS::new())
+}
+
+pub fn text_file_with(raw: &[u8], used: &BS<&'static str>, door: Option<&Pg>, key: &BS<&'static str>) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let n: &sarc::Entry = sarc::get(&es, NAMES).ok_or_else(|| E::Msg(format!("the language archive has no {NAMES}")))?;
     let mut names: Msbt = msbt::parse(&n.data)?;
     for tag in used {
-        crate::boss_souls::tbox::put_texts(&mut names, tag, door)?;
+        crate::boss_souls::tbox::put_texts_with(&mut names, tag, door, key.contains(tag))?;
     }
     sarc::set(&mut es, NAMES, names.write()?);
     sarc::write(&es)
 }
 
 pub fn stage_text(rf: &mut Romfs, more: &mut Vec<Out>, used: &BS<&'static str>, door: Option<&Pg>) -> Res<()> {
+    stage_text_with(rf, more, used, door, &BS::new())
+}
+
+pub fn stage_text_with(rf: &mut Romfs, more: &mut Vec<Out>, used: &BS<&'static str>, door: Option<&Pg>, key: &BS<&'static str>) -> Res<()> {
     if used.is_empty() {
         return Ok(());
     }
     for l in languages(rf)? {
-        merge(rf, more, &l, |raw: &[u8]| text_file(raw, used, door))?;
+        merge(rf, more, &l, |raw: &[u8]| text_file_with(raw, used, door, key))?;
     }
     Ok(())
 }

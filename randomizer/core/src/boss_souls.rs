@@ -288,6 +288,7 @@ pub fn mode(s: &Settings, navi: crate::qol::navi_return::Mode, bad: &mut Vec<Str
 }
 
 pub const HOMES: [&str; DUNGEON_BOSSES] = ["the Deku Tree", "Dodongo's Cavern", "Jabu-Jabu's Belly", "the Forest Temple", "the Fire Temple", "the Water Temple", "the Shadow Temple", "the Spirit Temple"];
+pub const KEY_CUE: &str = "This soul is key.";
 
 pub fn said(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>) -> String {
     let home: Option<usize> = BOSSES[..DUNGEON_BOSSES].iter().position(|x| x.tag == b.tag);
@@ -295,6 +296,33 @@ pub fn said(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>) -> String {
         (Some(i), Some(p)) if p.from(i) != i => b.text.replace(HOMES[i], HOMES[p.from(i)]),
         _ => b.text.to_string(),
     }
+}
+
+pub fn said_with(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>, key: bool) -> String {
+    let base: String = said(b, door);
+    if key {
+        format!("{base} {}{KEY_CUE}{}", crate::npc_hints::HI, crate::npc_hints::LO)
+    } else {
+        base
+    }
+}
+
+pub fn required_tags(d: &crate::slice::data::Data, seed: &crate::settings::seed::SeedFile) -> std::collections::BTreeSet<&'static str> {
+    let mut out: std::collections::BTreeSet<&'static str> = std::collections::BTreeSet::new();
+    let Ok((w, place_of)) = crate::slice::starts::rebuild(d, seed) else {
+        return out;
+    };
+    let Ok(sp) = crate::spoiler::playthrough(&w, &place_of) else {
+        return out;
+    };
+    for sphere in &sp.spheres {
+        for (_, i) in sphere {
+            if let Some(b) = of_item(&w.items.names[*i]) {
+                out.insert(b.tag);
+            }
+        }
+    }
+    out
 }
 
 pub fn all() -> impl Iterator<Item = &'static Boss> {
@@ -458,5 +486,22 @@ mod tests {
         assert!(TIP.split_whitespace().count() <= 50, "{}", TIP.split_whitespace().count());
         assert!(GANON_TIP.split_whitespace().count() <= 50, "{}", GANON_TIP.split_whitespace().count());
         assert!(CHOICES.iter().all(|c| c.2.split_whitespace().count() <= 20));
+    }
+
+    #[test]
+    fn required_souls_get_the_key_cue_and_optional_souls_stay_plain() {
+        let b: &Boss = &BOSSES[0];
+        assert_eq!(said_with(b, None, false), said(b, None));
+        let highlighted: String = said_with(b, None, true);
+        assert!(highlighted.starts_with(b.text) && highlighted.contains(KEY_CUE) && highlighted.contains(crate::npc_hints::HI));
+        assert!(crate::msbt::from_markup(&highlighted).is_ok());
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = with(Mode::Dungeons);
+        s.set(crate::qol::NAVI, Value::s("everywhere")).unwrap();
+        s.set(crate::enemy_souls::SETTING, Value::Bool(true)).unwrap();
+        let g = crate::slice::generate::generate_data(&d, &s, "soul woth cue", &crate::slice::generate::GenOpts::default()).unwrap();
+        let req: BS<&'static str> = required_tags(&d, &g.seed_file);
+        assert!(!req.is_empty(), "expected required souls in playthrough");
+        assert!(req.len() < all().count(), "not every soul should be required");
     }
 }

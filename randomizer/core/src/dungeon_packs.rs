@@ -361,11 +361,15 @@ fn msbt_of(es: &[sarc::Entry], name: &str) -> Res<Msbt> {
 }
 
 pub fn text_file(raw: &[u8], packs: &BS<Pack>, english: bool, door: Option<&Pg>) -> Res<Vec<u8>> {
+    text_file_with(raw, packs, english, door, &BS::new())
+}
+
+pub fn text_file_with(raw: &[u8], packs: &BS<Pack>, english: bool, door: Option<&Pg>, key: &BS<&'static str>) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let places: Msbt = msbt_of(&es, PLACES)?;
     let mut m: Msbt = msbt_of(&es, NAMES)?;
     for p in packs {
-        put_texts(&mut m, &places, &p.name(), *p, english, door)?;
+        put_texts_with(&mut m, &places, &p.name(), *p, english, door, p.kind == Kind::Soul && key.contains(p.dungeon))?;
     }
     sarc::set(&mut es, NAMES, m.write()?);
     sarc::write(&es)
@@ -378,12 +382,13 @@ fn shelf_name(b: &crate::boss_souls::Boss, english: bool) -> String {
     b.shown().split(' ').map(|w| if w == "Soul" { w.to_string() } else { format!("{{201.13}}{w}") }).collect::<Vec<String>>().join(" ")
 }
 
-fn soul_text(m: &mut Msbt, p: &Pack, own: &str, english: bool, door: Option<&Pg>) -> Res<()> {
+fn soul_text(m: &mut Msbt, p: &Pack, own: &str, english: bool, door: Option<&Pg>, key: bool) -> Res<()> {
     let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(p.dungeon).ok_or_else(|| E::Msg(format!("dungeon packs: {} is not a boss soul", p.dungeon)))?;
-    let said: String = crate::boss_souls::said(b, door);
+    let plain: String = crate::boss_souls::said(b, door);
+    let get: String = crate::boss_souls::said_with(b, door, key);
     m.put_markup(&format!("{own}_Name"), &shelf_name(b, english))?;
-    m.put_markup(&format!("{own}_GetMessage"), &said)?;
-    m.put_markup(&crate::shelf::text::caption(own), &shop_text(&said))?;
+    m.put_markup(&format!("{own}_GetMessage"), &get)?;
+    m.put_markup(&crate::shelf::text::caption(own), &shop_text(&plain))?;
     Ok(())
 }
 
@@ -407,9 +412,13 @@ pub fn shop_text(text: &str) -> String {
 }
 
 pub fn put_texts(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: bool, door: Option<&Pg>) -> Res<()> {
+    put_texts_with(m, places, own, p, english, door, false)
+}
+
+pub fn put_texts_with(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: bool, door: Option<&Pg>, key: bool) -> Res<()> {
     let v: &str = p.kind.vanilla();
     if p.kind == Kind::Soul {
-        soul_text(m, &p, own, english, door)?;
+        soul_text(m, &p, own, english, door, key)?;
     } else if p.kind == Kind::Tcg {
         tcg_text(m, own, english)?;
     } else if p.kind == Kind::Silver {
@@ -434,12 +443,16 @@ pub fn places_of(es: &[sarc::Entry]) -> Res<Msbt> {
 }
 
 pub fn stage_text(rf: &mut Romfs, more: &mut Vec<Out>, packs: &BS<Pack>, door: Option<&Pg>) -> Res<()> {
+    stage_text_with(rf, more, packs, door, &BS::new())
+}
+
+pub fn stage_text_with(rf: &mut Romfs, more: &mut Vec<Out>, packs: &BS<Pack>, door: Option<&Pg>, key: &BS<&'static str>) -> Res<()> {
     if packs.is_empty() {
         return Ok(());
     }
     for l in languages(rf)? {
         let english: bool = is_english(&l);
-        crate::dungeon_grant::merge(rf, more, &l, |raw: &[u8]| text_file(raw, packs, english, door))?;
+        crate::dungeon_grant::merge(rf, more, &l, |raw: &[u8]| text_file_with(raw, packs, english, door, key))?;
     }
     Ok(())
 }
