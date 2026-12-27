@@ -1,6 +1,8 @@
 use std::collections::HashSet as HS;
 
 pub mod killer;
+pub mod logic;
+pub mod stage;
 
 use crate::byml::{Byml, Node};
 use crate::enemy_rando::data as ed;
@@ -14,6 +16,7 @@ pub const NUM: u16 = 123;
 pub const ALWAYS: &str = "always";
 pub const SOMETIMES: &str = "sometimes";
 pub const NEVER: &str = "never";
+pub const ON_DEFEAT: &str = "on_defeat";
 pub const DIR: &str = "System/CombinationDataTableData/";
 pub const EXT: &str = "_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
 pub const CELLS: &str = "CellList";
@@ -86,6 +89,7 @@ pub enum Mode {
     #[default]
     Sometimes,
     Never,
+    OnDefeat,
 }
 
 impl Mode {
@@ -98,6 +102,7 @@ impl Mode {
             ALWAYS => Some(Mode::Always),
             SOMETIMES => Some(Mode::Sometimes),
             NEVER => Some(Mode::Never),
+            ON_DEFEAT => Some(Mode::OnDefeat),
             _ => None,
         }
     }
@@ -111,6 +116,7 @@ impl Mode {
             Mode::Always => Some("Most ordinary enemies come back when you leave their room or area and return. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs stay beaten. Experimental, untested in the game."),
             Mode::Sometimes => None,
             Mode::Never => Some("Defeated ordinary enemies stay dead for the rest of the playthrough, including extra enemies. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs keep their usual behavior. Experimental, untested in the game."),
+            Mode::OnDefeat => Some("Defeated ordinary enemies stay dead until an enemy of that family defeats Link and you choose Try Again. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs keep their usual behavior. Experimental, untested in the game."),
         }
     }
 }
@@ -128,7 +134,7 @@ pub fn always_files() -> Vec<String> {
 }
 
 pub fn is_ordinary(actor: &str) -> bool {
-    actor.starts_with("Enemy_") && !SPARED.iter().any(|s| actor.contains(s)) && !actor.contains("Haribote") && !actor.contains("Manager")
+    actor.starts_with("Enemy_") && !SPARED.iter().any(|s| actor.contains(s)) && !actor.contains("Haribote") && !actor.contains("Manager") && !actor.contains("_Dictionary")
 }
 
 fn set_flags(raw: &[u8], flag: bool) -> Res<Vec<u8>> {
