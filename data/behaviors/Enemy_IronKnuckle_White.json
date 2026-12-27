@@ -15,28 +15,16 @@
   ],
   "enhanced": [
     {
+      "op": "override",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": { "protect_self": false }
+    },
+    {
       "op": "data",
       "file": "IronKnuckleParam",
       "path": "BackAttackAngle",
       "to": 90.0
-    },
-    {
-      "op": "behavior",
-      "id": "feint",
-      "card": "feint",
-      "values": {
-        "command": "BasicAttack",
-        "variation": "Feint",
-        "chance": 30,
-        "at": 12,
-        "hold": 40,
-        "hold_long": 0,
-        "mode": "slow",
-        "slow_rate": 0.1,
-        "react_as": "SmallDamageFront",
-        "react_frames": 45,
-        "react_on": "hit"
-      }
     },
     {
       "op": "behavior",
@@ -46,8 +34,8 @@
         "command": "BasicAttack",
         "variation": "MidFeint",
         "chance": 35,
-        "at": 45,
-        "hold": 42,
+        "at": 68,
+        "hold": 48,
         "hold_long": 0,
         "mode": "slow",
         "slow_rate": 0.15,
@@ -65,7 +53,7 @@
       "values": {
         "command": "LargeAttack",
         "variation": "Feint",
-        "chance": 25,
+        "chance": 30,
         "at": 20,
         "hold": 60,
         "hold_long": 0,
@@ -83,7 +71,7 @@
       "values": {
         "trigger": "LargeAttack",
         "variation": "Double",
-        "chance": 30,
+        "chance": 43,
         "steps": ["LargeAttack", "LargeAttack"],
         "gap": 0,
         "recovery": 36,
@@ -102,7 +90,7 @@
       "values": {
         "command": "LargeAttack",
         "variation": "Buried",
-        "chance": 25,
+        "chance": 35,
         "at": 92,
         "hold": 52,
         "hold_long": 0,
@@ -120,26 +108,6 @@
         "steps": ["DodgeAttack", "LargeAttack"],
         "gap": 0,
         "recovery": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "axe_wave",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "LargeAttack",
-        "variation": "AxeWave",
-        "chance": 45,
-        "donor_actor": "Enemy_Moblin_Club",
-        "donor_projectile": "Enemy_MoblinClub_ShockWave",
-        "slot": "ShockWave",
-        "bone": "Root",
-        "hop_step": "LargeAttack",
-        "fire_at": 52,
-        "speed": 11.0,
-        "damage": 8,
-        "recovery": 24,
         "recover_as": "Wait"
       }
     },
