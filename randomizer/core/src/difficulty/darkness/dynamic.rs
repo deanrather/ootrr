@@ -8,6 +8,7 @@ use crate::custom_enemies::pack::{self as pk, Made, Tables};
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, Frame};
 use crate::difficulty::darkness::{DarknessPlan, MapPlan, Tier, STORM};
 use crate::difficulty::encounters::{APPEAR, RING};
+use crate::difficulty::enemy_presence;
 use crate::difficulty::gates::{
     id_for, map_file, BOOL, CREATE, DELETE, DELAY_NODE, F32, GRAPH, INT, NAME, NODE, RESPAWN,
     SHARED, STR,
@@ -16,7 +17,7 @@ use crate::difficulty::saved_flags;
 use crate::enemy_rando::data::{self as ed, Age, Anchor, Data, Placement, Scope};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
-use crate::gerudo_card::{multi_node, AND, OR};
+use crate::gerudo_card::{bool_node, multi_node, AND, OR};
 use crate::modpack::Pack;
 use crate::murmur::murmur3_32;
 use crate::pickup_pack::sizes::file_size;
@@ -515,11 +516,23 @@ struct WiredIds {
     bgms: Vec<String>,
 }
 
-fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
+fn soul_flag_for(map: &str, mode: crate::enemy_souls::Mode) -> Option<String> {
+    match mode {
+        crate::enemy_souls::Mode::Off => None,
+        crate::enemy_souls::Mode::Enemies => Some(enemy_presence::flag("Dead_Hand")),
+        crate::enemy_souls::Mode::Regional => crate::enemy_souls::souls::region_for_map(map).map(|b| b.flag.to_string()),
+    }
+}
+
+fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str>) -> Res<()> {
     let map: &str = &mp.map;
     if mp.flags.is_empty() || mp.flags.len() > 3 {
         return Err(E::Msg(format!("extra darkness: unsupported flag count {} for {map}", mp.flags.len())));
     }
+    let has_soul: Option<usize> = match soul_flag {
+        Some(sf) => Some(bool_node(a, sf, &format!("{SEED} {map} has soul"))?),
+        None => None,
+    };
     let mut gets: Vec<usize> = Vec::with_capacity(mp.flags.len());
     let mut nots: Vec<usize> = Vec::with_capacity(mp.flags.len());
     for (i, fl) in mp.flags.iter().enumerate() {
@@ -531,11 +544,18 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
     let mut newly_dead: Vec<usize> = Vec::with_capacity(ids.mobs.len());
     for (i, (mob_id, hand_ids)) in ids.mobs.iter().enumerate() {
         let not_i: usize = nots[i];
+        let spawn_sig: (usize, i16) = match has_soul {
+            Some(hs) => (
+                multi_node(a, AND, &format!("{SEED} {map} mob {i} soul"), &[(not_i, 0), (hs, 0)])?,
+                1,
+            ),
+            None => (not_i, 0),
+        };
         let mob_el: usize = simple_actor_node(
             a,
             mob_id,
             &format!("{SEED} {map} mob {i}"),
-            (not_i, 0),
+            spawn_sig,
             None,
             true,
         )?;
@@ -544,17 +564,17 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
                 a,
                 hid,
                 &format!("{SEED} {map} mob {i} hand {j}"),
-                (not_i, 0),
+                spawn_sig,
                 None,
                 false,
             )?;
         }
-        let settled: usize = delay_node(a, &format!("{SEED} {map} settled {i}"), not_i, 0, SETTLE_FRAMES)?;
+        let settled: usize = delay_node(a, &format!("{SEED} {map} settled {i}"), spawn_sig.0, spawn_sig.1, SETTLE_FRAMES)?;
         let dead_now: usize = multi_node(
             a,
             AND,
             &format!("{SEED} {map} dead {i}"),
-            &[(mob_el, 0), (not_i, 0), (settled, 0)],
+            &[(mob_el, 0), (spawn_sig.0, spawn_sig.1 as u16), (settled, 0)],
         )?;
         saved_flags::logic_set(a, &mp.flags[i], &format!("{SEED} {map} set {i}"), dead_now, 1)?;
         newly_dead.push(dead_now);
@@ -736,12 +756,22 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
         hold_weather(a, &format!("{SEED} {map} storm"), STORM, 1, cursed.0, cursed.1)?;
         hold_weather_default(a, &format!("{SEED} {map} weather def"), 1, cleared.0, cleared.1)?;
     }
+    let roam_sig: (usize, i16) = if !ids.extra_hands.is_empty()
+        && let Some(hs) = has_soul
+    {
+        (
+            multi_node(a, AND, &format!("{SEED} {map} roam soul"), &[(cursed.0, cursed.1 as u16), (hs, 0)])?,
+            1,
+        )
+    } else {
+        cursed
+    };
     for (i, hid) in ids.extra_hands.iter().enumerate() {
         simple_actor_node(
             a,
             hid,
             &format!("{SEED} {map} roam {i}"),
-            cursed,
+            roam_sig,
             Some(cleared),
             false,
         )?;
@@ -773,15 +803,16 @@ fn map_stem_and_age(map: &str) -> (String, Age) {
     }
 }
 
-pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out>> {
+pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
     let mut ignored: Vec<(String, Age, [f64; 3], u32)> = Vec::new();
-    stage_all_with_joints(rf, have, plan, &mut ignored)
+    stage_all_with_joints(rf, have, plan, soul_mode, &mut ignored)
 }
 
 pub fn stage_all_with_joints(
     rf: &mut Romfs,
     have: Have,
     plan: &DarknessPlan,
+    soul_mode: crate::enemy_souls::Mode,
     joints_out: &mut Vec<(String, Age, [f64; 3], u32)>,
 ) -> Res<Vec<Out>> {
     let base_graph: Vec<u8> = read_src(rf, have, GRAPH)?;
@@ -808,6 +839,7 @@ pub fn stage_all_with_joints(
         let mut extra_hand_ids: Vec<String> = Vec::new();
         let bgm_pos: [f32; 3] = DEFAULT_BGM_POS;
 
+        let soul_flag: Option<String> = soul_flag_for(map, soul_mode);
         if mp.is_host {
             let mob_n: usize = mp.dead_hands as usize;
             let mob_joints: u32 = mob_n as u32 * (MOB_JOINTS + 4 * HAND_JOINTS);
@@ -823,8 +855,14 @@ pub fn stage_all_with_joints(
                     [f64::from(spot.pos[0]), f64::from(spot.pos[1]), f64::from(spot.pos[2])],
                     MOB_JOINTS + 4 * HAND_JOINTS,
                 ));
-                let (body, hands): (Node, Vec<Node>) =
+                let (mut body, mut hands): (Node, Vec<Node>) =
                     mob_nodes(spot, &raws, &mut taken_h, &format!("{SEED} {map} mob {i}"));
+                if let Some(sf) = soul_flag.as_deref() {
+                    body.set(enemy_presence::KEY, enemy_presence::presence(sf));
+                    for h in &mut hands {
+                        h.set(enemy_presence::KEY, enemy_presence::presence(sf));
+                    }
+                }
                 let bh: u64 = hash_of(&body).ok_or(E::Format("extra darkness: mob missing hash"))?;
                 let bid: String = id_for(MOB_CLASS, &format!("{SEED} {map} mob {i} id"), &taken_id);
                 taken_id.push(bid.clone());
@@ -858,7 +896,10 @@ pub fn stage_all_with_joints(
                     [f64::from(spot.pos[0]), f64::from(spot.pos[1]), f64::from(spot.pos[2])],
                     HAND_JOINTS,
                 ));
-                let h: Node = roam_hand_node(spot, &raws, &mut taken_h, &format!("{SEED} {map} roam {i}"));
+                let mut h: Node = roam_hand_node(spot, &raws, &mut taken_h, &format!("{SEED} {map} roam {i}"));
+                if let Some(sf) = soul_flag.as_deref() {
+                    h.set(enemy_presence::KEY, enemy_presence::presence(sf));
+                }
                 let hh: u64 = hash_of(&h).ok_or(E::Format("extra darkness: roam hand missing hash"))?;
                 let hid: String = id_for(HAND_CLASS, &format!("{SEED} {map} roam {i} id"), &taken_id);
                 taken_id.push(hid.clone());
@@ -920,7 +961,7 @@ pub fn stage_all_with_joints(
             extra_hands: extra_hand_ids,
             bgms: bgm_ids,
         };
-        wire_logic(&mut a, mp, &ids)?;
+        wire_logic(&mut a, mp, &ids, soul_flag.as_deref())?;
         let graph_bytes: Vec<u8> = a.write()?;
         outs.push(Out { path: graph_path, old: 0, new: graph_bytes.len(), z: graph_bytes });
     }

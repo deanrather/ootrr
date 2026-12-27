@@ -896,7 +896,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     let mut dark_joints: Vec<(String, enemy_data::Age, [f64; 3], u32)> = Vec::new();
     if o.extra_darkness > 0 {
         let mut dn: Vec<String> = Vec::new();
-        step(rf, &mut outs, have, |rf, have| darkness::stage_with_joints(rf, have, seed, o.extra_darkness, &mut dn, &mut dark_joints))?;
+        step(rf, &mut outs, have, |rf, have| darkness::stage_with_joints(rf, have, seed, o.extra_darkness, soul_mode, &mut dn, &mut dark_joints))?;
         notes.extend(dn);
     }
     if o.spawn_combo {
