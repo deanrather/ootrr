@@ -237,7 +237,7 @@ fn is_open_mob_spot(p: &Placement, min_clear: f32, strict_surface: bool) -> bool
     true
 }
 
-fn gather_raw_placements(d: &Data, map: &str, open_sky: bool) -> Res<Vec<Placement>> {
+fn gather_raw_placements(d: &Data, map: &str, open_sky: bool, min_want: usize) -> Res<Vec<Placement>> {
     let (base, want_age): (&str, Option<Age>) = split_map_age(map);
     let indoor: bool = !open_sky;
     let mut out: Vec<Placement> = Vec::new();
@@ -333,9 +333,9 @@ fn pick_from_cands(cands: &[Spot], mob_count: usize) -> Vec<Spot> {
 }
 
 fn pick_spots(d: &Data, map: &str, open_sky: bool, mob_count: usize, max_hands: usize) -> Res<(Vec<Spot>, Vec<Spot>)> {
-    let mut raw: Vec<Placement> = gather_raw_placements(d, map, open_sky)?;
+    let mut raw: Vec<Placement> = gather_raw_placements(d, map, open_sky, mob_count)?;
     if raw.len() < mob_count && open_sky {
-        raw = gather_raw_placements(d, map, false)?;
+        raw = gather_raw_placements(d, map, false, mob_count)?;
     }
     let mut mobs: Vec<Spot> = Vec::new();
     for &(min_clear, strict) in &[(4.5_f32, true), (3.5_f32, true), (2.5_f32, true), (2.0_f32, false), (0.0_f32, false)] {
@@ -352,7 +352,7 @@ fn pick_spots(d: &Data, map: &str, open_sky: bool, mob_count: usize, max_hands: 
         }
     }
     if mobs.len() < mob_count && open_sky {
-        raw = gather_raw_placements(d, map, false)?;
+        raw = gather_raw_placements(d, map, false, mob_count)?;
         let mut cands: Vec<Spot> = raw.iter().map(spot_from).collect();
         cands.sort_by(|a, b| b.clear_radius.total_cmp(&a.clear_radius));
         mobs = pick_from_cands(&cands, mob_count);
