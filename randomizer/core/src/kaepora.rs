@@ -73,12 +73,25 @@ pub const FLAGS: &[(&str, &[&str])] = &[
     ("Zeldas Letter", &["Item_ZeldaLetter"]),
     ("Rutos Letter", &["Item_Bottle_Letter"]),
     ("Bottle", &["Item_Bottle"]),
+    ("Bottle with Big Poe", &["Item_Bottle"]),
+    ("Bottle with Blue Fire", &["Item_Bottle"]),
+    ("Bottle with Blue Potion", &["Item_Bottle"]),
+    ("Bottle with Bugs", &["Item_Bottle"]),
+    ("Bottle with Fairy", &["Item_Bottle"]),
+    ("Bottle with Fish", &["Item_Bottle"]),
+    ("Bottle with Green Potion", &["Item_Bottle"]),
+    ("Bottle with Milk", &["Item_Bottle"]),
+    ("Bottle with Poe", &["Item_Bottle"]),
+    ("Bottle with Red Potion", &["Item_Bottle"]),
     ("Magic Bean", &["Item_MagicBean"]),
+    ("Magic Bean Pack", &["Item_MagicBean"]),
     ("Weird Egg", &["Item_WeirdEgg"]),
+    ("Chicken", &["Item_AlarmCucco"]),
     ("Pocket Egg", &["Item_PocketEgg"]),
     ("Pocket Cucco", &["Item_PocketCucco"]),
     ("Cojiro", &["Item_CojiroCucco"]),
     ("Odd Mushroom", &["Item_OddMushroom"]),
+    ("Odd Potion", &["Item_OddPowder"]),
     ("Poachers Saw", &["Item_PoacherSaw"]),
     ("Broken Sword", &["Item_BrokenSword"]),
     ("Prescription", &["Item_Prescription"]),
@@ -666,6 +679,75 @@ mod tests {
         for l in &c {
             let valid: bool = l.flag.starts_with("IsGet.") || l.flag.starts_with("Ootrr_BossSoul_") || l.flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX);
             assert!(valid, "unexpected flag: {l:?}");
+        }
+    }
+
+    const UNTRACKABLE_KINDS: &[&str] = &[
+        "BossKey", "Drop", "Event", "GanonBossKey", "HideoutSmallKey", "HideoutSmallKeyRing",
+        "Shop", "SilverRupee", "SmallKey", "SmallKeyRing", "TCGSmallKey", "TCGSmallKeyRing", "Token",
+    ];
+    const UNTRACKABLE_ITEMS: &[&str] = &[
+        "Blue Fire Arrows", "Blue Potion", "Buy Magic Bean", "Deliver Letter", "Heart Container",
+        "Ocarina A Button", "Ocarina C down Button", "Ocarina C left Button", "Ocarina C right Button",
+        "Ocarina C up Button", "Piece of Heart", "Piece of Heart (Treasure Chest Game)", "Sell Big Poe",
+        "Triforce Piece",
+    ];
+
+    fn untrackable(d: &Data, name: &str) -> bool {
+        if UNTRACKABLE_ITEMS.contains(&name) {
+            return true;
+        }
+        d.item(name).is_some_and(|it| UNTRACKABLE_KINDS.contains(&it.kind.as_str()))
+    }
+
+    #[test]
+    fn every_progression_item_has_a_flag_or_explicit_skip() {
+        let d: Data = Data::load().unwrap();
+        for item in &d.items {
+            if !item.adv {
+                continue;
+            }
+            let has_flag: bool = flag_of(&item.name, 0, true).is_some();
+            if UNTRACKABLE_ITEMS.contains(&item.name.as_str()) {
+                assert!(!has_flag, "{} is mapped in flag_of; remove it from UNTRACKABLE_ITEMS", item.name);
+            } else if !UNTRACKABLE_KINDS.contains(&item.kind.as_str()) {
+                assert!(has_flag, "progression item {} (kind {}) is missing from kaepora::flag_of and UNTRACKABLE_ITEMS", item.name, item.kind);
+            }
+        }
+        for b in &crate::boss_souls::BOSSES {
+            assert_eq!(flag_of(b.item, 0, false).as_deref(), Some(b.flag));
+        }
+        for b in crate::enemy_souls::souls::all() {
+            assert_eq!(flag_of(b.item, 0, false).as_deref(), Some(b.flag));
+        }
+        assert_eq!(flag_of(crate::bombchu_bag::ITEM, 0, false).as_deref(), Some(crate::bombchu_bag::guard::OWNED));
+    }
+
+    #[test]
+    fn max_rando_playthrough_items_and_places_are_covered() {
+        let d: Data = Data::load().unwrap();
+        let preset = crate::settings::presets::builtin().unwrap().into_iter().find(|p| p.id == "max_rando").unwrap();
+        let s: Settings = preset.apply(&Settings::default()).unwrap();
+        let g = generate_data(&d, &s, "kaepora max rando", &GenOpts::default()).unwrap();
+        let (w, place_of): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
+        let sp: Spoiler = crate::spoiler::playthrough(&w, &place_of).unwrap();
+        let child_wallet: bool = s.flag(crate::child_wallet::SETTING).unwrap_or(false);
+        for sphere in &sp.spheres {
+            for (l, i) in sphere {
+                let item: &str = &w.items.names[*i];
+                let loc: &str = &w.locs[*l].name;
+                if untrackable(&d, item) {
+                    continue;
+                }
+                assert!(flag_of(item, 0, child_wallet).is_some(), "playthrough item {item} has no kaepora flag");
+                assert!(place(&d, &g.seed_file, loc).is_some(), "playthrough location {loc} (holding {item}) has no hint area name");
+            }
+        }
+        let c: Vec<Link> = chain(&d, &g.seed_file);
+        assert!(!c.is_empty());
+        for l in &c {
+            let laid: String = layout(&l.text, "");
+            assert!(msbt::from_markup(&laid).is_ok(), "{laid}");
         }
     }
 }

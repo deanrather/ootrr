@@ -222,7 +222,12 @@ fn door(seed: &Seed, room: &str) -> Option<&'static str> {
 }
 
 pub fn area_in(d: &Data, seed: &Seed, loc: &str) -> Option<String> {
-    rooms(d).get(loc).and_then(|r| door(seed, r)).and_then(of_text).map(str::to_string).or_else(|| area_of(d, loc))
+    let room: Option<&String> = rooms(d).get(loc);
+    room.and_then(|r| door(seed, r))
+        .and_then(of_text)
+        .map(str::to_string)
+        .or_else(|| area_of(d, loc))
+        .or_else(|| room.and_then(|r| of_text(r)).map(str::to_string))
 }
 
 #[cfg(test)]
