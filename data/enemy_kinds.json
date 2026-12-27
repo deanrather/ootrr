@@ -14821,7 +14821,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "done"
   },
   "Enemy_Spike_Dictionary": {
     "name": "Spike",

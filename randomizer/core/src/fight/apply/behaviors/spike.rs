@@ -471,8 +471,9 @@ fn build_volley_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, slot: &str,
             .prop(3, "BlackboardKey", appear_k)
             .idle(1, "Bool", flag(false)),
     )?;
-    let rec_t: usize = a.add_node(&counter(&format!("{seed} rec t"), 45.0))?;
-    let seq: usize = a.add_node(&run_of(&format!("{seed} seq"), &[wind, nodes.step_ant_ed, nodes.step_attack, charge1, shot1, charge2, shot2, retract_as, clear_appear, rec_t], false))?;
+    let post_shot_t: usize = a.add_node(&counter(&format!("{seed} post shot t"), 18.0))?;
+    let rec_t: usize = a.add_node(&counter(&format!("{seed} rec t"), 27.0))?;
+    let seq: usize = a.add_node(&run_of(&format!("{seed} seq"), &[wind, nodes.step_ant_ed, nodes.step_attack, charge1, shot1, charge2, shot2, post_shot_t, retract_as, clear_appear, rec_t], false))?;
     let dummy: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} enter")))?;
     let sleep: usize = sleep_unfired(a, &format!("{seed} leave sleep"))?;
     let leave: usize = a.add_node(&all_of(&format!("{seed} leave"), &[nodes.roll_leave, sleep]))?;
