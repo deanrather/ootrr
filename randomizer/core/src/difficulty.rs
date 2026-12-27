@@ -575,7 +575,11 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
 // Actor packs can contain inherited parameters from several actors. Route each file by
 // its own stem, including the boss projectiles whose names omit the usual boss prefix.
 fn combat_stats(stem: &str, o: &Opts) -> CombatStats {
-    const MINIBOSS_PREFIXES: &[&str] = &["Enemy_MiddleBoss_", "MiddleBoss", "Enemy_DeadHand"];
+    const MINIBOSS_PREFIXES: &[&str] = &[
+        "Enemy_MiddleBoss_", "MiddleBoss", "Enemy_DeadHand",
+        "Enemy_IronKnuckle_", "Enemy_C_Knuckle",
+        "Enemy_C_XS_Knuckle", "Enemy_C_S_Knuckle", "Enemy_C_L_Knuckle", "Enemy_C_XL_Knuckle",
+    ];
     const BOSS_PREFIXES: &[&str] = &[
         "Enemy_DungeonBoss_", "DungeonBoss", "Twinrova_Bullet_",
         "KotakeKoume", "Enemy_KotakeKoume",
