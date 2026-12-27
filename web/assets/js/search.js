@@ -22,6 +22,7 @@ const ALIASES = {
   skip_story_scenes: "cutscene",
   faster_chests: "fast chest animation",
   faster_blocks: "push pull slide block puzzle",
+  kaepora_hint: "owl kaepora gaebora next item progression hint",
   enemy_randomizer: "enemy rando randomizer mix shuffle swap even very easy easy hard very hard easier harder nightmare kinds",
   enemy_groups: "enemy kinds souls filter categories pool list exclude include",
   enemy_enhancements: "feint fake delay hold enhance behavior hyper moveset friendly fire",
