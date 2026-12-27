@@ -869,10 +869,17 @@ mod tests {
     #[test]
     fn the_field_barrier_sits_half_a_unit_lower_and_the_rest_do_not_move() {
         for g in gs().iter() {
-            assert_eq!(g.sink, if g.id == 13 { 0.5 } else { 0.0 }, "gate {}", g.id);
+            let want: f32 = match g.id {
+                13 => 0.5,
+                25 => 0.6,
+                _ => 0.0,
+            };
+            assert_eq!(g.sink, want, "gate {}", g.id);
         }
-        let g: &Gate = gs().iter().find(|g| g.id == 13).unwrap();
-        assert!(pieces(g).iter().all(|(p, _)| (p[1] - 135.03).abs() < 1e-3));
+        let g13: &Gate = gs().iter().find(|g| g.id == 13).unwrap();
+        assert!(pieces(g13).iter().all(|(p, _)| (p[1] - 135.03).abs() < 1e-3));
+        let g25: &Gate = gs().iter().find(|g| g.id == 25).unwrap();
+        assert!(pieces(g25).iter().all(|(p, _)| (p[1] - 156.13).abs() < 1e-3));
     }
 
     #[test]
