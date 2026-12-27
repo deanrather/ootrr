@@ -193,8 +193,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let poe: bool = flag(POE);
     let big_chests: bool = flag(chest_anim::SETTING);
     let blocks: bool = flag(blocks::SETTING);
-    // More owl rides was retired (settings::list::RETIRED): always off, also for old settings.
-    let owls: bool = false;
+    let owls: bool = flag(owl::SETTING);
     let suns_skulls: bool = flag(night_skulls::SUNS);
     let any_fish: bool = true;
     let free_scarecrow: bool = flag(scarecrow::SETTING);
@@ -262,6 +261,7 @@ pub fn files() -> Vec<String> {
     out.push(bunny::ADULT_FILE.to_string());
     out.extend(chest_anim::files().iter().map(|s| s.to_string()));
     out.extend(blocks::files());
+    out.extend(owl::files());
     out.push(dampe_day::FILE.to_string());
     out.push(dampe_day::MODULE.to_string());
     out
