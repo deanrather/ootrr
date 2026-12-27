@@ -358,6 +358,29 @@ fn find_banc(rf: &mut Romfs, have: Have, short_path: &str) -> Option<String> {
     None
 }
 
+fn group_refs(y: &Byml, door_hash: u64) -> Set<u64> {
+    let mut out: Set<u64> = Set::new();
+    let Some(groups) = y.root.get("AiGroups").and_then(Node::as_arr) else {
+        return out;
+    };
+    for g in groups {
+        let Some(refs) = g.get("References").and_then(Node::as_arr) else {
+            continue;
+        };
+        let hashes: Vec<u64> = refs
+            .iter()
+            .filter_map(|r| match r.get("Reference") {
+                Some(Node::U64(h)) => Some(*h),
+                _ => None,
+            })
+            .collect();
+        if hashes.contains(&door_hash) {
+            out.extend(hashes);
+        }
+    }
+    out
+}
+
 fn door_prompt_pos(door_pos: [f32; 3], target: [f32; 3], offset: f32) -> ([f32; 3], f32) {
     let dx: f32 = target[0] - door_pos[0];
     let dz: f32 = target[2] - door_pos[2];
@@ -477,29 +500,62 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
         let mut prompts: Vec<Prompt> = by_banc.remove(&banc).unwrap_or_default();
         if let Some(dlist) = door_prompts.remove(&banc) {
             for (edoor, souls) in dlist {
-                let dpos: Option<[f32; 3]> = {
+                let refs: Set<u64> = if edoor.counter_kind.is_none() { group_refs(&y, edoor.door_hash) } else { Set::new() };
+                let (dpos, near_counter): (Option<[f32; 3]>, Option<[f32; 3]>) = {
                     let actors: &mut [Node] = list(&mut y, "Actors")?.as_mut_slice();
-                    let found: Option<&mut Node> = actors.iter_mut().find(|a| hash_of(a) == Some(edoor.door_hash));
-                    match (found, edoor.counter_kind) {
-                        (None, Some(base)) => return Err(E::Msg(format!("enemy seals: {banc} lacks counter {:016x} ({base})", edoor.door_hash))),
-                        (None, None) => None,
-                        (Some(da), Some(base)) => {
-                            let cur: Option<&str> = da.get("Gyaml").and_then(Node::as_str);
-                            if cur != Some(base) {
-                                return Err(E::Msg(format!("enemy seals: {banc} {:016x} has {cur:?} instead of {base}", edoor.door_hash)));
+                    let found: Option<[f32; 3]> = {
+                        let slot: Option<&mut Node> = actors.iter_mut().find(|a| hash_of(a) == Some(edoor.door_hash));
+                        match (slot, edoor.counter_kind) {
+                            (None, Some(base)) => return Err(E::Msg(format!("enemy seals: {banc} lacks counter {:016x} ({base})", edoor.door_hash))),
+                            (None, None) => None,
+                            (Some(da), Some(base)) => {
+                                let cur: Option<&str> = da.get("Gyaml").and_then(Node::as_str);
+                                if cur != Some(base) {
+                                    return Err(E::Msg(format!("enemy seals: {banc} {:016x} has {cur:?} instead of {base}", edoor.door_hash)));
+                                }
+                                let p: [f32; 3] = vec3(da, "Translate").unwrap_or([0.0; 3]);
+                                let sb: &gates::SoulBarrier = gates::soul_barrier_of(base).ok_or_else(|| E::Msg(format!("enemy seals: unsupported counter kind {base}")))?;
+                                da.set("Gyaml", Node::Str(sb.name.to_string()));
+                                need_barriers.insert(sb.base);
+                                Some(p)
                             }
-                            let p: [f32; 3] = vec3(da, "Translate").unwrap_or([0.0; 3]);
-                            let sb: &gates::SoulBarrier = gates::soul_barrier_of(base).ok_or_else(|| E::Msg(format!("enemy seals: unsupported counter kind {base}")))?;
-                            da.set("Gyaml", Node::Str(sb.name.to_string()));
-                            need_barriers.insert(sb.base);
-                            Some(p)
+                            (Some(da), None) => Some(vec3(da, "Translate").unwrap_or([0.0; 3])),
                         }
-                        (Some(da), None) => Some(vec3(da, "Translate").unwrap_or([0.0; 3])),
+                    };
+                    let mut near: Option<([f32; 3], f32)> = None;
+                    if let Some(dp) = found
+                        && !refs.is_empty()
+                    {
+                        for a in actors.iter_mut() {
+                            if !hash_of(a).is_some_and(|h| refs.contains(&h)) {
+                                continue;
+                            }
+                            let Some(cur) = a.get("Gyaml").and_then(Node::as_str) else {
+                                continue;
+                            };
+                            let Some(sb) = gates::soul_barrier_of(cur) else {
+                                continue;
+                            };
+                            a.set("Gyaml", Node::Str(sb.name.to_string()));
+                            need_barriers.insert(sb.base);
+                            if let Some(cp) = vec3(a, "Translate") {
+                                let dist: f32 = (cp[0] - dp[0]).hypot(cp[2] - dp[2]);
+                                if dist < 2.0 && near.is_none_or(|(_, best)| dist < best) {
+                                    near = Some((cp, dist));
+                                }
+                            }
+                        }
                     }
+                    (found, near.map(|(p, _)| p))
                 };
                 if let Some(dpos) = dpos {
                     let target: [f32; 3] = enemy_centroid(d, edoor.gate).unwrap_or(dpos);
-                    let (pos, yaw): ([f32; 3], f32) = door_prompt_pos(dpos, target, 1.5);
+                    let (anchor, offset): ([f32; 3], f32) = match (edoor.counter_kind, near_counter) {
+                        (Some(_), _) => (dpos, 0.8),
+                        (None, Some(cpos)) => (cpos, 0.15),
+                        (None, None) => (dpos, 0.6),
+                    };
+                    let (pos, yaw): ([f32; 3], f32) = door_prompt_pos(anchor, target, offset);
                     prompts.push(Prompt { seed_id: format!("door_{:016x}", edoor.door_hash), pos, yaw, souls });
                 }
             }
@@ -789,5 +845,42 @@ mod tests {
             let already = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
             assert!(stage_mode(&mut rf, &already, d, &rows, &[], mode).is_err(), "{mode:?}: second pass must refuse already-converted counter");
         }
+    }
+
+    #[test]
+    fn bug_shutter_front_enemy_counters_convert_to_soul_barriers_and_prompt_stays_in_front_of_bars() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: &ed::Data = ed::data().unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let rows: Vec<Row> = enemy_bound::bound_mode(d, crate::enemy_souls::Mode::Enemies, &[], &[]);
+        let (outs, _): (Vec<Out>, usize) = stage_mode(&mut rf, &none, d, &rows, &[], crate::enemy_souls::Mode::Enemies).unwrap();
+        let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        for o in &outs {
+            crate::staging::grow_out(&mut rf, &mut rst, o).unwrap();
+        }
+        let gy_out: &Out = outs.iter().find(|o| o.path == "Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs").unwrap();
+        let gy: Byml = Byml::parse(&rf.zs.decompress(&gy_out.z).unwrap()).unwrap();
+        let gy_actors: &[Node] = gy.root.get("Actors").and_then(Node::as_arr).unwrap();
+        for h in [0x4586d3a35851f848u64, 0xbed783bdd371c953u64] {
+            let c: &Node = gy_actors.iter().find(|a| hash_of(a) == Some(h)).unwrap();
+            assert_eq!(c.get("Gyaml").and_then(Node::as_str), Some("Obj_EnemyCounter_Soul_01"));
+        }
+        let seal: &Node = gy_actors.iter().find(|a| a.get("Gyaml").and_then(Node::as_str) == Some(CHECK_ACTOR)).unwrap();
+        let pos: [f32; 3] = vec3(seal, "Translate").unwrap();
+        assert!(pos[0] > 85.5 && pos[0] < 85.79, "tomb seal x={} must sit between player at bars (85.46) and bars (85.79)", pos[0]);
+        let dc_out: &Out = outs.iter().find(|o| o.path == "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs").unwrap();
+        let dc: Byml = Byml::parse(&rf.zs.decompress(&dc_out.z).unwrap()).unwrap();
+        let dc_actors: &[Node] = dc.root.get("Actors").and_then(Node::as_arr).unwrap();
+        let dc_counter: &Node = dc_actors.iter().find(|a| hash_of(a) == Some(0xf2b264ed0d8f6c2du64)).unwrap();
+        assert_eq!(dc_counter.get("Gyaml").and_then(Node::as_str), Some("Obj_EnemyCounter_Soul_09"));
+        let pack_09: &Out = outs.iter().find(|o| o.path == "Pack/Actor/Obj_EnemyCounter_Soul_09.pack.zs").unwrap();
+        let es: Vec<SarcEntry> = sarc::parse(&rf.zs.decompress(&pack_09.z).unwrap()).unwrap();
+        let ai: Ainb = Ainb::parse(&sarc::get(&es, gates::SOUL_AI).unwrap().data).unwrap();
+        assert!(audit(&ai).is_empty(), "{:?}", audit(&ai));
+        assert!(rst.get("Pack/Actor/Obj_EnemyCounter_Soul_09.pack.zs").is_some());
     }
 }
