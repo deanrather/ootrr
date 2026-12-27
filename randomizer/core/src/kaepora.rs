@@ -120,6 +120,13 @@ pub fn flags_of(item: &str) -> Option<&'static [&'static str]> {
     FLAGS.iter().find(|(n, _)| *n == item).map(|(_, f)| *f)
 }
 
+pub fn flags_for(item: &str, child_wallet: bool) -> Option<&'static [&'static str]> {
+    if child_wallet && item == crate::child_wallet::ITEM {
+        return Some(&crate::child_wallet::TIERS);
+    }
+    flags_of(item)
+}
+
 fn hi(s: &str) -> String {
     format!("{HI}{s}{LO}")
 }
@@ -190,12 +197,14 @@ pub fn chain(d: &Data, seed: &SeedFile) -> Vec<Link> {
     let Some(sp): Option<Spoiler> = crate::spoiler::playthrough(&w, &place_of).ok() else {
         return Vec::new();
     };
+    let loaded: Option<crate::settings::Loaded> = seed.settings().ok();
+    let child_wallet: bool = loaded.as_ref().is_some_and(|l| l.settings.flag(crate::child_wallet::SETTING).unwrap_or(false));
     let mut seen: BM<String, usize> = BM::new();
     let mut out: Vec<Link> = Vec::new();
     'spheres: for sphere in &sp.spheres {
         for (l, i) in sphere {
             let name: &str = &w.items.names[*i];
-            let Some(flags) = flags_of(name) else {
+            let Some(flags) = flags_for(name, child_wallet) else {
                 continue;
             };
             let held: usize = w.start.iter().filter(|(id, _)| *id == *i).map(|(_, n)| *n as usize).sum();
@@ -212,7 +221,7 @@ pub fn chain(d: &Data, seed: &SeedFile) -> Vec<Link> {
             }
         }
     }
-    if let Ok(loaded) = seed.settings() {
+    if let Some(loaded) = loaded {
         for item in needed(&loaded.settings) {
             if out.iter().any(|l| l.item == item) || w.item(item).is_some_and(|i| w.start.iter().any(|(id, n)| *id == i && *n > 0)) {
                 continue;
@@ -599,5 +608,17 @@ mod tests {
         for l in &langs {
             assert!(more.iter().any(|o| &o.path == l), "{l}");
         }
+    }
+
+    #[test]
+    fn bug_child_wallet_uses_small_wallet_flag_first() {
+        assert_eq!(flags_for(crate::child_wallet::ITEM, false), Some(&["Item_Wallet_Medium", "Item_Wallet_Large"][..]));
+        assert_eq!(flags_for(crate::child_wallet::ITEM, true), Some(&crate::child_wallet::TIERS[..]));
+        let d: Data = Data::load().unwrap();
+        let s: Settings = with(&[(crate::child_wallet::SETTING, Value::Bool(true)), ("shuffle_shops", Value::s("deals_4"))]);
+        let g = generate_data(&d, &s, "kaepora child wallet", &GenOpts::default()).unwrap();
+        let wallets: Vec<String> = chain(&d, &g.seed_file).into_iter().filter(|l| l.item == crate::child_wallet::ITEM).map(|l| l.flag).collect();
+        assert!(!wallets.is_empty(), "expected a Progressive Wallet in the playthrough chain");
+        assert_eq!(wallets[0], "IsGet.Item_Wallet_Small");
     }
 }
