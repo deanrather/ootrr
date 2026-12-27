@@ -264,4 +264,49 @@ mod tests {
         };
         assert!(cont.items.iter().any(|(k, v)| k == "Frames" && v == &Val::Int(LIFT_FADE_FRAMES)));
     }
+
+    #[test]
+    fn wallmaster_enhanced_stages_for_vanilla_and_custom_with_default_off_parity() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let off: Layers = Layers::enhanced(false);
+        let on: Layers = Layers::enhanced(true);
+
+        let base_off: Made = stage_with(&mut rf, &|_| None, &rst, &off).unwrap();
+        let base_def: Made = stage(&mut rf, &|_| None, &rst).unwrap();
+        let p_off: &Out = base_off.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
+        let p_def: &Out = base_def.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
+        assert_eq!(p_off.z, p_def.z, "default-off parity broken for {CLASS}");
+
+        let cust_on: Made = stage_with(&mut rf, &|_| None, &rst, &on).unwrap();
+        let p_cust: &Out = cust_on.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
+        let raw_cust: Vec<u8> = rf.zs.decompress(&p_cust.z).unwrap();
+        let es_cust: Vec<Entry> = sarc::parse(&raw_cust).unwrap();
+        for e in es_cust.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{CLASS} enhanced {}: {:?}", e.name, audit(&a));
+        }
+
+        let van_recipe: Recipe = on.bases.get(BASE).unwrap().clone();
+        let van_res: Recipe = on.resolve(&van_recipe).unwrap();
+        let (van_on, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(&mut rf, &|_| None, &rst, &van_res, &on).unwrap();
+        let p_van: &Out = van_on.outs.iter().find(|o| o.path == pk::pack_of(BASE)).unwrap();
+        let raw_van: Vec<u8> = rf.zs.decompress(&p_van.z).unwrap();
+        let es_van: Vec<Entry> = sarc::parse(&raw_van).unwrap();
+        for e in es_van.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{BASE} enhanced {}: {:?}", e.name, audit(&a));
+        }
+        let ac_van: Ainb = Ainb::parse(&es_van.iter().find(|e| e.name == "AI/Enemy_Wallmaster.action.root.ainb").unwrap().data).unwrap();
+        for cmd in [
+            "FallAttack:PhantomThunder",
+            "FallAttack:ShadowWave",
+            "FallAttack:GhostOrb",
+            "FallAttack:ThunderSurge",
+        ] {
+            assert!(ac_van.cmd_root(cmd).is_some(), "missing {cmd} in {BASE}");
+        }
+    }
 }
