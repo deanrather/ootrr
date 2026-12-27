@@ -31,6 +31,8 @@ const BGM_AREA_PROC: &str = "Work/Sound/Bgm/Game/BgmBaseParam/AreaBgmWithFadeDel
 const NATIVE_AREA_BGMS: [&str; 2] = ["BGM_GanonTower", "BGM_Common_Dungeon"];
 pub const RES_ENV_DIR: &str = "WorldMgr/ResEnvPalette/";
 pub const RES_ENV_EXT: &str = ".game__wm__ResEnvPalette.bgyml";
+pub const RES_FIXED_ENV_DIR: &str = "WorldMgr/ResFixedEnvPalette/";
+pub const RES_FIXED_ENV_EXT: &str = ".game__wm__ResFixedEnvPaletteParam.bgyml";
 pub const FALLBACK_PALETTE: &str = "WorldMgr/ResEnvPalette/FixedField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml";
 pub const PALETTE_DIRS: [&str; 3] = [
     RES_ENV_DIR,
@@ -551,6 +553,22 @@ pub fn palette_entry_path(name: &str) -> String {
     format!("{RES_ENV_DIR}{name}{RES_ENV_EXT}")
 }
 
+pub fn indoor_palette_source(map: &str) -> Option<&'static str> {
+    match map {
+        "Market_Child" => Some("MarketIndoor"),
+        "Market_Adult" => Some("MarketAdultIndoor"),
+        _ => None,
+    }
+}
+
+pub fn indoor_palette_name(map: &str) -> Option<String> {
+    indoor_palette_source(map).map(|_| format!("OotrrDark_{map}_Indoor"))
+}
+
+pub fn fixed_palette_entry_path(name: &str) -> String {
+    format!("{RES_FIXED_ENV_DIR}{name}{RES_FIXED_ENV_EXT}")
+}
+
 fn map_palettes(map: &str, dead_hands: u8) -> BM<Tier, String> {
     let mut out: BM<Tier, String> = BM::new();
     if dead_hands >= 1
@@ -1011,6 +1029,22 @@ pub fn add_cloned_palettes(es: &mut Vec<Entry>, p: &DarknessPlan, cfg: &Config) 
             es.push(Entry { name: entry_name, data });
             added += 1;
         }
+        if let (Some(src_fixed), Some(dst_fixed)) = (indoor_palette_source(&mp.map), indoor_palette_name(&mp.map)) {
+            let src_entry: String = fixed_palette_entry_path(src_fixed);
+            let dst_entry: String = fixed_palette_entry_path(&dst_fixed);
+            if !es.iter().any(|e| e.name == dst_entry)
+                && let Some(fixed_byml) = orig.get(&src_entry)
+            {
+                let mut factors: BM<String, f32> = tier_factors(area, &cfg.default, Tier::Super);
+                factors.insert("exposure".to_string(), 2.0);
+                let mut cloned: Byml = fixed_byml.clone();
+                cloned.root.set("Name", Node::Str(dst_fixed));
+                apply_factors(&orig, &src_entry, &mut cloned, &factors);
+                let data: Vec<u8> = cloned.write()?;
+                es.push(Entry { name: dst_entry, data });
+                added += 1;
+            }
+        }
     }
     Ok(added)
 }
@@ -1280,11 +1314,20 @@ pub fn size_added_palettes(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>) -
         .filter(|e| e.name.starts_with(RES_ENV_DIR))
         .map(|e| (e.name.clone(), e.data.len()))
         .collect();
+    let fixed_peers: Vec<(String, usize)> = orig_es
+        .iter()
+        .filter(|e| e.name.starts_with(RES_FIXED_ENV_DIR))
+        .map(|e| (e.name.clone(), e.data.len()))
+        .collect();
     let new_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
     let mut added: usize = 0;
     for e in &new_es {
         if e.name.starts_with(RES_ENV_DIR) && !orig_es.iter().any(|o| o.name == e.name) {
             let sz: u32 = file_size(t, &peers, &e.name, e.data.len())?;
+            t.set_size(&e.name, sz)?;
+            added += 1;
+        } else if e.name.starts_with(RES_FIXED_ENV_DIR) && !orig_es.iter().any(|o| o.name == e.name) {
+            let sz: u32 = file_size(t, &fixed_peers, &e.name, e.data.len())?;
             t.set_size(&e.name, sz)?;
             added += 1;
         }
@@ -1730,5 +1773,33 @@ mod tests {
         let nt: String = note(5);
         assert!(nt.contains("Extra Darkness 5/10"));
         assert!(!nt.contains(';') && !nt.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn market_indoor_palette_and_clear_sky_create_flag_stage_cleanly() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let p_root: PB = PB::from(root);
+        if !p_root.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p_root).unwrap();
+        let none: fn(&str) -> Option<Vec<u8>> = |_| None;
+        let mut notes: Vec<String> = Vec::new();
+        let outs: Vec<Out> = stage(&mut rf, &none, "indoor-sky-seed", 10, crate::enemy_souls::Mode::Off, &mut notes).unwrap();
+        let pal_out: &Out = outs.iter().find(|o| o.path == PALETTES).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&pal_out.z).unwrap()).unwrap();
+        let want_entry: String = fixed_palette_entry_path("OotrrDark_Market_Child_Indoor");
+        assert!(es.iter().any(|e| e.name == want_entry), "missing {want_entry} in EnvPalette.pack.zs");
+        let (_, mc_graph): (String, String) = dynamic::logic_paths("Market_Child");
+        let mc_out: &Out = outs.iter().find(|o| o.path == mc_graph).unwrap();
+        let mc_ainb: Ainb = Ainb::parse(&mc_out.z).unwrap();
+        assert!(audit(&mc_ainb).is_empty(), "Market_Child logic graph failed audit");
+        assert!(mc_out.z.windows(b"OotrrDark_Market_Child_Indoor".len()).any(|w| w == b"OotrrDark_Market_Child_Indoor"));
+        let (_, gy_graph): (String, String) = dynamic::logic_paths("Graveyard_Child");
+        let gy_out: &Out = outs.iter().find(|o| o.path == gy_graph).unwrap();
+        let gy_ainb: Ainb = Ainb::parse(&gy_out.z).unwrap();
+        assert!(audit(&gy_ainb).is_empty(), "Graveyard_Child logic graph failed audit");
     }
 }
