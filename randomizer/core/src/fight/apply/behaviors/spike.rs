@@ -23,6 +23,7 @@ const GET_VEL: &str = "QueryPhysicsGetActorVelocity";
 const VEC_ELEMS: &str = "QueryMathVector3fGetElements";
 const MAKE_VEC: &str = "QueryMathMakeVector3fFromXYZ";
 const MUL_VEC: &str = "QueryMathMulF32AndVector3f";
+const ROT_Y: &str = "QueryMathRotateVector3fAxisY";
 const CROSS: &str = "QueryMathCrossVector";
 const CHILDREN: usize = 2;
 const VANILLA_COOLDOWN: f32 = 180.0;
@@ -196,44 +197,23 @@ fn sleep_unfired(a: &mut Ainb, seed: &str) -> Res<usize> {
     a.add_node(&hook::switch(seed, held, sleep, none))
 }
 
-fn rolling_chase_vel_angled(a: &mut Ainb, seed: &str, speed: f32, side_weight: f32) -> Res<usize> {
+fn rolling_chase_vel_angled(a: &mut Ainb, seed: &str, speed: f32, side_rad: f32) -> Res<usize> {
     let me: usize = a.add_node(&Spec::query(GET_POS, &format!("{seed} me")).spare(VEC3, "Position"))?;
     let target: usize = live_target(a, &format!("{seed} target"))?;
     let raw_dir: usize = toward(a, &format!("{seed} dir"), true, (me, "Position"), (target, "LastUpdatedPos"))?;
-    let dir: usize = if side_weight.abs() > 0.01 {
-        let side: usize = a.add_node(
-            &Spec::query(CROSS, &format!("{seed} side"))
-                .constant(VEC3, "FromVector", vec3_bytes(0.0, 1.0, 0.0))
-                .idle(VEC3, "ToVector", vec![0; 12])
-                .spare(VEC3, "Vector"),
+    let dir: usize = if side_rad.abs() > 0.01 {
+        let rot: usize = a.add_node(
+            &Spec::query(ROT_Y, &format!("{seed} zig rot"))
+                .constant(2, "Rad", f32_le(side_rad))
+                .idle(VEC3, "Vector3f", vec![0; 12])
+                .spare(VEC3, "Vector3f"),
         )?;
-        a.feed(side, VEC3, "ToVector", raw_dir, "TargetDirection")?;
-        let side_s: usize = a.add_node(
-            &Spec::query(MUL_VEC, &format!("{seed} side s"))
-                .constant(2, "F32", f32_le(side_weight))
-                .idle(VEC3, "Vector", vec![0; 12])
-                .spare(VEC3, "Vector"),
-        )?;
-        a.feed(side_s, VEC3, "Vector", side, "Vector")?;
-        let sum: usize = a.add_node(
-            &Spec::query("QueryMathAddVector", &format!("{seed} zig sum"))
-                .idle(VEC3, "VectorA", vec![0; 12])
-                .idle(VEC3, "VectorB", vec![0; 12])
-                .spare(VEC3, "Vector"),
-        )?;
-        a.feed(sum, VEC3, "VectorA", raw_dir, "TargetDirection")?;
-        a.feed(sum, VEC3, "VectorB", side_s, "Vector")?;
-        let norm: usize = a.add_node(
-            &Spec::query("QueryMathNormalizeVector3f", &format!("{seed} zig norm"))
-                .idle(VEC3, "Vector", vec![0; 12])
-                .spare(VEC3, "Vector"),
-        )?;
-        a.feed(norm, VEC3, "Vector", sum, "Vector")?;
-        norm
+        a.feed(rot, VEC3, "Vector3f", raw_dir, "TargetDirection")?;
+        rot
     } else {
         raw_dir
     };
-    let dir_out: &str = if side_weight.abs() > 0.01 { "Vector" } else { "TargetDirection" };
+    let dir_out: &str = if side_rad.abs() > 0.01 { "Vector3f" } else { "TargetDirection" };
     let xz_vel: usize = a.add_node(
         &Spec::query(MUL_VEC, &format!("{seed} xz vel"))
             .constant(2, "F32", f32_le(speed))
@@ -481,7 +461,7 @@ fn build_volley_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, slot: &str,
 }
 
 fn build_zigzag_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, brake_frames: i32, speed2: f32) -> Res<usize> {
-    let dash1: usize = roll_segment_angled(a, &format!("{seed} dash1"), nodes, 22.0, 7.0, 0.85)?;
+    let dash1: usize = roll_segment_angled(a, &format!("{seed} dash1"), nodes, 22.0, 7.0, 0.70)?;
     let brake_t: usize = a.add_node(&counter(&format!("{seed} brake t"), brake_frames as f32))?;
     let stop_v: usize = a.add_node(
         &Spec::node(ZERO_LIN, &format!("{seed} stop"))
