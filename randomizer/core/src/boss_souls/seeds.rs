@@ -539,13 +539,14 @@ pub mod tests {
                     assert!(names.raw(&format!("{pack}{sfx}")).is_some(), "{l} {pack}{sfx}");
                 }
             }
+            let req: std::collections::BTreeSet<&'static str> = crate::boss_souls::required_tags(&d, &g.seed_file);
             for t in ["Gohma", "Twinrova"] {
                 let n: String = crate::boss_souls::tbox::name(t);
                 for sfx in ["_Name", "_GetMessage", "_GetCaption"] {
                     assert!(names.raw(&format!("{n}{sfx}")).is_some(), "{l} {n}{sfx}");
                 }
                 let said: String = crate::msbt::to_markup(&names.text(&format!("{n}_GetMessage")).unwrap());
-                assert_eq!(said, crate::boss_souls::of_tag(t).unwrap().text, "{l} {n}");
+                assert_eq!(said, crate::boss_souls::said_with(crate::boss_souls::of_tag(t).unwrap(), None, req.contains(t)), "{l} {n}");
                 assert!(!said.to_lowercase().contains("rupee"), "{l} {n}");
             }
         }

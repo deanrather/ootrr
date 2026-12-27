@@ -254,20 +254,23 @@ mod tests {
         let read = |rf: &mut Rom, path: &str| -> Vec<u8> { rf.zs.decompress(&std::fs::read(romfs.join(path)).unwrap()).unwrap() };
         let langs: Vec<String> = crate::hints::languages(&mut rf).unwrap();
         assert!(!langs.is_empty());
+        let req: std::collections::BTreeSet<&'static str> = crate::boss_souls::required_tags(&d, &g.seed_file);
         for lang in &langs {
             let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&read(&mut rf, lang)).unwrap();
             let names: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&es, crate::dungeon_text::NAMES).unwrap().data).unwrap();
             for item in ["Keese Soul", "Wolfos Soul", "Freezard Soul", NPC_SOUL] {
-                let n: String = crate::boss_souls::tbox::name(soul(item).tag);
+                let b: &crate::boss_souls::Boss = soul(item);
+                let n: String = crate::boss_souls::tbox::name(b.tag);
                 let said: String = crate::msbt::to_markup(&names.text(&format!("{n}_GetMessage")).unwrap_or_else(|e| panic!("{lang} {n}: {e}")));
-                assert_eq!(said, soul(item).text, "{lang} {n}");
-                assert_eq!(crate::msbt::to_markup(&names.text(&format!("{n}_Name")).unwrap()), soul(item).shown(), "{lang} {n}");
+                assert_eq!(said, crate::boss_souls::said_with(b, None, req.contains(b.tag)), "{lang} {n}");
+                assert_eq!(crate::msbt::to_markup(&names.text(&format!("{n}_Name")).unwrap()), b.shown(), "{lang} {n}");
             }
             for item in ["Lizalfos Soul", "Stalfos Soul"] {
+                let b: &crate::boss_souls::Boss = soul(item);
                 let pack: String = crate::dungeon_packs::of(&d, item).unwrap().name();
-                assert_eq!(crate::msbt::to_markup(&names.text(&format!("{pack}_GetMessage")).unwrap_or_else(|e| panic!("{lang} {pack}: {e}"))), soul(item).text, "{lang} {pack}");
+                assert_eq!(crate::msbt::to_markup(&names.text(&format!("{pack}_GetMessage")).unwrap_or_else(|e| panic!("{lang} {pack}: {e}"))), crate::boss_souls::said_with(b, None, req.contains(b.tag)), "{lang} {pack}");
                 let shown: String = crate::msbt::to_markup(&names.text(&format!("{pack}_Name")).unwrap());
-                assert!(shown.contains(&soul(item).shown()), "{lang} {shown}");
+                assert!(shown.contains(&b.shown()), "{lang} {shown}");
             }
         }
         eprintln!("{} language archives carry the soul texts", langs.len());

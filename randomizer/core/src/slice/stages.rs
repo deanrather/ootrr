@@ -141,7 +141,8 @@ fn hints(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn dungeon_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::dungeon_grant::stage_text(rf, more, c.marked)?;
-    crate::dungeon_packs::stage_text(rf, more, &crate::dungeon_packs::placed(c.d, c.seed), c.door)?;
+    let key: BS<&'static str> = if c.p.souls.on() || c.p.enemy_souls || c.p.gold_souls { crate::boss_souls::required_tags(c.d, c.seed) } else { BS::new() };
+    crate::dungeon_packs::stage_text_with(rf, more, &crate::dungeon_packs::placed(c.d, c.seed), c.door, &key)?;
     if c.p.tcg_keys {
         crate::slice::tcg_keys::stage_key_text(rf, more)?;
     }
@@ -182,7 +183,8 @@ fn boss_souls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         return Ok(());
     }
     let want: BS<&'static str> = crate::boss_souls::tbox::wanted(c.d, c.seed);
-    crate::boss_souls::chest::stage_text(rf, more, &want, c.door)?;
+    let key: BS<&'static str> = crate::boss_souls::required_tags(c.d, c.seed);
+    crate::boss_souls::chest::stage_text_with(rf, more, &want, c.door, &key)?;
     let start_souls: Vec<&'static crate::boss_souls::Boss> = if c.p.enemy_souls_mode.on() { crate::enemy_souls::starting_souls_for(&c.seed.seed, c.p.enemy_souls_mode, c.p.starting_enemy_souls) } else { Vec::new() };
     let start_flags: Vec<&str> = start_souls.iter().map(|b| b.flag).collect();
     crate::enemy_souls::flags::stage_gold(rf, more, c.p.enemy_souls_mode, c.p.gold_souls, &start_flags)?;
