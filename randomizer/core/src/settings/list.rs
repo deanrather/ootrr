@@ -254,8 +254,14 @@ fn difficulty() -> Vec<Setting> {
         Setting::number(d::MORE_NUM, d::MORE, "difficulty", "More Enemies", d::NORMAL, d::MORE_RANGE.0, d::MORE_RANGE.1)
             .multiplier(d::MORE_STEP, d::NORMAL)
             .tip("More enemies in each area, up to 10x, including special encounters and enemies hiding in pots and grass. Towns and boss rooms stay unchanged. With Random Enemies, extras are also randomized. Untested in game."),
-        Setting::toggle(d::RESPAWN_NUM, d::RESPAWN, "difficulty", "Fast Enemy Respawn", false)
-            .tip("Beaten enemies come back when you leave a room and return."),
+        Setting::choice(d::RESPAWN_NUM, d::RESPAWN, "difficulty", "Enemy Respawn", d::respawn::SOMETIMES)
+            .tip("How often beaten ordinary enemies return. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs keep their usual behavior.")
+            .opt(d::respawn::ALWAYS, "Always", "Beaten enemies come back as soon as you leave a room and return.")
+            .wire_code(1)
+            .opt(d::respawn::SOMETIMES, "Sometimes", "Usual behavior: enemies stay beaten until the area reloads.")
+            .wire_code(0)
+            .opt(d::respawn::NEVER, "Never", "Beaten enemies stay dead for the rest of the playthrough, including extra enemies.")
+            .wire_code(2),
         Setting::toggle(d::MINIBOSSES_NUM, d::MINIBOSSES, "difficulty", "Minibosses in Boss Fights", false)
             .tip("A Stalfos or Dinolfos joins some boss fights. Only tested with Gohma and Phantom Ganon."),
         Setting::toggle(d::MINIONS_NUM, d::MINIONS, "difficulty", "Minions in Boss Fights", false)
