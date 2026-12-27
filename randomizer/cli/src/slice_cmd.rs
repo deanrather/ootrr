@@ -610,4 +610,41 @@ mod tests {
             assert_eq!(again.map(|e| e.to_string()).as_deref(), Some("format: flair hud toggle: the graph already toggles the HUD icons"), "graph {i}");
         }
     }
+
+    #[test]
+    fn bug_real_romfs_deaths_and_playtime_are_tracked_even_without_flair() {
+        let Some(root) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.join("Banc").is_dir()) else {
+            return;
+        };
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_cli_track_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let seed: String = d.join("seed.ootrr").display().to_string();
+        slice::generate_with(&Settings::default(), "always track", &GenOpts::default()).unwrap().seed_file.write(P::new(&seed)).unwrap();
+        let game: String = root.display().to_string();
+        let load: std::path::PathBuf = d.join("off");
+        let at: String = load.display().to_string();
+        build(&args(&[&seed, &game, &at, "m", "--host", "longshot", "--no-title-logo", "--no-hud-icon"])).unwrap();
+        let romfs: std::path::PathBuf = load.join("m").join("romfs");
+        let mut rf: ootrr_core::romfs::Romfs = ootrr_core::romfs::Romfs::open(&root).unwrap();
+        let list_raw: Vec<u8> = rf.zs.decompress(&fs::read(romfs.join("GameData/GameDataList.Product.110.byml.zs")).unwrap()).unwrap();
+        let list: ootrr_core::flags::FlagList = ootrr_core::flags::FlagList::from_byml(&ootrr_core::byml::Byml::parse(&list_raw).unwrap()).unwrap();
+        for &(saved_flag, carry_flag) in &ootrr_core::flair::state::SAVED_COUNTERS {
+            assert!(list.by_hash(ootrr_core::ap::saved::hash(saved_flag) as u64).is_some(), "missing {saved_flag}");
+            assert!(list.by_hash(ootrr_core::ap::saved::hash(carry_flag) as u64).is_some(), "missing {carry_flag}");
+        }
+        let retry_raw: Vec<u8> = fs::read(romfs.join(ootrr_core::flair::gameover::RETRY_AINB)).unwrap();
+        assert!(ootrr_core::flair::gameover::patch_retry_ainb(&retry_raw).is_err());
+        assert!(ootrr_core::flair::gameover::patch_retry_hud_ainb(&retry_raw).is_ok());
+        let main_raw: Vec<u8> = fs::read(romfs.join(ootrr_core::flair::gameover::MAIN_UPDATE_AINB)).unwrap();
+        assert!(ootrr_core::flair::gameover::patch_main_update_ainb(&main_raw).is_err());
+        assert!(!romfs.join(ootrr_core::flair::hud::BLARC_PATH).exists());
+        if let Ok(plus_raw) = fs::read(romfs.join(ootrr_core::flair::gameover::PLUS_MENU_AINB)) {
+            assert!(ootrr_core::flair::gameover::patch_menu_refresh_ainb(&plus_raw).is_ok());
+        }
+        if let Ok(minus_raw) = fs::read(romfs.join(ootrr_core::flair::gameover::MINUS_MENU_AINB)) {
+            assert!(ootrr_core::flair::gameover::patch_menu_refresh_ainb(&minus_raw).is_ok());
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
 }

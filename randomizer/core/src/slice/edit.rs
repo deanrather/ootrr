@@ -930,6 +930,7 @@ pub fn build_data_held_with(
         Some(t) => crate::difficulty::size_place::placed(&mut rf, &late, t)?,
         None => Vec::new(),
     };
+    crate::flair::stage_tracking(&mut rf, &work, &mut late)?;
     let mut debug_missed: Vec<String> = Vec::new();
     let dh_dark_targets: usize = if p.difficulty.enhance_enemies.enabled {
         let dark_maps: BS<String> = crate::difficulty::darkness::map_names(&seed.seed, p.difficulty.extra_darkness)?;

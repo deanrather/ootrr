@@ -663,7 +663,8 @@ mod tests {
             let l: Layout = Layout { play: Screen { play_time, ..shipped.play }, ..shipped };
             let screens: Vec<Entry> = sarc::parse(&patch_blarc(&raw, &l).unwrap()).unwrap();
             let mut outs: Vec<Out> = Vec::new();
-            crate::flair::gameover::stage(&mut rf, &mut outs, P::new("no work folder"), &l).unwrap();
+            crate::flair::gameover::stage_tracking(&mut rf, &mut outs, P::new("no work folder")).unwrap();
+            crate::flair::gameover::stage_ui(&mut rf, &mut outs, P::new("no work folder"), &l).unwrap();
             let mut writes: usize = 0;
             for o in outs.iter().filter(|o| o.path.ends_with(".ainb")) {
                 let a: Ainb = Ainb::parse(&o.z).unwrap();
