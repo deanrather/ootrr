@@ -6,7 +6,7 @@ use crate::byml::{Byml, Node};
 use crate::custom_enemies::dead_hand::{HAND_CLASS, MOB_CLASS, MOB_HAND_CLASS};
 use crate::custom_enemies::pack::{self as pk, Made, Tables};
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, Frame};
-use crate::difficulty::darkness::{DarknessPlan, MapPlan, Tier, STORM};
+use crate::difficulty::darkness::{clear_sky, DarknessPlan, MapPlan, Tier, STORM};
 use crate::difficulty::encounters::{APPEAR, RING};
 use crate::difficulty::enemy_presence;
 use crate::difficulty::gates::{
@@ -515,8 +515,34 @@ fn trigger_riddle(a: &mut Ainb, seed: &str, riddle_type: i32, from: usize, plug:
 
 struct WiredIds {
     mobs: Vec<(String, Vec<String>)>,
+    clear_reqs: Vec<String>,
     extra_hands: Vec<String>,
     bgms: Vec<String>,
+}
+
+fn event_request_node(
+    a: &mut Ainb,
+    id: &str,
+    seed: &str,
+    create: (usize, i16),
+    trigger: (usize, i16),
+) -> Res<usize> {
+    let name_bytes: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
+    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
+    let mut s: Spec = Spec::node(clear_sky::REQ_NODE, seed)
+        .prop(STR, NAME, name_bytes)
+        .linked(BOOL, "EventRequestTrigger", trigger.0, trigger.1)
+        .linked(BOOL, CREATE, create.0, create.1)
+        .idle(BOOL, DELETE, zero.clone())
+        .idle(BOOL, RESPAWN, zero)
+        .spare(BOOL, "Dead")
+        .spare(BOOL, "EventBool")
+        .spare(BOOL, "EventBoolEX1")
+        .spare(BOOL, "EventBoolEX2")
+        .spare(BOOL, "EventFinish")
+        .spare(BOOL, "Logic_Alive");
+    s.role = QUERY;
+    a.add_node(&s)
 }
 
 fn soul_flag_for(map: &str, mode: crate::enemy_souls::Mode) -> Option<String> {
@@ -545,6 +571,7 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
         nots.push(n);
     }
     let mut newly_dead: Vec<usize> = Vec::with_capacity(ids.mobs.len());
+    let mut spawn_sigs: Vec<(usize, i16)> = Vec::with_capacity(ids.mobs.len());
     for (i, (mob_id, hand_ids)) in ids.mobs.iter().enumerate() {
         let not_i: usize = nots[i];
         let spawn_sig: (usize, i16) = match has_soul {
@@ -554,6 +581,7 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
             ),
             None => (not_i, 0),
         };
+        spawn_sigs.push(spawn_sig);
         let mob_el: usize = simple_actor_node(
             a,
             mob_id,
@@ -592,6 +620,9 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
             hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, ENV_CHANGE_SPEED, n0, 0)?;
             if let Some(&d0) = newly_dead.first() {
                 trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, d0, 1)?;
+                if let (Some(req_id), Some(&sig)) = (ids.clear_reqs.first(), spawn_sigs.first()) {
+                    event_request_node(a, req_id, &format!("{SEED} {map} clear req 0"), sig, (d0, 1))?;
+                }
             }
             ((n0, 0), (n0, 1))
         }
@@ -633,6 +664,11 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
                 let f1: usize = multi_node(a, AND, &format!("{SEED} {map} final 1"), &[(newly_dead[1], 1), (gets[0], 0)])?;
                 let any_f: usize = multi_node(a, OR, &format!("{SEED} {map} any final"), &[(f0, 1), (f1, 1)])?;
                 trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
+                for (i, f_node) in [f0, f1].into_iter().enumerate() {
+                    if let (Some(req_id), Some(&sig)) = (ids.clear_reqs.get(i), spawn_sigs.get(i)) {
+                        event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), sig, (f_node, 1))?;
+                    }
+                }
             }
             ((all_cleared, 0), (all_cleared, 1))
         }
@@ -738,6 +774,11 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
                     &[(f0, 1), (f1, 1), (f2, 1)],
                 )?;
                 trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
+                for (i, f_node) in [f0, f1, f2].into_iter().enumerate() {
+                    if let (Some(req_id), Some(&sig)) = (ids.clear_reqs.get(i), spawn_sigs.get(i)) {
+                        event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), sig, (f_node, 1))?;
+                    }
+                }
                 let any_d: usize = multi_node(
                     a,
                     OR,
@@ -839,6 +880,7 @@ pub fn stage_all_with_joints(
         let mut taken_id: Vec<String> = Vec::new();
         let mut refs: Vec<Node> = Vec::new();
         let mut mob_ids: Vec<(String, Vec<String>)> = Vec::new();
+        let mut clear_req_ids: Vec<String> = Vec::new();
         let mut extra_hand_ids: Vec<String> = Vec::new();
         let bgm_pos: [f32; 3] = DEFAULT_BGM_POS;
 
@@ -891,6 +933,21 @@ pub fn stage_all_with_joints(
                     }
                 }
                 mob_ids.push((bid, hids));
+                let req_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} mob {i} clear req"));
+                let req_id: String = id_for(clear_sky::REQ_ACTOR, &format!("{SEED} {map} mob {i} clear req id"), &taken_id);
+                taken_id.push(req_id.clone());
+                let mut req_node: Node = actor(clear_sky::REQ_ACTOR, req_h, spot.pos, [0.0; 3]);
+                let mut req_dyn: Vec<(String, Node)> = vec![
+                    ("RequestEventName".to_string(), Node::Str(clear_sky::EVENT_NAME.to_string())),
+                ];
+                if let Some(rm) = spot.room {
+                    req_dyn.push((ROOM_KEY.to_string(), Node::I32(rm)));
+                }
+                req_dyn.sort_by(|a, b| a.0.cmp(&b.0));
+                req_node.set("Dynamic", Node::Map(req_dyn));
+                ensure_list(&mut ys, "Actors")?.push(req_node);
+                refs.push(link(&req_id, req_h));
+                clear_req_ids.push(req_id);
             }
             for (i, spot) in hand_spots.iter().enumerate() {
                 joints_out.push((
@@ -961,6 +1018,7 @@ pub fn stage_all_with_joints(
         let mut a: Ainb = Ainb::parse(&base_graph)?;
         let ids: WiredIds = WiredIds {
             mobs: mob_ids,
+            clear_reqs: clear_req_ids,
             extra_hands: extra_hand_ids,
             bgms: bgm_ids,
         };

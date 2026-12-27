@@ -1,3 +1,4 @@
+pub mod clear_sky;
 pub mod dynamic;
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
@@ -806,6 +807,9 @@ pub fn sources() -> Vec<String> {
     for s in dynamic::sources() {
         out.insert(s);
     }
+    for s in clear_sky::sources() {
+        out.insert(s);
+    }
     out.into_iter().collect()
 }
 
@@ -1258,6 +1262,7 @@ pub fn stage_with_joints(
     let dyn_outs: Vec<Out> = dynamic::stage_all_with_joints(rf, have, &p, soul_mode, joints_out)?;
     let dyn_count: usize = dyn_outs.len();
     outs.extend(dyn_outs);
+    outs.extend(clear_sky::stage(rf, have)?);
     notes.push(format!(
         "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files).",
         p.host_areas.len(),
