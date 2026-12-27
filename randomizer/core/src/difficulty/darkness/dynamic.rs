@@ -43,6 +43,7 @@ const ROOM_BONUS_SQ: f64 = 1_000_000.0;
 const SEED: &str = "ootrr extra darkness";
 const SETTLE_FRAMES: f32 = 60.0;
 const ENV_HOLD: &str = "HoldWmSetEnvPalette";
+const INDOOR_ENV_HOLD: &str = "HoldWmSetIndoorFixedEnvPalette";
 const ENV_CHANGE_SPEED: i32 = 1;
 const ENV_PRIORITY: i32 = 2;
 const WEATHER_HOLD: &str = "HoldWmSetWeather";
@@ -483,6 +484,16 @@ fn hold_env_palette(a: &mut Ainb, seed: &str, pal_name: &str, speed: i32, from: 
     a.add_node(&s)
 }
 
+fn hold_indoor_fixed_env_palette(a: &mut Ainb, seed: &str, pal_name: &str, from: usize, plug: i16) -> Res<usize> {
+    let pal_res: String = format!("Work/WorldMgr/ResFixedEnvPalette/{pal_name}.game__wm__ResFixedEnvPaletteParam.gyml");
+    let pal_bytes: Vec<u8> = a.pool.add(&pal_res).to_le_bytes().to_vec();
+    let mut s: Spec = Spec::node(INDOOR_ENV_HOLD, seed)
+        .linked(BOOL, "BootUp", from, plug)
+        .constant(STR, "FiexdEnvPaletteResName", pal_bytes);
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
 fn hold_weather(a: &mut Ainb, seed: &str, res_name: &str, speed: i32, from: usize, plug: i16) -> Res<usize> {
     let res_bytes: Vec<u8> = a.pool.add(res_name).to_le_bytes().to_vec();
     let mut s: Spec = Spec::node(WEATHER_HOLD, seed)
@@ -524,15 +535,15 @@ fn event_request_node(
     a: &mut Ainb,
     id: &str,
     seed: &str,
-    create: (usize, i16),
     trigger: (usize, i16),
 ) -> Res<usize> {
     let name_bytes: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
+    let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
     let mut s: Spec = Spec::node(clear_sky::REQ_NODE, seed)
         .prop(STR, NAME, name_bytes)
         .linked(BOOL, "EventRequestTrigger", trigger.0, trigger.1)
-        .linked(BOOL, CREATE, create.0, create.1)
+        .idle(BOOL, CREATE, one)
         .idle(BOOL, DELETE, zero.clone())
         .idle(BOOL, RESPAWN, zero)
         .spare(BOOL, "Dead")
@@ -571,7 +582,6 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
         nots.push(n);
     }
     let mut newly_dead: Vec<usize> = Vec::with_capacity(ids.mobs.len());
-    let mut spawn_sigs: Vec<(usize, i16)> = Vec::with_capacity(ids.mobs.len());
     for (i, (mob_id, hand_ids)) in ids.mobs.iter().enumerate() {
         let not_i: usize = nots[i];
         let spawn_sig: (usize, i16) = match has_soul {
@@ -581,7 +591,6 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
             ),
             None => (not_i, 0),
         };
-        spawn_sigs.push(spawn_sig);
         let mob_el: usize = simple_actor_node(
             a,
             mob_id,
@@ -620,8 +629,8 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
             hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, ENV_CHANGE_SPEED, n0, 0)?;
             if let Some(&d0) = newly_dead.first() {
                 trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, d0, 1)?;
-                if let (Some(req_id), Some(&sig)) = (ids.clear_reqs.first(), spawn_sigs.first()) {
-                    event_request_node(a, req_id, &format!("{SEED} {map} clear req 0"), sig, (d0, 1))?;
+                if let Some(req_id) = ids.clear_reqs.first() {
+                    event_request_node(a, req_id, &format!("{SEED} {map} clear req 0"), (d0, 1))?;
                 }
             }
             ((n0, 0), (n0, 1))
@@ -665,8 +674,8 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
                 let any_f: usize = multi_node(a, OR, &format!("{SEED} {map} any final"), &[(f0, 1), (f1, 1)])?;
                 trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
                 for (i, f_node) in [f0, f1].into_iter().enumerate() {
-                    if let (Some(req_id), Some(&sig)) = (ids.clear_reqs.get(i), spawn_sigs.get(i)) {
-                        event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), sig, (f_node, 1))?;
+                    if let Some(req_id) = ids.clear_reqs.get(i) {
+                        event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), (f_node, 1))?;
                     }
                 }
             }
@@ -775,8 +784,8 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
                 )?;
                 trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
                 for (i, f_node) in [f0, f1, f2].into_iter().enumerate() {
-                    if let (Some(req_id), Some(&sig)) = (ids.clear_reqs.get(i), spawn_sigs.get(i)) {
-                        event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), sig, (f_node, 1))?;
+                    if let Some(req_id) = ids.clear_reqs.get(i) {
+                        event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), (f_node, 1))?;
                     }
                 }
                 let any_d: usize = multi_node(
@@ -796,6 +805,9 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
             ((all_cleared, 0), (all_cleared, 1))
         }
     };
+    if let Some(indoor_pal) = crate::difficulty::darkness::indoor_palette_name(map) {
+        hold_indoor_fixed_env_palette(a, &format!("{SEED} {map} env indoor"), &indoor_pal, cursed.0, cursed.1)?;
+    }
     if mp.storm {
         hold_weather(a, &format!("{SEED} {map} storm"), STORM, 1, cursed.0, cursed.1)?;
         hold_weather_default(a, &format!("{SEED} {map} weather def"), 1, cleared.0, cleared.1)?;
