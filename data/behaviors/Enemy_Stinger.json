@@ -41,7 +41,7 @@
         "chance": 33,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 0,
-        "cut": 90,
+        "cut": 130,
         "recovery": 42,
         "recover_as": "Hover",
         "in_action_root": true
