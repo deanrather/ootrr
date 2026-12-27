@@ -23,7 +23,8 @@
         "at": 36,
         "hold": 36,
         "hold_long": 0,
-        "mode": "sway"
+        "mode": "sway",
+        "in_action_root": true
       }
     },
     {
@@ -45,7 +46,8 @@
         "recover_as": "Wait",
         "element": "fire",
         "damage": 4,
-        "elink_user": "Twinrova_Bullet_FireBullet"
+        "elink_user": "Twinrova_Bullet_FireBullet",
+        "in_action_root": true
       }
     },
     {
@@ -65,7 +67,7 @@
         "recovery": 48,
         "recover_as": "Wait",
         "damage": 4,
-        "max_range": 5.0
+        "in_action_root": true
       }
     },
     {
@@ -88,7 +90,8 @@
         "recovery": 48,
         "recover_as": "Wait",
         "anchor": "target",
-        "spare_enemies": true
+        "spare_enemies": true,
+        "in_action_root": true
       }
     }
   ]
