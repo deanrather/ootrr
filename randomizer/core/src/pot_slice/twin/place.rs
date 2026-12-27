@@ -33,9 +33,8 @@ pub fn before(flag: &str) -> Node {
     presence(flag, true, false)
 }
 
-/// On the actor of the game: it must not appear on the spot where the item was just taken.
 pub fn after(flag: &str) -> Node {
-    presence(flag, false, true)
+    presence(flag, false, false)
 }
 
 fn actors(y: &Byml) -> &[Node] {
@@ -322,7 +321,7 @@ mod tests {
         assert_eq!(all.len(), 3);
         let mut old: Node = all[1].clone();
         assert_eq!(old.get(PRESENCE), Some(&after("RandoBrk.x")));
-        assert_eq!(old.get(PRESENCE).unwrap().get("IsCheckLazy"), Some(&Node::Bool(true)));
+        assert_eq!(old.get(PRESENCE).unwrap().get("IsCheckLazy"), Some(&Node::Bool(false)));
         old.remove(PRESENCE);
         assert_eq!(&old, &actors(&before_edit)[1], "the actor of the game only gains its presence");
         let tw: &Node = &all[2];
