@@ -292,12 +292,44 @@ mod tests {
             let run: Ainb = Ainb::parse(&get(&es, run_path).data).unwrap();
             assert!(audit(&run).is_empty(), "{class} run audit: {:?}", audit(&run));
             assert_eq!(readers(&run, FORBID_QUERY), 0, "{class} run still reads forbid query");
-            let mv: usize = run.find_els("ExecuteBlackboardSetVec3fToBlackBoard").into_iter().find(|&i| run.prop_bool(i, "ExecuteOnce") == Some(false)).unwrap();
-            assert_eq!(run.prop_str(mv, "BlackboardKey"), Some("MoveDir"));
-            let g_mv: usize = run.find_in(mv, VEC3F, "Vector").unwrap();
-            let dir_q: usize = run.input(VEC3F, g_mv).unwrap().src as usize;
-            let sp_q: usize = run.input(VEC3F, run.find_in(dir_q, VEC3F, "StartPosition").unwrap()).unwrap().src as usize;
-            assert_eq!(run.el_name(sp_q), "QueryActorGetPosition");
+            let mv: usize = run
+                .find_els("ExecuteBlackboardSetVec3fToBlackBoard")
+                .into_iter()
+                .find(|&i| {
+                    run.prop_str(i, "BlackboardKey") == Some("MoveDir")
+                        && run.find_in(i, VEC3F, "Vector").and_then(|g| run.input(VEC3F, g)).is_some_and(|x| {
+                            x.src >= 0
+                                && run.el_name(x.src as usize) == "QueryMathCalcDirAndDistToTarget"
+                                && run
+                                    .find_in(x.src as usize, VEC3F, "StartPosition")
+                                    .and_then(|sg| run.input(VEC3F, sg))
+                                    .is_some_and(|sx| sx.src >= 0 && run.el_name(sx.src as usize) == "QueryActorGetPosition")
+                        })
+                })
+                .unwrap();
+            assert_eq!(run.prop_bool(mv, "ExecuteOnce"), Some(true));
+            let repel_sel: usize = (0..run.els.len())
+                .find(|&i| {
+                    run.el_type(i) == 7
+                        && run
+                            .input_ids(i, BOOL)
+                            .into_iter()
+                            .any(|g| run.input(BOOL, g).is_some_and(|x| x.src >= 0 && run.el_name(x.src as usize) == "QueryPhysicsIsRepeledByOtherLeever"))
+                })
+                .unwrap();
+            let chase_sim: usize = run.params[repel_sel].group(2).iter().find(|p| run.pool.get(p.b) == Some("False")).unwrap().a as usize;
+            assert!(!run.params[chase_sim].group(2).iter().any(|p| p.a as usize == mv), "{class} chase_sim must not overwrite MoveDir every frame");
+            let timer_q: usize = run.find_els("QueryVFRCounterF32Input")[0];
+            let num_in: crate::ainb::Input = run.input(2, run.find_in(timer_q, 2, "Num").unwrap()).unwrap();
+            assert_eq!(num_in.src, -1);
+            assert!((f32::from_le_bytes([num_in.val[0], num_in.val[1], num_in.val[2], num_in.val[3]]) - 90.0).abs() < 1e-3);
+            let timer_sel: usize = (0..run.els.len())
+                .find(|&i| run.el_type(i) == 7 && run.input_ids(i, BOOL).into_iter().any(|g| run.input(BOOL, g).is_some_and(|x| x.src == timer_q as i16)))
+                .unwrap();
+            let t_in: crate::ainb::Input = run.input(BOOL, run.find_in(timer_sel, BOOL, "Input").unwrap()).unwrap();
+            assert_eq!(t_in.src, timer_q as i16);
+            assert_eq!(t_in.plug, 0);
+            assert_eq!(t_in.flags, 0);
             let hit_q: usize = run.find_els("QuerySensorHitGetAtHitInfo")[0];
             let hit_readers: Vec<usize> = (0..run.els.len())
                 .filter(|&i| run.input_ids(i, BOOL).into_iter().any(|g| run.input(BOOL, g).is_some_and(|x| x.src == hit_q as i16)))

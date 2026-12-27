@@ -229,6 +229,7 @@ pub const LEEVER_CHASE_FIX_PARAMS: &[ParamDef] = &[
     ParamDef { key: "disable_forbid_area", title: "Ignore Forbid Auto-Placement", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "enable_hit_bounce", title: "Enable Bounce On Hit", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "remap_run_to_rush", title: "Remap Run Command To RushAttack", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "straight_line_frames", title: "Straight-Line Charge Frames", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(90.0), tried: Tried::No, choices: &[], note: "Frames each Leever charge holds its initial straight line before ending Run and re-aiming (0 = legacy continuous homing)." },
 ];
 
 pub const GERUDO_OPEN_BATTLE_PARAMS: &[ParamDef] = &[
@@ -582,6 +583,7 @@ pub(super) fn apply_leever_chase_fix(
     let disable_forbid: bool = param_bool(def, values, "disable_forbid_area", at)?;
     let hit_bounce: bool = param_bool(def, values, "enable_hit_bounce", at)?;
     let remap_run: bool = param_bool(def, values, "remap_run_to_rush", at)?;
+    let straight_frames: f32 = param_f32(def, values, "straight_line_frames", at)?;
 
     if !st.ainbs.contains_key(LEEVER_LAND) && base_pack.iter().any(|e| e.name == LEEVER_LAND) {
         let land_new: String = st.ensure_ainb(base_pack, n, LEEVER_LAND)?;
@@ -692,6 +694,10 @@ pub(super) fn apply_leever_chase_fix(
             .find(|&i| a.el_type(i) == BOOL_SEL_TY && a.input_ids(i, BOOL).into_iter().any(|g| a.input(BOOL, g).is_some_and(|x| x.src == timer_q as i16)))
             .ok_or(E::Format("leever_chase_fix: Run has no timer selector"))?;
         a.force_bool(timer_sel, "Input", false)?;
+        if straight_frames > 0.0 {
+            a.force_f32(timer_q, "Num", straight_frames)?;
+            a.link_bool(timer_sel, "Input", timer_q as i16, 0)?;
+        }
         let fwd_sel: usize = (0..a.els.len())
             .find(|&i| {
                 a.el_type(i) == BOOL_SEL_TY
@@ -704,40 +710,42 @@ pub(super) fn apply_leever_chase_fix(
             })
             .ok_or(E::Format("leever_chase_fix: Run has no Actor.Forward fallback selector"))?;
         a.force_bool(fwd_sel, "Input", false)?;
-        let update_el: usize = a
-            .find_els("ExecuteBlackboardSetVec3fToBlackBoard")
-            .into_iter()
-            .find(|&i| {
-                if a.prop_str(i, "BlackboardKey") != Some("MoveDir") {
-                    return false;
-                }
-                let Some(g) = a.find_in(i, VEC3F, "Vector") else {
-                    return false;
-                };
-                let Some(inp) = a.input(VEC3F, g) else {
-                    return false;
-                };
-                inp.src >= 0
-                    && a.el_name(inp.src as usize) == "QueryMathCalcDirAndDistToTarget"
-                    && a.prop_bool(inp.src as usize, "CalcOnXZPlane") == Some(true)
-                    && a.prop_bool(inp.src as usize, "OutputOnlyOnEnter") == Some(false)
-                    && a.find_in(inp.src as usize, VEC3F, "StartPosition")
-                        .and_then(|sg| a.input(VEC3F, sg))
-                        .is_some_and(|x| x.src >= 0 && a.el_name(x.src as usize) == "QueryActorGetPosition")
-            })
-            .ok_or(E::Format("leever_chase_fix: Run has no live TargetDirection MoveDir setter"))?;
-        a.set_prop_bool(update_el, "ExecuteOnce", false)?;
         let repel_sel: usize = (0..a.els.len())
             .find(|&i| a.el_type(i) == BOOL_SEL_TY && a.input_ids(i, BOOL).into_iter().any(|g| a.input(BOOL, g).is_some_and(|x| x.src >= 0 && a.el_name(x.src as usize) == "QueryPhysicsIsRepeledByOtherLeever")))
             .ok_or(E::Format("leever_chase_fix: Run has no repel selector"))?;
-        let chase_sim: usize = a.params[repel_sel]
-            .group(2)
-            .iter()
-            .find(|p| a.pool.get(p.b) == Some("False") && a.el_type(p.a as usize) == SIM_TY)
-            .map(|p| p.a as usize)
-            .ok_or(E::Format("leever_chase_fix: Run has no chase Simultaneous node"))?;
-        let b: u32 = a.params[chase_sim].group(2).first().ok_or(E::Format("leever_chase_fix: Run chase Simultaneous has no children"))?.b;
-        a.params[chase_sim].add_plug(2, 0, Plug { a: update_el as u32, b, extra: Vec::new() })?;
+        if straight_frames <= 0.0 {
+            let update_el: usize = a
+                .find_els("ExecuteBlackboardSetVec3fToBlackBoard")
+                .into_iter()
+                .find(|&i| {
+                    if a.prop_str(i, "BlackboardKey") != Some("MoveDir") {
+                        return false;
+                    }
+                    let Some(g) = a.find_in(i, VEC3F, "Vector") else {
+                        return false;
+                    };
+                    let Some(inp) = a.input(VEC3F, g) else {
+                        return false;
+                    };
+                    inp.src >= 0
+                        && a.el_name(inp.src as usize) == "QueryMathCalcDirAndDistToTarget"
+                        && a.prop_bool(inp.src as usize, "CalcOnXZPlane") == Some(true)
+                        && a.prop_bool(inp.src as usize, "OutputOnlyOnEnter") == Some(false)
+                        && a.find_in(inp.src as usize, VEC3F, "StartPosition")
+                            .and_then(|sg| a.input(VEC3F, sg))
+                            .is_some_and(|x| x.src >= 0 && a.el_name(x.src as usize) == "QueryActorGetPosition")
+                })
+                .ok_or(E::Format("leever_chase_fix: Run has no live TargetDirection MoveDir setter"))?;
+            a.set_prop_bool(update_el, "ExecuteOnce", false)?;
+            let chase_sim: usize = a.params[repel_sel]
+                .group(2)
+                .iter()
+                .find(|p| a.pool.get(p.b) == Some("False") && a.el_type(p.a as usize) == SIM_TY)
+                .map(|p| p.a as usize)
+                .ok_or(E::Format("leever_chase_fix: Run has no chase Simultaneous node"))?;
+            let b: u32 = a.params[chase_sim].group(2).first().ok_or(E::Format("leever_chase_fix: Run chase Simultaneous has no children"))?.b;
+            a.params[chase_sim].add_plug(2, 0, Plug { a: update_el as u32, b, extra: Vec::new() })?;
+        }
         if hit_bounce {
             let hit_qs: Vec<usize> = a.find_els("QuerySensorHitGetAtHitInfo");
             let [hit_q] = hit_qs.as_slice() else {
