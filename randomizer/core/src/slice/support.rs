@@ -85,6 +85,7 @@ pub struct Plan {
     pub open: crate::open_world::Opts,
     pub difficulty: crate::difficulty::Opts,
     pub npc: crate::npc_hints::Opts,
+    pub kaepora: bool,
     /// crate::story_skip: Saria's gift, the child Temple of Time and the first sword draw.
     /// Always on; the field stays so the parts can be told apart in the build.
     pub story: bool,
@@ -447,6 +448,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let chest_sizes: bool = crate::chest_size::mode(s, &mut bad);
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);
     let npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
+    let kaepora: bool = crate::kaepora::read(s, &mut bad);
     let (treasure, tcg_keys): (bool, bool) = crate::slice::treasure::mode(s, &mut bad);
     let day_skulls: bool = toggle(s, crate::slice::skull_day::SETTING, &mut bad);
     let open: crate::open_world::Opts = crate::open_world::read(s, &mut bad);
@@ -617,6 +619,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(qol.notes());
     notes.extend(crate::npc_hints::note(&npc));
+    if kaepora {
+        notes.push(crate::kaepora::note());
+    }
     notes.extend(kit.notes.iter().cloned());
     if treasure {
         notes.push(crate::slice::treasure::NOTE.to_string());
@@ -734,7 +739,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::ageless::NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, ageless, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, kaepora, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, ageless, age })
 }
 
 #[cfg(test)]

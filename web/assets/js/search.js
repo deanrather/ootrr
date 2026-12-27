@@ -23,6 +23,7 @@ const ALIASES = {
   faster_chests: "fast chest animation",
   faster_blocks: "push pull slide block puzzle",
   owl_warps: "owl kaepora ride warp travel flight kakariko kokiri zora lon lon",
+  kaepora_hint: "owl kaepora gaebora next item progression hint",
   enemy_randomizer: "enemy rando randomizer mix shuffle swap even very easy easy hard very hard easier harder nightmare kinds",
   enemy_groups: "enemy kinds souls filter categories pool list exclude include",
   extra_darkness: "dark darkness very dark night storm thunderstorm lighting fog",
