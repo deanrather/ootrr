@@ -28,6 +28,7 @@ pub mod custom_enemies;
 pub mod debug_names;
 pub mod deku_bridge;
 pub mod difficulty;
+pub mod enemy_health_bars;
 pub mod enemy_rando;
 pub mod enhanced_camera;
 pub mod flair;
