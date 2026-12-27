@@ -6,26 +6,24 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "frost_bolt",
+      "id": "frost_field",
       "card": "projectile_attack",
       "values": {
         "trigger": "BasicAttack",
-        "variation": "FrostBolt",
-        "chance": 32,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "FireBall",
-        "bone": "Head",
-        "lead_step": "BackFlip",
-        "charge": 60,
+        "variation": "FrostField",
+        "chance": 28,
+        "donor_actor": "Twinrova_Bullet_IceBeam",
+        "donor_projectile": "Twinrova_Bullet_IceField",
+        "slot": "FrostField",
+        "bone": "Root",
+        "charge": 52,
         "charge_as": "GuardShock",
         "charge_fx": "OmenAttackIce_2nd",
-        "speed": 9.0,
+        "speed": 1.0,
         "recovery": 48,
         "recover_as": "Wait",
         "element": "ice",
-        "damage": 4,
-        "elink_user": "Twinrova_Bullet_IceBullet"
+        "damage": 2
       }
     },
     {
@@ -64,15 +62,15 @@
     },
     {
       "op": "behavior",
-      "id": "guard_frost_bolt",
+      "id": "guard_frost_field",
       "card": "selector_row",
       "values": {
         "selector": "ReturnFromGuard",
-        "command": "BasicAttack:FrostBolt",
+        "command": "BasicAttack:FrostField",
         "weight": 0.6,
         "add_weight": 0.2,
         "min_dist": 0.0,
-        "max_dist": 8.0,
+        "max_dist": 4.5,
         "los": true
       }
     },
