@@ -1622,6 +1622,53 @@ mod tests {
     }
 
     #[test]
+    fn feat_floormaster_moveset_default_off_and_in_place_audit() {
+        let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
+        let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        for enemy in ["Enemy_Floormaster", "Enemy_Floormaster_Truth"] {
+            assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy), "{enemy} not registered");
+            let shipped: Recipe = read_behavior(enemy);
+            assert_eq!(shipped.enhanced.len(), 5, "{enemy}");
+            assert!(off.resolve(&shipped).unwrap().changes.is_empty(), "{enemy} default-off parity");
+        }
+        let Some(mut rf) = romfs() else { return };
+        for enemy in ["Enemy_Floormaster", "Enemy_Floormaster_Truth"] {
+            let shipped: Recipe = read_behavior(enemy);
+            let r: Recipe = on.resolve(&shipped).unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            for path in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap();
+                assert!(audit(&a).is_empty(), "{enemy} {path} audit: {:?}", audit(&a));
+            }
+            let actor_entry: &Entry = find_entry(&ap.entries, &pk::actor_file(enemy)).unwrap();
+            let actor: crate::byml::Byml = crate::byml::Byml::parse(&actor_entry.data).unwrap();
+            let comps: &crate::byml::Node = actor.root.get("Components").unwrap();
+            assert!(comps.get("ShooterRef").is_some(), "{enemy} missing ShooterRef");
+            let holder: &str = comps.get("ActorHolderRef").and_then(crate::byml::Node::as_str).unwrap();
+            if enemy == "Enemy_Floormaster_Truth" {
+                assert!(holder.contains("Enemy_Floormaster_Truth"), "{enemy} lost Truth ActorHolderRef: {holder}");
+            }
+            let bsa_path: &str = comps.get("BSARef").and_then(crate::byml::Node::as_str).unwrap().strip_prefix('?').unwrap();
+            let bsa: crate::byml::Byml = crate::byml::Byml::parse(&find_entry(&ap.entries, bsa_path).unwrap().data).unwrap();
+            let main_ain: &str = bsa.root.get("ActionSlotMainAin").and_then(crate::byml::Node::as_str).unwrap();
+            let stem: &str = main_ain.rsplit('/').next().unwrap().strip_suffix(".ain").unwrap();
+            let root: Ainb = Ainb::parse(&find_entry(&ap.entries, &format!("AI/{stem}.ainb")).unwrap().data).unwrap();
+            for cmd in [
+                "RushAttack",
+                "RushAttack:PhantomThunder",
+                "RushAttack:GhostOrb",
+                "RushAttack:DoubleRush",
+                "RushAttack:StalkingFeint",
+                "InterruptDown",
+                "Hide",
+            ] {
+                assert!(root.cmd_root(cmd).is_some(), "{enemy} missing command {cmd}");
+            }
+        }
+    }
+
+    #[test]
     fn feat_stalchild_movesets_change_nothing_when_enhanced_is_off() {
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
         let unanimated: [&str; 4] = ["WalkBackwards", "Run", "Turn", "Strafe"];
