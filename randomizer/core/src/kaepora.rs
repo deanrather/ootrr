@@ -26,7 +26,7 @@ pub const MESSAGE_OWNER: &str = BASE;
 pub const SEED: &str = "ootrr kaepora hint";
 pub const SPOT: [f32; 3] = [-16.35, 119.23, -36.2];
 pub const FACING: f32 = -2.7558;
-pub const MAX_LINKS: usize = 24;
+pub const MAX_LINKS: usize = 64;
 pub const LABEL: &str = "OOTRRHint_";
 pub const DONE: &str = "OOTRRHint_Done";
 pub const TALK: &str = "Talk";
@@ -58,8 +58,11 @@ pub const FLAGS: &[(&str, &[&str])] = &[
     ("Farores Wind", &["Item_FaroreWind"]),
     ("Nayrus Love", &["Item_NayruLove"]),
     ("Kokiri Sword", &["Weapon_Sword_Kokiri"]),
+    ("Master Sword", &["Weapon_Sword_Master"]),
     ("Giants Knife", &["Weapon_Sword_Giant"]),
     ("Biggoron Sword", &["Weapon_Sword_Biggoron"]),
+    ("Deku Shield", &["Weapon_Shield_Deku"]),
+    ("Hylian Shield", &["Weapon_Shield_Hylian"]),
     ("Mirror Shield", &["Weapon_Shield_Mirror"]),
     ("Goron Tunic", &["Armor_Adult_Goron"]),
     ("Zora Tunic", &["Armor_Adult_Zora"]),
@@ -70,8 +73,31 @@ pub const FLAGS: &[(&str, &[&str])] = &[
     ("Zeldas Letter", &["Item_ZeldaLetter"]),
     ("Rutos Letter", &["Item_Bottle_Letter"]),
     ("Bottle", &["Item_Bottle"]),
+    ("Bottle with Big Poe", &["Item_Bottle"]),
+    ("Bottle with Blue Fire", &["Item_Bottle"]),
+    ("Bottle with Blue Potion", &["Item_Bottle"]),
+    ("Bottle with Bugs", &["Item_Bottle"]),
+    ("Bottle with Fairy", &["Item_Bottle"]),
+    ("Bottle with Fish", &["Item_Bottle"]),
+    ("Bottle with Green Potion", &["Item_Bottle"]),
+    ("Bottle with Milk", &["Item_Bottle"]),
+    ("Bottle with Poe", &["Item_Bottle"]),
+    ("Bottle with Red Potion", &["Item_Bottle"]),
     ("Magic Bean", &["Item_MagicBean"]),
+    ("Magic Bean Pack", &["Item_MagicBean"]),
     ("Weird Egg", &["Item_WeirdEgg"]),
+    ("Chicken", &["Item_AlarmCucco"]),
+    ("Pocket Egg", &["Item_PocketEgg"]),
+    ("Pocket Cucco", &["Item_PocketCucco"]),
+    ("Cojiro", &["Item_CojiroCucco"]),
+    ("Odd Mushroom", &["Item_OddMushroom"]),
+    ("Odd Potion", &["Item_OddPowder"]),
+    ("Poachers Saw", &["Item_PoacherSaw"]),
+    ("Broken Sword", &["Item_BrokenSword"]),
+    ("Prescription", &["Item_Prescription"]),
+    ("Eyeball Frog", &["Item_EyeballFrog"]),
+    ("Eyedrops", &["Item_EyeDrop"]),
+    ("Claim Check", &["Item_ClaimCheck"]),
     ("Bombchus", &["Item_Bombchu"]),
     ("Bombchus (5)", &["Item_Bombchu"]),
     ("Bombchus (10)", &["Item_Bombchu"]),
@@ -120,12 +146,67 @@ pub fn flags_of(item: &str) -> Option<&'static [&'static str]> {
     FLAGS.iter().find(|(n, _)| *n == item).map(|(_, f)| *f)
 }
 
+pub fn flags_for(item: &str, child_wallet: bool) -> Option<&'static [&'static str]> {
+    if child_wallet && item == crate::child_wallet::ITEM {
+        return Some(&crate::child_wallet::TIERS);
+    }
+    flags_of(item)
+}
+
+pub fn flag_of(item: &str, tier: usize, child_wallet: bool) -> Option<String> {
+    if let Some(b) = crate::boss_souls::BOSSES.iter().find(|b| b.item == item) {
+        return (tier == 0).then(|| b.flag.to_string());
+    }
+    if let Some(b) = crate::enemy_souls::of_item(item) {
+        return (tier == 0).then(|| b.flag.to_string());
+    }
+    if item == crate::bombchu_bag::ITEM {
+        return (tier == 0).then(|| crate::bombchu_bag::guard::OWNED.to_string());
+    }
+    flags_for(item, child_wallet)?.get(tier).map(|f| format!("IsGet.{f}"))
+}
+
 fn hi(s: &str) -> String {
     format!("{HI}{s}{LO}")
 }
 
 pub fn told(item: &str, place: &str) -> String {
     format!("Hoo hoo! Heed my words, Link!|Know this: {} awaits you in {}.|You will need it on your journey. Hoo hoo!", hi(&item_phrase(item)), hi(place))
+}
+
+pub fn told_for(item: &str, place: &str, needed_in: &str) -> String {
+    format!("Hoo hoo! Heed my words, Link!|Know this: {} awaits you in {}.|You will need it in {}. Hoo hoo!", hi(&item_phrase(item)), hi(place), hi(needed_in))
+}
+
+fn soul_dest(d: &Data, seed: &SeedFile, w: &World, place_of: &Placement, sp: &Spoiler, s_idx: usize, item_id: usize) -> Option<String> {
+    let mut base: crate::search::Search = crate::search::Search::new(w);
+    for (j, sphere) in sp.spheres.iter().enumerate() {
+        if j > s_idx {
+            for (l, _) in sphere {
+                if !base.loc_access(*l)
+                    && let Some(p) = place(d, seed, &w.locs[*l].name)
+                {
+                    return Some(p);
+                }
+            }
+            for (_, i) in sphere {
+                if *i != item_id {
+                    base.add(*i, 1);
+                }
+            }
+            base.settle(place_of, false);
+        } else {
+            for (_, i) in sphere {
+                if *i != item_id {
+                    base.add(*i, 1);
+                }
+            }
+            if j == s_idx {
+                base.settle(place_of, false);
+            }
+        }
+    }
+    None
 }
 
 pub const REWARDS: [(&str, &str, &str); 9] = [
@@ -190,29 +271,43 @@ pub fn chain(d: &Data, seed: &SeedFile) -> Vec<Link> {
     let Some(sp): Option<Spoiler> = crate::spoiler::playthrough(&w, &place_of).ok() else {
         return Vec::new();
     };
+    let loaded: Option<crate::settings::Loaded> = seed.settings().ok();
+    let child_wallet: bool = loaded.as_ref().is_some_and(|l| l.settings.flag(crate::child_wallet::SETTING).unwrap_or(false));
     let mut seen: BM<String, usize> = BM::new();
     let mut out: Vec<Link> = Vec::new();
-    'spheres: for sphere in &sp.spheres {
+    'spheres: for (s_idx, sphere) in sp.spheres.iter().enumerate() {
         for (l, i) in sphere {
             let name: &str = &w.items.names[*i];
-            let Some(flags) = flags_of(name) else {
-                continue;
-            };
             let held: usize = w.start.iter().filter(|(id, _)| *id == *i).map(|(_, n)| *n as usize).sum();
             let k: usize = *seen.entry(name.to_string()).and_modify(|n| *n += 1).or_insert(0);
-            let Some(flag) = flags.get(held + k) else {
+            let Some(flag) = flag_of(name, held + k, child_wallet) else {
                 continue;
             };
             let Some(at) = place(d, seed, &w.locs[*l].name) else {
                 continue;
             };
-            out.push(Link { item: name.to_string(), place: at.clone(), flag: format!("IsGet.{flag}"), text: told(name, &at) });
+            let is_soul: bool = crate::enemy_souls::of_item(name).is_some() || crate::boss_souls::BOSSES.iter().any(|b| b.item == name);
+            let dest: Option<String> = if is_soul {
+                soul_dest(d, seed, &w, &place_of, &sp, s_idx, *i).or_else(|| {
+                    crate::boss_souls::BOSSES
+                        .iter()
+                        .position(|b| b.item == name)
+                        .and_then(|idx| crate::boss_souls::HOMES.get(idx).map(|s| s.to_string()))
+                })
+            } else {
+                None
+            };
+            let text: String = match dest.as_deref() {
+                Some(to) if to != at => told_for(name, &at, to),
+                _ => told(name, &at),
+            };
+            out.push(Link { item: name.to_string(), place: at, flag, text });
             if out.len() == MAX_LINKS {
                 break 'spheres;
             }
         }
     }
-    if let Ok(loaded) = seed.settings() {
+    if let Some(loaded) = loaded {
         for item in needed(&loaded.settings) {
             if out.iter().any(|l| l.item == item) || w.item(item).is_some_and(|i| w.start.iter().any(|(id, n)| *id == i && *n > 0)) {
                 continue;
@@ -598,6 +693,115 @@ mod tests {
         assert!(more.iter().any(|o| o.path == MAP_FILE));
         for l in &langs {
             assert!(more.iter().any(|o| &o.path == l), "{l}");
+        }
+    }
+
+    #[test]
+    fn bug_child_wallet_uses_small_wallet_flag_first() {
+        assert_eq!(flags_for(crate::child_wallet::ITEM, false), Some(&["Item_Wallet_Medium", "Item_Wallet_Large"][..]));
+        assert_eq!(flags_for(crate::child_wallet::ITEM, true), Some(&crate::child_wallet::TIERS[..]));
+        let d: Data = Data::load().unwrap();
+        let s: Settings = with(&[(crate::child_wallet::SETTING, Value::Bool(true)), ("shuffle_shops", Value::s("deals_4"))]);
+        let g = generate_data(&d, &s, "kaepora child wallet", &GenOpts::default()).unwrap();
+        let wallets: Vec<String> = chain(&d, &g.seed_file).into_iter().filter(|l| l.item == crate::child_wallet::ITEM).map(|l| l.flag).collect();
+        assert!(!wallets.is_empty(), "expected a Progressive Wallet in the playthrough chain");
+        assert_eq!(wallets[0], "IsGet.Item_Wallet_Small");
+    }
+
+    #[test]
+    fn bug_souls_and_enemy_insanity_enter_the_chain_with_their_saved_flags() {
+        assert_eq!(flag_of("Queen Gohma Soul", 0, false).as_deref(), Some("Ootrr_BossSoul_Gohma"));
+        assert_eq!(flag_of("Ganondorf Soul", 0, false).as_deref(), Some("Ootrr_BossSoul_Ganon"));
+        assert_eq!(flag_of("ReDead Soul", 0, false).as_deref(), Some("Ootrr_EnemySoul_ReDead"));
+        assert_eq!(flag_of("Gold Skulltula Soul", 0, false).as_deref(), Some("Ootrr_EnemySoul_Gold_Skulltula"));
+        assert_eq!(flag_of("Bombchu Bag", 0, false).as_deref(), Some("IsGet.Item_Bombchu"));
+        let d: Data = Data::load().unwrap();
+        let s: Settings = with(&[
+            (crate::qol::NAVI, Value::s("everywhere")),
+            (crate::boss_souls::SETTING, Value::s("dungeons")),
+            (crate::enemy_souls::SETTING, Value::Bool(true)),
+            ("shuffle_enemy_items", Value::s("all")),
+        ]);
+        let g = generate_data(&d, &s, "kaepora souls", &GenOpts::default()).unwrap();
+        let c: Vec<Link> = chain(&d, &g.seed_file);
+        assert!(c.iter().any(|l| l.flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX)), "expected enemy souls in chain: {c:?}");
+        assert!(c.iter().any(|l| l.flag.starts_with("Ootrr_BossSoul_")), "expected boss souls in chain: {c:?}");
+        assert!(
+            c.iter().any(|l| l.flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX) && l.text.contains("You will need it in ")),
+            "expected at least one enemy soul hint to name where it is needed: {c:?}"
+        );
+        for l in &c {
+            let valid: bool = l.flag.starts_with("IsGet.") || l.flag.starts_with("Ootrr_BossSoul_") || l.flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX);
+            assert!(valid, "unexpected flag: {l:?}");
+        }
+    }
+
+    const UNTRACKABLE_KINDS: &[&str] = &[
+        "BossKey", "Drop", "Event", "GanonBossKey", "HideoutSmallKey", "HideoutSmallKeyRing",
+        "Shop", "SilverRupee", "SmallKey", "SmallKeyRing", "TCGSmallKey", "TCGSmallKeyRing", "Token",
+    ];
+    const UNTRACKABLE_ITEMS: &[&str] = &[
+        "Blue Fire Arrows", "Blue Potion", "Buy Magic Bean", "Deliver Letter", "Heart Container",
+        "Ocarina A Button", "Ocarina C down Button", "Ocarina C left Button", "Ocarina C right Button",
+        "Ocarina C up Button", "Piece of Heart", "Piece of Heart (Treasure Chest Game)", "Sell Big Poe",
+        "Triforce Piece",
+    ];
+
+    fn untrackable(d: &Data, name: &str) -> bool {
+        if UNTRACKABLE_ITEMS.contains(&name) {
+            return true;
+        }
+        d.item(name).is_some_and(|it| UNTRACKABLE_KINDS.contains(&it.kind.as_str()))
+    }
+
+    #[test]
+    fn every_progression_item_has_a_flag_or_explicit_skip() {
+        let d: Data = Data::load().unwrap();
+        for item in &d.items {
+            if !item.adv {
+                continue;
+            }
+            let has_flag: bool = flag_of(&item.name, 0, true).is_some();
+            if UNTRACKABLE_ITEMS.contains(&item.name.as_str()) {
+                assert!(!has_flag, "{} is mapped in flag_of; remove it from UNTRACKABLE_ITEMS", item.name);
+            } else if !UNTRACKABLE_KINDS.contains(&item.kind.as_str()) {
+                assert!(has_flag, "progression item {} (kind {}) is missing from kaepora::flag_of and UNTRACKABLE_ITEMS", item.name, item.kind);
+            }
+        }
+        for b in &crate::boss_souls::BOSSES {
+            assert_eq!(flag_of(b.item, 0, false).as_deref(), Some(b.flag));
+        }
+        for b in crate::enemy_souls::souls::all() {
+            assert_eq!(flag_of(b.item, 0, false).as_deref(), Some(b.flag));
+        }
+        assert_eq!(flag_of(crate::bombchu_bag::ITEM, 0, false).as_deref(), Some(crate::bombchu_bag::guard::OWNED));
+    }
+
+    #[test]
+    fn max_rando_playthrough_items_and_places_are_covered() {
+        let d: Data = Data::load().unwrap();
+        let preset = crate::settings::presets::builtin().unwrap().into_iter().find(|p| p.id == "max_rando").unwrap();
+        let s: Settings = preset.apply(&Settings::default()).unwrap();
+        let g = generate_data(&d, &s, "kaepora max rando", &GenOpts::default()).unwrap();
+        let (w, place_of): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
+        let sp: Spoiler = crate::spoiler::playthrough(&w, &place_of).unwrap();
+        let child_wallet: bool = s.flag(crate::child_wallet::SETTING).unwrap_or(false);
+        for sphere in &sp.spheres {
+            for (l, i) in sphere {
+                let item: &str = &w.items.names[*i];
+                let loc: &str = &w.locs[*l].name;
+                if untrackable(&d, item) {
+                    continue;
+                }
+                assert!(flag_of(item, 0, child_wallet).is_some(), "playthrough item {item} has no kaepora flag");
+                assert!(place(&d, &g.seed_file, loc).is_some(), "playthrough location {loc} (holding {item}) has no hint area name");
+            }
+        }
+        let c: Vec<Link> = chain(&d, &g.seed_file);
+        assert!(!c.is_empty());
+        for l in &c {
+            let laid: String = layout(&l.text, "");
+            assert!(msbt::from_markup(&laid).is_ok(), "{laid}");
         }
     }
 }
