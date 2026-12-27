@@ -17,6 +17,30 @@
     },
     {
       "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/IsCastRayForSightOcclusion",
+      "to": true
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/DiscoverHorizontalRange",
+      "to": 12.0
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/TrackVerticalRangeMax",
+      "to": 5.0
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/TrackVerticalRangeMin",
+      "to": -5.0
+    },
+    {
+      "op": "data",
       "file": "EnemyCommonParam",
       "path": "IsEnableOutRoomHomePos",
       "to": true

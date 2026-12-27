@@ -233,6 +233,13 @@ mod tests {
             let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
             let es: Vec<Entry> = sarc::parse(&raw).unwrap();
             assert!(es.iter().any(|e| e.name == pk::actor_file(c)));
+            if c == CLASS || c == MOB_CLASS {
+                let pr: &Entry = es.iter().find(|e| e.name.contains("PerceptionReceiverParam/Enemy_C_DeadHand")).expect("cloned body PerceptionReceiverParam");
+                let pby: Byml = Byml::parse(&pr.data).unwrap();
+                let sp: &Node = pby.root.get("SightParam").unwrap();
+                assert_eq!(sp.get("IsCastRayForSightOcclusion"), Some(&Node::Bool(true)));
+                assert_eq!(sp.get("DiscoverHorizontalRange"), Some(&Node::F32(12.0)));
+            }
             if c == CLASS {
                 let lp: &Entry = es.iter().find(|e| e.name.contains("LifeParameters/Enemy_C_DeadHandSolo")).expect("cloned solo LifeParameters");
                 let by: Byml = Byml::parse(&lp.data).unwrap();
