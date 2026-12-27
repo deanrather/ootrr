@@ -211,6 +211,7 @@ pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_Anubis", include_str!("../../../../data/behaviors/Enemy_Anubis.json")),
     ("Enemy_BabyDodongo", include_str!("../../../../data/behaviors/Enemy_BabyDodongo.json")),
     ("Enemy_Bari", include_str!("../../../../data/behaviors/Enemy_Bari.json")),
+    ("Enemy_Beamos", include_str!("../../../../data/behaviors/Enemy_Beamos.json")),
     ("Enemy_Biri", include_str!("../../../../data/behaviors/Enemy_Biri.json")),
     ("Enemy_Bubble_Blue", include_str!("../../../../data/behaviors/Enemy_Bubble_Blue.json")),
     ("Enemy_Bubble_Green", include_str!("../../../../data/behaviors/Enemy_Bubble_Green.json")),
@@ -281,7 +282,24 @@ pub fn shipped_in_place() -> Res<Vec<crate::fight::recipe::Recipe>> {
 pub fn donor_sources() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for r in shipped_in_place().unwrap_or_default() {
-        for values in r.enhanced.iter().filter_map(|c| c.get("values")) {
+        for c in &r.enhanced {
+            if c.get("card").and_then(|v| v.as_str()) == Some("beamos_arsenal") {
+                for p in [
+                    "Enemy_Poe_Hyrule",
+                    "PoeHyrule_Bullet_FireBall",
+                    "Enemy_Moblin_Club",
+                    "Enemy_MoblinClub_ShockWave",
+                    "Enemy_DungeonBoss_PhantomGanon",
+                    "PhantomGanon_Bullet_Thunder",
+                    "PhantomGanon_Bullet_Thunder_Shockwave",
+                    "Twinrova_Bullet_FireBeam",
+                    "Twinrova_Bullet_FireField",
+                ] {
+                    out.push(pack::pack_of(p));
+                }
+                out.push(crate::difficulty::elink::FILE.to_string());
+            }
+            let Some(values) = c.get("values") else { continue };
             for key in ["donor_actor", "donor_projectile"] {
                 out.extend(values.get(key).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(pack::pack_of));
             }
