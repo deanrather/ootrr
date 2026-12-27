@@ -890,6 +890,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         Some(t) => crate::difficulty::size_place::placed(&mut rf, &late, t)?,
         None => Vec::new(),
     };
+    crate::flair::stage_tracking(&mut rf, &work, &mut late)?;
     let mut debug_missed: Vec<String> = Vec::new();
     crate::staging::once("late", late.iter().map(|o| o.path.as_str()))?;
     for o in late {

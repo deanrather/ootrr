@@ -41,10 +41,15 @@ pub(crate) fn edit_zs(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, path: &str,
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u16, difficulty: u16, l: &Layout) -> Res<()> {
+pub fn stage_tracking(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<()> {
     state::stage(rf, work, outs)?;
+    gameover::stage_tracking(rf, outs, work)?;
+    Ok(())
+}
+
+pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u16, difficulty: u16, l: &Layout) -> Res<()> {
     ui::stage(rf, work, outs, randomness, difficulty)?;
     hud::stage_blarc(rf, work, outs, l)?;
-    gameover::stage(rf, outs, work, l)?;
+    gameover::stage_ui(rf, outs, work, l)?;
     Ok(())
 }
