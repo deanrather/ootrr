@@ -1150,6 +1150,44 @@ pub struct Put {
     pub hashes: Vec<u64>,
 }
 
+fn fairy_fountain_box(y: &By) -> Option<([f64; 3], [f64; 3])> {
+    let acts: &[Nd] = y.root.get("Actors").and_then(|l| l.as_arr())?;
+    let mut lo: [f64; 3] = [f64::INFINITY; 3];
+    let mut hi: [f64; 3] = [f64::NEG_INFINITY; 3];
+    let mut any: bool = false;
+    for a in acts {
+        if !gy(a).starts_with("Land_GreatFairyFountain_") {
+            continue;
+        }
+        let Some(tr) = a.get("Translate").and_then(|v| v.as_arr()) else {
+            continue;
+        };
+        if tr.len() != 3 {
+            continue;
+        }
+        for i in 0..3 {
+            let v: f64 = match tr[i] {
+                Nd::F32(f) => f as f64,
+                Nd::F64(f) => f,
+                _ => continue,
+            };
+            lo[i] = lo[i].min(v);
+            hi[i] = hi[i].max(v);
+        }
+        any = true;
+    }
+    if !any {
+        return None;
+    }
+    lo[1] -= 2.0;
+    hi[1] += 2.0;
+    Some((lo, hi))
+}
+
+fn in_box(p: [f64; 3], b: ([f64; 3], [f64; 3])) -> bool {
+    p[0] >= b.0[0] && p[0] <= b.1[0] && p[1] >= b.0[1] && p[1] <= b.1[1] && p[2] >= b.0[2] && p[2] <= b.1[2]
+}
+
 fn needs_wake(kind: &str) -> bool {
     kind == hd::wake_kind() || cp::base_of(kind) == Some(hd::wake_kind()) || cp::knuckles::base_of(kind).is_some()
 }
@@ -1217,7 +1255,12 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, &cur_have, f)?;
             let mut y: By = By::parse(&b)?;
             let banned: Vec<Option<i32>> = boss_rooms(&y);
-            let here: Vec<&Ad> = xs.iter().copied().filter(|a| age_ok(a.age, f) && !banned.contains(&a.room.map(|r| r as i32))).collect();
+            let fountain: Option<([f64; 3], [f64; 3])> = fairy_fountain_box(&y);
+            let here: Vec<&Ad> = xs
+                .iter()
+                .copied()
+                .filter(|a| age_ok(a.age, f) && !banned.contains(&a.room.map(|r| r as i32)) && !fountain.is_some_and(|b| in_box(a.pos, b)))
+                .collect();
             if here.is_empty() {
                 continue;
             }
@@ -2450,6 +2493,33 @@ mod tests {
         }
         println!("{checked} added enemies checked outside towns and boss rooms");
         assert!(checked > 0);
+    }
+
+    #[test]
+    fn bug_more_enemies_skips_great_fairy_fountains() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let adds: Vec<Ad> = plan::extras("BEANTEST1", Mix::Vanilla, 300, d).unwrap();
+        let outs: Vec<Ot> = write_extras(&mut rf, &none, &adds).unwrap();
+        for o in outs.iter().filter(|o| o.path.starts_with(BANC) && o.path.ends_with(EXT)) {
+            let orig: By = rf.read_byml(&o.path).unwrap();
+            let Some(fbox) = fairy_fountain_box(&orig) else {
+                continue;
+            };
+            let was: Vec<u64> = orig.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter_map(hof).collect();
+            let now: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            for a in now.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| hof(a).is_some_and(|h| !was.contains(&h)) && gy(a).starts_with("Enemy_")) {
+                let tr: &[Nd] = a.get("Translate").and_then(|v| v.as_arr()).unwrap();
+                let pos: [f64; 3] = [
+                    match tr[0] { Nd::F32(f) => f as f64, Nd::F64(f) => f, _ => 0.0 },
+                    match tr[1] { Nd::F32(f) => f as f64, Nd::F64(f) => f, _ => 0.0 },
+                    match tr[2] { Nd::F32(f) => f as f64, Nd::F64(f) => f, _ => 0.0 },
+                ];
+                assert!(!in_box(pos, fbox), "{} placed {} inside Great Fairy Fountain at {pos:?}", o.path, gy(a));
+            }
+        }
     }
 
     #[test]
