@@ -1,11 +1,16 @@
+use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
 use crate::fight::recipe::{parse, Layers, Recipe};
+use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
+use crate::pickup_pack::sizes::{file_size, pack_size};
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
+use crate::sarc::{self, Entry};
 use crate::staging::Out;
+use crate::zs;
 
 pub const BASE: &str = "Enemy_DeadHand";
 pub const HAND_BASE: &str = "Enemy_DeadHand_Hand";
@@ -17,6 +22,9 @@ pub const PAIRS: [(&str, &str); 4] = [(BASE, CLASS), (BASE, MOB_CLASS), (HAND_BA
 const CARD_DONORS: [&str; 3] = ["Enemy_Guay", "Enemy_Wolfos", "Enemy_Moblin_Club"];
 const AS_SOURCES: [&str; 2] = ["AS/Enemy_DeadHand.root.asb.zs", "AS/Enemy_DeadHand_Hand.root.asb.zs"];
 const SHELL_DEATH_PROC: &str = "System/CombinationDataTableData/ShellBlade_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
+const HAND_LOCKON_SRC: &str = "Attention/ClientParam/Enemy_DeadHand_Hand_LockOn.game__attention__ClientParam.bgyml";
+const HAND_ATTN_SRC: &str = "Component/AttentionSenderParam/Enemy_DeadHand_Hand.game__component__AttentionSenderParam.bgyml";
+const HAND_LOCKON_RADIUS: f32 = 3.5;
 
 pub fn sources() -> Vec<String> {
     [BASE, HAND_BASE]
@@ -51,6 +59,78 @@ fn recipe_for(class: &str) -> Res<Recipe> {
     parse(raw).map_err(|e| E::Msg(format!("dead hand recipe for {class}: {e}")))
 }
 
+fn tighten_hand_lockon(rf: &mut Romfs, rst: &Rst, m: &mut Made, class: &str) -> Res<()> {
+    let pack_path: String = pk::pack_of(class);
+    let Some(out) = m.outs.iter_mut().find(|o| o.path == pack_path) else {
+        return Ok(());
+    };
+    let dict: Option<u32> = dict_id(&out.z);
+    let raw: Vec<u8> = rf.zs.decompress(&out.z)?;
+    let mut es: Vec<Entry> = sarc::parse(&raw)?;
+    let Some(lock_src) = es.iter().find(|e| e.name == HAND_LOCKON_SRC) else {
+        return Err(E::Msg(format!("dead hand lockon: missing {HAND_LOCKON_SRC} in {pack_path}")));
+    };
+    let lock_src_len: usize = lock_src.data.len();
+    let mut lock_by: Byml = Byml::parse(&lock_src.data)?;
+    if let Some(Node::Arr(checks)) = lock_by.root.get_mut("CheckList")
+        && let Some(first) = checks.first_mut()
+        && let Some(fan) = first.get_mut("CheckTypeAreaFan")
+    {
+        fan.set("ModelFanRadius", Node::F32(HAND_LOCKON_RADIUS));
+    }
+    let lock_bytes: Vec<u8> = lock_by.write()?;
+    let lock_name: String = format!("Attention/ClientParam/{class}_LockOn.game__attention__ClientParam.bgyml");
+    let lock_gyml: String = format!("Work/Attention/ClientParam/{class}_LockOn.game__attention__ClientParam.gyml");
+
+    let Some(attn_src) = es.iter().find(|e| e.name == HAND_ATTN_SRC) else {
+        return Err(E::Msg(format!("dead hand lockon: missing {HAND_ATTN_SRC} in {pack_path}")));
+    };
+    let attn_src_len: usize = attn_src.data.len();
+    let mut attn_by: Byml = Byml::parse(&attn_src.data)?;
+    if let Some(Node::Arr(list)) = attn_by.root.get_mut("ClientList") {
+        for item in list.iter_mut() {
+            if item.as_str().is_some_and(|s| s.contains("Enemy_DeadHand_Hand_LockOn")) {
+                *item = Node::Str(lock_gyml.clone());
+            }
+        }
+    }
+    let attn_bytes: Vec<u8> = attn_by.write()?;
+    let attn_name: String = format!("Component/AttentionSenderParam/{class}.game__component__AttentionSenderParam.bgyml");
+    let attn_ref: String = format!("?{attn_name}");
+
+    let actor_path: String = pk::actor_file(class);
+    let Some(actor_entry) = es.iter_mut().find(|e| e.name == actor_path) else {
+        return Err(E::Msg(format!("dead hand lockon: missing {actor_path} in {pack_path}")));
+    };
+    let actor_src_len: usize = actor_entry.data.len();
+    let mut actor_by: Byml = Byml::parse(&actor_entry.data)?;
+    if let Some(comps) = actor_by.root.get_mut("Components") {
+        comps.set("AttentionSenderRef", Node::Str(attn_ref));
+    }
+    actor_entry.data = actor_by.write()?;
+    let actor_size: u32 = file_size(rst, &[(pk::actor_file(HAND_BASE), actor_src_len)], &actor_path, actor_entry.data.len())?;
+    let lock_size: u32 = file_size(rst, &[(HAND_LOCKON_SRC.to_string(), lock_src_len)], &lock_name, lock_bytes.len())?;
+    let attn_size: u32 = file_size(rst, &[(HAND_ATTN_SRC.to_string(), attn_src_len)], &attn_name, attn_bytes.len())?;
+
+    es.retain(|e| e.name != lock_name && e.name != attn_name);
+    es.push(Entry { name: lock_name.clone(), data: lock_bytes });
+    es.push(Entry { name: attn_name.clone(), data: attn_bytes });
+    es.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let new_raw: Vec<u8> = sarc::write(&es)?;
+    out.new = new_raw.len();
+    out.z = zs::compress_raw(&new_raw, dict)?;
+    let new_pack_size: u32 = pack_size(new_raw.len())?;
+    for (k, sz) in [(lock_name, lock_size), (attn_name, attn_size), (actor_path, actor_size), (pack_path, new_pack_size)] {
+        if let Some(slot) = m.sizes.iter_mut().find(|(p, _)| *p == k) {
+            slot.1 = slot.1.max(sz);
+        } else {
+            m.sizes.push((k, sz));
+        }
+    }
+    Ok(())
+}
+
 pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], layers: &Layers) -> Res<Made> {
     if classes.is_empty() {
         return Ok(Made::default());
@@ -63,9 +143,14 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         })
         .collect::<Res<Vec<Recipe>>>()?;
     let refs: Vec<&Recipe> = parsed.iter().collect();
-    let (m, notes): (Made, Vec<fa::Note>) = fa::stage_many_layers(rf, have, rst, &refs, layers).map_err(|f| E::Msg(f.to_string()))?;
+    let (mut m, notes): (Made, Vec<fa::Note>) = fa::stage_many_layers(rf, have, rst, &refs, layers).map_err(|f| E::Msg(f.to_string()))?;
     if !notes.is_empty() {
         return Err(E::Msg(format!("dead hand recipe: unexpected notes: {notes:?}")));
+    }
+    for &c in classes {
+        if c == HAND_CLASS || c == MOB_HAND_CLASS {
+            tighten_hand_lockon(rf, rst, &mut m, c)?;
+        }
     }
     Ok(m)
 }
@@ -163,6 +248,11 @@ mod tests {
                 let ap: &Entry = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.appear.module.ainb")).expect("cloned hand appear ainb");
                 let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&ap.data).unwrap();
                 assert!(crate::ainb::audit(&a).is_empty());
+                let lo_name: String = format!("Attention/ClientParam/{c}_LockOn.game__attention__ClientParam.bgyml");
+                let lo: &Entry = es.iter().find(|e| e.name == lo_name).expect("cloned hand LockOn param");
+                let lby: Byml = Byml::parse(&lo.data).unwrap();
+                let rad: Option<&Node> = lby.root.get("CheckList").and_then(Node::as_arr).and_then(|v| v.first()).and_then(|x| x.get("CheckTypeAreaFan")).and_then(|x| x.get("ModelFanRadius"));
+                assert_eq!(rad, Some(&Node::F32(HAND_LOCKON_RADIUS)));
             }
             if c == HAND_CLASS {
                 let bb: &Entry = es.iter().find(|e| e.name.contains("BlackboardParamTable/Enemy_C_DeadHandHand")).expect("cloned hand BlackboardParamTable");
