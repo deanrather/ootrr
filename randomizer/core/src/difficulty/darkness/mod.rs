@@ -1109,7 +1109,14 @@ fn register_bgm_params(es: &mut [Entry], tracks: &BS<String>) -> Res<bool> {
     Ok(changed)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec<String>) -> Res<Vec<Out>> {
+pub fn stage(
+    rf: &mut Romfs,
+    have: Have,
+    seed: &str,
+    level: i64,
+    soul_mode: crate::enemy_souls::Mode,
+    notes: &mut Vec<String>,
+) -> Res<Vec<Out>> {
     let cfg: &Config = config()?;
     let p: DarknessPlan = plan(seed, level, cfg);
     if p.is_empty() {
@@ -1141,7 +1148,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec
         let flag_refs: Vec<&str> = p.flags.iter().map(String::as_str).collect();
         outs.push(edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &flag_refs))?);
     }
-    let dyn_outs: Vec<Out> = dynamic::stage_all(rf, have, &p)?;
+    let dyn_outs: Vec<Out> = dynamic::stage_all(rf, have, &p, soul_mode)?;
     let dyn_count: usize = dyn_outs.len();
     outs.extend(dyn_outs);
     notes.push(format!(
@@ -1499,10 +1506,10 @@ mod tests {
             orig_by_name.insert(e.name.clone(), e.data.clone());
         }
         let mut zero_notes: Vec<String> = Vec::new();
-        assert!(stage(&mut rf, &|_| None, "dark-romfs-test", 0, &mut zero_notes).unwrap().is_empty());
+        assert!(stage(&mut rf, &|_| None, "dark-romfs-test", 0, crate::enemy_souls::Mode::Off, &mut zero_notes).unwrap().is_empty());
         assert!(zero_notes.is_empty());
         let mut notes: Vec<String> = Vec::new();
-        let outs: Vec<Out> = stage(&mut rf, &|_| None, "dark-romfs-test", 10, &mut notes).unwrap();
+        let outs: Vec<Out> = stage(&mut rf, &|_| None, "dark-romfs-test", 10, crate::enemy_souls::Mode::Off, &mut notes).unwrap();
         assert!(!outs.is_empty());
         assert!(!notes.is_empty());
         let pack_out: &Out = outs.iter().find(|o| o.path == PALETTES).unwrap();
@@ -1568,6 +1575,49 @@ mod tests {
         for fl in &p10.flags {
             assert!(saved_flags::has(&gdl, fl), "missing saved flag {fl}");
         }
+    }
+
+    #[test]
+    fn bug_extra_darkness_dead_hands_respect_enemy_souls() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let p_root: PB = PB::from(root);
+        if !p_root.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p_root).unwrap();
+        let cfg: &Config = config().unwrap();
+        let p: DarknessPlan = plan("souls-seed", 10, cfg);
+        let none: fn(&str) -> Option<Vec<u8>> = |_| None;
+        let mut notes: Vec<String> = Vec::new();
+        let outs: Vec<Out> = stage(&mut rf, &none, "souls-seed", 10, crate::enemy_souls::Mode::Enemies, &mut notes).unwrap();
+        let want_flag: String = crate::difficulty::enemy_presence::flag("Dead_Hand");
+        let gy_path: String = crate::difficulty::gates::map_file("Graveyard_Child", "Static");
+        let gy_out: &Out = outs.iter().find(|o| o.path == gy_path).unwrap();
+        let gy: Byml = Byml::parse(&rf.zs.decompress(&gy_out.z).unwrap()).unwrap();
+        let acts: &[Node] = gy.root.get("Actors").and_then(Node::as_arr).unwrap();
+        let mut checked: usize = 0;
+        for a in acts {
+            let g: &str = a.get("Gyaml").and_then(Node::as_str).unwrap_or("");
+            if matches!(
+                g,
+                crate::custom_enemies::dead_hand::MOB_CLASS
+                    | crate::custom_enemies::dead_hand::MOB_HAND_CLASS
+                    | crate::custom_enemies::dead_hand::HAND_CLASS
+            ) {
+                let pr: &Node = a.get(crate::difficulty::enemy_presence::KEY).expect("Dead Hand missing Presence");
+                assert_eq!(pr.get("FlagName").and_then(Node::as_str), Some(want_flag.as_str()));
+                checked += 1;
+            }
+        }
+        assert!(checked >= 5, "expected mob + 4 hands in Graveyard_Child, got {checked}");
+        let (_, graph_path): (String, String) = dynamic::logic_paths("Graveyard_Child");
+        let g_out: &Out = outs.iter().find(|o| o.path == graph_path).unwrap();
+        let ainb: Ainb = Ainb::parse(&g_out.z).unwrap();
+        assert!(audit(&ainb).is_empty(), "Graveyard_Child soul-gated logic graph failed audit");
+        assert!(g_out.z.windows(want_flag.len()).any(|w| w == want_flag.as_bytes()), "logic graph missing {want_flag}");
+        assert!(p.maps.contains_key("Graveyard_Child"));
     }
 
     #[test]
