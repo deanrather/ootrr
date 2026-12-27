@@ -408,7 +408,15 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
         m.steps.len()
     };
     let lead_pose: i32 = if lead_as.is_empty() { 0 } else { lead_frames };
-    let total: i32 = estimate_frames(step_count, gap, recovery).saturating_add(lead_pose);
+    let base_est: i32 = if cut > 0 {
+        let step_est: i32 = cut.min(EST_STEP_FRAMES);
+        let n: i32 = i32::try_from(step_count).unwrap_or(i32::MAX);
+        let gaps: i32 = n.saturating_sub(1).saturating_mul(gap);
+        n.saturating_mul(step_est).saturating_add(gaps).saturating_add(recovery)
+    } else {
+        estimate_frames(step_count, gap, recovery)
+    };
+    let total: i32 = base_est.saturating_add(lead_pose);
     if total > MAX_CHAIN_FRAMES {
         return Err(refuse(format!("attack_chain estimated {total} frames exceeds {MAX_CHAIN_FRAMES} frame (8 s) cap")));
     }
