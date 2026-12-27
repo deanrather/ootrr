@@ -53,9 +53,9 @@ fn grow(n: &mut Node, by: i64, what: &str) -> Res<()> {
     }
 }
 
-fn grow_meta(y: &mut Byml, by: i64) -> Res<()> {
+fn grow_meta_split(y: &mut Byml, off_by: i64, size_by: i64) -> Res<()> {
     let m: &mut Node = y.root.get_mut("MetaData").ok_or(Error::Format("saved flags: the flag list has no MetaData"))?;
-    for k in ["SaveDataSize", "SaveDataOffsetPos"] {
+    for (k, by) in [("SaveDataSize", size_by), ("SaveDataOffsetPos", off_by)] {
         let first: &mut Node = m
             .get_mut(k)
             .and_then(|a| a.as_arr_mut())
@@ -63,11 +63,15 @@ fn grow_meta(y: &mut Byml, by: i64) -> Res<()> {
             .ok_or_else(|| Error::Msg(format!("saved flags: MetaData has no {k}")))?;
         grow(first, by, k)?;
     }
-    for k in ["AllDataSaveSize", "AllDataSaveOffset"] {
+    for (k, by) in [("AllDataSaveSize", size_by), ("AllDataSaveOffset", off_by)] {
         let n: &mut Node = m.get_mut(k).ok_or_else(|| Error::Msg(format!("saved flags: MetaData has no {k}")))?;
         grow(n, by, k)?;
     }
     Ok(())
+}
+
+fn grow_meta(y: &mut Byml, by: i64) -> Res<()> {
+    grow_meta_split(y, by, by)
 }
 
 fn valid(name: &str) -> bool {
@@ -87,17 +91,116 @@ pub fn row(name: &str) -> Node {
     row_with(name, false)
 }
 
-pub fn int_row(name: &str) -> Node {
+pub fn int_row_with(name: &str, default: i32) -> Node {
     Node::Map(vec![
-        ("DefaultValue".to_string(), Node::I32(0)),
+        ("DefaultValue".to_string(), Node::I32(default)),
         ("Hash".to_string(), Node::U32(hash(name))),
         ("ResetTypeValue".to_string(), Node::I32(RESET_NEW_GAME)),
         ("SaveFileIndex".to_string(), Node::I32(SAVED)),
     ])
 }
 
+pub fn int_row(name: &str) -> Node {
+    int_row_with(name, 0)
+}
+
+pub fn int_array_row(name: &str, size: i32) -> Node {
+    Node::Map(vec![
+        ("DefaultValue".to_string(), Node::I32(0)),
+        ("Hash".to_string(), Node::U32(hash(name))),
+        ("ResetTypeValue".to_string(), Node::I32(RESET_NEW_GAME)),
+        ("SaveFileIndex".to_string(), Node::I32(SAVED)),
+        ("Size".to_string(), Node::I32(size)),
+    ])
+}
+
+pub fn ram_str64_row(name: &str, default: &str) -> Node {
+    Node::Map(vec![
+        ("DefaultValue".to_string(), Node::Str(default.to_string())),
+        ("Hash".to_string(), Node::U32(hash(name))),
+        ("ResetTypeValue".to_string(), Node::I32(0)),
+        ("SaveFileIndex".to_string(), Node::I32(-1)),
+    ])
+}
+
 pub fn add_ints(y: &mut Byml, names: &[String]) -> Res<usize> {
     add_rows(y, "Int", names, int_row)
+}
+
+pub fn add_ints_with(y: &mut Byml, items: &[(String, i32)]) -> Res<usize> {
+    let mut seen: HashSet<u64> = taken(y);
+    for (n, _) in items {
+        if !valid(n) {
+            return Err(Error::Msg(format!("saved flags: {n:?} is not a usable flag name")));
+        }
+        if !seen.insert(hash(n) as u64) {
+            return Err(Error::Msg(format!("saved flags: the hash of {n} is already used by another flag")));
+        }
+    }
+    if items.is_empty() {
+        return Ok(0);
+    }
+    let rows: &mut Vec<Node> = y
+        .root
+        .get_mut("Data")
+        .and_then(|d| d.get_mut("Int"))
+        .and_then(|b| b.as_arr_mut())
+        .ok_or_else(|| Error::Msg("saved flags: the flag list has no Int table".to_string()))?;
+    rows.extend(items.iter().map(|(n, d)| int_row_with(n, *d)));
+    grow_meta(y, ROW_BYTES * items.len() as i64)?;
+    Ok(items.len())
+}
+
+pub fn add_int_arrays(y: &mut Byml, items: &[(String, usize)]) -> Res<usize> {
+    let mut seen: HashSet<u64> = taken(y);
+    let mut size_by: i64 = 0;
+    for (n, len) in items {
+        if !valid(n) {
+            return Err(Error::Msg(format!("saved flags: {n:?} is not a usable flag name")));
+        }
+        if *len == 0 || *len > i32::MAX as usize {
+            return Err(Error::Msg(format!("saved flags: array {n} has invalid length {len}")));
+        }
+        if !seen.insert(hash(n) as u64) {
+            return Err(Error::Msg(format!("saved flags: the hash of {n} is already used by another flag")));
+        }
+        size_by += ROW_BYTES + 4 + 4 * (*len as i64);
+    }
+    if items.is_empty() {
+        return Ok(0);
+    }
+    let rows: &mut Vec<Node> = y
+        .root
+        .get_mut("Data")
+        .and_then(|d| d.get_mut("IntArray"))
+        .and_then(|b| b.as_arr_mut())
+        .ok_or_else(|| Error::Msg("saved flags: the flag list has no IntArray table".to_string()))?;
+    rows.extend(items.iter().map(|(n, len)| int_array_row(n, *len as i32)));
+    grow_meta_split(y, ROW_BYTES * items.len() as i64, size_by)?;
+    Ok(items.len())
+}
+
+pub fn add_ram_str64s(y: &mut Byml, items: &[(String, String)]) -> Res<usize> {
+    let mut seen: HashSet<u64> = taken(y);
+    for (n, _) in items {
+        if !valid(n) {
+            return Err(Error::Msg(format!("saved flags: {n:?} is not a usable flag name")));
+        }
+        if !seen.insert(hash(n) as u64) {
+            return Err(Error::Msg(format!("saved flags: the hash of {n} is already used by another flag")));
+        }
+    }
+    if items.is_empty() {
+        return Ok(0);
+    }
+    let rows: &mut Vec<Node> = y
+        .root
+        .get_mut("Data")
+        .and_then(|d| d.get_mut("String64"))
+        .and_then(|b| b.as_arr_mut())
+        .ok_or_else(|| Error::Msg("saved flags: the flag list has no String64 table".to_string()))?;
+    rows.extend(items.iter().map(|(n, d)| ram_str64_row(n, d)));
+    Ok(items.len())
 }
 
 pub fn add_bools(y: &mut Byml, names: &[String]) -> Res<usize> {
@@ -194,7 +297,12 @@ mod tests {
     fn sample() -> Byml {
         let bools: Vec<Node> = vec![row("Old.A"), row("Old.B")];
         let ints: Vec<Node> = vec![Node::Map(vec![("DefaultValue".to_string(), Node::I32(0)), ("Hash".to_string(), Node::U32(hash("Old.Int")))])];
-        let data: Node = Node::Map(vec![("Bool".to_string(), Node::Arr(bools)), ("Int".to_string(), Node::Arr(ints))]);
+        let data: Node = Node::Map(vec![
+            ("Bool".to_string(), Node::Arr(bools)),
+            ("Int".to_string(), Node::Arr(ints)),
+            ("IntArray".to_string(), Node::Arr(Vec::new())),
+            ("String64".to_string(), Node::Arr(Vec::new())),
+        ]);
         Byml { root: Node::Map(vec![("Data".to_string(), data), ("MetaData".to_string(), meta(1000, 100, 2000, 200))]), version: 2, big: false }
     }
 

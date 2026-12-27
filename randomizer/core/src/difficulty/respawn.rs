@@ -1,5 +1,7 @@
 use std::collections::HashSet as HS;
 
+pub mod killer;
+
 use crate::byml::{Byml, Node};
 use crate::enemy_rando::data as ed;
 use crate::error::{Error, Res};
