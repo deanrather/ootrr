@@ -31,10 +31,10 @@
         "variation": "Feint",
         "chance": 44,
         "at": 18,
-        "hold": 28,
-        "hold_long": 52,
+        "hold": 24,
+        "hold_long": 40,
         "mode": "slow",
-        "slow_rate": 0.15
+        "slow_rate": 0.35
       }
     },
     {

@@ -14,7 +14,7 @@
         "chance": 20,
         "at": 9,
         "hold": 30,
-        "hold_long": 54,
+        "hold_long": 44,
         "mode": "sway",
         "react_as": "SmallDamage",
         "react_frames": 40,
@@ -31,7 +31,7 @@
         "chance": 25,
         "steps": ["BasicAttack", "Jump", "BasicAttack:Fast"],
         "gap": 4,
-        "recovery": 48,
+        "recovery": 26,
         "recover_as": "Wait"
       }
     },
@@ -45,7 +45,7 @@
         "chance": 30,
         "steps": ["Uproar", "BasicAttack:Fast"],
         "gap": 13,
-        "recovery": 42,
+        "recovery": 24,
         "recover_as": "Wait"
       }
     },
@@ -61,14 +61,14 @@
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "FireBall",
         "bone": "Chin",
-        "charge": 40,
+        "charge": 54,
         "charge_as": "Uproar",
         "speed": 12.0,
         "element": "fire",
         "damage": 4,
         "elink_user": "Twinrova_Bullet_FireBullet",
         "follow": 8,
-        "recovery": 48,
+        "recovery": 28,
         "recover_as": "Wait"
       }
     },

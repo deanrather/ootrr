@@ -22,24 +22,6 @@
     },
     {
       "op": "behavior",
-      "id": "feint",
-      "card": "feint",
-      "values": {
-        "command": "BasicAttack",
-        "variation": "Feint",
-        "chance": 30,
-        "at": 12,
-        "hold": 40,
-        "hold_long": 0,
-        "mode": "slow",
-        "slow_rate": 0.1,
-        "react_as": "SmallDamageFront",
-        "react_frames": 45,
-        "react_on": "hit"
-      }
-    },
-    {
-      "op": "behavior",
       "id": "feint_mid",
       "card": "feint",
       "values": {

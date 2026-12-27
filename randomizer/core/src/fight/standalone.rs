@@ -973,7 +973,7 @@ mod tests {
         let extra: PB = temp_dir("dup-feint-extra");
         let conflicting: &str = concat!(
             r#"{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [], "enhanced": ["#,
-            r#"{"op": "behavior", "id": "feint", "card": "feint", "values": {"chance": 50, "at": 17, "hold": 24, "command": "BasicAttack"}}"#,
+            r#"{"op": "behavior", "id": "feint_overhead", "card": "feint", "values": {"chance": 50, "at": 20, "hold": 30, "command": "LargeAttack", "variation": "Feint"}}"#,
             r#"]}"#
         );
         fs::write(extra.join("001-dup-feint.json"), conflicting).unwrap();
@@ -1008,7 +1008,7 @@ mod tests {
                 .find(|e| e.name.contains(actor) && e.name.ends_with(".action.root.ainb"))
                 .unwrap();
             let ar: crate::ainb::Ainb = crate::ainb::Ainb::parse(&ar_entry.data).unwrap();
-            assert!(ar.cmd_root("BasicAttack:Feint").is_some(), "{actor} lost shipped wind-up feint");
+            assert!(ar.cmd_root("LargeAttack:Feint").is_some(), "{actor} lost shipped overhead feint");
             assert!(ar.cmd_root("BasicAttack:MidFeint").is_some(), "{actor} lost shipped mid-combo feint");
         }
 

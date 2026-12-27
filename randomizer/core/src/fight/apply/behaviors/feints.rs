@@ -1545,6 +1545,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&dir).unwrap();
         let romfs_out: std::path::PathBuf = built.root.join("romfs");
         let basic_hash: u32 = murmur3_32(b"BasicAttack", 0);
+        let large_hash: u32 = murmur3_32(b"LargeAttack", 0);
         for (actor, tag) in [
             ("Enemy_IronKnuckle_White", "_Ootrr"),
             ("Enemy_C_KnuckleWhite", "KnuckleWhite"),
@@ -1554,22 +1555,16 @@ mod tests {
             let ae: &Entry = es.iter().find(|e| e.name.contains(tag) && e.name.ends_with(".action.root.ainb")).unwrap();
             let aa: Ainb = Ainb::parse(&ae.data).unwrap();
             assert!(audit(&aa).is_empty(), "{actor} action audit: {:?}", audit(&aa));
-            assert!(aa.cmd_root("BasicAttack:Feint").is_some(), "{actor} missing BasicAttack:Feint");
             assert!(aa.cmd_root("BasicAttack:MidFeint").is_some(), "{actor} missing BasicAttack:MidFeint");
+            assert!(aa.cmd_root("LargeAttack:Feint").is_some(), "{actor} missing LargeAttack:Feint");
             let se: &Entry = es.iter().find(|e| e.name.contains(tag) && e.name.contains("LandBattle") && e.name.ends_with(".actionseq.root.ainb")).unwrap();
             let sa: Ainb = Ainb::parse(&se.data).unwrap();
             assert!(audit(&sa).is_empty(), "{actor} seq audit: {:?}", audit(&sa));
-            let feint_inv: usize = sa
-                .find_els(INVOKE)
-                .into_iter()
-                .filter(|&i| sa.in_s32(i, "ActionVerb") == Some(112) && sa.in_str(i, "ActionVerbVariation") == Some("Feint"))
-                .count();
             let mid_inv: usize = sa
                 .find_els(INVOKE)
                 .into_iter()
                 .filter(|&i| sa.in_s32(i, "ActionVerb") == Some(112) && sa.in_str(i, "ActionVerbVariation") == Some("MidFeint"))
                 .count();
-            assert_eq!(feint_inv, 2, "{actor}");
             assert_eq!(mid_inv, 2, "{actor}");
             let avcs_entries: Vec<&Entry> = es
                 .iter()
@@ -1578,8 +1573,8 @@ mod tests {
             assert_eq!(avcs_entries.len(), 2, "{actor} expected 2 privatized selectors");
             for avcs_e in avcs_entries {
                 let avcs_by: By = By::parse(&avcs_e.data).unwrap();
-                assert!(!find_selector_weights(&avcs_by, basic_hash, "Feint").is_empty(), "{actor} {} missing Feint", avcs_e.name);
                 assert!(!find_selector_weights(&avcs_by, basic_hash, "MidFeint").is_empty(), "{actor} {} missing MidFeint", avcs_e.name);
+                assert!(!find_selector_weights(&avcs_by, large_hash, "Feint").is_empty(), "{actor} {} missing LargeAttack:Feint", avcs_e.name);
             }
         }
         let flow_res: Option<(crate::staging::Out, crate::flow_extra::analyzed::Added)> =
@@ -2198,7 +2193,6 @@ mod tests {
         let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
         assert!(audit(&aa).is_empty(), "action audit: {:?}", audit(&aa));
         for cmd in [
-            "BasicAttack:Feint",
             "BasicAttack:MidFeint",
             "LargeAttack:Feint",
             "LargeAttack:Double",

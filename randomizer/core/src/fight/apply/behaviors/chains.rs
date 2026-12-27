@@ -209,6 +209,19 @@ pub(super) fn pose(a: &mut Ainb, seed: &str, frames: i32, command: &str) -> Res<
     a.add_node(&super::feints::timed(seed, &[t, mv]))
 }
 
+fn halted_pose(a: &mut Ainb, seed: &str, frames: i32, command: &str) -> Res<usize> {
+    let enter: usize = super::projectile::halt(a, seed)?;
+    let update: usize = pose(a, &format!("{seed} play"), frames, command)?;
+    let leave: usize = a.add_node(&Spec::node(super::feints::IDLE, &format!("{seed} leave")))?;
+    a.add_node(
+        &Spec::composite(super::projectile::STATE, seed)
+            .prop(0, "ChildStateSyncPolicy", 0i32.to_le_bytes().to_vec())
+            .kid(enter, "Enter")
+            .kid(update, "Update")
+            .kid(leave, "Leave"),
+    )
+}
+
 pub(super) fn cue_fault(command: &str, partial: &str, frames: i32) -> Option<String> {
     if command.is_empty() {
         return None;
@@ -639,7 +652,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let open_node: usize = if recover_as.is_empty() {
         hook::counter_node(a, &format!("{label} opening"), recovery as f32)?
     } else {
-        pose(a, &format!("{label} opening"), recovery, &recover_as)?
+        halted_pose(a, &format!("{label} opening"), recovery, &recover_as)?
     };
     if !gap_verb.is_empty() || !recover_verb.is_empty() {
         let base_verb: &str = trigger.split_once(':').map(|(v, _)| v).unwrap_or(trigger.as_str());
@@ -655,7 +668,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             let gap_vid: i32 = super::feints::verb_id(&gap_verb).ok_or_else(|| refuse(format!("Unsupported gap_verb {gap_verb:?}")))?;
             let mut first_seq: Vec<usize> = Vec::new();
             if !lead_as.is_empty() && lead_frames > 0 {
-                first_seq.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
+                first_seq.push(halted_pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
             }
             if !cue.is_empty() {
                 first_seq.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
@@ -700,7 +713,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         } else {
             let mut steps: Vec<usize> = Vec::new();
             if !lead_as.is_empty() && lead_frames > 0 {
-                steps.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
+                steps.push(halted_pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
             }
             if !cue.is_empty() {
                 steps.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
@@ -741,7 +754,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     let mut steps: Vec<usize> = Vec::new();
     if !lead_as.is_empty() && lead_frames > 0 {
-        steps.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
+        steps.push(halted_pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
     }
     if !cue.is_empty() {
         steps.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
