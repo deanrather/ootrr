@@ -174,6 +174,41 @@ pub fn told(item: &str, place: &str) -> String {
     format!("Hoo hoo! Heed my words, Link!|Know this: {} awaits you in {}.|You will need it on your journey. Hoo hoo!", hi(&item_phrase(item)), hi(place))
 }
 
+pub fn told_for(item: &str, place: &str, needed_in: &str) -> String {
+    format!("Hoo hoo! Heed my words, Link!|Know this: {} awaits you in {}.|You will need it in {}. Hoo hoo!", hi(&item_phrase(item)), hi(place), hi(needed_in))
+}
+
+fn soul_dest(d: &Data, seed: &SeedFile, w: &World, place_of: &Placement, sp: &Spoiler, s_idx: usize, item_id: usize) -> Option<String> {
+    let mut base: crate::search::Search = crate::search::Search::new(w);
+    for (j, sphere) in sp.spheres.iter().enumerate() {
+        if j > s_idx {
+            for (l, _) in sphere {
+                if !base.loc_access(*l)
+                    && let Some(p) = place(d, seed, &w.locs[*l].name)
+                {
+                    return Some(p);
+                }
+            }
+            for (_, i) in sphere {
+                if *i != item_id {
+                    base.add(*i, 1);
+                }
+            }
+            base.settle(place_of, false);
+        } else {
+            for (_, i) in sphere {
+                if *i != item_id {
+                    base.add(*i, 1);
+                }
+            }
+            if j == s_idx {
+                base.settle(place_of, false);
+            }
+        }
+    }
+    None
+}
+
 pub const REWARDS: [(&str, &str, &str); 9] = [
     ("Kokiri Emerald", "Queen Gohma", "Queen Gohma"),
     ("Goron Ruby", "King Dodongo", "King Dodongo"),
@@ -240,7 +275,7 @@ pub fn chain(d: &Data, seed: &SeedFile) -> Vec<Link> {
     let child_wallet: bool = loaded.as_ref().is_some_and(|l| l.settings.flag(crate::child_wallet::SETTING).unwrap_or(false));
     let mut seen: BM<String, usize> = BM::new();
     let mut out: Vec<Link> = Vec::new();
-    'spheres: for sphere in &sp.spheres {
+    'spheres: for (s_idx, sphere) in sp.spheres.iter().enumerate() {
         for (l, i) in sphere {
             let name: &str = &w.items.names[*i];
             let held: usize = w.start.iter().filter(|(id, _)| *id == *i).map(|(_, n)| *n as usize).sum();
@@ -251,7 +286,22 @@ pub fn chain(d: &Data, seed: &SeedFile) -> Vec<Link> {
             let Some(at) = place(d, seed, &w.locs[*l].name) else {
                 continue;
             };
-            out.push(Link { item: name.to_string(), place: at.clone(), flag, text: told(name, &at) });
+            let is_soul: bool = crate::enemy_souls::of_item(name).is_some() || crate::boss_souls::BOSSES.iter().any(|b| b.item == name);
+            let dest: Option<String> = if is_soul {
+                soul_dest(d, seed, &w, &place_of, &sp, s_idx, *i).or_else(|| {
+                    crate::boss_souls::BOSSES
+                        .iter()
+                        .position(|b| b.item == name)
+                        .and_then(|idx| crate::boss_souls::HOMES.get(idx).map(|s| s.to_string()))
+                })
+            } else {
+                None
+            };
+            let text: String = match dest.as_deref() {
+                Some(to) if to != at => told_for(name, &at, to),
+                _ => told(name, &at),
+            };
+            out.push(Link { item: name.to_string(), place: at, flag, text });
             if out.len() == MAX_LINKS {
                 break 'spheres;
             }
@@ -676,6 +726,10 @@ mod tests {
         let c: Vec<Link> = chain(&d, &g.seed_file);
         assert!(c.iter().any(|l| l.flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX)), "expected enemy souls in chain: {c:?}");
         assert!(c.iter().any(|l| l.flag.starts_with("Ootrr_BossSoul_")), "expected boss souls in chain: {c:?}");
+        assert!(
+            c.iter().any(|l| l.flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX) && l.text.contains("You will need it in ")),
+            "expected at least one enemy soul hint to name where it is needed: {c:?}"
+        );
         for l in &c {
             let valid: bool = l.flag.starts_with("IsGet.") || l.flag.starts_with("Ootrr_BossSoul_") || l.flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX);
             assert!(valid, "unexpected flag: {l:?}");
