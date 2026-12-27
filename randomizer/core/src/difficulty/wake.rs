@@ -27,6 +27,7 @@ pub const SPINE: &str = "Spine_2";
 pub enum Wake {
     SeatedUntilNear,
     Awake,
+    Perception,
 }
 
 pub const MODE: Wake = Wake::Awake;
@@ -52,6 +53,7 @@ pub fn patch_sit_params(raw: &[u8], key: &str, mode: Wake, radius: f32, spine: &
     let off: usize = a.add_node(&Spec::node(HOLD, "ootrr knight wake stay off"))?;
     let on: usize = match mode {
         Wake::Awake => stand,
+        Wake::Perception => off,
         Wake::SeatedUntilNear => {
             let bone_s: u32 = a.pool.add(spine);
             let mut bone_spec: Spec = Spec::node(BONE, "ootrr knight wake bone");
@@ -195,6 +197,11 @@ mod tests {
         match mode {
             Wake::Awake => {
                 assert_eq!(new.el_name(kids(new, gate)[0]), WIN);
+                assert_eq!(new.find_els(SPHERE).len(), 1);
+                assert_eq!(new.find_els(BONE).len(), 1);
+            }
+            Wake::Perception => {
+                assert_eq!(new.el_name(kids(new, gate)[0]), HOLD);
                 assert_eq!(new.find_els(SPHERE).len(), 1);
                 assert_eq!(new.find_els(BONE).len(), 1);
             }

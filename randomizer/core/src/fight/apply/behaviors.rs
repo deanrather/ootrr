@@ -199,7 +199,7 @@ const BUBBLE_FREE_FLIGHT_AI_PARAMS: &[ParamDef] = &[
 
 const KNIGHT_WAKE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "key", title: "Wake Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrKnightWake"), tried: Tried::Yes, choices: &[], note: "" },
-    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("awake"), tried: Tried::Yes, choices: &[ParamDefault::Str("awake"), ParamDefault::Str("asleep")], note: "awake = wakes immediately; asleep = stays seated until Link enters Wake Radius." },
+    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("awake"), tried: Tried::Yes, choices: &[ParamDefault::Str("awake"), ParamDefault::Str("seated_until_near"), ParamDefault::Str("perception")], note: "awake = wakes immediately; seated_until_near = wakes in Wake Radius sphere; perception = falls through to vanilla Sit perception wake." },
     ParamDef { key: "radius", title: "Wake Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(9.0), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "bone_name", title: "Center Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Spine_2"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "init_val", title: "Default Awake", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
@@ -248,6 +248,12 @@ const STATIONARY_MOVEMENT_PARAMS: &[ParamDef] = &[
 
 const QUIET_BGM_PARAMS: &[ParamDef] = &[
     ParamDef { key: "enabled", title: "Silence Battle Music", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
+const BATTLE_BGM_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "bgm_name", title: "Battle BGM Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BGM_MiddleBoss"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "range_radius", title: "Start Range Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "finish_offset", title: "Finish Range Offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const SHIELD_STORAGE_AI_PARAMS: &[ParamDef] = &[
@@ -521,6 +527,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         name: "Silence Battle Music",
         summary: "Replace BattlePresentationParam with a silent copy so the enemy does not trigger battle music.",
         params: QUIET_BGM_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
+        id: "battle_bgm",
+        name: "Range-Bound Battle Music",
+        summary: "Clone EnemyCommon BattlePresentationParam with a custom BgmName and range-bound finish conditions so music stops after leaving combat.",
+        params: BATTLE_BGM_PARAMS,
         heap_extra: 0,
     },
     BehaviorCardDef {
@@ -1178,6 +1191,7 @@ pub(super) fn apply(
         "restraint_grip" => apply_restraint_grip(def, base_pack, n, st, at, values),
         "stationary_movement" => apply_stationary_movement(def, base_pack, n, st, at, values, notes),
         "quiet_bgm" => apply_quiet_bgm(def, base_pack, n, st, at, values, notes),
+        "battle_bgm" => apply_battle_bgm(def, base_pack, n, st, at, values),
         "shield_storage_ai" => apply_shield_storage_ai(def, base_pack, n, st, at, values),
         "perception_tuning" => apply_perception_tuning(def, base_pack, n, st, at, values),
         "free_roam_home" => apply_free_roam_home(def, base_pack, n, st, at, values),
@@ -1888,8 +1902,9 @@ fn apply_knight_wake(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: 
     let wake_mode: wake::Wake = match mode_str.as_str() {
         "awake" => wake::Wake::Awake,
         "seated_until_near" => wake::Wake::SeatedUntilNear,
+        "perception" => wake::Wake::Perception,
         _ => {
-            return Err(Refusal::new(Kind::BadValue, format!("behavior knight_wake.mode must be awake or seated_until_near, got {mode_str}"))
+            return Err(Refusal::new(Kind::BadValue, format!("behavior knight_wake.mode must be awake, seated_until_near, or perception, got {mode_str}"))
                 .at_change(at)
                 .at_card(def.id)
                 .into());
@@ -2471,6 +2486,44 @@ fn apply_quiet_bgm(
     }
     let dst: String = format!("{}{}.game__component__BattlePresentationParam.bgyml", bgm::DIR, n.enemy);
     st.bymls.insert(QUIET_PRES.to_string(), (dst.clone(), by));
+    st.set_actor_ref(bgm::REF, &dst);
+    Ok(())
+}
+
+const COMMON_PRES: &str = "Component/BattlePresentationParam/EnemyCommon.game__component__BattlePresentationParam.bgyml";
+
+fn apply_battle_bgm(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let bgm_name: String = param_str(def, values, "bgm_name", at)?;
+    let range_radius: f32 = param_f32(def, values, "range_radius", at)?;
+    let finish_offset: f32 = param_f32(def, values, "finish_offset", at)?;
+    let e: &Entry = find_entry(base_pack, COMMON_PRES)?;
+    let mut by: By = By::parse(&e.data)?;
+    if bgm_name.is_empty() {
+        if let Nd::Map(m) = &mut by.root {
+            m.retain(|(k, _)| k != bgm::BGM);
+        }
+    } else {
+        by.root.set(bgm::BGM, Nd::Str(bgm_name));
+    }
+    if let Some(list) = by.root.get_mut("BattlePresentationConditionList").and_then(Nd::as_arr_mut) {
+        for cond in list.iter_mut() {
+            cond.set("IsUseStartConditionOnly", Nd::Bool(false));
+            cond.set("IsSkipActivceBattleGroup", Nd::Bool(false));
+            if let Some(rc) = cond.get_mut("RangeCondition") {
+                rc.set("RangeRadius", Nd::F32(range_radius));
+                rc.set("FinishRangeRadiusOffset", Nd::F32(finish_offset));
+            }
+        }
+    }
+    let dst: String = format!("{}{}.game__component__BattlePresentationParam.bgyml", bgm::DIR, n.enemy);
+    st.bymls.insert(COMMON_PRES.to_string(), (dst.clone(), by));
     st.set_actor_ref(bgm::REF, &dst);
     Ok(())
 }
@@ -4202,6 +4255,7 @@ mod tests {
         assert_eq!(find("restraint_grip").unwrap().params.len(), 2);
         assert_eq!(find("stationary_movement").unwrap().params.len(), 1);
         assert_eq!(find("quiet_bgm").unwrap().params.len(), 1);
+        assert_eq!(find("battle_bgm").unwrap().params.len(), 3);
         assert_eq!(find("shield_storage_ai").unwrap().params.len(), 7);
         assert_eq!(find("perception_tuning").unwrap().params.len(), 21);
         assert_eq!(find("free_roam_home").unwrap().params.len(), 6);
