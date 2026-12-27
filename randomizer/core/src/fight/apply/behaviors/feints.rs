@@ -96,6 +96,7 @@ pub(super) fn verb_id(command: &str) -> Option<i32> {
         "JumpAttack" => Some(114),
         "RushAttack" => Some(116),
         "DodgeAttack" => Some(118),
+        "FallAttack" => Some(221),
         "Jump" => Some(13),
         "StepJump" => Some(31),
         "PreLaunch" => Some(179),
