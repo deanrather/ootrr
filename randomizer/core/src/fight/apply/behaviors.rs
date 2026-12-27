@@ -1225,7 +1225,6 @@ pub(super) fn apply(
         "skullwalltula_floor_mode" => combat::apply_skullwalltula_floor_mode(def, base_pack, rf, n, st, at, values),
         "tailpasaran_land_mode" => apply_tailpasaran_land_mode(def, base_pack, n, st, at, values),
         "tailpasaran_surge" => apply_tailpasaran_surge(def, base_pack, n, st, at, values),
-        "land_battle_stance" => combat::apply_land_battle_stance(def, base_pack, n, st, at, values),
         "keese_relight_from_fire" => flight::apply_relight_from_fire(base_pack, n, st, at, values),
         "keep_engaged" => flight::apply_keep_engaged(base_pack, n, st, at, values),
         "swarm_attack" => flight::apply_swarm_attack(base_pack, rf, n, st, at, values),

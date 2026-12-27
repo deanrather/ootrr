@@ -151,4 +151,35 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn feat_peahat_family_recipes_apply_cleanly_and_keep_default_off_parity() {
+        let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
+        let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        let shipped: [(&str, usize, &[&str]); 3] = [
+            ("Enemy_Peahat", 4, &["Run:SeedBarrage", "Run:StormDrop", "Run:PollenBlaze"]),
+            ("Enemy_Peahat_Larva_Independent", 3, &["BasicAttack:LarvaSeedShot", "BasicAttack:LarvaEmberSpit"]),
+            ("Enemy_Peahat_AircraftCarrier", 2, &["Jump:StormDrop"]),
+        ];
+        for (enemy, count, cmds) in shipped {
+            let raw: &str = crate::custom_enemies::IN_PLACE_RECIPES
+                .iter()
+                .find(|(e, _)| *e == enemy)
+                .map(|(_, s)| *s)
+                .expect("peahat family recipe registered");
+            let recipe: Recipe = parse(raw).unwrap();
+            assert_eq!(recipe.enhanced.len(), count, "{enemy}");
+            assert!(off.resolve(&recipe).unwrap().changes.is_empty(), "{enemy} default-off parity");
+            let Some(mut rf) = romfs() else { continue };
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
+            let resolved: Recipe = on.resolve(&recipe).unwrap();
+            let ap: Applied = apply_recipe(&es, &resolved, &mut rf).unwrap();
+            let root_e: &Entry = ap.entries.iter().find(|e| ap.own.contains(&e.name) && e.name.ends_with(".action.root.ainb")).unwrap();
+            let a: Ainb = Ainb::parse(&root_e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{enemy}: {:?}", audit(&a));
+            for cmd in cmds {
+                assert!(a.cmd_root(cmd).is_some(), "{enemy} missing command {cmd}");
+            }
+        }
+    }
 }

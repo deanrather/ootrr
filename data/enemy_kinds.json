@@ -11175,7 +11175,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "done"
   },
   "Enemy_Peahat_AircraftCarrier": {
     "name": "Peahat (Flying)",
@@ -11226,7 +11226,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "done"
   },
   "Enemy_Peahat_Dictionary": {
     "name": "Peahat",
@@ -11481,7 +11481,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo",
+    "enhanced": "done",
     "can_guard": false,
     "cannot_guard_reason": "roams too far"
   },

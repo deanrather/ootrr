@@ -1,0 +1,42 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Peahat_AircraftCarrier",
+  "base": "Enemy_Peahat_AircraftCarrier",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "cap_float",
+      "card": "action_cap",
+      "values": {
+        "command": "Jump",
+        "frames": 240,
+        "random_frames": 60
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "carrier_storm_drop",
+      "card": "overhead_strike",
+      "values": {
+        "trigger": "Jump",
+        "variation": "StormDrop",
+        "chance": 40,
+        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
+        "donor_projectile": "PhantomGanon_Bullet_Thunder",
+        "slot": "StormDrop",
+        "tell_as": "SpawnAir",
+        "tell_frames": 58,
+        "fire_at": 48,
+        "height": 4.5,
+        "drop_speed": 10.0,
+        "damage": 4,
+        "recovery": 54,
+        "recover_as": "FlyAir",
+        "spare_enemies": true,
+        "anchor": "target",
+        "in_action_root": true
+      }
+    }
+  ]
+}
