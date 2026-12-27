@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Floormaster_Truth",
+  "base": "Enemy_Floormaster_Truth",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "phantom_thunder",
+      "card": "overhead_strike",
+      "values": {
+        "trigger": "RushAttack",
+        "variation": "PhantomThunder",
+        "chance": 20,
+        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
+        "donor_projectile": "PhantomGanon_Bullet_Thunder",
+        "slot": "PhantomThunder",
+        "tell_as": "Appear",
+        "tell_frames": 60,
+        "fire_at": 44,
+        "charge_fx": "Barrier",
+        "anchor": "self",
+        "height": 3.5,
+        "drop_speed": 9.0,
+        "damage": 4,
+        "spare_enemies": true,
+        "recovery": 48,
+        "recover_as": "Battle_Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ghost_orb",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "RushAttack",
+        "variation": "GhostOrb",
+        "chance": 25,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "GhostOrb",
+        "bone": "Root",
+        "muzzle_y": 0.9,
+        "muzzle_z": 0.9,
+        "charge": 36,
+        "charge_as": "Grow_Wait",
+        "charge_fx": "Fingers",
+        "speed": 11.0,
+        "recovery": 48,
+        "recover_as": "Battle_Wait",
+        "damage": 4
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_rush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "RushAttack",
+        "steps": [
+          "RushAttack",
+          "RushAttack"
+        ],
+        "variation": "DoubleRush",
+        "chance": 33,
+        "gap": 12,
+        "recovery": 54,
+        "recover_as": "Battle_Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "stalking_feint",
+      "card": "feint",
+      "values": {
+        "command": "RushAttack",
+        "variation": "StalkingFeint",
+        "chance": 50,
+        "at": 30,
+        "hold": 42,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.12
+      }
+    }
+  ]
+}
