@@ -14,9 +14,7 @@ const SHOOT: &str = "OneShotShooterShoot";
 const PLAY_ONCE: &str = "OneShotASPlay";
 const PLAY: &str = "ExecuteASPlay";
 const SET_VEL: &str = "ExecutePhysicsRigidBodySetVelocityMps";
-const ONE_VEL: &str = "OneShotPhysicsRigidBodySetVelocityMps";
 const ZERO_LIN: &str = "OneShotPhysicsSetLinearVelocity";
-const MOTION_PROP: &str = "OneShotPhysicsRigidBodyChangeMotionProperties";
 const ACTIVATE_RB: &str = "OneShotPhysicsMainRigidBodyForceActivate";
 const SET_BOOL: &str = "ExecuteBlackboardSetBool";
 const XLINK_EMIT: &str = "OneShotXLinkSearchAndEmit";
@@ -198,17 +196,51 @@ fn sleep_unfired(a: &mut Ainb, seed: &str) -> Res<usize> {
     a.add_node(&hook::switch(seed, held, sleep, none))
 }
 
-fn rolling_chase_vel(a: &mut Ainb, seed: &str, speed: f32) -> Res<usize> {
+fn rolling_chase_vel_angled(a: &mut Ainb, seed: &str, speed: f32, side_weight: f32) -> Res<usize> {
     let me: usize = a.add_node(&Spec::query(GET_POS, &format!("{seed} me")).spare(VEC3, "Position"))?;
     let target: usize = live_target(a, &format!("{seed} target"))?;
-    let dir: usize = toward(a, &format!("{seed} dir"), true, (me, "Position"), (target, "LastUpdatedPos"))?;
+    let raw_dir: usize = toward(a, &format!("{seed} dir"), true, (me, "Position"), (target, "LastUpdatedPos"))?;
+    let dir: usize = if side_weight.abs() > 0.01 {
+        let side: usize = a.add_node(
+            &Spec::query(CROSS, &format!("{seed} side"))
+                .constant(VEC3, "FromVector", vec3_bytes(0.0, 1.0, 0.0))
+                .idle(VEC3, "ToVector", vec![0; 12])
+                .spare(VEC3, "Vector"),
+        )?;
+        a.feed(side, VEC3, "ToVector", raw_dir, "TargetDirection")?;
+        let side_s: usize = a.add_node(
+            &Spec::query(MUL_VEC, &format!("{seed} side s"))
+                .constant(2, "F32", f32_le(side_weight))
+                .idle(VEC3, "Vector", vec![0; 12])
+                .spare(VEC3, "Vector"),
+        )?;
+        a.feed(side_s, VEC3, "Vector", side, "Vector")?;
+        let sum: usize = a.add_node(
+            &Spec::query("QueryMathAddVector", &format!("{seed} zig sum"))
+                .idle(VEC3, "VectorA", vec![0; 12])
+                .idle(VEC3, "VectorB", vec![0; 12])
+                .spare(VEC3, "Vector"),
+        )?;
+        a.feed(sum, VEC3, "VectorA", raw_dir, "TargetDirection")?;
+        a.feed(sum, VEC3, "VectorB", side_s, "Vector")?;
+        let norm: usize = a.add_node(
+            &Spec::query("QueryMathNormalizeVector3f", &format!("{seed} zig norm"))
+                .idle(VEC3, "Vector", vec![0; 12])
+                .spare(VEC3, "Vector"),
+        )?;
+        a.feed(norm, VEC3, "Vector", sum, "Vector")?;
+        norm
+    } else {
+        raw_dir
+    };
+    let dir_out: &str = if side_weight.abs() > 0.01 { "Vector" } else { "TargetDirection" };
     let xz_vel: usize = a.add_node(
         &Spec::query(MUL_VEC, &format!("{seed} xz vel"))
             .constant(2, "F32", f32_le(speed))
             .idle(VEC3, "Vector", vec![0; 12])
             .spare(VEC3, "Vector"),
     )?;
-    a.feed(xz_vel, VEC3, "Vector", dir, "TargetDirection")?;
+    a.feed(xz_vel, VEC3, "Vector", dir, dir_out)?;
     let elems: usize = a.add_node(
         &Spec::query(VEC_ELEMS, &format!("{seed} elems"))
             .idle(VEC3, "Vector", vec![0; 12])
@@ -246,7 +278,7 @@ fn rolling_chase_vel(a: &mut Ainb, seed: &str, speed: f32) -> Res<usize> {
             .idle(VEC3, "ToVector", vec![0; 12])
             .spare(VEC3, "Vector"),
     )?;
-    a.feed(axis, VEC3, "ToVector", dir, "TargetDirection")?;
+    a.feed(axis, VEC3, "ToVector", dir, dir_out)?;
     let ang: usize = a.add_node(
         &Spec::query(MUL_VEC, &format!("{seed} ang"))
             .constant(2, "F32", f32_le(speed / SPIKE_RADIUS))
@@ -264,11 +296,15 @@ fn rolling_chase_vel(a: &mut Ainb, seed: &str, speed: f32) -> Res<usize> {
     Ok(set)
 }
 
-fn roll_segment(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, frames: f32, speed: f32) -> Res<usize> {
+fn roll_segment_angled(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, frames: f32, speed: f32, side_weight: f32) -> Res<usize> {
     let t: usize = a.add_node(&counter(&format!("{seed} timer"), frames))?;
-    let vel: usize = rolling_chase_vel(a, &format!("{seed} move"), speed)?;
+    let vel: usize = rolling_chase_vel_angled(a, &format!("{seed} move"), speed, side_weight)?;
     let upd: usize = a.add_node(&timed(&format!("{seed} update"), &[t, vel, nodes.atk_hitbox]))?;
     state_node(a, &format!("{seed} state"), nodes.chase_enter, upd, nodes.chase_leave)
+}
+
+fn roll_segment(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, frames: f32, speed: f32) -> Res<usize> {
+    roll_segment_angled(a, seed, nodes, frames, speed, 0.0)
 }
 
 fn build_feint_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, hold_frames: i32, surge_speed: f32) -> Res<usize> {
@@ -280,8 +316,9 @@ fn build_feint_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, hold_frames:
     let after: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} after")))?;
     let timing: usize = a.add_node(&run_of(&format!("{seed} timing"), &[wind, held, after], false))?;
     let feint_ant: usize = a.add_node(&timed(&format!("{seed} ant"), &[nodes.step_ant_st, timing]))?;
+    let burst_fx: usize = emit_contact_fx(a, &format!("{seed} burst fx"))?;
     let surge: usize = roll_segment(a, &format!("{seed} surge"), nodes, 75.0, surge_speed)?;
-    let seq: usize = a.add_node(&run_of(&format!("{seed} seq"), &[feint_ant, nodes.step_ant_ed, nodes.step_attack, surge], false))?;
+    let seq: usize = a.add_node(&run_of(&format!("{seed} seq"), &[feint_ant, burst_fx, nodes.step_ant_ed, nodes.step_attack, surge], false))?;
     let dummy: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} enter")))?;
     state_node(a, &format!("{seed} state"), dummy, seq, nodes.roll_leave)
 }
@@ -331,26 +368,23 @@ fn build_hop_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, up_speed: f32,
             .spare(VEC3, "Vector"),
     )?;
     a.feed(launch_ang, VEC3, "Vector", axis, "Vector")?;
-    let dyn_mp: usize = a.add_node(
-        &Spec::node(MOTION_PROP, &format!("{seed} dyn"))
-            .prop(1, "ExecuteEveryFrame", flag(false))
-            .idle(0, "MotionProperties", s32_le(0)),
-    )?;
     let launch_vel: usize = a.add_node(
-        &Spec::node(ONE_VEL, &format!("{seed} launch"))
-            .prop(1, "ExecuteEveryFrame", flag(false))
+        &Spec::node(SET_VEL, &format!("{seed} launch"))
             .idle(VEC3, "AngularVelocity", vec![0; 12])
             .idle(VEC3, "LinearVelocity", vec![0; 12]),
     )?;
     a.feed(launch_vel, VEC3, "AngularVelocity", launch_ang, "Vector")?;
     a.feed(launch_vel, VEC3, "LinearVelocity", launch_lin, "Vector3f")?;
+    let launch_t: usize = a.add_node(&counter(&format!("{seed} launch t"), 5.0))?;
     let launch_fx: usize = emit_contact_fx(a, &format!("{seed} launch fx"))?;
-    let hop_enter: usize = a.add_node(&all_of(&format!("{seed} enter"), &[dyn_mp, launch_vel, launch_fx]))?;
+    let launch_phase: usize = a.add_node(&timed(&format!("{seed} launch phase"), &[launch_t, launch_vel, launch_fx, nodes.atk_hitbox]))?;
     let air_t: usize = a.add_node(&counter(&format!("{seed} air t"), 52.0))?;
     let wake: usize = a.add_node(&Spec::node(ACTIVATE_RB, &format!("{seed} wake")).prop(1, "ExecuteEveryFrame", flag(true)))?;
-    let hop_upd: usize = a.add_node(&timed(&format!("{seed} upd"), &[air_t, nodes.atk_hitbox, wake]))?;
+    let air_phase: usize = a.add_node(&timed(&format!("{seed} air phase"), &[air_t, nodes.atk_hitbox, wake]))?;
+    let hop_upd: usize = a.add_node(&run_of(&format!("{seed} upd"), &[launch_phase, air_phase], false))?;
     let land_fx: usize = emit_contact_fx(a, &format!("{seed} land fx"))?;
-    let hop_state: usize = state_node(a, &format!("{seed} arc"), hop_enter, hop_upd, land_fx)?;
+    let hop_leave: usize = a.add_node(&all_of(&format!("{seed} leave"), &[nodes.chase_leave, land_fx]))?;
+    let hop_state: usize = state_node(a, &format!("{seed} arc"), nodes.chase_enter, hop_upd, hop_leave)?;
     let seq: usize = a.add_node(&run_of(&format!("{seed} seq"), &[wind, nodes.step_ant_ed, nodes.step_attack, hop_state], false))?;
     let dummy: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} s enter")))?;
     state_node(a, &format!("{seed} state"), dummy, seq, nodes.roll_leave)
@@ -378,7 +412,7 @@ fn prepare_dart(a: &mut Ainb, seed: &str, slot: &str, bone: &str) -> Res<usize> 
 fn shoot_dart(a: &mut Ainb, seed: &str, slot: &str, speed: f32) -> Res<usize> {
     let me: usize = a.add_node(&Spec::query(GET_POS, &format!("{seed} me")).spare(VEC3, "Position"))?;
     let target: usize = live_target(a, &format!("{seed} target"))?;
-    let dir: usize = toward(a, &format!("{seed} dir"), false, (me, "Position"), (target, "LastUpdatedAttackPos"))?;
+    let dir: usize = toward(a, &format!("{seed} dir"), true, (me, "Position"), (target, "LastUpdatedPos"))?;
     let vel: usize = a.add_node(
         &Spec::query(MUL_VEC, &format!("{seed} vel"))
             .constant(2, "F32", f32_le(speed))
@@ -437,8 +471,8 @@ fn build_volley_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, slot: &str,
             .prop(3, "BlackboardKey", appear_k)
             .idle(1, "Bool", flag(false)),
     )?;
-    let rec_t: usize = a.add_node(&counter(&format!("{seed} rec t"), 36.0))?;
-    let seq: usize = a.add_node(&run_of(&format!("{seed} seq"), &[wind, nodes.step_ant_ed, charge1, shot1, charge2, shot2, retract_as, clear_appear, rec_t], false))?;
+    let rec_t: usize = a.add_node(&counter(&format!("{seed} rec t"), 45.0))?;
+    let seq: usize = a.add_node(&run_of(&format!("{seed} seq"), &[wind, nodes.step_ant_ed, nodes.step_attack, charge1, shot1, charge2, shot2, retract_as, clear_appear, rec_t], false))?;
     let dummy: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} enter")))?;
     let sleep: usize = sleep_unfired(a, &format!("{seed} leave sleep"))?;
     let leave: usize = a.add_node(&all_of(&format!("{seed} leave"), &[nodes.roll_leave, sleep]))?;
@@ -446,7 +480,7 @@ fn build_volley_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, slot: &str,
 }
 
 fn build_zigzag_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, brake_frames: i32, speed2: f32) -> Res<usize> {
-    let dash1: usize = roll_segment(a, &format!("{seed} dash1"), nodes, 36.0, 5.5)?;
+    let dash1: usize = roll_segment_angled(a, &format!("{seed} dash1"), nodes, 22.0, 7.0, 0.85)?;
     let brake_t: usize = a.add_node(&counter(&format!("{seed} brake t"), brake_frames as f32))?;
     let stop_v: usize = a.add_node(
         &Spec::node(ZERO_LIN, &format!("{seed} stop"))
@@ -465,8 +499,18 @@ fn build_zigzag_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, brake_frame
     )?;
     let skid_fx: usize = emit_contact_fx(a, &format!("{seed} skid fx"))?;
     let brake: usize = a.add_node(&timed(&format!("{seed} brake"), &[brake_t, stop_v, anim, nodes.rotate_to_target, skid_fx]))?;
+    let atk_k: Vec<u8> = key_bytes(a, "Attack");
+    let empty_k2: Vec<u8> = key_bytes(a, "");
+    let atk2: usize = a.add_node(
+        &Spec::node(PLAY_ONCE, &format!("{seed} atk2 as"))
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .prop(1, "IsIgnoreSameCommand", flag(false))
+            .prop(2, "PlayRate", f32_le(1.0))
+            .prop(3, "ASCommand", atk_k)
+            .prop(3, "Partial", empty_k2),
+    )?;
     let dash2: usize = roll_segment(a, &format!("{seed} dash2"), nodes, 48.0, speed2)?;
-    let seq: usize = a.add_node(&run_of(&format!("{seed} seq"), &[nodes.step_ant_st, nodes.step_ant_ed, nodes.step_attack, dash1, brake, dash2], false))?;
+    let seq: usize = a.add_node(&run_of(&format!("{seed} seq"), &[nodes.step_ant_st, nodes.step_ant_ed, nodes.step_attack, dash1, brake, atk2, dash2], false))?;
     let dummy: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} enter")))?;
     state_node(a, &format!("{seed} state"), dummy, seq, nodes.roll_leave)
 }
@@ -531,7 +575,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
         elink_user: "",
         spare_enemies: true,
         ignore_water: true,
-        survive_water: false,
+        survive_water: true,
     };
     attach_shooter_pack(&CARD, es, rf, n, st, at_idx, &donor_actor, &donor_projectile, &proj_name, 30.0, 1.0, 1.0, 0, &conv, true, Some(&slot))?;
 
