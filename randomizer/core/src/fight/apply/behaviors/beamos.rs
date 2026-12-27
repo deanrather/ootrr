@@ -661,7 +661,7 @@ mod tests {
         }
 
         let lr_r: Recipe = parse(include_str!("../../../../../../data/behaviors/Enemy_C_BeamosLongRange.json")).unwrap();
-        let lr_on_r: Recipe = layers.resolve(&lr_r).unwrap();
+        let lr_on_r: Recipe = lr_r.resolve_layers(Some(&r), true, false, &[]).unwrap();
         let lr_on: Applied = apply_recipe(&es, &lr_on_r, &mut rf).unwrap();
         assert_eq!(lr_on.extra_packs.len(), 5);
         let lr_brain: &Entry = find_entry(&lr_on.entries, "AI/Enemy_C_BeamosLongRange.root.ainb").unwrap();
