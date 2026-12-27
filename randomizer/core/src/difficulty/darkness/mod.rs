@@ -6,10 +6,9 @@ use std::fmt::Write as W;
 use std::path::PathBuf as PB;
 use std::sync::OnceLock as Once;
 
-use crate::ainb::{audit, graft, Ainb};
 use crate::byml::{Byml, Node};
-use crate::difficulty::elink::{self, Link, Param, TEXT};
-use crate::difficulty::{fx, hook, saved_flags};
+use crate::difficulty::hook;
+use crate::difficulty::saved_flags;
 use crate::error::{Error, Res};
 use crate::json::{self as js, Json};
 use crate::modpack::Pack;
@@ -92,18 +91,6 @@ const DEFAULT_ONE_SCALARS: [&str; 6] = [
     "SkyCubeMapCoef",
     "VolumeFogProbeBakeLightScale",
 ];
-const NAVI_SOURCE_USER: &str = "Obj_TimeTemple_SpiritStone_A_01";
-const NAVI_SOURCE_KEY: &str = "Wait_01";
-const NAVI_USER: &str = "Npc_Navi";
-const NAVI_PACK: &str = "Pack/Actor/Npc_Navi.pack.zs";
-const NAVI_GRAPH: &str = "AI/Navi.utility.root.ainb";
-const NAVI_LIGHT_KEY: &str = "OotrrNaviLight";
-const NAVI_BONE: &str = "Head";
-const NAVI_POS_Y: u32 = 15;
-const NAVI_TINT: [(u32, f32); 3] = [(20, 0.5), (21, 0.7), (22, 1.0)];
-const NAVI_SIZE: f32 = 1.5;
-const EFFECT_FILES: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
-const EFFECT_MAP: &str = "BinaryDict";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum Tier {
@@ -479,24 +466,24 @@ fn tier_step(key: &str, tier: Tier) -> f32 {
         Tier::Super => 0.0,
         Tier::Medium => {
             if direct_sun {
-                0.15
+                0.0
             } else if key == "exposure" {
-                0.65
+                0.50
             } else if fog_shape {
-                0.65
+                0.55
             } else {
-                0.38
+                0.15
             }
         }
         Tier::Little => {
             if direct_sun {
-                0.35
+                0.02
             } else if key == "exposure" {
-                0.85
+                0.75
             } else if fog_shape {
-                0.85
+                0.80
             } else {
-                0.65
+                0.40
             }
         }
         Tier::Normal => 1.0,
@@ -819,9 +806,6 @@ pub fn sources() -> Vec<String> {
     out.insert(PALETTES.to_string());
     out.insert(BGM_TABLE.to_string());
     out.insert(crate::key_log::MENU_PACK.to_string());
-    out.insert(EFFECT_FILES.to_string());
-    out.insert(elink::FILE.to_string());
-    out.insert(NAVI_PACK.to_string());
     for s in dynamic::sources() {
         out.insert(s);
     }
@@ -1169,66 +1153,6 @@ pub fn map_names(seed: &str, level: i64) -> Res<BS<String>> {
     Ok(p.maps.keys().cloned().collect())
 }
 
-fn navi_effect_files(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    let map: &mut Node = y.root.get_mut(EFFECT_MAP).ok_or_else(|| bad("effect file list has no actor map"))?;
-    if map.get(NAVI_USER).is_some() {
-        return Ok(raw.to_vec());
-    }
-    let file: Node = map.get(NAVI_SOURCE_USER).cloned().ok_or_else(|| bad("Navi light source effect file missing"))?;
-    map.set(NAVI_USER, file);
-    y.write()
-}
-
-fn navi_light_link(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut l: Link = Link::parse(raw)?;
-    let navi: usize = l.user(NAVI_USER).ok_or_else(|| bad("Navi has no effect entry"))?;
-    if l.find_key(navi, NAVI_LIGHT_KEY).is_some() {
-        return Ok(raw.to_vec());
-    }
-    let from: usize = l.user(NAVI_SOURCE_USER).ok_or_else(|| bad("Navi light source has no effect entry"))?;
-    let call: usize = l.find_key(from, NAVI_SOURCE_KEY).ok_or_else(|| bad("Navi light source call missing"))?;
-    let source: Param = l
-        .param_at(l.users[from].calls[call].param_pos())
-        .cloned()
-        .ok_or_else(|| bad("Navi light source settings missing"))?;
-    let mine: [u32; 6] = [fx::ASSET_NAME, fx::BONE, fx::SCALE, NAVI_POS_Y, NAVI_TINT[0].0, NAVI_TINT[1].0];
-    let mut pairs: Vec<(u32, u32)> = source
-        .pairs()
-        .into_iter()
-        .filter(|(b, _)| !mine.contains(b) && *b != NAVI_TINT[2].0)
-        .collect();
-    let bone: usize = l.add_name(NAVI_BONE)?;
-    pairs.push((fx::BONE, (TEXT << 24) | bone as u32));
-    for (bit, want) in NAVI_TINT.into_iter().chain([(fx::SCALE, NAVI_SIZE)]) {
-        let at: u32 = l.direct_f32(want).ok_or_else(|| bad(&format!("effect link has no stored f32 {want}")))?;
-        pairs.push((bit, at));
-    }
-    l.add_call(navi, NAVI_LIGHT_KEY, Param::from_pairs(&pairs)?)?;
-    let out: Vec<u8> = l.write()?;
-    let back: Link = Link::parse(&out)?;
-    if back.user(NAVI_USER).and_then(|u| back.find_key(u, NAVI_LIGHT_KEY)).is_none() {
-        return Err(bad("Navi effect link did not read back"));
-    }
-    Ok(out)
-}
-
-fn navi_light_graph(raw: &[u8]) -> Res<Vec<u8>> {
-    if hook::has(raw, NAVI_LIGHT_KEY) {
-        return Ok(raw.to_vec());
-    }
-    let mut a: Ainb = Ainb::parse(raw)?;
-    let old: usize = graft::root(&a).ok_or_else(|| bad("Navi graph has no root"))?;
-    let cue: usize = fx::cue(&mut a, "ootrr navi light", NAVI_LIGHT_KEY)?;
-    let top: usize = a.add_node(&hook::both("ootrr navi light and rest", old, cue))?;
-    graft::set_root(&mut a, top)?;
-    let wrong: Vec<String> = audit(&a);
-    if !wrong.is_empty() {
-        return Err(bad(&wrong.join("; ")));
-    }
-    a.write()
-}
-
 pub fn stage(
     rf: &mut Romfs,
     have: Have,
@@ -1263,18 +1187,6 @@ pub fn stage_with_joints(
     }
     let out: Vec<u8> = sarc::write(&es)?;
     outs.push(Out { path: PALETTES.to_string(), old, new: out.len(), z: zs::compress_raw(&out, zs::dict_of(&z))? });
-    outs.push(edit_zs(rf, have, EFFECT_FILES, navi_effect_files)?);
-    outs.push(edit_zs(rf, have, elink::FILE, navi_light_link)?);
-    let (nz, nold, mut nes): (Vec<u8>, usize, Vec<Entry>) = hook::opened(rf, have, NAVI_PACK)?;
-    let ng_raw: Vec<u8> = sarc::get(&nes, NAVI_GRAPH)
-        .map(|e| e.data.clone())
-        .ok_or_else(|| bad("Navi graph missing from pack"))?;
-    let ng_new: Vec<u8> = navi_light_graph(&ng_raw)?;
-    if !sarc::set(&mut nes, NAVI_GRAPH, ng_new) {
-        return Err(bad("Navi graph could not be replaced"));
-    }
-    let nout: Vec<u8> = sarc::write(&nes)?;
-    outs.push(Out { path: NAVI_PACK.to_string(), old: nold, new: nout.len(), z: zs::compress_raw(&nout, zs::dict_of(&nz))? });
     let tracks: BS<String> = p.maps.values().filter(|m| !m.bgm.is_empty()).map(|m| m.bgm.clone()).collect();
     if tracks.iter().any(|t| area_bgm_player_name(t) != *t) {
         outs.push(edit_zs(rf, have, BGM_TABLE, |raw| register_area_bgm_players(raw, &tracks))?);
@@ -1447,18 +1359,18 @@ mod tests {
         let norm_f: BM<String, f32> = tier_factors(&area, &cfg.default, Tier::Normal);
         assert!(norm_f.is_empty());
         assert!((super_f["bgdif"] - 0.0).abs() < 1e-6);
-        assert!((med_f["bgdif"] - 0.15).abs() < 1e-6);
-        assert!((lit_f["bgdif"] - 0.35).abs() < 1e-6);
+        assert!((med_f["bgdif"] - 0.0).abs() < 1e-6);
+        assert!((lit_f["bgdif"] - 0.02).abs() < 1e-6);
         assert!((super_f["hemi"] - 0.06).abs() < 1e-6);
-        assert!((med_f["hemi"] - 0.4172).abs() < 1e-4);
-        assert!((lit_f["hemi"] - 0.671).abs() < 1e-4);
+        assert!((med_f["hemi"] - 0.201).abs() < 1e-5);
+        assert!((lit_f["hemi"] - 0.436).abs() < 1e-5);
         assert!((super_f["specular"] - 0.0).abs() < 1e-6);
         let mut med_ov: BM<String, f32> = BM::new();
         med_ov.insert("hemi".to_string(), 0.33);
         area.tier_overrides.insert("medium".to_string(), med_ov);
         let med_overridden: BM<String, f32> = tier_factors(&area, &cfg.default, Tier::Medium);
         assert!((med_overridden["hemi"] - 0.33).abs() < 1e-6);
-        assert!((med_overridden["bgdif"] - 0.15).abs() < 1e-6);
+        assert!((med_overridden["bgdif"] - 0.0).abs() < 1e-6);
     }
 
     #[test]
@@ -1582,10 +1494,10 @@ mod tests {
         assert_eq!(s_byml.root.get("Name"), Some(&Node::Str("OotrrDark_InsideTheDekuTree_Super".to_string())));
         assert_eq!(m_byml.root.get("Name"), Some(&Node::Str("OotrrDark_InsideTheDekuTree_Med".to_string())));
         assert_eq!(s_byml.root.get(EXPOSURE), Some(&Node::F32(6.0)));
-        assert_eq!(m_byml.root.get(EXPOSURE), Some(&Node::F32(4.05)));
+        assert_eq!(m_byml.root.get(EXPOSURE), Some(&Node::F32(4.5)));
         assert_eq!(hf_byml.root.get(EXPOSURE), Some(&Node::F32(14.0)));
         assert_eq!(s_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
-        assert_eq!(m_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.3)));
+        assert_eq!(m_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
         assert_eq!(s_byml.root.get("AmbientIntensity"), Some(&Node::F32(0.05)));
         assert_eq!(s_byml.root.get("DirectionalLightBounceScale"), Some(&Node::F32(0.06)));
         assert_eq!(s_byml.root.get("SkyLightBounceScale"), Some(&Node::F32(0.06)));
@@ -1594,8 +1506,8 @@ mod tests {
         assert_eq!(s_byml.root.get("SpecularIntensity"), Some(&Node::F32(0.0)));
         assert_eq!(s_byml.root.get("SkyCubeMapCoef"), Some(&Node::F32(0.0)));
         assert_eq!(s_byml.root.get("SubCharaLightIntensity"), Some(&Node::F32(0.06)));
-        assert_eq!(s_byml.root.get("VolumeFogProbeSkyLightScale"), Some(&Node::F32(0.8_f32 * 0.05_f32)));
-        assert_eq!(s_byml.root.get("VolumeFogProbeBounceLightScale"), Some(&Node::F32(0.8_f32 * 0.05_f32)));
+        assert_eq!(s_byml.root.get("VolumeFogProbeSkyLightScale"), Some(&Node::F32(0.096)));
+        assert_eq!(s_byml.root.get("VolumeFogProbeBounceLightScale"), Some(&Node::F32(0.096)));
         let bgm_es: Vec<Entry> = dynamic::build_bgm_pack(&[], "BGM_OotrrDark_BGM_ShadowTemple", "BGM_ShadowTemple").unwrap();
         let param_e: &Entry = bgm_es.iter().find(|e| e.name.contains("AreaBgmParam/")).unwrap();
         let param_b: Byml = Byml::parse(&param_e.data).unwrap();

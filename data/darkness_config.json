@@ -21,8 +21,8 @@
       "ambient": 0.05,
       "skybounce": 0.06,
       "skyadhoc": 0.06,
-      "vfogmainlight": 0.05,
-      "fogcolor": 0.03,
+      "vfogmainlight": 0.12,
+      "fogcolor": 0.08,
       "fogend": 0.08,
       "vfog1near": 3.5,
       "vfog1far": 3.5,
@@ -33,12 +33,9 @@
       "vfogbake": 0.02,
       "specular": 0.0,
       "cubemap": 0.02,
-      "bakeexp": 0.25,
       "fieldobj": 0.05,
-      "vfog1emission": 0.08,
-      "vfog2emission": 0.08,
-      "vfog1emissioncolor": 0.02,
-      "vfog2emissioncolor": 0.02
+      "vfog1emissioncolor": 0.08,
+      "vfog2emissioncolor": 0.08
     }
   },
   "areas": {
@@ -89,13 +86,7 @@
       "cursed_by": "Graveyard",
       "storm": true,
       "bgm": "auto",
-      "factors": {
-        "vfog1mie": 1.0,
-        "vfog2mie": 1.0,
-        "vfog1emission": 0.03,
-        "vfog2emission": 0.03,
-        "fogcolor": 0.02
-      },
+      "factors": {},
       "tier_overrides": {},
       "palette_overrides": {}
     },
@@ -173,24 +164,7 @@
       "storm": false,
       "bgm": "auto",
       "factors": {
-        "bgdif": 0.0,
-        "skysun": 0.0,
-        "hemi": 0.02,
-        "ambient": 0.02,
-        "skybounce": 0.02,
-        "skyadhoc": 0.02,
-        "vfogmainlight": 0.04,
-        "fogcolor": 0.03,
-        "vfog1emission": 0.05,
-        "vfog2emission": 0.05,
-        "vfog1emissioncolor": 0.02,
-        "vfog2emissioncolor": 0.02,
-        "vfogbake": 0.01,
-        "specular": 0.0,
-        "cubemap": 0.01,
-        "fieldobj": 0.02,
-        "bakeexp": 0.15,
-        "exposure": 2.5
+        "exposure": 2.0
       },
       "tier_overrides": {},
       "palette_overrides": {}
@@ -334,24 +308,7 @@
       "storm": false,
       "bgm": "auto",
       "factors": {
-        "bgdif": 0.0,
-        "skysun": 0.0,
-        "hemi": 0.02,
-        "ambient": 0.02,
-        "skybounce": 0.02,
-        "skyadhoc": 0.02,
-        "vfogmainlight": 0.03,
-        "fogcolor": 0.03,
-        "vfog1emission": 0.04,
-        "vfog2emission": 0.04,
-        "vfog1emissioncolor": 0.02,
-        "vfog2emissioncolor": 0.02,
-        "vfogbake": 0.01,
-        "specular": 0.0,
-        "cubemap": 0.01,
-        "fieldobj": 0.02,
-        "bakeexp": 0.15,
-        "exposure": 2.5
+        "exposure": 2.0
       },
       "tier_overrides": {},
       "palette_overrides": {}
