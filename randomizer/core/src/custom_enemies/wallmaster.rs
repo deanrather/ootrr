@@ -289,7 +289,18 @@ mod tests {
             assert!(audit(&a).is_empty(), "{CLASS} enhanced {}: {:?}", e.name, audit(&a));
         }
 
+        let ac_cust: Ainb = Ainb::parse(&es_cust.iter().find(|e| e.name == "AI/Enemy_C_Wallmaster.action.root.ainb").unwrap().data).unwrap();
+        for cmd in [
+            "FallAttack:PhantomThunder",
+            "FallAttack:ShadowWave",
+            "FallAttack:GhostOrb",
+            "FallAttack:ThunderSurge",
+        ] {
+            assert!(ac_cust.cmd_root(cmd).is_some(), "missing {cmd} in {CLASS}");
+        }
+
         let van_recipe: Recipe = on.bases.get(BASE).unwrap().clone();
+        assert!(off.resolve(&van_recipe).unwrap().changes.is_empty(), "default-off parity broken for {BASE}");
         let van_res: Recipe = on.resolve(&van_recipe).unwrap();
         let (van_on, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(&mut rf, &|_| None, &rst, &van_res, &on).unwrap();
         let p_van: &Out = van_on.outs.iter().find(|o| o.path == pk::pack_of(BASE)).unwrap();
@@ -299,7 +310,7 @@ mod tests {
             let a: Ainb = Ainb::parse(&e.data).unwrap();
             assert!(audit(&a).is_empty(), "{BASE} enhanced {}: {:?}", e.name, audit(&a));
         }
-        let ac_van: Ainb = Ainb::parse(&es_van.iter().find(|e| e.name == "AI/Enemy_Wallmaster.action.root.ainb").unwrap().data).unwrap();
+        let ac_van: Ainb = Ainb::parse(&es_van.iter().find(|e| e.name == "AI/Enemy_Wallmaster_Ootrr.action.root.ainb").unwrap().data).unwrap();
         for cmd in [
             "FallAttack:PhantomThunder",
             "FallAttack:ShadowWave",
