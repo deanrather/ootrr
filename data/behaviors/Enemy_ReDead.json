@@ -1,0 +1,33 @@
+{
+  "format": 2,
+  "enemy": "Enemy_ReDead",
+  "base": "Enemy_ReDead",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "dread_shamble",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Walk:Paralysis",
+        "variation": "DreadShamble",
+        "chance": 35,
+        "steps": ["Walk:Paralysis", "Walk:ForRedead", "BasicAttack:NotRun"],
+        "gap": 0,
+        "cut": 240,
+        "recovery": 36,
+        "recover_as": "Tired_Loop",
+        "ignore_fail": true,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "paralyze_sprint",
+      "card": "paralyze_sprint",
+      "values": {
+        "condition_type": 3
+      }
+    }
+  ]
+}

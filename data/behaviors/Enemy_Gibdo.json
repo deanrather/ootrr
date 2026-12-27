@@ -1,0 +1,51 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Gibdo",
+  "base": "Enemy_Gibdo",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "dread_shamble",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Walk:Paralysis",
+        "variation": "DreadShamble",
+        "chance": 35,
+        "steps": ["Walk:Paralysis", "Walk:ForRedead", "BasicAttack:NotRun"],
+        "gap": 0,
+        "cut": 240,
+        "recovery": 36,
+        "recover_as": "Tired_Loop",
+        "ignore_fail": true,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "paralyze_sprint",
+      "card": "paralyze_sprint",
+      "values": {
+        "condition_type": 3
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "coffin_lurch",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "CoffinLurch",
+        "chance": 25,
+        "lead_as": "Sleep",
+        "lead_frames": 60,
+        "steps": ["Appear", "BasicAttack:NotRun"],
+        "gap": 0,
+        "recovery": 36,
+        "recover_as": "Tired_Loop",
+        "ignore_fail": true,
+        "in_action_root": true
+      }
+    }
+  ]
+}
