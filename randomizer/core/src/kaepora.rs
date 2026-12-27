@@ -26,7 +26,7 @@ pub const MESSAGE_OWNER: &str = BASE;
 pub const SEED: &str = "ootrr kaepora hint";
 pub const SPOT: [f32; 3] = [-16.35, 119.23, -36.2];
 pub const FACING: f32 = -2.7558;
-pub const MAX_LINKS: usize = 24;
+pub const MAX_LINKS: usize = 64;
 pub const LABEL: &str = "OOTRRHint_";
 pub const DONE: &str = "OOTRRHint_Done";
 pub const TALK: &str = "Talk";
@@ -58,8 +58,11 @@ pub const FLAGS: &[(&str, &[&str])] = &[
     ("Farores Wind", &["Item_FaroreWind"]),
     ("Nayrus Love", &["Item_NayruLove"]),
     ("Kokiri Sword", &["Weapon_Sword_Kokiri"]),
+    ("Master Sword", &["Weapon_Sword_Master"]),
     ("Giants Knife", &["Weapon_Sword_Giant"]),
     ("Biggoron Sword", &["Weapon_Sword_Biggoron"]),
+    ("Deku Shield", &["Weapon_Shield_Deku"]),
+    ("Hylian Shield", &["Weapon_Shield_Hylian"]),
     ("Mirror Shield", &["Weapon_Shield_Mirror"]),
     ("Goron Tunic", &["Armor_Adult_Goron"]),
     ("Zora Tunic", &["Armor_Adult_Zora"]),
@@ -72,6 +75,16 @@ pub const FLAGS: &[(&str, &[&str])] = &[
     ("Bottle", &["Item_Bottle"]),
     ("Magic Bean", &["Item_MagicBean"]),
     ("Weird Egg", &["Item_WeirdEgg"]),
+    ("Pocket Egg", &["Item_PocketEgg"]),
+    ("Pocket Cucco", &["Item_PocketCucco"]),
+    ("Cojiro", &["Item_CojiroCucco"]),
+    ("Odd Mushroom", &["Item_OddMushroom"]),
+    ("Poachers Saw", &["Item_PoacherSaw"]),
+    ("Broken Sword", &["Item_BrokenSword"]),
+    ("Prescription", &["Item_Prescription"]),
+    ("Eyeball Frog", &["Item_EyeballFrog"]),
+    ("Eyedrops", &["Item_EyeDrop"]),
+    ("Claim Check", &["Item_ClaimCheck"]),
     ("Bombchus", &["Item_Bombchu"]),
     ("Bombchus (5)", &["Item_Bombchu"]),
     ("Bombchus (10)", &["Item_Bombchu"]),
@@ -125,6 +138,19 @@ pub fn flags_for(item: &str, child_wallet: bool) -> Option<&'static [&'static st
         return Some(&crate::child_wallet::TIERS);
     }
     flags_of(item)
+}
+
+pub fn flag_of(item: &str, tier: usize, child_wallet: bool) -> Option<String> {
+    if let Some(b) = crate::boss_souls::BOSSES.iter().find(|b| b.item == item) {
+        return (tier == 0).then(|| b.flag.to_string());
+    }
+    if let Some(b) = crate::enemy_souls::of_item(item) {
+        return (tier == 0).then(|| b.flag.to_string());
+    }
+    if item == crate::bombchu_bag::ITEM {
+        return (tier == 0).then(|| crate::bombchu_bag::guard::OWNED.to_string());
+    }
+    flags_for(item, child_wallet)?.get(tier).map(|f| format!("IsGet.{f}"))
 }
 
 fn hi(s: &str) -> String {
@@ -204,18 +230,15 @@ pub fn chain(d: &Data, seed: &SeedFile) -> Vec<Link> {
     'spheres: for sphere in &sp.spheres {
         for (l, i) in sphere {
             let name: &str = &w.items.names[*i];
-            let Some(flags) = flags_for(name, child_wallet) else {
-                continue;
-            };
             let held: usize = w.start.iter().filter(|(id, _)| *id == *i).map(|(_, n)| *n as usize).sum();
             let k: usize = *seen.entry(name.to_string()).and_modify(|n| *n += 1).or_insert(0);
-            let Some(flag) = flags.get(held + k) else {
+            let Some(flag) = flag_of(name, held + k, child_wallet) else {
                 continue;
             };
             let Some(at) = place(d, seed, &w.locs[*l].name) else {
                 continue;
             };
-            out.push(Link { item: name.to_string(), place: at.clone(), flag: format!("IsGet.{flag}"), text: told(name, &at) });
+            out.push(Link { item: name.to_string(), place: at.clone(), flag, text: told(name, &at) });
             if out.len() == MAX_LINKS {
                 break 'spheres;
             }
@@ -620,5 +643,29 @@ mod tests {
         let wallets: Vec<String> = chain(&d, &g.seed_file).into_iter().filter(|l| l.item == crate::child_wallet::ITEM).map(|l| l.flag).collect();
         assert!(!wallets.is_empty(), "expected a Progressive Wallet in the playthrough chain");
         assert_eq!(wallets[0], "IsGet.Item_Wallet_Small");
+    }
+
+    #[test]
+    fn bug_souls_and_enemy_insanity_enter_the_chain_with_their_saved_flags() {
+        assert_eq!(flag_of("Queen Gohma Soul", 0, false).as_deref(), Some("Ootrr_BossSoul_Gohma"));
+        assert_eq!(flag_of("Ganondorf Soul", 0, false).as_deref(), Some("Ootrr_BossSoul_Ganon"));
+        assert_eq!(flag_of("ReDead Soul", 0, false).as_deref(), Some("Ootrr_EnemySoul_ReDead"));
+        assert_eq!(flag_of("Gold Skulltula Soul", 0, false).as_deref(), Some("Ootrr_EnemySoul_Gold_Skulltula"));
+        assert_eq!(flag_of("Bombchu Bag", 0, false).as_deref(), Some("IsGet.Item_Bombchu"));
+        let d: Data = Data::load().unwrap();
+        let s: Settings = with(&[
+            (crate::qol::NAVI, Value::s("everywhere")),
+            (crate::boss_souls::SETTING, Value::s("dungeons")),
+            (crate::enemy_souls::SETTING, Value::Bool(true)),
+            ("shuffle_enemy_items", Value::s("all")),
+        ]);
+        let g = generate_data(&d, &s, "kaepora souls", &GenOpts::default()).unwrap();
+        let c: Vec<Link> = chain(&d, &g.seed_file);
+        assert!(c.iter().any(|l| l.flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX)), "expected enemy souls in chain: {c:?}");
+        assert!(c.iter().any(|l| l.flag.starts_with("Ootrr_BossSoul_")), "expected boss souls in chain: {c:?}");
+        for l in &c {
+            let valid: bool = l.flag.starts_with("IsGet.") || l.flag.starts_with("Ootrr_BossSoul_") || l.flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX);
+            assert!(valid, "unexpected flag: {l:?}");
+        }
     }
 }
