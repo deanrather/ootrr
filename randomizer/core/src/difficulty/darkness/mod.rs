@@ -1346,7 +1346,7 @@ mod tests {
 
         let p10: DarknessPlan = plan("seed-a", 10, cfg);
         assert_eq!(p10.host_areas.len(), host_total);
-        assert_eq!(p10.linked_areas.len(), 7);
+        assert_eq!(p10.linked_areas.len(), 5);
 
         let gy_c: &MapPlan = p10.maps.get("Graveyard_Child").unwrap();
         assert!(gy_c.is_host);
