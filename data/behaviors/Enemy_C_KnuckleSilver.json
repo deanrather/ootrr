@@ -41,5 +41,13 @@
         "intuition_track_range": 16.0
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "override",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": { "protect_self": false }
+    }
   ]
 }

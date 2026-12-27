@@ -2201,6 +2201,8 @@ mod tests {
         ] {
             assert!(aa.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
         }
+        assert!(aa.cmd_root("BasicAttack:Feint").is_none(), "BasicAttack:Feint must be removed");
+        assert!(aa.cmd_root("LargeAttack:AxeWave").is_none(), "LargeAttack:AxeWave must be removed");
         assert!(aa.cmd_root("BasicAttack:Rage").is_none(), "Rage gates BasicAttack directly");
         assert!(aa.find_els("SelectorGenericForceResultOneToOne").len() >= 2, "cut steps must wrap root in SelectorGenericForceResultOneToOne");
         assert!(aa.find_els("QueryBlackboardGetBoolNoError").iter().any(|&q| aa.prop_str(q, "BlackboardKey") == Some("HasArmor")));
