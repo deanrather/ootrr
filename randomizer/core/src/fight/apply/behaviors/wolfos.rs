@@ -579,7 +579,7 @@ fn feat_projectile_attack_refuses_values_the_game_cannot_use() {
     }
     twice.changes.push(again);
     let e: String = crate::fight::apply::apply(&es, &twice, &mut rf).err().unwrap().to_string();
-    assert!(e.contains("an earlier card already changed the enemy's shooter"), "{e}");
+    assert!(e.contains("already has a shooter slot"), "{e}");
 }
 
 #[test]

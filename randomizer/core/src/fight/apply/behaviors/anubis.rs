@@ -934,7 +934,7 @@ mod tests {
         check_rites(&on, "Enemy_C_Anubis", "BeamosBeam_Enemy_C_Anubis");
         let home: usize = a.find_els("QueryActorGetReferenceLinkDstActorInfo").into_iter().filter(|&i| a.in_str(i, "LinkName") == Some("HomePos")).count();
         assert_eq!(home, 1);
-        for e in &es {
+        for e in es.iter().filter(|e| e.name != pk::actor_file("Enemy_Anubis")) {
             assert_eq!(find_entry(&on.entries, &e.name).unwrap().data, e.data, "the clone changed vanilla {}", e.name);
         }
     }

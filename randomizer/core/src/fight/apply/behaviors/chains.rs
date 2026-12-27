@@ -168,24 +168,24 @@ pub(super) fn heap_extra(values: &[(String, J)]) -> i32 {
     extra("retreat_step", RETREAT_HEAP) + extra("orbit_step", ORBIT_HEAP) + hop
 }
 
-fn reverse_hop(a: &mut Ainb, distance: f32) -> Res<bool> {
+pub(super) fn set_hop_distance(a: &mut Ainb, distance: f32) -> Res<Option<usize>> {
     let hits: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_f32(i, HOP_DISTANCE).is_some()).collect();
     let &[hop] = hits.as_slice() else {
-        return Ok(false);
+        return Ok(None);
     };
-    a.pin_prop_f32(hop, HOP_DISTANCE, -distance)?;
-    Ok(true)
+    a.pin_prop_f32(hop, HOP_DISTANCE, distance)?;
+    Ok(Some(hop))
 }
 
-fn module_calls(a: &Ainb, step: usize) -> Vec<usize> {
+pub(super) fn module_calls(a: &Ainb, step: usize) -> Vec<usize> {
     super::feints::input_closure(a, step).into_iter().filter(|&i| a.el_type(i) == 0 && a.el_name(i).ends_with(".module")).collect()
 }
 
-fn back_hop_step(a: &mut Ainb, step: usize, seed: &str, module: &str) -> Res<usize> {
-    let copy: usize = tuned_copy(a, step, &[], seed)?.ok_or(E::Format("The back hop step is empty"))?;
+pub(super) fn hop_module_step(a: &mut Ainb, step: usize, tune: &[(&str, f32)], seed: &str, module: &str) -> Res<usize> {
+    let copy: usize = tuned_copy(a, step, tune, seed)?.ok_or(E::Format("The hop step lacks a tuned property"))?;
     let calls: Vec<usize> = module_calls(a, copy);
     let &[call] = calls.as_slice() else {
-        return Err(E::Format("The back hop step must call one module"));
+        return Err(E::Format("The hop step must call one module"));
     };
     rename(a, call, stem(module));
     if !files(a).contains(&file(module)) {
@@ -567,7 +567,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             let &[call] = calls.as_slice() else {
                 return Err(refuse(format!("{cmd} must call one hop module with a {HOP_DISTANCE} for back_hop")).into());
             };
-            let module: String = super::flight::copy_module(es, rf, n, st, original.el_name(call), &tag, |m| reverse_hop(m, back_hop))?
+            let module: String = super::flight::copy_module(es, rf, n, st, original.el_name(call), &tag, |m| Ok(set_hop_distance(m, -back_hop)?.is_some()))?
                 .ok_or_else(|| refuse(format!("{cmd} does not call a hop module with one {HOP_DISTANCE} that can be copied")))?;
             Some(module)
         }
@@ -599,7 +599,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         if i == 0
             && let Some(module) = hop_module.as_ref()
         {
-            step_node = back_hop_step(a, step_node, &format!("{label} back hop"), module)?;
+            step_node = hop_module_step(a, step_node, &[], &format!("{label} back hop"), module)?;
         }
         if i == last_idx && !tune.is_empty() {
             step_node = tuned_copy(a, step_node, &tune, &format!("{label} tuned step"))?

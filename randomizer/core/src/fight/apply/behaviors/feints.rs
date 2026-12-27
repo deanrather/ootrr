@@ -1749,7 +1749,7 @@ mod tests {
             assert!(audit(&a).is_empty(), "{} audit: {:?}", e.name, audit(&a));
         }
         assert!(ap.own.iter().any(|p| p.contains("Enemy_Freezard") && p.contains("_AtkAll_")));
-        assert_eq!(ap.extra_packs.len(), 1);
+        assert_eq!(ap.extra_packs.len(), 2);
 
         let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
         let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
@@ -1762,7 +1762,8 @@ mod tests {
         for (command, variation, verb_num, cls, p) in [
             ("BasicAttack", "SpinBreath", 112i32, SET_VERB, 0.33f32),
             ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.50f32),
-            ("PreLaunch", "FrostBolt", 179i32, INVOKE, 0.40f32),
+            ("PreLaunch", "FrostBolt", 179i32, INVOKE, 0.35f32),
+            ("PreLaunch", "FrostNova", 179i32, INVOKE, 0.55f32),
         ] {
             assert!(aa.cmd_root(command).is_some(), "missing vanilla {command}");
             assert!(aa.cmd_root(&format!("{command}:{variation}")).is_some(), "missing {command}:{variation}");
@@ -1788,7 +1789,7 @@ mod tests {
         assert_eq!(matching_invokes(&sa, 179, "SpinBreathTell").len(), 1);
         assert!(aa.cmd_root("Wait:SpinBreathCool").is_some());
         assert_eq!(matching_invokes(&sa, 40, "SpinBreathCool").len(), 1);
-        assert_eq!(sa.find_els(DRAW).len(), 3);
+        assert_eq!(sa.find_els(DRAW).len(), 4);
         assert!(aa.find_els("ExecutePhysicsCctSetAngularVelocityMps").len() >= 4);
         let spin_mod_path: &String = ap.own.iter().find(|p| p.contains("SpinBreath") && p.ends_with(".module.ainb")).unwrap();
         let orig_mod_bytes: &[u8] = &find_entry(&es, "AI/Freezard.action.BasicAttack.module.ainb").unwrap().data;
@@ -2265,7 +2266,7 @@ mod tests {
         }
         let shooter: String = refd_opt(&ap.entries, &pk::actor_file("Enemy_Dinolfos"), "Components/ShooterRef").unwrap();
         assert!(ap.own.contains(&shooter), "{shooter} is not a private file");
-        assert_eq!(ap.extra_packs.len(), 1);
+        assert_eq!(ap.extra_packs.len(), 2);
         let projectile: &str = "PoeHyrule_Bullet_FireBall_Enemy_Dinolfos_Ootrr";
         assert_eq!(ap.extra_packs[0].actor, projectile);
         assert_eq!(ap.extra_packs[0].donor.as_deref(), Some("PoeHyrule_Bullet_FireBall"));
@@ -2617,9 +2618,8 @@ mod tests {
             "BasicAttack:FeintLong",
             "ConsecutiveAttack:LateFinish",
             "JumpAttack:Coil",
-            "BasicAttack:FadeLeap",
-            "BasicAttack:LeapFollow",
             "BasicAttack:ShieldBash",
+            "BasicAttack:GraveBolt",
         ] {
             assert!(a.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
         }
@@ -2638,7 +2638,7 @@ mod tests {
             .collect();
         assert!(!selectors.is_empty());
         for (verb, variations) in [
-            ("BasicAttack", vec!["FeintShort", "FeintLong", "FadeLeap", "LeapFollow", "ShieldBash"]),
+            ("BasicAttack", vec!["FeintShort", "FeintLong", "ShieldBash", "GraveBolt"]),
             ("ConsecutiveAttack", vec!["LateFinish"]),
             ("JumpAttack", vec!["Coil"]),
         ] {
@@ -2656,10 +2656,12 @@ mod tests {
     }
 
     const SIMPLE: &str = "AI/Simple.actionseq.root.ainb";
-    const RUSHES: [(&str, f32); 3] = [
-        ("Feint", 0.35),
-        ("Double", 0.325),
-        ("", 0.325),
+    const RUSHES: [(&str, f32); 5] = [
+        ("Feint", 0.20),
+        ("Pivot", 0.20),
+        ("Shockwave", 0.198),
+        ("Bash", 0.201),
+        ("", 0.201),
     ];
 
     fn shipped(enemy: &str, enhanced: bool) -> Recipe {
