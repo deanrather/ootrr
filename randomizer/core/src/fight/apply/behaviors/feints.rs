@@ -20,6 +20,7 @@ const VEC3_KIND: usize = 4;
 const ASC_PREFIX: &str = "Game/BSA/ActionSeqContainer/";
 const ASC_SUFFIX: &str = ".bgyml";
 const LAND_BATTLE: &str = "LandBattle";
+const FLYING_BATTLE: &str = "FlyingBattle";
 const DRAW: &str = "QueryGenericGetRandomBool";
 const COUNTER: &str = "ExecuteGenericCounter";
 const RATE: &str = "ExecuteSetASRate";
@@ -845,10 +846,13 @@ fn fight_invokes(a: &Ainb, verb_num: i32, base_var: &str) -> Vec<(usize, Option<
     found
 }
 
-fn seq_graph_paths(es: &[Entry]) -> Vec<String> {
+pub(super) fn seq_graph_paths(es: &[Entry]) -> Vec<String> {
     let mut paths: Vec<String> = Vec::new();
     for e in es {
-        if !e.name.starts_with(ASC_PREFIX) || !e.name.contains(LAND_BATTLE) || !e.name.ends_with(ASC_SUFFIX) {
+        if !e.name.starts_with(ASC_PREFIX)
+            || (!e.name.contains(LAND_BATTLE) && !e.name.contains(FLYING_BATTLE))
+            || !e.name.ends_with(ASC_SUFFIX)
+        {
             continue;
         }
         let Ok(y): Res<By> = By::parse(&e.data) else {
