@@ -35,7 +35,8 @@
       "id": "pack_turn_taking",
       "card": "attack_permission_limit",
       "values": {
-        "limit": 1
+        "limit": 1,
+        "back_layer_distance": 3.0
       }
     },
     {
@@ -45,7 +46,7 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 20,
+        "chance": 33,
         "at": 6,
         "hold": 32,
         "mode": "sway",
@@ -60,10 +61,10 @@
       "card": "back_walk",
       "values": {
         "pause": 30,
-        "frames": 75,
+        "frames": 55,
         "speed": 1.6,
         "rate": 0.85,
-        "settle": 24
+        "settle": 60
       }
     },
     {
@@ -73,47 +74,11 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "Double",
-        "chance": 25,
+        "chance": 50,
         "steps": ["BasicAttack:Left", "BasicAttack:Right", "BackWalk"],
         "gap": 4,
         "gap_as": "Wait",
         "recovery": 16,
-        "rush_from": 38,
-        "rush_rate": 1.6,
-        "cut": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "triple_swipe",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "Triple",
-        "chance": 33,
-        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BackWalk"],
-        "gap": 4,
-        "gap_as": "Wait",
-        "recovery": 16,
-        "rush_from": 38,
-        "rush_rate": 1.6,
-        "cut": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "quad_swipe",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "Quad",
-        "chance": 50,
-        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BasicAttack:Right", "BackWalk"],
-        "gap": 4,
-        "gap_as": "Wait",
-        "recovery": 12,
         "rush_from": 38,
         "rush_rate": 1.6,
         "cut": 48,

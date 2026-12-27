@@ -1683,7 +1683,7 @@ mod tests {
     fn feat_stalchild_movesets_change_nothing_when_enhanced_is_off() {
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
         let unanimated: [&str; 4] = ["WalkBackwards", "Run", "Turn", "Strafe"];
-        for (enemy, cards) in [("Enemy_Stalchild", 9usize), ("Enemy_Stalchild_Big", 8usize)] {
+        for (enemy, cards) in [("Enemy_Stalchild", 9usize), ("Enemy_Stalchild_Big", 6usize)] {
             assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy), "{enemy} not registered");
             let shipped: Recipe = read_behavior(enemy);
             assert_eq!(shipped.enhanced.len(), cards, "{enemy}");
@@ -1710,9 +1710,9 @@ mod tests {
         let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
         for (enemy, cards) in [
             ("Enemy_Stalchild", 9usize),
-            ("Enemy_Stalchild_Big", 8usize),
+            ("Enemy_Stalchild_Big", 6usize),
             ("Enemy_C_Stalchild", 8usize),
-            ("Enemy_C_StalchildBig", 7usize),
+            ("Enemy_C_StalchildBig", 5usize),
         ] {
             let shipped: Recipe = read_behavior(enemy);
             let r: Recipe = on.resolve(&shipped).unwrap();
@@ -1743,13 +1743,21 @@ mod tests {
             assert!(aa.cmd_root("BasicAttack:FeintLong").is_none(), "{enemy} FeintLong must be removed");
             assert!(aa.cmd_root("BasicAttack:Rush").is_none(), "{enemy} Rush must be removed");
             let is_big: bool = enemy.contains("Big");
+            if is_big {
+                assert!(aa.cmd_root("StepToward").is_none(), "{enemy} should not have StepToward");
+                assert!(aa.cmd_root("BasicAttack:Triple").is_none(), "{enemy} Triple must be removed");
+                assert!(aa.cmd_root("BasicAttack:Quad").is_none(), "{enemy} Quad must be removed");
+            } else {
+                assert!(aa.cmd_root("StepToward").is_some(), "{enemy} missing StepToward");
+            }
             let seq_path: &String = ap
                 .own
                 .iter()
                 .find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb") && (!is_big || !p.contains("_Enemy_Stalchild_LandBattle")))
                 .unwrap();
             let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
-            for variation in ["", "Feint", "Double", "Triple", "Quad"] {
+            let variations: &[&str] = if is_big { &["", "Feint", "Double"] } else { &["", "Feint", "Double", "Triple", "Quad"] };
+            for &variation in variations {
                 let cmd: String = if variation.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{variation}") };
                 assert!(aa.cmd_root(&cmd).is_some(), "{enemy} missing ActionRoot command {cmd}");
                 let invokes: Vec<usize> = sa
@@ -1763,7 +1771,7 @@ mod tests {
                     assert_eq!(sa.queries_listed(i), sa.queries_read(i), "{enemy} {cmd} invoke {i} query list");
                 }
             }
-            assert_eq!(sa.find_els(DRAW).len(), 8, "{enemy}");
+            assert_eq!(sa.find_els(DRAW).len(), if is_big { 4 } else { 8 }, "{enemy}");
             let asc_path: &String = ap
                 .own
                 .iter()
@@ -1776,6 +1784,7 @@ mod tests {
                 .find(|s| s.get("$type").and_then(crate::byml::Node::as_str) == Some("game__bsa__ActionSeq_RangeKeepMove"))
                 .unwrap();
             assert_eq!(range_keep.get("AttackPermissionLimit"), Some(&crate::byml::Node::I32(1)), "{enemy}");
+            assert_eq!(range_keep.get("BackLayerBaseDistance"), Some(&crate::byml::Node::F32(if is_big { 3.0 } else { 2.4 })), "{enemy}");
         }
     }
 

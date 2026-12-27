@@ -194,6 +194,7 @@ pub const HANDED_SWINGS_PARAMS: &[ParamDef] = &[
 
 pub const ATTACK_PERMISSION_LIMIT_PARAMS: &[ParamDef] = &[
     ParamDef { key: "limit", title: "Attack Permission Limit", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "1 to 10 concurrent melee attackers allowed by LandBattle RangeKeepMove." },
+    ParamDef { key: "back_layer_distance", title: "Circle Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 keeps vanilla BackLayerBaseDistance; 1.5 to 8.0 sets tighter pack circling distance around target." },
 ];
 const GERUDO_IDLE: &str = "ExecuteGenericDummyAction";
 const GERUDO_EVENTS: &str = "EventStartParameters";
@@ -2417,6 +2418,10 @@ pub(super) fn apply_attack_permission_limit(
     if !(1..=10).contains(&limit) {
         return Err(refuse("attack_permission_limit: limit must be 1 to 10".into()).into());
     }
+    let back_dist: f32 = param_f32(def, values, "back_layer_distance", at)?;
+    if back_dist != 0.0 && !(1.5..=8.0).contains(&back_dist) {
+        return Err(refuse("attack_permission_limit: back_layer_distance must be 0 or 1.5 to 8.0".into()).into());
+    }
     let asc_paths: Vec<String> = base_pack
         .iter()
         .filter(|e| {
@@ -2443,6 +2448,12 @@ pub(super) fn apply_attack_permission_limit(
             for seq in seqs.iter_mut() {
                 if seq.get("$type").and_then(Nd::as_str) == Some("game__bsa__ActionSeq_RangeKeepMove") {
                     seq.set("AttackPermissionLimit", Nd::I32(limit));
+                    if back_dist > 0.0 {
+                        seq.set("BackLayerBaseDistance", Nd::F32(back_dist));
+                        seq.set("BackLayerChaseNearDistance", Nd::F32(back_dist + 0.6));
+                        seq.set("BackLayerChaseReachDistance", Nd::F32((back_dist - 0.2).max(1.0)));
+                        seq.set("BackLayerWithdrawDistance", Nd::F32(0.4));
+                    }
                     updated += 1;
                 }
             }
