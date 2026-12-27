@@ -169,18 +169,12 @@ fn floor_metrics(p: &Placement) -> Option<(f32, f32)> {
 fn is_grotto_spot(p: &Placement, indoor: bool) -> bool {
     if let Some(reg) = p.region.as_deref() {
         let low: String = reg.to_ascii_lowercase();
-        if low.contains("grotto")
-            || low.contains("hidinghole")
-            || low.contains("hiddenhole")
-            || low.contains("tomb")
-            || low.contains("shield grave")
-            || low.contains("dampes grave")
-            || low.contains("heart piece grave")
-        {
+        if low.contains("grotto") || low.contains("hidinghole") || low.contains("hiddenhole") {
             return true;
         }
     }
     if !indoor
+        && p.source != ed::Source::Extra
         && let Some((_, headroom)) = floor_metrics(p)
         && headroom < 25.0
     {
@@ -245,11 +239,6 @@ fn gather_raw_placements(d: &Data, map: &str, open_sky: bool, min_want: usize) -
     let (base, want_age): (&str, Option<Age>) = split_map_age(map);
     let indoor: bool = !open_sky;
     let mut out: Vec<Placement> = Vec::new();
-    for p in &d.placements {
-        if valid_floor_candidate(p, base, indoor) && age_matches(p.age, want_age) {
-            out.push(p.clone());
-        }
-    }
     let extras: Vec<Placement> = ed::extra_fill(0)?;
     for p in &extras {
         if valid_floor_candidate(p, base, indoor) && age_matches(p.age, want_age) {
@@ -257,12 +246,21 @@ fn gather_raw_placements(d: &Data, map: &str, open_sky: bool, min_want: usize) -
         }
     }
     if want_age.is_some() && out.len() < min_want {
-        for p in &d.placements {
+        for p in &extras {
             if valid_floor_candidate(p, base, indoor) && !age_matches(p.age, want_age) {
                 out.push(p.clone());
             }
         }
-        for p in &extras {
+    }
+    if out.len() < min_want {
+        for p in &d.placements {
+            if valid_floor_candidate(p, base, indoor) && age_matches(p.age, want_age) {
+                out.push(p.clone());
+            }
+        }
+    }
+    if want_age.is_some() && out.len() < min_want {
+        for p in &d.placements {
             if valid_floor_candidate(p, base, indoor) && !age_matches(p.age, want_age) {
                 out.push(p.clone());
             }
