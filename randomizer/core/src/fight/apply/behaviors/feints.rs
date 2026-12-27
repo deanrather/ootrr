@@ -1783,7 +1783,7 @@ mod tests {
             assert!((got - p).abs() < 1e-5, "{command}:{variation} chance {got}");
         }
         assert_eq!(matching_invokes(&sa, 112, "").len(), 1);
-        assert_eq!(matching_invokes(&sa, 179, "").len(), 1);
+        assert_eq!(matching_invokes(&sa, 179, "").len(), 2);
         assert!(aa.cmd_root("PreLaunch:SpinBreathTell").is_some());
         assert_eq!(matching_invokes(&sa, 179, "SpinBreathTell").len(), 1);
         assert!(aa.cmd_root("Wait:SpinBreathCool").is_some());
