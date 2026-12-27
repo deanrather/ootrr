@@ -3,6 +3,7 @@ mod advanced;
 mod anubis;
 mod arrow_dodge;
 mod back_walk;
+mod beamos;
 pub(crate) mod chains;
 mod combat;
 mod feints;
@@ -352,6 +353,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     feints::CARD,
     spin::CARD,
     anubis::CARD,
+    beamos::CARD,
     skulltula::CARD,
     skulltula::WEB_SLAM_CARD,
     back_walk::CARD,
@@ -1041,6 +1043,7 @@ pub(super) fn apply(
         "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
+        "beamos_arsenal" => beamos::apply(base_pack, rf, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
         "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
         "back_walk" => back_walk::apply(base_pack, rf, n, st, at, values),
@@ -3628,7 +3631,8 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 84);
+        assert_eq!(all.len(), 85);
+        assert_eq!(find("beamos_arsenal").unwrap().params.len(), 24);
         assert_eq!(find("action_cap").unwrap().params.len(), 4);
         assert_eq!(find("flying_aggression").unwrap().params.len(), 3);
         assert_eq!(category_of("flying_aggression"), "Combat & Attacks");
