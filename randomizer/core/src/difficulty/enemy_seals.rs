@@ -468,9 +468,14 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
             continue;
         }
         let path: String = gates::file(g, "Static");
-        let m: [f32; 3] = gates::mid(g);
-        let (pos, yaw): ([f32; 3], f32) = door_prompt_pos(m, g.spot, 0.8);
-        by_banc.entry(path).or_default().push(Prompt { seed_id: format!("gate_{:02}", g.id), pos, yaw, souls });
+        for (wi, (a, b)) in gates::walls(g).into_iter().enumerate() {
+            let m: [f32; 3] = [(a[0] + b[0]) / 2.0, a[1].min(b[1]), (a[2] + b[2]) / 2.0];
+            let (n, _): ([f32; 2], f32) = gates::wall_side(a, b, g.spot);
+            let pos: [f32; 3] = [m[0] + n[0] * 0.8, m[1], m[2] + n[1] * 0.8];
+            let yaw: f32 = n[0].atan2(n[1]);
+            let seed_id: String = if wi == 0 { format!("gate_{:02}", g.id) } else { format!("gate_{:02}_w{wi}", g.id) };
+            by_banc.entry(path.clone()).or_default().push(Prompt { seed_id, pos, yaw, souls: souls.clone() });
+        }
     }
     let exits: Vec<ExitDoor> = exit_doors()?;
     let mut door_prompts: Tree<String, Vec<(&ExitDoor, Vec<String>)>> = Tree::new();
@@ -882,5 +887,43 @@ mod tests {
         let ai: Ainb = Ainb::parse(&sarc::get(&es, gates::SOUL_AI).unwrap().data).unwrap();
         assert!(audit(&ai).is_empty(), "{:?}", audit(&ai));
         assert!(rst.get("Pack/Actor/Obj_EnemyCounter_Soul_09.pack.zs").is_some());
+    }
+
+    #[test]
+    fn bug_multi_wall_custom_gate_places_soul_seal_prompt_on_every_wall() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: &ed::Data = ed::data().unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let g9: Gate = gates::all().iter().find(|g| g.id == 9).unwrap().clone();
+        let walls: Vec<([f32; 3], [f32; 3])> = gates::walls(&g9);
+        assert!(walls.len() >= 2, "gate 9 must be multi-wall");
+        let rows: Vec<Row> = enemy_bound::bound_mode(d, crate::enemy_souls::Mode::Enemies, &[], &[]);
+        let (outs, _): (Vec<Out>, usize) = stage_mode(&mut rf, &none, d, &rows, &[g9.clone()], crate::enemy_souls::Mode::Enemies).unwrap();
+        let lw_path: String = gates::file(&g9, "Static");
+        let lw_out: &Out = outs.iter().find(|o| o.path == lw_path).unwrap();
+        let lw: Byml = Byml::parse(&rf.zs.decompress(&lw_out.z).unwrap()).unwrap();
+        let seals: Vec<[f32; 3]> = lw
+            .root
+            .get("Actors")
+            .and_then(Node::as_arr)
+            .unwrap()
+            .iter()
+            .filter(|a| a.get("Gyaml").and_then(Node::as_str) == Some(CHECK_ACTOR))
+            .filter_map(|a| vec3(a, "Translate"))
+            .collect();
+        assert_eq!(seals.len(), walls.len(), "expected one seal per wall on gate 9");
+        for (a, b) in walls {
+            let m: [f32; 3] = [(a[0] + b[0]) / 2.0, a[1].min(b[1]), (a[2] + b[2]) / 2.0];
+            let (n, _): ([f32; 2], f32) = gates::wall_side(a, b, g9.spot);
+            let want: [f32; 3] = [m[0] + n[0] * 0.8, m[1], m[2] + n[1] * 0.8];
+            assert!(
+                seals.iter().any(|p| (p[0] - want[0]).abs() < 1e-3 && (p[1] - want[1]).abs() < 1e-3 && (p[2] - want[2]).abs() < 1e-3),
+                "missing seal near {want:?}; got {seals:?}"
+            );
+        }
     }
 }
