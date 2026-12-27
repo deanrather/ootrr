@@ -4,7 +4,7 @@ use crate::ainb::build::Spec;
 use crate::ainb::{audit, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{self, actor_file, current, pack_of, read_z, Tables};
-use crate::difficulty::backup::{feed, flag, switch, MAT33, WAKE};
+use crate::difficulty::backup::{feed, flag, switch, MAT33, MAT34, PLACE, SPLIT, WAKE};
 use crate::difficulty::hook::{both, PARALLEL};
 use crate::difficulty::spawn::{LESS_S32, PICK_S32};
 use crate::error::{Error as E, Res};
@@ -46,6 +46,7 @@ pub const NAVI_HEAP_EXTRA: i32 = 0x20000;
 pub const BONE: &str = "Skl_Root";
 
 const ATTN_NODE: usize = 59;
+const LOCKON_BOOL: usize = 44;
 const UPDATE_PAR: usize = 6;
 const LIFE_BY_ACTOR: &str = "QueryLifeGetLifeByActor";
 const SUB_S32: &str = "QueryMathSubS32";
@@ -70,16 +71,6 @@ fn s32_bytes(v: i32) -> Vec<u8> {
 
 fn str_bytes(a: &mut Ainb, s: &str) -> Vec<u8> {
     a.pool.add(s).to_le_bytes().to_vec()
-}
-
-fn mark_out_read(a: &mut Ainb, node: usize, kind: usize, index: usize) -> Res<()> {
-    let base: usize = a.params.get(node).ok_or(E::Format("enemy health bars: missing attention node"))?.ioe[kind][2] as usize;
-    let sz: usize = if kind == 5 { 8 } else { 4 };
-    let off: usize = (base + index) * sz;
-    let slice: &mut [u8] = a.outs[kind].get_mut(off..off + 4).ok_or(E::Format("enemy health bars: output slot out of bounds"))?;
-    let cur: u32 = u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]);
-    slice.copy_from_slice(&(cur | 0x8000_0000).to_le_bytes());
-    Ok(())
 }
 
 fn par(a: &mut Ainb, seed: &str, kids: &[usize]) -> Res<usize> {
@@ -172,19 +163,19 @@ fn reduce_step(a: &mut Ainb, tag: &str, val: usize, val_out: i16, step: i32) -> 
     a.add_node(&Spec::query(PICK_S32, &format!("{tag} pick {step}")).linked(0, "FalseValue", sub, 0).linked(0, "TrueValue", val, val_out).linked(1, "Bool", less, 0).out(0, "S32"))
 }
 
-fn slot_gate(a: &mut Ainb, tag: &str, key: Vec<u8>, idx: i32, scale: f32, src: usize, src_out: i16, sleep_at_or_below: i32) -> Res<usize> {
+fn slot_gate(a: &mut Ainb, tag: &str, key: Vec<u8>, idx: i32, scale: f32, pos_node: usize, src: usize, src_out: i16, sleep_at_or_below: i32) -> Res<usize> {
     let wake: usize = a.add_node(
         &Spec::node(WAKE, &format!("{tag} wake"))
-            .prop(1, "ExecuteEveryFrame", flag(false))
+            .prop(1, "ExecuteEveryFrame", flag(true))
             .prop(1, "IsForeachActor", flag(false))
             .constant(0, "Index", s32_bytes(idx))
             .constant(3, "Key", key.clone())
-            .linked(4, "Pos", ATTN_NODE, 1)
+            .linked(4, "Pos", pos_node, 0)
             .constant(4, "Scale", vec3_bytes(scale, scale, scale))
             .idle_ptr("OverwriteParam", OVER)
             .idle_ptr("Rot", MAT33),
     )?;
-    feed(a, ATTN_NODE, wake, "Position")?;
+    feed(a, pos_node, wake, "Translation")?;
     let sleep: usize = a.add_node(
         &Spec::node(SLEEP, &format!("{tag} sleep"))
             .prop(1, "ExecuteEveryFrame", flag(false))
@@ -207,11 +198,12 @@ fn slot_gate(a: &mut Ainb, tag: &str, key: Vec<u8>, idx: i32, scale: f32, src: u
 
 pub fn patch_navi_utility(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
-    if a.el_name(ATTN_NODE) != "QueryGetNaviAttentionInfo" || a.el_type(UPDATE_PAR) != PARALLEL {
+    if a.el_name(ATTN_NODE) != "QueryGetNaviAttentionInfo" || a.el_name(LOCKON_BOOL) != "QueryGenericMultiBool" || a.el_type(UPDATE_PAR) != PARALLEL {
         return Err(E::Format("enemy health bars: Navi.utility.root.ainb layout changed"));
     }
-    mark_out_read(&mut a, ATTN_NODE, 1, 0)?;
-    mark_out_read(&mut a, ATTN_NODE, 4, 1)?;
+    let place: usize = a.add_node(&Spec::query(PLACE, "ootrr hp place").out_ptr("Mat34F", MAT34))?;
+    let split: usize = a.add_node(&Spec::query(SPLIT, "ootrr hp split").linked_ptr("Matrix34f", MAT34, place).out(4, "Translation").spare_ptr("Rotation", MAT33))?;
+    feed(&mut a, place, split, "Mat34F")?;
     let life: usize = a.add_node(&Spec::query(LIFE_BY_ACTOR, "ootrr hp life").linked_ptr("Actor", ACTOR_LINK, ATTN_NODE).out(0, "Max").out(0, "Now"))?;
     feed(&mut a, ATTN_NODE, life, "ActorLink")?;
     let r1: usize = reduce_step(&mut a, "ootrr hp rem", life, 1, 160)?;
@@ -223,11 +215,11 @@ pub fn patch_navi_utility(raw: &[u8]) -> Res<Vec<u8>> {
     let mut slot_nodes: Vec<usize> = Vec::with_capacity((SMALL_SLOTS + TINY_SLOTS) as usize);
     for i in 0..SMALL_SLOTS {
         let thresh: i32 = (i + 1) * SMALL_HP - 1;
-        slot_nodes.push(slot_gate(&mut a, &format!("ootrr hp small {i}"), small_key.clone(), i, SMALL_SCALE, life, 1, thresh)?);
+        slot_nodes.push(slot_gate(&mut a, &format!("ootrr hp small {i}"), small_key.clone(), i, SMALL_SCALE, split, life, 1, thresh)?);
     }
     for i in 0..TINY_SLOTS {
         let thresh: i32 = i * TINY_HP;
-        slot_nodes.push(slot_gate(&mut a, &format!("ootrr hp tiny {i}"), tiny_key.clone(), i, TINY_SCALE, rem, 0, thresh)?);
+        slot_nodes.push(slot_gate(&mut a, &format!("ootrr hp tiny {i}"), tiny_key.clone(), i, TINY_SCALE, split, rem, 0, thresh)?);
     }
     let active: usize = par(&mut a, "ootrr hp active", &slot_nodes)?;
     let sleep_small: usize = a.add_node(
@@ -245,7 +237,7 @@ pub fn patch_navi_utility(raw: &[u8]) -> Res<Vec<u8>> {
             .constant(3, "Key", tiny_key),
     )?;
     let sleep_all: usize = a.add_node(&both("ootrr hp sleep all", sleep_small, sleep_tiny))?;
-    let top: usize = a.add_node(&switch("ootrr hp lockon", ATTN_NODE, active, sleep_all))?;
+    let top: usize = a.add_node(&switch("ootrr hp lockon", LOCKON_BOOL, active, sleep_all))?;
     let empty: u32 = a.pool.add("");
     let pos: usize = a.params[UPDATE_PAR].pl[2][0] as usize;
     a.params[UPDATE_PAR].add_plug(2, pos, Plug { a: top as u32, b: empty, extra: Vec::new() })?;
