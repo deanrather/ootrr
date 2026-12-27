@@ -25,7 +25,7 @@
   "door_of_time_escape": {"moat": {"randomness": 1}},
   "door_of_time_song": {"false": {"randomness": -1}},
   "early_beds": {"true": {"difficulty": -1}},
-  "enemies_respawn_sooner": {"true": {"difficulty": 5}},
+  "enemy_respawn": {"always": {"difficulty": 5}, "never": {"difficulty": -5}},
   "enemy_backup": {"true": {"randomness": 1, "difficulty": 3}},
   "enemy_damage": [{"at": 50, "difficulty": -6}, {"at": 100}, {"at": 500, "difficulty": 9}],
   "enemy_enhancements": {"true": {"randomness": 5, "difficulty": 8}},

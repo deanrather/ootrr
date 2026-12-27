@@ -30,7 +30,7 @@
     "boss_minibosses": true,
     "boss_minions": true,
     "no_dupe_items": true,
-    "enemies_respawn_sooner": true,
+    "enemy_respawn": "always",
     "no_z_targeting": true,
     "fairy_helps_enemies": true,
     "enemy_backup": true,

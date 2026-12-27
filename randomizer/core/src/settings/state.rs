@@ -91,10 +91,12 @@ impl Schema {
         let mut warn: Vec<String> = Vec::new();
         let mut trade: Option<bool> = None;
         let mut mix: Option<crate::enemy_rando::swap_mix::Mix> = None;
+        let mut old_respawn: Option<bool> = None;
         for (k, x) in m {
             match self.get(k) {
                 None if k == crate::open_world::trade_shuffle::OLD.1 => trade = Some(x == &Json::Bool(true)),
                 None if k == crate::enemy_rando::swap_mix::OLD.1 => mix = Some(x.as_str().map(crate::enemy_rando::swap_mix::Mix::from_setting).unwrap_or_default()),
+                None if k == crate::difficulty::respawn::OLD_SETTING => old_respawn = Some(x == &Json::Bool(true)),
                 None if super::list::retired_id(k) => warn.push(format!("setting {k} was removed, its value is ignored")),
                 None => warn.push(format!("unknown setting {k} ignored")),
                 Some(s) => {
@@ -116,6 +118,11 @@ impl Schema {
             }
         }
         super::inherit_legacy_combat(&mut v, |id| m.iter().any(|(key, _)| key == id));
+        if let Some(b) = old_respawn
+            && !m.iter().any(|(k, _)| k == crate::difficulty::respawn::SETTING)
+        {
+            v.insert(crate::difficulty::respawn::SETTING.to_string(), Value::s(crate::difficulty::respawn::Mode::old_value(b)));
+        }
         crate::door_gate::legacy(&mut v, m.iter().any(|(k, _)| k == crate::door_gate::SETTING));
         crate::open_world::trade_shuffle::merge_old(&mut v, trade, &mut warn);
         crate::enemy_rando::swap_mix::merge_old(&mut v, mix, &mut warn);

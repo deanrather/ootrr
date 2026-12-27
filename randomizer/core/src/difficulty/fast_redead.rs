@@ -167,7 +167,7 @@ mod tests {
         let gy: Byml = Byml::parse(&g_out.z).unwrap();
         assert_eq!(gy.root.get(CELLS).unwrap().get(CELL).unwrap().get(DELAY_KEY), Some(&Node::F32(DELAY_FRAMES)));
 
-        let with_mix: Opts = Opts { mix: swap_mix::Mix::Shuffle, respawn: true, ..Opts::default() };
+        let with_mix: Opts = Opts { mix: swap_mix::Mix::Shuffle, respawn: respawn::Mode::Always, ..Opts::default() };
         let m_outs: Vec<Out> = difficulty::stage(&mut rf, &with_mix, &empty, "seed").unwrap();
         let m_out: &Out = m_outs.iter().find(|o| o.path == FILE).expect("mix+respawn build must stage fast redead");
         let my: Byml = Byml::parse(&m_out.z).unwrap();

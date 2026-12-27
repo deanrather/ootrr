@@ -1,6 +1,17 @@
-use crate::byml::{Byml, Node};
-use crate::error::{Error, Res};
+use std::collections::HashSet as HS;
 
+use crate::byml::{Byml, Node};
+use crate::enemy_rando::data as ed;
+use crate::error::{Error, Res};
+use crate::placement::hash_of;
+use crate::pots::{self, KEPT as RESET_KEPT, TABLE};
+
+pub const SETTING: &str = "enemy_respawn";
+pub const OLD_SETTING: &str = "enemies_respawn_sooner";
+pub const NUM: u16 = 123;
+pub const ALWAYS: &str = "always";
+pub const SOMETIMES: &str = "sometimes";
+pub const NEVER: &str = "never";
 pub const DIR: &str = "System/CombinationDataTableData/";
 pub const EXT: &str = "_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
 pub const CELLS: &str = "CellList";
@@ -8,6 +19,30 @@ pub const CELL: &str = "LifeDepleted___Data";
 pub const CELL_TYPE: &str = "game__death__DeathReasonProceduresCell";
 pub const KEPT: &str = "IsSetRespawnFlagToFalse";
 pub const SAVED: &str = "IsSetGmdRespawnFlagToFalse";
+
+pub const SPARED: [&str; 14] = [
+    "MiddleBoss",
+    "DungeonBoss",
+    "Skulltula_Gold",
+    "DeadHand",
+    "IronKnuckle",
+    "Poe",
+    "Scrub",
+    "SkullKid",
+    "Anubis",
+    "PhantomGanon",
+    "GhostPicture",
+    "KotakeKoume",
+    "Gohma",
+    "Tentacle",
+];
+
+pub const ALWAYS_TABLES: [&str; 4] = [
+    "Amos_AlwaysRespawn",
+    "Enemy_Shabom_AlwaysRespawn",
+    "Enemy_Stalfos_AlwaysRespawn",
+    "Redead_AlwaysRespawn",
+];
 
 pub const TABLES: [&str; 31] = [
     "Amos",
@@ -43,6 +78,41 @@ pub const TABLES: [&str; 31] = [
     "Stalchild",
 ];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    Always,
+    #[default]
+    Sometimes,
+    Never,
+}
+
+impl Mode {
+    pub fn on(self) -> bool {
+        self != Mode::Sometimes
+    }
+
+    pub fn from_setting(s: &str) -> Option<Mode> {
+        match s {
+            ALWAYS => Some(Mode::Always),
+            SOMETIMES => Some(Mode::Sometimes),
+            NEVER => Some(Mode::Never),
+            _ => None,
+        }
+    }
+
+    pub fn old_value(b: bool) -> &'static str {
+        if b { ALWAYS } else { SOMETIMES }
+    }
+
+    pub fn note(self) -> Option<&'static str> {
+        match self {
+            Mode::Always => Some("Most ordinary enemies come back when you leave their room or area and return. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs stay beaten. Experimental, untested in the game."),
+            Mode::Sometimes => None,
+            Mode::Never => Some("Defeated ordinary enemies stay dead for the rest of the playthrough, including extra enemies. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs keep their usual behavior. Experimental, untested in the game."),
+        }
+    }
+}
+
 pub fn file(table: &str) -> String {
     format!("{DIR}{table}{EXT}")
 }
@@ -51,16 +121,98 @@ pub fn files() -> Vec<String> {
     TABLES.iter().map(|t| file(t)).collect()
 }
 
-pub fn always(raw: &[u8]) -> Res<Vec<u8>> {
+pub fn always_files() -> Vec<String> {
+    ALWAYS_TABLES.iter().map(|t| file(t)).collect()
+}
+
+pub fn is_ordinary(actor: &str) -> bool {
+    actor.starts_with("Enemy_") && !SPARED.iter().any(|s| actor.contains(s)) && !actor.contains("Haribote") && !actor.contains("Manager")
+}
+
+fn set_flags(raw: &[u8], flag: bool) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let cells: &mut Node = y.root.get_mut(CELLS).ok_or(Error::Format("respawn: the death table has no cell list"))?;
     if cells.get(CELL).is_none() && !cells.set(CELL, Node::Map(vec![("$type".to_string(), Node::Str(CELL_TYPE.to_string()))])) {
         return Err(Error::Format("respawn: the cell list of the death table is not a map"));
     }
     let c: &mut Node = cells.get_mut(CELL).ok_or(Error::Format("respawn: the death table has no cell for a beaten enemy"))?;
-    if !c.set(KEPT, Node::Bool(false)) || !c.set(SAVED, Node::Bool(false)) {
+    if !c.set(KEPT, Node::Bool(flag)) || !c.set(SAVED, Node::Bool(flag)) {
         return Err(Error::Format("respawn: the cell for a beaten enemy is not a map"));
     }
+    y.write()
+}
+
+pub fn always(raw: &[u8]) -> Res<Vec<u8>> {
+    set_flags(raw, false)
+}
+
+pub fn never_table(raw: &[u8]) -> Res<Vec<u8>> {
+    set_flags(raw, true)
+}
+
+pub fn vanilla_hashes() -> Res<Vec<u64>> {
+    let d: &ed::Data = ed::data()?;
+    let mut out: Vec<u64> = d
+        .placements
+        .iter()
+        .filter(|p| p.source == ed::Source::Vanilla && is_ordinary(&p.kind))
+        .filter_map(|p| p.hash)
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    Ok(out)
+}
+
+fn mark_kept(r: &mut Node) {
+    let v: Node = match r.get("ResetTypeValue") {
+        Some(Node::U32(_)) => Node::U32(RESET_KEPT as u32),
+        _ => Node::I32(RESET_KEPT),
+    };
+    r.set("ResetTypeValue", v);
+    r.remove("ExtraByte");
+}
+
+pub fn keep_dead(y: &mut Byml, hashes: &[u64]) -> Res<usize> {
+    if hashes.is_empty() {
+        return Ok(0);
+    }
+    let rows: &mut Vec<Node> = y
+        .root
+        .get_mut("Data")
+        .and_then(|d| d.get_mut(TABLE))
+        .and_then(|t| t.as_arr_mut())
+        .ok_or(Error::Format("respawn: the flag list has no 64-bit key table"))?;
+    let mut want: HS<u64> = hashes.iter().copied().collect();
+    let total: usize = want.len();
+    for r in rows.iter_mut() {
+        if let Some(h) = hash_of(r)
+            && want.remove(&h)
+        {
+            mark_kept(r);
+        }
+    }
+    if !want.is_empty() {
+        let tmpl: Node = rows
+            .iter()
+            .find(|r| pots::permanent(pots::saved(r)))
+            .cloned()
+            .ok_or(Error::Format("respawn: the flag list has no permanent row to copy"))?;
+        let mut add: Vec<u64> = want.into_iter().collect();
+        add.sort_unstable();
+        for h in add {
+            let mut r: Node = tmpl.clone();
+            r.set("Hash", Node::U64(h));
+            mark_kept(&mut r);
+            rows.push(r);
+        }
+        rows.sort_by_key(|r| hash_of(r).unwrap_or(0));
+    }
+    Ok(total)
+}
+
+pub fn keep_dead_list(raw: &[u8], hashes: &[u64]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    keep_dead(&mut y, hashes)?;
     y.write()
 }
 
@@ -127,8 +279,6 @@ mod tests {
         assert_eq!(file("Guay"), "System/CombinationDataTableData/Guay_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml");
         assert_eq!(files().len(), TABLES.len());
     }
-
-    const SPARED: [&str; 14] = ["MiddleBoss", "DungeonBoss", "Skulltula_Gold", "DeadHand", "IronKnuckle", "Poe", "Scrub", "SkullKid", "Anubis", "PhantomGanon", "GhostPicture", "KotakeKoume", "Gohma", "Tentacle"];
 
     fn ordinary(actor: &str) -> bool {
         actor.starts_with("Enemy_") && !SPARED.iter().any(|s| actor.contains(s))
@@ -230,5 +380,100 @@ mod tests {
             assert!(users.contains(a), "{a} is covered");
         }
         assert!(!users.iter().any(|a| a.contains("Skulltula_Gold")));
+    }
+
+    #[test]
+    fn never_table_sets_both_respawn_flags_true_and_is_idempotent() {
+        let raw: Vec<u8> = table(vec![
+            (CELL, cell(vec![("$type", Node::Str(CELL_TYPE.to_string())), (KEPT, Node::Bool(false)), (SAVED, Node::Bool(false))])),
+        ]);
+        let out: Vec<u8> = never_table(&raw).unwrap();
+        assert_eq!(flags(&out, CELL), (Some(Node::Bool(true)), Some(Node::Bool(true))));
+        assert_eq!(never_table(&out).unwrap(), out);
+    }
+
+    #[test]
+    fn keep_dead_makes_existing_rows_permanent_and_adds_missing_rows_sorted() {
+        let row = |h: u64, reset: i32, extra: Option<i32>| -> Node {
+            let mut m: Vec<(String, Node)> = vec![
+                ("Hash".to_string(), Node::U64(h)),
+                ("ResetTypeValue".to_string(), Node::I32(reset)),
+                ("SaveFileIndex".to_string(), Node::I32(0)),
+            ];
+            if let Some(e) = extra {
+                m.push(("ExtraByte".to_string(), Node::I32(e)));
+            }
+            Node::Map(m)
+        };
+        let mut y: Byml = Byml {
+            root: Node::Map(vec![(
+                "Data".to_string(),
+                Node::Map(vec![(
+                    TABLE.to_string(),
+                    Node::Arr(vec![row(10, RESET_KEPT, None), row(20, 280, Some(3)), row(40, 280, None)]),
+                )]),
+            )]),
+            version: 2,
+            big: false,
+        };
+        let n: usize = keep_dead(&mut y, &[20, 30, 5, 20]).unwrap();
+        assert_eq!(n, 3);
+        let rows: &[Node] = y.root.get("Data").unwrap().get(TABLE).unwrap().as_arr().unwrap();
+        let hs: Vec<u64> = rows.iter().map(|r| hash_of(r).unwrap()).collect();
+        assert_eq!(hs, vec![5, 10, 20, 30, 40]);
+        for h in [5u64, 10, 20, 30] {
+            let r: &Node = rows.iter().find(|r| hash_of(r) == Some(h)).unwrap();
+            assert!(pots::permanent(pots::saved(r)), "{h} should be permanent");
+        }
+        let untouched: &Node = rows.iter().find(|r| hash_of(r) == Some(40)).unwrap();
+        assert_eq!(pots::saved(untouched), (280, 0));
+        let once: Vec<u8> = y.write().unwrap();
+        assert_eq!(keep_dead_list(&once, &[20, 30, 5]).unwrap(), once);
+    }
+
+    #[test]
+    fn old_json_and_wire_codes_preserve_respawn_settings() {
+        let j_on: crate::json::Json = crate::json::parse(r#"{"enemies_respawn_sooner": true}"#).unwrap();
+        let loaded_on: crate::settings::Loaded = crate::settings::Settings::from_json(&j_on).unwrap();
+        assert!(loaded_on.warnings.is_empty(), "{:?}", loaded_on.warnings);
+        assert_eq!(loaded_on.settings.text(SETTING).unwrap(), ALWAYS);
+        let j_off: crate::json::Json = crate::json::parse(r#"{"enemies_respawn_sooner": false}"#).unwrap();
+        let loaded_off: crate::settings::Loaded = crate::settings::Settings::from_json(&j_off).unwrap();
+        assert!(loaded_off.warnings.is_empty(), "{:?}", loaded_off.warnings);
+        assert_eq!(loaded_off.settings.text(SETTING).unwrap(), SOMETIMES);
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        assert_eq!(s.text(SETTING).unwrap(), SOMETIMES);
+        s.set(SETTING, crate::settings::Value::s(NEVER)).unwrap();
+        let back: crate::settings::Settings = crate::settings::Settings::decode(&s.encode().unwrap()).unwrap().settings;
+        assert_eq!(back.text(SETTING).unwrap(), NEVER);
+    }
+
+    #[test]
+    fn never_mode_patches_always_tables_and_handles_10x_extra_hashes_in_real_flag_list() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        for f in always_files() {
+            let raw: Vec<u8> = rf.read(&f).unwrap();
+            let out: Vec<u8> = never_table(&raw).unwrap();
+            assert_eq!(flags(&out, CELL), (Some(Node::Bool(true)), Some(Node::Bool(true))), "{f}");
+        }
+        let mut hs: Vec<u64> = vanilla_hashes().unwrap();
+        assert!(hs.len() > 800, "vanilla ordinary hashes: {}", hs.len());
+        let base_extra: u64 = 0x9000_0000_0000_0000;
+        for i in 0..4100u64 {
+            hs.push(base_extra + i);
+        }
+        let raw: Vec<u8> = rf.read_zs(crate::chest_slot::LIST).unwrap();
+        let out: Vec<u8> = keep_dead_list(&raw, &hs).unwrap();
+        let y: Byml = Byml::parse(&out).unwrap();
+        let rows: &[Node] = y.root.get("Data").unwrap().get(TABLE).unwrap().as_arr().unwrap();
+        assert!(rows.windows(2).all(|w| hash_of(&w[0]).unwrap() < hash_of(&w[1]).unwrap()));
+        let check: std::collections::HashMap<u64, (i64, i64)> = rows.iter().filter_map(|r| Some((hash_of(r)?, pots::saved(r)))).collect();
+        for h in [hs[0], hs[hs.len() / 2], base_extra, base_extra + 4099] {
+            assert_eq!(check.get(&h), Some(&(RESET_KEPT as i64, 0)), "hash {h:#x} not permanent");
+        }
     }
 }

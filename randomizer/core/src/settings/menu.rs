@@ -973,7 +973,7 @@ pub const MENU: &[Page] = &[
         label: "Difficulty",
         heading: GAMEPLAY,
         sections: &[
-            sec("Enemy strength", &["enemy_health", "enemy_damage", "enemy_speed", "enemy_regen", "enemies_respawn_sooner"]),
+            sec("Enemy strength", &["enemy_health", "enemy_damage", "enemy_speed", "enemy_regen", "enemy_respawn"]),
             sec("Miniboss strength", &[crate::difficulty::MINIBOSS_HEALTH, crate::difficulty::MINIBOSS_DAMAGE, crate::difficulty::MINIBOSS_SPEED]),
             sec("Boss strength", &[crate::difficulty::BOSS_HEALTH, crate::difficulty::BOSS_DAMAGE, crate::difficulty::BOSS_SPEED]),
             sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", crate::difficulty::MINIBOSSES_ANYWHERE, crate::difficulty::RANDOM_SIZES, "enemy_gates", crate::difficulty::INVISIBLE, crate::difficulty::enhance_enemies::SETTING]),
