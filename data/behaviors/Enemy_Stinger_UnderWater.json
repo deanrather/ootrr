@@ -16,31 +16,31 @@
     },
     {
       "op": "behavior",
-      "id": "double_dive",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack:UnderWater",
-        "variation": "DoubleDive",
-        "chance": 40,
-        "steps": ["BasicAttack:UnderWater", "Flee", "BasicAttack:UnderWater"],
-        "gap": 0,
-        "recovery": 42,
-        "recover_as": "Walk",
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
       "id": "dive_feint",
       "card": "feint",
       "values": {
         "command": "BasicAttack:UnderWater",
         "variation": "DiveFeint",
-        "chance": 33,
+        "chance": 40,
         "at": 6,
         "hold": 30,
         "mode": "slow",
         "slow_rate": 0.2,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_dive",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack:UnderWater",
+        "variation": "DoubleDive",
+        "chance": 33,
+        "steps": ["BasicAttack:UnderWater", "Flee", "BasicAttack:UnderWater"],
+        "gap": 0,
+        "recovery": 42,
+        "recover_as": "Walk",
         "in_action_root": true
       }
     },
