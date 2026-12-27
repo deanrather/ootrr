@@ -1,0 +1,50 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Spike",
+  "base": "Enemy_Spike",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "friendly_fire",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ice_immunity",
+      "card": "element_immunity",
+      "values": {
+        "element": "ice"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "arsenal",
+      "card": "spike_arsenal",
+      "values": {
+        "donor_actor": "Enemy_SkullKid",
+        "donor_projectile": "SkullKid_Bullet",
+        "slot": "SpineDart",
+        "bone": "Spine_1",
+        "cooldown_frames": 90.0,
+        "feint_weight": 22,
+        "feint_hold_frames": 35,
+        "surge_speed": 6.0,
+        "hop_weight": 22,
+        "hop_up_speed": 6.5,
+        "hop_fwd_speed": 7.5,
+        "volley_weight": 22,
+        "volley_gap_frames": 18,
+        "dart_speed": 14.0,
+        "dart_damage": 4,
+        "zigzag_weight": 22,
+        "zigzag_brake_frames": 24,
+        "zigzag_speed": 6.5
+      }
+    }
+  ]
+}
