@@ -284,7 +284,9 @@ fn difficulty() -> Vec<Setting> {
             .opt(d::respawn::SOMETIMES, "Sometimes", "Usual behavior: enemies stay beaten until the area reloads.")
             .wire_code(0)
             .opt(d::respawn::NEVER, "Never", "Beaten enemies stay dead for the rest of the playthrough, including extra enemies.")
-            .wire_code(2),
+            .wire_code(2)
+            .opt(d::respawn::ON_DEFEAT, "When Defeated by Kind", "Beaten enemies stay dead until an enemy of that family defeats you and you choose Try Again. Untested in game.")
+            .wire_code(3),
         Setting::toggle(d::MINIBOSSES_NUM, d::MINIBOSSES, "difficulty", "Minibosses in Boss Fights", false)
             .tip("A Stalfos or Dinolfos joins some boss fights. Only tested with Gohma and Phantom Ganon."),
         Setting::toggle(d::MINIONS_NUM, d::MINIONS, "difficulty", "Minions in Boss Fights", false)

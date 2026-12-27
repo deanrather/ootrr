@@ -972,6 +972,9 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
         step(rf, &mut outs, have, fast_redead::stage)?;
         notes.push(fast_redead::NOTE.to_string());
     }
+    if o.respawn == respawn::Mode::OnDefeat {
+        step(rf, &mut outs, have, respawn::stage::stage)?;
+    }
     let mut size_puts: Vec<enemy_write::Put> = Vec::new();
     if o.random_sizes {
         size_puts.extend(puts.iter().filter(|p| !p.id.starts_with(ambush::ROW)).cloned());
