@@ -215,6 +215,7 @@ fn build_for_held(
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
+    let b: Built = crate::open_world::zelda::after_egg_shop(&seed, romfs, b)?;
     let b: Built = crate::prize_text::show::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::frost::after(&cold, &seed.seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::story::after(&seed, romfs, load, mod_name, host, b)?;

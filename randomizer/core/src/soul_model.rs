@@ -162,8 +162,13 @@ fn put(es: &mut Vec<sarc::Entry>, path: &str, root: Node, version: u16) -> Res<(
 }
 
 pub fn dress(rf: &mut Romfs, base: &P, names: &[String]) -> Res<Vec<String>> {
+    let pairs: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), n.as_str())).collect();
+    dress_pairs(rf, base, &pairs)
+}
+
+pub fn dress_pairs(rf: &mut Romfs, base: &P, pairs: &[(&str, &str)]) -> Res<Vec<String>> {
     let mut done: Vec<String> = Vec::new();
-    let todo: Vec<(&String, &'static Boss)> = names.iter().filter_map(|n| tag_of(n).and_then(of_tag).map(|b| (n, b))).collect();
+    let todo: Vec<(&str, &'static Boss)> = pairs.iter().filter_map(|&(pack, src)| tag_of(src).and_then(of_tag).map(|b| (pack, b))).collect();
     if todo.is_empty() {
         return Ok(done);
     }
@@ -186,7 +191,7 @@ pub fn dress(rf: &mut Romfs, base: &P, names: &[String]) -> Res<Vec<String>> {
         rst.set_size(&pk, crate::pickup_pack::sizes::pack_size(out.len())?)?;
         std::fs::write(&pp, zs::compress_raw(&out, zs::dict_of(&z))?)?;
         table = dress_figure_row(&table, n, b.tag, p, &TOKEN_WEAR)?;
-        done.push(n.clone());
+        done.push(n.to_string());
     }
     std::fs::write(&ap, zs::compress_raw(&table, zs::dict_of(&az))?)?;
     std::fs::write(&tp, rst.to_zs()?)?;

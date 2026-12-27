@@ -18,8 +18,8 @@ use layout::Layout;
 
 pub fn sources() -> Vec<String> {
     use crate::difficulty::flows::{BOOT_FILE, OVER_FILE};
-    use gameover::{HUD_AINBS, MAIN_UPDATE_AINB, MINUS_MENU_AINB, PLUS_MENU_AINB, RETRY_AINB};
-    let one: [&str; 8] = [hud::BLARC_PATH, hud::BNTX_PATH, OVER_FILE, BOOT_FILE, RETRY_AINB, MAIN_UPDATE_AINB, PLUS_MENU_AINB, MINUS_MENU_AINB];
+    use gameover::{HUD_AINBS, MAIN_UPDATE_AINB, PLUS_MENU_AINB, RETRY_AINB};
+    let one: [&str; 7] = [hud::BLARC_PATH, hud::BNTX_PATH, OVER_FILE, BOOT_FILE, RETRY_AINB, MAIN_UPDATE_AINB, PLUS_MENU_AINB];
     one.into_iter().chain(HUD_AINBS).map(str::to_string).collect()
 }
 

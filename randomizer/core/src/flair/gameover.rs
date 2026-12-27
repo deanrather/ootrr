@@ -698,7 +698,6 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, l: &Layout) -> Res<(
     crate::staging::edit_staged(rf, late, work, RETRY_AINB, false, patch_retry_ainb)?;
     crate::staging::edit_staged(rf, late, work, MAIN_UPDATE_AINB, false, |raw: &[u8]| timed(patch_main_update_ainb(raw)?, each_minute))?;
     crate::staging::edit_staged(rf, late, work, PLUS_MENU_AINB, false, patch_menu_refresh_ainb)?;
-    crate::staging::edit_staged(rf, late, work, MINUS_MENU_AINB, false, patch_menu_refresh_ainb)?;
     for path in HUD_AINBS {
         crate::staging::edit_staged(rf, late, work, path, false, |raw: &[u8]| timed(patch_hud_toggle_ainb(raw)?, when_shown))?;
     }
@@ -825,9 +824,9 @@ mod tests {
     }
 
     #[test]
-    fn real_romfs_plus_and_minus_menus_refresh_playtime_and_deaths_when_the_overlay_shows() {
+    fn real_romfs_plus_menu_refreshes_playtime_and_deaths_when_the_overlay_shows() {
         let Some(rf) = romfs() else { return };
-        for (path, want_parent) in [(PLUS_MENU_AINB, 130usize), (MINUS_MENU_AINB, 5usize)] {
+        for (path, want_parent) in [(PLUS_MENU_AINB, 130usize)] {
             let raw: Vec<u8> = rf.read(path).unwrap();
             let before: Ainb = Ainb::parse(&raw).unwrap();
             let parent: usize = shown_screen_parent(&before, PAUSE_SCREEN).unwrap();
@@ -970,10 +969,18 @@ mod tests {
         let mut outs: Vec<Out> = Vec::new();
         crate::flair::stage(&mut rf, P::new("no work folder"), &mut outs, 1, 2, &crate::flair::layout::shipped().unwrap()).unwrap();
         let changed: Vec<String> = outs.into_iter().map(|o| o.path).filter(|p| !p.starts_with("Mals/")).chain([crate::flair::hud::BNTX_PATH.to_string()]).collect();
-        assert_eq!(changed.len(), 12);
+        assert_eq!(changed.len(), 11);
         for p in changed {
             assert!(l.contains(&p), "missing {p}");
         }
+    }
+
+    #[test]
+    fn bug_minus_menu_keeps_overlay_resident() {
+        let Some(mut rf) = romfs() else { return };
+        let paths: Vec<String> = staged(&mut rf, true).into_iter().map(|(p, _)| p).collect();
+        assert!(paths.contains(&PLUS_MENU_AINB.to_string()));
+        assert!(!paths.contains(&MINUS_MENU_AINB.to_string()));
     }
 
     fn minute_nodes(a: &Ainb) -> (usize, usize, usize) {
@@ -1115,11 +1122,10 @@ mod tests {
             }
         }
         let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
-        let others: [(&str, fn(&[u8]) -> Res<Vec<u8>>); 4] = [
+        let others: [(&str, fn(&[u8]) -> Res<Vec<u8>>); 3] = [
             (RETRY_AINB, patch_retry_ainb),
             (MAIN_UPDATE_AINB, patch_main_update_ainb),
             (PLUS_MENU_AINB, patch_menu_refresh_ainb),
-            (MINUS_MENU_AINB, patch_menu_refresh_ainb),
         ];
         for (path, f) in others.into_iter().chain(HUD_AINBS.map(|p| (p, patch_hud_toggle_ainb as fn(&[u8]) -> Res<Vec<u8>>))) {
             let raw: Vec<u8> = rf.read(path).unwrap();
