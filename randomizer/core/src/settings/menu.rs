@@ -579,6 +579,7 @@ const TIMESAVERS_TAB: &[PortSection] = &[
         ],
     ),
     port("Dungeons", &[Entry::Plain("deku_bridge_safe"), Entry::Plain("skip_tower_escape"), Entry::Plain("faster_blocks")]),
+    port("Travel", &[Entry::Plain(crate::qol::owl::SETTING)]),
 ];
 
 const DUNGEONS_TAB: &[PortSection] = &[
