@@ -5,7 +5,7 @@ use crate::romfs::Romfs;
 use crate::sarc;
 use crate::staging::{rewrite, Out};
 
-pub const ACTORS: [&str; 5] = ["Obj_Bomb", "Obj_ArrowBundle_Small", "Obj_ArrowBundle_Medium", "Obj_ArrowBundle_Large", "Obj_DekuSeed"];
+const ACTORS: [&str; 5] = ["Obj_Bomb", "Obj_ArrowBundle_Small", "Obj_ArrowBundle_Medium", "Obj_ArrowBundle_Large", "Obj_DekuSeed"];
 
 fn param_of(actor: &str) -> String {
     format!("Component/PouchContentParam/{actor}.game__component__PouchContentParam.bgyml")

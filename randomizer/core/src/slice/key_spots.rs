@@ -191,7 +191,7 @@ pub(crate) fn plain(i: &Item) -> Option<&str> {
     i.actor.as_deref().map(|a| if a == "Item_Bomb" { "Item_BombBundle_Small" } else { a })
 }
 
-pub fn identity(content: &str) -> Option<&'static str> {
+pub(crate) fn identity(content: &str) -> Option<&'static str> {
     entries().iter().find(|e| e.item == content)?.identity.as_deref()
 }
 
