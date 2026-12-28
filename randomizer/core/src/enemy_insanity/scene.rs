@@ -1,3 +1,5 @@
+use std::path::Path as P;
+
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::Ainb;
 use crate::bfevfl::{idx, Bf, Entry, Event, Flow, Kind as Ev, Val};
@@ -153,10 +155,10 @@ pub fn patch_flow(raw: &[u8]) -> Res<Vec<u8>> {
     bf.write_checked()
 }
 
-pub fn stage_small(rf: &mut Romfs, more: &mut Vec<Out>) -> Res<()> {
-    crate::dungeon_grant::merge(rf, more, FLOW_PATH, patch_flow)?;
+pub fn stage_small(rf: &mut Romfs, work: &P, more: &mut Vec<Out>) -> Res<()> {
+    crate::triforce::late(rf, work, more, FLOW_PATH, patch_flow)?;
     for (table, entry) in [(SETTING_TABLE, Some(ENTRY_SMALL.to_string())), (ANALYZED_TABLE, None)] {
-        crate::dungeon_grant::merge(rf, more, table, |raw: &[u8]| {
+        crate::triforce::late(rf, work, more, table, |raw: &[u8]| {
             let mut y: Byml = Byml::parse(raw)?;
             add_rows(&mut y, EVENT, &[(EVENT_SMALL.to_string(), entry.clone())])?;
             y.write()
@@ -343,8 +345,9 @@ mod tests {
             return;
         }
         let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let work: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_stage_small_empty_{}", std::process::id()));
         let mut more: Vec<Out> = Vec::new();
-        stage_small(&mut rf, &mut more).unwrap();
+        stage_small(&mut rf, &work, &mut more).unwrap();
         assert_eq!(more.len(), 3);
         let setting: &Out = more.iter().find(|o| o.path == SETTING_TABLE).unwrap();
         let sy: Byml = Byml::parse(&rf.zs.decompress(&setting.z).unwrap()).unwrap();
@@ -353,5 +356,38 @@ mod tests {
         let analyzed: &Out = more.iter().find(|o| o.path == ANALYZED_TABLE).unwrap();
         let ay: Byml = Byml::parse(&rf.zs.decompress(&analyzed.z).unwrap()).unwrap();
         assert!(ay.root.as_arr().unwrap().iter().any(|r| r.get("__RowId").and_then(Node::as_str) == Some(EVENT_SMALL)));
+    }
+
+    #[test]
+    fn bug_stage_small_preserves_already_staged_event_setting_and_analyzed_rows() {
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {}", root.display());
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let work: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_stage_small_work_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&work);
+        let sentinel: &str = "OOTRR_Compass_ForestTemple_Small";
+        for (table, entry) in [(SETTING_TABLE, Some("Compass_ForestTemple".to_string())), (ANALYZED_TABLE, None)] {
+            let mut y: Byml = rf.read_byml(table).unwrap();
+            add_rows(&mut y, EVENT, &[(sentinel.to_string(), entry)]).unwrap();
+            let raw: Vec<u8> = y.write().unwrap();
+            let id: Option<u32> = crate::flow_locations::dict_id(&rf.read(table).unwrap());
+            let z: Vec<u8> = crate::zs::compress_raw(&raw, id).unwrap();
+            let dst: std::path::PathBuf = table.split('/').fold(work.clone(), |a, s| a.join(s));
+            std::fs::create_dir_all(dst.parent().unwrap()).unwrap();
+            std::fs::write(&dst, &z).unwrap();
+        }
+        let mut more: Vec<Out> = Vec::new();
+        stage_small(&mut rf, &work, &mut more).unwrap();
+        let _ = std::fs::remove_dir_all(&work);
+        for table in [SETTING_TABLE, ANALYZED_TABLE] {
+            let out: &Out = more.iter().find(|o| o.path == table).unwrap();
+            let y: Byml = Byml::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+            let rows: &[Node] = y.root.as_arr().unwrap();
+            assert!(rows.iter().any(|r| r.get("__RowId").and_then(Node::as_str) == Some(sentinel)), "{table} lost {sentinel}");
+            assert!(rows.iter().any(|r| r.get("__RowId").and_then(Node::as_str) == Some(EVENT_SMALL)), "{table} lacks {EVENT_SMALL}");
+        }
     }
 }
