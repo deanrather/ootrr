@@ -805,7 +805,7 @@ fn moves(mv: Option<&Mv>, k: &Kind, at: [f32; 3], dungeon: bool) -> bool {
 }
 
 fn submerged(under: Option<&UnderWater>, k: &Kind, at: [f32; 3]) -> bool {
-    share_of(k.class) == 0 && under.is_some_and(|f| f(at))
+    share_of(k.class) != 2 && under.is_some_and(|f| f(at))
 }
 
 fn walks(k: &Kind, asked: bool) -> bool {

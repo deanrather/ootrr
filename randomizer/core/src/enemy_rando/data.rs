@@ -2161,12 +2161,14 @@ mod tests {
         let keese: &Kind = d.kind("Enemy_Keese").unwrap();
         let tektite_blue: &Kind = d.kind("Enemy_Tektite_Blue").unwrap();
         let shell: &Kind = d.kind("Enemy_ShellBlade").unwrap();
-        let over_water: [&str; 5] = [
+        let over_water: [&str; 7] = [
             "1a020e7a161974ed",
             "9478e8676d47e94a",
             "35027341c3fd02c1",
             "2ea37299d734bca1",
             "95d25cc7d27e885a",
+            "1eb352c29f05c0d9",
+            "c1d4d927ffa04dc4",
         ];
         for id in over_water {
             let p: &Placement = d.placement(id).unwrap();
@@ -2190,6 +2192,34 @@ mod tests {
             assert!(!fits(wolfos, p), "{id} still fits wolfos");
             assert!(!fits(keese, p), "{id} still fits keese");
             assert!(fits(shell, p), "{id} lost shell blade");
+        }
+        let variable_water: [&str; 14] = [
+            "082a4f6fa768dec2",
+            "176d2d720afd767b",
+            "5d3541090948394d",
+            "c315438118ea8f75",
+            "d22f5d3b8fb520a8",
+            "e047b675ec7a5dc7",
+            "fb4298f742c5c14b",
+            "5c87c1f945a0640d",
+            "c8f442b6e2c760ba",
+            "8864ac67106405dc",
+            "a6b0e03850e9ab23",
+            "2ee9779f4f50fbb0",
+            "6a94d24eb4fdb673",
+            "9aadac42596b8380",
+        ];
+        for id in variable_water {
+            let p: &Placement = d.placement(id).unwrap();
+            let s: &Spot = p.spot.as_ref().unwrap();
+            assert!(
+                !s.offers.is_empty() && s.offers.iter().all(|o| matches!(o.anchor, Anchor::Air | Anchor::Underwater | Anchor::WaterSurface)),
+                "{id} offers non-water/air anchor"
+            );
+            assert!(!fits(knuckle, p), "{id} still fits knuckle");
+            assert!(!fits(wolfos, p), "{id} still fits wolfos");
+            assert!(fits(keese, p), "{id} lost keese");
+            assert!(fits(tektite_blue, p), "{id} lost tektite_blue");
         }
     }
 }

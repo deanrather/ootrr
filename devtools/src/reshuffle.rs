@@ -209,6 +209,26 @@ fn floor_pt(s: &Spot) -> [f64; 3] {
     [s.at[0] as f64, s.floor as f64, s.at[2] as f64]
 }
 
+fn strip_submerged_floor(mut j: Json, at: [f32; 3], pool: Option<&crate::water::Pool>) -> Option<Json> {
+    let Some(w) = pool else {
+        return Some(j);
+    };
+    let drop: f64 = j.get("floor_drop").and_then(Json::as_f64).unwrap_or(0.0);
+    if !w.under_water([at[0] as f64, at[1] as f64 - drop, at[2] as f64]) {
+        return Some(j);
+    }
+    let keep: Vec<Json> = j
+        .get("offers")
+        .and_then(Json::as_arr)
+        .map(|xs| xs.iter().filter(|o| o.get("anchor").and_then(Json::as_str) != Some("floor")).cloned().collect())
+        .unwrap_or_default();
+    if keep.is_empty() {
+        return None;
+    }
+    j.put("offers", Json::Arr(keep));
+    Some(j)
+}
+
 pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: &Json, job: &Job) -> Res<Out> {
     let rows: &[Json] = listed.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
     let version: &str = listed.get("version").and_then(Json::as_str).unwrap_or("");
@@ -227,6 +247,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     let mut moving_checked: bool = false;
     let mut water_checked: bool = false;
     let mut skips: bool = false;
+    let mut pool: Option<crate::water::Pool> = None;
     let p: Option<Plan> = if count == 0 {
         if goal.is_empty() {
             notes.push("no vanilla enemy of this map and age is in the goal, so it gets no generated enemies".to_string());
@@ -247,7 +268,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
                 None
             }
         };
-        let pool: Option<crate::water::Pool> = match crate::water::pool(lib, v) {
+        pool = match crate::water::pool(lib, v) {
             Ok(w) => {
                 water_checked = true;
                 Some(w)
@@ -275,7 +296,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     let mut fit: Vec<(&Spot, Json)> = Vec::new();
     let mut no_spot: usize = 0;
     for s in spots {
-        match d.kind(&s.gyaml).and_then(|k| spot_for(k, s.at, g.as_ref())) {
+        match d.kind(&s.gyaml).and_then(|k| spot_for(k, s.at, g.as_ref())).and_then(|j| strip_submerged_floor(j, s.at, pool.as_ref())) {
             Some(j) => fit.push((s, j)),
             None => no_spot += 1,
         }
@@ -851,6 +872,37 @@ mod tests {
                 if horde::share_of(k.class) == 0 {
                     let p: [f32; 3] = xyz(a);
                     assert!(!pool.under_water([p[0] as f64, p[1] as f64, p[2] as f64]), "{map}: ground {} placed underwater at {p:?}", text(a, "kind"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bug_reshuffle_places_no_air_or_submerged_floor_under_water() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        for map in ["BottomOfTheWell", "ZoraFountain_Child", "WaterTemple", "HyruleField_Child"] {
+            let out: Out = planned(&mut g, &[], "water-check", map);
+            let pool: crate::water::Pool = crate::water::pool(&mut g.lib, map).unwrap();
+            let adds: Vec<&Json> = ops(&out.batch, "add").iter().map(|o| o.get("record").unwrap()).collect();
+            for a in &adds {
+                let Some(k) = horde::kind(text(a, "kind")) else {
+                    continue;
+                };
+                let p: [f32; 3] = xyz(a);
+                if horde::share_of(k.class) != 2 {
+                    assert!(!pool.under_water([p[0] as f64, p[1] as f64, p[2] as f64]), "{map}: non-water {} placed underwater at {p:?}", text(a, "kind"));
+                }
+                let spot: &Json = a.get("spot").unwrap();
+                let drop: f64 = spot.get("floor_drop").and_then(Json::as_f64).unwrap_or(0.0);
+                let has_floor: bool = spot
+                    .get("offers")
+                    .and_then(Json::as_arr)
+                    .is_some_and(|xs| xs.iter().any(|o| o.get("anchor").and_then(Json::as_str) == Some("floor")));
+                if has_floor {
+                    assert!(!pool.under_water([p[0] as f64, p[1] as f64 - drop, p[2] as f64]), "{map}: {} offers floor underwater at {p:?} drop={drop}", text(a, "kind"));
                 }
             }
         }
