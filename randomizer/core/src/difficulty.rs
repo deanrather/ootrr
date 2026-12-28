@@ -280,7 +280,20 @@ impl Opts {
         if !self.gates {
             return Vec::new();
         }
-        gates::all().iter().filter(|g| !g.held && !(self.market_open && g.id == gates::MARKET_EXIT) && gates::active(g, self.forest_open, self.mido_gone, self.entrances) && (self.regates.get(&enemy_plan::gate_id(g.id)) == Some(&Regate::Out)) == out).cloned().collect()
+        let only: Option<Vec<u8>> = std::env::var("OOTRR_ONLY_GATES").ok().map(|s| {
+            s.split(',').filter_map(|p| p.trim().parse::<u8>().ok()).collect()
+        });
+        gates::all()
+            .iter()
+            .filter(|g| {
+                !g.held
+                    && !(self.market_open && g.id == gates::MARKET_EXIT)
+                    && gates::active(g, self.forest_open, self.mido_gone, self.entrances)
+                    && only.as_ref().is_none_or(|ids| ids.contains(&g.id))
+                    && (self.regates.get(&enemy_plan::gate_id(g.id)) == Some(&Regate::Out)) == out
+            })
+            .cloned()
+            .collect()
     }
 
     pub fn gate_list(&self) -> Vec<gates::Gate> {
