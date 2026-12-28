@@ -412,7 +412,6 @@ mod tests {
             let spot: Option<&crate::pot_slice::twin::Spot> = done.plan.spots.iter().find(|s| s.hash == t.hash);
             let holder: u64 = spot.map_or(t.hash, |s| s.twin);
             match spot.map(|s| s.pick) {
-                // The item stands in the scene as a pickup, and the twin drops what the rock did.
                 Some(pick) => {
                     let shown: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, pick);
                     assert_eq!((shown.len(), shown[0].gyaml.as_str(), shown[0].presence), (1, actor, true), "{loc}");

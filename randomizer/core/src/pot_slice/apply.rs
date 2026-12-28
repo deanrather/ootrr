@@ -27,9 +27,7 @@ fn check(y: &Byml, t: &Give) -> Res<()> {
 pub fn give_one(y: &mut Byml, t: &Give) -> Res<usize> {
     check(y, t)?;
     let n: usize = give(y, t.hash, &t.actor);
-    if t.kind.wild() {
-        drop_table(y, t.hash);
-    }
+    drop_table(y, t.hash);
     settle(y, t.hash);
     Ok(n)
 }
@@ -378,7 +376,22 @@ mod tests {
         assert_eq!(peek(&y, 3)[0].table, "DropTable_Obj_Heart");
         let mut pot: Byml = file(vec![rock(4, Some(vec![(rocks::TABLE.to_string(), Node::Str("DropTable_Obj_Heart".to_string()))]))]);
         give_one(&mut pot, &give_of(4, "", "Obj_Rupee_Blue")).unwrap();
-        assert_eq!(peek(&pot, 4)[0].table, "DropTable_Obj_Heart");
+        assert_eq!(peek(&pot, 4)[0].table, "");
+    }
+
+    #[test]
+    fn bug_non_twin_pot_and_crate_lose_vanilla_drop_table() {
+        for (kind, class) in [(Kind::Pot, "Obj_Pot_A_01"), (Kind::Crate, "Obj_BrokenBox_A_01")] {
+            let mut a: Node = pot(1, None);
+            a.set("Gyaml", Node::Str(class.to_string()));
+            a.set("Dynamic", Node::Map(vec![(rocks::TABLE.to_string(), Node::Str("DropTable_Obj_Bomb".to_string()))]));
+            let mut y: Byml = file(vec![a]);
+            let mut g: Give = give_of(1, "", "Obj_Rupee_Blue");
+            g.kind = kind;
+            assert_eq!(give_one(&mut y, &g).unwrap(), 1);
+            let p: Vec<crate::pot_slice::scan::Peek> = peek(&y, 1);
+            assert_eq!((p[0].drop.as_str(), p[0].table.as_str()), ("Obj_Rupee_Blue", ""), "{class}");
+        }
     }
 
     #[test]

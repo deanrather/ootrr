@@ -115,6 +115,14 @@ fn list(y: &mut Byml) -> Res<&mut Vec<Node>> {
     y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("gold twins: the scene has no actor list"))
 }
 
+fn strip_drop(t: &mut Node) {
+    let mut dy: Node = t.get("Dynamic").cloned().unwrap_or(Node::Map(Vec::new()));
+    dy.remove(crate::pots::DROP);
+    dy.remove("Drop__DropActor_Substitute");
+    dy.set(crate::pot_slice::rocks::TABLE, Node::Str(crate::enemy_insanity::give::NO_DROP.to_string()));
+    t.set("Dynamic", dy);
+}
+
 /// Adds the twin of the actor `hash`, with the content of that actor, and gives both their
 /// presence condition. Returns the twin's hash.
 pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str) -> Res<u64> {
@@ -131,6 +139,7 @@ pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str) -> Res<u
             l.set("Src", Node::U64(twin));
         }
     }
+    strip_drop(&mut t);
     t.set(PRESENCE, before(flag));
     all[at].set(PRESENCE, after(flag));
     all.push(t);
@@ -330,9 +339,12 @@ mod tests {
         assert_eq!(tw.get("Phive").and_then(|p| p.get("Placement")).and_then(|p| p.get("ID")), Some(&Node::U64(t)));
         assert_eq!(tw.get(PRESENCE), Some(&before("RandoBrk.x")));
         assert_eq!(tw.get(PRESENCE).unwrap().get("IsCheckLazy"), Some(&Node::Bool(false)));
-        for same in ["Dynamic", "Translate", "SRTHash"] {
+        for same in ["Translate", "SRTHash"] {
             assert_eq!(tw.get(same), old.get(same), "{same}");
         }
+        let content: &Node = tw.get("Dynamic").unwrap();
+        assert_eq!(content.get(crate::pot_slice::rocks::TABLE), Some(&Node::Str(crate::enemy_insanity::give::NO_DROP.to_string())));
+        assert_eq!(content.get(crate::pots::DROP), None);
         assert!(split(&mut y, &[], 1, k, "RandoBrk.x").is_err(), "a second twin would reuse the hash");
         let tg: u64 = split(&mut y, &[], 5, kind_of("Obj_Plant_Grass_A_01").unwrap(), "RandoBrk.y").unwrap();
         let grass: &Node = actors(&y).iter().find(|a| hash_of(a) == Some(tg)).unwrap();
@@ -340,6 +352,35 @@ mod tests {
         assert_eq!(links(&actors(&y)[0]), link_to(5, 60, "Reference").as_arr().unwrap());
         let used: Vec<u8> = twin_hash(1).to_le_bytes().to_vec();
         assert!(split(&mut before_edit.clone(), &used, 1, k, "F").is_err());
+    }
+
+    #[test]
+    fn bug_gold_twin_suppresses_vanilla_drop_so_breakable_only_reveals_its_pickup() {
+        use crate::enemy_insanity::give::NO_DROP;
+        use crate::pot_slice::rocks::TABLE;
+        use crate::pots::DROP;
+        let text = |s: &str| Node::Str(s.to_string());
+        let map = |list: Vec<(&str, Node)>| Node::Map(list.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+        let silent: Node = map(vec![(TABLE, text(NO_DROP))]);
+        let cases: Vec<(&str, Option<Node>, Node)> = vec![
+            ("Obj_Pot_A_01", Some(map(vec![(ROOM, Node::I32(3)), (DROP, text("Obj_Rupee_Green"))])), map(vec![(ROOM, Node::I32(3)), (TABLE, text(NO_DROP))])),
+            ("Obj_Plant_Grass_A_01", Some(map(vec![("Drop__DropActor_Substitute", text("Obj_Heart"))])), silent.clone()),
+            ("Obj_BrokenBox_A_01", Some(map(vec![(TABLE, text("DropTable_Obj_Bomb"))])), silent.clone()),
+            ("Obj_LiftRock_A_01", Some(map(vec![(TABLE, text("DropTable_Obj_Bomb"))])), silent.clone()),
+            ("Obj_Kokiri_Beehive_A_01", None, silent),
+        ];
+        for (class, had, want) in cases {
+            let mut a: Node = pot(class, 1, vec![]);
+            a.remove("Dynamic");
+            if let Some(d) = &had {
+                a.set("Dynamic", d.clone());
+            }
+            let mut y: Byml = file(vec![a]);
+            split(&mut y, &[], 1, kind_of(class).unwrap(), "RandoBrk.x").unwrap();
+            let all: &[Node] = actors(&y);
+            assert_eq!(all[1].get("Dynamic"), Some(&want), "the gold {class} drops nothing of its own");
+            assert_eq!(all[0].get("Dynamic"), had.as_ref(), "the {class} of the game keeps its drop");
+        }
     }
 
     #[test]
