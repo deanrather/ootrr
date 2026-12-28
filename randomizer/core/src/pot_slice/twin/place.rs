@@ -112,6 +112,17 @@ fn list(y: &mut Byml) -> Res<&mut Vec<Node>> {
 
 /// Adds the twin of the actor `hash`, with the content of that actor, and gives both their
 /// presence condition. Returns the twin's hash.
+fn strip_drop(t: &mut Node) {
+    let mut dy: Node = match t.get("Dynamic") {
+        Some(d @ Node::Map(_)) => d.clone(),
+        _ => Node::Map(Vec::new()),
+    };
+    dy.remove(crate::pots::DROP);
+    dy.remove("Drop__DropActor_Substitute");
+    dy.set(crate::difficulty::surprises::DROP_TABLE_KEY, Node::Str(crate::enemy_insanity::give::NO_DROP.to_string()));
+    t.set("Dynamic", dy);
+}
+
 pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str) -> Res<u64> {
     let twin: u64 = super::twin_hash(hash);
     free(y, raw, twin, hash)?;
@@ -126,6 +137,7 @@ pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str) -> Res<u
             l.set("Src", Node::U64(twin));
         }
     }
+    strip_drop(&mut t);
     t.set(PRESENCE, before(flag));
     all.push(t);
     Ok(twin)
@@ -322,9 +334,11 @@ mod tests {
         assert_eq!(tw.get("Phive").and_then(|p| p.get("Placement")).and_then(|p| p.get("ID")), Some(&Node::U64(t)));
         assert_eq!(tw.get(PRESENCE), Some(&before("RandoBrk.x")));
         assert_eq!(tw.get(PRESENCE).unwrap().get("IsCheckLazy"), Some(&Node::Bool(false)));
-        for same in ["Dynamic", "Translate", "SRTHash"] {
+        for same in ["Translate", "SRTHash"] {
             assert_eq!(tw.get(same), old.get(same), "{same}");
         }
+        assert_eq!(tw.get("Dynamic").and_then(|d| d.get(crate::difficulty::surprises::DROP_TABLE_KEY)), Some(&Node::Str(crate::enemy_insanity::give::NO_DROP.to_string())));
+        assert_eq!(tw.get("Dynamic").and_then(|d| d.get(crate::pots::DROP)), None);
         assert!(split(&mut y, &[], 1, k, "RandoBrk.x").is_err(), "a second twin would reuse the hash");
         let tg: u64 = split(&mut y, &[], 5, kind_of("Obj_Plant_Grass_A_01").unwrap(), "RandoBrk.y").unwrap();
         let grass: &Node = actors(&y).iter().find(|a| hash_of(a) == Some(tg)).unwrap();
@@ -332,6 +346,28 @@ mod tests {
         assert_eq!(links(&actors(&y)[0]), link_to(5, 60, "Reference").as_arr().unwrap());
         let used: Vec<u8> = twin_hash(1).to_le_bytes().to_vec();
         assert!(split(&mut before_edit.clone(), &used, 1, k, "F").is_err());
+    }
+
+    #[test]
+    fn bug_gold_twin_suppresses_vanilla_drop_so_breakable_only_reveals_its_pickup() {
+        let mut p: Node = pot("Obj_Pot_A_08", 11, vec![]);
+        p.get_mut("Dynamic").unwrap().set(crate::pots::DROP, Node::Str("Obj_Rupee_Green".to_string()));
+        p.get_mut("Dynamic").unwrap().set(ROOM, Node::I32(3));
+        let mut g: Node = pot("Obj_Plant_Grass_A_01", 12, vec![]);
+        g.get_mut("Dynamic").unwrap().set("Drop__DropActor_Substitute", Node::Str("Obj_Heart".to_string()));
+        let mut y: Byml = file(vec![p, g]);
+        let tp: u64 = split(&mut y, &[], 11, kind_of("Obj_Pot_A_08").unwrap(), "RandoBrk.p").unwrap();
+        let tg: u64 = split(&mut y, &[], 12, kind_of("Obj_Plant_Grass_A_01").unwrap(), "RandoBrk.g").unwrap();
+        let twin_pot: &Node = actors(&y).iter().find(|a| hash_of(a) == Some(tp)).unwrap();
+        let twin_grass: &Node = actors(&y).iter().find(|a| hash_of(a) == Some(tg)).unwrap();
+        let none: Node = Node::Str(crate::enemy_insanity::give::NO_DROP.to_string());
+        assert_eq!(twin_pot.get("Dynamic").and_then(|d| d.get(crate::pots::DROP)), None);
+        assert_eq!(twin_pot.get("Dynamic").and_then(|d| d.get(crate::difficulty::surprises::DROP_TABLE_KEY)), Some(&none));
+        assert_eq!(twin_pot.get("Dynamic").and_then(|d| d.get(ROOM)), Some(&Node::I32(3)));
+        assert_eq!(twin_grass.get("Dynamic").and_then(|d| d.get("Drop__DropActor_Substitute")), None);
+        assert_eq!(twin_grass.get("Dynamic").and_then(|d| d.get(crate::difficulty::surprises::DROP_TABLE_KEY)), Some(&none));
+        let orig_pot: &Node = actors(&y).iter().find(|a| hash_of(a) == Some(11)).unwrap();
+        assert_eq!(orig_pot.get("Dynamic").and_then(|d| d.get(crate::pots::DROP)), Some(&Node::Str("Obj_Rupee_Green".to_string())));
     }
 
     #[test]
