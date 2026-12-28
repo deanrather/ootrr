@@ -85,7 +85,6 @@ pub struct Spot {
     pub moved: bool,
     pub tell: bool,
     pub scene: bool,
-    pub small_scene: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,10 +124,6 @@ impl Plan {
 
     pub fn tell_maps(&self) -> BS<String> {
         self.spots.iter().filter(|s| s.tell).map(|s| s.file.clone()).collect()
-    }
-
-    pub fn has_small_scene(&self) -> bool {
-        self.spots.iter().any(|s| s.small_scene)
     }
 
     pub fn note(&self) -> Option<String> {
@@ -357,7 +352,6 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
         let tell: bool = true;
         let use_scene: bool = scene::needs_cutscene(&kind, j.p.pos, spot);
-        let small_scene: bool = use_scene && j.item.junk;
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
             for n in [ph, tell_hash(j.h)] {
@@ -372,13 +366,13 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             l.push(pickup(&j.item.actor, ph, at, room.clone(), &fl));
             l.push(tell_actor(TELL, tell_hash(j.h), tell_at, room.clone(), &fl));
             if use_scene {
-                let (req, anc, _, _): (Node, Node, u64, u64) = scene::actors(j.h, ph, at, room, scene::event_for(j.item.junk));
+                let (req, anc, _, _): (Node, Node, u64, u64) = scene::actors(j.h, ph, at, room);
                 l.push(req);
                 l.push(anc);
             }
         }
         fs.dirty.insert(stat.clone());
-        let s: Spot = Spot { loc: j.item.loc.clone(), hash: j.h, pick: ph, file: stat.clone(), actor: j.item.actor.clone(), at, flag: fl, owned, moved, tell, scene: use_scene, small_scene };
+        let s: Spot = Spot { loc: j.item.loc.clone(), hash: j.h, pick: ph, file: stat.clone(), actor: j.item.actor.clone(), at, flag: fl, owned, moved, tell, scene: use_scene };
         if owned {
             let c: Claim = claim(&fs.get(rf, &stat)?.0, j.h).ok_or_else(|| E::Msg(format!("enemy items: {} is steered by more than one logic group, or not by its own id", j.p.id)))?;
             steered.entry((stat.clone(), c.group)).or_insert_with(|| (c.module.clone(), in_room, Vec::new())).2.push((c.id, s));
@@ -888,7 +882,7 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
 }
 
 pub fn sources() -> Vec<String> {
-    vec![logic::GRAPH.to_string(), crate::pickup_pack::rows::ACTOR_INFO.to_string(), REDEAD_DEATH.to_string(), scene::FLOW_PATH.to_string()]
+    vec![logic::GRAPH.to_string(), crate::pickup_pack::rows::ACTOR_INFO.to_string(), REDEAD_DEATH.to_string()]
 }
 
 #[cfg(test)]

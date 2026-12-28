@@ -41,7 +41,7 @@ fn locs(d: &Ed) -> Vec<String> {
 }
 
 fn item(loc: &str) -> Item {
-    Item { loc: loc.to_string(), item: "Rupees (5)".to_string(), actor: "Obj_Rupee_Blue".to_string(), junk: true }
+    Item { loc: loc.to_string(), item: "Rupees (5)".to_string(), actor: "Obj_Rupee_Blue".to_string() }
 }
 
 fn short(e: &str) -> String {
