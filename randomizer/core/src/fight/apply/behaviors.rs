@@ -392,6 +392,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     chains::CARD,
     feints::CARD,
     spin::CARD,
+    beamos::CARD,
     anubis::CARD,
     beamos::CARD,
     spike::CARD,

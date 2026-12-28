@@ -22,26 +22,13 @@
         "feint_at": 8,
         "feint_hold": 36,
         "feint_slow_rate": 0.1,
-        "bolt_chance": 50,
-        "bolt_charge": 36,
-        "bolt_gap": 28,
-        "bolt_speed": 14.0,
-        "bolt_damage": 4,
-        "wave_chance": 33,
-        "wave_charge": 36,
-        "wave_speed": 12.0,
-        "wave_damage": 4,
-        "thunder_chance": 25,
-        "thunder_charge": 45,
-        "thunder_height": 3.5,
-        "thunder_drop_speed": 8.0,
-        "thunder_damage": 4,
-        "vent_chance": 45,
-        "vent_max_range": 4.0,
-        "vent_charge": 40,
-        "vent_life": 90,
-        "vent_damage": 2,
-        "spare_enemies": true
+        "lock_chance": 50,
+        "lock_frames": 150,
+        "lock_beam_frames": 45,
+        "bolt_chance": 0,
+        "wave_chance": 0,
+        "thunder_chance": 0,
+        "vent_chance": 0
       }
     }
   ]
