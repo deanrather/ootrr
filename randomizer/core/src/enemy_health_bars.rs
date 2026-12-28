@@ -38,9 +38,9 @@ pub const SMALL_HP: i32 = 20;
 pub const TINY_HP: i32 = 4;
 pub const SMALL_SCALE: f32 = 0.42;
 pub const TINY_SCALE: f32 = 0.26;
-pub const SMALL_RADIUS: f32 = 0.32;
-pub const TINY_RADIUS: f32 = 0.18;
-pub const RING_Y: f32 = 0.12;
+pub const SMALL_RADIUS: f32 = 0.36;
+pub const TINY_RADIUS: f32 = 0.22;
+pub const RING_Y: f32 = 0.25;
 pub const DEPENDENCY: u32 = 3_707_532_803;
 pub const NAVI_HEAP_EXTRA: i32 = 0x20000;
 pub const BONE: &str = "Skl_Root";
@@ -52,6 +52,7 @@ const LIFE_BY_ACTOR: &str = "QueryLifeGetLifeByActor";
 const SUB_S32: &str = "QueryMathSubS32";
 const LE_SEL: &str = "SelectorMathLessOrEqualS32";
 const SLEEP: &str = "OneShotActorHolderRequestSleep";
+const BIND_HOLDER: &str = "OneShotModelBindSetBindActorHolder";
 const ACTOR_LINK: &str = "game::actor::ActorLinkBase";
 const OVER: &str = "bb::OverwriteParam";
 const STRIP_COMPS: [&str; 5] = ["AIInfoRef", "PhysicsRef", "SensorHitRef", "PouchContentRef", "EventMemberRef"];
@@ -93,17 +94,20 @@ fn move_int_plug_to_group5(a: &mut Ainb, el: usize, from: usize, name: &str) -> 
     Ok(())
 }
 
+fn ring_pos(i: i32, count: i32, radius: f32, y: f32) -> (f32, f32, f32) {
+    let ang: f32 = TAU * (i as f32) / (count as f32);
+    (radius * ang.sin(), y, radius * ang.cos())
+}
+
 fn ring_bind_settings(count: i32, radius: f32, y: f32) -> Node {
     let mut list: Vec<Node> = Vec::with_capacity(count as usize);
     for i in 0..count {
-        let ang: f32 = TAU * (i as f32) / (count as f32);
-        let x: f32 = radius * ang.sin();
-        let z: f32 = radius * ang.cos();
+        let (x, ry, z): (f32, f32, f32) = ring_pos(i, count, radius, y);
         list.push(Node::Map(vec![
             ("BoneName".to_string(), Node::Str(BONE.to_string())),
             ("ModelBindType".to_string(), Node::I32(0)),
             ("RotOffset".to_string(), vec3_node(0.0, 0.0, 0.0)),
-            ("TransOffset".to_string(), vec3_node(x, y, z)),
+            ("TransOffset".to_string(), vec3_node(x, ry, z)),
         ]));
     }
     Node::Arr(list)
@@ -168,7 +172,19 @@ fn reduce_step(a: &mut Ainb, tag: &str, val: usize, val_out: i16, step: i32) -> 
     Ok(pick)
 }
 
-fn slot_gate(a: &mut Ainb, tag: &str, key: Vec<u8>, idx: i32, scale: f32, pos_node: usize, src: usize, src_out: i16, sleep_at_or_below: i32) -> Res<usize> {
+fn slot_gate(
+    a: &mut Ainb,
+    tag: &str,
+    key: Vec<u8>,
+    bone: Vec<u8>,
+    idx: i32,
+    scale: f32,
+    offset: (f32, f32, f32),
+    pos_node: usize,
+    src: usize,
+    src_out: i16,
+    sleep_at_or_below: i32,
+) -> Res<usize> {
     let wake: usize = a.add_node(
         &Spec::node(WAKE, &format!("{tag} wake"))
             .prop(1, "ExecuteEveryFrame", flag(true))
@@ -181,6 +197,16 @@ fn slot_gate(a: &mut Ainb, tag: &str, key: Vec<u8>, idx: i32, scale: f32, pos_no
             .idle_ptr("Rot", MAT33),
     )?;
     feed(a, pos_node, wake, "Translation")?;
+    let bind: usize = a.add_node(
+        &Spec::node(BIND_HOLDER, &format!("{tag} bind"))
+            .prop(1, "ExecuteEveryFrame", flag(true))
+            .constant(0, "ActorHolderIndex", s32_bytes(idx))
+            .constant(3, "ActorHolderKey", key.clone())
+            .constant(3, "BindBoneName", bone)
+            .constant(4, "RotOffset", vec3_bytes(0.0, 0.0, 0.0))
+            .constant(4, "TransOffset", vec3_bytes(offset.0, offset.1, offset.2)),
+    )?;
+    let wake_bind: usize = a.add_node(&both(&format!("{tag} show"), wake, bind))?;
     let sleep: usize = a.add_node(
         &Spec::node(SLEEP, &format!("{tag} sleep"))
             .prop(1, "ExecuteEveryFrame", flag(false))
@@ -195,7 +221,7 @@ fn slot_gate(a: &mut Ainb, tag: &str, key: Vec<u8>, idx: i32, scale: f32, pos_no
             .linked(0, "S32", src, src_out)
             .constant(0, "S32Base", s32_bytes(sleep_at_or_below))
             .kid(sleep, "if_true")
-            .kid(wake, "if_false"),
+            .kid(wake_bind, "if_false"),
     )?;
     move_int_plug_to_group5(a, sel, src, "S32")?;
     Ok(sel)
@@ -217,14 +243,17 @@ pub fn patch_navi_utility(raw: &[u8]) -> Res<Vec<u8>> {
     let rem: usize = reduce_step(&mut a, "ootrr hp rem", r3, 0, 20)?;
     let small_key: Vec<u8> = str_bytes(&mut a, SMALL_KEY);
     let tiny_key: Vec<u8> = str_bytes(&mut a, TINY_KEY);
+    let bone_key: Vec<u8> = str_bytes(&mut a, BONE);
     let mut slot_nodes: Vec<usize> = Vec::with_capacity((SMALL_SLOTS + TINY_SLOTS) as usize);
     for i in 0..SMALL_SLOTS {
         let thresh: i32 = (i + 1) * SMALL_HP - 1;
-        slot_nodes.push(slot_gate(&mut a, &format!("ootrr hp small {i}"), small_key.clone(), i, SMALL_SCALE, split, life, 1, thresh)?);
+        let off: (f32, f32, f32) = ring_pos(i, SMALL_SLOTS, SMALL_RADIUS, RING_Y);
+        slot_nodes.push(slot_gate(&mut a, &format!("ootrr hp small {i}"), small_key.clone(), bone_key.clone(), i, SMALL_SCALE, off, split, life, 1, thresh)?);
     }
     for i in 0..TINY_SLOTS {
         let thresh: i32 = i * TINY_HP;
-        slot_nodes.push(slot_gate(&mut a, &format!("ootrr hp tiny {i}"), tiny_key.clone(), i, TINY_SCALE, split, rem, 0, thresh)?);
+        let off: (f32, f32, f32) = ring_pos(i, TINY_SLOTS, TINY_RADIUS, RING_Y);
+        slot_nodes.push(slot_gate(&mut a, &format!("ootrr hp tiny {i}"), tiny_key.clone(), bone_key.clone(), i, TINY_SCALE, off, split, rem, 0, thresh)?);
     }
     let active: usize = par(&mut a, "ootrr hp active", &slot_nodes)?;
     let sleep_small: usize = a.add_node(
@@ -365,10 +394,11 @@ mod tests {
         assert!(audit(&util).is_empty());
         assert_eq!(util.find_els(LIFE_BY_ACTOR).len(), 1);
         assert_eq!(util.find_els(WAKE).len(), (SMALL_SLOTS + TINY_SLOTS) as usize);
+        assert_eq!(util.find_els(BIND_HOLDER).len(), (SMALL_SLOTS + TINY_SLOTS) as usize);
         assert_eq!(util.find_els(SLEEP).len(), (SMALL_SLOTS + TINY_SLOTS + 2) as usize);
         let ah: Byml = Byml::parse(&sarc::get(&es, NAVI_HOLDER).unwrap().data).unwrap();
         assert!(ah.root.get("ActorHoldSettings").and_then(|m| m.get(SMALL_KEY)).is_some());
         assert!(ah.root.get("ActorHoldSettings").and_then(|m| m.get(TINY_KEY)).is_some());
-        assert!(RING_Y <= 0.15 && SMALL_RADIUS <= 0.35 && TINY_RADIUS <= 0.22);
+        assert!(RING_Y <= 0.30 && SMALL_RADIUS <= 0.40 && TINY_RADIUS <= 0.25);
     }
 }
