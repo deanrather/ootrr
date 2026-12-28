@@ -437,9 +437,9 @@
   "region": "Bottom of the Well Main Area",
   "item_spot": {
    "pos": [
-    -54.201,
+    -53.3,
     100.146,
-    -22.451
+    -22.0
    ]
   },
   "spot_geometry_status": "auto_captured",
@@ -539,9 +539,9 @@
   "region": "Bottom of the Well Main Area",
   "item_spot": {
    "pos": [
-    -54.451,
+    -53.6,
     100.146,
-    -22.201
+    -21.8
    ]
   },
   "spot_geometry_status": "auto_captured",
