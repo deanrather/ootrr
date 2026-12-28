@@ -1878,22 +1878,81 @@ mod tests {
             }
         }
         assert_eq!(ids.len(), 30, "expected 30 swappable lava red bubble spots");
+        assert!(air_draws("lava-air", d, &f, &ids) > 0, "expected picks on lava red bubble spots");
+    }
+
+    fn air_draws(tag: &str, d: &Data, f: &Fits, ids: &Set<&str>) -> usize {
         let mut drawn: usize = 0;
         for mix in DRAWN {
             for s in 0..10 {
-                let seed: String = format!("lava-air-{s}");
-                let plan: Plan = planned(&seed, *mix, d, &f, &[]).unwrap();
-                for pk in &plan.picks {
-                    if ids.contains(pk.id.as_str()) {
-                        let k: &Kind = d.kind(&pk.to).expect("picked kind");
-                        assert!(k.anchors.contains(&ed::Anchor::Air), "{mix:?} {seed} {}: picked non-air {}", pk.id, pk.to);
-                        assert_ne!(pk.to, "Enemy_ReDead");
-                        drawn += 1;
-                    }
+                let seed: String = format!("{tag}-{s}");
+                let plan: Plan = planned(&seed, *mix, d, f, &[]).unwrap();
+                for pk in plan.picks.iter().filter(|pk| ids.contains(pk.id.as_str())) {
+                    let k: &Kind = d.kind(&pk.to).expect("picked kind");
+                    assert!(k.anchors.contains(&ed::Anchor::Air), "{mix:?} {seed} {}: picked non-air {}", pk.id, pk.to);
+                    drawn += 1;
                 }
             }
         }
-        assert!(drawn > 0, "expected picks on lava red bubble spots");
+        drawn
+    }
+
+    #[test]
+    fn bug_botw_false_and_invisible_floor_spots_only_draw_air_kinds() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let ids: Set<&str> = Set::from([
+            "9478e8676d47e94a",
+            "0cd202c9be7130c3",
+            "55ebfeaa4061ece5",
+            "a4036381fb49d730",
+            "174b4ee636f68a3b",
+            "275f08bce8f2a1d1",
+            "8c1b813298ed0061",
+            "fba2f9f84565c8cf",
+            "6f884669d4775aa9",
+            "bad0b41e0a1dae07",
+            "155c6ed4b8a4b7b9",
+            "1a020e7a161974ed",
+            "8f5fa0ffb2db7349",
+            "8867db45371d1f33",
+            "44eb7a9514812292",
+            "97d9c3440aa2be78",
+        ]);
+        let mut bad: Vec<String> = Vec::new();
+        let mut seen: usize = 0;
+        for (i, p) in present(d).filter(|(_, p)| ids.contains(p.id.as_str())) {
+            seen += 1;
+            let s: &ed::Spot = p.spot.as_ref().expect("false floor spot");
+            assert!(p.can_be_swapped && !s.offers.is_empty() && !f.at[i].is_empty(), "{} has no offers or no fitting kinds", p.id);
+            let ground: Vec<&str> = f.at[i].iter().filter(|k| !k.anchors.contains(&ed::Anchor::Air)).map(|k| k.id.as_str()).collect();
+            if s.offers.iter().any(|o| o.anchor != ed::Anchor::Air) || s.nearest_open.is_some() || p.alt_spot.is_some() || !ground.is_empty() {
+                bad.push(format!("{} {} room {:?} offers ground, fits {} non-air kinds", p.id, p.map, p.room, ground.len()));
+            }
+        }
+        assert_eq!(seen, 16);
+        assert!(bad.is_empty(), "{bad:#?}");
+        assert!(air_draws("botw-air", d, &f, &ids) > 0, "expected picks on false floor spots");
+    }
+
+    #[test]
+    fn bug_botw_room6_extra_enemies_are_air_only() {
+        let d: &Data = data();
+        let mut bad: Vec<String> = Vec::new();
+        for i in 0..ed::extra_fill_count() {
+            let fill: Vec<Placement> = ed::extra_fill(i).unwrap();
+            let rows: Vec<&Placement> = fill.iter().filter(|p| p.map == "BottomOfTheWell" && p.room == Some(6) && p.pos[1] > 95.0).collect();
+            assert!(!rows.is_empty(), "fill {i} has no upper room 6 rows");
+            for p in rows {
+                let s: &ed::Spot = p.spot.as_ref().expect("extra spot");
+                let flies: bool = d.kind(&p.kind).is_some_and(|k| k.anchors.contains(&ed::Anchor::Air));
+                let wide: bool = s.offers.iter().any(|o| o.space.clear_radius.is_none_or(|r| r > 6.32));
+                if !flies || wide || s.offers.is_empty() || s.offers.iter().any(|o| o.anchor != ed::Anchor::Air) {
+                    bad.push(format!("fill {i} {} {} {:?}", p.id, p.kind, s.offers));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} rows: {bad:#?}", bad.len());
     }
 
     #[test]
