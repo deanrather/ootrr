@@ -215,6 +215,10 @@ fn is_game_press(path: &str) -> bool {
             | "/api/lighting/live/batch"
             | "/api/lighting/live/reset"
             | "/api/lighting/live/time"
+            | "/api/lighting/live/navi/set"
+            | "/api/lighting/live/navi/reset"
+            | "/api/lighting/live/actor/set"
+            | "/api/lighting/live/actor/reset"
             | "/api/behavior/live"
             | "/api/skin/live"
             | "/api/editor/game"
@@ -257,6 +261,10 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/lighting/live/batch"
             | "/api/lighting/live/reset"
             | "/api/lighting/live/time"
+            | "/api/lighting/live/navi/set"
+            | "/api/lighting/live/navi/reset"
+            | "/api/lighting/live/actor/set"
+            | "/api/lighting/live/actor/reset"
             | "/api/behavior/live"
             | "/api/skin/live"
             | "/api/skin/recipes"
@@ -835,6 +843,125 @@ impl Api {
         let (tools, target, _, _): (&P, String, Option<u32>, String) = self.lighting_target(pid)?;
         let _guard: MutexGuard<()> = lock(&self.lighting);
         crate::lighting::live_time(tools, &target, hour)
+    }
+
+    fn lighting_live_navi(&self, pid_opt: Option<u32>) -> Hr<Json> {
+        let games_doc: Json = self.live_games()?;
+        let games: Json = games_doc.get("games").cloned().unwrap_or_else(|| Json::Arr(Vec::new()));
+        let target_pid: Json = games_doc.get("target_pid").cloned().unwrap_or(Json::Null);
+        let offline = |reason: &str, pid: Option<u32>, map: &str| {
+            Json::obj()
+                .with("ok", true.into())
+                .with("connected", false.into())
+                .with("reason", reason.into())
+                .with("games", games.clone())
+                .with("targetPid", target_pid.clone())
+                .with("pid", pid.map(|v| Json::Int(i64::from(v))).unwrap_or(Json::Null))
+                .with("map", map.into())
+        };
+        let (tools, target, pid, map): (&P, String, Option<u32>, String) = match self.lighting_target(pid_opt) {
+            Ok(t) => t,
+            Err(f) => return Ok(offline(&f.msg, pid_opt, "")),
+        };
+        let _guard: MutexGuard<()> = lock(&self.lighting);
+        match crate::lighting::live_navi_get(tools, &target) {
+            Ok(mut doc) => {
+                if doc.get("ok").and_then(Json::as_bool) == Some(false) {
+                    let why: String = doc
+                        .get("error")
+                        .and_then(Json::as_str)
+                        .unwrap_or("live navi lighting query failed")
+                        .to_string();
+                    return Ok(offline(&why, pid, &map));
+                }
+                doc.put("ok", true.into());
+                doc.put("connected", true.into());
+                doc.put("games", games);
+                doc.put("targetPid", target_pid);
+                doc.put("pid", pid.map(|v| Json::Int(i64::from(v))).unwrap_or(Json::Null));
+                doc.put("map", map.as_str().into());
+                Ok(doc)
+            }
+            Err(f) => Ok(offline(&f.msg, pid, &map)),
+        }
+    }
+
+    fn lighting_live_navi_set(&self, j: &Json) -> Hr<Json> {
+        let pid: Option<u32> = crate::lighting::parse_pid_opt(j)?;
+        let patch: crate::lighting::LightPatch = crate::lighting::parse_light_patch(j)?;
+        let (tools, target, _, _): (&P, String, Option<u32>, String) = self.lighting_target(pid)?;
+        let _guard: MutexGuard<()> = lock(&self.lighting);
+        crate::lighting::live_navi_set(tools, &target, &patch)
+    }
+
+    fn lighting_live_navi_reset(&self, j: &Json) -> Hr<Json> {
+        let pid: Option<u32> = crate::lighting::parse_pid_opt(j)?;
+        let (tools, target, _, _): (&P, String, Option<u32>, String) = self.lighting_target(pid)?;
+        let _guard: MutexGuard<()> = lock(&self.lighting);
+        crate::lighting::live_navi_reset(tools, &target)
+    }
+
+    fn lighting_live_actor(&self, key: &str, pid_opt: Option<u32>) -> Hr<Json> {
+        let games_doc: Json = self.live_games()?;
+        let games: Json = games_doc.get("games").cloned().unwrap_or_else(|| Json::Arr(Vec::new()));
+        let target_pid: Json = games_doc.get("target_pid").cloned().unwrap_or(Json::Null);
+        let offline = |reason: &str, pid: Option<u32>, map: &str| {
+            Json::obj()
+                .with("ok", true.into())
+                .with("connected", false.into())
+                .with("reason", reason.into())
+                .with("key", key.into())
+                .with("games", games.clone())
+                .with("targetPid", target_pid.clone())
+                .with("pid", pid.map(|v| Json::Int(i64::from(v))).unwrap_or(Json::Null))
+                .with("map", map.into())
+        };
+        let (tools, target, pid, map): (&P, String, Option<u32>, String) = match self.lighting_target(pid_opt) {
+            Ok(t) => t,
+            Err(f) => return Ok(offline(&f.msg, pid_opt, "")),
+        };
+        let _guard: MutexGuard<()> = lock(&self.lighting);
+        match crate::lighting::live_actor_get(tools, &target, key) {
+            Ok(mut doc) => {
+                if doc.get("ok").and_then(Json::as_bool) == Some(false) {
+                    let why: String = doc
+                        .get("error")
+                        .and_then(Json::as_str)
+                        .unwrap_or("live actor lighting query failed")
+                        .to_string();
+                    return Ok(offline(&why, pid, &map));
+                }
+                doc.put("ok", true.into());
+                doc.put("connected", true.into());
+                if doc.get("key").is_none() {
+                    doc.put("key", key.into());
+                }
+                doc.put("games", games);
+                doc.put("targetPid", target_pid);
+                doc.put("pid", pid.map(|v| Json::Int(i64::from(v))).unwrap_or(Json::Null));
+                doc.put("map", map.as_str().into());
+                Ok(doc)
+            }
+            Err(f) => Ok(offline(&f.msg, pid, &map)),
+        }
+    }
+
+    fn lighting_live_actor_set(&self, j: &Json) -> Hr<Json> {
+        let pid: Option<u32> = crate::lighting::parse_pid_opt(j)?;
+        let key: String = crate::lighting::parse_actor_key(j)?;
+        let rig: Option<String> = crate::lighting::parse_rig_opt(j)?;
+        let patch: crate::lighting::LightPatch = crate::lighting::parse_light_patch(j)?;
+        let (tools, target, _, _): (&P, String, Option<u32>, String) = self.lighting_target(pid)?;
+        let _guard: MutexGuard<()> = lock(&self.lighting);
+        crate::lighting::live_actor_set(tools, &target, &key, rig.as_deref(), &patch)
+    }
+
+    fn lighting_live_actor_reset(&self, j: &Json) -> Hr<Json> {
+        let pid: Option<u32> = crate::lighting::parse_pid_opt(j)?;
+        let key: Option<String> = crate::lighting::parse_actor_reset_key(j)?;
+        let (tools, target, _, _): (&P, String, Option<u32>, String) = self.lighting_target(pid)?;
+        let _guard: MutexGuard<()> = lock(&self.lighting);
+        crate::lighting::live_actor_reset(tools, &target, key.as_deref())
     }
 
     fn behavior_live(&self, j: &Json) -> Hr<Json> {
@@ -1981,6 +2108,30 @@ impl Api {
                 };
                 Answer::json(&self.lighting_live(pid_opt)?)
             }
+            "/api/lighting/live/navi" => {
+                let pid_opt: Option<u32> = match r.param("pid") {
+                    None | Some("") => None,
+                    Some(raw) => Some(raw.parse::<u32>().map_err(|_| Fail::bad("pid must be a positive integer"))?),
+                };
+                Answer::json(&self.lighting_live_navi(pid_opt)?)
+            }
+            "/api/lighting/live/actor" => {
+                let pid_opt: Option<u32> = match r.param("pid") {
+                    None | Some("") => None,
+                    Some(raw) => Some(raw.parse::<u32>().map_err(|_| Fail::bad("pid must be a positive integer"))?),
+                };
+                let key: &str = match r.param("key") {
+                    None => "target",
+                    Some(raw) => {
+                        let k: &str = raw.trim();
+                        if !crate::lighting::valid_actor_key(k, false) {
+                            return Err(Fail::bad("key must be target, player, or <digits>.<digits>"));
+                        }
+                        k
+                    }
+                };
+                Answer::json(&self.lighting_live_actor(key, pid_opt)?)
+            }
             path if path.starts_with("/api/ui/asset/") => {
                 let mk: &P = self.require_longshot_mod()?;
                 let name: &str = path.strip_prefix("/api/ui/asset/").unwrap_or("");
@@ -2300,6 +2451,10 @@ impl Api {
             "/api/lighting/live/batch" => Answer::json(&self.lighting_live_batch(&j)?),
             "/api/lighting/live/reset" => Answer::json(&self.lighting_live_reset(&j)?),
             "/api/lighting/live/time" => Answer::json(&self.lighting_live_time(&j)?),
+            "/api/lighting/live/navi/set" => Answer::json(&self.lighting_live_navi_set(&j)?),
+            "/api/lighting/live/navi/reset" => Answer::json(&self.lighting_live_navi_reset(&j)?),
+            "/api/lighting/live/actor/set" => Answer::json(&self.lighting_live_actor_set(&j)?),
+            "/api/lighting/live/actor/reset" => Answer::json(&self.lighting_live_actor_reset(&j)?),
             "/api/editor/game" => Answer::json(&self.editor_live(&j)?),
             "/api/live/control" => Answer::json(&self.set_control(&j)?),
             "/api/live/select" => Answer::json(&self.select_live(&j)?),
@@ -4926,6 +5081,56 @@ mod tests {
         assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/set", &[ct, own], r#"{"name":"bogus","factor":1}"#)).status, 400);
         assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/time", &[ct, own], r#"{"hour":25}"#)).status, 400);
         assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/reset", &[ct, own], "{}")).status, 409);
+
+        let navi_live: Answer = a.answer(&rq("GET", "/api/lighting/live/navi", &[], ""));
+        assert_eq!(navi_live.status, 200);
+        let navi_j: Json = ootrr_core::json::parse(&String::from_utf8(navi_live.body).unwrap()).unwrap();
+        assert_eq!(navi_j.get("ok").and_then(Json::as_bool), Some(true));
+        assert_eq!(navi_j.get("connected").and_then(Json::as_bool), Some(false));
+
+        let actor_default: Answer = a.answer(&rq("GET", "/api/lighting/live/actor", &[], ""));
+        assert_eq!(actor_default.status, 200);
+        let actor_j: Json = ootrr_core::json::parse(&String::from_utf8(actor_default.body).unwrap()).unwrap();
+        assert_eq!(actor_j.get("ok").and_then(Json::as_bool), Some(true));
+        assert_eq!(actor_j.get("connected").and_then(Json::as_bool), Some(false));
+        assert_eq!(actor_j.get("key").and_then(Json::as_str), Some("target"));
+
+        let mut actor_req: Req = rq("GET", "/api/lighting/live/actor", &[], "");
+        actor_req.query = vec![("key".into(), "player".into())];
+        let actor_player: Answer = a.answer(&actor_req);
+        assert_eq!(actor_player.status, 200);
+        let actor_player_j: Json = ootrr_core::json::parse(&String::from_utf8(actor_player.body).unwrap()).unwrap();
+        assert_eq!(actor_player_j.get("key").and_then(Json::as_str), Some("player"));
+
+        for bad_key in ["", "bogus", "all"] {
+            actor_req.query = vec![("key".into(), bad_key.into())];
+            assert_eq!(a.answer(&actor_req).status, 400, "{bad_key}");
+        }
+
+        for path in [
+            "/api/lighting/live/navi/set",
+            "/api/lighting/live/navi/reset",
+            "/api/lighting/live/actor/set",
+            "/api/lighting/live/actor/reset",
+        ] {
+            assert!(is_game_press(path), "{path}");
+            assert!(is_longshot_post(path), "{path}");
+            assert_eq!(a.answer(&rq("POST", path, &[ct, own], "{}")).status, 404, "{path}");
+            assert_eq!(with_ls.answer(&rq("POST", path, &[ct], "{}")).status, 403, "{path}");
+        }
+
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/navi/set", &[ct, own], "{}")).status, 400);
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/navi/set", &[ct, own], r#"{"intensity":-1}"#)).status, 400);
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/navi/set", &[ct, own], r#"{"intensity":50}"#)).status, 409);
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/navi/reset", &[ct, own], "{}")).status, 409);
+
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/actor/set", &[ct, own], r#"{"key":"bad","intensity":50}"#)).status, 400);
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/actor/set", &[ct, own], r#"{"key":"target","rig":"","intensity":50}"#)).status, 400);
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/actor/set", &[ct, own], r#"{"key":"target"}"#)).status, 400);
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/actor/set", &[ct, own], r#"{"key":"player","rig":"*","radius":10}"#)).status, 409);
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/actor/reset", &[ct, own], r#"{"key":"bogus"}"#)).status, 400);
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/actor/reset", &[ct, own], r#"{"key":"all"}"#)).status, 409);
+        assert_eq!(with_ls.answer(&rq("POST", "/api/lighting/live/actor/reset", &[ct, own], "{}")).status, 409);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

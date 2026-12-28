@@ -19,6 +19,15 @@ use crate::warp;
 pub const FILE: &str = "darkness_config.json";
 pub const MIN_FACTOR: f64 = 0.0;
 pub const MAX_FACTOR: f64 = 16.0;
+pub const MIN_INTENSITY: f64 = 0.0;
+pub const MAX_INTENSITY: f64 = 10000.0;
+pub const MIN_RADIUS: f64 = 0.001;
+pub const MAX_RADIUS: f64 = 1000.0;
+pub const MIN_LIGHT_FACTOR: f64 = 0.0;
+pub const MAX_LIGHT_FACTOR: f64 = 64.0;
+pub const MIN_COLOR: f64 = 0.0;
+pub const MAX_COLOR: f64 = 16.0;
+pub const MAX_RIG_LEN: usize = 64;
 pub const GROUP_KEYS: [&str; 3] = ["all", "sky", "vfogemission"];
 pub const LIVE_FACTOR_KEYS: [&str; 18] = [
     "bgdif",
@@ -61,14 +70,76 @@ pub fn format_factor(v: f64) -> String {
 }
 
 pub fn parse_factor(v: &Json, label: &str) -> Hr<f64> {
+    parse_range(v, label, MIN_FACTOR, MAX_FACTOR)
+}
+
+fn parse_range(v: &Json, label: &str, min: f64, max: f64) -> Hr<f64> {
     let n: f64 = v
         .as_f64()
         .filter(|x| x.is_finite())
         .ok_or_else(|| Fail::bad(&format!("{label} must be a finite number")))?;
-    if !(MIN_FACTOR..=MAX_FACTOR).contains(&n) {
-        return Err(Fail::bad(&format!("{label} must be between {MIN_FACTOR} and {MAX_FACTOR}")));
+    if !(min..=max).contains(&n) {
+        return Err(Fail::bad(&format!("{label} must be between {min} and {max}")));
     }
     Ok(if n == 0.0 { 0.0 } else { n })
+}
+
+fn parse_rgb(v: &Json, label: &str, allow_str: bool) -> Hr<[f64; 3]> {
+    if let Some(arr) = v.as_arr() {
+        if arr.len() != 3 {
+            return Err(Fail::bad(&format!("{label} must be an array of 3 numbers")));
+        }
+        let r: f64 = parse_range(&arr[0], &format!("{label}[0]"), MIN_COLOR, MAX_COLOR)?;
+        let g: f64 = parse_range(&arr[1], &format!("{label}[1]"), MIN_COLOR, MAX_COLOR)?;
+        let b: f64 = parse_range(&arr[2], &format!("{label}[2]"), MIN_COLOR, MAX_COLOR)?;
+        return Ok([r, g, b]);
+    }
+    if allow_str && let Some(s) = v.as_str() {
+        let parts: Vec<&str> = s.split(',').map(str::trim).collect();
+        if parts.len() != 3 || parts.iter().any(|p| p.is_empty()) {
+            return Err(Fail::bad(&format!("{label} must be 3 comma-separated numbers")));
+        }
+        let mut out: [f64; 3] = [0.0; 3];
+        for (i, part) in parts.iter().enumerate() {
+            let n: f64 = part
+                .parse::<f64>()
+                .ok()
+                .filter(|x| x.is_finite())
+                .ok_or_else(|| Fail::bad(&format!("{label}[{i}] must be a finite number")))?;
+            if !(MIN_COLOR..=MAX_COLOR).contains(&n) {
+                return Err(Fail::bad(&format!("{label}[{i}] must be between {MIN_COLOR} and {MAX_COLOR}")));
+            }
+            out[i] = if n == 0.0 { 0.0 } else { n };
+        }
+        return Ok(out);
+    }
+    Err(Fail::bad(&format!("{label} must be an array of 3 numbers")))
+}
+
+fn validate_navi_obj(v: &Json, label: &str) -> Hr<Json> {
+    let pairs: &[(String, Json)] = v
+        .as_obj()
+        .ok_or_else(|| Fail::bad(&format!("{label} must be an object")))?;
+    let mut out: Vec<(String, Json)> = Vec::with_capacity(pairs.len());
+    for (k, val) in pairs {
+        let clean: Json = match k.as_str() {
+            "intensity" => Json::Num(parse_range(val, &format!("{label}.intensity"), MIN_INTENSITY, MAX_INTENSITY)?),
+            "intensity_factor" => Json::Num(parse_range(val, &format!("{label}.intensity_factor"), MIN_LIGHT_FACTOR, MAX_LIGHT_FACTOR)?),
+            "radius" => Json::Num(parse_range(val, &format!("{label}.radius"), MIN_RADIUS, MAX_RADIUS)?),
+            "radius_factor" => Json::Num(parse_range(val, &format!("{label}.radius_factor"), MIN_LIGHT_FACTOR, MAX_LIGHT_FACTOR)?),
+            "color" => {
+                let rgb: [f64; 3] = parse_rgb(val, &format!("{label}.color"), false)?;
+                Json::Arr(vec![Json::Num(rgb[0]), Json::Num(rgb[1]), Json::Num(rgb[2])])
+            }
+            "color_factor" => {
+                let rgb: [f64; 3] = parse_rgb(val, &format!("{label}.color_factor"), false)?;
+                Json::Arr(vec![Json::Num(rgb[0]), Json::Num(rgb[1]), Json::Num(rgb[2])])
+            }
+            _ => return Err(Fail::bad(&format!("{label}.{k} is not a known navi light field"))),
+        };
+        out.push((k.clone(), clean));
+    }
+    Ok(Json::Obj(out))
 }
 
 fn validate_factors_obj(v: &Json, label: &str) -> Hr<Json> {
@@ -395,9 +466,17 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
         }
     }
 
+    let navi_cfg: Option<Json> = match doc.get("navi") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(validate_navi_obj(v, "navi")?),
+    };
+
     let mut root_out: Json = Json::obj().with("version", Json::Int(version));
     if let Some(cands) = bgm_candidates {
         root_out.put("bgm_candidates", cands);
+    }
+    if let Some(navi) = navi_cfg {
+        root_out.put("navi", navi);
     }
     Ok(root_out
         .with("default", def_clean)
@@ -621,6 +700,211 @@ pub fn args_reset() -> Vec<String> {
     vec!["light".to_string(), "reset".to_string()]
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LightPatch {
+    pub intensity: Option<f64>,
+    pub intensity_factor: Option<f64>,
+    pub radius: Option<f64>,
+    pub radius_factor: Option<f64>,
+    pub color: Option<[f64; 3]>,
+    pub color_factor: Option<[f64; 3]>,
+}
+
+impl LightPatch {
+    pub fn is_empty(&self) -> bool {
+        self.intensity.is_none()
+            && self.intensity_factor.is_none()
+            && self.radius.is_none()
+            && self.radius_factor.is_none()
+            && self.color.is_none()
+            && self.color_factor.is_none()
+    }
+}
+
+pub fn valid_actor_key(s: &str, allow_all: bool) -> bool {
+    s == "player" || recolor::valid_key(s) || (allow_all && s == "all")
+}
+
+pub fn valid_rig(s: &str) -> bool {
+    if s == "*" {
+        return true;
+    }
+    !s.is_empty()
+        && s.len() <= MAX_RIG_LEN
+        && !s.trim().is_empty()
+        && s.bytes().all(|b| b.is_ascii() && !b.is_ascii_control())
+}
+
+pub fn parse_light_patch(j: &Json) -> Hr<LightPatch> {
+    if j.as_obj().is_none() {
+        return Err(Fail::bad("light patch must be an object"));
+    }
+    let intensity: Option<f64> = match j.get("intensity") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(parse_range(v, "intensity", MIN_INTENSITY, MAX_INTENSITY)?),
+    };
+    let intensity_factor: Option<f64> = match j.get("intensity_factor") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(parse_range(v, "intensity_factor", MIN_LIGHT_FACTOR, MAX_LIGHT_FACTOR)?),
+    };
+    let radius: Option<f64> = match j.get("radius") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(parse_range(v, "radius", MIN_RADIUS, MAX_RADIUS)?),
+    };
+    let radius_factor: Option<f64> = match j.get("radius_factor") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(parse_range(v, "radius_factor", MIN_LIGHT_FACTOR, MAX_LIGHT_FACTOR)?),
+    };
+    let color: Option<[f64; 3]> = match j.get("color") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(parse_rgb(v, "color", true)?),
+    };
+    let color_factor: Option<[f64; 3]> = match j.get("color_factor") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(parse_rgb(v, "color_factor", true)?),
+    };
+    let patch: LightPatch = LightPatch {
+        intensity,
+        intensity_factor,
+        radius,
+        radius_factor,
+        color,
+        color_factor,
+    };
+    if patch.is_empty() {
+        return Err(Fail::bad("at least one light field must be set"));
+    }
+    Ok(patch)
+}
+
+pub fn parse_actor_key(j: &Json) -> Hr<String> {
+    match j.get("key") {
+        None | Some(Json::Null) => Ok("target".to_string()),
+        Some(v) => {
+            let s: &str = v
+                .as_str()
+                .map(str::trim)
+                .ok_or_else(|| Fail::bad("key must be a string"))?;
+            if !valid_actor_key(s, false) {
+                return Err(Fail::bad("key must be target, player, or <digits>.<digits>"));
+            }
+            Ok(s.to_string())
+        }
+    }
+}
+
+pub fn parse_actor_reset_key(j: &Json) -> Hr<Option<String>> {
+    match j.get("key") {
+        None | Some(Json::Null) => Ok(None),
+        Some(v) => {
+            let s: &str = v
+                .as_str()
+                .map(str::trim)
+                .ok_or_else(|| Fail::bad("key must be a string"))?;
+            if !valid_actor_key(s, true) {
+                return Err(Fail::bad("key must be all, target, player, or <digits>.<digits>"));
+            }
+            Ok(Some(s.to_string()))
+        }
+    }
+}
+
+pub fn parse_rig_opt(j: &Json) -> Hr<Option<String>> {
+    match j.get("rig") {
+        None | Some(Json::Null) => Ok(None),
+        Some(v) => {
+            let s: &str = v
+                .as_str()
+                .map(str::trim)
+                .ok_or_else(|| Fail::bad("rig must be a string"))?;
+            if !valid_rig(s) {
+                return Err(Fail::bad("rig must be * or 1 to 64 printable ASCII characters"));
+            }
+            Ok(Some(s.to_string()))
+        }
+    }
+}
+
+fn format_rgb(rgb: [f64; 3]) -> String {
+    format!("{},{},{}", format_factor(rgb[0]), format_factor(rgb[1]), format_factor(rgb[2]))
+}
+
+fn push_patch_args(out: &mut Vec<String>, patch: &LightPatch) {
+    if let Some(v) = patch.intensity {
+        out.push("--intensity".to_string());
+        out.push(format_factor(v));
+    }
+    if let Some(v) = patch.intensity_factor {
+        out.push("--intensity-factor".to_string());
+        out.push(format_factor(v));
+    }
+    if let Some(v) = patch.radius {
+        out.push("--radius".to_string());
+        out.push(format_factor(v));
+    }
+    if let Some(v) = patch.radius_factor {
+        out.push("--radius-factor".to_string());
+        out.push(format_factor(v));
+    }
+    if let Some(rgb) = patch.color {
+        out.push("--color".to_string());
+        out.push(format_rgb(rgb));
+    }
+    if let Some(rgb) = patch.color_factor {
+        out.push("--color-factor".to_string());
+        out.push(format_rgb(rgb));
+    }
+}
+
+pub fn args_navi_get() -> Vec<String> {
+    vec!["light".to_string(), "navi".to_string(), "get".to_string()]
+}
+
+pub fn args_navi_set(patch: &LightPatch) -> Vec<String> {
+    let mut out: Vec<String> = vec!["light".to_string(), "navi".to_string(), "set".to_string()];
+    push_patch_args(&mut out, patch);
+    out
+}
+
+pub fn args_navi_reset() -> Vec<String> {
+    vec!["light".to_string(), "navi".to_string(), "reset".to_string()]
+}
+
+pub fn args_actor_get(key: &str) -> Vec<String> {
+    vec![
+        "light".to_string(),
+        "actor".to_string(),
+        "get".to_string(),
+        "--key".to_string(),
+        key.to_string(),
+    ]
+}
+
+pub fn args_actor_set(key: &str, rig: Option<&str>, patch: &LightPatch) -> Vec<String> {
+    let mut out: Vec<String> = vec![
+        "light".to_string(),
+        "actor".to_string(),
+        "set".to_string(),
+        "--key".to_string(),
+        key.to_string(),
+    ];
+    if let Some(r) = rig {
+        out.push("--rig".to_string());
+        out.push(r.to_string());
+    }
+    push_patch_args(&mut out, patch);
+    out
+}
+
+pub fn args_actor_reset(key: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = vec!["light".to_string(), "actor".to_string(), "reset".to_string()];
+    if let Some(k) = key {
+        out.push("--key".to_string());
+        out.push(k.to_string());
+    }
+    out
+}
+
 pub fn args_time(hour: i64) -> Vec<String> {
     vec!["time".to_string(), hour.to_string()]
 }
@@ -659,6 +943,30 @@ pub fn live_set(tools: &P, target: &str, name: &str, factor: f64) -> Hr<Json> {
 
 pub fn live_reset(tools: &P, target: &str) -> Hr<Json> {
     call_ctl(tools, target, &args_reset(), LIVE_TIMEOUT)
+}
+
+pub fn live_navi_get(tools: &P, target: &str) -> Hr<Json> {
+    call_ctl(tools, target, &args_navi_get(), LIVE_TIMEOUT)
+}
+
+pub fn live_navi_set(tools: &P, target: &str, patch: &LightPatch) -> Hr<Json> {
+    call_ctl(tools, target, &args_navi_set(patch), LIVE_TIMEOUT)
+}
+
+pub fn live_navi_reset(tools: &P, target: &str) -> Hr<Json> {
+    call_ctl(tools, target, &args_navi_reset(), LIVE_TIMEOUT)
+}
+
+pub fn live_actor_get(tools: &P, target: &str, key: &str) -> Hr<Json> {
+    call_ctl(tools, target, &args_actor_get(key), LIVE_TIMEOUT)
+}
+
+pub fn live_actor_set(tools: &P, target: &str, key: &str, rig: Option<&str>, patch: &LightPatch) -> Hr<Json> {
+    call_ctl(tools, target, &args_actor_set(key, rig, patch), LIVE_TIMEOUT)
+}
+
+pub fn live_actor_reset(tools: &P, target: &str, key: Option<&str>) -> Hr<Json> {
+    call_ctl(tools, target, &args_actor_reset(key), LIVE_TIMEOUT)
 }
 
 pub fn live_time(tools: &P, target: &str, hour: i64) -> Hr<Json> {
@@ -998,5 +1306,164 @@ mod tests {
         assert_eq!(c.get("little").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.8));
         assert_eq!(c.get("little").and_then(|t| t.get("hemi")).and_then(Json::as_f64), Some(0.52));
         assert_eq!(c.get("normal").and_then(Json::as_obj).map(<[_]>::len), Some(0));
+    }
+
+    #[test]
+    fn config_navi_section_is_optional_validated_and_preserved() {
+        let base: &str = r#"{"version":1,"default":{"storm":false,"factors":{"hemi":0.2}},"areas":{"A":{"storm":false,"factors":{}}}}"#;
+        let without_navi: Json = validate_config(&json::parse(base).unwrap()).unwrap();
+        assert!(without_navi.get("navi").is_none());
+
+        let with_null: &str = r#"{"version":1,"navi":null,"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#;
+        assert!(validate_config(&json::parse(with_null).unwrap()).unwrap().get("navi").is_none());
+
+        let with_navi: &str = r#"{
+            "version": 2,
+            "bgm_candidates": ["BGM_A"],
+            "navi": {
+                "intensity": 500.0,
+                "intensity_factor": 2.5,
+                "radius": 12.5,
+                "radius_factor": 1.25,
+                "color": [0.2, 0.8, 1.0],
+                "color_factor": [1.0, 1.0, 2.0]
+            },
+            "default": {"storm": false, "factors": {}},
+            "areas": {"A": {"dead_hands": 1, "storm": false, "bgm": "auto", "factors": {}}}
+        }"#;
+        let valid: Json = validate_config(&json::parse(with_navi).unwrap()).unwrap();
+        let navi: &Json = valid.get("navi").unwrap();
+        assert_eq!(navi.get("intensity").and_then(Json::as_f64), Some(500.0));
+        assert_eq!(navi.get("intensity_factor").and_then(Json::as_f64), Some(2.5));
+        assert_eq!(navi.get("radius").and_then(Json::as_f64), Some(12.5));
+        assert_eq!(navi.get("radius_factor").and_then(Json::as_f64), Some(1.25));
+        assert_eq!(navi.get("color").and_then(Json::as_arr).map(<[_]>::len), Some(3));
+        assert_eq!(navi.get("color_factor").and_then(Json::as_arr).map(<[_]>::len), Some(3));
+
+        for bad in [
+            r#"{"version":1,"navi":42,"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+            r#"{"version":1,"navi":{"unknown":1},"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+            r#"{"version":1,"navi":{"intensity":-0.1},"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+            r#"{"version":1,"navi":{"intensity":10000.1},"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+            r#"{"version":1,"navi":{"intensity_factor":64.1},"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+            r#"{"version":1,"navi":{"radius":0.0},"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+            r#"{"version":1,"navi":{"radius":1000.1},"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+            r#"{"version":1,"navi":{"radius_factor":-1},"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+            r#"{"version":1,"navi":{"color":[1,2]},"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+            r#"{"version":1,"navi":{"color":[1,2,16.1]},"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+            r#"{"version":1,"navi":{"color_factor":[-0.1,1,1]},"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+            r#"{"version":1,"navi":{"color":"1,1,1"},"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#,
+        ] {
+            let doc: Json = json::parse(bad).unwrap();
+            assert_eq!(validate_config(&doc).unwrap_err().status, 400, "{bad}");
+        }
+    }
+
+    #[test]
+    fn locational_light_patch_validators_and_argv_builders() {
+        assert!(valid_actor_key("target", false));
+        assert!(valid_actor_key("player", false));
+        assert!(valid_actor_key("12.345", false));
+        assert!(!valid_actor_key("all", false));
+        assert!(valid_actor_key("all", true));
+        assert!(!valid_actor_key("", true));
+        assert!(!valid_actor_key("12.", true));
+        assert!(!valid_actor_key(".34", true));
+        assert!(!valid_actor_key("abc.123", true));
+        assert!(!valid_actor_key("target ", true));
+
+        assert!(valid_rig("*"));
+        assert!(valid_rig("PointLight_0"));
+        assert!(valid_rig(&"a".repeat(64)));
+        assert!(!valid_rig(""));
+        assert!(!valid_rig("   "));
+        assert!(!valid_rig(&"a".repeat(65)));
+        assert!(!valid_rig("bad\nrig"));
+        assert!(!valid_rig("bad\x07rig"));
+
+        for bad in [
+            r#"{}"#,
+            r#"{"intensity":null}"#,
+            r#"{"intensity":-1}"#,
+            r#"{"intensity":10001}"#,
+            r#"{"intensity_factor":65}"#,
+            r#"{"radius":0}"#,
+            r#"{"radius":1001}"#,
+            r#"{"radius_factor":-0.5}"#,
+            r#"{"color":[1,2]}"#,
+            r#"{"color":"1,2"}"#,
+            r#"{"color":"1,2,17"}"#,
+            r#"{"color_factor":[0,0,-1]}"#,
+        ] {
+            let j: Json = json::parse(bad).unwrap();
+            assert_eq!(parse_light_patch(&j).unwrap_err().status, 400, "{bad}");
+        }
+
+        let p_arr: LightPatch = parse_light_patch(
+            &json::parse(r#"{"intensity":120,"radius":8.5,"color":[0.5,1,2],"color_factor":"1,0.5,0"}"#).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(p_arr.intensity, Some(120.0));
+        assert_eq!(p_arr.radius, Some(8.5));
+        assert_eq!(p_arr.color, Some([0.5, 1.0, 2.0]));
+        assert_eq!(p_arr.color_factor, Some([1.0, 0.5, 0.0]));
+
+        assert_eq!(args_navi_get(), vec!["light", "navi", "get"]);
+        assert_eq!(args_navi_reset(), vec!["light", "navi", "reset"]);
+        assert_eq!(
+            args_navi_set(&p_arr),
+            vec![
+                "light",
+                "navi",
+                "set",
+                "--intensity",
+                "120",
+                "--radius",
+                "8.5",
+                "--color",
+                "0.5,1,2",
+                "--color-factor",
+                "1,0.5,0",
+            ]
+        );
+
+        let p_fac: LightPatch = parse_light_patch(
+            &json::parse(r#"{"intensity_factor":3,"radius_factor":1.5}"#).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(args_actor_get("target"), vec!["light", "actor", "get", "--key", "target"]);
+        assert_eq!(args_actor_get("player"), vec!["light", "actor", "get", "--key", "player"]);
+        assert_eq!(args_actor_reset(None), vec!["light", "actor", "reset"]);
+        assert_eq!(args_actor_reset(Some("all")), vec!["light", "actor", "reset", "--key", "all"]);
+        assert_eq!(
+            args_actor_set("12.34", Some("Point_0"), &p_fac),
+            vec![
+                "light",
+                "actor",
+                "set",
+                "--key",
+                "12.34",
+                "--rig",
+                "Point_0",
+                "--intensity-factor",
+                "3",
+                "--radius-factor",
+                "1.5",
+            ]
+        );
+        assert_eq!(
+            args_actor_set("player", None, &p_fac),
+            vec![
+                "light",
+                "actor",
+                "set",
+                "--key",
+                "player",
+                "--intensity-factor",
+                "3",
+                "--radius-factor",
+                "1.5",
+            ]
+        );
     }
 }

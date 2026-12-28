@@ -4,6 +4,11 @@
   const LT_DEBOUNCE_MS = 150;
   const LT_POLL_MS = 2000;
   const LT_MAX_FACTOR = 16.0;
+  const LT_MAX_LIGHT_FACTOR = 64.0;
+  const LT_MAX_COLOR = 16.0;
+  const LT_MAX_INTENSITY = 10000.0;
+  const LT_MIN_RADIUS = 0.001;
+  const LT_MAX_RADIUS = 1000.0;
 
   const LT_GROUPS = [
     {
@@ -110,10 +115,34 @@
       palettes: [],
       values: []
     },
+    naviLive: {
+      loaded: false,
+      notSupported: false,
+      connected: false,
+      reason: "",
+      have: false,
+      frame: 0,
+      env_mult: null,
+      raw: null,
+      drawn: null,
+      override: null
+    },
+    actorLive: {
+      key: "target",
+      loaded: false,
+      notSupported: false,
+      connected: false,
+      reason: "",
+      lights: []
+    },
     activeEdit: 0,
     timers: {},
+    naviTimers: {},
+    actorTimers: {},
     pollHandle: null,
-    polling: false
+    polling: false,
+    naviPolling: false,
+    actorPolling: false
   };
 
   const byId = id => (typeof document !== "undefined" ? document.getElementById(id) : null);
@@ -150,6 +179,7 @@
   function extractConfig(res) {
     const out = { version: res.version || 2 };
     if (Array.isArray(res.bgm_candidates)) out.bgm_candidates = res.bgm_candidates;
+    if (res.navi && typeof res.navi === "object" && !Array.isArray(res.navi)) out.navi = res.navi;
     out.default = res.default || { storm: false, hands: { max_active: 3, interval_frames: 300 }, factors: {} };
     out.areas = res.areas || {};
     return cloneJson(out);
@@ -221,6 +251,16 @@
     const g = srgbByteToLin(parseInt(m[2], 16));
     const b = srgbByteToLin(parseInt(m[3], 16));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function hexToLinRgb(hex) {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || "");
+    if (!m) return [1, 1, 1];
+    return [
+      round4(srgbByteToLin(parseInt(m[1], 16))),
+      round4(srgbByteToLin(parseInt(m[2], 16))),
+      round4(srgbByteToLin(parseInt(m[3], 16)))
+    ];
   }
 
   function rgbLum(arr) {
@@ -414,9 +454,32 @@
     return n;
   }
 
+  function countNaviDiffs(a, b) {
+    const na = (a && typeof a === "object") ? a : {};
+    const nb = (b && typeof b === "object") ? b : {};
+    let n = 0;
+    for (const k of ["intensity", "intensity_factor", "radius", "radius_factor"]) {
+      const hasA = k in na && na[k] !== null && na[k] !== undefined;
+      const hasB = k in nb && nb[k] !== null && nb[k] !== undefined;
+      if (hasA !== hasB) { n++; continue; }
+      if (hasA && Math.abs(Number(na[k]) - Number(nb[k])) > 0.0005) n++;
+    }
+    for (const k of ["color", "color_factor"]) {
+      const hasA = Array.isArray(na[k]) && na[k].length === 3;
+      const hasB = Array.isArray(nb[k]) && nb[k].length === 3;
+      if (hasA !== hasB) { n++; continue; }
+      if (hasA) {
+        const diff = [0, 1, 2].some(i => Math.abs(Number(na[k][i]) - Number(nb[k][i])) > 0.0005);
+        if (diff) n++;
+      }
+    }
+    return n;
+  }
+
   function countConfigDiffs() {
     if (!LT.savedConfig || !LT.draftConfig) return 0;
     let diffs = 0;
+    diffs += countNaviDiffs(LT.savedConfig.navi, LT.draftConfig.navi);
     if (!!LT.savedConfig.default.storm !== !!LT.draftConfig.default.storm) diffs++;
     if (!handsEqual(LT.savedConfig.default.hands, LT.draftConfig.default.hands)) diffs++;
     diffs += countFactorDiffs(LT.savedConfig.default.factors, LT.draftConfig.default.factors);
@@ -468,6 +531,12 @@
     return n.startsWith("OotrrDark_") || r.startsWith("OotrrDark_");
   }
 
+  function stripDarkModName(s) {
+    let out = stripPalettePrefix(s);
+    if (out.startsWith("OotrrDark_")) out = out.slice("OotrrDark_".length);
+    return out.replace(/_(Super|Med|Little)$/i, "");
+  }
+
   function findAreaForLive(cfg, mapName, palettes) {
     if (!cfg || !cfg.areas) return null;
     const m = String(mapName || "").trim();
@@ -480,13 +549,83 @@
       .map(p => stripPalettePrefix(p && (p.res || p.name)))
       .filter(Boolean);
     for (const pn of palNames) {
+      const stripped = stripDarkModName(pn);
       for (const [key, area] of Object.entries(cfg.areas)) {
         for (const pref of (area.palettes || [])) {
-          if (pref && pn.startsWith(pref)) return key;
+          if (pref && (pn.startsWith(pref) || stripped.startsWith(pref))) return key;
         }
       }
     }
     return null;
+  }
+
+  function detectLoadedModPalette() {
+    if (!LT.live.connected) {
+      return { modded: false, paletteName: "", areaKey: "", tier: "", loadedFactors: {} };
+    }
+    const darkPal = (LT.live.palettes || []).find(isDarkModPalette);
+    if (!darkPal) {
+      return { modded: false, paletteName: "", areaKey: "", tier: "", loadedFactors: {} };
+    }
+    const rawName = String(darkPal.name || "");
+    const rawRes = stripPalettePrefix(darkPal.res || "");
+    const paletteName = rawName.startsWith("OotrrDark_") ? rawName : rawRes;
+    let tier = "super";
+    if (/_Super$/i.test(paletteName)) tier = "super";
+    else if (/_Med$/i.test(paletteName)) tier = "medium";
+    else if (/_Little$/i.test(paletteName)) tier = "little";
+    const cfg = LT.savedConfig || LT.draftConfig;
+    const areaKey = findAreaForLive(cfg, LT.live.map, LT.live.palettes) || LT.selectedArea || "default";
+    const loadedFactors = cfg ? computeTierFactors(cfg, areaKey, "", tier) : {};
+    return { modded: true, paletteName, areaKey, tier, loadedFactors };
+  }
+
+  function computeCompensatedLiveFactor(key, desiredVanillaFactor, loadedInfo) {
+    const info = loadedInfo || detectLoadedModPalette();
+    const desired = clamp(desiredVanillaFactor, 0, LT_MAX_FACTOR);
+    const loadedFactor = (info.modded && info.loadedFactors && key in info.loadedFactors)
+      ? Number(info.loadedFactors[key])
+      : 1.0;
+    if (info.modded && loadedFactor <= 1e-6) {
+      if (desired <= 1e-6) {
+        return { liveFactor: 0, loadedFactor: 0, bakedZero: false, capped: false };
+      }
+      return { liveFactor: 0, loadedFactor: 0, bakedZero: true, capped: false };
+    }
+    const rawMult = desired / loadedFactor;
+    const capped = rawMult > LT_MAX_FACTOR + 1e-9;
+    const liveFactor = clamp(rawMult, 0, LT_MAX_FACTOR);
+    return {
+      liveFactor: round4(liveFactor),
+      loadedFactor: round4(loadedFactor),
+      bakedZero: false,
+      capped
+    };
+  }
+
+  function buildCompensatedBatch(targetVanillaMap, loadedInfo, omitUnit) {
+    const factors = {};
+    const bakedZeroKeys = [];
+    const cappedKeys = [];
+    for (const [k, rawDesired] of Object.entries(targetVanillaMap || {})) {
+      if (!LT_ALL_KEYS.includes(k)) continue;
+      const c = computeCompensatedLiveFactor(k, Number(rawDesired), loadedInfo);
+      if (c.bakedZero) {
+        bakedZeroKeys.push(k);
+        continue;
+      }
+      if (c.capped) cappedKeys.push(k);
+      if (omitUnit && Math.abs(c.liveFactor - 1.0) <= 0.0005) continue;
+      factors[k] = c.liveFactor;
+    }
+    return { factors, bakedZeroKeys, cappedKeys };
+  }
+
+  function fmtCompNotes(bakedZeroKeys, cappedKeys) {
+    const parts = [];
+    if (bakedZeroKeys.length) parts.push(bakedZeroKeys.length + " baked-0");
+    if (cappedKeys.length) parts.push(cappedKeys.length + " capped at " + LT_MAX_FACTOR + "x");
+    return parts.length ? (", " + parts.join(", ")) : "";
   }
 
   function guardEdit(el) {
@@ -500,15 +639,55 @@
 
   function scheduleLiveSet(name, factor) {
     if (!LT.liveSync || !LT.live.connected) return;
-    const f = clamp(factor, 0, LT_MAX_FACTOR);
+    const desired = round4(clamp(factor, 0, LT_MAX_FACTOR));
     clearTimeout(LT.timers[name]);
     LT.timers[name] = setTimeout(async () => {
       try {
-        const res = await apiJson("/api/lighting/live/set", withPid({ name, factor: round4(f) }));
+        const loadedInfo = detectLoadedModPalette();
+        const groupObj = LT_GROUPS.find(g => g.name === name);
+        if (groupObj && loadedInfo.modded) {
+          const target = {};
+          for (const m of groupObj.members) target[m] = desired;
+          const batch = buildCompensatedBatch(target, loadedInfo, false);
+          if (!Object.keys(batch.factors).length) {
+            setStatus(name + ": baked 0 in loaded mod (edit config + rebuild to raise)", "bad");
+            return;
+          }
+          const res = await apiJson("/api/lighting/live/batch", withPid({ factors: batch.factors, reset_first: false }));
+          if (res && res.ok === false) {
+            setStatus("Error: " + errText(res, "live group set failed"), "bad");
+          } else {
+            const notes = fmtCompNotes(batch.bakedZeroKeys, batch.cappedKeys);
+            setStatus("Live: " + name + " -> " + desired.toFixed(2) + "x vanilla (" + (res.applied || []).length + " rows" + notes + ")", "ok");
+            setTimeout(pollLive, 140);
+          }
+          return;
+        }
+        if (!groupObj) {
+          const comp = computeCompensatedLiveFactor(name, desired, loadedInfo);
+          if (comp.bakedZero) {
+            setStatus(name + ": baked 0 in loaded mod (edit config + rebuild to raise)", "bad");
+            return;
+          }
+          const res = await apiJson("/api/lighting/live/set", withPid({ name, factor: comp.liveFactor }));
+          if (res && res.ok === false) {
+            setStatus("Error: " + (res.error || "live set failed"), "bad");
+          } else {
+            if (loadedInfo.modded && Math.abs(comp.loadedFactor - 1.0) > 0.0005) {
+              const capNote = comp.capped ? ", capped at " + LT_MAX_FACTOR + "x" : "";
+              setStatus("Live: " + name + " -> " + desired.toFixed(2) + "x vanilla (sent " + comp.liveFactor.toFixed(2) + "x to mod" + capNote + ")", "ok");
+            } else {
+              setStatus("Live: " + name + " = " + comp.liveFactor.toFixed(2) + "x", "ok");
+            }
+            setTimeout(pollLive, 140);
+          }
+          return;
+        }
+        const res = await apiJson("/api/lighting/live/set", withPid({ name, factor: desired }));
         if (res && res.ok === false) {
           setStatus("Error: " + (res.error || "live set failed"), "bad");
         } else {
-          setStatus("Live: " + name + " = " + round4(f) + "x", "ok");
+          setStatus("Live: " + name + " = " + desired.toFixed(2) + "x", "ok");
           setTimeout(pollLive, 140);
         }
       } catch (e) {
@@ -578,12 +757,22 @@
     }
   }
 
+  function fullVanillaTargetMap(partialFactors) {
+    const out = {};
+    for (const k of LT_ALL_KEYS) {
+      out[k] = (partialFactors && k in partialFactors) ? Number(partialFactors[k]) : 1.0;
+    }
+    return out;
+  }
+
   async function applyTierPreview(tier) {
     if (!LT.draftConfig) return;
     LT.previewTier = tier;
     renderTierBar();
-    const factors = liveOnlyFactors(computeTierFactors(LT.draftConfig, LT.selectedArea, LT.selectedPalette, tier));
-    const keys = Object.keys(factors);
+    const rawTier = tier === "normal"
+      ? {}
+      : liveOnlyFactors(computeTierFactors(LT.draftConfig, LT.selectedArea, LT.selectedPalette, tier));
+    const keys = Object.keys(rawTier);
     const tierInfo = LT_TIERS.find(t => t.key === tier);
     const label = tierInfo ? tierInfo.label : tier;
     if (!LT.live.connected) {
@@ -592,11 +781,24 @@
     }
     setStatus("Applying tier " + label + "...", "");
     try {
-      if (tier === "normal" || !keys.length) {
+      const loadedInfo = detectLoadedModPalette();
+      if (loadedInfo.modded) {
+        const target = fullVanillaTargetMap(rawTier);
+        const batch = buildCompensatedBatch(target, loadedInfo, true);
+        const notes = fmtCompNotes(batch.bakedZeroKeys, batch.cappedKeys);
+        if (!Object.keys(batch.factors).length) {
+          await apiJson("/api/lighting/live/reset", withPid({}));
+          setStatus("Live tier: " + label + " (matches loaded mod" + notes + ")", "ok");
+        } else {
+          const res = await apiJson("/api/lighting/live/batch", withPid({ factors: batch.factors, reset_first: true }));
+          if (res && res.ok === false) setStatus("Error: " + errText(res, "tier preview failed"), "bad");
+          else setStatus("Live tier: " + label + " (" + (res.applied || []).length + " compensated" + notes + ")", "ok");
+        }
+      } else if (tier === "normal" || !keys.length) {
         await apiJson("/api/lighting/live/reset", withPid({}));
         setStatus("Live tier: " + label + " (1.0x)", "ok");
       } else {
-        const res = await apiJson("/api/lighting/live/batch", withPid({ factors, reset_first: true }));
+        const res = await apiJson("/api/lighting/live/batch", withPid({ factors: rawTier, reset_first: true }));
         if (res && res.ok === false) setStatus("Error: " + errText(res, "tier preview failed"), "bad");
         else setStatus("Live tier: " + label + " (" + (res.applied || []).length + " rows)", "ok");
       }
@@ -625,12 +827,25 @@
     }
     setStatus("Applying preset " + key + "...", "");
     try {
-      if (key === "reset") {
-        await apiJson("/api/lighting/live/reset", withPid({}));
-        setStatus("Live + Draft: reset 1.0x", "ok");
-      } else if (key === "pitch") {
+      const loadedInfo = detectLoadedModPalette();
+      if (key === "pitch") {
         await apiJson("/api/lighting/live/batch", withPid({ factors: { all: 0 }, reset_first: false }));
         setStatus("Live + Draft: Pitch Black", "ok");
+      } else if (loadedInfo.modded) {
+        const target = fullVanillaTargetMap(preset);
+        const batch = buildCompensatedBatch(target, loadedInfo, true);
+        const notes = fmtCompNotes(batch.bakedZeroKeys, batch.cappedKeys);
+        if (!Object.keys(batch.factors).length) {
+          await apiJson("/api/lighting/live/reset", withPid({}));
+          setStatus("Live + Draft: " + key + " (matches loaded mod" + notes + ")", "ok");
+        } else {
+          const res = await apiJson("/api/lighting/live/batch", withPid({ factors: batch.factors, reset_first: true }));
+          if (res && res.ok === false) setStatus("Error: " + errText(res, "preset failed"), "bad");
+          else setStatus("Live + Draft: " + key + " (" + (res.applied || []).length + " compensated" + notes + ")", "ok");
+        }
+      } else if (key === "reset") {
+        await apiJson("/api/lighting/live/reset", withPid({}));
+        setStatus("Live + Draft: reset 1.0x", "ok");
       } else {
         const res = await apiJson("/api/lighting/live/batch", withPid({ factors: preset, reset_first: true }));
         if (res && res.ok === false) setStatus("Error: " + errText(res, "preset failed"), "bad");
@@ -646,11 +861,26 @@
   async function applyAreaToGame() {
     const cfg = LT.draftConfig || LT.savedConfig;
     if (!LT.live.connected || !cfg) return;
-    const eff = liveOnlyFactors(computeTierFactors(cfg, LT.selectedArea, LT.selectedPalette, LT.previewTier));
+    const eff = LT.previewTier === "normal"
+      ? {}
+      : liveOnlyFactors(computeTierFactors(cfg, LT.selectedArea, LT.selectedPalette, LT.previewTier));
     const keys = Object.keys(eff);
     setStatus("Applying area to game...", "");
     try {
-      if (LT.previewTier === "normal" || !keys.length) {
+      const loadedInfo = detectLoadedModPalette();
+      if (loadedInfo.modded) {
+        const target = fullVanillaTargetMap(eff);
+        const batch = buildCompensatedBatch(target, loadedInfo, true);
+        const notes = fmtCompNotes(batch.bakedZeroKeys, batch.cappedKeys);
+        if (!Object.keys(batch.factors).length) {
+          await apiJson("/api/lighting/live/reset", withPid({}));
+          setStatus("Live: applied area (matches loaded mod" + notes + ")", "ok");
+        } else {
+          const res = await apiJson("/api/lighting/live/batch", withPid({ factors: batch.factors, reset_first: true }));
+          if (res && res.ok === false) setStatus("Error: " + errText(res, "apply failed"), "bad");
+          else setStatus("Live: applied area (" + (res.applied || []).length + " compensated" + notes + ")", "ok");
+        }
+      } else if (LT.previewTier === "normal" || !keys.length) {
         await apiJson("/api/lighting/live/reset", withPid({}));
         setStatus("Live: applied area (1.0x vanilla)", "ok");
       } else {
@@ -667,10 +897,10 @@
 
   async function resetGameOnly() {
     if (!LT.live.connected) return;
-    setStatus("Resetting game lighting...", "");
+    setStatus("Clearing live overrides...", "");
     try {
       await apiJson("/api/lighting/live/reset", withPid({}));
-      setStatus("Live: reset to 1.0x", "ok");
+      setStatus("Live: cleared live overrides", "ok");
     } catch (e) {
       setStatus("Error: " + (e.message || String(e)), "bad");
     } finally {
@@ -705,6 +935,7 @@
       renderAreaSelectors();
       renderTierBar();
       renderAllRows();
+      renderNaviTab();
       setStatus("Saved darkness_config.json", "ok");
     } catch (e) {
       setStatus("Error: save failed (" + (e.message || e) + ")", "bad");
@@ -728,6 +959,7 @@
     renderAreaSelectors();
     renderTierBar();
     renderAllRows();
+    renderNaviTab();
     setStatus("Reverted unsaved draft edits", "");
   }
 
@@ -874,8 +1106,11 @@
     }
 
     if (darkCallout) {
-      const hasDarkMod = live.connected && (live.palettes || []).some(isDarkModPalette);
-      darkCallout.hidden = !hasDarkMod;
+      const loadedInfo = detectLoadedModPalette();
+      darkCallout.hidden = !loadedInfo.modded;
+      if (loadedInfo.modded) {
+        darkCallout.textContent = "Mod-aware mode active (" + loadedInfo.paletteName + "): sliders & Tier Preview target values relative to vanilla and automatically compensate for the loaded mod (up to Longshot's 16x cap). Channels baked to 0 in the mod cannot be raised live.";
+      }
     }
 
     if (pidSel) {
@@ -1142,7 +1377,26 @@
         const vals = g.members.map(m => (m in factors ? Number(factors[m]) : 1.0));
         const allSame = vals.every(v => Math.abs(v - vals[0]) < 0.001);
         const show = allSame ? vals[0] : 1.0;
-        const rng = row.querySelector('input[type="range"]');
+        const rdMod = row.querySelector(".lt-rd-mod");
+    if (rdMod) {
+      if (modInfo.modded && comp) {
+        rdMod.hidden = false;
+        if (comp.bakedZero) {
+          rdMod.className = "lt-rd-mod warn";
+          rdMod.textContent = "Mod: 0.00x · Baked 0 in mod";
+        } else if (comp.capped) {
+          rdMod.className = "lt-rd-mod warn";
+          rdMod.textContent = "Mod: " + comp.loadedFactor.toFixed(2) + "x · Live mult: " + comp.liveFactor.toFixed(2) + "x (Capped 16x)";
+        } else {
+          rdMod.className = "lt-rd-mod";
+          rdMod.textContent = "Mod: " + comp.loadedFactor.toFixed(2) + "x · Live mult: " + comp.liveFactor.toFixed(2) + "x";
+        }
+      } else {
+        rdMod.hidden = true;
+      }
+    }
+
+    const rng = row.querySelector('input[type="range"]');
         const num = row.querySelector(".lt-num");
         rng.value = String(clamp(show, 0, g.max));
         num.value = show.toFixed(2);
@@ -1150,7 +1404,7 @@
     }
   }
 
-  function renderValueRow(container, name, liveItem, draftFactor) {
+  function renderValueRow(container, name, liveItem, draftFactor, loadedInfo) {
     const meta = LT_ROW_META[name] || { kind: "float", label: name, desc: "" };
     const isRgb = meta.kind === "rgb";
     const isAlpha = meta.kind === "alpha";
@@ -1170,6 +1424,8 @@
     const savedFactor = readSavedFactor(LT.selectedArea, LT.selectedPalette, name);
     const dirty = Math.abs(factor - savedFactor) > 0.0005;
     const modified = Math.abs(factor - 1.0) > 0.0005;
+    const modInfo = loadedInfo || detectLoadedModPalette();
+    const comp = modInfo.modded ? computeCompensatedLiveFactor(name, factor, modInfo) : null;
 
     let row = container.querySelector('[data-lt-name="' + name + '"]');
     if (!row) {
@@ -1190,7 +1446,8 @@
         mk("div", { className: "lt-sdesc", text: meta.desc }),
         mk("div", { className: "lt-readouts" },
           mk("span", { className: "lt-rd-cfg" }),
-          mk("span", { className: "lt-rd-live" })
+          mk("span", { className: "lt-rd-live" }),
+          mk("span", { className: "lt-rd-mod", hidden: true })
         ),
         mk("div", { className: "lt-sctrl" + (isRgb ? " rgb" : "") }, picker, rng, num, zeroBtn, rstBtn)
       );
@@ -1256,7 +1513,7 @@
       container.appendChild(row);
     }
 
-    const useLiveScalar = isLive && LT.liveSync && !isRgb && hasRaw && !rawIsZero;
+    const useLiveScalar = isLive && LT.liveSync && !modInfo.modded && !isRgb && hasRaw && !rawIsZero;
     row._ctx = { liveItem, rawScalar, useLiveScalar };
     row.className = "lt-srow" + (dirty ? " dirty" : modified ? " mod" : "") + (isLive && !hasRaw ? " dim" : "");
 
@@ -1315,6 +1572,25 @@
       rdLive.textContent = "Game: " + fmtNum(rawScalar) + " → " + fmtNum(drawnScalar) + liveFacTag;
     }
 
+    const rdMod = row.querySelector(".lt-rd-mod");
+    if (rdMod) {
+      if (modInfo.modded && comp) {
+        rdMod.hidden = false;
+        if (comp.bakedZero) {
+          rdMod.className = "lt-rd-mod warn";
+          rdMod.textContent = "Mod: 0.00x · Baked 0 in mod";
+        } else if (comp.capped) {
+          rdMod.className = "lt-rd-mod warn";
+          rdMod.textContent = "Mod: " + comp.loadedFactor.toFixed(2) + "x · Live mult: " + comp.liveFactor.toFixed(2) + "x (Capped 16x)";
+        } else {
+          rdMod.className = "lt-rd-mod";
+          rdMod.textContent = "Mod: " + comp.loadedFactor.toFixed(2) + "x · Live mult: " + comp.liveFactor.toFixed(2) + "x";
+        }
+      } else {
+        rdMod.hidden = true;
+      }
+    }
+
     const rng = row.querySelector('input[type="range"]');
     const num = row.querySelector(".lt-num");
     const picker = row.querySelector(".lt-picker");
@@ -1361,19 +1637,631 @@
     renderGroups();
     const factors = getActiveFactorMap(LT.draftConfig, LT.selectedArea, LT.selectedPalette);
     const liveMap = liveRowMap();
+    const loadedInfo = detectLoadedModPalette();
     const coreBox = byId("lt-core-rows");
     const fogBox = byId("lt-fog-rows");
     if (coreBox) {
       for (const name of LT_CORE_ORDER) {
         const f = name in factors ? Number(factors[name]) : 1.0;
-        renderValueRow(coreBox, name, liveMap[name] || null, f);
+        renderValueRow(coreBox, name, liveMap[name] || null, f, loadedInfo);
       }
     }
     if (fogBox) {
       for (const name of LT_FOG_ORDER) {
         const f = name in factors ? Number(factors[name]) : 1.0;
-        renderValueRow(fogBox, name, liveMap[name] || null, f);
+        renderValueRow(fogBox, name, liveMap[name] || null, f, loadedInfo);
       }
+    }
+  }
+
+  function getNaviDraft() {
+    if (!LT.draftConfig) return {};
+    return (LT.draftConfig.navi && typeof LT.draftConfig.navi === "object") ? LT.draftConfig.navi : {};
+  }
+
+  function cleanNaviDraft() {
+    if (!LT.draftConfig || !LT.draftConfig.navi) return;
+    if (!Object.keys(LT.draftConfig.navi).length) delete LT.draftConfig.navi;
+  }
+
+  function setNaviDraftField(field, value) {
+    if (!LT.draftConfig) return;
+    if (!LT.draftConfig.navi || typeof LT.draftConfig.navi !== "object") LT.draftConfig.navi = {};
+    const navi = LT.draftConfig.navi;
+    let livePatch = null;
+    if (field === "intensity_factor" || field === "radius_factor") {
+      if (value === null || value === undefined) {
+        delete navi[field];
+        livePatch = { [field]: 1.0 };
+      } else {
+        const f = round4(clamp(value, 0, LT_MAX_LIGHT_FACTOR));
+        if (Math.abs(f - 1.0) <= 0.0005) delete navi[field];
+        else navi[field] = f;
+        livePatch = { [field]: f };
+      }
+    } else if (field === "color_factor") {
+      if (!Array.isArray(value) || value.length !== 3) {
+        delete navi.color_factor;
+        livePatch = { color_factor: [1, 1, 1] };
+      } else {
+        const rgb = value.map(v => round4(clamp(v, 0, LT_MAX_COLOR)));
+        if (rgb.every(c => Math.abs(c - 1.0) <= 0.0005)) delete navi.color_factor;
+        else navi.color_factor = rgb;
+        livePatch = { color_factor: rgb };
+      }
+    } else if (field === "intensity") {
+      if (value === null || value === undefined || value === "") {
+        delete navi.intensity;
+      } else {
+        const v = round4(clamp(value, 0, LT_MAX_INTENSITY));
+        navi.intensity = v;
+        livePatch = { intensity: v };
+      }
+    } else if (field === "radius") {
+      if (value === null || value === undefined || value === "") {
+        delete navi.radius;
+      } else {
+        const v = round4(clamp(value, LT_MIN_RADIUS, LT_MAX_RADIUS));
+        navi.radius = v;
+        livePatch = { radius: v };
+      }
+    } else if (field === "color") {
+      if (!Array.isArray(value) || value.length !== 3) {
+        delete navi.color;
+      } else {
+        const rgb = value.map(v => round4(clamp(v, 0, LT_MAX_COLOR)));
+        navi.color = rgb;
+        livePatch = { color: rgb };
+      }
+    }
+    cleanNaviDraft();
+    updateSaveBar();
+    renderNaviTab();
+    if (livePatch && LT.liveSync && LT.live.connected && !LT.naviLive.notSupported) {
+      scheduleNaviLiveSet(field, livePatch);
+    } else if (livePatch) {
+      setStatus("Navi draft: " + field + " updated", "");
+    }
+  }
+
+  function scheduleNaviLiveSet(timerKey, patch) {
+    if (!LT.liveSync || !LT.live.connected || LT.naviLive.notSupported) return;
+    clearTimeout(LT.naviTimers[timerKey]);
+    LT.naviTimers[timerKey] = setTimeout(async () => {
+      try {
+        const res = await apiJson("/api/lighting/live/navi/set", withPid(patch));
+        if (res && res.ok === false) {
+          setStatus("Error: " + errText(res, "navi set failed"), "bad");
+        } else {
+          setStatus("Live Navi: " + timerKey + " updated", "ok");
+          setTimeout(pollNaviLive, 140);
+        }
+      } catch (e) {
+        if (e && e.status === 404) {
+          LT.naviLive.notSupported = true;
+          renderNaviTab();
+          setStatus("Live Navi routes require DevTools rebuild/restart", "");
+        } else {
+          setStatus("Error: " + (e.message || String(e)), "bad");
+        }
+      }
+    }, LT_DEBOUNCE_MS);
+  }
+
+  async function pollNaviLive(forceRetry) {
+    if (LT.naviPolling) return;
+    if (LT.naviLive.notSupported && !forceRetry) return;
+    LT.naviPolling = true;
+    try {
+      const p = currentPidNum();
+      const url = p ? ("/api/lighting/live/navi?pid=" + p) : "/api/lighting/live/navi";
+      const res = await apiJson(url);
+      LT.naviLive = {
+        loaded: true,
+        notSupported: false,
+        connected: !!res.connected,
+        reason: res.reason || "",
+        have: !!res.have,
+        frame: res.frame || 0,
+        env_mult: res.env_mult !== undefined ? res.env_mult : null,
+        raw: res.raw || null,
+        drawn: res.drawn || null,
+        override: res.override || null
+      };
+    } catch (e) {
+      if (e && e.status === 404) {
+        LT.naviLive.loaded = true;
+        LT.naviLive.notSupported = true;
+        LT.naviLive.connected = false;
+        LT.naviLive.reason = "HTTP 404";
+      } else {
+        LT.naviLive.loaded = true;
+        LT.naviLive.connected = false;
+        LT.naviLive.reason = e.message || String(e);
+      }
+    } finally {
+      LT.naviPolling = false;
+      renderNaviTab();
+    }
+  }
+
+  async function resetNaviLive() {
+    if (!LT.live.connected || LT.naviLive.notSupported) return;
+    setStatus("Resetting Navi live lighting...", "");
+    try {
+      const res = await apiJson("/api/lighting/live/navi/reset", withPid({}));
+      if (res && res.ok === false) setStatus("Error: " + errText(res, "navi reset failed"), "bad");
+      else setStatus("Live Navi: reset to default", "ok");
+    } catch (e) {
+      if (e && e.status === 404) {
+        LT.naviLive.notSupported = true;
+        renderNaviTab();
+      } else {
+        setStatus("Error: " + (e.message || String(e)), "bad");
+      }
+    } finally {
+      setTimeout(pollNaviLive, 160);
+    }
+  }
+
+  async function applyNaviConfigToGame() {
+    if (!LT.live.connected || LT.naviLive.notSupported) return;
+    const navi = getNaviDraft();
+    const keys = Object.keys(navi);
+    if (!keys.length) {
+      await resetNaviLive();
+      return;
+    }
+    setStatus("Applying Navi config to game...", "");
+    try {
+      const res = await apiJson("/api/lighting/live/navi/set", withPid(navi));
+      if (res && res.ok === false) setStatus("Error: " + errText(res, "navi apply failed"), "bad");
+      else setStatus("Live Navi: applied config (" + keys.length + " fields)", "ok");
+    } catch (e) {
+      if (e && e.status === 404) {
+        LT.naviLive.notSupported = true;
+        renderNaviTab();
+      } else {
+        setStatus("Error: " + (e.message || String(e)), "bad");
+      }
+    } finally {
+      setTimeout(pollNaviLive, 160);
+    }
+  }
+
+  function renderNaviTab() {
+    const pane = byId("lt-tab-navi");
+    if (!pane) return;
+    const nl = LT.naviLive;
+    const navi = getNaviDraft();
+    const savedNavi = (LT.savedConfig && LT.savedConfig.navi) || {};
+
+    const banner404 = byId("lt-navi-404-banner");
+    if (banner404) banner404.hidden = !nl.notSupported;
+
+    const badge = byId("lt-navi-status-badge");
+    if (badge) {
+      if (nl.notSupported) {
+        badge.className = "lt-badge warn";
+        badge.textContent = "Live routes unavailable (404)";
+      } else if (!nl.connected) {
+        badge.className = "lt-badge";
+        badge.textContent = nl.reason ? ("Offline: " + nl.reason) : "Offline";
+      } else {
+        const parts = [nl.have ? "have" : "waiting"];
+        if (nl.frame) parts.push("frame " + nl.frame);
+        if (nl.env_mult !== null && nl.env_mult !== undefined) parts.push("env_mult " + fmtNum(nl.env_mult));
+        badge.className = "lt-badge " + (nl.have ? "ok" : "info");
+        badge.textContent = parts.join(" · ");
+      }
+    }
+
+    const resetBtn = byId("lt-navi-reset");
+    const applyBtn = byId("lt-navi-apply");
+    if (resetBtn) resetBtn.disabled = !LT.live.connected || nl.notSupported;
+    if (applyBtn) applyBtn.disabled = !LT.live.connected || nl.notSupported;
+
+    const intFac = "intensity_factor" in navi ? Number(navi.intensity_factor) : 1.0;
+    const radFac = "radius_factor" in navi ? Number(navi.radius_factor) : 1.0;
+    const colFac = Array.isArray(navi.color_factor) && navi.color_factor.length === 3
+      ? navi.color_factor.map(Number)
+      : [1, 1, 1];
+
+    const savedIntFac = "intensity_factor" in savedNavi ? Number(savedNavi.intensity_factor) : 1.0;
+    const savedRadFac = "radius_factor" in savedNavi ? Number(savedNavi.radius_factor) : 1.0;
+    const savedColFac = Array.isArray(savedNavi.color_factor) && savedNavi.color_factor.length === 3
+      ? savedNavi.color_factor.map(Number)
+      : [1, 1, 1];
+
+    const intCfg = byId("lt-navi-int-cfg");
+    const intLive = byId("lt-navi-int-live");
+    const intDirty = Math.abs(intFac - savedIntFac) > 0.0005;
+    if (intCfg) {
+      intCfg.className = "lt-rd-cfg" + (intDirty ? " dirty" : Math.abs(intFac - 1) > 0.0005 ? " mod" : "");
+      intCfg.textContent = "Config: " + intFac.toFixed(2) + "x";
+    }
+    if (intLive) {
+      if (nl.connected && nl.raw && nl.drawn) {
+        intLive.className = "lt-rd-live ok";
+        intLive.textContent = "Live: " + fmtNum(nl.raw.intensity) + " → " + fmtNum(nl.drawn.intensity);
+      } else {
+        intLive.className = "lt-rd-live";
+        intLive.textContent = nl.notSupported ? "Live: 404" : "Live: offline";
+      }
+    }
+
+    const radCfg = byId("lt-navi-rad-cfg");
+    const radLive = byId("lt-navi-rad-live");
+    const radDirty = Math.abs(radFac - savedRadFac) > 0.0005;
+    if (radCfg) {
+      radCfg.className = "lt-rd-cfg" + (radDirty ? " dirty" : Math.abs(radFac - 1) > 0.0005 ? " mod" : "");
+      radCfg.textContent = "Config: " + radFac.toFixed(2) + "x";
+    }
+    if (radLive) {
+      if (nl.connected && nl.raw && nl.drawn) {
+        radLive.className = "lt-rd-live ok";
+        radLive.textContent = "Live: " + fmtNum(nl.raw.radius) + " → " + fmtNum(nl.drawn.radius);
+      } else {
+        radLive.className = "lt-rd-live";
+        radLive.textContent = nl.notSupported ? "Live: 404" : "Live: offline";
+      }
+    }
+
+    const colCfg = byId("lt-navi-col-cfg");
+    const colLive = byId("lt-navi-col-live");
+    const colDirty = [0, 1, 2].some(i => Math.abs(colFac[i] - savedColFac[i]) > 0.0005);
+    const colMod = [0, 1, 2].some(i => Math.abs(colFac[i] - 1) > 0.0005);
+    if (colCfg) {
+      colCfg.className = "lt-rd-cfg" + (colDirty ? " dirty" : colMod ? " mod" : "");
+      colCfg.textContent = "Config: " + fmtRgb(colFac);
+    }
+    if (colLive) {
+      colLive.replaceChildren();
+      if (nl.connected && nl.raw && Array.isArray(nl.raw.color) && nl.drawn && Array.isArray(nl.drawn.color)) {
+        colLive.className = "lt-rd-live ok";
+        colLive.append(
+          document.createTextNode("Live: "),
+          mk("span", { className: "lt-swatch sm", style: { background: rgbToHex(nl.raw.color) } }),
+          document.createTextNode(" " + fmtRgb(nl.raw.color) + " → "),
+          mk("span", { className: "lt-swatch sm", style: { background: rgbToHex(nl.drawn.color) } }),
+          document.createTextNode(" " + fmtRgb(nl.drawn.color))
+        );
+      } else {
+        colLive.className = "lt-rd-live";
+        colLive.textContent = nl.notSupported ? "Live: 404" : "Live: offline";
+      }
+    }
+
+    if (LT.activeEdit === 0) {
+      const intRng = byId("lt-navi-int-rng");
+      const intNum = byId("lt-navi-int-num");
+      if (intRng) intRng.value = String(clamp(intFac, 0, 8));
+      if (intNum) intNum.value = intFac.toFixed(2);
+
+      const radRng = byId("lt-navi-rad-rng");
+      const radNum = byId("lt-navi-rad-num");
+      if (radRng) radRng.value = String(clamp(radFac, 0, 8));
+      if (radNum) radNum.value = radFac.toFixed(2);
+
+      const colPick = byId("lt-navi-col-picker");
+      const colR = byId("lt-navi-col-r");
+      const colG = byId("lt-navi-col-g");
+      const colB = byId("lt-navi-col-b");
+      if (colPick) colPick.value = rgbToHex(colFac);
+      if (colR) colR.value = colFac[0].toFixed(2);
+      if (colG) colG.value = colFac[1].toFixed(2);
+      if (colB) colB.value = colFac[2].toFixed(2);
+
+      const absInt = byId("lt-navi-abs-int");
+      const absRad = byId("lt-navi-abs-rad");
+      if (absInt) absInt.value = ("intensity" in navi && navi.intensity !== null && navi.intensity !== undefined) ? String(navi.intensity) : "";
+      if (absRad) absRad.value = ("radius" in navi && navi.radius !== null && navi.radius !== undefined) ? String(navi.radius) : "";
+    }
+  }
+
+  async function pollActorLive(keyOpt, forceRetry) {
+    if (LT.actorPolling) return;
+    if (keyOpt !== undefined && keyOpt !== null) {
+      const cleaned = String(keyOpt).trim();
+      if (cleaned) LT.actorLive.key = cleaned;
+    }
+    if (LT.actorLive.notSupported && !forceRetry) {
+      renderActorTab();
+      return;
+    }
+    LT.actorPolling = true;
+    try {
+      const key = LT.actorLive.key || "target";
+      const params = new URLSearchParams();
+      params.set("key", key);
+      const p = currentPidNum();
+      if (p) params.set("pid", String(p));
+      const res = await apiJson("/api/lighting/live/actor?" + params.toString());
+      LT.actorLive = {
+        key: res.key || key,
+        loaded: true,
+        notSupported: false,
+        connected: !!res.connected,
+        reason: res.reason || "",
+        lights: Array.isArray(res.lights) ? res.lights : []
+      };
+    } catch (e) {
+      if (e && e.status === 404) {
+        LT.actorLive.loaded = true;
+        LT.actorLive.notSupported = true;
+        LT.actorLive.connected = false;
+        LT.actorLive.reason = "HTTP 404";
+        LT.actorLive.lights = [];
+      } else {
+        LT.actorLive.loaded = true;
+        LT.actorLive.connected = false;
+        LT.actorLive.reason = e.message || String(e);
+        LT.actorLive.lights = [];
+      }
+    } finally {
+      LT.actorPolling = false;
+      renderActorTab();
+    }
+  }
+
+  function scheduleActorLiveSet(key, rig, field, patch) {
+    if (!LT.live.connected || LT.actorLive.notSupported) return;
+    const tKey = key + "::" + (rig || "*") + "::" + field;
+    clearTimeout(LT.actorTimers[tKey]);
+    LT.actorTimers[tKey] = setTimeout(async () => {
+      try {
+        const body = withPid(Object.assign({ key, rig: rig || "*" }, patch));
+        const res = await apiJson("/api/lighting/live/actor/set", body);
+        if (res && res.ok === false) {
+          setStatus("Error: " + errText(res, "actor light set failed"), "bad");
+        } else {
+          setStatus("Live Actor (" + key + "): " + field + " updated", "ok");
+          setTimeout(() => pollActorLive(key), 140);
+        }
+      } catch (e) {
+        if (e && e.status === 404) {
+          LT.actorLive.notSupported = true;
+          renderActorTab();
+        } else {
+          setStatus("Error: " + (e.message || String(e)), "bad");
+        }
+      }
+    }, LT_DEBOUNCE_MS);
+  }
+
+  async function resetActorLive(key) {
+    if (!LT.live.connected || LT.actorLive.notSupported) return;
+    const targetKey = key || LT.actorLive.key || "target";
+    setStatus("Resetting actor lights (" + targetKey + ")...", "");
+    try {
+      const res = await apiJson("/api/lighting/live/actor/reset", withPid({ key: targetKey }));
+      if (res && res.ok === false) setStatus("Error: " + errText(res, "actor reset failed"), "bad");
+      else setStatus("Live Actor: reset " + targetKey, "ok");
+    } catch (e) {
+      if (e && e.status === 404) {
+        LT.actorLive.notSupported = true;
+        renderActorTab();
+      } else {
+        setStatus("Error: " + (e.message || String(e)), "bad");
+      }
+    } finally {
+      setTimeout(() => pollActorLive(LT.actorLive.key), 160);
+    }
+  }
+
+  function renderActorTab() {
+    const pane = byId("lt-tab-actor");
+    if (!pane) return;
+    const al = LT.actorLive;
+    const key = al.key || "target";
+
+    const btnTarget = byId("lt-actor-btn-target");
+    const btnPlayer = byId("lt-actor-btn-player");
+    const keyInp = byId("lt-actor-key-input");
+    const resetBtn = byId("lt-actor-reset");
+    const resetAllBtn = byId("lt-actor-reset-all");
+    const banner404 = byId("lt-actor-404-banner");
+    const emptyEl = byId("lt-actor-empty");
+    const grid = byId("lt-actor-lights");
+
+    if (btnTarget) btnTarget.classList.toggle("on", key === "target");
+    if (btnPlayer) btnPlayer.classList.toggle("on", key === "player");
+    if (keyInp && LT.activeEdit === 0) keyInp.value = key;
+    if (resetBtn) resetBtn.disabled = !LT.live.connected || al.notSupported;
+    if (resetAllBtn) resetAllBtn.disabled = !LT.live.connected || al.notSupported;
+    if (banner404) banner404.hidden = !al.notSupported;
+
+    if (!grid || !emptyEl) return;
+    if (al.notSupported) {
+      emptyEl.hidden = true;
+      grid.replaceChildren();
+      return;
+    }
+    if (!al.connected) {
+      emptyEl.hidden = false;
+      emptyEl.textContent = "Connect a game to inspect actor lights" + (al.reason ? (" (" + al.reason + ")") : "") + ".";
+      grid.replaceChildren();
+      return;
+    }
+    if (!al.lights.length) {
+      emptyEl.hidden = false;
+      emptyEl.textContent = "No rig/point lights attached to this actor (" + key + ").";
+      grid.replaceChildren();
+      return;
+    }
+
+    emptyEl.hidden = true;
+    const seenIds = new Set();
+    for (const entry of al.lights) {
+      const idx = entry.index !== undefined ? entry.index : 0;
+      const rigName = entry.rig || "*";
+      const cardId = key + "::" + idx + "::" + rigName;
+      seenIds.add(cardId);
+      const ov = (entry.override && typeof entry.override === "object") ? entry.override : {};
+      const intFac = ov.intensity_factor !== undefined ? Number(ov.intensity_factor) : 1.0;
+      const radFac = ov.radius_factor !== undefined ? Number(ov.radius_factor) : 1.0;
+      const colFac = Array.isArray(ov.color_factor) && ov.color_factor.length === 3
+        ? ov.color_factor.map(Number)
+        : [1, 1, 1];
+
+      let card = null;
+      for (const ch of grid.children) {
+        if (ch.dataset && ch.dataset.ltActorCard === cardId) { card = ch; break; }
+      }
+      if (!card) {
+        const intRng = mk("input", { type: "range", min: "0", max: "8", step: "0.05", value: String(clamp(intFac, 0, 8)) });
+        const intNum = mk("input", { type: "number", className: "lt-num", min: "0", max: "64", step: "0.05", value: intFac.toFixed(2) });
+        const intZero = mk("button", { type: "button", className: "lt-mini zero", title: "Zero (0x)", text: "0" });
+        const intRst = mk("button", { type: "button", className: "lt-mini rst", title: "Reset (1x)", text: "↺" });
+
+        const radRng = mk("input", { type: "range", min: "0", max: "8", step: "0.05", value: String(clamp(radFac, 0, 8)) });
+        const radNum = mk("input", { type: "number", className: "lt-num", min: "0", max: "64", step: "0.05", value: radFac.toFixed(2) });
+        const radZero = mk("button", { type: "button", className: "lt-mini zero", title: "Zero (0x)", text: "0" });
+        const radRst = mk("button", { type: "button", className: "lt-mini rst", title: "Reset (1x)", text: "↺" });
+
+        const colPick = mk("input", { type: "color", className: "lt-picker", value: rgbToHex(colFac), title: "Color tint" });
+        const colR = mk("input", { type: "number", className: "lt-num", min: "0", max: "16", step: "0.05", value: colFac[0].toFixed(2) });
+        const colG = mk("input", { type: "number", className: "lt-num", min: "0", max: "16", step: "0.05", value: colFac[1].toFixed(2) });
+        const colB = mk("input", { type: "number", className: "lt-num", min: "0", max: "16", step: "0.05", value: colFac[2].toFixed(2) });
+        const colRst = mk("button", { type: "button", className: "lt-mini rst", title: "Reset color [1,1,1]", text: "↺" });
+
+        card = mk("div", { className: "lt-srow", dataset: { ltActorCard: cardId } },
+          mk("div", { className: "lt-shead" },
+            mk("span", { className: "lt-sname" },
+              mk("b", { text: entry.kind || "Light" }),
+              mk("span", { className: "lt-skey", text: rigName }),
+              entry.bone ? mk("span", { className: "lt-badge info", text: entry.bone }) : null
+            ),
+            mk("span", { className: "lt-badge", text: "#" + idx })
+          ),
+          mk("div", { className: "lt-readouts" },
+            mk("span", { className: "lt-rd-live ok act-rd-int" }),
+            mk("span", { className: "lt-rd-live ok act-rd-rad" }),
+            mk("span", { className: "lt-rd-live ok act-rd-col" })
+          ),
+          mk("div", { className: "lt-actor-ctrl-lbl", text: "Intensity Multiplier" }),
+          mk("div", { className: "lt-sctrl" }, intRng, intNum, intZero, intRst),
+          mk("div", { className: "lt-actor-ctrl-lbl", text: "Radius Multiplier" }),
+          mk("div", { className: "lt-sctrl" }, radRng, radNum, radZero, radRst),
+          mk("div", { className: "lt-actor-ctrl-lbl", text: "Color Tint (RGB)" }),
+          mk("div", { className: "lt-rgb-row" },
+            colPick,
+            mk("label", { className: "lt-rgb-ch" }, "R", colR),
+            mk("label", { className: "lt-rgb-ch" }, "G", colG),
+            mk("label", { className: "lt-rgb-ch" }, "B", colB),
+            colRst
+          )
+        );
+
+        for (const el of [intRng, intNum, radRng, radNum, colPick, colR, colG, colB]) guardEdit(el);
+
+        intRng.addEventListener("input", () => {
+          const v = round4(clamp(Number(intRng.value), 0, LT_MAX_LIGHT_FACTOR));
+          intNum.value = v.toFixed(2);
+          scheduleActorLiveSet(key, rigName, "intensity_factor", { intensity_factor: v });
+        });
+        intNum.addEventListener("change", () => {
+          const v = round4(clamp(parseFloat(intNum.value) || 0, 0, LT_MAX_LIGHT_FACTOR));
+          intNum.value = v.toFixed(2);
+          intRng.value = String(clamp(v, 0, 8));
+          scheduleActorLiveSet(key, rigName, "intensity_factor", { intensity_factor: v });
+        });
+        intZero.addEventListener("click", () => {
+          intRng.value = "0"; intNum.value = "0.00";
+          scheduleActorLiveSet(key, rigName, "intensity_factor", { intensity_factor: 0 });
+        });
+        intRst.addEventListener("click", () => {
+          intRng.value = "1"; intNum.value = "1.00";
+          scheduleActorLiveSet(key, rigName, "intensity_factor", { intensity_factor: 1 });
+        });
+
+        radRng.addEventListener("input", () => {
+          const v = round4(clamp(Number(radRng.value), 0, LT_MAX_LIGHT_FACTOR));
+          radNum.value = v.toFixed(2);
+          scheduleActorLiveSet(key, rigName, "radius_factor", { radius_factor: v });
+        });
+        radNum.addEventListener("change", () => {
+          const v = round4(clamp(parseFloat(radNum.value) || 0, 0, LT_MAX_LIGHT_FACTOR));
+          radNum.value = v.toFixed(2);
+          radRng.value = String(clamp(v, 0, 8));
+          scheduleActorLiveSet(key, rigName, "radius_factor", { radius_factor: v });
+        });
+        radZero.addEventListener("click", () => {
+          radRng.value = "0"; radNum.value = "0.00";
+          scheduleActorLiveSet(key, rigName, "radius_factor", { radius_factor: 0 });
+        });
+        radRst.addEventListener("click", () => {
+          radRng.value = "1"; radNum.value = "1.00";
+          scheduleActorLiveSet(key, rigName, "radius_factor", { radius_factor: 1 });
+        });
+
+        const sendRgb = () => {
+          const rgb = [
+            round4(clamp(parseFloat(colR.value) || 0, 0, LT_MAX_COLOR)),
+            round4(clamp(parseFloat(colG.value) || 0, 0, LT_MAX_COLOR)),
+            round4(clamp(parseFloat(colB.value) || 0, 0, LT_MAX_COLOR))
+          ];
+          colR.value = rgb[0].toFixed(2);
+          colG.value = rgb[1].toFixed(2);
+          colB.value = rgb[2].toFixed(2);
+          colPick.value = rgbToHex(rgb);
+          scheduleActorLiveSet(key, rigName, "color_factor", { color_factor: rgb });
+        };
+        colPick.addEventListener("input", () => {
+          const rgb = hexToLinRgb(colPick.value);
+          colR.value = rgb[0].toFixed(2);
+          colG.value = rgb[1].toFixed(2);
+          colB.value = rgb[2].toFixed(2);
+          scheduleActorLiveSet(key, rigName, "color_factor", { color_factor: rgb });
+        });
+        colR.addEventListener("change", sendRgb);
+        colG.addEventListener("change", sendRgb);
+        colB.addEventListener("change", sendRgb);
+        colRst.addEventListener("click", () => {
+          colR.value = "1.00"; colG.value = "1.00"; colB.value = "1.00"; colPick.value = "#ffffff";
+          scheduleActorLiveSet(key, rigName, "color_factor", { color_factor: [1, 1, 1] });
+        });
+
+        card._refs = { intRng, intNum, radRng, radNum, colPick, colR, colG, colB };
+        grid.appendChild(card);
+      }
+
+      const raw = entry.raw || {};
+      const drawn = entry.drawn || {};
+      const rdInt = card.querySelector(".act-rd-int");
+      const rdRad = card.querySelector(".act-rd-rad");
+      const rdCol = card.querySelector(".act-rd-col");
+      if (rdInt) rdInt.textContent = "Int: " + fmtNum(raw.intensity) + " → " + fmtNum(drawn.intensity);
+      if (rdRad) rdRad.textContent = "Rad: " + fmtNum(raw.radius) + " → " + fmtNum(drawn.radius);
+      if (rdCol) {
+        rdCol.replaceChildren();
+        if (Array.isArray(raw.color) && Array.isArray(drawn.color)) {
+          rdCol.append(
+            document.createTextNode("Col: "),
+            mk("span", { className: "lt-swatch sm", style: { background: rgbToHex(raw.color) } }),
+            document.createTextNode(" " + fmtRgb(raw.color) + " → "),
+            mk("span", { className: "lt-swatch sm", style: { background: rgbToHex(drawn.color) } }),
+            document.createTextNode(" " + fmtRgb(drawn.color))
+          );
+        } else {
+          rdCol.textContent = "Col: -";
+        }
+      }
+
+      if (LT.activeEdit === 0 && card._refs) {
+        card._refs.intRng.value = String(clamp(intFac, 0, 8));
+        card._refs.intNum.value = intFac.toFixed(2);
+        card._refs.radRng.value = String(clamp(radFac, 0, 8));
+        card._refs.radNum.value = radFac.toFixed(2);
+        card._refs.colPick.value = rgbToHex(colFac);
+        card._refs.colR.value = colFac[0].toFixed(2);
+        card._refs.colG.value = colFac[1].toFixed(2);
+        card._refs.colB.value = colFac[2].toFixed(2);
+      }
+    }
+
+    for (const ch of Array.from(grid.children)) {
+      if (!ch.dataset || !seenIds.has(ch.dataset.ltActorCard)) ch.remove();
     }
   }
 
@@ -1388,6 +2276,13 @@
       const pane = byId("lt-tab-" + k);
       if (pane) pane.hidden = k !== LT.activeTab;
     }
+    if (LT.activeTab === "navi") {
+      renderNaviTab();
+      if (!LT.naviLive.notSupported) pollNaviLive();
+    } else if (LT.activeTab === "actor") {
+      renderActorTab();
+      if (!LT.actorLive.notSupported) pollActorLive(LT.actorLive.key);
+    }
   }
 
   async function loadConfig() {
@@ -1401,6 +2296,7 @@
       renderAreaSelectors();
       renderTierBar();
       renderAllRows();
+      renderNaviTab();
       updateSaveBar();
       setStatus("Loaded darkness_config.json", "ok");
     } catch (e) {
@@ -1429,6 +2325,8 @@
       };
       renderLiveHeader();
       if (LT.draftConfig && LT.activeEdit === 0) renderAllRows();
+      if (LT.activeTab === "navi" && !LT.naviLive.notSupported) pollNaviLive();
+      if (LT.activeTab === "actor" && !LT.actorLive.notSupported) pollActorLive(LT.actorLive.key);
     } catch (e) {
       LT.live.connected = false;
       LT.live.reason = e.message || String(e);
@@ -1605,8 +2503,129 @@
       ),
       mk("div", { className: "lt-row", style: { marginTop: "2px", paddingTop: "8px", borderTop: "1px solid #2b313d" } },
         mk("button", { id: "lt-apply-saved-btn", type: "button", className: "dt-linkbtn", disabled: true, title: "Push this area's active tier factors to the live game", text: "Apply Area to Game" }),
-        mk("button", { id: "lt-reset-game-btn", type: "button", disabled: true, text: "Reset Game (1x)" })
+        mk("button", { id: "lt-reset-game-btn", type: "button", disabled: true, title: "Send light reset to clear live overrides and restore unmodified loaded mod/vanilla values", text: "Clear Live Overrides" })
       )
+    );
+
+    const naviPane = mk("div", { id: "lt-tab-navi", className: "lt-pane", hidden: true },
+      mk("div", { className: "lt-card" },
+        mk("div", { className: "lt-card-head" },
+          mk("div", { className: "lt-card-title" },
+            mk("h2", { text: "Navi Point Light" }),
+            mk("span", { className: "lt-card-sub", text: "live + darkness_config.json" })
+          ),
+          mk("span", { id: "lt-navi-status-badge", className: "lt-badge", text: "Offline" })
+        ),
+        mk("div", { className: "lt-row" },
+          mk("button", { id: "lt-navi-refresh", type: "button", text: "Refresh Navi" }),
+          mk("button", { id: "lt-navi-apply", type: "button", className: "dt-linkbtn", disabled: true, text: "Apply Config to Live" }),
+          mk("button", { id: "lt-navi-reset", type: "button", disabled: true, text: "Reset Navi Live" })
+        ),
+        mk("div", { id: "lt-navi-404-banner", className: "lt-callout info", hidden: true, text: "Live Navi routes require rebuilding/restarting DevTools — you can still edit & save Navi config below." })
+      ),
+      mk("div", { className: "lt-grid" },
+        mk("div", { className: "lt-srow" },
+          mk("div", { className: "lt-shead" },
+            mk("span", { className: "lt-sname" },
+              mk("b", { text: "Intensity Multiplier" }),
+              mk("span", { className: "lt-skey", text: "intensity_factor" })
+            )
+          ),
+          mk("div", { className: "lt-sdesc", text: "Scales Navi's point-light brightness (0..64)." }),
+          mk("div", { className: "lt-readouts" },
+            mk("span", { id: "lt-navi-int-cfg", className: "lt-rd-cfg", text: "Config: 1.00x" }),
+            mk("span", { id: "lt-navi-int-live", className: "lt-rd-live", text: "Live: offline" })
+          ),
+          mk("div", { className: "lt-sctrl" },
+            mk("input", { id: "lt-navi-int-rng", type: "range", min: "0", max: "8", step: "0.05", value: "1" }),
+            mk("input", { id: "lt-navi-int-num", type: "number", className: "lt-num", min: "0", max: "64", step: "0.05", value: "1.00" }),
+            mk("button", { id: "lt-navi-int-zero", type: "button", className: "lt-mini zero", title: "Zero (0x)", text: "0" }),
+            mk("button", { id: "lt-navi-int-rst", type: "button", className: "lt-mini rst", title: "Reset (1x)", text: "↺" })
+          )
+        ),
+        mk("div", { className: "lt-srow" },
+          mk("div", { className: "lt-shead" },
+            mk("span", { className: "lt-sname" },
+              mk("b", { text: "Radius Multiplier" }),
+              mk("span", { className: "lt-skey", text: "radius_factor" })
+            )
+          ),
+          mk("div", { className: "lt-sdesc", text: "Scales Navi's light reach / falloff radius (0..64)." }),
+          mk("div", { className: "lt-readouts" },
+            mk("span", { id: "lt-navi-rad-cfg", className: "lt-rd-cfg", text: "Config: 1.00x" }),
+            mk("span", { id: "lt-navi-rad-live", className: "lt-rd-live", text: "Live: offline" })
+          ),
+          mk("div", { className: "lt-sctrl" },
+            mk("input", { id: "lt-navi-rad-rng", type: "range", min: "0", max: "8", step: "0.05", value: "1" }),
+            mk("input", { id: "lt-navi-rad-num", type: "number", className: "lt-num", min: "0", max: "64", step: "0.05", value: "1.00" }),
+            mk("button", { id: "lt-navi-rad-zero", type: "button", className: "lt-mini zero", title: "Zero (0x)", text: "0" }),
+            mk("button", { id: "lt-navi-rad-rst", type: "button", className: "lt-mini rst", title: "Reset (1x)", text: "↺" })
+          )
+        ),
+        mk("div", { className: "lt-srow" },
+          mk("div", { className: "lt-shead" },
+            mk("span", { className: "lt-sname" },
+              mk("b", { text: "Color Tint" }),
+              mk("span", { className: "lt-skey", text: "color_factor" })
+            )
+          ),
+          mk("div", { className: "lt-sdesc", text: "RGB color multiplier for Navi's glow (0..16 per channel)." }),
+          mk("div", { className: "lt-readouts" },
+            mk("span", { id: "lt-navi-col-cfg", className: "lt-rd-cfg", text: "Config: [1.00, 1.00, 1.00]" }),
+            mk("span", { id: "lt-navi-col-live", className: "lt-rd-live", text: "Live: offline" })
+          ),
+          mk("div", { className: "lt-rgb-row" },
+            mk("input", { id: "lt-navi-col-picker", type: "color", className: "lt-picker", value: "#ffffff", title: "Pick color tint" }),
+            mk("label", { className: "lt-rgb-ch" }, "R", mk("input", { id: "lt-navi-col-r", type: "number", className: "lt-num", min: "0", max: "16", step: "0.05", value: "1.00" })),
+            mk("label", { className: "lt-rgb-ch" }, "G", mk("input", { id: "lt-navi-col-g", type: "number", className: "lt-num", min: "0", max: "16", step: "0.05", value: "1.00" })),
+            mk("label", { className: "lt-rgb-ch" }, "B", mk("input", { id: "lt-navi-col-b", type: "number", className: "lt-num", min: "0", max: "16", step: "0.05", value: "1.00" })),
+            mk("button", { id: "lt-navi-col-rst", type: "button", className: "lt-mini rst", title: "Reset color [1,1,1]", text: "↺" })
+          )
+        )
+      ),
+      mk("details", { className: "lt-details" },
+        mk("summary", null,
+          mk("span", { text: "Absolute Overrides (Advanced)" }),
+          mk("span", { className: "lt-details-sum", text: "Direct intensity (0..10000) & radius (0.001..1000)" })
+        ),
+        mk("div", { className: "lt-details-body" },
+          mk("div", { className: "lt-row" },
+            mk("label", { className: "lt-lbl" }, "Intensity",
+              mk("input", { id: "lt-navi-abs-int", type: "number", className: "lt-num", min: "0", max: "10000", step: "1", placeholder: "unset", style: { width: "100px" } })
+            ),
+            mk("button", { id: "lt-navi-abs-int-clr", type: "button", className: "lt-mini", text: "Clear" }),
+            mk("label", { className: "lt-lbl" }, "Radius",
+              mk("input", { id: "lt-navi-abs-rad", type: "number", className: "lt-num", min: "0.001", max: "1000", step: "0.5", placeholder: "unset", style: { width: "100px" } })
+            ),
+            mk("button", { id: "lt-navi-abs-rad-clr", type: "button", className: "lt-mini", text: "Clear" })
+          )
+        )
+      )
+    );
+
+    const actorPane = mk("div", { id: "lt-tab-actor", className: "lt-pane", hidden: true },
+      mk("div", { className: "lt-card" },
+        mk("div", { className: "lt-card-head" },
+          mk("div", { className: "lt-card-title" },
+            mk("h2", { text: "Selected Actor Lights" }),
+            mk("span", { className: "lt-card-sub", text: "live rig & point lights" })
+          ),
+          mk("button", { id: "lt-open-recolor-btn", type: "button", className: "dt-linkbtn", text: "Open Actor Modifier / Recolor" })
+        ),
+        mk("div", { className: "lt-row" },
+          mk("div", { className: "lt-seg" },
+            mk("button", { id: "lt-actor-btn-target", type: "button", className: "on", text: "Z-Target (target)" }),
+            mk("button", { id: "lt-actor-btn-player", type: "button", text: "Player (player)" })
+          ),
+          mk("input", { id: "lt-actor-key-input", type: "text", placeholder: "Actor key (e.g. 12.3)", value: "target", style: { width: "150px" } }),
+          mk("button", { id: "lt-actor-inspect", type: "button", className: "on", text: "Inspect" }),
+          mk("button", { id: "lt-actor-reset", type: "button", disabled: true, text: "Reset Actor" }),
+          mk("button", { id: "lt-actor-reset-all", type: "button", disabled: true, text: "Reset All Actors" })
+        ),
+        mk("div", { id: "lt-actor-404-banner", className: "lt-callout info", hidden: true, text: "Live Selected Actor light routes require rebuilding/restarting DevTools." })
+      ),
+      mk("div", { id: "lt-actor-empty", className: "lt-meta-line", text: "Connect a game to inspect actor lights." }),
+      mk("div", { id: "lt-actor-lights", className: "lt-grid" })
     );
 
     const workspace = mk("div", { className: "lt-workspace" },
@@ -1623,21 +2642,8 @@
         makeSection("Core Lighting & Sky", LT_CORE_ORDER.length, "Directional sun/moon, hemisphere fill, global ambient, and baked sky lighting.", "lt-core-rows"),
         makeSection("Distance & Volumetric Fog", LT_FOG_ORDER.length, "Horizon fog color, volumetric scattering, self-emission, and layer density.", "lt-fog-rows")
       ),
-      mk("div", { id: "lt-tab-navi", className: "lt-pane", hidden: true },
-        mk("div", { className: "lt-info-card" },
-          mk("h3", { text: "Navi Point-Light Controls (Queued)" }),
-          mk("p", { text: "Live Navi light color, intensity, and falloff radius controls are queued on Longshot's live Navi point-light hook. Once that hook lands, you will be able to tune Navi's glow directly from this tab." })
-        )
-      ),
-      mk("div", { id: "lt-tab-actor", className: "lt-pane", hidden: true },
-        mk("div", { className: "lt-info-card" },
-          mk("h3", { text: "Selected Actor Lights (Queued)" }),
-          mk("p", { text: "Per-actor point and rig light overrides are queued on Longshot. For live actor color, material, and scale edits today, use the Actor Modifier / Recolor tab." }),
-          mk("div", { className: "lt-row" },
-            mk("button", { id: "lt-open-recolor-btn", type: "button", className: "dt-linkbtn", text: "Open Actor Modifier / Recolor" })
-          )
-        )
-      )
+      naviPane,
+      actorPane
     );
 
     const wrap = mk("div", { className: "lt-wrap" },
@@ -1841,6 +2847,131 @@
         location.hash = "#tab=recolor";
       }
     });
+
+    byId("lt-navi-refresh").addEventListener("click", () => pollNaviLive(true));
+    byId("lt-navi-apply").addEventListener("click", applyNaviConfigToGame);
+    byId("lt-navi-reset").addEventListener("click", resetNaviLive);
+
+    const naviIntRng = byId("lt-navi-int-rng");
+    const naviIntNum = byId("lt-navi-int-num");
+    const naviRadRng = byId("lt-navi-rad-rng");
+    const naviRadNum = byId("lt-navi-rad-num");
+    const naviColPick = byId("lt-navi-col-picker");
+    const naviColR = byId("lt-navi-col-r");
+    const naviColG = byId("lt-navi-col-g");
+    const naviColB = byId("lt-navi-col-b");
+    const naviAbsInt = byId("lt-navi-abs-int");
+    const naviAbsRad = byId("lt-navi-abs-rad");
+
+    for (const el of [naviIntRng, naviIntNum, naviRadRng, naviRadNum, naviColPick, naviColR, naviColG, naviColB, naviAbsInt, naviAbsRad]) {
+      guardEdit(el);
+    }
+
+    naviIntRng.addEventListener("input", () => {
+      const v = round4(clamp(Number(naviIntRng.value), 0, LT_MAX_LIGHT_FACTOR));
+      naviIntNum.value = v.toFixed(2);
+      setNaviDraftField("intensity_factor", v);
+    });
+    naviIntNum.addEventListener("change", () => {
+      const v = round4(clamp(parseFloat(naviIntNum.value) || 0, 0, LT_MAX_LIGHT_FACTOR));
+      naviIntNum.value = v.toFixed(2);
+      naviIntRng.value = String(clamp(v, 0, 8));
+      setNaviDraftField("intensity_factor", v);
+    });
+    byId("lt-navi-int-zero").addEventListener("click", () => {
+      naviIntRng.value = "0"; naviIntNum.value = "0.00";
+      setNaviDraftField("intensity_factor", 0);
+    });
+    byId("lt-navi-int-rst").addEventListener("click", () => {
+      naviIntRng.value = "1"; naviIntNum.value = "1.00";
+      setNaviDraftField("intensity_factor", 1.0);
+    });
+
+    naviRadRng.addEventListener("input", () => {
+      const v = round4(clamp(Number(naviRadRng.value), 0, LT_MAX_LIGHT_FACTOR));
+      naviRadNum.value = v.toFixed(2);
+      setNaviDraftField("radius_factor", v);
+    });
+    naviRadNum.addEventListener("change", () => {
+      const v = round4(clamp(parseFloat(naviRadNum.value) || 0, 0, LT_MAX_LIGHT_FACTOR));
+      naviRadNum.value = v.toFixed(2);
+      naviRadRng.value = String(clamp(v, 0, 8));
+      setNaviDraftField("radius_factor", v);
+    });
+    byId("lt-navi-rad-zero").addEventListener("click", () => {
+      naviRadRng.value = "0"; naviRadNum.value = "0.00";
+      setNaviDraftField("radius_factor", 0);
+    });
+    byId("lt-navi-rad-rst").addEventListener("click", () => {
+      naviRadRng.value = "1"; naviRadNum.value = "1.00";
+      setNaviDraftField("radius_factor", 1.0);
+    });
+
+    const commitNaviColor = () => {
+      const rgb = [
+        round4(clamp(parseFloat(naviColR.value) || 0, 0, LT_MAX_COLOR)),
+        round4(clamp(parseFloat(naviColG.value) || 0, 0, LT_MAX_COLOR)),
+        round4(clamp(parseFloat(naviColB.value) || 0, 0, LT_MAX_COLOR))
+      ];
+      naviColR.value = rgb[0].toFixed(2);
+      naviColG.value = rgb[1].toFixed(2);
+      naviColB.value = rgb[2].toFixed(2);
+      naviColPick.value = rgbToHex(rgb);
+      setNaviDraftField("color_factor", rgb);
+    };
+    naviColPick.addEventListener("input", () => {
+      const rgb = hexToLinRgb(naviColPick.value);
+      naviColR.value = rgb[0].toFixed(2);
+      naviColG.value = rgb[1].toFixed(2);
+      naviColB.value = rgb[2].toFixed(2);
+      setNaviDraftField("color_factor", rgb);
+    });
+    naviColR.addEventListener("change", commitNaviColor);
+    naviColG.addEventListener("change", commitNaviColor);
+    naviColB.addEventListener("change", commitNaviColor);
+    byId("lt-navi-col-rst").addEventListener("click", () => {
+      naviColR.value = "1.00"; naviColG.value = "1.00"; naviColB.value = "1.00"; naviColPick.value = "#ffffff";
+      setNaviDraftField("color_factor", [1, 1, 1]);
+    });
+
+    naviAbsInt.addEventListener("change", () => {
+      const raw = String(naviAbsInt.value || "").trim();
+      setNaviDraftField("intensity", raw === "" ? null : parseFloat(raw));
+    });
+    byId("lt-navi-abs-int-clr").addEventListener("click", () => {
+      naviAbsInt.value = "";
+      setNaviDraftField("intensity", null);
+    });
+    naviAbsRad.addEventListener("change", () => {
+      const raw = String(naviAbsRad.value || "").trim();
+      setNaviDraftField("radius", raw === "" ? null : parseFloat(raw));
+    });
+    byId("lt-navi-abs-rad-clr").addEventListener("click", () => {
+      naviAbsRad.value = "";
+      setNaviDraftField("radius", null);
+    });
+
+    const actorKeyInp = byId("lt-actor-key-input");
+    guardEdit(actorKeyInp);
+    byId("lt-actor-btn-target").addEventListener("click", () => {
+      actorKeyInp.value = "target";
+      pollActorLive("target", true);
+    });
+    byId("lt-actor-btn-player").addEventListener("click", () => {
+      actorKeyInp.value = "player";
+      pollActorLive("player", true);
+    });
+    byId("lt-actor-inspect").addEventListener("click", () => {
+      pollActorLive(actorKeyInp.value || "target", true);
+    });
+    actorKeyInp.addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        actorKeyInp.blur();
+        pollActorLive(actorKeyInp.value || "target", true);
+      }
+    });
+    byId("lt-actor-reset").addEventListener("click", () => resetActorLive(LT.actorLive.key));
+    byId("lt-actor-reset-all").addEventListener("click", () => resetActorLive("all"));
   }
 
   function syncHash() {
@@ -1897,6 +3028,8 @@
       applyHash,
       getHashParams,
       computeTierFactors,
+      detectLoadedModPalette,
+      computeCompensatedLiveFactor,
       _state: LT
     };
   }
