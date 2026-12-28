@@ -1,11 +1,10 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use crate::agony_stone::{FLAG, LABEL};
+use crate::agony_stone::spots::{checks, seat, Check, How, Kind, KINDS};
+use crate::agony_stone::{got, FLAG, LABEL};
 use crate::ainb::Ainb as Ai;
-use crate::ap::export::Detect as De;
-use crate::bool_exp::{self as bx, row_hash, tok, OP_AND, OP_BOOL, OP_NOT};
+use crate::bool_exp::{self as bx, tok, OP_AND, OP_BOOL, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
-use crate::catalog::Loc as Lo;
 use crate::chest_slot::LIST;
 use crate::difficulty::ambush::{actor, fresh, vec3};
 use crate::difficulty::enemy_presence::{old_terms, KEY};
@@ -16,7 +15,7 @@ use crate::flags::hash_name as hn;
 use crate::pickup_pack::closure::{actor_file, local, norm, COMPONENTS};
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO};
 use crate::pickup_pack::{pack_of, PACK_DICT};
-use crate::placement::hash_of;
+use crate::progression_places::Opts as Po;
 use crate::qol::{edit_zs, Have as Hv};
 use crate::romfs::Romfs as Rf;
 use crate::sarc::{self, Entry as En};
@@ -47,70 +46,32 @@ const LOOK: [&str; 5] = ["FmdbName", "ModelProjectName", "ModelAabbMax", "ModelA
 const RENDER_HEAP: &str = "PreActorRenderInfoHeapSize";
 const BODY: [&str; 2] = ["IsRespawn", "MainRigidBodyLayer"];
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Check {
-    pub name: String,
-    pub hash: u64,
-    pub files: Vec<String>,
-    pub flag: String,
-    pub chest: bool,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
-    pub chests: usize,
-    pub loose: usize,
+    pub kinds: BM<Kind, usize>,
     pub marks: usize,
     pub maps: usize,
     pub capped: usize,
-    pub lost: Vec<String>,
+    pub silent: BM<Kind, usize>,
+    pub placeless: usize,
+}
+
+fn listed(m: &BM<Kind, usize>) -> String {
+    KINDS.iter().filter_map(|(k, name)| m.get(k).filter(|n| **n > 0).map(|n| format!("{n} {name}"))).collect::<Vec<String>>().join(", ")
 }
 
 impl Tally {
     pub fn note(&self) -> String {
-        let lost: String = if self.lost.is_empty() { String::new() } else { format!(" Not in the maps, so without a marker: {}.", self.lost.join(", ")) };
+        let found: String = if self.kinds.is_empty() { "nothing".to_string() } else { listed(&self.kinds) };
         let capped: String = if self.capped == 0 { String::new() } else { format!(" {} more stay silent, because the game follows at most {CAP} spots in one map.", self.capped) };
-        format!(
-            "{LABEL}: the second one reacts to {} chests and {} freestanding heart pieces and keys ({} markers in {} map files).{capped}{lost}",
-            self.chests, self.loose, self.marks, self.maps
-        )
+        let silent: String = if self.silent.is_empty() { String::new() } else { format!(" Key items it can't follow: {}.", listed(&self.silent)) };
+        let placeless: String = if self.placeless == 0 { String::new() } else { format!(" Key items at gifts, shops and other spots without a marker: {}.", self.placeless) };
+        format!("{LABEL}: the second one reacts to key items at {found} ({} markers in {} map files).{capped}{silent}{placeless}", self.marks, self.maps)
     }
 }
 
 fn bad(m: String) -> E {
     E::Msg(format!("progressive stone of agony: {m}"))
-}
-
-fn is_bool(list: &By, name: &str) -> bool {
-    let k: u64 = u64::from(hn(name));
-    list.root.get("Data").and_then(|d| d.get("Bool")).and_then(Nd::as_arr).is_some_and(|v| v.iter().any(|r| row_hash(r) == Some(k)))
-}
-
-pub fn checks(d: &D, seed: &Sf, list: &By) -> Res<Vec<Check>> {
-    let det: De = De::load()?;
-    let mut out: Vec<Check> = Vec::new();
-    for name in seed.placements.keys() {
-        let Some(l) = d.cat.by_name(name) else {
-            continue;
-        };
-        let l: &Lo = l;
-        let chest: bool = l.kind == "chest";
-        if !chest && !crate::slice::pickups::is_world(l) {
-            continue;
-        }
-        let (flags, _): (BS<String>, BS<String>) = det.of(d, name)?;
-        let mut it: std::collections::btree_set::IntoIter<String> = flags.into_iter();
-        let (Some(flag), None) = (it.next(), it.next()) else {
-            continue;
-        };
-        if !is_bool(list, &flag) {
-            continue;
-        }
-        for r in &l.refs {
-            out.push(Check { name: name.clone(), hash: r.hash, files: r.files.clone(), flag: flag.clone(), chest });
-        }
-    }
-    Ok(out)
 }
 
 pub fn formula(got: &str, old: Option<Vec<Nd>>) -> Vec<Nd> {
@@ -261,11 +222,15 @@ fn stage_pack(rf: &mut Rf, have: Hv) -> Res<Vec<Ot>> {
     Ok(outs)
 }
 
-pub fn stage(rf: &mut Rf, have: Hv, d: &D, seed: &Sf) -> Res<(Vec<Ot>, Tally)> {
+pub fn staged_maps(rf: &Rf, have: Hv) -> Res<Vec<String>> {
+    Ok(crate::difficulty::extras::files(rf)?.into_iter().filter(|f| have(f).is_some()).collect())
+}
+
+pub fn stage(rf: &mut Rf, have: Hv, d: &D, seed: &Sf, o: &Po) -> Res<(Vec<Ot>, Tally)> {
     let list: By = By::parse(&crate::difficulty::extras::raw(rf, have, LIST)?.0)?;
-    let all: Vec<Check> = checks(d, seed, &list)?;
+    let all: BM<String, Vec<Check>> = checks(d, seed, &list, o, &staged_maps(rf, have)?)?;
     let mut by: BM<&str, Vec<&Check>> = BM::new();
-    for c in &all {
+    for c in all.values().flatten() {
         for f in &c.files {
             by.entry(f.as_str()).or_default().push(c);
         }
@@ -274,57 +239,72 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &D, seed: &Sf) -> Res<(Vec<Ot>, Tally)> {
     let mut exps: BM<String, Vec<Nd>> = BM::new();
     let mut met: BS<&str> = BS::new();
     let mut over: BS<&str> = BS::new();
+    let mut flags: BS<String> = BS::from([FLAG.to_string()]);
+    let mut tags: got::Tags = got::Tags::default();
     let mut t: Tally = Tally::default();
     let params: By = By::parse(&crate::difficulty::extras::raw(rf, have, MAPS)?.0)?;
     let mut added: BM<String, Vec<Nd>> = BM::new();
     for (file, cs) in &by {
-        let mut n: usize = 0;
         let map: &str = map_of(file);
         let Some(own) = params.root.get(map) else {
             continue;
         };
         let vanilla: usize = signs(own).len();
         let spots: &mut Vec<Nd> = added.entry(map.to_string()).or_default();
-        let o: Ot = edit_zs(rf, have, file, |raw| {
-            let mut y: By = By::parse(raw)?;
-            let acts: &mut Vec<Nd> = y.root.get_mut("Actors").and_then(Nd::as_arr_mut).ok_or_else(|| bad(format!("{file} has no actors")))?;
-            let mut used: BS<u64> = BS::new();
-            let mut new: Vec<Nd> = Vec::new();
-            for c in cs {
-                let Some(a) = acts.iter().find(|a| hash_of(a) == Some(c.hash)) else {
-                    continue;
-                };
-                if vanilla + spots.len() >= CAP {
-                    t.capped += 1;
-                    over.insert(c.name.as_str());
-                    continue;
-                }
-                let mut h: u64 = fresh(&[raw], &format!("{ACTOR} {file} {:016x}", c.hash));
-                while !used.insert(h) {
-                    h = fresh(&[raw], &format!("{ACTOR} {file} {h:016x}"));
-                }
-                let (m, name, terms): (Nd, String, Vec<Nd>) = mark(a, c, h, &list)?;
-                if exps.insert(name.clone(), terms.clone()).is_some_and(|was| was != terms) {
-                    return Err(bad(format!("two formulas are named {name}")));
-                }
-                spots.push(sign(&m, h, &c.name)?);
-                new.push(m);
-                met.insert(c.name.as_str());
+        let (raw, id): (Vec<u8>, Option<u32>) = crate::difficulty::extras::raw(rf, have, file)?;
+        let mut y: By = By::parse(&raw)?;
+        let mut used: BS<u64> = BS::new();
+        let mut new: Vec<Nd> = Vec::new();
+        let mut watch: got::Watch = got::Watch::new(file);
+        for spot in cs {
+            let Some((a, c)) = seat(&y, spot) else {
+                continue;
+            };
+            let name: &str = spot.name.as_str();
+            if vanilla + spots.len() >= CAP {
+                t.capped += 1;
+                over.insert(name);
+                continue;
             }
-            n = new.len();
-            acts.extend(new);
-            y.write()
-        })?;
-        if n > 0 {
-            t.marks += n;
-            t.maps += 1;
-            outs.push(o);
+            if c.how == How::Got {
+                if !watch.add(rf, have, &y, &a, &c, &mut tags)? {
+                    continue;
+                }
+                flags.insert(c.flag.clone());
+            }
+            let mut h: u64 = fresh(&[&raw], &format!("{ACTOR} {file} {:016x}", c.hash));
+            while !used.insert(h) {
+                h = fresh(&[&raw], &format!("{ACTOR} {file} {h:016x}"));
+            }
+            let (m, exp, terms): (Nd, String, Vec<Nd>) = mark(&a, &c, h, &list)?;
+            if exps.insert(exp.clone(), terms.clone()).is_some_and(|was| was != terms) {
+                return Err(bad(format!("two formulas are named {exp}")));
+            }
+            spots.push(sign(&m, h, name)?);
+            new.push(m);
+            met.insert(name);
+        }
+        if new.is_empty() {
+            continue;
+        }
+        t.marks += new.len();
+        t.maps += 1;
+        outs.extend(watch.finish(rf, &mut y, &raw, &mut tags)?);
+        y.root.get_mut("Actors").and_then(Nd::as_arr_mut).ok_or_else(|| bad(format!("{file} has no actors")))?.extend(new);
+        let b: Vec<u8> = y.write()?;
+        outs.push(Ot { path: file.to_string(), old: raw.len(), new: b.len(), z: zs::compress_raw(&b, id)? });
+    }
+    for (name, cs) in &all {
+        let Some(c) = cs.first() else {
+            t.placeless += 1;
+            continue;
+        };
+        if met.contains(name.as_str()) {
+            *t.kinds.entry(c.kind).or_default() += 1;
+        } else if !over.contains(name.as_str()) {
+            *t.silent.entry(c.kind).or_default() += 1;
         }
     }
-    let kinds: BM<&str, bool> = all.iter().map(|c| (c.name.as_str(), c.chest)).collect();
-    t.chests = kinds.iter().filter(|(k, chest)| **chest && met.contains(*k)).count();
-    t.loose = kinds.iter().filter(|(k, chest)| !**chest && met.contains(*k)).count();
-    t.lost = kinds.keys().filter(|k| !met.contains(*k) && !over.contains(*k)).map(|k| k.to_string()).collect();
     added.retain(|_, v| !v.is_empty());
     outs.push(edit_zs(rf, have, MAPS, |raw| {
         let mut y: By = By::parse(raw)?;
@@ -334,7 +314,7 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &D, seed: &Sf) -> Res<(Vec<Ot>, Tally)> {
     let terms: Vec<(String, Vec<Nd>)> = exps.into_iter().collect();
     outs.push(edit_zs(rf, have, LIST, |raw| {
         let mut y: By = By::parse(raw)?;
-        sf::register(&mut y, &[FLAG])?;
+        sf::register(&mut y, &flags.iter().map(String::as_str).collect::<Vec<&str>>())?;
         bx::add(&mut y, &terms, EXP)?;
         y.write()
     })?);

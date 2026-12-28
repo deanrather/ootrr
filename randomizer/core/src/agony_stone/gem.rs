@@ -20,13 +20,13 @@ use crate::zs;
 
 pub const TABLES: [&str; 3] = [ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO];
 pub const TEXTS: [(&str, &str); 5] = [
-    ("Name", "Resonant Echo Gem"),
-    ("Caption", "This gem also reacts to chests, heart pieces\nand keys you have not collected yet."),
-    ("ShopCaption", "This gem also reacts to chests, heart pieces\nand keys you have not collected yet."),
-    ("GetMessage", "You got the Resonant Echo Gem!"),
-    ("GetCaption", "You upgraded your Echo Gem! It now reacts\nnear uncollected chests, heart pieces and keys."),
+    ("Name", "Treasure Echo Gem"),
+    ("Caption", "Reacts near key items you have not collected yet."),
+    ("ShopCaption", "Reacts near key items you have not collected yet."),
+    ("GetMessage", "You got the Treasure Echo Gem!"),
+    ("GetCaption", "You upgraded your Echo Gem! Unequip and\nre-equip it to switch between Skulltulas and key items."),
 ];
-pub const GROUND: &str = "Obj_AgonyStone_Resonant";
+pub const GROUND: &str = "Obj_AgonyStone_Treasure";
 const FLOWS: &str = "Event/EventFlow";
 const FLOW_EXT: &str = ".bfevfl.zs";
 const ADD: &str = "EventTriggerAddOrRemovePouchContent";
