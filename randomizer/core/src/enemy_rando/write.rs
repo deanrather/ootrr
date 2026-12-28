@@ -117,8 +117,6 @@ const INT_DIR: &str = "BSA/InterruptSeqParam/";
 const INT_EXT: &str = ".game__bsa__InterruptSeqParam.bgyml";
 const INT_KEY: &str = "InterruptSeqParam";
 const DROWN_KEY: &str = "IsDrownWhenInWater";
-const STALFOS_BB_PATH: &str = "Component/Blackboard/BlackboardParamTable/Enemy_Stalfos.engine__component__BlackboardParamTable.bgyml";
-const STALFOS_ENTER_KEY: &str = "IsEnterLandBattleActionseq";
 const BOOT_KEY: &str = "Wallmaster_BootEventName";
 
 type Shapes = Map<String, (Vec<(String, Nd)>, bool)>;
@@ -1733,39 +1731,12 @@ pub fn clear_drown_bgyml(raw: &[u8]) -> Res<Option<Vec<u8>>> {
     Ok(Some(out))
 }
 
-fn mark_stalfos_entered_bgyml(raw: &[u8]) -> Res<Option<Vec<u8>>> {
-    let mut y: By = By::parse(raw)?;
-    let Some(Nd::Arr(rows)) = y.root.get_mut("BlackboardParamBoolArray") else {
-        return Ok(None);
-    };
-    let mut changed: bool = false;
-    for row in rows.iter_mut() {
-        if row.get("BBKey").and_then(Nd::as_str) == Some(STALFOS_ENTER_KEY) && row.get("InitVal") != Some(&Nd::Bool(true)) {
-            row.set("InitVal", Nd::Bool(true));
-            changed = true;
-        }
-    }
-    if !changed {
-        return Ok(None);
-    }
-    let out: Vec<u8> = y.write()?;
-    if By::parse(&out)?.root != y.root {
-        return Err(E::Format("enemy write: Enemy_Stalfos BlackboardParamTable did not read back"));
-    }
-    Ok(Some(out))
-}
-
 pub fn clear_drown_pack(raw_pack: &[u8]) -> Res<Option<Vec<u8>>> {
     let mut es: Vec<crate::sarc::Entry> = crate::sarc::parse(raw_pack)?;
     let mut hit: bool = false;
     for e in &mut es {
         if e.name.starts_with(INT_DIR) && e.name.ends_with(INT_EXT) {
             if let Some(next) = clear_drown_bgyml(&e.data)? {
-                e.data = next;
-                hit = true;
-            }
-        } else if e.name == STALFOS_BB_PATH {
-            if let Some(next) = mark_stalfos_entered_bgyml(&e.data)? {
                 e.data = next;
                 hit = true;
             }
