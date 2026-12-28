@@ -1,5 +1,6 @@
 pub mod clear_sky;
 pub mod dynamic;
+pub mod spotlights;
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fmt::Write as W;
@@ -816,6 +817,7 @@ pub fn sources() -> Vec<String> {
     for s in clear_sky::sources() {
         out.insert(s);
     }
+    out.extend(spotlights::sources());
     out.into_iter().collect()
 }
 
@@ -1192,8 +1194,10 @@ pub fn stage(
     let dyn_count: usize = dyn_outs.len();
     outs.extend(dyn_outs);
     outs.extend(clear_sky::stage(rf, have)?);
+    let (light_outs, light_count): (Vec<Out>, usize) = spotlights::stage(rf, have, &p)?;
+    outs.extend(light_outs);
     notes.push(format!(
-        "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files).",
+        "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files, {light_count} spotlights).",
         p.host_areas.len(),
         p.linked_areas.len(),
         p.flags.len()
@@ -1260,6 +1264,9 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
     }
     let written: usize = dynamic::write_packs(rf, pack, rst, &p)?;
     size_added_palettes(rf, pack, rst)?;
+    if let Some(t) = rst.as_mut() {
+        spotlights::size(rf, pack, t, &p)?;
+    }
     if let Some(t) = rst.as_mut()
         && let Some(cur) = t.get(BGM_GENERAL_PARAM)
     {
