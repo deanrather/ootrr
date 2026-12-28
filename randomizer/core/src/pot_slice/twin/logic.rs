@@ -43,7 +43,7 @@ pub fn unused(a: &Ainb, id: &str) -> Res<()> {
     Ok(())
 }
 
-fn actor(a: &mut Ainb, id: &str, after: Option<(usize, i16)>) -> Res<usize> {
+pub fn actor(a: &mut Ainb, id: &str, after: Option<(usize, i16)>) -> Res<usize> {
     unused(a, id)?;
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
     let name: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
