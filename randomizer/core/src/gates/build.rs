@@ -6,6 +6,7 @@ use crate::ainb::{audit, Ainb};
 use crate::byml::Byml;
 use crate::enemy_rando::data as ed;
 use crate::enemy_rando::gate_lock::{self as gl, Lock, Target};
+use crate::enemy_rando::stalfos_appear as sa;
 use crate::enemy_rando::write::Put as Pt;
 use crate::difficulty::encounters::KNIGHT;
 use crate::gates::locks::enemies::*;
@@ -642,6 +643,9 @@ pub fn stage_in(rf: &mut Romfs, have: Have, d: &ed::Data, gates: &[Gate], overri
     }
     if (gates.iter().any(|x| x.new_kind == KNIGHT || x.spot_kinds.iter().any(|k| k == KNIGHT)) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
         outs.extend(wake::stage(rf, have)?);
+    }
+    if (gates.iter().any(|x| sa::is_kind(x.new_kind) || sa::is_kind(x.more_kind) || x.spot_kinds.iter().any(|k| sa::is_kind(k))) || overrides.values().any(|k| sa::is_kind(k))) && !sa::done(rf, have)? {
+        outs.extend(sa::stage(rf, have)?);
     }
     if ed_data.is_some() && plans.iter().any(|(p, _, _, _)| p.soul_flags.iter().any(|f| f.is_some())) {
         outs.extend(stage_barrier_soul_pack(rf, have)?);

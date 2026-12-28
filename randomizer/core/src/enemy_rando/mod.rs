@@ -4,6 +4,7 @@ pub mod joint_budget;
 pub mod kill_gen;
 pub mod plan;
 pub mod points;
+pub mod stalfos_appear;
 pub mod swap_ceiling;
 pub mod swap_mix;
 pub mod swap_plando;
