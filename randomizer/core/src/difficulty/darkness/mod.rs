@@ -1620,7 +1620,7 @@ mod tests {
                 2
             };
             assert_eq!(a.find_els("TriggerGeneralStartReadRiddle").len(), want_riddle, "{graph_path}");
-            let want_req: usize = if mp.is_host && open_sky { mp.dead_hands as usize } else { 0 };
+            let want_req: usize = usize::from(mp.is_host && open_sky);
             assert_eq!(a.find_els(clear_sky::REQ_NODE).len(), want_req, "{graph_path}");
             let static_path: String = crate::difficulty::gates::map_file(&mp.map, "Static");
             let dyn_path: String = crate::difficulty::gates::map_file(&mp.map, "Dynamic");

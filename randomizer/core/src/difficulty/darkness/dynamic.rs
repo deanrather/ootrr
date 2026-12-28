@@ -585,6 +585,7 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
         gets.push(g);
         nots.push(n);
     }
+    let mut mob_els: Vec<usize> = Vec::with_capacity(ids.mobs.len());
     let mut newly_dead: Vec<usize> = Vec::with_capacity(ids.mobs.len());
     for (i, (mob_id, hand_ids)) in ids.mobs.iter().enumerate() {
         let not_i: usize = nots[i];
@@ -603,6 +604,7 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
             None,
             true,
         )?;
+        mob_els.push(mob_el);
         for (j, hid) in hand_ids.iter().enumerate() {
             simple_actor_node(
                 a,
@@ -633,10 +635,16 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
             hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, ENV_CHANGE_SPEED, n0, 0)?;
             if let Some(&d0) = newly_dead.first() {
                 if let Some(req_id) = ids.clear_reqs.first() {
+                    let clear_latched: usize = multi_node(
+                        a,
+                        AND,
+                        &format!("{SEED} {map} clear latched"),
+                        &[(mob_els[0], 0), (gets[0], 0)],
+                    )?;
                     let req_delay: usize = delay_node(
                         a,
                         &format!("{SEED} {map} clear req delay 0"),
-                        d0,
+                        clear_latched,
                         1,
                         CLEAR_SKY_DELAY_FRAMES,
                     )?;
@@ -684,21 +692,29 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
                 let f0: usize = multi_node(a, AND, &format!("{SEED} {map} final 0"), &[(newly_dead[0], 1), (gets[1], 0)])?;
                 let f1: usize = multi_node(a, AND, &format!("{SEED} {map} final 1"), &[(newly_dead[1], 1), (gets[0], 0)])?;
                 let any_f: usize = multi_node(a, OR, &format!("{SEED} {map} any final"), &[(f0, 1), (f1, 1)])?;
-                if ids.clear_reqs.is_empty() {
-                    trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
+                if let Some(req_id) = ids.clear_reqs.first() {
+                    let any_mob_dead: usize = multi_node(
+                        a,
+                        OR,
+                        &format!("{SEED} {map} any mob dead"),
+                        &[(mob_els[0], 0), (mob_els[1], 0)],
+                    )?;
+                    let clear_latched: usize = multi_node(
+                        a,
+                        AND,
+                        &format!("{SEED} {map} clear latched"),
+                        &[(any_mob_dead, 1), (all_cleared, 1)],
+                    )?;
+                    let req_delay: usize = delay_node(
+                        a,
+                        &format!("{SEED} {map} clear req delay 0"),
+                        clear_latched,
+                        1,
+                        CLEAR_SKY_DELAY_FRAMES,
+                    )?;
+                    event_request_node(a, req_id, &format!("{SEED} {map} clear req 0"), (req_delay, 0))?;
                 } else {
-                    for (i, f_node) in [f0, f1].into_iter().enumerate() {
-                        if let Some(req_id) = ids.clear_reqs.get(i) {
-                            let req_delay: usize = delay_node(
-                                a,
-                                &format!("{SEED} {map} clear req delay {i}"),
-                                f_node,
-                                1,
-                                CLEAR_SKY_DELAY_FRAMES,
-                            )?;
-                            event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), (req_delay, 0))?;
-                        }
-                    }
+                    trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
                 }
             }
             ((all_cleared, 0), (all_cleared, 1))
@@ -804,21 +820,29 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
                     &format!("{SEED} {map} any final"),
                     &[(f0, 1), (f1, 1), (f2, 1)],
                 )?;
-                if ids.clear_reqs.is_empty() {
-                    trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
+                if let Some(req_id) = ids.clear_reqs.first() {
+                    let any_mob_dead: usize = multi_node(
+                        a,
+                        OR,
+                        &format!("{SEED} {map} any mob dead"),
+                        &[(mob_els[0], 0), (mob_els[1], 0), (mob_els[2], 0)],
+                    )?;
+                    let clear_latched: usize = multi_node(
+                        a,
+                        AND,
+                        &format!("{SEED} {map} clear latched"),
+                        &[(any_mob_dead, 1), (all_cleared, 1)],
+                    )?;
+                    let req_delay: usize = delay_node(
+                        a,
+                        &format!("{SEED} {map} clear req delay 0"),
+                        clear_latched,
+                        1,
+                        CLEAR_SKY_DELAY_FRAMES,
+                    )?;
+                    event_request_node(a, req_id, &format!("{SEED} {map} clear req 0"), (req_delay, 0))?;
                 } else {
-                    for (i, f_node) in [f0, f1, f2].into_iter().enumerate() {
-                        if let Some(req_id) = ids.clear_reqs.get(i) {
-                            let req_delay: usize = delay_node(
-                                a,
-                                &format!("{SEED} {map} clear req delay {i}"),
-                                f_node,
-                                1,
-                                CLEAR_SKY_DELAY_FRAMES,
-                            )?;
-                            event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), (req_delay, 0))?;
-                        }
-                    }
+                    trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
                 }
                 let any_d: usize = multi_node(
                     a,
@@ -977,7 +1001,7 @@ pub fn stage_all_with_joints(
                     }
                 }
                 mob_ids.push((bid, hids));
-                if clear_sky::has_open_sky(map) {
+                if i == 0 && clear_sky::has_open_sky(map) {
                     let req_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} mob {i} clear req"));
                     let req_id: String = id_for(clear_sky::REQ_ACTOR, &format!("{SEED} {map} mob {i} clear req id"), &taken_id);
                     taken_id.push(req_id.clone());
