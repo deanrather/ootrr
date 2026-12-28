@@ -123,6 +123,7 @@ pub struct Boss {
     pub dict: &'static str,
     pub poses: &'static str,
     pub below: f32,
+    pub rot: Option<[f32; 3]>,
 }
 
 pub const BOSSES: [Boss; 9] = [
@@ -140,6 +141,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Gohma_Dictionary",
         poses: POSES,
         below: 0.206,
+        rot: None,
     },
     Boss {
         tag: "Dodongo",
@@ -155,6 +157,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Dodongo_Dictionary",
         poses: POSES,
         below: 0.0,
+        rot: None,
     },
     Boss {
         tag: "Barinade",
@@ -170,6 +173,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Barinade_Dictionary",
         poses: "Enemy_DungeonBoss_Barinade_Animation",
         below: 0.0,
+        rot: None,
     },
     Boss {
         tag: "Phantom",
@@ -185,6 +189,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_PhantomGanon_Dictionary",
         poses: POSES,
         below: 0.219,
+        rot: None,
     },
     Boss {
         tag: "Volvagia",
@@ -200,6 +205,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Volvagia_Dictionary",
         poses: POSES,
         below: 0.0,
+        rot: None,
     },
     Boss {
         tag: "Morpha",
@@ -215,6 +221,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Morpha_Dictionary",
         poses: POSES,
         below: 0.0,
+        rot: None,
     },
     Boss {
         tag: "Bongo",
@@ -230,6 +237,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_BongoBongo_Dictionary",
         poses: POSES,
         below: 0.122,
+        rot: None,
     },
     Boss {
         tag: "Twinrova",
@@ -245,6 +253,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Twinrova_Dictionary",
         poses: POSES,
         below: 0.407,
+        rot: None,
     },
     Boss {
         tag: "Ganon",
@@ -260,6 +269,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Ganondorf_Dictionary",
         poses: POSES,
         below: 0.242,
+        rot: None,
     },
 ];
 
