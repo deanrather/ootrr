@@ -10,6 +10,8 @@
   const LT_MIN_RADIUS = 0.001;
   const LT_MAX_RADIUS = 1000.0;
 
+  const LT_TABS = ["env", "navi", "actor"];
+
   const LT_GROUPS = [
     {
       name: "all",
@@ -197,6 +199,7 @@
     const out = { version: res.version || 2 };
     if (Array.isArray(res.bgm_candidates)) out.bgm_candidates = res.bgm_candidates;
     if (res.navi && typeof res.navi === "object" && !Array.isArray(res.navi)) out.navi = res.navi;
+    if (res.actor && typeof res.actor === "object" && !Array.isArray(res.actor)) out.actor = res.actor;
     out.default = res.default || { storm: false, hands: { max_active: 3, interval_frames: 300 }, factors: {} };
     out.areas = res.areas || {};
     return cloneJson(out);
@@ -1480,26 +1483,7 @@
         const vals = g.members.map(m => (m in factors ? Number(factors[m]) : 1.0));
         const allSame = vals.every(v => Math.abs(v - vals[0]) < 0.001);
         const show = allSame ? vals[0] : 1.0;
-        const rdMod = row.querySelector(".lt-rd-mod");
-    if (rdMod) {
-      if (modInfo.modded && comp) {
-        rdMod.hidden = false;
-        if (comp.bakedZero) {
-          rdMod.className = "lt-rd-mod warn";
-          rdMod.textContent = "Mod: 0.00x · Baked 0 in mod";
-        } else if (comp.capped) {
-          rdMod.className = "lt-rd-mod warn";
-          rdMod.textContent = "Mod: " + comp.loadedFactor.toFixed(2) + "x · Live mult: " + comp.liveFactor.toFixed(2) + "x (Capped 16x)";
-        } else {
-          rdMod.className = "lt-rd-mod";
-          rdMod.textContent = "Mod: " + comp.loadedFactor.toFixed(2) + "x · Live mult: " + comp.liveFactor.toFixed(2) + "x";
-        }
-      } else {
-        rdMod.hidden = true;
-      }
-    }
-
-    const rng = row.querySelector('input[type="range"]');
+        const rng = row.querySelector('input[type="range"]');
         const num = row.querySelector(".lt-num");
         rng.value = String(clamp(show, 0, g.max));
         num.value = show.toFixed(2);
@@ -1772,6 +1756,7 @@
     if (!LT.draftConfig.navi || typeof LT.draftConfig.navi !== "object") LT.draftConfig.navi = {};
     const navi = LT.draftConfig.navi;
     let livePatch = null;
+    let cleared = false;
     if (field === "intensity_factor" || field === "radius_factor") {
       if (value === null || value === undefined) {
         delete navi[field];
@@ -1795,6 +1780,7 @@
     } else if (field === "intensity") {
       if (value === null || value === undefined || value === "") {
         delete navi.intensity;
+        cleared = true;
       } else {
         const v = round4(clamp(value, 0, LT_MAX_INTENSITY));
         navi.intensity = v;
@@ -1803,6 +1789,7 @@
     } else if (field === "radius") {
       if (value === null || value === undefined || value === "") {
         delete navi.radius;
+        cleared = true;
       } else {
         const v = round4(clamp(value, LT_MIN_RADIUS, LT_MAX_RADIUS));
         navi.radius = v;
@@ -1811,7 +1798,7 @@
     } else if (field === "color") {
       if (!Array.isArray(value) || value.length !== 3) {
         delete navi.color;
-        livePatch = { color: null };
+        cleared = true;
       } else {
         const rgb = value.map(v => round4(clamp(v, 0, LT_MAX_COLOR)));
         navi.color = rgb;
@@ -1821,11 +1808,48 @@
     cleanNaviDraft();
     updateSaveBar();
     renderNaviTab();
-    if (livePatch && LT.liveSync && LT.live.connected && !LT.naviLive.notSupported) {
-      scheduleNaviLiveSet(field, livePatch);
-    } else if (livePatch) {
-      setStatus("Navi draft: " + field + " updated", "");
+    if (!livePatch && !cleared) return;
+    if (LT.liveSync && LT.live.connected && !LT.naviLive.notSupported) {
+      if (cleared) scheduleNaviLiveResync(field);
+      else scheduleNaviLiveSet(field, livePatch);
+    } else {
+      setStatus("Navi draft: " + field + (cleared ? " cleared" : " updated"), "");
     }
+  }
+
+  async function pushNaviDraftLive() {
+    const reset = await apiJson("/api/lighting/live/navi/reset", withPid({}));
+    if (reset && reset.ok === false) throw new Error(errText(reset, "navi reset failed"));
+    const navi = getNaviDraft();
+    const count = Object.keys(navi).length;
+    if (count > 0) {
+      const res = await apiJson("/api/lighting/live/navi/set", withPid(navi));
+      if (res && res.ok === false) throw new Error(errText(res, "navi set failed"));
+    }
+    return count;
+  }
+
+  function scheduleNaviLiveResync(timerKey) {
+    if (!LT.liveSync || !LT.live.connected || LT.naviLive.notSupported) return;
+    clearTimeout(LT.naviTimers[timerKey]);
+    LT.naviTimers[timerKey] = setTimeout(async () => {
+      await runLiveMutation("Navi " + timerKey, async () => {
+        try {
+          await pushNaviDraftLive();
+          setStatus("Live Navi: " + timerKey + " cleared", "ok");
+        } catch (e) {
+          if (e && e.status === 404) {
+            LT.naviLive.notSupported = true;
+            renderNaviTab();
+            setStatus("Live Navi routes require DevTools rebuild/restart", "");
+          } else {
+            setStatus("Error: " + (e.message || String(e)), "bad");
+          }
+        } finally {
+          setTimeout(pollNaviLive, 140);
+        }
+      });
+    }, LT_DEBOUNCE_MS);
   }
 
   function scheduleNaviLiveSet(timerKey, patch) {
@@ -1913,17 +1937,15 @@
 
   async function applyNaviConfigToGame() {
     if (!LT.live.connected || LT.naviLive.notSupported) return;
-    const navi = getNaviDraft();
-    const keys = Object.keys(navi);
-    if (!keys.length) {
+    const planned = Object.keys(getNaviDraft()).length;
+    if (!planned) {
       await resetNaviLive();
       return;
     }
-    await runLiveMutation("Applying " + keys.length + " Navi fields to game…", async () => {
+    await runLiveMutation("Applying " + planned + " Navi fields to game…", async () => {
       try {
-        const res = await apiJson("/api/lighting/live/navi/set", withPid(navi));
-        if (res && res.ok === false) setStatus("Error: " + errText(res, "navi apply failed"), "bad");
-        else setStatus("Live Navi: applied config (" + keys.length + " fields)", "ok");
+        const count = await pushNaviDraftLive();
+        setStatus("Live Navi: applied config (" + count + " fields)", "ok");
       } catch (e) {
         if (e && e.status === 404) {
           LT.naviLive.notSupported = true;
@@ -1937,11 +1959,19 @@
     }, byId("lt-navi-apply"));
   }
 
+  function setTabCount(id, n) {
+    const el = byId(id);
+    if (!el) return;
+    el.textContent = String(n);
+    el.hidden = n === 0;
+  }
+
   function renderNaviTab() {
     const pane = byId("lt-tab-navi");
     if (!pane) return;
     const nl = LT.naviLive;
     const navi = getNaviDraft();
+    setTabCount("lt-tab-navi-cnt", Object.keys(navi).length);
     const savedNavi = (LT.savedConfig && LT.savedConfig.navi) || {};
 
     const banner404 = byId("lt-navi-404-banner");
@@ -2087,24 +2117,27 @@
   }
 
   async function pollActorLive(keyOpt, forceRetry) {
-    if (LT.actorPolling) return;
     if (keyOpt !== undefined && keyOpt !== null) {
       const cleaned = String(keyOpt).trim();
       if (cleaned) LT.actorLive.key = cleaned;
     }
+    if (LT.actorPolling) return;
     if (LT.actorLive.notSupported && !forceRetry) {
       renderActorTab();
       return;
     }
     LT.actorPolling = true;
+    const key = LT.actorLive.key || "target";
+    const keyChanged = () => (LT.actorLive.key || "target") !== key;
+    let stale = false;
     try {
-      const key = LT.actorLive.key || "target";
       const params = new URLSearchParams();
       params.set("key", key);
       const p = currentPidNum();
       if (p) params.set("pid", String(p));
       const res = await apiJson("/api/lighting/live/actor?" + params.toString());
-      LT.actorLive = {
+      stale = keyChanged();
+      if (!stale) LT.actorLive = {
         key: res.key || key,
         loaded: true,
         notSupported: false,
@@ -2113,6 +2146,7 @@
         lights: Array.isArray(res.lights) ? res.lights : []
       };
     } catch (e) {
+      stale = keyChanged();
       if (e && e.status === 404) {
         LT.actorLive.loaded = true;
         LT.actorLive.notSupported = true;
@@ -2127,8 +2161,9 @@
       }
     } finally {
       LT.actorPolling = false;
-      renderActorTab();
+      if (!stale) renderActorTab();
     }
+    if (stale) await pollActorLive(null, forceRetry);
   }
 
   function renderActorNearbySelect() {
@@ -2204,7 +2239,7 @@
             setStatus("Error: " + errText(res, "actor light set failed"), "bad");
           } else {
             setStatus("Live Actor (" + key + "): " + field + " updated", "ok");
-            setTimeout(() => pollActorLive(key), 140);
+            setTimeout(() => pollActorLive(), 140);
           }
         } catch (e) {
           if (e && e.status === 404) {
@@ -2246,6 +2281,7 @@
     if (!pane) return;
     const al = LT.actorLive;
     const key = al.key || "target";
+    setTabCount("lt-tab-actor-cnt", al.connected && !al.notSupported ? al.lights.length : 0);
 
     const btnTarget = byId("lt-actor-btn-target");
     const btnPlayer = byId("lt-actor-btn-player");
@@ -2458,17 +2494,20 @@
     }
   }
 
-  function setActiveTab(tabKey) {
-    LT.activeTab = tabKey || "env";
+  function setActiveTab(tabKey, keepHash) {
+    LT.activeTab = LT_TABS.includes(tabKey) ? tabKey : "env";
     const root = byId("panel-lighting");
     if (!root) return;
     for (const btn of root.querySelectorAll("[data-lt-tab]")) {
-      btn.classList.toggle("on", btn.dataset.ltTab === LT.activeTab);
+      const on = btn.dataset.ltTab === LT.activeTab;
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
     }
-    for (const k of ["env", "navi", "actor"]) {
+    for (const k of LT_TABS) {
       const pane = byId("lt-tab-" + k);
       if (pane) pane.hidden = k !== LT.activeTab;
     }
+    if (!keepHash) syncHash();
     if (LT.activeTab === "navi") {
       renderNaviTab();
       if (!LT.naviLive.notSupported) pollNaviLive();
@@ -2719,7 +2758,7 @@
       )
     );
 
-    const naviPane = mk("div", { id: "lt-tab-navi", className: "lt-pane", hidden: true },
+    const naviPane = mk("div", { id: "lt-tab-navi", className: "lt-pane", role: "tabpanel", hidden: true },
       mk("div", { className: "lt-card" },
         mk("div", { className: "lt-card-head" },
           mk("div", { className: "lt-card-title" },
@@ -2830,7 +2869,7 @@
       )
     );
 
-    const actorPane = mk("div", { id: "lt-tab-actor", className: "lt-pane", hidden: true },
+    const actorPane = mk("div", { id: "lt-tab-actor", className: "lt-pane", role: "tabpanel", hidden: true },
       mk("div", { className: "lt-card" },
         mk("div", { className: "lt-card-head" },
           mk("div", { className: "lt-card-title" },
@@ -2861,14 +2900,20 @@
 
     const workspace = mk("div", { className: "lt-workspace" },
       mk("div", { className: "lt-tabs", role: "tablist" },
-        mk("button", { type: "button", className: "lt-tab on", dataset: { ltTab: "env" } },
+        mk("button", { type: "button", className: "lt-tab on", role: "tab", "aria-selected": "true", dataset: { ltTab: "env" } },
           "Environment",
           mk("span", { className: "lt-tab-cnt", text: "18" })
         ),
-        mk("button", { type: "button", className: "lt-tab", dataset: { ltTab: "navi" }, text: "Navi" }),
-        mk("button", { type: "button", className: "lt-tab", dataset: { ltTab: "actor" }, text: "Selected Actor" })
+        mk("button", { type: "button", className: "lt-tab", role: "tab", "aria-selected": "false", dataset: { ltTab: "navi" } },
+          "Navi",
+          mk("span", { id: "lt-tab-navi-cnt", className: "lt-tab-cnt", hidden: true, text: "0" })
+        ),
+        mk("button", { type: "button", className: "lt-tab", role: "tab", "aria-selected": "false", dataset: { ltTab: "actor" } },
+          "Selected Actor",
+          mk("span", { id: "lt-tab-actor-cnt", className: "lt-tab-cnt", hidden: true, text: "0" })
+        )
       ),
-      mk("div", { id: "lt-tab-env", className: "lt-pane" },
+      mk("div", { id: "lt-tab-env", className: "lt-pane", role: "tabpanel" },
         makeSection("Quick Groups", LT_GROUPS.length, "Scale multiple environment lighting and fog channels together.", "lt-groups"),
         makeSection("Core Lighting & Sky", LT_CORE_ORDER.length, "Directional sun/moon, hemisphere fill, global ambient, and baked sky lighting.", "lt-core-rows"),
         makeSection("Distance & Volumetric Fog", LT_FOG_ORDER.length, "Horizon fog color, volumetric scattering, self-emission, and layer density.", "lt-fog-rows")
@@ -3228,6 +3273,7 @@
   function getHashParams() {
     const p = new URLSearchParams();
     if (LT.selectedArea && LT.selectedArea !== "default") p.set("area", LT.selectedArea);
+    if (LT.activeTab && LT.activeTab !== "env") p.set("sub", LT.activeTab);
     return p.toString();
   }
 
@@ -3235,13 +3281,15 @@
     const p = params instanceof URLSearchParams ? params : new URLSearchParams(String(params || ""));
     const area = (p.get("area") || "").trim();
     if (area) LT.selectedArea = area;
+    const sub = (p.get("sub") || "env").trim().toLowerCase();
+    if (LT_TABS.includes(sub)) LT.activeTab = sub;
     open();
   }
 
   function open() {
     buildDom();
     LT.isOpen = true;
-    setActiveTab(LT.activeTab);
+    setActiveTab(LT.activeTab, true);
     updateSyncUi();
     if (!LT.configLoaded) loadConfig();
     else {

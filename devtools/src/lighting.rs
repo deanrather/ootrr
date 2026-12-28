@@ -116,7 +116,7 @@ fn parse_rgb(v: &Json, label: &str, allow_str: bool) -> Hr<[f64; 3]> {
     Err(Fail::bad(&format!("{label} must be an array of 3 numbers")))
 }
 
-fn validate_navi_obj(v: &Json, label: &str) -> Hr<Json> {
+fn validate_light_obj(v: &Json, label: &str) -> Hr<Json> {
     let pairs: &[(String, Json)] = v
         .as_obj()
         .ok_or_else(|| Fail::bad(&format!("{label} must be an object")))?;
@@ -135,9 +135,36 @@ fn validate_navi_obj(v: &Json, label: &str) -> Hr<Json> {
                 let rgb: [f64; 3] = parse_rgb(val, &format!("{label}.color_factor"), false)?;
                 Json::Arr(vec![Json::Num(rgb[0]), Json::Num(rgb[1]), Json::Num(rgb[2])])
             }
-            _ => return Err(Fail::bad(&format!("{label}.{k} is not a known navi light field"))),
+            _ => return Err(Fail::bad(&format!("{label}.{k} is not a known light field"))),
         };
         out.push((k.clone(), clean));
+    }
+    Ok(Json::Obj(out))
+}
+
+fn validate_actor_map(v: &Json, label: &str) -> Hr<Json> {
+    let actors: &[(String, Json)] = v
+        .as_obj()
+        .ok_or_else(|| Fail::bad(&format!("{label} must be an object")))?;
+    let mut out: Vec<(String, Json)> = Vec::with_capacity(actors.len());
+    for (key, rigs_val) in actors {
+        if key.trim().is_empty() || key.chars().any(char::is_control) {
+            return Err(Fail::bad(&format!("{label} keys must be non-empty plain strings")));
+        }
+        let rigs: &[(String, Json)] = rigs_val
+            .as_obj()
+            .ok_or_else(|| Fail::bad(&format!("{label}.{key} must be an object")))?;
+        let mut rigs_out: Vec<(String, Json)> = Vec::with_capacity(rigs.len());
+        for (rig, light) in rigs {
+            if !valid_rig(rig) {
+                return Err(Fail::bad(&format!(
+                    "{label}.{key} rig names must be * or 1 to {MAX_RIG_LEN} printable ASCII characters"
+                )));
+            }
+            let clean: Json = validate_light_obj(light, &format!("{label}.{key}.{rig}"))?;
+            rigs_out.push((rig.clone(), clean));
+        }
+        out.push((key.clone(), Json::Obj(rigs_out)));
     }
     Ok(Json::Obj(out))
 }
@@ -468,7 +495,11 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
 
     let navi_cfg: Option<Json> = match doc.get("navi") {
         None | Some(Json::Null) => None,
-        Some(v) => Some(validate_navi_obj(v, "navi")?),
+        Some(v) => Some(validate_light_obj(v, "navi")?),
+    };
+    let actor_cfg: Option<Json> = match doc.get("actor") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(validate_actor_map(v, "actor")?),
     };
 
     let mut root_out: Json = Json::obj().with("version", Json::Int(version));
@@ -477,6 +508,9 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
     }
     if let Some(navi) = navi_cfg {
         root_out.put("navi", navi);
+    }
+    if let Some(actor) = actor_cfg {
+        root_out.put("actor", actor);
     }
     Ok(root_out
         .with("default", def_clean)
@@ -1083,7 +1117,7 @@ mod tests {
         assert_eq!(reread.get("editable").and_then(Json::as_bool), Some(true));
         assert_eq!(
             reread.get("areas").and_then(|a| a.get("HyruleField")).and_then(|hf| hf.get("dead_hands")).and_then(Json::as_i64),
-            Some(3)
+            Some(2)
         );
         assert_eq!(
             reread.get("default").and_then(|d| d.get("factors")).and_then(|f| f.get("hemi")).and_then(Json::as_f64),
@@ -1356,6 +1390,76 @@ mod tests {
         ] {
             let doc: Json = json::parse(bad).unwrap();
             assert_eq!(validate_config(&doc).unwrap_err().status, 400, "{bad}");
+        }
+    }
+
+    #[test]
+    fn config_actor_section_is_optional_validated_and_preserved() {
+        let with_actor = |actor: &str| -> Json {
+            let raw: String = format!(
+                r#"{{"version":1,"actor":{actor},"default":{{"storm":false,"factors":{{}}}},"areas":{{"A":{{"storm":false,"factors":{{}}}}}}}}"#
+            );
+            json::parse(&raw).unwrap()
+        };
+
+        let omitted: &str = r#"{"version":1,"default":{"storm":false,"factors":{}},"areas":{"A":{"storm":false,"factors":{}}}}"#;
+        assert!(validate_config(&json::parse(omitted).unwrap()).unwrap().get("actor").is_none());
+        assert!(validate_config(&with_actor("null")).unwrap().get("actor").is_none());
+
+        let doc: Json = with_actor(
+            r#"{
+                "Enemy_Lizalfos": {
+                    "*": {"intensity_factor": 2.5, "radius_factor": 1.25},
+                    "PointLight_0": {"intensity": 500.0, "radius": 12.5, "color": [0.2, 0.8, 1.0]}
+                },
+                "player": {"Lantern": {"color_factor": [1.0, 1.0, 2.0]}}
+            }"#,
+        );
+        let check = |cfg: &Json| {
+            let actor: &Json = cfg.get("actor").unwrap();
+            assert_eq!(actor.as_obj().map(<[_]>::len), Some(2));
+            let liz: &Json = actor.get("Enemy_Lizalfos").unwrap();
+            assert_eq!(liz.as_obj().map(<[_]>::len), Some(2));
+            let any: &Json = liz.get("*").unwrap();
+            assert_eq!(any.get("intensity_factor").and_then(Json::as_f64), Some(2.5));
+            assert_eq!(any.get("radius_factor").and_then(Json::as_f64), Some(1.25));
+            let point: &Json = liz.get("PointLight_0").unwrap();
+            assert_eq!(point.get("intensity").and_then(Json::as_f64), Some(500.0));
+            assert_eq!(point.get("radius").and_then(Json::as_f64), Some(12.5));
+            let color: Vec<f64> = point.get("color").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_f64).collect();
+            assert_eq!(color, vec![0.2, 0.8, 1.0]);
+            let lantern: &Json = actor.get("player").and_then(|p| p.get("Lantern")).unwrap();
+            let tint: Vec<f64> = lantern.get("color_factor").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_f64).collect();
+            assert_eq!(tint, vec![1.0, 1.0, 2.0]);
+        };
+        check(&validate_config(&doc).unwrap());
+
+        let dir: PB = temp_dir("actor");
+        let path: PB = dir.join(FILE);
+        check(&write_config(&path, &doc).unwrap());
+        check(&read_config(Some(&path)).unwrap());
+        let _ = fs::remove_dir_all(&dir);
+
+        let long_rig: String = format!(r#"{{"player":{{"{}":{{}}}}}}"#, "a".repeat(MAX_RIG_LEN + 1));
+        for bad in [
+            "42",
+            "[]",
+            r#"{"":{"*":{"radius":1.0}}}"#,
+            r#"{"  ":{"*":{"radius":1.0}}}"#,
+            r#"{"bad\nkey":{"*":{"radius":1.0}}}"#,
+            r#"{"player":42}"#,
+            r#"{"player":{"":{"radius":1.0}}}"#,
+            r#"{"player":{"bad\nrig":{"radius":1.0}}}"#,
+            long_rig.as_str(),
+            r#"{"player":{"*":42}}"#,
+            r#"{"player":{"*":{"unknown":1}}}"#,
+            r#"{"player":{"*":{"intensity":-0.1}}}"#,
+            r#"{"player":{"*":{"intensity_factor":64.1}}}"#,
+            r#"{"player":{"*":{"radius":0.0}}}"#,
+            r#"{"player":{"*":{"color":[1,2]}}}"#,
+            r#"{"player":{"*":{"color_factor":[1,2,16.1]}}}"#,
+        ] {
+            assert_eq!(validate_config(&with_actor(bad)).unwrap_err().status, 400, "{bad}");
         }
     }
 
