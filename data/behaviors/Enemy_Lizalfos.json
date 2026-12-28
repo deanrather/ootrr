@@ -50,6 +50,7 @@
         "chance": 25,
         "steps": ["BasicAttack", "Jump", "BasicAttack:Fast"],
         "gap": 4,
+        "gap_as": "Wait",
         "recovery": 26,
         "recover_as": "Wait"
       }
@@ -63,7 +64,8 @@
         "variation": "RoarSlash",
         "chance": 30,
         "steps": ["Uproar", "BasicAttack:Fast"],
-        "gap": 13,
+        "gap": 8,
+        "gap_as": "Wait",
         "recovery": 24,
         "recover_as": "Wait"
       }

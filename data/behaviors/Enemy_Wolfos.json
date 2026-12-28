@@ -12,7 +12,7 @@
         "command": "BasicAttack",
         "variation": "Feint",
         "chance": 24,
-        "at": 10,
+        "at": 26,
         "hold": 30,
         "hold_long": 52,
         "mode": "sway",
