@@ -12,7 +12,7 @@ use crate::zs;
 pub const EVENT_NAME: &str = "Ootrr_Darkness_ClearSky";
 pub const REQ_ACTOR: &str = "EventRequestActor";
 pub const REQ_NODE: &str = "ActorLogicEventRequestActor";
-pub const TEMPLATE_FLOW: &str = "Event/EventFlow/Dm_LakeHrl_0030.bfevfl.zs";
+pub const TEMPLATE_FLOW: &str = "Event/EventFlow/TreasureBoxAppear.bfevfl.zs";
 pub const EVENT_TABLE: &str = "RSDB/EventSetting.Product.111.rstbl.byml.zs";
 const SETTING_TEMPLATE: &str = "Field_TunnelTooSmall";
 const UNUSED_ANIME: &str = "使用しない";
@@ -20,6 +20,29 @@ const PAN_FRAMES: i32 = 90;
 const HOLD_FRAMES: i32 = 120;
 const TRUE: u32 = 0x8000_0001;
 const FALSE: u32 = 0;
+
+pub fn has_open_sky(map: &str) -> bool {
+    !matches!(
+        map,
+        "InsideTheDekuTree"
+            | "DodongoCavern"
+            | "InsideJabuJabuBelly"
+            | "ForestTemple"
+            | "FireTemple"
+            | "WaterTemple"
+            | "ShadowTemple"
+            | "SpiritTemple"
+            | "BottomOfTheWell"
+            | "IceCavern"
+            | "GerudoTrainingGround"
+            | "InsideGanonCastle"
+            | "GoronCity_Child"
+            | "GoronCity_Adult"
+            | "ZoraDomain_Child"
+            | "ZoraDomain_Adult"
+            | "TempleOfTime"
+    )
+}
 
 pub fn sources() -> Vec<String> {
     vec![
@@ -70,10 +93,15 @@ pub fn build_flow(tpl_raw: &[u8]) -> Res<Vec<u8>> {
     let mut bf: Bf = Bf::parse(tpl_raw)?;
     bf.name = EVENT_NAME.to_string();
     let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("extra darkness: clear sky template flow is empty"))?;
-    let mut sys: Actor = find_actor(f, "EventSystemActor")?;
+    let mut sys: Actor = find_actor(f, "GameSystemActor")?;
     sys.actions = vec!["EventWait".to_string()];
     sys.queries.clear();
     sys.ep = 0;
+
+    let mut snd: Actor = find_actor(f, "SoundSystemActor")?;
+    snd.actions = vec!["EventTriggerSoundReadRiddle".to_string()];
+    snd.queries.clear();
+    snd.ep = 0;
 
     let mut cam: Actor = find_actor(f, "EventCamera")?;
     cam.actions = vec![
@@ -92,6 +120,11 @@ pub fn build_flow(tpl_raw: &[u8]) -> Res<Vec<u8>> {
     player.ep = 0;
 
     let part_params: Option<Cont> = find_action_params(f, "Player_Event", "EventTriggerParticipateEvent")?;
+    let mut riddle_params: Cont = find_action_params(f, "SoundSystemActor", "EventTriggerSoundReadRiddle")?
+        .ok_or(E::Format("extra darkness: clear sky riddle action has no params"))?;
+    set_item(&mut riddle_params, "BgmReadRiddleType", Val::Int(0));
+    set_item(&mut riddle_params, "IsWaitEnd", Val::Bool(TRUE));
+
     let mut cam_params: Cont = find_action_params(f, "EventCamera", "EventMoveToTargetPosCamera")?
         .ok_or(E::Format("extra darkness: clear sky camera action has no params"))?;
     set_item(&mut cam_params, "MoveTime", Val::Int(PAN_FRAMES));
@@ -109,7 +142,7 @@ pub fn build_flow(tpl_raw: &[u8]) -> Res<Vec<u8>> {
     set_item(&mut cam_params, "IsAtVectorReferenceActorPosOnce", Val::Bool(TRUE));
     set_item(&mut cam_params, "IsWaitEnd", Val::Bool(TRUE));
 
-    let mut wait_params: Cont = find_action_params(f, "EventSystemActor", "EventWait")?
+    let mut wait_params: Cont = find_action_params(f, "GameSystemActor", "EventWait")?
         .ok_or(E::Format("extra darkness: clear sky wait action has no params"))?;
     set_item(&mut wait_params, "Frames", Val::Int(HOLD_FRAMES));
     set_item(&mut wait_params, "IsWaitEnd", Val::Bool(TRUE));
@@ -121,7 +154,7 @@ pub fn build_flow(tpl_raw: &[u8]) -> Res<Vec<u8>> {
     )?;
 
     f.name = EVENT_NAME.to_string();
-    f.actors = vec![sys, cam, player];
+    f.actors = vec![sys, cam, player, snd];
     f.events = vec![
         Event {
             name: "Event0".to_string(),
@@ -129,14 +162,18 @@ pub fn build_flow(tpl_raw: &[u8]) -> Res<Vec<u8>> {
         },
         Event {
             name: "Event1".to_string(),
-            kind: Kind::Action { next: 2, actor: 1, act: 0, params: Some(cam_params) },
+            kind: Kind::Action { next: 2, actor: 3, act: 0, params: Some(riddle_params) },
         },
         Event {
             name: "Event2".to_string(),
-            kind: Kind::Action { next: 3, actor: 0, act: 0, params: Some(wait_params) },
+            kind: Kind::Action { next: 3, actor: 1, act: 0, params: Some(cam_params) },
         },
         Event {
             name: "Event3".to_string(),
+            kind: Kind::Action { next: 4, actor: 0, act: 0, params: Some(wait_params) },
+        },
+        Event {
+            name: "Event4".to_string(),
             kind: Kind::Action { next: NONE, actor: 1, act: 1, params: reset_params },
         },
     ];
@@ -232,8 +269,13 @@ mod tests {
         let raw: Vec<u8> = rf.zs.decompress(&outs[0].z).unwrap();
         let bf: Bf = Bf::parse(&raw).unwrap();
         assert_eq!(bf.name, EVENT_NAME);
-        assert_eq!(bf.flows[0].actors.len(), 3);
-        assert_eq!(bf.flows[0].events.len(), 4);
+        assert_eq!(bf.flows[0].actors.len(), 4);
+        assert_eq!(bf.flows[0].events.len(), 5);
+        assert!(has_open_sky("ZoraFountain_Child"));
+        assert!(has_open_sky("HyruleField_Child"));
+        assert!(!has_open_sky("BottomOfTheWell"));
+        assert!(!has_open_sky("InsideTheDekuTree"));
+        assert!(!has_open_sky("ZoraDomain_Child"));
         assert!(crate::dungeon_credit::sound(&bf.flows[0]).is_empty());
         let ev_raw: Vec<u8> = rf.zs.decompress(&outs[1].z).unwrap();
         let ev_byml: Byml = Byml::parse(&ev_raw).unwrap();
