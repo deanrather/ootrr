@@ -180,11 +180,11 @@ fn find_opt(es: &[Entry], p: &str) -> Option<String> {
     es.iter().any(|e| e.name == p).then(|| p.to_string())
 }
 
-fn resolve_ref(r: &str) -> Option<String> {
+pub(crate) fn resolve_ref(r: &str) -> Option<String> {
     r.strip_prefix('?').map(str::to_string).or_else(|| unwork(r))
 }
 
-fn ref_str_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
+pub(crate) fn ref_str_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
     let mut cur: String = from.to_string();
     for _ in 0..DEPTH {
         let e: &Entry = es.iter().find(|x| x.name == cur)?;
@@ -198,7 +198,7 @@ fn ref_str_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
     None
 }
 
-fn refd_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
+pub(crate) fn refd_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
     let r: String = ref_str_opt(es, from, key)?;
     let p: String = resolve_ref(&r)?;
     find_opt(es, &p)

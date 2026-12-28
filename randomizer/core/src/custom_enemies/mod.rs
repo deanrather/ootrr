@@ -14,6 +14,7 @@ pub mod gerudo;
 pub mod gohma_laser;
 pub mod guay;
 pub mod gossip_missile;
+pub mod hookshot_shock;
 pub mod kamikaze_keese;
 pub mod kit;
 pub mod knuckles;
@@ -137,6 +138,7 @@ pub fn sources() -> Vec<String> {
         out.extend((f.sources)());
     }
     out.extend(skin::sources());
+    out.extend(hookshot_shock::sources());
     out
 }
 
