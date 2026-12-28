@@ -133,7 +133,7 @@ fn job(w: &Want, dry: bool) -> Res<Job> {
     layers.spin = true;
     if dry {
         // The Master Sword item actor is written with the mod: a check without it reads its twin.
-        spec.item = crate::master_sword::item::dry(&spec.item).to_string();
+        spec.item = crate::agony_stone::gem::dry(crate::master_sword::item::dry(&spec.item)).to_string();
     }
     if dry && crate::ap::pickup::is_pickup(&w.name) {
         layers = crate::ap::pickup::dry(&layers);
@@ -246,7 +246,11 @@ pub fn build_held_with(
     check_swaps_with(&mut rf, &[], &x)?;
     let mut b: Built = crate::slice::edit::build_data_held_with(Data::load()?, seed, romfs, load, mod_name, host, &x, hook, behaviors)?;
     let base: PB = b.root.join("romfs");
-    batch::run(romfs, Some(&base), &jobs(&wants, false)?)?;
+    let mut packs: Vec<Job> = jobs(&wants, false)?;
+    for j in packs.iter_mut().filter(|j| crate::agony_stone::TIERS.contains(&j.spec.item.as_str())) {
+        j.layers.replay = d.family(crate::agony_stone::ITEM).is_some();
+    }
+    batch::run(romfs, Some(&base), &packs)?;
     if !twins.is_empty() {
         let done: Done = fall::run(romfs, load, mod_name, &twins, &opts(host, Some(base.clone()), false))?;
         if done.root.as_deref() != Some(b.root.as_path()) {

@@ -18,6 +18,7 @@ const ALIASES = {
   starting_enemy_souls: "soul souls soulsanity enemy enemies start starting count random",
   enemy_health_bars: "hp hearts life navi z-target health sight bar item shuffle junk key start",
   shuffle_gold_skulltula_souls: "soul souls soulsanity gs gold skulltula skulltulas tokens spiders one",
+  progressive_stone_of_agony: "shard agony echo gem rumble chime detect sensor nearby chest heart key upgrade second",
   skip_cutscenes: "cutscene",
   skip_intro: "cutscene",
   skip_story_scenes: "cutscene",

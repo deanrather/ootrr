@@ -143,7 +143,7 @@ pub fn touch(mut p: Pick) -> Pick {
 }
 
 pub fn pick(content: &str) -> Option<Pick> {
-    crate::ap::pickup::pick(content).or_else(|| crate::master_sword::item::pick_of(content)).or_else(|| (content == crate::triforce_look::ACTOR).then(crate::triforce_look::pick)).or_else(|| picks().get(content).cloned())
+    crate::ap::pickup::pick(content).or_else(|| crate::agony_stone::gem::pick_of(content)).or_else(|| crate::master_sword::item::pick_of(content)).or_else(|| (content == crate::triforce_look::ACTOR).then(crate::triforce_look::pick)).or_else(|| picks().get(content).cloned())
 }
 
 /// The pick a Gold Skulltula or holder kit can carry: the chosen build when its layers fit a kit,
@@ -163,7 +163,7 @@ pub fn kit_pick(content: &str) -> Option<Pick> {
 
 /// The pick that builds the pickup pack `pack`.
 pub fn by_pack(pack: &str) -> Option<Pick> {
-    crate::ap::pickup::by_pack(pack).or_else(|| crate::master_sword::item::by_pack(pack)).or_else(|| crate::triforce_look::by_pack(pack)).or_else(|| picks().values().find(|p| p.pack == pack).cloned())
+    crate::ap::pickup::by_pack(pack).or_else(|| crate::agony_stone::gem::by_pack(pack)).or_else(|| crate::master_sword::item::by_pack(pack)).or_else(|| crate::triforce_look::by_pack(pack)).or_else(|| picks().values().find(|p| p.pack == pack).cloned())
 }
 
 fn family(i: &Item) -> Option<&'static str> {

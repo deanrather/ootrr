@@ -8,7 +8,7 @@ pub enum Step {
 /// one: its first tier is the Gift of Improved Spin, so a player who holds only the doubled
 /// magic must still be handed the first gift.
 pub fn base_first(family: &str) -> bool {
-    matches!(family, "Bow" | "Slingshot" | "Hookshot" | "Magic")
+    matches!(family, "Bow" | "Slingshot" | "Hookshot" | "Magic" | "AgonyStone")
 }
 
 pub fn steps(n: usize, base: bool) -> Vec<Step> {

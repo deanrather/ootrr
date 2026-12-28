@@ -971,6 +971,8 @@ mod tests {
     use super::*;
     use crate::romfs::Romfs;
 
+    const MADE_TIERS: [&str; 2] = [crate::child_wallet::TIERS[0], crate::agony_stone::SECOND];
+
     fn real() -> Option<Romfs> {
         let p = ootrr_game::test_romfs::path();
         if p.join("Pack").join("ZsDic.pack.zs").is_file() {
@@ -1182,17 +1184,20 @@ mod tests {
         }
     }
 
-    fn child_wallet_base(rf: &mut Romfs) -> std::path::PathBuf {
+    fn made_tiers_base(rf: &mut Romfs) -> std::path::PathBuf {
         let b: std::path::PathBuf = std::env::temp_dir().join("ocw-shelf");
         let _ = std::fs::remove_dir_all(&b);
         std::fs::create_dir_all(&b).unwrap();
         let mut outs: Vec<crate::staging::Out> = Vec::new();
         crate::child_wallet::look::stage(rf, &b, &mut outs).unwrap();
-        let path: String = crate::pickup_pack::pack_of(crate::child_wallet::TIERS[0]);
-        let o: &crate::staging::Out = outs.iter().find(|o| o.path == path).unwrap();
-        let f: std::path::PathBuf = path.split('/').fold(b.clone(), |a, x| a.join(x));
-        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
-        std::fs::write(&f, &o.z).unwrap();
+        crate::agony_stone::gem::stage(rf, &mut outs, &b, true).unwrap();
+        for made in MADE_TIERS {
+            let path: String = crate::pickup_pack::pack_of(made);
+            let o: &crate::staging::Out = outs.iter().find(|o| o.path == path).unwrap();
+            let f: std::path::PathBuf = path.split('/').fold(b.clone(), |a, x| a.join(x));
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(&f, &o.z).unwrap();
+        }
         b
     }
 
@@ -1211,12 +1216,12 @@ mod tests {
             let names: Vec<&str> = l.iter().map(|s| s.family).collect();
             assert!(!(names.contains(&"Wallet") && names.contains(&crate::child_wallet::FAMILY)), "{names:?}");
         }
-        let base: std::path::PathBuf = child_wallet_base(&mut rf);
+        let base: std::path::PathBuf = made_tiers_base(&mut rf);
         for fam in &fams {
             let (tier, o): (&[&str], &[&str]) = (tiers(fam).unwrap(), owners(fam).unwrap());
             for (j, x) in tier.iter().enumerate() {
                 let d: Option<String> = crate::shops::jobs::donor(t, x);
-                let b: Option<&std::path::PathBuf> = (*x == crate::child_wallet::TIERS[0]).then_some(&base);
+                let b: Option<&std::path::PathBuf> = MADE_TIERS.contains(x).then_some(&base);
                 let sh = crate::shelf::actor::make(&mut rf, b, x, d.as_deref(), &crate::shelf::shelf_name(x, 10), 10).unwrap();
                 assert_eq!(sh.who, o[j], "{fam}: the shop names the shelf of tier {j} by the tier the hook asks about");
             }

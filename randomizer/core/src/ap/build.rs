@@ -162,7 +162,7 @@ pub fn build_with(p: &Patch, romfs: &P, load: &P, name: &str, host: Host, flair:
     let plan: crate::slice::support::Plan = crate::slice::support::plan(&c.settings)?;
     // With the child wallet, the wallets are its three tiers, so a wallet from another world is
     // the next of those (crate::child_wallet::with).
-    let recs: Vec<Record> = p.records(&crate::child_wallet::with(d.clone(), plan.child_wallet))?;
+    let recs: Vec<Record> = p.records(&crate::agony_stone::with(crate::child_wallet::with(d.clone(), plan.child_wallet), plan.agony))?;
     crate::slice::data::set_extra_dungeon_items(
         recs.iter()
             .filter_map(|r| match &r.style {
