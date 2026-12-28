@@ -1125,6 +1125,9 @@ pub fn build_data_held_with(
     if p.qol.enemy_health_bars {
         extra += crate::enemy_health_bars::write(&mut rf, &pk, &mut rst)?;
     }
+    if p.difficulty.enhance_enemies.enabled {
+        extra += crate::custom_enemies::hookshot_shock::write(&mut rf, &pk, &mut rst, None, &mut manifest_actors)?;
+    }
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_spawn::write(&mut rf, &pk, &mut rst, &seed.seed, t)?;
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
@@ -2456,5 +2459,42 @@ mod tests {
         assert!(crate::flow_extra::analyzed::worked(&mut rf, &b.root.join("romfs")).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&load);
         let _ = std::fs::remove_dir_all(&extra);
+    }
+
+    #[test]
+    fn feat_a_seed_build_adds_the_hookshot_shock_only_with_enhanced_enemies_and_size_clones_carry_it() {
+        use crate::custom_enemies::hookshot_shock::{self as hs, is_shape, TARGETS};
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for on in [true, false] {
+            let mut s: crate::settings::Settings = crate::settings::Settings::default();
+            for id in ["enemy_backup", crate::difficulty::RANDOM_SIZES] {
+                s.set(id, crate::settings::Value::Bool(true)).unwrap();
+            }
+            s.set(crate::difficulty::enhance_enemies::SETTING, crate::settings::Value::Bool(on)).unwrap();
+            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "hookshot shock", &crate::slice::generate::GenOpts::default()).unwrap();
+            let load: PB = std::env::temp_dir().join(format!("ootrr-hookshot-shock-{on}"));
+            let _ = std::fs::remove_dir_all(&load);
+            let b: Built = build_for(&g.seed_file, &root, &load, "shock", Host::Longshot).unwrap();
+            let mut clones: usize = 0;
+            for f in std::fs::read_dir(b.root.join("romfs/Pack/Actor")).unwrap() {
+                let p: PB = f.unwrap().path();
+                let name: String = p.file_name().unwrap().to_string_lossy().trim_end_matches(".pack.zs").to_string();
+                let of: bool = TARGETS.iter().any(|t| t.actor == name || crate::difficulty::size_data::sized_names(t.actor).contains(&name));
+                let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&std::fs::read(&p).unwrap()).unwrap()).unwrap();
+                assert_eq!(es.iter().any(|e| is_shape(&e.name)), on && of, "{name} with enhanced enemies {on}");
+                clones += usize::from(of && !TARGETS.iter().any(|t| t.actor == name));
+            }
+            assert!(clones > 0, "no size clone of a target was built");
+            if on {
+                for p in hs::sources() {
+                    assert!(b.root.join("romfs").join(&p).is_file(), "{p}");
+                }
+            }
+            let _ = std::fs::remove_dir_all(&load);
+        }
     }
 }

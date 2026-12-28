@@ -772,6 +772,9 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
         &mut projectiles,
         &mut gamedata_flags,
     )?;
+    if opts.enhanced {
+        let _: usize = ce::hookshot_shock::write(&mut rf, &pk, &mut rst, only_set.as_ref(), &mut actors)?;
+    }
 
     let _: usize = write_gamedata_flags(&mut rf, &pk, &mut rst, &gamedata_flags)?;
 
@@ -1334,5 +1337,34 @@ mod tests {
 
         let _ = fs::remove_dir_all(&load_on);
         let _ = fs::remove_dir_all(&load_off);
+    }
+
+    #[test]
+    fn feat_build_enemies_adds_the_hookshot_shock_to_the_picked_enemies_only_when_enhanced() {
+        let Some(romfs) = romfs_dir() else { return };
+        for enhanced in [true, false] {
+            let load: PB = temp_dir(&format!("hookshock-{enhanced}"));
+            let built: BuiltEnemies = build_enemies(
+                &romfs,
+                &load,
+                "hookshock",
+                &BuildEnemiesOpts {
+                    enhanced,
+                    extra_behaviors: None,
+                    strict_behaviors: true,
+                    actors: Vec::new(),
+                    only: vec!["Enemy_Biri".to_string(), "Enemy_Tentacle_Blue".to_string()],
+                    rstb_pad_kb: 0,
+                    host: Host::Longshot,
+                },
+            )
+            .unwrap();
+            let with: Vec<&str> = built.manifest.actors.iter().filter(|(_, a)| a.layers.iter().any(|l| l == "enhanced")).map(|(n, _)| n.as_str()).collect();
+            let want: Vec<&str> = if enhanced { vec!["Enemy_Biri", "Enemy_Tentacle_Blue", "Enemy_Tentacle_Green", "Enemy_Tentacle_Red"] } else { Vec::new() };
+            assert_eq!(with, want);
+            assert_eq!(built.root.join("romfs").join(ce::leevers::GLOBAL).is_file(), enhanced);
+            assert!(!built.root.join("romfs").join(pk::pack_of("Enemy_DungeonBoss_Barinade")).is_file());
+            let _ = fs::remove_dir_all(&load);
+        }
     }
 }
