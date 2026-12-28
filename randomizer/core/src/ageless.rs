@@ -21,6 +21,7 @@ pub const GIANTS_KNIFE: &str = "ageless_giants_knife";
 pub const BIGGORON_SWORD: &str = "ageless_biggoron_sword";
 pub const DEKU_SHIELD: &str = "ageless_deku_shield";
 pub const HYLIAN_SHIELD: &str = "ageless_hylian_shield";
+pub const MIRROR_SHIELD: &str = "ageless_mirror_shield";
 pub const STICKS: &str = "ageless_sticks";
 pub const BOOMERANG: &str = "ageless_boomerang";
 pub const HAMMER: &str = "ageless_hammer";
@@ -35,6 +36,7 @@ pub const GIANTS_KNIFE_NUM: u16 = 632;
 pub const BIGGORON_SWORD_NUM: u16 = 633;
 pub const DEKU_SHIELD_NUM: u16 = 634;
 pub const HYLIAN_SHIELD_NUM: u16 = 635;
+pub const MIRROR_SHIELD_NUM: u16 = 636;
 pub const STICKS_NUM: u16 = 641;
 pub const BOOMERANG_NUM: u16 = 642;
 pub const HAMMER_NUM: u16 = 643;
@@ -43,13 +45,14 @@ pub const SLINGSHOT_NUM: u16 = 645;
 pub const BOW_NUM: u16 = 646;
 pub const STRENGTH_NUM: u16 = 647;
 
-pub const ALL_IDS: [&str; 13] = [
+pub const ALL_IDS: [&str; 14] = [
     KOKIRI_SWORD,
     MASTER_SWORD,
     GIANTS_KNIFE,
     BIGGORON_SWORD,
     DEKU_SHIELD,
     HYLIAN_SHIELD,
+    MIRROR_SHIELD,
     STICKS,
     BOOMERANG,
     HAMMER,
@@ -60,7 +63,7 @@ pub const ALL_IDS: [&str; 13] = [
 ];
 
 pub const SWORD_IDS: [&str; 4] = [KOKIRI_SWORD, MASTER_SWORD, GIANTS_KNIFE, BIGGORON_SWORD];
-pub const SHIELD_IDS: [&str; 2] = [DEKU_SHIELD, HYLIAN_SHIELD];
+pub const SHIELD_IDS: [&str; 3] = [DEKU_SHIELD, HYLIAN_SHIELD, MIRROR_SHIELD];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opts {
@@ -70,6 +73,7 @@ pub struct Opts {
     pub biggoron_sword: bool,
     pub deku_shield: bool,
     pub hylian_shield: bool,
+    pub mirror_shield: bool,
     pub sticks: bool,
     pub boomerang: bool,
     pub hammer: bool,
@@ -88,6 +92,7 @@ impl Opts {
             biggoron_sword: true,
             deku_shield: true,
             hylian_shield: true,
+            mirror_shield: true,
             sticks: true,
             boomerang: true,
             hammer: true,
@@ -105,6 +110,7 @@ impl Opts {
             || self.biggoron_sword
             || self.deku_shield
             || self.hylian_shield
+            || self.mirror_shield
             || self.sticks
             || self.boomerang
             || self.hammer
@@ -123,6 +129,7 @@ impl Opts {
             || self.giants_knife
             || self.biggoron_sword
             || self.hylian_shield
+            || self.mirror_shield
             || self.hammer
             || self.hookshot
             || self.bow
@@ -135,13 +142,14 @@ impl Opts {
 
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
         let mut out: Vec<(&'static str, &'static str)> = Vec::new();
-        let pairs: [(&'static str, bool); 13] = [
+        let pairs: [(&'static str, bool); 14] = [
             (KOKIRI_SWORD, self.kokiri_sword),
             (MASTER_SWORD, self.master_sword),
             (GIANTS_KNIFE, self.giants_knife),
             (BIGGORON_SWORD, self.biggoron_sword),
             (DEKU_SHIELD, self.deku_shield),
             (HYLIAN_SHIELD, self.hylian_shield),
+            (MIRROR_SHIELD, self.mirror_shield),
             (STICKS, self.sticks),
             (BOOMERANG, self.boomerang),
             (HAMMER, self.hammer),
@@ -173,6 +181,8 @@ pub fn settings() -> Vec<Setting> {
             .tip("Adult Link can use the Deku Shield."),
         Setting::toggle(HYLIAN_SHIELD_NUM, HYLIAN_SHIELD, "world", "Ageless Hylian Shield", false)
             .tip("Child Link holds the Hylian Shield on his arm like Adult Link instead of crouching under it. The logic counts it as a shield for him."),
+        Setting::toggle(MIRROR_SHIELD_NUM, MIRROR_SHIELD, "world", "Ageless Mirror Shield", false)
+            .tip("Child Link can use the Mirror Shield."),
         Setting::toggle(STICKS_NUM, STICKS, "world", "Ageless Sticks", false)
             .tip("Adult Link can use Deku Sticks."),
         Setting::toggle(BOOMERANG_NUM, BOOMERANG, "world", "Ageless Boomerang", false)
@@ -208,6 +218,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
         biggoron_sword: flag(s, BIGGORON_SWORD, bad),
         deku_shield: flag(s, DEKU_SHIELD, bad),
         hylian_shield: flag(s, HYLIAN_SHIELD, bad),
+        mirror_shield: flag(s, MIRROR_SHIELD, bad),
         sticks: flag(s, STICKS, bad),
         boomerang: flag(s, BOOMERANG, bad),
         hammer: flag(s, HAMMER, bad),
@@ -248,6 +259,39 @@ mod tests {
         for (k, v) in o.logic() {
             assert_eq!(v, "true");
             assert!(ALL_IDS.contains(&k));
+        }
+    }
+
+    #[test]
+    fn the_mirror_shield_toggle_reads_into_its_own_option_only() {
+        let mut s: Settings = Settings::default();
+        let mut bad: Vec<String> = Vec::new();
+        assert_eq!(read(&s, &mut bad), Opts::default());
+        s.set(MIRROR_SHIELD, crate::settings::Value::Bool(true)).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(o, Opts { mirror_shield: true, ..Opts::default() });
+        assert!(o.any() && o.child_needs_adult_anims() && !o.adult_needs_child_anims() && !o.hook_can_swap());
+        assert_eq!(o.logic(), vec![(MIRROR_SHIELD, "true")]);
+    }
+
+    #[test]
+    fn default_opts_stage_nothing_and_the_mirror_shield_alone_stages_its_files() {
+        let Some(root) = ootrr_game::test_romfs::env_os() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(P::new(&root)).unwrap();
+        let work: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-ageless-mirror-{}", std::process::id()));
+        let mut late: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut late, &work, &Opts::default(), false).unwrap();
+        assert!(late.is_empty());
+        stage(&mut rf, &mut late, &work, &Opts { mirror_shield: true, ..Opts::default() }, false).unwrap();
+        let paths: Vec<&str> = late.iter().map(|x| x.path.as_str()).collect();
+        for f in [pouch::POUCH_TABLE, crate::pickup_pack::rows::POUCH_INFO, player::CHILD_PACK, anim::CHILD_AGELESS_PATH, "Pack/Actor/Weapon_Shield_Mirror.pack.zs"] {
+            assert!(paths.contains(&f), "{f}: {paths:?}");
+        }
+        for f in [player::ADULT_PACK, anim::ADULT_AGELESS_PATH, "Pack/Actor/Weapon_Shield_Hylian.pack.zs", "Pack/Actor/Weapon_Shield_Deku.pack.zs"] {
+            assert!(!paths.contains(&f), "{f}: {paths:?}");
         }
     }
 
@@ -295,6 +339,7 @@ mod tests {
             crate::pickup_pack::rows::ACTOR_INFO,
             "Pack/Actor/Weapon_Shield_Deku.pack.zs",
             "Pack/Actor/Weapon_Shield_Hylian.pack.zs",
+            "Pack/Actor/Weapon_Shield_Mirror.pack.zs",
             "Pack/Actor/Weapon_Sword_Biggoron.pack.zs",
             "Pack/Actor/Weapon_Sword_Giant.pack.zs",
             "Pack/Actor/Weapon_Boomerang.pack.zs",
