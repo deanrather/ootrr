@@ -36,11 +36,11 @@ pub const SMALL_SLOTS: i32 = 10;
 pub const TINY_SLOTS: i32 = 5;
 pub const SMALL_HP: i32 = 20;
 pub const TINY_HP: i32 = 4;
-pub const SMALL_SCALE: f32 = 0.48;
+pub const SMALL_SCALE: f32 = 0.42;
 pub const TINY_SCALE: f32 = 0.26;
-pub const SMALL_RADIUS: f32 = 0.60;
-pub const TINY_RADIUS: f32 = 0.36;
-pub const RING_Y: f32 = 0.45;
+pub const SMALL_RADIUS: f32 = 0.32;
+pub const TINY_RADIUS: f32 = 0.18;
+pub const RING_Y: f32 = 0.12;
 pub const DEPENDENCY: u32 = 3_707_532_803;
 pub const NAVI_HEAP_EXTRA: i32 = 0x20000;
 pub const BONE: &str = "Skl_Root";
@@ -369,5 +369,6 @@ mod tests {
         let ah: Byml = Byml::parse(&sarc::get(&es, NAVI_HOLDER).unwrap().data).unwrap();
         assert!(ah.root.get("ActorHoldSettings").and_then(|m| m.get(SMALL_KEY)).is_some());
         assert!(ah.root.get("ActorHoldSettings").and_then(|m| m.get(TINY_KEY)).is_some());
+        assert!(RING_Y <= 0.15 && SMALL_RADIUS <= 0.35 && TINY_RADIUS <= 0.22);
     }
 }
