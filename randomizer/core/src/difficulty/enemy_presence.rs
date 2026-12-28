@@ -873,6 +873,19 @@ mod tests {
             Some(x) => rf.zs.decompress(&x.z).unwrap(),
             None => rf.read_zs(p).unwrap(),
         } };
+        let mut statues: usize = 0;
+        if mix.on() {
+            use crate::difficulty::armos_statues as arm;
+            let was: Vec<Nd> = actors(&rf.read_byml(arm::FILE).unwrap());
+            let now: Vec<Nd> = actors(&By::parse(&base(&mut rf, arm::FILE)).unwrap());
+            for h in arm::chosen(seed) {
+                let s: &Nd = was.iter().find(|a| hof(a) == Some(h)).unwrap();
+                let a: &Nd = now.iter().find(|a| crate::difficulty::extras::gyaml(a) == arm::ARMOS && a.get("Translate") == s.get("Translate")).unwrap();
+                souls.entry(arm::FILE.to_string()).or_default().insert(hof(a).unwrap(), flag(arm::SOUL));
+                statues += 1;
+            }
+            assert_eq!(statues, 2);
+        }
         let mut extra_hashes: usize = 0;
         let mut written_ids: BS<String> = BS::new();
         for x in off.iter().filter(|x| x.path.ends_with(EXT)) {
@@ -943,7 +956,7 @@ mod tests {
         assert!(s.plain + s.exp > 0);
         let skipped: usize = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_))).filter(|r| adds.iter().any(|a| a.id == r.id) && !written_ids.contains(&r.id)).count();
         assert!(note.contains(&format!("{skipped} extra placements not written")), "unwritten bound extras mismatch ({skipped}): {note}");
-        assert!(note.contains(&format!("{} enemies wait for their soul", s.plain + s.exp - areas + spiders)), "the note counts every changed actor and every ambush spider: {note}");
+        assert!(note.contains(&format!("{} enemies wait for their soul", s.plain + s.exp - areas - statues + spiders)), "the note counts every changed actor and every ambush spider: {note}");
         assert!(note.contains(&format!("{spiders} through the Zora's Domain ambush")), "{note}");
         assert_eq!(n_on.iter().filter(|n| !n.starts_with("Enemy souls: ") && !n.starts_with("Enemy soul seals: ") && !n.starts_with("Enemy soul shutters: ")).cloned().collect::<Vec<String>>(), n_off);
     }
