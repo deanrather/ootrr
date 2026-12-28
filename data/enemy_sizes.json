@@ -12,7 +12,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Amos",
         "scale": 0.317,
-        "hp_mult": 0.317,
+        "hp_mult": 0.563,
         "damage_mult": 0.502,
         "speed_mult": 1.677,
         "turn_speed_mult": 1.677,
@@ -29,7 +29,7 @@
       "S": {
         "actor": "Enemy_C_S_Amos",
         "scale": 0.688,
-        "hp_mult": 0.688,
+        "hp_mult": 0.829,
         "damage_mult": 0.799,
         "speed_mult": 1.183,
         "turn_speed_mult": 1.183,
@@ -46,7 +46,7 @@
       "L": {
         "actor": "Enemy_C_L_Amos",
         "scale": 1.326,
-        "hp_mult": 1.326,
+        "hp_mult": 1.152,
         "damage_mult": 1.184,
         "speed_mult": 0.881,
         "turn_speed_mult": 0.881,
@@ -63,7 +63,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Amos",
         "scale": 1.666,
-        "hp_mult": 1.666,
+        "hp_mult": 1.291,
         "damage_mult": 1.358,
         "speed_mult": 0.795,
         "turn_speed_mult": 0.795,
@@ -82,7 +82,7 @@
       "XS": {
         "actor": "Enemy_C_XS_BabyDodongo",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -98,7 +98,7 @@
       "S": {
         "actor": "Enemy_C_S_BabyDodongo",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -114,7 +114,7 @@
       "L": {
         "actor": "Enemy_C_L_BabyDodongo",
         "scale": 2.731,
-        "hp_mult": 2.731,
+        "hp_mult": 1.653,
         "damage_mult": 1.827,
         "speed_mult": 0.636,
         "turn_speed_mult": 0.636,
@@ -131,7 +131,7 @@
       "XL": {
         "actor": "Enemy_C_XL_BabyDodongo",
         "scale": 3.682,
-        "hp_mult": 3.682,
+        "hp_mult": 1.919,
         "damage_mult": 2.186,
         "speed_mult": 0.556,
         "turn_speed_mult": 0.556,
@@ -150,7 +150,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Bari",
         "scale": 0.299,
-        "hp_mult": 0.299,
+        "hp_mult": 0.547,
         "damage_mult": 0.485,
         "speed_mult": 1.722,
         "turn_speed_mult": 1.722,
@@ -167,7 +167,7 @@
       "S": {
         "actor": "Enemy_C_S_Bari",
         "scale": 0.533,
-        "hp_mult": 0.533,
+        "hp_mult": 0.73,
         "damage_mult": 0.686,
         "speed_mult": 1.327,
         "turn_speed_mult": 1.327,
@@ -184,7 +184,7 @@
       "L": {
         "actor": "Enemy_C_L_Bari",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -200,7 +200,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Bari",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -218,7 +218,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Beamos",
         "scale": 0.285,
-        "hp_mult": 0.285,
+        "hp_mult": 0.534,
         "damage_mult": 0.471,
         "speed_mult": 1.759,
         "turn_speed_mult": 1.759,
@@ -235,7 +235,7 @@
       "S": {
         "actor": "Enemy_C_S_Beamos",
         "scale": 0.511,
-        "hp_mult": 0.511,
+        "hp_mult": 0.715,
         "damage_mult": 0.668,
         "speed_mult": 1.353,
         "turn_speed_mult": 1.353,
@@ -252,7 +252,7 @@
       "L": {
         "actor": "Enemy_C_L_Beamos",
         "scale": 1.432,
-        "hp_mult": 1.432,
+        "hp_mult": 1.197,
         "damage_mult": 1.24,
         "speed_mult": 0.851,
         "turn_speed_mult": 0.851,
@@ -269,7 +269,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Beamos",
         "scale": 1.889,
-        "hp_mult": 1.889,
+        "hp_mult": 1.374,
         "damage_mult": 1.465,
         "speed_mult": 0.751,
         "turn_speed_mult": 0.751,
@@ -288,7 +288,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Biri",
         "scale": 0.35,
-        "hp_mult": 0.35,
+        "hp_mult": 0.592,
         "damage_mult": 0.533,
         "speed_mult": 1.604,
         "turn_speed_mult": 1.604,
@@ -305,7 +305,7 @@
       "S": {
         "actor": "Enemy_C_S_Biri",
         "scale": 0.626,
-        "hp_mult": 0.626,
+        "hp_mult": 0.791,
         "damage_mult": 0.755,
         "speed_mult": 1.235,
         "turn_speed_mult": 1.235,
@@ -322,7 +322,7 @@
       "L": {
         "actor": "Enemy_C_L_Biri",
         "scale": 2.148,
-        "hp_mult": 2.148,
+        "hp_mult": 1.466,
         "damage_mult": 1.582,
         "speed_mult": 0.709,
         "turn_speed_mult": 0.709,
@@ -339,7 +339,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Biri",
         "scale": 3.344,
-        "hp_mult": 3.344,
+        "hp_mult": 1.829,
         "damage_mult": 2.063,
         "speed_mult": 0.581,
         "turn_speed_mult": 0.581,
@@ -358,7 +358,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Bubble_Green",
         "scale": 0.384,
-        "hp_mult": 0.384,
+        "hp_mult": 0.62,
         "damage_mult": 0.563,
         "speed_mult": 1.538,
         "turn_speed_mult": 1.538,
@@ -375,7 +375,7 @@
       "S": {
         "actor": "Enemy_C_S_Bubble_Green",
         "scale": 0.661,
-        "hp_mult": 0.661,
+        "hp_mult": 0.813,
         "damage_mult": 0.78,
         "speed_mult": 1.205,
         "turn_speed_mult": 1.205,
@@ -391,7 +391,7 @@
       "L": {
         "actor": "Enemy_C_L_Bubble_Green",
         "scale": 1.846,
-        "hp_mult": 1.846,
+        "hp_mult": 1.359,
         "damage_mult": 1.445,
         "speed_mult": 0.759,
         "turn_speed_mult": 0.759,
@@ -408,7 +408,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Bubble_Green",
         "scale": 2.974,
-        "hp_mult": 2.974,
+        "hp_mult": 1.725,
         "damage_mult": 1.923,
         "speed_mult": 0.612,
         "turn_speed_mult": 0.612,
@@ -427,7 +427,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Bubble_Red",
         "scale": 0.36,
-        "hp_mult": 0.36,
+        "hp_mult": 0.6,
         "damage_mult": 0.542,
         "speed_mult": 1.584,
         "turn_speed_mult": 1.584,
@@ -444,7 +444,7 @@
       "S": {
         "actor": "Enemy_C_S_Bubble_Red",
         "scale": 0.661,
-        "hp_mult": 0.661,
+        "hp_mult": 0.813,
         "damage_mult": 0.78,
         "speed_mult": 1.205,
         "turn_speed_mult": 1.205,
@@ -460,7 +460,7 @@
       "L": {
         "actor": "Enemy_C_L_Bubble_Red",
         "scale": 1.927,
-        "hp_mult": 1.927,
+        "hp_mult": 1.388,
         "damage_mult": 1.482,
         "speed_mult": 0.744,
         "turn_speed_mult": 0.744,
@@ -477,7 +477,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Bubble_Red",
         "scale": 2.991,
-        "hp_mult": 2.991,
+        "hp_mult": 1.729,
         "damage_mult": 1.93,
         "speed_mult": 0.611,
         "turn_speed_mult": 0.611,
@@ -496,7 +496,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Anubis",
         "scale": 0.517,
-        "hp_mult": 0.517,
+        "hp_mult": 0.719,
         "damage_mult": 0.673,
         "speed_mult": 1.346,
         "turn_speed_mult": 1.346,
@@ -513,7 +513,7 @@
       "S": {
         "actor": "Enemy_C_S_Anubis",
         "scale": 0.726,
-        "hp_mult": 0.726,
+        "hp_mult": 0.852,
         "damage_mult": 0.825,
         "speed_mult": 1.155,
         "turn_speed_mult": 1.155,
@@ -530,7 +530,7 @@
       "L": {
         "actor": "Enemy_C_L_Anubis",
         "scale": 1.199,
-        "hp_mult": 1.199,
+        "hp_mult": 1.095,
         "damage_mult": 1.115,
         "speed_mult": 0.922,
         "turn_speed_mult": 0.922,
@@ -547,7 +547,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Anubis",
         "scale": 1.533,
-        "hp_mult": 1.533,
+        "hp_mult": 1.238,
         "damage_mult": 1.292,
         "speed_mult": 0.825,
         "turn_speed_mult": 0.825,
@@ -566,7 +566,7 @@
       "XS": {
         "actor": "Enemy_C_XS_BeamosLongRange",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -582,7 +582,7 @@
       "S": {
         "actor": "Enemy_C_S_BeamosLongRange",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -598,7 +598,7 @@
       "L": {
         "actor": "Enemy_C_L_BeamosLongRange",
         "scale": 1.465,
-        "hp_mult": 1.465,
+        "hp_mult": 1.21,
         "damage_mult": 1.257,
         "speed_mult": 0.842,
         "turn_speed_mult": 0.842,
@@ -615,7 +615,7 @@
       "XL": {
         "actor": "Enemy_C_XL_BeamosLongRange",
         "scale": 2.287,
-        "hp_mult": 2.287,
+        "hp_mult": 1.512,
         "damage_mult": 1.643,
         "speed_mult": 0.689,
         "turn_speed_mult": 0.689,
@@ -634,7 +634,7 @@
       "XS": {
         "actor": "Enemy_C_XS_BigOcto",
         "scale": 0.425,
-        "hp_mult": 0.425,
+        "hp_mult": 0.652,
         "damage_mult": 0.598,
         "speed_mult": 1.47,
         "turn_speed_mult": 1.47,
@@ -651,7 +651,7 @@
       "S": {
         "actor": "Enemy_C_S_BigOcto",
         "scale": 0.626,
-        "hp_mult": 0.626,
+        "hp_mult": 0.791,
         "damage_mult": 0.755,
         "speed_mult": 1.235,
         "turn_speed_mult": 1.235,
@@ -668,7 +668,7 @@
       "L": {
         "actor": "Enemy_C_L_BigOcto",
         "scale": 1.126,
-        "hp_mult": 1.126,
+        "hp_mult": 1.061,
         "damage_mult": 1.074,
         "speed_mult": 0.948,
         "turn_speed_mult": 0.948,
@@ -685,7 +685,7 @@
       "XL": {
         "actor": "Enemy_C_XL_BigOcto",
         "scale": 1.399,
-        "hp_mult": 1.399,
+        "hp_mult": 1.183,
         "damage_mult": 1.223,
         "speed_mult": 0.86,
         "turn_speed_mult": 0.86,
@@ -704,7 +704,7 @@
       "XS": {
         "actor": "Enemy_C_XS_BubbleBlue",
         "scale": 0.398,
-        "hp_mult": 0.398,
+        "hp_mult": 0.631,
         "damage_mult": 0.575,
         "speed_mult": 1.514,
         "turn_speed_mult": 1.514,
@@ -721,7 +721,7 @@
       "S": {
         "actor": "Enemy_C_S_BubbleBlue",
         "scale": 0.616,
-        "hp_mult": 0.616,
+        "hp_mult": 0.785,
         "damage_mult": 0.748,
         "speed_mult": 1.244,
         "turn_speed_mult": 1.244,
@@ -738,7 +738,7 @@
       "L": {
         "actor": "Enemy_C_L_BubbleBlue",
         "scale": 1.759,
-        "hp_mult": 1.759,
+        "hp_mult": 1.326,
         "damage_mult": 1.403,
         "speed_mult": 0.776,
         "turn_speed_mult": 0.776,
@@ -755,7 +755,7 @@
       "XL": {
         "actor": "Enemy_C_XL_BubbleBlue",
         "scale": 2.991,
-        "hp_mult": 2.991,
+        "hp_mult": 1.729,
         "damage_mult": 1.93,
         "speed_mult": 0.611,
         "turn_speed_mult": 0.611,
@@ -774,7 +774,7 @@
       "XS": {
         "actor": "Enemy_C_XS_BubbleWhite",
         "scale": 0.349,
-        "hp_mult": 0.349,
+        "hp_mult": 0.591,
         "damage_mult": 0.532,
         "speed_mult": 1.606,
         "turn_speed_mult": 1.606,
@@ -791,7 +791,7 @@
       "S": {
         "actor": "Enemy_C_S_BubbleWhite",
         "scale": 0.606,
-        "hp_mult": 0.606,
+        "hp_mult": 0.778,
         "damage_mult": 0.74,
         "speed_mult": 1.253,
         "turn_speed_mult": 1.253,
@@ -808,7 +808,7 @@
       "L": {
         "actor": "Enemy_C_L_BubbleWhite",
         "scale": 1.729,
-        "hp_mult": 1.729,
+        "hp_mult": 1.315,
         "damage_mult": 1.389,
         "speed_mult": 0.782,
         "turn_speed_mult": 0.782,
@@ -825,7 +825,7 @@
       "XL": {
         "actor": "Enemy_C_XL_BubbleWhite",
         "scale": 2.825,
-        "hp_mult": 2.825,
+        "hp_mult": 1.681,
         "damage_mult": 1.865,
         "speed_mult": 0.627,
         "turn_speed_mult": 0.627,
@@ -844,7 +844,7 @@
       "XS": {
         "actor": "Enemy_C_XS_DarkLink",
         "scale": 0.699,
-        "hp_mult": 0.699,
+        "hp_mult": 0.836,
         "damage_mult": 0.807,
         "speed_mult": 1.175,
         "turn_speed_mult": 1.175,
@@ -861,7 +861,7 @@
       "S": {
         "actor": "Enemy_C_S_DarkLink",
         "scale": 0.853,
-        "hp_mult": 0.853,
+        "hp_mult": 0.924,
         "damage_mult": 0.909,
         "speed_mult": 1.074,
         "turn_speed_mult": 1.074,
@@ -878,7 +878,7 @@
       "L": {
         "actor": "Enemy_C_L_DarkLink",
         "scale": 1.382,
-        "hp_mult": 1.382,
+        "hp_mult": 1.176,
         "damage_mult": 1.214,
         "speed_mult": 0.865,
         "turn_speed_mult": 0.865,
@@ -895,7 +895,7 @@
       "XL": {
         "actor": "Enemy_C_XL_DarkLink",
         "scale": 1.703,
-        "hp_mult": 1.703,
+        "hp_mult": 1.305,
         "damage_mult": 1.376,
         "speed_mult": 0.787,
         "turn_speed_mult": 0.787,
@@ -914,7 +914,7 @@
       "XS": {
         "actor": "Enemy_C_XS_FlareDancer",
         "scale": 0.629,
-        "hp_mult": 0.629,
+        "hp_mult": 0.793,
         "damage_mult": 0.757,
         "speed_mult": 1.232,
         "turn_speed_mult": 1.232,
@@ -931,7 +931,7 @@
       "S": {
         "actor": "Enemy_C_S_FlareDancer",
         "scale": 0.794,
-        "hp_mult": 0.794,
+        "hp_mult": 0.891,
         "damage_mult": 0.871,
         "speed_mult": 1.109,
         "turn_speed_mult": 1.109,
@@ -948,7 +948,7 @@
       "L": {
         "actor": "Enemy_C_L_FlareDancer",
         "scale": 1.292,
-        "hp_mult": 1.292,
+        "hp_mult": 1.137,
         "damage_mult": 1.166,
         "speed_mult": 0.891,
         "turn_speed_mult": 0.891,
@@ -965,7 +965,7 @@
       "XL": {
         "actor": "Enemy_C_XL_FlareDancer",
         "scale": 1.635,
-        "hp_mult": 1.635,
+        "hp_mult": 1.279,
         "damage_mult": 1.343,
         "speed_mult": 0.802,
         "turn_speed_mult": 0.802,
@@ -984,7 +984,7 @@
       "XS": {
         "actor": "Enemy_C_XS_FloormasterMini",
         "scale": 0.462,
-        "hp_mult": 0.462,
+        "hp_mult": 0.68,
         "damage_mult": 0.629,
         "speed_mult": 1.416,
         "turn_speed_mult": 1.416,
@@ -1001,7 +1001,7 @@
       "S": {
         "actor": "Enemy_C_S_FloormasterMini",
         "scale": 0.661,
-        "hp_mult": 0.661,
+        "hp_mult": 0.813,
         "damage_mult": 0.78,
         "speed_mult": 1.205,
         "turn_speed_mult": 1.205,
@@ -1017,7 +1017,7 @@
       "L": {
         "actor": "Enemy_C_L_FloormasterMini",
         "scale": 1.67,
-        "hp_mult": 1.67,
+        "hp_mult": 1.292,
         "damage_mult": 1.36,
         "speed_mult": 0.794,
         "turn_speed_mult": 0.794,
@@ -1034,7 +1034,7 @@
       "XL": {
         "actor": "Enemy_C_XL_FloormasterMini",
         "scale": 2.534,
-        "hp_mult": 2.534,
+        "hp_mult": 1.592,
         "damage_mult": 1.747,
         "speed_mult": 0.658,
         "turn_speed_mult": 0.658,
@@ -1053,7 +1053,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Gerudo",
         "scale": 0.722,
-        "hp_mult": 0.722,
+        "hp_mult": 0.85,
         "damage_mult": 0.822,
         "speed_mult": 1.158,
         "turn_speed_mult": 1.158,
@@ -1070,7 +1070,7 @@
       "S": {
         "actor": "Enemy_C_S_Gerudo",
         "scale": 0.845,
-        "hp_mult": 0.845,
+        "hp_mult": 0.919,
         "damage_mult": 0.904,
         "speed_mult": 1.079,
         "turn_speed_mult": 1.079,
@@ -1087,7 +1087,7 @@
       "L": {
         "actor": "Enemy_C_L_Gerudo",
         "scale": 1.254,
-        "hp_mult": 1.254,
+        "hp_mult": 1.12,
         "damage_mult": 1.145,
         "speed_mult": 0.903,
         "turn_speed_mult": 0.903,
@@ -1104,7 +1104,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Gerudo",
         "scale": 1.586,
-        "hp_mult": 1.586,
+        "hp_mult": 1.259,
         "damage_mult": 1.319,
         "speed_mult": 0.813,
         "turn_speed_mult": 0.813,
@@ -1123,7 +1123,7 @@
       "XS": {
         "actor": "Enemy_C_XS_GuayFlock",
         "scale": 0.875,
-        "hp_mult": 0.875,
+        "hp_mult": 0.935,
         "damage_mult": 0.923,
         "speed_mult": 1.062,
         "turn_speed_mult": 1.062,
@@ -1139,7 +1139,7 @@
       "S": {
         "actor": "Enemy_C_S_GuayFlock",
         "scale": 0.935,
-        "hp_mult": 0.935,
+        "hp_mult": 0.967,
         "damage_mult": 0.96,
         "speed_mult": 1.031,
         "turn_speed_mult": 1.031,
@@ -1155,7 +1155,7 @@
       "L": {
         "actor": "Enemy_C_L_GuayFlock",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -1171,7 +1171,7 @@
       "XL": {
         "actor": "Enemy_C_XL_GuayFlock",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -1189,7 +1189,7 @@
       "XS": {
         "actor": "Enemy_C_XS_KnuckleBlack",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -1205,7 +1205,7 @@
       "S": {
         "actor": "Enemy_C_S_KnuckleBlack",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -1221,7 +1221,7 @@
       "L": {
         "actor": "Enemy_C_L_KnuckleBlack",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -1237,7 +1237,7 @@
       "XL": {
         "actor": "Enemy_C_XL_KnuckleBlack",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -1255,7 +1255,7 @@
       "XS": {
         "actor": "Enemy_C_XS_KnuckleSilver",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -1271,7 +1271,7 @@
       "S": {
         "actor": "Enemy_C_S_KnuckleSilver",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -1287,7 +1287,7 @@
       "L": {
         "actor": "Enemy_C_L_KnuckleSilver",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -1303,7 +1303,7 @@
       "XL": {
         "actor": "Enemy_C_XL_KnuckleSilver",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -1321,7 +1321,7 @@
       "XS": {
         "actor": "Enemy_C_XS_KnuckleWhite",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -1337,7 +1337,7 @@
       "S": {
         "actor": "Enemy_C_S_KnuckleWhite",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -1353,7 +1353,7 @@
       "L": {
         "actor": "Enemy_C_L_KnuckleWhite",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -1369,7 +1369,7 @@
       "XL": {
         "actor": "Enemy_C_XL_KnuckleWhite",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -1387,7 +1387,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Leever",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -1403,7 +1403,7 @@
       "S": {
         "actor": "Enemy_C_S_Leever",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -1419,7 +1419,7 @@
       "L": {
         "actor": "Enemy_C_L_Leever",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -1435,7 +1435,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Leever",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -1453,7 +1453,7 @@
       "XS": {
         "actor": "Enemy_C_XS_LeeverGiant",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -1469,7 +1469,7 @@
       "S": {
         "actor": "Enemy_C_S_LeeverGiant",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -1485,7 +1485,7 @@
       "L": {
         "actor": "Enemy_C_L_LeeverGiant",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -1501,7 +1501,7 @@
       "XL": {
         "actor": "Enemy_C_XL_LeeverGiant",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -1519,7 +1519,7 @@
       "XS": {
         "actor": "Enemy_C_XS_MiddleBossLizalfos",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -1535,7 +1535,7 @@
       "S": {
         "actor": "Enemy_C_S_MiddleBossLizalfos",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -1551,7 +1551,7 @@
       "L": {
         "actor": "Enemy_C_L_MiddleBossLizalfos",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -1567,7 +1567,7 @@
       "XL": {
         "actor": "Enemy_C_XL_MiddleBossLizalfos",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -1585,7 +1585,7 @@
       "XS": {
         "actor": "Enemy_C_XS_MoblinClub",
         "scale": 0.222,
-        "hp_mult": 0.222,
+        "hp_mult": 0.471,
         "damage_mult": 0.405,
         "speed_mult": 1.969,
         "turn_speed_mult": 1.969,
@@ -1602,7 +1602,7 @@
       "S": {
         "actor": "Enemy_C_S_MoblinClub",
         "scale": 0.46,
-        "hp_mult": 0.46,
+        "hp_mult": 0.678,
         "damage_mult": 0.628,
         "speed_mult": 1.418,
         "turn_speed_mult": 1.418,
@@ -1619,7 +1619,7 @@
       "L": {
         "actor": "Enemy_C_L_MoblinClub",
         "scale": 1.101,
-        "hp_mult": 1.101,
+        "hp_mult": 1.049,
         "damage_mult": 1.059,
         "speed_mult": 0.958,
         "turn_speed_mult": 0.958,
@@ -1636,7 +1636,7 @@
       "XL": {
         "actor": "Enemy_C_XL_MoblinClub",
         "scale": 1.27,
-        "hp_mult": 1.27,
+        "hp_mult": 1.127,
         "damage_mult": 1.154,
         "speed_mult": 0.898,
         "turn_speed_mult": 0.898,
@@ -1655,7 +1655,7 @@
       "XS": {
         "actor": "Enemy_C_XS_MoblinSpear",
         "scale": 0.285,
-        "hp_mult": 0.285,
+        "hp_mult": 0.534,
         "damage_mult": 0.471,
         "speed_mult": 1.759,
         "turn_speed_mult": 1.759,
@@ -1672,7 +1672,7 @@
       "S": {
         "actor": "Enemy_C_S_MoblinSpear",
         "scale": 0.425,
-        "hp_mult": 0.425,
+        "hp_mult": 0.652,
         "damage_mult": 0.598,
         "speed_mult": 1.47,
         "turn_speed_mult": 1.47,
@@ -1689,7 +1689,7 @@
       "L": {
         "actor": "Enemy_C_L_MoblinSpear",
         "scale": 1.117,
-        "hp_mult": 1.117,
+        "hp_mult": 1.057,
         "damage_mult": 1.069,
         "speed_mult": 0.951,
         "turn_speed_mult": 0.951,
@@ -1706,7 +1706,7 @@
       "XL": {
         "actor": "Enemy_C_XL_MoblinSpear",
         "scale": 1.267,
-        "hp_mult": 1.267,
+        "hp_mult": 1.126,
         "damage_mult": 1.153,
         "speed_mult": 0.899,
         "turn_speed_mult": 0.899,
@@ -1725,7 +1725,7 @@
       "XS": {
         "actor": "Enemy_C_XS_PoeBlue",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -1741,7 +1741,7 @@
       "S": {
         "actor": "Enemy_C_S_PoeBlue",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -1757,7 +1757,7 @@
       "L": {
         "actor": "Enemy_C_L_PoeBlue",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -1773,7 +1773,7 @@
       "XL": {
         "actor": "Enemy_C_XL_PoeBlue",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -1791,7 +1791,7 @@
       "XS": {
         "actor": "Enemy_C_XS_PoeFire",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -1807,7 +1807,7 @@
       "S": {
         "actor": "Enemy_C_S_PoeFire",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -1823,7 +1823,7 @@
       "L": {
         "actor": "Enemy_C_L_PoeFire",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -1839,7 +1839,7 @@
       "XL": {
         "actor": "Enemy_C_XL_PoeFire",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -1857,7 +1857,7 @@
       "XS": {
         "actor": "Enemy_C_XS_PoeFlat",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -1873,7 +1873,7 @@
       "S": {
         "actor": "Enemy_C_S_PoeFlat",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -1889,7 +1889,7 @@
       "L": {
         "actor": "Enemy_C_L_PoeFlat",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -1905,7 +1905,7 @@
       "XL": {
         "actor": "Enemy_C_XL_PoeFlat",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -1923,7 +1923,7 @@
       "XS": {
         "actor": "Enemy_C_XS_PoeGreen",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -1939,7 +1939,7 @@
       "S": {
         "actor": "Enemy_C_S_PoeGreen",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -1955,7 +1955,7 @@
       "L": {
         "actor": "Enemy_C_L_PoeGreen",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -1971,7 +1971,7 @@
       "XL": {
         "actor": "Enemy_C_XL_PoeGreen",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -1989,7 +1989,7 @@
       "XS": {
         "actor": "Enemy_C_XS_PoeMeg",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -2005,7 +2005,7 @@
       "S": {
         "actor": "Enemy_C_S_PoeMeg",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -2021,7 +2021,7 @@
       "L": {
         "actor": "Enemy_C_L_PoeMeg",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -2037,7 +2037,7 @@
       "XL": {
         "actor": "Enemy_C_XL_PoeMeg",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -2055,7 +2055,7 @@
       "XS": {
         "actor": "Enemy_C_XS_PoeRed",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -2071,7 +2071,7 @@
       "S": {
         "actor": "Enemy_C_S_PoeRed",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -2087,7 +2087,7 @@
       "L": {
         "actor": "Enemy_C_L_PoeRed",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -2103,7 +2103,7 @@
       "XL": {
         "actor": "Enemy_C_XL_PoeRed",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -2121,7 +2121,7 @@
       "XS": {
         "actor": "Enemy_C_XS_PoeSharp",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -2137,7 +2137,7 @@
       "S": {
         "actor": "Enemy_C_S_PoeSharp",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -2153,7 +2153,7 @@
       "L": {
         "actor": "Enemy_C_L_PoeSharp",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -2169,7 +2169,7 @@
       "XL": {
         "actor": "Enemy_C_XL_PoeSharp",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -2187,7 +2187,7 @@
       "XS": {
         "actor": "Enemy_C_XS_SkullKid",
         "scale": 0.686,
-        "hp_mult": 0.686,
+        "hp_mult": 0.828,
         "damage_mult": 0.798,
         "speed_mult": 1.185,
         "turn_speed_mult": 1.185,
@@ -2204,7 +2204,7 @@
       "S": {
         "actor": "Enemy_C_S_SkullKid",
         "scale": 0.802,
-        "hp_mult": 0.802,
+        "hp_mult": 0.896,
         "damage_mult": 0.876,
         "speed_mult": 1.104,
         "turn_speed_mult": 1.104,
@@ -2221,7 +2221,7 @@
       "L": {
         "actor": "Enemy_C_L_SkullKid",
         "scale": 1.158,
-        "hp_mult": 1.158,
+        "hp_mult": 1.076,
         "damage_mult": 1.092,
         "speed_mult": 0.936,
         "turn_speed_mult": 0.936,
@@ -2238,7 +2238,7 @@
       "XL": {
         "actor": "Enemy_C_XL_SkullKid",
         "scale": 1.72,
-        "hp_mult": 1.72,
+        "hp_mult": 1.311,
         "damage_mult": 1.385,
         "speed_mult": 0.783,
         "turn_speed_mult": 0.783,
@@ -2257,7 +2257,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Stalchild",
         "scale": 0.548,
-        "hp_mult": 0.548,
+        "hp_mult": 0.74,
         "damage_mult": 0.697,
         "speed_mult": 1.311,
         "turn_speed_mult": 1.311,
@@ -2274,7 +2274,7 @@
       "S": {
         "actor": "Enemy_C_S_Stalchild",
         "scale": 0.743,
-        "hp_mult": 0.743,
+        "hp_mult": 0.862,
         "damage_mult": 0.837,
         "speed_mult": 1.143,
         "turn_speed_mult": 1.143,
@@ -2291,7 +2291,7 @@
       "L": {
         "actor": "Enemy_C_L_Stalchild",
         "scale": 1.756,
-        "hp_mult": 1.756,
+        "hp_mult": 1.325,
         "damage_mult": 1.402,
         "speed_mult": 0.776,
         "turn_speed_mult": 0.776,
@@ -2308,7 +2308,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Stalchild",
         "scale": 3.04,
-        "hp_mult": 3.04,
+        "hp_mult": 1.744,
         "damage_mult": 1.949,
         "speed_mult": 0.606,
         "turn_speed_mult": 0.606,
@@ -2327,7 +2327,7 @@
       "XS": {
         "actor": "Enemy_C_XS_StalchildBig",
         "scale": 0.485,
-        "hp_mult": 0.485,
+        "hp_mult": 0.696,
         "damage_mult": 0.648,
         "speed_mult": 1.385,
         "turn_speed_mult": 1.385,
@@ -2344,7 +2344,7 @@
       "S": {
         "actor": "Enemy_C_S_StalchildBig",
         "scale": 0.653,
-        "hp_mult": 0.653,
+        "hp_mult": 0.808,
         "damage_mult": 0.774,
         "speed_mult": 1.211,
         "turn_speed_mult": 1.211,
@@ -2361,7 +2361,7 @@
       "L": {
         "actor": "Enemy_C_L_StalchildBig",
         "scale": 1.376,
-        "hp_mult": 1.376,
+        "hp_mult": 1.173,
         "damage_mult": 1.211,
         "speed_mult": 0.866,
         "turn_speed_mult": 0.866,
@@ -2378,7 +2378,7 @@
       "XL": {
         "actor": "Enemy_C_XL_StalchildBig",
         "scale": 2.052,
-        "hp_mult": 2.052,
+        "hp_mult": 1.432,
         "damage_mult": 1.539,
         "speed_mult": 0.724,
         "turn_speed_mult": 0.724,
@@ -2397,7 +2397,7 @@
       "XS": {
         "actor": "Enemy_C_XS_TektiteBlue",
         "scale": 0.453,
-        "hp_mult": 0.453,
+        "hp_mult": 0.673,
         "damage_mult": 0.622,
         "speed_mult": 1.428,
         "turn_speed_mult": 1.428,
@@ -2414,7 +2414,7 @@
       "S": {
         "actor": "Enemy_C_S_TektiteBlue",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -2430,7 +2430,7 @@
       "L": {
         "actor": "Enemy_C_L_TektiteBlue",
         "scale": 1.915,
-        "hp_mult": 1.915,
+        "hp_mult": 1.384,
         "damage_mult": 1.477,
         "speed_mult": 0.746,
         "turn_speed_mult": 0.746,
@@ -2447,7 +2447,7 @@
       "XL": {
         "actor": "Enemy_C_XL_TektiteBlue",
         "scale": 3.15,
-        "hp_mult": 3.15,
+        "hp_mult": 1.775,
         "damage_mult": 1.991,
         "speed_mult": 0.597,
         "turn_speed_mult": 0.597,
@@ -2466,7 +2466,7 @@
       "XS": {
         "actor": "Enemy_C_XS_TektiteRed",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -2482,7 +2482,7 @@
       "S": {
         "actor": "Enemy_C_S_TektiteRed",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -2498,7 +2498,7 @@
       "L": {
         "actor": "Enemy_C_L_TektiteRed",
         "scale": 1.896,
-        "hp_mult": 1.896,
+        "hp_mult": 1.377,
         "damage_mult": 1.468,
         "speed_mult": 0.75,
         "turn_speed_mult": 0.75,
@@ -2515,7 +2515,7 @@
       "XL": {
         "actor": "Enemy_C_XL_TektiteRed",
         "scale": 2.852,
-        "hp_mult": 2.852,
+        "hp_mult": 1.689,
         "damage_mult": 1.875,
         "speed_mult": 0.624,
         "turn_speed_mult": 0.624,
@@ -2534,7 +2534,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Wallmaster",
         "scale": 0.455,
-        "hp_mult": 0.455,
+        "hp_mult": 0.675,
         "damage_mult": 0.623,
         "speed_mult": 1.425,
         "turn_speed_mult": 1.425,
@@ -2551,7 +2551,7 @@
       "S": {
         "actor": "Enemy_C_S_Wallmaster",
         "scale": 0.643,
-        "hp_mult": 0.643,
+        "hp_mult": 0.802,
         "damage_mult": 0.767,
         "speed_mult": 1.22,
         "turn_speed_mult": 1.22,
@@ -2568,7 +2568,7 @@
       "L": {
         "actor": "Enemy_C_L_Wallmaster",
         "scale": 1.38,
-        "hp_mult": 1.38,
+        "hp_mult": 1.175,
         "damage_mult": 1.213,
         "speed_mult": 0.865,
         "turn_speed_mult": 0.865,
@@ -2585,7 +2585,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Wallmaster",
         "scale": 1.894,
-        "hp_mult": 1.894,
+        "hp_mult": 1.376,
         "damage_mult": 1.467,
         "speed_mult": 0.75,
         "turn_speed_mult": 0.75,
@@ -2604,7 +2604,7 @@
       "XS": {
         "actor": "Enemy_C_XS_DeadHand",
         "scale": 0.475,
-        "hp_mult": 0.475,
+        "hp_mult": 0.689,
         "damage_mult": 0.64,
         "speed_mult": 1.398,
         "turn_speed_mult": 1.398,
@@ -2621,7 +2621,7 @@
       "S": {
         "actor": "Enemy_C_S_DeadHand",
         "scale": 0.646,
-        "hp_mult": 0.646,
+        "hp_mult": 0.804,
         "damage_mult": 0.769,
         "speed_mult": 1.217,
         "turn_speed_mult": 1.217,
@@ -2638,7 +2638,7 @@
       "L": {
         "actor": "Enemy_C_L_DeadHand",
         "scale": 1.104,
-        "hp_mult": 1.104,
+        "hp_mult": 1.051,
         "damage_mult": 1.061,
         "speed_mult": 0.956,
         "turn_speed_mult": 0.956,
@@ -2655,7 +2655,7 @@
       "XL": {
         "actor": "Enemy_C_XL_DeadHand",
         "scale": 1.376,
-        "hp_mult": 1.376,
+        "hp_mult": 1.173,
         "damage_mult": 1.211,
         "speed_mult": 0.866,
         "turn_speed_mult": 0.866,
@@ -2674,7 +2674,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Dekubaba",
         "scale": 0.302,
-        "hp_mult": 0.302,
+        "hp_mult": 0.55,
         "damage_mult": 0.488,
         "speed_mult": 1.714,
         "turn_speed_mult": 1.714,
@@ -2691,7 +2691,7 @@
       "S": {
         "actor": "Enemy_C_S_Dekubaba",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -2707,7 +2707,7 @@
       "L": {
         "actor": "Enemy_C_L_Dekubaba",
         "scale": 1.516,
-        "hp_mult": 1.516,
+        "hp_mult": 1.231,
         "damage_mult": 1.284,
         "speed_mult": 0.829,
         "turn_speed_mult": 0.829,
@@ -2724,7 +2724,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Dekubaba",
         "scale": 2.075,
-        "hp_mult": 2.075,
+        "hp_mult": 1.44,
         "damage_mult": 1.55,
         "speed_mult": 0.72,
         "turn_speed_mult": 0.72,
@@ -2743,7 +2743,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Dekubaba_Withered",
         "scale": 0.48,
-        "hp_mult": 0.48,
+        "hp_mult": 0.693,
         "damage_mult": 0.644,
         "speed_mult": 1.391,
         "turn_speed_mult": 1.391,
@@ -2760,7 +2760,7 @@
       "S": {
         "actor": "Enemy_C_S_Dekubaba_Withered",
         "scale": 0.67,
-        "hp_mult": 0.67,
+        "hp_mult": 0.819,
         "damage_mult": 0.786,
         "speed_mult": 1.197,
         "turn_speed_mult": 1.197,
@@ -2777,7 +2777,7 @@
       "L": {
         "actor": "Enemy_C_L_Dekubaba_Withered",
         "scale": 1.42,
-        "hp_mult": 1.42,
+        "hp_mult": 1.192,
         "damage_mult": 1.234,
         "speed_mult": 0.854,
         "turn_speed_mult": 0.854,
@@ -2794,7 +2794,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Dekubaba_Withered",
         "scale": 2.034,
-        "hp_mult": 2.034,
+        "hp_mult": 1.426,
         "damage_mult": 1.531,
         "speed_mult": 0.727,
         "turn_speed_mult": 0.727,
@@ -2813,7 +2813,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Dinolfos",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -2829,7 +2829,7 @@
       "S": {
         "actor": "Enemy_C_S_Dinolfos",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -2845,7 +2845,7 @@
       "L": {
         "actor": "Enemy_C_L_Dinolfos",
         "scale": 1.36,
-        "hp_mult": 1.36,
+        "hp_mult": 1.166,
         "damage_mult": 1.203,
         "speed_mult": 0.871,
         "turn_speed_mult": 0.871,
@@ -2862,7 +2862,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Dinolfos",
         "scale": 1.977,
-        "hp_mult": 1.977,
+        "hp_mult": 1.406,
         "damage_mult": 1.505,
         "speed_mult": 0.736,
         "turn_speed_mult": 0.736,
@@ -2881,7 +2881,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Dodongo",
         "scale": 0.405,
-        "hp_mult": 0.405,
+        "hp_mult": 0.636,
         "damage_mult": 0.581,
         "speed_mult": 1.502,
         "turn_speed_mult": 1.502,
@@ -2898,7 +2898,7 @@
       "S": {
         "actor": "Enemy_C_S_Dodongo",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -2914,7 +2914,7 @@
       "L": {
         "actor": "Enemy_C_L_Dodongo",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -2930,7 +2930,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Dodongo",
         "scale": 2.394,
-        "hp_mult": 2.394,
+        "hp_mult": 1.547,
         "damage_mult": 1.688,
         "speed_mult": 0.675,
         "turn_speed_mult": 0.675,
@@ -2949,7 +2949,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Floormaster",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -2965,7 +2965,7 @@
       "S": {
         "actor": "Enemy_C_S_Floormaster",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -2981,7 +2981,7 @@
       "L": {
         "actor": "Enemy_C_L_Floormaster",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -2997,7 +2997,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Floormaster",
         "scale": 2.484,
-        "hp_mult": 2.484,
+        "hp_mult": 1.576,
         "damage_mult": 1.726,
         "speed_mult": 0.664,
         "turn_speed_mult": 0.664,
@@ -3016,7 +3016,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Floormaster_Truth",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -3032,7 +3032,7 @@
       "S": {
         "actor": "Enemy_C_S_Floormaster_Truth",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -3048,7 +3048,7 @@
       "L": {
         "actor": "Enemy_C_L_Floormaster_Truth",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -3064,7 +3064,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Floormaster_Truth",
         "scale": 2.449,
-        "hp_mult": 2.449,
+        "hp_mult": 1.565,
         "damage_mult": 1.712,
         "speed_mult": 0.668,
         "turn_speed_mult": 0.668,
@@ -3083,7 +3083,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Freezard",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -3099,7 +3099,7 @@
       "S": {
         "actor": "Enemy_C_S_Freezard",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -3115,7 +3115,7 @@
       "L": {
         "actor": "Enemy_C_L_Freezard",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -3131,7 +3131,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Freezard",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -3149,7 +3149,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Freezard_Fixed",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -3165,7 +3165,7 @@
       "S": {
         "actor": "Enemy_C_S_Freezard_Fixed",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -3181,7 +3181,7 @@
       "L": {
         "actor": "Enemy_C_L_Freezard_Fixed",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -3197,7 +3197,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Freezard_Fixed",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -3215,7 +3215,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Gibdo",
         "scale": 0.754,
-        "hp_mult": 0.754,
+        "hp_mult": 0.868,
         "damage_mult": 0.844,
         "speed_mult": 1.135,
         "turn_speed_mult": 1.135,
@@ -3232,7 +3232,7 @@
       "S": {
         "actor": "Enemy_C_S_Gibdo",
         "scale": 0.856,
-        "hp_mult": 0.856,
+        "hp_mult": 0.925,
         "damage_mult": 0.911,
         "speed_mult": 1.072,
         "turn_speed_mult": 1.072,
@@ -3249,7 +3249,7 @@
       "L": {
         "actor": "Enemy_C_L_Gibdo",
         "scale": 1.076,
-        "hp_mult": 1.076,
+        "hp_mult": 1.037,
         "damage_mult": 1.045,
         "speed_mult": 0.968,
         "turn_speed_mult": 0.968,
@@ -3266,7 +3266,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Gibdo",
         "scale": 1.143,
-        "hp_mult": 1.143,
+        "hp_mult": 1.069,
         "damage_mult": 1.083,
         "speed_mult": 0.942,
         "turn_speed_mult": 0.942,
@@ -3285,7 +3285,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Gohma_Egg",
         "scale": 0.875,
-        "hp_mult": 0.875,
+        "hp_mult": 0.935,
         "damage_mult": 0.923,
         "speed_mult": 1.062,
         "turn_speed_mult": 1.062,
@@ -3301,7 +3301,7 @@
       "S": {
         "actor": "Enemy_C_S_Gohma_Egg",
         "scale": 0.935,
-        "hp_mult": 0.935,
+        "hp_mult": 0.967,
         "damage_mult": 0.96,
         "speed_mult": 1.031,
         "turn_speed_mult": 1.031,
@@ -3317,7 +3317,7 @@
       "L": {
         "actor": "Enemy_C_L_Gohma_Egg",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -3333,7 +3333,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Gohma_Egg",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -3351,7 +3351,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Gohma_Larva",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -3367,7 +3367,7 @@
       "S": {
         "actor": "Enemy_C_S_Gohma_Larva",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -3383,7 +3383,7 @@
       "L": {
         "actor": "Enemy_C_L_Gohma_Larva",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -3399,7 +3399,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Gohma_Larva",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -3417,7 +3417,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Guay",
         "scale": 0.308,
-        "hp_mult": 0.308,
+        "hp_mult": 0.555,
         "damage_mult": 0.493,
         "speed_mult": 1.699,
         "turn_speed_mult": 1.699,
@@ -3434,7 +3434,7 @@
       "S": {
         "actor": "Enemy_C_S_Guay",
         "scale": 0.419,
-        "hp_mult": 0.419,
+        "hp_mult": 0.647,
         "damage_mult": 0.593,
         "speed_mult": 1.479,
         "turn_speed_mult": 1.479,
@@ -3451,7 +3451,7 @@
       "L": {
         "actor": "Enemy_C_L_Guay",
         "scale": 3.448,
-        "hp_mult": 3.448,
+        "hp_mult": 1.857,
         "damage_mult": 2.102,
         "speed_mult": 0.573,
         "turn_speed_mult": 0.573,
@@ -3468,7 +3468,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Guay",
         "scale": 5.0,
-        "hp_mult": 5.0,
+        "hp_mult": 2.236,
         "damage_mult": 2.627,
         "speed_mult": 0.485,
         "turn_speed_mult": 0.485,
@@ -3487,7 +3487,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Keese",
         "scale": 0.7,
-        "hp_mult": 0.7,
+        "hp_mult": 0.837,
         "damage_mult": 0.807,
         "speed_mult": 1.174,
         "turn_speed_mult": 1.174,
@@ -3503,7 +3503,7 @@
       "S": {
         "actor": "Enemy_C_S_Keese",
         "scale": 0.837,
-        "hp_mult": 0.837,
+        "hp_mult": 0.915,
         "damage_mult": 0.899,
         "speed_mult": 1.083,
         "turn_speed_mult": 1.083,
@@ -3519,7 +3519,7 @@
       "L": {
         "actor": "Enemy_C_L_Keese",
         "scale": 2.229,
-        "hp_mult": 2.229,
+        "hp_mult": 1.493,
         "damage_mult": 1.618,
         "speed_mult": 0.697,
         "turn_speed_mult": 0.697,
@@ -3536,7 +3536,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Keese",
         "scale": 4.737,
-        "hp_mult": 4.737,
+        "hp_mult": 2.176,
         "damage_mult": 2.543,
         "speed_mult": 0.497,
         "turn_speed_mult": 0.497,
@@ -3555,7 +3555,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Keese_Fire",
         "scale": 0.7,
-        "hp_mult": 0.7,
+        "hp_mult": 0.837,
         "damage_mult": 0.807,
         "speed_mult": 1.174,
         "turn_speed_mult": 1.174,
@@ -3571,7 +3571,7 @@
       "S": {
         "actor": "Enemy_C_S_Keese_Fire",
         "scale": 0.837,
-        "hp_mult": 0.837,
+        "hp_mult": 0.915,
         "damage_mult": 0.899,
         "speed_mult": 1.083,
         "turn_speed_mult": 1.083,
@@ -3587,7 +3587,7 @@
       "L": {
         "actor": "Enemy_C_L_Keese_Fire",
         "scale": 2.428,
-        "hp_mult": 2.428,
+        "hp_mult": 1.558,
         "damage_mult": 1.703,
         "speed_mult": 0.671,
         "turn_speed_mult": 0.671,
@@ -3604,7 +3604,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Keese_Fire",
         "scale": 3.134,
-        "hp_mult": 3.134,
+        "hp_mult": 1.77,
         "damage_mult": 1.985,
         "speed_mult": 0.598,
         "turn_speed_mult": 0.598,
@@ -3623,7 +3623,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Keese_Ice",
         "scale": 0.841,
-        "hp_mult": 0.841,
+        "hp_mult": 0.917,
         "damage_mult": 0.901,
         "speed_mult": 1.081,
         "turn_speed_mult": 1.081,
@@ -3640,7 +3640,7 @@
       "S": {
         "actor": "Enemy_C_S_Keese_Ice",
         "scale": 0.837,
-        "hp_mult": 0.837,
+        "hp_mult": 0.915,
         "damage_mult": 0.899,
         "speed_mult": 1.083,
         "turn_speed_mult": 1.083,
@@ -3656,7 +3656,7 @@
       "L": {
         "actor": "Enemy_C_L_Keese_Ice",
         "scale": 2.078,
-        "hp_mult": 2.078,
+        "hp_mult": 1.442,
         "damage_mult": 1.551,
         "speed_mult": 0.72,
         "turn_speed_mult": 0.72,
@@ -3673,7 +3673,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Keese_Ice",
         "scale": 3.358,
-        "hp_mult": 3.358,
+        "hp_mult": 1.832,
         "damage_mult": 2.068,
         "speed_mult": 0.58,
         "turn_speed_mult": 0.58,
@@ -3692,7 +3692,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Keese_Truth",
         "scale": 0.7,
-        "hp_mult": 0.7,
+        "hp_mult": 0.837,
         "damage_mult": 0.807,
         "speed_mult": 1.174,
         "turn_speed_mult": 1.174,
@@ -3708,7 +3708,7 @@
       "S": {
         "actor": "Enemy_C_S_Keese_Truth",
         "scale": 0.837,
-        "hp_mult": 0.837,
+        "hp_mult": 0.915,
         "damage_mult": 0.899,
         "speed_mult": 1.083,
         "turn_speed_mult": 1.083,
@@ -3724,7 +3724,7 @@
       "L": {
         "actor": "Enemy_C_L_Keese_Truth",
         "scale": 2.595,
-        "hp_mult": 2.595,
+        "hp_mult": 1.611,
         "damage_mult": 1.772,
         "speed_mult": 0.651,
         "turn_speed_mult": 0.651,
@@ -3741,7 +3741,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Keese_Truth",
         "scale": 3.571,
-        "hp_mult": 3.571,
+        "hp_mult": 1.89,
         "damage_mult": 2.146,
         "speed_mult": 0.564,
         "turn_speed_mult": 0.564,
@@ -3760,7 +3760,7 @@
       "XS": {
         "actor": "Enemy_C_XS_LikeLike",
         "scale": 0.429,
-        "hp_mult": 0.429,
+        "hp_mult": 0.655,
         "damage_mult": 0.602,
         "speed_mult": 1.464,
         "turn_speed_mult": 1.464,
@@ -3777,7 +3777,7 @@
       "S": {
         "actor": "Enemy_C_S_LikeLike",
         "scale": 0.599,
-        "hp_mult": 0.599,
+        "hp_mult": 0.774,
         "damage_mult": 0.735,
         "speed_mult": 1.259,
         "turn_speed_mult": 1.259,
@@ -3794,7 +3794,7 @@
       "L": {
         "actor": "Enemy_C_L_LikeLike",
         "scale": 1.082,
-        "hp_mult": 1.082,
+        "hp_mult": 1.04,
         "damage_mult": 1.048,
         "speed_mult": 0.965,
         "turn_speed_mult": 0.965,
@@ -3811,7 +3811,7 @@
       "XL": {
         "actor": "Enemy_C_XL_LikeLike",
         "scale": 1.176,
-        "hp_mult": 1.176,
+        "hp_mult": 1.084,
         "damage_mult": 1.102,
         "speed_mult": 0.93,
         "turn_speed_mult": 0.93,
@@ -3830,7 +3830,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Lizalfos",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -3846,7 +3846,7 @@
       "S": {
         "actor": "Enemy_C_S_Lizalfos",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -3862,7 +3862,7 @@
       "L": {
         "actor": "Enemy_C_L_Lizalfos",
         "scale": 1.333,
-        "hp_mult": 1.333,
+        "hp_mult": 1.155,
         "damage_mult": 1.188,
         "speed_mult": 0.879,
         "turn_speed_mult": 0.879,
@@ -3879,7 +3879,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Lizalfos",
         "scale": 1.784,
-        "hp_mult": 1.784,
+        "hp_mult": 1.336,
         "damage_mult": 1.415,
         "speed_mult": 0.771,
         "turn_speed_mult": 0.771,
@@ -3898,7 +3898,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Octorok",
         "scale": 0.469,
-        "hp_mult": 0.469,
+        "hp_mult": 0.685,
         "damage_mult": 0.635,
         "speed_mult": 1.406,
         "turn_speed_mult": 1.406,
@@ -3915,7 +3915,7 @@
       "S": {
         "actor": "Enemy_C_S_Octorok",
         "scale": 0.663,
-        "hp_mult": 0.663,
+        "hp_mult": 0.814,
         "damage_mult": 0.781,
         "speed_mult": 1.203,
         "turn_speed_mult": 1.203,
@@ -3932,7 +3932,7 @@
       "L": {
         "actor": "Enemy_C_L_Octorok",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -3948,7 +3948,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Octorok",
         "scale": 2.414,
-        "hp_mult": 2.414,
+        "hp_mult": 1.554,
         "damage_mult": 1.697,
         "speed_mult": 0.673,
         "turn_speed_mult": 0.673,
@@ -3967,7 +3967,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Peahat",
         "scale": 0.477,
-        "hp_mult": 0.477,
+        "hp_mult": 0.691,
         "damage_mult": 0.641,
         "speed_mult": 1.395,
         "turn_speed_mult": 1.395,
@@ -3984,7 +3984,7 @@
       "S": {
         "actor": "Enemy_C_S_Peahat",
         "scale": 0.726,
-        "hp_mult": 0.726,
+        "hp_mult": 0.852,
         "damage_mult": 0.825,
         "speed_mult": 1.155,
         "turn_speed_mult": 1.155,
@@ -4001,7 +4001,7 @@
       "L": {
         "actor": "Enemy_C_L_Peahat",
         "scale": 1.296,
-        "hp_mult": 1.296,
+        "hp_mult": 1.138,
         "damage_mult": 1.168,
         "speed_mult": 0.89,
         "turn_speed_mult": 0.89,
@@ -4018,7 +4018,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Peahat",
         "scale": 1.699,
-        "hp_mult": 1.699,
+        "hp_mult": 1.303,
         "damage_mult": 1.374,
         "speed_mult": 0.788,
         "turn_speed_mult": 0.788,
@@ -4037,7 +4037,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Peahat_AircraftCarrier",
         "scale": 0.467,
-        "hp_mult": 0.467,
+        "hp_mult": 0.683,
         "damage_mult": 0.633,
         "speed_mult": 1.409,
         "turn_speed_mult": 1.409,
@@ -4054,7 +4054,7 @@
       "S": {
         "actor": "Enemy_C_S_Peahat_AircraftCarrier",
         "scale": 0.726,
-        "hp_mult": 0.726,
+        "hp_mult": 0.852,
         "damage_mult": 0.825,
         "speed_mult": 1.155,
         "turn_speed_mult": 1.155,
@@ -4071,7 +4071,7 @@
       "L": {
         "actor": "Enemy_C_L_Peahat_AircraftCarrier",
         "scale": 1.227,
-        "hp_mult": 1.227,
+        "hp_mult": 1.108,
         "damage_mult": 1.131,
         "speed_mult": 0.912,
         "turn_speed_mult": 0.912,
@@ -4088,7 +4088,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Peahat_AircraftCarrier",
         "scale": 1.507,
-        "hp_mult": 1.507,
+        "hp_mult": 1.228,
         "damage_mult": 1.279,
         "speed_mult": 0.831,
         "turn_speed_mult": 0.831,
@@ -4107,7 +4107,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Peahat_Larva_Independent",
         "scale": 0.437,
-        "hp_mult": 0.437,
+        "hp_mult": 0.661,
         "damage_mult": 0.609,
         "speed_mult": 1.451,
         "turn_speed_mult": 1.451,
@@ -4123,7 +4123,7 @@
       "S": {
         "actor": "Enemy_C_S_Peahat_Larva_Independent",
         "scale": 0.661,
-        "hp_mult": 0.661,
+        "hp_mult": 0.813,
         "damage_mult": 0.78,
         "speed_mult": 1.205,
         "turn_speed_mult": 1.205,
@@ -4139,7 +4139,7 @@
       "L": {
         "actor": "Enemy_C_L_Peahat_Larva_Independent",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -4155,7 +4155,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Peahat_Larva_Independent",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -4173,7 +4173,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Poe",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -4189,7 +4189,7 @@
       "S": {
         "actor": "Enemy_C_S_Poe",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -4205,7 +4205,7 @@
       "L": {
         "actor": "Enemy_C_L_Poe",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -4221,7 +4221,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Poe",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -4239,7 +4239,7 @@
       "XS": {
         "actor": "Enemy_C_XS_ReDead",
         "scale": 0.75,
-        "hp_mult": 0.75,
+        "hp_mult": 0.866,
         "damage_mult": 0.841,
         "speed_mult": 1.138,
         "turn_speed_mult": 1.138,
@@ -4256,7 +4256,7 @@
       "S": {
         "actor": "Enemy_C_S_ReDead",
         "scale": 0.838,
-        "hp_mult": 0.838,
+        "hp_mult": 0.915,
         "damage_mult": 0.899,
         "speed_mult": 1.083,
         "turn_speed_mult": 1.083,
@@ -4273,7 +4273,7 @@
       "L": {
         "actor": "Enemy_C_L_ReDead",
         "scale": 1.101,
-        "hp_mult": 1.101,
+        "hp_mult": 1.049,
         "damage_mult": 1.059,
         "speed_mult": 0.958,
         "turn_speed_mult": 0.958,
@@ -4290,7 +4290,7 @@
       "XL": {
         "actor": "Enemy_C_XL_ReDead",
         "scale": 1.172,
-        "hp_mult": 1.172,
+        "hp_mult": 1.083,
         "damage_mult": 1.1,
         "speed_mult": 0.931,
         "turn_speed_mult": 0.931,
@@ -4309,7 +4309,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Scrub_Mad",
         "scale": 0.696,
-        "hp_mult": 0.696,
+        "hp_mult": 0.834,
         "damage_mult": 0.805,
         "speed_mult": 1.177,
         "turn_speed_mult": 1.177,
@@ -4326,7 +4326,7 @@
       "S": {
         "actor": "Enemy_C_S_Scrub_Mad",
         "scale": 0.776,
-        "hp_mult": 0.776,
+        "hp_mult": 0.881,
         "damage_mult": 0.859,
         "speed_mult": 1.121,
         "turn_speed_mult": 1.121,
@@ -4343,7 +4343,7 @@
       "L": {
         "actor": "Enemy_C_L_Scrub_Mad",
         "scale": 1.399,
-        "hp_mult": 1.399,
+        "hp_mult": 1.183,
         "damage_mult": 1.223,
         "speed_mult": 0.86,
         "turn_speed_mult": 0.86,
@@ -4360,7 +4360,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Scrub_Mad",
         "scale": 2.296,
-        "hp_mult": 2.296,
+        "hp_mult": 1.515,
         "damage_mult": 1.647,
         "speed_mult": 0.688,
         "turn_speed_mult": 0.688,
@@ -4379,7 +4379,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Shabom",
         "scale": 0.515,
-        "hp_mult": 0.515,
+        "hp_mult": 0.718,
         "damage_mult": 0.672,
         "speed_mult": 1.348,
         "turn_speed_mult": 1.348,
@@ -4395,7 +4395,7 @@
       "S": {
         "actor": "Enemy_C_S_Shabom",
         "scale": 0.717,
-        "hp_mult": 0.717,
+        "hp_mult": 0.847,
         "damage_mult": 0.819,
         "speed_mult": 1.161,
         "turn_speed_mult": 1.161,
@@ -4411,7 +4411,7 @@
       "L": {
         "actor": "Enemy_C_L_Shabom",
         "scale": 2.026,
-        "hp_mult": 2.026,
+        "hp_mult": 1.423,
         "damage_mult": 1.528,
         "speed_mult": 0.728,
         "turn_speed_mult": 0.728,
@@ -4428,7 +4428,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Shabom",
         "scale": 2.845,
-        "hp_mult": 2.845,
+        "hp_mult": 1.687,
         "damage_mult": 1.873,
         "speed_mult": 0.625,
         "turn_speed_mult": 0.625,
@@ -4447,7 +4447,7 @@
       "XS": {
         "actor": "Enemy_C_XS_ShellBlade",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -4463,7 +4463,7 @@
       "S": {
         "actor": "Enemy_C_S_ShellBlade",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -4479,7 +4479,7 @@
       "L": {
         "actor": "Enemy_C_L_ShellBlade",
         "scale": 1.38,
-        "hp_mult": 1.38,
+        "hp_mult": 1.175,
         "damage_mult": 1.213,
         "speed_mult": 0.865,
         "turn_speed_mult": 0.865,
@@ -4496,7 +4496,7 @@
       "XL": {
         "actor": "Enemy_C_XL_ShellBlade",
         "scale": 1.982,
-        "hp_mult": 1.982,
+        "hp_mult": 1.408,
         "damage_mult": 1.508,
         "speed_mult": 0.735,
         "turn_speed_mult": 0.735,
@@ -4515,7 +4515,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Skulltula",
         "scale": 0.172,
-        "hp_mult": 0.172,
+        "hp_mult": 0.415,
         "damage_mult": 0.348,
         "speed_mult": 2.208,
         "turn_speed_mult": 2.208,
@@ -4532,7 +4532,7 @@
       "S": {
         "actor": "Enemy_C_S_Skulltula",
         "scale": 0.248,
-        "hp_mult": 0.248,
+        "hp_mult": 0.498,
         "damage_mult": 0.433,
         "speed_mult": 1.873,
         "turn_speed_mult": 1.873,
@@ -4549,7 +4549,7 @@
       "L": {
         "actor": "Enemy_C_L_Skulltula",
         "scale": 1.372,
-        "hp_mult": 1.372,
+        "hp_mult": 1.171,
         "damage_mult": 1.209,
         "speed_mult": 0.867,
         "turn_speed_mult": 0.867,
@@ -4566,7 +4566,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Skulltula",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -4584,7 +4584,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Skulltula_Truth",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -4600,7 +4600,7 @@
       "S": {
         "actor": "Enemy_C_S_Skulltula_Truth",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -4616,7 +4616,7 @@
       "L": {
         "actor": "Enemy_C_L_Skulltula_Truth",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -4632,7 +4632,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Skulltula_Truth",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -4650,7 +4650,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Skullwalltula",
         "scale": 0.314,
-        "hp_mult": 0.314,
+        "hp_mult": 0.56,
         "damage_mult": 0.499,
         "speed_mult": 1.684,
         "turn_speed_mult": 1.684,
@@ -4667,7 +4667,7 @@
       "S": {
         "actor": "Enemy_C_S_Skullwalltula",
         "scale": 0.493,
-        "hp_mult": 0.493,
+        "hp_mult": 0.702,
         "damage_mult": 0.654,
         "speed_mult": 1.375,
         "turn_speed_mult": 1.375,
@@ -4684,7 +4684,7 @@
       "L": {
         "actor": "Enemy_C_L_Skullwalltula",
         "scale": 1.927,
-        "hp_mult": 1.927,
+        "hp_mult": 1.388,
         "damage_mult": 1.482,
         "speed_mult": 0.744,
         "turn_speed_mult": 0.744,
@@ -4701,7 +4701,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Skullwalltula",
         "scale": 3.278,
-        "hp_mult": 3.278,
+        "hp_mult": 1.811,
         "damage_mult": 2.039,
         "speed_mult": 0.586,
         "turn_speed_mult": 0.586,
@@ -4720,7 +4720,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Spike",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -4736,7 +4736,7 @@
       "S": {
         "actor": "Enemy_C_S_Spike",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -4752,7 +4752,7 @@
       "L": {
         "actor": "Enemy_C_L_Spike",
         "scale": 2.0,
-        "hp_mult": 2.0,
+        "hp_mult": 1.414,
         "damage_mult": 1.516,
         "speed_mult": 0.732,
         "turn_speed_mult": 0.732,
@@ -4769,7 +4769,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Spike",
         "scale": 2.621,
-        "hp_mult": 2.621,
+        "hp_mult": 1.619,
         "damage_mult": 1.783,
         "speed_mult": 0.648,
         "turn_speed_mult": 0.648,
@@ -4788,7 +4788,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Stalfos",
         "scale": 0.436,
-        "hp_mult": 0.436,
+        "hp_mult": 0.66,
         "damage_mult": 0.608,
         "speed_mult": 1.453,
         "turn_speed_mult": 1.453,
@@ -4805,7 +4805,7 @@
       "S": {
         "actor": "Enemy_C_S_Stalfos",
         "scale": 0.636,
-        "hp_mult": 0.636,
+        "hp_mult": 0.797,
         "damage_mult": 0.762,
         "speed_mult": 1.226,
         "turn_speed_mult": 1.226,
@@ -4822,7 +4822,7 @@
       "L": {
         "actor": "Enemy_C_L_Stalfos",
         "scale": 1.424,
-        "hp_mult": 1.424,
+        "hp_mult": 1.193,
         "damage_mult": 1.236,
         "speed_mult": 0.853,
         "turn_speed_mult": 0.853,
@@ -4839,7 +4839,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Stalfos",
         "scale": 2.011,
-        "hp_mult": 2.011,
+        "hp_mult": 1.418,
         "damage_mult": 1.521,
         "speed_mult": 0.73,
         "turn_speed_mult": 0.73,
@@ -4858,7 +4858,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Stalfos_ForChild",
         "scale": 0.45,
-        "hp_mult": 0.45,
+        "hp_mult": 0.671,
         "damage_mult": 0.619,
         "speed_mult": 1.432,
         "turn_speed_mult": 1.432,
@@ -4875,7 +4875,7 @@
       "S": {
         "actor": "Enemy_C_S_Stalfos_ForChild",
         "scale": 0.66,
-        "hp_mult": 0.66,
+        "hp_mult": 0.812,
         "damage_mult": 0.779,
         "speed_mult": 1.206,
         "turn_speed_mult": 1.206,
@@ -4892,7 +4892,7 @@
       "L": {
         "actor": "Enemy_C_L_Stalfos_ForChild",
         "scale": 1.345,
-        "hp_mult": 1.345,
+        "hp_mult": 1.16,
         "damage_mult": 1.195,
         "speed_mult": 0.875,
         "turn_speed_mult": 0.875,
@@ -4909,7 +4909,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Stalfos_ForChild",
         "scale": 2.023,
-        "hp_mult": 2.023,
+        "hp_mult": 1.422,
         "damage_mult": 1.526,
         "speed_mult": 0.728,
         "turn_speed_mult": 0.728,
@@ -4928,7 +4928,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Stalfos_Weak",
         "scale": 0.511,
-        "hp_mult": 0.511,
+        "hp_mult": 0.715,
         "damage_mult": 0.668,
         "speed_mult": 1.353,
         "turn_speed_mult": 1.353,
@@ -4945,7 +4945,7 @@
       "S": {
         "actor": "Enemy_C_S_Stalfos_Weak",
         "scale": 0.699,
-        "hp_mult": 0.699,
+        "hp_mult": 0.836,
         "damage_mult": 0.807,
         "speed_mult": 1.175,
         "turn_speed_mult": 1.175,
@@ -4962,7 +4962,7 @@
       "L": {
         "actor": "Enemy_C_L_Stalfos_Weak",
         "scale": 1.345,
-        "hp_mult": 1.345,
+        "hp_mult": 1.16,
         "damage_mult": 1.195,
         "speed_mult": 0.875,
         "turn_speed_mult": 0.875,
@@ -4979,7 +4979,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Stalfos_Weak",
         "scale": 1.647,
-        "hp_mult": 1.647,
+        "hp_mult": 1.283,
         "damage_mult": 1.349,
         "speed_mult": 0.799,
         "turn_speed_mult": 0.799,
@@ -4998,7 +4998,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Stinger",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -5014,7 +5014,7 @@
       "S": {
         "actor": "Enemy_C_S_Stinger",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -5030,7 +5030,7 @@
       "L": {
         "actor": "Enemy_C_L_Stinger",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -5046,7 +5046,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Stinger",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -5064,7 +5064,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Stinger_UnderWater",
         "scale": 0.4,
-        "hp_mult": 0.4,
+        "hp_mult": 0.632,
         "damage_mult": 0.577,
         "speed_mult": 1.51,
         "turn_speed_mult": 1.51,
@@ -5080,7 +5080,7 @@
       "S": {
         "actor": "Enemy_C_S_Stinger_UnderWater",
         "scale": 0.632,
-        "hp_mult": 0.632,
+        "hp_mult": 0.795,
         "damage_mult": 0.759,
         "speed_mult": 1.229,
         "turn_speed_mult": 1.229,
@@ -5096,7 +5096,7 @@
       "L": {
         "actor": "Enemy_C_L_Stinger_UnderWater",
         "scale": 1.581,
-        "hp_mult": 1.581,
+        "hp_mult": 1.257,
         "damage_mult": 1.316,
         "speed_mult": 0.814,
         "turn_speed_mult": 0.814,
@@ -5112,7 +5112,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Stinger_UnderWater",
         "scale": 2.5,
-        "hp_mult": 2.5,
+        "hp_mult": 1.581,
         "damage_mult": 1.733,
         "speed_mult": 0.662,
         "turn_speed_mult": 0.662,
@@ -5130,7 +5130,7 @@
       "L": {
         "actor": "Enemy_C_L_Tailpasaran",
         "scale": 2.216,
-        "hp_mult": 2.216,
+        "hp_mult": 1.489,
         "damage_mult": 1.612,
         "speed_mult": 0.699,
         "turn_speed_mult": 0.699,
@@ -5147,7 +5147,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Tailpasaran",
         "scale": 3.249,
-        "hp_mult": 3.249,
+        "hp_mult": 1.802,
         "damage_mult": 2.028,
         "speed_mult": 0.588,
         "turn_speed_mult": 0.588,
@@ -5166,7 +5166,7 @@
       "XS": {
         "actor": "Enemy_C_XS_TorchSlug",
         "scale": 0.293,
-        "hp_mult": 0.293,
+        "hp_mult": 0.541,
         "damage_mult": 0.479,
         "speed_mult": 1.737,
         "turn_speed_mult": 1.737,
@@ -5183,7 +5183,7 @@
       "S": {
         "actor": "Enemy_C_S_TorchSlug",
         "scale": 0.554,
-        "hp_mult": 0.554,
+        "hp_mult": 0.744,
         "damage_mult": 0.702,
         "speed_mult": 1.304,
         "turn_speed_mult": 1.304,
@@ -5200,7 +5200,7 @@
       "L": {
         "actor": "Enemy_C_L_TorchSlug",
         "scale": 1.769,
-        "hp_mult": 1.769,
+        "hp_mult": 1.33,
         "damage_mult": 1.408,
         "speed_mult": 0.774,
         "turn_speed_mult": 0.774,
@@ -5217,7 +5217,7 @@
       "XL": {
         "actor": "Enemy_C_XL_TorchSlug",
         "scale": 3.278,
-        "hp_mult": 3.278,
+        "hp_mult": 1.811,
         "damage_mult": 2.039,
         "speed_mult": 0.586,
         "turn_speed_mult": 0.586,
@@ -5236,7 +5236,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Wolfos",
         "scale": 0.429,
-        "hp_mult": 0.429,
+        "hp_mult": 0.655,
         "damage_mult": 0.602,
         "speed_mult": 1.464,
         "turn_speed_mult": 1.464,
@@ -5253,7 +5253,7 @@
       "S": {
         "actor": "Enemy_C_S_Wolfos",
         "scale": 0.681,
-        "hp_mult": 0.681,
+        "hp_mult": 0.825,
         "damage_mult": 0.794,
         "speed_mult": 1.189,
         "turn_speed_mult": 1.189,
@@ -5270,7 +5270,7 @@
       "L": {
         "actor": "Enemy_C_L_Wolfos",
         "scale": 1.428,
-        "hp_mult": 1.428,
+        "hp_mult": 1.195,
         "damage_mult": 1.238,
         "speed_mult": 0.852,
         "turn_speed_mult": 0.852,
@@ -5287,7 +5287,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Wolfos",
         "scale": 2.0,
-        "hp_mult": 2.0,
+        "hp_mult": 1.414,
         "damage_mult": 1.516,
         "speed_mult": 0.732,
         "turn_speed_mult": 0.732,
@@ -5306,7 +5306,7 @@
       "XS": {
         "actor": "Enemy_C_XS_Wolfos_White",
         "scale": 0.443,
-        "hp_mult": 0.443,
+        "hp_mult": 0.666,
         "damage_mult": 0.614,
         "speed_mult": 1.443,
         "turn_speed_mult": 1.443,
@@ -5323,7 +5323,7 @@
       "S": {
         "actor": "Enemy_C_S_Wolfos_White",
         "scale": 0.663,
-        "hp_mult": 0.663,
+        "hp_mult": 0.814,
         "damage_mult": 0.781,
         "speed_mult": 1.203,
         "turn_speed_mult": 1.203,
@@ -5340,7 +5340,7 @@
       "L": {
         "actor": "Enemy_C_L_Wolfos_White",
         "scale": 1.428,
-        "hp_mult": 1.428,
+        "hp_mult": 1.195,
         "damage_mult": 1.238,
         "speed_mult": 0.852,
         "turn_speed_mult": 0.852,
@@ -5357,7 +5357,7 @@
       "XL": {
         "actor": "Enemy_C_XL_Wolfos_White",
         "scale": 2.04,
-        "hp_mult": 2.04,
+        "hp_mult": 1.428,
         "damage_mult": 1.534,
         "speed_mult": 0.726,
         "turn_speed_mult": 0.726,

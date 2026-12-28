@@ -3,7 +3,7 @@
 const SZ_TIERS = ["XS", "S", "L", "XL"];
 const SZ_LINEUP = ["XS", "S", "M", "L", "XL"];
 const SZ_EXPONENTS = [
-  ["hp_mult", 1.0],
+  ["hp_mult", 0.50],
   ["damage_mult", 0.60],
   ["speed_mult", -0.45],
   ["turn_speed_mult", -0.45],
