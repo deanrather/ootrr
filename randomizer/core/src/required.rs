@@ -70,6 +70,8 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::difficulty::minions::DODONGO_PACK.to_string());
     out.insert(crate::difficulty::minions::EGG_PACK.to_string());
     out.extend(crate::flair::sources());
+    out.insert(crate::entr::map_labels::PARAM.to_string());
+    out.insert(crate::now_playing::TABLE.to_string());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }
