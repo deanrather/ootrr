@@ -14,6 +14,7 @@ mod flying_aggression;
 mod ground_field;
 #[cfg(test)]
 mod keese;
+mod knuckle_roam;
 mod miniboss;
 mod overhead;
 mod poe;
@@ -262,6 +263,7 @@ const BATTLE_BGM_PARAMS: &[ParamDef] = &[
     ParamDef { key: "bgm_name", title: "Battle BGM Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BGM_MiddleBoss"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "range_radius", title: "Start Range Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "finish_offset", title: "Finish Range Offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "manual", title: "Start And Stop From The AI Graph", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Needs OneShotManualSetBattlePresentation in the AI graph." },
 ];
 
 const SHIELD_STORAGE_AI_PARAMS: &[ParamDef] = &[
@@ -921,6 +923,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     projectile::CARD,
     overhead::CARD,
     action_cap::CARD,
+    knuckle_roam::CARD,
     flying_aggression::CARD,
     ground_field::CARD,
     selector_row::CARD,
@@ -1211,6 +1214,7 @@ pub(super) fn apply(
         "beamos_statue_sleep" => apply_beamos_statue_sleep(def, base_pack, rf, n, st, at, values),
         "beamos_room_gate" => apply_beamos_room_gate(def, base_pack, rf, n, st, at, values),
         "knuckle_room_gate" => apply_knuckle_room_gate(def, base_pack, rf, n, st, at, values),
+        "knuckle_roam" => knuckle_roam::apply(base_pack, rf, n, st, at, values),
         "harmless_attack" => apply_harmless_attack(def, base_pack, n, st, at, values),
         "restraint_grip" => apply_restraint_grip(def, base_pack, n, st, at, values),
         "stationary_movement" => apply_stationary_movement(def, base_pack, n, st, at, values, notes),
@@ -2737,6 +2741,8 @@ fn apply_quiet_bgm(
 }
 
 const COMMON_PRES: &str = "Component/BattlePresentationParam/EnemyCommon.game__component__BattlePresentationParam.bgyml";
+const BGM_START_COMMON: u32 = 2960915967;
+const BGM_START_MANUAL: u32 = 126410507;
 
 fn apply_battle_bgm(
     def: &BehaviorCardDef,
@@ -2749,6 +2755,7 @@ fn apply_battle_bgm(
     let bgm_name: String = param_str(def, values, "bgm_name", at)?;
     let range_radius: f32 = param_f32(def, values, "range_radius", at)?;
     let finish_offset: f32 = param_f32(def, values, "finish_offset", at)?;
+    let manual: bool = param_bool(def, values, "manual", at)?;
     let e: &Entry = find_entry(base_pack, COMMON_PRES)?;
     let mut by: By = By::parse(&e.data)?;
     if bgm_name.is_empty() {
@@ -2759,6 +2766,13 @@ fn apply_battle_bgm(
         by.root.set(bgm::BGM, Nd::Str(bgm_name));
     }
     if let Some(list) = by.root.get_mut("BattlePresentationConditionList").and_then(Nd::as_arr_mut) {
+        if manual {
+            let start: &mut Nd = list
+                .iter_mut()
+                .find(|c| c.get("Type") == Some(&Nd::U32(BGM_START_COMMON)))
+                .ok_or(E::Format("battle_bgm: EnemyCommon has no start condition to make manual"))?;
+            start.set("Type", Nd::U32(BGM_START_MANUAL));
+        }
         for cond in list.iter_mut() {
             cond.set("IsUseStartConditionOnly", Nd::Bool(false));
             cond.set("IsSkipActivceBattleGroup", Nd::Bool(false));
@@ -4505,7 +4519,9 @@ mod tests {
         assert_eq!(find("restraint_grip").unwrap().params.len(), 2);
         assert_eq!(find("stationary_movement").unwrap().params.len(), 1);
         assert_eq!(find("quiet_bgm").unwrap().params.len(), 1);
-        assert_eq!(find("battle_bgm").unwrap().params.len(), 3);
+        assert_eq!(find("battle_bgm").unwrap().params.len(), 4);
+        assert_eq!(find("knuckle_roam").unwrap().params.len(), 3);
+        assert_eq!(category_of("knuckle_roam"), "Movement & Terrain");
         assert_eq!(find("shield_storage_ai").unwrap().params.len(), 7);
         assert_eq!(find("perception_tuning").unwrap().params.len(), 21);
         assert_eq!(find("free_roam_home").unwrap().params.len(), 6);
@@ -5712,12 +5728,12 @@ mod tests {
                 assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryVolumeStatsIsPlayerOutSideOfRoom"), "{name}: missing QueryVolumeStatsIsPlayerOutSideOfRoom");
                 assert_ne!(a.params[KNUCKLE_NODE_SEARCH_SEQ].plugs[1].a as usize, KNUCKLE_NODE_SEARCH, "{name}: search not room-gated");
                 assert_ne!(a.params[KNUCKLE_NODE_BATTLE_PAR].plugs[0].a as usize, KNUCKLE_NODE_STORE_MEM, "{name}: battle memory store not room-gated");
-                assert_eq!(a.params[KNUCKLE_NODE_BATTLE_PAR].group(2).len(), 6, "{name}: battle parallel missing disengage gate");
+                assert_eq!(a.params[KNUCKLE_NODE_BATTLE_PAR].group(2).len(), 7, "{name}: battle parallel missing disengage gate or music switch");
 
                 let pfile: &str = comps.get("PerceptionReceiverRef").and_then(Nd::as_str).unwrap().trim_start_matches('?');
                 let pby: By = By::parse(&find_entry(&ap.entries, pfile).unwrap().data).unwrap();
                 assert_eq!(pby.root.get("IsForceSystemRange"), Some(&Nd::Bool(true)), "{name}: IsForceSystemRange");
-                assert_eq!(pby.root.get("ForceSystemRange"), Some(&Nd::F32(16.0)), "{name}: ForceSystemRange");
+                assert_eq!(pby.root.get("ForceSystemRange"), Some(&Nd::F32(9.0)), "{name}: ForceSystemRange");
                 assert_eq!(pby.root.get("UseSight"), Some(&Nd::Bool(false)), "{name}: UseSight");
                 assert_eq!(pby.root.get("UseIntuition"), Some(&Nd::Bool(false)), "{name}: UseIntuition");
 
@@ -5725,9 +5741,11 @@ mod tests {
                 let bby: By = By::parse(&find_entry(&ap.entries, bfile).unwrap().data).unwrap();
                 assert_eq!(bby.root.get(bgm::BGM), Some(&Nd::Str("BGM_MiddleBoss".to_string())), "{name}: BgmName");
                 let conds: &[Nd] = bby.root.get("BattlePresentationConditionList").and_then(Nd::as_arr).unwrap();
-                assert!(!conds.is_empty());
+                assert_eq!(conds.iter().filter(|c| c.get("Type") == Some(&Nd::U32(BGM_START_MANUAL))).count(), 1, "{name}: Manual start condition");
+                assert!(conds.iter().all(|c| c.get("Type") != Some(&Nd::U32(BGM_START_COMMON))), "{name}: vanilla start condition left");
                 for c in conds {
                     assert_eq!(c.get("IsUseStartConditionOnly"), Some(&Nd::Bool(false)));
+                    assert_eq!(c.get("IsSkipActivceBattleGroup"), Some(&Nd::Bool(false)));
                     let rc: &Nd = c.get("RangeCondition").unwrap();
                     assert_eq!(rc.get("RangeRadius"), Some(&Nd::F32(16.0)));
                     assert_eq!(rc.get("FinishRangeRadiusOffset"), Some(&Nd::F32(10.0)));

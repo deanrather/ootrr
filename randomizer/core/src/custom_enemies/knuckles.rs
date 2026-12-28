@@ -188,7 +188,7 @@ mod tests {
     }
 
     #[test]
-    fn bug_knuckles_wake_by_perception_and_use_range_bound_miniboss_bgm() {
+    fn bug_knuckles_never_stay_seated_and_use_their_own_miniboss_bgm() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
@@ -204,8 +204,8 @@ mod tests {
             let stack: usize = sit.find_els(wake::STACK)[0];
             let gate: usize = sit.params[stack].plugs[0].a as usize;
             let on_node: usize = sit.params[gate].plugs.iter().find(|p| sit.pool.get(p.b) == Some("True")).unwrap().a as usize;
-            assert_ne!(sit.el_name(on_node), wake::HOLD, "{c}: OotrrKnightWake must gate on SeatedUntilNear sphere switch");
-            assert_eq!(sit.find_els(wake::SPHERE).len(), 2, "{c}: missing SeatedUntilNear sphere query");
+            assert_eq!(sit.el_name(on_node), wake::WIN, "{c}: a stray Sit must end at once");
+            assert_eq!(sit.find_els(wake::SPHERE).len(), 1, "{c}: awake mode adds no sphere query");
 
             let a: Byml = Byml::parse(&sarc::get(&now, &tektites::actor_file(c)).unwrap().data).unwrap();
             let bp_ref: &str = a.root.get("Components").and_then(|cp| cp.get("BattlePresentationRef")).and_then(Node::as_str).unwrap();
