@@ -183,8 +183,16 @@ pub fn contents(d: &Data, item: &str) -> Vec<String> {
     match family(i) {
         Some(f) if TOP_ONLY.contains(&f) => i.tiers.last().cloned().into_iter().collect(),
         Some(_) => i.tiers.clone(),
-        None => i.actor.clone().into_iter().collect(),
+        None => plain(i).map(str::to_string).into_iter().collect(),
     }
+}
+
+pub(crate) fn plain(i: &Item) -> Option<&str> {
+    i.actor.as_deref().map(|a| if a == "Item_Bomb" { "Item_BombBundle_Small" } else { a })
+}
+
+pub(crate) fn identity(content: &str) -> Option<&'static str> {
+    entries().iter().find(|e| e.item == content)?.identity.as_deref()
 }
 
 pub fn placeable(d: &Data, item: &str, at: Spot) -> bool {
@@ -243,7 +251,7 @@ pub fn resolve(d: &Data, item: &str, tier: Option<&str>) -> Res<Pick> {
         (Some(t), _) => t.to_string(),
         (None, Some(f)) if TOP_ONLY.contains(&f) => i.tiers.last().cloned().unwrap_or_default(),
         (None, Some(_)) => return Err(E::Msg(format!("{item} is an upgrade, the tier order names no tier for its spot"))),
-        (None, None) => i.actor.clone().unwrap_or_default(),
+        (None, None) => plain(i).unwrap_or_default().to_string(),
     };
     if !contents(d, item).contains(&content) {
         return Err(E::Msg(format!("{item} as {content} has no pickup pack this build can place yet")));
@@ -273,12 +281,14 @@ pub fn top(f: &str) -> Option<&'static str> {
     tiers(f).ok().and_then(|t| t.last().copied())
 }
 
+const NARROW: [&str; 8] = ["Bomb (1)", "Deku Seeds (30)", "Bombs (5)", "Bombs (10)", "Bombs (20)", "Arrows (5)", "Arrows (10)", "Arrows (30)"];
+
 pub fn widened(d: &Data, name: &str, item: &str) -> bool {
     if crate::slice::skulls::is_skull(d, name) {
-        return !crate::slice::skulls::shared().is_some_and(|t| crate::slice::skulls::pickup(t, d, item).is_some());
+        return !NARROW[..2].contains(&item) && !crate::slice::skulls::shared().is_some_and(|t| crate::slice::skulls::pickup(t, d, item).is_some());
     }
     if crate::pot_slice::targets::is_loc(d, name) {
-        return crate::pot_slice::pickup::of(item).is_none();
+        return !NARROW.contains(&item) && crate::pot_slice::pickup::of(item).is_none();
     }
     d.cat.by_name(name).is_some_and(crate::slice::pickups::is_world) && crate::slice::pickups::world_actor(item).is_none()
 }
@@ -506,5 +516,6 @@ mod tests {
         let d: Data = d();
         assert!(widened(&d, "Hyrule Field Enemy 4", "Progressive Hookshot"));
         assert!(!widened(&d, "Hyrule Field Enemy 4", "Rupees (5)"));
+        assert!(NARROW.iter().all(|i| !widened(&d, "Hyrule Field Enemy 4", i)));
     }
 }

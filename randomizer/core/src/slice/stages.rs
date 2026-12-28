@@ -17,7 +17,6 @@ pub struct Ctx<'a> {
     pub keys: &'a [&'static str],
     pub hearts: &'a [(u64, Vec<String>)],
     pub marked: &'a BS<(crate::dungeon_grant::Kind, &'static str)>,
-    pub quiet: &'a [&'a str],
     pub work: &'a PB,
     pub pots: &'a [u64],
     pub scrub_jobs: &'a [crate::scrubs_b::Job],
@@ -228,8 +227,8 @@ fn arrows(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     Ok(())
 }
 
-fn quiet_pickups(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    more.extend(crate::bomb_pickup::stage_all(rf, c.quiet)?);
+fn quiet_pickups(rf: &mut Romfs, _: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    more.extend(crate::bomb_pickup::stage_all(rf)?);
     Ok(())
 }
 
