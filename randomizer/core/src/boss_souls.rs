@@ -1,3 +1,4 @@
+use crate::enemy_health_bars::item::BAR;
 use crate::settings::Settings;
 
 pub mod carrier;
@@ -345,7 +346,11 @@ pub fn required_tags(d: &crate::slice::data::Data, seed: &crate::settings::seed:
 }
 
 pub fn all() -> impl Iterator<Item = &'static Boss> {
-    BOSSES.iter().chain(crate::enemy_souls::souls::all())
+    BOSSES.iter().chain(crate::enemy_souls::souls::all()).chain(std::iter::once(&BAR))
+}
+
+pub fn is_flag(flag: &str) -> bool {
+    flag == BAR.flag || flag.starts_with("Ootrr_BossSoul_") || flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX)
 }
 
 pub fn of_item(item: &str) -> Option<&'static Boss> {
@@ -357,8 +362,16 @@ pub fn of_tag(tag: &str) -> Option<&'static Boss> {
 }
 
 impl Boss {
+    pub fn is_bar(&self) -> bool {
+        self.tag == BAR.tag
+    }
+
     pub fn shown(&self) -> String {
-        format!("{} Soul", self.name)
+        if self.is_bar() { self.item.to_string() } else { format!("{} Soul", self.name) }
+    }
+
+    pub fn look(&self) -> &'static str {
+        if self.is_bar() { crate::enemy_health_bars::HEART_BASE } else { crate::soul_model::TOKEN }
     }
 }
 

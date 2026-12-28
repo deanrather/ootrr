@@ -350,6 +350,9 @@ impl Plan {
         if self.gold_souls {
             out.push((crate::gold_souls::LOGIC, "true"));
         }
+        if self.qol.enemy_health_bars.shuffled() {
+            out.push((crate::enemy_health_bars::item::LOGIC, "true"));
+        }
         if self.grottos {
             out.push((crate::grotto_shuffle::LOGIC_KEY, "true"));
         }

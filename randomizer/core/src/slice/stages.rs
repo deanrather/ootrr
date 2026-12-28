@@ -184,9 +184,10 @@ fn potion_replay(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn boss_souls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if !c.p.souls.on() && !c.p.enemy_souls && !c.p.gold_souls {
+    if !c.p.souls.on() && !c.p.enemy_souls && !c.p.gold_souls && !c.p.qol.enemy_health_bars.shuffled() {
         return Ok(());
     }
+    crate::enemy_health_bars::item::stage_flag(rf, more, c.p.qol.enemy_health_bars)?;
     let want: BS<&'static str> = crate::boss_souls::tbox::wanted(c.d, c.seed);
     let key: BS<&'static str> = crate::boss_souls::required_tags(c.d, c.seed);
     crate::boss_souls::chest::stage_text_with(rf, more, &want, c.door, &key)?;

@@ -1122,8 +1122,8 @@ pub fn build_data_held_with(
     }
     let (skin_files, skin_lines): (usize, Vec<String>) = crate::custom_enemies::skin::write(&mut rf, &pk, &mut rst)?;
     extra += skin_files;
-    if p.qol.enemy_health_bars {
-        extra += crate::enemy_health_bars::write(&mut rf, &pk, &mut rst)?;
+    if p.qol.enemy_health_bars.on() {
+        extra += crate::enemy_health_bars::write(&mut rf, &pk, &mut rst, p.qol.enemy_health_bars)?;
     }
     extra += crate::custom_enemies::hookshot_shock::write(&mut rf, &pk, &mut rst, None, &mut manifest_actors)?;
     if let Some(t) = p.difficulty.sizes()? {

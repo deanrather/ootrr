@@ -94,7 +94,7 @@ pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     }
     if crate::shops::is_loc(name) && p.shops.on() {
-        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || p.silver && crate::slice::silver::is_item(item) || crate::enemy_souls::is_item(item) && crate::gold_souls::active(p.enemy_souls, p.gold_souls, item);
+        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || p.silver && crate::slice::silver::is_item(item) || crate::enemy_souls::is_item(item) && crate::gold_souls::active(p.enemy_souls, p.gold_souls, item) || crate::enemy_health_bars::item::active(p.qol.enemy_health_bars, item);
     }
     if let Some(ok) = crate::slice::skulls::accepts(d, w, it, l).filter(|_| p.skulls != crate::slice::skulls::Mode::Off) {
         return ok;
@@ -558,6 +558,10 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     }
     if p.enemy_souls || p.gold_souls {
         let n: Vec<String> = crate::enemy_souls::pool::add(d, w, p, free, &mut base, seed)?;
+        p.notes.extend(n);
+    }
+    if p.qol.enemy_health_bars.shuffled() {
+        let n: Vec<String> = crate::enemy_health_bars::item::add(d, w, p, free, &mut base)?;
         p.notes.extend(n);
     }
     if p.rewards.trade {
