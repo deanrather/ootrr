@@ -37,6 +37,7 @@ pub const DELAY_KEY: &str = "DelayFinalDeathProceduresFrames";
 pub const HOLD_KEY: &str = "IsDelayFinalDeathProcedures";
 pub const WAIT_KEY: &str = "IsWaitForSignal";
 pub const NO_DROP: &str = "None";
+pub const ALIVE: &str = "Logic_Alive";
 const STATIC: &str = "_Static";
 const DYNAMIC: &str = "_Dynamic";
 const TITLE_AT: usize = 0x08;
@@ -526,7 +527,9 @@ fn build_with_reveals(template: &[u8], ms: &[Member], reveals: &[Option<Reveal>]
         let at: usize = enemy_node(&mut a, &m.id)?;
         match (rev, q) {
             (Some(r), Some(qn)) => {
-                let create: (usize, i16) = scene::wire(&mut a, r, (at, 0), &m.flag, qn)?;
+                let alive: i16 = alive_of(&a, at).ok_or_else(|| E::Msg(format!("enemy items: the node {} has no {ALIVE} output", m.id)))?;
+                mark_read(&mut a, at, alive)?;
+                let create: (usize, i16) = scene::wire(&mut a, r, (at, 0), (at, alive), &m.flag, qn)?;
                 wire_pickup(&mut a, create, m)?;
             }
             _ => logic::reveal(&mut a, at, m)?,
@@ -538,6 +541,11 @@ fn build_with_reveals(template: &[u8], ms: &[Member], reveals: &[Option<Reveal>]
 pub fn dead_of(a: &Ainb, i: usize) -> Option<i16> {
     let n: u32 = a.params.get(i)?.ioe[BOOL][3];
     (0..n).filter_map(|k| i16::try_from(k).ok()).find(|k| out_word(a, i, *k).is_some_and(|w| a.s(w & 0x3fff_ffff) == DEAD))
+}
+
+pub fn alive_of(a: &Ainb, i: usize) -> Option<i16> {
+    let n: u32 = a.params.get(i)?.ioe[BOOL][3];
+    (0..n).filter_map(|k| i16::try_from(k).ok()).find(|k| out_word(a, i, *k).is_some_and(|w| a.s(w & 0x3fff_ffff) == ALIVE))
 }
 
 pub fn node_named(a: &Ainb, id: &str) -> Res<usize> {
@@ -557,7 +565,11 @@ fn adopt_one(a: &mut Ainb, m: &Member, rev: Option<&Reveal>, q: Option<usize>) -
     let dead: i16 = dead_of(a, at).ok_or_else(|| E::Msg(format!("enemy items: the node {} ({}) has no Dead output", m.id, a.el_name(at))))?;
     mark_read(a, at, dead)?;
     let create: (usize, i16) = match (rev, q) {
-        (Some(r), Some(qn)) => scene::wire(a, r, (at, dead), &m.flag, qn)?,
+        (Some(r), Some(qn)) => {
+            let alive: i16 = alive_of(a, at).ok_or_else(|| E::Msg(format!("enemy items: the node {} ({}) has no {ALIVE} output", m.id, a.el_name(at))))?;
+            mark_read(a, at, alive)?;
+            scene::wire(a, r, (at, dead), (at, alive), &m.flag, qn)?
+        }
         _ => (at, dead),
     };
     wire_pickup(a, create, m)
