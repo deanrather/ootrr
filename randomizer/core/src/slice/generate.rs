@@ -3374,7 +3374,7 @@ pub(crate) mod tests {
         for i in 0..10 {
             let got: Ep = planned_with(&format!("sphere {i}"), mix, ed, &f, &[], on.then_some(sm)).unwrap();
             stuck += got.kept.iter().filter(|k| matches!(k.1, Kp::NoKindFits | Kp::Cap)).count();
-            let own = got.kept.iter().filter(|k| matches!(k.1, Kp::DrewOwnKind | Kp::NoTrade)).map(|k| (k.0.as_str(), ed.placement(&k.0).unwrap().kind.as_str()));
+            let own: Vec<(&str, &str)> = got.kept.iter().filter(|k| matches!(k.1, Kp::DrewOwnKind | Kp::NoTrade)).map(|k| (k.0.as_str(), ed.placement(&k.0).unwrap().kind.as_str())).collect();
             for (id, kind) in got.picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).chain(own) {
                 let Some(t) = sm.depth(ed.placement(id).unwrap()) else {
                     continue;
