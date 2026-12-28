@@ -54,6 +54,7 @@ const ENV_PRIORITY: i32 = 2;
 const WEATHER_HOLD: &str = "HoldWmSetWeather";
 const WEATHER_DEFAULT: &str = "HoldWmSetWeatherDefault";
 const RIDDLE: &str = "TriggerGeneralStartReadRiddle";
+const AUTO_SAVE: &str = "TriggerRequestAutoSave";
 const RIDDLE_FINAL: i32 = 0;
 const RIDDLE_PARTIAL: i32 = 1;
 const ROOM_KEY: &str = "DefaultDungeonRoomIndex";
@@ -548,6 +549,12 @@ fn trigger_riddle(a: &mut Ainb, seed: &str, riddle_type: i32, from: usize, plug:
     a.add_node(&s)
 }
 
+fn trigger_autosave(a: &mut Ainb, seed: &str, from: usize, plug: i16) -> Res<usize> {
+    let mut s: Spec = Spec::node(AUTO_SAVE, seed).linked(BOOL, "IsDrive", from, plug);
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
 struct WiredIds {
     mobs: Vec<(String, Vec<String>)>,
     clear_reqs: Vec<String>,
@@ -643,6 +650,13 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
             &[(mob_el, 0), (spawn_sig.0, spawn_sig.1 as u16), (settled, 0)],
         )?;
         saved_flags::logic_set(a, &mp.flags[i], &format!("{SEED} {map} set {i}"), dead_now, 1)?;
+        let saved_now: usize = multi_node(
+            a,
+            AND,
+            &format!("{SEED} {map} saved {i}"),
+            &[(mob_el, 0), (gets[i], 0)],
+        )?;
+        trigger_autosave(a, &format!("{SEED} {map} autosave {i}"), saved_now, 1)?;
         newly_dead.push(dead_now);
     }
     let (cursed, cleared): ((usize, i16), (usize, i16)) = match mp.flags.len() {
@@ -1362,5 +1376,35 @@ mod tests {
             assert!(!got_hands.is_empty(), "{} has no roaming hands", mp.map);
             assert_eq!(got_hands, want_hands[..got_hands.len()], "{} roaming hand spots", mp.map);
         }
+    }
+
+    #[test]
+    fn host_maps_wire_trigger_request_autosave_per_dead_hand() {
+        let dir: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let cfg: &Config = config().unwrap();
+        let mut p: DarknessPlan = plan("dark-autosave-test", 10, cfg);
+        p.maps.retain(|m, _| {
+            matches!(
+                m.as_str(),
+                "Graveyard_Child" | "HyruleField_Child" | "BottomOfTheWell" | "KakarikoVillage_Child"
+            )
+        });
+        let outs: Vec<Out> = stage_all(&mut rf, &|_| None, &p, crate::enemy_souls::Mode::Off).unwrap();
+        let check = |map: &str, want: usize| {
+            let (_, gp): (String, String) = logic_paths(map);
+            let o: &Out = outs.iter().find(|x| x.path == gp).unwrap();
+            let a: Ainb = Ainb::parse(&o.z).unwrap();
+            assert!(audit(&a).is_empty(), "{map} logic graph failed audit");
+            let count: usize = (0..a.els.len()).filter(|&i| a.el_name(i) == AUTO_SAVE).count();
+            assert_eq!(count, want, "{map} autosave trigger count");
+        };
+        check("Graveyard_Child", 1);
+        check("HyruleField_Child", 2);
+        check("BottomOfTheWell", 1);
+        check("KakarikoVillage_Child", 0);
     }
 }
