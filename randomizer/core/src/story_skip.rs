@@ -2128,43 +2128,6 @@ pub fn patch_field_owl(b: &mut Bf) -> Res<()> {
     cut_owls(b, BRIDGE_FLOW, &FIELD_OWL)
 }
 
-pub const KING_ZORA_PREFIX: &str = "OOTRRKingZora";
-const KING_ZORA_EVENT: &str = "Event66";
-const KING_ZORA_SCENE: &str = "Dm_Zora_0010";
-const KING_ZORA_STEP_EVENT: &str = "Event65";
-const KING_ZORA_ACTOR: &str = "Npc_Zora_KingZora_child";
-const WARP_ANCHOR: &str = "EventAIScheduleWarpToAnchor";
-
-pub fn patch_king_zora(b: &mut Bf) -> Res<()> {
-    let f: &mut Flow = flow_mut(b, "Get_StoneOfWater")?;
-    guard(f, KING_ZORA_PREFIX)?;
-    transition_to_flag(f, KING_ZORA_PREFIX, KING_ZORA_EVENT, KING_ZORA_SCENE, None)?;
-    let step_idx: usize = find_action(f, (KING_ZORA_STEP_EVENT, "ChallengeSystemActor.EventExecuteProgressChallengeStep"))?;
-    if text(&f.events[step_idx], "ChallengeName") != Some("Get_StoneOfWater") || text(&f.events[step_idx], "StepName") != Some("Step07") {
-        return Err(Error::Msg(format!("story skip: {KING_ZORA_STEP_EVENT} in {} is not the Get_StoneOfWater Step07 request, the game files differ", f.name)));
-    }
-    let after: u16 = next_of(&f.events[step_idx].kind).ok_or(Error::Format("story skip: King Zora Step07 event has no single next"))?;
-    let (actor, act): (u16, u16) = crate::start_state::slot(f, KING_ZORA_ACTOR, WARP_ANCHOR)?;
-    let warp: Kind = Kind::Action {
-        next: after,
-        actor,
-        act,
-        params: Some(Cont {
-            items: vec![
-                item("AnchorType", Val::Int(0)),
-                item("ArrivalState", Val::Int(1)),
-                item("ClothWarpMode", Val::Int(-1)),
-                item("ForceGetUpDuringSleep", flag(true)),
-                item("InstanceName", Val::Str(String::new())),
-                item("IsWaitEnd", flag(true)),
-            ],
-        }),
-    };
-    let at: u16 = chain(f, KING_ZORA_PREFIX, vec![warp], after)?;
-    set_next(&mut f.events[step_idx].kind, at)?;
-    Ok(())
-}
-
 pub fn patch_river_owl(b: &mut Bf) -> Res<()> {
     cut_owls(b, "Get_StoneOfWater", &RIVER_OWL)
 }
@@ -2173,11 +2136,11 @@ pub fn patch_woods_owls(b: &mut Bf) -> Res<()> {
     cut_owls(b, "Dm_SY_BancChangeArrive", &WOODS_OWL)
 }
 
-const KING_ZORA_PREFIX: &str = "OOTRRKingZora";
+pub const KING_ZORA_PREFIX: &str = "OOTRRKingZora";
 const KING_ZORA_SCENE: (&str, &str) = ("Event66", "Dm_Zora_0010");
 const KING_ZORA_STEP: (&str, &str) = ("Event65", "ChallengeSystemActor.EventExecuteProgressChallengeStep");
 
-fn patch_king_zora(b: &mut Bf) -> Res<()> {
+pub fn patch_king_zora(b: &mut Bf) -> Res<()> {
     let f: &mut Flow = flow_mut(b, "Get_StoneOfWater")?;
     guard(f, KING_ZORA_PREFIX)?;
     transition_to_flag(f, KING_ZORA_PREFIX, KING_ZORA_SCENE.0, KING_ZORA_SCENE.1, None)?;
