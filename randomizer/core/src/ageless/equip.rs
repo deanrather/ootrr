@@ -38,6 +38,67 @@ const GIANT_PACK: &str = "Pack/Actor/Weapon_Sword_Giant.pack.zs";
 const GIANT_PARAM: &str = "Component/WeaponParam/Weapon_Sword_Giant.game__component__WeaponParam.bgyml";
 const BROKEN_PACK: &str = "Pack/Actor/Weapon_Sword_BrokenGiant.pack.zs";
 const BROKEN_PARAM: &str = "Component/WeaponParam/Weapon_Sword_BrokenGiant.game__component__WeaponParam.bgyml";
+const HOOK_PACK: &str = "Pack/Actor/Weapon_Range_Hookshot.pack.zs";
+const HOOK_PARAM: &str = "Component/HookshotParam/Weapon_Range_Hookshot.game__component__HookshotParam.bgyml";
+const HOOK_TABLE: &str = "Component/Blackboard/BlackboardParamTable/Hookshot.engine__component__BlackboardParamTable.bgyml";
+const HOOK_TABLE_REF: &str = "Work/Component/Blackboard/BlackboardParamTable/Hookshot.engine__component__BlackboardParamTable.gyml";
+const DEFAULT_BOARD: &str = "Component/Blackboard/BlackboardInfo/Default.engine__component__BlackboardInfo.bgyml";
+const BOW: &str = "Weapon_Range_Bow";
+const SLINGSHOT: &str = "Weapon_Range_SlingShot";
+
+pub const HOOK_SAFE: [(&str, &str); 4] = [
+    (BOW, BOW),
+    ("Weapon_Range_Bow_MiniGame_HitTarget", BOW),
+    (SLINGSHOT, SLINGSHOT),
+    ("Weapon_Range_SlingShot_MiniGame_HitTarget", SLINGSHOT),
+];
+
+fn pack_path(actor: &str) -> String {
+    format!("Pack/Actor/{actor}.pack.zs")
+}
+
+fn board_path(base: &str) -> String {
+    format!("Component/Blackboard/BlackboardInfo/{base}_Ootrr.engine__component__BlackboardInfo.bgyml")
+}
+
+pub fn inner_peer(path: &str) -> Option<&'static str> {
+    HOOK_SAFE.iter().any(|x| board_path(x.1) == path).then_some(DEFAULT_BOARD)
+}
+
+fn entry<'a>(es: &'a [Entry], path: &str) -> Res<&'a Entry> {
+    sarc::get(es, path).ok_or_else(|| E::Msg(format!("ageless: pack lacks {path}")))
+}
+
+pub fn patch_hook_safe(raw: &[u8], base: &str, hook: &[Entry]) -> Res<Vec<u8>> {
+    let mut es: Vec<Entry> = sarc::parse(raw)?;
+    let board: String = board_path(base);
+    let actor: String = format!("Actor/{base}.engine__actor__ActorParam.bgyml");
+    let mut y: Byml = Byml::parse(&entry(&es, &actor)?.data)?;
+    let parts: &mut Node = y.root.get_mut("Components").ok_or(E::Format("ageless: ranged weapon lacks Components"))?;
+    if parts.get("HookshotRef").is_some() {
+        return Err(E::Msg(format!("ageless: {base} already has a HookshotRef")));
+    }
+    let was: String = format!("?{DEFAULT_BOARD}");
+    if parts.get("BlackboardRef").and_then(|v| v.as_str()) != Some(was.as_str()) {
+        return Err(E::Msg(format!("ageless: {base} no longer uses the default BlackboardInfo")));
+    }
+    parts.set("HookshotRef", Node::Str(format!("?{HOOK_PARAM}")));
+    parts.set("BlackboardRef", Node::Str(format!("?{board}")));
+    let mut info: Byml = Byml::parse(&entry(&es, DEFAULT_BOARD)?.data)?;
+    info.root
+        .get_mut("BlackboardParamTables")
+        .and_then(|v| v.as_arr_mut())
+        .ok_or(E::Format("ageless: BlackboardInfo lacks BlackboardParamTables"))?
+        .push(Node::Str(HOOK_TABLE_REF.to_string()));
+    sarc::set(&mut es, &actor, y.write()?);
+    sarc::set(&mut es, &board, info.write()?);
+    for f in [HOOK_PARAM, HOOK_TABLE] {
+        if sarc::get(&es, f).is_none() {
+            es.push(entry(hook, f)?.clone());
+        }
+    }
+    sarc::write(&es)
+}
 
 pub fn strip_for_adult_param(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
@@ -246,6 +307,12 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, o: &Opts) -> Res<()>
     if o.slingshot || o.bow {
         stage_late_file(rf, late, work, ARROW_PACK, patch_arrow_pack)?;
     }
+    if o.hook_can_swap() {
+        let hook: Vec<Entry> = sarc::parse(&rf.read_zs(HOOK_PACK)?)?;
+        for (actor, base) in HOOK_SAFE {
+            stage_late_file(rf, late, work, &pack_path(actor), |b| patch_hook_safe(b, base, &hook))?;
+        }
+    }
     Ok(())
 }
 
@@ -306,5 +373,90 @@ mod tests {
         let ay: Byml = Byml::parse(&sarc::get(&aes, ARROW_PARAM).unwrap().data).unwrap();
         assert_eq!(ay.root.get("IsPrepareVisibleOff"), Some(&Node::Bool(true)));
         assert_eq!(ay.root.get("IsSyncModelViewShooterPrepared"), Some(&Node::Bool(false)));
+    }
+
+    #[test]
+    fn real_bow_and_slingshot_packs_gain_a_hookshot_component() {
+        let Some(root) = ootrr_game::test_romfs::env_os() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(P::new(&root)).unwrap();
+        let hook: Vec<Entry> = sarc::parse(&rf.read_zs(HOOK_PACK).unwrap()).unwrap();
+        let hook_board: Byml =
+            Byml::parse(&sarc::get(&hook, "Component/Blackboard/BlackboardInfo/Weapon_Range_Hookshot.engine__component__BlackboardInfo.bgyml").unwrap().data).unwrap();
+        for (actor, base) in HOOK_SAFE {
+            let raw: Vec<u8> = rf.read_zs(&pack_path(actor)).unwrap();
+            let was: Vec<Entry> = sarc::parse(&raw).unwrap();
+            let out: Vec<u8> = patch_hook_safe(&raw, base, &hook).unwrap();
+            let es: Vec<Entry> = sarc::parse(&out).unwrap();
+            let board: String = board_path(base);
+            let param: String = format!("Actor/{base}.engine__actor__ActorParam.bgyml");
+            let y: Byml = Byml::parse(&sarc::get(&es, &param).unwrap().data).unwrap();
+            let parts: &Node = y.root.get("Components").unwrap();
+            assert_eq!(parts.get("HookshotRef").and_then(|v| v.as_str()), Some(format!("?{HOOK_PARAM}").as_str()), "{actor}");
+            assert_eq!(parts.get("BlackboardRef").and_then(|v| v.as_str()), Some(format!("?{board}").as_str()), "{actor}");
+            assert!(parts.get("BowRef").is_some(), "{actor}");
+            let info: Byml = Byml::parse(&sarc::get(&es, &board).unwrap().data).unwrap();
+            assert_eq!(info.root.get("BlackboardParamTables"), hook_board.root.get("BlackboardParamTables"), "{actor}");
+            for f in [HOOK_PARAM, HOOK_TABLE] {
+                assert_eq!(sarc::get(&es, f).unwrap().data, sarc::get(&hook, f).unwrap().data, "{actor} {f}");
+            }
+            assert_eq!(es.len(), was.len() + 3, "{actor}");
+            for e in was.iter().filter(|e| e.name != param) {
+                assert_eq!(sarc::get(&es, &e.name).unwrap().data, e.data, "{actor} {}", e.name);
+            }
+            assert_eq!(sarc::parse(&sarc::write(&es).unwrap()).unwrap().len(), es.len(), "{actor}");
+            assert!(patch_hook_safe(&out, base, &hook).is_err(), "{actor}");
+        }
+    }
+
+    #[test]
+    fn hook_safe_packs_are_staged_only_when_a_ranged_item_is_ageless() {
+        let Some(root) = ootrr_game::test_romfs::env_os() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(P::new(&root)).unwrap();
+        let work: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-hook-safe-{}", std::process::id()));
+        let off: Opts = Opts::default();
+        let hammer: Opts = Opts { hammer: true, ..off };
+        for (o, want) in [
+            (off, 0),
+            (hammer, 0),
+            (Opts { hookshot: true, ..off }, HOOK_SAFE.len()),
+            (Opts { slingshot: true, ..off }, HOOK_SAFE.len()),
+            (Opts { bow: true, ..off }, HOOK_SAFE.len()),
+        ] {
+            let mut late: Vec<Out> = Vec::new();
+            stage(&mut rf, &mut late, &work, &o).unwrap();
+            let n: usize = HOOK_SAFE.iter().filter(|x| late.iter().any(|f| f.path == pack_path(x.0))).count();
+            assert_eq!(n, want, "{o:?}");
+        }
+    }
+
+    #[test]
+    fn staged_hook_safe_packs_have_a_size_table_entry_for_every_file() {
+        let Some(root) = ootrr_game::test_romfs::env_os() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(P::new(&root)).unwrap();
+        let work: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-hook-size-{}", std::process::id()));
+        let was: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let mut now: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let mut late: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut late, &work, &Opts { hookshot: true, ..Opts::default() }).unwrap();
+        assert_eq!(late.len(), HOOK_SAFE.len());
+        for o in &late {
+            crate::staging::grow_out(&mut rf, &mut now, o).unwrap();
+            assert!(now.get(&o.path).unwrap() > was.get(&o.path).unwrap(), "{}", o.path);
+            for e in sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap() {
+                let size: u32 = now.get(&e.name).unwrap_or_else(|| panic!("{} has no size", e.name));
+                assert!(size as usize > e.data.len(), "{}", e.name);
+            }
+        }
+        let floor: u32 = was.get("Component/Blackboard/BlackboardInfo/Weapon_Range_Hookshot.engine__component__BlackboardInfo.bgyml").unwrap();
+        for base in [BOW, SLINGSHOT] {
+            assert!(was.get(&board_path(base)).is_none(), "{base}");
+            assert!(now.get(&board_path(base)).unwrap() >= floor, "{base}");
+        }
     }
 }

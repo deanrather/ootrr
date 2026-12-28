@@ -114,6 +114,10 @@ impl Opts {
             || self.strength
     }
 
+    pub fn hook_can_swap(&self) -> bool {
+        self.hookshot || self.slingshot || self.bow
+    }
+
     pub fn child_needs_adult_anims(&self) -> bool {
         self.master_sword
             || self.giants_knife
@@ -288,6 +292,10 @@ mod tests {
             "Pack/Actor/Weapon_Sword_Giant.pack.zs",
             "Pack/Actor/Weapon_Boomerang.pack.zs",
             "Pack/Actor/NormalArrow.pack.zs",
+            "Pack/Actor/Weapon_Range_Bow.pack.zs",
+            "Pack/Actor/Weapon_Range_Bow_MiniGame_HitTarget.pack.zs",
+            "Pack/Actor/Weapon_Range_SlingShot.pack.zs",
+            "Pack/Actor/Weapon_Range_SlingShot_MiniGame_HitTarget.pack.zs",
             "Pack/Actor/Item_Sword_Master.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Silver.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Gold.pack.zs",
