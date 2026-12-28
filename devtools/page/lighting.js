@@ -89,6 +89,13 @@
     { key: "normal", label: "Normal" }
   ];
 
+  const LT_NAVI_COLOR_PRESETS = [
+    { key: "dynamic", label: "Dynamic (Navi)", color: null },
+    { key: "warm", label: "Warm White", color: [1.0, 0.92, 0.80] },
+    { key: "neutral", label: "Neutral White", color: [1.0, 1.0, 1.0] },
+    { key: "cool", label: "Cool Fairy", color: [0.75, 0.92, 1.0] }
+  ];
+
   const LT = {
     isOpen: false,
     built: false,
@@ -135,6 +142,16 @@
       reason: "",
       lights: []
     },
+    actorNearby: {
+      loading: false,
+      loaded: false,
+      actors: [],
+      error: ""
+    },
+    inFlightCount: 0,
+    inFlightLabel: "",
+    lastStatusText: "",
+    lastStatusCls: "",
     activeEdit: 0,
     timers: {},
     naviTimers: {},
@@ -297,15 +314,60 @@
     return j || {};
   }
 
-  function setStatus(text, cls) {
+  function renderStatusPill() {
     const el = byId("lt-status");
     if (!el) return;
-    const raw = String(text || "").trim();
+    if (LT.inFlightCount > 0) {
+      const msg = LT.inFlightCount > 1
+        ? ("Applying " + LT.inFlightCount + " changes…")
+        : LT.inFlightLabel
+          ? (/^Applying\b/i.test(LT.inFlightLabel) ? LT.inFlightLabel : ("Applying… " + LT.inFlightLabel))
+          : "Applying…";
+      el.replaceChildren(
+        mk("span", { className: "lt-spin", "aria-hidden": "true", text: "⟳" }),
+        document.createTextNode(" " + msg)
+      );
+      el.title = msg;
+      el.className = "lt-action-pill lt-status-busy";
+      return;
+    }
+    const raw = String(LT.lastStatusText || "").trim();
+    const cls = LT.lastStatusCls || "";
     const prefix = cls === "ok" ? "✓ " : cls === "bad" ? "✗ " : "";
     const stamped = raw ? (prefix + raw + " · " + nowClock()) : "Ready";
     el.textContent = stamped;
     el.title = stamped;
     el.className = "lt-action-pill" + (cls ? " " + cls : "");
+  }
+
+  function updateBusyChrome() {
+    const root = byId("panel-lighting");
+    if (!root) return;
+    const topbar = root.querySelector(".lt-topbar");
+    if (topbar) topbar.classList.toggle("lt-topbar-busy", LT.inFlightCount > 0);
+  }
+
+  function setStatus(text, cls) {
+    LT.lastStatusText = String(text || "").trim();
+    LT.lastStatusCls = cls || "";
+    renderStatusPill();
+  }
+
+  async function runLiveMutation(label, fn, busyEl) {
+    LT.inFlightCount++;
+    LT.inFlightLabel = String(label || "").trim();
+    if (busyEl) busyEl.classList.add("lt-btn-busy");
+    renderStatusPill();
+    updateBusyChrome();
+    try {
+      return await fn();
+    } finally {
+      LT.inFlightCount = Math.max(0, LT.inFlightCount - 1);
+      if (LT.inFlightCount === 0) LT.inFlightLabel = "";
+      if (busyEl) busyEl.classList.remove("lt-btn-busy");
+      renderStatusPill();
+      updateBusyChrome();
+    }
   }
 
   function currentPidNum() {
@@ -642,57 +704,72 @@
     const desired = round4(clamp(factor, 0, LT_MAX_FACTOR));
     clearTimeout(LT.timers[name]);
     LT.timers[name] = setTimeout(async () => {
-      try {
-        const loadedInfo = detectLoadedModPalette();
-        const groupObj = LT_GROUPS.find(g => g.name === name);
-        if (groupObj && loadedInfo.modded) {
-          const target = {};
-          for (const m of groupObj.members) target[m] = desired;
-          const batch = buildCompensatedBatch(target, loadedInfo, false);
-          if (!Object.keys(batch.factors).length) {
-            setStatus(name + ": baked 0 in loaded mod (edit config + rebuild to raise)", "bad");
-            return;
-          }
-          const res = await apiJson("/api/lighting/live/batch", withPid({ factors: batch.factors, reset_first: false }));
-          if (res && res.ok === false) {
-            setStatus("Error: " + errText(res, "live group set failed"), "bad");
-          } else {
-            const notes = fmtCompNotes(batch.bakedZeroKeys, batch.cappedKeys);
-            setStatus("Live: " + name + " -> " + desired.toFixed(2) + "x vanilla (" + (res.applied || []).length + " rows" + notes + ")", "ok");
-            setTimeout(pollLive, 140);
-          }
+      const loadedInfo = detectLoadedModPalette();
+      const groupObj = LT_GROUPS.find(g => g.name === name);
+      if (groupObj && loadedInfo.modded) {
+        const target = {};
+        for (const m of groupObj.members) target[m] = desired;
+        const batch = buildCompensatedBatch(target, loadedInfo, false);
+        const batchCount = Object.keys(batch.factors).length;
+        if (!batchCount) {
+          setStatus(name + ": baked 0 in loaded mod (edit config + rebuild to raise)", "bad");
           return;
         }
-        if (!groupObj) {
-          const comp = computeCompensatedLiveFactor(name, desired, loadedInfo);
-          if (comp.bakedZero) {
-            setStatus(name + ": baked 0 in loaded mod (edit config + rebuild to raise)", "bad");
-            return;
+        await runLiveMutation("Applying " + batchCount + " factors (" + name + ")…", async () => {
+          try {
+            const res = await apiJson("/api/lighting/live/batch", withPid({ factors: batch.factors, reset_first: false }));
+            if (res && res.ok === false) {
+              setStatus("Error: " + errText(res, "live group set failed"), "bad");
+            } else {
+              const notes = fmtCompNotes(batch.bakedZeroKeys, batch.cappedKeys);
+              setStatus("Live: " + name + " -> " + desired.toFixed(2) + "x vanilla (" + (res.applied || []).length + " rows" + notes + ")", "ok");
+              setTimeout(pollLive, 140);
+            }
+          } catch (e) {
+            setStatus("Error: " + (e.message || String(e)), "bad");
           }
-          const res = await apiJson("/api/lighting/live/set", withPid({ name, factor: comp.liveFactor }));
+        });
+        return;
+      }
+      if (!groupObj) {
+        const comp = computeCompensatedLiveFactor(name, desired, loadedInfo);
+        if (comp.bakedZero) {
+          setStatus(name + ": baked 0 in loaded mod (edit config + rebuild to raise)", "bad");
+          return;
+        }
+        await runLiveMutation(name + " = " + desired.toFixed(2) + "x", async () => {
+          try {
+            const res = await apiJson("/api/lighting/live/set", withPid({ name, factor: comp.liveFactor }));
+            if (res && res.ok === false) {
+              setStatus("Error: " + (res.error || "live set failed"), "bad");
+            } else {
+              if (loadedInfo.modded && Math.abs(comp.loadedFactor - 1.0) > 0.0005) {
+                const capNote = comp.capped ? ", capped at " + LT_MAX_FACTOR + "x" : "";
+                setStatus("Live: " + name + " -> " + desired.toFixed(2) + "x vanilla (sent " + comp.liveFactor.toFixed(2) + "x to mod" + capNote + ")", "ok");
+              } else {
+                setStatus("Live: " + name + " = " + comp.liveFactor.toFixed(2) + "x", "ok");
+              }
+              setTimeout(pollLive, 140);
+            }
+          } catch (e) {
+            setStatus("Error: " + (e.message || String(e)), "bad");
+          }
+        });
+        return;
+      }
+      await runLiveMutation(name + " = " + desired.toFixed(2) + "x", async () => {
+        try {
+          const res = await apiJson("/api/lighting/live/set", withPid({ name, factor: desired }));
           if (res && res.ok === false) {
             setStatus("Error: " + (res.error || "live set failed"), "bad");
           } else {
-            if (loadedInfo.modded && Math.abs(comp.loadedFactor - 1.0) > 0.0005) {
-              const capNote = comp.capped ? ", capped at " + LT_MAX_FACTOR + "x" : "";
-              setStatus("Live: " + name + " -> " + desired.toFixed(2) + "x vanilla (sent " + comp.liveFactor.toFixed(2) + "x to mod" + capNote + ")", "ok");
-            } else {
-              setStatus("Live: " + name + " = " + comp.liveFactor.toFixed(2) + "x", "ok");
-            }
+            setStatus("Live: " + name + " = " + desired.toFixed(2) + "x", "ok");
             setTimeout(pollLive, 140);
           }
-          return;
+        } catch (e) {
+          setStatus("Error: " + (e.message || String(e)), "bad");
         }
-        const res = await apiJson("/api/lighting/live/set", withPid({ name, factor: desired }));
-        if (res && res.ok === false) {
-          setStatus("Error: " + (res.error || "live set failed"), "bad");
-        } else {
-          setStatus("Live: " + name + " = " + desired.toFixed(2) + "x", "ok");
-          setTimeout(pollLive, 140);
-        }
-      } catch (e) {
-        setStatus("Error: " + (e.message || String(e)), "bad");
-      }
+      });
     }, LT_DEBOUNCE_MS);
   }
 
@@ -779,34 +856,40 @@
       setStatus("Tier: " + label + " (offline, " + keys.length + " factors)", "");
       return;
     }
-    setStatus("Applying tier " + label + "...", "");
-    try {
-      const loadedInfo = detectLoadedModPalette();
-      if (loadedInfo.modded) {
-        const target = fullVanillaTargetMap(rawTier);
-        const batch = buildCompensatedBatch(target, loadedInfo, true);
-        const notes = fmtCompNotes(batch.bakedZeroKeys, batch.cappedKeys);
-        if (!Object.keys(batch.factors).length) {
+    const loadedInfo = detectLoadedModPalette();
+    const modBatch = loadedInfo.modded ? buildCompensatedBatch(fullVanillaTargetMap(rawTier), loadedInfo, true) : null;
+    const sendCount = loadedInfo.modded ? Object.keys(modBatch.factors).length : (tier === "normal" ? 0 : keys.length);
+    const opLabel = sendCount > 0
+      ? ("Applying " + sendCount + " factors to game (tier " + label + ")…")
+      : ("tier " + label + " reset");
+    const root = byId("panel-lighting");
+    const tierBtn = root ? root.querySelector('[data-lt-tier="' + tier + '"]') : null;
+    await runLiveMutation(opLabel, async () => {
+      try {
+        if (loadedInfo.modded) {
+          const notes = fmtCompNotes(modBatch.bakedZeroKeys, modBatch.cappedKeys);
+          if (!Object.keys(modBatch.factors).length) {
+            await apiJson("/api/lighting/live/reset", withPid({}));
+            setStatus("Live tier: " + label + " (matches loaded mod" + notes + ")", "ok");
+          } else {
+            const res = await apiJson("/api/lighting/live/batch", withPid({ factors: modBatch.factors, reset_first: true }));
+            if (res && res.ok === false) setStatus("Error: " + errText(res, "tier preview failed"), "bad");
+            else setStatus("Live tier: " + label + " (" + (res.applied || []).length + " compensated" + notes + ")", "ok");
+          }
+        } else if (tier === "normal" || !keys.length) {
           await apiJson("/api/lighting/live/reset", withPid({}));
-          setStatus("Live tier: " + label + " (matches loaded mod" + notes + ")", "ok");
+          setStatus("Live tier: " + label + " (1.0x)", "ok");
         } else {
-          const res = await apiJson("/api/lighting/live/batch", withPid({ factors: batch.factors, reset_first: true }));
+          const res = await apiJson("/api/lighting/live/batch", withPid({ factors: rawTier, reset_first: true }));
           if (res && res.ok === false) setStatus("Error: " + errText(res, "tier preview failed"), "bad");
-          else setStatus("Live tier: " + label + " (" + (res.applied || []).length + " compensated" + notes + ")", "ok");
+          else setStatus("Live tier: " + label + " (" + (res.applied || []).length + " rows)", "ok");
         }
-      } else if (tier === "normal" || !keys.length) {
-        await apiJson("/api/lighting/live/reset", withPid({}));
-        setStatus("Live tier: " + label + " (1.0x)", "ok");
-      } else {
-        const res = await apiJson("/api/lighting/live/batch", withPid({ factors: rawTier, reset_first: true }));
-        if (res && res.ok === false) setStatus("Error: " + errText(res, "tier preview failed"), "bad");
-        else setStatus("Live tier: " + label + " (" + (res.applied || []).length + " rows)", "ok");
+      } catch (e) {
+        setStatus("Error: " + (e.message || String(e)), "bad");
+      } finally {
+        setTimeout(pollLive, 160);
       }
-    } catch (e) {
-      setStatus("Error: " + (e.message || String(e)), "bad");
-    } finally {
-      setTimeout(pollLive, 160);
-    }
+    }, tierBtn);
   }
 
   async function applyPreset(key) {
@@ -825,37 +908,49 @@
       setStatus("Draft preset: " + key + (LT.live.connected ? " (live sync off)" : " (offline)"), "ok");
       return;
     }
-    setStatus("Applying preset " + key + "...", "");
-    try {
-      const loadedInfo = detectLoadedModPalette();
-      if (key === "pitch") {
-        await apiJson("/api/lighting/live/batch", withPid({ factors: { all: 0 }, reset_first: false }));
-        setStatus("Live + Draft: Pitch Black", "ok");
-      } else if (loadedInfo.modded) {
-        const target = fullVanillaTargetMap(preset);
-        const batch = buildCompensatedBatch(target, loadedInfo, true);
-        const notes = fmtCompNotes(batch.bakedZeroKeys, batch.cappedKeys);
-        if (!Object.keys(batch.factors).length) {
+    const loadedInfo = detectLoadedModPalette();
+    const modBatch = (key !== "pitch" && loadedInfo.modded)
+      ? buildCompensatedBatch(fullVanillaTargetMap(preset), loadedInfo, true)
+      : null;
+    const sendCount = key === "pitch"
+      ? LT_ALL_KEYS.length
+      : modBatch
+        ? Object.keys(modBatch.factors).length
+        : Object.keys(preset).length;
+    const opLabel = sendCount > 0
+      ? ("Applying " + sendCount + " factors to game (preset " + key + ")…")
+      : ("preset " + key + " reset");
+    const root = byId("panel-lighting");
+    const presetBtn = root ? root.querySelector('[data-lt-preset="' + key + '"]') : null;
+    await runLiveMutation(opLabel, async () => {
+      try {
+        if (key === "pitch") {
+          await apiJson("/api/lighting/live/batch", withPid({ factors: { all: 0 }, reset_first: false }));
+          setStatus("Live + Draft: Pitch Black", "ok");
+        } else if (loadedInfo.modded) {
+          const notes = fmtCompNotes(modBatch.bakedZeroKeys, modBatch.cappedKeys);
+          if (!Object.keys(modBatch.factors).length) {
+            await apiJson("/api/lighting/live/reset", withPid({}));
+            setStatus("Live + Draft: " + key + " (matches loaded mod" + notes + ")", "ok");
+          } else {
+            const res = await apiJson("/api/lighting/live/batch", withPid({ factors: modBatch.factors, reset_first: true }));
+            if (res && res.ok === false) setStatus("Error: " + errText(res, "preset failed"), "bad");
+            else setStatus("Live + Draft: " + key + " (" + (res.applied || []).length + " compensated" + notes + ")", "ok");
+          }
+        } else if (key === "reset") {
           await apiJson("/api/lighting/live/reset", withPid({}));
-          setStatus("Live + Draft: " + key + " (matches loaded mod" + notes + ")", "ok");
+          setStatus("Live + Draft: reset 1.0x", "ok");
         } else {
-          const res = await apiJson("/api/lighting/live/batch", withPid({ factors: batch.factors, reset_first: true }));
+          const res = await apiJson("/api/lighting/live/batch", withPid({ factors: preset, reset_first: true }));
           if (res && res.ok === false) setStatus("Error: " + errText(res, "preset failed"), "bad");
-          else setStatus("Live + Draft: " + key + " (" + (res.applied || []).length + " compensated" + notes + ")", "ok");
+          else setStatus("Live + Draft: " + key + " (" + (res.applied || []).length + " rows)", "ok");
         }
-      } else if (key === "reset") {
-        await apiJson("/api/lighting/live/reset", withPid({}));
-        setStatus("Live + Draft: reset 1.0x", "ok");
-      } else {
-        const res = await apiJson("/api/lighting/live/batch", withPid({ factors: preset, reset_first: true }));
-        if (res && res.ok === false) setStatus("Error: " + errText(res, "preset failed"), "bad");
-        else setStatus("Live + Draft: " + key + " (" + (res.applied || []).length + " rows)", "ok");
+      } catch (e) {
+        setStatus("Error: " + (e.message || String(e)), "bad");
+      } finally {
+        setTimeout(pollLive, 160);
       }
-    } catch (e) {
-      setStatus("Error: " + (e.message || String(e)), "bad");
-    } finally {
-      setTimeout(pollLive, 160);
-    }
+    }, presetBtn);
   }
 
   async function applyAreaToGame() {
@@ -865,61 +960,69 @@
       ? {}
       : liveOnlyFactors(computeTierFactors(cfg, LT.selectedArea, LT.selectedPalette, LT.previewTier));
     const keys = Object.keys(eff);
-    setStatus("Applying area to game...", "");
-    try {
-      const loadedInfo = detectLoadedModPalette();
-      if (loadedInfo.modded) {
-        const target = fullVanillaTargetMap(eff);
-        const batch = buildCompensatedBatch(target, loadedInfo, true);
-        const notes = fmtCompNotes(batch.bakedZeroKeys, batch.cappedKeys);
-        if (!Object.keys(batch.factors).length) {
+    const loadedInfo = detectLoadedModPalette();
+    const modBatch = loadedInfo.modded ? buildCompensatedBatch(fullVanillaTargetMap(eff), loadedInfo, true) : null;
+    const sendCount = loadedInfo.modded ? Object.keys(modBatch.factors).length : (LT.previewTier === "normal" ? 0 : keys.length);
+    const opLabel = sendCount > 0
+      ? ("Applying " + sendCount + " factors to game…")
+      : "area reset to game";
+    await runLiveMutation(opLabel, async () => {
+      try {
+        if (loadedInfo.modded) {
+          const notes = fmtCompNotes(modBatch.bakedZeroKeys, modBatch.cappedKeys);
+          if (!Object.keys(modBatch.factors).length) {
+            await apiJson("/api/lighting/live/reset", withPid({}));
+            setStatus("Live: applied area (matches loaded mod" + notes + ")", "ok");
+          } else {
+            const res = await apiJson("/api/lighting/live/batch", withPid({ factors: modBatch.factors, reset_first: true }));
+            if (res && res.ok === false) setStatus("Error: " + errText(res, "apply failed"), "bad");
+            else setStatus("Live: applied area (" + (res.applied || []).length + " compensated" + notes + ")", "ok");
+          }
+        } else if (LT.previewTier === "normal" || !keys.length) {
           await apiJson("/api/lighting/live/reset", withPid({}));
-          setStatus("Live: applied area (matches loaded mod" + notes + ")", "ok");
+          setStatus("Live: applied area (1.0x vanilla)", "ok");
         } else {
-          const res = await apiJson("/api/lighting/live/batch", withPid({ factors: batch.factors, reset_first: true }));
+          const res = await apiJson("/api/lighting/live/batch", withPid({ factors: eff, reset_first: true }));
           if (res && res.ok === false) setStatus("Error: " + errText(res, "apply failed"), "bad");
-          else setStatus("Live: applied area (" + (res.applied || []).length + " compensated" + notes + ")", "ok");
+          else setStatus("Live: applied area (" + (res.applied || []).length + " rows)", "ok");
         }
-      } else if (LT.previewTier === "normal" || !keys.length) {
-        await apiJson("/api/lighting/live/reset", withPid({}));
-        setStatus("Live: applied area (1.0x vanilla)", "ok");
-      } else {
-        const res = await apiJson("/api/lighting/live/batch", withPid({ factors: eff, reset_first: true }));
-        if (res && res.ok === false) setStatus("Error: " + errText(res, "apply failed"), "bad");
-        else setStatus("Live: applied area (" + (res.applied || []).length + " rows)", "ok");
+      } catch (e) {
+        setStatus("Error: " + (e.message || String(e)), "bad");
+      } finally {
+        setTimeout(pollLive, 160);
       }
-    } catch (e) {
-      setStatus("Error: " + (e.message || String(e)), "bad");
-    } finally {
-      setTimeout(pollLive, 160);
-    }
+    }, byId("lt-apply-saved-btn"));
   }
 
   async function resetGameOnly() {
     if (!LT.live.connected) return;
-    setStatus("Clearing live overrides...", "");
-    try {
-      await apiJson("/api/lighting/live/reset", withPid({}));
-      setStatus("Live: cleared live overrides", "ok");
-    } catch (e) {
-      setStatus("Error: " + (e.message || String(e)), "bad");
-    } finally {
-      setTimeout(pollLive, 160);
-    }
+    await runLiveMutation("clearing live overrides", async () => {
+      try {
+        await apiJson("/api/lighting/live/reset", withPid({}));
+        setStatus("Live: cleared live overrides", "ok");
+      } catch (e) {
+        setStatus("Error: " + (e.message || String(e)), "bad");
+      } finally {
+        setTimeout(pollLive, 160);
+      }
+    }, byId("lt-reset-game-btn"));
   }
 
   async function setGameTime(hour) {
     if (!LT.live.connected) return;
-    setStatus("Setting time " + hour + ":00...", "");
-    try {
-      const res = await apiJson("/api/lighting/live/time", withPid({ hour }));
-      if (res && res.ok === false) setStatus("Error: " + errText(res, "time set failed"), "bad");
-      else setStatus("Live: time " + hour + ":00", "ok");
-    } catch (e) {
-      setStatus("Error: " + (e.message || String(e)), "bad");
-    } finally {
-      setTimeout(pollLive, 250);
-    }
+    const root = byId("panel-lighting");
+    const hourBtn = root ? root.querySelector('[data-lt-hour="' + hour + '"]') : null;
+    await runLiveMutation("time " + hour + ":00", async () => {
+      try {
+        const res = await apiJson("/api/lighting/live/time", withPid({ hour }));
+        if (res && res.ok === false) setStatus("Error: " + errText(res, "time set failed"), "bad");
+        else setStatus("Live: time " + hour + ":00", "ok");
+      } catch (e) {
+        setStatus("Error: " + (e.message || String(e)), "bad");
+      } finally {
+        setTimeout(pollLive, 250);
+      }
+    }, hourBtn);
   }
 
   async function saveConfig() {
@@ -1708,6 +1811,7 @@
     } else if (field === "color") {
       if (!Array.isArray(value) || value.length !== 3) {
         delete navi.color;
+        livePatch = { color: null };
       } else {
         const rgb = value.map(v => round4(clamp(v, 0, LT_MAX_COLOR)));
         navi.color = rgb;
@@ -1728,23 +1832,25 @@
     if (!LT.liveSync || !LT.live.connected || LT.naviLive.notSupported) return;
     clearTimeout(LT.naviTimers[timerKey]);
     LT.naviTimers[timerKey] = setTimeout(async () => {
-      try {
-        const res = await apiJson("/api/lighting/live/navi/set", withPid(patch));
-        if (res && res.ok === false) {
-          setStatus("Error: " + errText(res, "navi set failed"), "bad");
-        } else {
-          setStatus("Live Navi: " + timerKey + " updated", "ok");
-          setTimeout(pollNaviLive, 140);
+      await runLiveMutation("Navi " + timerKey, async () => {
+        try {
+          const res = await apiJson("/api/lighting/live/navi/set", withPid(patch));
+          if (res && res.ok === false) {
+            setStatus("Error: " + errText(res, "navi set failed"), "bad");
+          } else {
+            setStatus("Live Navi: " + timerKey + " updated", "ok");
+            setTimeout(pollNaviLive, 140);
+          }
+        } catch (e) {
+          if (e && e.status === 404) {
+            LT.naviLive.notSupported = true;
+            renderNaviTab();
+            setStatus("Live Navi routes require DevTools rebuild/restart", "");
+          } else {
+            setStatus("Error: " + (e.message || String(e)), "bad");
+          }
         }
-      } catch (e) {
-        if (e && e.status === 404) {
-          LT.naviLive.notSupported = true;
-          renderNaviTab();
-          setStatus("Live Navi routes require DevTools rebuild/restart", "");
-        } else {
-          setStatus("Error: " + (e.message || String(e)), "bad");
-        }
-      }
+      });
     }, LT_DEBOUNCE_MS);
   }
 
@@ -1787,21 +1893,22 @@
 
   async function resetNaviLive() {
     if (!LT.live.connected || LT.naviLive.notSupported) return;
-    setStatus("Resetting Navi live lighting...", "");
-    try {
-      const res = await apiJson("/api/lighting/live/navi/reset", withPid({}));
-      if (res && res.ok === false) setStatus("Error: " + errText(res, "navi reset failed"), "bad");
-      else setStatus("Live Navi: reset to default", "ok");
-    } catch (e) {
-      if (e && e.status === 404) {
-        LT.naviLive.notSupported = true;
-        renderNaviTab();
-      } else {
-        setStatus("Error: " + (e.message || String(e)), "bad");
+    await runLiveMutation("resetting Navi light", async () => {
+      try {
+        const res = await apiJson("/api/lighting/live/navi/reset", withPid({}));
+        if (res && res.ok === false) setStatus("Error: " + errText(res, "navi reset failed"), "bad");
+        else setStatus("Live Navi: reset to default", "ok");
+      } catch (e) {
+        if (e && e.status === 404) {
+          LT.naviLive.notSupported = true;
+          renderNaviTab();
+        } else {
+          setStatus("Error: " + (e.message || String(e)), "bad");
+        }
+      } finally {
+        setTimeout(pollNaviLive, 160);
       }
-    } finally {
-      setTimeout(pollNaviLive, 160);
-    }
+    }, byId("lt-navi-reset"));
   }
 
   async function applyNaviConfigToGame() {
@@ -1812,21 +1919,22 @@
       await resetNaviLive();
       return;
     }
-    setStatus("Applying Navi config to game...", "");
-    try {
-      const res = await apiJson("/api/lighting/live/navi/set", withPid(navi));
-      if (res && res.ok === false) setStatus("Error: " + errText(res, "navi apply failed"), "bad");
-      else setStatus("Live Navi: applied config (" + keys.length + " fields)", "ok");
-    } catch (e) {
-      if (e && e.status === 404) {
-        LT.naviLive.notSupported = true;
-        renderNaviTab();
-      } else {
-        setStatus("Error: " + (e.message || String(e)), "bad");
+    await runLiveMutation("Applying " + keys.length + " Navi fields to game…", async () => {
+      try {
+        const res = await apiJson("/api/lighting/live/navi/set", withPid(navi));
+        if (res && res.ok === false) setStatus("Error: " + errText(res, "navi apply failed"), "bad");
+        else setStatus("Live Navi: applied config (" + keys.length + " fields)", "ok");
+      } catch (e) {
+        if (e && e.status === 404) {
+          LT.naviLive.notSupported = true;
+          renderNaviTab();
+        } else {
+          setStatus("Error: " + (e.message || String(e)), "bad");
+        }
+      } finally {
+        setTimeout(pollNaviLive, 160);
       }
-    } finally {
-      setTimeout(pollNaviLive, 160);
-    }
+    }, byId("lt-navi-apply"));
   }
 
   function renderNaviTab() {
@@ -1860,6 +1968,25 @@
     const applyBtn = byId("lt-navi-apply");
     if (resetBtn) resetBtn.disabled = !LT.live.connected || nl.notSupported;
     if (applyBtn) applyBtn.disabled = !LT.live.connected || nl.notSupported;
+
+    const absCol = Array.isArray(navi.color) && navi.color.length === 3 ? navi.color.map(Number) : null;
+    let activePreset = null;
+    if (!absCol) {
+      activePreset = LT_NAVI_COLOR_PRESETS[0];
+    } else {
+      activePreset = LT_NAVI_COLOR_PRESETS.find(p =>
+        Array.isArray(p.color) && [0, 1, 2].every(i => Math.abs(p.color[i] - absCol[i]) <= 0.005)
+      ) || null;
+    }
+    for (const btn of pane.querySelectorAll("[data-lt-navi-color]")) {
+      btn.classList.toggle("on", !!(activePreset && btn.dataset.ltNaviColor === activePreset.key));
+    }
+    const colModeEl = byId("lt-navi-color-mode");
+    if (colModeEl) {
+      colModeEl.textContent = !absCol
+        ? "Dynamic (Navi)"
+        : (activePreset ? (activePreset.label + " " + fmtRgb(absCol)) : ("Custom " + fmtRgb(absCol)));
+    }
 
     const intFac = "intensity_factor" in navi ? Number(navi.intensity_factor) : 1.0;
     const radFac = "radius_factor" in navi ? Number(navi.radius_factor) : 1.0;
@@ -2004,20 +2131,103 @@
     }
   }
 
+  function renderActorNearbySelect() {
+    const sel = byId("lt-actor-nearby-select");
+    const btn = byId("lt-actor-nearby-btn");
+    const nb = LT.actorNearby;
+    if (btn) {
+      btn.disabled = !LT.live.connected || nb.loading;
+      btn.textContent = nb.loading ? "Scanning…" : "Refresh Nearby";
+    }
+    if (!sel) return;
+    sel.disabled = !LT.live.connected || nb.loading;
+    sel.replaceChildren();
+    let placeholder = "Nearby actors...";
+    if (!LT.live.connected) placeholder = "Nearby actors (offline)";
+    else if (nb.loading) placeholder = "Scanning nearby actors…";
+    else if (nb.error) placeholder = "Nearby scan failed";
+    else if (nb.loaded && !nb.actors.length) placeholder = "No nearby actors found";
+    else if (nb.loaded) placeholder = "Nearby actors (" + nb.actors.length + ")…";
+    sel.appendChild(mk("option", { value: "", text: placeholder }));
+    let matchedCur = false;
+    const curKey = LT.actorLive.key || "";
+    for (const a of nb.actors) {
+      const distPart = Number.isFinite(a.dist) ? (" (" + a.dist.toFixed(1) + "m)") : "";
+      const txt = a.label + distPart + " [" + a.key + "]";
+      sel.appendChild(mk("option", { value: a.key, text: txt }));
+      if (a.key === curKey) matchedCur = true;
+    }
+    sel.value = matchedCur ? curKey : "";
+  }
+
+  async function scanNearbyActors(silent) {
+    if (!LT.live.connected || LT.actorNearby.loading) return;
+    LT.actorNearby.loading = true;
+    LT.actorNearby.error = "";
+    renderActorNearbySelect();
+    try {
+      const res = await apiJson("/api/recolor/game", withPid({ op: "nearby" }));
+      const raw = Array.isArray(res.actors) ? res.actors : [];
+      const list = raw
+        .map(a => {
+          const key = String((a && (a.key || a.id)) || "").trim();
+          const label = String((a && (a.file || a.type || a.name)) || "Actor").trim();
+          const dist = a && a.dist !== undefined && a.dist !== null && Number.isFinite(Number(a.dist))
+            ? Number(a.dist)
+            : Infinity;
+          return { key, label, dist };
+        })
+        .filter(a => a.key)
+        .sort((a, b) => a.dist - b.dist || a.label.localeCompare(b.label));
+      LT.actorNearby.actors = list;
+      LT.actorNearby.loaded = true;
+      if (!silent) setStatus("Found " + list.length + " nearby actors", "ok");
+    } catch (e) {
+      LT.actorNearby.error = e.message || String(e);
+      if (!silent) setStatus("Error: nearby scan failed (" + LT.actorNearby.error + ")", "bad");
+    } finally {
+      LT.actorNearby.loading = false;
+      renderActorNearbySelect();
+    }
+  }
+
   function scheduleActorLiveSet(key, rig, field, patch) {
     if (!LT.live.connected || LT.actorLive.notSupported) return;
     const tKey = key + "::" + (rig || "*") + "::" + field;
     clearTimeout(LT.actorTimers[tKey]);
     LT.actorTimers[tKey] = setTimeout(async () => {
-      try {
-        const body = withPid(Object.assign({ key, rig: rig || "*" }, patch));
-        const res = await apiJson("/api/lighting/live/actor/set", body);
-        if (res && res.ok === false) {
-          setStatus("Error: " + errText(res, "actor light set failed"), "bad");
-        } else {
-          setStatus("Live Actor (" + key + "): " + field + " updated", "ok");
-          setTimeout(() => pollActorLive(key), 140);
+      await runLiveMutation("actor " + key + " " + field, async () => {
+        try {
+          const body = withPid(Object.assign({ key, rig: rig || "*" }, patch));
+          const res = await apiJson("/api/lighting/live/actor/set", body);
+          if (res && res.ok === false) {
+            setStatus("Error: " + errText(res, "actor light set failed"), "bad");
+          } else {
+            setStatus("Live Actor (" + key + "): " + field + " updated", "ok");
+            setTimeout(() => pollActorLive(key), 140);
+          }
+        } catch (e) {
+          if (e && e.status === 404) {
+            LT.actorLive.notSupported = true;
+            renderActorTab();
+          } else {
+            setStatus("Error: " + (e.message || String(e)), "bad");
+          }
         }
+      });
+    }, LT_DEBOUNCE_MS);
+  }
+
+  async function resetActorLive(key) {
+    if (!LT.live.connected || LT.actorLive.notSupported) return;
+    const targetKey = key || LT.actorLive.key || "target";
+    const opLabel = targetKey === "all" ? "resetting all actors" : ("resetting actor " + targetKey);
+    const busyBtn = targetKey === "all" ? byId("lt-actor-reset-all") : byId("lt-actor-reset");
+    await runLiveMutation(opLabel, async () => {
+      try {
+        const res = await apiJson("/api/lighting/live/actor/reset", withPid({ key: targetKey }));
+        if (res && res.ok === false) setStatus("Error: " + errText(res, "actor reset failed"), "bad");
+        else setStatus("Live Actor: reset " + targetKey, "ok");
       } catch (e) {
         if (e && e.status === 404) {
           LT.actorLive.notSupported = true;
@@ -2025,28 +2235,10 @@
         } else {
           setStatus("Error: " + (e.message || String(e)), "bad");
         }
+      } finally {
+        setTimeout(() => pollActorLive(LT.actorLive.key), 160);
       }
-    }, LT_DEBOUNCE_MS);
-  }
-
-  async function resetActorLive(key) {
-    if (!LT.live.connected || LT.actorLive.notSupported) return;
-    const targetKey = key || LT.actorLive.key || "target";
-    setStatus("Resetting actor lights (" + targetKey + ")...", "");
-    try {
-      const res = await apiJson("/api/lighting/live/actor/reset", withPid({ key: targetKey }));
-      if (res && res.ok === false) setStatus("Error: " + errText(res, "actor reset failed"), "bad");
-      else setStatus("Live Actor: reset " + targetKey, "ok");
-    } catch (e) {
-      if (e && e.status === 404) {
-        LT.actorLive.notSupported = true;
-        renderActorTab();
-      } else {
-        setStatus("Error: " + (e.message || String(e)), "bad");
-      }
-    } finally {
-      setTimeout(() => pollActorLive(LT.actorLive.key), 160);
-    }
+    }, busyBtn);
   }
 
   function renderActorTab() {
@@ -2070,6 +2262,7 @@
     if (resetBtn) resetBtn.disabled = !LT.live.connected || al.notSupported;
     if (resetAllBtn) resetAllBtn.disabled = !LT.live.connected || al.notSupported;
     if (banner404) banner404.hidden = !al.notSupported;
+    renderActorNearbySelect();
 
     if (!grid || !emptyEl) return;
     if (al.notSupported) {
@@ -2282,6 +2475,7 @@
     } else if (LT.activeTab === "actor") {
       renderActorTab();
       if (!LT.actorLive.notSupported) pollActorLive(LT.actorLive.key);
+      if (LT.live.connected) scanNearbyActors(true);
     }
   }
 
@@ -2326,7 +2520,11 @@
       renderLiveHeader();
       if (LT.draftConfig && LT.activeEdit === 0) renderAllRows();
       if (LT.activeTab === "navi" && !LT.naviLive.notSupported) pollNaviLive();
-      if (LT.activeTab === "actor" && !LT.actorLive.notSupported) pollActorLive(LT.actorLive.key);
+      if (LT.activeTab === "actor") {
+        if (!LT.actorLive.notSupported) pollActorLive(LT.actorLive.key);
+        if (LT.live.connected && !LT.actorNearby.loaded && !LT.actorNearby.loading) scanNearbyActors(true);
+        else renderActorNearbySelect();
+      }
     } catch (e) {
       LT.live.connected = false;
       LT.live.reason = e.message || String(e);
@@ -2521,6 +2719,21 @@
           mk("button", { id: "lt-navi-apply", type: "button", className: "dt-linkbtn", disabled: true, text: "Apply Config to Live" }),
           mk("button", { id: "lt-navi-reset", type: "button", disabled: true, text: "Reset Navi Live" })
         ),
+        mk("div", { className: "lt-subblock" },
+          mk("div", { className: "lt-sublabel" },
+            mk("span", { text: "Navi Light Color Override" }),
+            mk("small", { id: "lt-navi-color-mode", text: "Dynamic (Navi)" })
+          ),
+          mk("div", { id: "lt-navi-color-presets", className: "lt-seg" },
+            ...LT_NAVI_COLOR_PRESETS.map(p => mk("button", {
+              type: "button",
+              className: p.key === "dynamic" ? "on" : "",
+              dataset: { ltNaviColor: p.key },
+              title: p.color ? ("Override Navi color to " + fmtRgb(p.color)) : "Use Navi's dynamic game color (color: null)",
+              text: p.label
+            }))
+          )
+        ),
         mk("div", { id: "lt-navi-404-banner", className: "lt-callout info", hidden: true, text: "Live Navi routes require rebuilding/restarting DevTools — you can still edit & save Navi config below." })
       ),
       mk("div", { className: "lt-grid" },
@@ -2617,6 +2830,10 @@
             mk("button", { id: "lt-actor-btn-target", type: "button", className: "on", text: "Z-Target (target)" }),
             mk("button", { id: "lt-actor-btn-player", type: "button", text: "Player (player)" })
           ),
+          mk("select", { id: "lt-actor-nearby-select", className: "lt-nearby-select", disabled: true, title: "Pick any nearby actor without Z-Targeting" },
+            mk("option", { value: "", text: "Nearby actors..." })
+          ),
+          mk("button", { id: "lt-actor-nearby-btn", type: "button", disabled: true, text: "Refresh Nearby" }),
           mk("input", { id: "lt-actor-key-input", type: "text", placeholder: "Actor key (e.g. 12.3)", value: "target", style: { width: "150px" } }),
           mk("button", { id: "lt-actor-inspect", type: "button", className: "on", text: "Inspect" }),
           mk("button", { id: "lt-actor-reset", type: "button", disabled: true, text: "Reset Actor" }),
@@ -2851,6 +3068,13 @@
     byId("lt-navi-refresh").addEventListener("click", () => pollNaviLive(true));
     byId("lt-navi-apply").addEventListener("click", applyNaviConfigToGame);
     byId("lt-navi-reset").addEventListener("click", resetNaviLive);
+    for (const btn of root.querySelectorAll("[data-lt-navi-color]")) {
+      btn.addEventListener("click", () => {
+        const preset = LT_NAVI_COLOR_PRESETS.find(p => p.key === btn.dataset.ltNaviColor);
+        if (!preset) return;
+        setNaviDraftField("color", preset.color ? preset.color.slice() : null);
+      });
+    }
 
     const naviIntRng = byId("lt-navi-int-rng");
     const naviIntNum = byId("lt-navi-int-num");
@@ -2960,6 +3184,13 @@
     byId("lt-actor-btn-player").addEventListener("click", () => {
       actorKeyInp.value = "player";
       pollActorLive("player", true);
+    });
+    byId("lt-actor-nearby-btn").addEventListener("click", () => scanNearbyActors(false));
+    byId("lt-actor-nearby-select").addEventListener("change", e => {
+      const val = String(e.target.value || "").trim();
+      if (!val) return;
+      actorKeyInp.value = val;
+      pollActorLive(val, true);
     });
     byId("lt-actor-inspect").addEventListener("click", () => {
       pollActorLive(actorKeyInp.value || "target", true);
