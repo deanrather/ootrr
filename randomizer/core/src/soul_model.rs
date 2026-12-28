@@ -251,8 +251,8 @@ pub fn unroot(raw: &[u8]) -> Res<Vec<u8>> {
 
 pub fn sources() -> Vec<String> {
     let mut v: Vec<String> = vec![pose_file(COMMON_ANIM), pose_file(POSES)];
-    v.extend(crate::boss_souls::all().map(|b| dict_pack(b.dict)));
-    for b in crate::boss_souls::all() {
+    v.extend(crate::boss_souls::all().filter(|b| !b.is_bar()).map(|b| dict_pack(b.dict)));
+    for b in crate::boss_souls::all().filter(|b| !b.is_bar()) {
         let p: String = pose_file(b.poses);
         if !v.contains(&p) {
             v.push(p);

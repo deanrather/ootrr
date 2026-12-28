@@ -1,10 +1,13 @@
 use std::f32::consts::TAU;
 
-use crate::ainb::build::Spec;
+pub mod item;
+
+use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{self, actor_file, current, pack_of, read_z, Tables};
 use crate::difficulty::backup::{feed, flag, switch, MAT33, MAT34, PLACE, SPLIT, WAKE};
+use crate::difficulty::fairy::GET;
 use crate::difficulty::hook::{both, PARALLEL};
 use crate::difficulty::spawn::{LESS_S32, PICK_S32};
 use crate::error::{Error as E, Res};
@@ -16,6 +19,7 @@ use crate::pickup_pack::PACK_DICT;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
+use crate::settings::{Setting, Settings as St};
 use crate::staging::Out;
 use crate::zs;
 
@@ -57,6 +61,60 @@ const ACTOR_LINK: &str = "game::actor::ActorLinkBase";
 const OVER: &str = "bb::OverwriteParam";
 const STRIP_COMPS: [&str; 5] = ["AIInfoRef", "PhysicsRef", "SensorHitRef", "PouchContentRef", "EventMemberRef"];
 const BYML_VER: u16 = 7;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Off,
+    On,
+    Item,
+}
+
+impl Mode {
+    pub fn on(self) -> bool {
+        self != Mode::Off
+    }
+
+    pub fn shuffled(self) -> bool {
+        self == Mode::Item
+    }
+
+    pub fn gate(self) -> Option<&'static str> {
+        self.shuffled().then_some(item::FLAG)
+    }
+
+    pub fn notes(self) -> Vec<String> {
+        match self {
+            Mode::Off => Vec::new(),
+            Mode::On => vec![NOTE.to_string()],
+            Mode::Item => vec![NOTE.to_string(), item::NOTE.to_string()],
+        }
+    }
+}
+
+pub fn setting() -> Setting {
+    Setting::choice(NUM, SETTING, "world", "Enemy Health Bars", "off")
+        .tip(NOTE)
+        .opt("off", "Off", "Enemies show no health bar.")
+        .opt("on", "Always On", "Shows a ring of small hearts above the enemy you are Z-targeting from the start.")
+        .opt("item", "Shuffled Item", "Adds the Enemy Health Bar to the item pool. Until you find it, Z-targeting shows no hearts.")
+}
+
+pub fn read(s: &St, bad: &mut Vec<String>) -> Mode {
+    match s.text(SETTING) {
+        Ok("off") => Mode::Off,
+        Ok("on") => Mode::On,
+        Ok("item") => Mode::Item,
+        Ok(v) => {
+            bad.push(format!("{SETTING} is {v}, which is not a known choice"));
+            Mode::Off
+        }
+        Err(e) => {
+            bad.push(e.to_string());
+            Mode::Off
+        }
+    }
+}
 
 fn vec3_bytes(x: f32, y: f32, z: f32) -> Vec<u8> {
     [x, y, z].iter().flat_map(|v| v.to_le_bytes()).collect()
@@ -227,7 +285,36 @@ fn slot_gate(
     Ok(sel)
 }
 
-pub fn patch_navi_utility(raw: &[u8]) -> Res<Vec<u8>> {
+fn sleep_every(a: &mut Ainb, tag: &str, small_key: &[u8], tiny_key: &[u8]) -> Res<usize> {
+    let mut kids: Vec<usize> = Vec::with_capacity(2);
+    for (size, key) in [("small", small_key), ("tiny", tiny_key)] {
+        kids.push(a.add_node(
+            &Spec::node(SLEEP, &format!("{tag} {size}"))
+                .prop(1, "ExecuteEveryFrame", flag(false))
+                .prop(1, "IsForeachActor", flag(true))
+                .constant(0, "Index", s32_bytes(0))
+                .constant(3, "Key", key.to_vec()),
+        )?);
+    }
+    a.add_node(&both(tag, kids[0], kids[1]))
+}
+
+fn found_gate(a: &mut Ainb, gate_flag: &str, shown: usize, small_key: &[u8], tiny_key: &[u8]) -> Res<usize> {
+    let key: Vec<u8> = str_bytes(a, gate_flag);
+    let mut get: Spec = Spec::node(GET, "ootrr hp found")
+        .prop(1, "DispError", flag(true))
+        .prop(1, "OutputOnlyOnEnter", flag(false))
+        .constant(0, "GameDataIndex", s32_bytes(-1))
+        .constant(1, "IsDirect", flag(false))
+        .constant(3, "GameDataFullName", key)
+        .out(1, "Value");
+    get.role = QUERY;
+    let found: usize = a.add_node(&get)?;
+    let hidden: usize = sleep_every(a, "ootrr hp not found sleep", small_key, tiny_key)?;
+    a.add_node(&switch("ootrr hp found gate", found, shown, hidden))
+}
+
+pub fn patch_navi_utility(raw: &[u8], gate_flag: Option<&str>) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if a.el_name(ATTN_NODE) != "QueryGetNaviAttentionInfo" || a.el_name(LOCKON_BOOL) != "QueryGenericMultiBool" || a.el_type(UPDATE_PAR) != PARALLEL {
         return Err(E::Format("enemy health bars: Navi.utility.root.ainb layout changed"));
@@ -256,22 +343,12 @@ pub fn patch_navi_utility(raw: &[u8]) -> Res<Vec<u8>> {
         slot_nodes.push(slot_gate(&mut a, &format!("ootrr hp tiny {i}"), tiny_key.clone(), bone_key.clone(), i, TINY_SCALE, off, split, rem, 0, thresh)?);
     }
     let active: usize = par(&mut a, "ootrr hp active", &slot_nodes)?;
-    let sleep_small: usize = a.add_node(
-        &Spec::node(SLEEP, "ootrr hp sleep all small")
-            .prop(1, "ExecuteEveryFrame", flag(false))
-            .prop(1, "IsForeachActor", flag(true))
-            .constant(0, "Index", s32_bytes(0))
-            .constant(3, "Key", small_key),
-    )?;
-    let sleep_tiny: usize = a.add_node(
-        &Spec::node(SLEEP, "ootrr hp sleep all tiny")
-            .prop(1, "ExecuteEveryFrame", flag(false))
-            .prop(1, "IsForeachActor", flag(true))
-            .constant(0, "Index", s32_bytes(0))
-            .constant(3, "Key", tiny_key),
-    )?;
-    let sleep_all: usize = a.add_node(&both("ootrr hp sleep all", sleep_small, sleep_tiny))?;
-    let top: usize = a.add_node(&switch("ootrr hp lockon", LOCKON_BOOL, active, sleep_all))?;
+    let sleep_all: usize = sleep_every(&mut a, "ootrr hp sleep all", &small_key, &tiny_key)?;
+    let lockon: usize = a.add_node(&switch("ootrr hp lockon", LOCKON_BOOL, active, sleep_all))?;
+    let top: usize = match gate_flag {
+        Some(f) => found_gate(&mut a, f, lockon, &small_key, &tiny_key)?,
+        None => lockon,
+    };
     let empty: u32 = a.pool.add("");
     let pos: usize = a.params[UPDATE_PAR].pl[2][0] as usize;
     a.params[UPDATE_PAR].add_plug(2, pos, Plug { a: top as u32, b: empty, extra: Vec::new() })?;
@@ -287,7 +364,7 @@ pub fn patch_navi_utility(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn patch_navi_pack(raw: &[u8]) -> Res<(Vec<u8>, usize, usize)> {
+pub fn patch_navi_pack(raw: &[u8], gate_flag: Option<&str>) -> Res<(Vec<u8>, usize, usize)> {
     let mut es: Vec<Entry> = sarc::parse(raw)?;
     let holder_bytes: Vec<u8> = holder_param_bytes()?;
     let holder_len: usize = holder_bytes.len();
@@ -298,7 +375,7 @@ pub fn patch_navi_pack(raw: &[u8]) -> Res<(Vec<u8>, usize, usize)> {
     ay.root.get_mut("Components").ok_or(E::Format("enemy health bars: Npc_Navi has no Components"))?.set("ActorHolderRef", Node::Str(format!("?{NAVI_HOLDER}")));
     sarc::set(&mut es, &actor_path, ay.write()?);
     let util_raw: Vec<u8> = sarc::get(&es, NAVI_UTILITY).ok_or(E::Format("enemy health bars: Npc_Navi pack has no Navi.utility.root.ainb"))?.data.clone();
-    let util_out: Vec<u8> = patch_navi_utility(&util_raw)?;
+    let util_out: Vec<u8> = patch_navi_utility(&util_raw, gate_flag)?;
     let util_len: usize = util_out.len();
     sarc::set(&mut es, NAVI_UTILITY, util_out);
     Ok((sarc::write(&es)?, holder_len, util_len))
@@ -317,7 +394,7 @@ fn grow_navi_heap(info: &mut Byml) -> Res<()> {
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<pack::Made> {
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, mode: Mode) -> Res<pack::Made> {
     let mut m: pack::Made = pack::Made::default();
     let mut t: Tables = Tables::load(rf, have)?;
     let heart_bz: Vec<u8> = read_z(rf, have, &pack_of(HEART_BASE))?;
@@ -336,7 +413,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
 
     let (navi_raw, navi_pid): (Vec<u8>, u32) = current(rf, have, NAVI_PACK)?;
     let navi_base: Vec<Entry> = sarc::parse(&navi_raw)?;
-    let (navi_new, holder_len, _util_len): (Vec<u8>, usize, usize) = patch_navi_pack(&navi_raw)?;
+    let (navi_new, holder_len, _util_len): (Vec<u8>, usize, usize) = patch_navi_pack(&navi_raw, mode.gate())?;
     let navi_es: Vec<Entry> = sarc::parse(&navi_new)?;
     pack::grown(&mut m, rst, &navi_es, &[&navi_base]);
     m.sizes.push((NAVI_HOLDER.to_string(), pack_size(holder_len)?));
@@ -346,13 +423,16 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
-    pack::write_staged(rf, pk, rst, "enemy health bars: missing ResourceSizeTable", stage)
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, mode: Mode) -> Res<usize> {
+    pack::write_staged(rf, pk, rst, "enemy health bars: missing ResourceSizeTable", |rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, t: &Rst| stage(rf, have, t, mode))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::{Schema, Value, Vals};
+
+    const ALWAYS_ON_GRAPH: (usize, u32) = (60757, 0x1642_bb4e);
 
     fn dump() -> Option<std::path::PathBuf> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
@@ -387,11 +467,13 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&dir).unwrap();
         let navi_raw: Vec<u8> = rf.read_zs(NAVI_PACK).unwrap();
-        let (patched, holder_len, util_len): (Vec<u8>, usize, usize) = patch_navi_pack(&navi_raw).unwrap();
+        let (patched, holder_len, util_len): (Vec<u8>, usize, usize) = patch_navi_pack(&navi_raw, None).unwrap();
         assert!(holder_len > 0 && util_len > 0);
         let es: Vec<Entry> = sarc::parse(&patched).unwrap();
         let util: Ainb = Ainb::parse(&sarc::get(&es, NAVI_UTILITY).unwrap().data).unwrap();
         assert!(audit(&util).is_empty());
+        assert_eq!((util_len, crate::murmur::murmur3_32(&sarc::get(&es, NAVI_UTILITY).unwrap().data, 0)), ALWAYS_ON_GRAPH);
+        assert!(util.find_els(GET).into_iter().all(|i| util.in_str(i, "GameDataFullName") != Some(item::FLAG)));
         assert_eq!(util.find_els(LIFE_BY_ACTOR).len(), 1);
         assert_eq!(util.find_els(WAKE).len(), (SMALL_SLOTS + TINY_SLOTS) as usize);
         assert_eq!(util.find_els(BIND_HOLDER).len(), (SMALL_SLOTS + TINY_SLOTS) as usize);
@@ -400,5 +482,78 @@ mod tests {
         assert!(ah.root.get("ActorHoldSettings").and_then(|m| m.get(SMALL_KEY)).is_some());
         assert!(ah.root.get("ActorHoldSettings").and_then(|m| m.get(TINY_KEY)).is_some());
         assert!(RING_Y <= 0.30 && SMALL_RADIUS <= 0.40 && TINY_RADIUS <= 0.25);
+    }
+
+    #[test]
+    fn feat_the_item_mode_graph_asks_for_the_flag_before_the_lock_on_selector() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let base: Vec<Entry> = sarc::parse(&rf.read_zs(NAVI_PACK).unwrap()).unwrap();
+        let raw: &[u8] = &sarc::get(&base, NAVI_UTILITY).unwrap().data;
+        let out: Vec<u8> = patch_navi_utility(raw, Some(item::FLAG)).unwrap();
+        let a: Ainb = Ainb::parse(&out).unwrap();
+        assert_eq!(audit(&a), Vec::<String>::new());
+        assert_eq!(a.write().unwrap(), out);
+        let on: Ainb = Ainb::parse(&patch_navi_utility(raw, None).unwrap()).unwrap();
+        let asks: Vec<usize> = a.find_els(GET).into_iter().filter(|i| a.in_str(*i, "GameDataFullName") == Some(item::FLAG)).collect();
+        assert_eq!(asks.len(), 1);
+        assert_eq!(a.els.len(), on.els.len() + 5);
+        assert_eq!(a.find_els(SLEEP).len(), on.find_els(SLEEP).len() + 2);
+        let kids = |g: &Ainb, i: usize| -> Vec<usize> { g.params[i].group(2).iter().map(|p| p.a as usize).collect() };
+        let gate: usize = *kids(&a, UPDATE_PAR).last().unwrap();
+        let lockon: usize = *kids(&on, UPDATE_PAR).last().unwrap();
+        assert_eq!(a.el_type(gate), on.el_type(lockon));
+        let (branches, was): (Vec<usize>, Vec<usize>) = (kids(&a, gate), kids(&on, lockon));
+        assert_eq!(branches.len(), 2);
+        assert_eq!(branches[0], lockon, "found: the lock-on selector");
+        assert_eq!(kids(&a, lockon), was, "the lock-on selector is the always-on one");
+        assert!(!was.contains(&branches[1]), "not found: its own sleep node");
+        assert_eq!(kids(&a, branches[1]).iter().filter(|i| a.el_name(**i) == SLEEP).count(), 2);
+    }
+
+    fn with(mode: &str) -> St {
+        let mut s: St = St::default();
+        s.set(SETTING, Value::s(mode)).unwrap();
+        s
+    }
+
+    #[test]
+    fn feat_the_default_string_is_unchanged_and_every_mode_round_trips() {
+        assert_eq!(St::default().encode().unwrap(), "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B");
+        assert_eq!(with("off").encode().unwrap(), St::default().encode().unwrap());
+        for (id, mode) in [("off", Mode::Off), ("on", Mode::On), ("item", Mode::Item)] {
+            let back: St = St::decode(&with(id).encode().unwrap()).unwrap().settings;
+            assert_eq!(back.text(SETTING).unwrap(), id);
+            let mut bad: Vec<String> = Vec::new();
+            assert_eq!(read(&back, &mut bad), mode);
+            assert!(bad.is_empty());
+            assert_eq!(crate::slice::support::plan(&back).unwrap().qol.enemy_health_bars, mode);
+        }
+    }
+
+    #[test]
+    fn feat_always_on_reads_a_string_written_by_the_old_toggle() {
+        let new: &Schema = crate::settings::schema();
+        let mut old: Schema = new.clone();
+        let at: usize = old.settings.iter().position(|s| s.id == SETTING).unwrap();
+        old.settings[at] = Setting::toggle(NUM, SETTING, "world", "Enemy Health Bars", false).tip(NOTE);
+        let mut v: Vals = old.defaults();
+        v.insert(SETTING.to_string(), Value::Bool(true));
+        let t: String = old.encode(&v).unwrap();
+        assert_eq!(t, with("on").encode().unwrap());
+        assert_eq!(St::decode(&t).unwrap().settings.text(SETTING).unwrap(), "on");
+    }
+
+    #[test]
+    fn feat_the_number_is_unique_and_the_setting_stays_with_link_and_navi() {
+        let schema: &Schema = crate::settings::schema();
+        assert_eq!(NUM, 772);
+        assert_eq!(schema.get(SETTING).unwrap().num, NUM);
+        assert_eq!(schema.settings.iter().filter(|s| s.num == NUM).count(), 1);
+        assert!(crate::settings::list::retired_num(NUM).is_none() && !crate::settings::list::retired_id(SETTING));
+        assert_eq!(crate::settings::menu::control(SETTING).map(|c| c.page.id), Some("tweaks"));
     }
 }

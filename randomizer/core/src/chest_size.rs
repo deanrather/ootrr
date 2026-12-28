@@ -63,7 +63,7 @@ pub struct Ctx {
 
 pub fn major(i: &Item, at: &str, ctx: &Ctx) -> bool {
     match i.kind.as_str() {
-        "BossKey" | "GanonBossKey" | "Song" | "DungeonReward" | "BossSoul" | "EnemySoul" => true,
+        "BossKey" | "GanonBossKey" | "Song" | "DungeonReward" | "BossSoul" | "EnemySoul" | crate::enemy_health_bars::item::KIND => true,
         k if KEYS.contains(&k) => !home(&i.name, at),
         "Item" if GEAR.contains(&i.name.as_str()) => !ctx.owned.contains(&i.name.as_str()),
         "Item" => i.adv && i.name != "Heart Container" && !i.name.starts_with("Piece of Heart") && (ctx.chus || !i.name.starts_with("Bombchus")),

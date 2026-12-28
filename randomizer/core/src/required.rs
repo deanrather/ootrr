@@ -64,6 +64,8 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::enhanced_camera::PACK.to_string());
     out.insert(crate::enhanced_camera::EAR_PACK.to_string());
     out.insert(crate::enhanced_camera::ACTOR_INFO.to_string());
+    out.insert(crate::enemy_health_bars::NAVI_PACK.to_string());
+    out.insert(crate::pickup_pack::pack_of(crate::enemy_health_bars::HEART_BASE));
     out.extend(crate::enhanced_camera::FADES.iter().map(|f| f.pack.to_string()));
     out.extend(crate::enemy_insanity::give::sources());
     out.insert(crate::child_wallet::pot::PACK.to_string());

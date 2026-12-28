@@ -78,6 +78,9 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     let soul_mode: crate::enemy_souls::Mode = crate::enemy_souls::mode_of(over);
     let souls: bool = soul_mode == crate::enemy_souls::Mode::Enemies;
     for it in &d.items {
+        if it.name == crate::enemy_health_bars::item::ITEM && !crate::enemy_health_bars::item::wanted(over) {
+            continue;
+        }
         if crate::enemy_souls::is_item(&it.name) {
             let keep: bool = if crate::enemy_souls::souls::is_gold(&it.name) {
                 crate::gold_souls::wanted(over)
