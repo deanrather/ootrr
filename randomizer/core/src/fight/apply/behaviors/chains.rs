@@ -156,7 +156,6 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
 };
 
 const RETREAT_HEAP: i32 = 0x8000;
-const PLAY_ALL: i32 = 1;
 const ORBIT_HEAP: i32 = 0x10000;
 const BACK_HOP_HEAP: i32 = 0x8000;
 const HOP_DISTANCE: &str = "MoveDistance";
