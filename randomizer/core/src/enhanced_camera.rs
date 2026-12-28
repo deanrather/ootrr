@@ -1,11 +1,11 @@
 pub mod sets;
 
-use crate::ainb::build::{NIn, Spec, Src, CONST, IDLE as IDLE_IN, PTR};
+use crate::ainb::build::{Spec, CONST, IDLE as IDLE_IN};
 use crate::ainb::{audit, graft, root, Ainb, Attachment as Att, Plug};
 use crate::byml::{Byml, Node};
-use crate::difficulty::backup::{GETB, IDLE, SETB};
+use crate::difficulty::backup::IDLE;
 use crate::difficulty::hook::{both, flag, switch};
-use crate::difficulty::spawn::{BB_BOOL, BB_HEAD, BB_PLAIN, BB_S32, BB_SIZES, BB_TYPES, CHECK, CONJUNCTION, GET_S32, LOCAL, MASK, PARALLEL, SET_S32, U32};
+use crate::difficulty::spawn::{BB_HEAD, BB_PLAIN, BB_S32, BB_SIZES, BB_TYPES, CONJUNCTION, GET_S32, LOCAL, PARALLEL, SET_S32};
 use crate::enhanced_camera::sets::{self as camera_sets, Set, V};
 use crate::error::{Error, Res};
 use crate::pickup_pack::rows;
@@ -24,7 +24,6 @@ pub const ACTOR: &str = "PlayerCamera";
 pub const ACTOR_INFO: &str = rows::ACTOR_INFO;
 pub const MODE_KEY: &str = "OotrrCameraMode";
 pub const READY_KEY: &str = "OotrrCameraReady";
-pub const HELD_KEY: &str = "OotrrCameraStickHeld";
 pub const SWITCHER: &str = "ExecutePlayerCameraSwitcher";
 pub const CHASE: &str = "ExecutePlayerCameraChase";
 pub const LOCK_ON: &str = "ExecutePlayerCameraLockOn";
@@ -39,11 +38,6 @@ pub const ROOT_KIDS: usize = 4;
 pub const HEAP_EXTRA: i32 = 0x20000;
 pub const SIZE_MARGIN: u64 = 0x4000;
 
-pub const TRIGS: [&str; 16] = ["TrigA", "TrigB", "TrigDown", "TrigL", "TrigLeft", "TrigLSPush", "TrigMinus", "TrigPlus", "TrigR", "TrigRight", "TrigRSPush", "TrigUp", "TrigX", "TrigY", "TrigZL", "TrigZR"];
-pub const LS: usize = 5;
-pub const RS: usize = 10;
-pub const HOLD_MASK: &str = "ControllerHoldMask";
-pub const TRIG_MASK: &str = "ControllerTrigMask";
 pub const STR: usize = 3;
 pub const STR_IN: usize = 16;
 pub const FLAGS_AT: usize = 8;
@@ -267,8 +261,8 @@ pub const FIRST: Mode = Mode { sets: [FIRST_NAME, FIRST_CHILD, "", ""], lock: No
 pub const FOLLOW: Mode = Mode { sets: [FOLLOW_NAME, FOLLOW_CHILD, "", ""], lock: Some([LOCK_NAME, LOCK_CHILD, "", ""]), aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], at: OVER_AT, high: true };
 pub const MODES: [Mode; 2] = [FIRST, FOLLOW];
 
-pub const TIP: &str = "Tilt the right stick past looking up for first-person, or high above Link for an overhead view. Experimental.";
-pub const NOTE: &str = "Enhanced Camera: tilt the right stick past looking up for first-person, or high above Link for an overhead view. Tilt back to return to the usual view, or click the right stick to recenter and leave first-person. Z-targeting keeps the view you chose, and aiming stays first-person in First-person and pulls back behind Link in Overhead. Climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
+pub const TIP: &str = "Tilt the right stick past looking up for first-person, or high above Link for an overhead view. Right-stick click stays vanilla. Experimental.";
+pub const NOTE: &str = "Enhanced Camera: tilt the right stick past looking up for first-person, or high above Link for an overhead view, and tilt back to return to the usual view. Right-stick click keeps its usual recenter behavior in every view. Z-targeting keeps the view you chose, and aiming stays first-person in First-person and pulls back behind Link in Overhead. Climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
 
 fn sine(degrees: f32) -> f32 {
     degrees.to_radians().sin()
@@ -292,15 +286,6 @@ fn route(a: &mut Ainb, from: usize, to: usize, out: &str, input: &str) -> Res<()
     a.params[to].remove_plug(0, at)?;
     let n: usize = a.params.get(from).ok_or(Error::Format("camera views: no such source"))?.pl[0][0] as usize;
     a.params[from].add_plug(0, n, Plug { a: to as u32, b: label, extra: Vec::new() })
-}
-
-fn checker<'a>(seed: &'a str, mask: usize, at: i16, read: &[usize]) -> Spec<'a> {
-    let mut s: Spec = Spec::query(CHECK, seed);
-    s.ins.push(NIn { k: PTR, name: TRIG_MASK, class: U32, src: Src::Link(mask, at) });
-    for (i, n) in TRIGS.iter().enumerate() {
-        s = if read.contains(&i) { s.out(1, n) } else { s.spare(1, n) };
-    }
-    s
 }
 
 struct Keys {
@@ -439,43 +424,8 @@ fn forward(a: &mut Ainb) -> Res<usize> {
     height(a, "forward height", look, "CameraForwardDirection")
 }
 
-fn remember(a: &mut Ainb, seed: &str, v: bool) -> Res<usize> {
-    let k: Vec<u8> = a.pool.add(HELD_KEY).to_le_bytes().to_vec();
-    a.add_node(&Spec::node(SETB, seed).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(1, "ExecuteOnce", flag(false)).prop(1, "IsIgnoreNotExistsError", flag(false)).prop(3, "BlackboardKey", k).constant(1, "Bool", flag(v)))
-}
-
-fn click_out(a: &mut Ainb, first: usize, rest: usize) -> Res<usize> {
-    let user: u32 = a.pool.add("");
-    let mask_seed: String = seed_name("mask");
-    let spec: Spec = Spec::query(MASK, &mask_seed)
-        .constant(0, "ControllerIndex", vec![0; 4])
-        .idle(3, "ControllerUserName", user.to_le_bytes().to_vec())
-        .out_ptr(HOLD_MASK, U32)
-        .spare_ptr("ControllerReleaseMask", U32)
-        .spare_ptr("ControllerRepeatMask", U32)
-        .spare_ptr(TRIG_MASK, U32)
-        .spare_ptr("ControllerTrigWithRepeatMask", U32);
-    let mask: usize = a.add_node(&spec)?;
-    let held: usize = a.add_node(&checker(&seed_name("hold check"), mask, 0, &[LS, RS]))?;
-    route(a, mask, held, HOLD_MASK, TRIG_MASK)?;
-    let k: Vec<u8> = a.pool.add(HELD_KEY).to_le_bytes().to_vec();
-    let was: usize = a.add_node(&Spec::query(GETB, &seed_name("was held")).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(3, "BlackboardKey", k).out(1, "Bool"))?;
-    let fresh: usize = not(a, "fresh", was, 0)?;
-    let down: usize = a.add_node(&Spec::query(CONJUNCTION, &seed_name("down")).linked(1, "ValueA", held, RS as i16).linked(1, "ValueB", fresh, 0).out(1, "Result"))?;
-    let free: usize = not(a, "left stick free", held, LS)?;
-    let up: usize = not(a, "right stick up", held, RS)?;
-    let out: usize = all(a, "click out of first", &[first, down, free])?;
-    let leave: usize = put_s32(a, "click out of first set", MODE_KEY, USUAL_AT, false)?;
-    let mark: usize = remember(a, &seed_name("held on after click"), true)?;
-    let left: usize = a.add_node(&both(&seed_name("click out"), leave, mark))?;
-    let off: usize = remember(a, &seed_name("held off"), false)?;
-    let on: usize = remember(a, &seed_name("held on"), true)?;
-    let track: usize = a.add_node(&switch(&seed_name("held gate"), up, off, on))?;
-    let stay: usize = a.add_node(&both(&seed_name("no click"), track, rest))?;
-    a.add_node(&switch(&seed_name("click out of first gate"), out, left, stay))
-}
-
-fn tilt_rules(a: &mut Ainb, now: usize, first: usize) -> Res<usize> {
+fn tilt_rules(a: &mut Ainb, now: usize) -> Res<usize> {
+    let first: usize = is_s32(a, &seed_name("first"), now, FIRST_AT)?;
     let ready: usize = get_s32(a, &seed_name("ready"), READY_KEY)?;
     let y: usize = pitch(a)?;
     let fy: usize = forward(a)?;
@@ -519,9 +469,7 @@ fn tilt_rules(a: &mut Ainb, now: usize, first: usize) -> Res<usize> {
 }
 
 fn walking(a: &mut Ainb, now: usize, chain: usize) -> Res<usize> {
-    let first: usize = is_s32(a, &seed_name("first"), now, FIRST_AT)?;
-    let rules: usize = tilt_rules(a, now, first)?;
-    let gate: usize = click_out(a, first, rules)?;
+    let gate: usize = tilt_rules(a, now)?;
     let shown: usize = a.add_node(&both(&seed_name("shown"), chain, gate))?;
     let start: usize = put_s32(a, "start", READY_KEY, UNREADY, true)?;
     a.add_node(&both(&seed_name("walking"), start, shown))
@@ -617,7 +565,7 @@ fn finish(a: &Ainb) -> Res<Vec<u8>> {
 pub fn patch_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let src: Ainb = Ainb::parse(raw)?;
     let mut a: Ainb = src.clone();
-    if !a.find_els(MASK).is_empty() || !a.find_els(EQUAL_S32).is_empty() {
+    if !a.find_els(EQUAL_S32).is_empty() {
         return Err(Error::Format("camera views: the camera graph is already patched"));
     }
     let top: usize = root(&a).ok_or(Error::Format("camera views: the camera graph has no root"))?;
@@ -631,7 +579,7 @@ pub fn patch_graph(raw: &[u8]) -> Res<Vec<u8>> {
     }
     let template: usize = node_named(&src, CHASE, TEMPLATE)?;
     let lock_tpl: usize = lock_template(&src)?;
-    add_keys(&mut a, &[(BB_S32, MODE_KEY), (BB_S32, READY_KEY), (BB_BOOL, HELD_KEY)])?;
+    add_keys(&mut a, &[(BB_S32, MODE_KEY), (BB_S32, READY_KEY)])?;
     let now: usize = get_s32(&mut a, &seed_name("mode"), MODE_KEY)?;
     let mut below: usize = normal;
     for (i, m) in MODES.iter().enumerate().rev() {
@@ -890,7 +838,9 @@ mod tests {
     use super::*;
     use crate::ainb::build::LINKED;
     use crate::ainb::Input;
+    use crate::difficulty::backup::{GETB, SETB};
     use crate::difficulty::hook::SWITCH;
+    use crate::difficulty::spawn::{CHECK, MASK};
 
     fn game() -> Option<Rf> {
         let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
@@ -912,16 +862,13 @@ mod tests {
     struct World {
         mode: i32,
         ready: i32,
-        was: bool,
         pitch: f32,
         seen: f32,
-        right: bool,
-        left: bool,
         event: bool,
     }
 
     fn at(mode: i32, pitch: f32) -> World {
-        World { mode, ready: mode, was: false, pitch, seen: pitch, right: false, left: false, event: false }
+        World { mode, ready: mode, pitch, seen: pitch, event: false }
     }
 
     fn kids(a: &Ainb, i: usize) -> Vec<usize> {
@@ -966,16 +913,8 @@ mod tests {
     fn truth(g: &Ainb, i: usize, w: &World) -> bool {
         let via = |n: &str| -> bool {
             let x: Input = input(g, i, 1, n);
-            let from: usize = x.src as usize;
-            if g.el_name(from) == CHECK {
-                return match x.plug as usize {
-                    LS => w.left,
-                    RS => w.right,
-                    p => panic!("button {p}"),
-                };
-            }
             assert_eq!(x.plug, 0);
-            truth(g, from, w)
+            truth(g, x.src as usize, w)
         };
         let base = || -> f32 { f32::from_le_bytes(input(g, i, F32, "F32Base").val[..4].try_into().unwrap()) };
         let linked = || -> f32 {
@@ -985,10 +924,6 @@ mod tests {
         };
         match g.el_name(i) {
             EVENT => w.event,
-            GETB => {
-                assert_eq!(g.prop_str(i, "BlackboardKey"), Some(HELD_KEY));
-                w.was
-            }
             INVERT => !via("Bool"),
             CONJUNCTION => via("ValueA") && via("ValueB"),
             LESS => linked() < base(),
@@ -1018,7 +953,6 @@ mod tests {
         match (g.el_name(i), g.prop_str(i, "BlackboardKey")) {
             (SET_S32, Some(MODE_KEY)) => w.mode = g.in_s32(i, "S32").unwrap(),
             (SET_S32, Some(READY_KEY)) => w.ready = g.in_s32(i, "S32").unwrap(),
-            (SETB, Some(HELD_KEY)) => w.was = input(g, i, 1, "Bool").val[0] != 0,
             (IDLE, _) => {}
             x => panic!("{x:?}"),
         }
@@ -1092,7 +1026,7 @@ mod tests {
         let (start, _, _): (usize, usize, usize) = walk_parts(&new);
         assert_eq!((new.prop_str(start, "BlackboardKey"), new.in_s32(start, "S32")), (Some(READY_KEY), Some(UNREADY)));
         let sets: Vec<usize> = new.find_els(SET_S32).into_iter().filter(|i| *i >= old.els.len()).collect();
-        assert_eq!(sets.len(), 10, "seven rules, the click, the entry and the lead-in");
+        assert_eq!(sets.len(), 9, "seven rules, the entry and the lead-in");
         for s in sets {
             assert_eq!(new.prop_bool(s, "ExecuteOnce"), Some(s == start), "only the entry write is made once");
         }
@@ -1172,24 +1106,24 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_right_stick_click_only_leaves_first_person() {
+    fn feat_right_stick_click_is_untouched_vanilla() {
         let Some(mut rf) = game() else {
             return;
         };
-        let g: Ainb = graphs(&mut rf).1;
-        for ready in [UNREADY, USUAL_AT, FIRST_AT] {
-            for event in [false, true] {
-                let w: World = World { ready, event, right: true, ..at(FIRST_AT, 0.0) };
-                let out: World = step(&g, &w);
-                assert_eq!((out.mode, out.was), (USUAL_AT, true), "{w:?}");
-                assert_eq!(step(&g, &World { was: true, ..w }).mode, FIRST_AT, "a stick still held in is no new click");
-                assert_eq!(step(&g, &World { left: true, ..w }).mode, FIRST_AT, "both sticks clicked is the spawn combo");
-                assert!(!step(&g, &World { was: true, right: false, ..w }).was, "letting go arms the next click");
-            }
+        let (old, new): (Ainb, Ainb) = graphs(&mut rf);
+        for n in [MASK, CHECK, GETB, SETB] {
+            assert_eq!(new.find_els(n).len(), old.find_els(n).len(), "no {n} node is added");
         }
-        for (m, p) in [(USUAL_AT, 10.0), (OVER_AT, 55.0)] {
-            let w: World = World { right: true, ..at(m, p) };
-            assert_eq!(step(&g, &w), World { was: true, ..w }, "the game's own recenter is left alone in view {m}");
+        let buttons = |g: &Ainb| -> usize { (0..g.els.len()).filter(|i| g.el_name(*i).starts_with("QueryController")).count() };
+        assert_eq!(buttons(&new), buttons(&old), "no controller node of any kind is added");
+        let keys = |g: &Ainb| -> Vec<String> { read_keys(&g.bb).unwrap().rows.iter().flatten().map(|r| g.s(u32::from_le_bytes([r[0], r[1], r[2], r[3]]) & 0x3f_ffff).to_string()).collect() };
+        let was: Vec<String> = keys(&old);
+        let mut added: Vec<String> = keys(&new);
+        added.retain(|k| !was.contains(k));
+        assert_eq!(added, [MODE_KEY, READY_KEY]);
+        assert!(!added.iter().any(|k| k == "OotrrCameraStickHeld"));
+        for text in [TIP, NOTE] {
+            assert!(text.contains("Right-stick click"), "{text}");
         }
     }
 
@@ -1230,24 +1164,6 @@ mod tests {
         for s in SETS {
             assert!(names.iter().any(|n| n == s.name), "missing set {}", s.name);
         }
-    }
-
-    #[test]
-    fn the_click_reads_the_right_stick_from_the_held_buttons_like_the_spawn_combo() {
-        let Some(mut rf) = game() else {
-            return;
-        };
-        let vanilla: Vec<E> = sarc::parse(&rf.read_zs(PACK).unwrap()).unwrap();
-        let v: Ainb = Ainb::parse(&sarc::get(&vanilla, GRAPH).unwrap().data).unwrap();
-        let es: Vec<E> = patched(&mut rf);
-        let g: Ainb = Ainb::parse(&sarc::get(&es, GRAPH).unwrap().data).unwrap();
-        let masks: Vec<usize> = g.find_els(MASK);
-        let [m] = masks.as_slice() else { panic!("expected one mask node, found {}", masks.len()) };
-        let sent: Vec<&str> = g.params[*m].group(0).iter().map(|p| g.s(p.b)).collect();
-        assert_eq!(sent, vec![HOLD_MASK], "only the held buttons are read");
-        assert_eq!(g.find_els(CHECK).len(), v.find_els(CHECK).len() + 1);
-        assert_eq!(g.find_els(GETB).len(), v.find_els(GETB).len() + 1, "one read of the held flag");
-        assert_eq!(g.find_els(SETB).len(), v.find_els(SETB).len() + 3, "the held flag is set after a click, while held, and cleared on release");
     }
 
     fn has(keys: &[(&str, V)], k: &str, v: V) -> bool {
