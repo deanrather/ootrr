@@ -69,12 +69,20 @@ fn paths(s: &[Step], at: usize, seen: &mut Vec<(usize, bool)>, out: &mut Vec<(us
     Ok(())
 }
 
+fn got_flag(x: &str) -> String {
+    if x == crate::agony_stone::SECOND {
+        crate::agony_stone::FLAG.to_string()
+    } else {
+        format!("IsGet.{x}")
+    }
+}
+
 pub fn tier_terms(family: &str, t: usize) -> Res<Vec<Node>> {
     let o: &[&str] = owners(family)?;
     if t >= o.len() {
         return Err(E::Msg(format!("shelf tiers: {family} has no tier {t}")));
     }
-    let got = |i: usize| tok(OP_BOOL, Some(u64::from(hash_name(&format!("IsGet.{}", o[i])))));
+    let got = |i: usize| tok(OP_BOOL, Some(u64::from(hash_name(&got_flag(o[i])))));
     let s: Vec<Step> = crate::tier_chain::of(family, o.len());
     let mut all: Vec<(usize, Vec<(usize, bool)>)> = Vec::new();
     paths(&s, s.len().checked_sub(1).ok_or(E::Format("shelf tiers: an empty tier chain"))?, &mut Vec::new(), &mut all)?;
@@ -119,8 +127,9 @@ pub fn formulas(y: &mut Byml, gates: &[(Gate, &'static str)]) -> Res<usize> {
     let bools: &[Node] = table_of(y, "Bool")?;
     for (_, f) in gates {
         for x in owners(f)? {
-            if !has(bools, &format!("IsGet.{x}")) {
-                return Err(E::Msg(format!("shelf tiers: the game has no flag IsGet.{x}")));
+            let g: String = got_flag(x);
+            if !has(bools, &g) {
+                return Err(E::Msg(format!("shelf tiers: the game has no flag {g}")));
             }
         }
     }

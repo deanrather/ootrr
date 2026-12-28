@@ -54,7 +54,7 @@ fn ask(key: &str, name: &str) -> Cont {
     Cont { items: vec![("GameDataName".to_string(), Val::Str(key.to_string())), ("Index".to_string(), Val::Int(-1)), ("Value".to_string(), Val::Str(name.to_string()))] }
 }
 
-fn chain(f: &mut Flow, sites: &[usize], key: &str, names: &[String]) -> Res<()> {
+fn chain(f: &mut Flow, sites: &[usize], key: &str, names: &[String], flag: &str) -> Res<()> {
     let (qa, qt): (u16, u16) = crate::start_state::query_slot(f, HOLDER, ASK)?;
     let (sa, ss): (u16, u16) = action_slot(f, HOLDER, SET)?;
     for at in sites {
@@ -62,7 +62,7 @@ fn chain(f: &mut Flow, sites: &[usize], key: &str, names: &[String]) -> Res<()> 
             Kind::Action { next, .. } => *next,
             _ => continue,
         };
-        let mark: u16 = push(f, Kind::Action { next: then, actor: sa, act: ss, params: Some(set_bool(FLAG.to_string())) })?;
+        let mark: u16 = push(f, Kind::Action { next: then, actor: sa, act: ss, params: Some(set_bool(flag.to_string())) })?;
         let mut next: u16 = then;
         for n in names.iter().rev() {
             next = push(f, Kind::Switch { actor: qa, query: qt, cases: vec![Case { val: 0, ev: mark }, Case { val: 1, ev: next }], params: Some(ask(key, n)) })?;
@@ -124,20 +124,20 @@ fn sites_of(f: &Flow, action: &str, named: bool) -> Vec<usize> {
         .collect()
 }
 
-pub fn hook_get(b: &mut Bf, names: &[String]) -> Res<usize> {
+pub fn hook_get(b: &mut Bf, names: &[String], flag: &str) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == GET_FLOW).ok_or(E::Format("the get flow has no flow of its name"))?;
     let sites: Vec<usize> = sites_of(f, ADD, true);
     if sites.is_empty() {
         return Err(E::Format("the get flow has no pouch add that names its actor"));
     }
-    chain(f, &sites, TARGET, names)?;
+    chain(f, &sites, TARGET, names, flag)?;
     Ok(sites.len())
 }
 
-pub fn hook_give(b: &mut Bf, names: &[String]) -> Res<usize> {
+pub fn hook_give(b: &mut Bf, names: &[String], flag: &str) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == GIVE_FLOW).ok_or(E::Format("the scene get flow has no flow of its name"))?;
     let sites: Vec<usize> = sites_of(f, ADD, true);
-    chain(f, &sites, TARGET, names)?;
+    chain(f, &sites, TARGET, names, flag)?;
     Ok(sites.len())
 }
 
@@ -186,12 +186,12 @@ pub fn asks_wait(f: &Flow) -> bool {
     })
 }
 
-pub fn hook_pickup(b: &mut Bf, flow: &str, names: &[String]) -> Res<usize> {
+pub fn hook_pickup(b: &mut Bf, flow: &str, names: &[String], flag: &str) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == flow).ok_or_else(|| E::Msg(format!("{flow} has no flow of its name")))?;
-    hook_named(f, names)
+    hook_named(f, names, flag)
 }
 
-pub fn hook_named(f: &mut Flow, names: &[String]) -> Res<usize> {
+pub fn hook_named(f: &mut Flow, names: &[String], flag: &str) -> Res<usize> {
     // crate::pickup_tiers names the pickup a second time on its way to the window; by then the
     // first naming has been asked about, so only the game's own naming events are hooked.
     let named: Vec<usize> = sites_of(f, SET_NAME, false).into_iter().filter(|i| !f.events[*i].name.starts_with(crate::pickup_tiers::PREFIX)).collect();
@@ -202,11 +202,11 @@ pub fn hook_named(f: &mut Flow, names: &[String]) -> Res<usize> {
     for at in &named {
         sites.push(settled(f, *at)?);
     }
-    chain(f, &sites, TARGET, names)?;
+    chain(f, &sites, TARGET, names, flag)?;
     Ok(sites.len())
 }
 
-pub fn hook_shop(b: &mut Bf, names: &[String]) -> Res<usize> {
+pub fn hook_shop(b: &mut Bf, names: &[String], flag: &str) -> Res<usize> {
     let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("the shop flow file holds no flow"))?;
     let sites: Vec<usize> = f
         .events
@@ -221,7 +221,7 @@ pub fn hook_shop(b: &mut Bf, names: &[String]) -> Res<usize> {
     if sites.is_empty() {
         return Err(E::Format("the shop flow has no purchase grant"));
     }
-    chain(f, &sites, ON_SALE, names)?;
+    chain(f, &sites, ON_SALE, names, flag)?;
     Ok(sites.len())
 }
 
@@ -424,7 +424,7 @@ mod tests {
     #[test]
     fn a_pickup_is_asked_for_its_name_only_after_a_wait() {
         let mut f: Flow = pickup();
-        assert_eq!(hook_named(&mut f, &["OOTRR_Item_Hookshot_Cold".to_string()]).unwrap(), 1);
+        assert_eq!(hook_named(&mut f, &["OOTRR_Item_Hookshot_Cold".to_string()], FLAG).unwrap(), 1);
         let wait: u16 = next(&f, 0);
         assert_eq!(frames(&f, wait), Some(crate::pickup_tiers::SETTLE));
         let ask: u16 = next(&f, wait);
@@ -444,7 +444,7 @@ mod tests {
         f.events.push(Event { name: "OOTRR_PickTier2".to_string(), kind: Kind::Action { next: 3, actor: 1, act: 0, params: Some(Cont { items: vec![("Frames".to_string(), Val::Int(5))] }) } });
         f.events.push(act("OOTRR_PickTier3", 0, 0, 1));
         let n: usize = f.events.len();
-        assert_eq!(hook_named(&mut f, &["OOTRR_Item_Hookshot_Cold".to_string()]).unwrap(), 1);
+        assert_eq!(hook_named(&mut f, &["OOTRR_Item_Hookshot_Cold".to_string()], FLAG).unwrap(), 1);
         assert_eq!(next(&f, 0), 2);
         assert!(f.events[n..].iter().all(|e| !matches!(&e.kind, Kind::Action { params: Some(c), .. } if c.get("Frames").is_some())), "a second wait was added");
         assert!(matches!(f.events[usize::from(next(&f, 2))].kind, Kind::Switch { .. }));

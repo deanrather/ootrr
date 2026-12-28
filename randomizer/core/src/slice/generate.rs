@@ -440,7 +440,7 @@ pub struct Prep {
 }
 
 pub fn seed_data(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>) -> Res<Option<Data>> {
-    let child: Option<Data> = p.child_wallet.then(|| crate::child_wallet::with(d.clone(), true));
+    let child: Option<Data> = (p.child_wallet || p.agony).then(|| crate::agony_stone::with(crate::child_wallet::with(d.clone(), p.child_wallet), p.agony));
     let owned: Option<Data> = match lay {
         Some(l) => Some(crate::shops::logic::data_with(child.as_ref().unwrap_or(d), l)?),
         None => child,
@@ -560,6 +560,8 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
         let n: Vec<String> = crate::enemy_souls::pool::add(d, w, p, free, &mut base, seed)?;
         p.notes.extend(n);
     }
+    let gem: Vec<String> = crate::agony_stone::pool(d, w, p, free, &mut base)?;
+    p.notes.extend(gem);
     if p.rewards.trade {
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, w, free, &mut base)?;
         p.notes.extend(n);

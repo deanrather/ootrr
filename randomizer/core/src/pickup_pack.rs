@@ -47,6 +47,7 @@ pub struct Layers {
     pub lift: u32,
     pub own: bool,
     pub pose: Option<String>,
+    pub replay: bool,
 }
 
 impl Layers {

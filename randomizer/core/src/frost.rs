@@ -871,26 +871,26 @@ pub fn after(traps: &[Trap], seed: &str, romfs: &P, load: &P, mod_name: &str, ho
     let fake_names: Vec<String> = fakes.iter().map(|f| f.1.clone()).collect();
     files.push(c.file(trigger::GET_FILE, |r: &[u8]| {
         let mut b: Bf = Bf::parse(r)?;
-        trigger::hook_get(&mut b, &names)?;
+        trigger::hook_get(&mut b, &names, trigger::FLAG)?;
         b.write()
     })?);
     for flow in trigger::PICKUPS {
         files.push(c.file(&format!("Event/EventFlow/{flow}.bfevfl.zs"), |r: &[u8]| {
             let mut b: Bf = Bf::parse(r)?;
-            trigger::hook_pickup(&mut b, flow, &names)?;
+            trigger::hook_pickup(&mut b, flow, &names, trigger::FLAG)?;
             b.write()
         })?);
     }
     if traps.iter().any(|t| matches!(t.place, Place::Shop(_))) {
         files.push(c.file(trigger::SHOP_FILE, |r: &[u8]| {
             let mut b: Bf = Bf::parse(r)?;
-            trigger::hook_shop(&mut b, &names)?;
+            trigger::hook_shop(&mut b, &names, trigger::FLAG)?;
             b.write()
         })?);
     }
     files.push(c.file(trigger::GIVE_FILE, |r: &[u8]| {
         let mut b: Bf = Bf::parse(r)?;
-        trigger::hook_give(&mut b, &names)?;
+        trigger::hook_give(&mut b, &names, trigger::FLAG)?;
         trigger::add_event(&mut b, &fake_names)?;
         b.write()
     })?);

@@ -68,7 +68,7 @@ pub fn copies(d: &Data, name: &str) -> usize {
 }
 
 pub fn fits(d: &Data, name: &str, item: &str) -> bool {
-    copies(d, name) < 2 || twice(item) || d.vanilla_of(name) == Some(item)
+    copies(d, name) < 2 || twice(item) && d.family(item).is_none() || d.vanilla_of(name) == Some(item)
 }
 
 pub const FLAGGED: [&str; 2] = ["scrub", "cow"];

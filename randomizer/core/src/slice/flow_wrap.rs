@@ -38,6 +38,7 @@ pub fn wraps(d: &Data, seed: &SeedFile) -> BM<String, &'static str> {
 pub fn grants(d: &Data, seed: &SeedFile, chest_families: &BS<&str>, placed: &BM<String, &'static str>) -> Vec<Grant> {
     let mut fams: BS<&str> = chest_families.clone();
     fams.extend(placed.values().copied());
+    fams.extend(d.family(crate::agony_stone::ITEM));
     let mut out: Vec<Grant> = Vec::new();
     for f in FAMILIES.iter().filter(|x| fams.contains(x.0)) {
         out.extend(d.grants_except(f.0, &|n| seed.placements.contains_key(n)));
