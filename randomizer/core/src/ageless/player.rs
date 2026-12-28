@@ -1,7 +1,7 @@
 use std::path::Path as P;
 
 use crate::ageless::anim::{ADULT_AGELESS_NAME, CHILD_AGELESS_02_NAME, CHILD_AGELESS_NAME};
-use crate::ageless::equip::{pack_path, HOOK_SAFE};
+use crate::ageless::equip::pack_path;
 use crate::ageless::utility::{patch_sp_none_for_boomerang, SP_NONE_PATH};
 use crate::ageless::Opts;
 use crate::byml::{Byml, Node};
@@ -36,7 +36,6 @@ const BOOMERANG_KEY: u32 = 869605110;
 const SHOCKWAVE_KEY: u32 = 2119711429;
 const CHILD_HEAP_EXTRA: i32 = 0x400000;
 const ADULT_HEAP_EXTRA: i32 = 0x200000;
-const HOOK_HEAP_EXTRA: i32 = 0x10000;
 
 const CHILD_EXTRA_ANIMS: [&str; 2] = [CHILD_AGELESS_NAME, CHILD_AGELESS_02_NAME];
 const ADULT_EXTRA_ANIMS: [&str; 1] = [ADULT_AGELESS_NAME];
@@ -257,7 +256,7 @@ fn grow_heap(row: &mut Node, extra: i32) -> Res<()> {
     let cur: i32 = match row.get(HEAP) {
         Some(Node::I32(v)) => *v,
         Some(Node::U32(v)) => i32::try_from(*v).map_err(|_| E::Format("ageless: heap size overflow"))?,
-        _ => return Err(E::Format("ageless: ActorInfo row lacks InstanceHeapSize")),
+        _ => return Err(E::Format("ageless: player row lacks InstanceHeapSize")),
     };
     let next: i32 = cur.checked_add(extra).ok_or(E::Format("ageless: heap size overflow"))?;
     let v: Node = match row.get(HEAP) {
@@ -298,9 +297,6 @@ pub fn patch_actor_info(raw: &[u8], o: &Opts) -> Res<Vec<u8>> {
                 append_anims(list, &ADULT_EXTRA_ANIMS);
             }
             grow_heap(r, ADULT_HEAP_EXTRA)?;
-        }
-        if o.hook_can_swap() && HOOK_SAFE.iter().any(|x| x.0 == name) {
-            grow_heap(r, HOOK_HEAP_EXTRA)?;
         }
     }
     y.write()
@@ -456,40 +452,6 @@ mod tests {
                 for e in was.iter().filter(|e| !files.contains(&e.name.as_str())) {
                     assert_eq!(sarc::get(&es, &e.name).unwrap().data, e.data, "{actor} {}", e.name);
                 }
-            }
-        }
-    }
-
-    #[test]
-    fn hook_safe_rows_gain_heap_exactly_when_their_packs_are_patched() {
-        let Some(root) = ootrr_game::test_romfs::env_os() else {
-            return;
-        };
-        let mut rf: Romfs = Romfs::open(P::new(&root)).unwrap();
-        let work: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-hook-heap-{}", std::process::id()));
-        let raw: Vec<u8> = rf.read_zs(ACTOR_INFO).unwrap();
-        let before: Byml = Byml::parse(&raw).unwrap();
-        let heap_of = |y: &Byml, name: &str| match find(y, name).unwrap().get(HEAP) {
-            Some(Node::I32(v)) => *v,
-            Some(Node::U32(v)) => *v as i32,
-            _ => panic!("no heap for {name}"),
-        };
-        let off: Opts = Opts::default();
-        let mut none: Vec<Out> = Vec::new();
-        stage(&mut rf, &mut none, &work, &off).unwrap();
-        assert!(none.is_empty());
-        for (o, extra) in [
-            (Opts { hammer: true, ..off }, 0),
-            (Opts { hookshot: true, ..off }, HOOK_HEAP_EXTRA),
-            (Opts { slingshot: true, ..off }, HOOK_HEAP_EXTRA),
-            (Opts { bow: true, ..off }, HOOK_HEAP_EXTRA),
-        ] {
-            let mut late: Vec<Out> = Vec::new();
-            stage(&mut rf, &mut late, &work, &o).unwrap();
-            let info: &Out = late.iter().find(|x| x.path == ACTOR_INFO).unwrap();
-            let after: Byml = Byml::parse(&rf.zs.decompress(&info.z).unwrap()).unwrap();
-            for (actor, _) in HOOK_SAFE {
-                assert_eq!(heap_of(&after, actor), heap_of(&before, actor) + extra, "{actor} {o:?}");
             }
         }
     }

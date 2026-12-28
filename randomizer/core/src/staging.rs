@@ -179,14 +179,6 @@ pub fn grow_packed(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
         {
             n += 1;
         }
-        if was.is_none()
-            && t.get(&e.name).is_none()
-            && let Some(p) = crate::ageless::equip::inner_peer(&e.name).and_then(|p| crate::sarc::get(&old, p))
-        {
-            let sz: u32 = crate::pickup_pack::sizes::file_size(t, &[(p.name.clone(), p.data.len())], &e.name, e.data.len())?;
-            t.set_size(&e.name, sz)?;
-            n += 1;
-        }
     }
     Ok(n)
 }

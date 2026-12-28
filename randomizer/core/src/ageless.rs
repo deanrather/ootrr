@@ -1,5 +1,6 @@
 pub mod anim;
 pub mod equip;
+pub mod hook_wheel;
 #[cfg(test)]
 mod logic;
 pub mod player;
@@ -237,6 +238,9 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, o: &Opts, master_swo
     player::stage(rf, late, work, o)?;
     anim::stage(rf, late, o)?;
     equip::stage(rf, late, work, o)?;
+    if o.hook_can_swap() {
+        hook_wheel::stage(rf, late, work)?;
+    }
     Ok(())
 }
 
@@ -344,10 +348,8 @@ mod tests {
             "Pack/Actor/Weapon_Sword_Giant.pack.zs",
             "Pack/Actor/Weapon_Boomerang.pack.zs",
             "Pack/Actor/NormalArrow.pack.zs",
-            "Pack/Actor/Weapon_Range_Bow.pack.zs",
-            "Pack/Actor/Weapon_Range_Bow_MiniGame_HitTarget.pack.zs",
-            "Pack/Actor/Weapon_Range_SlingShot.pack.zs",
-            "Pack/Actor/Weapon_Range_SlingShot_MiniGame_HitTarget.pack.zs",
+            crate::qol::gear_cycle::COUNTER_FILE,
+            hook_wheel::EVENT_FILE,
             "Pack/Actor/Item_Sword_Master.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Silver.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Gold.pack.zs",
