@@ -204,7 +204,8 @@ mod tests {
             let stack: usize = sit.find_els(wake::STACK)[0];
             let gate: usize = sit.params[stack].plugs[0].a as usize;
             let on_node: usize = sit.params[gate].plugs.iter().find(|p| sit.pool.get(p.b) == Some("True")).unwrap().a as usize;
-            assert_eq!(sit.el_name(on_node), wake::HOLD, "{c}: OotrrKnightWake must fall through to vanilla perception wake");
+            assert_ne!(sit.el_name(on_node), wake::HOLD, "{c}: OotrrKnightWake must gate on SeatedUntilNear sphere switch");
+            assert_eq!(sit.find_els(wake::SPHERE).len(), 2, "{c}: missing SeatedUntilNear sphere query");
 
             let a: Byml = Byml::parse(&sarc::get(&now, &tektites::actor_file(c)).unwrap().data).unwrap();
             let bp_ref: &str = a.root.get("Components").and_then(|cp| cp.get("BattlePresentationRef")).and_then(Node::as_str).unwrap();

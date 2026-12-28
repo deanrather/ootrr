@@ -5703,6 +5703,10 @@ mod tests {
                 let brain_entry: &Entry = find_entry(&ap.entries, &brain_file).unwrap_or_else(|_| panic!("{name}: missing cloned brain {brain_file}"));
                 let a: Ainb = Ainb::parse(&brain_entry.data).unwrap();
                 assert!(audit(&a).is_empty(), "{name}: brain audit failed: {:?}", audit(&a));
+                if a.repl.len() >= 6 {
+                    let cut: i16 = i16::from_le_bytes([a.repl[4], a.repl[5]]);
+                    assert!(cut < 0, "{name}: debug cutoff {cut} would skip appended room-gate nodes");
+                }
                 assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryIsDungeonRoomCheck"), "{name}: missing QueryIsDungeonRoomCheck");
                 assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryVolumeStatsIsOutSideOfRoom"), "{name}: missing QueryVolumeStatsIsOutSideOfRoom");
                 assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryVolumeStatsIsPlayerOutSideOfRoom"), "{name}: missing QueryVolumeStatsIsPlayerOutSideOfRoom");
@@ -5712,12 +5716,10 @@ mod tests {
 
                 let pfile: &str = comps.get("PerceptionReceiverRef").and_then(Nd::as_str).unwrap().trim_start_matches('?');
                 let pby: By = By::parse(&find_entry(&ap.entries, pfile).unwrap().data).unwrap();
-                assert_eq!(pby.root.get("UseSight"), Some(&Nd::Bool(true)), "{name}: UseSight");
+                assert_eq!(pby.root.get("IsForceSystemRange"), Some(&Nd::Bool(true)), "{name}: IsForceSystemRange");
+                assert_eq!(pby.root.get("ForceSystemRange"), Some(&Nd::F32(16.0)), "{name}: ForceSystemRange");
+                assert_eq!(pby.root.get("UseSight"), Some(&Nd::Bool(false)), "{name}: UseSight");
                 assert_eq!(pby.root.get("UseIntuition"), Some(&Nd::Bool(false)), "{name}: UseIntuition");
-                let sight: &Nd = pby.root.get("SightParam").unwrap();
-                assert_eq!(sight.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(true)), "{name}: IsCastRayForSightOcclusion");
-                assert_eq!(sight.get("IsAlertEnabled"), Some(&Nd::Bool(false)), "{name}: IsAlertEnabled");
-                assert_eq!(sight.get("DiscoverHorizontalRange"), Some(&Nd::F32(16.0)), "{name}: DiscoverHorizontalRange");
 
                 let bfile: &str = comps.get(bgm::REF).and_then(Nd::as_str).unwrap().trim_start_matches('?');
                 let bby: By = By::parse(&find_entry(&ap.entries, bfile).unwrap().data).unwrap();

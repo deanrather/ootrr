@@ -9,8 +9,8 @@
       "card": "knight_wake",
       "values": {
         "key": "OotrrKnightWake",
-        "mode": "perception",
-        "radius": 9.0,
+        "mode": "seated_until_near",
+        "radius": 12.0,
         "bone_name": "Spine_2",
         "init_val": false
       }
@@ -29,14 +29,9 @@
       "id": "perception",
       "card": "perception_tuning",
       "values": {
-        "force_system_range": false,
-        "use_sight": true,
-        "sight_occlusion": true,
-        "discover_range": 16.0,
-        "discover_angle": 180.0,
-        "alert_enabled": false,
-        "vert_min": -5.0,
-        "vert_max": 5.0,
+        "force_system_range": true,
+        "system_range": 16.0,
+        "use_sight": false,
         "use_intuition": false
       }
     },
