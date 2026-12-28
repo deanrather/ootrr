@@ -2561,11 +2561,11 @@
       "confidence": "flow_evidence",
       "why": "flow Dm_SY_TreasureboxSmall:Success_MidoHouse plays the generic chest demo and sets KokiriForest_TreasureBox_NaviChatOff=true, NaviHint_Shield_Hylian_PlayedEventFlow=true, HavePlayedEvent.NaviHint_Shield_Hylian=true, HavePlayedEvent.NaviHint_Shield_Hylian_BuyShop=true, and nothing outside the event reads its state",
       "dynamic_extra": {},
-      "location": "KF Midos Top Right Chest",
+      "location": "KF Midos Bottom Left Chest",
       "area": "Kokiri Forest",
       "catalog_conf": "pool",
       "catalog_item": "TBox_Rupee_Blue",
-      "vanilla": "Rupees (5)",
+      "vanilla": "Rupee (1)",
       "slice_state": "pool"
     },
     {
@@ -2615,11 +2615,11 @@
       "confidence": "flow_evidence",
       "why": "flow Dm_SY_TreasureboxSmall:Success_MidoHouse plays the generic chest demo and sets KokiriForest_TreasureBox_NaviChatOff=true, NaviHint_Shield_Hylian_PlayedEventFlow=true, HavePlayedEvent.NaviHint_Shield_Hylian=true, HavePlayedEvent.NaviHint_Shield_Hylian_BuyShop=true, and nothing outside the event reads its state",
       "dynamic_extra": {},
-      "location": "KF Midos Bottom Left Chest",
+      "location": "KF Midos Top Right Chest",
       "area": "Kokiri Forest",
       "catalog_conf": "pool",
       "catalog_item": "TBox_Rupee_Green",
-      "vanilla": "Rupee (1)",
+      "vanilla": "Rupees (5)",
       "slice_state": "pool"
     },
     {

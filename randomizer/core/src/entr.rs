@@ -198,11 +198,11 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let want: [(&str, &str, u64); 6] = [
             ("child", "a", 0xde72_0be9_f1ea_11bf),
-            ("child", "b", 0x00e0_d62e_440c_34d7),
-            ("child", "c", 0xa8c2_4fb4_3486_bb57),
+            ("child", "b", 0x44fe_adc7_3774_3292),
+            ("child", "c", 0x5826_cad4_d34c_7604),
             ("adult", "a", 0xc860_2f4c_a798_ebc0),
-            ("adult", "b", 0xcd0a_2692_92c0_14b5),
-            ("adult", "c", 0xe821_0bf4_0721_3c6d),
+            ("adult", "b", 0xb5f0_11a4_d3e2_e732),
+            ("adult", "c", 0x5642_c9bf_f37f_7787),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();
         for (age, seed, _) in want {

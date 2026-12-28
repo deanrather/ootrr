@@ -338,6 +338,23 @@ mod tests {
     }
 
     #[test]
+    fn midos_house_chest_targets_match_their_catalog_hashes() {
+        let t: &[Target] = all().unwrap();
+        let cases: [(&str, &str); 4] = [
+            ("chest:12786193094758345086", "KF Midos Top Left Chest"),
+            ("chest:10831981390482426294", "KF Midos Top Right Chest"),
+            ("chest:4555665598794293658", "KF Midos Bottom Left Chest"),
+            ("chest:9725242744547055868", "KF Midos Bottom Right Chest"),
+        ];
+        for (id, name) in cases {
+            let row: &Target = t.iter().find(|x| x.id == id).unwrap();
+            assert_eq!(row.ootr.as_deref(), Some(name), "{id}");
+            assert_eq!(row.grade.as_deref(), Some("CONFIRMED"), "{id}");
+            assert_eq!(row.label(), name, "{id}");
+        }
+    }
+
+    #[test]
     fn bad_rows_are_refused() {
         assert!(parse("{\"targets\":[{\"id\":\"a\",\"kind\":\"chest\",\"how\":\"flag\"}]}").is_err());
         assert!(parse("{\"targets\":[{\"id\":\"a\",\"kind\":\"boat\",\"how\":\"flag\",\"life\":\"none\"}]}").is_err());

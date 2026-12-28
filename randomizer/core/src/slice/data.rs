@@ -492,6 +492,24 @@ mod tests {
     }
 
     #[test]
+    fn midos_house_chests_match_their_remake_positions_and_drops() {
+        let d: Data = Data::load().unwrap();
+        let cases: [(&str, u64, &str, &str); 4] = [
+            ("KF Midos Top Left Chest", 12786193094758345086, "TBox_Rupee_Blue", "Rupees (5)"),
+            ("KF Midos Top Right Chest", 10831981390482426294, "TBox_Rupee_Green", "Rupee (1)"),
+            ("KF Midos Bottom Left Chest", 4555665598794293658, "TBox_Rupee_Blue", "Rupees (5)"),
+            ("KF Midos Bottom Right Chest", 9725242744547055868, "TBox_Rupee_Blue", "Rupees (5)"),
+        ];
+        for (name, hash, item, vanilla) in cases {
+            let loc: &crate::catalog::Loc = d.cat.by_name(name).unwrap();
+            assert_eq!(loc.refs.len(), 1, "{name}");
+            assert_eq!(loc.refs[0].hash, hash, "{name}");
+            assert_eq!(loc.item, item, "{name}");
+            assert_eq!(d.vanilla_of(name), Some(vanilla), "{name}");
+        }
+    }
+
+    #[test]
     fn broken_data_is_refused() {
         assert!(parse_items("{\"items\":[{\"kind\":\"x\"}]}").is_err());
         assert!(parse_scan("{\"format\":2}").is_err());
