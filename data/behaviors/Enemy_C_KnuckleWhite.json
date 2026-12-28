@@ -9,7 +9,7 @@
       "card": "knight_wake",
       "values": {
         "key": "OotrrKnightWake",
-        "mode": "awake",
+        "mode": "perception",
         "radius": 9.0,
         "bone_name": "Spine_2",
         "init_val": false
@@ -39,6 +39,16 @@
         "use_intuition": true,
         "intuition_range": 4.5,
         "intuition_track_range": 16.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "battle_bgm",
+      "card": "battle_bgm",
+      "values": {
+        "bgm_name": "BGM_MiddleBoss",
+        "range_radius": 10.0,
+        "finish_offset": 2.0
       }
     }
   ],

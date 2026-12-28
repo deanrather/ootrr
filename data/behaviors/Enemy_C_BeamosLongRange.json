@@ -28,6 +28,14 @@
         "rb_motion_type": 0,
         "wake_on_damage": true
       }
+    },
+    {
+      "op": "behavior",
+      "id": "room_gate",
+      "card": "beamos_room_gate",
+      "values": {
+        "enabled": true
+      }
     }
   ]
 }

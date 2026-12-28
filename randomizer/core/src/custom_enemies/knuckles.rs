@@ -186,4 +186,38 @@ mod tests {
         assert!(audit(&sit).is_empty(), "{:?}", audit(&sit));
         assert_eq!(sit.find_els("QueryBlackboardGetBoolNoError").iter().filter(|&&q| sit.prop_str(q, "BlackboardKey") == Some(wake::KEY)).count(), 1);
     }
+
+    #[test]
+    fn bug_knuckles_wake_by_perception_and_use_range_bound_miniboss_bgm() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage(&mut rf, &none, &t, &copies(), false).unwrap();
+        for (_, c) in PAIRS {
+            let o: &Out = m.outs.iter().find(|o| o.path == tektites::pack_of(c)).unwrap();
+            let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let sit_e: &Entry = now.iter().find(|e| e.name.contains(".action.Sit.module.ainb") && e.name != wake::SIT).unwrap();
+            let sit: Ainb = Ainb::parse(&sit_e.data).unwrap();
+            let stack: usize = sit.find_els(wake::STACK)[0];
+            let gate: usize = sit.params[stack].plugs[0].a as usize;
+            let on_node: usize = sit.params[gate].plugs.iter().find(|p| sit.pool.get(p.b) == Some("True")).unwrap().a as usize;
+            assert_eq!(sit.el_name(on_node), wake::HOLD, "{c}: OotrrKnightWake must fall through to vanilla perception wake");
+
+            let a: Byml = Byml::parse(&sarc::get(&now, &tektites::actor_file(c)).unwrap().data).unwrap();
+            let bp_ref: &str = a.root.get("Components").and_then(|cp| cp.get("BattlePresentationRef")).and_then(Node::as_str).unwrap();
+            assert!(bp_ref.contains(c), "{c}: expected private BattlePresentationRef, got {bp_ref}");
+            let bp_entry: &Entry = sarc::get(&now, bp_ref.trim_start_matches('?')).unwrap();
+            let bp: Byml = Byml::parse(&bp_entry.data).unwrap();
+            assert_eq!(bp.root.get("BgmName").and_then(Node::as_str), Some("BGM_MiddleBoss"), "{c}");
+            let conds: &[Node] = bp.root.get("BattlePresentationConditionList").and_then(Node::as_arr).unwrap();
+            assert!(!conds.is_empty(), "{c}");
+            for cond in conds {
+                assert_eq!(cond.get("IsUseStartConditionOnly"), Some(&Node::Bool(false)), "{c}");
+                assert_eq!(cond.get("IsSkipActivceBattleGroup"), Some(&Node::Bool(false)), "{c}");
+            }
+        }
+    }
 }
