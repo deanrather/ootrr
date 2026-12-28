@@ -27,6 +27,7 @@ use crate::zs;
 
 pub const VALID_LINK: &str = "QueryActorHolderIsValidActorLink";
 pub const READY_STATE: &str = "QueryActorHolderIsReadyState";
+pub const ENABLE_CANCEL_SLEEP: &str = "QueryActorHolderIsEnableCancelSleep";
 pub const HOLDER_REF: &str = "ActorHolderRef";
 pub const BSA_REF: &str = "BSARef";
 pub const UTIL_KEY: &str = "UtilityAinPath";
@@ -278,13 +279,29 @@ pub fn patch_utility_graph(raw: &[u8], hold_key: &str, max: i32, child: &str, t:
     verify_ainb(&a, child)
 }
 
+fn rename_cancel_sleep(a: &mut Ab, i: usize) -> Res<()> {
+    crate::custom_enemies::floormaster_mini::rename(a, i, ENABLE_CANCEL_SLEEP);
+    if let Some(g) = a.find_in(i, 0, "index") {
+        a.set_in_name(0, g, "Index")?;
+    }
+    if let Some(g) = a.find_in(i, 3, "key") {
+        a.set_in_name(3, g, "Key")?;
+    }
+    for g in a.output_ids(i, 1) {
+        if a.out_name(1, g) == Some("Bool") {
+            a.set_out_name(1, g, "Result")?;
+        }
+    }
+    Ok(())
+}
+
 pub fn patch_egg_graph(raw: &[u8], t: &ST) -> Res<Vec<u8>> {
     let mut a: Ab = Ab::parse(raw)?;
     if !a.find_els(CREATE).is_empty() {
         return Err(E::Format("enemy sizes: Gohma egg graph is already patched"));
     }
     for i in a.find_els(READY_STATE) {
-        crate::custom_enemies::floormaster_mini::rename(&mut a, i, VALID_LINK);
+        rename_cancel_sleep(&mut a, i)?;
     }
     let top: usize = ai::root(&a).ok_or(E::Format("enemy sizes: Gohma egg graph has no root"))?;
     let key_b: Vec<u8> = key_bytes(&mut a, "Gohma_Larva");
@@ -406,7 +423,7 @@ fn patch_egg_pack(raw: &[u8], t: &ST) -> Res<(Vec<u8>, Vec<(String, usize, Strin
         let hits: Vec<usize> = pa.find_els(READY_STATE);
         if !hits.is_empty() {
             for i in hits {
-                crate::custom_enemies::floormaster_mini::rename(&mut pa, i, VALID_LINK);
+                rename_cancel_sleep(&mut pa, i)?;
             }
             let p_new: Vec<u8> = verify_ainb(&pa, "boss egg larvaless")?;
             grown.push((mn::EGG_AI.to_string(), p_new.len(), mn::EGG_AI.to_string(), priv_raw.len()));
@@ -770,6 +787,16 @@ mod tests {
         let boss_egg_es: Vec<En> = sa::parse(&boss_egg_out).unwrap();
         assert_eq!(sa::get(&egg_es, EGG_AI).unwrap().data, sa::get(&boss_egg_es, EGG_AI).unwrap().data);
         assert_eq!(sa::get(&egg_es, EGG_HOLDER).unwrap().data, sa::get(&boss_egg_es, EGG_HOLDER).unwrap().data);
+        let egg_g: Ab = Ab::parse(&sa::get(&egg_es, EGG_AI).unwrap().data).unwrap();
+        assert!(ai::audit(&egg_g).is_empty());
+        assert!(egg_g.find_els(READY_STATE).is_empty());
+        assert_eq!(egg_g.el_name(134), ENABLE_CANCEL_SLEEP);
+        assert!(egg_g.find_in(134, 0, "Index").is_some());
+        assert!(egg_g.find_in(134, 3, "Key").is_some());
+        assert_eq!(egg_g.output_ids(134, 1).iter().filter_map(|&g| egg_g.out_name(1, g)).collect::<Vec<_>>(), vec!["Result"]);
+        assert_ne!(egg_g.out_word(134, 1, 0).unwrap() & ai::build::LINKED, 0);
+        assert_eq!(egg_g.find_els(VALID_LINK).len(), 1);
+        assert!(egg_g.params[130].group(2).iter().any(|p| p.a as usize == 133));
 
         let larvaless_raw: Vec<u8> = mn::no_larvae(&boss_egg_raw).unwrap();
         let (larvaless_out, _): (Vec<u8>, _) = patch_egg_pack(&larvaless_raw, t).unwrap();
@@ -778,6 +805,11 @@ mod tests {
         assert_eq!(sa::get(&egg_es, EGG_HOLDER).unwrap().data, sa::get(&larvaless_es, EGG_HOLDER).unwrap().data);
         let priv_g: Ab = Ab::parse(&sa::get(&larvaless_es, mn::EGG_AI).unwrap().data).unwrap();
         assert!(priv_g.find_els(READY_STATE).is_empty());
+        assert_eq!(priv_g.el_name(134), ENABLE_CANCEL_SLEEP);
+        assert!(priv_g.find_in(134, 0, "Index").is_some());
+        assert!(priv_g.find_in(134, 3, "Key").is_some());
+        assert_eq!(priv_g.output_ids(134, 1).iter().filter_map(|&g| priv_g.out_name(1, g)).collect::<Vec<_>>(), vec!["Result"]);
+        assert_ne!(priv_g.out_word(134, 1, 0).unwrap() & ai::build::LINKED, 0);
 
         let gohma_raw: Vec<u8> = rf.zs.decompress(&rf.read(GOHMA_BOSS_PACK).unwrap()).unwrap();
         let (gohma_out, _): (Vec<u8>, _) = patch_gohma_boss_pack(&gohma_raw, t).unwrap();
