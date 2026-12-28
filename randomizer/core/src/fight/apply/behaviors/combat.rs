@@ -1,7 +1,7 @@
 use std::collections::BTreeSet as BS;
 
 use super::{
-    bb_bool_row, bb_s32_row, ensure_bsa_slot_ainb, ensure_global_or_pack_ainb, find_entry, param_bool, param_f32, param_s32, param_str, read_global, wire_bb_table_prefer, BehaviorCardDef, ParamDef, ParamDefault,
+    bb_bool_row, bb_s32_row, ensure_bsa_slot_ainb, ensure_global_or_pack_ainb, find_entry, param_bool, param_f32, param_s32, param_str, param_str_list, read_global, wire_bb_table_prefer, BehaviorCardDef, ParamDef, ParamDefault,
 };
 use crate::ainb::build::Spec;
 use crate::ainb::{retitle, Ainb, Input, Plug};
@@ -108,6 +108,26 @@ pub const ELEMENT_IMMUNITY_PARAMS: &[ParamDef] = &[
         tried: Tried::No,
         choices: &[ParamDefault::Str("fire"), ParamDefault::Str("ice"), ParamDefault::Str("electric")],
         note: "Sets this enemy's damage rate for the element to 0. Fire also stops it flinching when it catches fire.",
+    },
+];
+
+const ATTACK_TYPES: [&str; 18] = [
+    "Body", "SmallWeapon", "LargeWeapon", "ThrustWeapon", "Shield", "Arrow", "Bomb", "Impulse", "Shockwave", "Fire", "Durability", "Beam", "Spike", "SlingshotBullet", "Boomerang", "Hookshot", "Hammer", "Bottle",
+];
+const INTENSITIES: [&str; 3] = ["Weak", "Moderate", "Strong"];
+
+pub const NO_REACTION_ACTIONS_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "verbs", title: "Actions", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Action verbs that hits no longer interrupt. A verb covers all its variations, so Walk includes Walk:Crouch." },
+    ParamDef { key: "types", title: "Attack Types", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Attack types that no longer interrupt, such as Hammer or SmallWeapon. Empty means every type. Damage is unchanged." },
+    ParamDef {
+        key: "intensity",
+        title: "Minimum Intensity",
+        unit: Unit::Text,
+        ty: Type::Str,
+        default: ParamDefault::Str("Weak"),
+        tried: Tried::No,
+        choices: &[ParamDefault::Str("Weak"), ParamDefault::Str("Moderate"), ParamDefault::Str("Strong")],
+        note: "Hits at least this strong are ignored.",
     },
 ];
 
@@ -2944,6 +2964,77 @@ pub(super) fn apply_element_immunity(
     Ok(())
 }
 
+fn hashed(name: &str) -> Nd {
+    Nd::U32(murmur3_32(name.as_bytes(), 0))
+}
+
+fn has_action_verb(a: &Ainb, verb: &str) -> bool {
+    a.cmds.chunks_exact(CMD_BYTES).any(|c| {
+        let name: &str = a.s(u32::from_le_bytes([c[0], c[1], c[2], c[3]]));
+        name.split(':').next() == Some(verb)
+    })
+}
+
+pub(super) fn apply_no_reaction_actions(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let refuse = |why: String| Refusal::new(Kind::BadValue, format!("no_reaction_actions: {why}")).at_change(at).at_card(def.id);
+    let verbs: Vec<String> = param_str_list(def, values, "verbs", at)?;
+    let types: Vec<String> = param_str_list(def, values, "types", at)?;
+    let intensity: String = param_str(def, values, "intensity", at)?;
+    if verbs.is_empty() {
+        return Err(refuse("verbs needs at least one action verb".to_string()).into());
+    }
+    if verbs.iter().collect::<BS<&String>>().len() != verbs.len() {
+        return Err(refuse("verbs lists the same action twice".to_string()).into());
+    }
+    if types.iter().collect::<BS<&String>>().len() != types.len() {
+        return Err(refuse("types lists the same attack type twice".to_string()).into());
+    }
+    if let Some(t) = types.iter().find(|t| !ATTACK_TYPES.contains(&t.as_str())) {
+        return Err(refuse(format!("unknown attack type '{t}' (expected one of {})", ATTACK_TYPES.join(", "))).into());
+    }
+    if !INTENSITIES.contains(&intensity.as_str()) {
+        return Err(refuse(format!("unknown intensity '{intensity}' (expected one of {})", INTENSITIES.join(", "))).into());
+    }
+    let root: String = resolve_graph(base_pack, n, &Graph::ActionRoot)?;
+    let a: Ainb = Ainb::parse(&find_entry(base_pack, &root)?.data)?;
+    if let Some(v) = verbs.iter().find(|v| !has_action_verb(&a, v)) {
+        return Err(refuse(format!("{} has no {v} action verb", n.base)).into());
+    }
+    let seq_old: String = st.resolve_and_wire_data(base_pack, n, SEQ, at)?;
+    let (_, seq_by): &mut (String, By) = st.bymls.get_mut(&seq_old).ok_or(E::Format("no_reaction_actions: InterruptSeqParam missing"))?;
+    let rows: &mut Vec<Nd> = seq_by
+        .root
+        .get_mut("InterruptSeqParam")
+        .and_then(|x| x.get_mut("NoReactionActionSettings"))
+        .and_then(Nd::as_arr_mut)
+        .ok_or_else(|| refuse(format!("{} has no NoReactionActionSettings list", n.base)))?;
+    for verb in &verbs {
+        let row: Nd = Nd::Map(vec![
+            ("ActionVerb".to_string(), hashed(verb)),
+            ("AttackIdentifier".to_string(), Nd::Str(String::new())),
+            ("AttackIdentifierHash".to_string(), Nd::U32(0)),
+            ("Intensity".to_string(), hashed(&intensity)),
+            ("IsUseAllType".to_string(), Nd::Bool(types.is_empty())),
+            ("IsUseNoneReaction".to_string(), Nd::Bool(true)),
+            ("OverrideActionVerb".to_string(), hashed("None")),
+            ("OverrideCondition".to_string(), hashed("GreaterEqual")),
+            ("Types".to_string(), Nd::Arr(types.iter().map(|t| hashed(t)).collect())),
+        ]);
+        if rows.contains(&row) {
+            return Err(refuse(format!("{} already has this {verb} row", n.base)).into());
+        }
+        rows.push(row);
+    }
+    Ok(())
+}
+
 pub(super) fn apply_paralyze_sprint(
     def: &BehaviorCardDef,
     base_pack: &[Entry],
@@ -3056,6 +3147,176 @@ mod tests {
             }
         }
         assert!(matches!(apply_recipe(&es, &immunity_recipe("water"), &mut rf), Err(Fail::Refused(_))));
+    }
+
+    const DEAD_HAND: &str = "Enemy_DeadHand";
+    const DEAD_HAND_HAND: &str = "Enemy_DeadHand_Hand";
+    const HAMMER: u32 = 85_358_548;
+
+    fn no_reaction_recipe(verbs: &[&str], types: &[&str], intensity: &str) -> Recipe {
+        let list = |xs: &[&str]| J::Arr(xs.iter().map(|x| J::from(*x)).collect());
+        Recipe {
+            enemy: DEAD_HAND.to_string(),
+            base: DEAD_HAND.to_string(),
+            changes: vec![Change::Behavior {
+                id: "poise".to_string(),
+                card: "no_reaction_actions".to_string(),
+                values: vec![("verbs".to_string(), list(verbs)), ("types".to_string(), list(types)), ("intensity".to_string(), J::from(intensity))],
+            }],
+            ..immunity_recipe("fire")
+        }
+    }
+
+    fn pack_entries(rf: &mut Romfs, enemy: &str) -> Vec<Entry> {
+        sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap()
+    }
+
+    fn game() -> Option<Romfs> {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        p.join("Pack").join("ZsDic.pack.zs").is_file().then(|| Romfs::open(&p).unwrap())
+    }
+
+    fn seq_of(es: &[Entry], enemy: &str) -> String {
+        let bsa: String = refd_opt(es, &pk::actor_file(enemy), "Components/BSARef").unwrap();
+        let sched: String = refd_opt(es, &bsa, "SchedulerParamPath").unwrap();
+        refd_opt(es, &sched, SEQ).unwrap()
+    }
+
+    fn no_reaction_rows(es: &[Entry], path: &str) -> Vec<Nd> {
+        let y: By = By::parse(&find_entry(es, path).unwrap().data).unwrap();
+        y.root.get("InterruptSeqParam").and_then(|x| x.get("NoReactionActionSettings")).and_then(Nd::as_arr).unwrap().to_vec()
+    }
+
+    #[test]
+    fn feat_no_reaction_actions_appends_typed_rows_to_a_private_copy() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_entries(&mut rf, DEAD_HAND);
+        let shared: String = seq_of(&es, DEAD_HAND);
+        let was: Vec<Nd> = no_reaction_rows(&es, &shared);
+        let verb_of = |r: &Nd| r.get("ActionVerb").cloned();
+        assert_eq!(was.iter().map(verb_of).collect::<Vec<_>>(), [Some(hashed("Appear")), Some(hashed("Dive"))]);
+        let ap: Applied = apply_recipe(&es, &no_reaction_recipe(&["Walk", "BasicAttack"], &["Hammer"], "Weak"), &mut rf).unwrap();
+        let own: String = seq_of(&ap.entries, DEAD_HAND);
+        assert_ne!(own, shared);
+        assert!(ap.own.contains(&own), "{own} is not a private file");
+        assert_eq!(find_entry(&ap.entries, &shared).unwrap().data, find_entry(&es, &shared).unwrap().data);
+        let now: Vec<Nd> = no_reaction_rows(&ap.entries, &own);
+        assert_eq!(now.len(), 4);
+        assert_eq!(now[..2], was[..]);
+        for (row, verb) in now[2..].iter().zip(["Walk", "BasicAttack"]) {
+            assert_eq!(verb_of(row), Some(hashed(verb)));
+            assert_eq!(row.get("IsUseAllType"), Some(&Nd::Bool(false)));
+            assert_eq!(row.get("Types"), Some(&Nd::Arr(vec![Nd::U32(HAMMER)])));
+            for key in ["AttackIdentifier", "AttackIdentifierHash", "Intensity", "IsUseNoneReaction", "OverrideActionVerb", "OverrideCondition"] {
+                assert_eq!(row.get(key), was[0].get(key), "{verb} {key}");
+            }
+        }
+        let all: Applied = apply_recipe(&es, &no_reaction_recipe(&["Walk"], &[], "Weak"), &mut rf).unwrap();
+        let last: Nd = no_reaction_rows(&all.entries, &seq_of(&all.entries, DEAD_HAND)).pop().unwrap();
+        assert_eq!(last.get("IsUseAllType"), Some(&Nd::Bool(true)));
+        assert_eq!(last.get("Types"), Some(&Nd::Arr(Vec::new())));
+    }
+
+    #[test]
+    fn feat_no_reaction_actions_refuses_bad_lists() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_entries(&mut rf, DEAD_HAND);
+        for (verbs, types, intensity, why) in [
+            (&[][..], &["Hammer"][..], "Weak", "at least one"),
+            (&["Walk", "Walk"][..], &[][..], "Weak", "same action twice"),
+            (&["Walk"][..], &["Hammer", "Hammer"][..], "Weak", "same attack type twice"),
+            (&["Walk"][..], &["Hamer"][..], "Weak", "unknown attack type"),
+            (&["Walk"][..], &["Hammer"][..], "Feeble", "unknown intensity"),
+            (&["Crouch"][..], &["Hammer"][..], "Weak", "no Crouch action verb"),
+            (&["Appear"][..], &[][..], "Weak", "already has this Appear row"),
+        ] {
+            match apply_recipe(&es, &no_reaction_recipe(verbs, types, intensity), &mut rf) {
+                Err(Fail::Refused(r)) => assert!(r.to_string().contains(why), "{why}: {r}"),
+                other => panic!("{why}: expected a refusal, got {:?}", other.is_ok()),
+            }
+        }
+        let bad: Result<(), Refusal> = super::super::check_card("no_reaction_actions", &[("verb".to_string(), J::from("Walk"))]);
+        assert!(bad.is_err());
+    }
+
+    fn shipped(enemy: &str) -> Recipe {
+        crate::custom_enemies::shipped_in_place().unwrap().into_iter().find(|r| r.enemy == enemy).unwrap()
+    }
+
+    fn at_path<'a>(root: &'a Nd, path: &str) -> &'a Nd {
+        path.split('/').fold(root, |nd, s| match nd {
+            Nd::Arr(xs) => xs.iter().find(|x| x.get("BBKey").and_then(Nd::as_str) == Some(s)).unwrap(),
+            _ => nd.get(s).unwrap_or_else(|| panic!("{path}: no {s}")),
+        })
+    }
+
+    fn own_file(ap: &Applied, dir: &str) -> By {
+        let path: &String = ap.own.iter().find(|p| p.starts_with(dir)).unwrap_or_else(|| panic!("no private {dir}"));
+        By::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap()
+    }
+
+    #[test]
+    fn feat_dead_hand_recipes_change_nothing_when_enhanced_is_off() {
+        let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
+        for enemy in [DEAD_HAND, DEAD_HAND_HAND] {
+            assert!(off.resolve(&shipped(enemy)).unwrap().changes.is_empty(), "{enemy}");
+        }
+    }
+
+    #[test]
+    fn feat_dead_hand_recipes_tune_only_pacing() {
+        let Some(mut rf) = game() else { return };
+        let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        let body: Vec<Entry> = pack_entries(&mut rf, DEAD_HAND);
+        let ap: Applied = apply_recipe(&body, &on.resolve(&shipped(DEAD_HAND)).unwrap(), &mut rf).unwrap();
+        let param: By = own_file(&ap, "GameParameter/DeadHandParam/");
+        assert_eq!(at_path(&param.root, "ForceEscapeDamage"), &Nd::I32(9));
+        assert_eq!(at_path(&param.root, "EscapeTime"), &Nd::F32(50.0));
+        assert_eq!(at_path(&own_file(&ap, "Component/GeneralCounterRef/").root, "LODCounterDefine/DeadHand_NotAppearTimer/Setting/Default/Counter"), &Nd::I32(90));
+        assert_eq!(at_path(&own_file(&ap, "Component/Blackboard/BlackboardParamTable/").root, "BlackboardParamF32Array/DeadHand_HoldActorCancelSleepFrame/InitVal"), &Nd::F32(360.0));
+        assert_eq!(no_reaction_rows(&ap.entries, &seq_of(&ap.entries, DEAD_HAND)).len(), 4);
+        let hand: Vec<Entry> = pack_entries(&mut rf, DEAD_HAND_HAND);
+        let hp: Applied = apply_recipe(&hand, &on.resolve(&shipped(DEAD_HAND_HAND)).unwrap(), &mut rf).unwrap();
+        let grab: By = own_file(&hp, "GameParameter/DeadHandHand/");
+        for (key, v) in [("AppearTime", 65.0f32), ("AppearOffsetTime", 55.0), ("HandIKStopFrame", 90.0)] {
+            assert_eq!(at_path(&grab.root, key), &Nd::F32(v), "{key}");
+        }
+        for own in ap.own.iter().chain(&hp.own) {
+            for spared in ["Life/", "BSA/MovementParam/", "Restraint"] {
+                assert!(!own.contains(spared), "{own} is outside the Enhanced contract");
+            }
+        }
+        let gpt: String = refd_opt(&body, &pk::actor_file(DEAD_HAND), "Components/GameParameterTableRef").unwrap();
+        let vanilla: String = refd_opt(&body, &gpt, "Components/gamebalance_AttackParam").unwrap();
+        let was: Vec<f32> = floats(&By::parse(&find_entry(&body, &vanilla).unwrap().data).unwrap().root);
+        assert!(!was.is_empty());
+        assert_eq!(floats(&own_file(&ap, "GameBalance/AttackParam/").root), was);
+    }
+
+    fn floats(nd: &Nd) -> Vec<f32> {
+        match nd {
+            Nd::F32(v) => vec![*v],
+            Nd::I32(v) => vec![*v as f32],
+            Nd::Arr(xs) => xs.iter().flat_map(floats).collect(),
+            Nd::Map(xs) => xs.iter().flat_map(|(_, x)| floats(x)).collect(),
+            Nd::Hash(xs) => xs.iter().flat_map(|(_, x)| floats(x)).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn feat_dead_hand_clones_inherit_the_enhanced_layer() {
+        let Some(mut rf) = game() else { return };
+        let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        for (enemy, base, added) in [("Enemy_C_DeadHandSolo", DEAD_HAND, 6usize), ("Enemy_C_DeadHandMob", DEAD_HAND, 6), ("Enemy_C_DeadHandHand", DEAD_HAND_HAND, 3)] {
+            let path: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{enemy}.json"));
+            let clone: Recipe = crate::fight::recipe::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+            let r: Recipe = on.resolve(&clone).unwrap();
+            assert_eq!(r.changes.len(), clone.changes.len() + added, "{enemy}");
+            let es: Vec<Entry> = pack_entries(&mut rf, base);
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            assert!(!ap.own.is_empty(), "{enemy}");
+        }
     }
 
     #[test]

@@ -1,0 +1,44 @@
+{
+  "format": 2,
+  "enemy": "Enemy_DeadHand",
+  "base": "Enemy_DeadHand",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": { "enabled": true, "protect_self": true }
+    },
+    {
+      "op": "behavior",
+      "id": "hammer_poise",
+      "card": "no_reaction_actions",
+      "values": { "verbs": ["Walk", "BasicAttack"], "types": ["Hammer"], "intensity": "Weak" }
+    },
+    {
+      "op": "data",
+      "file": "DeadHandParam",
+      "path": "ForceEscapeDamage",
+      "to": 9
+    },
+    {
+      "op": "data",
+      "file": "DeadHandParam",
+      "path": "EscapeTime",
+      "to": 50.0
+    },
+    {
+      "op": "data",
+      "file": "GeneralCounterRef",
+      "path": "LODCounterDefine/DeadHand_NotAppearTimer/Setting/Default/Counter",
+      "to": 90
+    },
+    {
+      "op": "data",
+      "file": "BlackboardParamTable",
+      "path": "BlackboardParamF32Array/DeadHand_HoldActorCancelSleepFrame/InitVal",
+      "to": 360.0
+    }
+  ]
+}
