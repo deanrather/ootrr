@@ -4,6 +4,7 @@ mod fairy_note;
 mod lantern_light;
 pub mod navi_light;
 mod river_picture;
+pub mod spotlights;
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fmt::Write as W;
@@ -886,6 +887,7 @@ pub fn sources() -> Vec<String> {
     out.extend(lantern_light::sources());
     out.extend(fairy_note::sources());
     out.extend(river_picture::sources());
+    out.extend(spotlights::sources());
     out.into_iter().collect()
 }
 
@@ -1289,8 +1291,10 @@ pub fn stage(
     outs.extend(lantern_light::stage(rf, have)?);
     outs.push(fairy_note::stage(rf, have)?);
     outs.extend(river_picture::stage(rf, have)?);
+    let (light_outs, light_count): (Vec<Out>, usize) = spotlights::stage(rf, have, &p)?;
+    outs.extend(light_outs);
     notes.push(format!(
-        "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files).",
+        "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files, {light_count} spotlights).",
         p.host_areas.len(),
         p.linked_areas.len(),
         p.flags.len()
@@ -1359,6 +1363,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
     if let Some(t) = rst.as_mut() {
         navi_light::size(rf, pack, t)?;
         lantern_light::size(rf, pack, t)?;
+        spotlights::size(rf, pack, t, &p)?;
     }
     if let Some(t) = rst.as_mut()
         && let Some(cur) = t.get(BGM_GENERAL_PARAM)
