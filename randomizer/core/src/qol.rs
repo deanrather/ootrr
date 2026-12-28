@@ -63,6 +63,7 @@ pub struct Opts {
     pub dampe_day: bool,
     pub gear_cycle: bool,
     pub low_health: bool,
+    pub enemy_health_bars: bool,
 }
 
 pub type Have<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
@@ -161,6 +162,9 @@ impl Opts {
         if self.low_health {
             out.push(low_health::NOTE.to_string());
         }
+        if self.enemy_health_bars {
+            out.push(crate::enemy_health_bars::NOTE.to_string());
+        }
         out
     }
 
@@ -204,6 +208,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let dampe_day: bool = flag(dampe_day::SETTING);
     let gear_cycle: bool = true;
     let low_health: bool = flag(low_health::SETTING);
+    let enemy_health_bars: bool = flag(crate::enemy_health_bars::SETTING);
     let navi: navi_return::Mode = match s.text(NAVI) {
         Ok("off") => navi_return::Mode::Off,
         Ok("dungeons") => navi_return::Mode::Dungeons,
@@ -230,7 +235,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             bunny::Mode::Off
         }
     };
-    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health }
+    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health, enemy_health_bars }
 }
 
 pub fn settings() -> Vec<crate::settings::Setting> {
@@ -246,6 +251,8 @@ pub fn settings() -> Vec<crate::settings::Setting> {
             .tip("Turn off the low-health beep, the flashing hearts and Link's tired look."),
         Setting::toggle(dampe_day::NUM, dampe_day::SETTING, "world", "Dampé's Tour by Day", false)
             .tip("Dampé runs his Heart-Pounding Gravedigging Tour by day as well as by night."),
+        Setting::toggle(crate::enemy_health_bars::NUM, crate::enemy_health_bars::SETTING, "world", "Enemy Health Bars", false)
+            .tip(crate::enemy_health_bars::NOTE),
     ]
 }
 
