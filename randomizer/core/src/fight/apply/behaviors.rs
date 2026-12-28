@@ -3,6 +3,7 @@ mod advanced;
 mod anubis;
 mod arrow_dodge;
 mod back_walk;
+mod beamos;
 pub(crate) mod chains;
 mod combat;
 mod feints;
@@ -351,6 +352,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     chains::CARD,
     feints::CARD,
     spin::CARD,
+    beamos::CARD,
     anubis::CARD,
     skulltula::CARD,
     skulltula::WEB_SLAM_CARD,
@@ -1143,6 +1145,7 @@ pub(super) fn apply(
         "attack_permission_limit" => combat::apply_attack_permission_limit(def, base_pack, n, st, at, values),
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
         "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
+        "beamos_arsenal" => beamos::apply(base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }

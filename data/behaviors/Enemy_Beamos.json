@@ -1,0 +1,26 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Beamos",
+  "base": "Enemy_Beamos",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "arsenal",
+      "card": "beamos_arsenal",
+      "values": {
+        "feint_chance": 45,
+        "feint_at": 8,
+        "feint_hold": 36,
+        "feint_slow_rate": 0.1,
+        "lock_chance": 50,
+        "lock_frames": 150,
+        "lock_beam_frames": 45,
+        "bolt_chance": 0,
+        "wave_chance": 0,
+        "thunder_chance": 0,
+        "vent_chance": 0
+      }
+    }
+  ]
+}
