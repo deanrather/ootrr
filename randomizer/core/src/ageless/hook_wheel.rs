@@ -4,7 +4,7 @@ use std::path::Path as P;
 use crate::ainb::build::Spec;
 use crate::ainb::{audit, root, set_root, Ainb, Plug};
 use crate::ap::saved;
-use crate::byml::{Byml, Node};
+use crate::byml::Byml;
 use crate::chest_slot::LIST;
 use crate::difficulty::fairy_cutscene::{has_hash, ram_bool_row};
 use crate::difficulty::hook::{both, flag, grow_heap, switch, ACTOR_INFO};
@@ -23,6 +23,10 @@ pub const PLAYERS: [&str; 3] = ["Player_Child", "Player_Adult", "Player_Base"];
 pub const PLAYER_HEAP: i32 = 0x8000;
 
 const HOOK_STATE: &str = "QueryEquipmentUserTryGetHookshotHookState";
+const ACTION_VERB: &str = "QueryBSAGetActionVerb";
+const NO_HOOK: i32 = 0;
+const SHOOT_VERB: i32 = 5;
+const MAIN_SLOT: i32 = 0;
 const SET_BOOL: &str = "OneShotSetNonStructGameDataBool";
 const GET_BOOL: &str = "SeqQueryGetNonStructGameDataBool";
 const SET_FLOAT: &str = "SeqOneShotSetNonStructGameDataFloat";
@@ -37,9 +41,7 @@ const STR: usize = 3;
 const S32_SWITCH: u16 = 1;
 const SPLIT_TIMING: u16 = 500;
 const LINK_GROUP: usize = 0;
-const KIDS: usize = 2;
 const S32_LINK_GROUP: usize = 5;
-const CASE_BYTES: usize = 8;
 
 pub fn sources() -> Vec<String> {
     let mut out: Vec<String> = [LIST, ACTOR_INFO, COUNTER_FILE, EVENT_FILE].iter().map(|s| s.to_string()).collect();
@@ -89,7 +91,11 @@ fn read_busy(a: &mut Ainb, seed: &str) -> Res<usize> {
     )
 }
 
-fn state_switch(a: &mut Ainb, seed: &str, state: usize, idle: usize, busy: usize) -> Res<usize> {
+fn case(v: i32) -> Vec<u8> {
+    [int(0), int(v)].concat()
+}
+
+fn s32_switch(a: &mut Ainb, seed: &str, (query, out): (usize, &str), v: i32, hit: usize, other: usize) -> Res<usize> {
     let id: usize = a.add_node(
         &Spec::composite(S32_SWITCH, seed)
             .prop(S32, "CalculateTiming", int(0))
@@ -97,18 +103,18 @@ fn state_switch(a: &mut Ainb, seed: &str, state: usize, idle: usize, busy: usize
             .prop(BOOL, "ChildFrameSync", flag(false))
             .prop(BOOL, "IsNoSelectIfSameInstance", flag(false))
             .prop(BOOL, "IsNoSelectWhenChildBusy", flag(false))
-            .linked(S32, "Input", state, 0)
-            .kid(idle, "")
-            .kid(busy, ""),
+            .linked(S32, "Input", query, 0)
+            .kid(hit, "")
+            .kid(other, ""),
     )?;
     let mut link: Plug = a.params[id].remove_plug(LINK_GROUP, 0)?;
-    for p in a.params[id].plugs.iter_mut() {
-        p.extra = vec![0; CASE_BYTES];
+    for (p, c) in a.params[id].plugs.iter_mut().zip([v, 0]) {
+        p.extra = case(c);
     }
-    link.extra = vec![0; CASE_BYTES];
+    link.extra = case(0);
     a.params[id].add_plug(S32_LINK_GROUP, 0, link)?;
-    let name: u32 = a.pool.add("State");
-    a.params[state].add_plug(LINK_GROUP, 0, Plug { a: id as u32, b: name, extra: Vec::new() })?;
+    let name: u32 = a.pool.add(out);
+    a.params[query].add_plug(LINK_GROUP, 0, Plug { a: id as u32, b: name, extra: Vec::new() })?;
     Ok(id)
 }
 
@@ -130,9 +136,12 @@ pub fn patch_scheduler(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = open(raw, "player scheduler")?;
     let old: usize = root(&a).ok_or(E::Format("hook wheel: the player scheduler graph has no root"))?;
     let state: usize = a.add_node(&Spec::query(HOOK_STATE, "ootrr-hook-wheel#state").out(S32, "State"))?;
-    let busy: usize = write_busy(&mut a, "ootrr-hook-wheel#busy", true, true)?;
+    let verb: usize = a.add_node(&Spec::query(ACTION_VERB, "ootrr-hook-wheel#verb").idle(S32, "ActionSlot", int(MAIN_SLOT)).out(S32, "ActionVerb"))?;
+    let out: usize = write_busy(&mut a, "ootrr-hook-wheel#busy", true, true)?;
+    let windup: usize = write_busy(&mut a, "ootrr-hook-wheel#windup", true, true)?;
     let idle: usize = write_busy(&mut a, "ootrr-hook-wheel#idle", false, true)?;
-    let pick: usize = state_switch(&mut a, "ootrr-hook-wheel#pick", state, idle, busy)?;
+    let home: usize = s32_switch(&mut a, "ootrr-hook-wheel#home", (verb, "ActionVerb"), SHOOT_VERB, windup, idle)?;
+    let pick: usize = s32_switch(&mut a, "ootrr-hook-wheel#pick", (state, "State"), NO_HOOK, home, out)?;
     let top: usize = a.add_node(&both("ootrr-hook-wheel#root", old, pick))?;
     set_root(&mut a, top)?;
     close(&a, "player scheduler")
@@ -233,12 +242,15 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
 mod tests {
     use super::*;
     use crate::ageless::Opts;
+    use crate::byml::Node;
     use crate::now_playing;
     use crate::pickup_pack::rows::{find, HEAP};
     use crate::qol::gear_cycle;
     use crate::rsizetable::{load, Rst};
     use crate::staging::grow_out;
     use std::path::PathBuf as PB;
+
+    const KIDS: usize = 2;
 
     type Patch = fn(&[u8]) -> Res<Vec<u8>>;
 
@@ -306,29 +318,49 @@ mod tests {
         let top: usize = root(&a).unwrap();
         let ks: Vec<usize> = kids(&a, top);
         assert_eq!((a.el_type(top), ks.len(), ks[0]), (3, 2, root(&before).unwrap()));
-        let s: usize = ks[1];
-        assert_eq!(a.el_type(s), S32_SWITCH);
-        let q: usize = source(&a, s, S32);
-        assert_eq!(a.el_name(q), HOOK_STATE);
-        let cases: Vec<Plug> = a.params[s].group(KIDS).to_vec();
-        assert_eq!(cases.len(), 2);
-        assert!(cases.iter().all(|p| p.extra == vec![0; CASE_BYTES]));
-        for (p, v) in cases.iter().zip([false, true]) {
-            let i: usize = p.a as usize;
+        let (home, out): (usize, usize) = cases(&a, ks[1], HOOK_STATE, NO_HOOK);
+        let (windup, idle): (usize, usize) = cases(&a, home, ACTION_VERB, SHOOT_VERB);
+        assert_eq!(a.in_s32(source(&a, home, S32), "ActionSlot"), Some(MAIN_SLOT));
+        for (i, v) in [(out, true), (windup, true), (idle, false)] {
             assert_eq!((a.el_name(i), a.in_str(i, "GameDataFullName")), (SET_BOOL, Some(BUSY)));
             assert_eq!((bool_in(&a, i, "Value"), each_frame(&a, i), a.in_s32(i, "GameDataIndex")), (v, true, Some(-1)));
+        }
+        assert_eq!(a.els.len(), before.els.len() + 8);
+    }
+
+    fn cases(a: &Ainb, s: usize, query: &str, v: i32) -> (usize, usize) {
+        assert_eq!((a.el_type(s), a.el_name(source(a, s, S32))), (S32_SWITCH, query));
+        let [hit, other] = kids_of(a, s) else {
+            panic!("the switch on {query} does not have two cases");
+        };
+        assert_eq!((&hit.extra, &other.extra), (&case(v), &case(0)));
+        (hit.a as usize, other.a as usize)
+    }
+
+    #[test]
+    fn the_shoot_verb_is_the_one_the_game_sets_for_a_hookshot_shot() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        for p in PACKS {
+            for f in ["AI/Player.scheduler.hookshotshoot.module.ainb", "AI/Player.scheduler.wait.module.ainb"] {
+                let a: Ainb = Ainb::parse(&inner(&mut rf, p, f)).unwrap();
+                let i: usize = kid(&a, root(&a).unwrap(), "HookshotShoot");
+                assert_eq!((a.el_name(i), a.in_s32(i, "ActionVerb")), ("ExecuteBSASetActionVerb", Some(SHOOT_VERB)), "{p} {f}");
+                assert_eq!(a.prop_s32(i, "ActionSlot"), Some(MAIN_SLOT), "{p} {f}");
+            }
         }
     }
 
     #[test]
-    fn the_s32_switch_is_wired_like_the_games_own_hook_state_switch() {
+    fn the_s32_switches_are_wired_like_the_games_own() {
         let Some(mut rf) = real() else {
             return;
         };
         let game: Ainb = Ainb::parse(&inner(&mut rf, PACKS[0], SHOOT)).unwrap();
         let a: Ainb = Ainb::parse(&patch_scheduler(&inner(&mut rf, PACKS[0], SCHEDULER)).unwrap()).unwrap();
-        let wiring = |a: &Ainb| {
-            let q: usize = a.find_els(HOOK_STATE)[0];
+        let wiring = |a: &Ainb, query: &str| {
+            let q: usize = a.find_els(query)[0];
             let s: usize = (0..a.els.len()).find(|&i| a.el_type(i) == S32_SWITCH && source(a, i, S32) == q).unwrap();
             let link: Vec<Plug> = a.params[s].group(S32_LINK_GROUP).to_vec();
             let back: Vec<Plug> = a.params[q].group(LINK_GROUP).to_vec();
@@ -338,7 +370,15 @@ mod tests {
             let word: Option<u32> = a.out_word(q, S32, 0).map(|w| w >> 31);
             (a.s(link[0].b).to_string(), link[0].extra.clone(), a.s(back[0].b).to_string(), back[0].extra.clone(), last, groups, word)
         };
-        assert_eq!(wiring(&a), wiring(&game));
+        for query in [HOOK_STATE, ACTION_VERB] {
+            assert_eq!(wiring(&a, query), wiring(&game, query), "{query}");
+        }
+        let slot = |a: &Ainb| {
+            let i: usize = a.find_els(ACTION_VERB)[0];
+            let x: crate::ainb::Input = a.input(S32, a.find_in(i, S32, "ActionSlot").unwrap()).unwrap();
+            (x.src, x.val.to_vec())
+        };
+        assert_eq!(slot(&a), slot(&game));
     }
 
     fn kids_of(a: &Ainb, i: usize) -> &[Plug] {
@@ -359,7 +399,7 @@ mod tests {
         let both_on: Ainb = Ainb::parse(&now_playing::graft(&ours, &cards).unwrap()).unwrap();
         assert!(audit(&both_on).is_empty());
         assert_eq!(kids(&both_on, root(&both_on).unwrap())[0], root(&Ainb::parse(&ours).unwrap()).unwrap());
-        assert_eq!(both_on.find_els(HOOK_STATE).len(), 1);
+        assert_eq!((both_on.find_els(HOOK_STATE).len(), both_on.find_els(ACTION_VERB).len()), (1, 1));
     }
 
     #[test]
