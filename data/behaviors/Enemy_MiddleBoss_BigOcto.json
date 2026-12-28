@@ -113,13 +113,6 @@
           "TurnAround:Juke|4.5|16|25"
         ]
       }
-    },
-    {
-      "op": "data",
-      "mode": "add",
-      "file": "BigOctoParam",
-      "path": "ShabomSummonArray/0/SummonTime",
-      "to": 240.0
     }
   ]
 }

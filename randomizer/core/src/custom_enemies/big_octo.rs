@@ -210,10 +210,6 @@ mod tests {
         sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap()
     }
 
-    fn rows_of(by: &By) -> Vec<(Option<&Nd>, Option<&Nd>)> {
-        by.root.get("ShabomSummonArray").and_then(Nd::as_arr).unwrap().iter().map(|r| (r.get("Life"), r.get("SummonTime"))).collect()
-    }
-
     const BOTH: [(&str, &str, &str); 2] = [(BASE, VANILLA_RECIPE, fa::IN_PLACE_SUFFIX), (CLASS, RECIPE, CLASS)];
 
     #[test]
@@ -222,13 +218,13 @@ mod tests {
         let boss: Recipe = parse(VANILLA_RECIPE).unwrap();
         let copy: Recipe = parse(RECIPE).unwrap();
         assert!(copy.enhanced.is_empty());
-        assert_eq!(boss.enhanced.len(), 6);
+        assert_eq!(boss.enhanced.len(), 5);
         let boss_on: Recipe = on.resolve(&boss).unwrap();
         let copy_on: Recipe = on.resolve(&copy).unwrap();
         assert_eq!(boss_on.changes[..boss.changes.len()], boss.changes[..]);
         assert_eq!(copy_on.changes[..copy.changes.len()], copy.changes[..]);
         assert_eq!(copy_on.changes[copy.changes.len()..], boss_on.changes[boss.changes.len()..]);
-        assert_eq!(boss_on.changes.len(), boss.changes.len() + 6);
+        assert_eq!(boss_on.changes.len(), boss.changes.len() + 5);
         assert_eq!(off.resolve(&boss).unwrap().changes, boss.changes);
         assert_eq!(off.resolve(&copy).unwrap().changes, copy.changes);
     }
@@ -253,17 +249,7 @@ mod tests {
             for cmd in ["Walk", "Warp", "SpinAttack", "TurnAround", "Walk:Spit", "SpinAttack:Sweep", "TurnAround:Juke", "SpinAttack:Breach", "Walk:Realign"] {
                 assert!(acts.cmd_root(cmd).is_some(), "{enemy} lacks {cmd}");
             }
-            let param: &Entry = es.iter().find(|e| e.name.contains("BigOctoParam") && e.name.contains(tag)).unwrap();
-            let by: By = By::parse(&param.data).unwrap();
-            assert_eq!(
-                rows_of(&by),
-                vec![
-                    (Some(&Nd::I32(999)), Some(&Nd::F32(240.0))),
-                    (Some(&Nd::I32(6)), Some(&Nd::F32(180.0))),
-                    (Some(&Nd::I32(3)), Some(&Nd::F32(90.0))),
-                ],
-                "{enemy}"
-            );
+            assert!(!es.iter().any(|e| e.name.contains("BigOctoParam") && e.name.contains(tag)), "{enemy}");
             assert!(m.outs.iter().any(|o| o.path.contains("Octorok_Bullet")), "{enemy} has no rock of its own");
             assert_damage_and_reaction(&es, &if enemy == BASE { format!("{BASE}{tag}") } else { enemy.to_string() });
         }
