@@ -39,6 +39,7 @@ pub enum Kind {
     Malon,
     Mido,
     Saria,
+    KakarikoSon,
 }
 
 pub const KINDS: [(Kind, &str, &str); 9] = [
@@ -130,6 +131,8 @@ pub const MIDO_TALKS: [&str; 5] = ["Talk_03", "Talk_18", "Talk_19", "Talk_20", "
 pub const SARIA_TALKS: [&str; 4] = ["Talk_004", "Talk_007", "Talk_024", "Talk_025"];
 /// The frog lines that invite a new song, where a rainy tune is suggested.
 pub const FROG_INVITES: [&str; 3] = ["Talk_11", "Talk_37", "Talk_38"];
+pub const SON_FILE: &str = "EventFlowMsg/Npc_Hylia_017_Child.msbt";
+pub const SON_TALKS: [&str; 6] = ["Talk_00", "Talk_01", "Talk_02", "Talk_03", "Talk_06", "Talk_07"];
 
 /// How a line is changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -518,6 +521,18 @@ pub fn edits_shown(d: &Data, seed: &SeedFile, o: &Opts, shown: &std::collections
         }
         push(Kind::Saria, SARIA_SCENE_FILE, SARIA_SCENE, Op::Append(t), "");
     }
+    if o.has(Kind::KakarikoSon)
+        && let Some(p) = place_of(d, seed, "Dead Hand Soul")
+    {
+        let t: String = format!(
+            "Wait... you're out in this dark looking for the {}?|Hmph. I heard it's hiding in {}. Don't tell anyone I told you.",
+            hi("Dead Hand Soul"),
+            hi(&p)
+        );
+        for l in SON_TALKS {
+            push(Kind::KakarikoSon, SON_FILE, l, Op::Append(t.clone()), "");
+        }
+    }
     out
 }
 
@@ -634,10 +649,10 @@ pub fn apply(raw: &[u8], es: &[Edit]) -> Res<Vec<u8>> {
 }
 
 pub fn note(o: &Opts) -> Option<String> {
-    if !o.any() {
+    let names: Vec<&str> = KINDS.iter().filter(|k| o.has(k.0)).map(|k| k.2).collect();
+    if names.is_empty() {
         return None;
     }
-    let names: Vec<&str> = KINDS.iter().filter(|k| o.has(k.0)).map(|k| k.2).collect();
     Some(format!(
         "Character hints: {}. Their lines are rewritten in every language (the hint itself is in English), experimental and untested in the game.",
         names.join(", ")
@@ -795,6 +810,37 @@ mod tests {
         assert!(matches!(&sheik.op, Op::Append(t) if t.contains("Zora's River")), "{sheik:?}");
         let malon: &Edit = es.iter().find(|e| e.kind == Kind::Malon).unwrap();
         assert!(matches!(&malon.op, Op::Append(t) if t.contains("Lake Hylia")), "{malon:?}");
+    }
+
+    #[test]
+    fn feat_the_kakariko_son_tells_where_the_dead_hand_soul_was_placed() {
+        let d: Data = Data::load().unwrap();
+        let o: Opts = Opts { on: [Kind::KakarikoSon].into() };
+        for (loc, area) in [("ZR Frogs Ocarina Game", "Zora's River"), ("Graveyard Dampe Race Hookshot Chest", "the Graveyard"), ("LH Sun", "Lake Hylia")] {
+            let es: Vec<Edit> = edits(&d, &seed(&[(loc, "Dead Hand Soul")]), &o);
+            let labels: Vec<&str> = es.iter().map(|e| e.label.as_str()).collect();
+            assert_eq!(labels, SON_TALKS);
+            for e in &es {
+                assert_eq!((e.kind, e.file), (Kind::KakarikoSon, SON_FILE));
+                let Op::Append(t) = &e.op else { panic!("{e:?}") };
+                assert!(t.contains(&hi("Dead Hand Soul")) && t.contains(&hi(area)), "{t}");
+                let laid: String = layout(t, e.page_prefix);
+                assert!(msbt::from_markup(&laid).is_ok(), "{laid}");
+                assert_eq!(laid.split(PAGE).count(), t.split('|').count(), "{laid}");
+                for page in laid.split(PAGE) {
+                    assert!(page.lines().count() <= LINES && page.lines().all(|l| visible(l) <= WIDTH), "{page}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn feat_the_kakariko_son_keeps_his_words_when_the_dead_hand_soul_is_not_placed() {
+        let d: Data = Data::load().unwrap();
+        let o: Opts = Opts { on: [Kind::KakarikoSon].into() };
+        assert!(edits(&d, &seed(&[]), &o).is_empty());
+        assert!(edits(&d, &seed(&[("LH Sun", "Kokiri Sword")]), &o).is_empty());
+        assert_eq!(note(&o), None);
     }
 
     #[test]
