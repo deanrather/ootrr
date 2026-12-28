@@ -422,16 +422,25 @@ fn zone(a: &mut Ainb, p: &Plan) -> Res<(usize, Option<usize>)> {
 
 pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
     fresh_ids(a, p)?;
-    let (held_at, armed): (usize, Option<usize>) = zone(a, p)?;
+    let (held_at, sword_at): (usize, Option<usize>) = zone(a, p)?;
+    let soul_at: Option<usize> = match p.soul_flags.iter().find_map(|f| f.as_deref()) {
+        Some(f) => Some(bool_node(a, f, &format!("{SEED} {} soul", p.area))?),
+        None => None,
+    };
+    let armed: Option<(usize, i16)> = match (sword_at, soul_at) {
+        (Some(w), Some(s)) => Some((multi_node(a, SWORD_AND, &format!("{SEED} {} armed", p.area), &[(w, 0), (s, 0)])?, 1)),
+        (Some(x), None) | (None, Some(x)) => Some((x, 0)),
+        (None, None) => None,
+    };
     let inside_at: usize = match armed {
-        Some(sword_at) => multi_node(a, SWORD_AND, &format!("{SEED} {} inside sword", p.area), &[(held_at, 1), (sword_at, 0)])?,
+        Some((arm, plug)) => multi_node(a, SWORD_AND, &format!("{SEED} {} inside sword", p.area), &[(held_at, 1), (arm, plug as u16)])?,
         None => held_at,
     };
     let mut at: Vec<usize> = Vec::new();
     for (j, id) in p.guards.iter().enumerate() {
         at.push(actor_node(a, id, p.modes[j], inside_at, armed, true, None)?);
     }
-    let done: Vec<(usize, i16)> = guards_done(a, p, &at)?;
+    let done: Vec<(usize, i16)> = if p.counters.is_empty() { Vec::new() } else { guards_done(a, p, &at)? };
     for id in &p.hands {
         actor_node(a, id, Mode::Trigger, inside_at, armed, false, None)?;
     }
@@ -466,13 +475,14 @@ pub(crate) fn fight(a: &mut Ainb, p: &Plan, flag: &str, lock: &Scene, shown: &Sc
     let go: usize = multi_node(a, AND_PLAIN, &format!("{SEED} {} enter loud", p.area), &[(enter, 1), (quiet, 0)])?;
     let calm: usize = multi_node(a, AND_PLAIN, &format!("{SEED} {} enter quiet", p.area), &[(enter, 1), (quiet, 1)])?;
     let l: gs::Signal = gs::lock(a, lock, (go, 1), &[(calm, 1)])?;
+    let arm: Option<(usize, i16)> = armed.map(|at| (at, 0));
     let mut at: Vec<usize> = Vec::new();
     for (j, id) in p.guards.iter().enumerate() {
-        at.push(actor_node(a, id, p.modes[j], l.latch, armed, true, Some(before))?);
+        at.push(actor_node(a, id, p.modes[j], l.latch, arm, true, Some(before))?);
     }
     let done: Vec<(usize, i16)> = guards_done(a, p, &at)?;
     for id in &p.hands {
-        actor_node(a, id, Mode::Trigger, l.latch, armed, false, Some(before))?;
+        actor_node(a, id, Mode::Trigger, l.latch, arm, false, Some(before))?;
     }
     let settled: usize = delay(a, &format!("{SEED} {} settled", p.area), l.latch, 1, SETTLE_FRAMES)?;
     let mut all: Vec<(usize, u16)> = vec![(settled, 0)];
