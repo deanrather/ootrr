@@ -3,7 +3,7 @@ use std::path::Path as P;
 
 use crate::ainb::start;
 use crate::bomb_lift;
-use crate::difficulty::{enemy_seals, enemy_shutters, gates};
+use crate::difficulty::{enemy_ghosts, enemy_seals, enemy_shutters, gates};
 use crate::fast;
 use crate::flags_build::LIST_PATH;
 use crate::flow_locations::path_of;
@@ -53,6 +53,7 @@ pub fn list(d: &Data) -> Vec<String> {
     for b in gates::SOUL_BARRIERS {
         out.insert(b.base_pack.to_string());
     }
+    out.insert(enemy_ghosts::BASE_PACK.to_string());
     out.insert(enemy_seals::CHECK_PACK.to_string());
     out.insert(enemy_seals::TEMPLATE_LOGIC.to_string());
     out.insert(path_of(&format!("{}.bfevfl", enemy_seals::TEMPLATE_FLOW)));
