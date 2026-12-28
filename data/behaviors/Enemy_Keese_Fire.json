@@ -59,7 +59,8 @@
         "recovery": 48,
         "recover_as": "Walk",
         "require_bool": "IsFireKeese",
-        "require_value": true
+        "require_value": true,
+        "min_distance": 3.5
       }
     }
   ]

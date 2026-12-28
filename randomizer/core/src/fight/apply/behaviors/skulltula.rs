@@ -557,7 +557,7 @@ pub(super) fn apply_web_slam(es: &[Entry], n: &Names, st: &mut State, at_idx: us
         }
         let node: usize = build_web_slam(a, &seed, &cfg)?;
         add_command(a, &cmd_name, node, &seed)?;
-        dispatch_in_root(a, cfg.trigger, &format!("{seed} dispatch"), &[node], cfg.chance)?;
+        dispatch_in_root(a, cfg.trigger, &format!("{seed} dispatch"), &[node], cfg.chance, None)?;
         let bad: Vec<String> = audit(a);
         if !bad.is_empty() {
             return Err(E::Msg(format!("skulltula_web_slam: action root audit failed: {}", bad.join("; "))).into());

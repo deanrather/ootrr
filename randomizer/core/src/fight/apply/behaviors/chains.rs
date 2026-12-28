@@ -718,7 +718,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             post_phases.push((rec_vid, rvar));
         }
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None)? {
+        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None, None)? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
         let post_refs: Vec<(i32, &str)> = post_phases.iter().map(|(v, s)| (*v, s.as_str())).collect();
@@ -766,11 +766,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         }
         crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
         if in_action_root {
-            super::feints::dispatch_in_root(a, &trigger, &format!("{} root {label}", n.enemy), &[entry], chance)?;
+            super::feints::dispatch_in_root(a, &trigger, &format!("{} root {label}", n.enemy), &[entry], chance, None)?;
             return Ok(());
         }
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None)? {
+        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None, None)? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
         Ok(())

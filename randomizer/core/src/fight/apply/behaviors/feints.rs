@@ -2,7 +2,7 @@ use std::collections::BTreeMap as BM;
 
 use super::super::resolve_ref;
 use super::*;
-use crate::ainb::build::{Spec, LINKED};
+use crate::ainb::build::{Spec, LINKED, QUERY};
 use crate::ainb::graft::{add_command, clone_leaf, copy_sharing_sources, graft, set_command, valid_command_name, SIMULTANEOUS};
 use crate::difficulty::backup::TIMER;
 use crate::difficulty::hook::{self, flag, PARALLEL};
@@ -401,7 +401,24 @@ pub(super) fn distance_condition(dist: f32, far: bool) -> Nd {
     ])
 }
 
-fn patch_selector(y: &mut By, verb_hash: u32, base_var: &str, specs: &[(String, i32, f32)], chance: i32, close: Option<(f32, f32)>) -> bool {
+fn push_pick_condition(c: &mut Nd, cond: Nd) {
+    match c.get_mut("PickConditions") {
+        Some(Nd::Arr(pcs)) => pcs.push(cond),
+        _ => {
+            c.set("PickConditions", Nd::Arr(vec![cond]));
+        }
+    }
+}
+
+fn patch_selector(
+    y: &mut By,
+    verb_hash: u32,
+    base_var: &str,
+    specs: &[(String, i32, f32)],
+    chance: i32,
+    close: Option<(f32, f32)>,
+    min_dist: Option<f32>,
+) -> bool {
     let Some(Nd::Arr(arr)) = y.root.get_mut("ActionVerbContainers") else {
         return false;
     };
@@ -419,28 +436,47 @@ fn patch_selector(y: &mut By, verb_hash: u32, base_var: &str, specs: &[(String, 
         }
         let orig: Nd = c.clone();
         if chance == 100 {
-            let (first_var, _, first_share): &(String, i32, f32) = &specs[0];
-            set_container_variation(c, verb_hash, base_var, first_var);
-            if *first_share < 1.0 {
-                scale_f32_field(c, "RandomWeight", *first_share);
-                scale_f32_field(c, "AddWeightOnNotPicked", *first_share);
-            }
-            for (var, _, share) in &specs[1..] {
-                let mut dup: Nd = orig.clone();
-                set_container_variation(&mut dup, verb_hash, base_var, var);
-                scale_f32_field(&mut dup, "RandomWeight", *share);
-                scale_f32_field(&mut dup, "AddWeightOnNotPicked", *share);
-                added.push(dup);
+            if let Some(d) = min_dist {
+                push_pick_condition(c, distance_condition(d, false));
+                let far_cond: Nd = distance_condition(d, true);
+                for (var, _, share) in specs {
+                    let mut dup: Nd = orig.clone();
+                    set_container_variation(&mut dup, verb_hash, base_var, var);
+                    if *share < 1.0 {
+                        scale_f32_field(&mut dup, "RandomWeight", *share);
+                        scale_f32_field(&mut dup, "AddWeightOnNotPicked", *share);
+                    }
+                    push_pick_condition(&mut dup, far_cond.clone());
+                    added.push(dup);
+                }
+            } else {
+                let (first_var, _, first_share): &(String, i32, f32) = &specs[0];
+                set_container_variation(c, verb_hash, base_var, first_var);
+                if *first_share < 1.0 {
+                    scale_f32_field(c, "RandomWeight", *first_share);
+                    scale_f32_field(c, "AddWeightOnNotPicked", *first_share);
+                }
+                for (var, _, share) in &specs[1..] {
+                    let mut dup: Nd = orig.clone();
+                    set_container_variation(&mut dup, verb_hash, base_var, var);
+                    scale_f32_field(&mut dup, "RandomWeight", *share);
+                    scale_f32_field(&mut dup, "AddWeightOnNotPicked", *share);
+                    added.push(dup);
+                }
             }
         } else {
             scale_f32_field(c, "RandomWeight", keep);
             scale_f32_field(c, "AddWeightOnNotPicked", keep);
+            let far_cond: Option<Nd> = min_dist.map(|d| distance_condition(d, true));
             for (var, _, share) in specs {
                 let mut dup: Nd = orig.clone();
                 set_container_variation(&mut dup, verb_hash, base_var, var);
                 let factor: f32 = take * *share;
                 scale_f32_field(&mut dup, "RandomWeight", factor);
                 scale_f32_field(&mut dup, "AddWeightOnNotPicked", factor);
+                if let Some(ref fc) = far_cond {
+                    push_pick_condition(&mut dup, fc.clone());
+                }
                 added.push(dup);
             }
         }
@@ -452,12 +488,7 @@ fn patch_selector(y: &mut By, verb_hash: u32, base_var: &str, specs: &[(String, 
                 let w: f32 = weight * *share;
                 near.set("RandomWeight", Nd::F32(w));
                 near.set("AddWeightOnNotPicked", Nd::F32(w));
-                match near.get_mut("PickConditions") {
-                    Some(Nd::Arr(pcs)) => pcs.push(dist_cond.clone()),
-                    _ => {
-                        near.set("PickConditions", Nd::Arr(vec![dist_cond.clone()]));
-                    }
-                }
+                push_pick_condition(&mut near, dist_cond.clone());
                 added.push(near);
             }
         }
@@ -575,6 +606,32 @@ fn aims_live(a: &Ainb, invoke: usize) -> bool {
         })
 }
 
+fn min_distance_gate(a: &mut Ainb, seed: &str, min_dist: f32, far: usize, close: usize) -> Res<usize> {
+    let me: usize = a.add_node(&Spec::query("QueryActorGetPosition", &format!("{seed} me")).spare(VEC3_KIND, "Position"))?;
+    let target: usize = super::steer::live_target(a, &format!("{seed} tgt"))?;
+    let dist_seed: String = format!("{seed} dist");
+    let mut dist_spec: Spec = Spec::node("QueryMathCalcVectorDistance", &dist_seed);
+    dist_spec.role = QUERY;
+    let dist: usize = a.add_node(
+        &dist_spec
+            .prop(1, "IsCalcSquareDistance", flag(false))
+            .prop(1, "IsCalcXZDistance", flag(true))
+            .prop(1, "OutputOnlyOnEnter", flag(true))
+            .idle(VEC3_KIND, "FromVector", vec![0; 12])
+            .idle(VEC3_KIND, "ToVector", vec![0; 12])
+            .out(2, "F32"),
+    )?;
+    a.feed(dist, VEC3_KIND, "FromVector", me, "Position")?;
+    a.feed(dist, VEC3_KIND, "ToVector", target, "LastUpdatedPos")?;
+    let too_close: usize = a.add_node(
+        &Spec::query("QueryMathLessOrEqualF32", &format!("{seed} close"))
+            .linked(2, "F32", dist, 0)
+            .constant(2, "F32Base", min_dist.to_le_bytes().to_vec())
+            .out(1, "Bool"),
+    )?;
+    sticky_switch(a, &format!("{seed} min dist gate"), too_close, close, far)
+}
+
 fn gate_invokes(
     a: &mut Ainb,
     invokes: Vec<(usize, Option<u32>)>,
@@ -584,6 +641,7 @@ fn gate_invokes(
     chance: i32,
     track: bool,
     guard: Option<(&str, bool)>,
+    min_dist: Option<f32>,
 ) -> Res<()> {
     let snap: Ainb = a.clone();
     for (idx, (orig_inv, key)) in invokes.into_iter().enumerate() {
@@ -624,9 +682,13 @@ fn gate_invokes(
         };
         let roll: usize = build_roll(a, &seed, chance, verb_num, key)?;
         let pick: usize = sticky_switch(a, &format!("{seed} gate"), roll, feint_branch, orig_inv)?;
-        let sel: usize = match guard {
-            Some((bb_key, want)) => super::chains::bool_gate(a, &seed, bb_key, want, pick, orig_inv)?,
+        let ranged: usize = match min_dist {
+            Some(d) => min_distance_gate(a, &seed, d, pick, orig_inv)?,
             None => pick,
+        };
+        let sel: usize = match guard {
+            Some((bb_key, want)) => super::chains::bool_gate(a, &seed, bb_key, want, ranged, orig_inv)?,
+            None => ranged,
         };
         for (parent, plug_idx) in parents {
             a.params[parent].plugs[plug_idx].a = sel as u32;
@@ -645,6 +707,7 @@ fn apply_simple_seqs(
     label: &str,
     specs: &[(String, i32, f32)],
     chance: i32,
+    min_dist: Option<f32>,
 ) -> Result<bool, Fail> {
     let mut gated: BS<String> = BS::new();
     for asc in container_paths(es) {
@@ -669,7 +732,7 @@ fn apply_simple_seqs(
                 if invokes.is_empty() {
                     return Err(Refusal::new(Kind::Graph, format!("{}: {key} never invokes the action of its container", n.enemy)).into());
                 }
-                gate_invokes(a, invokes, label, 0, specs, chance, false, None)?;
+                gate_invokes(a, invokes, label, 0, specs, chance, false, None, min_dist)?;
             }
             own_container(es, n, st, &asc)?;
             if let Some((_, y)) = st.bymls.get_mut(&asc)
@@ -693,9 +756,10 @@ fn apply_selectors(
     specs: &[(String, i32, f32)],
     chance: i32,
     close: Option<(f32, f32)>,
+    min_dist: Option<f32>,
 ) -> Result<bool, Fail> {
     let edited: usize = edit_selectors(es, n, st, &|_: &str, y: &By| selector_matches(y, verb_hash, base_var), &|y: &mut By| {
-        patch_selector(y, verb_hash, base_var, specs, chance, close);
+        patch_selector(y, verb_hash, base_var, specs, chance, close, min_dist);
     })?;
     Ok(edited > 0)
 }
@@ -914,6 +978,7 @@ fn dispatch_at_root(
     variation: &str,
     specs: &[(String, i32, f32)],
     chance: i32,
+    min_dist: Option<f32>,
 ) -> Result<bool, Fail> {
     let action_path: String = n
         .bsa
@@ -929,11 +994,11 @@ fn dispatch_at_root(
     if var_roots.is_empty() {
         return Ok(false);
     }
-    dispatch_in_root(a, command, &format!("{} root dispatch {command}:{variation}", n.enemy), &var_roots, chance)?;
+    dispatch_in_root(a, command, &format!("{} root dispatch {command}:{variation}", n.enemy), &var_roots, chance, min_dist)?;
     Ok(true)
 }
 
-pub(super) fn dispatch_in_root(a: &mut Ainb, command: &str, seed: &str, branches: &[usize], chance: i32) -> Res<()> {
+pub(super) fn dispatch_in_root(a: &mut Ainb, command: &str, seed: &str, branches: &[usize], chance: i32, min_dist: Option<f32>) -> Res<()> {
     let cur: usize = a.cmd_root(command).ok_or(E::Format("Missing command root"))?;
     let alt: usize = if branches.len() == 1 {
         branches[0]
@@ -942,7 +1007,11 @@ pub(super) fn dispatch_in_root(a: &mut Ainb, command: &str, seed: &str, branches
         sticky_switch(a, &format!("{seed} split gate"), split_roll, branches[0], branches[1])?
     };
     let roll: usize = a.add_node(&build_draw(&format!("{seed} roll"), chance))?;
-    let sel: usize = sticky_switch(a, &format!("{seed} gate"), roll, alt, cur)?;
+    let pick: usize = sticky_switch(a, &format!("{seed} gate"), roll, alt, cur)?;
+    let sel: usize = match min_dist {
+        Some(d) => min_distance_gate(a, seed, d, pick, cur)?,
+        None => pick,
+    };
     crate::ainb::graft::set_command(a, command, sel)
 }
 
@@ -978,13 +1047,14 @@ pub(super) fn patch_dispatch(
     close: Option<(f32, f32)>,
     track: bool,
     guard: Option<(&str, bool)>,
+    min_dist: Option<f32>,
 ) -> Result<bool, Fail> {
     let (base_verb, base_var): (&str, &str) = command.split_once(':').unwrap_or((command, ""));
     let verb: Option<i32> = verb_id(base_verb);
     let verb_hash: u32 = murmur3_32(base_verb.as_bytes(), 0);
     let label: String = format!("{} dispatch {command}:{variation}", n.enemy);
-    let matched_sel: bool = apply_selectors(es, n, st, verb_hash, base_var, specs, chance, close)?;
-    let matched_simple: bool = apply_simple_seqs(es, rf, n, st, verb_hash, base_var, &label, specs, chance)?;
+    let matched_sel: bool = apply_selectors(es, n, st, verb_hash, base_var, specs, chance, close, min_dist)?;
+    let matched_simple: bool = apply_simple_seqs(es, rf, n, st, verb_hash, base_var, &label, specs, chance, min_dist)?;
     let mut matched_seq: bool = false;
     let (verb_num, seq_paths): (i32, Vec<String>) = match verb {
         Some(v) => (v, fight_graphs(es, n)),
@@ -1004,13 +1074,13 @@ pub(super) fn patch_dispatch(
         return Err(Refusal::new(Kind::BadValue, format!("{}: {what} needs a fight graph that invokes {command} itself", n.enemy)).into());
     }
     if split && !matched_sel && !matched_simple {
-        return dispatch_at_root(es, n, st, command, variation, specs, chance);
+        return dispatch_at_root(es, n, st, command, variation, specs, chance, min_dist);
     }
     for (seq_path, seq_invokes) in hits {
         matched_seq = true;
         let seq_dst: String = ensure_global_or_pack_ainb(es, rf, n, st, &seq_path, "feint")?;
         let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("Missing LandBattle graph"))?;
-        gate_invokes(a, seq_invokes, &label, verb_num, specs, chance, track, guard)?;
+        gate_invokes(a, seq_invokes, &label, verb_num, specs, chance, track, guard, min_dist)?;
         st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
     }
     Ok(matched_sel || matched_simple || matched_seq)
@@ -1118,11 +1188,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
         feint_roots.push(feint_root);
     }
     if in_action_root {
-        dispatch_in_root(a, &command, &format!("{} root feint {command}:{variation}", n.enemy), &feint_roots, chance)?;
+        dispatch_in_root(a, &command, &format!("{} root feint {command}:{variation}", n.enemy), &feint_roots, chance, None)?;
         return Ok(());
     }
 
-    if !patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, close, false, None)? {
+    if !patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, close, false, None, None)? {
         return Err(refuse(format!("LandBattle has no {command} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())
@@ -1270,7 +1340,7 @@ mod tests {
         ];
 
         let mut y30: By = mk(Nd::U32(h));
-        assert!(patch_selector(&mut y30, h, "", &single, 30, None));
+        assert!(patch_selector(&mut y30, h, "", &single, 30, None, None));
         let orig30: Vec<(f32, f32)> = find_selector_weights(&y30, h, "");
         let feint30: Vec<(f32, f32)> = find_selector_weights(&y30, h, "Feint");
         assert_eq!(orig30.len(), 1);
@@ -1281,17 +1351,17 @@ mod tests {
         assert!((feint30[0].1 - 0.15).abs() < 1e-5);
 
         let mut y100: By = mk(Nd::I32(h as i32));
-        assert!(patch_selector(&mut y100, h, "", &single, 100, None));
+        assert!(patch_selector(&mut y100, h, "", &single, 100, None, None));
         assert!(find_selector_weights(&y100, h, "").is_empty());
         assert_eq!(find_selector_weights(&y100, h, "Feint"), vec![(1.0, 0.5)]);
 
         let mut y0: By = mk(Nd::U32(h));
-        assert!(patch_selector(&mut y0, h, "", &single, 0, None));
+        assert!(patch_selector(&mut y0, h, "", &single, 0, None, None));
         assert_eq!(find_selector_weights(&y0, h, ""), vec![(1.0, 0.5)]);
         assert!(find_selector_weights(&y0, h, "Feint").is_empty());
 
         let mut yd30: By = mk(Nd::U32(h));
-        assert!(patch_selector(&mut yd30, h, "", &dual, 30, None));
+        assert!(patch_selector(&mut yd30, h, "", &dual, 30, None, None));
         let od30: Vec<(f32, f32)> = find_selector_weights(&yd30, h, "");
         let sd30: Vec<(f32, f32)> = find_selector_weights(&yd30, h, "FeintShort");
         let ld30: Vec<(f32, f32)> = find_selector_weights(&yd30, h, "FeintLong");
@@ -1300,7 +1370,7 @@ mod tests {
         assert!((ld30[0].0 - 0.15).abs() < 1e-5);
 
         let mut yd100: By = mk(Nd::U32(h));
-        assert!(patch_selector(&mut yd100, h, "", &dual, 100, None));
+        assert!(patch_selector(&mut yd100, h, "", &dual, 100, None, None));
         assert!(find_selector_weights(&yd100, h, "").is_empty());
         assert_eq!(find_selector_weights(&yd100, h, "FeintShort"), vec![(0.5, 0.25)]);
         assert_eq!(find_selector_weights(&yd100, h, "FeintLong"), vec![(0.5, 0.25)]);

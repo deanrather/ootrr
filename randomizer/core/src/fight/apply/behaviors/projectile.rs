@@ -59,6 +59,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "damage", title: "Projectile damage", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to keep the donor's damage, or 1 to 80. 4 is one heart." },
         ParamDef { key: "elink_user", title: "Projectile effect user", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to keep the donor's look, or name an effect user of the game (for example Twinrova_Bullet_IceBullet). Sound and flight stay the donor's." },
         ParamDef { key: "survive_water", title: "Survive water", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Keep the projectile flying straight when it touches water, even if the donor's own dies there (for example PoeHyrule_Bullet_FireBall)." },
+        ParamDef { key: "min_distance", title: "Minimum trigger distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 for any range, or 0.5 to 30.0 metres so the enemy only shoots when the target is farther away than this distance." },
     ],
     heap_extra: 0x28000,
 };
@@ -352,6 +353,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let damage: i32 = param_s32(&CARD, values, "damage", at)?;
     let elink_user: String = param_str(&CARD, values, "elink_user", at)?;
     let survive_water: bool = param_bool(&CARD, values, "survive_water", at)?;
+    let min_distance: f32 = param_f32(&CARD, values, "min_distance", at)?;
+    if !min_distance.is_finite() || (min_distance != 0.0 && !(0.5..=30.0).contains(&min_distance)) {
+        return Err(refuse("Use 0 to disable or 0.5 to 30.0 m for min_distance".into()).into());
+    }
+    let min_dist: Option<f32> = (min_distance > 0.0).then_some(min_distance);
     if !(12..=120).contains(&charge) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) || !(1.0..=40.0).contains(&speed) {
         return Err(refuse("Use 12 to 120 frames for charge and recovery, 0 to 100 for chance and 1 to 40 for speed".into()).into());
     }
@@ -488,12 +494,12 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         None
     };
     if in_action_root {
-        dispatch_in_root(a, &trigger, &format!("{seed} root"), &[state], chance)?;
+        dispatch_in_root(a, &trigger, &format!("{seed} root"), &[state], chance, min_dist)?;
         return Ok(());
     }
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
     let guard: Option<(&str, bool)> = (!require_bool.is_empty()).then_some((require_bool.as_str(), require_value));
-    if !patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, guard)? {
+    if !patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, guard, min_dist)? {
         return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
     }
     if let Some((vid, ref rvar)) = cool_info
@@ -1406,6 +1412,153 @@ mod tests {
                 Err(Fail::Refused(e)) => assert!(e.text.contains(why), "{key}: {}", e.text),
                 Err(_) => panic!("{key} failed without a refusal"),
                 Ok(_) => panic!("{key} was accepted"),
+            }
+        }
+    }
+
+    fn min_dist_thresholds(a: &Ainb) -> Vec<f32> {
+        let mut out: Vec<f32> = Vec::new();
+        for i in a.find_els("QueryMathLessOrEqualF32") {
+            let Some(g) = a.find_in(i, 2, "F32Base") else { continue };
+            let Some(inp) = a.input(2, g) else { continue };
+            if inp.val.len() == 4 {
+                out.push(f32::from_le_bytes(inp.val[..4].try_into().unwrap()));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn feat_projectile_min_distance_gates_fight_graph_selector_and_action_root() {
+        let Some(mut rf) = romfs() else { return };
+        let liz_es: Vec<Entry> = pack_of(&mut rf, "Enemy_Lizalfos");
+        let liz_ch: Change = Change::Behavior {
+            id: "magma".to_string(),
+            card: CARD.id.to_string(),
+            values: vec![
+                ("trigger".to_string(), J::from("BasicAttack")),
+                ("variation".to_string(), J::from("MagmaSpit")),
+                ("chance".to_string(), J::Int(50)),
+                ("bone".to_string(), J::from("Chin")),
+                ("charge_as".to_string(), J::from("Uproar")),
+                ("min_distance".to_string(), J::Num(3.5)),
+            ],
+        };
+        let liz_ap: Applied = apply_recipe(&liz_es, &recipe_v2("Enemy_Lizalfos", "Enemy_Lizalfos", vec![liz_ch]), &mut rf).unwrap();
+        assert_audited(&liz_ap.entries);
+        let mut saw_fight_gate: bool = false;
+        for e in liz_ap.entries.iter().filter(|e| e.name.contains("LandBattle") && e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            let dists: Vec<usize> = a.find_els("QueryMathCalcVectorDistance");
+            if !dists.is_empty() && min_dist_thresholds(&a).contains(&3.5) {
+                assert_eq!(a.prop_bool(dists[0], "IsCalcXZDistance"), Some(true));
+                assert_eq!(a.prop_bool(dists[0], "IsCalcSquareDistance"), Some(false));
+                assert_eq!(a.prop_bool(dists[0], "OutputOnlyOnEnter"), Some(true));
+                saw_fight_gate = true;
+            }
+        }
+        assert!(saw_fight_gate, "Lizalfos LandBattle missing 3.5 m min_distance gate");
+
+        let baba_es: Vec<Entry> = pack_of(&mut rf, "Enemy_Dekubaba");
+        let baba_ch: Change = Change::Behavior {
+            id: "seed".to_string(),
+            card: CARD.id.to_string(),
+            values: vec![
+                ("trigger".to_string(), J::from("BasicAttack")),
+                ("variation".to_string(), J::from("Spit")),
+                ("chance".to_string(), J::Int(40)),
+                ("bone".to_string(), J::from("Head")),
+                ("charge_as".to_string(), J::from("Wait")),
+                ("in_action_root".to_string(), J::Bool(true)),
+                ("min_distance".to_string(), J::Num(4.0)),
+            ],
+        };
+        let baba_ap: Applied = apply_recipe(&baba_es, &recipe_v2("Enemy_Dekubaba", "Enemy_Dekubaba", vec![baba_ch]), &mut rf).unwrap();
+        assert_audited(&baba_ap.entries);
+        let mut saw_root_gate: bool = false;
+        for e in baba_ap.entries.iter().filter(|e| e.name.ends_with(".action.root.ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            if min_dist_thresholds(&a).contains(&4.0) {
+                saw_root_gate = true;
+            }
+        }
+        assert!(saw_root_gate, "Deku Baba ActionRoot missing 4.0 m min_distance gate");
+
+        for chance in [50, 100] {
+            let din_es: Vec<Entry> = pack_of(&mut rf, "Enemy_Dinolfos");
+            let din_ch: Change = Change::Behavior {
+                id: "breath".to_string(),
+                card: CARD.id.to_string(),
+                values: vec![
+                    ("trigger".to_string(), J::from("RushAttack")),
+                    ("variation".to_string(), J::from("Breath")),
+                    ("chance".to_string(), J::Int(chance)),
+                    ("bone".to_string(), J::from("Chin")),
+                    ("charge_as".to_string(), J::from("Uproar")),
+                    ("min_distance".to_string(), J::Num(4.5)),
+                ],
+            };
+            let din_ap: Applied = apply_recipe(&din_es, &recipe_v2("Enemy_Dinolfos", "Enemy_Dinolfos", vec![din_ch]), &mut rf).unwrap();
+            assert_audited(&din_ap.entries);
+            let mut saw_far: bool = false;
+            let mut saw_close_melee: bool = false;
+            for e in din_ap.entries.iter().filter(|e| e.name.contains("ActionVerbContainerSelector")) {
+                let y: By = By::parse(&e.data).unwrap();
+                let Some(rows) = y.root.get("ActionVerbContainers").and_then(Nd::as_arr) else { continue };
+                for row in rows {
+                    let is_breath: bool = row
+                        .get("ActionList")
+                        .and_then(Nd::as_arr)
+                        .is_some_and(|l| l.iter().any(|x| x.get("ActionVerbVariation").and_then(Nd::as_str) == Some("Breath")));
+                    let pcs: &[Nd] = row.get("PickConditions").and_then(Nd::as_arr).unwrap_or(&[]);
+                    let has_far: bool = pcs.iter().any(|p| {
+                        p.get("$type").and_then(Nd::as_str) == Some("game__bsa__ActionVerbPickConditionDistance")
+                            && matches!(p.get("Distance"), Some(Nd::F32(v)) if *v == 4.5)
+                            && matches!(p.get("IsUseFarDistance"), Some(Nd::Bool(true)))
+                    });
+                    let has_near: bool = pcs.iter().any(|p| {
+                        p.get("$type").and_then(Nd::as_str) == Some("game__bsa__ActionVerbPickConditionDistance")
+                            && matches!(p.get("Distance"), Some(Nd::F32(v)) if *v == 4.5)
+                            && matches!(p.get("IsUseFarDistance"), Some(Nd::Bool(false)))
+                    });
+                    if is_breath && has_far {
+                        saw_far = true;
+                    }
+                    if !is_breath && has_near {
+                        saw_close_melee = true;
+                    }
+                }
+            }
+            assert!(saw_far, "Dinolfos selector (chance={chance}) missing far distance condition");
+            assert_eq!(saw_close_melee, chance == 100, "Dinolfos selector (chance={chance}) melee close condition mismatch");
+        }
+    }
+
+    #[test]
+    fn feat_projectile_min_distance_defaults_to_none_and_refuses_bad_values() {
+        let Some(mut rf) = romfs() else { return };
+        let liz_es: Vec<Entry> = pack_of(&mut rf, "Enemy_Lizalfos");
+        let build_with = |rf: &mut Romfs, md: Option<f64>| -> Result<Applied, Fail> {
+            let mut values: Vec<(String, J)> = vec![
+                ("trigger".to_string(), J::from("BasicAttack")),
+                ("variation".to_string(), J::from("MagmaSpit")),
+                ("bone".to_string(), J::from("Chin")),
+                ("charge_as".to_string(), J::from("Uproar")),
+            ];
+            if let Some(d) = md {
+                values.push(("min_distance".to_string(), J::Num(d)));
+            }
+            let ch: Change = Change::Behavior { id: "magma".to_string(), card: CARD.id.to_string(), values };
+            apply_recipe(&liz_es, &recipe_v2("Enemy_Lizalfos", "Enemy_Lizalfos", vec![ch]), rf)
+        };
+        let plain: Applied = build_with(&mut rf, None).unwrap();
+        let zero: Applied = build_with(&mut rf, Some(0.0)).unwrap();
+        assert_eq!(plain.entries.len(), zero.entries.len());
+        for bad in [-1.0, 0.25, 30.5] {
+            match build_with(&mut rf, Some(bad)) {
+                Err(Fail::Refused(e)) => assert!(e.text.contains("min_distance"), "{bad}: {}", e.text),
+                Err(_) => panic!("{bad} failed without a refusal"),
+                Ok(_) => panic!("{bad} was accepted"),
             }
         }
     }
