@@ -223,6 +223,7 @@ pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_Skulltula_Truth", include_str!("../../../../data/behaviors/Enemy_Skulltula_Truth.json")),
     ("Enemy_Stalchild", include_str!("../../../../data/behaviors/Enemy_Stalchild.json")),
     ("Enemy_Stalchild_Big", include_str!("../../../../data/behaviors/Enemy_Stalchild_Big.json")),
+    ("Enemy_Stalfos", include_str!("../../../../data/behaviors/Enemy_Stalfos.json")),
     ("Enemy_Wolfos", include_str!("../../../../data/behaviors/Enemy_Wolfos.json")),
     ("Enemy_Wolfos_White", include_str!("../../../../data/behaviors/Enemy_Wolfos_White.json")),
 ];
@@ -240,7 +241,11 @@ pub fn shipped_in_place() -> Res<Vec<crate::fight::recipe::Recipe>> {
 pub fn donor_sources() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for r in shipped_in_place().unwrap_or_default() {
-        for values in r.enhanced.iter().filter_map(|c| c.get("values")) {
+        for card in &r.enhanced {
+            if card.get("card").and_then(|v| v.as_str()) == Some("shield_bash") {
+                out.push(pack::pack_of("Enemy_MoblinClub_ShockWave"));
+            }
+            let Some(values) = card.get("values") else { continue };
             for key in ["donor_actor", "donor_projectile"] {
                 out.extend(values.get(key).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(pack::pack_of));
             }

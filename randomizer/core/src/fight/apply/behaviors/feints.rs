@@ -1807,6 +1807,91 @@ mod tests {
         }
     }
 
+    #[test]
+    fn feat_stalfos_in_place_enhanced_builds_and_audits_cleanly() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Stalfos")).unwrap()).unwrap();
+        let parsed: Recipe = crate::custom_enemies::shipped_in_place()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.enemy == "Enemy_Stalfos")
+            .unwrap();
+        assert!(parsed.enhanced.iter().all(|c| c.get("card").and_then(|v| v.as_str()) != Some("projectile_attack")));
+        assert!(crate::custom_enemies::donor_sources().contains(&pk::pack_of("Enemy_MoblinClub_ShockWave")));
+        let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        let action_path: &str = "AI/Enemy_Stalfos_Ootrr.action.root.ainb";
+        assert!(es.iter().all(|e| !e.name.ends_with("Enemy_Stalfos.action.root.ainb")));
+        let a: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+        assert!(audit(&a).is_empty(), "action audit: {:?}", audit(&a));
+        for cmd in [
+            "BasicAttack:Chance",
+            "BasicAttack:FeintShort",
+            "BasicAttack:FeintLong",
+            "ConsecutiveAttack:LateFinish",
+            "JumpAttack:Coil",
+            "BasicAttack:ShieldBash",
+        ] {
+            assert!(a.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
+        }
+        for cmd in ["BasicAttack:GraveBolt", "BasicAttack:FadeLeap", "BasicAttack:LeapFollow"] {
+            assert!(a.cmd_root(cmd).is_none(), "{cmd} must not exist");
+        }
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let g: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&g).is_empty(), "{}: {:?}", e.name, audit(&g));
+        }
+
+        let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file("Enemy_Stalfos")).unwrap().data).unwrap();
+        let packs: Vec<(&str, Option<&str>)> = ap.extra_packs.iter().map(|x| (x.actor.as_str(), x.donor.as_deref())).collect();
+        let bash: &str = "Enemy_Stalfos_Ootrr_ShieldBash";
+        assert_eq!(packs, [(bash, Some("Enemy_MoblinClub_ShockWave"))]);
+        let shooter_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("ShooterRef")).and_then(Nd::as_str).unwrap();
+        let shooter_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(shooter_ref).unwrap()).unwrap().data).unwrap();
+        let rows: Vec<(Option<u32>, Option<&str>)> = shooter_by
+            .root
+            .get("ShootableActorSettings")
+            .and_then(Nd::as_arr)
+            .unwrap()
+            .iter()
+            .map(|s| (super::super::combat::slot_hash(s), s.get("Actor").and_then(Nd::as_str)))
+            .collect();
+        let bash_file: String = pk::work(&pk::actor_file(bash));
+        assert_eq!(rows, [(Some(murmur3_32(b"ShieldBash", 0)), Some(bash_file.as_str()))]);
+        let bsa_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap();
+        let bsa_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(bsa_ref).unwrap()).unwrap().data).unwrap();
+        let slot: &str = bsa_by.root.get("ActionSlotMainAin").and_then(Nd::as_str).unwrap();
+        assert!(slot.ends_with("/Enemy_Stalfos_Ootrr.action.root.ain"), "{slot}");
+
+        let selectors: Vec<By> = ap
+            .entries
+            .iter()
+            .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
+            .map(|e| By::parse(&e.data).unwrap())
+            .collect();
+        assert!(!selectors.is_empty());
+        for (verb, variations) in [
+            ("BasicAttack", vec!["FeintShort", "FeintLong", "ShieldBash"]),
+            ("ConsecutiveAttack", vec!["LateFinish"]),
+            ("JumpAttack", vec!["Coil"]),
+        ] {
+            let h: u32 = murmur3_32(verb.as_bytes(), 0);
+            let mut seen: usize = 0;
+            for y in &selectors {
+                let base: usize = find_selector_weights(y, h, "Chance").len();
+                seen += base;
+                for var in &variations {
+                    assert_eq!(find_selector_weights(y, h, var).len(), base, "{verb}:{var}");
+                }
+            }
+            assert!(seen > 0, "no privatized selector offers {verb}:Chance");
+        }
+        let basic_h: u32 = murmur3_32(b"BasicAttack", 0);
+        for y in &selectors {
+            assert!(find_selector_weights(y, basic_h, "GraveBolt").is_empty());
+        }
+    }
+
     fn runs_from(a: &Ainb, top: usize, el: usize) -> bool {
         let mut open: Vec<usize> = vec![el];
         let mut seen: BS<usize> = BS::new();
