@@ -50,6 +50,7 @@ pub mod regen;
 pub mod respawn;
 pub mod saved_flags;
 pub mod spawn;
+pub mod stalfos_hidden;
 pub mod stats;
 pub mod surprises;
 pub mod size_data;
@@ -994,6 +995,8 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.mix.on() || !plando.is_empty() || o.extra > 0 || !gl.is_empty() || o.backup || o.encounters || o.spawn_combo {
         step(rf, &mut outs, have, fast_redead::stage)?;
         notes.push(fast_redead::NOTE.to_string());
+        step(rf, &mut outs, have, stalfos_hidden::stage)?;
+        notes.push(stalfos_hidden::NOTE.to_string());
     }
     if o.respawn == respawn::Mode::OnDefeat {
         step(rf, &mut outs, have, respawn::stage::stage)?;
@@ -2255,7 +2258,7 @@ mod tests {
         let before: Byml = rf.read_byml(regen::ACTOR_INFO).unwrap();
         let heap = |y: &Byml, n: &str| -> Option<Node> { crate::pickup_pack::rows::find(y, n)?.get(crate::pickup_pack::rows::HEAP).cloned() };
         let Some(Node::I32(h)) = heap(&before, "Enemy_Stalfos") else { panic!() };
-        assert_eq!(heap(&table, "Enemy_Stalfos"), Some(Node::I32(h + regen::HEAP_EXTRA + fairy::HEAP_EXTRA + backup::HEAP_EXTRA)), "the heap growth of each graph edit adds up");
+        assert_eq!(heap(&table, "Enemy_Stalfos"), Some(Node::I32(h + regen::HEAP_EXTRA + fairy::HEAP_EXTRA + backup::HEAP_EXTRA + stalfos_hidden::HEAP_EXTRA)), "the heap growth of each graph edit adds up");
         let Some(Node::I32(ph)) = heap(&before, "Player_Child") else { panic!() };
         assert_eq!(heap(&table, "Player_Child"), Some(Node::I32(ph + fairy_cutscene::PLAYER_HEAP)));
         for (file, name, used, other) in [(flows::OVER_FILE, flows::OVER_FLOW, flows::REVIVE, flows::HEART_MARK), (flows::OUT_FAIRY_FILE, flows::OUT_FAIRY_FLOW, flows::OUT_FAIRY, flows::BOTTLE_MARK)] {
@@ -2587,7 +2590,11 @@ mod tests {
         let (r, e): (usize, usize) = (calls(&mut rf, &region), calls(&mut rf, &enemies));
         println!("BACKUP packs that call: souls off {base}, by region {r}, by enemy {e}");
         assert_eq!((r, e), (base, 0), "by enemy, no caller can check its helper's soul, so none calls");
-        assert!(!enemies.iter().any(|x| x.path == backup::GLOBAL), "by enemy, the shared AI pack is not touched");
+        let shared: &Out = enemies.iter().find(|x| x.path == backup::GLOBAL).unwrap();
+        let (was, now): (Vec<Entry>, Vec<Entry>) = (sarc::parse(&rf.read_zs(backup::GLOBAL).unwrap()).unwrap(), sarc::parse(&rf.zs.decompress(&shared.z).unwrap()).unwrap());
+        assert_eq!(was.len(), now.len());
+        let moved: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).is_none_or(|x| x.data != e.data)).map(|e| e.name.as_str()).collect();
+        assert_eq!(moved, vec![stalfos_hidden::FILE], "by enemy, only the hidden Stalfos graph changes in the shared AI pack");
     }
 
     #[test]
