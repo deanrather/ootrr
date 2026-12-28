@@ -11,6 +11,8 @@ use crate::enemy_rando::swap_mix::{self as mx, Mix, RANKS};
 use crate::enemy_rando::swap_plando::Entry;
 use crate::error::{Error as E, Res};
 use crate::rng::Rng;
+use crate::rules::Age as LogicAge;
+use crate::spots::depth::NEVER;
 
 pub const PASSES: usize = 2;
 
@@ -154,6 +156,65 @@ fn always(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
 
 fn weigh(w: &[u32; RANKS], ks: &[&Kind]) -> Vec<u64> {
     ks.iter().map(|k| w[(k.rank.unwrap_or(mx::NO_RANK) - RANK_MIN) as usize] as u64).collect()
+}
+
+const SPHERE_PULL: f64 = 6.0;
+const SPHERE_PEAK: f64 = 1000.0;
+const SPHERE_NEUTRAL: u64 = 500;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SphereMap {
+    pub by_region: Tree<String, [u32; 2]>,
+    pub by_map: Tree<String, [u32; 2]>,
+    pub max_sphere: u32,
+}
+
+impl SphereMap {
+    pub fn from_world(w: &crate::world::World, sp: &[[u32; 2]], d: &Data) -> SphereMap {
+        let (c, a): (usize, usize) = (LogicAge::Child.idx(), LogicAge::Adult.idx());
+        let mut out: SphereMap = SphereMap { max_sphere: 1, ..SphereMap::default() };
+        for (i, r) in w.regions.iter().enumerate() {
+            out.by_region.insert(r.name.clone(), [sp[i][c], sp[i][a]]);
+        }
+        for p in &d.placements {
+            let Some(s) = p.region.as_ref().and_then(|r| out.by_region.get(r)).copied() else {
+                continue;
+            };
+            let e: &mut [u32; 2] = out.by_map.entry(p.map.clone()).or_insert([NEVER; 2]);
+            *e = [e[0].min(s[0]), e[1].min(s[1])];
+            if p.can_be_swapped {
+                out.max_sphere = s.into_iter().filter(|n| *n != NEVER).fold(out.max_sphere, u32::max);
+            }
+        }
+        out
+    }
+
+    pub fn depth(&self, p: &Placement) -> Option<f64> {
+        let s: [u32; 2] = *p.region.as_ref().and_then(|r| self.by_region.get(r)).or_else(|| self.by_map.get(&p.map))?;
+        let n: u32 = match p.age {
+            Age::Child => s[0],
+            Age::Adult => s[1],
+            Age::Both => s[0].min(s[1]),
+        };
+        (n != NEVER).then(|| (f64::from(n) / f64::from(self.max_sphere.max(1))).clamp(0.0, 1.0))
+    }
+}
+
+fn sphere_factor(rank: u8, t: f64) -> u64 {
+    let r: f64 = f64::from(rank.saturating_sub(RANK_MIN)) / f64::from(ed::RANK_MAX - RANK_MIN);
+    ((SPHERE_PEAK * (-SPHERE_PULL * (r - t) * (r - t)).exp()).round() as u64).max(1)
+}
+
+fn weigh_at(w: &[u32; RANKS], ks: &[&Kind], depth: Option<f64>) -> Vec<u64> {
+    let base: Vec<u64> = weigh(w, ks);
+    let Some(t) = depth else {
+        return base;
+    };
+    base.into_iter().zip(ks).map(|(b, k)| b * sphere_factor(k.rank.unwrap_or(mx::NO_RANK), t)).collect()
+}
+
+fn shuffle_affinity(d: &Data, sm: &SphereMap, p: &Placement, kind: &str) -> u64 {
+    sm.depth(p).map_or(SPHERE_NEUTRAL, |t| sphere_factor(d.rank(kind).unwrap_or(mx::NO_RANK), t))
 }
 
 fn adult_ok(k: &Kind) -> bool {
@@ -303,6 +364,10 @@ fn overrun<'a>(j: &Joints<'a>, skip: &Set<(&'a str, u8)>, why: &str, warn: &mut 
 }
 
 pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry]) -> Res<Plan> {
+    planned_with(seed, mix, d, f, forced, None)
+}
+
+pub fn planned_with<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry], spheres: Option<&SphereMap>) -> Res<Plan> {
     let mut joints: Joints<'a> = Joints::of(d)?;
     let mut out: Plan = Plan::default();
     let mut rooms: Rooms<'a> = Rooms::of(d);
@@ -355,9 +420,9 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
         }
     }
     if mix == Mix::Shuffle {
-        shuffle(seed, d, f, &open, &mut rooms, &mut joints, &mut out)?;
+        shuffle(seed, d, f, &open, &mut rooms, &mut joints, &mut out, spheres)?;
     } else {
-        draw(seed, mix, d, f, &open, &mut rooms, &mut joints, &mut out)?;
+        draw(seed, mix, d, f, &open, &mut rooms, &mut joints, &mut out, spheres)?;
     }
     overrun(&joints, &Set::new(), "plando", &mut out.warn);
     Ok(out)
@@ -375,7 +440,7 @@ fn row(mix: Mix) -> Res<[u32; RANKS]> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan) -> Res<()> {
+fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan, spheres: Option<&SphereMap>) -> Res<()> {
     let w: [u32; RANKS] = row(mix)?;
     let mut missed: usize = 0;
     for &(i, p) in open {
@@ -388,7 +453,7 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
         }
         let was: u32 = jb::cost(d, &p.kind, &p.id)?;
         let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| (k.id == p.kind || rooms.room_for(d, room(p), &k.id)) && swap_fits(joints, p, was, k.joint_count)).collect();
-        let ws: Vec<u64> = weigh(&w, &ok);
+        let ws: Vec<u64> = weigh_at(&w, &ok, spheres.and_then(|s| s.depth(p)));
         let total: u64 = ws.iter().sum();
         if total == 0 {
             out.kept.push((p.id.clone(), Keep::Cap));
@@ -410,7 +475,8 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
     Ok(())
 }
 
-fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan) -> Res<()> {
+#[allow(clippy::too_many_arguments)]
+fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan, spheres: Option<&SphereMap>) -> Res<()> {
     let mut live: Vec<&'a Placement> = Vec::new();
     let mut fit: Vec<Set<&str>> = Vec::new();
     let mut cost: Vec<u32> = Vec::new();
@@ -459,7 +525,14 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             if mates.is_empty() {
                 continue;
             }
-            let j: usize = mates[rng.below(mates.len() as u64) as usize];
+            let j: usize = match spheres {
+                None => mates[rng.below(mates.len() as u64) as usize],
+                Some(sm) => {
+                    let ws: Vec<u64> = mates.iter().map(|j| shuffle_affinity(d, sm, live[i], cur[*j]) * shuffle_affinity(d, sm, live[*j], cur[i])).collect();
+                    let total: u64 = ws.iter().sum();
+                    mates[mx::at(&ws, rng.below(total))]
+                }
+            };
             let (rj, b): (Room<'a>, &'a str) = (room(live[j]), cur[j]);
             rooms.put(ri, a, b);
             rooms.put(rj, b, a);
@@ -627,7 +700,12 @@ pub(crate) fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<
     Ok(extras_with(seed, mix, extra_pct, d, None, &[])?.adds)
 }
 
+#[cfg(test)]
 pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Option<&[String]>, base: &[Pick]) -> Res<Extras> {
+    extras_with_spheres(seed, mix, extra_pct, d, groups, base, None)
+}
+
+pub(crate) fn extras_with_spheres(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Option<&[String]>, base: &[Pick], spheres: Option<&SphereMap>) -> Res<Extras> {
     let mut joints: Joints<'_> = Joints::after(d, base)?;
     let mut res: Extras = Extras::default();
     let swapped: Set<(&str, u8)> = over_maps(&joints);
@@ -695,7 +773,7 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
                         && joints.fits(&p.map, p.age, p.pos, k.joint_count)
                 })
                 .collect();
-            let ws: Vec<u64> = weigh(&w, &ok);
+            let ws: Vec<u64> = weigh_at(&w, &ok, spheres.and_then(|s| s.depth(p)));
             let total: u64 = ws.iter().sum();
             if total > 0 {
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
@@ -740,7 +818,12 @@ pub(crate) fn redrawable(d: &Data, mix: Mix, gid: &str) -> bool {
     d.gates.get(gid).is_some_and(|g| gate_guards(d, g).any(|p| drawn(mix, g, p)))
 }
 
+#[cfg(test)]
 pub(crate) fn extra_gate_picks_drawn(seed: &str, mix: Mix, active: &[(u8, u32)], d: &Data, base: &[Pick], groups: Option<&[String]>) -> Res<Vec<Pick>> {
+    extra_gate_picks_with(seed, mix, active, d, base, groups, None)
+}
+
+pub(crate) fn extra_gate_picks_with(seed: &str, mix: Mix, active: &[(u8, u32)], d: &Data, base: &[Pick], groups: Option<&[String]>, spheres: Option<&SphereMap>) -> Res<Vec<Pick>> {
     if active.is_empty() {
         return Ok(Vec::new());
     }
@@ -764,7 +847,7 @@ pub(crate) fn extra_gate_picks_drawn(seed: &str, mix: Mix, active: &[(u8, u32)],
             let mut kind: &str = p.kind.as_str();
             if drawn(mix, g, p) {
                 let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && (!g.shut_in || k.dies_by.sword == Some(true)) && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
-                let ws: Vec<u64> = weigh(&w, &ok);
+                let ws: Vec<u64> = weigh_at(&w, &ok, spheres.and_then(|s| s.depth(p)));
                 let total: u64 = ws.iter().sum();
                 if total > 0 {
                     let text: String = if n == 0 { format!("enemy-gate|{seed}|{}", p.id) } else { format!("enemy-gate|{seed}|{}|{n}", p.id) };
@@ -805,6 +888,51 @@ mod tests {
 
     fn closed(d: &Data) -> Set<&str> {
         gate_keeps(d).into_keys().collect()
+    }
+
+    #[test]
+    fn feat_sphere_weights_keep_every_rank_possible_and_leave_unknown_depths_alone() {
+        let d: &Data = data();
+        let ks: Vec<&Kind> = d.placeable();
+        let w: [u32; RANKS] = row(Mix::Hard).unwrap();
+        assert_eq!(weigh_at(&w, &ks, None), weigh(&w, &ks));
+        for t in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            assert!((RANK_MIN..=ed::RANK_MAX).all(|r| sphere_factor(r, t) >= 1), "{t}");
+            assert!(weigh_at(&w, &ks, Some(t)).iter().zip(weigh(&w, &ks)).all(|(a, b)| (*a == 0) == (b == 0)), "{t}");
+        }
+        assert!(sphere_factor(RANK_MIN, 0.0) > sphere_factor(ed::RANK_MAX, 0.0) && sphere_factor(RANK_MIN, 1.0) < sphere_factor(ed::RANK_MAX, 1.0));
+    }
+
+    #[test]
+    fn feat_sphere_depth_reads_the_age_of_the_spot_and_falls_back_to_its_map() {
+        let d: &Data = data();
+        let mut p: Placement = d.placements.iter().find(|p| p.region.is_some()).unwrap().clone();
+        let r: String = p.region.clone().unwrap();
+        let mut m: SphereMap = SphereMap { by_region: Tree::from([(r, [2, 6])]), by_map: Tree::from([(p.map.clone(), [NEVER, 8])]), max_sphere: 8 };
+        let mut at = |age: Age, m: &SphereMap, region: Option<String>| -> Option<f64> {
+            p.age = age;
+            p.region = region;
+            m.depth(&p)
+        };
+        let here: Option<String> = m.by_region.keys().next().cloned();
+        assert_eq!([Age::Child, Age::Adult, Age::Both].map(|a| at(a, &m, here.clone())), [Some(0.25), Some(0.75), Some(0.25)]);
+        assert_eq!([Age::Child, Age::Adult, Age::Both].map(|a| at(a, &m, None)), [None, Some(1.0), Some(1.0)]);
+        m.by_map.clear();
+        assert_eq!(at(Age::Both, &m, None), None);
+    }
+
+    #[test]
+    fn feat_sphere_map_takes_the_child_and_adult_spheres_of_the_logic_world() {
+        let sd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let w: crate::world::World = crate::slice::logic::world(&sd).unwrap();
+        let v: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &sd).unwrap();
+        let sp: Vec<[u32; 2]> = crate::spots::depth::spheres(&w, &v);
+        let m: SphereMap = SphereMap::from_world(&w, &sp, data());
+        for (i, r) in w.regions.iter().enumerate() {
+            assert_eq!(m.by_region[&r.name], [crate::spots::depth::of(&sp, i, "child"), crate::spots::depth::of(&sp, i, "adult")], "{}", r.name);
+        }
+        let forest: [u32; 2] = m.by_region["Kokiri Forest"];
+        assert!(forest[0] < forest[1], "{forest:?}");
     }
 
     #[test]
