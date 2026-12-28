@@ -121,7 +121,7 @@ pub fn seal_key(souls: &[String]) -> String {
     format!("{h:08x}")
 }
 
-fn neg_presence(name: &str) -> Node {
+pub(crate) fn neg_presence(name: &str) -> Node {
     Node::Map(vec![
         (KEYS[0].to_string(), Node::Str(name.to_string())),
         (KEYS[1].to_string(), Node::Bool(true)),
@@ -133,8 +133,8 @@ fn all_souls_formula(souls: &[String]) -> Vec<Node> {
     soul_terms(&souls.iter().map(|s| flag(s)).collect::<Vec<String>>().join(JOIN))
 }
 
-fn clone_byml_entry(es: &[SarcEntry], src: &str, f: impl FnOnce(&mut Node) -> Res<()>) -> Res<Vec<u8>> {
-    let e: &SarcEntry = es.iter().find(|e| e.name == src).ok_or_else(|| E::Msg(format!("enemy seals: {CHECK_ACTOR} source lacks {src}")))?;
+pub(crate) fn clone_byml_entry(es: &[SarcEntry], src: &str, f: impl FnOnce(&mut Node) -> Res<()>) -> Res<Vec<u8>> {
+    let e: &SarcEntry = es.iter().find(|e| e.name == src).ok_or_else(|| E::Msg(format!("enemy souls: the source pack lacks {src}")))?;
     let mut y: Byml = Byml::parse(&e.data)?;
     f(&mut y.root)?;
     y.write()
@@ -507,10 +507,13 @@ struct Prompt {
     souls: Vec<String>,
 }
 
+pub(crate) fn traced<'a>(d: &'a ed::Data, g: &Gate) -> Option<&'a ed::Gate> {
+    d.gates.get(&format!("extra/gate_{:02}", g.id)).filter(|x| x.by_enemies() && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())))
+}
+
 fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate, mode: crate::enemy_souls::Mode) -> Vec<String> {
     let gid: String = format!("extra/gate_{:02}", g.id);
-    let traced: bool = d.gates.get(&gid).is_some_and(|x| x.by_enemies() && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
-    if !traced {
+    if traced(d, g).is_none() {
         return Vec::new();
     }
     let by_id: std::collections::HashMap<&str, &Row> = rows.iter().filter(|r| matches!(r.verdict, Verdict::Bound(_))).map(|r| (r.id.as_str(), r)).collect();
