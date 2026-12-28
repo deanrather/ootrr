@@ -2568,4 +2568,25 @@ mod tests {
             assert!(p.item_spot.is_none(), "{} lava red bubble still has item_spot", p.id);
         }
     }
+
+    #[test]
+    fn bug_botw_room3_coffin_item_spots_clear_of_enclosure() {
+        let d: &Data = data().unwrap();
+        let pairs: [([&str; 2], f64, f64); 2] = [
+            (["b6f3d31562590b92", "c1de10fac4d9d93a"], -53.5, -21.5),
+            (["5db2353b1404ca4e", "567c65bed3f241c5"], -48.1, -11.5),
+        ];
+        for (ids, min_x, min_z) in pairs {
+            let spots: Vec<(&str, [f64; 3])> = ids.iter().map(|id| (*id, d.placement(id).unwrap().item_spot.unwrap())).collect();
+            for (id, [x, y, z]) in &spots {
+                assert!(
+                    *x >= min_x && *z >= min_z && (99.9..=100.1).contains(y),
+                    "{id} item_spot still inside coffin enclosure: [{x}, {y}, {z}]"
+                );
+            }
+            let a: [f64; 3] = spots[0].1;
+            let b: [f64; 3] = spots[1].1;
+            assert!((a[0] - b[0]).hypot(a[2] - b[2]) >= 1.0, "{} and {} stack", ids[0], ids[1]);
+        }
+    }
 }
