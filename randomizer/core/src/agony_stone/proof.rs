@@ -196,8 +196,75 @@ fn rows_of(y: &By, k: &str) -> Vec<Nd> {
     y.root.get("Data").and_then(|x| x.get(k)).and_then(Nd::as_arr).unwrap().to_vec()
 }
 
+fn maps_of(y: &By) -> BM<String, Nd> {
+    let Nd::Map(m) = &y.root else {
+        panic!("the map table is not a map");
+    };
+    m.iter().cloned().collect()
+}
+
+fn id_of(n: &Nd) -> u64 {
+    let Some(Nd::U64(h)) = n.get("InstanceID") else {
+        panic!("an instance id is not a u64: {n:?}");
+    };
+    *h
+}
+
+fn bits(n: &Nd, k: &str) -> Vec<u32> {
+    let v: &[Nd] = n.get(k).and_then(Nd::as_arr).unwrap();
+    v.iter().map(|x| if let Nd::F32(f) = x { f.to_bits() } else { panic!("{k} is not made of floats") }).collect()
+}
+
+fn signed(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst, ids: &BS<(String, u64)>, wanted: &BM<String, usize>, silent: &[(String, String)]) {
+    let raw: Vec<u8> = read_zs(rf, &root.join(mark::MAPS));
+    let old: BM<String, Nd> = maps_of(&rf.read_byml(mark::MAPS).unwrap());
+    let new: BM<String, Nd> = maps_of(&By::parse(&raw).unwrap());
+    let before: u32 = crate::rsizetable::load(rf).unwrap().get(mark::MAPS).unwrap();
+    assert!(table.get(mark::MAPS).unwrap() > before);
+    assert!(old.keys().eq(new.keys()));
+    let mut hung: BM<(String, u64), Vec<u32>> = BM::new();
+    for (f, h) in ids {
+        let y: By = By::parse(&read_zs(rf, &root.join(f))).unwrap();
+        let a: &Nd = y.root.get("Actors").and_then(Nd::as_arr).unwrap().iter().find(|a| crate::placement::hash_of(a) == Some(*h)).unwrap();
+        assert!(hung.insert((crate::enemy_rando::gate_lock::map_of(f).to_string(), *h), bits(a, "Translate")).is_none());
+    }
+    let mut seen: usize = 0;
+    for (name, was) in &old {
+        let now: &Nd = &new[name];
+        let (a, b): (Vec<&Nd>, Vec<&Nd>) = (mark::signs(was), mark::signs(now));
+        assert_eq!(&b[..a.len()], &a[..], "{name} lost or moved a vanilla spot");
+        assert!(b.len() <= mark::CAP, "{name} follows {} spots", b.len());
+        for s in &a {
+            id_of(s);
+        }
+        for s in &b[a.len()..] {
+            assert_eq!((s.get("IsInBox"), s.get("IsUseOriginTrans")), (Some(&Nd::Bool(true)), Some(&Nd::Bool(false))));
+            assert_eq!(bits(s, "OriginTrans"), vec![0; 3]);
+            assert_eq!(hung.get(&(name.clone(), id_of(s))), Some(&bits(s, "Trans")), "{name} follows a spot with no marker");
+            seen += 1;
+        }
+        let want: usize = wanted.get(name).copied().unwrap_or(0);
+        assert_eq!(b.len(), (a.len() + want).min(mark::CAP), "{name}");
+        assert_eq!(silent.iter().filter(|x| &x.0 == name).count(), (a.len() + want).saturating_sub(mark::CAP), "{name}");
+        if want > 0 {
+            println!("AGONY SPOTS {name}: {} vanilla, {} added, {} of 16, {} silent", a.len(), b.len() - a.len(), b.len(), a.len() + want - b.len());
+        }
+        let mut bare: Nd = now.clone();
+        match was.get(mark::SIGNS) {
+            Some(v) => bare.set(mark::SIGNS, v.clone()),
+            None => {
+                bare.remove(mark::SIGNS);
+                true
+            }
+        };
+        assert_eq!(&bare, was, "{name} changed outside its followed spots");
+    }
+    assert_eq!(seen, ids.len(), "a marker has no followed spot");
+    println!("AGONY SPOTS: {seen} added in all, silent: {silent:?}");
+}
+
 #[test]
-fn an_agony_stone_mod_builds_loads_cleanly_and_marks_every_check() {
+fn an_agony_stone_mod_builds_loads_cleanly_and_marks_every_check_up_to_the_cap() {
     let Some(r) = romfs() else {
         return;
     };
@@ -230,6 +297,8 @@ fn an_agony_stone_mod_builds_loads_cleanly_and_marks_every_check() {
     let files: BS<String> = all.iter().flat_map(|c| c.files.clone()).collect();
     let (mut marks, mut ids): (usize, BS<(String, u64)>) = (0, BS::new());
     let mut places: BM<String, Vec<Vec<u32>>> = BM::new();
+    let mut wanted: BM<String, usize> = BM::new();
+    let mut silent: Vec<(String, String)> = Vec::new();
     for f in &files {
         let y: By = By::parse(&read_zs(&mut rf, &root.join(f))).unwrap();
         let acts: Vec<Nd> = y.root.get("Actors").and_then(Nd::as_arr).unwrap().to_vec();
@@ -255,14 +324,19 @@ fn an_agony_stone_mod_builds_loads_cleanly_and_marks_every_check() {
         for c in all.iter().filter(|c| c.files.contains(f)) {
             let own: Option<&Nd> = acts.iter().find(|a| crate::placement::hash_of(a) == Some(c.hash));
             if let Some(a) = own {
-                assert!(places.get(f).is_some_and(|v| v.contains(&at(a))), "{} has no marker in {f}", c.name);
+                *wanted.entry(crate::enemy_rando::gate_lock::map_of(f).to_string()).or_default() += 1;
+                if !places.get(f).is_some_and(|v| v.contains(&at(a))) {
+                    silent.push((crate::enemy_rando::gate_lock::map_of(f).to_string(), c.name.clone()));
+                }
             }
         }
     }
+    signed(&mut rf, &root, &table, &ids, &wanted, &silent);
     let line: &str = b.report.lines().find(|l| l.contains("markers in")).unwrap();
     println!("AGONY BUILD: {marks} markers, {} checks, {line}", all.iter().map(|c| &c.name).collect::<BS<&String>>().len());
     assert!(marks > 150 && line.contains(&format!("({marks} markers in")), "{line}");
-    assert!(!line.contains("without a marker"), "{line}");
+    assert!(!line.contains("without a marker") && !line.contains(';'), "{line}");
+    assert_eq!(line.contains(&format!(" {} more stay silent", silent.len())), !silent.is_empty(), "{line}");
     hooked(&mut rf, &root);
     let (_, lost): (usize, Vec<String>) = uncredited(&mut rf, &root);
     assert!(lost.is_empty(), "{lost:?}");
@@ -342,24 +416,66 @@ fn an_agony_stone_mod_credits_the_second_gem_at_every_kind_of_spot() {
 }
 
 #[test]
+fn a_map_over_the_agony_cap_is_refused_and_one_at_the_cap_keeps_its_own_spots_first() {
+    let spot = |h: u64| -> Nd { mark::sign(&crate::difficulty::ambush::actor(mark::ACTOR, h, [1.0, 2.0, 3.0], [0.0; 3]), h, "x").unwrap() };
+    let floor: Nd = Nd::Map(vec![(mark::SIGNS.to_string(), Nd::Arr(vec![spot(1), spot(2)]))]);
+    let map: Nd = Nd::Map(vec![("Floor".to_string(), Nd::Arr(vec![floor]))]);
+    let mut y: By = By { root: Nd::Map(vec![("M".to_string(), map)]), version: 7, big: false };
+    let was: By = y.clone();
+    let of = |n: u64| -> BM<String, Vec<Nd>> { BM::from([("M".to_string(), (10..10 + n).map(spot).collect::<Vec<Nd>>())]) };
+    assert!(mark::add_signs(&mut y, &of(15)).is_err());
+    assert_eq!(y, was);
+    mark::add_signs(&mut y, &of(14)).unwrap();
+    let ids: Vec<u64> = mark::signs(y.root.get("M").unwrap()).into_iter().map(id_of).collect();
+    assert_eq!(ids, [1, 2].into_iter().chain(10..24).collect::<Vec<u64>>());
+    let t: mark::Tally = mark::Tally { capped: 18, ..mark::Tally::default() };
+    assert!(t.note().contains("18 more stay silent") && !t.note().contains(';'));
+    assert!(!mark::Tally::default().note().contains("silent"));
+}
+
+#[test]
 fn the_agony_marker_has_no_look_and_no_body_and_only_registers_itself() {
     let Some(r) = romfs() else {
         return;
     };
     let mut rf: Rf = Rf::open(&r).unwrap();
     let base: Vec<En> = sarc::parse(&rf.read_zs(&pack_of(mark::BASE)).unwrap()).unwrap();
-    let es: Vec<En> = mark::pack(&base).unwrap();
-    assert_eq!(es.len(), 3);
+    let donor: Vec<En> = sarc::parse(&rf.read_zs(&pack_of(mark::BOARD_PACK)).unwrap()).unwrap();
+    let es: Vec<En> = mark::pack(&base, &donor).unwrap();
+    assert!(sarc::get(&es, mark::BASE_AI).is_none() && sarc::get(&es, mark::BASE_AI_INFO).is_none());
+    let was: String = crate::ainb::show::show(&Ai::parse(&sarc::get(&base, mark::BASE_AI).unwrap().data).unwrap());
     let a: Ai = Ai::parse(&sarc::get(&es, mark::AI).unwrap().data).unwrap();
-    assert_eq!(a.els.len(), 1);
-    assert!(crate::ainb::show::show(&a).contains("ExecuteAgonyStoneTarget"));
+    let now: String = crate::ainb::show::show(&a);
+    println!("AGONY GRAPH\n{was}{now}");
+    assert_eq!((a.els.len(), a.el_name(0), crate::ainb::title(&a)), (1, mark::NODE, Some(mark::TITLE)));
+    assert!(now.contains("in bool IsGoldSkull = true") && now.contains("in bool IsBox = false"), "{now}");
+    assert!(crate::ainb::audit(&a).is_empty());
+    let info: By = By::parse(&sarc::get(&es, mark::AI_INFO).unwrap().data).unwrap();
+    let root: String = crate::pickup_pack::closure::norm(text_of(&info.root, "RootAIRef")).unwrap();
+    assert_eq!(root, mark::AI);
     let y: By = By::parse(&sarc::get(&es, &crate::pickup_pack::closure::actor_file(mark::ACTOR)).unwrap().data).unwrap();
     let Some(Nd::Map(m)) = y.root.get(crate::pickup_pack::closure::COMPONENTS) else {
         panic!("no components");
     };
     let mut keys: Vec<&str> = m.iter().map(|e| e.0.as_str()).collect();
     keys.sort_unstable();
-    assert_eq!(keys, mark::KEEP);
+    let mut want: Vec<&str> = mark::KEEP.iter().copied().chain([mark::BOARD]).collect();
+    want.sort_unstable();
+    assert_eq!(keys, want);
+    let parts: &Nd = y.root.get(crate::pickup_pack::closure::COMPONENTS).unwrap();
+    let file = |k: &str| -> String { crate::pickup_pack::closure::norm(text_of(parts, k)).unwrap() };
+    assert_eq!(file("AIInfoRef"), mark::AI_INFO);
+    let table: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+    let path: String = file(mark::BOARD);
+    let sheet: By = By::parse(&sarc::get(&es, &path).unwrap().data).unwrap();
+    let mut boards: Vec<String> = vec![path];
+    boards.extend(sheet.root.get(mark::BOARD_TABLES).and_then(Nd::as_arr).unwrap().iter().map(|t| crate::pickup_pack::closure::norm(t.as_str().unwrap()).unwrap()));
+    assert!(boards.len() > 1);
+    assert_eq!(es.len(), 3 + boards.len());
+    for p in &boards {
+        assert_eq!(sarc::get(&es, p).unwrap().data, sarc::get(&donor, p).unwrap().data, "{p}");
+        assert!(table.get(p).is_some(), "{p} has no size in the game");
+    }
     let need: Vec<String> = crate::required::list(&D::load().unwrap());
     for f in sources() {
         assert!(need.contains(&f), "{f}");
