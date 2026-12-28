@@ -181,7 +181,15 @@ fn uncredited(rf: &mut Rf, root: &P) -> (usize, Vec<String>) {
                 let Kd::Action { next, .. } = &ev.kind else {
                     continue;
                 };
-                assert!(f.events.get(usize::from(*next)).is_some_and(|x| gem::sets(&x.kind, MODE)), "{} {} leaves the mode alone", p.display(), ev.name);
+                let ok: bool = f.events.get(usize::from(*next)).is_some_and(|x| match &x.kind {
+                    Kd::Switch { cases, params: Some(c), .. } => {
+                        let asks: bool = c.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == mode::WORN));
+                        let yes: bool = cases.iter().any(|k| k.val == 0 && f.events.get(usize::from(k.ev)).is_some_and(|m| gem::sets(&m.kind, MODE)));
+                        asks && yes
+                    }
+                    _ => false,
+                });
+                assert!(ok, "{} {} does not gate mode on {}", p.display(), ev.name, mode::WORN);
             }
         }
     }
