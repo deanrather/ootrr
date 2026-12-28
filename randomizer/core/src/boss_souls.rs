@@ -288,7 +288,7 @@ pub fn mode(s: &Settings, navi: crate::qol::navi_return::Mode, bad: &mut Vec<Str
 }
 
 pub const HOMES: [&str; DUNGEON_BOSSES] = ["the Deku Tree", "Dodongo's Cavern", "Jabu-Jabu's Belly", "the Forest Temple", "the Fire Temple", "the Water Temple", "the Shadow Temple", "the Spirit Temple"];
-pub const KEY_CUE: &str = "This soul is key.";
+pub const KEY_CUE: &str = "along the Hero's Path";
 
 pub fn said(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>) -> String {
     let home: Option<usize> = BOSSES[..DUNGEON_BOSSES].iter().position(|x| x.tag == b.tag);
@@ -300,11 +300,20 @@ pub fn said(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>) -> String {
 
 pub fn said_with(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>, key: bool) -> String {
     let base: String = said(b, door);
-    if key {
-        format!("{base} {}{KEY_CUE}{}", crate::npc_hints::HI, crate::npc_hints::LO)
-    } else {
-        base
+    if !key {
+        return base;
     }
+    let cue: String = format!("{}{KEY_CUE}{}", crate::npc_hints::HI, crate::npc_hints::LO);
+    let Some((first, rest)) = base.split_once(". ") else {
+        return format!("{base} {cue}.");
+    };
+    let body: &str = rest.strip_suffix('.').unwrap_or(rest);
+    let second: String = if body.ends_with(" now appear") && !body.starts_with("Its ") {
+        format!("They now appear {cue}.")
+    } else {
+        format!("{body} {cue}.")
+    };
+    format!("{first}!\n{second}")
 }
 
 pub fn required_tags(d: &crate::slice::data::Data, seed: &crate::settings::seed::SeedFile) -> std::collections::BTreeSet<&'static str> {
@@ -493,8 +502,12 @@ mod tests {
         let b: &Boss = &BOSSES[0];
         assert_eq!(said_with(b, None, false), said(b, None));
         let highlighted: String = said_with(b, None, true);
-        assert!(highlighted.starts_with(b.text) && highlighted.contains(KEY_CUE) && highlighted.contains(crate::npc_hints::HI));
+        assert!(highlighted.contains("!\n") && highlighted.contains(KEY_CUE) && highlighted.contains(crate::npc_hints::HI));
         assert!(crate::msbt::from_markup(&highlighted).is_ok());
+        let slug: &Boss = crate::enemy_souls::of_item("Torch Slug Soul").unwrap();
+        let slug_key: String = said_with(slug, None, true);
+        assert_eq!(slug_key, format!("You found the soul of the Torch Slug!\nThey now appear {}{KEY_CUE}{}.", crate::npc_hints::HI, crate::npc_hints::LO));
+        assert!(crate::msbt::from_markup(&slug_key).is_ok());
         let d: Data = Data::load().unwrap();
         let mut s: Settings = with(Mode::Dungeons);
         s.set(crate::qol::NAVI, Value::s("everywhere")).unwrap();
