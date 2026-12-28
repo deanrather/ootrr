@@ -2,7 +2,16 @@
   "format": 2,
   "enemy": "Enemy_Beamos",
   "base": "Enemy_Beamos",
-  "changes": [],
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "room_gate",
+      "card": "beamos_room_gate",
+      "values": {
+        "enabled": true
+      }
+    }
+  ],
   "enhanced": [
     {
       "op": "behavior",
