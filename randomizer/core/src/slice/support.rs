@@ -121,6 +121,7 @@ pub struct Plan {
     pub short: bool,
     pub first_pickups: bool,
     pub area_intros: bool,
+    pub dungeon_doors: bool,
     pub full_wallet: bool,
     pub trap_chests: bool,
     pub arrows: crate::arrow_gimmicks::Opts,
@@ -241,7 +242,7 @@ impl Plan {
             out.extend(crate::first_pickups::start_flags());
         }
         if self.area_intros {
-            out.extend(crate::area_intros::start_flags());
+            out.extend(crate::area_intros::start_flags(&self.unseen_dungeons()));
         }
         out.extend(crate::qol::skip::start_flags(&self.qol));
         out
@@ -387,6 +388,14 @@ impl Plan {
         out
     }
 
+    pub(crate) fn unseen_dungeons(&self) -> Vec<&'static str> {
+        if !self.area_intros || !self.dungeon_doors {
+            return Vec::new();
+        }
+        let skipped = |m: &str| crate::area_intros::INTROS.iter().any(|(_, a)| *a == Some(m)) || (m == "InsideTheDekuTree" && self.gates.forest == Forest::Open);
+        crate::entr::pools::DUNGEONS.iter().map(|c| c.map).filter(|m| skipped(m)).collect()
+    }
+
     pub fn opening_step(&self) -> Option<&'static str> {
         match self.gates.forest {
             Forest::Open => Some(crate::start_defaults::opening::OPEN_STEP),
@@ -488,6 +497,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         bad.push(e.to_string());
         false
     });
+    let dungeon_doors: bool = matches!(crate::entr::mode::read(s), Ok(crate::entr::Mode::Dungeons));
     let full_wallet: bool = s.flag(crate::full_wallet::SETTING).unwrap_or_else(|e| {
         bad.push(e.to_string());
         false
@@ -739,7 +749,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::ageless::NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, kaepora, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, ageless, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, kaepora, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, dungeon_doors, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, ageless, age })
 }
 
 #[cfg(test)]
@@ -804,11 +814,44 @@ mod tests {
         let on: Plan = plan(&s).unwrap();
         assert!(on.area_intros && on.notes.iter().any(|n| n == crate::area_intros::NOTE));
         let f: Vec<(String, bool)> = on.start_flags();
-        let want: Vec<(String, bool)> = crate::area_intros::start_flags();
+        let want: Vec<(String, bool)> = crate::area_intros::start_flags(&[]);
         for x in &want {
             assert!(f.contains(x), "{x:?}");
         }
         assert_eq!(f.len(), off.start_flags().len() + want.len());
+    }
+
+    #[test]
+    fn feat_skipped_area_intros_leave_shuffled_dungeons_unvisited() {
+        let flags = |doors: &str, forest: &str| -> (Plan, Vec<String>) {
+            let mut s: Settings = Settings::default();
+            s.set(crate::area_intros::SETTING, Value::Bool(true)).unwrap();
+            s.set(crate::entr::mode::SETTING, Value::s(doors)).unwrap();
+            s.set("open_forest", Value::s(forest)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            let f: Vec<String> = p.start_flags().into_iter().map(|(n, _)| n).collect();
+            (p, f)
+        };
+        let (p, off): (Plan, Vec<String>) = flags("off", "open");
+        assert!(p.unseen_dungeons().is_empty());
+        for n in crate::area_intros::start_flags(&[]) {
+            assert!(off.contains(&n.0), "{}", n.0);
+        }
+        let (p, on): (Plan, Vec<String>) = flags("dungeons", "open");
+        let gone: Vec<&str> = off.iter().filter(|n| !on.contains(n)).map(|n| n.as_str()).collect();
+        let want: [&str; 8] = ["DodongoCavern", "FireTemple", "GerudoTrainingGround", "IceCavern", "BottomOfTheWell", "ShadowTemple", "SpiritTemple", "WaterTemple"];
+        assert_eq!(gone, want.map(|m| format!("{}{m}", crate::area_intros::VISIT)));
+        assert!(on.iter().all(|n| off.contains(n)));
+        for c in crate::entr::pools::DUNGEONS {
+            assert!(!on.contains(&format!("{}{}", crate::area_intros::VISIT, c.map)), "{}", c.map);
+        }
+        assert_eq!(p.unseen_dungeons().len(), want.len() + 1);
+        assert!(p.unseen_dungeons().contains(&"InsideTheDekuTree"));
+        let (p, _): (Plan, Vec<String>) = flags("dungeons", "closed");
+        assert_eq!(p.unseen_dungeons().len(), want.len());
+        let mut s: Settings = Settings::default();
+        s.set(crate::entr::mode::SETTING, Value::s("dungeons")).unwrap();
+        assert!(plan(&s).unwrap().unseen_dungeons().is_empty());
     }
 
     #[test]
