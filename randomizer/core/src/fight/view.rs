@@ -2133,11 +2133,11 @@ mod tests {
     fn feat_wave2b_six_custom_enemies_open_cleanly_in_view() {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 6] = [
-            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleBlack.json"), 4),
-            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleSilver.json"), 4),
-            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleWhite.json"), 4),
+            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleBlack.json"), 7),
+            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleSilver.json"), 7),
+            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleWhite.json"), 7),
             (include_str!("../../../../data/behaviors/Enemy_C_DarkLink.json"), 1),
-            (include_str!("../../../../data/behaviors/Enemy_C_BeamosLongRange.json"), 2),
+            (include_str!("../../../../data/behaviors/Enemy_C_BeamosLongRange.json"), 3),
             (include_str!("../../../../data/behaviors/Enemy_C_LikeLikeStorage.json"), 5),
         ];
         let c: Cards = Cards::load().unwrap();
@@ -2254,7 +2254,7 @@ mod tests {
         let recipes: [(&str, usize); 4] = [
             (include_str!("../../../../data/behaviors/Enemy_C_Anubis.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_FlareDancer.json"), 0),
-            (include_str!("../../../../data/behaviors/Enemy_C_MiddleBossLizalfos.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_C_MiddleBossLizalfos.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json"), 6),
         ];
         let c: Cards = Cards::load().unwrap();
