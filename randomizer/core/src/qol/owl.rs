@@ -64,7 +64,7 @@ pub const RIDES: [Ride; 2] = [Ride {
     at: KAKARIKO_SPOT,
     turn: KAKARIKO_TURN,
     to: HOME_CHILD,
-    ask: "{3.0:0f0000}If you're heading for the forest, I can carry\nyou as far as Kokiri Forest. {5.0}What do you say?",
+    ask: "{3.0:0f0100}Hoo hoo, care for a flight to {0.3:0000}Kokiri Forest{0.3:ffff}?{5.1}\nIt is a long walk back through the field.",
     coords: None,
 }, Ride {
     name: "zora_fountain_to_lon_lon_ranch",
@@ -73,7 +73,7 @@ pub const RIDES: [Ride; 2] = [Ride {
     at: FOUNTAIN_SPOT,
     turn: FOUNTAIN_TURN,
     to: ("HyruleField_Child", ""),
-    ask: "{3.0:0f0000}If you're heading for the ranch, I can carry\nyou as far as Lon Lon Ranch. {5.0}What do you say?",
+    ask: "{3.0:0f0100}Hoo hoo, care for a lift to {0.3:0000}Lon Lon Ranch{0.3:ffff}?{5.1}\nMy wings can carry you far beyond these waters.",
     coords: Some((RANCH_AT, RANCH_YAW)),
 }];
 
@@ -511,7 +511,37 @@ mod tests {
             let es: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let owl: Msbt = msbt::parse(&sarc::get(&es, MSG).unwrap().data).unwrap();
             let navi: Msbt = msbt::parse(&sarc::get(&es, crate::qol::navi_return::MSG).unwrap().data).unwrap();
-            assert!(owl.find(&label(0)).is_some() && navi.find(crate::qol::navi_return::ASK_CHILD).is_some(), "{l}");
+            for i in 0..RIDES.len() {
+                assert!(owl.find(&label(i)).is_some(), "{l} missing {}", label(i));
+            }
+            assert!(navi.find(crate::qol::navi_return::ASK_CHILD).is_some(), "{l}");
+        }
+    }
+
+    #[test]
+    fn feat_owl_ride_dialogs_are_polished_and_fit_the_box() {
+        let strip = |s: &str| -> String {
+            let mut out: String = String::new();
+            let mut in_tag: bool = false;
+            for c in s.chars() {
+                match c {
+                    '{' => in_tag = true,
+                    '}' => in_tag = false,
+                    _ if !in_tag => out.push(c),
+                    _ => {}
+                }
+            }
+            out
+        };
+        for r in RIDES {
+            assert!(r.ask.contains("{0.3:0000}") && r.ask.contains("{0.3:ffff}"), "{}", r.name);
+            let plain: String = strip(r.ask);
+            let lines: Vec<&str> = plain.lines().collect();
+            assert!(!lines.is_empty() && lines.len() <= 2, "{}: {plain}", r.name);
+            for line in lines {
+                assert!(line.chars().count() <= 50, "{}: line too long ({}): {line}", r.name, line.chars().count());
+            }
+            assert!(!plain.contains("heading for the "), "{}: {plain}", r.name);
         }
     }
 }
