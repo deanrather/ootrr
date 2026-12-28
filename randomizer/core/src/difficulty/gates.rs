@@ -6,7 +6,8 @@ use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{rows, tags};
 use crate::enemy_rando::data as ed;
-use crate::enemy_rando::write::Put as Pt;
+use crate::enemy_rando::stalfos_appear as sa;
+use crate::enemy_rando::write::{set_dyn_bool, Put as Pt};
 use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::difficulty::encounters::{dead_hand_nodes, knight_node, HAND, KNIGHT};
 use crate::difficulty::wake;
@@ -529,6 +530,9 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
                     let up: f32 = ed::data()?.lifted_at(k, &format!("extra/gate/{:02}/{j}", g.id), f64::from(at[1])) as f32;
                     actor(k, h, [at[0], up, at[2]], euler(0.0, turn_from(g, *at)))
                 };
+                if sa::is_kind(k) {
+                    set_dyn_bool(&mut n, sa::KEY);
+                }
                 if j == 0 && g.scale != 1.0 && k == g.new_kind {
                     n.set("Scale", floats([g.scale; 3]));
                 }
@@ -947,6 +951,9 @@ pub fn stage_with_mode(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
     }
     if (gates.iter().any(|x| x.new_kind == KNIGHT) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
         outs.extend(wake::stage(rf, have)?);
+    }
+    if (gates.iter().any(|x| sa::is_kind(x.new_kind) || sa::is_kind(x.more_kind)) || overrides.values().any(|k| sa::is_kind(k))) && !sa::done(rf, have)? {
+        outs.extend(sa::stage(rf, have)?);
     }
     if ed_data.is_some() && plans.iter().any(|p| p.soul_flags.iter().any(|f| f.is_some())) {
         outs.extend(stage_barrier_soul_pack(rf, have)?);
@@ -1607,6 +1614,9 @@ mod tests {
             assert_eq!(back.root, now.root, "{map}");
         }
         assert!(outs.iter().any(|o| o.path == wake::PACK));
+        for p in sa::PACKS {
+            assert!(outs.iter().any(|o| o.path == p), "missing {p}");
+        }
         let raw: Vec<u8> = rf.read(GRAPH).unwrap();
         let old: Ainb = Ainb::parse(&raw).unwrap();
         let graphs: Vec<&Out> = outs.iter().filter(|o| o.path.starts_with("Logic/Gimmick_EnemyGate_")).collect();
@@ -1698,6 +1708,10 @@ mod tests {
         let k: Found = resolve(&ys, &mut yd, &[], &knight).unwrap().unwrap();
         assert_eq!(text(&k.guards[0], "Gyaml"), KNIGHT);
         assert!(k.guards[0].get("Dynamic").unwrap().get(wake::KEY).is_some());
+        let stalfos: Gate = Gate { new_kind: SKELETON_GUARD, ..G };
+        let s: Found = resolve(&ys, &mut yd, &[], &stalfos).unwrap().unwrap();
+        assert_eq!(text(&s.guards[0], "Gyaml"), SKELETON_GUARD);
+        assert_eq!(s.guards[0].get("Dynamic").unwrap().get(sa::KEY), Some(&Node::Bool(true)));
         let mut y: Byml = map(Vec::new(), true);
         let plan: Plan = place(&mut y, &[], &hand, &f).unwrap();
         assert_eq!(plan.hands.len(), 4);
