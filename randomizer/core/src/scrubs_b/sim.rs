@@ -805,7 +805,7 @@ mod tests {
         let bf: Bf = Bf::parse(&raw).unwrap();
         let f: &Flow = &bf.flows[0];
         let v: Flow = vanilla(&r);
-        assert_eq!(f.events.len(), v.events.len() + 5);
+        assert_eq!(f.events.len(), v.events.len() + 6);
         assert!(crate::scrubs_b::guard_empty(&mut f.clone()).is_err());
     }
 }
