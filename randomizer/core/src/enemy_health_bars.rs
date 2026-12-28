@@ -114,7 +114,7 @@ fn hold_setting(max: i32, radius: f32, y: f32) -> Node {
         ("Actor".to_string(), Node::Str(format!("Work/Actor/{HEART_CLASS}.engine__actor__ActorParam.gyml"))),
         ("DependencyWithHolder".to_string(), Node::U32(DEPENDENCY)),
         ("IsCreateFirstWithHolder".to_string(), Node::Bool(true)),
-        ("IsEnableCancelSleepWithHolder".to_string(), Node::Bool(false)),
+        ("IsEnableCancelSleepWithHolder".to_string(), Node::Bool(true)),
         ("IsEnableModelAlphaFadeIn".to_string(), Node::Bool(false)),
         ("IsEnableSleepDeleteWithHolder".to_string(), Node::Bool(true)),
         ("IsModelBind".to_string(), Node::Bool(true)),
