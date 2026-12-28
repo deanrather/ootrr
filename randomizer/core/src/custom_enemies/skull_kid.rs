@@ -222,7 +222,7 @@ mod tests {
 
         let bw: Ainb = Ainb::parse(&made.iter().find(|e| e.name == format!("AI/{wait_file}")).unwrap().data).unwrap();
         let bw_ts: usize = bw.find_els(TARGET_SEARCH)[0];
-        assert_eq!(bw.in_s32(bw_ts, "SenseType"), Some(0));
+        assert_eq!(bw.in_s32(bw_ts, "SenseType"), Some(1));
 
         let ar: Ainb = Ainb::parse(&made.iter().find(|e| e.name == action_root_path).unwrap().data).unwrap();
         assert!(audit(&ar).is_empty(), "{:?}", audit(&ar));

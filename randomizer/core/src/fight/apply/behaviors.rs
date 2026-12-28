@@ -347,7 +347,7 @@ const SKULL_KID_STAY_IN_FIGHT_PARAMS: &[ParamDef] = &[
     ParamDef { key: "replacement_brain_verb", title: "Replacement Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "lost_sight_brain_verb", title: "Lost Sight Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "territory_outside_brain_verb", title: "Territory Outside Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
-    ParamDef { key: "wait_sense_type", title: "Wait Target Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wait_sense_type", title: "Wait Target Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "disable_hit_dodge", title: "Disable Hit-Dodge Vanish", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "enable_environmental_deaths", title: "Use Private Death Procedures", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
