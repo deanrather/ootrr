@@ -2152,4 +2152,44 @@ mod tests {
             assert!(p.item_spot.is_none(), "{} lava red bubble still has item_spot", p.id);
         }
     }
+
+    #[test]
+    fn bug_underwater_spots_refuse_ground_only_enemies() {
+        let d: &Data = data().unwrap();
+        let knuckle: &Kind = d.kind("Enemy_C_KnuckleBlack").unwrap();
+        let wolfos: &Kind = d.kind("Enemy_Wolfos").unwrap();
+        let keese: &Kind = d.kind("Enemy_Keese").unwrap();
+        let tektite_blue: &Kind = d.kind("Enemy_Tektite_Blue").unwrap();
+        let shell: &Kind = d.kind("Enemy_ShellBlade").unwrap();
+        let over_water: [&str; 5] = [
+            "1a020e7a161974ed",
+            "9478e8676d47e94a",
+            "35027341c3fd02c1",
+            "2ea37299d734bca1",
+            "95d25cc7d27e885a",
+        ];
+        for id in over_water {
+            let p: &Placement = d.placement(id).unwrap();
+            let s: &Spot = p.spot.as_ref().unwrap();
+            assert!(!s.offers.iter().any(|o| o.anchor == Anchor::Floor), "{id} still offers floor");
+            assert!(!fits(knuckle, p), "{id} still fits knuckle");
+            assert!(!fits(wolfos, p), "{id} still fits wolfos");
+            assert!(fits(keese, p), "{id} lost keese");
+        }
+        assert!(fits(tektite_blue, d.placement("35027341c3fd02c1").unwrap()), "35027341c3fd02c1 lost tektite_blue");
+        let submerged: [&str; 3] = [
+            "263bdbdc0e801b68",
+            "5eee4fec87940cc0",
+            "ae096987198c2824",
+        ];
+        for id in submerged {
+            let p: &Placement = d.placement(id).unwrap();
+            let s: &Spot = p.spot.as_ref().unwrap();
+            assert!(!s.offers.is_empty() && s.offers.iter().all(|o| o.anchor == Anchor::Underwater), "{id} not underwater-only");
+            assert!(!fits(knuckle, p), "{id} still fits knuckle");
+            assert!(!fits(wolfos, p), "{id} still fits wolfos");
+            assert!(!fits(keese, p), "{id} still fits keese");
+            assert!(fits(shell, p), "{id} lost shell blade");
+        }
+    }
 }
