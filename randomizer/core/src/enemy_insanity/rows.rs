@@ -4,7 +4,11 @@ use crate::romfs::Romfs;
 use crate::staging::Out;
 
 pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, plan: &Plan) -> Res<()> {
-    crate::pot_slice::rows::stage_twins(rf, more, &plan.picks(), &plan.flags())
+    crate::pot_slice::rows::stage_twins(rf, more, &plan.picks(), &plan.flags())?;
+    if plan.has_small_scene() {
+        crate::enemy_insanity::scene::stage_small(rf, more)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -16,7 +20,7 @@ mod tests {
     use crate::pot_slice::scan::resets;
 
     fn spot(h: u64) -> Spot {
-        Spot { loc: "X Enemy 1".to_string(), hash: h, pick: crate::enemy_insanity::give::pick_hash(h), file: "f".to_string(), actor: "Obj_Rupee_Blue".to_string(), at: [0.0; 3], flag: crate::enemy_insanity::check::flag(h), owned: false, moved: false, tell: false, scene: false }
+        Spot { loc: "X Enemy 1".to_string(), hash: h, pick: crate::enemy_insanity::give::pick_hash(h), file: "f".to_string(), actor: "Obj_Rupee_Blue".to_string(), at: [0.0; 3], flag: crate::enemy_insanity::check::flag(h), owned: false, moved: false, tell: false, scene: false, small_scene: false }
     }
 
     #[test]
@@ -51,5 +55,24 @@ mod tests {
         stage(&mut rf, &mut more, &Plan::default()).unwrap();
         assert_eq!(more.len(), 1);
         assert!(stage(&mut rf, &mut more, &p).is_err(), "a pickup row is added once");
+    }
+
+    #[test]
+    fn feat_small_scene_plan_stages_small_jingle_flow_and_event_tables() {
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {}", root.display());
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut s: Spot = spot(9);
+        s.scene = true;
+        s.small_scene = true;
+        let p: Plan = Plan { spots: vec![s], ..Plan::default() };
+        let mut more: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut more, &p).unwrap();
+        assert!(more.iter().any(|o| o.path == crate::enemy_insanity::scene::FLOW_PATH));
+        assert!(more.iter().any(|o| o.path == crate::progressive::SETTING_TABLE));
+        assert!(more.iter().any(|o| o.path == crate::progressive::ANALYZED_TABLE));
     }
 }

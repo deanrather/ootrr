@@ -37,6 +37,14 @@ pub struct Item {
     pub loc: String,
     pub item: String,
     pub actor: String,
+    pub junk: bool,
+}
+
+pub fn is_junk(d: &Data, item: &str) -> bool {
+    let Some(i) = d.item(item) else {
+        return true;
+    };
+    !i.adv && !crate::chest_size::GEAR.contains(&i.name.as_str())
 }
 
 pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<Vec<Item>> {
@@ -46,7 +54,7 @@ pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<Vec<I
             Some(a) => a.clone(),
             None => crate::pot_slice::targets::actor_of(d, loc, item, fixed)?,
         };
-        out.push(Item { loc: loc.clone(), item: item.clone(), actor });
+        out.push(Item { loc: loc.clone(), item: item.clone(), actor, junk: is_junk(d, item) });
     }
     Ok(out)
 }
@@ -78,7 +86,19 @@ mod tests {
         let s: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
         let got: Vec<Item> = items(&d, &s, &BM::new()).unwrap();
         assert_eq!(got.len(), 1);
-        assert_eq!((got[0].loc.as_str(), got[0].actor.as_str()), (name, crate::pickup_pack::fall::dropped("Obj_Rupee_Red").as_str()));
+        assert_eq!((got[0].loc.as_str(), got[0].actor.as_str(), got[0].junk), (name, crate::pickup_pack::fall::dropped("Obj_Rupee_Red").as_str(), true));
+    }
+
+    #[test]
+    fn feat_enemy_item_junk_classification_separates_consumables_from_major_and_gear() {
+        let d: Data = Data::load().unwrap();
+        for j in ["Rupee (1)", "Rupees (5)", "Rupees (20)", "Rupees (50)", "Rupees (200)", "Recovery Heart", "Bombs (5)", "Arrows (10)", "Deku Nuts (5)", "Ice Trap", "Map (Dodongos Cavern)", "Compass (Dodongos Cavern)"] {
+            assert!(is_junk(&d, j), "{j} should be junk");
+        }
+        for m in ["Megaton Hammer", "Bow", "Progressive Hookshot", "Biggoron Sword", "Heart Container", "Piece of Heart", "Double Defense", "Deku Nut Capacity", "Deku Stick Capacity", "Small Key (Forest Temple)", "Boss Key (Forest Temple)", "Triforce Piece", "Keese Soul", "Queen Gohma Soul"] {
+            assert!(!is_junk(&d, m), "{m} should not be junk");
+        }
+        assert!(is_junk(&d, "Unknown Item Name"));
     }
 
     #[test]
