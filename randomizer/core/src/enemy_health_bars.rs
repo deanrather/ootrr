@@ -36,11 +36,11 @@ pub const SMALL_SLOTS: i32 = 10;
 pub const TINY_SLOTS: i32 = 5;
 pub const SMALL_HP: i32 = 20;
 pub const TINY_HP: i32 = 4;
-pub const SMALL_SCALE: f32 = 0.42;
-pub const TINY_SCALE: f32 = 0.22;
-pub const SMALL_RADIUS: f32 = 0.55;
-pub const TINY_RADIUS: f32 = 0.35;
-pub const RING_Y: f32 = 0.55;
+pub const SMALL_SCALE: f32 = 0.48;
+pub const TINY_SCALE: f32 = 0.26;
+pub const SMALL_RADIUS: f32 = 0.60;
+pub const TINY_RADIUS: f32 = 0.36;
+pub const RING_Y: f32 = 0.45;
 pub const DEPENDENCY: u32 = 3_707_532_803;
 pub const NAVI_HEAP_EXTRA: i32 = 0x20000;
 pub const BONE: &str = "Skl_Root";
@@ -159,8 +159,13 @@ pub fn build_heart_pack(base: &[Entry], _from: &str, class: &str) -> Res<Vec<Ent
 
 fn reduce_step(a: &mut Ainb, tag: &str, val: usize, val_out: i16, step: i32) -> Res<usize> {
     let sub: usize = a.add_node(&Spec::query(SUB_S32, &format!("{tag} sub {step}")).linked(0, "InputA", val, val_out).constant(0, "InputB", s32_bytes(step)).out(0, "Result"))?;
+    move_int_plug_to_group5(a, sub, val, "InputA")?;
     let less: usize = a.add_node(&Spec::query(LESS_S32, &format!("{tag} less {step}")).linked(0, "S32", val, val_out).constant(0, "S32Base", s32_bytes(step)).out(1, "Bool"))?;
-    a.add_node(&Spec::query(PICK_S32, &format!("{tag} pick {step}")).linked(0, "FalseValue", sub, 0).linked(0, "TrueValue", val, val_out).linked(1, "Bool", less, 0).out(0, "S32"))
+    move_int_plug_to_group5(a, less, val, "S32")?;
+    let pick: usize = a.add_node(&Spec::query(PICK_S32, &format!("{tag} pick {step}")).linked(0, "FalseValue", sub, 0).linked(0, "TrueValue", val, val_out).linked(1, "Bool", less, 0).out(0, "S32"))?;
+    move_int_plug_to_group5(a, pick, sub, "FalseValue")?;
+    move_int_plug_to_group5(a, pick, val, "TrueValue")?;
+    Ok(pick)
 }
 
 fn slot_gate(a: &mut Ainb, tag: &str, key: Vec<u8>, idx: i32, scale: f32, pos_node: usize, src: usize, src_out: i16, sleep_at_or_below: i32) -> Res<usize> {
