@@ -532,3 +532,58 @@ fn bug_out_hole_wired_to_create_moves_to_respawn_trigger() {
         assert!(!after.params[node].plugs.iter().any(|p| p.a == bc.src as u32 && after.s(p.b) == CREATE));
     }
 }
+
+#[test]
+fn bug_arrival_flag_twins_spawn_counted_enemy_and_suppress_twin() {
+    let Some(mut rf) = real() else { return };
+    let d: &Ed = data().unwrap();
+    let locs: [&str; 6] = [
+        "Zora River Enemy 1",
+        "Zora River Enemy 2",
+        "Death Mountain Enemy 1",
+        "Death Mountain Enemy 3",
+        "Death Mountain Enemy 4",
+        "Death Mountain Enemy 6",
+    ];
+    let items: Vec<Item> = locs.iter().map(|n| item(n)).collect();
+    let mut edits: Vec<Edited> = Vec::new();
+    let pl: Plan = apply_with(&mut rf, d, &items, &mut edits, &Extra::default()).unwrap();
+    let work: std::path::PathBuf = std::env::temp_dir().join("ootrr_test_arrival_twins");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let mut outs: Vec<Out> = Vec::new();
+    stage(&mut rf, &work, &mut outs, &pl).unwrap();
+
+    let actor_pres = |file: &str, h: u64| -> Option<Node> {
+        let e: &Edited = edits.iter().find(|e| e.file == file).unwrap();
+        let y: Byml = Byml::parse(&e.bytes).unwrap();
+        actors(&y).iter().find(|a| hash_of(a) == Some(h)).unwrap().get(PRESENCE).cloned()
+    };
+    assert!(actor_pres("Banc/ZoraRiver/ZoraRiver_Child_Static.bcett.byml.zs", 0x93cf7332a641d6f7).is_none());
+    assert!(actor_pres("Banc/ZoraRiver/ZoraRiver_Child_Static.bcett.byml.zs", 0x981c4346c28025ac).is_none());
+    assert!(actor_pres("Banc/DeathMountainTrail/DeathMountainTrail_Adult_Static.bcett.byml.zs", 0xbe46b91d041bcf4d).is_none());
+    assert!(actor_pres("Banc/DeathMountainTrail/DeathMountainTrail_Child_Static.bcett.byml.zs", 0x949ba17bbf33e0f6).is_some());
+
+    let create_state = |from: &str, id: &str| -> (i16, u32, u32) {
+        let c: &Copy = pl.copies.iter().find(|c| c.from == from).unwrap();
+        let o: &Out = outs.iter().find(|o| o.path == c.path).unwrap();
+        let a: Ainb = Ainb::parse(&o.z).unwrap();
+        assert!(audit(&a).is_empty(), "{from}");
+        let n: usize = node_named(&a, id).unwrap();
+        let x: crate::ainb::Input = a.input(BOOL, a.find_in(n, BOOL, CREATE).unwrap()).unwrap();
+        (x.src, x.flags, u32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
+    };
+    let idle: u32 = crate::ainb::build::IDLE;
+    assert_eq!(create_state("Logic/ZoraRiver_Child_Prefab_61ca.logic.module.ainb", "Enemy_Tektite_Blue_0e3a"), (-1, idle, 0));
+    assert_eq!(create_state("Logic/ZoraRiver_Child_Prefab_61ca.logic.module.ainb", "Enemy_Tektite_Blue_3342"), (-1, idle, 0));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Adult_Prefab_8339.logic.module.ainb", "Enemy_Tektite_Red_eb80"), (-1, idle, 0));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_3674"), (-1, idle, 1));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_f7ab"), (-1, idle, 1));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_92c4"), (-1, idle, 0));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_0d11"), (-1, idle, 0));
+    assert!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_fe57").0 >= 0);
+    assert!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_46a8").0 >= 0);
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_37f2.logic.module.ainb", "Enemy_Tektite_Red_4244"), (-1, idle, 1));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_37f2.logic.module.ainb", "Enemy_Tektite_Red_d6c9"), (-1, idle, 0));
+    let _ = std::fs::remove_dir_all(&work);
+}

@@ -42,6 +42,8 @@ const DYNAMIC: &str = "_Dynamic";
 const TITLE_AT: usize = 0x08;
 const RESPAWN: &str = "RespawnTrigger";
 const OUT_HOLE: &str = "OutHole";
+const ARRIVE: &str = "ArriveFrom";
+const TWIN_DIST_SQ: f32 = 2.25;
 
 pub fn stem(path: &str) -> &str {
     path.strip_prefix("Logic/").and_then(|s| s.strip_suffix(".ainb")).unwrap_or(path)
@@ -91,6 +93,7 @@ pub struct Copy {
     pub path: String,
     pub adds: Vec<Member>,
     pub reveals: Vec<Option<Reveal>>,
+    pub suppress: Vec<(String, bool)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -407,8 +410,9 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         } else {
             names(tag_of(&format!("{SEED} {stat} steered {g}"), &mut tagged))
         };
+        let suppress: Vec<(String, bool)> = arrival_twins(y, g, &spots)?;
         extend(y, g, &from, &module, &refs)?;
-        out.copies.push(Copy { from: file, path, adds, reveals });
+        out.copies.push(Copy { from: file, path, adds, reveals, suppress });
         out.spots.extend(spots.into_iter().map(|s| s.1));
     }
     let mut seen_copies: BS<&str> = BS::new();
@@ -576,6 +580,168 @@ fn fix_exit_create(a: &mut Ainb, at: usize) -> Res<()> {
     Ok(())
 }
 
+fn pos_of(a: &Node) -> Option<[f32; 3]> {
+    let v: &[Node] = a.get("Translate")?.as_arr()?;
+    if v.len() != 3 {
+        return None;
+    }
+    let f = |n: &Node| match n {
+        Node::F32(x) => Some(*x),
+        Node::F64(x) => Some(*x as f32),
+        _ => None,
+    };
+    Some([f(&v[0])?, f(&v[1])?, f(&v[2])?])
+}
+
+fn dist_sq(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let (dx, dy, dz): (f32, f32, f32) = (a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    dx * dx + dy * dy + dz * dz
+}
+
+fn arrive_presence(a: &Node) -> Option<(String, bool)> {
+    let p: &Node = a.get(PRESENCE)?;
+    let name: &str = p.get("FlagName")?.as_str()?;
+    if !name.contains(ARRIVE) {
+        return None;
+    }
+    let neg: bool = p.get("IsNegation") == Some(&Node::Bool(true));
+    Some((name.to_string(), neg))
+}
+
+fn group_refs(y: &Byml, g: u64) -> Vec<(String, u64)> {
+    let Some(gs) = y.root.get(crate::pot_slice::twin::place::GROUPS).and_then(|v| v.as_arr()) else {
+        return Vec::new();
+    };
+    let Some(gr) = gs.iter().find(|gr| hash_of(gr) == Some(g)) else {
+        return Vec::new();
+    };
+    let Some(rs) = gr.get("References").and_then(|v| v.as_arr()) else {
+        return Vec::new();
+    };
+    rs.iter()
+        .filter_map(|r| {
+            let id: &str = r.get("Id")?.as_str()?;
+            let h: u64 = match r.get("Reference")? {
+                Node::U64(v) => *v,
+                Node::I64(v) => *v as u64,
+                _ => return None,
+            };
+            Some((id.to_string(), h))
+        })
+        .collect()
+}
+
+fn arrival_twins(y: &mut Byml, g: u64, spots: &[(String, Spot)]) -> Res<Vec<(String, bool)>> {
+    let counted: BS<u64> = spots.iter().map(|(_, s)| s.hash).collect();
+    let grefs: Vec<(String, u64)> = group_refs(y, g);
+    let info: BM<u64, (String, Option<[f32; 3]>, Option<(String, bool)>)> = actors(y)
+        .iter()
+        .filter_map(|a| {
+            let h: u64 = hash_of(a)?;
+            let kind: String = a.get("Gyaml").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            Some((h, (kind, pos_of(a), arrive_presence(a))))
+        })
+        .collect();
+    let mut clear: BS<u64> = BS::new();
+    let mut out: Vec<(String, bool)> = Vec::new();
+    for (_, s) in spots {
+        let Some((kind, pos, pres)) = info.get(&s.hash) else { continue };
+        if let Some((flag_name, neg)) = pres {
+            clear.insert(s.hash);
+            let mut best: Option<(f32, &str)> = None;
+            for (ref_id, ref_h) in &grefs {
+                if counted.contains(ref_h) {
+                    continue;
+                }
+                let Some((rk, rpos, rpres)) = info.get(ref_h) else { continue };
+                if rk != kind || rpres.as_ref().is_none_or(|(rf, rn)| rf != flag_name || *rn != !neg) {
+                    continue;
+                }
+                let d: f32 = match (pos, rpos) {
+                    (Some(a), Some(b)) => dist_sq(*a, *b),
+                    _ => f32::MAX,
+                };
+                if best.is_none_or(|(bd, _)| d < bd) {
+                    best = Some((d, ref_id.as_str()));
+                }
+            }
+            if let Some((_, twin_id)) = best {
+                if !out.iter().any(|(id, _)| id == twin_id) {
+                    out.push((twin_id.to_string(), false));
+                }
+            }
+        } else if let Some(a) = pos {
+            for (ref_id, ref_h) in &grefs {
+                if counted.contains(ref_h) {
+                    continue;
+                }
+                let Some((rk, Some(b), _)) = info.get(ref_h) else { continue };
+                if rk == kind && dist_sq(*a, *b) < TWIN_DIST_SQ && !out.iter().any(|(id, _)| id == ref_id) {
+                    out.push((ref_id.clone(), true));
+                }
+            }
+        }
+    }
+    if !clear.is_empty() {
+        for a in list(y)?.iter_mut() {
+            if hash_of(a).is_some_and(|h| clear.contains(&h)) {
+                a.remove(PRESENCE);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn reads_arrive(a: &Ainb, el: usize, depth: usize) -> bool {
+    if depth == 0 || el >= a.els.len() {
+        return false;
+    }
+    if a.in_str(el, "GameDataNameBool").is_some_and(|s| s.contains(ARRIVE)) {
+        return true;
+    }
+    for g in a.input_ids(el, BOOL) {
+        let Some(x) = a.input(BOOL, g) else { continue };
+        if let Ok(src) = usize::try_from(x.src)
+            && reads_arrive(a, src, depth - 1)
+        {
+            return true;
+        }
+        if x.src <= -100 {
+            let start: usize = (-100 - i32::from(x.src)) as usize;
+            for k in 0..x.plug as usize {
+                let o: usize = (start + k) * 8;
+                if let Some(b) = a.multi.get(o..o + 2) {
+                    let node: usize = u16::from_le_bytes([b[0], b[1]]) as usize;
+                    if reads_arrive(a, node, depth - 1) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn create_reads_arrive(a: &Ainb, at: usize) -> bool {
+    let Some(g) = a.find_in(at, BOOL, CREATE) else { return false };
+    let Some(x) = a.input(BOOL, g) else { return false };
+    usize::try_from(x.src).is_ok_and(|src| reads_arrive(a, src, 3))
+}
+
+fn set_create(a: &mut Ainb, at: usize, on: bool) -> Res<()> {
+    let Some(g) = a.find_in(at, BOOL, CREATE) else { return Ok(()) };
+    let Some(x) = a.input(BOOL, g) else { return Ok(()) };
+    if let Ok(src) = usize::try_from(x.src)
+        && let Some(j) = a.params[at].group(0).iter().position(|p| p.a as usize == src && a.s(p.b) == CREATE)
+    {
+        a.params[at].remove_plug(0, j)?;
+    }
+    a.set_in_link(BOOL, g, -1, 0)?;
+    a.set_in_flags(BOOL, g, crate::ainb::build::IDLE)?;
+    a.set_in_val(BOOL, g, &u32::from(on).to_le_bytes())?;
+    a.sync_queries(at)
+}
+
 fn adopt_one(a: &mut Ainb, m: &Member, rev: Option<&Reveal>, q: Option<usize>) -> Res<()> {
     logic::unused(a, &m.pick)?;
     let at: usize = node_named(a, &m.id)?;
@@ -583,6 +749,9 @@ fn adopt_one(a: &mut Ainb, m: &Member, rev: Option<&Reveal>, q: Option<usize>) -
         return Err(E::Msg(format!("enemy items: the node {} ({}) is not a query node", m.id, a.el_name(at))));
     }
     fix_exit_create(a, at)?;
+    if create_reads_arrive(a, at) {
+        set_create(a, at, true)?;
+    }
     let dead: i16 = dead_of(a, at).ok_or_else(|| E::Msg(format!("enemy items: the node {} ({}) has no Dead output", m.id, a.el_name(at))))?;
     mark_read(a, at, dead)?;
     let create: (usize, i16) = match (rev, q) {
@@ -598,10 +767,10 @@ pub fn adopt(owner: &[u8], adds: &[Member]) -> Res<Vec<u8>> {
 
 pub fn adopt_as(owner: &[u8], adds: &[Member], path: Option<&str>) -> Res<Vec<u8>> {
     let none: Vec<Option<Reveal>> = vec![None; adds.len()];
-    adopt_with_reveals(owner, adds, &none, path)
+    adopt_with_reveals(owner, adds, &none, &[], path)
 }
 
-fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>], path: Option<&str>) -> Res<Vec<u8>> {
+fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>], suppress: &[(String, bool)], path: Option<&str>) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(owner)?;
     if let Some(p) = path {
         retitle(&mut a, p);
@@ -613,6 +782,12 @@ fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>],
     };
     for (m, rev) in adds.iter().zip(reveals.iter()) {
         adopt_one(&mut a, m, rev.as_ref(), q)?;
+    }
+    for (id, if_arrive) in suppress {
+        let node: usize = node_named(&a, id)?;
+        if !*if_arrive || create_reads_arrive(&a, node) {
+            set_create(&mut a, node, false)?;
+        }
     }
     checked(&a, "a copied room graph")
 }
@@ -694,7 +869,7 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
     for c in &plan.copies {
         let raw: Vec<u8> = source(rf, work, outs, &c.from)?;
         let renamed: Option<&str> = (c.path != c.from).then_some(c.path.as_str());
-        let z: Vec<u8> = adopt_with_reveals(&raw, &c.adds, &c.reveals, renamed)?;
+        let z: Vec<u8> = adopt_with_reveals(&raw, &c.adds, &c.reveals, &c.suppress, renamed)?;
         let old: usize = if c.path == c.from { raw.len() } else { 0 };
         put_out(outs, c.path.clone(), old, z);
     }
