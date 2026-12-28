@@ -367,7 +367,8 @@ pub fn prepare(seed: &SeedFile) -> Res<(SeedFile, Vec<Trap>)> {
     if !seed.placements.values().any(|v| v == TRAP) {
         return Ok((seed.clone(), Vec::new()));
     }
-    let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
+    let s: crate::settings::Settings = seed.settings()?.settings;
+    let d: Data = crate::child_wallet::load(&s)?;
     let mut places: BM<String, Place> = BM::new();
     for (loc, item) in &seed.placements {
         if item == TRAP {
@@ -377,7 +378,7 @@ pub fn prepare(seed: &SeedFile) -> Res<(SeedFile, Vec<Trap>)> {
     let chosen: BM<String, (String, String, bool)> = looks(&d, seed, &places)?;
     let mut out: SeedFile = seed.clone();
     let mut traps: Vec<Trap> = Vec::new();
-    let mut short: Vec<String> = shortfall(&d, seed);
+    let mut short: Vec<String> = shortfall(&d, seed, s.flag(crate::difficulty::NO_HEARTS)?);
     for (loc, place) in places {
         let (look, actor, tiered): (String, String, bool) = chosen.get(&loc).cloned().ok_or_else(|| E::Msg(format!("{loc} has no look")))?;
         let carry: bool = tiered || matches!(place, Place::Ground | Place::Skull | Place::Holder);
@@ -462,7 +463,7 @@ pub fn sprinkle(d: &Data, s: &crate::settings::Settings, seed: &str, f: &mut See
     out
 }
 
-fn shortfall(d: &Data, seed: &SeedFile) -> Vec<String> {
+fn shortfall(d: &Data, seed: &SeedFile, no_hearts: bool) -> Vec<String> {
     let mut need: BM<String, isize> = BM::new();
     for (loc, item) in &seed.placements {
         if crate::pot_slice::targets::is_loc(d, loc) || crate::shops::seed::skip(loc) || crate::slice::silver::is_spot(loc) {
@@ -478,10 +479,16 @@ fn shortfall(d: &Data, seed: &SeedFile) -> Vec<String> {
     for k in [crate::green_rupees::FROM, crate::green_rupees::TO, crate::open_world::ruto_bottle::LETTER, crate::open_world::ruto_bottle::BOTTLE] {
         need.entry(k.to_string()).or_insert(0);
     }
+    if no_hearts {
+        need.entry(crate::green_rupees::HEART.to_string()).or_insert(0);
+    }
     let mut left: BM<String, isize> = BM::new();
     for (k, n) in need {
         let net: isize = crate::pot_slice::targets::delta(d, seed, &k) + crate::shops::seed::delta(seed, &k) + crate::slice::silver::delta(seed, &k);
         left.insert(k, n + net);
+    }
+    if no_hearts {
+        crate::green_rupees::settle_extra_hearts(&mut left);
     }
     crate::green_rupees::settle(&mut left);
     crate::open_world::ruto_bottle::settle(&mut left);
@@ -1098,6 +1105,32 @@ mod tests {
 
     fn on() -> GenOpts {
         GenOpts { extras: true, ..GenOpts::default() }
+    }
+
+    #[test]
+    fn feat_extra_hearts_leave_only_the_items_ice_traps_took_short() {
+        let d: Data = Data::load().unwrap();
+        for wide in [false, true] {
+            let short = |no_hearts: bool, count: i64| -> Vec<String> {
+                let mut s: Settings = Settings::default();
+                if wide {
+                    for k in ["shuffle_freestanding_items", "shuffle_pots", "shuffle_grass"] {
+                        s.set(k, Value::s("all")).unwrap();
+                    }
+                }
+                s.set(crate::difficulty::NO_HEARTS, Value::Bool(no_hearts)).unwrap();
+                if count > 0 {
+                    s.set(SETTING, Value::Bool(true)).unwrap();
+                    s.set(COUNT, Value::Int(count)).unwrap();
+                }
+                let g: Generated = generate_data(&d, &s, "hearts short", &on()).unwrap();
+                shortfall(&d, &g.seed_file, no_hearts)
+            };
+            let none: Vec<String> = short(true, 0);
+            assert_eq!(none, short(false, 0), "wide {wide}");
+            let cold: Vec<String> = short(true, MAX);
+            assert!(cold.len() <= none.len() + MAX as usize, "wide {wide}: {cold:?}");
+        }
     }
 
     #[test]

@@ -570,6 +570,9 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     }
     let rn: Vec<String> = crate::key_rings::pool(w, &p.rings, free, &mut base, seed)?;
     p.notes.extend(rn);
+    if p.difficulty.no_hearts {
+        p.notes.extend(crate::green_rupees::extra_hearts(w, free, &mut base, seed)?);
+    }
     // Always: every shuffled single green rupee but one becomes a Blue Rupee.
     p.notes.extend(crate::green_rupees::pool(w, free, &mut base, seed)?);
     let ex: Vec<String> = check_excluded(d, w, p, free, &base)?;
