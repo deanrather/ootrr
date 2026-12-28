@@ -24,7 +24,7 @@ pub const TEXTS: [(&str, &str); 5] = [
     ("Caption", "This gem also reacts to chests, heart pieces\nand keys you have not collected yet."),
     ("ShopCaption", "This gem also reacts to chests, heart pieces\nand keys you have not collected yet."),
     ("GetMessage", "You got the Resonant Echo Gem!"),
-    ("GetCaption", "You upgraded your Echo Gem! It now reacts\nnear uncollected chests and heart pieces."),
+    ("GetCaption", "You upgraded your Echo Gem! It now reacts\nnear uncollected chests, heart pieces and keys."),
 ];
 pub const GROUND: &str = "Obj_AgonyStone_Resonant";
 const FLOWS: &str = "Event/EventFlow";

@@ -83,7 +83,7 @@ pub fn checks(d: &D, seed: &Sf, list: &By) -> Res<Vec<Check>> {
             continue;
         }
         let (flags, _): (BS<String>, BS<String>) = det.of(d, name)?;
-        let mut it = flags.into_iter();
+        let mut it: std::collections::btree_set::IntoIter<String> = flags.into_iter();
         let (Some(flag), None) = (it.next(), it.next()) else {
             continue;
         };
@@ -137,7 +137,13 @@ pub fn pack(base: &[En]) -> Res<Vec<En>> {
 }
 
 pub fn row(t: &mut By, table: &str) -> Res<()> {
+    if rows::find(t, ACTOR).is_some() {
+        return Err(bad(format!("{ACTOR} already has a row in {table}")));
+    }
     let mut r: Nd = rows::pouch_row(rows::need(t, BASE, table)?, ACTOR);
+    if table == ACTOR_INFO {
+        r.set(rows::ACTOR_NAME, Nd::Str(ACTOR.to_string()));
+    }
     for k in LOOK.iter().chain(&BODY) {
         r.remove(k);
     }

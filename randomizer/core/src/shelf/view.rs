@@ -168,7 +168,7 @@ mod tests {
         let mut bools: Vec<Node> = vec![flag_row("Base_Flag")];
         for (f, _) in FAMILIES {
             for x in owners(f).unwrap() {
-                let n: String = format!("IsGet.{x}");
+                let n: String = got_flag(x);
                 if n != skip && !bools.contains(&flag_row(&n)) {
                     bools.push(flag_row(&n));
                 }
@@ -197,7 +197,7 @@ mod tests {
     fn state(f: &str, own: &[bool], base: bool) -> State {
         let mut s: State = State::new();
         for (x, o) in owners(f).unwrap().iter().zip(own) {
-            s.v.insert(hash_name(&format!("IsGet.{x}")), V::B(*o));
+            s.v.insert(hash_name(&got_flag(x)), V::B(*o));
         }
         s.v.insert(hash_name("Base_Flag"), V::B(base));
         s
