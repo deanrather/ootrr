@@ -105,7 +105,7 @@
       "label": "Hyrule Field",
       "maps": ["HyruleField_Child", "HyruleField_Adult"],
       "palettes": ["MainField_"],
-      "dead_hands": 3,
+      "dead_hands": 2,
       "storm": true,
       "bgm": "auto",
       "hands": {
@@ -120,7 +120,7 @@
       "label": "Dodongo's Cavern",
       "maps": ["DodongoCavern"],
       "palettes": ["DodongoCavern"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -147,7 +147,7 @@
       "label": "Inside the Deku Tree",
       "maps": ["InsideTheDekuTree"],
       "palettes": ["InsideTheDekuTree", "DekuTree"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -160,7 +160,7 @@
       "label": "Inside Jabu-Jabu's Belly",
       "maps": ["InsideJabuJabuBelly"],
       "palettes": ["InsideJabuJabuBelly", "JabuJabu"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -173,7 +173,7 @@
       "label": "Forest Temple",
       "maps": ["ForestTemple"],
       "palettes": ["ForestTemple"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -186,7 +186,7 @@
       "label": "Fire Temple",
       "maps": ["FireTemple"],
       "palettes": ["FireTemple"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -199,7 +199,7 @@
       "label": "Water Temple",
       "maps": ["WaterTemple"],
       "palettes": ["WaterTemple"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -212,7 +212,7 @@
       "label": "Shadow Temple",
       "maps": ["ShadowTemple"],
       "palettes": ["ShadowTemple"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -225,7 +225,7 @@
       "label": "Spirit Temple",
       "maps": ["SpiritTemple"],
       "palettes": ["SpiritTemple"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -238,7 +238,7 @@
       "label": "Bottom of the Well",
       "maps": ["BottomOfTheWell"],
       "palettes": ["BottomOfTheWell"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -251,7 +251,7 @@
       "label": "Ice Cavern",
       "maps": ["IceCavern"],
       "palettes": ["IceCavern"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -264,7 +264,7 @@
       "label": "Gerudo Training Ground",
       "maps": ["GerudoTrainingGround"],
       "palettes": ["GerudoTrainingGround"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -277,7 +277,7 @@
       "label": "Inside Ganon's Castle",
       "maps": ["InsideGanonCastle"],
       "palettes": ["InsideGanonCastle", "GanonTower"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -345,7 +345,9 @@
       "cursed_by": "ZorasFountain",
       "storm": false,
       "bgm": "auto",
-      "factors": {},
+      "factors": {
+        "exposure": 1.65
+      },
       "tier_overrides": {},
       "palette_overrides": {}
     },

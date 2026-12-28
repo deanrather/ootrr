@@ -42,6 +42,9 @@ const MIN_SPOT_DIST_SQ: f64 = 36.0;
 const ROOM_BONUS_SQ: f64 = 1_000_000.0;
 const SEED: &str = "ootrr extra darkness";
 const SETTLE_FRAMES: f32 = 60.0;
+const CLEAR_SKY_DELAY_FRAMES: f32 = 12.0;
+const HAND_SINK: f32 = 0.35;
+const MOB_HAND_SINK: f32 = 0.25;
 const ENV_HOLD: &str = "HoldWmSetEnvPalette";
 const INDOOR_ENV_HOLD: &str = "HoldWmSetIndoorFixedEnvPalette";
 const ENV_CHANGE_SPEED: i32 = 1;
@@ -385,10 +388,10 @@ fn mob_nodes(spot: &Spot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> (
     let body_h: u64 = next_hash(raws, taken, &format!("{seed} body"));
     let ring: Frame = Frame { at: spot.pos, yaw };
     let offsets: [([f32; 3], f32, (&str, Node)); 4] = [
-        ([0.0, 0.0, -RING], 0.0, ("DeadHandHand_IsEnableAppearDelay", Node::Bool(false))),
-        ([0.0, 0.0, RING], std::f32::consts::PI, ("DeadHandHand_AppearOrderNum", Node::I32(2))),
-        ([-RING, 0.0, 0.0], std::f32::consts::FRAC_PI_2, ("DeadHandHand_AppearOrderNum", Node::I32(3))),
-        ([RING, 0.0, 0.0], -std::f32::consts::FRAC_PI_2, ("DeadHandHand_AppearOrderNum", Node::I32(3))),
+        ([0.0, -MOB_HAND_SINK, -RING], 0.0, ("DeadHandHand_IsEnableAppearDelay", Node::Bool(false))),
+        ([0.0, -MOB_HAND_SINK, RING], std::f32::consts::PI, ("DeadHandHand_AppearOrderNum", Node::I32(2))),
+        ([-RING, -MOB_HAND_SINK, 0.0], std::f32::consts::FRAC_PI_2, ("DeadHandHand_AppearOrderNum", Node::I32(3))),
+        ([RING, -MOB_HAND_SINK, 0.0], -std::f32::consts::FRAC_PI_2, ("DeadHandHand_AppearOrderNum", Node::I32(3))),
     ];
     let mut hands: Vec<Node> = Vec::with_capacity(4);
     let mut ids: Vec<u64> = Vec::with_capacity(4);
@@ -424,7 +427,8 @@ fn mob_nodes(spot: &Spot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> (
 fn roam_hand_node(spot: &Spot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> Node {
     let yaw: f32 = spot.rot_deg.to_radians();
     let hh: u64 = next_hash(raws, taken, seed);
-    let mut h: Node = actor(HAND_CLASS, hh, spot.pos, euler(0.0, yaw));
+    let pos: [f32; 3] = [spot.pos[0], spot.pos[1] - HAND_SINK, spot.pos[2]];
+    let mut h: Node = actor(HAND_CLASS, hh, pos, euler(0.0, yaw));
     let mut dyn_map: Vec<(String, Node)> = vec![
         ("DeadHandHand_IsEnableAppearDelay".to_string(), Node::Bool(false)),
         ("Drop__DropTable".to_string(), Node::Str("None".to_string())),
@@ -630,9 +634,17 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
                 .ok_or_else(|| E::Msg(format!("extra darkness: missing Super palette for {map}")))?;
             hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, ENV_CHANGE_SPEED, n0, 0)?;
             if let Some(&d0) = newly_dead.first() {
-                trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, d0, 1)?;
                 if let Some(req_id) = ids.clear_reqs.first() {
-                    event_request_node(a, req_id, &format!("{SEED} {map} clear req 0"), (d0, 1))?;
+                    let req_delay: usize = delay_node(
+                        a,
+                        &format!("{SEED} {map} clear req delay 0"),
+                        d0,
+                        1,
+                        CLEAR_SKY_DELAY_FRAMES,
+                    )?;
+                    event_request_node(a, req_id, &format!("{SEED} {map} clear req 0"), (req_delay, 0))?;
+                } else {
+                    trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, d0, 1)?;
                 }
             }
             ((n0, 0), (n0, 1))
@@ -674,10 +686,20 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
                 let f0: usize = multi_node(a, AND, &format!("{SEED} {map} final 0"), &[(newly_dead[0], 1), (gets[1], 0)])?;
                 let f1: usize = multi_node(a, AND, &format!("{SEED} {map} final 1"), &[(newly_dead[1], 1), (gets[0], 0)])?;
                 let any_f: usize = multi_node(a, OR, &format!("{SEED} {map} any final"), &[(f0, 1), (f1, 1)])?;
-                trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
-                for (i, f_node) in [f0, f1].into_iter().enumerate() {
-                    if let Some(req_id) = ids.clear_reqs.get(i) {
-                        event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), (f_node, 1))?;
+                if ids.clear_reqs.is_empty() {
+                    trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
+                } else {
+                    for (i, f_node) in [f0, f1].into_iter().enumerate() {
+                        if let Some(req_id) = ids.clear_reqs.get(i) {
+                            let req_delay: usize = delay_node(
+                                a,
+                                &format!("{SEED} {map} clear req delay {i}"),
+                                f_node,
+                                1,
+                                CLEAR_SKY_DELAY_FRAMES,
+                            )?;
+                            event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), (req_delay, 0))?;
+                        }
                     }
                 }
             }
@@ -784,10 +806,20 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
                     &format!("{SEED} {map} any final"),
                     &[(f0, 1), (f1, 1), (f2, 1)],
                 )?;
-                trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
-                for (i, f_node) in [f0, f1, f2].into_iter().enumerate() {
-                    if let Some(req_id) = ids.clear_reqs.get(i) {
-                        event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), (f_node, 1))?;
+                if ids.clear_reqs.is_empty() {
+                    trigger_riddle(a, &format!("{SEED} {map} riddle final"), RIDDLE_FINAL, any_f, 1)?;
+                } else {
+                    for (i, f_node) in [f0, f1, f2].into_iter().enumerate() {
+                        if let Some(req_id) = ids.clear_reqs.get(i) {
+                            let req_delay: usize = delay_node(
+                                a,
+                                &format!("{SEED} {map} clear req delay {i}"),
+                                f_node,
+                                1,
+                                CLEAR_SKY_DELAY_FRAMES,
+                            )?;
+                            event_request_node(a, req_id, &format!("{SEED} {map} clear req {i}"), (req_delay, 0))?;
+                        }
                     }
                 }
                 let any_d: usize = multi_node(
@@ -919,21 +951,23 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan, soul_mode: cra
                     }
                 }
                 mob_ids.push((bid, hids));
-                let req_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} mob {i} clear req"));
-                let req_id: String = id_for(clear_sky::REQ_ACTOR, &format!("{SEED} {map} mob {i} clear req id"), &taken_id);
-                taken_id.push(req_id.clone());
-                let mut req_node: Node = actor(clear_sky::REQ_ACTOR, req_h, spot.pos, [0.0; 3]);
-                let mut req_dyn: Vec<(String, Node)> = vec![
-                    ("RequestEventName".to_string(), Node::Str(clear_sky::EVENT_NAME.to_string())),
-                ];
-                if let Some(rm) = spot.room {
-                    req_dyn.push((ROOM_KEY.to_string(), Node::I32(rm)));
+                if clear_sky::has_open_sky(map) {
+                    let req_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} mob {i} clear req"));
+                    let req_id: String = id_for(clear_sky::REQ_ACTOR, &format!("{SEED} {map} mob {i} clear req id"), &taken_id);
+                    taken_id.push(req_id.clone());
+                    let mut req_node: Node = actor(clear_sky::REQ_ACTOR, req_h, spot.pos, [0.0; 3]);
+                    let mut req_dyn: Vec<(String, Node)> = vec![
+                        ("RequestEventName".to_string(), Node::Str(clear_sky::EVENT_NAME.to_string())),
+                    ];
+                    if let Some(rm) = spot.room {
+                        req_dyn.push((ROOM_KEY.to_string(), Node::I32(rm)));
+                    }
+                    req_dyn.sort_by(|a, b| a.0.cmp(&b.0));
+                    req_node.set("Dynamic", Node::Map(req_dyn));
+                    ensure_list(&mut ys, "Actors")?.push(req_node);
+                    refs.push(link(&req_id, req_h));
+                    clear_req_ids.push(req_id);
                 }
-                req_dyn.sort_by(|a, b| a.0.cmp(&b.0));
-                req_node.set("Dynamic", Node::Map(req_dyn));
-                ensure_list(&mut ys, "Actors")?.push(req_node);
-                refs.push(link(&req_id, req_h));
-                clear_req_ids.push(req_id);
             }
             for (i, spot) in hand_spots.iter().enumerate() {
                 let mut h: Node = roam_hand_node(spot, &raws, &mut taken_h, &format!("{SEED} {map} roam {i}"));

@@ -544,6 +544,7 @@ pub fn indoor_palette_source(map: &str) -> Option<&'static str> {
     match map {
         "Market_Child" => Some("MarketIndoor"),
         "Market_Adult" => Some("MarketAdultIndoor"),
+        "ZoraDomain_Child" | "ZoraDomain_Adult" => Some("ZoraDomain"),
         _ => None,
     }
 }
@@ -1023,6 +1024,7 @@ pub fn add_cloned_palettes(es: &mut Vec<Entry>, p: &DarknessPlan, cfg: &Config) 
                 factors.insert("exposure".to_string(), 2.0);
                 let mut cloned: Byml = fixed_byml.clone();
                 cloned.root.set("Name", Node::Str(dst_fixed));
+                cloned.root.set("IsOverwriteExposure", Node::Bool(true));
                 apply_factors(&orig, &src_entry, &mut cloned, &factors);
                 let data: Vec<u8> = cloned.write()?;
                 es.push(Entry { name: dst_entry, data });
@@ -1309,7 +1311,10 @@ mod tests {
         let linked_count: usize = cfg.areas.values().filter(|a| a.cursed_by.is_some()).count();
         assert_eq!(host_count, 27);
         assert_eq!(linked_count, 7);
-        assert_eq!(cfg.areas.get("HyruleField").unwrap().dead_hands, 3);
+        assert_eq!(cfg.areas.get("HyruleField").unwrap().dead_hands, 2);
+        assert_eq!(cfg.areas.get("DekuTree").unwrap().dead_hands, 1);
+        assert_eq!(cfg.areas.get("BottomOfTheWell").unwrap().dead_hands, 1);
+        assert_eq!(cfg.areas.get("ZorasDomain").unwrap().factors.get("exposure"), Some(&1.65));
         assert_eq!(cfg.areas.get("KokiriForestAdult").unwrap().dead_hands, 2);
         assert_eq!(cfg.areas.get("KokiriForestChild").unwrap().cursed_by.as_deref(), Some("LostWoods"));
         assert_eq!(cfg.areas.get("MarketChild").unwrap().cursed_by.as_deref(), Some("HyruleField"));
@@ -1403,10 +1408,17 @@ mod tests {
 
         let deku: &MapPlan = p10.maps.get("InsideTheDekuTree").unwrap();
         assert!(deku.is_host);
-        assert_eq!(deku.dead_hands, 2);
-        assert_eq!(deku.flags, vec!["Ootrr_Darkness_InsideTheDekuTree_0", "Ootrr_Darkness_InsideTheDekuTree_1"]);
+        assert_eq!(deku.dead_hands, 1);
+        assert_eq!(deku.flags, vec!["Ootrr_Darkness_InsideTheDekuTree_0"]);
         assert_eq!(deku.palettes.get(&Tier::Super).map(String::as_str), Some("OotrrDark_InsideTheDekuTree_Super"));
-        assert_eq!(deku.palettes.get(&Tier::Medium).map(String::as_str), Some("OotrrDark_InsideTheDekuTree_Med"));
+        assert_eq!(deku.palettes.get(&Tier::Medium), None);
+
+        let hf: &MapPlan = p10.maps.get("HyruleField_Child").unwrap();
+        assert!(hf.is_host);
+        assert_eq!(hf.dead_hands, 2);
+        assert_eq!(hf.flags, vec!["Ootrr_Darkness_HyruleField_Child_0", "Ootrr_Darkness_HyruleField_Child_1"]);
+        assert_eq!(hf.palettes.get(&Tier::Super).map(String::as_str), Some("OotrrDark_HyruleField_Child_Super"));
+        assert_eq!(hf.palettes.get(&Tier::Medium).map(String::as_str), Some("OotrrDark_HyruleField_Child_Med"));
     }
 
     #[test]
@@ -1473,24 +1485,23 @@ mod tests {
             .iter()
             .find(|e| e.name == palette_entry_path("OotrrDark_InsideTheDekuTree_Super"))
             .unwrap();
-        let med_entry: &Entry = es
-            .iter()
-            .find(|e| e.name == palette_entry_path("OotrrDark_InsideTheDekuTree_Med"))
-            .unwrap();
         let hf_super: &Entry = es
             .iter()
             .find(|e| e.name == palette_entry_path("OotrrDark_HyruleField_Child_Super"))
             .unwrap();
+        let hf_med: &Entry = es
+            .iter()
+            .find(|e| e.name == palette_entry_path("OotrrDark_HyruleField_Child_Med"))
+            .unwrap();
         let s_byml: Byml = Byml::parse(&super_entry.data).unwrap();
-        let m_byml: Byml = Byml::parse(&med_entry.data).unwrap();
         let hf_byml: Byml = Byml::parse(&hf_super.data).unwrap();
+        let hfm_byml: Byml = Byml::parse(&hf_med.data).unwrap();
         assert_eq!(s_byml.root.get("Name"), Some(&Node::Str("OotrrDark_InsideTheDekuTree_Super".to_string())));
-        assert_eq!(m_byml.root.get("Name"), Some(&Node::Str("OotrrDark_InsideTheDekuTree_Med".to_string())));
+        assert_eq!(hfm_byml.root.get("Name"), Some(&Node::Str("OotrrDark_HyruleField_Child_Med".to_string())));
         assert_eq!(s_byml.root.get(EXPOSURE), Some(&Node::F32(6.0)));
-        assert_eq!(m_byml.root.get(EXPOSURE), Some(&Node::F32(4.5)));
         assert_eq!(hf_byml.root.get(EXPOSURE), Some(&Node::F32(14.0)));
         assert_eq!(s_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
-        assert_eq!(m_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
+        assert_eq!(hfm_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
         assert_eq!(s_byml.root.get("AmbientIntensity"), Some(&Node::F32(0.05)));
         assert_eq!(s_byml.root.get("DirectionalLightBounceScale"), Some(&Node::F32(0.06)));
         assert_eq!(s_byml.root.get("SkyLightBounceScale"), Some(&Node::F32(0.06)));
@@ -1567,9 +1578,15 @@ mod tests {
             if let Some(old) = orig_by_name.get(&e.name) {
                 assert_eq!(&e.data, old, "vanilla palette mutated: {}", e.name);
             } else {
-                assert!(e.name.starts_with("WorldMgr/ResEnvPalette/OotrrDark_"), "unexpected new entry {}", e.name);
                 let pb: Byml = Byml::parse(&e.data).unwrap();
-                let stem: &str = e.name.strip_prefix(RES_ENV_DIR).unwrap().strip_suffix(RES_ENV_EXT).unwrap();
+                let stem: &str = if let Some(s) = e.name.strip_prefix(RES_ENV_DIR).and_then(|x| x.strip_suffix(RES_ENV_EXT)) {
+                    s
+                } else if let Some(s) = e.name.strip_prefix(RES_FIXED_ENV_DIR).and_then(|x| x.strip_suffix(RES_FIXED_ENV_EXT)) {
+                    s
+                } else {
+                    panic!("unexpected new entry {}", e.name);
+                };
+                assert!(stem.starts_with("OotrrDark_"), "unexpected new entry {}", e.name);
                 assert_eq!(pb.root.get("Name"), Some(&Node::Str(stem.to_string())));
                 cloned_count += 1;
             }
@@ -1585,8 +1602,19 @@ mod tests {
             assert_eq!(a.find_els("HoldWmSetEnvPalette").len(), mp.dead_hands as usize, "{graph_path}");
             assert_eq!(a.find_els("HoldWmSetForceDefaultEnvPalette").len(), 0, "{graph_path}");
             assert_eq!(a.find_els("HoldWmSetWeather").len(), usize::from(mp.storm), "{graph_path}");
-            let want_riddle: usize = if !mp.is_host { 0 } else if mp.dead_hands == 1 { 1 } else { 2 };
+            let open_sky: bool = clear_sky::has_open_sky(&mp.map);
+            let want_riddle: usize = if !mp.is_host {
+                0
+            } else if open_sky {
+                usize::from(mp.dead_hands > 1)
+            } else if mp.dead_hands == 1 {
+                1
+            } else {
+                2
+            };
             assert_eq!(a.find_els("TriggerGeneralStartReadRiddle").len(), want_riddle, "{graph_path}");
+            let want_req: usize = if mp.is_host && open_sky { mp.dead_hands as usize } else { 0 };
+            assert_eq!(a.find_els(clear_sky::REQ_NODE).len(), want_req, "{graph_path}");
             let static_path: String = crate::difficulty::gates::map_file(&mp.map, "Static");
             let dyn_path: String = crate::difficulty::gates::map_file(&mp.map, "Dynamic");
             let so: &Out = outs.iter().find(|o| o.path == static_path).unwrap();
@@ -1704,6 +1732,17 @@ mod tests {
         let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&pal_out.z).unwrap()).unwrap();
         let want_entry: String = fixed_palette_entry_path("OotrrDark_Market_Child_Indoor");
         assert!(es.iter().any(|e| e.name == want_entry), "missing {want_entry} in EnvPalette.pack.zs");
+        let zora_entry: String = fixed_palette_entry_path("OotrrDark_ZoraDomain_Child_Indoor");
+        let zora_e: &Entry = es.iter().find(|e| e.name == zora_entry).expect("missing ZoraDomain indoor palette");
+        let zora_b: Byml = Byml::parse(&zora_e.data).unwrap();
+        assert_eq!(zora_b.root.get("IsOverwriteExposure"), Some(&Node::Bool(true)));
+        assert_eq!(zora_b.root.get(EXPOSURE), Some(&Node::F32(7.0)));
+        let (_, botw_graph): (String, String) = dynamic::logic_paths("BottomOfTheWell");
+        let botw_out: &Out = outs.iter().find(|o| o.path == botw_graph).unwrap();
+        let botw_ainb: Ainb = Ainb::parse(&botw_out.z).unwrap();
+        assert!(audit(&botw_ainb).is_empty(), "BottomOfTheWell logic graph failed audit");
+        assert_eq!(botw_ainb.find_els(clear_sky::REQ_NODE).len(), 0);
+        assert_eq!(botw_ainb.find_els("TriggerGeneralStartReadRiddle").len(), 1);
         let (_, mc_graph): (String, String) = dynamic::logic_paths("Market_Child");
         let mc_out: &Out = outs.iter().find(|o| o.path == mc_graph).unwrap();
         let mc_ainb: Ainb = Ainb::parse(&mc_out.z).unwrap();
