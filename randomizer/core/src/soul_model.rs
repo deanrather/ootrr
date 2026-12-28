@@ -21,6 +21,7 @@ pub const TOKEN_AS: &str = "?AS/Obj_Token_Gold.root.asb";
 pub const AS_REF: &str = "ASRef";
 pub const ROOT_BONE: &str = "Root";
 pub const COMMON_ANIM: &str = "Item_Common_Animation";
+pub const CARRIER_ANIMS: [&str; 2] = ["Obj_Token_Gold_Animation", "Obj_Rupee_Animation"];
 pub const ANIM_REF: &str = "AnimationRef";
 pub const ANIM_LIST: &str = "AnimationResources";
 pub const HEART_BOTTOM: f32 = 0.06;
@@ -163,13 +164,8 @@ fn put(es: &mut Vec<sarc::Entry>, path: &str, root: Node, version: u16) -> Res<(
 }
 
 pub fn dress(rf: &mut Romfs, base: &P, names: &[String]) -> Res<Vec<String>> {
-    let pairs: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), n.as_str())).collect();
-    dress_pairs(rf, base, &pairs)
-}
-
-pub fn dress_pairs(rf: &mut Romfs, base: &P, pairs: &[(&str, &str)]) -> Res<Vec<String>> {
     let mut done: Vec<String> = Vec::new();
-    let todo: Vec<(&str, &'static Boss)> = pairs.iter().filter_map(|&(pack, src)| tag_of(src).and_then(of_tag).map(|b| (pack, b))).collect();
+    let todo: Vec<(&String, &'static Boss)> = names.iter().filter_map(|n| tag_of(n).and_then(of_tag).map(|b| (n, b))).collect();
     if todo.is_empty() {
         return Ok(done);
     }
@@ -192,7 +188,7 @@ pub fn dress_pairs(rf: &mut Romfs, base: &P, pairs: &[(&str, &str)]) -> Res<Vec<
         rst.set_size(&pk, crate::pickup_pack::sizes::pack_size(out.len())?)?;
         std::fs::write(&pp, zs::compress_raw(&out, zs::dict_of(&z))?)?;
         table = dress_figure_row(&table, n, b.tag, p, &TOKEN_WEAR)?;
-        done.push(n.to_string());
+        done.push(n.clone());
     }
     std::fs::write(&ap, zs::compress_raw(&table, zs::dict_of(&az))?)?;
     std::fs::write(&tp, rst.to_zs()?)?;
@@ -213,8 +209,9 @@ pub fn figure_pose(rf: &mut Romfs, base: &P, rst: &mut Rst, table: &[u8], b: &Bo
     if let Some(d) = out.parent() {
         std::fs::create_dir_all(d)?;
     }
+    let poses_raw: Vec<u8> = rf.zs.decompress(&pz)?;
     for (to, lift, which) in [(path, 0.0, SHELF_LIFTED.as_slice()), (pose_file(&ground_anim(b.tag)), p.ground_lift()?, LIFTED.as_slice())] {
-        let raw: Vec<u8> = figure_anim_file(&rf.zs.decompress(&cz)?, &rf.zs.decompress(&pz)?, &p, lift, which)?;
+        let raw: Vec<u8> = figure_anim_file(&rf.zs.decompress(&cz)?, &poses_raw, &p, lift, which)?;
         rst.set_size(&to, size)?;
         std::fs::write(base.join(&to), zs::compress_raw(&raw, zs::dict_of(&cz))?)?;
     }
@@ -224,7 +221,13 @@ pub fn figure_pose(rf: &mut Romfs, base: &P, rst: &mut Rst, table: &[u8], b: &Bo
         let src: String = pose_file(b.poses);
         let size: u32 = rst.get(&src).ok_or_else(|| E::Msg(format!("soul model: the size table has no entry for {src}")))?;
         rst.set_size(&copy, size)?;
-        std::fs::write(&cp, zs::compress_raw(&unroot(&rf.zs.decompress(&pz)?)?, zs::dict_of(&pz))?)?;
+        let mut raw: Vec<u8> = unroot(&poses_raw)?;
+        orient_pose(&mut raw, &poses_raw, &p)?;
+        std::fs::write(&cp, zs::compress_raw(&raw, zs::dict_of(&pz))?)?;
+    } else if p.rot.is_some_and(|r| r != [0.0; 3]) {
+        let mut raw: Vec<u8> = rf.zs.decompress(&std::fs::read(&cp)?)?;
+        orient_pose(&mut raw, &poses_raw, &p)?;
+        std::fs::write(&cp, zs::compress_raw(&raw, zs::dict_of(&pz))?)?;
     }
     Ok(p)
 }
@@ -257,8 +260,8 @@ pub fn unroot(raw: &[u8]) -> Res<Vec<u8>> {
 
 pub fn sources() -> Vec<String> {
     let mut v: Vec<String> = vec![pose_file(COMMON_ANIM), pose_file(POSES)];
-    v.extend(crate::boss_souls::all().filter(|b| !b.is_bar()).map(|b| dict_pack(b.dict)));
-    for b in crate::boss_souls::all().filter(|b| !b.is_bar()) {
+    v.extend(crate::boss_souls::all().map(|b| dict_pack(b.dict)));
+    for b in crate::boss_souls::all() {
         let p: String = pose_file(b.poses);
         if !v.contains(&p) {
             v.push(p);
@@ -278,7 +281,7 @@ pub struct Pose {
     pub heaps: [u32; 2],
     pub pose: String,
     pub below: f32,
-    pub rot: [f32; 3],
+    pub rot: Option<[f32; 3]>,
 }
 
 impl Pose {
@@ -417,8 +420,7 @@ fn bone_base(b: &[u8], fska: &str, bone: &str) -> Res<(usize, usize)> {
     Err(E::Msg(format!("soul model: no animation {fska}")))
 }
 
-pub fn figure_anim_file(common: &[u8], poses: &[u8], p: &Pose, lift: f32, which: &[&str]) -> Res<Vec<u8>> {
-    let mut b: Vec<u8> = anim(common, p.scale()?, lift, which)?;
+fn rotated_skl_root(poses: &[u8], p: &Pose) -> Res<(Vec<u8>, u32)> {
     let (from, from_flags): (usize, usize) = bone_base(poses, &p.pose, SKL_ROOT)?;
     let pf: u32 = u32_at(poses, from_flags)?;
     if pf & BASE_ALL != BASE_ALL {
@@ -426,14 +428,32 @@ pub fn figure_anim_file(common: &[u8], poses: &[u8], p: &Pose, lift: f32, which:
     }
     let mut vals: Vec<u8> = poses.get(from..from + 40).map(|s| s.to_vec()).ok_or(E::Format("soul model: the pose leaves the file"))?;
     let mut pose_bits: u32 = pf & POSE_BITS;
-    if p.rot != [0.0; 3] {
+    if let Some(rot) = p.rot.filter(|r| *r != [0.0; 3]) {
         for i in 0..3 {
             let at: usize = 12 + 4 * i;
             let cur: f32 = f32_at(&vals, at)?;
-            put_f32(&mut vals, at, cur + p.rot[i])?;
+            put_f32(&mut vals, at, cur + rot[i])?;
         }
         pose_bits &= !ROTATE_ZERO;
     }
+    Ok((vals, pose_bits))
+}
+
+pub fn orient_pose(dest: &mut [u8], poses: &[u8], p: &Pose) -> Res<()> {
+    if !p.rot.is_some_and(|r| r != [0.0; 3]) {
+        return Ok(());
+    }
+    let (vals, pose_bits): (Vec<u8>, u32) = rotated_skl_root(poses, p)?;
+    let (to, to_flags): (usize, usize) = bone_base(dest, &p.pose, SKL_ROOT)?;
+    let f: u32 = u32_at(dest, to_flags)?;
+    dest[to..to + 40].copy_from_slice(&vals);
+    dest[to_flags..to_flags + 4].copy_from_slice(&((f & !POSE_BITS) | pose_bits).to_le_bytes());
+    Ok(())
+}
+
+pub fn figure_anim_file(common: &[u8], poses: &[u8], p: &Pose, lift: f32, which: &[&str]) -> Res<Vec<u8>> {
+    let mut b: Vec<u8> = anim(common, p.scale()?, lift, which)?;
+    let (vals, pose_bits): (Vec<u8>, u32) = rotated_skl_root(poses, p)?;
     let names: Vec<String> = root_bases(common)?.into_iter().map(|(n, _, _)| n).collect();
     for n in names {
         let (to, to_flags): (usize, usize) = bone_base(&b, &n, SKL_ROOT)?;
@@ -451,7 +471,10 @@ fn cube(v: f32) -> Node {
     Node::Map(["X", "Y", "Z"].iter().map(|k| (k.to_string(), Node::F32(v))).collect())
 }
 
-fn swap_anims(list: &mut Vec<Node>, own: &str, extra: &[String]) -> Res<()> {
+fn swap_anims(list: &mut Vec<Node>, own: &str, extra: &[String], drop_carrier: bool) -> Res<()> {
+    if drop_carrier {
+        list.retain(|e| !e.get(PROJECT_ROW).and_then(Node::as_str).is_some_and(|s| CARRIER_ANIMS.contains(&s)));
+    }
     let mut hit: bool = false;
     for e in list.iter_mut() {
         if e.get(PROJECT_ROW).and_then(Node::as_str) == Some(COMMON_ANIM) {
@@ -526,7 +549,7 @@ pub fn dress_figure_pack(raw: &[u8], name: &str, tag: &str, p: &Pose, w: &Wear) 
     let at: String = c.get(ANIM_REF).and_then(|v| v.as_str()).map(|v| v.trim_start_matches('?').to_string()).ok_or_else(|| E::Msg(format!("soul model: {name} names no animation list")))?;
     let mut ay: Byml = Byml::parse(&sarc::get(&es, &at).ok_or_else(|| E::Msg(format!("soul model: {name} lacks its animation list")))?.data)?;
     let list: &mut Vec<Node> = ay.root.get_mut(ANIM_LIST).and_then(|l| l.as_arr_mut()).ok_or_else(|| E::Msg(format!("soul model: the animation list of {name} is not a list")))?;
-    swap_anims(list, &worn_anim(tag, w), &p.anims)?;
+    swap_anims(list, &worn_anim(tag, w), &p.anims, p.rot.is_some())?;
     put(&mut es, &info_file(name), iy.root, iy.version)?;
     if w.token {
         let mut el: Node = Node::Map(Vec::new());
@@ -561,7 +584,7 @@ pub fn dress_figure_row(raw: &[u8], name: &str, tag: &str, p: &Pose, w: &Wear) -
         row.set(key, Node::U32(have.max(p.heaps[i])));
     }
     if let Some(l) = row.get_mut(ANIM_LIST).and_then(Node::as_arr_mut) {
-        swap_anims(l, &worn_anim(tag, w), &p.anims)?;
+        swap_anims(l, &worn_anim(tag, w), &p.anims, p.rot.is_some())?;
     }
     if w.token {
         row.set(ELINK_ROW, Node::Str(TOKEN.to_string()));
@@ -834,10 +857,11 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let common: Vec<u8> = rf.zs.decompress(&rf.read(&pose_file(COMMON_ANIM)).unwrap()).unwrap();
         let poses: Vec<u8> = rf.zs.decompress(&rf.read(&pose_file(POSES)).unwrap()).unwrap();
-        for (tag, delta) in [("EGoldSkul", [-std::f32::consts::FRAC_PI_2, 0.0, 0.0]), ("EPeahat", [0.0, 0.0, -std::f32::consts::FRAC_PI_2]), ("RHField", [0.0, 0.0, -std::f32::consts::FRAC_PI_2])] {
+        let mut pose_copy: Vec<u8> = unroot(&poses).unwrap();
+        for (tag, delta) in [("EGoldSkul", [std::f32::consts::FRAC_PI_2, 0.0, 0.0]), ("EPeahat", [0.0, 0.0, 0.0]), ("RHField", [0.0, 0.0, 0.0])] {
             let b: &Boss = of_tag(tag).unwrap();
             let p: Pose = pose_of(&mut rf, b);
-            assert_eq!(p.rot, delta, "{tag}");
+            assert_eq!(p.rot, Some(delta), "{tag}");
             let (pb, _): (usize, usize) = bone_base(&poses, &p.pose, SKL_ROOT).unwrap();
             let out: Vec<u8> = figure_anim_file(&common, &poses, &p, 0.0, &SHELF_LIFTED).unwrap();
             for (n, _, _) in root_bases(&common).unwrap() {
@@ -849,6 +873,19 @@ mod tests {
                     assert!((got - want).abs() < 1e-4, "{tag} {n} axis {i}: got {got}, want {want}");
                 }
             }
+            orient_pose(&mut pose_copy, &poses, &p).unwrap();
+            let (pa, pf): (usize, usize) = bone_base(&pose_copy, &p.pose, SKL_ROOT).unwrap();
+            assert_eq!(u32_at(&pose_copy, pf).unwrap() & ROTATE_ZERO, 0, "{tag} pose_copy");
+            for i in 0..3 {
+                let want: f32 = f32_at(&poses, pb + 12 + 4 * i).unwrap() + delta[i];
+                let got: f32 = f32_at(&pose_copy, pa + 12 + 4 * i).unwrap();
+                assert!((got - want).abs() < 1e-4, "{tag} pose_copy axis {i}: got {got}, want {want}");
+            }
+            let name: String = format!("Obj_Soul_{tag}");
+            let pack: Vec<sarc::Entry> = sarc::parse(&dress_figure_pack(&pack_named(&name, TOKEN_INFO), &name, b.tag, &p, &TOKEN_WEAR).unwrap()).unwrap();
+            let an: Byml = Byml::parse(&sarc::get(&pack, ANIMS).unwrap().data).unwrap();
+            let names: Vec<String> = projects(an.root.get(ANIM_LIST));
+            assert!(!names.iter().any(|x| CARRIER_ANIMS.contains(&x.as_str())), "{tag} {names:?}");
         }
     }
 }
