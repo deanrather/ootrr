@@ -200,6 +200,7 @@ pub fn guard_empty(f: &mut Flow) -> Res<()> {
     let (qa, qi): (u16, u16) = find(f, true, ASK)?;
     let (sa, si): (u16, u16) = find(f, false, SET)?;
     let (ssa, ssi): (u16, u16) = find(f, false, SET_STR)?;
+    let (wa, wi): (u16, u16) = crate::start_state::slot(f, "EventSystemActor", "EventWait")?;
     let mut cp: Cont = flag(UNOPENED[0]);
     cp.items.insert(1, ("Value".to_string(), Val::Bool(0)));
     let clear: u16 = push(f, Kind::Action { next: OPEN_MENU, actor: sa, act: si, params: Some(cp) })?;
@@ -209,9 +210,11 @@ pub fn guard_empty(f: &mut Flow) -> Res<()> {
     let c3: u16 = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: heart }, Case { val: 1, ev: OPEN_MENU }], params: Some(flag(UNOPENED[2])) })?;
     let c2: u16 = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: c3 }, Case { val: 1, ev: OPEN_MENU }], params: Some(flag(UNOPENED[1])) })?;
     let c1: u16 = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: c2 }, Case { val: 1, ev: OPEN_MENU }], params: Some(flag(UNOPENED[0])) })?;
+    let wp: Cont = Cont { items: vec![("Frames".to_string(), Val::Int(1)), ("IsWaitEnd".to_string(), Val::Bool(1))] };
+    let wait: u16 = push(f, Kind::Action { next: c1, actor: wa, act: wi, params: Some(wp) })?;
     for (idx, _) in MENU_HOOKS {
         if let Kind::Sub { next, .. } = &mut f.events[idx].kind {
-            *next = c1;
+            *next = wait;
         }
     }
     for ((idx, _), cl) in ARROW_FALLBACKS {
