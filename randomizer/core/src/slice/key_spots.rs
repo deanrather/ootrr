@@ -281,12 +281,14 @@ pub fn top(f: &str) -> Option<&'static str> {
     tiers(f).ok().and_then(|t| t.last().copied())
 }
 
+const NARROW: [&str; 8] = ["Bomb (1)", "Deku Seeds (30)", "Bombs (5)", "Bombs (10)", "Bombs (20)", "Arrows (5)", "Arrows (10)", "Arrows (30)"];
+
 pub fn widened(d: &Data, name: &str, item: &str) -> bool {
     if crate::slice::skulls::is_skull(d, name) {
-        return !crate::slice::skulls::shared().is_some_and(|t| crate::slice::skulls::pickup(t, d, item).is_some());
+        return !NARROW[..2].contains(&item) && !crate::slice::skulls::shared().is_some_and(|t| crate::slice::skulls::pickup(t, d, item).is_some());
     }
     if crate::pot_slice::targets::is_loc(d, name) {
-        return crate::pot_slice::pickup::of(item).is_none();
+        return !NARROW.contains(&item) && crate::pot_slice::pickup::of(item).is_none();
     }
     d.cat.by_name(name).is_some_and(crate::slice::pickups::is_world) && crate::slice::pickups::world_actor(item).is_none()
 }
@@ -514,5 +516,6 @@ mod tests {
         let d: Data = d();
         assert!(widened(&d, "Hyrule Field Enemy 4", "Progressive Hookshot"));
         assert!(!widened(&d, "Hyrule Field Enemy 4", "Rupees (5)"));
+        assert!(NARROW.iter().all(|i| !widened(&d, "Hyrule Field Enemy 4", i)));
     }
 }
