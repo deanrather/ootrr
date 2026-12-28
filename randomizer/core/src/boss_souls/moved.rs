@@ -34,7 +34,9 @@ fn judge(what: &str, text: &str, boss: usize, door: usize, plain: &str, lead: &s
     let ok: bool = if door == boss {
         text == plain
     } else {
-        text.starts_with(&format!("{lead} {}.", b.name)) && DOORS.iter().enumerate().all(|(n, d)| text.contains(d) == (n == door)) && text.split_whitespace().count() <= 20
+        (text.starts_with(&format!("{lead} {}.", b.name)) || text.starts_with(&format!("{lead} {}!", b.name)))
+            && DOORS.iter().enumerate().all(|(n, d)| text.contains(d) == (n == door))
+            && text.split_whitespace().count() <= 20
     };
     (!ok).then(|| format!("{what} {} behind door {door}: {text}", b.tag))
 }
