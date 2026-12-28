@@ -5,7 +5,7 @@ use crate::ainb::{audit, graft, root, Ainb, Attachment as Att, Plug};
 use crate::byml::{Byml, Node};
 use crate::difficulty::backup::{GETB, IDLE, SETB};
 use crate::difficulty::hook::{both, flag, switch};
-use crate::difficulty::spawn::{ADD_S32, BB_BOOL, BB_HEAD, BB_PLAIN, BB_S32, BB_SIZES, BB_TYPES, CHECK, CONJUNCTION, GET_S32, LESS_S32, LOCAL, MASK, PARALLEL, PICK_S32, SET_S32, U32};
+use crate::difficulty::spawn::{BB_BOOL, BB_HEAD, BB_PLAIN, BB_S32, BB_SIZES, BB_TYPES, CHECK, CONJUNCTION, GET_S32, LOCAL, MASK, PARALLEL, SET_S32, U32};
 use crate::enhanced_camera::sets::{self as camera_sets, Set, V};
 use crate::error::{Error, Res};
 use crate::pickup_pack::rows;
@@ -23,6 +23,7 @@ pub const GRAPH: &str = "AI/PlayerCamera.root.ainb";
 pub const ACTOR: &str = "PlayerCamera";
 pub const ACTOR_INFO: &str = rows::ACTOR_INFO;
 pub const MODE_KEY: &str = "OotrrCameraMode";
+pub const READY_KEY: &str = "OotrrCameraReady";
 pub const HELD_KEY: &str = "OotrrCameraStickHeld";
 pub const SWITCHER: &str = "ExecutePlayerCameraSwitcher";
 pub const CHASE: &str = "ExecutePlayerCameraChase";
@@ -69,14 +70,40 @@ pub const FIRST_NAME: &str = "Near";
 pub const FIRST_CHILD: &str = "LatNear";
 pub const FOLLOW_NAME: &str = "FovyFar";
 pub const FOLLOW_CHILD: &str = "FovyNear";
-pub const NORTH_NAME: &str = "RadiusFar";
-pub const NORTH_CHILD: &str = "LatFar";
 pub const LOCK_NAME: &str = "RadiusNear";
 pub const LOCK_CHILD: &str = "LatOffsetNear";
 pub const EYE_AIM_NAME: &str = "FrontPowExponent";
 pub const EYE_AIM_CHILD: &str = "BackPowExponent";
 pub const OVER_AIM_NAME: &str = "RadiusCurveUp";
 pub const OVER_AIM_CHILD: &str = "RadiusCurveDown";
+
+pub const USUAL_AT: i32 = 0;
+pub const LEAD_AT: i32 = 1;
+pub const FIRST_AT: i32 = 2;
+pub const OVER_AT: i32 = 3;
+pub const UNREADY: i32 = -1;
+
+pub const FIRST_IN: f32 = -35.0;
+pub const FIRST_OUT: f32 = 55.0;
+pub const OVER_IN: f32 = 60.0;
+pub const OVER_OUT: f32 = 47.0;
+pub const ARM_LOW: f32 = -25.0;
+pub const ARM_HIGH: f32 = 45.0;
+
+pub const CAMERA: &str = "QueryCameraGetCameraParamater";
+pub const SUB: &str = "QueryMathSubVector3f";
+pub const NORMALIZE: &str = "QueryMathNormalizeVector";
+pub const PARTS_OF: &str = "QueryMathVector3fGetElements";
+pub const LESS: &str = "QueryMathLessF32";
+pub const LESS_EQUAL: &str = "QueryMathLessOrEqualF32";
+pub const FORWARD: &str = "QueryCameraGetGameCameraDirectionZ";
+pub const EVENT: &str = "QueryIsPlayingMainEvent";
+
+const F32: usize = 2;
+const VEC: usize = 4;
+const CAMERA_AT: i16 = 0;
+const CAMERA_POS: i16 = 1;
+const Y: i16 = 1;
 
 pub const GEOMETRY: &str = "GeometryParams";
 pub const HEIGHT: &str = "Height";
@@ -106,7 +133,7 @@ pub const OVER_FOV_LOW: f32 = 36.0;
 pub const LOCK_NEAR: f32 = 14.0;
 pub const LOCK_FAR: f32 = 22.0;
 pub const LOCK_OFFSET: f32 = 45.0;
-pub const LOCK_LAT_MIN_AUTO: f32 = 40.0;
+pub const LOCK_LAT_MIN_AUTO: f32 = 48.0;
 pub const LOCK_LAT_MAX: f32 = 80.0;
 pub const EYE_PITCH: f32 = 60.0;
 pub const EYE_FOV: f32 = 60.0;
@@ -142,22 +169,6 @@ const FOLLOW_YAW: [(&str, V); 3] = [
     ("IsCameraResetTrigOnly", V::B(false)),
     ("LngLimitAngleDegree", V::F(-1.0)),
     ("LngStickScale", V::F(1.0)),
-];
-
-const HELD_YAW: [(&str, V); 13] = [
-    ("IsCameraResetTrigOnly", V::B(true)),
-    ("LngCus", V::F(0.0)),
-    ("LngCusSpeedEffect", V::F(0.0)),
-    ("LngLimitAngleDegree", V::F(-1.0)),
-    ("LngStickScale", V::F(1.0)),
-    ("IdealLatApproarchRatioMove", V::F(0.0)),
-    ("IdealLatApproarchRatioStop", V::F(0.0)),
-    ("IdealLatSpeedMpfMaxMove", V::F(0.0)),
-    ("IdealLatSpeedMpfMaxStop", V::F(0.0)),
-    ("ShieldControlLngOfsMax", V::F(0.0)),
-    ("LngPlayerShieldMoveRate", V::F(0.0)),
-    ("LatPlayerShieldMoveRate", V::F(0.0)),
-    ("ShieldControlAngleApproachRatio", V::F(0.0)),
 ];
 
 const OVER_LOCK: [(&str, V); 13] = [
@@ -228,16 +239,13 @@ const fn join<const N: usize>(parts: &[&[(&'static str, V)]]) -> [(&'static str,
 }
 
 const OVER_FOLLOW: [(&str, V); 24] = join(&[&OVER, &FOLLOW_YAW, &FAST]);
-const OVER_HELD: [(&str, V); 34] = join(&[&OVER, &HELD_YAW, &FAST]);
 const EYE_FAST: [(&str, V); 15] = join(&[&EYE, &FAST]);
 
-pub const SETS: [Set; 12] = [
+pub const SETS: [Set; 10] = [
     Set { name: FIRST_NAME, base: "Crawl", keys: &EYE_FAST },
     Set { name: FIRST_CHILD, base: "Crawl", keys: &EYE_FAST },
     Set { name: FOLLOW_NAME, base: "Normal", keys: &OVER_FOLLOW },
     Set { name: FOLLOW_CHILD, base: "Normal_Child", keys: &OVER_FOLLOW },
-    Set { name: NORTH_NAME, base: "Normal", keys: &OVER_HELD },
-    Set { name: NORTH_CHILD, base: "Normal_Child", keys: &OVER_HELD },
     Set { name: LOCK_NAME, base: "LockOn", keys: &OVER_LOCK },
     Set { name: LOCK_CHILD, base: "LockOn_Child", keys: &OVER_LOCK },
     Set { name: EYE_AIM_NAME, base: AIM_BASE, keys: &EYE_AIM },
@@ -251,17 +259,20 @@ pub struct Mode {
     pub sets: [&'static str; 4],
     pub lock: Option<[&'static str; 4]>,
     pub aim: [&'static str; 4],
-    pub lead: i32,
+    pub at: i32,
     pub high: bool,
 }
 
-pub const FIRST: Mode = Mode { sets: [FIRST_NAME, FIRST_CHILD, "", ""], lock: None, aim: [EYE_AIM_NAME, EYE_AIM_CHILD, "", ""], lead: 1, high: false };
-pub const FOLLOW: Mode = Mode { sets: [FOLLOW_NAME, FOLLOW_CHILD, "", ""], lock: Some([LOCK_NAME, LOCK_CHILD, "", ""]), aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], lead: 0, high: true };
-pub const NORTH: Mode = Mode { sets: [NORTH_NAME, NORTH_CHILD, "", ""], lock: None, aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], lead: 0, high: true };
-pub const MODES: [Mode; 3] = [FIRST, FOLLOW, NORTH];
+pub const FIRST: Mode = Mode { sets: [FIRST_NAME, FIRST_CHILD, "", ""], lock: None, aim: [EYE_AIM_NAME, EYE_AIM_CHILD, "", ""], at: FIRST_AT, high: false };
+pub const FOLLOW: Mode = Mode { sets: [FOLLOW_NAME, FOLLOW_CHILD, "", ""], lock: Some([LOCK_NAME, LOCK_CHILD, "", ""]), aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], at: OVER_AT, high: true };
+pub const MODES: [Mode; 2] = [FIRST, FOLLOW];
 
-pub const TIP: &str = "Click the right stick to cycle Default, First-Person, Overhead and Locked Overhead views. Untested in game.";
-pub const NOTE: &str = "Enhanced Camera: click the right stick while walking to cycle Default, First-person, Overhead and Overhead held. The right stick rotates both overhead views, Overhead held keeps its heading while you walk. Z-targeting keeps the view you chose, and aiming stays first-person in First-person and pulls back behind Link in both overhead views. Climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
+pub const TIP: &str = "Tilt the right stick past looking up for first-person, or high above Link for an overhead view. Experimental.";
+pub const NOTE: &str = "Enhanced Camera: tilt the right stick past looking up for first-person, or high above Link for an overhead view. Tilt back to return to the usual view, or click the right stick to recenter and leave first-person. Z-targeting keeps the view you chose, and aiming stays first-person in First-person and pulls back behind Link in Overhead. Climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
+
+fn sine(degrees: f32) -> f32 {
+    degrees.to_radians().sin()
+}
 
 fn seed_name(n: &str) -> String {
     format!("ootrr camera modes {n}")
@@ -381,23 +392,51 @@ fn get_s32(a: &mut Ainb, seed: &str, key: &str) -> Res<usize> {
     a.add_node(&Spec::query(GET_S32, seed).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(3, "BlackboardKey", k).out(0, "S32"))
 }
 
-fn step_s32(a: &mut Ainb, seed: &dyn Fn(&str) -> String, key: &str, now: usize, count: i32) -> Res<usize> {
-    let next: usize = a.add_node(&Spec::query(ADD_S32, &seed("next")).linked(0, "InputA", now, 0).constant(0, "InputB", 1i32.to_le_bytes().to_vec()).out(0, "Result"))?;
-    let inside: usize = a.add_node(&Spec::query(LESS_S32, &seed("inside")).linked(0, "S32", next, 0).constant(0, "S32Base", count.to_le_bytes().to_vec()).out(1, "Bool"))?;
-    let wrapped: usize = a.add_node(&Spec::query(PICK_S32, &seed("wrapped")).constant(0, "FalseValue", 0i32.to_le_bytes().to_vec()).linked(0, "TrueValue", next, 0).linked(1, "Bool", inside, 0).out(0, "S32"))?;
+fn put_s32(a: &mut Ainb, n: &str, key: &str, v: i32, once: bool) -> Res<usize> {
     let k: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
-    a.add_node(&Spec::node(SET_S32, &seed("set")).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(1, "ExecuteOnce", flag(false)).prop(1, "IsIgnoreNotExistsError", flag(false)).prop(3, "BlackboardKey", k).linked(0, "S32", wrapped, 0))
+    a.add_node(&Spec::node(SET_S32, &seed_name(n)).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(1, "ExecuteOnce", flag(once)).prop(1, "IsIgnoreNotExistsError", flag(false)).prop(3, "BlackboardKey", k).constant(0, "S32", v.to_le_bytes().to_vec()))
 }
 
 fn is_s32(a: &mut Ainb, seed: &str, now: usize, v: i32) -> Res<usize> {
     a.add_node(&Spec::query(EQUAL_S32, seed).linked(0, "S32", now, 0).constant(0, "S32Base", v.to_le_bytes().to_vec()).out(1, "Bool"))
 }
 
-fn in_range(a: &mut Ainb, seed: &dyn Fn(&str) -> String, now: usize, lo: i32, hi: i32) -> Res<usize> {
-    let below: usize = a.add_node(&Spec::query(LESS_S32, &seed("below")).linked(0, "S32", now, 0).constant(0, "S32Base", lo.to_le_bytes().to_vec()).out(1, "Bool"))?;
-    let from: usize = a.add_node(&Spec::query(INVERT, &seed("from")).linked(1, "Bool", below, 0).out(1, "Bool"))?;
-    let under: usize = a.add_node(&Spec::query(LESS_S32, &seed("under")).linked(0, "S32", now, 0).constant(0, "S32Base", hi.to_le_bytes().to_vec()).out(1, "Bool"))?;
-    a.add_node(&Spec::query(CONJUNCTION, &seed("within")).linked(1, "ValueA", from, 0).linked(1, "ValueB", under, 0).out(1, "Result"))
+fn compare(a: &mut Ainb, kind: &str, n: &str, y: usize, limit: f32) -> Res<usize> {
+    a.add_node(&Spec::query(kind, &seed_name(n)).linked(F32, "F32", y, Y).constant(F32, "F32Base", limit.to_le_bytes().to_vec()).out(1, "Bool"))
+}
+
+fn not(a: &mut Ainb, n: &str, x: usize, at: usize) -> Res<usize> {
+    a.add_node(&Spec::query(INVERT, &seed_name(n)).linked(1, "Bool", x, at as i16).out(1, "Bool"))
+}
+
+fn all(a: &mut Ainb, n: &str, xs: &[usize]) -> Res<usize> {
+    let (first, rest): (&usize, &[usize]) = xs.split_first().ok_or(Error::Format("camera views: nothing to join"))?;
+    let mut at: usize = *first;
+    for (i, x) in rest.iter().enumerate() {
+        at = a.add_node(&Spec::query(CONJUNCTION, &seed_name(&format!("{n} {i}"))).linked(1, "ValueA", at, 0).linked(1, "ValueB", *x, 0).out(1, "Result"))?;
+    }
+    Ok(at)
+}
+
+fn height(a: &mut Ainb, n: &str, from: usize, out: &str) -> Res<usize> {
+    let y: usize = a.add_node(&Spec::query(PARTS_OF, &seed_name(n)).linked(VEC, "Vector", from, 0).spare(F32, "f32_X").out(F32, "f32_Y").spare(F32, "f32_Z"))?;
+    route(a, from, y, out, "Vector")?;
+    Ok(y)
+}
+
+fn pitch(a: &mut Ainb) -> Res<usize> {
+    let cam: usize = a.add_node(&Spec::query(CAMERA, &seed_name("camera")).spare(F32, "Fovy").out(VEC, "CameraAt").out(VEC, "CameraPos").spare(VEC, "Up"))?;
+    let sub: usize = a.add_node(&Spec::query(SUB, &seed_name("back")).linked(VEC, "InputA", cam, CAMERA_POS).linked(VEC, "InputB", cam, CAMERA_AT).out(VEC, "Result"))?;
+    route(a, cam, sub, "CameraPos", "InputA")?;
+    route(a, cam, sub, "CameraAt", "InputB")?;
+    let unit: usize = a.add_node(&Spec::query(NORMALIZE, &seed_name("unit")).linked(VEC, "Vector3f", sub, 0).spare(F32, "Magnitude").out(VEC, "Vector3f"))?;
+    route(a, sub, unit, "Result", "Vector3f")?;
+    height(a, "pitch", unit, "Vector3f")
+}
+
+fn forward(a: &mut Ainb) -> Res<usize> {
+    let look: usize = a.add_node(&Spec::query(FORWARD, &seed_name("forward")).out(VEC, "CameraForwardDirection"))?;
+    height(a, "forward height", look, "CameraForwardDirection")
 }
 
 fn remember(a: &mut Ainb, seed: &str, v: bool) -> Res<usize> {
@@ -405,9 +444,9 @@ fn remember(a: &mut Ainb, seed: &str, v: bool) -> Res<usize> {
     a.add_node(&Spec::node(SETB, seed).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(1, "ExecuteOnce", flag(false)).prop(1, "IsIgnoreNotExistsError", flag(false)).prop(3, "BlackboardKey", k).constant(1, "Bool", flag(v)))
 }
 
-fn click(a: &mut Ainb, seed: &dyn Fn(&str) -> String, step: usize) -> Res<usize> {
+fn click_out(a: &mut Ainb, first: usize, rest: usize) -> Res<usize> {
     let user: u32 = a.pool.add("");
-    let mask_seed: String = seed("mask");
+    let mask_seed: String = seed_name("mask");
     let spec: Spec = Spec::query(MASK, &mask_seed)
         .constant(0, "ControllerIndex", vec![0; 4])
         .idle(3, "ControllerUserName", user.to_le_bytes().to_vec())
@@ -417,21 +456,75 @@ fn click(a: &mut Ainb, seed: &dyn Fn(&str) -> String, step: usize) -> Res<usize>
         .spare_ptr(TRIG_MASK, U32)
         .spare_ptr("ControllerTrigWithRepeatMask", U32);
     let mask: usize = a.add_node(&spec)?;
-    let held: usize = a.add_node(&checker(&seed("hold check"), mask, 0, &[LS, RS]))?;
+    let held: usize = a.add_node(&checker(&seed_name("hold check"), mask, 0, &[LS, RS]))?;
     route(a, mask, held, HOLD_MASK, TRIG_MASK)?;
     let k: Vec<u8> = a.pool.add(HELD_KEY).to_le_bytes().to_vec();
-    let was: usize = a.add_node(&Spec::query(GETB, &seed("was held")).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(3, "BlackboardKey", k).out(1, "Bool"))?;
-    let fresh: usize = a.add_node(&Spec::query(INVERT, &seed("fresh")).linked(1, "Bool", was, 0).out(1, "Bool"))?;
-    let down: usize = a.add_node(&Spec::query(CONJUNCTION, &seed("down")).linked(1, "ValueA", held, RS as i16).linked(1, "ValueB", fresh, 0).out(1, "Result"))?;
-    let free: usize = a.add_node(&Spec::query(INVERT, &seed("left stick free")).linked(1, "Bool", held, LS as i16).out(1, "Bool"))?;
-    let pressed: usize = a.add_node(&Spec::query(CONJUNCTION, &seed("click")).linked(1, "ValueA", down, 0).linked(1, "ValueB", free, 0).out(1, "Result"))?;
-    let up: usize = a.add_node(&Spec::query(INVERT, &seed("right stick up")).linked(1, "Bool", held, RS as i16).out(1, "Bool"))?;
-    let mark: usize = remember(a, &seed("held on after click"), true)?;
-    let stepped: usize = a.add_node(&both(&seed("click step"), step, mark))?;
-    let off: usize = remember(a, &seed("held off"), false)?;
-    let on: usize = remember(a, &seed("held on"), true)?;
-    let track: usize = a.add_node(&switch(&seed("held gate"), up, off, on))?;
-    a.add_node(&switch(&seed("click gate"), pressed, stepped, track))
+    let was: usize = a.add_node(&Spec::query(GETB, &seed_name("was held")).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(3, "BlackboardKey", k).out(1, "Bool"))?;
+    let fresh: usize = not(a, "fresh", was, 0)?;
+    let down: usize = a.add_node(&Spec::query(CONJUNCTION, &seed_name("down")).linked(1, "ValueA", held, RS as i16).linked(1, "ValueB", fresh, 0).out(1, "Result"))?;
+    let free: usize = not(a, "left stick free", held, LS)?;
+    let up: usize = not(a, "right stick up", held, RS)?;
+    let out: usize = all(a, "click out of first", &[first, down, free])?;
+    let leave: usize = put_s32(a, "click out of first set", MODE_KEY, USUAL_AT, false)?;
+    let mark: usize = remember(a, &seed_name("held on after click"), true)?;
+    let left: usize = a.add_node(&both(&seed_name("click out"), leave, mark))?;
+    let off: usize = remember(a, &seed_name("held off"), false)?;
+    let on: usize = remember(a, &seed_name("held on"), true)?;
+    let track: usize = a.add_node(&switch(&seed_name("held gate"), up, off, on))?;
+    let stay: usize = a.add_node(&both(&seed_name("no click"), track, rest))?;
+    a.add_node(&switch(&seed_name("click out of first gate"), out, left, stay))
+}
+
+fn tilt_rules(a: &mut Ainb, now: usize, first: usize) -> Res<usize> {
+    let ready: usize = get_s32(a, &seed_name("ready"), READY_KEY)?;
+    let y: usize = pitch(a)?;
+    let fy: usize = forward(a)?;
+    let usual: usize = is_s32(a, &seed_name("usual"), now, USUAL_AT)?;
+    let over: usize = is_s32(a, &seed_name("over"), now, OVER_AT)?;
+    let usual_ready: usize = is_s32(a, &seed_name("usual ready"), ready, USUAL_AT)?;
+    let first_ready: usize = is_s32(a, &seed_name("first ready"), ready, FIRST_AT)?;
+    let over_ready: usize = is_s32(a, &seed_name("over ready"), ready, OVER_AT)?;
+    let low: usize = compare(a, LESS_EQUAL, "low", y, sine(FIRST_IN))?;
+    let not_high: usize = compare(a, LESS, "not high", y, sine(OVER_IN))?;
+    let high: usize = not(a, "high", not_high, 0)?;
+    let leave_over: usize = compare(a, LESS_EQUAL, "leave over", y, sine(OVER_OUT))?;
+    let stay_over: usize = not(a, "stay over", leave_over, 0)?;
+    let leave_first: usize = compare(a, LESS_EQUAL, "leave first", fy, -sine(FIRST_OUT))?;
+    let stay_first: usize = not(a, "stay first", leave_first, 0)?;
+    let arm_low: usize = compare(a, LESS_EQUAL, "arm low", y, sine(ARM_LOW))?;
+    let arm_not_low: usize = not(a, "arm not low", arm_low, 0)?;
+    let arm_not_high: usize = compare(a, LESS, "arm not high", y, sine(ARM_HIGH))?;
+    let seen_not_low: usize = compare(a, LESS, "seen not low", fy, -sine(ARM_LOW))?;
+    let seen_high: usize = compare(a, LESS_EQUAL, "seen high", fy, -sine(ARM_HIGH))?;
+    let seen_not_high: usize = not(a, "seen not high", seen_high, 0)?;
+    let unset: [usize; 3] = [not(a, "usual unset", usual_ready, 0)?, not(a, "first unset", first_ready, 0)?, not(a, "over unset", over_ready, 0)?];
+    let rules: [(&str, &[usize], &str, i32); 7] = [
+        ("enter first", &[usual, usual_ready, low], MODE_KEY, LEAD_AT),
+        ("enter over", &[usual, usual_ready, high], MODE_KEY, OVER_AT),
+        ("look out of first", &[first, first_ready, leave_first], MODE_KEY, USUAL_AT),
+        ("tilt out of over", &[over, over_ready, leave_over], MODE_KEY, USUAL_AT),
+        ("ready usual", &[usual, unset[0], arm_not_low, arm_not_high, seen_not_low, seen_not_high], READY_KEY, USUAL_AT),
+        ("ready first", &[first, unset[1], stay_first], READY_KEY, FIRST_AT),
+        ("ready over", &[over, unset[2], stay_over], READY_KEY, OVER_AT),
+    ];
+    let mut rest: usize = a.add_node(&Spec::node(IDLE, &seed_name("idle")))?;
+    for (n, xs, key, v) in rules.iter().rev() {
+        let on: usize = all(a, n, xs)?;
+        let set: usize = put_s32(a, &format!("{n} set"), key, *v, false)?;
+        rest = a.add_node(&switch(&seed_name(&format!("{n} gate")), on, set, rest))?;
+    }
+    let playing: usize = a.add_node(&Spec::query(EVENT, &seed_name("event")).out(1, "IsPlayingMainEvent").spare(3, "PlayingMainEventName"))?;
+    let wait: usize = a.add_node(&Spec::node(IDLE, &seed_name("event idle")))?;
+    a.add_node(&switch(&seed_name("event gate"), playing, wait, rest))
+}
+
+fn walking(a: &mut Ainb, now: usize, chain: usize) -> Res<usize> {
+    let first: usize = is_s32(a, &seed_name("first"), now, FIRST_AT)?;
+    let rules: usize = tilt_rules(a, now, first)?;
+    let gate: usize = click_out(a, first, rules)?;
+    let shown: usize = a.add_node(&both(&seed_name("shown"), chain, gate))?;
+    let start: usize = put_s32(a, "start", READY_KEY, UNREADY, true)?;
+    a.add_node(&both(&seed_name("walking"), start, shown))
 }
 
 fn set_name(a: &mut Ainb, el: usize, field: &str, v: &str) -> Res<()> {
@@ -521,14 +614,11 @@ fn finish(a: &Ainb) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn patch_graph(raw: &[u8], modes: &[Mode]) -> Res<Vec<u8>> {
+pub fn patch_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let src: Ainb = Ainb::parse(raw)?;
     let mut a: Ainb = src.clone();
     if !a.find_els(MASK).is_empty() || !a.find_els(EQUAL_S32).is_empty() {
         return Err(Error::Format("camera views: the camera graph is already patched"));
-    }
-    if modes.is_empty() {
-        return Err(Error::Format("camera views: no modes to add"));
     }
     let top: usize = root(&a).ok_or(Error::Format("camera views: the camera graph has no root"))?;
     if a.el_type(top) != PARALLEL || a.params[top].group(2).len() != ROOT_KIDS {
@@ -541,20 +631,10 @@ pub fn patch_graph(raw: &[u8], modes: &[Mode]) -> Res<Vec<u8>> {
     }
     let template: usize = node_named(&src, CHASE, TEMPLATE)?;
     let lock_tpl: usize = lock_template(&src)?;
-    add_keys(&mut a, &[(BB_S32, MODE_KEY), (BB_BOOL, HELD_KEY)])?;
+    add_keys(&mut a, &[(BB_S32, MODE_KEY), (BB_S32, READY_KEY), (BB_BOOL, HELD_KEY)])?;
     let now: usize = get_s32(&mut a, &seed_name("mode"), MODE_KEY)?;
-    let mut values: Vec<i32> = Vec::new();
-    let mut count: i32 = 1;
-    for m in modes {
-        if m.lead < 0 {
-            return Err(Error::Format("camera views: a lead-in cannot be negative"));
-        }
-        values.push(count);
-        count += m.lead + 1;
-    }
     let mut below: usize = normal;
-    let mut leads: Vec<(usize, i32)> = Vec::new();
-    for (i, m) in modes.iter().enumerate().rev() {
+    for (i, m) in MODES.iter().enumerate().rev() {
         let copy: usize = graft(&mut a, &src, &[template], &seed_name(&format!("chase {}", i + 1)))?[0];
         for (n, v) in NAMES.iter().zip(m.sets) {
             set_name(&mut a, copy, n, v)?;
@@ -562,25 +642,22 @@ pub fn patch_graph(raw: &[u8], modes: &[Mode]) -> Res<Vec<u8>> {
         if m.high {
             hear_at(&mut a, copy, EAR)?;
         }
-        let on: usize = is_s32(&mut a, &seed_name(&format!("is {}", i + 1)), now, values[i] + m.lead)?;
+        let on: usize = is_s32(&mut a, &seed_name(&format!("is {}", i + 1)), now, m.at)?;
         below = a.add_node(&switch(&seed_name(&format!("pick {}", i + 1)), on, copy, below))?;
-        if m.lead > 0 {
-            let lead: usize = graft(&mut a, &src, &[template], &seed_name(&format!("lead chase {}", i + 1)))?[0];
-            for (n, v) in NAMES.iter().zip(LEAD) {
-                set_name(&mut a, lead, n, v)?;
-            }
-            let lead_seed = |n: &str| format!("ootrr camera modes lead {} {n}", i + 1);
-            let inside: usize = in_range(&mut a, &lead_seed, now, values[i], values[i] + m.lead)?;
-            below = a.add_node(&switch(&lead_seed("pick"), inside, lead, below))?;
-            leads.push((inside, i as i32 + 1));
-        }
     }
-    a.params[sw].plugs[plug].a = below as u32;
+    let walk: usize = walking(&mut a, now, below)?;
+    let lead: usize = graft(&mut a, &src, &[template], &seed_name("lead chase"))?[0];
+    for (n, v) in NAMES.iter().zip(LEAD) {
+        set_name(&mut a, lead, n, v)?;
+    }
+    let inside: usize = is_s32(&mut a, &seed_name("lead"), now, LEAD_AT)?;
+    let lead_pick: usize = a.add_node(&switch(&seed_name("lead pick"), inside, lead, walk))?;
+    a.params[sw].plugs[plug].a = lead_pick as u32;
     for lock_name in LOCK_PLUGS {
         let at: usize = a.params[sw].group(2).iter().position(|p| a.s(p.b) == lock_name).ok_or_else(|| Error::Msg(format!("camera views: the switcher has no {lock_name} plug")))?;
         let lp: usize = a.params[sw].pl[2][1] as usize + at;
         let mut low: usize = a.params[sw].plugs[lp].a as usize;
-        for (i, m) in modes.iter().enumerate().rev() {
+        for (i, m) in MODES.iter().enumerate().rev() {
             let tag = |n: &str| format!("ootrr camera modes {lock_name} {} {n}", i + 1);
             let (tpl, target_sets): (usize, [&str; 4]) = match m.lock {
                 Some(ls) if lock_name != KEEP_PLUG => (lock_tpl, ls),
@@ -593,7 +670,7 @@ pub fn patch_graph(raw: &[u8], modes: &[Mode]) -> Res<Vec<u8>> {
             if m.high {
                 hear_at(&mut a, copy, EAR)?;
             }
-            let on: usize = is_s32(&mut a, &tag("is"), now, values[i] + m.lead)?;
+            let on: usize = is_s32(&mut a, &tag("is"), now, m.at)?;
             low = a.add_node(&switch(&tag("pick"), on, copy, low))?;
         }
         a.params[sw].plugs[lp].a = low as u32;
@@ -606,7 +683,7 @@ pub fn patch_graph(raw: &[u8], modes: &[Mode]) -> Res<Vec<u8>> {
         let at: usize = a.params[sw].group(2).iter().position(|p| a.s(p.b) == aim_name).ok_or_else(|| Error::Msg(format!("camera views: the switcher has no {aim_name} plug")))?;
         let lp: usize = a.params[sw].pl[2][1] as usize + at;
         let mut low: usize = vanilla;
-        for (i, m) in modes.iter().enumerate().rev() {
+        for (i, m) in MODES.iter().enumerate().rev() {
             let tag = |n: &str| format!("ootrr camera modes {aim_name} {} {n}", i + 1);
             let copy: usize = graft(&mut a, &src, &[vanilla], &tag("aim"))?[0];
             for (n, v) in NAMES.iter().zip(m.aim) {
@@ -614,23 +691,16 @@ pub fn patch_graph(raw: &[u8], modes: &[Mode]) -> Res<Vec<u8>> {
                     set_name(&mut a, copy, n, v)?;
                 }
             }
-            let on: usize = is_s32(&mut a, &tag("is"), now, values[i] + m.lead)?;
+            let on: usize = is_s32(&mut a, &tag("is"), now, m.at)?;
             low = a.add_node(&switch(&tag("pick"), on, copy, low))?;
         }
         a.params[sw].plugs[lp].a = low as u32;
     }
-    let step_seed = |n: &str| format!("ootrr camera modes step {n}");
-    let step: usize = step_s32(&mut a, &step_seed, MODE_KEY, now, count)?;
-    let gate: usize = click(&mut a, &seed_name, step)?;
+    let lead_set: usize = put_s32(&mut a, "lead set", MODE_KEY, FIRST_AT, false)?;
+    let lead_idle: usize = a.add_node(&Spec::node(IDLE, &seed_name("lead idle")))?;
+    let lead_gate: usize = a.add_node(&switch(&seed_name("lead gate"), inside, lead_set, lead_idle))?;
     let blank: u32 = a.pool.add("");
-    a.params[top].add_plug(2, ROOT_KIDS, Plug { a: gate as u32, b: blank, extra: Vec::new() })?;
-    for (k, (inside, i)) in leads.iter().rev().enumerate() {
-        let auto_seed = |n: &str| format!("ootrr camera modes auto {i} {n}");
-        let auto: usize = step_s32(&mut a, &auto_seed, MODE_KEY, now, count)?;
-        let rest: usize = a.add_node(&Spec::node(IDLE, &auto_seed("idle")))?;
-        let auto_gate: usize = a.add_node(&switch(&auto_seed("gate"), *inside, auto, rest))?;
-        a.params[top].add_plug(2, ROOT_KIDS + 1 + k, Plug { a: auto_gate as u32, b: blank, extra: Vec::new() })?;
-    }
+    a.params[top].add_plug(2, ROOT_KIDS, Plug { a: lead_gate as u32, b: blank, extra: Vec::new() })?;
     finish(&a)
 }
 
@@ -655,25 +725,16 @@ pub fn ear_of(rf: &mut Rf) -> Res<Vec<u8>> {
     Ok(sarc::get(&es, EAR_FILE).ok_or(Error::Format("camera views: the event camera pack has no Target listener preset"))?.data.clone())
 }
 
-pub fn patch_pack(raw: &[u8], modes: &[Mode], sets: &[Set], ear: &[u8]) -> Res<Vec<u8>> {
+pub fn patch_pack(raw: &[u8], ear: &[u8]) -> Res<Vec<u8>> {
     let mut es: Vec<E> = sarc::parse(raw)?;
-    if modes.is_empty() && sets.is_empty() {
-        return Err(Error::Format("camera views: nothing to change"));
-    }
-    if !modes.is_empty() {
-        let data: Vec<u8> = sarc::get(&es, GRAPH).ok_or(Error::Format("camera views: the camera pack has no camera graph"))?.data.clone();
-        sarc::set(&mut es, GRAPH, patch_graph(&data, modes)?);
-    }
-    if modes.iter().any(|m| m.high) {
-        add_ear(&mut es, ear)?;
-    }
-    let mut t: Vec<u8> = sarc::get(&es, camera_sets::FILE).ok_or(Error::Format("camera views: the camera pack has no camera table"))?.data.clone();
-    if !sets.is_empty() {
-        t = camera_sets::add(&t, sets)?;
-        sarc::set(&mut es, camera_sets::FILE, t.clone());
-    }
+    let data: Vec<u8> = sarc::get(&es, GRAPH).ok_or(Error::Format("camera views: the camera pack has no camera graph"))?.data.clone();
+    sarc::set(&mut es, GRAPH, patch_graph(&data)?);
+    add_ear(&mut es, ear)?;
+    let old: Vec<u8> = sarc::get(&es, camera_sets::FILE).ok_or(Error::Format("camera views: the camera pack has no camera table"))?.data.clone();
+    let t: Vec<u8> = camera_sets::add(&old, &SETS)?;
+    sarc::set(&mut es, camera_sets::FILE, t.clone());
     let have: Vec<String> = camera_sets::names(&t)?;
-    for n in modes.iter().flat_map(|m| m.sets.into_iter().chain(m.lock.into_iter().flatten())).filter(|n| !n.is_empty()) {
+    for n in MODES.iter().flat_map(|m| m.sets.into_iter().chain(m.lock.into_iter().flatten())).filter(|n| !n.is_empty()) {
         if !have.iter().any(|h| h == n) {
             return Err(Error::Msg(format!("camera views: a mode names the camera set {n}, which the camera table does not have")));
         }
@@ -758,20 +819,13 @@ pub fn grow_heap(raw: &[u8], extra: i32) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn stage(rf: &mut Rf, have: Have, modes: &[Mode], sets: &[Set], heap: i32, fades: &[Fade]) -> Res<Vec<Out>> {
+pub fn play(rf: &mut Rf, have: Have) -> Res<Vec<Out>> {
     let ear: Vec<u8> = ear_of(rf)?;
-    let mut outs: Vec<Out> = vec![edit_zs(rf, have, PACK, |raw| patch_pack(raw, modes, sets, &ear))?];
-    if heap > 0 {
-        outs.push(edit_zs(rf, have, ACTOR_INFO, |raw| grow_heap(raw, heap))?);
-    }
-    for f in fades {
+    let mut outs: Vec<Out> = vec![edit_zs(rf, have, PACK, |raw| patch_pack(raw, &ear))?, edit_zs(rf, have, ACTOR_INFO, |raw| grow_heap(raw, HEAP_EXTRA))?];
+    for f in &FADES {
         outs.push(edit_zs(rf, have, f.pack, |raw| patch_fade_pack(raw, f))?);
     }
     Ok(outs)
-}
-
-pub fn play(rf: &mut Rf, have: Have) -> Res<Vec<Out>> {
-    stage(rf, have, &MODES, &SETS, HEAP_EXTRA, &FADES)
 }
 
 pub fn worked(rf: &mut Rf, pk: &crate::modpack::Pack, late: &mut Vec<Out>) -> Res<()> {
@@ -809,12 +863,12 @@ fn len_of(es: &[E], f: &str) -> usize {
     sarc::get(es, f).map(|e| e.data.len()).unwrap_or(0)
 }
 
-pub fn size(rf: &mut Rf, t: &mut Rst, modes: &[Mode], sets: &[Set], fades: &[Fade]) -> Res<usize> {
+pub fn play_size(rf: &mut Rf, t: &mut Rst) -> Res<usize> {
     let base: Rst = rst::load(rf)?;
     let raw: Vec<u8> = rf.read_zs(PACK)?;
     let was: Vec<E> = sarc::parse(&raw)?;
     let ear: Vec<u8> = ear_of(rf)?;
-    let now: Vec<E> = sarc::parse(&patch_pack(&raw, modes, sets, &ear)?)?;
+    let now: Vec<E> = sarc::parse(&patch_pack(&raw, &ear)?)?;
     if sarc::get(&now, EAR_FILE).is_some() && base.get(EAR_FILE).is_none() {
         return Err(Error::Format("camera views: the size table has no entry for the listener preset"));
     }
@@ -822,7 +876,7 @@ pub fn size(rf: &mut Rf, t: &mut Rst, modes: &[Mode], sets: &[Set], fades: &[Fad
     for f in [GRAPH, camera_sets::FILE, LISTENER] {
         n += grow_entry(&base, t, f, len_of(&was, f), len_of(&now, f))?;
     }
-    for fd in fades {
+    for fd in &FADES {
         let raw_fade: Vec<u8> = rf.read_zs(fd.pack)?;
         let old: Vec<E> = sarc::parse(&raw_fade)?;
         let new: Vec<E> = sarc::parse(&patch_fade_pack(&raw_fade, fd)?)?;
@@ -831,13 +885,12 @@ pub fn size(rf: &mut Rf, t: &mut Rst, modes: &[Mode], sets: &[Set], fades: &[Fad
     Ok(n)
 }
 
-pub fn play_size(rf: &mut Rf, t: &mut Rst) -> Res<usize> {
-    size(rf, t, &MODES, &SETS, &FADES)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::build::LINKED;
+    use crate::ainb::Input;
+    use crate::difficulty::hook::SWITCH;
 
     fn game() -> Option<Rf> {
         let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
@@ -847,7 +900,317 @@ mod tests {
     fn patched(rf: &mut Rf) -> Vec<E> {
         let raw: Vec<u8> = rf.read_zs(PACK).unwrap();
         let ear: Vec<u8> = ear_of(rf).unwrap();
-        sarc::parse(&patch_pack(&raw, &MODES, &SETS, &ear).unwrap()).unwrap()
+        sarc::parse(&patch_pack(&raw, &ear).unwrap()).unwrap()
+    }
+
+    fn graphs(rf: &mut Rf) -> (Ainb, Ainb) {
+        let raw: Vec<u8> = sarc::get(&sarc::parse(&rf.read_zs(PACK).unwrap()).unwrap(), GRAPH).unwrap().data.clone();
+        (Ainb::parse(&raw).unwrap(), Ainb::parse(&patch_graph(&raw).unwrap()).unwrap())
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct World {
+        mode: i32,
+        ready: i32,
+        was: bool,
+        pitch: f32,
+        seen: f32,
+        right: bool,
+        left: bool,
+        event: bool,
+    }
+
+    fn at(mode: i32, pitch: f32) -> World {
+        World { mode, ready: mode, was: false, pitch, seen: pitch, right: false, left: false, event: false }
+    }
+
+    fn kids(a: &Ainb, i: usize) -> Vec<usize> {
+        a.params[i].group(2).iter().map(|p| p.a as usize).collect()
+    }
+
+    fn two(a: &Ainb, i: usize) -> (usize, usize) {
+        let v: Vec<usize> = kids(a, i);
+        assert_eq!(v.len(), 2, "{v:?}");
+        (v[0], v[1])
+    }
+
+    fn input(g: &Ainb, i: usize, k: usize, n: &str) -> Input {
+        g.input(k, g.find_in(i, k, n).unwrap()).unwrap()
+    }
+
+    fn int(g: &Ainb, i: usize, w: &World) -> i32 {
+        assert_eq!(g.el_name(i), GET_S32);
+        match g.prop_str(i, "BlackboardKey").unwrap() {
+            MODE_KEY => w.mode,
+            READY_KEY => w.ready,
+            k => panic!("{k}"),
+        }
+    }
+
+    fn tilt(g: &Ainb, i: usize, w: &World) -> f32 {
+        assert_eq!(g.el_name(i), PARTS_OF);
+        let from: usize = input(g, i, VEC, "Vector").src as usize;
+        if g.el_name(from) == FORWARD {
+            return -sine(w.seen);
+        }
+        assert_eq!(g.el_name(from), NORMALIZE);
+        let sub: usize = input(g, from, VEC, "Vector3f").src as usize;
+        assert_eq!(g.el_name(sub), SUB);
+        let (a, b): (Input, Input) = (input(g, sub, VEC, "InputA"), input(g, sub, VEC, "InputB"));
+        assert_eq!(a.src, b.src);
+        assert_eq!(g.el_name(a.src as usize), CAMERA);
+        assert_eq!((a.plug, b.plug), (CAMERA_POS, CAMERA_AT), "position minus target");
+        sine(w.pitch)
+    }
+
+    fn truth(g: &Ainb, i: usize, w: &World) -> bool {
+        let via = |n: &str| -> bool {
+            let x: Input = input(g, i, 1, n);
+            let from: usize = x.src as usize;
+            if g.el_name(from) == CHECK {
+                return match x.plug as usize {
+                    LS => w.left,
+                    RS => w.right,
+                    p => panic!("button {p}"),
+                };
+            }
+            assert_eq!(x.plug, 0);
+            truth(g, from, w)
+        };
+        let base = || -> f32 { f32::from_le_bytes(input(g, i, F32, "F32Base").val[..4].try_into().unwrap()) };
+        let linked = || -> f32 {
+            let x: Input = input(g, i, F32, "F32");
+            assert_eq!(x.plug, Y);
+            tilt(g, x.src as usize, w)
+        };
+        match g.el_name(i) {
+            EVENT => w.event,
+            GETB => {
+                assert_eq!(g.prop_str(i, "BlackboardKey"), Some(HELD_KEY));
+                w.was
+            }
+            INVERT => !via("Bool"),
+            CONJUNCTION => via("ValueA") && via("ValueB"),
+            LESS => linked() < base(),
+            LESS_EQUAL => linked() <= base(),
+            EQUAL_S32 => int(g, input(g, i, 0, "S32").src as usize, w) == g.in_s32(i, "S32Base").unwrap(),
+            n => panic!("{n}"),
+        }
+    }
+
+    fn pick(g: &Ainb, from: usize, w: &World) -> usize {
+        let mut i: usize = from;
+        while g.el_type(i) == SWITCH {
+            let (yes, no): (usize, usize) = two(g, i);
+            i = if truth(g, input(g, i, 1, "Input").src as usize, w) { yes } else { no };
+        }
+        i
+    }
+
+    fn run(g: &Ainb, from: usize, w: &mut World) {
+        let i: usize = pick(g, from, w);
+        if g.el_type(i) == PARALLEL {
+            for k in kids(g, i) {
+                run(g, k, w);
+            }
+            return;
+        }
+        match (g.el_name(i), g.prop_str(i, "BlackboardKey")) {
+            (SET_S32, Some(MODE_KEY)) => w.mode = g.in_s32(i, "S32").unwrap(),
+            (SET_S32, Some(READY_KEY)) => w.ready = g.in_s32(i, "S32").unwrap(),
+            (SETB, Some(HELD_KEY)) => w.was = input(g, i, 1, "Bool").val[0] != 0,
+            (IDLE, _) => {}
+            x => panic!("{x:?}"),
+        }
+    }
+
+    fn plug_of(g: &Ainb, name: &str) -> usize {
+        let (sw, _): (usize, usize) = normal_plug(g).unwrap();
+        g.params[sw].group(2).iter().find(|p| g.s(p.b) == name).unwrap().a as usize
+    }
+
+    fn walk_parts(g: &Ainb) -> (usize, usize, usize) {
+        let (_, walk): (usize, usize) = two(g, plug_of(g, NORMAL));
+        let (start, shown): (usize, usize) = two(g, walk);
+        let (chain, gate): (usize, usize) = two(g, shown);
+        (start, chain, gate)
+    }
+
+    fn step(g: &Ainb, w: &World) -> World {
+        let mut out: World = *w;
+        let (start, _, gate): (usize, usize, usize) = walk_parts(g);
+        if w.mode == LEAD_AT {
+            run(g, kids(g, root(g).unwrap())[ROOT_KIDS], &mut out);
+            run(g, start, &mut out);
+        } else {
+            run(g, gate, &mut out);
+        }
+        out
+    }
+
+    fn set_shown(g: &Ainb, plug: &str, mode: i32) -> String {
+        let i: usize = pick(g, plug_of(g, plug), &at(mode, 0.0));
+        let i: usize = if g.el_type(i) == PARALLEL { pick(g, walk_parts(g).1, &at(mode, 0.0)) } else { i };
+        g.in_str(i, NAMES[0]).unwrap().to_string()
+    }
+
+    fn held(g: &Ainb, from: World, pitch: f32, ticks: usize) -> World {
+        let mut w: World = World { pitch, seen: pitch, ..from };
+        for _ in 0..ticks {
+            w = step(g, &w);
+        }
+        w
+    }
+
+    #[test]
+    fn feat_only_first_person_and_one_overhead_view_are_added() {
+        assert_eq!(MODES, [FIRST, FOLLOW]);
+        assert_eq!(SETS.len(), 10);
+        assert!(SETS.iter().all(|s| !["RadiusFar", "LatFar"].contains(&s.name)), "the held overhead sets are gone");
+        for text in [TIP, NOTE] {
+            assert!(!text.contains("cycle") && !text.contains("Locked") && !text.contains("held"), "{text}");
+        }
+        assert!(LOCK_LAT_MIN_AUTO > OVER_OUT, "Z-targeting stays above the height that leaves Overhead");
+    }
+
+    #[test]
+    fn feat_the_tilt_rules_run_beside_the_walking_view_with_sound_links() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let (old, new): (Ainb, Ainb) = graphs(&mut rf);
+        assert!(audit(&new).is_empty());
+        let (r, was): (usize, usize) = (root(&new).unwrap(), root(&old).unwrap());
+        assert_eq!(kids(&new, r)[..ROOT_KIDS], kids(&old, was), "the root keeps its children");
+        assert_eq!(kids(&new, r).len(), ROOT_KIDS + 1);
+        for n in [CAMERA, FORWARD, EVENT] {
+            assert_eq!(new.find_els(n).len(), old.find_els(n).len() + 1, "{n}");
+        }
+        for n in ["QueryMathAddS32", "QuerySelectS32ByBool"] {
+            assert_eq!(new.find_els(n).len(), old.find_els(n).len(), "nothing counts the views round: {n}");
+        }
+        let (start, _, _): (usize, usize, usize) = walk_parts(&new);
+        assert_eq!((new.prop_str(start, "BlackboardKey"), new.in_s32(start, "S32")), (Some(READY_KEY), Some(UNREADY)));
+        let sets: Vec<usize> = new.find_els(SET_S32).into_iter().filter(|i| *i >= old.els.len()).collect();
+        assert_eq!(sets.len(), 10, "seven rules, the click, the entry and the lead-in");
+        for s in sets {
+            assert_eq!(new.prop_bool(s, "ExecuteOnce"), Some(s == start), "only the entry write is made once");
+        }
+        assert_eq!([0, 1, 2, 3].map(|m| set_shown(&new, NORMAL, m)), [NORMAL, "Crawl", FIRST_NAME, FOLLOW_NAME]);
+        for n in LOCK_PLUGS {
+            assert_eq!(set_shown(&new, n, FIRST_AT), FIRST_NAME, "{n}");
+            assert_eq!(set_shown(&new, n, OVER_AT), if n == KEEP_PLUG { FOLLOW_NAME } else { LOCK_NAME }, "{n}");
+        }
+        for (n, _) in aim_targets(&old).unwrap() {
+            assert_eq!([FIRST_AT, OVER_AT].map(|m| set_shown(&new, n, m)), [EYE_AIM_NAME, OVER_AIM_NAME], "{n}");
+        }
+        let mut links: usize = 0;
+        for i in old.els.len()..new.els.len() {
+            for k in 0..6 {
+                for id in new.input_ids(i, k) {
+                    let x: Input = new.input(k, id).unwrap();
+                    if x.src < 0 {
+                        continue;
+                    }
+                    let from: usize = x.src as usize;
+                    let word: u32 = new.out_word(from, k, x.plug as usize).unwrap();
+                    assert_ne!(word & LINKED, 0, "{} is read from {} but not marked", new.el_name(i), new.el_name(from));
+                    if k == VEC {
+                        assert!(new.params[from].group(0).iter().any(|p| p.a as usize == i && new.s(p.b) == new.s(word & 0x3fff_ffff)), "{} does not list {}", new.el_name(from), new.el_name(i));
+                    }
+                    links += 1;
+                }
+            }
+        }
+        assert!(links > 60, "{links}");
+    }
+
+    #[test]
+    fn feat_tilting_moves_between_the_three_views_and_back_without_flicker() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let g: Ainb = graphs(&mut rf).1;
+        for p in -89..=89 {
+            let p: f32 = p as f32;
+            let go = |m: i32| -> i32 { step(&g, &at(m, p)).mode };
+            assert_eq!(go(USUAL_AT), if p <= FIRST_IN { LEAD_AT } else if p >= OVER_IN { OVER_AT } else { USUAL_AT }, "usual at {p}");
+            assert_eq!(go(LEAD_AT), FIRST_AT, "lead-in at {p}");
+            assert_eq!(go(FIRST_AT), if p >= FIRST_OUT { USUAL_AT } else { FIRST_AT }, "first-person at {p}");
+            assert_eq!(go(OVER_AT), if p <= OVER_OUT { USUAL_AT } else { OVER_AT }, "overhead at {p}");
+            for m in [USUAL_AT, FIRST_AT, OVER_AT] {
+                let settled: World = held(&g, at(m, p), p, 5);
+                assert_eq!(held(&g, settled, p, 20), settled, "a still camera at {p} from view {m} settles");
+            }
+        }
+        let first: World = held(&g, at(USUAL_AT, 10.0), -40.0, 5);
+        assert_eq!((first.mode, first.ready), (FIRST_AT, FIRST_AT));
+        let usual: World = held(&g, first, 56.0, 5);
+        assert_eq!(usual.mode, USUAL_AT, "leaving first-person does not go on to overhead");
+        let over: World = held(&g, held(&g, usual, 10.0, 2), 65.0, 5);
+        assert_eq!((over.mode, over.ready), (OVER_AT, OVER_AT));
+        assert_eq!(held(&g, over, 40.0, 5).mode, USUAL_AT);
+    }
+
+    #[test]
+    fn feat_coming_back_to_walking_or_a_cutscene_never_changes_the_view() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let g: Ainb = graphs(&mut rf).1;
+        for (m, past, clear) in [(USUAL_AT, -80.0, 5.0), (USUAL_AT, 80.0, 5.0), (FIRST_AT, 58.0, 0.0), (OVER_AT, 0.0, 55.0)] {
+            let mut back: World = at(m, past);
+            run(&g, walk_parts(&g).0, &mut back);
+            assert_eq!(back.ready, UNREADY);
+            assert_eq!(held(&g, back, past, 10), back, "back at {past} in view {m}");
+            let armed: World = held(&g, back, clear, 1);
+            assert_eq!((armed.mode, armed.ready), (m, m));
+            assert_ne!(held(&g, armed, past, 1).mode, m);
+            let scene: World = World { event: true, ..at(m, past) };
+            assert_eq!(held(&g, scene, past, 10), scene, "a cutscene at {past} in view {m}");
+        }
+    }
+
+    #[test]
+    fn feat_a_right_stick_click_only_leaves_first_person() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let g: Ainb = graphs(&mut rf).1;
+        for ready in [UNREADY, USUAL_AT, FIRST_AT] {
+            for event in [false, true] {
+                let w: World = World { ready, event, right: true, ..at(FIRST_AT, 0.0) };
+                let out: World = step(&g, &w);
+                assert_eq!((out.mode, out.was), (USUAL_AT, true), "{w:?}");
+                assert_eq!(step(&g, &World { was: true, ..w }).mode, FIRST_AT, "a stick still held in is no new click");
+                assert_eq!(step(&g, &World { left: true, ..w }).mode, FIRST_AT, "both sticks clicked is the spawn combo");
+                assert!(!step(&g, &World { was: true, right: false, ..w }).was, "letting go arms the next click");
+            }
+        }
+        for (m, p) in [(USUAL_AT, 10.0), (OVER_AT, 55.0)] {
+            let w: World = World { right: true, ..at(m, p) };
+            assert_eq!(step(&g, &w), World { was: true, ..w }, "the game's own recenter is left alone in view {m}");
+        }
+    }
+
+    #[test]
+    fn feat_every_view_can_reach_the_tilt_that_leaves_it() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let es: Vec<E> = patched(&mut rf);
+        let t: &[u8] = &sarc::get(&es, camera_sets::FILE).unwrap().data;
+        let num = |set: &str, k: &str| -> f32 { f32::from_bits(camera_sets::values_in(t, set).unwrap().into_iter().find(|x| x.0 == k).unwrap().2) };
+        for s in ["Normal", "Normal_Child"] {
+            assert!(num(s, "LatMin") < FIRST_IN && num(s, "LatMax") > OVER_IN, "{s} reaches both views");
+            assert!(num(s, "Lat") > ARM_LOW && num(s, "Lat") < ARM_HIGH, "{s} rests clear of both");
+        }
+        for s in [FOLLOW_NAME, FOLLOW_CHILD] {
+            assert!(num(s, "LatMin") < OVER_OUT && OVER_OUT < num(s, "Lat") && num(s, "LatMax") > OVER_IN, "{s}");
+        }
+        for s in [FIRST_NAME, FIRST_CHILD] {
+            assert!(num(s, "LatMin") <= FIRST_IN && num(s, "LatMax") > FIRST_OUT && num(s, "Lat") < FIRST_OUT, "{s}");
+        }
     }
 
     #[test]
@@ -858,7 +1221,7 @@ mod tests {
         let es: Vec<E> = patched(&mut rf);
         let g: Ainb = Ainb::parse(&sarc::get(&es, GRAPH).unwrap().data).unwrap();
         assert!(audit(&g).is_empty());
-        assert_eq!(g.params[root(&g).unwrap()].group(2).len(), ROOT_KIDS + 2);
+        assert_eq!(g.params[root(&g).unwrap()].group(2).len(), ROOT_KIDS + 1);
         let (sw, _): (usize, usize) = normal_plug(&g).unwrap();
         for lock_name in LOCK_PLUGS {
             assert!(g.params[sw].group(2).iter().any(|p| g.s(p.b) == lock_name), "missing {lock_name}");
@@ -893,12 +1256,9 @@ mod tests {
 
     #[test]
     fn shield_keys_keep_each_view_while_z_targeting() {
-        for keys in [&OVER_FOLLOW[..], &OVER_HELD[..]] {
-            assert!(has(keys, "ShieldControlRadiusMin", V::F(OVER_NEAR)));
-            assert!(has(keys, "ShieldControlRadiusMax", V::F(OVER_FAR)));
-        }
+        assert!(has(&OVER_FOLLOW, "ShieldControlRadiusMin", V::F(OVER_NEAR)));
+        assert!(has(&OVER_FOLLOW, "ShieldControlRadiusMax", V::F(OVER_FAR)));
         for k in ["ShieldControlLngOfsMax", "LngPlayerShieldMoveRate", "LatPlayerShieldMoveRate", "ShieldControlAngleApproachRatio", "IdealLatApproarchRatioMove", "IdealLatApproarchRatioStop", "IdealLatSpeedMpfMaxMove", "IdealLatSpeedMpfMaxStop"] {
-            assert!(has(&OVER_HELD, k, V::F(0.0)), "{k}");
             assert!(!OVER_FOLLOW.iter().any(|x| x.0 == k), "{k} stays vanilla in Overhead");
         }
         assert!(has(&OVER_LOCK, "RadiusNear", V::F(LOCK_NEAR)));
@@ -952,7 +1312,8 @@ mod tests {
         let nt: &[u8] = &sarc::get(&out, camera_sets::FILE).unwrap().data;
         let read = |set: &str, k: &str| -> u32 { camera_sets::values_in(nt, set).unwrap().into_iter().find(|x| x.0 == k).unwrap().2 };
         assert_eq!(read(FOLLOW_NAME, "ShieldControlRadiusMin"), OVER_NEAR.to_bits());
-        assert_eq!(read(NORTH_CHILD, "ShieldControlRadiusMax"), OVER_FAR.to_bits());
+        assert_eq!(read(FOLLOW_CHILD, "ShieldControlRadiusMax"), OVER_FAR.to_bits());
+        assert_eq!(read(LOCK_CHILD, "LatMinAuto"), LOCK_LAT_MIN_AUTO.to_bits());
         assert_eq!(read(FIRST_NAME, "ShieldControlRadiusMax"), 0f32.to_bits());
         assert_eq!(read(OVER_AIM_CHILD, "RadiusMin"), AIM_NEAR.to_bits());
         assert_eq!(read(EYE_AIM_NAME, "RadiusMax"), EYE_AIM_RADIUS.to_bits());
@@ -972,7 +1333,7 @@ mod tests {
         let es: Vec<E> = patched(&mut rf);
         let g: Ainb = Ainb::parse(&sarc::get(&es, GRAPH).unwrap().data).unwrap();
         let lock_nodes: usize = MODES.iter().filter(|m| m.lock.is_some()).count() * (LOCK_PLUGS.len() - 1);
-        let chases: usize = MODES.iter().map(|m| 1 + m.lead as usize).sum::<usize>() + LOCK_PLUGS.len() * MODES.len() - lock_nodes;
+        let chases: usize = MODES.len() + 1 + LOCK_PLUGS.len() * MODES.len() - lock_nodes;
         assert_eq!(g.find_els(CHASE).len(), v.find_els(CHASE).len() + chases, "every chase lock-on plug wrapped");
         assert_eq!(g.find_els(LOCK_ON).len(), v.find_els(LOCK_ON).len() + lock_nodes, "Overhead follow lock-on plugs use ExecutePlayerCameraLockOn");
         assert_eq!(g.find_els(AIM).len(), v.find_els(AIM).len() + aims.len() * MODES.len());
@@ -1024,8 +1385,8 @@ mod tests {
         let raw: Vec<u8> = rf.read_zs(PACK).unwrap();
         let es: Vec<E> = sarc::parse(&raw).unwrap();
         let g: &[u8] = &sarc::get(&es, GRAPH).unwrap().data;
-        let once: Vec<u8> = patch_graph(g, &MODES).unwrap();
-        assert!(patch_graph(&once, &MODES).is_err());
+        let once: Vec<u8> = patch_graph(g).unwrap();
+        assert!(patch_graph(&once).is_err());
     }
 
     #[test]
