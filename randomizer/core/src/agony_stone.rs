@@ -88,7 +88,7 @@ pub fn fit_actors(d: &D, on: bool, item: &str, want: usize, acts: &mut Vec<Strin
 }
 
 pub fn sources() -> Vec<String> {
-    vec![crate::pickup_pack::pack_of(FIRST), crate::pickup_pack::pack_of(mark::BASE)]
+    vec![crate::pickup_pack::pack_of(FIRST), crate::pickup_pack::pack_of(mark::BASE), crate::pickup_pack::pack_of(mark::BOARD_PACK), mark::MAPS.to_string()]
 }
 
 pub fn stage_last(rf: &mut Rf, d: &D, seed: &Sf, work: &P, on: bool) -> Res<(Vec<Ot>, Vec<String>)> {
