@@ -2152,4 +2152,25 @@ mod tests {
             assert!(p.item_spot.is_none(), "{} lava red bubble still has item_spot", p.id);
         }
     }
+
+    #[test]
+    fn bug_botw_room4_item_spots_clear_of_pit_edge() {
+        let d: &Data = data().unwrap();
+        let ids: [&str; 3] = ["275f08bce8f2a1d1", "8c1b813298ed0061", "fba2f9f84565c8cf"];
+        let spots: Vec<(&str, [f64; 3])> = ids.iter().map(|id| (*id, d.placement(id).unwrap().item_spot.unwrap())).collect();
+        let off: Vec<&(&str, [f64; 3])> = spots.iter().filter(|(_, [x, y, z])| !(6.0..=10.0).contains(x) || !(99.5..=100.5).contains(y) || !(-25.0..=-23.6).contains(z)).collect();
+        assert!(off.is_empty(), "off the solid stone: {off:?}");
+        for (i, (a, p)) in spots.iter().enumerate() {
+            for (b, q) in &spots[i + 1..] {
+                assert!((p[0] - q[0]).hypot(p[2] - q[2]) >= 1.0, "{a} and {b} stack");
+            }
+        }
+    }
+
+    #[test]
+    fn bug_botw_fake_wall_item_spot_clear_of_pit_edge() {
+        let d: &Data = data().unwrap();
+        let [x, y, z]: [f64; 3] = d.placement("419e9f6ec4436619").unwrap().item_spot.unwrap();
+        assert!((-12.0..=-11.0).contains(&x) && (99.5..=100.5).contains(&y) && (0.5..=2.4).contains(&z), "off the solid stone: {x} {y} {z}");
+    }
 }
