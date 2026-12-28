@@ -211,19 +211,31 @@ pub fn sets(k: &Kd, flag: &str) -> bool {
 pub fn start_treasure(b: &mut Bf) -> Res<usize> {
     let mut n: usize = 0;
     for f in b.flows.iter_mut() {
-        for i in 0..f.events.len() {
-            if !sets(&f.events[i].kind, FLAG) {
-                continue;
-            }
+        let sites: Vec<usize> = (0..f.events.len()).filter(|i| sets(&f.events[*i].kind, FLAG)).collect();
+        if sites.is_empty() {
+            continue;
+        }
+        let (qa, qq): (u16, u16) = crate::start_state::query_slot(f, HOLDER, "EventQueryIsGameDataBool")?;
+        for i in sites {
             let Kd::Action { next: then, actor, act, .. } = f.events[i].kind else {
                 continue;
             };
-            if f.events.get(usize::from(then)).is_some_and(|e| sets(&e.kind, MODE)) {
+            let done: bool = f.events.get(usize::from(then)).is_some_and(|e| {
+                sets(&e.kind, MODE)
+                    || matches!(&e.kind, Kd::Switch { params: Some(p), .. } if p.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == crate::agony_stone::mode::WORN)))
+            });
+            if done {
                 continue;
             }
             let mode: u16 = push(f, Kd::Action { next: then, actor, act, params: Some(set_bool(MODE.to_string())) })?;
+            let mut cases: Vec<crate::bfevfl::Case> = vec![crate::bfevfl::Case { val: 0, ev: mode }];
+            if then != crate::bfevfl::flow::NONE {
+                cases.push(crate::bfevfl::Case { val: 1, ev: then });
+            }
+            let c: Ct = Ct { items: vec![("Index".to_string(), Vl::Int(-1)), ("GameDataName".to_string(), Vl::Str(crate::agony_stone::mode::WORN.to_string()))] };
+            let ask: u16 = push(f, Kd::Switch { actor: qa, query: qq, cases, params: Some(c) })?;
             if let Kd::Action { next, .. } = &mut f.events[i].kind {
-                *next = mode;
+                *next = ask;
             }
             n += 1;
         }
