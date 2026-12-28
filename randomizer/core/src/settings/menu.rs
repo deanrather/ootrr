@@ -871,7 +871,7 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
         &[
             Entry::Plain(crate::ageless::DEKU_SHIELD),
             Entry::Plain(crate::ageless::HYLIAN_SHIELD),
-            gray_check("Ageless Mirror Shield", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            Entry::Plain(crate::ageless::MIRROR_SHIELD),
         ],
     ),
     port_group(
@@ -879,8 +879,8 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
         "",
         "Ageless Tunics",
         &[
-            gray_check("Ageless Goron Tunic", "Not supported yet. Requires game code changes that OOTRR does not make."),
-            gray_check("Ageless Zora Tunic", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            gray_check("Ageless Goron Tunic", "Only Adult Link can wear the Goron Tunic."),
+            gray_check("Ageless Zora Tunic", "Only Adult Link can wear the Zora Tunic."),
         ],
     ),
     port_group(
@@ -888,8 +888,8 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
         "",
         "Ageless Boots",
         &[
-            gray_check("Ageless Iron Boots", "Not supported yet. Requires game code changes that OOTRR does not make."),
-            gray_check("Ageless Hover Boots", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            gray_check("Ageless Iron Boots", "Only Adult Link can wear the Iron Boots."),
+            gray_check("Ageless Hover Boots", "Only Adult Link can wear the Hover Boots."),
         ],
     ),
     port_group(
@@ -1276,6 +1276,10 @@ mod tests {
         assert_eq!(labels, vec!["Sanities", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
         for s in &secs[3..] {
             assert_eq!(s.get("group").and_then(|x| x.as_str()), Some("Ageless"));
+            for it in s.get("items").and_then(|x| x.as_arr()).unwrap().iter().filter(|x| x.get("stub").is_some()) {
+                let tip: &str = it.get("tip").and_then(|x| x.as_str()).unwrap();
+                assert!(tip.starts_with("Only Adult Link can ") && tip.ends_with('.'), "{tip}");
+            }
         }
         for id in crate::ageless::ALL_IDS {
             assert_eq!(control(id).map(|c| c.page.id), Some("experimental"), "{id}");
@@ -1285,7 +1289,9 @@ mod tests {
         assert!(stubs.is_empty(), "{stubs:?}");
         let shields: &[Json] = secs[4].get("items").and_then(|x| x.as_arr()).unwrap();
         let shield_stubs: Vec<&str> = shields.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
-        assert_eq!(shield_stubs, vec!["Ageless Mirror Shield"]);
+        assert!(shield_stubs.is_empty(), "{shield_stubs:?}");
+        let shield_ids: Vec<&str> = secs[4].get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap()).collect();
+        assert_eq!(shield_ids, crate::ageless::SHIELD_IDS);
         let tunics: &[Json] = secs[5].get("items").and_then(|x| x.as_arr()).unwrap();
         let tunic_stubs: Vec<&str> = tunics.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
         assert_eq!(tunic_stubs, vec!["Ageless Goron Tunic", "Ageless Zora Tunic"]);

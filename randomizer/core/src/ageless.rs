@@ -1,5 +1,6 @@
 pub mod anim;
 pub mod equip;
+pub mod hook_wheel;
 #[cfg(test)]
 mod logic;
 pub mod player;
@@ -13,7 +14,7 @@ use crate::romfs::Romfs;
 use crate::settings::{Setting, Settings};
 use crate::staging::Out;
 
-pub const NOTE: &str = "Ageless items are enabled. Child and Adult Link can equip and use the selected cross-age items, and the logic accounts for them. Untested in game.";
+pub const NOTE: &str = "Child and Adult Link can share the chosen ageless items. The logic counts on them.";
 
 pub const KOKIRI_SWORD: &str = "ageless_kokiri_sword";
 pub const MASTER_SWORD: &str = "ageless_master_sword";
@@ -21,6 +22,7 @@ pub const GIANTS_KNIFE: &str = "ageless_giants_knife";
 pub const BIGGORON_SWORD: &str = "ageless_biggoron_sword";
 pub const DEKU_SHIELD: &str = "ageless_deku_shield";
 pub const HYLIAN_SHIELD: &str = "ageless_hylian_shield";
+pub const MIRROR_SHIELD: &str = "ageless_mirror_shield";
 pub const STICKS: &str = "ageless_sticks";
 pub const BOOMERANG: &str = "ageless_boomerang";
 pub const HAMMER: &str = "ageless_hammer";
@@ -35,6 +37,7 @@ pub const GIANTS_KNIFE_NUM: u16 = 632;
 pub const BIGGORON_SWORD_NUM: u16 = 633;
 pub const DEKU_SHIELD_NUM: u16 = 634;
 pub const HYLIAN_SHIELD_NUM: u16 = 635;
+pub const MIRROR_SHIELD_NUM: u16 = 636;
 pub const STICKS_NUM: u16 = 641;
 pub const BOOMERANG_NUM: u16 = 642;
 pub const HAMMER_NUM: u16 = 643;
@@ -43,13 +46,14 @@ pub const SLINGSHOT_NUM: u16 = 645;
 pub const BOW_NUM: u16 = 646;
 pub const STRENGTH_NUM: u16 = 647;
 
-pub const ALL_IDS: [&str; 13] = [
+pub const ALL_IDS: [&str; 14] = [
     KOKIRI_SWORD,
     MASTER_SWORD,
     GIANTS_KNIFE,
     BIGGORON_SWORD,
     DEKU_SHIELD,
     HYLIAN_SHIELD,
+    MIRROR_SHIELD,
     STICKS,
     BOOMERANG,
     HAMMER,
@@ -60,7 +64,7 @@ pub const ALL_IDS: [&str; 13] = [
 ];
 
 pub const SWORD_IDS: [&str; 4] = [KOKIRI_SWORD, MASTER_SWORD, GIANTS_KNIFE, BIGGORON_SWORD];
-pub const SHIELD_IDS: [&str; 2] = [DEKU_SHIELD, HYLIAN_SHIELD];
+pub const SHIELD_IDS: [&str; 3] = [DEKU_SHIELD, HYLIAN_SHIELD, MIRROR_SHIELD];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opts {
@@ -70,6 +74,7 @@ pub struct Opts {
     pub biggoron_sword: bool,
     pub deku_shield: bool,
     pub hylian_shield: bool,
+    pub mirror_shield: bool,
     pub sticks: bool,
     pub boomerang: bool,
     pub hammer: bool,
@@ -88,6 +93,7 @@ impl Opts {
             biggoron_sword: true,
             deku_shield: true,
             hylian_shield: true,
+            mirror_shield: true,
             sticks: true,
             boomerang: true,
             hammer: true,
@@ -105,6 +111,7 @@ impl Opts {
             || self.biggoron_sword
             || self.deku_shield
             || self.hylian_shield
+            || self.mirror_shield
             || self.sticks
             || self.boomerang
             || self.hammer
@@ -114,11 +121,16 @@ impl Opts {
             || self.strength
     }
 
+    pub fn hook_can_swap(&self) -> bool {
+        self.hookshot || self.slingshot || self.bow
+    }
+
     pub fn child_needs_adult_anims(&self) -> bool {
         self.master_sword
             || self.giants_knife
             || self.biggoron_sword
             || self.hylian_shield
+            || self.mirror_shield
             || self.hammer
             || self.hookshot
             || self.bow
@@ -131,13 +143,14 @@ impl Opts {
 
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
         let mut out: Vec<(&'static str, &'static str)> = Vec::new();
-        let pairs: [(&'static str, bool); 13] = [
+        let pairs: [(&'static str, bool); 14] = [
             (KOKIRI_SWORD, self.kokiri_sword),
             (MASTER_SWORD, self.master_sword),
             (GIANTS_KNIFE, self.giants_knife),
             (BIGGORON_SWORD, self.biggoron_sword),
             (DEKU_SHIELD, self.deku_shield),
             (HYLIAN_SHIELD, self.hylian_shield),
+            (MIRROR_SHIELD, self.mirror_shield),
             (STICKS, self.sticks),
             (BOOMERANG, self.boomerang),
             (HAMMER, self.hammer),
@@ -158,31 +171,33 @@ impl Opts {
 pub fn settings() -> Vec<Setting> {
     vec![
         Setting::toggle(KOKIRI_SWORD_NUM, KOKIRI_SWORD, "world", "Ageless Kokiri Sword", false)
-            .tip("Adult Link can equip and use the Kokiri Sword. Untested in game."),
+            .tip("Adult Link can use the Kokiri Sword."),
         Setting::toggle(MASTER_SWORD_NUM, MASTER_SWORD, "world", "Ageless Master Sword", false)
-            .tip("Child Link can equip and use the Master Sword. Untested in game."),
+            .tip("Child Link can use the Master Sword."),
         Setting::toggle(GIANTS_KNIFE_NUM, GIANTS_KNIFE, "world", "Ageless Giant's Knife", false)
-            .tip("Child Link can equip and use the Giant's Knife. Untested in game."),
+            .tip("Child Link can use the Giant's Knife."),
         Setting::toggle(BIGGORON_SWORD_NUM, BIGGORON_SWORD, "world", "Ageless Biggoron's Sword", false)
-            .tip("Child Link can equip and use Biggoron's Sword. Untested in game."),
+            .tip("Child Link can use Biggoron's Sword."),
         Setting::toggle(DEKU_SHIELD_NUM, DEKU_SHIELD, "world", "Ageless Deku Shield", false)
-            .tip("Adult Link can equip and use the Deku Shield. Untested in game."),
+            .tip("Adult Link can use the Deku Shield."),
         Setting::toggle(HYLIAN_SHIELD_NUM, HYLIAN_SHIELD, "world", "Ageless Hylian Shield", false)
-            .tip("Child Link holds the Hylian Shield upright on his arm like Adult Link instead of crouching under it, and logic counts Child Link as shielded with it. Untested in game."),
+            .tip("Child Link holds the Hylian Shield on his arm like Adult Link instead of crouching under it. The logic counts it as a shield for him."),
+        Setting::toggle(MIRROR_SHIELD_NUM, MIRROR_SHIELD, "world", "Ageless Mirror Shield", false)
+            .tip("Child Link can use the Mirror Shield."),
         Setting::toggle(STICKS_NUM, STICKS, "world", "Ageless Sticks", false)
-            .tip("Adult Link can equip and use Deku Sticks. Untested in game."),
+            .tip("Adult Link can use Deku Sticks."),
         Setting::toggle(BOOMERANG_NUM, BOOMERANG, "world", "Ageless Boomerang", false)
-            .tip("Adult Link can equip and use the Boomerang. Contains minor video and audio FX bugs. Untested in game."),
+            .tip("Adult Link can use the Boomerang. Some of its effects and sounds are wrong."),
         Setting::toggle(HAMMER_NUM, HAMMER, "world", "Ageless Hammer", false)
-            .tip("Child Link can equip and use the Megaton Hammer. Contains minor video and audio FX bugs. Untested in game."),
+            .tip("Child Link can use the Megaton Hammer. Some of its effects and sounds are wrong."),
         Setting::toggle(HOOKSHOT_NUM, HOOKSHOT, "world", "Ageless Hookshot", false)
-            .tip("Child Link can equip and use the Hookshot and Longshot. Contains minor video and audio FX bugs. Untested in game."),
+            .tip("Child Link can use the Hookshot and Longshot. Some of their effects and sounds are wrong."),
         Setting::toggle(SLINGSHOT_NUM, SLINGSHOT, "world", "Ageless Slingshot", false)
-            .tip("Adult Link can equip and use the Fairy Slingshot. Untested in game."),
+            .tip("Adult Link can use the Fairy Slingshot."),
         Setting::toggle(BOW_NUM, BOW, "world", "Ageless Bow", false)
-            .tip("Child Link can equip and use the Fairy Bow and elemental arrows. Contains minor video and audio FX bugs. Untested in game."),
+            .tip("Child Link can use the Fairy Bow and the Fire, Ice and Light Arrows. Some of their effects and sounds are wrong."),
         Setting::toggle(STRENGTH_NUM, STRENGTH, "world", "Ageless Strength", false)
-            .tip("Child Link can use the Silver and Golden Gauntlets, and Adult Link can use the Goron's Bracelet. Contains minor video and audio FX bugs. Untested in game."),
+            .tip("Child Link can use the Silver and Golden Gauntlets, and Adult Link the Goron's Bracelet. Some of their effects and sounds are wrong."),
     ]
 }
 
@@ -204,6 +219,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
         biggoron_sword: flag(s, BIGGORON_SWORD, bad),
         deku_shield: flag(s, DEKU_SHIELD, bad),
         hylian_shield: flag(s, HYLIAN_SHIELD, bad),
+        mirror_shield: flag(s, MIRROR_SHIELD, bad),
         sticks: flag(s, STICKS, bad),
         boomerang: flag(s, BOOMERANG, bad),
         hammer: flag(s, HAMMER, bad),
@@ -222,6 +238,9 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, o: &Opts, master_swo
     player::stage(rf, late, work, o)?;
     anim::stage(rf, late, o)?;
     equip::stage(rf, late, work, o)?;
+    if o.hook_can_swap() {
+        hook_wheel::stage(rf, late, work)?;
+    }
     Ok(())
 }
 
@@ -248,10 +267,46 @@ mod tests {
     }
 
     #[test]
+    fn the_mirror_shield_toggle_reads_into_its_own_option_only() {
+        let mut s: Settings = Settings::default();
+        let mut bad: Vec<String> = Vec::new();
+        assert_eq!(read(&s, &mut bad), Opts::default());
+        s.set(MIRROR_SHIELD, crate::settings::Value::Bool(true)).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(o, Opts { mirror_shield: true, ..Opts::default() });
+        assert!(o.any() && o.child_needs_adult_anims() && !o.adult_needs_child_anims() && !o.hook_can_swap());
+        assert_eq!(o.logic(), vec![(MIRROR_SHIELD, "true")]);
+    }
+
+    #[test]
+    fn default_opts_stage_nothing_and_the_mirror_shield_alone_stages_its_files() {
+        let Some(root) = ootrr_game::test_romfs::env_os() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(P::new(&root)).unwrap();
+        let work: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-ageless-mirror-{}", std::process::id()));
+        let mut late: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut late, &work, &Opts::default(), false).unwrap();
+        assert!(late.is_empty());
+        stage(&mut rf, &mut late, &work, &Opts { mirror_shield: true, ..Opts::default() }, false).unwrap();
+        let paths: Vec<&str> = late.iter().map(|x| x.path.as_str()).collect();
+        for f in [pouch::POUCH_TABLE, crate::pickup_pack::rows::POUCH_INFO, player::CHILD_PACK, anim::CHILD_AGELESS_PATH, "Pack/Actor/Weapon_Shield_Mirror.pack.zs"] {
+            assert!(paths.contains(&f), "{f}: {paths:?}");
+        }
+        for f in [player::ADULT_PACK, anim::ADULT_AGELESS_PATH, "Pack/Actor/Weapon_Shield_Hylian.pack.zs", "Pack/Actor/Weapon_Shield_Deku.pack.zs"] {
+            assert!(!paths.contains(&f), "{f}: {paths:?}");
+        }
+    }
+
+    #[test]
     fn tooltips_follow_project_rules() {
         for s in settings() {
-            assert!(s.tip.ends_with("Untested in game."), "{}: {}", s.id, s.tip);
-            assert!(!s.tip.contains(';') && !s.tip.contains('\u{2014}'), "{}: {}", s.id, s.tip);
+            assert!(s.tip.contains("Link can use ") || s.tip.contains("Link holds "), "{}: {}", s.id, s.tip);
+            assert!(s.tip.ends_with('.'), "{}: {}", s.id, s.tip);
+            for bad in [";", "\u{2014}", "exefs", "game code changes", "Untested in game", "equip and use", "FX"] {
+                assert!(!s.tip.contains(bad) && !NOTE.contains(bad), "{}: {bad}: {}", s.id, s.tip);
+            }
         }
     }
 
@@ -277,6 +332,10 @@ mod tests {
             player::CHILD_PACK,
             player::ADULT_PACK,
             player::BASE_PACK,
+            "Pack/Actor/PouchPlayer_Child.pack.zs",
+            "Pack/Actor/PouchPlayer_Adult.pack.zs",
+            "Pack/Actor/Enemy_MiddleBoss_DarkLink.pack.zs",
+            "Pack/Actor/Weapon_Shield_DarkLinkShield.pack.zs",
             anim::CHILD_AGELESS_PATH,
             anim::CHILD_AGELESS_02_PATH,
             anim::ADULT_AGELESS_PATH,
@@ -284,10 +343,13 @@ mod tests {
             crate::pickup_pack::rows::ACTOR_INFO,
             "Pack/Actor/Weapon_Shield_Deku.pack.zs",
             "Pack/Actor/Weapon_Shield_Hylian.pack.zs",
+            "Pack/Actor/Weapon_Shield_Mirror.pack.zs",
             "Pack/Actor/Weapon_Sword_Biggoron.pack.zs",
             "Pack/Actor/Weapon_Sword_Giant.pack.zs",
             "Pack/Actor/Weapon_Boomerang.pack.zs",
             "Pack/Actor/NormalArrow.pack.zs",
+            crate::qol::gear_cycle::COUNTER_FILE,
+            hook_wheel::EVENT_FILE,
             "Pack/Actor/Item_Sword_Master.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Silver.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Gold.pack.zs",
