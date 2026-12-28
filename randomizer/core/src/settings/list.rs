@@ -841,7 +841,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(crate::qol::owl::NUM, crate::qol::owl::SETTING, "world", "More owl rides", false)
-            .tip("The Death Mountain and Lake Hylia owls fly you every time, a Kakariko owl flies you to Kokiri Forest, and a Zora's Fountain owl flies you to Lon Lon Ranch. Child only."),
+            .tip(crate::qol::owl::NOTE),
     );
     s.push(
         Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)
