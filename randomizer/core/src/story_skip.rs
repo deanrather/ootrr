@@ -27,7 +27,7 @@ use crate::staging::Out;
 use crate::start_state::Ops;
 
 pub const NOTE_DEKU: &str = "The Deku Tree is met at new game: its mouth is open, the Deku Tree quest is complete and the Forest Stone quest is where Link's first arrival inside the tree leaves it, so the meeting, the arrival scene and Navi's dungeon lesson are skipped.";
-pub const NOTE: &str = "Story cutscenes are skipped. Saria's bridge scenes are cut: crossing the bridge gives the check's item with a plain item get window. The Temple of Time's first entry and altar scenes are marked as played. The first Master Sword draw gives the sword and the item of Rauru's check and then plays the short scene of a later draw, without the sword pull, Ganondorf, Rauru or Sheik scenes. Zelda's escape at the drawbridge is cut, so the Ocarina of Time waits in the moat right away. The Light Arrows scene only plays the short scene that hands over its check, and it no longer takes out the Master Sword, so Link keeps his equipment. The owls that stop Link (Hyrule Field, Zora's River, the Lost Woods) are cut and marked as met; the Death Mountain and Lake Hylia owls still offer their flights when spoken to. The burning village and Sheik's flashback before the Nocturne are cut: the village loads the way the game does, without either scene, into the Nocturne scene, and the scene no longer takes out the Master Sword. Sheik's song scenes go straight to the song: the talk and the three ocarina lessons before it and the talk after it are cut, and the song check is given as usual.";
+pub const NOTE: &str = "Story cutscenes are skipped. Saria's bridge scenes are cut: crossing the bridge gives the check's item with a plain item get window. The Temple of Time's first entry and altar scenes are marked as played. The first Master Sword draw gives the sword and the item of Rauru's check and then plays the short scene of a later draw, without the sword pull, Ganondorf, Rauru or Sheik scenes. Zelda's escape at the drawbridge is cut, so the Ocarina of Time waits in the moat right away. The Light Arrows scene only plays the short scene that hands over its check, and it no longer takes out the Master Sword, so Link keeps his equipment. The owls that stop Link (Hyrule Field, Zora's River, the Lost Woods) are cut and marked as met; the Death Mountain and Lake Hylia owls still offer their flights when spoken to. King Zora's moving cutscene is cut: presenting Ruto's Letter marks it played, empties the bottle and advances the quest straight away. The burning village and Sheik's flashback before the Nocturne are cut: the village loads the way the game does, without either scene, into the Nocturne scene, and the scene no longer takes out the Master Sword. Sheik's song scenes go straight to the song: the talk and the three ocarina lessons before it and the talk after it are cut, and the song check is given as usual.";
 
 const TRUE: u32 = 0x8000_0001;
 const FALSE: u32 = 0;
@@ -2173,6 +2173,46 @@ pub fn patch_woods_owls(b: &mut Bf) -> Res<()> {
     cut_owls(b, "Dm_SY_BancChangeArrive", &WOODS_OWL)
 }
 
+const KING_ZORA_PREFIX: &str = "OOTRRKingZora";
+const KING_ZORA_SCENE: (&str, &str) = ("Event66", "Dm_Zora_0010");
+const KING_ZORA_STEP: (&str, &str) = ("Event65", "ChallengeSystemActor.EventExecuteProgressChallengeStep");
+
+fn patch_king_zora(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = flow_mut(b, "Get_StoneOfWater")?;
+    guard(f, KING_ZORA_PREFIX)?;
+    transition_to_flag(f, KING_ZORA_PREFIX, KING_ZORA_SCENE.0, KING_ZORA_SCENE.1, None)?;
+    let step: usize = find_action(f, KING_ZORA_STEP)?;
+    if text(&f.events[step], "ChallengeName") != Some("Get_StoneOfWater") || text(&f.events[step], "StepName") != Some("Step07") {
+        return Err(Error::Format("story skip: King Zora's step is no longer Get_StoneOfWater Step07, the game files differ"));
+    }
+    let after_step: u16 = next_of(&f.events[step].kind).ok_or(Error::Format("story skip: King Zora's step has no next"))?;
+    let (wa, wx): (u16, u16) = crate::dungeon_credit::action_slot(f, "EventSystemActor", "EventWait")?;
+    let (ka, kx): (u16, u16) = crate::dungeon_credit::action_slot(f, "Npc_Zora_KingZora_child", "EventAIScheduleWarpToAnchor")?;
+    let wait: Kind = Kind::Action {
+        next: NONE,
+        actor: wa,
+        act: wx,
+        params: Some(Cont { items: vec![item("Frames", Val::Int(1)), item("IsWaitEnd", Val::Bool(TRUE))] }),
+    };
+    let warp: Kind = Kind::Action {
+        next: NONE,
+        actor: ka,
+        act: kx,
+        params: Some(Cont {
+            items: vec![
+                item("AnchorType", Val::Int(2)),
+                item("ArrivalState", Val::Int(1)),
+                item("ClothWarpMode", Val::Int(-1)),
+                item("ForceGetUpDuringSleep", Val::Bool(TRUE)),
+                item("InstanceName", Val::Str(String::new())),
+                item("IsWaitEnd", Val::Bool(TRUE)),
+            ],
+        }),
+    };
+    let head: u16 = chain(f, &format!("{KING_ZORA_PREFIX}Warp"), vec![wait, warp], after_step)?;
+    set_next(&mut f.events[step].kind, head)
+}
+
 // ---------------------------------------------------------------- sheik songs
 
 /// Sheik's six song scenes (flowcharts, Dm_MelodyGet_*). Each places the actors, talks, plays the
@@ -3165,6 +3205,37 @@ mod tests {
         for want in ["EventSystemActor.EventTransition(Dm_HrlField_0000)", "GameDataActor.EventTriggerSetGameDataBool(UI_IsFinishChallengeMenuOpenEvent)", "PouchSystemActor.EventTriggerAddOrRemovePouchContent(Pouch_Amiibo)", "ChallengeSystemActor.EventExecuteProgressChallengeStep(Goto_HyruleCastle,Step02)"] {
             assert!(w.iter().any(|x| x == want), "{want}: {w:?}");
         }
+    }
+
+    #[test]
+    fn feat_king_zora_mweep_cutscene_is_skipped() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(RIVER_FILE).unwrap()).unwrap();
+        let front_of = |f: &Flow| -> u16 {
+            let e: &crate::bfevfl::Entry = f.entries.iter().find(|e| e.name == "StoneOfWater_ShowLetter").unwrap();
+            let Kind::Switch { cases, .. } = &f.events[usize::from(e.main)].kind else {
+                panic!("StoneOfWater_ShowLetter no longer starts with a switch");
+            };
+            cases.iter().find(|c| c.val == 1).unwrap().ev
+        };
+        let before: Vec<String> = walk_joins(&b.flows[0], front_of(&b.flows[0]), 20);
+        assert!(before.iter().any(|x| x == "EventSystemActor.EventTransition(Dm_Zora_0010)"), "{before:?}");
+        patch_king_zora(&mut b).unwrap();
+        assert!(patch_king_zora(&mut b).is_err());
+        let f: &Flow = &b.flows[0];
+        let after: Vec<String> = walk_joins(f, front_of(f), 20);
+        assert!(!after.iter().any(|x| x.contains("Dm_Zora_0010") && x.starts_with("EventSystemActor.EventTransition")), "{after:?}");
+        let flag_at: usize = after.iter().position(|x| x == "GameDataActor.EventTriggerSetGameDataBool(HavePlayedEvent.Dm_Zora_0010)").unwrap();
+        let del_at: usize = after.iter().position(|x| x == "Player_Event.EventDeleteShowItem()").unwrap();
+        let rem_at: usize = after.iter().position(|x| x == "PouchSystemActor.EventTriggerRemoveFromSpecificBottle()").unwrap();
+        let step_at: usize = after.iter().position(|x| x == "ChallengeSystemActor.EventExecuteProgressChallengeStep(Get_StoneOfWater,Step07)").unwrap();
+        let wait_at: usize = after.iter().position(|x| x == "EventSystemActor.EventWait()").unwrap();
+        let warp_at: usize = after.iter().position(|x| x == "Npc_Zora_KingZora_child.EventAIScheduleWarpToAnchor()").unwrap();
+        assert!(flag_at < del_at && del_at < rem_at && rem_at < step_at && step_at < wait_at && wait_at < warp_at, "{after:?}");
+        Bf::parse(&b.write().unwrap()).unwrap();
     }
 
     #[test]
