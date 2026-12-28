@@ -177,6 +177,12 @@ fn uncredited(rf: &mut Rf, root: &P) -> (usize, Vec<String>) {
                     lost.push(format!("{} {}", p.display(), ev.name));
                 }
             }
+            for ev in f.events.iter().filter(|ev| gem::sets(&ev.kind, FLAG)) {
+                let Kd::Action { next, .. } = &ev.kind else {
+                    continue;
+                };
+                assert!(f.events.get(usize::from(*next)).is_some_and(|x| gem::sets(&x.kind, MODE)), "{} {} leaves the mode alone", p.display(), ev.name);
+            }
         }
     }
     (seen, lost)
@@ -188,7 +194,9 @@ fn hooked(rf: &mut Rf, root: &P) {
         let b: Bf = Bf::parse(&raw).unwrap();
         let asks: usize = b.flows.iter().flat_map(|f| &f.events).filter(|e| matches!(&e.kind, Kd::Switch { params: Some(c), .. } if c.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == SECOND)))).count();
         assert!(asks > 0, "{path} never asks for the second gem");
-        assert!(raw.windows(FLAG.len()).any(|w| w == FLAG.as_bytes()), "{path} never sets {FLAG}");
+        for f in [FLAG, MODE] {
+            assert!(raw.windows(f.len()).any(|w| w == f.as_bytes()), "{path} never sets {f}");
+        }
     }
 }
 
@@ -215,7 +223,53 @@ fn bits(n: &Nd, k: &str) -> Vec<u32> {
     v.iter().map(|x| if let Nd::F32(f) = x { f.to_bits() } else { panic!("{k} is not made of floats") }).collect()
 }
 
-fn signed(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst, ids: &BS<(String, u64)>) {
+type Golds = BM<(String, u64), (Vec<u32>, Vec<Nd>)>;
+
+fn golds(rf: &mut Rf, root: &P, exps: &BM<u64, Nd>) -> Golds {
+    let mut out: Golds = BM::new();
+    for f in crate::difficulty::extras::files(rf).unwrap() {
+        let p: PB = root.join(&f);
+        if !p.is_file() {
+            continue;
+        }
+        let raw: Vec<u8> = read_zs(rf, &p);
+        if !raw.windows(mark::GOLD_EXP.len()).any(|w| w == mark::GOLD_EXP.as_bytes()) {
+            continue;
+        }
+        let y: By = By::parse(&raw).unwrap();
+        for a in y.root.get("Actors").and_then(Nd::as_arr).unwrap().iter().filter(|a| text_of(a, "Gyaml") == mark::ACTOR) {
+            let q: &Nd = a.get("Presence").unwrap();
+            let name: &str = text_of(q, "FlagName");
+            if !name.starts_with(mark::GOLD_EXP) {
+                continue;
+            }
+            assert_eq!((q.get("IsCheckLazy"), q.get("IsNegation")), (Some(&Nd::Bool(true)), Some(&Nd::Bool(false))));
+            let terms: Vec<Nd> = exps[&u64::from(crate::flags::hash_name(name))].get("Values").and_then(Nd::as_arr).unwrap().to_vec();
+            let id: u64 = u64::from_str_radix(&name[mark::GOLD_EXP.len() + 1..], 16).unwrap();
+            let skull: &Nd = y.root.get("Actors").and_then(Nd::as_arr).unwrap().iter().find(|a| crate::placement::hash_of(a) == Some(id)).unwrap();
+            assert!(text_of(skull, "Gyaml").starts_with(mark::SKULL), "{f} {name}");
+            let (x, z): ([f32; 3], [f32; 3]) = (crate::difficulty::ambush::vec3(skull, "Translate").unwrap(), crate::difficulty::ambush::vec3(a, "Translate").unwrap());
+            let far: f32 = x.iter().zip(&z).map(|(a, b)| (a - b).powi(2)).sum::<f32>().sqrt();
+            if far > 1.0 {
+                println!("AGONY OFFSET {f} {name}: the game lists it {far} from its Skulltula");
+            }
+            let key: (String, u64) = (crate::enemy_rando::gate_lock::map_of(&f).to_string(), crate::placement::hash_of(a).unwrap());
+            assert!(out.insert(key, (bits(a, "Translate"), terms)).is_none(), "{f}");
+        }
+    }
+    out
+}
+
+fn unsigned(n: &Nd) -> Nd {
+    let mut out: Nd = n.clone();
+    out.remove(mark::SIGNS);
+    for f in out.get_mut("Floor").and_then(Nd::as_arr_mut).into_iter().flatten() {
+        f.remove(mark::SIGNS);
+    }
+    out
+}
+
+fn signed(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst, ids: &BS<(String, u64)>, list: &By, gold: &Golds) {
     let raw: Vec<u8> = read_zs(rf, &root.join(mark::MAPS));
     let old: BM<String, Nd> = maps_of(&rf.read_byml(mark::MAPS).unwrap());
     let new: BM<String, Nd> = maps_of(&By::parse(&raw).unwrap());
@@ -229,13 +283,32 @@ fn signed(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst, ids: &BS<(Strin
         assert!(hung.insert((crate::enemy_rando::gate_lock::map_of(f).to_string(), *h), bits(a, "Translate")).is_none());
     }
     let mut seen: usize = 0;
+    let mut met: BS<(String, u64)> = BS::new();
+    let (mut kept, mut boxed): (usize, usize) = (0, 0);
     for (name, was) in &old {
         let now: &Nd = &new[name];
         let (a, b): (Vec<&Nd>, Vec<&Nd>) = (mark::signs(was), mark::signs(now));
-        assert_eq!(&b[..a.len()], &a[..], "{name} lost or moved a vanilla spot");
-        assert!(b.len() <= mark::CAP, "{name} follows {} spots", b.len());
-        for s in &a {
-            id_of(s);
+        assert!(b.len() <= mark::CAP.max(a.len()), "{name} follows {} spots", b.len());
+        for (s, t) in a.iter().zip(&b) {
+            let dead: String = crate::debug_names::skull_flag(id_of(s));
+            if s == t {
+                println!("AGONY KEPT {name}: {:016x}, flag known: {}", id_of(s), spots::is_bool(list, &dead));
+                kept += 1;
+                continue;
+            }
+            let own: (String, u64) = (name.clone(), id_of(t));
+            let field: (String, u64) = (format!("{}_{}", mark::FIELD, name.rsplit('_').next().unwrap()), own.1);
+            let key: (String, u64) = if gold.contains_key(&own) { own } else { field };
+            let (at, terms): &(Vec<u32>, Vec<Nd>) = &gold[&key];
+            assert!(spots::is_bool(list, &dead));
+            assert_eq!(terms, &mark::gold_formula(&dead), "{name}");
+            assert_eq!(at, &bits(s, "Trans"), "{name}");
+            let mut want: Nd = (*s).clone();
+            boxed += usize::from(s.get(mark::IN_BOX) == Some(&Nd::Bool(true)));
+            want.set(mark::ID, Nd::U64(key.1));
+            want.set(mark::IN_BOX, Nd::Bool(true));
+            assert_eq!(*t, &want, "{name} changed more than the target of a spot");
+            met.insert(key);
         }
         for s in &b[a.len()..] {
             assert_eq!((s.get("IsInBox"), s.get("IsUseOriginTrans")), (Some(&Nd::Bool(true)), Some(&Nd::Bool(false))));
@@ -246,18 +319,129 @@ fn signed(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst, ids: &BS<(Strin
         if b.len() > a.len() {
             println!("AGONY SPOTS {name}: {} vanilla, {} added, {} of 16", a.len(), b.len() - a.len(), b.len());
         }
-        let mut bare: Nd = now.clone();
-        match was.get(mark::SIGNS) {
-            Some(v) => bare.set(mark::SIGNS, v.clone()),
-            None => {
-                bare.remove(mark::SIGNS);
-                true
-            }
-        };
-        assert_eq!(&bare, was, "{name} changed outside its followed spots");
+        assert_eq!(unsigned(now), unsigned(was), "{name} changed outside its followed spots");
     }
     assert_eq!(seen, ids.len(), "a marker has no followed spot");
+    assert_eq!(met, gold.keys().cloned().collect::<BS<(String, u64)>>(), "a Skulltula marker has no followed spot");
+    assert_eq!((met.len(), kept), (114, 0), "a Skulltula of the game still reacts in both modes");
     println!("AGONY SPOTS: {seen} added in all");
+    println!("AGONY GOLDS: {} followed through a marker ({boxed} of them in a box before), {kept} left as they were", met.len());
+}
+
+fn moded(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
+    let vanilla: crate::rsizetable::Rst = crate::rsizetable::load(rf).unwrap();
+    let grew = |p: &str| -> bool { table.get(p).is_some() && table.get(p) > vanilla.get(p) };
+    let counter: &str = crate::qol::gear_cycle::COUNTER_FILE;
+    let a: Ai = Ai::parse(&std::fs::read(root.join(counter)).unwrap()).unwrap();
+    assert!(crate::ainb::audit(&a).is_empty() && grew(counter));
+    assert_eq!(steps(&a, [true, false, true, true]), [Some(false), Some(true)]);
+    for g in mode::GEMS {
+        let path: String = pack_of(g);
+        let es: Vec<En> = sarc::parse(&read_zs(rf, &root.join(&path))).unwrap();
+        let a: Ai = Ai::parse(&sarc::get(&es, mode::GEM_AI).unwrap().data).unwrap();
+        assert!(crate::ainb::audit(&a).is_empty(), "{g}");
+        assert!(grew(&path) && grew(mode::GEM_AI), "{g} has no room in the size table");
+    }
+}
+
+fn source(a: &Ai, i: usize, k: usize, name: &str) -> usize {
+    usize::try_from(a.input(k, a.find_in(i, k, name).unwrap()).unwrap().src).unwrap()
+}
+
+fn kids(a: &Ai, i: usize) -> Vec<(String, usize)> {
+    a.params[i].group(2).iter().map(|p| (a.s(p.b).to_string(), p.a as usize)).collect()
+}
+
+fn walk(a: &Ai, i: usize, now: [bool; 4], out: &mut [Option<bool>; 2]) {
+    if a.el_type(i) == 7 {
+        let flag: &str = a.in_str(source(a, i, 1, "Input"), "GameDataFullName").unwrap();
+        let at: usize = [mode::WORN, WAS, FLAG, MODE].iter().position(|f| *f == flag).unwrap();
+        let want: &str = if now[at] { "True" } else { "False" };
+        let next: usize = kids(a, i).into_iter().find(|k| k.0 == want).unwrap().1;
+        return walk(a, next, now, out);
+    }
+    if a.el_name(i) == mode::PUT {
+        let at: usize = [MODE, WAS].iter().position(|f| Some(*f) == a.in_str(i, "GameDataFullName")).unwrap();
+        let v: Vec<u8> = a.input(1, a.find_in(i, 1, "Value").unwrap()).unwrap().val;
+        assert!(out[at].replace(v[0] == 1).is_none());
+    }
+    for (_, k) in kids(a, i) {
+        walk(a, k, now, out);
+    }
+}
+
+fn steps(a: &Ai, now: [bool; 4]) -> [Option<bool>; 2] {
+    let top: Vec<(String, usize)> = kids(a, crate::ainb::graft::root(a).unwrap());
+    assert_eq!(top.len(), 2);
+    let mut out: [Option<bool>; 2] = [None, None];
+    walk(a, top[1].1, now, &mut out);
+    out
+}
+
+#[test]
+fn putting_the_second_agony_stone_back_on_flips_the_mode_once_with_and_without_the_gear_cycle() {
+    let Some(r) = romfs() else {
+        return;
+    };
+    let rf: Rf = Rf::open(&r).unwrap();
+    let plain: Vec<u8> = rf.read(crate::qol::gear_cycle::COUNTER_FILE).unwrap();
+    let geared: Vec<u8> = crate::qol::gear_cycle::patch_counter(&plain).unwrap();
+    for (what, raw) in [("alone", plain), ("with the gear cycle", geared)] {
+        let before: Ai = Ai::parse(&raw).unwrap();
+        let out: Vec<u8> = mode::toggle(&raw).unwrap();
+        let a: Ai = Ai::parse(&out).unwrap();
+        assert!(crate::ainb::audit(&a).is_empty(), "{what}: {:?}", crate::ainb::audit(&a));
+        assert_eq!(a.write().unwrap(), out, "{what}");
+        assert!(mode::toggle(&out).is_err(), "{what}: a second patch is refused");
+        assert_eq!(kids(&a, crate::ainb::graft::root(&a).unwrap())[0].1, crate::ainb::graft::root(&before).unwrap(), "{what}: the game's own graph still runs");
+        for n in 0..16u8 {
+            let now: [bool; 4] = [n & 1 != 0, n & 2 != 0, n & 4 != 0, n & 8 != 0];
+            let [worn, was, owned, treasure]: [bool; 4] = now;
+            let flips: bool = worn && !was && owned;
+            let want: [Option<bool>; 2] = [flips.then_some(!treasure), (worn != was).then_some(worn)];
+            assert_eq!(steps(&a, now), want, "{what}: {now:?}");
+        }
+        println!("AGONY MODE {what}: {} to {} elements", before.els.len(), a.els.len());
+    }
+}
+
+#[test]
+fn both_worn_agony_stones_turn_green_in_treasure_mode_and_keep_the_games_color_otherwise() {
+    let Some(r) = romfs() else {
+        return;
+    };
+    let mut rf: Rf = Rf::open(&r).unwrap();
+    for g in mode::GEMS {
+        let raw: Vec<u8> = rf.read_zs(&pack_of(g)).unwrap();
+        let old: Vec<En> = sarc::parse(&raw).unwrap();
+        let new: Vec<En> = sarc::parse(&mode::gem(&raw).unwrap()).unwrap();
+        assert_eq!(old.len(), new.len());
+        for e in old.iter().filter(|e| e.name != mode::GEM_AI) {
+            assert_eq!(e.data, sarc::get(&new, &e.name).unwrap().data, "{g}: {}", e.name);
+        }
+        let a: Ai = Ai::parse(&sarc::get(&new, mode::GEM_AI).unwrap().data).unwrap();
+        assert!(crate::ainb::audit(&a).is_empty(), "{g}: {:?}", crate::ainb::audit(&a));
+        let paints: Vec<usize> = a.find_els(mode::PAINT);
+        assert_eq!(paints.len(), 2);
+        let (sel, _): (usize, usize) = a.parent_of(paints[1]).unwrap();
+        assert_eq!(kids(&a, sel), vec![("True".to_string(), paints[1]), ("False".to_string(), paints[0])]);
+        assert_eq!(a.in_str(source(&a, sel, 1, "Input"), "GameDataFullName"), Some(MODE));
+        assert_eq!(a.el_name(source(&a, paints[0], 0, "S32")), "SelectorAgonyStone");
+        let v: Vec<u8> = a.input(0, a.find_in(paints[1], 0, "S32").unwrap()).unwrap().val;
+        assert_eq!(v, mode::GREEN.to_le_bytes());
+        let shown: String = crate::ainb::show::show(&a);
+        assert_eq!(shown.matches(&format!("prop str BlackboardKey = \"{}\"", mode::PAINT_KEY)).count(), 2);
+    }
+}
+
+#[test]
+fn agony_stone_markers_answer_to_one_mode_each() {
+    let on = |f: &str| -> Nd { crate::bool_exp::tok(crate::bool_exp::OP_BOOL, Some(u64::from(crate::flags::hash_name(f)))) };
+    let op = |o: u64| -> Nd { crate::bool_exp::tok(o, None) };
+    let (and, not): (u64, u64) = (crate::bool_exp::OP_AND, crate::bool_exp::OP_NOT);
+    assert_eq!(mark::formula("Got", None), vec![on(FLAG), on(MODE), op(and), on("Got"), op(not), op(and)]);
+    assert_eq!(mark::formula("Got", Some(vec![on("Old")])), vec![on(FLAG), on(MODE), op(and), on("Got"), op(not), op(and), on("Old"), op(and)]);
+    assert_eq!(mark::gold_formula("Dead"), vec![on(MODE), op(not), on("Dead"), op(not), op(and)]);
 }
 
 fn near(a: &[f32; 3], b: &[f32; 3]) -> bool {
@@ -345,7 +529,13 @@ fn an_agony_stone_mod_marks_key_items_of_every_kind_and_never_junk() {
     assert!(crate::flow_extra::analyzed::worked(&mut rf, &root).unwrap().is_none(), "an edited event calls a flow its row does not load");
     let raw: Vec<u8> = read_zs(&mut rf, &root.join(crate::chest_slot::LIST));
     let list: By = By::parse(&raw).unwrap();
-    assert!(crate::difficulty::saved_flags::has(&list, FLAG));
+    for f in [FLAG, "Ootrr_AgonyMode_Treasure", "Ootrr_AgonyWasOn"] {
+        assert!(crate::difficulty::saved_flags::has(&list, f), "{f} is not saved");
+        let h: u64 = u64::from(crate::flags::hash_name(f));
+        let r: Nd = rows_of(&list, "Bool").into_iter().find(|r| crate::bool_exp::row_hash(r) == Some(h)).unwrap();
+        assert_eq!(r.get("DefaultValue"), Some(&Nd::Bool(false)), "{f}");
+    }
+    assert!(spots::is_bool(&list, mode::WORN));
     let known: BS<u64> = rows_of(&list, "Bool").iter().filter_map(crate::bool_exp::row_hash).collect();
     let exps: BM<u64, Nd> = rows_of(&list, "BoolExp").into_iter().filter_map(|x| crate::bool_exp::row_hash(&x).map(|h| (h, x))).collect();
     let table: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&read_zs(&mut rf, &root.join(crate::rsizetable::TABLE_PATH))).unwrap();
@@ -385,11 +575,15 @@ fn an_agony_stone_mod_marks_key_items_of_every_kind_and_never_junk() {
         let mut here: Vec<[f32; 3]> = Vec::new();
         for m in acts.iter().filter(|a| text_of(a, "Gyaml") == mark::ACTOR) {
             let q: &Nd = m.get("Presence").unwrap();
+            if text_of(q, "FlagName").starts_with(mark::GOLD_EXP) {
+                continue;
+            }
             assert_eq!((q.get("IsCheckLazy"), q.get("IsNegation")), (Some(&Nd::Bool(true)), Some(&Nd::Bool(false))));
             let e: &Nd = exps.get(&u64::from(crate::flags::hash_name(text_of(q, "FlagName")))).unwrap();
             let terms: &[Nd] = e.get("Values").and_then(Nd::as_arr).unwrap();
-            assert_eq!(&terms[2..4], &mark::formula("x", None)[2..4]);
-            for t in &terms[..2] {
+            let want: Vec<Nd> = mark::formula("x", None);
+            assert_eq!((&terms[..3], &terms[4..6]), (&want[..3], &want[4..6]));
+            for t in [&terms[0], &terms[1], &terms[3]] {
                 let Some(Nd::U64(h)) = t.as_arr().and_then(|v| v.get(1)) else {
                     panic!("a formula term is not a flag");
                 };
@@ -422,7 +616,9 @@ fn an_agony_stone_mod_marks_key_items_of_every_kind_and_never_junk() {
             }
         }
     }
-    signed(&mut rf, &root, &table, &ids);
+    let gold: Golds = golds(&mut rf, &root, &exps);
+    signed(&mut rf, &root, &table, &ids, &list, &gold);
+    moded(&mut rf, &root, &table);
     icons(&mut rf, &root, &table);
     let line: &str = b.report.lines().find(|l| l.contains("markers in")).unwrap();
     println!("AGONY BUILD: {marks} markers, junk without one: {quiet:?}, {line}");

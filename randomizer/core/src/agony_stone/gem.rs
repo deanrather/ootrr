@@ -1,6 +1,6 @@
 use std::path::Path as P;
 
-use crate::agony_stone::{FIRST, FLAG, SECOND};
+use crate::agony_stone::{FIRST, FLAG, MODE, SECOND};
 use crate::bfevfl::{Bf, Cont as Ct, Flow as Fl, Kind as Kd, Val as Vl};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::dungeon_credit::{action_slot, push, set_bool, HOLDER, SET};
@@ -204,6 +204,33 @@ pub fn credit_shared(b: &mut Bf, path: &str) -> Res<usize> {
     }
 }
 
+pub fn sets(k: &Kd, flag: &str) -> bool {
+    matches!(k, Kd::Action { params: Some(c), .. } if *c == set_bool(flag.to_string()))
+}
+
+pub fn start_treasure(b: &mut Bf) -> Res<usize> {
+    let mut n: usize = 0;
+    for f in b.flows.iter_mut() {
+        for i in 0..f.events.len() {
+            if !sets(&f.events[i].kind, FLAG) {
+                continue;
+            }
+            let Kd::Action { next: then, actor, act, .. } = f.events[i].kind else {
+                continue;
+            };
+            if f.events.get(usize::from(then)).is_some_and(|e| sets(&e.kind, MODE)) {
+                continue;
+            }
+            let mode: u16 = push(f, Kd::Action { next: then, actor, act, params: Some(set_bool(MODE.to_string())) })?;
+            if let Kd::Action { next, .. } = &mut f.events[i].kind {
+                *next = mode;
+            }
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
 fn staged_flows(work: &P) -> Res<Vec<String>> {
     let dir: std::path::PathBuf = work.join(FLOWS);
     let mut out: Vec<String> = Vec::new();
@@ -239,7 +266,11 @@ pub fn credit(rf: &mut Rf, have: Hv, work: &P) -> Res<Vec<Ot>> {
             if ours {
                 n += credit_shared(&mut b, &path)?;
             }
-            if n == 0 { Ok(raw.to_vec()) } else { b.write() }
+            if n == 0 {
+                return Ok(raw.to_vec());
+            }
+            start_treasure(&mut b)?;
+            b.write()
         })?;
         if n > 0 {
             outs.push(o);

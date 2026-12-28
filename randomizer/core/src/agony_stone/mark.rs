@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use crate::agony_stone::spots::{checks, seat, Check, How, Kind, KINDS};
-use crate::agony_stone::{got, FLAG, LABEL};
+use crate::agony_stone::spots::{checks, is_bool, seat, Check, How, Kind, KINDS};
+use crate::agony_stone::{got, FLAG, FLAGS, LABEL, MODE};
 use crate::ainb::Ainb as Ai;
 use crate::bool_exp::{self as bx, tok, OP_AND, OP_BOOL, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
@@ -15,6 +15,7 @@ use crate::flags::hash_name as hn;
 use crate::pickup_pack::closure::{actor_file, local, norm, COMPONENTS};
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO};
 use crate::pickup_pack::{pack_of, PACK_DICT};
+use crate::placement::hash_of;
 use crate::progression_places::Opts as Po;
 use crate::qol::{edit_zs, Have as Hv};
 use crate::romfs::Romfs as Rf;
@@ -27,6 +28,11 @@ use crate::zs;
 pub const ACTOR: &str = "Obj_Ootrr_AgonyMark";
 pub const BASE: &str = "Land_HidingHoleCover_Base";
 pub const EXP: &str = "Ootrr_AgonyMark";
+pub const GOLD_EXP: &str = "Ootrr_AgonyGold";
+pub const SKULL: &str = "Enemy_Skulltula_Gold";
+pub const FIELD: &str = "HyruleField";
+pub const ID: &str = "InstanceID";
+pub const IN_BOX: &str = "IsInBox";
 pub const BASE_AI: &str = "AI/HidingHoleCover.root.ainb";
 pub const BASE_AI_INFO: &str = "AI/AIInfo/HidingHoleCover.engine__actor__AIInfo.bgyml";
 pub const AI: &str = "AI/Obj_Ootrr_AgonyMark.root.ainb";
@@ -54,6 +60,16 @@ pub struct Tally {
     pub capped: usize,
     pub silent: BM<Kind, usize>,
     pub placeless: usize,
+    pub golds: usize,
+    pub left: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gold {
+    pub map: String,
+    pub id: u64,
+    pub at: [f32; 3],
+    pub flag: String,
 }
 
 fn listed(m: &BM<Kind, usize>) -> String {
@@ -66,7 +82,8 @@ impl Tally {
         let capped: String = if self.capped == 0 { String::new() } else { format!(" {} more stay silent, because the game follows at most {CAP} spots in one map.", self.capped) };
         let silent: String = if self.silent.is_empty() { String::new() } else { format!(" Key items it can't follow: {}.", listed(&self.silent)) };
         let placeless: String = if self.placeless == 0 { String::new() } else { format!(" Key items at gifts, shops and other spots without a marker: {}.", self.placeless) };
-        format!("{LABEL}: the second one reacts to key items at {found} ({} markers in {} map files).{capped}{silent}{placeless}", self.marks, self.maps)
+        let left: String = if self.left == 0 { String::new() } else { format!(" {} Gold Skulltulas keep the game's own spot and react in both modes.", self.left) };
+        format!("{LABEL}: the second one reacts to key items at {found} ({} markers in {} map files), or to {} Gold Skulltulas after you put it back on.{capped}{silent}{placeless}{left}", self.marks, self.maps, self.golds)
     }
 }
 
@@ -75,12 +92,30 @@ fn bad(m: String) -> E {
 }
 
 pub fn formula(got: &str, old: Option<Vec<Nd>>) -> Vec<Nd> {
-    let mut v: Vec<Nd> = vec![tok(OP_BOOL, Some(u64::from(hn(FLAG)))), tok(OP_BOOL, Some(u64::from(hn(got)))), tok(OP_NOT, None), tok(OP_AND, None)];
+    let mut v: Vec<Nd> = vec![
+        tok(OP_BOOL, Some(u64::from(hn(FLAG)))),
+        tok(OP_BOOL, Some(u64::from(hn(MODE)))),
+        tok(OP_AND, None),
+        tok(OP_BOOL, Some(u64::from(hn(got)))),
+        tok(OP_NOT, None),
+        tok(OP_AND, None),
+    ];
     if let Some(o) = old {
         v.extend(o);
         v.push(tok(OP_AND, None));
     }
     v
+}
+
+pub fn gold_formula(dead: &str) -> Vec<Nd> {
+    vec![tok(OP_BOOL, Some(u64::from(hn(MODE)))), tok(OP_NOT, None), tok(OP_BOOL, Some(u64::from(hn(dead)))), tok(OP_NOT, None), tok(OP_AND, None)]
+}
+
+fn marker(name: &str, hash: u64, at: [f32; 3]) -> Nd {
+    let mut m: Nd = actor(ACTOR, hash, at, [0.0; 3]);
+    m.remove("Phive");
+    m.set(KEY, sf::presence(name, true, false));
+    m
 }
 
 pub fn mark(a: &Nd, c: &Check, hash: u64, list: &By) -> Res<(Nd, String, Vec<Nd>)> {
@@ -92,18 +127,88 @@ pub fn mark(a: &Nd, c: &Check, hash: u64, list: &By) -> Res<(Nd, String, Vec<Nd>
             (format!("{EXP}_{:016x}_And_{old}", c.hash), formula(&c.flag, Some(terms)))
         }
     };
-    let mut m: Nd = actor(ACTOR, hash, at, [0.0; 3]);
-    m.remove("Phive");
-    m.set(KEY, sf::presence(&name, true, false));
-    Ok((m, name, terms))
+    Ok((marker(&name, hash, at), name, terms))
+}
+
+pub fn id_of(sign: &Nd) -> Option<u64> {
+    match sign.get(ID) {
+        Some(Nd::U64(h)) => Some(*h),
+        _ => None,
+    }
+}
+
+fn golds_of(name: &str, map: &Nd, list: &By) -> BM<u64, Gold> {
+    let mut out: BM<u64, Gold> = BM::new();
+    for s in signs(map) {
+        let (Some(id), Some(at)) = (id_of(s), vec3(s, "Trans")) else {
+            continue;
+        };
+        let flag: String = crate::debug_names::skull_flag(id);
+        if is_bool(list, &flag) {
+            out.insert(id, Gold { map: name.to_string(), id, at, flag });
+        }
+    }
+    out
+}
+
+pub fn golds(rf: &mut Rf, have: Hv, params: &By, list: &By) -> Res<BM<String, Vec<Gold>>> {
+    let Nd::Map(maps) = &params.root else {
+        return Err(bad(format!("{MAPS} is not a map")));
+    };
+    let files: Vec<String> = crate::difficulty::extras::files(rf)?;
+    let mut out: BM<String, Vec<Gold>> = BM::new();
+    for (map, own) in maps {
+        let mut want: BM<u64, Gold> = golds_of(map, own, list);
+        let field: Option<String> = map.rsplit_once('_').map(|(_, age)| format!("{FIELD}_{age}"));
+        let homes: Vec<&str> = [Some(map.as_str()), field.as_deref()].into_iter().flatten().collect();
+        for f in files.iter().filter(|f| homes.contains(&map_of(f))) {
+            if want.is_empty() {
+                break;
+            }
+            let y: By = By::parse(&crate::difficulty::extras::raw(rf, have, f)?.0)?;
+            for a in y.root.get("Actors").and_then(Nd::as_arr).unwrap_or(&[]) {
+                if !a.get("Gyaml").and_then(Nd::as_str).is_some_and(|g| g.starts_with(SKULL)) {
+                    continue;
+                }
+                if let Some(g) = hash_of(a).and_then(|h| want.remove(&h)) {
+                    out.entry(f.clone()).or_default().push(g);
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn retarget(owner: &mut Nd, to: &BM<u64, u64>) -> usize {
+    let mut n: usize = 0;
+    for s in owner.get_mut(SIGNS).and_then(Nd::as_arr_mut).into_iter().flatten() {
+        if let Some(h) = id_of(s).and_then(|id| to.get(&id)) {
+            s.set(ID, Nd::U64(*h));
+            s.set(IN_BOX, Nd::Bool(true));
+            n += 1;
+        }
+    }
+    n
+}
+
+pub fn turn_signs(y: &mut By, to: &BM<String, BM<u64, u64>>) -> Res<usize> {
+    let mut n: usize = 0;
+    for (name, ids) in to {
+        let map: &mut Nd = y.root.get_mut(name).ok_or_else(|| bad(format!("{MAPS} has no {name}")))?;
+        for f in map.get_mut("Floor").and_then(Nd::as_arr_mut).into_iter().flatten() {
+            n += retarget(f, ids);
+        }
+        n += retarget(map, ids);
+    }
+    Ok(n)
 }
 
 pub fn sign(a: &Nd, hash: u64, name: &str) -> Res<Nd> {
     let at: [f32; 3] = vec3(a, "Translate").ok_or_else(|| bad(format!("{name} has no position")))?;
     let row = |v: [f32; 3]| -> Nd { Nd::Arr(v.iter().map(|x| Nd::F32(*x)).collect()) };
     Ok(Nd::Map(vec![
-        ("InstanceID".to_string(), Nd::U64(hash)),
-        ("IsInBox".to_string(), Nd::Bool(true)),
+        (ID.to_string(), Nd::U64(hash)),
+        (IN_BOX.to_string(), Nd::Bool(true)),
         ("IsUseOriginTrans".to_string(), Nd::Bool(false)),
         ("OriginTrans".to_string(), row([0.0; 3])),
         ("Trans".to_string(), row(at)),
@@ -239,11 +344,16 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &D, seed: &Sf, o: &Po) -> Res<(Vec<Ot>, T
     let mut exps: BM<String, Vec<Nd>> = BM::new();
     let mut met: BS<&str> = BS::new();
     let mut over: BS<&str> = BS::new();
-    let mut flags: BS<String> = BS::from([FLAG.to_string()]);
+    let mut flags: BS<String> = FLAGS.iter().map(|f| f.to_string()).collect();
     let mut tags: got::Tags = got::Tags::default();
     let mut t: Tally = Tally::default();
     let params: By = By::parse(&crate::difficulty::extras::raw(rf, have, MAPS)?.0)?;
     let mut added: BM<String, Vec<Nd>> = BM::new();
+    let gold: BM<String, Vec<Gold>> = golds(rf, have, &params, &list)?;
+    let mut turned: BM<String, BM<u64, u64>> = BM::new();
+    for f in gold.keys() {
+        by.entry(f.as_str()).or_default();
+    }
     for (file, cs) in &by {
         let map: &str = map_of(file);
         let Some(own) = params.root.get(map) else {
@@ -284,11 +394,22 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &D, seed: &Sf, o: &Po) -> Res<(Vec<Ot>, T
             new.push(m);
             met.insert(name);
         }
+        t.marks += new.len();
+        t.maps += usize::from(!new.is_empty());
+        for g in gold.get(*file).into_iter().flatten() {
+            let mut h: u64 = fresh(&[&raw], &format!("{GOLD_EXP} {file} {:016x}", g.id));
+            while !used.insert(h) {
+                h = fresh(&[&raw], &format!("{GOLD_EXP} {file} {h:016x}"));
+            }
+            let exp: String = format!("{GOLD_EXP}_{:016x}", g.id);
+            new.push(marker(&exp, h, g.at));
+            exps.insert(exp, gold_formula(&g.flag));
+            turned.entry(g.map.clone()).or_default().insert(g.id, h);
+            t.golds += 1;
+        }
         if new.is_empty() {
             continue;
         }
-        t.marks += new.len();
-        t.maps += 1;
         outs.extend(watch.finish(rf, &mut y, &raw, &mut tags)?);
         y.root.get_mut("Actors").and_then(Nd::as_arr_mut).ok_or_else(|| bad(format!("{file} has no actors")))?.extend(new);
         let b: Vec<u8> = y.write()?;
@@ -308,6 +429,8 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &D, seed: &Sf, o: &Po) -> Res<(Vec<Ot>, T
     added.retain(|_, v| !v.is_empty());
     outs.push(edit_zs(rf, have, MAPS, |raw| {
         let mut y: By = By::parse(raw)?;
+        let all: usize = if let Nd::Map(m) = &y.root { m.iter().map(|(_, v)| signs(v).len()).sum() } else { 0 };
+        t.left = all.saturating_sub(turn_signs(&mut y, &turned)?);
         add_signs(&mut y, &added)?;
         y.write()
     })?);

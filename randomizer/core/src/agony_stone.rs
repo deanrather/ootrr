@@ -2,6 +2,7 @@ pub mod gem;
 pub mod got;
 pub mod icon;
 pub mod mark;
+pub mod mode;
 pub mod spots;
 
 #[cfg(test)]
@@ -25,7 +26,7 @@ use crate::world::{LocId as LI, Placement as PM, World as WO};
 pub const SETTING: &str = "progressive_stone_of_agony";
 pub const NUM: u16 = 773;
 pub const LABEL: &str = "Progressive Stone of Agony";
-pub const TIP: &str = "Adds a second Stone of Agony (Echo Gem). The second one you find is the Treasure Echo Gem, which also reacts near key items you have not collected yet. Untested in game.";
+pub const TIP: &str = "Adds a second Stone of Agony (Echo Gem). The second one you find reacts near key items you have not collected yet. Take it off, close the menu and put it back on to switch to Gold Skulltulas and back. Untested in game.";
 pub const ITEM: &str = "Stone of Agony";
 pub const HOME: &str = "Kak 20 Gold Skulltula Reward";
 pub const FAMILY: &str = "AgonyStone";
@@ -33,7 +34,10 @@ pub const FIRST: &str = "Item_AgonyStone";
 pub const SECOND: &str = "Item_AgonyStone_02";
 pub const TIERS: [&str; 2] = [FIRST, SECOND];
 pub const FLAG: &str = "Ootrr_AgonyStone_2";
-pub const NOTE: &str = "Progressive Stone of Agony: the first copy is the game's own Echo Gem, the second one is the Treasure Echo Gem, which also reacts near uncollected key items. Not tested in the game yet.";
+pub const MODE: &str = "Ootrr_AgonyMode_Treasure";
+pub const WAS: &str = "Ootrr_AgonyWasOn";
+pub const FLAGS: [&str; 3] = [FLAG, MODE, WAS];
+pub const NOTE: &str = "Progressive Stone of Agony: the first copy is the game's own Echo Gem, the second one is the Treasure Echo Gem, which reacts near uncollected key items. Taking it off, closing the menu and putting it back on switches between key items and Gold Skulltulas. Not tested in the game yet.";
 
 pub fn read(s: &St, bad: &mut Vec<String>) -> bool {
     crate::slice::support::toggle(s, SETTING, bad)
@@ -93,6 +97,7 @@ pub fn fit_actors(d: &D, on: bool, item: &str, want: usize, acts: &mut Vec<Strin
 pub fn sources() -> Vec<String> {
     let mut out: Vec<String> = vec![crate::pickup_pack::pack_of(FIRST), crate::pickup_pack::pack_of(mark::BASE), crate::pickup_pack::pack_of(mark::BOARD_PACK), mark::MAPS.to_string(), crate::pot_slice::twin::logic::GRAPH.to_string()];
     out.extend(icon::sources());
+    out.extend(mode::sources());
     out
 }
 
@@ -103,6 +108,7 @@ pub fn stage_last(rf: &mut Rf, d: &D, seed: &Sf, work: &P, p: &Pl) -> Res<(Vec<O
     crate::staging::with_staged(work, |have| {
         let (mut outs, t): (Vec<Ot>, mark::Tally) = mark::stage(rf, have, d, seed, &p.places)?;
         outs.extend(icon::stage(rf)?);
+        outs.extend(mode::stage(rf, have)?);
         Ok((outs, vec![t.note()]))
     })
 }
