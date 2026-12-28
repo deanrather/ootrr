@@ -82,7 +82,7 @@ Read only. Works without `--longshot-mod`.
 {"found": true, "path": "<shown path>/enemy_sizes.json", "weights": {...}, "kinds": [
   {"kind": "Enemy_Amos", "name": "Armos", "base": null, "body_size": 1.925, "hand_tuned": false,
    "limits": {"XS": {"min": 0.182, "max": 0.999}, "S": {...}, "L": {"min": 1.001, "max": 4.156}, "XL": {...}}, "tiers": {
-    "XS": {"actor": "Enemy_C_XS_Amos", "scale": 0.4, "hp_mult": 0.4, "damage_mult": 0.577, "speed_mult": 1.51,
+    "XS": {"actor": "Enemy_C_XS_Amos", "scale": 0.4, "hp_mult": 0.632, "damage_mult": 0.577, "speed_mult": 1.51,
            "turn_speed_mult": 1.51, "attack_interval_mult": 0.662, "sight_mult": 0.76, "overrides": {...}, "hand_tuned": false}
   }}
 ]}
@@ -96,7 +96,7 @@ Read only. Works without `--longshot-mod`.
 
 Body: `{"kind": "Enemy_Amos", "tiers": {"XS": {"scale": 0.35}, "XL": {"scale": 3.333}}}`. Reply: `{"ok": true, "path": ..., "kind": {the row as GET shows it}}`.
 
-- Each given tier gets the scale rounded to 3 decimals, the six multipliers recomputed from it (exponents 1.0, 0.60, -0.45, -0.45, 0.45, 0.30, as in `gen_enemy_sizes.py`) and `"hand_tuned": true`. Its `actor` and `overrides` are kept. A new tier gets the actor name `Enemy_C_<Tier>_<Stem>` and empty overrides.
+- Each given tier gets the scale rounded to 3 decimals, the six multipliers recomputed from it (exponents 0.50, 0.60, -0.45, -0.45, 0.45, 0.30, as in `gen_enemy_sizes.py`) and `"hand_tuned": true`. Its `actor` and `overrides` are kept. A new tier gets the actor name `Enemy_C_<Tier>_<Stem>` and empty overrides.
 - `version`, `weights`, `kinds_from`, every other kind and every tier not named stay as they were. The file is written to `enemy_sizes.json.tmp`, flushed to disk and renamed over the old file.
 - Origin-checked like the other save routes (403), JSON only (415). 400 for a bad body: no kind, no tiers, an unknown tier, a scale that is not a number, outside 0.05 to 20, or on the wrong side of 1 after rounding. A scale outside the kind's `limits` is saved. 404 when no data folder is set, the file is missing or the kind has no entry.
 
