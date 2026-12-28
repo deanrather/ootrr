@@ -27,11 +27,8 @@ pub fn size_peer(path: &str) -> Option<String> {
 }
 
 fn spot(b: &[u8], what: &[u8]) -> Option<usize> {
-    let mut hits = (0..b.len().saturating_sub(what.len())).filter(|i| b[*i..].starts_with(what));
-    match (hits.next(), hits.next()) {
-        (Some(i), None) => Some(i),
-        _ => None,
-    }
+    let hits: Vec<usize> = (0..b.len().saturating_sub(what.len())).filter(|i| b[*i..].starts_with(what)).take(2).collect();
+    if let [i] = hits[..] { Some(i) } else { None }
 }
 
 fn entry(name: &str) -> Vec<u8> {
