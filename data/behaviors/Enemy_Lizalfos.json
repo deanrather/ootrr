@@ -59,6 +59,7 @@
         "trigger": "BasicAttack",
         "variation": "MagmaSpit",
         "chance": 50,
+        "min_dist": 4.5,
         "donor_actor": "Enemy_Poe_Hyrule",
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "FireBall",

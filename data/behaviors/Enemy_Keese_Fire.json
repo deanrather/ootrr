@@ -49,6 +49,7 @@
         "trigger": "BasicAttack",
         "variation": "Spit",
         "chance": 63,
+        "min_dist": 4.0,
         "donor_actor": "Enemy_Poe_Hyrule",
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "FireBall",
