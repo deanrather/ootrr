@@ -9,11 +9,11 @@
         "y_offset": 6.0,
         "lat": 0.0,
         "lon": 0.0,
-        "intensity": 165.0,
+        "intensity": 6000.0,
         "source_radius": 1.0,
-        "attenuation_distance": 14.0,
-        "inner_angle": 15.0,
-        "outer_angle": 45.0,
+        "attenuation_distance": 16.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
         "color_temp": 4500.0
       },
       {
@@ -23,11 +23,11 @@
         "y_offset": 6.0,
         "lat": 0.0,
         "lon": 0.0,
-        "intensity": 165.0,
+        "intensity": 6000.0,
         "source_radius": 1.0,
-        "attenuation_distance": 14.0,
-        "inner_angle": 15.0,
-        "outer_angle": 45.0,
+        "attenuation_distance": 16.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
         "color_temp": 4500.0
       },
       {
@@ -37,11 +37,11 @@
         "y_offset": 6.0,
         "lat": 0.0,
         "lon": 0.0,
-        "intensity": 165.0,
+        "intensity": 6000.0,
         "source_radius": 1.0,
-        "attenuation_distance": 14.0,
-        "inner_angle": 15.0,
-        "outer_angle": 45.0,
+        "attenuation_distance": 16.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
         "color_temp": 4500.0
       }
     ]
