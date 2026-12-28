@@ -424,28 +424,7 @@ pub fn stone_area(label: &str) -> &str {
 /// One hint per label, moved so two copies of a hint never stand in the same area. The order only
 /// depends on the labels and the hints, so every language gets the same stones.
 pub fn spread(labels: &[String], hints: &[Said]) -> Vec<Said> {
-    if hints.is_empty() {
-        return Vec::new();
-    }
-    let mut hs: Vec<Said> = hints.iter().cycle().take(labels.len()).cloned().collect();
-    let n: usize = hs.len();
-    let clash = |hs: &[Said], i: usize| (0..n).any(|k| k != i && hs[k] == hs[i] && stone_area(&labels[k]) == stone_area(&labels[i]));
-    for i in 0..n {
-        if !clash(&hs, i) {
-            continue;
-        }
-        for j in 0..n {
-            if hs[j] == hs[i] {
-                continue;
-            }
-            hs.swap(i, j);
-            if !clash(&hs, i) && !clash(&hs, j) {
-                break;
-            }
-            hs.swap(i, j);
-        }
-    }
-    hs
+    super::prereq::assign(labels, hints, &super::prereq::Blocks::default())
 }
 
 #[cfg(test)]

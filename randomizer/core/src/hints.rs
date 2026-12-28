@@ -12,9 +12,11 @@ use crate::staging::{rewrite, Out};
 pub mod area;
 pub mod jokes;
 pub mod mix;
+mod prereq;
 
 pub use area::{area_in, area_of};
 pub use mix::{pick, spread, Said};
+pub use prereq::{assign, blocks, Blocks};
 
 pub const FILE: &str = "EventFlowMsg/GossipStone.msbt";
 pub const FLOW: &str = "Event/EventFlow/GossipStone.bfevfl.zs";
@@ -152,6 +154,10 @@ pub fn labels(m: &msbt::Msbt) -> Vec<String> {
 }
 
 pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
+    apply_with(raw, hints, &Blocks::default())
+}
+
+fn apply_with(raw: &[u8], hints: &[Said], blocks: &Blocks) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let e: &sarc::Entry = sarc::get(&es, FILE).ok_or(Error::Format("hints: the language archive has no gossip stone text"))?;
     let mut m: msbt::Msbt = msbt::parse(&e.data)?;
@@ -159,7 +165,7 @@ pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
     if ls.is_empty() {
         return Err(Error::Format("hints: no gossip stone labels found"));
     }
-    for (l, h) in ls.iter().zip(spread(&ls, hints).iter()) {
+    for (l, h) in ls.iter().zip(assign(&ls, hints, blocks).iter()) {
         m.set_markup(l, &markup(&h.text())?)?;
     }
     sarc::set(&mut es, FILE, m.write()?);
@@ -220,6 +226,7 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
     if hints.is_empty() && keys.is_empty() && told.is_empty() {
         return Ok(Vec::new());
     }
+    let blocked: Blocks = blocks(d, &plain, &hints);
     let mut outs: Vec<Out> = Vec::new();
     if !hints.is_empty() {
         outs.push(rewrite(rf, FLOW, unmask)?);
@@ -230,7 +237,7 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
         outs.push(rewrite(rf, &f, |raw| {
             let mut b: Vec<u8> = raw.to_vec();
             if !hints.is_empty() {
-                b = apply(&b, &hints)?;
+                b = apply_with(&b, &hints, &blocked)?;
             }
             if !keys.is_empty() {
                 b = crate::dungeon_text::apply_rings(&b, keys, &counted, english, &crate::key_rings::amount)?;
