@@ -91,7 +91,7 @@ pub struct Copy {
     pub path: String,
     pub adds: Vec<Member>,
     pub reveals: Vec<Option<Reveal>>,
-    pub suppress: Vec<(String, bool)>,
+    pub suppress: Vec<(String, Option<String>)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -408,7 +408,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         } else {
             names(tag_of(&format!("{SEED} {stat} steered {g}"), &mut tagged))
         };
-        let suppress: Vec<(String, bool)> = arrival_twins(y, g, &spots)?;
+        let suppress: Vec<(String, Option<String>)> = arrival_twins(y, g, &spots)?;
         extend(y, g, &from, &module, &refs)?;
         out.copies.push(Copy { from: file, path, adds, reveals, suppress });
         out.spots.extend(spots.into_iter().map(|s| s.1));
@@ -603,7 +603,7 @@ fn group_refs(y: &Byml, g: u64) -> Vec<(String, u64)> {
         .collect()
 }
 
-fn arrival_twins(y: &mut Byml, g: u64, spots: &[(String, Spot)]) -> Res<Vec<(String, bool)>> {
+fn arrival_twins(y: &mut Byml, g: u64, spots: &[(String, Spot)]) -> Res<Vec<(String, Option<String>)>> {
     let counted: BS<u64> = spots.iter().map(|(_, s)| s.hash).collect();
     let grefs: Vec<(String, u64)> = group_refs(y, g);
     let info: BM<u64, (String, Option<[f32; 3]>, Option<(String, bool)>)> = actors(y)
@@ -615,8 +615,8 @@ fn arrival_twins(y: &mut Byml, g: u64, spots: &[(String, Spot)]) -> Res<Vec<(Str
         })
         .collect();
     let mut clear: BS<u64> = BS::new();
-    let mut out: Vec<(String, bool)> = Vec::new();
-    for (_, s) in spots {
+    let mut out: Vec<(String, Option<String>)> = Vec::new();
+    for (id, s) in spots {
         let Some((kind, pos, pres)) = info.get(&s.hash) else { continue };
         if let Some((flag_name, neg)) = pres {
             clear.insert(s.hash);
@@ -638,8 +638,8 @@ fn arrival_twins(y: &mut Byml, g: u64, spots: &[(String, Spot)]) -> Res<Vec<(Str
                 }
             }
             if let Some((_, twin_id)) = best {
-                if !out.iter().any(|(id, _)| id == twin_id) {
-                    out.push((twin_id.to_string(), false));
+                if !out.iter().any(|(x, _)| x == twin_id) {
+                    out.push((twin_id.to_string(), None));
                 }
             }
         } else if let Some(a) = pos {
@@ -648,8 +648,8 @@ fn arrival_twins(y: &mut Byml, g: u64, spots: &[(String, Spot)]) -> Res<Vec<(Str
                     continue;
                 }
                 let Some((rk, Some(b), _)) = info.get(ref_h) else { continue };
-                if rk == kind && dist_sq(*a, *b) < TWIN_DIST_SQ && !out.iter().any(|(id, _)| id == ref_id) {
-                    out.push((ref_id.clone(), true));
+                if rk == kind && dist_sq(*a, *b) < TWIN_DIST_SQ && !out.iter().any(|(x, _)| x == ref_id) {
+                    out.push((ref_id.clone(), Some(id.clone())));
                 }
             }
         }
@@ -741,7 +741,33 @@ pub fn adopt_as(owner: &[u8], adds: &[Member], path: Option<&str>) -> Res<Vec<u8
     adopt_with_reveals(owner, adds, &none, &[], path)
 }
 
-fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>], suppress: &[(String, bool)], path: Option<&str>) -> Res<Vec<u8>> {
+fn create_and_gate(a: &Ainb, at: usize) -> Option<(usize, usize, (i16, i16))> {
+    let g: usize = a.find_in(at, BOOL, CREATE)?;
+    let mut src: usize = usize::try_from(a.input(BOOL, g)?.src).ok()?;
+    if a.el_name(src) == scene::DELAY {
+        let dg: usize = a.find_in(src, BOOL, "Bool")?;
+        src = usize::try_from(a.input(BOOL, dg)?.src).ok()?;
+    }
+    if a.el_name(src) != "OperateAND" {
+        return None;
+    }
+    let mg: usize = a.find_in(src, BOOL, "BoolMulti")?;
+    let mx: crate::ainb::Input = a.input(BOOL, mg)?;
+    if mx.src >= 0 {
+        return Some((src, mg, (mx.src, mx.plug)));
+    }
+    if mx.src <= -100 && mx.plug == 2 {
+        let start: usize = (-100 - i32::from(mx.src)) as usize;
+        let o: usize = start * 8;
+        let b: &[u8] = a.multi.get(o..o + 4)?;
+        let n: i16 = u16::from_le_bytes([b[0], b[1]]) as i16;
+        let p: i16 = i16::from_le_bytes([b[2], b[3]]);
+        return Some((src, mg, (n, p)));
+    }
+    None
+}
+
+fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>], suppress: &[(String, Option<String>)], path: Option<&str>) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(owner)?;
     if let Some(p) = path {
         retitle(&mut a, p);
@@ -754,10 +780,22 @@ fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>],
     for (m, rev) in adds.iter().zip(reveals.iter()) {
         adopt_one(&mut a, m, rev.as_ref(), q)?;
     }
-    for (id, if_arrive) in suppress {
+    for (id, peer) in suppress {
         let node: usize = node_named(&a, id)?;
-        if !*if_arrive || create_reads_arrive(&a, node) {
-            set_create(&mut a, node, false)?;
+        match peer {
+            None => set_create(&mut a, node, false)?,
+            Some(_) if create_reads_arrive(&a, node) => set_create(&mut a, node, false)?,
+            Some(pid) => {
+                let pnode: usize = node_named(&a, pid)?;
+                if let (Some((and_a, mg_a, trig_a)), Some((and_b, _, trig_b))) = (create_and_gate(&a, pnode), create_and_gate(&a, node))
+                    && and_a != and_b
+                    && trig_a == trig_b
+                {
+                    a.set_in_link(BOOL, mg_a, trig_a.0, trig_a.1)?;
+                    a.sync_queries(and_a)?;
+                    set_create(&mut a, node, false)?;
+                }
+            }
         }
     }
     checked(&a, "a copied room graph")
