@@ -4298,7 +4298,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo"
+    "enhanced": "done"
   },
   "Enemy_DeadHand_Dictionary": {
     "name": "Dead Hand",
@@ -4388,7 +4388,7 @@
     "dies": "always_respawns",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo"
+    "enhanced": "done"
   },
   "Enemy_DeadHand_Hand_Dictionary": {
     "name": "Dead Hand's Hand",
