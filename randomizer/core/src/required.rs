@@ -59,6 +59,8 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(enemy_seals::TEMPLATE_LOGIC.to_string());
     out.insert(path_of(&format!("{}.bfevfl", enemy_seals::TEMPLATE_FLOW)));
     out.extend(enemy_shutters::doors().unwrap_or_default().iter().map(|d| format!("Logic/{}.logic.module.ainb", d.module)));
+    out.extend(enemy_shutters::SAFETY_TRIGGERS.iter().map(|s| format!("Logic/{}.logic.module.ainb", s.module)));
+    out.insert(enemy_shutters::CARPENTER_FILE.to_string());
     out.extend(crate::enemy_rando::write::drown_packs());
     out.insert(crate::difficulty::fast_redead::FILE.to_string());
     out.insert(crate::difficulty::dead_hand_darkness::PALETTES.to_string());
