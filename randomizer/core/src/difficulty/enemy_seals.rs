@@ -2,7 +2,7 @@ use std::collections::{BTreeMap as Tree, BTreeSet as Set};
 
 use crate::ainb::{audit, Ainb};
 use crate::bfevfl::flow::NONE;
-use crate::bfevfl::{Bf, Flow, Kind, Val};
+use crate::bfevfl::{Bf, Case, Cont, Flow, Kind, Val};
 use crate::bool_exp as bx;
 use crate::byml::{Byml, Node};
 use crate::chest_slot::LIST;
@@ -10,6 +10,7 @@ use crate::difficulty::ambush::{actor, euler, fresh, link, list, vec3};
 use crate::difficulty::enemy_bound::{Row, Verdict};
 use crate::difficulty::enemy_presence::{flag, soul_terms, JOIN, KEYS};
 use crate::difficulty::enemy_shutters::souls_of;
+use crate::difficulty::flows::{self, DATA, IS_BOOL};
 use crate::difficulty::gates::{self, Gate};
 use crate::enemy_rando::data as ed;
 use crate::enemy_souls::souls::SOULS;
@@ -49,6 +50,9 @@ const CHECK_CLIENT: &str = "Attention/ClientParam/CheckAttentionActor_Check.game
 const SOUL_CHECK_CLIENT: &str = "Attention/ClientParam/CheckAttentionActor_Soul_Check.game__attention__ClientParam.bgyml";
 const SOUL_CHECK_SENDER_REF: &str = "?Component/AttentionSenderParam/CheckAttentionActor_Soul.game__component__AttentionSenderParam.bgyml";
 const SOUL_CHECK_CLIENT_REF: &str = "Work/Attention/ClientParam/CheckAttentionActor_Soul_Check.game__attention__ClientParam.gyml";
+const MAX_TREE_SOULS: usize = 5;
+const YES: u32 = 0;
+const NO: u32 = 1;
 
 pub fn pack_peer(path: &str) -> Option<String> {
     (path == SOUL_CHECK_PACK).then(|| CHECK_PACK.to_string())
@@ -211,7 +215,99 @@ fn build_logic(rf: &mut Romfs, have: Have) -> Res<Out> {
     Ok(Out { path: SEAL_LOGIC.to_string(), old: 0, new: z.len(), z })
 }
 
-fn build_flow(base: &Bf, event_name: &str, dict: Option<u32>) -> Res<(Vec<u8>, usize)> {
+struct TalkTpl {
+    actor: u16,
+    act: u16,
+    params: Cont,
+}
+
+fn talk_params_with_msg(tpl: &Cont, label: &str) -> Res<Cont> {
+    let mut c: Cont = tpl.clone();
+    let msg_id: String = format!("EventFlowMsg/AllSage:{label}");
+    let mut set_done: bool = false;
+    for (k, v) in &mut c.items {
+        if k == "MessageId" {
+            *v = Val::Str(msg_id.clone());
+            set_done = true;
+        }
+    }
+    if !set_done {
+        return Err(E::Format("enemy seals: template EventTalk has no MessageId"));
+    }
+    Ok(c)
+}
+
+fn emit_talk(f: &mut Flow, tpl: &TalkTpl, reuse: &mut Option<u16>, seq: &mut usize, label: &str, next: u16) -> Res<u16> {
+    let params: Cont = talk_params_with_msg(&tpl.params, label)?;
+    if let Some(i) = reuse.take() {
+        f.events[usize::from(i)].kind = Kind::Action { next, actor: tpl.actor, act: tpl.act, params: Some(params) };
+        return Ok(i);
+    }
+    let n: usize = *seq;
+    *seq += 1;
+    f.push(format!("SealTalk_{n}"), Kind::Action { next, actor: tpl.actor, act: tpl.act, params: Some(params) })
+}
+
+fn push_switch(f: &mut Flow, seq: &mut usize, soul: &str, yes: u16, no: u16) -> Res<u16> {
+    let (qa, q): (u16, u16) = flows::query(f, DATA, IS_BOOL)?;
+    let n: usize = *seq;
+    *seq += 1;
+    f.push(
+        format!("SealCheck_{n}"),
+        Kind::Switch {
+            actor: qa,
+            query: q,
+            cases: vec![Case { val: YES, ev: yes }, Case { val: NO, ev: no }],
+            params: flows::cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(flag(soul)))]),
+        },
+    )
+}
+
+fn build_missing_tree(
+    f: &mut Flow,
+    souls: &[String],
+    idx: usize,
+    missing: &mut Vec<String>,
+    tpl: &TalkTpl,
+    reuse: &mut Option<u16>,
+    seq: &mut usize,
+    texts: &mut Tree<String, String>,
+) -> Res<u16> {
+    if idx == souls.len() {
+        if missing.is_empty() {
+            return Ok(NONE);
+        }
+        let label: String = format!("{PREFIX}{}", seal_key(missing));
+        texts.entry(label.clone()).or_insert_with(|| seal_text(missing));
+        return emit_talk(f, tpl, reuse, seq, &label, NONE);
+    }
+    let yes: u16 = build_missing_tree(f, souls, idx + 1, missing, tpl, reuse, seq, texts)?;
+    missing.push(souls[idx].clone());
+    let no: u16 = build_missing_tree(f, souls, idx + 1, missing, tpl, reuse, seq, texts)?;
+    missing.pop();
+    push_switch(f, seq, &souls[idx], yes, no)
+}
+
+fn build_missing_chain(
+    f: &mut Flow,
+    souls: &[String],
+    tpl: &TalkTpl,
+    reuse: &mut Option<u16>,
+    seq: &mut usize,
+    texts: &mut Tree<String, String>,
+) -> Res<u16> {
+    let mut next: u16 = NONE;
+    for s in souls.iter().rev() {
+        let one: [String; 1] = [s.clone()];
+        let label: String = format!("{PREFIX}{}", seal_key(&one));
+        texts.entry(label.clone()).or_insert_with(|| seal_text(&one));
+        let talk: u16 = emit_talk(f, tpl, reuse, seq, &label, next)?;
+        next = push_switch(f, seq, s, next, talk)?;
+    }
+    Ok(next)
+}
+
+fn build_flow(base: &Bf, event_name: &str, souls: &[String], texts: &mut Tree<String, String>, dict: Option<u32>) -> Res<(Vec<u8>, usize)> {
     let mut bf: Bf = base.clone();
     bf.name = event_name.to_string();
     let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("enemy seals: template flow is empty"))?;
@@ -236,33 +332,31 @@ fn build_flow(base: &Bf, event_name: &str, dict: Option<u32>) -> Res<(Vec<u8>, u
         .ok_or(E::Format("enemy seals: template flow lacks Npc_Navi.EventTalk"))?;
     let speak_u16: u16 = u16::try_from(speak_idx).map_err(|_| E::Format("enemy seals: speak event index overflow"))?;
     let talk_u16: u16 = u16::try_from(talk_idx).map_err(|_| E::Format("enemy seals: talk event index overflow"))?;
+    let talk_tpl: TalkTpl = match &f.events[talk_idx].kind {
+        Kind::Action { actor, act, params: Some(c), .. } => TalkTpl { actor: *actor, act: *act, params: c.clone() },
+        _ => return Err(E::Format("enemy seals: template EventTalk has no params")),
+    };
+    let mut reuse: Option<u16> = Some(talk_u16);
+    let mut seq: usize = 0;
+    let body_u16: u16 = if souls.len() <= 1 {
+        texts.entry(event_name.to_string()).or_insert_with(|| seal_text(souls));
+        emit_talk(f, &talk_tpl, &mut reuse, &mut seq, event_name, NONE)?
+    } else if souls.len() <= MAX_TREE_SOULS {
+        build_missing_tree(f, souls, 0, &mut Vec::new(), &talk_tpl, &mut reuse, &mut seq, texts)?
+    } else {
+        build_missing_chain(f, souls, &talk_tpl, &mut reuse, &mut seq, texts)?
+    };
     let after_speak: u16 = match cam_idx {
         Some(ci) => {
             if let Kind::Action { next, .. } = &mut f.events[ci].kind {
-                *next = talk_u16;
+                *next = body_u16;
             }
             u16::try_from(ci).map_err(|_| E::Format("enemy seals: camera event index overflow"))?
         }
-        None => talk_u16,
+        None => body_u16,
     };
     if let Kind::Action { next, .. } = &mut f.events[speak_idx].kind {
         *next = after_speak;
-    }
-    if let Kind::Action { next, params, .. } = &mut f.events[talk_idx].kind {
-        *next = NONE;
-        if let Some(c) = params.as_mut() {
-            let msg_id: String = format!("EventFlowMsg/AllSage:{event_name}");
-            let mut set_done: bool = false;
-            for (k, v) in &mut c.items {
-                if k == "MessageId" {
-                    *v = Val::Str(msg_id.clone());
-                    set_done = true;
-                }
-            }
-            if !set_done {
-                return Err(E::Format("enemy seals: template EventTalk has no MessageId"));
-            }
-        }
     }
     let first: u16 = match part_idx {
         Some(pi) => {
@@ -492,7 +586,7 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
     let mut outs: Vec<Out> = Vec::new();
     let mut exps: Tree<String, Vec<Node>> = Tree::new();
     let mut texts: Tree<String, String> = Tree::new();
-    let mut flow_names: Set<String> = Set::new();
+    let mut flows_map: Tree<String, Vec<String>> = Tree::new();
     let mut need_barriers: Set<&'static str> = Set::new();
     let mut placed: usize = 0;
 
@@ -573,8 +667,7 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
         for p in prompts {
             let key: String = seal_key(&p.souls);
             let ev_name: String = format!("{PREFIX}{key}");
-            texts.entry(ev_name.clone()).or_insert_with(|| seal_text(&p.souls));
-            flow_names.insert(ev_name.clone());
+            flows_map.entry(ev_name.clone()).or_insert_with(|| p.souls.clone());
             let pres_flag: String = if p.souls.len() == 1 {
                 flag(&p.souls[0])
             } else {
@@ -634,10 +727,11 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
     let tpl_dict: Option<u32> = dict_id(&tpl_zs);
     let tpl_raw: Vec<u8> = rf.zs.decompress(&tpl_zs)?;
     let tpl_bf: Bf = Bf::parse(&tpl_raw)?;
-    for name in &flow_names {
-        let (z, new_len): (Vec<u8>, usize) = build_flow(&tpl_bf, name, tpl_dict)?;
+    for (name, souls) in &flows_map {
+        let (z, new_len): (Vec<u8>, usize) = build_flow(&tpl_bf, name, souls, &mut texts, tpl_dict)?;
         outs.push(Out { path: format!("Event/EventFlow/{name}.bfevfl.zs"), old: 0, new: new_len, z });
     }
+    let flow_names: Set<String> = flows_map.keys().cloned().collect();
     outs.push(edit_zs(rf, have, EVENT_TABLE, |raw| add_event_rows(raw, &flow_names))?);
     outs.push(edit_zs(rf, have, ANALYZED_TABLE, |raw| add_analyzed_rows(raw, &flow_names))?);
     for l in crate::hints::languages(rf)? {
@@ -768,7 +862,15 @@ mod tests {
         assert!(outs.iter().any(|o| o.path == SEAL_LOGIC));
         assert!(outs.iter().any(|o| o.path == SOUL_CHECK_PACK));
         assert!(outs.iter().any(|o| o.path == EVENT_TABLE));
-        let flow_out: &Out = outs.iter().find(|o| o.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_")).unwrap();
+        let flow_out: &Out = outs
+            .iter()
+            .filter(|o| o.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_"))
+            .find(|o| {
+                let raw: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
+                let bf: Bf = Bf::parse(&raw).unwrap();
+                !bf.flows[0].events.iter().any(|e| e.name.starts_with("SealCheck_"))
+            })
+            .unwrap();
         let raw_flow: Vec<u8> = rf.zs.decompress(&flow_out.z).unwrap();
         let bf: Bf = Bf::parse(&raw_flow).unwrap();
         let f: &Flow = bf.flows.first().unwrap();
@@ -789,6 +891,133 @@ mod tests {
         assert!(table.get(SOUL_CHECK_PARAM).is_some());
         assert!(table.get(SOUL_CHECK_SENDER).is_some());
         assert!(table.get(SOUL_CHECK_CLIENT).is_some());
+        let lang_out: &Out = outs.iter().find(|o| o.path.starts_with("Mals/USen")).unwrap();
+        let lang_es: Vec<SarcEntry> = sarc::parse(&rf.zs.decompress(&lang_out.z).unwrap()).unwrap();
+        let msbt_data: Msbt = msbt::parse(&sarc::get(&lang_es, MSG_FILE).unwrap().data).unwrap();
+        let mut saw_multi: bool = false;
+        for fo in outs.iter().filter(|o| o.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_")) {
+            let bf_i: Bf = Bf::parse(&rf.zs.decompress(&fo.z).unwrap()).unwrap();
+            let fi: &Flow = bf_i.flows.first().unwrap();
+            if fi.events.iter().any(|e| e.name.starts_with("SealCheck_")) {
+                saw_multi = true;
+            }
+            for e in &fi.events {
+                if let Kind::Action { actor, act, params: Some(c), .. } = &e.kind
+                    && fi.actors[usize::from(*actor)].name == "Npc_Navi"
+                    && fi.actors[usize::from(*actor)].actions[usize::from(*act)] == "EventTalk"
+                    && let Some(Val::Str(mid)) = c.get("MessageId")
+                    && let Some(label) = mid.strip_prefix("EventFlowMsg/AllSage:")
+                {
+                    assert!(msbt_data.find(label).is_some(), "missing MSBT label {label} for {}", fo.path);
+                }
+            }
+        }
+        assert!(saw_multi, "expected at least one multi-soul seal flow");
+    }
+
+    fn run_seal_flow(f: &Flow, owned: &Set<String>, texts: &Tree<String, String>) -> Vec<String> {
+        let mut cur: u16 = f.entries.first().unwrap().main;
+        let mut spoken: Vec<String> = Vec::new();
+        let mut steps: usize = 0;
+        while cur != NONE {
+            steps += 1;
+            assert!(steps <= 128, "cycle in soul seal flow");
+            match &f.events[usize::from(cur)].kind {
+                Kind::Action { actor, act, next, params } => {
+                    let aname: &str = &f.actors[usize::from(*actor)].name;
+                    let act_name: &str = &f.actors[usize::from(*actor)].actions[usize::from(*act)];
+                    if aname == "Npc_Navi" && act_name == "EventTalk" {
+                        let mid: &str = params
+                            .as_ref()
+                            .and_then(|c| c.get("MessageId"))
+                            .and_then(|v| match v {
+                                Val::Str(s) => Some(s.as_str()),
+                                _ => None,
+                            })
+                            .unwrap();
+                        let label: &str = mid.strip_prefix("EventFlowMsg/AllSage:").unwrap();
+                        spoken.push(texts.get(label).unwrap().clone());
+                    }
+                    cur = *next;
+                }
+                Kind::Switch { actor, query, cases, params } => {
+                    assert_eq!(f.actors[usize::from(*actor)].name, DATA);
+                    assert_eq!(f.actors[usize::from(*actor)].queries[usize::from(*query)], IS_BOOL);
+                    let gname: &str = params
+                        .as_ref()
+                        .and_then(|c| c.get("GameDataName"))
+                        .and_then(|v| match v {
+                            Val::Str(s) => Some(s.as_str()),
+                            _ => None,
+                        })
+                        .unwrap();
+                    let want: u32 = if owned.contains(gname) { YES } else { NO };
+                    cur = cases.iter().find(|c| c.val == want).unwrap().ev;
+                }
+                other => panic!("unexpected event kind: {other:?}"),
+            }
+        }
+        spoken
+    }
+
+    #[test]
+    fn feat_soul_seal_lists_only_missing_souls() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let tpl_path: String = format!("Event/EventFlow/{TEMPLATE_FLOW}.bfevfl.zs");
+        let tpl_zs: Vec<u8> = rf.read(&tpl_path).unwrap();
+        let tpl_dict: Option<u32> = dict_id(&tpl_zs);
+        let tpl_bf: Bf = Bf::parse(&rf.zs.decompress(&tpl_zs).unwrap()).unwrap();
+
+        let two: Vec<String> = vec!["ReDead".to_string(), "Stalfos".to_string()];
+        let mut texts: Tree<String, String> = Tree::new();
+        let name2: String = format!("{PREFIX}{}", seal_key(&two));
+        let (z2, _): (Vec<u8>, usize) = build_flow(&tpl_bf, &name2, &two, &mut texts, tpl_dict).unwrap();
+        let bf2: Bf = Bf::parse(&rf.zs.decompress(&z2).unwrap()).unwrap();
+        let f2: &Flow = bf2.flows.first().unwrap();
+        assert_eq!(run_seal_flow(f2, &Set::new(), &texts), vec!["The path is sealed by the souls of a ReDead and a Stalfos."]);
+        assert_eq!(run_seal_flow(f2, &Set::from([flag("ReDead")]), &texts), vec!["The path is sealed by the soul of a Stalfos."]);
+        assert_eq!(run_seal_flow(f2, &Set::from([flag("Stalfos")]), &texts), vec!["The path is sealed by the soul of a ReDead."]);
+        assert!(run_seal_flow(f2, &Set::from([flag("ReDead"), flag("Stalfos")]), &texts).is_empty());
+
+        let three: Vec<String> = vec!["Armos".to_string(), "Beamos".to_string(), "Stalfos".to_string()];
+        let mut texts3: Tree<String, String> = Tree::new();
+        let name3: String = format!("{PREFIX}{}", seal_key(&three));
+        let (z3, _): (Vec<u8>, usize) = build_flow(&tpl_bf, &name3, &three, &mut texts3, tpl_dict).unwrap();
+        let bf3: Bf = Bf::parse(&rf.zs.decompress(&z3).unwrap()).unwrap();
+        let f3: &Flow = bf3.flows.first().unwrap();
+        for mask in 0u8..8 {
+            let mut owned: Set<String> = Set::new();
+            let mut missing: Vec<String> = Vec::new();
+            for (i, s) in three.iter().enumerate() {
+                if (mask & (1 << i)) != 0 {
+                    owned.insert(flag(s));
+                } else {
+                    missing.push(s.clone());
+                }
+            }
+            let got: Vec<String> = run_seal_flow(f3, &owned, &texts3);
+            if missing.is_empty() {
+                assert!(got.is_empty(), "mask={mask}");
+            } else {
+                assert_eq!(got, vec![seal_text(&missing)], "mask={mask}");
+            }
+        }
+
+        let six: Vec<String> = ["Armos", "Beamos", "Keese", "ReDead", "Stalfos", "Wolfos"].into_iter().map(String::from).collect();
+        let mut texts6: Tree<String, String> = Tree::new();
+        let name6: String = format!("{PREFIX}{}", seal_key(&six));
+        let (z6, _): (Vec<u8>, usize) = build_flow(&tpl_bf, &name6, &six, &mut texts6, tpl_dict).unwrap();
+        let bf6: Bf = Bf::parse(&rf.zs.decompress(&z6).unwrap()).unwrap();
+        let f6: &Flow = bf6.flows.first().unwrap();
+        let owned6: Set<String> = ["Armos", "Beamos", "ReDead", "Wolfos"].into_iter().map(flag).collect();
+        assert_eq!(
+            run_seal_flow(f6, &owned6, &texts6),
+            vec!["The path is sealed by the soul of a Keese.", "The path is sealed by the soul of a Stalfos."]
+        );
     }
 
     #[test]
