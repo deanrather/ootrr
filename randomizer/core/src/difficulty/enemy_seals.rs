@@ -344,7 +344,7 @@ fn source(rf: &mut Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
     }
 }
 
-fn find_banc(rf: &mut Romfs, have: Have, short_path: &str) -> Option<String> {
+pub(crate) fn find_banc(rf: &mut Romfs, have: Have, short_path: &str) -> Option<String> {
     if source(rf, have, short_path).is_ok() {
         return Some(short_path.to_string());
     }
@@ -446,7 +446,7 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
         }
         let path: String = gates::file(g, "Static");
         let m: [f32; 3] = gates::mid(g);
-        let (pos, yaw): ([f32; 3], f32) = door_prompt_pos(m, g.spot, 0.8);
+        let (pos, yaw): ([f32; 3], f32) = door_prompt_pos(m, g.spot, 0.15);
         by_banc.entry(path).or_default().push(Prompt { seed_id: format!("gate_{:02}", g.id), pos, yaw, souls });
     }
     let exits: Vec<ExitDoor> = exit_doors()?;
@@ -689,6 +689,29 @@ mod tests {
         assert!((yaw - std::f32::consts::PI).abs() < 1e-4);
         let (_, yaw_east): ([f32; 3], f32) = door_prompt_pos([0.0, 100.0, 0.0], [5.0, 100.0, 0.0], 1.0);
         assert!((yaw_east - std::f32::consts::FRAC_PI_2).abs() < 1e-4);
+    }
+
+    #[test]
+    fn bug_custom_gate_seal_prompt_sits_at_barrier_face() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: &ed::Data = ed::data().unwrap();
+        let rows: Vec<Row> = enemy_bound::bound(d, true, &[], &[]);
+        let g20: Gate = gates::all().iter().find(|g| g.id == 20).unwrap().clone();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let (outs, _): (Vec<Out>, usize) = stage(&mut rf, &none, d, &rows, &[g20.clone()]).unwrap();
+        let banc: String = gates::file(&g20, "Static");
+        let out: &Out = outs.iter().find(|o| o.path == banc).unwrap();
+        let y: Byml = Byml::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        let actors: &[Node] = y.root.get("Actors").and_then(Node::as_arr).unwrap();
+        let seal: &Node = actors.iter().find(|a| a.get("Gyaml").and_then(Node::as_str) == Some(CHECK_ACTOR)).unwrap();
+        let pos: [f32; 3] = vec3(seal, "Translate").unwrap();
+        let m: [f32; 3] = gates::mid(&g20);
+        let dist: f32 = (pos[0] - m[0]).hypot(pos[2] - m[2]);
+        assert!((dist - 0.15).abs() < 1e-3, "custom gate prompt dist={dist}, expected 0.15");
     }
 
     #[test]
