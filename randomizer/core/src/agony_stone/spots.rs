@@ -53,7 +53,7 @@ pub struct Check {
     pub how: How,
 }
 
-fn is_bool(list: &By, name: &str) -> bool {
+pub fn is_bool(list: &By, name: &str) -> bool {
     let k: u64 = u64::from(hn(name));
     list.root.get("Data").and_then(|d| d.get("Bool")).and_then(Nd::as_arr).is_some_and(|v| v.iter().any(|r| row_hash(r) == Some(k)))
 }
