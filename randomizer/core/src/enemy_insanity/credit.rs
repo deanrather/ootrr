@@ -5,7 +5,6 @@ use crate::error::Res;
 use crate::pot_slice::pickup;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
-use crate::slice::key_spots::{placeable, Spot};
 use crate::world::{LocId, World};
 
 pub const POOL: &str = "Rupees (5)";
@@ -30,7 +29,7 @@ pub fn add(w: &World, free: &mut Vec<LocId>) -> usize {
 }
 
 pub fn at(d: &Data, name: &str, item: &str) -> Option<bool> {
-    is_loc(name).then(|| item != crate::slice::skulls::TOKEN && (pickup::of(item).is_some() || placeable(d, item, Spot::Pot)))
+    is_loc(name).then(|| item != crate::slice::skulls::TOKEN && pickup::known(d, item))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -527,7 +527,6 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     let mut more: Vec<crate::staging::Out> = special_outs;
     let hearts: Vec<(u64, Vec<String>)> = edits.iter().flat_map(|e| e.hearts.clone()).collect();
-    let quiet: Vec<&str> = crate::bomb_pickup::wanted(pot_ts.iter().map(|t| t.actor.as_str()).chain(ts.iter().map(|t| t.new_actor.as_str())).chain(skull_drops.iter().map(|x| x.actor.as_str())).chain(foes.spots.iter().map(|s| s.actor.as_str())));
     let work: PB = pk.work.join("romfs");
     // Only the holders without a gold twin keep the item themselves and need a permanent row.
     let pots: Vec<u64> = twins.legacy_rows();
@@ -567,7 +566,6 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         keys: &keys,
         hearts: &hearts,
         marked: &marked,
-        quiet: &quiet,
         work: &work,
         pots: &pots,
         scrub_jobs: &scrub_jobs,

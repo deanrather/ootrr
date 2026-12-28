@@ -63,7 +63,7 @@ pub fn skip_extra_rupees(f: &Flow, at: u16) -> u16 {
 }
 
 /// Runs `then` after the extra rupees of a no-bag give: PouchSystemActor.EventTriggerIncreaseRupee.
-fn extra_rupees(f: &mut Flow, then: u16) -> Res<u16> {
+pub(crate) fn extra_rupees(f: &mut Flow, then: u16) -> Res<u16> {
     let (a, x): (u16, u16) = crate::dungeon_credit::action_slot(f, "PouchSystemActor", "EventTriggerIncreaseRupee")?;
     let c: Cont = Cont { items: vec![("Value".to_string(), Val::Int(NO_BAG_EXTRA))] };
     push(f, Kind::Action { next: then, actor: a, act: x, params: Some(c) })

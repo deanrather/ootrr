@@ -183,8 +183,16 @@ pub fn contents(d: &Data, item: &str) -> Vec<String> {
     match family(i) {
         Some(f) if TOP_ONLY.contains(&f) => i.tiers.last().cloned().into_iter().collect(),
         Some(_) => i.tiers.clone(),
-        None => i.actor.clone().into_iter().collect(),
+        None => plain(i).map(str::to_string).into_iter().collect(),
     }
+}
+
+pub(crate) fn plain(i: &Item) -> Option<&str> {
+    i.actor.as_deref().map(|a| if a == "Item_Bomb" { "Item_BombBundle_Small" } else { a })
+}
+
+pub fn identity(content: &str) -> Option<&'static str> {
+    entries().iter().find(|e| e.item == content)?.identity.as_deref()
 }
 
 pub fn placeable(d: &Data, item: &str, at: Spot) -> bool {
@@ -243,7 +251,7 @@ pub fn resolve(d: &Data, item: &str, tier: Option<&str>) -> Res<Pick> {
         (Some(t), _) => t.to_string(),
         (None, Some(f)) if TOP_ONLY.contains(&f) => i.tiers.last().cloned().unwrap_or_default(),
         (None, Some(_)) => return Err(E::Msg(format!("{item} is an upgrade, the tier order names no tier for its spot"))),
-        (None, None) => i.actor.clone().unwrap_or_default(),
+        (None, None) => plain(i).unwrap_or_default().to_string(),
     };
     if !contents(d, item).contains(&content) {
         return Err(E::Msg(format!("{item} as {content} has no pickup pack this build can place yet")));
