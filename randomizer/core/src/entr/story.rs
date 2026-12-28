@@ -20,7 +20,6 @@ pub const JABU: &str = "Jabu Jabus Belly";
 pub const JABU_MAP: &str = "InsideJabuJabuBelly";
 pub const MET: &str = "Meet_Ruto_First";
 pub const FED: &str = "GaveFishToJabJab";
-pub const KING_MOVED: &str = "HavePlayedEvent.Dm_Zora_0010";
 pub const ARRIVED: &str = "Step09";
 pub const PREFIX: &str = "OOTRREntrJabu";
 
@@ -179,8 +178,7 @@ fn mark(f: &mut Flow) -> Res<()> {
     let Kind::Action { next, .. } = f.events[met].kind else {
         return Err(E::Format("entrance story: the Ruto meeting flag is not an action"));
     };
-    let king: u16 = set_bool(f, &format!("{PREFIX}King"), KING_MOVED, next)?;
-    let fed: u16 = set_bool(f, &format!("{PREFIX}Fed"), FED, king)?;
+    let fed: u16 = set_bool(f, &format!("{PREFIX}Fed"), FED, next)?;
     if let Kind::Action { next, .. } = &mut f.events[met].kind {
         *next = fed;
     }
@@ -316,7 +314,7 @@ mod tests {
             assert_eq!(steps.len(), 1);
             assert!(writes(f, EAT).contains(&FED.to_string()));
             let met: Vec<String> = writes(f, MEET);
-            assert!(met.contains(&FED.to_string()) && met.contains(&KING_MOVED.to_string()), "{met:?}");
+            assert!(met.contains(&FED.to_string()) && !met.contains(&"HavePlayedEvent.Dm_Zora_0010".to_string()), "{met:?}");
             assert!(patch(&mut b, &x).is_err());
         }
         assert!(tried >= 2, "{tried}");
