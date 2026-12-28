@@ -98,6 +98,9 @@ pub fn placed(t: &Byml, pack: &str) -> Option<f32> {
 }
 
 fn shown_of(pack: &str) -> Option<String> {
+    if let Some(item) = pack.strip_prefix("OOTRR_").and_then(|s| s.strip_suffix("_Cold_Obj")) {
+        return Some(item.to_string());
+    }
     let p: crate::slice::key_spots::Pick = pick_of(pack)?;
     let (s, l) = p.spec().ok()?;
     Some(l.model.unwrap_or(s.item))
@@ -349,5 +352,14 @@ mod tests {
             assert!(!PLACED_AS.iter().any(|(f, _)| *f == to), "{to} is a source and a target");
             assert!(!PLACED_AS.iter().any(|(_, x)| *x == from), "{from} is a source and a target");
         }
+    }
+
+    #[test]
+    fn bug_cold_trap_obj_pack_gets_its_item_lift() {
+        let Some(t) = table() else { return };
+        let bow: Option<f32> = for_pack(&t, "Obj_Range_Bow");
+        near(bow, 0.600, "Obj_Range_Bow");
+        assert_eq!(for_pack(&t, "OOTRR_Item_Range_Bow_Cold_Obj"), bow);
+        assert_eq!(placed(&t, "OOTRR_Item_Range_Bow_Cold_Obj"), bow);
     }
 }

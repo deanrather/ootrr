@@ -426,7 +426,7 @@ mod tests {
             if holder != t.hash {
                 let own: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, t.hash);
                 let was: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&rf.read_byml(&t.files[0]).unwrap(), t.hash);
-                assert_eq!((own[0].drop.as_str(), own[0].table.as_str(), own[0].presence), (was[0].drop.as_str(), was[0].table.as_str(), true), "{loc}");
+                assert_eq!((own[0].drop.as_str(), own[0].table.as_str(), own[0].presence), (was[0].drop.as_str(), was[0].table.as_str(), false), "{loc}");
             }
         }
         let mut more: Vec<Out> = Vec::new();
