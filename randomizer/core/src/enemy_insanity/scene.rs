@@ -8,7 +8,7 @@ use crate::difficulty::gates::id_for;
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::{bool_node, multi_node};
 use crate::placement::hash_of;
-use crate::pot_slice::twin::logic::{ACTOR, BOOL, CREATE, DEAD, NAME, STR};
+use crate::pot_slice::twin::logic::{ACTOR, BOOL, CREATE, DEAD, INVERT, NAME, STR};
 use crate::pot_slice::twin::place::ROOM;
 
 pub const SEED: &str = "ootrr enemy drop scene";
@@ -17,6 +17,7 @@ pub const REQUEST: &str = "EventRequestActor";
 pub const REQUEST_KEY: &str = "RequestEventName";
 pub const ANCHOR: &str = "DestinationAnchor";
 pub const FALLBACK_FRAMES: f32 = 180.0;
+pub const ALIVE_FRAMES: f32 = 15.0;
 pub const CLOSE_SPOT_M: f64 = 1.5;
 pub const STATIONARY: [&str; 8] = [
     "Enemy_Dekubaba",
@@ -122,16 +123,23 @@ pub fn wire(a: &mut Ainb, r: &Reveal, enemy: (usize, i16), flag: &str, quiet_nod
     anchor_node(a, &r.anchor)?;
     let done: usize = bool_node(a, flag, &format!("{SEED} {} done", r.request))?;
     let not_done: usize = one_input(a, OR, &format!("{SEED} {} not_done", r.request), done, 0)?;
+    let inv_seed: String = format!("{SEED} {} not_dead", r.request);
+    let mut inv_spec: Spec = Spec::node(INVERT, &inv_seed).linked(BOOL, "Bool", enemy.0, enemy.1).out(BOOL, "Bool");
+    inv_spec.role = QUERY;
+    let not_dead: usize = a.add_node(&inv_spec)?;
+    let alive_ready: usize = delay(a, &format!("{SEED} {} alive_delay", r.request), not_dead, 0, ALIVE_FRAMES)?;
+    let was_alive: usize = one_input(a, LATCH, &format!("{SEED} {} was_alive", r.request), alive_ready, 0)?;
     let trig: usize = multi_node(
         a,
         AND,
         &format!("{SEED} {} trig", r.request),
-        &[(enemy.0, enemy.1 as u16), (not_done, 0), (quiet_node, 0)],
+        &[(enemy.0, enemy.1 as u16), (was_alive, 1), (not_done, 0), (quiet_node, 0)],
     )?;
+    let already_dead: usize = multi_node(a, AND, &format!("{SEED} {} already_dead", r.request), &[(enemy.0, enemy.1 as u16), (was_alive, 0)])?;
     let d: usize = delay(a, &format!("{SEED} {} delay", r.request), enemy.0, enemy.1, FALLBACK_FRAMES)?;
     let q_now: usize = multi_node(a, AND, &format!("{SEED} {} qnow", r.request), &[(enemy.0, enemy.1 as u16), (quiet_node, 1)])?;
-    let req: usize = one_shot_requester(a, &r.request, &format!("{SEED} {}", r.request), (trig, 1), &[(done, 0), (d, 0), (q_now, 1)], true)?;
-    let either: usize = multi_node(a, OR, &format!("{SEED} {} either", r.request), &[(req, EVENT_BOOL as u16), (d, 0), (q_now, 1)])?;
+    let req: usize = one_shot_requester(a, &r.request, &format!("{SEED} {}", r.request), (trig, 1), &[(done, 0), (d, 0), (q_now, 1), (already_dead, 1)], true)?;
+    let either: usize = multi_node(a, OR, &format!("{SEED} {} either", r.request), &[(req, EVENT_BOOL as u16), (d, 0), (q_now, 1), (already_dead, 1)])?;
     let latch: usize = one_input(a, LATCH, &format!("{SEED} {} latch", r.request), either, 1)?;
     Ok((latch, 1))
 }
@@ -207,5 +215,39 @@ mod tests {
         assert!(srcs.contains(&("HoldGameDataGetBoolSimple".to_string(), 0)), "{srcs:?}");
         assert!(srcs.contains(&(DELAY.to_string(), 0)), "{srcs:?}");
         assert!(srcs.contains(&(AND.to_string(), 1)), "{srcs:?}");
+    }
+
+    #[test]
+    fn bug_already_dead_enemy_on_reload_skips_cutscene_and_spawns_pickup() {
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {}", root.display());
+            return;
+        }
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read(GRAPH).unwrap();
+        let mut a: Ainb = Ainb::parse(&raw).unwrap();
+        let q: usize = quiet(&mut a, "test").unwrap();
+        let enemy: usize = bool_node(&mut a, "IsGet.Weapon_Sword_Kokiri", "test enemy").unwrap();
+        let r: Reveal = Reveal { request: "EventRequestActor_0001".to_string(), anchor: "DestinationAnchor_0001".to_string() };
+        let (latch, _): (usize, i16) = wire(&mut a, &r, (enemy, 0), "RandoEnm.0000000000000001", q).unwrap();
+        assert!(audit(&a).is_empty());
+        let req: usize = a.find_els(REQUEST_NODE)[0];
+        let trig_latch: usize = a.find_in(req, BOOL, "EventRequestTrigger").and_then(|g| a.input(BOOL, g)).unwrap().src as usize;
+        let trig: usize = a.find_in(trig_latch, BOOL, "BoolMulti").and_then(|g| a.input(BOOL, g)).unwrap().src as usize;
+        let tm: crate::ainb::Input = a.find_in(trig, BOOL, "BoolMulti").and_then(|g| a.input(BOOL, g)).unwrap();
+        let tstart: usize = (-100 - i32::from(tm.src)) as usize;
+        let mut tsrcs: Vec<(String, i16)> = Vec::new();
+        for k in 0..tm.plug as usize {
+            let o: usize = (tstart + k) * 8;
+            let node: usize = u16::from_le_bytes([a.multi[o], a.multi[o + 1]]) as usize;
+            let plug: i16 = i16::from_le_bytes([a.multi[o + 2], a.multi[o + 3]]);
+            tsrcs.push((a.el_name(node).to_string(), plug));
+        }
+        assert!(tsrcs.contains(&(LATCH.to_string(), 1)), "{tsrcs:?}");
+        let either: usize = a.find_in(latch, BOOL, "BoolMulti").and_then(|g| a.input(BOOL, g)).unwrap().src as usize;
+        let em: crate::ainb::Input = a.find_in(either, BOOL, "BoolMulti").and_then(|g| a.input(BOOL, g)).unwrap();
+        assert_eq!(em.plug, 4);
+        assert_eq!(a.find_els(INVERT).len(), 1);
     }
 }

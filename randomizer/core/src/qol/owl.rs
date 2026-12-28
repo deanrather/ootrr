@@ -64,7 +64,7 @@ pub const RIDES: [Ride; 2] = [Ride {
     at: KAKARIKO_SPOT,
     turn: KAKARIKO_TURN,
     to: HOME_CHILD,
-    ask: "{3.0:0f0000}If you're heading for the forest, I can carry\nyou as far as Kokiri Forest. {5.0}What do you say?",
+    ask: "{3.0:0f0000}Hoo hoo, bound for the woods? I can carry you\nstraight back to Kokiri Forest. {5.0}What do you say?",
     coords: None,
 }, Ride {
     name: "zora_fountain_to_lon_lon_ranch",
@@ -73,7 +73,7 @@ pub const RIDES: [Ride; 2] = [Ride {
     at: FOUNTAIN_SPOT,
     turn: FOUNTAIN_TURN,
     to: ("HyruleField_Child", ""),
-    ask: "{3.0:0f0000}If you're heading for the ranch, I can carry\nyou as far as Lon Lon Ranch. {5.0}What do you say?",
+    ask: "{3.0:0f0000}Hoo hoo, heading back across the field? I can\ncarry you as far as Lon Lon Ranch. {5.0}What do you say?",
     coords: Some((RANCH_AT, RANCH_YAW)),
 }];
 
@@ -512,6 +512,17 @@ mod tests {
             let owl: Msbt = msbt::parse(&sarc::get(&es, MSG).unwrap().data).unwrap();
             let navi: Msbt = msbt::parse(&sarc::get(&es, crate::qol::navi_return::MSG).unwrap().data).unwrap();
             assert!(owl.find(&label(0)).is_some() && navi.find(crate::qol::navi_return::ASK_CHILD).is_some(), "{l}");
+        }
+    }
+
+    #[test]
+    fn bug_owl_warp_dialogs_follow_kaepora_voice_without_repetition() {
+        for r in &RIDES {
+            assert!(r.ask.contains("Hoo hoo,"), "{}", r.name);
+            assert!(r.ask.contains("What do you say?"), "{}", r.name);
+            assert!(!r.ask.contains('!'), "{}", r.name);
+            assert!(!r.ask.contains("heading for the ranch"), "{}", r.name);
+            assert!(!r.ask.contains("heading for the forest"), "{}", r.name);
         }
     }
 }

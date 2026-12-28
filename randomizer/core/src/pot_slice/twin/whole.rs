@@ -170,8 +170,9 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                 }
                 assert!(bools.contains(&crate::ap::saved::hash(&flag)), "{flag}");
                 assert_eq!((stock_rows.get(&t), stock_rows.get(&pick_hash(r.hash))), (None, None));
-                // The twin drops what the actor of the game drops, and nothing saves that it broke.
-                assert_eq!(tw.get("Dynamic"), old.get("Dynamic"), "{}", l.name);
+                assert_eq!(tw.get("Dynamic").and_then(|d| d.get(crate::difficulty::surprises::DROP_TABLE_KEY)), Some(&Node::Str(crate::enemy_insanity::give::NO_DROP.to_string())), "{}", l.name);
+                assert_eq!(tw.get("Dynamic").and_then(|d| d.get(crate::pots::DROP)), None, "{}", l.name);
+                assert_eq!(tw.get("Dynamic").and_then(|d| d.get(place::ROOM)), old.get("Dynamic").and_then(|d| d.get(place::ROOM)), "{}", l.name);
                 assert_eq!(now_rows.get(&t), None, "{}", l.name);
                 if l.name.starts_with("KF ") && l.kind == "rock" {
                     ring += usize::from(place::claimed(was, r.hash));
