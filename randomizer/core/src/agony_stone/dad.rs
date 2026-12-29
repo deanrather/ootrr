@@ -2,7 +2,7 @@ use std::path::Path as P;
 
 use crate::agony_stone::{FLAG, MODE};
 use crate::bfevfl::flow::NONE;
-use crate::bfevfl::{Actor as Ar, Bf, Case as Ca,Cont as Ct, Flow as Fl, Kind as Kd, Val as Vl};
+use crate::bfevfl::{Actor as Ar, Bf, Case as Ca, Cont as Ct, Flow as Fl, Kind as Kd, Val as Vl};
 use crate::dungeon_credit::{set_bool, HOLDER, SET};
 use crate::error::{Error as E, Res};
 use crate::msbt::{self, Msbt as Ms};
@@ -17,7 +17,7 @@ pub const CURSED: &str = crate::skull_dad::FLOW;
 pub const CURED: &str = "Npc_Hylia_024";
 pub const REWARDS: &str = crate::skull_repeat::FLOW;
 pub const CAST: [&str; 3] = ["Npc_EventStarter", HOLDER, "GameSystemActor"];
-pub const READY: &str = "GatheringTokenGold_IsAfter_Ready_Exp";
+pub const MET: &str = "GatheringTokenGold_FirstTalk";
 pub const DONE: &str = "GatheringTokenGold_IsCompleted_Exp";
 pub const CHOICE: &str = "EventQueryTalkChoice2";
 pub const YES: (i32, &str) = (8811, "Yes, please.");
@@ -125,7 +125,7 @@ pub fn patch(b: &mut Bf, flow: &str, cure: i32, cast: &[Ar]) -> Res<()> {
     if flow == CURSED {
         top = at_least(f, cure, game, top)?;
     }
-    top = after(f, if flow == CURSED { READY } else { DONE }, top, game)?;
+    top = if flow == CURSED { has(f, MET, top, game)? } else { after(f, DONE, top, game)? };
     top = has(f, FLAG, top, game)?;
     for i in at {
         f.entries[i].main = top;
@@ -231,6 +231,7 @@ mod tests {
         man: &'static str,
         entry: &'static str,
         step: &'static str,
+        met: bool,
         tokens: i32,
         taken: usize,
         child: bool,
@@ -241,6 +242,7 @@ mod tests {
     fn scene(c: &Case) -> Sc {
         let mut set: Vec<(String, String)> = vec![
             (STEP.to_string(), c.step.to_string()),
+            (MET.to_string(), c.met.to_string()),
             (TOKENS.to_string(), c.tokens.to_string()),
             ("Sequence_IsChildhood".to_string(), c.child.to_string()),
             (FLAG.to_string(), c.owned.to_string()),
@@ -261,7 +263,7 @@ mod tests {
     fn cases() -> (Vec<Case>, Vec<Case>) {
         let (mut quiet, mut idle): (Vec<Case>, Vec<Case>) = (Vec::new(), Vec::new());
         for (child, treasure) in [(true, true), (true, false), (false, true), (false, false)] {
-            let c: Case = Case { man: CURSED, entry: "Talk", step: "CollectToken", tokens: 0, taken: 0, child, owned: true, treasure };
+            let c: Case = Case { man: CURSED, entry: "Talk", step: "CollectToken", met: true, tokens: 0, taken: 0, child, owned: true, treasure };
             for (i, (n, _)) in REWARDS.iter().enumerate() {
                 quiet.push(Case { tokens: *n, taken: i, ..c });
                 quiet.push(Case { tokens: 99, taken: i, ..c });
@@ -269,8 +271,9 @@ mod tests {
                 idle.push(Case { tokens: *n, taken: i + 1, ..c });
             }
             idle.push(Case { tokens: 99, taken: 5, ..c });
+            idle.push(Case { step: "Ready", ..c });
             quiet.push(Case { tokens: 100, taken: 5, ..c });
-            quiet.push(Case { step: "Ready", ..c });
+            quiet.push(Case { step: "Ready", met: false, ..c });
             for entry in entries(CURED) {
                 let d: Case = Case { man: CURED, entry, tokens: 100, taken: 5, ..c };
                 quiet.push(d);
@@ -338,7 +341,7 @@ mod tests {
     fn the_cursed_man_is_cured_instead_of_offering_at_a_lower_token_count() {
         let Some(r) = romfs() else { return };
         let mut s: Sim = world(&r, true, false, 30);
-        let c: Case = Case { man: CURSED, entry: "Talk", step: "CollectToken", tokens: 30, taken: 3, child: true, owned: true, treasure: true };
+        let c: Case = Case { man: CURSED, entry: "Talk", step: "CollectToken", met: true, tokens: 30, taken: 3, child: true, owned: true, treasure: true };
         let offers = |f: &Fin| -> bool { said(f).iter().any(|l| l.contains("OOTRR_EchoGem")) };
         assert!(run(&mut s, &scene(&c)).unwrap().iter().all(|f| !offers(f)));
         assert!(run(&mut s, &scene(&Case { tokens: 29, taken: 2, ..c })).unwrap().iter().all(offers));
