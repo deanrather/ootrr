@@ -174,11 +174,15 @@ fn weigh(w: &[u32; RANKS], ks: &[&Kind]) -> Vec<u64> {
 const SPHERE_PULL: f64 = 6.0;
 const SPHERE_PEAK: f64 = 1000.0;
 const SPHERE_NEUTRAL: u64 = 500;
+const COPULA_THETA: f64 = 8.0;
+const COPULA_SCALE: f64 = 1_000_000.0;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SphereMap {
     pub by_region: Tree<String, [u32; 2]>,
     pub by_map: Tree<String, [u32; 2]>,
+    pub counts: Tree<u32, u32>,
+    pub total: u32,
     pub max_sphere: u32,
 }
 
@@ -199,17 +203,33 @@ impl SphereMap {
                 out.max_sphere = s.into_iter().filter(|n| *n != NEVER).fold(out.max_sphere, u32::max);
             }
         }
+        for (_, p) in present(d).filter(|(_, p)| p.can_be_swapped) {
+            if let Some(n) = out.sphere(p) {
+                *out.counts.entry(n).or_insert(0) += 1;
+                out.total += 1;
+            }
+        }
         out
     }
 
-    pub fn depth(&self, p: &Placement) -> Option<f64> {
+    pub fn sphere(&self, p: &Placement) -> Option<u32> {
         let s: [u32; 2] = *p.region.as_ref().and_then(|r| self.by_region.get(r)).or_else(|| self.by_map.get(&p.map))?;
         let n: u32 = match p.age {
             Age::Child => s[0],
             Age::Adult => s[1],
             Age::Both => s[0].min(s[1]),
         };
-        (n != NEVER).then(|| (f64::from(n) / f64::from(self.max_sphere.max(1))).clamp(0.0, 1.0))
+        (n != NEVER).then_some(n)
+    }
+
+    pub fn depth(&self, p: &Placement) -> Option<f64> {
+        let n: u32 = self.sphere(p)?;
+        if self.total > 0 {
+            let below: u32 = self.counts.range(..n).map(|(_, c)| *c).sum();
+            let at: u32 = self.counts.get(&n).copied().unwrap_or(0);
+            return Some(((f64::from(below) + 0.5 * f64::from(at)) / f64::from(self.total)).clamp(0.0, 1.0));
+        }
+        Some((f64::from(n) / f64::from(self.max_sphere.max(1))).clamp(0.0, 1.0))
     }
 }
 
@@ -218,12 +238,54 @@ fn sphere_factor(rank: u8, t: f64) -> u64 {
     ((SPHERE_PEAK * (-SPHERE_PULL * (r - t) * (r - t)).exp()).round() as u64).max(1)
 }
 
+fn copula_cdf(u: f64, t: f64) -> f64 {
+    if u <= 0.0 {
+        return 0.0;
+    }
+    if u >= 1.0 {
+        return 1.0;
+    }
+    let m: f64 = COPULA_THETA - 1.0;
+    let s: f64 = 1.0 + m * (u + t);
+    let disc: f64 = (s * s - 4.0 * COPULA_THETA * m * u * t).max(1e-15).sqrt();
+    (0.5 * (1.0 - (s - 2.0 * COPULA_THETA * u) / disc)).clamp(0.0, 1.0)
+}
+
 fn weigh_at(w: &[u32; RANKS], ks: &[&Kind], depth: Option<f64>) -> Vec<u64> {
     let base: Vec<u64> = weigh(w, ks);
     let Some(t) = depth else {
         return base;
     };
-    base.into_iter().zip(ks).map(|(b, k)| b * sphere_factor(k.rank.unwrap_or(mx::NO_RANK), t)).collect()
+    let total: u64 = base.iter().sum();
+    if total == 0 {
+        return base;
+    }
+    let mut rank_sum: [u64; RANKS] = [0; RANKS];
+    for (b, k) in base.iter().zip(ks) {
+        rank_sum[(k.rank.unwrap_or(mx::NO_RANK) - RANK_MIN) as usize] += *b;
+    }
+    let mut rank_mass: [f64; RANKS] = [0.0; RANKS];
+    let mut cum: u64 = 0;
+    let tot_f: f64 = total as f64;
+    for r in 0..RANKS {
+        if rank_sum[r] > 0 {
+            let u0: f64 = cum as f64 / tot_f;
+            cum += rank_sum[r];
+            let u1: f64 = cum as f64 / tot_f;
+            rank_mass[r] = (copula_cdf(u1, t) - copula_cdf(u0, t)).max(0.0);
+        }
+    }
+    base.into_iter()
+        .zip(ks)
+        .map(|(b, k)| {
+            if b == 0 {
+                return 0;
+            }
+            let r: usize = (k.rank.unwrap_or(mx::NO_RANK) - RANK_MIN) as usize;
+            let share: f64 = b as f64 / rank_sum[r] as f64;
+            ((COPULA_SCALE * rank_mass[r] * share).round() as u64).max(1)
+        })
+        .collect()
 }
 
 fn shuffle_affinity(d: &Data, sm: &SphereMap, p: &Placement, kind: &str) -> u64 {
@@ -964,7 +1026,7 @@ mod tests {
         let d: &Data = data();
         let mut p: Placement = d.placements.iter().find(|p| p.region.is_some()).unwrap().clone();
         let r: String = p.region.clone().unwrap();
-        let mut m: SphereMap = SphereMap { by_region: Tree::from([(r, [2, 6])]), by_map: Tree::from([(p.map.clone(), [NEVER, 8])]), max_sphere: 8 };
+        let mut m: SphereMap = SphereMap { by_region: Tree::from([(r, [2, 6])]), by_map: Tree::from([(p.map.clone(), [NEVER, 8])]), max_sphere: 8, ..SphereMap::default() };
         let mut at = |age: Age, m: &SphereMap, region: Option<String>| -> Option<f64> {
             p.age = age;
             p.region = region;

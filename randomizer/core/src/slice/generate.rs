@@ -3387,6 +3387,7 @@ pub(crate) mod tests {
     struct Tails {
         early: f64,
         late: f64,
+        overall: f64,
         stuck: usize,
     }
 
@@ -3394,7 +3395,7 @@ pub(crate) mod tests {
         use crate::enemy_rando::plan::{fits_of_with, planned_with, Fits, Keep as Kp, Plan as Ep};
         let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         let f: Fits = fits_of_with(ed, false, None);
-        let (mut early, mut late): ((u64, u64), (u64, u64)) = ((0, 0), (0, 0));
+        let (mut early, mut late, mut all): ((u64, u64), (u64, u64), (u64, u64)) = ((0, 0), (0, 0), (0, 0));
         let mut stuck: usize = 0;
         for i in 0..10 {
             let got: Ep = planned_with(&format!("sphere {i}"), mix, ed, &f, &[], on.then_some(sm)).unwrap();
@@ -3405,6 +3406,7 @@ pub(crate) mod tests {
                     continue;
                 };
                 let r: u64 = u64::from(ed.rank(kind).unwrap_or(crate::enemy_rando::swap_mix::NO_RANK));
+                all = (all.0 + r, all.1 + 1);
                 if t <= 0.25 {
                     early = (early.0 + r, early.1 + 1);
                 } else if t >= 0.75 {
@@ -3413,19 +3415,22 @@ pub(crate) mod tests {
             }
         }
         assert!(early.1 >= 100 && late.1 >= 100, "too few spots: {early:?} {late:?}");
-        let out: Tails = Tails { early: early.0 as f64 / early.1 as f64, late: late.0 as f64 / late.1 as f64, stuck };
-        println!("SPHERES {mix:?} on={on}: early mean rank {:.2} over {}, late mean rank {:.2} over {}, stuck {stuck}", out.early, early.1, out.late, late.1);
+        let out: Tails = Tails { early: early.0 as f64 / early.1 as f64, late: late.0 as f64 / late.1 as f64, overall: all.0 as f64 / all.1 as f64, stuck };
+        println!("SPHERES {mix:?} on={on}: overall {:.2}, early mean rank {:.2} over {}, late mean rank {:.2} over {}, stuck {stuck}", out.overall, out.early, early.1, out.late, late.1);
         out
     }
 
     #[test]
     fn feat_sphere_scaling_biases_early_spheres_weaker_and_late_spheres_tougher() {
+        use crate::enemy_rando::swap_mix::Mix as Mx;
         let sm: SM = spheres_of(&scaled("random"), "sphere stats").unwrap();
-        let mix: crate::enemy_rando::swap_mix::Mix = crate::enemy_rando::swap_mix::Mix::PureRandom;
-        let (off, on): (Tails, Tails) = (tails(mix, &sm, false), tails(mix, &sm, true));
-        assert!(on.late - on.early >= 1.5, "{} {}", on.early, on.late);
-        assert!(on.early < off.early && on.late > off.late);
-        assert!(on.stuck <= off.stuck, "{} {}", on.stuck, off.stuck);
+        for (mix, min_gap) in [(Mx::PureRandom, 1.5), (Mx::VeryEasy, 0.8), (Mx::Easy, 1.0), (Mx::Hard, 1.5), (Mx::VeryHard, 1.5)] {
+            let (off, on): (Tails, Tails) = (tails(mix, &sm, false), tails(mix, &sm, true));
+            assert!(on.late - on.early >= min_gap, "{mix:?}: {} {}", on.early, on.late);
+            assert!(on.early < off.early && on.late > off.late, "{mix:?}");
+            assert!((on.overall - off.overall).abs() <= 0.20, "{mix:?}: overall drifted from {} to {}", off.overall, on.overall);
+            assert!(on.stuck <= off.stuck, "{mix:?}: {} {}", on.stuck, off.stuck);
+        }
     }
 
     #[test]
@@ -3580,6 +3585,55 @@ pub(crate) mod tests {
                 });
             }
         });
+    }
+
+    #[test]
+    fn feat_sphere_scaling_preserves_overall_mode_difficulty_across_spheres() {
+        use crate::enemy_rando::data as ed;
+        use crate::enemy_rando::plan::{locked, planned_two_pass, planned_with, present, Fits, Keep as Kp, Plan as Ep};
+        let raw: Data = Data::load().unwrap();
+        let d: &ed::Data = ed::data().unwrap();
+        let mut s: Settings = preset("full_shuffle");
+        s.set(crate::difficulty::RANDOMIZER, Value::s("random")).unwrap();
+        let mut by_sp: BM<u32, (u64, u64, u64)> = BM::new();
+        for i in 0..20 {
+            let seed: String = format!("table-seed-{i}");
+            let g: Generated = generate_data(&raw, &s, &seed, &GenOpts::default()).unwrap();
+            let done: Settings = g.seed_file.settings().unwrap().settings;
+            let (p, _): (Plan, Option<crate::spawn::Roll>) = crate::slice::edit::build_plan(&done, &g.seed_file).unwrap();
+            let pass1: SM = seed_spheres(&raw, &p, &g.seed_file).unwrap().unwrap();
+            let pass2: SM = playthrough_spheres(&raw, &g.seed_file).unwrap().unwrap();
+            let f: Fits = crate::difficulty::fits(d, &p.difficulty).unwrap();
+            let held: BS<&str> = locked(d, &f, p.enemy_souls_mode).unwrap();
+            let mix: crate::enemy_rando::swap_mix::Mix = p.difficulty.mix;
+            let with_feat: Ep = planned_two_pass(&seed, mix, d, &f, &[], Some(&pass1), Some(&pass2), &held).unwrap();
+            let without_feat: Ep = planned_with(&seed, mix, d, &f, &[], None).unwrap();
+            let map_with: BM<&str, &str> = with_feat.picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect();
+            let map_without: BM<&str, &str> = without_feat.picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect();
+            let shut: BS<&str> = with_feat.kept.iter().filter(|k| !matches!(k.1, Kp::DrewOwnKind | Kp::NoTrade)).map(|k| k.0.as_str()).collect();
+            for (_, q) in present(d).filter(|(_, q)| !shut.contains(q.id.as_str())) {
+                let Some(sp_num) = pass2.sphere(q) else {
+                    continue;
+                };
+                let rw: u64 = u64::from(d.rank(map_with.get(q.id.as_str()).copied().unwrap_or(&q.kind)).unwrap_or(5));
+                let rwo: u64 = u64::from(d.rank(map_without.get(q.id.as_str()).copied().unwrap_or(&q.kind)).unwrap_or(5));
+                let e: &mut (u64, u64, u64) = by_sp.entry(sp_num).or_insert((0, 0, 0));
+                e.0 += rw;
+                e.1 += rwo;
+                e.2 += 1;
+            }
+        }
+        let (mut tot_w, mut tot_wo, mut tot_n): (u64, u64, u64) = (0, 0, 0);
+        for (sp_num, (sum_w, sum_wo, cnt)) in &by_sp {
+            tot_w += *sum_w;
+            tot_wo += *sum_wo;
+            tot_n += *cnt;
+            println!("SPHERE_ROW {:2} | with {:.2} | without {:.2} | n={}", sp_num, *sum_w as f64 / *cnt as f64, *sum_wo as f64 / *cnt as f64, cnt);
+        }
+        let overall_w: f64 = tot_w as f64 / tot_n as f64;
+        let overall_wo: f64 = tot_wo as f64 / tot_n as f64;
+        println!("SPHERE_OVERALL with {:.3} vs without {:.3} over {}", overall_w, overall_wo, tot_n);
+        assert!((overall_w - overall_wo).abs() <= 0.15, "overall difficulty shifted: {overall_w} vs {overall_wo}");
     }
 
     #[test]
