@@ -792,7 +792,7 @@ mod tests {
         assert_eq!(checks.len(), 1, "the angle check is gone");
         assert_eq!(checks[0].get("CheckType"), Some(&Nd::U32(2867159376)));
         let fan: &Nd = checks[0].get("CheckTypeAreaFan").unwrap();
-        for (k, v) in [("AttentionFanAngle", 360.0), ("AttentionFanRadius", 0.55),("AttentionFanBottom", 0.5), ("AttentionFanTop", 2.0)] {
+        for (k, v) in [("AttentionFanAngle", 360.0), ("AttentionFanRadius", 0.55), ("AttentionFanBottom", 0.5), ("AttentionFanTop", 2.0)] {
             assert_eq!(fan.get(k), Some(&Nd::F32(v)), "{k}");
         }
         assert_eq!(fan.get("IsAreaExpandFromPlayer"), Some(&Nd::Bool(false)));
@@ -989,7 +989,7 @@ mod tests {
         };
         let outs: Vec<Out> = stage_look(&mut rf, &none).unwrap();
         let mut bytes = |p: &str| -> Vec<u8> { rf.zs.decompress(&outs.iter().find(|o| o.path == p).unwrap().z).unwrap() };
-        let (model, anim, flame, link, effects):(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) = (bytes(MODEL), bytes(ANIM), bytes(BUNDLE), bytes(elink::FILE), bytes(EFFECTS));
+        let (model, anim, flame, link, effects): (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) = (bytes(MODEL), bytes(ANIM), bytes(BUNDLE), bytes(elink::FILE), bytes(EFFECTS));
 
         assert_eq!(anim, rf.read_zs(BASE_ANIM).unwrap());
         let was: Vec<u8> = rf.read_zs(BASE_MODEL).unwrap();
@@ -1102,7 +1102,7 @@ mod tests {
                 for (a, b, want) in [("DisplayRadius", "CreateRadiusOffset", 6.0), ("CalcRadius", "CreateRadiusOffset", 6.0), ("DisplayRadius", "DeleteRadiusOffset", 7.0)] {
                     assert!((far(a) + far(b) - want).abs() < 1e-4, "{a} and {b}: {}", far(a) + far(b));
                 }
-                assert!(far("LoadRadius") > 7.0,"the files are loaded before the ghost shows");
+                assert!(far("LoadRadius") > 7.0, "the files are loaded before the ghost shows");
             }
         }
         let mut sizes: Rst = rst::load(&mut rf).unwrap();
