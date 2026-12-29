@@ -267,7 +267,6 @@ fn upright(s: Span) -> Stand {
     Stand { below: -s.0[1], above: s.1[1] }
 }
 
-/// Measures a model file in the pose a shelf shows it in, from its animation files.
 pub fn measure(model: &[u8], anims: &[Vec<u8>]) -> Res<Option<Stand>> {
     Ok(bounds(model, anims, None, &POSES, None)?.map(upright))
 }
@@ -364,8 +363,8 @@ mod tests {
     fn no_kokiri_shop_price_sign_reaches_above_the_sign_top() {
         let Some(mut rf) = real() else { return };
         let t: Byml = rf.read_byml(rows::ACTOR_INFO).unwrap();
-        let shops = table().unwrap();
-        let sh = shops.shop("KF Shop").unwrap();
+        let shops: crate::shops::data::Table = table().unwrap();
+        let sh: &crate::shops::data::Shop = shops.shop("KF Shop").unwrap();
         let mut tops: Vec<f32> = Vec::new();
         for f in crate::placement::banc_files(&rf).unwrap().iter().filter(|f| f.contains("/KokiriForest_")) {
             let y: Byml = Byml::parse(&rf.read_zs(f).unwrap()).unwrap();
