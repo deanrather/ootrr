@@ -3,14 +3,14 @@ use std::path::{Path as P, PathBuf as PB};
 use crate::bombchu_bag::actor::{int, put3, same_int, RENDER_HEAP};
 use crate::byml::{Byml, Node};
 use crate::enemy_health_bars::item::{HEART_MODEL, ITEM, PICKUP};
-use crate::enemy_health_bars::{BONE, HEART_BASE};
+use crate::enemy_health_bars::{dark, BONE, HEART_BASE};
 use crate::error::{Error as E, Res};
 use crate::fres::bin::{align, ptr_at, put, put16, put32, put64, u32_at};
 use crate::fres::dict::{self, Node as Leaf};
-use crate::fres::merge::{again, check, shift, Merged};
+use crate::fres::merge::{again, check, merge, shift, Merged, Place};
 use crate::fres::model::{self, Model};
 use crate::fres::rlt::{self, Section};
-use crate::fres::space::{euler, srt, Mat, ID};
+use crate::fres::space::ID;
 use crate::key_colors::look::model_file;
 use crate::pickup_pack::actor::MODEL_REF;
 use crate::pickup_pack::closure::{actor_file, local, COMPONENTS};
@@ -27,8 +27,9 @@ pub const PROJECT: &str = "Obj_Heart";
 pub const FMDB: &str = "Obj_Ootrr_HpBar";
 pub const MODEL: &str = "Component/ModelInfo/Obj_Ootrr_HpBar.engine__component__ModelInfo.bgyml";
 pub const HEARTS: usize = 5;
-pub const SCALE: f64 = 0.4;
-pub const STEP: f64 = 0.145;
+pub const FULL: usize = 4;
+pub const SCALE: f64 = 0.2;
+pub const STEP: f64 = 0.0725;
 const ROOM: u64 = 0x10000;
 const FILE_CHARS: usize = 0x10;
 const FILE_NAME: usize = 0x20;
@@ -44,7 +45,7 @@ pub struct Line {
     pub max: [f64; 3],
 }
 
-fn bad(what: &str) -> E {
+pub fn bad(what: &str) -> E {
     E::Msg(format!("{ITEM}: {what}"))
 }
 
@@ -56,9 +57,9 @@ pub fn file() -> String {
     model_file(PROJECT, FMDB)
 }
 
-pub fn spot(i: usize, middle: [f64; 3]) -> Mat {
+pub fn spot(i: usize, middle: [f64; 3]) -> Place {
     let x: f64 = (i as f64 - (HEARTS - 1) as f64 / 2.0) * STEP;
-    srt([SCALE; 3], euler([0.0; 3]), [x - middle[0] * SCALE, middle[1] * (1.0 - SCALE), middle[2] * (1.0 - SCALE)])
+    Place { scale: [SCALE; 3], at: [x - middle[0] * SCALE, middle[1] * (1.0 - SCALE), middle[2] * (1.0 - SCALE)] }
 }
 
 fn text(b: &mut [u8], at: usize, s: &str) -> Res<usize> {
@@ -67,7 +68,7 @@ fn text(b: &mut [u8], at: usize, s: &str) -> Res<usize> {
     Ok(at + 2 + s.len() + 1)
 }
 
-fn rename(b: &mut [u8]) -> Res<()> {
+pub fn rename(b: &mut [u8], fmdb: &str) -> Res<()> {
     let m: Model = model::read(b)?;
     let secs: Vec<Section> = rlt::read(b)?;
     let [cpu, gpu, ..] = secs.as_slice() else { return Err(bad("the heart model has no buffer section")) };
@@ -75,16 +76,16 @@ fn rename(b: &mut [u8]) -> Res<()> {
     if u32_at(b, tree + 4)? != 1 {
         return Err(bad("the heart file does not hold one model, the game files differ"));
     }
-    let full: String = format!("{PROJECT}.{FMDB}");
+    let full: String = format!("{PROJECT}.{fmdb}");
     let own: usize = align(cpu.pos + cpu.size, 8);
-    let whole: usize = align(own + 2 + FMDB.len() + 1, 8);
+    let whole: usize = align(own + 2 + fmdb.len() + 1, 8);
     let end: usize = whole + 2 + full.len() + 1;
     if end > gpu.pos || b.get(own..end).is_none_or(|s| s.iter().any(|x| *x != 0)) {
         return Err(bad("the model has no room for its own name"));
     }
-    text(b, own, FMDB)?;
+    text(b, own, fmdb)?;
     text(b, whole, &full)?;
-    let leaves: Vec<Leaf> = dict::build(&[FMDB]);
+    let leaves: Vec<Leaf> = dict::build(&[fmdb]);
     let leaf: &Leaf = leaves.get(1).ok_or_else(|| bad("the model name tree is empty"))?;
     put32(b, tree + FIRST_LEAF, leaf.bit)?;
     put16(b, tree + FIRST_LEAF + 4, leaf.left)?;
@@ -101,28 +102,30 @@ pub fn build(heart: &[u8]) -> Res<Line> {
     let (lo, hi): ([f64; 3], [f64; 3]) = shift(&mut heart.to_vec(), &ID, BONE)?;
     let middle: [f64; 3] = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
     let mut b: Vec<u8> = heart.to_vec();
-    let (mut min, mut max): ([f64; 3], [f64; 3]) = shift(&mut b, &spot(0, middle), BONE)?;
+    let (mut min, mut max): ([f64; 3], [f64; 3]) = shift(&mut b, &spot(0, middle).mat(), BONE)?;
+    let dim: Vec<u8> = dark::part(heart)?;
     for i in 1..HEARTS {
-        let m: Merged = again(&b, heart, &spot(i, middle), BONE, &format!("_{i}"))?;
+        let p: Place = spot(i, middle);
+        let m: Merged = if i < FULL { again(&b, heart, &p.mat(), BONE, &format!("_{i}"))? } else { merge(&b, &dim, p, BONE)? };
         for k in 0..3 {
             min[k] = min[k].min(m.min[k]);
             max[k] = max[k].max(m.max[k]);
         }
         b = m.bytes;
     }
-    rename(&mut b)?;
+    rename(&mut b, FMDB)?;
     check(&b)?;
     Ok(Line { bytes: b, min, max })
 }
 
-pub fn info(heart: &[u8]) -> Res<Vec<u8>> {
+pub fn info(heart: &[u8], fmdb: &str) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(heart)?;
     for (k, want) in [("FmdbName", PROJECT), ("ModelProjectName", PROJECT)] {
         if y.root.get(k).and_then(Node::as_str) != Some(want) {
             return Err(bad(&format!("the {k} of the heart is not {want}, the game files differ")));
         }
     }
-    y.root.set("FmdbName", Node::Str(FMDB.to_string()));
+    y.root.set("FmdbName", Node::Str(fmdb.to_string()));
     y.write()
 }
 
@@ -166,18 +169,17 @@ pub fn stage_model(rf: &mut Romfs, base: &P, rst: &mut Rst) -> Res<Line> {
     Ok(l)
 }
 
-fn dress_pack(raw: &[u8], name: &str) -> Res<Vec<Entry>> {
-    let mut es: Vec<Entry> = sarc::parse(raw)?;
+pub fn wear(mut es: Vec<Entry>, name: &str, model: &str, fmdb: &str) -> Res<Vec<Entry>> {
     let path: String = actor_file(name);
     let mut y: Byml = Byml::parse(&sarc::get(&es, &path).ok_or_else(|| bad(&format!("{name} has no actor parameter file")))?.data)?;
     let c: &mut Node = y.root.get_mut(COMPONENTS).ok_or_else(|| bad(&format!("{name} has no components")))?;
     if c.get(MODEL_REF).and_then(Node::as_str) != Some(local(HEART_MODEL).as_str()) {
         return Err(bad(&format!("{name} does not wear the {HEART_BASE} model")));
     }
-    c.set(MODEL_REF, Node::Str(local(MODEL)));
-    let own: Vec<u8> = info(&sarc::get(&es, HEART_MODEL).ok_or_else(|| bad(&format!("{name} lacks the heart's model info")))?.data)?;
+    c.set(MODEL_REF, Node::Str(local(model)));
+    let own: Vec<u8> = info(&sarc::get(&es, HEART_MODEL).ok_or_else(|| bad(&format!("{name} lacks the heart's model info")))?.data, fmdb)?;
     es.retain(|e| e.name != HEART_MODEL);
-    sarc::set(&mut es, MODEL, own);
+    sarc::set(&mut es, model, own);
     sarc::set(&mut es, &path, y.write()?);
     Ok(es)
 }
@@ -197,7 +199,7 @@ pub fn dress(rf: &mut Romfs, base: &P, names: &[String]) -> Res<Vec<String>> {
     for n in &todo {
         let at: PB = base.join(pack_of(n));
         let z: Vec<u8> = std::fs::read(&at)?;
-        let es: Vec<Entry> = dress_pack(&rf.zs.decompress(&z)?, n)?;
+        let es: Vec<Entry> = wear(sarc::parse(&rf.zs.decompress(&z)?)?, n, MODEL, FMDB)?;
         let raw: Vec<u8> = sarc::write(&es)?;
         let len: usize = sarc::get(&es, MODEL).map(|e| e.data.len()).ok_or_else(|| bad(&format!("{n} lost its model info")))?;
         rst.set_size(MODEL, file_size(&rst, &peers, MODEL, len)?)?;
@@ -261,18 +263,25 @@ mod tests {
         check(&l.bytes).unwrap();
         let (old, new): (Model, Model) = (model::read(&heart).unwrap(), model::read(&l.bytes).unwrap());
         assert_eq!((old.ns, old.nm, old.na), (1, 1, 1));
-        assert_eq!((new.ns, new.nv, new.nm, new.na), (HEARTS, HEARTS, 1, 1));
+        assert_eq!((new.ns, new.nv, new.nm, new.na), (HEARTS, HEARTS, 2, 2));
         let base: &str = &old.shapes[0].name;
         let names: Vec<String> = new.shapes.iter().map(|s| s.name.clone()).collect();
-        assert_eq!(names, [base.to_string(), format!("{base}_1"), format!("{base}_2"), format!("{base}_3"), format!("{base}_4")]);
+        assert_eq!(names, [base.to_string(), format!("{base}_1"), format!("{base}_2"), format!("{base}_3"), dark::SHAPE.1.to_string()]);
+        assert_eq!(new.shapes.iter().map(|s| s.mat).collect::<Vec<u16>>(), [0, 0, 0, 0, 1]);
+        assert_eq!([0, 1].map(|i| model::mat_name(&l.bytes, &new, i).unwrap()), [dark::MATERIAL.0, dark::MATERIAL.1]);
+        for (bright, dim) in dark::TEXTURES {
+            for t in [bright, dim] {
+                assert!(l.bytes.windows(t.len()).any(|w| w == t.as_bytes()), "{t}");
+            }
+        }
         let spans: Vec<(f64, f64)> = new.shapes.iter().map(|s| box_x(&l.bytes, s)).collect();
         for (i, (mid, half)) in spans.iter().enumerate() {
             assert!((mid - (i as f64 - 2.0) * STEP).abs() < 0.002, "{spans:?}");
-            assert!(*half > 0.05 && 2.0 * half < STEP, "the hearts do not touch: {spans:?}");
+            assert!(*half > 0.025 && 2.0 * half < STEP, "the hearts do not touch: {spans:?}");
         }
         assert!(l.min[0] < 0.0 && l.max[0] > 0.0 && (l.min[0] + l.max[0]).abs() < 0.002, "{l:?}", l = (l.min, l.max));
         let wide: f64 = l.max[0] - l.min[0];
-        assert!((0.65..=0.85).contains(&wide), "{wide}");
+        assert!((0.34..=0.37).contains(&wide), "{wide}");
         assert!(l.min[1] > 0.0 && l.max[1] < 0.3, "{:?} {:?}", l.min, l.max);
         eprintln!("model box {:?} {:?}, {} bytes", l.min, l.max, l.bytes.len());
     }

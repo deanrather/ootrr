@@ -23,8 +23,8 @@ pub const FLAG: &str = "Ootrr_EnemyHealthBar";
 pub const LOGIC: &str = "ootrr_enemy_health_bar";
 pub const CONTENT: &str = "TBox_Ootrr_HpBar";
 pub const PICKUP: &str = "Obj_OOTRR_HpBar";
-pub const TEXT: &str = "You found Health Sight! Navi will now show the hearts of any foe you target.";
-pub const SHELF_TEXT: &str = "With Health Sight, Navi shows the hearts of any foe you target.";
+pub const TEXT: &str = "You found Health Sight! Navi will now show the health of any foe you target.";
+pub const SHELF_TEXT: &str = "With Health Sight, Navi shows the health of any foe you target.";
 pub const NOTE: &str = "Health Sight: shuffled into the pool. Z-targeting shows no hearts until it is found.";
 pub const POOL_NOTE: &str = "Health Sight: 1 junk item of the pool became Health Sight.";
 pub const HEART_MODEL: &str = "Component/ModelInfo/Obj_Heart.engine__component__ModelInfo.bgyml";
@@ -65,7 +65,7 @@ pub fn stage_flag(rf: &mut Romfs, more: &mut Vec<Out>, m: Mode) -> Res<()> {
 pub fn content_pack(rf: &mut Romfs, rupee: &[u8], quiet: &[u8]) -> Res<Vec<u8>> {
     let heart: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(HEART_BASE))?)?;
     let need = |f: &str| -> Res<&Entry> { sarc::get(&heart, f).ok_or_else(|| E::Msg(format!("{ITEM}: {HEART_BASE} lacks {f}"))) };
-    let model: Vec<u8> = look::info(&need(HEART_MODEL)?.data)?;
+    let model: Vec<u8> = look::info(&need(HEART_MODEL)?.data, look::FMDB)?;
     silver_box::wear_pack(rupee, quiet, CONTENT, &[(MODEL_REF, look::MODEL, &model), (ANIM_REF, HEART_ANIMS, &need(HEART_ANIMS)?.data)])
 }
 
@@ -93,7 +93,7 @@ mod tests {
     use crate::boss_souls::carrier::{of as carrier_of, Carrier};
     use crate::boss_souls::pool::fits;
     use crate::boss_souls::seeds::tests::{credits_at, souls_in, talks, writes};
-    use crate::enemy_health_bars::{NAVI_PACK, NAVI_UTILITY, SETTING};
+    use crate::enemy_health_bars::{dark, NAVI_PACK, NAVI_UTILITY, SETTING};
     use crate::enemy_souls::carriers::tests::simulated;
     use crate::flow_sim::run::Sim;
     use crate::settings::{Settings, Value};
@@ -179,6 +179,11 @@ mod tests {
         let game: Rst = crate::rsizetable::load(rf).unwrap();
         assert_eq!(rst.get(&look::source()), game.get(&look::source()));
         assert_eq!(rst.get(HEART_MODEL), game.get(HEART_MODEL));
+        for (old, new) in dark::TEXTURES {
+            let (from, to): (String, String) = (crate::song_models::tex_file(old), crate::song_models::tex_file(new));
+            assert_eq!(rst.get(&to), game.get(&from), "{to}");
+            assert!(romfs.join(&to).is_file() && !romfs.join(&from).exists(), "{to}");
+        }
     }
 
     fn clean(rf: &mut Romfs, g: &Generated, r: &Path, b: &Built) {
