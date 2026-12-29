@@ -74,7 +74,8 @@ pub fn of_family(family: &str) -> Option<&'static Tier> {
 }
 
 pub fn sale_flag(family: &str) -> Option<&'static str> {
-    of_family(family).filter(|_| ON.with(|s| s.get())).map(|t| t.flag)
+    let t: Option<&'static Tier> = of_family(family).or_else(|| TIERS.iter().find(|t| t.family.is_none() && t.item == family));
+    t.filter(|_| ON.with(|s| s.get())).map(|t| t.flag)
 }
 
 pub fn wanted(p: &Plan) -> Vec<&'static Tier> {

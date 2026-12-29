@@ -15,11 +15,13 @@ use crate::logic_items::ItemId;
 use crate::modpack::Host;
 use crate::msbt::{self, Msbt};
 use crate::now_playing::{PACKS, SCHEDULER};
+use crate::pickup_tiers::next_of;
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
 use crate::sarc;
 use crate::search::{explore, Search};
 use crate::settings::{Settings, Value};
+use crate::shelf::hook::{edit, Sold, DEEP, FLOW, GRANTS, NAME as SELECTED};
 use crate::slice::data::Data;
 use crate::slice::edit::{build_for, Built};
 use crate::slice::generate::{generate_data, GenOpts, Generated};
@@ -230,6 +232,84 @@ fn the_second_largest_bag_shows_the_bottomless_text_and_sets_its_flag() {
     }
 }
 
+fn after_grant(shop: &Flow, get: &Flow, grant: usize, name: &str, lit: &mut BS<String>) -> Vec<String> {
+    let end: u16 = GRANTS[grant].2;
+    let mut at: u16 = next_of(&shop.events[GRANTS[grant].0].kind).unwrap();
+    let mut back: Vec<u16> = Vec::new();
+    let mut target: String = String::new();
+    let mut out: Vec<String> = Vec::new();
+    for _ in 0..500 {
+        if at == end {
+            return out;
+        }
+        if at == NONE {
+            at = back.pop().unwrap();
+            continue;
+        }
+        let k: &Kind = &shop.events[usize::from(at)].kind;
+        at = match k {
+            Kind::Switch { cases, .. } => {
+                let yes: bool = text(k, "GameDataName") == SELECTED && text(k, "Value") == name;
+                cases.iter().find(|c| c.val == u32::from(!yes)).unwrap().ev
+            }
+            Kind::Action { next, .. } => {
+                if text(k, "SrcGameDataName") == SELECTED {
+                    assert_eq!(text(k, "DstGameDataName"), crate::pickup_tiers::NAME);
+                    target = name.to_string();
+                }
+                *next
+            }
+            Kind::Sub { next, flow, entry, .. } if flow.is_empty() => {
+                back.push(*next);
+                shop.entries.iter().find(|e| e.name == *entry).unwrap().main
+            }
+            Kind::Sub { next, flow, entry, .. } => {
+                assert_eq!((flow.as_str(), entry.as_str()), (crate::bottomless_bags::window::FLOW, ENTRY));
+                out.extend(window(get, &target, lit));
+                *next
+            }
+            _ => panic!("unexpected event"),
+        };
+    }
+    panic!("the grant does not end")
+}
+
+#[test]
+fn each_shop_purchase_of_a_largest_bag_counts_once() {
+    let Some(r) = root() else { return };
+    let mut rf: Romfs = Romfs::open(&r).unwrap();
+    let mut b: Bf = Bf::parse(&rf.read_zs(WINDOW_FILE).unwrap()).unwrap();
+    patch_file(&mut b, &all()).unwrap();
+    let get: &Flow = &b.flows[0];
+    let raw: Vec<u8> = rf.read_zs(FLOW).unwrap();
+    let _on: crate::bottomless_bags::pool::Scope = enter(true);
+    for separate in [false, true] {
+        let sold: Vec<Sold> = TIERS.iter().enumerate().map(|(i, t)| Sold { family: t.family(separate).unwrap_or(t.item), shelves: vec![vec![format!("S.{i}")]] }).collect();
+        let shop: Flow = Bf::parse(&edit(&raw, &sold, &[], false).unwrap()).unwrap().flows[0].clone();
+        for t in &TIERS {
+            let name: &str = match t.family(separate) {
+                Some(f) => crate::progressive::owners(f).unwrap().last().unwrap(),
+                None => crate::bombchu_bag::ACTOR,
+            };
+            let (seen, both): (BS<String>, BS<String>) = (BS::from([t.seen.to_string()]), BS::from([t.seen.to_string(), t.flag.to_string()]));
+            let deep: Vec<String> = PARTS.iter().map(|p| format!("{SAY}:{}", label(t, p))).collect();
+            for first in 1..GRANTS.len() {
+                let mut lit: BS<String> = BS::new();
+                assert_eq!(window(get, name, &mut lit), ["default"], "{name}: the first purchase scene opens the window");
+                assert!(after_grant(&shop, get, first, name, &mut lit).is_empty(), "{name}: its grant does not open it again");
+                assert_eq!(lit, seen, "{name}");
+                assert_eq!(after_grant(&shop, get, 0, name, &mut lit), deep, "{name}: the repeat purchase is bottomless");
+                assert_eq!(lit, both, "{name}");
+            }
+            let mut lit: BS<String> = BS::new();
+            assert_eq!(after_grant(&shop, get, 0, name, &mut lit), ["default"], "{name}");
+            assert_eq!(lit, seen, "{name}: a repeat purchase can be the first largest bag");
+        }
+        let mut lit: BS<String> = BS::new();
+        assert!(after_grant(&shop, get, 0, "Item_BombBag_Medium", &mut lit).is_empty() && lit.is_empty());
+    }
+}
+
 #[test]
 fn every_language_gets_both_lines_of_every_bag() {
     let Some(r) = root() else { return };
@@ -256,11 +336,15 @@ fn a_built_mod_carries_every_bottomless_bag() {
         ("shuffle_shops", Value::s("deals_4")),
     ];
     let mut g: Generated = roll(&of(true, true, &more), 0);
-    let shelf: String = g.seed_file.placements.iter().find(|(l, i)| crate::shops::is_loc(l) && !i.starts_with("Buy ") && TIERS.iter().all(|t| t.item(true) != i.as_str())).map(|x| x.0.clone()).unwrap();
-    let from: String = g.seed_file.placements.iter().find(|(l, i)| !crate::shops::is_loc(l) && i.as_str() == "Bomb Bag").map(|x| x.0.clone()).unwrap();
-    let was: String = g.seed_file.placements.insert(shelf.clone(), "Bomb Bag".to_string()).unwrap();
-    g.seed_file.placements.insert(from, was);
-    g.seed_file.shops.get_mut(&shelf).unwrap().item = "Bomb Bag".to_string();
+    let mut cost: i32 = 0;
+    for item in ["Bomb Bag", crate::bombchu_bag::ITEM] {
+        let shelf: String = g.seed_file.placements.iter().find(|(l, i)| crate::shops::is_loc(l) && !i.starts_with("Buy ") && TIERS.iter().all(|t| t.item(true) != i.as_str())).map(|x| x.0.clone()).unwrap();
+        let from: String = g.seed_file.placements.iter().find(|(l, i)| !crate::shops::is_loc(l) && i.as_str() == item).map(|x| x.0.clone()).unwrap();
+        let was: String = g.seed_file.placements.insert(shelf.clone(), item.to_string()).unwrap();
+        g.seed_file.placements.insert(from, was);
+        g.seed_file.shops.get_mut(&shelf).unwrap().item = item.to_string();
+        cost = i32::try_from(g.seed_file.shops[&shelf].price).unwrap();
+    }
     let load: PB = std::env::temp_dir().join("ootrr-bottomless-bags");
     let _ = std::fs::remove_dir_all(&load);
     std::fs::create_dir_all(&load).unwrap();
@@ -293,6 +377,13 @@ fn a_built_mod_carries_every_bottomless_bag() {
     assert!(shown >= TIERS.len(), "{shown} bottomless lines");
     let shop: Bf = Bf::parse(&file(&mut rf, crate::shelf::hook::FLOW)).unwrap();
     assert!(shop.flows[0].events.iter().any(|e| text(&e.kind, "GameDataName") == TIERS[2].flag), "the shelf stays open for the bottomless bag");
+    assert!(shop.flows[0].events.iter().any(|e| text(&e.kind, "GameDataName") == TIERS[5].flag), "so does the shelf of the Bombchu Bag");
+    assert!(shop.flows[0].entries.iter().any(|e| e.name == DEEP));
+    assert!(crate::flow_extra::analyzed::worked(&mut rf, &b.root.join("romfs")).unwrap().is_none(), "the shop loads the get window it calls");
+    let chus: String = crate::shelf::shelf_name(crate::bombchu_bag::ACTOR, cost);
+    let pack: Vec<u8> = file(&mut rf, &crate::pickup_pack::pack_of(&chus));
+    let pouch: Byml = Byml::parse(&sarc::get(&sarc::parse(&pack).unwrap(), &crate::pickup_pack::actor::pouch_file(&chus)).unwrap().data).unwrap();
+    assert!(format!("{:?}", pouch.root).contains(&format!("/{}.engine__actor__ActorParam", crate::bombchu_bag::ACTOR)), "the shop names the shelf by the bag: {:?}", pouch.root);
     for l in crate::hints::languages(&rf).unwrap() {
         let raw: Vec<u8> = file(&mut rf, &l);
         let m: Msbt = msbt::parse(&sarc::get(&sarc::parse(&raw).unwrap(), MESSAGES).unwrap().data).unwrap();

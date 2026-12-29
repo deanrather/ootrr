@@ -642,4 +642,21 @@ mod tests {
         assert_eq!(b.get(hook), w.item(JUNK));
         assert_eq!(b.get(long), w.item("Progressive Hookshot"));
     }
+
+    #[test]
+    fn a_starting_weapon_without_its_bag_empties_its_unshuffled_dungeon_chest() {
+        for (id, item, chest) in [("bow", "Bow", "Forest Temple Bow Chest"), ("slingshot", "Slingshot", "Deku Tree Slingshot Chest")] {
+            let s: Settings = with(&[("starting_items", Value::set(&[id])), ("shuffle_chests", Value::s("off")), (crate::separate_bags::SETTING, Value::Bool(true))]);
+            let d: Data = crate::separate_bags::load(&s).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            let w: World = world_with(&d, &p.logic()).unwrap();
+            let v: Placement = vanilla_place(&w, &d).unwrap();
+            let pk: Pick = pick(&d, &w, &p);
+            let l: LocId = w.loc(chest).unwrap();
+            assert!(!pk.free.contains(&l) && v.get(l) == w.item(item), "{chest}");
+            let (b, _): (Placement, Vec<String>) = base(&d, &w, &p, &v, &pk.free).unwrap();
+            assert_eq!(b.get(l), w.item(JUNK), "{chest}");
+            assert_eq!(count(&w, &b, &w.real, item), 0, "{item}");
+        }
+    }
 }

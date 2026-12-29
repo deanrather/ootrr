@@ -120,7 +120,7 @@ fn split(k: &mut Kit, g: &Group, tier: u32) {
         if !b.tool.is_empty() {
             grant(&mut k.sets, b.tool, 1);
         }
-        k.take.push(Take { logic: g.logic, count: 1, strip: g.strip });
+        k.take.push(Take { logic: g.logic, count: 1, strip: Strip::Unique });
     } else if let Some(logic) = crate::separate_bags::bag_of(g.logic) {
         for a in &b.tiers[..t] {
             grant(&mut k.sets, a, 1);

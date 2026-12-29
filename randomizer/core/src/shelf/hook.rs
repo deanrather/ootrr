@@ -40,6 +40,9 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
+use crate::bombchu_bag::ITEM as CHU_BAG;
+use crate::bottomless_bags::pool::sale_flag;
+use crate::bottomless_bags::window::{ENTRY as WINDOW, FLOW as WINDOWS};
 use crate::dungeon_credit::sound;
 use crate::error::{Error as E, Res};
 use crate::progressive::{owners, tiers};
@@ -50,6 +53,10 @@ pub const PICK: &str = "OOTRR_ShelfTier";
 pub const GIVE: &str = "OOTRR_ShelfGive";
 pub const SYNC: &str = "OOTRR_ShelfSync";
 pub const CREDIT: &str = "OOTRR_ShelfCredit";
+pub const DEEP: &str = "OOTRR_ShelfBottomless";
+const BAG_NAME: [&str; 1] = [crate::bombchu_bag::ACTOR];
+const COPY: &str = "EventTriggerCopyGameDataString64";
+const FULL: u32 = 2;
 
 /// A deal slot that sells a dungeon item: its sold counters and the dungeon its sale credits.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,7 +110,11 @@ pub struct Sold {
 pub fn plan(jobs: &[Job]) -> Vec<Sold> {
     let mut by: BM<&'static str, Sold> = BM::new();
     for j in jobs {
-        let (Some(f), What::Deal { .. }) = (j.tiered, &j.what) else {
+        let What::Deal { item, .. } = &j.what else {
+            continue;
+        };
+        let chus: Option<&'static str> = (item == BAG_NAME[0] && sale_flag(CHU_BAG).is_some()).then_some(CHU_BAG);
+        let Some(f) = j.tiered.or(chus) else {
             continue;
         };
         by.entry(f).or_insert_with(|| Sold { family: f, shelves: Vec::new() }).shelves.push(j.counters.clone());
@@ -279,11 +290,40 @@ fn pick_entry(f: &mut Flow, sold: &[Sold]) -> Res<u16> {
     Ok(miss)
 }
 
+fn named(family: &str) -> Res<&'static [&'static str]> {
+    if family == CHU_BAG { Ok(&BAG_NAME) } else { owners(family) }
+}
+
+fn deep_entry(f: &mut Flow, sold: &[Sold]) -> Res<Option<Entry>> {
+    let mut tops: Vec<&'static str> = Vec::new();
+    for s in sold.iter().filter(|s| sale_flag(s.family).is_some()) {
+        tops.extend(named(s.family)?.last());
+    }
+    if tops.is_empty() {
+        return Ok(None);
+    }
+    let pad: u16 = f.entries.first().map(|e| e.pad).ok_or(E::Format("shelf tiers: the shop flow has no entries"))?;
+    let show: u16 = push(f, Kind::Sub { next: NONE, params: None, flow: WINDOWS.to_string(), entry: WINDOW.to_string() })?;
+    let (a, x): (u16, u16) = crate::start_state::slot(f, DATA, COPY)?;
+    let c: Cont = cont(&[
+        ("SrcGameDataName", Val::Str(NAME.to_string())),
+        ("DstGameDataName", Val::Str(crate::pickup_tiers::NAME.to_string())),
+        ("Index", Val::Int(-1)),
+        ("SrcIndex", Val::Int(-1)),
+    ]);
+    let copy: u16 = push(f, Kind::Action { next: show, actor: a, act: x, params: Some(c) })?;
+    let mut main: u16 = NONE;
+    for t in tops.iter().rev() {
+        main = is_name(f, t, copy, main)?;
+    }
+    Ok(Some(Entry { name: DEEP.to_string(), subs: vec![show], vars: Vec::new(), main, pad }))
+}
+
 fn distinct(sold: &[Sold]) -> Res<()> {
     for (i, a) in sold.iter().enumerate() {
-        let oa: &[&str] = owners(a.family)?;
+        let oa: &[&str] = named(a.family)?;
         for b in &sold[i + 1..] {
-            if owners(b.family)?.iter().any(|x| oa.contains(x)) {
+            if named(b.family)?.iter().any(|x| oa.contains(x)) {
                 return Err(E::Msg(format!("shelf tiers: {} and {} share a tier name and cannot be sold in one shop flow", a.family, b.family)));
             }
         }
@@ -360,11 +400,12 @@ pub fn apply_with(f: &mut Flow, sold: &[Sold], shared: &[Vec<String>], credits: 
     let credited: Vec<&Vec<String>> = credits.iter().map(|c| &c.counters).collect();
     let shared: Vec<Vec<String>> = shared.iter().filter(|s| !credited.contains(s)).cloned().collect();
     let shared: &[Vec<String>] = &shared;
+    let tiered: Vec<Sold> = sold.iter().filter(|s| s.family != CHU_BAG).cloned().collect();
     if sold.is_empty() && shared.is_empty() && credits.is_empty() {
         return Err(E::Format("shelf tiers: no family is sold tier by tier and no slot is shared"));
     }
     distinct(sold)?;
-    if f.entries.iter().any(|e| e.name == PICK || e.name == GIVE || e.name == SYNC || e.name == CREDIT) {
+    if f.entries.iter().any(|e| e.name == PICK || e.name == GIVE || e.name == SYNC || e.name == CREDIT || e.name == DEEP) {
         return Err(E::Format("shelf tiers: the shop flow already holds the shelf entries"));
     }
     check_ok(f)?;
@@ -378,9 +419,9 @@ pub fn apply_with(f: &mut Flow, sold: &[Sold], shared: &[Vec<String>], credits: 
     let n: usize = f.events.len();
     let mut calls: Vec<u16> = Vec::new();
     let mut added: Vec<(&str, u16)> = Vec::new();
-    if !sold.is_empty() {
-        let pick: u16 = pick_entry(f, sold)?;
-        let give: u16 = give_entry(f, sold)?;
+    if !tiered.is_empty() {
+        let pick: u16 = pick_entry(f, &tiered)?;
+        let give: u16 = give_entry(f, &tiered)?;
         let at: u16 = idx16(CHECK.0)?;
         let before: u16 = call(f, PICK, at)?;
         let mut moved: usize = 0;
@@ -402,8 +443,13 @@ pub fn apply_with(f: &mut Flow, sold: &[Sold], shared: &[Vec<String>], credits: 
         let c: u16 = credit_entry(f, credits)?;
         added.push((CREDIT, c));
     }
+    let deep: Option<Entry> = deep_entry(f, sold)?;
     for (g, _, next) in GRANTS {
         let mut to: u16 = next;
+        if deep.is_some() && g == GRANTS[0].0 {
+            to = call(f, DEEP, to)?;
+            calls.push(to);
+        }
         if !credits.is_empty() {
             to = call(f, CREDIT, to)?;
             calls.push(to);
@@ -412,7 +458,7 @@ pub fn apply_with(f: &mut Flow, sold: &[Sold], shared: &[Vec<String>], credits: 
             to = call(f, SYNC, to)?;
             calls.push(to);
         }
-        if !sold.is_empty() {
+        if !tiered.is_empty() {
             to = call(f, GIVE, to)?;
             calls.push(to);
         }
@@ -441,6 +487,7 @@ pub fn apply_with(f: &mut Flow, sold: &[Sold], shared: &[Vec<String>], credits: 
     for (name, main) in added {
         f.entries.push(Entry { name: name.to_string(), subs: Vec::new(), vars: Vec::new(), main, pad });
     }
+    f.entries.extend(deep);
     Ok(())
 }
 
@@ -449,7 +496,7 @@ pub fn apply_with(f: &mut Flow, sold: &[Sold], shared: &[Vec<String>], credits: 
 /// actions and questions on the game's own actors, and the two entries.
 pub fn audit(a: &Flow, b: &Flow) -> Vec<String> {
     let mut bad: Vec<String> = sound(b);
-    if a.name != b.name || b.actors.len() != a.actors.len() || b.events.len() <= a.events.len() || b.entries.len() <= a.entries.len() || b.entries.len() > a.entries.len() + 4 {
+    if a.name != b.name || b.actors.len() != a.actors.len() || b.events.len() <= a.events.len() || b.entries.len() <= a.entries.len() || b.entries.len() > a.entries.len() + 5 {
         bad.push("the flow lost or gained actors, events or entries it should not".to_string());
         return bad;
     }
@@ -487,13 +534,13 @@ pub fn audit(a: &Flow, b: &Flow) -> Vec<String> {
     for (x, y) in a.entries.iter().zip(&b.entries) {
         let mut z: Entry = y.clone();
         z.subs.truncate(x.subs.len());
-        let added: bool = y.subs.len() >= x.subs.len() && y.subs[x.subs.len()..].iter().all(|s| matches!(b.events.get(*s as usize).map(|e| &e.kind), Some(Kind::Sub { entry, flow, .. }) if flow.is_empty() && (entry == PICK || entry == GIVE || entry == SYNC || entry == CREDIT)));
+        let added: bool = y.subs.len() >= x.subs.len() && y.subs[x.subs.len()..].iter().all(|s| matches!(b.events.get(*s as usize).map(|e| &e.kind), Some(Kind::Sub { entry, flow, .. }) if flow.is_empty() && (entry == PICK || entry == GIVE || entry == SYNC || entry == CREDIT || entry == DEEP)));
         if z != *x || !added {
             bad.push(format!("entry {} changed", x.name));
         }
     }
     let names: Vec<&str> = b.entries.iter().skip(a.entries.len()).map(|e| e.name.as_str()).collect();
-    let known: bool = !names.is_empty() && names.iter().all(|n| [PICK, GIVE, SYNC, CREDIT].contains(n)) && (names.contains(&PICK) == names.contains(&GIVE));
+    let known: bool = !names.is_empty() && names.iter().all(|n| [PICK, GIVE, SYNC, CREDIT, DEEP].contains(n)) && (names.contains(&PICK) == names.contains(&GIVE));
     if !known {
         bad.push(format!("the new entries are {names:?}"));
     }
@@ -796,10 +843,15 @@ fn asked(f: &Flow, i: u16, who: &str, what: &str) -> Res<(Kind, u16)> {
 /// Goes to `open` while a shelf of `s` is unsold and the player lacks one of its tiers, else to
 /// `closed`.
 fn on_sale(f: &mut Flow, s: &Sold, open: u16, closed: u16) -> Res<u16> {
+    if s.family == CHU_BAG {
+        let flag: &str = sale_flag(CHU_BAG).ok_or(E::Format("tier sales: the Bombchu Bag is sold once"))?;
+        let lacks: u16 = is_set(f, flag, closed, open)?;
+        return sold_gate(f, &s.shelves, closed, lacks);
+    }
     let o: &[&str] = owners(s.family)?;
     let top: &str = o.last().copied().ok_or(E::Format("tier sales: a family has no tier"))?;
     let mut gives: Vec<u16> = vec![open; o.len() - 1];
-    gives.push(match crate::bottomless_bags::pool::sale_flag(s.family) {
+    gives.push(match sale_flag(s.family) {
         Some(flag) => is_set(f, flag, closed, open)?,
         None => owned(f, top, closed, open)?,
     });
@@ -870,7 +922,9 @@ pub fn tier_sales(f: &mut Flow, sold: &[Sold]) -> Res<usize> {
     let (_, go): (Kind, u16) = asked(f, room, POUCH, FITS)?;
     let priced: u16 = sort_switch(f, AVAILABLE.0, AVAILABLE.1)?;
     let (mut price, fits): (Kind, u16) = asked(f, priced, STARTER, PRICE)?;
-    let (_, ok): (Kind, u16) = asked(f, fits, POUCH, FITS)?;
+    let (space, ok): (Kind, u16) = asked(f, fits, POUCH, FITS)?;
+    let full: u16 = case_of(&space, FULL).ok_or(E::Format("tier sales: the pouch room question has no full answer, the game files differ"))?;
+    let back: u16 = declined(f)?;
     no_dead_end(f)?;
     if let Kind::Switch { cases, .. } = &mut price {
         cases.iter_mut().filter(|c| c.val == YES).for_each(|c| c.ev = ok);
@@ -878,9 +932,10 @@ pub fn tier_sales(f: &mut Flow, sold: &[Sold]) -> Res<usize> {
     let pay: u16 = push(f, price)?;
     let (mut at_pick, mut at_room): (u16, u16) = (pick, room);
     for s in sold.iter().rev() {
-        let o: &[&str] = owners(s.family)?;
-        let picks: u16 = on_sale(f, s, pay, pick)?;
-        let buys: u16 = on_sale(f, s, go, room)?;
+        let o: &[&str] = named(s.family)?;
+        let (no_pick, no_buy): (u16, u16) = if s.family == CHU_BAG { (full, back) } else { (pick, room) };
+        let picks: u16 = on_sale(f, s, pay, no_pick)?;
+        let buys: u16 = on_sale(f, s, go, no_buy)?;
         for x in o.iter().rev() {
             at_pick = is_name(f, x, picks, at_pick)?;
             at_room = is_name(f, x, buys, at_room)?;
@@ -1062,6 +1117,7 @@ mod tests {
             PRICE => u32::from(b.poor),
             SORT => PLAIN,
             FITS => if b.has.contains(&b.name) { 2 } else { 0 },
+            BOOL => u32::from(!b.has.contains(&p("GameDataName").as_str())),
             q => panic!("{at} asks {q}"),
         };
         cases.iter().find(|c| c.val == ans).unwrap().ev
@@ -1267,6 +1323,42 @@ mod tests {
             assert_eq!(run_pick(&f, "Item_Boomerang", &|_: &str| true, &|_: &str| 0).unwrap(), "Item_Boomerang");
             assert_eq!(f.events.iter().filter(|e| matches!(&e.kind, Kind::Action { actor, act, .. } if action_name(&f, *actor, *act) == Some((STARTER, GRANT)))).count(), GRANTS.len(), "every grant of the shop is hooked");
         }
+    }
+
+    #[test]
+    fn a_bag_shelf_stays_open_at_a_full_pouch_until_that_bag_is_bottomless() {
+        let Some(mut rf) = real() else { return };
+        let raw: Vec<u8> = rf.read_zs(FLOW).unwrap();
+        let a: Flow = Bf::parse(&raw).unwrap().flows[0].clone();
+        let chus: Job = Job { tiered: None, ..job("BombBag", BAG_NAME[0], &["C.0"]) };
+        let jobs: Vec<Job> = vec![job("BombBag", "Item_BombBag_Small", &["B.0"]), chus];
+        assert_eq!(plan(&jobs).len(), 1, "with the setting off the Bombchu Bag sells as before");
+        let _on: crate::bottomless_bags::pool::Scope = crate::bottomless_bags::pool::enter(true);
+        let sold: Vec<Sold> = plan(&jobs);
+        assert_eq!(sold.iter().map(|s| s.family).collect::<Vec<&str>>(), ["BombBag", CHU_BAG]);
+        let f: Flow = Bf::parse(&edit(&raw, &sold, &[], false).unwrap()).unwrap().flows[0].clone();
+        let main = |f: &Flow| f.entries.iter().find(|e| e.name == AVAILABLE_ENTRY).unwrap().main;
+        let free: Buyer = Buyer { name: "Item_Boomerang", has: &[], sold: &[], poor: false };
+        let sells: u16 = walk_sale(&a, main(&a), &free, &[]);
+        let full: u16 = walk_sale(&a, main(&a), &Buyer { has: &["Item_Boomerang"], ..free }, &[]);
+        let dear: u16 = walk_sale(&a, main(&a), &Buyer { poor: true, ..free }, &[]);
+        let (yes, goes, back): (u16, u16, u16) = (target_of(&f, CHOICE.0, 0), target_of(&a, ROOM.0, 0), target_of(&a, CHOICE.0, 1));
+        let bombs: &[&str] = owners("BombBag").unwrap();
+        for (top, all, flag, shelf) in [(bombs[2], bombs, "OOTRR_Bottomless_BombBag", "B.0"), (BAG_NAME[0], &BAG_NAME[..], "OOTRR_Bottomless_BombchuBag", "C.0")] {
+            let open: Buyer = Buyer { name: top, has: all, sold: &[], poor: false };
+            assert_eq!(walk_sale(&f, main(&f), &open, &[]), sells, "{top}");
+            assert_eq!(walk_sale(&f, main(&f), &Buyer { poor: true, ..open }, &[]), dear, "{top}");
+            assert_eq!(walk_buy(&f, yes, &open, &[goes, back]), (goes, top.to_string()));
+            let deep: Vec<&str> = all.iter().copied().chain([flag]).collect();
+            for shut in [Buyer { has: &deep, ..open }, Buyer { sold: &[shelf], ..open }] {
+                assert_eq!(walk_sale(&f, main(&f), &shut, &[]), full, "{top}");
+                assert_eq!(walk_buy(&f, yes, &shut, &[goes, back]).0, back, "{top}");
+            }
+        }
+        let spent: Buyer = Buyer { name: BAG_NAME[0], has: &["OOTRR_Bottomless_BombchuBag"], sold: &[], poor: false };
+        assert_eq!(walk_sale(&f, main(&f), &spent, &[]), full, "a bottomless bag is shut while a Bombchu is missing too");
+        let only: Flow = Bf::parse(&edit(&raw, &sold[1..], &[], false).unwrap()).unwrap().flows[0].clone();
+        assert!(only.entries.iter().all(|e| e.name != PICK && e.name != GIVE) && only.entries.iter().any(|e| e.name == DEEP));
     }
 
     #[test]
