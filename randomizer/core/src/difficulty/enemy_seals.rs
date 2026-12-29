@@ -96,6 +96,9 @@ fn souls_phrase(souls: &[String]) -> Option<String> {
                 }
             }
             let n: String = shown_of(s);
+            if matches!(n.as_str(), "Dark Link" | "Gohma Larvae") {
+                return n;
+            }
             format!("{} {n}", article(&n))
         })
         .collect();
@@ -107,12 +110,29 @@ fn souls_phrase(souls: &[String]) -> Option<String> {
     }
 }
 
+fn wrap_line(prefix: &str, phrase: &str, cap: usize) -> String {
+    let full: String = format!("{prefix}{phrase}.");
+    if full.chars().count() <= cap {
+        return full;
+    }
+    let at: Option<usize> = full
+        .match_indices(' ')
+        .map(|(i, _)| i)
+        .filter(|&i| full[..i].ends_with(',') || full[i..].starts_with(" and "))
+        .filter(|&i| full[..i].chars().count() <= cap)
+        .last();
+    match at {
+        Some(i) => format!("{}\n{}", &full[..i], &full[i + 1..]),
+        None => full,
+    }
+}
+
 pub fn seal_text(souls: &[String]) -> String {
-    souls_phrase(souls).map(|s| format!("The path is sealed by {s}.")).unwrap_or_default()
+    souls_phrase(souls).map(|s| format!("The path is sealed by\n{}", wrap_line("", &s, 50))).unwrap_or_default()
 }
 
 pub(crate) fn ghost_text(souls: &[String]) -> String {
-    souls_phrase(souls).map(|s| format!("A faint shadow lingers here... It awaits {s}.")).unwrap_or_default()
+    souls_phrase(souls).map(|s| format!("A faint shadow lingers here...\n{}", wrap_line("It awaits ", &s, 48))).unwrap_or_default()
 }
 
 pub fn seal_key(souls: &[String]) -> String {
@@ -630,28 +650,58 @@ mod tests {
 
     #[test]
     fn seal_text_uses_correct_articles_and_grammar() {
-        assert_eq!(seal_text(&["Stalfos".to_string()]), "The path is sealed by the soul of a Stalfos.");
-        assert_eq!(seal_text(&["Iron_Knuckle".to_string()]), "The path is sealed by the soul of an Iron Knuckle.");
-        assert_eq!(seal_text(&["Anubis".to_string()]), "The path is sealed by the soul of an Anubis.");
+        assert_eq!(seal_text(&["Stalfos".to_string()]), "The path is sealed by\nthe soul of a Stalfos.");
+        assert_eq!(seal_text(&["Iron_Knuckle".to_string()]), "The path is sealed by\nthe soul of an Iron Knuckle.");
+        assert_eq!(seal_text(&["Anubis".to_string()]), "The path is sealed by\nthe soul of an Anubis.");
+        assert_eq!(seal_text(&["Dark_Link".to_string()]), "The path is sealed by\nthe soul of Dark Link.");
         assert_eq!(
             seal_text(&["Beamos".to_string(), "Dinolfos".to_string()]),
-            "The path is sealed by the souls of a Beamos and a Dinolfos."
+            "The path is sealed by\nthe souls of a Beamos and a Dinolfos."
         );
         assert_eq!(
             seal_text(&["Armos".to_string(), "Beamos".to_string(), "Stalfos".to_string()]),
-            "The path is sealed by the souls of an Armos, a Beamos, and a Stalfos."
+            "The path is sealed by\nthe souls of an Armos, a Beamos, and a Stalfos."
         );
-        assert_eq!(seal_text(&["Region_HField".to_string()]), "The path is sealed by the soul of Hyrule Field.");
+        assert_eq!(seal_text(&["Region_HField".to_string()]), "The path is sealed by\nthe soul of Hyrule Field.");
     }
 
     #[test]
     fn feat_ghost_text_uses_correct_articles_and_grammar() {
         let text = |names: &[&str]| -> String { ghost_text(&names.iter().map(|n| n.to_string()).collect::<Vec<String>>()) };
-        assert_eq!(text(&["Stalfos"]), "A faint shadow lingers here... It awaits the soul of a Stalfos.");
-        assert_eq!(text(&["Iron_Knuckle"]), "A faint shadow lingers here... It awaits the soul of an Iron Knuckle.");
-        assert_eq!(text(&["Region_HField"]), "A faint shadow lingers here... It awaits the soul of Hyrule Field.");
-        assert_eq!(text(&["Octorok", "Shabom"]), "A faint shadow lingers here... It awaits the souls of an Octorok and a Shabom.");
-        assert_eq!(text(&["Armos", "Beamos", "Stalfos"]), "A faint shadow lingers here... It awaits the souls of an Armos, a Beamos, and a Stalfos.");
+        assert_eq!(text(&["Stalfos"]), "A faint shadow lingers here...\nIt awaits the soul of a Stalfos.");
+        assert_eq!(text(&["Iron_Knuckle"]), "A faint shadow lingers here...\nIt awaits the soul of an Iron Knuckle.");
+        assert_eq!(text(&["Dark_Link"]), "A faint shadow lingers here...\nIt awaits the soul of Dark Link.");
+        assert_eq!(text(&["Gohma_Larvae"]), "A faint shadow lingers here...\nIt awaits the soul of Gohma Larvae.");
+        assert_eq!(text(&["Region_HField"]), "A faint shadow lingers here...\nIt awaits the soul of Hyrule Field.");
+        assert_eq!(text(&["Octorok", "Shabom"]), "A faint shadow lingers here...\nIt awaits the souls of an Octorok and a Shabom.");
+        assert_eq!(text(&["Armos", "Beamos", "Stalfos"]), "A faint shadow lingers here...\nIt awaits the souls of an Armos, a Beamos,\nand a Stalfos.");
+        assert_eq!(text(&["Iron_Knuckle", "Flare_Dancer", "Tailpasaran"]), "A faint shadow lingers here...\nIt awaits the souls of an Iron Knuckle,\na Flare Dancer, and a Tailpasaran.");
+    }
+
+    #[test]
+    fn feat_every_soul_and_multi_soul_prompt_fits_within_navi_line_limits() {
+        let size = |t: &str| -> (usize, usize) { (t.lines().count(), t.lines().map(|l| l.chars().count()).max().unwrap_or(0)) };
+        let d: &ed::Data = ed::data().unwrap();
+        let mut lists: Vec<Vec<String>> = crate::enemy_souls::souls::all().map(|b| vec![b.flag.strip_prefix(crate::enemy_souls::souls::FLAG_PREFIX).unwrap().to_string()]).collect();
+        assert_eq!(lists.len(), 76);
+        for (id, k) in &d.kinds {
+            if let Some(s) = &k.soul {
+                let r: Row = Row { id: "x".to_string(), kind: id.clone(), verdict: Verdict::Bound(s.clone()) };
+                lists.push(r.souls(d));
+            }
+        }
+        assert!(lists.contains(&vec!["Octorok".to_string(), "Shabom".to_string()]));
+        for souls in &lists {
+            for t in [ghost_text(souls), seal_text(souls)] {
+                let (lines, width): (usize, usize) = size(&t);
+                assert!(lines == 2 && width <= 47, "{lines} lines, {width} wide: {t}");
+            }
+        }
+        let long: Vec<String> = ["Iron_Knuckle", "Flare_Dancer", "Tailpasaran"].map(str::to_string).to_vec();
+        for t in [ghost_text(&long), seal_text(&long)] {
+            let (lines, width): (usize, usize) = size(&t);
+            assert!(lines <= 3 && width <= 50, "{lines} lines, {width} wide: {t}");
+        }
     }
 
     #[test]
