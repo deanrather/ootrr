@@ -288,7 +288,7 @@ mod tests {
         let mut late: Vec<crate::staging::Out> = Vec::new();
         stage_titles(&mut rf, &mut late, work, &[]).unwrap();
         assert!(late.is_empty());
-        let unseen: [&str; 2] = ["FireTemple", "GerudoTrainingGround"];
+        let unseen: [&str; 4] = ["InsideTheDekuTree", "DodongoCavern", "FireTemple", "GerudoTrainingGround"];
         stage_titles(&mut rf, &mut late, work, &unseen).unwrap();
         assert_eq!(late.len(), 1);
         let old: Byml = rf.read_byml(crate::now_playing::TABLE).unwrap();

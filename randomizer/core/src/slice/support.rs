@@ -388,10 +388,14 @@ impl Plan {
     }
 
     pub(crate) fn unseen_dungeons(&self) -> Vec<&'static str> {
-        if !self.area_intros || !self.dungeon_doors {
+        if !self.dungeon_doors {
             return Vec::new();
         }
-        let skipped = |m: &str| crate::area_intros::INTROS.iter().any(|(_, a)| *a == Some(m)) || (m == "InsideTheDekuTree" && self.gates.forest == Forest::Open);
+        let skipped = |m: &str| match m {
+            "InsideTheDekuTree" => self.gates.forest == Forest::Open,
+            "DodongoCavern" => self.intro || self.area_intros,
+            _ => self.area_intros && crate::area_intros::INTROS.iter().any(|(_, a)| *a == Some(m)),
+        };
         crate::entr::pools::DUNGEONS.iter().map(|c| c.map).filter(|m| skipped(m)).collect()
     }
 
@@ -844,9 +848,25 @@ mod tests {
         assert!(p.unseen_dungeons().contains(&"InsideTheDekuTree"));
         let (p, _): (Plan, Vec<String>) = flags("dungeons", "closed");
         assert_eq!(p.unseen_dungeons().len(), want.len());
-        let mut s: Settings = Settings::default();
-        s.set(crate::entr::mode::SETTING, Value::s("dungeons")).unwrap();
-        assert!(plan(&s).unwrap().unseen_dungeons().is_empty());
+    }
+
+    #[test]
+    fn feat_shuffled_dungeons_stay_unvisited_while_the_area_intros_play() {
+        let unseen = |doors: &str, forest: &str, intro: bool| -> Vec<&'static str> {
+            let mut s: Settings = Settings::default();
+            s.set(crate::entr::mode::SETTING, Value::s(doors)).unwrap();
+            s.set("open_forest", Value::s(forest)).unwrap();
+            s.set("skip_intro", Value::Bool(intro)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert!(!p.area_intros);
+            p.unseen_dungeons()
+        };
+        assert_eq!(unseen("dungeons", "open", true), ["InsideTheDekuTree", "DodongoCavern"]);
+        assert_eq!(unseen("dungeons", "closed", true), ["DodongoCavern"]);
+        assert_eq!(unseen("dungeons", "open", false), ["InsideTheDekuTree"]);
+        assert!(unseen("dungeons", "closed", false).is_empty());
+        assert!(unseen("off", "open", true).is_empty());
+        assert!(unseen("off", "closed", true).is_empty());
     }
 
     #[test]
