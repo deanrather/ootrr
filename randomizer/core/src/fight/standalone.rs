@@ -307,6 +307,7 @@ fn is_default_friendly_fire_target(k: &crate::enemy_rando::data::Kind) -> bool {
         return false;
     }
     if k.id.contains("_Dictionary")
+        || k.id.starts_with("Enemy_Shabom")
         || k.id.ends_with("_Haribote")
         || k.id.ends_with("_Dummy")
         || k.id.ends_with("_EffectLocater")
@@ -1072,5 +1073,14 @@ mod tests {
         let _ = fs::remove_dir_all(&extra);
         let _ = fs::remove_dir_all(&load_unpadded);
         let _ = fs::remove_dir_all(&load_padded);
+    }
+
+    #[test]
+    fn feat_shabom_is_exempt_from_default_friendly_fire() {
+        let kd: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        for id in ["Enemy_Shabom", "Enemy_Shabom_AlwaysRespawn", "Enemy_Shabom_BigOctoChild"] {
+            let kind: &crate::enemy_rando::data::Kind = kd.kinds.get(id).expect(id);
+            assert!(!is_default_friendly_fire_target(kind), "{id}");
+        }
     }
 }

@@ -36,7 +36,7 @@
         "charge_fx": "PreSign",
         "face_frames": 36,
         "speed": 14.0,
-        "damage": 4,
+        "damage": 2,
         "recovery": 75,
         "recover_as": "Wait"
       }
@@ -113,6 +113,13 @@
           "TurnAround:Juke|4.5|16|25"
         ]
       }
+    },
+    {
+      "op": "data",
+      "mode": "add",
+      "file": "BigOctoParam",
+      "path": "ShabomSummonArray/0/SummonTime",
+      "to": 240.0
     }
   ]
 }
