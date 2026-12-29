@@ -116,6 +116,16 @@
       "values": {
         "element": "fire"
       }
+    },
+    {
+      "op": "behavior",
+      "id": "arrow_dodge",
+      "card": "arrow_dodge",
+      "values": {
+        "command": "Jump",
+        "chance": 50,
+        "cooldown": 180
+      }
     }
   ]
 }
