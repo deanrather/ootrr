@@ -9,7 +9,7 @@
       "card": "perception_tuning",
       "values": {
         "ignore_forbid_area": true,
-        "intuition_range": 16.0,
+        "intuition_range": 12.0,
         "intuition_track_range": 24.0
       }
     },

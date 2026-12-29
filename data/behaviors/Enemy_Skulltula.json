@@ -2,7 +2,9 @@
   "format": 2,
   "enemy": "Enemy_Skulltula",
   "base": "Enemy_Skulltula",
-  "changes": [],
+  "changes": [
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "IsForceSystemRange", "to": false }
+  ],
   "enhanced": [
     {
       "op": "behavior",

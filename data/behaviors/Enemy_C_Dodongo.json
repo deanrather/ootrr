@@ -25,6 +25,7 @@
         "radius": 0.35
       }
     },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "CustomSightParam/Wait/DiscoverHorizontalRange", "to": 12.0 },
     { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalRangeMax", "to": 6.0 },
     { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalCloseRangeMax", "to": 6.0 },
     { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalRangeMin", "to": -6.0 },

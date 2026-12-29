@@ -25,7 +25,7 @@ pub const DROP_KEY: &str = "DropRef";
 pub const PERC_KEY: &str = "PerceptionReceiverRef";
 pub const PERC_BASE: &str = "Component/PerceptionReceiverParam/EnemyBaseOnlySystemOnlyPlayer.game__component__PerceptionReceiverParam.bgyml";
 pub const PERC_CLONE: &str = "Component/PerceptionReceiverParam/Enemy_C_Gerudo.game__component__PerceptionReceiverParam.bgyml";
-pub const PERC_RANGE: f32 = 30.0;
+pub const PERC_RANGE: f32 = 12.0;
 pub const PERC_ANGLE: f32 = 180.0;
 pub const COMMON_KEY: &str = "EnemyCommonParam";
 pub const COMMON_BASE: &str = "GameParameter/EnemyCommonParam/Enemy_MiddleBoss_GerudoThief.game__enemy__EnemyCommonParam.bgyml";
@@ -594,7 +594,7 @@ mod tests {
         assert_eq!(now.root.get("IsForceSystemRange"), Some(&Node::Bool(false)));
         assert_eq!(now.root.get("ForceSystemRange"), Some(&Node::F32(PERC_RANGE)));
         assert_eq!(now.root.get("UseSight"), Some(&Node::Bool(true)));
-        assert_eq!(now.root.get("UseIntuition"), Some(&Node::Bool(true)));
+        assert_eq!(now.root.get("UseIntuition"), Some(&Node::Bool(false)));
         let sight: &Node = now.root.get("SightParam").unwrap();
         assert_eq!(sight.get("DiscoverAngle"), Some(&Node::F32(PERC_ANGLE)));
         assert_eq!(sight.get("DiscoverHorizontalRange"), Some(&Node::F32(PERC_RANGE)));

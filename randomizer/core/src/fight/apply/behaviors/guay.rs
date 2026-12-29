@@ -82,16 +82,17 @@ fn feat_guay_recipes_are_registered_and_share_one_moveset() {
 }
 
 #[test]
-fn feat_guay_movesets_change_no_file_when_enhanced_is_off() {
+fn feat_guay_movesets_change_only_perception_when_enhanced_is_off() {
     for enemy in KINDS {
-        assert!(Layers::enhanced(false).resolve(&shipped(enemy)).unwrap().changes.is_empty(), "{enemy}");
+        assert_eq!(Layers::enhanced(false).resolve(&shipped(enemy)).unwrap().changes.len(), 1, "{enemy}");
     }
     let Some(mut rf) = romfs() else { return };
     for enemy in KINDS {
         let (es, ap): (Vec<Entry>, Applied) = built(&mut rf, enemy, false);
-        assert!(ap.own.is_empty() && ap.extra_packs.is_empty(), "{enemy} {:?}", ap.own);
-        assert_eq!(ap.entries.len(), es.len(), "{enemy}");
-        for e in &es {
+        let actor: String = pk::actor_file(enemy);
+        assert!(ap.own.iter().all(|p| p.contains(SIGHT) || *p == actor) && ap.extra_packs.is_empty(), "{enemy} {:?}", ap.own);
+        assert_eq!(ap.entries.len(), es.len() + 1, "{enemy}");
+        for e in es.iter().filter(|e| e.name != actor) {
             assert!(find_entry(&ap.entries, &e.name).unwrap().data == e.data, "{enemy} {}", e.name);
         }
     }

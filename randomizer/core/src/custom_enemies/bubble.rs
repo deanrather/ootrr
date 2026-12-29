@@ -80,7 +80,7 @@ mod tests {
     const AS_QUERY: &str = "QueryASIsPlayingSame";
     const STR_KIND: usize = 3;
     const DISCOVER_RANGE: f32 = 12.0;
-    const SUB_DISCOVER_RANGE: f32 = 18.0;
+    const SUB_DISCOVER_RANGE: f32 = 12.0;
     const INTUITION_RANGE: f32 = 4.0;
     const FULL_ANGLE: f32 = 180.0;
     const VERT_CLOSE_MIN: f32 = -15.0;
@@ -448,7 +448,7 @@ mod tests {
         for (enemy, _, _, _) in FAMILY {
             let r: Recipe = shipped(enemy);
             assert_eq!(off.resolve(&r).unwrap().changes, r.changes, "{enemy}");
-            assert_eq!(r.changes.is_empty(), r.enemy == r.base, "{enemy}");
+            assert_eq!(r.changes.is_empty(), [BLUE_BASE, WHITE_BASE].contains(&enemy), "{enemy}");
         }
         let Some(mut rf) = game() else { return };
         let rst: Rst = rsizetable::load(&mut rf).unwrap();

@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Node::Bool(false)));
         assert_eq!(perc.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Node::Bool(false)));
         let int: &Node = perc.root.get("IntuitionParam").unwrap();
-        assert_eq!(int.get("Range"), Some(&Node::F32(16.0)));
+        assert_eq!(int.get("Range"), Some(&Node::F32(12.0)));
         assert_eq!(int.get("TrackRange"), Some(&Node::F32(24.0)));
 
         assert!(pk::sized(&mut rf, &mut rst, &m1).unwrap() >= m1.sizes.len());

@@ -6007,6 +6007,101 @@ mod tests {
     }
 
     #[test]
+    fn bug_all_randomly_placed_enemies_use_bounded_occluded_perception() {
+        const MAX_NOTICE: f32 = 12.0;
+        const MAX_TOUCH: f32 = 4.0;
+        const INTUITION_ONLY: [&str; 4] = ["Enemy_C_DeadHandHand", "Enemy_C_Tailpasaran", "Enemy_C_Wallmaster", "Enemy_Spike"];
+        const BOSS_ROOM_GROUP: (&str, &str) = ("Enemy_Gohma_Larva", "BossGohmaLarva");
+        let Some(mut rf) = game() else { return };
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let dir: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
+        let mut checked: usize = 0;
+        let mut faults: Vec<String> = Vec::new();
+        let mut intuition_only: BS<(&str, bool)> = BS::new();
+        let mut system_only: BS<(&str, bool)> = BS::new();
+        let mut senseless: BS<(&str, bool)> = BS::new();
+        for k in d.kinds.values().filter(|k| k.can_be_randomly_placed) {
+            let name: &str = &k.id;
+            let in_place: Option<&str> = crate::custom_enemies::IN_PLACE_RECIPES.iter().find(|(e, _)| *e == name).map(|(_, raw)| *raw);
+            let raw: Option<String> = in_place.map(str::to_string).or_else(|| std::fs::read_to_string(dir.join(format!("{name}.json"))).ok());
+            for enhanced in [false, true] {
+                let entries: Vec<Entry> = match &raw {
+                    Some(raw) => {
+                        let r: Recipe = crate::fight::recipe::parse(raw).unwrap();
+                        let resolved: Recipe = crate::fight::recipe::Layers::enhanced(enhanced).resolve(&r).unwrap();
+                        let base: Vec<Entry> = pack_of(&mut rf, &r.base);
+                        apply_recipe(&base, &resolved, &mut rf).unwrap_or_else(|e| panic!("{name} enhanced={enhanced}: {e}")).entries
+                    }
+                    None => pack_of(&mut rf, name),
+                };
+                checked += 1;
+                if !entries.iter().any(|e| e.name.contains(SIGHT)) {
+                    senseless.insert((name, enhanced));
+                    continue;
+                }
+                let p: By = perception_of(&entries, name);
+                let flag = |key: &str| -> bool {
+                    let Some(Nd::Bool(on)) = p.root.get(key) else { panic!("{name} enhanced={enhanced}: no {key}") };
+                    *on
+                };
+                let metres = |at: Option<&Nd>, key: &str| -> f32 {
+                    let Some(Nd::F32(v)) = at.and_then(|x| x.get(key)) else { panic!("{name} enhanced={enhanced}: no {key}") };
+                    *v
+                };
+                let mut fault = |what: String| faults.push(format!("{name} enhanced={enhanced}: {what}"));
+                let (sight, intuition, system): (bool, bool, bool) = (flag("UseSight"), flag("UseIntuition"), flag("IsForceSystemRange"));
+                if flag("UseHearing") || flag("UseSensor") {
+                    fault("uses hearing or a sensor".to_string());
+                }
+                if system {
+                    system_only.insert((name, enhanced));
+                    let range: f32 = metres(Some(&p.root), "ForceSystemRange");
+                    if range > MAX_NOTICE {
+                        fault(format!("system range {range} m"));
+                    }
+                }
+                if intuition {
+                    let range: f32 = metres(p.root.get("IntuitionParam"), "Range");
+                    let cap: f32 = if sight { MAX_TOUCH } else { MAX_NOTICE };
+                    if range > cap {
+                        fault(format!("intuition {range} m, cap {cap} m"));
+                    }
+                }
+                if !sight {
+                    match (intuition, system) {
+                        (true, _) => intuition_only.insert((name, enhanced)),
+                        (false, false) => senseless.insert((name, enhanced)),
+                        (false, true) => false,
+                    };
+                    continue;
+                }
+                let mut groups: Vec<(&str, &Nd)> = vec![("SightParam", p.root.get("SightParam").unwrap())];
+                if let Some(Nd::Map(custom)) = p.root.get("CustomSightParam") {
+                    groups.extend(custom.iter().filter(|(_, g)| matches!(g, Nd::Map(_))).map(|(g, v)| (g.as_ref(), v)));
+                }
+                for (group, g) in groups.into_iter().filter(|(g, _)| (name, *g) != BOSS_ROOM_GROUP) {
+                    let range: f32 = metres(Some(g), "DiscoverHorizontalRange");
+                    if range > MAX_NOTICE {
+                        fault(format!("{group} {range} m"));
+                    }
+                    if g.get("IsCastRayForSightOcclusion") != Some(&Nd::Bool(true)) {
+                        fault(format!("{group} sees through walls"));
+                    }
+                }
+            }
+        }
+        println!("PERCEPTION {checked} builds checked, {} faults", faults.len());
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+        assert_eq!(checked, 2 * d.kinds.values().filter(|k| k.can_be_randomly_placed).count());
+        let both = |names: &[&'static str]| -> BS<(&str, bool)> { names.iter().flat_map(|n| [(*n, false), (*n, true)]).collect() };
+        let mut feelers: BS<(&str, bool)> = both(&INTUITION_ONLY);
+        feelers.insert(("Enemy_Dekubaba_Withered", true));
+        assert_eq!(intuition_only, feelers);
+        assert_eq!(system_only, both(&["Enemy_Skullwalltula"]));
+        assert_eq!(senseless, both(&["Enemy_C_Anubis", "Enemy_Shabom"]));
+    }
+
+    #[test]
     fn bug_knuckle_room_gate_perception_and_battle_bgm_hysteresis() {
         let Some(mut rf) = game() else { return };
         let cases: [(&str, &str); 3] = [
