@@ -853,7 +853,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(crate::kaepora::NUM, crate::kaepora::SETTING, "world", "Kaepora hint", false)
-            .tip("Kaepora Gaebora stands in Kokiri Forest as a child and tells you where the next item you need lies. Talk to him again after each find."),
+            .tip("Speak to Kaepora Gaebora on Death Mountain Trail or at Lake Hylia to make him perch at a random spot in Kokiri Forest as a child. He tells you where the next item you need lies."),
     );
     s.push(
         Setting::multi(80, crate::npc_hints::SETTING, "world", "Character hints")
@@ -878,7 +878,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(crate::qol::owl::NUM, crate::qol::owl::SETTING, "world", "More owl rides", false)
-            .tip("The Death Mountain and Lake Hylia owls fly you every time, a Kakariko owl flies you to Kokiri Forest, and a Zora's Fountain owl flies you to Lon Lon Ranch. Child only."),
+            .tip(crate::qol::owl::NOTE),
     );
     s.push(
         Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)
@@ -1020,6 +1020,7 @@ pub fn build() -> Schema {
     s.extend(crate::ageless::settings());
     s.push(Setting::toggle(crate::enhanced_camera::NUM, crate::enhanced_camera::SETTING, "world", "Enhanced Camera", false).tip(crate::enhanced_camera::TIP));
     s.push(where_checks(Setting::choice(crate::enemy_insanity::plan::NUM, crate::enemy_insanity::plan::SETTING, "shuffle", "Shuffle Enemy Items", "off").tip(crate::enemy_insanity::plan::TIP)));
+    s.push(Setting::toggle(crate::agony_stone::NUM, crate::agony_stone::SETTING, "shuffle", crate::agony_stone::LABEL, false).tip(crate::agony_stone::TIP));
     s.sort_by_key(|x| x.num);
     Schema {
         version: SCHEMA_VERSION,

@@ -6,32 +6,6 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "soul_wail",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "Walk:Paralysis",
-        "variation": "SoulWail",
-        "chance": 45,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "FireBall",
-        "bone": "Head",
-        "charge": 60,
-        "charge_as": "Shout",
-        "charge_fx": "Shout_Omen",
-        "face_frames": 24,
-        "speed": 7.5,
-        "follow": 36,
-        "recovery": 60,
-        "recover_as": "Tired_Loop",
-        "element": "ice",
-        "damage": 4,
-        "elink_user": "Twinrova_Bullet_IceBullet",
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
       "id": "dread_shamble",
       "card": "attack_chain",
       "values": {
@@ -53,40 +27,6 @@
       "card": "paralyze_sprint",
       "values": {
         "condition_type": 3
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "false_slump",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "FalseSlump",
-        "chance": 25,
-        "steps": ["Sit", "Stand", "BasicAttack:NotRun"],
-        "gap": 0,
-        "recovery": 36,
-        "recover_as": "Tired_Loop",
-        "ignore_fail": true,
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "coffin_lurch",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "CoffinLurch",
-        "chance": 25,
-        "lead_as": "Sleep",
-        "lead_frames": 60,
-        "steps": ["Appear", "BasicAttack:NotRun"],
-        "gap": 0,
-        "recovery": 36,
-        "recover_as": "Tired_Loop",
-        "ignore_fail": true,
-        "in_action_root": true
       }
     }
   ]

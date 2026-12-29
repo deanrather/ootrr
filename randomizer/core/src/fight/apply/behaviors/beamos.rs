@@ -16,6 +16,14 @@ const NODE_LOOK_POS: usize = 188;
 const NODE_LOOK_IK_ATK: usize = 195;
 const NODE_RESET_TARGET: usize = 198;
 const NODE_OVERHEAT_AS: usize = 207;
+const NODE_BEAM_OFF: usize = 210;
+const NODE_BEAM_AS: usize = 213;
+const NODE_BEAM_ON: usize = 214;
+const NODE_BEAM_POWER: usize = 182;
+const NODE_BEAM_HIT: usize = 183;
+const NODE_RETIRE_STATE: usize = 184;
+const NODE_BEAM_REFLECT: usize = 185;
+const NODE_SIGHT_PARAM: usize = 238;
 const NODE_LEAVE_ATTACK: usize = 253;
 const NODE_STUN_ENTER: usize = 86;
 const NODE_DEATH_SEQ: usize = 106;
@@ -55,6 +63,9 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "feint_at", title: "Feint start frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(8), tried: Tried::No, choices: &[], note: "1 to 30 frames into PrepareAttack before entering slow motion." },
         ParamDef { key: "feint_hold", title: "Feint hold length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "22 to 90 frames of slow-motion charge hold." },
         ParamDef { key: "feint_slow_rate", title: "Feint slow rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.10), tried: Tried::No, choices: &[], note: "0.02 to 0.6 playback rate during the charge hold." },
+        ParamDef { key: "lock_chance", title: "Lock-on beam chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 100 chance to track Link while blinking then fire a brief directed beam at the locked location." },
+        ParamDef { key: "lock_frames", title: "Lock-on track length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(150), tried: Tried::No, choices: &[], note: "30 to 300 frames max blinking lock-on before locking aim; leaving range locks aim early." },
+        ParamDef { key: "lock_beam_frames", title: "Lock-on beam length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(45), tried: Tried::No, choices: &[], note: "15 to 120 frames for the brief directed beam fired at the locked location." },
         ParamDef { key: "bolt_chance", title: "Plasma volley chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(50), tried: Tried::No, choices: &[], note: "0 to 100 chance (after close vent, thunder, and wave rolls) to fire two plasma orbs from the eye." },
         ParamDef { key: "bolt_charge", title: "Plasma first charge", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "22 to 120 frames of PrepareAttack with the glowing orb before shot 1." },
         ParamDef { key: "bolt_gap", title: "Plasma second charge", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(28), tried: Tried::No, choices: &[], note: "22 to 120 frames of re-aim with the second glowing orb before shot 2." },
@@ -84,6 +95,9 @@ struct Arsenal {
     feint_at: i32,
     feint_hold: i32,
     feint_slow_rate: f32,
+    lock_chance: i32,
+    lock_frames: i32,
+    lock_beam_frames: i32,
     bolt_chance: i32,
     bolt_charge: i32,
     bolt_gap: i32,
@@ -113,6 +127,9 @@ fn read(values: &[(String, J)], at: usize) -> Result<Arsenal, Fail> {
         feint_at: param_s32(&CARD, values, "feint_at", at)?,
         feint_hold: param_s32(&CARD, values, "feint_hold", at)?,
         feint_slow_rate: param_f32(&CARD, values, "feint_slow_rate", at)?,
+        lock_chance: param_s32(&CARD, values, "lock_chance", at)?,
+        lock_frames: param_s32(&CARD, values, "lock_frames", at)?,
+        lock_beam_frames: param_s32(&CARD, values, "lock_beam_frames", at)?,
         bolt_chance: param_s32(&CARD, values, "bolt_chance", at)?,
         bolt_charge: param_s32(&CARD, values, "bolt_charge", at)?,
         bolt_gap: param_s32(&CARD, values, "bolt_gap", at)?,
@@ -134,10 +151,13 @@ fn read(values: &[(String, J)], at: usize) -> Result<Arsenal, Fail> {
         vent_damage: param_s32(&CARD, values, "vent_damage", at)?,
         spare_enemies: param_bool(&CARD, values, "spare_enemies", at)?,
     };
-    for c in [a.feint_chance, a.bolt_chance, a.wave_chance, a.thunder_chance, a.vent_chance] {
+    for c in [a.feint_chance, a.lock_chance, a.bolt_chance, a.wave_chance, a.thunder_chance, a.vent_chance] {
         if !(0..=100).contains(&c) {
             return Err(refuse("use 0 to 100 for every chance").into());
         }
+    }
+    if !(30..=300).contains(&a.lock_frames) || !(15..=120).contains(&a.lock_beam_frames) {
+        return Err(refuse("use lock_frames 30..300 and lock_beam_frames 15..120").into());
     }
     if !(1..=30).contains(&a.feint_at) || !(MIN_TELL..=90).contains(&a.feint_hold) || !(0.02..=0.6).contains(&a.feint_slow_rate) {
         return Err(refuse("use feint_at 1..30, feint_hold 22..90, and feint_slow_rate 0.02..0.6").into());
@@ -495,6 +515,22 @@ fn close_enough(a: &mut Ainb, seed: &str, max_range: f32) -> Res<usize> {
     Ok(cmp)
 }
 
+fn in_sight_range(a: &mut Ainb, seed: &str) -> Res<usize> {
+    let me: usize = a.add_node(&Spec::query("QueryActorGetPosition", &format!("{seed} self")).spare(VEC3, "Position"))?;
+    let target: usize = live_target(a, &format!("{seed} target"))?;
+    let dir: usize = toward(a, &format!("{seed} dist"), false, (me, "Position"), (target, "LastUpdatedPos"))?;
+    let sight: usize = a.twin(NODE_SIGHT_PARAM, &format!("{seed} sight"))?;
+    let cmp: usize = a.add_node(
+        &Spec::query("QueryMathLessOrEqualF32", seed)
+            .idle(2, "F32", f32_le(0.0))
+            .idle(2, "F32Base", f32_le(0.0))
+            .out(1, "Bool"),
+    )?;
+    a.feed(cmp, 2, "F32", dir, "TargetDistance")?;
+    a.feed(cmp, 2, "F32Base", sight, "DiscoverHorizontalRange")?;
+    Ok(cmp)
+}
+
 fn sleep_prepared_node(a: &mut Ainb, seed: &str, cfg: &Arsenal) -> Res<usize> {
     let held: usize = a.add_node(&Spec::query(HAS_PREPARED, &format!("{seed} held")).out(1, "HasPreparedActor").spare_ptr("ActorNameHash", U32_PTR))?;
     let mut sleep: usize = a.add_node(&Spec::node(SLEEP_PREPARED, &format!("{seed} sleep")).prop(1, "ExecuteEveryFrame", flag(false)))?;
@@ -509,21 +545,71 @@ fn sleep_prepared_node(a: &mut Ainb, seed: &str, cfg: &Arsenal) -> Res<usize> {
     a.add_node(&hook::switch(seed, held, sleep, none))
 }
 
-fn attach_cleanup(a: &mut Ainb, seed: &str, cfg: &Arsenal) -> Res<()> {
+fn build_lock_beam_branch(a: &mut Ainb, seed: &str, cfg: &Arsenal) -> Res<usize> {
+    let pwr: usize = a.twin(NODE_BEAM_POWER, &format!("{seed} pwr"))?;
+    let hit: usize = a.twin(NODE_BEAM_HIT, &format!("{seed} hit"))?;
+    let ret: usize = a.twin(NODE_RETIRE_STATE, &format!("{seed} ret"))?;
+    let rfl: usize = a.twin(NODE_BEAM_REFLECT, &format!("{seed} rfl"))?;
+    let reset_a: usize = a.add_node(&hook::both(&format!("{seed} ra"), pwr, hit))?;
+    let reset_b: usize = a.add_node(&hook::both(&format!("{seed} rb"), ret, rfl))?;
+    let reset: usize = a.add_node(&hook::both(&format!("{seed} reset"), reset_a, reset_b))?;
+
+    let cap: usize = a.add_node(&counter(&format!("{seed} cap"), cfg.lock_frames as f32))?;
+    let blink_cmd: u32 = a.pool.add("DieBlink");
     let empty: u32 = a.pool.add("");
-    for (label, parent) in [("leave", NODE_LEAVE_ATTACK), ("stun", NODE_STUN_ENTER)] {
-        let clean: usize = sleep_prepared_node(a, &format!("{seed} {label}"), cfg)?;
-        let count: usize = a.params[parent].pl[CHILDREN][0] as usize;
-        a.params[parent].add_plug(CHILDREN, count, Plug { a: clean as u32, b: empty, extra: Vec::new() })?;
+    let blink_play: usize = a.add_node(&build_play(&format!("{seed} blink play"), blink_cmd, empty, true))?;
+    let blink: usize = a.add_node(
+        &Spec::node("SelectorGenericRepeatChild", &format!("{seed} blink"))
+            .prop(1, "ForceChangeChild", flag(false))
+            .prop(1, "NoChangeWhenChildIsBusy", flag(false))
+            .prop(1, "SelectChildOnEnterOnly", flag(false))
+            .kid(blink_play, "Child"),
+    )?;
+    let look: usize = track_look(a, &format!("{seed} look"))?;
+    let in_range: usize = in_sight_range(a, &format!("{seed} in_range"))?;
+    let stay: usize = a.add_node(&counter(&format!("{seed} stay"), 9999.0))?;
+    let left: usize = a.add_node(&counter(&format!("{seed} left"), 1.0))?;
+    let watch: usize = a.add_node(&hook::switch(&format!("{seed} watch"), in_range, stay, left))?;
+    let lock_phase: usize = a.add_node(&timed(&format!("{seed} lock"), &[cap, blink, look, watch]))?;
+
+    let beam_as: usize = a.twin(NODE_BEAM_AS, &format!("{seed} beam_as"))?;
+    let beam_on: usize = a.twin(NODE_BEAM_ON, &format!("{seed} beam_on"))?;
+    let fire_start: usize = a.add_node(&hook::both(&format!("{seed} start"), beam_as, beam_on))?;
+    let hold_t: usize = a.add_node(&counter(&format!("{seed} hold_t"), cfg.lock_beam_frames as f32))?;
+    let hold_ik: usize = copy_with_children(a, NODE_LOOK_IK_ATK, &format!("{seed} hold_ik"))?;
+    let fire_hold: usize = a.add_node(&timed(&format!("{seed} hold"), &[hold_t, hold_ik]))?;
+    let beam_off: usize = a.twin(NODE_BEAM_OFF, &format!("{seed} beam_off"))?;
+
+    let mut steps: Vec<usize> = vec![reset, lock_phase, fire_start, fire_hold, beam_off];
+    steps.extend(overheat_and_reset(a, &format!("{seed} end"))?);
+    hook::sequence(a, seed, &steps)
+}
+
+fn attach_cleanup(a: &mut Ainb, seed: &str, cfg: &Arsenal, any_proj: bool) -> Res<()> {
+    let empty: u32 = a.pool.add("");
+    if any_proj {
+        for (label, parent) in [("leave", NODE_LEAVE_ATTACK), ("stun", NODE_STUN_ENTER)] {
+            let clean: usize = sleep_prepared_node(a, &format!("{seed} {label}"), cfg)?;
+            let count: usize = a.params[parent].pl[CHILDREN][0] as usize;
+            a.params[parent].add_plug(CHILDREN, count, Plug { a: clean as u32, b: empty, extra: Vec::new() })?;
+        }
+        let death_clean: usize = sleep_prepared_node(a, &format!("{seed} death"), cfg)?;
+        a.params[NODE_DEATH_SEQ].add_plug(CHILDREN, 0, Plug { a: death_clean as u32, b: empty, extra: Vec::new() })?;
     }
-    let death_clean: usize = sleep_prepared_node(a, &format!("{seed} death"), cfg)?;
-    a.params[NODE_DEATH_SEQ].add_plug(CHILDREN, 0, Plug { a: death_clean as u32, b: empty, extra: Vec::new() })?;
+    if cfg.lock_chance > 0 {
+        let leave_off: usize = a.twin(NODE_BEAM_OFF, &format!("{seed} leave_beam_off"))?;
+        let count: usize = a.params[NODE_LEAVE_ATTACK].pl[CHILDREN][0] as usize;
+        a.params[NODE_LEAVE_ATTACK].add_plug(CHILDREN, count, Plug { a: leave_off as u32, b: empty, extra: Vec::new() })?;
+        let death_off: usize = a.twin(NODE_BEAM_OFF, &format!("{seed} death_beam_off"))?;
+        a.params[NODE_DEATH_SEQ].add_plug(CHILDREN, 0, Plug { a: death_off as u32, b: empty, extra: Vec::new() })?;
+    }
     Ok(())
 }
 
 pub(super) fn apply(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let cfg: Arsenal = read(values, at)?;
-    let any_extra: bool = cfg.bolt_chance > 0 || cfg.wave_chance > 0 || cfg.thunder_chance > 0 || cfg.vent_chance > 0;
+    let any_proj: bool = cfg.bolt_chance > 0 || cfg.wave_chance > 0 || cfg.thunder_chance > 0 || cfg.vent_chance > 0;
+    let any_extra: bool = any_proj || cfg.lock_chance > 0;
     if cfg.feint_chance == 0 && !any_extra {
         return Ok(());
     }
@@ -583,6 +669,10 @@ pub(super) fn apply(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut Sta
     }
     if any_extra {
         let mut dispatch: usize = NODE_ATTACK_SEQ;
+        if cfg.lock_chance > 0 {
+            let l: usize = build_lock_beam_branch(a, &format!("{seed} lock"), &cfg)?;
+            dispatch = drawn(a, &format!("{seed} lock draw"), cfg.lock_chance, l, dispatch)?;
+        }
         if cfg.bolt_chance > 0 {
             let b: usize = build_bolt_branch(a, &format!("{seed} bolt"), &cfg)?;
             dispatch = drawn(a, &format!("{seed} bolt draw"), cfg.bolt_chance, b, dispatch)?;
@@ -615,7 +705,7 @@ pub(super) fn apply(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut Sta
             .position(|p| p.a as usize == NODE_ATTACK_SEQ)
             .ok_or(E::Format("beamos_arsenal: Attack State Update plug missing"))?;
         a.params[NODE_ATTACK_STATE].plugs[update_slot].a = looped as u32;
-        attach_cleanup(a, &format!("{seed} clean"), &cfg)?;
+        attach_cleanup(a, &format!("{seed} clean"), &cfg, any_proj)?;
     }
     Ok(())
 }
@@ -650,7 +740,7 @@ mod tests {
         layers.enhanced = true;
         let on_r: Recipe = layers.resolve(&r).unwrap();
         let on: Applied = apply_recipe(&es, &on_r, &mut rf).unwrap();
-        assert_eq!(on.extra_packs.len(), 5);
+        assert!(on.extra_packs.is_empty());
         let brain: &Entry = find_entry(&on.entries, "AI/Enemy_Beamos_Ootrr.root.ainb").unwrap();
         let g: Ainb = Ainb::parse(&brain.data).unwrap();
         assert!(audit(&g).is_empty(), "{:?}", audit(&g));
@@ -663,7 +753,7 @@ mod tests {
         let lr_r: Recipe = parse(include_str!("../../../../../../data/behaviors/Enemy_C_BeamosLongRange.json")).unwrap();
         let lr_on_r: Recipe = lr_r.resolve_layers(Some(&r), true, false, &[]).unwrap();
         let lr_on: Applied = apply_recipe(&es, &lr_on_r, &mut rf).unwrap();
-        assert_eq!(lr_on.extra_packs.len(), 5);
+        assert!(lr_on.extra_packs.is_empty());
         let lr_brain: &Entry = find_entry(&lr_on.entries, "AI/Enemy_C_BeamosLongRange.root.ainb").unwrap();
         let lr_g: Ainb = Ainb::parse(&lr_brain.data).unwrap();
         assert!(audit(&lr_g).is_empty(), "{:?}", audit(&lr_g));

@@ -1,6 +1,8 @@
 use crate::bfevfl::{Bf, Cont, Event, Flow, Kind, Val};
+use crate::byml::{Byml, Node};
 use crate::error::{Error, Res};
 
+const TITLE_IN_SCENE: &str = "IsShowLocationUIFirstTimeInDemo";
 const TRUE: u32 = 0x8000_0001;
 const NONE: u16 = 0xFFFF;
 
@@ -207,11 +209,29 @@ pub fn stage_flows(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::
     Ok(())
 }
 
-pub fn start_flags() -> Vec<(String, bool)> {
+pub fn stage_titles(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, unseen: &[&str]) -> Res<()> {
+    if unseen.is_empty() {
+        return Ok(());
+    }
+    crate::story_skip::stage_late_file(rf, late, work, crate::now_playing::TABLE, |raw| {
+        let mut y: Byml = Byml::parse(raw)?;
+        let rows: &mut Vec<Node> = y.root.as_arr_mut().ok_or(Error::Format("area intros: the location table is not a list"))?;
+        for m in unseen {
+            let id: String = location_file(m);
+            let row: &mut Node = rows.iter_mut().find(|r| r.get("__RowId").and_then(Node::as_str) == Some(id.as_str())).ok_or_else(|| Error::Msg(format!("area intros: {id} is not in the location table")))?;
+            if !row.remove(TITLE_IN_SCENE) {
+                return Err(Error::Msg(format!("area intros: {id} does not leave its name to a scene")));
+            }
+        }
+        y.write()
+    })
+}
+
+pub fn start_flags(unseen: &[&str]) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = Vec::new();
     for (scene, area) in INTROS {
         out.push((format!("{PLAYED}{scene}"), true));
-        if let Some(a) = area {
+        if let Some(a) = area.filter(|a| !unseen.contains(a)) {
             let n: String = format!("{VISIT}{a}");
             if !out.iter().any(|(f, _)| *f == n) {
                 out.push((n, true));
@@ -231,7 +251,7 @@ mod tests {
 
     #[test]
     fn the_flag_list_is_every_intro_and_each_area_once() {
-        let f: Vec<(String, bool)> = start_flags();
+        let f: Vec<(String, bool)> = start_flags(&[]);
         assert!(f.iter().all(|(_, v)| *v));
         let played: usize = f.iter().filter(|(n, _)| n.starts_with(PLAYED)).count();
         let seen: usize = f.iter().filter(|(n, _)| n.starts_with(VISIT)).count();
@@ -248,9 +268,50 @@ mod tests {
     }
 
     #[test]
+    fn an_unseen_dungeon_keeps_its_scene_flag_and_loses_its_visit_flag() {
+        let all: Vec<(String, bool)> = start_flags(&[]);
+        let f: Vec<(String, bool)> = start_flags(&["FireTemple", "IceCavern"]);
+        let gone: Vec<&str> = all.iter().filter(|x| !f.contains(x)).map(|(n, _)| n.as_str()).collect();
+        assert_eq!(gone, ["IsVisitLocation.FireTemple", "IsVisitLocation.IceCavern"]);
+        assert_eq!(f.len(), all.len() - 2);
+    }
+
+    #[test]
+    fn feat_a_first_visit_to_an_unseen_dungeon_shows_its_name_without_the_scene() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.is_dir() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", p.display());
+            return;
+        }
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
+        let work: &std::path::Path = std::path::Path::new("no such work folder");
+        let mut late: Vec<crate::staging::Out> = Vec::new();
+        stage_titles(&mut rf, &mut late, work, &[]).unwrap();
+        assert!(late.is_empty());
+        let unseen: [&str; 4] = ["InsideTheDekuTree", "DodongoCavern", "FireTemple", "GerudoTrainingGround"];
+        stage_titles(&mut rf, &mut late, work, &unseen).unwrap();
+        assert_eq!(late.len(), 1);
+        let old: Byml = rf.read_byml(crate::now_playing::TABLE).unwrap();
+        let new: Byml = Byml::parse(&rf.zs.decompress(&late[0].z).unwrap()).unwrap();
+        let (a, b): (&[Node], &[Node]) = (old.root.as_arr().unwrap(), new.root.as_arr().unwrap());
+        assert_eq!(a.len(), b.len());
+        for (x, y) in a.iter().zip(b) {
+            let id: &str = x.get("__RowId").and_then(Node::as_str).unwrap();
+            let mut want: Node = x.clone();
+            if unseen.iter().any(|m| location_file(m) == id) {
+                assert_eq!(x.get(TITLE_IN_SCENE), Some(&Node::Bool(true)), "{id}");
+                assert!(want.remove(TITLE_IN_SCENE));
+            }
+            assert_eq!(*y, want, "{id}");
+        }
+        assert!(stage_titles(&mut rf, &mut late, work, &unseen).is_err());
+        assert!(stage_titles(&mut rf, &mut Vec::new(), work, &["Nowhere"]).is_err());
+    }
+
+    #[test]
     fn every_flag_is_a_game_save_bool() {
         let r: String = rows();
-        for (n, _) in start_flags() {
+        for (n, _) in start_flags(&[]) {
             let row: &str = r.split('\n').find(|l| l.contains(&format!("\"name\":\"{n}\""))).unwrap_or_else(|| panic!("{n} is not a game flag"));
             assert!(row.contains("\"type\":\"Bool\"") && row.contains("\"save\":0"), "{n}: {row}");
         }
@@ -263,7 +324,7 @@ mod tests {
         theirs.extend(crate::story_skip::TEMPLE_FLAGS.iter().map(|n| n.to_string()));
         theirs.extend(crate::story_skip::OWL_FLAGS.iter().map(|n| n.to_string()));
         theirs.extend(crate::start_state::KAKARIKO_FLAGS.iter().map(|(n, _)| n.to_string()));
-        for (n, _) in start_flags() {
+        for (n, _) in start_flags(&[]) {
             assert!(!theirs.contains(&n), "{n}");
         }
         for keep in ["Dm_TimeTemple_0000", "Dm_ZoraRiver_0000", "Dm_HrlField_0000", "Dm_Kokiri_0045", "Dm_Deku_0000", "Dm_Zora_0000", "Dm_DesertColossus_0000", "Dm_ForestTemple_0000", "Dm_LonLon_0010", "Dm_WaterTemple_0000"] {

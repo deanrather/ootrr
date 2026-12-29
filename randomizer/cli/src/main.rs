@@ -86,6 +86,7 @@ const USAGE: &str = "usage:
   ootrr flow-force <romfs_root> <load_dir> <mod_name> <relative_path> <event_name> <case_value> [<event_name> <case_value>]...
   ootrr intro-skip <romfs_root> <load_dir> <mod_name> [--movie-only | --scene-only | --hold | --hold-and-scene]
   ootrr qol-mod <romfs_root> <load_dir> <mod_name> <skip-story | skip-all | anju | poe | navi-dungeons | navi-everywhere | bunny-speed | bunny-jump | big-chest-anim | owl-warps | gear-cycle | low-health>
+  ootrr owl-flight-spike <romfs_root> <load_dir> <mod_name>
   ootrr gear-probe <romfs_root> <out_dir> [seed_player_pack.zs]...
   ootrr hook-probe <romfs_root> <out_dir> [seed_mod_romfs]
   ootrr door-fix <romfs_root> <load_dir> <mod_name>
@@ -117,7 +118,7 @@ const USAGE: &str = "usage:
   ootrr serve [--port N] [--lan] [--no-open] [--no-update-check] [--stdio] [--dev]
   ootrr mem-watch [--flags data/flags.json] [--out log.txt]   print every flag the running game flips
   ootrr generate <settings_string_or_preset_or_file> <seed> <out.ootrr> [--race] [--spoiler <file>] [--plando Location=Item]... [--plando-file <file>] [--plando-enemy [Map:]hash=Kind[ @ x, y, z[, yaw]]]... [--giver-test=<item>]
-  ootrr build <seed.ootrr> <game> <load_dir> <mod_name> [--update <folder|.nup|.nx>] [--include-update] [--host eden|hookshot|longshot|nx2navi] [--extra-behaviors <dir>] [--strict-behaviors] [--music off|grouped|anywhere|none] [--custom-music <folder of .wav/.ogg songs and .otr/.o2r packs>] [--n64-rom <OoT N64 ROM for packs>] [--no-battle-music] [--no-fanfares] [--song-card] [--block-music <track or song name>]... [--sfx off|grouped|anywhere] [--colors off|custom|random|shared] [--color-part <part>=<original|random|#rrggbb>]... [--cosmetic-seed <text>] [--no-title-logo] [--no-hud-icon] [--flair [--flair-layout <file>]]
+  ootrr build <seed.ootrr> <game> <load_dir> <mod_name> [--update <folder|.nup|.nx>] [--include-update] [--host eden|hookshot|longshot|nx2navi] [--extra-behaviors <dir>] [--strict-behaviors] [--treasure-echo-gem] [--music off|grouped|anywhere|none] [--custom-music <folder of .wav/.ogg songs and .otr/.o2r packs>] [--n64-rom <OoT N64 ROM for packs>] [--no-battle-music] [--no-fanfares] [--song-card] [--block-music <track or song name>]... [--sfx off|grouped|anywhere] [--colors off|custom|random|shared] [--color-part <part>=<original|random|#rrggbb>]... [--cosmetic-seed <text>] [--no-title-logo] [--no-hud-icon] [--flair [--flair-layout <file>]]
   ootrr build-enemies <game> <load_dir> <mod_name> [--enhanced] [--extra-behaviors <dir>] [--strict-behaviors] [--actors <Actor,...>] [--only <Actor,...>] [--rstb-pad <KB>] [--host eden|hookshot|longshot|nx2navi]
   ootrr colors-preview <romfs_root> <out_dir> <off|custom|random|shared> <seed_text> [<part>=<color>...]
   ootrr slice-scan <romfs_root> <out_json>
@@ -379,6 +380,7 @@ fn main() -> ExitCode {
         Some("flow-scale") => check_bfevfl::scale(&a[1..]),
         Some("intro-skip") => intro_cmd::run(&a[1..]),
         Some("qol-mod") => qol_cmd::run(&a[1..]),
+        Some("owl-flight-spike") => qol_cmd::owl_flight(&a[1..]),
         Some("gear-probe") => qol_cmd::gear_probe(&a[1..]),
         Some("hook-probe") => qol_cmd::hook_probe(&a[1..]),
         Some("door-fix") => door_fix_cmd::run(&a[1..]),

@@ -41,7 +41,7 @@ pub fn runtime(d: &Data, loc: &str, family: &str) -> bool {
 pub fn replays(item: &str) -> bool {
     crate::progressive::FAMILIES
         .iter()
-        .filter(|(f, _)| !SKIPPED.contains(f))
+        .filter(|(f, _)| !SKIPPED.contains(f) && *f != crate::agony_stone::FAMILY)
         .any(|(f, t)| t.contains(&item) || owners(f).is_ok_and(|o| o.contains(&item)))
 }
 

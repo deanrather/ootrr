@@ -1275,6 +1275,7 @@
       const p = currentPidNum();
       const url = p ? ("/api/lighting/live?pid=" + p) : "/api/lighting/live";
       const res = await apiJson(url);
+      const prevModded = LT.live.connected && (LT.live.palettes || []).some(isDarkModPalette);
       LT.live = {
         connected: !!res.connected,
         reason: res.reason || "",
@@ -1287,6 +1288,19 @@
         palettes: Array.isArray(res.palettes) ? res.palettes : [],
         values: Array.isArray(res.values) ? res.values : []
       };
+      const nowModded = LT.live.connected && (LT.live.palettes || []).some(isDarkModPalette);
+      const hasLiveOverrides = (LT.live.values || []).some(v => typeof v.factor === "number" && Math.abs(v.factor - 1.0) > 0.01);
+      if (prevModded && !nowModded && LT.live.connected && hasLiveOverrides) {
+        if (LT.liveSync) {
+          apiJson("/api/lighting/live/reset", withPid({})).then(() => {
+            setStatus("Curse cleared (vanilla palette) — auto-reset live overrides to 1.0x vanilla", "ok");
+          }).catch(() => {
+            setStatus("Curse cleared (vanilla palette) — click Reset Live to clear >1x overrides", "bad");
+          });
+        } else {
+          setStatus("Curse cleared (vanilla palette) — live overrides still active; click Reset Live for vanilla brightness", "bad");
+        }
+      }
       renderLiveHeader();
       if (LT.draftConfig && LT.activeEdit === 0) renderAllRows();
     } catch (e) {

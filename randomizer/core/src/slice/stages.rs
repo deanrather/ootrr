@@ -17,7 +17,6 @@ pub struct Ctx<'a> {
     pub keys: &'a [&'static str],
     pub hearts: &'a [(u64, Vec<String>)],
     pub marked: &'a BS<(crate::dungeon_grant::Kind, &'static str)>,
-    pub quiet: &'a [&'a str],
     pub work: &'a PB,
     pub pots: &'a [u64],
     pub scrub_jobs: &'a [crate::scrubs_b::Job],
@@ -134,8 +133,9 @@ fn song_models(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn hints(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if c.p.hints || c.roam || c.p.npc.any() || !c.keys.is_empty() {
-        more.extend(crate::hints::stage(rf, c.d, c.seed, c.p.hints, c.keys, &c.p.npc)?);
+    let ganon_soul: bool = c.p.souls.ganon();
+    if c.p.hints || c.roam || c.p.npc.any() || !c.keys.is_empty() || ganon_soul {
+        more.extend(crate::hints::stage(rf, c.d, c.seed, c.p.hints, c.keys, &c.p.npc, ganon_soul)?);
     }
     Ok(())
 }
@@ -184,9 +184,10 @@ fn potion_replay(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn boss_souls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if !c.p.souls.on() && !c.p.enemy_souls && !c.p.gold_souls {
+    if !c.p.souls.on() && !c.p.enemy_souls && !c.p.gold_souls && !c.p.qol.enemy_health_bars.shuffled() {
         return Ok(());
     }
+    crate::enemy_health_bars::item::stage_flag(rf, more, c.p.qol.enemy_health_bars)?;
     let want: BS<&'static str> = crate::boss_souls::tbox::wanted(c.d, c.seed);
     let key: BS<&'static str> = crate::boss_souls::required_tags(c.d, c.seed);
     crate::boss_souls::chest::stage_text_with(rf, more, &want, c.door, &key)?;
@@ -228,8 +229,8 @@ fn arrows(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     Ok(())
 }
 
-fn quiet_pickups(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    more.extend(crate::bomb_pickup::stage_all(rf, c.quiet)?);
+fn quiet_pickups(rf: &mut Romfs, _: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    more.extend(crate::bomb_pickup::stage_all(rf)?);
     Ok(())
 }
 

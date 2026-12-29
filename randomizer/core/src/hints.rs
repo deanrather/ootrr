@@ -12,9 +12,11 @@ use crate::staging::{rewrite, Out};
 pub mod area;
 pub mod jokes;
 pub mod mix;
+mod prereq;
 
 pub use area::{area_in, area_of};
 pub use mix::{pick, spread, Said};
+pub use prereq::{assign, blocks, Blocks};
 
 pub const FILE: &str = "EventFlowMsg/GossipStone.msbt";
 pub const FLOW: &str = "Event/EventFlow/GossipStone.bfevfl.zs";
@@ -152,6 +154,10 @@ pub fn labels(m: &msbt::Msbt) -> Vec<String> {
 }
 
 pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
+    apply_with(raw, hints, &Blocks::default())
+}
+
+fn apply_with(raw: &[u8], hints: &[Said], blocks: &Blocks) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let e: &sarc::Entry = sarc::get(&es, FILE).ok_or(Error::Format("hints: the language archive has no gossip stone text"))?;
     let mut m: msbt::Msbt = msbt::parse(&e.data)?;
@@ -159,7 +165,7 @@ pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
     if ls.is_empty() {
         return Err(Error::Format("hints: no gossip stone labels found"));
     }
-    for (l, h) in ls.iter().zip(spread(&ls, hints).iter()) {
+    for (l, h) in ls.iter().zip(assign(&ls, hints, blocks).iter()) {
         m.set_markup(l, &markup(&h.text())?)?;
     }
     sarc::set(&mut es, FILE, m.write()?);
@@ -212,14 +218,18 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
     Ok(v)
 }
 
-pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts, ganon_soul: bool) -> Res<Vec<Out>> {
     let plain: SeedFile = crate::frost::plain(seed);
     let hints: Vec<Said> = if on { pick(d, &plain, STONES)? } else { Vec::new() };
     let shown: std::collections::BTreeMap<String, String> = crate::frost::shown_names(rf, d, seed)?;
-    let told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits_shown(d, &plain, npc, &shown);
+    let mut told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits_shown(d, &plain, npc, &shown);
+    if ganon_soul {
+        told.extend(crate::npc_hints::ganon_soul_edits(d, &plain));
+    }
     if hints.is_empty() && keys.is_empty() && told.is_empty() {
         return Ok(Vec::new());
     }
+    let blocked: Blocks = blocks(d, &plain, &hints);
     let mut outs: Vec<Out> = Vec::new();
     if !hints.is_empty() {
         outs.push(rewrite(rf, FLOW, unmask)?);
@@ -230,7 +240,7 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
         outs.push(rewrite(rf, &f, |raw| {
             let mut b: Vec<u8> = raw.to_vec();
             if !hints.is_empty() {
-                b = apply(&b, &hints)?;
+                b = apply_with(&b, &hints, &blocked)?;
             }
             if !keys.is_empty() {
                 b = crate::dungeon_text::apply_rings(&b, keys, &counted, english, &crate::key_rings::amount)?;
@@ -380,5 +390,49 @@ mod tests {
         for n in ["Nowhere", "Business Scrub"] {
             assert_eq!(area_of(&d, n), None, "{n}");
         }
+    }
+
+    #[test]
+    fn feat_stage_writes_bearded_man_hint_only_when_ganon_soul_on() {
+        let Some(root) = ootrr_game::test_romfs::env_os() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let d: Data = Data::load().unwrap();
+        let mut placements: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+        placements.insert("KF Midos Top Left Chest".into(), "Ganondorf Soul".into());
+        let s: SeedFile = SeedFile {
+            seed: "s".into(),
+            settings_string: String::new(),
+            game: String::new(),
+            generator: String::new(),
+            placements,
+            shops: Default::default(),
+            entrances: Default::default(),
+            spawns: Default::default(),
+            copies: Default::default(),
+            named: Default::default(),
+            tiers: Default::default(),
+            drops: Default::default(),
+            kits: Default::default(),
+            giver_test: None,
+            enemies: Vec::new(),
+            plando: false,
+            asked: None,
+            regates: Default::default(),
+            cold: Default::default(),
+        };
+        let none: crate::npc_hints::Opts = crate::npc_hints::Opts::default();
+        let off: Vec<Out> = stage(&mut rf, &d, &s, false, &[], &none, false).unwrap();
+        assert!(off.is_empty());
+        let on: Vec<Out> = stage(&mut rf, &d, &s, false, &[], &none, true).unwrap();
+        assert!(!on.is_empty());
+        let us: &Out = on.iter().find(|o| o.path == "Mals/USen.Product.110.sarc.zs").unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&us.z).unwrap();
+        let files: Vec<sarc::Entry> = sarc::parse(&raw).unwrap();
+        let e: &sarc::Entry = sarc::get(&files, crate::npc_hints::BEARDED_CHILD_FILE).unwrap();
+        let m: msbt::Msbt = msbt::parse(&e.data).unwrap();
+        let t: String = msbt::to_markup(&m.text("Talk_200").unwrap()).replace('\n', " ");
+        assert!(t.contains("Ganondorf's soul") && t.contains("Kokiri Forest"), "{t}");
     }
 }

@@ -2,10 +2,12 @@ use std::fs;
 use std::path::PathBuf as PB;
 
 use crate::byml::{Byml, Node};
+use crate::chest_slot::LIST;
 use crate::cow_clone::rows::heap;
+use crate::difficulty::gates::GRAPH;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::{dict_id, path_of};
-use crate::kaepora::{chain, flow_bytes, Link, BASE, OWL};
+use crate::kaepora::{chain, flow_bytes, graph_bytes, graph_names, Link, BASE, LAKE, LAND_FILE, MAP_FILE, OWL};
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, HEAP, ROW_ID};
 use crate::pickup_pack::sizes::{file_size, pack_size};
@@ -37,7 +39,8 @@ pub fn flow_file(name: &str) -> String {
 }
 
 pub fn sources() -> Vec<String> {
-    vec![pack_of(BASE), schedule_file(BASE), flow_file(BASE), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), SETTING_TABLE.to_string(), ANALYZED_TABLE.to_string()]
+    let own: [String; 4] = [pack_of(BASE), schedule_file(BASE), flow_file(BASE), flow_file(LAKE)];
+    own.into_iter().chain([MAP_FILE, LAND_FILE, LIST, GRAPH, ACTOR_INFO, GAME_ACTOR_INFO, TAG, SETTING_TABLE, ANALYZED_TABLE].map(String::from)).collect()
 }
 
 fn swap(n: &mut Node, from: &str, to: &str) {
@@ -188,11 +191,17 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     let sp: String = schedule_file(OWL);
     m.sizes.push((sp.clone(), file_size(rst, &[(schedule_file(BASE), sraw.len())], &sp, sch.len())?));
     m.outs.push(Out { path: sp, new: sch.len(), z: sch, old: 0 });
-    let (fraw, fid): (Vec<u8>, u32) = current(rf, have, &flow_file(BASE))?;
+    let fz: Vec<u8> = rf.read(&flow_file(BASE))?;
+    let fraw: Vec<u8> = rf.zs.decompress(&fz)?;
     let fl: Vec<u8> = flow(&fraw, links)?;
     let fp: String = flow_file(OWL);
     m.sizes.push((fp.clone(), file_size(rst, &[(flow_file(BASE), fraw.len())], &fp, fl.len())?));
-    m.outs.push(Out { path: fp, new: fl.len(), z: zs::compress_raw(&fl, Some(fid))?, old: 0 });
+    m.outs.push(Out { path: fp, new: fl.len(), z: zs::compress_raw(&fl, Some(dict_id(&fz).unwrap_or(crate::staging::BANC_DICT)))?, old: 0 });
+    let lraw: Vec<u8> = rf.read(GRAPH)?;
+    let lg: Vec<u8> = graph_bytes(&lraw)?;
+    let lp: String = graph_names().1;
+    m.sizes.push((lp.clone(), file_size(rst, &[(GRAPH.to_string(), lraw.len())], &lp, lg.len())?));
+    m.outs.push(Out { path: lp, new: lg.len(), z: lg, old: 0 });
     let (iraw, iid): (Vec<u8>, u32) = current(rf, have, ACTOR_INFO)?;
     let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
     let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
@@ -278,7 +287,7 @@ mod tests {
         for p in [pack_of(OWL), flow_file(OWL), schedule_file(OWL), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), SETTING_TABLE.to_string(), ANALYZED_TABLE.to_string()] {
             assert!(paths.contains(&p.as_str()), "{p}");
         }
-        for p in [pack_of(OWL), flow_file(OWL), schedule_file(OWL), actor_file(OWL)] {
+        for p in [pack_of(OWL), flow_file(OWL), schedule_file(OWL), actor_file(OWL), graph_names().1] {
             let n: u32 = m.sizes.iter().find(|s| s.0 == p).map(|s| s.1).unwrap_or(0);
             let len: usize = m.outs.iter().find(|o| o.path == p).map(|o| o.new).unwrap_or(0);
             assert!(n as usize > len || len == 0, "{p}: {n} for {len}");
@@ -310,6 +319,35 @@ mod tests {
         }
         let fl: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == flow_file(OWL)).unwrap().z).unwrap()).unwrap();
         assert!(fl.flows.iter().all(|f| f.name == OWL && f.actors.iter().all(|a| a.name != BASE)));
+    }
+
+    #[test]
+    fn feat_the_forest_owl_never_counts_as_having_met_the_owl() {
+        use crate::kaepora::{met_bytes, MET, MET_EVENT};
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let trail: Vec<u8> = met_bytes(&rf.read_zs(&flow_file(BASE)).unwrap(), BASE).unwrap();
+        let z: Vec<u8> = zs::compress_raw(&trail, Some(crate::staging::BANC_DICT)).unwrap();
+        let have = |p: &str| -> Option<Vec<u8>> { (p == flow_file(BASE)).then(|| z.clone()) };
+        let m: Made = stage(&mut rf, &have, &t, &links()).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&m.outs.iter().find(|o| o.path == flow_file(OWL)).unwrap().z).unwrap();
+        let b: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&raw).unwrap();
+        assert!(b.flows.iter().flat_map(|f| f.events.iter()).all(|e| e.name != MET_EVENT && !format!("{:?}", e.kind).contains(MET)));
+    }
+
+    #[test]
+    fn feat_a_build_from_a_game_package_has_every_file_the_owl_copy_reads() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let need: Vec<String> = crate::required::list(&Data::load().unwrap());
+        for p in sources() {
+            assert!(rf.has(&p).unwrap() && need.contains(&p), "{p}");
+        }
+        for o in stage(&mut rf, &none, &t, &links()).unwrap().outs.iter().filter(|o| o.old > 0) {
+            assert!(need.contains(&o.path), "{} is read but not in required::list", o.path);
+        }
     }
 
     #[test]

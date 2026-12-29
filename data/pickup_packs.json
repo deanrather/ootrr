@@ -1044,6 +1044,18 @@
     },
     {
       "group": "F",
+      "item": "TBox_DekuSeedBundle",
+      "pack": "Obj_TBox_DekuSeedBundle",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "TBox_DekuSeedBundle",
+      "notes": "Default touch template. Not yet tried in game."
+    },
+    {
+      "group": "F",
       "item": "Tbox_MagicJar_Large",
       "pack": "Obj_Tbox_MagicJar_Large",
       "args": [

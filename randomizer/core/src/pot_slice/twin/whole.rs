@@ -157,11 +157,8 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                 flags.insert(flag.clone());
                 let k: &'static Kind = kind_of(old.get("Gyaml").and_then(|v| v.as_str()).unwrap()).unwrap();
                 kinds.insert(k.from);
-                // The actor of the game: only a presence condition was added.
-                let mut bare: Node = own.clone();
-                assert_eq!(bare.get(place::PRESENCE), Some(&place::after(&flag)), "{}", l.name);
-                bare.remove(place::PRESENCE);
-                assert_eq!(&bare, old, "{}", l.name);
+                assert_eq!(own.get(place::PRESENCE), None, "{}", l.name);
+                assert_eq!(own, old, "{}", l.name);
                 // Its refill row as the game has it: 88, or none for a `_Respawn` pot.
                 assert_eq!(now_rows.get(&r.hash), stock_rows.get(&r.hash), "{} keeps its refill", l.name);
                 assert!(matches!(stock_rows.get(&r.hash), Some(&88) | None), "{} ({})", l.name, r.hash);
@@ -173,8 +170,9 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                 }
                 assert!(bools.contains(&crate::ap::saved::hash(&flag)), "{flag}");
                 assert_eq!((stock_rows.get(&t), stock_rows.get(&pick_hash(r.hash))), (None, None));
-                // The twin drops what the actor of the game drops, and nothing saves that it broke.
-                assert_eq!(tw.get("Dynamic"), old.get("Dynamic"), "{}", l.name);
+                assert_eq!(tw.get("Dynamic").and_then(|d| d.get(crate::difficulty::surprises::DROP_TABLE_KEY)), Some(&Node::Str(crate::enemy_insanity::give::NO_DROP.to_string())), "{}", l.name);
+                assert_eq!(tw.get("Dynamic").and_then(|d| d.get(crate::pots::DROP)), None, "{}", l.name);
+                assert_eq!(tw.get("Dynamic").and_then(|d| d.get(place::ROOM)), old.get("Dynamic").and_then(|d| d.get(place::ROOM)), "{}", l.name);
                 assert_eq!(now_rows.get(&t), None, "{}", l.name);
                 if l.name.starts_with("KF ") && l.kind == "rock" {
                     ring += usize::from(place::claimed(was, r.hash));
@@ -195,15 +193,19 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                 assert_eq!(Some(pm), group_of(now, t).map(|g| g.0));
                 // The logic group names the twin, and its graph sets this flag when the twin dies.
                 let (module, id): (String, String) = group_of(now, t).unwrap_or_else(|| panic!("{} is in no logic group", l.name));
-                // A breakable the scene steers stays in its group, which runs a copy with the twin.
-                match place::claim(was, r.hash) {
+                let orig_id: String = match place::claim(was, r.hash) {
                     Some(c) => {
                         steered += 1;
                         assert_eq!(group_of(now, r.hash), Some((module.clone(), c.id.clone())), "{}", l.name);
                         assert_ne!(module, c.module);
+                        c.id
                     }
-                    None => assert!(group_of(now, r.hash).is_none(), "{}", l.name),
-                }
+                    None => {
+                        let (om, oid): (String, String) = group_of(now, r.hash).unwrap_or_else(|| panic!("{} vanilla actor is in no logic group", l.name));
+                        assert_eq!(om, module, "{}", l.name);
+                        oid
+                    }
+                };
                 let gp: String = graph_of(&module);
                 if !graphs.contains_key(&gp) {
                     assert!(m.own(&gp), "{gp} was not written");
@@ -214,6 +216,8 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                     graphs.insert(gp.clone(), logic::wired(&a));
                 }
                 assert!(graphs[&gp].contains(&logic::Member { id: id.clone(), pick: pid.clone(), flag: flag.clone() }), "{} {id} {pid} {flag}", l.name);
+                let a_check: Ainb = Ainb::parse(&fs::read(m.base.join(&gp)).unwrap()).unwrap();
+                assert_eq!(logic::gated_orig(&a_check, &pid).as_deref(), Some(orig_id.as_str()), "{} {pid} {orig_id}", l.name);
                 assert!(graphs[&gp].len() <= logic::CHUNK);
             }
         }

@@ -132,13 +132,18 @@ fn strip(y: &mut Byml, changed: &Set<u64>) -> Res<Vec<u64>> {
     if gone.is_empty() {
         return Ok(gone);
     }
-    let mine = |h: Option<u64>| -> bool { h.is_some_and(|h| gone.contains(&h)) };
     if let Some(l) = y.root.get_mut("Actors").and_then(|l| l.as_arr_mut()) {
-        l.retain(|a| !mine(hash_of(a)));
+        l.retain(|a| !hash_of(a).is_some_and(|h| gone.contains(&h)));
     }
     if let Some(a) = acts(y).iter().find(|a| leads(a, |d| gone.contains(&d))) {
         return Err(Error::Msg(format!("enemy randomizer: {} still links to the leaf of a changed scrub", gyaml(a))));
     }
+    ungroup(y, &gone);
+    Ok(gone)
+}
+
+pub fn ungroup(y: &mut Byml, gone: &[u64]) {
+    let mine = |h: Option<u64>| -> bool { h.is_some_and(|h| gone.contains(&h)) };
     for g in y.root.get_mut("AiGroups").and_then(|l| l.as_arr_mut()).into_iter().flatten() {
         if let Some(l) = g.get_mut("References").and_then(|l| l.as_arr_mut()) {
             l.retain(|r| !mine(num(r.get("Reference"))));
@@ -154,7 +159,6 @@ fn strip(y: &mut Byml, changed: &Set<u64>) -> Res<Vec<u64>> {
             });
         }
     }
-    Ok(gone)
 }
 
 pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {

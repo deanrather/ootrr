@@ -36,6 +36,7 @@ pub struct Tally {
 }
 
 pub type Want = Tree<String, Map<u64, (String, String)>>;
+pub(crate) type Need = Map<String, Option<usize>>;
 
 pub fn flag(soul: &str) -> String {
     format!("{FP}{soul}")
@@ -53,7 +54,7 @@ pub fn in_soil(a: &Nd) -> bool {
     a.get("Dynamic").and_then(|d| d.get(SOIL)) == Some(&Nd::Bool(true))
 }
 
-fn table<'a>(y: &'a By, name: &str) -> Res<&'a [Nd]> {
+pub(crate) fn table<'a>(y: &'a By, name: &str) -> Res<&'a [Nd]> {
     y.root.get("Data").and_then(|d| d.get(name)).and_then(Nd::as_arr).ok_or_else(|| E::Msg(format!("enemy souls: the game data list has no {name} table")))
 }
 
@@ -166,10 +167,17 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put]) -> Res
     if bound.is_empty() {
         return Ok((Vec::new(), t));
     }
+    let (want, need, unwritten): (Want, Need, usize) = wants(rf, d, &bound, puts)?;
+    t.unwritten = unwritten;
+    commit(rf, have, want, need, t)
+}
+
+pub(crate) fn wants(rf: &Rf, d: &Data, bound: &[&Row], puts: &[Put]) -> Res<(Want, Need, usize)> {
+    let mut unwritten: usize = 0;
     let all: Vec<String> = files(rf)?;
     let mut want: Want = Tree::new();
-    let mut need: Map<String, Option<usize>> = Map::new();
-    for r in bound {
+    let mut need: Need = Map::new();
+    for &r in bound {
         let f: String = soul_flag(d, r);
         match d.placement(&r.id).filter(|p| p.source == Src::Vanilla) {
             Some(p) => {
@@ -183,7 +191,7 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put]) -> Res
             None => {
                 let ps: Vec<&Put> = puts.iter().filter(|x| x.id == r.id).collect();
                 if ps.is_empty() {
-                    t.unwritten += 1;
+                    unwritten += 1;
                     continue;
                 }
                 for x in &ps {
@@ -195,10 +203,10 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put]) -> Res
             }
         }
     }
-    commit(rf, have, want, need, t)
+    Ok((want, need, unwritten))
 }
 
-pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>>, mut t: Tally) -> Res<(Vec<Ot>, Tally)> {
+pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Need, mut t: Tally) -> Res<(Vec<Ot>, Tally)> {
     let list: By = By::parse(&raw(rf, have, LIST)?.0)?;
     let mut exps: Tree<String, Vec<Nd>> = Tree::new();
     let mut hits: Map<String, usize> = Map::new();
@@ -475,7 +483,7 @@ mod tests {
             *aigs = keep;
         }
         if let Some(acts) = r.get_mut("Actors").and_then(Nd::as_arr_mut) {
-            acts.retain(|a| !crate::difficulty::leever_forbid::is_zone(a));
+            acts.retain(|a| !crate::difficulty::leever_forbid::is_zone(a) && gyaml(a) != crate::difficulty::enemy_ghosts::GHOST_ACTOR);
             if !hashes.is_empty() {
                 acts.retain(|a| hof(a).is_none_or(|h| !hashes.contains(&h)));
             }
@@ -847,7 +855,7 @@ mod tests {
         let op: BS<&str> = off.iter().map(|x| x.path.as_str()).collect();
         let np: BS<&str> = on.iter().map(|x| x.path.as_str()).filter(|p| *p != LIST).collect();
         assert!(op.is_subset(&np), "every file the setting off writes is still written");
-        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && x.path != crate::difficulty::minions::DODONGO_PACK && x.path != crate::difficulty::minions::EGG_PACK && crate::difficulty::gates::pack_peer(&x.path).is_none() && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
+        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && !crate::difficulty::enemy_ghosts::writes(&x.path) && x.path != crate::difficulty::minions::DODONGO_PACK && x.path != crate::difficulty::minions::EGG_PACK && x.path != crate::difficulty::enemy_shutters::CARPENTER_FILE && crate::difficulty::gates::pack_peer(&x.path).is_none() && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
             let y: &Ot = off.iter().find(|y| y.path == x.path).unwrap();
             assert!(x.z == y.z, "{}: not a map file, changed", x.path);
         }
@@ -875,6 +883,19 @@ mod tests {
             Some(x) => rf.zs.decompress(&x.z).unwrap(),
             None => rf.read_zs(p).unwrap(),
         } };
+        let mut statues: usize = 0;
+        if mix.on() {
+            use crate::difficulty::armos_statues as arm;
+            let was: Vec<Nd> = actors(&rf.read_byml(arm::FILE).unwrap());
+            let now: Vec<Nd> = actors(&By::parse(&base(&mut rf, arm::FILE)).unwrap());
+            for h in arm::chosen(seed) {
+                let s: &Nd = was.iter().find(|a| hof(a) == Some(h)).unwrap();
+                let a: &Nd = now.iter().find(|a| crate::difficulty::extras::gyaml(a) == arm::ARMOS && a.get("Translate") == s.get("Translate")).unwrap();
+                souls.entry(arm::FILE.to_string()).or_default().insert(hof(a).unwrap(), flag(arm::SOUL));
+                statues += 1;
+            }
+            assert_eq!(statues, 2);
+        }
         let mut extra_hashes: usize = 0;
         let mut written_ids: BS<String> = BS::new();
         for x in off.iter().filter(|x| x.path.ends_with(EXT)) {
@@ -954,7 +975,7 @@ mod tests {
         assert!(s.plain + s.exp > 0);
         let skipped: usize = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_))).filter(|r| adds.iter().any(|a| a.id == r.id) && !written_ids.contains(&r.id)).count();
         assert!(note.contains(&format!("{skipped} extra placements not written")), "unwritten bound extras mismatch ({skipped}): {note}");
-        assert!(note.contains(&format!("{} enemies wait for their soul", s.plain + s.exp - areas + spiders)), "the note counts every changed actor and every ambush spider: {note}");
+        assert!(note.contains(&format!("{} enemies wait for their soul", s.plain + s.exp - areas - statues + spiders)), "the note counts every changed actor and every ambush spider: {note}");
         assert!(note.contains(&format!("{spiders} through the Zora's Domain ambush")), "{note}");
         assert_eq!(n_on.iter().filter(|n| !n.starts_with("Enemy souls: ") && !n.starts_with("Enemy soul seals: ") && !n.starts_with("Enemy soul shutters: ")).cloned().collect::<Vec<String>>(), n_off);
     }

@@ -15,6 +15,7 @@ pub mod gerudo;
 pub mod gohma_laser;
 pub mod guay;
 pub mod gossip_missile;
+pub mod hookshot_shock;
 pub mod kamikaze_keese;
 pub mod kit;
 pub mod knuckles;
@@ -143,6 +144,7 @@ pub fn sources() -> Vec<String> {
         out.extend((f.sources)());
     }
     out.extend(skin::sources());
+    out.extend(hookshot_shock::sources());
     out
 }
 
@@ -217,9 +219,12 @@ pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_Bubble_Green", include_str!("../../../../data/behaviors/Enemy_Bubble_Green.json")),
     ("Enemy_Bubble_Red", include_str!("../../../../data/behaviors/Enemy_Bubble_Red.json")),
     ("Enemy_Bubble_White", include_str!("../../../../data/behaviors/Enemy_Bubble_White.json")),
+    ("Enemy_DeadHand", include_str!("../../../../data/behaviors/Enemy_DeadHand.json")),
+    ("Enemy_DeadHand_Hand", include_str!("../../../../data/behaviors/Enemy_DeadHand_Hand.json")),
     ("Enemy_Dekubaba", include_str!("../../../../data/behaviors/Enemy_Dekubaba.json")),
     ("Enemy_Dekubaba_Withered", include_str!("../../../../data/behaviors/Enemy_Dekubaba_Withered.json")),
     ("Enemy_Dinolfos", include_str!("../../../../data/behaviors/Enemy_Dinolfos.json")),
+    ("Enemy_Beamos", include_str!("../../../../data/behaviors/Enemy_Beamos.json")),
     ("Enemy_Dodongo", include_str!("../../../../data/behaviors/Enemy_Dodongo.json")),
     ("Enemy_DungeonBoss_Ganon", include_str!("../../../../data/behaviors/Enemy_DungeonBoss_Ganon.json")),
     ("Enemy_DungeonBoss_Twinrova", include_str!("../../../../data/behaviors/Enemy_DungeonBoss_Twinrova.json")),

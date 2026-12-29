@@ -28,6 +28,7 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("Magic", &["Item_FairyBless_MP", "Item_FairyBless_MPDouble"]),
     ("Ocarina", &["Item_Ocarina_Fairy", "Item_Ocarina_Time"]),
     ("WalletChild", &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"]),
+    (crate::agony_stone::FAMILY, &crate::agony_stone::TIERS),
 ];
 
 pub const SMALL_FLOW: &str = "Event/EventFlow/Dm_SY_TreasureboxSmall.bfevfl.zs";
@@ -63,7 +64,7 @@ pub fn skip_extra_rupees(f: &Flow, at: u16) -> u16 {
 }
 
 /// Runs `then` after the extra rupees of a no-bag give: PouchSystemActor.EventTriggerIncreaseRupee.
-fn extra_rupees(f: &mut Flow, then: u16) -> Res<u16> {
+pub(crate) fn extra_rupees(f: &mut Flow, then: u16) -> Res<u16> {
     let (a, x): (u16, u16) = crate::dungeon_credit::action_slot(f, "PouchSystemActor", "EventTriggerIncreaseRupee")?;
     let c: Cont = Cont { items: vec![("Value".to_string(), Val::Int(NO_BAG_EXTRA))] };
     push(f, Kind::Action { next: then, actor: a, act: x, params: Some(c) })
@@ -1308,10 +1309,7 @@ mod tests {
     }
 
     #[test]
-    fn the_child_wallet_family_is_the_last_row_with_three_tiers_and_needs_every_holder() {
-        let last: &(&str, &[&str]) = FAMILIES.last().unwrap();
-        assert_eq!(last.0, "WalletChild");
-        assert_eq!(last.1, &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"][..]);
+    fn the_child_wallet_family_has_three_tiers_and_needs_every_holder() {
         assert_eq!(tiers("WalletChild").unwrap(), &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"][..]);
         assert_eq!(tiers("Wallet").unwrap(), &["Item_Wallet_Medium", "Item_Wallet_Large"][..]);
         assert!(needs_every_holder("WalletChild"));

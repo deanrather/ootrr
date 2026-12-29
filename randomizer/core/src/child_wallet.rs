@@ -147,7 +147,7 @@ pub fn with(mut d: Data, on: bool) -> Data {
 }
 
 pub fn load(s: &Settings) -> Res<Data> {
-    Ok(with(Data::load()?, on(s)?))
+    Ok(crate::agony_stone::with(with(Data::load()?, on(s)?), crate::agony_stone::on(s)?))
 }
 
 pub fn pool(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &mut Placement) -> Res<Vec<String>> {

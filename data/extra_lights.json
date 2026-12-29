@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "maps": {
+    "ZoraRiver_Child": [
+      {
+        "name": "ZoraRiver_Child_01",
+        "kind": "spot",
+        "pos": [-29.558, 102.724, -1.267],
+        "y_offset": 6.0,
+        "lat": 0.0,
+        "lon": 0.0,
+        "intensity": 6000.0,
+        "source_radius": 1.0,
+        "attenuation_distance": 16.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
+        "color_temp": 4500.0
+      },
+      {
+        "name": "ZoraRiver_Child_02",
+        "kind": "spot",
+        "pos": [15.968, 102.998, -13.034],
+        "y_offset": 6.0,
+        "lat": 0.0,
+        "lon": 0.0,
+        "intensity": 6000.0,
+        "source_radius": 1.0,
+        "attenuation_distance": 16.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
+        "color_temp": 4500.0
+      },
+      {
+        "name": "ZoraRiver_Child_03",
+        "kind": "spot",
+        "pos": [98.933, 120.048, -62.179],
+        "y_offset": 6.0,
+        "lat": 0.0,
+        "lon": 0.0,
+        "intensity": 6000.0,
+        "source_radius": 1.0,
+        "attenuation_distance": 16.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
+        "color_temp": 4500.0
+      }
+    ]
+  }
+}

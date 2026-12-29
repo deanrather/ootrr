@@ -1,3 +1,4 @@
+use crate::enemy_health_bars::item::BAR;
 use crate::settings::Settings;
 
 pub mod carrier;
@@ -123,6 +124,7 @@ pub struct Boss {
     pub dict: &'static str,
     pub poses: &'static str,
     pub below: f32,
+    pub rot: [f32; 3],
 }
 
 pub const BOSSES: [Boss; 9] = [
@@ -140,6 +142,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Gohma_Dictionary",
         poses: POSES,
         below: 0.206,
+        rot: [0.0; 3],
     },
     Boss {
         tag: "Dodongo",
@@ -155,6 +158,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Dodongo_Dictionary",
         poses: POSES,
         below: 0.0,
+        rot: [0.0; 3],
     },
     Boss {
         tag: "Barinade",
@@ -170,6 +174,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Barinade_Dictionary",
         poses: "Enemy_DungeonBoss_Barinade_Animation",
         below: 0.0,
+        rot: [0.0; 3],
     },
     Boss {
         tag: "Phantom",
@@ -185,6 +190,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_PhantomGanon_Dictionary",
         poses: POSES,
         below: 0.219,
+        rot: [0.0; 3],
     },
     Boss {
         tag: "Volvagia",
@@ -200,6 +206,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Volvagia_Dictionary",
         poses: POSES,
         below: 0.0,
+        rot: [0.0; 3],
     },
     Boss {
         tag: "Morpha",
@@ -215,6 +222,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Morpha_Dictionary",
         poses: POSES,
         below: 0.0,
+        rot: [0.0; 3],
     },
     Boss {
         tag: "Bongo",
@@ -230,6 +238,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_BongoBongo_Dictionary",
         poses: POSES,
         below: 0.122,
+        rot: [0.0; 3],
     },
     Boss {
         tag: "Twinrova",
@@ -245,6 +254,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Twinrova_Dictionary",
         poses: POSES,
         below: 0.407,
+        rot: [0.0; 3],
     },
     Boss {
         tag: "Ganon",
@@ -260,6 +270,7 @@ pub const BOSSES: [Boss; 9] = [
         dict: "Enemy_DungeonBoss_Ganondorf_Dictionary",
         poses: POSES,
         below: 0.242,
+        rot: [0.0; 3],
     },
 ];
 
@@ -288,7 +299,7 @@ pub fn mode(s: &Settings, navi: crate::qol::navi_return::Mode, bad: &mut Vec<Str
 }
 
 pub const HOMES: [&str; DUNGEON_BOSSES] = ["the Deku Tree", "Dodongo's Cavern", "Jabu-Jabu's Belly", "the Forest Temple", "the Fire Temple", "the Water Temple", "the Shadow Temple", "the Spirit Temple"];
-pub const KEY_CUE: &str = "This soul is key.";
+pub const KEY_CUE: &str = "along the Hero's Path";
 
 pub fn said(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>) -> String {
     let home: Option<usize> = BOSSES[..DUNGEON_BOSSES].iter().position(|x| x.tag == b.tag);
@@ -300,11 +311,20 @@ pub fn said(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>) -> String {
 
 pub fn said_with(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>, key: bool) -> String {
     let base: String = said(b, door);
-    if key {
-        format!("{base} {}{KEY_CUE}{}", crate::npc_hints::HI, crate::npc_hints::LO)
-    } else {
-        base
+    if !key {
+        return base;
     }
+    let cue: String = format!("{}{KEY_CUE}{}", crate::npc_hints::HI, crate::npc_hints::LO);
+    let Some((first, rest)) = base.split_once(". ") else {
+        return format!("{base} {cue}.");
+    };
+    let body: &str = rest.strip_suffix('.').unwrap_or(rest);
+    let second: String = if body.ends_with(" now appear") && !body.starts_with("Its ") {
+        format!("They now appear {cue}.")
+    } else {
+        format!("{body} {cue}.")
+    };
+    format!("{first}!\n{second}")
 }
 
 pub fn required_tags(d: &crate::slice::data::Data, seed: &crate::settings::seed::SeedFile) -> std::collections::BTreeSet<&'static str> {
@@ -326,7 +346,11 @@ pub fn required_tags(d: &crate::slice::data::Data, seed: &crate::settings::seed:
 }
 
 pub fn all() -> impl Iterator<Item = &'static Boss> {
-    BOSSES.iter().chain(crate::enemy_souls::souls::all())
+    BOSSES.iter().chain(crate::enemy_souls::souls::all()).chain(std::iter::once(&BAR))
+}
+
+pub fn is_flag(flag: &str) -> bool {
+    flag == BAR.flag || flag.starts_with("Ootrr_BossSoul_") || flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX)
 }
 
 pub fn of_item(item: &str) -> Option<&'static Boss> {
@@ -338,8 +362,16 @@ pub fn of_tag(tag: &str) -> Option<&'static Boss> {
 }
 
 impl Boss {
+    pub fn is_bar(&self) -> bool {
+        self.tag == BAR.tag
+    }
+
     pub fn shown(&self) -> String {
-        format!("{} Soul", self.name)
+        if self.is_bar() { self.item.to_string() } else { format!("{} Soul", self.name) }
+    }
+
+    pub fn look(&self) -> &'static str {
+        if self.is_bar() { crate::enemy_health_bars::HEART_BASE } else { crate::soul_model::TOKEN }
     }
 }
 
@@ -493,8 +525,12 @@ mod tests {
         let b: &Boss = &BOSSES[0];
         assert_eq!(said_with(b, None, false), said(b, None));
         let highlighted: String = said_with(b, None, true);
-        assert!(highlighted.starts_with(b.text) && highlighted.contains(KEY_CUE) && highlighted.contains(crate::npc_hints::HI));
+        assert!(highlighted.contains("!\n") && highlighted.contains(KEY_CUE) && highlighted.contains(crate::npc_hints::HI));
         assert!(crate::msbt::from_markup(&highlighted).is_ok());
+        let slug: &Boss = crate::enemy_souls::of_item("Torch Slug Soul").unwrap();
+        let slug_key: String = said_with(slug, None, true);
+        assert_eq!(slug_key, format!("You found the soul of the Torch Slug!\nThey now appear {}{KEY_CUE}{}.", crate::npc_hints::HI, crate::npc_hints::LO));
+        assert!(crate::msbt::from_markup(&slug_key).is_ok());
         let d: Data = Data::load().unwrap();
         let mut s: Settings = with(Mode::Dungeons);
         s.set(crate::qol::NAVI, Value::s("everywhere")).unwrap();

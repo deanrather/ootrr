@@ -6,7 +6,7 @@
 
 use super::logic::{self, Member, BOOL, CREATE, DEAD, NAME, STR};
 use crate::ainb::build::{Spec, IDLE, QUERY};
-use crate::ainb::{audit, Ainb};
+use crate::ainb::{audit, Ainb, Plug};
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::{give_queries, multi_node, qpos, queries, rewire, BOOL_IN, OR, TRUE_OUT};
 
@@ -158,7 +158,38 @@ fn join(a: &mut Ainb, s: &Steered) -> Res<()> {
         }
         give_queries(a, *i, &want)?;
     }
-    logic::reveal(a, twin, &s.member)
+    let taken: usize = logic::reveal_node(a, twin, &s.member)?;
+    gate_orig(a, of, taken, &s.member.flag, &format!("{} {} gate", super::SEED, s.of))
+}
+
+fn gate_orig(a: &mut Ainb, of: usize, taken: usize, flag: &str, seed: &str) -> Res<()> {
+    let g: usize = a.find_in(of, BOOL, CREATE).ok_or(E::Format("gold twins: steered actor lacks Logic_Create"))?;
+    let x: crate::ainb::Input = a.input(BOOL, g).ok_or(E::Format("gold twins: steered actor lacks Logic_Create input"))?;
+    let extra: Option<(usize, u16)> = if x.src >= 0 {
+        Some((x.src as usize, x.plug as u16))
+    } else if x.val.iter().any(|&b| b != 0) {
+        None
+    } else {
+        return Ok(());
+    };
+    let gate: usize = logic::vanilla_gate(a, taken, flag, seed, extra)?;
+    if x.src >= 0 {
+        return rewire(a, of, g, x.src, x.name, gate, TRUE_OUT);
+    }
+    let at: usize = g * BOOL_IN;
+    let to: i16 = i16::try_from(gate).map_err(|_| E::Format("gold twins: graph element index too large"))?;
+    a.ins[BOOL][at + 4..at + 6].copy_from_slice(&to.to_le_bytes());
+    a.ins[BOOL][at + 6..at + 8].copy_from_slice(&TRUE_OUT.to_le_bytes());
+    a.ins[BOOL][at + 8..at + 12].copy_from_slice(&0u32.to_le_bytes());
+    let pos: usize = a.params[of].pl[0][0] as usize;
+    a.params[of].add_plug(0, pos, Plug { a: gate as u32, b: x.name, extra: Vec::new() })?;
+    let mut want: Vec<u16> = queries(a, of);
+    let q: u16 = qpos(a, gate)?;
+    if !want.contains(&q) {
+        want.push(q);
+        give_queries(a, of, &want)?;
+    }
+    Ok(())
 }
 
 pub fn build(graph: &[u8], twins: &[Steered]) -> Res<Vec<u8>> {
@@ -231,9 +262,14 @@ mod tests {
                 assert_eq!(old, at(&a, &t.of));
                 assert_eq!(b.el_name(new), a.el_name(old));
                 for n in INPUTS {
-                    let (x, z) = (b.input(BOOL, b.find_in(old, BOOL, n).unwrap()).unwrap(), b.input(BOOL, b.find_in(new, BOOL, n).unwrap()).unwrap());
-                    assert_eq!((x.src, x.plug, x.flags, x.val), (z.src, z.plug, z.flags, z.val), "{} {n}", t.of);
+                    let (w, z) = (a.input(BOOL, a.find_in(old, BOOL, n).unwrap()).unwrap(), b.input(BOOL, b.find_in(new, BOOL, n).unwrap()).unwrap());
+                    assert_eq!((w.src, w.plug, w.flags, &w.val), (z.src, z.plug, z.flags, &z.val), "{} {n} twin", t.of);
+                    if n != CREATE {
+                        let x: crate::ainb::Input = b.input(BOOL, b.find_in(old, BOOL, n).unwrap()).unwrap();
+                        assert_eq!((x.src, x.plug, x.flags, &x.val), (z.src, z.plug, z.flags, &z.val), "{} {n}", t.of);
+                    }
                 }
+                assert_eq!(logic::gated_orig(&b, &t.member.pick).as_deref(), Some(t.of.as_str()), "{}", t.of);
                 // What read the rock before reads an OR of the rock and its twin now.
                 for (i, g, outs) in readers(&a, old) {
                     let (was, now): (Vec<(usize, u16)>, Vec<(usize, u16)>) = (sources(&a, g), sources(&b, g));

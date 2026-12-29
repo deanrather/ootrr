@@ -1,0 +1,33 @@
+{
+  "format": 2,
+  "enemy": "Enemy_DeadHand_Hand",
+  "base": "Enemy_DeadHand_Hand",
+  "changes": [
+    {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/Hammer",
+      "to": 0.5
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "data",
+      "file": "DeadHandHand",
+      "path": "AppearTime",
+      "to": 65.0
+    },
+    {
+      "op": "data",
+      "file": "DeadHandHand",
+      "path": "AppearOffsetTime",
+      "to": 55.0
+    },
+    {
+      "op": "data",
+      "file": "DeadHandHand",
+      "path": "HandIKStopFrame",
+      "to": 90.0
+    }
+  ]
+}

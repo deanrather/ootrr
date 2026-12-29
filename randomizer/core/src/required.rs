@@ -3,7 +3,7 @@ use std::path::Path as P;
 
 use crate::ainb::start;
 use crate::bomb_lift;
-use crate::difficulty::{enemy_seals, enemy_shutters, gates};
+use crate::difficulty::{enemy_ghosts, enemy_seals, enemy_shutters, gates};
 use crate::fast;
 use crate::flags_build::LIST_PATH;
 use crate::flow_locations::path_of;
@@ -44,6 +44,8 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(fast::reveal::files());
     out.insert(intro_skip::FILE.to_string());
     out.extend(crate::qol::files());
+    out.extend(crate::qol::owl_exit::sources());
+    out.extend(crate::qol::owl_land::sources());
     out.extend(SPOTS.iter().map(|s| s.flow.to_string()));
     out.extend(song_models::SONGS.iter().map(|s| song_models::pack_of(s)));
     out.extend(crate::soul_model::sources());
@@ -55,10 +57,13 @@ pub fn list(d: &Data) -> Vec<String> {
     for b in gates::SOUL_BARRIERS {
         out.insert(b.base_pack.to_string());
     }
+    out.extend(enemy_ghosts::sources());
     out.insert(enemy_seals::CHECK_PACK.to_string());
     out.insert(enemy_seals::TEMPLATE_LOGIC.to_string());
     out.insert(path_of(&format!("{}.bfevfl", enemy_seals::TEMPLATE_FLOW)));
     out.extend(enemy_shutters::doors().unwrap_or_default().iter().map(|d| format!("Logic/{}.logic.module.ainb", d.module)));
+    out.extend(enemy_shutters::SAFETY_TRIGGERS.iter().map(|s| format!("Logic/{}.logic.module.ainb", s.module)));
+    out.insert(enemy_shutters::CARPENTER_FILE.to_string());
     out.extend(crate::enemy_rando::write::drown_packs());
     out.insert(crate::difficulty::fast_redead::FILE.to_string());
     out.insert(crate::difficulty::dead_hand_darkness::PALETTES.to_string());
@@ -66,6 +71,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::difficulty::respawn::always_files());
     out.extend(crate::difficulty::respawn::killer::PLAYER_PACKS.iter().map(|s| (*s).to_string()));
     out.insert(crate::difficulty::respawn::killer::RETRY_AINB.to_string());
+    out.extend(crate::difficulty::stalfos_hidden::sources());
     out.extend(crate::difficulty::flows::BOTTLE_FLOWS.iter().map(|(f, _)| f.to_string()));
     out.extend(crate::difficulty::darkness::sources());
     out.extend(crate::difficulty::fairy_cutscene::sources());
@@ -74,7 +80,12 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::enhanced_camera::PACK.to_string());
     out.insert(crate::enhanced_camera::EAR_PACK.to_string());
     out.insert(crate::enhanced_camera::ACTOR_INFO.to_string());
+    out.insert(crate::enemy_health_bars::NAVI_PACK.to_string());
+    out.insert(crate::pickup_pack::pack_of(crate::enemy_health_bars::HEART_BASE));
+    out.insert(song_models::NAMES.to_string());
+    out.extend(crate::enemy_health_bars::dark::sources());
     out.extend(crate::enhanced_camera::FADES.iter().map(|f| f.pack.to_string()));
+    out.extend(crate::ageless::hook_wheel::sources());
     out.extend(crate::enemy_insanity::give::sources());
     out.insert(crate::child_wallet::pot::PACK.to_string());
     out.insert(crate::difficulty::fire_boulders::BASE_PACK.to_string());
@@ -82,12 +93,19 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::difficulty::fire_boulders::BULLET_PACK.to_string());
     out.extend(crate::difficulty::hazards::sources());
     out.extend(crate::difficulty::fireballs::sources());
+    out.extend(crate::agony_stone::sources());
     out.insert(crate::open_world::WATER_FILE.to_string());
     out.extend(crate::gates::special::files());
     out.insert(crate::difficulty::minions::DODONGO_PACK.to_string());
     out.insert(crate::difficulty::minions::EGG_PACK.to_string());
+    out.insert(crate::difficulty::museum_presence::FILE.to_string());
     out.extend(crate::flair::sources());
     out.extend(crate::bombchu_open::SCHEDULES.iter().map(|s| crate::gerudo_card::schedule_path(s)));
+    out.insert(crate::entr::map_labels::PARAM.to_string());
+    out.insert(crate::now_playing::TABLE.to_string());
+    out.insert(crate::open_world::king_zora::SCHEDULE_PACK.to_string());
+    out.insert(crate::open_world::king_zora::DEFAULT_SCHEDULE.to_string());
+    out.insert(crate::open_world::king_zora::ACTOR_PACK.to_string());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }

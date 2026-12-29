@@ -26,6 +26,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "trigger", title: "Trigger action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BasicAttack"), tried: Tried::No, choices: &[], note: "Action command whose pool the shot joins." },
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Shot"), tried: Tried::No, choices: &[], note: "Variation suffix of the new command (<verb>:<variation>)." },
         ParamDef { key: "chance", title: "Shot chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(25), tried: Tried::No, choices: &[], note: "0 to 100 chance to shoot instead of the trigger action." },
+        ParamDef { key: "min_dist", title: "Minimum range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 to disable, or up to 30 metres. Closer than this, the enemy runs the trigger action instead of shooting." },
         ParamDef { key: "donor_actor", title: "Shooter donor actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_Poe_Hyrule"), tried: Tried::No, choices: &[], note: "Actor whose ShooterParam is copied onto this enemy." },
         ParamDef { key: "donor_projectile", title: "Donor projectile actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PoeHyrule_Bullet_FireBall"), tried: Tried::No, choices: &[], note: "Projectile actor cloned for this enemy. Its own flight and range are kept." },
         ParamDef { key: "projectile_name", title: "Projectile name override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to derive a unique projectile name from the enemy id." },
@@ -344,6 +345,10 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let trigger: String = param_str(&CARD, values, "trigger", at)?;
     let variation: String = param_str(&CARD, values, "variation", at)?;
     let chance: i32 = param_s32(&CARD, values, "chance", at)?;
+    let min_dist: f32 = param_f32(&CARD, values, "min_dist", at)?;
+    if !min_dist.is_finite() || !(0.0..=30.0).contains(&min_dist) {
+        return Err(refuse("Use 0.0 to 30.0 m for min_dist".into()).into());
+    }
     let donor_actor: String = param_str(&CARD, values, "donor_actor", at)?;
     let donor_projectile: String = param_str(&CARD, values, "donor_projectile", at)?;
     let raw_name: String = param_str(&CARD, values, "projectile_name", at)?;
@@ -467,9 +472,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         Some(original.cmd_root(&hop_step).ok_or_else(|| refuse(format!("no {hop_step} action")))?)
     };
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing action root graph"))?;
-    if a.cmd_root(&trigger).is_none() {
-        return Err(refuse(format!("no {trigger} action")).into());
-    }
+    let trig_root: usize = a.cmd_root(&trigger).ok_or_else(|| refuse(format!("no {trigger} action")))?;
     if a.cmd_root(&command).is_some() {
         return Err(refuse(format!("{command} already exists in ActionRoot")).into());
     }
@@ -491,7 +494,29 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         None => None,
     };
     let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, reset_form, hop };
-    let state: usize = build(a, &seed, &shot)?;
+    let raw_state: usize = build(a, &seed, &shot)?;
+    let state: usize = if min_dist > 0.0 {
+        let fallback: usize = tuned_copy(a, trig_root, &[], &format!("{seed} close fallback"))?
+            .ok_or_else(|| refuse(format!("could not copy {trigger} for min_dist fallback")))?;
+        let me: usize = a.add_node(&Spec::query("QueryActorGetPosition", &format!("{seed} self")).spare(VEC3, "Position"))?;
+        let target: usize = live_target(a, &format!("{seed} target"))?;
+        let dir: usize = toward(a, &format!("{seed} dist"), true, (me, "Position"), (target, "LastUpdatedPos"))?;
+        let too_close: usize = a.add_node(
+            &Spec::query("QueryMathLessOrEqualF32", &format!("{seed} close"))
+                .idle(2, "F32", f32_le(0.0))
+                .constant(2, "F32Base", f32_le(min_dist))
+                .out(BOOL, "Bool"),
+        )?;
+        a.feed(too_close, 2, "F32", dir, "TargetDistance")?;
+        let gate_seed: String = format!("{seed} range gate");
+        let mut sw: Spec = hook::switch(&gate_seed, too_close, fallback, raw_state);
+        for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
+            x.2 = hook::flag(true);
+        }
+        a.add_node(&sw)?
+    } else {
+        raw_state
+    };
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     let cool_info: Option<(i32, String)> = if !recover_verb.is_empty() {
         let vid: i32 = super::feints::verb_id(&recover_verb).ok_or_else(|| refuse(format!("Unsupported recover_verb {recover_verb:?}")))?;

@@ -871,7 +871,7 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
         &[
             Entry::Plain(crate::ageless::DEKU_SHIELD),
             Entry::Plain(crate::ageless::HYLIAN_SHIELD),
-            gray_check("Ageless Mirror Shield", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            Entry::Plain(crate::ageless::MIRROR_SHIELD),
         ],
     ),
     port_group(
@@ -879,8 +879,8 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
         "",
         "Ageless Tunics",
         &[
-            gray_check("Ageless Goron Tunic", "Not supported yet. Requires game code changes that OOTRR does not make."),
-            gray_check("Ageless Zora Tunic", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            gray_check("Ageless Goron Tunic", "Only Adult Link can wear the Goron Tunic."),
+            gray_check("Ageless Zora Tunic", "Only Adult Link can wear the Zora Tunic."),
         ],
     ),
     port_group(
@@ -888,8 +888,8 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
         "",
         "Ageless Boots",
         &[
-            gray_check("Ageless Iron Boots", "Not supported yet. Requires game code changes that OOTRR does not make."),
-            gray_check("Ageless Hover Boots", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            gray_check("Ageless Iron Boots", "Only Adult Link can wear the Iron Boots."),
+            gray_check("Ageless Hover Boots", "Only Adult Link can wear the Hover Boots."),
         ],
     ),
     port_group(
@@ -965,7 +965,7 @@ pub const MENU: &[Page] = &[
         id: "tweaks",
         label: "Tweaks",
         heading: GAMEPLAY,
-        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"]), sec("Time travel", &[crate::sot_swap::SETTING])],
+        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings", crate::enemy_health_bars::SETTING]), sec("Time travel", &[crate::sot_swap::SETTING])],
     },
     Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[] },
     Page {
@@ -988,6 +988,7 @@ pub const MENU: &[Page] = &[
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
     Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
     Page { id: "grottos", label: "Grotto Shuffle", heading: IN_DEV, sections: &[sec("Grotto Shuffle", &[crate::grotto_shuffle::SETTING])] },
+    Page { id: "agony_stone", label: crate::agony_stone::LABEL, heading: IN_DEV, sections: &[sec(crate::agony_stone::LABEL, &[crate::agony_stone::SETTING])] },
     Page { id: "dampe_tour", label: "Dampé's Tour",heading: GAMEPLAY, sections: &[sec("Time of day", &["dampe_tour_any_time"])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
@@ -1230,9 +1231,9 @@ mod tests {
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_stays_in_dev() {
+    fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_and_the_agony_stone_stay_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, vec!["grottos"]);
+        assert_eq!(in_dev, vec!["grottos", "agony_stone"]);
         assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("dungeon"));
         for (id, page) in [
             ("starting_age", "world"),
@@ -1276,6 +1277,10 @@ mod tests {
         assert_eq!(labels, vec!["Sanities", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
         for s in &secs[3..] {
             assert_eq!(s.get("group").and_then(|x| x.as_str()), Some("Ageless"));
+            for it in s.get("items").and_then(|x| x.as_arr()).unwrap().iter().filter(|x| x.get("stub").is_some()) {
+                let tip: &str = it.get("tip").and_then(|x| x.as_str()).unwrap();
+                assert!(tip.starts_with("Only Adult Link can ") && tip.ends_with('.'), "{tip}");
+            }
         }
         for id in crate::ageless::ALL_IDS {
             assert_eq!(control(id).map(|c| c.page.id), Some("experimental"), "{id}");
@@ -1285,7 +1290,9 @@ mod tests {
         assert!(stubs.is_empty(), "{stubs:?}");
         let shields: &[Json] = secs[4].get("items").and_then(|x| x.as_arr()).unwrap();
         let shield_stubs: Vec<&str> = shields.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
-        assert_eq!(shield_stubs, vec!["Ageless Mirror Shield"]);
+        assert!(shield_stubs.is_empty(), "{shield_stubs:?}");
+        let shield_ids: Vec<&str> = secs[4].get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap()).collect();
+        assert_eq!(shield_ids, crate::ageless::SHIELD_IDS);
         let tunics: &[Json] = secs[5].get("items").and_then(|x| x.as_arr()).unwrap();
         let tunic_stubs: Vec<&str> = tunics.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
         assert_eq!(tunic_stubs, vec!["Ageless Goron Tunic", "Ageless Zora Tunic"]);

@@ -1,11 +1,19 @@
 use std::collections::BTreeMap as BM;
 
+use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::{audit, retitle, Ainb};
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Event, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
-use crate::difficulty::ambush::{actor, euler, fresh, list, text};
+use crate::chest_slot::LIST;
+use crate::difficulty::ambush::{actor, euler, fresh, link, list, text, GROUPS};
+use crate::difficulty::gates::{id_for, AND_NODE, BOOL, CREATE, DELAY_NODE, DELETE, F32, INT, NAME, NODE, RESPAWN, STR};
+use crate::difficulty::saved_flags::{logic_get, register_list};
 use crate::error::{Error, Res};
+use crate::gates::scene::one_input;
+use crate::gerudo_card::{multi_node, AND, OR};
 use crate::msbt::{self, Msbt};
+use crate::murmur::murmur3_32;
 use crate::npc_hints::{item_phrase, layout, lead_codes, place, where_is, HI, LO};
 use crate::placement::hash_of;
 use crate::romfs::Romfs;
@@ -20,12 +28,34 @@ pub const SETTING: &str = "kaepora_hint";
 pub const NUM: u16 = 152;
 pub const OWL: &str = "Npc_Kaepora_KokiriForest";
 pub const BASE: &str = "Npc_Kaepora_DeathMountainTrail";
-pub const MAP_FILE: &str = "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.zs";
+pub(crate) const LAKE: &str = "Npc_Kaepora_LakeHylia";
+pub const MAP_FILE: &str = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs";
+pub(crate) const LAND_FILE: &str = "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.zs";
 pub const MSG_FILE: &str = "EventFlowMsg/Npc_Kaepora_DeathMountainTrail.msbt";
 pub const MESSAGE_OWNER: &str = BASE;
 pub const SEED: &str = "ootrr kaepora hint";
-pub const SPOT: [f32; 3] = [-16.35, 119.23, -36.2];
-pub const FACING: f32 = -2.7558;
+pub(crate) const SPOTS: &[([f32; 3], f32); 14] = &[
+    ([-16.35, 119.23, -36.2], -2.7558),
+    ([-38.224, 119.792, 8.19], 138.1_f32.to_radians()),
+    ([-39.706, 118.101, -4.819], 107.9_f32.to_radians()),
+    ([-72.903, 119.16, 1.086], 100.3_f32.to_radians()),
+    ([-72.888, 116.168, -47.102], 60.9_f32.to_radians()),
+    ([-23.92, 115.15, -6.39], 116.1_f32.to_radians()),
+    ([-15.03, 117.11, 14.21], 169.6_f32.to_radians()),
+    ([23.99, 111.91, 12.22], (-126.8_f32).to_radians()),
+    ([8.17, 113.89, -27.5], (-51.8_f32).to_radians()),
+    ([-39.78, 122.0, -53.67], 36.3_f32.to_radians()),
+    ([4.95, 114.017, 28.272], (-160.4_f32).to_radians()),
+    ([93.522, 118.718, -43.83], (-66.6_f32).to_radians()),
+    ([80.965, 115.298, -17.694], (-87.4_f32).to_radians()),
+    ([59.627, 114.643, -20.206], (-95.9_f32).to_radians()),
+];
+pub(crate) const STEM: &str = "Kaepora_KokiriForest";
+pub(crate) const ROLL: &str = "TriggerGeneralCreateRandomF32";
+pub(crate) const COMPARE: &str = "OperateCompareF32";
+pub(crate) const MET: &str = "Ootrr_KaeporaMet";
+pub(crate) const MET_EVENT: &str = "OOTRRKaeporaMet";
+pub(crate) const SET_BOOL: &str = "EventTriggerSetGameDataBool";
 pub const MAX_LINKS: usize = 64;
 pub const LABEL: &str = "OOTRRHint_";
 pub const DONE: &str = "OOTRRHint_Done";
@@ -417,14 +447,144 @@ pub fn text_bytes(raw: &[u8], links: &[Link]) -> Res<Vec<u8>> {
     sarc::write(&files)
 }
 
-pub fn map_bytes(raw: &[u8], raws: &[&[u8]], at: [f32; 3], yaw: f32) -> Res<Vec<u8>> {
+pub(crate) fn met_bytes(raw: &[u8], name: &str) -> Res<Vec<u8>> {
+    let mut b: Bf = Bf::parse(raw)?;
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == name).ok_or_else(|| Error::Msg(format!("kaepora: the flow {name} is not in its file")))?;
+    if f.events.iter().any(|e| e.name == MET_EVENT) {
+        return Err(Error::Msg(format!("kaepora: {name} already notes that Link met the owl")));
+    }
+    let (actor, act, mut p): (u16, u16, Cont) = f
+        .events
+        .iter()
+        .find_map(|e| match &e.kind {
+            Kind::Action { actor, act, params: Some(p), .. } if f.actors.get(*actor as usize).and_then(|a| a.actions.get(*act as usize)).is_some_and(|n| n == SET_BOOL) => Some((*actor, *act, p.clone())),
+            _ => None,
+        })
+        .ok_or_else(|| Error::Msg(format!("kaepora: {name} sets no flag of its own, the game files differ")))?;
+    let mut set: usize = 0;
+    for (k, v) in p.items.iter_mut() {
+        match k.as_str() {
+            GAME_DATA => *v = Val::Str(MET.to_string()),
+            "Value" => *v = Val::Bool(0x8000_0001),
+            _ => continue,
+        }
+        set += 1;
+    }
+    if set != 2 {
+        return Err(Error::Msg(format!("kaepora: the flag event of {name} lacks a name or a value")));
+    }
+    let entry: usize = f.entries.iter().position(|e| e.name == TALK).ok_or_else(|| Error::Msg(format!("kaepora: {name} has no Talk entry")))?;
+    let next: u16 = f.entries[entry].main;
+    f.entries[entry].main = push(f, MET_EVENT.to_string(), Kind::Action { next, actor, act, params: Some(p) })?;
+    b.write_checked()
+}
+
+pub(crate) fn graph_names() -> (String, String) {
+    let tag: u32 = murmur3_32(format!("{SEED} module").as_bytes(), 0) & 0xffff;
+    let name: String = format!("{STEM}_{tag:04x}");
+    (format!("Logic/Module/{STEM}/{name}.logic.module.ain"), format!("Logic/{name}.logic.module.ainb"))
+}
+
+fn owl_ids() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for i in 0..SPOTS.len() {
+        out.push(id_for(OWL, &format!("{SEED} owl {i}"), &out));
+    }
+    out
+}
+
+fn word(v: u32) -> Vec<u8> {
+    v.to_le_bytes().to_vec()
+}
+
+fn query(a: &mut Ainb, mut s: Spec) -> Res<usize> {
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
+pub(crate) fn graph_bytes(template: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(template)?;
+    let path: String = graph_names().1;
+    retitle(&mut a, path.trim_start_matches("Logic/").trim_end_matches(".ainb"));
+    let gate: usize = logic_get(&mut a, MET, &format!("{SEED} gate"))?;
+    let latch: usize = one_input(&mut a, AND_NODE, &format!("{SEED} latch"), gate, 0)?;
+    let seed: String = format!("{SEED} roll");
+    let roll: usize = query(&mut a, Spec::node(ROLL, &seed).prop(BOOL, "NoEventPause", word(1)).linked(BOOL, "IsDrive", latch, 1).out(F32, "F32"))?;
+    let seed: String = format!("{SEED} ready");
+    let delay: Spec = Spec::node(DELAY_NODE, &seed)
+        .prop(BOOL, "NoEventPause", word(1))
+        .idle(INT, "DelayBoolValue", word(1))
+        .linked(BOOL, "Bool", latch, 1)
+        .constant(F32, "Frame", 1.0_f32.to_le_bytes().to_vec())
+        .out(BOOL, "Bool");
+    let ready: usize = query(&mut a, delay)?;
+    let n: usize = SPOTS.len();
+    let mut upto: Vec<usize> = Vec::new();
+    for k in 1..n {
+        let seed: String = format!("{SEED} compare {k}");
+        let s: Spec = Spec::node(COMPARE, &seed)
+            .linked(F32, "F32_A", roll, 0)
+            .constant(F32, "F32_B", (k as f32 / n as f32).to_le_bytes().to_vec())
+            .spare(BOOL, "A_Bigger")
+            .out(BOOL, "A_Smaller")
+            .out(BOOL, "Equal");
+        let c: usize = query(&mut a, s)?;
+        upto.push(multi_node(&mut a, OR, &format!("{SEED} up to {k}"), &[(c, 1), (c, 2)])?);
+    }
+    for (i, id) in owl_ids().iter().enumerate() {
+        let mut ins: Vec<(usize, u16)> = vec![(ready, 0)];
+        if i > 0 {
+            ins.push((upto[i - 1], 0));
+        }
+        if i + 1 < n {
+            ins.push((upto[i], 1));
+        }
+        let pick: usize = multi_node(&mut a, AND, &format!("{SEED} pick {i}"), &ins)?;
+        let name: Vec<u8> = word(a.pool.add(id));
+        let seed: String = format!("{SEED} {id}");
+        let s: Spec = Spec::node(NODE, &seed)
+            .prop(STR, NAME, name)
+            .linked(BOOL, CREATE, pick, 1)
+            .idle(BOOL, DELETE, word(0))
+            .idle(BOOL, RESPAWN, word(0))
+            .spare(BOOL, "Dead")
+            .spare(BOOL, "Logic_Alive");
+        query(&mut a, s)?;
+    }
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(Error::Msg(format!("kaepora: the perch graph does not check out: {}", bad.join(", "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    if Ainb::parse(&out)?.write()? != out {
+        return Err(Error::Format("kaepora: the perch graph does not read back"));
+    }
+    Ok(out)
+}
+
+pub fn map_bytes(raw: &[u8], raws: &[&[u8]]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
-    let h: u64 = fresh(raws, SEED);
     let acts: &mut Vec<Node> = list(&mut y, "Actors")?;
-    if acts.iter().any(|a| text(a, "Gyaml") == OWL || hash_of(a) == Some(h)) {
+    if acts.iter().any(|a| text(a, "Gyaml") == OWL) {
         return Err(Error::Format("kaepora: the Kokiri Forest map already holds an owl"));
     }
-    acts.push(actor(OWL, h, at, euler(0.0, yaw)));
+    let mut refs: Vec<Node> = Vec::new();
+    let mut hashes: Vec<u64> = Vec::new();
+    for (i, ((at, yaw), id)) in SPOTS.iter().zip(owl_ids()).enumerate() {
+        let h: u64 = fresh(raws, &format!("{SEED} owl {i}"));
+        acts.push(actor(OWL, h, *at, euler(0.0, *yaw)));
+        refs.push(link(&id, h));
+        hashes.push(h);
+    }
+    hashes.sort();
+    let group: u64 = fresh(raws, &format!("{SEED} group"));
+    let g: Node = Node::Map(vec![("Hash".to_string(), Node::U64(group)), ("Logic".to_string(), Node::Str(graph_names().0)), ("References".to_string(), Node::Arr(refs))]);
+    let gs: &mut Vec<Node> = list(&mut y, "AiGroups")?;
+    let at: usize = gs.partition_point(|x| hash_of(x).is_some_and(|h| h < group));
+    gs.insert(at, g);
+    for name in GROUPS {
+        list(&mut y, name)?.push(Node::Arr(hashes.iter().map(|h| Node::U64(*h)).collect()));
+    }
     y.write()
 }
 
@@ -433,9 +593,12 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<crate::staging::Out>, work: &std::pa
         return Ok(());
     }
     let links: Vec<Link> = chain(d, seed);
-    let map: Vec<u8> = rf.read_zs(MAP_FILE)?;
-    let statics: Vec<u8> = rf.read_zs(&MAP_FILE.replace("_Dynamic", "_Static"))?;
-    edit_staged(rf, more, work, MAP_FILE, true, |raw| map_bytes(raw, &[&map, &statics], SPOT, FACING))?;
+    let land: Vec<u8> = rf.read_zs(LAND_FILE)?;
+    edit_staged(rf, more, work, MAP_FILE, true, |raw| map_bytes(raw, &[raw, &land]))?;
+    edit_staged(rf, more, work, LIST, true, |raw| register_list(raw, &[MET]))?;
+    for owl in [BASE, LAKE] {
+        edit_staged(rf, more, work, &crate::kaepora_pack::flow_file(owl), true, |raw| met_bytes(raw, owl))?;
+    }
     for f in crate::hints::languages(rf)? {
         edit_staged(rf, more, work, &f, true, |raw| text_bytes(raw, &links))?;
     }
@@ -443,7 +606,7 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<crate::staging::Out>, work: &std::pa
 }
 
 pub fn note() -> String {
-    "Kaepora hint: an owl stands in the child Kokiri Forest and names where the next item you need lies. Experimental.".to_string()
+    "Kaepora hint: after you speak to the owl on Death Mountain Trail or at Lake Hylia, he perches at a random spot in the child Kokiri Forest each visit and names where the next item you need lies. Experimental.".to_string()
 }
 
 #[cfg(test)]
@@ -464,12 +627,182 @@ mod tests {
     }
 
     #[test]
-    fn the_spot_is_within_one_and_a_half_units_of_the_navmesh_floor() {
+    fn feat_every_perch_lies_inside_the_child_forest_close_to_ground_link_can_walk_on() {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let g = crate::difficulty::ground::load(&mut rf, "KokiriForest_Child").unwrap().unwrap();
-        let near: bool = (-3..=3).any(|a| (-3..=3).any(|b| g.floor_near(SPOT[0] + a as f32 * 0.5, SPOT[1], SPOT[2] + b as f32 * 0.5, 0.6, 0.6).is_some()));
-        assert!(near, "{:?}", g.floors(SPOT[0], SPOT[2]));
+        let g: crate::difficulty::ground::Ground = crate::difficulty::ground::load(&mut rf, "KokiriForest_Child").unwrap().unwrap();
+        let pts: Vec<[f32; 3]> = g.faces.iter().flat_map(|f| f.pts.iter().copied()).collect();
+        for (i, (at, yaw)) in SPOTS.iter().enumerate() {
+            for k in 0..3 {
+                let (lo, hi): (f32, f32) = pts.iter().fold((f32::MAX, f32::MIN), |m, p| (m.0.min(p[k]), m.1.max(p[k])));
+                assert!((lo..=hi).contains(&at[k]), "spot {} axis {k}: {} is outside {lo}..{hi}", i + 1, at[k]);
+            }
+            let mut best: (f32, f32) = (f32::MAX, 0.0);
+            for a in -20..=20 {
+                for b in -20..=20 {
+                    let (dx, dz): (f32, f32) = (a as f32 * 0.5, b as f32 * 0.5);
+                    for (y, _) in g.floors(at[0] + dx, at[2] + dz) {
+                        let far: f32 = (dx * dx + dz * dz + (y - at[1]).powi(2)).sqrt();
+                        if far < best.0 {
+                            best = (far, at[1] - y);
+                        }
+                    }
+                }
+            }
+            println!("spot {}: nearest walkable floor {:.2} away, {:.2} below", i + 1, best.0, best.1);
+            assert!(best.0 < 8.0, "spot {} is {} from any walkable floor", i + 1, best.0);
+            assert!(yaw.abs() <= std::f32::consts::PI, "spot {}", i + 1);
+        }
+    }
+
+    struct Now {
+        met: bool,
+        ready: bool,
+        roll: f32,
+    }
+
+    fn from(a: &Ainb, el: usize, k: usize, name: &str) -> (usize, usize) {
+        let x: crate::ainb::Input = a.input(k, a.find_in(el, k, name).unwrap()).unwrap();
+        assert!(x.src >= 0, "{name} of element {el} is not linked");
+        (x.src as usize, x.plug as usize)
+    }
+
+    fn read_bit(a: &Ainb, el: usize, k: usize, plug: usize) {
+        assert!(a.out_word(el, k, plug).unwrap() & crate::ainb::build::LINKED != 0, "output {plug} of {} is read without its read bit", a.el_name(el));
+    }
+
+    fn rolled(a: &Ainb, (el, plug): (usize, usize), now: &Now) -> f32 {
+        assert_eq!((a.el_name(el), plug), (ROLL, 0));
+        read_bit(a, el, F32, plug);
+        if holds(a, from(a, el, BOOL, "IsDrive"), now) { now.roll } else { 0.0 }
+    }
+
+    fn holds(a: &Ainb, (el, plug): (usize, usize), now: &Now) -> bool {
+        read_bit(a, el, BOOL, plug);
+        match a.el_name(el) {
+            crate::gerudo_card::GET_BOOL => {
+                assert_eq!((a.in_str(el, "GameDataNameBool"), a.in_s32(el, "GameDataArrayIndex"), plug), (Some(MET), Some(-1), 0));
+                now.met
+            }
+            AND_NODE => holds(a, from(a, el, BOOL, "BoolMulti"), now) == (plug == 1),
+            DELAY_NODE => {
+                let frame: crate::ainb::Input = a.input(F32, a.find_in(el, F32, "Frame").unwrap()).unwrap();
+                assert_eq!((frame.val, a.in_s32(el, "DelayBoolValue"), plug), (1.0_f32.to_le_bytes().to_vec(), Some(1), 0));
+                now.ready && holds(a, from(a, el, BOOL, "Bool"), now)
+            }
+            COMPARE => {
+                let x: f32 = rolled(a, from(a, el, F32, "F32_A"), now);
+                let v: Vec<u8> = a.input(F32, a.find_in(el, F32, "F32_B").unwrap()).unwrap().val;
+                let y: f32 = f32::from_le_bytes([v[0], v[1], v[2], v[3]]);
+                [x > y, x < y, x == y][plug]
+            }
+            n => {
+                assert!(n == AND || n == OR, "{n}");
+                let ins: Vec<bool> = crate::gerudo_card::multi_of(a, el).iter().map(|(e, p)| holds(a, (*e as usize, *p as usize), now)).collect();
+                let all: bool = if n == AND { ins.iter().all(|x| *x) } else { ins.iter().any(|x| *x) };
+                all == (plug == 1)
+            }
+        }
+    }
+
+    fn owls(a: &Ainb, now: &Now) -> Vec<usize> {
+        let ids: Vec<String> = owl_ids();
+        ids.iter()
+            .enumerate()
+            .filter(|(_, id)| {
+                let el: usize = a.find_els(NODE).into_iter().find(|&e| a.prop_str(e, NAME) == Some(id.as_str())).unwrap();
+                holds(a, from(a, el, BOOL, CREATE), now)
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    fn perch_graph() -> Option<Ainb> {
+        let rf: Romfs = Romfs::open(&dump()?).unwrap();
+        Some(Ainb::parse(&graph_bytes(&rf.read(crate::difficulty::gates::GRAPH).unwrap()).unwrap()).unwrap())
+    }
+
+    #[test]
+    fn feat_no_owl_perches_before_link_met_him_or_before_the_roll_is_in() {
+        let Some(a) = perch_graph() else { return };
+        for k in 0..=280 {
+            let roll: f32 = k as f32 / 281.0;
+            assert!(owls(&a, &Now { met: false, ready: false, roll }).is_empty());
+            assert!(owls(&a, &Now { met: false, ready: true, roll }).is_empty());
+            assert!(owls(&a, &Now { met: true, ready: false, roll }).is_empty());
+        }
+    }
+
+    #[test]
+    fn feat_every_roll_puts_exactly_one_owl_on_a_perch_and_every_perch_is_reached_alike() {
+        let Some(a) = perch_graph() else { return };
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        let n: usize = SPOTS.len();
+        let mut hits: Vec<usize> = vec![0; n];
+        let last: f32 = 1.0_f32.next_down();
+        let mut rolls: Vec<f32> = (0..1400).map(|k| (k as f32 + 0.5) / 1400.0).collect();
+        for r in &rolls {
+            let got: Vec<usize> = owls(&a, &Now { met: true, ready: true, roll: *r });
+            assert_eq!(got, [((r * n as f32) as usize).min(n - 1)], "roll {r}");
+            hits[got[0]] += 1;
+        }
+        assert!(hits.iter().all(|h| *h == 100), "{hits:?}");
+        rolls = (1..n).map(|k| k as f32 / n as f32).collect();
+        for (k, r) in rolls.iter().enumerate() {
+            for (roll, want) in [(r.next_down(), k), (*r, k), (r.next_up(), k + 1)] {
+                assert_eq!(owls(&a, &Now { met: true, ready: true, roll }), [want], "roll {roll} at boundary {}", k + 1);
+            }
+        }
+        for (roll, want) in [(0.0, 0), (last, n - 1)] {
+            assert_eq!(owls(&a, &Now { met: true, ready: true, roll }), [want], "roll {roll}");
+        }
+    }
+
+    #[test]
+    fn feat_the_perch_graph_uses_the_node_shapes_of_the_games_own_random_pick() {
+        let Some(a) = perch_graph() else { return };
+        let rf: Romfs = Romfs::open(&dump().unwrap()).unwrap();
+        let lure: Ainb = Ainb::parse(&rf.read("Logic/MiniGame_Fishing_Prefab_6969.logic.module.ainb").unwrap()).unwrap();
+        let fire: Ainb = Ainb::parse(&rf.read("Logic/Gimmick_BlueFire_A_01_Prefab_e59a.logic.module.ainb").unwrap()).unwrap();
+        let shape = |g: &Ainb, e: usize| -> (u8, Vec<Vec<(usize, String)>>) { (g.role(e), g.slots(e).iter().map(|s| s.iter().map(|x| (x.k, x.name.to_string())).collect()).collect()) };
+        for (g, name) in [(&lure, crate::gerudo_card::GET_BOOL), (&lure, AND_NODE), (&lure, ROLL), (&lure, COMPARE), (&lure, OR), (&lure, AND), (&lure, NODE), (&fire, DELAY_NODE)] {
+            let want: (u8, Vec<Vec<(usize, String)>>) = shape(g, g.find_els(name)[0]);
+            for e in a.find_els(name) {
+                assert_eq!(shape(&a, e), want, "{name}");
+            }
+        }
+        let n: usize = SPOTS.len();
+        let count = |name: &str| -> usize { a.find_els(name).len() };
+        assert_eq!((count(ROLL), count(COMPARE), count(OR), count(AND)), (1, n - 1, n - 1, n));
+    }
+
+    #[test]
+    fn feat_speaking_to_either_owl_sets_the_saved_flag_before_anything_else() {
+        let Some(root) = dump() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for owl in [BASE, LAKE] {
+            let raw: Vec<u8> = rf.read_zs(&crate::kaepora_pack::flow_file(owl)).unwrap();
+            let out: Vec<u8> = met_bytes(&raw, owl).unwrap();
+            let was: Bf = Bf::parse(&raw).unwrap();
+            let mut now: Bf = Bf::parse(&out).unwrap();
+            let i: usize = was.flows.iter().position(|f| f.name == owl).unwrap();
+            let f: &mut Flow = &mut now.flows[i];
+            let e: usize = f.entries.iter().position(|e| e.name == TALK).unwrap();
+            assert_eq!(f.entries[e].main as usize, f.events.len() - 1, "{owl}");
+            let met: Event = f.events.pop().unwrap();
+            let Kind::Action { next, actor, act, params: Some(p) } = &met.kind else { panic!("{owl}") };
+            let who: &crate::bfevfl::Actor = &f.actors[*actor as usize];
+            assert_eq!((who.name.as_str(), who.actions[*act as usize].as_str()), ("GameDataActor", SET_BOOL));
+            assert_eq!((p.items.len(), p.get(GAME_DATA), p.get("Value"), p.get("Index")), (3, Some(&Val::Str(MET.to_string())), Some(&Val::Bool(0x8000_0001)), Some(&Val::Int(-1))));
+            f.entries[e].main = *next;
+            assert_eq!(now, was, "{owl}: the talk goes on exactly as the game has it");
+            assert!(met_bytes(&out, owl).is_err(), "{owl}: a second edit is refused");
+        }
+        let trail: Vec<u8> = met_bytes(&rf.read_zs(&crate::kaepora_pack::flow_file(BASE)).unwrap(), BASE).unwrap();
+        let both: Bf = Bf::parse(&crate::qol::owl::patch(&trail).unwrap()).unwrap();
+        let f: &Flow = both.flows.iter().find(|f| f.name == BASE).unwrap();
+        let main: u16 = f.entries.iter().find(|e| e.name == TALK).unwrap().main;
+        assert_eq!(f.events[main as usize].name, MET_EVENT, "the flag is still set first with More owl rides on");
     }
 
     #[test]
@@ -663,22 +996,49 @@ mod tests {
     }
 
     #[test]
-    fn the_owl_is_added_to_the_kokiri_forest_map_once() {
+    fn feat_the_child_forest_holds_one_owl_per_perch_all_run_by_one_group() {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let raw: Vec<u8> = rf.read_zs(MAP_FILE).unwrap();
-        let out: Vec<u8> = map_bytes(&raw, &[&raw], [1.0, 2.0, 3.0], 0.5).unwrap();
+        let land: Vec<u8> = rf.read_zs(LAND_FILE).unwrap();
+        let out: Vec<u8> = map_bytes(&raw, &[&raw, &land]).unwrap();
         let was: Byml = Byml::parse(&raw).unwrap();
         let now: Byml = Byml::parse(&out).unwrap();
-        let (a, b): (&[Node], &[Node]) = (was.root.get("Actors").unwrap().as_arr().unwrap(), now.root.get("Actors").unwrap().as_arr().unwrap());
-        assert_eq!(b.len(), a.len() + 1);
-        assert_eq!(&b[..a.len()], a);
-        assert_eq!(text(&b[a.len()], "Gyaml"), OWL);
-        assert!(map_bytes(&out, &[&out], SPOT, FACING).is_err());
+        let rows = |y: &Byml, k: &str| -> Vec<Node> { y.root.get(k).unwrap().as_arr().unwrap().to_vec() };
+        let (a, b): (Vec<Node>, Vec<Node>) = (rows(&was, "Actors"), rows(&now, "Actors"));
+        assert_eq!(b.len(), a.len() + SPOTS.len());
+        assert_eq!(b[..a.len()], a[..]);
+        let mut hashes: Vec<u64> = Vec::new();
+        for (o, (at, yaw)) in b[a.len()..].iter().zip(SPOTS) {
+            assert_eq!((text(o, "Gyaml"), crate::difficulty::ambush::vec3(o, "Translate")), (OWL, Some(*at)));
+            let turn: f32 = crate::difficulty::ambush::yaw_of(crate::difficulty::ambush::vec3(o, "Rotate").unwrap()).unwrap();
+            assert!((turn - yaw).abs() < 1e-4, "{turn} for {yaw}");
+            assert!(o.get("Presence").is_none());
+            hashes.push(hash_of(o).unwrap());
+        }
+        let (ga, mut gb): (Vec<Node>, Vec<Node>) = (rows(&was, "AiGroups"), rows(&now, "AiGroups"));
+        assert!(gb.windows(2).all(|w| hash_of(&w[0]) < hash_of(&w[1])), "the groups stay sorted and unique");
+        let i: usize = gb.iter().position(|g| text(g, "Logic") == graph_names().0).unwrap();
+        let g: Node = gb.remove(i);
+        assert_eq!(gb, ga);
+        let refs: Vec<(String, Option<Node>)> = g.get("References").unwrap().as_arr().unwrap().iter().map(|r| (text(r, "Id").to_string(), r.get("Reference").cloned())).collect();
+        assert_eq!(refs, owl_ids().into_iter().zip(hashes.iter().map(|h| Some(Node::U64(*h)))).collect::<Vec<(String, Option<Node>)>>());
+        hashes.sort();
+        hashes.dedup();
+        assert_eq!(hashes.len(), SPOTS.len());
+        let row: Node = Node::Arr(hashes.iter().map(|h| Node::U64(*h)).collect());
+        for k in GROUPS {
+            let (ra, rb): (Vec<Node>, Vec<Node>) = (rows(&was, k), rows(&now, k));
+            assert_eq!((&rb[..ra.len()], &rb[ra.len()..]), (&ra[..], &[row.clone()][..]), "{k}: the owls come and go together");
+        }
+        assert!(map_bytes(&out, &[&out, &land]).is_err());
+        for f in [LAND_FILE, "Banc/KokiriForest/KokiriForest_Adult_Static.bcett.byml.zs"] {
+            assert!(rows(&rf.read_byml(f).unwrap(), "Actors").iter().all(|x| text(x, "Gyaml") != OWL), "{f}");
+        }
     }
 
     #[test]
-    fn a_build_stages_the_map_and_every_language() {
+    fn feat_a_build_stages_the_map_the_flag_both_owl_flows_and_every_language() {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let d: Data = Data::load().unwrap();
@@ -689,11 +1049,16 @@ mod tests {
         assert!(more.is_empty());
         stage(&mut rf, &mut more, &work, &d, &s, true).unwrap();
         let langs: Vec<String> = crate::hints::languages(&rf).unwrap();
-        assert_eq!(more.len(), 1 + langs.len());
-        assert!(more.iter().any(|o| o.path == MAP_FILE));
-        for l in &langs {
-            assert!(more.iter().any(|o| &o.path == l), "{l}");
+        let mut want: Vec<String> = vec![MAP_FILE.to_string(), LIST.to_string(), crate::kaepora_pack::flow_file(BASE), crate::kaepora_pack::flow_file(LAKE)];
+        want.extend(langs);
+        assert_eq!(more.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), want);
+        let flags: Byml = Byml::parse(&rf.zs.decompress(&more[1].z).unwrap()).unwrap();
+        assert!(crate::difficulty::saved_flags::has(&flags, MET), "the flag is saved");
+        let need: Vec<String> = crate::required::list(&d);
+        for o in more.iter().filter(|o| !o.path.starts_with("Mals/")) {
+            assert!(need.contains(&o.path), "{} is read but not in required::list", o.path);
         }
+        assert!(need.iter().any(|f| f == LAND_FILE) && need.iter().any(|f| f == crate::difficulty::gates::GRAPH));
     }
 
     #[test]

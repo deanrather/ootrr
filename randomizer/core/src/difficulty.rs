@@ -1,4 +1,5 @@
 pub mod ambush;
+pub mod armos_statues;
 pub mod banc_rails;
 pub mod boulders;
 pub mod darkness;
@@ -21,6 +22,7 @@ pub mod drops;
 pub mod dupes;
 pub mod encounters;
 pub mod enemy_bound;
+pub(crate) mod enemy_ghosts;
 pub mod enemy_presence;
 pub mod gold_presence;
 pub mod spawner_presence;
@@ -43,10 +45,12 @@ pub mod fx;
 pub mod lottery;
 pub mod minibosses;
 pub mod minions;
+pub mod museum_presence;
 pub mod regen;
 pub mod respawn;
 pub mod saved_flags;
 pub mod spawn;
+pub mod stalfos_hidden;
 pub mod stats;
 pub mod surprises;
 pub mod size_data;
@@ -60,7 +64,7 @@ pub mod wake;
 
 use crate::enemy_rando::{data as enemy_data, plan as enemy_plan, swap_mix, swap_plando, write as enemy_write};
 
-use std::collections::BTreeMap as BM;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::error::Res;
 use crate::qol::{edit_plain, edit_zs, Have};
@@ -280,7 +284,20 @@ impl Opts {
         if !self.gates {
             return Vec::new();
         }
-        gates::all().iter().filter(|g| !g.held && !(self.market_open && g.id == gates::MARKET_EXIT) && gates::active(g, self.forest_open, self.mido_gone, self.entrances) && (self.regates.get(&enemy_plan::gate_id(g.id)) == Some(&Regate::Out)) == out).cloned().collect()
+        let only: Option<Vec<u8>> = std::env::var("OOTRR_ONLY_GATES").ok().map(|s| {
+            s.split(',').filter_map(|p| p.trim().parse::<u8>().ok()).collect()
+        });
+        gates::all()
+            .iter()
+            .filter(|g| {
+                !g.held
+                    && !(self.market_open && g.id == gates::MARKET_EXIT)
+                    && gates::active(g, self.forest_open, self.mido_gone, self.entrances)
+                    && only.as_ref().is_none_or(|ids| ids.contains(&g.id))
+                    && (self.regates.get(&enemy_plan::gate_id(g.id)) == Some(&Regate::Out)) == out
+            })
+            .cloned()
+            .collect()
     }
 
     pub fn gate_list(&self) -> Vec<gates::Gate> {
@@ -800,6 +817,11 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
 
 #[allow(clippy::too_many_arguments)]
 pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
+    stage_planned_holders(rf, o, have, seed, plando, notes, gates, soul_mode, &BS::new())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn stage_planned_holders(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode, holders: &BS<String>) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
         if let Some(x) = pack_out(rf, have, &f, o)? {
@@ -942,6 +964,9 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.mix.on() || !plando.is_empty() {
         step(rf, &mut outs, have, crate::custom_enemies::mad_scrub::stage)?;
     }
+    if o.mix.on() && armos_statues::allowed(o.groups.as_deref()) {
+        step(rf, &mut outs, have, |rf, have| armos_statues::stage(rf, have, seed, soul_mode))?;
+    }
     let mut adds: Vec<enemy_plan::Add> = Vec::new();
     let mut puts: Vec<enemy_write::Put> = Vec::new();
     if o.extra > 0 || (!gl.is_empty() && (o.mix.on() || !plando.is_empty())) {
@@ -975,6 +1000,8 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.mix.on() || !plando.is_empty() || o.extra > 0 || !gl.is_empty() || o.backup || o.encounters || o.spawn_combo {
         step(rf, &mut outs, have, fast_redead::stage)?;
         notes.push(fast_redead::NOTE.to_string());
+        step(rf, &mut outs, have, stalfos_hidden::stage)?;
+        notes.push(stalfos_hidden::NOTE.to_string());
     }
     if o.respawn == respawn::Mode::OnDefeat {
         step(rf, &mut outs, have, respawn::stage::stage)?;
@@ -1014,6 +1041,10 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
             let (x, _): (Vec<Out>, usize) = enemy_seals::stage_mode(rf, have, ed, &rows, &gl, soul_mode)?;
             Ok(x)
         })?;
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, _): (Vec<Out>, usize) = enemy_ghosts::stage(rf, have, ed, &rows, &puts, &gl, holders)?;
+            Ok(x)
+        })?;
         let mut c: enemy_bound::Counts = enemy_bound::counts(&rows);
         c.multi = enemy_bound::multi(ed, &rows);
         notes.push(enemy_presence::note(&c, &t));
@@ -1041,6 +1072,11 @@ pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, p
 }
 
 pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
+    worked_holders(rf, pk, o, seed, plando, soul_mode, &BS::new(), late)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn worked_holders(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, holders: &BS<String>, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
     let mut notes: Vec<String> = Vec::new();
     let mut gates: bool = false;
     if !o.any() && plando.is_empty() && !soul_mode.on() {
@@ -1049,7 +1085,7 @@ pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &s
     let root: std::path::PathBuf = pk.work.join("romfs");
     let outs: Vec<Out> = crate::staging::with_staged(&root, |disk| {
         let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| disk(p)) };
-        stage_planned_mode(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode)
+        stage_planned_holders(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode, holders)
     })?;
     merge(late, outs);
     Ok((notes, gates))
@@ -2232,7 +2268,7 @@ mod tests {
         let before: Byml = rf.read_byml(regen::ACTOR_INFO).unwrap();
         let heap = |y: &Byml, n: &str| -> Option<Node> { crate::pickup_pack::rows::find(y, n)?.get(crate::pickup_pack::rows::HEAP).cloned() };
         let Some(Node::I32(h)) = heap(&before, "Enemy_Stalfos") else { panic!() };
-        assert_eq!(heap(&table, "Enemy_Stalfos"), Some(Node::I32(h + regen::HEAP_EXTRA + fairy::HEAP_EXTRA + backup::HEAP_EXTRA)), "the heap growth of each graph edit adds up");
+        assert_eq!(heap(&table, "Enemy_Stalfos"), Some(Node::I32(h + regen::HEAP_EXTRA + fairy::HEAP_EXTRA + backup::HEAP_EXTRA + stalfos_hidden::HEAP_EXTRA)), "the heap growth of each graph edit adds up");
         let Some(Node::I32(ph)) = heap(&before, "Player_Child") else { panic!() };
         assert_eq!(heap(&table, "Player_Child"), Some(Node::I32(ph + fairy_cutscene::PLAYER_HEAP)));
         for (file, name, used, other) in [(flows::OVER_FILE, flows::OVER_FLOW, flows::REVIVE, flows::HEART_MARK), (flows::OUT_FAIRY_FILE, flows::OUT_FAIRY_FLOW, flows::OUT_FAIRY, flows::BOTTLE_MARK)] {
@@ -2564,7 +2600,11 @@ mod tests {
         let (r, e): (usize, usize) = (calls(&mut rf, &region), calls(&mut rf, &enemies));
         println!("BACKUP packs that call: souls off {base}, by region {r}, by enemy {e}");
         assert_eq!((r, e), (base, 0), "by enemy, no caller can check its helper's soul, so none calls");
-        assert!(!enemies.iter().any(|x| x.path == backup::GLOBAL), "by enemy, the shared AI pack is not touched");
+        let shared: &Out = enemies.iter().find(|x| x.path == backup::GLOBAL).unwrap();
+        let (was, now): (Vec<Entry>, Vec<Entry>) = (sarc::parse(&rf.read_zs(backup::GLOBAL).unwrap()).unwrap(), sarc::parse(&rf.zs.decompress(&shared.z).unwrap()).unwrap());
+        assert_eq!(was.len(), now.len());
+        let moved: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).is_none_or(|x| x.data != e.data)).map(|e| e.name.as_str()).collect();
+        assert_eq!(moved, vec![stalfos_hidden::FILE], "by enemy, only the hidden Stalfos graph changes in the shared AI pack");
     }
 
     #[test]

@@ -333,6 +333,17 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
             let clean_h: Json = validate_hands_obj(hands, &format!("areas.{area_key}.hands"))?;
             entry.push(("hands".to_string(), clean_h));
         }
+        if let Some(fp) = area_val.get("fixed_pos")
+            && !matches!(fp, Json::Null)
+        {
+            let ok: bool = fp
+                .as_arr()
+                .is_some_and(|a| a.len() == 3 && a.iter().all(|x| x.as_f64().is_some_and(|n| (n as f32).is_finite())));
+            if !ok {
+                return Err(Fail::bad(&format!("areas.{area_key}.fixed_pos must be three numbers")));
+            }
+            entry.push(("fixed_pos".to_string(), fp.clone()));
+        }
         let factors: Json = match area_val.get("factors") {
             None => Json::obj(),
             Some(v) => validate_factors_obj(v, &format!("areas.{area_key}.factors"))?,
@@ -775,7 +786,7 @@ mod tests {
         assert_eq!(reread.get("editable").and_then(Json::as_bool), Some(true));
         assert_eq!(
             reread.get("areas").and_then(|a| a.get("HyruleField")).and_then(|hf| hf.get("dead_hands")).and_then(Json::as_i64),
-            Some(3)
+            Some(2)
         );
         assert_eq!(
             reread.get("default").and_then(|d| d.get("factors")).and_then(|f| f.get("hemi")).and_then(Json::as_f64),
@@ -946,6 +957,24 @@ mod tests {
             valid.get("areas").and_then(|a| a.get("Safe")).and_then(|s| s.get("cursed_by")).and_then(Json::as_str),
             Some("Host")
         );
+    }
+
+    #[test]
+    fn saving_keeps_every_fixed_pos_and_rejects_bad_ones() {
+        let doc: Json = json::parse(EMBEDDED_CONFIG).unwrap();
+        let clean: Json = validate_config(&doc).unwrap();
+        let before: Config = darkness::parse_config(EMBEDDED_CONFIG).unwrap();
+        let after: Config = darkness::parse_config(&clean.to_string()).unwrap();
+        assert_eq!(after.areas, before.areas);
+        assert_eq!(after.areas.values().filter(|a| a.fixed_pos.is_some()).count(), 4);
+        for bad in ["[1.0,2.0]", "[1.0,2.0,\"x\"]", "7"] {
+            let raw: String = format!(
+                r#"{{"version":2,"bgm_candidates":["BGM_A"],"default":{{"storm":false,"factors":{{}}}},"areas":{{"A":{{"dead_hands":1,"fixed_pos":{bad},"factors":{{}}}}}}}}"#
+            );
+            let j: Json = json::parse(&raw).unwrap();
+            assert!(validate_config(&j).is_err(), "accepted fixed_pos {bad}");
+            assert!(darkness::parse_config(&raw).is_err(), "core accepted fixed_pos {bad}");
+        }
     }
 
     #[test]

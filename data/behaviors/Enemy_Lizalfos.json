@@ -50,6 +50,7 @@
         "chance": 25,
         "steps": ["BasicAttack", "Jump", "BasicAttack:Fast"],
         "gap": 4,
+        "gap_as": "Wait",
         "recovery": 26,
         "recover_as": "Wait"
       }
@@ -63,7 +64,8 @@
         "variation": "RoarSlash",
         "chance": 30,
         "steps": ["Uproar", "BasicAttack:Fast"],
-        "gap": 13,
+        "gap": 8,
+        "gap_as": "Wait",
         "recovery": 24,
         "recover_as": "Wait"
       }
@@ -76,6 +78,7 @@
         "trigger": "BasicAttack",
         "variation": "MagmaSpit",
         "chance": 50,
+        "min_dist": 4.5,
         "donor_actor": "Enemy_Poe_Hyrule",
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "FireBall",
@@ -112,6 +115,16 @@
       "card": "element_immunity",
       "values": {
         "element": "fire"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "arrow_dodge",
+      "card": "arrow_dodge",
+      "values": {
+        "command": "Jump",
+        "chance": 50,
+        "cooldown": 180
       }
     }
   ]

@@ -31,6 +31,7 @@ pub const FSKA_AT: usize = 0x58;
 pub const FSKA_SIZE: usize = 0x50;
 pub const BONE_ANIM: usize = 0x38;
 pub const BASE_ALL: u32 = 0x38;
+pub const ROTATE_ZERO: u32 = 1 << 26;
 pub const TRANSLATE_ZERO: u32 = 1 << 27;
 pub const FIGURE_SIZE: f32 = 0.6;
 pub const MODEL_SCALE: &str = "DebugModelScale";
@@ -256,8 +257,8 @@ pub fn unroot(raw: &[u8]) -> Res<Vec<u8>> {
 
 pub fn sources() -> Vec<String> {
     let mut v: Vec<String> = vec![pose_file(COMMON_ANIM), pose_file(POSES)];
-    v.extend(crate::boss_souls::all().map(|b| dict_pack(b.dict)));
-    for b in crate::boss_souls::all() {
+    v.extend(crate::boss_souls::all().filter(|b| !b.is_bar()).map(|b| dict_pack(b.dict)));
+    for b in crate::boss_souls::all().filter(|b| !b.is_bar()) {
         let p: String = pose_file(b.poses);
         if !v.contains(&p) {
             v.push(p);
@@ -277,6 +278,7 @@ pub struct Pose {
     pub heaps: [u32; 2],
     pub pose: String,
     pub below: f32,
+    pub rot: [f32; 3],
 }
 
 impl Pose {
@@ -390,7 +392,7 @@ pub fn read_pose(pack: &[u8], table: &[u8], b: &Boss) -> Res<Pose> {
             *a = pose_copy(b);
         }
     }
-    Ok(Pose { project, fmdb, variations, anims, min, max, heaps, pose, below: b.below })
+    Ok(Pose { project, fmdb, variations, anims, min, max, heaps, pose, below: b.below, rot: b.rot })
 }
 
 fn bone_base(b: &[u8], fska: &str, bone: &str) -> Res<(usize, usize)> {
@@ -422,7 +424,16 @@ pub fn figure_anim_file(common: &[u8], poses: &[u8], p: &Pose, lift: f32, which:
     if pf & BASE_ALL != BASE_ALL {
         return Err(E::Msg(format!("soul model: the {SKL_ROOT} pose of {} has no full base", p.pose)));
     }
-    let vals: Vec<u8> = poses.get(from..from + 40).map(|s| s.to_vec()).ok_or(E::Format("soul model: the pose leaves the file"))?;
+    let mut vals: Vec<u8> = poses.get(from..from + 40).map(|s| s.to_vec()).ok_or(E::Format("soul model: the pose leaves the file"))?;
+    let mut pose_bits: u32 = pf & POSE_BITS;
+    if p.rot != [0.0; 3] {
+        for i in 0..3 {
+            let at: usize = 12 + 4 * i;
+            let cur: f32 = f32_at(&vals, at)?;
+            put_f32(&mut vals, at, cur + p.rot[i])?;
+        }
+        pose_bits &= !ROTATE_ZERO;
+    }
     let names: Vec<String> = root_bases(common)?.into_iter().map(|(n, _, _)| n).collect();
     for n in names {
         let (to, to_flags): (usize, usize) = bone_base(&b, &n, SKL_ROOT)?;
@@ -431,7 +442,7 @@ pub fn figure_anim_file(common: &[u8], poses: &[u8], p: &Pose, lift: f32, which:
             return Err(E::Msg(format!("soul model: the {SKL_ROOT} track of {n} moves, the game files differ")));
         }
         b[to..to + 40].copy_from_slice(&vals);
-        b[to_flags..to_flags + 4].copy_from_slice(&((f & !POSE_BITS) | (pf & POSE_BITS)).to_le_bytes());
+        b[to_flags..to_flags + 4].copy_from_slice(&((f & !POSE_BITS) | pose_bits).to_le_bytes());
     }
     Ok(b)
 }
@@ -816,5 +827,28 @@ mod tests {
         assert!(shelf_anims(&mut l));
         assert_eq!(projects(Some(&Node::Arr(l.clone()))), vec![figure_anim("Morpha"), POSES.to_string()]);
         assert!(!shelf_anims(&mut l));
+    }
+
+    #[test]
+    fn bug_gold_skulltula_and_peahat_soul_models_rotate_upright() {
+        let Some(mut rf) = real() else { return };
+        let common: Vec<u8> = rf.zs.decompress(&rf.read(&pose_file(COMMON_ANIM)).unwrap()).unwrap();
+        let poses: Vec<u8> = rf.zs.decompress(&rf.read(&pose_file(POSES)).unwrap()).unwrap();
+        for (tag, delta) in [("EGoldSkul", [-std::f32::consts::FRAC_PI_2, 0.0, 0.0]), ("EPeahat", [0.0, 0.0, -std::f32::consts::FRAC_PI_2]), ("RHField", [0.0, 0.0, -std::f32::consts::FRAC_PI_2])] {
+            let b: &Boss = of_tag(tag).unwrap();
+            let p: Pose = pose_of(&mut rf, b);
+            assert_eq!(p.rot, delta, "{tag}");
+            let (pb, _): (usize, usize) = bone_base(&poses, &p.pose, SKL_ROOT).unwrap();
+            let out: Vec<u8> = figure_anim_file(&common, &poses, &p, 0.0, &SHELF_LIFTED).unwrap();
+            for (n, _, _) in root_bases(&common).unwrap() {
+                let (at, fl): (usize, usize) = bone_base(&out, &n, SKL_ROOT).unwrap();
+                assert_eq!(u32_at(&out, fl).unwrap() & ROTATE_ZERO, 0, "{tag} {n}");
+                for i in 0..3 {
+                    let want: f32 = f32_at(&poses, pb + 12 + 4 * i).unwrap() + delta[i];
+                    let got: f32 = f32_at(&out, at + 12 + 4 * i).unwrap();
+                    assert!((got - want).abs() < 1e-4, "{tag} {n} axis {i}: got {got}, want {want}");
+                }
+            }
+        }
     }
 }

@@ -349,7 +349,7 @@ const SKULL_KID_STAY_IN_FIGHT_PARAMS: &[ParamDef] = &[
     ParamDef { key: "replacement_brain_verb", title: "Replacement Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "lost_sight_brain_verb", title: "Lost Sight Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "territory_outside_brain_verb", title: "Territory Outside Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
-    ParamDef { key: "wait_sense_type", title: "Wait Target Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wait_sense_type", title: "Wait Target Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "disable_hit_dodge", title: "Disable Hit-Dodge Vanish", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "enable_environmental_deaths", title: "Use Private Death Procedures", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
@@ -398,6 +398,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     chains::CARD,
     feints::CARD,
     spin::CARD,
+    beamos::CARD,
     anubis::CARD,
     beamos::CARD,
     spike::CARD,
@@ -914,6 +915,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0,
     },
     BehaviorCardDef {
+        id: "no_reaction_actions",
+        name: "No Reaction During Actions",
+        summary: "Keep chosen actions going through hits of chosen attack types, at full damage, through a private InterruptSeqParam copy.",
+        params: combat::NO_REACTION_ACTIONS_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
         id: "paralyze_sprint",
         name: "Paralyze Sprint",
         summary: "Route ActionRoot Walk into BasicAttack while the target has a bad condition such as SleepParalysis.",
@@ -997,7 +1005,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "timed_action" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "selector_row" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "armos_tactics" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "spike_arsenal" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "timed_action" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "selector_row" || id == "element_immunity" || id == "no_reaction_actions" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "armos_tactics" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "spike_arsenal" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -1262,6 +1270,7 @@ pub(super) fn apply(
         "can_hurt_other_enemies" => combat::apply_can_hurt_other_enemies(def, base_pack, rf, n, st, at, values),
         "attack_element" => combat::apply_attack_element(def, base_pack, n, st, at, values),
         "element_immunity" => combat::apply_element_immunity(def, base_pack, n, st, at, values),
+        "no_reaction_actions" => combat::apply_no_reaction_actions(def, base_pack, n, st, at, values),
         "paralyze_sprint" => combat::apply_paralyze_sprint(def, base_pack, n, st, at, values),
         "fire_breath_clearance" => combat::apply_fire_breath_clearance(def, base_pack, n, st, at, values),
         "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, base_pack, rf, n, st, at, values),
@@ -4473,6 +4482,8 @@ mod tests {
         assert_eq!(find("beamos_arsenal").unwrap().params.len(), 24);
         assert_eq!(find("spike_arsenal").unwrap().params.len(), 18);
         assert_eq!(category_of("spike_arsenal"), "Combat & Attacks");
+        assert_eq!(find("no_reaction_actions").unwrap().params.len(), 3);
+        assert_eq!(category_of("no_reaction_actions"), "Combat & Attacks");
         assert_eq!(find("action_cap").unwrap().params.len(), 4);
         assert_eq!(find("flying_aggression").unwrap().params.len(), 3);
         assert_eq!(category_of("flying_aggression"), "Combat & Attacks");
