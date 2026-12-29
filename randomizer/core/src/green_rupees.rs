@@ -18,7 +18,7 @@ use crate::world::{LocId, Placement, World};
 pub const FROM: &str = "Rupee (1)";
 pub const TO: &str = "Rupees (5)";
 pub const HEART: &str = "Recovery Heart";
-const EXTRA_HEARTS: usize = 8;
+const HEART_SHARE: usize = 4;
 
 fn hearts_note(n: usize) -> String {
     format!("No Heart Drops is on, so green rupees in the item pool are Recovery Hearts instead: {n}.")
@@ -52,7 +52,7 @@ pub fn extra_hearts(w: &World, free: &[LocId], base: &mut Placement, seed: &str)
         return Err(E::Msg(format!("{FROM} or {HEART} is not in the logic item list")));
     };
     let mut at: Vec<LocId> = free.iter().copied().filter(|l| base.get(*l) == Some(green)).collect();
-    let n: usize = at.len().min(EXTRA_HEARTS);
+    let n: usize = at.len().div_ceil(HEART_SHARE);
     if n == 0 {
         return Ok(None);
     }
@@ -179,29 +179,40 @@ mod tests {
     }
 
     #[test]
-    fn feat_no_heart_drops_turns_the_green_rupees_of_a_default_seed_into_hearts() {
+    fn feat_no_heart_drops_turns_a_quarter_of_green_rupees_into_hearts_in_a_default_seed() {
         let d: Data = Data::load().unwrap();
         for n in 0..4 {
             let seed: String = format!("hearts default {n}");
             let off: Generated = made(&d, &[], None, false, &seed);
             let on: Generated = made(&d, &[], Some(true), false, &seed);
             let extra: usize = placed(&on, HEART) - placed(&off, HEART);
-            eprintln!("{seed}: {extra} extra hearts, {} green rupees left", placed(&on, FROM));
-            assert!((1..=EXTRA_HEARTS).contains(&extra), "{extra}");
+            let blue_diff: usize = placed(&off, TO) - placed(&on, TO);
+            let green_pool: usize = placed(&off, FROM) + blue_diff + (extra - blue_diff);
+            assert!(extra >= 1, "{extra}");
             assert!(placed(&on, FROM) <= 1);
             assert_eq!(placed(&on, HEART) + placed(&on, FROM) + placed(&on, TO), placed(&off, HEART) + placed(&off, FROM) + placed(&off, TO));
+            assert!(extra <= green_pool, "{extra} > {green_pool}");
             assert!(on.report.contains(&hearts_note(extra)), "{}", on.report);
             builds(&d, &on);
         }
     }
 
     #[test]
-    fn feat_no_heart_drops_adds_eight_hearts_and_leaves_one_green_rupee_in_a_wide_seed() {
+    fn feat_no_heart_drops_turns_a_quarter_of_green_rupees_into_hearts_in_a_wide_seed() {
         let d: Data = Data::load().unwrap();
         for n in 0..2 {
-            let on: Generated = made(&d, &WIDE, Some(true), false, &format!("hearts wide {n}"));
+            let seed: String = format!("hearts wide {n}");
+            let off: Generated = made(&d, &WIDE, None, false, &seed);
+            let on: Generated = made(&d, &WIDE, Some(true), false, &seed);
+            let off_turned_blue: usize = off
+                .report
+                .lines()
+                .find_map(|l| l.strip_suffix(" single green rupees in the item pool are Blue Rupees; one green rupee is left."))
+                .and_then(|s| s.trim().parse::<usize>().ok())
+                .unwrap();
+            let green_pool: usize = off_turned_blue + 1;
             let own: usize = on.seed_file.placements.keys().filter(|l| d.pool_item(l) == Some(HEART)).count();
-            assert_eq!(placed(&on, HEART), own + 8);
+            assert_eq!(placed(&on, HEART), own + green_pool.div_ceil(HEART_SHARE));
             assert_eq!(placed(&on, FROM), 1);
             builds(&d, &on);
         }

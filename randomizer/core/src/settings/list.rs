@@ -238,7 +238,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::BACKUP_NUM, d::BACKUP, "difficulty", "Enemy Backup", false)
             .tip("An enemy you fight too long calls in one weaker helper."),
         Setting::toggle(d::NO_HEARTS_NUM, d::NO_HEARTS, "difficulty", "No Heart Drops", false)
-            .tip("Enemies, pots and grass never drop hearts. Up to 8 green rupees in the item pool become Recovery Hearts."),
+            .tip("Enemies, pots and grass never drop hearts. A quarter of the green rupees in the item pool become Recovery Hearts."),
         Setting::toggle(d::NO_FAIRIES_NUM, d::NO_FAIRIES, "difficulty", "No Gossip Fairies", false)
             .tip("Gossip stones don't give fairies."),
         Setting::toggle(d::NO_AMMO_NUM, d::NO_AMMO, "difficulty", "Limited Ammo", false)
