@@ -2,15 +2,18 @@ pub mod dark;
 pub mod item;
 pub mod look;
 
+use std::collections::BTreeMap as BM;
+
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb, Plug};
+use crate::bfres;
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
 use crate::custom_enemies::pack::{self, actor_file, current, pack_of, read_z, Tables};
 use crate::difficulty::backup::{feed, flag, switch, MAT33, MAT34, PLACE, SPLIT, WAKE};
 use crate::difficulty::fairy::GET;
 use crate::difficulty::hook::PARALLEL;
-use crate::difficulty::spawn::{LESS_S32, PICK_S32, SUM};
+use crate::difficulty::spawn::{ADD_S32, LESS_S32, PICK_S32, SUM};
 use crate::enhanced_camera::EQUAL_S32;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -22,6 +25,7 @@ use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
 use crate::settings::{Setting, Settings as St};
+use crate::song_models::NAMES;
 use crate::staging::Out;
 use crate::zs;
 
@@ -57,6 +61,7 @@ pub struct Strip {
     pub class: &'static str,
     pub fmdb: &'static str,
     pub hearts: i32,
+    pub quarters: i32,
     pub per_row: i32,
     pub lit: bool,
 }
@@ -67,17 +72,20 @@ impl Strip {
     }
 
     pub fn held(&self) -> i32 {
-        self.per_row * ROWS
+        if self.quarters > 0 { 1 } else { self.per_row * ROWS }
     }
 }
 
-pub const STRIPS: [Strip; 6] = [
-    Strip { key: "HpLit4", class: "Ootrr_HpHeart4", fmdb: "Obj_Ootrr_HpLit4", hearts: 4, per_row: 2, lit: true },
-    Strip { key: "HpLit2", class: "Ootrr_HpHeart2", fmdb: "Obj_Ootrr_HpLit2", hearts: 2, per_row: 1, lit: true },
-    Strip { key: "HpLit", class: HEART_CLASS, fmdb: look::PROJECT, hearts: 1, per_row: 1, lit: true },
-    Strip { key: "HpDark4", class: "Ootrr_HpHeartDark4", fmdb: "Obj_Ootrr_HpDrk4", hearts: 4, per_row: 2, lit: false },
-    Strip { key: "HpDark2", class: "Ootrr_HpHeartDark2", fmdb: "Obj_Ootrr_HpDrk2", hearts: 2, per_row: 1, lit: false },
-    Strip { key: "HpDark", class: DARK_CLASS, fmdb: dark::FMDB, hearts: 1, per_row: 1, lit: false },
+pub const STRIPS: [Strip; 9] = [
+    Strip { key: "HpLit4", class: "Ootrr_HpHeart4", fmdb: "Obj_Ootrr_HpLit4", hearts: 4, quarters: 0, per_row: 2, lit: true },
+    Strip { key: "HpLit2", class: "Ootrr_HpHeart2", fmdb: "Obj_Ootrr_HpLit2", hearts: 2, quarters: 0, per_row: 1, lit: true },
+    Strip { key: "HpLit", class: HEART_CLASS, fmdb: look::LIT1_FMDB, hearts: 1, quarters: 0, per_row: 1, lit: true },
+    Strip { key: "HpQ3", class: "Ootrr_HpHeartQ3", fmdb: "Obj_Ootrr_HpQrt3", hearts: 1, quarters: 3, per_row: 0, lit: true },
+    Strip { key: "HpQ2", class: "Ootrr_HpHeartQ2", fmdb: "Obj_Ootrr_HpQrt2", hearts: 1, quarters: 2, per_row: 0, lit: true },
+    Strip { key: "HpQ1", class: "Ootrr_HpHeartQ1", fmdb: "Obj_Ootrr_HpQrt1", hearts: 1, quarters: 1, per_row: 0, lit: true },
+    Strip { key: "HpDark4", class: "Ootrr_HpHeartDark4", fmdb: "Obj_Ootrr_HpDrk4", hearts: 4, quarters: 0, per_row: 2, lit: false },
+    Strip { key: "HpDark2", class: "Ootrr_HpHeartDark2", fmdb: "Obj_Ootrr_HpDrk2", hearts: 2, quarters: 0, per_row: 1, lit: false },
+    Strip { key: "HpDark", class: DARK_CLASS, fmdb: dark::FMDB, hearts: 1, quarters: 0, per_row: 1, lit: false },
 ];
 
 const ATTN_NODE: usize = 59;
@@ -201,6 +209,9 @@ fn line_x(i: i32, count: i32, step: f32) -> f32 {
 }
 
 fn full_row_pos(s: &Strip, i: i32) -> [f32; 3] {
+    if s.quarters > 0 {
+        return [line_x(0, PER_ROW, HEART_STEP), ROW_Y[0], LINE_Z];
+    }
     let first: f32 = match s.hearts {
         4 => (i % s.per_row * 4) as f32 + 1.5,
         2 => 8.5,
@@ -324,11 +335,24 @@ fn counted(a: &mut Ainb, tag: &str, src: (usize, i16), steps: &[(i32, i32)], las
     at.ok_or(E::Format("enemy health bars: a count has no steps"))
 }
 
-fn minus(a: &mut Ainb, tag: &str, x: usize, y: usize) -> Res<usize> {
-    let n: usize = a.add_node(&Spec::query(SUB_S32, tag).linked(0, "InputA", x, 0).linked(0, "InputB", y, 0).out(0, "Result"))?;
+fn plus(a: &mut Ainb, tag: &str, x: usize, y: usize) -> Res<usize> {
+    let n: usize = a.add_node(&Spec::query(ADD_S32, tag).linked(0, "InputA", x, 0).linked(0, "InputB", y, 0).out(0, "Result"))?;
     move_int_plug_to_group5(a, n, x, "InputA")?;
     move_int_plug_to_group5(a, n, y, "InputB")?;
     Ok(n)
+}
+
+fn minus(a: &mut Ainb, tag: &str, x: (usize, i16), y: (usize, i16)) -> Res<usize> {
+    let n: usize = a.add_node(&Spec::query(SUB_S32, tag).linked(0, "InputA", x.0, x.1).linked(0, "InputB", y.0, y.1).out(0, "Result"))?;
+    move_int_plug_to_group5(a, n, x.0, "InputA")?;
+    move_int_plug_to_group5(a, n, y.0, "InputB")?;
+    Ok(n)
+}
+
+fn full_cells(a: &mut Ainb, tag: &str, hp: (usize, i16), row: i32) -> Res<usize> {
+    let base: i32 = row * PER_ROW * HEART_HP;
+    let steps: Vec<(i32, i32)> = (0..PER_ROW).map(|n| (base + (n + 1) * HEART_HP, n)).collect();
+    counted(a, tag, hp, &steps, PER_ROW)
 }
 
 fn row_cells(a: &mut Ainb, tag: &str, hp: (usize, i16), row: i32) -> Res<usize> {
@@ -337,16 +361,17 @@ fn row_cells(a: &mut Ainb, tag: &str, hp: (usize, i16), row: i32) -> Res<usize> 
     counted(a, tag, hp, &steps, PER_ROW)
 }
 
-fn row_start(a: &mut Ainb, tag: &str, row: usize, cells: usize) -> Res<usize> {
+fn row_start(a: &mut Ainb, tag: &str, row: usize, cells: usize) -> Res<(usize, Option<usize>)> {
     let s: Spec = Spec::query(MAKE_VEC, tag);
-    let s: Spec = if row == 0 {
+    let (s, x_opt): (Spec, Option<usize>) = if row == 0 {
         let lefts: Vec<(i32, f32)> = (1..PER_ROW).map(|n| (n + 1, line_x(0, n, HEART_STEP))).collect();
         let x: usize = stepped(a, &format!("{tag} left"), (cells, 0), &lefts, line_x(0, PER_ROW, HEART_STEP))?;
-        s.linked(2, "X", x, 0)
+        (s.linked(2, "X", x, 0), Some(x))
     } else {
-        s.constant(2, "X", line_x(0, PER_ROW, HEART_STEP).to_le_bytes().to_vec())
+        (s.constant(2, "X", line_x(0, PER_ROW, HEART_STEP).to_le_bytes().to_vec()), None)
     };
-    a.add_node(&s.constant(2, "Y", ROW_Y[row].to_le_bytes().to_vec()).constant(2, "Z", LINE_Z.to_le_bytes().to_vec()).out(4, "Vector3f"))
+    let v: usize = a.add_node(&s.constant(2, "Y", ROW_Y[row].to_le_bytes().to_vec()).constant(2, "Z", LINE_Z.to_le_bytes().to_vec()).out(4, "Vector3f"))?;
+    Ok((v, x_opt))
 }
 
 fn feed_line(a: &mut Ainb, line: usize, to: usize) -> Res<()> {
@@ -440,11 +465,11 @@ fn slot_gate(a: &mut Ainb, s: &Slot, count: usize, limit: i32) -> Res<usize> {
 
 fn run(a: &mut Ainb, tag: &str, lit: bool, row: i32, count: usize, line: usize, pos_node: usize) -> Res<Vec<usize>> {
     let fours: usize = counted(a, &format!("{tag} fours"), (count, 0), &[(4, 0), (8, 4)], 8)?;
-    let past_fours: usize = minus(a, &format!("{tag} past fours"), count, fours)?;
+    let past_fours: usize = minus(a, &format!("{tag} past fours"), (count, 0), (fours, 0))?;
     let twos: usize = counted(a, &format!("{tag} twos"), (past_fours, 0), &[(2, 0)], 2)?;
-    let past_twos: usize = minus(a, &format!("{tag} past twos"), past_fours, twos)?;
+    let past_twos: usize = minus(a, &format!("{tag} past twos"), (past_fours, 0), (twos, 0))?;
     let mut gates: Vec<usize> = Vec::new();
-    for s in STRIPS.iter().filter(|s| s.lit == lit) {
+    for s in STRIPS.iter().filter(|s| s.quarters == 0 && s.lit == lit) {
         for i in 0..s.per_row {
             let name: String = format!("{tag} {} {i}", s.key);
             let (spot, by, limit): (usize, usize, i32) = match s.hearts {
@@ -455,6 +480,44 @@ fn run(a: &mut Ainb, tag: &str, lit: bool, row: i32, count: usize, line: usize, 
             let slot: Slot = Slot { tag: name, key: s.key, idx: row * s.per_row + i, spot, pos_node };
             gates.push(slot_gate(a, &slot, by, limit)?);
         }
+    }
+    Ok(gates)
+}
+
+fn partial_gates(a: &mut Ainb, life: usize, fulls: &[usize], lits: &[usize], row0_x: usize, pos_node: usize) -> Res<Vec<usize>> {
+    let f01: usize = plus(a, "ootrr hp full 01", fulls[0], fulls[1])?;
+    let full_all: usize = plus(a, "ootrr hp full all", f01, fulls[2])?;
+    let l01: usize = plus(a, "ootrr hp lit 01", lits[0], lits[1])?;
+    let lit_all: usize = plus(a, "ootrr hp lit all", l01, lits[2])?;
+    let has_part: usize = minus(a, "ootrr hp has part", (lit_all, 0), (full_all, 0))?;
+    let two_full: usize = plus(a, "ootrr hp two full", full_all, full_all)?;
+    let four_full: usize = plus(a, "ootrr hp four full", two_full, two_full)?;
+    let rem_raw: usize = minus(a, "ootrr hp rem raw", (life, 1), (four_full, 0))?;
+    let no_part: usize = below(a, "ootrr hp no part", (has_part, 0), 1)?;
+    let quarters: usize = a.add_node(&Spec::query(PICK_S32, "ootrr hp quarters").linked(0, "FalseValue", rem_raw, 0).constant(0, "TrueValue", s32_bytes(0)).linked(1, "Bool", no_part, 0).out(0, "S32"))?;
+    move_int_plug_to_group5(a, quarters, rem_raw, "FalseValue")?;
+    let in_r0: usize = below(a, "ootrr hp part in r0", (full_all, 0), PER_ROW)?;
+    let in_r1: usize = below(a, "ootrr hp part in r1", (full_all, 0), 2 * PER_ROW)?;
+    let left_ten: Vec<u8> = line_x(0, PER_ROW, HEART_STEP).to_le_bytes().to_vec();
+    let part_x0: usize = a.add_node(&Spec::query(PICK_F32, "ootrr hp part x0").linked(2, "A", row0_x, 0).constant(2, "B", left_ten).linked(1, "Bool", in_r0, 0).out(2, "F32"))?;
+    let part_y1: usize = a.add_node(&Spec::query(PICK_F32, "ootrr hp part y1").constant(2, "A", ROW_Y[1].to_le_bytes().to_vec()).constant(2, "B", ROW_Y[2].to_le_bytes().to_vec()).linked(1, "Bool", in_r1, 0).out(2, "F32"))?;
+    let part_y: usize = a.add_node(&Spec::query(PICK_F32, "ootrr hp part y").constant(2, "A", ROW_Y[0].to_le_bytes().to_vec()).linked(2, "B", part_y1, 0).linked(1, "Bool", in_r0, 0).out(2, "F32"))?;
+    let part_base: usize = a.add_node(&Spec::query(MAKE_VEC, "ootrr hp part base").linked(2, "X", part_x0, 0).linked(2, "Y", part_y, 0).constant(2, "Z", LINE_Z.to_le_bytes().to_vec()).out(4, "Vector3f"))?;
+    let col_12: usize = a.add_node(&Spec::query(PICK_S32, "ootrr hp part col 12").linked(0, "FalseValue", fulls[2], 0).linked(0, "TrueValue", fulls[1], 0).linked(1, "Bool", in_r1, 0).out(0, "S32"))?;
+    move_int_plug_to_group5(a, col_12, fulls[2], "FalseValue")?;
+    move_int_plug_to_group5(a, col_12, fulls[1], "TrueValue")?;
+    let part_col: usize = a.add_node(&Spec::query(PICK_S32, "ootrr hp part col").linked(0, "FalseValue", col_12, 0).linked(0, "TrueValue", fulls[0], 0).linked(1, "Bool", in_r0, 0).out(0, "S32"))?;
+    move_int_plug_to_group5(a, part_col, col_12, "FalseValue")?;
+    move_int_plug_to_group5(a, part_col, fulls[0], "TrueValue")?;
+    let cols: Vec<(i32, f32)> = (1..PER_ROW).map(|n| (n, (n - 1) as f32)).collect();
+    let part_spot: usize = along_by(a, "ootrr hp part", part_base, part_col, &cols, (PER_ROW - 1) as f32)?;
+    let mut gates: Vec<usize> = Vec::new();
+    for s in STRIPS.iter().filter(|s| s.quarters > 0) {
+        let is_q: usize = a.add_node(&Spec::query(EQUAL_S32, &format!("ootrr hp is {}", s.key)).linked(0, "S32", quarters, 0).constant(0, "S32Base", s32_bytes(s.quarters)).out(1, "Bool"))?;
+        move_int_plug_to_group5(a, is_q, quarters, "S32")?;
+        let on: usize = show(a, &Slot { tag: format!("ootrr hp {}", s.key), key: s.key, idx: 0, spot: part_spot, pos_node })?;
+        let off: usize = sleep(a, &format!("ootrr hp {} sleep", s.key), s.key, Some(0))?;
+        gates.push(a.add_node(&switch(&format!("ootrr hp {} gate", s.key), is_q, on, off))?);
     }
     Ok(gates)
 }
@@ -494,17 +557,28 @@ pub fn patch_navi_utility(raw: &[u8], gate_flag: Option<&str>) -> Res<Vec<u8>> {
     feed(&mut a, ATTN_NODE, life, "ActorLink")?;
     let span: usize = larger(&mut a, "ootrr hp span", (life, 0), (life, 1))?;
     let mut gates: Vec<usize> = Vec::new();
+    let mut fulls: Vec<usize> = Vec::with_capacity(ROWS as usize);
+    let mut lits: Vec<usize> = Vec::with_capacity(ROWS as usize);
+    let mut row0_x: Option<usize> = None;
     for row in 0..ROWS {
         let tag: String = format!("ootrr hp row {row}");
+        let full: usize = full_cells(&mut a, &format!("{tag} full"), (life, 1), row)?;
         let lit: usize = row_cells(&mut a, &format!("{tag} lit"), (life, 1), row)?;
         let all: usize = row_cells(&mut a, &format!("{tag} all"), (span, 0), row)?;
-        let lost: usize = minus(&mut a, &format!("{tag} lost"), all, lit)?;
-        let line: usize = row_start(&mut a, &tag, row as usize, all)?;
+        let lost: usize = minus(&mut a, &format!("{tag} lost"), (all, 0), (lit, 0))?;
+        let (line, x_opt): (usize, Option<usize>) = row_start(&mut a, &tag, row as usize, all)?;
+        if x_opt.is_some() {
+            row0_x = x_opt;
+        }
         let ends: Vec<(i32, f32)> = (0..PER_ROW).map(|n| (n + 1, n as f32)).collect();
         let lost_line: usize = along_by(&mut a, &format!("{tag} lost line"), line, lit, &ends, PER_ROW as f32)?;
-        gates.extend(run(&mut a, &format!("{tag} lit run"), true, row, lit, line, split)?);
+        gates.extend(run(&mut a, &format!("{tag} lit run"), true, row, full, line, split)?);
         gates.extend(run(&mut a, &format!("{tag} lost run"), false, row, lost, lost_line, split)?);
+        fulls.push(full);
+        lits.push(lit);
     }
+    let x0: usize = row0_x.ok_or(E::Format("enemy health bars: missing first row left edge"))?;
+    gates.extend(partial_gates(&mut a, life, &fulls, &lits, x0, split)?);
     let active: usize = par(&mut a, "ootrr hp active", &gates)?;
     let not_enemy: usize = sleep_every(&mut a, "ootrr hp not enemy sleep")?;
     let aff_out: i16 = a.read_out(ENEMY_ATTN_NODE, 0, "Affiliation")?;
@@ -564,6 +638,7 @@ fn grow_navi_heap(info: &mut Byml) -> Res<()> {
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, mode: Mode) -> Res<pack::Made> {
     let mut m: pack::Made = pack::Made::default();
     let mut t: Tables = Tables::load(rf, have)?;
+    let keys: BM<String, u64> = bfres::keys(&rf.read_zs(NAMES)?)?;
     let heart_bz: Vec<u8> = read_z(rf, have, &pack_of(HEART_BASE))?;
     let heart_braw: Vec<u8> = rf.zs.decompress(&heart_bz)?;
     let heart_base: Vec<Entry> = sarc::parse(&heart_braw)?;
@@ -572,15 +647,10 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     for s in &STRIPS {
         let class: &str = s.class;
         let plain: Vec<Entry> = build_heart_pack(&heart_base, class)?;
-        let mut own: Vec<String> = vec![actor_file(class)];
-        let es: Vec<Entry> = if s.fmdb == look::PROJECT {
-            plain
-        } else {
-            own.push(s.model());
-            look::wear(plain, class, &s.model(), s.fmdb)?
-        };
-        let more: Vec<(&str, Node)> = if s.hearts > 1 {
-            let l: look::Line = look::stage_strip(rf, rst, &mut m, s)?;
+        let own: [String; 2] = [actor_file(class), s.model()];
+        let es: Vec<Entry> = look::wear(plain, class, &s.model(), s.fmdb)?;
+        let more: Vec<(&str, Node)> = if s.fmdb != dark::FMDB {
+            let l: look::Line = look::stage_strip(rf, rst, &mut m, &keys, s)?;
             look::strip_row(rows::need(&t.info, HEART_BASE, rows::ACTOR_INFO)?, s, &l)?
         } else {
             vec![("FmdbName", Node::Str(s.fmdb.to_string()))]
@@ -594,7 +664,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
         pack::rows_by("enemy health bars", &mut t.info, &mut t.game, HEART_BASE, class, |own: i32| heap(own, heart_braw.len(), raw.len()), &more)?;
         pack::tags(&mut t.tag, HEART_BASE, class)?;
     }
-    dark::stage(rf, rst, &mut m)?;
+    dark::stage(rf, rst, &keys, &mut m)?;
 
     let (navi_raw, navi_pid): (Vec<u8>, u32) = current(rf, have, NAVI_PACK)?;
     let navi_base: Vec<Entry> = sarc::parse(&navi_raw)?;
@@ -670,11 +740,12 @@ mod tests {
         assert_eq!(util.write().unwrap(), sarc::get(&es, NAVI_UTILITY).unwrap().data);
         assert!(util.find_els(GET).into_iter().all(|i| util.in_str(i, "GameDataFullName") != Some(item::FLAG)));
         assert_eq!(util.find_els(LIFE_BY_ACTOR).len(), 1);
-        for name in [LE_SEL, WAKE, BIND_HOLDER] {
+        assert_eq!(util.find_els(LE_SEL).len(), HELD - 3);
+        for name in [WAKE, BIND_HOLDER] {
             assert_eq!(util.find_els(name).len(), HELD, "{name}");
         }
         assert_eq!(util.find_els(SLEEP).len(), HELD + 2 * STRIPS.len());
-        assert_eq!(util.find_els(SUB_S32).len(), 5 * ROWS as usize);
+        assert_eq!(util.find_els(SUB_S32).len(), 5 * ROWS as usize + 2);
         for s in &STRIPS {
             assert_eq!(util.find_els(WAKE).into_iter().filter(|i| util.in_str(*i, "Key") == Some(s.key)).count(), s.held() as usize, "{}", s.key);
         }
@@ -696,13 +767,16 @@ mod tests {
     }
 
     #[test]
-    fn feat_the_holder_keeps_twenty_four_upright_strips_on_the_still_bone() {
+    fn feat_the_holder_keeps_twenty_seven_upright_strips_on_the_still_bone() {
         let y: Byml = Byml::parse(&holder_param_bytes().unwrap()).unwrap();
         let holds: &Node = y.root.get("ActorHoldSettings").unwrap();
-        let want: [(&str, &str, usize); 6] = [
+        let want: [(&str, &str, usize); 9] = [
             ("HpLit4", "Ootrr_HpHeart4", 6),
             ("HpLit2", "Ootrr_HpHeart2", 3),
             ("HpLit", "Ootrr_HpHeart", 3),
+            ("HpQ3", "Ootrr_HpHeartQ3", 1),
+            ("HpQ2", "Ootrr_HpHeartQ2", 1),
+            ("HpQ1", "Ootrr_HpHeartQ1", 1),
             ("HpDark4", "Ootrr_HpHeartDark4", 6),
             ("HpDark2", "Ootrr_HpHeartDark2", 3),
             ("HpDark", "Ootrr_HpHeartDark", 3),
@@ -722,11 +796,11 @@ mod tests {
             }
             total += binds.len();
         }
-        assert_eq!((total, HELD), (24, 24));
+        assert_eq!((total, HELD), (27, 27));
         assert!(matches!(holds, Node::Map(m) if m.len() == want.len()));
     }
 
-    const HELD: usize = 24;
+    const HELD: usize = 27;
 
     type Wire = (i16, i16, Vec<u8>);
     type Wires = RC<BM<(usize, usize, &'static str), Wire>>;
@@ -774,6 +848,7 @@ mod tests {
                 }
                 LIFE_BY_ACTOR => [self.max, self.now][out as usize],
                 PICK_S32 => self.number(i, if self.truth(i) { "TrueValue" } else { "FalseValue" }),
+                ADD_S32 => self.number(i, "InputA") + self.number(i, "InputB"),
                 SUB_S32 => self.number(i, "InputA") - self.number(i, "InputB"),
                 n => panic!("{n} gives no number"),
             };
@@ -854,7 +929,7 @@ mod tests {
     }
 
     struct Heart {
-        lit: bool,
+        quarters: i32,
         at: [f32; 3],
     }
 
@@ -890,16 +965,20 @@ mod tests {
                 assert!(bound.insert((key.to_string(), idx)));
                 let s: &Strip = STRIPS.iter().find(|s| s.key == key).unwrap();
                 let [x, y, z]: [f32; 3] = b.vector(*i, "TransOffset");
-                all.extend((0..s.hearts).map(|k| Heart { lit: s.lit, at: [x + line_x(k, s.hearts, HEART_STEP), y, z] }));
+                let q: i32 = if s.quarters > 0 { s.quarters } else if s.lit { HEART_HP } else { 0 };
+                all.extend((0..s.hearts).map(|k| Heart { quarters: q, at: [x + line_x(k, s.hearts, HEART_STEP), y, z] }));
             }
             assert_eq!(bound, b.awake, "{now}/{max}: every woken strip is bound");
             all.sort_by(|p, q| q.at[1].total_cmp(&p.at[1]).then(p.at[0].total_cmp(&q.at[0])));
             all
         }
 
-        fn shown(&self, now: i32, max: i32) -> [usize; 2] {
+        fn shown(&self, now: i32, max: i32) -> [usize; 3] {
             let all: Vec<Heart> = self.hearts((true, 1), now, max);
-            [true, false].map(|lit| all.iter().filter(|h| h.lit == lit).count())
+            let full: usize = all.iter().filter(|h| h.quarters == HEART_HP).count();
+            let part: usize = all.iter().find(|h| (1..HEART_HP).contains(&h.quarters)).map_or(0, |h| h.quarters as usize);
+            let dark: usize = all.iter().filter(|h| h.quarters == 0).count();
+            [full, part, dark]
         }
     }
 
@@ -926,30 +1005,32 @@ mod tests {
     }
 
     #[test]
-    fn feat_bright_hearts_show_the_health_left_and_dark_hearts_the_health_lost() {
+    fn feat_bright_and_quarter_hearts_show_exact_health_left_and_dark_hearts_the_rest() {
         let Some(g) = Graph::open() else { return };
-        let want: [((i32, i32), [usize; 2]); 16] = [
-            ((2, 2), [1, 0]),
-            ((1, 2), [1, 0]),
-            ((9, 9), [3, 0]),
-            ((6, 9), [2, 1]),
-            ((2, 9), [1, 2]),
-            ((0, 9), [0, 3]),
-            ((40, 40), [10, 0]),
-            ((8, 40), [2, 8]),
-            ((60, 60), [15, 0]),
-            ((42, 60), [11, 4]),
-            ((10, 60), [3, 12]),
-            ((80, 80), [20, 0]),
-            ((100, 100), [25, 0]),
-            ((46, 100), [12, 13]),
-            ((120, 120), [30, 0]),
-            ((100, 200), [25, 5]),
+        let want: [((i32, i32), [usize; 3]); 18] = [
+            ((1, 1), [0, 1, 0]),
+            ((2, 2), [0, 2, 0]),
+            ((1, 2), [0, 1, 0]),
+            ((9, 9), [2, 1, 0]),
+            ((7, 9), [1, 3, 1]),
+            ((6, 9), [1, 2, 1]),
+            ((2, 9), [0, 2, 2]),
+            ((0, 9), [0, 0, 3]),
+            ((14, 14), [3, 2, 0]),
+            ((3, 14), [0, 3, 3]),
+            ((40, 40), [10, 0, 0]),
+            ((8, 40), [2, 0, 8]),
+            ((60, 60), [15, 0, 0]),
+            ((42, 60), [10, 2, 4]),
+            ((10, 60), [2, 2, 12]),
+            ((100, 100), [25, 0, 0]),
+            ((119, 120), [29, 3, 0]),
+            ((100, 200), [25, 0, 5]),
         ];
         for ((now, max), hearts) in want {
             assert_eq!(g.shown(now, max), hearts, "{now}/{max}");
         }
-        assert_eq!(g.shown(14, 10), [4, 0]);
+        assert_eq!(g.shown(14, 10), [3, 2, 0]);
     }
 
     #[test]
@@ -958,13 +1039,16 @@ mod tests {
         let Some(g) = Graph::open() else { return };
         assert!(HEART_STEP > HEART_WIDE && ROW_Y.windows(2).all(|w| w[0] - w[1] > HEART_WIDE), "hearts do not overlap");
         assert_eq!((ROW_Y, LINE_Z), ([-0.16, -0.255, -0.35], 0.5));
+        let cap: i32 = ROWS * PER_ROW * HEART_HP;
         for (now, max) in (1..=160).flat_map(|max| (0..=max).map(move |now| (now, max))).chain([(14, 10)]) {
             let all: Vec<Heart> = g.hearts((true, 1), now, max);
             let total: i32 = cells(max.max(now));
-            assert_eq!(all.len() as i32, total, "{now}/{max}: one heart for every 4 health, rounded up");
+            assert_eq!(all.len() as i32, total, "{now}/{max}: one heart slot per 4 health, rounded up");
+            let shown_hp: i32 = now.clamp(0, cap);
             for (k, h) in (0..total).zip(&all) {
                 let (row, col): (i32, i32) = (k / PER_ROW, k % PER_ROW);
-                assert_eq!(h.lit, k < cells(now), "{now}/{max} heart {k}: bright before dark");
+                let want_q: i32 = (shown_hp - k * HEART_HP).clamp(0, HEART_HP);
+                assert_eq!(h.quarters, want_q, "{now}/{max} heart {k}: exact quarters");
                 let want: [f32; 3] = [line_x(col, total.min(PER_ROW), HEART_STEP), ROW_Y[row as usize], LINE_Z];
                 assert!((0..3).all(|x| near(h.at[x], want[x])), "{now}/{max} heart {k}: {:?}, not {want:?}", h.at);
             }
@@ -983,18 +1067,20 @@ mod tests {
         let old: Tables = Tables::load(&mut rf, &none).unwrap();
         let m: pack::Made = stage(&mut rf, &none, &rst, Mode::On).unwrap();
         let heart: Vec<u8> = rf.read_zs(&look::source()).unwrap();
+        let keys: BM<String, u64> = bfres::keys(&rf.read_zs(NAMES).unwrap()).unwrap();
         let was: &Node = rows::need(&old.info, HEART_BASE, rows::ACTOR_INFO).unwrap();
         let mut file = |p: &str| -> Vec<u8> { rf.zs.decompress(&m.outs.iter().find(|o| o.path == p).unwrap().z).unwrap() };
         let info: Byml = Byml::parse(&file(rows::ACTOR_INFO)).unwrap();
         let game: Byml = Byml::parse(&file(rows::GAME_ACTOR_INFO)).unwrap();
         let tag: Table = Table::parse(&file(TAG)).unwrap();
-        assert_eq!((STRIPS[2].model().as_str(), STRIPS[5].model().as_str()), (item::HEART_MODEL, dark::MODEL));
+        assert_eq!(STRIPS[8].model().as_str(), dark::MODEL);
         for s in &STRIPS {
             let (class, model, fmdb): (&str, String, &str) = (s.class, s.model(), s.fmdb);
             let row: &Node = rows::need(&info, class, rows::ACTOR_INFO).unwrap();
-            assert_eq!(int(row, RENDER_HEAP), int(was, RENDER_HEAP) * i64::from(s.hearts), "{class}");
-            if s.hearts > 1 {
-                let l: look::Line = look::build_strip(&heart, s).unwrap();
+            let parts: i64 = if s.quarters > 0 { 2 } else { i64::from(s.hearts) };
+            assert_eq!(int(row, RENDER_HEAP), int(was, RENDER_HEAP) * parts, "{class}");
+            if s.fmdb != dark::FMDB {
+                let l: look::Line = look::build_strip(&heart, &keys, s).unwrap();
                 assert_eq!((row.get("ModelAabbMin"), row.get("ModelAabbMax")), (Some(&put3(l.min)), Some(&put3(l.max))), "{class}");
                 let path: String = model_file(look::PROJECT, fmdb);
                 assert_eq!(file(&path), l.bytes, "{path}");
@@ -1002,6 +1088,7 @@ mod tests {
                 assert!(size as usize >= l.bytes.len() + 0x10000 && size > rst.get(&look::source()).unwrap(), "{path}");
             } else {
                 assert_eq!((row.get("ModelAabbMin"), row.get("ModelAabbMax")), (was.get("ModelAabbMin"), was.get("ModelAabbMax")), "{class}");
+                assert_eq!(file(&dark::file()), dark::model(&heart, &keys).unwrap());
             }
             assert_eq!(row.get("FmdbName").and_then(Node::as_str), Some(fmdb));
             assert_eq!(row.get("ModelProjectName").and_then(Node::as_str), Some(look::PROJECT));
@@ -1014,14 +1101,13 @@ mod tests {
             assert!(STRIP_COMPS.iter().all(|c| comps.get(c).is_none()));
             let mi: Byml = Byml::parse(&sarc::get(&es, &model).unwrap().data).unwrap();
             assert_eq!(mi.root.get("FmdbName").and_then(Node::as_str), Some(fmdb));
-            for p in [actor_file(class), pack_of(class)] {
+            for p in [actor_file(class), pack_of(class), s.model(), model_file(look::PROJECT, fmdb)] {
                 assert!(m.sizes.iter().any(|x| x.0 == p), "{p}");
             }
-            if fmdb != look::PROJECT {
-                for p in [s.model(), model_file(look::PROJECT, fmdb)] {
-                    assert!(m.sizes.iter().any(|x| x.0 == p), "{p}");
-                }
-            }
+        }
+        let req: BS<String> = crate::required::list(&crate::slice::data::Data::load().unwrap()).into_iter().collect();
+        for p in dark::sources().into_iter().chain([NAVI_PACK.to_string(), pack_of(HEART_BASE), NAMES.to_string()]) {
+            assert!(req.contains(&p), "{p} is in required::list");
         }
         for p in dark::sources().iter().chain([&pack_of(HEART_BASE)]) {
             assert!(m.outs.iter().all(|o| o.path != *p), "{p} stays the game's own");

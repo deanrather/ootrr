@@ -1,6 +1,8 @@
+use std::collections::BTreeMap as BM;
+
 use crate::custom_enemies::beamos::rename_bfres_str;
 use crate::custom_enemies::pack::Made;
-use crate::enemy_health_bars::look::{bad, rename, source, PROJECT};
+use crate::enemy_health_bars::look::{bad, paint_strip, rename, source, PROJECT};
 use crate::error::Res;
 use crate::fres::merge::check;
 use crate::key_colors::look::model_file;
@@ -70,8 +72,9 @@ fn dress(heart: &[u8]) -> Res<Vec<u8>> {
     Ok(b)
 }
 
-pub fn model(heart: &[u8]) -> Res<Vec<u8>> {
+pub fn model(heart: &[u8], keys: &BM<String, u64>) -> Res<Vec<u8>> {
     let mut b: Vec<u8> = dress(heart)?;
+    paint_strip(&mut b, keys, false)?;
     rename(&mut b, FMDB)?;
     check(&b)?;
     Ok(b)
@@ -95,10 +98,10 @@ fn add(m: &mut Made, rst: &Rst, from: &str, to: String, z: &[u8], old: usize, b:
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, rst: &Rst, m: &mut Made) -> Res<()> {
+pub fn stage(rf: &mut Romfs, rst: &Rst, keys: &BM<String, u64>, m: &mut Made) -> Res<()> {
     let z: Vec<u8> = rf.read(&source())?;
     let heart: Vec<u8> = rf.zs.decompress(&z)?;
-    add(m, rst, &source(), file(), &z, heart.len(), &model(&heart)?)?;
+    add(m, rst, &source(), file(), &z, heart.len(), &model(&heart, keys)?)?;
     for ((old, new), shade) in TEXTURES.into_iter().zip(SHADES) {
         let from: String = tex_file(old);
         let tz: Vec<u8> = rf.read(&from)?;
@@ -113,7 +116,9 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
+    use crate::bfres;
     use crate::fres::model::{self, Model};
+    use crate::song_models::NAMES;
     use crate::tex::image::Img;
 
     fn real() -> Option<Romfs> {
@@ -155,11 +160,16 @@ mod tests {
     fn feat_the_dark_heart_is_the_same_mesh_with_only_its_own_textures() {
         let Some(mut rf) = real() else { return };
         let heart: Vec<u8> = rf.read_zs(&source()).unwrap();
-        let b: Vec<u8> = model(&heart).unwrap();
+        let keys: BM<String, u64> = bfres::keys(&rf.read_zs(NAMES).unwrap()).unwrap();
+        let b: Vec<u8> = model(&heart, &keys).unwrap();
         let (old, new): (Model, Model) = (model::read(&heart).unwrap(), model::read(&b).unwrap());
         assert_eq!((new.ns, new.nm, new.na), (old.ns, old.nm, old.na));
         assert_eq!(b[new.gpu..new.gpu + new.gpu_size], heart[old.gpu..old.gpu + old.gpu_size]);
         assert_eq!(model::mat_name(&b, &new, 0).unwrap(), MATERIAL.0, "the heart's material animation still finds it");
+        let ms: Vec<bfres::Mat> = bfres::mats(&b).unwrap();
+        for nm in ["ns_transmission_rate", "ns_emission_intensity", "ns_param_scalar3"] {
+            assert_eq!(bfres::read1(&b, bfres::scalar(&ms, MATERIAL.0, keys[nm]).unwrap().at).unwrap(), 0.0, "{nm}");
+        }
         for (from, to) in TEXTURES {
             assert!(!b.windows(from.len()).any(|w| w == from.as_bytes()), "{from}");
             assert!(b.windows(to.len()).any(|w| w == to.as_bytes()), "{to}");
@@ -170,8 +180,9 @@ mod tests {
     fn feat_the_dark_files_are_new_and_take_the_size_entries_of_their_sources() {
         let Some(mut rf) = real() else { return };
         let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let keys: BM<String, u64> = bfres::keys(&rf.read_zs(NAMES).unwrap()).unwrap();
         let mut m: Made = Made::default();
-        stage(&mut rf, &rst, &mut m).unwrap();
+        stage(&mut rf, &rst, &keys, &mut m).unwrap();
         let want: Vec<String> = vec![file(), tex_file(TEXTURES[0].1), tex_file(TEXTURES[1].1)];
         assert_eq!(m.outs.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), want);
         for ((o, (path, size)), from) in m.outs.iter().zip(&m.sizes).zip(sources()) {
