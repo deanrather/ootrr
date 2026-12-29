@@ -20,7 +20,7 @@ const BONE: &str = "Root";
 const LIST: &str = "LightRigSettingList";
 const REFINE_BY_ACTOR: &str = "Actor";
 const COLOR: [f32; 3] = [1.0, 0.6, 0.45];
-const INTENSITY: f32 = 2.2;
+const INTENSITY: f32 = 4.0;
 const SOURCE_RADIUS: f32 = 0.5;
 const ENTRY_ROOM: u32 = 0x200;
 
