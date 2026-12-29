@@ -1,5 +1,7 @@
+use std::collections::BTreeMap as BM;
 use std::path::{Path as P, PathBuf as PB};
 
+use crate::bfres;
 use crate::bombchu_bag::actor::{int, put3, same_int, RENDER_HEAP};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::beamos::rename_bfres_str;
@@ -7,10 +9,11 @@ use crate::custom_enemies::pack::Made;
 use crate::enemy_health_bars::item::{HEART_MODEL, ITEM, PICKUP};
 use crate::enemy_health_bars::{dark, Strip, BONE, HEART_BASE, HEART_SCALE, HEART_STEP};
 use crate::error::{Error as E, Res};
-use crate::fres::bin::{align, ptr_at, put, put16, put32, put64, u32_at};
+use crate::fres::bin::{align, ptr_at, put, put16, put32, put64, u16_at, u32_at};
 use crate::fres::dict::{self, Node as Leaf};
+use crate::fres::half;
 use crate::fres::merge::{again, check, merge, shift, Merged, Place};
-use crate::fres::model::{self, Model};
+use crate::fres::model::{self, Attr, Model, Vtx};
 use crate::fres::rlt::{self, Section};
 use crate::fres::space::ID;
 use crate::key_colors::look::model_file;
@@ -28,11 +31,18 @@ use crate::zs;
 
 pub const PROJECT: &str = "Obj_Heart";
 pub const FMDB: &str = "Obj_Ootrr_HpBar";
+pub(super) const LIT1_FMDB: &str = "Obj_Ootrr_HpLit1";
 pub const MODEL: &str = "Component/ModelInfo/Obj_Ootrr_HpBar.engine__component__ModelInfo.bgyml";
 pub const HEARTS: usize = 5;
 pub const FULL: usize = 4;
 pub const SCALE: f64 = 0.2;
 pub const STEP: f64 = 0.0725;
+pub(super) const LIT_EMISSION: f32 = 2.2;
+pub(super) const LIT_GUMMY: f32 = 1.27;
+const EMISSION: &str = "ns_emission_intensity";
+const TRANSMISSION: &str = "ns_transmission_rate";
+const GUMMY_GLOW: &str = "ns_param_scalar3";
+const SEAM_INSET: f64 = 0.96;
 const ROOM: u64 = 0x10000;
 const FILE_CHARS: usize = 0x10;
 const FILE_NAME: usize = 0x20;
@@ -101,12 +111,116 @@ pub fn rename(b: &mut [u8], fmdb: &str) -> Res<()> {
     put32(b, table + FIRST_SECTION_SIZE, (end - cpu.pos) as u32)
 }
 
+pub(super) fn paint_strip(b: &mut [u8], keys: &BM<String, u64>, lit: bool) -> Res<()> {
+    let ms: Vec<bfres::Mat> = bfres::mats(b)?;
+    let set = |b: &mut [u8], name: &str, v: f32| -> Res<()> {
+        let k: u64 = keys.get(name).copied().ok_or_else(|| bad(&format!("the shader name table lacks {name}")))?;
+        let at: usize = bfres::scalar(&ms, dark::MATERIAL.0, k).ok_or_else(|| bad(&format!("the heart material lacks {name}")))?.at;
+        bfres::write1(b, at, v)
+    };
+    set(b, TRANSMISSION, 0.0)?;
+    set(b, EMISSION, if lit { LIT_EMISSION } else { 0.0 })?;
+    set(b, GUMMY_GLOW, if lit { LIT_GUMMY } else { 0.0 })
+}
+
+fn read_pts(b: &[u8], gpu: usize, v: &Vtx) -> Res<(usize, Vec<[f64; 3]>)> {
+    let p: Attr = Model::attr(v, "_p0").filter(|a| a.format == 0x1505).ok_or_else(|| bad("the heart buffer has no half-float position"))?;
+    let mut pts: Vec<[f64; 3]> = Vec::with_capacity(v.count);
+    for i in 0..v.count {
+        let q: usize = gpu + v.offset + v.stride * i + p.offset;
+        let xyz: [f64; 3] = [f64::from(half::to_f32(u16_at(b, q)?)), f64::from(half::to_f32(u16_at(b, q + 2)?)), f64::from(half::to_f32(u16_at(b, q + 4)?))];
+        pts.push(xyz);
+    }
+    Ok((p.offset, pts))
+}
+
+fn clamp_half(b: &mut [u8], gpu: usize, v: &Vtx, poff: usize, pts: &[[f64; 3]], mid_y: f64, left: bool, below_mid: bool) -> Res<()> {
+    let lim: f64 = if below_mid { 0.002 } else { -0.002 };
+    for (i, pt) in pts.iter().enumerate() {
+        let on_side: bool = if left { pt[0] < lim } else { pt[0] > -lim };
+        let on_y: bool = if below_mid { pt[1] < mid_y } else { pt[1] > mid_y };
+        if on_side && on_y {
+            let q: usize = gpu + v.offset + v.stride * i + poff;
+            put16(b, q, half::from_f32((pt[0] * SEAM_INSET) as f32))?;
+            put16(b, q + 2, half::from_f32(mid_y as f32))?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn build_quarter(heart: &[u8], keys: &BM<String, u64>, s: &Strip) -> Res<Line> {
+    if !(1..=3).contains(&s.quarters) {
+        return Err(bad("a partial heart must hold 1, 2 or 3 quarters"));
+    }
+    let mut lit: Vec<u8> = heart.to_vec();
+    paint_strip(&mut lit, keys, true)?;
+    let (min, max): ([f64; 3], [f64; 3]) = shift(&mut lit, &ID, BONE)?;
+    let mut dark_src: Vec<u8> = heart.to_vec();
+    paint_strip(&mut dark_src, keys, false)?;
+    let dim: Vec<u8> = dark::part(&dark_src)?;
+    let mut b: Vec<u8> = merge(&lit, &dim, Place { scale: [1.0; 3], at: [0.0; 3] }, BONE)?.bytes;
+    let m: Model = model::read(&b)?;
+    let [v_lit, v_dim]: &[Vtx] = m.vtx.as_slice() else { return Err(bad("the partial heart lacks two vertex buffers")) };
+    if m.shapes.len() != 2 || v_lit.count != v_dim.count || m.shapes[0].meshes.len() != m.shapes[1].meshes.len() {
+        return Err(bad("the partial heart shapes do not match"));
+    }
+    let (poff, pts): (usize, Vec<[f64; 3]>) = read_pts(&b, m.gpu, v_lit)?;
+    let lo_y: f64 = pts.iter().map(|p| p[1]).fold(f64::MAX, f64::min);
+    let hi_y: f64 = pts.iter().map(|p| p[1]).fold(f64::MIN, f64::max);
+    let mid_y: f64 = (lo_y + hi_y) * 0.5;
+    if s.quarters == 1 {
+        clamp_half(&mut b, m.gpu, v_lit, poff, &pts, mid_y, true, true)?;
+        clamp_half(&mut b, m.gpu, v_dim, poff, &pts, mid_y, true, false)?;
+    } else if s.quarters == 3 {
+        clamp_half(&mut b, m.gpu, v_lit, poff, &pts, mid_y, false, false)?;
+        clamp_half(&mut b, m.gpu, v_dim, poff, &pts, mid_y, false, true)?;
+    }
+    for k in 0..m.shapes[0].meshes.len() {
+        let (ml, md): (&model::Mesh, &model::Mesh) = (&m.shapes[0].meshes[k], &m.shapes[1].meshes[k]);
+        if ml.format != 1 || md.format != 1 || ml.count != md.count || ml.first != md.first {
+            return Err(bad("the partial heart index buffers do not match"));
+        }
+        for t in 0..ml.count / 3 {
+            let i0: usize = u16_at(&b, m.gpu + ml.offset + 2 * (3 * t))? as usize + ml.first;
+            let i1: usize = u16_at(&b, m.gpu + ml.offset + 2 * (3 * t + 1))? as usize + ml.first;
+            let i2: usize = u16_at(&b, m.gpu + ml.offset + 2 * (3 * t + 2))? as usize + ml.first;
+            let tri: [usize; 3] = [i0, i1, i2];
+            if tri.iter().any(|&v| v >= pts.len()) {
+                return Err(bad("a partial heart index leaves its vertex buffer"));
+            }
+            let cx: f64 = (pts[tri[0]][0] + pts[tri[1]][0] + pts[tri[2]][0]) / 3.0;
+            let low: f64 = mid_y - 0.001;
+            let (keep_lit, keep_dim): (bool, bool) = match s.quarters {
+                1 => (cx < 0.0 && tri.iter().any(|&v| pts[v][1] >= mid_y), cx >= 0.0 || tri.iter().any(|&v| pts[v][1] < low)),
+                2 => (cx < 0.0, cx >= 0.0),
+                _ => (cx < 0.0 || tri.iter().any(|&v| pts[v][1] < low), cx >= 0.0 && tri.iter().any(|&v| pts[v][1] >= mid_y)),
+            };
+            if !keep_lit {
+                for c in 0..3 {
+                    put16(&mut b, m.gpu + ml.offset + 2 * (3 * t + c), 0)?;
+                }
+            }
+            if !keep_dim {
+                for c in 0..3 {
+                    put16(&mut b, m.gpu + md.offset + 2 * (3 * t + c), 0)?;
+                }
+            }
+        }
+    }
+    rename(&mut b, s.fmdb)?;
+    check(&b)?;
+    Ok(Line { bytes: b, min, max })
+}
+
 pub fn strip_spot(k: usize, n: usize) -> Place {
     let step: f64 = f64::from(HEART_STEP) / f64::from(HEART_SCALE);
     Place { scale: [1.0; 3], at: [(k as f64 - (n - 1) as f64 * 0.5) * step, 0.0, 0.0] }
 }
 
-pub fn build_strip(heart: &[u8], s: &Strip) -> Res<Line> {
+pub fn build_strip(heart: &[u8], keys: &BM<String, u64>, s: &Strip) -> Res<Line> {
+    if s.quarters > 0 {
+        return build_quarter(heart, keys, s);
+    }
     let n: usize = s.hearts as usize;
     let mut one: Vec<u8> = heart.to_vec();
     if !s.lit {
@@ -114,6 +228,7 @@ pub fn build_strip(heart: &[u8], s: &Strip) -> Res<Line> {
             rename_bfres_str(&mut one, old, new)?;
         }
     }
+    paint_strip(&mut one, keys, s.lit)?;
     let mut b: Vec<u8> = one.clone();
     let (mut min, mut max): ([f64; 3], [f64; 3]) = shift(&mut b, &strip_spot(0, n).mat(), BONE)?;
     for k in 1..n {
@@ -133,20 +248,22 @@ pub fn strip_row(base: &Node, s: &Strip, l: &Line) -> Res<Vec<(&'static str, Nod
     if base.get("ModelProjectName").and_then(Node::as_str) != Some(PROJECT) || base.get(RENDER_HEAP).is_none() {
         return Err(bad("the heart's actor row differs from the game files"));
     }
+    let parts: i64 = if s.quarters > 0 { 2 } else { i64::from(s.hearts) };
     Ok(vec![
         ("FmdbName", Node::Str(s.fmdb.to_string())),
         ("ModelAabbMin", put3(l.min)),
         ("ModelAabbMax", put3(l.max)),
-        (RENDER_HEAP, same_int(base.get(RENDER_HEAP), int(base, RENDER_HEAP) * i64::from(s.hearts))),
+        (RENDER_HEAP, same_int(base.get(RENDER_HEAP), int(base, RENDER_HEAP) * parts)),
     ])
 }
 
-pub fn stage_strip(rf: &mut Romfs, rst: &Rst, m: &mut Made, s: &Strip) -> Res<Line> {
+pub fn stage_strip(rf: &mut Romfs, rst: &Rst, m: &mut Made, keys: &BM<String, u64>, s: &Strip) -> Res<Line> {
     let z: Vec<u8> = rf.read(&source())?;
     let heart: Vec<u8> = rf.zs.decompress(&z)?;
-    let l: Line = build_strip(&heart, s)?;
+    let l: Line = build_strip(&heart, keys, s)?;
     let path: String = model_file(PROJECT, s.fmdb);
-    m.sizes.push((path.clone(), size(rst, heart.len(), l.bytes.len(), s.hearts as usize)?));
+    let parts: usize = if s.quarters > 0 { 2 } else { s.hearts as usize };
+    m.sizes.push((path.clone(), size(rst, heart.len(), l.bytes.len(), parts)?));
     m.outs.push(Out { path, z: zs::compress_raw(&l.bytes, zs::dict_of(&z))?, old: 0, new: l.bytes.len() });
     Ok(l)
 }
@@ -294,6 +411,7 @@ mod tests {
     use crate::fres::bin::name;
     use crate::fres::model::Shape;
     use crate::slice::silver_box::HEAPS;
+    use crate::song_models::NAMES;
 
     fn real() -> Option<Romfs> {
         let p: PB = ootrr_game::test_romfs::path();
@@ -344,32 +462,71 @@ mod tests {
     fn feat_a_strip_shows_its_hearts_where_single_hearts_would_stand() {
         let Some(mut rf) = real() else { return };
         let heart: Vec<u8> = rf.read_zs(&source()).unwrap();
+        let keys: BM<String, u64> = bfres::keys(&rf.read_zs(NAMES).unwrap()).unwrap();
         let mut alone: Vec<u8> = heart.clone();
         shift(&mut alone, &ID, BONE).unwrap();
         let (mid, half): (f64, f64) = box_x(&alone, &model::read(&alone).unwrap().shapes[0]);
         let mut seen: usize = 0;
-        for s in STRIPS.iter().filter(|s| s.hearts > 1) {
-            let l: Line = build_strip(&heart, s).unwrap();
+        for s in STRIPS.iter().filter(|s| s.fmdb != dark::FMDB) {
+            let l: Line = build_strip(&heart, &keys, s).unwrap();
             check(&l.bytes).unwrap();
             let new: Model = model::read(&l.bytes).unwrap();
-            let n: usize = s.hearts as usize;
-            assert_eq!((new.ns, new.nv, new.nm, new.na), (n, n, 1, 1), "{}", s.fmdb);
-            assert_eq!(model::mat_name(&l.bytes, &new, 0).unwrap(), dark::MATERIAL.0);
             assert_eq!(name(&l.bytes, ptr_at(&l.bytes, new.fmdl + MODEL_NAME).unwrap()).unwrap(), s.fmdb);
-            for (bright, dim) in dark::TEXTURES {
-                let has = |t: &str| -> bool { l.bytes.windows(t.len()).any(|w| w == t.as_bytes()) };
-                assert_eq!((has(bright), has(dim)), (s.lit, !s.lit), "{}", s.fmdb);
-            }
-            for (k, shape) in new.shapes.iter().enumerate() {
-                let (at, wide): (f64, f64) = box_x(&l.bytes, shape);
-                let want: f64 = (k as f64 - (n - 1) as f64 / 2.0) * f64::from(HEART_STEP);
-                assert!(((at - mid) * f64::from(HEART_SCALE) - want).abs() < 0.001, "{} heart {k}: {at}", s.fmdb);
-                assert!((wide - half).abs() < 0.005, "{} heart {k}: {wide}", s.fmdb);
+            let ms: Vec<bfres::Mat> = bfres::mats(&l.bytes).unwrap();
+            let read_p = |mat: &str, nm: &str| -> f32 { bfres::read1(&l.bytes, bfres::scalar(&ms, mat, keys[nm]).unwrap().at).unwrap() };
+            if s.quarters > 0 {
+                assert_eq!((new.ns, new.nv, new.nm, new.na), (2, 2, 2, 2), "{}", s.fmdb);
+                assert_eq!([0, 1].map(|i| model::mat_name(&l.bytes, &new, i).unwrap()), [dark::MATERIAL.0, dark::MATERIAL.1]);
+                assert_eq!(read_p(dark::MATERIAL.0, TRANSMISSION), 0.0);
+                assert_eq!(read_p(dark::MATERIAL.0, EMISSION), LIT_EMISSION);
+                assert_eq!(read_p(dark::MATERIAL.0, GUMMY_GLOW), LIT_GUMMY);
+                assert_eq!(read_p(dark::MATERIAL.1, TRANSMISSION), 0.0);
+                assert_eq!(read_p(dark::MATERIAL.1, EMISSION), 0.0);
+                assert_eq!(read_p(dark::MATERIAL.1, GUMMY_GLOW), 0.0);
+                let live = |sh: &Shape| -> usize {
+                    let x: &model::Mesh = &sh.meshes[0];
+                    (0..x.count / 3)
+                        .filter(|t| {
+                            let [a, c, d]: [u16; 3] = [0, 1, 2].map(|k| u16_at(&l.bytes, new.gpu + x.offset + 2 * (3 * t + k)).unwrap());
+                            !(a == c && c == d)
+                        })
+                        .count()
+                };
+                let (lit_tris, dim_tris): (usize, usize) = (live(&new.shapes[0]), live(&new.shapes[1]));
+                assert!(lit_tris > 150 && dim_tris > 150, "{} tris: {lit_tris} lit, {dim_tris} dark", s.fmdb);
+                if s.quarters == 1 {
+                    assert!(lit_tris < dim_tris, "1/4 has fewer bright triangles than dark: {lit_tris} vs {dim_tris}");
+                    let (_, dpts): (usize, Vec<[f64; 3]>) = read_pts(&l.bytes, new.gpu, &new.vtx[1]).unwrap();
+                    assert!(dpts.iter().any(|p| p[0].abs() < 0.001 && p[1] > 0.08), "1/4 dark upper cleft stays intact");
+                } else if s.quarters == 3 {
+                    assert!(lit_tris > dim_tris, "3/4 has more bright triangles than dark: {lit_tris} vs {dim_tris}");
+                    let (_, lpts): (usize, Vec<[f64; 3]>) = read_pts(&l.bytes, new.gpu, &new.vtx[0]).unwrap();
+                    assert!(lpts.iter().any(|p| p[0].abs() < 0.001 && p[1] > 0.08), "3/4 bright upper cleft stays intact");
+                } else {
+                    assert_eq!(lit_tris, dim_tris, "2/4 splits symmetric halves equally");
+                }
+            } else {
+                let n: usize = s.hearts as usize;
+                assert_eq!((new.ns, new.nv, new.nm, new.na), (n, n, 1, 1), "{}", s.fmdb);
+                assert_eq!(model::mat_name(&l.bytes, &new, 0).unwrap(), dark::MATERIAL.0);
+                assert_eq!(read_p(dark::MATERIAL.0, TRANSMISSION), 0.0, "{}", s.fmdb);
+                assert_eq!(read_p(dark::MATERIAL.0, EMISSION), if s.lit { LIT_EMISSION } else { 0.0 }, "{}", s.fmdb);
+                assert_eq!(read_p(dark::MATERIAL.0, GUMMY_GLOW), if s.lit { LIT_GUMMY } else { 0.0 }, "{}", s.fmdb);
+                for (bright, dim) in dark::TEXTURES {
+                    let has = |t: &str| -> bool { l.bytes.windows(t.len()).any(|w| w == t.as_bytes()) };
+                    assert_eq!((has(bright), has(dim)), (s.lit, !s.lit), "{}", s.fmdb);
+                }
+                for (k, shape) in new.shapes.iter().enumerate() {
+                    let (at, wide): (f64, f64) = box_x(&l.bytes, shape);
+                    let want: f64 = (k as f64 - (n - 1) as f64 / 2.0) * f64::from(HEART_STEP);
+                    assert!(((at - mid) * f64::from(HEART_SCALE) - want).abs() < 0.001, "{} heart {k}: {at}", s.fmdb);
+                    assert!((wide - half).abs() < 0.005, "{} heart {k}: {wide}", s.fmdb);
+                }
             }
             assert!(!rf.has(&model_file(PROJECT, s.fmdb)).unwrap(), "the game has no file of that name");
             seen += 1;
         }
-        assert_eq!(seen, 4);
+        assert_eq!(seen, 8);
     }
 
     #[test]
