@@ -10,6 +10,7 @@ use ootrr_core::slice::plando::Entry;
 use ootrr_core::slice::support::plan;
 use ootrr_core::slice::generate::LIMIT;
 use ootrr_core::slice::{self, GenOpts, Generated};
+use ootrr_core::time_estimate::{self as te, TimeEstimate as TE};
 
 use crate::api_seed;
 use crate::api_settings;
@@ -133,6 +134,13 @@ pub fn places(b: &Json) -> Hr<Json> {
     Ok(Json::obj().with("boxes", Json::Arr(boxes)).with("warning", got.warning.as_str().into()))
 }
 
+pub fn estimate(b: &Json) -> Hr<Json> {
+    let l: Loaded = api_settings::from_body(b)?;
+    let plando: Vec<Entry> = plando_of(b)?;
+    let est: TE = te::estimate(places_data()?, &l.settings, &plando)?;
+    Ok(est.to_json())
+}
+
 fn row(d: &Data, o: &Opts, l: &str, i: &str) -> Json {
     Json::Arr(vec![l.into(), ootrr_core::spoiler::shown(i).into(), pp::place_label(d, l).into(), pp::item_kind(o, l).into()])
 }
@@ -158,6 +166,9 @@ fn spoiler(g: &Generated, wanted: bool) -> Hr<Json> {
         .with("playthrough", Json::Arr(steps));
     if let Some(summary) = &g.loot_pool {
         out.put("loot_pool", summary.as_str().into());
+    }
+    if let Some(est) = &g.time_estimate {
+        out.put("time_estimate", est.to_json());
     }
     Ok(out)
 }
@@ -335,6 +346,45 @@ mod tests {
         let plain: Json = run(&j(r#"{"seed":"race day","settings":{"shuffle_mapcompass":"vanilla"}}"#)).unwrap();
         assert_ne!(plain.get("checksum"), r.get("checksum"));
         assert_eq!(run(&j(r#"{"seed":"race:0123","settings":{}}"#)).unwrap_err().status, 422);
+    }
+
+    #[test]
+    fn feat_estimate_endpoint_returns_pill_ratio_and_drivers() {
+        let int = |r: &Json, k: &str| -> i64 { r.get(k).and_then(|x| x.as_i64()).unwrap() };
+        let r: Json = estimate(&j(r#"{"settings":{}}"#)).unwrap();
+        let (low, high): (i64, i64) = (int(&r, "low_hours"), int(&r, "high_hours"));
+        assert!(low < high);
+        assert_eq!(r.get("pill").and_then(|x| x.as_str()), Some(format!("⏰{low}-{high}h").as_str()));
+        let (keys, eligible): (i64, i64) = (int(&r, "key_items"), int(&r, "eligible_checks"));
+        assert!(keys > 0 && eligible > 0 && eligible <= int(&r, "total_shuffled_checks"));
+        let pct: f64 = r.get("hit_rate_pct").and_then(|x| x.as_f64()).unwrap();
+        assert!((pct - keys as f64 * 100.0 / eligible as f64).abs() < 0.01, "{pct}");
+        let drivers: &[Json] = r.get("drivers").and_then(|x| x.as_arr()).unwrap();
+        assert!(!drivers.is_empty());
+        for x in drivers {
+            assert!(int(x, "minutes") != 0 && x.get("label").and_then(|y| y.as_str()).is_some() && x.get("detail").and_then(|y| y.as_str()).is_some(), "{x}");
+        }
+        let more: Json = estimate(&j(r#"{"settings":{"shuffle_enemy_souls":true}}"#)).unwrap();
+        assert!(int(&more, "key_items") > keys && int(&more, "mid_minutes") > int(&r, "mid_minutes"));
+        assert!(estimate(&j(r#"{"settings":{},"plando":"x"}"#)).is_err());
+    }
+
+    #[test]
+    fn feat_spoiler_includes_time_estimate_only_when_enabled_and_never_on_race() {
+        let open: Json = run(&j(r#"{"seed":"s","settings":{}}"#)).unwrap();
+        let sp: &Json = open.get("spoiler").unwrap();
+        let te: &Json = sp.get("time_estimate").unwrap();
+        assert_eq!(te.get("settings"), Some(&estimate(&j(r#"{"settings":{}}"#)).unwrap()));
+        let steps: usize = sp.get("playthrough").and_then(|x| x.as_arr()).unwrap().len();
+        assert_eq!(te.get("playthrough").and_then(|x| x.get("sphere_count")).and_then(|x| x.as_i64()), Some(steps as i64));
+        for body in [r#"{"seed":"s","settings":{},"spoiler":false}"#, r#"{"seed":"s","settings":{},"race":true,"spoiler":true}"#] {
+            let r: Json = run(&j(body)).unwrap();
+            assert!(r.get("spoiler").unwrap().get("time_estimate").is_none(), "{body}");
+            let whole: String = r.to_string();
+            for bad in ["time_estimate", "required_checks", "sphere_count", "adjusted_", "This seed:"] {
+                assert!(!whole.contains(bad), "{body}: {bad}");
+            }
+        }
     }
 
     #[test]
