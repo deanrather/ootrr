@@ -32,7 +32,7 @@ pub(crate) const GHOST_ACTOR: &str = "Obj_OOTRR_SoulGhost";
 const GHOST_CHECK_ACTOR: &str = "CheckAttentionActor_Ghost";
 const GHOST_CHECK_PACK: &str = "Pack/Actor/CheckAttentionActor_Ghost.pack.zs";
 const CHECK_PREFIX: &str = "Ootrr_GhostCheck_";
-const CHECK_NEAR: f32 = 2.0;
+const CHECK_NEAR: f32 = 0.55;
 const CHECK_DOWN: f32 = 0.5;
 const CHECK_UP: f32 = 2.0;
 const CHECK_SLACK: f32 = 0.1;
@@ -40,7 +40,9 @@ const DYNAMIC: &str = "_Dynamic.bcett.byml.zs";
 const STATIC: &str = "_Static.bcett.byml.zs";
 const FLOAT_Y: f32 = 0.90;
 const ON_FLOOR: f64 = 0.5;
-const WISP_NEAR: f32 = 2.0;
+const WISP_INNER: f32 = 0.98;
+const WISP_OUTER: f32 = 1.60;
+const WISP_WARM: f32 = 5.0;
 const KEEP_NEAR: f32 = 6.0;
 const KEEP_LEAVE: f32 = 1.0;
 const SIZE: f32 = 0.16;
@@ -126,9 +128,9 @@ fn wisp(raw: &[u8]) -> Res<Vec<u8>> {
     let bad = || -> E { E::Format("enemy ghosts: the purple wisp has another effect user, the game files differ") };
     let base: usize = l.user(BASE_ACTOR).ok_or_else(bad)?;
     let call: usize = l.find_key(base, WISP).ok_or_else(bad)?;
-    let faint: u32 = l.nearest_f32(OPACITY, 0.0, 1.0).ok_or_else(bad)?;
-    let param: Param = l.param_at(l.users[base].calls[call].param_pos()).ok_or_else(bad)?.with(ALPHA, faint)?;
-    l.add_near_user(WISP_USER, base, call, WISP_CALL, param, WISP_NEAR)?;
+    let fade: u32 = l.add_player_distance_curve(&[(WISP_INNER, OPACITY), (WISP_OUTER, 0.0)])?;
+    let param: Param = l.param_at(l.users[base].calls[call].param_pos()).ok_or_else(bad)?.with(ALPHA, fade)?;
+    l.add_near_user(WISP_USER, base, call, WISP_CALL, param, WISP_WARM)?;
     l.write()
 }
 
@@ -790,7 +792,7 @@ mod tests {
         assert_eq!(checks.len(), 1, "the angle check is gone");
         assert_eq!(checks[0].get("CheckType"), Some(&Nd::U32(2867159376)));
         let fan: &Nd = checks[0].get("CheckTypeAreaFan").unwrap();
-        for (k, v) in [("AttentionFanAngle", 360.0), ("AttentionFanRadius", 2.0), ("AttentionFanBottom", 0.5), ("AttentionFanTop", 2.0)] {
+        for (k, v) in [("AttentionFanAngle", 360.0), ("AttentionFanRadius", 0.55),("AttentionFanBottom", 0.5), ("AttentionFanTop", 2.0)] {
             assert_eq!(fan.get(k), Some(&Nd::F32(v)), "{k}");
         }
         assert_eq!(fan.get("IsAreaExpandFromPlayer"), Some(&Nd::Bool(false)));
@@ -1028,11 +1030,11 @@ mod tests {
         let (u, base): (usize, usize) = (l.user(WISP_USER).unwrap(), l.user(BASE_ACTOR).unwrap());
         assert_eq!((l.users[u].calls.len(), l.key(u, 0), l.key(u, 1)), (2, Some("Wait"), Some("WaitNear")));
         assert_eq!(l.users[u].head[8..=10], [0, 0, 1], "it starts by itself and by nothing else");
-        assert_eq!(l.cond[l.cond.len() - 4..], 2.0f32.to_le_bytes(), "the wisp burns within 2.0 of the player");
+        assert_eq!(l.cond[l.cond.len() - 4..], 5.0f32.to_le_bytes(), "the wisp burns unseen from 5.0 of the player");
         let call = |u: usize| -> &Param { l.param_at(l.users[u].calls.iter().find(|c| c.asset() == 0).unwrap().param_pos()).unwrap() };
-        let alpha: f32 = f32::from_bits(l.direct(call(u).get(23).unwrap() as usize).unwrap());
-        println!("CALL alpha is {alpha}, the pairs of the game's call are {:?}", call(base).pairs());
-        assert!((alpha - 0.28).abs() < 0.01, "alpha is {alpha}");
+        assert_eq!(call(u).get(23), Some(0x0200_00EE), "the opacity follows the new distance curve");
+        let points: Vec<u8> = [0.98f32, 0.28, 1.6, 0.0].iter().flat_map(|v| v.to_le_bytes()).collect();
+        assert!(l.mid.ends_with(&points), "full at 0.98 and gone at 1.60");
         assert_eq!(call(u).get(RUNTIME_NAME).and_then(|v| l.text(v)), Some("Obj_PoeSpirit_Shop_00"));
         assert_eq!(call(u).get(0).and_then(|v| l.text(v)), Some("WaitNear"));
         assert_eq!(call(u).get(54), None, "the flame is not cut off when the switch turns off");
