@@ -227,10 +227,8 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
             assert!(module.contains(BASE), "{module}");
         }
         assert!(graphs[&g].contains(&Member { id: enemy, pick, flag: s.flag.clone() }), "{} {g}", s.loc);
-        assert!(s.tell, "{}", s.loc);
-        let t: &Node = actors(y).iter().find(|a| hash_of(a) == Some(tell_hash(s.hash))).unwrap();
-        assert_eq!((t.get("Gyaml").and_then(|v| v.as_str()), t.get(PRESENCE)), (Some(TELL), Some(&before(&s.flag))));
-        assert_eq!(t.get("Dynamic").and_then(|d| d.get(ROOM)), room);
+        assert!(!s.tell, "{}", s.loc);
+        assert!(actors(y).iter().all(|a| hash_of(a) != Some(tell_hash(s.hash))), "{}", s.loc);
         owned += usize::from(s.owned);
         moved += usize::from(s.moved);
         tells += usize::from(s.tell);
@@ -241,7 +239,7 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
         assert!(actors(&y).iter().filter_map(hash_of).all(|h| hs.insert(h)), "{} holds a hash twice", e.file);
     }
     eprintln!("enemy items: {} spots in {} files, {owned} owned ({} copies), {moved} moved, {tells} tells on {:?}, {} new graphs", p.spots.len(), p.maps().len(), p.copies.len(), p.tell_maps(), p.graphs.len());
-    assert!(owned > 0 && owned < p.spots.len() && tells > 0);
+    assert!(owned > 0 && owned < p.spots.len() && tells == 0);
     let _ = std::fs::remove_dir_all(&work);
 }
 
@@ -614,5 +612,46 @@ fn bug_arrival_flag_twins_spawn_counted_enemy_and_suppress_twin() {
     assert!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_46a8").0 >= 0);
     assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_37f2.logic.module.ainb", "Enemy_Tektite_Red_4244"), (-1, idle, 1));
     assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_37f2.logic.module.ainb", "Enemy_Tektite_Red_d6c9"), (-1, idle, 0));
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+fn feat_butterfly_tell_skips_junk_and_deletes_on_enemy_death() {
+    let Some(mut rf) = real() else { return };
+    let d: &Ed = data().unwrap();
+    let major: Item = Item { loc: "Zora River Enemy 1".to_string(), item: "Heart Container".to_string(), actor: "Obj_Heart_Container".to_string(), junk: false };
+    let major_new: Item = Item { loc: "Kokiri Forest Enemy 1".to_string(), item: "Piece of Heart".to_string(), actor: "Obj_Heart_Piece".to_string(), junk: false };
+    let junk: Item = item("Zora River Enemy 2");
+    let mut edits: Vec<Edited> = Vec::new();
+    let pl: Plan = apply_with(&mut rf, d, &[major, major_new, junk], &mut edits, &Extra::default()).unwrap();
+    let work: std::path::PathBuf = std::env::temp_dir().join("ootrr_test_butterfly_tell");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let mut outs: Vec<Out> = Vec::new();
+    stage(&mut rf, &work, &mut outs, &pl).unwrap();
+
+    for s in &pl.spots {
+        let y: Byml = edited(&edits, &s.file);
+        if s.loc == "Zora River Enemy 2" {
+            assert!(!s.tell);
+            assert!(actors(&y).iter().all(|a| hash_of(a) != Some(tell_hash(s.hash))));
+        } else {
+            assert!(s.tell, "{}", s.loc);
+            let t: &Node = actors(&y).iter().find(|a| hash_of(a) == Some(tell_hash(s.hash))).unwrap();
+            assert_eq!((t.get("Gyaml").and_then(|v| v.as_str()), t.get(PRESENCE)), (Some(TELL), Some(&before(&s.flag))));
+            let (em, eid): (String, String) = group_of(&y, s.hash).pop().unwrap();
+            let (tm, tid): (String, String) = group_of(&y, tell_hash(s.hash)).pop().unwrap();
+            assert_eq!(em, tm);
+            let gpath: String = file_of(&em).unwrap();
+            let o: &Out = outs.iter().find(|o| o.path == gpath).unwrap();
+            let a: Ainb = Ainb::parse(&o.z).unwrap();
+            assert!(audit(&a).is_empty(), "{gpath}");
+            let en: usize = node_named(&a, &eid).unwrap();
+            let tn: usize = node_named(&a, &tid).unwrap();
+            let dead: i16 = dead_of(&a, en).unwrap();
+            let del: crate::ainb::Input = a.input(BOOL, a.find_in(tn, BOOL, "Logic_Delete").unwrap()).unwrap();
+            assert_eq!((del.src, del.plug), (en as i16, dead), "{}", s.loc);
+        }
+    }
     let _ = std::fs::remove_dir_all(&work);
 }
