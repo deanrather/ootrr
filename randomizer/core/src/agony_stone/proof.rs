@@ -838,6 +838,24 @@ fn a_map_over_the_agony_cap_is_refused_and_one_at_the_cap_keeps_its_own_spots_fi
     assert!(!mark::Tally::default().note().contains("silent"));
 }
 
+fn waits(a: &Ai) {
+    let idle: &str = "ExecuteGenericDummyAction";
+    let named = |i: usize| -> Vec<(String, String)> { kids(a, i).into_iter().map(|(k, n)| (k, a.el_name(n).to_string())).collect() };
+    let pair = |k: &str, n: &str| -> (String, String) { (k.to_string(), n.to_string()) };
+    let top: usize = crate::ainb::graft::root(a).unwrap();
+    assert_eq!(a.el_type(top), crate::difficulty::hook::SWITCH);
+    let ask: usize = source(a, top, 1, "Input");
+    assert_eq!((a.el_name(ask), a.in_str(ask, "GameDataFullName")), (crate::difficulty::saved_flags::GET, Some("Sequence_IsSceneTransitionPause")));
+    assert_eq!(named(top), vec![pair("True", idle), pair("False", "SelectorGenericFrameCounter")]);
+    let timer: usize = kids(a, top)[1].1;
+    assert_eq!((a.prop_f32(timer, "CountFrames"), a.prop_bool(timer, "IsLoop")), (Some(30.0), Some(false)));
+    assert_eq!(named(timer), vec![pair("NotFinish", idle), pair("Finish", mark::NODE)]);
+    assert_ne!(kids(a, top)[0].1, kids(a, timer)[0].1);
+    let target: usize = kids(a, timer)[1].1;
+    let on = |k: &str| -> bool { a.input(1, a.find_in(target, 1, k).unwrap()).unwrap().val[0] == 1 };
+    assert_eq!((on(mark::GOLD), on("IsBox")), (true, false));
+}
+
 #[test]
 fn the_agony_marker_has_no_look_and_no_body_and_only_registers_itself() {
     let Some(r) = romfs() else {
@@ -852,9 +870,9 @@ fn the_agony_marker_has_no_look_and_no_body_and_only_registers_itself() {
     let a: Ai = Ai::parse(&sarc::get(&es, mark::AI).unwrap().data).unwrap();
     let now: String = crate::ainb::show::show(&a);
     println!("AGONY GRAPH\n{was}{now}");
-    assert_eq!((a.els.len(), a.el_name(0), crate::ainb::title(&a)), (1, mark::NODE, Some(mark::TITLE)));
-    assert!(now.contains("in bool IsGoldSkull = true") && now.contains("in bool IsBox = false"), "{now}");
+    assert_eq!((a.els.len(), crate::ainb::title(&a)), (6, Some(mark::TITLE)));
     assert!(crate::ainb::audit(&a).is_empty());
+    waits(&a);
     let info: By = By::parse(&sarc::get(&es, mark::AI_INFO).unwrap().data).unwrap();
     let root: String = crate::pickup_pack::closure::norm(text_of(&info.root, "RootAIRef")).unwrap();
     assert_eq!(root, mark::AI);
