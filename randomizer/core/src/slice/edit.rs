@@ -1011,6 +1011,7 @@ pub fn build_data_held_with(
     extra += crate::slice::skull_kit::write(&mut rf, &pk, &mut rst, &skull_drops, kit_pool)?;
     let (cow_files, cow_lines): (usize, Vec<String>) = crate::cow_clone::write(&mut rf, &pk, &mut rst)?;
     extra += cow_files;
+    extra += crate::kaepora_pack::write(&mut rf, &pk, &mut rst, &d, seed, p.kaepora)?;
     extra += crate::triforce_look::write(&mut rf, &pk, &mut rst, p.triforce.is_some())?;
     let loaded_extra: Option<crate::fight::extra::LoadedExtra> = match &behaviors.extra_dir {
         Some(dir) => Some(crate::fight::extra::load_dir(dir, behaviors.strict)?),

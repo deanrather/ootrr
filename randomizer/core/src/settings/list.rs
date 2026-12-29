@@ -824,6 +824,10 @@ pub fn build() -> Schema {
             .tip("Gossip Stones tell you which areas you need, which hold nothing useful, and where some items are. No Mask of Truth needed."),
     );
     s.push(
+        Setting::toggle(crate::kaepora::NUM, crate::kaepora::SETTING, "world", "Kaepora hint", false)
+            .tip("Speak to Kaepora Gaebora on Death Mountain Trail or at Lake Hylia to make him perch at a random spot in Kokiri Forest as a child. He tells you where the next item you need lies."),
+    );
+    s.push(
         Setting::multi(80, crate::npc_hints::SETTING, "world", "Character hints")
             .tip("Picked characters tell you where an item is or what a reward will be.")
             .opt("altar", "Temple of Time altar", "Tells where each Medallion is.")
