@@ -15,6 +15,7 @@ pub mod tower_escape;
 pub mod bunny;
 pub mod navi_return;
 pub mod owl;
+pub mod owl_exit;
 pub mod owl_flight;
 pub mod poe;
 pub mod skip;
@@ -678,6 +679,7 @@ mod tests {
             ("faster_chests", Value::Bool(true)),
             (blocks::SETTING, Value::Bool(true)),
             (dampe_day::SETTING, Value::Bool(true)),
+            (owl::SETTING, Value::Bool(true)),
             ("skip_intro", Value::Bool(true)),
         ]);
         let out: std::path::PathBuf = built(&root, &s, "qol all", "OOTRR Qol All Test");
@@ -698,7 +700,7 @@ mod tests {
     #[test]
     fn the_file_list_is_complete_and_unique() {
         let v: Vec<String> = files();
-        assert_eq!(v.len(), 42);
+        assert_eq!(v.len(), 45);
         let mut w: Vec<String> = v.clone();
         w.sort();
         w.dedup();

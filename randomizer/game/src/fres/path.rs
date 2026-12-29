@@ -211,6 +211,18 @@ pub fn moved(old: &Flight, yaw: f64, from: [f64; 3], to: [f64; 3]) -> Flight {
     }
 }
 
+pub fn take_off(old: &Flight, way: &[[f64; 3]], hold: usize, blend: usize) -> Res<Flight> {
+    let (Some(first), Some(held), [from, to, ..]) = (old.owl.first(), old.owl.get(hold), way) else {
+        return Err(E::Format("fres path: too few points or frames for a takeoff"));
+    };
+    let d: [f64; 3] = add(*to, *from, -1.0);
+    let yaw: f64 = if d[0].hypot(d[2]) > 1e-6 { d[0].atan2(d[2]) - heading(&euler(held.rot))[0] } else { 0.0 };
+    let start: Flight = moved(old, yaw, first.pos, *from);
+    let mut line: Vec<[f64; 3]> = way.to_vec();
+    line[0] = start.owl[hold].pos;
+    fly(&start, &line, hold, blend)
+}
+
 fn course(pos: &[[f64; 3]]) -> Vec<[f64; 3]> {
     let n: usize = pos.len();
     let reach: usize = (n / 4).max(1);
