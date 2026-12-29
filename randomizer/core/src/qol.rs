@@ -15,6 +15,7 @@ pub mod tower_escape;
 pub mod bunny;
 pub mod navi_return;
 pub mod owl;
+pub mod owl_flight;
 pub mod poe;
 pub mod skip;
 
