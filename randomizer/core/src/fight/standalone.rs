@@ -299,22 +299,25 @@ fn apply_extra_in_place_filtered(
     Ok(written)
 }
 
+fn is_friendly_fire_exempt(id: &str) -> bool {
+    id.starts_with("Enemy_DungeonBoss_")
+        || id.starts_with("Enemy_Keese")
+        || id.starts_with("Enemy_Shabom")
+        || id == "Enemy_MiddleBoss_BigOcto"
+        || id.contains("_Dictionary")
+        || id.ends_with("_Haribote")
+        || id.ends_with("_Dummy")
+        || id.ends_with("_EffectLocater")
+        || id.ends_with("_ClimaxOnly")
+        || id.ends_with("_Leaf")
+}
+
 #[allow(clippy::too_many_arguments)]
 fn is_default_friendly_fire_target(k: &crate::enemy_rando::data::Kind) -> bool {
     if k.source != crate::enemy_rando::data::Source::Vanilla {
         return false;
     }
-    if k.kind_type == crate::enemy_rando::data::KindType::Boss || k.id.starts_with("Enemy_DungeonBoss_") || k.id.starts_with("Enemy_Keese") {
-        return false;
-    }
-    if k.id.contains("_Dictionary")
-        || k.id.starts_with("Enemy_Shabom")
-        || k.id.ends_with("_Haribote")
-        || k.id.ends_with("_Dummy")
-        || k.id.ends_with("_EffectLocater")
-        || k.id.ends_with("_ClimaxOnly")
-        || k.id.ends_with("_Leaf")
-    {
+    if k.kind_type == crate::enemy_rando::data::KindType::Boss || is_friendly_fire_exempt(&k.id) {
         return false;
     }
     !k.soul_exempt_reason
@@ -410,7 +413,7 @@ fn apply_shipped_in_place_filtered(
             continue;
         }
         let mut resolved: Recipe = recipe.resolve_layers(None, enhanced, false, &[]).map_err(|e| E::Msg(e.to_string()))?;
-        if !resolved.enemy.starts_with("Enemy_Keese") {
+        if !is_friendly_fire_exempt(&resolved.enemy) {
             ensure_friendly_fire(rf, &mut resolved);
         }
         if resolved.changes.is_empty() {
@@ -1370,9 +1373,37 @@ mod tests {
     #[test]
     fn feat_shabom_is_exempt_from_default_friendly_fire() {
         let kd: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
-        for id in ["Enemy_Shabom", "Enemy_Shabom_AlwaysRespawn", "Enemy_Shabom_BigOctoChild"] {
+        for id in ["Enemy_Shabom", "Enemy_Shabom_AlwaysRespawn", "Enemy_Shabom_BigOctoChild", "Enemy_MiddleBoss_BigOcto"] {
             let kind: &crate::enemy_rando::data::Kind = kd.kinds.get(id).expect(id);
             assert!(!is_default_friendly_fire_target(kind), "{id}");
+            assert!(is_friendly_fire_exempt(id), "{id}");
         }
+    }
+
+    #[test]
+    fn bug_big_octo_does_not_get_friendly_fire_in_place() {
+        let Some(romfs) = romfs_dir() else { return };
+        let load: PB = temp_dir("big-octo-no-ff");
+        let built: BuiltEnemies = build_enemies(
+            &romfs,
+            &load,
+            "big-octo-no-ff",
+            &BuildEnemiesOpts {
+                enhanced: true,
+                extra_behaviors: None,
+                strict_behaviors: true,
+                actors: Vec::new(),
+                only: vec!["Enemy_MiddleBoss_BigOcto".to_string()],
+                rstb_pad_kb: 0,
+                host: Host::Longshot,
+            },
+        )
+        .unwrap();
+        let mut rf: Romfs = Romfs::open(&romfs).unwrap();
+        let pack_path: PB = built.root.join("romfs").join(pk::pack_of("Enemy_MiddleBoss_BigOcto"));
+        let raw: Vec<u8> = rf.zs.decompress(&fs::read(&pack_path).unwrap()).unwrap();
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw).unwrap();
+        assert!(es.iter().all(|e| !(e.name.contains("ControllerSetParam") && e.name.contains("_Ootrr"))));
+        let _ = fs::remove_dir_all(&load);
     }
 }

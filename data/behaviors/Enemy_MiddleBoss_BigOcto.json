@@ -32,7 +32,7 @@
         "slot": "Octorok_Bullet",
         "bone": "Lip",
         "charge": 48,
-        "charge_as": "Stop",
+        "charge_as": "Walk_L",
         "charge_fx": "PreSign",
         "face_frames": 36,
         "speed": 14.0,
@@ -107,7 +107,7 @@
         "random_frames": 120,
         "realign_frames": 24,
         "actions": [
-          "Walk:Spit|4.5|16|75",
+          "Walk:Spit|4.5|12|75|50",
           "SpinAttack:Sweep|0|4.5|40",
           "TurnAround:Juke|0|4.5|60",
           "TurnAround:Juke|4.5|16|25"
