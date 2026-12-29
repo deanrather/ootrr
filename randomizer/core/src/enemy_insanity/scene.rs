@@ -2,6 +2,7 @@ use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::scene::{delay, one_input, one_shot_requester, AND, EVENT_BOOL, OR};
 pub use crate::ainb::scene::{quiet, DELAY, LATCH};
 use crate::ainb::Ainb;
+use crate::bfevfl::{idx, Bf, Entry, Event, Flow, Kind as Ev, Val};
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{actor, euler};
 use crate::difficulty::gates::id_for;
@@ -10,9 +11,23 @@ use crate::gerudo_card::{bool_node, multi_node};
 use crate::placement::hash_of;
 use crate::pot_slice::twin::logic::{ACTOR, BOOL, CREATE, DEAD, INVERT, NAME, STR};
 use crate::pot_slice::twin::place::ROOM;
+use crate::progressive::{add_rows, ANALYZED_TABLE, SETTING_TABLE};
+use crate::romfs::Romfs;
+use crate::staging::Out;
 
 pub const SEED: &str = "ootrr enemy drop scene";
 pub const EVENT: &str = "FocusOnGimmick_Basic";
+pub const EVENT_SMALL: &str = "FocusOnGimmick_Basic_Small";
+pub const FLOW_PATH: &str = "Event/EventFlow/FocusOnGimmick.bfevfl.zs";
+pub const FLOW_NAME: &str = "FocusOnGimmick";
+pub const ENTRY_BASE: &str = "Basic";
+pub const ENTRY_SMALL: &str = "Basic_Small";
+pub const RIDDLE_SMALL: i32 = 1;
+const SMALL_SUB: &str = "OOTRRBasicSmall";
+const SMALL_SFX: &str = "OOTRRReadRiddleSmall";
+const SOUND_ACTOR: &str = "SoundSystemActor";
+const RIDDLE_ACT: &str = "EventTriggerSoundReadRiddle";
+const RIDDLE_KEY: &str = "BgmReadRiddleType";
 pub const REQUEST: &str = "EventRequestActor";
 pub const REQUEST_KEY: &str = "RequestEventName";
 pub const ANCHOR: &str = "DestinationAnchor";
@@ -63,11 +78,15 @@ fn reference(src: u64, dst: u64) -> Node {
     l
 }
 
-pub fn actors(h: u64, pick: u64, at: [f32; 3], room: Option<Node>) -> (Node, Node, u64, u64) {
+pub fn event_for(junk: bool) -> &'static str {
+    if junk { EVENT_SMALL } else { EVENT }
+}
+
+pub fn actors(h: u64, pick: u64, at: [f32; 3], room: Option<Node>, event: &str) -> (Node, Node, u64, u64) {
     let rh: u64 = req_hash(h);
     let ah: u64 = anchor_hash(h);
     let mut req: Node = actor(REQUEST, rh, at, euler(0.0, 0.0));
-    let mut dy: Vec<(String, Node)> = vec![(REQUEST_KEY.to_string(), Node::Str(EVENT.to_string()))];
+    let mut dy: Vec<(String, Node)> = vec![(REQUEST_KEY.to_string(), Node::Str(event.to_string()))];
     if let Some(r) = room.clone() {
         dy.push((ROOM.to_string(), r));
     }
@@ -79,6 +98,62 @@ pub fn actors(h: u64, pick: u64, at: [f32; 3], room: Option<Node>) -> (Node, Nod
         anc.set("Dynamic", Node::Map(vec![(ROOM.to_string(), r)]));
     }
     (req, anc, rh, ah)
+}
+
+pub fn patch_flow(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut bf: Bf = Bf::parse(raw)?;
+    let f: &mut Flow = bf.flows.iter_mut().find(|x| x.name == FLOW_NAME).ok_or_else(|| E::Msg(format!("enemy items: {FLOW_PATH} has no flow named {FLOW_NAME}")))?;
+    if f.entries.iter().any(|e| e.name == ENTRY_SMALL) {
+        return Err(E::Msg(format!("enemy items: {FLOW_NAME} already has entry {ENTRY_SMALL}")));
+    }
+    let main: u16 = f.entries.iter().find(|e| e.name == ENTRY_BASE).map(|e| e.main).ok_or_else(|| E::Msg(format!("enemy items: {FLOW_NAME} has no entry {ENTRY_BASE}")))?;
+    let base_ev: Event = f.events.get(usize::from(main)).cloned().ok_or_else(|| E::Msg(format!("enemy items: {FLOW_NAME} entry {ENTRY_BASE} main {main} is out of range")))?;
+    let riddle_idx: u16 = match &base_ev.kind {
+        Ev::Sub { next, .. } => *next,
+        _ => return Err(E::Msg(format!("enemy items: {FLOW_NAME}:{ENTRY_BASE} main event is not a sub-flow call"))),
+    };
+    let mut riddle_ev: Event = f.events.get(usize::from(riddle_idx)).cloned().ok_or_else(|| E::Msg(format!("enemy items: {FLOW_NAME} riddle event {riddle_idx} is out of range")))?;
+    match &mut riddle_ev.kind {
+        Ev::Action { actor, act, params, .. } => {
+            let is_riddle: bool = f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == SOUND_ACTOR && a.actions.get(usize::from(*act)).is_some_and(|x| x == RIDDLE_ACT));
+            if !is_riddle {
+                return Err(E::Msg(format!("enemy items: {FLOW_NAME}:{ENTRY_BASE} does not call {SOUND_ACTOR}.{RIDDLE_ACT}")));
+            }
+            let c: &mut crate::bfevfl::Cont = params.as_mut().ok_or_else(|| E::Msg(format!("enemy items: {RIDDLE_ACT} has no params")))?;
+            let Some((_, v)) = c.items.iter_mut().find(|(k, _)| k == RIDDLE_KEY) else {
+                return Err(E::Msg(format!("enemy items: {RIDDLE_ACT} has no {RIDDLE_KEY} param")));
+            };
+            *v = Val::Int(RIDDLE_SMALL);
+        }
+        _ => return Err(E::Msg(format!("enemy items: {FLOW_NAME} event {riddle_idx} is not an action"))),
+    }
+    riddle_ev.name = SMALL_SFX.to_string();
+    let new_riddle: u16 = idx(f.events.len())?;
+    f.events.push(riddle_ev);
+    let mut small_sub: Event = base_ev;
+    small_sub.name = SMALL_SUB.to_string();
+    if let Ev::Sub { next, .. } = &mut small_sub.kind {
+        *next = new_riddle;
+    }
+    let new_sub: u16 = idx(f.events.len())?;
+    f.events.push(small_sub);
+    f.entries.push(Entry { name: ENTRY_SMALL.to_string(), main: new_sub, pad: 0, subs: vec![new_sub], vars: Vec::new() });
+    if let Some(m) = crate::dungeon_credit::sound(f).first() {
+        return Err(E::Msg(format!("enemy items: {FLOW_NAME} is broken after adding {ENTRY_SMALL}, {m}")));
+    }
+    bf.write_checked()
+}
+
+pub fn stage_small(rf: &mut Romfs, more: &mut Vec<Out>) -> Res<()> {
+    crate::dungeon_grant::merge(rf, more, FLOW_PATH, patch_flow)?;
+    for (table, entry) in [(SETTING_TABLE, Some(ENTRY_SMALL.to_string())), (ANALYZED_TABLE, None)] {
+        crate::dungeon_grant::merge(rf, more, table, |raw: &[u8]| {
+            let mut y: Byml = Byml::parse(raw)?;
+            add_rows(&mut y, EVENT, &[(EVENT_SMALL.to_string(), entry.clone())])?;
+            y.write()
+        })?;
+    }
+    Ok(())
 }
 
 pub fn ids(stat: &str, h: u64, taken: &mut Vec<String>, refs: &mut Vec<(String, u64)>) -> Reveal {
@@ -249,5 +324,51 @@ mod tests {
         let em: crate::ainb::Input = a.find_in(either, BOOL, "BoolMulti").and_then(|g| a.input(BOOL, g)).unwrap();
         assert_eq!(em.plug, 4);
         assert_eq!(a.find_els(INVERT).len(), 1);
+    }
+
+    #[test]
+    fn feat_small_reveal_flow_adds_basic_small_with_small_riddle_and_refuses_double_patch() {
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {}", root.display());
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read_zs(FLOW_PATH).unwrap();
+        let patched: Vec<u8> = patch_flow(&raw).unwrap();
+        assert!(patch_flow(&patched).is_err(), "a second patch must be refused");
+        let bf: Bf = Bf::parse(&patched).unwrap();
+        let f: &Flow = bf.flows.iter().find(|x| x.name == FLOW_NAME).unwrap();
+        assert!(crate::dungeon_credit::sound(f).is_empty());
+        let base_entry: &Entry = f.entries.iter().find(|e| e.name == ENTRY_BASE).unwrap();
+        let small_entry: &Entry = f.entries.iter().find(|e| e.name == ENTRY_SMALL).unwrap();
+        assert_eq!(small_entry.subs, vec![small_entry.main]);
+        let riddle_type = |entry: &Entry| -> Option<i32> {
+            let Ev::Sub { next, .. } = f.events[usize::from(entry.main)].kind else { return None };
+            let Ev::Action { params: Some(c), .. } = &f.events[usize::from(next)].kind else { return None };
+            c.items.iter().find(|(k, _)| k == RIDDLE_KEY).and_then(|(_, v)| match v { Val::Int(n) => Some(*n), _ => None })
+        };
+        assert_eq!(riddle_type(base_entry), Some(0));
+        assert_eq!(riddle_type(small_entry), Some(RIDDLE_SMALL));
+    }
+
+    #[test]
+    fn feat_stage_small_registers_event_setting_and_analyzed_rows() {
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {}", root.display());
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut more: Vec<Out> = Vec::new();
+        stage_small(&mut rf, &mut more).unwrap();
+        assert_eq!(more.len(), 3);
+        let setting: &Out = more.iter().find(|o| o.path == SETTING_TABLE).unwrap();
+        let sy: Byml = Byml::parse(&rf.zs.decompress(&setting.z).unwrap()).unwrap();
+        let srow: &Node = sy.root.as_arr().unwrap().iter().find(|r| r.get("__RowId").and_then(Node::as_str) == Some(EVENT_SMALL)).unwrap();
+        assert_eq!(srow.get("EntryPointName").and_then(Node::as_str), Some(ENTRY_SMALL));
+        let analyzed: &Out = more.iter().find(|o| o.path == ANALYZED_TABLE).unwrap();
+        let ay: Byml = Byml::parse(&rf.zs.decompress(&analyzed.z).unwrap()).unwrap();
+        assert!(ay.root.as_arr().unwrap().iter().any(|r| r.get("__RowId").and_then(Node::as_str) == Some(EVENT_SMALL)));
     }
 }
