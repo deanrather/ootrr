@@ -238,7 +238,7 @@ mod tests {
         assert_eq!(plain("Boomerang"), "Boomerang");
         assert_eq!(plain("{0.4} a\\b|c\n d"), "0.4 a b c d");
         assert_eq!(plain(&"x".repeat(90)).chars().count(), NAME);
-        let h = crate::hints::Hint { item: format!("{}'s {}", plain(&"Player".repeat(9)), plain(&"Item ".repeat(20))), place: "the Gerudo Training Ground".to_string() };
+        let h: crate::hints::Hint = crate::hints::Hint { item: format!("{}'s {}", plain(&"Player".repeat(9)), plain(&"Item ".repeat(20))), place: "the Gerudo Training Ground".to_string(), family: None };
         assert!(crate::hints::markup(&crate::hints::sentence(&h)).is_ok());
     }
 

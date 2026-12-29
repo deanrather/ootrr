@@ -601,12 +601,14 @@ pub fn build_data_held_with(
     }));
     let mut traps: Vec<u64> = ts.iter().filter(|t| t.old_actor == crate::slice::trap_chests::ACTOR).map(|t| t.hash).collect();
     traps.extend(crate::slice::silver::trap_hashes(&d, seed));
-    let c: crate::slice::stages::Ctx = crate::slice::stages::Ctx {
+    let stones: Vec<crate::hints::Said> = crate::hints::chosen(&d, seed, p.hints)?;
+    let c:crate::slice::stages::Ctx = crate::slice::stages::Ctx {
         d: &d,
         seed,
         p: &p,
         roam,
         keys: &keys,
+        stones: &stones,
         hearts: &hearts,
         marked: &marked,
         work: &work,
@@ -936,6 +938,7 @@ pub fn build_data_held_with(
     if p.fast {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
+    crate::hints::tiers::stage_flags(&mut rf, &mut late, &work, &stones)?;
     crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
     crate::autosave::stage_late_pouch(&mut rf, &mut late, &work)?;
     difficulty_notes.extend(crate::autosave::stage_minibosses(&mut rf, &mut late, &work)?);
