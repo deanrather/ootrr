@@ -199,10 +199,9 @@ mod tests {
     const GUARD_CALC: u32 = 2299885945;
     const VERT_MIN: f32 = -30.0;
     const HYRULE_ANGLE: f32 = 180.0;
-    const HYRULE_SIGHT: f32 = 45.0;
+    const HYRULE_SIGHT: f32 = 12.0;
     const COMPOSER_ANGLE: f32 = 180.0;
-    const COMPOSER_SIGHT: f32 = 20.0;
-    const COMPOSER_INTUITION: f32 = 8.0;
+    const COMPOSER_SIGHT: f32 = 12.0;
     const LAND_VERB: i32 = 12;
     const GETUP_VERB: i32 = 4;
     const GETUP_ACTION_VERB: i32 = 90;
@@ -291,14 +290,14 @@ mod tests {
         let h_perc: Byml = Byml::parse(&sarc::get(&hes, &pk::perception_file(HYRULE)).unwrap().data).unwrap();
         assert_eq!(h_perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Node::Bool(false)));
         assert_eq!(h_perc.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Node::Bool(false)));
-        assert_eq!(h_perc.root.get("UseIntuition"), Some(&Node::Bool(true)));
+        assert_eq!(h_perc.root.get("UseIntuition"), Some(&Node::Bool(false)));
         assert_eq!(h_perc.root.get("SightParam").and_then(|s| s.get("DiscoverAngle")), Some(&Node::F32(HYRULE_ANGLE)));
         assert_eq!(h_perc.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")), Some(&Node::F32(HYRULE_SIGHT)));
         assert_eq!(h_perc.root.get("SightParam").and_then(|s| s.get("DiscoverVerticalCloseRangeMin")), Some(&Node::F32(VERT_MIN)));
         assert_eq!(h_perc.root.get("SightParam").and_then(|s| s.get("DiscoverVerticalRangeMin")), Some(&Node::F32(VERT_MIN)));
         let h_brain: Ainb = Ainb::parse(&sarc::get(&hes, &h_brain_path).unwrap().data).unwrap();
         let h_ts: usize = h_brain.find_els(TARGET_SEARCH)[0];
-        assert_eq!(h_brain.in_s32(h_ts, "SenseType"), Some(0));
+        assert_eq!(h_brain.in_s32(h_ts, "SenseType"), Some(1));
         let h_nf: usize = h_brain.params[h_ts].group(2).iter().find(|p| h_brain.s(p.b) == "TargetNotFound").unwrap().a as usize;
         assert_eq!(h_brain.prop_s32(h_nf, "BrainVerb"), Some(LAND_VERB));
         let h_land_path: String = brain_mod_path(&h_brain, ".brain.landbattle.module.ainb");
@@ -373,7 +372,7 @@ mod tests {
         assert!(m_bools.iter().any(|x| x.get("BBKey").and_then(Node::as_str) == Some(MEG_BATTLE_DISABLED) && x.get("InitVal") == Some(&Node::Bool(false))));
         let m_perc: Byml = Byml::parse(&sarc::get(&mes, &pk::perception_file(MEG)).unwrap().data).unwrap();
         assert_eq!(m_perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Node::Bool(false)));
-        assert_eq!(m_perc.root.get("IsForceSystemRange"), Some(&Node::Bool(true)));
+        assert_eq!(m_perc.root.get("IsForceSystemRange"), Some(&Node::Bool(false)));
         assert_eq!(m_perc.root.get("DefaultFilter"), Some(&Node::Str(FILTER_NONE.to_string())));
         for s_node in [
             m_perc.root.get("SightParam").unwrap(),
@@ -388,7 +387,7 @@ mod tests {
         }
         let m_brain: Ainb = Ainb::parse(&sarc::get(&mes, &ain_to_path(m_bsa.root.get("BrainAinPath").and_then(Node::as_str).unwrap())).unwrap().data).unwrap();
         for i in m_brain.find_els(TARGET_SEARCH) {
-            assert_eq!(m_brain.in_s32(i, "SenseType"), Some(0));
+            assert_eq!(m_brain.in_s32(i, "SenseType"), Some(1));
             assert_eq!(m_brain.prop_bool(i, "TrackTarget"), Some(true));
         }
         for i in m_brain.find_els(SET_BRAIN) {
@@ -440,13 +439,12 @@ mod tests {
             let c_bsa: Byml = Byml::parse(&sarc::get(&ces, ref_path(&c_act, BSA_REF)).unwrap().data).unwrap();
             let c_perc: Byml = Byml::parse(&sarc::get(&ces, &pk::perception_file(k)).unwrap().data).unwrap();
             assert_eq!(c_perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Node::Bool(false)));
-            assert_eq!(c_perc.root.get("UseIntuition"), Some(&Node::Bool(true)));
+            assert_eq!(c_perc.root.get("UseIntuition"), Some(&Node::Bool(false)));
             assert_eq!(c_perc.root.get("SightParam").and_then(|s| s.get("DiscoverAngle")), Some(&Node::F32(COMPOSER_ANGLE)));
             assert_eq!(c_perc.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")), Some(&Node::F32(COMPOSER_SIGHT)));
             let c_sleep: &Node = c_perc.root.get("CustomSightParam").unwrap().get("Sleep").unwrap();
             assert_eq!(c_sleep.get("DefaultFilter"), Some(&Node::Str(FILTER_NONE.to_string())));
             assert_eq!(c_sleep.get("DiscoverAngle"), Some(&Node::F32(COMPOSER_ANGLE)));
-            assert_eq!(c_perc.root.get("IntuitionParam").and_then(|s| s.get("Range")), Some(&Node::F32(COMPOSER_INTUITION)));
             let c_brain: Ainb = Ainb::parse(&sarc::get(&ces, &ain_to_path(c_bsa.root.get("BrainAinPath").and_then(Node::as_str).unwrap())).unwrap().data).unwrap();
             let c_boot: usize = c_brain.find_els(LOGIC_BOOL).into_iter().find(|&i| c_brain.in_str(i, "PlugName") == Some(BOOT_PLUG)).unwrap();
             for i in 0..c_brain.els.len() {
@@ -459,7 +457,7 @@ mod tests {
             }
             for w_el in c_brain.find_els(BOKOBLIN_WAIT) {
                 if matches!(c_brain.prop_s32(w_el, "BrainVerb"), Some(LAND_VERB) | Some(COMPOSER_WAIT_VERB)) {
-                    assert_eq!(c_brain.prop_bool(w_el, "IsCheckTargetBySystem"), Some(true));
+                    assert_eq!(c_brain.prop_bool(w_el, "IsCheckTargetBySystem"), Some(false));
                 }
             }
             let c_land: Ainb = Ainb::parse(&sarc::get(&ces, &brain_mod_path(&c_brain, ".brain.landbattle.module.ainb")).unwrap().data).unwrap();

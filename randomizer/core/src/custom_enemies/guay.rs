@@ -111,8 +111,10 @@ mod tests {
 
             let py: By = By::parse(&es.iter().find(|e| e.name == perc_path).unwrap().data).unwrap();
             assert_eq!(py.root.get("UseSight"), Some(&Nd::Bool(true)));
-            assert_eq!(py.root.get("UseIntuition"), Some(&Nd::Bool(true)));
-            assert_eq!(py.root.get("SightParam").and_then(|s| s.get("IsCastRayForSightOcclusion")), Some(&Nd::Bool(false)));
+            assert_eq!(py.root.get("UseIntuition"), Some(&Nd::Bool(false)));
+            assert_eq!(py.root.get("IsForceSystemRange"), Some(&Nd::Bool(false)));
+            assert_eq!(py.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")), Some(&Nd::F32(12.0)));
+            assert_eq!(py.root.get("SightParam").and_then(|s| s.get("IsCastRayForSightOcclusion")), Some(&Nd::Bool(true)));
             assert_eq!(py.root.get("SightParam").and_then(|s| s.get("TrackOffset")).and_then(|t| t.get("Y")), Some(&Nd::F32(1.0)));
 
             let bsa_by: By = By::parse(&es.iter().find(|x| x.name == bsa_path).unwrap().data).unwrap();
