@@ -38,7 +38,9 @@ pub const FULL: usize = 4;
 pub const SCALE: f64 = 0.2;
 pub const STEP: f64 = 0.0725;
 pub(super) const LIT_EMISSION: f32 = 2.2;
-pub(super) const LIT_GUMMY: f32 = 1.27;
+pub(super) const LIT_GUMMY: f32 = 2970.0;
+const LIT_FROM: [f32; 4] = [0.0, -0.03, -10.0, 0.0];
+const GLOW_FROM: &str = "ns_param_vector0";
 const EMISSION: &str = "ns_emission_intensity";
 const TRANSMISSION: &str = "ns_transmission_rate";
 const GUMMY_GLOW: &str = "ns_param_scalar3";
@@ -113,11 +115,15 @@ pub fn rename(b: &mut [u8], fmdb: &str) -> Res<()> {
 
 pub(super) fn paint_strip(b: &mut [u8], keys: &BM<String, u64>, lit: bool) -> Res<()> {
     let ms: Vec<bfres::Mat> = bfres::mats(b)?;
+    let key = |name: &str| -> Res<u64> { keys.get(name).copied().ok_or_else(|| bad(&format!("the shader name table lacks {name}"))) };
     let set = |b: &mut [u8], name: &str, v: f32| -> Res<()> {
-        let k: u64 = keys.get(name).copied().ok_or_else(|| bad(&format!("the shader name table lacks {name}")))?;
-        let at: usize = bfres::scalar(&ms, dark::MATERIAL.0, k).ok_or_else(|| bad(&format!("the heart material lacks {name}")))?.at;
+        let at: usize = bfres::scalar(&ms, dark::MATERIAL.0, key(name)?).ok_or_else(|| bad(&format!("the heart material lacks {name}")))?.at;
         bfres::write1(b, at, v)
     };
+    if lit {
+        let at: usize = bfres::find(&ms, dark::MATERIAL.0, key(GLOW_FROM)?).ok_or_else(|| bad(&format!("the heart material lacks {GLOW_FROM}")))?.at;
+        bfres::write4(b, at, LIT_FROM)?;
+    }
     set(b, TRANSMISSION, 0.0)?;
     set(b, EMISSION, if lit { LIT_EMISSION } else { 0.0 })?;
     set(b, GUMMY_GLOW, if lit { LIT_GUMMY } else { 0.0 })
@@ -474,7 +480,10 @@ mod tests {
             assert_eq!(name(&l.bytes, ptr_at(&l.bytes, new.fmdl + MODEL_NAME).unwrap()).unwrap(), s.fmdb);
             let ms: Vec<bfres::Mat> = bfres::mats(&l.bytes).unwrap();
             let read_p = |mat: &str, nm: &str| -> f32 { bfres::read1(&l.bytes, bfres::scalar(&ms, mat, keys[nm]).unwrap().at).unwrap() };
+            let glow_from = |mat: &str| -> [f32; 4] { bfres::read4(&l.bytes, bfres::find(&ms, mat, keys[GLOW_FROM]).unwrap().at).unwrap() };
+            assert_eq!(glow_from(dark::MATERIAL.0), [0.0, -0.03, if s.lit { -10.0 } else { 0.0 }, 0.0], "{}", s.fmdb);
             if s.quarters > 0 {
+                assert_eq!(glow_from(dark::MATERIAL.1), [0.0, -0.03, 0.0, 0.0], "{}", s.fmdb);
                 assert_eq!((new.ns, new.nv, new.nm, new.na), (2, 2, 2, 2), "{}", s.fmdb);
                 assert_eq!([0, 1].map(|i| model::mat_name(&l.bytes, &new, i).unwrap()), [dark::MATERIAL.0, dark::MATERIAL.1]);
                 assert_eq!(read_p(dark::MATERIAL.0, TRANSMISSION), 0.0);
