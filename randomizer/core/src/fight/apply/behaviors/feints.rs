@@ -1816,11 +1816,15 @@ mod tests {
             "BasicAttack:FeintLong",
             "ConsecutiveAttack:LateFinish",
             "JumpAttack:Coil",
-            "BasicAttack:GraveBolt",
         ] {
             assert!(a.cmd_root(cmd).is_some(), "{enemy}: missing ActionRoot command {cmd}");
         }
-        for cmd in ["BasicAttack:FadeLeap", "BasicAttack:LeapFollow", "BasicAttack:ShieldBash"] {
+        for cmd in [
+            "BasicAttack:FadeLeap",
+            "BasicAttack:LeapFollow",
+            "BasicAttack:ShieldBash",
+            "BasicAttack:GraveBolt",
+        ] {
             assert!(a.cmd_root(cmd).is_none(), "{enemy}: {cmd} was dropped");
         }
         for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
@@ -1829,21 +1833,11 @@ mod tests {
         }
 
         let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file(enemy)).unwrap().data).unwrap();
-        let packs: Vec<(&str, Option<&str>)> = ap.extra_packs.iter().map(|x| (x.actor.as_str(), x.donor.as_deref())).collect();
-        let bolt: String = format!("PoeHyrule_Bullet_FireBall_{enemy}_Ootrr");
-        assert_eq!(packs, [(bolt.as_str(), Some("PoeHyrule_Bullet_FireBall"))]);
-        let shooter_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("ShooterRef")).and_then(Nd::as_str).unwrap();
-        let shooter_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(shooter_ref).unwrap()).unwrap().data).unwrap();
-        let rows: Vec<(Option<u32>, Option<&str>)> = shooter_by
-            .root
-            .get("ShootableActorSettings")
-            .and_then(Nd::as_arr)
-            .unwrap()
-            .iter()
-            .map(|s| (super::super::combat::slot_hash(s), s.get("Actor").and_then(Nd::as_str)))
-            .collect();
-        let bolt_file: String = pk::work(&pk::actor_file(&bolt));
-        assert_eq!(rows, [(Some(murmur3_32(b"GraveBolt", 0)), Some(bolt_file.as_str()))], "{enemy}");
+        assert!(ap.extra_packs.is_empty(), "{enemy}: unexpected extra packs {:?}", ap.extra_packs);
+        assert!(
+            actor_by.root.get("Components").and_then(|c| c.get("ShooterRef")).is_none(),
+            "{enemy}: unexpected ShooterRef"
+        );
         let bsa_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap();
         let bsa_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(bsa_ref).unwrap()).unwrap().data).unwrap();
         let slot: &str = bsa_by.root.get("ActionSlotMainAin").and_then(Nd::as_str).unwrap();
@@ -1881,7 +1875,7 @@ mod tests {
             .collect();
         assert!(!selectors.is_empty(), "{enemy}: no private selector");
         for (verb, variations) in [
-            ("BasicAttack", vec!["FeintShort", "FeintLong", "GraveBolt"]),
+            ("BasicAttack", vec!["FeintShort", "FeintLong"]),
             ("ConsecutiveAttack", vec!["LateFinish"]),
             ("JumpAttack", vec!["Coil"]),
         ] {

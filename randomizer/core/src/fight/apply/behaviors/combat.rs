@@ -12,7 +12,7 @@ use crate::difficulty::enhance_enemies as ee;
 use crate::difficulty::elink;
 use crate::difficulty::hook::{self, flag, SWITCH};
 use crate::error::{Error as E, Res};
-use crate::fight::apply::{data, refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DAMAGE_RATES, DEATH_PARAM, DEPTH, Fail,Names, Note, SEQ, State, SHOOTER_PARAM};
+use crate::fight::apply::{data, refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DAMAGE_RATES, DEATH_PARAM, DEPTH, Fail, Names, Note, SEQ, State, SHOOTER_PARAM};
 use crate::fight::cards::{Tried, Type, Unit};
 use crate::fight::recipe::{Graph, Kind, Mode, Refusal};
 use crate::json::Json as J;
@@ -1957,21 +1957,14 @@ pub(crate) fn can_apply_friendly_fire(base_pack: &[Entry], base: &str) -> bool {
     let Some(cs_old) = refd_opt(base_pack, &phys_old, "ControllerSetPath") else {
         return false;
     };
-    let Some(cs_e) = base_pack.iter().find(|e| e.name == cs_old) else {
-        return false;
-    };
-    let Ok(csy) = By::parse(&cs_e.data) else {
-        return false;
-    };
     let Some(gpt_old) = refd_opt(base_pack, &actor_path, "Components/GameParameterTableRef") else {
         return false;
     };
     if refd_opt(base_pack, &gpt_old, "Components/gamebalance_AttackParam").is_none() {
         return false;
     }
-    let has_rb: bool = csy
-        .root
-        .get("RigidBodySensorNamePathAry")
+    let has_rb: bool = inherited_node(base_pack, &cs_old, "RigidBodySensorNamePathAry")
+        .as_ref()
         .and_then(Nd::as_arr)
         .is_some_and(|arr| {
             arr.iter().any(|item| {
@@ -1983,9 +1976,8 @@ pub(crate) fn can_apply_friendly_fire(base_pack: &[Entry], base: &str) -> bool {
                     .is_some_and(|y| matches!(y.root.get("LayerSensor").and_then(Nd::as_str), Some("EnemyAttack" | "AttackEnemy")))
             })
         });
-    let has_cc: bool = csy
-        .root
-        .get("CColSensorNamePathAry")
+    let has_cc: bool = inherited_node(base_pack, &cs_old, "CColSensorNamePathAry")
+        .as_ref()
         .and_then(Nd::as_arr)
         .is_some_and(|arr| {
             arr.iter().any(|item| {

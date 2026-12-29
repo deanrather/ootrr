@@ -63,29 +63,6 @@
         "mode": "slow",
         "slow_rate": 0.15
       }
-    },
-    {
-      "op": "behavior",
-      "id": "grave_bolt",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "BasicAttack:Chance",
-        "variation": "GraveBolt",
-        "chance": 35,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "GraveBolt",
-        "bone": "Head",
-        "charge": 28,
-        "charge_as": "Intimidation",
-        "speed": 14.0,
-        "follow": 14,
-        "recovery": 30,
-        "recover_as": "Wait",
-        "element": "ice",
-        "damage": 4,
-        "elink_user": "Twinrova_Bullet_IceBullet"
-      }
     }
   ]
 }
