@@ -362,8 +362,12 @@ impl Graph {
     }
 
     pub fn dist_to_target(&mut self, seed: &str, actor: usize, target: (usize, i16)) -> Res<usize> {
+        self.dist_on(seed, false, actor, target)
+    }
+
+    pub fn dist_on(&mut self, seed: &str, flat: bool, actor: usize, target: (usize, i16)) -> Res<usize> {
         let mut sp: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", seed)
-            .prop(1, "CalcOnXZPlane", flag(false))
+            .prop(1, "CalcOnXZPlane", flag(flat))
             .prop(1, "OutputOnlyOnEnter", flag(false))
             .linked(VEC3, "StartPosition", actor, 0)
             .linked(VEC3, "TargetPosition", target.0, target.1)
@@ -372,6 +376,14 @@ impl Graph {
             .out(VEC3, "TargetDirection");
         sp.role = QUERY;
         self.a.add_node(&sp)
+    }
+
+    pub fn model_alpha(&mut self, seed: &str, alpha: f32) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("OneShotModelSetAlpha", seed)
+                .prop(1, "ExecuteEveryFrame", flag(true))
+                .constant(F32, "Alpha", alpha.to_le_bytes().to_vec()),
+        )
     }
 
     pub fn disable_talk(&mut self, seed: &str) -> Res<usize> {
