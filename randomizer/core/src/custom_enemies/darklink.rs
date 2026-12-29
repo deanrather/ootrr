@@ -123,7 +123,7 @@ mod tests {
         let was: Vec<Entry> = sarc::parse(&rf.read_zs(&tektites::pack_of(BASE)).unwrap()).unwrap();
         let o: &Out = m.outs.iter().find(|o| o.path == tektites::pack_of(CLASS)).unwrap();
         let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-        for b in &was {
+        for b in was.iter().filter(|b| b.name != tektites::actor_file(BASE)) {
             let got: &Entry = sarc::get(&now, &b.name).unwrap();
             assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
         }
@@ -133,7 +133,7 @@ mod tests {
         let mut want_added: Vec<&str> = vec![own.as_str(), seen.as_str(), BRAIN_NEW, BSA_NEW];
         want_added.sort();
         assert_eq!(added, want_added);
-        assert_eq!(now.len(), was.len() + 4);
+        assert_eq!(now.len(), was.len() + 3);
 
         let (b0, b1): (&[u8], &[u8]) = (&sarc::get(&was, BRAIN).unwrap().data, &sarc::get(&now, BRAIN_NEW).unwrap().data);
         let (a0, a1): (Ainb, Ainb) = (Ainb::parse(b0).unwrap(), Ainb::parse(b1).unwrap());
@@ -163,7 +163,7 @@ mod tests {
         }
 
         let a: Byml = Byml::parse(&sarc::get(&now, &own).unwrap().data).unwrap();
-        assert_eq!(a.root.get("$parent").and_then(Node::as_str), Some(format!("Work/Actor/{BASE}.engine__actor__ActorParam.gyml").as_str()));
+        assert_eq!(a.root.get("$parent"), None);
         assert_eq!(a.root.get("Components").and_then(|c| c.get(REF)).and_then(Node::as_str), Some(format!("?{seen}").as_str()));
         assert_eq!(a.root.get("Components").and_then(|c| c.get(BSA_REF)).and_then(Node::as_str), Some(format!("?{BSA_NEW}").as_str()));
     }

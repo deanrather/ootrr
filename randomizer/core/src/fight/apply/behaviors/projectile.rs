@@ -1,20 +1,21 @@
-use super::chains::{find_bb_bool_table, original_graph, parse_tune, pose, tuned_copy};
+use super::chains::{cue_fault, find_bb_bool_table, lead_cue, original_graph, parse_tune, pose, tuned_copy, CUE_SLOT};
 use super::combat::{attach_shooter_pack, derived_projectile_name, Conversion, CONVERSION_ELEMENTS};
-use super::feints::{build_play, counter, dispatch_in_root, patch_dispatch, run_of, timed, IDLE};
+use super::feints::{build_play, build_playing, counter, dispatch_in_root, patch_dispatch, run_of, timed, IDLE, ON_FINISH, UNTIL};
 use super::poe::add_modc;
 use super::steer::{aim_bone, bone_matrix, f32_le, face_target, hold_bone, live_target, s32_le, toward, MAT33, MAT34, U32_PTR, VEC3};
 use super::*;
 use crate::ainb::graft::{add_command, valid_command_name};
 use crate::difficulty::elink::{self, Link};
 
-const STATE: u16 = 500;
+pub(super) const STATE: u16 = 500;
 const MODULE_CALL: u8 = 2;
-const OVERWRITE: &str = "bb::OverwriteParam";
+pub(super) const OVERWRITE: &str = "bb::OverwriteParam";
 const RESET_SPEED: &str = "Cct.ResetForwardSpeed.module";
 const PREPARE: &str = "ExecuteShooterPrepare";
 const SHOOT: &str = "OneShotShooterShoot";
-const SLEEP_PREPARED: &str = "OneShotPrapreShooterSleep";
-const HAS_PREPARED: &str = "QueryShooterHasPreparedActor";
+pub(super) const SLEEP_PREPARED: &str = "OneShotPrapreShooterSleep";
+pub(super) const HAS_PREPARED: &str = "QueryShooterHasPreparedActor";
+const LANDING_GUARD: i32 = 10;
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "projectile_attack",
@@ -27,9 +28,14 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "donor_actor", title: "Shooter donor actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_Poe_Hyrule"), tried: Tried::No, choices: &[], note: "Actor whose ShooterParam is copied onto this enemy." },
         ParamDef { key: "donor_projectile", title: "Donor projectile actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PoeHyrule_Bullet_FireBall"), tried: Tried::No, choices: &[], note: "Projectile actor cloned for this enemy. Its own flight and range are kept." },
         ParamDef { key: "projectile_name", title: "Projectile name override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to derive a unique projectile name from the enemy id." },
-        ParamDef { key: "slot", title: "Shooter slot name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("FireBall"), tried: Tried::No, choices: &[], note: "Name whose hash is the KeyHash of the donor's first shooter setting." },
+        ParamDef { key: "slot", title: "Shooter slot name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("FireBall"), tried: Tried::No, choices: &[], note: "Name whose hash is the KeyHash of the donor's first shooter setting, or the Variation name to give the shot a slot of its own." },
         ParamDef { key: "bone", title: "Muzzle bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Head"), tried: Tried::No, choices: &[], note: "Bone of this enemy that holds the projectile until the shot." },
+        ParamDef { key: "muzzle_y", title: "Muzzle height offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "Vertical PreparePos offset in metres from Muzzle bone, so low floor-crawlers clear the ground and their own body." },
+        ParamDef { key: "muzzle_z", title: "Muzzle forward offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "Forward PreparePos offset in metres from Muzzle bone." },
         ParamDef { key: "lead_step", title: "Lead action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional action command of this enemy played in full before the charge (for example BackFlip, to gain distance). Leave empty to charge at once." },
+        ParamDef { key: "lead_partial_as", title: "Lead cue AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand started once on Lead cue slot before anything else, while the body waits for Lead cue length (for example MaterialAnim_Awake)." },
+        ParamDef { key: "lead_partial", title: "Lead cue slot", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(CUE_SLOT), tried: Tried::No, choices: &[], note: "Partial animation slot that plays Lead cue AS command." },
+        ParamDef { key: "lead_frames", title: "Lead cue length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 60 frames of waiting while the lead cue plays. 0 starts the cue and goes straight on." },
         ParamDef { key: "charge", title: "Charge length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 frames of standing still with the projectile in view." },
         ParamDef { key: "charge_as", title: "Charge AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the charge." },
         ParamDef { key: "charge_fx", title: "Charge effect key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional effect key of this enemy's own effect user, started with the charge and faded out after the shot or when the attack is interrupted." },
@@ -39,15 +45,20 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "follow", title: "Follow-through", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120 frames to keep the charge animation after the shot, before the opening. 0 goes straight to the opening." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(48), tried: Tried::No, choices: &[], note: "12 to 120 frames after the shot." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the opening." },
+        ParamDef { key: "recover_verb", title: "Opening action verb", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional separate ActionVerb for the opening (for example Wait) so verb-driven effects stop cleanly after firing." },
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key. The shot is never picked while it differs from Required bool value. Needs a fight graph that invokes the trigger itself." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
         ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick the shot inside ActionRoot instead of editing LandBattle. Cannot be used with Require blackboard bool." },
         ParamDef { key: "hop_step", title: "Hop action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ActionRoot command (for example BasicAttack) to run instead of the standing charge. The enemy never turns by itself, and Charge length and Charge AS command are unused." },
         ParamDef { key: "hop_tune", title: "Hop action tuning", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <property>=<0 to 300> values set on the private copy of Hop action (for example CurvePlayFrame=34)." },
-        ParamDef { key: "fire_at", title: "Hop fire frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "1 to 180 frames into Hop action before the shot. Nothing is shot if the action ends first. Leave 0 without Hop action." },
+        ParamDef { key: "fire_at", title: "Hop fire frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "1 to 180 frames into Hop action before the shot. Nothing is shot if the action ends first. Leave 0 without Hop action. With Fire on AS command, the frames before it is looked for, or 0 for 10." },
+        ParamDef { key: "fire_on_as", title: "Fire on AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand of Hop action that starts the shot when it plays (for example BasicAttack_End, the landing), instead of a fixed frame. Nothing is shot if it never plays." },
+        ParamDef { key: "prepare_on_fire", title: "Prepare at fire frame", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Wait until Hop fire frame before preparing the projectile so ground-slam shockwaves do not appear mid-air." },
+        ParamDef { key: "aim_from_actor", title: "Aim from actor position", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Aim using actor world position to target feet instead of QueryModelGetBoneMatrix34f, for actors whose bone matrix query returns zero." },
         ParamDef { key: "element", title: "Projectile element", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: CONVERSION_ELEMENTS, note: "Leave empty to keep the donor's element. Ice also puts out a burning donor projectile." },
         ParamDef { key: "damage", title: "Projectile damage", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to keep the donor's damage, or 1 to 80. 4 is one heart." },
         ParamDef { key: "elink_user", title: "Projectile effect user", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to keep the donor's look, or name an effect user of the game (for example Twinrova_Bullet_IceBullet). Sound and flight stay the donor's." },
+        ParamDef { key: "survive_water", title: "Survive water", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Keep the projectile flying straight when it touches water, even if the donor's own dies there (for example PoeHyrule_Bullet_FireBall)." },
     ],
     heap_extra: 0x28000,
 };
@@ -55,7 +66,9 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
 struct Shot<'a> {
     slot: &'a str,
     bone: &'a str,
-    lead: Option<usize>,
+    muzzle_y: f32,
+    muzzle_z: f32,
+    lead: Vec<usize>,
     charge: i32,
     charge_as: &'a str,
     charge_fx: &'a str,
@@ -65,31 +78,39 @@ struct Shot<'a> {
     follow: i32,
     recovery: i32,
     recover_as: &'a str,
-    hop: Option<Hop>,
+    split_recover: bool,
+    aim_from_actor: bool,
+    hop: Option<Hop<'a>>,
 }
 
-struct Hop {
+struct Hop<'a> {
     node: usize,
     fire_at: i32,
+    fire_on_as: &'a str,
+    prepare_on_fire: bool,
 }
 
 fn key(a: &mut Ainb, s: &str) -> Vec<u8> {
     a.pool.add(s).to_le_bytes().to_vec()
 }
 
-fn prepare(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+fn prepare(a: &mut Ainb, seed: &str, shot: &Shot, instant: bool) -> Res<usize> {
     let slot: Vec<u8> = key(a, shot.slot);
     let bone: Vec<u8> = key(a, shot.bone);
+    let mut pos: Vec<u8> = Vec::with_capacity(12);
+    pos.extend_from_slice(&0f32.to_le_bytes());
+    pos.extend_from_slice(&shot.muzzle_y.to_le_bytes());
+    pos.extend_from_slice(&shot.muzzle_z.to_le_bytes());
     a.add_node(
         &Spec::node(PREPARE, seed)
-            .prop(1, "IsSuccessOnPrepare", hook::flag(false))
+            .prop(1, "IsSuccessOnPrepare", hook::flag(instant))
             .idle(0, "ShootedIndex", s32_le(-1))
             .idle(1, "IsEnabledAttention", hook::flag(false))
             .constant(1, "IsSetParentChildDependency", hook::flag(true))
             .idle(2, "PrepareScale", f32_le(-1.0))
             .constant(3, "ActorName", slot)
             .constant(3, "TrackBoneName", bone)
-            .constant(VEC3, "PreparePos", vec![0; 12])
+            .constant(VEC3, "PreparePos", pos)
             .idle_ptr("OverwriteParam", OVERWRITE)
             .idle_ptr("PrepareRot", MAT33)
             .spare(0, "ShootableIndex"),
@@ -97,17 +118,22 @@ fn prepare(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
 }
 
 fn velocity(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
-    let bone: Vec<u8> = key(a, shot.bone);
-    let matrix: usize = bone_matrix(a, &format!("{seed} bone"), bone)?;
-    let muzzle: usize = a.add_node(
-        &Spec::query("QueryMathMtx34fToVec3fMat33f", &format!("{seed} muzzle"))
-            .linked_ptr("Matrix34f", MAT34, matrix)
-            .spare(VEC3, "Translation")
-            .spare_ptr("Rotation", MAT33),
-    )?;
-    backup::feed(a, matrix, muzzle, "Mat34F")?;
     let target: usize = live_target(a, &format!("{seed} target"))?;
-    let dir: usize = toward(a, &format!("{seed} direction"), false, (muzzle, "Translation"), (target, "LastUpdatedAttackPos"))?;
+    let dir: usize = if shot.aim_from_actor {
+        let me: usize = a.add_node(&Spec::query("QueryActorGetPosition", &format!("{seed} actor pos")).spare(VEC3, "Position"))?;
+        toward(a, &format!("{seed} direction"), false, (me, "Position"), (target, "LastUpdatedPos"))?
+    } else {
+        let bone: Vec<u8> = key(a, shot.bone);
+        let matrix: usize = bone_matrix(a, &format!("{seed} bone"), bone)?;
+        let muzzle: usize = a.add_node(
+            &Spec::query("QueryMathMtx34fToVec3fMat33f", &format!("{seed} muzzle"))
+                .linked_ptr("Matrix34f", MAT34, matrix)
+                .spare(VEC3, "Translation")
+                .spare_ptr("Rotation", MAT33),
+        )?;
+        backup::feed(a, matrix, muzzle, "Mat34F")?;
+        toward(a, &format!("{seed} direction"), false, (muzzle, "Translation"), (target, "LastUpdatedAttackPos"))?
+    };
     let vel: usize = a.add_node(
         &Spec::query("QueryMathMulF32AndVector3f", &format!("{seed} velocity"))
             .constant(2, "F32", f32_le(shot.speed))
@@ -190,30 +216,52 @@ fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     if shot.face_bone.is_empty() {
         parts.push(face_during(a, &format!("{seed} charge"), shot)?);
     }
-    parts.push(prepare(a, &format!("{seed} prepare"), shot)?);
+    parts.push(prepare(a, &format!("{seed} prepare"), shot, false)?);
     if !shot.charge_fx.is_empty() {
         parts.push(fx::cue(a, &format!("{seed} charge glow"), shot.charge_fx)?);
     }
     let charge: usize = a.add_node(&timed(&format!("{seed} charge"), &parts))?;
     let fire: usize = shoot(a, &format!("{seed} shoot"), shot)?;
-    let mut steps: Vec<usize> = shot.lead.into_iter().chain([charge, fire]).collect();
+    let mut steps: Vec<usize> = shot.lead.iter().copied().chain([charge, fire]).collect();
     if shot.follow > 0 {
         steps.push(follow_through(a, &format!("{seed} follow"), shot)?);
     }
     Ok(steps)
 }
 
+fn fire_moment(a: &mut Ainb, seed: &str, hop: &Hop) -> Res<usize> {
+    if hop.fire_on_as.is_empty() {
+        return a.add_node(&counter(&format!("{seed} fire timer"), hop.fire_at as f32));
+    }
+    let guard: i32 = if hop.fire_at == 0 { LANDING_GUARD } else { hop.fire_at };
+    let timer: usize = a.add_node(&counter(&format!("{seed} fire guard"), guard as f32))?;
+    let cmd: u32 = a.pool.add(hop.fire_on_as);
+    let playing: usize = a.add_node(&build_playing(&format!("{seed} fire cue playing"), cmd, false))?;
+    let until: usize = a.add_node(
+        &Spec::node(UNTIL, &format!("{seed} fire cue"))
+            .prop(0, "FalseResult", s32_le(0))
+            .prop(0, "TrueResult", s32_le(ON_FINISH))
+            .linked(BOOL, "Bool", playing, 0),
+    )?;
+    a.add_node(&run_of(&format!("{seed} fire moment"), &[timer, until], false))
+}
+
 fn hop_shot(a: &mut Ainb, seed: &str, shot: &Shot, hop: &Hop) -> Res<usize> {
-    let timer: usize = a.add_node(&counter(&format!("{seed} fire timer"), hop.fire_at as f32))?;
-    let hold: usize = prepare(a, &format!("{seed} prepare"), shot)?;
-    let wait: usize = a.add_node(&timed(&format!("{seed} fire wait"), &[timer, hold]))?;
+    let timer: usize = fire_moment(a, seed, hop)?;
     let fire: usize = shoot(a, &format!("{seed} shoot"), shot)?;
     let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} fire done")))?;
-    let branch: usize = a.add_node(&run_of(&format!("{seed} fire branch"), &[wait, fire, rest], false))?;
+    let branch: usize = if hop.prepare_on_fire {
+        let prep: usize = prepare(a, &format!("{seed} prepare"), shot, true)?;
+        a.add_node(&run_of(&format!("{seed} fire branch"), &[timer, prep, fire, rest], false))?
+    } else {
+        let hold: usize = prepare(a, &format!("{seed} prepare"), shot, false)?;
+        let wait: usize = a.add_node(&timed(&format!("{seed} fire wait"), &[timer, hold]))?;
+        a.add_node(&run_of(&format!("{seed} fire branch"), &[wait, fire, rest], false))?
+    };
     a.add_node(&timed(&format!("{seed} hop"), &[hop.node, branch]))
 }
 
-fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+pub(super) fn halt(a: &mut Ainb, seed: &str) -> Res<usize> {
     let reset_file: String = format!("{RESET_SPEED}.ainb");
     if !files(a).contains(&reset_file.as_str()) {
         add_modc(a, &reset_file)?;
@@ -221,20 +269,31 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let reset_seed: String = format!("{seed} stop");
     let mut stop: Spec = Spec::node(RESET_SPEED, &reset_seed);
     stop.role = MODULE_CALL;
-    let enter: usize = a.add_node(&stop)?;
+    a.add_node(&stop)
+}
+
+fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+    let enter: usize = halt(a, seed)?;
     let mut steps: Vec<usize> = match shot.hop.as_ref() {
-        Some(hop) => shot.lead.into_iter().chain([hop_shot(a, seed, shot, hop)?]).collect(),
+        Some(hop) => shot.lead.iter().copied().chain([hop_shot(a, seed, shot, hop)?]).collect(),
         None => standing_shot(a, seed, shot)?,
     };
-    let mut open: usize = pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?;
     let mut leave: usize = sleep_unfired(a, &format!("{seed} leave"))?;
-    if !shot.charge_fx.is_empty() {
+    if !shot.split_recover {
+        let mut open: usize = pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?;
+        if !shot.charge_fx.is_empty() {
+            let after: usize = fx::fade(a, &format!("{seed} glow end"), shot.charge_fx)?;
+            open = a.add_node(&timed(&format!("{seed} opening and glow end"), &[open, after]))?;
+        }
+        steps.push(open);
+    } else if !shot.charge_fx.is_empty() {
         let after: usize = fx::fade(a, &format!("{seed} glow end"), shot.charge_fx)?;
-        open = a.add_node(&timed(&format!("{seed} opening and glow end"), &[open, after]))?;
+        steps.push(after);
+    }
+    if !shot.charge_fx.is_empty() {
         let cut: usize = fx::fade(a, &format!("{seed} glow cut"), shot.charge_fx)?;
         leave = a.add_node(&hook::both(&format!("{seed} leave and glow cut"), leave, cut))?;
     }
-    steps.push(open);
     let mut update: usize = hook::sequence(a, &format!("{seed} steps"), &steps)?;
     if !shot.face_bone.is_empty() {
         let heading: usize = aim_then_hold(a, &format!("{seed} heading"), shot)?;
@@ -249,7 +308,7 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     )
 }
 
-fn has_effect(es: &[Entry], rf: &mut Romfs, base: &str, key: &str) -> Result<bool, Fail> {
+pub(super) fn has_effect(es: &[Entry], rf: &mut Romfs, base: &str, key: &str) -> Result<bool, Fail> {
     let Some(path) = refd_opt(es, &pk::actor_file(base), "Components/ELinkRef") else {
         return Ok(false);
     };
@@ -271,6 +330,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let raw_name: String = param_str(&CARD, values, "projectile_name", at)?;
     let slot: String = param_str(&CARD, values, "slot", at)?;
     let bone: String = param_str(&CARD, values, "bone", at)?;
+    let muzzle_y: f32 = param_f32(&CARD, values, "muzzle_y", at)?;
+    let muzzle_z: f32 = param_f32(&CARD, values, "muzzle_z", at)?;
+    if !muzzle_y.is_finite() || !muzzle_z.is_finite() || !(-5.0..=5.0).contains(&muzzle_y) || !(-5.0..=5.0).contains(&muzzle_z) {
+        return Err(refuse("Use -5.0 to 5.0 m for muzzle_y and muzzle_z".into()).into());
+    }
     let lead_step: String = param_str(&CARD, values, "lead_step", at)?;
     let charge: i32 = param_s32(&CARD, values, "charge", at)?;
     let charge_as: String = param_str(&CARD, values, "charge_as", at)?;
@@ -281,11 +345,13 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let follow: i32 = param_s32(&CARD, values, "follow", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
     let recover_as: String = param_str(&CARD, values, "recover_as", at)?;
+    let recover_verb: String = param_str(&CARD, values, "recover_verb", at)?;
     let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
     let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
     let element: String = param_str(&CARD, values, "element", at)?;
     let damage: i32 = param_s32(&CARD, values, "damage", at)?;
     let elink_user: String = param_str(&CARD, values, "elink_user", at)?;
+    let survive_water: bool = param_bool(&CARD, values, "survive_water", at)?;
     if !(12..=120).contains(&charge) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) || !(1.0..=40.0).contains(&speed) {
         return Err(refuse("Use 12 to 120 frames for charge and recovery, 0 to 100 for chance and 1 to 40 for speed".into()).into());
     }
@@ -296,16 +362,42 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let hop_step: String = param_str(&CARD, values, "hop_step", at)?;
     let hop_tune: Vec<String> = param_str_list(&CARD, values, "hop_tune", at)?;
     let fire_at: i32 = param_s32(&CARD, values, "fire_at", at)?;
+    let prepare_on_fire: bool = param_bool(&CARD, values, "prepare_on_fire", at)?;
+    let aim_from_actor: bool = param_bool(&CARD, values, "aim_from_actor", at)?;
+    let fire_on_as: String = param_str(&CARD, values, "fire_on_as", at)?;
+    let cue: String = param_str(&CARD, values, "lead_partial_as", at)?;
+    let cue_slot: String = param_str(&CARD, values, "lead_partial", at)?;
+    let cue_frames: i32 = param_s32(&CARD, values, "lead_frames", at)?;
+    if let Some(why) = cue_fault(&cue, &cue_slot, cue_frames) {
+        return Err(refuse(why).into());
+    }
+    if cue.is_empty() && cue_frames != 0 {
+        return Err(refuse("lead_frames needs a lead_partial_as".into()).into());
+    }
     if in_action_root && !require_bool.is_empty() {
         return Err(refuse("in_action_root cannot be combined with require_bool".into()).into());
     }
+    if !recover_verb.is_empty() {
+        if in_action_root {
+            return Err(refuse("recover_verb cannot be combined with in_action_root".into()).into());
+        }
+        if super::feints::verb_id(&recover_verb).is_none() {
+            return Err(refuse(format!("Unsupported recover_verb {recover_verb:?}")).into());
+        }
+    }
     if hop_step.is_empty() {
-        if fire_at != 0 || !hop_tune.is_empty() {
-            return Err(refuse("fire_at and hop_tune need a hop_step".into()).into());
+        if fire_at != 0 || !hop_tune.is_empty() || prepare_on_fire || !fire_on_as.is_empty() {
+            return Err(refuse("fire_at, fire_on_as, hop_tune and prepare_on_fire need a hop_step".into()).into());
         }
     } else {
-        if !(1..=180).contains(&fire_at) {
+        if fire_on_as.is_empty() && !(1..=180).contains(&fire_at) {
             return Err(refuse("Use 1 to 180 frames for fire_at with hop_step".into()).into());
+        }
+        if !(0..=180).contains(&fire_at) {
+            return Err(refuse("Use 0 to 180 frames for fire_at with fire_on_as".into()).into());
+        }
+        if fire_on_as.len() > 64 || !fire_on_as.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(refuse(format!("Invalid fire_on_as {fire_on_as:?}")).into());
         }
         if follow > 0 || face_frames > 0 {
             return Err(refuse("hop_step cannot be combined with follow or face_frames".into()).into());
@@ -337,15 +429,13 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if !require_bool.is_empty() && find_bb_bool_table(es, st, &require_bool).is_none() {
         return Err(refuse(format!("no BlackboardParamTable bool {require_bool}")).into());
     }
-    if st.actor_refs.contains_key("ShooterRef") {
-        return Err(refuse("an earlier card already changed the enemy's shooter".into()).into());
-    }
     if !charge_fx.is_empty() && !has_effect(es, rf, &n.base, &charge_fx)? {
         return Err(refuse(format!("the enemy's effect user has no key {charge_fx:?}")).into());
     }
     let projectile: String = derived_projectile_name(&donor_projectile, &n.enemy, &raw_name);
-    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, spare_enemies: false };
-    let donor_slot: Option<u32> = attach_shooter_pack(&CARD, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert, true)?;
+    let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, ignore_water: survive_water, survive_water, ..Conversion::default() };
+    let own_slot: Option<&str> = (slot == variation).then_some(slot.as_str());
+    let donor_slot: Option<u32> = attach_shooter_pack(&CARD, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert, true, own_slot)?;
     if donor_slot != Some(murmur3_32(slot.as_bytes(), 0)) {
         return Err(refuse(format!("the first shooter setting of {donor_actor} is not named {slot}")).into());
     }
@@ -364,23 +454,39 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("{command} already exists in ActionRoot")).into());
     }
     let seed: String = format!("{} shot {command}", n.enemy);
-    let lead: Option<usize> = if lead_step.is_empty() {
-        None
-    } else {
+    let mut lead: Vec<usize> = Vec::new();
+    if !cue.is_empty() {
+        lead.push(lead_cue(a, &format!("{seed} lead cue"), &cue, &cue_slot, cue_frames)?);
+    }
+    if !lead_step.is_empty() {
         let step: usize = a.cmd_root(&lead_step).ok_or_else(|| refuse(format!("no {lead_step} action to lead with")))?;
-        tuned_copy(a, step, &[], &format!("{seed} lead"))?
-    };
+        lead.extend(tuned_copy(a, step, &[], &format!("{seed} lead"))?);
+    }
     let hop: Option<Hop> = match hop_root {
         Some(el) => {
             let node: usize = tuned_copy(a, el, &tune, &format!("{seed} hop step"))?
                 .ok_or_else(|| refuse(format!("{hop_step} lacks a property named in hop_tune {hop_tune:?}")))?;
-            Some(Hop { node, fire_at })
+            Some(Hop { node, fire_at, fire_on_as: &fire_on_as, prepare_on_fire })
         }
         None => None,
     };
-    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, hop };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, hop };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
+    let cool_info: Option<(i32, String)> = if !recover_verb.is_empty() {
+        let vid: i32 = super::feints::verb_id(&recover_verb).ok_or_else(|| refuse(format!("Unsupported recover_verb {recover_verb:?}")))?;
+        let rvar: String = format!("{variation}Cool");
+        let rcmd: String = format!("{recover_verb}:{rvar}");
+        if a.cmd_root(&rcmd).is_some() {
+            return Err(refuse(format!("{rcmd} already exists in ActionRoot")).into());
+        }
+        let open: usize = pose(a, &format!("{seed} opening"), recovery, &recover_as)?;
+        let rentry: usize = hook::sequence(a, &format!("{seed} cool seq"), &[open])?;
+        add_command(a, &rcmd, rentry, &format!("{seed} cool cmd"))?;
+        Some((vid, rvar))
+    } else {
+        None
+    };
     if in_action_root {
         dispatch_in_root(a, &trigger, &format!("{seed} root"), &[state], chance)?;
         return Ok(());
@@ -389,6 +495,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let guard: Option<(&str, bool)> = (!require_bool.is_empty()).then_some((require_bool.as_str(), require_value));
     if !patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, guard)? {
         return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
+    }
+    if let Some((vid, ref rvar)) = cool_info
+        && !super::spin::chain_land_battle_verbs(st, &path, &variation, &seed, &[], &[(vid, rvar.as_str())])?
+    {
+        return Err(refuse(format!("Could not wire {recover_verb}:{rvar} after {command} in LandBattle")).into());
     }
     Ok(())
 }
@@ -948,6 +1059,163 @@ mod tests {
         }
     }
 
+    const OCTOROK: &str = "Enemy_Octorok";
+    const ICE: &str = "Twinrova_Bullet_IceBullet";
+    const FIREBALL: &str = "PoeHyrule_Bullet_FireBall";
+    const IN_WATER: &str = "QueryPhysicsMainRigidBodyIsInWater";
+    const REQUEST_DEATH: &str = "OneShotDeathRequestDeath";
+
+    fn octorok_frost(rf: &mut Romfs, survive: Option<bool>) -> Applied {
+        let es: Vec<Entry> = pack_of(rf, OCTOROK);
+        let mut values: Vec<(String, J)> = vec![
+            ("variation".to_string(), J::from("FrostSpit")),
+            ("slot".to_string(), J::from("FrostSpit")),
+            ("donor_projectile".to_string(), J::from(FIREBALL)),
+            ("bone".to_string(), J::from("Lip")),
+            ("charge_as".to_string(), J::from("Attack")),
+            ("element".to_string(), J::from("ice")),
+            ("elink_user".to_string(), J::from(ICE)),
+        ];
+        values.extend(survive.map(|v| ("survive_water".to_string(), J::Bool(v))));
+        let ch: Change = Change::Behavior { id: "frost".to_string(), card: CARD.id.to_string(), values };
+        apply_recipe(&es, &recipe_v2(OCTOROK, OCTOROK, vec![ch]), rf).unwrap()
+    }
+
+    fn assert_audited(entries: &[Entry]) {
+        for e in entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{}: {:?}", e.name, audit(&a));
+            assert_eq!(a.write().unwrap(), e.data, "{}", e.name);
+        }
+    }
+
+    fn projectile_brain(p: &crate::fight::apply::ExtraPack) -> (String, Ainb) {
+        let info: String = refd_opt(&p.entries, &pk::actor_file(&p.actor), "Components/AIInfoRef").unwrap();
+        let path: String = crate::fight::apply::ain_ref_opt(&p.entries, &info, "RootAIRef").unwrap();
+        let a: Ainb = Ainb::parse(&find_entry(&p.entries, &path).unwrap().data).unwrap();
+        (path, a)
+    }
+
+    fn death_switch(a: &Ainb) -> usize {
+        let &[death] = a.find_els(REQUEST_DEATH).as_slice() else { panic!("expected one death request") };
+        let &[(gate, _)] = a.parents_of(death).as_slice() else { panic!("expected one way to the death request") };
+        gate
+    }
+
+    #[test]
+    fn feat_survive_water_cuts_the_water_death_and_the_buoyancy_of_the_clone() {
+        let Some(mut rf) = romfs() else { return };
+        let ap: Applied = octorok_frost(&mut rf, Some(true));
+        assert_audited(&ap.entries);
+        let [ball]: &[crate::fight::apply::ExtraPack] = ap.extra_packs.as_slice() else { panic!("expected one projectile") };
+        assert_audited(&ball.entries);
+        for e in &ball.base {
+            assert_eq!(find_entry(&ball.entries, &e.name).unwrap().data, e.data, "{} changed", e.name);
+        }
+        let (path, a): (String, Ainb) = projectile_brain(ball);
+        assert_eq!(path, format!("AI/{}.root.ainb", ball.actor));
+        assert_eq!(crate::ainb::title(&a), Some(format!("{}.root", ball.actor).as_str()));
+        let gate: usize = death_switch(&a);
+        let input: crate::ainb::Input = a.input(BOOL, a.find_in(gate, BOOL, "Input").unwrap()).unwrap();
+        assert_eq!((input.src, input.val), (-1, vec![0; 4]));
+        assert!(a.queries_listed(gate).is_empty());
+        for w in a.find_els(IN_WATER) {
+            assert!(a.parents_of(w).is_empty(), "the water check still feeds a node");
+        }
+        let physics: String = refd_opt(&ball.entries, &pk::actor_file(&ball.actor), "Components/PhysicsRef").unwrap();
+        let set: String = refd_opt(&ball.entries, &physics, "ControllerSetPath").unwrap();
+        let set: By = By::parse(&find_entry(&ball.entries, &set).unwrap().data).unwrap();
+        let rows: &[Nd] = set.root.get("RigidBodyEntityNamePathAry").and_then(Nd::as_arr).unwrap();
+        assert!(!rows.is_empty());
+        for row in rows {
+            let file: String = row.get("FilePath").and_then(Nd::as_str).and_then(crate::fight::apply::resolve_ref).unwrap();
+            let body: By = By::parse(&find_entry(&ball.entries, &file).unwrap().data).unwrap();
+            assert_eq!(body.root.get("BuoyancySettingMethod"), Some(&Nd::U32(murmur3_32(b"Disable", 0))), "{file}");
+            assert_eq!(body.root.get("WaterFlowScale"), Some(&Nd::F32(0.0)), "{file}");
+            assert_eq!(body.root.get("WaterResistanceScale"), Some(&Nd::F32(0.0)), "{file}");
+        }
+        let link: String = refd_opt(&ball.entries, &pk::actor_file(&ball.actor), "Components/ELinkRef").unwrap();
+        let link: By = By::parse(&find_entry(&ball.entries, &link).unwrap().data).unwrap();
+        assert_eq!(link.root.get("UserName").and_then(Nd::as_str), Some(ICE));
+        let shoot: String = refd_opt(&ball.entries, &pk::actor_file(&ball.actor), "Components/ShootableRef").unwrap();
+        assert_eq!(shoot, format!("Component/ShootableParam/{}.game__component__ShootableParam.bgyml", ball.actor));
+        let shoot: By = By::parse(&find_entry(&ball.entries, &shoot).unwrap().data).unwrap();
+        assert_eq!(shoot.root.get("StraightIsCheckWaterContact"), Some(&Nd::Bool(false)));
+    }
+
+    #[test]
+    fn feat_survive_water_off_leaves_the_clone_as_it_was() {
+        let Some(mut rf) = romfs() else { return };
+        let plain: Applied = octorok_frost(&mut rf, None);
+        let off: Applied = octorok_frost(&mut rf, Some(false));
+        let on: Applied = octorok_frost(&mut rf, Some(true));
+        let same = |x: &[Entry], y: &[Entry]| x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.name == q.name && p.data == q.data);
+        assert!(same(&plain.entries, &off.entries));
+        assert!(same(&plain.entries, &on.entries), "survive_water only touches the projectile");
+        assert!(same(&plain.extra_packs[0].entries, &off.extra_packs[0].entries));
+        let ball: &crate::fight::apply::ExtraPack = &plain.extra_packs[0];
+        let (path, a): (String, Ainb) = projectile_brain(ball);
+        assert_eq!(path, format!("AI/{FIREBALL}.root.ainb"));
+        assert_eq!(a.queries_read(death_switch(&a)).len(), 1);
+        let added: Vec<&str> = ball.entries.iter().map(|e| e.name.as_str()).filter(|n| !ball.base.iter().any(|b| b.name == *n)).collect();
+        assert!(added.iter().all(|n| !n.starts_with("AI/") && !n.starts_with("Phive/") && !n.starts_with("Component/Physics/") && !n.starts_with("Component/ShootableParam/")), "{added:?}");
+    }
+
+    #[test]
+    fn feat_aim_from_actor_uses_actor_position_instead_of_bone_matrix() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Scrub_Mad");
+        let values: Vec<(String, J)> = vec![
+            ("variation".to_string(), J::from("EmberSeed")),
+            ("slot".to_string(), J::from("EmberSeed")),
+            ("donor_projectile".to_string(), J::from(FIREBALL)),
+            ("bone".to_string(), J::from("Skl_Root")),
+            ("charge_as".to_string(), J::from("Attack")),
+            ("in_action_root".to_string(), J::Bool(true)),
+            ("aim_from_actor".to_string(), J::Bool(true)),
+        ];
+        let ch: Change = Change::Behavior { id: "ember".to_string(), card: CARD.id.to_string(), values };
+        let ap: Applied = apply_recipe(&es, &recipe_v2("Enemy_Scrub_Mad", "Enemy_Scrub_Mad", vec![ch]), &mut rf).unwrap();
+        assert_audited(&ap.entries);
+        let root_p: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+        let root: Ainb = Ainb::parse(&find_entry(&ap.entries, root_p).unwrap().data).unwrap();
+        assert!(root.cmd_root("BasicAttack:EmberSeed").is_some());
+        assert!(!root.find_els("QueryActorGetPosition").is_empty());
+        assert!(root.find_els("QueryModelGetBoneMatrix34f").is_empty());
+    }
+
+    #[test]
+    fn feat_muzzle_y_and_muzzle_z_write_prepare_pos_and_reject_out_of_range() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Scrub_Mad");
+        let make = |my: f64, mz: f64| -> Recipe {
+            let values: Vec<(String, J)> = vec![
+                ("variation".to_string(), J::from("CinderSpit")),
+                ("slot".to_string(), J::from("CinderSpit")),
+                ("donor_projectile".to_string(), J::from(FIREBALL)),
+                ("bone".to_string(), J::from("Skl_Root")),
+                ("muzzle_y".to_string(), J::Num(my)),
+                ("muzzle_z".to_string(), J::Num(mz)),
+                ("charge_as".to_string(), J::from("Attack")),
+                ("in_action_root".to_string(), J::Bool(true)),
+            ];
+            let ch: Change = Change::Behavior { id: "cinder".to_string(), card: CARD.id.to_string(), values };
+            recipe_v2("Enemy_Scrub_Mad", "Enemy_Scrub_Mad", vec![ch])
+        };
+        let ap: Applied = apply_recipe(&es, &make(0.75, 0.5), &mut rf).unwrap();
+        assert_audited(&ap.entries);
+        let root_p: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+        let root: Ainb = Ainb::parse(&find_entry(&ap.entries, root_p).unwrap().data).unwrap();
+        let prep: usize = root.find_els(PREPARE)[0];
+        let pos_in: usize = root.find_in(prep, VEC3, "PreparePos").unwrap();
+        let mut want: Vec<u8> = Vec::with_capacity(12);
+        want.extend_from_slice(&0f32.to_le_bytes());
+        want.extend_from_slice(&0.75f32.to_le_bytes());
+        want.extend_from_slice(&0.5f32.to_le_bytes());
+        assert_eq!(root.input(VEC3, pos_in).unwrap().val, want);
+        assert!(matches!(apply_recipe(&es, &make(6.0, 0.0), &mut rf), Err(Fail::Refused(_))));
+    }
+
     #[test]
     fn feat_projectile_attack_refuses_a_slot_name_the_enemy_already_has() {
         let Some(mut rf) = romfs() else { return };
@@ -970,6 +1238,174 @@ mod tests {
                 Err(Fail::Refused(e)) => assert!(e.text.contains(why), "{donor}: {}", e.text),
                 Err(_) => panic!("{donor} failed without a refusal"),
                 Ok(_) => panic!("{donor} was accepted"),
+            }
+        }
+    }
+
+    #[test]
+    fn feat_projectile_attack_stacks_two_distinct_slots_and_delays_prepare_on_fire() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Tektite_Red");
+        let bad: Change = Change::Behavior {
+            id: "bad_prep".to_string(),
+            card: CARD.id.to_string(),
+            values: vec![
+                ("variation".to_string(), J::from("BadPrep")),
+                ("donor_actor".to_string(), J::from("Enemy_Poe_Hyrule")),
+                ("donor_projectile".to_string(), J::from("PoeHyrule_Bullet_FireBall")),
+                ("slot".to_string(), J::from("FireBall")),
+                ("prepare_on_fire".to_string(), J::Bool(true)),
+            ],
+        };
+        let bad_err: String = apply_recipe(&es, &recipe_v2("Enemy_Tektite_Red", "Enemy_Tektite_Red", vec![bad]), &mut rf).err().unwrap().to_string();
+        assert!(bad_err.contains("prepare_on_fire need a hop_step"), "{bad_err}");
+
+        let spit: Change = Change::Behavior {
+            id: "spit".to_string(),
+            card: CARD.id.to_string(),
+            values: vec![
+                ("trigger".to_string(), J::from("Run")),
+                ("variation".to_string(), J::from("FireSpit")),
+                ("donor_actor".to_string(), J::from("Enemy_Poe_Hyrule")),
+                ("donor_projectile".to_string(), J::from("PoeHyrule_Bullet_FireBall")),
+                ("slot".to_string(), J::from("FireBall")),
+            ],
+        };
+        let slam: Change = Change::Behavior {
+            id: "slam".to_string(),
+            card: CARD.id.to_string(),
+            values: vec![
+                ("trigger".to_string(), J::from("Walk")),
+                ("variation".to_string(), J::from("QuakeSlam")),
+                ("donor_actor".to_string(), J::from("Enemy_Moblin_Club")),
+                ("donor_projectile".to_string(), J::from("Enemy_MoblinClub_ShockWave")),
+                ("slot".to_string(), J::from("ShockWave")),
+                ("hop_step".to_string(), J::from("Run")),
+                ("fire_at".to_string(), J::from(54)),
+                ("prepare_on_fire".to_string(), J::Bool(true)),
+            ],
+        };
+        let ap: Applied = apply_recipe(&es, &recipe_v2("Enemy_Tektite_Red", "Enemy_Tektite_Red", vec![spit, slam]), &mut rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        assert_eq!(ap.extra_packs.len(), 2);
+        let shooter_entry: &Entry = ap.entries.iter().find(|e| e.name.ends_with(".game__component__ShooterParam.bgyml")).unwrap();
+        let shooter_by: By = By::parse(&shooter_entry.data).unwrap();
+        let rows: &[Nd] = shooter_by.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap();
+        assert_eq!(rows.len(), 2);
+        let mut saw_instant_prepare: bool = false;
+        for e in &ap.entries {
+            if !e.name.ends_with(".ainb") {
+                continue;
+            }
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            let errs: Vec<String> = audit(&a);
+            assert!(errs.is_empty(), "{}: {:?}", e.name, errs);
+            for p in a.find_els(PREPARE) {
+                if a.prop_bool(p, "IsSuccessOnPrepare") == Some(true) {
+                    saw_instant_prepare = true;
+                }
+            }
+        }
+        assert!(saw_instant_prepare, "expected IsSuccessOnPrepare=true for prepare_on_fire");
+    }
+
+    fn assert_cue_play(a: &Ainb, play: usize) {
+        assert_eq!(a.el_name(play), "OneShotASPlay");
+        assert_eq!((a.prop_str(play, "ASCommand"), a.prop_str(play, "Partial")), (Some("MaterialAnim_Awake"), Some("MaterialAnim")));
+        assert_eq!((a.prop_bool(play, "IsIgnoreSameCommand"), a.prop_bool(play, "ExecuteEveryFrame")), (Some(false), Some(false)));
+        let shape = |i: usize| -> Vec<(usize, String)> { a.slots(i)[0].iter().map(|p| (p.k, p.name.to_string())).collect() };
+        let vanilla: usize = a.find_els("OneShotASPlay").into_iter().find(|&i| a.prop_str(i, "ASCommand") == Some("MaterialAnim_Eye_Find_Lp")).unwrap();
+        assert_eq!(shape(play), shape(vanilla), "the cue must have the fields of the game's own node");
+    }
+
+    fn assert_landing(a: &Ainb, moment: usize, guard: f32) {
+        let parts: Vec<usize> = kids(a, moment);
+        assert_eq!(parts.len(), 2);
+        assert_eq!(a.prop_f32(parts[0], "BaseFrameTime"), Some(guard));
+        assert_eq!(a.el_name(parts[1]), UNTIL);
+        assert_eq!((a.prop_s32(parts[1], "FalseResult"), a.prop_s32(parts[1], "TrueResult")), (Some(0), Some(2)));
+        let playing: usize = usize::try_from(a.input(BOOL, a.find_in(parts[1], BOOL, "Bool").unwrap()).unwrap().src).unwrap();
+        assert_eq!(a.el_name(playing), "QueryASIsPlayingSame");
+        assert_eq!((a.in_str(playing, "ASCommand"), a.in_s32(playing, "Slot")), (Some("BasicAttack_End"), Some(0)));
+    }
+
+    #[test]
+    fn feat_empty_cue_and_fire_on_as_add_nothing() {
+        let Some(mut rf) = romfs() else { return };
+        let hop: Vec<(&str, J)> = vec![("bone", J::from("Skl_Root")), ("hop_step", J::from("BasicAttack")), ("fire_at", J::Int(20)), ("in_action_root", J::Bool(true))];
+        let mut spelled: Vec<(&str, J)> = hop.clone();
+        spelled.extend([("fire_on_as", J::from("")), ("lead_partial_as", J::from("")), ("lead_frames", J::Int(0))]);
+        let chain: Vec<(&str, J)> = vec![("steps", J::Arr(vec![J::from("BasicAttack"), J::from("BasicAttack")])), ("lead_partial_as", J::from(""))];
+        for (card, short, long) in [(CARD.id, hop, spelled), ("attack_chain", chain[..1].to_vec(), chain.clone())] {
+            let before: Applied = armos_card(&mut rf, card, &short).unwrap();
+            let after: Applied = armos_card(&mut rf, card, &long).unwrap();
+            assert_eq!(before.entries.len(), after.entries.len(), "{card}");
+            for (x, y) in before.entries.iter().zip(&after.entries) {
+                assert_eq!((&x.name, &x.data), (&y.name, &y.data), "{card}");
+            }
+            let mut seen: usize = 0;
+            for e in before.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                if a.cmd_root("BasicAttack:Test").is_none() {
+                    continue;
+                }
+                seen += 1;
+                assert!(!a.find_els("OneShotASPlay").into_iter().any(|i| a.prop_str(i, "ASCommand") == Some("MaterialAnim_Awake")), "{card}");
+                assert!(!a.find_els("QueryASIsPlayingSame").into_iter().any(|i| a.in_str(i, "ASCommand") == Some("BasicAttack_End")), "{card}");
+            }
+            assert_eq!(seen, 1, "{card}");
+        }
+    }
+
+    #[test]
+    fn feat_fire_on_as_and_lead_cue_build_for_both_prepare_modes() {
+        let Some(mut rf) = romfs() else { return };
+        let hop: Vec<(&str, J)> = vec![
+            ("bone", J::from("Skl_Root")),
+            ("hop_step", J::from("BasicAttack")),
+            ("fire_on_as", J::from("BasicAttack_End")),
+            ("in_action_root", J::Bool(true)),
+            ("lead_partial_as", J::from("MaterialAnim_Awake")),
+        ];
+        for (early, guard) in [(false, 0), (true, 20)] {
+            let mut values: Vec<(&str, J)> = hop.clone();
+            values.push(("prepare_on_fire", J::Bool(early)));
+            values.push(("fire_at", J::Int(guard)));
+            let ap: Applied = armos_card(&mut rf, CARD.id, &values).unwrap();
+            let mut seen: usize = 0;
+            for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{}: {:?}", e.name, audit(&a));
+                let Some(state) = a.cmd_root("BasicAttack:Test") else { continue };
+                seen += 1;
+                let steps: Vec<usize> = kids(&a, kids(&a, state)[1]);
+                assert_eq!(steps.len(), 3);
+                assert_cue_play(&a, steps[0]);
+                let fire: Vec<usize> = kids(&a, kids(&a, steps[1])[1]);
+                if early {
+                    assert_landing(&a, fire[0], 20.0);
+                } else {
+                    let held: Vec<usize> = kids(&a, fire[0]);
+                    assert_landing(&a, held[0], 10.0);
+                    assert_eq!(a.el_name(held[1]), PREPARE);
+                }
+            }
+            assert_eq!(seen, 1);
+        }
+        for (key, v, why) in [
+            ("fire_at", J::Int(181), "0 to 180"),
+            ("fire_at", J::Int(-1), "0 to 180"),
+            ("fire_on_as", J::from("Bad Space"), "Invalid fire_on_as"),
+            ("hop_step", J::from(""), "need a hop_step"),
+            ("lead_frames", J::Int(61), "0 to 60"),
+            ("lead_partial", J::from(""), "lead_partial"),
+        ] {
+            let mut values: Vec<(&str, J)> = hop.clone();
+            values.push((key, v));
+            match armos_card(&mut rf, CARD.id, &values) {
+                Err(Fail::Refused(e)) => assert!(e.text.contains(why), "{key}: {}", e.text),
+                Err(_) => panic!("{key} failed without a refusal"),
+                Ok(_) => panic!("{key} was accepted"),
             }
         }
     }

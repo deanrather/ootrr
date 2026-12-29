@@ -100,7 +100,7 @@ mod tests {
             let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
             let made: Vec<Entry> = sarc::parse(&raw).unwrap();
             let orig: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(base)).unwrap()).unwrap();
-            for b in &orig {
+            for b in orig.iter().filter(|b| !b.name.ends_with(".engine__actor__ActorParam.bgyml")) {
                 let got: &Entry = made.iter().find(|e| e.name == b.name).unwrap();
                 assert_eq!(got.data, b.data, "{clone} mutated vanilla path {}", b.name);
             }

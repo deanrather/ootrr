@@ -93,7 +93,7 @@ mod tests {
         let po: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let es: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&po.z).unwrap()).unwrap();
         let orig: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
-        for b in &orig {
+        for b in orig.iter().filter(|b| !b.name.ends_with(".engine__actor__ActorParam.bgyml")) {
             let got: &Entry = es.iter().find(|e| e.name == b.name).unwrap();
             assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
         }

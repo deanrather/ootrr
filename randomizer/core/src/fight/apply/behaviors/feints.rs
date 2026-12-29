@@ -20,6 +20,7 @@ const VEC3_KIND: usize = 4;
 const ASC_PREFIX: &str = "Game/BSA/ActionSeqContainer/";
 const ASC_SUFFIX: &str = ".bgyml";
 const LAND_BATTLE: &str = "LandBattle";
+const FLYING_BATTLE: &str = "FlyingBattle";
 const DRAW: &str = "QueryGenericGetRandomBool";
 const COUNTER: &str = "ExecuteGenericCounter";
 const RATE: &str = "ExecuteSetASRate";
@@ -29,13 +30,13 @@ const TRIGGER: &str = "QueryTargetIsInAttackMotionLastFrame";
 const DAMAGED: &str = "QueryLifeIsExternalDamaged";
 const AND: &str = "QueryLogicalConjunction";
 const OR: &str = "QueryLogicalDisjunction";
-const UNTIL: &str = "ExecuteGenericBoolForceResult";
+pub(super) const UNTIL: &str = "ExecuteGenericBoolForceResult";
 const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
 const SET_BB_BOOL: &str = "ExecuteBlackboardSetBool";
 const SPLIT_TIMING: u16 = 500;
-const PLAYING: &str = "QueryASIsPlayingSame";
+pub(super) const PLAYING: &str = "QueryASIsPlayingSame";
 const NOT: &str = "QueryInvertBool";
-const ON_FINISH: i32 = 2;
+pub(super) const ON_FINISH: i32 = 2;
 const FIRST_CHILD: i32 = 1;
 const CHILD_PLUGS: usize = 2;
 const MAIN_SLOT: i32 = 0;
@@ -93,15 +94,18 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
 pub(super) fn verb_id(command: &str) -> Option<i32> {
     match command {
         "BasicAttack" => Some(112),
+        "JumpAttack" => Some(114),
         "RushAttack" => Some(116),
         "DodgeAttack" => Some(118),
+        "FallAttack" => Some(221),
         "Jump" => Some(13),
-        "StepJump" => Some(91),
+        "StepJump" => Some(31),
         "PreLaunch" => Some(179),
         "Walk" => Some(1),
         "Run" => Some(4),
         "PreparatoryOperation01" => Some(109),
         "Turn" => Some(22),
+        "Wait" => Some(40),
         _ => None,
     }
 }
@@ -197,7 +201,7 @@ pub(super) fn build_play<'a>(seed: &'a str, cmd: u32, empty: u32, keep: bool) ->
         .prop(3, "Partial", empty.to_le_bytes().to_vec())
 }
 
-fn build_playing<'a>(seed: &'a str, cmd: u32, on_enter: bool) -> Spec<'a> {
+pub(super) fn build_playing<'a>(seed: &'a str, cmd: u32, on_enter: bool) -> Spec<'a> {
     let mut s: Spec = Spec::query(PLAYING, seed)
         .constant(0, "Slot", MAIN_SLOT.to_le_bytes().to_vec())
         .constant(3, "ASCommand", cmd.to_le_bytes().to_vec())
@@ -711,26 +715,48 @@ pub(super) fn edit_selectors(es: &[Entry], n: &Names, st: &mut State, wants: &dy
         };
         let refs: Vec<String> = asc_selector_paths(&asc_by);
         let mut asc_hits: Vec<String> = Vec::new();
-        for avcs_path in refs {
-            if patched.contains_key(&avcs_path) {
-                asc_hits.push(avcs_path);
+        for avcs_path in &refs {
+            if patched.contains_key(avcs_path) {
+                asc_hits.push(avcs_path.clone());
                 continue;
             }
-            let Some(avcs_entry) = es.iter().find(|e| e.name == avcs_path) else {
+            let Some(avcs_entry) = es.iter().find(|e| e.name == *avcs_path) else {
                 continue;
             };
             let Ok(avcs_by) = By::parse(&avcs_entry.data) else {
                 continue;
             };
-            if !wants(&avcs_path, &avcs_by) {
+            if !wants(avcs_path, &avcs_by) {
                 continue;
             }
-            let avcs_new: String = st.ensure_byml(es, &avcs_path, n.new(&avcs_path))?;
-            if let Some((_, y)) = st.bymls.get_mut(&avcs_path) {
+            let avcs_new: String = st.ensure_byml(es, avcs_path, n.new(avcs_path))?;
+            if let Some((_, y)) = st.bymls.get_mut(avcs_path) {
                 edit(y);
             }
             patched.insert(avcs_path.clone(), avcs_new);
-            asc_hits.push(avcs_path);
+            asc_hits.push(avcs_path.clone());
+        }
+        for avcs_path in &refs {
+            if patched.contains_key(avcs_path) {
+                continue;
+            }
+            let Some(parent_path) = es
+                .iter()
+                .find(|e| e.name == *avcs_path)
+                .and_then(|e| By::parse(&e.data).ok())
+                .and_then(|y| y.root.get("$parent").and_then(Nd::as_str).and_then(resolve_ref))
+            else {
+                continue;
+            };
+            let Some(parent_new) = patched.get(&parent_path).cloned() else {
+                continue;
+            };
+            let avcs_new: String = st.ensure_byml(es, avcs_path, n.new(avcs_path))?;
+            if let Some((_, y)) = st.bymls.get_mut(avcs_path) {
+                y.root.set("$parent", Nd::Str(pk::work(&parent_new)));
+            }
+            patched.insert(avcs_path.clone(), avcs_new);
+            asc_hits.push(avcs_path.clone());
         }
         if asc_hits.is_empty() {
             continue;
@@ -773,7 +799,7 @@ pub(crate) fn can_feint_pack(es: &[Entry]) -> bool {
     has_root && (has_seq || has_sel)
 }
 
-fn matching_invokes(a: &Ainb, verb_num: i32, base_var: &str) -> Vec<usize> {
+pub(super) fn matching_invokes(a: &Ainb, verb_num: i32, base_var: &str) -> Vec<usize> {
     let mut found: Vec<usize> = a.find_els(INVOKE);
     found.extend(a.find_els(SET_VERB));
     found.sort_unstable();
@@ -816,10 +842,13 @@ fn fight_invokes(a: &Ainb, verb_num: i32, base_var: &str) -> Vec<(usize, Option<
     found
 }
 
-fn seq_graph_paths(es: &[Entry]) -> Vec<String> {
+pub(super) fn seq_graph_paths(es: &[Entry]) -> Vec<String> {
     let mut paths: Vec<String> = Vec::new();
     for e in es {
-        if !e.name.starts_with(ASC_PREFIX) || !e.name.contains(LAND_BATTLE) || !e.name.ends_with(ASC_SUFFIX) {
+        if !e.name.starts_with(ASC_PREFIX)
+            || (!e.name.contains(LAND_BATTLE) && !e.name.contains(FLYING_BATTLE))
+            || !e.name.ends_with(ASC_SUFFIX)
+        {
             continue;
         }
         let Ok(y): Res<By> = By::parse(&e.data) else {
@@ -875,7 +904,7 @@ pub(super) fn fight_graphs(es: &[Entry], n: &Names) -> Vec<String> {
     seq_graph_paths(es)
 }
 
-fn sticky_switch(a: &mut Ainb, seed: &str, input: usize, yes: usize, no: usize) -> Res<usize> {
+pub(super) fn sticky_switch(a: &mut Ainb, seed: &str, input: usize, yes: usize, no: usize) -> Res<usize> {
     let mut sw: Spec = hook::switch(seed, input, yes, no);
     for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
         x.2 = flag(true);

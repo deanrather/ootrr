@@ -4,7 +4,7 @@ use super::{
     bb_bool_row, bb_s32_row, ensure_bsa_slot_ainb, ensure_global_or_pack_ainb, find_entry, param_bool, param_f32, param_s32, param_str, read_global, wire_bb_table_prefer, BehaviorCardDef, ParamDef, ParamDefault,
 };
 use crate::ainb::build::Spec;
-use crate::ainb::{Ainb, Input, Plug};
+use crate::ainb::{retitle, Ainb, Input, Plug};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
 use crate::custom_enemies::pack as pk;
@@ -12,7 +12,7 @@ use crate::difficulty::enhance_enemies as ee;
 use crate::difficulty::elink;
 use crate::difficulty::hook::{self, flag, SWITCH};
 use crate::error::{Error as E, Res};
-use crate::fight::apply::{data, refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DAMAGE_RATES, DEATH_PARAM, Fail, Names, Note, SEQ, State, SHOOTER_PARAM};
+use crate::fight::apply::{ain_ref_opt, data, refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DAMAGE_RATES, DEATH_PARAM, Fail, Names, Note, SEQ, State, SHOOTER_PARAM};
 use crate::fight::cards::{Tried, Type, Unit};
 use crate::fight::recipe::{Graph, Kind, Mode, Refusal};
 use crate::json::Json as J;
@@ -58,6 +58,7 @@ const SHOCKWAVE_CC_VANILLA: &str = "Phive/ContactCollectionSensorParam/EnemyAtta
 const SHOCKWAVE_ATK_PARAM: &str = "GameBalance/AttackParam/Enemy_MoblinClub_ShockWave.game__gamebalance__AttackParam.bgyml";
 const SHOCKWAVE_SHOOTABLE: &str = "Component/ShootableParam/Enemy_MoblinClub_ShockWave.game__component__ShootableParam.bgyml";
 const SHOCKWAVE_DONOR: &str = "Enemy_Moblin_Club";
+const SHIELD_BASH_SLOT: &str = "ShieldBash";
 const SHOCKWAVE_ATK_ID: &str = "MoblinClubShockWave";
 const SHIELD_BASH_ATK_ID: &str = "ShieldBashImpact";
 const MUL_VEC3: &str = "QueryMathMulF32AndVector3f";
@@ -75,6 +76,12 @@ const SPHERE_CAST_QUERY: &str = "QueryPhysicsCastShapeEntitySphereWithLayerHitMa
 pub const CAN_HURT_OTHER_ENEMIES_PARAMS: &[ParamDef] = &[
     ParamDef { key: "enabled", title: "Can Hurt Other Enemies", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Switches enemy attack sensors to AttackAll/AttackAllReceipt and sets ForceOverwriteAffiliation to Neutral so attacks damage other enemies." },
     ParamDef { key: "protect_self", title: "Protect Self From Own Attack", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Tags AttackParam with an AttackIdentifier and adds it to this enemy's SensorHitParam DamageBlackList (other copies of the same enemy type share this protection)." },
+];
+
+pub const LAND_BATTLE_STANCE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "unlock_step", title: "Unlock Selector Step", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "When non-empty (for example Step3), points base and lower Step* and Step*_LowLife selectors in LandBattle ActionSeqContainer to that step." },
+    ParamDef { key: "guard_run_by_aiming", title: "Guard Run Against Aiming", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Sets IsGuardRunByAiming to true in LandBattle ActionSeqContainer so the enemy keeps guard up while closing on an aiming player." },
+    ParamDef { key: "attack_permission_limit", title: "Attack Permission Limit", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "When > 0, sets AttackPermissionLimit in LandBattle ActionSeqContainer." },
 ];
 
 pub const ATTACK_ELEMENT_PARAMS: &[ParamDef] = &[
@@ -113,7 +120,7 @@ pub const PARALYZE_SPRINT_PARAMS: &[ParamDef] = &[
         default: ParamDefault::S32(3),
         tried: Tried::No,
         choices: &[],
-        note: "Bad-condition enum checked on TargetSlot 0 (3 = SleepParalysis). Routes SelectorTwoRange OutsideRange into InsideRange while active.",
+        note: "Bad-condition enum checked on TargetSlot 0 (3 = SleepParalysis). Routes ActionRoot Walk into BasicAttack while active.",
     },
 ];
 
@@ -199,6 +206,11 @@ const DROP_SUB_DONOR: &str = "Enemy_Floormaster";
 pub const CHARGE_STOP_DISTANCE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "module", title: "Rush Action Module", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("AI/Moblin.action.RushAttack.module.ainb"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "stop_distance", title: "Stop Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.5), tried: Tried::Yes, choices: &[], note: "" },
+];
+
+pub const MOBLIN_OPEN_ARENA_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "patrol_module", title: "Patrol Brain Module", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("AI/Moblin.brain.Patrol.module.ainb"), tried: Tried::No, choices: &[], note: "" },
+    ParamDef { key: "rush_module", title: "Rush Action Module", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("AI/Moblin.action.RushAttack.module.ainb"), tried: Tried::No, choices: &[], note: "" },
 ];
 
 pub const IGNORE_SAND_SURFACE_CHECK_PARAMS: &[ParamDef] = &[
@@ -299,6 +311,136 @@ pub(super) fn apply_charge_stop_distance(
         }
     };
     a.force_f32(cmp, F32_BASE, stop_dist)?;
+    Ok(())
+}
+
+pub(super) fn apply_moblin_open_arena(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let patrol_mod: String = param_str(def, values, "patrol_module", at)?;
+    let rush_mod: String = param_str(def, values, "rush_module", at)?;
+
+    let patrol_new: String = st.ensure_ainb(base_pack, n, &patrol_mod)?;
+    st.repoint_ainb(base_pack, n, &patrol_mod, &patrol_new, &mut BS::new())?;
+    {
+        let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&patrol_mod).ok_or(E::Format("moblin_open_arena: patrol module missing"))?;
+        let search_nodes: Vec<usize> = a.find_els("EnemyCommmon.PerceptionTargetSearchAndSet.module");
+        let &[search] = search_nodes.as_slice() else {
+            return Err(E::Format("moblin_open_arena: patrol module lacks single target search").into());
+        };
+        let battle_setters: Vec<usize> = a
+            .find_els("OneShotBSABrainVerbSetter")
+            .into_iter()
+            .filter(|&i| a.prop_s32(i, "BrainVerb") == Some(12))
+            .collect();
+        let &[setter] = battle_setters.as_slice() else {
+            return Err(E::Format("moblin_open_arena: patrol module lacks LandBattle verb setter").into());
+        };
+        let battle_entry: usize = a
+            .parents_of(setter)
+            .into_iter()
+            .map(|(p, _)| p)
+            .find(|&p| a.el_type(p) == crate::ainb::graft::SIMULTANEOUS)
+            .unwrap_or(setter);
+        let mut wired: bool = false;
+        for p in &mut a.params[search].plugs {
+            if a.pool.get(p.b) == Some("TargetFound") {
+                p.a = battle_entry as u32;
+                wired = true;
+            }
+        }
+        if !wired {
+            return Err(E::Format("moblin_open_arena: patrol search lacks TargetFound plug").into());
+        }
+    }
+
+    let rush_new: String = st.ensure_ainb(base_pack, n, &rush_mod)?;
+    st.repoint_ainb(base_pack, n, &rush_mod, &rush_new, &mut BS::new())?;
+    {
+        let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&rush_mod).ok_or(E::Format("moblin_open_arena: rush module missing"))?;
+        let warps: Vec<usize> = a.find_els("OneshotWarpToTargetPosAndRot");
+        let &[warp] = warps.as_slice() else {
+            return Err(E::Format("moblin_open_arena: rush module lacks single rail warp").into());
+        };
+        let warp_sim: usize = a
+            .parents_of(warp)
+            .into_iter()
+            .map(|(p, _)| p)
+            .find(|&p| a.el_type(p) == crate::ainb::graft::SIMULTANEOUS)
+            .ok_or(E::Format("moblin_open_arena: rush warp lacks parent Simultaneous"))?;
+        let warp_sel: usize = a
+            .parents_of(warp_sim)
+            .into_iter()
+            .map(|(p, _)| p)
+            .find(|&p| a.el_name(p) == "SelectorMathLessOrEqualF32")
+            .ok_or(E::Format("moblin_open_arena: rush warp lacks parent SelectorMathLessOrEqualF32"))?;
+        let dummy: usize = a.params[warp_sel]
+            .plugs
+            .iter()
+            .find(|p| a.pool.get(p.b) == Some("if_true"))
+            .map(|p| p.a as usize)
+            .ok_or(E::Format("moblin_open_arena: rush warp selector lacks if_true dummy"))?;
+        let mut bypassed_warp: bool = false;
+        for p in &mut a.params[warp_sel].plugs {
+            if a.pool.get(p.b) == Some("if_false") && p.a as usize == warp_sim {
+                p.a = dummy as u32;
+                bypassed_warp = true;
+            }
+        }
+        if !bypassed_warp {
+            return Err(E::Format("moblin_open_arena: rush warp selector lacks if_false branch").into());
+        }
+
+        let rail_steers: Vec<usize> = a
+            .find_els("ExecutePhysicsSetForwardDir")
+            .into_iter()
+            .filter(|&i| super::feints::input_closure(a, i).into_iter().any(|k| a.el_name(k) == "QueryActorGetNearestPointOnRail"))
+            .collect();
+        for steer in rail_steers {
+            for (parent, plug_idx) in a.parents_of(steer) {
+                if a.el_type(parent) == crate::ainb::graft::SIMULTANEOUS {
+                    a.params[parent].plugs[plug_idx].a = dummy as u32;
+                }
+            }
+        }
+
+        let pos_qs: Vec<usize> = a
+            .find_els("QueryTargetGetTargetInfoPosition")
+            .into_iter()
+            .filter(|&q| a.in_s32(q, "TargetSlot") == Some(1))
+            .collect();
+        let act_qs: Vec<usize> = a
+            .find_els("QueryTargetGetTargetInfoActor")
+            .into_iter()
+            .filter(|&q| a.in_s32(q, "TargetSlot") == Some(0))
+            .collect();
+        if let (&[pos_q], &[act_q]) = (pos_qs.as_slice(), act_qs.as_slice()) {
+            let mut rewire: Vec<usize> = Vec::new();
+            for i in 0..a.els.len() {
+                for g in a.input_ids(i, 4) {
+                    if let Some(x) = a.input(4, g) {
+                        let is_pos_link: bool = x.src == pos_q as i16 && x.plug == 0 && x.flags == 0;
+                        let is_bb_target: bool = x.src == -1
+                            && x.flags == crate::ainb::build::LINKED
+                            && matches!(a.el_name(i), "QueryPhysicsCctCalcDirRotateToTarget" | "QueryMathCalcDirAndDistToTarget");
+                        if is_pos_link || is_bb_target {
+                            rewire.push(g);
+                        }
+                    }
+                }
+            }
+            for g in rewire {
+                a.set_in_link(4, g, act_q as i16, 3)?;
+                a.set_in_flags(4, g, 0)?;
+            }
+        }
+    }
+
     Ok(())
 }
 
@@ -799,6 +941,114 @@ pub(super) fn apply_gerudo_open_battle(
     Ok(())
 }
 
+pub(super) fn apply_land_battle_stance(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let unlock_step: String = param_str(def, values, "unlock_step", at)?;
+    let guard_aim: bool = param_bool(def, values, "guard_run_by_aiming", at)?;
+    let perm_limit: i32 = param_s32(def, values, "attack_permission_limit", at)?;
+    if perm_limit < 0 {
+        return Err(Refusal::new(Kind::BadValue, "land_battle_stance: attack_permission_limit must be >= 0".to_string()).at_change(at).at_card(def.id).into());
+    }
+    if unlock_step.is_empty() && !guard_aim && perm_limit == 0 {
+        return Ok(());
+    }
+    let bsa_old: String = st.resolve_and_wire_data(base_pack, n, crate::fight::apply::BSA_PARAM, at)?;
+    let sched_old: String = refd_opt(base_pack, &bsa_old, "SchedulerParamPath")
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("land_battle_stance: {} BSAParam lacks SchedulerParamPath", n.base)).at_change(at).at_card(def.id))?;
+    let sched_new: String = st.ensure_byml(base_pack, &sched_old, n.new(&sched_old))?;
+    if let Some((_, bby)) = st.bymls.get_mut(&bsa_old) {
+        bby.root.set("SchedulerParamPath", Nd::Str(pk::work(&sched_new)));
+    }
+    let sched_base: By = By::parse(&find_entry(base_pack, &sched_old)?.data)?;
+    let mut asc_targets: Vec<(usize, String)> = Vec::new();
+    if let Some(verbs) = sched_base.root.get("BrainVerbs").and_then(Nd::as_arr) {
+        for (idx, verb) in verbs.iter().enumerate() {
+            if let Some(asc_ref) = verb.get("ActionSeqContainer").and_then(Nd::as_str)
+                && asc_ref.contains("LandBattle")
+                && let Some(asc_old) = resolve_ref(asc_ref)
+            {
+                asc_targets.push((idx, asc_old));
+            }
+        }
+        if asc_targets.is_empty() {
+            for (idx, verb) in verbs.iter().enumerate() {
+                if let Some(asc_ref) = verb.get("ActionSeqContainer").and_then(Nd::as_str)
+                    && !asc_ref.is_empty()
+                    && let Some(asc_old) = resolve_ref(asc_ref)
+                {
+                    asc_targets.push((idx, asc_old));
+                    break;
+                }
+            }
+        }
+    }
+    if asc_targets.is_empty() {
+        return Err(Refusal::new(Kind::DataFile, format!("land_battle_stance: {} SchedulerParam has no ActionSeqContainer", n.base)).at_change(at).at_card(def.id).into());
+    }
+    for (idx, asc_old) in asc_targets {
+        let asc_new: String = st.ensure_byml(base_pack, &asc_old, n.new(&asc_old))?;
+        if let Some((_, sby)) = st.bymls.get_mut(&sched_old)
+            && let Some(verbs) = sby.root.get_mut("BrainVerbs").and_then(Nd::as_arr_mut)
+            && let Some(verb) = verbs.get_mut(idx)
+        {
+            verb.set("ActionSeqContainer", Nd::Str(pk::work(&asc_new)));
+        }
+        let (_, aby): &mut (String, By) = st.bymls.get_mut(&asc_old).ok_or(E::Format("land_battle_stance: ActionSeqContainer missing"))?;
+        let seqs: &mut Vec<Nd> = aby
+            .root
+            .get_mut("ActionSeqs")
+            .and_then(Nd::as_arr_mut)
+            .ok_or(E::Format("land_battle_stance: ActionSeqContainer has no ActionSeqs"))?;
+        for seq in seqs.iter_mut() {
+            if !unlock_step.is_empty() {
+                let low_key: String = format!("{unlock_step}_LowLife");
+                let (target_normal, target_low): (String, Option<String>) = {
+                    let map: &Nd = seq
+                        .get("AddActionVerbContSelectorPaths")
+                        .ok_or_else(|| Refusal::new(Kind::DataFile, "land_battle_stance: ActionSeq lacks AddActionVerbContSelectorPaths".to_string()).at_change(at).at_card(def.id))?;
+                    let norm: String = map
+                        .get(&unlock_step)
+                        .and_then(Nd::as_str)
+                        .map(str::to_string)
+                        .ok_or_else(|| Refusal::new(Kind::BadValue, format!("land_battle_stance: selector step {unlock_step} not found")).at_change(at).at_card(def.id))?;
+                    let low: Option<String> = map.get(&low_key).and_then(Nd::as_str).map(str::to_string);
+                    (norm, low)
+                };
+                seq.set("ActionVerbContainerSelectorPath", Nd::Str(target_normal.clone()));
+                let want_num: Option<u32> = unlock_step.strip_prefix("Step").and_then(|s| s.parse::<u32>().ok());
+                if let Some(Nd::Map(entries)) = seq.get_mut("AddActionVerbContSelectorPaths") {
+                    for (k, v) in entries.iter_mut() {
+                        let base_k: Option<&str> = k.strip_prefix("Step");
+                        let is_low: bool = k.ends_with("_LowLife");
+                        let k_num: Option<u32> = base_k.and_then(|s| s.strip_suffix("_LowLife").unwrap_or(s).parse::<u32>().ok());
+                        let in_range: bool = want_num.zip(k_num).is_none_or(|(w, n)| n <= w);
+                        if base_k.is_some() && !is_low && in_range {
+                            *v = Nd::Str(target_normal.clone());
+                        } else if base_k.is_some() && is_low && in_range
+                            && let Some(ref low) = target_low
+                        {
+                            *v = Nd::Str(low.clone());
+                        }
+                    }
+                }
+            }
+            if guard_aim {
+                seq.set("IsGuardRunByAiming", Nd::Bool(true));
+            }
+            if perm_limit > 0 {
+                seq.set("AttackPermissionLimit", Nd::I32(perm_limit));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn apply_custom_ground_drop(
     def: &BehaviorCardDef,
     base_pack: &[Entry],
@@ -1156,18 +1406,43 @@ pub(super) struct Conversion<'a> {
     pub damage: i32,
     pub elink_user: &'a str,
     pub spare_enemies: bool,
+    pub ignore_water: bool,
+    pub survive_water: bool,
 }
 
+const IN_WATER: &str = "QueryPhysicsMainRigidBodyIsInWater";
+const WATER_CONTACT: &str = "StraightIsCheckWaterContact";
+const ENEMY_LAYER: &str = "Enemy";
+const BUOYANCY_OFF: &str = "Disable";
+const BODY_ROWS: &str = "RigidBodyEntityNamePathAry";
 const ENEMY_ONLY_SENSORS: [(&str, &str, &str, &str); 2] = [
     ("RigidBodySensorNamePathAry", "LayerSensor", "AttackAll", "EnemyAttack"),
     ("CColSensorNamePathAry", "LayerHitMask", "AttackAllReceipt", "EnemyAttackReceipt"),
 ];
+
+fn already_spares(base: &[Entry], set: &Nd) -> bool {
+    ENEMY_ONLY_SENSORS.iter().all(|&(list, field, _, to)| {
+        let rows: &[Nd] = set.get(list).and_then(Nd::as_arr).unwrap_or_default();
+        !rows.is_empty()
+            && rows.iter().all(|row| {
+                row.get("FilePath")
+                    .and_then(Nd::as_str)
+                    .and_then(resolve_ref)
+                    .and_then(|path| base.iter().find(|e| e.name == path))
+                    .and_then(|e| By::parse(&e.data).ok())
+                    .is_some_and(|y| y.root.get(field).and_then(Nd::as_str).is_some_and(|v| v == to || v == ENEMY_LAYER))
+            })
+    })
+}
 
 fn spare_other_enemies(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
     let missing = || Refusal::new(Kind::DataFile, format!("{donor} has no AttackAll sensors in its own pack to narrow"));
     let physics_old: String = refd_opt(base, &pk::actor_file(donor), "Components/PhysicsRef").ok_or_else(missing)?;
     let set_old: String = refd_opt(base, &physics_old, "ControllerSetPath").ok_or_else(missing)?;
     let mut set: By = By::parse(&find_entry(base, &set_old)?.data)?;
+    if already_spares(base, &set.root) {
+        return Ok(());
+    }
     for (list, field, from, to) in ENEMY_ONLY_SENSORS {
         let mut narrowed: usize = 0;
         for (i, row) in set.root.get_mut(list).and_then(Nd::as_arr_mut).ok_or_else(missing)?.iter_mut().enumerate() {
@@ -1200,6 +1475,135 @@ fn spare_other_enemies(base: &[Entry], donor: &str, name: &str, out: &mut Vec<En
     out.push(Entry { name: set_new, data: set.write()? });
     out.push(Entry { name: physics_new.clone(), data: physics.write()? });
     refs.push(("PhysicsRef", format!("?{physics_new}")));
+    Ok(())
+}
+
+fn body_rows(es: &[Entry], set: &str) -> Option<Vec<Nd>> {
+    let y: By = By::parse(&es.iter().find(|e| e.name == set)?.data).ok()?;
+    match y.root.get(BODY_ROWS).and_then(Nd::as_arr) {
+        Some(rows) => Some(rows.to_vec()),
+        None => body_rows(es, &resolve_ref(y.root.get("$parent").and_then(Nd::as_str)?)?),
+    }
+}
+
+fn put_entry(out: &mut Vec<Entry>, name: String, data: Vec<u8>) {
+    match out.iter_mut().find(|e| e.name == name) {
+        Some(e) => e.data = data,
+        None => out.push(Entry { name, data }),
+    }
+}
+
+fn ignore_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+    let all: Vec<Entry> = base.iter().chain(out.iter()).cloned().collect();
+    let own: Option<String> = refs.iter().find(|(k, _)| *k == "PhysicsRef").and_then(|(_, r)| resolve_ref(r));
+    let Some(physics_old) = own.clone().or_else(|| refd_opt(&all, &pk::actor_file(donor), "Components/PhysicsRef")) else {
+        return Ok(());
+    };
+    let Some(set_old) = refd_opt(&all, &physics_old, "ControllerSetPath") else {
+        return Ok(());
+    };
+    let Some(mut rows) = body_rows(&all, &set_old) else {
+        return Ok(());
+    };
+    let mut changed: usize = 0;
+    for (i, row) in rows.iter_mut().enumerate() {
+        let Some(file) = row.get("FilePath").and_then(Nd::as_str).and_then(resolve_ref).and_then(|p| all.iter().find(|e| e.name == p)) else {
+            continue;
+        };
+        let mut body: By = By::parse(&file.data)?;
+        body.root.set("BuoyancySettingMethod", Nd::U32(murmur3_32(BUOYANCY_OFF.as_bytes(), 0)));
+        body.root.set("WaterFlowScale", Nd::F32(0.0));
+        body.root.set("WaterResistanceScale", Nd::F32(0.0));
+        let new: String = format!("Phive/RigidBodyEntityParam/{name}_{i}.phive__RigidBodyEntityParam.bgyml");
+        row.set("FilePath", Nd::Str(pk::work(&new)));
+        put_entry(out, new, body.write()?);
+        changed += 1;
+    }
+    if changed == 0 {
+        return Ok(());
+    }
+    let set_new: String = format!("Phive/ControllerSetParam/{name}.phive__ControllerSetParam.bgyml");
+    let physics_new: String = format!("Component/Physics/{name}.engine__component__PhysicsParam.bgyml");
+    let mut set: By = By::parse(&find_entry(&all, &set_old)?.data)?;
+    set.root.set(BODY_ROWS, Nd::Arr(rows));
+    let mut physics: By = By::parse(&find_entry(&all, &physics_old)?.data)?;
+    physics.root.set("ControllerSetPath", Nd::Str(pk::work(&set_new)));
+    put_entry(out, set_new, set.write()?);
+    put_entry(out, physics_new.clone(), physics.write()?);
+    if own.is_none() {
+        refs.push(("PhysicsRef", format!("?{physics_new}")));
+    }
+    Ok(())
+}
+
+fn survive_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+    let actor: String = pk::actor_file(donor);
+    if let Some(info_old) = refd_opt(base, &actor, "Components/AIInfoRef")
+        && let Some(path) = ain_ref_opt(base, &info_old, "RootAIRef")
+    {
+        let mut a: Ainb = Ainb::parse(&find_entry(base, &path)?.data)?;
+        let wet: Vec<usize> = a.find_els(IN_WATER);
+        if !wet.is_empty() {
+            for i in 0..a.els.len() {
+                let fed: Vec<String> = a
+                    .input_ids(i, BOOL)
+                    .into_iter()
+                    .filter_map(|g| a.input(BOOL, g))
+                    .filter(|x| usize::try_from(x.src).is_ok_and(|s| wet.contains(&s)))
+                    .map(|x| a.s(x.name).to_string())
+                    .collect();
+                for input in &fed {
+                    a.force_bool(i, input, false)?;
+                }
+                if !fed.is_empty() {
+                    a.sync_queries(i)?;
+                }
+            }
+            let spots: Vec<u16> = wet.iter().filter_map(|&w| a.query_pos(w)).map(|p| p as u16).collect();
+            if (0..a.els.len()).any(|i| a.queries_read(i).iter().any(|q| spots.contains(q))) {
+                return Err(Refusal::new(Kind::Graph, format!("{donor} reads {IN_WATER} in a way survive_water cannot cut")).into());
+            }
+            retitle(&mut a, &format!("{name}.root"));
+            let info_new: String = format!("AI/AIInfo/{name}.engine__actor__AIInfo.bgyml");
+            let mut info: By = By::parse(&find_entry(base, &info_old)?.data)?;
+            info.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{name}.root.ain")));
+            out.push(Entry { name: format!("AI/{name}.root.ainb"), data: a.write()? });
+            out.push(Entry { name: info_new.clone(), data: info.write()? });
+            refs.push(("AIInfoRef", format!("?{info_new}")));
+        }
+    }
+    if let Some(shoot_old) = refd_opt(base, &actor, "Components/ShootableRef") {
+        let mut shoot: By = By::parse(&find_entry(base, &shoot_old)?.data)?;
+        shoot.root.set(WATER_CONTACT, Nd::Bool(false));
+        let shoot_new: String = format!("Component/ShootableParam/{name}.game__component__ShootableParam.bgyml");
+        out.push(Entry { name: shoot_new.clone(), data: shoot.write()? });
+        refs.push(("ShootableRef", format!("?{shoot_new}")));
+    }
+    Ok(())
+}
+
+pub(super) fn free_spawned_from_water(def: &BehaviorCardDef, rf: &mut Romfs, st: &mut State, at: usize, donor: &str, projectile: &str) -> Result<(), Fail> {
+    let base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(donor))?)?;
+    let Some(path) = refd_opt(&base, &pk::actor_file(donor), "Components/ShooterRef") else {
+        return Ok(());
+    };
+    let mut shooter: By = By::parse(&find_entry(&base, &path)?.data)?;
+    let convert: Conversion = Conversion { ignore_water: true, ..Conversion::default() };
+    for (i, row) in shooter_settings(&mut shooter)?.iter_mut().enumerate() {
+        let file: String = row.get("Actor").and_then(Nd::as_str).and_then(resolve_ref).ok_or(E::Format("shooter: a setting names no actor"))?;
+        let leaf: &str = file.rsplit('/').next().unwrap_or(&file);
+        let spawned: &str = leaf.split_once('.').map_or(leaf, |(head, _)| head);
+        let own: String = format!("{projectile}_{i}");
+        clone_projectile(def, rf, st, at, spawned, &own, 1.0, 1.0, 1.0, 1, &convert)?;
+        row.set("Actor", Nd::Str(pk::work(&pk::actor_file(&own))));
+    }
+    let new: String = format!("Component/ShooterParam/{projectile}.game__component__ShooterParam.bgyml");
+    let pack: &mut super::super::ExtraPack = st.extra_packs.iter_mut().find(|p| p.actor == projectile).ok_or(E::Format("The cloned projectile's pack is missing"))?;
+    let actor: &mut Entry = pack.entries.iter_mut().find(|e| e.name == pk::actor_file(projectile)).ok_or(E::Format("The cloned projectile has no actor file"))?;
+    let mut param: By = By::parse(&actor.data)?;
+    param.root.get_mut("Components").ok_or(E::Format("The cloned projectile has no Components"))?.set("ShooterRef", Nd::Str(format!("?{new}")));
+    actor.data = param.write()?;
+    pack.entries.push(Entry { name: new, data: shooter.write()? });
     Ok(())
 }
 
@@ -1277,6 +1681,12 @@ impl Conversion<'_> {
         if self.spare_enemies {
             spare_other_enemies(base, donor, name, out, refs)?;
         }
+        if self.ignore_water {
+            ignore_water(base, donor, name, out, refs)?;
+        }
+        if self.survive_water {
+            survive_water(base, donor, name, out, refs)?;
+        }
         Ok(())
     }
 }
@@ -1296,6 +1706,13 @@ pub(super) fn slot_hash(setting: &Nd) -> Option<u32> {
         Nd::I32(v) => Some(*v as u32),
         _ => None,
     }
+}
+
+fn name_slot(setting: &mut Nd, name: &str) -> u32 {
+    let h: u32 = murmur3_32(name.as_bytes(), 0);
+    let key: Nd = if matches!(setting.get("KeyHash"), Some(Nd::I32(_))) { Nd::I32(h as i32) } else { Nd::U32(h) };
+    setting.set("KeyHash", key);
+    h
 }
 
 fn shooter_settings(y: &mut By) -> Res<&mut Vec<Nd>> {
@@ -1343,7 +1760,7 @@ pub(super) fn append_shooter_slot(
     if matches!(slot, Some("")) {
         return Err(refuse("a new shooter slot needs a name".into()).into());
     }
-    let (_, _, mut donor): (String, usize, By) = donor_shooter(def, rf, donor_actor)?;
+    let (donor_path, donor_len, mut donor): (String, usize, By) = donor_shooter(def, rf, donor_actor)?;
     let mut row: Nd = match slot {
         Some(_) => {
             let wanted: String = pk::work(&pk::actor_file(donor_projectile));
@@ -1358,16 +1775,20 @@ pub(super) fn append_shooter_slot(
     check_ready_slot(def, at, donor_actor, &row)?;
     let (hash, dup_msg): (Option<u32>, String) = match slot {
         Some(name) => {
-            let h: u32 = murmur3_32(name.as_bytes(), 0);
-            let key: Nd = if matches!(row.get("KeyHash"), Some(Nd::I32(_))) { Nd::I32(h as i32) } else { Nd::U32(h) };
-            row.set("KeyHash", key);
+            let h: u32 = name_slot(&mut row, name);
             (Some(h), format!("{} already has a shooter slot named {name}", n.enemy))
         }
         None => (slot_hash(&row), format!("{} already has a shooter slot with the same name as the first one of {donor_actor}", n.base)),
     };
-    row.set("Actor", Nd::Str(pk::work(&pk::actor_file(projectile_name))));
+    let actor: String = pk::work(&pk::actor_file(projectile_name));
+    row.set("Actor", Nd::Str(actor.clone()));
 
     let own: Option<String> = st.actor_refs.get("ShooterRef").and_then(|r| r.strip_prefix('?')).map(str::to_string);
+    if own.is_none() && refd_opt(base_pack, &pk::actor_file(&n.base), "Components/ShooterRef").is_none() {
+        donor.root = Nd::Map(vec![("ShootableActorSettings".to_string(), Nd::Arr(vec![row]))]);
+        wire_shooter(n, st, donor_path, donor_len, donor);
+        return Ok(hash);
+    }
     let file: String = match own {
         Some(new) => st.bymls.iter().find(|(_, (p, _))| *p == new).map(|(old, _)| old.clone()).ok_or(E::Format("append_shooter_slot: the attached ShooterParam is missing"))?,
         None => st.resolve_and_wire_data(base_pack, n, SHOOTER_PARAM, at)?,
@@ -1376,6 +1797,9 @@ pub(super) fn append_shooter_slot(
     let settings: &mut Vec<Nd> = shooter_settings(mine)?;
     if hash.is_some() && settings.iter().any(|s| slot_hash(s) == hash) {
         return Err(refuse(dup_msg).into());
+    }
+    if settings.iter().any(|s| s.get("Actor").and_then(Nd::as_str) == Some(actor.as_str())) {
+        return Err(refuse(format!("{} already shoots {projectile_name}, so give this one its own projectile name", n.enemy)).into());
     }
     settings.push(row);
     Ok(hash)
@@ -1477,22 +1901,46 @@ pub(super) fn attach_shooter_pack(
     damage: i32,
     convert: &Conversion,
     append: bool,
+    slot: Option<&str>,
 ) -> Result<Option<u32>, Fail> {
     check_actor_token(def, at, "donor_actor", donor_actor)?;
     clone_projectile(def, rf, st, at, donor_projectile, projectile_name, range, radius_scale, power_rate, damage, convert)?;
+    attach_shooter(def, es, rf, n, st, at, donor_actor, donor_projectile, projectile_name, append, slot)
+}
+
+fn attach_shooter(
+    def: &BehaviorCardDef,
+    es: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    donor_actor: &str,
+    donor_projectile: &str,
+    projectile_name: &str,
+    append: bool,
+    slot: Option<&str>,
+) -> Result<Option<u32>, Fail> {
     if append && (st.actor_refs.contains_key("ShooterRef") || refd_opt(es, &pk::actor_file(&n.base), "Components/ShooterRef").is_some()) {
-        return append_shooter_slot(def, es, rf, n, st, at, donor_actor, donor_projectile, projectile_name, None);
+        return append_shooter_slot(def, es, rf, n, st, at, donor_actor, donor_projectile, projectile_name, slot);
     }
     let (shooter_src, shooter_len, mut shooter_by): (String, usize, By) = donor_shooter(def, rf, donor_actor)?;
     let first: &mut Nd = shooter_settings(&mut shooter_by)?.first_mut().ok_or(E::Format("attach_shooter_projectile: ShootableActorSettings is empty"))?;
     check_ready_slot(def, at, donor_actor, first)?;
     first.set("Actor", Nd::Str(pk::work(&pk::actor_file(projectile_name))));
-    let slot: Option<u32> = slot_hash(first);
-    let shooter_new: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
-    st.add_peer(shooter_src.clone(), shooter_len);
-    st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
-    st.set_actor_ref("ShooterRef", &shooter_new);
-    Ok(slot)
+    let hash: Option<u32> = match slot {
+        Some(name) => Some(name_slot(first, name)),
+        None => slot_hash(first),
+    };
+    wire_shooter(n, st, shooter_src, shooter_len, shooter_by);
+    Ok(hash)
+}
+
+fn wire_shooter(n: &Names, st: &mut State, donor_path: String, donor_len: usize, shooter: By) {
+    let path: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
+    st.add_peer(donor_path.clone(), donor_len);
+    st.bymls.insert(donor_path, (path.clone(), shooter));
+    st.set_actor_ref("ShooterRef", &path);
 }
 
 pub(super) fn apply_attach_shooter_projectile(
@@ -1511,7 +1959,7 @@ pub(super) fn apply_attach_shooter_projectile(
     let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
     let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
     let damage: i32 = param_s32(def, values, "damage", at)?;
-    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false)?;
+    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false, None)?;
     Ok(())
 }
 
@@ -1539,7 +1987,7 @@ pub(super) fn apply_shooter_move(
     let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
     let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
     let damage: i32 = param_s32(def, values, "damage", at)?;
-    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false)?;
+    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false, None)?;
     Ok(())
 }
 
@@ -2215,9 +2663,6 @@ pub(super) fn apply_shield_bash(
     if variation.is_empty() || variation.contains(':') || !crate::ainb::graft::valid_command_name(&full_cmd) {
         return Err(refuse(format!("Invalid shield_bash variation name {full_cmd:?}")).into());
     }
-    if st.actor_refs.contains_key("ShooterRef") || refd_opt(base_pack, &pk::actor_file(&n.base), "Components/ShooterRef").is_some() {
-        return Err(refuse("the enemy already has a shooter".into()).into());
-    }
 
     let sw_actor: String = format!("{}_ShieldBash", n.enemy);
     let base_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SHOCKWAVE_ACTOR))?)?;
@@ -2316,22 +2761,7 @@ pub(super) fn apply_shield_bash(
     new_es.push(Entry { name: pk::actor_file(&sw_actor), data: sw_ap });
     st.add_extra_pack(sw_actor.clone(), Some(SHOCKWAVE_ACTOR.to_string()), base_es, new_es);
 
-    let donor_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SHOCKWAVE_DONOR))?)?;
-    let shooter_src: String = refd_opt(&donor_es, &pk::actor_file(SHOCKWAVE_DONOR), "Components/ShooterRef")
-        .ok_or_else(|| E::Msg(format!("{}: {SHOCKWAVE_DONOR} has no ShooterRef", def.id)))?;
-    let shooter_entry: &Entry = find_entry(&donor_es, &shooter_src)?;
-    let mut shooter_by: By = By::parse(&shooter_entry.data)?;
-    let settings: &mut Vec<Nd> = shooter_by
-        .root
-        .get_mut("ShootableActorSettings")
-        .and_then(Nd::as_arr_mut)
-        .ok_or(E::Format("shield_bash: ShooterParam has no ShootableActorSettings"))?;
-    let first: &mut Nd = settings.first_mut().ok_or(E::Format("shield_bash: ShootableActorSettings is empty"))?;
-    first.set("Actor", Nd::Str(pk::work(&pk::actor_file(&sw_actor))));
-    let shooter_new: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
-    st.add_peer(shooter_src.clone(), shooter_entry.data.len());
-    st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
-    st.set_actor_ref("ShooterRef", &shooter_new);
+    attach_shooter(def, base_pack, rf, n, st, at, SHOCKWAVE_DONOR, SHOCKWAVE_ACTOR, &sw_actor, true, Some(SHIELD_BASH_SLOT))?;
 
     let (path, _): (String, String) = ensure_bsa_slot_ainb(base_pack, rf, n, st, "ActionSlotMainAin", at, def.id)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
@@ -2340,7 +2770,7 @@ pub(super) fn apply_shield_bash(
     }
 
     let label: String = format!("shield_bash:{full_cmd}");
-    let key_str: Vec<u8> = a.pool.add("ShockWave").to_le_bytes().to_vec();
+    let key_str: Vec<u8> = a.pool.add(SHIELD_BASH_SLOT).to_le_bytes().to_vec();
     let bone_str: Vec<u8> = a.pool.add("Root").to_le_bytes().to_vec();
 
     let stop_move: usize = a.add_node(
@@ -2527,59 +2957,27 @@ pub(super) fn apply_paralyze_sprint(
     if !(0..=32).contains(&cond_type) {
         return Err(refuse(format!("paralyze_sprint: condition_type {cond_type} out of range 0..=32")).into());
     }
-    let path: String = resolve_graph(base_pack, n, &Graph::Fight("LandBattle".to_string()))?;
+    let path: String = resolve_graph(base_pack, n, &Graph::ActionRoot)?;
     let dst: String = st.ensure_ainb(base_pack, n, &path)?;
-    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("paralyze_sprint: LandBattle missing"))?;
-    let mut found: Option<(usize, usize, usize, usize)> = None;
-    for sel in a.find_els("SelectorTwoRange") {
-        let weapon_range: bool = a.prop_bool(sel, "ConsiderWeaponRange") == Some(true)
-            || a.find_in(sel, 1, "ConsiderWeaponRange")
-                .and_then(|g| a.input(1, g))
-                .is_some_and(|x| x.val.first().copied().unwrap_or(0) != 0);
-        if !weapon_range {
-            continue;
-        }
-        let g2_b: usize = a.params[sel].pl[2][1] as usize;
-        let g2_n: usize = a.params[sel].pl[2][0] as usize;
-        let mut inside: Option<usize> = None;
-        let mut outside: Option<(usize, usize)> = None;
-        for j in g2_b..g2_b + g2_n {
-            let label: Option<&str> = a.pool.get(a.params[sel].plugs[j].b);
-            if label == Some("InsideRange") {
-                inside = Some(a.params[sel].plugs[j].a as usize);
-            } else if label == Some("OutsideRange") {
-                outside = Some((j, a.params[sel].plugs[j].a as usize));
-            }
-        }
-        if let (Some(ins), Some((out_pos, out_node))) = (inside, outside) {
-            found = Some((sel, ins, out_pos, out_node));
-            break;
-        }
-    }
-    let (sel, inside_node, outside_pos, outside_node): (usize, usize, usize, usize) =
-        found.ok_or_else(|| refuse(format!("{} LandBattle has no ConsiderWeaponRange SelectorTwoRange with InsideRange/OutsideRange", n.base)))?;
-    let q_candidates: Vec<usize> = a.find_els("QueryIsBadConditionTargetActor");
-    let q_src: usize = q_candidates
-        .iter()
-        .copied()
-        .find(|&i| a.in_s32(i, "TargetSlot") == Some(0) && a.in_s32(i, "Type") == Some(cond_type))
-        .or_else(|| q_candidates.first().copied())
-        .ok_or_else(|| refuse(format!("{} LandBattle has no QueryIsBadConditionTargetActor", n.base)))?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("paralyze_sprint: ActionRoot missing"))?;
+    let walk_root: usize = a.cmd_root("Walk").ok_or_else(|| refuse(format!("{} has no Walk action", n.base)))?;
+    let atk_root: usize = a.cmd_root("BasicAttack").ok_or_else(|| refuse(format!("{} has no BasicAttack action", n.base)))?;
     let seed: String = format!("paralyze_sprint:{}:{at}", n.enemy);
-    let q_clone: usize = crate::ainb::graft::clone_leaf(a, q_src, &format!("{seed} q"))?;
-    if let Some(slot_in) = a.find_in(q_clone, 0, "TargetSlot") {
-        a.set_in_val(0, slot_in, &0i32.to_le_bytes())?;
-    }
-    if let Some(type_in) = a.find_in(q_clone, 0, "Type") {
-        a.set_in_val(0, type_in, &cond_type.to_le_bytes())?;
-    }
+    let sprint_node: usize = if a.params[atk_root].group(2).is_empty() {
+        super::steer::private_leaf(a, atk_root, &format!("{seed} atk"))?
+    } else {
+        atk_root
+    };
+    let q_seed: String = format!("{seed} q");
+    let q_spec: Spec = Spec::query("QueryIsBadConditionTargetActor", &q_seed)
+        .idle(0, "TargetSlot", 0i32.to_le_bytes().to_vec())
+        .idle(0, "Type", cond_type.to_le_bytes().to_vec())
+        .out(BOOL, "Bool");
+    let q_node: usize = a.add_node(&q_spec)?;
     let sw_seed: String = format!("{seed} sw");
-    let mut sw: Spec<'_> = hook::switch(&sw_seed, q_clone, inside_node, outside_node);
-    for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
-        x.2 = flag(true);
-    }
+    let sw: Spec<'_> = hook::switch(&sw_seed, q_node, sprint_node, walk_root);
     let sw_id: usize = a.add_node(&sw)?;
-    a.params[sel].plugs[outside_pos].a = sw_id as u32;
+    crate::ainb::graft::set_command(a, "Walk", sw_id)?;
     st.repoint_ainb(base_pack, n, &path, &dst, &mut BS::new())
 }
 
@@ -2748,25 +3146,79 @@ mod tests {
         assert!(a.cmd_root("BasicAttack:ShieldBash").is_some());
     }
 
+    fn bash_recipe(rf: &mut Romfs, enemy: &str, cards: &[&str]) -> Result<Applied, Fail> {
+        let base: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
+        let text: String = format!(r#"{{"format": 2, "enemy": "{enemy}", "base": "{enemy}", "changes": [{}]}}"#, cards.join(","));
+        let r: Recipe = crate::fight::recipe::parse(&text).unwrap();
+        apply_recipe(&base, &r, rf)
+    }
+
+    fn shooter_rows(ap: &Applied) -> Vec<(u32, String)> {
+        let e: &Entry = ap.entries.iter().find(|e| ap.own.contains(&e.name) && e.name.starts_with("Component/ShooterParam/")).unwrap();
+        let mut y: By = By::parse(&e.data).unwrap();
+        shooter_settings(&mut y).unwrap().iter().map(|s| (slot_hash(s).unwrap(), s.get("Actor").and_then(Nd::as_str).unwrap().to_string())).collect()
+    }
+
+    fn slot_names(a: &Ainb, el: &str) -> Vec<String> {
+        let mut out: Vec<String> = a.find_els(el).into_iter().filter_map(|i| a.in_str(i, "ActorName").map(str::to_string)).collect();
+        out.sort();
+        out
+    }
+
     #[test]
-    fn bug_shield_bash_refuses_enemy_with_existing_shooter() {
+    fn feat_shield_bash_and_projectile_attack_share_a_shooter_in_both_orders() {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
             return;
         }
         let mut rf: Romfs = Romfs::open(&p).unwrap();
-        let raw: Vec<u8> = rf.read_zs(&pk::pack_of("Enemy_Dodongo")).unwrap();
-        let base: Vec<Entry> = crate::sarc::parse(&raw).unwrap();
-        let recipe_text: &str = concat!(
-            r#"{"format": 2, "enemy": "Enemy_Dodongo", "base": "Enemy_Dodongo", "changes": ["#,
-            r#"{"op": "behavior", "id": "bash", "card": "shield_bash", "values": {"trigger": "BasicAttack", "variation": "ShieldBash", "chance": 30}}"#,
-            r#"]}"#
-        );
-        let r: crate::fight::recipe::Recipe = crate::fight::recipe::parse(recipe_text).unwrap();
-        match crate::fight::apply::apply(&base, &r, &mut rf) {
-            Err(Fail::Refused(e)) => assert!(e.text.contains("already has a shooter"), "{}", e.text),
-            Err(_) => panic!("expected refusal for enemy with existing ShooterRef"),
-            Ok(_) => panic!("shield_bash should refuse overwriting existing ShooterRef"),
+        let bash: &str = r#"{"op": "behavior", "id": "bash", "card": "shield_bash", "values": {"trigger": "BasicAttack:Chance", "chance": 30}}"#;
+        let own: &str = r#"{"op": "behavior", "id": "bolt", "card": "projectile_attack", "values": {"trigger": "BasicAttack:Chance", "variation": "Bolt", "slot": "Bolt", "chance": 30}}"#;
+        let donor: &str = r#"{"op": "behavior", "id": "bolt", "card": "projectile_attack", "values": {"trigger": "BasicAttack:Chance", "variation": "Bolt", "chance": 30}}"#;
+        for (cards, shot, bash_row) in [([bash, own], "Bolt", 0), ([own, bash], "Bolt", 1), ([bash, donor], "FireBall", 0), ([donor, bash], "FireBall", 1)] {
+            let ap: Applied = bash_recipe(&mut rf, "Enemy_Stalfos", &cards).unwrap();
+            assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+            assert_eq!(ap.extra_packs.len(), 2);
+            let rows: Vec<(u32, String)> = shooter_rows(&ap);
+            assert_eq!(rows.len(), 2, "{rows:?}");
+            let bash_actor: &str = "Enemy_Stalfos_Ootrr_ShieldBash";
+            let shot_actor: String = ap.extra_packs.iter().map(|x| x.actor.clone()).find(|x| x != bash_actor).unwrap();
+            assert_eq!(rows[bash_row], (murmur3_32(b"ShieldBash", 0), pk::work(&pk::actor_file(bash_actor))));
+            assert_eq!(rows[1 - bash_row], (murmur3_32(shot.as_bytes(), 0), pk::work(&pk::actor_file(&shot_actor))));
+            for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{}: {:?}", e.name, audit(&a));
+            }
+            let root: &Entry = find_entry(&ap.entries, "AI/Enemy_Stalfos_Ootrr.action.root.ainb").unwrap();
+            let a: Ainb = Ainb::parse(&root.data).unwrap();
+            assert!(a.cmd_root("BasicAttack:ShieldBash").is_some() && a.cmd_root("BasicAttack:Bolt").is_some());
+            let mut wanted: Vec<String> = vec![shot.to_string(), "ShieldBash".to_string()];
+            wanted.sort();
+            assert_eq!(slot_names(&a, SHOOT_PREPARE), wanted);
+            assert_eq!(slot_names(&a, SHOOT_FIRE), wanted);
+        }
+    }
+
+    #[test]
+    fn feat_shield_bash_appends_to_a_vanilla_shooter_and_refuses_a_second_bash() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let first: &str = r#"{"op": "behavior", "id": "bash", "card": "shield_bash", "values": {"trigger": "BasicAttack", "chance": 30}}"#;
+        let again: &str = r#"{"op": "behavior", "id": "again", "card": "shield_bash", "values": {"trigger": "BasicAttack", "variation": "Again", "chance": 30}}"#;
+        let def: &BehaviorCardDef = super::super::find("shield_bash").unwrap();
+        let (_, _, mut vanilla): (String, usize, By) = donor_shooter(def, &mut rf, "Enemy_Dodongo").unwrap();
+        let before: usize = shooter_settings(&mut vanilla).unwrap().len();
+        let ap: Applied = bash_recipe(&mut rf, "Enemy_Dodongo", &[first]).unwrap();
+        let rows: Vec<(u32, String)> = shooter_rows(&ap);
+        assert_eq!(rows.len(), before + 1);
+        assert_eq!(rows[before].0, murmur3_32(b"ShieldBash", 0));
+        match bash_recipe(&mut rf, "Enemy_Dodongo", &[first, again]) {
+            Err(Fail::Refused(e)) => assert!(e.text.contains("already has a shooter slot named ShieldBash"), "{}", e.text),
+            Err(_) => panic!("expected a refusal for a second ShieldBash slot"),
+            Ok(_) => panic!("a second shield_bash must not reuse the ShieldBash slot"),
         }
     }
 
@@ -2800,18 +3252,62 @@ mod tests {
                 let findings: Vec<String> = audit(&a);
                 assert!(findings.is_empty(), "{enemy} {} audit findings: {findings:?}", e.name);
             }
-            let lb_e: &Entry = ap.entries.iter().find(|e| e.name.contains("LandBattle") && e.name.ends_with(".ainb") && e.name.contains("Ootrr")).unwrap();
-            let lb_a: Ainb = Ainb::parse(&lb_e.data).unwrap();
-            let sel: usize = lb_a
-                .find_els("SelectorTwoRange")
-                .into_iter()
-                .find(|&i| {
-                    lb_a.prop_bool(i, "ConsiderWeaponRange") == Some(true)
-                        || lb_a.find_in(i, 1, "ConsiderWeaponRange").and_then(|g| lb_a.input(1, g)).is_some_and(|x| x.val.first().copied().unwrap_or(0) != 0)
-                })
-                .unwrap();
-            let out_node: usize = lb_a.params[sel].group(2).iter().find(|p| lb_a.pool.get(p.b) == Some("OutsideRange")).unwrap().a as usize;
-            assert_eq!(lb_a.prop_bool(out_node, "IsNoSelectWhenChildBusy"), Some(true), "{enemy} switch missing IsNoSelectWhenChildBusy");
+            assert!(!ap.own.iter().any(|p| p.contains("LandBattle")), "{enemy} should leave LandBattle untouched");
+            let root_e: &Entry = ap.entries.iter().find(|e| ap.own.contains(&e.name) && e.name.ends_with(".action.root.ainb")).unwrap();
+            let root_a: Ainb = Ainb::parse(&root_e.data).unwrap();
+            let walk_node: usize = root_a.cmd_root("Walk").unwrap();
+            let sw_ty: u16 = u16::from_le_bytes([root_a.els[walk_node][0], root_a.els[walk_node][1]]);
+            assert_eq!(sw_ty, SWITCH, "{enemy} Walk root should be BoolSelector");
+            assert_eq!(root_a.prop_bool(walk_node, "IsNoSelectWhenChildBusy"), Some(false), "{enemy} switch should interrupt Walk when paralyzed");
         }
+    }
+
+    #[test]
+    fn feat_moblin_open_arena_bypasses_rail_gate_and_warp_and_audits_clean() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let es: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Moblin")).unwrap()).unwrap();
+        let r: Recipe = Recipe {
+            format: FORMAT_V2,
+            enemy: "Enemy_Moblin".to_string(),
+            base: "Enemy_Moblin".to_string(),
+            changes: vec![Change::Behavior {
+                id: "open_arena".to_string(),
+                card: "moblin_open_arena".to_string(),
+                values: Vec::new(),
+            }],
+            enhanced: Vec::new(),
+            multiplayer: Vec::new(),
+            inherit_base_layers: true,
+            layout: None,
+        };
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        for name in &ap.own {
+            if name.ends_with(".ainb") {
+                let e: &Entry = find_entry(&ap.entries, name).unwrap();
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{name}: {:?}", audit(&a));
+            }
+        }
+        let patrol_name: &String = ap.own.iter().find(|n| n.contains("Patrol") && n.ends_with(".ainb")).unwrap();
+        let patrol_a: Ainb = Ainb::parse(&find_entry(&ap.entries, patrol_name).unwrap().data).unwrap();
+        let search: usize = patrol_a.find_els("EnemyCommmon.PerceptionTargetSearchAndSet.module")[0];
+        let found: usize = patrol_a.params[search].plugs.iter().find(|p| patrol_a.pool.get(p.b) == Some("TargetFound")).unwrap().a as usize;
+        assert_eq!(patrol_a.el_type(found), crate::ainb::graft::SIMULTANEOUS);
+
+        let rush_name: &String = ap.own.iter().find(|n| n.contains("RushAttack") && n.ends_with(".ainb")).unwrap();
+        let rush_a: Ainb = Ainb::parse(&find_entry(&ap.entries, rush_name).unwrap().data).unwrap();
+        let warp: usize = rush_a.find_els("OneshotWarpToTargetPosAndRot")[0];
+        let warp_sim: usize = rush_a.parents_of(warp).into_iter().map(|(p, _)| p).find(|&p| rush_a.el_type(p) == crate::ainb::graft::SIMULTANEOUS).unwrap();
+        assert!(rush_a.parents_of(warp_sim).is_empty(), "rail-snap warp should be unreachable");
+        let act_q: usize = rush_a.find_els("QueryTargetGetTargetInfoActor")[0];
+        let move_set: usize = rush_a.find_els("ExecuteBlackboardSetVec3fToBlackBoard")[0];
+        let vec_in: usize = rush_a.find_in(move_set, 4, "Vector").unwrap();
+        let x: crate::ainb::Input = rush_a.input(4, vec_in).unwrap();
+        assert_eq!(x.src, act_q as i16);
+        assert_eq!(x.plug, 3);
     }
 }

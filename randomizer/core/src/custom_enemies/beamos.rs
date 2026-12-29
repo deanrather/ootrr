@@ -371,8 +371,8 @@ mod tests {
         let t: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &none, &t).unwrap();
         let packed: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == pack_of(CLASS)).unwrap().z).unwrap()).unwrap();
-        assert_eq!(packed.len(), b.len() + 7);
-        for e in &b {
+        assert_eq!(packed.len(), b.len() + 6);
+        for e in b.iter().filter(|e| e.name != actor_file(BASE)) {
             assert_eq!(get(&packed, &e.name).unwrap().data, e.data, "{}", e.name);
         }
         let was: Byml = Byml::parse(&get(&b, &sight_file(BASE)).unwrap().data).unwrap();
