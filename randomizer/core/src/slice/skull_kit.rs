@@ -7,9 +7,9 @@ use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::pickup_pack::build::Plan;
-use crate::pickup_pack::kit::{copy_rows, fresh_sizes, hang_of, parent_of, plan, shared_files, sources, token_pack, verify, world, TOKEN};
+use crate::pickup_pack::kit::{copy_rows, fresh_sizes, hang_of, parent_of, plan_with, shared_files, sources_with, token_pack, verify, world, TOKEN};
 use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO};
-use crate::pickup_pack::{pack_of, Spec, Style, PACK_DICT};
+use crate::pickup_pack::{pack_of, Layers, Spec, Style, PACK_DICT};
 use crate::pickup_persist::{kept, rows, Extra};
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
@@ -38,7 +38,8 @@ pub fn build(rf: &mut Romfs, token: &[Entry], kit: &str) -> Res<Plan> {
     if !rf.has(&pack_of(&s.item))? {
         return Err(E::Msg(format!("the game has no pickup actor {}, so the kit pickup {kit} cannot be made and a skulltula cannot drop it", s.item)));
     }
-    plan(&sources(rf, &s.item, token)?, &s)
+    let l: Layers = Layers { spin: true, ..Layers::default() };
+    plan_with(&sources_with(rf, &s.item, token, &l)?, &s, &l)
 }
 
 pub fn check(rf: &mut Romfs, ds: &[Drop], extra: &Extra) -> Res<()> {
@@ -337,5 +338,31 @@ mod tests {
         assert_eq!(write(&mut rf, &pk, &mut rst, &ds, &x).unwrap(), 0);
         assert!(rst.is_none());
         let _ = fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn bug_skull_kit_pickups_carry_spin_layer_so_dropped_rupees_rotate() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let token: Vec<Entry> = token_pack(&mut rf).unwrap();
+        let donor: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(crate::pickup_pack::DONOR)).unwrap()).unwrap();
+        let donor_as: String = crate::pickup_pack::closure::chain(&pool_of(&[donor]).unwrap(), crate::pickup_pack::DONOR)
+            .unwrap()
+            .comps[crate::pickup_pack::actor::AS_REF]
+            .clone();
+        let all: BS<String> = skull_table().unwrap().pickups.values().filter(|a| a.as_str() != TOKEN).cloned().collect();
+        for a in &all {
+            let kit: String = kit_actor(a);
+            let pl: Plan = build(&mut rf, &token, &kit).unwrap();
+            let es: Vec<Entry> = sarc::parse(&pl.sarc).unwrap();
+            let spin_path: String = crate::pickup_pack::actor::spin_file(&kit);
+            let spin_entry: &Entry = sarc::get(&es, &spin_path).unwrap_or_else(|| panic!("{kit} missing {spin_path}"));
+            let spin_byml: Byml = Byml::parse(&spin_entry.data).unwrap();
+            assert_eq!(spin_byml.root.get("AutoPlayASName").and_then(|v| v.as_str()), Some(crate::pickup_pack::actor::SPIN), "{kit}");
+            let chain: crate::pickup_pack::closure::Chain = crate::pickup_pack::closure::chain(&pool_of(&[es]).unwrap(), &kit).unwrap();
+            assert_eq!(chain.comps.get(crate::pickup_pack::actor::AS_REF).map(|v| v.as_str()), Some(donor_as.as_str()), "{kit}");
+        }
     }
 }
