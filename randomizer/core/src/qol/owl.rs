@@ -11,8 +11,9 @@ use crate::error::{Error, Res};
 use crate::flow_locations::dict_id;
 use crate::msbt::{self, Msbt};
 use crate::qol::navi_return::CURRENT;
-use crate::qol::owl_exit::{self, BASE_TABLE, EFFECTS, KAKARIKO, KAKARIKO_PLAYED, META_TABLE};
+use crate::qol::owl_exit::{self, BASE_TABLE, EFFECTS, KAKARIKO, KAKARIKO_PLAYED, MARKET, MARKET_PLAYED, META_TABLE, ZORA, ZORA_PLAYED};
 use crate::qol::owl_flight::EVENT;
+use crate::qol::owl_land::{self, DMT, DMT_PLAYED, LAKE, LAKE_PLAYED};
 use crate::qol::{edit_plain, edit_zs, stack, Have};
 use crate::romfs::Romfs;
 use crate::sarc;
@@ -39,7 +40,8 @@ pub const DMT_FLAG: &str = "Ootrr_OwlCircuit_Dmt";
 pub const LAKE_FLAG: &str = "Ootrr_OwlCircuit_LakeHylia";
 pub const FOUNTAIN_FLAG: &str = "Ootrr_OwlCircuit_ZoraFountain";
 pub const FLAGS: [&str; 3] = [DMT_FLAG, LAKE_FLAG, FOUNTAIN_FLAG];
-const TRUE: u32 = 0x8000_0001;
+pub const PLAYED: &[&str] = &[KAKARIKO_PLAYED, ZORA_PLAYED, MARKET_PLAYED, owl_land::ZORA_PLAYED, LAKE_PLAYED, DMT_PLAYED];
+pub const TRUE: u32 = 0x8000_0001;
 
 pub const KAKARIKO_SPOT: [f32; 3] = [-49.33, 118.84, 21.58];
 pub const KAKARIKO_TURN: f32 = 2.1206;
@@ -79,6 +81,7 @@ pub struct Ride {
     pub yaw: f32,
     pub ask: &'static str,
     pub exit_demo: Option<&'static str>,
+    pub land_demo: Option<&'static str>,
 }
 
 pub const RIDES: [Ride; 3] = [Ride {
@@ -94,6 +97,7 @@ pub const RIDES: [Ride; 3] = [Ride {
     yaw: FOUNTAIN_YAW,
     ask: "{3.0:0f0100}Hoo hoo, care for a flight to {0.3:0000}Zora's Fountain{0.3:ffff}?{5.1}\nMy wings can carry you straight past the falls.",
     exit_demo: Some(KAKARIKO),
+    land_demo: Some(owl_land::ZORA),
 }, Ride {
     name: "zora_fountain_to_lake_hylia",
     dir: "ZoraFountain",
@@ -106,7 +110,8 @@ pub const RIDES: [Ride; 3] = [Ride {
     land: LAKE_AT,
     yaw: LAKE_YAW,
     ask: "{3.0:0f0100}Hoo hoo, care for a flight to {0.3:0000}Lake Hylia{0.3:ffff}?{5.1}\nIt is a swift ride south along the river.",
-    exit_demo: None,
+    exit_demo: Some(ZORA),
+    land_demo: Some(LAKE),
 }, Ride {
     name: "market_to_death_mountain",
     dir: "HyruleField",
@@ -119,7 +124,8 @@ pub const RIDES: [Ride; 3] = [Ride {
     land: TRAIL_AT,
     yaw: TRAIL_YAW,
     ask: "{3.0:0f0100}Hoo hoo, care for a flight to {0.3:0000}Death Mountain{0.3:ffff}?{5.1}\nI can set you down along the mountain trail.",
-    exit_demo: None,
+    exit_demo: Some(MARKET),
+    land_demo: Some(DMT),
 }];
 
 pub fn file(dir: &str, map: &str) -> String {
@@ -235,7 +241,7 @@ fn two(yes: u16, no: u16) -> Vec<Case> {
     vec![Case { val: 0, ev: yes }, Case { val: 1, ev: no }]
 }
 
-fn member(f: &mut Flow, actor: &str, name: &str, query: bool) -> Res<(u16, u16)> {
+pub fn member(f: &mut Flow, actor: &str, name: &str, query: bool) -> Res<(u16, u16)> {
     let i: usize = f.actors.iter().position(|a| a.name == actor && a.sub.is_empty()).ok_or(Error::Format("owl warps: the owl flow lacks an actor it needs"))?;
     let a: &mut Actor = &mut f.actors[i];
     let l: &mut Vec<String> = if query { &mut a.queries } else { &mut a.actions };
@@ -275,7 +281,7 @@ fn warp(r: &Ride) -> Cont {
         ("IsWaitEnd", Val::Bool(1)),
         ("NextPosition", Val::Floats(r.land.to_vec())),
         ("NextStartRot", Val::Floats(vec![0.0, r.yaw, 0.0])),
-        ("BootEventName", Val::Str(String::new())),
+        ("BootEventName", Val::Str(r.land_demo.unwrap_or("").to_string())),
         ("IsStartOnEvent", Val::Bool(0)),
         ("NextBanc", Val::Str(r.to.to_string())),
         ("NextStartPos", Val::Str(String::new())),
@@ -399,8 +405,9 @@ pub fn apply_text(raw: &[u8]) -> Res<Vec<u8>> {
 pub fn stage(rf: &mut Romfs, have: Have, outs: &mut Vec<Out>) -> Res<()> {
     outs.push(edit_zs(rf, have, FILE, patch)?);
     outs.push(edit_zs(rf, have, LAKE_FILE, patch_lake)?);
-    stack(rf, outs, have, LIST, |raw| register_list(raw, &[FLAGS.as_slice(), &[KAKARIKO_PLAYED]].concat()))?;
+    stack(rf, outs, have, LIST, |raw| register_list(raw, &[&FLAGS, PLAYED].concat()))?;
     owl_exit::stage(rf, have, outs)?;
+    owl_land::stage(rf, have, outs)?;
     outs.push(edit_plain(rf, have, LAKE_LOGIC, lake_logic)?);
     outs.extend(stage_maps(rf, have)?);
     for l in crate::hints::languages(rf)? {
@@ -536,7 +543,9 @@ mod tests {
         assert!(!files().contains(&LIST.to_string()));
         assert!(!files().contains(&SETTING_TABLE.to_string()) && !files().contains(&ANALYZED_TABLE.to_string()));
         assert_eq!(files().len(), 10);
-        assert_eq!(RIDES.map(|r| r.exit_demo), [Some(KAKARIKO), None, None]);
+        assert_eq!(RIDES.map(|r| r.exit_demo), [Some(KAKARIKO), Some(ZORA), Some(MARKET)]);
+        assert_eq!(RIDES.map(|r| (r.exit_demo, r.map, r.at)), owl_exit::EXITS.map(|x| (Some(x.name), x.map, x.at)));
+        assert_eq!(RIDES.map(|r| (r.land_demo, r.to, r.land)), owl_land::LANDINGS.map(|x| (Some(x.name), x.map, x.at)));
     }
 
     #[test]
@@ -594,6 +603,7 @@ mod tests {
             assert_eq!(to.get("NextStartPos"), Some(&Val::Str(String::new())));
             assert_eq!(to.get("NextPosition"), Some(&Val::Floats(r.land.to_vec())));
             assert_eq!(to.get("NextStartRot"), Some(&Val::Floats(vec![0.0, r.yaw, 0.0])));
+            assert_eq!(to.get("BootEventName"), r.land_demo.map(|d| Val::Str(d.to_string())).as_ref());
             let (said, to) = walk(f, r.map, false).unwrap();
             assert_eq!(said, [start, vec![format!("{MSG_ID}:Talk_06")]].concat(), "{}", r.name);
             assert!(to.is_none());
@@ -601,7 +611,12 @@ mod tests {
         let start: Vec<String> = vec![DMT_FLAG.to_string(), format!("{MSG_ID}:Talk_04"), ASKED.to_string()];
         let (said, to) = walk(f, "DeathMountainTrail_Child", true).unwrap();
         assert_eq!(said, [start.clone(), vec![format!("{MSG_ID}:Talk_05"), "Dm_DeathMtTrail_0030".to_string()]].concat());
-        assert_eq!(to.unwrap().get("NextBanc"), Some(&Val::Str("KakarikoVillage_Child".to_string())));
+        let to: Cont = to.unwrap();
+        assert_eq!(to.get("NextBanc"), Some(&Val::Str("KakarikoVillage_Child".to_string())));
+        assert_eq!(to.get("BootEventName"), Some(&Val::Str("Dm_DeathMtTrail_0035".to_string())));
+        for (k, v) in &warp(&RIDES[0]).items {
+            assert_eq!(to.get(k).map(Val::kind), Some(v.kind()), "{k}");
+        }
         let (said, to) = walk(f, "DeathMountainTrail_Child", false).unwrap();
         assert_eq!(said, [start, vec![format!("{MSG_ID}:Talk_06")]].concat());
         assert!(to.is_none());
@@ -633,19 +648,21 @@ mod tests {
             out
         };
         let board: Kind = with_next(&f.events[named(f, "Event15").unwrap()].kind, NONE).unwrap();
-        let plays = |v: &[Kind]| v.iter().any(|k| k.params().and_then(|p| p.get("EventName")) == Some(&Val::Str(KAKARIKO.to_string())));
-        let ours: Vec<Vec<Kind>> = (0..f.events.len()).filter(|i| f.events[*i].name.starts_with(PREFIX) && matches!(f.events[*i].kind, Kind::Action { .. }) && with_next(&f.events[*i].kind, NONE).unwrap() == board).map(steps).filter(|v| plays(v)).collect();
-        assert_eq!(ours.len(), 1);
         let game: Vec<Kind> = steps(named(f, "Event15").unwrap());
-        assert_eq!((game.len(), ours[0].len()), (5, 5));
-        assert_eq!(game[..3], ours[0][..3]);
-        let mut scene: Kind = game[3].clone();
-        for (k, v) in &mut scene.params_mut().unwrap().items {
-            if k == "EventName" {
-                *v = Val::Str(KAKARIKO.to_string());
+        for name in [KAKARIKO, ZORA, MARKET] {
+            let plays = |v: &[Kind]| v.iter().any(|k| k.params().and_then(|p| p.get("EventName")) == Some(&Val::Str(name.to_string())));
+            let ours: Vec<Vec<Kind>> = (0..f.events.len()).filter(|i| f.events[*i].name.starts_with(PREFIX) && matches!(f.events[*i].kind, Kind::Action { .. }) && with_next(&f.events[*i].kind, NONE).unwrap() == board).map(steps).filter(|v| plays(v)).collect();
+            assert_eq!(ours.len(), 1, "{name}");
+            assert_eq!((game.len(), ours[0].len()), (5, 5));
+            assert_eq!(game[..3], ours[0][..3]);
+            let mut scene: Kind = game[3].clone();
+            for (k, v) in &mut scene.params_mut().unwrap().items {
+                if k == "EventName" {
+                    *v = Val::Str(name.to_string());
+                }
             }
+            assert_eq!(scene, ours[0][3]);
         }
-        assert_eq!(scene, ours[0][3]);
     }
 
     #[test]
@@ -695,7 +712,7 @@ mod tests {
         let vanilla: Byml = rf.read_byml(LIST).unwrap();
         for outs in [&staged, &fresh_outs] {
             let y: Byml = list_of(&mut rf, outs);
-            for flag in [DMT_FLAG, LAKE_FLAG, FOUNTAIN_FLAG, KAKARIKO_PLAYED, OTHER] {
+            for flag in [&FLAGS, PLAYED, &[OTHER]].concat() {
                 assert!(has(&y, flag) && !has(&vanilla, flag), "{flag}");
                 assert_eq!(row(&y, flag).get("DefaultValue"), Some(&Node::Bool(false)));
             }
@@ -768,7 +785,7 @@ mod tests {
             assert!(on.iter().any(|o| o.path == f), "{f} not staged");
         }
         let langs: usize = crate::hints::languages(&rf).unwrap().len();
-        let clones: Vec<String> = owl_exit::clones();
+        let clones: Vec<String> = [owl_exit::clones(), owl_land::clones()].concat();
         assert!(off.iter().all(|o| !clones.contains(&o.path)) && clones.iter().all(|c| on.iter().any(|o| o.path == *c)));
         assert_eq!(on.len() - off.len(), files().len() + 3 + clones.len() + langs);
         let alone: Byml = list_of(&mut rf, &on);

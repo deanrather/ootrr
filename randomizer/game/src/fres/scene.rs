@@ -1,6 +1,6 @@
 use crate::byml::Node;
 use crate::error::{Error as E, Res};
-use crate::fres::bin::{f32_at, get, name, ptr_at, u16_at, u32_at};
+use crate::fres::bin::{f32_at, get, name, ptr_at, put_f32, u16_at, u32_at};
 use crate::fres::curve::{self, eval, fit, rewrite_curve, Key};
 
 pub const ROOT: &str = "Root";
@@ -36,6 +36,7 @@ pub struct Flight {
 #[derive(Clone, Debug)]
 pub struct Channel {
     pub base: f64,
+    pub rest: usize,
     pub at: Option<usize>,
     pub keys: Vec<Key>,
 }
@@ -52,8 +53,11 @@ impl Channel {
     }
 }
 
-fn channels<const N: usize>(b: &[u8], curves: usize, n: usize, want: [u32; N], base: [f64; N]) -> Res<[Channel; N]> {
-    let mut out: [Channel; N] = base.map(|v| Channel { base: v, at: None, keys: Vec::new() });
+fn channels<const N: usize>(b: &[u8], curves: usize, n: usize, want: [u32; N], rest: [usize; N]) -> Res<[Channel; N]> {
+    let mut out: [Channel; N] = rest.map(|o| Channel { base: 0.0, rest: o, at: None, keys: Vec::new() });
+    for c in &mut out {
+        c.base = f64::from(f32_at(b, c.rest)?);
+    }
     for i in 0..n {
         let at: usize = curves + i * curve::SIZE;
         let t: u32 = u32_at(b, at + 0x14)?;
@@ -120,13 +124,9 @@ pub fn bone_track(b: &[u8], clip: usize, bone: &str) -> Res<Track<6>> {
             return Err(E::Format("fres scene: the bone has no full rest pose"));
         }
         let p: usize = ptr_at(b, o + 0x10)?;
-        let mut base: [f64; 6] = [0.0; 6];
-        for (i, v) in base.iter_mut().enumerate() {
-            *v = f64::from(f32_at(b, p + 4 * [7, 8, 9, 3, 4, 5][i])?);
-        }
         let n: usize = usize::from(get::<1>(b, o + 0x2e)?[0]);
         let at: usize = if n == 0 { 0 } else { ptr_at(b, o + 8)? };
-        return Ok(Track { last, channels: channels(b, at, n, POSE, base)? });
+        return Ok(Track { last, channels: channels(b, at, n, POSE, [7, 8, 9, 3, 4, 5].map(|i| p + 4 * i))? });
     }
     Err(E::Msg(format!("fres scene: the animation has no bone {bone}")))
 }
@@ -142,13 +142,9 @@ pub fn camera_track(b: &[u8], shot: usize) -> Res<Track<8>> {
         return Err(E::Format("fres scene: the animation is too long"));
     }
     let p: usize = ptr_at(b, c + 0x18)?;
-    let mut base: [f64; 8] = [0.0; 8];
-    for (v, t) in base.iter_mut().zip(VIEW) {
-        *v = f64::from(f32_at(b, p + t as usize)?);
-    }
     let n: usize = usize::from(u16_at(b, c + 0x3a)?);
     let at: usize = if n == 0 { 0 } else { ptr_at(b, c + 0x10)? };
-    Ok(Track { last, channels: channels(b, at, n, VIEW, base)? })
+    Ok(Track { last, channels: channels(b, at, n, VIEW, VIEW.map(|t| p + t as usize))? })
 }
 
 fn shift(v: [f64; 3], anchor: [f32; 3], by: f64) -> [f64; 3] {
@@ -191,7 +187,8 @@ fn store<const N: usize>(b: &mut [u8], t: &Track<N>, v: &[[f64; N]]) -> Res<()> 
         let line: Vec<f64> = v.iter().map(|x| x[i]).collect();
         match c.at {
             Some(at) => rewrite_curve(b, at, &fit(&line, c.keys.len(), TOL)?)?,
-            None if line.iter().any(|x| (x - c.base).abs() > 1e-4) => return Err(E::Format("fres scene: a value moves that the animation keeps still")),
+            None if line.iter().any(|x| (x - line[0]).abs() > 1e-4) => return Err(E::Format("fres scene: a value moves that the animation keeps still")),
+            None if (line[0] - c.base).abs() > 1e-4 => put_f32(b, c.rest, line[0] as f32)?,
             None => {}
         }
     }
