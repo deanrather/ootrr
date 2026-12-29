@@ -15,6 +15,7 @@ pub struct Ctx<'a> {
     pub p: &'a Plan,
     pub roam: bool,
     pub keys: &'a [&'static str],
+    pub stones: &'a [crate::hints::Said],
     pub hearts: &'a [(u64, Vec<String>)],
     pub marked: &'a BS<(crate::dungeon_grant::Kind, &'static str)>,
     pub quiet: &'a [&'a str],
@@ -134,7 +135,7 @@ fn song_models(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn hints(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     if c.p.hints || c.roam || c.p.npc.any() || !c.keys.is_empty() {
-        more.extend(crate::hints::stage(rf, c.d, c.seed, c.p.hints, c.keys, &c.p.npc)?);
+        more.extend(crate::hints::stage(rf, c.d, c.seed, c.stones, c.keys, &c.p.npc)?);
     }
     Ok(())
 }
