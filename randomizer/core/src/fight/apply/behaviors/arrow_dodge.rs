@@ -36,10 +36,11 @@ struct Step {
     in_place: bool,
 }
 
-const STEPS: [Step; 3] = [
+const STEPS: [Step; 4] = [
     Step { command: "StepJump", verb: 31, in_place: true },
     Step { command: "BackFlip", verb: 10, in_place: false },
     Step { command: "BackStep", verb: 9, in_place: true },
+    Step { command: "Jump", verb: 13, in_place: true },
 ];
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
@@ -47,7 +48,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     name: "Arrow Dodge",
     summary: "Jump away when the player aims a ranged weapon at the enemy while it moves or waits between its own attacks.",
     params: &[
-        ParamDef { key: "command", title: "Dodge action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(DEFAULT_COMMAND), tried: Tried::No, choices: &[ParamDefault::Str("StepJump"), ParamDefault::Str("BackFlip"), ParamDefault::Str("BackStep")], note: "ActionRoot command to dodge with. The enemy must already have it." },
+        ParamDef { key: "command", title: "Dodge action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(DEFAULT_COMMAND), tried: Tried::No, choices: &[ParamDefault::Str("StepJump"), ParamDefault::Str("BackFlip"), ParamDefault::Str("BackStep"), ParamDefault::Str("Jump")], note: "ActionRoot command to dodge with. The enemy must already have it." },
         ParamDef { key: "chance", title: "Dodge chance", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(DEFAULT_CHANCE), tried: Tried::No, choices: &[], note: "1 to 100 percent, drawn once per cooldown." },
         ParamDef { key: "cooldown", title: "Cooldown", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_COOLDOWN), tried: Tried::No, choices: &[], note: "0 to 600 frames from one draw to the next. Values under 60 count as 60." },
     ],
@@ -65,7 +66,7 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
         _ => DEFAULT_COMMAND,
     };
     if step_of(command).is_none() {
-        return Err(refuse(format!("Use StepJump, BackFlip or BackStep for command, not {command:?}")));
+        return Err(refuse(format!("Use StepJump, BackFlip, BackStep or Jump for command, not {command:?}")));
     }
     if !(1..=100).contains(&read_s32_or(values, "chance", DEFAULT_CHANCE)) {
         return Err(refuse("Use 1 to 100 for chance".to_string()));
