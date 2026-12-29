@@ -25,7 +25,7 @@ const SUPPLIES: [(&str, u64); 8] = [
 ];
 const RUPEES: [(&str, u64); 2] = [(FROM, 1), (TO, 1)];
 
-pub fn low(no_ammo: bool) -> &'static [(&'static str, u64)] {
+pub(crate) fn low(no_ammo: bool) -> &'static [(&'static str, u64)] {
     if no_ammo { &RUPEES } else { &SUPPLIES }
 }
 
@@ -89,7 +89,7 @@ fn swaps(d: &Data, item: &str) -> bool {
     item == FROM || SUPPLIES.iter().any(|s| s.0 == item) || d.item(item).and_then(|i| i.actor.as_deref()).is_some_and(|a| crate::progressive::bags_of(a, Bag::One).is_some())
 }
 
-pub fn names(d: &Data) -> impl Iterator<Item = &str> {
+pub(crate) fn names(d: &Data) -> impl Iterator<Item = &str> {
     d.items.iter().map(|i| i.name.as_str()).filter(|n| swaps(d, n))
 }
 
