@@ -28,7 +28,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 47] = [
+pub const STAGES: [(&str, Stage); 48] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -76,6 +76,7 @@ pub const STAGES: [(&str, Stage); 47] = [
     ("debug location names", debug_names),
     ("threads of time keys", key_log),
     ("winter hyrule", winter),
+    ("autosave after key items", crate::autosave::stage_pouch),
 ];
 
 fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
