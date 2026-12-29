@@ -15212,7 +15212,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "playability",
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_Stalfos_AlwaysRespawn": {
     "name": "Stalfos (Respawns)",
@@ -15266,7 +15266,7 @@
     "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Enemy_Stalfos_Weak named Stalfos_C runs the same graphs with no link at all; its respawn comes from its death table, not its partner",
     "soul_exempt": false,
     "can_be_invisible": true,
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_Stalfos_Dictionary": {
     "name": "Stalfos",
@@ -15360,7 +15360,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_Stalfos_Haribote": {
     "name": "Stalfos (Prop)",
@@ -15465,7 +15465,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_Stalfos_Weak_Dictionary": {
     "name": "Stalfos (Weak)",
