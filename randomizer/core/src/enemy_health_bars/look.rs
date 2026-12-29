@@ -71,7 +71,7 @@ fn text(b: &mut [u8], at: usize, s: &str) -> Res<usize> {
 pub fn rename(b: &mut [u8], fmdb: &str) -> Res<()> {
     let m: Model = model::read(b)?;
     let secs: Vec<Section> = rlt::read(b)?;
-    let [cpu, gpu, ..] = secs.as_slice() else { return Err(bad("the heart model has no buffer section")) };
+    let [cpu, gpu, ..]: &[Section] = secs.as_slice() else { return Err(bad("the heart model has no buffer section")) };
     let tree: usize = ptr_at(b, MODEL_DICT)?;
     if u32_at(b, tree + 4)? != 1 {
         return Err(bad("the heart file does not hold one model, the game files differ"));
