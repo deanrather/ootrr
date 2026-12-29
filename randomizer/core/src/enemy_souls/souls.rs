@@ -7,15 +7,15 @@ pub const TABLE: &str = "enemies";
 pub const FLAG_PREFIX: &str = "Ootrr_EnemySoul_";
 
 const fn soul(tag: &'static str, name: &'static str, item: &'static str, flag: &'static str, text: &'static str, dict: &'static str) -> Bo {
-    Bo { tag, name, item, event: "", table: TABLE, flag, text, module: "", call: "", gates: &[], dict, poses: Ps, below: 0.0, rot: None }
+    Bo { tag, name, item, event: "", table: TABLE, flag, text, module: "", call: "", gates: &[], dict, poses: Ps, rot: None }
 }
 
 const fn posed(b: Bo, poses: &'static str) -> Bo {
     Bo { poses, ..b }
 }
 
-const fn oriented(b: Bo, rot: [f32; 3], below: f32) -> Bo {
-    Bo { rot: Some(rot), below, ..b }
+const fn oriented(b: Bo, rot: [f32; 3]) -> Bo {
+    Bo { rot: Some(rot), ..b }
 }
 
 pub const SOULS: [Bo; 43] = [
@@ -46,7 +46,7 @@ pub const SOULS: [Bo; 43] = [
     soul("EMadScrub", "Mad Scrub", "Mad Scrub Soul", "Ootrr_EnemySoul_Mad_Scrub", "You found the soul of the Mad Scrub. Mad Scrubs now appear.", "Enemy_Scrub_Mad_Dictionary"),
     soul("EMoblin", "Moblin", "Moblin Soul", "Ootrr_EnemySoul_Moblin", "You found the soul of the Moblin. Moblins now appear.", "Enemy_Moblin_Dictionary"),
     soul("EOctorok", "Octorok", "Octorok Soul", "Ootrr_EnemySoul_Octorok", "You found the soul of the Octorok. Octoroks now appear.", "Enemy_Octorok_Dictionary"),
-    oriented(soul("EPeahat", "Peahat", "Peahat Soul", "Ootrr_EnemySoul_Peahat", "You found the soul of the Peahat. Peahats now appear.", "Enemy_Peahat_Dictionary"), [0.0, 0.0, 0.0], 0.0),
+    soul("EPeahat", "Peahat", "Peahat Soul", "Ootrr_EnemySoul_Peahat", "You found the soul of the Peahat. Peahats now appear.", "Enemy_Peahat_Dictionary"),
     soul("EPoe", "Poe", "Poe Soul", "Ootrr_EnemySoul_Poe", "You found the soul of the Poe. Poes now appear.", "Enemy_Poe_Dictionary"),
     soul("ERedead", "ReDead", "ReDead Soul", "Ootrr_EnemySoul_ReDead", "You found the soul of the ReDead. ReDeads and Gibdos now appear.", "Enemy_ReDead_Dictionary"),
     soul("EShabom", "Shabom", "Shabom Soul", "Ootrr_EnemySoul_Shabom", "You found the soul of the Shabom. Shaboms now appear.", "Enemy_Shabom_Dictionary"),
@@ -80,7 +80,7 @@ pub const REGIONS: [Bo; 32] = [
     soul("RKokiri", "Kokiri Forest", "Kokiri Forest Soul", "Ootrr_EnemySoul_Region_Kokiri", "You found the soul of Kokiri Forest. Its enemies now appear.", "Enemy_Dekubaba_Dictionary"),
     soul("RLostWd", "Lost Woods", "Lost Woods Soul", "Ootrr_EnemySoul_Region_LostWd", "You found the soul of Lost Woods. Its enemies now appear.", "Enemy_SkullKid_Dictionary"),
     soul("RSFM", "Sacred Forest Meadow", "Sacred Forest Meadow Soul", "Ootrr_EnemySoul_Region_SFM", "You found the soul of Sacred Forest Meadow. Its enemies now appear.", "Enemy_Moblin_Dictionary"),
-    oriented(soul("RHField", "Hyrule Field", "Hyrule Field Soul", "Ootrr_EnemySoul_Region_HField", "You found the soul of Hyrule Field. Its enemies now appear.", "Enemy_Peahat_Dictionary"), [0.0, 0.0, 0.0], 0.0),
+    soul("RHField", "Hyrule Field", "Hyrule Field Soul", "Ootrr_EnemySoul_Region_HField", "You found the soul of Hyrule Field. Its enemies now appear.", "Enemy_Peahat_Dictionary"),
     soul("RMarket", "Market", "Market Soul", "Ootrr_EnemySoul_Region_Market", "You found the soul of Market. Its enemies now appear.", "Enemy_ReDead_Dictionary"),
     soul("RHCastle", "Hyrule Castle", "Hyrule Castle Soul", "Ootrr_EnemySoul_Region_HCastle", "You found the soul of Hyrule Castle. Its enemies now appear.", "Enemy_Octorok_Dictionary"),
     soul("RGrave", "Graveyard", "Graveyard Soul", "Ootrr_EnemySoul_Region_Grave", "You found the soul of Graveyard. Its enemies now appear.", "Enemy_Poe_Dictionary"),
@@ -99,7 +99,7 @@ pub const REGIONS: [Bo; 32] = [
     soul("RColoss", "Desert Colossus", "Desert Colossus Soul", "Ootrr_EnemySoul_Region_Coloss", "You found the soul of Desert Colossus. Its enemies now appear.", "Enemy_Leever_Dictionary"),
 ];
 
-pub const GOLD: [Bo; 1] = [oriented(soul("EGoldSkul", "Gold Skulltula", "Gold Skulltula Soul", "Ootrr_EnemySoul_Gold_Skulltula", "You found the soul of the Gold Skulltula. Gold Skulltulas now appear.", "Enemy_Skulltula_Gold_Dictionary"), [FRAC_PI_2, 0.0, 0.0], 0.2)];
+pub const GOLD: [Bo; 1] = [oriented(soul("EGoldSkul", "Gold Skulltula", "Gold Skulltula Soul", "Ootrr_EnemySoul_Gold_Skulltula", "You found the soul of the Gold Skulltula. Gold Skulltulas now appear.", "Enemy_Skulltula_Gold_Dictionary"), [FRAC_PI_2, 0.0, 0.0])];
 
 pub fn all() -> impl Iterator<Item = &'static Bo> {
     SOULS.iter().chain(REGIONS.iter()).chain(GOLD.iter())

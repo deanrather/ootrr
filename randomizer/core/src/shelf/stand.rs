@@ -297,14 +297,23 @@ pub fn turning(rf: &mut Romfs, row: &Node, anims: &[String]) -> Res<Option<Stand
     Ok(bounds(&m, &files, Some(SPIN), &TURN_POSES, None)?.map(upright))
 }
 
+fn written(row: &Node) -> Option<Stand> {
+    let y = |k: &str| -> Option<f32> {
+        match row.get(k)?.get("Y")? {
+            Node::F32(v) => Some(*v),
+            _ => None,
+        }
+    };
+    Some(Stand { below: -y("ModelAabbMin")?, above: y("ModelAabbMax")? })
+}
+
 /// The stand of the actor `look`, from its row in the actor table `t` and its model files.
 pub fn of(t: &Byml, look: &str, read: &mut dyn FnMut(&str) -> Res<Vec<u8>>) -> Option<Stand> {
     let row: &Node = crate::pickup_pack::rows::find(t, look)?;
     let rough = || crate::pickup_pack::lift::below_of(row).map(|below| Stand { below, above: 0.0 });
     let names: Vec<&str> = anim_names(row);
-    // A boss figure's own animation file already stands it on the board (soul_model).
     if names.iter().any(|n| n.starts_with("Obj_SoulFig_") || n.starts_with("Obj_SoulGnd_")) {
-        return rough();
+        return written(row);
     }
     let Ok(m) = read(&model_file(row)?) else { return rough() };
     let anims: Vec<Vec<u8>> = names.iter().filter(|n| **n != COMMON).filter_map(|n| read(&pose_file(n)).ok()).collect();
@@ -363,7 +372,7 @@ mod tests {
     fn no_kokiri_shop_price_sign_reaches_above_the_sign_top() {
         let Some(mut rf) = real() else { return };
         let t: Byml = rf.read_byml(rows::ACTOR_INFO).unwrap();
-        let shops: crate::shops::data::Table = table().unwrap();
+        let shops: &crate::shops::data::Table = table().unwrap();
         let sh: &crate::shops::data::Shop = shops.shop("KF Shop").unwrap();
         let mut tops: Vec<f32> = Vec::new();
         for f in crate::placement::banc_files(&rf).unwrap().iter().filter(|f| f.contains("/KokiriForest_")) {

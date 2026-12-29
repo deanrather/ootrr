@@ -296,7 +296,7 @@ mod tests {
         assert!(!base.join(pack_of(CONTENT)).exists());
         for b in &BOSSES {
             let n: String = name(b.tag);
-            let p: Pose = crate::soul_model::read_pose(&rf.read_zs(&crate::soul_model::dict_pack(b.dict)).unwrap(), &table, b).unwrap();
+            let p: Pose = crate::soul_model::read_pose(&mut rf, &table, b).unwrap();
             assert!(base.join(pose_file(&figure_anim(b.tag))).is_file(), "{n}");
             let raw: Vec<u8> = rf.zs.decompress(&fs::read(base.join(pack_of(&n))).unwrap()).unwrap();
             let es: Vec<sarc::Entry> = sarc::parse(&raw).unwrap();
