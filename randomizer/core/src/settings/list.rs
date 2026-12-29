@@ -853,7 +853,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(crate::kaepora::NUM, crate::kaepora::SETTING, "world", "Kaepora hint", false)
-            .tip("Kaepora Gaebora stands in Kokiri Forest as a child and tells you where the next item you need lies. Talk to him again after each find."),
+            .tip("After you speak to Kaepora Gaebora on Death Mountain Trail or at Lake Hylia, he perches at a random spot in Kokiri Forest as a child and tells you where the next item you need lies."),
     );
     s.push(
         Setting::multi(80, crate::npc_hints::SETTING, "world", "Character hints")
