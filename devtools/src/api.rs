@@ -4067,7 +4067,7 @@ mod tests {
         assert_eq!(amos.get("hand_tuned"), Some(&Json::Bool(true)));
         let tiers: &Json = amos.get("tiers").unwrap();
         let old_tiers: &Json = rows[0].get("tiers").unwrap();
-        let want: [(&str, f64, [f64; 6]); 2] = [("XS", 0.35, [0.592, 0.533, 1.604, 1.604, 0.623, 0.73]), ("XL", 3.333, [1.826, 2.059, 0.582, 0.582, 1.719, 1.435])];
+        let want: [(&str, f64, [f64; 6]); 2] = [("XS", 0.35, [0.35, 0.533, 1.604, 1.604, 0.623, 0.73]), ("XL", 3.333, [1.524, 2.059, 0.582, 0.582, 1.719, 1.435])];
         for (t, scale, mults) in want {
             let e: &Json = tiers.get(t).unwrap();
             assert_eq!(e.get("scale").and_then(Json::as_f64), Some(scale));

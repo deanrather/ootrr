@@ -3,7 +3,7 @@
 const SZ_TIERS = ["XS", "S", "L", "XL"];
 const SZ_LINEUP = ["XS", "S", "M", "L", "XL"];
 const SZ_EXPONENTS = [
-  ["hp_mult", 0.50],
+  ["hp_mult", 1.0],
   ["damage_mult", 0.60],
   ["speed_mult", -0.45],
   ["turn_speed_mult", -0.45],
@@ -168,9 +168,15 @@ function szPreviewActor(row) {
   return /^[A-Za-z0-9_]{1,80}$/.test(base) ? base : String((row && row.kind) || "");
 }
 
+const SZ_HP_UP_EXP = 0.35;
+
 function szStatMults(scale) {
+  const s = Number(scale);
   const out = {};
-  for (const [key, exp] of SZ_EXPONENTS) out[key] = szR3(Math.pow(Number(scale), exp));
+  for (const [key, exp] of SZ_EXPONENTS) {
+    const p = key === "hp_mult" && s > 1 ? SZ_HP_UP_EXP : exp;
+    out[key] = szR3(Math.pow(s, p));
+  }
   return out;
 }
 
