@@ -53,14 +53,13 @@ fn enable_usable(root: &mut Node, array: &str, actor: &str, child: bool, adult: 
 
 pub fn patch_pouch_table(raw: &[u8], o: &Opts) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
-    let rules: [(bool, &str, &str, bool, bool); 23] = [
+    let rules: [(bool, &str, &str, bool, bool); 22] = [
         (o.kokiri_sword, "EquipmentArray", "Weapon_Sword_Kokiri", false, true),
         (o.master_sword, "EquipmentArray", "Weapon_Sword_Master", true, false),
         (o.giants_knife, "EquipmentArray", "Weapon_Sword_Giant", true, false),
         (o.giants_knife, "EquipmentArray", "Weapon_Sword_BrokenGiant", true, false),
         (o.biggoron_sword, "EquipmentArray", "Weapon_Sword_Biggoron", true, false),
         (o.deku_shield, "EquipmentArray", "Weapon_Shield_Deku", false, true),
-        (o.mirror_shield, "EquipmentArray", "Weapon_Shield_Mirror", true, false),
         (o.sticks, "ItemArray", "Item_DekuStick", false, true),
         (o.boomerang, "ItemArray", "Item_Boomerang", false, true),
         (o.hammer, "ItemArray", "Item_Hammer", true, false),
@@ -136,7 +135,6 @@ pub fn patch_pouch_info(raw: &[u8], o: &Opts) -> Res<Vec<u8>> {
             _ => {}
         }
         let strip: bool = (id == "Weapon_Shield_Hylian" && o.hylian_shield)
-            || (id == "Weapon_Shield_Mirror" && o.mirror_shield)
             || (id == "Weapon_Sword_Biggoron" && o.biggoron_sword)
             || ((id == "Weapon_Sword_Giant" || id == "Weapon_Sword_BrokenGiant") && o.giants_knife);
         if strip
@@ -239,54 +237,6 @@ mod tests {
         assert_eq!(master.get(CHILD_USABLE), None);
         assert_eq!(hook.get(CHILD_USABLE), Some(&Node::Bool(true)));
         assert_eq!(long.get(CHILD_USABLE), Some(&Node::Bool(true)));
-    }
-
-    #[test]
-    fn real_mirror_shield_rows_open_to_child_link_and_nothing_else_moves() {
-        let Some(root) = ootrr_game::test_romfs::env_os() else {
-            return;
-        };
-        let mut rf: Romfs = Romfs::open(P::new(&root)).unwrap();
-        let o: Opts = Opts { mirror_shield: true, ..Opts::default() };
-        let name = |n: &Node, k: &str| n.get(k).and_then(|v| v.as_str()).map(|x| x.to_string());
-        let gear = |y: &Byml| -> Vec<Node> {
-            let slots: &[Node] = y.root.get("EquipmentArray").unwrap().as_arr().unwrap();
-            slots.iter().flat_map(|x| x.get("Actor").and_then(|v| v.as_arr()).unwrap_or(&[]).to_vec()).collect()
-        };
-        let table: Vec<u8> = rf.read(POUCH_TABLE).unwrap();
-        let was: Vec<Node> = gear(&Byml::parse(&table).unwrap());
-        let off: Vec<Node> = gear(&Byml::parse(&patch_pouch_table(&table, &Opts::default()).unwrap()).unwrap());
-        assert_eq!(was, off);
-        let now: Vec<Node> = gear(&Byml::parse(&patch_pouch_table(&table, &o).unwrap()).unwrap());
-        assert_eq!(was.len(), now.len());
-        let mut moved: Vec<String> = Vec::new();
-        for (a, b) in was.iter().zip(&now) {
-            if a != b {
-                assert_eq!(a.get(CHILD_USABLE), Some(&Node::Bool(false)));
-                assert_eq!(b.get(CHILD_USABLE), Some(&Node::Bool(true)));
-                assert_eq!(b.get(ADULT_USABLE), Some(&Node::Bool(true)));
-                moved.push(name(b, "ActorShort").unwrap());
-            }
-        }
-        assert_eq!(moved, ["Weapon_Shield_Mirror"]);
-
-        let info: Vec<u8> = rf.read_zs(POUCH_INFO).unwrap();
-        let before: Byml = Byml::parse(&info).unwrap();
-        let after: Byml = Byml::parse(&patch_pouch_info(&info, &o).unwrap()).unwrap();
-        assert_eq!(Byml::parse(&patch_pouch_info(&info, &Opts::default()).unwrap()).unwrap().root, before.root);
-        let mut changed: Vec<String> = Vec::new();
-        for (a, b) in before.root.as_arr().unwrap().iter().zip(after.root.as_arr().unwrap()) {
-            let id: String = name(b, "__RowId").unwrap();
-            if id == "Item_Shield_Mirror" {
-                assert_eq!(name(b, CHILD_EQUIP), Some(actor_path("Weapon_Shield_Mirror")));
-            }
-            if a != b {
-                assert_eq!(name(a, SUB_TYPE).as_deref(), Some("Blunt,ForAdult,MirrorShield"));
-                assert_eq!(name(b, SUB_TYPE).as_deref(), Some("Blunt,MirrorShield"));
-                changed.push(id);
-            }
-        }
-        assert_eq!(changed, ["Weapon_Shield_Mirror"]);
     }
 
     #[test]

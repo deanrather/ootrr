@@ -845,7 +845,7 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
         &[
             Entry::Plain(crate::ageless::DEKU_SHIELD),
             Entry::Plain(crate::ageless::HYLIAN_SHIELD),
-            Entry::Plain(crate::ageless::MIRROR_SHIELD),
+            gray_check("Ageless Mirror Shield", "Only Adult Link can use the Mirror Shield."),
         ],
     ),
     port_group(
@@ -1253,9 +1253,7 @@ mod tests {
         assert!(stubs.is_empty(), "{stubs:?}");
         let shields: &[Json] = secs[4].get("items").and_then(|x| x.as_arr()).unwrap();
         let shield_stubs: Vec<&str> = shields.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
-        assert!(shield_stubs.is_empty(), "{shield_stubs:?}");
-        let shield_ids: Vec<&str> = secs[4].get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap()).collect();
-        assert_eq!(shield_ids, crate::ageless::SHIELD_IDS);
+        assert_eq!(shield_stubs, vec!["Ageless Mirror Shield"]);
         let tunics: &[Json] = secs[5].get("items").and_then(|x| x.as_arr()).unwrap();
         let tunic_stubs: Vec<&str> = tunics.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
         assert_eq!(tunic_stubs, vec!["Ageless Goron Tunic", "Ageless Zora Tunic"]);

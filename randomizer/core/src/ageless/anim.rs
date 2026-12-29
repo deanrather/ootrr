@@ -546,31 +546,4 @@ mod tests {
         }
         assert!(saw_boom);
     }
-
-    #[test]
-    fn the_mirror_shield_gives_child_link_every_beam_guard_clip() {
-        let Some(root) = ootrr_game::test_romfs::env_os() else {
-            return;
-        };
-        let mut rf: Romfs = Romfs::open(P::new(&root)).unwrap();
-        let beam = |b: &[u8]| -> BS<String> {
-            let mut all: BS<String> = BS::new();
-            clip_names(b, &mut all).unwrap();
-            all.into_iter().filter(|n| n.starts_with("Guard_Beam")).collect()
-        };
-        let want: BS<String> = beam(&rf.read_zs(ADULT_FILES[0]).unwrap());
-        assert_eq!(want.len(), 24, "{want:?}");
-        for f in CHILD_FILES {
-            assert!(beam(&rf.read_zs(f).unwrap()).is_empty(), "{f}");
-        }
-        let mut late: Vec<Out> = Vec::new();
-        stage(&mut rf, &mut late, &Opts { mirror_shield: true, ..Opts::default() }).unwrap();
-        let paths: Vec<&str> = late.iter().map(|x| x.path.as_str()).collect();
-        assert_eq!(paths, [CHILD_AGELESS_PATH, CHILD_AGELESS_02_PATH]);
-        let mut got: BS<String> = BS::new();
-        for x in &late {
-            got.extend(beam(&rf.zs.decompress(&x.z).unwrap()));
-        }
-        assert_eq!(got, want);
-    }
 }

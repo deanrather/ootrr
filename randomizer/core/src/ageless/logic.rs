@@ -1,4 +1,4 @@
-use crate::ageless::{ALL_IDS, BIGGORON_SWORD, BOW, DEKU_SHIELD, HOOKSHOT, HYLIAN_SHIELD, KOKIRI_SWORD, MASTER_SWORD, MIRROR_SHIELD, STRENGTH};
+use crate::ageless::{ALL_IDS, BIGGORON_SWORD, BOW, DEKU_SHIELD, HOOKSHOT, HYLIAN_SHIELD, KOKIRI_SWORD, MASTER_SWORD, STRENGTH};
 use crate::logic_json::Json;
 use crate::rng::Rng;
 use crate::rules::{eval, Age, Ctx};
@@ -127,27 +127,6 @@ fn ageless_helpers_build_and_gate_every_item_individually() {
 }
 
 #[test]
-fn the_mirror_shield_counts_for_child_link_only_when_it_is_ageless() {
-    let d: Data = Data::load().unwrap();
-    let shield: &str = crate::enemy_rando::kill_gen::SHIELD;
-    let rules: [&str; 6] = ["can_use(Mirror_Shield)", "can_shield", "can_light_sun_switch", shield, "has_shield", "can_kill_blue_bubble"];
-    let item: [&str; 1] = ["Mirror Shield"];
-    let off: World = probe(&d, &[], &rules);
-    let on: World = probe(&d, &[(MIRROR_SHIELD, "true")], &rules);
-    for i in 0..4 {
-        assert!(!holds(&off, i, Age::Child, &item), "{}", rules[i]);
-        assert!(holds(&on, i, Age::Child, &item), "{}", rules[i]);
-        assert!(holds(&off, i, Age::Adult, &item) && holds(&on, i, Age::Adult, &item), "{}", rules[i]);
-        assert!(!holds(&on, i, Age::Child, &[]), "{}", rules[i]);
-    }
-    for age in Age::BOTH {
-        assert!(!holds(&off, 4, age, &item) && !holds(&on, 4, age, &item), "{age:?}");
-    }
-    assert!(!holds(&off, 5, Age::Child, &["Mirror Shield", "Kokiri Sword"]));
-    assert!(holds(&on, 5, Age::Child, &["Mirror Shield", "Kokiri Sword"]));
-}
-
-#[test]
 fn child_link_blocks_with_the_hylian_shield_in_kill_rules_without_the_ageless_setting() {
     let d: Data = Data::load().unwrap();
     let rules: [&str; 3] = [crate::enemy_rando::kill_gen::SHIELD, "can_kill_blue_bubble", "has_shield"];
@@ -158,20 +137,20 @@ fn child_link_blocks_with_the_hylian_shield_in_kill_rules_without_the_ageless_se
 }
 
 #[test]
-fn child_link_reaches_the_mirror_shield_checks_of_the_spirit_temple_only_when_it_is_ageless() {
+fn the_mirror_shield_checks_of_the_spirit_temple_need_adult_link_when_strength_is_ageless() {
     let d: Data = Data::load().unwrap();
-    let base: [(&str, &str); 4] = [(STRENGTH, "true"), (HOOKSHOT, "true"), (BOW, "true"), (crate::ageless::HAMMER, "true")];
-    for on in [false, true] {
-        let mut over: Vec<(&str, &str)> = base.to_vec();
-        if on {
-            over.push((MIRROR_SHIELD, "true"));
-        }
-        with_age_locked(&d, &over, "child", |w, s| {
-            assert!(s.loc_access(w.loc("Spirit Temple Hallway Left Invisible Chest").unwrap()), "{on}");
+    let over: [(&str, &str); 4] = [(STRENGTH, "true"), (HOOKSHOT, "true"), (BOW, "true"), (crate::ageless::HAMMER, "true")];
+    let w: World = probe(&d, &[(STRENGTH, "true")], &["can_light_sun_switch"]);
+    assert!(!holds(&w, 0, Age::Child, &["Mirror Shield"]));
+    assert!(holds(&w, 0, Age::Adult, &["Mirror Shield"]));
+    assert!(!holds(&w, 0, Age::Adult, &[]));
+    for (name, age, want) in [("child", Age::Child, false), ("adult", Age::Adult, true)] {
+        with_age_locked(&d, &over, name, |w, s| {
+            assert!(s.loc_access(w.loc("Spirit Temple Hallway Left Invisible Chest").unwrap()), "{name}");
             for n in ["Spirit Temple Mirror Shield Sun Switch Chest", "Spirit Temple Topmost Fake Sun Switch Chest"] {
-                assert_eq!(s.loc_access(w.loc(n).unwrap()), on, "{n}");
+                assert_eq!(s.loc_access(w.loc(n).unwrap()), want, "{name} {n}");
             }
-            assert_eq!(s.region_reached(w.region("Spirit Temple Before Boss").unwrap(), Some(Age::Child)), on);
+            assert_eq!(s.region_reached(w.region("Spirit Temple Before Boss").unwrap(), Some(age)), want, "{name}");
         });
     }
 }
