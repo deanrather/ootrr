@@ -1,28 +1,100 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Enemy points",
-  "description": "The measured floor and ceiling at every placement in enemy_placements.json with can_be_swapped true, keyed by the placement id. All lengths are metres.",
+  "description": "Measured points at every placement in enemy_placements.json with can_be_swapped true: the spot's own point and the points round it that have a floor and are joined to it, keyed by the placement id. All lengths are metres.",
   "type": "object",
-  "additionalProperties": {
-    "type": "object",
-    "additionalProperties": false,
-    "required": ["map", "spot"],
-    "properties": {
-      "map": { "type": "string", "minLength": 1, "description": "The map file the placement was measured in." },
-      "spot": {
-        "type": "array",
-        "minItems": 3,
-        "maxItems": 3,
-        "description": "[drop, head, up]. drop: the spot's height minus the floor's, a little below 0 where the spot is sunk in its floor. head: from the floor to the first ceiling, 30 when none is within 30 m. Both are null when no floor is within 15 m below. up: from the spot to the first ceiling, null when none is within 30 m.",
-        "items": { "type": ["number", "null"] }
-      },
-      "front": {
-        "type": ["array", "null"],
-        "minItems": 5,
-        "maxItems": 5,
-        "description": "Only where the enemy hangs on a wall: [x, z, drop, head, up] of the point 1.5 m straight out of the wall at the spot's height. null: that point is not free.",
-        "items": { "type": ["number", "null"] }
+  "additionalProperties": false,
+  "required": ["header", "rows"],
+  "properties": {
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "version", "measured_by", "columns", "counts"],
+      "properties": {
+        "tool": { "type": "string", "minLength": 1 },
+        "version": { "type": "integer", "minimum": 2 },
+        "measured_by": {
+          "type": "object",
+          "description": "The measuring tool, its version and the options it ran with.",
+          "required": ["tool", "version", "options"]
+        },
+        "columns": {
+          "description": "The order of the values in every point.",
+          "const": ["x", "y", "z", "drop", "head", "up", "clear", "clear_spot", "slope", "reach", "hazard", "hazard_y"]
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rows", "points", "ring_points", "reach_true", "reach_false", "spots_no_floor", "spot_hazards", "ring_hazards", "front", "front_lost", "rows_no_reachable_point", "rows_no_reachable_point_by_map"],
+          "properties": {
+            "rows": { "type": "integer", "minimum": 0 },
+            "points": { "type": "integer", "minimum": 0 },
+            "ring_points": { "type": "integer", "minimum": 0 },
+            "reach_true": { "type": "integer", "minimum": 0 },
+            "reach_false": { "type": "integer", "minimum": 0 },
+            "spots_no_floor": { "type": "integer", "minimum": 0 },
+            "spot_hazards": { "$ref": "#/$defs/hazard_counts" },
+            "ring_hazards": { "$ref": "#/$defs/hazard_counts" },
+            "front": { "type": "integer", "minimum": 0, "description": "Rows of an enemy that hangs on a wall." },
+            "front_lost": { "const": 0, "description": "Wall rows of the file before this one that found no row here." },
+            "rows_no_reachable_point": { "type": "integer", "minimum": 0 },
+            "rows_no_reachable_point_by_map": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } }
+          }
+        }
       }
+    },
+    "rows": {
+      "type": "object",
+      "description": "One row per placement in enemy_placements.json with can_be_swapped true. The key is the placement id.",
+      "additionalProperties": { "$ref": "#/$defs/row" }
+    }
+  },
+  "$defs": {
+    "hazard_counts": {
+      "type": "object",
+      "propertyNames": { "enum": ["lava", "hurt_floor", "water", "pit"] },
+      "additionalProperties": { "type": "integer", "minimum": 1 }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["map", "spot", "ring"],
+      "properties": {
+        "map": { "type": "string", "minLength": 1, "description": "The map file the placement was measured in." },
+        "spot": { "$ref": "#/$defs/point" },
+        "front": {
+          "type": ["array", "null"],
+          "minItems": 5,
+          "maxItems": 5,
+          "description": "Only where the enemy hangs on a wall: [x, z, drop, head, up] of the point 1.5 m straight out of the wall at the spot's height. null: that point is not free.",
+          "items": { "type": ["number", "null"] }
+        },
+        "ring": {
+          "type": "array",
+          "description": "Points 2 m and 3 m round the spot with a floor that are joined to the spot, nearest first.",
+          "items": { "$ref": "#/$defs/point" }
+        }
+      }
+    },
+    "point": {
+      "type": "array",
+      "minItems": 12,
+      "maxItems": 12,
+      "description": "[x, y, z, drop, head, up, clear, clear_spot, slope, reach, hazard, hazard_y]. y: the floor's height. drop: the spot's height minus the floor's, below 0 where the spot is sunk in its floor. head: from the floor to the first ceiling, 30 when none is within 30 m. up: from the spot's height to the first ceiling, null when none is within 30 m. clear: the way to the nearest wall 0.6 m and 1.3 m over the floor. clear_spot: the same at the spot's own height, null when that height is inside something solid. slope: degrees. reach: the walk mesh holds the point, or the only refusal left is another actor standing there. hazard: what the floor is. hazard_y: the height of the lava or water surface, or of the floor of the pit. y, drop, head, clear and slope are null only at a spot with no floor.",
+      "prefixItems": [
+        { "type": "number" },
+        { "type": ["number", "null"] },
+        { "type": "number" },
+        { "type": ["number", "null"] },
+        { "type": ["number", "null"], "minimum": 0 },
+        { "type": ["number", "null"], "minimum": 0 },
+        { "type": ["number", "null"], "minimum": 0 },
+        { "type": ["number", "null"], "minimum": 0 },
+        { "type": ["number", "null"], "minimum": 0 },
+        { "type": "boolean" },
+        { "enum": ["lava", "hurt_floor", "water", "pit", null] },
+        { "type": ["number", "null"] }
+      ]
     }
   }
 }

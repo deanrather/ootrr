@@ -42,8 +42,8 @@ def validate(v, s, root, where, out):
     """The part of JSON Schema 2020-12 the schemas use, so the check needs no package.
     An unknown keyword is an error, so a schema can never ask for more than this checks."""
     known = {"$schema", "$defs", "title", "description", "$ref", "type", "enum", "const", "required", "properties", "additionalProperties",
-             "propertyNames", "items", "minItems", "maxItems", "uniqueItems", "pattern", "minLength", "minimum", "maximum", "exclusiveMinimum",
-             "anyOf", "allOf", "if", "then"}
+             "propertyNames", "items", "prefixItems", "x-from-game", "minItems", "maxItems", "uniqueItems", "pattern", "minLength", "minimum", "maximum", "exclusiveMinimum",
+             "minProperties", "anyOf", "allOf", "not", "if", "then", "else"}
     for k in s:
         if k not in known:
             out.append((where, "the schema uses %s, which this checker does not know" % k))
@@ -78,10 +78,15 @@ def validate(v, s, root, where, out):
             out.append((where, "has %d items" % len(v)))
         if s.get("uniqueItems") and len({json.dumps(x, sort_keys=True) for x in v}) != len(v):
             out.append((where, "has a repeated item"))
-        if "items" in s:
-            for i, x in enumerate(v):
+        first = s.get("prefixItems", [])
+        for i, x in enumerate(v):
+            if i < len(first):
+                validate(x, first[i], root, "%s/%d" % (where, i), out)
+            elif "items" in s:
                 validate(x, s["items"], root, "%s/%d" % (where, i), out)
     if isinstance(v, dict):
+        if len(v) < s.get("minProperties", 0):
+            out.append((where, "has %d fields" % len(v)))
         for k in s.get("required", []):
             if k not in v:
                 out.append((where, "has no %s" % k))
@@ -106,11 +111,17 @@ def validate(v, s, root, where, out):
             tries.append(t)
         if all(tries):
             out.append((where, "fits none of the allowed forms"))
+    if "not" in s:
+        t = []
+        validate(v, s["not"], root, where, t)
+        if not t:
+            out.append((where, "fits a form that is not allowed"))
     if "if" in s:
         t = []
         validate(v, s["if"], root, where, t)
-        if not t and "then" in s:
-            validate(v, s["then"], root, where, out)
+        branch = "else" if t else "then"
+        if branch in s:
+            validate(v, s[branch], root, where, out)
 
 
 REGION = 3.0

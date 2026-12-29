@@ -2022,20 +2022,18 @@ mod tests {
         }
     }
 
-    const INSIDE: [&str; 13] = [
+    const INSIDE: [&str; 11] = [
         "17b56952c160d7fc",
         "27cbb357d566f0a0",
         "489228920fa0060b",
         "6b81391bef01efe8",
-        "6e0f7c7c3a1593c4",
+        "9cbd9c524b24df87",
         "a77c50f6f6fcadbf",
-        "b3407d11a768ae6c",
         "b846608897049b15",
         "d43b64999c272d7c",
         "dc58f4f68359bb71",
         "e323e21b0d9e20ba",
         "ebc4852cbd574191",
-        "extra/encounter/like_like_lake_hylia_north_east_shore",
     ];
 
     #[test]

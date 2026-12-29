@@ -5,8 +5,7 @@ use std::io::Result as IoRes;
 use std::path::{Path as P, PathBuf as PB};
 use std::process::{Command, Output};
 
-const SRC: &str = "../../data/enemy_placements.json";
-const OUT: &str = "enemy_placements.min.json";
+const FILES: [(&str, &str); 2] = [("../../data/enemy_placements.json", "enemy_placements.min.json"), ("../../data/enemy_points.json", "enemy_points.min.json")];
 
 fn git_dir(root: &P) -> Option<PB> {
     for d in root.ancestors() {
@@ -101,13 +100,15 @@ fn minify(text: &str) -> String {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let root: PB = PB::from(env::var("CARGO_MANIFEST_DIR")?);
-    let src: PB = root.join(SRC);
-    println!("cargo:rerun-if-changed={}", src.display());
     println!("cargo:rerun-if-changed=build.rs");
     watch_git_head(&root);
     println!("cargo:rustc-env=OOTRR_GIT_SHA={}", git_sha(&root));
-    let text: String = fs::read_to_string(&src)?;
-    let out: PB = PB::from(env::var("OUT_DIR")?).join(OUT);
-    fs::write(out, minify(&text))?;
+    let dir: PB = PB::from(env::var("OUT_DIR")?);
+    for (from, to) in FILES {
+        let src: PB = root.join(from);
+        println!("cargo:rerun-if-changed={}", src.display());
+        let text: String = fs::read_to_string(&src)?;
+        fs::write(dir.join(to), minify(&text))?;
+    }
     Ok(())
 }
