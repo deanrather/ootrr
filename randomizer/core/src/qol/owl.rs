@@ -11,6 +11,8 @@ use crate::error::{Error, Res};
 use crate::flow_locations::dict_id;
 use crate::msbt::{self, Msbt};
 use crate::qol::navi_return::CURRENT;
+use crate::qol::owl_exit::{self, BASE_TABLE, EFFECTS, KAKARIKO, KAKARIKO_PLAYED, META_TABLE};
+use crate::qol::owl_flight::EVENT;
 use crate::qol::{edit_plain, edit_zs, stack, Have};
 use crate::romfs::Romfs;
 use crate::sarc;
@@ -76,6 +78,7 @@ pub struct Ride {
     pub land: [f32; 3],
     pub yaw: f32,
     pub ask: &'static str,
+    pub exit_demo: Option<&'static str>,
 }
 
 pub const RIDES: [Ride; 3] = [Ride {
@@ -90,6 +93,7 @@ pub const RIDES: [Ride; 3] = [Ride {
     land: FOUNTAIN_AT,
     yaw: FOUNTAIN_YAW,
     ask: "{3.0:0f0100}Hoo hoo, care for a flight to {0.3:0000}Zora's Fountain{0.3:ffff}?{5.1}\nMy wings can carry you straight past the falls.",
+    exit_demo: Some(KAKARIKO),
 }, Ride {
     name: "zora_fountain_to_lake_hylia",
     dir: "ZoraFountain",
@@ -102,6 +106,7 @@ pub const RIDES: [Ride; 3] = [Ride {
     land: LAKE_AT,
     yaw: LAKE_YAW,
     ask: "{3.0:0f0100}Hoo hoo, care for a flight to {0.3:0000}Lake Hylia{0.3:ffff}?{5.1}\nIt is a swift ride south along the river.",
+    exit_demo: None,
 }, Ride {
     name: "market_to_death_mountain",
     dir: "HyruleField",
@@ -114,6 +119,7 @@ pub const RIDES: [Ride; 3] = [Ride {
     land: TRAIL_AT,
     yaw: TRAIL_YAW,
     ask: "{3.0:0f0100}Hoo hoo, care for a flight to {0.3:0000}Death Mountain{0.3:ffff}?{5.1}\nI can set you down along the mountain trail.",
+    exit_demo: None,
 }];
 
 pub fn file(dir: &str, map: &str) -> String {
@@ -129,7 +135,7 @@ pub fn label(i: usize) -> String {
 }
 
 pub fn files() -> Vec<String> {
-    let mut out: Vec<String> = vec![FILE.to_string(), LAKE_FILE.to_string(), LAKE_LOGIC.to_string()];
+    let mut out: Vec<String> = [FILE, LAKE_FILE, LAKE_LOGIC, BASE_TABLE, META_TABLE, EFFECTS].map(|f| f.to_string()).to_vec();
     for (d, m) in STAY {
         out.push(file(d, m));
     }
@@ -285,6 +291,22 @@ fn mark(f: &mut Flow, flag: &str, next: u16) -> Res<u16> {
     f.push_as(PREFIX, Kind::Action { next, actor, act, params: Some(c) })
 }
 
+fn demo(f: &mut Flow, name: &str, go: u16) -> Res<u16> {
+    let [reset, fade, play]: [Kind; 3] = [f.events[named(f, "Event24")?].kind.clone(), f.events[named(f, "Event8")?].kind.clone(), f.events[named(f, "Event5")?].kind.clone()];
+    let mut play: Kind = with_next(&play, go)?;
+    let scene: Option<&mut Val> = play.params_mut().and_then(|p| p.items.iter_mut().find(|(k, _)| k == "EventName")).map(|x| &mut x.1);
+    match scene {
+        Some(v) if *v == Val::Str(EVENT.to_string()) => *v = Val::Str(name.to_string()),
+        _ => return Err(Error::Format("owl warps: the owl's own flight is not where the game puts it")),
+    }
+    let play: u16 = f.push_as(PREFIX, play)?;
+    let fade: u16 = f.push_as(PREFIX, with_next(&fade, play)?)?;
+    match &reset {
+        Kind::Sub { .. } => f.push_as(PREFIX, with_next(&reset, fade)?),
+        _ => Err(Error::Format("owl warps: the owl's boarding line does not lead to a sub call")),
+    }
+}
+
 pub fn patch_flow(b: &mut Bf) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(Error::Format("owl warps: the Death Mountain owl flow is not in the file"))?;
     if f.events.iter().any(|e| e.name.starts_with(PREFIX)) {
@@ -306,7 +328,16 @@ pub fn patch_flow(b: &mut Bf) -> Res<usize> {
     let mut tail: u16 = mark(f, DMT_FLAG, idx(offer)?)?;
     for (i, r) in RIDES.iter().enumerate().rev() {
         let go: u16 = f.push_as(PREFIX, Kind::Action { next: NONE, actor: w.0, act: w.1, params: Some(warp(r)) })?;
-        let board: u16 = f.push_as(PREFIX, with_next(&f.events[boarding].kind.clone(), go)?)?;
+        let mut calls: Vec<u16> = Vec::new();
+        let leave: u16 = match r.exit_demo {
+            Some(name) => {
+                let first: u16 = demo(f, name, go)?;
+                calls.push(first);
+                first
+            }
+            None => go,
+        };
+        let board: u16 = f.push_as(PREFIX, with_next(&f.events[boarding].kind.clone(), leave)?)?;
         let sure: u16 = f.push_as(PREFIX, with_next(&f.events[yes].kind.clone(), board)?)?;
         let (actor, query, params): (u16, u16, Option<Cont>) = match &f.events[choice].kind {
             Kind::Switch { actor, query, params, .. } => (*actor, *query, params.clone()),
@@ -320,7 +351,7 @@ pub fn patch_flow(b: &mut Bf) -> Res<usize> {
         };
         let c: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(CURRENT.to_string())), ("Value".to_string(), Val::Str(r.map.to_string()))] };
         tail = f.push_as(PREFIX, Kind::Switch { actor: q.0, query: q.1, cases: two(first, tail), params: Some(c) })?;
-        let calls: Vec<u16> = vec![sure];
+        calls.push(sure);
         for e in f.entries.iter_mut().filter(|e| e.name == "Talk") {
             for c in &calls {
                 if !e.subs.contains(c) {
@@ -368,7 +399,8 @@ pub fn apply_text(raw: &[u8]) -> Res<Vec<u8>> {
 pub fn stage(rf: &mut Romfs, have: Have, outs: &mut Vec<Out>) -> Res<()> {
     outs.push(edit_zs(rf, have, FILE, patch)?);
     outs.push(edit_zs(rf, have, LAKE_FILE, patch_lake)?);
-    stack(rf, outs, have, LIST, |raw| register_list(raw, &FLAGS))?;
+    stack(rf, outs, have, LIST, |raw| register_list(raw, &[FLAGS.as_slice(), &[KAKARIKO_PLAYED]].concat()))?;
+    owl_exit::stage(rf, have, outs)?;
     outs.push(edit_plain(rf, have, LAKE_LOGIC, lake_logic)?);
     outs.extend(stage_maps(rf, have)?);
     for l in crate::hints::languages(rf)? {
@@ -390,6 +422,7 @@ mod tests {
     use super::*;
     use crate::bfevfl::Event;
     use crate::difficulty::saved_flags::has;
+    use crate::progressive::{ANALYZED_TABLE, SETTING_TABLE};
     use crate::qol::navi_return::{Mode, EARLY};
     use crate::qol::Opts;
 
@@ -501,7 +534,9 @@ mod tests {
             assert!(files().contains(&f.to_string()), "{f}");
         }
         assert!(!files().contains(&LIST.to_string()));
-        assert_eq!(files().len(), 7);
+        assert!(!files().contains(&SETTING_TABLE.to_string()) && !files().contains(&ANALYZED_TABLE.to_string()));
+        assert_eq!(files().len(), 10);
+        assert_eq!(RIDES.map(|r| r.exit_demo), [Some(KAKARIKO), None, None]);
     }
 
     #[test]
@@ -553,7 +588,7 @@ mod tests {
             let mut start: Vec<String> = r.marks.iter().map(|m| m.to_string()).collect();
             start.extend([format!("{MSG_ID}:{}", label(i)), ASKED.to_string()]);
             let (said, to) = walk(f, r.map, true).unwrap();
-            assert_eq!(said, [start.clone(), vec![format!("{MSG_ID}:Talk_05")]].concat(), "{}", r.name);
+            assert_eq!(said, [start.clone(), vec![format!("{MSG_ID}:Talk_05")], r.exit_demo.iter().map(|d| d.to_string()).collect()].concat(), "{}", r.name);
             let to: Cont = to.unwrap();
             assert_eq!(to.get("NextBanc"), Some(&Val::Str(r.to.to_string())));
             assert_eq!(to.get("NextStartPos"), Some(&Val::Str(String::new())));
@@ -570,6 +605,47 @@ mod tests {
         let (said, to) = walk(f, "DeathMountainTrail_Child", false).unwrap();
         assert_eq!(said, [start, vec![format!("{MSG_ID}:Talk_06")]].concat());
         assert!(to.is_none());
+    }
+
+    #[test]
+    fn feat_the_new_flight_starts_by_the_steps_of_the_games_own_flight() {
+        let Some(root) = root() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let b: Bf = Bf::parse(&patch(&rf.read_zs(FILE).unwrap()).unwrap()).unwrap();
+        let f: &Flow = &b.flows[0];
+        let steps = |from: usize| -> Vec<Kind> {
+            let mut out: Vec<Kind> = Vec::new();
+            let mut i: u16 = from as u16;
+            while i != NONE {
+                let k: &Kind = &f.events[usize::from(i)].kind;
+                if let Kind::Sub { .. } = k {
+                    assert!(f.entries.iter().find(|e| e.name == "Talk").unwrap().subs.contains(&i));
+                }
+                out.push(with_next(k, NONE).unwrap());
+                i = k.nexts()[0];
+                if out.len() == 5 {
+                    break;
+                }
+            }
+            out
+        };
+        let board: Kind = with_next(&f.events[named(f, "Event15").unwrap()].kind, NONE).unwrap();
+        let plays = |v: &[Kind]| v.iter().any(|k| k.params().and_then(|p| p.get("EventName")) == Some(&Val::Str(KAKARIKO.to_string())));
+        let ours: Vec<Vec<Kind>> = (0..f.events.len()).filter(|i| f.events[*i].name.starts_with(PREFIX) && matches!(f.events[*i].kind, Kind::Action { .. }) && with_next(&f.events[*i].kind, NONE).unwrap() == board).map(steps).filter(|v| plays(v)).collect();
+        assert_eq!(ours.len(), 1);
+        let game: Vec<Kind> = steps(named(f, "Event15").unwrap());
+        assert_eq!((game.len(), ours[0].len()), (5, 5));
+        assert_eq!(game[..3], ours[0][..3]);
+        let mut scene: Kind = game[3].clone();
+        for (k, v) in &mut scene.params_mut().unwrap().items {
+            if k == "EventName" {
+                *v = Val::Str(KAKARIKO.to_string());
+            }
+        }
+        assert_eq!(scene, ours[0][3]);
     }
 
     #[test]
@@ -619,7 +695,7 @@ mod tests {
         let vanilla: Byml = rf.read_byml(LIST).unwrap();
         for outs in [&staged, &fresh_outs] {
             let y: Byml = list_of(&mut rf, outs);
-            for flag in [DMT_FLAG, LAKE_FLAG, FOUNTAIN_FLAG, OTHER] {
+            for flag in [DMT_FLAG, LAKE_FLAG, FOUNTAIN_FLAG, KAKARIKO_PLAYED, OTHER] {
                 assert!(has(&y, flag) && !has(&vanilla, flag), "{flag}");
                 assert_eq!(row(&y, flag).get("DefaultValue"), Some(&Node::Bool(false)));
             }
@@ -692,7 +768,9 @@ mod tests {
             assert!(on.iter().any(|o| o.path == f), "{f} not staged");
         }
         let langs: usize = crate::hints::languages(&rf).unwrap().len();
-        assert_eq!(on.len() - off.len(), files().len() + 1 + langs);
+        let clones: Vec<String> = owl_exit::clones();
+        assert!(off.iter().all(|o| !clones.contains(&o.path)) && clones.iter().all(|c| on.iter().any(|o| o.path == *c)));
+        assert_eq!(on.len() - off.len(), files().len() + 3 + clones.len() + langs);
         let alone: Byml = list_of(&mut rf, &on);
         assert!(FLAGS.iter().all(|f| has(&alone, f)));
         let both: Vec<Out> = crate::qol::stage(&mut rf, &Opts { owls: true, navi: Mode::Everywhere, ..Opts::default() }, &none).unwrap();

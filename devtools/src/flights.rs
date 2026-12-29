@@ -4,9 +4,8 @@ use ootrr_core::bfevfl::flow::Kind;
 use ootrr_core::bfevfl::{Actor, Bf, Flow, Val};
 use ootrr_core::byml::Node;
 use ootrr_core::error::{Error as E, Res};
-use ootrr_core::fres::path::{distance, fly, heading, land, moved};
+use ootrr_core::fres::path::{distance, land, moved, take_off};
 use ootrr_core::fres::scene::{Flight, LOCATOR, Pose, View, anchor, flight, poses, views};
-use ootrr_core::fres::space::euler;
 use ootrr_core::json::{Json, parse};
 use ootrr_web::body;
 use ootrr_web::error::{Fail, Hr};
@@ -231,15 +230,7 @@ fn game(fs: &mut Files, id: &str) -> Res<Scene> {
 }
 
 fn takeoff(old: &Scene, way: &[V3]) -> Res<Scene> {
-    let (Some(first), Some(held)) = (old.path.owl.first(), old.path.owl.get(HOLD)) else {
-        return Err(E::Msg("the game's takeoff is too short".to_string()));
-    };
-    let d: V3 = sub(way[1], way[0]);
-    let yaw: f64 = if d[0].hypot(d[2]) > 1e-6 { d[0].atan2(d[2]) - heading(&euler(held.rot))[0] } else { 0.0 };
-    let start: Flight = moved(&old.path, yaw, first.pos, way[0]);
-    let mut line: Vec<V3> = way.to_vec();
-    line[0] = start.owl[HOLD].pos;
-    Ok(Scene { path: fly(&start, &line, HOLD, BLEND)?, cut: None, anchor: way[0] })
+    Ok(Scene { path: take_off(&old.path, way, HOLD, BLEND)?, cut: None, anchor: way[0] })
 }
 
 fn split(f: &Flight, at: usize) -> (Flight, Flight) {
