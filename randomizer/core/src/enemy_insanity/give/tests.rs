@@ -44,6 +44,20 @@ fn item(loc: &str) -> Item {
     Item { loc: loc.to_string(), item: "Rupees (5)".to_string(), actor: "Obj_Rupee_Blue".to_string(), junk: true }
 }
 
+#[test]
+fn feat_only_the_holders_of_key_items_are_named() {
+    let sd: Sd = Sd::load().unwrap();
+    let d: Ed = fixture();
+    let all: Vec<String> = locs(&d);
+    let gift = |loc: &str, name: &str| -> Item { Item { item: name.to_string(), ..item(loc) } };
+    let items: Vec<Item> = vec![item(&all[0]), gift(&all[1], "Progressive Hookshot"), gift(&all[2], "Piece of Heart"), gift(&all[3], "Zeldas Lullaby")];
+    let got: BS<String> = holders(&sd, &d, &items, &Ctx::default());
+    let want: BS<String> = [&all[1], &all[3]].into_iter().flat_map(|l| members(&d, l)).map(|p| p.id.clone()).collect();
+    assert!(want.len() >= 2);
+    assert_eq!(got, want);
+    assert!(holders(&sd, &d, &[], &Ctx::default()).is_empty());
+}
+
 fn short(e: &str) -> String {
     let t: String = e.split(':').skip(1).collect::<Vec<&str>>().join(":");
     let t: &str = t.trim();

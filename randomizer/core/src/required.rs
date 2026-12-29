@@ -55,7 +55,7 @@ pub fn list(d: &Data) -> Vec<String> {
     for b in gates::SOUL_BARRIERS {
         out.insert(b.base_pack.to_string());
     }
-    out.insert(enemy_ghosts::BASE_PACK.to_string());
+    out.extend(enemy_ghosts::sources());
     out.insert(enemy_seals::CHECK_PACK.to_string());
     out.insert(enemy_seals::TEMPLATE_LOGIC.to_string());
     out.insert(path_of(&format!("{}.bfevfl", enemy_seals::TEMPLATE_FLOW)));
