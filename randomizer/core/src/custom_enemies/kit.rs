@@ -378,14 +378,6 @@ impl Graph {
         self.a.add_node(&sp)
     }
 
-    pub fn model_alpha(&mut self, seed: &str, alpha: f32) -> Res<usize> {
-        self.a.add_node(
-            &Spec::node("OneShotModelSetAlpha", seed)
-                .prop(1, "ExecuteEveryFrame", flag(true))
-                .constant(F32, "Alpha", alpha.to_le_bytes().to_vec()),
-        )
-    }
-
     pub fn disable_talk(&mut self, seed: &str) -> Res<usize> {
         self.a.add_node(
             &Spec::node("OneShotAttentionSenderChangeValid", seed)
@@ -536,10 +528,10 @@ impl Graph {
         )
     }
 
-    pub fn set_visible(&mut self, seed: &str, visible: bool) -> Res<usize> {
+    pub fn set_visible(&mut self, seed: &str, visible: bool, every_frame: bool) -> Res<usize> {
         self.a.add_node(
             &Spec::node("OneShotGameModelControllerSetVisible", seed)
-                .prop(1, "ExecuteEveryFrame", flag(false))
+                .prop(1, "ExecuteEveryFrame", flag(every_frame))
                 .constant(1, "IsVisible", flag(visible)),
         )
     }
@@ -808,7 +800,7 @@ mod tests {
             let atk: usize = g.setup_attack("tk atk", 4, 3, 1.5)?;
             let as_p: usize = g.as_play("tk as", "Finding")?;
             let one_as: usize = g.oneshot_as("tk one as", "Chop")?;
-            let show: usize = g.set_visible("tk show", true)?;
+            let show: usize = g.set_visible("tk show", true, false)?;
             let lens: usize = g.lens_truth_visibility("tk lens")?;
             let puff: usize = g.emit_fx("tk fx", "ChopAttack")?;
             let vel: usize = g.cct_velocity("tk vel", [7.0, 0.0, 0.0])?;

@@ -15,7 +15,7 @@ pub mod drops;
 pub mod dupes;
 pub mod encounters;
 pub mod enemy_bound;
-pub mod enemy_ghosts;
+pub(crate) mod enemy_ghosts;
 pub mod enemy_presence;
 pub mod gold_presence;
 pub mod spawner_presence;
@@ -53,7 +53,7 @@ pub mod wake;
 
 use crate::enemy_rando::{data as enemy_data, plan as enemy_plan, swap_mix, swap_plando, write as enemy_write};
 
-use std::collections::BTreeMap as BM;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::error::Res;
 use crate::qol::{edit_plain, edit_zs, Have};
@@ -665,6 +665,11 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
 
 #[allow(clippy::too_many_arguments)]
 pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
+    stage_planned_holders(rf, o, have, seed, plando, notes, gates, soul_mode, &BS::new())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn stage_planned_holders(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode, holders: &BS<String>) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
         if let Some(x) = pack_out(rf, have, &f, o)? {
@@ -859,7 +864,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
             Ok(x)
         })?;
         step(rf, &mut outs, have, |rf, have| {
-            let (x, _): (Vec<Out>, usize) = enemy_ghosts::stage(rf, have, ed, &rows, &puts, &gl)?;
+            let (x, _): (Vec<Out>, usize) = enemy_ghosts::stage(rf, have, ed, &rows, &puts, &gl, holders)?;
             Ok(x)
         })?;
         let mut c: enemy_bound::Counts = enemy_bound::counts(&rows);
@@ -889,6 +894,11 @@ pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, p
 }
 
 pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
+    worked_holders(rf, pk, o, seed, plando, soul_mode, &BS::new(), late)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn worked_holders(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, holders: &BS<String>, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
     let mut notes: Vec<String> = Vec::new();
     let mut gates: bool = false;
     if !o.any() && plando.is_empty() && !soul_mode.on() {
@@ -897,7 +907,7 @@ pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &s
     let root: std::path::PathBuf = pk.work.join("romfs");
     let outs: Vec<Out> = crate::staging::with_staged(&root, |disk| {
         let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| disk(p)) };
-        stage_planned_mode(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode)
+        stage_planned_holders(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode, holders)
     })?;
     merge(late, outs);
     Ok((notes, gates))

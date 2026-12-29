@@ -715,7 +715,12 @@ pub fn build_data_held_with(
     crate::dungeon_fixes::stage(&mut rf, &mut late, &work)?;
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
-    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_mode(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &mut late)?;
+    let holders: BS<String> = if p.enemy_souls_mode.on() {
+        crate::enemy_insanity::give::holders(&d, crate::enemy_rando::data::data()?, &crate::enemy_insanity::credit::items(&d, seed, &order.assign)?, &size_ctx)
+    } else {
+        BS::new()
+    };
+    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_holders(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &holders, &mut late)?;
     let mut difficulty_notes: Vec<String> = difficulty_notes;
     difficulty_notes.extend(crate::difficulty::gold_presence::worked(&mut rf, &pk, p.gold_souls, &mut late)?);
     if p.enhanced_camera {

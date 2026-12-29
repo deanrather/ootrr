@@ -1028,7 +1028,7 @@ pub(super) fn apply_phantom_hand_ambush(
             strike.push(ug.emit_fx(&format!("bh appear {key}"), key)?);
         }
     }
-    strike.push(ug.set_visible("bh show", true)?);
+    strike.push(ug.set_visible("bh show", true, false)?);
     strike.push(ug.oneshot_as("bh chop st", &windup_as)?);
     let wind_hold: usize = ug.dummy("bh windup hold")?;
     strike.push(timed_kit(&mut ug, "bh windup", windup_f, wind_hold)?);
@@ -1045,7 +1045,7 @@ pub(super) fn apply_phantom_hand_ambush(
         strike.push(ug.emit_fx("bh vanish", &vanish_fx)?);
     }
     strike.push(ug.oneshot_as("bh wait1", &idle_as)?);
-    strike.push(ug.set_visible("bh hide", false)?);
+    strike.push(ug.set_visible("bh hide", false, false)?);
     let cool_lens: usize = ug.lens_truth_visibility("bh cool")?;
     strike.push(timed_kit(&mut ug, "bh cooldown", cooldown_f, cool_lens)?);
     let attack: usize = ug.sequential("bh attack", false, &strike)?;

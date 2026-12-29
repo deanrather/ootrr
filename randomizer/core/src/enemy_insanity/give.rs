@@ -4,6 +4,7 @@ use std::path::Path as P;
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
+use crate::chest_size::{major, Ctx, KEYS};
 use crate::difficulty::ambush::{actor, fresh};
 use crate::enemy_rando::data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
 use crate::difficulty::extras::{files, EXT};
@@ -20,6 +21,7 @@ use crate::pot_slice::twin::logic::{self, Member, ACTOR, BOOL, CREATE, DEAD, DRI
 use crate::pot_slice::twin::place::{before, claim, claimed, extend, group, ids, Claim, FIXED, MOTION, PLAIN, PRESENCE, ROOM};
 use crate::pot_slice::twin::steer::file_of;
 use crate::romfs::Romfs;
+use crate::slice::data::Data as Sd;
 use crate::slice::edit::Edited;
 use crate::slice::silver_rooms::{mark_read, out_word};
 use crate::staging::Out;
@@ -147,6 +149,16 @@ impl Plan {
 pub fn members<'a>(ed: &'a Ed, loc: &str) -> Vec<&'a Pl> {
     let found: Vec<&Pl> = ed.placements.iter().filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.hash.is_some() && p.drop.as_deref() == Some(loc)).collect();
     kept(ed, found)
+}
+
+pub(crate) fn holders(d: &Sd, ed: &Ed, items: &[Item], ctx: &Ctx) -> BS<String> {
+    let mut out: BS<String> = BS::new();
+    for i in items {
+        if d.item(&i.item).is_some_and(|x| KEYS.contains(&x.kind.as_str()) || major(x, "", ctx)) {
+            out.extend(members(ed, &i.loc).into_iter().map(|p| p.id.clone()));
+        }
+    }
+    out
 }
 
 fn in_file(id: &str, f: &str) -> bool {
