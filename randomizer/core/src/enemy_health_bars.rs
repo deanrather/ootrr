@@ -31,7 +31,7 @@ use crate::zs;
 
 pub const NUM: u16 = 772;
 pub const SETTING: &str = "enemy_health_bars";
-pub const NOTE: &str = "Shows up to 3 rows of 10 small hearts under Navi while Z-targeting an enemy. Each heart is 4 health.";
+pub const NOTE: &str = "Shows up to 3 rows of 10 small hearts above Navi while Z-targeting an enemy. Each heart is 4 health.";
 
 pub const HEART_BASE: &str = "Shop_Heart";
 pub const HEART_CLASS: &str = "Ootrr_HpHeart";
@@ -44,10 +44,10 @@ pub const NAVI_HOLDER: &str = "Component/ActorHolderParam/Npc_Navi_HpBars.game__
 pub const ROWS: i32 = 3;
 pub const PER_ROW: i32 = 10;
 pub const HEART_HP: i32 = 4;
-pub const HEART_SCALE: f32 = 0.24;
-pub const HEART_STEP: f32 = 0.095;
-pub const ROW_Y: [f32; 3] = [-0.25, -0.345, -0.44];
-pub const LINE_Z: f32 = 0.5;
+pub const HEART_SCALE: f32 = 0.29;
+pub const HEART_STEP: f32 = 0.095 * (HEART_SCALE / 0.24);
+pub const ROW_Y: [f32; 3] = [0.35, 0.235, 0.12];
+pub const LINE_Z: f32 = 0.2;
 pub const DEPENDENCY: u32 = 3_707_532_803;
 pub const KEPT_WITH_HOLDER: u32 = 122_156_233;
 pub const NAVI_HEAP_EXTRA: i32 = 0x80000;
@@ -157,7 +157,7 @@ pub fn setting() -> Setting {
         .wire_code(2)
         .opt("key", "Key Item", "Adds Health Sight to the item pool in big chests.")
         .wire_code(3)
-        .opt("on", "Start With", "Shows small hearts under Navi while Z-targeting an enemy from the start.")
+        .opt("on", "Start With", "Shows small hearts above Navi while Z-targeting an enemy from the start.")
         .wire_code(1)
 }
 
@@ -1218,10 +1218,12 @@ mod tests {
 
     #[test]
     fn feat_the_hearts_fill_up_to_three_rows_of_ten_from_top_left_to_bottom_right() {
-        const HEART_WIDE: f32 = 0.078;
+        const HEART_WIDE: f32 = 0.325 * HEART_SCALE;
         let Some(g) = Graph::open() else { return };
         assert!(HEART_STEP > HEART_WIDE && ROW_Y.windows(2).all(|w| w[0] - w[1] > HEART_WIDE), "hearts do not overlap");
-        assert_eq!((ROW_Y, LINE_Z), ([-0.25, -0.345, -0.44], 0.5));
+        assert_eq!((ROW_Y, LINE_Z, HEART_SCALE), ([0.35, 0.235, 0.12], 0.2, 0.29));
+        assert!(near(HEART_STEP, 0.114_791_67), "{HEART_STEP}");
+        assert!(ROW_Y.iter().all(|y| *y > 0.0) && NOTE.contains("above Navi"));
         let cap: i32 = ROWS * PER_ROW * HEART_HP;
         for (now, max) in (1..=160).flat_map(|max| (0..=max).map(move |now| (now, max))).chain([(14, 10)]) {
             let all: Vec<Heart> = g.hearts((true, 1), now, max);
