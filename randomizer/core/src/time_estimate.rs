@@ -193,7 +193,7 @@ pub fn estimate(d: &Data, s: &Settings, plando: &[Entry]) -> Res<TimeEstimate> {
 }
 
 impl TimeEstimate {
-    pub fn pill(&self) -> String {
+    fn pill(&self) -> String {
         pill_text(self.low_hours, self.high_hours)
     }
 
@@ -201,7 +201,7 @@ impl TimeEstimate {
         format!("{} Key Items in {} places ({:.0}%), {} places shuffled", self.key_items, self.eligible_checks, self.hit_rate_pct, self.total_shuffled_checks)
     }
 
-    pub fn cli_line(&self) -> String {
+    pub(crate) fn cli_line(&self) -> String {
         format!("Time estimate: {}, {}.", self.pill(), self.ratio())
     }
 
@@ -238,7 +238,7 @@ impl TimeEstimate {
     }
 }
 
-pub fn playthrough_stats(d: &Data, est: &TimeEstimate, spheres: &[Vec<(String, String)>]) -> Res<PlaythroughStats> {
+pub(crate) fn playthrough_stats(d: &Data, est: &TimeEstimate, spheres: &[Vec<(String, String)>]) -> Res<PlaythroughStats> {
     let t: &Json = part(table()?, "playthrough")?;
     let required_checks: usize = spheres.iter().map(Vec::len).sum();
     let playthrough_key_items: usize = spheres.iter().flatten().filter(|x| d.item(&x.1).is_some_and(|i| i.adv)).count();
@@ -261,7 +261,7 @@ pub fn playthrough_stats(d: &Data, est: &TimeEstimate, spheres: &[Vec<(String, S
 }
 
 impl SpoilerEstimate {
-    pub fn spoiler_text(&self) -> String {
+    pub(crate) fn spoiler_text(&self) -> String {
         let (e, g): (&TimeEstimate, &PlaythroughStats) = (&self.settings, &self.playthrough);
         let mut out: String = String::new();
         let _ = writeln!(out, "Time estimate");
