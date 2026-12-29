@@ -200,6 +200,77 @@ pub fn fly(old: &Flight, way: &[[f64; 3]], hold: usize, blend: usize) -> Res<Fli
     Ok(out)
 }
 
+pub fn moved(old: &Flight, yaw: f64, from: [f64; 3], to: [f64; 3]) -> Flight {
+    let m: Rot = euler([0.0, yaw, 0.0]);
+    let put = |p: [f64; 3]| add(to, apply(&m, add(p, from, -1.0)), 1.0);
+    let pose = |p: &Pose| Pose { pos: put(p.pos), rot: angles(&mul(&m, &euler(p.rot)), add(p.rot, [0.0, yaw, 0.0], 1.0)) };
+    Flight {
+        owl: old.owl.iter().map(pose).collect(),
+        link: old.link.iter().map(pose).collect(),
+        camera: old.camera.iter().map(|c| View { pos: put(c.pos), look: put(c.look), ..*c }).collect(),
+    }
+}
+
+fn course(pos: &[[f64; 3]]) -> Vec<[f64; 3]> {
+    let n: usize = pos.len();
+    let reach: usize = (n / 4).max(1);
+    let mut yaw: Vec<f64> = Vec::with_capacity(n);
+    let mut pitch: Vec<f64> = Vec::with_capacity(n);
+    for i in 0..n {
+        let d: [f64; 3] = add(pos[(i + reach).min(n - 1)], pos[i.saturating_sub(reach)], -1.0);
+        let was: f64 = yaw.last().copied().unwrap_or(0.0);
+        let flat: f64 = d[0].hypot(d[2]);
+        yaw.push(if flat > 1e-6 { near(d[0].atan2(d[2]), was) } else { was });
+        pitch.push(if flat > 1e-6 { -d[1].atan2(flat) } else { 0.0 });
+    }
+    let bank: Vec<f64> = soften(&rate(&yaw)).iter().map(|r| (r * LEAN).clamp(-LEAN_MAX, LEAN_MAX)).collect();
+    (0..n).map(|i| [yaw[i], pitch[i], bank[i]]).collect()
+}
+
+pub fn land(old: &Flight, way: &[[f64; 3]]) -> Res<(Flight, f64)> {
+    let n: usize = old.owl.len();
+    if way.len() < 2 || n < 4 || old.link.len() != n || old.camera.len() != n {
+        return Err(E::Format("fres path: too few points or frames for a landing"));
+    }
+    if way.iter().flatten().any(|v| !v.is_finite()) || way.windows(2).any(|w| distance(w[0], w[1]) < 1e-3) {
+        return Err(E::Format("fres path: two points in a row are the same place"));
+    }
+    let mut run: Vec<f64> = vec![0.0];
+    for w in old.owl.windows(2) {
+        run.push(run[run.len() - 1] + distance(w[0].pos, w[1].pos));
+    }
+    let whole: f64 = run[n - 1];
+    if whole < 1e-3 {
+        return Err(E::Format("fres path: the game's landing does not move"));
+    }
+    let line: Vec<[f64; 3]> = spline(way);
+    let len: f64 = line.windows(2).map(|w| distance(w[0], w[1])).sum();
+    let s: Vec<f64> = run.iter().map(|r| len * r / whole).collect();
+    let pos: Vec<[f64; 3]> = along(&line, &s);
+    let aim: Vec<[f64; 3]> = course(&pos);
+    let was: Vec<[f64; 3]> = course(&old.owl.iter().map(|p| p.pos).collect::<Vec<[f64; 3]>>());
+    let end: f64 = near(aim[n - 1][0] - was[n - 1][0], 0.0);
+    let still: Flight = moved(old, end, old.owl[n - 1].pos, pos[n - 1]);
+    let grip: f64 = distance(old.owl[0].pos, old.link[0].pos);
+    let mut out: Flight = Flight { owl: Vec::with_capacity(n), link: Vec::with_capacity(n), camera: Vec::with_capacity(n) };
+    for i in 0..n {
+        let (a, b): ([f64; 3], [f64; 3]) = (aim[i], was[i]);
+        let turn: Rot = mul(&facing(a[0], a[1], a[2]), &turned(&facing(b[0], b[1], b[2])));
+        let level: Rot = euler([0.0, a[0] - b[0], 0.0]);
+        let (o, l, c): (Pose, Pose, View) = (old.owl[i], old.link[i], old.camera[i]);
+        let held: f64 = 1.0 - smooth(distance(o.pos, l.pos) - grip);
+        let hang: [f64; 3] = add(l.pos, o.pos, -1.0);
+        let (tight, loose): ([f64; 3], [f64; 3]) = (apply(&turn, hang), apply(&level, hang));
+        let guess: [f64; 3] = add(o.rot, [0.0, a[0] - b[0], 0.0], 1.0);
+        let by: [f64; 3] = out.owl.last().map_or(guess, |p| p.rot);
+        out.owl.push(Pose { pos: pos[i], rot: angles(&mul(&turn, &euler(o.rot)), by) });
+        let by: [f64; 3] = out.link.last().map_or(add(l.rot, [0.0, a[0] - b[0], 0.0], 1.0), |p| p.rot);
+        out.link.push(Pose { pos: add(pos[i], add(loose, add(tight, loose, -1.0), held), 1.0), rot: angles(&mul(&level, &euler(l.rot)), by) });
+        out.camera.push(View { pos: still.camera[i].pos, look: add(pos[i], apply(&level, add(c.look, o.pos, -1.0)), 1.0), ..c });
+    }
+    Ok((out, end))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,6 +320,36 @@ mod tests {
         let cos: f64 = (0..3).map(|k| ahead[k] * moved[k]).sum::<f64>() / distance(moved, [0.0; 3]);
         assert!(cos > 0.99, "{cos}");
         assert!((1..400).all(|i| distance(v.owl[i].rot, v.owl[i - 1].rot) < 0.1));
+    }
+
+    #[test]
+    fn a_landing_along_its_own_path_is_unchanged_and_a_turned_one_keeps_its_grip() {
+        let o: Flight = old();
+        let (same, turn): (Flight, f64) = land(&o, &[o.owl[0].pos, o.owl[200].pos, o.owl[399].pos]).unwrap();
+        assert!(turn.abs() < 1e-9);
+        for i in 0..400 {
+            assert!(distance(same.owl[i].pos, o.owl[i].pos) < 0.01 && distance(same.owl[i].rot, o.owl[i].rot) < 1e-6, "{i}");
+            assert!(distance(same.link[i].pos, o.link[i].pos) < 0.01 && distance(same.camera[i].pos, o.camera[i].pos) < 0.01, "{i}");
+        }
+        let way: [[f64; 3]; 3] = [[0.0, 60.0, 0.0], [40.0, 50.0, 0.0], [90.0, 45.0, 10.0]];
+        let (v, turn): (Flight, f64) = land(&o, &way).unwrap();
+        assert!(turn > 1.0 && turn < 2.0, "{turn}");
+        assert!(distance(v.owl[0].pos, way[0]) < 1e-9 && distance(v.owl[399].pos, way[2]) < 1e-6);
+        let grip: f64 = distance(o.owl[0].pos, o.link[0].pos);
+        assert!((0..400).all(|i| (distance(v.owl[i].pos, v.link[i].pos) - grip).abs() < 1e-6));
+        assert!(land(&o, &way[..1]).is_err() && land(&o, &[way[0], way[0]]).is_err());
+    }
+
+    #[test]
+    fn a_moved_flight_keeps_every_distance() {
+        let o: Flight = old();
+        let v: Flight = moved(&o, 1.2, o.owl[0].pos, [5.0, 6.0, 7.0]);
+        assert!(distance(v.owl[0].pos, [5.0, 6.0, 7.0]) < 1e-9);
+        for i in [1, 200, 399] {
+            assert!((distance(v.owl[i].pos, v.owl[0].pos) - distance(o.owl[i].pos, o.owl[0].pos)).abs() < 1e-9);
+            assert!((distance(v.camera[i].pos, v.link[i].pos) - distance(o.camera[i].pos, o.link[i].pos)).abs() < 1e-9);
+        }
+        assert!((heading(&euler(v.owl[0].rot))[0] - 1.2).abs() < 1e-9);
     }
 
     #[test]
