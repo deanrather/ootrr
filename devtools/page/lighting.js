@@ -91,9 +91,23 @@
 
   const LT_NAVI_COLOR_PRESETS = [
     { key: "dynamic", label: "Dynamic (Navi)", color: null },
+    { key: "ztarget", label: "Z-Target Warm", color: [1.4237, 0.8542, 0.6407] },
     { key: "warm", label: "Warm White", color: [1.0, 0.92, 0.80] },
     { key: "neutral", label: "Neutral White", color: [1.0, 1.0, 1.0] },
     { key: "cool", label: "Cool Fairy", color: [0.75, 0.92, 1.0] }
+  ];
+
+  const LT_NAVI_LOOK_PRESETS = [
+    {
+      key: "ztarget_match",
+      label: "Z-Target Match (0.0055)",
+      patch: { intensity: 0.0055, intensity_factor: 1.0, radius: 0.05, radius_factor: 1.0, color: [1.4237, 0.8542, 0.6407] }
+    },
+    {
+      key: "wide_torch",
+      label: "Wide Torch (2.2 / 0.5)",
+      patch: { intensity: 2.2, intensity_factor: 1.0, radius: 0.5, radius_factor: 1.0, color: [1.0, 0.92, 0.80] }
+    }
   ];
 
   const LT = {
@@ -2735,6 +2749,20 @@
         ),
         mk("div", { className: "lt-subblock" },
           mk("div", { className: "lt-sublabel" },
+            mk("span", { text: "Navi Look Presets" }),
+            mk("small", { text: "1-click intensity + radius + color" })
+          ),
+          mk("div", { id: "lt-navi-look-presets", className: "lt-seg" },
+            ...LT_NAVI_LOOK_PRESETS.map(p => mk("button", {
+              type: "button",
+              dataset: { ltNaviLook: p.key },
+              title: "Set Navi intensity=" + p.patch.intensity + ", radius=" + p.patch.radius + ", color=" + fmtRgb(p.patch.color),
+              text: p.label
+            }))
+          )
+        ),
+        mk("div", { className: "lt-subblock" },
+          mk("div", { className: "lt-sublabel" },
             mk("span", { text: "Navi Light Color Override" }),
             mk("small", { id: "lt-navi-color-mode", text: "Dynamic (Navi)" })
           ),
@@ -3082,6 +3110,27 @@
     byId("lt-navi-refresh").addEventListener("click", () => pollNaviLive(true));
     byId("lt-navi-apply").addEventListener("click", applyNaviConfigToGame);
     byId("lt-navi-reset").addEventListener("click", resetNaviLive);
+    for (const btn of root.querySelectorAll("[data-lt-navi-look]")) {
+      btn.addEventListener("click", () => {
+        const preset = LT_NAVI_LOOK_PRESETS.find(p => p.key === btn.dataset.ltNaviLook);
+        if (!preset) return;
+        const p = preset.patch;
+        setNaviDraftField("intensity", p.intensity);
+        setNaviDraftField("intensity_factor", p.intensity_factor);
+        setNaviDraftField("radius", p.radius);
+        setNaviDraftField("radius_factor", p.radius_factor);
+        setNaviDraftField("color", p.color.slice());
+        if (LT.liveSync && LT.live.connected) {
+          scheduleNaviLiveSet("preset", {
+            intensity: p.intensity,
+            intensity_factor: p.intensity_factor,
+            radius: p.radius,
+            radius_factor: p.radius_factor,
+            color: p.color.slice()
+          });
+        }
+      });
+    }
     for (const btn of root.querySelectorAll("[data-lt-navi-color]")) {
       btn.addEventListener("click", () => {
         const preset = LT_NAVI_COLOR_PRESETS.find(p => p.key === btn.dataset.ltNaviColor);

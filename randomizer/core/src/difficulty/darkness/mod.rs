@@ -1,5 +1,6 @@
 pub mod clear_sky;
 pub mod dynamic;
+pub mod navi_light;
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fmt::Write as W;
@@ -842,6 +843,7 @@ pub fn sources() -> Vec<String> {
     for s in clear_sky::sources() {
         out.insert(s);
     }
+    out.extend(navi_light::sources());
     out.into_iter().collect()
 }
 
@@ -1218,6 +1220,7 @@ pub fn stage(
     let dyn_count: usize = dyn_outs.len();
     outs.extend(dyn_outs);
     outs.extend(clear_sky::stage(rf, have)?);
+    outs.extend(navi_light::stage(rf, have)?);
     notes.push(format!(
         "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files).",
         p.host_areas.len(),
@@ -1286,6 +1289,9 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
     }
     let written: usize = dynamic::write_packs(rf, pack, rst, &p)?;
     size_added_palettes(rf, pack, rst)?;
+    if let Some(t) = rst.as_mut() {
+        navi_light::size(rf, pack, t)?;
+    }
     if let Some(t) = rst.as_mut()
         && let Some(cur) = t.get(BGM_GENERAL_PARAM)
     {
@@ -1810,5 +1816,61 @@ mod tests {
         let gy_out: &Out = outs.iter().find(|o| o.path == gy_graph).unwrap();
         let gy_ainb: Ainb = Ainb::parse(&gy_out.z).unwrap();
         assert!(audit(&gy_ainb).is_empty(), "Graveyard_Child logic graph failed audit");
+    }
+
+    #[test]
+    fn navi_carries_one_warm_light_only_when_extra_darkness_is_on() {
+        let dir: PB = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let none: fn(&str) -> Option<Vec<u8>> = |_| None;
+        let mut notes: Vec<String> = Vec::new();
+        let off: Vec<Out> = stage(&mut rf, &none, "navi-light", 0, crate::enemy_souls::Mode::Off, &mut notes).unwrap();
+        assert!(off.is_empty());
+        for s in navi_light::sources() {
+            assert!(sources().contains(&s), "{s} is not a declared source");
+        }
+        assert!(!rf.has(navi_light::LIGHT_FILE).unwrap());
+        let vanilla: Vec<u8> = rf.read(navi_light::GROUP_FILE).unwrap();
+        let old: Byml = Byml::parse(&vanilla).unwrap();
+        let before: &[Node] = old.root.get("LightRigSettingList").and_then(Node::as_arr).unwrap();
+        for level in [1, 10] {
+            let outs: Vec<Out> = stage(&mut rf, &none, "navi-light", level, crate::enemy_souls::Mode::Off, &mut notes).unwrap();
+            let group: &Out = outs.iter().find(|o| o.path == navi_light::GROUP_FILE).unwrap();
+            let light: &Out = outs.iter().find(|o| o.path == navi_light::LIGHT_FILE).unwrap();
+            let new: Byml = Byml::parse(&group.z).unwrap();
+            assert_eq!(new.version, old.version);
+            let after: &[Node] = new.root.get("LightRigSettingList").and_then(Node::as_arr).unwrap();
+            assert_eq!(after.len(), before.len() + 1);
+            assert_eq!(&after[..before.len()], before);
+            let e: &Node = &after[before.len()];
+            assert_eq!(e.get("Actor").and_then(Node::as_str), Some("Work/Actor/Npc_Navi.engine__actor__ActorParam.gyml"));
+            assert_eq!(e.get("RefineType"), before[0].get("RefineType"));
+            let target: String = e.get("PointLightRigSetting").and_then(Node::as_str).unwrap().replace("Work/", "").replace(".gyml", ".bgyml");
+            assert_eq!(target, navi_light::LIGHT_FILE);
+            let old_ref: &str = before[0].get("SpotLightRigSetting").and_then(Node::as_str).unwrap();
+            let new_ref: &str = e.get("PointLightRigSetting").and_then(Node::as_str).unwrap();
+            let hash = |s: &str| Node::U32(crate::murmur::murmur3_32(s.as_bytes(), 0));
+            assert_eq!(before[0].get("SpotLightRigHash"), Some(&hash(old_ref)));
+            assert_eq!(e.get("PointLightRigHash"), Some(&hash(new_ref)));
+            let l: Byml = Byml::parse(&light.z).unwrap();
+            let color: &Node = l.root.get("Color").unwrap();
+            assert_eq!(color.get("R"), Some(&Node::F32(1.0)));
+            assert_eq!(color.get("G"), Some(&Node::F32(0.6)));
+            assert_eq!(color.get("B"), Some(&Node::F32(0.45)));
+            assert_eq!(l.root.get("Intensity"), Some(&Node::F32(80.0)));
+            assert_eq!(l.root.get("IsEnableExposure"), Some(&Node::Bool(false)));
+            assert_eq!(l.root.get("IsValidVolumeFog"), Some(&Node::Bool(false)));
+            let mut t: Rst = crate::rsizetable::load(&mut rf).unwrap();
+            let was: u32 = t.get(navi_light::GROUP_FILE).unwrap();
+            assert!(t.get(navi_light::LIGHT_FILE).is_none());
+            navi_light::size_with(&rf, &mut t, &|p| Ok(outs.iter().find(|o| o.path == p).unwrap().new)).unwrap();
+            assert!(t.get(navi_light::GROUP_FILE).unwrap() as usize >= was as usize + group.new - group.old);
+            assert!(t.get(navi_light::LIGHT_FILE).unwrap() as usize > light.new);
+            let again: Vec<u8> = group.z.clone();
+            assert!(navi_light::stage(&rf, &move |p| (p == navi_light::GROUP_FILE).then(|| again.clone())).is_err());
+        }
     }
 }
