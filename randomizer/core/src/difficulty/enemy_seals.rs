@@ -42,17 +42,17 @@ const SEED: &str = "ootrr enemy soul seals";
 const BASE_CHECK_ACTOR: &str = "CheckAttentionActor";
 const CHECK_ACTOR: &str = "CheckAttentionActor_Soul";
 const REQ_ACTOR: &str = "EventRequestActor";
-const CHECK_PARAM: &str = "Actor/CheckAttentionActor.engine__actor__ActorParam.bgyml";
-const SOUL_CHECK_PARAM: &str = "Actor/CheckAttentionActor_Soul.engine__actor__ActorParam.bgyml";
-const CHECK_SENDER: &str = "Component/AttentionSenderParam/CheckAttentionActor.game__component__AttentionSenderParam.bgyml";
-const SOUL_CHECK_SENDER: &str = "Component/AttentionSenderParam/CheckAttentionActor_Soul.game__component__AttentionSenderParam.bgyml";
-const CHECK_CLIENT: &str = "Attention/ClientParam/CheckAttentionActor_Check.game__attention__ClientParam.bgyml";
-const SOUL_CHECK_CLIENT: &str = "Attention/ClientParam/CheckAttentionActor_Soul_Check.game__attention__ClientParam.bgyml";
-const SOUL_CHECK_SENDER_REF: &str = "?Component/AttentionSenderParam/CheckAttentionActor_Soul.game__component__AttentionSenderParam.bgyml";
-const SOUL_CHECK_CLIENT_REF: &str = "Work/Attention/ClientParam/CheckAttentionActor_Soul_Check.game__attention__ClientParam.gyml";
 const MAX_TREE_SOULS: usize = 5;
 const YES: u32 = 0;
 const NO: u32 = 1;
+
+pub(crate) fn check_files(name: &str) -> [String; 3] {
+    [
+        format!("Actor/{name}.engine__actor__ActorParam.bgyml"),
+        format!("Component/AttentionSenderParam/{name}.game__component__AttentionSenderParam.bgyml"),
+        format!("Attention/ClientParam/{name}_Check.game__attention__ClientParam.bgyml"),
+    ]
+}
 
 pub fn pack_peer(path: &str) -> Option<String> {
     (path == SOUL_CHECK_PACK).then(|| CHECK_PACK.to_string())
@@ -90,7 +90,7 @@ fn article(word: &str) -> &'static str {
     }
 }
 
-pub fn seal_text(souls: &[String]) -> String {
+fn souls_phrase(souls: &[String]) -> Option<String> {
     let parts: Vec<String> = souls
         .iter()
         .map(|s| {
@@ -104,15 +104,19 @@ pub fn seal_text(souls: &[String]) -> String {
         })
         .collect();
     match parts.as_slice() {
-        [] => String::new(),
-        [one] => format!("The path is sealed by the soul of {one}."),
-        [a, b] => format!("The path is sealed by the souls of {a} and {b}."),
-        many => {
-            let last: &str = many.last().map(String::as_str).unwrap_or("");
-            let head: String = many[..many.len() - 1].join(", ");
-            format!("The path is sealed by the souls of {head}, and {last}.")
-        }
+        [] => None,
+        [one] => Some(format!("the soul of {one}")),
+        [a, b] => Some(format!("the souls of {a} and {b}")),
+        [head @ .., last] => Some(format!("the souls of {}, and {last}", head.join(", "))),
     }
+}
+
+pub fn seal_text(souls: &[String]) -> String {
+    souls_phrase(souls).map(|s| format!("The path is sealed by {s}.")).unwrap_or_default()
+}
+
+pub(crate) fn ghost_text(souls: &[String]) -> String {
+    souls_phrase(souls).map(|s| format!("A faint shadow lingers here... It awaits {s}.")).unwrap_or_default()
 }
 
 pub fn seal_key(souls: &[String]) -> String {
@@ -166,36 +170,102 @@ fn patch_check_client(root: &mut Node) -> Res<()> {
     Ok(())
 }
 
-fn stage_check_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
-    if rf.has(SOUL_CHECK_PACK)? {
-        return Err(E::Msg(format!("enemy seals: the game already ships {CHECK_ACTOR}")));
+pub(crate) fn stage_check_pack(rf: &mut Romfs, have: Have, name: &str, client: impl FnOnce(&mut Node) -> Res<()>) -> Res<Vec<Out>> {
+    let path: String = format!("Pack/Actor/{name}.pack.zs");
+    if rf.has(&path)? {
+        return Err(E::Msg(format!("enemy seals: the game already ships {name}")));
     }
     let (raw, dict): (Vec<u8>, Option<u32>) = gates::read_zs(rf, have, CHECK_PACK)?;
     let mut es: Vec<SarcEntry> = sarc::parse(&raw)?;
-    if es.iter().any(|e| matches!(e.name.as_str(), SOUL_CHECK_PARAM | SOUL_CHECK_SENDER | SOUL_CHECK_CLIENT)) {
-        return Err(E::Msg(format!("enemy seals: {BASE_CHECK_ACTOR} pack already holds {CHECK_ACTOR} files")));
+    let base: [String; 3] = check_files(BASE_CHECK_ACTOR);
+    let new: [String; 3] = check_files(name);
+    if es.iter().any(|e| new.contains(&e.name)) {
+        return Err(E::Msg(format!("enemy seals: {BASE_CHECK_ACTOR} pack already holds {name} files")));
     }
-    let param_data: Vec<u8> = clone_byml_entry(&es, CHECK_PARAM, |root| {
+    let param_data: Vec<u8> = clone_byml_entry(&es, &base[0], |root| {
         let comps: &mut Node = root.get_mut("Components").ok_or(E::Format("enemy seals: ActorParam lacks Components"))?;
-        comps.set("AttentionSenderRef", Node::Str(SOUL_CHECK_SENDER_REF.to_string()));
+        comps.set("AttentionSenderRef", Node::Str(format!("?{}", new[1])));
         Ok(())
     })?;
-    let sender_data: Vec<u8> = clone_byml_entry(&es, CHECK_SENDER, |root| {
-        root.set("ClientList", Node::Arr(vec![Node::Str(SOUL_CHECK_CLIENT_REF.to_string())]));
+    let sender_data: Vec<u8> = clone_byml_entry(&es, &base[1], |root| {
+        root.set("ClientList", Node::Arr(vec![Node::Str(format!("Work/{}.gyml", new[2].trim_end_matches(".bgyml")))]));
         Ok(())
     })?;
-    let client_data: Vec<u8> = clone_byml_entry(&es, CHECK_CLIENT, patch_check_client)?;
-    es.retain(|e| !matches!(e.name.as_str(), CHECK_PARAM | CHECK_SENDER | CHECK_CLIENT));
-    es.push(SarcEntry { name: SOUL_CHECK_PARAM.to_string(), data: param_data });
-    es.push(SarcEntry { name: SOUL_CHECK_SENDER.to_string(), data: sender_data });
-    es.push(SarcEntry { name: SOUL_CHECK_CLIENT.to_string(), data: client_data });
+    let client_data: Vec<u8> = clone_byml_entry(&es, &base[2], client)?;
+    es.retain(|e| !base.contains(&e.name));
+    es.extend(new.into_iter().zip([param_data, sender_data, client_data]).map(|(name, data)| SarcEntry { name, data }));
     let new_raw: Vec<u8> = sarc::write(&es)?;
-    let mut outs: Vec<Out> = vec![Out { path: SOUL_CHECK_PACK.to_string(), old: 0, new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? }];
-    outs.extend(gates::clone_actor_rsdb(rf, have, BASE_CHECK_ACTOR, CHECK_ACTOR, raw.len(), new_raw.len())?);
+    let mut outs: Vec<Out> = vec![Out { path, old: 0, new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? }];
+    outs.extend(gates::clone_actor_rsdb(rf, have, BASE_CHECK_ACTOR, name, raw.len(), new_raw.len())?);
     Ok(outs)
 }
 
-fn build_logic(rf: &mut Romfs, have: Have) -> Res<Out> {
+pub(crate) struct Check {
+    pub kind: &'static str,
+    pub seed: String,
+    pub pos: [f32; 3],
+    pub yaw: f32,
+    pub presence: Node,
+    pub event: String,
+}
+
+pub(crate) fn place_check(y: &mut Byml, raw: &[u8], used: &mut Set<u64>, c: Check) -> Res<()> {
+    let raws: [&[u8]; 1] = [raw];
+    let mut unique = |part: &str| -> u64 {
+        let mut h: u64 = fresh(&raws, &format!("{} {part}", c.seed));
+        while !used.insert(h) {
+            h = h.wrapping_add(1);
+        }
+        h
+    };
+    let h_chk: u64 = unique("chk");
+    let h_req: u64 = unique("req");
+    let mut chk: Node = actor(c.kind, h_chk, c.pos, euler(0.0, c.yaw));
+    chk.set("Presence", c.presence);
+    let mut req: Node = actor(REQ_ACTOR, h_req, c.pos, euler(0.0, c.yaw));
+    req.set("Dynamic", Node::Map(vec![("RequestEventName".to_string(), Node::Str(c.event))]));
+    list(y, "Actors")?.extend([chk, req]);
+    for gname in ["SimultaneousGroups", "FarDeleteGroups"] {
+        if y.root.get(gname).is_some() {
+            list(y, gname)?.push(Node::Arr(vec![Node::U64(h_chk), Node::U64(h_req)]));
+        }
+    }
+    let grp_h: u64 = fresh(&raws, &format!("{} grp", c.seed));
+    let mut grp: Node = Node::Map(Vec::new());
+    grp.set("Hash", Node::U64(grp_h));
+    grp.set("Logic", Node::Str(SEAL_MODULE.to_string()));
+    grp.set("References", Node::Arr(vec![link(CHECK_ID, h_chk), link(REQ_ID, h_req)]));
+    let gs: &mut Vec<Node> = list(y, "AiGroups")?;
+    let at: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > grp_h)).unwrap_or(gs.len());
+    gs.insert(at, grp);
+    Ok(())
+}
+
+pub(crate) fn stage_events(rf: &mut Romfs, have: Have, texts: &Tree<String, String>) -> Res<Vec<Out>> {
+    let names: Set<String> = texts.keys().cloned().collect();
+    let mut outs: Vec<Out> = Vec::new();
+    let tpl_zs: Vec<u8> = source(rf, have, &template_flow_file())?;
+    let tpl_dict: Option<u32> = dict_id(&tpl_zs);
+    let tpl_raw: Vec<u8> = rf.zs.decompress(&tpl_zs)?;
+    let tpl_bf: Bf = Bf::parse(&tpl_raw)?;
+    for name in &names {
+        let mut one: Tree<String, String> = Tree::from([(name.clone(), texts[name].clone())]);
+        let (z, new_len): (Vec<u8>, usize) = build_flow(&tpl_bf, name, &[], &mut one, tpl_dict)?;
+        outs.push(Out { path: format!("Event/EventFlow/{name}.bfevfl.zs"), old: 0, new: new_len, z });
+    }
+    outs.push(edit_zs(rf, have, EVENT_TABLE, |raw| add_event_rows(raw, &names))?);
+    outs.push(edit_zs(rf, have, ANALYZED_TABLE, |raw| add_analyzed_rows(raw, &names))?);
+    for l in crate::hints::languages(rf)? {
+        outs.push(edit_zs(rf, have, &l, |raw| add_msbt_lines(raw, texts))?);
+    }
+    Ok(outs)
+}
+
+pub(crate) fn template_flow_file() -> String {
+    format!("Event/EventFlow/{TEMPLATE_FLOW}.bfevfl.zs")
+}
+
+pub(crate) fn build_logic(rf: &mut Romfs, have: Have) -> Res<Out> {
     let raw: Vec<u8> = match have(TEMPLATE_LOGIC) {
         Some(b) => b,
         None => rf.read(TEMPLATE_LOGIC)?,
@@ -673,8 +743,7 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
         if prompts.is_empty() {
             continue;
         }
-        let raws: [&[u8]; 1] = [&raw_b];
-        let mut used: Vec<u64> = y.root.get("Actors").and_then(Node::as_arr).map(|a| a.iter().filter_map(hash_of).collect()).unwrap_or_default();
+        let mut used: Set<u64> = y.root.get("Actors").and_then(Node::as_arr).map(|a| a.iter().filter_map(hash_of).collect()).unwrap_or_default();
         for p in prompts {
             let key: String = seal_key(&p.souls);
             let ev_name: String = format!("{PREFIX}{key}");
@@ -686,35 +755,8 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
                 exps.entry(exp.clone()).or_insert_with(|| all_souls_formula(&p.souls));
                 exp
             };
-            let mut h_chk: u64 = fresh(&raws, &format!("{SEED} {banc} {} chk", p.seed_id));
-            while used.contains(&h_chk) {
-                h_chk = h_chk.wrapping_add(1);
-            }
-            used.push(h_chk);
-            let mut h_req: u64 = fresh(&raws, &format!("{SEED} {banc} {} req", p.seed_id));
-            while used.contains(&h_req) {
-                h_req = h_req.wrapping_add(1);
-            }
-            used.push(h_req);
-            let mut chk: Node = actor(CHECK_ACTOR, h_chk, p.pos, euler(0.0, p.yaw));
-            chk.set("Presence", neg_presence(&pres_flag));
-            let mut req: Node = actor(REQ_ACTOR, h_req, p.pos, euler(0.0, p.yaw));
-            req.set("Dynamic", Node::Map(vec![("RequestEventName".to_string(), Node::Str(ev_name))]));
-            list(&mut y, "Actors")?.push(chk);
-            list(&mut y, "Actors")?.push(req);
-            for gname in ["SimultaneousGroups", "FarDeleteGroups"] {
-                if y.root.get(gname).is_some() {
-                    list(&mut y, gname)?.push(Node::Arr(vec![Node::U64(h_chk), Node::U64(h_req)]));
-                }
-            }
-            let grp_h: u64 = fresh(&raws, &format!("{SEED} {banc} {} grp", p.seed_id));
-            let mut grp: Node = Node::Map(Vec::new());
-            grp.set("Hash", Node::U64(grp_h));
-            grp.set("Logic", Node::Str(SEAL_MODULE.to_string()));
-            grp.set("References", Node::Arr(vec![link(CHECK_ID, h_chk), link(REQ_ID, h_req)]));
-            let gs: &mut Vec<Node> = list(&mut y, "AiGroups")?;
-            let at: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > grp_h)).unwrap_or(gs.len());
-            gs.insert(at, grp);
+            let c: Check = Check { kind: CHECK_ACTOR, seed: format!("{SEED} {banc} {}", p.seed_id), pos: p.pos, yaw: p.yaw, presence: neg_presence(&pres_flag), event: ev_name };
+            place_check(&mut y, &raw_b, &mut used, c)?;
             placed += 1;
         }
         let bs: Vec<u8> = y.write()?;
@@ -723,7 +765,7 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
     if placed == 0 {
         return Ok((Vec::new(), 0));
     }
-    outs.extend(stage_check_pack(rf, have)?);
+    outs.extend(stage_check_pack(rf, have, CHECK_ACTOR, patch_check_client)?);
     if !need_barriers.is_empty() {
         let bases: Vec<&str> = need_barriers.into_iter().collect();
         let barrier_outs: Vec<Out> = {
@@ -779,6 +821,16 @@ mod tests {
             "The path is sealed by the souls of an Armos, a Beamos, and a Stalfos."
         );
         assert_eq!(seal_text(&["Region_HField".to_string()]), "The path is sealed by the soul of Hyrule Field.");
+    }
+
+    #[test]
+    fn feat_ghost_text_uses_correct_articles_and_grammar() {
+        let text = |names: &[&str]| -> String { ghost_text(&names.iter().map(|n| n.to_string()).collect::<Vec<String>>()) };
+        assert_eq!(text(&["Stalfos"]), "A faint shadow lingers here... It awaits the soul of a Stalfos.");
+        assert_eq!(text(&["Iron_Knuckle"]), "A faint shadow lingers here... It awaits the soul of an Iron Knuckle.");
+        assert_eq!(text(&["Region_HField"]), "A faint shadow lingers here... It awaits the soul of Hyrule Field.");
+        assert_eq!(text(&["Octorok", "Shabom"]), "A faint shadow lingers here... It awaits the souls of an Octorok and a Shabom.");
+        assert_eq!(text(&["Armos", "Beamos", "Stalfos"]), "A faint shadow lingers here... It awaits the souls of an Armos, a Beamos, and a Stalfos.");
     }
 
     #[test]
@@ -937,9 +989,9 @@ mod tests {
         let mut table: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
         assert!(crate::staging::grow_out(&mut rf, &mut table, check_pack).unwrap() >= 3);
         assert!(table.get(SOUL_CHECK_PACK).is_some());
-        assert!(table.get(SOUL_CHECK_PARAM).is_some());
-        assert!(table.get(SOUL_CHECK_SENDER).is_some());
-        assert!(table.get(SOUL_CHECK_CLIENT).is_some());
+        for file in check_files(CHECK_ACTOR) {
+            assert!(table.get(&file).is_some(), "{file}");
+        }
         let lang_out: &Out = outs.iter().find(|o| o.path.starts_with("Mals/USen")).unwrap();
         let lang_es: Vec<SarcEntry> = sarc::parse(&rf.zs.decompress(&lang_out.z).unwrap()).unwrap();
         let msbt_data: Msbt = msbt::parse(&sarc::get(&lang_es, MSG_FILE).unwrap().data).unwrap();

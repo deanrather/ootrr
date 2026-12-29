@@ -8,7 +8,7 @@ use crate::difficulty::elink::{self, Link, Param};
 use crate::difficulty::encounters::FINGERS;
 use crate::difficulty::enemy_bound::{Row, Verdict as Vd};
 use crate::difficulty::enemy_presence::{in_soil, presence, soul_terms, table, wants, Want, JOIN, KEY, KEYS};
-use crate::difficulty::enemy_seals::{clone_byml_entry as clone_entry, neg_presence, traced};
+use crate::difficulty::enemy_seals::{self as seals, clone_byml_entry as clone_entry, neg_presence, traced, Check};
 use crate::difficulty::extras::{gyaml, raw};
 use crate::difficulty::gates::{self, Gate};
 use crate::enemy_rando::data as ed;
@@ -18,6 +18,7 @@ use crate::flags::hash_name as hn;
 use crate::fres::merge::{blank, check as sound};
 use crate::pickup_pack::rows::{id, ACTOR_INFO, GAME_ACTOR_INFO, VARIATION};
 use crate::placement::hash_of as hof;
+use crate::progressive::ANALYZED_TABLE;
 use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry as Se};
@@ -28,6 +29,15 @@ use crate::zs;
 const BASE_PACK: &str = "Pack/Actor/Obj_Spirit_Poe_Imprisoned_01.pack.zs";
 const GHOST_PACK: &str = "Pack/Actor/Obj_OOTRR_SoulGhost.pack.zs";
 pub(crate) const GHOST_ACTOR: &str = "Obj_OOTRR_SoulGhost";
+const GHOST_CHECK_ACTOR: &str = "CheckAttentionActor_Ghost";
+const GHOST_CHECK_PACK: &str = "Pack/Actor/CheckAttentionActor_Ghost.pack.zs";
+const CHECK_PREFIX: &str = "Ootrr_GhostCheck_";
+const CHECK_NEAR: f32 = 2.0;
+const CHECK_DOWN: f32 = 0.5;
+const CHECK_UP: f32 = 2.0;
+const CHECK_SLACK: f32 = 0.1;
+const DYNAMIC: &str = "_Dynamic.bcett.byml.zs";
+const STATIC: &str = "_Static.bcett.byml.zs";
 const FLOAT_Y: f32 = 0.90;
 const ON_FLOOR: f64 = 0.5;
 const WISP_NEAR: f32 = 2.0;
@@ -71,7 +81,11 @@ const SET: &str = "Phive/ControllerSetParam/Obj_OOTRR_SoulGhost.phive__Controlle
 const SENSOR: &str = "Phive/RigidBodySensorParam/Obj_OOTRR_SoulGhost.phive__RigidBodySensorParam.bgyml";
 
 pub(crate) fn pack_peer(path: &str) -> Option<String> {
-    (path == GHOST_PACK).then(|| BASE_PACK.to_string())
+    match path {
+        GHOST_PACK => Some(BASE_PACK.to_string()),
+        GHOST_CHECK_PACK => Some(seals::CHECK_PACK.to_string()),
+        _ => None,
+    }
 }
 
 pub(crate) fn size_peer(path: &str) -> Option<String> {
@@ -79,12 +93,13 @@ pub(crate) fn size_peer(path: &str) -> Option<String> {
 }
 
 pub(crate) fn sources() -> Vec<String> {
-    [BASE_PACK, elink::FILE, EFFECTS].into_iter().chain(COPIES.iter().map(|c| c.1)).map(str::to_string).collect()
+    let own: [&str; 7] = [BASE_PACK, elink::FILE, EFFECTS, seals::CHECK_PACK, seals::TEMPLATE_LOGIC, seals::EVENT_TABLE, ANALYZED_TABLE];
+    own.into_iter().chain(COPIES.iter().map(|c| c.1)).map(str::to_string).chain([seals::template_flow_file()]).collect()
 }
 
 #[cfg(test)]
 pub(crate) fn writes(path: &str) -> bool {
-    [GHOST_PACK, elink::FILE, EFFECTS].contains(&path) || size_peer(path).is_some()
+    [GHOST_PACK, GHOST_CHECK_PACK, elink::FILE, EFFECTS].contains(&path) || size_peer(path).is_some() || path.contains(CHECK_PREFIX)
 }
 
 fn bundle(raw: &[u8]) -> Res<Vec<u8>> {
@@ -183,10 +198,6 @@ pub(crate) fn floor_y(d: &ed::Data, id: &str, y: f32) -> f32 {
         (None, Some(f)) if f > 0.0 => (p.pos[1] - f) as f32,
         _ => y,
     }
-}
-
-fn float_y(d: &ed::Data, id: &str, y: f32) -> f32 {
-    floor_y(d, id, y) + FLOAT_Y
 }
 
 fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
@@ -301,6 +312,88 @@ fn ghost_presence(a: &Nd, soul: &str, game: &By, exps: &mut Tree<String, Vec<Nd>
     Ok(p)
 }
 
+fn prompt_client(root: &mut Nd) -> Res<()> {
+    let checks: &mut Vec<Nd> = root.get_mut("CheckList").and_then(Nd::as_arr_mut).ok_or(E::Format("enemy ghosts: the prompt file lacks CheckList"))?;
+    let kind = |c: &Nd, k: &str| -> bool { c.get("CheckType") == Some(&Nd::U32(hn(k))) };
+    checks.retain(|c| !kind(c, "Angle"));
+    let [only] = checks.as_mut_slice() else {
+        return Err(E::Format("enemy ghosts: the prompt has other checks than an angle and an area, the game files differ"));
+    };
+    if !kind(only, "AreaFan") {
+        return Err(E::Format("enemy ghosts: the prompt area is no fan, the game files differ"));
+    }
+    let fan: &mut Nd = only.get_mut("CheckTypeAreaFan").ok_or(E::Format("enemy ghosts: the prompt area lacks its fan"))?;
+    for (k, v) in [("AttentionFanAngle", 360.0), ("AttentionFanRadius", CHECK_NEAR), ("AttentionFanBottom", CHECK_DOWN), ("AttentionFanTop", CHECK_UP)] {
+        fan.set(k, Nd::F32(v));
+    }
+    fan.set("IsAreaExpandFromPlayer", Nd::Bool(false));
+    if let Some(slack) = fan.get_mut("AutoMarginPickup") {
+        for k in ["X", "Y", "Z"] {
+            if slack.get(k).is_some() {
+                slack.set(k, Nd::F32(CHECK_SLACK));
+            }
+        }
+    }
+    Ok(())
+}
+
+struct Map {
+    old: Vec<u8>,
+    dict: Option<u32>,
+    y: By,
+    used: Set<u64>,
+}
+
+struct Prompt {
+    seed: String,
+    pos: [f32; 3],
+    presence: Nd,
+    souls: Vec<String>,
+}
+
+fn open(rf: &mut Romfs, have: Have, file: &str) -> Res<Map> {
+    let (old, dict): (Vec<u8>, Option<u32>) = raw(rf, have, file)?;
+    let y: By = By::parse(&old)?;
+    let used: Set<u64> = y.root.get("Actors").and_then(Nd::as_arr).map(|v| v.iter().filter_map(hof).collect()).unwrap_or_default();
+    Ok(Map { old, dict, y, used })
+}
+
+fn grouped(m: &Map) -> bool {
+    m.y.root.get("Actors").is_some() && m.y.root.get("AiGroups").is_some()
+}
+
+fn prompt_file(file: &str) -> String {
+    file.strip_suffix(DYNAMIC).map_or_else(|| file.to_string(), |s| format!("{s}{STATIC}"))
+}
+
+fn place_prompts(rf: &mut Romfs, have: Have, maps: &mut Tree<String, Map>, prompts: Tree<String, Vec<Prompt>>) -> Res<Tree<String, String>> {
+    let mut texts: Tree<String, String> = Tree::new();
+    for (file, ps) in prompts {
+        if !maps.contains_key(&file) {
+            if have(&file).is_none() && !rf.has(&file)? {
+                continue;
+            }
+            let m: Map = open(rf, have, &file)?;
+            if grouped(&m) {
+                maps.insert(file.clone(), m);
+            }
+        }
+        let Some(m) = maps.get_mut(&file).filter(|m| grouped(m)) else {
+            continue;
+        };
+        for p in ps {
+            if list(&mut m.y, "Actors")?.len() + 2 > MAX {
+                break;
+            }
+            let event: String = format!("{CHECK_PREFIX}{}", seals::seal_key(&p.souls));
+            texts.entry(event.clone()).or_insert_with(|| seals::ghost_text(&p.souls));
+            let c: Check = Check { kind: GHOST_CHECK_ACTOR, seed: p.seed, pos: p.pos, yaw: 0.0, presence: p.presence, event };
+            seals::place_check(&mut m.y, &m.old, &mut m.used, c)?;
+        }
+    }
+    Ok(texts)
+}
+
 pub(crate) fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], puts: &[Put], active_gates: &[Gate], holders: &Set<String>) -> Res<(Vec<Out>, usize)> {
     let bound: Vec<&Row> = haunted(d, rows, active_gates, holders);
     if bound.is_empty() {
@@ -309,15 +402,15 @@ pub(crate) fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], puts
     let want: Want = wants(rf, d, &bound, puts)?.0;
     let game: By = By::parse(&raw(rf, have, LIST)?.0)?;
     let mut exps: Tree<String, Vec<Nd>> = Tree::new();
-    let mut outs: Vec<Out> = Vec::new();
+    let souls: Tree<&str, Vec<String>> = bound.iter().map(|r| (r.id.as_str(), r.souls(d))).collect();
+    let mut maps: Tree<String, Map> = Tree::new();
+    let mut prompts: Tree<String, Vec<Prompt>> = Tree::new();
     let mut placed: usize = 0;
     for (file, hs) in &want {
-        let (b, dict): (Vec<u8>, Option<u32>) = raw(rf, have, file)?;
-        let mut y: By = By::parse(&b)?;
-        let Some(acts) = y.root.get("Actors").and_then(Nd::as_arr) else {
+        let mut m: Map = open(rf, have, file)?;
+        let Some(acts) = m.y.root.get("Actors").and_then(Nd::as_arr) else {
             continue;
         };
-        let mut used: Set<u64> = acts.iter().filter_map(hof).collect();
         let mut add: Vec<Nd> = Vec::new();
         for a in acts.iter().filter(|a| gyaml(a) != FINGERS && !in_soil(a)) {
             let Some((h, (id, soul))) = hof(a).and_then(|h| hs.get(&h).map(|x| (h, x))) else {
@@ -328,25 +421,34 @@ pub(crate) fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], puts
             }
             let at: [f32; 3] = vec3(a, "Translate").ok_or_else(|| E::Msg(format!("enemy ghosts: {id} has no position")))?;
             let p: Nd = ghost_presence(a, soul, &game, &mut exps)?;
-            let mut gh: u64 = fresh(&[&b], &format!("{SEED} {file} {h:016x}"));
-            while !used.insert(gh) {
+            let seed: String = format!("{SEED} {file} {h:016x}");
+            let mut gh: u64 = fresh(&[&m.old], &seed);
+            while !m.used.insert(gh) {
                 gh = gh.wrapping_add(1);
             }
-            let mut g: Nd = actor(GHOST_ACTOR, gh, [at[0], float_y(d, id, at[1]), at[2]], euler(0.0, 0.0));
+            let floor: f32 = floor_y(d, id, at[1]);
+            let mut g: Nd = actor(GHOST_ACTOR, gh, [at[0], floor + FLOAT_Y, at[2]], euler(0.0, 0.0));
             g.set("Scale", floats([SIZE; 3]));
-            g.set(KEY, p);
+            g.set(KEY, p.clone());
             add.push(g);
+            let souls: Vec<String> = souls.get(id.as_str()).cloned().unwrap_or_default();
+            prompts.entry(prompt_file(file)).or_default().push(Prompt { seed, pos: [at[0], floor, at[2]], presence: p, souls });
         }
         if add.is_empty() {
             continue;
         }
         placed += add.len();
-        list(&mut y, "Actors")?.extend(add);
-        let new: Vec<u8> = y.write()?;
-        outs.push(Out { path: file.clone(), old: b.len(), new: new.len(), z: zs::compress_raw(&new, Some(dict.unwrap_or(BANC_DICT)))? });
+        list(&mut m.y, "Actors")?.extend(add);
+        maps.insert(file.clone(), m);
     }
     if placed == 0 {
         return Ok((Vec::new(), 0));
+    }
+    let texts: Tree<String, String> = place_prompts(rf, have, &mut maps, prompts)?;
+    let mut outs: Vec<Out> = Vec::new();
+    for (path, m) in maps {
+        let new: Vec<u8> = m.y.write()?;
+        outs.push(Out { path, old: m.old.len(), new: new.len(), z: zs::compress_raw(&new, Some(m.dict.unwrap_or(BANC_DICT)))? });
     }
     if !exps.is_empty() {
         let add: Vec<(String, Vec<Nd>)> = exps.into_iter().collect();
@@ -357,6 +459,19 @@ pub(crate) fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], puts
         })?);
     }
     outs.extend(stage_pack(rf, have)?);
+    if texts.is_empty() {
+        return Ok((outs, placed));
+    }
+    let more: Vec<Out> = {
+        let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|o| o.path == p).map(|o| o.z.clone()).or_else(|| have(p)) };
+        let mut more: Vec<Out> = seals::stage_check_pack(rf, &seen, GHOST_CHECK_ACTOR, prompt_client)?;
+        if have(seals::SEAL_LOGIC).is_none() {
+            more.push(seals::build_logic(rf, have)?);
+        }
+        more.extend(seals::stage_events(rf, &seen, &texts)?);
+        more
+    };
+    crate::difficulty::merge(&mut outs, more);
     Ok((outs, placed))
 }
 
@@ -375,6 +490,7 @@ mod tests {
     use crate::flow_sim::state::{State, V};
     use crate::fres::model::{read, Mesh, Model};
     use crate::modpack::Pack;
+    use crate::msbt;
     use crate::pickup_pack::rows::find;
     use crate::rsizetable::{self as rst, Rst};
 
@@ -554,6 +670,147 @@ mod tests {
         s
     }
 
+    fn check_prompts(rf: &mut Romfs, outs: &[Out], mode: Mode) {
+        let mut ghosts: Vec<(String, Nd)> = Vec::new();
+        let mut maps: Tree<String, By> = Tree::new();
+        for o in outs.iter().filter(|o| o.path.ends_with(EXT)) {
+            let y: By = yaml(rf, o);
+            ghosts.extend(acts(&y).iter().filter(|a| is_ghost(a)).map(|a| (o.path.clone(), a.clone())));
+            maps.insert(o.path.clone(), y);
+        }
+        assert!(!ghosts.is_empty());
+        let is_check = |a: &Nd| -> bool { gyaml(a) == "CheckAttentionActor_Ghost" };
+        let total: usize = maps.values().map(|y| acts(y).iter().filter(|a| is_check(a)).count()).sum();
+        assert_eq!(total, ghosts.len(), "one prompt per ghost");
+        assert!(maps.iter().all(|(f, y)| f.ends_with("_Static.bcett.byml.zs") || !acts(y).iter().any(is_check)), "prompts stand in the static files only");
+        let mut texts: Tree<String, String> = Tree::new();
+        for (file, g) in &ghosts {
+            let home: String = file.replace("_Dynamic.", "_Static.");
+            let y: &By = maps.get(&home).unwrap_or_else(|| panic!("{home} is not written"));
+            let up: [f32; 3] = vec3(g, "Translate").unwrap();
+            let stands = |a: &Nd| -> bool { vec3(a, "Translate").is_some_and(|v| v[0] == up[0] && v[2] == up[2] && (up[1] - v[1] - 0.9).abs() < 1e-3) };
+            let chk: &Nd = acts(y).iter().find(|a| is_check(a) && stands(a) && a.get(KEY) == g.get(KEY)).unwrap_or_else(|| panic!("{home}: no prompt under the ghost at {up:?}"));
+            let named = |grp: &Nd, id: &str| -> Option<u64> {
+                let refs: &[Nd] = grp.get("References")?.as_arr()?;
+                match refs.iter().find(|r| r.get("Id").and_then(Nd::as_str) == Some(id))?.get("Reference") {
+                    Some(Nd::U64(h)) => Some(*h),
+                    _ => None,
+                }
+            };
+            let groups: Vec<&Nd> = y.root.get("AiGroups").and_then(Nd::as_arr).unwrap().iter().filter(|x| named(x, seals::CHECK_ID).is_some_and(|h| Some(h) == hof(chk))).collect();
+            assert_eq!(groups.len(), 1, "{home}: one logic group per prompt");
+            assert_eq!(groups[0].get("Logic").and_then(Nd::as_str), Some(seals::SEAL_MODULE));
+            let req: &Nd = acts(y).iter().find(|a| hof(a) == named(groups[0], seals::REQ_ID)).unwrap();
+            assert_eq!(gyaml(req), "EventRequestActor");
+            assert_eq!(req.get("Translate"), chk.get("Translate"));
+            let flag: &str = flag_of(g).unwrap().0;
+            let souls: Vec<String> = flag.strip_prefix(PREFIX).unwrap_or(flag).split(JOIN).map_while(|p| p.strip_prefix(FP)).map(str::to_string).collect();
+            assert!(!souls.is_empty() && souls.iter().all(|s| s.starts_with("Region_") == mode.regional()), "{flag}");
+            let event: String = format!("Ootrr_GhostCheck_{}", seals::seal_key(&souls));
+            assert_eq!(req.get("Dynamic").and_then(|v| v.get("RequestEventName")).and_then(Nd::as_str), Some(event.as_str()));
+            texts.insert(event, seals::ghost_text(&souls));
+        }
+        let out = |p: &str| -> &Out { outs.iter().find(|o| o.path == p).unwrap_or_else(|| panic!("{p} is not written")) };
+        assert!(outs.iter().any(|o| o.path == seals::SEAL_LOGIC));
+        let flows: usize = outs.iter().filter(|o| o.path.starts_with("Event/EventFlow/Ootrr_GhostCheck_")).count();
+        assert_eq!(flows, texts.len());
+        for event in texts.keys() {
+            let flow: Vec<u8> = rf.zs.decompress(&out(&format!("Event/EventFlow/{event}.bfevfl.zs")).z).unwrap();
+            let line: String = format!("EventFlowMsg/AllSage:{event}");
+            assert!(flow.windows(line.len()).any(|w| w == line.as_bytes()), "{event} says its own line");
+        }
+        for t in [seals::EVENT_TABLE, ANALYZED_TABLE] {
+            let y: By = yaml(rf, out(t));
+            let ids: Set<&str> = y.root.as_arr().unwrap().iter().filter_map(id).collect();
+            assert!(texts.keys().all(|e| ids.contains(e.as_str())), "{t}");
+        }
+        for l in crate::hints::languages(rf).unwrap() {
+            let es: Vec<Se> = sarc::parse(&rf.zs.decompress(&out(&l).z).unwrap()).unwrap();
+            let m: msbt::Msbt = msbt::parse(&sarc::get(&es, seals::MSG_FILE).unwrap().data).unwrap();
+            for (event, text) in &texts {
+                assert_eq!(&msbt::to_markup(&m.text(event).unwrap()), text, "{l}");
+            }
+        }
+        println!("PROMPTS {mode:?}: {} prompts, {} texts", ghosts.len(), texts.len());
+    }
+
+    #[test]
+    fn feat_every_map_with_a_swappable_enemy_can_hold_a_prompt() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let placed: &[ed::Placement] = &ed::data().unwrap().placements;
+        let maps: Set<&str> = placed.iter().map(|p| p.map.as_str()).collect();
+        let foes: Set<u64> = placed.iter().filter(|p| p.source == ed::Source::Vanilla).filter_map(|p| p.hash).collect();
+        let all: Vec<String> = crate::difficulty::extras::files(&rf).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let mut seen: usize = 0;
+        for file in all.iter().filter(|f| f.ends_with(EXT) && maps.iter().any(|m| f.starts_with(&format!("Banc/{m}/")))) {
+            if open(&mut rf, &none, file).unwrap().used.is_disjoint(&foes) {
+                continue;
+            }
+            seen += 1;
+            let home: String = prompt_file(file);
+            if !rf.has(&home).unwrap() || !grouped(&open(&mut rf, &none, &home).unwrap()) {
+                bad.push(file.clone());
+            }
+        }
+        assert!(seen > 20 && bad.is_empty(), "{seen} {bad:?}");
+    }
+
+    #[test]
+    fn feat_the_prompt_stage_names_no_file_twice_after_the_door_seals() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let mode: Mode = Mode::Enemies;
+        let rows: Vec<Row> = bound_mode(d, mode, &[], &[]);
+        let mut late: Vec<Out> = crate::difficulty::enemy_presence::stage(&mut rf, &none, d, &rows, &[]).unwrap().0;
+        let sealed: Vec<Out> = {
+            let have = |p: &str| -> Option<Vec<u8>> { late.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
+            seals::stage_mode(&mut rf, &have, d, &rows, &[], mode).unwrap().0
+        };
+        crate::difficulty::merge(&mut late, sealed);
+        let have = |p: &str| -> Option<Vec<u8>> { late.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
+        let outs: Vec<Out> = stage(&mut rf, &have, d, &rows, &[], &[], &Set::new()).unwrap().0;
+        crate::staging::once("ghosts", outs.iter().map(|o| o.path.as_str())).unwrap();
+        assert!(outs.iter().all(|o| o.path != seals::SEAL_LOGIC), "the door seals wrote the logic already");
+        for t in [ACTOR_INFO, GAME_ACTOR_INFO] {
+            let y: By = yaml(&mut rf, outs.iter().find(|o| o.path == t).unwrap());
+            for name in [GHOST_ACTOR, "CheckAttentionActor_Ghost", "CheckAttentionActor_Soul"] {
+                assert!(find(&y, name).is_some(), "{t} {name}");
+            }
+        }
+        let pack: &Out = outs.iter().find(|o| o.path == GHOST_CHECK_PACK).unwrap();
+        let es: Vec<Se> = sarc::parse(&rf.zs.decompress(&pack.z).unwrap()).unwrap();
+        let files: [String; 3] = seals::check_files("CheckAttentionActor_Ghost");
+        let client: By = By::parse(&sarc::get(&es, &files[2]).unwrap().data).unwrap();
+        let checks: &[Nd] = client.root.get("CheckList").and_then(Nd::as_arr).unwrap();
+        assert_eq!(checks.len(), 1, "the angle check is gone");
+        assert_eq!(checks[0].get("CheckType"), Some(&Nd::U32(2867159376)));
+        let fan: &Nd = checks[0].get("CheckTypeAreaFan").unwrap();
+        for (k, v) in [("AttentionFanAngle", 360.0), ("AttentionFanRadius", 2.0), ("AttentionFanBottom", 0.5), ("AttentionFanTop", 2.0)] {
+            assert_eq!(fan.get(k), Some(&Nd::F32(v)), "{k}");
+        }
+        assert_eq!(fan.get("IsAreaExpandFromPlayer"), Some(&Nd::Bool(false)));
+        let Some(Nd::Map(slack)) = fan.get("AutoMarginPickup") else {
+            panic!("the fan has no pickup margin");
+        };
+        assert!(!slack.is_empty() && slack.iter().all(|(_, v)| *v == Nd::F32(0.1)), "{slack:?}");
+        let mut sizes: Rst = rst::load(&mut rf).unwrap();
+        for o in &outs {
+            crate::staging::grow_out(&mut rf, &mut sizes, o).unwrap();
+        }
+        for n in files.iter().map(String::as_str).chain([GHOST_CHECK_PACK]) {
+            assert!(sizes.get(n).is_some(), "{n} has a size table entry");
+        }
+        let base: [String; 3] = seals::check_files("CheckAttentionActor");
+        for (n, b) in files.iter().zip(&base) {
+            assert!(sizes.get(b).is_none_or(|s| sizes.get(n).is_some_and(|x| x + 0x100 >= s)), "{n} is sized like {b}");
+        }
+    }
+
     #[test]
     fn feat_the_floor_under_a_spot_does_not_move_with_a_swapped_enemy() {
         let d: &ed::Data = ed::data().unwrap();
@@ -581,6 +838,7 @@ mod tests {
         let mut o: Opts = Opts::default();
         let outs: Vec<Out> = built(&mut rf, &format!("doors_{mode:?}"), &o, mode);
         let doors: Seen = check(&mut rf, d, &outs, mode);
+        check_prompts(&mut rf, &outs, mode);
         println!("HEIGHTS {mode:?}: {} of {} ghosts lowered to an item spot, {} more than 1.4 above the floor {:?}", doors.spots, doors.ghosts, doors.high.len(), doors.high);
         assert!(doors.spots > 0, "some ghosts float over the item spot of a raised enemy");
         assert!(doors.high.is_empty(), "no ghost is out of reach over the floor: {:?}", doors.high);
@@ -594,6 +852,7 @@ mod tests {
         o.gates = true;
         let outs: Vec<Out> = built(&mut rf, &format!("gates_{mode:?}"), &o, mode);
         let gated: Seen = check(&mut rf, d, &outs, mode);
+        check_prompts(&mut rf, &outs, mode);
         println!("GHOSTS {mode:?} with custom gates: {} ghosts, {} with an old condition, {:?}", gated.ghosts, gated.old, gated.maps);
         assert!(gated.high.is_empty(), "no gate ghost is out of reach over the floor: {:?}", gated.high);
         assert!(gated.ghosts > doors.ghosts);
@@ -627,6 +886,7 @@ mod tests {
         let count = |rf: &mut Romfs, name: &str, ids: &[&Row]| -> (usize, Vec<Out>) {
             let holders: Set<String> = ids.iter().map(|r| r.id.clone()).collect();
             let outs: Vec<Out> = built_with(rf, name, &o, mode, &holders);
+            check_prompts(rf, &outs, mode);
             (check(rf, d, &outs, mode).ghosts, outs)
         };
         let plain: usize = count(&mut rf, "holders_none", &[]).0;
@@ -710,11 +970,11 @@ mod tests {
             return;
         };
         let mut o: Opts = Opts::default();
-        assert!(built(&mut rf, "off_plain", &o, Mode::Off).iter().all(|x| x.path != GHOST_PACK));
+        assert!(built(&mut rf, "off_plain", &o, Mode::Off).is_empty());
         o.gates = true;
         let outs: Vec<Out> = built(&mut rf, "off_gates", &o, Mode::Off);
         assert!(outs.iter().any(|x| x.path.ends_with(EXT)), "the gates write maps, so there is something to look at");
-        assert!(outs.iter().all(|x| x.path != GHOST_PACK));
+        assert!(outs.iter().all(|x| !writes(&x.path)));
         for x in outs.iter().filter(|x| x.path.ends_with(EXT)) {
             assert!(!acts(&yaml(&mut rf, x)).iter().any(is_ghost), "{}", x.path);
         }
