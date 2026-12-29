@@ -1,5 +1,3 @@
-use std::f32::consts::TAU;
-
 pub mod dark;
 pub mod item;
 pub mod look;
@@ -12,7 +10,7 @@ use crate::custom_enemies::pack::{self, actor_file, current, pack_of, read_z, Ta
 use crate::difficulty::backup::{feed, flag, switch, MAT33, MAT34, PLACE, SPLIT, WAKE};
 use crate::difficulty::fairy::GET;
 use crate::difficulty::hook::PARALLEL;
-use crate::difficulty::spawn::{LESS_S32, PICK_S32};
+use crate::difficulty::spawn::{LESS_S32, PICK_S32, SUM};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -28,7 +26,7 @@ use crate::zs;
 
 pub const NUM: u16 = 772;
 pub const SETTING: &str = "enemy_health_bars";
-pub const NOTE: &str = "Shows a ring of small hearts under Navi while Z-targeting an enemy. Each tiny heart is 4 health and each larger heart is 20.";
+pub const NOTE: &str = "Shows a line of small hearts under Navi while Z-targeting an enemy. Each tiny heart is 4 health and each larger heart is 20.";
 
 pub const HEART_BASE: &str = "Shop_Heart";
 pub const HEART_CLASS: &str = "Ootrr_HpHeart";
@@ -47,19 +45,21 @@ pub const TINY_SLOTS: i32 = 5;
 pub const SMALL_HP: i32 = 20;
 pub const TINY_HP: i32 = 4;
 pub const SMALL_SCALE: f32 = 0.42;
-pub const TINY_SCALE: f32 = 0.26;
-pub const SMALL_RADIUS: f32 = 0.36;
-pub const TINY_RADIUS: f32 = 0.22;
-pub const RING_Y: f32 = -0.25;
+pub const TINY_SCALE: f32 = 0.28;
+pub const PER_ROW: i32 = 5;
+pub const SMALL_STEP: f32 = 0.17;
+pub const TINY_STEP: f32 = 0.115;
+pub const SMALL_Y: [f32; 2] = [-0.28, -0.43];
+pub const TINY_Y: [f32; 3] = [-0.28, -0.42, -0.57];
 pub const DEPENDENCY: u32 = 3_707_532_803;
 pub const KEPT_WITH_HOLDER: u32 = 122_156_233;
 pub const NAVI_HEAP_EXTRA: i32 = 0x40000;
 pub const BONE: &str = "Skl_Root";
 pub const KEYS: [(&str, &str, i32, f32); 4] = [
-    (SMALL_KEY, HEART_CLASS, SMALL_SLOTS, SMALL_RADIUS),
-    (SMALL_DARK_KEY, DARK_CLASS, SMALL_SLOTS, SMALL_RADIUS),
-    (TINY_KEY, HEART_CLASS, TINY_SLOTS, TINY_RADIUS),
-    (TINY_DARK_KEY, DARK_CLASS, TINY_SLOTS, TINY_RADIUS),
+    (SMALL_KEY, HEART_CLASS, SMALL_SLOTS, SMALL_STEP),
+    (SMALL_DARK_KEY, DARK_CLASS, SMALL_SLOTS, SMALL_STEP),
+    (TINY_KEY, HEART_CLASS, TINY_SLOTS, TINY_STEP),
+    (TINY_DARK_KEY, DARK_CLASS, TINY_SLOTS, TINY_STEP),
 ];
 const REDUCE: [i32; 4] = [8 * SMALL_HP, 4 * SMALL_HP, 2 * SMALL_HP, SMALL_HP];
 
@@ -68,6 +68,8 @@ const LOCKON_BOOL: usize = 44;
 const UPDATE_PAR: usize = 6;
 const LIFE_BY_ACTOR: &str = "QueryLifeGetLifeByActor";
 const SUB_S32: &str = "QueryMathSubS32";
+const PICK_F32: &str = "QuerySelectF32ByBool";
+const MAKE_VEC: &str = "QueryMathMakeVector3fFromXYZ";
 const LE_SEL: &str = "SelectorMathLessOrEqualS32";
 const SLEEP: &str = "OneShotActorHolderRequestSleep";
 const BIND_HOLDER: &str = "OneShotModelBindSetBindActorHolder";
@@ -120,7 +122,7 @@ pub fn setting() -> Setting {
         .wire_code(2)
         .opt("key", "Key Item", "Adds Health Sight to the item pool in big chests.")
         .wire_code(3)
-        .opt("on", "Start With", "Shows a ring of small hearts under Navi while Z-targeting an enemy from the start.")
+        .opt("on", "Start With", "Shows a line of small hearts under Navi while Z-targeting an enemy from the start.")
         .wire_code(1)
 }
 
@@ -177,26 +179,24 @@ fn move_int_plug_to_group5(a: &mut Ainb, el: usize, from: usize, name: &str) -> 
     Ok(())
 }
 
-fn ring_pos(i: i32, count: i32, radius: f32, y: f32) -> (f32, f32, f32) {
-    let ang: f32 = TAU * (i as f32) / (count as f32);
-    (radius * ang.sin(), y, radius * ang.cos())
+fn line_x(i: i32, count: i32, step: f32) -> f32 {
+    (i as f32 - (count - 1) as f32 * 0.5) * step
 }
 
-fn ring_bind_settings(count: i32, radius: f32, y: f32) -> Node {
+fn line_bind_settings(count: i32, step: f32) -> Node {
     let mut list: Vec<Node> = Vec::with_capacity(count as usize);
     for i in 0..count {
-        let (x, ry, z): (f32, f32, f32) = ring_pos(i, count, radius, y);
         list.push(Node::Map(vec![
             ("BoneName".to_string(), Node::Str(BONE.to_string())),
             ("ModelBindType".to_string(), Node::I32(0)),
             ("RotOffset".to_string(), vec3_node(0.0, 0.0, 0.0)),
-            ("TransOffset".to_string(), vec3_node(x, ry, z)),
+            ("TransOffset".to_string(), vec3_node(line_x(i % PER_ROW, PER_ROW, step), SMALL_Y[(i / PER_ROW) as usize], 0.0)),
         ]));
     }
     Node::Arr(list)
 }
 
-fn hold_setting(class: &str, max: i32, radius: f32, y: f32) -> Node {
+fn hold_setting(class: &str, max: i32, step: f32) -> Node {
     Node::Map(vec![
         ("Actor".to_string(), Node::Str(format!("Work/Actor/{class}.engine__actor__ActorParam.gyml"))),
         ("DependencyWithHolder".to_string(), Node::U32(DEPENDENCY)),
@@ -207,15 +207,15 @@ fn hold_setting(class: &str, max: i32, radius: f32, y: f32) -> Node {
         ("IsEnableSleepDeleteWithHolder".to_string(), Node::Bool(true)),
         ("IsModelBind".to_string(), Node::Bool(true)),
         ("MaxActors".to_string(), Node::I32(max)),
-        ("ModelBindSettings".to_string(), ring_bind_settings(max, radius, y)),
+        ("ModelBindSettings".to_string(), line_bind_settings(max, step)),
         ("ResidentTypeIfAlsoHolder".to_string(), Node::U32(KEPT_WITH_HOLDER)),
     ])
 }
 
 pub fn holder_param_bytes() -> Res<Vec<u8>> {
     let mut settings: Node = Node::Map(Vec::new());
-    for (key, class, slots, radius) in KEYS {
-        settings.set(key, hold_setting(class, slots, radius, RING_Y));
+    for (key, class, slots, step) in KEYS {
+        settings.set(key, hold_setting(class, slots, step));
     }
     let y: Byml = Byml { root: Node::Map(vec![("ActorHoldSettings".to_string(), settings)]), version: BYML_VER, big: false };
     y.write()
@@ -247,11 +247,57 @@ pub fn build_heart_pack(base: &[Entry], _from: &str, class: &str) -> Res<Vec<Ent
     Ok(out)
 }
 
+fn below(a: &mut Ainb, tag: &str, src: (usize, i16), limit: i32) -> Res<usize> {
+    let less: usize = a.add_node(&Spec::query(LESS_S32, tag).linked(0, "S32", src.0, src.1).constant(0, "S32Base", s32_bytes(limit)).out(1, "Bool"))?;
+    move_int_plug_to_group5(a, less, src.0, "S32")?;
+    Ok(less)
+}
+
+fn larger(a: &mut Ainb, tag: &str, x: usize, y: usize) -> Res<usize> {
+    let less: usize = a.add_node(&Spec::query(LESS_S32, &format!("{tag} less")).linked(0, "S32", x, 0).linked(0, "S32Base", y, 0).out(1, "Bool"))?;
+    move_int_plug_to_group5(a, less, x, "S32")?;
+    move_int_plug_to_group5(a, less, y, "S32Base")?;
+    let pick: usize = a.add_node(&Spec::query(PICK_S32, &format!("{tag} pick")).linked(0, "FalseValue", x, 0).linked(0, "TrueValue", y, 0).linked(1, "Bool", less, 0).out(0, "S32"))?;
+    move_int_plug_to_group5(a, pick, x, "FalseValue")?;
+    move_int_plug_to_group5(a, pick, y, "TrueValue")?;
+    Ok(pick)
+}
+
+fn float_in<'a>(s: Spec<'a>, name: &'a str, from: Option<usize>, v: f32) -> Spec<'a> {
+    match from {
+        Some(n) => s.linked(2, name, n, 0),
+        None => s.constant(2, name, v.to_le_bytes().to_vec()),
+    }
+}
+
+fn stepped(a: &mut Ainb, tag: &str, src: (usize, i16), steps: &[(i32, f32)], last: f32) -> Res<usize> {
+    let mut at: Option<usize> = None;
+    for (limit, v) in steps.iter().rev() {
+        let ask: usize = below(a, &format!("{tag} below {limit}"), src, *limit)?;
+        let seed: String = format!("{tag} pick {limit}");
+        let s: Spec = Spec::query(PICK_F32, &seed).linked(1, "Bool", ask, 0).constant(2, "A", v.to_le_bytes().to_vec());
+        at = Some(a.add_node(&float_in(s, "B", at, last).out(2, "F32"))?);
+    }
+    at.ok_or(E::Format("enemy health bars: a value has no steps"))
+}
+
+fn line(a: &mut Ainb, tag: &str, src: (usize, i16), first: i32, every: i32, step: f32, y: (Option<usize>, f32)) -> Res<usize> {
+    let lefts: [(i32, f32); 4] = [1, 2, 3, 4].map(|n: i32| (first + n * every, line_x(0, n, step)));
+    let x: usize = stepped(a, &format!("{tag} left"), src, &lefts, line_x(0, PER_ROW, step))?;
+    let s: Spec = Spec::query(MAKE_VEC, tag).linked(2, "X", x, 0);
+    a.add_node(&float_in(float_in(s, "Y", y.0, y.1), "Z", None, 0.0).out(4, "Vector3f"))
+}
+
+fn along(a: &mut Ainb, tag: &str, line: usize, x: f32) -> Res<usize> {
+    let spot: usize = a.add_node(&Spec::query(SUM, &format!("{tag} spot")).linked(4, "InputA", line, 0).constant(4, "InputB", vec3_bytes(x, 0.0, 0.0)).out(4, "Result"))?;
+    feed(a, line, spot, "Vector3f")?;
+    Ok(spot)
+}
+
 fn reduce_step(a: &mut Ainb, tag: &str, val: usize, val_out: i16, step: i32) -> Res<usize> {
     let sub: usize = a.add_node(&Spec::query(SUB_S32, &format!("{tag} sub {step}")).linked(0, "InputA", val, val_out).constant(0, "InputB", s32_bytes(step)).out(0, "Result"))?;
     move_int_plug_to_group5(a, sub, val, "InputA")?;
-    let less: usize = a.add_node(&Spec::query(LESS_S32, &format!("{tag} less {step}")).linked(0, "S32", val, val_out).constant(0, "S32Base", s32_bytes(step)).out(1, "Bool"))?;
-    move_int_plug_to_group5(a, less, val, "S32")?;
+    let less: usize = below(a, &format!("{tag} less {step}"), (val, val_out), step)?;
     let pick: usize = a.add_node(&Spec::query(PICK_S32, &format!("{tag} pick {step}")).linked(0, "FalseValue", sub, 0).linked(0, "TrueValue", val, val_out).linked(1, "Bool", less, 0).out(0, "S32"))?;
     move_int_plug_to_group5(a, pick, sub, "FalseValue")?;
     move_int_plug_to_group5(a, pick, val, "TrueValue")?;
@@ -272,7 +318,7 @@ struct Slot<'a> {
     dark: &'a str,
     idx: i32,
     scale: f32,
-    offset: (f32, f32, f32),
+    spot: usize,
     pos_node: usize,
 }
 
@@ -309,8 +355,9 @@ fn show(a: &mut Ainb, s: &Slot, on: &str, off: &str) -> Res<usize> {
             .constant(3, "ActorHolderKey", key)
             .constant(3, "BindBoneName", bone)
             .constant(4, "RotOffset", vec3_bytes(0.0, 0.0, 0.0))
-            .constant(4, "TransOffset", vec3_bytes(s.offset.0, s.offset.1, s.offset.2)),
+            .linked(4, "TransOffset", s.spot, 0),
     )?;
+    feed(a, s.spot, bind, "Result")?;
     let other: usize = sleep(a, &format!("{tag} other sleep"), off, Some(s.idx))?;
     par(a, &format!("{tag} show"), &[wake, bind, other])
 }
@@ -379,12 +426,23 @@ pub fn patch_navi_utility(raw: &[u8], gate_flag: Option<&str>) -> Res<Vec<u8>> {
     let max_rem: usize = remainder(&mut a, "ootrr hp max rem", life, 0)?;
     let now_rem: usize = remainder(&mut a, "ootrr hp now rem", life, 1)?;
     let mut slot_nodes: Vec<usize> = Vec::with_capacity((SMALL_SLOTS + TINY_SLOTS) as usize);
-    for i in 0..SMALL_SLOTS {
-        let s: Slot = Slot { tag: format!("ootrr hp small {i}"), lit: SMALL_KEY, dark: SMALL_DARK_KEY, idx: i, scale: SMALL_SCALE, offset: ring_pos(i, SMALL_SLOTS, SMALL_RADIUS, RING_Y), pos_node: split };
-        slot_nodes.push(slot_gate(&mut a, &s, (life, 0), (life, 1), (i + 1) * SMALL_HP - 1)?);
+    for (row, y) in (0..).zip(SMALL_Y) {
+        let at: usize = line(&mut a, &format!("ootrr hp small line {row}"), (life, 0), (row * PER_ROW + 1) * SMALL_HP, SMALL_HP, SMALL_STEP, (None, y))?;
+        for i in row * PER_ROW..(row + 1) * PER_ROW {
+            let tag: String = format!("ootrr hp small {i}");
+            let spot: usize = along(&mut a, &tag, at, (i % PER_ROW) as f32 * SMALL_STEP)?;
+            let s: Slot = Slot { tag, lit: SMALL_KEY, dark: SMALL_DARK_KEY, idx: i, scale: SMALL_SCALE, spot, pos_node: split };
+            slot_nodes.push(slot_gate(&mut a, &s, (life, 0), (life, 1), (i + 1) * SMALL_HP - 1)?);
+        }
     }
+    let most: usize = larger(&mut a, "ootrr hp tiny count", max_rem, now_rem)?;
+    let drops: [(i32, f32); 2] = [(SMALL_HP, TINY_Y[0]), ((PER_ROW + 1) * SMALL_HP, TINY_Y[1])];
+    let tiny_y: usize = stepped(&mut a, "ootrr hp tiny height", (life, 0), &drops, TINY_Y[2])?;
+    let tiny_line: usize = line(&mut a, "ootrr hp tiny line", (most, 0), 1, TINY_HP, TINY_STEP, (Some(tiny_y), 0.0))?;
     for i in 0..TINY_SLOTS {
-        let s: Slot = Slot { tag: format!("ootrr hp tiny {i}"), lit: TINY_KEY, dark: TINY_DARK_KEY, idx: i, scale: TINY_SCALE, offset: ring_pos(i, TINY_SLOTS, TINY_RADIUS, RING_Y), pos_node: split };
+        let tag: String = format!("ootrr hp tiny {i}");
+        let spot: usize = along(&mut a, &tag, tiny_line, i as f32 * TINY_STEP)?;
+        let s: Slot = Slot { tag, lit: TINY_KEY, dark: TINY_DARK_KEY, idx: i, scale: TINY_SCALE, spot, pos_node: split };
         slot_nodes.push(slot_gate(&mut a, &s, (max_rem, 0), (now_rem, 0), i * TINY_HP)?);
     }
     let active: usize = par(&mut a, "ootrr hp active", &slot_nodes)?;
@@ -544,7 +602,14 @@ mod tests {
         for (key, _, n, _) in KEYS {
             assert_eq!(util.find_els(WAKE).into_iter().filter(|i| util.in_str(*i, "Key") == Some(key)).count(), n as usize, "{key}");
         }
-        assert!(RING_Y < 0.0 && RING_Y >= -0.30 && SMALL_RADIUS <= 0.40 && TINY_RADIUS <= 0.25);
+        assert_eq!(util.find_els(LESS_S32).len(), 2 * REDUCE.len() + 4 * (SMALL_Y.len() + 1) + 1 + (TINY_Y.len() - 1));
+        for i in util.find_els(BIND_HOLDER) {
+            let from: Input = util.input(4, util.find_in(i, 4, "TransOffset").unwrap()).unwrap();
+            assert_eq!(util.el_name(from.src as usize), SUM);
+            assert!(util.params[from.src as usize].group(0).iter().any(|p| p.a as usize == i && util.s(p.b) == "Result"));
+        }
+        let old: Ainb = Ainb::parse(&sarc::get(&sarc::parse(&navi_raw).unwrap(), NAVI_UTILITY).unwrap().data).unwrap();
+        eprintln!("Navi graph: {} -> {} nodes, {util_len} bytes", old.els.len(), util.els.len());
     }
 
     #[test]
@@ -570,6 +635,7 @@ mod tests {
         now: i32,
         awake: BS<(String, i32)>,
         asleep: BS<(String, i32)>,
+        binds: Vec<usize>,
     }
 
     impl Bar<'_> {
@@ -582,12 +648,40 @@ mod tests {
             match self.a.el_name(i) {
                 LIFE_BY_ACTOR => [self.max, self.now][out as usize],
                 SUB_S32 => self.number(i, "InputA") - self.number(i, "InputB"),
-                PICK_S32 => {
-                    let ask: usize = self.a.input(1, self.a.find_in(i, 1, "Bool").unwrap()).unwrap().src as usize;
-                    assert_eq!(self.a.el_name(ask), LESS_S32);
-                    self.number(i, if self.number(ask, "S32") < self.number(ask, "S32Base") { "TrueValue" } else { "FalseValue" })
-                }
+                PICK_S32 => self.number(i, if self.truth(i) { "TrueValue" } else { "FalseValue" }),
                 n => panic!("{n} gives no number"),
+            }
+        }
+
+        fn truth(&self, i: usize) -> bool {
+            let ask: usize = self.a.input(1, self.a.find_in(i, 1, "Bool").unwrap()).unwrap().src as usize;
+            assert_eq!(self.a.el_name(ask), LESS_S32);
+            self.number(ask, "S32") < self.number(ask, "S32Base")
+        }
+
+        fn float(&self, i: usize, name: &str) -> f32 {
+            let x: Input = self.a.input(2, self.a.find_in(i, 2, name).unwrap()).unwrap();
+            if x.src < 0 {
+                return f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]);
+            }
+            let from: usize = x.src as usize;
+            assert_eq!(self.a.el_name(from), PICK_F32);
+            self.float(from, if self.truth(from) { "A" } else { "B" })
+        }
+
+        fn vector(&self, i: usize, name: &str) -> [f32; 3] {
+            let x: Input = self.a.input(4, self.a.find_in(i, 4, name).unwrap()).unwrap();
+            if x.src < 0 {
+                return [0, 4, 8].map(|k| f32::from_le_bytes([x.val[k], x.val[k + 1], x.val[k + 2], x.val[k + 3]]));
+            }
+            let from: usize = x.src as usize;
+            match self.a.el_name(from) {
+                MAKE_VEC => ["X", "Y", "Z"].map(|k| self.float(from, k)),
+                SUM => {
+                    let (p, q): ([f32; 3], [f32; 3]) = (self.vector(from, "InputA"), self.vector(from, "InputB"));
+                    [0, 1, 2].map(|k| p[k] + q[k])
+                }
+                n => panic!("{n} gives no vector"),
             }
         }
 
@@ -602,7 +696,7 @@ mod tests {
             match name.as_str() {
                 WAKE => assert!(self.awake.insert(slot(self.a))),
                 SLEEP => assert!(self.asleep.insert(slot(self.a))),
-                BIND_HOLDER => {}
+                BIND_HOLDER => self.binds.push(i),
                 _ => {
                     assert_eq!(self.a.el_type(i), PARALLEL);
                     kids.iter().for_each(|k| self.run(k.0));
@@ -612,7 +706,7 @@ mod tests {
     }
 
     fn shown(a: &Ainb, active: usize, now: i32, max: i32) -> [usize; 4] {
-        let mut b: Bar = Bar { a, max, now, awake: BS::new(), asleep: BS::new() };
+        let mut b: Bar = Bar { a, max, now, awake: BS::new(), asleep: BS::new(), binds: Vec::new() };
         b.run(active);
         assert!(b.awake.is_disjoint(&b.asleep), "{now}/{max}");
         assert_eq!(b.awake.len() + b.asleep.len(), KEYS.iter().map(|k| k.2 as usize).sum::<usize>(), "{now}/{max}: every heart is told what to do");
@@ -658,6 +752,94 @@ mod tests {
                 assert_eq!((big, tiny), ((now / 20) as usize, ((now % 20 + 3) / 4) as usize), "{now}/{max}: the bright hearts are the health left");
                 assert_eq!(big + big_dark, (max / 20) as usize, "{now}/{max}");
                 assert_eq!(tiny + tiny_dark, tiny.max(((max % 20 + 3) / 4) as usize), "{now}/{max}");
+            }
+        }
+    }
+
+    struct Heart {
+        big: bool,
+        lit: bool,
+        idx: i32,
+        at: [f32; 3],
+    }
+
+    fn rows_shown(a: &Ainb, active: usize, now: i32, max: i32) -> Vec<Vec<Heart>> {
+        let mut b: Bar = Bar { a, max, now, awake: BS::new(), asleep: BS::new(), binds: Vec::new() };
+        b.run(active);
+        let mut all: Vec<Heart> = Vec::new();
+        for i in &b.binds {
+            let (key, idx): (&str, i32) = (a.in_str(*i, "ActorHolderKey").unwrap(), a.in_s32(*i, "ActorHolderIndex").unwrap());
+            assert!(b.awake.contains(&(key.to_string(), idx)));
+            all.push(Heart { big: [SMALL_KEY, SMALL_DARK_KEY].contains(&key), lit: [SMALL_KEY, TINY_KEY].contains(&key), idx, at: b.vector(*i, "TransOffset") });
+        }
+        assert_eq!(all.len(), b.awake.len());
+        all.sort_by(|p, q| q.at[1].total_cmp(&p.at[1]).then(q.big.cmp(&p.big)).then(p.idx.cmp(&q.idx)));
+        let mut rows: Vec<Vec<Heart>> = Vec::new();
+        for h in all {
+            match rows.last_mut() {
+                Some(r) if r[0].at[1] == h.at[1] => r.push(h),
+                _ => rows.push(vec![h]),
+            }
+        }
+        rows
+    }
+
+    #[test]
+    fn feat_the_hearts_stand_in_centred_lines_from_left_to_right() {
+        const SMALL_WIDE: f32 = 0.135;
+        const TINY_WIDE: f32 = 0.090;
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let base: Vec<Entry> = sarc::parse(&rf.read_zs(NAVI_PACK).unwrap()).unwrap();
+        let a: Ainb = Ainb::parse(&patch_navi_utility(&sarc::get(&base, NAVI_UTILITY).unwrap().data, None).unwrap()).unwrap();
+        let lockon: usize = a.params[UPDATE_PAR].group(2).last().unwrap().a as usize;
+        let active: usize = a.params[lockon].group(2).iter().map(|p| p.a as usize).max_by_key(|k| a.params[*k].group(2).len()).unwrap();
+        let near = |p: f32, q: f32| -> bool { (p - q).abs() < 1e-5 };
+        for n in 1..=PER_ROW {
+            for (hp, step) in [(n * TINY_HP - 1, TINY_STEP), (n * SMALL_HP, SMALL_STEP)] {
+                let rows: Vec<Vec<Heart>> = rows_shown(&a, active, hp, hp);
+                assert_eq!(rows.len(), 1, "{hp}");
+                assert_eq!(rows[0].len(), n as usize, "{hp}");
+                for (i, h) in rows[0].iter().enumerate() {
+                    assert!(near(h.at[0], (i as f32 - (n - 1) as f32 / 2.0) * step) && near(h.at[1], -0.28), "{hp}: {:?}", h.at);
+                }
+            }
+        }
+        let heights: [((i32, i32), &[(bool, f32)]); 9] = [
+            ((2, 9), &[(false, -0.28)]),
+            ((19, 19), &[(false, -0.28)]),
+            ((40, 40), &[(true, -0.28)]),
+            ((8, 40), &[(true, -0.28), (false, -0.42)]),
+            ((34, 40), &[(true, -0.28), (false, -0.42)]),
+            ((21, 21), &[(true, -0.28), (false, -0.42)]),
+            ((110, 110), &[(true, -0.28), (false, -0.42)]),
+            ((130, 130), &[(true, -0.28), (true, -0.43), (false, -0.57)]),
+            ((200, 200), &[(true, -0.28), (true, -0.43)]),
+        ];
+        for ((now, max), want) in heights {
+            let got: Vec<(bool, f32)> = rows_shown(&a, active, now, max).iter().map(|r| (r[0].big, r[0].at[1])).collect();
+            assert_eq!(got, want, "{now}/{max}");
+        }
+        for max in (1..=24).chain([36, 40, 48, 60, 70, 81, 99, 100, 101, 119, 120, 139, 140, 200, 219]) {
+            for now in [max, max * 2 / 3, max / 2, 1, 0] {
+                let rows: Vec<Vec<Heart>> = rows_shown(&a, active, now, max);
+                for r in &rows {
+                    let (step, wide): (f32, f32) = if r[0].big { (SMALL_STEP, SMALL_WIDE) } else { (TINY_STEP, TINY_WIDE) };
+                    assert!(step > wide && r.len() <= PER_ROW as usize);
+                    assert!(r.iter().all(|h| h.big == r[0].big && h.at[2] == 0.0 && h.at[1] < 0.0), "{now}/{max}");
+                    assert!(near(r[0].at[0], -r[r.len() - 1].at[0]), "{now}/{max}: centred");
+                    for w in r.windows(2) {
+                        assert!(w[1].idx == w[0].idx + 1 && near(w[1].at[0] - w[0].at[0], step), "{now}/{max}: left to right");
+                        assert!(w[0].lit || !w[1].lit, "{now}/{max}: bright hearts on the left");
+                    }
+                }
+                for w in rows.windows(2) {
+                    let wide = |r: &[Heart]| -> f32 { if r[0].big { SMALL_WIDE } else { TINY_WIDE } };
+                    assert!(w[0][0].at[1] - w[1][0].at[1] > (wide(&w[0]) + wide(&w[1])) / 2.0, "{now}/{max}: the rows are apart");
+                }
             }
         }
     }
