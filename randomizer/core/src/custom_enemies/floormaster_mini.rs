@@ -230,7 +230,7 @@ mod tests {
         assert!(audit(&br).is_empty(), "{:?}", audit(&br));
         let wander_file: &str = files(&br).into_iter().find(|f| f.ends_with(".brain.wander.module.ainb")).unwrap();
         for i in br.find_els(wander_file.strip_suffix(".ainb").unwrap()) {
-            assert_eq!(br.prop_bool(i, "IsCheckTargetBySystem"), Some(true));
+            assert_eq!(br.prop_bool(i, "IsCheckTargetBySystem"), Some(false));
         }
         for i in br.find_els(LAND_BATTLE_MOD) {
             assert_eq!(br.prop_s32(i, "TerritoryOutSideSetBrainVerb"), Some(12));
@@ -264,18 +264,15 @@ mod tests {
         let pr: Byml = Byml::parse(&get(&back, perc_path).data).unwrap();
         assert_eq!(pr.root.get("DefaultFilter"), Some(&Node::Str("PerceptionFilterEnemy".to_string())));
         assert_eq!(pr.root.get("UseSight"), Some(&Node::Bool(true)));
-        assert_eq!(pr.root.get("UseIntuition"), Some(&Node::Bool(true)));
-        assert_eq!(pr.root.get("IsForceSystemRange"), Some(&Node::Bool(true)));
-        assert_eq!(pr.root.get("ForceSystemRange"), Some(&Node::F32(25.0)));
+        assert_eq!(pr.root.get("UseIntuition"), Some(&Node::Bool(false)));
+        assert_eq!(pr.root.get("IsForceSystemRange"), Some(&Node::Bool(false)));
         let si: &Node = pr.root.get("SightParam").unwrap();
+        assert_eq!(si.get("IsCastRayForSightOcclusion"), Some(&Node::Bool(true)));
         assert_eq!(si.get("DiscoverAngle"), Some(&Node::F32(180.0)));
-        assert_eq!(si.get("DiscoverHorizontalRange"), Some(&Node::F32(20.0)));
+        assert_eq!(si.get("DiscoverHorizontalRange"), Some(&Node::F32(12.0)));
         assert_eq!(si.get("DiscoverVerticalCloseRangeMin"), Some(&Node::F32(-15.0)));
         assert_eq!(si.get("DiscoverVerticalCloseRangeMax"), Some(&Node::F32(15.0)));
         assert_eq!(si.get("DiscoverVerticalRangeMin"), Some(&Node::F32(-15.0)));
-        let it: &Node = pr.root.get("IntuitionParam").unwrap();
-        assert_eq!(it.get("Range"), Some(&Node::F32(8.0)));
-        assert_eq!(it.get("TrackRange"), Some(&Node::F32(12.0)));
 
         let gp: Byml = Byml::parse(&get(&back, gpt_path).data).unwrap();
         let cm_path: &str = gp.root.get("Components").and_then(|c| c.get("EnemyCommonParam")).and_then(Node::as_str).unwrap().strip_prefix('?').unwrap();

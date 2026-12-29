@@ -1184,14 +1184,16 @@ mod tests {
                 let file: PB = built.root.join("romfs").join(&path);
                 assert_eq!(pack_supports_friendly_fire(&mut rf, enemy), enemy != "Enemy_Bubble_Red", "{enemy}");
                 if enemy == "Enemy_Bubble_Red" {
-                    assert_eq!(file.exists(), enhanced, "{enemy} enhanced {enhanced}");
+                    assert!(file.exists(), "{enemy} enhanced {enhanced}");
                     continue;
                 }
+                let mut changes: Vec<crate::fight::recipe::Change> = ce::shipped_in_place().unwrap().into_iter().find(|r| r.enemy == enemy).unwrap().changes;
+                changes.push(friendly_fire_op());
                 let plain: Recipe = Recipe {
                     format: crate::fight::recipe::FORMAT_V2,
                     enemy: enemy.to_string(),
                     base: enemy.to_string(),
-                    changes: vec![friendly_fire_op()],
+                    changes,
                     enhanced: Vec::new(),
                     multiplayer: Vec::new(),
                     inherit_base_layers: true,

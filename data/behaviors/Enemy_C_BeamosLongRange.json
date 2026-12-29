@@ -8,7 +8,7 @@
       "id": "sight",
       "card": "sight_cone",
       "values": {
-        "discover_range": 14.0,
+        "discover_range": 12.0,
         "discover_angle": 60.0
       }
     },

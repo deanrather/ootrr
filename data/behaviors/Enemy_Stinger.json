@@ -2,7 +2,9 @@
   "format": 2,
   "enemy": "Enemy_Stinger",
   "base": "Enemy_Stinger",
-  "changes": [],
+  "changes": [
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "IsForceSystemRange", "to": false }
+  ],
   "enhanced": [
     {
       "op": "behavior",

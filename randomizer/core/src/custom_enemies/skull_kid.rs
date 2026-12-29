@@ -199,13 +199,16 @@ mod tests {
         let perc: By = By::parse(&made.iter().find(|e| e.name == perc_path).unwrap().data).unwrap();
         assert_eq!(perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Nd::Bool(false)));
         assert_eq!(perc.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Nd::Bool(false)));
-        assert_eq!(perc.root.get("UseIntuition"), Some(&Nd::Bool(true)));
+        assert_eq!(perc.root.get("UseIntuition"), Some(&Nd::Bool(false)));
+        assert_eq!(perc.root.get("IsForceSystemRange"), Some(&Nd::Bool(false)));
         let sight: &Nd = perc.root.get("SightParam").unwrap();
-        assert_eq!(sight.get("DiscoverHorizontalRange"), Some(&Nd::F32(24.0)));
+        assert_eq!(sight.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(true)));
+        assert_eq!(sight.get("DiscoverHorizontalRange"), Some(&Nd::F32(12.0)));
         assert_eq!(sight.get("DiscoverVerticalRangeMin"), Some(&Nd::F32(-30.0)));
         assert_eq!(sight.get("DiscoverVerticalCloseRangeMin"), Some(&Nd::F32(-30.0)));
         let ret_sight: &Nd = perc.root.get("CustomSightParam").and_then(|c| c.get("ReturnFromDamage")).unwrap();
-        assert_eq!(ret_sight.get("DiscoverHorizontalRange"), Some(&Nd::F32(24.0)));
+        assert_eq!(ret_sight.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(true)));
+        assert_eq!(ret_sight.get("DiscoverHorizontalRange"), Some(&Nd::F32(12.0)));
         assert_eq!(ret_sight.get("DiscoverVerticalRangeMin"), Some(&Nd::F32(-30.0)));
         assert_eq!(ret_sight.get("DiscoverVerticalCloseRangeMin"), Some(&Nd::F32(-30.0)));
 

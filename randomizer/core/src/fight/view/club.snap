@@ -53,7 +53,8 @@ In the swing: “At the same time” gets one more exit, to the new card “Turn
 In the swing: “At the same time” gets one more exit, to the new card “Shockwave follows facing”.
 Applies behavior card “Shockwave Vertical Hitbox”.
 Notices Link: sight angle set to 180° (was 90°).
-Notices Link: sight distance set to 25 m (was 28 m).
+Notices Link: sight distance set to 12 m (was 28 m).
+File PerceptionReceiverParam: UseIntuition set to off.
 Loses Link: lose-sight distance set to 25 m (was 28.5 m).
 File PerceptionReceiverParam: SightParam/TrackAngle set to 180.
 File EnemyCommonParam: IsReturnToHomePosition set to off.

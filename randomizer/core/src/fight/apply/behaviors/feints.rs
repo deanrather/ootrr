@@ -1653,7 +1653,9 @@ mod tests {
             assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy), "{enemy} not registered");
             let shipped: Recipe = read_behavior(enemy);
             assert_eq!(shipped.enhanced.len(), 5, "{enemy}");
-            assert!(off.resolve(&shipped).unwrap().changes.is_empty(), "{enemy} default-off parity");
+            let plain: Recipe = off.resolve(&shipped).unwrap();
+            assert_eq!(plain.changes.len(), 2, "{enemy} default-off parity");
+            assert!(plain.changes.iter().all(|c| matches!(c, crate::fight::recipe::Change::Data { file, .. } if file == SIGHT)), "{enemy} default-off parity");
         }
         let Some(mut rf) = romfs() else { return };
         for enemy in ["Enemy_Floormaster", "Enemy_Floormaster_Truth"] {
@@ -2073,10 +2075,10 @@ mod tests {
         let parsed: Recipe = crate::fight::recipe::parse(LIKE_LIKE).unwrap();
         crate::fight::recipe::check(&parsed).unwrap();
         let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&parsed).unwrap();
-        assert_eq!(off.changes.len(), 7);
+        assert_eq!(off.changes.len(), 8);
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
         crate::fight::recipe::check(&r).unwrap();
-        assert_eq!(r.changes.len(), 11);
+        assert_eq!(r.changes.len(), 12);
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_LikeLike")).unwrap()).unwrap();
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
