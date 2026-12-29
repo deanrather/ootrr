@@ -19,7 +19,8 @@ use crate::story_skip::stage_late_file;
 pub const BUSY: &str = "Ootrr_HookshotBusy";
 pub const SHOOT: &str = "AI/Player.action.hookshotshoot.module.ainb";
 pub const EVENT_FILE: &str = "Sequence/Event.module.ainb";
-pub const PLAYERS: [&str; 3] = ["Player_Child", "Player_Adult", "Player_Base"];
+pub const MAIN_FILE: &str = "Sequence/Main.module.ainb";
+pub const PLAYERS:[&str; 3] = ["Player_Child", "Player_Adult", "Player_Base"];
 pub const PLAYER_HEAP: i32 = 0x8000;
 
 const HOOK_STATE: &str = "QueryEquipmentUserTryGetHookshotHookState";
@@ -34,6 +35,10 @@ const OPENABLE: &str = "SeqQueryIsOpenableShortCut";
 const DUMMY: &str = "SeqExecuteGenericDummyAction";
 const CLOSE: &str = "SeqOneShotCloseScreen";
 const COMMON: &str = "Player.action.common.module";
+const PLUS: &str = "PlusMenu";
+const MINUS: &str = "MinusMenu";
+const NO_MENU: &str = "None";
+const MAIN_UPDATE: &str = "MainUpdate.module";
 const S32: usize = 0;
 const BOOL: usize = 1;
 const F32: usize = 2;
@@ -44,7 +49,7 @@ const LINK_GROUP: usize = 0;
 const S32_LINK_GROUP: usize = 5;
 
 pub fn sources() -> Vec<String> {
-    let mut out: Vec<String> = [LIST, ACTOR_INFO, COUNTER_FILE, EVENT_FILE].iter().map(|s| s.to_string()).collect();
+    let mut out: Vec<String> = [LIST, ACTOR_INFO, COUNTER_FILE, EVENT_FILE, MAIN_FILE].iter().map(|s| s.to_string()).collect();
     out.extend(PACKS.iter().map(|s| s.to_string()));
     out
 }
@@ -227,6 +232,26 @@ pub fn patch_event(raw: &[u8]) -> Res<Vec<u8>> {
     close(&a, "event sequence")
 }
 
+pub fn patch_main(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = open(raw, "main sequence")?;
+    let menus: Vec<usize> = (0..a.els.len()).filter(|&i| [PLUS, MINUS, NO_MENU].iter().all(|n| child(&a, i, n).is_ok())).collect();
+    let [menu] = menus[..] else {
+        return Err(E::Format("hook wheel: the main sequence graph does not pick the pause menu in one place"));
+    };
+    let idle: usize = a.params[menu].plugs[child(&a, menu, NO_MENU)?].a as usize;
+    if a.el_name(idle) != MAIN_UPDATE {
+        return Err(E::Format("hook wheel: the main sequence graph idles another way"));
+    }
+    let busy: usize = read_busy(&mut a, "ootrr-hook-wheel#main-busy")?;
+    for (name, seed) in [(PLUS, "ootrr-hook-wheel#plus-guard"), (MINUS, "ootrr-hook-wheel#minus-guard")] {
+        let at: usize = child(&a, menu, name)?;
+        let go: usize = a.params[menu].plugs[at].a as usize;
+        let guard: usize = a.add_node(&switch(seed, busy, idle, go))?;
+        a.params[menu].plugs[at].a = guard as u32;
+    }
+    close(&a, "main sequence")
+}
+
 pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
     stage_late_file(rf, late, work, LIST, patch_game_data)?;
     for p in PACKS {
@@ -234,6 +259,7 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
     }
     edit_staged(rf, late, work, COUNTER_FILE, false, patch_counter)?;
     edit_staged(rf, late, work, EVENT_FILE, false, patch_event)?;
+    edit_staged(rf, late, work, MAIN_FILE, false, patch_main)?;
     let players: BS<String> = PLAYERS.iter().map(|s| s.to_string()).collect();
     stage_late_file(rf, late, work, ACTOR_INFO, |b| grow_heap(b, &players, PLAYER_HEAP, "hook wheel"))
 }
@@ -464,6 +490,37 @@ mod tests {
     }
 
     #[test]
+    fn plus_and_minus_do_not_open_the_pause_menu_while_the_hook_is_out() {
+        let Some(rf) = real() else {
+            return;
+        };
+        let raw: Vec<u8> = rf.read(MAIN_FILE).unwrap();
+        let before: Ainb = Ainb::parse(&raw).unwrap();
+        let a: Ainb = check(&raw, patch_main);
+        let menu: usize = 15;
+        let idle: usize = kid(&before, menu, NO_MENU);
+        assert_eq!((kid(&before, menu, PLUS), kid(&before, menu, MINUS), idle, before.el_name(idle)), (2, 3, 4, MAIN_UPDATE));
+        let mut asks: BS<usize> = BS::new();
+        for n in [PLUS, MINUS] {
+            let guard: usize = kid(&a, menu, n);
+            assert_eq!((kid(&a, guard, "True"), kid(&a, guard, "False")), (idle, kid(&before, menu, n)), "{n}");
+            asks.insert(source(&a, guard, BOOL));
+        }
+        assert_eq!(asks.len(), 1);
+        let q: usize = *asks.first().unwrap();
+        assert_eq!((a.el_name(q), a.in_str(q, "GameDataFullName"), bool_in(&a, q, "IsDirect")), (GET_BOOL, Some(BUSY), true));
+        let names = |g: &Ainb| -> Vec<String> { kids_of(g, menu).iter().map(|p| g.s(p.b).to_string()).collect() };
+        assert_eq!((names(&a), names(&before).len()), (names(&before), 8));
+        for n in ["GameOver", "ResetGimmick", "Event", "AssignableItemShortCut", "BancChange", NO_MENU] {
+            assert_eq!(kid(&a, menu, n), kid(&before, menu, n), "{n}");
+        }
+        for i in (0..before.els.len()).filter(|&i| i != menu) {
+            assert_eq!((a.el_name(i), kids(&a, i)), (before.el_name(i), kids(&before, i)), "{i}");
+        }
+        assert_eq!((root(&a), a.els.len()), (root(&before), before.els.len() + 3));
+    }
+
+    #[test]
     fn the_flag_is_ram_only_and_its_hash_is_free_in_every_table() {
         let Some(mut rf) = real() else {
             return;
@@ -511,7 +568,7 @@ mod tests {
         ] {
             let mut late: Vec<Out> = Vec::new();
             crate::ageless::stage(&mut rf, &mut late, &nowhere("gate"), &o, false).unwrap();
-            for f in [COUNTER_FILE, EVENT_FILE, LIST] {
+            for f in [COUNTER_FILE, EVENT_FILE, MAIN_FILE, LIST] {
                 assert_eq!(late.iter().any(|x| x.path == f), want, "{f} {o:?}");
             }
             assert_eq!(late.is_empty(), !o.any());
@@ -552,7 +609,7 @@ mod tests {
             for x in &late {
                 grow_out(&mut rf, &mut t, x).unwrap();
             }
-            for f in PACKS.into_iter().chain([SCHEDULER, SHOOT, COUNTER_FILE, EVENT_FILE, LIST, ACTOR_INFO]) {
+            for f in PACKS.into_iter().chain([SCHEDULER, SHOOT, COUNTER_FILE, EVENT_FILE, MAIN_FILE, LIST, ACTOR_INFO]) {
                 let (a, b): (u32, u32) = (was.get(f).unwrap_or_else(|| panic!("{f} has no size")), t.get(f).unwrap());
                 let grew: usize = late.iter().find(|x| x.path == f).map_or(0, |x| x.new.saturating_sub(x.old));
                 assert!(b > a && (b - a) as usize >= grew, "{f}: {a} to {b}, grew {grew}");
@@ -595,7 +652,8 @@ mod tests {
     fn every_file_the_guard_reads_is_required() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let all: Vec<String> = crate::required::list(&d);
-        assert_eq!(sources().len(), 7);
+        assert_eq!(sources().len(), 8);
+        assert!(all.iter().any(|f| f == MAIN_FILE));
         for f in sources() {
             assert!(all.contains(&f), "{f}");
         }

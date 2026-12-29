@@ -350,6 +350,7 @@ mod tests {
             "Pack/Actor/NormalArrow.pack.zs",
             crate::qol::gear_cycle::COUNTER_FILE,
             hook_wheel::EVENT_FILE,
+            hook_wheel::MAIN_FILE,
             "Pack/Actor/Item_Sword_Master.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Silver.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Gold.pack.zs",
