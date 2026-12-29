@@ -151,6 +151,7 @@ pub fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         let (spot, more): (&[f32; 3], &[[f32; 3]]) = match (spots.split_first(), own.as_ref()) {
             (Some((s, m)), _) => (s, m),
             (None, Some(s)) => (s, &[]),
+            (None, None) if dg.held && l.guard_kind.is_none() => continue,
             (None, None) => return Err(E::Msg(format!("{w}: no watched guard placement for the first guard"))),
         };
         let ((a, b0), rest, sink, radius, loose, scale, closed): (([f64; 3], [f64; 3]), &[([f64; 3], [f64; 3])], f64, f64, &[[f64; 3]], f64, bool) = match &dg.barrier {
@@ -365,7 +366,7 @@ fn delay(a: &mut Ainb, seed: &str, from: usize, plug: i16, frames: f32) -> Res<u
     a.add_node(&s)
 }
 
-fn kept(a: &mut Ainb, area: &str, beaten: usize) -> Res<(usize, usize)> {
+pub(crate) fn kept(a: &mut Ainb, area: &str, beaten: usize) -> Res<(usize, usize)> {
     let unbeaten: usize = multi_node(a, OR_PLAIN, &format!("{SEED} {area} unbeaten"), &[(beaten, 0)])?;
     let fresh: usize = gs::one_input(a, gs::LATCH, &format!("{SEED} {area} fresh"), unbeaten, 0)?;
     let before: usize = multi_node(a, AND_PLAIN, &format!("{SEED} {area} beaten before"), &[(beaten, 0), (fresh, 0)])?;
@@ -669,6 +670,18 @@ mod tests {
     use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
     use crate::pickup_pack::tag::{Table, TAG};
     use crate::sarc::{self, Entry};
+
+    #[test]
+    fn a_held_gate_with_no_guard_or_spot_from_the_editor_is_skipped() {
+        let g98: &str = r#""extra/gate_98": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "targets": [{"kind": "wall", "style": "enemy_barrier_08", "name": "t20", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false, "spot": null}], "locks": [], "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": null}}, "can_be_swapped": false, "cannot_be_swapped_reason": "new gate, no guard yet", "challenge": null, "special": null, "can_be_used": false, "cannot_be_used_reason": "new gate, no guard yet"}"#;
+        let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
+        let text: String = format!("{base},\n{g98}\n}}");
+        let d: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &text).unwrap();
+        let old: usize = table().unwrap().len();
+        let built: Vec<Gate> = build(&d).unwrap();
+        assert_eq!(built.len(), old);
+        assert!(!built.iter().any(|g| g.id == 98));
+    }
 
     #[test]
     fn saved_flag_names_stay_the_same_so_old_saves_keep_their_beaten_gates() {

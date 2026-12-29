@@ -210,7 +210,7 @@ fn boss_souls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn silver_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    let want: BS<&'static str> = crate::slice::silver_box::wanted(c.d, c.seed)?;
+    let want: crate::slice::silver::Used = crate::slice::silver_box::wanted(c.d, c.seed)?;
     crate::slice::silver::stage_text(rf, more, &want)
 }
 

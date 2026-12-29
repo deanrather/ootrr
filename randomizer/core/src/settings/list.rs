@@ -342,6 +342,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("How many areas are cursed with darkness, spooky music and roaming Dead Hand hands. Defeating the area's Dead Hands lifts the darkness step by step and restores normal weather and music for the run."),
         Setting::toggle(d::enhance_enemies::NUM, d::enhance_enemies::SETTING, "difficulty", d::enhance_enemies::TITLE, false)
             .tip(d::enhance_enemies::TIP),
+        Setting::toggle(d::gems::NUM, d::gems::SETTING, "difficulty", "Timed silver rupees", false)
+            .tip("Stepping on a floor switch makes silver rupees appear with a countdown. Get them all in time to win for good: the hidden Kokiri Sword chest (5 rupees, 20 s) and the Bottom of the Well door to the Like Like room (5 rupees, 20 s, not with shuffled entrances). Too slow: press again. Experimental."),
     ]
 }
 

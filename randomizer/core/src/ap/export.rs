@@ -170,7 +170,7 @@ fn local_only(d: &Data, p: &Plan, name: &str) -> bool {
     if crate::boss_souls::is_item(name) || crate::enemy_souls::is_item(name) {
         return super::mailbox::soul(name).is_none();
     }
-    if crate::slice::silver::is_item(name) {
+    if crate::slice::silver::is_any(name) {
         return true;
     }
     if super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) {
@@ -362,7 +362,7 @@ pub fn names(d: &Data) -> Res<Json> {
     locs.extend(crate::enemy_rando::data::data()?.placements.iter().filter_map(|p| p.drop.clone()));
     // Only what a pool can hold: the logic's events and helper rules are items of its world too.
     let records: std::collections::BTreeMap<&str, super::mailbox::Record> = d.items.iter().filter_map(|i| super::mailbox::Record::of(d, "000000000000", &i.name).ok().map(|r| (i.name.as_str(), r))).collect();
-    let own = |i: &crate::slice::data::Item| super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) || crate::slice::silver::is_item(&i.name) || crate::boss_souls::is_item(&i.name) || crate::enemy_souls::is_item(&i.name);
+    let own = |i: &crate::slice::data::Item| super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) || crate::slice::silver::is_any(&i.name) || crate::boss_souls::is_item(&i.name) || crate::enemy_souls::is_item(&i.name);
     let items: BS<String> = d.items.iter().filter(|i| records.contains_key(i.name.as_str()) || own(i)).map(|i| i.name.clone()).collect();
     let mut aliases: Json = Json::obj();
     for n in &items {

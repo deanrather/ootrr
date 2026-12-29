@@ -7,8 +7,8 @@ use crate::slice::edit::Edited;
 use crate::slice::skull_edit::Drop;
 
 pub struct State<'a> {
-    pub silver: &'a BM<u64, &'static str>,
-    pub silver_used: BS<&'static str>,
+    pub silver: &'a BM<u64, crate::slice::silver::Credit>,
+    pub silver_used: crate::slice::silver::Used,
     pub silver_hit: BS<u64>,
     pub souls: BM<u64, &'static str>,
     pub souls_used: BS<&'static str>,
@@ -26,8 +26,8 @@ pub struct State<'a> {
 }
 
 impl<'a> State<'a> {
-    pub fn new(silver: &'a BM<u64, &'static str>, grants: &'a Grants, skulls: &'a [Drop]) -> State<'a> {
-        State { silver, silver_used: BS::new(), silver_hit: BS::new(), souls: BM::new(), souls_used: BS::new(), souls_hit: BS::new(), grants, marks: Marks::default(), skulls, skull_hit: BS::new(), day: false, day_woke: 0, qol: crate::qol::Opts::default(), qol_hits: [0; 2], triforce: BS::new(), triforce_hit: BS::new() }
+    pub fn new(silver: &'a BM<u64, crate::slice::silver::Credit>, grants: &'a Grants, skulls: &'a [Drop]) -> State<'a> {
+        State { silver, silver_used: BM::new(), silver_hit: BS::new(), souls: BM::new(), souls_used: BS::new(), souls_hit: BS::new(), grants, marks: Marks::default(), skulls, skull_hit: BS::new(), day: false, day_woke: 0, qol: crate::qol::Opts::default(), qol_hits: [0; 2], triforce: BS::new(), triforce_hit: BS::new() }
     }
 }
 
