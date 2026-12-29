@@ -1778,46 +1778,60 @@ mod tests {
         }
     }
 
+    const STALFOS_VARIANTS: [&str; 4] = ["Enemy_Stalfos", "Enemy_Stalfos_Weak", "Enemy_Stalfos_ForChild", "Enemy_Stalfos_AlwaysRespawn"];
+
     #[test]
     fn feat_stalfos_in_place_enhanced_builds_and_audits_cleanly() {
         let Some(mut rf) = romfs() else { return };
-        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Stalfos")).unwrap()).unwrap();
+        let mut taken: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for enemy in STALFOS_VARIANTS {
+            let ap: Applied = stalfos_variant_applies(&mut rf, enemy);
+            let actor: String = pk::actor_file(enemy);
+            for name in ap.own.iter().filter(|n| **n != actor) {
+                assert!(taken.insert(name.clone()), "{enemy}: {name} is private to two variants");
+            }
+        }
+    }
+
+    fn stalfos_variant_applies(rf: &mut Romfs, enemy: &str) -> Applied {
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
         let parsed: Recipe = crate::custom_enemies::shipped_in_place()
             .unwrap()
             .into_iter()
-            .find(|r| r.enemy == "Enemy_Stalfos")
+            .find(|r| r.enemy == enemy)
             .unwrap();
+        assert_eq!(parsed.base, enemy);
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
-        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
-        let action_path: &str = "AI/Enemy_Stalfos_Ootrr.action.root.ainb";
-        assert!(es.iter().all(|e| !e.name.ends_with("Enemy_Stalfos.action.root.ainb")));
-        let a: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
-        assert!(audit(&a).is_empty(), "action audit: {:?}", audit(&a));
+        let ap: Applied = apply_recipe(&es, &r, rf).unwrap();
+        assert!(ap.notes.is_empty(), "{enemy}: {:?}", ap.notes);
+        let roots: Vec<&String> = ap.own.iter().filter(|p| p.ends_with(".action.root.ainb")).collect();
+        assert_eq!(roots.len(), 1, "{enemy}: {roots:?}");
+        let tail: &str = enemy.strip_prefix("Enemy_").unwrap();
+        assert!(roots[0].ends_with(&format!("{tail}_Ootrr.action.root.ainb")), "{enemy}: {roots:?}");
+        let a: Ainb = Ainb::parse(&find_entry(&ap.entries, roots[0]).unwrap().data).unwrap();
+        assert!(audit(&a).is_empty(), "{enemy} action audit: {:?}", audit(&a));
         for cmd in [
             "BasicAttack:Chance",
             "BasicAttack:FeintShort",
             "BasicAttack:FeintLong",
             "ConsecutiveAttack:LateFinish",
             "JumpAttack:Coil",
-            "BasicAttack:ShieldBash",
             "BasicAttack:GraveBolt",
         ] {
-            assert!(a.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
+            assert!(a.cmd_root(cmd).is_some(), "{enemy}: missing ActionRoot command {cmd}");
         }
-        for cmd in ["BasicAttack:FadeLeap", "BasicAttack:LeapFollow"] {
-            assert!(a.cmd_root(cmd).is_none(), "{cmd} was dropped");
+        for cmd in ["BasicAttack:FadeLeap", "BasicAttack:LeapFollow", "BasicAttack:ShieldBash"] {
+            assert!(a.cmd_root(cmd).is_none(), "{enemy}: {cmd} was dropped");
         }
         for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
             let g: Ainb = Ainb::parse(&e.data).unwrap();
-            assert!(audit(&g).is_empty(), "{}: {:?}", e.name, audit(&g));
+            assert!(audit(&g).is_empty(), "{enemy} {}: {:?}", e.name, audit(&g));
         }
 
-        let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file("Enemy_Stalfos")).unwrap().data).unwrap();
-        let mut packs: Vec<(&str, Option<&str>)> = ap.extra_packs.iter().map(|x| (x.actor.as_str(), x.donor.as_deref())).collect();
-        packs.sort();
-        let bash: &str = "Enemy_Stalfos_Ootrr_ShieldBash";
-        let bolt: &str = "PoeHyrule_Bullet_FireBall_Enemy_Stalfos_Ootrr";
-        assert_eq!(packs, [(bash, Some("Enemy_MoblinClub_ShockWave")), (bolt, Some("PoeHyrule_Bullet_FireBall"))]);
+        let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file(enemy)).unwrap().data).unwrap();
+        let packs: Vec<(&str, Option<&str>)> = ap.extra_packs.iter().map(|x| (x.actor.as_str(), x.donor.as_deref())).collect();
+        let bolt: String = format!("PoeHyrule_Bullet_FireBall_{enemy}_Ootrr");
+        assert_eq!(packs, [(bolt.as_str(), Some("PoeHyrule_Bullet_FireBall"))]);
         let shooter_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("ShooterRef")).and_then(Nd::as_str).unwrap();
         let shooter_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(shooter_ref).unwrap()).unwrap().data).unwrap();
         let rows: Vec<(Option<u32>, Option<&str>)> = shooter_by
@@ -1828,19 +1842,36 @@ mod tests {
             .iter()
             .map(|s| (super::super::combat::slot_hash(s), s.get("Actor").and_then(Nd::as_str)))
             .collect();
-        let bash_file: String = pk::work(&pk::actor_file(bash));
-        let bolt_file: String = pk::work(&pk::actor_file(bolt));
-        assert_eq!(
-            rows,
-            [
-                (Some(murmur3_32(b"ShieldBash", 0)), Some(bash_file.as_str())),
-                (Some(murmur3_32(b"GraveBolt", 0)), Some(bolt_file.as_str())),
-            ]
-        );
+        let bolt_file: String = pk::work(&pk::actor_file(&bolt));
+        assert_eq!(rows, [(Some(murmur3_32(b"GraveBolt", 0)), Some(bolt_file.as_str()))], "{enemy}");
         let bsa_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap();
         let bsa_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(bsa_ref).unwrap()).unwrap().data).unwrap();
         let slot: &str = bsa_by.root.get("ActionSlotMainAin").and_then(Nd::as_str).unwrap();
-        assert!(slot.ends_with("/Enemy_Stalfos_Ootrr.action.root.ain"), "{slot}");
+        assert_eq!(slot.rsplit('/').next(), roots[0].strip_prefix("AI/").and_then(|p| p.strip_suffix("b")), "{enemy}: {slot}");
+
+        let phys_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("PhysicsRef")).and_then(Nd::as_str).unwrap();
+        let phys_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(phys_ref).unwrap()).unwrap().data).unwrap();
+        let set_ref: &str = phys_by.root.get("ControllerSetPath").and_then(Nd::as_str).unwrap();
+        let set_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(set_ref).unwrap()).unwrap().data).unwrap();
+        for (list, field, want, count) in [
+            ("RigidBodySensorNamePathAry", "LayerSensor", "AttackAll", 3),
+            ("CColSensorNamePathAry", "LayerHitMask", "AttackAllReceipt", 1),
+        ] {
+            let paths: Vec<String> = set_by
+                .root
+                .get(list)
+                .and_then(Nd::as_arr)
+                .unwrap()
+                .iter()
+                .filter_map(|i| i.get("FilePath").and_then(Nd::as_str).and_then(resolve_ref))
+                .collect();
+            let hits: usize = paths
+                .iter()
+                .filter_map(|p| ap.entries.iter().find(|e| e.name == *p))
+                .filter(|e| By::parse(&e.data).unwrap().root.get(field).and_then(Nd::as_str) == Some(want))
+                .count();
+            assert_eq!(hits, count, "{enemy} {list}: {paths:?}");
+        }
 
         let selectors: Vec<By> = ap
             .entries
@@ -1848,9 +1879,9 @@ mod tests {
             .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
             .map(|e| By::parse(&e.data).unwrap())
             .collect();
-        assert!(!selectors.is_empty());
+        assert!(!selectors.is_empty(), "{enemy}: no private selector");
         for (verb, variations) in [
-            ("BasicAttack", vec!["FeintShort", "FeintLong", "ShieldBash", "GraveBolt"]),
+            ("BasicAttack", vec!["FeintShort", "FeintLong", "GraveBolt"]),
             ("ConsecutiveAttack", vec!["LateFinish"]),
             ("JumpAttack", vec!["Coil"]),
         ] {
@@ -1860,11 +1891,12 @@ mod tests {
                 let base: usize = find_selector_weights(y, h, "Chance").len();
                 seen += base;
                 for var in &variations {
-                    assert_eq!(find_selector_weights(y, h, var).len(), base, "{verb}:{var}");
+                    assert_eq!(find_selector_weights(y, h, var).len(), base, "{enemy} {verb}:{var}");
                 }
             }
-            assert!(seen > 0, "no privatized selector offers {verb}:Chance");
+            assert!(seen > 0, "{enemy}: no privatized selector offers {verb}:Chance");
         }
+        ap
     }
 
     fn runs_from(a: &Ainb, top: usize, el: usize) -> bool {

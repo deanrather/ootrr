@@ -12,7 +12,7 @@ use crate::difficulty::enhance_enemies as ee;
 use crate::difficulty::elink;
 use crate::difficulty::hook::{self, flag, SWITCH};
 use crate::error::{Error as E, Res};
-use crate::fight::apply::{data, refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DAMAGE_RATES, DEATH_PARAM, Fail, Names, Note, SEQ, State, SHOOTER_PARAM};
+use crate::fight::apply::{data, refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DAMAGE_RATES, DEATH_PARAM, DEPTH, Fail,Names, Note, SEQ, State, SHOOTER_PARAM};
 use crate::fight::cards::{Tried, Type, Unit};
 use crate::fight::recipe::{Graph, Kind, Mode, Refusal};
 use crate::json::Json as J;
@@ -2000,6 +2000,19 @@ pub(crate) fn can_apply_friendly_fire(base_pack: &[Entry], base: &str) -> bool {
     has_rb && has_cc
 }
 
+fn inherited_node(es: &[Entry], from: &str, key: &str) -> Option<Nd> {
+    let mut cur: String = from.to_string();
+    for _ in 0..DEPTH {
+        let e: &Entry = es.iter().find(|x| x.name == cur)?;
+        let y: By = By::parse(&e.data).ok()?;
+        if let Some(v) = y.root.get(key) {
+            return Some(v.clone());
+        }
+        cur = y.root.get("$parent").and_then(Nd::as_str).and_then(resolve_ref)?;
+    }
+    None
+}
+
 pub(super) fn apply_can_hurt_other_enemies(
     def: &BehaviorCardDef,
     base_pack: &[Entry],
@@ -2040,6 +2053,14 @@ pub(super) fn apply_can_hurt_other_enemies(
     let cs_np: String = st.ensure_byml(base_pack, &cs_old, cs_new)?;
     if let Some((_, py)) = st.bymls.get_mut(&phys_old) {
         py.root.set("ControllerSetPath", Nd::Str(pk::work(&cs_np)));
+    }
+    for key in ["RigidBodySensorNamePathAry", "CColSensorNamePathAry"] {
+        if let Some((_, csy)) = st.bymls.get_mut(&cs_old)
+            && csy.root.get(key).is_none()
+            && let Some(list) = inherited_node(base_pack, &cs_old, key)
+        {
+            csy.root.set(key, list);
+        }
     }
     let mut rb_rewires: Vec<(usize, String, String, Vec<u8>, usize)> = Vec::new();
     let mut cc_rewires: Vec<(usize, String, String, Vec<u8>, usize)> = Vec::new();

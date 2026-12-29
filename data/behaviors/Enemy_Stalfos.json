@@ -66,27 +66,6 @@
     },
     {
       "op": "behavior",
-      "id": "shield_bash",
-      "card": "shield_bash",
-      "values": {
-        "trigger": "BasicAttack:Chance",
-        "variation": "ShieldBash",
-        "chance": 35,
-        "as_command": "GuardShock",
-        "windup": 24,
-        "active": 26,
-        "recovery": 30,
-        "recover_as": "Wait",
-        "radius": 1.6,
-        "reach": 4.2,
-        "lifetime": 0.35,
-        "speed": 14.0,
-        "damage": 4,
-        "impulse": 1000.0
-      }
-    },
-    {
-      "op": "behavior",
       "id": "grave_bolt",
       "card": "projectile_attack",
       "values": {
