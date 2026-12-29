@@ -69,7 +69,7 @@ pub fn flags(ts: &[Give]) -> BM<&str, String> {
 /// graph that steers a breakable can share it with a twin.
 pub struct Picks<'a> {
     pub stays: &'a mut dyn FnMut(&str) -> bool,
-    pub lift: &'a dyn Fn(&str) -> f32,
+    pub lift: &'a mut dyn FnMut(&str) -> Res<f32>,
     pub shares: &'a mut dyn FnMut(&place::Claim) -> Res<bool>,
 }
 
@@ -99,7 +99,8 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
             (Ok(k), Some(flag)) if shared && (picks.stays)(&t.actor) => {
                 check(y, t)?;
                 let tw: u64 = place::split(y, raw, t.hash, k, flag)?;
-                let pick: u64 = place::reveal(y, raw, t.hash, k, flag, &t.actor, (picks.lift)(&t.actor))?;
+                let up: f32 = (picks.lift)(&t.actor)?;
+                let pick: u64 = place::reveal(y, raw, t.hash, k, flag, &t.actor, up)?;
                 items.insert(tw, t.actor.clone());
                 let spot: Spot = Spot { loc: t.name.clone(), hash: t.hash, twin: tw, pick, file: f.to_string(), flag: flag.clone(), kind: k };
                 match claim {
@@ -243,7 +244,8 @@ pub fn apply_with(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>
         known.insert(a.to_string(), v);
         v
     };
-    let lift = |a: &str| -> f32 { if extra.has(a) { crate::pickup_pack::lift::for_pack(&info, a).unwrap_or(0.0) } else { 0.0 } };
+    let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(rf, &info)?;
+    let mut lift = |a: &str| -> Res<f32> { if extra.has(a) { Ok(lifts.pack(a)?.unwrap_or(0.0)) } else { Ok(0.0) } };
     let graphs: Romfs = rf.again()?;
     let mut read: BM<String, Option<crate::ainb::Ainb>> = BM::new();
     let mut shares = |c: &place::Claim| -> Res<bool> {
@@ -254,7 +256,7 @@ pub fn apply_with(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>
         }
         Ok(read.get(&file).and_then(|a| a.as_ref()).is_some_and(|a| steer::can(a, &c.id)))
     };
-    let mut picks: Picks = Picks { stays: &mut stays, lift: &lift, shares: &mut shares };
+    let mut picks: Picks = Picks { stays: &mut stays, lift: &mut lift, shares: &mut shares };
     for (f, list) in by {
         let at: Option<usize> = edits.iter().position(|e| e.file == f);
         let (raw, old): (Vec<u8>, usize) = match at {

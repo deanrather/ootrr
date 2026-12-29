@@ -48,7 +48,7 @@ pub const PHYSICS_REF: &str = "PhysicsRef";
 pub const DYNAMIC: u32 = 3672686866;
 const SETS: &str = "Phive/ControllerSetParam/";
 const BODY: &str = "Body";
-const SET_PATH: &str = "ControllerSetPath";
+pub const SET_PATH: &str = "ControllerSetPath";
 const BODIES: &str = "RigidBodyEntityNamePathAry";
 const FILE_PATH: &str = "FilePath";
 const MOTION: &str = "MotionType";
@@ -124,7 +124,7 @@ pub(crate) fn inherited(p: &Pool, first: &str, k: &str) -> Res<Option<Node>> {
     Ok(None)
 }
 
-fn linked(p: &Pool, from: &str, k: &str) -> Res<Option<String>> {
+pub(crate) fn linked(p: &Pool, from: &str, k: &str) -> Res<Option<String>> {
     Ok(inherited(p, from, k)?.and_then(|v| v.as_str().and_then(norm)))
 }
 

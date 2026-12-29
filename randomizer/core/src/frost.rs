@@ -830,7 +830,32 @@ pub fn after(traps: &[Trap], seed: &str, romfs: &P, load: &P, mod_name: &str, ho
         files.push(c.file(&pack_of(k), |r: &[u8]| shelf(r, k, fake))?);
     }
     let info: Byml = c.rf.read_byml(ACTOR_INFO)?;
-    files.extend(banc_files(&mut c, &d, &info, traps)?);
+    let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(&c.rf, &info)?;
+    let mut by_file: BM<String, BM<u64, chest::Swap>> = BM::new();
+    for t in traps {
+        let swap: chest::Swap = match t.place {
+            Place::Chest => chest::Swap::Content(t.fake.clone()),
+            Place::Ground => chest::Swap::Actor(ground::name_for(&t.fake), ground::lift(&d, &mut lifts, &t.look, &t.actor)?),
+            Place::Shop(_) | Place::Skull | Place::Holder | Place::Flow => continue,
+        };
+        let l = d.cat.by_name(&t.loc).ok_or_else(|| E::Msg(format!("{} is not in the location list", t.loc)))?;
+        for r in &l.refs {
+            for f in &r.files {
+                by_file.entry(f.clone()).or_default().insert(r.hash, swap.clone());
+            }
+        }
+    }
+    for (f, hits) in &by_file {
+        let mut hit: usize = 0;
+        let file: File = c.file(f, |r: &[u8]| {
+            let (out, n): (Vec<u8>, usize) = chest::banc(r, hits)?;
+            hit = n;
+            Ok(out)
+        })?;
+        if hit > 0 {
+            files.push(file);
+        }
+    }
     for t in traps {
         if let Place::Shop(p) = t.place {
             let name: String = crate::shelf::shelf_name(&t.actor, p as i32);
