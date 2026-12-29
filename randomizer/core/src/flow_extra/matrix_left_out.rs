@@ -5,6 +5,8 @@ pub const LEFT_OUT: &[(&str, &[&str])] = &[
             "Bomb Bag",
             "Bow",
             "Slingshot",
+            "Progressive Quiver",
+            "Progressive Seed Bag",
             "Progressive Scale",
             "Deku Nut Capacity",
             "Deku Stick Capacity",

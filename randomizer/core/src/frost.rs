@@ -367,7 +367,7 @@ pub fn prepare(seed: &SeedFile) -> Res<(SeedFile, Vec<Trap>)> {
     if !seed.placements.values().any(|v| v == TRAP) {
         return Ok((seed.clone(), Vec::new()));
     }
-    let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
+    let d: Data = crate::separate_bags::load(&seed.settings()?.settings)?;
     let mut places: BM<String, Place> = BM::new();
     for (loc, item) in &seed.placements {
         if item == TRAP {

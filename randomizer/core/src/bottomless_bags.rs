@@ -20,6 +20,8 @@ use crate::sarc::{self, Entry};
 use crate::staging::Out;
 use crate::start_items::table::{Bag, BOMBS, BOW, NUTS, SLING, STICKS};
 
+pub const SETTING: &str = "bottomless_bags";
+pub const NUM: u16 = 781;
 pub const LABEL: &str = "bottomless bags";
 pub const PLAYERS: [&str; 3] = ["Player_Adult", "Player_Base", "Player_Child"];
 pub const HEAP_EXTRA: i32 = 0x20000;

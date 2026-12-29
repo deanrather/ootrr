@@ -189,6 +189,7 @@ fn build_for_held(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Ho
     let race: Option<SeedFile> = crate::race::is_race(seed).then(|| seed.clone());
     crate::open_world::trade_shuffle::refuse_old(&seed.settings_string)?;
     let _rings: crate::key_rings::Scope = crate::key_rings::enter(seed);
+    let _bags: crate::separate_bags::Scope = crate::separate_bags::enter_seed(seed)?;
     let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&crate::key_rings::prepare(&crate::giver_test::counted(seed)))?;
     let seed: SeedFile = crate::key_rings::prepare(&seed);
     let b: Built = crate::slice::seed_packs::build_held(&seed, romfs, load, mod_name, host, hook)?;
@@ -263,7 +264,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     let d: Data = crate::bombchu_bag::pool::with(crate::slice::treasure::with(d, p.treasure), p.bag);
     let d: Data = crate::slice::tcg_keys::with(d, p.tcg_keys);
-    let d: Data = crate::child_wallet::with(d, p.child_wallet);
+    let d: Data = crate::separate_bags::with(crate::child_wallet::with(d, p.child_wallet), p.separate_bags);
     let mut rf: Romfs = Romfs::open(romfs)?;
     let have: String = fingerprint(&rf, &d.scan.files)?;
     if have != seed.game {
@@ -812,7 +813,11 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::tower_escape::FLOW, crate::qol::tower_escape::patch_flow)?;
     }
     // A Bow or Slingshot from any gift or pickup brings its starting bag, as a chest's does.
-    crate::starter_bags::stage(&mut rf, &mut late, &work)?;
+    if p.separate_bags {
+        crate::separate_bags::stage::stage(&mut rf, &mut late, &work)?;
+    } else {
+        crate::starter_bags::stage(&mut rf, &mut late, &work)?;
+    }
     crate::dungeon_packs::stage(&mut rf, &mut late, &work, &crate::dungeon_packs::credits(&d, seed))?;
     // Triforce pieces on the ground, in breakables and at Gold Skulltulas count in the pickup get.
     if let Some(h) = p.triforce.filter(|_| crate::triforce::picked_up(&d, seed)) {

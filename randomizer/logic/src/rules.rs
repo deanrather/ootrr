@@ -386,6 +386,7 @@ pub struct Compiler<'a> {
     pub aliases: &'a Aliases,
     pub groups: &'a HM<String, Vec<ItemId>>,
     pub lenient: bool,
+    pub needs: HM<ItemId, ItemId>,
     pub subs: Vec<Sub>,
     sub_ix: HM<(String, String), ItemId>,
     sub_n: HM<String, usize>,
@@ -406,6 +407,7 @@ impl<'a> Compiler<'a> {
             aliases,
             groups,
             lenient,
+            needs: HM::new(),
             subs: Vec::new(),
             sub_ix: HM::new(),
             sub_n: HM::new(),
@@ -422,6 +424,14 @@ impl<'a> Compiler<'a> {
         self.steps = 0;
         let n: Node = self.comp(a, sp, 0).map_err(|e| E::Msg(format!("{}: {e}", sp.name)))?;
         Ok(Rule::new(n))
+    }
+
+    fn held(&self, i: ItemId, k: u32) -> Node {
+        match self.needs.get(&i) {
+            Some(j) if k == 1 => Node::All(vec![i, *j]),
+            Some(j) => Node::And(vec![Node::Has(*j, 1), Node::Has(i, k)]),
+            None => Node::Has(i, k),
+        }
     }
 
     fn fail<T>(&self, m: String) -> Res<T> {
@@ -558,7 +568,7 @@ impl<'a> Compiler<'a> {
             return self.comp(&body, sp, d + 1);
         }
         if let Some(i) = self.items.find_esc(n) {
-            return Ok(Node::Has(i, 1));
+            return Ok(self.held(i, 1));
         }
         if let Some(v) = self.settings.get(n) {
             return Ok(Node::Const(v.clone()));
@@ -636,7 +646,7 @@ impl<'a> Compiler<'a> {
         if k <= 0 {
             return Ok(Node::Const(Val::Bool(true)));
         }
-        Ok(Node::Has(i, k.min(u32::MAX as i64) as u32))
+        Ok(self.held(i, k.min(u32::MAX as i64) as u32))
     }
 
     fn at(&mut self, region: &str, body: &Ast) -> Res<Node> {
@@ -701,14 +711,22 @@ impl<'a> Compiler<'a> {
                 if k <= 0 {
                     return Ok(Node::Const(Val::Bool(true)));
                 }
-                Ok(Node::Has(i, k.min(u32::MAX as i64) as u32))
+                Ok(self.held(i, k.min(u32::MAX as i64) as u32))
             }
             "has_any_of" => {
                 let ids: Vec<ItemId> = self.items_arg(v)?;
+                if ids.iter().any(|i| self.needs.contains_key(i)) {
+                    return Ok(Node::Or(ids.into_iter().map(|i| self.held(i, 1)).collect()));
+                }
                 Ok(Node::Any(ids))
             }
             "has_all_of" => {
-                let ids: Vec<ItemId> = self.items_arg(v)?;
+                let mut ids: Vec<ItemId> = self.items_arg(v)?;
+                for i in ids.clone() {
+                    if let Some(j) = self.needs.get(&i) {
+                        push_unique(&mut ids, *j);
+                    }
+                }
                 Ok(Node::All(ids))
             }
             "item_count" | "count" => {
@@ -908,6 +926,30 @@ mod tests {
         }
         let c: Ctx = Ctx { cnt: &cnt, age, tod: 0, region: 0, q: None };
         eval(&r.node, &c)
+    }
+
+    #[test]
+    fn an_item_that_needs_another_counts_only_with_it_in_every_rule_form() {
+        let mut f: Fx = fx(&[], "{\"can_use(item)\": \"_far(item) and item\", \"_far(item)\": \"item == Bow\"}");
+        let bow: ItemId = f.items.find("Bow").unwrap();
+        let key: ItemId = f.items.find("Key").unwrap();
+        for rule in ["Bow", "(Bow, 1)", "can_use(Bow)", "has(Bow, 1)", "has_any_of(Bow, Sword)", "has_all_of(Bow)", "Bow or Sword", "Bow and True"] {
+            for (paired, have, want) in [(true, vec!["Bow"], false), (true, vec!["Key"], false), (true, vec!["Bow", "Key"], true), (false, vec!["Bow"], true)] {
+                let r: Rule = {
+                    let mut c: Compiler = Compiler::new(&mut f.items, &f.settings, &f.aliases, &f.groups, false);
+                    if paired {
+                        c.needs.insert(bow, key);
+                    }
+                    c.rule(rule, &sp()).unwrap()
+                };
+                let mut cnt: Vec<u32> = vec![0; f.items.len()];
+                for h in &have {
+                    cnt[f.items.find(h).unwrap()] += 1;
+                }
+                let c: Ctx = Ctx { cnt: &cnt, age: None, tod: 0, region: 0, q: None };
+                assert_eq!(eval(&r.node, &c), want, "{rule} {paired} {have:?}");
+            }
+        }
     }
 
     #[test]

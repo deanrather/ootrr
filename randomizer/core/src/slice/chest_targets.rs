@@ -136,6 +136,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             crate::open_world::ruto_bottle::fit_actors(d, item, locs.len(), &mut acts);
         }
         crate::child_wallet::fit_actors(d, pl.child_wallet, item, locs.len(), &mut acts);
+        crate::separate_bags::fit_actors(d, pl.separate_bags, item, locs.len(), &mut acts);
         if pl.souls.on() || pl.enemy_souls || pl.gold_souls {
             crate::boss_souls::pool::fit_actors(d, item, locs.len(), &mut acts);
         }

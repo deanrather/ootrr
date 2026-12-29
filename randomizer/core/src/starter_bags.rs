@@ -95,6 +95,9 @@ fn kit(f: &mut Flow, weapon: &str, b: &Bag, then: u16) -> Res<u16> {
 
 /// The bags of the weapon a give of `tier` hands out: the first tier of the Bow or Slingshot.
 pub fn bag_for(tier: &str) -> Option<&'static Bag> {
+    if crate::separate_bags::active() {
+        return None;
+    }
     match tier {
         "Item_Range_Bow" => Some(&BOW),
         "Item_Range_SlingShot" => Some(&SLING),

@@ -404,7 +404,7 @@ pub struct Prep {
 }
 
 pub fn seed_data(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>) -> Res<Option<Data>> {
-    let child: Option<Data> = p.child_wallet.then(|| crate::child_wallet::with(d.clone(), true));
+    let child: Option<Data> = (p.child_wallet || p.separate_bags).then(|| crate::separate_bags::with(crate::child_wallet::with(d.clone(), p.child_wallet), p.separate_bags));
     let owned: Option<Data> = match lay {
         Some(l) => Some(crate::shops::logic::data_with(child.as_ref().unwrap_or(d), l)?),
         None => child,
@@ -495,6 +495,8 @@ pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>,
 pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placement, free: &[LocId], seed: &str) -> Res<Placement> {
     let mut kept: Placement = restore_upgrades(w, d, vanilla, free, &|it: ItemId, l: LocId| allowed(d, w, p, it, l));
     let n: Vec<String> = crate::child_wallet::pool(d, w, p, free, &mut kept)?;
+    p.notes.extend(n);
+    let n: Vec<String> = crate::separate_bags::pool(d, w, p, free, &mut kept)?;
     p.notes.extend(n);
     p.notes.push(p.bag.note().to_string());
     let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, w, p, &kept, free)?;
@@ -932,6 +934,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         }
         if let Some(r) = &spawn {
             t.insert_str(0, &crate::spawn::spoiler(r, p.age == crate::start_age::Age::Adult));
+        }
+        if p.separate_bags {
+            t = crate::separate_bags::spoiler(&t);
         }
         (Some(t), st)
     } else {

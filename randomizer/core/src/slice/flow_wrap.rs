@@ -69,7 +69,8 @@ pub fn guards(d: &Data, seed: &SeedFile) -> Vec<Grant> {
         if seed.placements.contains_key(*loc) {
             continue;
         }
-        let (Some(l), Some(family)) = (d.flow.by_name(loc), FAMILIES.iter().find(|x| x.0 == *fam).map(|x| x.0)) else {
+        let fam: &str = crate::separate_bags::prize_family(d, fam);
+        let (Some(l), Some(family)) = (d.flow.by_name(loc), FAMILIES.iter().find(|x| x.0 == fam).map(|x| x.0)) else {
             continue;
         };
         for e in l.edits.iter().filter(|e| e.role == "grant") {

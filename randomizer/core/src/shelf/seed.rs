@@ -16,7 +16,7 @@ pub fn after(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, m
     let Some(l) = crate::shops::seed::layout(seed)? else {
         return Ok(b);
     };
-    let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
+    let d: Data = crate::separate_bags::load(&seed.settings()?.settings)?;
     let jobs: Vec<Job> = crate::shops::jobs::of(&d, &l, &crate::slice::tier_order::shelf_views(&d, seed)?)?;
     let base: PB = b.root.join("romfs");
     let done: Done = run_hunt(romfs, Some(&base), load, mod_name, host, &jobs, &[], p.triforce)?;

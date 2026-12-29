@@ -31,7 +31,9 @@ pub const SWORD: Need = Need { name: "Master Sword", flags: &[crate::master_swor
 pub const LONGSHOT: Need = Need { name: "Longshot", flags: &["IsGet.Item_Longshot"] };
 pub const LIGHT: Need = Need { name: "Light Arrows", flags: &["IsGet.Item_Arrow_Light", "IsGet.Pouch_Range_BowAndArrow_Light"] };
 pub const BOW: Need = Need { name: "Bow", flags: &["IsGet.Weapon_Range_Bow", "IsGet.Item_Quiver_Small"] };
-pub const MAGIC: Need = Need { name: "Magic", flags: &["IsGet.Item_FairyBless_MP", "IsGet.Item_FairyBless_MPDouble"] };
+pub const BOW_ONLY: Need = Need { name: "Bow", flags: &["IsGet.Weapon_Range_Bow"] };
+pub const QUIVER: Need = Need { name: "Quiver", flags: &["IsGet.Item_Quiver_Small", "IsGet.Item_Quiver_Medium", "IsGet.Item_Quiver_Large"] };
+pub const MAGIC: Need =Need { name: "Magic", flags: &["IsGet.Item_FairyBless_MP", "IsGet.Item_FairyBless_MPDouble"] };
 pub const SOUL: Need = Need { name: "Ganondorf's Soul", flags: &[crate::boss_souls::GANON_FLAG] };
 
 pub fn needs(master_sword: bool, skip_escape: bool, ganon_soul: bool) -> Vec<Need> {
@@ -42,7 +44,11 @@ pub fn needs(master_sword: bool, skip_escape: bool, ganon_soul: bool) -> Vec<Nee
     if !skip_escape {
         v.push(LONGSHOT);
     }
-    v.extend([LIGHT, BOW, MAGIC]);
+    if crate::separate_bags::active() {
+        v.extend([LIGHT, BOW_ONLY, QUIVER, MAGIC]);
+    } else {
+        v.extend([LIGHT, BOW, MAGIC]);
+    }
     if ganon_soul {
         v.push(SOUL);
     }

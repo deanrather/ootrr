@@ -28,6 +28,8 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("Magic", &["Item_FairyBless_MP", "Item_FairyBless_MPDouble"]),
     ("Ocarina", &["Item_Ocarina_Fairy", "Item_Ocarina_Time"]),
     ("WalletChild", &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"]),
+    ("Quiver", &["Item_Quiver_Small", "Item_Quiver_Medium", "Item_Quiver_Large"]),
+    ("SeedBag", &["Item_BulletBag_Small", "Item_BulletBag_Medium", "Item_BulletBag_Large"]),
 ];
 
 pub const SMALL_FLOW: &str = "Event/EventFlow/Dm_SY_TreasureboxSmall.bfevfl.zs";
@@ -1308,10 +1310,11 @@ mod tests {
     }
 
     #[test]
-    fn the_child_wallet_family_is_the_last_row_with_three_tiers_and_needs_every_holder() {
-        let last: &(&str, &[&str]) = FAMILIES.last().unwrap();
-        assert_eq!(last.0, "WalletChild");
-        assert_eq!(last.1, &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"][..]);
+    fn the_child_wallet_and_bag_families_come_last_and_the_wallet_needs_every_holder() {
+        let last: Vec<&str> = FAMILIES[FAMILIES.len() - 3..].iter().map(|f| f.0).collect();
+        assert_eq!(last, ["WalletChild", "Quiver", "SeedBag"]);
+        assert_eq!(tiers("Quiver").unwrap(), QUIVERS);
+        assert_eq!(tiers("SeedBag").unwrap(), BULLET_BAGS);
         assert_eq!(tiers("WalletChild").unwrap(), &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"][..]);
         assert_eq!(tiers("Wallet").unwrap(), &["Item_Wallet_Medium", "Item_Wallet_Large"][..]);
         assert!(needs_every_holder("WalletChild"));

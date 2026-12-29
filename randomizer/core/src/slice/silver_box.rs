@@ -301,7 +301,7 @@ pub fn wanted(d: &Data, seed: &SeedFile) -> Res<BS<&'static str>> {
 }
 
 pub fn after(seed: &SeedFile, romfs: &P, mut b: Built) -> Res<Built> {
-    let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
+    let d: Data = crate::separate_bags::load(&seed.settings()?.settings)?;
     let tags: BS<&'static str> = wanted(&d, seed)?;
     if tags.is_empty() {
         return Ok(b);

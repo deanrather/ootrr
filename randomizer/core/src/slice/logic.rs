@@ -77,6 +77,10 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     let hearts: bool = HEART_GOALS.iter().any(|k| s.settings.get(k) == Some(&Val::Str("hearts".to_string())));
     let soul_mode: crate::enemy_souls::Mode = crate::enemy_souls::mode_of(over);
     let souls: bool = soul_mode == crate::enemy_souls::Mode::Enemies;
+    let separate: bool = crate::separate_bags::wanted(over);
+    if separate {
+        s.needs = crate::separate_bags::needs();
+    }
     for it in &d.items {
         if crate::enemy_souls::is_item(&it.name) {
             let keep: bool = if crate::enemy_souls::souls::is_gold(&it.name) {
@@ -91,6 +95,9 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
             if !keep {
                 continue;
             }
+        }
+        if crate::separate_bags::is_item(&it.name) && !separate {
+            continue;
         }
         let heart: bool = crate::slice::generate::HEARTS.iter().any(|h| it.name.starts_with(h));
         s.add_item(&it.name, it.adv && (hearts || !heart), 0);

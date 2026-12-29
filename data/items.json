@@ -377,6 +377,8 @@
 {"name":"Gerudo Valley Soul","kind":"EnemySoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets this region's enemies appear"},
 {"name":"Gerudo Fortress Soul","kind":"EnemySoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets this region's enemies appear"},
 {"name":"Haunted Wasteland Soul","kind":"EnemySoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets this region's enemies appear"},
-{"name":"Desert Colossus Soul","kind":"EnemySoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets this region's enemies appear"}
+{"name":"Desert Colossus Soul","kind":"EnemySoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets this region's enemies appear"},
+{"name":"Progressive Quiver","kind":"Item","adv":true,"actor":"Item_Quiver_Small","conf":"exact","mode":"tiers","tiers":["Item_Quiver_Small","Item_Quiver_Medium","Item_Quiver_Large"],"via":{"chest":"guess"},"why":"capacity 30, 40, 50 in PouchActorInfo, only in the pool with Separate Quiver & Seed Bag"},
+{"name":"Progressive Seed Bag","kind":"Item","adv":true,"actor":"Item_BulletBag_Small","conf":"exact","mode":"tiers","tiers":["Item_BulletBag_Small","Item_BulletBag_Medium","Item_BulletBag_Large"],"via":{"chest":"guess"},"why":"capacity 30, 40, 50 in PouchActorInfo, only in the pool with Separate Quiver & Seed Bag"}
 ]
 }

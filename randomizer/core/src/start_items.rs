@@ -48,15 +48,21 @@ impl Start {
         let chosen: Vec<String> = s.items("starting_items").map(|v| v.to_vec()).unwrap_or_default();
         let mut gear: Vec<&'static str> = Vec::new();
         let mut pouch: Vec<&'static str> = Vec::new();
+        let separate: bool = s.flag(crate::separate_bags::SETTING).unwrap_or(false);
+        let bag = |id: &str| -> Option<&'static str> {
+            let o: &table::Opt = table::opt(id).filter(|o| separate && o.tier > 1)?;
+            crate::separate_bags::bag_of(table::group(o.group)?.logic)
+        };
         for id in &chosen {
-            if let Some((_, logic, actor)) = gear_row(id)
+            if bag(id).is_none()
+                && let Some((_, logic, actor)) = gear_row(id)
                 && !pouch.contains(actor)
             {
                 gear.push(*logic);
                 pouch.push(*actor);
             }
         }
-        let owned: Vec<&'static str> = chosen.iter().filter_map(|id| table::opt(id)).filter_map(|o| table::group(o.group)).map(|g| g.logic).collect();
+        let owned: Vec<&'static str> = chosen.iter().filter_map(|id| bag(id).or_else(|| table::group(table::opt(id)?.group).map(|g| g.logic))).collect();
         Start { reward, gear, pouch, owned }
     }
 }

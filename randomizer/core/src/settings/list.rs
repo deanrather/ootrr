@@ -955,6 +955,14 @@ pub fn build() -> Schema {
             .tip("You start with no wallet and cannot hold rupees. The first wallet you find is the child wallet (200 rupees), then the Adult's and Giant's Wallets. Untested in game."),
     );
     s.push(
+        Setting::toggle(crate::separate_bags::NUM, crate::separate_bags::SETTING, "shuffle", crate::separate_bags::LABEL, false)
+            .tip("The Bow and the Slingshot hold no ammo until you find a Quiver or a Seed Bag, and each bag starts empty. The logic counts on both the weapon and its bag. Untested in game."),
+    );
+    s.push(
+        Setting::toggle(crate::bottomless_bags::NUM, crate::bottomless_bags::SETTING, "shuffle", "Bottomless Bags", false)
+            .tip("Adds a last upgrade to each ammo bag that never runs out. Not built yet, so it changes nothing."),
+    );
+    s.push(
         Setting::toggle(crate::sot_swap::NUM, crate::sot_swap::SETTING, "world", "Song of Time Age Swap", false)
             .tip("Once you have traveled through time at the Master Sword pedestal, in either direction, play the Song of Time away from a Song of Time block to swap ages. You keep only the swords you have found: an adult without the Master Sword holds no sword, and a child without the Kokiri Sword holds none. You stay where you are, though the other age's map can put you in a wall or in the air. Doesn't work in Gerudo's Fortress, the Haunted Wasteland or boss rooms."),
     );

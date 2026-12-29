@@ -51,6 +51,7 @@ pub struct Spec {
     pub groups: Vec<(String, Vec<String>)>,
     pub start: Vec<(String, u32)>,
     pub counts_as: Vec<(String, String, u32)>,
+    pub needs: Vec<(String, String)>,
     pub helpers: Vec<Json>,
     pub regions: Vec<Json>,
     pub goal: String,
@@ -81,6 +82,7 @@ impl Spec {
             groups: Vec::new(),
             start: Vec::new(),
             counts_as: Vec::new(),
+            needs: Vec::new(),
             helpers: Vec::new(),
             regions: Vec::new(),
             goal: "True".to_string(),
@@ -332,7 +334,14 @@ impl World {
                 defined.insert(*i);
             }
         }
+        let mut needs: HM<ItemId, ItemId> = HM::new();
+        for (item, also) in &spec.needs {
+            let a: ItemId = items.find(item).ok_or_else(|| E::Msg(format!("needs: unknown item {item}")))?;
+            let b: ItemId = items.find(also).ok_or_else(|| E::Msg(format!("needs: unknown item {also}")))?;
+            needs.insert(a, b);
+        }
         let mut cmp: Compiler = Compiler::new(&mut items, &spec.settings, &aliases, &groups, spec.lenient);
+        cmp.needs = needs;
         for (rid, r) in raws.iter().enumerate() {
             for (n, text) in &r.locations {
                 let sp: Spot = Spot { region: r.name.clone(), name: n.clone() };

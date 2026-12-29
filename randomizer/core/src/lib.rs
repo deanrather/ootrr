@@ -116,6 +116,7 @@ pub mod scrub_prices;
 pub mod wallet_prices;
 pub mod scrubs_a;
 pub mod scrubs_b;
+pub mod separate_bags;
 pub mod settings;
 pub mod shelf;
 pub mod shops;

@@ -142,7 +142,13 @@ pub fn touch(mut p: Pick) -> Pick {
 }
 
 pub fn pick(content: &str) -> Option<Pick> {
-    crate::ap::pickup::pick(content).or_else(|| crate::master_sword::item::pick_of(content)).or_else(|| (content == crate::triforce_look::ACTOR).then(crate::triforce_look::pick)).or_else(|| picks().get(content).cloned())
+    crate::ap::pickup::pick(content).or_else(|| crate::master_sword::item::pick_of(content)).or_else(|| (content == crate::triforce_look::ACTOR).then(crate::triforce_look::pick)).or_else(|| {
+        let mut p: Pick = picks().get(content).cloned()?;
+        if crate::separate_bags::active() {
+            p.args.retain(|a| a != AMMO);
+        }
+        Some(p)
+    })
 }
 
 /// The pick a Gold Skulltula or holder kit can carry: the chosen build when its layers fit a kit,

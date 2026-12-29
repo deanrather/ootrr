@@ -86,6 +86,34 @@
     },
     {
       "group": "A",
+      "item": "Item_Quiver_Small",
+      "pack": "Obj_Quiver_Small",
+      "args": [
+        "--heap",
+        "199928",
+        "--model-from",
+        "Item_Quiver_Small"
+      ],
+      "status": "built",
+      "identity": "Item_Quiver_Small",
+      "notes": "Row sets arrow max 30. Only placed with Separate Quiver & Seed Bag, which also stops the bag filling itself."
+    },
+    {
+      "group": "A",
+      "item": "Item_BulletBag_Small",
+      "pack": "Obj_BulletBag_Small",
+      "args": [
+        "--heap",
+        "199928",
+        "--model-from",
+        "Item_BulletBag_Small"
+      ],
+      "status": "built",
+      "identity": "Item_BulletBag_Small",
+      "notes": "Row sets seed max 30. Only placed with Separate Quiver & Seed Bag, which also stops the bag filling itself."
+    },
+    {
+      "group": "A",
       "item": "Item_Quiver_Medium",
       "pack": "Obj_Quiver_Medium",
       "args": [

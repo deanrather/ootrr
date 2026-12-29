@@ -101,6 +101,8 @@
     "sunlight_arrows": true,
     "random_enemy_sizes": true,
     "minibosses_anywhere": true,
-    "shuffle_gold_skulltula_souls": "one"
+    "shuffle_gold_skulltula_souls": "one",
+    "separate_quiver_and_seed_bag": true,
+    "bottomless_bags": true
   }
 }

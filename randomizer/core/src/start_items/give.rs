@@ -102,10 +102,32 @@ fn bag(out: &mut Vec<Set>, b: &Bag, tier: u32) {
     for a in &b.tiers[..t] {
         grant(out, a, 1);
     }
-    let cap: i32 = b.caps[t - 1];
-    grant(out, b.ammo, cap);
-    out.push(Set::Int(b.max.to_string(), cap));
+    grant(out, b.ammo, b.caps[t - 1]);
+    room(out, b, t);
+}
+
+fn room(out: &mut Vec<Set>, b: &Bag, t: usize) {
+    out.push(Set::Int(b.max.to_string(), b.caps[t - 1]));
     out.push(Set::Str(format!("CurrentExpansionActor_{}", b.kind), b.tiers[t - 1].to_string()));
+}
+
+fn split(k: &mut Kit, g: &Group, tier: u32) {
+    let Recipe::Bag(b) = g.recipe else {
+        return;
+    };
+    let t: usize = (tier as usize).min(3);
+    if t < 2 {
+        if !b.tool.is_empty() {
+            grant(&mut k.sets, b.tool, 1);
+        }
+        k.take.push(Take { logic: g.logic, count: 1, strip: g.strip });
+    } else if let Some(logic) = crate::separate_bags::bag_of(g.logic) {
+        for a in &b.tiers[..t] {
+            grant(&mut k.sets, a, 1);
+        }
+        room(&mut k.sets, &b, t);
+        k.take.push(Take { logic, count: tier, strip: g.strip });
+    }
 }
 
 fn recipe(k: &mut Kit, g: &Group, tier: u32) {
@@ -167,13 +189,19 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Kit {
     let mut k: Kit = Kit::default();
     let chosen: Vec<String> = s.items(ITEMS).map(|v| v.to_vec()).unwrap_or_default();
     let child: bool = crate::child_wallet::read(s, bad);
+    let separate: bool = crate::separate_bags::read(s, bad);
     let mut tiers: BM<&'static str, u32> = BM::new();
+    let mut apart: BM<(&'static str, bool), u32> = BM::new();
     for id in &chosen {
         if let Some(why) = refused(id) {
             bad.push(format!("starting_items includes {id}, which this build cannot give: {why}"));
             continue;
         }
         match opt(id) {
+            Some(o) if separate && group(o.group).is_some_and(|g| crate::separate_bags::bag_of(g.logic).is_some()) => {
+                let t: &mut u32 = apart.entry((o.group, o.tier > 1)).or_insert(0);
+                *t = (*t).max(o.tier);
+            }
             Some(o) => {
                 let t: &mut u32 = tiers.entry(o.group).or_insert(0);
                 *t = (*t).max(o.tier);
@@ -189,7 +217,12 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Kit {
         recipe(&mut k, g, *tier);
         k.take.push(Take { logic: g.logic, count: take_count(g, *tier, child), strip: g.strip });
     }
-    k.no_wallet = child && !tiers.keys().any(|g| group(g).is_some_and(|x| matches!(x.recipe, Recipe::Wallet)));
+    for ((gid, _), tier) in &apart {
+        if let Some(g) = group(gid) {
+            split(&mut k, g, *tier);
+        }
+    }
+    k.no_wallet = child &&!tiers.keys().any(|g| group(g).is_some_and(|x| matches!(x.recipe, Recipe::Wallet)));
     let songs: Vec<String> = s.items(SONGS).map(|v| v.to_vec()).unwrap_or_default();
     for id in &songs {
         match song(id) {
