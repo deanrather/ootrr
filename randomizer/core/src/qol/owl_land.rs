@@ -29,16 +29,18 @@ pub const ZORA_LAND_WAYPOINTS: [[f64; 3]; 8] = [
 
 pub const LAKE: &str = "Ootrr_OwlLand_Lake_00";
 pub const LAKE_PLAYED: &str = "HavePlayedEvent.Ootrr_OwlLand_Lake_00";
-pub const LAKE_LAND_WAYPOINTS: [[f64; 3]; 9] = [
-    [-45.5, 160.14, 477.83],
-    [-100.94, 155.11, 507.18],
-    [-158.15, 166.61, 566.2],
-    [-262.99, 153.66, 577.29],
-    [-288.66, 140.15, 562.47],
-    [-311.61, 137.41, 514.31],
-    [-305.71, 145.48, 490.31],
-    [-289.59, 162.64, 469.91],
-    [-254.39, 173.99, 452.55],
+pub const LAKE_LAND_WAYPOINTS: [[f64; 3]; 11] = [
+    [-43.9, 177.98, 478.82],
+    [-62.16, 157.79, 491.93],
+    [-100.51, 155.72, 527.51],
+    [-127.59, 151.7, 541.69],
+    [-213.67, 141.78, 575.3],
+    [-278.77, 136.51, 587.12],
+    [-288.63, 136.78, 562.06],
+    [-290.6, 136.41, 543.95],
+    [-289.02, 138.96, 515.35],
+    [-270.71, 147.63, 500.04],
+    [-244.73, 158.84, 485.22],
 ];
 
 pub const DMT: &str = "Ootrr_OwlLand_Dmt_00";
@@ -167,6 +169,13 @@ fn bearing(from: [f64; 3], to: [f64; 3]) -> f64 {
 pub fn turn(x: &Landing) -> Res<f64> {
     let last: &[f64; 3] = drop_index(x).and_then(|i| i.checked_sub(1)).and_then(|i| x.way.get(i)).ok_or(E::Format("owl land: the path has no approach"))?;
     Ok(bearing(*last, x.at.map(f64::from)) - PI)
+}
+
+pub fn facing(x: &Landing) -> Res<f64> {
+    match drop_index(x).and_then(|i| x.way.get(i..)) {
+        Some([from, to, ..]) => Ok(bearing(*from, *to) - PI),
+        _ => Err(E::Format("owl land: the owl has nowhere to fly after the drop")),
+    }
 }
 
 fn grounded(x: &Landing) -> [f64; 3] {
@@ -347,7 +356,7 @@ fn scene_flow(raw: &[u8], x: &Landing, old: &Shots, new: &Shots) -> Res<Vec<u8>>
         return Err(E::Format("owl land: the game's landing is not one flow"));
     };
     renamed(&mut f.name, EVENT, x.name);
-    let turned: f64 = turn(x)?;
+    let turned: f64 = facing(x)?;
     let (ground, owl, link): ([f64; 3], [f64; 3], [f64; 3]) = (grounded(x), new.owl[0].pos, new.link[0].pos);
     let first: f64 = new.owl[0].rot[1] - old.owl[0].rot[1];
     let set = |p: [f64; 3]| swung(p, turned, old.at, ground);
@@ -423,6 +432,7 @@ mod tests {
     use super::*;
     use crate::fres::space::euler;
     use crate::progressive::{ANALYZED_TABLE, SETTING_TABLE};
+    use crate::qol::owl::RIDES;
     use crate::qol::owl_exit::{banc, base_id, id, meta_id, BASE_TABLE, EFFECTS, META_TABLE};
     use crate::rsizetable::{self, Rst};
     use crate::staging::grow_out;
@@ -468,7 +478,7 @@ mod tests {
 
     #[test]
     fn feat_the_names_flags_and_split_points_follow_the_table() {
-        for ((x, played), k) in LANDINGS.iter().zip([ZORA_PLAYED, LAKE_PLAYED, DMT_PLAYED]).zip([4, 5, 7]) {
+        for ((x, played), k) in LANDINGS.iter().zip([ZORA_PLAYED, LAKE_PLAYED, DMT_PLAYED]).zip([4, 7, 7]) {
             assert_eq!(played, format!("HavePlayedEvent.{}", x.name));
             assert_eq!(drop_index(x), Some(k), "{}", x.name);
             assert_eq!(size_peer(&paths(x.name)[LOCATORS]), Some(paths(EVENT)[LOCATORS].clone()));
@@ -621,6 +631,24 @@ mod tests {
         let left: [f64; 2] = [land[0] - f64::from(at[0]), land[2] - f64::from(at[2])];
         println!("{}: Link is put at {at:?} facing {yaw:.1}", x.name);
         assert!((ahead[0] * left[0] + ahead[1] * left[1] - 0.8).abs() < 0.02, "{}", x.name);
+        let k: usize = drop_index(x).unwrap();
+        let leaves: f64 = bearing(x.way[k], x.way[k + 1]).to_degrees();
+        assert!(apart(f64::from(yaw), leaves) < 2.0, "{}: Link faces {yaw}, the owl leaves at {leaves}", x.name);
+        if x.name == ZORA {
+            assert!(apart(f64::from(yaw), -59.0) < 5.0, "Link faces {yaw}");
+        }
+    }
+
+    fn apart(a: f64, b: f64) -> f64 {
+        ((a - b + 180.0).rem_euclid(360.0) - 180.0).abs()
+    }
+
+    #[test]
+    fn feat_each_ride_sets_link_down_facing_the_way_the_owl_leaves() {
+        for (r, x) in RIDES.iter().zip(&LANDINGS) {
+            let leaves: f64 = (facing(x).unwrap() + PI).to_degrees();
+            assert!(apart(f64::from(r.yaw), leaves) < 0.1, "{}: {} but the owl leaves at {leaves}", x.name, r.yaw);
+        }
     }
 
     #[test]

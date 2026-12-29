@@ -46,17 +46,17 @@ pub const TRUE: u32 = 0x8000_0001;
 pub const KAKARIKO_SPOT: [f32; 3] = [-49.33, 118.84, 21.58];
 pub const KAKARIKO_TURN: f32 = 2.1206;
 pub const FOUNTAIN_AT: [f32; 3] = [18.83, 102.04, -50.40];
-pub const FOUNTAIN_YAW: f32 = 0.0;
+pub const FOUNTAIN_YAW: f32 = -58.7;
 
 pub const FOUNTAIN_SPOT: [f32; 3] = [17.1, 105.2, 15.4];
 pub const FOUNTAIN_TURN: f32 = -3.0369;
-pub const LAKE_AT: [f32; 3] = [-323.04, 131.37, 503.66];
-pub const LAKE_YAW: f32 = 99.0;
+pub const LAKE_AT: [f32; 3] = [-289.35, 131.67, 548.19];
+pub const LAKE_YAW: f32 = 176.8;
 
 pub const MARKET_SPOT: [f32; 3] = [-25.37, 150.45, 47.35];
 pub const MARKET_TURN: f32 = 1.1525;
 pub const TRAIL_AT: [f32; 3] = [-11.93, 144.30, -12.28];
-pub const TRAIL_YAW: f32 = -130.0;
+pub const TRAIL_YAW: f32 = -134.1;
 
 pub const STAY: [(&str, &str); 2] = [("DeathMountainTrail", "DeathMountainTrail_Child"), ("HyruleField", "HyruleField_Child")];
 pub const LAKE_LOGIC: &str = "Logic/HyruleField_LakeHylia_Child_Prefab_32f1.logic.module.ainb";
