@@ -13,6 +13,7 @@ use crate::custom_enemies::pack::{self, actor_file, current, pack_of, read_z, Ta
 use crate::difficulty::backup::{feed, flag, switch, MAT33, MAT34, PLACE, SPLIT, WAKE};
 use crate::difficulty::fairy::GET;
 use crate::difficulty::hook::PARALLEL;
+use crate::difficulty::regen::{counter, IDLE};
 use crate::difficulty::spawn::{ADD_S32, LESS_S32, PICK_S32, SCALE, SUM};
 use crate::enhanced_camera::EQUAL_S32;
 use crate::error::{Error as E, Res};
@@ -48,6 +49,8 @@ pub const HEART_SCALE: f32 = 0.29;
 pub const HEART_STEP: f32 = 0.095 * (HEART_SCALE / 0.24);
 pub const ROW_Y: [f32; 3] = [0.35, 0.235, 0.12];
 pub const LINE_Z: f32 = 0.2;
+pub const LOCKON_DELAY: f32 = 0.32;
+pub const FRAME_RATE: f32 = 60.0;
 pub const DEPENDENCY: u32 = 3_707_532_803;
 pub const KEPT_WITH_HOLDER: u32 = 122_156_233;
 pub const NAVI_HEAP_EXTRA: i32 = 0x80000;
@@ -615,6 +618,13 @@ fn found_gate(a: &mut Ainb, gate_flag: &str, shown: usize) -> Res<usize> {
     a.add_node(&switch("ootrr hp found gate", found, shown, hidden))
 }
 
+fn after_navi_settles(a: &mut Ainb, shown: usize) -> Res<usize> {
+    let asleep: usize = sleep_every(a, "ootrr hp settling sleep")?;
+    let idle: usize = a.add_node(&Spec::node(IDLE, "ootrr hp settling idle"))?;
+    let hidden: usize = par(a, "ootrr hp settling", &[asleep, idle])?;
+    a.add_node(&counter("ootrr hp lock-on delay", LOCKON_DELAY * FRAME_RATE, false, hidden, shown))
+}
+
 pub fn patch_navi_utility(raw: &[u8], gate_flag: Option<&str>) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if a.el_name(ATTN_NODE) != "QueryGetNaviAttentionInfo" || a.el_name(ENEMY_ATTN_NODE) != "QueryGetNaviAttentionInfo" || a.el_name(LOCKON_BOOL) != "QueryGenericMultiBool" || a.el_type(UPDATE_PAR) != PARALLEL {
@@ -656,7 +666,8 @@ pub fn patch_navi_utility(raw: &[u8], gate_flag: Option<&str>) -> Res<Vec<u8>> {
     let aff_out: i16 = a.read_out(ENEMY_ATTN_NODE, 0, "Affiliation")?;
     let is_enemy: usize = a.add_node(&Spec::query(EQUAL_S32, "ootrr hp is enemy").linked(0, "S32", ENEMY_ATTN_NODE, aff_out).constant(0, "S32Base", s32_bytes(AFFILIATION_ENEMY)).out(1, "Bool"))?;
     move_int_plug_to_group5(&mut a, is_enemy, ENEMY_ATTN_NODE, "S32")?;
-    let enemy: usize = a.add_node(&switch("ootrr hp enemy", is_enemy, active, not_enemy))?;
+    let settled: usize = after_navi_settles(&mut a, active)?;
+    let enemy: usize = a.add_node(&switch("ootrr hp enemy", is_enemy, settled, not_enemy))?;
     let sleep_all: usize = sleep_every(&mut a, "ootrr hp sleep all")?;
     let lockon: usize = a.add_node(&switch("ootrr hp lockon", LOCKON_BOOL, enemy, sleep_all))?;
     let top: usize = match gate_flag {
@@ -761,10 +772,11 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
-    use crate::ainb::build::LINKED;
+    use crate::ainb::build::{Slot as Port, LINKED};
     use crate::ainb::Input;
     use crate::bombchu_bag::actor::{int, put3, RENDER_HEAP};
     use crate::difficulty::hook::SWITCH;
+    use crate::difficulty::regen::TIMER;
     use crate::key_colors::look::model_file;
     use crate::pickup_pack::tag::{Table, TAG};
     use crate::settings::{Schema, Value, Vals};
@@ -816,7 +828,7 @@ mod tests {
         for name in [WAKE, BIND_HOLDER] {
             assert_eq!(util.find_els(name).len(), HELD, "{name}");
         }
-        assert_eq!(util.find_els(SLEEP).len(), HELD + 2 * STRIPS.len());
+        assert_eq!(util.find_els(SLEEP).len(), HELD + 3 * STRIPS.len());
         assert_eq!(util.find_els(SUB_S32).len(), 5 * ROWS as usize + 2);
         for s in &STRIPS {
             assert_eq!(util.find_els(WAKE).into_iter().filter(|i| util.in_str(*i, "Key") == Some(s.key)).count(), s.held() as usize, "{}", s.key);
@@ -924,9 +936,10 @@ mod tests {
         camera: [f32; 3],
         navi: [f32; 3],
         yaw: f32,
+        held: f32,
     }
 
-    const AHEAD: View = View { camera: [0.0, 0.0, 1.0], navi: [0.0; 3], yaw: 0.0 };
+    const AHEAD: View = View { camera: [0.0, 0.0, 1.0], navi: [0.0; 3], yaw: 0.0, held: 1.0 };
 
     fn spun(yaw: f32, [x, y, z]: [f32; 3]) -> [f32; 3] {
         let (sin, cos): (f32, f32) = yaw.sin_cos();
@@ -935,6 +948,12 @@ mod tests {
 
     fn level(a: &Ainb, i: usize) -> bool {
         a.slots(i)[0].iter().any(|p| p.name == "CalcOnXZPlane" && p.val == flag(true))
+    }
+
+    fn count_frames(a: &Ainb, i: usize) -> f32 {
+        let props: [Vec<Port<'_>>; 3] = a.slots(i);
+        let val: &[u8] = &props[0].iter().find(|p| p.name == "CountFrames").unwrap().val;
+        f32::from_le_bytes([val[0], val[1], val[2], val[3]])
     }
 
     struct Bar<'a> {
@@ -1066,6 +1085,10 @@ mod tests {
                 let way: &str = if self.number(i, "S32") <= self.number(i, "S32Base") { "if_true" } else { "if_false" };
                 return self.run(kids.iter().find(|k| k.1 == way).unwrap().0);
             }
+            if name == TIMER {
+                let way: &str = if self.view.held * FRAME_RATE < count_frames(self.a, i) { "NotFinish" } else { "Finish" };
+                return self.run(kids.iter().find(|k| k.1 == way).unwrap().0);
+            }
             if self.a.el_type(i) == SWITCH {
                 let (src, plug, _): Wire = self.wire(i, 1, "Input");
                 assert_eq!(plug, 0);
@@ -1091,6 +1114,7 @@ mod tests {
                 }
                 SLEEP => assert!(self.asleep.insert(slot(self.a))),
                 BIND_HOLDER => self.binds.push(i),
+                IDLE => {}
                 _ => {
                     assert_eq!(self.a.el_type(i), PARALLEL);
                     kids.iter().for_each(|k| self.run(k.0));
@@ -1188,6 +1212,38 @@ mod tests {
     }
 
     #[test]
+    fn bug_the_hearts_stay_hidden_until_navi_settles_above_the_enemy() {
+        let Some(g) = Graph::open() else { return };
+        assert_eq!(audit(&g.a), Vec::<String>::new());
+        let shown = |held: f32, aff: i32| -> usize { g.seen(View { held, ..AHEAD }, (true, aff), 9, 9).len() };
+        for held in [0.0, 1.0 / 60.0, 0.1, 0.2, 0.3] {
+            assert_eq!(shown(held, 1), 0, "{held} s after the lock-on");
+        }
+        for held in [20.0 / 60.0, 0.5, 60.0] {
+            assert_eq!((shown(held, 1), shown(held, 2)), (3, 0), "{held} s after the lock-on");
+        }
+        let kids = |i: usize| -> Vec<(usize, &str)> { g.a.params[i].group(2).iter().map(|p| (p.a as usize, g.a.s(p.b))).collect() };
+        let is_off = |i: usize, name: &str| -> bool { g.a.slots(i)[0].iter().any(|p| p.name == name && p.val == flag(false)) };
+        let ours: Vec<usize> = g.a.find_els(TIMER);
+        assert_eq!(ours.len(), 1);
+        let timer: usize = ours[0];
+        assert!((count_frames(&g.a, timer) / FRAME_RATE - 0.32).abs() < 1e-6);
+        for name in ["IsLoop", "IsCountUpdateOnReset", "NoChangeWhenChildIsBusy", "SelectChildOnEnterOnly"] {
+            assert!(is_off(timer, name), "{name}");
+        }
+        let enemy: usize = kids(g.top)[0].0;
+        assert_eq!(kids(enemy)[0], (timer, "True"));
+        for i in [g.top, enemy] {
+            assert!(g.a.el_type(i) == SWITCH && is_off(i, "IsNoSelectWhenChildBusy"), "node {i} leaves the wait at once");
+        }
+        let readers: usize = (0..g.a.els.len()).flat_map(&kids).filter(|k| k.0 == timer).count();
+        assert_eq!(readers, 1, "only the enemy branch reaches the wait");
+        let ways: Vec<(usize, &str)> = kids(timer);
+        assert_eq!(ways.iter().map(|k| k.1).collect::<Vec<&str>>(), ["NotFinish", "Finish"]);
+        assert!(kids(ways[0].0).iter().any(|k| g.a.el_name(k.0) == IDLE), "the wait stays busy after the hearts are put to sleep");
+    }
+
+    #[test]
     fn feat_bright_and_quarter_hearts_show_exact_health_left_and_dark_hearts_the_rest() {
         let Some(g) = Graph::open() else { return };
         let want: [((i32, i32), [usize; 3]); 18] = [
@@ -1251,7 +1307,7 @@ mod tests {
                 let (sin, cos): (f32, f32) = side.to_radians().sin_cos();
                 let (rise, flat): (f32, f32) = pitch.to_radians().sin_cos();
                 let line: [f32; 3] = [flat * sin, rise, flat * cos];
-                let view: View = View { camera: [0, 1, 2].map(|n| navi[n] + 4.0 * line[n]), navi, yaw: yaw.to_radians() };
+                let view: View = View { camera: [0, 1, 2].map(|n| navi[n] + 4.0 * line[n]), navi, yaw: yaw.to_radians(), held: 1.0 };
                 let shown: Vec<Heart> = g.seen(view, (true, 1), now, max);
                 assert_eq!(shown.len(), plain.len());
                 for (h, p) in shown.iter().zip(&plain) {

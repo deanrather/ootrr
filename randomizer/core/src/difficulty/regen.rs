@@ -58,7 +58,7 @@ fn heal_spec(seed: &str) -> Spec<'_> {
         .constant(0, "SetValue", AMOUNT.to_le_bytes().to_vec())
 }
 
-fn counter<'a>(seed: &'a str, frames: f32, looped: bool, not_finished: usize, finished: usize) -> Spec<'a> {
+pub fn counter<'a>(seed: &'a str, frames: f32, looped: bool, not_finished: usize, finished: usize) -> Spec<'a> {
     Spec::node(TIMER, seed)
         .prop(1, "IsCountUpdateOnReset", flag(false))
         .prop(1, "IsLoop", flag(looped))
