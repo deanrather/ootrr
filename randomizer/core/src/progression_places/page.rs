@@ -47,16 +47,33 @@ struct Run {
     all: bool,
 }
 
-fn run(d: &Data, s: &Settings, level: Option<L>, forced: &[String], full: bool) -> Res<Run> {
+pub(crate) struct Pool {
+    pub p: Plan,
+    pub owned: Option<Data>,
+    pub w: World,
+    pub pk: Pick,
+    pub base: Placement,
+}
+
+pub(crate) fn pool(d: &Data, s: &Settings, level: Option<L>, forced: &[String]) -> Res<Pool> {
     let mut p: Plan = plan(s)?;
     let room: crate::shops::layout::Room = crate::shops::rules::room(d, &p)?;
     let mut shops: crate::shops::Opts = p.shops;
     shops.level = level.unwrap_or(shops.level);
     let lay: Option<crate::shops::Layout> = crate::shops::layout::of_with(&shops, SEED, room, forced)?;
     let owned: Option<Data> = crate::slice::generate::seed_data(d, &p, lay.as_ref())?;
+    let (w, pk, base): (World, Pick, Placement) = {
+        let d: &Data = owned.as_ref().unwrap_or(d);
+        let (w, vanilla, pk): (World, Placement, Pick) = shuffled(d, &mut p, lay.as_ref(), SEED)?;
+        let base: Placement = pooled(d, s, &w, &mut p, &vanilla, &pk.free, SEED)?;
+        (w, pk, base)
+    };
+    Ok(Pool { p, owned, w, pk, base })
+}
+
+fn run(d: &Data, s: &Settings, level: Option<L>, forced: &[String], full: bool) -> Res<Run> {
+    let Pool { p, owned, w, pk, base } = pool(d, s, level, forced)?;
     let d: &Data = owned.as_ref().unwrap_or(d);
-    let (w, vanilla, pk): (World, Placement, Pick) = shuffled(d, &mut p, lay.as_ref(), SEED)?;
-    let base: Placement = pooled(d, s, &w, &mut p, &vanilla, &pk.free, SEED)?;
     let mut free: Vec<(String, &'static str)> = Vec::with_capacity(pk.free.len());
     for l in pk.free.iter().map(|l: &LocId| &w.locs[*l]).filter(|l| !p.excluded.contains(&l.name)) {
         free.push((l.name.clone(), box_of(d, &l.name)?));

@@ -155,6 +155,7 @@ pub mod teleport_sim;
 pub mod teleport_start;
 pub mod start_table;
 pub mod static_compound;
+pub mod time_estimate;
 pub mod water_temple_exit;
 pub mod winter;
 pub mod trap_rooms;

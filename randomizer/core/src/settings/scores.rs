@@ -87,7 +87,7 @@ pub(super) fn key(v: &Value) -> String {
     }
 }
 
-pub(super) fn score_of(s: &Setting, t: &Json, v: &Value, id: &str) -> i64 {
+pub(crate) fn score_of(s: &Setting, t: &Json, v: &Value, id: &str) -> i64 {
     match (&s.kind, v) {
         (Kind::Number, Value::Int(n)) => t.as_arr().map_or(0, |ps| points(ps, *n, id)),
         (_, Value::Set(xs)) if t.get("unticked").is_some() => {
