@@ -1,16 +1,21 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as Set};
 
-use crate::ainb::{audit, Ainb};
+use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::graft::{root, set_root};
+use crate::ainb::{audit, retitle, Ainb};
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Flow, Kind, Val};
 use crate::bool_exp as bx;
 use crate::byml::{Byml, Node};
 use crate::chest_slot::LIST;
+use crate::custom_enemies::kit::{ai_info_file, Graph};
 use crate::difficulty::ambush::{actor, euler, fresh, link, list, vec3};
 use crate::difficulty::enemy_bound::{Row, Verdict};
 use crate::difficulty::enemy_presence::{flag, soul_terms, JOIN, KEYS};
 use crate::difficulty::enemy_shutters::souls_of;
+use crate::difficulty::flows::{BOSS_FLAG, FIGHT_BGMS};
 use crate::difficulty::gates::{self, Gate};
+use crate::difficulty::{fairy, hook};
 use crate::enemy_rando::data as ed;
 use crate::enemy_souls::souls::SOULS;
 use crate::error::{Error as E, Res};
@@ -18,6 +23,7 @@ use crate::flags::hash_name;
 use crate::flow_locations::dict_id;
 use crate::gates::{self as gs, build::map_file};
 use crate::msbt::{self, Msbt};
+use crate::now_playing::{ACTIVE, EITHER};
 use crate::placement::hash_of;
 use crate::progressive::ANALYZED_TABLE;
 use crate::qol::{edit_zs, Have};
@@ -39,8 +45,11 @@ pub const CHECK_PACK: &str = "Pack/Actor/CheckAttentionActor.pack.zs";
 pub const SOUL_CHECK_PACK: &str = "Pack/Actor/CheckAttentionActor_Soul.pack.zs";
 const SEED: &str = "ootrr enemy soul seals";
 const BASE_CHECK_ACTOR: &str = "CheckAttentionActor";
+const BASE_CHECK_AI: &str = "AttentionActor";
 const CHECK_ACTOR: &str = "CheckAttentionActor_Soul";
 const REQ_ACTOR: &str = "EventRequestActor";
+const SET_LOGIC: &str = "ExecuteLogicSetBool";
+const PRESSED: &str = "ReceiveDoAction";
 
 pub(crate) fn check_files(name: &str) -> [String; 3] {
     [
@@ -48,6 +57,10 @@ pub(crate) fn check_files(name: &str) -> [String; 3] {
         format!("Component/AttentionSenderParam/{name}.game__component__AttentionSenderParam.bgyml"),
         format!("Attention/ClientParam/{name}_Check.game__attention__ClientParam.bgyml"),
     ]
+}
+
+fn ai_files(name: &str) -> [String; 2] {
+    [ai_info_file(name), format!("AI/{name}.root.ainb")]
 }
 
 pub fn pack_peer(path: &str) -> Option<String> {
@@ -186,6 +199,41 @@ fn patch_check_client(root: &mut Node) -> Res<()> {
     Ok(())
 }
 
+fn hide_in_combat(raw: &[u8], name: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let calm: usize = root(&a).ok_or(E::Format("enemy seals: the Check graph has no root"))?;
+    let boss: Vec<u8> = a.pool.add(BOSS_FLAG).to_le_bytes().to_vec();
+    let mut get: Spec = Spec::node(fairy::GET, "ootrr soul check boss")
+        .prop(1, "DispError", hook::flag(false))
+        .prop(1, "OutputOnlyOnEnter", hook::flag(false))
+        .constant(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
+        .constant(1, "IsDirect", hook::flag(false))
+        .constant(3, "GameDataFullName", boss)
+        .out(1, "Value");
+    get.role = QUERY;
+    let mut fight: usize = a.add_node(&get)?;
+    for bgm in FIGHT_BGMS {
+        let song: Vec<u8> = a.pool.add(bgm).to_le_bytes().to_vec();
+        let on: usize = a.add_node(&Spec::query(ACTIVE, &format!("ootrr soul check {bgm}")).constant(3, "BgmName", song).out(1, "IsPlaying"))?;
+        fight = a.add_node(&Spec::query(EITHER, &format!("ootrr soul check or {bgm}")).linked(1, "ValueA", fight, 0).linked(1, "ValueB", on, 0).out(1, "Result"))?;
+    }
+    let plug: Vec<u8> = a.pool.add(PRESSED).to_le_bytes().to_vec();
+    let release: usize = a.add_node(&Spec::node(SET_LOGIC, "ootrr soul check release").constant(1, "Bool", hook::flag(false)).constant(3, "PlugName", plug))?;
+    let mut g: Graph = Graph::from_ainb(a);
+    let off: usize = g.disable_talk("ootrr soul check off")?;
+    let idle: usize = g.dummy("ootrr soul check idle")?;
+    let hidden: usize = g.sequential("ootrr soul check hidden", false, &[off, release, idle])?;
+    let top: usize = g.bool_switch("ootrr soul check gate", 0, fight, hidden, calm)?;
+    let mut a: Ainb = g.into_ainb();
+    set_root(&mut a, top)?;
+    retitle(&mut a, &format!("{name}.root"));
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("enemy seals: the {name} graph failed audit: {}", bad.join(", "))));
+    }
+    a.write()
+}
+
 pub(crate) fn stage_check_pack(rf: &mut Romfs, have: Have, name: &str, client: impl FnOnce(&mut Node) -> Res<()>) -> Res<Vec<Out>> {
     let path: String = format!("Pack/Actor/{name}.pack.zs");
     if rf.has(&path)? {
@@ -195,12 +243,15 @@ pub(crate) fn stage_check_pack(rf: &mut Romfs, have: Have, name: &str, client: i
     let mut es: Vec<SarcEntry> = sarc::parse(&raw)?;
     let base: [String; 3] = check_files(BASE_CHECK_ACTOR);
     let new: [String; 3] = check_files(name);
-    if es.iter().any(|e| new.contains(&e.name)) {
+    let base_ai: [String; 2] = ai_files(BASE_CHECK_AI);
+    let new_ai: [String; 2] = ai_files(name);
+    if es.iter().any(|e| new.contains(&e.name) || new_ai.contains(&e.name)) {
         return Err(E::Msg(format!("enemy seals: {BASE_CHECK_ACTOR} pack already holds {name} files")));
     }
     let param_data: Vec<u8> = clone_byml_entry(&es, &base[0], |root| {
         let comps: &mut Node = root.get_mut("Components").ok_or(E::Format("enemy seals: ActorParam lacks Components"))?;
         comps.set("AttentionSenderRef", Node::Str(format!("?{}", new[1])));
+        comps.set("AIInfoRef", Node::Str(format!("?{}", new_ai[0])));
         Ok(())
     })?;
     let sender_data: Vec<u8> = clone_byml_entry(&es, &base[1], |root| {
@@ -208,8 +259,14 @@ pub(crate) fn stage_check_pack(rf: &mut Romfs, have: Have, name: &str, client: i
         Ok(())
     })?;
     let client_data: Vec<u8> = clone_byml_entry(&es, &base[2], client)?;
-    es.retain(|e| !base.contains(&e.name));
-    es.extend(new.into_iter().zip([param_data, sender_data, client_data]).map(|(name, data)| SarcEntry { name, data }));
+    let info_data: Vec<u8> = clone_byml_entry(&es, &base_ai[0], |root| {
+        root.set("RootAIRef", Node::Str(format!("Work/AI/Root/{name}.root.ain")));
+        Ok(())
+    })?;
+    let graph: &SarcEntry = sarc::get(&es, &base_ai[1]).ok_or(E::Format("enemy seals: the Check pack lacks its AI graph"))?;
+    let graph_data: Vec<u8> = hide_in_combat(&graph.data, name)?;
+    es.retain(|e| !base.contains(&e.name) && !base_ai.contains(&e.name));
+    es.extend(new.into_iter().chain(new_ai).zip([param_data, sender_data, client_data, info_data, graph_data]).map(|(name, data)| SarcEntry { name, data }));
     let new_raw: Vec<u8> = sarc::write(&es)?;
     let mut outs: Vec<Out> = vec![Out { path, old: 0, new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? }];
     outs.extend(gates::clone_actor_rsdb(rf, have, BASE_CHECK_ACTOR, name, raw.len(), new_raw.len())?);
@@ -816,6 +873,76 @@ mod tests {
         assert!(table.get(SOUL_CHECK_PACK).is_some());
         for file in check_files(CHECK_ACTOR) {
             assert!(table.get(&file).is_some(), "{file}");
+        }
+    }
+
+    fn in_bool(a: &Ainb, i: usize, name: &str) -> Option<bool> {
+        a.input(1, a.find_in(i, 1, name)?).map(|x| x.val != [0; 4])
+    }
+
+    fn child(a: &Ainb, i: usize, name: &str) -> usize {
+        a.params[i].group(2).iter().find(|p| a.s(p.b) == name).unwrap().a as usize
+    }
+
+    fn source_of(a: &Ainb, i: usize, name: &str) -> usize {
+        usize::try_from(a.input(1, a.find_in(i, 1, name).unwrap()).unwrap().src).unwrap()
+    }
+
+    fn any_of(a: &Ainb, i: usize) -> Set<String> {
+        match a.el_name(i) {
+            EITHER => ["ValueA", "ValueB"].into_iter().flat_map(|v| any_of(a, source_of(a, i, v))).collect(),
+            ACTIVE => Set::from([a.in_str(i, "BgmName").unwrap().to_string()]),
+            fairy::GET => Set::from([a.in_str(i, "GameDataFullName").unwrap().to_string()]),
+            other => panic!("{other} is no fight check"),
+        }
+    }
+
+    #[test]
+    fn feat_soul_prompts_are_off_in_combat_and_back_after_it() {
+        const VALID: &str = "OneShotAttentionSenderChangeValid";
+        const RESERVE: &str = "ReservedDoActionOnceOrManyTimes.module";
+        let Some(root_dir) = dump() else {
+            eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root_dir).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let global: Vec<SarcEntry> = sarc::parse(&rf.read_zs(hook::GLOBAL).unwrap()).unwrap();
+        let reserve: Ainb = Ainb::parse(&sarc::get(&global, &format!("AI/{RESERVE}.ainb")).unwrap().data).unwrap();
+        assert!(reserve.find_els(VALID).into_iter().any(|i| in_bool(&reserve, i, "Bool") == Some(true)), "the calm branch turns the prompt on");
+        for name in [CHECK_ACTOR, "CheckAttentionActor_Ghost"] {
+            let outs: Vec<Out> = stage_check_pack(&mut rf, &none, name, |_| Ok(())).unwrap();
+            let pack: &Out = outs.iter().find(|o| o.path == format!("Pack/Actor/{name}.pack.zs")).unwrap();
+            let es: Vec<SarcEntry> = sarc::parse(&rf.zs.decompress(&pack.z).unwrap()).unwrap();
+            let [info_file, graph_file]: [String; 2] = ai_files(name);
+            for old in ai_files(BASE_CHECK_AI) {
+                assert!(sarc::get(&es, &old).is_none(), "{name} still ships {old}");
+            }
+            let param: Byml = Byml::parse(&sarc::get(&es, &check_files(name)[0]).unwrap().data).unwrap();
+            assert_eq!(param.root.get("Components").and_then(|c| c.get("AIInfoRef")).and_then(Node::as_str), Some(format!("?{info_file}").as_str()));
+            let info: Byml = Byml::parse(&sarc::get(&es, &info_file).unwrap().data).unwrap();
+            assert_eq!(info.root.get("RootAIRef").and_then(Node::as_str), Some(format!("Work/AI/Root/{name}.root.ain").as_str()));
+
+            let a: Ainb = Ainb::parse(&sarc::get(&es, &graph_file).unwrap().data).unwrap();
+            assert_eq!(audit(&a), Vec::<String>::new());
+            assert_eq!(crate::ainb::title(&a), Some(format!("{name}.root").as_str()));
+            let gate: usize = root(&a).unwrap();
+            assert_eq!(a.el_type(gate), hook::SWITCH);
+            let checks: Set<String> = any_of(&a, source_of(&a, gate, "Input"));
+            assert_eq!(checks, ["BGM_EnemyBattle", "BGM_MiddleBoss", "IsBossBattle"].map(String::from).into());
+            let hidden: Vec<usize> = a.params[child(&a, gate, "True")].group(2).iter().map(|p| p.a as usize).collect();
+            let names: Vec<&str> = hidden.iter().map(|&i| a.el_name(i)).collect();
+            assert_eq!(names, [VALID, SET_LOGIC, fairy::IDLE]);
+            assert_eq!(in_bool(&a, hidden[0], "Bool"), Some(false));
+            assert_eq!((a.in_str(hidden[1], "PlugName"), in_bool(&a, hidden[1], "Bool")), (Some(PRESSED), Some(false)));
+            assert_eq!(a.el_name(child(&a, gate, "False")), RESERVE);
+
+            let mut table: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+            crate::staging::grow_out(&mut rf, &mut table, pack).unwrap();
+            for file in [&info_file, &graph_file] {
+                let len: usize = sarc::get(&es, file).unwrap().data.len();
+                assert!(table.get(file).is_some_and(|s| s as usize > len), "{file}");
+            }
         }
     }
 
