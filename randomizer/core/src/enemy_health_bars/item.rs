@@ -86,7 +86,7 @@ pub fn content_check(rst: &Rst, es: &[Entry], y: &Byml) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap as BM, HashMap as HM};
-    use std::path::{Path, PathBuf as PB};
+    use std::path::{Path as P, PathBuf as PB};
 
     use super::*;
     use crate::bfevfl::{Bf, Flow};
@@ -141,31 +141,31 @@ mod tests {
         generate_data(d, s, seed, &GenOpts { plando: es, ..GenOpts::default() }).unwrap_or_else(|e| panic!("{seed}: {e}"))
     }
 
-    fn built(g: &Generated, r: &Path, name: &str) -> (PB, Built) {
+    fn built(g: &Generated, r: &P, name: &str) -> (PB, Built) {
         let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target").join(name);
         let _ = std::fs::remove_dir_all(&load);
         let b: Built = crate::slice::edit::build_for(&g.seed_file, r, &load, "ootrr-hp-bar", crate::modpack::Host::Longshot).unwrap();
         (load, b)
     }
 
-    fn read(rf: &mut Romfs, romfs: &Path, path: &str) -> Vec<u8> {
+    fn read(rf: &mut Romfs, romfs: &P, path: &str) -> Vec<u8> {
         rf.zs.decompress(&std::fs::read(romfs.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))).unwrap()
     }
 
-    fn flag_rows(rf: &mut Romfs, romfs: &Path) -> usize {
+    fn flag_rows(rf: &mut Romfs, romfs: &P) -> usize {
         let y: Byml = Byml::parse(&read(rf, romfs, crate::chest_slot::LIST)).unwrap();
         let rows: Vec<Node> = y.root.get("Data").and_then(|x| x.get("Bool")).and_then(Node::as_arr).unwrap().to_vec();
         let want: Node = crate::ap::saved::row_with(FLAG, false);
         rows.iter().filter(|n| **n == want).count()
     }
 
-    fn gated(rf: &mut Romfs, romfs: &Path) -> bool {
+    fn gated(rf: &mut Romfs, romfs: &P) -> bool {
         let es: Vec<Entry> = sarc::parse(&read(rf, romfs, NAVI_PACK)).unwrap();
         let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&sarc::get(&es, NAVI_UTILITY).unwrap().data).unwrap();
         a.find_els(crate::difficulty::fairy::GET).into_iter().any(|i| a.in_str(i, "GameDataFullName") == Some(FLAG))
     }
 
-    fn five_hearts(rf: &mut Romfs, romfs: &Path, names: &[&str]) {
+    fn five_hearts(rf: &mut Romfs, romfs: &P, names: &[&str]) {
         let table: Byml = Byml::parse(&read(rf, romfs, crate::pickup_pack::rows::ACTOR_INFO)).unwrap();
         let rst: Rst = Rst::parse(&read(rf, romfs, crate::rsizetable::TABLE_PATH)).unwrap();
         for n in names {
@@ -186,13 +186,13 @@ mod tests {
         }
     }
 
-    fn clean(rf: &mut Romfs, g: &Generated, r: &Path, b: &Built) {
+    fn clean(rf: &mut Romfs, g: &Generated, r: &P, b: &Built) {
         let romfs: PB = b.root.join("romfs");
         crate::boss_souls::verify::check(&g.seed_file, r, &b.root).unwrap();
         assert!(crate::flow_extra::analyzed::worked(rf, &romfs).unwrap().is_none(), "flow-loads: an edited event calls a flow its row does not load");
     }
 
-    fn all_flows(rf: &mut Romfs, romfs: &Path) -> HM<String, Flow> {
+    fn all_flows(rf: &mut Romfs, romfs: &P) -> HM<String, Flow> {
         let mut out: HM<String, Flow> = HM::new();
         for e in std::fs::read_dir(romfs.join("Event/EventFlow")).unwrap() {
             let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(e.unwrap().path()).unwrap()).unwrap();
