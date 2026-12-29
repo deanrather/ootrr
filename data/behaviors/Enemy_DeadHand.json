@@ -2,7 +2,14 @@
   "format": 2,
   "enemy": "Enemy_DeadHand",
   "base": "Enemy_DeadHand",
-  "changes": [],
+  "changes": [
+    {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/Hammer",
+      "to": 0.5
+    }
+  ],
   "enhanced": [
     {
       "op": "behavior",
