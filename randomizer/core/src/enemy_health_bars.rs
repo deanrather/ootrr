@@ -11,6 +11,7 @@ use crate::difficulty::backup::{feed, flag, switch, MAT33, MAT34, PLACE, SPLIT, 
 use crate::difficulty::fairy::GET;
 use crate::difficulty::hook::PARALLEL;
 use crate::difficulty::spawn::{LESS_S32, PICK_S32, SUM};
+use crate::enhanced_camera::EQUAL_S32;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -82,6 +83,7 @@ pub const STRIPS: [Strip; 6] = [
 const ATTN_NODE: usize = 59;
 const LOCKON_BOOL: usize = 44;
 const ENEMY_ATTN_NODE: usize = 45;
+const AFFILIATION_ENEMY: i32 = 1;
 const SUB_S32: &str = "QueryMathSubS32";
 const UPDATE_PAR: usize = 6;
 const LIFE_BY_ACTOR: &str = "QueryLifeGetLifeByActor";
@@ -505,7 +507,10 @@ pub fn patch_navi_utility(raw: &[u8], gate_flag: Option<&str>) -> Res<Vec<u8>> {
     }
     let active: usize = par(&mut a, "ootrr hp active", &gates)?;
     let not_enemy: usize = sleep_every(&mut a, "ootrr hp not enemy sleep")?;
-    let enemy: usize = a.add_node(&switch("ootrr hp enemy", ENEMY_ATTN_NODE, active, not_enemy))?;
+    let aff_out: i16 = a.read_out(ENEMY_ATTN_NODE, 0, "Affiliation")?;
+    let is_enemy: usize = a.add_node(&Spec::query(EQUAL_S32, "ootrr hp is enemy").linked(0, "S32", ENEMY_ATTN_NODE, aff_out).constant(0, "S32Base", s32_bytes(AFFILIATION_ENEMY)).out(1, "Bool"))?;
+    move_int_plug_to_group5(&mut a, is_enemy, ENEMY_ATTN_NODE, "S32")?;
+    let enemy: usize = a.add_node(&switch("ootrr hp enemy", is_enemy, active, not_enemy))?;
     let sleep_all: usize = sleep_every(&mut a, "ootrr hp sleep all")?;
     let lockon: usize = a.add_node(&switch("ootrr hp lockon", LOCKON_BOOL, enemy, sleep_all))?;
     let top: usize = match gate_flag {
@@ -614,6 +619,7 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
+    use crate::ainb::build::LINKED;
     use crate::ainb::Input;
     use crate::bombchu_bag::actor::{int, put3, RENDER_HEAP};
     use crate::difficulty::hook::SWITCH;
@@ -732,7 +738,7 @@ mod tests {
         max: i32,
         now: i32,
         locked: bool,
-        enemy: bool,
+        affiliation: i32,
         awake: BS<(String, i32)>,
         asleep: BS<(String, i32)>,
         binds: Vec<usize>,
@@ -761,6 +767,11 @@ mod tests {
                 return v;
             }
             let v: i32 = match self.a.el_name(i) {
+                _ if i == ENEMY_ATTN_NODE => {
+                    let w: u32 = self.a.out_word(i, 0, out as usize).unwrap();
+                    assert!(w & LINKED != 0 && self.a.s(w & !LINKED) == "Affiliation");
+                    self.affiliation
+                }
                 LIFE_BY_ACTOR => [self.max, self.now][out as usize],
                 PICK_S32 => self.number(i, if self.truth(i) { "TrueValue" } else { "FalseValue" }),
                 SUB_S32 => self.number(i, "InputA") - self.number(i, "InputB"),
@@ -814,7 +825,11 @@ mod tests {
                 assert_eq!(plug, 0);
                 let on: bool = match src as usize {
                     LOCKON_BOOL => self.locked,
-                    ENEMY_ATTN_NODE => self.enemy,
+                    n if self.a.el_name(n) == EQUAL_S32 => {
+                        let w: u32 = self.a.out_word(n, 1, plug as usize).unwrap();
+                        assert!(w & LINKED != 0 && self.a.s(w & !LINKED) == "Bool");
+                        self.number(n, "S32") == self.number(n, "S32Base")
+                    }
                     n => panic!("node {n} is no gate"),
                 };
                 let way: &str = if on { "True" } else { "False" };
@@ -862,9 +877,9 @@ mod tests {
             Some(Graph { a, wires: RC::new(BM::new()), top })
         }
 
-        fn hearts(&self, (locked, enemy): (bool, bool), now: i32, max: i32) -> Vec<Heart> {
+        fn hearts(&self, (locked, affiliation): (bool, i32), now: i32, max: i32) -> Vec<Heart> {
             let (awake, asleep): (BS<(String, i32)>, BS<(String, i32)>) = (BS::new(), BS::new());
-            let mut b: Bar = Bar { a: &self.a, wires: &self.wires, numbers: RC::new(BM::new()), max, now, locked, enemy, awake, asleep, binds: Vec::new() };
+            let mut b: Bar = Bar { a: &self.a, wires: &self.wires, numbers: RC::new(BM::new()), max, now, locked, affiliation, awake, asleep, binds: Vec::new() };
             b.run(self.top);
             assert!(b.awake.is_disjoint(&b.asleep), "{now}/{max}");
             assert_eq!(b.awake.len() + b.asleep.len(), HELD, "{now}/{max}: every strip is told what to do");
@@ -883,7 +898,7 @@ mod tests {
         }
 
         fn shown(&self, now: i32, max: i32) -> [usize; 2] {
-            let all: Vec<Heart> = self.hearts((true, true), now, max);
+            let all: Vec<Heart> = self.hearts((true, 1), now, max);
             [true, false].map(|lit| all.iter().filter(|h| h.lit == lit).count())
         }
     }
@@ -897,14 +912,17 @@ mod tests {
     }
 
     #[test]
-    fn fix_no_hearts_show_on_a_target_that_is_not_an_enemy() {
+    fn bug_no_hearts_show_on_a_target_that_is_not_an_enemy() {
         let Some(g) = Graph::open() else { return };
-        for (now, max) in [(1, 1), (9, 9), (30, 60), (120, 120), (0, 0)] {
-            for on in [(true, false), (false, true), (false, false)] {
-                assert!(g.hearts(on, now, max).is_empty(), "{on:?} {now}/{max}");
+        for (now, max) in [(1, 1), (9, 9), (30, 60), (100, 100), (120, 120), (0, 0)] {
+            for aff in [-1, 0, 2, 3, 4, 5, 6, 0x82c7_c669u32 as i32] {
+                assert!(g.hearts((true, aff), now, max).is_empty(), "locked aff={aff} {now}/{max}");
+            }
+            for aff in 0..=5 {
+                assert!(g.hearts((false, aff), now, max).is_empty(), "unlocked aff={aff} {now}/{max}");
             }
         }
-        assert_eq!(g.hearts((true, true), 9, 9).len(), 3);
+        assert_eq!(g.hearts((true, 1), 9, 9).len(), 3);
     }
 
     #[test]
@@ -941,7 +959,7 @@ mod tests {
         assert!(HEART_STEP > HEART_WIDE && ROW_Y.windows(2).all(|w| w[0] - w[1] > HEART_WIDE), "hearts do not overlap");
         assert_eq!((ROW_Y, LINE_Z), ([-0.16, -0.255, -0.35], 0.5));
         for (now, max) in (1..=160).flat_map(|max| (0..=max).map(move |now| (now, max))).chain([(14, 10)]) {
-            let all: Vec<Heart> = g.hearts((true, true), now, max);
+            let all: Vec<Heart> = g.hearts((true, 1), now, max);
             let total: i32 = cells(max.max(now));
             assert_eq!(all.len() as i32, total, "{now}/{max}: one heart for every 4 health, rounded up");
             for (k, h) in (0..total).zip(&all) {
