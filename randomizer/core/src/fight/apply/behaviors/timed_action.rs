@@ -1,7 +1,7 @@
 use super::chains::{get_bool, read_s32_or};
 use super::feints::{draw_ratio, verb_id as known_verb, SPLIT_TIMING, SUCCESS};
-use super::miniboss::{counter, get_f32, sequence, set_bool, ADD_VEC, BB_KEY, BOOL_ARR, BOOL_SELECTOR, CALC_CIRCLE, INVOKE_ACTION, LESS_EQUAL, MOVE_RADIUS_KEY, RESULT_NONE, RUN, SET_ACTION, SET_FORWARD, SUB_VEC};
-use super::steer::{f32_le, live_target, s32_le, toward, unit_vector, VEC3};
+use super::miniboss::{counter, get_f32, sequence, set_bool, ADD_VEC, BB_KEY, BOOL_ARR, BOOL_SELECTOR, CALC_CIRCLE, FRONT_DOT, INVOKE_ACTION, LESS_EQUAL, MOVE_RADIUS_KEY, RESULT_NONE, RUN, SET_ACTION, SET_FORWARD, SUB_VEC};
+use super::steer::{f32_le, live_target, query, s32_le, toward, unit_vector, VEC3};
 use super::*;
 use crate::ainb::graft::{add_command, valid_command_name, SIMULTANEOUS};
 use crate::difficulty::hook::flag;
@@ -41,7 +41,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "min_frames", title: "Shortest wait", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_MIN), tried: Tried::No, choices: &[], note: "1 to 1800 frames of the move before an action can start." },
         ParamDef { key: "random_frames", title: "Random extra wait", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_RANDOM), tried: Tried::No, choices: &[], note: "0 to 1800. Longest random time added to the shortest wait." },
         ParamDef { key: "realign_frames", title: "Turn back time", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_REALIGN), tried: Tried::No, choices: &[], note: "0 to 120. Longest time to turn smoothly back to the circle after an action. Only for enemies that walk in a circle (Big Octo). 0 skips the turn." },
-        ParamDef { key: "actions", title: "Actions", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "List of <command>|<nearest m>|<farthest m>|<weight>, for example Walk:Spit|4.5|16|75. With nobody in range of any action, the move goes on until somebody is." },
+        ParamDef { key: "actions", title: "Actions", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "List of <command>|<nearest m>|<farthest m>|<weight>[|<max angle deg>], for example Walk:Spit|4.5|12|75|50. With nobody in range of any action, the move goes on until somebody is." },
     ],
     heap_extra: 0x10000,
 };
@@ -51,6 +51,7 @@ struct Pick {
     near: f32,
     far: f32,
     weight: f32,
+    max_angle: Option<f32>,
 }
 
 struct Timed {
@@ -75,14 +76,23 @@ fn split(command: &str) -> (&str, &str) {
 
 fn parse_pick(s: &str) -> Option<Pick> {
     let parts: Vec<&str> = s.split('|').collect();
-    let &[command, near, far, weight] = parts.as_slice() else {
-        return None;
+    let (command, near, far, weight, angle): (&str, &str, &str, &str, Option<&str>) = match parts.as_slice() {
+        &[command, near, far, weight] => (command, near, far, weight, None),
+        &[command, near, far, weight, angle] => (command, near, far, weight, Some(angle)),
+        _ => return None,
     };
     let near: f32 = near.parse().ok()?;
     let far: f32 = far.parse().ok()?;
     let weight: f32 = weight.parse().ok()?;
+    let max_angle: Option<f32> = match angle {
+        Some(raw) => {
+            let deg: f32 = raw.parse().ok()?;
+            Some((deg > 0.0 && deg < 180.0).then_some(deg)?)
+        }
+        None => None,
+    };
     let fits: bool = near >= 0.0 && far > near && far <= MAX_RANGE && weight > 0.0 && weight <= MAX_WEIGHT;
-    (fits && valid_command_name(command)).then(|| Pick { command: command.to_string(), near, far, weight })
+    (fits && valid_command_name(command)).then(|| Pick { command: command.to_string(), near, far, weight, max_angle })
 }
 
 fn read(values: &[(String, J)]) -> Result<Timed, Refusal> {
@@ -96,7 +106,7 @@ fn read(values: &[(String, J)]) -> Result<Timed, Refusal> {
     }
     let mut picks: Vec<Pick> = Vec::new();
     for s in raw_val(values, "actions").and_then(J::as_arr).into_iter().flatten().filter_map(J::as_str) {
-        picks.push(parse_pick(s).ok_or_else(|| refuse(format!("Invalid action {s:?}: use <command>|<nearest m>|<farthest m>|<weight>")))?);
+        picks.push(parse_pick(s).ok_or_else(|| refuse(format!("Invalid action {s:?}: use <command>|<nearest m>|<farthest m>|<weight>[|<max angle deg>]")))?);
     }
     if picks.is_empty() {
         return Err(refuse("Name at least one action".into()));
@@ -141,8 +151,8 @@ fn turn_to_circle(a: &mut Ainb, seed: &str, reverse: bool, here: usize, home: us
         &Spec::query(TURN_TO, &format!("{seed} turn"))
             .idle(F32, "MinRotateRate", f32_le(0.1))
             .idle(F32, "ReachingThreshold", f32_le(0.0875))
-            .idle(F32, "RotateAngularSpeed", f32_le(15.0))
-            .idle(F32, "RotateBaseLerpRate", f32_le(0.25))
+            .idle(F32, "RotateAngularSpeed", f32_le(2.5))
+            .idle(F32, "RotateBaseLerpRate", f32_le(0.08))
             .idle(VEC3, "ForceTurnDir", vec![0; 12])
             .linked(VEC3, "TargetPos", goal, 0)
             .out(BOOL, "ReachedToTarget")
@@ -223,6 +233,21 @@ fn build_watch(a: &mut Ainb, seed: &str, t: &Timed, keys: &[(&str, String)]) -> 
     let here: usize = a.add_node(&Spec::query(POSITION, &format!("{seed} position")).out(VEC3, "Position"))?;
     let range: usize = toward(a, &format!("{seed} range"), true, (here, "Position"), (target, "LastUpdatedPos"))?;
     let range_out: i16 = a.read_out(range, F32, "TargetDistance")?;
+    let front: Option<(usize, i16)> = if t.picks.iter().any(|p| p.max_angle.is_some()) {
+        let target_out: i16 = a.read_out(target, VEC3, "LastUpdatedPos")?;
+        let dot: usize = a.add_node(
+            &query(FRONT_DOT, &format!("{seed} front"))
+                .prop(1, "CalcOnXZPlane", flag(true))
+                .prop(1, "OutputOnlyOnEnter", flag(false))
+                .linked(VEC3, "TargetPos", target, target_out)
+                .spare(F32, "DistanceToTarget")
+                .out(F32, "Dot"),
+        )?;
+        let dot_out: i16 = a.read_out(dot, F32, "Dot")?;
+        Some((dot, dot_out))
+    } else {
+        None
+    };
     let mut starts: Vec<usize> = Vec::with_capacity(keys.len());
     for (command, key) in keys {
         starts.push(set_bool(a, &format!("{seed} start {command}"), ACTOR_BOARD, key, true)?);
@@ -234,12 +259,25 @@ fn build_watch(a: &mut Ainb, seed: &str, t: &Timed, keys: &[(&str, String)]) -> 
     let mut pick: usize = none;
     for (i, &far) in edges.iter().enumerate().rev() {
         let near: f32 = if i == 0 { 0.0 } else { edges[i - 1] };
-        let rows: Vec<(usize, f32)> = t
-            .picks
-            .iter()
-            .filter(|p| p.near <= near && p.far >= far)
-            .filter_map(|p| Some((starts[keys.iter().position(|(c, _)| *c == p.command)?], p.weight)))
-            .collect();
+        let mut rows: Vec<(usize, f32)> = Vec::new();
+        for (j, p) in t.picks.iter().enumerate() {
+            if p.near <= near && p.far >= far {
+                let Some(pos) = keys.iter().position(|(c, _)| *c == p.command) else {
+                    continue;
+                };
+                let mut el: usize = starts[pos];
+                if let (Some(deg), Some((dot, dot_out))) = (p.max_angle, front) {
+                    el = a.add_node(
+                        &at_most(&format!("{seed} cone {i} {j}"), false)
+                            .constant(F32, "F32", f32_le(deg.to_radians().cos()))
+                            .linked(F32, "F32Base", dot, dot_out)
+                            .kid(el, "if_true")
+                            .kid(none, "if_false"),
+                    )?;
+                }
+                rows.push((el, p.weight));
+            }
+        }
         let inside: usize = weighted(a, &format!("{seed} band {i}"), &rows, none)?;
         pick = a.add_node(&at_most(&format!("{seed} within {i}"), false).linked(F32, "F32", range, range_out).constant(F32, "F32Base", f32_le(far)).kid(inside, "if_true").kid(pick, "if_false"))?;
     }
@@ -457,18 +495,30 @@ mod tests {
             let &[wait] = waits.as_slice() else { panic!("{waits:?}") };
             let (watch, _): (usize, usize) = a.parent_of(wait).unwrap();
             let near: usize = kids(&a, watch)[1];
-            let far: usize = kid(&a, near, "if_false");
-            assert_eq!((fixed(&a, near, "F32Base"), fixed(&a, far, "F32Base")), (4.5, 16.0));
+            let mid: usize = kid(&a, near, "if_false");
+            let far: usize = kid(&a, mid, "if_false");
+            assert_eq!((fixed(&a, near, "F32Base"), fixed(&a, mid, "F32Base"), fixed(&a, far, "F32Base")), (4.5, 12.0, 16.0));
             assert_eq!(a.el_name(kid(&a, far, "if_false")), RESULT_NONE);
-            for (band, chance, first, second) in [(near, 0.4, "Sweep", "Juke"), (far, 0.75, "Spit", "Juke")] {
-                let pick: usize = kid(&a, band, "if_true");
-                let roll: usize = a.input(BOOL, a.find_in(pick, BOOL, "Input").unwrap()).unwrap().src as usize;
-                assert!((fixed(&a, roll, "TrueProbability") - chance).abs() < 1e-5);
-                assert!((fixed(&a, roll, "FalseProbability") - (1.0 - chance)).abs() < 1e-5);
-                assert_eq!(a.prop_bool(roll, "OutputOnlyOnEnter"), Some(true));
-                assert!(a.prop_str(kid(&a, pick, "True"), "BlackboardKey").unwrap().ends_with(first));
-                assert!(a.prop_str(kid(&a, pick, "False"), "BlackboardKey").unwrap().ends_with(second));
-            }
+            assert!(a.prop_str(kid(&a, far, "if_true"), "BlackboardKey").unwrap().ends_with("Juke"));
+            let near_pick: usize = kid(&a, near, "if_true");
+            let near_roll: usize = a.input(BOOL, a.find_in(near_pick, BOOL, "Input").unwrap()).unwrap().src as usize;
+            assert!((fixed(&a, near_roll, "TrueProbability") - 0.4).abs() < 1e-5);
+            assert!((fixed(&a, near_roll, "FalseProbability") - 0.6).abs() < 1e-5);
+            assert_eq!(a.prop_bool(near_roll, "OutputOnlyOnEnter"), Some(true));
+            assert!(a.prop_str(kid(&a, near_pick, "True"), "BlackboardKey").unwrap().ends_with("Sweep"));
+            assert!(a.prop_str(kid(&a, near_pick, "False"), "BlackboardKey").unwrap().ends_with("Juke"));
+            let mid_pick: usize = kid(&a, mid, "if_true");
+            let mid_roll: usize = a.input(BOOL, a.find_in(mid_pick, BOOL, "Input").unwrap()).unwrap().src as usize;
+            assert!((fixed(&a, mid_roll, "TrueProbability") - 0.75).abs() < 1e-5);
+            assert!((fixed(&a, mid_roll, "FalseProbability") - 0.25).abs() < 1e-5);
+            let cone: usize = kid(&a, mid_pick, "True");
+            assert_eq!(a.el_name(cone), LESS_EQUAL);
+            assert!((fixed(&a, cone, "F32") - 50.0_f32.to_radians().cos()).abs() < 1e-5);
+            let dot: usize = a.input(F32, a.find_in(cone, F32, "F32Base").unwrap()).unwrap().src as usize;
+            assert_eq!(a.el_name(dot), FRONT_DOT);
+            assert!(a.prop_str(kid(&a, cone, "if_true"), "BlackboardKey").unwrap().ends_with("Spit"));
+            assert_eq!(a.el_name(kid(&a, cone, "if_false")), RESULT_NONE);
+            assert!(a.prop_str(kid(&a, mid_pick, "False"), "BlackboardKey").unwrap().ends_with("Juke"));
             for i in 0..a.els.len() {
                 let (mut listed, mut read): (Vec<u16>, Vec<u16>) = (a.queries_listed(i), a.queries_read(i));
                 listed.sort_unstable();
@@ -493,6 +543,7 @@ mod tests {
                 assert_eq!(a.el_name(face), SET_FORWARD);
                 let turn: usize = a.input(VEC3, a.find_in(face, VEC3, "Vector").unwrap()).unwrap().src as usize;
                 assert_eq!(a.el_name(turn), TURN_TO);
+                assert_eq!((fixed(&a, turn, "RotateAngularSpeed"), fixed(&a, turn, "RotateBaseLerpRate")), (2.5, 0.08));
                 let goal: usize = a.input(VEC3, a.find_in(turn, VEC3, "TargetPos").unwrap()).unwrap().src as usize;
                 let circle: usize = a.input(VEC3, a.find_in(goal, VEC3, "InputB").unwrap()).unwrap().src as usize;
                 assert_eq!(a.el_name(circle), CALC_CIRCLE);
@@ -509,10 +560,14 @@ mod tests {
     #[test]
     fn feat_timed_action_refuses_bad_values() {
         assert!(check_card(CARD.id, &values(&["SpinAttack:Sweep|0|4.5|40"], &[])).is_ok());
+        assert!(check_card(CARD.id, &values(&["Walk:Spit|4.5|12|75|50"], &[])).is_ok());
         for bad in [
             "SpinAttack:Sweep",
             "SpinAttack:Sweep|0|4.5",
-            "SpinAttack:Sweep|0|4.5|40|1",
+            "SpinAttack:Sweep|0|4.5|40|0",
+            "SpinAttack:Sweep|0|4.5|40|180",
+            "SpinAttack:Sweep|0|4.5|40|-5",
+            "SpinAttack:Sweep|0|4.5|40|50|1",
             "SpinAttack:Sweep|5|4.5|40",
             "SpinAttack:Sweep|-1|4.5|40",
             "SpinAttack:Sweep|0|101|40",
