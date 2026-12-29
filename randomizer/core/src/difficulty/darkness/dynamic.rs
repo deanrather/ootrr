@@ -24,6 +24,7 @@ use crate::pickup_pack::sizes::file_size;
 use crate::pickup_pack::PACK_DICT;
 use crate::placement::hash_of;
 use crate::qol::Have;
+use crate::rng::Rng;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
@@ -39,6 +40,19 @@ pub const HAND_JOINTS: u32 = 18;
 const BGM_SCALE: [f32; 3] = [2000.0, 2000.0, 2000.0];
 const DEFAULT_BGM_POS: [f32; 3] = [0.0, -200.0, 0.0];
 const MIN_SPOT_DIST_SQ: f64 = 36.0;
+const SEEDED_DIST_SQ: f64 = 100.0 * 100.0;
+const OPEN_SKY_HEADROOM: f32 = 12.0;
+const COLOSSUS_MAX_Y: f64 = 110.0;
+const MINIBOSS_STEMS: [&str; 8] = [
+    "DarkLink",
+    "IronKnuckle",
+    "FlareDancer",
+    "BigOcto",
+    "Poe_",
+    "DeadHand",
+    "Stalfos",
+    "Lizalfos",
+];
 const ROOM_BONUS_SQ: f64 = 1_000_000.0;
 const SEED: &str = "ootrr extra darkness";
 const SETTLE_FRAMES: f32 = 60.0;
@@ -47,7 +61,7 @@ const HAND_SINK: f32 = 0.35;
 const MOB_HAND_SINK: f32 = 0.25;
 const ENV_HOLD: &str = "HoldWmSetEnvPalette";
 const INDOOR_ENV_HOLD: &str = "HoldWmSetIndoorFixedEnvPalette";
-const ENV_CHANGE_SPEED: i32 = 1;
+const ENV_CHANGE_SPEED: i32 = 0;
 const ENV_PRIORITY: i32 = 2;
 const WEATHER_HOLD: &str = "HoldWmSetWeather";
 const WEATHER_DEFAULT: &str = "HoldWmSetWeatherDefault";
@@ -334,34 +348,95 @@ fn pick_from_cands(cands: &[Spot], mob_count: usize) -> Vec<Spot> {
     mobs
 }
 
-fn pick_spots(d: &Data, map: &str, open_sky: bool, mob_count: usize, max_hands: usize) -> Res<(Vec<Spot>, Vec<Spot>)> {
-    let mut raw: Vec<Placement> = gather_raw_placements(d, map, open_sky, mob_count)?;
-    if raw.len() < mob_count && open_sky {
+fn is_seeded_map(map: &str) -> bool {
+    matches!(split_map_age(map).0, "HyruleField" | "DesertColossus")
+}
+
+fn is_seeded_spot(p: &Placement) -> bool {
+    let open: bool = floor_metrics(p).is_some_and(|(_, h)| h >= OPEN_SKY_HEADROOM);
+    let dry: bool = p.spot.as_ref().is_some_and(|s| s.water_near != Some(true));
+    let low: bool = p.map != "DesertColossus" || p.pos[1] <= COLOSSUS_MAX_Y;
+    open && dry && low
+}
+
+fn is_miniboss(kind: &str) -> bool {
+    let bare: &str = kind.strip_prefix("Enemy_").unwrap_or(kind);
+    let stem: &str = bare.strip_prefix("MiddleBoss_").unwrap_or(bare);
+    MINIBOSS_STEMS.iter().any(|s| stem.starts_with(s))
+}
+
+fn miniboss_rooms(d: &Data, map: &str) -> BS<i32> {
+    if clear_sky::has_open_sky(map) {
+        return BS::new();
+    }
+    let base: &str = split_map_age(map).0;
+    d.placements
+        .iter()
+        .filter(|p| p.map == base && p.source == ed::Source::Vanilla && is_miniboss(&p.kind))
+        .filter_map(|p| p.room.map(|r| r as i32))
+        .collect()
+}
+
+fn pick_seeded(cands: &[Spot], mob_count: usize, r: &mut Rng) -> Vec<Spot> {
+    let mut order: Vec<Spot> = cands.to_vec();
+    r.shuffle(&mut order);
+    let mut mobs: Vec<Spot> = Vec::with_capacity(mob_count);
+    for s in order {
+        if mobs.len() < mob_count && mobs.iter().all(|m| dist_sq(m.pos, s.pos) >= SEEDED_DIST_SQ) {
+            mobs.push(s);
+        }
+    }
+    mobs
+}
+
+fn pick_mobs(raw: &[Placement], mob_count: usize, avoid: &BS<i32>, mut rng: Option<Rng>) -> Vec<Spot> {
+    for skip_rooms in [true, false] {
+        for &(min_clear, strict) in &[(4.5_f32, true), (3.5_f32, true), (2.5_f32, true), (2.0_f32, false), (0.0_f32, false)] {
+            if skip_rooms && !strict {
+                continue;
+            }
+            let mut cands: Vec<Spot> = raw
+                .iter()
+                .filter(|p| is_open_mob_spot(p, min_clear, strict))
+                .map(spot_from)
+                .filter(|s| !skip_rooms || s.room.is_none_or(|x| !avoid.contains(&x)))
+                .collect();
+            cands.sort_by(|a, b| b.clear_radius.total_cmp(&a.clear_radius));
+            let picked: Vec<Spot> = match rng.as_mut() {
+                Some(r) => pick_seeded(&cands, mob_count, r),
+                None => pick_from_cands(&cands, mob_count),
+            };
+            if picked.len() == mob_count {
+                return picked;
+            }
+        }
+    }
+    Vec::new()
+}
+
+fn pick_spots(d: &Data, mp: &MapPlan, seed: &str, max_hands: usize) -> Res<(Vec<Spot>, Vec<Spot>)> {
+    let map: &str = &mp.map;
+    let mob_count: usize = mp.dead_hands as usize;
+    let seeded: bool = is_seeded_map(map);
+    let mut raw: Vec<Placement> = gather_raw_placements(d, map, mp.storm, mob_count)?;
+    if seeded {
+        raw.retain(is_seeded_spot);
+    } else if raw.len() < mob_count && mp.storm {
         raw = gather_raw_placements(d, map, false, mob_count)?;
     }
     let mut mobs: Vec<Spot> = Vec::new();
-    for &(min_clear, strict) in &[(4.5_f32, true), (3.5_f32, true), (2.5_f32, true), (2.0_f32, false), (0.0_f32, false)] {
-        let mut cands: Vec<Spot> = raw
-            .iter()
-            .filter(|p| is_open_mob_spot(p, min_clear, strict))
-            .map(spot_from)
-            .collect();
-        cands.sort_by(|a, b| b.clear_radius.total_cmp(&a.clear_radius));
-        let picked: Vec<Spot> = pick_from_cands(&cands, mob_count);
-        if picked.len() == mob_count {
-            mobs = picked;
-            break;
+    if let Some(pos) = mp.fixed_pos
+        && mob_count == 1
+    {
+        mobs.push(Spot { pos, rot_deg: 0.0, room: None, clear_radius: 5.0 });
+    } else {
+        let avoid: BS<i32> = miniboss_rooms(d, map);
+        let rng: Option<Rng> = seeded.then(|| Rng::from_text(&format!("{seed} extra_darkness spot {map}")));
+        mobs.extend(pick_mobs(&raw, mob_count, &avoid, rng));
+        if mobs.len() < mob_count && mp.storm && !seeded {
+            raw = gather_raw_placements(d, map, false, mob_count)?;
+            mobs = pick_mobs(&raw, mob_count, &avoid, None);
         }
-    }
-    if mobs.len() < mob_count && open_sky {
-        raw = gather_raw_placements(d, map, false, mob_count)?;
-        let mut cands: Vec<Spot> = raw
-            .iter()
-            .filter(|p| is_open_mob_spot(p, 0.0, false))
-            .map(spot_from)
-            .collect();
-        cands.sort_by(|a, b| b.clear_radius.total_cmp(&a.clear_radius));
-        mobs = pick_from_cands(&cands, mob_count);
     }
     if mobs.len() < mob_count {
         return Err(E::Msg(format!(
@@ -907,7 +982,7 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
     Ok(())
 }
 
-pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
+pub fn stage_all(rf: &mut Romfs, have: Have, seed: &str, plan: &DarknessPlan, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
     let base_graph: Vec<u8> = rf.read(GRAPH)?;
     let ed: &Data = ed::data()?;
     let mut outs: Vec<Out> = Vec::new();
@@ -940,7 +1015,7 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan, soul_mode: cra
             let budget_left: u32 = MAX_MAP_JOINTS.saturating_sub(existing_joints + mob_joints + 1);
             let max_by_budget: usize = (budget_left / HAND_JOINTS) as usize;
             let want_hands: usize = (mp.hands.max_active as usize).min(max_by_budget);
-            let (mob_spots, hand_spots): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, map, mp.storm, mob_n, want_hands)?;
+            let (mob_spots, hand_spots): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, mp, seed, want_hands)?;
             for (i, spot) in mob_spots.iter().enumerate() {
                 let (mut body, mut hands): (Node, Vec<Node>) =
                     mob_nodes(spot, &raws, &mut taken_h, &format!("{SEED} {map} mob {i}"));
@@ -1206,4 +1281,90 @@ pub fn write_packs(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, plan: &Da
         tables.outs(&mut m.outs)?;
         Ok(m)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::difficulty::darkness::{config, plan};
+
+    fn picks(p: &DarknessPlan, map: &str, seed: &str) -> (Vec<Spot>, Vec<Spot>) {
+        let mp: &MapPlan = &p.maps[map];
+        pick_spots(ed::data().unwrap(), mp, seed, mp.hands.max_active as usize).unwrap()
+    }
+
+    fn full_plan() -> DarknessPlan {
+        plan("spots", 10, config().unwrap())
+    }
+
+    #[test]
+    fn fixed_hosts_use_the_curated_spot_and_keep_hands_away() {
+        let p: DarknessPlan = full_plan();
+        let mut seen: usize = 0;
+        for mp in p.maps.values().filter(|mp| mp.fixed_pos.is_some()) {
+            let (mobs, hands): (Vec<Spot>, Vec<Spot>) = picks(&p, &mp.map, "a");
+            assert_eq!(mobs.len(), 1, "{}", mp.map);
+            assert_eq!(Some(mobs[0].pos), mp.fixed_pos, "{}", mp.map);
+            assert!(!hands.is_empty(), "{}", mp.map);
+            assert!(hands.iter().all(|h| dist_sq(h.pos, mobs[0].pos) >= MIN_SPOT_DIST_SQ), "{}", mp.map);
+            seen += 1;
+        }
+        assert_eq!(seen, 6);
+    }
+
+    #[test]
+    fn seeded_hosts_pick_safe_spots_that_follow_the_seed() {
+        let p: DarknessPlan = full_plan();
+        let extras: Vec<Placement> = ed::extra_fill(0).unwrap();
+        for map in ["HyruleField_Child", "HyruleField_Adult", "DesertColossus_Child", "DesertColossus_Adult"] {
+            let (base, age): (&str, Option<Age>) = split_map_age(map);
+            let mut distinct: BS<String> = BS::new();
+            for i in 0..40 {
+                let seed: String = format!("seed-{i}");
+                let (mobs, hands): (Vec<Spot>, Vec<Spot>) = picks(&p, map, &seed);
+                let (again, _): (Vec<Spot>, Vec<Spot>) = picks(&p, map, &seed);
+                assert_eq!(mobs.len(), p.maps[map].dead_hands as usize, "{map}");
+                assert_eq!(format!("{mobs:?}"), format!("{again:?}"), "{map}");
+                assert!(!hands.is_empty(), "{map}");
+                for m in &mobs {
+                    let src: &Placement = extras
+                        .iter()
+                        .find(|x| x.map == base && age_matches(x.age, age) && spot_from(x).pos == m.pos)
+                        .unwrap();
+                    assert!(is_open_mob_spot(src, 4.5, true) && is_seeded_spot(src), "{map} {:?}", m.pos);
+                }
+                if mobs.len() == 2 {
+                    assert!(dist_sq(mobs[0].pos, mobs[1].pos) >= SEEDED_DIST_SQ, "{map}");
+                }
+                distinct.insert(format!("{mobs:?}"));
+            }
+            assert!(distinct.len() >= 4, "{map} only used {} layouts", distinct.len());
+        }
+    }
+
+    #[test]
+    fn dungeon_mobs_avoid_rooms_with_a_vanilla_miniboss() {
+        let d: &Data = ed::data().unwrap();
+        let p: DarknessPlan = full_plan();
+        let mut dungeons: usize = 0;
+        for mp in p.maps.values().filter(|mp| mp.is_host && !clear_sky::has_open_sky(&mp.map)) {
+            let rooms: BS<i32> = miniboss_rooms(d, &mp.map);
+            let (mobs, _): (Vec<Spot>, Vec<Spot>) = picks(&p, &mp.map, "a");
+            assert_eq!(mobs.len(), 1, "{}", mp.map);
+            assert!(mobs[0].room.is_none_or(|r| !rooms.contains(&r)), "{} room {:?}", mp.map, mobs[0].room);
+            dungeons += 1;
+        }
+        assert_eq!(dungeons, 11);
+        assert_eq!(miniboss_rooms(d, "WaterTemple"), BS::from([22]));
+        assert_eq!(miniboss_rooms(d, "FireTemple"), BS::from([3, 24]));
+        assert!(miniboss_rooms(d, "HyruleField_Child").is_empty());
+    }
+
+    #[test]
+    fn mobs_fall_back_to_a_miniboss_room_when_no_other_room_fits() {
+        let d: &Data = ed::data().unwrap();
+        let raw: Vec<Placement> = gather_raw_placements(d, "WaterTemple", false, 1).unwrap();
+        let every: BS<i32> = raw.iter().filter_map(|x| x.room.map(|r| r as i32)).collect();
+        assert_eq!(pick_mobs(&raw, 1, &every, None).len(), 1);
+    }
 }

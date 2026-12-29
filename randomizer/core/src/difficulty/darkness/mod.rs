@@ -123,6 +123,7 @@ pub struct AreaConfig {
     pub storm: bool,
     pub bgm: String,
     pub hands: Option<HandsConfig>,
+    pub fixed_pos: Option<[f32; 3]>,
     pub factors: BM<String, f32>,
     pub tier_overrides: BM<String, BM<String, f32>>,
     pub palette_overrides: BM<String, BM<String, f32>>,
@@ -147,6 +148,7 @@ pub struct MapPlan {
     pub storm: bool,
     pub bgm: String,
     pub hands: HandsConfig,
+    pub fixed_pos: Option<[f32; 3]>,
     pub flags: Vec<String>,
     pub palettes: BM<Tier, String>,
 }
@@ -296,6 +298,23 @@ fn parse_hands(j: &Json, field: &str) -> Res<HandsConfig> {
     Ok(HandsConfig { max_active, interval_frames })
 }
 
+fn parse_fixed_pos(j: &Json, field: &str) -> Res<[f32; 3]> {
+    let wrong = || bad(&format!("{field} must be three numbers"));
+    let arr: &[Json] = j.as_arr().ok_or_else(wrong)?;
+    if arr.len() != 3 {
+        return Err(wrong());
+    }
+    let mut out: [f32; 3] = [0.0; 3];
+    for (o, x) in out.iter_mut().zip(arr) {
+        let n: f32 = x.as_f64().ok_or_else(wrong)? as f32;
+        if !n.is_finite() {
+            return Err(wrong());
+        }
+        *o = n;
+    }
+    Ok(out)
+}
+
 fn parse_tier_overrides(j: &Json, area_key: &str) -> Res<BM<String, BM<String, f32>>> {
     let pairs: &[(String, Json)] = j
         .as_obj()
@@ -395,6 +414,10 @@ pub fn parse_config(raw: &str) -> Res<Config> {
             None | Some(Json::Null) => None,
             Some(h) => Some(parse_hands(h, &format!("areas.{k}.hands"))?),
         };
+        let fixed_pos: Option<[f32; 3]> = match v.get("fixed_pos") {
+            None | Some(Json::Null) => None,
+            Some(f) => Some(parse_fixed_pos(f, &format!("areas.{k}.fixed_pos"))?),
+        };
         let factors: BM<String, f32> = match v.get("factors") {
             Some(f) => parse_factors(f)?,
             None => BM::new(),
@@ -421,6 +444,7 @@ pub fn parse_config(raw: &str) -> Res<Config> {
                 storm,
                 bgm,
                 hands,
+                fixed_pos,
                 factors,
                 tier_overrides,
                 palette_overrides,
@@ -674,6 +698,7 @@ pub fn plan(seed: &str, level: i64, cfg: &Config) -> DarknessPlan {
                     storm: area.storm,
                     bgm,
                     hands: hands.clone(),
+                    fixed_pos: area.fixed_pos,
                     flags: m_flags,
                     palettes,
                 },
@@ -718,6 +743,7 @@ pub fn plan(seed: &str, level: i64, cfg: &Config) -> DarknessPlan {
                     storm: area.storm,
                     bgm,
                     hands: hands.clone(),
+                    fixed_pos: None,
                     flags: m_flags,
                     palettes,
                 },
@@ -1188,7 +1214,7 @@ pub fn stage(
         let flag_refs: Vec<&str> = p.flags.iter().map(String::as_str).collect();
         outs.push(edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &flag_refs))?);
     }
-    let dyn_outs: Vec<Out> = dynamic::stage_all(rf, have, &p, soul_mode)?;
+    let dyn_outs: Vec<Out> = dynamic::stage_all(rf, have, seed, &p, soul_mode)?;
     let dyn_count: usize = dyn_outs.len();
     outs.extend(dyn_outs);
     outs.extend(clear_sky::stage(rf, have)?);
@@ -1306,21 +1332,45 @@ mod tests {
         assert_eq!(cfg.version, 2);
         assert_eq!(cfg.bgm_candidates.len(), 6);
         assert_eq!(cfg.default.hands, HandsConfig { max_active: 6, interval_frames: 300 });
-        assert_eq!(cfg.areas.len(), 34);
+        assert_eq!(cfg.areas.len(), 37);
         let host_count: usize = cfg.areas.values().filter(|a| a.dead_hands >= 1).count();
         let linked_count: usize = cfg.areas.values().filter(|a| a.cursed_by.is_some()).count();
-        assert_eq!(host_count, 27);
-        assert_eq!(linked_count, 7);
-        assert_eq!(cfg.areas.get("HyruleField").unwrap().dead_hands, 2);
-        assert_eq!(cfg.areas.get("DekuTree").unwrap().dead_hands, 1);
-        assert_eq!(cfg.areas.get("BottomOfTheWell").unwrap().dead_hands, 1);
+        assert_eq!(host_count, 20);
+        assert_eq!(linked_count, 17);
+        for (k, a) in cfg.areas.iter().filter(|(_, a)| a.dead_hands >= 1) {
+            assert_eq!(a.dead_hands, if k == "HyruleField" { 2 } else { 1 }, "{k}");
+        }
+        for (k, host) in [
+            ("KokiriForestAdult", "LostWoods"),
+            ("SacredForestMeadow", "LostWoods"),
+            ("ZorasRiver", "ZorasFountain"),
+            ("GoronCityChild", "DeathMountainTrailChild"),
+            ("DeathMountainCraterChild", "DeathMountainTrailChild"),
+            ("GoronCityAdult", "DeathMountainCraterAdult"),
+            ("DeathMountainTrailAdult", "DeathMountainCraterAdult"),
+            ("GerudoValley", "DesertColossus"),
+            ("GerudoFortress", "DesertColossus"),
+            ("HauntedWasteland", "DesertColossus"),
+            ("BottomOfTheWell", "Graveyard"),
+        ] {
+            assert_eq!(cfg.areas[k].cursed_by.as_deref(), Some(host), "{k}");
+        }
+        for k in ["BottomOfTheWell", "HyruleCastle", "TempleOfTime"] {
+            assert!(cfg.areas[k].maps.is_empty(), "{k}");
+        }
+        let fixed: BM<&str, [f32; 3]> = cfg.areas.iter().filter_map(|(k, a)| a.fixed_pos.map(|p| (k.as_str(), p))).collect();
+        let want_fixed: BM<&str, [f32; 3]> = BM::from([
+            ("DeathMountainCraterAdult", [-44.85, 117.83, -9.04]),
+            ("DeathMountainTrailChild", [0.36, 207.53, -143.21]),
+            ("Graveyard", [110.23, 97.31, 3.34]),
+            ("LostWoods", [48.14, 121.27, -18.54]),
+        ]);
+        assert_eq!(fixed, want_fixed);
         assert_eq!(cfg.areas.get("ZorasDomain").unwrap().factors.get("exposure"), Some(&1.65));
-        assert_eq!(cfg.areas.get("KokiriForestAdult").unwrap().dead_hands, 2);
         assert_eq!(cfg.areas.get("KokiriForestChild").unwrap().cursed_by.as_deref(), Some("LostWoods"));
         assert_eq!(cfg.areas.get("MarketChild").unwrap().cursed_by.as_deref(), Some("HyruleField"));
         assert_eq!(cfg.areas.get("MarketAdult").unwrap().dead_hands, 1);
         assert_eq!(cfg.areas.get("KakarikoVillage").unwrap().cursed_by.as_deref(), Some("Graveyard"));
-        assert_eq!(cfg.areas.get("GoronCity").unwrap().cursed_by.as_deref(), Some("DeathMountainTrail"));
         assert_eq!(cfg.areas.get("ZorasDomain").unwrap().cursed_by.as_deref(), Some("ZorasFountain"));
         assert_eq!(cfg.areas.get("HyruleCastle").unwrap().cursed_by.as_deref(), Some("HyruleField"));
         assert_eq!(cfg.areas.get("TempleOfTime").unwrap().cursed_by.as_deref(), Some("HyruleField"));
@@ -1391,7 +1441,13 @@ mod tests {
 
         let p10: DarknessPlan = plan("seed-a", 10, cfg);
         assert_eq!(p10.host_areas.len(), host_total);
-        assert_eq!(p10.linked_areas.len(), 5);
+        assert_eq!(p10.linked_areas.len(), 14);
+        assert!(!p10.maps.contains_key("BottomOfTheWell"));
+        assert_eq!(p10.maps["GoronCity_Adult"].flags, vec!["Ootrr_Darkness_DeathMountainCrater_Adult_0"]);
+        assert_eq!(p10.maps["DeathMountainCrater_Child"].flags, vec!["Ootrr_Darkness_DeathMountainTrail_Child_0"]);
+        assert_eq!(p10.maps["GerudoFortress_Adult"].flags, vec!["Ootrr_Darkness_DesertColossus_Adult_0"]);
+        assert_eq!(p10.maps["LostWood_Adult"].fixed_pos, Some([48.14, 121.27, -18.54]));
+        assert_eq!(p10.maps["SacredForestMeadow_Child"].fixed_pos, None);
 
         let gy_c: &MapPlan = p10.maps.get("Graveyard_Child").unwrap();
         assert!(gy_c.is_host);
@@ -1738,11 +1794,13 @@ mod tests {
         assert_eq!(zora_b.root.get("IsOverwriteExposure"), Some(&Node::Bool(true)));
         assert_eq!(zora_b.root.get(EXPOSURE), Some(&Node::F32(7.0)));
         let (_, botw_graph): (String, String) = dynamic::logic_paths("BottomOfTheWell");
-        let botw_out: &Out = outs.iter().find(|o| o.path == botw_graph).unwrap();
-        let botw_ainb: Ainb = Ainb::parse(&botw_out.z).unwrap();
-        assert!(audit(&botw_ainb).is_empty(), "BottomOfTheWell logic graph failed audit");
-        assert_eq!(botw_ainb.find_els(clear_sky::REQ_NODE).len(), 0);
-        assert_eq!(botw_ainb.find_els("TriggerGeneralStartReadRiddle").len(), 1);
+        assert!(!outs.iter().any(|o| o.path == botw_graph));
+        let (_, ice_graph): (String, String) = dynamic::logic_paths("IceCavern");
+        let ice_out: &Out = outs.iter().find(|o| o.path == ice_graph).unwrap();
+        let ice_ainb: Ainb = Ainb::parse(&ice_out.z).unwrap();
+        assert!(audit(&ice_ainb).is_empty(), "IceCavern logic graph failed audit");
+        assert_eq!(ice_ainb.find_els(clear_sky::REQ_NODE).len(), 0);
+        assert_eq!(ice_ainb.find_els("TriggerGeneralStartReadRiddle").len(), 1);
         let (_, mc_graph): (String, String) = dynamic::logic_paths("Market_Child");
         let mc_out: &Out = outs.iter().find(|o| o.path == mc_graph).unwrap();
         let mc_ainb: Ainb = Ainb::parse(&mc_out.z).unwrap();

@@ -63,7 +63,8 @@
       "label": "Kokiri Forest (Adult)",
       "maps": ["KokiriForest_Adult"],
       "palettes": ["KokiriForest_"],
-      "dead_hands": 2,
+      "dead_hands": 0,
+      "cursed_by": "LostWoods",
       "storm": true,
       "bgm": "auto",
       "factors": {
@@ -95,6 +96,7 @@
       "maps": ["Graveyard_Child", "Graveyard_Adult"],
       "palettes": ["FixedField_Bluesky_Nature", "Graveyard"],
       "dead_hands": 1,
+      "fixed_pos": [110.23, 97.31, 3.34],
       "storm": true,
       "bgm": "auto",
       "factors": {},
@@ -236,9 +238,10 @@
     },
     "BottomOfTheWell": {
       "label": "Bottom of the Well",
-      "maps": ["BottomOfTheWell"],
+      "maps": [],
       "palettes": ["BottomOfTheWell"],
-      "dead_hands": 1,
+      "dead_hands": 0,
+      "cursed_by": "Graveyard",
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -286,12 +289,12 @@
       "tier_overrides": {},
       "palette_overrides": {}
     },
-    "GoronCity": {
-      "label": "Goron City",
-      "maps": ["GoronCity_Child", "GoronCity_Adult"],
+    "GoronCityChild": {
+      "label": "Goron City (Child)",
+      "maps": ["GoronCity_Child"],
       "palettes": ["GoronCity"],
       "dead_hands": 0,
-      "cursed_by": "DeathMountainTrail",
+      "cursed_by": "DeathMountainTrailChild",
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -300,11 +303,40 @@
       "tier_overrides": {},
       "palette_overrides": {}
     },
-    "DeathMountainCrater": {
-      "label": "Death Mountain Crater",
-      "maps": ["DeathMountainCrater_Child", "DeathMountainCrater_Adult"],
+    "GoronCityAdult": {
+      "label": "Goron City (Adult)",
+      "maps": ["GoronCity_Adult"],
+      "palettes": ["GoronCity"],
+      "dead_hands": 0,
+      "cursed_by": "DeathMountainCraterAdult",
+      "storm": false,
+      "bgm": "auto",
+      "factors": {
+        "exposure": 2.0
+      },
+      "tier_overrides": {},
+      "palette_overrides": {}
+    },
+    "DeathMountainCraterChild": {
+      "label": "Death Mountain Crater (Child)",
+      "maps": ["DeathMountainCrater_Child"],
       "palettes": ["DeathMountainCrater"],
-      "dead_hands": 2,
+      "dead_hands": 0,
+      "cursed_by": "DeathMountainTrailChild",
+      "storm": false,
+      "bgm": "auto",
+      "factors": {
+        "exposure": 2.0
+      },
+      "tier_overrides": {},
+      "palette_overrides": {}
+    },
+    "DeathMountainCraterAdult": {
+      "label": "Death Mountain Crater (Adult)",
+      "maps": ["DeathMountainCrater_Adult"],
+      "palettes": ["DeathMountainCrater"],
+      "dead_hands": 1,
+      "fixed_pos": [-44.85, 117.83, -9.04],
       "storm": false,
       "bgm": "auto",
       "factors": {
@@ -317,7 +349,8 @@
       "label": "Lost Woods",
       "maps": ["LostWood_Child", "LostWood_Adult"],
       "palettes": ["LostWood"],
-      "dead_hands": 2,
+      "dead_hands": 1,
+      "fixed_pos": [48.14, 121.27, -18.54],
       "storm": true,
       "bgm": "auto",
       "factors": {
@@ -330,7 +363,8 @@
       "label": "Sacred Forest Meadow",
       "maps": ["SacredForestMeadow_Child", "SacredForestMeadow_Adult"],
       "palettes": ["SacredForestMeadow"],
-      "dead_hands": 1,
+      "dead_hands": 0,
+      "cursed_by": "LostWoods",
       "storm": true,
       "bgm": "auto",
       "factors": {},
@@ -355,7 +389,8 @@
       "label": "Zora's River",
       "maps": ["ZoraRiver_Child", "ZoraRiver_Adult"],
       "palettes": ["ZoraRiver"],
-      "dead_hands": 1,
+      "dead_hands": 0,
+      "cursed_by": "ZorasFountain",
       "storm": true,
       "bgm": "auto",
       "factors": {},
@@ -373,11 +408,24 @@
       "tier_overrides": {},
       "palette_overrides": {}
     },
-    "DeathMountainTrail": {
-      "label": "Death Mountain Trail",
-      "maps": ["DeathMountainTrail_Child", "DeathMountainTrail_Adult"],
+    "DeathMountainTrailChild": {
+      "label": "Death Mountain Trail (Child)",
+      "maps": ["DeathMountainTrail_Child"],
       "palettes": ["DeathMountainTrail"],
-      "dead_hands": 2,
+      "dead_hands": 1,
+      "fixed_pos": [0.36, 207.53, -143.21],
+      "storm": true,
+      "bgm": "auto",
+      "factors": {},
+      "tier_overrides": {},
+      "palette_overrides": {}
+    },
+    "DeathMountainTrailAdult": {
+      "label": "Death Mountain Trail (Adult)",
+      "maps": ["DeathMountainTrail_Adult"],
+      "palettes": ["DeathMountainTrail"],
+      "dead_hands": 0,
+      "cursed_by": "DeathMountainCraterAdult",
       "storm": true,
       "bgm": "auto",
       "factors": {},
@@ -434,7 +482,8 @@
       "label": "Gerudo Valley",
       "maps": ["GerudoValley_Child", "GerudoValley_Adult"],
       "palettes": ["GerudoValley_"],
-      "dead_hands": 2,
+      "dead_hands": 0,
+      "cursed_by": "DesertColossus",
       "storm": false,
       "bgm": "auto",
       "factors": {},
@@ -445,7 +494,8 @@
       "label": "Gerudo's Fortress",
       "maps": ["GerudoFortress_Adult"],
       "palettes": ["GerudoFortress"],
-      "dead_hands": 2,
+      "dead_hands": 0,
+      "cursed_by": "DesertColossus",
       "storm": false,
       "bgm": "auto",
       "factors": {},
@@ -456,7 +506,8 @@
       "label": "Haunted Wasteland",
       "maps": ["HountedWasteland_Child", "HountedWasteland_Adult"],
       "palettes": ["HountedWasteland", "HauntedWasteland"],
-      "dead_hands": 2,
+      "dead_hands": 0,
+      "cursed_by": "DesertColossus",
       "storm": false,
       "bgm": "auto",
       "factors": {},
@@ -467,7 +518,7 @@
       "label": "Desert Colossus",
       "maps": ["DesertColossus_Child", "DesertColossus_Adult"],
       "palettes": ["DesertColossus"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": false,
       "bgm": "auto",
       "factors": {},
