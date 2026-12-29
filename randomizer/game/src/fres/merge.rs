@@ -441,6 +441,14 @@ pub fn collapse(b: &mut [u8], names: &[&str]) -> Res<()> {
     Ok(())
 }
 
+pub fn blank(b: &mut [u8]) -> Res<()> {
+    let m: Model = model::read(b)?;
+    for x in m.shapes.iter().flat_map(|s| &s.meshes) {
+        put(b, m.gpu + x.offset, &vec![0; x.size])?;
+    }
+    Ok(())
+}
+
 pub fn squash(b: &mut [u8], below: f64, to: [f64; 3]) -> Res<usize> {
     let m: Model = model::read(b)?;
     let mut n: usize = 0;
