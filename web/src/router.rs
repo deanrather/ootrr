@@ -82,6 +82,10 @@ fn api(sh: &Shared, r: &Req) -> Hr<Resp> {
             need(r, "POST")?;
             api_generate::places(&body::json(r)?)?
         }
+        "/api/settings/estimate" => {
+            need(r, "POST")?;
+            api_generate::estimate(&body::json(r)?)?
+        }
         "/api/plando/options" => {
             need(r, "POST")?;
             api_generate::options(&body::json(r)?)?

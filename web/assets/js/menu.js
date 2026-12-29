@@ -11,6 +11,7 @@ import { live, refresh_string } from "./strings.js";
 import { register, set_first, on_show, go, show, current_page } from "./nav.js";
 import { tip_button, wire_tip, hide as hide_tip } from "./tooltip.js";
 import { draw_totals, totals_tip, with_scores } from "./scores.js";
+import { draw_estimate, estimate_tip } from "./estimate.js";
 import { ap_page } from "./ap.js";
 
 const TRACKER = "https://br00ty.github.io/ootrr_tracker/";
@@ -638,6 +639,7 @@ function topbar() {
   });
   const changed_n = h("span", { class: "mchanged" });
   const totals = wire_tip(h("button", { type: "button", class: "scores mscores", hidden: true }), totals_tip);
+  const est = wire_tip(h("button", { type: "button", class: "mscores mtime", "aria-label": "No time estimate yet" }, "⏰?"), estimate_tip);
   const str = h("input", { type: "text", id: "m_string", readonly: true, "aria-label": "Settings string", spellcheck: "false" });
   const copy_btn = h("button", { type: "button", class: "btn", onclick: () => live.text && copy(live.text) }, "Copy");
   const imp_btn = h("button", { type: "button", class: "btn", "aria-expanded": "false" }, "Import");
@@ -700,11 +702,12 @@ function topbar() {
     h("span", { id: "theme-slot" }),
     changed_n,
     totals,
+    est,
     h("div", { class: "mstring" }, str, copy_btn, imp_btn),
   );
   box.after(tools);
   tools.after(bar);
-  top = { preset, changed_n, totals, str, copy_btn, gen, dot: t.dot };
+  top = { preset, changed_n, totals, est, str, copy_btn, gen, dot: t.dot };
 }
 
 const refresh_str = debounce(async () => {
@@ -728,6 +731,7 @@ function draw_top() {
   const n = changed(schema, state.vals).length;
   top.changed_n.textContent = n ? `${n} changed` : "All defaults";
   draw_totals(top.totals);
+  draw_estimate(top.est);
   const reset = $("#reset-all");
   if (reset) reset.disabled = n === 0;
   const miss = gen_missing();

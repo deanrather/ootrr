@@ -1,5 +1,6 @@
 import { h, fill, save_text } from "./dom.js";
 import { viewer, aligned, has_kinds } from "./viewer.js";
+import { estimate_lines } from "./estimate.js";
 import { color_request, music_request } from "./store.js";
 import { effective, enabled, match_preset, value_label } from "./rules.js";
 
@@ -56,6 +57,7 @@ export function full_text(res, ctx) {
   }
   if (sp.loot_pool) out.push(sp.loot_pool.trimEnd(), "");
   else out.push("Loot pool changes", RULE, "  Unavailable for this seed.", "", "Total Heart Pool", RULE, "  Unavailable for this seed.", "");
+  if (sp.time_estimate) out.push("Time Estimate", RULE, ...estimate_lines(sp.time_estimate), "");
   const doors = res.entrances || [];
   if (doors.length) {
     out.push(`Entrances (${doors.length})`, RULE, ...doors.map(([a, b]) => `  ${a} -> ${b}`), "");
@@ -89,6 +91,7 @@ export function text(res) {
   const lines = ["OOTRR spoiler", `Seed: ${res.seed}`, `Checksum: ${res.checksum}`, ""];
   if (sp.loot_pool) lines.push(sp.loot_pool.trimEnd(), "");
   else lines.push("Loot pool changes", "  Unavailable for this seed.", "", "Total Heart Pool", "  Unavailable for this seed.", "");
+  if (sp.time_estimate) lines.push("Time Estimate", ...estimate_lines(sp.time_estimate), "");
   lines.push("Placements");
   const lt = rows_text(locs);
   lines.push(...lt.head);

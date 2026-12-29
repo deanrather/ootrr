@@ -8,7 +8,7 @@ use crate::router;
 use crate::state::Shared;
 use crate::{api_info, token};
 
-const OPEN: [&str; 6] = ["/api/info", "/api/schema", "/api/settings/encode", "/api/settings/decode", "/api/settings/places", "/api/plando/options"];
+const OPEN: [&str; 7] = ["/api/info", "/api/schema", "/api/settings/encode", "/api/settings/decode", "/api/settings/places", "/api/settings/estimate", "/api/plando/options"];
 
 pub struct Look {
     shared: Shared,
@@ -54,7 +54,9 @@ mod tests {
         for p in ["/", "/app.js", "/js/menu.js", "/style.css", "/fonts/inter.woff2", "/api/info", "/api/schema"] {
             assert_eq!(l.answer(&rq(&l, "GET", p, "")).status, 200, "{p}");
         }
-        assert_eq!(l.answer(&rq(&l, "POST", "/api/settings/encode", r#"{"settings":{}}"#)).status, 200);
+        for p in ["/api/settings/encode", "/api/settings/estimate"] {
+            assert_eq!(l.answer(&rq(&l, "POST", p, r#"{"settings":{}}"#)).status, 200, "{p}");
+        }
     }
 
     #[test]

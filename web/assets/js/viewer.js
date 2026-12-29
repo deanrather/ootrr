@@ -1,6 +1,7 @@
 import { h, fill, notice } from "./dom.js";
 import { state } from "./store.js";
 import { defaults, effective, same, value_label } from "./rules.js";
+import { breakdown } from "./estimate.js";
 
 const PAGE = 300;
 
@@ -152,7 +153,15 @@ function used(res) {
   return sortable(["Setting", "Value"], rows);
 }
 
-export function viewer(res) {
+function time_estimate(res) {
+  return h(
+    "div",
+    { class: "stack" },
+    breakdown(res.spoiler.time_estimate).map((s) => h("section", { class: "card" }, h("h3", null, s.title), sortable(s.head, s.rows))),
+  );
+}
+
+export function views_of(res) {
   const views = [
     ["Placements", () => placements(res)],
     ["Playthrough", () => playthrough(res)],
@@ -161,6 +170,12 @@ export function viewer(res) {
   if (res.bosses && res.bosses.length) views.splice(1, 0, ["Boss Doors", () => bosses(res)]);
   if (res.entrances && res.entrances.length) views.splice(1, 0, ["Entrances", () => entrances(res)]);
   if (res.grottos && res.grottos.length) views.splice(1, 0, ["Grottos", () => grottos(res)]);
+  if (res.spoiler && res.spoiler.available && res.spoiler.time_estimate) views.push(["Time Estimate", () => time_estimate(res)]);
+  return views;
+}
+
+export function viewer(res) {
+  const views = views_of(res);
   const body = h("div");
   const tabs = h("div", { class: "tabs", role: "tablist" });
   let at = 0;
