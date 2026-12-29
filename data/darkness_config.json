@@ -298,7 +298,18 @@
       "storm": false,
       "bgm": "auto",
       "factors": {
-        "exposure": 2.0
+        "exposure": 2.0,
+        "bgdif": 0.0,
+        "skysun": 0.0,
+        "hemi": 0.0,
+        "ambient": 0.0,
+        "fogcolor": 0.55,
+        "vfogmainlight": 1.05,
+        "vfog1mie": 0.05,
+        "vfog1emission": 1.95,
+        "vfog1emissioncolor": 0.1587,
+        "vfog2emission": 2.85,
+        "vfog2emissioncolor": 2.9139
       },
       "tier_overrides": {},
       "palette_overrides": {}
@@ -312,7 +323,18 @@
       "storm": false,
       "bgm": "auto",
       "factors": {
-        "exposure": 2.0
+        "exposure": 2.0,
+        "bgdif": 0.0,
+        "skysun": 0.0,
+        "hemi": 0.0,
+        "ambient": 0.0,
+        "fogcolor": 0.55,
+        "vfogmainlight": 1.05,
+        "vfog1mie": 0.05,
+        "vfog1emission": 1.95,
+        "vfog1emissioncolor": 0.1587,
+        "vfog2emission": 2.85,
+        "vfog2emissioncolor": 2.9139
       },
       "tier_overrides": {},
       "palette_overrides": {}

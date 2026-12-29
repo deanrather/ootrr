@@ -58,7 +58,7 @@ pub const MIN_FACTOR: f32 = 0.0;
 pub const MAX_FACTOR: f32 = 16.0;
 pub const MAX_DEAD_HANDS: u8 = 3;
 pub const BGM_AUTO: &str = "auto";
-pub const FACTOR_KEYS: [&str; 25] = [
+pub const FACTOR_KEYS: [&str; 33] = [
     "bgdif",
     "skysun",
     "hemi",
@@ -78,6 +78,14 @@ pub const FACTOR_KEYS: [&str; 25] = [
     "vfog2near",
     "vfog1far",
     "vfog2far",
+    "vfog1nearstart",
+    "vfog1nearend",
+    "vfog1farstart",
+    "vfog1farend",
+    "vfog2nearstart",
+    "vfog2nearend",
+    "vfog2farstart",
+    "vfog2farend",
     "vfogbake",
     "specular",
     "cubemap",
@@ -226,6 +234,14 @@ fn target_of(key: &str) -> Option<Target> {
         "vfog2near" => Some(Target::NestedScalar("VolumeFogParams2", "NearDensity")),
         "vfog1far" => Some(Target::NestedScalar("VolumeFogParams1", "FarDensity")),
         "vfog2far" => Some(Target::NestedScalar("VolumeFogParams2", "FarDensity")),
+        "vfog1nearstart" => Some(Target::NestedScalar("VolumeFogParams1", "NearFadeStart")),
+        "vfog1nearend" => Some(Target::NestedScalar("VolumeFogParams1", "NearFadeEnd")),
+        "vfog1farstart" => Some(Target::NestedScalar("VolumeFogParams1", "FarFadeStart")),
+        "vfog1farend" => Some(Target::NestedScalar("VolumeFogParams1", "FarFadeEnd")),
+        "vfog2nearstart" => Some(Target::NestedScalar("VolumeFogParams2", "NearFadeStart")),
+        "vfog2nearend" => Some(Target::NestedScalar("VolumeFogParams2", "NearFadeEnd")),
+        "vfog2farstart" => Some(Target::NestedScalar("VolumeFogParams2", "FarFadeStart")),
+        "vfog2farend" => Some(Target::NestedScalar("VolumeFogParams2", "FarFadeEnd")),
         "vfogbake" => Some(Target::Scalar(&["VolumeFogProbeBakeLightScale"])),
         "specular" => Some(Target::Scalar(&[
             "SpecularIntensity",
@@ -486,7 +502,21 @@ fn tier_step(key: &str, tier: Tier) -> f32 {
     let direct_sun: bool = matches!(key, "bgdif" | "skysun");
     let fog_shape: bool = matches!(
         key,
-        "fogend" | "vfog1near" | "vfog2near" | "vfog1far" | "vfog2far" | "vfog1mie" | "vfog2mie"
+        "fogend"
+            | "vfog1near"
+            | "vfog2near"
+            | "vfog1far"
+            | "vfog2far"
+            | "vfog1nearstart"
+            | "vfog1nearend"
+            | "vfog1farstart"
+            | "vfog1farend"
+            | "vfog2nearstart"
+            | "vfog2nearend"
+            | "vfog2farstart"
+            | "vfog2farend"
+            | "vfog1mie"
+            | "vfog2mie"
     );
     match tier {
         Tier::Super => 0.0,
@@ -1884,5 +1914,51 @@ mod tests {
             let again: Vec<u8> = group.z.clone();
             assert!(navi_light::stage(&rf, &move |p| (p == navi_light::GROUP_FILE).then(|| again.clone())).is_err());
         }
+    }
+
+    #[test]
+    fn volume_fog_fade_distances_scale_both_layers() {
+        let mut p1: Node = Node::Map(Vec::new());
+        p1.set("NearFadeStart", Node::F32(10.0));
+        p1.set("NearFadeEnd", Node::F32(20.0));
+        p1.set("FarFadeStart", Node::F32(30.0));
+        p1.set("FarFadeEnd", Node::F32(40.0));
+        let mut p2: Node = Node::Map(Vec::new());
+        p2.set("NearFadeStart", Node::F32(5.0));
+        p2.set("NearFadeEnd", Node::F32(15.0));
+        p2.set("FarFadeStart", Node::F32(25.0));
+        p2.set("FarFadeEnd", Node::F32(35.0));
+        let mut root: Node = Node::Map(Vec::new());
+        root.set("VolumeFogParams1", p1);
+        root.set("VolumeFogParams2", p2);
+        let pal: Byml = Byml { root, version: 7, big: false };
+        let mut orig: BM<String, Byml> = BM::new();
+        orig.insert("TestPal".to_string(), pal.clone());
+        let mut target: Byml = pal;
+        let factors: BM<String, f32> = [
+            ("vfog1nearstart", 0.5),
+            ("vfog1nearend", 0.5),
+            ("vfog1farstart", 2.0),
+            ("vfog1farend", 2.0),
+            ("vfog2nearstart", 0.2),
+            ("vfog2nearend", 0.2),
+            ("vfog2farstart", 1.5),
+            ("vfog2farend", 1.5),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+        let changed: usize = apply_factors(&orig, "TestPal", &mut target, &factors);
+        assert_eq!(changed, 8);
+        let r1: &Node = target.root.get("VolumeFogParams1").unwrap();
+        let r2: &Node = target.root.get("VolumeFogParams2").unwrap();
+        assert_eq!(r1.get("NearFadeStart"), Some(&Node::F32(5.0)));
+        assert_eq!(r1.get("NearFadeEnd"), Some(&Node::F32(10.0)));
+        assert_eq!(r1.get("FarFadeStart"), Some(&Node::F32(60.0)));
+        assert_eq!(r1.get("FarFadeEnd"), Some(&Node::F32(80.0)));
+        assert_eq!(r2.get("NearFadeStart"), Some(&Node::F32(1.0)));
+        assert_eq!(r2.get("NearFadeEnd"), Some(&Node::F32(3.0)));
+        assert_eq!(r2.get("FarFadeStart"), Some(&Node::F32(37.5)));
+        assert_eq!(r2.get("FarFadeEnd"), Some(&Node::F32(52.5)));
     }
 }
