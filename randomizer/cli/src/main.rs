@@ -86,6 +86,7 @@ const USAGE: &str = "usage:
   ootrr flow-force <romfs_root> <load_dir> <mod_name> <relative_path> <event_name> <case_value> [<event_name> <case_value>]...
   ootrr intro-skip <romfs_root> <load_dir> <mod_name> [--movie-only | --scene-only | --hold | --hold-and-scene]
   ootrr qol-mod <romfs_root> <load_dir> <mod_name> <skip-story | skip-all | anju | poe | navi-dungeons | navi-everywhere | bunny-speed | bunny-jump | big-chest-anim | owl-warps | gear-cycle | low-health>
+  ootrr owl-flight-spike <romfs_root> <load_dir> <mod_name>
   ootrr gear-probe <romfs_root> <out_dir> [seed_player_pack.zs]...
   ootrr hook-probe <romfs_root> <out_dir> [seed_mod_romfs]
   ootrr door-fix <romfs_root> <load_dir> <mod_name>
@@ -379,6 +380,7 @@ fn main() -> ExitCode {
         Some("flow-scale") => check_bfevfl::scale(&a[1..]),
         Some("intro-skip") => intro_cmd::run(&a[1..]),
         Some("qol-mod") => qol_cmd::run(&a[1..]),
+        Some("owl-flight-spike") => qol_cmd::owl_flight(&a[1..]),
         Some("gear-probe") => qol_cmd::gear_probe(&a[1..]),
         Some("hook-probe") => qol_cmd::hook_probe(&a[1..]),
         Some("door-fix") => door_fix_cmd::run(&a[1..]),
