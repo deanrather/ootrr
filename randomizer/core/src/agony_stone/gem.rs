@@ -23,7 +23,7 @@ pub const TEXTS: [(&str, &str); 5] = [
     ("Name", "Treasure Echo Gem"),
     ("Caption", "Reacts near key items you have not collected yet."),
     ("ShopCaption", "Reacts near key items you have not collected yet."),
-    ("GetMessage", "You got the Treasure Echo Gem!"),
+    ("GetMessage", "You got the Treasure Echo Gem!\nSelect it in the menu to discover Treasure instead of Skulltulas."),
     ("GetCaption", "You upgraded your Echo Gem! Unequip and\nre-equip it to switch between Skulltulas and key items."),
 ];
 pub const GROUND: &str = "Obj_AgonyStone_Treasure";
