@@ -1,3 +1,4 @@
+use crate::ainb::{self, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
@@ -25,6 +26,8 @@ const SHELL_DEATH_PROC: &str = "System/CombinationDataTableData/ShellBlade_game_
 const HAND_LOCKON_SRC: &str = "Attention/ClientParam/Enemy_DeadHand_Hand_LockOn.game__attention__ClientParam.bgyml";
 const HAND_ATTN_SRC: &str = "Component/AttentionSenderParam/Enemy_DeadHand_Hand.game__component__AttentionSenderParam.bgyml";
 const HAND_LOCKON_RADIUS: f32 = 3.5;
+const QUICKTURN_SRC: &str = "AI/DeadHand.action.quickturn.module.ainb";
+const QUICKTURN_TIMEOUT_FRAMES: f32 = 60.0;
 
 pub fn sources() -> Vec<String> {
     [BASE, HAND_BASE]
@@ -151,8 +154,84 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         if c == HAND_CLASS || c == MOB_HAND_CLASS {
             tighten_hand_lockon(rf, rst, &mut m, c)?;
         }
+        if c == CLASS || c == MOB_CLASS {
+            cap_quickturn_timeout(rf, rst, &mut m, c)?;
+        }
     }
     Ok(m)
+}
+
+fn cap_quickturn_timeout(rf: &mut Romfs, rst: &Rst, m: &mut Made, class: &str) -> Res<()> {
+    let pack_path: String = pk::pack_of(class);
+    let Some(out) = m.outs.iter_mut().find(|o| o.path == pack_path) else {
+        return Ok(());
+    };
+    let dict: Option<u32> = dict_id(&out.z);
+    let raw: Vec<u8> = rf.zs.decompress(&out.z)?;
+    let mut es: Vec<Entry> = sarc::parse(&raw)?;
+    let Some(qt_idx) = es.iter().position(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.quickturn.module.ainb")) else {
+        return Err(E::Msg(format!("dead hand quickturn: missing cloned quickturn ainb in {pack_path}")));
+    };
+    let Some(ap_entry) = es.iter().find(|e| e.name.ends_with(".action.appear.module.ainb")) else {
+        return Err(E::Msg(format!("dead hand quickturn: missing appear ainb in {pack_path}")));
+    };
+    let mut ap: Ainb = Ainb::parse(&ap_entry.data)?;
+    let counter_src: usize = ap
+        .find_els("ExecuteGenericCounter")
+        .into_iter()
+        .next()
+        .ok_or_else(|| E::Msg(format!("dead hand quickturn: missing ExecuteGenericCounter in {pack_path}")))?;
+    let stack_src: usize = ap
+        .find_els("SelectorStackNode")
+        .into_iter()
+        .next()
+        .ok_or_else(|| E::Msg(format!("dead hand quickturn: missing SelectorStackNode in {pack_path}")))?;
+    let dropped: Plug = ap.params[stack_src].remove_plug(2, 1)?;
+    ap.params[stack_src].add_plug(2, 1, Plug { a: counter_src as u32, b: dropped.b, extra: dropped.extra })?;
+    let qt_name: String = es[qt_idx].name.clone();
+    let qt_src_len: usize = es[qt_idx].data.len();
+    let mut qt: Ainb = Ainb::parse(&es[qt_idx].data)?;
+    let bool_el: usize = qt
+        .find_els("ExecuteGenericBoolForceResult")
+        .into_iter()
+        .next()
+        .ok_or_else(|| E::Msg(format!("dead hand quickturn: missing ExecuteGenericBoolForceResult in {qt_name}")))?;
+    let (sim_el, sim_pos): (usize, usize) = (0..qt.els.len())
+        .find_map(|i| {
+            qt.params
+                .get(i)
+                .and_then(|p| p.group(2).iter().position(|pl| pl.a as usize == bool_el))
+                .map(|pos| (i, pos))
+        })
+        .ok_or_else(|| E::Msg(format!("dead hand quickturn: no parent for ExecuteGenericBoolForceResult in {qt_name}")))?;
+    let grafted: Vec<usize> = ainb::graft::graft(&mut qt, &ap, &[counter_src, stack_src], "deadhand_quickturn_timeout")?;
+    let new_counter: usize = grafted[0];
+    let new_stack: usize = grafted[1];
+    qt.set_prop_f32(new_counter, "BaseFrameTime", QUICKTURN_TIMEOUT_FRAMES)?;
+    let old_st_0: Plug = qt.params[new_stack].remove_plug(2, 0)?;
+    let old_st_1: Plug = qt.params[new_stack].remove_plug(2, 0)?;
+    qt.params[new_stack].add_plug(2, 0, Plug { a: bool_el as u32, b: old_st_0.b, extra: old_st_0.extra })?;
+    qt.params[new_stack].add_plug(2, 1, Plug { a: new_counter as u32, b: old_st_1.b, extra: old_st_1.extra })?;
+    let old_sim: Plug = qt.params[sim_el].remove_plug(2, sim_pos)?;
+    qt.params[sim_el].add_plug(2, sim_pos, Plug { a: new_stack as u32, b: old_sim.b, extra: old_sim.extra })?;
+    let audit_errs: Vec<String> = ainb::audit(&qt);
+    if !audit_errs.is_empty() {
+        return Err(E::Msg(format!("dead hand quickturn audit failed for {qt_name}: {audit_errs:?}")));
+    }
+    es[qt_idx].data = qt.write()?;
+    let qt_size: u32 = file_size(rst, &[(QUICKTURN_SRC.to_string(), qt_src_len)], &qt_name, es[qt_idx].data.len())?;
+    let new_raw: Vec<u8> = sarc::write(&es)?;
+    out.new = new_raw.len();
+    out.z = zs::compress_raw(&new_raw, dict)?;
+    let new_pack_size: u32 = pack_size(new_raw.len())?;
+    for (k, sz) in [(qt_name, qt_size), (pack_path, new_pack_size)] {
+        if let Some(slot) = m.sizes.iter_mut().find(|(p, _)| *p == k) {
+            slot.1 = slot.1.max(sz);
+        } else {
+            m.sizes.push((k, sz));
+        }
+    }
+    Ok(())
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
@@ -239,6 +318,17 @@ mod tests {
                 let sp: &Node = pby.root.get("SightParam").unwrap();
                 assert_eq!(sp.get("IsCastRayForSightOcclusion"), Some(&Node::Bool(true)));
                 assert_eq!(sp.get("DiscoverHorizontalRange"), Some(&Node::F32(12.0)));
+                let qt: &Entry = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.quickturn.module.ainb")).expect("cloned quickturn ainb");
+                let qa: Ainb = Ainb::parse(&qt.data).unwrap();
+                assert!(ainb::audit(&qa).is_empty());
+                let stack: usize = qa.find_els("SelectorStackNode")[0];
+                let cnt: usize = qa.find_els("ExecuteGenericCounter")[0];
+                let bf: usize = qa.find_els("ExecuteGenericBoolForceResult")[0];
+                assert_eq!(qa.prop_f32(cnt, "BaseFrameTime"), Some(QUICKTURN_TIMEOUT_FRAMES));
+                let kids: Vec<usize> = qa.params[stack].group(2).iter().map(|p| p.a as usize).collect();
+                assert_eq!(kids, vec![bf, cnt]);
+                let as_el: usize = qa.find_els("Common.ExecuteAnimeDrivenASPlay.module")[0];
+                assert_eq!(qa.prop_bool(as_el, "EnableMove"), Some(false));
             }
             if c == CLASS {
                 let lp: &Entry = es.iter().find(|e| e.name.contains("LifeParameters/Enemy_C_DeadHandSolo")).expect("cloned solo LifeParameters");

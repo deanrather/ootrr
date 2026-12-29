@@ -60,6 +60,16 @@
       },
       "value": "Bool",
       "to": false
+    },
+    {
+      "op": "set",
+      "in": "file:AI/DeadHand.action.quickturn.module.ainb",
+      "node": {
+        "class": "Common.ExecuteAnimeDrivenASPlay.module",
+        "guid": "5cea6bda931b344194069503912d1739"
+      },
+      "value": "EnableMove",
+      "to": false
     }
   ]
 }

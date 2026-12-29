@@ -99,6 +99,16 @@
         "class": "OneShotBSABrainVerbSetter",
         "guid": "6befc4f425454543afba1ad3b46f1444"
       }
+    },
+    {
+      "op": "set",
+      "in": "file:AI/DeadHand.action.quickturn.module.ainb",
+      "node": {
+        "class": "Common.ExecuteAnimeDrivenASPlay.module",
+        "guid": "5cea6bda931b344194069503912d1739"
+      },
+      "value": "EnableMove",
+      "to": false
     }
   ]
 }
