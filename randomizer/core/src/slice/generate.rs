@@ -783,6 +783,10 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         };
         let mut dr: Rng = Rng::from_text(&format!("{seed} deeper steps"));
         got = crate::slice::deepen::deepen(&w, &got, &pk.free, &held, &deep_ok, &good, &mut dr);
+        if p.gold_souls {
+            let mut gr: Rng = Rng::from_text(&format!("{seed} early gold soul"));
+            got = crate::gold_souls::pull_early(&w, &got, &pk.free, &held, &deep_ok, &good, &mut gr);
+        }
     }
     if p.triforce.is_some() && !p.no_logic && !pk.free.is_empty() && !hearts_only {
         let held: Vec<LocId> = plan.iter().map(|x| x.0).chain(stays_used.iter().map(|x| x.0)).collect();

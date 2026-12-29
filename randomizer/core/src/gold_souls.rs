@@ -1,5 +1,11 @@
+use crate::logic_items::ItemId as II;
+use crate::progression_places::need::sphere_of;
+use crate::rng::Rng as Rn;
 use crate::settings::Settings as St;
+use crate::world::{LocId as LI, Placement as Pm, World as Wo};
 
+const EARLY_SPHERE: usize = 1;
+const EARLY_FALLBACK: usize = 2;
 pub const SETTING: &str = "shuffle_gold_skulltula_souls";
 pub const NUM: u16 = 771;
 pub const OFF: &str = "off";
@@ -38,10 +44,145 @@ pub fn active(enemy: bool, gold: bool, item: &str) -> bool {
     if item == ITEM { gold } else { enemy && crate::enemy_souls::is_item(item) }
 }
 
+pub(crate) fn pull_early(w: &Wo, got: &Pm, free: &[LI], held: &[LI], ok: &dyn Fn(II, LI) -> bool, good: &dyn Fn(&Pm) -> bool, rng: &mut Rn) -> Pm {
+    let mut g: Pm = got.clone();
+    let Some(soul) = w.item(ITEM) else {
+        return g;
+    };
+    let Some(src) = free.iter().copied().find(|l| got.get(*l) == Some(soul) && !held.contains(l)) else {
+        return g;
+    };
+    let sph: Vec<usize> = sphere_of(w, got, free);
+    for cap in [EARLY_SPHERE, EARLY_FALLBACK] {
+        if sph[src] <= cap {
+            break;
+        }
+        let mut to: Vec<LI> = free
+            .iter()
+            .copied()
+            .filter(|l| sph[*l] <= cap && !held.contains(l) && ok(soul, *l) && got.get(*l).is_some_and(|j| !w.items.adv[j] && ok(j, src)))
+            .collect();
+        rng.shuffle(&mut to);
+        for dst in to {
+            g.item.swap(src, dst);
+            if good(&g) {
+                return g;
+            }
+            g.item.swap(src, dst);
+        }
+    }
+    g
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::settings::Value as Val;
+    use crate::slice::data::Data as Da;
+    use crate::slice::generate::{generate_data as gd, prepare, GenOpts as GO, Generated as Gn, Prep as Pr};
+    use crate::slice::plando::Entry as En;
+
+    const LATE: &str = "Shadow Temple Boss Key Chest";
+
+    fn late_soul() -> (St, En) {
+        let mut s: St = one();
+        s.set("shuffle_chests", Val::s("all")).unwrap();
+        (s, En { location: LATE.to_string(), item: ITEM.to_string() })
+    }
+
+    fn placed(d: &Da, s: &St, seed: &str, plando: &[En]) -> (Pr, Pm) {
+        let g: Gn = gd(d, s, seed, &GO { plando: plando.to_vec(), ..GO::default() }).unwrap();
+        let p: Pr = prepare(d, s, seed, plando).unwrap();
+        let mut pl: Pm = p.base.clone();
+        for (loc, item) in &g.seed_file.placements {
+            pl.put(p.w.loc(loc).unwrap(), p.w.item(item).unwrap());
+        }
+        (p, pl)
+    }
+
+    fn home_of(p: &Pr, pl: &Pm) -> (String, usize) {
+        let soul: II = p.w.item(ITEM).unwrap();
+        let homes: Vec<LI> = p.pk.free.iter().copied().filter(|l| pl.get(*l) == Some(soul)).collect();
+        assert_eq!(homes.len(), 1, "{homes:?}");
+        (p.w.locs[homes[0]].name.clone(), sphere_of(&p.w, pl, &p.pk.free)[homes[0]])
+    }
+
+    fn soul_sphere(d: &Da, s: &St, seed: &str, plando: &[En]) -> (String, usize) {
+        let (p, pl): (Pr, Pm) = placed(d, s, seed, plando);
+        assert!(crate::search::explore(&p.w, &pl, &[]).won(), "{seed} is not beatable");
+        assert!(crate::slice::tier_order::fits(d, &p.w, &pl, &p.pk.free).unwrap(), "{seed} breaks a fixed upgrade tier");
+        home_of(&p, &pl)
+    }
+
+    #[test]
+    fn feat_early_gold_soul_falls_back_one_sphere_and_stays_put_when_nothing_fits() {
+        let d: Da = Da::load().unwrap();
+        let (s, e): (St, En) = late_soul();
+        let (p, pl): (Pr, Pm) = placed(&d, &s, "early gold fallback", std::slice::from_ref(&e));
+        let sph: Vec<usize> = sphere_of(&p.w, &pl, &p.pk.free);
+        let any = |_: II, _: LI| true;
+        let not_early = |_: II, l: LI| sph[l] > EARLY_SPHERE;
+        let won = |g: &Pm| crate::search::explore(&p.w, g, &[]).won();
+        let never = |_: &Pm| false;
+        let pull = |held: &[LI], ok: &dyn Fn(II, LI) -> bool, good: &dyn Fn(&Pm) -> bool| home_of(&p, &pull_early(&p.w, &pl, &p.pk.free, held, ok, good, &mut Rn::from_text("fallback")));
+        assert!(pull(&[], &any, &won).1 <= EARLY_SPHERE);
+        assert_eq!(pull(&[], &not_early, &won).1, EARLY_FALLBACK);
+        assert_eq!(pull(&[], &any, &never).0, LATE);
+        assert_eq!(pull(&[p.w.loc(LATE).unwrap()], &any, &won).0, LATE);
+    }
+
+    #[test]
+    fn feat_gold_skulltula_soul_lands_in_an_early_sphere() {
+        let d: Da = Da::load().unwrap();
+        let mut late: Vec<String> = Vec::new();
+        for skulls in ["off", "all"] {
+            let mut s: St = one();
+            s.set("shuffle_skulltulas", Val::s(skulls)).unwrap();
+            let mut at: Vec<usize> = Vec::new();
+            for n in 0..20 {
+                let seed: String = format!("early gold soul {skulls} {n}");
+                let (home, sph): (String, usize) = soul_sphere(&d, &s, &seed, &[]);
+                if sph > EARLY_SPHERE {
+                    late.push(format!("{seed}: sphere {sph} at {home}"));
+                }
+                at.push(sph);
+            }
+            println!("EARLY GOLD SOUL skulltulas={skulls}: sphere per seed {at:?}, {} in 0, {} in 1, {} later", at.iter().filter(|x| **x == 0).count(), at.iter().filter(|x| **x == 1).count(), at.iter().filter(|x| **x > 1).count());
+        }
+        assert!(late.is_empty(), "{} of 40 seeds hold the soul late: {late:#?}", late.len());
+    }
+
+    #[test]
+    fn feat_gold_skulltula_soul_plando_is_not_moved_by_early_sphere_pass() {
+        let d: Da = Da::load().unwrap();
+        let (s, e): (St, En) = late_soul();
+        for n in 0..3 {
+            let (home, sph): (String, usize) = soul_sphere(&d, &s, &format!("early gold plando {n}"), std::slice::from_ref(&e));
+            println!("EARLY GOLD SOUL plando {n}: sphere {sph} at {home}");
+            assert_eq!(home, LATE);
+            assert!(sph > EARLY_FALLBACK, "sphere {sph} is not late");
+        }
+    }
+
+    #[test]
+    fn feat_early_gold_soul_leaves_default_seeds_unchanged() {
+        let d: Da = Da::load().unwrap();
+        let mut got: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+        for (skulls, souls) in [("off", false), ("all", false), ("all", true)] {
+            let mut s: St = St::default();
+            s.set("shuffle_skulltulas", Val::s(skulls)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Val::Bool(souls)).unwrap();
+            if souls {
+                s.set(crate::qol::NAVI, Val::s("dungeons")).unwrap();
+            }
+            for n in 0..2 {
+                let mut f: crate::settings::seed::SeedFile = gd(&d, &s, &format!("no gold soul {n}"), &GO::default()).unwrap().seed_file;
+                f.settings_string = "pinned".to_string();
+                got.insert(format!("skulltulas {skulls} enemy souls {souls} {n}"), f.checksum());
+            }
+        }
+        crate::slice::pins::verify("gold_souls_off", &got);
+    }
 
     fn one() -> St {
         let mut s: St = St::default();
