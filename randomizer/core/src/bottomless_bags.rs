@@ -198,7 +198,7 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ainb::audit;
+    use crate::ainb::{audit, Input};
     use crate::ap::saved::{hash, row};
     use crate::byml::Node;
     use crate::modpack::{Host, Pack};
@@ -255,7 +255,7 @@ mod tests {
         for i in from..a.els.len() {
             for k in 0..6 {
                 for g in a.input_ids(i, k) {
-                    let x = a.input(k, g).unwrap();
+                    let x: Input = a.input(k, g).unwrap();
                     let Ok(src) = usize::try_from(x.src) else {
                         continue;
                     };
