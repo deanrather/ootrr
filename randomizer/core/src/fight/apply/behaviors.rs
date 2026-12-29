@@ -69,7 +69,10 @@ const PHYSICS_REF: &str = "PhysicsRef";
 const SRC_WHITE_MOV: &str = "BSA/MovementParam/Enemy_Bubble_White.game__bsa__MovementParam.bgyml";
 const SRC_WHITE_WANDER_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_Bubble_White_Wander.game__bsa__ActionSeqContainer.bgyml";
 const SRC_WHITE_LAND_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_Bubble_White_LandBattle.game__bsa__ActionSeqContainer.bgyml";
-const WHITE_WANDER_AIN: &str = "AI/Enemy_Bubble_White_Wander.actionseq.root.ainb";
+const SRC_BLUE_WANDER_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_Bubble_Blue_Wander.game__bsa__ActionSeqContainer.bgyml";
+const BLUE_WANDER_AIN: &str = "AI/Enemy_Bubble_Blue_Wander.actionseq.root.ainb";
+const SRC_WHITE_WANDER_AIN: &str = "Work/AI/Root/Enemy/Enemy_Bubble_White_Wander.actionseq.root.ain";
+const SRC_BLUE_WANDER_AIN: &str = "Work/AI/Root/Enemy/Enemy_Bubble_Blue_Wander.actionseq.root.ain";
 const BLUE_BOMB_COND: &str = "BSA/ConditionContainer/Enemy_Bubble_LandBattle_MoveToBombAndAction.game__bsa__ConditionContainer.bgyml";
 const SRC_BLUE_LAND_AIN: &str = "Work/AI/Root/Enemy/Enemy_Bubble_Blue_LandBattle.actionseq.root.ain";
 const SRC_BLUE_LAND_AINB: &str = "AI/Enemy_Bubble_Blue_LandBattle.actionseq.root.ainb";
@@ -179,6 +182,7 @@ const BUBBLE_FLIGHT_PARAMS: &[ParamDef] = &[
     ParamDef { key: "floating_chase_speed", title: "Floating Chase Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(2.75), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "move_circle_radius", title: "Move Circle Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.5), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "move_rot_angle", title: "Move Rotation Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(80.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "use_blue_wander", title: "Use Free-Roam Blue Wander", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "Switch Wander BrainVerb to Enemy_Bubble_Blue_Wander so randomized placements roam around HomePosition without spinning in place." },
 ];
 
 const IDLE_WANDER_ROAM_PARAMS: &[ParamDef] = &[
@@ -1577,6 +1581,41 @@ fn bubble_file(enemy: &str) -> String {
     format!("Game/Bubble/{enemy}.game__enemy__Bubble.bgyml")
 }
 
+fn wire_blue_wander(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize) -> Result<(), Fail> {
+    if !base_pack.iter().any(|e| e.name == BLUE_WANDER_AIN) {
+        return Err(Refusal::new(Kind::DataFile, format!("{} has no {BLUE_WANDER_AIN}", n.base)).at_change(at).at_card(def.id).into());
+    }
+    let dst: String = format!("Game/BSA/ActionSeqContainer/{}_Wander.game__bsa__ActionSeqContainer.bgyml", n.enemy);
+    let np: String = st.ensure_byml(base_pack, SRC_WHITE_WANDER_ASC, dst)?;
+    let (_, by): &mut (String, By) = st.bymls.get_mut(SRC_WHITE_WANDER_ASC).ok_or(E::Format("bubble_flight: Wander ActionSeqContainer missing"))?;
+    let Nd::Arr(seqs) = by.root.get_mut("ActionSeqs").ok_or(E::Format("bubble_flight: Wander ActionSeqContainer has no ActionSeqs"))? else {
+        return Err(E::Format("bubble_flight: Wander ActionSeqs is not an array").into());
+    };
+    let mut hit: usize = 0;
+    for s in seqs.iter_mut() {
+        if s.get("AinPath").and_then(Nd::as_str) == Some(SRC_WHITE_WANDER_AIN) {
+            s.set("AinPath", Nd::Str(SRC_BLUE_WANDER_AIN.to_string()));
+            hit += 1;
+        }
+    }
+    if hit == 0 {
+        return Err(E::Format("bubble_flight: Wander ActionSeqs has no White Wander entry").into());
+    }
+    let sched: String = st
+        .ensure_sched(base_pack, n)?
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no SchedulerParam", n.base)).at_change(at).at_card(def.id))?;
+    let (_, sby): &mut (String, By) = st.bymls.get_mut(&sched).ok_or(E::Format("bubble_flight: SchedulerParam missing"))?;
+    let Nd::Arr(verbs) = sby.root.get_mut("BrainVerbs").ok_or(E::Format("bubble_flight: SchedulerParam has no BrainVerbs"))? else {
+        return Err(E::Format("bubble_flight: BrainVerbs is not an array").into());
+    };
+    let wander: &mut Nd = verbs
+        .iter_mut()
+        .find(|v| verb_id(v) == Some(WANDER_VERB))
+        .ok_or(E::Format("bubble_flight: SchedulerParam has no Wander verb"))?;
+    wander.set("ActionSeqContainer", Nd::Str(pk::work(&np)));
+    Ok(())
+}
+
 fn apply_bubble_flight(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let float_height: f32 = param_f32(def, values, "float_height", at)?;
     let wander_approach_dist: f32 = param_f32(def, values, "wander_approach_dist", at)?;
@@ -1585,6 +1624,7 @@ fn apply_bubble_flight(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st
     let floating_chase_speed: f32 = param_f32(def, values, "floating_chase_speed", at)?;
     let move_circle_radius: f32 = param_f32(def, values, "move_circle_radius", at)?;
     let move_rot_angle: f32 = param_f32(def, values, "move_rot_angle", at)?;
+    let use_blue_wander: bool = param_bool(def, values, "use_blue_wander", at)?;
     let gpt: String = st
         .ensure_gpt(base_pack, n)?
         .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no GameParameterTable for bubble_flight", n.base)).at_change(at).at_card(def.id))?;
@@ -1612,6 +1652,9 @@ fn apply_bubble_flight(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st
         if let Some(comps) = gby.root.get_mut("Components") {
             comps.set("BubbleBaseParam", Nd::Str(format!("?{np}")));
         }
+    }
+    if use_blue_wander {
+        wire_blue_wander(def, base_pack, n, st, at)?;
     }
     Ok(())
 }
@@ -1716,7 +1759,7 @@ fn apply_bubble_free_flight_ai(
         st.add_peer(e.name.clone(), e.data.len());
     }
 
-    for p in [WHITE_WANDER_AIN, BLUE_BOMB_COND] {
+    for p in [BLUE_WANDER_AIN, BLUE_BOMB_COND] {
         let e: &Entry = find_entry(&extra, p)?;
         st.add_raw(e.name.clone(), e.data.clone());
     }
@@ -1820,9 +1863,9 @@ fn apply_bubble_free_flight_ai(
     }
 
     let wander_asc_dst: String = format!("Game/BSA/ActionSeqContainer/{}_Wander.game__bsa__ActionSeqContainer.bgyml", n.enemy);
-    let mut wander_by: By = By::parse(&find_entry(&extra, SRC_WHITE_WANDER_ASC)?.data)?;
+    let mut wander_by: By = By::parse(&find_entry(&extra, SRC_BLUE_WANDER_ASC)?.data)?;
     set_forbid_frames(&mut wander_by, success_forbid, failure_forbid, "Wander ActionSeqContainer")?;
-    st.bymls.insert(SRC_WHITE_WANDER_ASC.to_string(), (wander_asc_dst.clone(), wander_by));
+    st.bymls.insert(SRC_BLUE_WANDER_ASC.to_string(), (wander_asc_dst.clone(), wander_by));
 
     let land_asc_dst: String = pk::land_asc_file(&n.enemy);
     let mut land_by: By = By::parse(&find_entry(&extra, SRC_WHITE_LAND_ASC)?.data)?;
@@ -4513,7 +4556,7 @@ mod tests {
         let ray: &BehaviorCardDef = find("ground_ray_length").unwrap();
         assert_eq!(ray.params.len(), 1);
         let flight: &BehaviorCardDef = find("bubble_flight").unwrap();
-        assert_eq!(flight.params.len(), 7);
+        assert_eq!(flight.params.len(), 8);
         let roam: &BehaviorCardDef = find("idle_wander_roam").unwrap();
         assert_eq!(roam.params.len(), 4);
         let green: &BehaviorCardDef = find("bubble_free_flight_ai").unwrap();

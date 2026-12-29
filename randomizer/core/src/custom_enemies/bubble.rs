@@ -94,9 +94,11 @@ mod tests {
     const WANDER_VERB: i64 = 696_969_026;
     const PATROL_VERB: i64 = 318_599_566;
     const RETURN_HOME_VERB: i64 = 3_340_390_354;
-    const WHITE_WANDER_AIN: &str = "AI/Enemy_Bubble_White_Wander.actionseq.root.ainb";
+    const BLUE_WANDER_AIN: &str = "AI/Enemy_Bubble_Blue_Wander.actionseq.root.ainb";
+    const SRC_WHITE_WANDER_AIN: &str = "Work/AI/Root/Enemy/Enemy_Bubble_White_Wander.actionseq.root.ain";
+    const SRC_BLUE_WANDER_AIN: &str = "Work/AI/Root/Enemy/Enemy_Bubble_Blue_Wander.actionseq.root.ain";
     const BLUE_BOMB_COND: &str = "BSA/ConditionContainer/Enemy_Bubble_LandBattle_MoveToBombAndAction.game__bsa__ConditionContainer.bgyml";
-    const WHITE_WANDER_FILES: [&str; 2] = [WHITE_WANDER_AIN, BLUE_BOMB_COND];
+    const BLUE_WANDER_FILES: [&str; 2] = [BLUE_WANDER_AIN, BLUE_BOMB_COND];
     const BASIC_ATTACK_MOD: &str = "AI/Bubble.action.basicattack.module.ainb";
     const FLY_MOD: &str = "AI/Bubble.action.fly.module.ainb";
     const REPELLED_MOD: &str = "AI/Bubble.action.interruptrepelled.module.ainb";
@@ -314,9 +316,10 @@ mod tests {
         assert_eq!(g_wander.and_then(|n| n.get("ActionSeqContainer")), Some(&Nd::Str(w_work.clone())));
         assert_eq!(g_patrol.and_then(|n| n.get("ActionSeqContainer")), Some(&Nd::Str(w_work)));
         assert_eq!(g_home.and_then(|n| n.get("ActionSeqContainer")), Some(&Nd::Str(rh_work)));
-        assert!(WHITE_WANDER_FILES.iter().all(|p| g_es.iter().any(|e| e.name == *p)));
-        let ww_ain: Ainb = Ainb::parse(&g_es.iter().find(|e| e.name == WHITE_WANDER_AIN).unwrap().data).unwrap();
-        assert!(audit(&ww_ain).is_empty());
+        assert!(BLUE_WANDER_FILES.iter().all(|p| g_es.iter().any(|e| e.name == *p)));
+        assert!(g_wseqs.iter().any(|s| s.get("AinPath").and_then(Nd::as_str) == Some(SRC_BLUE_WANDER_AIN)));
+        let bw_ain: Ainb = Ainb::parse(&g_es.iter().find(|e| e.name == BLUE_WANDER_AIN).unwrap().data).unwrap();
+        assert!(audit(&bw_ain).is_empty());
         assert!(m.sizes.iter().any(|(k, _)| k == GREEN_BIG_HOP_MOVE_MOD));
         assert!(m.sizes.iter().any(|(k, _)| k == GREEN_BIG_HOVER_WAIT_MOD));
         assert_eq!(g_bub.root.get("FloatingMoveTargetPosChaseSpeed"), Some(&Nd::F32(FLOATING_CHASE_SPEED)));
@@ -554,6 +557,37 @@ mod tests {
             let size: u32 = rst.get(&own).unwrap();
             println!("{enemy}: file {} size {size} blue overhead {over}", raw.len());
             assert!(size >= raw.len() as u32 + over, "{enemy}: {size} for {} bytes", raw.len());
+        }
+    }
+
+    #[test]
+    fn bug_custom_bubbles_use_blue_wander_instead_of_white_hover_spin() {
+        let Some(mut rf) = game() else { return };
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        for layers in [Layers::default(), Layers::enhanced(true)] {
+            let m: Made = stage_with(&mut rf, &|_| None, &rst, &[WHITE, GREEN_BIG], &layers).unwrap();
+            assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
+            for (base, enemy) in [(WHITE_BASE, WHITE), (GREEN_BIG_BASE, GREEN_BIG)] {
+                let out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(enemy)).unwrap();
+                let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+                let asc: String = wander_asc_file(enemy);
+                let sched: By = By::parse(&entry(&es, &sched_file(enemy)).data).unwrap();
+                let verbs: &[Nd] = sched.root.get("BrainVerbs").and_then(Nd::as_arr).unwrap();
+                let wander: &Nd = verbs.iter().find(|v| verb_id(v) == Some(WANDER_VERB)).unwrap();
+                assert_eq!(wander.get("ActionSeqContainer").and_then(Nd::as_str), Some(pk::work(&asc).as_str()), "{enemy}");
+                let asc_by: By = By::parse(&entry(&es, &asc).data).unwrap();
+                let seqs: &[Nd] = asc_by.root.get("ActionSeqs").and_then(Nd::as_arr).unwrap();
+                let ains: Vec<&str> = seqs.iter().filter_map(|s| s.get("AinPath").and_then(Nd::as_str)).collect();
+                assert!(ains.contains(&SRC_BLUE_WANDER_AIN), "{enemy} runs {ains:?}");
+                assert!(!ains.contains(&SRC_WHITE_WANDER_AIN), "{enemy} runs {ains:?}");
+                let a: Ainb = Ainb::parse(&entry(&es, BLUE_WANDER_AIN).data).unwrap();
+                assert!(audit(&a).is_empty(), "{enemy}: {:?}", audit(&a));
+                assert!(m.sizes.iter().any(|(p, _)| p == &asc), "{enemy} has no size for {asc}");
+                let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
+                for b in vanilla.iter().filter(|b| !b.name.ends_with(ACTOR_EXT)) {
+                    assert_eq!(entry(&es, &b.name).data, b.data, "{enemy} mutated {}", b.name);
+                }
+            }
         }
     }
 
