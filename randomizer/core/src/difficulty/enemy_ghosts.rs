@@ -1,8 +1,11 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as Set};
 
+use crate::ainb::graft::clone_leaf;
+use crate::ainb::{audit, retitle, Ainb as Ai};
 use crate::bool_exp::{self as bx, row_hash, tok, OP_AND, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::chest_slot::LIST;
+use crate::custom_enemies::kit::Graph as Kit;
 use crate::difficulty::ambush::{actor, euler, fresh, list, vec3, ROW};
 use crate::difficulty::encounters::FINGERS;
 use crate::difficulty::enemy_bound::{Row, Verdict as Vd};
@@ -25,6 +28,11 @@ use crate::zs;
 pub const BASE_PACK: &str = "Pack/Actor/Obj_Spirit_Poe_Imprisoned_01.pack.zs";
 pub const GHOST_PACK: &str = "Pack/Actor/Obj_OOTRR_SoulGhost.pack.zs";
 pub const GHOST_ACTOR: &str = "Obj_OOTRR_SoulGhost";
+pub const FLOAT_Y: f32 = 1.5;
+const ON_FLOOR: f64 = 0.5;
+pub const NEAR: f32 = 1.0;
+pub const NEAR_ALPHA: f32 = 0.25;
+pub const FAR_ALPHA: f32 = 0.0;
 const BASE_ACTOR: &str = "Obj_Spirit_Poe_Imprisoned_01";
 const SEED: &str = "ootrr enemy soul ghosts";
 const PREFIX: &str = "Ootrr_SoulGhost_";
@@ -38,6 +46,14 @@ const PARAM: &str = "Actor/Obj_OOTRR_SoulGhost.engine__actor__ActorParam.bgyml";
 const PHYSICS: &str = "Component/Physics/Obj_OOTRR_SoulGhost.engine__component__PhysicsParam.bgyml";
 const SET: &str = "Phive/ControllerSetParam/Obj_OOTRR_SoulGhost.phive__ControllerSetParam.bgyml";
 const SENSOR: &str = "Phive/RigidBodySensorParam/Obj_OOTRR_SoulGhost.phive__RigidBodySensorParam.bgyml";
+const BASE_AI_INFO: &str = "AI/AIInfo/Obj_Spirit_Poe_Imprisoned_DefaultActor.engine__actor__AIInfo.bgyml";
+const BASE_ROOT_AI: &str = "AI/Obj_Spirit_Poe_Imprisoned_DefaultActor.root.ainb";
+const AI_INFO: &str = "AI/AIInfo/Obj_OOTRR_SoulGhost.engine__actor__AIInfo.bgyml";
+const ROOT_AI: &str = "AI/Obj_OOTRR_SoulGhost.root.ainb";
+const ROOT_AIN: &str = "Work/AI/Root/Obj_OOTRR_SoulGhost.root.ain";
+const AI_TITLE: &str = "Obj_OOTRR_SoulGhost.root";
+const WAIT_NODE: &str = "OneShotASPlayASCommandOnlyPlug";
+const WAIT: &str = "Act_Captured_Wait";
 
 pub fn pack_peer(path: &str) -> Option<String> {
     (path == GHOST_PACK).then(|| BASE_PACK.to_string())
@@ -45,6 +61,33 @@ pub fn pack_peer(path: &str) -> Option<String> {
 
 fn work(path: &str) -> Nd {
     Nd::Str(format!("Work/{}.gyml", path.trim_end_matches(".bgyml")))
+}
+
+fn float_y(d: &ed::Data, id: &str, y: f32) -> f32 {
+    let raised = |p: &&ed::Placement| -> bool { p.spot.as_ref().and_then(|s| s.floor_drop).is_none_or(|f| f > ON_FLOOR) };
+    d.placement(id).filter(raised).and_then(|p| p.item_spot).map_or(y, |s| s[1] as f32) + FLOAT_Y
+}
+
+fn ghost_graph(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ai = Ai::parse(raw)?;
+    let idle: usize = a.find_els(WAIT_NODE).into_iter().find(|&i| a.in_str(i, "ASCommand") == Some(WAIT)).ok_or(E::Format("enemy ghosts: the base graph has no wait animation"))?;
+    let wait: usize = clone_leaf(&mut a, idle, "soul ghost wait")?;
+    let mut g: Kit = Kit::from_ainb(a);
+    let link: usize = g.player_pos("soul ghost player")?;
+    let me: usize = g.actor_pos("soul ghost me")?;
+    let dist: usize = g.dist_on("soul ghost dist", true, me, (link, 0))?;
+    let near: usize = g.model_alpha("soul ghost near", NEAR_ALPHA)?;
+    let far: usize = g.model_alpha("soul ghost far", FAR_ALPHA)?;
+    let show: usize = g.less_or_equal_f32("soul ghost show", (dist, 0), NEAR, false, near, far)?;
+    let hold: usize = g.dummy("soul ghost hold")?;
+    let top: usize = g.parallel("soul ghost root", 0, 0, &[wait, show, hold])?;
+    let mut a: Ai = g.set_root(top)?;
+    retitle(&mut a, AI_TITLE);
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("enemy ghosts: {}", bad.join(", "))));
+    }
+    a.write()
 }
 
 fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
@@ -59,8 +102,14 @@ fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
             return Err(E::Format("enemy ghosts: the base actor can be targeted, the game files differ"));
         }
         c.set("PhysicsRef", Nd::Str(format!("?{PHYSICS}")));
+        c.set("AIInfoRef", Nd::Str(format!("?{AI_INFO}")));
         Ok(())
     })?;
+    let info: Vec<u8> = clone_entry(&es, BASE_AI_INFO, |r| {
+        r.set("RootAIRef", Nd::Str(ROOT_AIN.to_string()));
+        Ok(())
+    })?;
+    let graph: Vec<u8> = ghost_graph(&sarc::get(&es, BASE_ROOT_AI).ok_or(E::Format("enemy ghosts: the base pack lacks its graph"))?.data)?;
     let physics: Vec<u8> = clone_entry(&es, BASE_PHYSICS, |r| {
         r.set("ControllerSetPath", work(SET));
         Ok(())
@@ -80,7 +129,7 @@ fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
         Ok(())
     })?;
     es.retain(|e| e.name != BASE_PARAM);
-    for (name, data) in [(PARAM, param), (PHYSICS, physics), (SET, set), (SENSOR, sensor)] {
+    for (name, data) in [(PARAM, param), (PHYSICS, physics), (SET, set), (SENSOR, sensor), (AI_INFO, info), (ROOT_AI, graph)] {
         es.push(SarcEntry { name: name.to_string(), data });
     }
     let new: Vec<u8> = sarc::write(&es)?;
@@ -156,7 +205,7 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], puts: &[Put
             while !used.insert(gh) {
                 gh = gh.wrapping_add(1);
             }
-            let mut g: Nd = actor(GHOST_ACTOR, gh, at, euler(0.0, 0.0));
+            let mut g: Nd = actor(GHOST_ACTOR, gh, [at[0], float_y(d, id, at[1]), at[2]], euler(0.0, 0.0));
             g.set(KEY, p);
             add.push(g);
         }
@@ -186,9 +235,11 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], puts: &[Put
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::{root, title};
     use crate::bool_exp::OP_BOOL;
     use crate::difficulty::enemy_bound::bound_mode;
     use crate::difficulty::extras::EXT;
+    use crate::difficulty::hook::{graph_of, PARALLEL};
     use crate::difficulty::{worked_mode, Opts};
     use crate::enemy_souls::souls::FLAG_PREFIX as FP;
     use crate::enemy_souls::Mode;
@@ -198,6 +249,9 @@ mod tests {
     use crate::modpack::Pack;
     use crate::pickup_pack::rows::{find, ACTOR_INFO, GAME_ACTOR_INFO};
     use crate::rsizetable::{self as rst, Rst};
+
+    const F32: usize = 2;
+    const VEC3: usize = 4;
 
     fn game() -> Option<Romfs> {
         let on: bool = std::env::var("OOTRR_TESTS").is_ok_and(|w| w.split(',').any(|x| matches!(x.trim(), "difficulty" | "all")));
@@ -264,6 +318,8 @@ mod tests {
         old: usize,
         old_true: usize,
         old_false: usize,
+        spots: usize,
+        high: Vec<String>,
         maps: Tree<String, usize>,
     }
 
@@ -304,7 +360,30 @@ mod tests {
         s.old += usize::from(!plain);
     }
 
-    fn check(rf: &mut Romfs, outs: &[Out], mode: Mode) -> Seen {
+    fn check_height(d: &ed::Data, foe: &Nd, ghost: &Nd, s: &mut Seen) {
+        let (at, up): ([f32; 3], [f32; 3]) = (vec3(foe, "Translate").unwrap(), vec3(ghost, "Translate").unwrap());
+        let p: Option<&ed::Placement> = hof(foe).and_then(|h| d.by_hash(h));
+        let id: &str = p.map_or("a custom gate guard", |p| p.id.as_str());
+        let drop: Option<f64> = p.and_then(|p| p.spot.as_ref()).and_then(|s| s.floor_drop);
+        let base: f64 = match p.and_then(|p| p.item_spot) {
+            Some(spot) if drop.is_none_or(|f| f > 0.5) => {
+                s.spots += 1;
+                spot[1]
+            }
+            _ => f64::from(at[1]),
+        };
+        assert!((f64::from(up[1]) - base - 1.5).abs() < 1e-3, "{id}: {at:?} {up:?}");
+        let Some(f) = drop else {
+            return;
+        };
+        let above: f64 = f64::from(up[1] - at[1]) + f;
+        assert!(above > 1.0, "{id}: the ghost is {above} above the floor");
+        if above > 2.0 {
+            s.high.push(format!("{} {id} {above:.1}", gyaml(foe)));
+        }
+    }
+
+    fn check(rf: &mut Romfs, d: &ed::Data, outs: &[Out], mode: Mode) -> Seen {
         let raw_list: Vec<u8> = match outs.iter().find(|o| o.path == LIST) {
             Some(o) => rf.zs.decompress(&o.z).unwrap(),
             None => rf.read_zs(LIST).unwrap(),
@@ -329,10 +408,12 @@ mod tests {
                 assert!(g.get("Links").is_none());
                 let ghost_flag: &str = flag_of(g).unwrap().0;
                 let foe_flag: &str = ghost_flag.strip_prefix(PREFIX).unwrap_or(ghost_flag);
+                let flat = |a: &Nd| -> Option<[f32; 2]> { vec3(a, "Translate").map(|v| [v[0], v[2]]) };
                 let foe: &Nd = others
                     .iter()
-                    .find(|a| gyaml(a).starts_with("Enemy_") && vec3(a, "Translate") == vec3(g, "Translate") && flag_of(a).is_some_and(|f| f.0 == foe_flag))
-                    .unwrap_or_else(|| panic!("{}: {ghost_flag} stands on no enemy", o.path));
+                    .find(|a| gyaml(a).starts_with("Enemy_") && flat(a) == flat(g) && flag_of(a).is_some_and(|f| f.0 == foe_flag))
+                    .unwrap_or_else(|| panic!("{}: {ghost_flag} floats over no enemy", o.path));
+                check_height(d, foe, g, &mut s);
                 check_pair(&db, &l, foe, g, &mut s);
                 s.ghosts += 1;
                 *s.maps.entry(o.path.clone()).or_default() += 1;
@@ -348,7 +429,9 @@ mod tests {
         let d: &ed::Data = ed::data().unwrap();
         let mut o: Opts = Opts::default();
         let outs: Vec<Out> = built(&mut rf, &format!("doors_{mode:?}"), &o, mode);
-        let doors: Seen = check(&mut rf, &outs, mode);
+        let doors: Seen = check(&mut rf, d, &outs, mode);
+        println!("HEIGHTS {mode:?}: {} of {} ghosts lowered to an item spot, {} more than 2.0 above the floor {:?}", doors.spots, doors.ghosts, doors.high.len(), doors.high);
+        assert!(doors.spots > 0, "some ghosts float over the item spot of a raised enemy");
         println!("GHOSTS {mode:?} soul doors: {} ghosts, {} with an old condition, {:?}", doors.ghosts, doors.old, doors.maps);
         let rows: Vec<Row> = bound_mode(d, mode, &[], &[]);
         assert_eq!(doors.ghosts, haunted(d, &rows, &[]).iter().filter(|r| r.kind != FINGERS).count(), "one ghost per watched enemy, none for the hands of Dead Hand");
@@ -358,7 +441,7 @@ mod tests {
         assert!(outs.iter().any(|x| x.path == GHOST_PACK));
         o.gates = true;
         let outs: Vec<Out> = built(&mut rf, &format!("gates_{mode:?}"), &o, mode);
-        let gated: Seen = check(&mut rf, &outs, mode);
+        let gated: Seen = check(&mut rf, d, &outs, mode);
         println!("GHOSTS {mode:?} with custom gates: {} ghosts, {} with an old condition, {:?}", gated.ghosts, gated.old, gated.maps);
         assert!(gated.ghosts > doors.ghosts);
         assert!(gated.maps.keys().any(|f| !doors.maps.contains_key(f)), "a custom gate map has ghosts");
@@ -440,6 +523,39 @@ mod tests {
         }
     }
 
+    fn number(a: &Ai, i: usize, name: &str) -> f32 {
+        let v: Vec<u8> = a.input(F32, a.find_in(i, F32, name).unwrap()).unwrap().val;
+        f32::from_le_bytes(v.as_slice().try_into().unwrap())
+    }
+
+    fn check_graph(raw: &[u8]) {
+        let a: Ai = Ai::parse(raw).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        assert_eq!(a.write().unwrap(), raw);
+        assert_eq!(title(&a), Some(AI_TITLE));
+        let kids = |i: usize| -> Vec<usize> { a.params[i].group(2).iter().map(|p| p.a as usize).collect() };
+        let top: usize = root(&a).unwrap();
+        assert_eq!(a.el_type(top), PARALLEL);
+        let [wait, show, hold]: [usize; 3] = kids(top).try_into().unwrap();
+        assert_eq!((a.el_name(wait), a.in_str(wait, "ASCommand")), (WAIT_NODE, Some(WAIT)));
+        assert_eq!(a.el_name(hold), "ExecuteGenericDummyAction");
+        assert_eq!(a.el_name(show), "SelectorMathLessOrEqualF32");
+        assert_eq!((a.prop_bool(show, "NoChangeWhenChildIsBusy"), a.prop_bool(show, "SelectChildOnEnterOnly")), (Some(false), Some(false)), "it switches both ways, at any time");
+        assert_eq!(number(&a, show, "F32Base"), 1.0);
+        let alphas: Vec<f32> = kids(show)
+            .into_iter()
+            .map(|i| {
+                assert_eq!((a.el_name(i), a.prop_bool(i, "ExecuteEveryFrame")), ("OneShotModelSetAlpha", Some(true)));
+                number(&a, i, "Alpha")
+            })
+            .collect();
+        assert_eq!(alphas, [0.25, 0.0], "near, then far");
+        let dist: usize = a.input(F32, a.find_in(show, F32, "F32").unwrap()).unwrap().src as usize;
+        assert_eq!(a.prop_bool(dist, "CalcOnXZPlane"), Some(true));
+        let ends: Vec<&str> = ["StartPosition", "TargetPosition"].iter().map(|n| a.el_name(a.input(VEC3, a.find_in(dist, VEC3, n).unwrap()).unwrap().src as usize)).collect();
+        assert_eq!(ends, ["QueryActorGetPosition", "QueryShopGetPlayerPos"]);
+    }
+
     #[test]
     fn feat_ghost_pack_clones_cleanly_with_nohit_sensor() {
         let Some(mut rf) = game() else {
@@ -450,17 +566,21 @@ mod tests {
         let es: Vec<SarcEntry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
         let old: Vec<SarcEntry> = sarc::parse(&rf.read_zs(BASE_PACK).unwrap()).unwrap();
         let parse = |n: &str| -> Nd { By::parse(&sarc::get(&es, n).unwrap().data).unwrap().root };
-        for n in [PARAM, PHYSICS, SET, SENSOR] {
+        for n in [PARAM, PHYSICS, SET, SENSOR, AI_INFO, ROOT_AI] {
             assert!(sarc::get(&old, n).is_none(), "{n} is a new file");
             assert_eq!(es.iter().filter(|e| e.name == n).count(), 1, "{n}");
         }
-        for e in es.iter().filter(|e| ![PARAM, PHYSICS, SET, SENSOR].contains(&e.name.as_str())) {
+        for e in es.iter().filter(|e| ![PARAM, PHYSICS, SET, SENSOR, AI_INFO, ROOT_AI].contains(&e.name.as_str())) {
             assert_eq!(sarc::get(&old, &e.name).unwrap().data, e.data, "{}: a shared file keeps the game's bytes", e.name);
         }
         assert!(sarc::get(&es, BASE_PARAM).is_none());
-        assert_eq!(es.len(), old.len() + 3);
+        assert_eq!(es.len(), old.len() + 5);
         let param: Nd = parse(PARAM);
         assert_eq!(param.get("Components").unwrap().get("PhysicsRef"), Some(&Nd::Str(format!("?{PHYSICS}"))));
+        assert_eq!(param.get("Components").unwrap().get("AIInfoRef"), Some(&Nd::Str(format!("?{AI_INFO}"))));
+        assert_eq!(parse(AI_INFO).get("RootAIRef").and_then(Nd::as_str), Some(ROOT_AIN));
+        assert_eq!(graph_of(ROOT_AIN).as_deref(), Some(ROOT_AI));
+        check_graph(&sarc::get(&es, ROOT_AI).unwrap().data);
         assert_eq!(parse(PHYSICS).get("ControllerSetPath"), Some(&work(SET)));
         assert_eq!(parse(SET).get("RigidBodySensorNamePathAry").and_then(Nd::as_arr).unwrap()[0].get("FilePath"), Some(&work(SENSOR)));
         assert_eq!(parse(SENSOR).get("EnableLayerHitMask").and_then(Nd::as_str), Some("NoHit"));
@@ -473,7 +593,7 @@ mod tests {
         }
         let mut sizes: Rst = rst::load(&mut rf).unwrap();
         crate::staging::grow_out(&mut rf, &mut sizes, out).unwrap();
-        for n in [GHOST_PACK, PARAM, PHYSICS, SET, SENSOR] {
+        for n in [GHOST_PACK, PARAM, PHYSICS, SET, SENSOR, AI_INFO, ROOT_AI] {
             assert!(sizes.get(n).is_some(), "{n} has a size table entry");
         }
         let have = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
