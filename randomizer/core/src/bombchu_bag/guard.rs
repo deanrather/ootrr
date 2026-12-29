@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::bfevfl::{Bf, Case, Cont, Flow, Kind, Val};
 use crate::bombchu_bag::{Bag, CHU};
 use crate::error::{Error as E, Res};
-use crate::pickup_tiers::{action_is, next_of, reach, with_next, GETS, NAME, SETTLE};
+use crate::pickup_tiers::{action_is, forget, next_of, reach, with_next, GETS, NAME, SETTLE};
 use crate::progressive::NO_BAG;
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -25,7 +25,6 @@ pub const OWNED: &str = "IsGet.Item_Bombchu";
 const DATA: &str = "GameDataActor";
 const ASK: &str = "EventQueryIsGameDataString64";
 const OWNS: &str = "EventQueryCheckIsGet";
-const SET: &str = "EventTriggerSetGameDataBool";
 const WAITER: &str = "EventSystemActor";
 const WAIT: &str = "EventWait";
 const POUCH: &str = "PouchSystemActor";
@@ -91,12 +90,6 @@ fn ask_bag(f: &mut Flow, bags: &[&str], owned: u16, none: u16) -> Res<u16> {
     Ok(at)
 }
 
-fn forget(f: &mut Flow, ammo: &str, next: u16) -> Res<u16> {
-    let (a, x): (u16, u16) = crate::start_state::slot(f, DATA, SET)?;
-    let c: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("Value".to_string(), Val::Bool(0)), ("GameDataName".to_string(), Val::Str(format!("IsGet.{ammo}")))] };
-    f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(c) })
-}
-
 fn is_window(k: &Kind) -> bool {
     matches!(k, Kind::Sub { flow, entry, .. } if flow == WINDOW.0 && entry == WINDOW.1)
 }
@@ -119,7 +112,7 @@ fn retarget(k: &mut Kind, from: u16, to: u16) {
 }
 
 fn refuse(f: &mut Flow, window: &Kind, own: &Kind, n: i32, ammo: &str, then: u16) -> Res<u16> {
-    let mut next: u16 = forget(f, ammo, then)?;
+    let mut next: u16 = forget(f, PREFIX, &format!("IsGet.{ammo}"), then)?;
     next = settle(f, next)?;
     next = pouch(f, ammo, -n, false, next)?;
     next = settle(f, next)?;
@@ -187,6 +180,7 @@ mod tests {
     use super::*;
     use crate::bfevfl::Event;
     use crate::bfevfl::flow::NONE;
+    use crate::pickup_tiers::SET_BOOL as SET;
 
     const MORE: &str = "EventTriggerIncreaseRupee";
 
