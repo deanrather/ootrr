@@ -1,7 +1,7 @@
 use std::path::{Path as P, PathBuf as PB};
 
 use ootrr_core::bfevfl::flow::Kind;
-use ootrr_core::bfevfl::{Bf, Val};
+use ootrr_core::bfevfl::{Actor, Bf, Flow, Val};
 use ootrr_core::byml::Node;
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::fres::path::{distance, fly, heading, land, moved};
@@ -165,10 +165,10 @@ fn exit(fs: &mut Files, id: &str) -> Res<Scene> {
 }
 
 fn bound(bf: &Bf, who: &str) -> Option<String> {
-    let f = bf.flows.first()?;
+    let f: &Flow = bf.flows.first()?;
     f.events.iter().find_map(|e| {
         let Kind::Action { actor, act, params: Some(p), .. } = &e.kind else { return None };
-        let a = f.actors.get(usize::from(*actor))?;
+        let a: &Actor = f.actors.get(usize::from(*actor))?;
         if !a.name.starts_with(who) || !a.actions.get(usize::from(*act))?.starts_with("EventTriggerModelBind") {
             return None;
         }
@@ -180,10 +180,10 @@ fn bound(bf: &Bf, who: &str) -> Option<String> {
 }
 
 fn stands(bf: &Bf, by: V3) -> Option<V3> {
-    let f = bf.flows.first()?;
+    let f: &Flow = bf.flows.first()?;
     let all = f.events.iter().filter_map(|e| {
         let Kind::Action { actor, act, params: Some(p), .. } = &e.kind else { return None };
-        let a = f.actors.get(usize::from(*actor))?;
+        let a: &Actor = f.actors.get(usize::from(*actor))?;
         if a.actions.get(usize::from(*act))? != "EventPlayerWarpToTargetPosAndRot" {
             return None;
         }

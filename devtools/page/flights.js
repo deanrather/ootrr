@@ -160,7 +160,7 @@ async function owlSelect(id, view) {
   owlShow(); changed();
   if (!f) return;
   owlCheck(f);
-  if ((S.map && S.map.name === f.map) || S.wait === f.map) {
+  if (S.map && S.map.name === f.map) {
     if (!OWL.keepView) { Object.assign(S, view || owlFocus(f)); modeShow(); changed(); }
   } else await openMap(f.map, view || owlFocus(f));
 }
@@ -289,9 +289,9 @@ function owlShow() {
   owlRead(); panel.scrollTop = keep;
 }
 
-async function owlOpen(on) {
+async function owlOpen(on, fromHash) {
   OWL.open = on; OWL.play = false; if (!on) OWL.pov = false;
-  owlShow(); changed();
+  owlShow(); if (!fromHash) changed();
   if (!on || OWL.list.some(f => f.vanilla)) return;
   try { await owlLoad(); } catch (e) { OWL.said = { text: "The flights can't be read: " + e.message, bad: true }; }
   owlShow();
@@ -303,7 +303,13 @@ function owlHashWant() {
 
 async function owlApplyHash(h) {
   const id = owlHashWant();
-  await owlOpen(true);
+  if (!id) {
+    await owlSelect("");
+    if (h.map && (!S.map || S.map.name !== h.map)) await openMap(h.map, h.view);
+    else if (h.view) { Object.assign(S, h.view); modeShow(); changed(); }
+    return;
+  }
+  await owlOpen(true, true);
   if (OWL.list.some(f => f.id === id)) return owlSelect(id, h.view);
   OWL.said = OWL.said || { text: `There is no flight ${id}.`, bad: true }; owlShow();
   if (h.map && (!S.map || S.map.name !== h.map)) await openMap(h.map, h.view);
@@ -311,7 +317,7 @@ async function owlApplyHash(h) {
 
 window.OwlFlights = {
   view: owlView, drawLines: owlLines, drawMarks: owlMarks, applyHash: owlApplyHash,
-  wants: () => { const id = owlHashWant(); return !!id && !(OWL.open && id === OWL.sel); },
+  wants: () => { const id = owlHashWant(); return id ? !(OWL.open && id === OWL.sel) : !!(OWL.open && OWL.sel && !owlFlight()?.unsaved); },
   hashId: () => { const f = owlShown(); return f && !f.unsaved ? f.id : ""; },
   parse: owlParse, sample: owlSample, axes: owlAxes, colour: owlColour,
 };

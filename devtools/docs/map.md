@@ -31,7 +31,7 @@ Map controls live in a single top ribbon directly under the main tabs so switchi
 
 **Owl Flights** on the ribbon opens a drawer with the game's four owl flights and your saved drafts. Choosing one opens its map and draws the owl's path (coloured by climb and dive, or by speed), Link's path, the camera's path and the camera's view. Play it, drag the frame slider, or tick **Cutscene Camera POV** to watch through the cutscene's camera.
 
-- **New path:** type one owl position a line (`x, y, z` or `x y z`), or click the ground and press **Add current map cursor / camera target**. **Preview Path** draws the flight on the open map; **Save Draft** keeps it.
+- **New path:** type one owl position a line (`x, y, z` or `x y z`), or click the ground and press **Add current map cursor / camera target**. **Preview Path** draws the flight on the open map, and **Save Draft** keeps it.
 - **Fixed lengths:** a new flight keeps the frames of the flight it is made from (1100 for an exit, 121 for the approach of a landing), so a long landing path is a fast one.
 - **Exit:** the first second is the game's own pick-up, turned towards waypoint 2. The path then blends in over two seconds, so waypoints close to the start are not met exactly.
 - **Landing:** the last waypoint is where the owl lets go. The rest of the scene is the game's own, turned and moved to fit. `drop_gap` is how much higher Link lands than he does in the game's own scene, measured from the ground.
