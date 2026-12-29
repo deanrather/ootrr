@@ -28,13 +28,13 @@ pub const SETTING: &str = "kaepora_hint";
 pub const NUM: u16 = 152;
 pub const OWL: &str = "Npc_Kaepora_KokiriForest";
 pub const BASE: &str = "Npc_Kaepora_DeathMountainTrail";
-pub const LAKE: &str = "Npc_Kaepora_LakeHylia";
+pub(crate) const LAKE: &str = "Npc_Kaepora_LakeHylia";
 pub const MAP_FILE: &str = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs";
-pub const LAND_FILE: &str = "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.zs";
+pub(crate) const LAND_FILE: &str = "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.zs";
 pub const MSG_FILE: &str = "EventFlowMsg/Npc_Kaepora_DeathMountainTrail.msbt";
 pub const MESSAGE_OWNER: &str = BASE;
 pub const SEED: &str = "ootrr kaepora hint";
-pub const SPOTS: &[([f32; 3], f32); 14] = &[
+pub(crate) const SPOTS: &[([f32; 3], f32); 14] = &[
     ([-16.35, 119.23, -36.2], -2.7558),
     ([-38.224, 119.792, 8.19], 138.1_f32.to_radians()),
     ([-39.706, 118.101, -4.819], 107.9_f32.to_radians()),
@@ -50,12 +50,12 @@ pub const SPOTS: &[([f32; 3], f32); 14] = &[
     ([80.965, 115.298, -17.694], (-87.4_f32).to_radians()),
     ([59.627, 114.643, -20.206], (-95.9_f32).to_radians()),
 ];
-pub const STEM: &str = "Kaepora_KokiriForest";
-pub const ROLL: &str = "TriggerGeneralCreateRandomF32";
-pub const COMPARE: &str = "OperateCompareF32";
-pub const MET: &str = "Ootrr_KaeporaMet";
-pub const MET_EVENT: &str = "OOTRRKaeporaMet";
-pub const SET_BOOL: &str = "EventTriggerSetGameDataBool";
+pub(crate) const STEM: &str = "Kaepora_KokiriForest";
+pub(crate) const ROLL: &str = "TriggerGeneralCreateRandomF32";
+pub(crate) const COMPARE: &str = "OperateCompareF32";
+pub(crate) const MET: &str = "Ootrr_KaeporaMet";
+pub(crate) const MET_EVENT: &str = "OOTRRKaeporaMet";
+pub(crate) const SET_BOOL: &str = "EventTriggerSetGameDataBool";
 pub const MAX_LINKS: usize = 64;
 pub const LABEL: &str = "OOTRRHint_";
 pub const DONE: &str = "OOTRRHint_Done";
@@ -447,7 +447,7 @@ pub fn text_bytes(raw: &[u8], links: &[Link]) -> Res<Vec<u8>> {
     sarc::write(&files)
 }
 
-pub fn met_bytes(raw: &[u8], name: &str) -> Res<Vec<u8>> {
+pub(crate) fn met_bytes(raw: &[u8], name: &str) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == name).ok_or_else(|| Error::Msg(format!("kaepora: the flow {name} is not in its file")))?;
     if f.events.iter().any(|e| e.name == MET_EVENT) {
@@ -479,7 +479,7 @@ pub fn met_bytes(raw: &[u8], name: &str) -> Res<Vec<u8>> {
     b.write_checked()
 }
 
-pub fn graph_names() -> (String, String) {
+pub(crate) fn graph_names() -> (String, String) {
     let tag: u32 = murmur3_32(format!("{SEED} module").as_bytes(), 0) & 0xffff;
     let name: String = format!("{STEM}_{tag:04x}");
     (format!("Logic/Module/{STEM}/{name}.logic.module.ain"), format!("Logic/{name}.logic.module.ainb"))
@@ -502,7 +502,7 @@ fn query(a: &mut Ainb, mut s: Spec) -> Res<usize> {
     a.add_node(&s)
 }
 
-pub fn graph_bytes(template: &[u8]) -> Res<Vec<u8>> {
+pub(crate) fn graph_bytes(template: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(template)?;
     let path: String = graph_names().1;
     retitle(&mut a, path.trim_start_matches("Logic/").trim_end_matches(".ainb"));
@@ -1038,7 +1038,7 @@ mod tests {
     }
 
     #[test]
-    fn a_build_stages_the_map_the_flag_both_owl_flows_and_every_language() {
+    fn feat_a_build_stages_the_map_the_flag_both_owl_flows_and_every_language() {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let d: Data = Data::load().unwrap();
