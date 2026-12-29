@@ -49,8 +49,9 @@ pub const TINY_SCALE: f32 = 0.28;
 pub const PER_ROW: i32 = 5;
 pub const SMALL_STEP: f32 = 0.17;
 pub const TINY_STEP: f32 = 0.115;
-pub const SMALL_Y: [f32; 2] = [-0.28, -0.43];
-pub const TINY_Y: [f32; 3] = [-0.28, -0.42, -0.57];
+pub const SMALL_Y: [f32; 2] = [-0.18, -0.33];
+pub const TINY_Y: [f32; 3] = [-0.18, -0.31, -0.46];
+pub const LINE_Z: f32 = 0.25;
 pub const DEPENDENCY: u32 = 3_707_532_803;
 pub const KEPT_WITH_HOLDER: u32 = 122_156_233;
 pub const NAVI_HEAP_EXTRA: i32 = 0x40000;
@@ -170,10 +171,8 @@ fn par(a: &mut Ainb, seed: &str, kids: &[usize]) -> Res<usize> {
 fn move_int_plug_to_group5(a: &mut Ainb, el: usize, from: usize, name: &str) -> Res<()> {
     let want: u32 = a.pool.add(name);
     let p: &mut crate::ainb::Param = a.params.get_mut(el).ok_or(E::Format("enemy health bars: missing selector"))?;
-    let n0: usize = p.pl[0][0] as usize;
     let at: usize = p.group(0).iter().position(|pl| pl.a as usize == from && pl.b == want).ok_or(E::Format("enemy health bars: missing S32 input plug"))?;
     p.remove_plug(0, at)?;
-    let _ = n0;
     let at5: usize = p.pl[5][0] as usize;
     p.add_plug(5, at5, Plug { a: from as u32, b: want, extra: Vec::new() })?;
     Ok(())
@@ -190,7 +189,7 @@ fn line_bind_settings(count: i32, step: f32) -> Node {
             ("BoneName".to_string(), Node::Str(BONE.to_string())),
             ("ModelBindType".to_string(), Node::I32(0)),
             ("RotOffset".to_string(), vec3_node(0.0, 0.0, 0.0)),
-            ("TransOffset".to_string(), vec3_node(line_x(i % PER_ROW, PER_ROW, step), SMALL_Y[(i / PER_ROW) as usize], 0.0)),
+            ("TransOffset".to_string(), vec3_node(line_x(i % PER_ROW, PER_ROW, step), SMALL_Y[(i / PER_ROW) as usize], LINE_Z)),
         ]));
     }
     Node::Arr(list)
@@ -285,7 +284,7 @@ fn line(a: &mut Ainb, tag: &str, src: (usize, i16), first: i32, every: i32, step
     let lefts: [(i32, f32); 4] = [1, 2, 3, 4].map(|n: i32| (first + n * every, line_x(0, n, step)));
     let x: usize = stepped(a, &format!("{tag} left"), src, &lefts, line_x(0, PER_ROW, step))?;
     let s: Spec = Spec::query(MAKE_VEC, tag).linked(2, "X", x, 0);
-    a.add_node(&float_in(float_in(s, "Y", y.0, y.1), "Z", None, 0.0).out(4, "Vector3f"))
+    a.add_node(&float_in(float_in(s, "Y", y.0, y.1), "Z", None, LINE_Z).out(4, "Vector3f"))
 }
 
 fn along(a: &mut Ainb, tag: &str, line: usize, x: f32) -> Res<usize> {
@@ -804,20 +803,20 @@ mod tests {
                 assert_eq!(rows.len(), 1, "{hp}");
                 assert_eq!(rows[0].len(), n as usize, "{hp}");
                 for (i, h) in rows[0].iter().enumerate() {
-                    assert!(near(h.at[0], (i as f32 - (n - 1) as f32 / 2.0) * step) && near(h.at[1], -0.28), "{hp}: {:?}", h.at);
+                    assert!(near(h.at[0], (i as f32 - (n - 1) as f32 / 2.0) * step) && near(h.at[1], SMALL_Y[0]), "{hp}: {:?}", h.at);
                 }
             }
         }
         let heights: [((i32, i32), &[(bool, f32)]); 9] = [
-            ((2, 9), &[(false, -0.28)]),
-            ((19, 19), &[(false, -0.28)]),
-            ((40, 40), &[(true, -0.28)]),
-            ((8, 40), &[(true, -0.28), (false, -0.42)]),
-            ((34, 40), &[(true, -0.28), (false, -0.42)]),
-            ((21, 21), &[(true, -0.28), (false, -0.42)]),
-            ((110, 110), &[(true, -0.28), (false, -0.42)]),
-            ((130, 130), &[(true, -0.28), (true, -0.43), (false, -0.57)]),
-            ((200, 200), &[(true, -0.28), (true, -0.43)]),
+            ((2, 9), &[(false, TINY_Y[0])]),
+            ((19, 19), &[(false, TINY_Y[0])]),
+            ((40, 40), &[(true, SMALL_Y[0])]),
+            ((8, 40), &[(true, SMALL_Y[0]), (false, TINY_Y[1])]),
+            ((34, 40), &[(true, SMALL_Y[0]), (false, TINY_Y[1])]),
+            ((21, 21), &[(true, SMALL_Y[0]), (false, TINY_Y[1])]),
+            ((110, 110), &[(true, SMALL_Y[0]), (false, TINY_Y[1])]),
+            ((130, 130), &[(true, SMALL_Y[0]), (true, SMALL_Y[1]), (false, TINY_Y[2])]),
+            ((200, 200), &[(true, SMALL_Y[0]), (true, SMALL_Y[1])]),
         ];
         for ((now, max), want) in heights {
             let got: Vec<(bool, f32)> = rows_shown(&a, active, now, max).iter().map(|r| (r[0].big, r[0].at[1])).collect();
@@ -829,7 +828,7 @@ mod tests {
                 for r in &rows {
                     let (step, wide): (f32, f32) = if r[0].big { (SMALL_STEP, SMALL_WIDE) } else { (TINY_STEP, TINY_WIDE) };
                     assert!(step > wide && r.len() <= PER_ROW as usize);
-                    assert!(r.iter().all(|h| h.big == r[0].big && h.at[2] == 0.0 && h.at[1] < 0.0), "{now}/{max}");
+                    assert!(r.iter().all(|h| h.big == r[0].big && near(h.at[2], LINE_Z) && h.at[1] < 0.0), "{now}/{max}");
                     assert!(near(r[0].at[0], -r[r.len() - 1].at[0]), "{now}/{max}: centred");
                     for w in r.windows(2) {
                         assert!(w[1].idx == w[0].idx + 1 && near(w[1].at[0] - w[0].at[0], step), "{now}/{max}: left to right");
