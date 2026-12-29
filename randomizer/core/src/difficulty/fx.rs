@@ -52,7 +52,6 @@ pub const FULL: &str = "SelectorMathLessOrEqualS32";
 pub const INT_LINKS: usize = 5;
 pub const CUE_ADDED: usize = 2;
 pub const HURT_ADDED: usize = 6;
-pub const REGEN_HURT_ADDED: usize = 4;
 pub const FAIRY_HURT_ADDED: usize = 5;
 
 pub fn cue(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
@@ -222,7 +221,7 @@ pub fn link_stage_parts(rf: &mut Romfs, have: Have, parts: &[Part], frames: f32)
     Ok(vec![edit_zs(rf, have, elink::FILE, |raw| Ok(add_parts(raw, &users, parts, frames)?.0))?])
 }
 
-fn one_source(a: &mut Ainb, el: usize, from: usize, name: &str) -> Res<()> {
+pub(crate) fn one_source(a: &mut Ainb, el: usize, from: usize, name: &str) -> Res<()> {
     let e: &mut [u8] = &mut a.els[el];
     let n: u16 = u16::from_le_bytes([e[0x26], e[0x27]]);
     if n != 2 || a.qids.len() < 4 {
