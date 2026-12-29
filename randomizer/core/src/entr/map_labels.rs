@@ -16,7 +16,7 @@ pub const PARAM: &str = "Banc/BancBasedResource/MapParam.byml.zs";
 const WORLD: &str = "PaMapWorld_00.buil";
 const COPIES: usize = 4;
 const FORTRESS: &str = "Pa_Fortress_00";
-const BELOW_FORTRESS: f32 = 314.0;
+const BESIDE_FORTRESS: (f32, f32) = (560.0, 160.0);
 const ANCHORS: &str = "EntranceAnchor";
 const LOCATION: &str = "Location";
 
@@ -44,7 +44,7 @@ fn slot_pos(b: &[u8], spot: usize) -> Res<(f32, f32)> {
         Some(p) => Ok(buil::pane_view(b, p)?.pos),
         None => {
             let (x, y): (f32, f32) = buil::pane_view(b, FORTRESS)?.pos;
-            Ok((x, y - BELOW_FORTRESS))
+            Ok((x + BESIDE_FORTRESS.0, y + BESIDE_FORTRESS.1))
         }
     }
 }
@@ -224,7 +224,7 @@ mod tests {
                 buil::verify_buil(m).unwrap();
                 for (spot, d) in l.at.iter().enumerate() {
                     let Some(p) = pin(*d) else { continue };
-                    let want: (f32, f32) = pin(spot).map_or((-2296.0, -120.0), |s| at(&old, s));
+                    let want: (f32, f32) = pin(spot).map_or((-1736.0, 354.0), |s| at(&old, s));
                     assert_eq!(at(m, p), want, "{} at {}", DUNGEONS[*d].name, DUNGEONS[spot].name);
                 }
                 for n in buil::pane_names(m).unwrap() {
@@ -237,14 +237,14 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_dungeon_at_the_training_ground_sits_below_the_fortress() {
+    fn feat_a_dungeon_at_the_training_ground_sits_beside_the_fortress() {
         let Some(mut rf) = real() else { return };
         let l: Layout = swapped(&[("Gerudo Training Ground", "Water Temple")]);
         let mut late: Vec<Out> = Vec::new();
         staged(&mut rf, &l, &mut late);
         for m in worlds(&raw_of(&mut rf, &late, UI)) {
             assert_eq!(at(&m, FORTRESS), (-2296.0, 194.0));
-            assert_eq!(at(&m, "Pa_Water_00"), (-2296.0, -120.0));
+            assert_eq!(at(&m, "Pa_Water_00"), (-1736.0, 354.0));
         }
     }
 
