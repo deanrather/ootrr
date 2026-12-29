@@ -1,6 +1,6 @@
 use std::path::Path as P;
 
-use crate::agony_stone::{FIRST, FLAG, MODE, SECOND, WAS};
+use crate::agony_stone::{FIRST, FLAG, MODE, SECOND};
 use crate::bfevfl::{Bf, Cont as Ct, Flow as Fl, Kind as Kd, Val as Vl};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::dungeon_credit::{action_slot, push, set_bool, HOLDER, SET};
@@ -23,8 +23,8 @@ pub const TEXTS: [(&str, &str); 5] = [
     ("Name", "Treasure Echo Gem"),
     ("Caption", "Reacts near key items you have not collected yet."),
     ("ShopCaption", "Reacts near key items you have not collected yet."),
-    ("GetMessage", "You got the Treasure Echo Gem!\nSelect it in the menu to discover Treasure instead of Skulltulas."),
-    ("GetCaption", "You upgraded your Echo Gem! Unequip and\nre-equip it to switch between Skulltulas and key items."),
+    ("GetMessage", "You got the Treasure Echo Gem!\nSpeak to the cursed man to toggle back to Skulltula Echo Gem."),
+    ("GetCaption", "Speak to the cursed man in Kakariko Village\nto switch between Treasure and Skulltulas."),
 ];
 pub const GROUND: &str = "Obj_AgonyStone_Treasure";
 const FLOWS: &str = "Event/EventFlow";
@@ -118,6 +118,7 @@ pub fn say(raw: &[u8]) -> Res<Vec<u8>> {
         m.put_tokens(&format!("{SECOND}_{k}"), &[Tk::Text(t.to_string())])?;
     }
     sarc::set(&mut es, file, m.write()?);
+    crate::agony_stone::dad::texts(&mut es)?;
     sarc::write(&es)
 }
 
@@ -212,30 +213,16 @@ pub fn start_treasure(b: &mut Bf) -> Res<usize> {
     let mut n: usize = 0;
     for f in b.flows.iter_mut() {
         let sites: Vec<usize> = (0..f.events.len()).filter(|i| sets(&f.events[*i].kind, FLAG)).collect();
-        if sites.is_empty() {
-            continue;
-        }
-        let (qa, qq): (u16, u16) = crate::start_state::query_slot(f, HOLDER, "EventQueryIsGameDataBool")?;
         for i in sites {
             let Kd::Action { next: then, actor, act, .. } = f.events[i].kind else {
                 continue;
             };
-            let done: bool = f.events.get(usize::from(then)).is_some_and(|e| {
-                sets(&e.kind, MODE)
-                    || matches!(&e.kind, Kd::Switch { params: Some(p), .. } if p.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == WAS)))
-            });
-            if done {
+            if f.events.get(usize::from(then)).is_some_and(|e| sets(&e.kind, MODE)) {
                 continue;
             }
             let mode: u16 = push(f, Kd::Action { next: then, actor, act, params: Some(set_bool(MODE.to_string())) })?;
-            let mut cases: Vec<crate::bfevfl::Case> = vec![crate::bfevfl::Case { val: 0, ev: mode }];
-            if then != crate::bfevfl::flow::NONE {
-                cases.push(crate::bfevfl::Case { val: 1, ev: then });
-            }
-            let c: Ct = Ct { items: vec![("Index".to_string(), Vl::Int(-1)), ("GameDataName".to_string(), Vl::Str(WAS.to_string()))] };
-            let ask: u16 = push(f, Kd::Switch { actor: qa, query: qq, cases, params: Some(c) })?;
             if let Kd::Action { next, .. } = &mut f.events[i].kind {
-                *next = ask;
+                *next = mode;
             }
             n += 1;
         }

@@ -86,7 +86,7 @@ impl Tally {
         let silent: String = if self.silent.is_empty() { String::new() } else { format!(" Key items it can't follow: {}.", listed(&self.silent)) };
         let placeless: String = if self.placeless == 0 { String::new() } else { format!(" Key items at gifts, shops and other spots without a marker: {}.", self.placeless) };
         let left: String = if self.left == 0 { String::new() } else { format!(" {} Gold Skulltulas keep the game's own spot and react in both modes.", self.left) };
-        format!("{LABEL}: the second one reacts to key items at {found} ({} markers in {} map files), or to {} Gold Skulltulas after you put it back on.{capped}{silent}{placeless}{left}", self.marks, self.maps, self.golds)
+        format!("{LABEL}: the second one reacts to key items at {found} ({} markers in {} map files), or to {} Gold Skulltulas after the cursed man switches it.{capped}{silent}{placeless}{left}", self.marks, self.maps, self.golds)
     }
 }
 

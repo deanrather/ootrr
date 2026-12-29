@@ -869,6 +869,7 @@ pub fn build_data_held_with(
     crate::master_sword::item::stage(&mut rf, &mut late, &work)?;
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::agony_stone::gem::stage(&mut rf, &mut late, &work, p.agony)?;
+    crate::agony_stone::dad::stage(&mut rf, &mut late, &work, p.agony, p.skull_repeat.map_or(100, |r| i32::from(r.tokens)))?;
     crate::pickup_tiers::stage(&mut rf, &mut late, &work, &crate::pickup_tiers::families(&d, seed))?;
     crate::bombchu_bag::guard::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::ocarina_hold::stage(&mut rf, &mut late, &work, crate::ocarina_hold::picked_up(&d, seed))?;
