@@ -10,13 +10,21 @@ use crate::enemy_rando::data::{self as ed, Data, Placement as Pl, Scope as Sc, S
 use crate::enemy_souls::{souls, Mode};
 use crate::error::{Error as E, Res};
 use crate::flags::hash_name as hn;
+use crate::msbt::{self as mb, Msbt as Mb, Tok as Tk};
 use crate::qol::{edit_zs, Have as Hv};
 use crate::romfs::Romfs as Rf;
+use crate::sarc::{self as sa, Entry as En};
 use crate::staging::{Out as Ot, BANC_DICT};
 use crate::zs as zp;
 
 pub const FILE: &str = "Banc/DreamWorld/EnemyMuseum_Static.bcett.byml.zs";
 pub const HIDDEN: &str = "Ootrr_Museum_Hidden";
+pub const VIEWER: &str = "LayoutMsg/EnemyInfo_00.msbt";
+pub const TEXTS: [(&str, &str); 3] = [
+    ("T_Name_NoDefeated", "Soul Unlocked"),
+    ("Pa_Location_00-T_Text_01", "Remains undefeated in Hyrule"),
+    ("Pa_Location_01-T_Text_01", "Remains undefeated in Hyrule"),
+];
 const JOINED: &str = "Ootrr_Museum_";
 const MONUMENT: &str = "Obj_Dream_Battle_StoneMonument";
 const BOSS: &str = "Enemy_DungeonBoss_";
@@ -76,6 +84,9 @@ fn target(d: &Data, base: &str, mode: Mode, bosses: Bm, gold: bool) -> Res<Optio
     if base.starts_with(BOSS) {
         return Ok(boss(base, bosses));
     }
+    if !mode.on() {
+        return Ok(None);
+    }
     let kind: &str = if base == ALIAS.0 { ALIAS.1 } else { base };
     let Some(soul) = d.kind(kind).filter(|k| !k.soul_exempt).and_then(|k| k.soul.as_deref()) else {
         return Ok(None);
@@ -110,9 +121,22 @@ fn never(f: &str) -> Vec<Nd> {
     vec![read(f), read(f), tok(OP_NOT, None), tok(OP_AND, None)]
 }
 
+pub fn reword(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<En> = sa::parse(raw)?;
+    let mut m: Mb = mb::parse(&sa::get(&es, VIEWER).ok_or(E::Format("enemy museum: the language archive has no EnemyInfo_00"))?.data)?;
+    for (label, text) in TEXTS {
+        m.set_tokens(label, &[Tk::Text(text.to_string())])?;
+    }
+    if !sa::set(&mut es, VIEWER, m.write()?) {
+        return Err(E::Format("enemy museum: could not store EnemyInfo_00"));
+    }
+    sa::write(&es)
+}
+
 pub fn stage(rf: &mut Rf, have: Hv, mode: Mode, bosses: Bm, gold: bool) -> Res<(Vec<Ot>, Tally)> {
     let mut t: Tally = Tally::default();
-    let Some(any) = mode.souls().first() else {
+    let first: Option<&str> = mode.souls().first().or_else(|| bosses.bosses().first()).map(|b| b.flag).or_else(|| gold.then_some(souls::GOLD[0].flag));
+    let Some(any_flag) = first else {
         return Ok((Vec::new(), t));
     };
     let d: &Data = ed::data()?;
@@ -137,7 +161,7 @@ pub fn stage(rf: &mut Rf, have: Hv, mode: Mode, bosses: Bm, gold: bool) -> Res<(
         let new: String = match (kind, fs.as_slice()) {
             (Kind::Undefeated(_), _) => {
                 t.hidden += 1;
-                exps.entry(HIDDEN.to_string()).or_insert_with(|| never(any.flag));
+                exps.entry(HIDDEN.to_string()).or_insert_with(|| never(any_flag));
                 HIDDEN.to_string()
             }
             (Kind::Display(_), [one]) => {
@@ -163,11 +187,14 @@ pub fn stage(rf: &mut Rf, have: Hv, mode: Mode, bosses: Bm, gold: bool) -> Res<(
             y.write()
         })?);
     }
+    for l in crate::hints::languages(rf)? {
+        outs.push(edit_zs(rf, have, &l, reword)?);
+    }
     Ok((outs, t))
 }
 
 pub fn worked(rf: &mut Rf, pk: &crate::modpack::Pack, mode: Mode, bosses: Bm, gold: bool, late: &mut Vec<Ot>) -> Res<Vec<String>> {
-    if !mode.on() {
+    if !mode.on() && !bosses.on() && !gold {
         return Ok(Vec::new());
     }
     let root: std::path::PathBuf = pk.work.join("romfs");
@@ -215,6 +242,11 @@ mod tests {
         y.root.get("Data").and_then(|d| d.get(k)).and_then(Nd::as_arr).unwrap().to_vec()
     }
 
+    fn viewer_of(raw: &[u8]) -> Mb {
+        let es: Vec<En> = sa::parse(raw).unwrap();
+        mb::parse(&sa::get(&es, VIEWER).unwrap().data).unwrap()
+    }
+
     fn run(rf: &mut Rf, mode: Mode, bosses: Bm, gold: bool) -> Run {
         let raw_list: Vec<u8> = rf.read_zs(LIST).unwrap();
         let mut l: By = By::parse(&crate::enemy_souls::flags::add_flags_gold(&raw_list, mode, gold, &[]).unwrap()).unwrap();
@@ -222,10 +254,22 @@ mod tests {
         let z: Vec<u8> = zp::compress_raw(&l.write().unwrap(), None).unwrap();
         let have = |p: &str| -> Option<Vec<u8>> { (p == LIST).then(|| z.clone()) };
         let (outs, t): (Vec<Ot>, Tally) = stage(rf, &have, mode, bosses, gold).unwrap();
-        assert_eq!(outs.iter().map(|o| o.path.as_str()).collect::<Vec<&str>>(), vec![FILE, LIST]);
+        let langs: Vec<String> = crate::hints::languages(rf).unwrap();
+        let mut want: Vec<&str> = vec![FILE];
+        if t.joined + t.hidden > 0 {
+            want.push(LIST);
+        }
+        want.extend(langs.iter().map(String::as_str));
+        assert_eq!(outs.iter().map(|o| o.path.as_str()).collect::<Vec<&str>>(), want);
+        let us: &Ot = outs.iter().find(|o| o.path == crate::required::LANGUAGE).unwrap();
+        let viewer: Mb = viewer_of(&rf.zs.decompress(&us.z).unwrap());
+        for (label, text) in [("T_Name_NoDefeated", "Soul Unlocked"), ("Pa_Location_00-T_Text_01", "Remains undefeated in Hyrule"), ("Pa_Location_01-T_Text_01", "Remains undefeated in Hyrule")] {
+            assert_eq!(viewer.text(label).unwrap(), vec![Tk::Text(text.to_string())], "{label}");
+        }
         let was: By = rf.read_byml(FILE).unwrap();
         let now: By = By::parse(&rf.zs.decompress(&outs[0].z).unwrap()).unwrap();
-        let list: By = By::parse(&rf.zs.decompress(&outs[1].z).unwrap()).unwrap();
+        let list_z: &[u8] = outs.iter().find(|o| o.path == LIST).map_or(z.as_slice(), |o| o.z.as_slice());
+        let list: By = By::parse(&rf.zs.decompress(list_z).unwrap()).unwrap();
         let rest = |y: &By| -> Nd {
             let mut r: Nd = y.root.clone();
             r.remove("Actors");
@@ -281,14 +325,73 @@ mod tests {
     }
 
     #[test]
-    fn museum_is_untouched_when_enemy_souls_is_off() {
+    fn museum_is_untouched_when_all_souls_are_off() {
         let Some(mut rf) = game() else {
             return;
         };
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let (outs, t): (Vec<Ot>, Tally) = stage(&mut rf, &none, Mode::Off, Bm::All, true).unwrap();
+        let (outs, t): (Vec<Ot>, Tally) = stage(&mut rf, &none, Mode::Off, Bm::Off, false).unwrap();
         assert!(outs.is_empty());
         assert_eq!(t, Tally::default());
+    }
+
+    #[test]
+    fn viewer_text_changes_only_its_three_labels_in_every_language() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let langs: Vec<String> = crate::hints::languages(&rf).unwrap();
+        assert_eq!(langs.len(), 16);
+        for l in langs {
+            let raw: Vec<u8> = rf.read_zs(&l).unwrap();
+            let out: Vec<u8> = reword(&raw).unwrap();
+            let (a, b): (Vec<En>, Vec<En>) = (sa::parse(&raw).unwrap(), sa::parse(&out).unwrap());
+            assert_eq!(a.len(), b.len(), "{l}");
+            for (x, y) in a.iter().zip(&b) {
+                assert_eq!(x.name, y.name, "{l}");
+                assert!(x.name == VIEWER || x.data == y.data, "{l} {}", x.name);
+            }
+            let (was, now): (Mb, Mb) = (viewer_of(&raw), viewer_of(&out));
+            assert_eq!(was.names(), now.names(), "{l}");
+            for (n, _) in was.names() {
+                match TEXTS.iter().find(|(label, _)| *label == n) {
+                    Some((_, text)) => assert_eq!(now.text(n).unwrap(), vec![Tk::Text(text.to_string())], "{l} {n}"),
+                    None => assert_eq!(was.raw(n), now.raw(n), "{l} {n}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn boss_souls_and_gold_soul_work_independently_when_enemy_souls_is_off() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let bosses: Run = run(&mut rf, Mode::Off, Bm::All, false);
+        assert_eq!(bosses.t, Tally { plain: 29, joined: 0, hidden: 0 });
+        for (a, b) in pairs(&bosses) {
+            let base: Option<&str> = match classify(name(a)).filter(|_| !gyaml(a).starts_with(MONUMENT)) {
+                Some(Kind::Display(x) | Kind::Undefeated(x)) => Some(x),
+                None => None,
+            };
+            if base.is_some_and(|x| x.starts_with(BOSS)) {
+                assert!(name(b).starts_with("Ootrr_BossSoul_"), "{} {}", gyaml(a), name(b));
+            } else {
+                assert_eq!(a, b, "{}", gyaml(a));
+            }
+        }
+        let gold: Run = run(&mut rf, Mode::Off, Bm::Off, true);
+        assert_eq!(gold.t, Tally { plain: 2, joined: 0, hidden: 1 });
+        for (a, b) in pairs(&gold) {
+            match classify(name(a)).filter(|_| !gyaml(a).starts_with(MONUMENT)) {
+                Some(Kind::Display(GOLD)) => assert_eq!(name(b), souls::GOLD[0].flag, "{}", gyaml(a)),
+                Some(Kind::Undefeated(GOLD)) => assert_eq!((gyaml(a), name(b)), ("Enemy_Skulltula_Gold_Dictionary_Undefeated", HIDDEN)),
+                _ => assert_eq!(a, b, "{}", gyaml(a)),
+            }
+        }
+        for on in [&[][..], &[souls::GOLD[0].flag][..]] {
+            assert!(!holds(&gold, HIDDEN, on), "{on:?}");
+        }
     }
 
     #[test]
