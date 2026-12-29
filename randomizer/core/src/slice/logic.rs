@@ -498,7 +498,7 @@ mod tests {
     fn the_real_keys_open_every_dungeon_location_under_both_layouts() {
         let d: Data = Data::load().unwrap();
         for lay in ["vanilla", "shuffled"] {
-            let w: World = world_with(&d, &[("water_key_layout", lay)]).unwrap();
+            let w: World = world_with(&d, &[("water_key_layout", lay), (crate::difficulty::stick_pots::LOGIC, "true")]).unwrap();
             let v: Placement = vanilla_place(&w, &d).unwrap();
             for (k, dg, n) in REAL_KEYS {
                 let mut p: Placement = v.clone();

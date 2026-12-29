@@ -54,9 +54,9 @@
             "Forest Temple GS East Courtyard Upper Wall": "
                 can_use(Longshot) or
                 at('Forest Temple Outside Upper Ledge', can_use(Hookshot) or can_use(Boomerang))",
-            "Deku Baba Sticks": "not limited_ammo and (adult_sword or child_only(Kokiri_Sword) or child_only(Boomerang))",
+            "Deku Baba Sticks": "not enemy_randomizer and not limited_ammo and (adult_sword or child_only(Kokiri_Sword) or child_only(Boomerang))",
             "Deku Baba Nuts": "
-                not limited_ammo and (adult_attack or child_only(Slingshot) or child_only(Sticks) or
+                not enemy_randomizer and not limited_ammo and (adult_attack or child_only(Slingshot) or child_only(Sticks) or
                 Bombs or child_only(Kokiri_Sword) or can_use(Dins_Fire))"
         },
         "exits": {
@@ -97,9 +97,9 @@
             "Forest Temple Map Chest": "can_use(Hookshot)",
             # No remake chest matches this N64 location. It keeps the Map Chest rule.
             "Forest Temple Raised Island Courtyard Chest": "can_use(Hookshot)",
-            "Deku Baba Sticks": "not limited_ammo and (adult_sword or child_only(Kokiri_Sword) or child_only(Boomerang))",
+            "Deku Baba Sticks": "not enemy_randomizer and not limited_ammo and (adult_sword or child_only(Kokiri_Sword) or child_only(Boomerang))",
             "Deku Baba Nuts": "
-                not limited_ammo and (adult_attack or child_only(Slingshot) or child_only(Sticks) or
+                not enemy_randomizer and not limited_ammo and (adult_attack or child_only(Slingshot) or child_only(Sticks) or
                 Bombs or child_only(Kokiri_Sword) or can_use(Dins_Fire))"
         },
         "exits": {

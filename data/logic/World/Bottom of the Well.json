@@ -49,7 +49,7 @@
             "Bottom of the Well Basement Silver Rupee Ladders Bottom": "True",
             "Bottom of the Well Basement Silver Rupee Ladders Middle": "True",
             "Bottom of the Well Basement Silver Rupee Ladders Top": "True",
-            "Stick Pot": "True",
+            "Stick Pot": "stick_farm_pots and ((Progressive_Scale, 2) or can_play(Zeldas_Lullaby))",
             "Nut Pot": "True",
             "Bottom of the Well Basement Near Pond Pot 2": "True",
             "Bottom of the Well Basement Below Fire Keese Room Pot": "True"

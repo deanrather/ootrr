@@ -9,6 +9,7 @@ pub const EVENTS: [&str; 2] = ["Deku Baba Sticks", "Deku Baba Nuts"];
 pub const REGIONS: [&str; 4] = ["Deku Tree Lobby", "Forest Temple NW Outdoors", "Forest Temple NE Outdoors", "KF Outside Deku Tree"];
 pub const EXTRA_LOCS: [(&str, &str, &str); 2] = [("Market Guard House", "Market 5 Big Poes", POE), ("Lost Woods", "LW Skull Kid", SKULL_KID)];
 pub const FLYING_POT: &str = "Flying_Pot";
+const STICK_POT_OR: &str = "stick_farm_pots or ";
 
 pub fn token(kind: &str) -> String {
     format!("{kind}_Soul")
@@ -66,7 +67,11 @@ fn wrap(files: &mut [JS], region: &str, event: &str, soul: &str) -> usize {
                         continue;
                     }
                     if let JS::Str(r) = rule {
-                        *rule = JS::Str(format!("({}) and {soul}", r.trim()));
+                        let t: &str = r.trim();
+                        *rule = match t.strip_prefix(STICK_POT_OR) {
+                            Some(rest) => JS::Str(format!("{STICK_POT_OR}(({}) and {soul})", rest.trim())),
+                            None => JS::Str(format!("({t}) and {soul}")),
+                        };
                         n += 1;
                     }
                 }
@@ -456,6 +461,37 @@ mod tests {
         assert!(text("has_soul(Keese", true).is_err());
         assert!(text("has_soul(Kee se)", true).is_err());
         assert!(!text(HELPERS, true).unwrap().contains(CALL));
+    }
+
+    #[test]
+    fn feat_with_stick_farm_pots_deku_tree_lobby_sticks_need_no_deku_baba_or_region_soul() {
+        let d: D = D::load().unwrap();
+        let ls: String = format!("Deku Baba Sticks{}Deku Tree Lobby", crate::slice::data::SEP);
+        let ln: String = format!("Deku Baba Nuts{}Deku Tree Lobby", crate::slice::data::SEP);
+        let gone: [String; 7] = [
+            ln,
+            "Deku Baba Sticks".to_string(),
+            "Deku Baba Nuts".to_string(),
+            format!("Deku Baba Sticks{}Forest Temple NW Outdoors", crate::slice::data::SEP),
+            format!("Deku Baba Nuts{}Forest Temple NW Outdoors", crate::slice::data::SEP),
+            format!("Deku Baba Sticks{}Forest Temple NE Outdoors", crate::slice::data::SEP),
+            format!("Deku Baba Nuts{}Forest Temple NE Outdoors", crate::slice::data::SEP),
+        ];
+        for mode in ["true", crate::enemy_souls::MODE_REGIONAL] {
+            let w: WO = ww(&d, &[(crate::enemy_souls::LOGIC, mode), (crate::difficulty::RANDOMIZER, "true"), (crate::difficulty::stick_pots::LOGIC, "true"), (crate::difficulty::drops::LIMITED_AMMO, "true")]).unwrap();
+            let empty: Vec<u32> = vec![0; w.items.names.len()];
+            assert!(passes(&w, &ls, Ag::Child, &empty), "{mode}");
+            assert!(passes(&w, &ls, Ag::Adult, &empty), "{mode}");
+            for g in &gone {
+                assert!(w.locs[w.loc(g).unwrap()].rule.never, "{mode} {g}");
+            }
+        }
+        let bare: WO = ww(&d, &[(crate::enemy_souls::LOGIC, "true")]).unwrap();
+        let mut cnt: Vec<u32> = vec![0; bare.items.names.len()];
+        cnt[bare.item("Kokiri Sword").unwrap()] = 1;
+        assert!(!passes(&bare, &ls, Ag::Child, &cnt));
+        cnt[bare.item("Deku Baba Soul").unwrap()] = 1;
+        assert!(passes(&bare, &ls, Ag::Child, &cnt));
     }
 
     #[test]

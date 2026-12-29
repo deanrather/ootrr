@@ -328,7 +328,11 @@ impl Plan {
             out.push((crate::boss_souls::logic::KEY, self.souls.id()));
         }
         if self.difficulty.mix.on() {
+            out.push((crate::difficulty::RANDOMIZER, "true"));
             out.push((crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON));
+        }
+        if self.difficulty.stick_farm {
+            out.push((crate::difficulty::stick_pots::LOGIC, "true"));
         }
         if self.rewards.dungeon_rewards {
             out.push((crate::medal_gate::LOGIC_KEY, "true"));
@@ -578,6 +582,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         (rewards.frog_bug, crate::flow_extra::frogs::BUG_NOTE),
         (rewards.potion, crate::flow_extra::potion::NOTE),
         (day_skulls, crate::slice::skull_day::NOTE),
+        (difficulty.stick_farm, crate::difficulty::stick_pots::NOTE),
     ] {
         if on {
             notes.push(text.to_string());
@@ -1818,6 +1823,33 @@ mod tests {
             assert_eq!(count(&p, crate::start_age::NO_SWORD_NOTE), 0, "{on}: {:?}", p.notes);
             assert_eq!(count(&p, crate::start_age::NOTE), 0, "{on}: {:?}", p.notes);
         }
+    }
+
+    #[test]
+    fn feat_enemy_randomizer_emits_its_logic_flag_only_when_on() {
+        let off: Plan = plan(&Settings::default()).unwrap();
+        assert!(!off.logic().contains(&(crate::difficulty::RANDOMIZER, "true")));
+        let mut s: Settings = Settings::default();
+        s.set(crate::difficulty::RANDOMIZER, Value::s("random")).unwrap();
+        let on: Plan = plan(&s).unwrap();
+        assert!(on.logic().contains(&(crate::difficulty::RANDOMIZER, "true")));
+    }
+
+    #[test]
+    fn feat_stick_farm_pots_follow_random_enemies_or_pot_shuffle_in_logic_and_the_build_report() {
+        use crate::difficulty::stick_pots::{LOGIC, NOTE};
+        let rows: [(&str, &str, bool); 6] = [("off", "off", false), ("random", "off", true), ("off", "overworld", true), ("off", "dungeons", true), ("off", "all", true), ("random", "all", true)];
+        for (foes, pots, want) in rows {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::RANDOMIZER, Value::s(foes)).unwrap();
+            s.set("shuffle_pots", Value::s(pots)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert_eq!(p.difficulty.any(), want, "{foes} {pots}");
+            assert_eq!(p.logic().iter().filter(|x| **x == (LOGIC, "true")).count(), usize::from(want), "{foes} {pots}");
+            assert_eq!(p.logic().contains(&(crate::difficulty::RANDOMIZER, "true")), foes != "off", "{foes} {pots}");
+            assert_eq!(count(&p, NOTE), usize::from(want), "{foes} {pots}");
+        }
+        assert!(!NOTE.contains([';', '\u{2014}']));
     }
 
     #[test]

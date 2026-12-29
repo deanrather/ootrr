@@ -1249,50 +1249,67 @@ mod tests {
         assert!(worse.iter().any(|b| b.contains("Jabu Jabus Belly Boomerang Chest")), "{worse:#?}");
     }
 
-    const BABA_REGIONS: [(&str, &str); 4] = [("Deku Tree Lobby", "InsideTheDekuTree"), ("Forest Temple NW Outdoors", "ForestTemple"), ("Forest Temple NE Outdoors", "ForestTemple"), ("KF Outside Deku Tree", "KokiriForest")];
+    const FORMER_BABA_IDS: [&str; 5] = ["8cfd5052c08aaf6a", "9aa1cfbe3063f32c", "e77e7ddd2be18fed", "dceee037348031ea", "e5f39cdc619117db"];
 
     #[test]
-    fn the_deku_baba_stick_and_nut_spots_stay_deku_babas_with_the_randomizer_on_and_ask_their_soul() {
-        use crate::enemy_rando::swap_mix::MODES;
+    fn feat_closed_forest_deals_enemy_randomizer_and_limited_ammo_keep_lobby_sticks_without_baba_soul() {
+        use crate::enemy_rando::swap_mix::MODES as MD;
+        use crate::settings::{Settings as St, Value as V};
+        use crate::slice::generate::{generate_data as gd, world_for as wf, GenOpts as Go, Generated as Gn};
         let ed: &ed::Data = ed::data().unwrap();
-        assert_eq!(BABA_REGIONS.map(|x| x.0), crate::slice::soul_rules::REGIONS);
-        let baba = |p: &ed::Placement| -> bool { ed.kind(&p.kind).and_then(|k| k.soul.as_deref()) == Some("Deku_Baba") };
-        let mut kept: Vec<&ed::Placement> = Vec::new();
-        for map in BABA_REGIONS.iter().map(|x| x.1).collect::<Set<&str>>() {
-            let need: usize = BABA_REGIONS.iter().filter(|x| x.1 == map).count();
-            let here: Vec<&ed::Placement> = plan::present(ed).map(|x| x.1).filter(|p| p.map == map && baba(p) && !p.can_be_swapped).collect();
-            let rooms: Set<(Option<i64>, String)> = here.iter().map(|p| (p.room, format!("{:?}", p.age))).collect();
-            println!("{map}: {need} logic regions, {} Deku Babas held out of the swap in {} rooms", here.len(), rooms.len());
-            assert!(rooms.len() >= need, "{map}: {need} regions count on its Deku Babas, {} rooms keep one", rooms.len());
-            kept.extend(here);
+        for id in FORMER_BABA_IDS {
+            assert!(ed.placement(id).unwrap().can_be_swapped, "{id}");
         }
-        let ids: Set<&str> = kept.iter().map(|p| p.id.as_str()).collect();
-        let (mut seeds, mut moved): (usize, usize) = (0, 0);
-        for mix in MODES.iter().copied().filter(|m| m.on()) {
+        let mut sw: Set<&str> = Set::new();
+        for mix in MD.iter().copied().filter(|m| m.on()) {
             for i in 0..4 {
                 let picks: Vec<Pk> = plan::plan(&format!("baba-{i}"), mix, ed, &[]).unwrap();
-                seeds += 1;
-                for p in &picks {
-                    assert!(!ids.contains(p.id.as_str()), "{mix:?} baba-{i}: the logic's Deku Baba {} became {}", p.id, p.to);
-                    moved += usize::from(ed.placement(&p.id).is_some_and(|x| baba(x) && BABA_REGIONS.iter().any(|r| r.1 == x.map)) && ed.kind(&p.to).and_then(|k| k.soul.as_deref()) != Some("Deku_Baba"));
-                }
-                let rows: Vec<eb::Row> = eb::bound(ed, true, &picks, &[]);
-                for id in &ids {
-                    let r: &eb::Row = rows.iter().find(|r| r.id == *id).unwrap();
-                    assert_eq!(r.verdict, Vd::Bound("Deku_Baba".to_string()), "{id}");
-                    assert_eq!(crate::slice::soul_rules::token("Deku_Baba"), crate::slice::soul_rules::BABA);
+                for id in FORMER_BABA_IDS {
+                    if picks.iter().any(|p| p.id == id && p.from != p.to) {
+                        sw.insert(id);
+                    }
                 }
             }
         }
-        let mut plando: Vec<&str> = Vec::new();
-        for p in &kept {
-            let e: crate::enemy_rando::swap_plando::Entry = crate::enemy_rando::swap_plando::Entry { map: Some(p.map.clone()), hash: p.hash.unwrap(), kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
-            let forced: Res<Vec<Pk>> = plan::plan("baba-plando", Mx::PureRandom, ed, std::slice::from_ref(&e));
-            if forced.as_ref().is_ok_and(|v| v.iter().any(|x| x.id == p.id && x.to != p.kind)) {
-                plando.push(p.id.as_str());
+        assert_eq!(sw.len(), FORMER_BABA_IDS.len(), "{sw:?}");
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        for souls in [false, true] {
+            let mut s: St = St::default();
+            s.set("open_forest", V::s("closed")).unwrap();
+            s.set(crate::shops::plan::SETTING, V::s("deals_4")).unwrap();
+            s.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();
+            s.set(crate::difficulty::NO_AMMO, V::Bool(true)).unwrap();
+            if souls {
+                s.set(crate::enemy_souls::SETTING, V::Bool(true)).unwrap();
+                s.set(crate::qol::NAVI, V::s("everywhere")).unwrap();
+            }
+            let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+            let (w, _): (crate::world::World, Vec<Pk>) = wf(&d, &p, None, "stick-farm-logic", &[]).unwrap();
+            let ls: String = format!("Deku Baba Sticks{}Deku Tree Lobby", crate::slice::data::SEP);
+            let ln: String = format!("Deku Baba Nuts{}Deku Tree Lobby", crate::slice::data::SEP);
+            assert!(holds(&w, &ls, &[], Age::Child), "souls={souls}");
+            for g in [
+                ln,
+                "Deku Baba Sticks".to_string(),
+                "Deku Baba Nuts".to_string(),
+                format!("Deku Baba Sticks{}Forest Temple NW Outdoors", crate::slice::data::SEP),
+                format!("Deku Baba Nuts{}Forest Temple NW Outdoors", crate::slice::data::SEP),
+                format!("Deku Baba Sticks{}Forest Temple NE Outdoors", crate::slice::data::SEP),
+                format!("Deku Baba Nuts{}Forest Temple NE Outdoors", crate::slice::data::SEP),
+            ] {
+                assert!(w.locs[w.loc(&g).unwrap()].rule.never, "{g}");
             }
         }
-        println!("{seeds} plans over {} modes: {} held Deku Babas never changed, {moved} other Deku Babas on those maps changed kind, an enemy plando entry still turns {} of {} held Deku Babas into a Wolfos: {plando:?}", MODES.iter().filter(|m| m.on()).count(), ids.len(), plando.len(), kept.len());
+        let mut s: St = St::default();
+        s.set("open_forest", V::s("closed")).unwrap();
+        s.set(crate::shops::plan::SETTING, V::s("deals_4")).unwrap();
+        s.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();
+        s.set(crate::difficulty::NO_AMMO, V::Bool(true)).unwrap();
+        let go: Go = Go { spoiler: true, ..Go::default() };
+        for i in 0..3 {
+            let g: Gn = gd(&d, &s, &format!("closed-stick-farm-{i}"), &go).unwrap();
+            assert!(g.counts.randomized > 0 && !g.spheres.is_empty(), "{i}");
+        }
     }
 
     #[test]
@@ -1329,7 +1346,7 @@ mod tests {
         assert!(ed.placement("extra/gate/06/0").is_none());
         let g6: &ed::Gate = ed.gate("extra/gate_06").unwrap();
         let ids: Vec<&str> = g6.watches.iter().map(|w| w.placement.as_str()).collect();
-        assert_eq!(ids, vec!["2aeff97ee0b5388c", "fc29187ae9e8945e"]);
+        assert_eq!(ids, vec!["2aeff97ee0b5388c", "fc29187ae9e8945e", "dceee037348031ea"]);
         let exit_rule = |s: &Spec| -> String {
             s.regions
                 .iter()
@@ -1363,7 +1380,7 @@ mod tests {
             }
         }
         let mut want: Set<String> = Set::new();
-        for pid in ["2aeff97ee0b5388c", "fc29187ae9e8945e"] {
+        for pid in ["2aeff97ee0b5388c", "fc29187ae9e8945e", "dceee037348031ea"] {
             let k: &str = base.iter().find(|x| x.id == pid).map(|x| x.to.as_str()).unwrap_or_else(|| ed.placement(pid).unwrap().kind.as_str());
             if let Some(h) = ed.kind(k).and_then(|x| x.can_kill.as_ref()) {
                 want.insert(h.clone());

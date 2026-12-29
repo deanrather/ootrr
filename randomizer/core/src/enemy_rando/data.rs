@@ -1845,7 +1845,26 @@ mod tests {
                 continue;
             }
             let held: std::collections::BTreeSet<&String> = d.placements.iter().filter(|p| ids.contains(&&p.kind) && !p.can_be_swapped && p.cannot_be_swapped_reason.as_deref().is_some_and(|r| !r.is_empty())).map(|p| &p.map).collect();
+            if base == "Deku Baba" {
+                assert!(held.is_empty(), "{held:?}");
+                for f in &files {
+                    let t: String = std::fs::read_to_string(dir.join(f)).or_else(|_| std::fs::read_to_string(dir.join("Overworld").join(f))).unwrap();
+                    assert!(t.contains("enemy_randomizer"), "{f}");
+                }
+                continue;
+            }
             assert!(held.len() >= files.len(), "{base}: {} logic files name it, {} maps hold a placement of it out of the swap: {held:?}", files.len(), held.len());
+        }
+    }
+
+    #[test]
+    fn feat_the_five_former_logic_deku_babas_can_be_swapped() {
+        let d: &Data = data().unwrap();
+        for id in ["8cfd5052c08aaf6a", "9aa1cfbe3063f32c", "e77e7ddd2be18fed", "dceee037348031ea", "e5f39cdc619117db"] {
+            let p: &Placement = d.placement(id).unwrap();
+            assert!(p.can_be_swapped, "{id}");
+            assert!(p.cannot_be_swapped_reason.is_none(), "{id}");
+            assert!(d.keep(p.hash.unwrap()).is_none(), "{id}");
         }
     }
 
