@@ -4,10 +4,11 @@ use crate::ainb::build::{NIn, Spec, Src, CONST, IDLE as IDLE_IN, PTR};
 use crate::ainb::{audit, graft, root, Ainb, Attachment as Att, Plug};
 use crate::byml::{Byml, Node};
 use crate::difficulty::backup::IDLE;
-use crate::difficulty::hook::{both, flag, switch};
+use crate::difficulty::hook::{self, both, flag, switch};
 use crate::difficulty::spawn::{ADD_S32, BB_HEAD, BB_PLAIN, BB_S32, BB_SIZES, BB_TYPES, CHECK, CONJUNCTION, GET_S32, LESS_S32, LOCAL, MASK, PARALLEL, SET_S32, U32};
 use crate::enhanced_camera::sets::{self as camera_sets, Set, V};
 use crate::error::{Error, Res};
+use crate::murmur::murmur3_32;
 use crate::pickup_pack::rows;
 use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs as Rf;
@@ -101,6 +102,13 @@ const VEC: usize = 4;
 const CAMERA_AT: i16 = 0;
 const CAMERA_POS: i16 = 1;
 const Y: i16 = 1;
+const MAGNITUDE: i16 = 0;
+
+pub const SET_CLIP: &str = "ExecuteCameraSetTargetNearFar";
+pub const RESET_CLIP: &str = "OneShotCameraSetDefaultNearFar";
+pub const OVER_CLIP_NEAR: f32 = 10.0;
+pub const OVER_CLIP_MIN_DIST: f32 = 14.0;
+pub const VANILLA_FAR: f32 = 25000.0;
 
 pub const GEOMETRY: &str = "GeometryParams";
 pub const HEIGHT: &str = "Height";
@@ -118,6 +126,20 @@ pub const FADES: [Fade; 2] = [
     Fade { pack: "Pack/Actor/Player_Adult.pack.zs", file: "Component/ActiveCameraAlphaParam/Player.game__component__ActiveCameraAlphaParam.bgyml", height: 0.9, center: 0.45 },
     Fade { pack: "Pack/Actor/Player_Child.pack.zs", file: "Component/ActiveCameraAlphaParam/Player_Child.game__component__ActiveCameraAlphaParam.bgyml", height: 0.6, center: 0.3 },
 ];
+
+pub const TREE: &str = "Land_Kokiri_OuterTree_A_09";
+pub const TREE_PACK: &str = "Pack/Actor/Land_Kokiri_OuterTree_A_09.pack.zs";
+pub const TREE_PARAM: &str = "Actor/Land_Kokiri_OuterTree_A_09.engine__actor__ActorParam.bgyml";
+pub const TREE_FADE: &str = "Component/ActiveCameraAlphaParam/Land_Kokiri_OuterTree_A_09.game__component__ActiveCameraAlphaParam.bgyml";
+pub const TREE_FADE_PEER: &str = "Component/ActiveCameraAlphaParam/Land_IceCave_IcicleCliff_B_08.game__component__ActiveCameraAlphaParam.bgyml";
+pub const TREE_HEAP_EXTRA: i32 = 0x2000;
+pub const COMPONENTS: &str = "Components";
+pub const FADE_REF: &str = "ActiveCameraAlphaRef";
+pub const TREE_ALPHA: f32 = 0.25;
+pub const TREE_FADE_FRAMES: f32 = 8.0;
+pub const TREE_RADIUS: f32 = 13.0;
+pub const TREE_HEIGHT: f32 = 32.0;
+pub const TREE_CENTER: f32 = 24.0;
 
 pub const OVER_LAT: f32 = 55.0;
 pub const OVER_LOW: f32 = 15.0;
@@ -399,8 +421,8 @@ fn is_s32(a: &mut Ainb, seed: &str, now: usize, v: i32) -> Res<usize> {
     a.add_node(&Spec::query(EQUAL_S32, seed).linked(0, "S32", now, 0).constant(0, "S32Base", v.to_le_bytes().to_vec()).out(1, "Bool"))
 }
 
-fn compare(a: &mut Ainb, kind: &str, n: &str, y: usize, limit: f32) -> Res<usize> {
-    a.add_node(&Spec::query(kind, &seed_name(n)).linked(F32, "F32", y, Y).constant(F32, "F32Base", limit.to_le_bytes().to_vec()).out(1, "Bool"))
+fn compare(a: &mut Ainb, kind: &str, n: &str, from: usize, at: i16, limit: f32) -> Res<usize> {
+    a.add_node(&Spec::query(kind, &seed_name(n)).linked(F32, "F32", from, at).constant(F32, "F32Base", limit.to_le_bytes().to_vec()).out(1, "Bool"))
 }
 
 fn not(a: &mut Ainb, n: &str, x: usize, at: usize) -> Res<usize> {
@@ -422,14 +444,33 @@ fn height(a: &mut Ainb, n: &str, from: usize, out: &str) -> Res<usize> {
     Ok(y)
 }
 
-fn pitch(a: &mut Ainb) -> Res<usize> {
+fn offset(a: &mut Ainb) -> Res<usize> {
     let cam: usize = a.add_node(&Spec::query(CAMERA, &seed_name("camera")).spare(F32, "Fovy").out(VEC, "CameraAt").out(VEC, "CameraPos").spare(VEC, "Up"))?;
     let sub: usize = a.add_node(&Spec::query(SUB, &seed_name("back")).linked(VEC, "InputA", cam, CAMERA_POS).linked(VEC, "InputB", cam, CAMERA_AT).out(VEC, "Result"))?;
     route(a, cam, sub, "CameraPos", "InputA")?;
     route(a, cam, sub, "CameraAt", "InputB")?;
-    let unit: usize = a.add_node(&Spec::query(NORMALIZE, &seed_name("unit")).linked(VEC, "Vector3f", sub, 0).spare(F32, "Magnitude").out(VEC, "Vector3f"))?;
+    let unit: usize = a.add_node(&Spec::query(NORMALIZE, &seed_name("unit")).linked(VEC, "Vector3f", sub, 0).out(F32, "Magnitude").out(VEC, "Vector3f"))?;
     route(a, sub, unit, "Result", "Vector3f")?;
-    height(a, "pitch", unit, "Vector3f")
+    Ok(unit)
+}
+
+fn clip_rules(a: &mut Ainb, now: usize, unit: usize, playing: usize) -> Res<usize> {
+    let over: usize = is_s32(a, &seed_name("clip over"), now, OVER_AT)?;
+    let close: usize = compare(a, LESS, "clip too close", unit, MAGNITUDE, OVER_CLIP_MIN_DIST)?;
+    let far: usize = not(a, "clip far enough", close, 0)?;
+    let calm: usize = not(a, "clip outside events", playing, 0)?;
+    let on: usize = all(a, "clip on", &[over, far, calm])?;
+    let set: usize = a.add_node(
+        &Spec::node(SET_CLIP, &seed_name("clip set"))
+            .constant(1, "IsDirectSetFar", flag(false))
+            .constant(1, "IsDirectSetNear", flag(true))
+            .constant(F32, "DirectFar", VANILLA_FAR.to_le_bytes().to_vec())
+            .constant(F32, "DirectNear", OVER_CLIP_NEAR.to_le_bytes().to_vec()),
+    )?;
+    let reset: usize = a.add_node(&Spec::node(RESET_CLIP, &seed_name("clip reset")).prop(1, "ExecuteEveryFrame", flag(false)))?;
+    let wait: usize = a.add_node(&Spec::node(IDLE, &seed_name("clip idle")))?;
+    let usual: usize = a.add_node(&both(&seed_name("clip usual"), reset, wait))?;
+    a.add_node(&switch(&seed_name("clip gate"), on, set, usual))
 }
 
 fn count_up(a: &mut Ainb, frames: usize) -> Res<usize> {
@@ -487,17 +528,17 @@ fn stick_rules(a: &mut Ainb, now: usize, usual: usize, rest: usize) -> Res<usize
     a.add_node(&switch(&seed_name("stick gate"), alone, holding, up))
 }
 
-fn tilt_rules(a: &mut Ainb, now: usize, usual: usize) -> Res<usize> {
+fn tilt_rules(a: &mut Ainb, now: usize, usual: usize, unit: usize, playing: usize) -> Res<usize> {
     let ready: usize = get_s32(a, &seed_name("ready"), READY_KEY)?;
-    let y: usize = pitch(a)?;
+    let y: usize = height(a, "pitch", unit, "Vector3f")?;
     let over: usize = is_s32(a, &seed_name("over"), now, OVER_AT)?;
     let usual_ready: usize = is_s32(a, &seed_name("usual ready"), ready, USUAL_AT)?;
     let over_ready: usize = is_s32(a, &seed_name("over ready"), ready, OVER_AT)?;
-    let not_high: usize = compare(a, LESS, "not high", y, sine(OVER_IN))?;
+    let not_high: usize = compare(a, LESS, "not high", y, Y, sine(OVER_IN))?;
     let high: usize = not(a, "high", not_high, 0)?;
-    let leave_over: usize = compare(a, LESS_EQUAL, "leave over", y, sine(OVER_OUT))?;
+    let leave_over: usize = compare(a, LESS_EQUAL, "leave over", y, Y, sine(OVER_OUT))?;
     let stay_over: usize = not(a, "stay over", leave_over, 0)?;
-    let arm_not_high: usize = compare(a, LESS, "arm not high", y, sine(ARM_HIGH))?;
+    let arm_not_high: usize = compare(a, LESS, "arm not high", y, Y, sine(ARM_HIGH))?;
     let unset_usual: usize = not(a, "usual unset", usual_ready, 0)?;
     let unset_over: usize = not(a, "over unset", over_ready, 0)?;
     let rules: [(&str, &[usize], &str, i32); 4] = [
@@ -512,14 +553,13 @@ fn tilt_rules(a: &mut Ainb, now: usize, usual: usize) -> Res<usize> {
         let set: usize = put_s32(a, &format!("{n} set"), key, *v, false)?;
         rest = a.add_node(&switch(&seed_name(&format!("{n} gate")), on, set, rest))?;
     }
-    let playing: usize = a.add_node(&Spec::query(EVENT, &seed_name("event")).out(1, "IsPlayingMainEvent").spare(3, "PlayingMainEventName"))?;
     let wait: usize = a.add_node(&Spec::node(IDLE, &seed_name("event idle")))?;
     a.add_node(&switch(&seed_name("event gate"), playing, wait, rest))
 }
 
-fn walking(a: &mut Ainb, now: usize, chain: usize) -> Res<usize> {
+fn walking(a: &mut Ainb, now: usize, chain: usize, unit: usize, playing: usize) -> Res<usize> {
     let usual: usize = is_s32(a, &seed_name("usual"), now, USUAL_AT)?;
-    let rules: usize = tilt_rules(a, now, usual)?;
+    let rules: usize = tilt_rules(a, now, usual, unit, playing)?;
     let gate: usize = stick_rules(a, now, usual, rules)?;
     let shown: usize = a.add_node(&both(&seed_name("shown"), chain, gate))?;
     let start: usize = put_s32(a, "start", READY_KEY, UNREADY, true)?;
@@ -644,7 +684,9 @@ pub fn patch_graph(raw: &[u8]) -> Res<Vec<u8>> {
         let on: usize = is_s32(&mut a, &seed_name(&format!("is {}", i + 1)), now, m.at)?;
         below = a.add_node(&switch(&seed_name(&format!("pick {}", i + 1)), on, copy, below))?;
     }
-    let walk: usize = walking(&mut a, now, below)?;
+    let unit: usize = offset(&mut a)?;
+    let playing: usize = a.add_node(&Spec::query(EVENT, &seed_name("event")).out(1, "IsPlayingMainEvent").spare(3, "PlayingMainEventName"))?;
+    let walk: usize = walking(&mut a, now, below, unit, playing)?;
     let lead: usize = graft(&mut a, &src, &[template], &seed_name("lead chase"))?[0];
     for (n, v) in NAMES.iter().zip(LEAD) {
         set_name(&mut a, lead, n, v)?;
@@ -698,8 +740,11 @@ pub fn patch_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let lead_set: usize = put_s32(&mut a, "lead set", MODE_KEY, FIRST_AT, false)?;
     let lead_idle: usize = a.add_node(&Spec::node(IDLE, &seed_name("lead idle")))?;
     let lead_gate: usize = a.add_node(&switch(&seed_name("lead gate"), inside, lead_set, lead_idle))?;
+    let clip_gate: usize = clip_rules(&mut a, now, unit, playing)?;
     let blank: u32 = a.pool.add("");
-    a.params[top].add_plug(2, ROOT_KIDS, Plug { a: lead_gate as u32, b: blank, extra: Vec::new() })?;
+    for (i, gate) in [lead_gate, clip_gate].into_iter().enumerate() {
+        a.params[top].add_plug(2, ROOT_KIDS + i, Plug { a: gate as u32, b: blank, extra: Vec::new() })?;
+    }
     finish(&a)
 }
 
@@ -792,6 +837,45 @@ pub fn patch_fade_pack(raw: &[u8], f: &Fade) -> Res<Vec<u8>> {
     sarc::write(&es)
 }
 
+fn vec3(x: f32, y: f32, z: f32) -> Node {
+    Node::Map(vec![("X".to_string(), Node::F32(x)), ("Y".to_string(), Node::F32(y)), ("Z".to_string(), Node::F32(z))])
+}
+
+fn tree_fade() -> Node {
+    let shape: Node = Node::Map(vec![
+        ("GeometryType".to_string(), Node::U32(murmur3_32(b"Cylinder", 0))),
+        (HEIGHT.to_string(), Node::F32(TREE_HEIGHT)),
+        (CENTER.to_string(), vec3(0.0, TREE_CENTER, 0.0)),
+        ("LocalRotation".to_string(), vec3(0.0, 0.0, 0.0)),
+        ("Radius".to_string(), Node::F32(TREE_RADIUS)),
+        ("Scale".to_string(), vec3(1.0, 1.0, 1.0)),
+    ]);
+    Node::Map(vec![
+        ("Alpha".to_string(), Node::F32(TREE_ALPHA)),
+        ("AlphaFadeOutFrame".to_string(), Node::F32(TREE_FADE_FRAMES)),
+        (GEOMETRY.to_string(), Node::Arr(vec![shape])),
+    ])
+}
+
+pub fn patch_tree_pack(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<E> = sarc::parse(raw)?;
+    let data: Vec<u8> = sarc::get(&es, TREE_PARAM).ok_or(Error::Format("camera views: the tree pack has no actor settings"))?.data.clone();
+    let mut y: Byml = Byml::parse(&data)?;
+    let parts: &mut Node = y.root.get_mut(COMPONENTS).ok_or(Error::Format("camera views: the tree has no component list"))?;
+    if parts.get(FADE_REF).is_some() || sarc::get(&es, TREE_FADE).is_some() {
+        return Err(Error::Format("camera views: the tree already has a camera fade"));
+    }
+    parts.set(FADE_REF, Node::Str(format!("?{TREE_FADE}")));
+    let fade: Byml = Byml { root: tree_fade(), version: y.version, big: y.big };
+    sarc::set(&mut es, TREE_PARAM, y.write()?);
+    sarc::set(&mut es, TREE_FADE, fade.write()?);
+    sarc::write(&es)
+}
+
+fn grow_heaps(raw: &[u8]) -> Res<Vec<u8>> {
+    hook::grow_heap(&grow_heap(raw, HEAP_EXTRA)?, &[TREE.to_string()].into(), TREE_HEAP_EXTRA, "camera views")
+}
+
 pub fn heap_of(y: &Byml) -> Option<i32> {
     match rows::find(y, ACTOR)?.get(rows::HEAP)? {
         Node::I32(v) => Some(*v),
@@ -820,7 +904,7 @@ pub fn grow_heap(raw: &[u8], extra: i32) -> Res<Vec<u8>> {
 
 pub fn play(rf: &mut Rf, have: Have) -> Res<Vec<Out>> {
     let ear: Vec<u8> = ear_of(rf)?;
-    let mut outs: Vec<Out> = vec![edit_zs(rf, have, PACK, |raw| patch_pack(raw, &ear))?, edit_zs(rf, have, ACTOR_INFO, |raw| grow_heap(raw, HEAP_EXTRA))?];
+    let mut outs: Vec<Out> = vec![edit_zs(rf, have, PACK, |raw| patch_pack(raw, &ear))?, edit_zs(rf, have, ACTOR_INFO, grow_heaps)?, edit_zs(rf, have, TREE_PACK, patch_tree_pack)?];
     for f in &FADES {
         outs.push(edit_zs(rf, have, f.pack, |raw| patch_fade_pack(raw, f))?);
     }
@@ -881,7 +965,15 @@ pub fn play_size(rf: &mut Rf, t: &mut Rst) -> Res<usize> {
         let new: Vec<E> = sarc::parse(&patch_fade_pack(&raw_fade, fd)?)?;
         n += grow_entry(&base, t, fd.file, len_of(&old, fd.file), len_of(&new, fd.file))?;
     }
-    Ok(n)
+    let tree: Vec<u8> = rf.read_zs(TREE_PACK)?;
+    let faded: Vec<u8> = patch_tree_pack(&tree)?;
+    let (old, new): (Vec<E>, Vec<E>) = (sarc::parse(&tree)?, sarc::parse(&faded)?);
+    n += grow_entry(&base, t, TREE_PACK, tree.len(), faded.len())?;
+    n += grow_entry(&base, t, TREE_PARAM, len_of(&old, TREE_PARAM), len_of(&new, TREE_PARAM))?;
+    let peer: u32 = base.get(TREE_FADE_PEER).ok_or(Error::Format("camera views: the size table has no fade to size the tree's by"))?;
+    let size: u64 = rst::align(peer as u64 + len_of(&new, TREE_FADE) as u64 + SIZE_MARGIN);
+    t.set_size(TREE_FADE, u32::try_from(size).map_err(|_| Error::Format("camera views: the size does not fit"))?)?;
+    Ok(n + 1)
 }
 
 #[cfg(test)]
@@ -913,13 +1005,14 @@ mod tests {
         ready: i32,
         frames: i32,
         pitch: f32,
+        dist: f32,
         right: bool,
         left: bool,
         event: bool,
     }
 
     fn at(mode: i32, pitch: f32) -> World {
-        World { mode, ready: mode, frames: 0, pitch, right: false, left: false, event: false }
+        World { mode, ready: mode, frames: 0, pitch, dist: OVER_RADIUS, right: false, left: false, event: false }
     }
 
     fn kids(a: &Ainb, i: usize) -> Vec<usize> {
@@ -949,17 +1042,21 @@ mod tests {
         }
     }
 
-    fn tilt(g: &Ainb, i: usize, w: &World) -> f32 {
-        assert_eq!(g.el_name(i), PARTS_OF);
-        let from: usize = input(g, i, VEC, "Vector").src as usize;
+    fn measured(g: &Ainb, x: &Input, w: &World) -> f32 {
+        let i: usize = x.src as usize;
+        let far: bool = g.el_name(i) == NORMALIZE;
+        assert_eq!(x.plug, if far { MAGNITUDE } else { Y });
+        let from: usize = if far { i } else { input(g, i, VEC, "Vector").src as usize };
+        assert!(far || g.el_name(i) == PARTS_OF);
         assert_eq!(g.el_name(from), NORMALIZE);
+        assert_eq!(g.s(g.out_word(from, F32, MAGNITUDE as usize).unwrap() & !LINKED), "Magnitude");
         let sub: usize = input(g, from, VEC, "Vector3f").src as usize;
         assert_eq!(g.el_name(sub), SUB);
         let (a, b): (Input, Input) = (input(g, sub, VEC, "InputA"), input(g, sub, VEC, "InputB"));
         assert_eq!(a.src, b.src);
         assert_eq!(g.el_name(a.src as usize), CAMERA);
         assert_eq!((a.plug, b.plug), (CAMERA_POS, CAMERA_AT), "position minus target");
-        sine(w.pitch)
+        if far { w.dist } else { sine(w.pitch) }
     }
 
     fn truth(g: &Ainb, i: usize, w: &World) -> bool {
@@ -977,11 +1074,7 @@ mod tests {
             truth(g, from, w)
         };
         let base = || -> f32 { f32::from_le_bytes(input(g, i, F32, "F32Base").val[..4].try_into().unwrap()) };
-        let linked = || -> f32 {
-            let x: Input = input(g, i, F32, "F32");
-            assert_eq!(x.plug, Y);
-            tilt(g, x.src as usize, w)
-        };
+        let linked = || -> f32 { measured(g, &input(g, i, F32, "F32"), w) };
         match g.el_name(i) {
             EVENT => w.event,
             LESS_S32 => int(g, input(g, i, 0, "S32").src as usize, w) < g.in_s32(i, "S32Base").unwrap(),
@@ -1086,7 +1179,7 @@ mod tests {
         assert!(audit(&new).is_empty());
         let (r, was): (usize, usize) = (root(&new).unwrap(), root(&old).unwrap());
         assert_eq!(kids(&new, r)[..ROOT_KIDS], kids(&old, was), "the root keeps its children");
-        assert_eq!(kids(&new, r).len(), ROOT_KIDS + 1);
+        assert_eq!(kids(&new, r).len(), ROOT_KIDS + 2);
         for n in [CAMERA, EVENT, ADD_S32] {
             assert_eq!(new.find_els(n).len(), old.find_els(n).len() + 1, "{n}");
         }
@@ -1314,7 +1407,7 @@ mod tests {
         let es: Vec<E> = patched(&mut rf);
         let g: Ainb = Ainb::parse(&sarc::get(&es, GRAPH).unwrap().data).unwrap();
         assert!(audit(&g).is_empty());
-        assert_eq!(g.params[root(&g).unwrap()].group(2).len(), ROOT_KIDS + 1);
+        assert_eq!(g.params[root(&g).unwrap()].group(2).len(), ROOT_KIDS + 2);
         let (sw, _): (usize, usize) = normal_plug(&g).unwrap();
         for lock_name in LOCK_PLUGS {
             assert!(g.params[sw].group(2).iter().any(|p| g.s(p.b) == lock_name), "missing {lock_name}");
@@ -1460,6 +1553,115 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn feat_overhead_cuts_away_what_is_near_the_camera_but_never_link() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let g: Ainb = graphs(&mut rf).1;
+        assert!(audit(&g).is_empty());
+        let gate: usize = kids(&g, root(&g).unwrap())[ROOT_KIDS + 1];
+        let num = |i: usize, n: &str| -> f32 { f32::from_le_bytes(input(&g, i, F32, n).val[..4].try_into().unwrap()) };
+        let bit = |i: usize, n: &str| -> bool { input(&g, i, 1, n).val[0] != 0 };
+        for mode in [USUAL_AT, LEAD_AT, FIRST_AT, OVER_AT] {
+            for dist in [0.0, 5.0, 10.0, 13.9, 14.0, 22.0, 30.0] {
+                for event in [false, true] {
+                    let i: usize = pick(&g, gate, &World { dist, event, ..at(mode, 55.0) });
+                    let want: bool = mode == OVER_AT && dist >= 14.0 && !event;
+                    assert_eq!(g.el_name(i) == SET_CLIP, want, "view {mode} at {dist}, event {event}");
+                    if want {
+                        assert_eq!((bit(i, "IsDirectSetNear"), num(i, "DirectNear")), (true, 10.0));
+                        assert_eq!((bit(i, "IsDirectSetFar"), num(i, "DirectFar")), (false, 25000.0));
+                        assert!(num(i, "DirectNear") < dist, "Link is never cut away");
+                    } else {
+                        let (reset, wait): (usize, usize) = two(&g, i);
+                        assert_eq!((g.el_name(reset), g.el_name(wait)), (RESET_CLIP, IDLE));
+                        assert_eq!(g.prop_bool(reset, "ExecuteEveryFrame"), Some(false));
+                    }
+                }
+            }
+        }
+        assert_eq!((g.find_els(SET_CLIP).len(), g.find_els(RESET_CLIP).len()), (1, 1));
+    }
+
+    #[test]
+    fn feat_the_forest_entrance_trees_fade_when_the_camera_is_in_the_crown() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let raw: Vec<u8> = rf.read_zs(TREE_PACK).unwrap();
+        let old: Vec<E> = sarc::parse(&raw).unwrap();
+        let packed: Vec<u8> = patch_tree_pack(&raw).unwrap();
+        let new: Vec<E> = sarc::parse(&packed).unwrap();
+        assert_eq!(new.len(), old.len() + 1);
+        for e in &old {
+            assert_eq!(sarc::get(&new, &e.name).unwrap().data == e.data, e.name != TREE_PARAM, "{}", e.name);
+        }
+        let read = |es: &[E], f: &str| -> Node { Byml::parse(&sarc::get(es, f).unwrap().data).unwrap().root };
+        let mut param: Node = read(&new, TREE_PARAM);
+        let parts: &mut Node = param.get_mut(COMPONENTS).unwrap();
+        assert_eq!(parts.get(FADE_REF).unwrap().as_str(), Some(format!("?{TREE_FADE}").as_str()));
+        assert!(parts.remove(FADE_REF));
+        assert_eq!(param, read(&old, TREE_PARAM), "only the fade is added");
+
+        let peer_name: String = "Pack/Actor/Land_IceCave_IcicleCliff_B_08.pack.zs".to_string();
+        let peer: Node = read(&sarc::parse(&rf.read_zs(&peer_name).unwrap()).unwrap(), TREE_FADE_PEER);
+        let fade: Node = read(&new, TREE_FADE);
+        assert_eq!((fade.get("Alpha"), fade.get("AlphaFadeOutFrame")), (Some(&Node::F32(0.25)), Some(&Node::F32(8.0))));
+        let shape = |n: &Node| -> Node { n.get(GEOMETRY).unwrap().as_arr().unwrap()[0].clone() };
+        let (mine, theirs): (Node, Node) = (shape(&fade), shape(&peer));
+        let (Node::Map(a), Node::Map(b)) = (&mine, &theirs) else { panic!("not maps") };
+        assert_eq!(a.iter().map(|x| &x.0).collect::<Vec<&String>>(), b.iter().map(|x| &x.0).collect::<Vec<&String>>());
+        for k in ["GeometryType", "LocalRotation", "Scale"] {
+            assert_eq!(mine.get(k), theirs.get(k), "{k} is the game's own cylinder");
+        }
+        let info: Byml = Byml::parse(&rf.read_zs(ACTOR_INFO).unwrap()).unwrap();
+        let row: &Node = rows::find(&info, TREE).unwrap();
+        let edge = |k: &str, n: &str| -> f32 {
+            match row.get(k).and_then(|v| v.get(n)) {
+                Some(Node::F32(v)) => *v,
+                x => panic!("{k} {n} {x:?}"),
+            }
+        };
+        for n in ["X", "Z"] {
+            assert!(edge("ModelAabbMax", n) <= TREE_RADIUS && -edge("ModelAabbMin", n) <= TREE_RADIUS, "{n}");
+        }
+        assert!(TREE_CENTER + TREE_HEIGHT / 2.0 > edge("ModelAabbMax", "Y") + 10.0, "the space above the crown counts");
+        assert!(TREE_CENTER - TREE_HEIGHT / 2.0 > 6.0, "walking past the trunk does not");
+        assert!(patch_tree_pack(&packed).is_err());
+    }
+
+    #[test]
+    fn feat_the_build_stages_the_tree_and_makes_room_for_it() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let outs: Vec<Out> = play(&mut rf, &|_: &str| -> Option<Vec<u8>> { None }).unwrap();
+        assert_eq!(outs.iter().filter(|o| o.path == TREE_PACK).count(), 1);
+        let info: &Out = outs.iter().find(|o| o.path == ACTOR_INFO).unwrap();
+        let new: Byml = Byml::parse(&rf.zs.decompress(&info.z).unwrap()).unwrap();
+        let old: Byml = Byml::parse(&rf.read_zs(ACTOR_INFO).unwrap()).unwrap();
+        let heap = |y: &Byml| -> i32 { rows::own_heap(y, TREE).unwrap() };
+        assert_eq!(heap(&new), heap(&old) + TREE_HEAP_EXTRA);
+        assert_eq!(heap_of(&new), heap_of(&old).map(|v| v + HEAP_EXTRA));
+    }
+
+    #[test]
+    fn feat_the_size_table_has_room_for_the_faded_tree() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let base: Rst = rst::load(&mut rf).unwrap();
+        let mut t: Rst = rst::load(&mut rf).unwrap();
+        assert!(base.get(TREE_FADE).is_none());
+        assert!(play_size(&mut rf, &mut t).unwrap() >= 3);
+        for f in [TREE_PACK, TREE_PARAM] {
+            assert!(t.get(f).unwrap() > base.get(f).unwrap(), "{f}");
+        }
+        assert!(t.get(TREE_FADE).unwrap() > base.get(TREE_FADE_PEER).unwrap());
+        assert_eq!(Rst::parse(&t.write().unwrap()).unwrap().get(TREE_FADE), t.get(TREE_FADE));
     }
 
     #[test]

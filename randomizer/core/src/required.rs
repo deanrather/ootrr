@@ -67,6 +67,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::enhanced_camera::EAR_PACK.to_string());
     out.insert(crate::enhanced_camera::ACTOR_INFO.to_string());
     out.extend(crate::enhanced_camera::FADES.iter().map(|f| f.pack.to_string()));
+    out.insert(crate::enhanced_camera::TREE_PACK.to_string());
     out.extend(crate::enemy_insanity::give::sources());
     out.insert(crate::child_wallet::pot::PACK.to_string());
     out.insert(crate::open_world::WATER_FILE.to_string());
@@ -100,7 +101,7 @@ mod tests {
             assert!(l.iter().any(|x| *x == p), "missing {p}");
         }
         assert!(l.iter().any(|x| x == crate::difficulty::fast_redead::FILE), "missing fast redead death table");
-        for p in [crate::difficulty::minions::DODONGO_PACK, crate::difficulty::minions::EGG_PACK] {
+        for p in [crate::difficulty::minions::DODONGO_PACK, crate::difficulty::minions::EGG_PACK, crate::enhanced_camera::TREE_PACK] {
             assert!(l.iter().any(|x| x == p), "missing {p}");
         }
         assert!(l.windows(2).all(|w| w[0] < w[1]));
