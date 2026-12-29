@@ -36,7 +36,9 @@ pub const TIERS: [&str; 2] = [FIRST, SECOND];
 pub const FLAG: &str = "Ootrr_AgonyStone_2";
 pub const MODE: &str = "Ootrr_AgonyMode_Treasure";
 pub const WAS: &str = "Ootrr_AgonyWasOn";
-pub const FLAGS: [&str; 3] = [FLAG, MODE, WAS];
+pub const ALIVE: &str = "Ootrr_AgonyAlive";
+pub const MISS: &str = "Ootrr_AgonyMiss";
+pub const FLAGS: [&str; 5] = [FLAG, MODE, WAS, ALIVE, MISS];
 pub const NOTE: &str = "Progressive Stone of Agony: the first copy is the game's own Echo Gem, the second one is the Treasure Echo Gem, which reacts near uncollected key items. Taking it off, closing the menu and putting it back on switches between key items and Gold Skulltulas. Not tested in the game yet.";
 
 pub fn read(s: &St, bad: &mut Vec<String>) -> bool {
