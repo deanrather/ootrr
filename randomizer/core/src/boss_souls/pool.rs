@@ -63,7 +63,7 @@ pub fn add(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &mut Placement) 
     for b in m.bosses() {
         let h: usize = homes(d, w, p, free, b);
         if h < n {
-            return Err(E::Msg(format!("boss souls: only {h} shuffled spots can hold {}, shuffle more chests, NPC gifts, freestanding items, shops or Gold Skulltulas", b.item)));
+            return Err(E::Msg(format!("boss souls: only {h} shuffled spots can hold {}, shuffle more chests, NPC gifts, freestanding items, breakables, enemy drops, shops or Gold Skulltulas", b.item)));
         }
     }
     let mut picked: Vec<(LocId, ItemId)> = Vec::new();

@@ -21,7 +21,7 @@ pub fn add(d: &D, w: &WO, p: &PL, free: &[LI], base: &mut PM, seed: &str) -> R<V
     for b in &want {
         let h: usize = crate::boss_souls::pool::homes(d, w, p, free, b);
         if h < n {
-            return Err(E::Msg(format!("enemy souls: only {h} shuffled spots can hold {}, shuffle more chests, NPC gifts, freestanding items, shops or Gold Skulltulas", b.item)));
+            return Err(E::Msg(format!("enemy souls: only {h} shuffled spots can hold {}, shuffle more chests, NPC gifts, freestanding items, breakables, enemy drops, shops or Gold Skulltulas", b.item)));
         }
     }
     let mut picked: Vec<(LI, II)> = Vec::with_capacity(n);

@@ -41,7 +41,7 @@ mod tests {
     }
 
     fn soul(item: &str) -> &'static Bs {
-        crate::enemy_souls::of_item(item).unwrap()
+        crate::boss_souls::of_item(item).unwrap()
     }
 
     fn plant(d: &Dt, s: &St, want: &[(String, String)]) -> Gn {
@@ -88,6 +88,18 @@ mod tests {
         hit
     }
 
+    fn built_flows(rf: &mut Rom, romfs: &std::path::Path) -> HM<String, Fw> {
+        let mut flows: HM<String, Fw> = HM::new();
+        for e in std::fs::read_dir(romfs.join("Event/EventFlow")).unwrap() {
+            let path: PB = e.unwrap().path();
+            let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(&path).unwrap()).unwrap();
+            for f in Bn::parse(&raw).unwrap().flows {
+                flows.insert(f.name.clone(), f);
+            }
+        }
+        flows
+    }
+
     fn from_event(m: &mut Sm, f: &Fw, at: u16, set: &[(&str, &str)]) -> Vec<Fx> {
         let sc: Sc = Sc { flow: f.name.clone(), entry: f.entries[0].name.clone(), set: set.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), own: Vec::new() };
         let st: Stt = st_of(m, &sc).unwrap();
@@ -129,7 +141,7 @@ mod tests {
                     runs += 1;
                 }
             }
-            Cr::Ground => {
+            Cr::Ground | Cr::Breakable | Cr::Enemy => {
                 let pack: String = crate::dungeon_packs::of(d, item).unwrap().name();
                 for (stem, i, _) in crate::dungeon_packs::GETS {
                     let f: &Fw = flows.get(stem).unwrap();
@@ -205,14 +217,7 @@ mod tests {
         let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-enemy-souls", crate::modpack::Host::Longshot).unwrap();
         let romfs: PB = b.root.join("romfs");
         let mut rf: Rom = Rom::open(&r).unwrap();
-        let mut flows: HM<String, Fw> = HM::new();
-        for e in std::fs::read_dir(romfs.join("Event/EventFlow")).unwrap() {
-            let path: PB = e.unwrap().path();
-            let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(&path).unwrap()).unwrap();
-            for f in Bn::parse(&raw).unwrap().flows {
-                flows.insert(f.name.clone(), f);
-            }
-        }
+        let flows: HM<String, Fw> = built_flows(&mut rf, &romfs);
         let mut m: Sm = mk(&r, flows.clone()).unwrap();
         for (loc, item, c) in PLANDO {
             let bs: &Bs = soul(item);
@@ -387,13 +392,139 @@ mod tests {
             assert!(a.seed_file.placements.values().all(|i| !crate::enemy_souls::is_item(i)));
             assert!(crate::boss_souls::tbox::wanted(&d, &a.seed_file).is_empty());
         }
-        let s: St = settings();
-        let p: Pl = mkplan(&s).unwrap();
-        let w: Wd = ww(&d, &p.logic()).unwrap();
-        let pk: crate::slice::pick::Pick = crate::slice::pick::pick(&d, &w, &p);
-        let it: Iid = w.item("Keese Soul").unwrap();
-        let on: usize = pk.free.iter().filter(|l| ok_at(&d, &w, &p, it, **l)).count();
-        let lost: usize = pk.free.iter().filter(|l| crate::boss_souls::carrier::lost(&d, &w.locs[**l].name) && ok_at(&d, &w, &p, it, **l)).count();
-        assert!(on > 0 && lost == 0, "{on} {lost}");
+    }
+
+    const WORLD_DROPS: [(&str, &str, Cr); 4] = [
+        ("Hyrule Field Enemy 4", "Keese Soul", Cr::Enemy),
+        ("KF Outside Know it All House Pot 1", "Lizalfos Soul", Cr::Breakable),
+        ("Kak Impas House Freestanding PoH", "Stalfos Soul", Cr::Ground),
+        ("Hyrule Field Enemy 11", "Morpha Soul", Cr::Enemy),
+    ];
+
+    fn actor_at(y: &By, h: u64) -> Option<&Nd> {
+        y.root.get("Actors").and_then(Nd::as_arr)?.iter().find(|a| crate::placement::hash_of(a) == Some(h))
+    }
+
+    fn group_of(y: &By, h: u64) -> String {
+        let gs: &[Nd] = y.root.get("AiGroups").and_then(Nd::as_arr).unwrap();
+        let mine: Vec<&str> = gs.iter().filter(|g| g.get("References").and_then(Nd::as_arr).unwrap_or(&[]).iter().any(|r| r.get("Reference") == Some(&Nd::U64(h)))).map(|g| g.get("Logic").and_then(Nd::as_str).unwrap()).collect();
+        assert_eq!(mine.len(), 1, "{h} is steered by one logic group: {mine:?}");
+        mine[0].to_string()
+    }
+
+    #[test]
+    fn bug_souls_build_and_credit_on_enemy_drop_pot_and_freestanding() {
+        use crate::enemy_insanity::{check as ck, give as gv};
+        use crate::pot_slice::twin::{flag_of, logic as lg, pick_hash, place as pc, steer, twin_hash};
+
+        let r: PB = ootrr_game::test_romfs::path();
+        if !r.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", r.display());
+            return;
+        }
+        let d: Dt = Dt::load().unwrap();
+        let mut s: St = settings();
+        crate::boss_souls::set(&mut s, crate::boss_souls::Mode::All).unwrap();
+        for k in ["shuffle_pots", "shuffle_freestanding_items", crate::enemy_insanity::plan::SETTING] {
+            s.set(k, Va::s("all")).unwrap();
+        }
+        let want: Vec<(String, String)> = WORLD_DROPS.iter().map(|(l, i, _)| (l.to_string(), i.to_string())).collect();
+        let g: Gn = plant(&d, &s, &want);
+        for (l, _, c) in WORLD_DROPS {
+            assert_eq!(car_of(&d, l), Some(c), "{l}");
+        }
+        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/enemy_souls_world_drops");
+        let _ = std::fs::remove_dir_all(&load);
+        let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-souls-world-drops", crate::modpack::Host::Longshot).unwrap();
+        let romfs: PB = b.root.join("romfs");
+        let mut rf: Rom = Rom::open(&r).unwrap();
+        let read = |rf: &mut Rom, path: &str| -> Vec<u8> { rf.zs.decompress(&std::fs::read(romfs.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))).unwrap() };
+        let list: By = By::parse(&read(&mut rf, crate::chest_slot::LIST)).unwrap();
+        let bools: Vec<Nd> = list.root.get("Data").and_then(|x| x.get("Bool")).and_then(Nd::as_arr).unwrap().to_vec();
+        let rows: HM<u64, i64> = crate::pot_slice::scan::resets(&list);
+        let flows: HM<String, Fw> = built_flows(&mut rf, &romfs);
+        let mut m: Sm = mk(&r, flows.clone()).unwrap();
+        let langs: Vec<String> = crate::hints::languages(&mut rf).unwrap();
+        assert!(!langs.is_empty());
+        for (loc, item, c) in WORLD_DROPS {
+            let bs: &Bs = soul(item);
+            let pack: String = crate::dungeon_packs::of(&d, item).unwrap().name();
+            assert_eq!(pack, format!("Obj_Soul_{}", bs.tag), "{loc}");
+            assert!(romfs.join(crate::pickup_pack::pack_of(&pack)).is_file(), "{loc}: {pack} is built");
+            assert!(bools.iter().any(|n| *n == crate::ap::saved::row(bs.flag)), "{loc}: {} is saved", bs.flag);
+            let gyaml = |a: &Nd| -> String { a.get("Gyaml").and_then(Nd::as_str).unwrap().to_string() };
+            let saved = |flag: &str| -> bool { bools.iter().any(|n| n.get("Hash") == Some(&Nd::U32(crate::ap::saved::hash(flag)))) };
+            let mut seen: usize = 0;
+            match c {
+                Cr::Ground => {
+                    for x in &d.cat.by_name(loc).unwrap().refs {
+                        for file in &x.files {
+                            let y: By = By::parse(&read(&mut rf, file)).unwrap();
+                            assert_eq!(gyaml(actor_at(&y, x.hash).unwrap()), pack, "{loc} {file}");
+                            seen += 1;
+                        }
+                    }
+                }
+                Cr::Breakable => {
+                    let l: &crate::catalog::Loc = d.pots.get(loc).unwrap();
+                    let flag: String = flag_of(l.refs.iter().map(|x| x.hash)).unwrap();
+                    assert!(flag.starts_with("RandoBrk.") && saved(&flag), "{loc} {flag}");
+                    for x in &l.refs {
+                        for file in &x.files {
+                            let y: By = By::parse(&read(&mut rf, file)).unwrap();
+                            assert_eq!(actor_at(&y, twin_hash(x.hash)).unwrap_or_else(|| panic!("{loc} has no gold twin in {file}")).get(pc::PRESENCE), Some(&pc::before(&flag)), "{loc}");
+                            let pick: u64 = pick_hash(x.hash);
+                            let a: &Nd = actor_at(&y, pick).unwrap();
+                            assert_eq!((gyaml(a), a.get(pc::PRESENCE)), (pack.clone(), Some(&pc::before(&flag))), "{loc} {file}");
+                            assert_eq!(rows.get(&pick), Some(&24), "{loc} {file}: the taken soul stays taken");
+                            let graph: String = steer::file_of(&group_of(&y, pick)).unwrap();
+                            let ms: Vec<lg::Member> = lg::wired(&crate::ainb::Ainb::parse(&std::fs::read(romfs.join(&graph)).unwrap()).unwrap());
+                            assert!(ms.iter().any(|x| x.flag == flag), "{loc}: {graph} does not set {flag}");
+                            seen += 1;
+                        }
+                    }
+                }
+                Cr::Enemy => {
+                    for p in gv::members(crate::enemy_rando::data::data().unwrap(), loc) {
+                        let h: u64 = p.hash.unwrap();
+                        let (flag, pick): (String, u64) = (ck::flag(h), gv::pick_hash(h));
+                        assert!(flag.starts_with("RandoEnm.") && saved(&flag), "{loc} {flag}");
+                        for e in std::fs::read_dir(romfs.join("Banc").join(&p.map)).unwrap() {
+                            let path: PB = e.unwrap().path();
+                            if !path.to_string_lossy().ends_with("_Static.bcett.byml.zs") {
+                                continue;
+                            }
+                            let y: By = By::parse(&rf.zs.decompress(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+                            let Some(a) = actor_at(&y, pick) else { continue };
+                            assert_eq!((gyaml(a), a.get(pc::PRESENCE)), (pack.clone(), Some(&pc::before(&flag))), "{loc}");
+                            assert_eq!(rows.get(&pick), Some(&24), "{loc}: the taken soul stays taken");
+                            let graph: String = steer::file_of(&group_of(&y, pick)).unwrap();
+                            let ms: Vec<lg::Member> = gv::wired(&crate::ainb::Ainb::parse(&std::fs::read(romfs.join(&graph)).unwrap()).unwrap());
+                            assert!(ms.iter().any(|x| x.flag == flag), "{loc}: {graph} does not set {flag}");
+                            seen += 1;
+                        }
+                    }
+                }
+                k => panic!("{} is not a world drop", k.name()),
+            }
+            assert!(seen > 0, "{loc}: no built map holds {pack}");
+            for (stem, i, _) in crate::dungeon_packs::GETS {
+                let f: &Fw = flows.get(stem).unwrap();
+                let crate::bfevfl::Kind::Action { next, .. } = &f.events[i].kind else { panic!("{stem}") };
+                assert_eq!(sin(&wr(f, *next, &[(crate::dungeon_packs::PICKED, pack.as_str())], &[])), vec![bs.flag.to_string()], "{loc} {stem}");
+            }
+            let runs: usize = simulated(&d, &mut m, &flows, loc, item, c);
+            assert_eq!(runs, crate::dungeon_packs::GETS.len(), "{loc}");
+            for lang in &langs {
+                let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&read(&mut rf, lang)).unwrap();
+                let names: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&es, crate::dungeon_text::NAMES).unwrap().data).unwrap();
+                assert_eq!(crate::msbt::to_markup(&names.text(&format!("{pack}_GetMessage")).unwrap()), bs.text, "{lang} {pack}");
+                assert!(crate::msbt::to_markup(&names.text(&format!("{pack}_Name")).unwrap()).contains(&bs.shown()), "{lang} {pack}");
+            }
+            eprintln!("{loc}: {} holds {pack} in {seen} built map(s), {runs} get flows set exactly {}, {} languages name it", c.name(), bs.flag, langs.len());
+        }
+        crate::boss_souls::verify::check(&g.seed_file, &r, &b.root).unwrap();
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none(), "flow-loads: an edited event calls a flow its row does not load");
+        let _ = std::fs::remove_dir_all(&load);
     }
 }

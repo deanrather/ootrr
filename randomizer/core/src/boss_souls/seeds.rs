@@ -2,7 +2,7 @@
 pub mod tests {
     use std::collections::BTreeMap as BM;
 
-    use crate::boss_souls::carrier::{lost, of, Carrier};
+    use crate::boss_souls::carrier::{of, Carrier};
     use crate::boss_souls::{is_item, Mode, NOTE, SETTING};
     use crate::logic_items::ItemId;
     use crate::search::explore;
@@ -52,7 +52,6 @@ pub mod tests {
         }
         let junk: ItemId = w.item("Rupees (5)").unwrap();
         for (loc, item) in &souls {
-            assert!(!lost(d, loc), "{item} at {loc} can be lost");
             let c: Carrier = of(d, loc).unwrap_or_else(|| panic!("{item} at {loc} has no carrier"));
             *by.entry(c).or_default() += 1;
             let l: LocId = w.loc(loc).unwrap();
@@ -263,7 +262,7 @@ pub mod tests {
     }
 
     #[test]
-    fn a_plando_puts_one_soul_at_each_carrier_family_and_is_refused_where_a_soul_can_be_lost() {
+    fn a_plando_puts_one_soul_at_each_carrier_family_and_in_a_pot_and_is_refused_at_a_song() {
         let d: Data = Data::load().unwrap();
         let s: Settings = plando_settings();
         let g: Generated = plando_seed(&d);
@@ -283,9 +282,10 @@ pub mod tests {
         let p: Plan = plan(&pots).unwrap();
         let w: World = world_with(&d, &p.logic()).unwrap();
         let pk: crate::slice::pick::Pick = crate::slice::pick::pick(&d, &w, &p);
-        let pot: &str = pk.free.iter().map(|l| w.locs[*l].name.as_str()).find(|n| lost(&d, n)).unwrap();
-        let bad: Vec<crate::slice::plando::Entry> = vec![crate::slice::plando::parse(&format!("{pot}=Queen Gohma Soul")).unwrap()];
-        assert!(generate_data(&d, &pots, "souls plando pot", &GenOpts { plando: bad, ..GenOpts::default() }).is_err(), "{pot}");
+        let pot: &str = pk.free.iter().map(|l| w.locs[*l].name.as_str()).find(|n| of(&d, n) == Some(Carrier::Breakable)).unwrap();
+        let held: Vec<crate::slice::plando::Entry> = vec![crate::slice::plando::parse(&format!("{pot}=Queen Gohma Soul")).unwrap()];
+        let gp: Generated = generate_data(&d, &pots, "souls plando pot", &GenOpts { plando: held, ..GenOpts::default() }).unwrap();
+        assert_eq!(gp.seed_file.placements[pot], "Queen Gohma Soul");
         let song: Vec<crate::slice::plando::Entry> = vec![crate::slice::plando::parse("Song from Saria=Queen Gohma Soul").unwrap()];
         assert!(generate_data(&d, &s, "souls plando song", &GenOpts { plando: song, ..GenOpts::default() }).is_err());
     }

@@ -10,10 +10,12 @@ pub enum Carrier {
     Ground,
     Shop,
     Skull,
+    Breakable,
+    Enemy,
 }
 
 impl Carrier {
-    pub const ALL: [Carrier; 7] = [Carrier::Chest, Carrier::StoryChest, Carrier::Gift, Carrier::Npc, Carrier::Ground, Carrier::Shop, Carrier::Skull];
+    pub const ALL: [Carrier; 9] = [Carrier::Chest, Carrier::StoryChest, Carrier::Gift, Carrier::Npc, Carrier::Ground, Carrier::Shop, Carrier::Skull, Carrier::Breakable, Carrier::Enemy];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -24,6 +26,8 @@ impl Carrier {
             Carrier::Ground => "freestanding spot",
             Carrier::Shop => "shop deal",
             Carrier::Skull => "Gold Skulltula",
+            Carrier::Breakable => "breakable",
+            Carrier::Enemy => "enemy drop",
         }
     }
 }
@@ -50,8 +54,12 @@ fn npc(d: &Data, name: &str) -> bool {
 }
 
 pub fn of(d: &Data, name: &str) -> Option<Carrier> {
-    if lost(d, name) || crate::flow_extra::trade::is(name) || d.flow.by_name(name).is_some_and(|l| l.cat == TRADE) {
+    if crate::flow_extra::trade::is(name) || d.flow.by_name(name).is_some_and(|l| l.cat == TRADE) {
         None
+    } else if d.pots.has(name) {
+        Some(Carrier::Breakable)
+    } else if crate::pot_slice::targets::is_loc(d, name) {
+        Some(Carrier::Enemy)
     } else if crate::slice::skulls::is_skull(d, name) {
         Some(Carrier::Skull)
     } else if crate::shops::is_loc(name) {
@@ -92,7 +100,7 @@ mod tests {
     use super::*;
     use crate::logic_items::ItemId;
     use crate::settings::{Settings, Value};
-    use crate::slice::generate::allowed;
+    use crate::slice::generate::{allowed, prepare, Prep};
     use crate::slice::logic::world_with;
     use crate::slice::support::{plan, Plan, Songs};
     use crate::world::{LocId, World};
@@ -100,44 +108,93 @@ mod tests {
     fn every_on() -> Settings {
         let mut s: Settings = Settings::default();
         crate::boss_souls::set(&mut s, crate::boss_souls::Mode::All).unwrap();
-        for (k, v) in [(crate::slice::skulls::SETTING, crate::slice::skulls::ALL), ("shuffle_shops", "deals_4"), ("shuffle_pots", "all"), ("shuffle_freestanding_items", "all")] {
+        for (k, v) in [
+            (crate::slice::skulls::SETTING, crate::slice::skulls::ALL),
+            ("shuffle_shops", "deals_4"),
+            ("shuffle_pots", "all"),
+            ("shuffle_crates", "all"),
+            ("shuffle_rocks", "all"),
+            ("shuffle_grass", "all"),
+            ("shuffle_freestanding_items", "all"),
+            (crate::enemy_insanity::plan::SETTING, "all"),
+        ] {
             s.set(k, Value::s(v)).unwrap();
         }
+        s.set("shuffle_beehives", Value::Bool(true)).unwrap();
         s
     }
 
     #[test]
-    fn souls_go_to_every_credited_family_and_never_where_they_can_be_lost() {
+    fn souls_go_to_every_credited_family() {
         let d: Data = Data::load().unwrap();
         let s: Settings = every_on();
-        let p: Plan = plan(&s).unwrap();
-        let w: World = world_with(&d, &p.logic()).unwrap();
+        let pr: Prep = prepare(&d, &s, "souls every family", &[]).unwrap();
+        let (gd, w, p): (&Data, &World, &Plan) = (pr.owned.as_ref().unwrap_or(&d), &pr.w, &pr.p);
         let soul: ItemId = w.item("Queen Gohma Soul").unwrap();
         let ganon: ItemId = w.item("Ganondorf Soul").unwrap();
         let mut by: BM<Carrier, usize> = BM::new();
-        let mut held: usize = 0;
         for l in 0..w.locs.len() {
             let name: &str = &w.locs[l].name;
-            let ok: bool = allowed(&d, &w, &p, soul, l as LocId);
-            if lost(&d, name) {
-                held += 1;
-                assert!(!ok, "{name} can lose a soul");
-            }
+            let ok: bool = allowed(gd, w, p, soul, l as LocId);
             if ok {
-                *by.entry(of(&d, name).unwrap()).or_default() += 1;
+                *by.entry(of(gd, name).unwrap()).or_default() += 1;
             }
-            assert_eq!(allowed(&d, &w, &p, ganon, l as LocId), ok, "{name}");
+            assert_eq!(allowed(gd, w, p, ganon, l as LocId), ok, "{name}");
         }
+        eprintln!("spots that take a soul: {by:?}");
         for c in Carrier::ALL {
             assert!(by.get(&c).copied().unwrap_or(0) > 0, "no {} takes a soul", c.name());
         }
-        assert!(held > 0);
         let mut off: Settings = s.clone();
         crate::boss_souls::set(&mut off, crate::boss_souls::Mode::Dungeons).unwrap();
         let po: Plan = plan(&off).unwrap();
         let wo: World = world_with(&d, &po.logic()).unwrap();
         let g: ItemId = wo.item("Ganondorf Soul").unwrap();
         assert!(!(0..wo.locs.len()).any(|l| allowed(&d, &wo, &po, g, l as LocId)), "Ganondorf's soul is placed only with the Ganon choice");
+    }
+
+    #[test]
+    fn bug_souls_allowed_on_enemy_drops_breakables_and_freestanding() {
+        let d: Data = Data::load().unwrap();
+        for mode in [crate::enemy_souls::MODE_ENEMIES, crate::enemy_souls::MODE_REGIONAL] {
+            let mut s: Settings = every_on();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(true)).unwrap();
+            s.set(crate::enemy_souls::MODE_SETTING, Value::s(mode)).unwrap();
+            s.set(crate::gold_souls::SETTING, Value::s(crate::gold_souls::ONE)).unwrap();
+            let pr: Prep = prepare(&d, &s, &format!("souls world drops {mode}"), &[]).unwrap();
+            let (gd, w, p): (&Data, &World, &Plan) = (pr.owned.as_ref().unwrap_or(&d), &pr.w, &pr.p);
+            let mut at: BM<Carrier, Vec<LocId>> = BM::new();
+            for l in &pr.pk.free {
+                let name: &str = &w.locs[*l].name;
+                let c: Option<Carrier> = if d.pots.has(name) {
+                    Some(Carrier::Breakable)
+                } else if crate::enemy_insanity::check::is_check(name) {
+                    Some(Carrier::Enemy)
+                } else if d.cat.by_name(name).is_some_and(crate::slice::pickups::is_world) {
+                    Some(Carrier::Ground)
+                } else {
+                    None
+                };
+                if let Some(c) = c {
+                    at.entry(c).or_default().push(*l);
+                }
+            }
+            let items: Vec<&str> = p.souls.bosses().iter().chain(p.enemy_souls_mode.souls()).map(|b| b.item).chain([crate::gold_souls::ITEM]).collect();
+            let want: usize = if mode == crate::enemy_souls::MODE_REGIONAL { 32 } else { 43 };
+            assert_eq!(items.len(), 9 + want + 1);
+            for c in [Carrier::Enemy, Carrier::Breakable, Carrier::Ground] {
+                let spots: &[LocId] = at.get(&c).map(|v| v.as_slice()).unwrap_or(&[]);
+                assert!(spots.len() > 100, "{mode}: only {} shuffled {} spots", spots.len(), c.name());
+                let mut bad: Vec<String> = Vec::new();
+                for item in &items {
+                    let it: ItemId = w.item(item).unwrap();
+                    bad.extend(spots.iter().filter(|l| !allowed(gd, w, p, it, **l)).map(|l| format!("{item} at {}", w.locs[*l].name)));
+                }
+                eprintln!("{mode}: {} souls at {} {} spots, {} pairs refused", items.len(), spots.len(), c.name(), bad.len());
+                assert!(bad.is_empty(), "{mode}: {} pairs of a soul and a shuffled {} spot are refused, such as {:?}", bad.len(), c.name(), &bad[..bad.len().min(5)]);
+                assert!(spots.iter().all(|l| of(gd, &w.locs[*l].name) == Some(c)), "{mode} {}", c.name());
+            }
+        }
     }
 
     #[test]
