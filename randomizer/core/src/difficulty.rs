@@ -797,7 +797,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.mix.on() || !plando.is_empty() {
         step(rf, &mut outs, have, crate::custom_enemies::mad_scrub::stage)?;
     }
-    if o.mix.on() {
+    if o.mix.on() && armos_statues::allowed(o.groups.as_deref()) {
         step(rf, &mut outs, have, |rf, have| armos_statues::stage(rf, have, seed, soul_mode))?;
     }
     let mut adds: Vec<enemy_plan::Add> = Vec::new();

@@ -22,6 +22,13 @@ pub const SOUL: &str = "Armos";
 pub const SALT: &str = "dodongo-armos-statue";
 pub const PAIRS: [[u64; 2]; 2] = [[0x9b4a08419de081f6, 0x56b7b1d67ffe622b], [0xc5d96212a4903561, 0xd717495c3ee4396f]];
 
+pub fn allowed(groups: Option<&[String]>) -> bool {
+    match groups {
+        None => true,
+        Some(xs) => xs.iter().any(|g| g.eq_ignore_ascii_case(SOUL)),
+    }
+}
+
 pub fn chosen(seed: &str) -> [u64; 2] {
     let mut rng: Rng = Rng::from_text(&format!("{SALT}:{seed}"));
     PAIRS.map(|p| p[rng.below(2) as usize])
@@ -233,8 +240,22 @@ mod tests {
         }
         let off: Opts = Opts { mix: Mix::Vanilla, encounters: true, ..Opts::default() };
         let outs: Vec<Out> = planned(&mut rf, &off, &none, "s", &[], &mut Vec::new(), &mut false, SM::Off).unwrap();
+        let now: Byml = if outs.iter().any(|o| o.path == FILE) { built(&mut rf, &outs) } else { was.clone() };
+        assert_eq!(acts(&now).iter().filter(|a| gyaml(a) == STATUE).count(), 5);
+        assert!(!acts(&now).iter().any(|a| gyaml(a) == ARMOS));
+        let filtered: Opts = Opts { mix: Mix::PureRandom, groups: Some(vec!["Keese".to_string()]), ..Opts::default() };
+        let outs: Vec<Out> = planned(&mut rf, &filtered, &none, "s", &[], &mut Vec::new(), &mut false, SM::Off).unwrap();
         let now: Byml = if outs.iter().any(|o| o.path == FILE) { built(&mut rf, &outs) } else { was };
         assert_eq!(acts(&now).iter().filter(|a| gyaml(a) == STATUE).count(), 5);
         assert!(!acts(&now).iter().any(|a| gyaml(a) == ARMOS));
+    }
+
+    #[test]
+    fn allowed_checks_the_armos_group_case_insensitively() {
+        assert!(allowed(None));
+        assert!(allowed(Some(&["armos".to_string()])));
+        assert!(allowed(Some(&["Keese".to_string(), "Armos".to_string()])));
+        assert!(!allowed(Some(&[])));
+        assert!(!allowed(Some(&["Keese".to_string(), "Lizalfos".to_string()])));
     }
 }
