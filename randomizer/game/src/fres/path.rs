@@ -100,7 +100,7 @@ fn pace(len: f64, first: f64, last: f64, n: usize) -> Vec<f64> {
     out
 }
 
-fn along(line: &[[f64; 3]], s: &[f64]) -> Vec<[f64; 3]> {
+pub fn along(line: &[[f64; 3]], s: &[f64]) -> Vec<[f64; 3]> {
     let mut run: Vec<f64> = vec![0.0];
     for w in line.windows(2) {
         run.push(run[run.len() - 1] + distance(w[0], w[1]));
@@ -200,10 +200,17 @@ pub fn fly(old: &Flight, way: &[[f64; 3]], hold: usize, blend: usize) -> Res<Fli
     Ok(out)
 }
 
+pub fn swung(p: [f64; 3], yaw: f64, from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
+    add(to, apply(&euler([0.0, yaw, 0.0]), add(p, from, -1.0)), 1.0)
+}
+
+pub fn spun(rot: [f64; 3], yaw: f64, by: [f64; 3]) -> [f64; 3] {
+    angles(&mul(&euler([0.0, yaw, 0.0]), &euler(rot)), by)
+}
+
 pub fn moved(old: &Flight, yaw: f64, from: [f64; 3], to: [f64; 3]) -> Flight {
-    let m: Rot = euler([0.0, yaw, 0.0]);
-    let put = |p: [f64; 3]| add(to, apply(&m, add(p, from, -1.0)), 1.0);
-    let pose = |p: &Pose| Pose { pos: put(p.pos), rot: angles(&mul(&m, &euler(p.rot)), add(p.rot, [0.0, yaw, 0.0], 1.0)) };
+    let put = |p: [f64; 3]| swung(p, yaw, from, to);
+    let pose = |p: &Pose| Pose { pos: put(p.pos), rot: spun(p.rot, yaw, add(p.rot, [0.0, yaw, 0.0], 1.0)) };
     Flight {
         owl: old.owl.iter().map(pose).collect(),
         link: old.link.iter().map(pose).collect(),
