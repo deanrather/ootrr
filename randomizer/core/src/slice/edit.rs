@@ -1112,9 +1112,7 @@ pub fn build_data_held_with(
     }
     let (skin_files, skin_lines): (usize, Vec<String>) = crate::custom_enemies::skin::write(&mut rf, &pk, &mut rst)?;
     extra += skin_files;
-    if p.difficulty.enhance_enemies.enabled {
-        extra += crate::custom_enemies::hookshot_shock::write(&mut rf, &pk, &mut rst, None, &mut manifest_actors)?;
-    }
+    extra += crate::custom_enemies::hookshot_shock::write(&mut rf, &pk, &mut rst, None, &mut manifest_actors)?;
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
         for (base, tier) in &sized_placed {
@@ -2431,7 +2429,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_seed_build_adds_the_hookshot_shock_only_with_enhanced_enemies_and_size_clones_carry_it() {
+    fn feat_a_seed_build_always_adds_the_hookshot_shock_and_size_clones_carry_it() {
         use crate::custom_enemies::hookshot_shock::{self as hs, is_shape, TARGETS};
         let Some(root) = real() else {
             return;
@@ -2454,14 +2452,12 @@ mod tests {
                 let name: String = p.file_name().unwrap().to_string_lossy().trim_end_matches(".pack.zs").to_string();
                 let of: bool = TARGETS.iter().any(|t| t.actor == name || crate::difficulty::size_data::sized_names(t.actor).contains(&name));
                 let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&std::fs::read(&p).unwrap()).unwrap()).unwrap();
-                assert_eq!(es.iter().any(|e| is_shape(&e.name)), on && of, "{name} with enhanced enemies {on}");
+                assert_eq!(es.iter().any(|e| is_shape(&e.name)), of, "{name} with enhanced enemies {on}");
                 clones += usize::from(of && !TARGETS.iter().any(|t| t.actor == name));
             }
             assert!(clones > 0, "no size clone of a target was built");
-            if on {
-                for p in hs::sources() {
-                    assert!(b.root.join("romfs").join(&p).is_file(), "{p}");
-                }
+            for p in hs::sources() {
+                assert!(b.root.join("romfs").join(&p).is_file(), "{p}");
             }
             let _ = std::fs::remove_dir_all(&load);
         }
