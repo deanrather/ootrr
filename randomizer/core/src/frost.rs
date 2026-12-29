@@ -800,11 +800,12 @@ pub fn after(traps: &[Trap], seed: &str, romfs: &P, load: &P, mod_name: &str, ho
         files.push(c.file(&pack_of(k), |r: &[u8]| shelf(r, k, fake))?);
     }
     let info: Byml = c.rf.read_byml(ACTOR_INFO)?;
+    let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(&c.rf, &info)?;
     let mut by_file: BM<String, BM<u64, chest::Swap>> = BM::new();
     for t in traps {
         let swap: chest::Swap = match t.place {
             Place::Chest => chest::Swap::Content(t.fake.clone()),
-            Place::Ground => chest::Swap::Actor(ground::name_for(&t.fake), ground::lift(&d, &info, &t.look, &t.actor)),
+            Place::Ground => chest::Swap::Actor(ground::name_for(&t.fake), ground::lift(&d, &mut lifts, &t.look, &t.actor)?),
             Place::Shop(_) | Place::Skull | Place::Holder | Place::Flow => continue,
         };
         let l = d.cat.by_name(&t.loc).ok_or_else(|| E::Msg(format!("{} is not in the location list", t.loc)))?;

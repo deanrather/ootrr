@@ -252,6 +252,17 @@ pub fn shape(shown: &str) -> &str {
     if shown == ACTOR { SHAPE } else { shown }
 }
 
+pub fn pose_name(shown: &str) -> Option<&'static str> {
+    (shown == ACTOR).then_some(POSE)
+}
+
+pub fn made_pose(rf: &mut Romfs, name: &str) -> Res<Option<Vec<u8>>> {
+    if name != POSE {
+        return Ok(None);
+    }
+    Ok(Some(posed(&rf.read_zs(&pose_file(LIKE_POSE))?)?))
+}
+
 pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
     let p: String = pack_of(ACTOR);
     if rf.has(&p)? || late.iter().any(|o| o.path == p) {
@@ -448,7 +459,11 @@ mod tests {
             assert_eq!(r.get("AnimationResources"), Some(&model::list(Some(POSE))), "{name}");
         }
         // The pickup on the ground is raised by the blade's reach, as its twin model's row says.
-        assert_eq!(crate::pickup_pack::lift::for_pack(&rf.read_byml(ACTOR_INFO).unwrap(), PACK), Some(crate::pickup_pack::lift::CAP as f32 / 1000.0));
+        let info: Byml = rf.read_byml(ACTOR_INFO).unwrap();
+        let mm: u32 = crate::pickup_pack::lift::of_row(&mut rf, rows::need(&info, SHAPE, ACTOR_INFO).unwrap(), &[POSE.to_string()]).unwrap();
+        println!("the Master Sword pickup is lifted {mm} mm");
+        assert!(mm > 0);
+        assert_eq!(crate::pickup_pack::lift::Lifts::new(&rf, &info).unwrap().pack(PACK).unwrap(), Some(mm as f32 / 1000.0));
         let sh: crate::shelf::actor::Shelf = crate::shelf::actor::make(&mut rf, Some(&base), ACTOR, None, &crate::shelf::shelf_name(ACTOR, 10), 10).unwrap();
         assert_eq!(sh.who, SWORD);
         let _ = std::fs::remove_dir_all(&base);
@@ -476,7 +491,7 @@ mod tests {
                     assert_eq!(r.get("AnimationResources"), Some(&model::list(Some(POSE))));
                     assert!(int(r, HEAP) >= int(shape, HEAP).max(int(&like, HEAP)) + HEAP_MARGIN as i64);
                     assert!(int(r, HEAP) <= PICKUP_HEAP.parse::<i64>().unwrap(), "the pickup heap must stay above the item's own");
-                    assert_eq!(crate::pickup_pack::lift::of_row(r), crate::pickup_pack::lift::of_row(shape));
+                    assert_eq!(crate::pickup_pack::lift::below_of(r), crate::pickup_pack::lift::below_of(shape));
                 }
                 2 => {
                     assert_eq!(text(ADULT_ROW), Some(actor_path(SWORD).as_str()));

@@ -291,6 +291,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
     }
     let mut probe: Romfs = rf.again()?;
     let info: Byml = rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO)?;
+    let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(rf, &info)?;
     let mut jobs: Vec<Job> = Vec::new();
     for it in items {
         if crate::pickup_persist::check_swaps_with(&mut probe, &[it.actor.as_str()], extra).is_err() {
@@ -342,7 +343,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let ph: u64 = pick_hash(j.h);
         let fl: String = flag(j.h);
         let spot: [f64; 3] = j.p.item_spot.ok_or_else(|| E::Msg(format!("enemy items: {} has no item spot", j.p.id)))?;
-        let lift: f32 = if extra.has(&j.item.actor) { crate::pickup_pack::lift::for_pack(&info, &j.item.actor).unwrap_or(0.0) } else { 0.0 };
+        let lift: f32 = if extra.has(&j.item.actor) { lifts.pack(&j.item.actor)?.unwrap_or(0.0) } else { 0.0 };
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
         let tell: bool = true;
