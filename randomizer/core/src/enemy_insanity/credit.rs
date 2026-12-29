@@ -38,6 +38,14 @@ pub struct Item {
     pub loc: String,
     pub item: String,
     pub actor: String,
+    pub junk: bool,
+}
+
+pub fn is_junk(d: &Data, item: &str) -> bool {
+    let Some(i) = d.item(item) else {
+        return true;
+    };
+    !i.adv && !crate::chest_size::GEAR.contains(&i.name.as_str())
 }
 
 pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<Vec<Item>> {
@@ -47,7 +55,7 @@ pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<Vec<I
             Some(a) => a.clone(),
             None => crate::pot_slice::targets::actor_of(d, loc, item, fixed)?,
         };
-        out.push(Item { loc: loc.clone(), item: item.clone(), actor });
+        out.push(Item { loc: loc.clone(), item: item.clone(), actor, junk: is_junk(d, item) });
     }
     Ok(out)
 }

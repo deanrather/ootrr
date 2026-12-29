@@ -89,6 +89,7 @@ pub struct Copy {
     pub path: String,
     pub adds: Vec<Member>,
     pub reveals: Vec<Option<Reveal>>,
+    pub tells: Vec<Option<String>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -345,11 +346,15 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let lift: f32 = if extra.has(&j.item.actor) { crate::pickup_pack::lift::for_pack(&info, &j.item.actor).unwrap_or(0.0) } else { 0.0 };
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
-        let tell: bool = true;
+        let tell: bool = !j.item.junk;
         let use_scene: bool = scene::needs_cutscene(&kind, j.p.pos, spot);
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
-            for n in [ph, tell_hash(j.h)] {
+            let mut check: Vec<u64> = vec![ph];
+            if tell {
+                check.push(tell_hash(j.h));
+            }
+            for n in check {
                 if raw.windows(8).any(|w| w == n.to_le_bytes()) || actors(y).iter().any(|a| hash_of(a) == Some(n)) {
                     return Err(E::Msg(format!("enemy items: the hash {n:016x} made for {} is already used in {stat}", j.p.id)));
                 }
@@ -359,7 +364,9 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             }
             let l: &mut Vec<Node> = list(y)?;
             l.push(pickup(&j.item.actor, ph, at, room.clone(), &fl));
-            l.push(tell_actor(TELL, tell_hash(j.h), tell_at, room.clone(), &fl));
+            if tell {
+                l.push(tell_actor(TELL, tell_hash(j.h), tell_at, room.clone(), &fl));
+            }
             if use_scene {
                 let (req, anc, _, _): (Node, Node, u64, u64) = scene::actors(j.h, ph, at, room);
                 l.push(req);
@@ -382,6 +389,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let mut refs: Vec<(String, u64)> = Vec::new();
         let mut adds: Vec<Member> = Vec::new();
         let mut reveals: Vec<Option<Reveal>> = Vec::new();
+        let mut tells: Vec<Option<String>> = Vec::new();
         for (id, s) in &spots {
             let pick: String = id_for(&s.actor, &format!("{SEED} {stat} {} pick", s.hash), &taken);
             taken.push(pick.clone());
@@ -391,6 +399,14 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
                 reveals.push(Some(scene::ids(&stat, s.hash, &mut taken, &mut refs)));
             } else {
                 reveals.push(None);
+            }
+            if s.tell {
+                let tid: String = id_for(TELL, &format!("{SEED} {stat} {} tell", s.hash), &taken);
+                taken.push(tid.clone());
+                refs.push((tid.clone(), tell_hash(s.hash)));
+                tells.push(Some(tid));
+            } else {
+                tells.push(None);
             }
         }
         let file: String = file_of(&from).ok_or_else(|| E::Msg(format!("enemy items: {from} is not a graph")))?;
@@ -406,7 +422,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             names(tag_of(&format!("{SEED} {stat} steered {g}"), &mut tagged))
         };
         extend(y, g, &from, &module, &refs)?;
-        out.copies.push(Copy { from: file, path, adds, reveals });
+        out.copies.push(Copy { from: file, path, adds, reveals, tells });
         out.spots.extend(spots.into_iter().map(|s| s.1));
     }
     let mut seen_copies: BS<&str> = BS::new();
@@ -423,6 +439,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             let mut refs: Vec<(String, u64)> = Vec::new();
             let mut ms: Vec<Member> = Vec::new();
             let mut reveals: Vec<Option<Reveal>> = Vec::new();
+            let mut tells: Vec<Option<String>> = Vec::new();
             for (kind, s) in chunk {
                 let id: String = id_for(kind, &format!("{SEED} {stat} {} enemy", s.hash), &taken);
                 taken.push(id.clone());
@@ -436,6 +453,14 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
                 } else {
                     reveals.push(None);
                 }
+                if s.tell {
+                    let tid: String = id_for(TELL, &format!("{SEED} {stat} {} tell", s.hash), &taken);
+                    taken.push(tid.clone());
+                    refs.push((tid.clone(), tell_hash(s.hash)));
+                    tells.push(Some(tid));
+                } else {
+                    tells.push(None);
+                }
             }
             let (module, path): (String, String) = names(tag_of(&format!("{SEED} {stat} {ci}"), &mut tagged));
             let gh: u64 = fresh(&[raw.as_slice()], &format!("{SEED} {stat} group {ci}"));
@@ -444,7 +469,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
                 template = Some(rf.read(logic::GRAPH)?);
             }
             let t: &[u8] = template.as_deref().ok_or(E::Format("enemy items: no template graph"))?;
-            let bytes: Vec<u8> = build_with_reveals(t, &ms, &reveals, Some(&path))?;
+            let bytes: Vec<u8> = build_with_reveals(t, &ms, &reveals, &tells, Some(&path))?;
             out.graphs.push((path, bytes));
             out.spots.extend(chunk.iter().map(|s| s.1.clone()));
         }
@@ -492,7 +517,21 @@ pub fn build_for(template: &[u8], ms: &[Member], path: &str) -> Res<Vec<u8>> {
 
 fn build_with(template: &[u8], ms: &[Member], path: Option<&str>) -> Res<Vec<u8>> {
     let none: Vec<Option<Reveal>> = vec![None; ms.len()];
-    build_with_reveals(template, ms, &none, path)
+    let no_tells: Vec<Option<String>> = vec![None; ms.len()];
+    build_with_reveals(template, ms, &none, &no_tells, path)
+}
+
+fn wire_tell(a: &mut Ainb, dead: (usize, i16), id: &str) -> Res<()> {
+    logic::unused(a, id)?;
+    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
+    let on: Vec<u8> = 1u32.to_le_bytes().to_vec();
+    let name: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
+    let seed: String = format!("{SEED} {id}");
+    let mut s: Spec = Spec::node(ACTOR, &seed).prop(STR, NAME, name).idle(BOOL, CREATE, on);
+    s = s.linked(BOOL, "Logic_Delete", dead.0, dead.1).idle(BOOL, "RespawnTrigger", zero).spare(BOOL, DEAD).spare(BOOL, "Logic_Alive");
+    s.role = QUERY;
+    a.add_node(&s)?;
+    Ok(())
 }
 
 fn wire_pickup(a: &mut Ainb, create: (usize, i16), m: &Member) -> Res<()> {
@@ -512,7 +551,7 @@ fn wire_pickup(a: &mut Ainb, create: (usize, i16), m: &Member) -> Res<()> {
     Ok(())
 }
 
-fn build_with_reveals(template: &[u8], ms: &[Member], reveals: &[Option<Reveal>], path: Option<&str>) -> Res<Vec<u8>> {
+fn build_with_reveals(template: &[u8], ms: &[Member], reveals: &[Option<Reveal>], tells: &[Option<String>], path: Option<&str>) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(template)?;
     if let Some(p) = path {
         retitle(&mut a, p);
@@ -522,7 +561,7 @@ fn build_with_reveals(template: &[u8], ms: &[Member], reveals: &[Option<Reveal>]
     } else {
         None
     };
-    for (m, rev) in ms.iter().zip(reveals.iter()) {
+    for ((m, rev), tell) in ms.iter().zip(reveals.iter()).zip(tells.iter()) {
         let at: usize = enemy_node(&mut a, &m.id)?;
         match (rev, q) {
             (Some(r), Some(qn)) => {
@@ -530,6 +569,9 @@ fn build_with_reveals(template: &[u8], ms: &[Member], reveals: &[Option<Reveal>]
                 wire_pickup(&mut a, create, m)?;
             }
             _ => logic::reveal(&mut a, at, m)?,
+        }
+        if let Some(tid) = tell {
+            wire_tell(&mut a, (at, 0), tid)?;
         }
     }
     checked(&a, "a new logic graph")
@@ -548,7 +590,7 @@ pub fn node_named(a: &Ainb, id: &str) -> Res<usize> {
     }
 }
 
-fn adopt_one(a: &mut Ainb, m: &Member, rev: Option<&Reveal>, q: Option<usize>) -> Res<()> {
+fn adopt_one(a: &mut Ainb, m: &Member, rev: Option<&Reveal>, tell: Option<&str>, q: Option<usize>) -> Res<()> {
     logic::unused(a, &m.pick)?;
     let at: usize = node_named(a, &m.id)?;
     if a.role(at) != QUERY {
@@ -560,7 +602,11 @@ fn adopt_one(a: &mut Ainb, m: &Member, rev: Option<&Reveal>, q: Option<usize>) -
         (Some(r), Some(qn)) => scene::wire(a, r, (at, dead), &m.flag, qn)?,
         _ => (at, dead),
     };
-    wire_pickup(a, create, m)
+    wire_pickup(a, create, m)?;
+    if let Some(tid) = tell {
+        wire_tell(a, (at, dead), tid)?;
+    }
+    Ok(())
 }
 
 pub fn adopt(owner: &[u8], adds: &[Member]) -> Res<Vec<u8>> {
@@ -569,10 +615,11 @@ pub fn adopt(owner: &[u8], adds: &[Member]) -> Res<Vec<u8>> {
 
 pub fn adopt_as(owner: &[u8], adds: &[Member], path: Option<&str>) -> Res<Vec<u8>> {
     let none: Vec<Option<Reveal>> = vec![None; adds.len()];
-    adopt_with_reveals(owner, adds, &none, path)
+    let no_tells: Vec<Option<String>> = vec![None; adds.len()];
+    adopt_with_reveals(owner, adds, &none, &no_tells, path)
 }
 
-fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>], path: Option<&str>) -> Res<Vec<u8>> {
+fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>], tells: &[Option<String>], path: Option<&str>) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(owner)?;
     if let Some(p) = path {
         retitle(&mut a, p);
@@ -582,8 +629,8 @@ fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>],
     } else {
         None
     };
-    for (m, rev) in adds.iter().zip(reveals.iter()) {
-        adopt_one(&mut a, m, rev.as_ref(), q)?;
+    for ((m, rev), tell) in adds.iter().zip(reveals.iter()).zip(tells.iter()) {
+        adopt_one(&mut a, m, rev.as_ref(), tell.as_deref(), q)?;
     }
     checked(&a, "a copied room graph")
 }
@@ -665,7 +712,7 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
     for c in &plan.copies {
         let raw: Vec<u8> = source(rf, work, outs, &c.from)?;
         let renamed: Option<&str> = (c.path != c.from).then_some(c.path.as_str());
-        let z: Vec<u8> = adopt_with_reveals(&raw, &c.adds, &c.reveals, renamed)?;
+        let z: Vec<u8> = adopt_with_reveals(&raw, &c.adds, &c.reveals, &c.tells, renamed)?;
         let old: usize = if c.path == c.from { raw.len() } else { 0 };
         put_out(outs, c.path.clone(), old, z);
     }
