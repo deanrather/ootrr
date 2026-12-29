@@ -229,7 +229,11 @@ pub fn build_held_with(
 ) -> Res<Built> {
     let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
     let order: Verdict = fixed_actors(&d, seed)?;
-    let wants: BM<String, Want> = need(&d, seed, &order.assign)?;
+    let mut wants: BM<String, Want> = need(&d, seed, &order.assign)?;
+    if behaviors.treasure_gem || crate::agony_stone::on(&seed.settings()?.settings)? {
+        let w: Want = crate::agony_stone::gem::want()?;
+        wants.entry(w.name.clone()).or_insert(w);
+    }
     let gives: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
     let foes: Vec<crate::enemy_insanity::credit::Item> = crate::enemy_insanity::credit::items(&d, seed, &order.assign)?;
     let twins: Vec<&str> = fall::wanted(gives.iter().map(|g| g.actor.as_str()).chain(foes.iter().map(|g| g.actor.as_str())));
@@ -248,7 +252,7 @@ pub fn build_held_with(
     let base: PB = b.root.join("romfs");
     let mut packs: Vec<Job> = jobs(&wants, false)?;
     for j in packs.iter_mut().filter(|j| crate::agony_stone::TIERS.contains(&j.spec.item.as_str())) {
-        j.layers.replay = d.family(crate::agony_stone::ITEM).is_some();
+        j.layers.replay = j.spec.item == crate::agony_stone::SECOND || d.family(crate::agony_stone::ITEM).is_some();
     }
     batch::run(romfs, Some(&base), &packs)?;
     if !twins.is_empty() {
