@@ -13,9 +13,12 @@ use crate::tex::repaint::{repaint, Count};
 use crate::tex::surface::{self, Kind};
 use crate::zs;
 
+pub type Shade = fn([u8; 3]) -> [u8; 3];
+
 pub const FMDB: &str = "Obj_Ootrr_HpDark";
 pub const MODEL: &str = "Component/ModelInfo/Obj_Ootrr_HpDark.engine__component__ModelInfo.bgyml";
-pub const SHADE: f32 = 0.25;
+pub const CHARCOAL: [f32; 3] = [0.16, 0.145, 0.145];
+pub const SHADES: [Shade; 2] = [charcoal, black];
 pub const TEXTURES: [(&str, &str); 2] = [("Mt_Obj_Heart_Alb", "Mt_Obj_HpDrk_Alb"), ("Mt_Obj_Heart_Emm", "Mt_Obj_HpDrk_Emm")];
 pub const MATERIAL: (&str, &str) = ("Mt_Obj_Heart", "Mt_Obj_HpDrk");
 pub const SHAPE: (&str, &str) = ("BodyMesh_low1__Mt_Obj_Heart", "BodyMesh_low1__Mt_Obj_HpDrk");
@@ -30,8 +33,14 @@ pub fn sources() -> Vec<String> {
     v
 }
 
-pub fn dim(px: [u8; 3]) -> [u8; 3] {
-    px.map(|v| (f32::from(v) * SHADE).round() as u8)
+pub fn charcoal(px: [u8; 3]) -> [u8; 3] {
+    let [r, g, b]: [f32; 3] = px.map(f32::from);
+    let luma: f32 = 0.299 * r + 0.587 * g + 0.114 * b;
+    CHARCOAL.map(|k| (luma * k).round() as u8)
+}
+
+pub fn black(_: [u8; 3]) -> [u8; 3] {
+    [0; 3]
 }
 
 fn padding(b: &[u8], name: &str) -> Res<usize> {
@@ -42,10 +51,10 @@ fn padding(b: &[u8], name: &str) -> Res<usize> {
     Ok(data.chunks_exact(k.bytes()).filter(|c| c.iter().all(|x| *x == 0)).count())
 }
 
-pub fn texture(raw: &[u8], old: &str, new: &str) -> Res<Vec<u8>> {
+pub fn texture(raw: &[u8], old: &str, new: &str, shade: Shade) -> Res<Vec<u8>> {
     let empty: usize = padding(raw, old)?;
     let mut b: Vec<u8> = raw.to_vec();
-    let n: Count = repaint(&mut b, &dim)?;
+    let n: Count = repaint(&mut b, &shade)?;
     if n.changed == 0 || n.skipped != empty {
         return Err(bad(&format!("{old} could not be darkened, {} of {} blocks were skipped and {empty} are empty", n.skipped, n.blocks)));
     }
@@ -90,11 +99,11 @@ pub fn stage(rf: &mut Romfs, rst: &Rst, m: &mut Made) -> Res<()> {
     let z: Vec<u8> = rf.read(&source())?;
     let heart: Vec<u8> = rf.zs.decompress(&z)?;
     add(m, rst, &source(), file(), &z, heart.len(), &model(&heart)?)?;
-    for (old, new) in TEXTURES {
+    for ((old, new), shade) in TEXTURES.into_iter().zip(SHADES) {
         let from: String = tex_file(old);
         let tz: Vec<u8> = rf.read(&from)?;
         let raw: Vec<u8> = rf.zs.decompress(&tz)?;
-        add(m, rst, &from, tex_file(new), &tz, raw.len(), &texture(&raw, old, new)?)?;
+        add(m, rst, &from, tex_file(new), &tz, raw.len(), &texture(&raw, old, new, shade)?)?;
     }
     Ok(())
 }
@@ -125,18 +134,21 @@ mod tests {
     }
 
     #[test]
-    fn feat_both_dark_textures_hold_a_quarter_of_the_heart_s_colour() {
+    fn feat_the_dark_heart_is_near_black_without_red_and_does_not_glow() {
         let Some(mut rf) = real() else { return };
-        for (old, new) in TEXTURES {
+        let mut seen: Vec<[f64; 3]> = Vec::new();
+        for ((old, new), shade) in TEXTURES.into_iter().zip(SHADES) {
             let raw: Vec<u8> = rf.read_zs(&tex_file(old)).unwrap();
-            let b: Vec<u8> = texture(&raw, old, new).unwrap();
+            let b: Vec<u8> = texture(&raw, old, new, shade).unwrap();
             let (was, now): ([f64; 3], [f64; 3]) = (mean(&raw, old), mean(&b, new));
             eprintln!("{old} {was:.1?} -> {new} {now:.1?}");
-            for k in 0..3 {
-                assert!((now[k] - was[k] * f64::from(SHADE)).abs() < 3.0, "{new}: {was:?} {now:?}");
-            }
-            assert!(was[0] > 40.0 && now[0] < was[0] * 0.35, "{new}: {was:?} {now:?}");
+            assert!(was[0] > 40.0, "{old}: {was:?}");
+            seen.push(now);
         }
+        let [albedo, glow]: [[f64; 3]; 2] = seen.try_into().unwrap();
+        assert!(albedo.iter().all(|v| *v > 0.0 && *v < 20.0), "{albedo:?}");
+        assert!((albedo[0] - albedo[1]).abs() < 3.0 && (albedo[0] - albedo[2]).abs() < 3.0, "{albedo:?}");
+        assert_eq!(glow, [0.0; 3]);
     }
 
     #[test]
