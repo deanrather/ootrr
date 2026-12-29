@@ -241,6 +241,7 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, o: &Opts, master_swo
     if o.hook_can_swap() {
         hook_wheel::stage(rf, late, work)?;
     }
+    utility::stage(rf, late, work, o)?;
     Ok(())
 }
 
@@ -354,6 +355,7 @@ mod tests {
             "Pack/Actor/Item_Sword_Master.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Silver.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Gold.pack.zs",
+            utility::SILVER_BLOCK_LOGIC,
             crate::rsizetable::TABLE_PATH,
         ] {
             let p: std::path::PathBuf = f.split('/').fold(out.clone(), |a, x| a.join(x));
