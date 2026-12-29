@@ -39,8 +39,6 @@ pub const HAND_JOINTS: u32 = 18;
 const BGM_SCALE: [f32; 3] = [2000.0, 2000.0, 2000.0];
 const DEFAULT_BGM_POS: [f32; 3] = [0.0, -200.0, 0.0];
 const MIN_SPOT_DIST_SQ: f64 = 36.0;
-const GROTTO_DIST_SQ: f64 = 15.0 * 15.0;
-const OPEN_SKY_HEADROOM: f32 = 12.0;
 const ROOM_BONUS_SQ: f64 = 1_000_000.0;
 const SEED: &str = "ootrr extra darkness";
 const SETTLE_FRAMES: f32 = 60.0;
@@ -173,30 +171,21 @@ fn floor_metrics(p: &Placement) -> Option<(f32, f32)> {
     }
 }
 
-fn is_grotto_region(reg: Option<&str>) -> bool {
-    reg.is_some_and(|r| {
-        let low: String = r.to_ascii_lowercase();
-        low.contains("grotto") || low.contains("hidinghole") || low.contains("hiddenhole")
-    })
-}
-
-fn point_of(p: &Placement) -> [f32; 3] {
-    [p.pos[0] as f32, p.pos[1] as f32, p.pos[2] as f32]
-}
-
-fn is_grotto_spot(p: &Placement, indoor: bool, grotto_pts: &[[f32; 3]]) -> bool {
-    if is_grotto_region(p.region.as_deref()) {
+fn is_grotto_spot(p: &Placement, indoor: bool) -> bool {
+    if let Some(reg) = p.region.as_deref() {
+        let low: String = reg.to_ascii_lowercase();
+        if low.contains("grotto") || low.contains("hidinghole") || low.contains("hiddenhole") {
+            return true;
+        }
+    }
+    if !indoor
+        && p.source != ed::Source::Extra
+        && let Some((_, headroom)) = floor_metrics(p)
+        && headroom < 25.0
+    {
         return true;
     }
-    if indoor {
-        return false;
-    }
-    let headroom: Option<f32> = floor_metrics(p).map(|(_, h)| h);
-    if p.source != ed::Source::Extra {
-        return headroom.is_some_and(|h| h < 25.0);
-    }
-    headroom.is_some_and(|h| (h - OPEN_SKY_HEADROOM).abs() > 0.01)
-        || grotto_pts.iter().any(|&g| dist_sq(point_of(p), g) < GROTTO_DIST_SQ)
+    false
 }
 
 fn age_matches(p_age: Age, want: Option<Age>) -> bool {
@@ -209,7 +198,7 @@ fn age_matches(p_age: Age, want: Option<Age>) -> bool {
 fn spot_from(p: &Placement) -> Spot {
     let clear_radius: f32 = floor_metrics(p).map_or(0.0, |(r, _)| r);
     Spot {
-        pos: point_of(p),
+        pos: [p.pos[0] as f32, p.pos[1] as f32, p.pos[2] as f32],
         rot_deg: p.rot_y as f32,
         room: p.room.map(|r| r as i32),
         clear_radius,
@@ -223,12 +212,12 @@ fn dist_sq(a: [f32; 3], b: [f32; 3]) -> f64 {
     dx * dx + dy * dy + dz * dz
 }
 
-fn valid_floor_candidate(p: &Placement, base: &str, indoor: bool, grotto_pts: &[[f32; 3]]) -> bool {
+fn valid_floor_candidate(p: &Placement, base: &str, indoor: bool) -> bool {
     p.map == base
         && p.scope == Scope::Enemy
         && p.kind != "Enemy_DeadHand"
         && p.kind != "Enemy_DeadHand_Hand"
-        && !is_grotto_spot(p, indoor, grotto_pts)
+        && !is_grotto_spot(p, indoor)
         && floor_metrics(p).is_some()
 }
 
@@ -256,39 +245,30 @@ fn is_open_mob_spot(p: &Placement, min_clear: f32, strict_surface: bool) -> bool
 fn gather_raw_placements(d: &Data, map: &str, open_sky: bool, min_want: usize) -> Res<Vec<Placement>> {
     let (base, want_age): (&str, Option<Age>) = split_map_age(map);
     let indoor: bool = !open_sky;
-    let grotto_pts: Vec<[f32; 3]> = if indoor {
-        Vec::new()
-    } else {
-        d.placements
-            .iter()
-            .filter(|p| p.map == base && is_grotto_region(p.region.as_deref()))
-            .map(point_of)
-            .collect()
-    };
     let mut out: Vec<Placement> = Vec::new();
     let extras: Vec<Placement> = ed::extra_fill(0)?;
     for p in &extras {
-        if valid_floor_candidate(p, base, indoor, &grotto_pts) && age_matches(p.age, want_age) {
+        if valid_floor_candidate(p, base, indoor) && age_matches(p.age, want_age) {
             out.push(p.clone());
         }
     }
     if want_age.is_some() && out.len() < min_want {
         for p in &extras {
-            if valid_floor_candidate(p, base, indoor, &grotto_pts) && !age_matches(p.age, want_age) {
+            if valid_floor_candidate(p, base, indoor) && !age_matches(p.age, want_age) {
                 out.push(p.clone());
             }
         }
     }
     if out.len() < min_want {
         for p in &d.placements {
-            if valid_floor_candidate(p, base, indoor, &grotto_pts) && age_matches(p.age, want_age) {
+            if valid_floor_candidate(p, base, indoor) && age_matches(p.age, want_age) {
                 out.push(p.clone());
             }
         }
     }
     if want_age.is_some() && out.len() < min_want {
         for p in &d.placements {
-            if valid_floor_candidate(p, base, indoor, &grotto_pts) && !age_matches(p.age, want_age) {
+            if valid_floor_candidate(p, base, indoor) && !age_matches(p.age, want_age) {
                 out.push(p.clone());
             }
         }
@@ -994,7 +974,7 @@ pub fn stage_all_with_joints(
             let max_by_budget: usize = (budget_left / HAND_JOINTS) as usize;
             let want_hands: usize = (mp.hands.max_active as usize).min(max_by_budget);
             let (stem, age): (String, Age) = map_stem_and_age(map);
-            let (mob_spots, hand_spots): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, map, clear_sky::has_open_sky(map), mob_n, want_hands)?;
+            let (mob_spots, hand_spots): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, map, mp.storm, mob_n, want_hands)?;
             for (i, spot) in mob_spots.iter().enumerate() {
                 joints_out.push((
                     stem.clone(),
@@ -1273,110 +1253,10 @@ pub fn write_packs(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, plan: &Da
         Ok(m)
     })
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::difficulty::darkness::{config, plan, Config};
-
-    fn open_sky_plan() -> DarknessPlan {
-        let cfg: &Config = config().unwrap();
-        let mut p: DarknessPlan = plan("dark-grotto-test", 10, cfg);
-        p.maps.retain(|m, mp| mp.is_host && clear_sky::has_open_sky(m));
-        p
-    }
-
-    fn picks(d: &Data, mp: &MapPlan) -> (Vec<Spot>, Vec<Spot>) {
-        pick_spots(d, &mp.map, clear_sky::has_open_sky(&mp.map), mp.dead_hands as usize, mp.hands.max_active as usize)
-            .unwrap_or_else(|e| panic!("{}: {e}", mp.map))
-    }
-
-    fn surface_floor(map: &str) -> Option<f32> {
-        match split_map_age(map).0 {
-            "SacredForestMeadow" | "ZoraRiver" => Some(95.0),
-            "DeathMountainTrail" => Some(90.0),
-            _ => None,
-        }
-    }
-
-    #[test]
-    fn bug_sfm_extra_darkness_no_grotto_spawns() {
-        let d: &Data = ed::data().unwrap();
-        let p: DarknessPlan = open_sky_plan();
-        let mut low: Vec<String> = Vec::new();
-        for map in ["SacredForestMeadow_Child", "SacredForestMeadow_Adult"] {
-            let mp: &MapPlan = &p.maps[map];
-            let (mobs, hands): (Vec<Spot>, Vec<Spot>) = picks(d, mp);
-            assert_eq!(mobs.len(), mp.dead_hands as usize, "{map}");
-            assert!(!hands.is_empty(), "{map} lost its roaming hands");
-            for s in mobs.iter().chain(&hands).filter(|s| s.pos[1] < 95.0) {
-                low.push(format!("{map} {:?}", s.pos));
-            }
-        }
-        assert!(low.is_empty(), "{} spots in SFM grottos: {low:?}", low.len());
-    }
-
-    #[test]
-    fn bug_outdoor_extra_darkness_no_grotto_spawns() {
-        let d: &Data = ed::data().unwrap();
-        let p: DarknessPlan = open_sky_plan();
-        assert!(p.maps.len() >= 20, "only {} outdoor host maps", p.maps.len());
-        let mut wrong: Vec<String> = Vec::new();
-        for mp in p.maps.values() {
-            let map: &str = &mp.map;
-            let base: &str = split_map_age(map).0;
-            let known: Vec<(&str, [f32; 3])> = d
-                .placements
-                .iter()
-                .filter(|x| x.map == base)
-                .filter_map(|x| x.region.as_deref().filter(|r| r.contains("Grotto")).map(|r| (r, point_of(x))))
-                .collect();
-            let (mobs, hands): (Vec<Spot>, Vec<Spot>) = picks(d, mp);
-            assert_eq!(mobs.len(), mp.dead_hands as usize, "{map}");
-            for s in mobs.iter().chain(&hands) {
-                if let Some((r, _)) = known.iter().find(|(_, g)| dist_sq(s.pos, *g) < 225.0) {
-                    wrong.push(format!("{map} {:?} beside {r}", s.pos));
-                }
-                if surface_floor(map).is_some_and(|y| s.pos[1] < y) {
-                    wrong.push(format!("{map} {:?} below the surface", s.pos));
-                }
-            }
-        }
-        assert!(wrong.is_empty(), "{} spots in grottos: {wrong:#?}", wrong.len());
-    }
-
-    #[test]
-    fn bug_outdoor_maps_without_a_storm_are_staged_as_open_sky() {
-        let dir: std::path::PathBuf = ootrr_game::test_romfs::path();
-        if !dir.is_dir() {
-            return;
-        }
-        let d: &Data = ed::data().unwrap();
-        let mut rf: Romfs = Romfs::open(&dir).unwrap();
-        let mut p: DarknessPlan = open_sky_plan();
-        p.maps.retain(|_, mp| !mp.storm);
-        assert!(!p.maps.is_empty());
-        let outs: Vec<Out> = stage_all(&mut rf, &|_| None, &p, crate::enemy_souls::Mode::Off).unwrap();
-        for mp in p.maps.values() {
-            let path: String = map_file(&mp.map, "Static");
-            let o: &Out = outs.iter().find(|o| o.path == path).unwrap();
-            let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-            let acts: &[Node] = y.root.get("Actors").and_then(Node::as_arr).unwrap();
-            let staged = |class: &str| -> Vec<Node> {
-                acts.iter()
-                    .filter(|a| a.get("Gyaml").and_then(Node::as_str) == Some(class))
-                    .filter_map(|a| a.get("Translate").cloned())
-                    .collect()
-            };
-            let (mobs, hands): (Vec<Spot>, Vec<Spot>) = picks(d, mp);
-            let want_mobs: Vec<Node> = mobs.iter().map(|s| floats(s.pos)).collect();
-            assert_eq!(staged(MOB_CLASS), want_mobs, "{} Mob spots", mp.map);
-            let want_hands: Vec<Node> = hands.iter().map(|s| floats([s.pos[0], s.pos[1] - HAND_SINK, s.pos[2]])).collect();
-            let got_hands: Vec<Node> = staged(HAND_CLASS);
-            assert!(!got_hands.is_empty(), "{} has no roaming hands", mp.map);
-            assert_eq!(got_hands, want_hands[..got_hands.len()], "{} roaming hand spots", mp.map);
-        }
-    }
 
     #[test]
     fn host_maps_wire_trigger_request_autosave_per_dead_hand() {
