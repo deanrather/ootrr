@@ -100,7 +100,6 @@ pub const FUSES: &str = "random_fuses";
 pub const RANDOMIZER: &str = "enemy_randomizer";
 pub const GROUPS: &str = "enemy_groups";
 pub const MINIBOSSES_ANYWHERE: &str = "minibosses_anywhere";
-pub const SPHERE_SCALING: &str = "enemy_sphere_scaling";
 pub const SIZES: &str = "enemy_sizes";
 pub const SIZES_HEALTH: &str = "enemy_sizes_health";
 pub const RANDOM_SIZES: &str = "random_enemy_sizes";
@@ -142,7 +141,6 @@ pub const FUSES_NUM: u16 = 151;
 pub const RANDOMIZER_NUM: u16 = 150;
 pub const GROUPS_NUM: u16 = 761;
 pub const MINIBOSSES_ANYWHERE_NUM: u16 = 762;
-pub const SPHERE_SCALING_NUM: u16 = 763;
 pub const SIZES_NUM: u16 = 145;
 pub const SIZES_HEALTH_NUM: u16 = 146;
 pub const RANDOM_SIZES_NUM: u16 = 621;
@@ -198,7 +196,6 @@ pub struct Opts {
     pub mix: swap_mix::Mix,
     pub groups: Option<Vec<String>>,
     pub minibosses_anywhere: bool,
-    pub sphere_scaling: bool,
     pub random_sizes: bool,
     pub one_hit: bool,
     pub invisible: invisible::Mode,
@@ -215,7 +212,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, sphere_scaling: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts::default() }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts::default() }
     }
 }
 
@@ -378,9 +375,7 @@ impl Opts {
             if self.minibosses_anywhere {
                 out.push("Minibosses can appear in ordinary enemy spots, and miniboss rooms can hold ordinary enemies.".to_string());
             }
-            if self.sphere_scaling {
-                out.push("Weaker enemies appear more often in early areas and tougher enemies appear more often in later spheres.".to_string());
-            }
+            out.push("Weaker enemies appear more often in early areas and tougher enemies appear more often in later spheres.".to_string());
         }
         if self.fairy_helps {
             out.push("When you use a bottled fairy, or one revives you, every enemy and boss that is awake heals to full health too.".to_string());
@@ -478,7 +473,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), sphere_scaling: flag(SPHERE_SCALING), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts { enabled: flag(enhance_enemies::SETTING) } };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts { enabled: flag(enhance_enemies::SETTING) } };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let market_open: bool = s.text(crate::start_age::SETTING).map(|t| t == "adult").unwrap_or(false) && s.text(crate::door_gate::SETTING).map(|t| t != crate::door_gate::OPEN).unwrap_or(false) && s.flag(crate::enemy_souls::SETTING).unwrap_or(false);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
@@ -678,11 +673,11 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
 
 #[allow(clippy::too_many_arguments)]
 pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
-    stage_planned_mode_with(rf, o, have, seed, plando, notes, gates, soul_mode, None)
+    stage_planned_mode_with(rf, o, have, seed, plando, notes, gates, soul_mode, None, None)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn stage_planned_mode_with(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode, spheres: Option<&enemy_plan::SphereMap>) -> Res<Vec<Out>> {
+pub fn stage_planned_mode_with(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode, pass1: Option<&enemy_plan::SphereMap>, pass2: Option<&enemy_plan::SphereMap>) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
         if let Some(x) = pack_out(rf, have, &f, o)? {
@@ -783,7 +778,9 @@ pub fn stage_planned_mode_with(rf: &mut Romfs, o: &Opts, have: Have, seed: &str,
     let gl: Vec<gates::Gate> = o.gate_list();
     let planned: Option<enemy_plan::Plan> = if o.mix.on() || !plando.is_empty() {
         let ed: &enemy_data::Data = enemy_data::data()?;
-        Some(enemy_plan::planned_with(seed, o.mix, ed, &fits(ed, o)?, plando, spheres)?)
+        let f: enemy_plan::Fits = fits(ed, o)?;
+        let locked: std::collections::BTreeSet<&str> = if pass2.is_some() { enemy_plan::locked(ed, &f, soul_mode)? } else { std::collections::BTreeSet::new() };
+        Some(enemy_plan::planned_two_pass(seed, o.mix, ed, &f, plando, pass1, pass2, &locked)?)
     } else {
         None
     };
@@ -791,7 +788,7 @@ pub fn stage_planned_mode_with(rf: &mut Romfs, o: &Opts, have: Have, seed: &str,
     let mut gput: Vec<enemy_write::Put> = Vec::new();
     if !gl.is_empty() {
         let base: &[enemy_plan::Pick] = planned.as_ref().map_or(&[][..], |p| p.picks.as_slice());
-        gate = gate_picks_with(o, seed, base, spheres)?;
+        gate = gate_picks_with(o, seed, base, pass1)?;
         let ov: std::collections::HashMap<String, String> = base.iter().chain(gate.iter()).filter(|p| p.from != p.to).map(|p| (p.id.clone(), p.to.clone())).collect();
         step(rf, &mut outs, have, |rf, have| {
             let (x, ps): (Vec<Out>, Vec<enemy_write::Put>) = gates::stage_with_mode(rf, have, &gl, &ov, soul_mode)?;
@@ -819,7 +816,7 @@ pub fn stage_planned_mode_with(rf: &mut Romfs, o: &Opts, have: Have, seed: &str,
     let mut puts: Vec<enemy_write::Put> = Vec::new();
     if o.extra > 0 || (!gl.is_empty() && (o.mix.on() || !plando.is_empty())) {
         let base: Vec<enemy_plan::Pick> = picked.iter().chain(gate.iter()).cloned().collect();
-        let ex: enemy_plan::Extras = enemy_plan::extras_with_spheres(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base, spheres)?;
+        let ex: enemy_plan::Extras = enemy_plan::extras_with_spheres(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base, pass2.or(pass1))?;
         notes.extend(ex.note());
         notes.extend(ex.warn);
         adds = ex.adds;
@@ -903,11 +900,11 @@ pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, p
 }
 
 pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
-    worked_mode_with(rf, pk, o, seed, plando, soul_mode, late, None)
+    worked_mode_with(rf, pk, o, seed, plando, soul_mode, late, None, None)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn worked_mode_with(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, late: &mut Vec<Out>, spheres: Option<&enemy_plan::SphereMap>) -> Res<(Vec<String>, bool)> {
+pub fn worked_mode_with(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, late: &mut Vec<Out>, pass1: Option<&enemy_plan::SphereMap>, pass2: Option<&enemy_plan::SphereMap>) -> Res<(Vec<String>, bool)> {
     let mut notes: Vec<String> = Vec::new();
     let mut gates: bool = false;
     if !o.any() && plando.is_empty() && !soul_mode.on() {
@@ -916,7 +913,7 @@ pub fn worked_mode_with(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, see
     let root: std::path::PathBuf = pk.work.join("romfs");
     let outs: Vec<Out> = crate::staging::with_staged(&root, |disk| {
         let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| disk(p)) };
-        stage_planned_mode_with(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode, spheres)
+        stage_planned_mode_with(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode, pass1, pass2)
     })?;
     merge(late, outs);
     Ok((notes, gates))
@@ -974,7 +971,8 @@ mod tests {
         assert_ne!(any, was);
         let o: Opts = read(&Settings::decode(&any).unwrap().settings, &mut bad);
         assert!(o.mix == swap_mix::Mix::PureRandom && o.any() && !o.packs());
-        assert_eq!(o.notes(), vec![enemy_write::NOTE.to_string(), swap_mix::note(swap_mix::Mix::PureRandom)]);
+        assert_eq!(o.notes()[..2], [enemy_write::NOTE.to_string(), swap_mix::note(swap_mix::Mix::PureRandom)]);
+        assert!(o.notes().len() == 3 && o.notes()[2].contains("later spheres"), "{:?}", o.notes());
         for (v, want) in [(true, "ground"), (false, "off")] {
             let j: crate::json::Json = crate::json::Json::obj().with(RANDOMIZER, crate::json::Json::Bool(v));
             let l: Settings = Settings::from_json(&j).unwrap().settings;
@@ -3013,40 +3011,14 @@ mod tests {
         s.set(RANDOMIZER, Value::s("random")).unwrap();
         let o_false: Opts = read(&s, &mut bad);
         assert!(!o_false.minibosses_anywhere);
-        assert_eq!(o_false.notes().len(), 2);
+        assert_eq!(o_false.notes().len(), 3);
         s.set(MINIBOSSES_ANYWHERE, Value::Bool(true)).unwrap();
         let code: String = s.encode().unwrap();
         let back: Settings = Settings::decode(&code).unwrap().settings;
         let o_true: Opts = read(&back, &mut bad);
         assert!(o_true.minibosses_anywhere);
-        assert_eq!(o_true.notes().len(), 3);
+        assert_eq!(o_true.notes().len(), 4);
         assert!(o_true.notes()[2].contains("Minibosses"));
-        assert!(bad.is_empty(), "{bad:?}");
-    }
-
-    #[test]
-    fn feat_sphere_scaling_setting_defaults_off_and_is_settings_string_safe() {
-        assert_eq!((SPHERE_SCALING, SPHERE_SCALING_NUM), ("enemy_sphere_scaling", 763));
-        let st: &crate::settings::Setting = crate::settings::schema().get(SPHERE_SCALING).unwrap();
-        assert_eq!((st.num, &st.default), (763, &Value::Bool(false)));
-        assert!(!st.tip.contains(';') && !st.tip.contains('\u{2014}'), "{}", st.tip);
-        assert!(!Opts::default().sphere_scaling);
-        let mut bad: Vec<String> = Vec::new();
-        let mut s: Settings = Settings::default();
-        let plain: String = s.encode().unwrap();
-        s.set(SPHERE_SCALING, Value::Bool(false)).unwrap();
-        assert_eq!(s.encode().unwrap(), plain);
-        s.set(RANDOMIZER, Value::s("random")).unwrap();
-        let old: String = s.encode().unwrap();
-        let before: Opts = read(&Settings::decode(&old).unwrap().settings, &mut bad);
-        assert!(!before.sphere_scaling);
-        s.set(SPHERE_SCALING, Value::Bool(true)).unwrap();
-        let on: String = s.encode().unwrap();
-        assert_ne!(on, old);
-        let after: Opts = read(&Settings::decode(&on).unwrap().settings, &mut bad);
-        assert_eq!(after, Opts { sphere_scaling: true, ..before.clone() });
-        assert_eq!(after.notes().len(), before.notes().len() + 1);
-        assert!(after.notes().iter().any(|n| n.contains("later spheres")));
         assert!(bad.is_empty(), "{bad:?}");
     }
 

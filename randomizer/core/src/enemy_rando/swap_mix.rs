@@ -108,7 +108,7 @@ pub fn merge_old(v: &mut crate::settings::Vals, old: Option<Mix>, warn: &mut Vec
 pub fn note(m: Mix) -> String {
     let how: &str = match m {
         Mix::Vanilla => "every enemy stays as the game ships it",
-        Mix::PureRandom => "each new kind is drawn with an equal chance from the kinds that fit",
+        Mix::PureRandom => "each new kind is drawn from all the kinds that fit",
         Mix::Shuffle => "the game's changeable enemies are dealt back onto spots across the whole game, each only where it fits, the same number of each kind as before, and one with no spot to trade stays where it was",
         Mix::VeryEasy | Mix::Easy | Mix::Hard | Mix::VeryHard => "each new kind is drawn with a weight by its difficulty rank",
     };

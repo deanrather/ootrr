@@ -364,7 +364,7 @@ fn sphere_plan(p: &Plan) -> Plan {
 }
 
 pub fn sphere_map(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, priced: &[(String, i32)]) -> Res<Option<SM>> {
-    if !p.difficulty.sphere_scaling || !p.difficulty.mix.on() {
+    if !p.difficulty.mix.on() {
         return Ok(None);
     }
     let owned: Option<Data> = seed_data(d, p, lay)?;
@@ -378,7 +378,7 @@ pub fn sphere_map(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: 
 }
 
 pub fn seed_spheres(d: &Data, p: &Plan, seed: &SeedFile) -> Res<Option<SM>> {
-    if !p.difficulty.sphere_scaling || !p.difficulty.mix.on() {
+    if !p.difficulty.mix.on() {
         return Ok(None);
     }
     let lay: Option<crate::shops::Layout> = crate::shops::seed::layout(seed)?;
@@ -388,8 +388,27 @@ pub fn seed_spheres(d: &Data, p: &Plan, seed: &SeedFile) -> Res<Option<SM>> {
     sphere_map(d, p, lay.as_ref(), &seed.seed, &priced)
 }
 
-pub fn plan_picks(p: &Plan, seed: &str, enemies: &[ep::Entry]) -> Res<Vec<EP>> {
-    plan_picks_with(p, seed, enemies, None)
+pub fn playthrough_spheres(d: &Data, seed: &SeedFile) -> Res<Option<SM>> {
+    let p: Plan = plan(&seed.settings()?.settings)?;
+    if !p.difficulty.mix.on() {
+        return Ok(None);
+    }
+    let owned: Option<Data> = seed_data(d, &p, None)?;
+    let mut real: SeedFile = crate::key_rings::whole(seed);
+    for loc in seed.cold.keys() {
+        real.placements.insert(loc.clone(), crate::frost::TRAP.to_string());
+        if let Some(s) = real.shops.get_mut(loc) {
+            s.item = crate::frost::TRAP.to_string();
+        }
+    }
+    let (w, place): (World, Placement) = crate::slice::starts::rebuild(owned.as_ref().unwrap_or(d), &real)?;
+    let sp: Vec<[u32; 2]> = crate::spots::depth::spheres(&w, &place);
+    Ok(Some(SM::from_world(&w, &sp, crate::enemy_rando::data::data()?)))
+}
+
+pub fn plan_picks(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry], priced: &[(String, i32)]) -> Res<Vec<EP>> {
+    let pass1: Option<SM> = sphere_map(d, p, lay, seed, priced)?;
+    plan_picks_with(p, seed, enemies, pass1.as_ref())
 }
 
 pub fn plan_picks_with(p: &Plan, seed: &str, enemies: &[ep::Entry], spheres: Option<&SM>) -> Res<Vec<EP>> {
@@ -418,8 +437,12 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
 }
 
 fn gated_spec(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry], priced: &[(String, i32)]) -> Res<(crate::world::Spec, Vec<EP>, Vec<GT>)> {
-    let spheres: Option<SM> = sphere_map(d, p, lay, seed, priced)?;
-    let picks: Vec<EP> = plan_picks_with(p, seed, enemies, spheres.as_ref())?;
+    let picks: Vec<EP> = plan_picks(d, p, lay, seed, enemies, priced)?;
+    let (s, terms): (crate::world::Spec, Vec<GT>) = picked_spec(d, p, lay, &picks, priced)?;
+    Ok((s, picks, terms))
+}
+
+fn picked_spec(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, picks: &[EP], priced: &[(String, i32)]) -> Res<(crate::world::Spec, Vec<GT>)> {
     let active_gates: Vec<u8> = p.difficulty.gate_list().into_iter().map(|g| g.id).collect();
     let mut over: Vec<(&str, &str)> = p.logic();
     if !over.contains(&(crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON)) {
@@ -427,15 +450,15 @@ fn gated_spec(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str
     }
     let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, priced)?;
     let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
-    let terms: Vec<GT> = crate::slice::enemy_rules::patch_mode_for(&mut s, &picks, Some(&active_gates), ed, p.enemy_souls_mode)?;
-    crate::slice::soul_rules::swapped_flying(&mut s.regions, &picks, ed, p.enemy_souls_mode)?;
+    let terms: Vec<GT> = crate::slice::enemy_rules::patch_mode_for(&mut s, picks, Some(&active_gates), ed, p.enemy_souls_mode)?;
+    crate::slice::soul_rules::swapped_flying(&mut s.regions, picks, ed, p.enemy_souls_mode)?;
     if p.difficulty.insanity != crate::slice::support::Mode::Off {
         let probe: World = crate::slice::logic::world_from(s.clone())?;
         let mut left: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
         let counted: Vec<&crate::enemy_rando::data::Placement> = crate::enemy_insanity::pick::add(ed, &probe, p.difficulty.insanity, &mut left).1;
-        crate::enemy_insanity::apply::patch_mode(&mut s, ed, &counted, &picks, p.enemy_souls_mode)?;
+        crate::enemy_insanity::apply::patch_mode(&mut s, ed, &counted, picks, p.enemy_souls_mode)?;
     }
-    Ok((s, picks, terms))
+    Ok((s, terms))
 }
 
 pub(crate) type Unmet = dyn Fn(&Data, &Plan, Option<&crate::shops::Layout>, &str, &[ep::Entry], &World, &Placement, &Placement, &[LocId]) -> Res<Vec<String>>;
@@ -1004,8 +1027,7 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
         t.push_str(&crate::slice::skulls::spoiler_with(d, &w, &p, &pk.free, &got, &fixed));
         t.push_str(&crate::slice::key_spots::spoiler(d, &w, &pk.free, &got, &fixed));
         if p.difficulty.insanity != crate::slice::support::Mode::Off {
-            let spheres: Option<SM> = sphere_map(d, &p, lay.as_ref(), seed, &priced)?;
-            let picks: Vec<EP> = plan_picks_with(&p, seed, &enemies, spheres.as_ref())?;
+            let picks: Vec<EP> = plan_picks(d, &p, lay.as_ref(), seed, &enemies, &priced)?;
             t.push_str(&crate::enemy_insanity::spoiler::text(crate::enemy_rando::data::data()?, &w, p.difficulty.insanity, &picks, &pk.free, &got));
         }
         if let Some(l) = &lay {
@@ -3172,10 +3194,15 @@ pub(crate) mod tests {
         regated(p, BM::from([(gid.to_string(), r)]))
     }
 
+    fn own_picks(p: &Plan, seed: &str) -> Vec<EP> {
+        let d: Data = Data::load().unwrap();
+        plan_picks(&d, p, None, seed, &[], &crate::wallet_prices::priced(&d, p, seed)).unwrap()
+    }
+
     fn guards(p: &Plan, seed: &str, gid: &str, mine: bool) -> Vec<EP> {
         let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         let ids: Vec<&str> = ed.gates[gid].watches.iter().map(|w| w.placement.as_str()).collect();
-        plan_picks(p, seed, &[]).unwrap().into_iter().filter(|x| ids.contains(&x.id.as_str()) == mine).collect()
+        own_picks(p, seed).into_iter().filter(|x| ids.contains(&x.id.as_str()) == mine).collect()
     }
 
     fn terms(p: &Plan, picks: &[EP]) -> Vec<GT> {
@@ -3184,11 +3211,11 @@ pub(crate) mod tests {
     }
 
     fn term(p: &Plan, seed: &str, gid: &str) -> Option<String> {
-        terms(p, &plan_picks(p, seed, &[]).unwrap()).into_iter().find(|t| t.gate == gid).map(|t| t.term)
+        terms(p, &own_picks(p, seed)).into_iter().find(|t| t.gate == gid).map(|t| t.term)
     }
 
     fn summary(p: &Plan, seed: &str) -> String {
-        let picks: Vec<EP> = plan_picks(p, seed, &[]).unwrap();
+        let picks: Vec<EP> = own_picks(p, seed);
         crate::slice::enemy_rules::summary_with(&picks, &terms(p, &picks), p.enemy_souls)
     }
 
@@ -3323,10 +3350,9 @@ pub(crate) mod tests {
         assert!(changed.is_empty(), "{changed:?}");
     }
 
-    fn scaled(mix: &str, on: bool) -> Settings {
+    fn scaled(mix: &str) -> Settings {
         let mut s: Settings = gate_settings(false);
         s.set(crate::difficulty::RANDOMIZER, Value::s(mix)).unwrap();
-        s.set(crate::difficulty::SPHERE_SCALING, Value::Bool(on)).unwrap();
         s
     }
 
@@ -3337,25 +3363,24 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn feat_sphere_scaling_off_is_seed_safe_identical_spoiler_and_placements() {
+    fn feat_enemy_randomizer_off_is_seed_safe_identical_spoiler_and_placements() {
         let d: Data = Data::load().unwrap();
-        for mix in ["random", "shuffle"] {
-            let mut unset: Settings = gate_settings(false);
-            unset.set(crate::difficulty::RANDOMIZER, Value::s(mix)).unwrap();
-            let off: Settings = scaled(mix, false);
-            assert_eq!(unset.encode().unwrap(), off.encode().unwrap());
-            assert!(spheres_of(&off, "sphere off").is_none());
-            let o: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
-            let a: Generated = generate_data(&d, &unset, "sphere off", &o).unwrap();
-            let b: Generated = generate_data(&d, &off, "sphere off", &o).unwrap();
-            assert_eq!(a.seed_file.to_text(), b.seed_file.to_text(), "{mix}");
-            assert_eq!((&a.spoiler, &a.report), (&b.spoiler, &b.report), "{mix}");
-            let p: Plan = plan(&off).unwrap();
-            let q: Plan = plan(&scaled(mix, true)).unwrap();
-            let sm: Option<SM> = spheres_of(&scaled(mix, true), "sphere off");
-            let picks: Vec<EP> = plan_picks(&p, "sphere off", &[]).unwrap();
-            assert_eq!(world_for(&d, &p, None, "sphere off", &[]).unwrap().1, picks, "{mix}");
-            assert_ne!(plan_picks_with(&q, "sphere off", &[], sm.as_ref()).unwrap(), picks, "{mix}: the setting changes nothing when on");
+        let mut off: Settings = Settings::default();
+        off.set(crate::difficulty::RANDOMIZER, Value::s("off")).unwrap();
+        assert_eq!(off.encode().unwrap(), Settings::default().encode().unwrap());
+        let o: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
+        let a: Generated = generate_data(&d, &Settings::default(), "sphere off", &o).unwrap();
+        let b: Generated = generate_data(&d, &off, "sphere off", &o).unwrap();
+        assert_eq!(a.seed_file.to_text(), b.seed_file.to_text());
+        assert_eq!((&a.spoiler, &a.report), (&b.spoiler, &b.report));
+        assert!(!a.report.contains("later spheres"));
+        for s in [off, scaled("off")] {
+            let g: Generated = generate_data(&d, &s, "sphere off", &o).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert!(spheres_of(&s, "sphere off").is_none());
+            assert!(seed_spheres(&d, &p, &g.seed_file).unwrap().is_none());
+            assert!(playthrough_spheres(&d, &g.seed_file).unwrap().is_none());
+            assert_eq!(own_picks(&p, "sphere off"), plan_picks_with(&p, "sphere off", &[], None).unwrap());
         }
     }
 
@@ -3395,7 +3420,7 @@ pub(crate) mod tests {
 
     #[test]
     fn feat_sphere_scaling_biases_early_spheres_weaker_and_late_spheres_tougher() {
-        let sm: SM = spheres_of(&scaled("random", true), "sphere stats").unwrap();
+        let sm: SM = spheres_of(&scaled("random"), "sphere stats").unwrap();
         let mix: crate::enemy_rando::swap_mix::Mix = crate::enemy_rando::swap_mix::Mix::PureRandom;
         let (off, on): (Tails, Tails) = (tails(mix, &sm, false), tails(mix, &sm, true));
         assert!(on.late - on.early >= 1.5, "{} {}", on.early, on.late);
@@ -3405,7 +3430,7 @@ pub(crate) mod tests {
 
     #[test]
     fn feat_sphere_scaling_shuffle_biases_early_spheres_weaker_and_late_spheres_tougher() {
-        let sm: SM = spheres_of(&scaled("shuffle", true), "sphere stats").unwrap();
+        let sm: SM = spheres_of(&scaled("shuffle"), "sphere stats").unwrap();
         let mix: crate::enemy_rando::swap_mix::Mix = crate::enemy_rando::swap_mix::Mix::Shuffle;
         let (off, on): (Tails, Tails) = (tails(mix, &sm, false), tails(mix, &sm, true));
         assert!(on.late - on.early >= 0.5, "{} {}", on.early, on.late);
@@ -3419,7 +3444,6 @@ pub(crate) mod tests {
 
     fn spheres_match(name: &str, mut s: Settings) {
         s.set(crate::difficulty::RANDOMIZER, Value::s("random")).unwrap();
-        s.set(crate::difficulty::SPHERE_SCALING, Value::Bool(true)).unwrap();
         let raw: Data = Data::load().unwrap();
         let g: Generated = generate_data(&raw, &s, "sphere match", &GenOpts { extras: true, ..GenOpts::default() }).unwrap_or_else(|e| panic!("{name}: {e}"));
         let done: Settings = g.seed_file.settings().unwrap().settings;
@@ -3442,6 +3466,117 @@ pub(crate) mod tests {
         println!("SPHERES {name}: {known} of {} swappable spots have a depth, last sphere {}", spots.len(), made.max_sphere);
         assert!(known * 20 >= spots.len() * 19, "{name}: {known} of {}", spots.len());
         assert!(made.max_sphere >= 10, "{name}: {}", made.max_sphere);
+    }
+
+    #[derive(Default)]
+    struct Deep {
+        early: (u64, u64),
+        late: (u64, u64),
+        stuck: usize,
+        moved: usize,
+    }
+
+    fn two_pass(name: &str, s: &Settings, seed: &str, sum: &mut Deep) {
+        use crate::enemy_rando::data::{self as ed, Placement as Pl};
+        use crate::enemy_rando::plan::{locked, planned_two_pass, planned_with, present, Fits, Keep as Kp, Plan as Ep};
+        let raw: Data = Data::load().unwrap();
+        let g: Generated = generate_data(&raw, s, seed, &GenOpts { extras: true, ..GenOpts::default() }).unwrap_or_else(|e| panic!("{name} {seed}: {e}"));
+        let done: Settings = g.seed_file.settings().unwrap().settings;
+        let (p, _): (Plan, Option<crate::spawn::Roll>) = crate::slice::edit::build_plan(&done, &g.seed_file).unwrap();
+        let pass1: SM = seed_spheres(&raw, &p, &g.seed_file).unwrap().unwrap();
+        let pass2: SM = playthrough_spheres(&raw, &g.seed_file).unwrap().unwrap();
+        assert_ne!(pass1, pass2, "{name} {seed}: the shuffled items and entrances change no sphere");
+        {
+            let _rings: crate::key_rings::Scope = crate::key_rings::enter(&g.seed_file);
+            let file: SeedFile = crate::key_rings::prepare(&crate::frost::prepare(&crate::key_rings::prepare(&g.seed_file)).unwrap().0);
+            assert_eq!(playthrough_spheres(&raw, &file).unwrap().unwrap(), pass2, "{name} {seed}: the build walks another playthrough");
+        }
+        let d: &ed::Data = ed::data().unwrap();
+        let f: Fits = crate::difficulty::fits(d, &p.difficulty).unwrap();
+        let held: BS<&str> = locked(d, &f, p.enemy_souls_mode).unwrap();
+        let mix: crate::enemy_rando::swap_mix::Mix = p.difficulty.mix;
+        let one: Ep = planned_with(seed, mix, d, &f, &[], Some(&pass1)).unwrap();
+        let two: Ep = planned_two_pass(seed, mix, d, &f, &[], Some(&pass1), Some(&pass2), &held).unwrap();
+        assert_eq!(planned_two_pass(seed, mix, d, &f, &[], Some(&pass1), None, &held).unwrap().picks, one.picks, "{name} {seed}");
+        assert_eq!(two.picks.len() + two.kept.len(), present(d).count(), "{name} {seed}: a spot is lost or doubled");
+        let kinds = |e: &Ep| -> BM<String, String> { e.picks.iter().map(|k| (k.id.clone(), k.to.clone())).collect() };
+        let (was, now): (BM<String, String>, BM<String, String>) = (kinds(&one), kinds(&two));
+        let differ: Vec<&Pl> = present(d).map(|x| x.1).filter(|q| was.get(&q.id) != now.get(&q.id)).collect();
+        assert!(differ.iter().all(|q| !held.contains(q.id.as_str())), "{name} {seed}: a locked spot changed");
+        assert!(held.iter().any(|id| now.contains_key(*id)), "{name} {seed}: no locked spot holds a new kind");
+        assert!(!differ.is_empty(), "{name} {seed}: the second pass changes nothing");
+        let gates = |e: &Ep| -> Vec<EP> {
+            let extra: Vec<EP> = crate::difficulty::gate_picks_with(&p.difficulty, seed, &e.picks, Some(&pass1)).unwrap();
+            e.picks.iter().cloned().chain(extra.into_iter().filter(|x| !e.picks.iter().any(|k| k.id == x.id))).collect()
+        };
+        let lay: Option<crate::shops::Layout> = crate::shops::seed::layout(&g.seed_file).unwrap();
+        let owned: Option<Data> = seed_data(&raw, &p, lay.as_ref()).unwrap();
+        let sd: &Data = owned.as_ref().unwrap_or(&raw);
+        let priced: Vec<(String, i32)> = crate::wallet_prices::priced(sd, &p, seed);
+        let logic = |e: &Ep| -> (crate::world::Spec, Vec<GT>) { picked_spec(sd, &p, lay.as_ref(), &gates(e), &priced).unwrap() };
+        let ((s1, t1), (s2, t2)): ((crate::world::Spec, Vec<GT>), (crate::world::Spec, Vec<GT>)) = (logic(&one), logic(&two));
+        assert_eq!(t1, t2, "{name} {seed}");
+        assert!(s1.regions == s2.regions, "{name} {seed}: the built enemies ask for other logic than the seed was made with");
+        assert_eq!(two.warn, one.warn, "{name} {seed}");
+        if mix == crate::enemy_rando::swap_mix::Mix::Shuffle {
+            let count = |m: &BM<String, String>| -> BM<String, usize> {
+                present(d).map(|(_, q)| m.get(&q.id).unwrap_or(&q.kind).clone()).fold(BM::new(), |mut n, k| {
+                    *n.entry(k).or_default() += 1;
+                    n
+                })
+            };
+            assert_eq!(count(&now), count(&BM::new()), "{seed}: Shuffle no longer keeps the number of each kind");
+        }
+        sum.moved += differ.len();
+        sum.stuck += two.kept.iter().filter(|k| !held.contains(k.0.as_str()) && matches!(k.1, Kp::NoKindFits | Kp::Cap)).count();
+        let shut: BS<&str> = two.kept.iter().filter(|k| !matches!(k.1, Kp::DrewOwnKind | Kp::NoTrade)).map(|k| k.0.as_str()).collect();
+        for (_, q) in present(d).filter(|(_, q)| !held.contains(q.id.as_str()) && !shut.contains(q.id.as_str())) {
+            let Some(t) = pass2.depth(q) else {
+                continue;
+            };
+            let r: u64 = u64::from(d.rank(now.get(&q.id).unwrap_or(&q.kind)).unwrap_or(crate::enemy_rando::swap_mix::NO_RANK));
+            if t <= 0.25 {
+                sum.early = (sum.early.0 + r, sum.early.1 + 1);
+            } else if t >= 0.75 {
+                sum.late = (sum.late.0 + r, sum.late.1 + 1);
+            }
+        }
+    }
+
+    fn deep(name: &str, s: &Settings, seeds: usize) -> (f64, f64) {
+        let mut sum: Deep = Deep::default();
+        for i in 0..seeds {
+            two_pass(name, s, &format!("two pass {i}"), &mut sum);
+        }
+        let mean = |x: (u64, u64)| -> f64 { x.0 as f64 / x.1.max(1) as f64 };
+        println!("TWO PASS {name}: {seeds} seeds, early mean rank {:.2} over {}, late mean rank {:.2} over {}, {} spots changed by pass 2, stuck {}", mean(sum.early), sum.early.1, mean(sum.late), sum.late.1, sum.moved, sum.stuck);
+        assert!(sum.early.1 >= 20 && sum.late.1 >= 20, "{name}: too few spots");
+        assert_eq!(sum.stuck, 0, "{name}");
+        (mean(sum.early), mean(sum.late))
+    }
+
+    #[test]
+    fn feat_two_pass_locks_gate_and_logic_spots_while_scaling_ordinary_enemies_by_playthrough_spheres() {
+        let mut doors: Settings = scaled("random");
+        doors.set("shuffle_entrances", Value::s("dungeons")).unwrap();
+        let mut souls: Settings = scaled("random");
+        souls.set(crate::enemy_souls::SETTING, Value::Bool(true)).unwrap();
+        souls.set(crate::enemy_insanity::plan::SETTING, Value::s("all")).unwrap();
+        let cases: Vec<(&str, Settings, usize, f64)> = vec![
+            ("random", scaled("random"), 10, 1.5),
+            ("random with dungeon entrances", doors, 10, 1.5),
+            ("shuffle", scaled("shuffle"), 10, 0.5),
+            ("random with enemy souls and items", souls, 3, 0.5),
+            ("max_rando", preset("max_rando"), 3, 0.5),
+        ];
+        std::thread::scope(|t| {
+            for (name, s, n, gap) in cases {
+                t.spawn(move || {
+                    let (early, late): (f64, f64) = deep(name, &s, n);
+                    assert!(late - early >= gap, "{name}: {early} {late}");
+                });
+            }
+        });
     }
 
     #[test]

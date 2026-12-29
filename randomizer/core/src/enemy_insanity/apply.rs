@@ -299,8 +299,10 @@ pub(crate) mod tests {
         for s in 0..3 {
             let seed: String = format!("world-for-{s}");
             let (_, got): (World, Vec<Pk>) = crate::slice::generate::world_for(&sd, &p, None, &seed, &[]).unwrap();
-            let mut want: Vec<Pk> = crate::difficulty::picks(&p.difficulty, &seed, &[]).unwrap();
-            let gate: Vec<Pk> = crate::difficulty::gate_picks(&p.difficulty, &seed, &want).unwrap();
+            let pass1: Option<crate::enemy_rando::plan::SphereMap> = crate::slice::generate::sphere_map(&sd, &p, None, &seed, &crate::wallet_prices::priced(&sd, &p, &seed)).unwrap();
+            assert!(pass1.is_some());
+            let mut want: Vec<Pk> = crate::difficulty::picks_with(&p.difficulty, &seed, &[], pass1.as_ref()).unwrap();
+            let gate: Vec<Pk> = crate::difficulty::gate_picks_with(&p.difficulty, &seed, &want, pass1.as_ref()).unwrap();
             want.extend(gate);
             assert_eq!(got, want, "{seed}");
             total += got.len();

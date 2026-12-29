@@ -79,6 +79,19 @@ pub fn termed(d: &Data) -> Set<&str> {
     d.gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
 }
 
+pub fn locked<'a>(d: &'a Data, f: &Fits<'a>, souls: crate::enemy_souls::Mode) -> Res<Set<&'a str>> {
+    let mut out: Set<&'a str> = termed(d);
+    out.extend(f.must.iter().copied());
+    for g in d.gates.values().filter(|g| g.by_enemies() && g.opens.is_some()) {
+        out.extend(crate::slice::enemy_rules::watched(d, g).iter().filter_map(|id| d.placement(id)).map(|p| p.id.as_str()));
+    }
+    if souls == crate::enemy_souls::Mode::Enemies {
+        let pots: Set<u64> = crate::slice::soul_rules::flying_pot_hashes()?;
+        out.extend(present(d).filter(|(_, p)| p.hash.is_some_and(|h| pots.contains(&h))).map(|(_, p)| p.id.as_str()));
+    }
+    Ok(out)
+}
+
 pub fn gate_refusal(d: &Data, k: &Kind, p: &Placement) -> Option<String> {
     if k.can_kill.is_some() {
         return None;
@@ -367,11 +380,34 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
     planned_with(seed, mix, d, f, forced, None)
 }
 
-pub fn planned_with<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry], spheres: Option<&SphereMap>) -> Res<Plan> {
+struct Board<'a> {
+    joints: Joints<'a>,
+    rooms: Rooms<'a>,
+    done: Set<&'a str>,
+    now: Map<&'a str, &'a str>,
+    out: Plan,
+}
+
+impl<'a> Board<'a> {
+    fn kind_at(&self, p: &'a Placement) -> &'a str {
+        self.now.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str())
+    }
+
+    fn close(mut self, f: &Fits<'a>) -> Plan {
+        let missed: usize = self.out.kept.iter().filter(|k| k.1 == Keep::NoKindFits).count();
+        if f.filtered && missed > 0 {
+            self.out.warn.push(format!("enemy kinds: {missed} placement(s) kept their original kind because no enabled kind fit"));
+        }
+        overrun(&self.joints, &Set::new(), "plando", &mut self.out.warn);
+        self.out
+    }
+}
+
+fn begun<'a>(d: &'a Data, f: &Fits<'a>, forced: &'a [Entry]) -> Res<Board<'a>> {
     let mut joints: Joints<'a> = Joints::of(d)?;
     let mut out: Plan = Plan::default();
     let mut rooms: Rooms<'a> = Rooms::of(d);
-    let mut done: Set<&str> = Set::new();
+    let mut done: Set<&'a str> = Set::new();
     for e in forced {
         let hit: Vec<&Placement> = d.at_hash(e.hash).into_iter().filter(|p| names(e, p)).collect();
         if hit.is_empty() {
@@ -400,13 +436,46 @@ pub fn planned_with<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced:
             }
         }
     }
-    if mix == Mix::Vanilla {
-        overrun(&joints, &Set::new(), "plando", &mut out.warn);
-        return Ok(out);
+    Ok(Board { joints, rooms, done, now: Map::new(), out })
+}
+
+pub fn planned_with<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry], spheres: Option<&SphereMap>) -> Res<Plan> {
+    let mut b: Board<'a> = begun(d, f, forced)?;
+    if mix.on() {
+        fill(seed, mix, d, f, &mut b, spheres)?;
     }
+    Ok(b.close(f))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn planned_two_pass<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry], pass1: Option<&SphereMap>, pass2: Option<&SphereMap>, locked: &Set<&str>) -> Res<Plan> {
+    let first: Plan = planned_with(seed, mix, d, f, forced, pass1)?;
+    if pass2.is_none() || !mix.on() {
+        return Ok(first);
+    }
+    let mut b: Board<'a> = begun(d, f, forced)?;
+    for k in &first.picks {
+        let Some(p) = d.placement(&k.id).filter(|p| !b.done.contains(p.id.as_str())) else {
+            continue;
+        };
+        let to: &'a Kind = d.kind(&k.to).ok_or_else(|| E::Msg(format!("enemy plan: {} at {} is not in {}", k.to, k.id, ed::KINDS_FILE)))?;
+        b.rooms.put(room(p), p.kind.as_str(), to.id.as_str());
+        b.joints.swap(&p.map, p.age, p.pos, jb::cost(d, &p.kind, &p.id)?, to.joint_count)?;
+        b.now.insert(p.id.as_str(), to.id.as_str());
+        if locked.contains(p.id.as_str()) {
+            b.out.picks.push(k.clone());
+        }
+    }
+    b.out.kept.extend(first.kept.iter().filter(|k| locked.contains(k.0.as_str())).cloned());
+    b.done.extend(present(d).map(|(_, p)| p.id.as_str()).filter(|id| locked.contains(id)));
+    fill(seed, mix, d, f, &mut b, pass2)?;
+    Ok(b.close(f))
+}
+
+fn fill<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, b: &mut Board<'a>, spheres: Option<&SphereMap>) -> Res<()> {
     let gates: Map<&str, Keep> = gate_keeps(d);
     let mut open: Vec<(usize, &'a Placement)> = Vec::new();
-    for (i, p) in present(d).filter(|(_, p)| !done.contains(p.id.as_str())) {
+    for (i, p) in present(d).filter(|(_, p)| !b.done.contains(p.id.as_str())) {
         let why: Option<Keep> = if !p.can_be_swapped {
             Some(Keep::NotSwappable)
         } else if let Some(k) = gates.get(p.id.as_str()) {
@@ -415,17 +484,11 @@ pub fn planned_with<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced:
             None
         };
         match why {
-            Some(k) => out.kept.push((p.id.clone(), k)),
+            Some(k) => b.out.kept.push((p.id.clone(), k)),
             None => open.push((i, p)),
         }
     }
-    if mix == Mix::Shuffle {
-        shuffle(seed, d, f, &open, &mut rooms, &mut joints, &mut out, spheres)?;
-    } else {
-        draw(seed, mix, d, f, &open, &mut rooms, &mut joints, &mut out, spheres)?;
-    }
-    overrun(&joints, &Set::new(), "plando", &mut out.warn);
-    Ok(out)
+    if mix == Mix::Shuffle { shuffle(seed, d, f, &open, b, spheres) } else { draw(seed, mix, d, f, &open, b, spheres) }
 }
 
 fn pick(p: &Placement, to: &str) -> Pick {
@@ -439,73 +502,65 @@ fn row(mix: Mix) -> Res<[u32; RANKS]> {
     mx::weights()?.get(&mix).copied().ok_or_else(|| E::Msg(format!("enemy plan: {} has no weights in {}", mix.name(), mx::WEIGHTS_FILE)))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan, spheres: Option<&SphereMap>) -> Res<()> {
+fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], b: &mut Board<'a>, spheres: Option<&SphereMap>) -> Res<()> {
     let w: [u32; RANKS] = row(mix)?;
-    let mut missed: usize = 0;
     for &(i, p) in open {
         if f.at[i].is_empty() {
-            out.kept.push((p.id.clone(), Keep::NoKindFits));
-            if f.filtered {
-                missed += 1;
-            }
+            b.out.kept.push((p.id.clone(), Keep::NoKindFits));
             continue;
         }
-        let was: u32 = jb::cost(d, &p.kind, &p.id)?;
-        let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| (k.id == p.kind || rooms.room_for(d, room(p), &k.id)) && swap_fits(joints, p, was, k.joint_count)).collect();
+        let from: &'a str = b.kind_at(p);
+        let was: u32 = jb::cost(d, from, &p.id)?;
+        let ok: Vec<&'a Kind> = f.at[i].iter().copied().filter(|k| (k.id == from || b.rooms.room_for(d, room(p), &k.id)) && swap_fits(&b.joints, p, was, k.joint_count)).collect();
         let ws: Vec<u64> = weigh_at(&w, &ok, spheres.and_then(|s| s.depth(p)));
         let total: u64 = ws.iter().sum();
         if total == 0 {
-            out.kept.push((p.id.clone(), Keep::Cap));
+            b.out.kept.push((p.id.clone(), Keep::Cap));
             continue;
         }
         let mut rng: Rng = Rng::from_text(&format!("enemy-plan|{seed}|{}", p.id));
-        let k: &Kind = ok[mx::at(&ws, rng.below(total))];
-        if k.id == p.kind {
-            out.kept.push((p.id.clone(), Keep::DrewOwnKind));
-            continue;
+        let k: &'a Kind = ok[mx::at(&ws, rng.below(total))];
+        if k.id != from {
+            b.rooms.put(room(p), from, k.id.as_str());
+            b.joints.swap(&p.map, p.age, p.pos, was, k.joint_count)?;
         }
-        rooms.put(room(p), p.kind.as_str(), k.id.as_str());
-        joints.swap(&p.map, p.age, p.pos, was, k.joint_count)?;
-        out.picks.push(pick(p, &k.id));
-    }
-    if missed > 0 {
-        out.warn.push(format!("enemy kinds: {missed} placement(s) kept their original kind because no enabled kind fit"));
+        if k.id == p.kind {
+            b.out.kept.push((p.id.clone(), Keep::DrewOwnKind));
+        } else {
+            b.out.picks.push(pick(p, &k.id));
+        }
     }
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan, spheres: Option<&SphereMap>) -> Res<()> {
+fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], board: &mut Board<'a>, spheres: Option<&SphereMap>) -> Res<()> {
     let mut live: Vec<&'a Placement> = Vec::new();
     let mut fit: Vec<Set<&str>> = Vec::new();
     let mut cost: Vec<u32> = Vec::new();
-    let mut missed: usize = 0;
+    let mut cur: Vec<&'a str> = Vec::new();
     for &(i, p) in open {
         if !d.can_be_randomly_placed(&p.kind) {
-            out.kept.push((p.id.clone(), Keep::NotPlaceable));
+            board.out.kept.push((p.id.clone(), Keep::NotPlaceable));
             continue;
         }
         if f.filtered && f.at[i].is_empty() {
-            out.kept.push((p.id.clone(), Keep::NoKindFits));
-            missed += 1;
+            board.out.kept.push((p.id.clone(), Keep::NoKindFits));
             continue;
         }
-        cost.push(jb::cost(d, &p.kind, &p.id)?);
+        cur.push(board.kind_at(p));
+        cost.push(jb::cost(d, board.kind_at(p), &p.id)?);
         live.push(p);
         fit.push(f.at[i].iter().map(|k| k.id.as_str()).collect());
     }
-    if missed > 0 {
-        out.warn.push(format!("enemy kinds: {missed} placement(s) kept their original kind because no enabled kind fit"));
-    }
+    let (rooms, joints, out): (&mut Rooms<'a>, &mut Joints<'a>, &mut Plan) = (&mut board.rooms, &mut board.joints, &mut board.out);
     let orig: Vec<&'a str> = live.iter().map(|p| p.kind.as_str()).collect();
-    let mut cur: Vec<&'a str> = orig.clone();
+    let mut dealt: Vec<bool> = vec![false; live.len()];
     let mut rng: Rng = Rng::from_text(&format!("enemy-plan|{seed}|shuffle"));
     for _ in 0..PASSES {
-        let mut order: Vec<usize> = (0..live.len()).filter(|i| cur[*i] == orig[*i]).collect();
+        let mut order: Vec<usize> = (0..live.len()).filter(|i| !dealt[*i]).collect();
         rng.shuffle(&mut order);
         for i in order {
-            if cur[i] != orig[i] {
+            if dealt[i] {
                 continue;
             }
             let (ri, a): (Room<'a>, &'a str) = (room(live[i]), cur[i]);
@@ -540,6 +595,7 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             joints.swap(&live[j].map, live[j].age, live[j].pos, cost[j], cost[i])?;
             cur.swap(i, j);
             cost.swap(i, j);
+            (dealt[i], dealt[j]) = (true, true);
         }
     }
     for (i, p) in live.iter().enumerate() {

@@ -320,9 +320,6 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::MINIBOSSES_ANYWHERE_NUM, d::MINIBOSSES_ANYWHERE, "difficulty", "Minibosses Anywhere", false)
             .tip("Minibosses can trade places with regular enemies. When off, minibosses only swap with other minibosses. Untested in game.")
             .when_not(d::RANDOMIZER, "off"),
-        Setting::toggle(d::SPHERE_SCALING_NUM, d::SPHERE_SCALING, "difficulty", "Tougher Enemies Later", false)
-            .tip("Weaker enemies appear more often in early areas and tougher enemies appear more often later in the playthrough.")
-            .when_not(d::RANDOMIZER, "off"),
         Setting::toggle(d::RANDOM_SIZES_NUM, d::RANDOM_SIZES, "difficulty", "Random Enemy Sizes", false)
             .tip("Enemies appear in five sizes from tiny to giant. Smaller enemies are faster and bigger ones are tougher. Untested in game."),
         Setting::choice(d::INVISIBLE_NUM, d::INVISIBLE, "difficulty", "Invisible Enemies", "default")

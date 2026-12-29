@@ -164,6 +164,10 @@ fn flying_pots() -> R<Vec<(String, String, Vec<u64>)>> {
         .collect())
 }
 
+pub(crate) fn flying_pot_hashes() -> R<std::collections::BTreeSet<u64>> {
+    Ok(flying_pots()?.into_iter().flat_map(|p| p.2).collect())
+}
+
 fn each_loc(files: &mut [JS], mut f: impl FnMut(&str, &mut String) -> R<()>) -> R<()> {
     for file in files.iter_mut() {
         let JS::Arr(regions) = file else {

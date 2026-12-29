@@ -283,7 +283,7 @@ mod tests {
         p.difficulty.regates = f.regates.clone();
         let ids: Vec<String> = p.difficulty.gate_list().iter().map(|g| crate::enemy_rando::plan::gate_id(g.id)).collect();
         let active: Vec<u8> = p.difficulty.gate_list().into_iter().map(|g| g.id).collect();
-        let picks: Vec<crate::enemy_rando::plan::Pick> = plan_picks(&p, &f.seed, &[])?;
+        let picks: Vec<crate::enemy_rando::plan::Pick> = plan_picks(d, &p, None, &f.seed, &[], &crate::wallet_prices::priced(d, &p, &f.seed))?;
         let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
         let terms: Vec<Term> = crate::slice::enemy_rules::terms_mode_for(&picks, Some(&active), ed, p.enemy_souls_mode)?.into_iter().filter(|t| ids.contains(&t.gate)).collect();
         let mut guards: BM<String, Vec<String>> = BM::new();

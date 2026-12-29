@@ -715,8 +715,13 @@ pub fn build_data_held_with(
     crate::dungeon_fixes::stage(&mut rf, &mut late, &work)?;
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
-    let spheres: Option<crate::enemy_rando::plan::SphereMap> = if p.difficulty.sphere_scaling { crate::slice::generate::seed_spheres(&Data::load()?, &p, seed)? } else { None };
-    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_mode_with(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &mut late, spheres.as_ref())?;
+    let (pass1, pass2): (Option<crate::enemy_rando::plan::SphereMap>, Option<crate::enemy_rando::plan::SphereMap>) = if p.difficulty.mix.on() {
+        let raw: Data = Data::load()?;
+        (crate::slice::generate::seed_spheres(&raw, &p, seed)?, crate::slice::generate::playthrough_spheres(&raw, seed)?)
+    } else {
+        (None, None)
+    };
+    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_mode_with(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &mut late, pass1.as_ref(), pass2.as_ref())?;
     let mut difficulty_notes: Vec<String> = difficulty_notes;
     difficulty_notes.extend(crate::difficulty::gold_presence::worked(&mut rf, &pk, p.gold_souls, &mut late)?);
     if p.enhanced_camera {

@@ -845,7 +845,8 @@ mod tests {
             let told: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
             let g: Generated = generate_data(&d, &with, &seed, &told).unwrap_or_else(|e| panic!("{} {seed}: {e}", p.id));
             assert!(!g.spheres.is_empty(), "{} {seed}: no playthrough", p.id);
-            let picks: Vec<Pk> = crate::difficulty::picks(&plan_s.difficulty, &seed, &[]).unwrap();
+            let pass1: Option<crate::enemy_rando::plan::SphereMap> = crate::slice::generate::seed_spheres(&d, &plan_s, &g.seed_file).unwrap();
+            let picks: Vec<Pk> = crate::difficulty::picks_with(&plan_s.difficulty, &seed, &[], pass1.as_ref()).unwrap();
             if !plan_s.difficulty.minibosses_anywhere {
                 assert!(
                     picks.iter().all(|x| ed.kind(&x.from).is_some_and(|fk| fk.kind_type == ed::KindType::Miniboss) || ed.kind(&x.to).is_some_and(|tk| tk.kind_type != ed::KindType::Miniboss)),
