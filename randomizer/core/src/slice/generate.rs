@@ -390,7 +390,7 @@ pub fn seed_spheres(d: &Data, p: &Plan, seed: &SeedFile) -> Res<Option<SM>> {
 
 pub fn playthrough_spheres(d: &Data, seed: &SeedFile) -> Res<Option<SM>> {
     let p: Plan = plan(&seed.settings()?.settings)?;
-    if !p.difficulty.mix.on() {
+    if !p.difficulty.mix.on() || p.no_logic {
         return Ok(None);
     }
     let owned: Option<Data> = seed_data(d, &p, None)?;
@@ -3456,6 +3456,9 @@ pub(crate) mod tests {
         let (b, _): (Plan, Option<crate::spawn::Roll>) = crate::slice::edit::build_plan(&done, &file).unwrap();
         let built: SM = seed_spheres(&raw, &b, &file).unwrap().unwrap();
         assert_eq!(made, built, "{name}: the build sees other spheres than the generation");
+        if b.no_logic {
+            assert!(playthrough_spheres(&raw, &file).unwrap().is_none(), "{name}: no_logic must keep Pass 1 spheres");
+        }
         assert_eq!(sphere_map(&raw, &pr.p, pr.lay.as_ref(), "sphere match", &priced).unwrap().unwrap(), made, "{name}: the spheres depend on the wallet and shop data");
         let picks: Vec<EP> = plan_picks_with(&pr.p, "sphere match", &[], Some(&made)).unwrap();
         assert_eq!(plan_picks_with(&b, "sphere match", &[], Some(&built)).unwrap(), picks, "{name}");
