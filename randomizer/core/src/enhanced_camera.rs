@@ -1,11 +1,11 @@
 pub mod sets;
 
-use crate::ainb::build::{Spec, CONST, IDLE as IDLE_IN};
+use crate::ainb::build::{NIn, Spec, Src, CONST, IDLE as IDLE_IN, PTR};
 use crate::ainb::{audit, graft, root, Ainb, Attachment as Att, Plug};
 use crate::byml::{Byml, Node};
-use crate::difficulty::backup::IDLE;
+use crate::difficulty::backup::{GETB, IDLE, SETB};
 use crate::difficulty::hook::{both, flag, switch};
-use crate::difficulty::spawn::{BB_HEAD, BB_PLAIN, BB_S32, BB_SIZES, BB_TYPES, CONJUNCTION, GET_S32, LOCAL, PARALLEL, SET_S32};
+use crate::difficulty::spawn::{BB_BOOL, BB_HEAD, BB_PLAIN, BB_S32, BB_SIZES, BB_TYPES, CHECK, CONJUNCTION, GET_S32, LOCAL, MASK, PARALLEL, SET_S32, U32};
 use crate::enhanced_camera::sets::{self as camera_sets, Set, V};
 use crate::error::{Error, Res};
 use crate::pickup_pack::rows;
@@ -24,6 +24,7 @@ pub const ACTOR: &str = "PlayerCamera";
 pub const ACTOR_INFO: &str = rows::ACTOR_INFO;
 pub const MODE_KEY: &str = "OotrrCameraMode";
 pub const READY_KEY: &str = "OotrrCameraReady";
+pub const HELD_KEY: &str = "OotrrCameraStickHeld";
 pub const SWITCHER: &str = "ExecutePlayerCameraSwitcher";
 pub const CHASE: &str = "ExecutePlayerCameraChase";
 pub const LOCK_ON: &str = "ExecutePlayerCameraLockOn";
@@ -38,6 +39,11 @@ pub const ROOT_KIDS: usize = 4;
 pub const HEAP_EXTRA: i32 = 0x20000;
 pub const SIZE_MARGIN: u64 = 0x4000;
 
+const TRIGS: [&str; 16] = ["TrigA", "TrigB", "TrigDown", "TrigL", "TrigLeft", "TrigLSPush", "TrigMinus", "TrigPlus", "TrigR", "TrigRight", "TrigRSPush", "TrigUp", "TrigX", "TrigY", "TrigZL", "TrigZR"];
+const LS: usize = 5;
+const RS: usize = 10;
+const HOLD_MASK: &str = "ControllerHoldMask";
+const TRIG_MASK: &str = "ControllerTrigMask";
 pub const STR: usize = 3;
 pub const STR_IN: usize = 16;
 pub const FLAGS_AT: usize = 8;
@@ -77,11 +83,11 @@ pub const FIRST_AT: i32 = 2;
 pub const OVER_AT: i32 = 3;
 pub const UNREADY: i32 = -1;
 
-pub const FIRST_IN: f32 = -35.0;
-pub const FIRST_OUT: f32 = 55.0;
+pub const FIRST_IN: f32 = -12.0;
+pub const FIRST_OUT: f32 = 45.0;
 pub const OVER_IN: f32 = 60.0;
 pub const OVER_OUT: f32 = 47.0;
-pub const ARM_LOW: f32 = -25.0;
+pub const ARM_LOW: f32 = -5.0;
 pub const ARM_HIGH: f32 = 45.0;
 
 pub const CAMERA: &str = "QueryCameraGetCameraParamater";
@@ -125,10 +131,10 @@ pub const OVER_FAR: f32 = 30.0;
 pub const OVER_FOV_HIGH: f32 = 42.0;
 pub const OVER_FOV_LOW: f32 = 36.0;
 pub const LOCK_NEAR: f32 = 14.0;
-pub const LOCK_FAR: f32 = 22.0;
+pub const LOCK_FAR: f32 = 30.0;
 pub const LOCK_OFFSET: f32 = 45.0;
 pub const LOCK_LAT_MIN_AUTO: f32 = 48.0;
-pub const LOCK_LAT_MAX: f32 = 80.0;
+pub const LOCK_LAT_MAX: f32 = 89.0;
 pub const EYE_PITCH: f32 = 60.0;
 pub const EYE_FOV: f32 = 60.0;
 pub const EYE_AIM_RADIUS: f32 = 0.20;
@@ -159,8 +165,9 @@ const OVER: [(&str, V); 18] = [
     ("OffsetYExtraOnLookUp", V::F(0.0)),
 ];
 
-const FOLLOW_YAW: [(&str, V); 3] = [
-    ("IsCameraResetTrigOnly", V::B(false)),
+const FOLLOW_YAW: [(&str, V); 4] = [
+    ("IsCameraResetTrigOnly", V::B(true)),
+    ("NoChangeManualModeOnCameraReset", V::B(true)),
     ("LngLimitAngleDegree", V::F(-1.0)),
     ("LngStickScale", V::F(1.0)),
 ];
@@ -232,7 +239,7 @@ const fn join<const N: usize>(parts: &[&[(&'static str, V)]]) -> [(&'static str,
     out
 }
 
-const OVER_FOLLOW: [(&str, V); 24] = join(&[&OVER, &FOLLOW_YAW, &FAST]);
+const OVER_FOLLOW: [(&str, V); 25] = join(&[&OVER, &FOLLOW_YAW, &FAST]);
 const EYE_FAST: [(&str, V); 15] = join(&[&EYE, &FAST]);
 
 pub const SETS: [Set; 10] = [
@@ -261,8 +268,8 @@ pub const FIRST: Mode = Mode { sets: [FIRST_NAME, FIRST_CHILD, "", ""], lock: No
 pub const FOLLOW: Mode = Mode { sets: [FOLLOW_NAME, FOLLOW_CHILD, "", ""], lock: Some([LOCK_NAME, LOCK_CHILD, "", ""]), aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], at: OVER_AT, high: true };
 pub const MODES: [Mode; 2] = [FIRST, FOLLOW];
 
-pub const TIP: &str = "Tilt the right stick past looking up for first-person, or high above Link for an overhead view. Right-stick click stays vanilla. Experimental.";
-pub const NOTE: &str = "Enhanced Camera: tilt the right stick past looking up for first-person, or high above Link for an overhead view, and tilt back to return to the usual view. Right-stick click keeps its usual recenter behavior in every view. Z-targeting keeps the view you chose, and aiming stays first-person in First-person and pulls back behind Link in Overhead. Climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
+pub const TIP: &str = "Tilt the right stick past looking up for first-person, or high above Link for an overhead view. Click the right stick to return to the usual view. Experimental.";
+pub const NOTE: &str = "Enhanced Camera: tilt the right stick past looking up for first-person, or high above Link for an overhead view, and tilt back to return. Clicking the right stick from any view immediately returns to the usual camera and recenters. Z-targeting keeps the view you chose, and aiming stays first-person in First-person and pulls back behind Link in Overhead. Climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
 
 fn sine(degrees: f32) -> f32 {
     degrees.to_radians().sin()
@@ -286,6 +293,15 @@ fn route(a: &mut Ainb, from: usize, to: usize, out: &str, input: &str) -> Res<()
     a.params[to].remove_plug(0, at)?;
     let n: usize = a.params.get(from).ok_or(Error::Format("camera views: no such source"))?.pl[0][0] as usize;
     a.params[from].add_plug(0, n, Plug { a: to as u32, b: label, extra: Vec::new() })
+}
+
+fn checker<'a>(seed: &'a str, mask: usize, at: i16, read: &[usize]) -> Spec<'a> {
+    let mut s: Spec = Spec::query(CHECK, seed);
+    s.ins.push(NIn { k: PTR, name: TRIG_MASK, class: U32, src: Src::Link(mask, at) });
+    for (i, n) in TRIGS.iter().enumerate() {
+        s = if read.contains(&i) { s.out(1, n) } else { s.spare(1, n) };
+    }
+    s
 }
 
 struct Keys {
@@ -424,16 +440,54 @@ fn forward(a: &mut Ainb) -> Res<usize> {
     height(a, "forward height", look, "CameraForwardDirection")
 }
 
-fn tilt_rules(a: &mut Ainb, now: usize) -> Res<usize> {
+fn remember(a: &mut Ainb, seed: &str, v: bool) -> Res<usize> {
+    let k: Vec<u8> = a.pool.add(HELD_KEY).to_le_bytes().to_vec();
+    a.add_node(&Spec::node(SETB, seed).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(1, "ExecuteOnce", flag(false)).prop(1, "IsIgnoreNotExistsError", flag(false)).prop(3, "BlackboardKey", k).constant(1, "Bool", flag(v)))
+}
+
+fn click_out(a: &mut Ainb, usual: usize, rest: usize) -> Res<usize> {
+    let user: u32 = a.pool.add("");
+    let mask_seed: String = seed_name("mask");
+    let spec: Spec = Spec::query(MASK, &mask_seed)
+        .constant(0, "ControllerIndex", vec![0; 4])
+        .idle(3, "ControllerUserName", user.to_le_bytes().to_vec())
+        .out_ptr(HOLD_MASK, U32)
+        .spare_ptr("ControllerReleaseMask", U32)
+        .spare_ptr("ControllerRepeatMask", U32)
+        .spare_ptr(TRIG_MASK, U32)
+        .spare_ptr("ControllerTrigWithRepeatMask", U32);
+    let mask: usize = a.add_node(&spec)?;
+    let held: usize = a.add_node(&checker(&seed_name("hold check"), mask, 0, &[LS, RS]))?;
+    route(a, mask, held, HOLD_MASK, TRIG_MASK)?;
+    let k: Vec<u8> = a.pool.add(HELD_KEY).to_le_bytes().to_vec();
+    let was: usize = a.add_node(&Spec::query(GETB, &seed_name("was held")).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(3, "BlackboardKey", k).out(1, "Bool"))?;
+    let fresh: usize = not(a, "fresh", was, 0)?;
+    let down: usize = a.add_node(&Spec::query(CONJUNCTION, &seed_name("down")).linked(1, "ValueA", held, RS as i16).linked(1, "ValueB", fresh, 0).out(1, "Result"))?;
+    let free: usize = not(a, "left stick free", held, LS)?;
+    let up: usize = not(a, "right stick up", held, RS)?;
+    let away: usize = not(a, "away from usual", usual, 0)?;
+    let out: usize = all(a, "click out", &[away, down, free])?;
+    let leave: usize = put_s32(a, "click out set", MODE_KEY, USUAL_AT, false)?;
+    let mark: usize = remember(a, &seed_name("held on after click"), true)?;
+    let left: usize = a.add_node(&both(&seed_name("clicked out"), leave, mark))?;
+    let off: usize = remember(a, &seed_name("held off"), false)?;
+    let on: usize = remember(a, &seed_name("held on"), true)?;
+    let track: usize = a.add_node(&switch(&seed_name("held gate"), up, off, on))?;
+    let stay: usize = a.add_node(&both(&seed_name("no click"), track, rest))?;
+    a.add_node(&switch(&seed_name("click out gate"), out, left, stay))
+}
+
+fn tilt_rules(a: &mut Ainb, now: usize, usual: usize) -> Res<usize> {
     let first: usize = is_s32(a, &seed_name("first"), now, FIRST_AT)?;
     let ready: usize = get_s32(a, &seed_name("ready"), READY_KEY)?;
     let y: usize = pitch(a)?;
     let fy: usize = forward(a)?;
-    let usual: usize = is_s32(a, &seed_name("usual"), now, USUAL_AT)?;
     let over: usize = is_s32(a, &seed_name("over"), now, OVER_AT)?;
     let usual_ready: usize = is_s32(a, &seed_name("usual ready"), ready, USUAL_AT)?;
     let first_ready: usize = is_s32(a, &seed_name("first ready"), ready, FIRST_AT)?;
     let over_ready: usize = is_s32(a, &seed_name("over ready"), ready, OVER_AT)?;
+    let unready: usize = is_s32(a, &seed_name("unready"), ready, UNREADY)?;
+    let not_unready: usize = not(a, "not unready", unready, 0)?;
     let low: usize = compare(a, LESS_EQUAL, "low", y, sine(FIRST_IN))?;
     let not_high: usize = compare(a, LESS, "not high", y, sine(OVER_IN))?;
     let high: usize = not(a, "high", not_high, 0)?;
@@ -449,8 +503,8 @@ fn tilt_rules(a: &mut Ainb, now: usize) -> Res<usize> {
     let seen_not_high: usize = not(a, "seen not high", seen_high, 0)?;
     let unset: [usize; 3] = [not(a, "usual unset", usual_ready, 0)?, not(a, "first unset", first_ready, 0)?, not(a, "over unset", over_ready, 0)?];
     let rules: [(&str, &[usize], &str, i32); 7] = [
-        ("enter first", &[usual, usual_ready, low], MODE_KEY, LEAD_AT),
-        ("enter over", &[usual, usual_ready, high], MODE_KEY, OVER_AT),
+        ("enter first", &[usual, not_unready, unset[1], low], MODE_KEY, LEAD_AT),
+        ("enter over", &[usual, not_unready, unset[2], high], MODE_KEY, OVER_AT),
         ("look out of first", &[first, first_ready, leave_first], MODE_KEY, USUAL_AT),
         ("tilt out of over", &[over, over_ready, leave_over], MODE_KEY, USUAL_AT),
         ("ready usual", &[usual, unset[0], arm_not_low, arm_not_high, seen_not_low, seen_not_high], READY_KEY, USUAL_AT),
@@ -469,7 +523,9 @@ fn tilt_rules(a: &mut Ainb, now: usize) -> Res<usize> {
 }
 
 fn walking(a: &mut Ainb, now: usize, chain: usize) -> Res<usize> {
-    let gate: usize = tilt_rules(a, now)?;
+    let usual: usize = is_s32(a, &seed_name("usual"), now, USUAL_AT)?;
+    let rules: usize = tilt_rules(a, now, usual)?;
+    let gate: usize = click_out(a, usual, rules)?;
     let shown: usize = a.add_node(&both(&seed_name("shown"), chain, gate))?;
     let start: usize = put_s32(a, "start", READY_KEY, UNREADY, true)?;
     a.add_node(&both(&seed_name("walking"), start, shown))
@@ -579,7 +635,7 @@ pub fn patch_graph(raw: &[u8]) -> Res<Vec<u8>> {
     }
     let template: usize = node_named(&src, CHASE, TEMPLATE)?;
     let lock_tpl: usize = lock_template(&src)?;
-    add_keys(&mut a, &[(BB_S32, MODE_KEY), (BB_S32, READY_KEY)])?;
+    add_keys(&mut a, &[(BB_S32, MODE_KEY), (BB_S32, READY_KEY), (BB_BOOL, HELD_KEY)])?;
     let now: usize = get_s32(&mut a, &seed_name("mode"), MODE_KEY)?;
     let mut below: usize = normal;
     for (i, m) in MODES.iter().enumerate().rev() {
@@ -838,9 +894,7 @@ mod tests {
     use super::*;
     use crate::ainb::build::LINKED;
     use crate::ainb::Input;
-    use crate::difficulty::backup::{GETB, SETB};
     use crate::difficulty::hook::SWITCH;
-    use crate::difficulty::spawn::{CHECK, MASK};
 
     fn game() -> Option<Rf> {
         let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
@@ -862,13 +916,16 @@ mod tests {
     struct World {
         mode: i32,
         ready: i32,
+        was: bool,
         pitch: f32,
         seen: f32,
+        right: bool,
+        left: bool,
         event: bool,
     }
 
     fn at(mode: i32, pitch: f32) -> World {
-        World { mode, ready: mode, pitch, seen: pitch, event: false }
+        World { mode, ready: mode, was: false, pitch, seen: pitch, right: false, left: false, event: false }
     }
 
     fn kids(a: &Ainb, i: usize) -> Vec<usize> {
@@ -913,8 +970,16 @@ mod tests {
     fn truth(g: &Ainb, i: usize, w: &World) -> bool {
         let via = |n: &str| -> bool {
             let x: Input = input(g, i, 1, n);
+            let from: usize = x.src as usize;
+            if g.el_name(from) == CHECK {
+                return match x.plug as usize {
+                    LS => w.left,
+                    RS => w.right,
+                    p => panic!("button {p}"),
+                };
+            }
             assert_eq!(x.plug, 0);
-            truth(g, x.src as usize, w)
+            truth(g, from, w)
         };
         let base = || -> f32 { f32::from_le_bytes(input(g, i, F32, "F32Base").val[..4].try_into().unwrap()) };
         let linked = || -> f32 {
@@ -924,6 +989,10 @@ mod tests {
         };
         match g.el_name(i) {
             EVENT => w.event,
+            GETB => {
+                assert_eq!(g.prop_str(i, "BlackboardKey"), Some(HELD_KEY));
+                w.was
+            }
             INVERT => !via("Bool"),
             CONJUNCTION => via("ValueA") && via("ValueB"),
             LESS => linked() < base(),
@@ -953,6 +1022,7 @@ mod tests {
         match (g.el_name(i), g.prop_str(i, "BlackboardKey")) {
             (SET_S32, Some(MODE_KEY)) => w.mode = g.in_s32(i, "S32").unwrap(),
             (SET_S32, Some(READY_KEY)) => w.ready = g.in_s32(i, "S32").unwrap(),
+            (SETB, Some(HELD_KEY)) => w.was = input(g, i, 1, "Bool").val[0] != 0,
             (IDLE, _) => {}
             x => panic!("{x:?}"),
         }
@@ -1026,7 +1096,7 @@ mod tests {
         let (start, _, _): (usize, usize, usize) = walk_parts(&new);
         assert_eq!((new.prop_str(start, "BlackboardKey"), new.in_s32(start, "S32")), (Some(READY_KEY), Some(UNREADY)));
         let sets: Vec<usize> = new.find_els(SET_S32).into_iter().filter(|i| *i >= old.els.len()).collect();
-        assert_eq!(sets.len(), 9, "seven rules, the entry and the lead-in");
+        assert_eq!(sets.len(), 10, "seven rules, the click, the entry and the lead-in");
         for s in sets {
             assert_eq!(new.prop_bool(s, "ExecuteOnce"), Some(s == start), "only the entry write is made once");
         }
@@ -1077,13 +1147,40 @@ mod tests {
                 assert_eq!(held(&g, settled, p, 20), settled, "a still camera at {p} from view {m} settles");
             }
         }
-        let first: World = held(&g, at(USUAL_AT, 10.0), -40.0, 5);
+        let first: World = held(&g, at(USUAL_AT, 10.0), -15.0, 5);
         assert_eq!((first.mode, first.ready), (FIRST_AT, FIRST_AT));
-        let usual: World = held(&g, first, 56.0, 5);
-        assert_eq!(usual.mode, USUAL_AT, "leaving first-person does not go on to overhead");
-        let over: World = held(&g, held(&g, usual, 10.0, 2), 65.0, 5);
+        let usual: World = held(&g, first, 50.0, 5);
+        assert_eq!(usual.mode, USUAL_AT, "leaving first-person stops at the usual view until the camera is high");
+        assert_eq!(held(&g, usual, -15.0, 5).mode, USUAL_AT, "no bounce back into first-person");
+        let over: World = held(&g, usual, 65.0, 5);
         assert_eq!((over.mode, over.ready), (OVER_AT, OVER_AT));
-        assert_eq!(held(&g, over, 40.0, 5).mode, USUAL_AT);
+        let left: World = held(&g, over, 46.0, 5);
+        assert_eq!(left.mode, USUAL_AT);
+        assert_eq!(held(&g, left, 65.0, 5).mode, USUAL_AT, "no bounce back into overhead");
+    }
+
+    #[test]
+    fn feat_overhead_goes_straight_on_to_first_person() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let g: Ainb = graphs(&mut rf).1;
+        let left: World = held(&g, at(OVER_AT, 55.0), 46.0, 5);
+        assert_eq!((left.mode, left.ready), (USUAL_AT, OVER_AT));
+        assert_eq!(held(&g, left, -15.0, 5).mode, FIRST_AT);
+    }
+
+    #[test]
+    fn bug_reenter_overhead_after_first_person_exit() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let g: Ainb = graphs(&mut rf).1;
+        let mut w: World = at(USUAL_AT, 10.0);
+        for (p, m) in [(65.0, OVER_AT), (10.0, USUAL_AT), (-15.0, FIRST_AT), (50.0, USUAL_AT), (65.0, OVER_AT)] {
+            w = held(&g, w, p, 5);
+            assert_eq!(w.mode, m, "at {p}");
+        }
     }
 
     #[test]
@@ -1106,25 +1203,45 @@ mod tests {
     }
 
     #[test]
-    fn feat_right_stick_click_is_untouched_vanilla() {
+    fn feat_right_stick_click_returns_to_default_from_first_person_and_overhead() {
         let Some(mut rf) = game() else {
             return;
         };
-        let (old, new): (Ainb, Ainb) = graphs(&mut rf);
-        for n in [MASK, CHECK, GETB, SETB] {
-            assert_eq!(new.find_els(n).len(), old.find_els(n).len(), "no {n} node is added");
+        let (old, g): (Ainb, Ainb) = graphs(&mut rf);
+        for (m, p) in [(FIRST_AT, 0.0), (OVER_AT, 55.0), (OVER_AT, 89.0)] {
+            for ready in [UNREADY, m] {
+                for event in [false, true] {
+                    let w: World = World { ready, event, right: true, ..at(m, p) };
+                    let out: World = step(&g, &w);
+                    assert_eq!((out.mode, out.was), (USUAL_AT, true), "{w:?}");
+                    assert_eq!(held(&g, out, p, 10).mode, USUAL_AT, "the click is not undone while the camera is still at {p}");
+                    assert_eq!(step(&g, &World { was: true, ..w }).mode, m, "a stick still held in is no new click");
+                    assert_eq!(step(&g, &World { left: true, ..w }).mode, m, "both sticks clicked is the spawn combo");
+                    let up: World = step(&g, &World { was: true, right: false, ..w });
+                    assert_eq!((up.mode, up.was), (m, false), "letting go arms the next click");
+                }
+            }
         }
-        let buttons = |g: &Ainb| -> usize { (0..g.els.len()).filter(|i| g.el_name(*i).starts_with("QueryController")).count() };
-        assert_eq!(buttons(&new), buttons(&old), "no controller node of any kind is added");
-        let keys = |g: &Ainb| -> Vec<String> { read_keys(&g.bb).unwrap().rows.iter().flatten().map(|r| g.s(u32::from_le_bytes([r[0], r[1], r[2], r[3]]) & 0x3f_ffff).to_string()).collect() };
-        let was: Vec<String> = keys(&old);
-        let mut added: Vec<String> = keys(&new);
-        added.retain(|k| !was.contains(k));
-        assert_eq!(added, [MODE_KEY, READY_KEY]);
-        assert!(!added.iter().any(|k| k == "OotrrCameraStickHeld"));
-        for text in [TIP, NOTE] {
-            assert!(text.contains("Right-stick click"), "{text}");
+        let w: World = World { right: true, ..at(USUAL_AT, 10.0) };
+        assert_eq!(step(&g, &w), World { was: true, ..w }, "the game's own recenter is left alone in the usual view");
+        let new = |n: &str| -> Vec<usize> { g.find_els(n).into_iter().filter(|i| *i >= old.els.len()).collect() };
+        let [mask] = new(MASK)[..] else { panic!("expected one mask node") };
+        let sent: Vec<&str> = g.params[mask].group(0).iter().map(|p| g.s(p.b)).collect();
+        assert_eq!(sent, [HOLD_MASK], "only the held buttons are read");
+        assert_eq!([CHECK, GETB, SETB].map(|n| new(n).len()), [1, 1, 3]);
+        let (_, _, gate): (usize, usize, usize) = walk_parts(&g);
+        let mut above: Vec<usize> = vec![input(&g, gate, 1, "Input").src as usize];
+        let mut reads: Vec<usize> = Vec::new();
+        while let Some(i) = above.pop() {
+            reads.push(i);
+            above.extend(g.input_ids(i, 1).into_iter().filter_map(|id| usize::try_from(g.input(1, id).unwrap().src).ok()));
         }
+        assert!(reads.contains(&new(GETB)[0]), "the outer switch reads the held flag before any child writes it");
+        let (left, stay): (usize, usize) = two(&g, gate);
+        let (track, _): (usize, usize) = two(&g, stay);
+        let mut writes: Vec<usize> = vec![two(&g, left).1, two(&g, track).0, two(&g, track).1];
+        writes.sort_unstable();
+        assert_eq!(writes, new(SETB), "every write of the held flag is a child of the outer switch");
     }
 
     #[test]
@@ -1179,6 +1296,16 @@ mod tests {
         }
         assert!(has(&OVER_LOCK, "RadiusNear", V::F(LOCK_NEAR)));
         assert!(has(&OVER_LOCK, "RadiusFar", V::F(LOCK_FAR)));
+        assert_eq!((LOCK_LAT_MAX, LOCK_FAR), (OVER_HIGH, OVER_FAR), "Z-targeting can stay as high and as far as Overhead");
+        for k in ["LatMax", "LatMaxAuto"] {
+            assert!(has(&OVER_LOCK, k, V::F(OVER_HIGH)), "{k}");
+        }
+        for k in ["NoChangeManualModeOnCameraReset", "IsCameraResetTrigOnly"] {
+            assert!(has(&OVER_FOLLOW, k, V::B(true)), "{k}");
+        }
+        for k in ["ResetSpeed", "LngCus"] {
+            assert!(!OVER_FOLLOW.iter().any(|x| x.0 == k), "{k} stays vanilla in Overhead");
+        }
         assert!(has(&EYE_FAST, "ShieldControlRadiusMin", V::F(0.0)));
         assert!(has(&EYE_FAST, "ShieldControlRadiusMax", V::F(0.0)));
         assert!(has(&EYE_AIM, "RadiusMin", V::F(EYE_AIM_RADIUS)));
