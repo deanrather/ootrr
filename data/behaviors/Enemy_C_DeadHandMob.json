@@ -99,6 +99,26 @@
         "class": "OneShotBSABrainVerbSetter",
         "guid": "6befc4f425454543afba1ad3b46f1444"
       }
+    },
+    {
+      "op": "behavior",
+      "id": "disengage",
+      "card": "dead_hand_disengage",
+      "values": {
+        "enabled": true,
+        "leash_distance": 18.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "battle_bgm",
+      "card": "battle_bgm",
+      "values": {
+        "bgm_name": "BGM_MiddleBoss",
+        "range_radius": 16.0,
+        "finish_offset": 10.0,
+        "manual": true
+      }
     }
   ]
 }

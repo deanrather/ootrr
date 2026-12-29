@@ -16,9 +16,7 @@
         "alert_enabled": false,
         "vert_min": -5.0,
         "vert_max": 5.0,
-        "use_intuition": true,
-        "intuition_range": 3.5,
-        "intuition_track_range": 12.0
+        "use_intuition": false
       }
     }
   ]
