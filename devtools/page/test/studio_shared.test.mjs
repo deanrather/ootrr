@@ -4,83 +4,17 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { El, makeDoc } from "./studio_dom.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const NAMES = ["studio_live.js", "enemy_picker.js", "material_params.js"];
 const SOURCES = NAMES.map(n => fs.readFileSync(path.resolve(here, "..", n), "utf8"));
 const plain = v => JSON.parse(JSON.stringify(v));
 
-class El {
-  constructor(tag) {
-    this.tagName = tag;
-    this.childNodes = [];
-    this.parentNode = null;
-    this.attrs = {};
-    this.dataset = {};
-    this.style = {};
-    this.className = "";
-    this.hidden = false;
-    this.disabled = false;
-    this.value = "";
-    this.data = "";
-    this.listeners = {};
-    const names = () => this.className.split(/\s+/).filter(Boolean);
-    this.classList = {
-      contains: c => names().includes(c),
-      add: c => { if (!names().includes(c)) this.className = names().concat(c).join(" "); },
-      remove: c => { this.className = names().filter(x => x !== c).join(" "); }
-    };
-  }
-  get textContent() { return this.tagName === "#text" ? this.data : this.childNodes.map(n => n.textContent).join(""); }
-  set textContent(v) { this.replaceChildren(String(v)); }
-  setAttribute(k, v) { this.attrs[k] = String(v); }
-  appendChild(n) {
-    n.remove();
-    n.parentNode = this;
-    this.childNodes.push(n);
-    return n;
-  }
-  append(...ns) { for (const n of ns) this.appendChild(typeof n === "string" ? text(n) : n); }
-  prepend(n) {
-    this.appendChild(n);
-    this.childNodes.unshift(this.childNodes.pop());
-  }
-  replaceChildren(...ns) {
-    for (const n of this.childNodes) n.parentNode = null;
-    this.childNodes = [];
-    this.append(...ns);
-  }
-  remove() {
-    if (this.parentNode) this.parentNode.childNodes = this.parentNode.childNodes.filter(n => n !== this);
-    this.parentNode = null;
-  }
-  contains(n) { return n === this || this.childNodes.some(c => c.contains(n)); }
-  focus() {}
-  addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
-  removeEventListener(type, fn) { this.listeners[type] = (this.listeners[type] || []).filter(f => f !== fn); }
-  fire(type, extra) {
-    return Promise.all((this.listeners[type] || []).slice().map(fn => fn({ type, target: this, stopPropagation() {}, ...extra })));
-  }
-  click() { return this.disabled ? Promise.resolve() : this.fire("click"); }
-  all(cls) {
-    const kids = this.childNodes.flatMap(c => [c, ...c.all()]);
-    return cls ? kids.filter(c => c.classList.contains(cls)) : kids;
-  }
-  one(cls) { return this.all(cls)[0]; }
-}
-
-function text(v) {
-  const n = new El("#text");
-  n.data = String(v);
-  return n;
-}
-
 function load(opts) {
   const o = opts || {};
   const calls = [];
-  const doc = new El("#document");
-  doc.createElement = tag => new El(tag);
-  doc.createTextNode = text;
+  const doc = makeDoc();
   const window = { LONGSHOT_MOD: o.longshot === undefined ? true : o.longshot };
   const fetch = async (url, init) => {
     const body = init.body ? JSON.parse(init.body) : undefined;
@@ -157,6 +91,51 @@ test("feat: published state reaches subscribers until they leave", () => {
   leave();
   S.publish({ live: true, pid: 3 });
   assert.deepEqual(got, [1, 2]);
+});
+
+test("bug: a poll without the games list or the warp check keeps what was already known", () => {
+  const { StudioLive: S } = load();
+  S.publish({ live: false, games: [{ pid: 7 }] });
+  assert.equal(S.publish({ live: false }).state, "warn");
+  S.publish({ live: true, pid: 7, warp: { ok: false, why: "not yours" } });
+  assert.equal(S.publish({ live: true, pid: 7 }).state, "warn");
+  assert.equal(S.publish({ live: true, pid: 8 }).state, "ok");
+});
+
+test("feat: sync polls the game, then adds the games list and the chosen PID", async () => {
+  const { StudioLive: S, calls } = load({
+    reply: url => [200, url === "/api/live/games" ? { games: [{ pid: 4 }], target_pid: 4 } : { live: true, pid: 4, pos: [1, 2, 3], warp: { ok: true } }]
+  });
+  const info = await S.sync();
+  assert.deepEqual(plain(info.pos), [1, 2, 3]);
+  assert.deepEqual(calls.map(c => c.url), ["/api/live?probe=1", "/api/live/games"]);
+  assert.deepEqual([S.state().state, S.state().targetPid, S.state().games.length], ["ok", 4, 1]);
+  const off = load({ longshot: false });
+  assert.equal(await off.StudioLive.sync(), null);
+  assert.equal(off.calls.length, 0);
+  assert.equal(off.StudioLive.state().connected, false);
+});
+
+test("feat: rows join the enemy list's families, and filters can be single-choice tabs", async () => {
+  const { EnemyPicker: E, doc } = load();
+  const rows = E.joinRows([{ kind: "Enemy_Keese_Fire", name: "Fire Keese" }, { kind: "Enemy_New", name: null }], ROWS);
+  assert.deepEqual(plain(rows.map(r => [r.enemy, r.name, r.family || "", r.base])), [["Enemy_Keese_Fire", "Fire Keese", "Keese", "Enemy_Keese_Fire"], ["Enemy_New", "Enemy_New", "", ""]]);
+  const mount = doc.createElement("div");
+  E.create({
+    mount,
+    rows: ROWS,
+    tabs: true,
+    filters: [{ key: "custom", label: "Custom", test: r => !r.in_place }, { key: "vanilla", label: "Vanilla", test: r => !!r.in_place }]
+  }).open();
+  const listed = () => mount.one("ep-list").all().filter(e => e.dataset.enemy).length;
+  const [all, custom, vanilla] = mount.all("ep-tab");
+  await custom.click();
+  assert.equal(listed(), 1);
+  await vanilla.click();
+  assert.equal(listed(), 3);
+  assert.equal(custom.classList.contains("on"), false);
+  await all.click();
+  assert.equal(listed(), 4);
 });
 
 test("feat: game calls run one at a time and wait out a busy tool", async () => {

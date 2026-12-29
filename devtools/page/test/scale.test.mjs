@@ -23,7 +23,9 @@ function makeDom() {
       dataset: {},
       attributes: {},
       className: "",
-      textContent: "",
+      own: "",
+      get textContent() { return node.own + node.children.map(textOf).join(""); },
+      set textContent(v) { node.children = []; node.own = String(v); },
       value: "",
       title: "",
       hidden: false,
@@ -50,12 +52,18 @@ function makeDom() {
           node.children.push(k);
         }
       },
+      appendChild(k) { node.append(k); return k; },
       replaceChildren(...kids) {
         node.children = [];
+        node.own = "";
         node.append(...kids);
-      }
+      },
+      contains(n) { return n === node || walk(node, []).includes(n); },
+      focus() {}
     };
     node.classList = {
+      add(cls) { node.classList.toggle(cls, true); },
+      remove(cls) { node.classList.toggle(cls, false); },
       toggle(cls, on) {
         const set = new Set(node.className.split(/\s+/).filter(Boolean));
         if (on) set.add(cls); else set.delete(cls);
@@ -71,14 +79,14 @@ function makeDom() {
     createTextNode: text => ({ nodeType: 3, textContent: String(text), children: [] }),
     getElementById: id => ids.get(id) || null,
     addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
+    removeEventListener(type, fn) { docListeners[type] = (docListeners[type] || []).filter(f => f !== fn); },
     dispatch(type, ev) { for (const fn of docListeners[type] || []) fn(ev || {}); }
   };
   return { doc, mkEl, byId: id => doc.getElementById(id) };
 }
 
 function textOf(node) {
-  if (!node || typeof node !== "object") return "";
-  return String(node.textContent || "") + (node.children || []).map(textOf).join("");
+  return node && typeof node === "object" ? String(node.textContent || "") : String(node || "");
 }
 
 function walk(node, out) {
@@ -143,6 +151,8 @@ function makeGame(opts) {
       return ok({ ok: true, path: g.sizes.path, kind: JSON.parse(JSON.stringify(row)) });
     }
     if (url === "/api/live?probe=1") return ok(g.live);
+    if (url === "/api/live/games") return ok({ games: [], target_pid: null });
+    if (url === "/api/behavior/enemies") return ok({ enemies: o.metas || [] });
     if (url === "/api/game/spawn") {
       if (g.spawnGate) await g.spawnGate;
       g.jobs += 1;
@@ -157,6 +167,7 @@ function makeGame(opts) {
     if (url === "/api/recolor/game") {
       if (body.op === "nearby") return ok({ ok: true, actors: g.actors.slice(), total: g.actors.length });
       if (body.op === "freeze") return ok({ ok: true });
+      if (body.op === "get") return ok({ ok: true, key: body.key, scale: [1.2, 1.2, 1.2], vanilla_scale: [1, 1, 1], scale_changed: true });
       if (body.op === "set") {
         g.inFlight += 1;
         g.maxInFlight = Math.max(g.maxInFlight, g.inFlight);
@@ -193,7 +204,7 @@ function loadScale(game, winExtra) {
   }, winExtra || {});
   const ctx = { console, URLSearchParams, setTimeout, clearTimeout, document: dom.doc, window: win, fetch: game ? game.fetch : async () => { throw new Error("no fetch"); } };
   vm.createContext(ctx);
-  vm.runInContext(read("scale.js"), ctx, { filename: "scale.js" });
+  for (const name of ["studio_live.js", "enemy_picker.js", "scale.js"]) vm.runInContext(read(name), ctx, { filename: name });
   vm.runInContext("SZ.pollMs = 0; SZ.retryMs = 0;", ctx);
   const state = () => vm.runInContext("SZ", ctx);
   const editorBtn = label => walk(dom.byId("sc-editor"), []).find(n => n.tagName === "BUTTON" && n.textContent === label);
@@ -203,12 +214,23 @@ function loadScale(game, winExtra) {
     return n.dispatch(type || "input");
   };
   const drag = (t, scale) => setInput("sc-sl-" + t, ctx.szPos(scale));
-  return { ctx, dom, win, switched, state, editorBtn, setInput, drag, studio: win.ScaleStudio };
+  const inPicker = cls => walk(state().picker.el, []).filter(n => n.classList && n.classList.contains(cls));
+  const listed = () => walk(inPicker("ep-list")[0], []).filter(n => n.dataset && n.dataset.enemy);
+  const openPicker = async () => {
+    state().picker.open();
+    await new Promise(r => setTimeout(r, 2));
+  };
+  const pick = async kind => {
+    await openPicker();
+    await listed().find(n => n.dataset.enemy === kind).click();
+    await new Promise(r => setTimeout(r, 2));
+  };
+  return { ctx, dom, win, switched, state, editorBtn, setInput, drag, inPicker, listed, openPicker, pick, studio: win.ScaleStudio };
 }
 
 const tierRows = s => ["XS", "S", "L", "XL"].map(t => s.dom.byId("sc-tier-" + t));
 
-const gameCalls = g => g.calls.filter(c => c.url !== "/api/enemies/sizes" && c.url !== "/api/live?probe=1" && !c.url.startsWith("/api/warp"));
+const gameCalls = g => g.calls.filter(c => !["/api/enemies/sizes", "/api/behavior/enemies"].includes(c.url) && !c.url.startsWith("/api/live") &&!c.url.startsWith("/api/warp"));
 
 test("scale.js is pure DOM with no innerHTML, eval, or comments, and is wired into the page", () => {
   const src = read("scale.js");
@@ -222,27 +244,11 @@ test("scale.js is pure DOM with no innerHTML, eval, or comments, and is wired in
   assert.ok(html.includes('<div id="sc-panel"></div>'));
   assert.ok(html.includes('<button id="tab-actor-mod">Actor Modifier</button>'));
   const bar = html.slice(html.indexOf('id="actor-mod-bar"'), html.indexOf('id="sc-panel"'));
-  for (const id of ["rc-dot", "rc-conn", "rc-pid-select", "rc-control-btn"]) assert.ok(bar.includes('id="' + id + '"'), id + " is shared in the Actor Modifier bar");
+  assert.ok(bar.includes('<div id="actor-mod-live"></div>'), "the live bar is shared in the Actor Modifier bar");
   assert.equal(read("panel.js").split("window.ScaleStudio.reload()").length - 1, 2);
   assert.equal(read("start.js").includes("tab-actor-mod"), false);
   assert.ok(read("shell.js").includes("window.ScaleStudio.open()"));
   assert.ok(fs.readFileSync(path.resolve(pageDir, "..", "src", "page.rs"), "utf8").includes('include_str!("../page/scale.js")'));
-});
-
-test("szSortKinds orders by vanilla body_size both ways, by name, and by hand-tuned; szFilterKinds searches and filters", () => {
-  const { ctx } = loadScale(null);
-  const kinds = sizesDoc().kinds;
-  const order = sort => plain(ctx.szSortKinds(kinds, sort)).map(k => k.kind);
-  assert.deepEqual(order("size_asc"), ["Enemy_Keese", "Enemy_Stalfos", "Enemy_Dodongo", "Enemy_Mystery"]);
-  assert.deepEqual(order("size_desc"), ["Enemy_Dodongo", "Enemy_Stalfos", "Enemy_Keese", "Enemy_Mystery"]);
-  assert.deepEqual(order("name"), ["Enemy_Dodongo", "Enemy_Mystery", "Enemy_Keese", "Enemy_Stalfos"]);
-  assert.deepEqual(order("tuned"), ["Enemy_Keese", "Enemy_Dodongo", "Enemy_Mystery", "Enemy_Stalfos"]);
-  assert.equal(kinds[0].kind, "Enemy_Stalfos");
-  const names = (q, tuned) => plain(ctx.szFilterKinds(kinds, q, tuned)).map(k => k.kind);
-  assert.deepEqual(names("stal", false), ["Enemy_Stalfos"]);
-  assert.deepEqual(names("enemy_c_xl_keese", false), ["Enemy_Keese"]);
-  assert.deepEqual(names("", true), ["Enemy_Keese"]);
-  assert.deepEqual(names("dodongo", true), []);
 });
 
 test("the six stat multipliers match gen_enemy_sizes.py exponents and 3-decimal rounding", () => {
@@ -295,9 +301,9 @@ test("Auto S/L computes the square roots of XS and XL to 3 decimals, and the but
   for (const row of tierRows(s)) assert.equal(walk(row, []).includes(s.dom.byId("sc-readout")), false);
   stats.open = true;
   stats.dispatch("toggle");
-  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Keese").click();
+  await s.pick("Enemy_Keese");
   assert.equal(s.dom.byId("sc-stats").open, true);
-  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Stalfos").click();
+  await s.pick("Enemy_Stalfos");
   s.drag("XS", 0.25);
   s.setInput("sc-num-XL", 4, "change");
   await s.editorBtn("Auto S/L from XS/XL").click();
@@ -336,29 +342,37 @@ test("found === false shows a banner whose button opens Settings", async () => {
 test("the picker lists name, body size, tier summary and hand-tuned pill, and search, toggle and sort drive it", async () => {
   const s = loadScale(makeGame());
   await s.studio.open();
-  const items = () => s.dom.byId("sc-list").children.filter(n => n.dataset && n.dataset.kind);
-  assert.deepEqual(items().map(n => n.dataset.kind), ["Enemy_Keese", "Enemy_Stalfos", "Enemy_Dodongo", "Enemy_Mystery"]);
-  const keese = textOf(items()[0]);
+  await s.openPicker();
+  const kinds = () => s.listed().map(n => n.dataset.enemy);
+  assert.deepEqual(kinds(), ["Enemy_Keese", "Enemy_Stalfos", "Enemy_Dodongo", "Enemy_Mystery"]);
+  const [keese, stalfos, , mystery] = s.listed().map(textOf);
   assert.ok(keese.includes("Keese") && keese.includes("0.50 m") && keese.includes("hand-tuned") && keese.includes("L 1.7 · XL 2.5"));
-  const stalfos = textOf(items()[1]);
   assert.ok(stalfos.includes("1.80 m") && stalfos.includes("XS 0.4 · S 0.632 · L 1.581 · XL 2.5") && !stalfos.includes("hand-tuned"));
-  assert.ok(textOf(items()[3]).includes("Enemy_Mystery") && textOf(items()[3]).includes("no body size"));
-  assert.equal(s.dom.byId("sc-count").textContent, "4 of 4 enemies");
-  assert.equal(items()[0].classList.contains("on"), true);
+  assert.ok(mystery.includes("Enemy_Mystery") && mystery.includes("no body size"));
+  assert.equal(s.dom.byId("sc-count").textContent, "4 enemies");
+  assert.equal(s.listed()[0].classList.contains("on"), true);
 
-  s.setInput("sc-sort", "size_desc", "change");
-  assert.deepEqual(items().map(n => n.dataset.kind), ["Enemy_Dodongo", "Enemy_Stalfos", "Enemy_Keese", "Enemy_Mystery"]);
-  s.setInput("sc-q", "st");
-  assert.deepEqual(items().map(n => n.dataset.kind), ["Enemy_Stalfos", "Enemy_Mystery"]);
-  s.setInput("sc-q", "");
-  s.dom.byId("sc-tuned").checked = true;
-  s.dom.byId("sc-tuned").dispatch("change");
-  assert.deepEqual(items().map(n => n.dataset.kind), ["Enemy_Keese"]);
-  assert.equal(s.dom.byId("sc-count").textContent, "1 of 4 enemies");
-
-  s.dom.byId("sc-tuned").checked = false;
-  s.dom.byId("sc-tuned").dispatch("change");
-  await items()[1].click();
+  const set = (node, value, type) => { node.value = value; node.dispatch(type); };
+  const [sort] = s.inPicker("ep-sort");
+  const [search] = s.inPicker("ep-search");
+  set(sort, "size_desc", "change");
+  assert.deepEqual(kinds(), ["Enemy_Dodongo", "Enemy_Stalfos", "Enemy_Keese", "Enemy_Mystery"]);
+  set(sort, "tuned", "change");
+  assert.deepEqual(kinds(), ["Enemy_Keese", "Enemy_Dodongo", "Enemy_Mystery", "Enemy_Stalfos"]);
+  set(sort, "name", "change");
+  assert.deepEqual(kinds(), ["Enemy_Dodongo", "Enemy_Mystery", "Enemy_Keese", "Enemy_Stalfos"]);
+  set(search, "st", "input");
+  assert.deepEqual(kinds(), ["Enemy_Mystery", "Enemy_Stalfos"]);
+  set(search, "enemy_c_xl_keese", "input");
+  assert.deepEqual(kinds(), ["Enemy_Keese"]);
+  set(search, "", "input");
+  const tuned = s.inPicker("ep-chk")[0].children[0];
+  tuned.checked = true;
+  tuned.dispatch("change");
+  assert.deepEqual(kinds(), ["Enemy_Keese"]);
+  tuned.checked = false;
+  tuned.dispatch("change");
+  await s.pick("Enemy_Stalfos");
   assert.equal(s.state().kind, "Enemy_Stalfos");
   assert.equal(s.studio.getHashParams(), "kind=Enemy_Stalfos");
   assert.ok(textOf(s.dom.byId("sc-editor")).includes("vanilla size 1.80 m"));
@@ -385,7 +399,7 @@ test("Visual preview spawns the base actor through /api/game/spawn and scales it
   assert.deepEqual(calls[4].body, { op: "set", key: "101.1", param: "scale", value: 3 });
   assert.deepEqual(plain(s.state().spawned), { XL: ["101.1"] });
   assert.ok(g.calls.some(c => c.url === "/api/warp?id=1"));
-  assert.equal(s.dom.byId("sc-status").className, "rc-msg ok");
+  assert.equal(s.dom.byId("sc-live-status").className, "sl-status ok");
   assert.ok(s.dom.byId("sc-spawned").textContent.includes("XL [101.1]"));
 
   g.calls.length = 0;
@@ -397,8 +411,8 @@ test("Visual preview spawns the base actor through /api/game/spawn and scales it
 
   g.known.delete("Enemy_Stalfos");
   await s.editorBtn("Spawn S").click();
-  assert.equal(s.dom.byId("sc-status").className, "rc-msg bad");
-  assert.ok(s.dom.byId("sc-status").textContent.includes("Enemy_Stalfos did not appear"));
+  assert.equal(s.dom.byId("sc-live-status").className, "sl-status bad");
+  assert.ok(s.dom.byId("sc-live-status").textContent.includes("Enemy_Stalfos did not appear"));
 });
 
 test("Spawn Lineup places XS to XL side by side in front of Link and slider drags update them through a serialized, coalescing queue", async () => {
@@ -448,12 +462,13 @@ test("Spawn Lineup places XS to XL side by side in front of Link and slider drag
   await s.ctx.szFlush();
   assert.equal(g.maxInFlight, 1);
   assert.deepEqual(g.sets, [
+    { key: "105.1", param: "scale", value: 2.1 },
     { key: "105.1", param: "scale", value: 2.4 },
     { key: "101.1", param: "scale", value: 0.5 }
   ]);
   assert.deepEqual(plain(s.state().pending), {});
 
-  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Keese").click();
+  await s.pick("Enemy_Keese");
   assert.deepEqual(plain(s.state().spawned), {});
 });
 
@@ -480,7 +495,7 @@ test("Playtest hitbox spawns the cloned tier actor, and says so inline when the 
   assert.ok(note.textContent.includes("The loaded game or mod does not have this cloned actor"));
   assert.ok(note.textContent.includes("feature-random-enemy-sizes"));
 
-  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Keese").click();
+  await s.pick("Enemy_Keese");
   g.calls.length = 0;
   await s.editorBtn("Spawn XS clone").click();
   assert.equal(gameCalls(g).length, 0);
@@ -609,7 +624,7 @@ test("dragging or typing past the kind's recommended range is allowed, warns, an
   assert.equal(s.dom.byId("sc-save").disabled, false);
   await s.dom.byId("sc-save").click();
   assert.deepEqual(plain(g.saves), [{ kind: "Enemy_C_MoblinClub", tiers: { XS: { scale: 0.06 }, S: { scale: 0.999 }, L: { scale: 1.001 }, XL: { scale: 4.5 } } }]);
-  assert.equal(s.dom.byId("sc-status").className, "rc-msg ok");
+  assert.equal(s.dom.byId("sc-status").className, "sl-status ok");
   assert.equal(s.dom.byId("sc-note-XL").hidden, false);
   s.setInput("sc-num-XL", 1.6, "change");
   assert.equal(s.dom.byId("sc-note-XL").hidden, true);
@@ -693,7 +708,7 @@ test("Tailpasaran (0.26 m) does not collapse XS and S to 0.999: they start off a
   assert.equal(s.state().edit.S.scale, 0.707);
   await s.dom.byId("sc-save").click();
   assert.deepEqual(plain(g.saves), [{ kind: "Enemy_Tailpasaran", tiers: { XS: { scale: 0.5 }, S: { scale: 0.707 } } }]);
-  assert.equal(s.dom.byId("sc-status").className, "rc-msg ok");
+  assert.equal(s.dom.byId("sc-status").className, "sl-status ok");
   assert.equal(s.dom.byId("sc-tier-XS").classList.contains("off"), false);
   assert.ok(s.dom.byId("sc-tag-XS").title.includes("cannot be removed"));
   await s.dom.byId("sc-tag-XS").click();
@@ -719,13 +734,13 @@ test("a custom Enemy_C_ kind previews its vanilla base actor, and every spawn as
   assert.deepEqual(spawns.map(b => b.ground), Array(5).fill(true));
   assert.deepEqual(plain(s.state().spawned), { XS: ["101.1"], S: ["102.1"], M: ["103.1"], L: ["104.1"], XL: ["105.1"] });
   assert.deepEqual(g.actors.slice(1).map(a => a.pos[1]), Array(5).fill(7.5));
-  assert.equal(s.dom.byId("sc-status").className, "rc-msg ok");
-  assert.equal(s.dom.byId("sc-status").textContent.includes("No map floor"), false);
+  assert.equal(s.dom.byId("sc-live-status").className, "sl-status ok");
+  assert.equal(s.dom.byId("sc-live-status").textContent.includes("No map floor"), false);
 
   g.land = at => ({ at: [at[0], at[1] + 1.5, at[2]], ground: "link" });
   await s.editorBtn("Spawn L").click();
-  assert.ok(s.dom.byId("sc-status").textContent.includes("spawned L Enemy_Moblin_Club (the vanilla actor Enemy_C_MoblinClub is cloned from)"));
-  assert.ok(s.dom.byId("sc-status").textContent.includes("No map floor was found under some spots, so those were placed 1.5 m above Link's height."));
+  assert.ok(s.dom.byId("sc-live-status").textContent.includes("spawned L Enemy_Moblin_Club (the vanilla actor Enemy_C_MoblinClub is cloned from)"));
+  assert.ok(s.dom.byId("sc-live-status").textContent.includes("No map floor was found under some spots, so those were placed 1.5 m above Link's height."));
 
   await s.editorBtn("Spawn XL clone").click();
   assert.equal(g.calls.filter(c => c.url === "/api/game/spawn").pop().body.kind, "Enemy_C_XL_MoblinClub");
@@ -735,7 +750,7 @@ test("a custom Enemy_C_ kind previews its vanilla base actor, and every spawn as
   g.known.delete("Enemy_Moblin_Club");
   g.warpLine = "spawn Enemy_Moblin_Club: not available here (refused)";
   await s.editorBtn("Spawn S").click();
-  assert.ok(s.dom.byId("sc-status").textContent.includes("Enemy_Moblin_Club did not appear in this scene (spawn Enemy_Moblin_Club: not available here (refused))"));
+  assert.ok(s.dom.byId("sc-live-status").textContent.includes("Enemy_Moblin_Club did not appear in this scene (spawn Enemy_Moblin_Club: not available here (refused))"));
 });
 
 test("Save posts only the changed tiers to /api/enemies/sizes, reports status, and supports adding omitted XS/S", async () => {
@@ -755,13 +770,14 @@ test("Save posts only the changed tiers to /api/enemies/sizes, reports status, a
   const post = g.calls.find(c => c.url === "/api/enemies/sizes" && c.body);
   assert.ok(post);
   const st = s.dom.byId("sc-status");
-  assert.equal(st.className, "rc-msg ok");
+  assert.equal(st.className, "sl-status ok");
   assert.ok(st.textContent.includes("saved XS, L for Stalfos as hand-tuned in data/enemy_sizes.json"));
   assert.equal(s.dom.byId("sc-dirty").textContent, "no unsaved changes");
-  assert.ok(textOf(s.dom.byId("sc-list")).includes("XS 0.3 · S 0.632 · L 1.75 · XL 2.5"));
+  await s.openPicker();
+  assert.ok(textOf(s.inPicker("ep-list")[0]).includes("XS 0.3 · S 0.632 · L 1.75 · XL 2.5"));
   assert.equal(plain(s.state().doc.kinds.find(k => k.kind === "Enemy_Stalfos")).hand_tuned, true);
 
-  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Keese").click();
+  await s.pick("Enemy_Keese");
   assert.equal(s.dom.byId("sc-tier-XS").classList.contains("off"), true);
   assert.equal(s.dom.byId("sc-tier-L").classList.contains("off"), false);
   assert.equal(s.dom.byId("sc-sl-XS").disabled, false);
@@ -789,7 +805,7 @@ test("Save posts only the changed tiers to /api/enemies/sizes, reports status, a
   await f.studio.open({ kind: "Enemy_Stalfos" });
   f.drag("XL", 3);
   await f.dom.byId("sc-save").click();
-  assert.equal(f.dom.byId("sc-status").className, "rc-msg bad");
+  assert.equal(f.dom.byId("sc-status").className, "sl-status bad");
   assert.ok(f.dom.byId("sc-status").textContent.includes("XL scale must be above 1.0"));
   assert.equal(f.dom.byId("sc-dirty").textContent, "unsaved: XL");
 });
@@ -819,7 +835,7 @@ test("a slider edit made while Save is in flight survives, and Save is disabled 
   assert.equal(s.dom.byId("sc-sl-XL").value, String(s.ctx.szPct(3)));
   assert.equal(s.dom.byId("sc-dirty").textContent, "unsaved: XL");
   assert.equal(s.dom.byId("sc-save").disabled, false);
-  assert.equal(s.dom.byId("sc-status").className, "rc-msg ok");
+  assert.equal(s.dom.byId("sc-status").className, "sl-status ok");
   await s.dom.byId("sc-save").click();
   assert.deepEqual(g.saves[1], { kind: "Enemy_Stalfos", tiers: { XL: { scale: 3 } } });
   assert.equal(s.dom.byId("sc-dirty").textContent, "no unsaved changes");
@@ -828,8 +844,8 @@ test("a slider edit made while Save is in flight survives, and Save is disabled 
   g.saveGate = new Promise(r => { release = r; });
   const again = s.dom.byId("sc-save").click();
   await new Promise(r => setTimeout(r, 5));
-  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Keese").click();
-  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Stalfos").click();
+  await s.pick("Enemy_Keese");
+  await s.pick("Enemy_Stalfos");
   s.drag("XS", 0.2);
   g.saveGate = null;
   release();
@@ -856,7 +872,7 @@ test("switching enemy during a lineup spawn stops the run and keeps the old enem
   const run = s.editorBtn("Spawn Lineup (XS–XL)").click();
   await new Promise(r => setTimeout(r, 5));
   assert.equal(s.state().busy, true);
-  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Dodongo").click();
+  await s.pick("Enemy_Dodongo");
   g.spawnGate = null;
   release();
   await run;
@@ -866,8 +882,8 @@ test("switching enemy during a lineup spawn stops the run and keeps the old enem
   assert.deepEqual(plain(s.state().spawned), {});
   assert.deepEqual(plain(s.state().pending), {});
   assert.equal(g.calls.filter(c => c.body && c.body.op === "freeze").length, 0);
-  assert.equal(s.dom.byId("sc-status").className, "rc-msg bad");
-  assert.ok(s.dom.byId("sc-status").textContent.includes("stopped spawning Enemy_Stalfos"));
+  assert.equal(s.dom.byId("sc-live-status").className, "sl-status bad");
+  assert.ok(s.dom.byId("sc-live-status").textContent.includes("stopped spawning Enemy_Stalfos"));
   assert.ok(s.dom.byId("sc-spawned").textContent.includes("No preview spawned yet"));
   s.drag("XL", 3);
   s.drag("XS", 0.3);
@@ -879,22 +895,103 @@ test("switching enemy during a lineup spawn stops the run and keeps the old enem
   assert.deepEqual(g.sets, [{ key: "102.1", param: "scale", value: 3 }]);
 });
 
-test("picking another enemy with unsaved slider edits says which tiers were discarded", async () => {
-  const s = loadScale(makeGame());
+test("feat: unsaved slider edits are kept per enemy across picks and a reload, with a badge, until Save or Revert", async () => {
+  const g = makeGame();
+  const s = loadScale(g);
+  const badge = async kind => {
+    await s.openPicker();
+    const text = textOf(s.listed().find(n => n.dataset.enemy === kind));
+    s.state().picker.close();
+    return (text.match(/unsaved [A-Z, ]*[A-Z]/) || [""])[0];
+  };
   await s.studio.open({ kind: "Enemy_Stalfos" });
-  const pick = kind => s.dom.byId("sc-list").children.find(n => n.dataset.kind === kind).click();
   s.drag("XS", 0.3);
   s.setInput("sc-num-L", 1.75, "change");
-  await pick("Enemy_Keese");
-  assert.equal(s.dom.byId("sc-status").textContent, "discarded unsaved XS, L for Stalfos");
-  assert.equal(s.dom.byId("sc-status").className, "rc-msg");
-  await pick("Enemy_Stalfos");
-  assert.equal(s.dom.byId("sc-status").textContent, "discarded unsaved XS, L for Stalfos");
+  await s.pick("Enemy_Keese");
   assert.equal(s.dom.byId("sc-dirty").textContent, "no unsaved changes");
+  assert.equal(s.dom.byId("sc-drafts").textContent, "Unsaved: Stalfos");
+  assert.equal(await badge("Enemy_Stalfos"), "unsaved XS, L");
+  assert.equal(await badge("Enemy_Keese"), "");
   s.drag("XL", 3);
-  await pick("Enemy_Stalfos");
+  await s.pick("Enemy_Stalfos");
+  assert.equal(s.state().edit.XS.scale, 0.3);
+  assert.equal(s.state().edit.L.scale, 1.75);
+  assert.equal(s.dom.byId("sc-dirty").textContent, "unsaved: XS, L");
+  assert.equal(s.dom.byId("sc-drafts").textContent, "Unsaved: Keese, Stalfos");
+
+  await s.studio.reload();
+  assert.equal(s.dom.byId("sc-dirty").textContent, "unsaved: XS, L");
+  await s.dom.byId("sc-revert").click();
+  assert.equal(s.state().edit.XS.scale, 0.4);
+  assert.equal(await badge("Enemy_Stalfos"), "");
+  await s.pick("Enemy_Keese");
+  assert.equal(s.state().edit.XL.scale, 3);
+  await s.dom.byId("sc-save").click();
+  assert.deepEqual(g.saves, [{ kind: "Enemy_Keese", tiers: { XL: { scale: 3 } } }]);
+  assert.equal(s.dom.byId("sc-drafts").hidden, true);
+});
+
+test("feat: a save that ends after another enemy was picked clears only the draft it wrote", async () => {
+  const g = makeGame();
+  const s = loadScale(g);
+  await s.studio.open({ kind: "Enemy_Stalfos" });
+  s.drag("XL", 3);
+  let release = null;
+  g.saveGate = new Promise(r => { release = r; });
+  const saving = s.dom.byId("sc-save").click();
+  await s.pick("Enemy_Keese");
+  s.drag("L", 1.9);
+  release();
+  await saving;
+  assert.equal(s.state().kind, "Enemy_Keese");
+  assert.deepEqual(plain(s.state().drafts), { Enemy_Keese: { L: 1.9 } });
+});
+
+test("feat: Reset Live puts live actors at 1x and leaves the sliders and the file alone; Apply sends the sliders again", async () => {
+  const g = makeGame();
+  const s = loadScale(g);
+  await s.studio.open({ kind: "Enemy_Stalfos" });
+  await new Promise(r => setTimeout(r, 2));
+  assert.equal(s.dom.byId("sc-live-reset").disabled, true);
+  await s.editorBtn("Spawn XL").click();
+  s.drag("XL", 3);
+  await s.ctx.szFlush();
+  assert.equal(textOf(s.dom.byId("sc-spawned")), "XL [101.1]Vanilla1xLive3xModified");
+  g.sets.length = 0;
+  await s.dom.byId("sc-live-reset").click();
+  assert.deepEqual(g.sets, [{ key: "101.1", param: "scale", value: 1 }]);
+  assert.ok(textOf(s.dom.byId("sc-spawned")).includes("Live1x"));
+  assert.equal(walk(s.dom.byId("sc-spawned"), []).find(n => n.textContent === "Modified").hidden, true);
+  assert.equal(s.state().edit.XL.scale, 3);
+  assert.equal(s.dom.byId("sc-dirty").textContent, "unsaved: XL");
+  await s.dom.byId("sc-apply").click();
+  assert.deepEqual(g.sets.at(-1), { key: "101.1", param: "scale", value: 3 });
+  assert.equal(g.saves.length, 0);
+});
+
+test("feat: picking an enemy that is not live shows its saved sizes and a Spawn button, and spawns nothing by itself", async () => {
+  const g = makeGame();
+  const s = loadScale(g);
+  await s.studio.open({ kind: "Enemy_Keese" });
+  await s.pick("Enemy_Dodongo");
+  const offer = s.dom.byId("sc-offer");
+  assert.equal(offer.hidden, false);
+  assert.ok(textOf(offer).includes("No live Dodongo is picked. Showing the sizes saved in enemy_sizes.json."));
   assert.equal(s.state().edit.XL.scale, 2.5);
-  assert.equal(s.dom.byId("sc-status").textContent, "discarded unsaved XL for Stalfos");
+  s.drag("XL", 3);
+  assert.ok(textOf(offer).includes("Showing your unsaved draft."));
+  assert.equal(g.calls.some(c => c.url === "/api/game/spawn" || (c.body && c.body.op === "set")), false);
+  await s.dom.byId("sc-offer-spawn").click();
+  assert.deepEqual(plain(s.state().spawned), { M: ["101.1"] });
+  assert.equal(offer.hidden, true);
+
+  await s.pick("Enemy_Stalfos");
+  assert.equal(s.state().target, "7.1");
+  assert.ok(textOf(s.dom.byId("sc-spawned")).includes("[7.1]Vanilla1xLive1.2xModified"));
+  assert.equal(g.calls.filter(c => c.url === "/api/game/spawn").length, 1);
+  s.setInput("sc-target-tier", "XL", "change");
+  await s.dom.byId("sc-apply").click();
+  assert.deepEqual(g.sets.at(-1), { key: "7.1", param: "scale", value: 2.5 });
 });
 
 test("the scale queue clears its runner even when it starts with nothing pending", async () => {
@@ -917,7 +1014,7 @@ test("without Longshot the Scale tab still browses, edits and saves, and spawn a
     assert.equal(b.disabled, true, label);
     assert.ok(b.title.includes("Longshot is not connected"), label);
   }
-  assert.ok(textOf(s.dom.byId("sc-editor")).includes("Longshot is not connected, so spawning in a running game is off."));
+  assert.ok(textOf(s.dom.byId("sc-editor")).includes("Longshot is not connected to this program, so live actions are off."));
   assert.equal(await s.ctx.szSpawnLineup(), false);
   assert.equal(gameCalls(g).length, 0);
   s.drag("XL", 3.2);
@@ -930,10 +1027,10 @@ test("without Longshot the Scale tab still browses, edits and saves, and spawn a
   await new Promise(r => setTimeout(r, 0));
   assert.equal(n.editorBtn("Spawn L").disabled, true);
   assert.equal(n.editorBtn("Spawn L").title, "no running game is connected");
-  n.studio.setLive({ live: true, pid: 1, pos: [0, 0, 0], yaw: 0, warp: { ok: true } });
+  n.win.StudioLive.publish({ live: true, pid: 1, pos: [0, 0, 0], yaw: 0, warp: { ok: true } });
   assert.equal(n.editorBtn("Spawn L").disabled, false);
-  n.studio.setLive({ live: true, pid: 1, warp: { ok: false, why: "not user's own" } });
-  assert.ok(n.editorBtn("Spawn L clone").title.includes("Use the Control button above"));
+  n.win.StudioLive.publish({ live: true, pid: 1, warp: { ok: false, why: "not user's own" } });
+  assert.ok(n.editorBtn("Spawn L clone").title.includes("Use the Connect / Authorize button above"));
 });
 
 test("the ? Sources popover documents the data file, both endpoints and both spawn modes", async () => {
@@ -952,7 +1049,7 @@ test("the ? Sources popover documents the data file, both endpoints and both spa
   s.dom.doc.dispatch("keydown", { key: "Escape" });
   assert.equal(pop.hidden, true);
   btn.dispatch("click");
-  s.dom.doc.dispatch("click", { target: s.dom.byId("sc-list") });
+  s.dom.doc.dispatch("click", { target: s.dom.byId("sc-editor") });
   assert.equal(pop.hidden, true);
 });
 
@@ -968,7 +1065,7 @@ test("ScaleStudio.reload refetches after a Data path change and applyHash select
   g.sizes.path = "other/enemy_sizes.json";
   await s.studio.reload();
   assert.equal(g.calls.filter(c => c.url === "/api/enemies/sizes").length, 2);
-  assert.equal(s.dom.byId("sc-count").textContent, "3 of 3 enemies");
+  assert.equal(s.dom.byId("sc-count").textContent, "3 enemies");
   assert.equal(s.state().kind, "Enemy_Keese");
   assert.ok(s.dom.byId("sc-status").textContent.includes("other/enemy_sizes.json"));
 });

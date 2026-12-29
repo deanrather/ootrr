@@ -447,7 +447,7 @@ test("skin.js is plain DOM and the card has images, no canvas, and the new contr
     assert.ok(card.includes(`id="${id}"`), id);
   }
   for (const gone of ["sk-hue", "sk-gain", "sk-lift"]) assert.equal(html.includes(`id="${gone}`), false, gone);
-  assert.ok(from > html.indexOf('id="panel-recolor"') && from < html.indexOf('id="rc-enemy-sel"'));
+  assert.ok(from > html.indexOf('id="panel-recolor"') && from < html.indexOf('id="rc-enemy-pick"'));
   const rs = fs.readFileSync(path.resolve(here, "..", "..", "src", "page.rs"), "utf8");
   assert.ok(rs.includes('("/skin.js"'));
 });

@@ -189,18 +189,22 @@ test("the Actor Modifier tab is told about a game that starts after the page ope
   ctx.fetch = async url => { asked.push(url); return { ok: true, json: async () => game }; };
   ctx.warpShow = () => {};
   ctx.showLive = () => {};
-  ctx.window.RecolorStudio = { setLive: j => told.push(j) };
+  ctx.window.StudioLive = { publish: j => told.push(j) };
   L.on = true;
 
   ctx.document.body.dataset.tab = "data";
   await ctx.poll();
   assert.deepEqual(asked, ["/api/live"]);
-  assert.equal(told.length, 0);
+  assert.equal(told[0], game);
 
   ctx.document.body.dataset.tab = "actor_mod";
   await ctx.poll();
   assert.equal(asked[1], "/api/live?probe=1");
-  assert.equal(told[0], game);
+  assert.equal(told[1], game);
+
+  ctx.fetch = async () => { throw new Error("the program stopped"); };
+  await ctx.poll();
+  assert.deepEqual(JSON.parse(JSON.stringify(told[2])), { live: false, why: "the program stopped" });
 });
 
 test("follow respects L.autoCut toggle without overriding manual elevation slice when disabled", () => {

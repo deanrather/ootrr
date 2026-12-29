@@ -6,7 +6,9 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const src = fs.readFileSync(path.resolve(here, "..", "fight.js"), "utf8");
+const readPage = name => fs.readFileSync(path.resolve(here, "..", name), "utf8");
+const src = readPage("fight.js");
+const shared = ["studio_live.js", "enemy_picker.js"].map(readPage);
 
 function makeDom() {
   const ids = new Map();
@@ -18,6 +20,8 @@ function makeDom() {
       addEventListener(t, fn) { (node.listeners[t] = node.listeners[t] || []).push(fn); },
       fire(t, ev) { for (const fn of node.listeners[t] || []) fn(Object.assign({ target: node, key: "", stopPropagation() {}, preventDefault() {} }, ev || {})); },
       append(...kids) { for (const k of kids) if (k !== null && k !== undefined) { node.children.push(k); k.parentNode = node; } },
+      appendChild(k) { node.append(k); return k; },
+      focus() {},
       replaceChildren(...kids) { node.children = []; node.append(...kids); },
       remove() { if (node.parentNode) node.parentNode.children = node.parentNode.children.filter(k => k !== node); },
       contains(x) { for (let n = x; n; n = n.parentNode) if (n === node) return true; return false; },
@@ -33,6 +37,9 @@ function makeDom() {
   const dom = { hit: null };
   const doc = {
     createElement: t => mk(t),
+    createTextNode: v => ({ textContent: String(v), children: [] }),
+    addEventListener() {},
+    removeEventListener() {},
     createElementNS: (ns, t) => mk(t, ns),
     getElementById: id => ids.get(id) || null,
     elementFromPoint: () => dom.hit
@@ -56,7 +63,7 @@ function load(answer, route, tries, live) {
   const { doc, root, dom } = makeDom();
   doc.activeElement = { tagName: "BODY" };
   const hashes = [], calls = [], globals = {}, gets = [], timers = [];
-  const win = {};
+  const win = { liveNow: { live: true, pid: 1, map: "Test", warp: { ok: true } } };
   const ctx = {
     console, Math, Number, String, Array, Object, Promise, Error, JSON, Set, Map, URLSearchParams,
     document: doc, window: win,
@@ -65,6 +72,7 @@ function load(answer, route, tries, live) {
     setTimeout(fn, ms) { const t = { fn, ms, on: true }; timers.push(t); return t; },
     clearTimeout(t) { if (t) t.on = false; },
     fetch: async (url, opts) => {
+      if (url === "/api/live?probe=1") return reply({ status: 200, body: win.liveNow });
       if (!opts && url === "/api/behavior/try") {
         gets.push(url);
         return reply(tries ? await tries() : { status: 404, body: { error: "not found" } });
@@ -92,6 +100,8 @@ function load(answer, route, tries, live) {
   };
   win.DevTools = { currentTab: () => "actor_mod", currentSub: () => "behavior", syncHash: p => hashes.push(win.FightStudio.getHashParams() + (p ? " push" : "")) };
   vm.createContext(ctx);
+  for (const code of shared) vm.runInContext(code, ctx);
+  win.StudioLive.publish(win.liveNow);
   vm.runInContext(src, ctx, { filename: "fight.js" });
   ctx.FT = vm.runInContext("FT", ctx);
   Object.defineProperty(ctx, "globals", { value: globals, enumerable: false });
@@ -1391,20 +1401,26 @@ test("feat: grouped enemy picker filters out non-combat junk, groups variants, a
   });
   ctx.FT.enemies = enemies;
   await ctx.ftOpen();
-  const whoBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ft-who-btn");
+  const whoBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ep-btn");
   assert.ok(whoBtn);
   whoBtn.fire("click");
-  const pop = walk(ctx.FT.ui.bar).find(n => n.className === "ft-picker");
-  assert.ok(pop);
-  const listEl = walk(pop).find(n => n.className === "ft-picker-list");
-  const vars = walk(listEl).filter(n => n.className && n.className.includes("ft-var-btn"));
+  const pop = walk(ctx.FT.ui.bar).find(n => n.className === "ep-panel");
+  assert.equal(pop.hidden, false);
+  assert.deepEqual(walk(pop).filter(n => (n.className || "").startsWith("ep-tab")).map(n => n.textContent), ["All", "Edited", "Vanilla", "Custom", "Bosses"]);
+  const listEl = walk(pop).find(n => n.className === "ep-list");
+  const vars = walk(listEl).filter(n => n.className && n.className.includes("ep-var") && n.dataset.enemy);
   assert.deepEqual(vars.map(v => v.dataset.enemy), ["Enemy_IronKnuckle_Silver", "Enemy_IronKnuckle_White", "Enemy_C_KnuckleWhite"]);
   assert.ok(!vars.some(v => v.dataset.enemy === "Enemy_IronKnuckle_White_Dictionary"));
-  const search = walk(pop).find(n => n.className === "ft-search");
+  const search = walk(pop).find(n => n.className === "ep-search");
   search.value = "moblin";
   search.fire("input");
-  const rows = walk(listEl).filter(n => n.className && n.className.includes("ft-single"));
+  const rows = walk(listEl).filter(n => n.className && n.className.includes("ep-single"));
   assert.deepEqual(rows.map(r => r.dataset.enemy), ["Enemy_C_MoblinClub"]);
+  ctx.ftDrawBar();
+  assert.equal(walk(ctx.FT.ui.bar).find(n => n.className === "ep-panel"), pop);
+  assert.equal(pop.hidden, false);
+  ctx.ftKeys({ key: "Escape", target: null });
+  assert.equal(pop.hidden, true);
   const jumpBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ft-live-jump" || n.className === "ft-live-find");
   assert.ok(jumpBtn);
   jumpBtn.fire("click");
@@ -1740,7 +1756,7 @@ test("feat: Add card drawer groups move-editor questions and actions and filters
   assert.doesNotMatch(filtered, /Shoot aimed projectile/);
 });
 
-test("feat: ftAnimPoll skips /api/recolor/game when RecolorStudio is present and no game is live", async () => {
+test("feat: ftAnimPoll skips /api/recolor/game while no game is live", async () => {
   const calls = [];
   const { ctx } = load(ok(view()), null, null, (url, body) => {
     calls.push({ url, body });
@@ -1749,17 +1765,17 @@ test("feat: ftAnimPoll skips /api/recolor/game when RecolorStudio is present and
     }
     return null;
   });
-  ctx.window.RecolorStudio = { pollLive() {} };
+  const live = ctx.window.StudioLive;
+  ctx.window.liveNow = { live: false };
+  live.publish({ live: false });
   await ctx.ftOpen();
   await flush();
   assert.equal(calls.filter(c => c.url === "/api/recolor/game").length, 0);
-  ctx.window.FightStudio.setLive({ live: false });
-  await flush();
-  assert.equal(calls.filter(c => c.url === "/api/recolor/game").length, 0);
-  ctx.window.FightStudio.setLive({ live: true });
+  live.publish({ live: true, pid: 1 });
+  live.publish({ live: true, pid: 1 });
   await flush();
   assert.equal(calls.filter(c => c.url === "/api/recolor/game").length, 1);
-  ctx.window.FightStudio.setLive({ live: false });
+  live.publish({ live: false });
   assert.equal(ctx.FT.anim, null);
 });
 
@@ -1810,7 +1826,7 @@ test("feat: in-place vanilla enemy labels cleanly and round-trips Normal -> Enha
     { enemy: "Enemy_C_KnuckleWhite", base: "Enemy_IronKnuckle_White", name: "White Iron Knuckle", has_recipe: true, in_place: false }
   ];
   await ctx.ftApplyHash(new URLSearchParams("enemy=Enemy_IronKnuckle_White&level=overview"));
-  const whoBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ft-who-btn");
+  const whoBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ep-btn");
   assert.ok(whoBtn);
   assert.match(textOf(whoBtn), /White Iron Knuckle/);
   assert.match(textOf(whoBtn), /Vanilla/);

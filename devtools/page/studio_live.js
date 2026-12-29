@@ -10,6 +10,7 @@
 
   const SL = {
     state: null,
+    raw: null,
     subs: new Set(),
     chain: Promise.resolve(),
     pid: null
@@ -114,11 +115,15 @@
   }
 
   function publish(info) {
-    const next = normalize(info);
     const before = SL.state;
-    if (before && !(info && Array.isArray(info.games))) next.games = before.games;
-    if (!info || !("targetPid" in info || "target_pid" in info)) next.targetPid = before ? before.targetPid : null;
+    const last = SL.raw;
+    const raw = Object.assign({}, info);
+    if (!Array.isArray(raw.games)) raw.games = before ? before.games : [];
+    if (!("targetPid" in raw || "target_pid" in raw)) raw.target_pid = before ? before.targetPid : null;
+    if (raw.live && !raw.warp && last && last.live && last.pid === raw.pid) raw.warp = last.warp;
+    const next = normalize(raw);
     if (next.targetPid !== (before ? before.targetPid : null)) SL.pid = next.targetPid;
+    SL.raw = raw;
     SL.state = next;
     for (const fn of Array.from(SL.subs)) {
       try { fn(next); } catch (e) { console.error(e); }
@@ -130,6 +135,42 @@
     SL.subs.add(fn);
     if (SL.state) fn(SL.state);
     return () => SL.subs.delete(fn);
+  }
+
+  async function poll() {
+    if (isHosted() || isLongshotOff()) {
+      publish(null);
+      return null;
+    }
+    let info;
+    try {
+      info = await api("/api/live?probe=1");
+    } catch (e) {
+      info = { live: false, why: e.message || "live probe failed" };
+    }
+    publish(info);
+    return info;
+  }
+
+  async function refreshGames() {
+    if (isHosted() || isLongshotOff()) return;
+    try {
+      const res = await api("/api/live/games");
+      const info = Object.assign({}, SL.raw, { games: res.games });
+      if ("target_pid" in res) {
+        delete info.targetPid;
+        info.target_pid = res.target_pid;
+      }
+      publish(info);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  async function sync() {
+    const info = await poll();
+    await refreshGames();
+    return info;
   }
 
   async function select(pid) {
@@ -310,6 +351,9 @@
     publish,
     subscribe,
     state: () => SL.state,
+    poll,
+    refreshGames,
+    sync,
     select,
     authorize,
     mountBar,

@@ -164,7 +164,7 @@ async function poll(first = false) {
     const j = await liveGet(wantProbe ? "/api/live?probe=1" : "/api/live");
     L.now = j.live ? j : null; L.why = j.why || "";
     if ("target_pid" in j) L.targetPid = j.target_pid;
-    if (actorTab && window.RecolorStudio) window.RecolorStudio.setLive(j);
+    if (window.StudioLive) window.StudioLive.publish(j);
     if (!HOSTED && !L.off && (first || (!L.gamesLoaded && typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "settings"))) {
       refreshGames();
     }
@@ -178,6 +178,7 @@ async function poll(first = false) {
     follow();
   } catch (e) {
     L.now = null; L.why = e.message;
+    if (window.StudioLive) window.StudioLive.publish({ live: false, why: e.message });
     follow();
     if (HOSTED && (first || e instanceof TypeError)) { L.on = false; L.refused = true; }
   } finally { L.busy = false; }

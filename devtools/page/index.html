@@ -510,35 +510,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #ft-root { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
 .ft-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 .ft-who { font-size: 14px; margin-right: 6px; max-width: 220px; }
-.ft-picker-wrap { position: relative; display: inline-flex; align-items: center; }
-.ft-who-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; padding: 4px 10px; max-width: 280px; }
-.ft-who-btn .ft-who-tag { font-size: 10.5px; font-weight: 500; padding: 1px 5px; border-radius: 4px; background: #262d38; color: var(--soft); }
-.ft-picker { position: absolute; top: calc(100% + 4px); left: 0; width: 420px; max-width: calc(100vw - 24px); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .55); z-index: 25; display: flex; flex-direction: column; gap: 6px; }
-.ft-picker .ft-search { width: 100%; font-size: 12.5px; padding: 5px 8px; }
-.ft-picker-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.ft-picker-tab { font-size: 11px; padding: 2px 7px; border-radius: 4px; }
-.ft-picker-tab.on { background: var(--hot); color: #06121f; border-color: var(--hot); font-weight: 600; }
-.ft-picker-chk { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--soft); cursor: pointer; }
-.ft-picker-live { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 5px; background: rgba(46, 139, 87, .16); border: 1px solid rgba(126, 231, 135, .35); font-size: 11.5px; }
-.ft-picker-live-lbl { color: #7ee787; font-weight: 600; margin-right: 2px; }
-.ft-picker-list { max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
-.ft-picker-row { padding: 5px 8px; border-bottom: 1px solid rgba(255, 255, 255, .05); display: flex; flex-direction: column; gap: 4px; }
-.ft-picker-row:last-child { border-bottom: none; }
-.ft-picker-row.ft-single { flex-direction: row; align-items: center; justify-content: space-between; cursor: pointer; }
-.ft-picker-row.ft-single:hover { background: #262d38; }
-.ft-picker-row.ft-single.on { background: var(--hot); color: #06121f; font-weight: 600; }
-.ft-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; font-weight: 600; }
-.ft-picker-vars { display: flex; flex-wrap: wrap; gap: 4px; }
-.ft-var-btn { font-size: 11.5px; padding: 2px 7px; border-radius: 4px; }
-.ft-var-btn.on { background: var(--hot); color: #06121f; border-color: var(--hot); font-weight: 600; }
-.ft-var-btn.ft-edited { border-color: #6ea8fe; }
-.ft-picker-meta { font-size: 11px; color: var(--soft); font-weight: 400; }
-.ft-picker-row.ft-single.on .ft-picker-meta { color: #06121f; opacity: .8; }
 .ft-live-jump { font-size: 12px; padding: 3px 8px; background: #1e4d34; border-color: #3fb950; color: #c9f7d2; font-weight: 600; }
 .ft-live-jump:hover { background: #266343; }
 .ft-live-here { font-size: 11.5px; padding: 2px 7px; border-radius: 999px; background: rgba(63, 185, 80, .18); color: #7ee787; border: 1px solid rgba(63, 185, 80, .4); font-weight: 600; }
 .ft-live-find { font-size: 12px; padding: 3px 8px; color: var(--soft); }
-.ft-search { width: 140px; font-size: 12.5px; }
 .ft-new-btn { font-size: 12.5px; padding: 3px 8px; }
 .ft-modal-host { position: relative; z-index: 20; }
 .ft-modal-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; z-index: 30; }
@@ -656,19 +631,16 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-changes li { margin: 3px 0; }
 @media (max-width: 900px) { .ft-mid { flex-direction: column; } .ft-side { width: auto; max-height: 40vh; border-left: 0; border-top: 1px solid var(--line); } }
 #sc-panel { display: none; flex: 1; min-height: 0; overflow: auto; padding: 14px; flex-direction: column; gap: 12px; }
-#actor-mod-live { margin-left: auto; }
+#actor-mod-live { flex: 1; min-width: 320px; }
+#actor-mod-live .sl-bar { justify-content: flex-end; }
+.sl-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 6px; border: 1px dashed var(--line); font-size: 12px; color: var(--soft); }
+.sl-offer[hidden], .sz-check[hidden], .sl-badge[hidden] { display: none; }
+.rc-tile > .sl-badge { align-self: flex-start; }
+.ep-tab { font-size: 11px; padding: 2px 7px; border-radius: 4px; }
+.ep-tab.on { background: var(--hot); color: #06121f; border-color: var(--hot); font-weight: 600; }
 .sz-wrap { width: 100%; max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .sz-banner { background: #2a2113; border: 1px solid var(--warn); border-left: 3px solid var(--warn); border-radius: 6px; padding: 9px 12px; font-size: 13px; }
 .sz-banner[hidden] { display: none; }
-.sz-cols { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 12px; align-items: start; }
-.sz-pick #sc-q { flex: 1; min-width: 120px; }
-.sz-list { display: flex; flex-direction: column; gap: 3px; max-height: calc(100vh - 260px); min-height: 160px; overflow: auto; }
-.sz-item { border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; cursor: pointer; }
-.sz-item:hover { border-color: var(--line); background: #1c222d; }
-.sz-item.on { border-color: var(--hot); background: #6aa0ff22; }
-.sz-item-head { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.sz-item-name { font-weight: 600; overflow-wrap: anywhere; }
-.sz-item-size { margin-left: auto; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #cfe6ff; white-space: nowrap; }
 .sz-pill { font-size: 10.5px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--ok); color: var(--ok); white-space: nowrap; }
 .sz-editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sz-tier-wrap { display: flex; flex-direction: column; gap: 2px; }
@@ -697,9 +669,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sz-notice { font-size: 12px; color: var(--soft); overflow-wrap: anywhere; }
 .sz-notice[hidden] { display: none; }
 .sz-notice.ok { color: var(--ok); }
-.sz-notice.bad { color: var(--warn); }
-@media (max-width: 860px) { .sz-cols { grid-template-columns: 1fr; } .sz-list { max-height: 260px; } }
-#graph-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+.sz-notice.bad { color: var(--warn); }#graph-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
 
 #panel-data { display: none; flex: 1; min-height: 0; flex-direction: column; background: var(--bg); }
 #dt-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
@@ -844,10 +814,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .rc-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .rc-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
 .rc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.rc-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--soft); display: inline-block; }
-.rc-dot.ok { background: var(--ok); }
-.rc-dot.warn { background: #ffbe3b; }
-.rc-dot.bad { background: var(--warn); }
 .rc-msg { font-size: 12px; color: var(--soft); }
 .rc-msg.ok { color: var(--ok); }
 .rc-msg.bad { color: var(--warn); }
@@ -1653,12 +1619,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
   <div id="panel-actor-mod">
     <div id="actor-mod-bar" class="sub-bar">
       <div id="actor-mod-subtabs" class="sub-tabs"><button class="on" data-sub="color">Color</button><button data-sub="scale">Scale</button><button data-sub="behavior">Enemy Behavior</button></div>
-      <div id="actor-mod-live" class="rc-row">
-        <span id="rc-dot" class="rc-dot"></span>
-        <span id="rc-conn" class="rc-msg">checking game...</span>
-        <select id="rc-pid-select" class="rc-mini" title="Select Longshot PID"><option value="">Auto</option></select>
-        <button id="rc-control-btn" class="rc-mini" style="display:none;" title="Allow DevTools to control this attached game session">Control this game</button>
-      </div>
+      <div id="actor-mod-live"></div>
     </div>
     <div id="sc-panel"></div>
     <div id="panel-behavior"><div id="ft-root"></div></div>
@@ -1667,9 +1628,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
       <div class="rc-bar">
         <div class="rc-row">
           <strong>Actor Recolor</strong>
-          <span id="rc-actor-badge" class="rc-msg">no actor selected</span>
         </div>
-        <span id="rc-status" class="rc-msg">idle</span>
       </div>
       <div class="rc-card" id="sk-card">
         <div class="rc-row">
@@ -1740,23 +1699,52 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
       </div>
       <div class="rc-card">
         <div class="rc-row">
-          <select id="rc-enemy-sel"></select>
+          <strong>Live Game</strong>
+          <span class="rc-msg">Changes here go to the running game only.</span>
+          <span id="rc-actor-badge" class="rc-msg">no live actor loaded</span>
+          <span id="rc-live-mark" class="sl-badge" hidden></span>
+          <span style="flex:1;"></span>
+          <span id="rc-status"></span>
+        </div>
+        <div class="rc-row">
+          <span id="rc-enemy-pick"></span>
           <input id="rc-custom-kind" type="text" placeholder="or actor name (Enemy_...)..." style="width:200px;">
           <label class="rc-kind">Dist <input id="rc-spawn-dist" type="number" min="1" max="20" step="0.5" value="4" style="width:60px;"></label>
           <button id="rc-spawn-btn" class="warpbtn">Spawn &amp; Freeze</button>
           <select id="rc-nearby-sel" style="min-width:200px;"><option value="">Pick nearby actor...</option></select>
           <button id="rc-nearby-btn">Scan Nearby</button>
           <button id="rc-target-btn">Use Z-Target</button>
-          <span id="rc-status-near" class="rc-msg"></span>
         </div>
+        <div id="rc-offer" class="sl-offer" hidden></div>
         <div class="rc-row">
           <button id="rc-freeze-btn">Freeze: —</button>
-          <button id="rc-refresh-btn">Refresh</button>
-          <button id="rc-reset-btn">Reset to Vanilla</button>
+          <button id="rc-refresh-btn">Reload Actor</button>
+          <button id="rc-reset-btn">Reset Live to Vanilla</button>
           <button id="rc-noon-btn">Daytime (12:00)</button>
           <span style="flex:1;"></span>
           <button id="rc-copy-json">Copy JSON Recipe</button>
           <button id="rc-copy-rust">Copy Rust Snippet</button>
+        </div>
+      </div>
+      <div class="rc-card" id="rc-preset-card">
+        <div class="rc-row">
+          <strong>Saved Presets</strong>
+          <code id="rc-preset-path" class="rc-msg">recolor_presets.json</code>
+          <span id="rc-preset-dirty" class="sl-badge" hidden></span>
+          <span style="flex:1;"></span>
+          <span id="rc-file-status"></span>
+        </div>
+        <div class="rc-row">
+          <select id="rc-preset-sel" aria-label="Saved presets" style="min-width:200px;"><option value="">Saved presets...</option></select>
+          <button id="rc-preset-load">Revert Live to Preset</button>
+          <button id="rc-preset-del">Delete from File</button>
+          <span style="flex:1;"></span>
+          <input id="rc-preset-name" type="text" maxlength="128" placeholder="New name, or blank to overwrite" style="width:220px;">
+          <button id="rc-preset-save" class="warpbtn">Save Live Look to File</button>
+        </div>
+        <div class="rc-grid">
+          <div class="rc-tile"><span class="sl-badge saved">In the file</span><pre id="rc-preset-pre"></pre></div>
+          <div class="rc-tile"><span class="sl-badge live">Live, compared with vanilla</span><pre id="rc-diff-pre"></pre></div>
         </div>
       </div>
       <div class="rc-card" id="rc-actor-card" style="display:none;">
@@ -1779,7 +1767,10 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
               <input id="rc-ec-boost" type="range" min="0" max="4" step="0.05" value="1">
               <span id="rc-ec-boost-val" class="rc-pval">1.00x</span>
             </div>
-            <div id="rc-ec-sub" class="rc-sub">rgba [0, 0, 0, 0]</div>
+            <div class="sl-compare">
+              <span class="sl-side vanilla"><span class="sl-badge vanilla">Vanilla</span><span id="rc-ec-vanilla" class="sl-value"></span></span>
+              <span class="sl-side live"><span class="sl-badge live">Live</span><span id="rc-ec-sub" class="sl-value"></span><span id="rc-ec-mark" class="sl-badge dirty" hidden>Modified</span></span>
+            </div>
           </div>
           <div class="rc-tile" id="rc-scale-box">
             <div class="rc-phead">
@@ -1798,7 +1789,10 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
               <div class="rc-ctrl"><span class="rc-kind">Y</span><input id="rc-scale-1" type="range" min="0.25" max="3" step="0.05" value="1"><span id="rc-scale-val-1" class="rc-pval">1.00x</span></div>
               <div class="rc-ctrl"><span class="rc-kind">Z</span><input id="rc-scale-2" type="range" min="0.25" max="3" step="0.05" value="1"><span id="rc-scale-val-2" class="rc-pval">1.00x</span></div>
             </div>
-            <div id="rc-scale-sub" class="rc-sub">xyz [1, 1, 1]</div>
+            <div class="sl-compare">
+              <span class="sl-side vanilla"><span class="sl-badge vanilla">Vanilla</span><span id="rc-scale-vanilla" class="sl-value"></span></span>
+              <span class="sl-side live"><span class="sl-badge live">Live</span><span id="rc-scale-sub" class="sl-value"></span><span id="rc-scale-mark" class="sl-badge dirty" hidden>Modified</span></span>
+            </div>
           </div>
         </div>
       </div>
@@ -1813,24 +1807,6 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
         </div>
         <div id="rc-mat-pills" class="rc-pills"></div>
         <div id="rc-params-grid" class="rc-grid"></div>
-      </div>
-      <div class="rc-card" id="rc-diff-card" style="display:none;">
-        <div class="rc-row" style="justify-content:space-between;">
-          <div class="rc-row">
-            <strong>Live Diff &amp; Presets</strong>
-            <span id="rc-diff-status" class="rc-msg"></span>
-          </div>
-          <div class="rc-row">
-            <input id="rc-preset-name" type="text" placeholder="Preset name..." style="width:150px;">
-            <button id="rc-preset-save">Save Preset</button>
-            <select id="rc-preset-sel" style="min-width:160px;"><option value="">Saved presets...</option></select>
-            <button id="rc-preset-load">Load</button>
-            <button id="rc-preset-cmp">Compare</button>
-            <button id="rc-preset-del">Delete</button>
-          </div>
-        </div>
-        <pre id="rc-diff-pre">{}</pre>
-        <pre id="rc-compare-pre" style="display:none;"></pre>
       </div>
     </div>
   </div>

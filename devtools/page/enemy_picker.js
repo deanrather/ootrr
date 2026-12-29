@@ -2,6 +2,7 @@
   "use strict";
 
   const EP_JUNK_ENDS = ["_Haribote", "_Dummy", "_EffectLocater", "_ClimaxOnly", "_Leaf"];
+  let meta = [];
 
   const mk = (...a) => window.StudioLive.mk(...a);
   const idOf = row => String((row && (row.enemy || row.kind)) || "");
@@ -71,8 +72,28 @@
     return out;
   }
 
-  function matchesWords(row, query) {
-    const hay = [row.name, row.family, row.enemy, row.kind, row.base, row.kind_type].filter(Boolean).join(" ").toLowerCase();
+  function joinRows(rows, metas) {
+    const byId = new Map((metas || []).map(m => [idOf(m), m]));
+    return (rows || []).filter(r => idOf(r)).map(r => {
+      const m = byId.get(idOf(r)) || {};
+      return { ...m, ...r, enemy: idOf(r), name: r.name || nameOf(m) || idOf(r), base: r.base || m.base || "", family: m.family || r.family };
+    });
+  }
+
+  async function loadMeta() {
+    if (!meta.length) {
+      try {
+        const res = await window.StudioLive.api("/api/behavior/enemies");
+        meta = Array.isArray(res.enemies) ? res.enemies : [];
+      } catch {
+        meta = [];
+      }
+    }
+    return meta;
+  }
+
+  function matchesWords(row, query, extra) {
+    const hay = [row.name, row.family, row.enemy, row.kind, row.base, row.kind_type, extra].filter(Boolean).join(" ").toLowerCase();
     return String(query || "").toLowerCase().split(/\s+/).every(w => hay.includes(w));
   }
 
@@ -114,7 +135,19 @@
       tools.append(mk("label", { className: "ep-chk" }, box, mk("span", { text })));
     }
 
-    for (const f of filters) {
+    if (o.tabs) {
+      const tabs = [{ key: "", label: "All" }, ...filters].map(f => {
+        const b = mk("button", { className: "ep-tab" + (f.key ? "" : " on"), type: "button", text: f.label, dataset: { filter: f.key || "all" } });
+        b.addEventListener("click", () => {
+          st.on.clear();
+          if (f.key) st.on.add(f.key);
+          for (const t of tabs) t.className = "ep-tab" + (t === b ? " on" : "");
+          drawList();
+        });
+        return b;
+      });
+      tools.append(...tabs);
+    } else for (const f of filters) {
       addToggle(f.label, false, on => { if (on) st.on.add(f.key); else st.on.delete(f.key); });
     }
     addToggle("Non-combat", st.nonCombat, on => { st.nonCombat = on; });
@@ -132,7 +165,7 @@
     function shown() {
       return st.rows.filter(row => (st.nonCombat || !isNonCombat(row))
         && filters.every(f => !st.on.has(f.key) || f.test(row))
-        && matchesWords(row, st.query));
+        && matchesWords(row, st.query, o.words && o.words(row)));
     }
 
     function grouped() {
@@ -214,7 +247,8 @@
 
     function drawButton() {
       const row = rowOf(st.selected);
-      label.textContent = row ? nameOf(row) : st.selected || o.emptyLabel || "Pick an enemy";
+      const other = st.selected && o.labelFor ? o.labelFor(st.selected) : st.selected;
+      label.textContent = row ? nameOf(row) : other || o.emptyLabel || "Pick an enemy";
       tag.hidden = !row;
       tag.textContent = row ? (isVanilla(row) ? "Vanilla" : "Custom") : "";
       btn.title = st.selected;
@@ -268,6 +302,7 @@
       refresh: redraw,
       open: () => setOpen(true),
       close: () => setOpen(false),
+      isOpen: () => st.open,
       selected: () => st.selected,
       setRows(rows) {
         st.rows = rows || [];
@@ -293,5 +328,5 @@
     };
   }
 
-  window.EnemyPicker = { isNonCombat, variantLabel, groupEnemies, extractNearby, create };
+  window.EnemyPicker = { isNonCombat, variantLabel, groupEnemies, extractNearby, joinRows, loadMeta, create };
 })();

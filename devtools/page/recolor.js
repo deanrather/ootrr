@@ -1,17 +1,26 @@
 "use strict";
 
-const RC_PRESETS_KEY = "ootrr.recolor.presets";
+const RC_LEGACY_KEY = "ootrr.recolor.presets";
+const RC_PRESETS_URL = "/api/recolor/presets";
+const RC_PRESETS_FILE = "recolor_presets.json";
+const RC_NAME_MAX = 128;
 const RC_DEBOUNCE_MS = 150;
-const RC_LIVE_BTNS = ["rc-spawn-btn", "rc-nearby-btn", "rc-target-btn", "rc-freeze-btn", "rc-refresh-btn", "rc-reset-btn", "rc-noon-btn", "rc-preset-load"];
-const RC_OFF_TEXT = "Longshot is not connected, so live recolor and spawning are off. Scale can still edit enemy_sizes.json.";
+const RC_SETTLE_MS = 500;
+const RC_LIVE_BTNS = ["rc-spawn-btn", "rc-nearby-btn", "rc-target-btn", "rc-noon-btn"];
+const RC_ACTOR_BTNS = ["rc-freeze-btn", "rc-refresh-btn", "rc-reset-btn"];
 
 const RC = {
   loaded: false,
+  bar: null,
+  picker: null,
+  live: null,
+  file: null,
   kindsLoading: false,
   kinds: [],
   kindNames: {},
   selectedKind: "",
-  skinKind: "",
+  nearby: [],
+  scanned: false,
   key: "",
   doc: null,
   diffDoc: null,
@@ -19,48 +28,33 @@ const RC = {
   showAll: false,
   search: "",
   uniformScale: true,
-  liveInfo: null,
-  games: [],
-  targetPid: null,
   timers: {},
   pendingSets: {},
   setSending: false,
-  recolorChain: Promise.resolve(),
-  statusText: "idle",
-  statusKind: "",
-  comparePreset: null
+  editGen: 0,
+  loadGen: 0,
+  lastPid: null,
+  barPid: undefined,
+  presets: {},
+  presetsPath: "",
+  presetsEditable: false,
+  presetsLoaded: false,
+  presetsLoading: null,
+  presetName: ""
 };
 
 const rcById = id => (typeof document !== "undefined" ? document.getElementById(id) : null);
+const rcMk = (...a) => window.StudioLive.mk(...a);
+const rcHas = (map, name) => Object.prototype.hasOwnProperty.call(map || {}, name);
 
-function rcMk(tag, props, ...kids) {
-  const e = document.createElement(tag);
-  if (props) {
-    for (const [k, v] of Object.entries(props)) {
-      if (k === "className") e.className = v;
-      else if (k === "textContent") e.textContent = v;
-      else if (k === "value") e.value = v;
-      else if (k === "checked") e.checked = !!v;
-      else if (k === "disabled") e.disabled = !!v;
-      else if (v !== null && v !== undefined) e.setAttribute(k, String(v));
-    }
-  }
-  for (const c of kids) {
-    if (c !== null && c !== undefined) {
-      e.append(typeof c === "string" ? document.createTextNode(c) : c);
-    }
-  }
-  return e;
+function rcShow(id, on) {
+  const el = rcById(id);
+  if (el) el.style.display = on ? "" : "none";
 }
 
-function rcClear(el) {
-  if (!el) return;
-  while (el.firstChild) el.removeChild(el.firstChild);
-}
-
-function rcClamp01(x) {
-  const n = Number(x);
-  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+function rcText(id, text) {
+  const el = rcById(id);
+  if (el) el.textContent = text;
 }
 
 function rcRound4(x) {
@@ -70,38 +64,11 @@ function rcRound4(x) {
   return r === 0 ? 0 : r;
 }
 
-function rcRgbToHex(r, g, b) {
-  const h = v => Math.round(rcClamp01(v) * 255).toString(16).padStart(2, "0");
-  return "#" + h(r) + h(g) + h(b);
-}
-
-function rcHexToRgb(hex) {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || "#ffffff"));
-  if (!m) return [1, 1, 1];
-  return [parseInt(m[1], 16) / 255, parseInt(m[2], 16) / 255, parseInt(m[3], 16) / 255];
-}
-
-function rcColorToVec4(hex, boost, alpha, includeAlpha) {
-  const rgb = rcHexToRgb(hex).map(v => rcRound4(v * (Number.isFinite(Number(boost)) ? Number(boost) : 1)));
-  if (!includeAlpha) return rgb;
-  const a = Number.isFinite(Number(alpha)) ? rcRound4(Number(alpha)) : 1;
-  return [rgb[0], rgb[1], rgb[2], a];
-}
-
 function rcNiceName(file, namesMap) {
   if (!file) return "";
   const m = namesMap || RC.kindNames || {};
   const n = m[file];
   return n && n !== file ? `${n} (${file})` : file;
-}
-
-function rcErrText(doc, fallback) {
-  if (!doc) return fallback || "request failed";
-  if (typeof doc.error === "string") return doc.error;
-  if (doc.error && typeof doc.error === "object") return doc.error.text || doc.error.message || doc.error.code || JSON.stringify(doc.error);
-  if (doc.detail) return String(doc.detail);
-  if (doc.why) return String(doc.why);
-  return fallback || "request failed";
 }
 
 function rcParseHash(params) {
@@ -121,28 +88,6 @@ function rcSyncHash(push) {
   if (typeof window !== "undefined" && window.DevTools && window.DevTools.currentTab() === "actor_mod" && window.DevTools.currentSub && window.DevTools.currentSub() === "color") {
     window.DevTools.syncHash(!!push);
   }
-}
-
-function rcFilterParams(materials, selectedMat, showAll, query) {
-  const mats = Array.isArray(materials) ? materials : [];
-  const chosen = selectedMat === "*" ? mats : mats.filter(m => m && m.name === selectedMat);
-  const byName = new Map();
-  for (const m of chosen) {
-    for (const p of (m && m.params) || []) {
-      if (!p || !p.name) continue;
-      if (!byName.has(p.name)) {
-        byName.set(p.name, p);
-      } else if (p.changed && !byName.get(p.name).changed) {
-        byName.set(p.name, p);
-      }
-    }
-  }
-  const q = String(query || "").trim().toLowerCase();
-  let list = Array.from(byName.values());
-  if (!showAll && !q) list = list.filter(p => !!p.curated || !!p.changed);
-  if (q) list = list.filter(p => String(p.name).toLowerCase().includes(q));
-  list.sort((a, b) => (Number(!!b.changed) - Number(!!a.changed)) || (Number(!!b.curated) - Number(!!a.curated)) || String(a.name).localeCompare(String(b.name)));
-  return { list, total: byName.size };
 }
 
 function rcRustLiteral(v) {
@@ -191,251 +136,267 @@ function rcPresetCalls(key, diffDoc) {
   return calls;
 }
 
-function rcLoadPresets(storage) {
-  const st = storage || (typeof localStorage !== "undefined" ? localStorage : null);
-  if (!st) return {};
+function rcNums(v, min, max) {
+  return Array.isArray(v) && v.length >= min && v.length <= max && v.every(n => typeof n === "number" && Number.isFinite(n));
+}
+
+function rcTrimPreset(raw) {
+  const d = raw && typeof raw === "object" ? raw : {};
+  const out = {};
+  if (typeof d.file === "string") out.file = d.file;
+  if (rcNums(d.scale, 3, 3)) out.scale = d.scale.slice();
+  if (rcNums([d.scale], 1, 1)) out.scale = [d.scale, d.scale, d.scale];
+  if (rcNums(d.extra_color, 4, 4)) out.extra_color = d.extra_color.slice();
+  const mats = {};
+  for (const [mat, params] of Object.entries(d.materials && typeof d.materials === "object" ? d.materials : {})) {
+    const kept = Object.entries(params && typeof params === "object" ? params : {}).filter(([, v]) => rcNums(v, 1, 4) || rcNums([v], 1, 1));
+    if (kept.length) mats[mat] = Object.fromEntries(kept);
+  }
+  if (Object.keys(mats).length) out.materials = mats;
+  return out;
+}
+
+function rcLookKey(preset) {
+  const p = rcTrimPreset(preset);
+  const round = v => (Array.isArray(v) ? v.map(rcRound4) : rcRound4(v));
+  const mats = Object.entries(p.materials || {}).flatMap(([m, ps]) => Object.entries(ps).map(([n, v]) => [m, n, round(v)]));
+  mats.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+  return JSON.stringify([p.scale ? round(p.scale) : null, p.extra_color ? round(p.extra_color) : null, mats]);
+}
+
+function rcCleanName(name) {
+  return Array.from(String(name || "")).filter(c => c >= " " && !(c >= "\u007f" && c <= "\u009f")).slice(0, RC_NAME_MAX).join("").trim();
+}
+
+function rcMergeLegacy(saved, legacy) {
+  const presets = { ...saved };
+  const added = [];
+  for (const [raw, preset] of Object.entries(legacy)) {
+    if (!preset || typeof preset !== "object" || Array.isArray(preset)) continue;
+    const base = rcCleanName(raw) || "Imported";
+    const trimmed = rcTrimPreset(preset);
+    const same = p => (p.file || "") === (trimmed.file || "") && rcLookKey(p) === rcLookKey(trimmed);
+    let name = base;
+    for (let n = 1; rcHas(presets, name) && !same(presets[name]); n++) {
+      const tail = n === 1 ? " (browser)" : ` (browser ${n})`;
+      name = Array.from(base).slice(0, RC_NAME_MAX - tail.length).join("") + tail;
+    }
+    if (rcHas(presets, name)) continue;
+    presets[name] = trimmed;
+    added.push(name);
+  }
+  return { presets, added };
+}
+
+function rcReadLegacy(storage) {
   try {
-    const raw = st.getItem(RC_PRESETS_KEY);
-    if (!raw) return {};
-    const doc = JSON.parse(raw);
-    return doc && typeof doc === "object" && !Array.isArray(doc) ? doc : {};
+    const doc = JSON.parse(storage.getItem(RC_LEGACY_KEY) || "null");
+    return doc && typeof doc === "object" && !Array.isArray(doc) ? doc : null;
   } catch {
-    return {};
+    return null;
   }
 }
 
-function rcSavePresets(presets, storage) {
-  const st = storage || (typeof localStorage !== "undefined" ? localStorage : null);
-  if (!st) return;
+async function rcTry(status, label, fn, btn) {
   try {
-    st.setItem(RC_PRESETS_KEY, JSON.stringify(presets || {}));
+    return status ? await status.run(label, fn, btn) : await fn();
   } catch {
+    return null;
   }
 }
 
-async function rcApiRaw(url, body) {
-  const opts = body !== undefined
-    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" }
-    : { method: "GET", cache: "no-store" };
-  const r = await fetch(url, opts);
-  let j = null;
-  try { j = await r.json(); } catch { j = null; }
-  if (!r.ok) {
-    const err = new Error(rcErrText(j, `HTTP ${r.status}`));
-    err.status = r.status;
-    err.doc = j;
-    throw err;
-  }
-  return j || {};
+function rcSay(status, text, cls) {
+  if (status) status.set(text, cls);
 }
 
-function rcRecolorCall(url, body) {
-  const run = RC.recolorChain.then(async () => {
-    for (let attempt = 0; attempt < 20; attempt++) {
+async function rcGame(body) {
+  const res = await window.StudioLive.gameCall(body);
+  if (res.ok === false) throw new Error(window.StudioLive.errText(res, `${body.op} failed`));
+  return res;
+}
+
+function rcTakePresets(res) {
+  RC.presets = res.presets && typeof res.presets === "object" ? res.presets : {};
+  RC.presetsPath = String(res.path || "");
+  RC.presetsEditable = !!res.editable;
+  RC.presetsLoaded = true;
+  if (!rcHas(RC.presets, RC.presetName)) RC.presetName = "";
+  if (!RC.presetName) rcChoosePreset(RC.selectedKind);
+  if (RC.picker) RC.picker.refresh();
+  rcRenderPresets();
+  rcRenderOffer();
+}
+
+async function rcImportLegacy() {
+  const storage = typeof localStorage !== "undefined" ? localStorage : null;
+  const legacy = storage && RC.presetsEditable ? rcReadLegacy(storage) : null;
+  if (!legacy) return;
+  const { presets, added } = rcMergeLegacy(RC.presets, legacy);
+  if (added.length) {
+    const res = await rcTry(RC.file, `Import ${added.length} browser preset${added.length === 1 ? "" : "s"} into ${RC_PRESETS_FILE}`, () => window.StudioLive.api(RC_PRESETS_URL, { presets }));
+    if (!res) return;
+    rcTakePresets(res);
+  }
+  storage.removeItem(RC_LEGACY_KEY);
+}
+
+function rcLoadPresets() {
+  if (!RC.presetsLoading) {
+    RC.presetsLoading = (async () => {
       try {
-        return await rcApiRaw(url, body);
+        rcTakePresets(await window.StudioLive.api(RC_PRESETS_URL));
+        await rcImportLegacy();
       } catch (e) {
-        if (e && e.status === 409 && /already running/i.test(String(e.message || "")) && attempt < 19) {
-          await new Promise(r => setTimeout(r, 100));
-          continue;
-        }
-        throw e;
+        rcSay(RC.file, `could not read ${RC_PRESETS_FILE}: ${e.message || e}`, "bad");
+      } finally {
+        RC.presetsLoading = null;
       }
-    }
-    return {};
-  });
-  RC.recolorChain = run.catch(() => {});
-  return run;
+    })();
+  }
+  return RC.presetsLoading;
 }
 
-async function rcApiJson(url, body) {
-  if (url === "/api/recolor/game") return rcRecolorCall(url, body);
-  return rcApiRaw(url, body);
+async function rcWritePresets(label, change, btn) {
+  await RC.presetsLoading;
+  return rcTry(RC.file, label, async () => {
+    const now = await window.StudioLive.api(RC_PRESETS_URL);
+    const presets = { ...now.presets };
+    change(presets);
+    rcTakePresets(await window.StudioLive.api(RC_PRESETS_URL, { presets }));
+    return true;
+  }, btn);
 }
 
-function rcSetStatus(text, cls) {
-  RC.statusText = String(text || "");
-  RC.statusKind = cls || "";
-  for (const id of ["rc-status", "rc-status-near"]) {
-    const el = rcById(id);
-    if (!el) continue;
-    el.textContent = RC.statusText;
-    el.className = "rc-msg" + (cls ? " " + cls : "");
-  }
+function rcPresetsFor(kind) {
+  return Object.keys(RC.presets).filter(n => RC.presets[n].file === kind).sort();
 }
 
-function rcUpdateConnBadge() {
-  const dot = rcById("rc-dot");
-  const info = rcById("rc-conn");
-  const ctlBtn = rcById("rc-control-btn");
-  const badge = rcById("rc-actor-badge");
-  const st = RC.liveInfo;
-  let needControl = false;
-  if (st && st.live) {
-    if (st.warp && st.warp.ok === false) {
-      if (dot) dot.className = "rc-dot warn";
-      if (info) info.textContent = `pid ${st.pid || "?"} · ${st.map || "?"} · ${st.warp.why || "not controllable"}`;
-      needControl = !!(st.pid && (typeof HOSTED === "undefined" || !HOSTED));
-    } else {
-      if (dot) dot.className = "rc-dot ok";
-      if (info) info.textContent = `pid ${st.pid || "?"} · ${st.map || "?"}`;
-    }
-  } else {
-    if (dot) dot.className = "rc-dot bad";
-    if (info) info.textContent = (st && st.why) ? String(st.why) : "no running game connected";
-  }
-  if (ctlBtn) {
-    ctlBtn.style.display = needControl ? "" : "none";
-    ctlBtn.textContent = st && st.pid ? `Control pid ${st.pid}` : "Control this game";
-  }
+function rcChoosePreset(kind) {
+  const cur = RC.presets[RC.presetName];
+  if (cur && cur.file === kind) return;
+  RC.presetName = (kind && rcPresetsFor(kind)[0]) || "";
+}
+
+function rcPresetState() {
+  const saved = rcHas(RC.presets, RC.presetName) ? RC.presets[RC.presetName] : null;
+  if (!RC.diffDoc) return saved ? "saved" : "";
+  const live = rcLookKey(RC.diffDoc);
+  if (saved) return live === rcLookKey(saved) ? "saved" : "dirty";
+  return live === rcLookKey({}) ? "" : "dirty";
+}
+
+function rcRenderDirty() {
+  const state = rcPresetState();
+  const badge = rcById("rc-preset-dirty");
   if (badge) {
-    badge.textContent = RC.doc ? `${rcNiceName(RC.doc.file)} [${RC.doc.key}]` : "no actor selected";
+    badge.hidden = !state;
+    badge.className = "sl-badge " + state;
+    badge.textContent = state === "dirty" ? "Unsaved" : "Saved";
+    badge.title = state === "dirty" ? `The live look is not in ${RC_PRESETS_FILE} yet.` : `This preset is in ${RC_PRESETS_FILE}.`;
   }
+  const mark = rcById("rc-live-mark");
+  if (mark) {
+    const changed = !!RC.diffDoc && rcLookKey(RC.diffDoc) !== rcLookKey({});
+    mark.hidden = !RC.diffDoc;
+    mark.className = "sl-badge " + (changed ? "dirty" : "vanilla");
+    mark.textContent = changed ? "Live look is modified" : "Live look is vanilla";
+  }
+  rcText("rc-diff-pre", RC.diffDoc ? JSON.stringify(rcTrimPreset(RC.diffDoc), null, 2) : "No live actor loaded.");
 }
 
-function rcRenderPidSelect() {
-  const sel = rcById("rc-pid-select");
-  if (!sel) return;
-  if (typeof HOSTED !== "undefined" && HOSTED) {
-    sel.style.display = "none";
-    return;
+function rcRenderPresets() {
+  const sel = rcById("rc-preset-sel");
+  if (sel) {
+    const own = rcPresetsFor(RC.selectedKind);
+    const rest = Object.keys(RC.presets).filter(n => !own.includes(n)).sort();
+    const options = names => names.map(n => rcMk("option", { value: n, text: n }));
+    sel.replaceChildren(
+      rcMk("option", { value: "", text: "Saved presets..." }),
+      ...(own.length ? [rcMk("optgroup", { label: "This enemy" }, ...options(own))] : []),
+      ...(rest.length ? [rcMk("optgroup", { label: "Other enemies" }, ...options(rest))] : [])
+    );
+    sel.value = RC.presetName;
   }
-  sel.style.display = "";
-  rcClear(sel);
-  sel.appendChild(rcMk("option", { value: "", textContent: "Auto" }));
-  const byPid = new Map();
-  for (const g of RC.games) {
-    if (g && g.pid) byPid.set(g.pid, g);
-  }
-  if (RC.liveInfo && RC.liveInfo.pid && !byPid.has(RC.liveInfo.pid)) {
-    byPid.set(RC.liveInfo.pid, { pid: RC.liveInfo.pid, user: "", takeover: false, pipe: "" });
-  }
-  if (RC.targetPid && !byPid.has(RC.targetPid)) {
-    byPid.set(RC.targetPid, { pid: RC.targetPid, user: "", takeover: false, pipe: "" });
-  }
-  const pids = Array.from(byPid.keys()).sort((a, b) => a - b);
-  for (const pid of pids) {
-    const g = byPid.get(pid);
-    const tag = g.user ? ` (${g.user})` : g.takeover ? " (takeover)" : g.pipe ? " (pipe)" : "";
-    const cur = RC.liveInfo && RC.liveInfo.pid === pid ? " *" : "";
-    sel.appendChild(rcMk("option", { value: String(pid), textContent: `PID ${pid}${tag}${cur}` }));
-  }
-  sel.value = RC.targetPid ? String(RC.targetPid) : "";
-}
-
-async function rcRefreshGames() {
-  if (typeof HOSTED !== "undefined" && HOSTED) {
-    rcRenderPidSelect();
-    return;
-  }
-  if (!rcById("rc-pid-select")) return;
-  try {
-    const res = await rcApiJson("/api/live/games");
-    RC.games = Array.isArray(res.games) ? res.games : [];
-    if ("target_pid" in res) RC.targetPid = res.target_pid;
-  } catch {
-  }
-  rcRenderPidSelect();
-}
-
-async function rcPollLive() {
-  let info;
-  try {
-    info = await rcApiJson("/api/live?probe=1");
-  } catch (e) {
-    info = { live: false, why: e.message || "live probe failed" };
-  }
-  rcShowLive(info);
-}
-
-const rcLiveKey = i => JSON.stringify(i && [i.live, i.pid, i.map, i.why, i.warp, i.target_pid]);
-
-function rcSetLive(info) {
-  if (rcLiveKey(info) === rcLiveKey(RC.liveInfo)) return;
-  const newGame = (info && info.pid) !== (RC.liveInfo && RC.liveInfo.pid);
-  rcShowLive(info);
-  if (newGame) rcRefreshGames();
-}
-
-function rcShowLive(info) {
-  RC.liveInfo = info;
-  if (info && "target_pid" in info) RC.targetPid = info.target_pid;
-  rcUpdateConnBadge();
-  rcRenderPidSelect();
-  if (typeof window !== "undefined" && window.ScaleStudio && window.ScaleStudio.setLive) window.ScaleStudio.setLive(RC.liveInfo);
-  if (typeof window !== "undefined" && window.FightStudio && window.FightStudio.setLive) window.FightStudio.setLive(RC.liveInfo);
+  rcText("rc-preset-path", RC.presetsPath || RC_PRESETS_FILE);
+  rcText("rc-preset-pre", RC.presetName ? JSON.stringify(RC.presets[RC.presetName], null, 2) : "No saved preset picked.");
+  rcRenderDirty();
+  rcApplyGate();
 }
 
 function rcApplyGate() {
-  const off = typeof window !== "undefined" && window.LONGSHOT_MOD === false;
-  for (const id of RC_LIVE_BTNS) {
+  const st = window.StudioLive.state();
+  const why = st && !st.connected ? st.why : "";
+  const gate = (id, reason) => {
     const b = rcById(id);
-    if (!b) continue;
-    b.disabled = off;
-    b.title = off ? RC_OFF_TEXT : "";
+    if (!b) return;
+    b.disabled = !!reason;
+    b.title = reason;
+  };
+  const noActor = RC.key ? "" : "Load a live actor first.";
+  const noFile = RC.presetsEditable ? "" : `No Data path is set, so ${RC_PRESETS_FILE} cannot be written.`;
+  const noPreset = RC.presetName ? "" : "Pick a saved preset first.";
+  for (const id of RC_LIVE_BTNS) gate(id, why);
+  for (const id of RC_ACTOR_BTNS) gate(id, why || noActor);
+  gate("rc-preset-load", why || noActor || noPreset);
+  gate("rc-preset-save", noFile || noActor);
+  gate("rc-preset-del", noFile || noPreset);
+  gate("rc-offer-spawn", why);
+}
+
+function rcRenderOffer() {
+  const box = rcById("rc-offer");
+  if (!box) return;
+  const kind = RC.selectedKind;
+  box.hidden = !kind || !!(RC.doc && RC.doc.file === kind);
+  if (box.hidden) {
+    box.replaceChildren();
+    return;
   }
-  if (off) {
-    RC.liveInfo = { live: false, why: RC_OFF_TEXT };
-    rcUpdateConnBadge();
-    const sel = rcById("rc-pid-select");
-    if (sel) sel.style.display = "none";
+  const own = rcPresetsFor(kind);
+  const name = RC.kindNames[kind] || kind;
+  const where = RC.scanned ? " is not loaded from the live scene. " : " has not been looked for in the live scene. ";
+  const saved = own.length ? `Showing its saved preset${own.length === 1 ? "" : "s"}: ${own.join(", ")}. ` : "It has no saved preset. ";
+  const btn = rcMk("button", { id: "rc-offer-spawn", type: "button", className: "warpbtn", text: "Spawn " + name });
+  btn.addEventListener("click", () => rcSpawnAndFreeze(btn));
+  box.replaceChildren(rcMk("span", { text: name + where + saved }), btn);
+  rcApplyGate();
+}
+
+function rcOnLive(st) {
+  if (RC.bar) RC.bar.update(st);
+  if (st.pid && RC.lastPid && st.pid !== RC.lastPid) {
+    RC.nearby = [];
+    RC.scanned = false;
+    if (RC.picker) RC.picker.setNearby([]);
+    rcDropActor();
   }
-  return off;
+  if (st.pid) RC.lastPid = st.pid;
+  const moved = RC.barPid !== undefined && RC.barPid !== st.pid;
+  RC.barPid = st.pid;
+  rcApplyGate();
+  if (moved) window.StudioLive.refreshGames();
 }
 
 async function rcLoadKinds() {
   if (RC.kindsLoading || RC.kinds.length) return;
   RC.kindsLoading = true;
   try {
-    const res = await rcApiJson("/api/enemies/kinds");
-    const rows = Array.isArray(res.kinds) ? res.kinds.slice() : [];
-    rows.sort((a, b) => {
-      const ac = String(a.kind || "").startsWith("Enemy_C_") ? 1 : 0;
-      const bc = String(b.kind || "").startsWith("Enemy_C_") ? 1 : 0;
-      if (ac !== bc) return ac - bc;
-      const an = String(a.name || a.kind || "").toLowerCase();
-      const bn = String(b.name || b.kind || "").toLowerCase();
-      return an.localeCompare(bn) || String(a.kind || "").localeCompare(String(b.kind || ""));
-    });
-    RC.kinds = rows;
-    const names = {};
-    for (const k of rows) {
-      if (k && k.kind) names[k.kind] = String(k.name || k.kind);
-    }
-    RC.kindNames = names;
-    rcRenderKindSelect();
-    if (!rows.length) rcSetStatus("the enemy file lists no enemies, so type an actor name to spawn one", "bad");
+    const [res, metas] = await Promise.all([window.StudioLive.api("/api/enemies/kinds"), window.EnemyPicker.loadMeta()]);
+    RC.kinds = window.EnemyPicker.joinRows(res.kinds, metas);
+    RC.kindNames = Object.fromEntries(RC.kinds.map(k => [k.enemy, String(k.name)]));
+    if (RC.picker) RC.picker.setRows(RC.kinds);
+    rcRenderOffer();
+    rcRenderBadge();
+    if (!RC.kinds.length) rcSay(RC.live, "the enemy file lists no enemies, so type an actor name to spawn one", "bad");
   } catch (e) {
-    rcSetStatus("could not load enemy kinds: " + (e.message || e), "bad");
+    rcSay(RC.live, "could not load enemy kinds: " + (e.message || e), "bad");
   } finally {
     RC.kindsLoading = false;
   }
 }
 
-function rcRenderKindSelect() {
-  const sel = rcById("rc-enemy-sel");
-  if (!sel) return;
-  const prev = RC.selectedKind || sel.value;
-  rcClear(sel);
-  const vanilla = RC.kinds.filter(k => !String(k.kind || "").startsWith("Enemy_C_"));
-  const custom = RC.kinds.filter(k => String(k.kind || "").startsWith("Enemy_C_"));
-  const addGroup = (label, list) => {
-    if (!list.length) return;
-    const og = rcMk("optgroup", { label });
-    for (const k of list) {
-      const txt = k.name && k.name !== k.kind ? `${k.name} (${k.kind})` : k.kind;
-      og.appendChild(rcMk("option", { value: k.kind, textContent: txt }));
-    }
-    sel.appendChild(og);
-  };
-  addGroup(`Vanilla Enemies (${vanilla.length})`, vanilla);
-  addGroup(`Custom Enemies (${custom.length})`, custom);
-  if (prev && prev === RC.skinKind && !RC.kinds.some(k => k.kind === prev)) addGroup("From the Skin card", [{ kind: prev }]);
-  if (prev && Array.from(sel.options).some(o => o.value === prev)) {
-    sel.value = prev;
-  } else if (sel.options.length) {
-    RC.selectedKind = sel.options[0].value;
-  }
+function rcRenderBadge() {
+  rcText("rc-actor-badge", RC.doc ? `${rcNiceName(RC.doc.file)} [${RC.doc.key}]` : "no live actor loaded");
 }
 
 function rcSchedule(id, fn, ms = RC_DEBOUNCE_MS) {
@@ -443,11 +404,26 @@ function rcSchedule(id, fn, ms = RC_DEBOUNCE_MS) {
   RC.timers[id] = setTimeout(fn, ms);
 }
 
-function rcQueueSet(material, param, value) {
-  if (!RC.key) return;
+function rcEdit(slot, material, param, value) {
+  const key = RC.key;
+  if (!key) return;
+  RC.editGen += 1;
+  rcSchedule(slot, () => rcQueueSet(key, material, param, value));
+}
+
+function rcDropEdits(param) {
+  for (const slot of Object.keys(RC.timers)) {
+    if (!param || slot === "p:" + param) clearTimeout(RC.timers[slot]);
+  }
+  for (const slot of Object.keys(RC.pendingSets)) {
+    if (!param || RC.pendingSets[slot].param === param) delete RC.pendingSets[slot];
+  }
+}
+
+function rcQueueSet(key, material, param, value) {
+  if (!key) return;
   clearTimeout(RC.timers.diff);
-  const slotKey = `${material || ""}::${param}`;
-  RC.pendingSets[slotKey] = { key: RC.key, material: material || "", param, value };
+  RC.pendingSets[`${key}::${material || ""}::${param}`] = { key, material: material || "", param, value };
   rcFlushSets();
 }
 
@@ -455,29 +431,13 @@ async function rcFlushSets() {
   if (RC.setSending) return;
   RC.setSending = true;
   try {
-    while (true) {
-      const entries = Object.entries(RC.pendingSets);
-      if (!entries.length) break;
-      const [slotKey, payload] = entries[0];
-      delete RC.pendingSets[slotKey];
-      const body = { op: "set", key: payload.key, param: payload.param, value: payload.value };
-      if (payload.material) body.material = payload.material;
-      try {
-        const res = await rcApiJson("/api/recolor/game", body);
-        if (res && res.ok === false) {
-          rcSetStatus(rcErrText(res, "set failed"), "bad");
-        } else {
-          rcSetStatus(`set ${payload.param} (${res.updated || 1} updated)`, "ok");
-          rcSchedule("diff", rcRefreshDiff, 180);
-        }
-      } catch (e) {
-        if (e.status === 409 && /already running/i.test(String(e.message || ""))) {
-          RC.pendingSets[slotKey] = payload;
-          await new Promise(r => setTimeout(r, 80));
-        } else {
-          rcSetStatus(e.message || "set failed", "bad");
-        }
-      }
+    for (let slot = Object.keys(RC.pendingSets)[0]; slot; slot = Object.keys(RC.pendingSets)[0]) {
+      const { key, material, param, value } = RC.pendingSets[slot];
+      delete RC.pendingSets[slot];
+      const body = { op: "set", key, param, value };
+      if (material) body.material = material;
+      const res = await rcTry(RC.live, "Set " + param, () => rcGame(body));
+      if (res) rcSchedule("diff", () => rcTry(null, "", rcRefreshDiff), 180);
     }
   } finally {
     RC.setSending = false;
@@ -485,58 +445,99 @@ async function rcFlushSets() {
 }
 
 async function rcRefreshDiff() {
-  if (!RC.key) return;
-  try {
-    const d = await rcApiJson("/api/recolor/game", { op: "diff", key: RC.key });
-    RC.diffDoc = d;
-    const pre = rcById("rc-diff-pre");
-    const st = rcById("rc-diff-status");
-    if (pre) pre.textContent = JSON.stringify(d, null, 2);
-    if (st) st.textContent = d.changed ? "modified" : "vanilla";
-    rcRenderPresetCompare();
-  } catch (e) {
-    rcSetStatus(e.message || "diff failed", "bad");
-  }
-}
-
-async function rcLoadActor(key) {
+  const key = RC.key;
   if (!key) return;
-  rcSetStatus(`loading ${key}...`);
-  try {
-    const doc = await rcApiJson("/api/recolor/game", { op: "get", key });
-    if (!doc || doc.ok === false) {
-      rcSetStatus(rcErrText(doc, "failed to load actor"), "bad");
-      return;
-    }
-    rcApplyActorDoc(doc);
-    await rcRefreshDiff();
-    rcSetStatus(`loaded ${rcNiceName(doc.file)} (${(doc.materials || []).length} materials)`, "ok");
-  } catch (e) {
-    rcSetStatus(e.message || "failed to load actor", "bad");
-  }
+  const d = await rcGame({ op: "diff", key });
+  if (key !== RC.key) return;
+  RC.diffDoc = d;
+  rcRenderDirty();
 }
 
-function rcPickKind(kind) {
-  RC.selectedKind = kind;
-  RC.skinKind = kind;
+async function rcReadActor(key) {
+  const gen = ++RC.loadGen;
+  const doc = await rcGame({ op: "get", key });
+  if (gen !== RC.loadGen) return;
+  rcApplyActorDoc(doc);
+  await rcRefreshDiff();
+}
+
+function rcLoadActor(key) {
+  if (!key) return Promise.resolve(null);
+  return rcTry(RC.live, `Load ${key}`, () => rcReadActor(key));
+}
+
+async function rcSettle() {
+  const key = RC.key;
+  const gen = RC.editGen;
+  const doc = key && await rcTry(null, "", () => rcGame({ op: "get", key }));
+  if (!doc || key !== RC.key || gen !== RC.editGen) return;
+  const at = document.activeElement;
+  const tile = at && at.closest ? at.closest(".rc-tile") : null;
+  const param = tile && tile.dataset.param;
+  const nth = param ? Array.from(tile.querySelectorAll("input")).indexOf(at) : -1;
+  RC.doc = doc;
+  rcRenderActor();
+  if (nth < 0) return;
+  const next = Array.from(rcById("rc-params-grid").children).find(t => t.dataset.param === param);
+  const input = next && next.querySelectorAll("input")[nth];
+  if (input) input.focus();
+}
+
+function rcSelectKind(kind) {
+  RC.selectedKind = kind || "";
   const typed = rcById("rc-custom-kind");
   if (typed) typed.value = "";
-  rcRenderKindSelect();
+  if (RC.picker) RC.picker.setSelected(RC.selectedKind, RC.doc && RC.doc.file === kind ? RC.key : "");
+  rcChoosePreset(RC.selectedKind);
+  rcRenderPresets();
+  rcRenderOffer();
+}
+
+function rcDropActor() {
+  RC.loadGen += 1;
+  RC.key = "";
+  RC.doc = null;
+  RC.diffDoc = null;
+  for (const id of ["rc-actor-card", "rc-mat-card"]) rcShow(id, false);
+  rcRenderBadge();
+  rcRenderDirty();
+  rcRenderOffer();
+  rcApplyGate();
+}
+
+function rcPickEnemy(row, near) {
+  rcDropActor();
+  rcSelectKind(row.enemy);
+  rcSyncHash(false);
+  const hit = near || RC.nearby.find(n => n.entry.enemy === row.enemy);
+  return hit && hit.key ? rcLoadActor(hit.key) : Promise.resolve(null);
 }
 
 function rcApplyActorDoc(doc) {
   const other = !!doc.key && doc.key !== RC.key;
   RC.key = doc.key || RC.key;
   RC.doc = doc;
-  rcUpdateConnBadge();
-  const actorCard = rcById("rc-actor-card");
-  const matCard = rcById("rc-mat-card");
-  const diffCard = rcById("rc-diff-card");
-  if (actorCard) actorCard.style.display = "";
-  if (matCard) matCard.style.display = "";
-  if (diffCard) diffCard.style.display = "";
+  if (other) {
+    RC.diffDoc = null;
+    if (doc.file) rcSelectKind(doc.file);
+  }
+  rcRenderBadge();
+  for (const id of ["rc-actor-card", "rc-mat-card"]) rcShow(id, true);
   rcRenderActor();
-  if (other && typeof window !== "undefined") window.SkinCard?.follow?.(doc.file);
+  rcRenderOffer();
+  rcApplyGate();
+  if (other) window.SkinCard?.follow?.(doc.file);
+}
+
+function rcVecText(v) {
+  return Array.isArray(v) ? "[" + v.map(x => (Number(x) || 0).toFixed(2)).join(", ") + "]" : "unknown";
+}
+
+function rcRenderSides(prefix, vanilla, live, changed) {
+  rcText(prefix + "-vanilla", rcVecText(vanilla || (changed ? null : live)));
+  rcText(prefix + "-sub", rcVecText(live));
+  const mark = rcById(prefix + "-mark");
+  if (mark) mark.hidden = !changed;
 }
 
 function rcRenderActor() {
@@ -548,21 +549,18 @@ function rcRenderActor() {
     fb.className = d.frozen ? "on" : "";
   }
 
-  const ec = Array.isArray(d.extra_color) ? d.extra_color : [0, 0, 0, 0];
-  const ecMax = Math.max(1, Number(ec[0]) || 0, Number(ec[1]) || 0, Number(ec[2]) || 0);
+  const ec = Array.isArray(d.extra_color) ? d.extra_color.map(v => Number(v) || 0) : [0, 0, 0, 0];
+  const ecMax = Math.max(1, ec[0], ec[1], ec[2]);
   const ecPick = rcById("rc-ec-pick");
   const ecAlpha = rcById("rc-ec-alpha");
-  const ecAlphaV = rcById("rc-ec-alpha-val");
   const ecBoost = rcById("rc-ec-boost");
-  const ecBoostV = rcById("rc-ec-boost-val");
-  const ecSub = rcById("rc-ec-sub");
   const ecBox = rcById("rc-ec-box");
-  if (ecPick) ecPick.value = rcRgbToHex((Number(ec[0]) || 0) / ecMax, (Number(ec[1]) || 0) / ecMax, (Number(ec[2]) || 0) / ecMax);
-  if (ecAlpha) ecAlpha.value = Number(ec[3]) || 0;
-  if (ecAlphaV) ecAlphaV.textContent = (Number(ec[3]) || 0).toFixed(2);
+  if (ecPick) ecPick.value = window.MaterialParams.vecToHex(ec);
+  if (ecAlpha) ecAlpha.value = ec[3];
+  rcText("rc-ec-alpha-val", ec[3].toFixed(2));
   if (ecBoost) ecBoost.value = ecMax;
-  if (ecBoostV) ecBoostV.textContent = ecMax.toFixed(2) + "x";
-  if (ecSub) ecSub.textContent = `rgba [${ec.map(v => Number(v).toFixed(2)).join(", ")}]`;
+  rcText("rc-ec-boost-val", ecMax.toFixed(2) + "x");
+  rcRenderSides("rc-ec", d.vanilla_extra_color, ec, d.extra_color_changed);
   if (ecBox) ecBox.className = "rc-tile" + (d.extra_color_changed ? " changed" : "");
 
   rcRenderScaleBox();
@@ -572,20 +570,15 @@ function rcRenderActor() {
   if (!matNames.includes(RC.selectedMat)) RC.selectedMat = "*";
   const pills = rcById("rc-mat-pills");
   if (pills) {
-    rcClear(pills);
-    for (const name of matNames) {
-      const lbl = name === "*" ? `All Materials (${mats.length})` : ((typeof window !== "undefined" && window.HumanNames && window.HumanNames.material(name)) || name);
-      const btn = rcMk("button", {
-        className: "rc-pill" + (name === RC.selectedMat ? " on" : ""),
-        textContent: lbl,
-        title: name === "*" ? "" : name
-      });
+    pills.replaceChildren(...matNames.map(name => {
+      const label = name === "*" ? `All Materials (${mats.length})` : ((window.HumanNames && window.HumanNames.material(name)) || name);
+      const btn = rcMk("button", { className: "rc-pill" + (name === RC.selectedMat ? " on" : ""), text: label, title: name === "*" ? "" : name });
       btn.addEventListener("click", () => {
         RC.selectedMat = name;
         rcRenderActor();
       });
-      pills.appendChild(btn);
-    }
+      return btn;
+    }));
   }
   rcRenderParams();
 }
@@ -598,276 +591,191 @@ function rcRenderScaleBox() {
   const uniChk = rcById("rc-scale-uniform");
   const uniRow = rcById("rc-scale-uni-row");
   const xyzRows = rcById("rc-scale-xyz-rows");
-  const sub = rcById("rc-scale-sub");
   if (box) box.className = "rc-tile" + (d.scale_changed ? " changed" : "");
   if (uniChk) uniChk.checked = RC.uniformScale;
   if (uniRow) uniRow.style.display = RC.uniformScale ? "flex" : "none";
   if (xyzRows) xyzRows.style.display = RC.uniformScale ? "none" : "block";
   const uSl = rcById("rc-scale-sl");
-  const uVal = rcById("rc-scale-val");
   if (uSl) uSl.value = sc[0];
-  if (uVal) uVal.textContent = sc[0].toFixed(2) + "x";
+  rcText("rc-scale-val", sc[0].toFixed(2) + "x");
   for (let i = 0; i < 3; i++) {
     const sl = rcById("rc-scale-" + i);
-    const val = rcById("rc-scale-val-" + i);
     if (sl) sl.value = sc[i];
-    if (val) val.textContent = sc[i].toFixed(2) + "x";
+    rcText("rc-scale-val-" + i, sc[i].toFixed(2) + "x");
   }
-  if (sub) sub.textContent = `xyz [${sc.map(v => v.toFixed(2)).join(", ")}]`;
+  rcRenderSides("rc-scale", d.vanilla_scale, sc, d.scale_changed);
 }
 
 function rcRenderParams() {
-  const d = RC.doc;
-  if (!d) return;
-  const { list, total } = rcFilterParams(d.materials || [], RC.selectedMat, RC.showAll, RC.search);
-  const cnt = rcById("rc-param-count");
-  if (cnt) cnt.textContent = `${list.length} shown (${total} total)`;
   const grid = rcById("rc-params-grid");
-  if (!grid) return;
-  rcClear(grid);
-
-  for (const p of list) {
-    const tile = rcMk("div", { className: "rc-tile" + (p.changed ? " changed" : "") });
-    const right = rcMk("span", { className: "rc-row" }, rcMk("span", { className: "rc-kind", textContent: p.kind || "" }));
-    if (p.changed && p.vanilla !== null && p.vanilla !== undefined) {
-      const undo = rcMk("button", { className: "rc-mini", textContent: "Undo" });
-      undo.addEventListener("click", async () => {
-        const body = { op: "set", key: RC.key, param: p.name, value: p.vanilla };
-        if (RC.selectedMat && RC.selectedMat !== "*") body.material = RC.selectedMat;
-        try {
-          await rcApiJson("/api/recolor/game", body);
-          await rcLoadActor(RC.key);
-        } catch (e) {
-          rcSetStatus(e.message || `undo ${p.name} failed`, "bad");
-        }
-      });
-      right.appendChild(undo);
-    }
-    const pLabel = (typeof window !== "undefined" && window.HumanNames && window.HumanNames.field(p.name)) || p.name;
-    tile.appendChild(rcMk("div", { className: "rc-phead" }, rcMk("span", { className: "rc-pname", textContent: pLabel, title: p.name }), right));
-
-    if (p.kind === "float") {
-      const val = Number(p.value) || 0;
-      const maxR = Math.max(2, Math.ceil(Math.abs(val) * 2), p.name.includes("intensity") ? 10 : 2);
-      const minR = val < 0 || p.name.includes("dir") ? -2 : 0;
-      const pv = rcMk("span", { className: "rc-pval", textContent: val.toFixed(2) });
-      const sl = rcMk("input", { type: "range", min: minR, max: maxR, step: 0.02, value: val });
-      sl.addEventListener("input", () => {
-        const v = Number(sl.value);
-        pv.textContent = v.toFixed(2);
-        rcSchedule("p:" + p.name, () => rcQueueSet(RC.selectedMat, p.name, v));
-      });
-      tile.appendChild(rcMk("div", { className: "rc-ctrl" }, sl, pv));
-    } else if (p.kind === "vec4" || p.kind === "vec3") {
-      const arr = Array.isArray(p.value) ? p.value.slice() : [1, 1, 1, 1];
-      const maxRgb = Math.max(1, Number(arr[0]) || 0, Number(arr[1]) || 0, Number(arr[2]) || 0);
-      const pick = rcMk("input", { type: "color", value: rcRgbToHex((Number(arr[0]) || 0) / maxRgb, (Number(arr[1]) || 0) / maxRgb, (Number(arr[2]) || 0) / maxRgb) });
-      const sub = rcMk("div", { className: "rc-sub", textContent: `[${arr.map(x => Number(x).toFixed(2)).join(", ")}]` });
-      let curBoost = maxRgb;
-      let curAlpha = p.kind === "vec4" ? (arr[3] ?? 1) : 1;
-
-      const emit = () => {
-        const out = rcColorToVec4(pick.value, curBoost, curAlpha, p.kind === "vec4");
-        sub.textContent = `[${out.map(x => Number(x).toFixed(2)).join(", ")}]`;
-        rcSchedule("p:" + p.name, () => rcQueueSet(RC.selectedMat, p.name, out));
-      };
-      pick.addEventListener("input", emit);
-
-      const bv = rcMk("span", { className: "rc-pval", textContent: curBoost.toFixed(2) + "x" });
-      const bsl = rcMk("input", { type: "range", min: 0, max: 4, step: 0.05, value: curBoost });
-      bsl.addEventListener("input", () => {
-        curBoost = Number(bsl.value);
-        bv.textContent = curBoost.toFixed(2) + "x";
-        emit();
-      });
-      tile.appendChild(rcMk("div", { className: "rc-ctrl" }, pick, rcMk("span", { className: "rc-kind", textContent: "HDR" }), bsl, bv));
-
-      if (p.kind === "vec4") {
-        const av = rcMk("span", { className: "rc-pval", textContent: Number(curAlpha).toFixed(2) });
-        const asl = rcMk("input", { type: "range", min: 0, max: 2, step: 0.02, value: curAlpha });
-        asl.addEventListener("input", () => {
-          curAlpha = Number(asl.value);
-          av.textContent = curAlpha.toFixed(2);
-          emit();
-        });
-        tile.appendChild(rcMk("div", { className: "rc-ctrl" }, rcMk("span", { className: "rc-kind", textContent: "Alpha" }), asl, av));
-      }
-      tile.appendChild(sub);
-    } else if (p.kind === "vec2") {
-      const arr = Array.isArray(p.value) ? p.value.slice(0, 2).map(Number) : [0, 0];
-      const sub = rcMk("div", { className: "rc-sub", textContent: `[${arr.map(x => x.toFixed(2)).join(", ")}]` });
-      for (let i = 0; i < 2; i++) {
-        const pv = rcMk("span", { className: "rc-pval", textContent: arr[i].toFixed(2) });
-        const sl = rcMk("input", { type: "range", min: -2, max: 2, step: 0.05, value: arr[i] });
-        sl.addEventListener("input", () => {
-          arr[i] = Number(sl.value);
-          pv.textContent = arr[i].toFixed(2);
-          sub.textContent = `[${arr.map(x => x.toFixed(2)).join(", ")}]`;
-          rcSchedule("p:" + p.name, () => rcQueueSet(RC.selectedMat, p.name, arr.slice()));
-        });
-        tile.appendChild(rcMk("div", { className: "rc-ctrl" }, sl, pv));
-      }
-      tile.appendChild(sub);
-    }
-    grid.appendChild(tile);
-  }
+  if (!RC.doc || !grid) return;
+  const got = window.MaterialParams.renderTiles(grid, {
+    doc: RC.doc,
+    matFilter: RC.selectedMat,
+    showAll: RC.showAll,
+    query: RC.search,
+    onChange: c => rcEdit("p:" + c.param, c.material, c.param, c.value),
+    onUndo: rcUndo
+  });
+  rcText("rc-param-count", `${got.shown} shown (${got.total} total)`);
 }
 
-async function rcScanNearby() {
-  rcSetStatus("scanning nearby enemies...");
-  try {
-    const res = await rcApiJson("/api/recolor/game", { op: "nearby" });
-    const sel = rcById("rc-nearby-sel");
-    if (!sel) return;
-    rcClear(sel);
-    sel.appendChild(rcMk("option", { value: "", textContent: "Pick nearby actor..." }));
-    const actors = Array.isArray(res.actors) ? res.actors : [];
-    for (const a of actors) {
+function rcUndo(calls, btn) {
+  const key = RC.key;
+  if (!key || !calls.length) return Promise.resolve(null);
+  const param = calls[0].param;
+  rcDropEdits(param);
+  return rcTry(RC.live, `Undo ${param} on ${calls.length} material${calls.length === 1 ? "" : "s"}`, async () => {
+    try {
+      for (const c of calls) await rcGame({ op: "set", key, material: c.material, param: c.param, value: c.value });
+    } finally {
+      await rcReadActor(key);
+    }
+  }, btn);
+}
+
+async function rcReadNearby() {
+  const res = await rcGame({ op: "nearby" });
+  const actors = Array.isArray(res.actors) ? res.actors : [];
+  RC.nearby = window.EnemyPicker.extractNearby(actors, new Map(RC.kinds.map(k => [k.enemy, k])), { includeNonCombat: true });
+  RC.scanned = true;
+  if (RC.picker) RC.picker.setNearby(RC.nearby);
+  const sel = rcById("rc-nearby-sel");
+  if (sel) {
+    sel.replaceChildren(rcMk("option", { value: "", text: `Pick nearby actor (${actors.length})...` }), ...actors.map(a => {
       const key = a.id || a.key || "";
       const file = a.name || a.file || a.type || "";
       const dist = a.dist !== undefined && a.dist !== null ? ` (${Number(a.dist).toFixed(1)}m)` : "";
-      sel.appendChild(rcMk("option", { value: key, textContent: `${rcNiceName(file)} [${key}]${dist}` }));
-    }
-    rcSetStatus(`found ${actors.length} nearby (${res.total || actors.length} total)`, "ok");
-  } catch (e) {
-    rcSetStatus(e.message || "nearby scan failed", "bad");
+      return rcMk("option", { value: key, text: `${rcNiceName(file)} [${key}]${dist}` });
+    }));
   }
+  rcRenderOffer();
 }
 
-async function rcSpawnAndFreeze() {
-  const custom = (rcById("rc-custom-kind")?.value || "").trim();
-  const kind = custom || (rcById("rc-enemy-sel")?.value || "").trim();
+function rcScanNearby(btn) {
+  return rcTry(RC.live, "Scan nearby", rcReadNearby, btn);
+}
+
+async function rcSpawnAndFreeze(btn) {
+  const kind = (rcById("rc-custom-kind")?.value || "").trim() || RC.selectedKind;
   if (!kind) {
-    rcSetStatus("pick an enemy kind or enter an actor name", "bad");
+    rcSay(RC.live, "pick an enemy or enter an actor name", "bad");
     return;
   }
   const distRaw = Number(rcById("rc-spawn-dist")?.value || 4);
   const dist = Number.isFinite(distRaw) ? Math.max(1, Math.min(20, distRaw)) : 4;
-  rcSetStatus(`spawning ${kind}...`);
-  try {
-    const res = await rcApiJson("/api/recolor/game", { op: "spawn", kind, dist });
-    if (!res || res.ok === false || res.appeared === false) {
-      rcSetStatus(rcErrText(res, `${kind} did not appear in this scene`), "bad");
-      return;
-    }
+  await rcTry(RC.live, `Spawn and freeze ${rcNiceName(kind)}`, async () => {
+    const res = await rcGame({ op: "spawn", kind, dist });
+    if (res.appeared === false) throw new Error(`${kind} did not appear in this scene`);
+    RC.loadGen += 1;
     rcApplyActorDoc(res);
     await rcRefreshDiff();
-    await rcScanNearby();
-    rcSetStatus(`spawned & frozen ${rcNiceName(res.file || kind)} [${res.key}]`, "ok");
-  } catch (e) {
-    rcSetStatus(e.message || "spawn failed", "bad");
-  }
+    await rcReadNearby();
+  }, btn);
 }
 
-function rcRenderPresets() {
-  const sel = rcById("rc-preset-sel");
-  if (!sel) return;
-  const presets = rcLoadPresets();
-  const prev = sel.value;
-  rcClear(sel);
-  sel.appendChild(rcMk("option", { value: "", textContent: "Saved presets..." }));
-  for (const name of Object.keys(presets).sort()) {
-    sel.appendChild(rcMk("option", { value: name, textContent: name }));
-  }
-  if (prev && presets[prev]) sel.value = prev;
-  rcRenderPresetCompare();
-}
-
-function rcRenderPresetCompare() {
-  const pre = rcById("rc-compare-pre");
-  if (!pre) return;
-  if (!RC.comparePreset) {
-    pre.style.display = "none";
-    pre.textContent = "";
-    return;
-  }
-  pre.style.display = "";
-  pre.textContent = JSON.stringify({ preset: RC.comparePreset.name, saved: RC.comparePreset.diff, current: RC.diffDoc || {} }, null, 2);
-}
-
-async function rcApplyPreset(name) {
-  if (!RC.key) {
-    rcSetStatus("select an actor before loading a preset", "bad");
-    return;
-  }
-  const presets = rcLoadPresets();
-  const diff = presets[name];
-  if (!diff) return;
-  clearTimeout(RC.timers.diff);
-  RC.pendingSets = {};
-  rcSetStatus(`applying preset '${name}'...`);
-  let resetDone = false;
-  let failedParam = "";
-  try {
-    const calls = rcPresetCalls(RC.key, diff);
-    for (const c of calls) {
-      failedParam = c.param || c.op || "";
-      await rcApiJson("/api/recolor/game", c);
-      if (c.op === "reset") resetDone = true;
+function rcApplyPreset(name, btn) {
+  const key = RC.key;
+  if (!key || !rcHas(RC.presets, name)) return Promise.resolve(null);
+  rcDropEdits();
+  return rcTry(RC.live, `Revert live to preset '${name}'`, async () => {
+    let done = 0;
+    const calls = rcPresetCalls(key, RC.presets[name]);
+    try {
+      for (const c of calls) {
+        await rcGame(c);
+        done += 1;
+      }
+    } catch (e) {
+      throw new Error(done ? `the actor was reset to vanilla, then '${calls[done].param}' failed: ${e.message}` : e.message);
+    } finally {
+      if (done) await rcReadActor(key);
     }
-    await rcLoadActor(RC.key);
-    rcSetStatus(`applied preset '${name}' (${calls.length} ops)`, "ok");
-  } catch (e) {
-    const msg = e.message || "preset apply failed";
-    if (resetDone) {
-      try { await rcLoadActor(RC.key); } catch {}
-      rcSetStatus(`reset to vanilla, then failed at '${failedParam}': ${msg}`, "bad");
-    } else {
-      rcSetStatus(msg, "bad");
-    }
-  }
+  }, btn);
+}
+
+function rcResetLive(btn) {
+  const key = RC.key;
+  if (!key) return Promise.resolve(null);
+  rcDropEdits();
+  return rcTry(RC.live, "Reset live to vanilla", async () => {
+    await rcGame({ op: "reset", key });
+    await rcReadActor(key);
+  }, btn);
+}
+
+async function rcSavePreset(btn) {
+  const typed = rcById("rc-preset-name");
+  const name = rcCleanName(typed && typed.value) || RC.presetName;
+  if (!name) return rcSay(RC.file, "enter a preset name", "bad");
+  if (!RC.key) return rcSay(RC.file, "load a live actor first", "bad");
+  const key = RC.key;
+  await rcTry(null, "", rcRefreshDiff);
+  if (key !== RC.key || !RC.diffDoc) return rcSay(RC.file, "the live look could not be read, so nothing was saved", "bad");
+  const look = { ...rcTrimPreset(RC.diffDoc), file: RC.doc.file };
+  const saved = await rcWritePresets(`Save preset '${name}' to ${RC_PRESETS_FILE}`, presets => {
+    presets[name] = look;
+    RC.presetName = name;
+  }, btn);
+  if (saved && typed) typed.value = "";
+}
+
+function rcDeletePreset(btn) {
+  const name = RC.presetName;
+  if (!name) return Promise.resolve(null);
+  return rcWritePresets(`Delete preset '${name}' from ${RC_PRESETS_FILE}`, presets => { delete presets[name]; }, btn);
 }
 
 function rcSendExtraColor() {
-  const pick = rcById("rc-ec-pick");
-  const alpha = rcById("rc-ec-alpha");
-  const boost = rcById("rc-ec-boost");
-  const a = Number(alpha ? alpha.value : 0);
-  const b = Number(boost ? boost.value : 1);
-  const av = rcById("rc-ec-alpha-val");
-  const bv = rcById("rc-ec-boost-val");
-  const sub = rcById("rc-ec-sub");
-  if (av) av.textContent = a.toFixed(2);
-  if (bv) bv.textContent = b.toFixed(2) + "x";
-  const rgba = rcColorToVec4(pick ? pick.value : "#ff0000", b, a, true);
-  if (sub) sub.textContent = `rgba [${rgba.map(x => Number(x).toFixed(2)).join(", ")}]`;
-  rcSchedule("ec", () => rcQueueSet("", "extra_color", rgba));
+  const a = Number(rcById("rc-ec-alpha")?.value || 0);
+  const b = Number(rcById("rc-ec-boost")?.value || 1);
+  const rgba = window.MaterialParams.colorToVec4(rcById("rc-ec-pick")?.value || "#ff0000", b, a, true);
+  rcText("rc-ec-alpha-val", a.toFixed(2));
+  rcText("rc-ec-boost-val", b.toFixed(2) + "x");
+  rcText("rc-ec-sub", rcVecText(rgba));
+  rcEdit("ec", "", "extra_color", rgba);
 }
 
 function rcSendScale(xyz) {
   const arr = xyz.map(v => rcRound4(Math.max(0.05, Math.min(20, Number(v) || 1))));
-  if (!RC.doc) RC.doc = {};
-  RC.doc.scale = arr;
-  const sub = rcById("rc-scale-sub");
-  if (sub) sub.textContent = `xyz [${arr.map(v => v.toFixed(2)).join(", ")}]`;
-  rcSchedule("sc", () => rcQueueSet("", "scale", arr.length === 3 && arr[0] === arr[1] && arr[1] === arr[2] ? arr[0] : arr));
+  if (RC.doc) RC.doc.scale = arr;
+  rcText("rc-scale-sub", rcVecText(arr));
+  rcEdit("sc", "", "scale", arr[0] === arr[1] && arr[1] === arr[2] ? arr[0] : arr);
+}
+
+function rcSetNow(param, value, label, btn) {
+  const key = RC.key;
+  if (!key) return Promise.resolve(null);
+  return rcTry(RC.live, label, async () => {
+    await rcGame({ op: "set", key, param, value });
+    await rcReadActor(key);
+  }, btn);
+}
+
+async function rcCopy(text, label) {
+  if (!text) return rcSay(RC.live, "no changes from vanilla to copy", "");
+  await rcTry(RC.live, label, async () => {
+    if (!navigator.clipboard) throw new Error("the clipboard is not available");
+    await navigator.clipboard.writeText(text);
+  });
 }
 
 function rcOpen(opts) {
-  const o = opts || {};
-  if (o.kind) {
-    RC.selectedKind = String(o.kind);
-    if (typeof window !== "undefined") window.SkinCard?.follow?.(RC.selectedKind);
+  const kind = opts && opts.kind ? String(opts.kind) : "";
+  if (kind && kind !== RC.selectedKind) {
+    if (RC.doc && RC.doc.file !== kind) rcDropActor();
+    rcSelectKind(kind);
   }
+  if (kind) window.SkinCard?.follow?.(kind);
   RC.loaded = true;
-  if (rcApplyGate()) {
-    rcRenderPresets();
-    return;
-  }
+  rcLoadPresets();
   rcLoadKinds();
-  rcRenderKindSelect();
-  rcRenderPresets();
-  rcPollLive();
-  rcRefreshGames();
-}
-
-async function rcSharedLive() {
-  await rcPollLive();
-  return RC.liveInfo;
+  window.StudioLive.sync();
 }
 
 function rcGateChanged() {
-  if (!rcApplyGate() && RC.loaded) rcOpen();
+  if (window.LONGSHOT_MOD === false) window.StudioLive.publish(null);
+  else if (RC.loaded) window.StudioLive.sync();
 }
 
 function rcApplyHash(params) {
@@ -876,186 +784,111 @@ function rcApplyHash(params) {
 }
 
 function rcInit() {
-  rcById("rc-enemy-sel")?.addEventListener("change", e => {
-    RC.selectedKind = e.target.value || "";
-    rcSyncHash(false);
-  });
-  rcById("rc-spawn-btn")?.addEventListener("click", rcSpawnAndFreeze);
-  rcById("rc-nearby-btn")?.addEventListener("click", rcScanNearby);
-  rcById("rc-nearby-sel")?.addEventListener("change", e => { if (e.target.value) rcLoadActor(e.target.value); });
-  rcById("rc-target-btn")?.addEventListener("click", () => rcLoadActor("target"));
-  rcById("rc-refresh-btn")?.addEventListener("click", () => {
-    rcRefreshGames();
-    if (RC.key) rcLoadActor(RC.key); else rcPollLive();
-  });
-  rcById("rc-freeze-btn")?.addEventListener("click", async () => {
-    if (!RC.key || !RC.doc) return;
-    try {
-      await rcApiJson("/api/recolor/game", { op: "freeze", key: RC.key, on: !RC.doc.frozen });
-      await rcLoadActor(RC.key);
-    } catch (e) {
-      rcSetStatus(e.message || "freeze failed", "bad");
-    }
-  });
-  rcById("rc-reset-btn")?.addEventListener("click", async () => {
-    if (!RC.key) return;
-    try {
-      await rcApiJson("/api/recolor/game", { op: "reset", key: RC.key });
-      await rcLoadActor(RC.key);
-      rcSetStatus("reset to vanilla", "ok");
-    } catch (e) {
-      rcSetStatus(e.message || "reset failed", "bad");
-    }
-  });
-  rcById("rc-noon-btn")?.addEventListener("click", async () => {
-    try {
-      await rcApiJson("/api/recolor/game", { op: "noon" });
-      rcSetStatus("time set to 12:00", "ok");
-    } catch (e) {
-      rcSetStatus(e.message || "noon failed", "bad");
-    }
-  });
+  const live = window.StudioLive;
+  const on = (id, type, fn) => rcById(id)?.addEventListener(type, fn);
+  const press = (id, fn) => on(id, "click", e => fn(e && e.currentTarget));
+  const barEl = rcById("actor-mod-live");
+  if (barEl) {
+    RC.bar = live.mountBar(barEl, {
+      offlineText: "Saved presets and enemy sizes can still be edited offline.",
+      onSelect: live.sync,
+      onConnect: live.sync,
+      onRefresh: live.sync
+    });
+  }
+  const liveEl = rcById("rc-status");
+  const fileEl = rcById("rc-file-status");
+  if (liveEl) RC.live = live.makeStatus(liveEl, { idle: "Live: nothing sent yet" });
+  if (fileEl) RC.file = live.makeStatus(fileEl, { idle: "File: no changes" });
+  const mount = rcById("rc-enemy-pick");
+  if (mount) {
+    RC.picker = window.EnemyPicker.create({
+      mount,
+      filters: [{ key: "saved", label: "Has saved preset", test: r => rcPresetsFor(r.enemy).length > 0 }],
+      badge: r => {
+        const n = rcPresetsFor(r.enemy).length;
+        return n ? { text: n + " saved", cls: "saved", title: `In ${RC_PRESETS_FILE}` } : null;
+      },
+      onSelect: rcPickEnemy,
+      onOpen: () => {
+        const st = live.state();
+        if (st && st.connected) rcTry(null, "", rcReadNearby);
+      }
+    });
+  }
+  live.subscribe(rcOnLive);
 
-  rcById("rc-ec-pick")?.addEventListener("input", () => {
+  press("rc-spawn-btn", rcSpawnAndFreeze);
+  press("rc-nearby-btn", rcScanNearby);
+  on("rc-nearby-sel", "change", e => rcLoadActor(e.target.value));
+  press("rc-target-btn", () => rcLoadActor("target"));
+  press("rc-refresh-btn", () => rcLoadActor(RC.key));
+  press("rc-freeze-btn", btn => {
+    const key = RC.key;
+    if (!key || !RC.doc) return null;
+    const next = !RC.doc.frozen;
+    return rcTry(RC.live, next ? "Freeze" : "Unfreeze", async () => {
+      await rcGame({ op: "freeze", key, on: next });
+      await rcReadActor(key);
+    }, btn);
+  });
+  press("rc-reset-btn", rcResetLive);
+  press("rc-noon-btn", btn => rcTry(RC.live, "Set time to 12:00", () => rcGame({ op: "noon" }), btn));
+
+  on("rc-ec-pick", "input", () => {
     const a = rcById("rc-ec-alpha");
     if (a && Number(a.value) === 0) a.value = 0.65;
     rcSendExtraColor();
   });
-  rcById("rc-ec-alpha")?.addEventListener("input", rcSendExtraColor);
-  rcById("rc-ec-boost")?.addEventListener("input", rcSendExtraColor);
-  rcById("rc-ec-clear")?.addEventListener("click", async () => {
-    const a = rcById("rc-ec-alpha");
-    const b = rcById("rc-ec-boost");
-    if (a) a.value = 0;
-    if (b) b.value = 1;
-    if (!RC.key) return;
-    try {
-      await rcApiJson("/api/recolor/game", { op: "set", key: RC.key, param: "extra_color", value: [0, 0, 0, 0] });
-      await rcLoadActor(RC.key);
-    } catch (e) {
-      rcSetStatus(e.message || "clear extra_color failed", "bad");
-    }
-  });
+  on("rc-ec-alpha", "input", rcSendExtraColor);
+  on("rc-ec-boost", "input", rcSendExtraColor);
+  press("rc-ec-clear", btn => rcSetNow("extra_color", [0, 0, 0, 0], "Turn extra color off", btn));
 
-  rcById("rc-scale-uniform")?.addEventListener("change", e => {
+  on("rc-scale-uniform", "change", e => {
     RC.uniformScale = !!e.target.checked;
     rcRenderScaleBox();
   });
-  rcById("rc-scale-sl")?.addEventListener("input", e => {
+  on("rc-scale-sl", "input", e => {
     const s = Number(e.target.value);
-    const uv = rcById("rc-scale-val");
-    if (uv) uv.textContent = s.toFixed(2) + "x";
+    rcText("rc-scale-val", s.toFixed(2) + "x");
     rcSendScale([s, s, s]);
   });
   for (let i = 0; i < 3; i++) {
-    rcById("rc-scale-" + i)?.addEventListener("input", () => {
+    on("rc-scale-" + i, "input", () => {
       const xyz = [0, 1, 2].map(j => Number(rcById("rc-scale-" + j)?.value || 1));
-      const vEl = rcById("rc-scale-val-" + i);
-      if (vEl) vEl.textContent = xyz[i].toFixed(2) + "x";
+      rcText("rc-scale-val-" + i, xyz[i].toFixed(2) + "x");
       rcSendScale(xyz);
     });
   }
-  rcById("rc-scale-reset")?.addEventListener("click", async () => {
-    if (!RC.key) return;
-    try {
-      await rcApiJson("/api/recolor/game", { op: "set", key: RC.key, param: "scale", value: 1 });
-      await rcLoadActor(RC.key);
-    } catch (e) {
-      rcSetStatus(e.message || "reset scale failed", "bad");
-    }
-  });
+  press("rc-scale-reset", btn => rcSetNow("scale", 1, "Set scale to 1x", btn));
 
-  rcById("rc-show-all")?.addEventListener("change", e => {
+  on("rc-show-all", "change", e => {
     RC.showAll = !!e.target.checked;
     rcRenderParams();
   });
-  rcById("rc-search")?.addEventListener("input", e => {
+  on("rc-search", "input", e => {
     RC.search = e.target.value || "";
     rcRenderParams();
   });
+  for (const id of ["rc-params-grid", "rc-ec-box", "rc-scale-box"]) {
+    on(id, "change", () => rcSchedule("settle", rcSettle, RC_SETTLE_MS));
+  }
 
-  rcById("rc-copy-json")?.addEventListener("click", async () => {
-    const txt = JSON.stringify(RC.diffDoc || {}, null, 2);
-    try {
-      if (navigator.clipboard) await navigator.clipboard.writeText(txt);
-      rcSetStatus("copied JSON recipe", "ok");
-    } catch (e) {
-      rcSetStatus(e.message || "clipboard copy failed", "bad");
-    }
-  });
-  rcById("rc-copy-rust")?.addEventListener("click", async () => {
-    const txt = rcRustSnippet(RC.diffDoc || {});
-    if (!txt) {
-      rcSetStatus("no changes from vanilla to copy", "warn");
-      return;
-    }
-    try {
-      if (navigator.clipboard) await navigator.clipboard.writeText(txt);
-      rcSetStatus("copied Rust snippet", "ok");
-    } catch (e) {
-      rcSetStatus(e.message || "clipboard copy failed", "bad");
-    }
-  });
+  press("rc-copy-json", () => rcCopy(JSON.stringify(RC.diffDoc || {}, null, 2), "Copy JSON recipe"));
+  press("rc-copy-rust", () => rcCopy(rcRustSnippet(RC.diffDoc), "Copy Rust snippet"));
 
-  rcById("rc-preset-save")?.addEventListener("click", () => {
-    const name = (rcById("rc-preset-name")?.value || "").trim();
-    if (!name) { rcSetStatus("enter a preset name", "bad"); return; }
-    if (!RC.diffDoc) { rcSetStatus("load an actor first", "bad"); return; }
-    const presets = rcLoadPresets();
-    presets[name] = RC.diffDoc;
-    rcSavePresets(presets);
+  on("rc-preset-sel", "change", e => {
+    RC.presetName = e.target.value || "";
     rcRenderPresets();
-    const sel = rcById("rc-preset-sel");
-    if (sel) sel.value = name;
-    rcSetStatus(`saved preset '${name}'`, "ok");
   });
-  rcById("rc-preset-load")?.addEventListener("click", () => {
-    const name = rcById("rc-preset-sel")?.value || "";
-    if (name) rcApplyPreset(name);
-  });
-  rcById("rc-preset-cmp")?.addEventListener("click", () => {
-    const name = rcById("rc-preset-sel")?.value || "";
-    if (!name) { RC.comparePreset = null; rcRenderPresetCompare(); return; }
-    const presets = rcLoadPresets();
-    RC.comparePreset = presets[name] ? { name, diff: presets[name] } : null;
-    rcRenderPresetCompare();
-  });
-  rcById("rc-preset-del")?.addEventListener("click", () => {
-    const name = rcById("rc-preset-sel")?.value || "";
-    if (!name) return;
-    const presets = rcLoadPresets();
-    delete presets[name];
-    rcSavePresets(presets);
-    if (RC.comparePreset && RC.comparePreset.name === name) RC.comparePreset = null;
-    rcRenderPresets();
-    rcSetStatus(`deleted preset '${name}'`, "ok");
-  });
-  rcById("rc-pid-select")?.addEventListener("change", async e => {
-    const raw = e.target.value;
-    const pid = raw ? Number(raw) : null;
-    try {
-      const res = await rcApiJson("/api/live/select", { pid });
-      RC.targetPid = res.target_pid ?? null;
-      await rcPollLive();
-      rcSetStatus(pid ? `attached to pid ${pid}` : "attached to auto pid", "ok");
-    } catch (err) {
-      rcSetStatus(err.message || "pid select failed", "bad");
-    }
-  });
-  rcById("rc-control-btn")?.addEventListener("click", async () => {
-    const pid = RC.liveInfo && RC.liveInfo.pid;
-    if (!pid) return;
-    try {
-      await rcApiJson("/api/live/control", { pid });
-      await rcPollLive();
-      rcSetStatus(`attached control to pid ${pid}`, "ok");
-    } catch (e) {
-      rcSetStatus(e.message || "control attach failed", "bad");
-    }
-  });
+  press("rc-preset-save", rcSavePreset);
+  press("rc-preset-load", btn => rcApplyPreset(RC.presetName, btn));
+  press("rc-preset-del", rcDeletePreset);
+  rcRenderBadge();
+  rcRenderPresets();
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") {
-  window.RecolorStudio = { open: rcOpen, applyHash: rcApplyHash, getHashParams: rcGetHashParams, pollLive: rcSharedLive, setLive: rcSetLive, refreshGames: rcRefreshGames, gateChanged: rcGateChanged, pickKind: rcPickKind };
+  window.RecolorStudio = { open: rcOpen, applyHash: rcApplyHash, getHashParams: rcGetHashParams, gateChanged: rcGateChanged, pickKind: rcSelectKind };
   rcInit();
 }

@@ -27,12 +27,12 @@ const SZ_BLIND_LIFT = 1.5;
 const SZ_FLOOR_LIFT = 0.5;
 const SZ_DEFAULTS = { XS: 0.5, S: 0.75, L: 1.414, XL: 2 };
 const SZ_SORTS = [
-  ["size_asc", "Vanilla Size (small first)"],
-  ["size_desc", "Vanilla Size (large first)"],
-  ["name", "Name"],
-  ["tuned", "Hand-tuned first"]
+  { key: "size_asc", label: "Vanilla Size (small first)", compare: (a, b) => szBySize(a, b, 1) },
+  { key: "size_desc", label: "Vanilla Size (large first)", compare: (a, b) => szBySize(a, b, -1) },
+  { key: "name", label: "Name" },
+  { key: "tuned", label: "Hand-tuned first", compare: (a, b) => Number(!!b.hand_tuned) - Number(!!a.hand_tuned) }
 ];
-const SZ_OFF_TEXT = "Longshot is not connected, so spawning in a running game is off. Browsing, editing and Save still work.";
+const SZ_FILE = "enemy_sizes.json";
 const SZ_MOD_TEXT = "The loaded game or mod does not have this cloned actor. Build a mod with feature-random-enemy-sizes from the saved enemy_sizes.json, load it in the game, then try again.";
 
 const SZ = {
@@ -40,23 +40,28 @@ const SZ = {
   loading: false,
   doc: null,
   error: "",
-  q: "",
-  tunedOnly: false,
-  sort: "size_asc",
+  metas: [],
+  picker: null,
   kind: "",
   wantKind: "",
   edit: {},
   editGen: 0,
+  drafts: {},
   saving: false,
   spawned: {},
+  target: "",
+  targetTier: "M",
+  scales: {},
+  nearby: [],
+  lastPid: null,
   pending: {},
   flushRun: null,
   sent: 0,
-  live: null,
+  pose: null,
   busy: false,
   freeze: true,
-  statusText: "idle",
-  statusKind: "",
+  file: null,
+  live: null,
   notice: "",
   noticeKind: "",
   helpOpen: false,
@@ -187,34 +192,14 @@ function szLabel(row) {
   return String((row && (row.name || row.kind)) || "");
 }
 
-function szSortKinds(kinds, sort) {
-  const rows = (Array.isArray(kinds) ? kinds : []).slice();
-  const byName = (a, b) => szLabel(a).toLowerCase().localeCompare(szLabel(b).toLowerCase()) || String(a.kind || "").localeCompare(String(b.kind || ""));
-  const bySize = dir => (a, b) => {
-    const x = szBodySize(a), y = szBodySize(b);
-    if (x === null || y === null) return (Number(x === null) - Number(y === null)) || byName(a, b);
-    return ((x - y) * dir) || byName(a, b);
-  };
-  if (sort === "name") rows.sort(byName);
-  else if (sort === "tuned") rows.sort((a, b) => (Number(!!b.hand_tuned) - Number(!!a.hand_tuned)) || byName(a, b));
-  else if (sort === "size_desc") rows.sort(bySize(-1));
-  else rows.sort(bySize(1));
-  return rows;
+function szBySize(a, b, dir) {
+  const x = szBodySize(a), y = szBodySize(b);
+  if (x === null || y === null) return Number(x === null) - Number(y === null);
+  return (x - y) * dir;
 }
 
-function szFilterKinds(kinds, query, tunedOnly) {
-  const q = String(query || "").trim().toLowerCase();
-  return (Array.isArray(kinds) ? kinds : []).filter(r => {
-    if (!r || !r.kind) return false;
-    if (tunedOnly && !r.hand_tuned) return false;
-    if (!q) return true;
-    const hay = [r.kind, r.name || ""];
-    for (const t of SZ_TIERS) {
-      const e = r.tiers && r.tiers[t];
-      if (e && e.actor) hay.push(e.actor);
-    }
-    return hay.join(" ").toLowerCase().includes(q);
-  });
+function szTierActors(row) {
+  return SZ_TIERS.map(t => row && row.tiers && row.tiers[t] && row.tiers[t].actor).filter(Boolean).join(" ");
 }
 
 function szTierSummary(row) {
@@ -309,47 +294,31 @@ function szPickSpawned(actors, name, seen, spot) {
   return szActorKey(best);
 }
 
-function szErrText(doc, fallback) {
-  if (!doc) return fallback;
-  if (typeof doc.error === "string") return doc.error;
-  if (doc.error && typeof doc.error === "object") return doc.error.text || doc.error.message || doc.error.code || fallback;
-  if (doc.detail) return String(doc.detail);
-  if (doc.why) return String(doc.why);
-  return fallback;
-}
-
-async function szApi(url, body) {
-  const opts = body !== undefined
-    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" }
-    : { method: "GET", cache: "no-store" };
-  const r = await fetch(url, opts);
-  let j = null;
-  try { j = await r.json(); } catch { j = null; }
-  if (!r.ok) {
-    const err = new Error(szErrText(j, "HTTP " + r.status));
-    err.status = r.status;
-    throw err;
-  }
-  return j || {};
-}
-
 function szSleep(ms) {
   return new Promise(r => setTimeout(r, ms));
 }
 
-function szIsBusyError(e) {
-  return !!e && e.status === 409 && /already running/i.test(String(e.message || ""));
+async function szGame(body) {
+  const res = await window.StudioLive.gameCall(body, { waitMs: SZ.retryMs });
+  if (res.ok === false) throw new Error(window.StudioLive.errText(res, body.op + " failed"));
+  return res;
 }
 
-async function szGameCall(body) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await szApi("/api/recolor/game", body);
-    } catch (e) {
-      if (!szIsBusyError(e) || attempt >= 40) throw e;
-      await szSleep(SZ.retryMs);
-    }
-  }
+function szEditOf(row) {
+  const edit = szEditFromRow(row);
+  for (const [t, scale] of Object.entries((row && SZ.drafts[row.kind]) || {})) edit[t] = { on: true, scale };
+  return edit;
+}
+
+function szStash(row, edit) {
+  if (!row) return;
+  const payload = szSavePayload(row, edit);
+  const was = JSON.stringify(SZ.drafts[row.kind]);
+  if (payload) SZ.drafts[row.kind] = Object.fromEntries(Object.entries(payload.tiers).map(([t, v]) => [t, v.scale]));
+  else delete SZ.drafts[row.kind];
+  if (JSON.stringify(SZ.drafts[row.kind]) === was) return;
+  szRenderPicker();
+  szRenderLive();
 }
 
 function szRow() {
@@ -357,13 +326,12 @@ function szRow() {
   return kinds.find(r => r && r.kind === SZ.kind) || null;
 }
 
-function szSetStatus(text, cls) {
-  SZ.statusText = String(text || "");
-  SZ.statusKind = cls || "";
-  const el = SZ.ui && SZ.ui.status;
-  if (!el) return;
-  el.textContent = SZ.statusText;
-  el.className = "rc-msg" + (cls ? " " + cls : "");
+function szSayFile(text, cls) {
+  if (SZ.file) SZ.file.set(text, cls);
+}
+
+function szSayLive(text, cls) {
+  if (SZ.live) SZ.live.set(text, cls);
 }
 
 function szSetNotice(text, cls) {
@@ -377,45 +345,90 @@ function szSetNotice(text, cls) {
 }
 
 function szLiveWhy() {
-  if (typeof window !== "undefined" && window.LONGSHOT_MOD === false) return SZ_OFF_TEXT;
-  if (typeof HOSTED !== "undefined" && HOSTED) return "Spawning works from the program's own page, not the hosted one.";
-  const st = SZ.live;
+  const st = window.StudioLive.state();
   if (!st) return "Checking for a running game...";
-  if (!st.live) return st.why ? String(st.why) : "No running game is connected.";
-  if (st.warp && st.warp.ok === false) return (st.warp.why ? String(st.warp.why) : "This game is not controllable") + ". Use the Control button above.";
-  return "";
+  if (st.connected) return "";
+  return st.state === "warn" ? st.why + ". Use the Connect / Authorize button above." : st.why;
 }
 
-async function szProbeLive() {
-  if (typeof window !== "undefined" && window.LONGSHOT_MOD === false) {
-    SZ.live = null;
-    szRenderLive();
-    return null;
-  }
-  const shared = typeof window !== "undefined" && window.RecolorStudio && window.RecolorStudio.pollLive;
-  try {
-    SZ.live = shared ? await window.RecolorStudio.pollLive() : await szApi("/api/live?probe=1");
-  } catch (e) {
-    SZ.live = { live: false, why: e.message || "live probe failed" };
-  }
-  szRenderLive();
-  return SZ.live;
+async function szNeedGame() {
+  SZ.pose = await window.StudioLive.poll();
+  const why = szLiveWhy();
+  if (why) throw new Error(why);
 }
 
-function szSetLive(info) {
-  SZ.live = info || null;
+function szForgetLive() {
+  SZ.spawned = {};
+  SZ.pending = {};
+  SZ.scales = {};
+  SZ.target = "";
+}
+
+function szOnLive(st) {
+  if (st.pid && SZ.lastPid && st.pid !== SZ.lastPid) {
+    szForgetLive();
+    SZ.nearby = [];
+    if (SZ.picker) SZ.picker.setNearby([]);
+  }
+  if (st.pid) SZ.lastPid = st.pid;
   szRenderLive();
+}
+
+function szRows() {
+  return window.EnemyPicker.joinRows(SZ.doc && SZ.doc.kinds, SZ.metas);
 }
 
 async function szNearby() {
-  const res = await szGameCall({ op: "nearby" });
-  return Array.isArray(res.actors) ? res.actors : [];
+  const res = await szGame({ op: "nearby" });
+  const actors = Array.isArray(res.actors) ? res.actors : [];
+  SZ.nearby = window.EnemyPicker.extractNearby(actors, new Map(szRows().map(r => [r.enemy, r])), { includeNonCombat: true });
+  if (SZ.picker) SZ.picker.setNearby(SZ.nearby);
+  return actors;
+}
+
+function szLiveKeys() {
+  const out = SZ_LINEUP.flatMap(tier => (SZ.spawned[tier] || []).map(key => ({ key, tier })));
+  if (SZ.target && !out.some(k => k.key === SZ.target)) out.push({ key: SZ.target, tier: SZ.targetTier });
+  return out;
+}
+
+async function szAttach(key) {
+  SZ.target = key;
+  szRenderLive();
+  try {
+    await SZ.live.run("Read live [" + key + "]", async () => {
+      const doc = await szGame({ op: "get", key });
+      const one = v => (Array.isArray(v) ? Number(v[0]) : null);
+      if (SZ.target === key) SZ.scales[key] = { vanilla: one(doc.vanilla_scale), live: one(doc.scale) };
+    });
+  } catch {
+    if (SZ.target === key) SZ.target = "";
+  }
+  szRenderLive();
+}
+
+function szSendAll(scaleOf, none) {
+  const keys = szLiveKeys().filter(k => scaleOf(k.tier) !== null);
+  if (!keys.length) {
+    szSayLive(none, "bad");
+    return Promise.resolve();
+  }
+  for (const k of keys) SZ.pending[k.key] = scaleOf(k.tier);
+  return szFlush();
+}
+
+function szApplyLive() {
+  return szSendAll(szTierScale, "No live actor to resize. Spawn one, or pick one under Live in game.");
+}
+
+function szResetLive() {
+  return szSendAll(() => 1, "No live actor to reset.");
 }
 
 async function szWatchJob(id) {
   for (let i = 0; i < SZ.pollMax; i++) {
     await szSleep(SZ.pollMs);
-    const j = await szApi("/api/warp?id=" + encodeURIComponent(String(id)));
+    const j = await window.StudioLive.api("/api/warp?id=" + encodeURIComponent(String(id)));
     if (j.state !== "running") return j;
   }
   return { ok: false, meaning: "the spawn is still running; stopped waiting for it" };
@@ -427,7 +440,7 @@ function szLandedAt(job, spot) {
 }
 
 async function szSpawnOne(name, spot, seen) {
-  const job = await szApi("/api/game/spawn", spot ? { kind: name, at: spot, ground: true } : { kind: name });
+  const job = await window.StudioLive.api("/api/game/spawn", spot ? { kind: name, at: spot, ground: true } : { kind: name });
   const ground = job && typeof job.ground === "string" ? job.ground : "";
   const done = await szWatchJob(job.id);
   const line = done.line ? " (" + done.line + ")" : "";
@@ -439,9 +452,9 @@ async function szSpawnOne(name, spot, seen) {
 }
 
 function szQueueScale(tier, value) {
-  const keys = SZ.spawned[tier] || [];
+  const keys = szLiveKeys().filter(k => k.tier === tier);
   if (!keys.length) return Promise.resolve();
-  for (const k of keys) SZ.pending[k] = value;
+  for (const k of keys) SZ.pending[k.key] = value;
   return szFlush();
 }
 
@@ -457,32 +470,17 @@ function szFlush() {
 }
 
 async function szFlushLoop() {
-  let tries = 0;
-  while (true) {
-    const keys = Object.keys(SZ.pending);
-    if (!keys.length) break;
-    const key = keys[0];
+  for (let key = Object.keys(SZ.pending)[0]; key; key = Object.keys(SZ.pending)[0]) {
     const value = SZ.pending[key];
     delete SZ.pending[key];
     try {
-      const res = await szApi("/api/recolor/game", { op: "set", key, param: "scale", value });
-      tries = 0;
-      if (res && res.ok === false) {
-        szSetStatus(szErrText(res, "scale was not applied to " + key), "bad");
-      } else {
-        SZ.sent += 1;
-        szSetStatus("scale " + value + " applied to [" + key + "]", "ok");
-      }
-    } catch (e) {
-      if (szIsBusyError(e) && tries < 40) {
-        tries += 1;
-        if (!(key in SZ.pending)) SZ.pending[key] = value;
-        await szSleep(SZ.retryMs);
-      } else {
-        tries = 0;
-        szSetStatus(e.message || "scale was not applied to " + key, "bad");
-      }
+      await SZ.live.run("Scale " + value + "x on [" + key + "]", () => szGame({ op: "set", key, param: "scale", value }));
+    } catch {
+      continue;
     }
+    SZ.sent += 1;
+    SZ.scales[key] = { vanilla: 1, ...SZ.scales[key], live: value };
+    szRenderLive();
   }
 }
 
@@ -497,64 +495,50 @@ async function szSpawnVisual(tiers, lineup) {
   if (!row || SZ.busy) return false;
   const list = tiers.filter(t => szTierScale(t) !== null);
   if (!list.length) {
-    szSetStatus("That tier is omitted for this enemy. Drag its slider to add it first.", "bad");
+    szSayLive("That tier is omitted for this enemy. Drag its slider to add it first.", "bad");
     return false;
   }
-  SZ.busy = true;
-  szRenderLive();
-  try {
-    await szProbeLive();
-    const why = szLiveWhy();
-    if (why) {
-      szSetStatus(why, "bad");
-      return false;
-    }
+  const actor = szPreviewActor(row);
+  const shown = actor === row.kind ? row.kind : actor + " (the vanilla actor " + row.kind + " is cloned from)";
+  const still = () => {
+    if (SZ.kind !== row.kind) throw new Error("stopped spawning " + row.kind + " because another enemy was picked");
+  };
+  let blind = false;
+  const spawnAll = async () => {
+    await szNeedGame();
     const base = szBodySize(row) || 1;
-    const spots = szLineupSpots(SZ.live.pos, SZ.live.yaw, list.map(t => base * szTierScale(t)));
-    if (lineup && !spots) {
-      szSetStatus("Link's position is not known yet, so the lineup cannot be placed. Move in the game and try again.", "bad");
-      return false;
-    }
+    const spots = szLineupSpots(SZ.pose.pos, SZ.pose.yaw, list.map(t => base * szTierScale(t)));
+    if (lineup && !spots) throw new Error("Link's position is not known yet, so the lineup cannot be placed. Move in the game and try again.");
     const seen = new Set((await szNearby()).map(szActorKey));
-    if (lineup) {
-      SZ.spawned = {};
-      SZ.pending = {};
-    }
-    const moved = () => {
-      if (SZ.kind === row.kind) return false;
-      szSetStatus("stopped spawning " + row.kind + " because another enemy was picked", "bad");
-      return true;
-    };
-    const actor = szPreviewActor(row);
-    const shown = actor === row.kind ? row.kind : actor + " (the vanilla actor " + row.kind + " is cloned from)";
-    let blind = false;
+    still();
+    if (lineup) szForgetLive();
     for (let i = 0; i < list.length; i++) {
       const tier = list[i];
-      if (moved()) return false;
-      szSetStatus("spawning " + tier + " " + shown + " (" + (i + 1) + " of " + list.length + ")...");
       const got = await szSpawnOne(actor, spots ? spots[i] : null, seen);
-      if (moved()) return false;
-      if (!got.key) {
-        szSetStatus(tier + ": " + got.why, "bad");
-        return false;
-      }
+      still();
+      if (!got.key) throw new Error(tier + ": " + got.why);
       blind = blind || got.ground === "link";
       seen.add(got.key);
       if (!SZ.spawned[tier]) SZ.spawned[tier] = [];
       SZ.spawned[tier].push(got.key);
-      if (SZ.freeze) await szGameCall({ op: "freeze", key: got.key, on: true });
-      if (moved()) return false;
+      SZ.scales[got.key] = { vanilla: 1, live: 1 };
+      if (SZ.freeze) await szGame({ op: "freeze", key: got.key, on: true });
+      still();
       if (tier !== "M") {
         SZ.pending[got.key] = szTierScale(tier);
         await szFlush();
       }
       szRenderLive();
     }
+  };
+  SZ.busy = true;
+  szRenderLive();
+  try {
+    await SZ.live.run("Spawn " + list.join(", ") + " " + shown, spawnAll);
     const note = blind ? " No map floor was found under some spots, so those were placed " + SZ_BLIND_LIFT + " m above Link's height." : "";
-    szSetStatus((lineup ? "lineup spawned: " + list.join(", ") + ". Drag a slider to resize its actor live." : "spawned " + list[0] + " " + shown + " as a visual preview.") + note, "ok");
+    szSayLive((lineup ? "lineup spawned: " + list.join(", ") + ". Drag a slider to resize its actor live." : "spawned " + list[0] + " " + shown + " as a visual preview.") + note, "ok");
     return true;
-  } catch (e) {
-    szSetStatus(e.message || "spawn failed", "bad");
+  } catch {
     return false;
   } finally {
     SZ.busy = false;
@@ -578,13 +562,8 @@ async function szSpawnPlaytest(tier) {
   SZ.busy = true;
   szRenderLive();
   try {
-    await szProbeLive();
-    const why = szLiveWhy();
-    if (why) {
-      szSetNotice(why, "bad");
-      return false;
-    }
-    const spots = szLineupSpots(SZ.live.pos, SZ.live.yaw, [(szBodySize(row) || 1) * Number(saved.scale || 1)]);
+    await szNeedGame();
+    const spots = szLineupSpots(SZ.pose.pos, SZ.pose.yaw,[(szBodySize(row) || 1) * Number(saved.scale || 1)]);
     const seen = new Set((await szNearby()).map(szActorKey));
     szSetNotice("spawning " + actor + "...", "");
     const got = await szSpawnOne(actor, spots ? spots[0] : null, seen);
@@ -656,7 +635,7 @@ function szApplyAuto() {
     szSetTier("L", mid.L);
     done.push("L " + mid.L);
   }
-  szSetStatus(done.length ? "auto: " + done.join(", ") + " (not saved yet)" : "nothing to compute: XS and XL are both omitted", done.length ? "" : "bad");
+  szSayFile(done.length ? "auto: " + done.join(", ") + " (not saved yet)" : "nothing to compute: XS and XL are both omitted", done.length ? "" : "bad");
   return mid;
 }
 
@@ -671,7 +650,7 @@ function szRevert() {
   }
   szSyncReadout();
   szRenderLive();
-  szSetStatus("reverted to the saved scales");
+  szSayFile("reverted to the saved scales", "ok");
 }
 
 function szAdoptSaved(oldRow, newRow, before, gen) {
@@ -691,32 +670,32 @@ async function szSave() {
   if (!row || SZ.saving) return false;
   const payload = szSavePayload(row, SZ.edit);
   if (!payload) {
-    szSetStatus("no scale changes to save", "");
+    szSayFile("no scale changes to save", "");
     return false;
   }
   const before = JSON.stringify(SZ.edit);
   const gen = SZ.editGen;
+  const tiers = Object.keys(payload.tiers).join(", ");
   SZ.saving = true;
   szSyncReadout();
-  szSetStatus("saving " + Object.keys(payload.tiers).join(", ") + "...");
   try {
-    const res = await szApi("/api/enemies/sizes", payload);
-    if (!res || res.ok === false) {
-      szSetStatus(szErrText(res, "save failed"), "bad");
-      return false;
-    }
+    const res = await SZ.file.run("Save " + tiers + " to " + SZ_FILE, async () => {
+      const got = await window.StudioLive.api("/api/enemies/sizes", payload);
+      if (got.ok === false) throw new Error(window.StudioLive.errText(got, "save failed"));
+      return got;
+    }, SZ.ed && SZ.ed.saveBtn);
     if (res.kind && res.kind.kind && SZ.doc && Array.isArray(SZ.doc.kinds)) {
       const i = SZ.doc.kinds.findIndex(r => r && r.kind === res.kind.kind);
       if (i >= 0) SZ.doc.kinds[i] = res.kind;
     }
     if (res.kind && res.kind.kind === SZ.kind) szAdoptSaved(row, res.kind, before, gen);
+    else if (res.kind) szStash(res.kind, szEditOf(res.kind));
     SZ.saving = false;
-    szRenderList();
+    szRenderPicker();
     szRenderEditor();
-    szSetStatus("saved " + Object.keys(payload.tiers).join(", ") + " for " + szLabel(row) + " as hand-tuned in " + (res.path || "enemy_sizes.json") + ". Rebuild the mod to playtest the hitbox.", "ok");
+    szSayFile("saved " + tiers + " for " + szLabel(row) + " as hand-tuned in " + (res.path || SZ_FILE) + ". Rebuild the mod to playtest the hitbox.", "ok");
     return true;
-  } catch (e) {
-    szSetStatus("save failed: " + (e.message || e), "bad");
+  } catch {
     return false;
   } finally {
     SZ.saving = false;
@@ -736,28 +715,20 @@ function szSyncHash(push) {
   }
 }
 
-function szSelect(kind, push) {
-  const old = szRow();
-  const dropped = old ? szSavePayload(old, SZ.edit) : null;
-  const lost = dropped ? "discarded unsaved " + Object.keys(dropped.tiers).join(", ") + " for " + szLabel(old) : "";
+function szSelect(kind, near) {
   if (SZ.kind !== kind) {
-    SZ.spawned = {};
-    SZ.pending = {};
+    szForgetLive();
     SZ.notice = "";
     SZ.noticeKind = "";
   }
   SZ.kind = kind || "";
-  SZ.edit = szEditFromRow(szRow());
+  SZ.edit = szEditOf(szRow());
   SZ.editGen += 1;
-  szRenderList();
+  szRenderPicker();
   szRenderEditor();
-  szSyncHash(!!push);
-  if (lost) szSetStatus(lost, "");
-}
-
-function szShownRows() {
-  const kinds = SZ.doc && Array.isArray(SZ.doc.kinds) ? SZ.doc.kinds : [];
-  return szSortKinds(szFilterKinds(kinds, SZ.q, SZ.tunedOnly), SZ.sort);
+  szSyncHash(false);
+  const hit = near || (szLiveKeys().length ? null : SZ.nearby.find(n => n.entry.enemy === kind));
+  return hit && hit.key ? szAttach(hit.key) : Promise.resolve();
 }
 
 function szRenderBanner() {
@@ -786,30 +757,26 @@ function szRenderBanner() {
   box.replaceChildren(szMk("b", { textContent: "Could not load enemy sizes. " }), szMk("span", { textContent: SZ.error + " " }), retry);
 }
 
-function szRenderList() {
+function szBadges(row) {
+  const draft = SZ.drafts[row.kind];
+  return [
+    draft ? { text: "unsaved " + Object.keys(draft).join(", "), cls: "dirty", title: "Edited here and not in " + SZ_FILE + " yet" } : null,
+    row.hand_tuned ? { text: "hand-tuned", cls: "saved" } : null,
+    { text: szSizeText(row), title: "Vanilla body size" },
+    { text: szTierSummary(row), title: "Saved size tiers" }
+  ];
+}
+
+function szRenderPicker() {
   const ui = SZ.ui;
   if (!ui) return;
-  const total = SZ.doc && Array.isArray(SZ.doc.kinds) ? SZ.doc.kinds.length : 0;
-  const rows = szShownRows();
-  ui.count.textContent = SZ.loading ? "loading..." : rows.length + " of " + total + " enemies";
-  const items = rows.map(r => {
-    const head = szMk("div", { className: "sz-item-head" },
-      szMk("span", { className: "sz-item-name", textContent: szLabel(r) }),
-      r.hand_tuned ? szMk("span", { className: "sz-pill", textContent: "hand-tuned" }) : null,
-      szMk("span", { className: "sz-item-size", textContent: szSizeText(r) })
-    );
-    const item = szMk("div", { className: "sz-item" + (r.kind === SZ.kind ? " on" : ""), title: r.kind },
-      head,
-      szMk("div", { className: "rc-sub", textContent: szTierSummary(r) })
-    );
-    item.dataset.kind = r.kind;
-    item.addEventListener("click", () => szSelect(r.kind, false));
-    return item;
-  });
-  if (!items.length && !SZ.loading) {
-    items.push(szMk("div", { className: "soft", textContent: total ? "No enemy matches the filter." : "No enemies listed." }));
-  }
-  ui.list.replaceChildren(...items);
+  const rows = szRows();
+  SZ.picker.setRows(rows);
+  if (SZ.picker.selected() !== SZ.kind) SZ.picker.setSelected(SZ.kind);
+  const dirty = rows.filter(r => SZ.drafts[r.kind]).map(szLabel).sort();
+  ui.count.textContent = SZ.loading ? "loading..." : rows.length + " enemies";
+  ui.drafts.hidden = !dirty.length;
+  ui.drafts.textContent = "Unsaved: " + dirty.join(", ");
 }
 
 function szRangeText(bounds) {
@@ -895,7 +862,44 @@ function szSyncReadout() {
   }
   const payload = szSavePayload(row, SZ.edit);
   ed.dirty.textContent = payload ? "unsaved: " + Object.keys(payload.tiers).join(", ") : "no unsaved changes";
+  ed.dirty.className = "sl-badge " + (payload ? "dirty" : "saved");
   ed.saveBtn.disabled = !payload || SZ.saving;
+  ed.revertBtn.disabled = !payload;
+  szStash(row, SZ.edit);
+}
+
+function szRenderOffer(why) {
+  const box = SZ.ed.offer;
+  const row = szRow();
+  box.hidden = SZ.busy || !!szLiveKeys().length;
+  if (box.hidden) {
+    box.replaceChildren();
+    return;
+  }
+  const btn = szMk("button", { type: "button", id: "sc-offer-spawn", className: "warpbtn", textContent: "Spawn " + szLabel(row), disabled: !!why, title: why });
+  btn.addEventListener("click", () => szSpawnVisual(["M"], false));
+  const from = SZ.drafts[row.kind] ? "your unsaved draft" : "the sizes saved in " + SZ_FILE;
+  box.replaceChildren(szMk("span", { textContent: "No live " + szLabel(row) + " is picked. Showing " + from + "." }), btn);
+}
+
+function szRenderScales() {
+  const ed = SZ.ed;
+  const show = v => (Number.isFinite(v) && v !== null ? Number(v).toFixed(3).replace(/\.?0+$/, "") + "x" : "unknown");
+  const keys = szLiveKeys();
+  ed.spawnedInfo.replaceChildren(...(keys.length ? keys.map(({ key, tier }) => {
+    const s = SZ.scales[key] || {};
+    const changed = Number.isFinite(s.live) && Math.abs(s.live - (Number.isFinite(s.vanilla) ? s.vanilla : 1)) > 0.0005;
+    const mark = szMk("span", { className: "sl-badge dirty", textContent: "Modified" });
+    mark.hidden = !changed;
+    const row = szMk("div", { className: "rc-row" },
+      szMk("span", { className: "rc-pname", textContent: tier + " [" + key + "]" }),
+      szMk("span", { className: "sl-badge vanilla", textContent: "Vanilla" }), szMk("span", { className: "sl-value", textContent: show(s.vanilla) }),
+      szMk("span", { className: "sl-badge live", textContent: "Live" }), szMk("span", { className: "sl-value", textContent: show(s.live) }),
+      mark
+    );
+    row.dataset.key = key;
+    return row;
+  }) : [szMk("span", { textContent: "No preview spawned yet." })]));
 }
 
 function szRenderLive() {
@@ -919,8 +923,15 @@ function szRenderLive() {
     n.textContent = why;
     n.hidden = !why;
   }
-  const parts = SZ_LINEUP.filter(t => (SZ.spawned[t] || []).length).map(t => t + " [" + SZ.spawned[t].join(", ") + "]");
-  ed.spawnedInfo.textContent = parts.length ? "Spawned previews: " + parts.join(" · ") + ". Dragging a slider resizes them live." : "No preview spawned yet.";
+  const none = szLiveKeys().length ? "" : "Spawn or pick a live actor first.";
+  for (const b of [ed.applyBtn, ed.resetBtn]) {
+    b.disabled = !!(why || none);
+    b.title = why || none || b.dataset.tip;
+  }
+  ed.targetRow.hidden = !SZ.target;
+  ed.targetTier.value = SZ.targetTier;
+  szRenderOffer(why);
+  szRenderScales();
 }
 
 function szTierRow(tier) {
@@ -1002,7 +1013,7 @@ function szRenderEditor() {
   const row = szRow();
   if (!row) {
     SZ.ed = null;
-    box.replaceChildren(szMk("div", { className: "soft", textContent: SZ.doc && SZ.doc.found === false ? "" : "Pick an enemy on the left to edit its size tiers." }));
+    box.replaceChildren(szMk("div", { className: "soft", textContent: SZ.doc && SZ.doc.found === false ? "" : "Pick an enemy above to edit its size tiers." }));
     return;
   }
   const ed = { tiers: {}, cells: {}, scaleCells: {}, sizeCells: {}, visualBtns: [], playBtns: [], liveNotes: [] };
@@ -1015,15 +1026,16 @@ function szRenderEditor() {
   );
   const autoBtn = szMk("button", { type: "button", id: "sc-auto", textContent: "Auto S/L from XS/XL", title: "Sets S to the square root of XS and L to the square root of XL, rounded to 3 decimals." });
   autoBtn.addEventListener("click", szApplyAuto);
-  const revertBtn = szMk("button", { type: "button", id: "sc-revert", textContent: "Revert" });
-  revertBtn.addEventListener("click", szRevert);
-  ed.saveBtn = szMk("button", { type: "button", id: "sc-save", className: "warpbtn", textContent: "Save", title: "Writes the changed tier scales to enemy_sizes.json and marks them hand-tuned." });
+  ed.revertBtn = szMk("button", { type: "button", id: "sc-revert", textContent: "Revert to Saved", title: "Puts the sliders back to the scales in enemy_sizes.json." });
+  ed.revertBtn.addEventListener("click", szRevert);
+  ed.saveBtn = szMk("button", { type: "button", id: "sc-save", className: "warpbtn", textContent: "Save to File", title: "Writes the changed tier scales to enemy_sizes.json and marks them hand-tuned." });
   ed.saveBtn.addEventListener("click", szSave);
-  ed.dirty = szMk("span", { id: "sc-dirty", className: "rc-msg" });
-  const tierCard = szMk("div", { className: "rc-card" },
+  ed.dirty = szMk("span", { id: "sc-dirty", className: "sl-badge" });
+  const tierCard = szMk("div", { className: "rc-card", id: "sc-saved-card" },
+    szMk("div", { className: "rc-row" }, szMk("strong", { textContent: "Saved Config" }), szMk("code", { className: "rc-msg", textContent: SZ.doc.path || SZ_FILE }), ed.dirty),
     title,
     ...SZ_TIERS.map(szTierRow),
-    szMk("div", { className: "rc-row" }, autoBtn, revertBtn, ed.saveBtn, ed.dirty),
+    szMk("div", { className: "rc-row" }, autoBtn, ed.revertBtn, ed.saveBtn),
     szStatsBox()
   );
 
@@ -1038,10 +1050,25 @@ function szRenderEditor() {
     szMk("label", { className: "rc-kind sz-check", title: "Freezes each preview so it stands still." }, freeze, " Freeze previews")
   );
   const previewActor = szPreviewActor(row);
-  const visualCard = szMk("div", { className: "rc-card" },
-    szMk("div", { className: "rc-row" }, szMk("strong", { textContent: "Visual preview" }), szMk("span", { className: "rc-msg", textContent: "Instant, no mod rebuild. Model scale only: hitbox and stats stay vanilla." })),
+  ed.offer = szMk("div", { id: "sc-offer", className: "sl-offer" });
+  ed.applyBtn = szMk("button", { type: "button", id: "sc-apply", textContent: "Apply to Game" });
+  ed.applyBtn.dataset.tip = "Sends the slider values to every live actor listed below. Nothing is saved.";
+  ed.applyBtn.addEventListener("click", szApplyLive);
+  ed.resetBtn = szMk("button", { type: "button", id: "sc-live-reset", textContent: "Reset Live to 1.0x Vanilla" });
+  ed.resetBtn.dataset.tip = "Sets every live actor listed below to 1x. The sliders and the saved file stay as they are.";
+  ed.resetBtn.addEventListener("click", szResetLive);
+  ed.targetTier = szMk("select", { id: "sc-target-tier", "aria-label": "Tier for the picked live actor" }, ...SZ_LINEUP.map(t => szMk("option", { value: t, textContent: t })));
+  ed.targetTier.addEventListener("change", () => {
+    SZ.targetTier = ed.targetTier.value;
+    szRenderLive();
+  });
+  ed.targetRow = szMk("label", { className: "rc-kind sz-check" }, "Size the picked actor as", ed.targetTier);
+  const visualCard = szMk("div", { className: "rc-card", id: "sc-live-card" },
+    szMk("div", { className: "rc-row" }, szMk("strong", { textContent: "Live Game Preview" }), szMk("span", { className: "rc-msg", textContent: "Goes to the running game only, no mod rebuild. Model scale only: hitbox and stats stay vanilla." })),
+    ed.offer,
     previewActor !== row.kind ? szMk("div", { id: "sc-preview-actor", className: "rc-sub", textContent: row.kind + " is a custom enemy that only a mod adds, so previews spawn " + previewActor + ", the vanilla actor it is cloned from." }) : null,
     visualRow,
+    szMk("div", { className: "rc-row" }, ed.applyBtn, ed.resetBtn, ed.targetRow),
     visualNote,
     ed.spawnedInfo
   );
@@ -1100,22 +1127,31 @@ function szBuild() {
   const panel = szById("sc-panel");
   if (!panel || SZ.ui) return;
   const ui = {};
-  ui.status = szMk("span", { id: "sc-status", className: "rc-msg", textContent: SZ.statusText });
+  const fileEl = szMk("span", { id: "sc-status" });
+  const liveEl = szMk("span", { id: "sc-live-status" });
+  SZ.file = window.StudioLive.makeStatus(fileEl, { idle: "File: no changes" });
+  SZ.live = window.StudioLive.makeStatus(liveEl, { idle: "Live: nothing sent yet" });
   ui.helpBtn = szMk("button", { id: "sc-help-btn", className: "src-help-btn", type: "button", title: "Sources: enemy_sizes.json, GET and POST /api/enemies/sizes, and the two spawn modes", textContent: "?" });
   ui.helpPop = szMk("div", { id: "sc-help", className: "src-help-pop" });
   ui.helpPop.hidden = true;
   ui.banner = szMk("div", { id: "sc-banner", className: "sz-banner" });
   ui.banner.hidden = true;
-  ui.q = szMk("input", { id: "sc-q", type: "search", placeholder: "Filter enemies (name, kind, sized actor)...", value: SZ.q });
-  ui.tuned = szMk("input", { id: "sc-tuned", type: "checkbox", checked: SZ.tunedOnly });
-  ui.sort = szMk("select", { id: "sc-sort", title: "Sort the enemy list" }, ...SZ_SORTS.map(([value, textContent]) => szMk("option", { value, textContent })));
-  ui.sort.value = SZ.sort;
   ui.count = szMk("span", { id: "sc-count", className: "rc-msg" });
-  ui.list = szMk("div", { id: "sc-list", className: "sz-list" });
+  ui.drafts = szMk("span", { id: "sc-drafts", className: "sl-badge dirty" });
+  ui.drafts.hidden = true;
   ui.editor = szMk("div", { id: "sc-editor", className: "sz-editor" });
-  ui.q.addEventListener("input", () => { SZ.q = ui.q.value || ""; szRenderList(); });
-  ui.tuned.addEventListener("change", () => { SZ.tunedOnly = !!ui.tuned.checked; szRenderList(); });
-  ui.sort.addEventListener("change", () => { SZ.sort = ui.sort.value || "size_asc"; szRenderList(); });
+  SZ.picker = window.EnemyPicker.create({
+    placeholder: "Search enemies (name, family, kind, sized actor)...",
+    filters: [
+      { key: "tuned", label: "Tuned only", test: r => !!r.hand_tuned },
+      { key: "dirty", label: "Unsaved only", test: r => !!SZ.drafts[r.kind] }
+    ],
+    sorts: SZ_SORTS,
+    words: szTierActors,
+    badge: szBadges,
+    onSelect: (row, near) => szSelect(row.kind, near),
+    onOpen: () => { if (!szLiveWhy()) szNearby().catch(e => szSayLive(e.message, "bad")); }
+  });
   ui.helpBtn.addEventListener("click", e => {
     if (e && e.stopPropagation) e.stopPropagation();
     SZ.helpOpen = !SZ.helpOpen;
@@ -1135,24 +1171,19 @@ function szBuild() {
   panel.replaceChildren(szMk("div", { className: "sz-wrap" },
     szMk("div", { className: "rc-bar" },
       szMk("div", { className: "rc-row" }, szMk("strong", { textContent: "Enemy Scale" }), szMk("span", { className: "rc-msg", textContent: "Size tiers for Random Enemy Sizes" })),
-      szMk("div", { className: "rc-row" }, ui.status, szMk("div", { className: "src-help-wrap" }, ui.helpBtn, ui.helpPop))
+      szMk("div", { className: "rc-row" }, fileEl, liveEl, szMk("div", { className: "src-help-wrap" }, ui.helpBtn, ui.helpPop))
     ),
     ui.banner,
-    szMk("div", { className: "sz-cols" },
-      szMk("div", { className: "rc-card sz-pick" },
-        szMk("div", { className: "rc-row" }, ui.q, ui.sort),
-        szMk("div", { className: "rc-row" }, szMk("label", { className: "rc-kind sz-check", title: "Show only enemies with a hand-tuned tier" }, ui.tuned, " Hand-tuned only"), ui.count),
-        ui.list
-      ),
-      ui.editor
-    )
+    szMk("div", { className: "rc-row" }, SZ.picker.el, ui.count, ui.drafts),
+    ui.editor
   ));
   SZ.ui = ui;
+  window.StudioLive.subscribe(szOnLive);
 }
 
 function szRenderAll() {
   szRenderBanner();
-  szRenderList();
+  szRenderPicker();
   szRenderEditor();
 }
 
@@ -1161,18 +1192,19 @@ async function szLoad(force) {
   if (SZ.loaded && !force) return;
   SZ.loading = true;
   SZ.error = "";
-  szRenderList();
+  szRenderPicker();
   try {
-    const doc = await szApi("/api/enemies/sizes");
+    const [doc, metas] = await Promise.all([window.StudioLive.api("/api/enemies/sizes"), window.EnemyPicker.loadMeta()]);
+    SZ.metas = metas;
     SZ.doc = doc && typeof doc === "object" ? doc : { found: false, path: null, kinds: [] };
     if (!Array.isArray(SZ.doc.kinds)) SZ.doc.kinds = [];
     SZ.loaded = true;
-    szSetStatus(SZ.doc.found === false ? "enemy_sizes.json not found" : "loaded " + SZ.doc.kinds.length + " enemies from " + (SZ.doc.path || "enemy_sizes.json"), SZ.doc.found === false ? "bad" : "");
+    szSayFile(SZ.doc.found === false ? "enemy_sizes.json not found" : "loaded " + SZ.doc.kinds.length + " enemies from " + (SZ.doc.path || "enemy_sizes.json"), SZ.doc.found === false ? "bad" : "");
   } catch (e) {
     SZ.doc = null;
     SZ.loaded = false;
     SZ.error = e.message || String(e);
-    szSetStatus("could not load enemy sizes", "bad");
+    szSayFile("could not load enemy sizes", "bad");
   } finally {
     SZ.loading = false;
   }
@@ -1180,13 +1212,12 @@ async function szLoad(force) {
   SZ.wantKind = "";
   const kinds = SZ.doc ? SZ.doc.kinds : [];
   const keep = kinds.some(r => r && r.kind === want) ? want : "";
-  const first = keep || (szShownRows()[0] || {}).kind || "";
-  if (first !== SZ.kind) {
-    SZ.spawned = {};
-    SZ.pending = {};
-  }
+  const byName = (a, b) => szLabel(a).localeCompare(szLabel(b));
+  const first = keep || (kinds.filter(r => r && r.kind).sort((a, b) => szBySize(a, b, 1) || byName(a, b))[0] || {}).kind || "";
+  if (first !== SZ.kind) szForgetLive();
   SZ.kind = first;
-  SZ.edit = szEditFromRow(szRow());
+  for (const r of kinds) if (r && SZ.drafts[r.kind]) szStash(r, szEditOf(r));
+  SZ.edit = szEditOf(szRow());
   SZ.editGen += 1;
   szRenderAll();
 }
@@ -1212,12 +1243,9 @@ async function szOpen(opts) {
   } else if (SZ.wantKind) {
     const want = SZ.wantKind;
     SZ.wantKind = "";
-    if (SZ.doc && SZ.doc.kinds.some(r => r && r.kind === want)) szSelect(want, false);
+    if (SZ.doc && SZ.doc.kinds.some(r => r && r.kind === want)) szSelect(want);
   }
-  szProbeLive();
-  if (typeof window !== "undefined" && window.RecolorStudio && window.RecolorStudio.refreshGames && window.LONGSHOT_MOD !== false) {
-    window.RecolorStudio.refreshGames();
-  }
+  window.StudioLive.sync();
 }
 
 function szApplyHash(params) {
@@ -1238,7 +1266,6 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     applyHash: szApplyHash,
     getHashParams: szGetHashParams,
     reload: szReload,
-    setLive: szSetLive,
     gateChanged: szRenderLive
   };
 }
