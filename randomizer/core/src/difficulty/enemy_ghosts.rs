@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as Set};
 
-use crate::bfres::read3;
 use crate::bool_exp::{self as bx, row_hash, tok, OP_AND, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::chest_slot::LIST;
@@ -11,7 +10,6 @@ use crate::difficulty::enemy_bound::{Row, Verdict as Vd};
 use crate::difficulty::enemy_presence::{in_soil, presence, soul_terms, table, wants, Want, JOIN, KEY, KEYS};
 use crate::difficulty::enemy_seals::{clone_byml_entry as clone_entry, neg_presence, traced};
 use crate::difficulty::extras::{gyaml, raw};
-use crate::difficulty::fx::RUNTIME_NAME;
 use crate::difficulty::gates::{self, Gate};
 use crate::enemy_rando::data as ed;
 use crate::enemy_rando::write::{Put, MAX_BANC_ACTORS as MAX};
@@ -27,7 +25,7 @@ use crate::slice::enemy_rules::watched;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
-const BASE_PACK: &str = "Pack/Actor/Obj_Spirit_Poe_Imprisoned_02.pack.zs";
+const BASE_PACK: &str = "Pack/Actor/Obj_Spirit_Poe_Imprisoned_01.pack.zs";
 const GHOST_PACK: &str = "Pack/Actor/Obj_OOTRR_SoulGhost.pack.zs";
 pub(crate) const GHOST_ACTOR: &str = "Obj_OOTRR_SoulGhost";
 const FLOAT_Y: f32 = 0.90;
@@ -35,26 +33,13 @@ const ON_FLOOR: f64 = 0.5;
 const NEAR: f32 = 2.2;
 const LEAVE: f32 = 0.4;
 const SIZE: f32 = 0.16;
-const DARKNESS: f32 = 0.38;
+const OPACITY: f32 = 0.28;
 const ALPHA: u32 = 23;
-const TINT: [(u32, f32); 4] = [(20, 0.0), (21, 0.0), (22, 0.0), (ALPHA, DARKNESS)];
 const WISP: &str = "Wait";
-const WISP_USER: &str = "Obj_OOTRR_SoulGhost_Black_02";
-const GOLD_SET: &str = "Obj_PoeBig_Spirit_Shop_00";
-const WISP_SET: &str = "Obj_PoeBig_Spirit_Shop_Bk";
-const NAMES: [(&str, &str); 3] = [(BASE_ACTOR, WISP_USER), (GOLD_SET, WISP_SET), ("Obj_PoeSpiritBig_Contact_Collision_01", "Obj_PoeSpiritBig_Contact_Collision_Bk")];
+const WISP_USER: &str = "Obj_OOTRR_SoulGhost_Spirit01";
 const EFFECTS: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
-const BASE_BUNDLE: &str = "Effect/Obj_Spirit_Poe_Imprisoned_02.Nin_Ounce_NVN2.vsetb.byml.zs";
-const BUNDLE: &str = "Effect/Obj_OOTRR_SoulGhost_Black_02.Nin_Ounce_NVN2.vsetb.byml.zs";
-const COLOURS: [(usize, [f32; 3]); 3] = [(0x2750, [0.6, 0.299, 0.008]), (0x4830, [0.531, 0.285, 0.0]), (0x4850, [0.055, 0.027, 0.0])];
-const FLAME: [[f32; 3]; 5] = [[1.733, 1.623, 0.004], [0.208, 0.195, 0.0], [0.137, 0.081, 0.0], [0.071, 0.024, 0.0], [0.0; 3]];
-const BODY_GLOW: [[f32; 3]; 2] = [[0.187, 0.156, 0.0], [0.345, 0.238, 0.0]];
-const UPPER_GLOW: [[f32; 3]; 2] = [[0.109, 0.091, 0.0], [0.345, 0.238, 0.0]];
-const CURVES: [(usize, &[[f32; 3]]); 6] = [(0xa0a0, &BODY_GLOW), (0xa108, &FLAME), (0xdbc0, &UPPER_GLOW), (0xdc28, &FLAME), (0x11680, &UPPER_GLOW), (0x116e8, &FLAME)];
-const CURVE_LOW: usize = 0x0c;
-const CURVE_KEYS: usize = 0x20;
-const CURVE_KEY: usize = 0x10;
-const ROUNDING: f32 = 0.001;
+const BASE_BUNDLE: &str = "Effect/Obj_Spirit_Poe_Imprisoned_01.Nin_Ounce_NVN2.vsetb.byml.zs";
+const BUNDLE: &str = "Effect/Obj_OOTRR_SoulGhost_Spirit01.Nin_Ounce_NVN2.vsetb.byml.zs";
 const BASE_MODEL: &str = "Model/Obj_Spirit_Poe.Obj_Spirit_Poe.bfres.zs";
 const MODEL: &str = "Model/Obj_OOTRR_SoulGhost.Obj_Spirit_Poe.bfres.zs";
 const BASE_ANIM: &str = "Model/Obj_Spirit_Poe.anim.bfres.zs";
@@ -62,17 +47,18 @@ const ANIM: &str = "Model/Obj_OOTRR_SoulGhost.anim.bfres.zs";
 const PROJECT: &str = "ModelProjectName";
 const USER: &str = "UserName";
 const COPIES: [(&str, &str); 3] = [(MODEL, BASE_MODEL), (ANIM, BASE_ANIM), (BUNDLE, BASE_BUNDLE)];
-const BASE_ACTOR: &str = "Obj_Spirit_Poe_Imprisoned_02";
+const BASE_ACTOR: &str = "Obj_Spirit_Poe_Imprisoned_01";
 const SEED: &str = "ootrr enemy soul ghosts";
 const PREFIX: &str = "Ootrr_SoulGhost_";
 const TGT: &str = "Tgt";
 const NO_HIT: &str = "NoHit";
-const BASE_PARAM: &str = "Actor/Obj_Spirit_Poe_Imprisoned_02.engine__actor__ActorParam.bgyml";
+const BASE_PARAM: &str = "Actor/Obj_Spirit_Poe_Imprisoned_01.engine__actor__ActorParam.bgyml";
+const PARENT_PARAM: &str = "Actor/Obj_Spirit_Poe_Imprisoned_DefaultActor.engine__actor__ActorParam.bgyml";
 const BASE_LOOK: &str = "Component/ModelInfo/Obj_Spirit_Poe.engine__component__ModelInfo.bgyml";
 const LOOK: &str = "Component/ModelInfo/Obj_OOTRR_SoulGhost.engine__component__ModelInfo.bgyml";
-const BASE_ELINK: &str = "Component/ELink/Obj_Spirit_Poe_Imprisoned_02.engine__component__ELinkParam.bgyml";
+const BASE_ELINK: &str = "Component/ELink/Obj_Spirit_Poe_Imprisoned_01.engine__component__ELinkParam.bgyml";
 const ELINK: &str = "Component/ELink/Obj_OOTRR_SoulGhost.engine__component__ELinkParam.bgyml";
-const BASE_SLINK: &str = "Component/SLink/Obj_Spirit_Poe_Imprisoned_02.engine__component__SLinkParam.bgyml";
+const BASE_SLINK: &str = "Component/SLink/Obj_Spirit_Poe_Imprisoned_DefaultActor.engine__component__SLinkParam.bgyml";
 const SLINK: &str = "Component/SLink/Obj_OOTRR_SoulGhost.engine__component__SLinkParam.bgyml";
 const BASE_PHYSICS: &str = "Component/Physics/Obj_Spirit_Poe_Imprisoned_DefaultActor.engine__component__PhysicsParam.bgyml";
 const BASE_SET: &str = "Phive/ControllerSetParam/Obj_Spirit_Poe_Imprisoned_DefaultActor.phive__ControllerSetParam.bgyml";
@@ -99,33 +85,14 @@ pub(crate) fn writes(path: &str) -> bool {
     [GHOST_PACK, elink::FILE, EFFECTS].contains(&path) || size_peer(path).is_some()
 }
 
-fn tints() -> Vec<(usize, [f32; 3])> {
-    let mut all: Vec<(usize, [f32; 3])> = COLOURS.to_vec();
-    for (at, keys) in CURVES {
-        let most = |pick: fn(f32, f32) -> f32| -> [f32; 3] { [0, 1, 2].map(|i| keys.iter().map(|k| k[i]).fold(keys[0][i], pick)) };
-        all.extend([(at, most(f32::max)), (at + CURVE_LOW, most(f32::min))]);
-        all.extend(keys.iter().enumerate().map(|(i, k)| (at + CURVE_KEYS + CURVE_KEY * i, *k)));
+fn bundle(raw: &[u8]) -> Res<Vec<u8>> {
+    let spots: Vec<usize> = raw.windows(BASE_ACTOR.len()).enumerate().filter(|(_, w)| *w == BASE_ACTOR.as_bytes()).map(|(i, _)| i).collect();
+    if spots.len() != 2 || BASE_ACTOR.len() != WISP_USER.len() {
+        return Err(E::Format("enemy ghosts: the purple wisp is named in other places, the game files differ"));
     }
-    all
-}
-
-fn black(raw: &[u8]) -> Res<Vec<u8>> {
     let mut b: Vec<u8> = raw.to_vec();
-    for (at, want) in tints() {
-        let got: [f32; 3] = read3(&b, at)?;
-        if got.iter().zip(&want).any(|(g, w)| !((g - w).abs() < ROUNDING)) {
-            return Err(E::Format("enemy ghosts: the golden wisp has other colours, the game files differ"));
-        }
-        b[at..at + 12].fill(0);
-    }
-    for (old, new) in NAMES {
-        let spots: Vec<usize> = raw.windows(old.len()).enumerate().filter(|(_, w)| *w == old.as_bytes()).map(|(i, _)| i).collect();
-        if spots.len() != 2 || old.len() != new.len() {
-            return Err(E::Format("enemy ghosts: the golden wisp is named in other places, the game files differ"));
-        }
-        for at in spots {
-            b[at..at + new.len()].copy_from_slice(new.as_bytes());
-        }
+    for at in spots {
+        b[at..at + WISP_USER.len()].copy_from_slice(WISP_USER.as_bytes());
     }
     Ok(b)
 }
@@ -139,21 +106,11 @@ fn faceless(raw: &[u8]) -> Res<Vec<u8>> {
 
 fn wisp(raw: &[u8]) -> Res<Vec<u8>> {
     let mut l: Link = Link::parse(raw)?;
-    let bad = || -> E { E::Format("enemy ghosts: the golden wisp has another effect user, the game files differ") };
+    let bad = || -> E { E::Format("enemy ghosts: the purple wisp has another effect user, the game files differ") };
     let base: usize = l.user(BASE_ACTOR).ok_or_else(bad)?;
     let call: usize = l.find_key(base, WISP).ok_or_else(bad)?;
-    let mut param: Param = l.param_at(l.users[base].calls[call].param_pos()).ok_or_else(bad)?.clone();
-    let named: Vec<u32> = param.pairs().into_iter().filter(|p| l.text(p.1) == Some(GOLD_SET)).map(|p| p.0).collect();
-    if !named.contains(&RUNTIME_NAME) {
-        return Err(bad());
-    }
-    let set: u32 = (elink::TEXT << 24) | l.add_name(WISP_SET)? as u32;
-    for bit in named {
-        param = param.with(bit, set)?;
-    }
-    for (bit, v) in TINT {
-        param = param.with(bit, l.nearest_f32(v, 0.0, 1.0).ok_or_else(bad)?)?;
-    }
+    let faint: u32 = l.nearest_f32(OPACITY, 0.0, 1.0).ok_or_else(bad)?;
+    let param: Param = l.param_at(l.users[base].calls[call].param_pos()).ok_or_else(bad)?.with(ALPHA, faint)?;
     l.add_always_user(WISP_USER, base, call, param)?;
     l.write()
 }
@@ -180,7 +137,7 @@ fn stage_look(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
         let raw: Vec<u8> = rf.zs.decompress(&z)?;
         let new: Vec<u8> = match path {
             MODEL => faceless(&raw)?,
-            BUNDLE => black(&raw)?,
+            BUNDLE => bundle(&raw)?,
             _ => raw,
         };
         outs.push(Out { path: path.to_string(), old: 0, new: new.len(), z: zs::compress_raw(&new, zs::dict_of(&z))? });
@@ -225,15 +182,19 @@ fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     }
     let (old, dict): (Vec<u8>, Option<u32>) = gates::read_zs(rf, have, BASE_PACK)?;
     let mut es: Vec<Se> = sarc::parse(&old)?;
+    let parent: By = By::parse(&sarc::get(&es, PARENT_PARAM).ok_or(E::Format("enemy ghosts: the base pack lacks the parent actor file"))?.data)?;
+    let shared: &Nd = parent.root.get("Components").ok_or(E::Format("enemy ghosts: the parent actor file lacks Components"))?;
     let param: Vec<u8> = clone_entry(&es, BASE_PARAM, |r| {
+        if r.get("$parent") != Some(&work(PARENT_PARAM)) {
+            return Err(E::Format("enemy ghosts: the base actor has another parent, the game files differ"));
+        }
         let c: &mut Nd = r.get_mut("Components").ok_or(E::Format("enemy ghosts: the actor file lacks Components"))?;
-        if c.get("AttentionSenderRef").is_some() {
+        if c.get("AttentionSenderRef").or(shared.get("AttentionSenderRef")).is_some() {
             return Err(E::Format("enemy ghosts: the base actor can be targeted, the game files differ"));
         }
-        c.set("PhysicsRef", Nd::Str(format!("?{PHYSICS}")));
-        for (k, old, new) in [("ModelInfoRef", None, LOOK), ("ELinkRef", Some(BASE_ELINK), ELINK), ("SLinkRef", Some(BASE_SLINK), SLINK)] {
-            let was: Option<&str> = c.get(k).and_then(Nd::as_str).and_then(|s| s.strip_prefix('?'));
-            if was.is_none() || old.is_some_and(|o| was != Some(o)) {
+        for (k, old, new) in [("ModelInfoRef", BASE_LOOK, LOOK), ("ELinkRef", BASE_ELINK, ELINK), ("SLinkRef", BASE_SLINK, SLINK), ("PhysicsRef", BASE_PHYSICS, PHYSICS)] {
+            let was: Option<&str> = c.get(k).or(shared.get(k)).and_then(Nd::as_str).and_then(|s| s.strip_prefix('?'));
+            if was != Some(old) {
                 return Err(E::Msg(format!("enemy ghosts: the base actor has another {k}, the game files differ")));
             }
             c.set(k, Nd::Str(format!("?{new}")));
@@ -389,10 +350,10 @@ pub(crate) fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], puts
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bfres::read1;
     use crate::bool_exp::OP_BOOL;
     use crate::difficulty::enemy_bound::bound_mode;
     use crate::difficulty::extras::EXT;
+    use crate::difficulty::fx::RUNTIME_NAME;
     use crate::difficulty::{worked_holders, Opts};
     use crate::enemy_souls::souls::FLAG_PREFIX as FP;
     use crate::enemy_souls::Mode;
@@ -724,13 +685,13 @@ mod tests {
     }
 
     #[test]
-    fn feat_the_ghost_is_the_golden_wisp_in_black_with_no_face() {
+    fn feat_the_ghost_is_the_purple_wisp_with_no_face() {
         let Some(mut rf) = game() else {
             return;
         };
         let outs: Vec<Out> = stage_look(&mut rf, &none).unwrap();
         let mut bytes = |p: &str| -> Vec<u8> { rf.zs.decompress(&outs.iter().find(|o| o.path == p).unwrap().z).unwrap() };
-        let (model, anim, bundle, link, effects): (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) = (bytes(MODEL), bytes(ANIM), bytes(BUNDLE), bytes(elink::FILE), bytes(EFFECTS));
+        let (model, anim, flame, link, effects):(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) = (bytes(MODEL), bytes(ANIM), bytes(BUNDLE), bytes(elink::FILE), bytes(EFFECTS));
 
         assert_eq!(anim, rf.read_zs(BASE_ANIM).unwrap());
         let was: Vec<u8> = rf.read_zs(BASE_MODEL).unwrap();
@@ -743,38 +704,20 @@ mod tests {
         }
         assert!(m.bone("Spine_1").is_some() && m.bone("Head").is_some(), "the bones the actor and its wisp use are there");
 
-        let gold: Vec<u8> = rf.read_zs(BASE_BUNDLE).unwrap();
-        assert_eq!(bundle.len(), gold.len());
-        assert_eq!(WISP_USER.len(), 28);
+        let purple: Vec<u8> = rf.read_zs(BASE_BUNDLE).unwrap();
+        assert_eq!(flame.len(), purple.len());
         assert_eq!(BUNDLE, format!("Effect/{WISP_USER}.Nin_Ounce_NVN2.vsetb.byml.zs"));
-        let count = |b: &[u8], n: &str| -> usize { b.windows(n.len()).filter(|w| *w == n.as_bytes()).count() };
-        assert_eq!((count(&bundle, BASE_ACTOR), count(&bundle, WISP_USER)), (0, 2));
-        assert_eq!(count(&bundle, &format!("{WISP_USER}.bvres")), 1, "the bundle holds its own name");
-        let mut undone: Vec<u8> = bundle.clone();
-        let mut lit: usize = 0;
-        for (at, _) in tints() {
-            assert_eq!(read3(&bundle, at).unwrap(), [0.0; 3], "{at:#x} is black");
-            lit += usize::from(read3(&gold, at).unwrap() != [0.0; 3]);
-            undone[at..at + 12].copy_from_slice(&gold[at..at + 12]);
+        let spots = |b: &[u8], n: &str| -> Vec<usize> { b.windows(n.len()).enumerate().filter(|(_, w)| *w == n.as_bytes()).map(|(i, _)| i).collect() };
+        let named: Vec<usize> = spots(&purple, BASE_ACTOR);
+        assert_eq!(named.len(), 2);
+        assert_eq!(spots(&flame, WISP_USER), named);
+        assert_eq!(spots(&flame, &format!("{WISP_USER}.bvres")).len(), 1, "the bundle holds its own name");
+        let mut undone: Vec<u8> = flame.clone();
+        for at in named {
+            undone[at..at + BASE_ACTOR.len()].copy_from_slice(BASE_ACTOR.as_bytes());
         }
-        println!("TINTS {} spots, {lit} were lit", tints().len());
-        assert_eq!((tints().len(), lit), (36, 30));
-        for (at, times) in [(0xa0c0, vec![0.6, 0.8]), (0xa128, vec![0.0, 0.1, 0.2, 0.3, 0.5])] {
-            for (i, t) in times.into_iter().enumerate() {
-                assert!((read1(&bundle, at + 16 * i + 12).unwrap() - t).abs() < ROUNDING, "{at:#x} key {i} keeps its time");
-            }
-        }
-        for (old, new) in NAMES {
-            assert_eq!((count(&bundle, old), count(&bundle, new)), (0, 2), "{old} is {new} in the list and in the particle data");
-            let spots: Vec<usize> = gold.windows(old.len()).enumerate().filter(|(_, w)| *w == old.as_bytes()).map(|(i, _)| i).collect();
-            for at in spots {
-                undone[at..at + old.len()].copy_from_slice(old.as_bytes());
-            }
-        }
-        assert!(undone == gold, "nothing but the colours and the names changes, so the fades and the texture ids stay");
-        let table: Vec<&[u8]> = bundle[0x7c..0x150].split(|c| *c == 0).filter(|s| !s.is_empty()).collect();
-        assert!(table.len() == 9 && table.is_sorted(), "the names stay in the order the list needs");
-        assert!(black(&bundle).is_err(), "a second patch is refused");
+        assert!(undone == purple, "nothing but the two names changes, so the colours stay the game's");
+        assert!(bundle(&flame).is_err(), "a second patch is refused");
 
         let y: By = By::parse(&effects).unwrap();
         let before: By = By::parse(&rf.read_zs(EFFECTS).unwrap()).unwrap();
@@ -790,16 +733,12 @@ mod tests {
         assert_eq!((l.users[u].calls.len(), l.key(u, 0)), (1, Some(WISP)));
         assert_eq!(l.users[u].head[8..=10], [0, 0, 1], "it starts by itself and by nothing else");
         let call = |u: usize| -> &Param { l.param_at(l.users[u].calls[l.find_key(u, WISP).unwrap()].param_pos()).unwrap() };
-        for (bit, want) in [(20, 0.0), (21, 0.0), (22, 0.0), (23, 0.38)] {
-            let v: f32 = f32::from_bits(l.direct(call(u).get(bit).unwrap() as usize).unwrap());
-            println!("CALL bit {bit} is {v}");
-            assert!((v - want).abs() < 0.01, "bit {bit} is {v}");
-        }
-        let set = |u: usize| -> Option<&str> { call(u).get(RUNTIME_NAME).and_then(|v| l.text(v)) };
-        assert_eq!((set(u), set(base)), (Some(WISP_SET), Some(GOLD_SET)));
-        assert!(call(u).pairs().iter().all(|p| l.text(p.1) != Some(GOLD_SET)), "the call names the golden set nowhere");
-        let same = |u: usize| -> Vec<(u32, u32)> { call(u).pairs().into_iter().filter(|p| p.0 > RUNTIME_NAME && !(20..=23).contains(&p.0)).collect() };
-        assert_eq!(same(u), same(base));
+        let alpha: f32 = f32::from_bits(l.direct(call(u).get(23).unwrap() as usize).unwrap());
+        println!("CALL alpha is {alpha}, the pairs of the game's call are {:?}", call(base).pairs());
+        assert!((alpha - 0.28).abs() < 0.01, "alpha is {alpha}");
+        assert_eq!(call(u).get(RUNTIME_NAME).and_then(|v| l.text(v)), Some("Obj_PoeSpirit_Shop_00"));
+        let same = |u: usize| -> Vec<(u32, u32)> { call(u).pairs().into_iter().filter(|p| p.0 != 23).collect() };
+        assert_eq!(same(u), same(base), "only the opacity differs from the game's call");
         let need: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
         assert!(sources().iter().all(|f| need.contains(f)));
     }
@@ -869,7 +808,7 @@ mod tests {
         for o in &outs {
             crate::staging::grow_out(&mut rf, &mut sizes, o).unwrap();
         }
-        for n in added.into_iter().chain([GHOST_PACK, MODEL, ANIM, BUNDLE, "Effect/Obj_OOTRR_SoulGhost_Black_02.Nin_Ounce_NVN2.vsetb.byml"]) {
+        for n in added.into_iter().chain([GHOST_PACK, MODEL, ANIM, BUNDLE, "Effect/Obj_OOTRR_SoulGhost_Spirit01.Nin_Ounce_NVN2.vsetb.byml"]) {
             assert!(sizes.get(n).is_some(), "{n} has a size table entry");
         }
         for (n, base) in COPIES {
