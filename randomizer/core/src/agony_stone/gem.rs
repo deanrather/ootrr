@@ -15,6 +15,7 @@ use crate::qol::{edit_zs, Have as Hv};
 use crate::romfs::Romfs as Rf;
 use crate::sarc::{self, Entry as En};
 use crate::slice::key_spots::Pick as Pk;
+use crate::slice::seed_packs::{Kind::Free, Want as Wt};
 use crate::staging::Out as Ot;
 use crate::zs;
 
@@ -27,6 +28,7 @@ pub const TEXTS: [(&str, &str); 5] = [
     ("GetCaption", "Speak to the cursed man in Kakariko Village\nto switch between Treasure and Skulltulas."),
 ];
 pub const GROUND: &str = "Obj_AgonyStone_Treasure";
+const SPAWNED: &str = "ready to be spawned beside Link with a test tool";
 const FLOWS: &str = "Event/EventFlow";
 const FLOW_EXT: &str = ".bfevfl.zs";
 const ADD: &str = "EventTriggerAddOrRemovePouchContent";
@@ -38,8 +40,22 @@ const DEAL: &str = "PouchSpecialDeal";
 const NONE_DEAL: &str = "None";
 
 pub fn pick() -> Option<Pk> {
-    let first: Pk = crate::slice::key_spots::pick(FIRST)?;
-    Some(Pk { content: SECOND.to_string(), pack: GROUND.to_string(), args: first.args })
+    let mut args: Vec<String> = crate::slice::key_spots::pick(FIRST)?.args;
+    args.extend(["--name".to_string(), GROUND.to_string()]);
+    Some(Pk { content: SECOND.to_string(), pack: GROUND.to_string(), args })
+}
+
+pub fn want() -> Res<Wt> {
+    let p: Pk = pick().ok_or_else(|| bad(format!("{FIRST} has no pickup to copy")))?;
+    Ok(Wt { name: GROUND.to_string(), pick: p, kind: Free, spots: vec![SPAWNED.to_string()], named: false })
+}
+
+pub fn names_shown() -> Res<Vec<String>> {
+    let p: Pk = want()?.pick;
+    let mut out: Vec<String> = vec![SECOND.to_string(), p.kit(), p.hang(), p.pack];
+    out.sort();
+    out.dedup();
+    Ok(out)
 }
 
 pub fn pick_of(content: &str) -> Option<Pk> {
@@ -193,7 +209,7 @@ pub fn shared() -> Vec<String> {
 }
 
 pub fn credit_shared(b: &mut Bf, path: &str) -> Res<usize> {
-    let ns: [String; 1] = [SECOND.to_string()];
+    let ns: Vec<String> = names_shown()?;
     match path {
         tg::GET_FILE => tg::hook_get(b, &ns, FLAG),
         tg::GIVE_FILE => tg::hook_give(b, &ns, FLAG),

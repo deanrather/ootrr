@@ -608,6 +608,141 @@ fn an_agony_stone_mod_marks_key_items_of_every_kind_and_never_junk() {
     let _ = std::fs::remove_dir_all(&load);
 }
 
+#[test]
+fn the_treasure_gem_pickup_is_built_under_the_name_a_player_spawns() {
+    let w: crate::slice::seed_packs::Want = gem::want().unwrap();
+    let (s, _): (crate::pickup_pack::Spec, crate::pickup_pack::Layers) = w.spec().unwrap();
+    assert_eq!((s.name.as_str(), s.item.as_str(), s.style), (gem::GROUND, SECOND, crate::pickup_pack::Style::Touch));
+    assert_eq!(gem::names_shown().unwrap().iter().filter(|n| [SECOND, gem::GROUND].contains(&n.as_str())).count(), 2);
+}
+
+fn files_of(root: &P) -> BS<String> {
+    let mut out: BS<String> = BS::new();
+    let mut todo: Vec<PB> = vec![root.to_path_buf()];
+    while let Some(x) = todo.pop() {
+        for e in std::fs::read_dir(&x).unwrap() {
+            let p: PB = e.unwrap().path();
+            if p.is_dir() {
+                todo.push(p);
+            } else {
+                out.insert(p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    out
+}
+
+fn spawnable(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
+    let path: String = pack_of(gem::GROUND);
+    let raw: Vec<u8> = read_zs(rf, &root.join(&path));
+    assert_eq!(table.get(&path), Some(crate::pickup_pack::sizes::pack_size(raw.len()).unwrap()));
+    for t in gem::TABLES {
+        let y: By = By::parse(&read_zs(rf, &root.join(t))).unwrap();
+        let n: usize = y.root.as_arr().unwrap().iter().filter(|r| crate::pickup_pack::rows::id(r) == Some(gem::GROUND)).count();
+        assert_eq!(n, 1, "{} has {n} rows in {t}", gem::GROUND);
+    }
+    let es: Vec<En> = sarc::parse(&raw).unwrap();
+    let pouch: By = By::parse(&sarc::get(&es, &crate::pickup_pack::actor::pouch_file(gem::GROUND)).unwrap().data).unwrap();
+    assert_eq!(pouch.root.get(crate::pickup_pack::actor::AUTO_GET), Some(&Nd::Bool(true)), "a spawned gem must be collected by touch");
+    assert!(text_of(&pouch.root, crate::pickup_pack::actor::POUCH_ACTOR).contains(&format!("{SECOND}.")), "a spawned gem gives another item");
+    for k in [crate::pickup_pack::kit::MANY, crate::pickup_pack::kit::AT_MAX] {
+        assert_eq!(pouch.root.get(k), Some(&Nd::Bool(true)), "{k}");
+    }
+    for flow in crate::frost::trigger::PICKUPS {
+        let b: Bf = Bf::parse(&read_zs(rf, &root.join(format!("Event/EventFlow/{flow}.bfevfl.zs")))).unwrap();
+        for n in [SECOND, gem::GROUND] {
+            let asked: Vec<u16> = b
+                .flows
+                .iter()
+                .flat_map(|f| &f.events)
+                .filter_map(|e| match &e.kind {
+                    Kd::Switch { params: Some(c), cases, .. } if c.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == n)) => cases.iter().find(|c| c.val == 0).map(|c| c.ev),
+                    _ => None,
+                })
+                .collect();
+            let f: &crate::bfevfl::Flow = b.flows.iter().find(|f| f.name == flow).unwrap();
+            let credited: bool = asked.iter().any(|at| match &f.events[usize::from(*at)].kind {
+                k @ Kd::Action { next, .. } if gem::sets(k, FLAG) => gem::sets(&f.events[usize::from(*next)].kind, MODE),
+                _ => false,
+            });
+            assert!(credited, "{flow} does not set {FLAG} and {MODE} for {n}");
+        }
+    }
+}
+
+#[test]
+fn a_default_seed_holds_the_treasure_gem_only_when_the_build_asks_for_it() {
+    let Some(r) = romfs() else {
+        return;
+    };
+    let d: D = D::load().unwrap();
+    let g: Gn = gd(&d, &St::default(), "agony stone spawned", &GO::default()).unwrap();
+    let before: String = g.seed_file.to_text();
+    let mut rf: Rf = Rf::open(&r).unwrap();
+    let (off, off_load): (Bu, PB) = build(&g, &r, "agony_stone_plain");
+    let off_root: PB = off.root.join("romfs");
+    let plain: BS<String> = files_of(&off_root);
+    for a in [SECOND, gem::GROUND, mark::ACTOR] {
+        assert!(!plain.contains(&pack_of(a)), "a default build holds {a}");
+    }
+    for g in mode::GEMS {
+        assert!(!plain.contains(&pack_of(g)), "a default build holds {g}");
+    }
+    let words: [&str; 5] = [SECOND, gem::GROUND, mark::ACTOR, FLAG, MODE];
+    for f in plain.iter().filter(|f| f.ends_with(".zs")) {
+        let raw: Vec<u8> = read_zs(&mut rf, &off_root.join(f));
+        for w in words {
+            assert!(!raw.windows(w.len()).any(|x| x == w.as_bytes()), "a default build names {w} in {f}");
+        }
+    }
+    let list: By = if plain.contains(crate::chest_slot::LIST) { By::parse(&read_zs(&mut rf, &off_root.join(crate::chest_slot::LIST))).unwrap() } else { rf.read_byml(crate::chest_slot::LIST).unwrap() };
+    assert!(FLAGS.iter().all(|f| !crate::difficulty::saved_flags::has(&list, f)));
+    assert!(!off.report.contains("Echo Gem"));
+    let _ = std::fs::remove_dir_all(&off_load);
+
+    let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target").join("agony_stone_spawned");
+    let _ = std::fs::remove_dir_all(&load);
+    let opts: crate::fight::extra::BehaviorOpts = crate::fight::extra::BehaviorOpts { treasure_gem: true, ..Default::default() };
+    let on: Bu = crate::slice::edit::build_for_behaviors(&g.seed_file, &r, &load, "ootrr-agony", crate::modpack::Host::Longshot, None, &opts).unwrap();
+    let root: PB = on.root.join("romfs");
+    assert_eq!(g.seed_file.to_text(), before);
+    assert!(on.report.contains(SPAWN_NOTE) && !on.report.contains(NOTE));
+    let all: BS<String> = files_of(&root);
+    assert!(plain.is_subset(&all), "the gem build lost a file of the default build");
+    let table: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&read_zs(&mut rf, &root.join(crate::rsizetable::TABLE_PATH))).unwrap();
+    spawnable(&mut rf, &root, &table);
+    for a in [SECOND, mark::ACTOR] {
+        assert!(all.contains(&pack_of(a)) && table.get(&pack_of(a)).is_some(), "{a}");
+    }
+    let list: By = By::parse(&read_zs(&mut rf, &root.join(crate::chest_slot::LIST))).unwrap();
+    for f in FLAGS {
+        let h: u64 = u64::from(crate::flags::hash_name(f));
+        let row: Nd = rows_of(&list, "Bool").into_iter().find(|x| crate::bool_exp::row_hash(x) == Some(h)).unwrap();
+        assert_eq!(row.get("DefaultValue"), Some(&Nd::Bool(false)), "{f}");
+    }
+    let exps: BM<u64, Nd> = rows_of(&list, "BoolExp").into_iter().filter_map(|x| crate::bool_exp::row_hash(&x).map(|h| (h, x))).collect();
+    let mut ids: BS<(String, u64)> = BS::new();
+    for f in all.iter().filter(|f| f.starts_with("Banc/") && f.ends_with(".zs")) {
+        let y: By = By::parse(&read_zs(&mut rf, &root.join(f))).unwrap();
+        for m in y.root.get("Actors").and_then(Nd::as_arr).into_iter().flatten().filter(|a| text_of(a, "Gyaml") == mark::ACTOR) {
+            if !text_of(m.get("Presence").unwrap(), "FlagName").starts_with(mark::GOLD_EXP) {
+                ids.insert((f.clone(), crate::placement::hash_of(m).unwrap()));
+            }
+        }
+    }
+    assert!(!ids.is_empty(), "no key item of the seed has a marker");
+    let gold: Golds = golds(&mut rf, &root, &exps);
+    signed(&mut rf, &root, &table, &ids, &list, &gold);
+    moded(&mut rf, &root, &table);
+    icons(&mut rf, &root, &table);
+    hooked(&mut rf, &root);
+    let (_, lost): (usize, Vec<String>) = uncredited(&mut rf, &root);
+    assert!(lost.is_empty(), "{lost:?}");
+    assert!(crate::flow_extra::analyzed::worked(&mut rf, &root).unwrap().is_none());
+    println!("AGONY SPAWNED: {} key item markers, {} Skulltula markers, {} files more than the default build", ids.len(), gold.len(), all.len() - plain.len());
+    let _ = std::fs::remove_dir_all(&load);
+}
+
 const PAIRS: [(&str, &str); 5] = [("chest", "gift"), ("ground", "pot"), ("scrub", "shop"), ("skulltula", "chest"), ("home", "ground")];
 
 parts!(
@@ -686,6 +821,8 @@ fn credits_at(part: usize) {
     let (seen, lost): (usize, Vec<String>) = uncredited(&mut rf, &root);
     println!("AGONY {one} {two}: {to:?}, {seen} gives of the second gem, {} without the flag", lost.len());
     assert!(lost.is_empty() && seen > 0, "{to:?} {lost:?}");
+    let table: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&read_zs(&mut rf, &root.join(crate::rsizetable::TABLE_PATH))).unwrap();
+    spawnable(&mut rf, &root, &table);
     let _ = std::fs::remove_dir_all(&load);
 }
 

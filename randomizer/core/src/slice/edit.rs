@@ -215,7 +215,7 @@ fn build_for_held(
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
-    let b: Built = crate::agony_stone::after(&seed, romfs, b)?;
+    let b: Built = crate::agony_stone::after(&seed, romfs, b, behaviors.treasure_gem)?;
     let b: Built = crate::prize_text::show::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::frost::after(&cold, &seed.seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::story::after(&seed, romfs, load, mod_name, host, b)?;
@@ -302,6 +302,7 @@ pub fn build_data_held_with(
     let d: Data = crate::bombchu_bag::pool::with(crate::slice::treasure::with(d, p.treasure), p.bag);
     let d: Data = crate::slice::tcg_keys::with(d, p.tcg_keys);
     let d: Data = crate::agony_stone::with(crate::child_wallet::with(d, p.child_wallet), p.agony);
+    let gem: bool = p.agony || behaviors.treasure_gem;
     let mut rf: Romfs = Romfs::open(romfs)?;
     let have: String = fingerprint(&rf, &d.scan.files)?;
     if have != seed.game {
@@ -859,8 +860,8 @@ pub fn build_data_held_with(
     // The Master Sword as an item: held up standing like the other swords, and with a pickup pack.
     crate::master_sword::item::stage(&mut rf, &mut late, &work)?;
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;
-    crate::agony_stone::gem::stage(&mut rf, &mut late, &work, p.agony)?;
-    crate::agony_stone::dad::stage(&mut rf, &mut late, &work, p.agony, p.skull_repeat.map_or(100, |r| i32::from(r.tokens)))?;
+    crate::agony_stone::gem::stage(&mut rf, &mut late, &work, gem)?;
+    crate::agony_stone::dad::stage(&mut rf, &mut late, &work, gem,p.skull_repeat.map_or(100, |r| i32::from(r.tokens)))?;
     crate::pickup_tiers::stage(&mut rf, &mut late, &work, &crate::pickup_tiers::families(&d, seed))?;
     crate::bombchu_bag::guard::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::ocarina_hold::stage(&mut rf, &mut late, &work, crate::ocarina_hold::picked_up(&d, seed))?;
@@ -1274,7 +1275,7 @@ pub fn build_data_held_with(
             grown += crate::staging::grow_out(&mut rf, t, &o)?;
         }
     }
-    let (gem_outs, gem_notes): (Vec<crate::staging::Out>, Vec<String>) = crate::agony_stone::stage_last(&mut rf, &d, seed, &pk.work.join("romfs"), &p)?;
+    let (gem_outs, gem_notes): (Vec<crate::staging::Out>, Vec<String>) = crate::agony_stone::stage_last(&mut rf, &d, seed, &pk.work.join("romfs"), &p, gem)?;
     crate::staging::once("agony stone", gem_outs.iter().map(|o| o.path.as_str()))?;
     for o in gem_outs {
         pk.write_romfs(&o.path, &o.z)?;
@@ -2433,7 +2434,7 @@ mod tests {
             "seed-with-extra",
             Host::Eden,
             None,
-            &crate::fight::extra::BehaviorOpts { extra_dir: Some(extra.clone()), strict: true },
+            &crate::fight::extra::BehaviorOpts { extra_dir: Some(extra.clone()), strict: true, treasure_gem: false },
         )
         .unwrap();
         assert!(b.root.join(crate::fight::manifest::MANIFEST_FILE).is_file());

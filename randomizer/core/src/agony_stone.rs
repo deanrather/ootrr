@@ -38,6 +38,7 @@ pub const FLAG: &str = "Ootrr_AgonyStone_2";
 pub const MODE: &str = "Ootrr_AgonyMode_Treasure";
 pub const FLAGS: [&str; 2] = [FLAG, MODE];
 pub const NOTE: &str = "Progressive Stone of Agony: the first copy is the game's own Echo Gem, the second one is the Treasure Echo Gem, which reacts near uncollected key items. The cursed man in Kakariko's House of Skulltula switches it between key items and Gold Skulltulas when he has no reward for you. His lines about it are in English in every language. Not tested in the game yet.";
+pub const SPAWN_NOTE: &str = "Treasure Echo Gem: this mod can give it, and no check of the seed holds it. Spawn Obj_AgonyStone_Treasure beside Link and walk into it. The seed's items are unchanged. Not tested in the game yet.";
 
 pub fn read(s: &St, bad: &mut Vec<String>) -> bool {
     crate::slice::support::toggle(s, SETTING, bad)
@@ -102,15 +103,17 @@ pub fn sources() -> Vec<String> {
     out
 }
 
-pub fn stage_last(rf: &mut Rf, d: &D, seed: &Sf, work: &P, p: &Pl) -> Res<(Vec<Ot>, Vec<String>)> {
-    if !p.agony {
+pub fn stage_last(rf: &mut Rf, d: &D, seed: &Sf, work: &P, p: &Pl, gem: bool) -> Res<(Vec<Ot>, Vec<String>)> {
+    if !gem {
         return Ok((Vec::new(), Vec::new()));
     }
     crate::staging::with_staged(work, |have| {
         let (mut outs, t): (Vec<Ot>, mark::Tally) = mark::stage(rf, have, d, seed, &p.places)?;
         outs.extend(icon::stage(rf)?);
         outs.extend(mode::stage(rf, have)?);
-        Ok((outs, vec![t.note()]))
+        let mut said: Vec<String> = if p.agony { Vec::new() } else { vec![SPAWN_NOTE.to_string()] };
+        said.push(t.note());
+        Ok((outs, said))
     })
 }
 
@@ -123,8 +126,8 @@ fn write_at(base: &P, path: &str, bytes: &[u8]) -> Res<()> {
     Ok(())
 }
 
-pub fn after(seed: &Sf, romfs: &P, mut b: Bu) -> Res<Bu> {
-    if !on(&seed.settings()?.settings)? {
+pub fn after(seed: &Sf, romfs: &P, mut b: Bu, gem: bool) -> Res<Bu> {
+    if !gem && !on(&seed.settings()?.settings)? {
         return Ok(b);
     }
     let mut rf: Rf = Rf::open(romfs)?;
