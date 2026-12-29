@@ -36,7 +36,8 @@
         "float_height": 1.0,
         "wander_approach_dist": 12.0,
         "escape_time": 60.0,
-        "with_move_circle": false
+        "with_move_circle": false,
+        "use_blue_wander": true
       }
     },
     {
