@@ -28,7 +28,7 @@ use crate::zs;
 
 pub const NUM: u16 = 772;
 pub const SETTING: &str = "enemy_health_bars";
-pub const NOTE: &str = "Shows a ring of small hearts above the enemy you are Z-targeting. Each tiny heart is 4 health and each larger heart is 20.";
+pub const NOTE: &str = "Shows a ring of small hearts under Navi while Z-targeting an enemy. Each tiny heart is 4 health and each larger heart is 20.";
 
 pub const HEART_BASE: &str = "Shop_Heart";
 pub const HEART_CLASS: &str = "Ootrr_HpHeart";
@@ -50,8 +50,9 @@ pub const SMALL_SCALE: f32 = 0.42;
 pub const TINY_SCALE: f32 = 0.26;
 pub const SMALL_RADIUS: f32 = 0.36;
 pub const TINY_RADIUS: f32 = 0.22;
-pub const RING_Y: f32 = 0.25;
+pub const RING_Y: f32 = -0.25;
 pub const DEPENDENCY: u32 = 3_707_532_803;
+pub const KEPT_WITH_HOLDER: u32 = 122_156_233;
 pub const NAVI_HEAP_EXTRA: i32 = 0x40000;
 pub const BONE: &str = "Skl_Root";
 pub const KEYS: [(&str, &str, i32, f32); 4] = [
@@ -119,7 +120,7 @@ pub fn setting() -> Setting {
         .wire_code(2)
         .opt("key", "Key Item", "Adds Health Sight to the item pool in big chests.")
         .wire_code(3)
-        .opt("on", "Start With", "Shows a ring of small hearts above the enemy you are Z-targeting from the start.")
+        .opt("on", "Start With", "Shows a ring of small hearts under Navi while Z-targeting an enemy from the start.")
         .wire_code(1)
 }
 
@@ -199,6 +200,7 @@ fn hold_setting(class: &str, max: i32, radius: f32, y: f32) -> Node {
     Node::Map(vec![
         ("Actor".to_string(), Node::Str(format!("Work/Actor/{class}.engine__actor__ActorParam.gyml"))),
         ("DependencyWithHolder".to_string(), Node::U32(DEPENDENCY)),
+        ("IsAutoRecreate".to_string(), Node::Bool(true)),
         ("IsCreateFirstWithHolder".to_string(), Node::Bool(true)),
         ("IsEnableCancelSleepWithHolder".to_string(), Node::Bool(true)),
         ("IsEnableModelAlphaFadeIn".to_string(), Node::Bool(false)),
@@ -206,6 +208,7 @@ fn hold_setting(class: &str, max: i32, radius: f32, y: f32) -> Node {
         ("IsModelBind".to_string(), Node::Bool(true)),
         ("MaxActors".to_string(), Node::I32(max)),
         ("ModelBindSettings".to_string(), ring_bind_settings(max, radius, y)),
+        ("ResidentTypeIfAlsoHolder".to_string(), Node::U32(KEPT_WITH_HOLDER)),
     ])
 }
 
@@ -541,7 +544,7 @@ mod tests {
         for (key, _, n, _) in KEYS {
             assert_eq!(util.find_els(WAKE).into_iter().filter(|i| util.in_str(*i, "Key") == Some(key)).count(), n as usize, "{key}");
         }
-        assert!(RING_Y <= 0.30 && SMALL_RADIUS <= 0.40 && TINY_RADIUS <= 0.25);
+        assert!(RING_Y < 0.0 && RING_Y >= -0.30 && SMALL_RADIUS <= 0.40 && TINY_RADIUS <= 0.25);
     }
 
     #[test]
@@ -554,6 +557,10 @@ mod tests {
             assert_eq!((a.get("MaxActors"), b.get("MaxActors")), (Some(&Node::I32(n)), Some(&Node::I32(n))));
             assert_eq!(a.get("Actor").and_then(Node::as_str), Some("Work/Actor/Ootrr_HpHeart.engine__actor__ActorParam.gyml"));
             assert_eq!(b.get("Actor").and_then(Node::as_str), Some("Work/Actor/Ootrr_HpHeartDark.engine__actor__ActorParam.gyml"));
+            for x in [&a, &b] {
+                assert_eq!(x.get("IsAutoRecreate"), Some(&Node::Bool(true)));
+                assert_eq!(x.get("ResidentTypeIfAlsoHolder"), Some(&Node::U32(KEPT_WITH_HOLDER)));
+            }
         }
     }
 
