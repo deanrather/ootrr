@@ -6,6 +6,7 @@ use crate::ainb::Ainb as Ai;
 use crate::bool_exp::{self as bx, tok, OP_AND, OP_BOOL, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::chest_slot::LIST;
+use crate::custom_enemies::kit::Graph as Gr;
 use crate::difficulty::ambush::{actor, fresh, vec3};
 use crate::difficulty::enemy_presence::{old_terms, KEY};
 use crate::difficulty::saved_flags as sf;
@@ -40,6 +41,8 @@ pub const AI_INFO: &str = "AI/AIInfo/Obj_Ootrr_AgonyMark.engine__actor__AIInfo.b
 pub const TITLE: &str = "Obj_Ootrr_AgonyMark.root";
 pub const NODE: &str = "ExecuteAgonyStoneTarget";
 pub const GOLD: &str = "IsGoldSkull";
+pub const PAUSE: &str = "Sequence_IsSceneTransitionPause";
+pub const SETTLE: f32 = 30.0;
 pub const KEEP: [&str; 4] = ["AIInfoRef", "LODRef", "SystemSetting", "WorldInfoRef"];
 pub const BOARD: &str = "BlackboardRef";
 pub const BOARD_PACK: &str = "AgonyStoneReactArea";
@@ -258,7 +261,18 @@ fn graph(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(bad(format!("{BASE_AI} has {} {NODE} nodes, not one", ids.len())));
     };
     a.set_bool_default(i, GOLD, true)?;
+    let moving: usize = sf::read(&mut a, PAUSE, &format!("{EXP}#moving"))?;
+    let mut g: Gr = Gr::from_ainb(a);
+    let hold: usize = g.dummy(&format!("{EXP}#hold"))?;
+    let settle: usize = g.dummy(&format!("{EXP}#settle"))?;
+    let wait: usize = g.frame_counter(&format!("{EXP}#wait"), SETTLE, false, settle, i)?;
+    let top: usize = g.bool_switch(&format!("{EXP}#top"), 0, moving, hold, wait)?;
+    let mut a: Ai = g.set_root(top)?;
     crate::ainb::retitle(&mut a, TITLE);
+    let faults: Vec<String> = crate::ainb::audit(&a);
+    if !faults.is_empty() {
+        return Err(bad(format!("{AI} does not check out: {}", faults.join(", "))));
+    }
     a.write()
 }
 
