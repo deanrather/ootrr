@@ -1,8 +1,8 @@
 use super::chains::{original_graph, pose, tuned_copy};
 use super::combat::{append_shooter_slot, clone_projectile, derived_projectile_name, free_spawned_from_water, Conversion};
 use super::feints::{counter, dispatch_in_root, patch_dispatch, run_of, timed, IDLE};
-use super::projectile::{halt, HAS_PREPARED, OVERWRITE, SLEEP_PREPARED, STATE};
-use super::steer::{f32_le, live_target, s32_le, MAT33, U32_PTR, VEC3};
+use super::projectile::{halt, has_effect, HAS_PREPARED, OVERWRITE, SLEEP_PREPARED, STATE};
+use super::steer::{f32_le, face_target, live_target, s32_le, MAT33, U32_PTR, VEC3};
 use super::*;
 use crate::ainb::build::CONST;
 use crate::ainb::graft::{add_command, valid_command_name};
@@ -14,20 +14,24 @@ const ANCHORS: &[ParamDefault] = &[ParamDefault::Str("target"), ParamDefault::St
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "overhead_strike",
     name: "Overhead Strike",
-    summary: "Give an enemy an attack that drops a borrowed projectile from above the target or itself, next to any projectile it already has, while it plays one of its own actions as the warning.",
+    summary: "Give an enemy an attack that drops a borrowed projectile from above the target or itself, next to any projectile it already has, while it plays one of its own actions or animations as the warning.",
     params: &[
         ParamDef { key: "trigger", title: "Trigger action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Required. Action command whose pool the strike joins (for example BasicAttack)." },
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Required. Variation suffix of the new command (<verb>:<variation>)." },
         ParamDef { key: "chance", title: "Strike chance", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(25), tried: Tried::No, choices: &[], note: "1 to 100 chance to strike instead of the trigger action." },
         ParamDef { key: "donor_actor", title: "Shooter donor actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_DungeonBoss_PhantomGanon"), tried: Tried::No, choices: &[], note: "Actor whose shooter setting for the donor projectile is copied onto this enemy." },
         ParamDef { key: "donor_projectile", title: "Donor projectile actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PhantomGanon_Bullet_Thunder"), tried: Tried::No, choices: &[], note: "Projectile actor cloned for this enemy. Anything it spawns on landing keeps its own damage." },
+        ParamDef { key: "projectile_name", title: "Projectile name override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to derive a unique projectile name from the enemy id." },
         ParamDef { key: "slot", title: "Shooter slot name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Thunder"), tried: Tried::No, choices: &[], note: "Name of the new shooter slot. It must differ from every slot the enemy already has." },
-        ParamDef { key: "tell_step", title: "Warning action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Required. ActionRoot command of this enemy played in full as the warning (for example GetAngry)." },
-        ParamDef { key: "fire_at", title: "Strike frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(50), tried: Tried::No, choices: &[], note: "22 to 180 frames into Warning action before the drop. The projectile hovers above the anchor until then. Nothing drops if the action ends first." },
+        ParamDef { key: "tell_step", title: "Warning action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "ActionRoot command of this enemy played in full as the warning (for example GetAngry). Set this or Warning AS command, not both." },
+        ParamDef { key: "tell_as", title: "Warning AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "ASCommand played in place as the warning while the enemy faces the target (for example Walk_Attacker), for an enemy with no action that ends by itself. Set this or Warning action, not both." },
+        ParamDef { key: "tell_frames", title: "Warning length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "22 to 180 frames of Warning AS command, not less than Strike frame. Leave a few frames after Strike frame so the drop is never cut off. Leave 0 with Warning action." },
+        ParamDef { key: "charge_fx", title: "Warning effect key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional effect key of this enemy's own effect user, started with the warning and faded out after it or when the attack is interrupted." },
+        ParamDef { key: "fire_at", title: "Strike frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(50), tried: Tried::No, choices: &[], note: "22 to 180 frames into the warning before the drop. The projectile hovers above the anchor until then. Nothing drops if the warning ends first." },
         ParamDef { key: "height", title: "Drop height", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::No, choices: &[], note: "1 to 10 metres above the anchor. Keep it below the ceiling of the rooms the enemy fights in." },
         ParamDef { key: "drop_speed", title: "Drop speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(8.0), tried: Tried::No, choices: &[], note: "1 to 30 metres a second straight down." },
         ParamDef { key: "damage", title: "Strike damage", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(4), tried: Tried::No, choices: &[], note: "0 to keep the donor's damage, or 1 to 16. 4 is one heart." },
-        ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(30), tried: Tried::No, choices: &[], note: "12 to 120 frames after Warning action ends." },
+        ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(30), tried: Tried::No, choices: &[], note: "12 to 120 frames after the warning ends." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the opening." },
         ParamDef { key: "spare_enemies", title: "Spare other enemies", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Stop the projectile from hitting other enemies. A donor that never hits them stays that way when this is off." },
         ParamDef { key: "anchor", title: "Drop anchor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("target"), tried: Tried::No, choices: ANCHORS, note: "Drop above the target or above the enemy itself." },
@@ -43,8 +47,12 @@ struct Strike {
     chance: i32,
     donor_actor: String,
     donor_projectile: String,
+    projectile_name: String,
     slot: String,
     tell_step: String,
+    tell_as: String,
+    tell_frames: i32,
+    charge_fx: String,
     fire_at: i32,
     height: f32,
     drop_speed: f32,
@@ -68,8 +76,12 @@ fn read(values: &[(String, J)], at: usize) -> Result<Strike, Fail> {
         chance: param_s32(&CARD, values, "chance", at)?,
         donor_actor: param_str(&CARD, values, "donor_actor", at)?,
         donor_projectile: param_str(&CARD, values, "donor_projectile", at)?,
+        projectile_name: param_str(&CARD, values, "projectile_name", at)?,
         slot: param_str(&CARD, values, "slot", at)?,
         tell_step: param_str(&CARD, values, "tell_step", at)?,
+        tell_as: param_str(&CARD, values, "tell_as", at)?,
+        tell_frames: param_s32(&CARD, values, "tell_frames", at)?,
+        charge_fx: param_str(&CARD, values, "charge_fx", at)?,
         fire_at: param_s32(&CARD, values, "fire_at", at)?,
         height: param_f32(&CARD, values, "height", at)?,
         drop_speed: param_f32(&CARD, values, "drop_speed", at)?,
@@ -82,7 +94,11 @@ fn read(values: &[(String, J)], at: usize) -> Result<Strike, Fail> {
         trigger,
         variation,
     };
-    for (name, v) in [("trigger", &s.trigger), ("variation", &s.variation), ("tell_step", &s.tell_step), ("slot", &s.slot), ("recover_as", &s.recover_as)] {
+    if s.tell_step.is_empty() == s.tell_as.is_empty() {
+        return Err(refuse("set exactly one of tell_step and tell_as".into()).into());
+    }
+    let tell: (&str, &String) = if s.tell_as.is_empty() { ("tell_step", &s.tell_step) } else { ("tell_as", &s.tell_as) };
+    for (name, v) in [("trigger", &s.trigger), ("variation", &s.variation), tell, ("slot", &s.slot), ("recover_as", &s.recover_as)] {
         if v.is_empty() || v.len() > 64 || !v.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(refuse(format!("invalid or missing {name} {v:?}")).into());
         }
@@ -98,6 +114,13 @@ fn read(values: &[(String, J)], at: usize) -> Result<Strike, Fail> {
     }
     if !(MIN_TELL..=180).contains(&s.fire_at) || !(12..=120).contains(&s.recovery) {
         return Err(refuse(format!("use {MIN_TELL} to 180 frames for fire_at and 12 to 120 for recovery")).into());
+    }
+    if s.tell_as.is_empty() {
+        if s.tell_frames != 0 {
+            return Err(refuse("tell_frames needs a tell_as".into()).into());
+        }
+    } else if !(MIN_TELL..=180).contains(&s.tell_frames) || s.tell_frames < s.fire_at {
+        return Err(refuse(format!("use {MIN_TELL} to 180 frames for tell_frames, and not less than fire_at")).into());
     }
     if !(1.0..=10.0).contains(&s.height) || !(1.0..=30.0).contains(&s.drop_speed) {
         return Err(refuse("use 1 to 10 for height and 1 to 30 for drop_speed".into()).into());
@@ -164,6 +187,12 @@ fn sleep_unfired(a: &mut Ainb, seed: &str, slot: &[u8]) -> Res<usize> {
     a.add_node(&hook::switch(seed, held, sleep, none))
 }
 
+fn posed_tell(a: &mut Ainb, seed: &str, s: &Strike) -> Res<usize> {
+    let play: usize = pose(a, &format!("{seed} pose"), s.tell_frames, &s.tell_as)?;
+    let face: usize = face_target(a, &format!("{seed} face"))?;
+    a.add_node(&timed(seed, &[play, face]))
+}
+
 fn build(a: &mut Ainb, seed: &str, tell: usize, s: &Strike) -> Res<usize> {
     let slot: Vec<u8> = gohma::key(a, &s.slot);
     let enter: usize = halt(a, seed)?;
@@ -175,10 +204,22 @@ fn build(a: &mut Ainb, seed: &str, tell: usize, s: &Strike) -> Res<usize> {
     let fire: usize = drop_down(a, &format!("{seed} drop"), &slot, s.drop_speed)?;
     let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} dropped")))?;
     let branch: usize = a.add_node(&run_of(&format!("{seed} branch"), &[hover, fire, rest], false))?;
-    let warn: usize = a.add_node(&timed(&format!("{seed} warning"), &[tell, branch]))?;
-    let open: usize = pose(a, &format!("{seed} opening"), s.recovery, &s.recover_as)?;
+    let mut parts: Vec<usize> = vec![tell, branch];
+    if !s.charge_fx.is_empty() {
+        parts.push(fx::cue(a, &format!("{seed} glow"), &s.charge_fx)?);
+    }
+    let warn: usize = a.add_node(&timed(&format!("{seed} warning"), &parts))?;
+    let mut open: usize = pose(a, &format!("{seed} opening"), s.recovery, &s.recover_as)?;
+    if !s.charge_fx.is_empty() {
+        let after: usize = fx::fade(a, &format!("{seed} glow end"), &s.charge_fx)?;
+        open = a.add_node(&timed(&format!("{seed} opening and glow end"), &[open, after]))?;
+    }
     let update: usize = hook::sequence(a, &format!("{seed} steps"), &[warn, open])?;
-    let leave: usize = sleep_unfired(a, &format!("{seed} leave"), &slot)?;
+    let mut leave: usize = sleep_unfired(a, &format!("{seed} leave"), &slot)?;
+    if !s.charge_fx.is_empty() {
+        let cut: usize = fx::fade(a, &format!("{seed} glow cut"), &s.charge_fx)?;
+        leave = a.add_node(&hook::both(&format!("{seed} leave and glow cut"), leave, cut))?;
+    }
     a.add_node(
         &Spec::composite(STATE, seed)
             .prop(0, "ChildStateSyncPolicy", s32_le(0))
@@ -191,9 +232,16 @@ fn build(a: &mut Ainb, seed: &str, tell: usize, s: &Strike) -> Res<usize> {
 pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, format!("{}: {why}", n.enemy)).at_change(at).at_card(CARD.id);
     let s: Strike = read(values, at)?;
+    if !s.charge_fx.is_empty() && !has_effect(es, rf, &n.base, &s.charge_fx)? {
+        return Err(refuse(format!("the enemy's effect user has no key {:?}", s.charge_fx)).into());
+    }
     let (path, _): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, CARD.id)?;
     let original: Ainb = original_graph(es, rf, st, &path)?;
-    let tell_root: usize = original.cmd_root(&s.tell_step).ok_or_else(|| refuse(format!("no {} action to warn with", s.tell_step)))?;
+    let tell_root: Option<usize> = if s.tell_as.is_empty() {
+        Some(original.cmd_root(&s.tell_step).ok_or_else(|| refuse(format!("no {} action to warn with", s.tell_step)))?)
+    } else {
+        None
+    };
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing action root graph"))?;
     if a.cmd_root(&s.trigger).is_none() {
         return Err(refuse(format!("no {} action", s.trigger)).into());
@@ -202,13 +250,17 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("{} already exists in ActionRoot", s.command)).into());
     }
     let seed: String = format!("{} overhead {}", n.enemy, s.command);
-    let tell: usize = tuned_copy(a, tell_root, &[], &format!("{seed} tell"))?.ok_or(E::Format("overhead_strike: the warning action is empty"))?;
+    let tell_seed: String = format!("{seed} tell");
+    let tell: usize = match tell_root {
+        Some(el) => tuned_copy(a, el, &[], &tell_seed)?.ok_or(E::Format("overhead_strike: the warning action is empty"))?,
+        None => posed_tell(a, &tell_seed, &s)?,
+    };
     let state: usize = build(a, &seed, tell, &s)?;
     add_command(a, &s.command, state, &format!("{seed} cmd"))?;
     if s.in_action_root {
         dispatch_in_root(a, &s.trigger, &format!("{seed} root"), &[state], s.chance)?;
     }
-    let projectile: String = derived_projectile_name(&s.donor_projectile, &n.enemy, "");
+    let projectile: String = derived_projectile_name(&s.donor_projectile, &n.enemy, &s.projectile_name);
     let convert: Conversion = Conversion { damage: s.damage, spare_enemies: s.spare_enemies, ignore_water: true, ..Conversion::default() };
     clone_projectile(&CARD, rf, st, at, &s.donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert)?;
     free_spawned_from_water(&CARD, rf, st, at, &s.donor_projectile, &projectile)?;
@@ -332,6 +384,81 @@ mod tests {
             ("anchor", J::from("ceiling")),
         ] {
             assert!(matches!(read(&values(std::slice::from_ref(&bad)), 0), Err(Fail::Refused(_))), "{bad:?}");
+        }
+    }
+
+    fn posed(extra: &[(&str, J)]) -> Vec<(String, J)> {
+        let base: [(&str, J); 5] = [
+            ("trigger", J::from("BasicAttack")),
+            ("variation", J::from("Bolt")),
+            ("tell_as", J::from("Walk_Attacker")),
+            ("tell_frames", J::Int(55)),
+            ("fire_at", J::Int(36)),
+        ];
+        base.iter().chain(extra).map(|(k, v)| ((*k).to_string(), v.clone())).collect()
+    }
+
+    #[test]
+    fn feat_overhead_strike_takes_exactly_one_kind_of_warning() {
+        for good in [("tell_frames", J::Int(36)), ("tell_frames", J::Int(180)), ("charge_fx", J::from("Attack"))] {
+            assert!(read(&posed(std::slice::from_ref(&good)), 0).is_ok(), "{good:?}");
+        }
+        for bad in [
+            ("tell_step", J::from("GetAngry")),
+            ("tell_as", J::from("")),
+            ("tell_as", J::from("Walk Attacker")),
+            ("tell_as", J::from("A".repeat(65).as_str())),
+            ("tell_frames", J::Int(0)),
+            ("tell_frames", J::Int(21)),
+            ("tell_frames", J::Int(35)),
+            ("tell_frames", J::Int(181)),
+        ] {
+            assert!(matches!(read(&posed(std::slice::from_ref(&bad)), 0), Err(Fail::Refused(_))), "{bad:?}");
+        }
+        assert!(matches!(read(&values(&[("tell_frames", J::Int(55))]), 0), Err(Fail::Refused(_))));
+    }
+
+    #[test]
+    fn feat_overhead_strike_warns_with_a_pose_and_an_effect_that_always_fades() {
+        let Some(mut rf) = romfs() else { return };
+        let card = |fx: &str| -> String {
+            format!(r#"{{"op":"behavior","id":"bolt","card":"overhead_strike","values":{{"trigger":"BasicAttack","variation":"Bolt","tell_as":"Walk_Attacker","tell_frames":55,"fire_at":36,"recover_as":"Walk","charge_fx":"{fx}"}}}}"#)
+        };
+        let wrong: String = refusal(run(&mut rf, "Enemy_Guay", &[&card("NoSuchKey")]));
+        assert!(wrong.contains("no key \"NoSuchKey\""), "{wrong}");
+        for (fx_key, cues, fades) in [("", 0, 0), ("Attack", 1, 2)] {
+            let a: Ainb = action_root(&run(&mut rf, "Enemy_Guay", &[&card(fx_key)]).unwrap());
+            let kids = |i: usize| -> Vec<usize> { a.params[i].group(2).iter().map(|p| p.a as usize).collect() };
+            let under = |top: usize| -> Vec<usize> {
+                let mut out: Vec<usize> = vec![top];
+                let mut at: usize = 0;
+                while at < out.len() {
+                    out.extend(kids(out[at]));
+                    at += 1;
+                }
+                out
+            };
+            let count = |top: usize, name: &str| -> usize { under(top).into_iter().filter(|&i| a.el_name(i) == name).count() };
+            let phases: Vec<usize> = kids(a.cmd_root("BasicAttack:Bolt").unwrap());
+            let &[enter, update, leave] = phases.as_slice() else { panic!("expected three phases") };
+            assert_eq!(a.el_name(enter), "Cct.ResetForwardSpeed.module");
+            let &[warn, open] = kids(update).as_slice() else { panic!("expected a warning and an opening") };
+            let parts: Vec<usize> = kids(warn);
+            assert_eq!(parts.len(), 2 + cues);
+            assert_eq!(a.prop_s32(warn, "ResultPolicy"), Some(1));
+            assert_eq!(a.prop_s32(parts[0], "ResultPolicy"), Some(1));
+            let &[pose, _] = kids(parts[0]).as_slice() else { panic!("expected a pose and a turn") };
+            let &[timer, play] = kids(pose).as_slice() else { panic!("expected a timer and an animation") };
+            assert_eq!(a.prop_f32(timer, "BaseFrameTime"), Some(55.0));
+            assert_eq!(a.prop_str(play, "ASCommand"), Some("Walk_Attacker"));
+            assert_eq!(count(parts[0], "ExecutePhysicsSetForwardDir"), 1);
+            assert_eq!(count(parts[1], SHOOT), 1);
+            assert_eq!(a.prop_f32(kids(kids(parts[1])[0])[0], "BaseFrameTime"), Some(36.0));
+            assert_eq!((count(warn, fx::EMIT), count(open, fx::FADE), count(leave, fx::FADE)), (cues, fades / 2, fades / 2));
+            assert_eq!(count(leave, SLEEP), 1);
+            for i in a.find_els(fx::EMIT).into_iter().filter(|&i| under(warn).contains(&i)) {
+                assert_eq!(a.in_str(i, "XLinkKeyName"), Some(fx_key));
+            }
         }
     }
 
@@ -474,6 +601,21 @@ mod tests {
             let a: Ainb = action_root(&ap);
             assert!(a.cmd_root("BasicAttack:Bolt").is_some() && a.cmd_root("BasicAttack:Pearl").is_some());
         }
+    }
+
+    #[test]
+    fn feat_overhead_strike_projectile_name_allows_stacking_two_strikes() {
+        let Some(mut rf) = romfs() else { return };
+        let first: String = strike("GetAngry", r#","projectile_name":"First""#);
+        let second: String = r#"{"op":"behavior","id":"bolt2","card":"overhead_strike","values":{"trigger":"BasicAttack","variation":"BoltTwo","slot":"ThunderTwo","projectile_name":"Second","chance":30,"tell_step":"GetAngry","fire_at":24,"height":9.0}}"#.to_string();
+        let ap: Applied = run(&mut rf, SHELL, &[first.as_str(), second.as_str()]).unwrap();
+        let a: Ainb = action_root(&ap);
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        assert!(a.cmd_root("BasicAttack:Bolt").is_some());
+        assert!(a.cmd_root("BasicAttack:BoltTwo").is_some());
+        assert_eq!(ap.extra_packs.len(), 4);
+        assert!(ap.extra_packs.iter().any(|p| p.actor.contains("First")));
+        assert!(ap.extra_packs.iter().any(|p| p.actor.contains("Second")));
     }
 
     #[test]

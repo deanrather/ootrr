@@ -241,6 +241,60 @@ fn clone_breath_module(
     Ok(cloned)
 }
 
+pub(super) fn chain_land_battle_verbs(
+    st: &mut State,
+    action_path: &str,
+    variation: &str,
+    label: &str,
+    before: &[(i32, &str)],
+    after: &[(i32, &str)],
+) -> Result<bool, Fail> {
+    let mut wired: bool = false;
+    for (seq_key, (_, sa)) in st.ainbs.iter_mut() {
+        if seq_key == action_path {
+            continue;
+        }
+        let invs: Vec<usize> = [INVOKE, SET_VERB]
+            .into_iter()
+            .flat_map(|cls| sa.find_els(cls))
+            .filter(|&i| sa.in_str(i, "ActionVerbVariation") == Some(variation))
+            .collect();
+        for (idx, inv) in invs.into_iter().enumerate() {
+            let parents: Vec<(usize, usize)> = sa.parents_of(inv);
+            if parents.is_empty() {
+                continue;
+            }
+            let clone_inv = |sa: &mut Ainb, seed: &str| -> Res<usize> {
+                if sa.params[inv].group(2).is_empty() {
+                    crate::ainb::graft::clone_leaf(sa, inv, seed)
+                } else {
+                    crate::ainb::graft::copy_sharing_sources(sa, inv, seed)
+                }
+            };
+            let mut chain: Vec<usize> = Vec::with_capacity(before.len() + 1 + after.len());
+            for (bi, &(verb, var)) in before.iter().enumerate() {
+                let n: usize = clone_inv(sa, &format!("{label} pre {idx} {bi}"))?;
+                sa.force_s32(n, "ActionVerb", verb)?;
+                sa.force_str_const(n, "ActionVerbVariation", var)?;
+                chain.push(n);
+            }
+            chain.push(inv);
+            for (ai, &(verb, var)) in after.iter().enumerate() {
+                let n: usize = clone_inv(sa, &format!("{label} post {idx} {ai}"))?;
+                sa.force_s32(n, "ActionVerb", verb)?;
+                sa.force_str_const(n, "ActionVerbVariation", var)?;
+                chain.push(n);
+            }
+            let seq: usize = hook::sequence(sa, &format!("{label} seq {idx}"), &chain)?;
+            for (parent, plug_idx) in parents {
+                sa.params[parent].plugs[plug_idx].a = seq as u32;
+            }
+            wired = true;
+        }
+    }
+    Ok(wired)
+}
+
 pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(CARD.id);
     check_values(values).map_err(|e| e.at_change(at))?;
@@ -364,48 +418,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, None)? {
         return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
     }
-    let mut wired_cool: bool = false;
-    for (seq_key, (_, sa)) in st.ainbs.iter_mut() {
-        if seq_key == &path {
-            continue;
-        }
-        let spin_invs: Vec<usize> = [INVOKE, SET_VERB]
-            .into_iter()
-            .flat_map(|cls| sa.find_els(cls))
-            .filter(|&i| sa.in_str(i, "ActionVerbVariation") == Some(variation.as_str()))
-            .collect();
-        for (idx, spin_inv) in spin_invs.into_iter().enumerate() {
-            let parents: Vec<(usize, usize)> = sa.parents_of(spin_inv);
-            if parents.is_empty() {
-                continue;
-            }
-            let clone_inv = |sa: &mut Ainb, seed: &str| -> Res<usize> {
-                if sa.params[spin_inv].group(2).is_empty() {
-                    crate::ainb::graft::clone_leaf(sa, spin_inv, seed)
-                } else {
-                    crate::ainb::graft::copy_sharing_sources(sa, spin_inv, seed)
-                }
-            };
-            let mut chain: Vec<usize> = Vec::with_capacity(3);
-            if let Some((tid, ref tvar)) = tell_info {
-                let tell_inv: usize = clone_inv(sa, &format!("{label} tell inv {idx}"))?;
-                sa.force_s32(tell_inv, "ActionVerb", tid)?;
-                sa.force_str_const(tell_inv, "ActionVerbVariation", tvar)?;
-                chain.push(tell_inv);
-            }
-            chain.push(spin_inv);
-            let cool_inv: usize = clone_inv(sa, &format!("{label} cool inv {idx}"))?;
-            sa.force_s32(cool_inv, "ActionVerb", WAIT_VERB)?;
-            sa.force_str_const(cool_inv, "ActionVerbVariation", &cool_var)?;
-            chain.push(cool_inv);
-            let seq: usize = hook::sequence(sa, &format!("{label} pair {idx}"), &chain)?;
-            for (parent, plug_idx) in parents {
-                sa.params[parent].plugs[plug_idx].a = seq as u32;
-            }
-            wired_cool = true;
-        }
-    }
-    if !wired_cool {
+    let pre: Vec<(i32, &str)> = tell_info.as_ref().map(|(tid, tvar)| (*tid, tvar.as_str())).into_iter().collect();
+    let post: [(i32, &str); 1] = [(WAIT_VERB, cool_var.as_str())];
+    if !chain_land_battle_verbs(st, &path, &variation, &label, &pre, &post)? {
         return Err(refuse(format!("Could not wire {cool_cmd} after {full_cmd} in LandBattle")).into());
     }
     Ok(())

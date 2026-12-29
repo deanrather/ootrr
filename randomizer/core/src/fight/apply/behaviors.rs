@@ -1,3 +1,4 @@
+mod action_cap;
 mod advanced;
 mod anubis;
 mod arrow_dodge;
@@ -6,6 +7,8 @@ pub(crate) mod chains;
 mod combat;
 mod feints;
 mod flight;
+mod flying_aggression;
+mod ground_field;
 #[cfg(test)]
 mod keese;
 mod miniboss;
@@ -609,6 +612,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0,
     },
     BehaviorCardDef {
+        id: "moblin_open_arena",
+        name: "Moblin Open Arena",
+        summary: "Bypass Spear Moblin's 2 m rail-distance aggro gate in Patrol and disable rail-steer and rail-snap warps in RushAttack.",
+        params: combat::MOBLIN_OPEN_ARENA_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
         id: "ignore_sand_surface_check",
         name: "Ignore Sand Surface Check",
         summary: "Cut QueryPhysicsIsMaterialContactToSphere checks across Leever action and LandBattle graphs so Leevers fight off sand.",
@@ -627,6 +637,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         name: "Gerudo Open Battle",
         summary: "Disable spin-attack arrest triggers, blank boss Arrest/Death cutscene events, switch to common battle presentation, and wire a private death table.",
         params: combat::GERUDO_OPEN_BATTLE_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
+        id: "land_battle_stance",
+        name: "Land Battle Stance",
+        summary: "Promote LandBattle ActionSeqContainer selector steps, enable guard-run against aiming players, and set AttackPermissionLimit.",
+        params: combat::LAND_BATTLE_STANCE_PARAMS,
         heap_extra: 0,
     },
     BehaviorCardDef {
@@ -820,6 +837,9 @@ pub const CARDS: &[BehaviorCardDef] = &[
     },
     projectile::CARD,
     overhead::CARD,
+    action_cap::CARD,
+    flying_aggression::CARD,
+    ground_field::CARD,
     selector_row::CARD,
     BehaviorCardDef {
         id: "handed_swings",
@@ -869,7 +889,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "selector_row" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "selector_row" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -1016,6 +1036,9 @@ pub(super) fn apply(
         "spin_attack" => spin::apply(base_pack, rf, n, st, at, values),
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
         "overhead_strike" => overhead::apply(base_pack, rf, n, st, at, values),
+        "action_cap" => action_cap::apply(base_pack, rf, n, st, at, values),
+        "flying_aggression" => flying_aggression::apply(base_pack, rf, n, st, at, values),
+        "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
@@ -1086,9 +1109,11 @@ pub(super) fn apply(
         "poe_big_free_roam" => poe::apply_poe_big_free_roam(def, base_pack, rf, n, st, at, values),
         "poe_strip_death_drops" => poe::apply_poe_strip_death_drops(def, base_pack, rf, n, st, at, values),
         "charge_stop_distance" => combat::apply_charge_stop_distance(def, base_pack, n, st, at, values),
+        "moblin_open_arena" => combat::apply_moblin_open_arena(def, base_pack, n, st, at, values),
         "ignore_sand_surface_check" => combat::apply_ignore_sand_surface_check(def, base_pack, rf, n, st, at, values, notes),
         "leever_chase_fix" => combat::apply_leever_chase_fix(def, base_pack, rf, n, st, at, values),
         "gerudo_open_battle" => combat::apply_gerudo_open_battle(def, base_pack, n, st, at, values),
+        "land_battle_stance" => combat::apply_land_battle_stance(def, base_pack, n, st, at, values),
         "custom_ground_drop" => combat::apply_custom_ground_drop(def, base_pack, rf, n, st, at, values),
         "anubis_home_symmetry" => miniboss::apply_anubis_home_symmetry(def, base_pack, n, st, at, values),
         "reroute_brain" => miniboss::apply_reroute_brain(def, base_pack, n, st, at, values),
@@ -3603,8 +3628,15 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 79);
-        assert_eq!(find("overhead_strike").unwrap().params.len(), 16);
+        assert_eq!(all.len(), 84);
+        assert_eq!(find("action_cap").unwrap().params.len(), 4);
+        assert_eq!(find("flying_aggression").unwrap().params.len(), 3);
+        assert_eq!(category_of("flying_aggression"), "Combat & Attacks");
+        assert_eq!(find("moblin_open_arena").unwrap().params.len(), 2);
+        assert_eq!(find("land_battle_stance").unwrap().params.len(), 3);
+        assert_eq!(find("ground_field").unwrap().params.len(), 16);
+        assert_eq!(category_of("ground_field"), "Combat & Attacks");
+        assert_eq!(find("overhead_strike").unwrap().params.len(), 20);
         assert_eq!(category_of("overhead_strike"), "Combat & Attacks");
         assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);
         assert_eq!(find("selector_row").unwrap().params.len(), 9);
@@ -3802,7 +3834,7 @@ mod tests {
         assert!(root.cmd_root("BasicAttack").is_some());
         assert!(root.cmd_root("BasicAttack:Feint").is_some());
         assert!(root.find_els("ExecuteGenericCounter").iter().any(|&i| root.prop_f32(i, "BaseFrameTime") == Some(19.0)));
-        assert!(es.iter().all(|e| ap.entries.contains(e)));
+        assert!(es.iter().filter(|e| e.name != pk::actor_file(base)).all(|e| ap.entries.contains(e)));
         assert!(matches!(apply_recipe(&es, &make(101), &mut rf), Err(Fail::Refused(_))));
     }
 

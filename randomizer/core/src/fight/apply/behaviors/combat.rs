@@ -4,7 +4,7 @@ use super::{
     bb_bool_row, bb_s32_row, ensure_bsa_slot_ainb, ensure_global_or_pack_ainb, find_entry, param_bool, param_f32, param_s32, param_str, read_global, wire_bb_table_prefer, BehaviorCardDef, ParamDef, ParamDefault,
 };
 use crate::ainb::build::Spec;
-use crate::ainb::{Ainb, Input, Plug};
+use crate::ainb::{retitle, Ainb, Input, Plug};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
 use crate::custom_enemies::pack as pk;
@@ -12,7 +12,7 @@ use crate::difficulty::enhance_enemies as ee;
 use crate::difficulty::elink;
 use crate::difficulty::hook::{self, flag, SWITCH};
 use crate::error::{Error as E, Res};
-use crate::fight::apply::{data, refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DAMAGE_RATES, DEATH_PARAM, Fail, Names, Note, SEQ, State, SHOOTER_PARAM};
+use crate::fight::apply::{ain_ref_opt, data, refd_opt, resolve_graph, resolve_ref, ATTACK_PARAM, DAMAGE_RATES, DEATH_PARAM, Fail, Names, Note, SEQ, State, SHOOTER_PARAM};
 use crate::fight::cards::{Tried, Type, Unit};
 use crate::fight::recipe::{Graph, Kind, Mode, Refusal};
 use crate::json::Json as J;
@@ -76,6 +76,12 @@ const SPHERE_CAST_QUERY: &str = "QueryPhysicsCastShapeEntitySphereWithLayerHitMa
 pub const CAN_HURT_OTHER_ENEMIES_PARAMS: &[ParamDef] = &[
     ParamDef { key: "enabled", title: "Can Hurt Other Enemies", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Switches enemy attack sensors to AttackAll/AttackAllReceipt and sets ForceOverwriteAffiliation to Neutral so attacks damage other enemies." },
     ParamDef { key: "protect_self", title: "Protect Self From Own Attack", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Tags AttackParam with an AttackIdentifier and adds it to this enemy's SensorHitParam DamageBlackList (other copies of the same enemy type share this protection)." },
+];
+
+pub const LAND_BATTLE_STANCE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "unlock_step", title: "Unlock Selector Step", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "When non-empty (for example Step3), points base and lower Step* and Step*_LowLife selectors in LandBattle ActionSeqContainer to that step." },
+    ParamDef { key: "guard_run_by_aiming", title: "Guard Run Against Aiming", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Sets IsGuardRunByAiming to true in LandBattle ActionSeqContainer so the enemy keeps guard up while closing on an aiming player." },
+    ParamDef { key: "attack_permission_limit", title: "Attack Permission Limit", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "When > 0, sets AttackPermissionLimit in LandBattle ActionSeqContainer." },
 ];
 
 pub const ATTACK_ELEMENT_PARAMS: &[ParamDef] = &[
@@ -202,6 +208,11 @@ pub const CHARGE_STOP_DISTANCE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "stop_distance", title: "Stop Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.5), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
+pub const MOBLIN_OPEN_ARENA_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "patrol_module", title: "Patrol Brain Module", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("AI/Moblin.brain.Patrol.module.ainb"), tried: Tried::No, choices: &[], note: "" },
+    ParamDef { key: "rush_module", title: "Rush Action Module", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("AI/Moblin.action.RushAttack.module.ainb"), tried: Tried::No, choices: &[], note: "" },
+];
+
 pub const IGNORE_SAND_SURFACE_CHECK_PARAMS: &[ParamDef] = &[
     ParamDef { key: "enabled", title: "Ignore Sand Surface Check", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "use_fixed_land_battle", title: "Use Fixed Leever LandBattle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
@@ -300,6 +311,136 @@ pub(super) fn apply_charge_stop_distance(
         }
     };
     a.force_f32(cmp, F32_BASE, stop_dist)?;
+    Ok(())
+}
+
+pub(super) fn apply_moblin_open_arena(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let patrol_mod: String = param_str(def, values, "patrol_module", at)?;
+    let rush_mod: String = param_str(def, values, "rush_module", at)?;
+
+    let patrol_new: String = st.ensure_ainb(base_pack, n, &patrol_mod)?;
+    st.repoint_ainb(base_pack, n, &patrol_mod, &patrol_new, &mut BS::new())?;
+    {
+        let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&patrol_mod).ok_or(E::Format("moblin_open_arena: patrol module missing"))?;
+        let search_nodes: Vec<usize> = a.find_els("EnemyCommmon.PerceptionTargetSearchAndSet.module");
+        let &[search] = search_nodes.as_slice() else {
+            return Err(E::Format("moblin_open_arena: patrol module lacks single target search").into());
+        };
+        let battle_setters: Vec<usize> = a
+            .find_els("OneShotBSABrainVerbSetter")
+            .into_iter()
+            .filter(|&i| a.prop_s32(i, "BrainVerb") == Some(12))
+            .collect();
+        let &[setter] = battle_setters.as_slice() else {
+            return Err(E::Format("moblin_open_arena: patrol module lacks LandBattle verb setter").into());
+        };
+        let battle_entry: usize = a
+            .parents_of(setter)
+            .into_iter()
+            .map(|(p, _)| p)
+            .find(|&p| a.el_type(p) == crate::ainb::graft::SIMULTANEOUS)
+            .unwrap_or(setter);
+        let mut wired: bool = false;
+        for p in &mut a.params[search].plugs {
+            if a.pool.get(p.b) == Some("TargetFound") {
+                p.a = battle_entry as u32;
+                wired = true;
+            }
+        }
+        if !wired {
+            return Err(E::Format("moblin_open_arena: patrol search lacks TargetFound plug").into());
+        }
+    }
+
+    let rush_new: String = st.ensure_ainb(base_pack, n, &rush_mod)?;
+    st.repoint_ainb(base_pack, n, &rush_mod, &rush_new, &mut BS::new())?;
+    {
+        let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&rush_mod).ok_or(E::Format("moblin_open_arena: rush module missing"))?;
+        let warps: Vec<usize> = a.find_els("OneshotWarpToTargetPosAndRot");
+        let &[warp] = warps.as_slice() else {
+            return Err(E::Format("moblin_open_arena: rush module lacks single rail warp").into());
+        };
+        let warp_sim: usize = a
+            .parents_of(warp)
+            .into_iter()
+            .map(|(p, _)| p)
+            .find(|&p| a.el_type(p) == crate::ainb::graft::SIMULTANEOUS)
+            .ok_or(E::Format("moblin_open_arena: rush warp lacks parent Simultaneous"))?;
+        let warp_sel: usize = a
+            .parents_of(warp_sim)
+            .into_iter()
+            .map(|(p, _)| p)
+            .find(|&p| a.el_name(p) == "SelectorMathLessOrEqualF32")
+            .ok_or(E::Format("moblin_open_arena: rush warp lacks parent SelectorMathLessOrEqualF32"))?;
+        let dummy: usize = a.params[warp_sel]
+            .plugs
+            .iter()
+            .find(|p| a.pool.get(p.b) == Some("if_true"))
+            .map(|p| p.a as usize)
+            .ok_or(E::Format("moblin_open_arena: rush warp selector lacks if_true dummy"))?;
+        let mut bypassed_warp: bool = false;
+        for p in &mut a.params[warp_sel].plugs {
+            if a.pool.get(p.b) == Some("if_false") && p.a as usize == warp_sim {
+                p.a = dummy as u32;
+                bypassed_warp = true;
+            }
+        }
+        if !bypassed_warp {
+            return Err(E::Format("moblin_open_arena: rush warp selector lacks if_false branch").into());
+        }
+
+        let rail_steers: Vec<usize> = a
+            .find_els("ExecutePhysicsSetForwardDir")
+            .into_iter()
+            .filter(|&i| super::feints::input_closure(a, i).into_iter().any(|k| a.el_name(k) == "QueryActorGetNearestPointOnRail"))
+            .collect();
+        for steer in rail_steers {
+            for (parent, plug_idx) in a.parents_of(steer) {
+                if a.el_type(parent) == crate::ainb::graft::SIMULTANEOUS {
+                    a.params[parent].plugs[plug_idx].a = dummy as u32;
+                }
+            }
+        }
+
+        let pos_qs: Vec<usize> = a
+            .find_els("QueryTargetGetTargetInfoPosition")
+            .into_iter()
+            .filter(|&q| a.in_s32(q, "TargetSlot") == Some(1))
+            .collect();
+        let act_qs: Vec<usize> = a
+            .find_els("QueryTargetGetTargetInfoActor")
+            .into_iter()
+            .filter(|&q| a.in_s32(q, "TargetSlot") == Some(0))
+            .collect();
+        if let (&[pos_q], &[act_q]) = (pos_qs.as_slice(), act_qs.as_slice()) {
+            let mut rewire: Vec<usize> = Vec::new();
+            for i in 0..a.els.len() {
+                for g in a.input_ids(i, 4) {
+                    if let Some(x) = a.input(4, g) {
+                        let is_pos_link: bool = x.src == pos_q as i16 && x.plug == 0 && x.flags == 0;
+                        let is_bb_target: bool = x.src == -1
+                            && x.flags == crate::ainb::build::LINKED
+                            && matches!(a.el_name(i), "QueryPhysicsCctCalcDirRotateToTarget" | "QueryMathCalcDirAndDistToTarget");
+                        if is_pos_link || is_bb_target {
+                            rewire.push(g);
+                        }
+                    }
+                }
+            }
+            for g in rewire {
+                a.set_in_link(4, g, act_q as i16, 3)?;
+                a.set_in_flags(4, g, 0)?;
+            }
+        }
+    }
+
     Ok(())
 }
 
@@ -800,6 +941,114 @@ pub(super) fn apply_gerudo_open_battle(
     Ok(())
 }
 
+pub(super) fn apply_land_battle_stance(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let unlock_step: String = param_str(def, values, "unlock_step", at)?;
+    let guard_aim: bool = param_bool(def, values, "guard_run_by_aiming", at)?;
+    let perm_limit: i32 = param_s32(def, values, "attack_permission_limit", at)?;
+    if perm_limit < 0 {
+        return Err(Refusal::new(Kind::BadValue, "land_battle_stance: attack_permission_limit must be >= 0".to_string()).at_change(at).at_card(def.id).into());
+    }
+    if unlock_step.is_empty() && !guard_aim && perm_limit == 0 {
+        return Ok(());
+    }
+    let bsa_old: String = st.resolve_and_wire_data(base_pack, n, crate::fight::apply::BSA_PARAM, at)?;
+    let sched_old: String = refd_opt(base_pack, &bsa_old, "SchedulerParamPath")
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("land_battle_stance: {} BSAParam lacks SchedulerParamPath", n.base)).at_change(at).at_card(def.id))?;
+    let sched_new: String = st.ensure_byml(base_pack, &sched_old, n.new(&sched_old))?;
+    if let Some((_, bby)) = st.bymls.get_mut(&bsa_old) {
+        bby.root.set("SchedulerParamPath", Nd::Str(pk::work(&sched_new)));
+    }
+    let sched_base: By = By::parse(&find_entry(base_pack, &sched_old)?.data)?;
+    let mut asc_targets: Vec<(usize, String)> = Vec::new();
+    if let Some(verbs) = sched_base.root.get("BrainVerbs").and_then(Nd::as_arr) {
+        for (idx, verb) in verbs.iter().enumerate() {
+            if let Some(asc_ref) = verb.get("ActionSeqContainer").and_then(Nd::as_str)
+                && asc_ref.contains("LandBattle")
+                && let Some(asc_old) = resolve_ref(asc_ref)
+            {
+                asc_targets.push((idx, asc_old));
+            }
+        }
+        if asc_targets.is_empty() {
+            for (idx, verb) in verbs.iter().enumerate() {
+                if let Some(asc_ref) = verb.get("ActionSeqContainer").and_then(Nd::as_str)
+                    && !asc_ref.is_empty()
+                    && let Some(asc_old) = resolve_ref(asc_ref)
+                {
+                    asc_targets.push((idx, asc_old));
+                    break;
+                }
+            }
+        }
+    }
+    if asc_targets.is_empty() {
+        return Err(Refusal::new(Kind::DataFile, format!("land_battle_stance: {} SchedulerParam has no ActionSeqContainer", n.base)).at_change(at).at_card(def.id).into());
+    }
+    for (idx, asc_old) in asc_targets {
+        let asc_new: String = st.ensure_byml(base_pack, &asc_old, n.new(&asc_old))?;
+        if let Some((_, sby)) = st.bymls.get_mut(&sched_old)
+            && let Some(verbs) = sby.root.get_mut("BrainVerbs").and_then(Nd::as_arr_mut)
+            && let Some(verb) = verbs.get_mut(idx)
+        {
+            verb.set("ActionSeqContainer", Nd::Str(pk::work(&asc_new)));
+        }
+        let (_, aby): &mut (String, By) = st.bymls.get_mut(&asc_old).ok_or(E::Format("land_battle_stance: ActionSeqContainer missing"))?;
+        let seqs: &mut Vec<Nd> = aby
+            .root
+            .get_mut("ActionSeqs")
+            .and_then(Nd::as_arr_mut)
+            .ok_or(E::Format("land_battle_stance: ActionSeqContainer has no ActionSeqs"))?;
+        for seq in seqs.iter_mut() {
+            if !unlock_step.is_empty() {
+                let low_key: String = format!("{unlock_step}_LowLife");
+                let (target_normal, target_low): (String, Option<String>) = {
+                    let map: &Nd = seq
+                        .get("AddActionVerbContSelectorPaths")
+                        .ok_or_else(|| Refusal::new(Kind::DataFile, "land_battle_stance: ActionSeq lacks AddActionVerbContSelectorPaths".to_string()).at_change(at).at_card(def.id))?;
+                    let norm: String = map
+                        .get(&unlock_step)
+                        .and_then(Nd::as_str)
+                        .map(str::to_string)
+                        .ok_or_else(|| Refusal::new(Kind::BadValue, format!("land_battle_stance: selector step {unlock_step} not found")).at_change(at).at_card(def.id))?;
+                    let low: Option<String> = map.get(&low_key).and_then(Nd::as_str).map(str::to_string);
+                    (norm, low)
+                };
+                seq.set("ActionVerbContainerSelectorPath", Nd::Str(target_normal.clone()));
+                let want_num: Option<u32> = unlock_step.strip_prefix("Step").and_then(|s| s.parse::<u32>().ok());
+                if let Some(Nd::Map(entries)) = seq.get_mut("AddActionVerbContSelectorPaths") {
+                    for (k, v) in entries.iter_mut() {
+                        let base_k: Option<&str> = k.strip_prefix("Step");
+                        let is_low: bool = k.ends_with("_LowLife");
+                        let k_num: Option<u32> = base_k.and_then(|s| s.strip_suffix("_LowLife").unwrap_or(s).parse::<u32>().ok());
+                        let in_range: bool = want_num.zip(k_num).is_none_or(|(w, n)| n <= w);
+                        if base_k.is_some() && !is_low && in_range {
+                            *v = Nd::Str(target_normal.clone());
+                        } else if base_k.is_some() && is_low && in_range
+                            && let Some(ref low) = target_low
+                        {
+                            *v = Nd::Str(low.clone());
+                        }
+                    }
+                }
+            }
+            if guard_aim {
+                seq.set("IsGuardRunByAiming", Nd::Bool(true));
+            }
+            if perm_limit > 0 {
+                seq.set("AttackPermissionLimit", Nd::I32(perm_limit));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn apply_custom_ground_drop(
     def: &BehaviorCardDef,
     base_pack: &[Entry],
@@ -1158,8 +1407,11 @@ pub(super) struct Conversion<'a> {
     pub elink_user: &'a str,
     pub spare_enemies: bool,
     pub ignore_water: bool,
+    pub survive_water: bool,
 }
 
+const IN_WATER: &str = "QueryPhysicsMainRigidBodyIsInWater";
+const WATER_CONTACT: &str = "StraightIsCheckWaterContact";
 const ENEMY_LAYER: &str = "Enemy";
 const BUOYANCY_OFF: &str = "Disable";
 const BODY_ROWS: &str = "RigidBodyEntityNamePathAry";
@@ -1284,6 +1536,52 @@ fn ignore_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, r
     Ok(())
 }
 
+fn survive_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+    let actor: String = pk::actor_file(donor);
+    if let Some(info_old) = refd_opt(base, &actor, "Components/AIInfoRef")
+        && let Some(path) = ain_ref_opt(base, &info_old, "RootAIRef")
+    {
+        let mut a: Ainb = Ainb::parse(&find_entry(base, &path)?.data)?;
+        let wet: Vec<usize> = a.find_els(IN_WATER);
+        if !wet.is_empty() {
+            for i in 0..a.els.len() {
+                let fed: Vec<String> = a
+                    .input_ids(i, BOOL)
+                    .into_iter()
+                    .filter_map(|g| a.input(BOOL, g))
+                    .filter(|x| usize::try_from(x.src).is_ok_and(|s| wet.contains(&s)))
+                    .map(|x| a.s(x.name).to_string())
+                    .collect();
+                for input in &fed {
+                    a.force_bool(i, input, false)?;
+                }
+                if !fed.is_empty() {
+                    a.sync_queries(i)?;
+                }
+            }
+            let spots: Vec<u16> = wet.iter().filter_map(|&w| a.query_pos(w)).map(|p| p as u16).collect();
+            if (0..a.els.len()).any(|i| a.queries_read(i).iter().any(|q| spots.contains(q))) {
+                return Err(Refusal::new(Kind::Graph, format!("{donor} reads {IN_WATER} in a way survive_water cannot cut")).into());
+            }
+            retitle(&mut a, &format!("{name}.root"));
+            let info_new: String = format!("AI/AIInfo/{name}.engine__actor__AIInfo.bgyml");
+            let mut info: By = By::parse(&find_entry(base, &info_old)?.data)?;
+            info.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{name}.root.ain")));
+            out.push(Entry { name: format!("AI/{name}.root.ainb"), data: a.write()? });
+            out.push(Entry { name: info_new.clone(), data: info.write()? });
+            refs.push(("AIInfoRef", format!("?{info_new}")));
+        }
+    }
+    if let Some(shoot_old) = refd_opt(base, &actor, "Components/ShootableRef") {
+        let mut shoot: By = By::parse(&find_entry(base, &shoot_old)?.data)?;
+        shoot.root.set(WATER_CONTACT, Nd::Bool(false));
+        let shoot_new: String = format!("Component/ShootableParam/{name}.game__component__ShootableParam.bgyml");
+        out.push(Entry { name: shoot_new.clone(), data: shoot.write()? });
+        refs.push(("ShootableRef", format!("?{shoot_new}")));
+    }
+    Ok(())
+}
+
 pub(super) fn free_spawned_from_water(def: &BehaviorCardDef, rf: &mut Romfs, st: &mut State, at: usize, donor: &str, projectile: &str) -> Result<(), Fail> {
     let base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(donor))?)?;
     let Some(path) = refd_opt(&base, &pk::actor_file(donor), "Components/ShooterRef") else {
@@ -1385,6 +1683,9 @@ impl Conversion<'_> {
         }
         if self.ignore_water {
             ignore_water(base, donor, name, out, refs)?;
+        }
+        if self.survive_water {
+            survive_water(base, donor, name, out, refs)?;
         }
         Ok(())
     }
@@ -2959,5 +3260,54 @@ mod tests {
             assert_eq!(sw_ty, SWITCH, "{enemy} Walk root should be BoolSelector");
             assert_eq!(root_a.prop_bool(walk_node, "IsNoSelectWhenChildBusy"), Some(false), "{enemy} switch should interrupt Walk when paralyzed");
         }
+    }
+
+    #[test]
+    fn feat_moblin_open_arena_bypasses_rail_gate_and_warp_and_audits_clean() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let es: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Moblin")).unwrap()).unwrap();
+        let r: Recipe = Recipe {
+            format: FORMAT_V2,
+            enemy: "Enemy_Moblin".to_string(),
+            base: "Enemy_Moblin".to_string(),
+            changes: vec![Change::Behavior {
+                id: "open_arena".to_string(),
+                card: "moblin_open_arena".to_string(),
+                values: Vec::new(),
+            }],
+            enhanced: Vec::new(),
+            multiplayer: Vec::new(),
+            inherit_base_layers: true,
+            layout: None,
+        };
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        for name in &ap.own {
+            if name.ends_with(".ainb") {
+                let e: &Entry = find_entry(&ap.entries, name).unwrap();
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{name}: {:?}", audit(&a));
+            }
+        }
+        let patrol_name: &String = ap.own.iter().find(|n| n.contains("Patrol") && n.ends_with(".ainb")).unwrap();
+        let patrol_a: Ainb = Ainb::parse(&find_entry(&ap.entries, patrol_name).unwrap().data).unwrap();
+        let search: usize = patrol_a.find_els("EnemyCommmon.PerceptionTargetSearchAndSet.module")[0];
+        let found: usize = patrol_a.params[search].plugs.iter().find(|p| patrol_a.pool.get(p.b) == Some("TargetFound")).unwrap().a as usize;
+        assert_eq!(patrol_a.el_type(found), crate::ainb::graft::SIMULTANEOUS);
+
+        let rush_name: &String = ap.own.iter().find(|n| n.contains("RushAttack") && n.ends_with(".ainb")).unwrap();
+        let rush_a: Ainb = Ainb::parse(&find_entry(&ap.entries, rush_name).unwrap().data).unwrap();
+        let warp: usize = rush_a.find_els("OneshotWarpToTargetPosAndRot")[0];
+        let warp_sim: usize = rush_a.parents_of(warp).into_iter().map(|(p, _)| p).find(|&p| rush_a.el_type(p) == crate::ainb::graft::SIMULTANEOUS).unwrap();
+        assert!(rush_a.parents_of(warp_sim).is_empty(), "rail-snap warp should be unreachable");
+        let act_q: usize = rush_a.find_els("QueryTargetGetTargetInfoActor")[0];
+        let move_set: usize = rush_a.find_els("ExecuteBlackboardSetVec3fToBlackBoard")[0];
+        let vec_in: usize = rush_a.find_in(move_set, 4, "Vector").unwrap();
+        let x: crate::ainb::Input = rush_a.input(4, vec_in).unwrap();
+        assert_eq!(x.src, act_q as i16);
+        assert_eq!(x.plug, 3);
     }
 }
