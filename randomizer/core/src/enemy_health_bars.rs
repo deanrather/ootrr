@@ -1,6 +1,7 @@
 use std::f32::consts::TAU;
 
 pub mod item;
+pub mod look;
 
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb, Plug};
@@ -66,8 +67,9 @@ const BYML_VER: u16 = 7;
 pub enum Mode {
     #[default]
     Off,
+    Junk,
+    Key,
     On,
-    Item,
 }
 
 impl Mode {
@@ -76,7 +78,11 @@ impl Mode {
     }
 
     pub fn shuffled(self) -> bool {
-        self == Mode::Item
+        matches!(self, Mode::Junk | Mode::Key)
+    }
+
+    pub fn key(self) -> bool {
+        self == Mode::Key
     }
 
     pub fn gate(self) -> Option<&'static str> {
@@ -87,7 +93,7 @@ impl Mode {
         match self {
             Mode::Off => Vec::new(),
             Mode::On => vec![NOTE.to_string()],
-            Mode::Item => vec![NOTE.to_string(), item::NOTE.to_string()],
+            Mode::Junk | Mode::Key => vec![NOTE.to_string(), item::NOTE.to_string()],
         }
     }
 }
@@ -95,16 +101,22 @@ impl Mode {
 pub fn setting() -> Setting {
     Setting::choice(NUM, SETTING, "world", "Enemy Health Bars", "off")
         .tip(NOTE)
-        .opt("off", "Off", "Enemies show no health bar.")
-        .opt("on", "Always On", "Shows a ring of small hearts above the enemy you are Z-targeting from the start.")
-        .opt("item", "Shuffled Item", "Adds the Enemy Health Bar to the item pool. Until you find it, Z-targeting shows no hearts.")
+        .opt("off", "None", "Enemies show no health bar.")
+        .wire_code(0)
+        .opt("junk", "Junk Item", "Adds Health Sight to the item pool in small chests.")
+        .wire_code(2)
+        .opt("key", "Key Item", "Adds Health Sight to the item pool in big chests.")
+        .wire_code(3)
+        .opt("on", "Start With", "Shows a ring of small hearts above the enemy you are Z-targeting from the start.")
+        .wire_code(1)
 }
 
 pub fn read(s: &St, bad: &mut Vec<String>) -> Mode {
     match s.text(SETTING) {
         Ok("off") => Mode::Off,
+        Ok("junk") => Mode::Junk,
+        Ok("key") => Mode::Key,
         Ok("on") => Mode::On,
-        Ok("item") => Mode::Item,
         Ok(v) => {
             bad.push(format!("{SETTING} is {v}, which is not a known choice"));
             Mode::Off
@@ -524,7 +536,7 @@ mod tests {
     fn feat_the_default_string_is_unchanged_and_every_mode_round_trips() {
         assert_eq!(St::default().encode().unwrap(), "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B");
         assert_eq!(with("off").encode().unwrap(), St::default().encode().unwrap());
-        for (id, mode) in [("off", Mode::Off), ("on", Mode::On), ("item", Mode::Item)] {
+        for (id, mode) in [("off", Mode::Off), ("junk", Mode::Junk), ("key", Mode::Key), ("on", Mode::On)] {
             let back: St = St::decode(&with(id).encode().unwrap()).unwrap().settings;
             assert_eq!(back.text(SETTING).unwrap(), id);
             let mut bad: Vec<String> = Vec::new();
@@ -535,7 +547,20 @@ mod tests {
     }
 
     #[test]
-    fn feat_always_on_reads_a_string_written_by_the_old_toggle() {
+    fn feat_the_menu_lists_four_choices_in_order_and_keeps_their_wire_codes() {
+        let s: Setting = setting();
+        let rows: Vec<(&str, &str, Option<usize>)> = s.choices.iter().map(|c| (c.id.as_str(), c.label.as_str(), c.wire)).collect();
+        assert_eq!(rows, [("off", "None", Some(0)), ("junk", "Junk Item", Some(2)), ("key", "Key Item", Some(3)), ("on", "Start With", Some(1))]);
+        assert_eq!(s.default, Value::s("off"));
+        let on = |f: fn(Mode) -> bool| -> Vec<Mode> { [Mode::Off, Mode::Junk, Mode::Key, Mode::On].into_iter().filter(|m| f(*m)).collect() };
+        assert_eq!(on(Mode::on), [Mode::Junk, Mode::Key, Mode::On]);
+        assert_eq!(on(Mode::shuffled), [Mode::Junk, Mode::Key]);
+        assert_eq!(on(Mode::key), [Mode::Key]);
+        assert_eq!(on(|m| m.gate() == Some(item::FLAG)), [Mode::Junk, Mode::Key]);
+    }
+
+    #[test]
+    fn feat_start_with_reads_a_string_written_by_the_old_toggle() {
         let new: &Schema = crate::settings::schema();
         let mut old: Schema = new.clone();
         let at: usize = old.settings.iter().position(|s| s.id == SETTING).unwrap();

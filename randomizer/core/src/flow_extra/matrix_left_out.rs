@@ -373,7 +373,7 @@ pub const LEFT_OUT: &[(&str, &[&str])] = &[
     (
         "a mod item with no actor: it only sets its saved flag where it is found, enemy_health_bars::item's own tests cover every carrier family",
         &[
-            "Enemy Health Bar",
+            "Health Sight",
         ],
     ),
     (

@@ -469,7 +469,8 @@ pub mod tests {
                 for n in shelves {
                     let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&read(&mut rf, &format!("Pack/Actor/{n}.pack.zs"))).unwrap();
                     if bs.is_bar() {
-                        assert!(crate::sarc::get(&es, crate::enemy_health_bars::item::HEART_MODEL).is_some(), "{n} stands as a heart");
+                        let table: Byml = Byml::parse(&read(&mut rf, crate::pickup_pack::rows::ACTOR_INFO)).unwrap();
+                        crate::enemy_health_bars::look::shown(&rst, &table, &es, &n).unwrap();
                         continue;
                     }
                     let file: String = crate::boss_souls::tbox::anim_file(&n);

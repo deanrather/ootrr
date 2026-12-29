@@ -6,7 +6,7 @@ use crate::boss_souls::chest::CONTENT;
 use crate::boss_shuffle::Pairing as Pg;
 use crate::boss_souls::{of_item, of_tag, said, Boss};
 use crate::byml::{Byml, Node};
-use crate::enemy_health_bars::{item, HEART_BASE};
+use crate::enemy_health_bars::{item, look, HEART_BASE};
 use crate::error::{Error as E, Res};
 use crate::msbt::Msbt;
 use crate::pickup_pack::actor::{own_name_ref, pouch_file, ANIM_REF, MODEL_REF, NAME_REF, POUCH_REF};
@@ -173,8 +173,10 @@ pub fn stage(rf: &mut Romfs, base: &P, tags: &BS<&'static str>) -> Res<Vec<Strin
         }
         if b.is_bar() {
             let raw: Vec<u8> = item::content_pack(rf, &vanilla, &quiet)?;
-            silver_box::record_pack(&mut rst, base, &peers, &n, &raw, zs::dict_of(&vz), &silver_box::fresh(&n))?;
+            silver_box::record_pack(&mut rst, base, &peers, &n, &raw, zs::dict_of(&vz), &item::fresh())?;
             silver_box::wear_rows(&mut tables, &n, HEART_BASE, &item::LOOK_ROW)?;
+            let line: look::Line = look::stage_model(rf, base, &mut rst)?;
+            tables[0] = look::table_row(&tables[0], &n, &line)?;
             made.push(n);
             continue;
         }
@@ -189,8 +191,10 @@ pub fn stage(rf: &mut Romfs, base: &P, tags: &BS<&'static str>) -> Res<Vec<Strin
 }
 
 pub fn check(rf: &mut Romfs, base: &P, names: &[String]) -> Res<()> {
+    let table: Byml = Byml::parse(&silver_box::load(rf, base, ACTOR_INFO)?.0)?;
     silver_box::check_quiet_packs(rf, base, names, &|rst: &Rst, es: &[sarc::Entry], y: &Byml, n: &str| {
         if n == item::CONTENT {
+            look::shown(rst, &table, es, n)?;
             return item::content_check(rst, es, y);
         }
         let have: Vec<(String, String)> = refs(y);
@@ -222,7 +226,7 @@ pub fn report(names: &[String]) -> String {
         out.push(format!("Boss souls in chests and at gifts rise and are held up as a small figure of the boss, through their own chest content actors: {}. Each is its own pouch item that adds nothing, and its get window names the soul.", souls.join(", ")));
     }
     if souls.len() < names.len() {
-        out.push(format!("The {} in a chest or at a gift rises and is held up as a heart, through its own chest content actor {}, a pouch item that adds nothing.", item::ITEM, item::CONTENT));
+        out.push(format!("{} in a chest or at a gift rises and is held up as a line of {} small hearts, through its own chest content actor {}, a pouch item that adds nothing.", item::ITEM, look::HEARTS, item::CONTENT));
     }
     out.join("\n")
 }
