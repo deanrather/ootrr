@@ -40,6 +40,7 @@ mod files;
 mod fills;
 mod flag_watch;
 mod flags;
+mod flights;
 mod gate_try;
 mod graph;
 mod graph_live;
