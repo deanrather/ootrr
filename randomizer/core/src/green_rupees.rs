@@ -195,6 +195,17 @@ mod tests {
     }
 
     #[test]
+    fn feat_excluded_checks_hold_rupees_with_no_ammo_drops() {
+        let d: Data = Data::load().unwrap();
+        let v: [(&str, Value); 1] = [(crate::difficulty::NO_AMMO, Value::Bool(true))];
+        let names: Vec<String> = roll(&d, &many(&v), "green rupees").seed_file.placements.keys().filter(|l| l.starts_with("KF ")).cloned().collect();
+        let list: Vec<&str> = names.iter().map(|l| l.as_str()).collect();
+        let g: Generated = roll(&d, &many(&[v[0].clone(), ("disabled_locations", Value::set(&list))]), "green rupees");
+        let other: Vec<&String> = names.iter().filter(|l| ![FROM, TO].contains(&g.seed_file.placements[*l].as_str())).collect();
+        assert!(!names.is_empty() && other.is_empty(), "{other:?}");
+    }
+
+    #[test]
     fn feat_added_supplies_settle_against_the_missing_rupees() {
         let d: Data = Data::load().unwrap();
         let of = |v: &[(&str, isize)]| v.iter().map(|(k, n)| (k.to_string(), *n)).collect::<BM<String, isize>>();
