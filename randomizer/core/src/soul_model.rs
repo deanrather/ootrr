@@ -328,6 +328,7 @@ fn unpacked(path: &str) -> String {
     }
 }
 
+#[cfg(test)]
 fn xyz(n: Option<&Node>) -> Option<[f32; 3]> {
     let f = |k: &str| -> Option<f32> {
         match n?.get(k)? {
