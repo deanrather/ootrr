@@ -17,7 +17,7 @@ pub const EVENT_TABLE: &str = "RSDB/EventSetting.Product.111.rstbl.byml.zs";
 const SETTING_TEMPLATE: &str = "Field_TunnelTooSmall";
 const UNUSED_ANIME: &str = "使用しない";
 const PAN_FRAMES: i32 = 90;
-const HOLD_FRAMES: i32 = 120;
+const HOLD_FRAMES: i32 = 150;
 const TRUE: u32 = 0x8000_0001;
 const FALSE: u32 = 0;
 
@@ -256,6 +256,12 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn death_mountain_crater_is_open_sky() {
+        assert!(has_open_sky("DeathMountainCrater_Child"));
+        assert!(has_open_sky("DeathMountainCrater_Adult"));
+    }
 
     #[test]
     fn clear_sky_flow_and_tables_stage_cleanly_on_romfs() {
