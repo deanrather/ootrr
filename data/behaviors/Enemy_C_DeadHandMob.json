@@ -109,6 +109,26 @@
       },
       "value": "EnableMove",
       "to": false
+    },
+    {
+      "op": "behavior",
+      "id": "disengage",
+      "card": "dead_hand_disengage",
+      "values": {
+        "enabled": true,
+        "leash_distance": 18.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "battle_bgm",
+      "card": "battle_bgm",
+      "values": {
+        "bgm_name": "BGM_MiddleBoss",
+        "range_radius": 16.0,
+        "finish_offset": 10.0,
+        "manual": true
+      }
     }
   ]
 }

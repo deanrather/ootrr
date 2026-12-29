@@ -8,6 +8,7 @@ mod beamos;
 pub(crate) mod chains;
 mod combat;
 mod creep;
+mod dead_hand_disengage;
 mod feints;
 mod flight;
 mod flying_aggression;
@@ -278,6 +279,10 @@ const SHIELD_STORAGE_AI_PARAMS: &[ParamDef] = &[
     ParamDef { key: "drop_table_2", title: "Priority 2 Return Drop Table", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("LikeLike_HyliaShield"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "drop_table_3", title: "Priority 3 Return Drop Table", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("LikeLike_DekuShield"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "disable_backup_frames", title: "Backup Timer Override", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(1.0e9), tried: Tried::Yes, choices: &[], note: "" },
+];
+
+const SEARCH_SENSE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "sense", title: "Search Sense", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::No, choices: &[ParamDefault::S32(0), ParamDefault::S32(1), ParamDefault::S32(4)], note: "0 is system range, 1 is sight, 4 is intuition. Turn the same sense on with perception_tuning." },
 ];
 
 const PERCEPTION_TUNING_PARAMS: &[ParamDef] = &[
@@ -577,6 +582,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         name: "Perception Tuning",
         summary: "Configure sight, intuition, system range, vertical bounds, occlusion, and forbid-area bypass in PerceptionReceiverParam.",
         params: PERCEPTION_TUNING_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
+        id: "search_sense",
+        name: "Target Search Sense",
+        summary: "Choose which sense the enemy's own brain, sit, wait and wander graphs search with, so a system-range enemy can use sight that walls block.",
+        params: SEARCH_SENSE_PARAMS,
         heap_extra: 0,
     },
     BehaviorCardDef {
@@ -936,6 +948,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     overhead::CARD,
     action_cap::CARD,
     knuckle_roam::CARD,
+    dead_hand_disengage::CARD,
     flying_aggression::CARD,
     ground_field::CARD,
     selector_row::CARD,
@@ -1005,13 +1018,13 @@ pub fn can_feint(es: &[Entry], r: &crate::fight::recipe::Recipe) -> bool {
 }
 
 pub fn category_of(id: &str) -> &'static str {
-    if id.contains("perception") || id.contains("sight") || id.contains("indoor") || id.contains("daytime") || id.contains("visible") || id.contains("room_gate") {
+    if id.contains("perception") || id == "search_sense" || id.contains("sight") || id.contains("indoor") || id.contains("daytime") || id.contains("visible") || id.contains("room_gate") {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
     } else if id == "feint" || id == "timed_action" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "selector_row" || id == "element_immunity" || id == "no_reaction_actions" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "armos_tactics" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "spike_arsenal" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
-    } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
+    } else if id.contains("boss") || id == "dead_hand_disengage" || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
     } else if id.contains("hp_tier") || id.contains("kamikaze") || id.contains("bombchu") || id.contains("phantom_hand") || id.contains("homing_missile") || id.contains("discover_intro") {
         "Advanced Custom"
@@ -1227,6 +1240,8 @@ pub(super) fn apply(
         "beamos_room_gate" => apply_beamos_room_gate(def, base_pack, rf, n, st, at, values),
         "knuckle_room_gate" => apply_knuckle_room_gate(def, base_pack, rf, n, st, at, values),
         "knuckle_roam" => knuckle_roam::apply(base_pack, rf, n, st, at, values),
+        "dead_hand_disengage" => dead_hand_disengage::apply(base_pack, rf, n, st, at, values),
+        "search_sense" => apply_search_sense(def, base_pack, rf, n, st, at, values),
         "harmless_attack" => apply_harmless_attack(def, base_pack, n, st, at, values),
         "restraint_grip" => apply_restraint_grip(def, base_pack, n, st, at, values),
         "stationary_movement" => apply_stationary_movement(def, base_pack, n, st, at, values, notes),
@@ -3314,6 +3329,11 @@ fn apply_perception_tuning(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names
             }
         }
     }
+    if has_occ && let Some(Nd::Map(groups)) = by.root.get_mut("CustomSightParam") {
+        for (_, grp) in groups.iter_mut().filter(|(_, g)| matches!(g, Nd::Map(_))) {
+            grp.set("IsCastRayForSightOcclusion", Nd::Bool(occ));
+        }
+    }
     let has_ir: bool = raw_val(values, "intuition_range").is_some();
     let has_itr: bool = raw_val(values, "intuition_track_range").is_some();
     if has_ir || has_itr {
@@ -3328,7 +3348,79 @@ fn apply_perception_tuning(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names
     Ok(())
 }
 
-fn apply_free_roam_home(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+const SENSE_INPUTS: [(&str, &str); 4] = [
+    ("EnemyCommmon.PerceptionTargetSearchAndSet.module", "SenseType"),
+    ("QueryPerceptionMakePerceiveDataList", "PerceptionSenseType"),
+    ("OneShotTargetSetFromActor", "SenseType"),
+    ("OneShotClearSlotInfoAndResetTracked", "PerceptionSenseType"),
+];
+const SENSES: [i32; 3] = [0, 1, 4];
+const IDLE_GRAPH_WORDS: [&str; 3] = ["sit", "wait", "wander"];
+
+fn check_graph(a: &Ainb, id: &str) -> Res<()> {
+    let bad: Vec<String> = audit(a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("{id}: {}", bad.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Msg(format!("{id}: the written graph does not read back")));
+    }
+    Ok(())
+}
+
+fn has_sense_inputs(a: &Ainb) -> bool {
+    SENSE_INPUTS.iter().any(|(class, _)| !a.find_els(class).is_empty())
+}
+
+fn set_search_sense(a: &mut Ainb, sense: i32) -> Res<usize> {
+    let mut set: usize = 0;
+    for (class, input) in SENSE_INPUTS {
+        for el in a.find_els(class) {
+            a.force_s32(el, input, sense)?;
+            set += 1;
+        }
+    }
+    check_graph(a, "search_sense")?;
+    Ok(set)
+}
+
+fn apply_search_sense(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let sense: i32 = param_s32(def, values, "sense", at)?;
+    if !SENSES.contains(&sense) {
+        return Err(Refusal::new(Kind::BadValue, format!("search_sense: {sense} is not 0, 1 or 4")).at_change(at).at_card(def.id).into());
+    }
+    let (brain_key, _): (String, String) = ensure_bsa_slot_ainb(base_pack, rf, n, st, "BrainAinPath", at, def.id)?;
+    let mut graphs: Vec<String> = vec![brain_key];
+    for e in base_pack.iter().filter(|e| e.name.starts_with(AI_DIR) && e.name.ends_with(".module.ainb")) {
+        let idle: bool = stem(&e.name).to_ascii_lowercase().split('.').any(|w| IDLE_GRAPH_WORDS.contains(&w));
+        if idle && !graphs.contains(&e.name) && has_sense_inputs(&Ainb::parse(&e.data)?) {
+            let new_path: String = st.ensure_ainb(base_pack, n, &e.name)?;
+            repoint_module_including_global_brain(base_pack, rf, n, st, &e.name, &new_path, at, def.id)?;
+            graphs.push(e.name.clone());
+        }
+    }
+    let mut set: usize = 0;
+    for key in &graphs {
+        let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(key).ok_or(E::Format("search_sense: cloned graph missing"))?;
+        set += set_search_sense(a, sense)?;
+    }
+    if set == 0 {
+        return Err(Refusal::new(Kind::Graph, format!("{} has no target search of its own to change", n.base)).at_change(at).at_card(def.id).into());
+    }
+    Ok(())
+}
+
+fn apply_free_roam_home(def:&BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let enable_out: bool = param_bool(def, values, "enable_out_room_home_pos", at)?;
     let has_ret: bool = raw_val(values, "return_to_home").is_some();
     let ret: bool = if has_ret { param_bool(def, values, "return_to_home", at)? } else { false };
@@ -4576,6 +4668,10 @@ mod tests {
         assert_eq!(find("battle_bgm").unwrap().params.len(), 4);
         assert_eq!(find("knuckle_roam").unwrap().params.len(), 3);
         assert_eq!(category_of("knuckle_roam"), "Movement & Terrain");
+        assert_eq!(find("dead_hand_disengage").unwrap().params.len(), 2);
+        assert_eq!(category_of("dead_hand_disengage"), "Boss & Miniboss");
+        assert_eq!(find("search_sense").unwrap().params.len(), 1);
+        assert_eq!(category_of("search_sense"), "Perception & Detection");
         assert_eq!(find("shield_storage_ai").unwrap().params.len(), 7);
         assert_eq!(find("perception_tuning").unwrap().params.len(), 21);
         assert_eq!(find("free_roam_home").unwrap().params.len(), 6);
@@ -5630,7 +5726,7 @@ mod tests {
                 }
             }
         }
-        for fallback in ["shooter_move", "gamedata_int_gte"] {
+        for fallback in ["shooter_move", "gamedata_int_gte", "search_sense"] {
             samples.entry(fallback.to_string()).or_insert_with(|| {
                 (
                     "Enemy_C_CardAudit".to_string(),
@@ -5723,26 +5819,126 @@ mod tests {
             ("Enemy_C_Dinolfos", include_str!("../../../../../data/behaviors/Enemy_C_Dinolfos.json")),
         ];
         for (name, raw) in cases {
-            let r: Recipe = crate::fight::recipe::parse(raw).unwrap();
-            let base_pack: Vec<Entry> = pack_of(&mut rf, &r.base);
-            let resolved: Recipe = crate::fight::recipe::Layers::default().resolve(&r).unwrap();
-            let ap: Applied = apply_recipe(&base_pack, &resolved, &mut rf).unwrap_or_else(|e| panic!("{name}: {e}"));
-            let actor_path: String = pk::actor_file(&r.enemy);
-            let actor_by: By = By::parse(&find_entry(&ap.entries, &actor_path).unwrap().data).unwrap();
-            let pref: &str = actor_by.root.get("Components").and_then(|c| c.get("PerceptionReceiverRef")).and_then(Nd::as_str).unwrap();
-            let pfile: &str = pref.trim_start_matches('?');
-            let pby: By = By::parse(&find_entry(&ap.entries, pfile).unwrap().data).unwrap();
-            assert_eq!(pby.root.get("IsForceSystemRange"), Some(&Nd::Bool(false)), "{name}: IsForceSystemRange");
-            assert_eq!(pby.root.get("UseSight"), Some(&Nd::Bool(true)), "{name}: UseSight");
-            assert_eq!(pby.root.get("UseIntuition"), Some(&Nd::Bool(true)), "{name}: UseIntuition");
-            let sight: &Nd = pby.root.get("SightParam").unwrap();
-            assert_eq!(sight.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(true)), "{name}: IsCastRayForSightOcclusion");
-            assert_eq!(sight.get("DiscoverHorizontalRange"), Some(&Nd::F32(12.0)), "{name}: DiscoverHorizontalRange");
-            assert_eq!(sight.get("DiscoverAngle"), Some(&Nd::F32(60.0)), "{name}: DiscoverAngle");
-            assert_eq!(sight.get("IsAlertEnabled"), Some(&Nd::Bool(false)), "{name}: IsAlertEnabled");
-            let intui: &Nd = pby.root.get("IntuitionParam").unwrap();
-            assert_eq!(intui.get("Range"), Some(&Nd::F32(3.5)), "{name}: IntuitionParam.Range");
+            assert_occluded_sight(&mut rf, name, raw, 60.0);
         }
+    }
+
+    fn perception_of(es: &[Entry], enemy: &str) -> By {
+        let actor: By = By::parse(&find_entry(es, &pk::actor_file(enemy)).unwrap().data).unwrap();
+        let file: String = if let Some(path) = actor.root.get("Components").and_then(|c| c.get("PerceptionReceiverRef")).and_then(Nd::as_str) {
+            path.trim_start_matches('?').trim_start_matches("Work/").replace(".gyml", ".bgyml")
+        } else {
+            es.iter().find(|e| e.name.contains("PerceptionReceiverParam")).unwrap().name.clone()
+        };
+        By::parse(&find_entry(es, &file).unwrap().data).unwrap()
+    }
+
+    fn assert_wall_checked(p: &By, name: &str, angle: f32) {
+        for (key, want) in [("IsForceSystemRange", false), ("UseSight", true), ("UseIntuition", false), ("UseHearing", false), ("UseSensor", false)] {
+            assert_eq!(p.root.get(key), Some(&Nd::Bool(want)), "{name}: {key}");
+        }
+        let sight: &Nd = p.root.get("SightParam").unwrap();
+        assert_eq!(sight.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(true)), "{name}: ray");
+        assert_eq!(sight.get("IsAlertEnabled"), Some(&Nd::Bool(false)), "{name}: alert");
+        assert_eq!(sight.get("DiscoverAngle"), Some(&Nd::F32(angle)), "{name}: angle");
+        assert_eq!(sight.get("DiscoverVerticalRangeMin"), Some(&Nd::F32(-5.0)), "{name}: floor");
+        assert_eq!(sight.get("DiscoverVerticalRangeMax"), Some(&Nd::F32(5.0)), "{name}: ceiling");
+    }
+
+    fn assert_occluded_sight(rf: &mut Romfs, name: &str, raw: &str, angle: f32) -> Vec<Entry> {
+        let r: Recipe = crate::fight::recipe::parse(raw).unwrap();
+        assert_eq!(r.enemy, name);
+        let base_pack: Vec<Entry> = pack_of(rf, &r.base);
+        let mut normal: Vec<Entry> = Vec::new();
+        for enhanced in [true, false] {
+            let resolved: Recipe = crate::fight::recipe::Layers::enhanced(enhanced).resolve(&r).unwrap();
+            let ap: Applied = apply_recipe(&base_pack, &resolved, rf).unwrap_or_else(|e| panic!("{name} enhanced={enhanced}: {e}"));
+            let p: By = perception_of(&ap.entries, name);
+            assert_wall_checked(&p, name, angle);
+            assert_eq!(p.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")), Some(&Nd::F32(12.0)), "{name}: range");
+            normal = ap.entries;
+        }
+        normal
+    }
+
+    #[test]
+    fn bug_stalfos_and_wolfos_notice_link_only_in_view_and_so_do_their_size_copies() {
+        use crate::difficulty::size_clone::{clone_pack_entries, GlobalScale};
+        use crate::difficulty::size_data::{table, SizeSpec, Tier};
+        let Some(mut rf) = game() else { return };
+        let mut sized: usize = 0;
+        for (name, angle, copies) in [
+            ("Enemy_Stalfos", 180.0, 4),
+            ("Enemy_Stalfos_Weak", 180.0, 4),
+            ("Enemy_Stalfos_ForChild", 180.0, 4),
+            ("Enemy_Stalfos_AlwaysRespawn", 180.0, 0),
+            ("Enemy_Wolfos", 120.0, 4),
+            ("Enemy_Wolfos_White", 120.0, 4),
+        ] {
+            let vanilla: Vec<Entry> = pack_of(&mut rf, name);
+            assert_eq!(perception_of(&vanilla, name).root.get("IsForceSystemRange"), Some(&Nd::Bool(true)), "{name}: the vanilla fault");
+            let (_, raw): &(&str, &str) = crate::custom_enemies::IN_PLACE_RECIPES.iter().find(|(e, _)| *e == name).unwrap_or_else(|| panic!("{name} not registered"));
+            let es: Vec<Entry> = assert_occluded_sight(&mut rf, name, raw, angle);
+            let specs: Vec<&SizeSpec> = Tier::ALL.into_iter().filter(|t| *t != Tier::M).filter_map(|t| table().unwrap().spec(name, t)).collect();
+            assert_eq!(specs.len(), copies, "{name}: size copies");
+            for spec in specs {
+                let copy: Vec<Entry> = clone_pack_entries(&es, name, spec, GlobalScale::default()).unwrap();
+                let p: By = perception_of(&copy, &spec.actor);
+                assert_wall_checked(&p, &spec.actor, angle);
+                let Some(Nd::F32(range)) = p.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")) else { panic!("{}: no range", spec.actor) };
+                assert!((f64::from(*range) - 12.0 * spec.sight_mult).abs() < 0.01, "{}: {range}", spec.actor);
+                println!("SIGHT {} {range:.1} m", spec.actor);
+                sized += 1;
+            }
+        }
+        assert_eq!(sized, 20);
+    }
+
+    #[test]
+    fn bug_perception_tuning_occlusion_reaches_every_custom_sight_group() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Bubble_Red");
+        for (key, value, want) in [("sight_occlusion", J::Bool(true), true), ("discover_range", J::Num(8.0), false)] {
+            let ch: Change = Change::Behavior { id: "p".to_string(), card: "perception_tuning".to_string(), values: vec![(key.to_string(), value)] };
+            let ap: Applied = apply_recipe(&es, &recipe_v2("Enemy_Bubble_Red", "Enemy_Bubble_Red", vec![ch]), &mut rf).unwrap();
+            let p: By = perception_of(&ap.entries, "Enemy_Bubble_Red");
+            let Some(Nd::Map(groups)) = p.root.get("CustomSightParam") else { panic!("no custom sight groups") };
+            assert_eq!(groups.len(), 8);
+            for (name, grp) in groups {
+                assert_eq!(grp.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(want)), "{key} {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_search_sense_switches_brain_and_idle_perception_searches() {
+        let Some(mut rf) = game() else { return };
+        let change = |sense: i32| Change::Behavior { id: "s".to_string(), card: "search_sense".to_string(), values: vec![("sense".to_string(), J::Int(i64::from(sense)))] };
+        for (base, want) in [("Enemy_IronKnuckle_Silver", 3), ("Enemy_Freezard", 1), ("Enemy_Stalchild", 1), ("Enemy_Leever", 5), ("Enemy_Guay_Flock", 2)] {
+            let es: Vec<Entry> = pack_of(&mut rf, base);
+            let ap: Applied = apply_recipe(&es, &recipe_v2("Enemy_C_SenseTest", base, vec![change(1)]), &mut rf).unwrap_or_else(|e| panic!("{base}: {e}"));
+            let mut set: usize = 0;
+            for path in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&find_entry(&ap.entries, path).unwrap().data).unwrap();
+                assert!(audit(&a).is_empty(), "{base} {path}: {:?}", audit(&a));
+                for (class, input) in SENSE_INPUTS {
+                    for el in a.find_els(class) {
+                        assert_eq!(a.in_s32(el, input), Some(1), "{base} {path} element {el}");
+                        set += 1;
+                    }
+                }
+            }
+            assert_eq!(set, want, "{base}: search inputs");
+            for e in &es {
+                if e.name.ends_with(".ainb") {
+                    assert_eq!(find_entry(&ap.entries, &e.name).map(|x| &x.data).ok(), Some(&e.data), "{base}: {} edited in place", e.name);
+                }
+            }
+        }
+        let knuckle: Vec<Entry> = pack_of(&mut rf, "Enemy_IronKnuckle_Silver");
+        assert!(apply_recipe(&knuckle, &recipe_v2("Enemy_C_SenseTest", "Enemy_IronKnuckle_Silver", vec![change(2)]), &mut rf).is_err());
+        let hand: Vec<Entry> = pack_of(&mut rf, "Enemy_DeadHand");
+        assert!(apply_recipe(&hand, &recipe_v2("Enemy_C_SenseTest", "Enemy_DeadHand", vec![change(1)]), &mut rf).is_err());
     }
 
     #[test]

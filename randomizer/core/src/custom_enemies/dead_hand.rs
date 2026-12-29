@@ -339,7 +339,7 @@ mod tests {
                 let ec: &Entry = es.iter().find(|e| e.name.contains("EnemyCommonParam/Enemy_C_DeadHandMob")).expect("cloned mob EnemyCommonParam");
                 let by: Byml = Byml::parse(&ec.data).unwrap();
                 assert_eq!(by.root.get("IsEnableOutRoomHomePos"), Some(&Node::Bool(true)));
-                assert!(!es.iter().any(|e| e.name == "AI/DeadHandC_DeadHandMob.brain.landbattle.module.ainb"));
+                assert!(es.iter().any(|e| e.name == "AI/DeadHandC_DeadHandMob.brain.landbattle.module.ainb"));
             }
             if c == HAND_CLASS || c == MOB_HAND_CLASS {
                 let ap: &Entry = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.appear.module.ainb")).expect("cloned hand appear ainb");

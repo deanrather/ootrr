@@ -1,0 +1,23 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Stalfos_AlwaysRespawn",
+  "base": "Enemy_Stalfos_AlwaysRespawn",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "force_system_range": false,
+        "use_sight": true,
+        "sight_occlusion": true,
+        "discover_range": 12.0,
+        "discover_angle": 180.0,
+        "alert_enabled": false,
+        "vert_min": -5.0,
+        "vert_max": 5.0,
+        "use_intuition": false
+      }
+    }
+  ]
+}
