@@ -49,14 +49,14 @@ pub const ZORA_EXIT_WAYPOINTS: [[f64; 3]; 13] = [
 pub const MARKET: &str = "Ootrr_OwlExit_Market_00";
 pub const MARKET_PLAYED: &str = "HavePlayedEvent.Ootrr_OwlExit_Market_00";
 pub const MARKET_EXIT_WAYPOINTS: [[f64; 3]; 8] = [
-    [-25.20, 155.68, 48.53],
-    [-46.92, 160.43, 69.94],
-    [-83.72, 158.02, 104.56],
-    [-103.35, 161.39, 148.02],
-    [-73.81, 174.84, 181.19],
-    [-27.15, 156.07, 161.61],
-    [45.01, 168.59, 94.79],
-    [80.51, 175.63, 36.87],
+    [-25.09, 161.92, 49.20],
+    [-48.82, 159.46, 78.58],
+    [-80.23, 167.21, 122.02],
+    [-77.54, 184.31, 173.68],
+    [-45.09, 192.34, 214.43],
+    [-3.07, 197.23, 202.70],
+    [29.63, 199.61, 163.18],
+    [56.17, 204.73, 127.42],
 ];
 
 pub const BASE_TABLE: &str = "RSDB/GameEventBaseSetting.Product.111.rstbl.byml.zs";
@@ -558,7 +558,7 @@ mod tests {
     fn feat_the_written_flights_are_the_approved_paths() {
         let Some(mut rf) = game() else { return };
         let outs: Vec<Out> = staged(&mut rf);
-        for (x, (long, fast)) in EXITS.iter().zip([(319.0, 0.336), (202.2, 0.273), (403.8, 0.449)]) {
+        for (x, (long, fast)) in EXITS.iter().zip([(319.0, 0.336), (202.2, 0.273), (344.3, 0.375)]) {
             flies(&mut rf, &outs, x, long, fast);
         }
     }
