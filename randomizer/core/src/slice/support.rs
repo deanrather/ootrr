@@ -1837,7 +1837,7 @@ mod tests {
 
     #[test]
     fn feat_stick_farm_pots_follow_random_enemies_or_pot_shuffle_in_logic_and_the_build_report() {
-        use crate::difficulty::stick_pots::{LOGIC, NOTE};
+        use crate::difficulty::stick_pots::{LOGIC as LG, NOTE as NT};
         let rows: [(&str, &str, bool); 6] = [("off", "off", false), ("random", "off", true), ("off", "overworld", true), ("off", "dungeons", true), ("off", "all", true), ("random", "all", true)];
         for (foes, pots, want) in rows {
             let mut s: Settings = Settings::default();
@@ -1845,11 +1845,11 @@ mod tests {
             s.set("shuffle_pots", Value::s(pots)).unwrap();
             let p: Plan = plan(&s).unwrap();
             assert_eq!(p.difficulty.any(), want, "{foes} {pots}");
-            assert_eq!(p.logic().iter().filter(|x| **x == (LOGIC, "true")).count(), usize::from(want), "{foes} {pots}");
+            assert_eq!(p.logic().iter().filter(|x| **x == (LG, "true")).count(), usize::from(want), "{foes} {pots}");
             assert_eq!(p.logic().contains(&(crate::difficulty::RANDOMIZER, "true")), foes != "off", "{foes} {pots}");
-            assert_eq!(count(&p, NOTE), usize::from(want), "{foes} {pots}");
+            assert_eq!(count(&p, NT), usize::from(want), "{foes} {pots}");
         }
-        assert!(!NOTE.contains([';', '\u{2014}']));
+        assert!(!NT.contains([';', '\u{2014}']));
     }
 
     #[test]

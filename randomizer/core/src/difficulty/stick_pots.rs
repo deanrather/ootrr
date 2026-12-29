@@ -1,7 +1,7 @@
 use crate::byml::{Byml as By, Node as Nd};
 use crate::difficulty::ambush::{actor as mk, fresh as fr};
 use crate::difficulty::extras::{raw as rw, ROOM as RM};
-use crate::difficulty::surprises::DROP_TABLE_KEY as DT;
+use crate::difficulty::surprises::DROP_ACTOR_KEY as DA;
 use crate::enemy_rando::write::pack as pk;
 use crate::error::{Error as E, Res};
 use crate::qol::Have as Hv;
@@ -9,20 +9,20 @@ use crate::romfs::Romfs as Rf;
 use crate::staging::{Out as Ot, BANC_DICT as BD};
 use crate::zs as zp;
 
-pub(crate) const TABLE: &str = "DropTable_Obj_DekuStick";
+const STICK: &str = "Obj_DekuStick";
 pub(crate) const LOGIC: &str = "stick_farm_pots";
 pub(crate) const NOTE: &str = "An unshuffled respawning Deku Stick pot stands in the Deku Tree lobby, beside King Zora in Zora's Domain and in the Bottom of the Well coffin room.";
 
-pub(crate) struct Spot {
-    pub(crate) file: &'static str,
-    pub(crate) dyn_file: &'static str,
-    pub(crate) gyaml: &'static str,
-    pub(crate) name: &'static str,
-    pub(crate) at: [f32; 3],
-    pub(crate) room: Option<i32>,
+struct Spot {
+    file: &'static str,
+    dyn_file: &'static str,
+    gyaml: &'static str,
+    name: &'static str,
+    at: [f32; 3],
+    room: Option<i32>,
 }
 
-pub(crate) const SPOTS: [Spot; 3] = [
+const SPOTS: [Spot; 3] = [
     Spot {
         file: "Banc/InsideTheDekuTree/InsideTheDekuTree_Static.bcett.byml.zs",
         dyn_file: "Banc/InsideTheDekuTree/InsideTheDekuTree_Dynamic.bcett.byml.zs",
@@ -64,7 +64,7 @@ fn place(y: &mut By, raws: &[&[u8]], s: &Spot) -> Res<u64> {
     if let Some(r) = s.room {
         d.set(RM, Nd::I32(r));
     }
-    d.set(DT, Nd::Str(TABLE.to_string()));
+    d.set(DA, Nd::Str(STICK.to_string()));
     a.set("Dynamic", d);
     a.set("Name", Nd::Str(s.name.to_string()));
     acts.push(a);
@@ -103,12 +103,12 @@ mod tests {
     use super::*;
     use crate::difficulty::ambush::vec3 as v3;
     use crate::difficulty::extras::room as rm;
+    use crate::difficulty::surprises::DROP_TABLE_KEY as DT;
     use crate::modpack::Host as Hs;
     use crate::placement::hash_of as hof;
     use crate::enemy_rando::plan::Pick as Pk;
     use crate::pot_slice::twin::{pick_hash as ph, place as pl, twin_hash as th};
     use crate::rsizetable::{self as rt, Rst as Rt};
-    use crate::sarc::{self as sc, Entry as En};
     use crate::search::{explore as ex, Search as Sr};
     use crate::settings::{Settings as St, Value as Vl};
     use crate::slice::data::Data as Dt;
@@ -133,6 +133,12 @@ mod tests {
         p
     }
 
+    fn check_drop(a: &Nd, tag: &str) {
+        let m: &Nd = a.get("Dynamic").unwrap();
+        assert_eq!(m.get("Drop__DropActor").and_then(Nd::as_str), Some("Obj_DekuStick"), "{tag}");
+        assert!(m.get(DT).is_none(), "{tag}: a drop table gives a green rupee when the sticks are full or there is no stick bag");
+    }
+
     #[test]
     fn feat_stick_farm_pots_place_respawn_stick_actors_and_refuse_duplicates() {
         let d: Dt = Dt::load().unwrap();
@@ -152,7 +158,7 @@ mod tests {
             assert_eq!(v3(a, "Translate"), Some(s.at));
             assert_eq!(v3(a, "Rotate"), Some([0.0, 0.0, 0.0]));
             assert_eq!(rm(a), s.room);
-            assert_eq!(a.get("Dynamic").and_then(|m| m.get(DT)).and_then(Nd::as_str), Some(TABLE));
+            check_drop(a, s.name);
             let err: String = place(&mut y, &[], s).unwrap_err().to_string();
             assert!(err.contains(s.name), "{err}");
         }
@@ -197,7 +203,7 @@ mod tests {
             assert_eq!(v3(a, "Translate"), Some(sp.at));
             assert_eq!(v3(a, "Rotate"), Some([0.0, 0.0, 0.0]));
             assert_eq!(rm(a), sp.room);
-            assert_eq!(a.get("Dynamic").and_then(|m| m.get(DT)).and_then(Nd::as_str), Some(TABLE));
+            check_drop(a, tag);
             assert!(a.get("Presence").is_none());
             assert!(!acts.iter().any(|x| hof(x) == Some(th(h)) || hof(x) == Some(ph(h))), "stick farm pot {h:016x} got a gold twin");
             let (mut paired, mut held): (usize, usize) = (0, 0);
@@ -244,15 +250,6 @@ mod tests {
             let s0: u32 = r0.get(sp.file).unwrap();
             let s1: u32 = rst.get(sp.file).unwrap();
             assert!(s1 > s0 && s1 >= rb.len() as u32 + MG, "{}: {s0} -> {s1} for {} bytes", sp.file, rb.len());
-            let pp: PB = pk(sp.gyaml).split('/').fold(mr.clone(), |acc, x| acc.join(x));
-            let ve: Vec<En> = sc::parse(&rf.read_zs(&pk(sp.gyaml)).unwrap()).unwrap();
-            let sn: String = format!("Drop/DropSubTable/{TABLE}.game__drop__DropSubTable.bgyml");
-            let vs: &[u8] = &sc::get(&ve, &sn).unwrap().data;
-            if pp.is_file() {
-                let me: Vec<En> = sc::parse(&rf.zs.decompress(&fs::read(&pp).unwrap()).unwrap()).unwrap();
-                let ms: &[u8] = &sc::get(&me, &sn).unwrap().data;
-                assert_eq!(ms, vs, "{} altered {sn}", sp.gyaml);
-            }
         }
         drop(fs::remove_dir_all(&load));
     }
@@ -270,7 +267,7 @@ mod tests {
 
     #[test]
     fn feat_every_shuffle_with_random_enemies_keeps_the_stick_farm_pots_and_the_gold_twins() {
-        let sets: [(&str, Vl); 8] = [
+        let sets: [(&str, Vl); 9] = [
             (crate::difficulty::RANDOMIZER, Vl::s("random")),
             ("shuffle_pots", Vl::s("all")),
             ("shuffle_crates", Vl::s("all")),
@@ -278,6 +275,7 @@ mod tests {
             (crate::pot_slice::plan::ROCKS, Vl::s("all")),
             (crate::slice::skulls::SETTING, Vl::s("all")),
             (crate::difficulty::NO_AMMO, Vl::Bool(true)),
+            (crate::difficulty::NO_HEARTS, Vl::Bool(true)),
             (crate::difficulty::MORE, Vl::Int(200)),
         ];
         check_built("everything", &sets, [true; 3]);
