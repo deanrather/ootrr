@@ -39,7 +39,7 @@
     "Fairy": "'Fairy' or Buy_Fairys_Spirit",
     # "Big_Poe": "'Big Poe'",
 
-    "can_refill_bombchus": "Buy_Bombchu_5 or Buy_Bombchu_10 or Buy_Bombchu_20 or Bombchu_Drop",
+    "can_refill_bombchus": "Buy_Bombchu_5 or Buy_Bombchu_10 or Buy_Bombchu_20 or Bombchu_Drop or (bottomless_bags and (Bombchu_Bag, 2))",
     "has_bombchus": "found_bombchus and (free_bombchu_drops or can_refill_bombchus)",
     "found_bombchus": "Bombchu_Bag or (bombchu_bag == 'off' and Bomb_Bag)",
     "has_both_explosives": "Bombs and has_bombchus",

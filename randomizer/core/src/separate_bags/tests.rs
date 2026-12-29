@@ -66,13 +66,6 @@ fn both_settings_are_off_by_default_and_survive_a_settings_string() {
 }
 
 #[test]
-fn bottomless_bags_alone_changes_no_placement_yet() {
-    let mut s: Settings = Settings::default();
-    s.set(crate::bottomless_bags::SETTING, Value::Bool(true)).unwrap();
-    assert_eq!(roll(&s, 0).seed_file.placements, roll(&Settings::default(), 0).seed_file.placements);
-}
-
-#[test]
 fn the_data_splits_the_weapons_from_their_bags_only_when_on() {
     let off: Data = with(Data::load().unwrap(), false);
     assert_eq!((off.family(BOW), off.family(SLINGSHOT)), (Some("Bow"), Some("Slingshot")));

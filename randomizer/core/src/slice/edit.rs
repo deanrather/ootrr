@@ -96,7 +96,7 @@ pub fn skipped_items(d: &Data, seed: &SeedFile, locs: &[&str], bag: crate::bombc
             return Err(E::Msg(format!("{loc} holds {name}, which cannot be given when a new game starts")));
         }
         let k: usize = *given.get(name).unwrap_or(&0);
-        let actor: Option<String> = if i.tiers.is_empty() { i.actor.clone() } else { i.tiers.get(k).cloned() };
+        let actor: Option<String> = if i.tiers.is_empty() { i.actor.clone() } else { i.tiers.get(k).or(i.tiers.last()).cloned() };
         let actor: String = actor.ok_or_else(|| E::Msg(format!("{loc} holds {name}, which cannot be given when a new game starts")))?;
         // The Master Sword's item actor is a pickup built for the world (crate::master_sword::item);
         // the new game puts the sword itself in the pouch.
@@ -190,6 +190,7 @@ fn build_for_held(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Ho
     crate::open_world::trade_shuffle::refuse_old(&seed.settings_string)?;
     let _rings: crate::key_rings::Scope = crate::key_rings::enter(seed);
     let _bags: crate::separate_bags::Scope = crate::separate_bags::enter_seed(seed)?;
+    let _deep: crate::bottomless_bags::pool::Scope = crate::bottomless_bags::pool::enter_seed(seed)?;
     let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&crate::key_rings::prepare(&crate::giver_test::counted(seed)))?;
     let seed: SeedFile = crate::key_rings::prepare(&seed);
     let b: Built = crate::slice::seed_packs::build_held(&seed, romfs, load, mod_name, host, hook)?;
@@ -841,6 +842,12 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if p.short {
         let extra: &[u32] = if p.tcg_keys { &[crate::slice::tcg_keys::WINDOW_CASE] } else { &[] };
         crate::short_get::stage(&mut rf, &mut late, &work, extra)?;
+    }
+    if p.bottomless_bags {
+        let kit: crate::start_items::give::Kit = crate::start_items::give::read(&seed.settings()?.settings, &mut Vec::new());
+        let flags: Vec<(String, bool)> = crate::bottomless_bags::pool::flags(seed, &p, &kit, &skipped_locations(&p))?;
+        crate::bottomless_bags::stage(&mut rf, &mut late, &work, &flags)?;
+        crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::bottomless_bags::window::FLOW, |b| crate::bottomless_bags::window::patch_file(b, &crate::bottomless_bags::pool::wanted(&p)))?;
     }
     crate::entr::story::stage(&mut rf, seed, &mut late, &work)?;
     crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some(), p.tcg_keys)?;

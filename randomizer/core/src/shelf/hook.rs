@@ -799,7 +799,10 @@ fn on_sale(f: &mut Flow, s: &Sold, open: u16, closed: u16) -> Res<u16> {
     let o: &[&str] = owners(s.family)?;
     let top: &str = o.last().copied().ok_or(E::Format("tier sales: a family has no tier"))?;
     let mut gives: Vec<u16> = vec![open; o.len() - 1];
-    gives.push(owned(f, top, closed, open)?);
+    gives.push(match crate::bottomless_bags::pool::sale_flag(s.family) {
+        Some(flag) => is_set(f, flag, closed, open)?,
+        None => owned(f, top, closed, open)?,
+    });
     let (a, q): (u16, u16) = query(f, DATA, OWNS)?;
     let root: Kind = crate::progressive::chain(f, a, q, s.family, o, &gives)?;
     let lacks: u16 = push(f, root)?;
@@ -1133,9 +1136,9 @@ mod tests {
 
     fn two_lists() -> Vec<Vec<Sold>> {
         let fams: Vec<&'static str> = crate::progressive::FAMILIES.iter().map(|x| x.0).collect();
-        [crate::child_wallet::FAMILY, "Wallet"]
+        [[crate::child_wallet::FAMILY, "Quiver", "SeedBag"], ["Wallet", "Bow", "Slingshot"]]
             .iter()
-            .map(|out| fams.iter().filter(|x| *x != out).map(|x| Sold { family: x, shelves: vec![vec![format!("{x}.A"), format!("{x}.B")], vec![format!("{x}.C")]] }).collect())
+            .map(|out| fams.iter().filter(|x| !out.contains(x)).map(|x| Sold { family: x, shelves: vec![vec![format!("{x}.A"), format!("{x}.B")], vec![format!("{x}.C")]] }).collect())
             .collect()
     }
 

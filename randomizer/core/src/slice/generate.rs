@@ -498,6 +498,8 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     p.notes.extend(n);
     let n: Vec<String> = crate::separate_bags::pool(d, w, p, free, &mut kept)?;
     p.notes.extend(n);
+    let n: Vec<String> = crate::bottomless_bags::pool::add(d, w, p, free, &mut kept)?;
+    p.notes.extend(n);
     p.notes.push(p.bag.note().to_string());
     let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, w, p, &kept, free)?;
     p.notes.extend(gone);

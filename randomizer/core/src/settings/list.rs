@@ -960,7 +960,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(crate::bottomless_bags::NUM, crate::bottomless_bags::SETTING, "shuffle", "Bottomless Bags", false)
-            .tip("Adds a last upgrade to each ammo bag that never runs out. Not built yet, so it changes nothing."),
+            .tip("Adds one more upgrade after the largest Quiver, Seed Bag, Bomb Bag, Deku Stick Capacity and Deku Nut Capacity, in place of junk items. That ammo then never runs out. With the Bombchu Bag on, a second Bombchu Bag does the same for Bombchus, and the logic then needs no shop that sells them. Untested in game."),
     );
     s.push(
         Setting::toggle(crate::sot_swap::NUM, crate::sot_swap::SETTING, "world", "Song of Time Age Swap", false)

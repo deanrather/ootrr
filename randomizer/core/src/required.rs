@@ -68,6 +68,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::enemy_insanity::give::sources());
     out.insert(crate::child_wallet::pot::PACK.to_string());
     out.extend(crate::separate_bags::stage::files());
+    out.extend(crate::bottomless_bags::files());
     out.insert(crate::difficulty::minions::DODONGO_PACK.to_string());
     out.insert(crate::difficulty::minions::EGG_PACK.to_string());
     out.extend(crate::flair::sources());

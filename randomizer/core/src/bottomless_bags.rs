@@ -1,10 +1,16 @@
+pub mod pool;
+#[cfg(test)]
+mod seeds;
+pub mod window;
+
 use std::collections::BTreeSet as Set;
+use std::path::Path as P;
 
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::graft::{root, set_root};
 use crate::ainb::start::actor_path;
 use crate::ainb::{Ainb, Plug};
-use crate::ap::saved::add_bools;
+use crate::ap::saved::add_bools_with;
 use crate::byml::Byml;
 use crate::chest_slot::LIST;
 use crate::custom_enemies::likelike_storage::{COUNT, GET_STRUCT, POUCH};
@@ -14,10 +20,10 @@ use crate::difficulty::regen::{counter, IDLE};
 use crate::difficulty::spawn::LESS_S32;
 use crate::error::{Error as E, Res};
 use crate::now_playing::{PACKS, SCHEDULER};
-use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 use crate::staging::Out;
+use crate::story_skip::stage_late_file;
 use crate::start_items::table::{Bag, BOMBS, BOW, NUTS, SLING, STICKS};
 
 pub const SETTING: &str = "bottomless_bags";
@@ -44,11 +50,11 @@ const S32_LINKS: usize = 5;
 pub struct Refill {
     pub flag: &'static str,
     pub ammo: &'static str,
-    pub kind: &'static str,
+    pub kind: Option<&'static str>,
 }
 
 const fn of(flag: &'static str, b: Bag) -> Refill {
-    Refill { flag, ammo: b.ammo, kind: b.kind }
+    Refill { flag, ammo: b.ammo, kind: Some(b.kind) }
 }
 
 pub const REFILLS: [Refill; 6] = [
@@ -57,7 +63,7 @@ pub const REFILLS: [Refill; 6] = [
     of("OOTRR_Bottomless_BombBag", BOMBS),
     of("OOTRR_Bottomless_StickBag", STICKS),
     of("OOTRR_Bottomless_NutBag", NUTS),
-    Refill { flag: "OOTRR_Bottomless_BombchuBag", ammo: crate::bombchu_bag::CHU, kind: BOMBS.kind },
+    Refill { flag: "OOTRR_Bottomless_BombchuBag", ammo: crate::bombchu_bag::CHU, kind: None },
 ];
 
 fn text(a: &mut Ainb, s: &str) -> Vec<u8> {
@@ -111,6 +117,13 @@ fn capacities(a: &mut Ainb) -> Res<usize> {
     wired(a, &s)
 }
 
+fn capped<'a>(s: Spec<'a>, name: &'a str, max: Option<usize>) -> Spec<'a> {
+    match max {
+        Some(m) => s.linked(S32, name, m, 0),
+        None => s.constant(S32, name, crate::bombchu_bag::CAPACITY.to_le_bytes().to_vec()),
+    }
+}
+
 fn refill(a: &mut Ainb, r: &Refill, caps: usize) -> Res<usize> {
     let seed = |n: &str| -> String { format!("{} {n}", r.flag) };
     let key: Vec<u8> = text(a, r.flag);
@@ -122,19 +135,23 @@ fn refill(a: &mut Ainb, r: &Refill, caps: usize) -> Res<usize> {
             .constant(STR, FLAG_INPUT, key)
             .out(BOOL, "Value"),
     )?;
-    let kind: Vec<u8> = text(a, r.kind);
-    let max: usize = wired(
-        a,
-        &reader(GET_INT, &seed("capacity"))
-            .idle(S32, "GameDataIndex", no_index())
-            .constant(STR, "GameDataName", kind)
-            .linked_ptr("ParentStruct", VOID, caps)
-            .out(S32, "Value"),
-    )?;
+    let max: Option<usize> = match r.kind {
+        Some(k) => {
+            let kind: Vec<u8> = text(a, k);
+            let s: String = seed("capacity");
+            let spec: Spec = reader(GET_INT, &s)
+                .idle(S32, "GameDataIndex", no_index())
+                .constant(STR, "GameDataName", kind)
+                .linked_ptr("ParentStruct", VOID, caps)
+                .out(S32, "Value");
+            Some(wired(a, &spec)?)
+        }
+        None => None,
+    };
     let ammo: Vec<u8> = text(a, r.ammo);
     let num: usize = wired(a, &Spec::query(COUNT, &seed("count")).idle(STR, "ActorName", ammo).out(S32, "Num"))?;
-    let low: usize = wired(a, &Spec::query(LESS_S32, &seed("low")).linked(S32, "S32", num, 0).linked(S32, "S32Base", max, 0).out(BOOL, "Bool"))?;
-    let gap: usize = wired(a, &Spec::query(SUB_S32, &seed("missing")).linked(S32, "InputA", max, 0).linked(S32, "InputB", num, 0).out(S32, "Result"))?;
+    let low: usize = wired(a, &capped(Spec::query(LESS_S32, &seed("low")).linked(S32, "S32", num, 0), "S32Base", max).out(BOOL, "Bool"))?;
+    let gap: usize = wired(a, &capped(Spec::query(SUB_S32, &seed("missing")), "InputA", max).linked(S32, "InputB", num, 0).out(S32, "Result"))?;
     let actor: Vec<u8> = text(a, &actor_path(r.ammo));
     let reason: Vec<u8> = text(a, "Put");
     let add: usize = wired(
@@ -179,22 +196,29 @@ pub fn patch_pack(raw: &[u8]) -> Res<Vec<u8>> {
     sarc::write(&es)
 }
 
-pub fn patch_list(raw: &[u8]) -> Res<Vec<u8>> {
+pub fn patch_list(raw: &[u8], flags: &[(String, bool)]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
-    let names: Vec<String> = REFILLS.iter().map(|r| r.flag.to_string()).collect();
-    add_bools(&mut y, &names)?;
+    add_bools_with(&mut y, flags)?;
     y.write()
 }
 
-pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
-    let mut outs: Vec<Out> = Vec::new();
+pub fn files() -> Vec<String> {
+    let mut out: Vec<String> = PACKS.iter().map(|p| p.to_string()).collect();
+    out.extend([ACTOR_INFO.to_string(), LIST.to_string(), crate::ap::WINDOW_FILE.to_string()]);
+    out
+}
+
+pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, flags: &[(String, bool)]) -> Res<()> {
     for p in PACKS {
-        outs.push(edit_zs(rf, have, p, patch_pack)?);
+        stage_late_file(rf, late, work, p, patch_pack)?;
     }
     let who: Set<String> = PLAYERS.iter().map(|p| p.to_string()).collect();
-    outs.push(edit_zs(rf, have, ACTOR_INFO, |raw| grow_heap(raw, &who, HEAP_EXTRA, LABEL))?);
-    outs.push(edit_zs(rf, have, LIST, patch_list)?);
-    Ok(outs)
+    stage_late_file(rf, late, work, ACTOR_INFO, |raw| grow_heap(raw, &who, HEAP_EXTRA, LABEL))?;
+    stage_late_file(rf, late, work, LIST, |raw| patch_list(raw, flags))?;
+    for l in crate::hints::languages(rf)? {
+        stage_late_file(rf, late, work, &l, window::texts)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -203,13 +227,7 @@ mod tests {
     use crate::ainb::{audit, Input};
     use crate::ap::saved::{hash, row};
     use crate::byml::Node;
-    use crate::modpack::{Host, Pack};
-    use crate::rsizetable::{self, Rst};
-    use crate::staging::grow_out;
     use std::path::PathBuf as PB;
-
-    const OUT_VAR: &str = "OOTRR_PROBE_MODS";
-    const NAME: &str = "probe-bags";
 
     fn real() -> Option<Romfs> {
         let p: PB = ootrr_game::test_romfs::path();
@@ -217,10 +235,6 @@ mod tests {
             return Some(Romfs::open(&p).unwrap());
         }
         eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
-        None
-    }
-
-    fn none(_p: &str) -> Option<Vec<u8>> {
         None
     }
 
@@ -241,12 +255,25 @@ mod tests {
         let [wait, add]: [usize; 2] = kids(a, timer).try_into().unwrap();
         assert_eq!([off, full, wait].map(|i| a.el_name(i)), [IDLE; 3]);
         assert_eq!((a.prop_bool(timer, "IsLoop"), a.prop_f32(timer, "CountFrames")), (Some(true), Some(RETRY_FRAMES)));
-        let (num, max): (usize, usize) = (source(a, low, S32, "S32"), source(a, low, S32, "S32Base"));
+        let num: usize = source(a, low, S32, "S32");
         assert_eq!((a.el_name(num), a.in_str(num, "ActorName")), (COUNT, Some(r.ammo)));
-        assert_eq!((a.el_name(max), a.in_str(max, "GameDataName")), (GET_INT, Some(r.kind)));
-        assert_eq!(a.in_str(source(a, max, PTR, "ParentStruct"), FLAG_INPUT), Some(CAPACITY));
         let gap: usize = source(a, add, S32, "Num");
-        assert_eq!((a.el_name(gap), source(a, gap, S32, "InputA"), source(a, gap, S32, "InputB")), (SUB_S32, max, num));
+        assert_eq!((a.el_name(gap), source(a, gap, S32, "InputB")), (SUB_S32, num));
+        let input = |i: usize, name: &str| -> Input { a.input(S32, a.find_in(i, S32, name).unwrap()).unwrap() };
+        let (limit, from): (Input, Input) = (input(low, "S32Base"), input(gap, "InputA"));
+        assert_eq!(limit.src, from.src);
+        match r.kind {
+            Some(k) => {
+                let max: usize = source(a, low, S32, "S32Base");
+                assert_eq!((a.el_name(max), a.in_str(max, "GameDataName")), (GET_INT, Some(k)));
+                assert_eq!(a.in_str(source(a, max, PTR, "ParentStruct"), FLAG_INPUT), Some(CAPACITY));
+            }
+            None => {
+                assert!(limit.src < 0, "Bombchus have a fixed limit");
+                let fixed: Vec<u8> = crate::bombchu_bag::CAPACITY.to_le_bytes().to_vec();
+                assert_eq!((limit.val, from.val), (fixed.clone(), fixed));
+            }
+        }
         assert_eq!((a.el_name(add), a.in_str(add, "Actor")), (POUCH, Some(actor_path(r.ammo).as_str())));
         assert_eq!(a.prop_bool(add, "ExecuteEveryFrame"), Some(false));
         let event: Vec<u8> = a.input(BOOL, a.find_in(add, BOOL, "IsGetEvent").unwrap()).unwrap().val;
@@ -324,8 +351,12 @@ mod tests {
             return;
         };
         let before: Byml = rf.read_byml(ACTOR_INFO).unwrap();
-        let outs: Vec<Out> = stage(&mut rf, &none).unwrap();
-        assert_eq!(outs.iter().map(|o| o.path.as_str()).collect::<Vec<&str>>(), [PACKS[0], PACKS[1], PACKS[2], ACTOR_INFO, LIST]);
+        let work: PB = std::env::temp_dir().join("ootrr-bottomless-stage");
+        let flags: Vec<(String, bool)> = REFILLS.iter().map(|r| (r.flag.to_string(), false)).collect();
+        let mut outs: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut outs, &work, &flags).unwrap();
+        assert_eq!(outs[..5].iter().map(|o| o.path.as_str()).collect::<Vec<&str>>(), [PACKS[0], PACKS[1], PACKS[2], ACTOR_INFO, LIST]);
+        assert_eq!(outs.len(), 5 + crate::hints::languages(&rf).unwrap().len());
         let list: Byml = Byml::parse(&rf.zs.decompress(&outs[4].z).unwrap()).unwrap();
         let bools: &[Node] = list.root.get("Data").unwrap().get("Bool").unwrap().as_arr().unwrap();
         let ours: Vec<Node> = REFILLS.iter().map(|r| row(r.flag)).collect();
@@ -335,22 +366,5 @@ mod tests {
             let heap = |y: &Byml| -> i32 { crate::qol::bunny::heap_of(y, p).unwrap() };
             assert_eq!(heap(&after), heap(&before) + HEAP_EXTRA, "{p}");
         }
-    }
-
-    #[test]
-    #[ignore]
-    fn emit_probe_mod() {
-        let load: PB = PB::from(std::env::var_os(OUT_VAR).expect("set OOTRR_PROBE_MODS to a mods folder"));
-        let mut rf: Romfs = real().expect("set OOTRR_ROMFS");
-        let outs: Vec<Out> = stage(&mut rf, &none).unwrap();
-        let mut t: Rst = rsizetable::load(&mut rf).unwrap();
-        let pk: Pack = Pack::create_for(&load, crate::TITLE_ID, NAME, Host::Longshot).unwrap();
-        for o in &outs {
-            let was: Option<u32> = t.get(&o.path);
-            let n: usize = grow_out(&mut rf, &mut t, o).unwrap();
-            println!("{} {} -> {} bytes, {n} size rows, row {was:?} -> {:?}", pk.write_romfs(&o.path, &o.z).unwrap().display(), o.old, o.new, t.get(&o.path));
-        }
-        println!("{SCHEDULER} row {:?} -> {:?}", rsizetable::load(&mut rf).unwrap().get(SCHEDULER), t.get(SCHEDULER));
-        println!("{}", pk.write_romfs(rsizetable::TABLE_PATH, &t.to_zs().unwrap()).unwrap().display());
     }
 }

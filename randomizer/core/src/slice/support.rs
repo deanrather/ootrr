@@ -111,6 +111,7 @@ pub struct Plan {
     pub master_sword: bool,
     pub child_wallet: bool,
     pub separate_bags: bool,
+    pub bottomless_bags: bool,
     pub enemy_souls: bool,
     pub enemy_souls_mode: crate::enemy_souls::Mode,
     pub starting_enemy_souls: usize,
@@ -346,6 +347,9 @@ impl Plan {
         if self.separate_bags {
             out.push((crate::separate_bags::LOGIC, "true"));
         }
+        if self.bottomless_bags {
+            out.push((crate::bottomless_bags::pool::LOGIC, "true"));
+        }
         if self.enemy_souls_mode.on() {
             out.push((crate::enemy_souls::LOGIC, self.enemy_souls_mode.logic_val()));
         }
@@ -502,6 +506,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let master_sword: bool = toggle(s, crate::master_sword::SETTING, &mut bad);
     let child_wallet: bool = crate::child_wallet::read(s, &mut bad);
     let separate_bags: bool = crate::separate_bags::read(s, &mut bad);
+    let bottomless_bags: bool = crate::bottomless_bags::pool::read(s, &mut bad);
     let enemy_souls: bool = crate::enemy_souls::read(s, qol.navi, &mut bad);
     let enemy_souls_mode: crate::enemy_souls::Mode = crate::enemy_souls::read_mode(s, enemy_souls, &mut bad);
     let starting_enemy_souls: usize = crate::enemy_souls::read_start(s, enemy_souls_mode, &mut bad);
@@ -739,7 +744,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::ageless::NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, separate_bags, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, ageless, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, separate_bags, bottomless_bags, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, ageless, age })
 }
 
 #[cfg(test)]
