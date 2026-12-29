@@ -428,26 +428,6 @@ impl Link {
         self.hashes.iter().position(|x| *x == h).map(|i| self.slots[i])
     }
 
-    pub fn add_quiet_user(&mut self, name: &str, like: usize) -> Res<usize> {
-        let h: u32 = hash(name);
-        let from: &User = self.users.get(like).ok_or_else(|| bad("elink: there is no user to copy"))?;
-        if !self.hashes.is_sorted() || self.slots.iter().enumerate().any(|(i, s)| i != *s) {
-            return Err(bad("elink: the users are not stored in hash order"));
-        }
-        let at: usize = match self.hashes.binary_search(&h) {
-            Ok(_) => return Err(bad("elink: the new user is already there")),
-            Err(i) => i,
-        };
-        let mut head: [u32; 14] = from.head;
-        head[2..=10].fill(0);
-        let user: User = User { hash: h, head, pre: from.pre.clone(), sort: Vec::new(), pad: Vec::new(), calls: Vec::new(), boxes: Vec::new(), triggers: Vec::new() };
-        self.hashes.insert(at, h);
-        self.users.insert(at, user);
-        self.slots.push(self.slots.len());
-        self.gap = vec![0; 4 * (self.hashes.len() % 2)];
-        Ok(at)
-    }
-
     pub fn key(&self, u: usize, c: usize) -> Option<&str> {
         let call: &Call = self.users.get(u)?.calls.get(c)?;
         self.name(usize::try_from(call.key_pos()).ok()?)
@@ -625,34 +605,6 @@ mod tests {
             assert!(keys.windows(2).all(|w| w[0] <= w[1]), "user {u} keeps its keys sorted");
             assert!(user.calls.iter().all(|c| link.key(u, user.calls.iter().position(|d| d == c).unwrap()).is_some_and(|k| hash(k) == c.key_hash())));
         }
-    }
-
-    #[test]
-    fn a_new_quiet_user_has_no_triggers_and_leaves_the_rest_alone() {
-        let Some(raw) = game() else {
-            eprintln!("skipped: set OOTRR_ROMFS");
-            return;
-        };
-        let was: Link = Link::parse(&raw).unwrap();
-        let mut link: Link = was.clone();
-        let like: usize = link.user("Obj_Spirit_Poe_Imprisoned_02").unwrap();
-        assert_eq!(was.users[like].head[10], 1, "the copied user plays by itself");
-        let u: usize = link.add_quiet_user("Ootrr_Test", like).unwrap();
-        assert!(link.add_quiet_user("Ootrr_Test", like).is_err(), "a user is added once");
-        let p: Param = Param::from_pairs(&[(0, 1)]).unwrap();
-        link.add_call(u, "OotrrTest", p).unwrap();
-        let out: Vec<u8> = link.write().unwrap();
-        let back: Link = Link::parse(&out).unwrap();
-        assert_eq!(back.write().unwrap(), out);
-        assert_eq!((&back.hashes, &back.slots, &back.params), (&link.hashes, &link.slots, &link.params));
-        assert_eq!((back.mid.clone(), back.cond.clone(), back.define.clone()), (was.mid.clone(), was.cond.clone(), was.define.clone()));
-        assert_eq!(back.user("Ootrr_Test"), Some(u));
-        assert!(back.hashes.is_sorted());
-        let user: &User = &back.users[u];
-        assert_eq!((user.calls.len(), user.head[3], &user.head[4..=10], user.triggers.len()), (1, 1, [0u32; 7].as_slice(), 0));
-        assert_eq!(user.pre, was.users[like].pre);
-        let rest: Vec<&User> = back.users.iter().enumerate().filter(|(i, _)| *i != u).map(|(_, x)| x).collect();
-        assert_eq!(rest, was.users.iter().collect::<Vec<&User>>());
     }
 
     #[test]

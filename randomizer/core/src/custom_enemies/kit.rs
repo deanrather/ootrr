@@ -378,6 +378,14 @@ impl Graph {
         self.a.add_node(&sp)
     }
 
+    pub fn model_alpha(&mut self, seed: &str, alpha: f32) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("OneShotModelSetAlpha", seed)
+                .prop(1, "ExecuteEveryFrame", flag(true))
+                .constant(F32, "Alpha", alpha.to_le_bytes().to_vec()),
+        )
+    }
+
     pub fn disable_talk(&mut self, seed: &str) -> Res<usize> {
         self.a.add_node(
             &Spec::node("OneShotAttentionSenderChangeValid", seed)
@@ -547,10 +555,6 @@ impl Graph {
 
     pub fn emit_fx(&mut self, seed: &str, key: &str) -> Res<usize> {
         fx::cue(&mut self.a, seed, key)
-    }
-
-    pub fn fade_fx(&mut self, seed: &str, key: &str) -> Res<usize> {
-        fx::fade(&mut self.a, seed, key)
     }
 
     pub fn cct_velocity(&mut self, seed: &str, linear_mps: [f32; 3]) -> Res<usize> {
