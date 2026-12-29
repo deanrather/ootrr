@@ -79,6 +79,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "hold", title: "Hold length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_HOLD), tried: Tried::No, choices: &[], note: "1 to 90 fixed hold frames (or short hold when Long hold length is set)." },
         ParamDef { key: "hold_long", title: "Long hold length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(DEFAULT_HOLD_LONG), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 90 frames for a second long-hold variation (<variation>Short and <variation>Long)." },
         ParamDef { key: "mode", title: "Hold style", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("sway"), tried: Tried::No, choices: &[ParamDefault::Str("sway"), ParamDefault::Str("freeze"), ParamDefault::Str("slow"), ParamDefault::Str("tug")], note: "Use sway for in-place swings, freeze for static holds, slow for forward root-safe holds, or tug for failed-lift pulls." },
+        ParamDef { key: "rewind", title: "Sway rewind frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "0 for default <= 8-frame sway, or 1 to 90 frames to boomerang back by an exact frame span from Wind-up frame." },
         ParamDef { key: "slow_rate", title: "Slow rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(DEFAULT_SLOW_RATE), tried: Tried::No, choices: &[], note: "0.1 to 0.9 playback rate during the core of a slow-mode hold." },
         ParamDef { key: "close_within", title: "Close range distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 to disable, or 0.5 to 10.0 m to add a close-range selector row for this variation." },
         ParamDef { key: "close_weight", title: "Close range weight", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.1 to 5.0 RandomWeight and AddWeightOnNotPicked on the close-range selector row." },
@@ -159,7 +160,7 @@ fn sway_step(a: &mut Ainb, seed: &str, frames: f32, v: f32) -> Res<usize> {
     a.add_node(&timed(seed, &[t, r]))
 }
 
-fn build_pose(a: &mut Ainb, seed: &str, mode: &str, at: i32, hold: i32, slow_rate: f32) -> Res<usize> {
+fn build_pose(a: &mut Ainb, seed: &str, mode: &str, at: i32, hold: i32, rewind: i32, slow_rate: f32) -> Res<usize> {
     if mode == "freeze" {
         return a.add_node(&rate(&format!("{seed} freeze"), HOLD_RATE));
     }
@@ -183,8 +184,12 @@ fn build_pose(a: &mut Ainb, seed: &str, mode: &str, at: i32, hold: i32, slow_rat
         return a.add_node(&run_of(&format!("{seed} tug run"), &steps, false));
     }
     let half: f32 = (hold as f32 * 0.5).max(1.0);
-    let max_rewind: f32 = ((at - 2).max(1) as f32).min(MAX_SWAY_REWIND);
-    let excursion: f32 = (half * SWAY_RATE).min(max_rewind);
+    let excursion: f32 = if rewind > 0 {
+        (rewind as f32).min((at - 1).max(1) as f32)
+    } else {
+        let max_rewind: f32 = ((at - 2).max(1) as f32).min(MAX_SWAY_REWIND);
+        (half * SWAY_RATE).min(max_rewind)
+    };
     let speed: f32 = (excursion / half).max(MIN_SWAY_RATE);
     let back: usize = sway_step(a, &format!("{seed} sway back"), half, -speed)?;
     let on: usize = sway_step(a, &format!("{seed} sway on"), half, speed)?;
@@ -268,13 +273,14 @@ fn build_hold(
     at: i32,
     hold: i32,
     mode: &str,
+    rewind: i32,
     slow_rate: f32,
     react: Option<(&str, i32, &str)>,
     cut: i32,
 ) -> Res<usize> {
     let wind: usize = a.add_node(&counter(&format!("{seed} wind"), at as f32))?;
     let timer: usize = a.add_node(&counter(&format!("{seed} hold timer"), hold as f32))?;
-    let mut pose: usize = build_pose(a, seed, mode, at, hold, slow_rate)?;
+    let mut pose: usize = build_pose(a, seed, mode, at, hold, rewind, slow_rate)?;
     if let Some((react_as, _, react_on)) = react {
         pose = build_watch(a, seed, pose, react_as, react_on)?;
     }
@@ -1025,6 +1031,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
     let hold: i32 = param_s32(&CARD, values, "hold", at_idx)?;
     let hold_long: i32 = param_s32(&CARD, values, "hold_long", at_idx)?;
     let mode: String = param_str(&CARD, values, "mode", at_idx)?;
+    let rewind: i32 = param_s32(&CARD, values, "rewind", at_idx)?;
     let slow_rate: f32 = param_f32(&CARD, values, "slow_rate", at_idx)?;
     let close_within: f32 = param_f32(&CARD, values, "close_within", at_idx)?;
     let close_weight: f32 = param_f32(&CARD, values, "close_weight", at_idx)?;
@@ -1056,6 +1063,12 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
     }
     if mode != "sway" && mode != "freeze" && mode != "slow" && mode != "tug" {
         return Err(refuse(format!("Unknown feint mode {mode}: use sway, freeze, slow, or tug")).into());
+    }
+    if !(0..=90).contains(&rewind) {
+        return Err(refuse("Use 0 to disable or 1 to 90 sway rewind frames".into()).into());
+    }
+    if rewind > 0 && (mode != "sway" || rewind >= wind_at) {
+        return Err(refuse("Sway rewind frames require sway mode and must be less than wind-up frame".into()).into());
     }
     if !(MIN_SLOW_RATE..=MAX_SLOW_RATE).contains(&slow_rate) {
         return Err(refuse("Use 0.1 to 0.9 for slow_rate".into()).into());
@@ -1113,7 +1126,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
             return Err(refuse(format!("{full_cmd} already exists in ActionRoot")).into());
         }
         let seed: String = format!("{} feint {}", n.enemy, full_cmd);
-        let feint_root: usize = build_hold(a, &seed, base_root, wind_at, *hold_f, &mode, slow_rate, react, cut)?;
+        let feint_root: usize = build_hold(a, &seed, base_root, wind_at, *hold_f, &mode, rewind, slow_rate, react, cut)?;
         add_command(a, &full_cmd, feint_root, &format!("{seed} cmd"))?;
         feint_roots.push(feint_root);
     }
@@ -1985,5 +1998,22 @@ mod tests {
         let back: Ainb = Ainb::parse(&bytes).unwrap();
         assert_eq!(back.write().unwrap(), bytes);
         assert!(audit(&back).is_empty(), "{:?}", audit(&back));
+    }
+
+    #[test]
+    fn feat_sway_rewind_span_overrides_eight_frame_cap() {
+        let mut a: Ainb = crate::ainb::tests::synth();
+        let pose: usize = build_pose(&mut a, "test boomerang", "sway", 47, 46, 23, 0.2).unwrap();
+        let kids: Vec<usize> = a.params[pose].group(2).iter().map(|p| p.a as usize).collect();
+        assert_eq!(kids.len(), 3);
+        let back_kids: Vec<usize> = a.params[kids[0]].group(2).iter().map(|p| p.a as usize).collect();
+        let on_kids: Vec<usize> = a.params[kids[1]].group(2).iter().map(|p| p.a as usize).collect();
+        assert_eq!(a.prop_f32(back_kids[0], "BaseFrameTime"), Some(23.0));
+        let back_val: Vec<u8> = a.input(2, a.find_in(back_kids[1], 2, "ASRate").unwrap()).unwrap().val;
+        assert_eq!(f32::from_le_bytes([back_val[0], back_val[1], back_val[2], back_val[3]]), -1.0);
+        assert_eq!(a.prop_f32(on_kids[0], "BaseFrameTime"), Some(23.0));
+        let on_val: Vec<u8> = a.input(2, a.find_in(on_kids[1], 2, "ASRate").unwrap()).unwrap().val;
+        assert_eq!(f32::from_le_bytes([on_val[0], on_val[1], on_val[2], on_val[3]]), 1.0);
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
     }
 }

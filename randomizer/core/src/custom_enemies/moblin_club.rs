@@ -319,19 +319,25 @@ mod tests {
                     assert!(matches!(mode, "sway" | "tug"), "Club Moblin feint must use sway/tug rewind mode, got {mode}");
                     let at: f32 = num(values, "at").unwrap();
                     let hold: f32 = num(values, "hold").unwrap();
-                    let (peak_frame, end_frame): (f32, f32) = if mode == "tug" {
+                    let rewind: f32 = num(values, "rewind").unwrap_or(0.0);
+                    let (peak_frame, valley_frame): (f32, f32) = if mode == "tug" {
                         let reps: f32 = ((hold as i32) / 26).max(1) as f32;
                         (at + 0.6 * (reps - 1.0) + 4.5, at + 0.6 * reps)
+                    } else if rewind > 0.0 {
+                        (at, at - rewind)
                     } else {
                         (at, at)
                     };
                     if var == "OverheadTrack" {
                         assert!(at >= TRACK_FROM && at <= TRACK_TO, "OverheadTrack at={at:.1} outside turn_while {TRACK_FROM}..{TRACK_TO}");
                         overhead_checked += 1;
+                    } else if var == "Feint" {
+                        assert_eq!((at, rewind), (47.0, 23.0), "Pinnacle boomerang must span f22..f45 (at=47, rewind=23)");
+                        assert!(valley_frame >= TRACK_FROM && at <= TRACK_TO, "Pinnacle boomerang {valley_frame:.1}..{at:.1} outside turn_while {TRACK_FROM}..{TRACK_TO}");
                     } else {
                         assert!(peak_frame < LATCH_FRAME, "{mode} feint peaks at frame {peak_frame:.2} >= {LATCH_FRAME}");
                     }
-                    assert!(IMPACT_FRAME - end_frame >= MIN_TELL, "{mode} feint leaves {:.2}f tell < {MIN_TELL}", IMPACT_FRAME - end_frame);
+                    assert!(IMPACT_FRAME - valley_frame >= MIN_TELL, "{mode} feint leaves {:.2}f tell < {MIN_TELL}", IMPACT_FRAME - valley_frame);
                     checked += 1;
                 }
             }
