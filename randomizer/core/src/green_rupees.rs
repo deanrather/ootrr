@@ -34,7 +34,7 @@ fn note(n: usize) -> String {
 }
 
 fn supply_note(n: usize) -> String {
-    format!("{n} green and Blue Rupees in the item pool are rolled again as Deku Sticks, Deku Nuts, ammo or Blue Rupees; at most one green rupee is left.")
+    format!("{n} green and Blue Rupees in the item pool are rolled again as Deku Sticks, Deku Nuts, ammo or Blue Rupees, leaving at most one green rupee.")
 }
 
 pub fn pool(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &mut Placement, seed: &str) -> Res<Option<String>> {
@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn feat_every_silver_rupee_spot_finds_a_rupee_beside_the_supplies() {
         let d: Data = Data::load().unwrap();
-        let g: Generated = roll(&d, &many(&[(crate::slice::silver::SETTING, Value::Bool(true)), ("shuffle_chests", Value::s("all")), ("navi_return", Value::Bool(true))]), "green rupees");
+        let g: Generated = roll(&d, &many(&[(crate::slice::silver::SETTING, Value::Bool(true)), ("shuffle_chests", Value::s("all")), ("navi_return", Value::s("dungeons"))]), "green rupees");
         let at: Vec<&String> = g.seed_file.placements.iter().filter(|(l, _)| crate::slice::silver::is_spot(l)).map(|(_, i)| i).collect();
         assert!(!at.is_empty());
         assert!(at.iter().all(|i| crate::slice::silver::junk(i).is_some()), "{at:?}");
