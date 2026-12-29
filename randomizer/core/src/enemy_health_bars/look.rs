@@ -2,8 +2,10 @@ use std::path::{Path as P, PathBuf as PB};
 
 use crate::bombchu_bag::actor::{int, put3, same_int, RENDER_HEAP};
 use crate::byml::{Byml, Node};
+use crate::custom_enemies::beamos::rename_bfres_str;
+use crate::custom_enemies::pack::Made;
 use crate::enemy_health_bars::item::{HEART_MODEL, ITEM, PICKUP};
-use crate::enemy_health_bars::{dark, BONE, HEART_BASE};
+use crate::enemy_health_bars::{dark, Strip, BONE, HEART_BASE, HEART_SCALE, HEART_STEP};
 use crate::error::{Error as E, Res};
 use crate::fres::bin::{align, ptr_at, put, put16, put32, put64, u32_at};
 use crate::fres::dict::{self, Node as Leaf};
@@ -21,6 +23,7 @@ use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
 use crate::sarc::{self, Entry};
 use crate::slice::silver_box;
+use crate::staging::Out;
 use crate::zs;
 
 pub const PROJECT: &str = "Obj_Heart";
@@ -98,6 +101,56 @@ pub fn rename(b: &mut [u8], fmdb: &str) -> Res<()> {
     put32(b, table + FIRST_SECTION_SIZE, (end - cpu.pos) as u32)
 }
 
+pub fn strip_spot(k: usize, n: usize) -> Place {
+    let step: f64 = f64::from(HEART_STEP) / f64::from(HEART_SCALE);
+    Place { scale: [1.0; 3], at: [(k as f64 - (n - 1) as f64 * 0.5) * step, 0.0, 0.0] }
+}
+
+pub fn build_strip(heart: &[u8], s: &Strip) -> Res<Line> {
+    let n: usize = s.hearts as usize;
+    let mut one: Vec<u8> = heart.to_vec();
+    if !s.lit {
+        for (old, new) in dark::TEXTURES {
+            rename_bfres_str(&mut one, old, new)?;
+        }
+    }
+    let mut b: Vec<u8> = one.clone();
+    let (mut min, mut max): ([f64; 3], [f64; 3]) = shift(&mut b, &strip_spot(0, n).mat(), BONE)?;
+    for k in 1..n {
+        let m: Merged = again(&b, &one, &strip_spot(k, n).mat(), BONE, &format!("_{k}"))?;
+        for x in 0..3 {
+            min[x] = min[x].min(m.min[x]);
+            max[x] = max[x].max(m.max[x]);
+        }
+        b = m.bytes;
+    }
+    rename(&mut b, s.fmdb)?;
+    check(&b)?;
+    Ok(Line { bytes: b, min, max })
+}
+
+pub fn strip_row(base: &Node, s: &Strip, l: &Line) -> Res<Vec<(&'static str, Node)>> {
+    if base.get("ModelProjectName").and_then(Node::as_str) != Some(PROJECT) || base.get(RENDER_HEAP).is_none() {
+        return Err(bad("the heart's actor row differs from the game files"));
+    }
+    Ok(vec![
+        ("FmdbName", Node::Str(s.fmdb.to_string())),
+        ("ModelAabbMin", put3(l.min)),
+        ("ModelAabbMax", put3(l.max)),
+        (RENDER_HEAP, same_int(base.get(RENDER_HEAP), int(base, RENDER_HEAP) * i64::from(s.hearts))),
+    ])
+}
+
+pub fn stage_strip(rf: &mut Romfs, rst: &Rst, m: &mut Made, s: &Strip) -> Res<Line> {
+    let z: Vec<u8> = rf.read(&source())?;
+    let heart: Vec<u8> = rf.zs.decompress(&z)?;
+    let l: Line = build_strip(&heart, s)?;
+    let path: String = model_file(PROJECT, s.fmdb);
+    m.sizes.push((path.clone(), size(rst, heart.len(), l.bytes.len(), s.hearts as usize)?));
+    m.outs.push(Out { path, z: zs::compress_raw(&l.bytes, zs::dict_of(&z))?, old: 0, new: l.bytes.len() });
+    Ok(l)
+}
+
 pub fn build(heart: &[u8]) -> Res<Line> {
     let (lo, hi): ([f64; 3], [f64; 3]) = shift(&mut heart.to_vec(), &ID, BONE)?;
     let middle: [f64; 3] = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
@@ -154,17 +207,17 @@ pub fn table_row(raw: &[u8], name: &str, l: &Line) -> Res<Vec<u8>> {
     y.write()
 }
 
-fn size(rst: &Rst, old: usize, new: usize) -> Res<u32> {
+fn size(rst: &Rst, old: usize, new: usize, n: usize) -> Res<u32> {
     let game: u64 = rst.get(&source()).map(u64::from).ok_or_else(|| bad("the heart model has no size table entry"))?;
     let work: u64 = game.saturating_sub(rsizetable::align(old as u64));
-    u32::try_from(rsizetable::align(new as u64) + work * HEARTS as u64 + ROOM).map_err(|_| bad("the model is too large"))
+    u32::try_from(rsizetable::align(new as u64) + work * n as u64 + ROOM).map_err(|_| bad("the model is too large"))
 }
 
 pub fn stage_model(rf: &mut Romfs, base: &P, rst: &mut Rst) -> Res<Line> {
     let z: Vec<u8> = rf.read(&source())?;
     let heart: Vec<u8> = rf.zs.decompress(&z)?;
     let l: Line = build(&heart)?;
-    rst.set_size(&file(), size(rst, heart.len(), l.bytes.len())?)?;
+    rst.set_size(&file(), size(rst, heart.len(), l.bytes.len(), HEARTS)?)?;
     silver_box::write(base, &file(), &l.bytes, zs::dict_of(&z))?;
     Ok(l)
 }
@@ -237,6 +290,7 @@ pub fn shown(rst: &Rst, table: &Byml, es: &[Entry], name: &str) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::enemy_health_bars::STRIPS;
     use crate::fres::bin::name;
     use crate::fres::model::Shape;
     use crate::slice::silver_box::HEAPS;
@@ -284,6 +338,38 @@ mod tests {
         assert!((0.34..=0.37).contains(&wide), "{wide}");
         assert!(l.min[1] > 0.0 && l.max[1] < 0.3, "{:?} {:?}", l.min, l.max);
         eprintln!("model box {:?} {:?}, {} bytes", l.min, l.max, l.bytes.len());
+    }
+
+    #[test]
+    fn feat_a_strip_shows_its_hearts_where_single_hearts_would_stand() {
+        let Some(mut rf) = real() else { return };
+        let heart: Vec<u8> = rf.read_zs(&source()).unwrap();
+        let mut alone: Vec<u8> = heart.clone();
+        shift(&mut alone, &ID, BONE).unwrap();
+        let (mid, half): (f64, f64) = box_x(&alone, &model::read(&alone).unwrap().shapes[0]);
+        let mut seen: usize = 0;
+        for s in STRIPS.iter().filter(|s| s.hearts > 1) {
+            let l: Line = build_strip(&heart, s).unwrap();
+            check(&l.bytes).unwrap();
+            let new: Model = model::read(&l.bytes).unwrap();
+            let n: usize = s.hearts as usize;
+            assert_eq!((new.ns, new.nv, new.nm, new.na), (n, n, 1, 1), "{}", s.fmdb);
+            assert_eq!(model::mat_name(&l.bytes, &new, 0).unwrap(), dark::MATERIAL.0);
+            assert_eq!(name(&l.bytes, ptr_at(&l.bytes, new.fmdl + MODEL_NAME).unwrap()).unwrap(), s.fmdb);
+            for (bright, dim) in dark::TEXTURES {
+                let has = |t: &str| -> bool { l.bytes.windows(t.len()).any(|w| w == t.as_bytes()) };
+                assert_eq!((has(bright), has(dim)), (s.lit, !s.lit), "{}", s.fmdb);
+            }
+            for (k, shape) in new.shapes.iter().enumerate() {
+                let (at, wide): (f64, f64) = box_x(&l.bytes, shape);
+                let want: f64 = (k as f64 - (n - 1) as f64 / 2.0) * f64::from(HEART_STEP);
+                assert!(((at - mid) * f64::from(HEART_SCALE) - want).abs() < 0.001, "{} heart {k}: {at}", s.fmdb);
+                assert!((wide - half).abs() < 0.005, "{} heart {k}: {wide}", s.fmdb);
+            }
+            assert!(!rf.has(&model_file(PROJECT, s.fmdb)).unwrap(), "the game has no file of that name");
+            seen += 1;
+        }
+        assert_eq!(seen, 4);
     }
 
     #[test]
