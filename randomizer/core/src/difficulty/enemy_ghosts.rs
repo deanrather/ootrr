@@ -1,32 +1,30 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as Set};
 
-use crate::ainb::{audit, retitle, Ainb as Ai};
-use crate::bfres::{self, Mat};
+use crate::bfres::read3;
 use crate::bool_exp::{self as bx, row_hash, tok, OP_AND, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::chest_slot::LIST;
-use crate::custom_enemies::kit::{replace_exact, Graph as Kit};
-use crate::difficulty::ambush::{actor, euler, fresh, list, vec3, ROW};
+use crate::difficulty::ambush::{actor, euler, floats, fresh, list, vec3, ROW};
+use crate::difficulty::elink::{self, Link, Param};
 use crate::difficulty::encounters::FINGERS;
 use crate::difficulty::enemy_bound::{Row, Verdict as Vd};
 use crate::difficulty::enemy_presence::{in_soil, presence, soul_terms, table, wants, Want, JOIN, KEY, KEYS};
 use crate::difficulty::enemy_seals::{clone_byml_entry as clone_entry, neg_presence, traced};
 use crate::difficulty::extras::{gyaml, raw};
+use crate::difficulty::fx::RUNTIME_NAME;
 use crate::difficulty::gates::{self, Gate};
 use crate::enemy_rando::data as ed;
 use crate::enemy_rando::write::{Put, MAX_BANC_ACTORS as MAX};
 use crate::error::{Error as E, Res};
 use crate::flags::hash_name as hn;
-use crate::fres::merge::{check as sound, collapse};
-use crate::pickup_pack::rows::{find, id, ACTOR_INFO, GAME_ACTOR_INFO, VARIATION};
+use crate::fres::merge::{blank, check as sound};
+use crate::pickup_pack::rows::{id, ACTOR_INFO, GAME_ACTOR_INFO, VARIATION};
 use crate::placement::hash_of as hof;
 use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry as Se};
 use crate::slice::enemy_rules::watched;
-use crate::song_models::{rename, NAMES};
 use crate::staging::{Out, BANC_DICT};
-use crate::tex::repaint::repaint;
 use crate::zs;
 
 const BASE_PACK: &str = "Pack/Actor/Obj_Spirit_Poe_Imprisoned_02.pack.zs";
@@ -35,24 +33,35 @@ pub(crate) const GHOST_ACTOR: &str = "Obj_OOTRR_SoulGhost";
 const FLOAT_Y: f32 = 0.90;
 const ON_FLOOR: f64 = 0.5;
 const NEAR: f32 = 2.2;
-const BLOB: &str = "Animal_KokiriForest_Insect_D";
-const BLOB_ACTOR: &str = "Animal_Kokiri_Insect_D";
-const BLOB_CORE: &str = "Core__Mt_Core";
-const BLOB_BODY: &str = "Mt_Body";
-const BLOB_ROW_KEYS: [&str; 4] = [FMDB, "ModelAabbMax", "ModelAabbMin", "PreActorRenderInfoHeapSize"];
-const GLOWS: [&str; 2] = ["ns_emission_intensity", "p_gohst_direct_intensity_coef"];
-const LIGHTS: [&str; 3] = ["p_gohst_directional_light_color", "p_ghost_top_ambient_color", "p_ghost_bottom_ambient_color"];
-const BASE_SKIN: &str = "Mt_Body_Animal_KokiriForest_Insect_D_Alb";
-const SKIN: &str = "Mt_Body_OOTRR_SoulGhost_Black_Shadow_Alb";
-const BASE_TEX: &str = "Tex/Mt_Body_Animal_KokiriForest_Insect_D_Alb.bntx.zs";
-const TEX: &str = "Tex/Mt_Body_OOTRR_SoulGhost_Black_Shadow_Alb.bntx.zs";
-const BASE_MODEL: &str = "Model/Animal_KokiriForest_Insect_D.Animal_KokiriForest_Insect_D.bfres.zs";
-const MODEL: &str = "Model/Obj_OOTRR_SoulGhost.Animal_KokiriForest_Insect_D.bfres.zs";
-const FMDB: &str = "FmdbName";
+const LEAVE: f32 = 0.4;
+const SIZE: f32 = 0.16;
+const DARKNESS: f32 = 0.38;
+const ALPHA: u32 = 23;
+const TINT: [(u32, f32); 4] = [(20, 0.0), (21, 0.0), (22, 0.0), (ALPHA, DARKNESS)];
+const WISP: &str = "Wait";
+const WISP_USER: &str = "Obj_OOTRR_SoulGhost_Black_02";
+const GOLD_SET: &str = "Obj_PoeBig_Spirit_Shop_00";
+const WISP_SET: &str = "Obj_PoeBig_Spirit_Shop_Bk";
+const NAMES: [(&str, &str); 3] = [(BASE_ACTOR, WISP_USER), (GOLD_SET, WISP_SET), ("Obj_PoeSpiritBig_Contact_Collision_01", "Obj_PoeSpiritBig_Contact_Collision_Bk")];
+const EFFECTS: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
+const BASE_BUNDLE: &str = "Effect/Obj_Spirit_Poe_Imprisoned_02.Nin_Ounce_NVN2.vsetb.byml.zs";
+const BUNDLE: &str = "Effect/Obj_OOTRR_SoulGhost_Black_02.Nin_Ounce_NVN2.vsetb.byml.zs";
+const COLOURS: [(usize, [f32; 3]); 3] = [(0x2750, [0.6, 0.299, 0.008]), (0x4830, [0.531, 0.285, 0.0]), (0x4850, [0.055, 0.027, 0.0])];
+const FLAME: [[f32; 3]; 5] = [[1.733, 1.623, 0.004], [0.208, 0.195, 0.0], [0.137, 0.081, 0.0], [0.071, 0.024, 0.0], [0.0; 3]];
+const BODY_GLOW: [[f32; 3]; 2] = [[0.187, 0.156, 0.0], [0.345, 0.238, 0.0]];
+const UPPER_GLOW: [[f32; 3]; 2] = [[0.109, 0.091, 0.0], [0.345, 0.238, 0.0]];
+const CURVES: [(usize, &[[f32; 3]]); 6] = [(0xa0a0, &BODY_GLOW), (0xa108, &FLAME), (0xdbc0, &UPPER_GLOW), (0xdc28, &FLAME), (0x11680, &UPPER_GLOW), (0x116e8, &FLAME)];
+const CURVE_LOW: usize = 0x0c;
+const CURVE_KEYS: usize = 0x20;
+const CURVE_KEY: usize = 0x10;
+const ROUNDING: f32 = 0.001;
+const BASE_MODEL: &str = "Model/Obj_Spirit_Poe.Obj_Spirit_Poe.bfres.zs";
+const MODEL: &str = "Model/Obj_OOTRR_SoulGhost.Obj_Spirit_Poe.bfres.zs";
+const BASE_ANIM: &str = "Model/Obj_Spirit_Poe.anim.bfres.zs";
+const ANIM: &str = "Model/Obj_OOTRR_SoulGhost.anim.bfres.zs";
 const PROJECT: &str = "ModelProjectName";
-const COPIES: [(&str, &str); 2] = [(MODEL, BASE_MODEL), (TEX, BASE_TEX)];
-const BASE_BONE: &str = "Spine_1";
-const BONE: &str = "Skl_Root";
+const USER: &str = "UserName";
+const COPIES: [(&str, &str); 3] = [(MODEL, BASE_MODEL), (ANIM, BASE_ANIM), (BUNDLE, BASE_BUNDLE)];
 const BASE_ACTOR: &str = "Obj_Spirit_Poe_Imprisoned_02";
 const SEED: &str = "ootrr enemy soul ghosts";
 const PREFIX: &str = "Ootrr_SoulGhost_";
@@ -62,8 +71,7 @@ const BASE_PARAM: &str = "Actor/Obj_Spirit_Poe_Imprisoned_02.engine__actor__Acto
 const BASE_LOOK: &str = "Component/ModelInfo/Obj_Spirit_Poe.engine__component__ModelInfo.bgyml";
 const LOOK: &str = "Component/ModelInfo/Obj_OOTRR_SoulGhost.engine__component__ModelInfo.bgyml";
 const BASE_ELINK: &str = "Component/ELink/Obj_Spirit_Poe_Imprisoned_02.engine__component__ELinkParam.bgyml";
-const BASE_CALC: &str = "Component/ActorPositionCalculatorParam/Obj_Spirit_Poe.game__component__ActorPositionCalculatorParam.bgyml";
-const CALC: &str = "Component/ActorPositionCalculatorParam/Obj_OOTRR_SoulGhost.game__component__ActorPositionCalculatorParam.bgyml";
+const ELINK: &str = "Component/ELink/Obj_OOTRR_SoulGhost.engine__component__ELinkParam.bgyml";
 const BASE_SLINK: &str = "Component/SLink/Obj_Spirit_Poe_Imprisoned_02.engine__component__SLinkParam.bgyml";
 const SLINK: &str = "Component/SLink/Obj_OOTRR_SoulGhost.engine__component__SLinkParam.bgyml";
 const BASE_PHYSICS: &str = "Component/Physics/Obj_Spirit_Poe_Imprisoned_DefaultActor.engine__component__PhysicsParam.bgyml";
@@ -73,12 +81,6 @@ const PARAM: &str = "Actor/Obj_OOTRR_SoulGhost.engine__actor__ActorParam.bgyml";
 const PHYSICS: &str = "Component/Physics/Obj_OOTRR_SoulGhost.engine__component__PhysicsParam.bgyml";
 const SET: &str = "Phive/ControllerSetParam/Obj_OOTRR_SoulGhost.phive__ControllerSetParam.bgyml";
 const SENSOR: &str = "Phive/RigidBodySensorParam/Obj_OOTRR_SoulGhost.phive__RigidBodySensorParam.bgyml";
-const BASE_AI_INFO: &str = "AI/AIInfo/Obj_Spirit_Poe_Imprisoned_DefaultActor.engine__actor__AIInfo.bgyml";
-const BASE_ROOT_AI: &str = "AI/Obj_Spirit_Poe_Imprisoned_DefaultActor.root.ainb";
-const AI_INFO: &str = "AI/AIInfo/Obj_OOTRR_SoulGhost.engine__actor__AIInfo.bgyml";
-const ROOT_AI: &str = "AI/Obj_OOTRR_SoulGhost.root.ainb";
-const ROOT_AIN: &str = "Work/AI/Root/Obj_OOTRR_SoulGhost.root.ain";
-const AI_TITLE: &str = "Obj_OOTRR_SoulGhost.root";
 
 pub(crate) fn pack_peer(path: &str) -> Option<String> {
     (path == GHOST_PACK).then(|| BASE_PACK.to_string())
@@ -89,56 +91,98 @@ pub(crate) fn size_peer(path: &str) -> Option<String> {
 }
 
 pub(crate) fn sources() -> Vec<String> {
-    [BASE_PACK, NAMES].into_iter().chain(COPIES.iter().map(|c| c.1)).map(str::to_string).collect()
+    [BASE_PACK, elink::FILE, EFFECTS].into_iter().chain(COPIES.iter().map(|c| c.1)).map(str::to_string).collect()
 }
 
 #[cfg(test)]
 pub(crate) fn writes(path: &str) -> bool {
-    path == GHOST_PACK || size_peer(path).is_some()
+    [GHOST_PACK, elink::FILE, EFFECTS].contains(&path) || size_peer(path).is_some()
 }
 
-fn reskin(b: &mut [u8]) -> Res<()> {
-    if rename(b, BASE_SKIN, SKIN)? == 0 {
-        return Err(E::Format("enemy ghosts: the blob does not name its colour texture, the game files differ"));
+fn tints() -> Vec<(usize, [f32; 3])> {
+    let mut all: Vec<(usize, [f32; 3])> = COLOURS.to_vec();
+    for (at, keys) in CURVES {
+        let most = |pick: fn(f32, f32) -> f32| -> [f32; 3] { [0, 1, 2].map(|i| keys.iter().map(|k| k[i]).fold(keys[0][i], pick)) };
+        all.extend([(at, most(f32::max)), (at + CURVE_LOW, most(f32::min))]);
+        all.extend(keys.iter().enumerate().map(|(i, k)| (at + CURVE_KEYS + CURVE_KEY * i, *k)));
     }
-    Ok(())
-}
-
-fn shadow(raw: &[u8], keys: &Tree<String, u64>) -> Res<Vec<u8>> {
-    let mut b: Vec<u8> = raw.to_vec();
-    let ms: Vec<Mat> = bfres::mats(&b)?;
-    let key = |k: &str| -> Res<u64> { keys.get(k).copied().ok_or_else(|| E::Msg(format!("enemy ghosts: the shader names lack {k}"))) };
-    let bad = |k: &str| -> E { E::Msg(format!("enemy ghosts: the blob has no {k}, the game files differ")) };
-    for k in GLOWS {
-        let at: usize = bfres::scalar(&ms, BLOB_BODY, key(k)?).ok_or_else(|| bad(k))?.at;
-        bfres::write1(&mut b, at, 0.0)?;
-    }
-    for k in LIGHTS {
-        let at: usize = bfres::find(&ms, BLOB_BODY, key(k)?).ok_or_else(|| bad(k))?.at;
-        bfres::write4(&mut b, at, [0.0, 0.0, 0.0, 1.0])?;
-    }
-    reskin(&mut b)?;
-    collapse(&mut b, &[BLOB_CORE])?;
-    sound(&b)?;
-    Ok(b)
+    all
 }
 
 fn black(raw: &[u8]) -> Res<Vec<u8>> {
     let mut b: Vec<u8> = raw.to_vec();
-    if repaint(&mut b, &|_| [0, 0, 0])?.changed == 0 {
-        return Err(E::Format("enemy ghosts: the blob's colour texture could not be painted"));
+    for (at, want) in tints() {
+        let got: [f32; 3] = read3(&b, at)?;
+        if got.iter().zip(&want).any(|(g, w)| !((g - w).abs() < ROUNDING)) {
+            return Err(E::Format("enemy ghosts: the golden wisp has other colours, the game files differ"));
+        }
+        b[at..at + 12].fill(0);
     }
-    reskin(&mut b)?;
+    for (old, new) in NAMES {
+        let spots: Vec<usize> = raw.windows(old.len()).enumerate().filter(|(_, w)| *w == old.as_bytes()).map(|(i, _)| i).collect();
+        if spots.len() != 2 || old.len() != new.len() {
+            return Err(E::Format("enemy ghosts: the golden wisp is named in other places, the game files differ"));
+        }
+        for at in spots {
+            b[at..at + new.len()].copy_from_slice(new.as_bytes());
+        }
+    }
     Ok(b)
 }
 
-fn stage_look(rf: &mut Romfs) -> Res<Vec<Out>> {
-    let keys: Tree<String, u64> = bfres::keys(&rf.read_zs(NAMES)?)?;
-    let mut outs: Vec<Out> = Vec::new();
+fn faceless(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut b: Vec<u8> = raw.to_vec();
+    blank(&mut b)?;
+    sound(&b)?;
+    Ok(b)
+}
+
+fn wisp(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut l: Link = Link::parse(raw)?;
+    let bad = || -> E { E::Format("enemy ghosts: the golden wisp has another effect user, the game files differ") };
+    let base: usize = l.user(BASE_ACTOR).ok_or_else(bad)?;
+    let call: usize = l.find_key(base, WISP).ok_or_else(bad)?;
+    let mut param: Param = l.param_at(l.users[base].calls[call].param_pos()).ok_or_else(bad)?.clone();
+    let named: Vec<u32> = param.pairs().into_iter().filter(|p| l.text(p.1) == Some(GOLD_SET)).map(|p| p.0).collect();
+    if !named.contains(&RUNTIME_NAME) {
+        return Err(bad());
+    }
+    let set: u32 = (elink::TEXT << 24) | l.add_name(WISP_SET)? as u32;
+    for bit in named {
+        param = param.with(bit, set)?;
+    }
+    for (bit, v) in TINT {
+        param = param.with(bit, l.nearest_f32(v, 0.0, 1.0).ok_or_else(bad)?)?;
+    }
+    l.add_always_user(WISP_USER, base, call, param)?;
+    l.write()
+}
+
+fn register(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let name = || -> Nd { Nd::Str(WISP_USER.to_string()) };
+    let dict: &mut Nd = y.root.get_mut("BinaryDict").ok_or(E::Format("enemy ghosts: the effect list lacks BinaryDict"))?;
+    if dict.get(BASE_ACTOR).and_then(Nd::as_str) != Some(BASE_ACTOR) || dict.get(WISP_USER).is_some() {
+        return Err(E::Format("enemy ghosts: the effect list differs from the game's"));
+    }
+    dict.set(WISP_USER, name());
+    let sets: &mut Vec<Nd> = y.root.get_mut("EsetbList").and_then(Nd::as_arr_mut).ok_or(E::Format("enemy ghosts: the effect list lacks EsetbList"))?;
+    let low: String = WISP_USER.to_lowercase();
+    let at: usize = sets.iter().position(|s| s.as_str().is_some_and(|s| s.to_lowercase() > low)).unwrap_or(sets.len());
+    sets.insert(at, name());
+    y.write()
+}
+
+fn stage_look(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+    let mut outs: Vec<Out> = vec![edit_zs(rf, have, elink::FILE, wisp)?, edit_zs(rf, have, EFFECTS, register)?];
     for (path, base) in COPIES {
         let z: Vec<u8> = rf.read(base)?;
         let raw: Vec<u8> = rf.zs.decompress(&z)?;
-        let new: Vec<u8> = if path == MODEL { shadow(&raw, &keys)? } else { black(&raw)? };
+        let new: Vec<u8> = match path {
+            MODEL => faceless(&raw)?,
+            BUNDLE => black(&raw)?,
+            _ => raw,
+        };
         outs.push(Out { path: path.to_string(), old: 0, new: new.len(), z: zs::compress_raw(&new, zs::dict_of(&z))? });
     }
     Ok(outs)
@@ -146,14 +190,21 @@ fn stage_look(rf: &mut Romfs) -> Res<Vec<Out>> {
 
 fn row_edit(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
-    let blob: Nd = find(&y, BLOB_ACTOR).ok_or(E::Format("enemy ghosts: the blob has no actor row"))?.clone();
     let r: &mut Nd = y.root.as_arr_mut().and_then(|v| v.iter_mut().find(|r| id(r) == Some(GHOST_ACTOR))).ok_or(E::Format("enemy ghosts: the ghost has no actor row"))?;
-    for k in ["ModelVariationFmabName", "ModelVariationFmabFrame", "ASInfoAutoPlayMaterials", VARIATION, "ELinkUserName"] {
+    for k in ["ModelVariationFmabName", "ModelVariationFmabFrame", "ASInfoAutoPlayMaterials", VARIATION] {
         r.remove(k);
     }
-    for (k, v) in [PROJECT, "SLinkUserName"].map(|k| (k, Nd::Str(GHOST_ACTOR.to_string()))).into_iter().chain(BLOB_ROW_KEYS.into_iter().filter_map(|k| Some((k, blob.get(k)?.clone())))) {
+    for (k, v) in [(PROJECT, GHOST_ACTOR), ("ELinkUserName", WISP_USER), ("SLinkUserName", GHOST_ACTOR)] {
         if r.get(k).is_some() {
-            r.set(k, v);
+            r.set(k, Nd::Str(v.to_string()));
+        }
+    }
+    if r.get("DisplayRadius").is_some() {
+        for (k, v) in [("DisplayRadius", NEAR), ("CalcRadius", NEAR), ("CreateRadiusOffset", 0.0), ("DeleteRadiusOffset", LEAVE)] {
+            r.set(k, Nd::F32(v / SIZE));
+        }
+        for k in ["DisplayRadiusDistanceType", "CalcRadiusDistanceType"] {
+            r.set(k, Nd::Str("EuclideanXZ".to_string()));
         }
     }
     y.write()
@@ -168,28 +219,6 @@ fn float_y(d: &ed::Data, id: &str, y: f32) -> f32 {
     d.placement(id).filter(raised).and_then(|p| p.item_spot).map_or(y, |s| s[1] as f32) + FLOAT_Y
 }
 
-fn ghost_graph(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut g: Kit = Kit::from_ainb(Ai::parse(raw)?);
-    let link: usize = g.player_pos("soul ghost player")?;
-    let me: usize = g.actor_pos("soul ghost me")?;
-    let dist: usize = g.dist_on("soul ghost dist", true, me, (link, 0))?;
-    let mut side = |tag: &str, visible: bool| -> Res<usize> {
-        let look: usize = g.set_visible(&format!("soul ghost look {tag}"), visible, true)?;
-        let hold: usize = g.dummy(&format!("soul ghost hold {tag}"))?;
-        g.parallel(&format!("soul ghost {tag}"), 0, 0, &[look, hold])
-    };
-    let near: usize = side("near", true)?;
-    let far: usize = side("far", false)?;
-    let show: usize = g.less_or_equal_f32("soul ghost show", (dist, 0), NEAR, false, near, far)?;
-    let mut a: Ai = g.set_root(show)?;
-    retitle(&mut a, AI_TITLE);
-    let bad: Vec<String> = audit(&a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("enemy ghosts: {}", bad.join(", "))));
-    }
-    a.write()
-}
-
 fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     if have(GHOST_PACK).is_some() || rf.has(GHOST_PACK)? {
         return Err(E::Msg(format!("enemy ghosts: {GHOST_ACTOR} is already there (a second patch)")));
@@ -202,14 +231,12 @@ fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
             return Err(E::Format("enemy ghosts: the base actor can be targeted, the game files differ"));
         }
         c.set("PhysicsRef", Nd::Str(format!("?{PHYSICS}")));
-        c.set("AIInfoRef", Nd::Str(format!("?{AI_INFO}")));
-        c.set("ActorPositionCalculatorRef", Nd::Str(format!("?{CALC}")));
-        for (k, old, new) in [("ModelInfoRef", None, format!("?{LOOK}")), ("ELinkRef", Some(BASE_ELINK), String::new()), ("SLinkRef", Some(BASE_SLINK), format!("?{SLINK}"))] {
+        for (k, old, new) in [("ModelInfoRef", None, LOOK), ("ELinkRef", Some(BASE_ELINK), ELINK), ("SLinkRef", Some(BASE_SLINK), SLINK)] {
             let was: Option<&str> = c.get(k).and_then(Nd::as_str).and_then(|s| s.strip_prefix('?'));
             if was.is_none() || old.is_some_and(|o| was != Some(o)) {
                 return Err(E::Msg(format!("enemy ghosts: the base actor has another {k}, the game files differ")));
             }
-            c.set(k, Nd::Str(new));
+            c.set(k, Nd::Str(format!("?{new}")));
         }
         Ok(())
     })?;
@@ -219,22 +246,16 @@ fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
             return Err(E::Format("enemy ghosts: the base model info differs from the game's"));
         }
         r.set(PROJECT, Nd::Str(GHOST_ACTOR.to_string()));
-        r.set(FMDB, Nd::Str(BLOB.to_string()));
         Ok(())
     })?;
-    let calc: Vec<u8> = clone_entry(&es, BASE_CALC, |r| match replace_exact(r, BASE_BONE, BONE) {
-        0 => Err(E::Format("enemy ghosts: the base actor looks at another bone, the game files differ")),
-        _ => Ok(()),
-    })?;
-    let sounds: Vec<u8> = clone_entry(&es, BASE_SLINK, |r| {
-        r.set("UserName", Nd::Str(GHOST_ACTOR.to_string()));
-        Ok(())
-    })?;
-    let info: Vec<u8> = clone_entry(&es, BASE_AI_INFO, |r| {
-        r.set("RootAIRef", Nd::Str(ROOT_AIN.to_string()));
-        Ok(())
-    })?;
-    let graph: Vec<u8> = ghost_graph(&sarc::get(&es, BASE_ROOT_AI).ok_or(E::Format("enemy ghosts: the base pack lacks its graph"))?.data)?;
+    let named = |base: &str, user: &str| -> Res<Vec<u8>> {
+        clone_entry(&es, base, |r| {
+            r.set(USER, Nd::Str(user.to_string()));
+            Ok(())
+        })
+    };
+    let effects: Vec<u8> = named(BASE_ELINK, WISP_USER)?;
+    let sounds: Vec<u8> = named(BASE_SLINK, GHOST_ACTOR)?;
     let physics: Vec<u8> = clone_entry(&es, BASE_PHYSICS, |r| {
         r.set("ControllerSetPath", work(SET));
         Ok(())
@@ -254,7 +275,7 @@ fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
         Ok(())
     })?;
     es.retain(|e| e.name != BASE_PARAM);
-    for (name, data) in [(PARAM, param), (PHYSICS, physics), (SET, set), (SENSOR, sensor), (AI_INFO, info), (ROOT_AI, graph), (LOOK, look), (CALC, calc), (SLINK, sounds)] {
+    for (name, data) in [(PARAM, param), (PHYSICS, physics), (SET, set), (SENSOR, sensor), (LOOK, look), (ELINK, effects), (SLINK, sounds)] {
         es.push(Se { name: name.to_string(), data });
     }
     let new: Vec<u8> = sarc::write(&es)?;
@@ -266,7 +287,7 @@ fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
         }
         outs.push(o);
     }
-    outs.extend(stage_look(rf)?);
+    outs.extend(stage_look(rf, have)?);
     Ok(outs)
 }
 
@@ -338,6 +359,7 @@ pub(crate) fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], puts
                 gh = gh.wrapping_add(1);
             }
             let mut g: Nd = actor(GHOST_ACTOR, gh, [at[0], float_y(d, id, at[1]), at[2]], euler(0.0, 0.0));
+            g.set("Scale", floats([SIZE; 3]));
             g.set(KEY, p);
             add.push(g);
         }
@@ -367,27 +389,20 @@ pub(crate) fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], puts
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ainb::{root, title};
+    use crate::bfres::read1;
     use crate::bool_exp::OP_BOOL;
     use crate::difficulty::enemy_bound::bound_mode;
     use crate::difficulty::extras::EXT;
-    use crate::difficulty::hook::{graph_of, PARALLEL};
     use crate::difficulty::{worked_holders, Opts};
     use crate::enemy_souls::souls::FLAG_PREFIX as FP;
     use crate::enemy_souls::Mode;
     use crate::flow_sim::db::Db;
     use crate::flow_sim::expr::truth;
     use crate::flow_sim::state::{State, V};
-    use crate::fres::model::{read, Model, Shape, Vtx};
+    use crate::fres::model::{read, Mesh, Model};
     use crate::modpack::Pack;
+    use crate::pickup_pack::rows::find;
     use crate::rsizetable::{self as rst, Rst};
-    use crate::tex::bntx::{parse as textures, Tex};
-    use crate::tex::image::Img;
-    use crate::tex::surface::decode;
-
-    const BOOL: usize = 1;
-    const F32: usize = 2;
-    const VEC3: usize = 4;
 
     fn game() -> Option<Romfs> {
         let on: bool = std::env::var("OOTRR_TESTS").is_ok_and(|w| w.split(',').any(|x| matches!(x.trim(), "difficulty" | "all")));
@@ -546,6 +561,7 @@ mod tests {
             assert!(!names(&root, &hs), "{}: a group names a ghost", o.path);
             for g in ghosts {
                 assert!(g.get("Links").is_none());
+                assert_eq!(vec3(g, "Scale"), Some([0.16; 3]));
                 let ghost_flag: &str = flag_of(g).unwrap().0;
                 let foe_flag: &str = ghost_flag.strip_prefix(PREFIX).unwrap_or(ghost_flag);
                 let flat = |a: &Nd| -> Option<[f32; 2]> { vec3(a, "Translate").map(|v| [v[0], v[2]]) };
@@ -707,79 +723,83 @@ mod tests {
         }
     }
 
-    fn number(a: &Ai, i: usize, name: &str) -> f32 {
-        let v: Vec<u8> = a.input(F32, a.find_in(i, F32, name).unwrap()).unwrap().val;
-        f32::from_le_bytes(v.as_slice().try_into().unwrap())
-    }
-
-    fn check_graph(raw: &[u8]) {
-        let a: Ai = Ai::parse(raw).unwrap();
-        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
-        assert_eq!(a.write().unwrap(), raw);
-        assert_eq!(title(&a), Some(AI_TITLE));
-        let kids = |i: usize| -> Vec<usize> { a.params[i].group(2).iter().map(|p| p.a as usize).collect() };
-        let show: usize = root(&a).unwrap();
-        assert_eq!(a.el_name(show), "SelectorMathLessOrEqualF32");
-        assert_eq!((a.prop_bool(show, "NoChangeWhenChildIsBusy"), a.prop_bool(show, "SelectChildOnEnterOnly")), (Some(false), Some(false)), "it switches both ways, at any time");
-        assert_eq!(number(&a, show, "F32Base"), 2.2);
-        let [near, far]: [usize; 2] = kids(show).try_into().unwrap();
-        for (branch, visible) in [(near, 1), (far, 0)] {
-            assert_eq!(a.el_type(branch), PARALLEL);
-            let [look, hold]: [usize; 2] = kids(branch).try_into().unwrap();
-            assert_eq!(a.el_name(look), "OneShotGameModelControllerSetVisible");
-            assert_eq!(a.input(BOOL, a.find_in(look, BOOL, "IsVisible").unwrap()).unwrap().val, [visible, 0, 0, 0]);
-            assert_eq!(a.prop_bool(look, "ExecuteEveryFrame"), Some(true), "nothing else can leave it in the wrong state");
-            assert_eq!(a.el_name(hold), "ExecuteGenericDummyAction", "it keeps the branch running");
-        }
-        let dist: usize = a.input(F32, a.find_in(show, F32, "F32").unwrap()).unwrap().src as usize;
-        assert_eq!(a.prop_bool(dist, "CalcOnXZPlane"), Some(true));
-        let ends: Vec<&str> = ["StartPosition", "TargetPosition"].iter().map(|n| a.el_name(a.input(VEC3, a.find_in(dist, VEC3, n).unwrap()).unwrap().src as usize)).collect();
-        assert_eq!(ends, ["QueryActorGetPosition", "QueryShopGetPlayerPos"]);
-    }
-
     #[test]
-    fn feat_the_ghost_is_a_small_see_through_black_blob_with_no_glow() {
+    fn feat_the_ghost_is_the_golden_wisp_in_black_with_no_face() {
         let Some(mut rf) = game() else {
             return;
         };
-        let outs: Vec<Out> = stage_look(&mut rf).unwrap();
-        assert_eq!(outs.iter().map(|o| o.path.as_str()).collect::<Vec<&str>>(), [MODEL, TEX]);
+        let outs: Vec<Out> = stage_look(&mut rf, &none).unwrap();
         let mut bytes = |p: &str| -> Vec<u8> { rf.zs.decompress(&outs.iter().find(|o| o.path == p).unwrap().z).unwrap() };
-        let (model, skin): (Vec<u8>, Vec<u8>) = (bytes(MODEL), bytes(TEX));
+        let (model, anim, bundle, link, effects): (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) = (bytes(MODEL), bytes(ANIM), bytes(BUNDLE), bytes(elink::FILE), bytes(EFFECTS));
+
+        assert_eq!(anim, rf.read_zs(BASE_ANIM).unwrap());
         let was: Vec<u8> = rf.read_zs(BASE_MODEL).unwrap();
-        let keys: Tree<String, u64> = bfres::keys(&rf.read_zs(NAMES).unwrap()).unwrap();
-        let ms: Vec<Mat> = bfres::mats(&model).unwrap();
-        for k in GLOWS {
-            let at: usize = bfres::scalar(&ms, BLOB_BODY, keys[k]).unwrap().at;
-            assert!(bfres::read1(&was, at).unwrap() > 0.0 && bfres::read1(&model, at).unwrap() == 0.0, "{k}");
+        let (m, old): (Model, Model) = (read(&model).unwrap(), read(&was).unwrap());
+        let meshes = |m: &Model| -> Vec<(usize, usize)> { m.shapes.iter().flat_map(|s| &s.meshes).map(|x: &Mesh| (m.gpu + x.offset, x.size)).collect() };
+        assert_eq!(meshes(&m), meshes(&old));
+        assert!(!meshes(&m).is_empty());
+        for (at, n) in meshes(&m) {
+            assert!(was[at..at + n].iter().any(|x| *x != 0) && model[at..at + n].iter().all(|x| *x == 0), "a triangle list at {at:#x} is blank");
         }
-        for k in LIGHTS {
-            let at: usize = bfres::find(&ms, BLOB_BODY, keys[k]).unwrap().at;
-            assert_eq!(bfres::read4(&model, at).unwrap(), [0.0, 0.0, 0.0, 1.0], "{k}");
+        assert!(m.bone("Spine_1").is_some() && m.bone("Head").is_some(), "the bones the actor and its wisp use are there");
+
+        let gold: Vec<u8> = rf.read_zs(BASE_BUNDLE).unwrap();
+        assert_eq!(bundle.len(), gold.len());
+        assert_eq!(WISP_USER.len(), 28);
+        assert_eq!(BUNDLE, format!("Effect/{WISP_USER}.Nin_Ounce_NVN2.vsetb.byml.zs"));
+        let count = |b: &[u8], n: &str| -> usize { b.windows(n.len()).filter(|w| *w == n.as_bytes()).count() };
+        assert_eq!((count(&bundle, BASE_ACTOR), count(&bundle, WISP_USER)), (0, 2));
+        assert_eq!(count(&bundle, &format!("{WISP_USER}.bvres")), 1, "the bundle holds its own name");
+        let mut undone: Vec<u8> = bundle.clone();
+        let mut lit: usize = 0;
+        for (at, _) in tints() {
+            assert_eq!(read3(&bundle, at).unwrap(), [0.0; 3], "{at:#x} is black");
+            lit += usize::from(read3(&gold, at).unwrap() != [0.0; 3]);
+            undone[at..at + 12].copy_from_slice(&gold[at..at + 12]);
         }
-        assert!(model.windows(SKIN.len()).any(|w| w == SKIN.as_bytes()) && !model.windows(SKIN.len()).any(|w| w == BASE_SKIN.as_bytes()));
-        let m: Model = read(&model).unwrap();
-        let old: Model = read(&was).unwrap();
-        for s in &m.shapes {
-            let points = |b: &[u8], m: &Model| -> Vec<u8> {
-                let v: &Vtx = &m.vtx[usize::from(s.vbi)];
-                (0..v.count).flat_map(|i| b[m.gpu + v.offset + v.stride * i..][..6].to_vec()).collect()
-            };
-            let (now, had): (Vec<u8>, Vec<u8>) = (points(&model, &m), points(&was, &old));
-            assert!(had.iter().any(|x| *x != 0), "{}", s.name);
-            assert!(if s.name == BLOB_CORE { now.iter().all(|x| *x == 0) } else { now == had }, "{}: only the bright core is hidden", s.name);
+        println!("TINTS {} spots, {lit} were lit", tints().len());
+        assert_eq!((tints().len(), lit), (36, 30));
+        for (at, times) in [(0xa0c0, vec![0.6, 0.8]), (0xa128, vec![0.0, 0.1, 0.2, 0.3, 0.5])] {
+            for (i, t) in times.into_iter().enumerate() {
+                assert!((read1(&bundle, at + 16 * i + 12).unwrap() - t).abs() < ROUNDING, "{at:#x} key {i} keeps its time");
+            }
         }
-        let body: &Shape = m.shapes.iter().find(|s| s.name != BLOB_CORE).unwrap();
-        let half: [f32; 3] = bfres::read3(&model, body.boxes + 12).unwrap();
-        println!("BLOB half size {half:?}");
-        assert!(half.iter().all(|h| (0.05..0.1).contains(h)), "about 0.18 wide: {half:?}");
-        let ts: Vec<Tex> = textures(&skin).unwrap();
-        assert_eq!(ts.iter().map(|t| t.name.as_str()).collect::<Vec<&str>>(), [SKIN]);
-        let img: Img = decode(&skin, &ts[0]).unwrap();
-        println!("SKIN {}x{} {:?}", ts[0].w, ts[0].h, img.at(0, 0));
-        let [r, g, b, a]: [u8; 4] = img.at(0, 0);
-        assert_eq!([r, g, b], [0, 0, 0], "black, with no face");
-        assert!((60..90).contains(&a), "about a third opaque: {a}");
+        for (old, new) in NAMES {
+            assert_eq!((count(&bundle, old), count(&bundle, new)), (0, 2), "{old} is {new} in the list and in the particle data");
+            let spots: Vec<usize> = gold.windows(old.len()).enumerate().filter(|(_, w)| *w == old.as_bytes()).map(|(i, _)| i).collect();
+            for at in spots {
+                undone[at..at + old.len()].copy_from_slice(old.as_bytes());
+            }
+        }
+        assert!(undone == gold, "nothing but the colours and the names changes, so the fades and the texture ids stay");
+        let table: Vec<&[u8]> = bundle[0x7c..0x150].split(|c| *c == 0).filter(|s| !s.is_empty()).collect();
+        assert!(table.len() == 9 && table.is_sorted(), "the names stay in the order the list needs");
+        assert!(black(&bundle).is_err(), "a second patch is refused");
+
+        let y: By = By::parse(&effects).unwrap();
+        let before: By = By::parse(&rf.read_zs(EFFECTS).unwrap()).unwrap();
+        assert_eq!(y.root.get("BinaryDict").unwrap().get(WISP_USER).and_then(Nd::as_str), Some(WISP_USER));
+        let sets = |y: &By| -> Vec<String> { y.root.get("EsetbList").and_then(Nd::as_arr).unwrap().iter().map(|s| s.as_str().unwrap().to_string()).collect() };
+        let now: Vec<String> = sets(&y);
+        let at: usize = now.iter().position(|s| s == WISP_USER).unwrap();
+        assert!(now[at - 1].to_lowercase() < WISP_USER.to_lowercase() && WISP_USER.to_lowercase() < now[at + 1].to_lowercase());
+        assert_eq!(now.into_iter().filter(|s| s != WISP_USER).collect::<Vec<String>>(), sets(&before));
+
+        let l: Link = Link::parse(&link).unwrap();
+        let (u, base): (usize, usize) = (l.user(WISP_USER).unwrap(), l.user(BASE_ACTOR).unwrap());
+        assert_eq!((l.users[u].calls.len(), l.key(u, 0)), (1, Some(WISP)));
+        assert_eq!(l.users[u].head[8..=10], [0, 0, 1], "it starts by itself and by nothing else");
+        let call = |u: usize| -> &Param { l.param_at(l.users[u].calls[l.find_key(u, WISP).unwrap()].param_pos()).unwrap() };
+        for (bit, want) in [(20, 0.0), (21, 0.0), (22, 0.0), (23, 0.38)] {
+            let v: f32 = f32::from_bits(l.direct(call(u).get(bit).unwrap() as usize).unwrap());
+            println!("CALL bit {bit} is {v}");
+            assert!((v - want).abs() < 0.01, "bit {bit} is {v}");
+        }
+        let set = |u: usize| -> Option<&str> { call(u).get(RUNTIME_NAME).and_then(|v| l.text(v)) };
+        assert_eq!((set(u), set(base)), (Some(WISP_SET), Some(GOLD_SET)));
+        assert!(call(u).pairs().iter().all(|p| l.text(p.1) != Some(GOLD_SET)), "the call names the golden set nowhere");
+        let same = |u: usize| -> Vec<(u32, u32)> { call(u).pairs().into_iter().filter(|p| p.0 > RUNTIME_NAME && !(20..=23).contains(&p.0)).collect() };
+        assert_eq!(same(u), same(base));
         let need: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
         assert!(sources().iter().all(|f| need.contains(f)));
     }
@@ -794,7 +814,7 @@ mod tests {
         let es: Vec<Se> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
         let old: Vec<Se> = sarc::parse(&rf.read_zs(BASE_PACK).unwrap()).unwrap();
         let parse = |n: &str| -> Nd { By::parse(&sarc::get(&es, n).unwrap().data).unwrap().root };
-        let added: [&str; 9] = [PARAM, PHYSICS, SET, SENSOR, AI_INFO, ROOT_AI, LOOK, CALC, SLINK];
+        let added: [&str; 7] = [PARAM, PHYSICS, SET, SENSOR, LOOK, ELINK, SLINK];
         for n in added {
             assert!(sarc::get(&old, n).is_none(), "{n} is a new file");
             assert_eq!(es.iter().filter(|e| e.name == n).count(), 1, "{n}");
@@ -805,24 +825,15 @@ mod tests {
         assert!(sarc::get(&es, BASE_PARAM).is_none());
         assert_eq!(es.len(), old.len() + added.len() - 1);
         let param: Nd = parse(PARAM);
-        for (k, n) in [("ModelInfoRef", LOOK), ("ActorPositionCalculatorRef", CALC), ("SLinkRef", SLINK)] {
+        for (k, n) in [("ModelInfoRef", LOOK), ("ELinkRef", ELINK), ("SLinkRef", SLINK), ("PhysicsRef", PHYSICS)] {
             assert_eq!(param.get("Components").unwrap().get(k), Some(&Nd::Str(format!("?{n}"))));
         }
-        assert_eq!(param.get("Components").unwrap().get("ELinkRef"), Some(&Nd::Str(String::new())), "it plays no effect");
-        assert!(outs.iter().all(|o| !o.path.starts_with("ELink2/") && !o.path.starts_with("Effect/")));
         assert_eq!(parse(LOOK).get(PROJECT).and_then(Nd::as_str), Some(GHOST_ACTOR));
-        assert_eq!(parse(LOOK).get(FMDB).and_then(Nd::as_str), Some(BLOB));
-        assert_eq!(MODEL, format!("Model/{GHOST_ACTOR}.{BLOB}.bfres.zs"));
+        let shape: Nd = parse(LOOK).get("FmdbName").unwrap().clone();
+        assert_eq!(MODEL, format!("Model/{GHOST_ACTOR}.{}.bfres.zs", shape.as_str().unwrap()));
         assert!(parse(LOOK).get(VARIATION).is_none() && parse(LOOK).get("$parent").is_none());
-        let blob: Model = read(&rf.read_zs(BASE_MODEL).unwrap()).unwrap();
-        assert!(blob.bone(BONE).is_some() && blob.bone(BASE_BONE).is_none());
-        assert_eq!(parse(CALC).get("NaviPosBone").and_then(Nd::as_str), Some(BONE));
-        assert_eq!(parse(SLINK).get("UserName").and_then(Nd::as_str), Some(GHOST_ACTOR));
-        assert_eq!(param.get("Components").unwrap().get("PhysicsRef"), Some(&Nd::Str(format!("?{PHYSICS}"))));
-        assert_eq!(param.get("Components").unwrap().get("AIInfoRef"), Some(&Nd::Str(format!("?{AI_INFO}"))));
-        assert_eq!(parse(AI_INFO).get("RootAIRef").and_then(Nd::as_str), Some(ROOT_AIN));
-        assert_eq!(graph_of(ROOT_AIN).as_deref(), Some(ROOT_AI));
-        check_graph(&sarc::get(&es, ROOT_AI).unwrap().data);
+        assert_eq!(parse(ELINK).get(USER).and_then(Nd::as_str), Some(WISP_USER));
+        assert_eq!(parse(SLINK).get(USER).and_then(Nd::as_str), Some(GHOST_ACTOR));
         assert_eq!(parse(PHYSICS).get("ControllerSetPath"), Some(&work(SET)));
         assert_eq!(parse(SET).get("RigidBodySensorNamePathAry").and_then(Nd::as_arr).unwrap()[0].get("FilePath"), Some(&work(SENSOR)));
         assert_eq!(parse(SENSOR).get("EnableLayerHitMask").and_then(Nd::as_str), Some("NoHit"));
@@ -834,23 +845,31 @@ mod tests {
             let was: By = By::parse(&rf.read_zs(t).unwrap()).unwrap();
             assert_eq!(find(&y, BASE_ACTOR).unwrap(), find(&was, BASE_ACTOR).unwrap(), "{t}");
             let row: &Nd = find(&y, GHOST_ACTOR).unwrap();
-            for k in ["ModelVariationFmabName", "ModelVariationFmabFrame", "ASInfoAutoPlayMaterials", VARIATION, "ELinkUserName"] {
+            for k in ["ModelVariationFmabName", "ModelVariationFmabFrame", "ASInfoAutoPlayMaterials", VARIATION] {
                 assert!(row.get(k).is_none(), "{t} {k}");
             }
             if t == ACTOR_INFO {
-                for (k, v) in [(PROJECT, GHOST_ACTOR), (FMDB, BLOB), ("SLinkUserName", GHOST_ACTOR)] {
+                for (k, v) in [(PROJECT, GHOST_ACTOR), ("FmdbName", "Obj_Spirit_Poe"), ("ELinkUserName", WISP_USER), ("SLinkUserName", GHOST_ACTOR), ("DisplayRadiusDistanceType", "EuclideanXZ"), ("CalcRadiusDistanceType", "EuclideanXZ")] {
                     assert_eq!(row.get(k).and_then(Nd::as_str), Some(v), "{k}");
                 }
-                for k in BLOB_ROW_KEYS {
-                    assert!(row.get(k).is_some() && row.get(k) == find(&y, BLOB_ACTOR).unwrap().get(k), "{k}");
+                let far = |k: &str| -> f32 {
+                    let Some(Nd::F32(v)) = row.get(k) else {
+                        panic!("{k} is no number");
+                    };
+                    v * 0.16
+                };
+                assert!(row.get("ApplyScaleType").is_none(), "the game multiplies the distances by the size of the actor");
+                for (a, b, want) in [("DisplayRadius", "CreateRadiusOffset", 2.2), ("CalcRadius", "CreateRadiusOffset", 2.2), ("DisplayRadius", "DeleteRadiusOffset", 2.6)] {
+                    assert!((far(a) + far(b) - want).abs() < 1e-4, "{a} and {b}: {}", far(a) + far(b));
                 }
+                assert!(far("LoadRadius") > 2.6, "the files are loaded before the ghost shows");
             }
         }
         let mut sizes: Rst = rst::load(&mut rf).unwrap();
         for o in &outs {
             crate::staging::grow_out(&mut rf, &mut sizes, o).unwrap();
         }
-        for n in added.into_iter().chain([GHOST_PACK, MODEL, TEX]) {
+        for n in added.into_iter().chain([GHOST_PACK, MODEL, ANIM, BUNDLE, "Effect/Obj_OOTRR_SoulGhost_Black_02.Nin_Ounce_NVN2.vsetb.byml"]) {
             assert!(sizes.get(n).is_some(), "{n} has a size table entry");
         }
         for (n, base) in COPIES {

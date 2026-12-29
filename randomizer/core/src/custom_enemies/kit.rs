@@ -362,12 +362,8 @@ impl Graph {
     }
 
     pub fn dist_to_target(&mut self, seed: &str, actor: usize, target: (usize, i16)) -> Res<usize> {
-        self.dist_on(seed, false, actor, target)
-    }
-
-    pub fn dist_on(&mut self, seed: &str, flat: bool, actor: usize, target: (usize, i16)) -> Res<usize> {
         let mut sp: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", seed)
-            .prop(1, "CalcOnXZPlane", flag(flat))
+            .prop(1, "CalcOnXZPlane", flag(false))
             .prop(1, "OutputOnlyOnEnter", flag(false))
             .linked(VEC3, "StartPosition", actor, 0)
             .linked(VEC3, "TargetPosition", target.0, target.1)
@@ -528,10 +524,10 @@ impl Graph {
         )
     }
 
-    pub fn set_visible(&mut self, seed: &str, visible: bool, every_frame: bool) -> Res<usize> {
+    pub fn set_visible(&mut self, seed: &str, visible: bool) -> Res<usize> {
         self.a.add_node(
             &Spec::node("OneShotGameModelControllerSetVisible", seed)
-                .prop(1, "ExecuteEveryFrame", flag(every_frame))
+                .prop(1, "ExecuteEveryFrame", flag(false))
                 .constant(1, "IsVisible", flag(visible)),
         )
     }
@@ -800,7 +796,7 @@ mod tests {
             let atk: usize = g.setup_attack("tk atk", 4, 3, 1.5)?;
             let as_p: usize = g.as_play("tk as", "Finding")?;
             let one_as: usize = g.oneshot_as("tk one as", "Chop")?;
-            let show: usize = g.set_visible("tk show", true, false)?;
+            let show: usize = g.set_visible("tk show", true)?;
             let lens: usize = g.lens_truth_visibility("tk lens")?;
             let puff: usize = g.emit_fx("tk fx", "ChopAttack")?;
             let vel: usize = g.cct_velocity("tk vel", [7.0, 0.0, 0.0])?;

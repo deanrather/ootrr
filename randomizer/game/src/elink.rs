@@ -12,6 +12,9 @@ pub const NONE: u64 = 0xFFFF_FFFF;
 pub const CONTAINER: u16 = 0xFFFF;
 pub const ALIGN: usize = 8;
 
+const PROPERTY: usize = 0x18;
+const PROPERTY_TRIGGER: usize = 0x20;
+const ALWAYS: usize = 0x18;
 const AT_SIZE: usize = 0x04;
 const AT_VALUES: usize = 0x0C;
 const AT_PARAMS: usize = 0x10;
@@ -428,6 +431,48 @@ impl Link {
         self.hashes.iter().position(|x| *x == h).map(|i| self.slots[i])
     }
 
+    pub fn add_always_user(&mut self, name: &str, like: usize, c: usize, param: Param) -> Res<usize> {
+        let h: u32 = hash(name);
+        if !self.hashes.is_sorted() || self.slots.iter().enumerate().any(|(i, s)| i != *s) {
+            return Err(bad("elink: the users are not stored in hash order"));
+        }
+        let at: usize = match self.hashes.binary_search(&h) {
+            Ok(_) => return Err(bad("elink: the new user is already there")),
+            Err(i) => i,
+        };
+        let from: &User = self.users.get(like).ok_or_else(|| bad("elink: there is no user to copy"))?;
+        let mut call: Call = from.calls.get(c).filter(|x| x.asset() != CONTAINER).ok_or_else(|| bad("elink: there is no call to copy"))?.clone();
+        let always: usize = ALWAYS * from.head[10] as usize;
+        let before: usize = PROPERTY * from.head[8] as usize + PROPERTY_TRIGGER * from.head[9] as usize;
+        if from.head[4..=7].iter().any(|n| *n != 0) || from.triggers.len() != before + always {
+            return Err(bad("elink: the user to copy has other triggers than expected"));
+        }
+        let own: u64 = (CALL * c) as u64;
+        let mut fire: Vec<u8> = Vec::new();
+        for t in from.triggers[before..].chunks_exact(ALWAYS) {
+            if u64_at(t, 8)? == own {
+                fire = t.to_vec();
+            }
+        }
+        if fire.is_empty() {
+            return Err(bad("elink: the call to copy has no always trigger"));
+        }
+        fire[8..16].copy_from_slice(&0u64.to_le_bytes());
+        let mut head: [u32; 14] = from.head;
+        head[2..=10].fill(0);
+        head[3] = 1;
+        head[10] = 1;
+        let pre: Vec<u8> = from.pre.clone();
+        call.raw[8..10].copy_from_slice(&0u16.to_le_bytes());
+        call.set_param_pos(self.add_param(param));
+        let user: User = User { hash: h, head, pre, sort: vec![0], pad: vec![0; sort_len(1) - 2], calls: vec![call], boxes: Vec::new(), triggers: fire };
+        self.hashes.insert(at, h);
+        self.users.insert(at, user);
+        self.slots.push(self.slots.len());
+        self.gap = vec![0; 4 * (self.hashes.len() % 2)];
+        Ok(at)
+    }
+
     pub fn key(&self, u: usize, c: usize) -> Option<&str> {
         let call: &Call = self.users.get(u)?.calls.get(c)?;
         self.name(usize::try_from(call.key_pos()).ok()?)
@@ -605,6 +650,39 @@ mod tests {
             assert!(keys.windows(2).all(|w| w[0] <= w[1]), "user {u} keeps its keys sorted");
             assert!(user.calls.iter().all(|c| link.key(u, user.calls.iter().position(|d| d == c).unwrap()).is_some_and(|k| hash(k) == c.key_hash())));
         }
+    }
+
+    #[test]
+    fn feat_a_copied_user_keeps_one_always_call_and_leaves_the_rest_alone() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let was: Link = Link::parse(&raw).unwrap();
+        let mut link: Link = was.clone();
+        let like: usize = link.user("Obj_Spirit_Poe_Imprisoned_02").unwrap();
+        let wait: usize = link.find_key(like, "Wait").unwrap();
+        let contact: usize = link.find_key(like, "Contact").unwrap();
+        let p: Param = link.param_at(link.users[like].calls[wait].param_pos()).unwrap().with(23, 0).unwrap();
+        assert!(link.add_always_user("Ootrr_Test", like, contact, p.clone()).is_err(), "a call that something else starts is refused");
+        let u: usize = link.add_always_user("Ootrr_Test", like, wait, p.clone()).unwrap();
+        assert!(link.add_always_user("Ootrr_Test", like, wait, p.clone()).is_err(), "a user is added once");
+        let out: Vec<u8> = link.write().unwrap();
+        let back: Link = Link::parse(&out).unwrap();
+        assert_eq!(back.write().unwrap(), out);
+        assert_eq!((back.mid.clone(), back.cond.clone(), back.define.clone(), back.names[..was.names.len()].to_vec()), (was.mid.clone(), was.cond.clone(), was.define.clone(), was.names.clone()));
+        assert_eq!(back.params[..was.params.len()], was.params);
+        assert_eq!(back.user("Ootrr_Test"), Some(u));
+        assert!(back.hashes.is_sorted());
+        let user: &User = &back.users[u];
+        assert_eq!((user.calls.len(), &user.head[2..=11]), (1, [1, 1, 0, 0, 0, 0, 0, 0, 1, 0].as_slice()));
+        assert_eq!(back.key(u, 0), Some("Wait"));
+        assert_eq!(back.param_at(user.calls[0].param_pos()), Some(&p));
+        let old: &User = &was.users[like];
+        assert_eq!(user.triggers, old.triggers[old.triggers.len() - ALWAYS..], "it starts by itself, as the copied call does");
+        assert_eq!(user.pre, old.pre);
+        let rest: Vec<&User> = back.users.iter().enumerate().filter(|(i, _)| *i != u).map(|(_, x)| x).collect();
+        assert_eq!(rest, was.users.iter().collect::<Vec<&User>>());
     }
 
     #[test]
