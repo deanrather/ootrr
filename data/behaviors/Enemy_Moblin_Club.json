@@ -153,7 +153,7 @@
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 35,
+        "chance": 30,
         "at": 14,
         "hold": 30,
         "hold_long": 54,
@@ -176,11 +176,28 @@
       "values": {
         "command": "BasicAttack",
         "variation": "HeavyTug",
-        "chance": 35,
+        "chance": 25,
         "at": 10,
         "hold": 52,
         "hold_long": 0,
         "mode": "tug",
+        "react_as": "Shivering",
+        "react_frames": 45,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "overhead_track",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "OverheadTrack",
+        "chance": 35,
+        "at": 32,
+        "hold": 48,
+        "hold_long": 0,
+        "mode": "sway",
         "react_as": "Shivering",
         "react_frames": 45,
         "react_on": "hit"
@@ -193,7 +210,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "DoubleSlam",
-        "chance": 55,
+        "chance": 45,
         "steps": ["BasicAttack", "BasicAttack"],
         "gap": 0,
         "recovery": 45,
