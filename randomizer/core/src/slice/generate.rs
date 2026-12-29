@@ -69,6 +69,7 @@ pub struct Generated {
     pub spheres: Vec<Vec<(String, String)>>,
     pub places: crate::progression_places::Opts,
     pub loot_pool: Option<String>,
+    pub time_estimate: Option<crate::time_estimate::SpoilerEstimate>,
 }
 
 pub fn is_song(actor: &str) -> bool {
@@ -617,6 +618,7 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
     if door && !crate::start_age::crosses(&w, &base, &pk.free)? {
         return Err(E::Msg(crate::start_age::stuck(&p.door).to_string()));
     }
+    let d0: &Data = d;
     let d: &Data = owned.as_ref().unwrap_or(d);
     let pooled: Placement = restore_upgrades(&w, d, &vanilla, &pk.free, &|it: ItemId, l: LocId| allowed(d, &w, &p, it, l));
     let seen: Vec<Cell<u8>> = vec![Cell::new(0); w.items.len() * w.locs.len()];
@@ -953,6 +955,8 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
     } else {
         None
     };
+    let est: Option<crate::time_estimate::TimeEstimate> = crate::time_estimate::estimate(d0, asked, &o.plando).ok();
+    let mut time_estimate: Option<crate::time_estimate::SpoilerEstimate> = None;
     let (sp, spheres): (Option<String>, Steps) = if o.spoiler && !o.race {
         let traps: BM<String, String> = crate::frost::prepare(&crate::key_rings::prepare(&seed_file))?.1.into_iter().map(|t| (t.loc, format!("Ice Trap (looks like {})", t.look))).collect();
         let (mut t, st): (String, Steps) = spoiler_text(&w, &vanilla, &got, &pk, &traps)?;
@@ -983,6 +987,12 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
         t.push_str(&ep::spoiler(&foes));
         if p.difficulty.extra_darkness > 0 {
             t.push_str(&crate::difficulty::darkness::spoiler(seed, p.difficulty.extra_darkness)?);
+        }
+        if let Some(e) = &est {
+            let playthrough: crate::time_estimate::PlaythroughStats = crate::time_estimate::playthrough_stats(d, e, &st)?;
+            let both: crate::time_estimate::SpoilerEstimate = crate::time_estimate::SpoilerEstimate { settings: e.clone(), playthrough };
+            t.push_str(&both.spoiler_text());
+            time_estimate = Some(both);
         }
         if let Some(g) = &grottos {
             t.insert_str(0, &crate::grotto_shuffle::spoiler(g));
@@ -1030,12 +1040,15 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
     if let Some(r) = spawn.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::spawn::report(r, p.age == crate::start_age::Age::Adult));
     }
+    if let Some(e) = &est {
+        let _ = writeln!(rep, "{}", e.cli_line());
+    }
     let mut places: crate::progression_places::Opts = p.places.clone();
     places.need = match &need {
         Some(n) => n.iter().map(|l| w.locs[*l].name.clone()).collect(),
         None => spheres.iter().flatten().map(|x| x.0.clone()).collect(),
     };
-    Ok(Generated { seed_file, counts, report: rep, spoiler: sp, spheres, places, loot_pool })
+    Ok(Generated { seed_file, counts, report: rep, spoiler: sp, spheres, places, loot_pool, time_estimate })
 }
 
 pub fn settle_keys(d: &Data, p: &mut Plan, w: &World) -> bool {
