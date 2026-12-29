@@ -5942,6 +5942,71 @@ mod tests {
     }
 
     #[test]
+    fn bug_poes_and_system_searchers_notice_link_only_in_view_within_twelve_metres() {
+        let Some(mut rf) = game() else { return };
+        let in_place = |name: &str| -> &'static str { crate::custom_enemies::IN_PLACE_RECIPES.iter().find(|(e, _)| *e == name).unwrap().1 };
+        let cases: [(&str, f32); 17] = [
+            (include_str!("../../../../../data/behaviors/Enemy_C_PoeFlat.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_PoeSharp.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_PoeMeg.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_PoeBig.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_PoeFire.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_PoeBlue.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_PoeRed.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_PoeGreen.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_Leever.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_LeeverGiant.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_Stalchild.json"), 6.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_StalchildBig.json"), 6.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_GuayFlock.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_GuayBoss.json"), 12.0),
+            (include_str!("../../../../../data/behaviors/Enemy_C_DarkLink.json"), 12.0),
+            (in_place("Enemy_Freezard"), 12.0),
+            (in_place("Enemy_Freezard_Fixed"), 12.0),
+        ];
+        for (raw, range) in cases {
+            let r: Recipe = crate::fight::recipe::parse(raw).unwrap();
+            let name: &str = &r.enemy;
+            let base_pack: Vec<Entry> = pack_of(&mut rf, &r.base);
+            for enhanced in [false, true] {
+                let resolved: Recipe = crate::fight::recipe::Layers::enhanced(enhanced).resolve(&r).unwrap();
+                let ap: Applied = apply_recipe(&base_pack, &resolved, &mut rf).unwrap_or_else(|e| panic!("{name} enhanced={enhanced}: {e}"));
+                let p: By = perception_of(&ap.entries, name);
+                assert_eq!(p.root.get("UseSight"), Some(&Nd::Bool(true)), "{name}: UseSight");
+                for key in ["UseIntuition", "UseHearing", "UseSensor"] {
+                    assert_eq!(p.root.get(key), Some(&Nd::Bool(false)), "{name}: {key}");
+                }
+                let sight: &Nd = p.root.get("SightParam").unwrap();
+                assert_eq!(sight.get("DiscoverHorizontalRange"), Some(&Nd::F32(range)), "{name}: range");
+                assert_eq!(sight.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(true)), "{name}: ray");
+                assert_eq!(sight.get("IsAlertEnabled"), Some(&Nd::Bool(false)), "{name}: alert");
+                if let Some(Nd::Map(groups)) = p.root.get("CustomSightParam") {
+                    for (group, g) in groups.iter().filter(|(_, g)| matches!(g, Nd::Map(_))) {
+                        assert_eq!(g.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(true)), "{name}: {group} ray");
+                    }
+                }
+
+                let actor: By = By::parse(&find_entry(&ap.entries, &pk::actor_file(name)).unwrap().data).unwrap();
+                let bsa_file: &str = actor.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap().trim_start_matches('?');
+                let brain: String = bsa_ainb_path(&ap.entries, bsa_file, "BrainAinPath").unwrap();
+                let mut graphs: BS<&str> = ap.own.iter().map(String::as_str).filter(|x| x.ends_with(".ainb")).collect();
+                graphs.insert(&brain);
+                for path in graphs {
+                    let a: Ainb = Ainb::parse(&find_entry(&ap.entries, path).unwrap_or_else(|_| panic!("{name}: {path} not in pack")).data).unwrap();
+                    for (class, input) in SENSE_INPUTS {
+                        for el in a.find_els(class) {
+                            assert_ne!(a.in_s32(el, input), Some(0), "{name} {path} element {el}: searches by system range");
+                        }
+                    }
+                    for el in 0..a.els.len() {
+                        assert_ne!(a.prop_bool(el, CHECK_BY_SYSTEM), Some(true), "{name} {path} element {el}: checks by system range");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn bug_knuckle_room_gate_perception_and_battle_bgm_hysteresis() {
         let Some(mut rf) = game() else { return };
         let cases: [(&str, &str); 3] = [
@@ -5982,10 +6047,14 @@ mod tests {
 
                 let pfile: &str = comps.get("PerceptionReceiverRef").and_then(Nd::as_str).unwrap().trim_start_matches('?');
                 let pby: By = By::parse(&find_entry(&ap.entries, pfile).unwrap().data).unwrap();
-                assert_eq!(pby.root.get("IsForceSystemRange"), Some(&Nd::Bool(true)), "{name}: IsForceSystemRange");
-                assert_eq!(pby.root.get("ForceSystemRange"), Some(&Nd::F32(9.0)), "{name}: ForceSystemRange");
-                assert_eq!(pby.root.get("UseSight"), Some(&Nd::Bool(false)), "{name}: UseSight");
-                assert_eq!(pby.root.get("UseIntuition"), Some(&Nd::Bool(false)), "{name}: UseIntuition");
+                assert_wall_checked(&pby, name, 180.0);
+                assert_eq!(pby.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")), Some(&Nd::F32(9.0)), "{name}: range");
+                for (class, input) in SENSE_INPUTS {
+                    for el in a.find_els(class) {
+                        assert_eq!(a.in_s32(el, input), Some(1), "{name}: brain element {el} {input}");
+                    }
+                }
+                assert_eq!(a.in_s32(KNUCKLE_NODE_SEARCH, "SenseType"), Some(1), "{name}: gated search sense");
 
                 let bfile: &str = comps.get(bgm::REF).and_then(Nd::as_str).unwrap().trim_start_matches('?');
                 let bby: By = By::parse(&find_entry(&ap.entries, bfile).unwrap().data).unwrap();

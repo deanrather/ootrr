@@ -8,12 +8,27 @@
       "id": "perception",
       "card": "system_range_perception",
       "values": {
-        "force_system_range": true,
-        "system_range": 30.0,
-        "use_sight": false,
-        "sight_range": 30.0,
-        "sight_angle": 45.0,
-        "check_target_by_system": true
+        "force_system_range": false,
+        "system_range": 12.0,
+        "use_sight": true,
+        "sight_range": 12.0,
+        "sight_angle": 180.0,
+        "check_target_by_system": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "occluded_sight",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": false,
+        "sight_occlusion": true,
+        "alert_enabled": false,
+        "vert_close_min": -5.0,
+        "vert_close_max": 5.0,
+        "vert_min": -5.0,
+        "vert_max": 5.0,
+        "use_intuition": false
       }
     },
     {

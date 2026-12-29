@@ -9,13 +9,12 @@
       "card": "perception_tuning",
       "values": {
         "ignore_forbid_area": true,
-        "use_intuition": true,
+        "use_intuition": false,
+        "sight_occlusion": true,
         "discover_angle": 180.0,
-        "discover_range": 45.0,
+        "discover_range": 12.0,
         "vert_close_min": -30.0,
-        "vert_min": -30.0,
-        "intuition_range": 8.0,
-        "intuition_track_range": 8.0
+        "vert_min": -30.0
       }
     },
     {
@@ -40,7 +39,7 @@
       "id": "stay",
       "card": "poe_stay_in_fight",
       "values": {
-        "sense_type": 0,
+        "sense_type": 1,
         "track_target": false,
         "not_found_verb": 12,
         "wait_system_check_verbs": "",

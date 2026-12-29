@@ -9,6 +9,9 @@
       "card": "perception_tuning",
       "values": {
         "ignore_forbid_area": true,
+        "use_intuition": false,
+        "sight_occlusion": true,
+        "discover_range": 12.0,
         "vert_close_min": -30.0,
         "vert_min": -30.0
       }
