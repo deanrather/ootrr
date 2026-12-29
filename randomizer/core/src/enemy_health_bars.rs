@@ -97,6 +97,14 @@ const UPDATE_PAR: usize = 6;
 const LIFE_BY_ACTOR: &str = "QueryLifeGetLifeByActor";
 const PICK_F32: &str = "QuerySelectF32ByBool";
 const MAKE_VEC: &str = "QueryMathMakeVector3fFromXYZ";
+const CAMERA: &str = "QueryCameraGetGameCameraWorldPosition";
+const SUB_VEC: &str = "QueryMathSubVector3f";
+const TO_LOCAL: &str = "QueryMathVec3fMulByInvActorMatrix";
+const FORWARD_ROT: &str = "QueryMathMakeRotFromForward";
+const ELEMENTS: &str = "QueryMathVector3fGetElements";
+const ATAN2: &str = "QueryMathAtan2F32";
+const DEGREES: &str = "QueryMathrad2deg";
+const ROTATE: &str = "QueryMathRotateMat33FAndVector3f";
 const LE_SEL: &str = "SelectorMathLessOrEqualS32";
 const SLEEP: &str = "OneShotActorHolderRequestSleep";
 const BIND_HOLDER: &str = "OneShotModelBindSetBindActorHolder";
@@ -396,12 +404,45 @@ fn along_by(a: &mut Ainb, tag: &str, line: usize, count: usize, hearts: &[(i32, 
     Ok(spot)
 }
 
+#[derive(Clone, Copy)]
+struct Facing {
+    navi: usize,
+    turn: usize,
+    angles: usize,
+}
+
 struct Slot {
     tag: String,
     key: &'static str,
     idx: i32,
     spot: usize,
-    pos_node: usize,
+    face: Facing,
+}
+
+fn face_camera(a: &mut Ainb, navi: usize) -> Res<Facing> {
+    let camera: usize = a.add_node(&Spec::query(CAMERA, "ootrr hp camera").spare(1, "IsValid").spare(4, "DIrZ").out(4, "Position"))?;
+    let away: usize = a.add_node(&Spec::query(SUB_VEC, "ootrr hp to camera").linked(4, "InputA", camera, 1).linked(4, "InputB", navi, 0).out(4, "Result"))?;
+    feed(a, camera, away, "Position")?;
+    feed(a, navi, away, "Translation")?;
+    let mut flat: Spec = Spec::node(TO_LOCAL, "ootrr hp camera side")
+        .prop(1, "CalcOnXZPlane", flag(true))
+        .prop(1, "NormalizeResult", flag(true))
+        .prop(1, "OnlyUseActorRot", flag(true))
+        .prop(1, "OutputOnlyOnEnter", flag(false))
+        .linked(4, "Input", away, 0)
+        .out(4, "Result");
+    flat.role = QUERY;
+    let side: usize = a.add_node(&flat)?;
+    feed(a, away, side, "Result")?;
+    let turn: usize = a.add_node(&Spec::query(FORWARD_ROT, "ootrr hp turn").linked(4, "Vector", side, 0).out_ptr("Mat33F", MAT33))?;
+    feed(a, side, turn, "Result")?;
+    let parts: usize = a.add_node(&Spec::query(ELEMENTS, "ootrr hp side parts").linked(4, "Vector", side, 0).out(2, "f32_X").spare(2, "f32_Y").out(2, "f32_Z"))?;
+    feed(a, side, parts, "Result")?;
+    let yaw: usize = a.add_node(&Spec::query(ATAN2, "ootrr hp yaw").linked(2, "InputA", parts, 2).linked(2, "InputB", parts, 0).out(2, "Result"))?;
+    let degrees: usize = a.add_node(&Spec::query(DEGREES, "ootrr hp degrees").linked(2, "F32", yaw, 0).out(2, "F32"))?;
+    let zero: Vec<u8> = 0.0f32.to_le_bytes().to_vec();
+    let angles: usize = a.add_node(&Spec::query(MAKE_VEC, "ootrr hp angles").constant(2, "X", zero.clone()).linked(2, "Y", degrees, 0).constant(2, "Z", zero).out(4, "Vector3f"))?;
+    Ok(Facing { navi, turn, angles })
 }
 
 fn sleep(a: &mut Ainb, tag: &str, key: &str, idx: Option<i32>) -> Res<usize> {
@@ -424,22 +465,26 @@ fn show(a: &mut Ainb, s: &Slot) -> Res<usize> {
             .prop(1, "IsForeachActor", flag(false))
             .constant(0, "Index", s32_bytes(s.idx))
             .constant(3, "Key", key.clone())
-            .linked(4, "Pos", s.pos_node, 0)
+            .linked(4, "Pos", s.face.navi, 0)
             .constant(4, "Scale", vec3_bytes(HEART_SCALE, HEART_SCALE, HEART_SCALE))
             .idle_ptr("OverwriteParam", OVER)
             .idle_ptr("Rot", MAT33),
     )?;
-    feed(a, s.pos_node, wake, "Translation")?;
+    feed(a, s.face.navi, wake, "Translation")?;
+    let turned: usize = a.add_node(&Spec::query(ROTATE, &format!("{tag} turned")).linked(4, "Vector", s.spot, 0).linked_ptr("Mat33F", MAT33, s.face.turn).out(4, "Vector"))?;
+    feed_line(a, s.spot, turned)?;
+    feed(a, s.face.turn, turned, "Mat33F")?;
     let bind: usize = a.add_node(
         &Spec::node(BIND_HOLDER, &format!("{tag} bind"))
             .prop(1, "ExecuteEveryFrame", flag(true))
             .constant(0, "ActorHolderIndex", s32_bytes(s.idx))
             .constant(3, "ActorHolderKey", key)
             .constant(3, "BindBoneName", bone)
-            .constant(4, "RotOffset", vec3_bytes(0.0, 0.0, 0.0))
-            .linked(4, "TransOffset", s.spot, 0),
+            .linked(4, "RotOffset", s.face.angles, 0)
+            .linked(4, "TransOffset", turned, 0),
     )?;
-    feed_line(a, s.spot, bind)?;
+    feed(a, s.face.angles, bind, "Vector3f")?;
+    feed(a, turned, bind, "Vector")?;
     par(a, &format!("{tag} show"), &[wake, bind])
 }
 
@@ -463,7 +508,7 @@ fn slot_gate(a: &mut Ainb, s: &Slot, count: usize, limit: i32) -> Res<usize> {
     at_most(a, &format!("{} gate", s.tag), (count, 0), limit, off, on)
 }
 
-fn run(a: &mut Ainb, tag: &str, lit: bool, row: i32, count: usize, line: usize, pos_node: usize) -> Res<Vec<usize>> {
+fn run(a: &mut Ainb, tag: &str, lit: bool, row: i32, count: usize, line: usize, face: Facing) -> Res<Vec<usize>> {
     let fours: usize = counted(a, &format!("{tag} fours"), (count, 0), &[(4, 0), (8, 4)], 8)?;
     let past_fours: usize = minus(a, &format!("{tag} past fours"), (count, 0), (fours, 0))?;
     let twos: usize = counted(a, &format!("{tag} twos"), (past_fours, 0), &[(2, 0)], 2)?;
@@ -477,14 +522,14 @@ fn run(a: &mut Ainb, tag: &str, lit: bool, row: i32, count: usize, line: usize, 
                 2 => (along_by(a, &name, line, count, &[(4, 0.5), (8, 4.5)], 8.5)?, past_fours, 1),
                 _ => (along_by(a, &name, line, count, &[(2, 0.0), (4, 2.0), (6, 4.0), (8, 6.0)], 8.0)?, past_twos, 0),
             };
-            let slot: Slot = Slot { tag: name, key: s.key, idx: row * s.per_row + i, spot, pos_node };
+            let slot: Slot = Slot { tag: name, key: s.key, idx: row * s.per_row + i, spot, face };
             gates.push(slot_gate(a, &slot, by, limit)?);
         }
     }
     Ok(gates)
 }
 
-fn partial_gates(a: &mut Ainb, life: usize, fulls: &[usize], lits: &[usize], row0_x: usize, pos_node: usize) -> Res<Vec<usize>> {
+fn partial_gates(a: &mut Ainb, life: usize, fulls: &[usize], lits: &[usize], row0_x: usize, face: Facing) -> Res<Vec<usize>> {
     let f01: usize = plus(a, "ootrr hp full 01", fulls[0], fulls[1])?;
     let full_all: usize = plus(a, "ootrr hp full all", f01, fulls[2])?;
     let l01: usize = plus(a, "ootrr hp lit 01", lits[0], lits[1])?;
@@ -515,7 +560,7 @@ fn partial_gates(a: &mut Ainb, life: usize, fulls: &[usize], lits: &[usize], row
     for s in STRIPS.iter().filter(|s| s.quarters > 0) {
         let is_q: usize = a.add_node(&Spec::query(EQUAL_S32, &format!("ootrr hp is {}", s.key)).linked(0, "S32", quarters, 0).constant(0, "S32Base", s32_bytes(s.quarters)).out(1, "Bool"))?;
         move_int_plug_to_group5(a, is_q, quarters, "S32")?;
-        let on: usize = show(a, &Slot { tag: format!("ootrr hp {}", s.key), key: s.key, idx: 0, spot: part_spot, pos_node })?;
+        let on: usize = show(a, &Slot { tag: format!("ootrr hp {}", s.key), key: s.key, idx: 0, spot: part_spot, face })?;
         let off: usize = sleep(a, &format!("ootrr hp {} sleep", s.key), s.key, Some(0))?;
         gates.push(a.add_node(&switch(&format!("ootrr hp {} gate", s.key), is_q, on, off))?);
     }
@@ -553,6 +598,7 @@ pub fn patch_navi_utility(raw: &[u8], gate_flag: Option<&str>) -> Res<Vec<u8>> {
     let place: usize = a.add_node(&Spec::query(PLACE, "ootrr hp place").out_ptr("Mat34F", MAT34))?;
     let split: usize = a.add_node(&Spec::query(SPLIT, "ootrr hp split").linked_ptr("Matrix34f", MAT34, place).out(4, "Translation").spare_ptr("Rotation", MAT33))?;
     feed(&mut a, place, split, "Mat34F")?;
+    let face: Facing = face_camera(&mut a, split)?;
     let life: usize = a.add_node(&Spec::query(LIFE_BY_ACTOR, "ootrr hp life").linked_ptr("Actor", ACTOR_LINK, ATTN_NODE).out(0, "Max").out(0, "Now"))?;
     feed(&mut a, ATTN_NODE, life, "ActorLink")?;
     let span: usize = larger(&mut a, "ootrr hp span", (life, 0), (life, 1))?;
@@ -572,13 +618,13 @@ pub fn patch_navi_utility(raw: &[u8], gate_flag: Option<&str>) -> Res<Vec<u8>> {
         }
         let ends: Vec<(i32, f32)> = (0..PER_ROW).map(|n| (n + 1, n as f32)).collect();
         let lost_line: usize = along_by(&mut a, &format!("{tag} lost line"), line, lit, &ends, PER_ROW as f32)?;
-        gates.extend(run(&mut a, &format!("{tag} lit run"), true, row, full, line, split)?);
-        gates.extend(run(&mut a, &format!("{tag} lost run"), false, row, lost, lost_line, split)?);
+        gates.extend(run(&mut a, &format!("{tag} lit run"), true, row, full, line, face)?);
+        gates.extend(run(&mut a, &format!("{tag} lost run"), false, row, lost, lost_line, face)?);
         fulls.push(full);
         lits.push(lit);
     }
     let x0: usize = row0_x.ok_or(E::Format("enemy health bars: missing first row left edge"))?;
-    gates.extend(partial_gates(&mut a, life, &fulls, &lits, x0, split)?);
+    gates.extend(partial_gates(&mut a, life, &fulls, &lits, x0, face)?);
     let active: usize = par(&mut a, "ootrr hp active", &gates)?;
     let not_enemy: usize = sleep_every(&mut a, "ootrr hp not enemy sleep")?;
     let aff_out: i16 = a.read_out(ENEMY_ATTN_NODE, 0, "Affiliation")?;
@@ -752,13 +798,46 @@ mod tests {
         for i in util.find_els(BIND_HOLDER) {
             assert_eq!(util.in_str(i, "BindBoneName"), Some("Root"));
         }
+        let one = |name: &str| -> usize {
+            let all: Vec<usize> = util.find_els(name);
+            assert_eq!(all.len(), 1, "{name}");
+            all[0]
+        };
+        let source = |i: usize, k: usize, name: &str| -> (String, String) {
+            let x: Input = util.input(k, util.find_in(i, k, name).unwrap()).unwrap();
+            let w: u32 = util.out_word(x.src as usize, k, x.plug as usize).unwrap();
+            assert!(w & LINKED != 0, "node {i} {name} reads an output marked as read");
+            (util.el_name(x.src as usize).to_string(), util.s(w & !LINKED).to_string())
+        };
+        let from = |i: usize, k: usize, name: &str, node: &str, out: &str| assert_eq!(source(i, k, name), (node.to_string(), out.to_string()), "node {i} {name}");
+        from(one(SUB_VEC), 4, "InputA", CAMERA, "Position");
+        from(one(SUB_VEC), 4, "InputB", SPLIT, "Translation");
+        from(one(TO_LOCAL), 4, "Input", SUB_VEC, "Result");
+        for name in ["CalcOnXZPlane", "NormalizeResult", "OnlyUseActorRot"] {
+            assert!(util.slots(one(TO_LOCAL))[0].iter().any(|p| p.name == name && p.val == flag(true)), "{name}");
+        }
+        from(one(FORWARD_ROT), 4, "Vector", TO_LOCAL, "Result");
+        from(one(ELEMENTS), 4, "Vector", TO_LOCAL, "Result");
+        from(one(ATAN2), 2, "InputA", ELEMENTS, "f32_Z");
+        from(one(ATAN2), 2, "InputB", ELEMENTS, "f32_X");
+        from(one(DEGREES), 2, "F32", ATAN2, "Result");
+        assert_eq!(util.find_els(ROTATE).len(), HELD);
+        for i in util.find_els(ROTATE) {
+            from(i, 5, "Mat33F", FORWARD_ROT, "Mat33F");
+        }
+        for i in util.find_els(BIND_HOLDER) {
+            from(i, 4, "TransOffset", ROTATE, "Vector");
+            from(i, 4, "RotOffset", MAKE_VEC, "Vector3f");
+            let angles: usize = util.input(4, util.find_in(i, 4, "RotOffset").unwrap()).unwrap().src as usize;
+            from(angles, 2, "Y", DEGREES, "F32");
+        }
         let old: Ainb = Ainb::parse(&sarc::get(&sarc::parse(&navi_raw).unwrap(), NAVI_UTILITY).unwrap().data).unwrap();
         for i in old.els.len()..util.els.len() {
             for x in util.input_ids(i, 0).into_iter().filter_map(|g| util.input(0, g)).filter(|x| x.src >= 0) {
                 let is = |p: &Plug| -> bool { p.a == x.src as u32 && p.b == x.name };
                 assert!(util.params[i].group(5).iter().any(is) && !util.params[i].group(0).iter().any(is), "node {i} reads {} as a number", util.s(x.name));
             }
-            for x in util.input_ids(i, 4).into_iter().filter_map(|g| util.input(4, g)).filter(|x| x.src >= 0) {
+            for x in [4, 5].into_iter().flat_map(|k| util.input_ids(i, k).into_iter().filter_map(|g| util.input(k, g)).collect::<Vec<Input>>()).filter(|x| x.src >= 0) {
                 assert_eq!(util.params[x.src as usize].group(0).iter().filter(|p| p.a as usize == i).count(), 1, "node {i} is fed {}", util.s(x.name));
                 assert!(util.params[i].group(0).iter().all(|p| p.a != x.src as u32));
             }
@@ -805,8 +884,24 @@ mod tests {
     type Wire = (i16, i16, Vec<u8>);
     type Wires = RC<BM<(usize, usize, &'static str), Wire>>;
 
+    #[derive(Clone, Copy)]
+    struct View {
+        camera: [f32; 3],
+        navi: [f32; 3],
+        yaw: f32,
+    }
+
+    const AHEAD: View = View { camera: [0.0, 0.0, 1.0], navi: [0.0; 3], yaw: 0.0 };
+
+    fn spun(yaw: f32, [x, y, z]: [f32; 3]) -> [f32; 3] {
+        let (sin, cos): (f32, f32) = yaw.sin_cos();
+        [x * cos + z * sin, y, z * cos - x * sin]
+    }
+
     struct Bar<'a> {
         a: &'a Ainb,
+        view: View,
+        sides: RC<BM<usize, [f32; 3]>>,
         wires: &'a Wires,
         numbers: RC<BM<(usize, i16), i32>>,
         max: i32,
@@ -868,8 +963,25 @@ mod tests {
                 return f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]);
             }
             let from: usize = x.src as usize;
-            assert_eq!(self.a.el_name(from), PICK_F32);
-            self.float(from, if self.truth(from) { "A" } else { "B" })
+            match self.a.el_name(from) {
+                PICK_F32 => self.float(from, if self.truth(from) { "A" } else { "B" }),
+                DEGREES => self.float(from, "F32").to_degrees(),
+                ATAN2 => self.float(from, "InputB").atan2(self.float(from, "InputA")),
+                ELEMENTS => self.vector(from, "Vector")[x.plug as usize],
+                n => panic!("{n} gives no float"),
+            }
+        }
+
+        fn side(&self, i: usize) -> [f32; 3] {
+            let known: Option<[f32; 3]> = self.sides.borrow().get(&i).copied();
+            if let Some(v) = known {
+                return v;
+            }
+            let [x, _, z]: [f32; 3] = spun(-self.view.yaw, self.vector(i, "Input"));
+            let long: f32 = x.hypot(z);
+            let v: [f32; 3] = [x / long, 0.0, z / long];
+            self.sides.borrow_mut().insert(i, v);
+            v
         }
 
         fn vector(&self, i: usize, name: &str) -> [f32; 3] {
@@ -883,6 +995,21 @@ mod tests {
                 SUM => {
                     let (p, q): ([f32; 3], [f32; 3]) = (self.vector(from, "InputA"), self.vector(from, "InputB"));
                     [0, 1, 2].map(|k| p[k] + q[k])
+                }
+                CAMERA => {
+                    assert_eq!(x.plug, 1);
+                    self.view.camera
+                }
+                SPLIT => self.view.navi,
+                SUB_VEC => {
+                    let (p, q): ([f32; 3], [f32; 3]) = (self.vector(from, "InputA"), self.vector(from, "InputB"));
+                    [0, 1, 2].map(|k| p[k] - q[k])
+                }
+                TO_LOCAL => self.side(from),
+                ROTATE => {
+                    let turn: usize = self.a.input(5, self.a.find_in(from, 5, "Mat33F").unwrap()).unwrap().src as usize;
+                    let ([x, y, z], [lx, _, lz]): ([f32; 3], [f32; 3]) = (self.vector(from, "Vector"), self.vector(turn, "Vector"));
+                    [x * lz + z * lx, y, z * lz - x * lx]
                 }
                 n => panic!("{n} gives no vector"),
             }
@@ -931,6 +1058,7 @@ mod tests {
     struct Heart {
         quarters: i32,
         at: [f32; 3],
+        front: [f32; 3],
     }
 
     struct Graph {
@@ -952,9 +1080,15 @@ mod tests {
             Some(Graph { a, wires: RC::new(BM::new()), top })
         }
 
-        fn hearts(&self, (locked, affiliation): (bool, i32), now: i32, max: i32) -> Vec<Heart> {
+        fn hearts(&self, target: (bool, i32), now: i32, max: i32) -> Vec<Heart> {
+            let mut all: Vec<Heart> = self.seen(AHEAD, target, now, max);
+            all.sort_by(|p, q| q.at[1].total_cmp(&p.at[1]).then(p.at[0].total_cmp(&q.at[0])));
+            all
+        }
+
+        fn seen(&self, view: View, (locked, affiliation): (bool, i32), now: i32, max: i32) -> Vec<Heart> {
             let (awake, asleep): (BS<(String, i32)>, BS<(String, i32)>) = (BS::new(), BS::new());
-            let mut b: Bar = Bar { a: &self.a, wires: &self.wires, numbers: RC::new(BM::new()), max, now, locked, affiliation, awake, asleep, binds: Vec::new() };
+            let mut b: Bar = Bar { a: &self.a, view, sides: RC::new(BM::new()), wires: &self.wires, numbers: RC::new(BM::new()), max, now, locked, affiliation, awake, asleep, binds: Vec::new() };
             b.run(self.top);
             assert!(b.awake.is_disjoint(&b.asleep), "{now}/{max}");
             assert_eq!(b.awake.len() + b.asleep.len(), HELD, "{now}/{max}: every strip is told what to do");
@@ -964,12 +1098,17 @@ mod tests {
                 let (key, idx): (&str, i32) = (self.a.in_str(*i, "ActorHolderKey").unwrap(), self.a.in_s32(*i, "ActorHolderIndex").unwrap());
                 assert!(bound.insert((key.to_string(), idx)));
                 let s: &Strip = STRIPS.iter().find(|s| s.key == key).unwrap();
-                let [x, y, z]: [f32; 3] = b.vector(*i, "TransOffset");
+                let mid: [f32; 3] = b.vector(*i, "TransOffset");
+                let [tilt, turn, roll]: [f32; 3] = b.vector(*i, "RotOffset");
+                assert_eq!((tilt, roll), (0.0, 0.0));
                 let q: i32 = if s.quarters > 0 { s.quarters } else if s.lit { HEART_HP } else { 0 };
-                all.extend((0..s.hearts).map(|k| Heart { quarters: q, at: [x + line_x(k, s.hearts, HEART_STEP), y, z] }));
+                let front: [f32; 3] = spun(view.yaw + turn.to_radians(), [0.0, 0.0, 1.0]);
+                all.extend((0..s.hearts).map(|k| {
+                    let along: [f32; 3] = spun(turn.to_radians(), [line_x(k, s.hearts, HEART_STEP), 0.0, 0.0]);
+                    Heart { quarters: q, at: spun(view.yaw, [0, 1, 2].map(|n| mid[n] + along[n])), front }
+                }));
             }
             assert_eq!(bound, b.awake, "{now}/{max}: every woken strip is bound");
-            all.sort_by(|p, q| q.at[1].total_cmp(&p.at[1]).then(p.at[0].total_cmp(&q.at[0])));
             all
         }
 
@@ -1051,6 +1190,29 @@ mod tests {
                 assert_eq!(h.quarters, want_q, "{now}/{max} heart {k}: exact quarters");
                 let want: [f32; 3] = [line_x(col, total.min(PER_ROW), HEART_STEP), ROW_Y[row as usize], LINE_Z];
                 assert!((0..3).all(|x| near(h.at[x], want[x])), "{now}/{max} heart {k}: {:?}, not {want:?}", h.at);
+            }
+        }
+    }
+
+    #[test]
+    fn bug_the_hearts_stand_between_navi_and_the_camera_and_face_it() {
+        let Some(g) = Graph::open() else { return };
+        let navi: [f32; 3] = [3.0, 1.5, -2.0];
+        for (now, max) in [(14, 14), (3, 14), (42, 60), (100, 200)] {
+            let plain: Vec<Heart> = g.seen(AHEAD, (true, 1), now, max);
+            for (yaw, side) in (0..12).flat_map(|n| (0..12).map(move |k| (n as f32 * 30.0, k as f32 * 30.0))) {
+                let (sin, cos): (f32, f32) = side.to_radians().sin_cos();
+                let view: View = View { camera: [navi[0] + 4.0 * sin, navi[1] + 2.0, navi[2] + 4.0 * cos], navi, yaw: yaw.to_radians() };
+                let shown: Vec<Heart> = g.seen(view, (true, 1), now, max);
+                assert_eq!(shown.len(), plain.len());
+                for (h, p) in shown.iter().zip(&plain) {
+                    let toward: f32 = h.at[0] * sin + h.at[2] * cos;
+                    let screen_right: f32 = h.at[0] * cos - h.at[2] * sin;
+                    let ok = |got: f32, want: f32| -> bool { (got - want).abs() < 1e-4 };
+                    assert_eq!(h.quarters, p.quarters);
+                    assert!(ok(toward, LINE_Z) && ok(screen_right, p.at[0]) && ok(h.at[1], p.at[1]), "Navi {yaw}, camera {side}: {:?}, not {:?}", h.at, p.at);
+                    assert!(ok(h.front[0], sin) && ok(h.front[2], cos), "Navi {yaw}, camera {side}: faces {:?}", h.front);
+                }
             }
         }
     }
