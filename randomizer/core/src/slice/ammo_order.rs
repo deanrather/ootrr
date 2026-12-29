@@ -20,7 +20,7 @@ struct Gate {
 
 fn ammo(d: &Data, w: &World, bag: Bag) -> Vec<(ItemId, &'static [&'static str])> {
     (0..w.items.len())
-        .filter(|i| !w.items.adv[*i] || (bag.on() && w.users[*i].is_empty()))
+        .filter(|i| !w.items.adv[*i] || w.users[*i].is_empty())
         .filter_map(|i| Some((i, bags_of(d.item(&w.items.names[i])?.actor.as_deref()?, bag)?)))
         .collect()
 }
@@ -35,13 +35,13 @@ fn gates(d: &Data, w: &World, bag: Bag, got: &Placement) -> Vec<Gate> {
         };
         let gives = |bags: &[&str]| x.actor.iter().chain(&x.tiers).any(|a| bags.contains(&a.as_str())) || (name == ITEM && bags == Bag::One.bags());
         let ammo: Vec<ItemId> = all.iter().filter(|(_, bags)| gives(bags)).map(|(i, _)| *i).collect();
+        if ammo.is_empty() || w.start.iter().any(|(i, n)| *i == b && *n > 0) {
+            continue;
+        }
         let at: Vec<LocId> = w.real.iter().copied().filter(|l| got.get(*l) == Some(b)).collect();
         let Some(first) = at.iter().map(|l| sph[*l]).min() else {
             continue;
         };
-        if ammo.is_empty() || w.start.iter().any(|(i, n)| *i == b && *n > 0) {
-            continue;
-        }
         let mut without: Placement = got.clone();
         for l in at {
             without.item[l] = None;
@@ -126,10 +126,18 @@ mod tests {
         (0..w.locs.len()).map(|l| s.loc_access(l)).collect()
     }
 
-    fn early(d: &Data, g: &Generated, bag: &str) -> Vec<String> {
+    fn ammo_for(bag: &str, chus_on_bomb: bool) -> Vec<&'static str> {
+        let mut out: Vec<&'static str> = FAMILIES.iter().find(|f| f.0 == bag).unwrap().1.to_vec();
+        if chus_on_bomb && bag == "Bomb Bag" {
+            out.extend_from_slice(FAMILIES[3].1);
+        }
+        out
+    }
+
+    fn early(d: &Data, g: &Generated, bag: &str, chus_on_bomb: bool) -> Vec<String> {
         let (w, got): (World, Placement) = crate::slice::starts::rebuild(d, &g.seed_file).unwrap();
         let near: Vec<bool> = reached_without(&w, &got, bag);
-        let ammo: &[&str] = FAMILIES.iter().find(|f| f.0 == bag).unwrap().1;
+        let ammo: Vec<&str> = ammo_for(bag, chus_on_bomb);
         g.seed_file.placements.iter().filter(|(l, i)| ammo.contains(&i.as_str()) && near[w.loc(l).unwrap()]).map(|(l, _)| l.clone()).collect()
     }
 
@@ -145,7 +153,7 @@ mod tests {
             .filter(|(l, i)| junk(i) && !near[w.loc(l).unwrap()])
             .map(|(l, i)| (w.loc(l).unwrap(), w.item(i).unwrap()))
             .collect();
-        early(d, g, bag)
+        early(d, g, bag, !p.bag.on())
             .into_iter()
             .filter(|n| {
                 let a: LocId = w.loc(n).unwrap();
@@ -158,12 +166,13 @@ mod tests {
     fn sweep(name: &str, v: &[(&str, Value)], bags: &[&str]) {
         let d: Data = Data::load().unwrap();
         let s: Settings = with(v);
+        let chus_on_bomb: bool = !plan(&s).unwrap().bag.on();
         let mut bad: Vec<String> = Vec::new();
         for n in 0..4 {
             let g: Generated = roll(&d, &s, &format!("ammo {n}"), &[]);
             for bag in bags {
                 let m: Vec<String> = missed(&d, &s, &g, bag);
-                println!("{name}, seed ammo {n}, {bag}: {} ammo checks in reach without it, {} of them could move", early(&d, &g, bag).len(), m.len());
+                println!("{name}, seed ammo {n}, {bag}: {} ammo checks in reach without it, {} of them could move", early(&d, &g, bag, chus_on_bomb).len(), m.len());
                 bad.extend(m);
             }
         }
