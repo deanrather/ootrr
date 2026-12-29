@@ -76,6 +76,7 @@ pub const STAGES: [(&str, Stage); 48] = [
     ("debug location names", debug_names),
     ("threads of time keys", key_log),
     ("winter hyrule", winter),
+    ("autosave after key items", crate::autosave::stage_pouch),
 ];
 
 fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

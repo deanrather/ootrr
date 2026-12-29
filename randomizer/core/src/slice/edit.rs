@@ -937,6 +937,8 @@ pub fn build_data_held_with(
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
     crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
+    crate::autosave::stage_late_pouch(&mut rf, &mut late, &work)?;
+    difficulty_notes.extend(crate::autosave::stage_minibosses(&mut rf, &mut late, &work)?);
     let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == crate::difficulty::gates::LEEVER_GIANT));
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let sized_placed: Vec<(String, crate::difficulty::size_data::Tier)> = match p.difficulty.sizes()? {

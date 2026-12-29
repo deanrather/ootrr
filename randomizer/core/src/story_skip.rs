@@ -1041,7 +1041,7 @@ fn item_get(f: &mut Flow, name: &str, g: &SceneGive, then: u16, entries: &[&str]
         }
     }
     if let Some((item, dungeon)) = g.key {
-        let first: u16 = crate::gift_keys::credit(f, item, dungeon, then)?;
+        let first: u16 = crate::gift_keys::credit_saved(f, item, dungeon, then)?;
         set_next(&mut f.events[at as usize].kind, first)?;
     }
     let Some(flag) = &g.mark else { return Ok(at) };
@@ -1070,7 +1070,7 @@ fn held(f: &mut Flow, at: usize, param: &str) -> Res<()> {
         *v = Val::Str(form);
     }
     let then: u16 = next_of(&f.events[at].kind).ok_or(Error::Format("story skip: the item get has no next"))?;
-    let added: u16 = crate::ocarina_hold::after(f, &tier, then)?;
+    let added: u16 = crate::ocarina_hold::after_saved(f, &tier, then)?;
     set_next(&mut f.events[at].kind, added)
 }
 
