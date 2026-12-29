@@ -12,6 +12,10 @@ pub const NONE: u64 = 0xFFFF_FFFF;
 pub const CONTAINER: u16 = 0xFFFF;
 pub const ALIGN: usize = 8;
 
+const PLAYER_DISTANCE: &str = "プレイヤーとの距離";
+const ASSET_NAME: u32 = 0;
+const LESS_THAN_F32: u32 = 0x302;
+const BOX: usize = 0x20;
 const PROPERTY: usize = 0x18;
 const PROPERTY_TRIGGER: usize = 0x20;
 const ALWAYS: usize = 0x18;
@@ -431,7 +435,16 @@ impl Link {
         self.hashes.iter().position(|x| *x == h).map(|i| self.slots[i])
     }
 
-    pub fn add_always_user(&mut self, name: &str, like: usize, c: usize, param: Param) -> Res<usize> {
+    fn local(&self, name: &str) -> Option<(u32, u64)> {
+        let count: u32 = u32_at(&self.head, AT_LOCAL_NAMES).ok()?;
+        let from: usize = pos_at(&self.head, AT_LOCAL).ok()? - pos_at(&self.head, AT_OVERWRITE).ok()?;
+        (0..count).find_map(|i| {
+            let pos: u64 = u64_at(&self.mid, from + 8 * i as usize).ok()?;
+            (self.name(usize::try_from(pos).ok()?) == Some(name)).then_some((i, pos))
+        })
+    }
+
+    pub fn add_near_user(&mut self, name: &str, like: usize, c: usize, child_key: &str, param: Param, metres: f32) -> Res<usize> {
         let h: u32 = hash(name);
         if !self.hashes.is_sorted() || self.slots.iter().enumerate().any(|(i, s)| i != *s) {
             return Err(bad("elink: the users are not stored in hash order"));
@@ -441,7 +454,10 @@ impl Link {
             Err(i) => i,
         };
         let from: &User = self.users.get(like).ok_or_else(|| bad("elink: there is no user to copy"))?;
-        let mut call: Call = from.calls.get(c).filter(|x| x.asset() != CONTAINER).ok_or_else(|| bad("elink: there is no call to copy"))?.clone();
+        let call: Call = from.calls.get(c).filter(|x| x.asset() != CONTAINER).ok_or_else(|| bad("elink: there is no call to copy"))?.clone();
+        let (prop, prop_pos): (u32, u64) = self.local(PLAYER_DISTANCE).ok_or_else(|| bad("elink: there is no player distance property"))?;
+        let key: &str = self.key(like, c).filter(|k| *k != child_key).ok_or_else(|| bad("elink: the new call needs a key of its own"))?;
+        let sort: Vec<u16> = if key.as_bytes() < child_key.as_bytes() { vec![0, 1] } else { vec![1, 0] };
         let always: usize = ALWAYS * from.head[10] as usize;
         let before: usize = PROPERTY * from.head[8] as usize + PROPERTY_TRIGGER * from.head[9] as usize;
         if from.head[4..=7].iter().any(|n| *n != 0) || from.triggers.len() != before + always {
@@ -459,13 +475,32 @@ impl Link {
         }
         fire[8..16].copy_from_slice(&0u64.to_le_bytes());
         let mut head: [u32; 14] = from.head;
-        head[2..=10].fill(0);
+        head[1..=11].fill(0);
+        head[1] = 1;
+        head[2] = 2;
         head[3] = 1;
         head[10] = 1;
-        let pre: Vec<u8> = from.pre.clone();
-        call.raw[8..10].copy_from_slice(&0u16.to_le_bytes());
-        call.set_param_pos(self.add_param(param));
-        let user: User = User { hash: h, head, pre, sort: vec![0], pad: vec![0; sort_len(1) - 2], calls: vec![call], boxes: Vec::new(), triggers: fire };
+        let mut pre: Vec<u8> = prop_pos.to_le_bytes().to_vec();
+        pre.extend_from_slice(&from.pre[from.pre.len() - USER_PARAMS..]);
+        let mut gate: Call = Call::new(call.key_pos(), CONTAINER, call.guid(), call.key_hash(), 0);
+        gate.raw[10] = 1;
+        let child_pos: usize = self.add_name(child_key)?;
+        let param_pos: u64 = self.add_param(param.with(ASSET_NAME, (TEXT << 24) | child_pos as u32)?);
+        let mut guid: u32 = hash(&format!("ootrr {h:08x} {child_key}"));
+        if guid == call.guid() {
+            guid = guid.wrapping_add(1);
+        }
+        let mut child: Call = Call::new(child_pos as u64, 0, guid, hash(child_key), param_pos);
+        child.raw[0x10..0x14].copy_from_slice(&0u32.to_le_bytes());
+        child.raw[0x28..0x30].copy_from_slice(&(self.cond.len() as u64).to_le_bytes());
+        for w in [0, LESS_THAN_F32, u32::MAX, metres.to_bits()] {
+            self.cond.extend_from_slice(&w.to_le_bytes());
+        }
+        let mut boxes: Vec<u8> = Vec::with_capacity(BOX);
+        for w in [0, 1, 1, 0, prop_pos as u32, 0, u32::MAX, prop] {
+            boxes.extend_from_slice(&w.to_le_bytes());
+        }
+        let user: User = User { hash: h, head, pre, sort, pad: Vec::new(), calls: vec![gate, child], boxes, triggers: fire };
         self.hashes.insert(at, h);
         self.users.insert(at, user);
         self.slots.push(self.slots.len());
@@ -653,7 +688,42 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_copied_user_keeps_one_always_call_and_leaves_the_rest_alone() {
+    fn feat_a_near_user_has_the_layout_of_the_game_rolling_rock() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut link: Link = Link::parse(&raw).unwrap();
+        let rock: User = link.users[link.user("Obj_Firetemple_RollingRock_A_01").unwrap()].clone();
+        let (prop, pos): (u32, u64) = link.local(PLAYER_DISTANCE).unwrap();
+        assert_eq!(rock.pre[..8], pos.to_le_bytes());
+        assert_eq!(rock.boxes[0x10..0x18], pos.to_le_bytes());
+        assert_eq!(rock.boxes[0x1C..BOX], prop.to_le_bytes());
+        assert_eq!(link.local("Ootrr_Nothing"), None);
+        let like: usize = link.user("Obj_Spirit_Poe_Imprisoned_01").unwrap();
+        let wait: usize = link.find_key(like, "Wait").unwrap();
+        let p: Param = link.param_at(link.users[like].calls[wait].param_pos()).unwrap().clone();
+        let u: usize = link.add_near_user("Ootrr_Test", like, wait, "WaitNear", p, 50.0).unwrap();
+        let user: &User = &link.users[u];
+        assert_eq!(user.pre[..8], rock.pre[..8]);
+        assert_eq!(user.pre[8..], rock.pre[rock.pre.len() - USER_PARAMS..]);
+        let (gate, child, rock_gate, rock_child): (&[u8; CALL], &[u8; CALL], &[u8; CALL], &[u8; CALL]) = (&user.calls[0].raw, &user.calls[1].raw, &rock.calls[0].raw, &rock.calls[2].raw);
+        for (a, b) in [(gate, rock_gate), (child, rock_child)] {
+            assert_eq!((&a[0x08..0x14], &a[0x1C..0x20], &a[0x2C..]), (&b[0x08..0x14], &b[0x1C..0x20], &b[0x2C..]));
+        }
+        assert_eq!(gate[0x1C..], rock_gate[0x1C..]);
+        let cond = |c: &[u8; CALL]| -> Vec<u8> {
+            let at: usize = u32_at(c, 0x28).unwrap() as usize;
+            link.cond[at..at + 16].to_vec()
+        };
+        assert_eq!(cond(child), cond(rock_child));
+        assert_eq!((user.boxes.len(), &user.boxes[0x0C..]), (BOX, &rock.boxes[0x0C..BOX]));
+        assert_eq!((&user.boxes[..4], &rock.boxes[..4]), ([0; 4].as_slice(), [0; 4].as_slice()));
+        assert_eq!(user.triggers[4..], rock.triggers[rock.triggers.len() - ALWAYS + 4..]);
+    }
+
+    #[test]
+    fn feat_a_copied_user_starts_one_call_near_the_player_and_leaves_the_rest_alone() {
         let Some(raw) = game() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
@@ -664,23 +734,34 @@ mod tests {
         let wait: usize = link.find_key(like, "Wait").unwrap();
         let contact: usize = link.find_key(like, "Contact").unwrap();
         let p: Param = link.param_at(link.users[like].calls[wait].param_pos()).unwrap().with(23, 0).unwrap();
-        assert!(link.add_always_user("Ootrr_Test", like, contact, p.clone()).is_err(), "a call that something else starts is refused");
-        let u: usize = link.add_always_user("Ootrr_Test", like, wait, p.clone()).unwrap();
-        assert!(link.add_always_user("Ootrr_Test", like, wait, p.clone()).is_err(), "a user is added once");
+        assert!(link.add_near_user("Ootrr_Test", like, contact, "WaitNear", p.clone(), 2.0).is_err(), "a call that something else starts is refused");
+        assert!(link.add_near_user("Ootrr_Test", like, wait, "Wait", p.clone(), 2.0).is_err(), "the new call needs its own key");
+        assert_eq!(link, was, "a refusal changes nothing");
+        let u: usize = link.add_near_user("Ootrr_Test", like, wait, "WaitNear", p.clone(), 2.0).unwrap();
+        assert!(link.add_near_user("Ootrr_Test", like, wait, "WaitNear", p.clone(), 2.0).is_err(), "a user is added once");
         let out: Vec<u8> = link.write().unwrap();
         let back: Link = Link::parse(&out).unwrap();
         assert_eq!(back.write().unwrap(), out);
-        assert_eq!((back.mid.clone(), back.cond.clone(), back.define.clone(), back.names[..was.names.len()].to_vec()), (was.mid.clone(), was.cond.clone(), was.define.clone(), was.names.clone()));
+        assert_eq!((&back.mid, &back.define, &back.names[..was.names.len()]), (&was.mid, &was.define, was.names.as_slice()));
+        assert_eq!(back.cond.len(), was.cond.len() + 16);
+        assert_eq!(back.cond[..was.cond.len()], was.cond);
+        assert_eq!(back.cond[was.cond.len()..], [0, 0, 0, 0, 2, 3, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0x40], "nearer than 2.0");
         assert_eq!(back.params[..was.params.len()], was.params);
         assert_eq!(back.user("Ootrr_Test"), Some(u));
         assert!(back.hashes.is_sorted());
         let user: &User = &back.users[u];
-        assert_eq!((user.calls.len(), &user.head[2..=11]), (1, [1, 1, 0, 0, 0, 0, 0, 0, 1, 0].as_slice()));
-        assert_eq!(back.key(u, 0), Some("Wait"));
-        assert_eq!(back.param_at(user.calls[0].param_pos()), Some(&p));
+        assert_eq!((user.calls.len(), &user.head[1..=11]), (2, [1, 2, 1, 0, 0, 0, 0, 0, 0, 1, 0].as_slice()));
+        assert_eq!((back.key(u, 0), back.key(u, 1), user.sort.as_slice()), (Some("Wait"), Some("WaitNear"), [0, 1].as_slice()));
+        assert_eq!((user.calls[0].asset(), user.calls[1].asset()), (CONTAINER, 0));
+        assert_ne!(user.calls[0].guid(), user.calls[1].guid());
+        assert_eq!(u64_at(&user.calls[1].raw, 0x28).unwrap(), was.cond.len() as u64);
+        let own: &Param = back.param_at(user.calls[1].param_pos()).unwrap();
+        assert_eq!(own.get(ASSET_NAME).and_then(|v| back.text(v)), Some("WaitNear"));
+        assert_eq!(own.with(ASSET_NAME, p.get(ASSET_NAME).unwrap()).unwrap(), p);
+        assert_eq!(own.get(54), None, "the wisp may fade out when the switch turns off");
         let old: &User = &was.users[like];
         assert_eq!(user.triggers, old.triggers[old.triggers.len() - ALWAYS..], "it starts by itself, as the copied call does");
-        assert_eq!(user.pre, old.pre);
+        assert_eq!(user.pre[8..], old.pre[old.pre.len() - USER_PARAMS..]);
         let rest: Vec<&User> = back.users.iter().enumerate().filter(|(i, _)| *i != u).map(|(_, x)| x).collect();
         assert_eq!(rest, was.users.iter().collect::<Vec<&User>>());
     }

@@ -30,12 +30,14 @@ const GHOST_PACK: &str = "Pack/Actor/Obj_OOTRR_SoulGhost.pack.zs";
 pub(crate) const GHOST_ACTOR: &str = "Obj_OOTRR_SoulGhost";
 const FLOAT_Y: f32 = 0.90;
 const ON_FLOOR: f64 = 0.5;
-const NEAR: f32 = 2.2;
-const LEAVE: f32 = 0.4;
+const WISP_NEAR: f32 = 2.0;
+const KEEP_NEAR: f32 = 6.0;
+const KEEP_LEAVE: f32 = 1.0;
 const SIZE: f32 = 0.16;
 const OPACITY: f32 = 0.28;
 const ALPHA: u32 = 23;
 const WISP: &str = "Wait";
+const WISP_CALL: &str = "WaitNear";
 const WISP_USER: &str = "Obj_OOTRR_SoulGhost_Spirit01";
 const EFFECTS: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
 const BASE_BUNDLE: &str = "Effect/Obj_Spirit_Poe_Imprisoned_01.Nin_Ounce_NVN2.vsetb.byml.zs";
@@ -111,7 +113,7 @@ fn wisp(raw: &[u8]) -> Res<Vec<u8>> {
     let call: usize = l.find_key(base, WISP).ok_or_else(bad)?;
     let faint: u32 = l.nearest_f32(OPACITY, 0.0, 1.0).ok_or_else(bad)?;
     let param: Param = l.param_at(l.users[base].calls[call].param_pos()).ok_or_else(bad)?.with(ALPHA, faint)?;
-    l.add_always_user(WISP_USER, base, call, param)?;
+    l.add_near_user(WISP_USER, base, call, WISP_CALL, param, WISP_NEAR)?;
     l.write()
 }
 
@@ -157,7 +159,7 @@ fn row_edit(raw: &[u8]) -> Res<Vec<u8>> {
         }
     }
     if r.get("DisplayRadius").is_some() {
-        for (k, v) in [("DisplayRadius", NEAR), ("CalcRadius", NEAR), ("CreateRadiusOffset", 0.0), ("DeleteRadiusOffset", LEAVE)] {
+        for (k, v) in [("DisplayRadius", KEEP_NEAR), ("CalcRadius", KEEP_NEAR), ("CreateRadiusOffset", 0.0), ("DeleteRadiusOffset", KEEP_LEAVE)] {
             r.set(k, Nd::F32(v / SIZE));
         }
         for k in ["DisplayRadiusDistanceType", "CalcRadiusDistanceType"] {
@@ -171,9 +173,20 @@ fn work(path: &str) -> Nd {
     Nd::Str(format!("Work/{}.gyml", path.trim_end_matches(".bgyml")))
 }
 
+pub(crate) fn floor_y(d: &ed::Data, id: &str, y: f32) -> f32 {
+    let Some(p) = d.placement(id) else {
+        return y;
+    };
+    let drop: Option<f64> = p.spot.as_ref().and_then(|s| s.floor_drop);
+    match (p.item_spot.filter(|_| drop.is_none_or(|f| f > ON_FLOOR)), drop) {
+        (Some(s), _) => s[1] as f32,
+        (None, Some(f)) if f > 0.0 => (p.pos[1] - f) as f32,
+        _ => y,
+    }
+}
+
 fn float_y(d: &ed::Data, id: &str, y: f32) -> f32 {
-    let raised = |p: &&ed::Placement| -> bool { p.spot.as_ref().and_then(|s| s.floor_drop).is_none_or(|f| f > ON_FLOOR) };
-    d.placement(id).filter(raised).and_then(|p| p.item_spot).map_or(y, |s| s[1] as f32) + FLOAT_Y
+    floor_y(d, id, y) + FLOAT_Y
 }
 
 fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
@@ -478,14 +491,16 @@ mod tests {
 
     fn check_height(d: &ed::Data, foe: &Nd, ghost: &Nd, s: &mut Seen) {
         let (at, up): ([f32; 3], [f32; 3]) = (vec3(foe, "Translate").unwrap(), vec3(ghost, "Translate").unwrap());
-        let p: Option<&ed::Placement> = hof(foe).and_then(|h| d.by_hash(h));
-        let id: &str = p.map_or("a custom gate guard", |p| p.id.as_str());
+        let stands = |p: &&ed::Placement| -> bool { p.hash.is_none() && p.pos.iter().zip(at).all(|(a, b)| (a - f64::from(b)).abs() < 1e-3) };
+        let p: Option<&ed::Placement> = hof(foe).and_then(|h| d.by_hash(h)).or_else(|| d.placements.iter().find(stands));
+        let id: &str = p.map_or("an unknown enemy", |p| p.id.as_str());
         let drop: Option<f64> = p.and_then(|p| p.spot.as_ref()).and_then(|s| s.floor_drop);
-        let base: f64 = match p.and_then(|p| p.item_spot) {
-            Some(spot) if drop.is_none_or(|f| f > 0.5) => {
+        let base: f64 = match (p.and_then(|p| p.item_spot), drop) {
+            (Some(spot), f) if f.is_none_or(|f| f > 0.5) => {
                 s.spots += 1;
                 spot[1]
             }
+            (_, Some(f)) if f > 0.0 => f64::from(at[1]) - f,
             _ => f64::from(at[1]),
         };
         assert!((f64::from(up[1]) - base - 0.9).abs() < 1e-3, "{id}: {at:?} {up:?}");
@@ -539,6 +554,25 @@ mod tests {
         s
     }
 
+    #[test]
+    fn feat_the_floor_under_a_spot_does_not_move_with_a_swapped_enemy() {
+        let d: &ed::Data = ed::data().unwrap();
+        let mut raised: usize = 0;
+        for p in &d.placements {
+            let Some(f) = p.spot.as_ref().and_then(|s| s.floor_drop).filter(|f| *f > 0.0) else {
+                continue;
+            };
+            let floor: f32 = floor_y(d, &p.id, p.pos[1] as f32);
+            assert_eq!(floor_y(d, &p.id, p.pos[1] as f32 + 3.0), floor, "{}", p.id);
+            if p.item_spot.is_none() {
+                assert!((f64::from(floor) - p.pos[1] + f).abs() < 1e-3, "{}", p.id);
+                raised += usize::from(f > 0.5);
+            }
+        }
+        assert!(raised > 100, "{raised}");
+        assert_eq!(floor_y(d, "no such enemy", 7.0), 7.0);
+    }
+
     fn doors_and_gates(mode: Mode) {
         let Some(mut rf) = game() else {
             return;
@@ -549,6 +583,7 @@ mod tests {
         let doors: Seen = check(&mut rf, d, &outs, mode);
         println!("HEIGHTS {mode:?}: {} of {} ghosts lowered to an item spot, {} more than 1.4 above the floor {:?}", doors.spots, doors.ghosts, doors.high.len(), doors.high);
         assert!(doors.spots > 0, "some ghosts float over the item spot of a raised enemy");
+        assert!(doors.high.is_empty(), "no ghost is out of reach over the floor: {:?}", doors.high);
         println!("GHOSTS {mode:?} soul doors: {} ghosts, {} with an old condition, {:?}", doors.ghosts, doors.old, doors.maps);
         let rows: Vec<Row> = bound_mode(d, mode, &[], &[]);
         assert_eq!(doors.ghosts, haunted(d, &rows, &[], &Set::new()).iter().filter(|r| r.kind != FINGERS).count(), "one ghost per watched enemy, none for the hands of Dead Hand");
@@ -560,6 +595,7 @@ mod tests {
         let outs: Vec<Out> = built(&mut rf, &format!("gates_{mode:?}"), &o, mode);
         let gated: Seen = check(&mut rf, d, &outs, mode);
         println!("GHOSTS {mode:?} with custom gates: {} ghosts, {} with an old condition, {:?}", gated.ghosts, gated.old, gated.maps);
+        assert!(gated.high.is_empty(), "no gate ghost is out of reach over the floor: {:?}", gated.high);
         assert!(gated.ghosts > doors.ghosts);
         assert!(gated.maps.keys().any(|f| !doors.maps.contains_key(f)), "a custom gate map has ghosts");
     }
@@ -730,15 +766,18 @@ mod tests {
 
         let l: Link = Link::parse(&link).unwrap();
         let (u, base): (usize, usize) = (l.user(WISP_USER).unwrap(), l.user(BASE_ACTOR).unwrap());
-        assert_eq!((l.users[u].calls.len(), l.key(u, 0)), (1, Some(WISP)));
+        assert_eq!((l.users[u].calls.len(), l.key(u, 0), l.key(u, 1)), (2, Some("Wait"), Some("WaitNear")));
         assert_eq!(l.users[u].head[8..=10], [0, 0, 1], "it starts by itself and by nothing else");
-        let call = |u: usize| -> &Param { l.param_at(l.users[u].calls[l.find_key(u, WISP).unwrap()].param_pos()).unwrap() };
+        assert_eq!(l.cond[l.cond.len() - 4..], 2.0f32.to_le_bytes(), "the wisp burns within 2.0 of the player");
+        let call = |u: usize| -> &Param { l.param_at(l.users[u].calls.iter().find(|c| c.asset() == 0).unwrap().param_pos()).unwrap() };
         let alpha: f32 = f32::from_bits(l.direct(call(u).get(23).unwrap() as usize).unwrap());
         println!("CALL alpha is {alpha}, the pairs of the game's call are {:?}", call(base).pairs());
         assert!((alpha - 0.28).abs() < 0.01, "alpha is {alpha}");
         assert_eq!(call(u).get(RUNTIME_NAME).and_then(|v| l.text(v)), Some("Obj_PoeSpirit_Shop_00"));
-        let same = |u: usize| -> Vec<(u32, u32)> { call(u).pairs().into_iter().filter(|p| p.0 != 23).collect() };
-        assert_eq!(same(u), same(base), "only the opacity differs from the game's call");
+        assert_eq!(call(u).get(0).and_then(|v| l.text(v)), Some("WaitNear"));
+        assert_eq!(call(u).get(54), None, "the flame is not cut off when the switch turns off");
+        let same = |u: usize| -> Vec<(u32, u32)> { call(u).pairs().into_iter().filter(|p| ![0, 23].contains(&p.0)).collect() };
+        assert_eq!(same(u), same(base), "only the name and the opacity differ from the game's call");
         let need: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
         assert!(sources().iter().all(|f| need.contains(f)));
     }
@@ -798,10 +837,10 @@ mod tests {
                     v * 0.16
                 };
                 assert!(row.get("ApplyScaleType").is_none(), "the game multiplies the distances by the size of the actor");
-                for (a, b, want) in [("DisplayRadius", "CreateRadiusOffset", 2.2), ("CalcRadius", "CreateRadiusOffset", 2.2), ("DisplayRadius", "DeleteRadiusOffset", 2.6)] {
+                for (a, b, want) in [("DisplayRadius", "CreateRadiusOffset", 6.0), ("CalcRadius", "CreateRadiusOffset", 6.0), ("DisplayRadius", "DeleteRadiusOffset", 7.0)] {
                     assert!((far(a) + far(b) - want).abs() < 1e-4, "{a} and {b}: {}", far(a) + far(b));
                 }
-                assert!(far("LoadRadius") > 2.6, "the files are loaded before the ghost shows");
+                assert!(far("LoadRadius") > 7.0,"the files are loaded before the ghost shows");
             }
         }
         let mut sizes: Rst = rst::load(&mut rf).unwrap();
