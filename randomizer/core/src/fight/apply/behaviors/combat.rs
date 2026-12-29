@@ -3256,11 +3256,57 @@ mod tests {
     }
 
     #[test]
-    fn feat_dead_hand_recipes_change_nothing_when_enhanced_is_off() {
+    fn feat_dead_hand_recipes_only_resist_the_hammer_when_enhanced_is_off() {
+        let Some(mut rf) = game() else { return };
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
         for enemy in [DEAD_HAND, DEAD_HAND_HAND] {
-            assert!(off.resolve(&shipped(enemy)).unwrap().changes.is_empty(), "{enemy}");
+            let r: Recipe = off.resolve(&shipped(enemy)).unwrap();
+            assert_eq!(r.changes, [hammer_resistance()], "{enemy}");
+            let es: Vec<Entry> = pack_entries(&mut rf, enemy);
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            assert_only_the_hammer_rate_halved(&es, enemy, &ap, enemy);
+            assert_no_enhanced_files(&ap, enemy);
         }
+    }
+
+    fn hammer_resistance() -> Change {
+        Change::Data {
+            file: DAMAGE_RATES.to_string(),
+            path: "ExternalDamageParameters/DamageRates/Hammer".to_string(),
+            mode: Mode::Set,
+            to: Some(J::Num(0.5)),
+        }
+    }
+
+    fn assert_no_enhanced_files(ap: &Applied, enemy: &str) {
+        for own in &ap.own {
+            for dir in ["BSA/InterruptSeqParam/", "GameParameter/DeadHandParam/", "GameParameter/DeadHandHand/", "Component/GeneralCounterRef/", "GameBalance/AttackParam/"] {
+                assert!(!own.starts_with(dir), "{enemy}: {own} belongs to the enhanced layer");
+            }
+        }
+    }
+
+    fn assert_only_the_hammer_rate_halved(es: &[Entry], base: &str, ap: &Applied, enemy: &str) {
+        let root = |xs: &[Entry], path: &str| By::parse(&find_entry(xs, path).unwrap().data).unwrap().root;
+        let life_was: String = refd_opt(es, &pk::actor_file(base), "Components/LifeRef").unwrap();
+        let life_now: String = refd_opt(&ap.entries, &pk::actor_file(enemy), "Components/LifeRef").unwrap();
+        let shared: String = refd_opt(es, &life_was, "DamageParameters").unwrap();
+        let own: String = refd_opt(&ap.entries, &life_now, "DamageParameters").unwrap();
+        assert_ne!(own, shared, "{enemy}");
+        assert!(ap.own.contains(&own), "{enemy}: {own} is not a private file");
+        assert_eq!(find_entry(&ap.entries, &shared).unwrap().data, find_entry(es, &shared).unwrap().data, "{enemy}");
+        let rate = |xs: &[Entry], path: &str, name: &str| rates_of(xs, path).into_iter().find(|(k, _)| *k == data::hash_key(name)).map(|(_, v)| v);
+        for name in ["Hammer", "SmallWeapon", "LargeWeapon"] {
+            assert_eq!(rate(es, &shared, name), Some(Nd::F32(1.0)), "{base} {name}");
+        }
+        assert_eq!(rate(&ap.entries, &own, "Hammer"), Some(Nd::F32(0.5)), "{enemy}");
+        let mut damage: Nd = root(&ap.entries, &own);
+        data::change(&mut damage, "ExternalDamageParameters/DamageRates/Hammer", Mode::Set, Some(&J::Num(1.0))).unwrap();
+        assert_eq!(damage, root(es, &shared), "{enemy}");
+        let mut life: Nd = root(&ap.entries, &life_now);
+        let vanilla: Nd = root(es, &life_was);
+        life.set("DamageParameters", vanilla.get("DamageParameters").unwrap().clone());
+        assert_eq!(life, vanilla, "{enemy}");
     }
 
     #[test]
@@ -3282,10 +3328,12 @@ mod tests {
             assert_eq!(at_path(&grab.root, key), &Nd::F32(v), "{key}");
         }
         for own in ap.own.iter().chain(&hp.own) {
-            for spared in ["Life/", "BSA/MovementParam/", "Restraint"] {
+            for spared in ["BSA/MovementParam/", "Restraint"] {
                 assert!(!own.contains(spared), "{own} is outside the Enhanced contract");
             }
         }
+        assert_only_the_hammer_rate_halved(&body, DEAD_HAND, &ap, DEAD_HAND);
+        assert_only_the_hammer_rate_halved(&hand, DEAD_HAND_HAND, &hp, DEAD_HAND_HAND);
         let gpt: String = refd_opt(&body, &pk::actor_file(DEAD_HAND), "Components/GameParameterTableRef").unwrap();
         let vanilla: String = refd_opt(&body, &gpt, "Components/gamebalance_AttackParam").unwrap();
         let was: Vec<f32> = floats(&By::parse(&find_entry(&body, &vanilla).unwrap().data).unwrap().root);
@@ -3308,6 +3356,7 @@ mod tests {
     fn feat_dead_hand_clones_inherit_the_enhanced_layer() {
         let Some(mut rf) = game() else { return };
         let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
         for (enemy, base, added) in [("Enemy_C_DeadHandSolo", DEAD_HAND, 6usize), ("Enemy_C_DeadHandMob", DEAD_HAND, 6), ("Enemy_C_DeadHandHand", DEAD_HAND_HAND, 3)] {
             let path: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{enemy}.json"));
             let clone: Recipe = crate::fight::recipe::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
@@ -3315,7 +3364,13 @@ mod tests {
             assert_eq!(r.changes.len(), clone.changes.len() + added, "{enemy}");
             let es: Vec<Entry> = pack_entries(&mut rf, base);
             let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
-            assert!(!ap.own.is_empty(), "{enemy}");
+            assert_only_the_hammer_rate_halved(&es, base, &ap, enemy);
+            let plain: Recipe = off.resolve(&clone).unwrap();
+            assert_eq!(plain.changes, clone.changes, "{enemy}");
+            assert!(plain.changes.contains(&hammer_resistance()), "{enemy}");
+            let np: Applied = apply_recipe(&es, &plain, &mut rf).unwrap();
+            assert_only_the_hammer_rate_halved(&es, base, &np, enemy);
+            assert_no_enhanced_files(&np, enemy);
         }
     }
 

@@ -5,6 +5,12 @@
   "changes": [
     {
       "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/Hammer",
+      "to": 0.5
+    },
+    {
+      "op": "data",
       "file": "BlackboardParamTable",
       "path": "BlackboardParamBoolArray/DeadHandHand_IsCancelSleepByDeadHand/InitVal",
       "to": true
