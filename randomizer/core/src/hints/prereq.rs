@@ -56,24 +56,65 @@ const STONES: [(&str, Target); super::STONES] = [
     ("GOSSIP_ZORA_RIVER_03", Target::Loc("ZR Near Domain Gossip Stone")),
 ];
 
+type Rows = Vec<(Said, BS<&'static str>)>;
+
 #[derive(Default)]
 pub struct Blocks {
-    rows: Vec<(Said, BS<&'static str>)>,
+    hard: Rows,
+    soft: Rows,
+}
+
+fn listed(rows: &Rows, h: &Said, label: &str) -> bool {
+    rows.iter().any(|(s, ls)| s == h && ls.contains(label))
 }
 
 impl Blocks {
-    fn has(&self, h: &Said, label: &str) -> bool {
-        self.rows.iter().any(|(s, ls)| s == h && ls.contains(label))
+    fn hard(&self, h: &Said, label: &str) -> bool {
+        listed(&self.hard, h, label)
+    }
+
+    fn soft(&self, h: &Said, label: &str) -> bool {
+        listed(&self.soft, h, label)
+    }
+
+    fn any(&self, h: &Said, label: &str) -> bool {
+        self.hard(h, label) || self.soft(h, label)
     }
 }
 
-fn reached(w: &World, place: &Placement) -> BS<&'static str> {
-    let s: Search = explore(w, place, &[]);
+fn stones(w: &World, s: &Search) -> BS<&'static str> {
     let open = |t: &Target| match t {
         Target::Loc(n) => w.loc(n).is_some_and(|l| s.loc_access(l)),
         Target::Region(n) => w.region(n).is_some_and(|r| s.region_reached(r, None)),
     };
     STONES.iter().filter(|(_, t)| open(t)).map(|(l, _)| *l).collect()
+}
+
+fn reached(w: &World, place: &Placement) -> BS<&'static str> {
+    stones(w, &explore(w, place, &[]))
+}
+
+fn spheres(w: &World, place: &Placement) -> (BM<&'static str, usize>, BM<LocId, usize>) {
+    let mut s: Search = Search::new(w);
+    let mut stone_sp: BM<&'static str, usize> = BM::new();
+    let mut loc_sp: BM<LocId, usize> = BM::new();
+    let mut sp: usize = 0;
+    loop {
+        let found: Vec<LocId> = s.settle(place, false);
+        for l in stones(w, &s) {
+            stone_sp.entry(l).or_insert(sp);
+        }
+        if found.is_empty() {
+            return (stone_sp, loc_sp);
+        }
+        for l in found {
+            loc_sp.insert(l, sp);
+            if let Some(i) = place.get(l) {
+                s.add(i, 1);
+            }
+        }
+        sp += 1;
+    }
 }
 
 fn heroes(d: &Data, seed: &SeedFile, w: &World, place: &Placement) -> Vec<(LocId, String)> {
@@ -98,11 +139,13 @@ pub fn blocks(d: &Data, seed: &SeedFile, hints: &[Said]) -> Blocks {
     };
     let base: BS<&'static str> = reached(&w, &place);
     let hero: Vec<(LocId, String)> = if hints.iter().any(|h| matches!(h, Said::Hero(_))) { heroes(d, seed, &w, &place) } else { Vec::new() };
+    let (stone_sp, loc_sp): (BM<&'static str, usize>, BM<LocId, usize>) = spheres(&w, &place);
     let mut out: Blocks = Blocks::default();
     for h in hints {
-        if out.rows.iter().any(|(s, _)| s == h) {
+        if out.hard.iter().any(|(s, _)| s == h) {
             continue;
         }
+        let mut own: Vec<LocId> = Vec::new();
         let mut rest: Placement = place.clone();
         match h {
             Said::Item(x) => {
@@ -112,23 +155,23 @@ pub fn blocks(d: &Data, seed: &SeedFile, hints: &[Said]) -> Blocks {
                         continue;
                     }
                     ids.extend(w.item(item));
-                    if let Some(l) = w.loc(loc) {
-                        rest.item[l] = None;
-                    }
+                    own.extend(w.loc(loc));
                 }
                 for i in rest.item.iter_mut() {
                     *i = i.filter(|n| !ids.contains(n));
                 }
             }
-            Said::Hero(a) => {
-                for (l, _) in hero.iter().filter(|(_, n)| n == a) {
-                    rest.item[*l] = None;
-                }
-            }
+            Said::Hero(a) => own.extend(hero.iter().filter(|(_, n)| n == a).map(|(l, _)| *l)),
             Said::Fool(_) | Said::Joke(_) => continue,
         }
+        for l in &own {
+            rest.item[*l] = None;
+        }
         let left: BS<&'static str> = reached(&w, &rest);
-        out.rows.push((h.clone(), base.difference(&left).copied().collect()));
+        out.hard.push((h.clone(), base.difference(&left).copied().collect()));
+        if let Some(hint_sp) = own.iter().filter_map(|l| loc_sp.get(l)).min() {
+            out.soft.push((h.clone(), stone_sp.iter().filter(|(_, sp)| hint_sp < *sp).map(|(l, _)| *l).collect()));
+        }
     }
     out
 }
@@ -152,11 +195,17 @@ fn augment(i: usize, fits: &[Vec<bool>], at: &mut [Option<usize>], seen: &mut [b
 
 fn matched(labels: &[String], hs: &[Said], blocks: &Blocks) -> Vec<Said> {
     let n: usize = hs.len();
-    let fits: Vec<Vec<bool>> = hs.iter().map(|h| labels.iter().map(|l| !blocks.has(h, l)).collect()).collect();
-    let mut at: Vec<Option<usize>> = (0..n).map(|i| fits[i][i].then_some(i)).collect();
+    let fits_both: Vec<Vec<bool>> = hs.iter().map(|h| labels.iter().map(|l| !blocks.any(h, l)).collect()).collect();
+    let fits_hard: Vec<Vec<bool>> = hs.iter().map(|h| labels.iter().map(|l| !blocks.hard(h, l)).collect()).collect();
+    let mut at: Vec<Option<usize>> = (0..n).map(|i| fits_both[i][i].then_some(i)).collect();
     for i in 0..n {
-        if !fits[i][i] {
-            augment(i, &fits, &mut at, &mut vec![false; n]);
+        if !fits_both[i][i] {
+            augment(i, &fits_both, &mut at, &mut vec![false; n]);
+        }
+    }
+    for i in 0..n {
+        if !at.contains(&Some(i)) {
+            augment(i, &fits_hard, &mut at, &mut vec![false; n]);
         }
     }
     let mut spare: std::vec::IntoIter<usize> = (0..n).filter(|i| !at.contains(&Some(*i))).collect::<Vec<usize>>().into_iter();
@@ -168,19 +217,22 @@ pub fn assign(labels: &[String], hints: &[Said], blocks: &Blocks) -> Vec<Said> {
     let mut hs: Vec<Said> = matched(labels, &hs, blocks);
     let n: usize = hs.len();
     let clash = |hs: &[Said], i: usize| (0..n).any(|k| k != i && hs[k] == hs[i] && stone_area(&labels[k]) == stone_area(&labels[i]));
-    for i in 0..n {
+    'next: for i in 0..n {
         if !clash(&hs, i) {
             continue;
         }
-        for j in 0..n {
-            if hs[j] == hs[i] || blocks.has(&hs[i], &labels[j]) || blocks.has(&hs[j], &labels[i]) {
-                continue;
+        for both in [true, false] {
+            let bad = |h: &Said, l: &str| if both { blocks.any(h, l) } else { blocks.hard(h, l) };
+            for j in 0..n {
+                if hs[j] == hs[i] || bad(&hs[i], &labels[j]) || bad(&hs[j], &labels[i]) {
+                    continue;
+                }
+                hs.swap(i, j);
+                if !clash(&hs, i) && !clash(&hs, j) {
+                    continue 'next;
+                }
+                hs.swap(i, j);
             }
-            hs.swap(i, j);
-            if !clash(&hs, i) && !clash(&hs, j) {
-                break;
-            }
-            hs.swap(i, j);
         }
     }
     hs
@@ -254,14 +306,14 @@ mod tests {
         hs[gated] = bombs.clone();
         hs[open] = bombs.clone();
         let b: Blocks = blocks(&d, &seed, &hs);
-        assert!(b.has(&bombs, &ls[gated]));
-        assert!(!b.has(&bombs, &ls[open]));
+        assert!(b.hard(&bombs, &ls[gated]));
+        assert!(!b.any(&bombs, &ls[open]));
         assert_eq!(spread(&ls, &hs)[gated], bombs);
         let got: Vec<Said> = assign(&ls, &hs, &b);
         let at: Vec<usize> = (0..got.len()).filter(|i| got[*i] == bombs).collect();
         assert_eq!(at.len(), 2);
         assert!(at.contains(&open) && !at.contains(&gated), "{at:?}");
-        assert!(at.iter().all(|i| !b.has(&bombs, &ls[*i])), "{at:?}");
+        assert!(at.iter().all(|i| !b.any(&bombs, &ls[*i])), "{at:?}");
         assert_eq!(shared_area(&ls, &got), 0);
         assert_eq!(sorted(&got), sorted(&hs));
     }
@@ -271,9 +323,9 @@ mod tests {
         let ls: Vec<String> = labels();
         let all: BS<&'static str> = STONES.iter().map(|(l, _)| *l).collect();
         let hs: Vec<Said> = (0..ls.len()).map(|n| Said::Hero(format!("Area {}", n / 2))).collect();
-        let one: Blocks = Blocks { rows: vec![(hs[0].clone(), all.clone())] };
-        let every: Blocks = Blocks { rows: hs.iter().map(|h| (h.clone(), all.clone())).collect() };
-        let tight: Blocks = Blocks { rows: hs[..8].iter().map(|h| (h.clone(), all.iter().copied().filter(|l| *l != ls[9] && *l != ls[30]).collect())).collect() };
+        let one: Blocks = Blocks { hard: vec![(hs[0].clone(), all.clone())], soft: Vec::new() };
+        let every: Blocks = Blocks { hard: hs.iter().map(|h| (h.clone(), all.clone())).collect(), soft: Vec::new() };
+        let tight: Blocks = Blocks { hard: hs[..8].iter().map(|h| (h.clone(), all.iter().copied().filter(|l| *l != ls[9] && *l != ls[30]).collect())).collect(), soft: Vec::new() };
         for b in [&one, &every, &tight] {
             let got: Vec<Said> = assign(&ls, &hs, b);
             assert_eq!(got.len(), ls.len());
@@ -293,9 +345,45 @@ mod tests {
         let mut hs: Vec<Said> = (0..ls.len()).map(|n| Said::Hero(format!("Area {n}"))).collect();
         hs[b] = hs[a].clone();
         let first: BS<&'static str> = STONES[..20].iter().map(|(l, _)| *l).collect();
-        let bl: Blocks = Blocks { rows: vec![(hs[a].clone(), first), (hs[20].clone(), [STONES[a].0].into_iter().collect())] };
+        let bl: Blocks = Blocks { hard: vec![(hs[a].clone(), first), (hs[20].clone(), [STONES[a].0].into_iter().collect())], soft: Vec::new() };
         let got: Vec<Said> = assign(&ls, &hs, &bl);
-        assert!((0..ls.len()).all(|i| !bl.has(&got[i], &ls[i])), "{got:?}");
+        assert!((0..ls.len()).all(|i| !bl.hard(&got[i], &ls[i])), "{got:?}");
+        assert_eq!(shared_area(&ls, &got), 0);
+        assert_eq!(sorted(&got), sorted(&hs));
+    }
+
+    #[test]
+    fn feat_earlier_sphere_hint_moves_to_earlier_stone_and_never_breaks_hard_prereq() {
+        let d: Data = Data::load().unwrap();
+        let ls: Vec<String> = labels();
+        let late: usize = ls.iter().position(|l| l == "GOSSIP_DEATH_MOUNTAIN_CRATER_01").unwrap();
+        let put: BM<String, String> = [("KF Midos Top Left Chest", "Bomb Bag"), ("KF Midos Top Right Chest", "Boomerang")].into_iter().map(|(l, i)| (l.to_string(), i.to_string())).collect();
+        let seed: SeedFile = SeedFile::new("early hint", &Settings::default(), &d.scan.game, put).unwrap();
+        let place: String = area_in(&d, &seed, "KF Midos Top Right Chest").unwrap();
+        let boom: Said = Said::Item(Hint { item: item_text("Boomerang"), place });
+        let mut hs: Vec<Said> = crate::hints::jokes::LINES.iter().cycle().take(ls.len()).map(|t| Said::Joke(t)).collect();
+        hs[late] = boom.clone();
+        let b: Blocks = blocks(&d, &seed, &hs);
+        assert!(!b.hard(&boom, &ls[late]) && b.soft(&boom, &ls[late]));
+        assert!(!b.any(&boom, "GOSSIP_KOKIRI_FOREST_01"));
+        let got: Vec<Said> = assign(&ls, &hs, &b);
+        let at: usize = got.iter().position(|h| *h == boom).unwrap();
+        assert!(at != late && !b.any(&boom, &ls[at]), "{}", ls[at]);
+        assert_eq!(sorted(&got), sorted(&hs));
+
+        let but = |n: usize| -> BS<&'static str> { STONES.iter().enumerate().filter(|(i, _)| *i != n).map(|(_, (l, _))| *l).collect() };
+        let hs: Vec<Said> = (0..ls.len()).map(|n| Said::Hero(format!("Area {n}"))).collect();
+        let tight: Blocks = Blocks { hard: vec![(hs[0].clone(), but(9))], soft: vec![(hs[9].clone(), but(9))] };
+        let got: Vec<Said> = assign(&ls, &hs, &tight);
+        assert_eq!(got[9], hs[0]);
+        assert!((0..ls.len()).all(|i| !tight.hard(&got[i], &ls[i])), "{got:?}");
+        assert_eq!((0..ls.len()).filter(|i| tight.soft(&got[*i], &ls[*i])).count(), 1);
+        assert_eq!(sorted(&got), sorted(&hs));
+
+        let mut hs: Vec<Said> = hs;
+        hs[25] = hs[24].clone();
+        let twins: Blocks = Blocks { hard: Vec::new(), soft: vec![(hs[24].clone(), but(ls.len()))] };
+        let got: Vec<Said> = assign(&ls, &hs, &twins);
         assert_eq!(shared_area(&ls, &got), 0);
         assert_eq!(sorted(&got), sorted(&hs));
     }
@@ -339,7 +427,7 @@ mod tests {
         assert!(crate::spoiler::playthrough(&w, &place).is_err());
         let hs: Vec<Said> = vec![Said::Hero("Kokiri Forest".to_string()), Said::Joke("Behind you.")];
         let b: Blocks = blocks(&d, &seed, &hs);
-        assert!(ls.iter().all(|l| !b.has(&hs[0], l)));
+        assert!(ls.iter().all(|l| !b.any(&hs[0], l)));
         assert_eq!(assign(&ls, &hs, &b).len(), ls.len());
     }
 
@@ -366,6 +454,40 @@ mod tests {
         reached(w, place).into_iter().filter(|l| !left.contains(l)).collect()
     }
 
+    fn rounds(w: &World, place: &Placement) -> (BM<&'static str, usize>, BM<LocId, usize>) {
+        let none: Placement = Placement::new(w.locs.len());
+        let mut stone_sp: BM<&'static str, usize> = BM::new();
+        let mut loc_sp: BM<LocId, usize> = BM::new();
+        for sp in 0.. {
+            let have: Vec<ItemId> = loc_sp.keys().filter_map(|l| place.get(*l)).collect();
+            let s: Search = explore(w, &none, &have);
+            for l in stones(w, &s) {
+                stone_sp.entry(l).or_insert(sp);
+            }
+            let new: Vec<LocId> = w.real.iter().copied().filter(|l| !loc_sp.contains_key(l) && place.get(*l).is_some_and(|i| w.items.adv[i]) && s.loc_access(*l)).collect();
+            if new.is_empty() {
+                break;
+            }
+            loc_sp.extend(new.into_iter().map(|l| (l, sp)));
+        }
+        (stone_sp, loc_sp)
+    }
+
+    fn source(d: &Data, seed: &SeedFile, w: &World, place: &Placement, h: &Said) -> Vec<LocId> {
+        let from = |l: LocId, a: &str| area_in(d, seed, &w.locs[l].name).as_deref() == Some(a);
+        let vital = |l: LocId| {
+            let mut one: Placement = place.clone();
+            one.item[l] = None;
+            !explore(w, &one, &[]).won()
+        };
+        let own = |l: LocId, i: ItemId| match h {
+            Said::Item(x) => item_text(&w.items.names[i]) == x.item && from(l, &x.place),
+            Said::Hero(a) => from(l, a) && vital(l),
+            Said::Fool(_) | Said::Joke(_) => false,
+        };
+        (0..w.locs.len()).filter(|l| place.get(*l).is_some_and(|i| own(*l, i))).collect()
+    }
+
     #[test]
     fn feat_generated_seeds_have_zero_prereq_self_hints() {
         let d: Data = Data::load().unwrap();
@@ -375,6 +497,7 @@ mod tests {
         let souls: (&str, Value) = (crate::enemy_souls::SETTING, Value::Bool(true));
         let sets: [Vec<(&str, Value)>; 6] = [vec![], vec![chests.clone()], vec![holes.clone()], vec![chests.clone(), souls.clone()], vec![chests.clone(), holes.clone()], vec![chests, holes, souls]];
         let mut before: usize = 0;
+        let mut early: [usize; 3] = [0; 3];
         for (n, set) in sets.iter().enumerate() {
             let seed: SeedFile = seed_of(&d, set, &format!("self hints {n}"));
             let (w, place): (World, Placement) = crate::slice::starts::rebuild(&d, &seed).unwrap();
@@ -393,10 +516,23 @@ mod tests {
             let (old, new): (Vec<String>, Vec<String>) = (bad(&spread(&ls, &hs)), bad(&got));
             println!("seed {n}: {} self hints before, {} after, {} copies in one area", old.len(), new.len(), shared_area(&ls, &got));
             before += old.len();
+            let (stone_sp, loc_sp): (BM<&'static str, usize>, BM<LocId, usize>) = rounds(&w, &place);
+            let passed = |h: &Said, l: &str| {
+                let hint_sp: Option<usize> = source(&d, &seed, &w, &place, h).iter().filter_map(|x| loc_sp.get(x).copied()).min();
+                hint_sp.zip(stone_sp.get(l).copied()).is_some_and(|(a, b)| a < b)
+            };
+            let count = |v: &[Said]| v.iter().zip(&ls).filter(|(h, l)| passed(h, l)).count();
+            let hard: Blocks = Blocks { hard: b.hard.clone(), soft: Vec::new() };
+            let now: [usize; 3] = [count(&spread(&ls, &hs)), count(&assign(&ls, &hs, &hard)), count(&got)];
+            println!("seed {n}: earlier-sphere hints {} before, {} with hard blocks only, {} after", now[0], now[1], now[2]);
+            for (sum, x) in early.iter_mut().zip(now) {
+                *sum += x;
+            }
             assert!(new.is_empty(), "seed {n}: {new:?}");
             assert_eq!(shared_area(&ls, &got), 0, "seed {n}");
             assert_eq!(sorted(&got), sorted(&hs), "seed {n}");
         }
         assert!(before > 0, "no seed hinted a stone's own prerequisite without the blocks");
+        assert!(early[2] < early[0] && early[2] < early[1], "earlier-sphere hints {early:?}");
     }
 }
