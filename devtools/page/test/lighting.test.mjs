@@ -4,96 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { El, makeDoc } from "./studio_dom.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const source = fs.readFileSync(path.resolve(here, "..", "lighting.js"), "utf8");
+const read = name => fs.readFileSync(path.resolve(here, "..", name), "utf8");
+const SHARED = ["studio_live.js", "enemy_picker.js", "material_params.js"];
+const source = read("lighting.js");
 const plain = v => JSON.parse(JSON.stringify(v));
-const camel = s => s.replace(/-([a-z])/g, (m, c) => c.toUpperCase());
-
-class El {
-  constructor(tag) {
-    this.tagName = tag;
-    this.childNodes = [];
-    this.parentNode = null;
-    this.attrs = {};
-    this.dataset = {};
-    this.style = {};
-    this.className = "";
-    this.hidden = false;
-    this.disabled = false;
-    this.value = "";
-    this.data = "";
-    this.listeners = {};
-    const el = this;
-    const names = () => el.className.split(/\s+/).filter(Boolean);
-    this.classList = {
-      contains: c => names().includes(c),
-      add: c => { if (!names().includes(c)) el.className = names().concat(c).join(" "); },
-      remove: c => { el.className = names().filter(x => x !== c).join(" "); },
-      toggle: (c, on) => {
-        const want = on === undefined ? !names().includes(c) : !!on;
-        if (want) el.classList.add(c);
-        else el.classList.remove(c);
-        return want;
-      }
-    };
-  }
-  get id() { return this.attrs.id || ""; }
-  get children() { return this.childNodes.filter(n => n.tagName !== "#text"); }
-  get textContent() { return this.tagName === "#text" ? this.data : this.childNodes.map(n => n.textContent).join(""); }
-  set textContent(v) { this.replaceChildren(text(v)); }
-  setAttribute(k, v) { this.attrs[k] = String(v); }
-  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
-  appendChild(n) {
-    n.remove();
-    n.parentNode = this;
-    this.childNodes.push(n);
-    return n;
-  }
-  append(...ns) { for (const n of ns) this.appendChild(typeof n === "string" ? text(n) : n); }
-  replaceChildren(...ns) {
-    for (const n of this.childNodes) n.parentNode = null;
-    this.childNodes = [];
-    this.append(...ns);
-  }
-  remove() {
-    if (!this.parentNode) return;
-    this.parentNode.childNodes = this.parentNode.childNodes.filter(n => n !== this);
-    this.parentNode = null;
-  }
-  addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
-  fire(type, extra) {
-    for (const fn of this.listeners[type] || []) fn({ type, target: this, ...(extra || {}) });
-  }
-  click() { if (!this.disabled) this.fire("click"); }
-  blur() { this.fire("blur"); }
-  all() { return this.children.flatMap(c => [c, ...c.all()]); }
-  matches(part) {
-    const m = /^([a-z]*)(?:#([\w-]+))?(?:\.([\w-]+))?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/.exec(part);
-    if (!m) throw new Error("unsupported selector " + part);
-    const [, tag, id, cls, attr, want] = m;
-    if (tag && this.tagName !== tag) return false;
-    if (id && this.id !== id) return false;
-    if (cls && !this.classList.contains(cls)) return false;
-    if (!attr) return true;
-    const got = attr.startsWith("data-") ? this.dataset[camel(attr.slice(5))] : this.attrs[attr];
-    return got !== undefined && (want === undefined || got === want);
-  }
-  querySelectorAll(sel) {
-    let found = [this];
-    for (const part of sel.trim().split(/\s+/)) {
-      found = [...new Set(found.flatMap(e => e.all().filter(c => c.matches(part))))];
-    }
-    return found;
-  }
-  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
-}
-
-function text(v) {
-  const n = new El("#text");
-  n.data = String(v);
-  return n;
-}
 
 function baseConfig(extra) {
   return {
@@ -117,10 +34,10 @@ async function load(opts) {
   const timers = new Map();
   let nextId = 1;
   let hashSyncs = 0;
-  const body = new El("body");
+  const document = makeDoc();
   const panel = new El("div");
   panel.setAttribute("id", "panel-lighting");
-  body.appendChild(panel);
+  document.appendChild(panel);
 
   const reply = async (url, sent) => {
     const u = new URL(url, "http://localhost");
@@ -143,13 +60,6 @@ async function load(opts) {
     }
   };
 
-  const document = {
-    createElement: tag => new El(tag),
-    createTextNode: text,
-    getElementById: id => body.all().find(e => e.id === id) || null,
-    querySelector: s => body.querySelector(s),
-    querySelectorAll: s => body.querySelectorAll(s)
-  };
   const window = { DevTools: { currentTab: () => "lighting", syncHash: () => { hashSyncs++; } } };
   const context = vm.createContext({
     window,
@@ -167,6 +77,7 @@ async function load(opts) {
     setInterval: () => 1,
     clearInterval: () => {}
   });
+  for (const name of SHARED) vm.runInContext(read(name), context, { filename: name });
   vm.runInContext(source, context, { filename: "lighting.js" });
 
   const settle = async () => {
@@ -186,6 +97,7 @@ async function load(opts) {
   };
   const page = {
     studio: window.LightingStudio,
+    live: window.StudioLive,
     state: window.LightingStudio._state,
     panel,
     calls,
@@ -196,6 +108,16 @@ async function load(opts) {
     tab: key => panel.querySelector('[data-lt-tab="' + key + '"]'),
     preset: key => panel.querySelector('[data-lt-navi-color="' + key + '"]'),
     posts: prefix => calls.filter(c => c.method === "POST" && c.url.startsWith(prefix)).map(c => ({ url: c.url, body: c.body })),
+    game: op => calls.filter(c => c.url === "/api/recolor/game" && c.body.op === op).map(c => c.body),
+    pick: async (enemy, key) => {
+      const picker = $("lt-actor-picker");
+      picker.querySelector(".ep-btn").click();
+      await settle();
+      const hit = picker.querySelectorAll('button[data-enemy="' + enemy + '"]').find(b => (b.dataset.key || "") === (key || ""));
+      assert.ok(hit, "no picker entry for " + enemy);
+      hit.click();
+      await settle();
+    },
     input: async (id, value, type) => {
       $(id).value = value;
       $(id).fire(type || "input");
@@ -235,7 +157,7 @@ test("lighting.js has zero comments, stays pure DOM, and loads and opens without
   const page = await load();
   assert.deepEqual(page.errors, []);
   assert.equal(page.state.configLoaded, true);
-  assert.ok(!page.state.lastStatusText.startsWith("Error"), page.state.lastStatusText);
+  assert.equal(page.$("lt-status").className, "sl-status ok", page.$("lt-status").textContent);
   assert.equal(page.$("lt-groups").children.length, 3);
 });
 
@@ -379,22 +301,220 @@ test("Apply Config to Live resets first, and stops when the reset is refused", a
   refused.$("lt-navi-apply").click();
   await refused.settle();
   assert.deepEqual(refused.posts(NAVI), [RESET]);
-  assert.equal(refused.state.lastStatusCls, "bad");
+  assert.equal(refused.$("lt-status").className, "sl-status bad");
 });
 
-test("Selected Actor switches by button, nearby dropdown, and custom key", async () => {
+const ENEMIES = [
+  { enemy: "Enemy_Lizalfos", name: "Lizalfos", family: "Lizalfos" },
+  { enemy: "Enemy_Beamos", name: "Beamos", family: "Beamos" }
+];
+const PRESETS = "/api/recolor/presets";
+const CONFIG = "/api/lighting/config";
+const LIZ_PRESET = { PointLight_0: { intensity_factor: 2 }, "*": { radius_factor: 3 } };
+
+function glowActor(key) {
+  return {
+    ok: true,
+    key,
+    file: "Enemy_Lizalfos",
+    materials: [
+      { name: "Mt_A", params: [
+        { name: "p_emission_intensity", kind: "float", value: 5, vanilla: 1, changed: true },
+        { name: "p_rim_color", kind: "vec3", value: [1, 1, 1], vanilla: [1, 1, 1], changed: false },
+        { name: "p_base_color", kind: "vec3", value: [0, 1, 0], vanilla: [1, 1, 1], changed: true, curated: true }
+      ] },
+      { name: "Mt_B", params: [{ name: "p_emission_intensity", kind: "float", value: 5, vanilla: 2, changed: true }] }
+    ]
+  };
+}
+
+function loadActor(opts) {
+  const o = opts || {};
+  return load({
+    hash: "sub=actor",
+    config: baseConfig({ actor: o.actor || { Enemy_Lizalfos: LIZ_PRESET, Enemy_Beamos: { "*": { intensity_factor: 4 } } } }),
+    connected: o.connected,
+    reply: (u, sent) => {
+      const own = o.reply && o.reply(u, sent);
+      if (own) return own;
+      if (u.pathname === "/api/behavior/enemies") return { enemies: ENEMIES };
+      if (u.pathname === PRESETS) return sent ? { ok: true, ...sent, editable: true } : { presets: plain(o.presets || {}), editable: true };
+      if (u.pathname === "/api/recolor/game" && sent.op === "get") return glowActor(sent.key === "target" ? "7.1" : sent.key);
+      if (u.pathname === "/api/recolor/game" && sent.op === "spawn") return { ok: true, appeared: true, key: "50.1", file: sent.kind };
+      return null;
+    }
+  });
+}
+
+test("Z-Target is named and pinned, so slider edits keep going to the same actor", async () => {
+  const page = await loadActor({ actor: {} });
+  assert.equal(page.state.actorLive.key, "7.1");
+  assert.equal(page.state.actorSel.kind, "Enemy_Lizalfos");
+  const range = page.$("lt-actor-lights").children[0].querySelector('input[type="range"]');
+  range.value = "3";
+  range.fire("input");
+  await page.settle();
+  assert.deepEqual(page.posts(ACTOR), [{ url: ACTOR + "set", body: { key: "7.1", rig: "PointLight_0", intensity_factor: 3 } }]);
+  assert.deepEqual(plain(page.state.draftConfig.actor), { Enemy_Lizalfos: { PointLight_0: { intensity_factor: 3 } } });
+  assert.equal(page.$("lt-dirty-badge").textContent, "1 unsaved change");
+});
+
+test("Save Preset writes only the selected actor and keeps area and Navi edits in the draft", async () => {
+  const page = await loadActor();
+  page.state.draftConfig.areas.A.storm = true;
+  page.state.draftConfig.navi = { intensity: 9 };
+  page.state.draftConfig.actor.Enemy_Beamos["*"].intensity_factor = 8;
+  page.state.draftConfig.actor.Enemy_Lizalfos.PointLight_0.intensity_factor = 6;
+  page.studio.open();
+  await page.settle();
+  page.calls.length = 0;
+  page.$("lt-actor-preset-save").click();
+  await page.settle();
+
+  const liz = { ...LIZ_PRESET, PointLight_0: { intensity_factor: 6 } };
+  const sent = page.posts(CONFIG);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].body, baseConfig({ actor: { Enemy_Lizalfos: liz, Enemy_Beamos: { "*": { intensity_factor: 4 } } } }));
+  assert.deepEqual(plain(page.state.savedConfig.actor.Enemy_Lizalfos), liz);
+  assert.equal(page.state.draftConfig.areas.A.storm, true);
+  assert.deepEqual(plain(page.state.draftConfig.navi), { intensity: 9 });
+  assert.equal(page.$("lt-dirty-badge").textContent, "3 unsaved changes");
+  assert.equal(page.$("lt-actor-preset-badge").textContent, "Saved");
+});
+
+test("Remove Preset waits for Save Preset, and Revert to Saved brings it back", async () => {
+  const page = await loadActor();
+  page.$("lt-actor-preset-remove").click();
+  assert.equal(page.state.draftConfig.actor.Enemy_Lizalfos, undefined);
+  page.$("lt-actor-preset-revert").click();
+  assert.deepEqual(plain(page.state.draftConfig.actor.Enemy_Lizalfos), LIZ_PRESET);
+  assert.equal(page.$("lt-actor-preset-save").disabled, true);
+  assert.deepEqual(page.posts("/api/lighting"), []);
+  page.$("lt-actor-preset-remove").click();
+  page.$("lt-actor-preset-save").click();
+  await page.settle();
+  assert.deepEqual(Object.keys(page.posts(CONFIG)[0].body.actor), ["Enemy_Beamos"]);
+});
+
+test("Apply Saved Preset resets the live actor, then sends * before the named rigs", async () => {
+  const page = await loadActor();
+  page.state.draftConfig.actor.Enemy_Lizalfos.PointLight_0.intensity_factor = 6;
+  page.$("lt-actor-preset-apply").click();
+  await page.settle();
+  assert.deepEqual(page.posts(ACTOR), [
+    { url: ACTOR + "reset", body: { key: "7.1" } },
+    { url: ACTOR + "set", body: { key: "7.1", rig: "*", radius_factor: 3 } },
+    { url: ACTOR + "set", body: { key: "7.1", rig: "PointLight_0", intensity_factor: 2 } }
+  ]);
+  assert.ok(page.calls.some(c => c.url === "/api/lighting/live/actor?key=7.1"));
+
+  const refused = await loadActor({ reply: u => (u.pathname === ACTOR + "reset" ? { ok: false, error: "no game" } : null) });
+  refused.$("lt-actor-preset-apply").click();
+  await refused.settle();
+  assert.equal(refused.posts(ACTOR).length, 1);
+  assert.equal(refused.$("lt-status").className, "sl-status bad");
+});
+
+test("an enemy that is not in the scene shows its preset and spawns only on request", async () => {
+  const page = await loadActor();
+  await page.pick("Enemy_Beamos");
+  assert.deepEqual(page.game("spawn"), []);
+  assert.equal(page.$("lt-actor-offer").hidden, false);
+  assert.ok(page.$("lt-actor-preset-rows").textContent.includes("×4.00"));
+  assert.equal(page.$("lt-actor-lights").children.length, 1);
+  assert.equal(page.$("lt-actor-preset-apply").disabled, true);
+  const range = page.$("lt-actor-lights").querySelector('input[type="range"]');
+  range.value = "5";
+  range.fire("input");
+  await page.settle();
+  assert.deepEqual(page.posts(ACTOR), []);
+  assert.equal(page.state.draftConfig.actor.Enemy_Beamos["*"].intensity_factor, 5);
+
+  page.$("lt-actor-spawn").click();
+  await page.settle();
+  assert.deepEqual(page.game("spawn"), [{ op: "spawn", kind: "Enemy_Beamos" }]);
+  assert.equal(page.state.actorLive.key, "50.1");
+  assert.equal(page.$("lt-actor-offer").hidden, true);
+  assert.deepEqual(page.errors, []);
+});
+
+test("offline, the picker still shows saved presets with badges and no live calls", async () => {
+  const page = await loadActor({ connected: false });
+  await page.pick("Enemy_Lizalfos");
+  assert.equal(page.$("lt-actor-lights").children.length, 2);
+  assert.equal(page.$("lt-actor-spawn").disabled, true);
+  page.$("lt-actor-preset-remove").click();
+  page.$("lt-actor-picker").querySelector(".ep-btn").click();
+  const entry = page.$("lt-actor-picker").querySelector('button[data-enemy="Enemy_Lizalfos"]');
+  assert.ok(entry.textContent.includes("Preset") && entry.textContent.includes("Unsaved"), entry.textContent);
+  assert.equal(page.calls.some(c => c.url === "/api/recolor/game"), false);
+});
+
+test("material tiles show only emissive and rim values, set live, and undo per material", async () => {
+  const page = await loadActor();
+  const tiles = () => page.$("lt-actor-mat-tiles").children;
+  assert.deepEqual(tiles().map(t => t.dataset.param), ["p_emission_intensity", "p_rim_color"]);
+  const range = tiles()[0].querySelector('input[type="range"]');
+  range.value = "7";
+  range.fire("input");
+  await page.settle();
+  assert.deepEqual(page.game("set"), [{ op: "set", key: "7.1", material: "*", param: "p_emission_intensity", value: 7 }]);
+  page.calls.length = 0;
+  tiles()[0].querySelectorAll("button").find(b => b.textContent === "Undo").click();
+  await page.settle();
+  assert.deepEqual(page.game("set"), [
+    { op: "set", key: "7.1", material: "Mt_A", param: "p_emission_intensity", value: 1 },
+    { op: "set", key: "7.1", material: "Mt_B", param: "p_emission_intensity", value: 2 }
+  ]);
+  assert.deepEqual(page.game("reset"), []);
+
+  page.$("lt-sync-toggle").click();
+  assert.equal(tiles()[0].querySelector('input[type="range"]'), null);
+  page.$("lt-actor-btn-player").click();
+  await page.settle();
+  assert.equal(page.$("lt-actor-mat-card").hidden, true);
+  assert.equal(page.$("lt-actor-mat-note").hidden, false);
+});
+
+test("Save to Recolor Presets merges only emissive and rim values into this actor's entry", async () => {
+  const other = { file: "Enemy_Beamos", materials: { M: { p_x: 1 } } };
+  const had = { file: "Enemy_Lizalfos", scale: [2, 2, 2], materials: { Mt_A: { p_base_color: [1, 0, 0] } } };
+  const page = await loadActor({ presets: { Other: other, Enemy_Lizalfos: had } });
+  page.$("lt-actor-mat-save").click();
+  await page.settle();
+  assert.deepEqual(page.posts(PRESETS), [{ url: PRESETS, body: { presets: {
+    Other: other,
+    Enemy_Lizalfos: { ...had, materials: { Mt_A: { p_base_color: [1, 0, 0], p_emission_intensity: 5 }, Mt_B: { p_emission_intensity: 5 } } }
+  } } }]);
+  assert.deepEqual(page.errors, []);
+});
+
+test("the game picked in another tab becomes the Lighting game and drops the old actor", async () => {
+  const page = await loadActor();
+  page.live.publish({ live: true, pid: 11, target_pid: 11, games: [{ pid: 11 }] });
+  await page.settle();
+  page.$("lt-actor-btn-target").click();
+  await page.settle();
+  assert.equal(page.game("get").at(-1).pid, 11);
+  page.live.publish({ live: true, pid: 22, target_pid: 22, games: [{ pid: 22 }] });
+  assert.equal(page.$("lt-pid-select").value, "22");
+  assert.equal(page.state.actorLive.key, "target");
+  await page.settle();
+});
+
+test("Selected Actor switches by button, enemy picker, and custom key", async () => {
   const page = await load({ hash: "sub=actor" });
   const lastKey = () => page.calls.filter(c => c.url.startsWith("/api/lighting/live/actor?")).map(c => c.url).at(-1);
   const steps = [
     ["player", () => page.$("lt-actor-btn-player").click()],
     ["target", () => page.$("lt-actor-btn-target").click()],
-    ["12.3", () => { page.$("lt-actor-nearby-select").value = "12.3"; page.$("lt-actor-nearby-select").fire("change"); }],
+    ["12.3", () => page.pick("Obj_Torch", "12.3")],
     ["99.4", () => { page.$("lt-actor-key-input").value = "99.4"; page.$("lt-actor-inspect").click(); }],
     ["5.6", () => { page.$("lt-actor-key-input").value = "5.6"; page.$("lt-actor-key-input").fire("keydown", { key: "Enter" }); }]
   ];
-  assert.deepEqual(page.$("lt-actor-nearby-select").children.map(c => c.value), ["", "7.1", "12.3"]);
+  assert.deepEqual(plain(page.state.actorNearby.found.map(n => [n.key, n.dist])), [["7.1", 2], ["12.3", 4]]);
   for (const [key, act] of steps) {
-    act();
+    await act();
     await page.settle();
     assert.equal(lastKey(), "/api/lighting/live/actor?key=" + key);
     assert.equal(page.state.actorLive.key, key);

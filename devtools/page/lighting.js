@@ -145,15 +145,20 @@
       lights: []
     },
     actorNearby: {
-      loading: false,
+      loading: null,
       loaded: false,
-      actors: [],
+      found: [],
+      rows: [],
       error: ""
     },
+    actorSel: { via: "target", kind: "", doc: null },
+    actorPicker: null,
+    actorMetas: [],
+    mats: { pending: new Map(), sending: null, filter: "*", held: false, stale: false },
+    status: null,
+    studioTarget: null,
+    saving: false,
     inFlightCount: 0,
-    inFlightLabel: "",
-    lastStatusText: "",
-    lastStatusCls: "",
     activeEdit: 0,
     timers: {},
     naviTimers: {},
@@ -166,30 +171,9 @@
 
   const byId = id => (typeof document !== "undefined" ? document.getElementById(id) : null);
 
-  function mk(tag, attrs, ...kids) {
-    const node = document.createElement(tag);
-    if (attrs) {
-      for (const [k, v] of Object.entries(attrs)) {
-        if (v === undefined || v === null || v === false) continue;
-        if (k === "className") node.className = v;
-        else if (k === "text") node.textContent = String(v);
-        else if (k === "style" && typeof v === "object") Object.assign(node.style, v);
-        else if (k === "dataset" && typeof v === "object") Object.assign(node.dataset, v);
-        else if (k === "disabled" || k === "hidden" || k === "checked" || k === "open") node[k] = !!v;
-        else if (k === "value") node.value = String(v);
-        else node.setAttribute(k, String(v));
-      }
-    }
-    for (const c of kids) {
-      if (c === undefined || c === null || c === false) continue;
-      if (typeof c === "string" || typeof c === "number") {
-        node.appendChild(document.createTextNode(String(c)));
-      } else {
-        node.appendChild(c);
-      }
-    }
-    return node;
-  }
+  const mk = (...a) => window.StudioLive.mk(...a);
+  const errText = (...a) => window.StudioLive.errText(...a);
+  const apiJson = (...a) => window.StudioLive.api(...a);
 
   function cloneJson(v) {
     return JSON.parse(JSON.stringify(v));
@@ -225,12 +209,6 @@
     if (a >= 100) return String(Math.round(n * 10) / 10);
     if (a >= 10) return n.toFixed(2);
     return n.toFixed(3);
-  }
-
-  function nowClock() {
-    const d = new Date();
-    const p = n => String(n).padStart(2, "0");
-    return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
   }
 
   function smartStep(base) {
@@ -293,54 +271,10 @@
     return "[" + arr.slice(0, 3).map(x => Number(x).toFixed(2)).join(", ") + "]";
   }
 
-  function errText(doc, fallback) {
-    if (!doc) return fallback || "request failed";
-    if (typeof doc.error === "string") return doc.error;
-    if (doc.error && typeof doc.error === "object") return doc.error.message || doc.error.text || JSON.stringify(doc.error);
-    if (doc.reason) return String(doc.reason);
-    return fallback || "request failed";
-  }
-
-  async function apiJson(url, body) {
-    const opts = body !== undefined
-      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" }
-      : { method: "GET", cache: "no-store" };
-    const r = await fetch(url, opts);
-    let j = null;
-    try { j = await r.json(); } catch { j = null; }
-    if (!r.ok) {
-      const err = new Error(errText(j, "HTTP " + r.status));
-      err.status = r.status;
-      err.doc = j;
-      throw err;
-    }
-    return j || {};
-  }
-
-  function renderStatusPill() {
-    const el = byId("lt-status");
-    if (!el) return;
-    if (LT.inFlightCount > 0) {
-      const msg = LT.inFlightCount > 1
-        ? ("Applying " + LT.inFlightCount + " changes…")
-        : LT.inFlightLabel
-          ? (/^Applying\b/i.test(LT.inFlightLabel) ? LT.inFlightLabel : ("Applying… " + LT.inFlightLabel))
-          : "Applying…";
-      el.replaceChildren(
-        mk("span", { className: "lt-spin", "aria-hidden": "true", text: "⟳" }),
-        document.createTextNode(" " + msg)
-      );
-      el.title = msg;
-      el.className = "lt-action-pill lt-status-busy";
-      return;
-    }
-    const raw = String(LT.lastStatusText || "").trim();
-    const cls = LT.lastStatusCls || "";
-    const prefix = cls === "ok" ? "✓ " : cls === "bad" ? "✗ " : "";
-    const stamped = raw ? (prefix + raw + " · " + nowClock()) : "Ready";
-    el.textContent = stamped;
-    el.title = stamped;
-    el.className = "lt-action-pill" + (cls ? " " + cls : "");
+  async function gameOp(body) {
+    const res = await window.StudioLive.gameCall(body, { pid: currentPidNum() });
+    if (res.ok === false) throw new Error(errText(res, body.op + " failed"));
+    return res;
   }
 
   function updateBusyChrome() {
@@ -351,24 +285,18 @@
   }
 
   function setStatus(text, cls) {
-    LT.lastStatusText = String(text || "").trim();
-    LT.lastStatusCls = cls || "";
-    renderStatusPill();
+    if (LT.status) LT.status.set(text, cls);
   }
 
   async function runLiveMutation(label, fn, busyEl) {
+    const end = LT.status.begin(String(label || "").replace(/^Applying\s+/i, ""), busyEl);
     LT.inFlightCount++;
-    LT.inFlightLabel = String(label || "").trim();
-    if (busyEl) busyEl.classList.add("lt-btn-busy");
-    renderStatusPill();
     updateBusyChrome();
     try {
       return await fn();
     } finally {
       LT.inFlightCount = Math.max(0, LT.inFlightCount - 1);
-      if (LT.inFlightCount === 0) LT.inFlightLabel = "";
-      if (busyEl) busyEl.classList.remove("lt-btn-busy");
-      renderStatusPill();
+      end();
       updateBusyChrome();
     }
   }
@@ -377,6 +305,13 @@
     if (!LT.selectedPid) return null;
     const n = Number(LT.selectedPid);
     return Number.isInteger(n) && n > 0 ? n : null;
+  }
+
+  function usePid(pid) {
+    const next = pid ? String(pid) : "";
+    const was = LT.selectedPid || String(LT.live.pid || "");
+    LT.selectedPid = next;
+    if (was && was !== next) forgetLiveActor();
   }
 
   function withPid(obj) {
@@ -541,10 +476,33 @@
     return n;
   }
 
+  function actorRigs(cfg, kind) {
+    const all = (cfg && cfg.actor) || {};
+    return kind && Object.hasOwn(all, kind) ? all[kind] : null;
+  }
+
+  function countActorDiffs(kind) {
+    const a = actorRigs(LT.savedConfig, kind);
+    const b = actorRigs(LT.draftConfig, kind);
+    if (!a && !b) return 0;
+    if (!a || !b) return 1;
+    let n = 0;
+    for (const rig of new Set(Object.keys(a).concat(Object.keys(b)))) {
+      n += a[rig] && b[rig] ? countNaviDiffs(a[rig], b[rig]) : 1;
+    }
+    return n;
+  }
+
+  function presetActorNames() {
+    const names = cfg => Object.keys((cfg && cfg.actor) || {});
+    return Array.from(new Set(names(LT.savedConfig).concat(names(LT.draftConfig))));
+  }
+
   function countConfigDiffs() {
     if (!LT.savedConfig || !LT.draftConfig) return 0;
     let diffs = 0;
     diffs += countNaviDiffs(LT.savedConfig.navi, LT.draftConfig.navi);
+    for (const kind of presetActorNames()) diffs += countActorDiffs(kind);
     if (!!LT.savedConfig.default.storm !== !!LT.draftConfig.default.storm) diffs++;
     if (!handsEqual(LT.savedConfig.default.hands, LT.draftConfig.default.hands)) diffs++;
     diffs += countFactorDiffs(LT.savedConfig.default.factors, LT.draftConfig.default.factors);
@@ -824,11 +782,10 @@
       setStatus("Error: no running game PID found", "bad");
       return;
     }
-    LT.selectedPid = String(pid);
+    usePid(pid);
     setStatus("Authorizing PID " + pid + "...", "");
     try {
-      await apiJson("/api/live/select", { pid });
-      await apiJson("/api/live/control", { pid });
+      await window.StudioLive.authorize(pid);
       setStatus("Connected PID " + pid, "ok");
       await pollLive();
     } catch (e) {
@@ -1029,7 +986,8 @@
   }
 
   async function saveConfig() {
-    if (!LT.draftConfig || !LT.editable) return;
+    if (!LT.draftConfig || !LT.editable || LT.saving) return;
+    LT.saving = true;
     setStatus("Saving darkness_config.json...", "");
     try {
       const res = await apiJson("/api/lighting/config", LT.draftConfig);
@@ -1045,6 +1003,9 @@
       setStatus("Saved darkness_config.json", "ok");
     } catch (e) {
       setStatus("Error: save failed (" + (e.message || e) + ")", "bad");
+    } finally {
+      LT.saving = false;
+      renderActorTab();
     }
   }
 
@@ -1066,6 +1027,7 @@
     renderTierBar();
     renderAllRows();
     renderNaviTab();
+    renderActorTab();
     setStatus("Reverted unsaved draft edits", "");
   }
 
@@ -2121,14 +2083,14 @@
       const cleaned = String(keyOpt).trim();
       if (cleaned) LT.actorLive.key = cleaned;
     }
-    if (LT.actorPolling) return;
+    if (LT.actorPolling || LT.actorSel.browse) return;
     if (LT.actorLive.notSupported && !forceRetry) {
       renderActorTab();
       return;
     }
     LT.actorPolling = true;
     const key = LT.actorLive.key || "target";
-    const keyChanged = () => (LT.actorLive.key || "target") !== key;
+    const keyChanged = () => LT.actorSel.browse || (LT.actorLive.key || "target") !== key;
     let stale = false;
     try {
       const params = new URLSearchParams();
@@ -2153,7 +2115,7 @@
         LT.actorLive.connected = false;
         LT.actorLive.reason = "HTTP 404";
         LT.actorLive.lights = [];
-      } else {
+      } else if (!stale) {
         LT.actorLive.loaded = true;
         LT.actorLive.connected = false;
         LT.actorLive.reason = e.message || String(e);
@@ -2166,64 +2128,452 @@
     if (stale) await pollActorLive(null, forceRetry);
   }
 
-  function renderActorNearbySelect() {
-    const sel = byId("lt-actor-nearby-select");
-    const btn = byId("lt-actor-nearby-btn");
+  const actorFileOf = a => String((a && (a.file || a.name || a.type)) || "").trim();
+
+  function syncActorPicker() {
+    if (!LT.actorPicker) return;
     const nb = LT.actorNearby;
-    if (btn) {
-      btn.disabled = !LT.live.connected || nb.loading;
-      btn.textContent = nb.loading ? "Scanning…" : "Refresh Nearby";
-    }
-    if (!sel) return;
-    sel.disabled = !LT.live.connected || nb.loading;
-    sel.replaceChildren();
-    let placeholder = "Nearby actors...";
-    if (!LT.live.connected) placeholder = "Nearby actors (offline)";
-    else if (nb.loading) placeholder = "Scanning nearby actors…";
-    else if (nb.error) placeholder = "Nearby scan failed";
-    else if (nb.loaded && !nb.actors.length) placeholder = "No nearby actors found";
-    else if (nb.loaded) placeholder = "Nearby actors (" + nb.actors.length + ")…";
-    sel.appendChild(mk("option", { value: "", text: placeholder }));
-    let matchedCur = false;
-    const curKey = LT.actorLive.key || "";
-    for (const a of nb.actors) {
-      const distPart = Number.isFinite(a.dist) ? (" (" + a.dist.toFixed(1) + "m)") : "";
-      const txt = a.label + distPart + " [" + a.key + "]";
-      sel.appendChild(mk("option", { value: a.key, text: txt }));
-      if (a.key === curKey) matchedCur = true;
-    }
-    sel.value = matchedCur ? curKey : "";
+    const states = presetActorNames().map(k => [k, !!actorRigs(LT.savedConfig, k), countActorDiffs(k) > 0]);
+    const seen = JSON.stringify([LT.actorMetas.length, states, nb.rows]);
+    if (seen === LT.actorPickerSeen) return;
+    LT.actorPickerSeen = seen;
+    const known = new Set(LT.actorMetas.map(m => m.enemy || m.kind));
+    const extra = new Set(states.map(s => s[0]).concat(nb.rows.map(actorFileOf)).filter(k => k && !known.has(k)));
+    const rows = window.EnemyPicker.joinRows(LT.actorMetas.concat(Array.from(extra, enemy => ({ enemy }))), LT.actorMetas);
+    nb.found = window.EnemyPicker.extractNearby(nb.rows, new Map(rows.map(r => [r.enemy, r])), { includeNonCombat: true })
+      .filter(n => n.key)
+      .sort((a, b) => (a.dist ?? Infinity) - (b.dist ?? Infinity));
+    LT.actorPicker.setRows(rows);
+    LT.actorPicker.setNearby(nb.found);
   }
 
-  async function scanNearbyActors(silent) {
-    if (!LT.live.connected || LT.actorNearby.loading) return;
-    LT.actorNearby.loading = true;
-    LT.actorNearby.error = "";
-    renderActorNearbySelect();
+  function actorBadges(row) {
+    return [
+      actorRigs(LT.savedConfig, row.enemy) ? mk("span", { className: "sl-badge saved", text: "Preset" }) : null,
+      countActorDiffs(row.enemy) ? mk("span", { className: "sl-badge dirty", text: "Unsaved" }) : null
+    ];
+  }
+
+  async function loadActorMetas() {
+    LT.actorMetas = await window.EnemyPicker.loadMeta();
+    syncActorPicker();
+  }
+
+  async function readNearby(nb, silent) {
     try {
-      const res = await apiJson("/api/recolor/game", withPid({ op: "nearby" }));
-      const raw = Array.isArray(res.actors) ? res.actors : [];
-      const list = raw
-        .map(a => {
-          const key = String((a && (a.key || a.id)) || "").trim();
-          const label = String((a && (a.file || a.type || a.name)) || "Actor").trim();
-          const dist = a && a.dist !== undefined && a.dist !== null && Number.isFinite(Number(a.dist))
-            ? Number(a.dist)
-            : Infinity;
-          return { key, label, dist };
-        })
-        .filter(a => a.key)
-        .sort((a, b) => a.dist - b.dist || a.label.localeCompare(b.label));
-      LT.actorNearby.actors = list;
-      LT.actorNearby.loaded = true;
-      if (!silent) setStatus("Found " + list.length + " nearby actors", "ok");
+      const res = await gameOp({ op: "nearby" });
+      if (nb !== LT.actorNearby) return;
+      nb.rows = Array.isArray(res.actors) ? res.actors : [];
+      nb.loaded = true;
+      nb.error = "";
+      if (!silent) setStatus("Found " + nb.rows.length + " nearby actors", "ok");
     } catch (e) {
-      LT.actorNearby.error = e.message || String(e);
-      if (!silent) setStatus("Error: nearby scan failed (" + LT.actorNearby.error + ")", "bad");
-    } finally {
-      LT.actorNearby.loading = false;
-      renderActorNearbySelect();
+      nb.error = e.message || String(e);
+      if (!silent) setStatus("Error: nearby scan failed (" + nb.error + ")", "bad");
     }
+  }
+
+  function scanNearbyActors(silent) {
+    const nb = LT.actorNearby;
+    if (!LT.live.connected) return Promise.resolve();
+    if (!nb.loading) {
+      nb.loading = readNearby(nb, silent).finally(() => {
+        nb.loading = null;
+        renderActorTab();
+      });
+      renderActorTab();
+    }
+    return nb.loading;
+  }
+
+  function dropActorEdits(key) {
+    for (const id of Object.keys(LT.actorTimers)) {
+      if (key && !id.startsWith(key + "::")) continue;
+      clearTimeout(LT.actorTimers[id]);
+      delete LT.actorTimers[id];
+    }
+  }
+
+  function setActorSel(sel, key) {
+    LT.actorSel = sel;
+    LT.actorLive = Object.assign({}, LT.actorLive, { key, loaded: false, reason: "", lights: [] });
+    Object.assign(LT.mats, { filter: "*", held: false, stale: false });
+    if (LT.actorPicker) LT.actorPicker.setSelected(sel.kind || sel.guess, key);
+    renderActorTab();
+    renderActorMaterials();
+  }
+
+  function startActor(key, guess) {
+    const via = key === "target" || key === "player" ? key : "key";
+    const isPlayer = key === "player";
+    setActorSel({ via, kind: isPlayer ? "player" : "", named: isPlayer, guess: guess || "", doc: null, why: "" }, key);
+  }
+
+  function browseActor(kind) {
+    setActorSel({ via: "kind", kind, named: true, browse: true, doc: null, why: "" }, "");
+  }
+
+  function forgetLiveActor() {
+    dropActorEdits();
+    LT.mats.pending.clear();
+    LT.actorNearby = { loading: null, loaded: false, found: [], rows: [], error: "" };
+    if (LT.actorSel.browse) renderActorTab();
+    else startActor("target");
+  }
+
+  function selectActor(key, guess) {
+    startActor(String(key || "").trim() || "target", guess);
+    return identifyActor(true);
+  }
+
+  async function identifyActor(forceRetry) {
+    const sel = LT.actorSel;
+    if (sel.browse) return;
+    if (!sel.named && !sel.busy && LT.live.connected) {
+      sel.busy = true;
+      try {
+        const doc = await gameOp({ op: "get", key: LT.actorLive.key });
+        if (LT.actorSel === sel) takeActorDoc(sel, doc);
+      } catch (e) {
+        sel.why = e.message || String(e);
+        if (LT.actorSel === sel && sel.guess) {
+          browseActor(sel.guess);
+          LT.actorNearby.loaded = false;
+          setStatus("Error: could not read that live actor (" + sel.why + ")", "bad");
+        }
+      } finally {
+        sel.busy = false;
+      }
+    }
+    if (LT.actorSel === sel) await pollActorLive(null, forceRetry);
+  }
+
+  function takeActorDoc(sel, doc) {
+    sel.kind = doc.file || sel.guess;
+    sel.named = !!sel.kind;
+    sel.doc = Array.isArray(doc.materials) ? doc : null;
+    if (doc.key) LT.actorLive.key = String(doc.key);
+    if (LT.actorPicker) LT.actorPicker.setSelected(sel.kind, LT.actorLive.key);
+    renderActorTab();
+    renderActorMaterials();
+  }
+
+  const nearbyOf = kind => LT.actorNearby.found.find(n => n.entry.enemy === kind);
+
+  async function pickActorKind(row, near) {
+    const kind = row.enemy;
+    if (kind === "player") return selectActor("player");
+    const hit = near || nearbyOf(kind);
+    if (hit && hit.key) return selectActor(hit.key, kind);
+    browseActor(kind);
+    const sel = LT.actorSel;
+    await scanNearbyActors(true);
+    const now = nearbyOf(kind);
+    if (now && LT.actorSel === sel) await selectActor(now.key, kind);
+  }
+
+  async function spawnActorKind() {
+    const sel = LT.actorSel;
+    if (!sel.browse || !LT.live.connected) return;
+    await runLiveMutation("spawning " + sel.kind, async () => {
+      try {
+        const res = await gameOp({ op: "spawn", kind: sel.kind });
+        if (res.appeared === false) throw new Error(sel.kind + " did not appear in this scene");
+        setStatus("Live: spawned " + sel.kind, "ok");
+        await LT.actorNearby.loading;
+        await scanNearbyActors(true);
+        const key = res.key || (nearbyOf(sel.kind) || {}).key;
+        if (key && LT.actorSel === sel) await selectActor(key, sel.kind);
+      } catch (e) {
+        setStatus("Error: " + (e.message || String(e)), "bad");
+      }
+    }, byId("lt-actor-spawn"));
+  }
+
+  function setActorDraft(kind, rig, field, value) {
+    const cfg = LT.draftConfig;
+    if (!cfg || !kind) return false;
+    if (!cfg.actor) cfg.actor = {};
+    if (!Object.hasOwn(cfg.actor, kind)) cfg.actor[kind] = {};
+    const rigs = cfg.actor[kind];
+    if (!rigs[rig]) rigs[rig] = {};
+    const plain = [].concat(value).every(n => Math.abs(n - 1) <= 0.0005);
+    const underAll = rig !== "*" && rigs["*"] && field in rigs["*"];
+    if (plain && !underAll) delete rigs[rig][field];
+    else rigs[rig][field] = value;
+    if (!Object.keys(rigs[rig]).length) delete rigs[rig];
+    if (!Object.keys(rigs).length) delete cfg.actor[kind];
+    if (!Object.keys(cfg.actor).length) delete cfg.actor;
+    return true;
+  }
+
+  function editActorLight(kind, key, rig, field, patch) {
+    const drafted = setActorDraft(kind, rig, field, patch[field]);
+    updateSaveBar();
+    syncActorPicker();
+    renderActorPreset();
+    if (key && LT.liveSync && LT.live.connected && !LT.actorLive.notSupported) scheduleActorLiveSet(key, rig, field, patch);
+    else if (drafted) setStatus("Preset draft (" + kind + "): " + field + " updated", "");
+    else setStatus("Nothing changed: Live Preview is off and this actor has no name to save under", "bad");
+  }
+
+  function revertActorPreset() {
+    const kind = LT.actorSel.kind;
+    if (!kind || !LT.savedConfig || !LT.draftConfig) return;
+    putActorRigs(LT.draftConfig, kind, actorRigs(LT.savedConfig, kind));
+    afterPresetEdit("Preset draft for " + kind + " is back to the saved file. The live game is unchanged.");
+  }
+
+  function removeActorPreset() {
+    const kind = LT.actorSel.kind;
+    if (!kind || !LT.draftConfig) return;
+    putActorRigs(LT.draftConfig, kind, null);
+    afterPresetEdit("Preset for " + kind + " removed from the draft. Save Preset writes the removal.");
+  }
+
+  function putActorRigs(cfg, kind, rigs) {
+    const all = Object.assign({}, cfg.actor);
+    if (rigs) all[kind] = cloneJson(rigs);
+    else delete all[kind];
+    if (Object.keys(all).length) cfg.actor = all;
+    else delete cfg.actor;
+  }
+
+  function afterPresetEdit(text) {
+    updateSaveBar();
+    renderActorTab();
+    setStatus(text, "");
+  }
+
+  async function saveActorPreset() {
+    const kind = LT.actorSel.kind;
+    if (!kind || !LT.editable || !LT.savedConfig || LT.saving) return;
+    const next = cloneJson(LT.savedConfig);
+    putActorRigs(next, kind, actorRigs(LT.draftConfig, kind));
+    LT.saving = true;
+    renderActorPreset();
+    try {
+      const res = await apiJson("/api/lighting/config", next);
+      if (res.ok === false) throw new Error(errText(res, "save refused"));
+      LT.savedConfig = extractConfig(res);
+      LT.configPath = res.path || LT.configPath;
+      LT.editable = !!res.editable;
+      setStatus("Saved the " + kind + " preset to darkness_config.json", "ok");
+    } catch (e) {
+      setStatus("Error: preset save failed (" + (e.message || e) + ")", "bad");
+    } finally {
+      LT.saving = false;
+      updateSaveBar();
+      renderActorTab();
+    }
+  }
+
+  async function postActor(path, body) {
+    const res = await apiJson("/api/lighting/live/actor/" + path, withPid(body));
+    if (res && res.ok === false) throw new Error(errText(res, "actor " + path + " failed"));
+  }
+
+  async function applyActorPreset() {
+    const { kind, browse } = LT.actorSel;
+    const key = LT.actorLive.key;
+    const rigs = actorRigs(LT.savedConfig, kind);
+    if (!rigs || browse || !key || !LT.live.connected || LT.actorLive.notSupported) return;
+    dropActorEdits(key);
+    const names = Object.keys(rigs)
+      .filter(r => Object.keys(rigs[r]).length)
+      .sort((a, b) => Number(b === "*") - Number(a === "*"));
+    await runLiveMutation("saved preset for " + kind, async () => {
+      let at = "";
+      try {
+        await postActor("reset", { key });
+        for (const rig of names) {
+          at = rig;
+          await postActor("set", Object.assign({ key, rig }, rigs[rig]));
+        }
+        setStatus("Live Actor (" + key + "): applied the saved " + kind + " preset", "ok");
+      } catch (e) {
+        if (e && e.status === 404) LT.actorLive.notSupported = true;
+        setStatus("Error: " + (at ? "the actor was reset, then rig " + at + " failed: " : "") + (e.message || String(e)), "bad");
+      } finally {
+        setTimeout(() => pollActorLive(), 160);
+      }
+    }, byId("lt-actor-preset-apply"));
+  }
+
+  function describeLight(patch) {
+    if (!patch || !Object.keys(patch).length) return "vanilla";
+    return Object.entries(patch).map(([field, v]) => {
+      const shown = Array.isArray(v) ? "[" + v.map(n => Number(n).toFixed(2)).join(", ") + "]" : Number(v).toFixed(2);
+      return field.endsWith("_factor") ? field.replace("_factor", "") + " ×" + shown : field + " = " + shown;
+    }).join(" · ");
+  }
+
+  function renderActorPreset() {
+    const rowsEl = byId("lt-actor-preset-rows");
+    if (!rowsEl) return;
+    const { kind, browse, why } = LT.actorSel;
+    const saved = actorRigs(LT.savedConfig, kind);
+    const draft = actorRigs(LT.draftConfig, kind);
+    const dirty = countActorDiffs(kind) > 0;
+    const live = !!kind && !browse && LT.live.connected && !LT.actorLive.notSupported;
+    const badge = byId("lt-actor-preset-badge");
+    badge.textContent = dirty ? "Unsaved preset changes" : saved ? "Saved" : "No preset";
+    badge.className = "sl-badge" + (dirty ? " dirty" : saved ? " saved" : "");
+    byId("lt-actor-preset-name").textContent = kind || (why ? "This actor could not be named (" + why + "), so sliders only change the live game." : "No actor picked yet.");
+    const names = Array.from(new Set(Object.keys(saved || {}).concat(Object.keys(draft || {}))));
+    rowsEl.replaceChildren(...names.map(rig => mk("div", { className: "sl-compare", dataset: { ltPresetRig: rig } },
+      mk("span", { className: "lt-skey", text: rig === "*" ? "* (all rigs)" : rig }),
+      mk("span", { className: "sl-side" }, mk("span", { className: "sl-badge saved", text: "Saved" }), mk("span", { className: "sl-value", text: describeLight(saved && saved[rig]) })),
+      dirty ? mk("span", { className: "sl-side" }, mk("span", { className: "sl-badge dirty", text: "Draft" }), mk("span", { className: "sl-value", text: describeLight(draft && draft[rig]) })) : null
+    )));
+    byId("lt-actor-preset-save").disabled = !dirty || !LT.editable || LT.saving;
+    byId("lt-actor-preset-revert").disabled = !dirty;
+    byId("lt-actor-preset-remove").disabled = !draft;
+    byId("lt-actor-preset-apply").disabled = !live || !saved;
+    byId("lt-actor-offer").hidden = !browse;
+    byId("lt-actor-offer-text").textContent = browse
+      ? kind + " is not in the live scene. " + (saved ? "Its saved preset is shown here." : "It has no saved preset.")
+      : "";
+    byId("lt-actor-spawn").textContent = browse ? "Spawn " + kind : "Spawn";
+    byId("lt-actor-spawn").disabled = !browse || !LT.live.connected;
+  }
+
+  function glowParams(doc) {
+    const glow = window.MaterialParams.isEmissiveOrRim;
+    return ((doc && doc.materials) || []).flatMap(m => (m.params || [])
+      .filter(p => p && p.changed && glow(p.name) && p.value !== null && p.value !== undefined)
+      .map(p => ({ material: m.name, param: p.name, value: p.value })));
+  }
+
+  function renderActorMaterials() {
+    const card = byId("lt-actor-mat-card");
+    if (!card) return;
+    const { doc, browse } = LT.actorSel;
+    const isPlayer = LT.actorSel.via === "player";
+    card.hidden = isPlayer;
+    byId("lt-actor-mat-note").hidden = !isPlayer;
+    if (LT.mats.held) {
+      LT.mats.stale = true;
+      return;
+    }
+    LT.mats.stale = false;
+    const pick = byId("lt-actor-mat-filter");
+    const names = ((doc && doc.materials) || [])
+      .filter(m => (m.params || []).some(p => p && window.MaterialParams.isEmissiveOrRim(p.name)))
+      .map(m => m.name);
+    if (!names.includes(LT.mats.filter)) LT.mats.filter = "*";
+    pick.replaceChildren(mk("option", { value: "*", text: "All materials" }), ...names.map(n => mk("option", { value: n, text: n })));
+    pick.value = LT.mats.filter;
+    pick.disabled = !names.length;
+    byId("lt-actor-mat-save").disabled = !glowParams(doc).length;
+
+    const box = byId("lt-actor-mat-tiles");
+    const active = document.activeElement;
+    const tile = active && box.contains(active) ? active.closest(".rc-tile") : null;
+    const at = tile ? Array.from(tile.querySelectorAll("input")).indexOf(active) : -1;
+    window.MaterialParams.renderTiles(box, {
+      doc,
+      matFilter: LT.mats.filter,
+      showAll: true,
+      extraMatch: window.MaterialParams.isEmissiveOrRim,
+      emptyText: doc
+        ? "This actor has no emissive or rim parameters."
+        : browse ? "Spawn this enemy to read its materials." : "Pick a live actor to read its materials.",
+      onChange: LT.liveSync ? queueGlow : null,
+      onUndo: LT.liveSync ? undoGlow : null
+    });
+    const again = at < 0 ? null : Array.from(box.children).find(t => t.dataset.param === tile.dataset.param);
+    if (again && again.querySelectorAll("input")[at]) again.querySelectorAll("input")[at].focus();
+    byId("lt-actor-mat-off").hidden = LT.liveSync || !doc;
+  }
+
+  function holdGlow(on) {
+    LT.mats.held = on;
+    if (!on && LT.mats.stale) renderActorMaterials();
+  }
+
+  function queueGlow(call) {
+    const body = Object.assign({ op: "set", key: LT.actorLive.key }, call);
+    LT.mats.pending.set(JSON.stringify([body.key, body.material, body.param]), body);
+    return flushGlow();
+  }
+
+  function undoGlow(calls) {
+    const key = LT.actorLive.key;
+    for (const [id, body] of LT.mats.pending) {
+      if (body.key === key && body.param === calls[0].param) LT.mats.pending.delete(id);
+    }
+    return Promise.all(calls.map(queueGlow));
+  }
+
+  async function sendGlow() {
+    while (LT.mats.pending.size) {
+      const [id, body] = LT.mats.pending.entries().next().value;
+      LT.mats.pending.delete(id);
+      await runLiveMutation("material " + body.param, async () => {
+        try {
+          await gameOp(body);
+          setStatus("Live Material (" + body.key + "): " + body.param + " updated", "ok");
+        } catch (e) {
+          setStatus("Error: " + body.param + ": " + (e.message || String(e)), "bad");
+        }
+      });
+    }
+  }
+
+  function flushGlow() {
+    clearTimeout(LT.mats.timer);
+    if (!LT.mats.sending) {
+      LT.mats.sending = sendGlow().finally(() => {
+        LT.mats.sending = null;
+        LT.mats.timer = setTimeout(rereadGlow, 180);
+      });
+    }
+    return LT.mats.sending;
+  }
+
+  async function rereadGlow() {
+    const sel = LT.actorSel;
+    if (!sel.doc) return;
+    try {
+      const doc = await gameOp({ op: "get", key: LT.actorLive.key });
+      if (LT.actorSel !== sel || LT.mats.sending) return;
+      sel.doc = doc;
+      renderActorMaterials();
+    } catch (e) {
+      setStatus("Error: could not re-read materials (" + (e.message || String(e)) + ")", "bad");
+    }
+  }
+
+  async function saveGlowPreset() {
+    const sel = LT.actorSel;
+    const key = LT.actorLive.key;
+    if (!sel.doc || !sel.kind) return;
+    await runLiveMutation("saving recolor_presets.json", async () => {
+      try {
+        await LT.mats.sending;
+        const glow = glowParams(await gameOp({ op: "get", key }));
+        if (!glow.length) throw new Error("no emissive or rim value differs from vanilla");
+        const now = await apiJson("/api/recolor/presets");
+        if (!now.editable) throw new Error("no Data path is set, so recolor_presets.json cannot be written");
+        const presets = Object.assign({}, now.presets);
+        const had = Object.hasOwn(presets, sel.kind) ? presets[sel.kind] : {};
+        if (had.file && had.file !== sel.kind) throw new Error("the preset named " + sel.kind + " belongs to " + had.file);
+        const materials = Object.assign({}, had.materials);
+        for (const g of glow) materials[g.material] = Object.assign({}, materials[g.material], { [g.param]: g.value });
+        presets[sel.kind] = Object.assign({}, had, { file: sel.kind, materials });
+        const res = await apiJson("/api/recolor/presets", { presets });
+        if (res.ok === false) throw new Error(errText(res, "save refused"));
+        setStatus("Saved " + glow.length + " material values to recolor_presets.json as " + sel.kind, "ok");
+      } catch (e) {
+        setStatus("Error: " + (e.message || String(e)), "bad");
+      }
+    }, byId("lt-actor-mat-save"));
+  }
+
+  function openRecolor() {
+    if (window.DevTools && window.DevTools.switchTab) window.DevTools.switchTab("recolor", { push: true });
+    else if (typeof location !== "undefined") location.hash = "#tab=recolor";
   }
 
   function scheduleActorLiveSet(key, rig, field, patch) {
@@ -2256,6 +2606,7 @@
   async function resetActorLive(key) {
     if (!LT.live.connected || LT.actorLive.notSupported) return;
     const targetKey = key || LT.actorLive.key || "target";
+    dropActorEdits(targetKey === "all" ? "" : targetKey);
     const opLabel = targetKey === "all" ? "resetting all actors" : ("resetting actor " + targetKey);
     const busyBtn = targetKey === "all" ? byId("lt-actor-reset-all") : byId("lt-actor-reset");
     await runLiveMutation(opLabel, async () => {
@@ -2280,7 +2631,8 @@
     const pane = byId("lt-tab-actor");
     if (!pane) return;
     const al = LT.actorLive;
-    const key = al.key || "target";
+    const { kind, via, browse } = LT.actorSel;
+    const key = browse ? "" : al.key || "target";
     setTabCount("lt-tab-actor-cnt", al.connected && !al.notSupported ? al.lights.length : 0);
 
     const btnTarget = byId("lt-actor-btn-target");
@@ -2292,41 +2644,45 @@
     const emptyEl = byId("lt-actor-empty");
     const grid = byId("lt-actor-lights");
 
-    if (btnTarget) btnTarget.classList.toggle("on", key === "target");
-    if (btnPlayer) btnPlayer.classList.toggle("on", key === "player");
+    if (btnTarget) btnTarget.classList.toggle("on", via === "target");
+    if (btnPlayer) btnPlayer.classList.toggle("on", via === "player");
     if (keyInp && LT.activeEdit === 0) keyInp.value = key;
-    if (resetBtn) resetBtn.disabled = !LT.live.connected || al.notSupported;
+    if (resetBtn) resetBtn.disabled = browse || !LT.live.connected || al.notSupported;
     if (resetAllBtn) resetAllBtn.disabled = !LT.live.connected || al.notSupported;
     if (banner404) banner404.hidden = !al.notSupported;
-    renderActorNearbySelect();
+    const nearbyBtn = byId("lt-actor-nearby-btn");
+    if (nearbyBtn) {
+      nearbyBtn.disabled = !LT.live.connected || !!LT.actorNearby.loading;
+      nearbyBtn.textContent = LT.actorNearby.loading ? "Scanning…" : "Refresh Nearby";
+      nearbyBtn.title = LT.actorNearby.error ? "Last scan failed: " + LT.actorNearby.error : "Read the actors near Link";
+    }
+    syncActorPicker();
+    renderActorPreset();
 
     if (!grid || !emptyEl) return;
-    if (al.notSupported) {
-      emptyEl.hidden = true;
-      grid.replaceChildren();
-      return;
+    const rigs = actorRigs(LT.draftConfig, kind) || {};
+    const lights = !browse && al.connected && !al.notSupported ? al.lights.slice() : [];
+    const onActor = new Set(lights.map(l => l.rig || "*"));
+    for (const rig of Object.keys(rigs)) {
+      if (!onActor.has(rig)) lights.push({ index: "preset", rig, kind: rig === "*" ? "All rigs" : "Light", preset: true });
     }
-    if (!al.connected) {
-      emptyEl.hidden = false;
-      emptyEl.textContent = "Connect a game to inspect actor lights" + (al.reason ? (" (" + al.reason + ")") : "") + ".";
-      grid.replaceChildren();
-      return;
-    }
-    if (!al.lights.length) {
-      emptyEl.hidden = false;
-      emptyEl.textContent = "No rig/point lights attached to this actor (" + key + ").";
-      grid.replaceChildren();
-      return;
-    }
+    emptyEl.hidden = lights.length > 0 || al.notSupported;
+    emptyEl.textContent = browse
+      ? "No preset lights for " + kind + ". Spawn it to see and edit its lights."
+      : LT.live.connected && !al.loaded
+        ? "Reading actor lights…"
+        : !al.connected
+          ? "Connect a game to inspect actor lights" + (al.reason ? (" (" + al.reason + ")") : "") + "."
+          : "No rig/point lights attached to this actor (" + key + ").";
 
-    emptyEl.hidden = true;
     const seenIds = new Set();
-    for (const entry of al.lights) {
+    for (const entry of lights) {
       const idx = entry.index !== undefined ? entry.index : 0;
       const rigName = entry.rig || "*";
-      const cardId = key + "::" + idx + "::" + rigName;
+      const cardId = [kind, key, idx, rigName].join("::");
+      const editLight = (field, patch) => editActorLight(kind, key, rigName, field, patch);
       seenIds.add(cardId);
-      const ov = (entry.override && typeof entry.override === "object") ? entry.override : {};
+      const ov = entry.preset || (!LT.liveSync && kind) ? rigs[rigName] || {} : entry.override || {};
       const intFac = ov.intensity_factor !== undefined ? Number(ov.intensity_factor) : 1.0;
       const radFac = ov.radius_factor !== undefined ? Number(ov.radius_factor) : 1.0;
       const colFac = Array.isArray(ov.color_factor) && ov.color_factor.length === 3
@@ -2361,7 +2717,7 @@
               mk("span", { className: "lt-skey", text: rigName }),
               entry.bone ? mk("span", { className: "lt-badge info", text: entry.bone }) : null
             ),
-            mk("span", { className: "lt-badge", text: "#" + idx })
+            mk("span", { className: "lt-badge", text: entry.preset ? "Preset only" : "#" + idx })
           ),
           mk("div", { className: "lt-readouts" },
             mk("span", { className: "lt-rd-live ok act-rd-int" }),
@@ -2387,41 +2743,41 @@
         intRng.addEventListener("input", () => {
           const v = round4(clamp(Number(intRng.value), 0, LT_MAX_LIGHT_FACTOR));
           intNum.value = v.toFixed(2);
-          scheduleActorLiveSet(key, rigName, "intensity_factor", { intensity_factor: v });
+          editLight("intensity_factor", { intensity_factor: v });
         });
         intNum.addEventListener("change", () => {
           const v = round4(clamp(parseFloat(intNum.value) || 0, 0, LT_MAX_LIGHT_FACTOR));
           intNum.value = v.toFixed(2);
           intRng.value = String(clamp(v, 0, 8));
-          scheduleActorLiveSet(key, rigName, "intensity_factor", { intensity_factor: v });
+          editLight("intensity_factor", { intensity_factor: v });
         });
         intZero.addEventListener("click", () => {
           intRng.value = "0"; intNum.value = "0.00";
-          scheduleActorLiveSet(key, rigName, "intensity_factor", { intensity_factor: 0 });
+          editLight("intensity_factor", { intensity_factor: 0 });
         });
         intRst.addEventListener("click", () => {
           intRng.value = "1"; intNum.value = "1.00";
-          scheduleActorLiveSet(key, rigName, "intensity_factor", { intensity_factor: 1 });
+          editLight("intensity_factor", { intensity_factor: 1 });
         });
 
         radRng.addEventListener("input", () => {
           const v = round4(clamp(Number(radRng.value), 0, LT_MAX_LIGHT_FACTOR));
           radNum.value = v.toFixed(2);
-          scheduleActorLiveSet(key, rigName, "radius_factor", { radius_factor: v });
+          editLight("radius_factor", { radius_factor: v });
         });
         radNum.addEventListener("change", () => {
           const v = round4(clamp(parseFloat(radNum.value) || 0, 0, LT_MAX_LIGHT_FACTOR));
           radNum.value = v.toFixed(2);
           radRng.value = String(clamp(v, 0, 8));
-          scheduleActorLiveSet(key, rigName, "radius_factor", { radius_factor: v });
+          editLight("radius_factor", { radius_factor: v });
         });
         radZero.addEventListener("click", () => {
           radRng.value = "0"; radNum.value = "0.00";
-          scheduleActorLiveSet(key, rigName, "radius_factor", { radius_factor: 0 });
+          editLight("radius_factor", { radius_factor: 0 });
         });
         radRst.addEventListener("click", () => {
           radRng.value = "1"; radNum.value = "1.00";
-          scheduleActorLiveSet(key, rigName, "radius_factor", { radius_factor: 1 });
+          editLight("radius_factor", { radius_factor: 1 });
         });
 
         const sendRgb = () => {
@@ -2434,21 +2790,21 @@
           colG.value = rgb[1].toFixed(2);
           colB.value = rgb[2].toFixed(2);
           colPick.value = rgbToHex(rgb);
-          scheduleActorLiveSet(key, rigName, "color_factor", { color_factor: rgb });
+          editLight("color_factor", { color_factor: rgb });
         };
         colPick.addEventListener("input", () => {
           const rgb = hexToLinRgb(colPick.value);
           colR.value = rgb[0].toFixed(2);
           colG.value = rgb[1].toFixed(2);
           colB.value = rgb[2].toFixed(2);
-          scheduleActorLiveSet(key, rigName, "color_factor", { color_factor: rgb });
+          editLight("color_factor", { color_factor: rgb });
         });
         colR.addEventListener("change", sendRgb);
         colG.addEventListener("change", sendRgb);
         colB.addEventListener("change", sendRgb);
         colRst.addEventListener("click", () => {
           colR.value = "1.00"; colG.value = "1.00"; colB.value = "1.00"; colPick.value = "#ffffff";
-          scheduleActorLiveSet(key, rigName, "color_factor", { color_factor: [1, 1, 1] });
+          editLight("color_factor", { color_factor: [1, 1, 1] });
         });
 
         card._refs = { intRng, intNum, radRng, radNum, colPick, colR, colG, colB };
@@ -2460,6 +2816,7 @@
       const rdInt = card.querySelector(".act-rd-int");
       const rdRad = card.querySelector(".act-rd-rad");
       const rdCol = card.querySelector(".act-rd-col");
+      card.querySelector(".lt-readouts").hidden = !!entry.preset;
       if (rdInt) rdInt.textContent = "Int: " + fmtNum(raw.intensity) + " → " + fmtNum(drawn.intensity);
       if (rdRad) rdRad.textContent = "Rad: " + fmtNum(raw.radius) + " → " + fmtNum(drawn.radius);
       if (rdCol) {
@@ -2513,7 +2870,8 @@
       if (!LT.naviLive.notSupported) pollNaviLive();
     } else if (LT.activeTab === "actor") {
       renderActorTab();
-      if (!LT.actorLive.notSupported) pollActorLive(LT.actorLive.key);
+      loadActorMetas();
+      identifyActor();
       if (LT.live.connected) scanNearbyActors(true);
     }
   }
@@ -2530,6 +2888,7 @@
       renderTierBar();
       renderAllRows();
       renderNaviTab();
+      renderActorTab();
       updateSaveBar();
       setStatus("Loaded darkness_config.json", "ok");
     } catch (e) {
@@ -2544,6 +2903,7 @@
       const p = currentPidNum();
       const url = p ? ("/api/lighting/live?pid=" + p) : "/api/lighting/live";
       const res = await apiJson(url);
+      if (LT.live.pid && res.pid && LT.live.pid !== res.pid) forgetLiveActor();
       const prevModded = LT.live.connected && (LT.live.palettes || []).some(isDarkModPalette);
       LT.live = {
         connected: !!res.connected,
@@ -2574,9 +2934,8 @@
       if (LT.draftConfig && LT.activeEdit === 0) renderAllRows();
       if (LT.activeTab === "navi" && !LT.naviLive.notSupported) pollNaviLive();
       if (LT.activeTab === "actor") {
-        if (!LT.actorLive.notSupported) pollActorLive(LT.actorLive.key);
-        if (LT.live.connected && !LT.actorNearby.loaded && !LT.actorNearby.loading) scanNearbyActors(true);
-        else renderActorNearbySelect();
+        identifyActor();
+        if (LT.live.connected && !LT.actorNearby.loaded) scanNearbyActors(true);
       }
     } catch (e) {
       LT.live.connected = false;
@@ -2663,7 +3022,7 @@
         mk("button", { id: "lt-connect-btn", type: "button", className: "lt-connect-btn", hidden: true, text: "Connect / Authorize Game" }),
         mk("button", { id: "lt-refresh-live", type: "button", text: "Refresh" }),
         mk("button", { id: "lt-sync-toggle", type: "button", className: "lt-sync-btn on", text: "Live Preview: ON" }),
-        mk("span", { id: "lt-status", className: "lt-action-pill", text: "Ready" })
+        mk("span", { id: "lt-status" })
       )
     );
 
@@ -2876,26 +3235,64 @@
             mk("h2", { text: "Selected Actor Lights" }),
             mk("span", { className: "lt-card-sub", text: "live rig & point lights" })
           ),
-          mk("button", { id: "lt-open-recolor-btn", type: "button", className: "dt-linkbtn", text: "Open Actor Modifier / Recolor" })
         ),
         mk("div", { className: "lt-row" },
           mk("div", { className: "lt-seg" },
             mk("button", { id: "lt-actor-btn-target", type: "button", className: "on", text: "Z-Target (target)" }),
             mk("button", { id: "lt-actor-btn-player", type: "button", text: "Player (player)" })
           ),
-          mk("select", { id: "lt-actor-nearby-select", className: "lt-nearby-select", disabled: true, title: "Pick any nearby actor without Z-Targeting" },
-            mk("option", { value: "", text: "Nearby actors..." })
-          ),
+          mk("span", { id: "lt-actor-picker" }),
           mk("button", { id: "lt-actor-nearby-btn", type: "button", disabled: true, text: "Refresh Nearby" }),
           mk("input", { id: "lt-actor-key-input", type: "text", placeholder: "Actor key (e.g. 12.3)", value: "target", style: { width: "150px" } }),
-          mk("button", { id: "lt-actor-inspect", type: "button", className: "on", text: "Inspect" }),
-          mk("button", { id: "lt-actor-reset", type: "button", disabled: true, text: "Reset Actor" }),
-          mk("button", { id: "lt-actor-reset-all", type: "button", disabled: true, text: "Reset All Actors" })
+          mk("button", { id: "lt-actor-inspect", type: "button", className: "on", text: "Inspect" })
+        ),
+        mk("div", { id: "lt-actor-offer", className: "lt-row", hidden: true },
+          mk("span", { id: "lt-actor-offer-text", className: "lt-meta-line" }),
+          mk("button", { id: "lt-actor-spawn", type: "button", disabled: true, title: "Put one in the running game", text: "Spawn" })
         ),
         mk("div", { id: "lt-actor-404-banner", className: "lt-callout info", hidden: true, text: "Live Selected Actor light routes require rebuilding/restarting DevTools." })
       ),
+      mk("div", { id: "lt-actor-preset-card", className: "lt-card" },
+        mk("div", { className: "lt-card-head" },
+          mk("div", { className: "lt-card-title" },
+            mk("h2", { text: "Rig Light Preset" }),
+            mk("span", { className: "lt-card-sub", text: "darkness_config.json (Extra Darkness — DevTools preset, not yet baked into built mod)" })
+          ),
+          mk("span", { id: "lt-actor-preset-badge", className: "sl-badge", text: "No preset" })
+        ),
+        mk("div", { id: "lt-actor-preset-name", className: "lt-meta-line" }),
+        mk("div", { id: "lt-actor-preset-rows", className: "lt-tiles" }),
+        mk("div", { className: "lt-row" },
+          mk("span", { className: "lt-sublabel", text: "Saved Preset (darkness_config.json)" }),
+          mk("button", { id: "lt-actor-preset-save", type: "button", className: "warpbtn", disabled: true, title: "Write only this actor's preset. Unsaved area and Navi edits stay in the draft.", text: "Save Preset" }),
+          mk("button", { id: "lt-actor-preset-revert", type: "button", disabled: true, title: "Drop this actor's unsaved preset changes. The live game is not touched.", text: "Revert to Saved" }),
+          mk("button", { id: "lt-actor-preset-remove", type: "button", disabled: true, title: "Remove this actor from the draft. Save Preset writes the removal.", text: "Remove Preset" })
+        ),
+        mk("div", { className: "lt-row" },
+          mk("span", { className: "lt-sublabel", text: "Live Game Rig Lights" }),
+          mk("button", { id: "lt-actor-preset-apply", type: "button", className: "dt-linkbtn", disabled: true, title: "Reset this live actor, then send the saved preset. Unsaved changes are not sent.", text: "Apply Saved Preset" }),
+          mk("button", { id: "lt-actor-reset", type: "button", disabled: true, title: "Reset this live actor to vanilla. The preset is not touched.", text: "Reset Actor" }),
+          mk("button", { id: "lt-actor-reset-all", type: "button", disabled: true, title: "Reset every live actor to vanilla. Presets are not touched.", text: "Reset All Actors" })
+        )
+      ),
       mk("div", { id: "lt-actor-empty", className: "lt-meta-line", text: "Connect a game to inspect actor lights." }),
-      mk("div", { id: "lt-actor-lights", className: "lt-grid" })
+      mk("div", { id: "lt-actor-lights", className: "lt-grid" }),
+      mk("div", { id: "lt-actor-mat-note", className: "lt-meta-line", hidden: true, text: "Material sliders do not work on the player. Pick another actor to edit emissive and rim glow." }),
+      mk("div", { id: "lt-actor-mat-card", className: "lt-card" },
+        mk("div", { className: "lt-card-head" },
+          mk("div", { className: "lt-card-title" },
+            mk("h2", { text: "Material Emissive & Rim Glow" }),
+            mk("span", { className: "lt-card-sub", text: "live materials, saved to recolor_presets.json" })
+          ),
+          mk("div", { className: "lt-row" },
+            mk("select", { id: "lt-actor-mat-filter", disabled: true, "aria-label": "Material", title: "Choose which material the sliders change" }),
+            mk("button", { id: "lt-actor-mat-save", type: "button", className: "warpbtn", disabled: true, title: "Add this actor's changed emissive and rim values to its Recolor preset", text: "Save to Recolor Presets" }),
+            mk("button", { id: "lt-open-recolor-btn", type: "button", className: "dt-linkbtn", text: "Open Actor Modifier / Recolor" })
+          )
+        ),
+        mk("div", { id: "lt-actor-mat-off", className: "lt-meta-line", hidden: true, text: "Turn Live Preview on to edit materials." }),
+        mk("div", { id: "lt-actor-mat-tiles", className: "lt-tiles" })
+      )
     );
 
     const workspace = mk("div", { className: "lt-workspace" },
@@ -2932,11 +3329,20 @@
 
     root.replaceChildren(wrap);
 
+    LT.status = window.StudioLive.makeStatus(byId("lt-status"));
+    window.StudioLive.subscribe(st => {
+      if (st.targetPid === LT.studioTarget) return;
+      LT.studioTarget = st.targetPid;
+      usePid(st.targetPid);
+      renderLiveHeader();
+    });
     byId("lt-pid-select").addEventListener("change", async e => {
-      LT.selectedPid = e.target.value || "";
+      usePid(e.target.value);
       try {
-        await apiJson("/api/live/select", { pid: currentPidNum() });
-      } catch {}
+        await window.StudioLive.select(currentPidNum());
+      } catch (err) {
+        setStatus("Error: " + (err.message || String(err)), "bad");
+      }
       pollLive();
     });
     byId("lt-connect-btn").addEventListener("click", connectLiveGame);
@@ -2945,6 +3351,8 @@
       LT.liveSync = !LT.liveSync;
       updateSyncUi();
       renderAllRows();
+      renderActorTab();
+      renderActorMaterials();
       setStatus(LT.liveSync ? "Live Preview ON (Draft + Game)" : "Live Preview OFF (Draft only)", "");
     });
 
@@ -3116,13 +3524,7 @@
     for (const btn of root.querySelectorAll("[data-lt-tab]")) {
       btn.addEventListener("click", () => setActiveTab(btn.dataset.ltTab));
     }
-    byId("lt-open-recolor-btn").addEventListener("click", () => {
-      if (typeof window !== "undefined" && window.DevTools && window.DevTools.switchTab) {
-        window.DevTools.switchTab("recolor", { push: true });
-      } else if (typeof location !== "undefined") {
-        location.hash = "#tab=recolor";
-      }
-    });
+    byId("lt-open-recolor-btn").addEventListener("click", openRecolor);
 
     byId("lt-navi-refresh").addEventListener("click", () => pollNaviLive(true));
     byId("lt-navi-apply").addEventListener("click", applyNaviConfigToGame);
@@ -3238,28 +3640,41 @@
     guardEdit(actorKeyInp);
     byId("lt-actor-btn-target").addEventListener("click", () => {
       actorKeyInp.value = "target";
-      pollActorLive("target", true);
+      selectActor("target");
     });
     byId("lt-actor-btn-player").addEventListener("click", () => {
       actorKeyInp.value = "player";
-      pollActorLive("player", true);
+      selectActor("player");
     });
     byId("lt-actor-nearby-btn").addEventListener("click", () => scanNearbyActors(false));
-    byId("lt-actor-nearby-select").addEventListener("change", e => {
-      const val = String(e.target.value || "").trim();
-      if (!val) return;
-      actorKeyInp.value = val;
-      pollActorLive(val, true);
-    });
-    byId("lt-actor-inspect").addEventListener("click", () => {
-      pollActorLive(actorKeyInp.value || "target", true);
-    });
+    byId("lt-actor-inspect").addEventListener("click", () => selectActor(actorKeyInp.value));
     actorKeyInp.addEventListener("keydown", e => {
-      if (e.key === "Enter") {
-        actorKeyInp.blur();
-        pollActorLive(actorKeyInp.value || "target", true);
-      }
+      if (e.key !== "Enter") return;
+      const typed = actorKeyInp.value;
+      actorKeyInp.blur();
+      selectActor(typed);
     });
+    LT.actorPicker = window.EnemyPicker.create({
+      mount: byId("lt-actor-picker"),
+      badge: actorBadges,
+      onOpen: () => scanNearbyActors(true),
+      onSelect: pickActorKind
+    });
+    byId("lt-actor-spawn").addEventListener("click", spawnActorKind);
+    byId("lt-actor-preset-save").addEventListener("click", saveActorPreset);
+    byId("lt-actor-preset-apply").addEventListener("click", applyActorPreset);
+    byId("lt-actor-preset-revert").addEventListener("click", revertActorPreset);
+    byId("lt-actor-preset-remove").addEventListener("click", removeActorPreset);
+    byId("lt-actor-mat-save").addEventListener("click", saveGlowPreset);
+    byId("lt-actor-mat-filter").addEventListener("change", e => {
+      LT.mats.filter = e.target.value || "*";
+      renderActorMaterials();
+    });
+    const tiles = byId("lt-actor-mat-tiles");
+    tiles.addEventListener("pointerdown", () => holdGlow(true));
+    tiles.addEventListener("input", e => { if (e.target.type === "color") holdGlow(true); });
+    for (const type of ["pointerup", "pointercancel", "change"]) tiles.addEventListener(type, () => holdGlow(false));
+    renderActorMaterials();
     byId("lt-actor-reset").addEventListener("click", () => resetActorLive(LT.actorLive.key));
     byId("lt-actor-reset-all").addEventListener("click", () => resetActorLive("all"));
   }

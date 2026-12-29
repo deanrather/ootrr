@@ -319,27 +319,35 @@
       draw();
     }
 
-    async function run(label, fn, busyBtn) {
+    function begin(label, busyBtn) {
       const job = { label: String(label || "").trim(), btn: busyBtn };
       flying.push(job);
       if (busyBtn) busyBtn.classList.add("sl-btn-busy");
       draw();
-      try {
-        const out = await fn();
-        set(job.label || "Done", "ok");
-        return out;
-      } catch (e) {
-        set((job.label ? job.label + ": " : "") + (e.message || String(e)), "bad");
-        throw e;
-      } finally {
+      return () => {
         flying = flying.filter(j => j !== job);
         if (busyBtn && !flying.some(j => j.btn === busyBtn)) busyBtn.classList.remove("sl-btn-busy");
         draw();
+      };
+    }
+
+    async function run(label, fn, busyBtn) {
+      const said = String(label || "").trim();
+      const end = begin(said, busyBtn);
+      try {
+        const out = await fn();
+        set(said || "Done", "ok");
+        return out;
+      } catch (e) {
+        set((said ? said + ": " : "") + (e.message || String(e)), "bad");
+        throw e;
+      } finally {
+        end();
       }
     }
 
     draw();
-    return { set, run };
+    return { set, begin, run };
   }
 
   window.StudioLive = {

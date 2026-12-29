@@ -16,9 +16,37 @@ export class El {
     this.classList = {
       contains: c => names().includes(c),
       add: c => { if (!names().includes(c)) this.className = names().concat(c).join(" "); },
-      remove: c => { this.className = names().filter(x => x !== c).join(" "); }
+      remove: c => { this.className = names().filter(x => x !== c).join(" "); },
+      toggle: (c, on) => {
+        const want = on === undefined ? !names().includes(c) : !!on;
+        this.classList[want ? "add" : "remove"](c);
+        return want;
+      }
     };
   }
+  get id() { return this.attrs.id || ""; }
+  get children() { return this.childNodes.filter(n => n.tagName !== "#text"); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  blur() { this.fire("blur"); }
+  matches(part) {
+    const m = /^([a-z]*)(?:#([\w-]+))?(?:\.([\w-]+))?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/.exec(part);
+    if (!m) throw new Error("unsupported selector " + part);
+    const [, tag, id, cls, attr, want] = m;
+    if (tag && this.tagName !== tag) return false;
+    if (id && this.id !== id) return false;
+    if (cls && !this.classList.contains(cls)) return false;
+    if (!attr) return true;
+    const got = attr.startsWith("data-") ? this.dataset[attr.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] : this.attrs[attr];
+    return got !== undefined && (want === undefined || got === want);
+  }
+  querySelectorAll(sel) {
+    let found = [this];
+    for (const part of sel.trim().split(/\s+/)) {
+      found = [...new Set(found.flatMap(e => e.all().filter(c => c.tagName !== "#text" && c.matches(part))))];
+    }
+    return found;
+  }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   get textContent() { return this.tagName === "#text" ? this.data : this.childNodes.map(n => n.textContent).join(""); }
   set textContent(v) { this.replaceChildren(String(v)); }
   setAttribute(k, v) { this.attrs[k] = String(v); }
