@@ -13,7 +13,7 @@ use crate::custom_enemies::pack::{self, actor_file, current, pack_of, read_z, Ta
 use crate::difficulty::backup::{feed, flag, switch, MAT33, MAT34, PLACE, SPLIT, WAKE};
 use crate::difficulty::fairy::GET;
 use crate::difficulty::hook::PARALLEL;
-use crate::difficulty::spawn::{ADD_S32, LESS_S32, PICK_S32, SUM};
+use crate::difficulty::spawn::{ADD_S32, LESS_S32, PICK_S32, SCALE, SUM};
 use crate::enhanced_camera::EQUAL_S32;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -46,7 +46,7 @@ pub const PER_ROW: i32 = 10;
 pub const HEART_HP: i32 = 4;
 pub const HEART_SCALE: f32 = 0.24;
 pub const HEART_STEP: f32 = 0.095;
-pub const ROW_Y: [f32; 3] = [-0.16, -0.255, -0.35];
+pub const ROW_Y: [f32; 3] = [-0.25, -0.345, -0.44];
 pub const LINE_Z: f32 = 0.5;
 pub const DEPENDENCY: u32 = 3_707_532_803;
 pub const KEPT_WITH_HOLDER: u32 = 122_156_233;
@@ -378,8 +378,15 @@ fn row_start(a: &mut Ainb, tag: &str, row: usize, cells: usize) -> Res<(usize, O
     } else {
         (s.constant(2, "X", line_x(0, PER_ROW, HEART_STEP).to_le_bytes().to_vec()), None)
     };
-    let v: usize = a.add_node(&s.constant(2, "Y", ROW_Y[row].to_le_bytes().to_vec()).constant(2, "Z", LINE_Z.to_le_bytes().to_vec()).out(4, "Vector3f"))?;
+    let zero: Vec<u8> = 0.0f32.to_le_bytes().to_vec();
+    let v: usize = a.add_node(&s.constant(2, "Y", zero.clone()).constant(2, "Z", zero).out(4, "Vector3f"))?;
     Ok((v, x_opt))
+}
+
+fn row_push(a: &mut Ainb, tag: &str, ray: usize, y: f32) -> Res<usize> {
+    let push: usize = a.add_node(&Spec::query(SUM, &format!("{tag} push")).linked(4, "InputA", ray, 0).constant(4, "InputB", vec3_bytes(0.0, y, 0.0)).out(4, "Result"))?;
+    feed(a, ray, push, "Vector")?;
+    Ok(push)
 }
 
 fn feed_line(a: &mut Ainb, line: usize, to: usize) -> Res<()> {
@@ -409,6 +416,7 @@ struct Facing {
     navi: usize,
     turn: usize,
     angles: usize,
+    ray: usize,
 }
 
 struct Slot {
@@ -416,7 +424,22 @@ struct Slot {
     key: &'static str,
     idx: i32,
     spot: usize,
+    push: usize,
     face: Facing,
+}
+
+fn to_local(a: &mut Ainb, tag: &str, away: usize, level: bool) -> Res<usize> {
+    let mut s: Spec = Spec::node(TO_LOCAL, tag)
+        .prop(1, "CalcOnXZPlane", flag(level))
+        .prop(1, "NormalizeResult", flag(true))
+        .prop(1, "OnlyUseActorRot", flag(true))
+        .prop(1, "OutputOnlyOnEnter", flag(false))
+        .linked(4, "Input", away, 0)
+        .out(4, "Result");
+    s.role = QUERY;
+    let n: usize = a.add_node(&s)?;
+    feed(a, away, n, "Result")?;
+    Ok(n)
 }
 
 fn face_camera(a: &mut Ainb, navi: usize) -> Res<Facing> {
@@ -424,16 +447,10 @@ fn face_camera(a: &mut Ainb, navi: usize) -> Res<Facing> {
     let away: usize = a.add_node(&Spec::query(SUB_VEC, "ootrr hp to camera").linked(4, "InputA", camera, 1).linked(4, "InputB", navi, 0).out(4, "Result"))?;
     feed(a, camera, away, "Position")?;
     feed(a, navi, away, "Translation")?;
-    let mut flat: Spec = Spec::node(TO_LOCAL, "ootrr hp camera side")
-        .prop(1, "CalcOnXZPlane", flag(true))
-        .prop(1, "NormalizeResult", flag(true))
-        .prop(1, "OnlyUseActorRot", flag(true))
-        .prop(1, "OutputOnlyOnEnter", flag(false))
-        .linked(4, "Input", away, 0)
-        .out(4, "Result");
-    flat.role = QUERY;
-    let side: usize = a.add_node(&flat)?;
-    feed(a, away, side, "Result")?;
+    let line: usize = to_local(a, "ootrr hp camera line", away, false)?;
+    let ray: usize = a.add_node(&Spec::query(SCALE, "ootrr hp camera ray").constant(2, "F32", LINE_Z.to_le_bytes().to_vec()).linked(4, "Vector", line, 0).out(4, "Vector"))?;
+    feed(a, line, ray, "Result")?;
+    let side: usize = to_local(a, "ootrr hp camera side", away, true)?;
     let turn: usize = a.add_node(&Spec::query(FORWARD_ROT, "ootrr hp turn").linked(4, "Vector", side, 0).out_ptr("Mat33F", MAT33))?;
     feed(a, side, turn, "Result")?;
     let parts: usize = a.add_node(&Spec::query(ELEMENTS, "ootrr hp side parts").linked(4, "Vector", side, 0).out(2, "f32_X").spare(2, "f32_Y").out(2, "f32_Z"))?;
@@ -442,7 +459,7 @@ fn face_camera(a: &mut Ainb, navi: usize) -> Res<Facing> {
     let degrees: usize = a.add_node(&Spec::query(DEGREES, "ootrr hp degrees").linked(2, "F32", yaw, 0).out(2, "F32"))?;
     let zero: Vec<u8> = 0.0f32.to_le_bytes().to_vec();
     let angles: usize = a.add_node(&Spec::query(MAKE_VEC, "ootrr hp angles").constant(2, "X", zero.clone()).linked(2, "Y", degrees, 0).constant(2, "Z", zero).out(4, "Vector3f"))?;
-    Ok(Facing { navi, turn, angles })
+    Ok(Facing { navi, turn, angles, ray })
 }
 
 fn sleep(a: &mut Ainb, tag: &str, key: &str, idx: Option<i32>) -> Res<usize> {
@@ -474,6 +491,9 @@ fn show(a: &mut Ainb, s: &Slot) -> Res<usize> {
     let turned: usize = a.add_node(&Spec::query(ROTATE, &format!("{tag} turned")).linked(4, "Vector", s.spot, 0).linked_ptr("Mat33F", MAT33, s.face.turn).out(4, "Vector"))?;
     feed_line(a, s.spot, turned)?;
     feed(a, s.face.turn, turned, "Mat33F")?;
+    let placed: usize = a.add_node(&Spec::query(SUM, &format!("{tag} placed")).linked(4, "InputA", turned, 0).linked(4, "InputB", s.push, 0).out(4, "Result"))?;
+    feed(a, turned, placed, "Vector")?;
+    feed(a, s.push, placed, "Result")?;
     let bind: usize = a.add_node(
         &Spec::node(BIND_HOLDER, &format!("{tag} bind"))
             .prop(1, "ExecuteEveryFrame", flag(true))
@@ -481,10 +501,10 @@ fn show(a: &mut Ainb, s: &Slot) -> Res<usize> {
             .constant(3, "ActorHolderKey", key)
             .constant(3, "BindBoneName", bone)
             .linked(4, "RotOffset", s.face.angles, 0)
-            .linked(4, "TransOffset", turned, 0),
+            .linked(4, "TransOffset", placed, 0),
     )?;
     feed(a, s.face.angles, bind, "Vector3f")?;
-    feed(a, turned, bind, "Vector")?;
+    feed(a, placed, bind, "Result")?;
     par(a, &format!("{tag} show"), &[wake, bind])
 }
 
@@ -508,7 +528,7 @@ fn slot_gate(a: &mut Ainb, s: &Slot, count: usize, limit: i32) -> Res<usize> {
     at_most(a, &format!("{} gate", s.tag), (count, 0), limit, off, on)
 }
 
-fn run(a: &mut Ainb, tag: &str, lit: bool, row: i32, count: usize, line: usize, face: Facing) -> Res<Vec<usize>> {
+fn run(a: &mut Ainb, tag: &str, lit: bool, row: i32, count: usize, (line, push): (usize, usize), face: Facing) -> Res<Vec<usize>> {
     let fours: usize = counted(a, &format!("{tag} fours"), (count, 0), &[(4, 0), (8, 4)], 8)?;
     let past_fours: usize = minus(a, &format!("{tag} past fours"), (count, 0), (fours, 0))?;
     let twos: usize = counted(a, &format!("{tag} twos"), (past_fours, 0), &[(2, 0)], 2)?;
@@ -522,7 +542,7 @@ fn run(a: &mut Ainb, tag: &str, lit: bool, row: i32, count: usize, line: usize, 
                 2 => (along_by(a, &name, line, count, &[(4, 0.5), (8, 4.5)], 8.5)?, past_fours, 1),
                 _ => (along_by(a, &name, line, count, &[(2, 0.0), (4, 2.0), (6, 4.0), (8, 6.0)], 8.0)?, past_twos, 0),
             };
-            let slot: Slot = Slot { tag: name, key: s.key, idx: row * s.per_row + i, spot, face };
+            let slot: Slot = Slot { tag: name, key: s.key, idx: row * s.per_row + i, spot, push, face };
             gates.push(slot_gate(a, &slot, by, limit)?);
         }
     }
@@ -547,7 +567,12 @@ fn partial_gates(a: &mut Ainb, life: usize, fulls: &[usize], lits: &[usize], row
     let part_x0: usize = a.add_node(&Spec::query(PICK_F32, "ootrr hp part x0").linked(2, "A", row0_x, 0).constant(2, "B", left_ten).linked(1, "Bool", in_r0, 0).out(2, "F32"))?;
     let part_y1: usize = a.add_node(&Spec::query(PICK_F32, "ootrr hp part y1").constant(2, "A", ROW_Y[1].to_le_bytes().to_vec()).constant(2, "B", ROW_Y[2].to_le_bytes().to_vec()).linked(1, "Bool", in_r1, 0).out(2, "F32"))?;
     let part_y: usize = a.add_node(&Spec::query(PICK_F32, "ootrr hp part y").constant(2, "A", ROW_Y[0].to_le_bytes().to_vec()).linked(2, "B", part_y1, 0).linked(1, "Bool", in_r0, 0).out(2, "F32"))?;
-    let part_base: usize = a.add_node(&Spec::query(MAKE_VEC, "ootrr hp part base").linked(2, "X", part_x0, 0).linked(2, "Y", part_y, 0).constant(2, "Z", LINE_Z.to_le_bytes().to_vec()).out(4, "Vector3f"))?;
+    let zero: Vec<u8> = 0.0f32.to_le_bytes().to_vec();
+    let part_base: usize = a.add_node(&Spec::query(MAKE_VEC, "ootrr hp part base").linked(2, "X", part_x0, 0).constant(2, "Y", zero.clone()).constant(2, "Z", zero.clone()).out(4, "Vector3f"))?;
+    let part_drop: usize = a.add_node(&Spec::query(MAKE_VEC, "ootrr hp part drop").constant(2, "X", zero.clone()).linked(2, "Y", part_y, 0).constant(2, "Z", zero).out(4, "Vector3f"))?;
+    let part_push: usize = a.add_node(&Spec::query(SUM, "ootrr hp part push").linked(4, "InputA", face.ray, 0).linked(4, "InputB", part_drop, 0).out(4, "Result"))?;
+    feed(a, face.ray, part_push, "Vector")?;
+    feed(a, part_drop, part_push, "Vector3f")?;
     let col_12: usize = a.add_node(&Spec::query(PICK_S32, "ootrr hp part col 12").linked(0, "FalseValue", fulls[2], 0).linked(0, "TrueValue", fulls[1], 0).linked(1, "Bool", in_r1, 0).out(0, "S32"))?;
     move_int_plug_to_group5(a, col_12, fulls[2], "FalseValue")?;
     move_int_plug_to_group5(a, col_12, fulls[1], "TrueValue")?;
@@ -560,7 +585,7 @@ fn partial_gates(a: &mut Ainb, life: usize, fulls: &[usize], lits: &[usize], row
     for s in STRIPS.iter().filter(|s| s.quarters > 0) {
         let is_q: usize = a.add_node(&Spec::query(EQUAL_S32, &format!("ootrr hp is {}", s.key)).linked(0, "S32", quarters, 0).constant(0, "S32Base", s32_bytes(s.quarters)).out(1, "Bool"))?;
         move_int_plug_to_group5(a, is_q, quarters, "S32")?;
-        let on: usize = show(a, &Slot { tag: format!("ootrr hp {}", s.key), key: s.key, idx: 0, spot: part_spot, face })?;
+        let on: usize = show(a, &Slot { tag: format!("ootrr hp {}", s.key), key: s.key, idx: 0, spot: part_spot, push: part_push, face })?;
         let off: usize = sleep(a, &format!("ootrr hp {} sleep", s.key), s.key, Some(0))?;
         gates.push(a.add_node(&switch(&format!("ootrr hp {} gate", s.key), is_q, on, off))?);
     }
@@ -616,10 +641,11 @@ pub fn patch_navi_utility(raw: &[u8], gate_flag: Option<&str>) -> Res<Vec<u8>> {
         if x_opt.is_some() {
             row0_x = x_opt;
         }
+        let push: usize = row_push(&mut a, &tag, face.ray, ROW_Y[row as usize])?;
         let ends: Vec<(i32, f32)> = (0..PER_ROW).map(|n| (n + 1, n as f32)).collect();
         let lost_line: usize = along_by(&mut a, &format!("{tag} lost line"), line, lit, &ends, PER_ROW as f32)?;
-        gates.extend(run(&mut a, &format!("{tag} lit run"), true, row, full, line, face)?);
-        gates.extend(run(&mut a, &format!("{tag} lost run"), false, row, lost, lost_line, face)?);
+        gates.extend(run(&mut a, &format!("{tag} lit run"), true, row, full, (line, push), face)?);
+        gates.extend(run(&mut a, &format!("{tag} lost run"), false, row, lost, (lost_line, push), face)?);
         fulls.push(full);
         lits.push(lit);
     }
@@ -812,12 +838,18 @@ mod tests {
         let from = |i: usize, k: usize, name: &str, node: &str, out: &str| assert_eq!(source(i, k, name), (node.to_string(), out.to_string()), "node {i} {name}");
         from(one(SUB_VEC), 4, "InputA", CAMERA, "Position");
         from(one(SUB_VEC), 4, "InputB", SPLIT, "Translation");
-        from(one(TO_LOCAL), 4, "Input", SUB_VEC, "Result");
-        for name in ["CalcOnXZPlane", "NormalizeResult", "OnlyUseActorRot"] {
-            assert!(util.slots(one(TO_LOCAL))[0].iter().any(|p| p.name == name && p.val == flag(true)), "{name}");
+        let locals: Vec<usize> = util.find_els(TO_LOCAL);
+        assert_eq!(locals.iter().map(|i| level(&util, *i)).collect::<Vec<bool>>(), [false, true]);
+        for i in &locals {
+            from(*i, 4, "Input", SUB_VEC, "Result");
+            for (name, on) in [("NormalizeResult", true), ("OnlyUseActorRot", true), ("OutputOnlyOnEnter", false)] {
+                assert!(util.slots(*i)[0].iter().any(|p| p.name == name && p.val == flag(on)), "{name}");
+            }
         }
-        from(one(FORWARD_ROT), 4, "Vector", TO_LOCAL, "Result");
-        from(one(ELEMENTS), 4, "Vector", TO_LOCAL, "Result");
+        for (i, local) in [(one(SCALE), locals[0]), (one(FORWARD_ROT), locals[1]), (one(ELEMENTS), locals[1])] {
+            from(i, 4, "Vector", TO_LOCAL, "Result");
+            assert_eq!(util.input(4, util.find_in(i, 4, "Vector").unwrap()).unwrap().src as usize, local);
+        }
         from(one(ATAN2), 2, "InputA", ELEMENTS, "f32_Z");
         from(one(ATAN2), 2, "InputB", ELEMENTS, "f32_X");
         from(one(DEGREES), 2, "F32", ATAN2, "Result");
@@ -826,7 +858,10 @@ mod tests {
             from(i, 5, "Mat33F", FORWARD_ROT, "Mat33F");
         }
         for i in util.find_els(BIND_HOLDER) {
-            from(i, 4, "TransOffset", ROTATE, "Vector");
+            from(i, 4, "TransOffset", SUM, "Result");
+            let placed: usize = util.input(4, util.find_in(i, 4, "TransOffset").unwrap()).unwrap().src as usize;
+            from(placed, 4, "InputA", ROTATE, "Vector");
+            from(placed, 4, "InputB", SUM, "Result");
             from(i, 4, "RotOffset", MAKE_VEC, "Vector3f");
             let angles: usize = util.input(4, util.find_in(i, 4, "RotOffset").unwrap()).unwrap().src as usize;
             from(angles, 2, "Y", DEGREES, "F32");
@@ -896,6 +931,10 @@ mod tests {
     fn spun(yaw: f32, [x, y, z]: [f32; 3]) -> [f32; 3] {
         let (sin, cos): (f32, f32) = yaw.sin_cos();
         [x * cos + z * sin, y, z * cos - x * sin]
+    }
+
+    fn level(a: &Ainb, i: usize) -> bool {
+        a.slots(i)[0].iter().any(|p| p.name == "CalcOnXZPlane" && p.val == flag(true))
     }
 
     struct Bar<'a> {
@@ -977,9 +1016,10 @@ mod tests {
             if let Some(v) = known {
                 return v;
             }
-            let [x, _, z]: [f32; 3] = spun(-self.view.yaw, self.vector(i, "Input"));
-            let long: f32 = x.hypot(z);
-            let v: [f32; 3] = [x / long, 0.0, z / long];
+            let [x, high, z]: [f32; 3] = spun(-self.view.yaw, self.vector(i, "Input"));
+            let y: f32 = if level(self.a, i) { 0.0 } else { high };
+            let long: f32 = x.hypot(y).hypot(z);
+            let v: [f32; 3] = [x / long, y / long, z / long];
             self.sides.borrow_mut().insert(i, v);
             v
         }
@@ -1006,6 +1046,10 @@ mod tests {
                     [0, 1, 2].map(|k| p[k] - q[k])
                 }
                 TO_LOCAL => self.side(from),
+                SCALE => {
+                    let by: f32 = self.float(from, "F32");
+                    self.vector(from, "Vector").map(|v| v * by)
+                }
                 ROTATE => {
                     let turn: usize = self.a.input(5, self.a.find_in(from, 5, "Mat33F").unwrap()).unwrap().src as usize;
                     let ([x, y, z], [lx, _, lz]): ([f32; 3], [f32; 3]) = (self.vector(from, "Vector"), self.vector(turn, "Vector"));
@@ -1177,7 +1221,7 @@ mod tests {
         const HEART_WIDE: f32 = 0.078;
         let Some(g) = Graph::open() else { return };
         assert!(HEART_STEP > HEART_WIDE && ROW_Y.windows(2).all(|w| w[0] - w[1] > HEART_WIDE), "hearts do not overlap");
-        assert_eq!((ROW_Y, LINE_Z), ([-0.16, -0.255, -0.35], 0.5));
+        assert_eq!((ROW_Y, LINE_Z), ([-0.25, -0.345, -0.44], 0.5));
         let cap: i32 = ROWS * PER_ROW * HEART_HP;
         for (now, max) in (1..=160).flat_map(|max| (0..=max).map(move |now| (now, max))).chain([(14, 10)]) {
             let all: Vec<Heart> = g.hearts((true, 1), now, max);
@@ -1195,23 +1239,25 @@ mod tests {
     }
 
     #[test]
-    fn bug_the_hearts_stand_between_navi_and_the_camera_and_face_it() {
+    fn bug_the_hearts_stand_on_the_line_from_navi_to_the_camera_at_any_pitch_and_face_it() {
         let Some(g) = Graph::open() else { return };
         let navi: [f32; 3] = [3.0, 1.5, -2.0];
+        let sides: Vec<(f32, f32)> = (0..12).flat_map(|n| (0..12).map(move |k| (n as f32 * 30.0, k as f32 * 30.0))).collect();
         for (now, max) in [(14, 14), (3, 14), (42, 60), (100, 200)] {
             let plain: Vec<Heart> = g.seen(AHEAD, (true, 1), now, max);
-            for (yaw, side) in (0..12).flat_map(|n| (0..12).map(move |k| (n as f32 * 30.0, k as f32 * 30.0))) {
+            for ((yaw, side), pitch) in sides.iter().flat_map(|v| [-60.0f32, -25.0, 0.0, 25.0, 60.0].map(|p| (*v, p))) {
                 let (sin, cos): (f32, f32) = side.to_radians().sin_cos();
-                let view: View = View { camera: [navi[0] + 4.0 * sin, navi[1] + 2.0, navi[2] + 4.0 * cos], navi, yaw: yaw.to_radians() };
+                let (rise, flat): (f32, f32) = pitch.to_radians().sin_cos();
+                let line: [f32; 3] = [flat * sin, rise, flat * cos];
+                let view: View = View { camera: [0, 1, 2].map(|n| navi[n] + 4.0 * line[n]), navi, yaw: yaw.to_radians() };
                 let shown: Vec<Heart> = g.seen(view, (true, 1), now, max);
                 assert_eq!(shown.len(), plain.len());
                 for (h, p) in shown.iter().zip(&plain) {
-                    let toward: f32 = h.at[0] * sin + h.at[2] * cos;
-                    let screen_right: f32 = h.at[0] * cos - h.at[2] * sin;
                     let ok = |got: f32, want: f32| -> bool { (got - want).abs() < 1e-4 };
+                    let want: [f32; 3] = [line[0] * LINE_Z + p.at[0] * cos, line[1] * LINE_Z + p.at[1], line[2] * LINE_Z - p.at[0] * sin];
                     assert_eq!(h.quarters, p.quarters);
-                    assert!(ok(toward, LINE_Z) && ok(screen_right, p.at[0]) && ok(h.at[1], p.at[1]), "Navi {yaw}, camera {side}: {:?}, not {:?}", h.at, p.at);
-                    assert!(ok(h.front[0], sin) && ok(h.front[2], cos), "Navi {yaw}, camera {side}: faces {:?}", h.front);
+                    assert!((0..3).all(|n| ok(h.at[n], want[n])), "Navi {yaw}, camera {side}, pitch {pitch}: {:?}, not {want:?}", h.at);
+                    assert!(ok(h.front[0], sin) && ok(h.front[1], 0.0) && ok(h.front[2], cos), "Navi {yaw}, camera {side}, pitch {pitch}: faces {:?}", h.front);
                 }
             }
         }
