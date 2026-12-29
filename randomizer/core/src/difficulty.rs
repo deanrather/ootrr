@@ -33,6 +33,10 @@ pub mod flows;
 pub use ootrr_game::elink;
 pub mod fuses;
 pub mod fx;
+pub mod gems;
+pub mod gems_door;
+#[cfg(test)]
+pub mod gems_floor;
 pub mod lottery;
 pub mod minibosses;
 pub mod minions;
@@ -208,11 +212,14 @@ pub struct Opts {
     pub insanity: crate::slice::support::Mode,
     pub regates: BM<String, Regate>,
     pub enhance_enemies: enhance_enemies::Opts,
+    pub gems: bool,
+    pub rooms: crate::silver_rooms::Switches,
+    pub claimed_gates: Vec<String>,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts::default() }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts::default(), gems: false, rooms: crate::silver_rooms::Switches::default(), claimed_gates: Vec::new() }
     }
 }
 
@@ -234,7 +241,7 @@ impl Opts {
         if !self.gates {
             return Vec::new();
         }
-        gates::all().iter().filter(|g| !g.held && !(self.market_open && g.id == gates::MARKET_EXIT) && gates::active(g, self.forest_open, self.mido_gone, self.entrances) && (self.regates.get(&enemy_plan::gate_id(g.id)) == Some(&Regate::Out)) == out).cloned().collect()
+        gates::all().iter().filter(|g| !g.held && !self.claimed_gates.contains(&g.key) && !(self.market_open && g.id == gates::MARKET_EXIT) && gates::active(g, self.forest_open, self.mido_gone, self.entrances) && (self.regates.get(&enemy_plan::gate_id(g.id)) == Some(&Regate::Out)) == out).cloned().collect()
     }
 
     pub fn gate_list(&self) -> Vec<gates::Gate> {
@@ -253,7 +260,7 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.gates() || self.random_sizes || self.enhance_enemies.any()
+        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.gates() || self.random_sizes || self.enhance_enemies.any() || self.gems
     }
 
     pub fn sizes(&self) -> Res<Option<&'static size_data::SizeTable>> {
@@ -348,6 +355,14 @@ impl Opts {
         }
         if self.fuses {
             out.push(fuses::NOTE.to_string());
+        }
+        if self.gems {
+            out.push(gems::NOTE.to_string());
+            match gems::shuffle_note(self.rooms, self.entrances) {
+                Ok(Some(n)) => out.push(n),
+                Ok(None) => {}
+                Err(e) => out.push(format!("Timed silver rupees: the room table could not be read: {e}")),
+            }
         }
         if self.timers != NORMAL {
             out.push(timers::NOTE.to_string());
@@ -447,6 +462,30 @@ fn chosen<'a>(r: Res<&'a str>, bad: &mut Vec<String>) -> Option<&'a str> {
     }
 }
 
+fn claimed(sw: crate::silver_rooms::Switches, entrances: gates::Shuffle, bad: &mut Vec<String>) -> Vec<String> {
+    let all: Vec<crate::silver_rooms::SilverRoom> = match crate::silver_rooms::load_rooms() {
+        Ok(r) => r,
+        Err(e) => {
+            bad.push(e.to_string());
+            return Vec::new();
+        }
+    };
+    let mut out: Vec<String> = Vec::new();
+    for a in crate::silver_rooms::rooms_for(sw, &all) {
+        let on: bool = match a.mode {
+            crate::silver_rooms::Mode::Timed => !a.room.needs_unshuffled_entrances || entrances == gates::Shuffle::Off,
+            crate::silver_rooms::Mode::Untimed | crate::silver_rooms::Mode::Shuffled => true,
+            crate::silver_rooms::Mode::Off => false,
+        };
+        if on {
+            out.extend(crate::silver_rooms::claims(&a.room.target));
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let mut num = |id: &str, r: (i64, i64)| -> i64 {
         match s.int(id) {
@@ -472,7 +511,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts { enabled: flag(enhance_enemies::SETTING) } };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts { enabled: flag(enhance_enemies::SETTING) }, gems: false, rooms: crate::silver_rooms::Switches::default(), claimed_gates: Vec::new() };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let market_open: bool = s.text(crate::start_age::SETTING).map(|t| t == "adult").unwrap_or(false) && s.text(crate::door_gate::SETTING).map(|t| t != crate::door_gate::OPEN).unwrap_or(false) && s.flag(crate::enemy_souls::SETTING).unwrap_or(false);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
@@ -491,7 +530,13 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
     let insanity: crate::slice::support::Mode = crate::enemy_insanity::plan::read(s, bad);
     let invisible: invisible::Mode = chosen(s.text(INVISIBLE), bad).map(invisible::Mode::from_setting).unwrap_or_default();
-    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, invisible, ..o }
+    let rooms: crate::silver_rooms::Switches = crate::silver_rooms::switches(s).unwrap_or_else(|e| {
+        bad.push(e.to_string());
+        crate::silver_rooms::Switches::default()
+    });
+    let gems: bool = (rooms.timed || rooms.untimed) && !rooms.shuffle;
+    let claimed_gates: Vec<String> = claimed(rooms, entrances, bad);
+    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, invisible, gems, rooms, claimed_gates, ..o }
 
 }
 
@@ -757,6 +802,10 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     if o.timers != NORMAL {
         step(rf, &mut outs, have, |rf, have| timers::stage(rf, have, o.timers))?;
+    }
+    if o.gems {
+        let active: Vec<crate::silver_rooms::ActiveRoom> = gems::rooms(o.rooms)?;
+        step(rf, &mut outs, have, |rf, have| gems::stage(rf, have, &active, o.entrances))?;
     }
     if o.spawn_combo {
         step(rf, &mut outs, have, spawn::stage)?;
@@ -3187,13 +3236,48 @@ mod tests {
     }
 
     #[test]
+    fn claimed_gates_are_omitted_from_enemy_gates() {
+        let mut s: Settings = Settings::default();
+        s.set(GATES, Value::Bool(true)).unwrap();
+        let all: Opts = Opts { gates: true, forest_open: false, ..Opts::default() };
+        assert!(all.gate_list().iter().any(|g| g.id == 6));
+        let claimed: Opts = Opts { claimed_gates: vec!["extra/gate_06".to_string()], ..all.clone() };
+        assert_eq!(claimed.gate_list().len(), all.gate_list().len() - 1);
+        assert!(!claimed.gate_list().iter().any(|g| g.id == 6));
+        let out: Opts = Opts { regates: BM::from([("extra/gate_06".to_string(), Regate::Out)]), ..claimed.clone() };
+        assert!(!out.fitting(true).iter().any(|g| g.id == 6), "a claimed gate is not reported as left out");
+        let doc: &str = r#"{
+  "KokiriForest_Child/kf_exit_gate": {
+    "id": 9, "map": "KokiriForest_Child", "room": null, "label": "KF Exit Barrier",
+    "target": {"kind": "gate", "gate_id": "extra/gate_06"},
+    "spots": [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15]],
+    "timed": true, "seconds": 30.0, "switch": null, "counter": null,
+    "needs_unshuffled_entrances": false, "shuffle": true, "enabled": true, "notes": {}
+  }
+}"#;
+        crate::silver_rooms::with_fixture(doc, || {
+            s.set(gems::SETTING, Value::Bool(true)).unwrap();
+            let mut bad: Vec<String> = Vec::new();
+            let timed: Opts = read(&s, &mut bad);
+            assert!(bad.is_empty(), "{bad:?}");
+            assert_eq!(timed.claimed_gates, vec!["extra/gate_06".to_string()]);
+            assert!(!timed.gate_list().iter().any(|g| g.id == 6));
+            s.set(crate::slice::silver::SETTING, Value::Bool(true)).unwrap();
+            let shuffled: Opts = read(&s, &mut bad);
+            assert!(bad.is_empty(), "{bad:?}");
+            assert_eq!(shuffled.claimed_gates, vec!["extra/gate_06".to_string()]);
+            assert!(!shuffled.gate_list().iter().any(|g| g.id == 6));
+        });
+    }
+
+    #[test]
     fn no_flow_a_difficulty_setting_writes_reaches_a_sub_flow_call_its_entry_does_not_list() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let o: Opts = Opts { no_fairies: true, lose_heart: true, fairy_helps: true, no_bottles: true, no_dupes: true, talon: true, ..Opts::default() };
+        let o: Opts = Opts { no_fairies: true, lose_heart: true, fairy_helps: true, no_bottles: true, no_dupes: true, talon: true, gems: true, rooms: gems::SHIPPED, ..Opts::default() };
         let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
         let mut n: usize = 0;
         for x in outs.iter().filter(|x| x.path.ends_with(".bfevfl.zs")) {

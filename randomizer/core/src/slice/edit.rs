@@ -360,7 +360,7 @@ pub fn build_data_held_with(
     let kit_pool: &Extra = extra;
     crate::slice::swap_guard::check(&mut rf, &d, &ts, extra)?;
     let gr: crate::dungeon_grant::Grants = crate::slice::dungeon_items::grants(&d, seed, &p)?;
-    let silver: BM<u64, &'static str> = crate::slice::silver::grants(&d, seed)?;
+    let silver: BM<u64, crate::slice::silver::Credit> = crate::slice::silver::grants(&d, seed)?;
     let mut passes: crate::slice::map_passes::State = crate::slice::map_passes::State::new(&silver, &gr, &skull_drops);
     passes.day = p.day_skulls;
     passes.souls = crate::boss_souls::chest::grants(&d, seed)?;
@@ -715,7 +715,14 @@ pub fn build_data_held_with(
     crate::dungeon_fixes::stage(&mut rf, &mut late, &work)?;
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
-    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_mode(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &mut late)?;
+    let mut diff_opts: crate::difficulty::Opts = p.difficulty.clone();
+    for g in p.silver_custom.iter().flat_map(|r| crate::silver_rooms::claims(&r.target)) {
+        if !diff_opts.claimed_gates.contains(&g) {
+            diff_opts.claimed_gates.push(g);
+        }
+    }
+    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_mode(&mut rf, &pk, &diff_opts, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &mut late)?;
+    crate::slice::silver::stage_rooms(&mut rf, &pk, &p.silver_custom, &mut late)?;
     let mut difficulty_notes: Vec<String> = difficulty_notes;
     difficulty_notes.extend(crate::difficulty::gold_presence::worked(&mut rf, &pk, p.gold_souls, &mut late)?);
     if p.enhanced_camera {
@@ -922,7 +929,7 @@ pub fn build_data_held_with(
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
     crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
-    let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == crate::difficulty::gates::LEEVER_GIANT));
+    let giant: bool = diff_opts.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == crate::difficulty::gates::LEEVER_GIANT));
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let sized_placed: Vec<(String, crate::difficulty::size_data::Tier)> = match p.difficulty.sizes()? {
         Some(t) => crate::difficulty::size_place::placed(&mut rf, &late, t)?,
@@ -1135,6 +1142,7 @@ pub fn build_data_held_with(
         }
         crate::difficulty::invisible::Mode::Default => {}
     }
+    extra += crate::difficulty::gems::write_for(&mut rf, &pk, &mut rst, p.difficulty.gems, p.difficulty.rooms, p.difficulty.entrances, &p.silver_custom)?;
     if p.open.epona {
         extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
     }
@@ -2301,12 +2309,14 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let tag: &'static str = crate::slice::silver::rooms().unwrap()[0].tag;
+        let first: &crate::slice::silver::Room = &crate::slice::silver::rooms().unwrap()[0];
+        let tag: &'static str = first.tag;
+        let used: crate::slice::silver::Used = BM::from([(tag.to_string(), crate::slice::silver::Credit::of_room(first).unwrap())]);
         let kids: Vec<(String, String)> = vec![(special::MORE[0].parent.to_string(), special::SMALL_BASE.to_string())];
         let mut outs: Vec<crate::staging::Out> = Vec::new();
         assert!(!merge_kids(&mut rf, &mut outs, &kids).unwrap());
         assert!(outs.is_empty());
-        crate::slice::silver::stage(&mut rf, &mut outs, &BS::from([tag])).unwrap();
+        crate::slice::silver::stage(&mut rf, &mut outs, &used).unwrap();
         assert!(merge_kids(&mut rf, &mut outs, &kids).unwrap());
         crate::staging::once("chest event", outs.iter().map(|o| o.path.as_str())).unwrap();
         let o: &crate::staging::Out = outs.iter().find(|o| o.path == crate::progressive::ANALYZED_TABLE).unwrap();

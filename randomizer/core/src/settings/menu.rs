@@ -984,6 +984,7 @@ pub const MENU: &[Page] = &[
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
     Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
     Page { id: "grottos", label: "Grotto Shuffle", heading: IN_DEV, sections: &[sec("Grotto Shuffle", &[crate::grotto_shuffle::SETTING])] },
+    Page { id: "timed_gems", label: "Timed silver rupees", heading: IN_DEV, sections: &[sec("Timed silver rupees", &[crate::difficulty::gems::SETTING])] },
     Page { id: "dampe_tour", label: "Dampé's Tour",heading: GAMEPLAY, sections: &[sec("Time of day", &["dampe_tour_any_time"])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
@@ -1228,7 +1229,7 @@ mod tests {
     #[test]
     fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, vec!["grottos"]);
+        assert_eq!(in_dev, vec!["grottos", "timed_gems"]);
         assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("dungeon"));
         for (id, page) in [
             ("starting_age", "world"),

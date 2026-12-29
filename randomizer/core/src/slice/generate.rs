@@ -368,8 +368,9 @@ pub fn plan_picks(p: &Plan, seed: &str, enemies: &[ep::Entry]) -> Res<Vec<EP>> {
 pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<EP>)> {
     let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
     if !p.difficulty.mix.on() && enemies.is_empty() && !p.difficulty.gates() && !p.enemy_souls && p.difficulty.insanity == crate::slice::support::Mode::Off {
-        let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
-        return Ok((w, Vec::new()));
+        let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &p.logic(), lay, &priced)?;
+        crate::slice::silver::patch_logic(d, &mut s, &p.silver_custom)?;
+        return Ok((crate::slice::logic::world_from(s)?, Vec::new()));
     }
     let (s, picks, _): (crate::world::Spec, Vec<EP>, Vec<GT>) = gated_spec(d, p, lay, seed, enemies, &priced)?;
     Ok((crate::slice::logic::world_from(s)?, picks))
@@ -392,6 +393,7 @@ fn gated_spec(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str
         let counted: Vec<&crate::enemy_rando::data::Placement> = crate::enemy_insanity::pick::add(ed, &probe, p.difficulty.insanity, &mut left).1;
         crate::enemy_insanity::apply::patch_mode(&mut s, ed, &counted, &picks, p.enemy_souls_mode)?;
     }
+    crate::slice::silver::patch_logic(d, &mut s, &p.silver_custom)?;
     Ok((s, picks, terms))
 }
 
@@ -535,6 +537,7 @@ pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>,
     crate::slice::starts::add(d, p, &mut w, seed)?;
     let vanilla: Placement = vanilla_place(&w, d)?;
     let mut pk: Pick = pick(d, &w, p);
+    crate::slice::silver::check_free(d, &w, p, &pk.free)?;
     if let Some(l) = lay {
         l.add_free(&w, &mut pk.free)?;
     }
@@ -560,6 +563,8 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
         let n: Vec<String> = crate::enemy_souls::pool::add(d, w, p, free, &mut base, seed)?;
         p.notes.extend(n);
     }
+    let sn: Vec<String> = crate::slice::silver::pool(d, w, p, free, &mut base)?;
+    p.notes.extend(sn);
     if p.rewards.trade {
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, w, free, &mut base)?;
         p.notes.extend(n);
@@ -3277,5 +3282,24 @@ pub(crate) mod tests {
         }
         println!("10 seeds with Enemy Gates on, {} changed a gate", changed.len());
         assert!(changed.is_empty(), "{changed:?}");
+    }
+
+    #[test]
+    fn shuffled_with_refuses_a_custom_silver_chest_not_in_pick_free() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set(crate::slice::silver::SETTING, Value::Bool(true)).unwrap();
+        let mut p: Plan = plan(&s).unwrap();
+        let mut r: crate::silver_rooms::SilverRoom = crate::silver_rooms::load_rooms().unwrap().remove(0);
+        r.shuffle = true;
+        p.silver_custom = vec![r.clone()];
+        let err: String = shuffled_with(&d, &mut p, None, "guard", &[]).unwrap_err().to_string();
+        assert!(err.contains(&r.key), "{err}");
+        assert!(err.contains(crate::slice::pick::SWORD_CHEST), "{err}");
+        assert!(err.contains("Kokiri Sword shuffle is off"), "{err}");
+        p.kokiri_sword = true;
+        let ok: (World, Placement, Pick) = shuffled_with(&d, &mut p, None, "guard", &[]).unwrap();
+        let sword: LocId = ok.0.loc(crate::slice::pick::SWORD_CHEST).unwrap();
+        assert!(ok.2.free.contains(&sword));
     }
 }
