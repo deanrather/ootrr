@@ -843,6 +843,12 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         }
         need = Some(n);
     }
+    if !p.no_logic && !pk.free.is_empty() && !hearts_only && gt.is_none() {
+        let loose: Vec<LocId> = pk.free.iter().copied().filter(|l| !plan.iter().chain(&stays_used).any(|x| x.0 == *l)).collect();
+        let bag_ok = |it: ItemId, l: LocId| ok(it, l) && !crate::progression_places::refuses(d, &p, &w.locs[l].name, &w.items.names[it]);
+        let mut ar: Rng = Rng::from_text(&format!("{seed} ammo after bag"));
+        crate::slice::ammo_order::settle(d, &w, p.bag, &mut got, &loose, &bag_ok, &mut ar);
+    }
     if p.skulls != crate::slice::skulls::Mode::Off {
         crate::slice::skulls::check_tokens(&w, &vanilla, &got)?;
     }
