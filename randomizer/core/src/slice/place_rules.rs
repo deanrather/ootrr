@@ -100,24 +100,8 @@ pub fn junk(d: &Data, item: &str) -> bool {
     JUNK.contains(&item) || d.item(item).is_some_and(|i| !i.adv && i.kind == "Shop" && item != "Sold Out")
 }
 
-pub const LOW_JUNK: [(&str, u64); 8] = [
-    ("Rupee (1)", 35),
-    ("Rupees (5)", 35),
-    ("Arrows (5)", 6),
-    ("Arrows (10)", 4),
-    ("Bombs (5)", 6),
-    ("Deku Nuts (5)", 5),
-    ("Deku Sticks (3)", 5),
-    ("Deku Seeds (30)", 4),
-];
-
-/// An excluded spot `l` trades its junk for a low junk item (LOW_JUNK, picked by weight) that the
-/// fill put at one of the `others`. A trade keeps the seed's item counts, which the build matches
-/// against the chests the game ships (slice::chest_targets): a newly rolled item would add a copy
-/// the game files do not hold ("the seed places N copies of X but its chests hold N-1"). With no
-/// low junk to trade for, the spot keeps the fill's junk, which the excluded rule already made junk.
-pub fn swap_low_junk(w: &World, got: &mut Placement, l: LocId, others: &[LocId], ok: &dyn Fn(ItemId, LocId) -> bool, rng: &mut crate::rng::Rng) {
-    let low = |i: ItemId| LOW_JUNK.iter().find(|(n, _)| w.item(n) == Some(i)).map(|(_, wt)| *wt);
+pub fn swap_low_junk(w: &World, table: &[(&str, u64)], got: &mut Placement, l: LocId, others: &[LocId], ok: &dyn Fn(ItemId, LocId) -> bool, rng: &mut crate::rng::Rng) {
+    let low = |i: ItemId| table.iter().find(|(n, _)| w.item(n) == Some(i)).map(|(_, wt)| *wt);
     let Some(mine) = got.get(l) else {
         return;
     };

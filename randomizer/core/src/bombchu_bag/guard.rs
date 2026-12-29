@@ -4,11 +4,14 @@ use std::path::Path;
 
 use crate::bfevfl::{Bf, Case, Cont, Flow, Kind, Val};
 use crate::bombchu_bag::{Bag, CHU};
+use crate::difficulty::flows::IS_ENUM;
 use crate::error::{Error as E, Res};
+use crate::open_world::trade_shuffle::{BUTTON, KID_BUTTON};
 use crate::pickup_tiers::{action_is, next_of, reach, with_next, GETS, NAME, SETTLE};
 use crate::progressive::NO_BAG;
 use crate::romfs::Romfs;
 use crate::staging::Out;
+use crate::start_state::SET_ENUM;
 
 pub const PREFIX: &str = "OOTRR_ChuGuard";
 const PACKS: [(&str, i32, &str); 7] = [
@@ -20,6 +23,7 @@ const PACKS: [(&str, i32, &str); 7] = [
     ("TBox_ArrowBundle_Large", 10, "Item_Arrow_Normal"),
     ("TBox_DekuSeedBundle", 5, "Item_DekuSeed"),
 ];
+const SLOTS: [(&str, &str); 3] = [(CHU, "Bombchu"), ("Item_Bomb", "Bomb"), ("Item_Arrow_Normal", "Bow")];
 const SHIPPED: &str = "Obj_Bombchu";
 pub const OWNED: &str = "IsGet.Item_Bombchu";
 const DATA: &str = "GameDataActor";
@@ -97,6 +101,21 @@ fn forget(f: &mut Flow, ammo: &str, next: u16) -> Res<u16> {
     f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(c) })
 }
 
+fn unequip(f: &mut Flow, ammo: &str, then: u16) -> Res<u16> {
+    let Some((_, slot)) = SLOTS.iter().find(|s| s.0 == ammo) else {
+        return Ok(then);
+    };
+    let (a, x): (u16, u16) = crate::start_state::slot(f, DATA, SET_ENUM)?;
+    let (qa, q): (u16, u16) = crate::progressive::ensure(f, DATA, IS_ENUM)?;
+    let mut at: u16 = then;
+    for button in [KID_BUTTON, BUTTON] {
+        let c = |v: &str| Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(button.to_string())), ("Value".to_string(), Val::Str(v.to_string()))] };
+        let clear: u16 = f.push_as(PREFIX, Kind::Action { next: at, actor: a, act: x, params: Some(c("Empty")) })?;
+        at = f.push_as(PREFIX, Kind::Switch { actor: qa, query: q, cases: vec![Case { val: 0, ev: clear }, Case { val: 1, ev: at }], params: Some(c(slot)) })?;
+    }
+    Ok(at)
+}
+
 fn is_window(k: &Kind) -> bool {
     matches!(k, Kind::Sub { flow, entry, .. } if flow == WINDOW.0 && entry == WINDOW.1)
 }
@@ -119,7 +138,8 @@ fn retarget(k: &mut Kind, from: u16, to: u16) {
 }
 
 fn refuse(f: &mut Flow, window: &Kind, own: &Kind, n: i32, ammo: &str, then: u16) -> Res<u16> {
-    let mut next: u16 = forget(f, ammo, then)?;
+    let mut next: u16 = unequip(f, ammo, then)?;
+    next = forget(f, ammo, next)?;
     next = settle(f, next)?;
     next = pouch(f, ammo, -n, false, next)?;
     next = settle(f, next)?;
@@ -209,6 +229,10 @@ mod tests {
     }
 
     fn walk(f: &Flow, from: u16, picked: &str, bag: Option<&str>) -> Vec<String> {
+        walk_with(f, from, picked, bag, None)
+    }
+
+    fn walk_with(f: &Flow, from: u16, picked: &str, bag: Option<&str>, held: Option<(&str, &str)>) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         let mut at: u16 = from;
         let mut steps: usize = 0;
@@ -221,6 +245,7 @@ mod tests {
                     let v: u32 = match (q, params.as_ref()) {
                         (ASK, Some(c)) => u32::from(c.get("Value") != Some(&Val::Str(picked.to_string()))),
                         (OWNS, Some(c)) => u32::from(!bag.is_some_and(|b| c.get("ActorName") == Some(&Val::Str(b.to_string())))),
+                        (IS_ENUM, Some(c)) => u32::from(!held.is_some_and(|(b, i)| c.get("GameDataName") == Some(&Val::Str(b.to_string())) && c.get("Value") == Some(&Val::Str(i.to_string())))),
                         _ => cases.first().map(|c| c.val).unwrap_or(0),
                     };
                     cases.iter().find(|c| c.val == v).map(|c| c.ev).unwrap_or(NONE)
@@ -233,7 +258,7 @@ mod tests {
                         Some(Val::Bool(b)) => format!(" {}", *b != 0),
                         _ => String::new(),
                     };
-                    let value: String = if what == SET || what == MORE { s("Value") } else { String::new() };
+                    let value: String = if what == SET || what == MORE || what == SET_ENUM { s("Value") } else { String::new() };
                     out.push(format!("{what}{}{}{}{value}", s("Actor"), s("Num"), s("GameDataName")));
                     *next
                 }
@@ -301,6 +326,43 @@ mod tests {
             assert!(patch(flow_mut(&mut tiered, flow).unwrap(), i, name, Bag::One).unwrap());
             let tiered: Bf = Bf::parse(&tiered.write().unwrap()).unwrap();
             check(tiered.flows.iter().find(|x| x.name == flow).unwrap(), flow);
+        }
+    }
+
+    #[test]
+    fn bug_ammo_refused_without_its_bag_leaves_no_empty_icon_on_the_item_button() {
+        let Some(root) = dump() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for (flow, i, name) in GETS {
+            let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{flow}.bfevfl.zs")).unwrap()).unwrap();
+            patch(flow_mut(&mut b, flow).unwrap(), i, name, Bag::One).unwrap();
+            let b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+            let f: &Flow = b.flows.iter().find(|x| x.name == flow).unwrap();
+            let from: u16 = name_event(f);
+            for (bundle, _, ammo) in PACKS {
+                let Some((_, slot)) = SLOTS.iter().find(|s| s.0 == ammo) else {
+                    continue;
+                };
+                let bag: &str = crate::progressive::bags_of(bundle, Bag::One).unwrap()[0];
+                for button in [BUTTON, KID_BUTTON] {
+                    let clear: String = format!("{SET_ENUM} {button} Empty");
+                    let cleared = |bag: Option<&str>, held: &str| walk_with(f, from, bundle, bag, Some((button, held))).iter().skip_while(|s| *s != ADD_OWN).filter(|s| **s == clear).count();
+                    assert_eq!(cleared(None, slot), 1, "{flow} {bundle} {button}");
+                    assert_eq!(cleared(None, "Boomerang"), 0, "{flow} {bundle} {button}");
+                    assert_eq!(cleared(Some(bag), slot), 0, "{flow} {bundle} {button}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_button_names_are_the_game_rows() {
+        let Some(root) = dump() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let t: crate::byml::Byml = crate::byml::Byml::parse(&rf.read_zs(crate::start_items::dpad::TABLE).unwrap()).unwrap();
+        let rows: std::collections::BTreeMap<String, String> = crate::start_items::dpad::slots(&t).unwrap();
+        for (_, _, ammo) in PACKS {
+            assert_eq!(rows.get(ammo).map(|s| s.as_str()), SLOTS.iter().find(|s| s.0 == ammo).map(|s| s.1), "{ammo}");
         }
     }
 

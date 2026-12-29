@@ -475,7 +475,7 @@ fn shortfall(d: &Data, seed: &SeedFile) -> Vec<String> {
             *need.entry(item.clone()).or_insert(0) -= 1;
         }
     }
-    for k in [crate::green_rupees::FROM, crate::green_rupees::TO, crate::open_world::ruto_bottle::LETTER, crate::open_world::ruto_bottle::BOTTLE] {
+    for k in crate::green_rupees::names(d).chain([crate::open_world::ruto_bottle::LETTER, crate::open_world::ruto_bottle::BOTTLE]) {
         need.entry(k.to_string()).or_insert(0);
     }
     let mut left: BM<String, isize> = BM::new();
@@ -483,7 +483,7 @@ fn shortfall(d: &Data, seed: &SeedFile) -> Vec<String> {
         let net: isize = crate::pot_slice::targets::delta(d, seed, &k) + crate::shops::seed::delta(seed, &k) + crate::slice::silver::delta(seed, &k);
         left.insert(k, n + net);
     }
-    crate::green_rupees::settle(&mut left);
+    crate::green_rupees::settle(d, &mut left);
     crate::open_world::ruto_bottle::settle(&mut left);
     let mut out: Vec<String> = Vec::new();
     for (k, n) in left {

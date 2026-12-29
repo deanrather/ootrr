@@ -7,6 +7,7 @@ use crate::progressive::bags_of;
 use crate::rng::Rng;
 use crate::search::{explore, Search};
 use crate::slice::data::Data;
+use crate::slice::support::Plan;
 use crate::world::{LocId, Placement, World};
 
 const LOCKED: usize = 0;
@@ -56,8 +57,8 @@ fn gates(d: &Data, w: &World, bag: Bag, got: &Placement) -> Vec<Gate> {
     out
 }
 
-pub(super) fn settle(d: &Data, w: &World, bag: Bag, got: &mut Placement, open: &[LocId], ok: &dyn Fn(ItemId, LocId) -> bool, rng: &mut Rng) {
-    let gs: Vec<Gate> = gates(d, w, bag, got);
+pub(super) fn settle(d: &Data, w: &World, p: &Plan, got: &mut Placement, open: &[LocId], ok: &dyn Fn(ItemId, LocId) -> bool, rng: &mut Rng) {
+    let gs: Vec<Gate> = gates(d, w, p.bag, got);
     let rank = |i: ItemId, l: LocId| gs.iter().filter(|g| g.ammo.contains(&i)).map(|g| g.rank[l]).max().unwrap_or(LOCKED);
     let mut moved: bool = true;
     while moved {
@@ -79,6 +80,16 @@ pub(super) fn settle(d: &Data, w: &World, bag: Bag, got: &mut Placement, open: &
             }
         }
     }
+    let plain: Vec<ItemId> = crate::green_rupees::low(p.difficulty.no_ammo).iter().filter(|(n, _)| *n != crate::green_rupees::FROM).filter_map(|(n, _)| w.item(n)).filter(|i| !w.items.adv[*i] && !gs.iter().any(|g| g.ammo.contains(i))).collect();
+    for a in open.iter().copied() {
+        if got.get(a).is_none_or(|i| rank(i, a) != EARLY) {
+            continue;
+        }
+        let fits: Vec<ItemId> = plain.iter().copied().filter(|j| ok(*j, a)).collect();
+        if !fits.is_empty() {
+            got.put(a, fits[rng.below(fits.len() as u64) as usize]);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -86,7 +97,7 @@ mod tests {
     use super::*;
     use crate::settings::{Settings, Value};
     use crate::slice::generate::{allowed, generate_data, GenOpts, Generated};
-    use crate::slice::support::{plan, Plan};
+    use crate::slice::support::plan;
 
     const FAMILIES: [(&str, &[&str]); 4] = [
         ("Bow", &["Arrows (5)", "Arrows (10)", "Arrows (30)"]),
@@ -210,6 +221,35 @@ mod tests {
             for bag in ["Bow", "Bomb Bag", "Slingshot"] {
                 let left: Vec<String> = missed(&d, &s, &g, bag);
                 assert!(left.is_empty(), "{bag}: {left:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn bug_no_ammo_is_left_in_reach_before_its_bag() {
+        let d: Data = Data::load().unwrap();
+        let mut chus: Vec<(&str, Value)> = many();
+        chus.push((crate::bombchu_bag::SETTING, Value::s("one")));
+        for v in [Vec::new(), many(), chus, vec![(crate::difficulty::NO_AMMO, Value::Bool(true))]] {
+            let s: Settings = with(&v);
+            let p: Plan = plan(&s).unwrap();
+            for n in 0..6 {
+                let g: Generated = roll(&d, &s, &format!("ammo {n}"), &[]);
+                crate::slice::chest_targets::actors_for(&d, &g.seed_file).unwrap();
+                let (w, got): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
+                let sph: Vec<usize> = sphere_of(&w, &got, &w.real);
+                let blue: ItemId = w.item("Rupees (5)").unwrap();
+                for bag in ["Bow", "Bomb Bag", "Slingshot", "Bombchu Bag"] {
+                    let b: ItemId = w.item(bag).unwrap();
+                    let Some(first) = w.real.iter().filter(|l| got.get(**l) == Some(b)).map(|l| sph[*l]).min() else {
+                        continue;
+                    };
+                    let left: Vec<String> = early(&d, &g, bag, !p.bag.on())
+                        .into_iter()
+                        .filter(|l| w.loc(l).is_some_and(|l| sph[l] <= first && allowed(&d, &w, &p, blue, l)))
+                        .collect();
+                    assert!(left.is_empty(), "seed ammo {n}, {bag}: {left:?}");
+                }
             }
         }
     }

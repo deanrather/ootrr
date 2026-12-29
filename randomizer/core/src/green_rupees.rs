@@ -1,71 +1,118 @@
-//! Single green rupees in the item pool become Blue Rupees, all but one.
-//!
-//! After the pool is built (crate::slice::generate::pooled), every shuffled location whose pool
-//! item is a Rupee (1) hands that copy over as a Rupees (5) instead, except one location the seed
-//! picks, which keeps its single green rupee. Locations that are not shuffled keep their vanilla
-//! green rupee: they hand out what the game files hold.
-//!
-//! The build pairs each placed item with the game actors its vanilla copies came from
-//! (crate::slice::chest_targets), and those still count green rupees, so [`fit_actors`] gives the
-//! extra Blue Rupees the canonical blue actor and drops the green actors no copy needs, the way the
-//! start item pool does for its junk.
+use std::collections::BTreeMap as BM;
 
+use crate::bombchu_bag::Bag;
 use crate::error::{Error as E, Res};
+use crate::logic_items::ItemId;
 use crate::rng::Rng;
 use crate::slice::data::Data;
+use crate::slice::generate::allowed;
+use crate::slice::place_rules::junk;
+use crate::slice::support::Plan;
 use crate::world::{LocId, Placement, World};
 
 pub const FROM: &str = "Rupee (1)";
 pub const TO: &str = "Rupees (5)";
+const CHUS: &str = "Bombchus (5)";
+const SUPPLIES: [(&str, u64); 8] = [
+    (TO, 20),
+    ("Deku Stick (1)", 15),
+    ("Deku Nuts (5)", 15),
+    ("Deku Seeds (30)", 12),
+    ("Arrows (5)", 8),
+    ("Arrows (10)", 5),
+    ("Bombs (5)", 15),
+    (CHUS, 10),
+];
+const RUPEES: [(&str, u64); 2] = [(FROM, 1), (TO, 1)];
 
-pub fn note(n: usize) -> String {
+pub fn low(no_ammo: bool) -> &'static [(&'static str, u64)] {
+    if no_ammo { &RUPEES } else { &SUPPLIES }
+}
+
+fn note(n: usize) -> String {
     format!("{n} single green rupees in the item pool are Blue Rupees; one green rupee is left.")
 }
 
-/// Turns every shuffled Rupee (1) but one into Rupees (5). Returns the note when any changed.
-pub fn pool(w: &World, free: &[LocId], base: &mut Placement, seed: &str) -> Res<Option<String>> {
+fn supply_note(n: usize) -> String {
+    format!("{n} green and Blue Rupees in the item pool are rolled again as Deku Sticks, Deku Nuts, ammo or Blue Rupees; at most one green rupee is left.")
+}
+
+pub fn pool(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &mut Placement, seed: &str) -> Res<Option<String>> {
     let (Some(green), Some(blue)) = (w.item(FROM), w.item(TO)) else {
         return Err(E::Msg(format!("{FROM} or {TO} is not in the logic item list")));
     };
     let mut at: Vec<LocId> = free.iter().copied().filter(|l| base.get(*l) == Some(green)).collect();
-    if at.len() < 2 {
-        return Ok(None);
-    }
     at.sort_unstable();
-    let keep: usize = Rng::from_text(&format!("{seed} green rupee")).below(at.len() as u64) as usize;
-    let gone: LocId = at.remove(keep);
-    debug_assert!(base.get(gone) == Some(green));
-    for l in &at {
+    if !at.is_empty() {
+        let keep: usize = Rng::from_text(&format!("{seed} green rupee")).below(at.len() as u64) as usize;
+        at.remove(keep);
+    }
+    if p.difficulty.no_ammo {
+        for l in &at {
+            base.put(*l, blue);
+        }
+        return Ok((!at.is_empty()).then(|| note(at.len())));
+    }
+    at.extend(free.iter().copied().filter(|l| base.get(*l) == Some(blue)));
+    at.sort_unstable();
+    let mut rng: Rng = Rng::from_text(&format!("{seed} supplies"));
+    rng.shuffle(&mut at);
+    let floor: usize = if p.silver { free.iter().filter(|l| crate::slice::silver::is_spot(&w.locs[**l].name)).count() } else { 0 };
+    let shut: usize = free.iter().filter(|l| p.excluded.contains(&w.locs[**l].name)).count();
+    let plain: usize = free.iter().filter_map(|l| base.get(*l)).filter(|i| junk(d, &w.items.names[*i])).count();
+    let mut chus: usize = plain.saturating_sub(shut);
+    for (n, l) in at.iter().enumerate() {
         base.put(*l, blue);
-    }
-    Ok(Some(note(at.len())))
-}
-
-/// Copies missing from the pool per item (vanilla pool count less placed count): the Blue Rupees
-/// placed beyond the vanilla pool are the green rupees [`pool`] turned blue, so they settle each
-/// other.
-pub fn settle(left: &mut std::collections::BTreeMap<String, isize>) {
-    let green: isize = left.get(FROM).copied().unwrap_or(0);
-    let blue: isize = left.get(TO).copied().unwrap_or(0);
-    let m: isize = green.min(-blue);
-    if m > 0 {
-        left.insert(FROM.to_string(), green - m);
-        left.insert(TO.to_string(), blue + m);
-    }
-}
-
-/// Pads the Blue Rupee actors up to the placed copies with the canonical blue rupee, and cuts the
-/// green rupee actors down to the placed copies.
-pub fn fit_actors(d: &Data, item: &str, want: usize, acts: &mut Vec<String>) {
-    if item == TO
-        && let Some(a) = d.item(TO).and_then(|i| i.actor.clone())
-    {
-        while acts.len() < want {
-            acts.push(a.clone());
+        if n < floor {
+            continue;
+        }
+        let fits = |name: &str, i: ItemId| (name != CHUS || chus > 0) && allowed(d, w, p, i, *l) && !crate::progression_places::refuses(d, p, &w.locs[*l].name, name);
+        let kinds: Vec<(ItemId, u64)> = SUPPLIES.iter().filter_map(|(name, wt)| w.item(name).filter(|i| fits(name, *i)).map(|i| (i, *wt))).collect();
+        let total: u64 = kinds.iter().map(|k| k.1).sum();
+        if total == 0 {
+            continue;
+        }
+        let mut r: u64 = rng.below(total);
+        for (i, wt) in kinds {
+            if r < wt {
+                base.put(*l, i);
+                chus -= usize::from(w.items.names[i] == CHUS);
+                break;
+            }
+            r -= wt;
         }
     }
-    if item == FROM && acts.len() > want {
-        acts.truncate(want);
+    Ok((!at.is_empty()).then(|| supply_note(at.len())))
+}
+
+fn swaps(d: &Data, item: &str) -> bool {
+    item == FROM || SUPPLIES.iter().any(|s| s.0 == item) || d.item(item).and_then(|i| i.actor.as_deref()).is_some_and(|a| crate::progressive::bags_of(a, Bag::One).is_some())
+}
+
+pub fn names(d: &Data) -> impl Iterator<Item = &str> {
+    d.items.iter().map(|i| i.name.as_str()).filter(|n| swaps(d, n))
+}
+
+pub fn settle(d: &Data, left: &mut BM<String, isize>) {
+    let mut over: isize = 0;
+    for n in names(d) {
+        if let Some(v) = left.get_mut(n).filter(|v| **v < 0) {
+            over -= *v;
+            *v = 0;
+        }
+    }
+    for n in [FROM, TO].into_iter().chain(names(d)) {
+        if let Some(v) = left.get_mut(n).filter(|v| **v > 0) {
+            let m: isize = over.min(*v);
+            *v -= m;
+            over -= m;
+        }
+    }
+}
+
+pub fn fit_actors(d: &Data, item: &str, want: usize, acts: &mut Vec<String>) {
+    if swaps(d, item) {
+        crate::slice::chest_targets::adjust(d, item, want as isize - acts.len() as isize, acts);
     }
 }
 
@@ -75,23 +122,84 @@ mod tests {
     use crate::settings::{Settings, Value};
     use crate::slice::generate::{generate_data, GenOpts, Generated};
 
-    #[test]
-    fn all_shuffled_green_rupees_but_one_turn_blue_and_the_seed_still_balances() {
-        let d: Data = Data::load().unwrap();
+    fn many(more: &[(&str, Value)]) -> Settings {
         let mut s: Settings = Settings::default();
-        for (k, v) in [("shuffle_freestanding_items", "all"), ("shuffle_grass", "all"), ("shuffle_pots", "all")] {
-            if s.set(k, Value::s(v)).is_err() {
-                eprintln!("no {k} setting with {v}");
-            }
+        for k in ["shuffle_freestanding_items", "shuffle_grass", "shuffle_pots"] {
+            s.set(k, Value::s("all")).unwrap();
         }
-        let g: Generated = generate_data(&d, &s, "green rupees", &GenOpts::default()).unwrap();
-        let shuffled_green: usize = g.seed_file.placements.iter().filter(|(l, _)| d.vanilla_of(l) == Some(FROM)).count();
-        let placed_green: usize = g.seed_file.placements.values().filter(|i| *i == FROM).count();
-        if shuffled_green >= 2 {
-            assert_eq!(placed_green, 1, "{shuffled_green} shuffled green rupee spots");
-            assert!(g.report.contains("single green rupees in the item pool are Blue Rupees"), "{}", g.report);
+        for (k, v) in more {
+            s.set(k, v.clone()).unwrap();
         }
-        // The build pairs every placed copy with a game actor; it errors on a count mismatch.
-        crate::slice::chest_targets::actors_for(&d, &g.seed_file).unwrap();
+        s.finish().unwrap()
+    }
+
+    fn roll(d: &Data, s: &Settings, seed: &str) -> Generated {
+        let g: Generated = generate_data(d, s, seed, &GenOpts::default()).unwrap();
+        crate::slice::chest_targets::actors_for(d, &g.seed_file).unwrap();
+        g
+    }
+
+    fn placed(g: &Generated, item: &str) -> usize {
+        g.seed_file.placements.values().filter(|i| *i == item).count()
+    }
+
+    fn vanilla(d: &Data, g: &Generated, item: &str) -> usize {
+        g.seed_file.placements.keys().filter(|l| d.vanilla_of(l) == Some(item)).count()
+    }
+
+    #[test]
+    fn feat_the_junk_pool_holds_more_of_every_supply_than_the_game() {
+        let d: Data = Data::load().unwrap();
+        let g: Generated = roll(&d, &many(&[]), "green rupees");
+        let slots: usize = vanilla(&d, &g, FROM) + vanilla(&d, &g, TO);
+        assert!(slots > 100, "{slots}");
+        assert!(placed(&g, FROM) <= 1);
+        assert!(placed(&g, TO) * 5 < slots * 2, "{} Blue Rupees for {slots} rupee spots", placed(&g, TO));
+        for (item, _) in SUPPLIES.iter().filter(|s| s.0 != TO) {
+            let (now, was): (usize, usize) = (placed(&g, item), vanilla(&d, &g, item));
+            println!("{item}: {now} placed, {was} in the game");
+            assert!(now > was, "{item}: {now} placed, {was} in the game");
+        }
+        assert!(g.report.contains("are rolled again as Deku Sticks"), "{}", g.report);
+    }
+
+    #[test]
+    fn feat_no_ammo_drops_adds_no_ammo_to_the_junk_pool() {
+        let d: Data = Data::load().unwrap();
+        let g: Generated = roll(&d, &many(&[(crate::difficulty::NO_AMMO, Value::Bool(true))]), "green rupees");
+        assert_eq!(placed(&g, FROM), 1);
+        for (item, _) in SUPPLIES.iter().filter(|s| s.0 != TO && !s.0.starts_with("Deku Nuts") && !s.0.starts_with("Deku Stick")) {
+            assert!(placed(&g, item) <= vanilla(&d, &g, item), "{item}");
+        }
+        assert!(g.report.contains("single green rupees in the item pool are Blue Rupees"), "{}", g.report);
+    }
+
+    #[test]
+    fn feat_every_silver_rupee_spot_finds_a_rupee_beside_the_supplies() {
+        let d: Data = Data::load().unwrap();
+        let g: Generated = roll(&d, &many(&[(crate::slice::silver::SETTING, Value::Bool(true)), ("shuffle_chests", Value::s("all")), ("navi_return", Value::Bool(true))]), "green rupees");
+        let at: Vec<&String> = g.seed_file.placements.iter().filter(|(l, _)| crate::slice::silver::is_spot(l)).map(|(_, i)| i).collect();
+        assert!(!at.is_empty());
+        assert!(at.iter().all(|i| crate::slice::silver::junk(i).is_some()), "{at:?}");
+    }
+
+    #[test]
+    fn feat_added_bombchus_leave_enough_junk_for_the_excluded_checks() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = many(&[]);
+        let names: Vec<String> = roll(&d, &s, "green rupees").seed_file.placements.keys().filter(|l| l.starts_with("KF ") || l.starts_with("LW ") || l.starts_with("Hyrule Field ")).cloned().collect();
+        let list: Vec<&str> = names.iter().map(|l| l.as_str()).collect();
+        let g: Generated = roll(&d, &many(&[("disabled_locations", Value::set(&list))]), "green rupees");
+        assert!(names.iter().all(|l| junk(&d, &g.seed_file.placements[l])));
+        assert!(placed(&g, CHUS) > vanilla(&d, &g, CHUS));
+    }
+
+    #[test]
+    fn feat_added_supplies_settle_against_the_missing_rupees() {
+        let d: Data = Data::load().unwrap();
+        let of = |v: &[(&str, isize)]| v.iter().map(|(k, n)| (k.to_string(), *n)).collect::<BM<String, isize>>();
+        let mut left: BM<String, isize> = of(&[(FROM, 6), (TO, 3), ("Bombs (5)", -4), (CHUS, -2), ("Deku Nuts (5)", -1), ("Piece of Heart", 1)]);
+        settle(&d, &mut left);
+        assert_eq!(left, of(&[(FROM, 0), (TO, 2), ("Bombs (5)", 0), (CHUS, 0), ("Deku Nuts (5)", 0), ("Piece of Heart", 1)]));
     }
 }

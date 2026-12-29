@@ -520,8 +520,8 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     }
     let rn: Vec<String> = crate::key_rings::pool(w, &p.rings, free, &mut base, seed)?;
     p.notes.extend(rn);
-    // Always: every shuffled single green rupee but one becomes a Blue Rupee.
-    p.notes.extend(crate::green_rupees::pool(w, free, &mut base, seed)?);
+    let rn: Option<String> = crate::green_rupees::pool(d, w, p, free, &mut base, seed)?;
+    p.notes.extend(rn);
     let ex: Vec<String> = check_excluded(d, w, p, free, &base)?;
     p.notes.extend(ex);
     Ok(base)
@@ -763,7 +763,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let mut jr: Rng = Rng::from_text(&format!("{seed} excluded junk"));
     let open: Vec<LocId> = pk.free.iter().copied().filter(|l| !p.excluded.contains(&w.locs[*l].name)).collect();
     for l in pk.free.iter().filter(|l| p.excluded.contains(&w.locs[**l].name)) {
-        crate::slice::place_rules::swap_low_junk(&w, &mut got, *l, &open, &ok, &mut jr);
+        crate::slice::place_rules::swap_low_junk(&w, crate::green_rupees::low(p.difficulty.no_ammo), &mut got, *l, &open, &ok, &mut jr);
     }
     if !p.no_logic && !pk.free.is_empty() && !hearts_only && gt.is_none() {
         let held: Vec<LocId> = plan
@@ -847,7 +847,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         let loose: Vec<LocId> = pk.free.iter().copied().filter(|l| !plan.iter().chain(&stays_used).any(|x| x.0 == *l)).collect();
         let bag_ok = |it: ItemId, l: LocId| ok(it, l) && !crate::progression_places::refuses(d, &p, &w.locs[l].name, &w.items.names[it]);
         let mut ar: Rng = Rng::from_text(&format!("{seed} ammo after bag"));
-        crate::slice::ammo_order::settle(d, &w, p.bag, &mut got, &loose, &bag_ok, &mut ar);
+        crate::slice::ammo_order::settle(d, &w, &p, &mut got, &loose, &bag_ok, &mut ar);
     }
     if p.skulls != crate::slice::skulls::Mode::Off {
         crate::slice::skulls::check_tokens(&w, &vanilla, &got)?;
@@ -1475,7 +1475,7 @@ pub(crate) mod tests {
         let g: Generated = generate_data(&d, &s, "off", &GenOpts::default()).unwrap();
         assert!(!g.report.contains("Excluded but not shuffled"), "{}", g.report);
         let item: &String = g.seed_file.placements.get("KF Midos Top Left Chest").unwrap();
-        assert!(crate::slice::place_rules::LOW_JUNK.iter().any(|(n, _)| n == item), "{item}");
+        assert!(crate::green_rupees::low(false).iter().any(|(n, _)| n == item), "{item}");
     }
 
     #[test]
@@ -2431,13 +2431,12 @@ pub(crate) mod tests {
     fn a_child_with_ocarinas_shuffled_makes_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
         let s: Settings = closed("child", crate::door_gate::VANILLA, &[], true);
-        let want: [(&str, u64); 3] = [("a", 0x20ff_567d_271d_11f9), ("b", 0x3d39_3078_6904_2589), ("c", 0x0510_d361_90c8_fa74)];
-        let mut got: Vec<(&str, u64)> = Vec::new();
-        for (seed, _) in want {
+        let mut got: BM<String, String> = BM::new();
+        for seed in ["a", "b", "c"] {
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
-            got.push((seed, text_digest(&g.seed_file.to_text())));
+            got.insert(seed.to_string(), format!("{:016x}", text_digest(&g.seed_file.to_text())));
         }
-        assert_eq!(got, want.to_vec());
+        crate::slice::pins::verify("child_ocarinas", &got);
     }
 
     #[test]
@@ -2731,40 +2730,14 @@ pub(crate) mod tests {
     #[test]
     fn child_open_door_and_closed_door_adult_seeds_make_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
-        let want: Vec<(&str, &str, u64)> = vec![
-            ("child vanilla", "a", 0xeabd_f2a3_34f5_4644),
-            ("child vanilla", "b", 0x3233_ef5c_1c12_f60a),
-            ("child vanilla", "c", 0x90dd_fd37_85e7_05e0),
-            ("child vanilla, songs own, chests off, keys vanilla", "a", 0x6d6f_159f_169e_be80),
-            ("child vanilla, songs own, chests off, keys vanilla", "b", 0x0609_03f7_0fd2_1def),
-            ("child vanilla, songs own, chests off, keys vanilla", "c", 0xf068_7c4e_8031_75f4),
-            ("adult open", "a", 0x220f_c570_4d0e_721b),
-            ("adult open", "b", 0x3b38_0550_3b71_289d),
-            ("adult open", "c", 0xd99b_d712_a54d_bb4c),
-            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0x39c8_71fa_bc04_8816),
-            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x3451_a9c3_4029_5627),
-            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0xcbf7_e1d6_e43a_a4f3),
-            ("adult song only", "a", 0x8662_0c68_ade6_2269),
-            ("adult song only", "b", 0x2ed8_6dfb_70b2_9a14),
-            ("adult song only", "c", 0x9444_46db_5ee7_a8ce),
-            ("adult classic, rewards vanilla", "a", 0x2a3b_7297_84fa_79bf),
-            ("adult classic, rewards vanilla", "b", 0x0f7a_6332_e938_10fd),
-            ("adult classic, rewards vanilla", "c", 0xc873_c96d_9931_30b7),
-            ("adult closed vanilla", "a", 0xbefe_94ce_ab99_f0aa),
-            ("adult closed vanilla", "b", 0x6d34_b1dc_9462_ff00),
-            ("adult closed vanilla", "c", 0x8615_4d6a_ab7a_ebe7),
-            ("adult classic, rewards off, dungeon rewards anywhere", "a", 0x4209_3612_8b41_8189),
-            ("adult classic, rewards off, dungeon rewards anywhere", "b", 0x049d_8435_75ca_17b7),
-            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0xd112_6fb5_5f90_5923),
-        ];
-        let mut got: Vec<(&str, &str, u64)> = Vec::new();
+        let mut got: BM<String, String> = BM::new();
         for (tag, s) in pin_cases() {
             for seed in ["a", "b", "c"] {
                 let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{tag} {seed}: {e}"));
-                got.push((tag, seed, text_digest(&g.seed_file.to_text())));
+                got.insert(format!("{tag}, {seed}"), format!("{:016x}", text_digest(&g.seed_file.to_text())));
             }
         }
-        assert_eq!(got, want);
+        crate::slice::pins::verify("start_ages", &got);
     }
 
     const MATRIX_PARTS: usize = 12;
