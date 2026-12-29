@@ -1860,7 +1860,7 @@ mod tests {
             assert_eq!(color.get("R"), Some(&Node::F32(1.0)));
             assert_eq!(color.get("G"), Some(&Node::F32(0.6)));
             assert_eq!(color.get("B"), Some(&Node::F32(0.45)));
-            assert_eq!(l.root.get("Intensity"), Some(&Node::F32(2.2)));
+            assert_eq!(l.root.get("Intensity"), Some(&Node::F32(4.0)));
             assert_eq!(l.root.get("IsEnableExposure"), Some(&Node::Bool(false)));
             assert_eq!(l.root.get("IsValidVolumeFog"), Some(&Node::Bool(false)));
             let mut t: Rst = crate::rsizetable::load(&mut rf).unwrap();
