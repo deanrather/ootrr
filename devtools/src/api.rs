@@ -693,13 +693,29 @@ impl Api {
         if !warp::ls4ctl_of(tools).is_file() {
             return Err(no("actor recolor needs tools/game/ls4ctl.py"));
         }
+        let pid: Option<u32> = crate::lighting::parse_pid_opt(j)?;
         let op: crate::recolor::Op = crate::recolor::parse(j)?;
-        let (row, _): (Row, String) = self.game_ctl(false)?;
+        let (_, target, _, _): (&P, String, Option<u32>, String) = self.lighting_target(pid)?;
         let Ok(_guard) = self.recoloring.try_lock() else {
             return Err(no("a recolor command is already running"));
         };
-        let target: String = warp::target(&row);
         crate::recolor::execute(tools, &target, &op)
+    }
+
+    fn recolor_presets_path(&self) -> Option<PB> {
+        self.darkness_config_path().map(|p| p.with_file_name(crate::recolor::PRESETS_FILE))
+    }
+
+    fn recolor_presets_get(&self) -> Hr<Json> {
+        let p: Option<PB> = self.recolor_presets_path();
+        crate::recolor::read_presets(p.as_deref())
+    }
+
+    fn recolor_presets_post(&self, j: &Json) -> Hr<Json> {
+        let p: PB = self
+            .recolor_presets_path()
+            .ok_or_else(|| Fail::new(409, "no editable data directory is open for recolor_presets.json"))?;
+        crate::recolor::write_presets(&p, j)
     }
 
     fn darkness_config_path(&self) -> Option<PB> {
@@ -2100,6 +2116,7 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::ui_editor::get(&data, mk))
             }
+            "/api/recolor/presets" => Answer::json(&self.recolor_presets_get()?),
             "/api/lighting/config" => Answer::json(&self.lighting_config_get()?),
             "/api/lighting/live" => {
                 let pid_opt: Option<u32> = match r.param("pid") {
@@ -2441,6 +2458,12 @@ impl Api {
             }
             "/api/silver/game" => Answer::json(&self.silver_game(&j)?),
             "/api/recolor/game" => Answer::json(&self.recolor_game(&j)?),
+            "/api/recolor/presets" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("recolor preset edits are accepted from this program's own page only"));
+                }
+                Answer::json(&self.recolor_presets_post(&j)?)
+            }
             "/api/lighting/config" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("lighting config edits are accepted from this program's own page only"));
@@ -3560,11 +3583,53 @@ mod tests {
             r#"{"op":"get","key":"bad"}"#,
             r#"{"op":"spawn","kind":"--age"}"#,
             r#"{"op":"set","key":"1.2","param":"scale","value":99}"#,
+            r#"{"op":"nearby","pid":0}"#,
+            r#"{"op":"nearby","pid":-4}"#,
+            r#"{"op":"nearby","pid":"bad"}"#,
         ] {
             assert_eq!(post(&a, &[own], bad).0, 400, "{bad}");
         }
+        assert_eq!(post(&a, &[own], r#"{"op":"nearby","pid":4294967295}"#).0, 409);
         let _ = std::fs::remove_dir_all(&empty);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn recolor_presets_round_trip_beside_the_darkness_config() {
+        let dir: PB = tools_dir("recolor-presets");
+        std::fs::create_dir_all(&dir).unwrap();
+        let a: Api = Api::new(false, false).with_data_dir(Some(dir.clone()));
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let ct: (&str, &str) = ("content-type", "application/json");
+        let read = |o: Answer| ootrr_core::json::parse(&String::from_utf8(o.body).unwrap()).unwrap();
+        let url: &str = "/api/recolor/presets";
+
+        let first: Answer = a.answer(&rq("GET", url, &[], ""));
+        assert_eq!(first.status, 200);
+        let first: Json = read(first);
+        assert_eq!(first.get("presets").and_then(Json::as_obj).map(<[(String, Json)]>::len), Some(0));
+        assert_eq!(first.get("editable").and_then(Json::as_bool), Some(true));
+
+        let good: &str = r#"{"presets":{"Red":{"file":"Enemy_Beamos","scale":[1,1,1]}}}"#;
+        assert_eq!(a.answer(&rq("POST", url, &[ct], good)).status, 403);
+        assert_eq!(a.answer(&rq("POST", url, &[ct, ("origin", "https://evil.example")], good)).status, 403);
+        assert_eq!(a.answer(&rq("POST", url, &[ct, own], r#"{"presets":{"Red":{"scale":[1]}}}"#)).status, 400);
+        assert!(!dir.join(crate::recolor::PRESETS_FILE).exists());
+
+        let saved: Answer = a.answer(&rq("POST", url, &[ct, own], good));
+        assert_eq!(saved.status, 200);
+        let saved: Json = read(saved);
+        assert_eq!(saved.get("ok").and_then(Json::as_bool), Some(true));
+        assert_eq!(saved.get("editable").and_then(Json::as_bool), Some(true));
+        assert_eq!(saved.get("path").and_then(Json::as_str), Some(gs::shown(&dir.join(crate::recolor::PRESETS_FILE)).as_str()));
+        assert!(dir.join(crate::recolor::PRESETS_FILE).is_file());
+        let again: Json = read(a.answer(&rq("GET", url, &[], "")));
+        assert_eq!(again.get("presets"), saved.get("presets"));
+
+        let shut: Api = Api::new(false, false);
+        assert_eq!(read(shut.answer(&rq("GET", url, &[], ""))).get("editable").and_then(Json::as_bool), Some(false));
+        assert_eq!(shut.answer(&rq("POST", url, &[ct, own], good)).status, 409);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

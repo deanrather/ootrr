@@ -1,4 +1,5 @@
-use std::path::Path as P;
+use std::fs;
+use std::path::{Path as P, PathBuf as PB};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration as Dur;
 
@@ -6,7 +7,13 @@ use ootrr_core::json::{self, Json};
 use ootrr_web::body;
 use ootrr_web::error::{Fail, Hr};
 
+use crate::data_lock;
+use crate::gs;
+use crate::lighting;
 use crate::warp;
+
+pub const PRESETS_FILE: &str = "recolor_presets.json";
+const MAX_PRESET_NAME: usize = 128;
 
 pub const MAX_NEARBY: usize = 50;
 pub const MAX_KEY_LEN: usize = 32;
@@ -404,11 +411,200 @@ pub fn execute(tools: &P, target: &str, op: &Op) -> Hr<Json> {
     }
 }
 
+fn check_nums(v: &Json, min: usize, max: usize, label: &str) -> Hr<()> {
+    let arr: &[Json] = v.as_arr().ok_or_else(|| Fail::bad(&format!("{label} must be an array of numbers")))?;
+    if arr.len() < min || arr.len() > max {
+        let want: String = if min == max { min.to_string() } else { format!("{min} to {max}") };
+        return Err(Fail::bad(&format!("{label} must have {want} numbers")));
+    }
+    for n in arr {
+        parse_num_val(n, label)?;
+    }
+    Ok(())
+}
+
+fn check_materials(v: &Json, label: &str) -> Hr<()> {
+    let mats: &[(String, Json)] = v.as_obj().ok_or_else(|| Fail::bad(&format!("{label}.materials must be an object")))?;
+    for (mat, params) in mats {
+        if !valid_material(mat) {
+            return Err(Fail::bad(&format!("{label}.materials has a bad material name: {mat}")));
+        }
+        let rows: &[(String, Json)] = params.as_obj().ok_or_else(|| Fail::bad(&format!("{label}.materials.{mat} must be an object")))?;
+        for (param, val) in rows {
+            if !valid_param(param) {
+                return Err(Fail::bad(&format!("{label}.materials.{mat} has a bad param name: {param}")));
+            }
+            let at: String = format!("{label}.materials.{mat}.{param}");
+            if val.as_arr().is_some() {
+                check_nums(val, 1, 4, &at)?;
+            } else {
+                parse_num_val(val, &at)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_preset(name: &str, preset: &Json) -> Hr<()> {
+    if name.trim().is_empty() || name.chars().count() > MAX_PRESET_NAME || name.chars().any(char::is_control) {
+        return Err(Fail::bad(&format!("a preset name must be 1 to {MAX_PRESET_NAME} plain characters")));
+    }
+    let fields: &[(String, Json)] = preset.as_obj().ok_or_else(|| Fail::bad(&format!("preset {name} must be an object")))?;
+    for (key, val) in fields {
+        let at: String = format!("preset {name}.{key}");
+        match key.as_str() {
+            "file" => {
+                val.as_str().ok_or_else(|| Fail::bad(&format!("{at} must be a string")))?;
+            }
+            "scale" => check_nums(val, 3, 3, &at)?,
+            "extra_color" => check_nums(val, 4, 4, &at)?,
+            "materials" => check_materials(val, &format!("preset {name}"))?,
+            _ => return Err(Fail::bad(&format!("{at} is not a preset field"))),
+        }
+    }
+    Ok(())
+}
+
+fn validate_presets(map: &Json) -> Hr<Json> {
+    let rows: &[(String, Json)] = map.as_obj().ok_or_else(|| Fail::bad("presets must be an object"))?;
+    for (name, preset) in rows {
+        check_preset(name, preset)?;
+    }
+    Ok(map.clone())
+}
+
+fn posted_presets(doc: &Json) -> Hr<Json> {
+    let Some(inner) = doc.get("presets") else {
+        return validate_presets(doc);
+    };
+    for (key, _) in doc.as_obj().unwrap_or(&[]) {
+        if !matches!(key.as_str(), "presets" | "path" | "editable" | "ok") {
+            return Err(Fail::bad(&format!("{key} does not belong beside presets")));
+        }
+    }
+    validate_presets(inner)
+}
+
+fn presets_reply(presets: Json, path: Option<&P>) -> Json {
+    Json::obj()
+        .with("presets", presets)
+        .with("path", Json::Str(path.map(gs::shown).unwrap_or_default()))
+        .with("editable", Json::Bool(path.is_some()))
+}
+
+pub fn read_presets(path: Option<&P>) -> Hr<Json> {
+    let Some(p) = path.filter(|p| p.is_file()) else {
+        return Ok(presets_reply(Json::obj(), path));
+    };
+    let raw: String = fs::read_to_string(p).map_err(|e| Fail::new(500, &format!("{PRESETS_FILE} could not be read: {e}")))?;
+    let parsed: Json = json::parse(&raw).map_err(|e| Fail::new(422, &format!("{PRESETS_FILE} is not valid JSON: {e}")))?;
+    let valid: Json = validate_presets(&parsed).map_err(|f| Fail::new(422, &format!("{PRESETS_FILE}: {}", f.msg)))?;
+    Ok(presets_reply(valid, path))
+}
+
+pub fn write_presets(path: &P, doc: &Json) -> Hr<Json> {
+    let valid: Json = posted_presets(doc)?;
+    let text: String = format!("{}\n", lighting::pretty_json(&valid, 0));
+    let _guard: MutexGuard<'static, ()> = data_lock::hold();
+    let mut tmp_os: std::ffi::OsString = path.as_os_str().to_os_string();
+    tmp_os.push(".tmp");
+    let tmp: PB = PB::from(tmp_os);
+    fs::write(&tmp, text.as_bytes()).map_err(|e| Fail::new(500, &format!("{PRESETS_FILE} could not be written: {e}")))?;
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(Fail::new(500, &format!("{PRESETS_FILE} could not be saved in place: {e}")));
+    }
+    Ok(presets_reply(valid, Some(path)).with("ok", Json::Bool(true)))
+}
+
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf as PB;
-
     use super::*;
+
+    fn presets_dir(name: &str) -> PB {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-recolor-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn presets_read_missing_as_empty_and_round_trip_through_the_file() {
+        let dir: PB = presets_dir("presets");
+        let path: PB = dir.join(PRESETS_FILE);
+        let none: Json = read_presets(None).unwrap();
+        assert_eq!(none.get("editable").and_then(Json::as_bool), Some(false));
+        let missing: Json = read_presets(Some(&path)).unwrap();
+        assert_eq!(missing.get("presets").and_then(Json::as_obj).map(<[(String, Json)]>::len), Some(0));
+        assert_eq!(missing.get("editable").and_then(Json::as_bool), Some(true));
+        assert_eq!(missing.get("path").and_then(Json::as_str), Some(gs::shown(&path).as_str()));
+        assert!(!path.exists());
+
+        let map: &str = r#"{"Red Beamos":{"file":"Enemy_Beamos","scale":[1,2.5,1],"extra_color":[1,0,0,0.5],"materials":{"Mt_Body":{"p_glow":3,"p_col":[1,0.5,0,1]}}},"Empty":{}}"#;
+        let raw: Json = json::parse(map).unwrap();
+        let saved: Json = write_presets(&path, &raw).unwrap();
+        assert_eq!(saved.get("ok").and_then(Json::as_bool), Some(true));
+        assert_eq!(saved.get("presets"), Some(&raw));
+        assert!(!dir.join("recolor_presets.json.tmp").exists());
+        let text: String = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("{\n  \"Red Beamos\": {\n") && text.ends_with("}\n"), "{text}");
+        let again: Json = read_presets(Some(&path)).unwrap();
+        assert_eq!(again.get("presets"), Some(&raw));
+
+        let wrapped: Json = json::parse(&format!(r#"{{"presets":{map}}}"#)).unwrap();
+        assert_eq!(write_presets(&path, &wrapped).unwrap().get("presets"), Some(&raw));
+        write_presets(&path, &again).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+        fs::write(&path, r#"{"X":{"scale":[1]}}"#).unwrap();
+        assert_eq!(read_presets(Some(&path)).unwrap_err().status, 422);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn presets_refuse_bad_payloads_and_leave_the_file_alone() {
+        let dir: PB = presets_dir("bad-presets");
+        let path: PB = dir.join(PRESETS_FILE);
+        write_presets(&path, &json::parse(r#"{"Keep":{}}"#).unwrap()).unwrap();
+        let before: String = fs::read_to_string(&path).unwrap();
+        let long: String = format!(r#"{{"{}":{{}}}}"#, "x".repeat(MAX_PRESET_NAME + 1));
+        for bad in [
+            "[]",
+            r#"{"presets":[]}"#,
+            r#"{"presets":{},"Other":{}}"#,
+            r#"{"":{}}"#,
+            r#"{"  ":{}}"#,
+            r#"{"a\nb":{}}"#,
+            long.as_str(),
+            r#"{"A":1}"#,
+            r#"{"A":{"key":"1.2"}}"#,
+            r#"{"A":{"file":1}}"#,
+            r#"{"A":{"scale":2}}"#,
+            r#"{"A":{"scale":[1,2]}}"#,
+            r#"{"A":{"scale":[1,2,"3"]}}"#,
+            r#"{"A":{"extra_color":[1,2,3]}}"#,
+            r#"{"A":{"materials":[]}}"#,
+            r#"{"A":{"materials":{"Mt_Body":1}}}"#,
+            r#"{"A":{"materials":{"bad name":{}}}}"#,
+            r#"{"A":{"materials":{"Mt_Body":{"bad-name":1}}}}"#,
+            r#"{"A":{"materials":{"Mt_Body":{"p":[]}}}}"#,
+            r#"{"A":{"materials":{"Mt_Body":{"p":[1,2,3,4,5]}}}}"#,
+            r#"{"A":{"materials":{"Mt_Body":{"p":"1"}}}}"#,
+        ] {
+            assert_eq!(write_presets(&path, &json::parse(bad).unwrap()).unwrap_err().status, 400, "{bad}");
+        }
+        let endless: Json = Json::obj().with("A", Json::obj().with("scale", Json::Arr(vec![Json::Num(f64::INFINITY), Json::Int(1), Json::Int(1)])));
+        assert_eq!(write_presets(&path, &endless).unwrap_err().status, 400);
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_presets_save_waits_for_the_data_lock() {
+        let dir: PB = presets_dir("lock-presets");
+        let path: PB = dir.join(PRESETS_FILE);
+        data_lock::waits(move || write_presets(&path, &Json::obj())).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     fn calls_for(op: &Op, look: &str) -> Vec<String> {
         let mut seen: Vec<String> = Vec::new();

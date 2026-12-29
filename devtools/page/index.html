@@ -1265,6 +1265,66 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 .lt-info-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; max-width: 680px; display: flex; flex-direction: column; gap: 10px; }
 .lt-info-card h3 { margin: 0; font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--text); }
 .lt-info-card p { margin: 0; font-size: 12.5px; color: var(--soft); line-height: 1.5; }
+.sl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sl-pill { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); font-size: 12px; color: var(--soft); }
+.sl-pill.ok { border-color: #266b47; color: #bbf7d0; background: #11241a; }
+.sl-pill.warn { border-color: #8a5a14; color: #fde68a; background: #261b0d; }
+.sl-pill.bad { border-color: #7f2929; color: #fecaca; background: #261214; }
+.sl-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--soft); }
+.sl-dot.ok { background: var(--ok); box-shadow: 0 0 6px #3ddc8488; }
+.sl-dot.warn { background: var(--warn); box-shadow: 0 0 6px #ff9f1a88; }
+.sl-dot.bad { background: #ef4444; }
+.sl-connect { background: #1f7a4d; border-color: #2fb575; color: #fff; font-weight: 600; padding: 4px 11px; }
+.sl-connect:hover { background: #25915c; border-color: #46d48f; }
+.sl-refresh { font-size: 12px; padding: 4px 10px; }
+.sl-banner { margin-top: 8px; padding: 8px 12px; border-radius: 7px; border: 1px solid #355d8f; background: #142236; color: #cfe4ff; font-size: 12px; line-height: 1.45; }
+.sl-banner.warn { border-color: #8a5a14; background: #2a1e0e; color: #fde68a; }
+.sl-status { display: inline-flex; align-items: center; gap: 5px; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); font-size: 11.5px; font-family: ui-monospace, Consolas, monospace; color: var(--soft); }
+.sl-status.ok { border-color: #266b47; color: #86efac; background: #102018; }
+.sl-status.bad { border-color: #8b2c2c; color: #fca5a5; background: #261214; }
+.sl-status.busy { border-color: var(--warn); color: #fde68a; background: #2c1f0c; }
+.sl-spin { display: inline-block; line-height: 1; flex: none; animation: sl-spin .9s linear infinite; }
+@keyframes sl-spin { to { transform: rotate(360deg); } }
+.sl-btn-busy { border-color: var(--warn) !important; box-shadow: 0 0 0 1px #ff9f1a55; opacity: .88; }
+.sl-badge { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line); color: var(--soft); }
+.sl-badge.live { border-color: var(--hot); color: var(--hot); }
+.sl-badge.dirty { border-color: var(--warn); color: var(--warn); }
+.sl-badge.saved { border-color: var(--ok); color: var(--ok); }
+.sl-compare { display: flex; flex-direction: column; gap: 3px; }
+.sl-side { display: flex; align-items: center; gap: 6px; }
+.sl-value { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--soft); }
+.sl-side.live .sl-value { color: #cfe6ff; }
+.sl-swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); flex: none; }
+.sl-empty { font-size: 12px; color: var(--soft); }
+.sl-pill[hidden], .sl-badge[hidden], .sl-bar [hidden], .sl-banner[hidden] { display: none; }
+.ep-wrap { position: relative; display: inline-flex; align-items: center; }
+.ep-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; padding: 4px 10px; max-width: 320px; }
+.ep-tag { font-size: 10.5px; font-weight: 500; padding: 1px 5px; border-radius: 4px; background: #262d38; color: var(--soft); }
+.ep-panel { position: absolute; top: calc(100% + 4px); left: 0; width: 420px; max-width: calc(100vw - 24px); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .55); z-index: 25; display: flex; flex-direction: column; gap: 6px; }
+.ep-panel[hidden], .ep-live[hidden], .ep-tag[hidden] { display: none; }
+.ep-search { width: 100%; font-size: 12.5px; padding: 5px 8px; }
+.ep-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ep-chk { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--soft); cursor: pointer; }
+.ep-sort { margin-left: auto; font-size: 11px; }
+.ep-live { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 5px; background: rgba(46, 139, 87, .16); border: 1px solid rgba(126, 231, 135, .35); font-size: 11.5px; }
+.ep-live-label { color: #7ee787; font-weight: 600; margin-right: 2px; }
+.ep-list { max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+.ep-single, .ep-group { padding: 5px 8px; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .05); border-radius: 0; }
+.ep-single { width: 100%; display: flex; align-items: center; gap: 6px; background: transparent; text-align: left; font-size: 12.5px; }
+.ep-single:hover { background: #262d38; }
+.ep-single .ep-meta { margin-left: auto; }
+.ep-group { display: flex; flex-direction: column; gap: 4px; }
+.ep-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; font-weight: 600; }
+.ep-vars { display: flex; flex-wrap: wrap; gap: 4px; }
+.ep-var { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 2px 7px; border-radius: 4px; }
+.ep-single.on, .ep-var.on { background: var(--hot); color: #06121f; border-color: var(--hot); font-weight: 600; }
+.ep-meta { font-size: 11px; color: var(--soft); font-weight: 400; }
+.ep-single.on .ep-meta { color: #06121f; opacity: .8; }
+.ep-badge { font-size: 10px; font-weight: 600; padding: 0 5px; border-radius: 8px; border: 1px solid currentColor; }
+.ep-badge.dirty { color: var(--warn); }
+.ep-badge.saved { color: var(--ok); }
+.ep-single.on .ep-badge, .ep-var.on .ep-badge { color: #06121f; }
+.ep-empty { padding: 5px 8px; font-size: 11px; color: var(--soft); }
 </style>
 </head>
 <body data-tab="map">
@@ -1846,6 +1906,9 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 <script src="app.js"></script>
 <script src="panel.js"></script>
 <script src="side.js"></script>
+<script src="studio_live.js"></script>
+<script src="enemy_picker.js"></script>
+<script src="material_params.js"></script>
 <script src="live.js"></script>
 <script src="deps.js"></script>
 <script src="difficulty.js"></script>
