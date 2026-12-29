@@ -2117,9 +2117,9 @@ mod tests {
     #[test]
     fn feat_skipped_story_scenes_leave_shuffled_dungeons_unvisited() {
         let d: Data = Data::load().unwrap();
-        let visited = |doors: &str| -> Vec<&'static str> {
+        let visited = |doors: &str, areas: bool| -> Vec<&'static str> {
             let mut s: crate::settings::Settings = crate::settings::Settings::default();
-            s.set(crate::area_intros::SETTING, crate::settings::Value::Bool(true)).unwrap();
+            s.set(crate::area_intros::SETTING, crate::settings::Value::Bool(areas)).unwrap();
             s.set("open_forest", crate::settings::Value::s("open")).unwrap();
             s.set(crate::entr::mode::SETTING, crate::settings::Value::s(doors)).unwrap();
             let p: crate::slice::support::Plan = plan(&s).unwrap();
@@ -2128,8 +2128,10 @@ mod tests {
             assert!(o.flags.iter().any(|(n, _)| n == "HavePlayedEvent.Dm_Deku_0000"), "{doors}");
             crate::entr::pools::DUNGEONS.iter().map(|c| c.map).filter(|m| o.flags.iter().any(|(n, _)| *n == format!("{}{m}", crate::start_state::VISIT))).collect()
         };
-        assert_eq!(visited("off"), ["InsideTheDekuTree", "DodongoCavern"]);
-        assert!(visited("dungeons").is_empty());
+        for areas in [false, true] {
+            assert_eq!(visited("off", areas), ["InsideTheDekuTree", "DodongoCavern"], "{areas}");
+            assert!(visited("dungeons", areas).is_empty(), "{areas}");
+        }
     }
 
     #[test]
