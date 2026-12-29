@@ -402,7 +402,7 @@ mod tests {
         let want: Vec<Said> = assign(&ls, &hs, &blocks(&d, &seed, &hs));
         assert_ne!(want, spread(&ls, &hs));
         let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
-        let outs: Vec<crate::staging::Out> = crate::hints::stage(&mut rf, &d, &seed, true, &[], &crate::npc_hints::Opts::default()).unwrap();
+        let outs: Vec<crate::staging::Out> = crate::hints::stage(&mut rf, &d, &seed, true, &[], &crate::npc_hints::Opts::default(), false).unwrap();
         let mut files: usize = 0;
         for o in outs.iter().filter(|o| o.path.starts_with("Mals/")) {
             let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();

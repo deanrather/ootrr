@@ -3368,14 +3368,14 @@ mod tests {
         let out: Vec<u8> = b.write_checked().unwrap();
         let back: Bf = Bf::parse(&out).unwrap();
         let f: &Flow = back.flows.iter().find(|x| x.name == "Get_StoneOfWater").unwrap();
-        assert!(!f.events.iter().any(|e| text(e, "EventName") == Some(KING_ZORA_SCENE)));
+        assert!(!f.events.iter().any(|e| text(e, "EventName") == Some(KING_ZORA_SCENE.1)));
         let flag_idx: usize = f.events.iter().position(|e| text(e, "GameDataName") == Some("HavePlayedEvent.Dm_Zora_0010")).unwrap();
         let talk_idx: usize = next_of(&f.events[flag_idx].kind).unwrap() as usize;
         assert_eq!(action(f, talk_idx).as_deref(), Some("Npc_Zora_KingZora_child.EventTalk"));
         assert_eq!(text(&f.events[talk_idx], "MessageId"), Some(KING_ZORA_LINE));
         let del_idx: usize = next_of(&f.events[talk_idx].kind).unwrap() as usize;
         assert_eq!(action(f, del_idx).as_deref(), Some("Player_Event.EventDeleteShowItem"));
-        let step_idx: usize = find(f, KING_ZORA_STEP_EVENT).unwrap();
+        let step_idx: usize = find(f, KING_ZORA_STEP.0).unwrap();
         let warp_idx: usize = next_of(&f.events[step_idx].kind).unwrap() as usize;
         assert_eq!(action(f, warp_idx).as_deref(), Some("Npc_Zora_KingZora_child.EventAIScheduleWarpToAnchor"));
         let ui_idx: usize = next_of(&f.events[warp_idx].kind).unwrap() as usize;

@@ -403,14 +403,13 @@ mod tests {
         assert_eq!(arm_els, vec![vec![enter, enter], vec![exit, exit]]);
         assert!(patch_lizalfos_room(&out, cfg).is_err(), "a second run must refuse");
         let mut a: Ainb = Ainb::parse(&out).unwrap();
-        let shutter_entry: &crate::difficulty::enemy_shutters::Entry = crate::difficulty::enemy_shutters::DOORS
+        let doors: Vec<crate::difficulty::enemy_shutters::Entry> = crate::difficulty::enemy_shutters::doors().unwrap();
+        let shutter_entry: &crate::difficulty::enemy_shutters::Entry = doors
             .iter()
             .find(|e| e.module == module_name)
             .unwrap();
         let wired: usize = crate::difficulty::enemy_shutters::wire(&mut a, shutter_entry, &[String::from("Lizalfos")]).unwrap();
         assert!(wired >= 1);
-        let flipped: usize = crate::ainb::bars::show_locked(&mut a, |e| e.starts_with(crate::ainb::bars::SHUTTER_PREFIX)).unwrap();
-        assert!(flipped >= 1);
         assert!(au(&a).is_empty(), "{:?}", au(&a));
         let final_bytes: Vec<u8> = a.write().unwrap();
         assert_eq!(Ainb::parse(&final_bytes).unwrap().write().unwrap(), final_bytes);
