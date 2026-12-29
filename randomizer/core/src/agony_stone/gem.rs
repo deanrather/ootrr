@@ -1,6 +1,6 @@
 use std::path::Path as P;
 
-use crate::agony_stone::{FIRST, FLAG, MODE, SECOND};
+use crate::agony_stone::{FIRST, FLAG, MODE, SECOND, WAS};
 use crate::bfevfl::{Bf, Cont as Ct, Flow as Fl, Kind as Kd, Val as Vl};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::dungeon_credit::{action_slot, push, set_bool, HOLDER, SET};
@@ -222,7 +222,7 @@ pub fn start_treasure(b: &mut Bf) -> Res<usize> {
             };
             let done: bool = f.events.get(usize::from(then)).is_some_and(|e| {
                 sets(&e.kind, MODE)
-                    || matches!(&e.kind, Kd::Switch { params: Some(p), .. } if p.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == crate::agony_stone::mode::WORN)))
+                    || matches!(&e.kind, Kd::Switch { params: Some(p), .. } if p.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == WAS)))
             });
             if done {
                 continue;
@@ -232,7 +232,7 @@ pub fn start_treasure(b: &mut Bf) -> Res<usize> {
             if then != crate::bfevfl::flow::NONE {
                 cases.push(crate::bfevfl::Case { val: 1, ev: then });
             }
-            let c: Ct = Ct { items: vec![("Index".to_string(), Vl::Int(-1)), ("GameDataName".to_string(), Vl::Str(crate::agony_stone::mode::WORN.to_string()))] };
+            let c: Ct = Ct { items: vec![("Index".to_string(), Vl::Int(-1)), ("GameDataName".to_string(), Vl::Str(WAS.to_string()))] };
             let ask: u16 = push(f, Kd::Switch { actor: qa, query: qq, cases, params: Some(c) })?;
             if let Kd::Action { next, .. } = &mut f.events[i].kind {
                 *next = ask;

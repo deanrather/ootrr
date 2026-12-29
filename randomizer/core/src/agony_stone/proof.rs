@@ -183,13 +183,13 @@ fn uncredited(rf: &mut Rf, root: &P) -> (usize, Vec<String>) {
                 };
                 let ok: bool = f.events.get(usize::from(*next)).is_some_and(|x| match &x.kind {
                     Kd::Switch { cases, params: Some(c), .. } => {
-                        let asks: bool = c.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == mode::WORN));
+                        let asks: bool = c.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == WAS));
                         let yes: bool = cases.iter().any(|k| k.val == 0 && f.events.get(usize::from(k.ev)).is_some_and(|m| gem::sets(&m.kind, MODE)));
                         asks && yes
                     }
                     _ => false,
                 });
-                assert!(ok, "{} {} does not gate mode on {}", p.display(), ev.name, mode::WORN);
+                assert!(ok, "{} {} does not gate mode on {WAS}", p.display(), ev.name);
             }
         }
     }
@@ -342,12 +342,14 @@ fn moded(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
     let counter: &str = crate::qol::gear_cycle::COUNTER_FILE;
     let a: Ai = Ai::parse(&std::fs::read(root.join(counter)).unwrap()).unwrap();
     assert!(crate::ainb::audit(&a).is_empty() && grew(counter));
-    assert_eq!(steps(&a, [true, false, true, true]), [Some(false), Some(true)]);
+    let mut w: Wear = Wear::new(&[FLAG, MODE]);
+    assert_eq!((w.steps(&a, true), w.steps(&a, true)), (false, false));
     for g in mode::GEMS {
         let path: String = pack_of(g);
         let es: Vec<En> = sarc::parse(&read_zs(rf, &root.join(&path))).unwrap();
         let a: Ai = Ai::parse(&sarc::get(&es, mode::GEM_AI).unwrap().data).unwrap();
         assert!(crate::ainb::audit(&a).is_empty(), "{g}");
+        beats(&a, g);
         assert!(grew(&path) && grew(mode::GEM_AI), "{g} has no room in the size table");
     }
 }
@@ -360,30 +362,113 @@ fn kids(a: &Ai, i: usize) -> Vec<(String, usize)> {
     a.params[i].group(2).iter().map(|p| (a.s(p.b).to_string(), p.a as usize)).collect()
 }
 
-fn walk(a: &Ai, i: usize, now: [bool; 4], out: &mut [Option<bool>; 2]) {
-    if a.el_type(i) == 7 {
-        let flag: &str = a.in_str(source(a, i, 1, "Input"), "GameDataFullName").unwrap();
-        let at: usize = [mode::WORN, WAS, FLAG, MODE].iter().position(|f| *f == flag).unwrap();
-        let want: &str = if now[at] { "True" } else { "False" };
-        let next: usize = kids(a, i).into_iter().find(|k| k.0 == want).unwrap().1;
-        return walk(a, next, now, out);
+fn value(a: &Ai, i: usize) -> bool {
+    a.input(1, a.find_in(i, 1, "Value").unwrap()).unwrap().val[0] == 1
+}
+
+fn beats(a: &Ai, what: &str) {
+    let ids: Vec<usize> = a.find_els(crate::difficulty::saved_flags::PUT);
+    assert_eq!(ids.len(), 1, "{what}");
+    assert_eq!((a.in_str(ids[0], "GameDataFullName"), value(a, ids[0]), a.prop_bool(ids[0], mode::EVERY)), (Some("Ootrr_AgonyAlive"), true, Some(true)), "{what}");
+    let top: usize = crate::ainb::graft::root(a).unwrap();
+    assert_eq!(a.el_type(top), crate::ainb::graft::SIMULTANEOUS, "{what}");
+    assert_eq!(kids(a, top)[1].1, ids[0], "{what}: the gem reports itself in every state");
+}
+
+#[derive(Clone)]
+struct Wear {
+    set: BS<&'static str>,
+    live: BS<usize>,
+    closing: bool,
+}
+
+impl Wear {
+    fn new(set: &[&'static str]) -> Wear {
+        Wear { set: set.iter().copied().collect(), live: BS::new(), closing: false }
     }
-    if a.el_name(i) == mode::PUT {
-        let at: usize = [MODE, WAS].iter().position(|f| Some(*f) == a.in_str(i, "GameDataFullName")).unwrap();
-        let v: Vec<u8> = a.input(1, a.find_in(i, 1, "Value").unwrap()).unwrap().val;
-        assert!(out[at].replace(v[0] == 1).is_none());
+
+    fn walk(&self, a: &Ai, i: usize, out: &mut BS<usize>) {
+        if a.el_type(i) == 7 {
+            let from: usize = source(a, i, 1, "Input");
+            let yes: bool = if Some(from) == mode::closing(a) { self.closing } else { self.set.contains(a.in_str(from, "GameDataFullName").unwrap()) };
+            let want: &str = if yes { "True" } else { "False" };
+            let next: usize = kids(a, i).into_iter().find(|k| k.0 == want).unwrap().1;
+            return self.walk(a, next, out);
+        }
+        if a.el_name(i) == mode::PUT {
+            out.insert(i);
+        }
+        for (_, k) in kids(a, i) {
+            self.walk(a, k, out);
+        }
     }
-    for (_, k) in kids(a, i) {
-        walk(a, k, now, out);
+
+    fn steps(&mut self, a: &Ai, worn: bool) -> bool {
+        if worn {
+            self.set.insert(ALIVE);
+        }
+        let top: Vec<(String, usize)> = kids(a, crate::ainb::graft::root(a).unwrap());
+        assert_eq!(top.len(), 2);
+        let mut now: BS<usize> = BS::new();
+        self.walk(a, top[1].1, &mut now);
+        let mut wrote: BS<&str> = BS::new();
+        for i in &now {
+            let name: &str = a.in_str(*i, "GameDataFullName").unwrap();
+            assert!(wrote.insert(name), "{name} is written twice in one frame");
+            if self.live.contains(i) && a.prop_bool(*i, mode::EVERY) != Some(true) {
+                continue;
+            }
+            let f: &'static str = FLAGS.iter().copied().find(|f| *f == name).unwrap();
+            if value(a, *i) {
+                self.set.insert(f);
+            } else {
+                self.set.remove(f);
+            }
+        }
+        self.live = now;
+        self.has(MODE)
+    }
+
+    fn has(&self, f: &str) -> bool {
+        self.set.contains(f)
     }
 }
 
-fn steps(a: &Ai, now: [bool; 4]) -> [Option<bool>; 2] {
-    let top: Vec<(String, usize)> = kids(a, crate::ainb::graft::root(a).unwrap());
-    assert_eq!(top.len(), 2);
-    let mut out: [Option<bool>; 2] = [None, None];
-    walk(a, top[1].1, now, &mut out);
-    out
+fn wears(a: &Ai, what: &str) {
+    let mut w: Wear = Wear::new(&[FLAG, MODE]);
+    for treasure in [false, true, false] {
+        for n in 0..5 {
+            assert_eq!(w.steps(a, true), treasure, "{what}: worn frame {n}");
+            assert!(w.has(WAS) && !w.has(ALIVE) && !w.has(MISS), "{what}: worn frame {n}");
+        }
+        for n in 0..3 {
+            assert_eq!(w.steps(a, false), treasure, "{what}: a missed frame");
+            assert!(w.has(WAS) && w.has(MISS), "{what}: one missed frame is not an unequip");
+            assert_eq!(w.steps(a, true), treasure, "{what}: back after missed frame {n}");
+            assert!(w.has(WAS) && !w.has(MISS), "{what}: back after missed frame {n}");
+        }
+        w.closing = true;
+        for _ in 0..20 {
+            let was: BS<&str> = w.set.clone();
+            assert_eq!(w.steps(a, false), treasure, "{what}: the item menu closes");
+            assert_eq!(w.set, was, "{what}: the closing item menu changes nothing");
+        }
+        w.closing = false;
+        assert_eq!(w.steps(a, true), treasure, "{what}: after the item menu");
+        w.steps(a, false);
+        assert!(w.has(WAS), "{what}");
+        w.steps(a, false);
+        assert!(!w.has(WAS), "{what}: two missed frames are an unequip");
+        for _ in 0..5 {
+            assert_eq!(w.steps(a, false), treasure, "{what}: off");
+            assert!(!w.has(WAS), "{what}: off");
+        }
+    }
+    let mut one: Wear = Wear::new(&[]);
+    for worn in [true, true, false, false, false, true, true] {
+        assert!(!one.steps(a, worn), "{what}: the first gem alone never switches");
+    }
+    assert!(one.has(WAS), "{what}");
 }
 
 #[test]
@@ -402,13 +487,16 @@ fn putting_the_second_agony_stone_back_on_flips_the_mode_once_with_and_without_t
         assert_eq!(a.write().unwrap(), out, "{what}");
         assert!(mode::toggle(&out).is_err(), "{what}: a second patch is refused");
         assert_eq!(kids(&a, crate::ainb::graft::root(&a).unwrap())[0].1, crate::ainb::graft::root(&before).unwrap(), "{what}: the game's own graph still runs");
-        for n in 0..16u8 {
-            let now: [bool; 4] = [n & 1 != 0, n & 2 != 0, n & 4 != 0, n & 8 != 0];
-            let [worn, was, owned, treasure]: [bool; 4] = now;
-            let flips: bool = worn && !was && owned;
-            let want: [Option<bool>; 2] = [flips.then_some(!treasure), (worn != was).then_some(worn)];
-            assert_eq!(steps(&a, now), want, "{what}: {now:?}");
+        for n in 0..1usize << FLAGS.len() {
+            let now: Vec<&'static str> = FLAGS.iter().enumerate().filter(|(k, _)| n >> k & 1 == 1).map(|(_, f)| *f).collect();
+            let mut w: Wear = Wear::new(&now);
+            let [owned, treasure, was, alive, miss]: [bool; 5] = FLAGS.map(|f| w.has(f));
+            w.steps(&a, false);
+            let flips: bool = alive && !was && owned;
+            let want: [bool; 5] = [owned, treasure != flips, alive || (was && !miss), false, !alive];
+            assert_eq!(FLAGS.map(|f| w.has(f)), want, "{what}: {now:?}");
         }
+        wears(&a, what);
         println!("AGONY MODE {what}: {} to {} elements", before.els.len(), a.els.len());
     }
 }
@@ -429,6 +517,9 @@ fn both_worn_agony_stones_turn_green_in_treasure_mode_and_keep_the_games_color_o
         }
         let a: Ai = Ai::parse(&sarc::get(&new, mode::GEM_AI).unwrap().data).unwrap();
         assert!(crate::ainb::audit(&a).is_empty(), "{g}: {:?}", crate::ainb::audit(&a));
+        beats(&a, g);
+        let before: Ai = Ai::parse(&sarc::get(&old, mode::GEM_AI).unwrap().data).unwrap();
+        assert_eq!(kids(&a, crate::ainb::graft::root(&a).unwrap())[0].1, crate::ainb::graft::root(&before).unwrap(), "{g}: the game's own graph still runs");
         let paints: Vec<usize> = a.find_els(mode::PAINT);
         assert_eq!(paints.len(), 2);
         let (sel, _): (usize, usize) = a.parent_of(paints[1]).unwrap();
@@ -537,13 +628,12 @@ fn an_agony_stone_mod_marks_key_items_of_every_kind_and_never_junk() {
     assert!(crate::flow_extra::analyzed::worked(&mut rf, &root).unwrap().is_none(), "an edited event calls a flow its row does not load");
     let raw: Vec<u8> = read_zs(&mut rf, &root.join(crate::chest_slot::LIST));
     let list: By = By::parse(&raw).unwrap();
-    for f in [FLAG, "Ootrr_AgonyMode_Treasure", "Ootrr_AgonyWasOn"] {
+    for f in [FLAG, "Ootrr_AgonyMode_Treasure", "Ootrr_AgonyWasOn", "Ootrr_AgonyAlive", "Ootrr_AgonyMiss"] {
         assert!(crate::difficulty::saved_flags::has(&list, f), "{f} is not saved");
         let h: u64 = u64::from(crate::flags::hash_name(f));
         let r: Nd = rows_of(&list, "Bool").into_iter().find(|r| crate::bool_exp::row_hash(r) == Some(h)).unwrap();
         assert_eq!(r.get("DefaultValue"), Some(&Nd::Bool(false)), "{f}");
     }
-    assert!(spots::is_bool(&list, mode::WORN));
     let known: BS<u64> = rows_of(&list, "Bool").iter().filter_map(crate::bool_exp::row_hash).collect();
     let exps: BM<u64, Nd> = rows_of(&list, "BoolExp").into_iter().filter_map(|x| crate::bool_exp::row_hash(&x).map(|h| (h, x))).collect();
     let table: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&read_zs(&mut rf, &root.join(crate::rsizetable::TABLE_PATH))).unwrap();
