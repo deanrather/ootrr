@@ -1,7 +1,7 @@
 use crate::boss_souls::pool::{homes, spots};
 use crate::boss_souls::Boss;
 use crate::byml::{Byml, Node};
-use crate::enemy_health_bars::{Mode, HEART_BASE};
+use crate::enemy_health_bars::{look, Mode, HEART_BASE};
 use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
 use crate::pickup_pack::actor::{ANIM_REF, MODEL_REF};
@@ -17,16 +17,16 @@ use crate::staging::Out;
 use crate::world::{LocId, Placement, World};
 
 pub const TAG: &str = "HpBar";
-pub const ITEM: &str = "Enemy Health Bar";
+pub const ITEM: &str = "Health Sight";
 pub const KIND: &str = "HealthBar";
 pub const FLAG: &str = "Ootrr_EnemyHealthBar";
 pub const LOGIC: &str = "ootrr_enemy_health_bar";
 pub const CONTENT: &str = "TBox_Ootrr_HpBar";
 pub const PICKUP: &str = "Obj_OOTRR_HpBar";
-pub const TEXT: &str = "You found the Enemy Health Bar! Navi will now show the hearts of any foe you target.";
-pub const SHELF_TEXT: &str = "With the Enemy Health Bar, Navi shows the hearts of any foe you target.";
-pub const NOTE: &str = "Enemy Health Bar: shuffled into the pool. Z-targeting shows no hearts until it is found.";
-pub const POOL_NOTE: &str = "Enemy Health Bar: 1 junk item of the pool became the Enemy Health Bar.";
+pub const TEXT: &str = "You found Health Sight! Navi will now show the hearts of any foe you target.";
+pub const SHELF_TEXT: &str = "With Health Sight, Navi shows the hearts of any foe you target.";
+pub const NOTE: &str = "Health Sight: shuffled into the pool. Z-targeting shows no hearts until it is found.";
+pub const POOL_NOTE: &str = "Health Sight: 1 junk item of the pool became Health Sight.";
 pub const HEART_MODEL: &str = "Component/ModelInfo/Obj_Heart.engine__component__ModelInfo.bgyml";
 pub const HEART_ANIMS: &str = "Component/AnimationParam/Obj_Heart.engine__component__AnimationParam.bgyml";
 pub const LOOK_ROW: [&str; 5] = ["FmdbName", "ModelProjectName", "ModelAabbMax", "ModelAabbMin", "AnimationResources"];
@@ -64,20 +64,21 @@ pub fn stage_flag(rf: &mut Romfs, more: &mut Vec<Out>, m: Mode) -> Res<()> {
 
 pub fn content_pack(rf: &mut Romfs, rupee: &[u8], quiet: &[u8]) -> Res<Vec<u8>> {
     let heart: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(HEART_BASE))?)?;
-    let mut wear: Vec<(&str, &str, &[u8])> = Vec::new();
-    for (k, f) in [(MODEL_REF, HEART_MODEL), (ANIM_REF, HEART_ANIMS)] {
-        let e: &Entry = sarc::get(&heart, f).ok_or_else(|| E::Msg(format!("{ITEM}: {HEART_BASE} lacks {f}")))?;
-        wear.push((k, f, &e.data));
-    }
-    silver_box::wear_pack(rupee, quiet, CONTENT, &wear)
+    let need = |f: &str| -> Res<&Entry> { sarc::get(&heart, f).ok_or_else(|| E::Msg(format!("{ITEM}: {HEART_BASE} lacks {f}"))) };
+    let model: Vec<u8> = look::info(&need(HEART_MODEL)?.data)?;
+    silver_box::wear_pack(rupee, quiet, CONTENT, &[(MODEL_REF, look::MODEL, &model), (ANIM_REF, HEART_ANIMS, &need(HEART_ANIMS)?.data)])
+}
+
+pub fn fresh() -> Vec<String> {
+    let mut v: Vec<String> = silver_box::fresh(CONTENT).to_vec();
+    v.push(look::MODEL.to_string());
+    v
 }
 
 pub fn content_check(rst: &Rst, es: &[Entry], y: &Byml) -> Res<()> {
-    for (k, f) in [(MODEL_REF, HEART_MODEL), (ANIM_REF, HEART_ANIMS)] {
-        let named: Option<&str> = y.root.get("Components").and_then(|c| c.get(k)).and_then(Node::as_str);
-        if named != Some(local(f).as_str()) || sarc::get(es, f).is_none() || rst.get(f).is_none() {
-            return Err(E::Msg(format!("{ITEM}: {CONTENT} does not look like a heart")));
-        }
+    let named: Option<&str> = y.root.get("Components").and_then(|c| c.get(ANIM_REF)).and_then(Node::as_str);
+    if named != Some(local(HEART_ANIMS).as_str()) || sarc::get(es, HEART_ANIMS).is_none() || rst.get(HEART_ANIMS).is_none() {
+        return Err(E::Msg(format!("{ITEM}: {CONTENT} does not move like a heart")));
     }
     Ok(())
 }
@@ -164,6 +165,22 @@ mod tests {
         a.find_els(crate::difficulty::fairy::GET).into_iter().any(|i| a.in_str(i, "GameDataFullName") == Some(FLAG))
     }
 
+    fn five_hearts(rf: &mut Romfs, romfs: &Path, names: &[&str]) {
+        let table: Byml = Byml::parse(&read(rf, romfs, crate::pickup_pack::rows::ACTOR_INFO)).unwrap();
+        let rst: Rst = Rst::parse(&read(rf, romfs, crate::rsizetable::TABLE_PATH)).unwrap();
+        for n in names {
+            let es: Vec<Entry> = sarc::parse(&read(rf, romfs, &pack_of(n))).unwrap();
+            look::shown(&rst, &table, &es, n).unwrap();
+            assert!(sarc::get(&es, HEART_MODEL).is_none(), "{n} keeps no plain heart");
+        }
+        let heart: Vec<u8> = rf.read_zs(&look::source()).unwrap();
+        assert_eq!(read(rf, romfs, &look::file()), look::build(&heart).unwrap().bytes);
+        assert!(!romfs.join(look::source()).exists(), "the game's heart is untouched");
+        let game: Rst = crate::rsizetable::load(rf).unwrap();
+        assert_eq!(rst.get(&look::source()), game.get(&look::source()));
+        assert_eq!(rst.get(HEART_MODEL), game.get(HEART_MODEL));
+    }
+
     fn clean(rf: &mut Romfs, g: &Generated, r: &Path, b: &Built) {
         let romfs: PB = b.root.join("romfs");
         crate::boss_souls::verify::check(&g.seed_file, r, &b.root).unwrap();
@@ -205,9 +222,9 @@ mod tests {
     }
 
     #[test]
-    fn feat_item_mode_places_one_enemy_health_bar_where_a_carrier_credits_it() {
+    fn feat_junk_and_key_modes_place_one_health_sight_where_a_carrier_credits_it() {
         let d: Data = Data::load().unwrap();
-        for (n, s) in [with("item"), with("item"), wide("item"), wide("item")].iter().enumerate() {
+        for (n, s) in [with("junk"), with("key"), wide("junk"), wide("key")].iter().enumerate() {
             let g: Generated = seeded(&d, s, &format!("hp bar item {n}"), &[]);
             let at: Vec<&String> = g.seed_file.placements.iter().filter(|(_, i)| *i == ITEM).map(|(l, _)| l).collect();
             assert_eq!(at.len(), 1, "{at:?}");
@@ -221,7 +238,7 @@ mod tests {
     #[test]
     fn feat_the_bar_takes_one_junk_item_and_is_refused_without_junk_or_a_carrier() {
         let d: Data = Data::load().unwrap();
-        let p: Plan = plan(&with("item")).unwrap();
+        let p: Plan = plan(&with("key")).unwrap();
         let w: World = world_with(&d, &p.logic()).unwrap();
         let v: Placement = vanilla_place(&w, &d).unwrap();
         let free: Vec<LocId> = pick(&d, &w, &p).free;
@@ -244,7 +261,7 @@ mod tests {
     #[test]
     fn feat_the_bar_goes_to_every_carrier_and_never_where_it_can_be_lost() {
         let d: Data = Data::load().unwrap();
-        let mut s: Settings = wide("item");
+        let mut s: Settings = wide("key");
         s.set("shuffle_pots", Value::s("all")).unwrap();
         let p: Plan = plan(&s).unwrap();
         let w: World = world_with(&d, &p.logic()).unwrap();
@@ -269,7 +286,7 @@ mod tests {
     fn feat_a_mod_credits_the_flag_at_chests_gifts_npcs_ground_spots_and_shops() {
         let Some(r) = game() else { return };
         let d: Data = Data::load().unwrap();
-        let s: Settings = wide("item");
+        let s: Settings = wide("key");
         let p: Plan = plan(&s).unwrap();
         let w: World = world_with(&d, &p.logic()).unwrap();
         let it: ItemId = w.item(ITEM).unwrap();
@@ -313,8 +330,7 @@ mod tests {
         }
         assert!(simulated(&d, &mut m, &flows, &npc, ITEM, Carrier::Npc) > 0, "{npc}");
         crate::boss_souls::tbox::check(&mut rf, &romfs, &[CONTENT.to_string()]).unwrap();
-        let ground: Vec<Entry> = sarc::parse(&read(&mut rf, &romfs, &pack_of(PICKUP))).unwrap();
-        assert!(sarc::get(&ground, HEART_MODEL).is_some(), "the freestanding pickup is a heart");
+        five_hearts(&mut rf, &romfs, &[CONTENT, PICKUP]);
         for lang in crate::hints::languages(&mut rf).unwrap() {
             let es: Vec<Entry> = sarc::parse(&read(&mut rf, &romfs, &lang)).unwrap();
             let names: crate::msbt::Msbt = crate::msbt::parse(&sarc::get(&es, crate::dungeon_text::NAMES).unwrap().data).unwrap();
@@ -332,7 +348,7 @@ mod tests {
     fn feat_a_mod_credits_the_flag_at_a_gold_skulltula() {
         let Some(r) = game() else { return };
         let d: Data = Data::load().unwrap();
-        let g: Generated = seeded(&d, &wide("item"), "hp bar skull", &[(SKULL, ITEM)]);
+        let g: Generated = seeded(&d, &wide("junk"), "hp bar skull", &[(SKULL, ITEM)]);
         let (load, b): (PB, Built) = built(&g, &r, "hp_bar_skull");
         let romfs: PB = b.root.join("romfs");
         let mut rf: Romfs = Romfs::open(&r).unwrap();
@@ -343,8 +359,7 @@ mod tests {
         let mut m: Sim = crate::flow_extra::sim::sim(&r, flows.clone()).unwrap();
         assert!(simulated(&d, &mut m, &flows, SKULL, ITEM, Carrier::Skull) > 0);
         let kit: String = crate::pickup_pack::kit::hang_of(PICKUP);
-        let es: Vec<Entry> = sarc::parse(&read(&mut rf, &romfs, &pack_of(&kit))).unwrap();
-        assert!(sarc::get(&es, HEART_MODEL).is_some(), "{kit} is a heart");
+        five_hearts(&mut rf, &romfs, &[kit.as_str()]);
         let _ = std::fs::remove_dir_all(&load);
     }
 

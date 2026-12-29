@@ -280,6 +280,10 @@ pub fn build_held_with(
     if !worn.is_empty() {
         let _ = writeln!(b.report, "{}", crate::soul_model::report(&worn));
     }
+    let hearts: Vec<String> = crate::enemy_health_bars::look::dress(&mut rf, &base, &wants.keys().cloned().collect::<Vec<String>>())?;
+    if !hearts.is_empty() {
+        let _ = writeln!(b.report, "{}", crate::enemy_health_bars::look::report(&hearts));
+    }
     souls(&d, seed, romfs, &mut b)?;
     let lines: Vec<String> = audit(&mut rf, &base, &wants)?;
     let names: Vec<String> = wants.keys().cloned().collect();

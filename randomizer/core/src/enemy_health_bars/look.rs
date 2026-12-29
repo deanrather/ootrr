@@ -1,0 +1,334 @@
+use std::path::{Path as P, PathBuf as PB};
+
+use crate::bombchu_bag::actor::{int, put3, same_int, RENDER_HEAP};
+use crate::byml::{Byml, Node};
+use crate::enemy_health_bars::item::{HEART_MODEL, ITEM, PICKUP};
+use crate::enemy_health_bars::{BONE, HEART_BASE};
+use crate::error::{Error as E, Res};
+use crate::fres::bin::{align, ptr_at, put, put16, put32, put64, u32_at};
+use crate::fres::dict::{self, Node as Leaf};
+use crate::fres::merge::{again, check, shift, Merged};
+use crate::fres::model::{self, Model};
+use crate::fres::rlt::{self, Section};
+use crate::fres::space::{euler, srt, Mat, ID};
+use crate::key_colors::look::model_file;
+use crate::pickup_pack::actor::MODEL_REF;
+use crate::pickup_pack::closure::{actor_file, local, COMPONENTS};
+use crate::pickup_pack::pack_of;
+use crate::pickup_pack::rows::{self, ACTOR_INFO, HEAP, HEAP_MARGIN};
+use crate::pickup_pack::sizes::{file_size, pack_size};
+use crate::romfs::Romfs;
+use crate::rsizetable::{self, Rst};
+use crate::sarc::{self, Entry};
+use crate::slice::silver_box;
+use crate::zs;
+
+pub const PROJECT: &str = "Obj_Heart";
+pub const FMDB: &str = "Obj_Ootrr_HpBar";
+pub const MODEL: &str = "Component/ModelInfo/Obj_Ootrr_HpBar.engine__component__ModelInfo.bgyml";
+pub const HEARTS: usize = 5;
+pub const SCALE: f64 = 0.4;
+pub const STEP: f64 = 0.145;
+const ROOM: u64 = 0x10000;
+const FILE_CHARS: usize = 0x10;
+const FILE_NAME: usize = 0x20;
+const MODEL_DICT: usize = 0x30;
+const MODEL_NAME: usize = 8;
+const FIRST_LEAF: usize = 24;
+const FIRST_SECTION_SIZE: usize = 28;
+
+#[derive(Debug, Clone)]
+pub struct Line {
+    pub bytes: Vec<u8>,
+    pub min: [f64; 3],
+    pub max: [f64; 3],
+}
+
+fn bad(what: &str) -> E {
+    E::Msg(format!("{ITEM}: {what}"))
+}
+
+pub fn source() -> String {
+    model_file(PROJECT, PROJECT)
+}
+
+pub fn file() -> String {
+    model_file(PROJECT, FMDB)
+}
+
+pub fn spot(i: usize, middle: [f64; 3]) -> Mat {
+    let x: f64 = (i as f64 - (HEARTS - 1) as f64 / 2.0) * STEP;
+    srt([SCALE; 3], euler([0.0; 3]), [x - middle[0] * SCALE, middle[1] * (1.0 - SCALE), middle[2] * (1.0 - SCALE)])
+}
+
+fn text(b: &mut [u8], at: usize, s: &str) -> Res<usize> {
+    put16(b, at, s.len() as u16)?;
+    put(b, at + 2, s.as_bytes())?;
+    Ok(at + 2 + s.len() + 1)
+}
+
+fn rename(b: &mut [u8]) -> Res<()> {
+    let m: Model = model::read(b)?;
+    let secs: Vec<Section> = rlt::read(b)?;
+    let [cpu, gpu, ..] = secs.as_slice() else { return Err(bad("the heart model has no buffer section")) };
+    let tree: usize = ptr_at(b, MODEL_DICT)?;
+    if u32_at(b, tree + 4)? != 1 {
+        return Err(bad("the heart file does not hold one model, the game files differ"));
+    }
+    let full: String = format!("{PROJECT}.{FMDB}");
+    let own: usize = align(cpu.pos + cpu.size, 8);
+    let whole: usize = align(own + 2 + FMDB.len() + 1, 8);
+    let end: usize = whole + 2 + full.len() + 1;
+    if end > gpu.pos || b.get(own..end).is_none_or(|s| s.iter().any(|x| *x != 0)) {
+        return Err(bad("the model has no room for its own name"));
+    }
+    text(b, own, FMDB)?;
+    text(b, whole, &full)?;
+    let leaves: Vec<Leaf> = dict::build(&[FMDB]);
+    let leaf: &Leaf = leaves.get(1).ok_or_else(|| bad("the model name tree is empty"))?;
+    put32(b, tree + FIRST_LEAF, leaf.bit)?;
+    put16(b, tree + FIRST_LEAF + 4, leaf.left)?;
+    put16(b, tree + FIRST_LEAF + 6, leaf.right)?;
+    put64(b, tree + FIRST_LEAF + 8, own as u64)?;
+    put64(b, m.fmdl + MODEL_NAME, own as u64)?;
+    put64(b, FILE_NAME, whole as u64)?;
+    put32(b, FILE_CHARS, (whole + 2) as u32)?;
+    let table: usize = rlt::offset(b)?;
+    put32(b, table + FIRST_SECTION_SIZE, (end - cpu.pos) as u32)
+}
+
+pub fn build(heart: &[u8]) -> Res<Line> {
+    let (lo, hi): ([f64; 3], [f64; 3]) = shift(&mut heart.to_vec(), &ID, BONE)?;
+    let middle: [f64; 3] = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
+    let mut b: Vec<u8> = heart.to_vec();
+    let (mut min, mut max): ([f64; 3], [f64; 3]) = shift(&mut b, &spot(0, middle), BONE)?;
+    for i in 1..HEARTS {
+        let m: Merged = again(&b, heart, &spot(i, middle), BONE, &format!("_{i}"))?;
+        for k in 0..3 {
+            min[k] = min[k].min(m.min[k]);
+            max[k] = max[k].max(m.max[k]);
+        }
+        b = m.bytes;
+    }
+    rename(&mut b)?;
+    check(&b)?;
+    Ok(Line { bytes: b, min, max })
+}
+
+pub fn info(heart: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(heart)?;
+    for (k, want) in [("FmdbName", PROJECT), ("ModelProjectName", PROJECT)] {
+        if y.root.get(k).and_then(Node::as_str) != Some(want) {
+            return Err(bad(&format!("the {k} of the heart is not {want}, the game files differ")));
+        }
+    }
+    y.root.set("FmdbName", Node::Str(FMDB.to_string()));
+    y.write()
+}
+
+pub fn row(r: &mut Node, l: &Line) -> Res<()> {
+    if r.get("ModelProjectName").and_then(Node::as_str) != Some(PROJECT) {
+        return Err(bad("an actor row does not show the heart"));
+    }
+    r.set("FmdbName", Node::Str(FMDB.to_string()));
+    r.set("ModelAabbMin", put3(l.min));
+    r.set("ModelAabbMax", put3(l.max));
+    for k in [HEAP, RENDER_HEAP] {
+        if r.get(k).is_none() {
+            return Err(bad(&format!("an actor row has no {k}")));
+        }
+    }
+    r.set(RENDER_HEAP, same_int(r.get(RENDER_HEAP), int(r, RENDER_HEAP) * HEARTS as i64));
+    r.set(HEAP, same_int(r.get(HEAP), int(r, HEAP) + 2 * i64::from(HEAP_MARGIN)));
+    Ok(())
+}
+
+pub fn table_row(raw: &[u8], name: &str, l: &Line) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let list: &mut Vec<Node> = y.root.as_arr_mut().ok_or_else(|| bad("the actor table is not a list"))?;
+    let r: &mut Node = list.iter_mut().find(|x| rows::id(x) == Some(name)).ok_or_else(|| bad(&format!("{name} has no actor row")))?;
+    row(r, l)?;
+    y.write()
+}
+
+fn size(rst: &Rst, old: usize, new: usize) -> Res<u32> {
+    let game: u64 = rst.get(&source()).map(u64::from).ok_or_else(|| bad("the heart model has no size table entry"))?;
+    let work: u64 = game.saturating_sub(rsizetable::align(old as u64));
+    u32::try_from(rsizetable::align(new as u64) + work * HEARTS as u64 + ROOM).map_err(|_| bad("the model is too large"))
+}
+
+pub fn stage_model(rf: &mut Romfs, base: &P, rst: &mut Rst) -> Res<Line> {
+    let z: Vec<u8> = rf.read(&source())?;
+    let heart: Vec<u8> = rf.zs.decompress(&z)?;
+    let l: Line = build(&heart)?;
+    rst.set_size(&file(), size(rst, heart.len(), l.bytes.len())?)?;
+    silver_box::write(base, &file(), &l.bytes, zs::dict_of(&z))?;
+    Ok(l)
+}
+
+fn dress_pack(raw: &[u8], name: &str) -> Res<Vec<Entry>> {
+    let mut es: Vec<Entry> = sarc::parse(raw)?;
+    let path: String = actor_file(name);
+    let mut y: Byml = Byml::parse(&sarc::get(&es, &path).ok_or_else(|| bad(&format!("{name} has no actor parameter file")))?.data)?;
+    let c: &mut Node = y.root.get_mut(COMPONENTS).ok_or_else(|| bad(&format!("{name} has no components")))?;
+    if c.get(MODEL_REF).and_then(Node::as_str) != Some(local(HEART_MODEL).as_str()) {
+        return Err(bad(&format!("{name} does not wear the {HEART_BASE} model")));
+    }
+    c.set(MODEL_REF, Node::Str(local(MODEL)));
+    let own: Vec<u8> = info(&sarc::get(&es, HEART_MODEL).ok_or_else(|| bad(&format!("{name} lacks the heart's model info")))?.data)?;
+    es.retain(|e| e.name != HEART_MODEL);
+    sarc::set(&mut es, MODEL, own);
+    sarc::set(&mut es, &path, y.write()?);
+    Ok(es)
+}
+
+pub fn is_pickup(name: &str) -> bool {
+    crate::pickup_pack::kit::parent_of(name).unwrap_or(name) == PICKUP
+}
+
+pub fn dress(rf: &mut Romfs, base: &P, names: &[String]) -> Res<Vec<String>> {
+    let todo: Vec<String> = names.iter().filter(|n| is_pickup(n)).cloned().collect();
+    if todo.is_empty() {
+        return Ok(todo);
+    }
+    let (mut rst, mut tables, dicts): (Rst, [Vec<u8>; 3], [Option<u32>; 3]) = silver_box::open_state(rf, base)?;
+    let l: Line = stage_model(rf, base, &mut rst)?;
+    let peers: Vec<(String, usize)> = sarc::parse(&rf.read_zs(&pack_of(HEART_BASE))?)?.into_iter().map(|e| (e.name, e.data.len())).collect();
+    for n in &todo {
+        let at: PB = base.join(pack_of(n));
+        let z: Vec<u8> = std::fs::read(&at)?;
+        let es: Vec<Entry> = dress_pack(&rf.zs.decompress(&z)?, n)?;
+        let raw: Vec<u8> = sarc::write(&es)?;
+        let len: usize = sarc::get(&es, MODEL).map(|e| e.data.len()).ok_or_else(|| bad(&format!("{n} lost its model info")))?;
+        rst.set_size(MODEL, file_size(&rst, &peers, MODEL, len)?)?;
+        rst.set_size(&pack_of(n), pack_size(raw.len())?)?;
+        silver_box::write(base, &pack_of(n), &raw, zs::dict_of(&z))?;
+        tables[0] = table_row(&tables[0], n, &l)?;
+    }
+    silver_box::save_state(base, &rst, &tables, &dicts)?;
+    Ok(todo)
+}
+
+pub fn report(done: &[String]) -> String {
+    format!("{ITEM} on the ground, on shelves and on Gold Skulltulas is a line of {HEARTS} small hearts: {}.", done.join(", "))
+}
+
+pub fn shown(rst: &Rst, table: &Byml, es: &[Entry], name: &str) -> Res<()> {
+    let r: &Node = rows::need(table, name, ACTOR_INFO)?;
+    if r.get("FmdbName").and_then(Node::as_str) != Some(FMDB) || r.get("ModelProjectName").and_then(Node::as_str) != Some(PROJECT) {
+        return Err(bad(&format!("the actor row of {name} does not show the line of hearts")));
+    }
+    let y: Byml = Byml::parse(&sarc::get(es, &actor_file(name)).ok_or_else(|| bad(&format!("{name} has no actor parameter file")))?.data)?;
+    if y.root.get(COMPONENTS).and_then(|c| c.get(MODEL_REF)).and_then(Node::as_str) != Some(local(MODEL).as_str()) {
+        return Err(bad(&format!("{name} does not name the line of hearts")));
+    }
+    let own: Byml = Byml::parse(&sarc::get(es, MODEL).ok_or_else(|| bad(&format!("{name} lacks its model info")))?.data)?;
+    if own.root.get("FmdbName").and_then(Node::as_str) != Some(FMDB) || own.root.get("ModelProjectName").and_then(Node::as_str) != Some(PROJECT) {
+        return Err(bad(&format!("the model info of {name} names another model")));
+    }
+    if rst.get(MODEL).is_none() || rst.get(&file()).is_none() {
+        return Err(bad(&format!("the model files of {name} have no size table entry")));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fres::bin::name;
+    use crate::fres::model::Shape;
+    use crate::slice::silver_box::HEAPS;
+
+    fn real() -> Option<Romfs> {
+        let p: PB = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", p.display());
+            return None;
+        }
+        Some(Romfs::open(&p).unwrap())
+    }
+
+    fn box_x(b: &[u8], s: &Shape) -> (f64, f64) {
+        let f = |o: usize| f64::from(crate::fres::bin::f32_at(b, s.boxes + o).unwrap());
+        (f(0), f(12))
+    }
+
+    #[test]
+    fn feat_the_model_is_five_hearts_side_by_side_under_its_own_name() {
+        let Some(mut rf) = real() else { return };
+        let heart: Vec<u8> = rf.read_zs(&source()).unwrap();
+        let l: Line = build(&heart).unwrap();
+        check(&l.bytes).unwrap();
+        let (old, new): (Model, Model) = (model::read(&heart).unwrap(), model::read(&l.bytes).unwrap());
+        assert_eq!((old.ns, old.nm, old.na), (1, 1, 1));
+        assert_eq!((new.ns, new.nv, new.nm, new.na), (HEARTS, HEARTS, 1, 1));
+        let base: &str = &old.shapes[0].name;
+        let names: Vec<String> = new.shapes.iter().map(|s| s.name.clone()).collect();
+        assert_eq!(names, [base.to_string(), format!("{base}_1"), format!("{base}_2"), format!("{base}_3"), format!("{base}_4")]);
+        let spans: Vec<(f64, f64)> = new.shapes.iter().map(|s| box_x(&l.bytes, s)).collect();
+        for (i, (mid, half)) in spans.iter().enumerate() {
+            assert!((mid - (i as f64 - 2.0) * STEP).abs() < 0.002, "{spans:?}");
+            assert!(*half > 0.05 && 2.0 * half < STEP, "the hearts do not touch: {spans:?}");
+        }
+        assert!(l.min[0] < 0.0 && l.max[0] > 0.0 && (l.min[0] + l.max[0]).abs() < 0.002, "{l:?}", l = (l.min, l.max));
+        let wide: f64 = l.max[0] - l.min[0];
+        assert!((0.65..=0.85).contains(&wide), "{wide}");
+        assert!(l.min[1] > 0.0 && l.max[1] < 0.3, "{:?} {:?}", l.min, l.max);
+        eprintln!("model box {:?} {:?}, {} bytes", l.min, l.max, l.bytes.len());
+    }
+
+    #[test]
+    fn feat_the_game_finds_the_model_by_its_new_name_only() {
+        let Some(mut rf) = real() else { return };
+        let heart: Vec<u8> = rf.read_zs(&source()).unwrap();
+        let b: Vec<u8> = build(&heart).unwrap().bytes;
+        let m: Model = model::read(&b).unwrap();
+        let tree: usize = ptr_at(&b, MODEL_DICT).unwrap();
+        assert_eq!(name(&b, ptr_at(&b, m.fmdl + MODEL_NAME).unwrap()).unwrap(), FMDB);
+        assert_eq!(name(&b, ptr_at(&b, tree + FIRST_LEAF + 8).unwrap()).unwrap(), FMDB);
+        let full: String = format!("{PROJECT}.{FMDB}");
+        assert_eq!(name(&b, ptr_at(&b, FILE_NAME).unwrap()).unwrap(), full);
+        let chars: usize = u32_at(&b, FILE_CHARS).unwrap() as usize;
+        assert_eq!(&b[chars..chars + full.len() + 1], format!("{full}\0").as_bytes());
+        assert_eq!(name(&heart, ptr_at(&heart, FILE_NAME).unwrap()).unwrap(), format!("{PROJECT}.{PROJECT}"));
+        let old: usize = ptr_at(&heart, MODEL_DICT).unwrap();
+        assert_eq!(u32_at(&heart, old + FIRST_LEAF).unwrap(), dict::build(&[PROJECT])[1].bit);
+        assert_eq!(u32_at(&b, tree + FIRST_LEAF).unwrap(), dict::build(&[FMDB])[1].bit);
+        assert!(!rf.has(&file()).unwrap(), "the game has no file of that name");
+    }
+
+    #[test]
+    fn feat_the_model_file_gets_a_size_entry_and_the_game_heart_keeps_its_own() {
+        let Some(mut rf) = real() else { return };
+        let base: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/hp_bar_model");
+        let _ = std::fs::remove_dir_all(&base);
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let was: Option<u32> = rst.get(&source());
+        assert!(was.is_some() && rst.get(&file()).is_none());
+        let l: Line = stage_model(&mut rf, &base, &mut rst).unwrap();
+        let back: Rst = Rst::parse(&rf.zs.decompress(&rst.to_zs().unwrap()).unwrap()).unwrap();
+        assert!(back.get(&file()).unwrap() as usize >= l.bytes.len() + ROOM as usize);
+        assert_eq!(back.get(&source()), was);
+        assert_eq!(rf.zs.decompress(&std::fs::read(base.join(file())).unwrap()).unwrap(), l.bytes);
+        assert!(!base.join(source()).exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn feat_the_actor_row_gets_the_new_box_and_room_for_five_hearts() {
+        let Some(mut rf) = real() else { return };
+        let heart: Vec<u8> = rf.read_zs(&source()).unwrap();
+        let l: Line = build(&heart).unwrap();
+        let y: Byml = rf.read_byml(ACTOR_INFO).unwrap();
+        let old: Node = rows::need(&y, HEART_BASE, ACTOR_INFO).unwrap().clone();
+        let mut new: Node = old.clone();
+        row(&mut new, &l).unwrap();
+        assert_eq!(new.get("FmdbName").and_then(Node::as_str), Some(FMDB));
+        assert_eq!(new.get("ModelAabbMin"), Some(&put3(l.min)));
+        assert_eq!(new.get("ModelAabbMax"), Some(&put3(l.max)));
+        assert_eq!(int(&new, HEAPS[0]), int(&old, HEAPS[0]) + 2 * i64::from(HEAP_MARGIN));
+        assert_eq!(int(&new, HEAPS[1]), int(&old, HEAPS[1]) * HEARTS as i64);
+        let mut other: Node = rows::need(&y, "TBox_Rupee_Gold", ACTOR_INFO).unwrap().clone();
+        assert!(row(&mut other, &l).is_err());
+    }
+}
