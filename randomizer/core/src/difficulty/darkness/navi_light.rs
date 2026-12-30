@@ -14,13 +14,14 @@ pub const GROUP_FILE: &str = "System/GameGraphics/LocationalLightRigGroupSetting
 pub const LIGHT_FILE: &str = "System/GameGraphics/LocationalLightRigPointSetting/Ootrr_Navi_Warm.game__gfx__LocationalLightRigPointSetting.bgyml";
 const LIGHT_REF: &str = "Work/System/GameGraphics/LocationalLightRigPointSetting/Ootrr_Navi_Warm.game__gfx__LocationalLightRigPointSetting.gyml";
 const LIGHT_PEER: &str = "System/GameGraphics/LocationalLightRigPointSetting/25112814_RYF2BXWG.game__gfx__LocationalLightRigPointSetting.bgyml";
-const LIGHT_NAME: &str = "Ootrr_Navi_Warm";
+pub const LIGHT_NAME: &str = "Ootrr_Navi_Warm";
 const NAVI: &str = "Work/Actor/Npc_Navi.engine__actor__ActorParam.gyml";
 const BONE: &str = "Root";
 const LIST: &str = "LightRigSettingList";
 const REFINE_BY_ACTOR: &str = "Actor";
-const COLOR: [f32; 3] = [1.0, 0.6, 0.45];
-const INTENSITY: f32 = 4.0;
+pub const COLOR: [f32; 3] = [1.0, 0.6, 0.45];
+pub const ON_INTENSITY: f32 = 4.0;
+pub const OFF_INTENSITY: f32 = 0.0;
 const SOURCE_RADIUS: f32 = 0.5;
 const ENTRY_ROOM: u32 = 0x200;
 
@@ -39,7 +40,7 @@ fn light(version: u16) -> Res<Vec<u8>> {
     }
     let mut root: Node = Node::Map(Vec::new());
     root.set("Color", color);
-    root.set("Intensity", Node::F32(INTENSITY));
+    root.set("Intensity", Node::F32(OFF_INTENSITY));
     root.set("IsEnableExposure", Node::Bool(false));
     root.set("IsUseColorTemperature", Node::Bool(false));
     root.set("IsValidVolumeFog", Node::Bool(false));
