@@ -8,18 +8,35 @@ use crate::custom_enemies::pack::{actor_file, pack_of};
 use crate::difficulty::extras::EXT;
 use crate::difficulty::size_data::Tier;
 use crate::error::{Error as E, Res};
+use crate::murmur::murmur3_32;
 use crate::pickup_pack::rows::{self, ACTOR_INFO};
 use crate::romfs::Romfs;
+use crate::rsizetable::{Rst, TABLE_PATH as SIZES};
 use crate::sarc::{self, Entry};
 
 const SELECTOR: &str = "missing-selector-key";
 const HELD: &str = "missing-held-actor";
 const UNWIRED: &str = "unwired-ootrr-bsa";
 const BLIND: &str = "blind-sight-perception";
+const PARENT: &str = "missing-parent";
+const TARGET: &str = "broken-selector-target";
+const SIZE: &str = "undersized-bsa-rstbl";
 const AI_GLOBAL: &str = "Pack/AI.Global.Product.111.pack.zs";
 const ENEMY: &str = "Enemy_";
 const KEY: &str = "ActionVerbContainerSelectorKey";
 const PATHS: &str = "AddActionVerbContSelectorPaths";
+const DEFAULT: &str = "ActionVerbContainerSelectorPath";
+const ACTION_ROOT: &str = ".action.root.";
+const NO_VERB: &str = "None";
+const VERBS: [(&str, &str); 2] = [("ActionVerb", "ActionVerbVariation"), ("AltActionVerb", "AltActionVerbVariation")];
+const CMD: usize = 0x18;
+const SIZE_BASE: f64 = 5090.0;
+const SIZE_BYTE: f64 = 1.047;
+const SIZE_CONTAINER: f64 = 141.2;
+const SIZE_ACTION: f64 = 218.3;
+const SIZE_PICK: f64 = 90.5;
+const SIZE_START_END: f64 = 85.8;
+const SIZE_SLACK: f64 = 213.0;
 const MODULE: &str = ".module";
 const STR: usize = 3;
 const DEPTH: usize = 32;
@@ -42,6 +59,7 @@ pub struct Finding {
 struct Graph {
     calls: Vec<String>,
     keys: Vec<String>,
+    cmds: Vec<String>,
 }
 
 struct Global {
@@ -52,6 +70,12 @@ struct Global {
 struct Src<'a> {
     rf: &'a mut Romfs,
     base: Option<&'a P>,
+    orphans: Vec<String>,
+}
+
+struct Fault {
+    row: Option<(u32, String)>,
+    detail: String,
 }
 
 struct Brain {
@@ -107,7 +131,36 @@ fn text<'a>(n: &'a Node, k: &str) -> Option<&'a str> {
     n.get(k).and_then(Node::as_str).filter(|s| !s.is_empty())
 }
 
-impl Src<'_> {
+fn arr<'a>(n: &'a Node, k: &str) -> &'a [Node] {
+    n.get(k).and_then(Node::as_arr).unwrap_or(&[])
+}
+
+fn hash(s: &str) -> u32 {
+    murmur3_32(s.as_bytes(), 0)
+}
+
+fn verb(n: &Node, k: &str) -> Option<u32> {
+    match n.get(k) {
+        Some(Node::U32(v)) => Some(*v),
+        Some(Node::I32(v)) => Some(*v as u32),
+        _ => None,
+    }
+}
+
+impl<'a> Src<'a> {
+    fn new(rf: &'a mut Romfs, base: Option<&'a P>) -> Src<'a> {
+        Src { rf, base, orphans: Vec::new() }
+    }
+
+    fn first(&mut self, actor: &str) -> Res<Option<(String, Vec<Entry>)>> {
+        for s in stems(actor) {
+            if let Some(es) = self.pack(&s)? {
+                return Ok(Some((s, es)));
+            }
+        }
+        Ok(None)
+    }
+
     fn unzip(&mut self, r: &str) -> Res<Option<Vec<u8>>> {
         match self.read(r)? {
             Some(z) => Ok(Some(self.rf.zs.decompress(&z)?)),
@@ -158,7 +211,10 @@ impl Src<'_> {
         n.remove("$parent");
         Ok(Some(match self.load(es, &up, depth + 1)? {
             Some(b) => merge(b, n),
-            None => n,
+            None => {
+                self.orphans.push(format!("{p} names $parent {up}, which is missing"));
+                n
+            }
         }))
     }
 
@@ -212,6 +268,7 @@ impl Src<'_> {
 fn scan(b: &[u8]) -> Res<Graph> {
     let a: Ainb = Ainb::parse(b)?;
     let mut out: Graph = Graph::default();
+    out.cmds.extend(a.cmds.chunks_exact(CMD).filter_map(|c| a.pool.get(u32::from_le_bytes([c[0], c[1], c[2], c[3]]))).map(str::to_string));
     for i in 0..a.els.len() {
         let n: &str = a.el_name(i);
         if n.ends_with(MODULE) {
@@ -300,6 +357,105 @@ fn selectors(src: &mut Src, all: &mut Global, es: &[Entry], b: &Brain) -> Res<Ve
     Ok(out)
 }
 
+fn picked(b: &Brain) -> BM<String, bool> {
+    let mut out: BM<String, bool> = BM::new();
+    for s in b.seqs.values().flat_map(|n| arr(n, "ActionSeqs")) {
+        if let Some(p) = text(s, DEFAULT) {
+            out.insert(file_of(p), true);
+        }
+        let Some(Node::Map(m)) = s.get(PATHS) else { continue };
+        for p in m.iter().filter_map(|x| x.1.as_str()).filter(|p| !p.is_empty()) {
+            out.entry(file_of(p)).or_insert(false);
+        }
+    }
+    out
+}
+
+fn targets(src: &mut Src, all: &mut Global, es: &[Entry], b: &Brain) -> Res<Vec<Fault>> {
+    let mut verbs: BM<u32, (String, BS<String>)> = BM::new();
+    for r in b.refs.iter().filter(|r| r.contains(ACTION_ROOT)) {
+        for c in all.graph(es, &graph_of(r))?.cmds {
+            let (v, w): (&str, &str) = c.split_once(':').unwrap_or((&c, ""));
+            verbs.entry(hash(v)).or_insert_with(|| (v.to_string(), BS::new())).1.insert(w.to_string());
+        }
+    }
+    let none: u32 = hash(NO_VERB);
+    let mut out: Vec<Fault> = Vec::new();
+    for (p, default) in picked(b) {
+        let Some(n) = src.load(es, &p, 0)? else {
+            if default {
+                out.push(Fault { row: None, detail: format!("{p} is a {DEFAULT}, but the file is missing") });
+            }
+            continue;
+        };
+        let mut refs: Vec<String> = Vec::new();
+        strings(&n, &mut refs);
+        for r in refs.iter().filter(|r| r.ends_with(".gyml")).map(|r| file_of(r)) {
+            if src.load(es, &r, 0)?.is_none() {
+                out.push(Fault { row: None, detail: format!("{p} names {r}, which is missing") });
+            }
+        }
+        for a in arr(&n, "ActionVerbContainers").iter().flat_map(|c| arr(c, "ActionList")) {
+            for (vk, wk) in VERBS {
+                let Some(v) = verb(a, vk).filter(|v| *v != none) else { continue };
+                let w: &str = text(a, wk).unwrap_or("");
+                let detail: String = match verbs.get(&v) {
+                    None => format!("{p} has {vk} {v:#010x} with variation {w:?}, but no active action graph has that verb"),
+                    Some((_, ws)) if ws.contains(w) => continue,
+                    Some((name, _)) => format!("{p} has {vk} {name} with variation {w:?}, but no active action graph has that variation"),
+                };
+                out.push(Fault { row: Some((v, w.to_string())), detail });
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn broken(src: &mut Src, all: &mut Global, base: &mut Option<Global>, es: &[Entry], actor: &str, b: &Brain) -> Res<Vec<String>> {
+    let mut out: Vec<Fault> = targets(src, all, es, b)?;
+    if out.iter().any(|f| f.row.is_some()) {
+        let mut game: Src = Src::new(&mut *src.rf, None);
+        if let Some((s, old)) = game.first(actor)? {
+            if base.is_none() {
+                *base = Some(Global::load(&mut game)?);
+            }
+            if let Some(graphs) = base.as_mut() {
+                let brain: Brain = game.brain(&old, &s)?;
+                let had: BS<(u32, String)> = targets(&mut game, graphs, &old, &brain)?.into_iter().filter_map(|f| f.row).collect();
+                out.retain(|f| f.row.as_ref().is_none_or(|r| !had.contains(r)));
+            }
+        }
+    }
+    Ok(out.into_iter().map(|f| f.detail).collect())
+}
+
+fn needed(bytes: usize, n: &Node) -> f64 {
+    let cs: &[Node] = arr(n, "ActionVerbContainers");
+    let acts: Vec<&Node> = cs.iter().flat_map(|c| arr(c, "ActionList")).collect();
+    let picks: usize = cs.iter().map(|c| arr(c, "PickConditions").len()).sum();
+    let ends: usize = acts.iter().map(|a| arr(a, "StartCondition").len() + arr(a, "EndCondition").len()).sum();
+    SIZE_BASE
+        + SIZE_BYTE * bytes as f64
+        + SIZE_CONTAINER * cs.len() as f64
+        + SIZE_ACTION * acts.len() as f64
+        + SIZE_PICK * picks as f64
+        + SIZE_START_END * ends as f64
+}
+
+fn undersized(src: &mut Src, es: &[Entry], b: &Brain, table: &Rst) -> Res<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for p in picked(b).into_keys() {
+        let Some(d) = src.find(es, &p)? else { continue };
+        let need: f64 = needed(d.len(), &Byml::parse(&d)?.root);
+        match table.get(&p) {
+            Some(v) if f64::from(v) + SIZE_SLACK >= need => {}
+            Some(v) => out.push(format!("{p} has {v} bytes in {SIZES}, but needs about {need:.0}")),
+            None => out.push(format!("{p} has no entry in {SIZES}, but needs about {need:.0} bytes")),
+        }
+    }
+    Ok(out)
+}
+
 fn held(src: &Src, info: &BS<String>, es: &[Entry]) -> Res<Vec<String>> {
     let mut out: Vec<String> = Vec::new();
     for e in es.iter().filter(|e| e.name.ends_with(".bgyml") && HOLDERS.iter().any(|h| e.name.starts_with(h))) {
@@ -339,20 +495,14 @@ fn unwired(src: &Src, es: &[Entry], actor: &str, b: &Brain) -> Res<Vec<String>> 
     Ok(out)
 }
 
-fn blind(src: &mut Src, es: &[Entry], actor: &str, b: &Brain) -> Res<Vec<String>> {
-    if src.sight(es, &b.comps)? != Some(false) {
+fn blind(src: &mut Src, actor: &str) -> Res<Vec<String>> {
+    let mut game: Src = Src::new(&mut *src.rf, None);
+    let Some((s, old)) = game.first(actor)? else { return Ok(Vec::new()) };
+    let comps: Node = game.comps(&old, &s)?;
+    if game.sight(&old, &comps)? != Some(true) {
         return Ok(Vec::new());
     }
-    let mut game: Src = Src { rf: &mut *src.rf, base: None };
-    for s in stems(actor) {
-        let Some(old) = game.pack(&s)? else { continue };
-        let comps: Node = game.comps(&old, &s)?;
-        if game.sight(&old, &comps)? == Some(true) {
-            return Ok(vec![format!("{} are both off, but the game's {s} can see", SIGHT_ON.join(" and "))]);
-        }
-        break;
-    }
-    Ok(Vec::new())
+    Ok(vec![format!("{} are both off, but the game's {s} can see", SIGHT_ON.join(" and "))])
 }
 
 fn walk(dir: &P, tail: &str, out: &mut Vec<PB>) -> Res<()> {
@@ -388,7 +538,8 @@ fn placed(rf: &mut Romfs, mod_romfs: &P) -> Res<BS<String>> {
     Ok(out)
 }
 
-fn inspect(src: &mut Src, all: &mut Global, info: &BS<String>, actor: &str, own: bool) -> Res<Vec<Finding>> {
+fn inspect(src: &mut Src, all: &mut Global, base: &mut Option<Global>, info: &BS<String>, table: Option<&Rst>, actor: &str, own: bool) -> Res<Vec<Finding>> {
+    src.orphans.clear();
     let to = |kind: &'static str, ds: Vec<String>| ds.into_iter().map(move |detail| Finding { kind, actor: actor.to_string(), detail });
     let Some(es) = src.pack(actor)? else {
         return Ok(to(HELD, vec!["is placed on a map but has no actor pack".to_string()]).collect());
@@ -401,11 +552,19 @@ fn inspect(src: &mut Src, all: &mut Global, info: &BS<String>, actor: &str, own:
         return Ok(out);
     }
     let b: Brain = src.brain(&es, actor)?;
+    let sees: Option<bool> = src.sight(&es, &b.comps)?;
     out.extend(to(SELECTOR, selectors(src, all, &es, &b)?));
+    out.extend(to(TARGET, broken(src, all, base, &es, actor, &b)?));
     if own {
         out.extend(to(UNWIRED, unwired(src, &es, actor, &b)?));
-        out.extend(to(BLIND, blind(src, &es, actor, &b)?));
+        if sees == Some(false) {
+            out.extend(to(BLIND, blind(src, actor)?));
+        }
+        if let Some(t) = table {
+            out.extend(to(SIZE, undersized(src, &es, &b, t)?));
+        }
     }
+    out.extend(to(PARENT, std::mem::take(&mut src.orphans)));
     Ok(out)
 }
 
@@ -418,13 +577,15 @@ pub fn audit(rf: &mut Romfs, mod_romfs: &P) -> Res<Vec<Finding>> {
     let own: BS<String> = edited(mod_romfs)?;
     let mut actors: BS<String> = placed(rf, mod_romfs)?;
     actors.extend(own.iter().cloned());
-    let mut src: Src = Src { rf, base: Some(mod_romfs) };
+    let mut src: Src = Src::new(rf, Some(mod_romfs));
     let mut all: Global = Global::load(&mut src)?;
+    let mut base: Option<Global> = None;
     let table: Vec<u8> = src.unzip(ACTOR_INFO)?.ok_or_else(|| E::Msg(format!("the game has no {ACTOR_INFO}")))?;
     let info: BS<String> = rows::index(&Byml::parse(&table)?).keys().map(|k| k.to_string()).collect();
+    let sizes: Option<Rst> = src.unzip(SIZES)?.map(|b| Rst::parse(&b)).transpose()?;
     let mut out: Vec<Finding> = Vec::new();
     for a in &actors {
-        out.extend(inspect(&mut src, &mut all, &info, a, own.contains(a)).map_err(|e| E::Msg(format!("{a}: {e}")))?);
+        out.extend(inspect(&mut src, &mut all, &mut base, &info, sizes.as_ref(), a, own.contains(a)).map_err(|e| E::Msg(format!("{a}: {e}")))?);
     }
     out.sort();
     out.dedup();
@@ -664,6 +825,176 @@ mod tests {
         assert_eq!(f.len(), 1);
         assert_eq!((f[0].kind, f[0].actor.as_str()), (SELECTOR, "Enemy_Stalfos_ForChild"));
         assert!(f[0].detail.contains("selector key CoopAlly"));
+    }
+
+    fn commands(names: &[&str]) -> Entry {
+        let mut a: Ainb = synth();
+        a.hdr[0xc..0x10].copy_from_slice(&(names.len() as u32).to_le_bytes());
+        a.cmds = vec![0; CMD * names.len()];
+        for (i, n) in names.iter().enumerate() {
+            let o: u32 = a.pool.add(n);
+            a.cmds[i * CMD..i * CMD + 4].copy_from_slice(&o.to_le_bytes());
+        }
+        Entry { name: "AI/T.action.root.ainb".to_string(), data: a.write().unwrap() }
+    }
+
+    fn list(k: &str, v: Node) -> (&str, Node) {
+        (k, Node::Arr(vec![v]))
+    }
+
+    fn moves_with_alt(verb: &str, variation: &str, alt: &str, alt_var: &str, table: &str) -> Entry {
+        let cond: Node = map(vec![("BlackboardParamTable", s(&crate::custom_enemies::pack::work(table)))]);
+        let act: Node = map(vec![
+            ("ActionVerb", Node::U32(hash(verb))),
+            ("ActionVerbVariation", s(variation)),
+            ("AltActionVerb", Node::U32(hash(alt))),
+            ("AltActionVerbVariation", s(alt_var)),
+            list("StartCondition", map(vec![])),
+        ]);
+        file(PICK, map(vec![list("ActionVerbContainers", map(vec![list("ActionList", act), list("PickConditions", cond)]))]))
+    }
+
+    fn moves(verb: &str, variation: &str, table: &str) -> Entry {
+        moves_with_alt(verb, variation, NO_VERB, "", table)
+    }
+
+    fn fighter(pick: Entry) -> Vec<Entry> {
+        with(with(enemy("Enemy_T"), commands(&["Attack", "Attack:Fast"])), pick)
+    }
+
+    #[test]
+    fn feat_missing_parent_in_active_bgyml_is_found() {
+        let r: Rig = Rig::new("orphan");
+        let gone: &str = "Game/BSA/Gone.bgyml";
+        for name in [SEQ, PICK, SENSE, SCHED, BSA] {
+            let mut es: Vec<Entry> = enemy("Enemy_T");
+            let mut root: Node = Byml::parse(&sarc::get(&es, name).unwrap().data).unwrap().root;
+            root.set("$parent", s(&crate::custom_enemies::pack::work(gone)));
+            es = with(es, file(name, root));
+            r.pack("mod", "Enemy_T", &es);
+            r.only(PARENT, &format!("{name} names $parent {gone}"));
+            r.pack("mod", "Enemy_T", &with(es, file(gone, map(vec![]))));
+            assert_eq!(r.found(), vec![]);
+        }
+    }
+
+    #[test]
+    fn feat_selector_verb_and_variation_must_be_in_the_action_graph() {
+        let r: Rig = Rig::new("verb");
+        for (verb, variation, part) in [("Atack", "", "no active action graph has that verb"), ("Attack", "Slow", "ActionVerb Attack with variation \"Slow\"")] {
+            r.pack("mod", "Enemy_T", &fighter(moves(verb, variation, SCHED)));
+            r.only(TARGET, part);
+        }
+        r.pack("mod", "Enemy_T", &fighter(moves_with_alt("Attack", "", "Attack", "Slow", SCHED)));
+        r.only(TARGET, "AltActionVerb Attack with variation \"Slow\"");
+        for variation in ["", "Fast"] {
+            r.pack("mod", "Enemy_T", &fighter(moves("Attack", variation, SCHED)));
+            assert_eq!(r.found(), vec![]);
+        }
+    }
+
+    #[test]
+    fn feat_file_named_inside_a_selector_must_exist() {
+        let r: Rig = Rig::new("inner");
+        let inner: &str = "Game/BSA/ActionVerbContainer/T.game__bsa__ActionVerbContainer.bgyml";
+        let es: Vec<Entry> = fighter(moves("Attack", "", inner));
+        r.pack("mod", "Enemy_T", &es);
+        r.only(TARGET, &format!("names {inner}, which is missing"));
+        r.pack("mod", "Enemy_T", &with(es, file(inner, map(vec![]))));
+        assert_eq!(r.found(), vec![]);
+    }
+
+    #[test]
+    fn feat_missing_default_selector_is_found() {
+        let r: Rig = Rig::new("default");
+        let main: &str = "Game/BSA/ActionVerbContainerSelector/T_Main.game__bsa__ActionVerbContainerSelector.bgyml";
+        let row: Node = map(vec![(DEFAULT, s(&crate::custom_enemies::pack::work(main))), (PATHS, map(vec![("Known", s(&crate::custom_enemies::pack::work(PICK)))])), ("AinPath", s("Work/AI/Root/T.actionseq.root.ain"))]);
+        let es: Vec<Entry> = with(enemy("Enemy_T"), file(SEQ, map(vec![list("ActionSeqs", row)])));
+        r.pack("mod", "Enemy_T", &es);
+        r.only(TARGET, &format!("{main} is a {DEFAULT}"));
+        r.pack("mod", "Enemy_T", &with(es, file(main, map(vec![]))));
+        assert_eq!(r.found(), vec![]);
+    }
+
+    #[test]
+    fn feat_verb_fault_the_game_already_has_is_not_reported() {
+        let r: Rig = Rig::new("game_fault");
+        r.pack("game", "Enemy_T", &fighter(moves("Attack", "Slow", SCHED)));
+        r.pack("mod", "Enemy_T", &fighter(moves("Attack", "Slow", SCHED)));
+        assert_eq!(r.found(), vec![]);
+        r.pack("mod", "Enemy_T", &fighter(moves("Attack", "Slower", SCHED)));
+        r.only(TARGET, "Slower");
+    }
+
+    #[test]
+    fn feat_undersized_bsa_rstbl_entry_is_found() {
+        let r: Rig = Rig::new("size");
+        let es: Vec<Entry> = fighter(moves("Attack", "", SCHED));
+        let bytes: usize = sarc::get(&es, PICK).unwrap().data.len();
+        let need: f64 = 5090.0 + 1.047 * bytes as f64 + 141.2 + 218.3 + 90.5 + 85.8;
+        r.pack("mod", "Enemy_T", &es);
+        assert_eq!(r.found(), vec![]);
+        let mut t: Rst = Rst { version: 1, name_len: 16, crc: Vec::new(), names: Vec::new() };
+        r.put("mod", SIZES, &t.write().unwrap());
+        r.only(SIZE, "has no entry");
+        let least: u32 = (need - 213.0).ceil() as u32;
+        t.set_size(PICK, least - 1).unwrap();
+        r.put("mod", SIZES, &t.write().unwrap());
+        r.only(SIZE, &format!("{PICK} has {} bytes", least - 1));
+        t.set_size(PICK, least).unwrap();
+        r.put("mod", SIZES, &t.write().unwrap());
+        assert_eq!(r.found(), vec![]);
+
+        let base_pick: &str = "Game/BSA/ActionVerbContainerSelector/T_Base.game__bsa__ActionVerbContainerSelector.bgyml";
+        let mut base_e: Entry = moves("Attack", "", SCHED);
+        base_e.name = base_pick.to_string();
+        let child_e: Entry = file(PICK, map(vec![("$parent", s(&crate::custom_enemies::pack::work(base_pick)))]));
+        let child_bytes: usize = child_e.data.len();
+        let child_need: f64 = 5090.0 + 1.047 * child_bytes as f64;
+        let child_least: u32 = (child_need - 213.0).ceil() as u32;
+        let es_parent: Vec<Entry> = with(fighter(child_e), base_e);
+        r.pack("mod", "Enemy_T", &es_parent);
+        t.set_size(PICK, child_least - 1).unwrap();
+        r.put("mod", SIZES, &t.write().unwrap());
+        r.only(SIZE, &format!("{PICK} has {} bytes", child_least - 1));
+        t.set_size(PICK, child_least).unwrap();
+        r.put("mod", SIZES, &t.write().unwrap());
+        assert_eq!(r.found(), vec![]);
+    }
+
+    #[test]
+    fn feat_game_selectors_fit_the_size_formula_and_have_three_known_faults() {
+        let p: PB = ootrr_game::test_romfs::path();
+        let Ok(mut rf) = Romfs::open(&p) else {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        };
+        let packs: Vec<String> = rf.list("Pack/Actor").unwrap();
+        let names: Vec<&str> = packs.iter().filter_map(|f| f.strip_prefix("Pack/Actor/")?.strip_suffix(".pack.zs")).filter(|n| n.starts_with(ENEMY)).collect();
+        let mut src: Src = Src::new(&mut rf, None);
+        let mut all: Global = Global::load(&mut src).unwrap();
+        let table: Rst = Rst::parse(&src.unzip(SIZES).unwrap().unwrap()).unwrap();
+        let mut faults: BS<(u32, String)> = BS::new();
+        let mut errors: BM<String, f64> = BM::new();
+        for a in &names {
+            let es: Vec<Entry> = src.pack(a).unwrap().unwrap();
+            let b: Brain = src.brain(&es, a).unwrap();
+            assert_eq!(undersized(&mut src, &es, &b, &table).unwrap(), Vec::<String>::new(), "{a}");
+            for f in targets(&mut src, &mut all, &es, &b).unwrap() {
+                faults.insert(f.row.unwrap_or_else(|| panic!("{a}: {}", f.detail)));
+            }
+            for k in picked(&b).into_keys() {
+                let d: Vec<u8> = src.find(&es, &k).unwrap().unwrap();
+                let off: f64 = f64::from(table.get(&k).unwrap()) - needed(d.len(), &Byml::parse(&d).unwrap().root);
+                errors.insert(k, off.abs());
+            }
+        }
+        let worst: f64 = errors.values().copied().fold(0.0, f64::max);
+        println!("{} enemies, {} selectors, worst size error {worst:.1}, {faults:?}", names.len(), errors.len());
+        assert_eq!(src.orphans, Vec::<String>::new());
+        assert!(errors.len() == 75 && worst <= SIZE_SLACK, "{} {worst}", errors.len());
+        let known: BS<(u32, String)> = [(0x1c04_3d9a, ""), (hash("Turn"), "Quick"), (hash("ChargeAttack"), "DoubleAttack_Second")].into_iter().map(|(v, w)| (v, w.to_string())).collect();
+        assert_eq!(faults, known);
     }
 
     #[test]
