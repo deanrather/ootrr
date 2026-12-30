@@ -322,7 +322,7 @@ pub fn plan_areas(i: &Input) -> Res<BM<&'static str, Vec<TrackedCheck>>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::settings::model::Value as V;
     use crate::settings::Settings as St;
@@ -331,14 +331,14 @@ mod tests {
     const UNPINNED: [&str; 4] = ["the Temple of Time", "the area outside Ganon's Castle", "the Gerudo Training Ground", "Ganon's Castle"];
     const SANITIES: [&str; 4] = ["shuffle_pots", "shuffle_crates", "shuffle_grass", crate::enemy_insanity::plan::SETTING];
 
-    struct Made {
+    pub(crate) struct Made {
         d: Data,
         pr: Prep,
         seed: Sf,
         picks: Vec<Pk>,
     }
 
-    fn made(sets: &[(&str, V)]) -> Made {
+    pub(crate) fn made(sets: &[(&str, V)]) -> Made {
         let d: Data = Data::load().unwrap();
         let mut s: St = St::default();
         for (k, v) in sets {
@@ -354,11 +354,11 @@ mod tests {
     }
 
     impl Made {
-        fn data(&self) -> &Data {
+        pub(crate) fn data(&self) -> &Data {
             self.pr.owned.as_ref().unwrap_or(&self.d)
         }
 
-        fn plan(&self, untwinned: &BS<String>) -> BM<&'static str, Vec<TrackedCheck>> {
+        pub(crate) fn plan(&self, untwinned: &BS<String>) -> BM<&'static str, Vec<TrackedCheck>> {
             plan_areas(&Input { d: self.data(), p: &self.pr.p, w: &self.pr.w, seed: &self.seed, picks: &self.picks, untwinned }).unwrap()
         }
 
@@ -373,7 +373,7 @@ mod tests {
         }
     }
 
-    fn wide() -> Vec<(&'static str, V)> {
+    pub(crate) fn wide() -> Vec<(&'static str, V)> {
         let mut v: Vec<(&'static str, V)> = SANITIES.iter().map(|k| (*k, V::s("all"))).collect();
         v.push(("shuffle_rewards", V::s("supported")));
         v.push(("shuffle_rocks", V::s("all")));

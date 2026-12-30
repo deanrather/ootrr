@@ -385,6 +385,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     crate::slice::map_passes::finish(&passes)?;
     let pot_ts: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
     let twins: crate::pot_slice::twin::Plan = crate::pot_slice::apply::apply_with(&mut rf, &d, &pot_ts, &mut edits, extra)?.plan;
+    let compass: Option<crate::compass_tracker::stamp::Plan> = p.compasses.then(|| crate::compass_tracker::stamp::Plan::new(&d, &p, seed, &twins)).transpose()?;
     let foes: crate::enemy_insanity::give::Plan = crate::enemy_insanity::give::apply(&mut rf, &crate::enemy_insanity::credit::items(&d, seed, &order.assign)?, &mut edits, extra)?;
     let mut scrub_jobs: Vec<crate::scrubs_b::Job> = crate::scrubs_b::jobs(&d, seed)?;
     for j in scrub_jobs.iter_mut() {
@@ -693,7 +694,9 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
-    let marks: BM<String, String> = crate::slice::data::away().marks;
+    let sent: BM<String, String> = crate::slice::data::away().marks;
+    let mut marks: BM<String, String> = sent.clone();
+    marks.extend(compass.iter().flat_map(|c| c.marks.clone()));
     let give_for = |loc: &str| -> crate::story_skip::SceneGive {
         let vanilla: String = d.flow.by_name(loc).and_then(|l| l.item.clone()).unwrap_or_default();
         crate::story_skip::SceneGive {
@@ -1069,10 +1072,14 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         crate::difficulty::drops::cut_banc_hearts(&mut rf, &work, &mut rst, &skip)?;
     }
     let mut unmarked: Vec<String> = Vec::new();
-    if !marks.is_empty() {
+    let mut untracked: Vec<String> = Vec::new();
+    if !marks.is_empty() || compass.is_some() {
         let mut tail: Vec<crate::staging::Out> = Vec::new();
         crate::ap::checks::stage(&mut rf, &d, &work, &mut tail, &marks)?;
-        crate::staging::once("Archipelago", tail.iter().map(|o| o.path.as_str()))?;
+        if let Some(c) = &compass {
+            untracked = c.stage(&mut rf, &work, &mut tail, &sent)?;
+        }
+        crate::staging::once("check mark", tail.iter().map(|o| o.path.as_str()))?;
         for o in tail {
             pk.write_romfs(&o.path, &o.z)?;
             extra += 1;
@@ -1083,7 +1090,10 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
                 grown += crate::staging::grow_out(&mut rf, t, &o)?;
             }
         }
-        unmarked = crate::ap::checks::verify(&mut rf, &d, &work, &marks, &seed.placements)?;
+        unmarked = crate::ap::checks::verify(&mut rf, &d, &work, &sent, &seed.placements)?;
+        if let Some(c) = &compass {
+            untracked.extend(crate::ap::checks::verify(&mut rf, &d, &work, &c.marks, &BM::new())?);
+        }
     }
     if let Some(h) = hook.as_mut() {
         let mut outs: Vec<crate::staging::Out> = Vec::new();
@@ -1179,6 +1189,9 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     if !unmarked.is_empty() {
         notes.push(format!("The Archipelago client cannot see these checks, which hold your own items: {}", unmarked.join(", ")));
+    }
+    if !untracked.is_empty() {
+        notes.push(format!("Progressive Compasses: these checks cannot be tracked, so their areas never show as cleared: {}", untracked.join(", ")));
     }
     if ocarina_held {
         notes.push(crate::ocarina_hold::NOTE.to_string());
