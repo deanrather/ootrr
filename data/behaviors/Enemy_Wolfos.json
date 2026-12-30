@@ -15,26 +15,7 @@
         "at": 26,
         "hold": 30,
         "hold_long": 52,
-        "mode": "sway",
-        "react_as": "GuardShock",
-        "react_frames": 40,
-        "react_on": "swing_or_hit",
-        "cut": 215
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "slash_backflip",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "Backflip",
-        "chance": 28,
-        "steps": ["BasicAttack", "StepJump"],
-        "cut": 62,
-        "gap": 0,
-        "recovery": 32,
-        "recover_as": "Wait"
+        "mode": "sway"
       }
     },
     {
@@ -49,8 +30,8 @@
         "cut": 125,
         "cut_last": 165,
         "gap": 0,
-        "recovery": 36,
-        "recover_as": "Wait"
+        "recovery": 78,
+        "recover_as": "Miss"
       }
     },
     {
@@ -63,10 +44,10 @@
         "chance": 38,
         "steps": ["BasicAttack"],
         "lead_as": "Intimidation",
-        "lead_frames": 55,
+        "lead_frames": 66,
         "cut_last": 185,
         "gap": 0,
-        "recovery": 32,
+        "recovery": 72,
         "recover_as": "Wait"
       }
     },
@@ -76,8 +57,8 @@
       "card": "arrow_dodge",
       "values": {
         "command": "StepJump",
-        "chance": 50,
-        "cooldown": 180
+        "chance": 30,
+        "cooldown": 300
       }
     }
   ]
