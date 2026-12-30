@@ -257,7 +257,7 @@ fn difficulty() -> Vec<Setting> {
             .multiplier(d::SPEED_STEP, d::NORMAL)
             .tip("Experimental movement and attack speed for bosses. Scripted actions can ignore this multiplier."),
         Setting::toggle(d::REGEN_NUM, d::REGEN, "difficulty", "Enemy Health Regen", false)
-            .tip("Enemies heal if you stop hitting them."),
+            .tip("Enemies heal if you stop hitting them. Stronger enemies wait longer and heal faster in combat, and enemies out of combat start healing right away."),
         Setting::toggle(d::BACKUP_NUM, d::BACKUP, "difficulty", "Enemy Backup", false)
             .tip("An enemy you fight too long calls in one weaker helper."),
         Setting::toggle(d::NO_HEARTS_NUM, d::NO_HEARTS, "difficulty", "No Heart Drops", false)
