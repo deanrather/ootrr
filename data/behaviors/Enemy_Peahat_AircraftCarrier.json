@@ -30,6 +30,7 @@
         "aim_from_actor": true,
         "charge": 90,
         "charge_as": "Hit",
+        "charge_fx": "Fly_Blur_Rotation",
         "spin_revolutions": 3.0,
         "spin_as": "Hit",
         "spin_partial": "Leaf",
