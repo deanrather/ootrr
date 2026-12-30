@@ -2,6 +2,7 @@ pub mod ambush;
 pub mod armos_statues;
 pub mod banc_rails;
 pub mod boulders;
+pub mod child_dmt;
 pub mod darkness;
 pub mod fire_boulders;
 pub mod fireballs;
@@ -910,6 +911,7 @@ pub(crate) fn stage_planned_holders(rf: &mut Romfs, o: &Opts, have: Have, seed: 
     if o.extra_hazards > 0 {
         let sel: hazard_data::Selection = hazard_data::select(hazard_data::data()?, o.extra_hazards as u8, seed);
         step(rf, &mut outs, have, |rf, have| stage_hazards_with_mode(rf, have, &sel, soul_mode))?;
+        step(rf, &mut outs, have, child_dmt::stage)?;
         if let Some(n) = sel.note() {
             notes.push(n);
         }
