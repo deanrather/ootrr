@@ -27,7 +27,7 @@
       "values": {
         "move": "Biri: leap then shock",
         "variation": "LeapShock",
-        "chance": 30,
+        "chance": 35,
         "gap": 6,
         "recovery": 36,
         "recover_as": "Walk",
@@ -41,7 +41,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "ThunderDrop",
-        "chance": 25,
+        "chance": 35,
         "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
         "donor_projectile": "PhantomGanon_Bullet_Thunder",
         "slot": "Thunder",
@@ -56,28 +56,6 @@
         "recover_as": "Walk",
         "spare_enemies": true,
         "anchor": "target",
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "volt_wave",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "VoltWave",
-        "chance": 25,
-        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
-        "donor_projectile": "Ganondorf_Bullet_Thunder_Shockwave",
-        "slot": "VoltWave",
-        "bone": "Skl_Root",
-        "charge": 36,
-        "charge_as": "Walk",
-        "charge_fx": "Attack",
-        "speed": 12.0,
-        "damage": 4,
-        "recovery": 42,
-        "recover_as": "Walk",
         "in_action_root": true
       }
     }
