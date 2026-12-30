@@ -661,13 +661,13 @@ mod tests {
     }
 
     #[test]
-    fn feat_real_romfs_the_stage_edits_three_listed_files_and_leaves_room_for_the_graph() {
+    fn feat_real_romfs_the_stage_edits_four_listed_files_and_leaves_room_for_the_graph() {
         let Some(mut rf) = romfs() else { return };
         let work: PB = PB::from("no work folder");
         let mut outs: Vec<Out> = Vec::new();
         crate::compass_tracker::stage(&mut rf, &work, &mut outs, &busy()).unwrap();
         let paths: BS<&str> = outs.iter().map(|o| o.path.as_str()).collect();
-        assert_eq!(paths, BS::from([crate::flair::hud::BNTX_PATH, crate::flair::hud::BLARC_PATH, MAP_AINB]));
+        assert_eq!(paths, BS::from([crate::flair::hud::BNTX_PATH, crate::flair::hud::BLARC_PATH, crate::compass_tracker::HEAP_DEF, MAP_AINB]));
         let listed: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
         let read: Vec<String> = paths.iter().map(|p| p.to_string()).chain(crate::compass_gold::sources()).collect();
         assert!(read.iter().all(|p| listed.contains(p)), "{read:?}");
