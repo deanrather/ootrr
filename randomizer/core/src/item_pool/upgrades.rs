@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap as BM, VecDeque as VD};
 
+use crate::boss_souls::is_item as soul;
 use crate::error::{Error as E, Res};
 use crate::green_rupees::{names as supplies, FROM, TO};
 use crate::item_pool::Mode;
@@ -9,13 +10,17 @@ use crate::open_world::zelda::GONE_ITEMS;
 use crate::pool_slots::{take_junk, tier};
 use crate::progression_places::refuses;
 use crate::rng::Rng;
+use crate::search::{explore, Search};
 use crate::settings::Settings;
 use crate::slice::chest_targets::adjust;
 use crate::slice::data::{Data, Item};
 use crate::slice::generate::allowed;
 use crate::slice::place_rules::junk;
+use crate::slice::silver;
 use crate::slice::support::{Keep, Plan, Songs};
+use crate::start_age::{crosses, needs_door};
 use crate::start_items::pool::{self as sp, heart_adjusted_item, CONTAINER, JUNK, PIECES};
+use crate::triforce::ITEM as PIECE;
 use crate::world::{LocId, Placement, World};
 
 type Cap = (&'static [&'static str], usize);
@@ -134,6 +139,31 @@ fn split_hearts(w: &World, s: &Settings, free: &[LocId], base: &mut Placement, r
     Ok((pieces.len() + full.len()).saturating_sub(cap))
 }
 
+fn joins_later(w: &World, p: &Plan) -> Vec<ItemId> {
+    let mut out: Vec<ItemId> = (0..w.items.len()).filter(|i| soul(&w.items.names[*i]) || p.rewards.trade && by_name(&w.items.names[*i]).is_some()).collect();
+    if let (Some(h), Some(i)) = (p.triforce, w.item(PIECE)) {
+        out.extend(std::iter::repeat_n(i, usize::from(h.count)));
+    }
+    out
+}
+
+fn in_hand<'a>(w: &'a World, p: &Plan, free: &[LocId], base: &Placement) -> Search<'a> {
+    let mut bare: Placement = base.clone();
+    let mut hand: Vec<ItemId> = joins_later(w, p);
+    for l in free {
+        hand.extend(bare.item[*l].take());
+    }
+    explore(w, &bare, &hand)
+}
+
+fn spare(w: &World, p: &Plan, free: &[LocId], base: &Placement, without: &Placement) -> Res<bool> {
+    let keeps = |old: Search, new: Search| old.won() == new.won() && w.real.iter().all(|l| new.loc_access(*l) || !old.loc_access(*l));
+    if !keeps(explore(w, base, &[]), explore(w, without, &[])) || !keeps(in_hand(w, p, free, base), in_hand(w, p, free, without)) {
+        return Ok(false);
+    }
+    Ok(!needs_door(p.age, &p.door) || crosses(w, without, free)? || !crosses(w, base, free)?)
+}
+
 pub fn prepare_upgrades(d: &Data, w: &World, p: &Plan, s: &Settings, free: &[LocId], base: &mut Placement, seed: &str) -> Res<Vec<String>> {
     let mut rng: Rng = Rng::from_text(&format!("{seed} item pool upgrades"));
     let mut cut: usize = match p.item_pool {
@@ -150,8 +180,11 @@ pub fn prepare_upgrades(d: &Data, w: &World, p: &Plan, s: &Settings, free: &[Loc
     }
     if p.item_pool == Mode::Minimal {
         for name in LUXURY {
-            if w.item(name).is_some_and(|i| w.users[i].is_empty()) {
-                cut += trim(w, free, base, &mut rng, &[name], 0)?;
+            let mut without: Placement = base.clone();
+            let n: usize = trim(w, free, &mut without, &mut rng, &[name], 0)?;
+            if n > 0 && spare(w, p, free, base, &without)? {
+                *base = without;
+                cut += n;
             }
         }
     }
@@ -171,6 +204,7 @@ fn roams(p: &Plan, kind: &str) -> bool {
     match kind {
         "SmallKey" | "SmallKeyRing" => p.keys.small == Keep::Anywhere,
         "TCGSmallKey" | "TCGSmallKeyRing" => p.tcg_keys,
+        "SilverRupee" => p.silver,
         "BossKey" => p.keys.boss == Keep::Anywhere,
         "GanonBossKey" => p.keys.ganon == Keep::Anywhere,
         "Song" => p.songs == Songs::Anywhere,
@@ -202,19 +236,28 @@ pub fn duplicate_upgrades(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &
     let mut rng: Rng = Rng::from_text(&format!("{seed} item pool duplicates"));
     rng.shuffle(&mut list);
     let mut queue: VD<(ItemId, usize)> = list.into();
-    let mut spare: usize = free.iter().filter_map(|l| base.get(*l)).filter(|i| plain(*i)).count().saturating_sub(free.len() - open.len());
+    let gem = |i: ItemId| silver::is_item(&w.items.names[i]);
+    let coin = |i: ItemId| silver::junk(&w.items.names[i]).is_some();
+    let count = |f: &dyn Fn(ItemId) -> bool| free.iter().filter_map(|l| base.get(*l)).filter(|i| f(*i)).count();
+    let spots: usize = free.iter().filter(|l| silver::is_spot(&w.locs[**l].name)).count();
+    let homes: usize = open.iter().filter(|l| queue.iter().any(|x| gem(x.0) && fits(x.0, **l))).count();
+    let mut gems: usize = homes.saturating_sub(count(&gem));
+    let mut coins: usize = count(&coin).saturating_sub(spots);
+    let mut spare: usize = count(&plain).saturating_sub(free.len() - open.len() + spots);
     let mut added: usize = 0;
     for l in take_junk(d, w, &open, base, None, Some(&mut rng)) {
-        let low: bool = base.get(l).is_some_and(plain);
-        if low && spare == 0 {
+        let (low, paid): (bool, bool) = (base.get(l).is_some_and(plain), base.get(l).is_some_and(coin));
+        if low && spare == 0 || paid && coins == 0 {
             continue;
         }
-        let Some((i, n)) = queue.iter().position(|x| fits(x.0, l)).and_then(|k| queue.remove(k)) else {
+        let Some((i, n)) = queue.iter().position(|x| fits(x.0, l) && (gems > 0 || !gem(x.0))).and_then(|k| queue.remove(k)) else {
             continue;
         };
         base.put(l, i);
         added += 1;
         spare -= usize::from(low);
+        coins -= usize::from(paid);
+        gems -= usize::from(gem(i));
         if n > 1 {
             queue.push_back((i, n - 1));
         }
@@ -263,10 +306,14 @@ pub fn settle(d: &Data, mode: Mode, left: &mut BM<String, isize>) {
 mod tests {
     use super::*;
     use crate::item_pool::SETTING;
+    use crate::settings::presets::builtin;
     use crate::settings::Value;
     use crate::slice::generate::{check_excluded, restore_upgrades, shuffled};
     use crate::slice::pick::Pick;
+    use crate::slice::remake_overworld::SEED;
     use crate::slice::support::plan;
+    use crate::slice::tcg_keys::KEY_ITEM;
+    use crate::slice::treasure::{KEYS, OFF, REWARD, SETTING as TCG};
 
     const ALL: [Mode; 6] = [Mode::Ludicrous, Mode::Plentiful, Mode::Generous, Mode::Balanced, Mode::Scarce, Mode::Minimal];
     const CHUS: [&str; 3] = ["Bombchus (5)", "Bombchus (10)", "Bombchus (20)"];
@@ -290,7 +337,10 @@ mod tests {
             for (k, v) in more {
                 s.set(k, v.clone()).unwrap();
             }
-            let s: Settings = s.finish().unwrap();
+            Kit::of(d, s.finish().unwrap())
+        }
+
+        fn of(d: Data, s: Settings) -> Kit {
             let mut p: Plan = plan(&s).unwrap();
             let (w, v, pk): (World, Placement, Pick) = shuffled(&d, &mut p, None, "upgrades").unwrap();
             let kept: Placement = restore_upgrades(&w, &d, &v, &pk.free, &|i: ItemId, l: LocId| allowed(&d, &w, &p, i, l));
@@ -429,24 +479,103 @@ mod tests {
     }
 
     #[test]
-    fn feat_minimal_keeps_a_luxury_item_only_while_a_rule_uses_it() {
-        let mut k: Kit = Kit::new(Mode::Minimal, &[]);
-        let ids: [ItemId; 3] = LUXURY.map(|n| k.w.item(n).unwrap());
-        println!("rules that use each item: {:?}", ids.map(|i| k.w.users[i].len()));
-        for n in LUXURY {
-            assert_eq!(k.count(&k.base, &[n]), 1, "{n}");
-        }
-        let real: Placement = k.prepare();
-        for (n, i) in LUXURY.iter().zip(ids) {
-            assert_eq!(k.count(&real, &[n]), usize::from(!k.w.users[i].is_empty()), "{n}");
-        }
-        for used in 0..LUXURY.len() {
-            for (n, i) in ids.into_iter().enumerate() {
-                k.w.users[i] = if n == used { vec![0] } else { Vec::new() };
+    fn feat_minimal_removes_the_sword_and_both_spells_when_nothing_needs_them() {
+        let k: Kit = Kit::new(Mode::Minimal, &[]);
+        assert!(LUXURY.iter().all(|n| k.count(&k.base, &[n]) == 1));
+        println!("vanilla order wins: {}", explore(&k.w, &k.base, &[]).won());
+        let b: Placement = k.prepare();
+        assert!(in_hand(&k.w, &k.p, &k.free, &k.base).won() && in_hand(&k.w, &k.p, &k.free, &b).won());
+        assert_eq!(k.count(&b, &LUXURY), 0);
+    }
+
+    #[test]
+    fn feat_scarce_and_minimal_keep_every_check_of_every_preset_in_reach() {
+        for x in builtin().unwrap() {
+            for mode in [Mode::Scarce, Mode::Minimal] {
+                let mut s: Settings = x.apply(&Settings::default()).unwrap();
+                s.set(SETTING, Value::s(mode.as_str())).unwrap();
+                let k: Kit = Kit::of(Data::load().unwrap(), s);
+                let b: Placement = k.prepare();
+                let (old, new): (Search, Search) = (in_hand(&k.w, &k.p, &k.free, &k.base), in_hand(&k.w, &k.p, &k.free, &b));
+                let lost: Vec<&str> = k.w.real.iter().filter(|l| old.loc_access(**l) && !new.loc_access(**l)).map(|l| k.w.locs[*l].name.as_str()).collect();
+                println!("{} {mode:?}: won {} {}, kept {:?}, lost {lost:?}", x.id, old.won(), new.won(), LUXURY.map(|n| k.count(&b, &[n])));
+                assert!(lost.is_empty() && old.won() == new.won(), "{} {mode:?} {lost:?}", x.id);
             }
+        }
+    }
+
+    #[test]
+    fn feat_minimal_keeps_nayrus_love_when_the_goron_tunic_is_gone() {
+        for more in [vec![], vec![("shuffle_boss_souls", Value::s("dungeons"))], vec![("starting_age", Value::s("adult"))]] {
+            let mut k: Kit = Kit::new(Mode::Minimal, &more);
+            assert_eq!(k.count(&k.prepare(), &LUXURY), 0, "{more:?}");
+            let low: ItemId = k.w.item(JUNK).unwrap();
+            for l in k.w.real.iter().copied() {
+                if k.base.get(l).is_some_and(|i| k.w.items.names[i].contains("Goron Tunic")) {
+                    k.base.put(l, low);
+                }
+            }
+            let mut without: Placement = k.base.clone();
+            trim(&k.w, &k.free, &mut without, &mut Rng::from_text("x"), &["Nayrus Love"], 0).unwrap();
+            let lost = |old: Search, new: Search| k.w.real.iter().filter(|l| old.loc_access(**l) && !new.loc_access(**l)).count();
+            println!("{more:?}: {} {}", lost(explore(&k.w, &k.base, &[]), explore(&k.w, &without, &[])), lost(in_hand(&k.w, &k.p, &k.free, &k.base), in_hand(&k.w, &k.p, &k.free, &without)));
             let b: Placement = k.prepare();
-            for (n, item) in LUXURY.iter().enumerate() {
-                assert_eq!(k.count(&b, &[item]), usize::from(n == used), "{item}");
+            assert_eq!(LUXURY.map(|n| k.count(&b, &[n])), [0, 1, 0], "{more:?}");
+        }
+    }
+
+    #[test]
+    fn feat_silver_rupees_get_copies_only_while_shuffled_and_keep_their_homes_and_rupees() {
+        let on: [(&str, Value); 2] = [(silver::SETTING, Value::Bool(true)), ("navi_return", Value::s("dungeons"))];
+        for mode in [Mode::Plentiful, Mode::Ludicrous] {
+            let off: Kit = Kit::new(mode, &[]);
+            assert!(off.tally(&off.double(&off.prepare())).keys().all(|n| !silver::is_item(n)), "{mode:?}");
+            let k: Kit = Kit::new(mode, &on);
+            let from: Placement = k.prepare();
+            let b: Placement = k.double(&from);
+            let more: BM<&str, usize> = k.grown(&from, &b);
+            assert_eq!(more.keys().filter(|n| silver::is_item(n)).count(), silver::ROOMS.len(), "{mode:?} {more:?}");
+            let spots: usize = k.free.iter().filter(|l| silver::is_spot(&k.w.locs[**l].name)).count();
+            let rupees: usize = k.free.iter().filter(|l| silver::junk(&k.w.items.names[b.get(**l).unwrap()]).is_some()).count();
+            println!("{mode:?}: {rupees} rupees for {spots} spots");
+            assert!(spots == 25 && rupees >= spots, "{mode:?} {rupees}");
+            let shown: Vec<&str> = silver::ROOMS.iter().map(|r| r.item).collect();
+            let homes: usize = k.free.iter().filter(|l| allowed(&k.d, &k.w, &k.p, k.w.item(shown[0]).unwrap(), **l)).count();
+            assert!(k.count(&b, &shown) <= homes, "{mode:?} {homes}");
+            for l in k.free.iter().filter(|l| b.get(**l) != from.get(**l) && silver::is_item(&k.w.items.names[b.get(**l).unwrap()])) {
+                assert!(silver::home(&k.d, &k.w.locs[*l].name), "{mode:?} {}", k.w.locs[*l].name);
+            }
+        }
+    }
+
+    #[test]
+    fn feat_silver_rupee_copies_stop_when_every_home_is_needed() {
+        let on: [(&str, Value); 2] = [(silver::SETTING, Value::Bool(true)), ("navi_return", Value::s("dungeons"))];
+        let mut k: Kit = Kit::new(Mode::Ludicrous, &on);
+        let gem: ItemId = k.w.item(silver::ROOMS[0].item).unwrap();
+        let (homes, rest): (Vec<LocId>, Vec<LocId>) = k.free.iter().copied().partition(|l| allowed(&k.d, &k.w, &k.p, gem, *l));
+        let low: Vec<LocId> = take_junk(&k.d, &k.w, &homes, &k.base, None, None);
+        let seeds: ItemId = k.w.item(SEED).unwrap();
+        for (room, left) in [(40, 15), (27, 2), (25, 0)] {
+            k.free = low.iter().copied().take(room).chain(rest.iter().copied().filter(|l| silver::is_spot(&k.w.locs[*l].name))).collect();
+            for l in &low[..room] {
+                k.base.put(*l, seeds);
+            }
+            let more: BM<&str, usize> = k.grown(&k.base, &k.double(&k.base));
+            let gems: usize = more.iter().filter(|(n, _)| silver::is_item(n)).map(|x| x.1).sum();
+            assert_eq!(gems, left, "{room} {more:?}");
+        }
+    }
+
+    #[test]
+    fn feat_treasure_chest_game_keys_get_copies_only_while_shuffled() {
+        for mode in [Mode::Plentiful, Mode::Ludicrous] {
+            for (choice, want) in [(OFF, false), (REWARD, false), (KEYS, true)] {
+                let k: Kit = Kit::new(mode, &[(TCG, Value::s(choice))]);
+                let from: Placement = k.prepare();
+                let more: BM<&str, usize> = k.grown(&from, &k.double(&from));
+                assert!(more.contains_key("Boomerang"), "{mode:?} {choice}");
+                assert_eq!(more.contains_key(KEY_ITEM), want, "{mode:?} {choice}");
             }
         }
     }

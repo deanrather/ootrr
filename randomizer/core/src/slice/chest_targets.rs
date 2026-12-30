@@ -136,6 +136,9 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             crate::open_world::ruto_bottle::fit_actors(d, item, locs.len(), &mut acts);
         }
         crate::child_wallet::fit_actors(d, pl.child_wallet, item, locs.len(), &mut acts);
+        if pl.item_pool != crate::item_pool::Mode::Balanced {
+            crate::item_pool::upgrades::fit_actors(d, pl.item_pool, item, locs.len(), &mut acts);
+        }
         if pl.souls.on() || pl.enemy_souls || pl.gold_souls {
             crate::boss_souls::pool::fit_actors(d, item, locs.len(), &mut acts);
         }
@@ -449,7 +452,47 @@ mod tests {
         }
     }
 
-    const MIRROR: &str = "Spirit Temple Mirror Shield Chest";
+    #[test]
+    fn feat_chests_hold_the_item_counts_each_item_pool_choice_changed() {
+        let d: Data = Data::load().unwrap();
+        let more: Vec<&str> = d.items.iter().filter(|i| ["Boomerang", "Bow", "Progressive Hookshot", "Magic Meter", "Zeldas Lullaby", "Small Key (Fire Temple)", "Heart Container"].contains(&i.name.as_str())).map(|i| i.name.as_str()).collect();
+        assert_eq!(more.len(), 7);
+        let fewer: [&str; 4] = ["Bow", "Bomb Bag", "Magic Meter", "Heart Container"];
+        let low: &str = crate::start_items::pool::JUNK;
+        for (mode, adds) in [("plentiful", true), ("ludicrous", true), ("scarce", false), ("minimal", false), ("balanced", true), ("balanced", false)] {
+            let mut s: Settings = Settings::default();
+            for (k, v) in [("shuffle_chests", "all"), ("shuffle_smallkeys", "keysanity"), ("shuffle_songs", "anywhere"), (crate::item_pool::SETTING, mode)] {
+                s.set(k, crate::settings::Value::s(v)).unwrap();
+            }
+            let mut f: SeedFile = generate(&s, "item pool counts").unwrap().seed_file;
+            let spots: Vec<String> = actors_for(&d, &f).unwrap().into_keys().filter(|l| !adds || crate::slice::silver::chest_ok(&d, l)).collect();
+            let mut put: Vec<(String, &str)> = Vec::new();
+            for item in if adds { more.as_slice() } else { &fewer } {
+                let at: &String = spots
+                    .iter()
+                    .find(|l| {
+                        let held: &str = &f.placements[*l];
+                        (if adds { crate::slice::place_rules::junk(&d, held) } else { held == *item }) && put.iter().all(|x| x.0 != **l)
+                    })
+                    .unwrap_or_else(|| panic!("{mode}: no spot for {item}"));
+                put.push((at.clone(), if adds { item } else { low }));
+            }
+            for (loc, item) in &put {
+                f.placements.insert(loc.clone(), item.to_string());
+            }
+            let got: Res<BM<String, String>> = actors_for(&d, &f);
+            if mode == "balanced" {
+                assert!(got.unwrap_err().to_string().contains("but its chests hold"), "{adds}");
+                continue;
+            }
+            let got: BM<String, String> = got.unwrap_or_else(|e| panic!("{mode}: {e}"));
+            for (loc, item) in &put {
+                assert!(got.contains_key(loc), "{mode}: {loc} has no actor for {item}");
+            }
+        }
+    }
+
+    const MIRROR: &str ="Spirit Temple Mirror Shield Chest";
     const SILVER: &str = "Spirit Temple Silver Gauntlets Chest";
 
     #[test]
