@@ -357,8 +357,13 @@ pub fn patch_holder_wild(raw: &[u8], key: &str, max: i32) -> Res<Vec<u8>> {
 pub fn patch_barinade_holder(raw: &[u8], seed: &str, t: &ST) -> Res<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
     let held: &mut Nd = y.root.get_mut(HELD).ok_or(E::Format("enemy sizes: Barinade holder has no ActorHoldSettings"))?;
+    let available: Vec<Tr> = t.tiers(BARINADE_CHILD);
+    let mut allowed: Vec<Tr> = BARINADE_TIERS.iter().copied().filter(|tr| available.contains(tr)).collect();
+    if allowed.is_empty() {
+        allowed.push(Tr::M);
+    }
     for key in BARINADE_KEYS {
-        let tier: Tr = sp::roll_tier(&BARINADE_TIERS, &t.weights, &format!("enemy-size-spawn|{seed}|barinade|{key}"));
+        let tier: Tr = sp::roll_tier(&allowed, &t.weights, &format!("enemy-size-spawn|{seed}|barinade|{key}"));
         let actor: String = actor_for(BARINADE_CHILD, tier);
         let entry: &mut Nd = held.get_mut(key).ok_or_else(|| E::Msg(format!("enemy sizes: Barinade holder missing {key}")))?;
         entry.set("Actor", Nd::Str(work(&pk::actor_file(&actor))));
@@ -435,7 +440,6 @@ fn patch_floormaster_truth_pack(raw: &[u8], t: &ST) -> Res<(Vec<u8>, Vec<(String
     let mut es: Vec<En> = sa::parse(raw)?;
     let h_raw: Vec<u8> = sa::get(&es, FLOOR_TRUTH_HOLDER).ok_or(E::Format("enemy sizes: Floormaster Truth has no holder"))?.data.clone();
     let u_raw: Vec<u8> = sa::get(&es, FLOOR_UTIL_SRC).ok_or(E::Format("enemy sizes: Floormaster Truth has no utility graph"))?.data.clone();
-    let b_raw: Vec<u8> = sa::get(&es, FLOOR_BSA_SRC).ok_or(E::Format("enemy sizes: Floormaster Truth has no BSAParam"))?.data.clone();
     let a_raw: Vec<u8> = sa::get(&es, FLOOR_TRUTH_ACTOR).ok_or(E::Format("enemy sizes: Floormaster Truth has no ActorParam"))?.data.clone();
     let shared_h_path: &str = UTILITY_SPAWNS[1].holder;
     let shared_h_raw: Option<Vec<u8>> = sa::get(&es, shared_h_path).map(|e| e.data.clone());
@@ -446,30 +450,47 @@ fn patch_floormaster_truth_pack(raw: &[u8], t: &ST) -> Res<(Vec<u8>, Vec<(String
     ai::retitle(&mut u_graph, FLOOR_TRUTH_UTIL_TITLE);
     let u_new: Vec<u8> = verify_ainb(&u_graph, "Floormaster Truth utility")?;
 
-    let mut b_byml: By = By::parse(&b_raw)?;
-    b_byml.root.set(UTIL_KEY, Nd::Str(FLOOR_TRUTH_UTIL_WORK.to_string()));
-    let b_new: Vec<u8> = b_byml.write()?;
-
     let mut a_byml: By = By::parse(&a_raw)?;
-    if !matches!(a_byml.root.get("Components"), Some(Nd::Map(_))) {
-        a_byml.root.set("Components", Nd::Map(Vec::new()));
-    }
-    let comps: &mut Nd = a_byml.root.get_mut("Components").ok_or(E::Format("enemy sizes: Floormaster Truth Components not a map"))?;
-    comps.set(BSA_REF, Nd::Str(format!("?{FLOOR_TRUTH_BSA}")));
-    let a_new: Vec<u8> = a_byml.write()?;
+    let existing_bsa: Option<String> = a_byml
+        .root
+        .get("Components")
+        .and_then(|c| c.get(BSA_REF))
+        .and_then(Nd::as_str)
+        .map(|s| s.strip_prefix('?').unwrap_or(s).to_string())
+        .filter(|p| p != FLOOR_BSA_SRC && sa::get(&es, p).is_some());
 
     let mut grown: Vec<(String, usize, String, usize)> = vec![
         (FLOOR_TRUTH_HOLDER.to_string(), h_new.len(), FLOOR_TRUTH_HOLDER.to_string(), h_raw.len()),
         (FLOOR_UTIL_SRC.to_string(), shared_u_new.len(), FLOOR_UTIL_SRC.to_string(), u_raw.len()),
         (FLOOR_TRUTH_UTIL.to_string(), u_new.len(), FLOOR_UTIL_SRC.to_string(), u_raw.len()),
-        (FLOOR_TRUTH_BSA.to_string(), b_new.len(), FLOOR_BSA_SRC.to_string(), b_raw.len()),
-        (FLOOR_TRUTH_ACTOR.to_string(), a_new.len(), FLOOR_TRUTH_ACTOR.to_string(), a_raw.len()),
     ];
     replace_entry(&mut es, FLOOR_TRUTH_HOLDER, h_new);
     replace_entry(&mut es, FLOOR_UTIL_SRC, shared_u_new);
     replace_entry(&mut es, FLOOR_TRUTH_UTIL, u_new);
-    replace_entry(&mut es, FLOOR_TRUTH_BSA, b_new);
-    replace_entry(&mut es, FLOOR_TRUTH_ACTOR, a_new);
+
+    if let Some(bsa_path) = existing_bsa {
+        let b_raw: Vec<u8> = sa::get(&es, &bsa_path).ok_or(E::Format("enemy sizes: Floormaster Truth has no custom BSAParam"))?.data.clone();
+        let mut b_byml: By = By::parse(&b_raw)?;
+        b_byml.root.set(UTIL_KEY, Nd::Str(FLOOR_TRUTH_UTIL_WORK.to_string()));
+        let b_new: Vec<u8> = b_byml.write()?;
+        grown.push((bsa_path.clone(), b_new.len(), bsa_path.clone(), b_raw.len()));
+        replace_entry(&mut es, &bsa_path, b_new);
+    } else {
+        let b_raw: Vec<u8> = sa::get(&es, FLOOR_BSA_SRC).ok_or(E::Format("enemy sizes: Floormaster Truth has no BSAParam"))?.data.clone();
+        let mut b_byml: By = By::parse(&b_raw)?;
+        b_byml.root.set(UTIL_KEY, Nd::Str(FLOOR_TRUTH_UTIL_WORK.to_string()));
+        let b_new: Vec<u8> = b_byml.write()?;
+        if !matches!(a_byml.root.get("Components"), Some(Nd::Map(_))) {
+            a_byml.root.set("Components", Nd::Map(Vec::new()));
+        }
+        let comps: &mut Nd = a_byml.root.get_mut("Components").ok_or(E::Format("enemy sizes: Floormaster Truth Components not a map"))?;
+        comps.set(BSA_REF, Nd::Str(format!("?{FLOOR_TRUTH_BSA}")));
+        let a_new: Vec<u8> = a_byml.write()?;
+        grown.push((FLOOR_TRUTH_BSA.to_string(), b_new.len(), FLOOR_BSA_SRC.to_string(), b_raw.len()));
+        grown.push((FLOOR_TRUTH_ACTOR.to_string(), a_new.len(), FLOOR_TRUTH_ACTOR.to_string(), a_raw.len()));
+        replace_entry(&mut es, FLOOR_TRUTH_BSA, b_new);
+        replace_entry(&mut es, FLOOR_TRUTH_ACTOR, a_new);
+    }
     if let Some(sh_raw) = shared_h_raw {
         let sh_new: Vec<u8> = patch_holder_wild(&sh_raw, "Little", 3)?;
         grown.push((shared_h_path.to_string(), sh_new.len(), shared_h_path.to_string(), sh_raw.len()));
@@ -743,6 +764,65 @@ mod tests {
             assert!(allowed.iter().any(|a| a == got), "{key}: {got}");
         }
         assert_eq!(out, patch_barinade_holder(&raw, "seed-42", t).unwrap());
+    }
+
+    #[test]
+    fn barinade_holder_intersects_available_child_tiers() {
+        let mut t: ST = table().unwrap().clone();
+        t.kinds.remove(BARINADE_CHILD);
+        let raw: Vec<u8> = By {
+            root: Nd::Map(vec![(
+                HELD.to_string(),
+                Nd::Map(vec![
+                    ("JellyfishFirst".to_string(), Nd::Map(vec![("Actor".to_string(), Nd::Str("Work/Actor/Enemy_DungeonBoss_Barinade_Jellyfish.engine__actor__ActorParam.gyml".to_string()))])),
+                    ("JellyfishSecond".to_string(), Nd::Map(vec![("Actor".to_string(), Nd::Str("Work/Actor/Enemy_DungeonBoss_Barinade_Jellyfish.engine__actor__ActorParam.gyml".to_string()))])),
+                ]),
+            )]),
+            version: 7,
+            big: false,
+        }
+        .write()
+        .unwrap();
+        let expected_m: String = work(&pk::actor_file(BARINADE_CHILD));
+        for s in ["seed-1", "seed-2", "seed-42", "seed-99"] {
+            let out: Vec<u8> = patch_barinade_holder(&raw, s, &t).unwrap();
+            let y: By = By::parse(&out).unwrap();
+            for key in BARINADE_KEYS {
+                let got: &str = y.root.get(HELD).unwrap().get(key).unwrap().get("Actor").unwrap().as_str().unwrap();
+                assert_eq!(got, expected_m, "{s} {key}: {got}");
+            }
+        }
+    }
+
+    #[test]
+    fn floormaster_truth_pack_preserves_existing_custom_bsa_ref() {
+        let Some(dir) = dump() else {
+            return;
+        };
+        let t: &ST = table().unwrap();
+        let mut rf: Rf = Rf::open(&dir).unwrap();
+        let truth_raw: Vec<u8> = rf.zs.decompress(&rf.read(FLOOR_TRUTH_PACK).unwrap()).unwrap();
+        let mut es: Vec<En> = sa::parse(&truth_raw).unwrap();
+        let custom_bsa: &str = "Component/BSAParam/Enemy_Floormaster_Truth_Ootrr.game__component__BSAParam.bgyml";
+        let custom_act: &str = "Work/AI/Root/Enemy/Enemy_Floormaster_Truth_Ootrr.action.root.ain";
+        let mut b_byml: By = By::parse(&sa::get(&es, FLOOR_BSA_SRC).unwrap().data).unwrap();
+        b_byml.root.set("ActionAinPath", Nd::Str(custom_act.to_string()));
+        replace_entry(&mut es, custom_bsa, b_byml.write().unwrap());
+        let mut a_byml: By = By::parse(&sa::get(&es, FLOOR_TRUTH_ACTOR).unwrap().data).unwrap();
+        if !matches!(a_byml.root.get("Components"), Some(Nd::Map(_))) {
+            a_byml.root.set("Components", Nd::Map(Vec::new()));
+        }
+        a_byml.root.get_mut("Components").unwrap().set(BSA_REF, Nd::Str(format!("?{custom_bsa}")));
+        replace_entry(&mut es, FLOOR_TRUTH_ACTOR, a_byml.write().unwrap());
+
+        let (out, _): (Vec<u8>, _) = patch_floormaster_truth_pack(&sa::write(&es).unwrap(), t).unwrap();
+        let out_es: Vec<En> = sa::parse(&out).unwrap();
+        let out_a: By = By::parse(&sa::get(&out_es, FLOOR_TRUTH_ACTOR).unwrap().data).unwrap();
+        assert_eq!(out_a.root.get("Components").unwrap().get(BSA_REF).unwrap().as_str(), Some(format!("?{custom_bsa}").as_str()));
+        let out_b: By = By::parse(&sa::get(&out_es, custom_bsa).unwrap().data).unwrap();
+        assert_eq!(out_b.root.get("ActionAinPath").unwrap().as_str(), Some(custom_act));
+        assert_eq!(out_b.root.get(UTIL_KEY).unwrap().as_str(), Some(FLOOR_TRUTH_UTIL_WORK));
+        assert!(sa::get(&out_es, FLOOR_TRUTH_BSA).is_none());
     }
 
     #[test]

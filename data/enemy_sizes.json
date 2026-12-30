@@ -1196,72 +1196,6 @@
         "hand_tuned": true
       }
     },
-    "Enemy_C_GuayFlock": {
-      "XS": {
-        "actor": "Enemy_C_XS_GuayFlock",
-        "scale": 0.875,
-        "hp_mult": 0.875,
-        "damage_mult": 0.923,
-        "speed_mult": 1.062,
-        "turn_speed_mult": 1.062,
-        "attack_interval_mult": 0.942,
-        "sight_mult": 0.961,
-        "overrides": {
-          "color_frame": null,
-          "hp": null,
-          "damage": null,
-          "pins": {}
-        }
-      },
-      "S": {
-        "actor": "Enemy_C_S_GuayFlock",
-        "scale": 0.935,
-        "hp_mult": 0.935,
-        "damage_mult": 0.96,
-        "speed_mult": 1.031,
-        "turn_speed_mult": 1.031,
-        "attack_interval_mult": 0.97,
-        "sight_mult": 0.98,
-        "overrides": {
-          "color_frame": null,
-          "hp": null,
-          "damage": null,
-          "pins": {}
-        }
-      },
-      "L": {
-        "actor": "Enemy_C_L_GuayFlock",
-        "scale": 1.581,
-        "hp_mult": 1.581,
-        "damage_mult": 1.316,
-        "speed_mult": 0.814,
-        "turn_speed_mult": 0.814,
-        "attack_interval_mult": 1.229,
-        "sight_mult": 1.147,
-        "overrides": {
-          "color_frame": null,
-          "hp": null,
-          "damage": null,
-          "pins": {}
-        }
-      },
-      "XL": {
-        "actor": "Enemy_C_XL_GuayFlock",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
-        "overrides": {
-          "color_frame": null,
-          "hp": null,
-          "damage": null,
-          "pins": {}
-        }
-      }
-    },
     "Enemy_C_KnuckleBlack": {
       "XS": {
         "actor": "Enemy_C_XS_KnuckleBlack",
@@ -1638,35 +1572,37 @@
       },
       "L": {
         "actor": "Enemy_C_L_MiddleBossLizalfos",
-        "scale": 1.581,
-        "hp_mult": 1.581,
-        "damage_mult": 1.316,
-        "speed_mult": 0.814,
-        "turn_speed_mult": 0.814,
-        "attack_interval_mult": 1.229,
-        "sight_mult": 1.147,
+        "scale": 1.333,
+        "hp_mult": 1.333,
+        "damage_mult": 1.188,
+        "speed_mult": 0.879,
+        "turn_speed_mult": 0.879,
+        "attack_interval_mult": 1.138,
+        "sight_mult": 1.09,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "XL": {
         "actor": "Enemy_C_XL_MiddleBossLizalfos",
-        "scale": 2.5,
-        "hp_mult": 2.5,
-        "damage_mult": 1.733,
-        "speed_mult": 0.662,
-        "turn_speed_mult": 0.662,
-        "attack_interval_mult": 1.51,
-        "sight_mult": 1.316,
+        "scale": 1.784,
+        "hp_mult": 1.784,
+        "damage_mult": 1.415,
+        "speed_mult": 0.771,
+        "turn_speed_mult": 0.771,
+        "attack_interval_mult": 1.298,
+        "sight_mult": 1.19,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       }
     },
     "Enemy_C_MoblinClub": {
@@ -5101,51 +5037,54 @@
     "Enemy_Skulltula_Truth": {
       "XS": {
         "actor": "Enemy_C_XS_Skulltula_Truth",
-        "scale": 0.4,
-        "hp_mult": 0.4,
-        "damage_mult": 0.577,
-        "speed_mult": 1.51,
-        "turn_speed_mult": 1.51,
-        "attack_interval_mult": 0.662,
-        "sight_mult": 0.76,
+        "scale": 0.172,
+        "hp_mult": 0.172,
+        "damage_mult": 0.348,
+        "speed_mult": 2.208,
+        "turn_speed_mult": 2.208,
+        "attack_interval_mult": 0.453,
+        "sight_mult": 0.59,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "S": {
         "actor": "Enemy_C_S_Skulltula_Truth",
-        "scale": 0.632,
-        "hp_mult": 0.632,
-        "damage_mult": 0.759,
-        "speed_mult": 1.229,
-        "turn_speed_mult": 1.229,
-        "attack_interval_mult": 0.813,
-        "sight_mult": 0.871,
+        "scale": 0.248,
+        "hp_mult": 0.248,
+        "damage_mult": 0.433,
+        "speed_mult": 1.873,
+        "turn_speed_mult": 1.873,
+        "attack_interval_mult": 0.534,
+        "sight_mult": 0.658,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "L": {
         "actor": "Enemy_C_L_Skulltula_Truth",
-        "scale": 1.581,
-        "hp_mult": 1.581,
-        "damage_mult": 1.316,
-        "speed_mult": 0.814,
-        "turn_speed_mult": 0.814,
-        "attack_interval_mult": 1.229,
-        "sight_mult": 1.147,
+        "scale": 1.372,
+        "hp_mult": 1.372,
+        "damage_mult": 1.209,
+        "speed_mult": 0.867,
+        "turn_speed_mult": 0.867,
+        "attack_interval_mult": 1.153,
+        "sight_mult": 1.1,
         "overrides": {
           "color_frame": null,
           "hp": null,
           "damage": null,
           "pins": {}
-        }
+        },
+        "hand_tuned": true
       },
       "XL": {
         "actor": "Enemy_C_XL_Skulltula_Truth",
