@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
+use crate::ap::mailbox::LOCAL_KINDS;
 use crate::bfevfl::{Bf, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -25,20 +26,17 @@ pub const GIVE: (&str, &str) = ("Dm_SY_GetInEvent", "GetInEvent_Goron");
 pub const EVENT: &str = "OOTRR_GiverTest_Give";
 pub const PARAM: &str = "ActorName";
 
-pub fn actor_of(d: &Data, item: &str) -> Res<(String, Option<&'static str>)> {
+pub fn actor_of(d: &Data, item: &str) -> Res<Option<(String, Option<&'static str>)>> {
     let i: &crate::slice::data::Item = d.item(item).ok_or_else(|| E::Msg(format!("{LINE}: {item} is not an item")))?;
     if let Some(f) = crate::progressive::family_of(&i.tiers) {
         let first: &str = i.tiers.first().ok_or_else(|| E::Msg(format!("{LINE}: {item} has no tiers")))?;
-        return Ok((first.to_string(), Some(f)));
+        return Ok(Some((first.to_string(), Some(f))));
     }
-    let a: String = i.actor.clone().ok_or_else(|| E::Msg(format!("{LINE}: {item} has no actor to hand out")))?;
-    Ok((a, None))
+    Ok(i.actor.clone().map(|a| (a, None)))
 }
 
-pub const DUNGEON_ITEMS: [&str; 2] = ["Map", "Compass"];
-
 pub fn credited(d: &Data, item: &str) -> bool {
-    d.item(item).is_none_or(|i| !DUNGEON_ITEMS.contains(&i.kind.as_str()))
+    d.item(item).is_none_or(|i| !LOCAL_KINDS.contains(&i.kind.as_str()))
 }
 
 pub fn reaches(f: &Flow, from: u16, to: usize) -> bool {
@@ -111,7 +109,10 @@ pub fn after(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, m
         b.report.push_str(&format!("{LINE}: {} is shown by the story give but not credited to its dungeon, so the Kokiri {NPC} is left out\n", m.item));
         return Ok(b);
     }
-    let (actor, family): (String, Option<&str>) = actor_of(&d, &m.item)?;
+    let Some((actor, family)) = actor_of(&d, &m.item)? else {
+        b.report.push_str(&format!("{LINE}: {} has no actor to hand out in a talk, so the Kokiri {NPC} is left out\n", m.item));
+        return Ok(b);
+    };
     if family.is_none() && crate::ocarina_hold::shown(&actor).is_some() {
         b.report.push_str(&format!("{LINE}: {} has no get animation, so the story give is left out\n", m.item));
         return Ok(b);
@@ -155,15 +156,22 @@ mod tests {
     use crate::giver_test::tests::{flow_of, real, reach};
 
     #[test]
-    fn a_map_or_compass_gets_no_story_give_and_other_items_still_do() {
+    fn bug_a_dungeon_item_or_an_item_with_no_actor_gets_no_story_give_and_other_items_still_do() {
         let d: Data = Data::load().unwrap();
-        let names: Vec<String> = d.items.iter().filter(|i| DUNGEON_ITEMS.contains(&i.kind.as_str())).map(|i| i.name.clone()).collect();
-        assert!(names.iter().any(|n| n.starts_with("Map")) && names.iter().any(|n| n.starts_with("Compass")), "{names:?}");
-        for n in &names {
-            assert!(!credited(&d, n), "{n}");
+        let actors: [&str; 5] = ["Item_Dungeon_Map", "Item_Dungeon_Compass", "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey", "Obj_MiniGame_SmallKey"];
+        let mut bad: Vec<&str> = Vec::new();
+        for i in &d.items {
+            let bare: bool = i.actor.as_deref().is_some_and(|a| actors.contains(&a));
+            let give: bool = credited(&d, &i.name) && actor_of(&d, &i.name).is_ok_and(|a| a.is_some());
+            if give == (bare || i.actor.is_none() && i.tiers.is_empty()) {
+                bad.push(&i.name);
+            }
+            assert!(actor_of(&d, &i.name).is_ok(), "{} stops the build", i.name);
         }
-        assert!(credited(&d, "Progressive Wallet"));
-        assert!(credited(&d, "Magic Bean"));
+        assert!(bad.is_empty(), "wrong story give: {bad:?}");
+        for (n, gives) in [("Queen Gohma Soul", false), ("Anubis Soul", false), ("Small Key (Forest Temple)", false), ("Map (Deku Tree)", false), ("Progressive Wallet", true), ("Magic Bean", true)] {
+            assert_eq!(credited(&d, n) && actor_of(&d, n).unwrap().is_some(), gives, "{n}");
+        }
     }
 
     #[test]
@@ -175,7 +183,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&p).unwrap();
         let mut f: Flow = flow_of(&mut rf, None, NPC).unwrap();
         let was: Flow = f.clone();
-        let (actor, family): (String, Option<&str>) = actor_of(&d, "Progressive Wallet").unwrap();
+        let (actor, family): (String, Option<&str>) = actor_of(&d, "Progressive Wallet").unwrap().unwrap();
         assert_eq!((actor.as_str(), family), ("Item_Wallet_Medium", Some("Wallet")));
         edit(&mut f, &actor, family).unwrap();
         assert!(edit(&mut f.clone(), &actor, family).is_err(), "a second edit is refused");

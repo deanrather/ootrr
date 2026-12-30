@@ -38,6 +38,10 @@ pub fn chain(actor: &str) -> bool {
     ACTORS.contains(&actor)
 }
 
+pub(crate) fn grown(i: &Item) -> bool {
+    i.actor.as_deref().is_some_and(|a| chain(a) && !["Item_WeirdEgg", "Item_ZeldaLetter"].contains(&a))
+}
+
 pub fn keeps(d: &Data, name: &str, i: &Item) -> bool {
     !i.actor.as_deref().is_some_and(chain) || d.vanilla_of(name) == Some(i.name.as_str())
 }

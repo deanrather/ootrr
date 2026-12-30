@@ -44,11 +44,7 @@ fn adult_trade(s: &Spot) -> Option<bool> {
     if s.p.rewards.trade {
         return None;
     }
-    let child: [&str; 2] = ["Item_WeirdEgg", "Item_ZeldaLetter"];
-    s.d.item(s.item)
-        .filter(|i| i.actor.as_deref().is_some_and(|a| crate::flow_extra::trade::chain(a) && !child.contains(&a)))
-        .is_some_and(|i| !crate::flow_extra::trade::keeps(s.d, s.name, i))
-        .then_some(false)
+    s.d.item(s.item).is_some_and(|i| crate::flow_extra::trade::grown(i) && !crate::flow_extra::trade::keeps(s.d, s.name, i)).then_some(false)
 }
 
 fn lacs_key(s: &Spot) -> Option<bool> {

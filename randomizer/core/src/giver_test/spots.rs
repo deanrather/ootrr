@@ -10,6 +10,7 @@ use crate::giver_test::{story, LINE};
 use crate::modpack::{Host, Pack};
 use crate::pickup_pack::write::start;
 use crate::placement::hash_of;
+use crate::pot_slice::twin::{pick_hash, twin_hash};
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst, TABLE_PATH};
 use crate::settings::seed::SeedFile;
@@ -48,7 +49,7 @@ pub fn put(y: &mut Byml, s: &Spot) -> Res<[f32; 3]> {
     let [i] = hits.as_slice() else {
         return Err(E::Msg(format!("{LINE}: {} is in the Kokiri Forest map {} times and not once, the game files differ", s.name, hits.len())));
     };
-    let a: &mut Node = &mut acts[*i];
+    let a: &Node = &acts[*i];
     if let Some(k) = s.kind
         && text(a, "Gyaml") != k
     {
@@ -57,9 +58,20 @@ pub fn put(y: &mut Byml, s: &Spot) -> Res<[f32; 3]> {
     let was: [f32; 3] = vec3(a, "Translate").ok_or_else(|| E::Msg(format!("{LINE}: {} has no position, the game files differ", s.name)))?;
     let up: f32 = s.floor.map(|f| was[1] - f).unwrap_or(0.0);
     let at: [f32; 3] = [s.at[0], s.at[1] + up, s.at[2]];
-    a.set("Translate", floats(at));
-    if let Some(t) = s.turn {
-        a.set("Rotate", floats(euler(0.0, t.to_radians())));
+    let own: Option<u64> = hash_of(a);
+    let (gold, pick): (Option<u64>, Option<u64>) = (own.map(twin_hash), own.map(pick_hash));
+    for b in acts.iter_mut() {
+        let h: Option<u64> = hash_of(b);
+        if h == own || h == gold {
+            b.set("Translate", floats(at));
+            if let Some(t) = s.turn {
+                b.set("Rotate", floats(euler(0.0, t.to_radians())));
+            }
+        } else if h == pick
+            && let Some(p) = vec3(b, "Translate")
+        {
+            b.set("Translate", floats(std::array::from_fn(|k| at[k] + (p[k] - was[k]))));
+        }
     }
     Ok(at)
 }
@@ -143,6 +155,34 @@ mod tests {
             }
             assert_eq!(moved.len(), SPOTS.iter().filter(|s| s.file == file).count());
         }
+    }
+
+    #[test]
+    fn bug_a_moved_pot_takes_its_gold_twin_and_its_pickup_along() {
+        use crate::pot_slice::twin::{kind_of, place, Kind};
+        let Some(p) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let raw: Vec<u8> = rf.read_zs(LAND).unwrap();
+        let mut y: Byml = Byml::parse(&raw).unwrap();
+        let s: &Spot = &SPOTS[1];
+        let h: u64 = s.ids[0];
+        let k: &Kind = kind_of("Obj_Pot_A_01").unwrap();
+        place::split(&mut y, &raw, h, k, "Test.Flag").unwrap();
+        place::reveal(&mut y, &raw, h, k, "Test.Flag", "Obj_DekuNut", 0.25).unwrap();
+        let was: Byml = y.clone();
+        put(&mut y, s).unwrap();
+        let own: [u64; 3] = [h, twin_hash(h), pick_hash(h)];
+        for (a, b) in acts(&was).iter().zip(acts(&y)) {
+            if !own.contains(&hash_of(b).unwrap()) {
+                assert_eq!(a, b);
+            }
+        }
+        let find = |id: u64| -> &Node { acts(&y).iter().find(|a| hash_of(a) == Some(id)).unwrap() };
+        let [pot, gold, pick]: [&Node; 3] = own.map(find);
+        assert_eq!(vec3(gold, "Translate"), Some(s.at));
+        assert_eq!(gold.get("Rotate"), pot.get("Rotate"));
+        let t: [f32; 3] = vec3(pick, "Translate").unwrap();
+        assert!(t[0] == s.at[0] && t[2] == s.at[2] && (t[1] - s.at[1] - 0.75).abs() < 1e-4, "the pickup is at {t:?}");
     }
 
     #[test]

@@ -7,7 +7,7 @@ use std::collections::BTreeMap as BM;
 use crate::error::{Error as E, Res};
 use crate::settings::seed::SeedFile;
 use crate::settings::{Settings, Value};
-use crate::slice::data::Data;
+use crate::slice::data::{Data, Item};
 use crate::slice::plando::Entry;
 use crate::slice::support::plan;
 use crate::logic_items::ItemId;
@@ -38,7 +38,9 @@ pub const SHELVES: [(&str, &str); 7] = [
     ("KF Shop Left Side Bottom Right", "Piece of Heart"),
 ];
 
-pub const NEEDS: [(&str, &[&str], &str); 15] = [
+type Need = (&'static str, &'static [&'static str], &'static str);
+
+pub const NEEDS: [Need; 16] = [
     ("starting_age", &["child"], "child"),
     ("open_forest", &["open"], "open"),
     ("shuffle_chests", &["overworld", "all"], "all"),
@@ -53,8 +55,36 @@ pub const NEEDS: [(&str, &[&str], &str); 15] = [
     ("shuffle_songs", &["anywhere"], "anywhere"),
     (crate::song_models::SETTING, &["true"], "true"),
     ("shuffle_mapcompass", &["keysanity"], "keysanity"),
+    (crate::key_rings::SMALL, &["keysanity"], "keysanity"),
     (crate::chest_size::SETTING, &["false"], "false"),
 ];
+
+const NAVI: Need = (crate::qol::NAVI, &["dungeons", "everywhere"], "everywhere");
+
+fn item_needs(i: &Item) -> Vec<Need> {
+    let mut out: Vec<Need> = match i.kind.as_str() {
+        crate::boss_souls::KIND => vec![(crate::boss_souls::SETTING, &[], "dungeons"), NAVI],
+        crate::enemy_souls::souls::KIND if crate::enemy_souls::souls::is_gold(&i.name) => vec![(crate::gold_souls::SETTING, &[], crate::gold_souls::ONE)],
+        crate::enemy_souls::souls::KIND => {
+            let mode: &'static str = if crate::enemy_souls::souls::is_region_item(&i.name) { crate::enemy_souls::MODE_REGIONAL } else { crate::enemy_souls::MODE_ENEMIES };
+            vec![(crate::enemy_souls::SETTING, &[], "true"), (crate::enemy_souls::MODE_SETTING, &[], mode), NAVI]
+        }
+        "BossKey" => vec![("shuffle_bosskeys", &[], "keysanity")],
+        "GanonBossKey" => vec![("shuffle_ganon_bosskey", &[], "keysanity")],
+        crate::slice::tcg_keys::KEY_KIND | crate::slice::tcg_keys::RING_KIND => vec![(crate::slice::treasure::SETTING, &[], crate::slice::treasure::KEYS)],
+        _ if i.name == crate::triforce::ITEM => vec![(crate::triforce::SETTING, &[], "true")],
+        _ if crate::slice::silver::is_item(&i.name) => vec![(crate::slice::silver::SETTING, &[], "true"), NAVI],
+        _ if crate::flow_extra::trade::grown(i) => vec![(crate::open_world::trade_shuffle::SETTING, &[], "true")],
+        _ => Vec::new(),
+    };
+    if i.name == crate::boss_souls::BOSSES[crate::boss_souls::DUNGEON_BOSSES].item {
+        out.push((crate::boss_souls::GANON_SETTING, &[], "true"));
+    }
+    if let Some(r) = crate::key_rings::of_item(&i.name) {
+        out.extend([(crate::key_rings::MODE, &[][..], "selection"), (crate::key_rings::PICK, &[][..], r.id)]);
+    }
+    out
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mark {
@@ -72,15 +102,17 @@ fn shown(v: &Value) -> String {
     match v {
         Value::Bool(b) => b.to_string(),
         Value::Str(s) => s.clone(),
+        Value::Set(x) if x.is_empty() => "none".to_string(),
         Value::Set(x) => x.join(", "),
         Value::Int(n) => n.to_string(),
     }
 }
 
-fn wanted(v: &str) -> Value {
+fn wanted(was: Option<&Value>, v: &str) -> Value {
     match v {
         "true" => Value::Bool(true),
         "false" => Value::Bool(false),
+        x if matches!(was, Some(Value::Set(_))) => Value::set(&[x]),
         x => Value::s(x),
     }
 }
@@ -98,16 +130,16 @@ pub fn start_opt(item: &str, have: &[String]) -> Option<&'static str> {
 
 impl Mode {
     pub fn new(d: &Data, s: &Settings, ask: &str) -> Res<Mode> {
-        let item: String = crate::slice::plando::item_of(&crate::slice::logic::world_with(d, &plan(s)?.logic())?, ask).map(|_| ask.to_string())?;
-        let item: String = d.items.iter().find(|i| i.name.eq_ignore_ascii_case(&item)).map(|i| i.name.clone()).unwrap_or(item);
+        let found: Option<&Item> = d.items.iter().find(|i| i.name.eq_ignore_ascii_case(crate::spoiler::unshown(ask)));
+        let item: String = found.map(|i| i.name.clone()).unwrap_or_else(|| ask.to_string());
         let mut out: Settings = s.clone();
         let mut changed: Vec<String> = Vec::new();
-        for (id, ok, to) in NEEDS {
+        for (id, ok, to) in NEEDS.into_iter().chain(found.map(item_needs).unwrap_or_default()) {
             let now: String = out.get(id).map(shown).unwrap_or_default();
-            if ok.contains(&now.as_str()) {
+            if now == to || ok.contains(&now.as_str()) {
                 continue;
             }
-            out.set(id, wanted(to))?;
+            out.set(id, wanted(out.get(id), to))?;
             changed.push(format!("{id} {now} to {to}"));
         }
         let mut kit: Vec<String> = out.items("starting_items").map(|v| v.to_vec()).unwrap_or_default();
@@ -122,6 +154,7 @@ impl Mode {
             changed.push(format!("starting_items adds {}", added.join(", ")));
         }
         let out: Settings = out.finish()?;
+        crate::slice::plando::item_of(&crate::slice::logic::world_with(d, &plan(&out)?.logic())?, &item)?;
         let mut notes: Vec<String> = vec![format!("{LINE}: test item {item}, settings changed: {}", if changed.is_empty() { "none".to_string() } else { changed.join(", ") }), NOT_BEATABLE.to_string()];
         if crate::start_items::table::GROUPS.iter().any(|g| g.logic == item && matches!(g.recipe, crate::start_items::table::Recipe::Count(..))) {
             notes.push(format!("{LINE}: the new game starts with 1 {item}, not its usual count, so a giver can raise it"));
@@ -503,6 +536,113 @@ pub(crate) mod tests {
             let got: BS<(String, String)> = walk(&mut rf, Some(&root), "Enemy_Scrub_Business_Common", None, i as u16);
             assert!(got.contains(&("Dm_SY_GetInEvent".to_string(), "Event430".to_string())), "sale {i} does not reach Event430");
         }
+    }
+
+    #[test]
+    fn bug_giver_test_places_small_keys_boss_souls_and_enemy_souls() {
+        let d: Data = Data::load().unwrap();
+        let no_pot: &[&str] = &["KF Outside Know it All House Pot 1"];
+        let tcg: &[&str] = &["LW Deku Scrub Near Bridge", "KF Outside Know it All House Pot 1"];
+        let cases: [(&str, &[&str], &[&str]); 16] = [
+            ("Small Key (Forest Temple)", &["shuffle_smallkeys dungeon to keysanity"], &[]),
+            ("Small Key Ring (Forest Temple)", &["key_rings off to selection", "key_rings_dungeons none to forest_temple"], &[]),
+            ("Small Key Ring (Treasure Chest Game)", &["shuffle_treasure_reward", "key_rings_dungeons none to treasure_chest_game"], tcg),
+            ("Small Key (Treasure Chest Game)", &["shuffle_treasure_reward off to keys"], tcg),
+            ("Small Key (Thieves Hideout)", &[], &["KF Sarias House Recovery Heart 1", "KF Outside Know it All House Pot 1"]),
+            ("Boss Key (Forest Temple)", &["shuffle_bosskeys dungeon to keysanity"], &[]),
+            ("Boss Key (Ganons Castle)", &["shuffle_ganon_bosskey dungeon to keysanity"], &[]),
+            ("Queen Gohma Soul", &["shuffle_boss_souls off to dungeons", "navi_return off to everywhere"], no_pot),
+            ("Ganondorf Soul", &["shuffle_boss_souls off to dungeons", "shuffle_ganon_soul false to true", "navi_return off to everywhere"], no_pot),
+            ("Anubis Soul", &["shuffle_enemy_souls false to true", "navi_return off to everywhere"], no_pot),
+            (crate::enemy_souls::souls::REGIONS[0].item, &["shuffle_enemy_souls false to true", "enemy_souls_mode enemies to regional", "navi_return off to everywhere"], no_pot),
+            ("Gold Skulltula Soul", &["shuffle_gold_skulltula_souls off to one"], no_pot),
+            (crate::slice::silver::ROOMS[0].item, &["shuffle_silver_rupees false to true", "navi_return off to everywhere"], &[]),
+            ("Claim Check", &["adult_trade_shuffle false to true"], &[]),
+            ("Chicken", &["adult_trade_shuffle false to true"], &[]),
+            ("Triforce Piece", &["triforce_hunt false to true"], &["LW Deku Scrub Near Bridge"]),
+        ];
+        let mut user: Settings = wallets();
+        user.set(crate::qol::NAVI, Value::s("off")).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        for (item, says, without) in cases {
+            let g: Generated = match generate_data(&d, &user, "giver kinds", &on(&item.to_lowercase())) {
+                Ok(g) => g,
+                Err(e) => {
+                    bad.push(format!("{item}: {e}"));
+                    continue;
+                }
+            };
+            assert_eq!(g.seed_file.giver_test.as_ref().map(|m| m.item.as_str()), Some(item));
+            let missing: Vec<&str> = GIVERS.iter().map(|x| x.0).filter(|l| g.seed_file.placements.get(*l).map(|s| s.as_str()) != Some(item)).collect();
+            let line: &str = g.report.lines().find(|l| l.contains("settings changed:")).unwrap();
+            println!("{line}");
+            if missing != without {
+                bad.push(format!("{item}: not at {missing:?}"));
+            }
+            bad.extend(without.iter().filter(|l| !g.report.contains(&format!("the placement rules refuse {item} at {l}, left out"))).map(|l| format!("{item}: no refusal line for {l}")));
+            bad.extend(says.iter().filter(|s| !line.contains(**s)).map(|s| format!("{item}: the report does not say {s}")));
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    #[test]
+    fn bug_giver_test_moves_pot_gold_twin_and_pickup() {
+        let Some(p) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let g: Generated = generate_data(&d, &wallets(), "giver pot", &on("Deku Nuts (5)")).unwrap();
+        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/giver_test_pot");
+        let _ = std::fs::remove_dir_all(&load);
+        let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &p, &load, "ootrr-giver-test", crate::modpack::Host::Eden).unwrap();
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let s: &spots::Spot = &spots::SPOTS[1];
+        let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(b.root.join("romfs").join(s.file)).unwrap()).unwrap();
+        let y: crate::byml::Byml = crate::byml::Byml::parse(&raw).unwrap();
+        let spot = |h: u64| -> (String, [f32; 3]) {
+            let a: &crate::byml::Node = y.root.get("Actors").unwrap().as_arr().unwrap().iter().find(|a| crate::placement::hash_of(a) == Some(h)).unwrap();
+            (crate::difficulty::ambush::text(a, "Gyaml").to_string(), crate::difficulty::ambush::vec3(a, "Translate").unwrap())
+        };
+        let h: u64 = 15406610986108637956;
+        assert_eq!(spot(crate::pot_slice::twin::twin_hash(h)), ("Obj_Pot_A_01_Gold".to_string(), s.at));
+        let (item, at): (String, [f32; 3]) = spot(crate::pot_slice::twin::pick_hash(h));
+        println!("the pot reveals {item} at {at:?}");
+        assert_eq!(item, "Obj_DekuNut");
+        let up: f32 = at[1] - s.at[1];
+        assert!(at[0] == s.at[0] && at[2] == s.at[2] && (up - crate::pot_slice::twin::LIFT).abs() < 1e-4, "the pickup is at {at:?}");
+    }
+
+    #[test]
+    fn bug_giver_test_story_skips_actorless_items_and_uncredited_keys() {
+        let Some(p) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        for (dir, item, line) in [("soul", "Queen Gohma Soul", "has no actor to hand out in a talk"), ("key", "Small Key (Forest Temple)", "is shown by the story give but not credited to its dungeon")] {
+            let g: Generated = generate_data(&d, &wallets(), "giver story", &on(item)).unwrap();
+            let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/giver_test_story").join(dir);
+            let _ = std::fs::remove_dir_all(&load);
+            let b: crate::slice::edit::Built = match crate::slice::edit::build_for(&g.seed_file, &p, &load, "ootrr-giver-test", crate::modpack::Host::Eden) {
+                Ok(b) => b,
+                Err(e) => {
+                    bad.push(format!("{item}: {e}"));
+                    continue;
+                }
+            };
+            let root: PB = b.root.join("romfs");
+            let f: Flow = flow_of(&mut rf, Some(&root), story::NPC).unwrap();
+            if f.events.iter().any(|e| e.name.starts_with(story::EVENT)) {
+                bad.push(format!("{item}: the Kokiri hands it out"));
+            }
+            if !b.report.contains(&format!("{LINE}: {item} {line}, so the Kokiri {} is left out\n", story::NPC)) {
+                bad.push(format!("{item}: the report does not say the Kokiri is left out"));
+            }
+            assert!(b.report.contains(&format!("{LINE}: {} is moved to", spots::SPOTS[1].name)), "{}", b.report);
+            assert!(crate::flow_extra::analyzed::worked(&mut rf, &root).unwrap().is_none(), "{item}: an edited flow calls a flow its event row does not load");
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     fn kokiri_talk(part: usize) {
