@@ -8,6 +8,7 @@ pub const SKULL_KID: &str = "Skull_Kid_Soul";
 pub const EVENTS: [&str; 2] = ["Deku Baba Sticks", "Deku Baba Nuts"];
 pub const REGIONS: [&str; 4] = ["Deku Tree Lobby", "Forest Temple NW Outdoors", "Forest Temple NE Outdoors", "KF Outside Deku Tree"];
 pub const EXTRA_LOCS: [(&str, &str, &str); 2] = [("Market Guard House", "Market 5 Big Poes", POE), ("Lost Woods", "LW Skull Kid", SKULL_KID)];
+pub const REGIONAL_LOCS: [(&str, &str, &str); 2] = [("Market Guard House", "Market 5 Big Poes", "Hyrule_Field_Soul"), ("Lost Woods", "LW Skull Kid", "Lost_Woods_Soul")];
 pub const FLYING_POT: &str = "Flying_Pot";
 
 pub fn token(kind: &str) -> String {
@@ -266,11 +267,7 @@ fn apply_regional(files: &mut [JS]) -> R<usize> {
             }
         }
     }
-    let extra_reg: [(&str, &str, &str); 2] = [
-        ("Market Guard House", "Market 5 Big Poes", "Hyrule_Field_Soul"),
-        ("Lost Woods", "LW Skull Kid", "Lost_Woods_Soul"),
-    ];
-    for (region, loc, soul) in extra_reg {
+    for (region, loc, soul) in REGIONAL_LOCS {
         match wrap(files, region, loc, soul) {
             1 => done += 1,
             n => return Err(E::Msg(format!("enemy souls: the logic {loc} in {region} was found {n} times instead of once"))),
