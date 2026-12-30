@@ -98,7 +98,7 @@ fn spot_for(k: &Kind, at: [f32; 3], g: Option<&Ground>) -> Option<J> {
         })
         .unwrap_or(12.0)
         .max(0.5);
-    if let Some(n) = k.needs {
+    if let Some(n) = k.room() {
         if n.clear_radius.is_some_and(|r| clear + 1e-4 < r) || n.headroom.is_some_and(|h| head + 1e-4 < h) {
             return None;
         }

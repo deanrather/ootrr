@@ -1663,6 +1663,10 @@
       "clear_radius": 6.0,
       "headroom": 2.301
     },
+    "fight_room": {
+      "clear_radius": 6.0,
+      "why": "Kept out of narrow rooms. Its own room in the Spirit Temple has 7.8 m"
+    },
     "enters_voids": null,
     "spawns_alone": null,
     "companions": [],
@@ -1776,6 +1780,10 @@
     "needs": {
       "clear_radius": 5.3,
       "headroom": 4.0
+    },
+    "fight_room": {
+      "clear_radius": 5.3,
+      "why": "Circles 2.5 m round its home with a body 1.8 m in radius"
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -2225,6 +2233,10 @@
     "needs": {
       "clear_radius": 5.5,
       "headroom": 3.5
+    },
+    "fight_room": {
+      "clear_radius": 5.5,
+      "why": "Miniboss that needs a wide floor to fight on. How 5.5 m was chosen is not recorded"
     },
     "enters_voids": null,
     "enters_water": true,
@@ -2919,6 +2931,10 @@
       "clear_radius": 4.0,
       "headroom": 4.111
     },
+    "fight_room": {
+      "clear_radius": 4.0,
+      "why": "Moves between points on a ring 2 m round its home. How 4 m was chosen is not recorded"
+    },
     "enters_voids": null,
     "spawns_alone": null,
     "companions": [],
@@ -2973,6 +2989,10 @@
       "clear_radius": 2.5,
       "headroom": 4.0
     },
+    "fight_room": {
+      "clear_radius": 2.5,
+      "why": "Kept out of narrow corridors"
+    },
     "enters_voids": null,
     "spawns_alone": true,
     "companions": [],
@@ -3026,6 +3046,10 @@
     "needs": {
       "clear_radius": 2.5,
       "headroom": 3.836
+    },
+    "fight_room": {
+      "clear_radius": 2.5,
+      "why": "Kept out of narrow corridors"
     },
     "enters_voids": null,
     "spawns_alone": null,
@@ -3135,6 +3159,10 @@
       "clear_radius": 8.0,
       "headroom": 1.5
     },
+    "fight_room": {
+      "clear_radius": 8.0,
+      "why": "Keeps the Poe sisters to large open rooms"
+    },
     "enters_voids": null,
     "spawns_alone": null,
     "companions": [],
@@ -3188,6 +3216,10 @@
     "needs": {
       "clear_radius": 8.0,
       "headroom": 3.69
+    },
+    "fight_room": {
+      "clear_radius": 8.0,
+      "why": "Warps up to 10 m from Link, and all 4 vanilla spots of its base kind have 8 m of room"
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -3296,6 +3328,10 @@
       "clear_radius": 8.0,
       "headroom": 1.5
     },
+    "fight_room": {
+      "clear_radius": 8.0,
+      "why": "Keeps the Poe sisters to large open rooms"
+    },
     "enters_voids": null,
     "spawns_alone": null,
     "companions": [],
@@ -3360,6 +3396,10 @@
       "clear_radius": 8.0,
       "headroom": 1.5
     },
+    "fight_room": {
+      "clear_radius": 8.0,
+      "why": "Keeps the Poe sisters to large open rooms"
+    },
     "enters_voids": null,
     "spawns_alone": null,
     "companions": [],
@@ -3412,6 +3452,10 @@
     "needs": {
       "clear_radius": 8.0,
       "headroom": 1.5
+    },
+    "fight_room": {
+      "clear_radius": 8.0,
+      "why": "Keeps the Poe sisters to large open rooms"
     },
     "enters_voids": null,
     "spawns_alone": null,
@@ -3573,6 +3617,10 @@
       "clear_radius": 2.25,
       "headroom": 1.98
     },
+    "fight_room": {
+      "clear_radius": 2.25,
+      "why": "Estimated from its attack reach in the game files, not tried in the game"
+    },
     "enters_voids": null,
     "enters_water": true,
     "enters_water_note": "IsDrownWhenInWater kills Stalchild in water (seen at Zora River 101e03f9d3b6f17c)",
@@ -3624,6 +3672,10 @@
     "needs": {
       "clear_radius": 2.25,
       "headroom": 3.0
+    },
+    "fight_room": {
+      "clear_radius": 2.25,
+      "why": "Estimated from its attack reach in the game files, not tried in the game"
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -11386,6 +11438,10 @@
     "needs": {
       "clear_radius": 2.0,
       "headroom": 2.4
+    },
+    "fight_room": {
+      "clear_radius": 2.0,
+      "why": "Flies in wide circles. In a tight cave in the Desert Colossus it stalled at the ceiling"
     },
     "enters_voids": null,
     "spawns_alone": true,

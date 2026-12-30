@@ -1484,10 +1484,9 @@ mod tests {
         assert!(seen > 0);
         assert_eq!(sunk, 0);
         let low: &Placement = present(d).find(|x| x.1.spot.as_ref().is_some_and(|s| s.floor_drop == Some(0.0))).unwrap().1;
-        let h: u64 = low.hash.unwrap();
-        assert!(d.ground_y("Enemy_Bari", h, low.pos[1]).is_some_and(|y| y >= low.pos[1] + lift - 1e-6));
+        assert!(d.lifted_on("Enemy_Bari", low) >= low.pos[1] + lift - 1e-6);
         let vanilla: &Placement = present(d).find(|x| x.1.kind == "Enemy_Bari").unwrap().1;
-        assert_eq!(d.ground_y("Enemy_Bari", vanilla.hash.unwrap(), vanilla.pos[1]), None);
+        assert_eq!(d.lifted_on("Enemy_Bari", vanilla), vanilla.pos[1]);
     }
 
     fn insane(skip: &str) -> Data {

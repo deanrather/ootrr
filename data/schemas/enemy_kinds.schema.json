@@ -57,6 +57,13 @@
           "required": ["clear_radius", "headroom"],
           "properties": { "clear_radius": { "type": ["number", "null"], "minimum": 0 }, "headroom": { "type": ["number", "null"], "minimum": 0 } }
         },
+        "fight_room": {
+          "description": "Optional. The clear radius the kind needs to fight well, where that is more than its body needs, and why. The fit takes the larger of this and needs.clear_radius. Missing or null: no more than needs.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["clear_radius", "why"],
+          "properties": { "clear_radius": { "type": "number", "exclusiveMinimum": 0 }, "why": { "type": "string", "minLength": 1 } }
+        },
         "enters_voids": { "type": ["boolean", "null"], "description": "True: seen to walk, jump or fall into a void (a hole with no floor under it). False: seen to stop at a void's edge. Null: not seen." },
         "enters_voids_note": { "type": "string", "minLength": 1, "description": "Required when enters_voids is true or false: where and when it was seen." },
         "enters_water": { "type": ["boolean", "null"], "description": "True: seen to walk into deep water and get stuck or stop fighting there. The kind is refused where water_near. Missing or null: not seen." },

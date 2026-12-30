@@ -213,6 +213,12 @@ pub struct Body {
     pub rise: f64,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct FightRoom {
+    pub clear_radius: f64,
+    pub why: String,
+}
+
 pub const SLACK: f64 = 1e-6;
 const ROUNDED: f64 = 0.01;
 
@@ -257,6 +263,7 @@ pub struct Kind {
     pub body: Option<Body>,
     pub scale: Option<Sizes>,
     pub needs: Option<Space>,
+    pub fight_room: Option<FightRoom>,
     pub enters_voids: Option<bool>,
     pub enters_voids_note: Option<String>,
     pub enters_water: Option<bool>,
@@ -286,6 +293,11 @@ fn in_groups(raw: &str) -> bool {
 impl Kind {
     pub fn filter_key(&self) -> &str {
         [self.soul.as_deref(), Some(self.family.as_str())].into_iter().flatten().find(|r| in_groups(r)).unwrap_or(OTHER_SOUL)
+    }
+
+    pub fn room(&self) -> Option<Space> {
+        let fight: f64 = self.fight_room.as_ref().map_or(0.0, |f| f.clear_radius);
+        self.needs.map(|n| Space { clear_radius: n.clear_radius.map(|r| r.max(fight)), ..n })
     }
 
     pub fn is_miniboss(&self) -> bool {
@@ -557,6 +569,12 @@ fn space(v: &J) -> Option<Space> {
     Some(Space { clear_radius: or_null(v.get("clear_radius")?, num)?, headroom: or_null(v.get("headroom")?, num)? })
 }
 
+fn fight_room(v: &J) -> Option<FightRoom> {
+    let clear_radius: f64 = v.get("clear_radius")?.as_f64().filter(|n| *n > 0.0)?;
+    let why: String = text(v.get("why")?).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())?;
+    Some(FightRoom { clear_radius, why })
+}
+
 fn offer(v: &J) -> Option<Offer> {
     Some(Offer { anchor: word(ANCHORS)(v.get("anchor")?)?, space: space(v)? })
 }
@@ -695,6 +713,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         body: maybe(j, w, "body", |v: &J| Some(Body { radius: v.get("radius")?.as_f64()?, height: v.get("height")?.as_f64()?, rise: v.get("rise").map_or(Some(0.0), J::as_f64)? }), "an object with radius, height and an optional rise")?,
         scale: maybe(j, w, "scale", |v: &J| Some(Sizes { min: v.get("min")?.as_f64()?, max: v.get("max")?.as_f64()? }), "an object with min and max")?,
         needs: maybe(j, w, "needs", space, "an object with clear_radius and headroom")?,
+        fight_room: if j.get("fight_room").is_some() { maybe(j, w, "fight_room", fight_room, "null or an object with a clear_radius above 0 and a why")? } else { None },
         enters_voids: voids,
         enters_voids_note: seen,
         enters_water: water,
@@ -1107,7 +1126,7 @@ pub(crate) fn walled(k: &Kind, s: &Spot) -> bool {
 }
 
 pub fn fit_why(k: &Kind, s: Option<&Spot>, scale: f64) -> Result<(), W> {
-    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, s, scale)?;
+    why_at(&k.anchors, k.room().as_ref(), k.enters_voids, k.enters_water, k.movement, s, scale)?;
     if s.is_some_and(|s| walled(k, s)) {
         return Err(W::FitWall);
     }
@@ -1133,10 +1152,6 @@ pub fn resolve_spot<'a>(k: &Kind, p: &'a Placement, scale: f64) -> Option<Resolv
         return Some(ResolvedSpot::Alt(a));
     }
     None
-}
-
-pub fn fits(k: &Kind, p: &Placement) -> bool {
-    resolve_spot(k, p, 1.0).is_some()
 }
 
 pub const NEEDS_FIXING: &str = "needs fixing: ";
@@ -1332,10 +1347,6 @@ impl Data {
         self.gates.get(id)
     }
 
-    pub fn fits(&self, kind: &str, placement: &str) -> bool {
-        self.kind(kind).zip(self.placement(placement)).is_some_and(|(k, p)| fits(k, p))
-    }
-
     pub fn can_be_randomly_placed(&self, kind: &str) -> bool {
         self.kind(kind).is_some_and(|k| k.can_be_randomly_placed)
     }
@@ -1356,18 +1367,10 @@ impl Data {
         self.kinds.get(kind).and_then(|k| k.rank)
     }
 
-    pub fn ground_y(&self, kind: &str, h: u64, y: f64) -> Option<f64> {
-        self.lifted(kind, self.by_hash(h)?.spot.as_ref()?, y)
-    }
-
     pub(crate) fn lifted(&self, kind: &str, s: &Spot, y: f64) -> Option<f64> {
         let k: &Kind = self.kind(kind)?;
         let up: f64 = rise(k, s, 1.0);
         (up.abs() > SLACK).then_some(y + up)
-    }
-
-    pub fn lifted_at(&self, kind: &str, id: &str, y: f64) -> f64 {
-        self.placement(id).and_then(|p| p.spot.as_ref()).and_then(|s| self.lifted(kind, s, y)).unwrap_or(y)
     }
 
     pub fn lifted_on(&self, kind: &str, p: &Placement) -> f64 {
@@ -1509,12 +1512,25 @@ mod tests {
         }
         let open: Vec<&Placement> = d.placements.iter().filter(|p| p.scope == Scope::Enemy && p.can_be_swapped).collect();
         for k in d.placeable() {
-            println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
+            println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| resolve_spot(k, p, 1.0).is_some()).count(), open.len());
         }
         assert_eq!(scoped, 1090);
-        let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
-        assert!(d.fits(&fit.kind, &fit.id));
-        assert!(!d.fits("Enemy_Nobody", &fit.id) && !d.fits(&fit.kind, "nobody"));
+    }
+
+    #[test]
+    fn a_fight_room_needs_a_reason_and_a_width_above_nothing() {
+        let with = |v: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""enters_voids": null"#, &format!(r#""fight_room": {v}, "enters_voids": null"#)), "[]", "{}") };
+        let got: Data = with(r#"{"clear_radius": 4.0, "why": "wide swings"}"#).unwrap();
+        let k: &Kind = got.kind("Enemy_K").unwrap();
+        assert_eq!(k.fight_room, Some(FightRoom { clear_radius: 4.0, why: "wide swings".to_string() }));
+        assert_eq!(k.room(), Some(Space { clear_radius: Some(4.0), headroom: Some(2.0) }));
+        assert_eq!(fit_why(k, Some(&spot_of(Anchor::Floor, Some(3.9), Some(2.0), None)), 1.0), Err(W::FitWide));
+        assert_eq!(fit_why(k, Some(&spot_of(Anchor::Floor, Some(4.0), Some(2.0), None)), 1.0), Ok(()));
+        assert_eq!(with("null").unwrap().kind("Enemy_K").unwrap().fight_room, None);
+        for v in [r#"{"clear_radius": 4.0}"#, r#"{"clear_radius": 4.0, "why": " "}"#, r#"{"why": "x"}"#, r#"{"clear_radius": 0, "why": "x"}"#, r#"{"clear_radius": -1.0, "why": "x"}"#, r#"{"clear_radius": null, "why": "x"}"#, "4.0"] {
+            let e: String = with(v).unwrap_err().to_string();
+            assert!(e.contains("Enemy_K") && e.contains("field fight_room"), "{v}: {e}");
+        }
     }
 
     #[test]
@@ -2435,8 +2451,6 @@ mod tests {
             assert!(p.alt_spot.is_some(), "{id} missing alt_spot");
             assert!(matches!(resolve_spot(poe, p, 1.0), Some(ResolvedSpot::Primary(_))), "{id} poe");
             assert!(matches!(resolve_spot(stalfos, p, 1.0), Some(ResolvedSpot::Alt(_))), "{id} stalfos");
-            assert!(fits(poe, p), "{id} fits poe");
-            assert!(fits(stalfos, p), "{id} fits stalfos");
             if let Some(item_pos) = p.item_spot {
                 assert_eq!(item_pos, p.alt_spot.as_ref().unwrap().pos, "{id} item_spot still at hazard");
             }

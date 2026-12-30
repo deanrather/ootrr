@@ -272,7 +272,7 @@ pub fn pose(k: &Kind, p: &Pl, row: &Row, scale: f64) -> Result<Pose, W> {
     if spot.is_some_and(wet) || !(on_ground || in_air) || (row.wall && in_air) {
         return today(k, p, row, scale, on_ground);
     }
-    let (Some(Space { clear_radius: Some(r), headroom: Some(h) }), Some(s)) = (k.needs, spot) else {
+    let (Some(Space { clear_radius: Some(r), headroom: Some(h) }), Some(s)) = (k.room(), spot) else {
         return Err(if k.needs.is_none_or(|n| n.clear_radius.is_none() || n.headroom.is_none()) { W::FitNoSize } else { W::FitUnmeasured });
     };
     if k.enters_voids == Some(true) && s.has_voids == Some(true) {
@@ -298,7 +298,7 @@ pub fn pose(k: &Kind, p: &Pl, row: &Row, scale: f64) -> Result<Pose, W> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::enemy_rando::data::{fits, Offer as Of};
+    use crate::enemy_rando::data::{resolve_spot, FightRoom, Offer as Of};
     use std::collections::BTreeMap as Tree;
 
     fn pt(x: f64, y: f64, drop: f64, head: f64, clear: f64, slope: f64, reach: bool) -> Pt {
@@ -330,6 +330,7 @@ mod tests {
             enters_voids: None,
             enters_water: None,
             ground_lift: None,
+            fight_room: None,
             ..data().unwrap().kind("Enemy_Stalfos").unwrap().clone()
         }
     }
@@ -586,6 +587,37 @@ mod tests {
     }
 
     #[test]
+    fn a_fight_room_wider_than_the_needs_is_asked_of_the_point() {
+        let fight = |r: f64| -> Option<FightRoom> { Some(FightRoom { clear_radius: r, why: "wide swings".to_string() }) };
+        for a in [A::Floor, A::Air] {
+            let p: Pl = place(vec![]);
+            let mut k: Kind = kind(a, 1.0, 2.0);
+            let r: Row = row(spot_pt(0.0, 9.0, 3.9), vec![]);
+            assert!(go(&k, &p, &r).is_ok(), "{a:?}");
+            k.fight_room = fight(4.0);
+            assert_eq!(go(&k, &p, &r), Err(W::FitWide), "{a:?}");
+            assert!(go(&k, &p, &row(spot_pt(0.0, 9.0, 4.0), vec![])).is_ok(), "{a:?}");
+            assert_eq!(pose(&k, &p, &row(spot_pt(0.0, 9.0, 5.9), vec![]), 1.5), Err(W::FitWide), "{a:?}");
+            k.fight_room = fight(0.5);
+            assert_eq!(go(&k, &p, &row(spot_pt(0.0, 9.0, 0.9), vec![])), Err(W::FitWide), "{a:?}");
+        }
+    }
+
+    #[test]
+    fn the_fight_rooms_in_the_data_change_no_placeable_kinds_clear_radius() {
+        let d: &crate::enemy_rando::data::Data = data().unwrap();
+        let mut n: usize = 0;
+        for k in d.placeable() {
+            assert_eq!(k.room(), k.needs, "{}", k.id);
+            let wide: bool = k.body.zip(k.needs.and_then(|s| s.clear_radius)).is_some_and(|(b, r)| r > b.radius + 0.5);
+            assert_eq!(k.fight_room.as_ref().map(|f| f.clear_radius), k.needs.and_then(|s| s.clear_radius).filter(|_| wide), "{}", k.id);
+            n += usize::from(wide);
+        }
+        println!("FIGHT ROOM {n} placeable kinds");
+        assert!(n > 0);
+    }
+
+    #[test]
     fn voids_and_water_refuse_as_today() {
         let mut p: Pl = place(vec![]);
         let mut k: Kind = kind(A::Floor, 1.0, 2.0);
@@ -764,6 +796,7 @@ mod tests {
         let t: Table = table(1.0);
         let d: &crate::enemy_rando::data::Data = data().unwrap();
         let (nk, ns): (usize, usize) = (t.kinds.len(), t.spots.len());
+        let fits = |k: &Kind, p: &Pl| -> bool { resolve_spot(k, p, 1.0).is_some() };
         let before: Vec<Vec<bool>> = t.kinds.iter().map(|k| t.spots.iter().map(|p| fits(k, p) || p.kind == k.id).collect()).collect();
         let raw: usize = t.kinds.iter().map(|k| t.spots.iter().filter(|p| fits(k, p)).count()).sum();
         let b: usize = before.iter().flatten().filter(|x| **x).count();

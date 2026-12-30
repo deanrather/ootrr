@@ -297,6 +297,7 @@ mod tests {
     use crate::difficulty::extras::{files, gyaml, EXT};
     use crate::difficulty::horde as hz;
     use crate::difficulty::extras::pos as pos_of;
+    use crate::enemy_rando::pose::pose_for;
     use crate::enemy_rando::swap_mix::Mix;
     use crate::enemy_rando::swap_plando::{parse, Entry};
     use crate::enemy_rando::{data as ed, plan, write as ew};
@@ -575,7 +576,7 @@ mod tests {
         let forced: Vec<Entry> = d
             .placements
             .iter()
-            .filter(|p| p.scope == ed::Scope::Enemy && p.source == ed::Source::Vanilla && p.kind == HANGING && !p.id.contains('/') && ed::fits(k, p))
+            .filter(|p| p.scope == ed::Scope::Enemy && p.source == ed::Source::Vanilla && p.kind == HANGING && !p.id.contains('/') && pose_for(k, p, 1.0).is_ok())
             .filter_map(|p| parse(&format!("{}:{:016x}={CEILING}", p.map, p.hash?)).ok())
             .collect();
         let mut all: Vec<Pick> = plan::plan("er-skull", Mix::Vanilla, d, &forced).unwrap();

@@ -275,7 +275,7 @@ pub fn raise(a: &Nd, n: &mut Nd, g: &str) {
     let (Some(h), Some(p)) = (hof(a), pos(n)) else {
         return;
     };
-    let Some(y) = ed::data().ok().and_then(|d| d.ground_y(g, h, f64::from(p[1]))) else {
+    let Some(y) = ed::data().ok().and_then(|d| d.lifted(g, d.by_hash(h)?.spot.as_ref()?, f64::from(p[1]))) else {
         return;
     };
     n.set("Translate", Nd::Arr(vec![Nd::F32(p[0]), Nd::F32(y as f32), Nd::F32(p[2])]));
@@ -1797,7 +1797,7 @@ mod tests {
         let wall: &ed::Placement = d
             .placements
             .iter()
-            .find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped && d.kind("Enemy_Skullwalltula").is_some_and(|k| ed::fits(k, p)))
+            .find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped && d.kind("Enemy_Skullwalltula").is_some_and(|k| ps::pose_for(k, p, 1.0).is_ok()))
             .expect("a Keese place a Skullwalltula fits");
         let picks: Vec<Pk> = vec![
             pick_of("2f912e65996ce773", "Enemy_Keese"),
