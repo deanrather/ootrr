@@ -101,14 +101,14 @@ fn events_of(flows: &[Flow], s: &Spot) -> Res<BS<u16>> {
     Ok(entry_events(f, entry_named(f, &s.1)?))
 }
 
-fn is_guard(name: &str) -> bool {
-    name.contains(GUARD) || name.contains(PAIR)
+fn is_guard(f: &Flow, e: &Entry) -> bool {
+    !e.name.starts_with(PREFIX) && (e.name.contains(GUARD) || e.name.contains(PAIR) || f.events.get(usize::from(e.main)).is_some_and(|x| x.name.starts_with(crate::item_pool::pair_flow::PREFIX)))
 }
 
 fn guard_calls(flows: &[Flow]) -> Res<Vec<(usize, u16)>> {
     let mut out: BS<(usize, u16)> = BS::new();
     for (i, f) in flows.iter().enumerate() {
-        for e in f.entries.iter().filter(|e| is_guard(&e.name)) {
+        for e in f.entries.iter().filter(|e| is_guard(f, e)) {
             let had: usize = out.len();
             for s in &e.subs {
                 let rupee: bool = match f.events.get(usize::from(*s)).map(|x| &x.kind) {
@@ -757,6 +757,23 @@ mod tests {
     }
 
     #[test]
+    fn a_pair_prefixed_upgrade_or_boss_entry_shows_its_fallback_rupee() {
+        for (name, rupee) in [("Success_Prog_BombBag", "TBox_Rupee_Purple"), ("OOTRRGrant_Boss_Forest", "TBox_Rupee_Gold")] {
+            let mut f: Flow = chest();
+            f.events[5].name = format!("{}0", crate::item_pool::pair_flow::PREFIX);
+            f.events[7] = call(7, "Success_", Val::Str(rupee.to_string()), NONE);
+            f.entries[2].name = name.to_string();
+            let mut flows: Vec<Flow> = vec![f];
+            assert_eq!(apply(&mut flows).unwrap(), 1, "{name}");
+            let none: Vec<(String, String, Option<Cont>)> = walk(&flows, (0, 7));
+            assert!(!did(&none, STARTER, WAKE), "{name}");
+            assert!(did(&none, PLAYER, MAKE) && did(&none, PLAYER, SHOW) && did(&none, PLAYER, DROP), "{name}");
+            assert!(none.iter().any(|x| x.1 == MAKE && x.2.as_ref().and_then(|c| c.get("Actor")) == Some(&Val::Arg("ContentName".to_string()))), "{name}");
+            assert!(sound(&flows[0]).is_empty(), "{name}");
+        }
+    }
+
+    #[test]
     fn a_flow_with_no_guarded_chest_is_left_alone_and_a_second_patch_is_refused() {
         let mut plain: Flow = chest();
         plain.entries.retain(|e| !e.name.contains(GUARD));
@@ -856,7 +873,7 @@ mod tests {
             let mut owners: usize = 0;
             for (i, f) in flows.iter().enumerate() {
                 assert!(sound(f).is_empty(), "{}", f.name);
-                for e in f.entries.iter().filter(|e| is_guard(&e.name) && !e.name.starts_with(PREFIX)) {
+                for e in f.entries.iter().filter(|e| is_guard(f, e)) {
                     guards.insert(format!("{}:{}", f.name, e.name));
                     for at in &e.subs {
                         let Kind::Sub { params: Some(c), .. } = &f.events[usize::from(*at)].kind else {
