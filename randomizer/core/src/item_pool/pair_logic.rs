@@ -29,7 +29,7 @@ const INT_LINKS: usize = 5;
 const BIGGER: i16 = 0;
 const SMALLER: i16 = 1;
 const EQUAL: i16 = 2;
-const SETTLE: f32 = 1.0;
+const SETTLE: f32 = 15.0;
 const SAMPLE: f32 = 2.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,7 +191,7 @@ impl<'a> Builder<'a> {
         mark_read(self.a, x.el, x.out)?;
         let el: usize = self.once(format!("delay {x:?} {frames}"), |a, seed| {
             let s: Spec = Spec::node(DELAY, seed)
-                .prop(BOOL, "NoEventPause", word(1))
+                .prop(BOOL, "NoEventPause", word(0))
                 .idle(INT, "DelayBoolValue", word(1))
                 .linked(BOOL, "Bool", x.el, x.out)
                 .constant(F32, "Frame", frames.to_le_bytes().to_vec())
@@ -437,7 +437,7 @@ pub(crate) mod tests {
 
     const DEFS: &str = "Logic/NodeDefinition/Node.Product.111.aidefn.byml.zs";
     const TRIGGER: &str = "TestTrigger";
-    const FRAMES: usize = 12;
+    const FRAMES: usize = 24;
 
     fn real() -> Option<Romfs> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
