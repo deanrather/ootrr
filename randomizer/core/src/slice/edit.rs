@@ -161,10 +161,6 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
     if let Some(a) = age_ops {
         ops.extend(a);
     }
-    let mut seen: crate::start_state::Ops = crate::start_state::visits(&ops);
-    let unseen: Vec<&str> = p.unseen_dungeons();
-    seen.flags.retain(|(n, _)| !unseen.iter().any(|m| n.strip_prefix(crate::start_state::VISIT) == Some(*m)));
-    ops.extend(seen);
     Ok(ops)
 }
 
@@ -899,7 +895,7 @@ pub fn build_data_held_with(
     }
     crate::entr::story::stage(&mut rf, seed, &mut late, &work)?;
     crate::entr::map_labels::stage(&mut rf, &seed.entrances, &mut late, &work)?;
-    crate::area_intros::stage_titles(&mut rf, &mut late, &work, &p.unseen_dungeons())?;
+    crate::area_intros::stage_titles(&mut rf, &mut late, &work)?;
     crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some(), p.tcg_keys)?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
     crate::gates::special::stage_flow(&mut rf, &mut late, &work)?;
@@ -2164,22 +2160,20 @@ mod tests {
     }
 
     #[test]
-    fn feat_skipped_story_scenes_leave_shuffled_dungeons_unvisited() {
+    fn feat_a_new_game_starts_with_no_area_visited() {
         let d: Data = Data::load().unwrap();
-        let visited = |doors: &str, areas: bool| -> Vec<&'static str> {
-            let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        for (doors, areas, zelda) in [("off", false, false), ("off", true, true), ("dungeons", false, true), ("dungeons", true, false)] {
+            let mut s: crate::settings::Settings = aged("child", zelda);
             s.set(crate::area_intros::SETTING, crate::settings::Value::Bool(areas)).unwrap();
-            s.set("open_forest", crate::settings::Value::s("open")).unwrap();
             s.set(crate::entr::mode::SETTING, crate::settings::Value::s(doors)).unwrap();
             let p: crate::slice::support::Plan = plan(&s).unwrap();
-            let o: crate::start_state::Ops = start_state(&d, &seed_of(&d, &s), &p).unwrap();
-            assert!(o.flags.iter().any(|(n, _)| n == "IsVisitLocation.KakarikoVillage"), "{doors}");
-            assert!(o.flags.iter().any(|(n, _)| n == "HavePlayedEvent.Dm_Deku_0000"), "{doors}");
-            crate::entr::pools::DUNGEONS.iter().map(|c| c.map).filter(|m| o.flags.iter().any(|(n, _)| *n == format!("{}{m}", crate::start_state::VISIT))).collect()
-        };
-        for areas in [false, true] {
-            assert_eq!(visited("off", areas), ["InsideTheDekuTree", "DodongoCavern"], "{areas}");
-            assert!(visited("dungeons", areas).is_empty(), "{areas}");
+            let mut flags: Vec<(String, bool)> = start_state(&d, &seed_of(&d, &s), &p).unwrap().flags;
+            flags.extend(p.start_flags());
+            let seen: Vec<&String> = flags.iter().map(|(n, _)| n).filter(|n| n.starts_with("IsVisitLocation.")).collect();
+            assert!(seen.is_empty(), "{doors} {areas} {zelda}: {seen:?}");
+            for n in ["Dm_Deku_0000", "Dm_Kakariko_0000", "Dm_HrlField_0000"] {
+                assert!(flags.contains(&(format!("HavePlayedEvent.{n}"), true)), "{doors} {areas} {zelda}: {n}");
+            }
         }
     }
 
