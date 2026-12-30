@@ -1464,17 +1464,26 @@ pub(super) fn attach_shooter_pack(
     damage: i32,
     convert: &Conversion,
     append: bool,
+    own_slot: Option<&str>,
 ) -> Result<Option<u32>, Fail> {
     check_actor_token(def, at, "donor_actor", donor_actor)?;
     clone_projectile(def, rf, st, at, donor_projectile, projectile_name, range, radius_scale, power_rate, damage, convert)?;
     if append && (st.actor_refs.contains_key("ShooterRef") || refd_opt(es, &pk::actor_file(&n.base), "Components/ShooterRef").is_some()) {
-        return append_shooter_slot(def, es, rf, n, st, at, donor_actor, donor_projectile, projectile_name, None);
+        return append_shooter_slot(def, es, rf, n, st, at, donor_actor, donor_projectile, projectile_name, own_slot);
     }
     let (shooter_src, shooter_len, mut shooter_by): (String, usize, By) = donor_shooter(def, rf, donor_actor)?;
     let first: &mut Nd = shooter_settings(&mut shooter_by)?.first_mut().ok_or(E::Format("attach_shooter_projectile: ShootableActorSettings is empty"))?;
     check_ready_slot(def, at, donor_actor, first)?;
     first.set("Actor", Nd::Str(pk::work(&pk::actor_file(projectile_name))));
-    let slot: Option<u32> = slot_hash(first);
+    let slot: Option<u32> = match own_slot {
+        Some(name) => {
+            let h: u32 = murmur3_32(name.as_bytes(), 0);
+            let key: Nd = if matches!(first.get("KeyHash"), Some(Nd::I32(_))) { Nd::I32(h as i32) } else { Nd::U32(h) };
+            first.set("KeyHash", key);
+            Some(h)
+        }
+        None => slot_hash(first),
+    };
     let shooter_new: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
     st.add_peer(shooter_src.clone(), shooter_len);
     st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
@@ -1498,7 +1507,7 @@ pub(super) fn apply_attach_shooter_projectile(
     let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
     let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
     let damage: i32 = param_s32(def, values, "damage", at)?;
-    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false)?;
+    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false, None)?;
     Ok(())
 }
 
@@ -1526,7 +1535,7 @@ pub(super) fn apply_shooter_move(
     let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
     let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
     let damage: i32 = param_s32(def, values, "damage", at)?;
-    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false)?;
+    attach_shooter_pack(def, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile_name, range, radius_scale, power_rate, damage, &Conversion::default(), false, None)?;
     Ok(())
 }
 

@@ -32,6 +32,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "lead_step", title: "Lead action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional action command of this enemy played in full before the charge (for example BackFlip, to gain distance). Leave empty to charge at once." },
         ParamDef { key: "charge", title: "Charge length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 frames of standing still with the projectile in view." },
         ParamDef { key: "charge_as", title: "Charge AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the charge." },
+        ParamDef { key: "charge_as_seq", title: "Charge AS sequence", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <ASCommand>:<1 to 120> beats played in order during the charge instead of a single Charge AS command." },
         ParamDef { key: "charge_fx", title: "Charge effect key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional effect key of this enemy's own effect user, started with the charge and faded out after the shot or when the attack is interrupted." },
         ParamDef { key: "charge_fx_pulse", title: "Charge effect pulse", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to emit Charge effect key once, or 1 to 120 frames between repeated pulses while charging." },
         ParamDef { key: "face_frames", title: "Turn length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120. The enemy stops turning after this many frames of the charge. 0, or the charge length or more, turns for the whole charge." },
@@ -59,6 +60,7 @@ struct Shot<'a> {
     lead: Option<usize>,
     charge: i32,
     charge_as: &'a str,
+    charge_as_seq: &'a [(&'a str, i32)],
     charge_fx: &'a str,
     charge_fx_pulse: i32,
     face_frames: i32,
@@ -183,11 +185,31 @@ fn follow_through(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     a.add_node(&timed(seed, &[t, play]))
 }
 
+fn parse_charge_beat(s: &str) -> Option<(&str, i32)> {
+    let (name, raw): (&str, &str) = s.split_once(':')?;
+    if name.is_empty() || name.len() > 64 || !name.bytes().all(|b| b.is_ascii_graphic()) {
+        return None;
+    }
+    let frames: i32 = raw.parse().ok()?;
+    if !(1..=120).contains(&frames) {
+        return None;
+    }
+    Some((name, frames))
+}
+
 fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     let timer: usize = a.add_node(&counter(&format!("{seed} charge timer"), shot.charge as f32))?;
-    let cmd: u32 = a.pool.add(shot.charge_as);
-    let empty: u32 = a.pool.add("");
-    let play: usize = a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false))?;
+    let play: usize = if shot.charge_as_seq.is_empty() {
+        let cmd: u32 = a.pool.add(shot.charge_as);
+        let empty: u32 = a.pool.add("");
+        a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false))?
+    } else {
+        let mut beats: Vec<usize> = Vec::with_capacity(shot.charge_as_seq.len());
+        for (i, (as_name, frames)) in shot.charge_as_seq.iter().enumerate() {
+            beats.push(pose(a, &format!("{seed} charge beat {i}"), *frames, as_name)?);
+        }
+        a.add_node(&run_of(&format!("{seed} charge anim seq"), &beats, false))?
+    };
     let mut parts: Vec<usize> = vec![timer, play];
     if shot.face_bone.is_empty() {
         parts.push(face_during(a, &format!("{seed} charge"), shot)?);
@@ -283,6 +305,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let lead_step: String = param_str(&CARD, values, "lead_step", at)?;
     let charge: i32 = param_s32(&CARD, values, "charge", at)?;
     let charge_as: String = param_str(&CARD, values, "charge_as", at)?;
+    let charge_as_seq_raw: Vec<String> = param_str_list(&CARD, values, "charge_as_seq", at)?;
     let charge_fx: String = param_str(&CARD, values, "charge_fx", at)?;
     let charge_fx_pulse: i32 = param_s32(&CARD, values, "charge_fx_pulse", at)?;
     let face_frames: i32 = param_s32(&CARD, values, "face_frames", at)?;
@@ -326,9 +349,16 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         if !charge_fx.is_empty() {
             return Err(refuse("hop_step cannot be combined with charge_fx".into()).into());
         }
+        if !charge_as_seq_raw.is_empty() {
+            return Err(refuse("hop_step cannot be combined with charge_as_seq".into()).into());
+        }
         if !face_bone.is_empty() {
             return Err(refuse("hop_step cannot be combined with face_bone".into()).into());
         }
+    }
+    let mut charge_as_seq: Vec<(&str, i32)> = Vec::new();
+    for s in &charge_as_seq_raw {
+        charge_as_seq.push(parse_charge_beat(s).ok_or_else(|| refuse(format!("Invalid charge_as_seq entry {s:?}: use <ASCommand>:<1 to 120>")))?);
     }
     let mut tune: Vec<(&str, f32)> = Vec::new();
     for s in &hop_tune {
@@ -358,7 +388,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     let projectile: String = derived_projectile_name(&donor_projectile, &n.enemy, &raw_name);
     let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, spare_enemies: false };
-    let donor_slot: Option<u32> = attach_shooter_pack(&CARD, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert, true)?;
+    let own_slot: Option<&str> = (slot == variation).then_some(slot.as_str());
+    let donor_slot: Option<u32> = attach_shooter_pack(&CARD, es, rf, n, st, at, &donor_actor, &donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert, true, own_slot)?;
     if donor_slot != Some(murmur3_32(slot.as_bytes(), 0)) {
         return Err(refuse(format!("the first shooter setting of {donor_actor} is not named {slot}")).into());
     }
@@ -391,7 +422,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         }
         None => None,
     };
-    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, hop };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_as_seq: &charge_as_seq, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, hop };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     if in_action_root {
