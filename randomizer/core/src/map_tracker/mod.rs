@@ -82,7 +82,7 @@ pub fn marks(said: &[(String, Said)]) -> Res<Vec<Mark>> {
             _ => continue,
         };
         let Some(pin): Option<&'static str> = pin_of(area) else { continue };
-        let stone: u32 = u32::try_from(i + 1).map_err(|_| E::Format("map tracker: too many gossip stones"))?;
+        let stone: u32 = u32::try_from(i).map_err(|_| E::Format("map tracker: too many gossip stones"))?;
         out.push(Mark { stone, pin, badge });
     }
     if !out.is_empty() && said.len() != STONES {

@@ -107,9 +107,9 @@ fn feat_every_hint_area_has_a_pin_but_the_four_the_map_does_not_show() {
 fn feat_only_hero_and_foolish_hints_of_pinned_areas_mark_the_map() {
     let ms: Vec<Mark> = marks(&sample()).unwrap();
     let want: [Mark; 3] = [
-        Mark { stone: 1, pin: "Pa_Castle_00", badge: Badge::Hero },
-        Mark { stone: 8, pin: "Pa_DekuTree_00", badge: Badge::Fool },
-        Mark { stone: 40, pin: "Pa_Castle_00", badge: Badge::Hero },
+        Mark { stone: 0, pin: "Pa_Castle_00", badge: Badge::Hero },
+        Mark { stone: 7, pin: "Pa_DekuTree_00", badge: Badge::Fool },
+        Mark { stone: 39, pin: "Pa_Castle_00", badge: Badge::Hero },
     ];
     assert_eq!(ms, want);
     assert_eq!(badges(&ms).unwrap().len(), 2);
@@ -137,21 +137,21 @@ fn feat_real_romfs_the_stones_are_numbered_as_the_game_numbers_them() {
         let pos: usize = root.data[sp..].windows(needle.len()).position(|w| w == needle.as_slice()).unwrap();
         let rel: [u8; 4] = (pos as u32).to_le_bytes();
         let at: usize = root.data[..sp]
-            .windows(8)
+            .windows(16)
             .position(|w| {
-                if w[0..4] != rel {
+                if w[12..16] != rel {
                     return false;
                 }
-                let c: usize = u32::from_le_bytes(w[4..8].try_into().unwrap()) as usize;
+                let c: usize = u32::from_le_bytes(w[0..4].try_into().unwrap()) as usize;
                 c < a.els.len() && a.el_name(c) == "ExecuteEventSetQueryValue"
             })
             .unwrap();
-        let child: usize = u32::from_le_bytes(root.data[at + 4..at + 8].try_into().unwrap()) as usize;
+        let child: usize = u32::from_le_bytes(root.data[at..at + 4].try_into().unwrap()) as usize;
         let slots: [Vec<Slot>; 3] = a.slots(child);
         let slot: &Slot = slots[0].iter().chain(slots[1].iter()).find(|s| s.name == "Value").unwrap();
         seen.insert(label.to_string(), u32::from_le_bytes(slot.val.clone().try_into().unwrap()));
     }
-    let want: BM<String, u32> = STONE_LABELS.iter().enumerate().map(|(i, l)| (l.to_string(), (i + 1) as u32)).collect();
+    let want: BM<String, u32> = STONE_LABELS.iter().enumerate().map(|(i, l)| (l.to_string(), i as u32)).collect();
     assert_eq!(seen, want);
 }
 
