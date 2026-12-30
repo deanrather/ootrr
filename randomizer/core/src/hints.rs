@@ -248,7 +248,7 @@ pub fn chosen(d: &Data, seed: &SeedFile, on: bool) -> Res<Vec<Said>> {
     if on { pick(d, &crate::frost::plain(seed), STONES) } else { Ok(Vec::new()) }
 }
 
-pub fn assigned(rf: &mut Romfs, hints: &[Said]) -> Res<Vec<(String, Said)>> {
+pub fn assigned(rf: &mut Romfs, hints: &[Said], blocks: &Blocks) -> Res<Vec<(String, Said)>> {
     if hints.is_empty() {
         return Ok(Vec::new());
     }
@@ -256,7 +256,7 @@ pub fn assigned(rf: &mut Romfs, hints: &[Said]) -> Res<Vec<(String, Said)>> {
     let es: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(&f)?)?;
     let e: &sarc::Entry = sarc::get(&es, FILE).ok_or(Error::Format("hints: the language archive has no gossip stone text"))?;
     let ls: Vec<String> = labels(&msbt::parse(&e.data)?);
-    let hs: Vec<Said> = spread(&ls, hints);
+    let hs: Vec<Said> = assign(&ls, hints, blocks);
     Ok(ls.into_iter().zip(hs).collect())
 }
 
@@ -293,7 +293,7 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, hints: &[Said], keys: &[
             Ok(b)
         })?);
     }
-    let said: Vec<(String, Said)> = assigned(rf, &hints)?;
+    let said: Vec<(String, Said)> = assigned(rf, hints, &blocked)?;
     Ok((outs, said))
 }
 
