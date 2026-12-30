@@ -29,7 +29,7 @@ const INT_LINKS: usize = 5;
 const BIGGER: i16 = 0;
 const SMALLER: i16 = 1;
 const EQUAL: i16 = 2;
-const SETTLE: f32 = 15.0;
+const SETTLE: f32 = 1.0;
 const SAMPLE: f32 = 2.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +57,6 @@ pub struct Module {
     pub module: String,
     pub path: String,
     pub graph: Vec<u8>,
-    pub members: Vec<Member>,
 }
 
 #[derive(Clone, Copy)]
@@ -191,7 +190,7 @@ impl<'a> Builder<'a> {
         mark_read(self.a, x.el, x.out)?;
         let el: usize = self.once(format!("delay {x:?} {frames}"), |a, seed| {
             let s: Spec = Spec::node(DELAY, seed)
-                .prop(BOOL, "NoEventPause", word(0))
+                .prop(BOOL, "NoEventPause", word(1))
                 .idle(INT, "DelayBoolValue", word(1))
                 .linked(BOOL, "Bool", x.el, x.out)
                 .constant(F32, "Frame", frames.to_le_bytes().to_vec())
@@ -395,14 +394,10 @@ pub fn build(template: &[u8], ms: &[Member], path: &str) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn modules(template: &[u8], seed: &str, ms: &[Member], tags: &mut BS<u16>) -> Res<Vec<Module>> {
-    let mut out: Vec<Module> = Vec::new();
-    for (i, part) in ms.chunks(CHUNK).enumerate() {
-        let (module, path): (String, String) = names(tag_of(&format!("{SEED} {seed} {i}"), tags));
-        let graph: Vec<u8> = build(template, part, &path)?;
-        out.push(Module { module, path, graph, members: part.to_vec() });
-    }
-    Ok(out)
+pub fn module(template: &[u8], seed: &str, ms: &[Member], tags: &mut BS<u16>) -> Res<Module> {
+    let (module, path): (String, String) = names(tag_of(&format!("{SEED} {seed}"), tags));
+    let graph: Vec<u8> = build(template, ms, &path)?;
+    Ok(Module { module, path, graph })
 }
 
 #[cfg(test)]
@@ -437,7 +432,7 @@ pub(crate) mod tests {
 
     const DEFS: &str = "Logic/NodeDefinition/Node.Product.111.aidefn.byml.zs";
     const TRIGGER: &str = "TestTrigger";
-    const FRAMES: usize = 24;
+    const FRAMES: usize = 12;
 
     fn real() -> Option<Romfs> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -657,16 +652,15 @@ pub(crate) mod tests {
         let defs: Byml = rf.read_byml(DEFS).unwrap();
         let ms: Vec<Member> = members();
         assert!(ms.len() > 2 * CHUNK);
-        let mods: Vec<Module> = modules(&was, "test", &ms, &mut BS::new()).unwrap();
-        assert_eq!(mods.len(), ms.len().div_ceil(CHUNK));
-        assert_eq!(mods.iter().flat_map(|m| m.members.clone()).collect::<Vec<Member>>(), ms);
-        assert_eq!(mods.iter().map(|m| &m.path).collect::<BS<&String>>().len(), mods.len());
-        for m in &mods {
+        let mut tags: BS<u16> = BS::new();
+        let mods: Vec<(Module, &[Member])> = ms.chunks(CHUNK).map(|part| (module(&was, "test", part, &mut tags).unwrap(), part)).collect();
+        assert_eq!(mods.iter().map(|m| &m.0.path).collect::<BS<&String>>().len(), mods.len(), "the same seed never names two graphs alike");
+        for (m, part) in &mods {
             let a: Ainb = Ainb::parse(&m.graph).unwrap();
             assert_eq!(audit(&a), Vec::<String>::new());
             assert_eq!(a.write().unwrap(), m.graph);
             assert_eq!(title(&a), Some(stem(&m.path)));
-            assert_eq!(a.find_els(SET).len(), m.members.len() + Ainb::parse(&was).unwrap().find_els(SET).len());
+            assert_eq!(a.find_els(SET).len(), part.len() +Ainb::parse(&was).unwrap().find_els(SET).len());
             check_wiring(&a, base);
             check_defs(&a, base, &defs);
             let guids: BS<&[u8]> = a.els.iter().map(|e| &e[0x2c..0x3c]).collect();

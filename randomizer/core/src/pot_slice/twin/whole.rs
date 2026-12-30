@@ -6,6 +6,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM};
 use std::fs;
 use std::path::PathBuf as PB;
 
+use super::place::tests::{check_streams, Streams};
 use super::{flag_of, kind_of, logic, look, pack, pick_hash, place, seat, twin_hash, Kind};
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
@@ -279,7 +280,9 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
     assert!(rows::sorted(&info).unwrap() && rows::sorted(&game).unwrap());
     // Each id is unique in its group (a room placed twice repeats the game's ids in two groups),
     // and no hash is held twice.
-    for (f, (now, _)) in &files {
+    let mut st: Streams = Streams::default();
+    for (f, (now, was)) in &files {
+        check_streams(f, now, was, logic::BASE, &|id| id.contains("_Gold_"), &mut st);
         let mut hs: BS<u64> = BS::new();
         for a in now.root.get("Actors").and_then(|a| a.as_arr()).unwrap() {
             assert!(hash_of(a).is_none_or(|h| hs.insert(h)), "{f} holds a hash twice");
@@ -293,4 +296,6 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
             }
         }
     }
+    eprintln!("gold twins: {st:?}");
+    assert!(st.apart > 0 && st.rows > 0, "{st:?}");
 }

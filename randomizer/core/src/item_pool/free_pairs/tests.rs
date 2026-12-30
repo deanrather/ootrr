@@ -14,6 +14,7 @@ use crate::modpack::Host;
 use crate::pickup_pack::pack_of;
 use crate::pot_slice::scan::resets;
 use crate::pot_slice::twin::logic::NAME;
+use crate::pot_slice::twin::place::tests::{check_streams, Streams};
 use crate::rsizetable::{Rst, TABLE_PATH};
 use crate::settings::{Settings, Value};
 use crate::slice::generate::{generate_data, GenOpts, Generated};
@@ -206,7 +207,14 @@ fn feat_ground_items_and_gold_skulltulas_of_a_built_seed_turn_into_rupees_when_n
             }
         }
     }
-    let asks: usize = g.seed_file.placements.iter().filter(|(l, i)| (d.cat.by_name(l).is_some_and(pu::is_world) || crate::slice::skulls::is_skull(&d, l)) && for_check(&d, &p, &g.seed_file, l, i).is_some_and(|s| matches!(s.rule, NeedRule::HasEmptyBottle { .. }))).count();
+    let mut st: Streams = Streams::default();
+    for (f, y) in &maps {
+        let was: Byml = m.rf.read_byml(f).unwrap();
+        check_streams(f, y, &was, crate::item_pool::pair_logic::BASE, &|id| id.starts_with("Obj_Rupee_"), &mut st);
+    }
+    eprintln!("free pairs whole: {st:?}");
+    assert!(st.apart > 0 && st.rows > 0 && st.lone < 2.0, "{st:?}");
+    let asks: usize =g.seed_file.placements.iter().filter(|(l, i)| (d.cat.by_name(l).is_some_and(pu::is_world) || crate::slice::skulls::is_skull(&d, l)) && for_check(&d, &p, &g.seed_file, l, i).is_some_and(|s| matches!(s.rule, NeedRule::HasEmptyBottle { .. }))).count();
     let formula: u32 = crate::ap::saved::hash(crate::item_pool::need::EMPTY_BOTTLE);
     let formulas: &[Node] = list.root.get("Data").and_then(|x| x.get("BoolExp")).and_then(|x| x.as_arr()).unwrap();
     assert!(asks > 0 && formulas.iter().any(|r| r.get("Hash") == Some(&Node::U32(formula))), "{asks} spots ask for an empty bottle");

@@ -1,7 +1,7 @@
 //! The scene edit of a twin: a copy of the breakable under the twin's class and hash, the pickup
 //! it reveals, presence conditions on all three, and the logic group that names the new actors.
 
-use std::collections::BTreeSet as BS;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::Kind;
 use crate::byml::{Byml, Node};
@@ -19,6 +19,7 @@ pub const ROOM: &str = "DefaultDungeonRoomIndex";
 /// pickup itself, how it is taken and what its get event does stay those of any placed pickup.
 pub const MOTION: &str = "PlacementMotion_MotionType";
 pub const PLAIN: i32 = 0;
+pub const NEAR: f32 = 10.0;
 /// Pickups whose body cannot fall: a fairy flies, the others have a fixed body.
 pub const FIXED: [&str; 5] = ["Obj_Fairy", "Obj_Heart_Piece", "Obj_Heart_Container", "Obj_Arrow_Fire", "Obj_Token_Gold"];
 
@@ -195,7 +196,54 @@ pub fn group(y: &mut Byml, hash: u64, module: &str, members: &[(String, u64)]) -
     }
     let i: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > hash)).unwrap_or(gs.len());
     gs.insert(i, n);
+    let all: BS<u64> = members.iter().map(|m| m.1).collect();
+    stream(y, &all, &all);
     Ok(())
+}
+
+struct Place {
+    at: Vec<[f32; 3]>,
+    room: Option<Node>,
+    rows: BS<(usize, usize)>,
+}
+
+fn near(a: &[[f32; 3]], b: &[[f32; 3]]) -> bool {
+    let apart = |p: &[f32; 3], q: &[f32; 3]| -> f32 { p.iter().zip(q).map(|(x, z)| (x - z).powi(2)).sum::<f32>().sqrt() };
+    !a.is_empty() && !b.is_empty() && a.iter().all(|p| b.iter().all(|q| apart(p, q) <= NEAR))
+}
+
+fn rows_with(y: &Byml, hs: &[u64]) -> BS<(usize, usize)> {
+    let mut out: BS<(usize, usize)> = BS::new();
+    for (k, name) in SHARED.iter().enumerate() {
+        for (i, g) in y.root.get(name).and_then(|a| a.as_arr()).unwrap_or(&[]).iter().enumerate() {
+            if g.as_arr().unwrap_or(&[]).iter().filter_map(ref_hash).any(|h| hs.contains(&h)) {
+                out.insert((k, i));
+            }
+        }
+    }
+    out
+}
+
+pub fn clusters(y: &Byml, spots: &[Vec<u64>], most: usize) -> Vec<Vec<usize>> {
+    let all: BM<u64, &Node> = actors(y).iter().filter_map(|a| hash_of(a).map(|h| (h, a))).collect();
+    let place = |hs: &Vec<u64>| -> Place {
+        let own: Vec<&Node> = hs.iter().filter_map(|h| all.get(h).copied()).collect();
+        Place {
+            at: own.iter().filter_map(|a| vec3(a, "Translate")).collect(),
+            room: own.iter().find_map(|a| a.get("Dynamic")?.get(ROOM)).cloned(),
+            rows: rows_with(y, hs),
+        }
+    };
+    let ps: Vec<Place> = spots.iter().map(place).collect();
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    for (i, p) in ps.iter().enumerate() {
+        let fits = |j: &usize| -> bool { ps[*j].room == p.room && ps[*j].rows == p.rows && near(&ps[*j].at, &p.at) };
+        match out.iter_mut().find(|c| c.len() < most && c.iter().all(fits)) {
+            Some(c) => c.push(i),
+            None => out.push(vec![i]),
+        }
+    }
+    out
 }
 
 fn ref_hash(n: &Node) -> Option<u64> {
@@ -214,23 +262,26 @@ fn insert_hash(arr: &mut Vec<Node>, h: u64) {
     arr.insert(at, Node::U64(h));
 }
 
-pub fn sync_shared(y: &mut Byml, old: &BS<u64>, add: &[u64]) {
-    if old.is_empty() || add.is_empty() {
+fn stream(y: &mut Byml, old: &BS<u64>, add: &BS<u64>) {
+    if add.is_empty() {
         return;
     }
+    let here: BS<u64> = actors(y).iter().filter_map(hash_of).filter(|h| old.contains(h) || add.contains(h)).collect();
     for k in SHARED {
         let Some(lists) = y.root.get_mut(k).and_then(|a| a.as_arr_mut()) else {
             continue;
         };
-        for g in lists {
-            let Some(arr) = g.as_arr_mut() else {
-                continue;
-            };
+        let mut held: bool = false;
+        for arr in lists.iter_mut().filter_map(|g| g.as_arr_mut()) {
             if arr.iter().filter_map(ref_hash).any(|h| old.contains(&h)) {
+                held = true;
                 for &h in add {
                     insert_hash(arr, h);
                 }
             }
+        }
+        if !held && here.len() > 1 {
+            lists.push(Node::Arr(here.iter().map(|h| Node::U64(*h)).collect()));
         }
     }
 }
@@ -247,8 +298,8 @@ pub fn extend(y: &mut Byml, hash: u64, from: &str, to: &str, members: &[(String,
     let refs: &mut Vec<Node> = g.get_mut("References").and_then(|r| r.as_arr_mut()).ok_or_else(bad)?;
     let old: BS<u64> = refs.iter().filter_map(|r| r.get("Reference").and_then(ref_hash)).collect();
     refs.extend(members.iter().map(|(id, h)| link(id, *h)));
-    let add: Vec<u64> = members.iter().map(|(_, h)| *h).collect();
-    sync_shared(y, &old, &add);
+    let add: BS<u64> = members.iter().map(|m| m.1).collect();
+    stream(y, &old, &add);
     Ok(())
 }
 
@@ -260,7 +311,7 @@ pub fn ids(y: &Byml, hash: u64) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::pot_slice::twin::{kind_of, twin_hash};
 
@@ -474,6 +525,96 @@ mod tests {
             assert_eq!(got, vec![5, 20, 30, 50], "{k}");
             let untouched: Vec<u64> = lists[1].as_arr().unwrap().iter().filter_map(ref_hash).collect();
             assert_eq!(untouched, vec![99], "{k}");
+            assert_eq!(lists.len(), 2, "{k}");
         }
+    }
+
+    fn at(h: u64, x: f32, room: Option<i32>) -> Node {
+        let mut a: Node = pot("Obj_Pot_A_01", h, vec![("Translate", Node::Arr(vec![Node::F32(x), Node::F32(0.0), Node::F32(0.0)]))]);
+        if let Some(r) = room {
+            a.get_mut("Dynamic").unwrap().set(ROOM, Node::I32(r));
+        }
+        a
+    }
+
+    fn row(hs: &[u64]) -> Node {
+        Node::Arr(hs.iter().map(|h| Node::U64(*h)).collect())
+    }
+
+    #[test]
+    fn bug_spots_far_apart_never_share_a_logic_group() {
+        let mut y: Byml = file(vec![at(1, 0.0, None), at(2, 0.0, None), at(3, 91.0, None), at(4, 9.0, None), at(5, 18.0, None), at(6, 1.0, Some(3)), at(7, 2.0, None), at(8, 2.0, None)]);
+        for k in SHARED {
+            y.root.set(k, Node::Arr(vec![row(&[7, 70])]));
+        }
+        let spots: Vec<Vec<u64>> = vec![vec![1, 2], vec![3], vec![4], vec![5], vec![6], vec![7], vec![8], vec![99], vec![98]];
+        assert_eq!(clusters(&y, &spots, 16), [vec![0, 2, 6], vec![1], vec![3], vec![4], vec![5], vec![7], vec![8]]);
+        assert_eq!(clusters(&y, &spots[..3], 1), [vec![0], vec![1], vec![2]]);
+        assert_eq!(clusters(&y, &[vec![1, 3], vec![2]], 16), [vec![0], vec![1]], "a spot counts with all its actors");
+    }
+
+    #[test]
+    fn bug_a_new_logic_group_streams_with_all_its_actors() {
+        let ids = |hs: &[u64]| -> Vec<(String, u64)> { hs.iter().map(|h| (format!("n{h}"), *h)).collect() };
+        let mut y: Byml = file((1..=9).map(|h| at(h, 0.0, None)).collect());
+        group(&mut y, 100, "M", &ids(&[1, 2])).unwrap();
+        assert!(SHARED.iter().all(|k| y.root.get(k).is_none()), "a map without the lists gets none");
+        y.root.set(SHARED[0], Node::Arr(vec![row(&[4, 50])]));
+        y.root.set(SHARED[1], Node::Arr(Vec::new()));
+        group(&mut y, 101, "M", &ids(&[5, 3])).unwrap();
+        group(&mut y, 102, "M", &ids(&[6, 4])).unwrap();
+        group(&mut y, 103, "M", &ids(&[7])).unwrap();
+        extend(&mut y, 103, "M", "N", &ids(&[9])).unwrap();
+        assert_eq!(y.root.get(SHARED[0]), Some(&Node::Arr(vec![row(&[4, 6, 50]), row(&[3, 5]), row(&[7, 9])])));
+        assert_eq!(y.root.get(SHARED[1]), Some(&Node::Arr(vec![row(&[3, 5]), row(&[4, 6]), row(&[7, 9])])));
+    }
+
+    #[derive(Debug, Default)]
+    pub(crate) struct Streams {
+        pub groups: usize,
+        pub rows: usize,
+        pub widest: f32,
+        pub lone: f32,
+        pub apart: usize,
+    }
+
+    pub(crate) fn check_streams(name: &str, now: &Byml, was: &Byml, base: &str, is_spot: &dyn Fn(&str) -> bool, out: &mut Streams) {
+        let span = |ps: &[[f32; 3]]| -> f32 { ps.iter().flat_map(|p| ps.iter().map(move |q| p.iter().zip(q).map(|(a, b)| (a - b).powi(2)).sum::<f32>().sqrt())).fold(0.0, f32::max) };
+        let list = |y: &Byml| -> Vec<Node> { y.root.get(GROUPS).and_then(|a| a.as_arr()).unwrap_or(&[]).to_vec() };
+        let named = |g: &Node| -> Vec<(String, u64)> { g.get("References").and_then(|r| r.as_arr()).unwrap().iter().map(|r| (r.get("Id").and_then(|v| v.as_str()).unwrap().to_string(), r.get("Reference").and_then(ref_hash).unwrap())).collect() };
+        let old: BM<u64, Vec<(String, u64)>> = list(was).iter().map(|g| (hash_of(g).unwrap(), named(g))).collect();
+        let spots: BM<u64, [f32; 3]> = actors(now).iter().filter_map(|a| Some((hash_of(a)?, vec3(a, "Translate")?))).collect();
+        let mut fresh: usize = 0;
+        let mut all: Vec<[f32; 3]> = Vec::new();
+        for g in list(now).iter().filter(|g| g.get("Logic").and_then(|v| v.as_str()).is_some_and(|l| l.contains(base))) {
+            let before: Option<&Vec<(String, u64)>> = old.get(&hash_of(g).unwrap());
+            let refs: Vec<(String, u64)> = named(g);
+            let hs: Vec<u64> = refs.iter().filter(|r| before.is_none_or(|b| !b.contains(r))).map(|r| r.1).collect();
+            assert!(hs.iter().all(|h| spots.contains_key(h)), "{name} names an actor it does not hold");
+            for k in SHARED {
+                let Some(lists) = now.root.get(k).and_then(|a| a.as_arr()) else { continue };
+                let held: Vec<Vec<u64>> = lists.iter().map(|l| l.as_arr().unwrap().iter().filter_map(ref_hash).collect::<Vec<u64>>()).filter(|l| hs.iter().any(|h| l.contains(h))).collect();
+                if held.is_empty() && refs.iter().filter(|r| spots.contains_key(&r.1)).count() < 2 {
+                    continue;
+                }
+                assert_eq!(held.len(), 1, "{name} {refs:?} {k}");
+                assert!(hs.iter().all(|h| held[0].contains(h)) && held[0].windows(2).all(|w| w[0] < w[1]), "{name} {refs:?} {k}");
+                out.rows += 1;
+            }
+            if before.is_some() {
+                continue;
+            }
+            let ps: Vec<[f32; 3]> = hs.iter().map(|h| spots[h]).collect();
+            if refs.iter().filter(|r| is_spot(&r.0)).count() > 1 {
+                assert!(span(&ps) <= NEAR, "{name} {refs:?} is {} m wide", span(&ps));
+                out.widest = out.widest.max(span(&ps));
+            } else {
+                out.lone = out.lone.max(span(&ps));
+            }
+            fresh += 1;
+            all.extend(ps);
+        }
+        out.groups += fresh;
+        out.apart += usize::from(fresh > 1 && span(&all) > NEAR);
     }
 }

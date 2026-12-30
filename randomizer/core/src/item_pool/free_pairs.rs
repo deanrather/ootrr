@@ -9,11 +9,11 @@ use crate::enemy_insanity::give::{actors, checked, list, put_out, source, static
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::rewire;
 use crate::item_pool::need::NeedRule;
-use crate::item_pool::pair_logic::{choose, emit_need, modules, names, settle, Alt, BoolOut, Builder, Member, Module, SEED};
+use crate::item_pool::pair_logic::{choose, emit_need, module, names, settle, Alt, BoolOut, Builder, Member, Module, SEED};
 use crate::placement::hash_of;
 use crate::pot_slice::twin::alt_hash;
 use crate::pot_slice::twin::logic::{setter, BOOL, CHUNK, CREATE, GRAPH};
-use crate::pot_slice::twin::place::{before, claim, claimed, copy_of, extend, free, group, ids, sync_shared, Claim, LINKS, PRESENCE};
+use crate::pot_slice::twin::place::{before, claim, claimed, clusters, copy_of, extend, free, group, ids, Claim, LINKS, PRESENCE};
 use crate::pot_slice::twin::steer::{can, double, file_of, node_of};
 use crate::pots::DROP;
 use crate::romfs::Romfs;
@@ -177,7 +177,6 @@ fn ground(rf: &mut Romfs, j: &Job, fs: &mut Files, tags: &mut BS<u16>, out: &mut
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
             free(y, raw, alt_hash(h), h)?;
             list(y)?.extend([a, b]);
-            sync_shared(y, &BS::from([h]), &[alt_hash(h)]);
             fs.dirty.insert(stat.clone());
             here.entry(stat.clone()).or_default().push((Spot { loc: loc.to_string(), hash: h, file: stat, flag: flag.clone() }, t));
         }
@@ -187,23 +186,24 @@ fn ground(rf: &mut Romfs, j: &Job, fs: &mut Files, tags: &mut BS<u16>, out: &mut
     }
     let template: Vec<u8> = rf.read(GRAPH)?;
     for (stat, spots) in here {
-        let mut taken: Vec<String> = Vec::new();
-        let mut refs: Vec<(String, u64)> = Vec::new();
-        let mut ms: Vec<Member> = Vec::new();
-        for (s, t) in &spots {
-            let alt: &Alt = &j.alts[&s.loc];
-            for (actor, h) in [(&t.new_actor, s.hash), (&alt.pick, alt_hash(s.hash))] {
-                let id: String = id_for(actor, &format!("{SEED} {stat} {h}"), &taken);
-                taken.push(id.clone());
-                refs.push((id, h));
-            }
-            let n: usize = taken.len();
-            ms.push(Member { primary: taken[n - 2].clone(), fallback: taken[n - 1].clone(), rule: alt.rule.clone(), flag: s.flag.clone() });
-        }
-        let made: Vec<Module> = modules(&template, &stat, &ms, tags)?;
         let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
-        for (i, (m, part)) in made.into_iter().zip(refs.chunks(2 * CHUNK)).enumerate() {
-            group(y, fresh(&[raw.as_slice()], &format!("{SEED} {stat} group {i}")), &m.module, part)?;
+        let hashes: Vec<Vec<u64>> = spots.iter().map(|(s, _)| vec![s.hash, alt_hash(s.hash)]).collect();
+        for (i, part) in clusters(y, &hashes, CHUNK).into_iter().enumerate() {
+            let mut taken: Vec<String> = Vec::new();
+            let mut refs: Vec<(String, u64)> = Vec::new();
+            let mut ms: Vec<Member> = Vec::new();
+            for (s, t) in part.iter().map(|k| &spots[*k]) {
+                let alt: &Alt = &j.alts[&s.loc];
+                for (actor, h) in [(&t.new_actor, s.hash), (&alt.pick, alt_hash(s.hash))] {
+                    let id: String = id_for(actor, &format!("{SEED} {stat} {h}"), &taken);
+                    taken.push(id.clone());
+                    refs.push((id, h));
+                }
+                let n: usize = taken.len();
+                ms.push(Member { primary: taken[n - 2].clone(), fallback: taken[n - 1].clone(), rule: alt.rule.clone(), flag: s.flag.clone() });
+            }
+            let m: Module = module(&template, &format!("{stat} {i}"), &ms, tags)?;
+            group(y, fresh(&[raw.as_slice()], &format!("{SEED} {stat} group {i}")), &m.module, &refs)?;
             out.graphs.push((m.path, m.graph));
         }
         out.spots.extend(spots.into_iter().map(|s| s.0));

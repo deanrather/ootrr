@@ -4,6 +4,7 @@ use std::path::PathBuf as PB;
 use super::*;
 use crate::ainb::Input;
 use crate::enemy_rando::data::{data, Death};
+use crate::pot_slice::twin::place::tests::{check_streams, Streams};
 use crate::slice::silver_rooms::is_read;
 
 fn real() -> Option<Romfs> {
@@ -221,11 +222,15 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
         moved += usize::from(s.moved);
         tells += usize::from(s.tell);
     }
+    let mut st: Streams = Streams::default();
     for e in &edits {
         let y: Byml = Byml::parse(&e.bytes).unwrap();
         let mut hs: BS<u64> = BS::new();
         assert!(actors(&y).iter().filter_map(hash_of).all(|h| hs.insert(h)), "{} holds a hash twice", e.file);
+        check_streams(&e.file, &y, &rf.read_byml(&e.file).unwrap(), BASE, &|id| id.starts_with("Enemy_"), &mut st);
     }
+    eprintln!("enemy items: {st:?}");
+    assert!(st.apart > 0 && st.rows > 0, "{st:?}");
     eprintln!("enemy items: {} spots in {} files, {owned} owned ({} copies), {moved} moved, {tells} tells on {:?}, {} new graphs", p.spots.len(), p.maps().len(), p.copies.len(), p.tell_maps(), p.graphs.len());
     assert!(split >= p.spots.len() / 4 && p.picks().len() > p.spots.iter().map(|s| s.pick).collect::<BS<u64>>().len());
     assert!(owned > 0 && owned < p.spots.len() && tells > 0 && tells < p.spots.len());

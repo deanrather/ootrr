@@ -19,7 +19,7 @@ use crate::pickup_persist::Extra;
 use crate::placement::hash_of;
 use crate::pot_slice::twin::alt_hash;
 use crate::pot_slice::twin::logic::{self, Member, ACTOR, BOOL, CREATE, DEAD, DRIVE, FLAG, NAME, SET, STR};
-use crate::pot_slice::twin::place::{before, claim, claimed, extend, group, ids, Claim, FIXED, MOTION, PLAIN, PRESENCE, ROOM};
+use crate::pot_slice::twin::place::{before, claim, claimed, clusters, extend, group, ids, Claim, FIXED, MOTION, PLAIN, PRESENCE, ROOM};
 use crate::pot_slice::twin::steer::file_of;
 use crate::romfs::Romfs;
 use crate::slice::edit::Edited;
@@ -446,13 +446,15 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
     }
     let mut template: Option<Vec<u8>> = None;
     for (stat, spots) in here {
-        for (ci, chunk) in spots.chunks(CHUNK).enumerate() {
+        let hashes: Vec<Vec<u64>> = spots.iter().map(|(_, s)| vec![s.hash, s.pick]).collect();
+        let parts: Vec<Vec<usize>> = clusters(&fs.get(rf, &stat)?.0, &hashes, CHUNK);
+        for (ci, part) in parts.into_iter().enumerate() {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
             let mut taken: Vec<String> = Vec::new();
             let mut refs: Vec<(String, u64)> = Vec::new();
             let mut ms: Vec<Member> = Vec::new();
             let mut reveals: Vec<Option<Reveal>> = Vec::new();
-            for (kind, s) in chunk {
+            for (kind, s) in part.iter().map(|i| &spots[*i]) {
                 let id: String = id_for(kind, &format!("{SEED} {stat} {} enemy", s.hash), &taken);
                 taken.push(id.clone());
                 refs.push((id.clone(), s.hash));
@@ -472,8 +474,8 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             let t: &[u8] = template.as_deref().ok_or(E::Format("enemy items: no template graph"))?;
             let bytes: Vec<u8> = build_with_reveals(t, &ms, &reveals, Some(&path))?;
             out.graphs.push((path, bytes));
-            out.spots.extend(chunk.iter().map(|s| s.1.clone()));
         }
+        out.spots.extend(spots.into_iter().map(|s| s.1));
     }
     fs.write()?;
     for path in out.graphs.iter().map(|g| &g.0).chain(out.copies.iter().filter(|c| c.path != c.from).map(|c| &c.path)) {

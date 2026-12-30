@@ -148,9 +148,10 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
         plan.copies.push(steer::Copy { from: file, path, twins });
         plan.spots.extend(spots.into_iter().map(|s| s.1));
     }
-    for (ci, chunk) in here.chunks(logic::CHUNK).enumerate() {
+    let hashes: Vec<Vec<u64>> = here.iter().map(|s| [Some(s.twin), Some(s.pick), s.alt.as_ref().map(|_| twin::alt_hash(s.pick))].into_iter().flatten().collect()).collect();
+    for (ci, part) in place::clusters(y, &hashes, logic::CHUNK).into_iter().enumerate() {
         let mut refs: Vec<(String, u64)> = Vec::new();
-        let members: Vec<logic::Member> = chunk.iter().map(|s| member(s, &mut refs)).collect();
+        let members: Vec<logic::Member> = part.iter().map(|i| member(&here[*i], &mut refs)).collect();
         let (module, path): (String, String) = logic::names(tag_of(&format!("{} {f} {ci}", twin::SEED), tags));
         let hash: u64 = crate::difficulty::ambush::fresh(&[raw], &format!("{} {f} group {ci}", twin::SEED));
         place::group(y, hash, &module, &refs)?;
