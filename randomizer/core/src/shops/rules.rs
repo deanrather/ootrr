@@ -123,6 +123,16 @@ mod tests {
     }
 
     #[test]
+    fn feat_every_cure_and_refill_is_a_unique_deal() {
+        let d: Data = Data::load().unwrap();
+        let on: Opts = Opts { level: Level::Deals(2), prices: Prices::Weighted, min: 0, max: 95, kinds: Kinds::ALL };
+        for c in &crate::item_pool::cures::CURES {
+            assert_eq!(class(&d, c.item), Some(Class::Unique), "{}", c.item);
+            assert_eq!(at(&d, &on, true, "KF Shop Right Side Bottom Left", c.item), Some(true), "{}", c.item);
+        }
+    }
+
+    #[test]
     fn the_treasure_chest_game_key_is_a_unique_deal_and_the_other_treasure_chest_game_items_are_not_sold() {
         let d: Data = Data::load().unwrap();
         assert_eq!(class(&d, "Small Key (Treasure Chest Game)"), Some(Class::Unique));

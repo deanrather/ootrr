@@ -3,6 +3,7 @@ use std::fmt::Write as W;
 use std::sync::{Mutex, OnceLock};
 
 use crate::error::{Error as E, Res};
+use crate::item_pool::cures;
 use crate::pickup_pack::catalog::{self, Entry, Status};
 use crate::pickup_pack::kit::name_of;
 use crate::pickup_pack::{default_name, Layers, Spec};
@@ -101,7 +102,7 @@ pub const DUNGEON_PREFIX: &str = "Obj_OOTRR_";
 
 /// True for a pickup that is its own item: its own name and get texts, and never put in the pouch.
 pub fn own_identity(name: &str) -> bool {
-    name.starts_with(DUNGEON_PREFIX) || crate::ap::pickup::is_pickup(name) || crate::triforce_look::is_pickup(name)
+    name.starts_with(DUNGEON_PREFIX) || crate::ap::pickup::is_pickup(name) || crate::triforce_look::is_pickup(name) || cures::is_pickup(name)
 }
 
 pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
@@ -142,7 +143,7 @@ pub fn touch(mut p: Pick) -> Pick {
 }
 
 pub fn pick(content: &str) -> Option<Pick> {
-    crate::ap::pickup::pick(content).or_else(|| crate::master_sword::item::pick_of(content)).or_else(|| (content == crate::triforce_look::ACTOR).then(crate::triforce_look::pick)).or_else(|| picks().get(content).cloned())
+    crate::ap::pickup::pick(content).or_else(|| crate::master_sword::item::pick_of(content)).or_else(|| (content == crate::triforce_look::ACTOR).then(crate::triforce_look::pick)).or_else(|| cures::pick_of(content)).or_else(|| picks().get(content).cloned())
 }
 
 /// The pick a Gold Skulltula or holder kit can carry: the chosen build when its layers fit a kit,
@@ -162,7 +163,7 @@ pub fn kit_pick(content: &str) -> Option<Pick> {
 
 /// The pick that builds the pickup pack `pack`.
 pub fn by_pack(pack: &str) -> Option<Pick> {
-    crate::ap::pickup::by_pack(pack).or_else(|| crate::master_sword::item::by_pack(pack)).or_else(|| crate::triforce_look::by_pack(pack)).or_else(|| picks().values().find(|p| p.pack == pack).cloned())
+    crate::ap::pickup::by_pack(pack).or_else(|| crate::master_sword::item::by_pack(pack)).or_else(|| crate::triforce_look::by_pack(pack)).or_else(|| cures::by_pack(pack)).or_else(|| picks().values().find(|p| p.pack == pack).cloned())
 }
 
 fn family(i: &Item) -> Option<&'static str> {
@@ -217,6 +218,9 @@ fn judge(d: &Data, item: &str, at: Spot) -> bool {
     if item == crate::triforce::ITEM {
         return at == Spot::Free || crate::triforce_look::pick().kit_spec().is_ok();
     }
+    if let Some(c) = cures::by_item(item) {
+        return at == Spot::Free || c.pick().kit_spec().is_ok();
+    }
     if at != Spot::Skull && crate::dungeon_packs::of(d, item).is_some() {
         return true;
     }
@@ -240,6 +244,9 @@ pub fn resolve(d: &Data, item: &str, tier: Option<&str>) -> Res<Pick> {
     let i: &Item = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
     if item == crate::triforce::ITEM {
         return Ok(crate::triforce_look::pick());
+    }
+    if let Some(c) = cures::by_item(item) {
+        return Ok(c.pick());
     }
     if let Some(p) = crate::dungeon_packs::of_item(i).map(|p| p.pick()).or_else(|| crate::ap::pickup::pick_of_item(i)) {
         return Ok(p);
@@ -270,7 +277,7 @@ pub fn resolve_kit(d: &Data, item: &str, tier: Option<&str>) -> Res<Pick> {
         return Ok(p);
     }
     let p: Pick = resolve(d, item, tier)?;
-    if item == crate::bombchu_bag::ITEM || item == crate::triforce::ITEM {
+    if item == crate::bombchu_bag::ITEM || item == crate::triforce::ITEM || cures::is_cure_item(item) {
         p.kit_spec()?;
         return Ok(p);
     }
@@ -486,6 +493,30 @@ mod tests {
         assert!(top_only(&d, "Deku Nut Capacity") && !top_only(&d, "Bomb Bag"));
         assert_eq!(top("NutBag"), Some("Item_NutBag_Large"));
         assert_eq!(shield("Deku Shield"), Some("Obj_Shield_Deku"));
+    }
+
+    #[test]
+    fn feat_every_cure_and_refill_lies_on_the_ground_in_a_pot_and_at_a_skulltula() {
+        let d: Data = d();
+        for c in &cures::CURES {
+            for at in [Spot::Free, Spot::Pot, Spot::Skull] {
+                assert!(placeable(&d, c.item, at), "{} {at:?}", c.item);
+            }
+            assert!(crate::pot_slice::pickup::known(&d, c.item) && crate::pot_slice::pickup::holds(c.item), "{}", c.item);
+            let i: &Item = d.item(c.item).unwrap();
+            assert_eq!((i.actor.as_deref(), i.adv, i.kind.as_str()), (Some(c.actor), false, "Item"));
+            let p: Pick = c.pick();
+            assert_eq!(resolve(&d, c.item, None).unwrap(), p);
+            assert_eq!(resolve_kit(&d, c.item, None).unwrap(), p);
+            assert_eq!(pick(c.actor), Some(p.clone()));
+            assert_eq!(crate::slice::pickups::ground_actor(c.item).is_none(), c.built(), "{}", c.item);
+            assert_eq!(by_pack(c.ground), c.built().then_some(p), "{}", c.item);
+            for n in &c.names()[1..] {
+                assert_eq!(own_identity(n), c.built(), "{n}");
+            }
+            assert!(!own_identity(c.actor));
+        }
+        assert!(!cures::is_cure_item("Recovery Heart") && !cures::is_cure_item("Magic Jar (Large)"));
     }
 
     #[test]

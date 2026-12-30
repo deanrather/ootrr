@@ -1,7 +1,7 @@
 use crate::slice::data::Data;
 use crate::slice::key_spots::{placeable, Spot};
 
-pub const PICKUPS: [(&str, &str); 22] = [
+pub const PICKUPS: [(&str, &str); 23] = [
     ("Rupee (1)", "Obj_Rupee_Green"),
     ("Rupees (5)", "Obj_Rupee_Blue"),
     ("Rupees (20)", "Obj_Rupee_Red"),
@@ -24,6 +24,7 @@ pub const PICKUPS: [(&str, &str); 22] = [
     ("Gold Skulltula Token", "Obj_Token_Gold"),
     ("Business Scrub Seed", "Obj_ScrubBusinessSeed"),
     ("Magic Jar (Large)", "Obj_MagicJar_Large"),
+    ("Small Magic Jar", "Obj_MagicJar_Small"),
 ];
 
 pub const TOKEN: &str = "Obj_Token_Gold";

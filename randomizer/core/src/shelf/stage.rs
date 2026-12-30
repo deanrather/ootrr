@@ -693,7 +693,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut want: Vec<(String, Option<String>)> = Vec::new();
         let mut packs: BS<crate::dungeon_packs::Pack> = BS::new();
-        for i in d.items.iter().filter(|i| crate::shops::rules::class(&d, &i.name).is_some() && i.name != crate::bombchu_bag::ITEM && i.name != crate::master_sword::ITEM) {
+        for i in d.items.iter().filter(|i| crate::shops::rules::class(&d, &i.name).is_some() && i.name != crate::bombchu_bag::ITEM && i.name != crate::master_sword::ITEM && !crate::item_pool::cures::is_cure_item(&i.name)) {
             if let Some(p) = crate::dungeon_packs::of(&d, &i.name) {
                 match crate::shops::jobs::deal(&d, &i.name, None, 10).unwrap() {
                     What::Deal { item, model, .. } => {

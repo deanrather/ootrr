@@ -202,8 +202,16 @@ fn s(x: &str) -> Node {
 }
 
 impl Cure {
+    pub fn built(&self) -> bool {
+        self.ground != JAR
+    }
+
+    pub fn own(&self) -> Vec<String> {
+        self.names().into_iter().take(if self.built() { 4 } else { 1 }).collect()
+    }
+
     pub fn pick(&self) -> Pick {
-        let built: bool = self.ground != JAR;
+        let built: bool = self.built();
         let mut args: Vec<String> = vec!["--name".to_string(), self.ground.to_string()];
         if built {
             args.extend(["--heap".to_string(), PICKUP_HEAP.to_string()]);
@@ -225,6 +233,26 @@ impl Cure {
 
 pub fn picks() -> Vec<Pick> {
     CURES.iter().map(|c| c.pick()).collect()
+}
+
+pub fn by_item(item: &str) -> Option<&'static Cure> {
+    CURES.iter().find(|c| c.item == item)
+}
+
+pub fn is_cure_item(item: &str) -> bool {
+    by_item(item).is_some()
+}
+
+pub fn pick_of(content: &str) -> Option<Pick> {
+    CURES.iter().find(|c| c.actor == content).map(|c| c.pick())
+}
+
+pub fn by_pack(pack: &str) -> Option<Pick> {
+    CURES.iter().find(|c| c.built() && c.ground == pack).map(|c| c.pick())
+}
+
+pub fn is_pickup(name: &str) -> bool {
+    CURES.iter().filter(|c| c.built()).any(|c| c.names()[1..].iter().any(|n| n == name))
 }
 
 pub fn sources() -> Vec<String> {
@@ -414,8 +442,10 @@ pub fn words(raw: &[u8]) -> Res<Vec<u8>> {
     let b: Vec<u8> = sarc::get(&es, MESSAGES).ok_or_else(|| bad(format!("a message archive has no {MESSAGES}")))?.data.clone();
     let mut m: Msbt = msbt::parse(&b)?;
     for c in &CURES {
-        for (sfx, t) in texts(c) {
-            m.put_tokens(&format!("{}_{sfx}", c.actor), &[Tok::Text(t.to_string())])?;
+        for n in c.own() {
+            for (sfx, t) in texts(c) {
+                m.put_tokens(&format!("{n}_{sfx}"), &[Tok::Text(t.to_string())])?;
+            }
         }
     }
     sarc::set(&mut es, MESSAGES, m.write()?);
@@ -732,8 +762,11 @@ mod tests {
             let es: Vec<Entry> = sarc::parse(&raw(&mut rf,&late, &l)).unwrap();
             let m: Msbt = msbt::parse(&sarc::get(&es, MESSAGES).unwrap().data).unwrap();
             for c in &CURES {
-                for (sfx, t) in texts(c) {
-                    assert_eq!(m.text(&format!("{}_{sfx}", c.actor)).unwrap(), vec![Tok::Text(t.to_string())], "{l}");
+                assert_eq!(c.own().len(), if c.item == "Small Magic Jar" { 1 } else { 4 });
+                for n in c.own() {
+                    for (sfx, t) in texts(c) {
+                        assert_eq!(m.text(&format!("{n}_{sfx}")).unwrap(), vec![Tok::Text(t.to_string())], "{l} {n}");
+                    }
                 }
             }
         }
@@ -768,12 +801,37 @@ mod tests {
             for n in ground[1..].iter().filter(|n| n.as_str() != JAR) {
                 let es: &Vec<Entry> = &x.packs[n];
                 assert!(es.iter().all(|e| e.name.len() <= MAX_PATH), "{n}");
+                assert_eq!(es.iter().any(|e| e.name.contains(CURE)), !c.built(), "{n}");
                 let w: &Node = rows::need(&pouches, n, POUCH_INFO).unwrap();
                 assert_eq!(text(w, rows::DEAL), Some(rows::QUIET_DEAL), "{n}");
                 let own: &Node = rows::need(&pouches, c.actor, POUCH_INFO).unwrap();
                 assert_eq!((int(w, HEAL), int(w, MAGIC)), (int(own, HEAL), int(own, MAGIC)), "{n}");
                 assert!(w.get("BottleItem").is_none() && w.get("IsFairy").is_none(), "{n}");
             }
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn feat_every_item_builds_its_shelf_from_the_staged_pack() {
+        let Some(r) = root() else { return };
+        let (mut rf, late) = staged(&r);
+        let base: PB = std::env::temp_dir().join(format!("ootrr_cures_shelf_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        for o in late {
+            let p: PB = base.join(&o.path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, &o.z).unwrap();
+        }
+        let langs: Vec<String> = crate::hints::languages(&rf).unwrap();
+        let mals: Vec<u8> = raw(&mut rf, late, &langs[0]);
+        for c in &CURES {
+            let n: String = crate::shelf::shelf_name(c.actor, 100);
+            let sh: crate::shelf::actor::Shelf = crate::shelf::actor::make(&mut rf, Some(&base), c.actor, None, &n, 100).unwrap_or_else(|e| panic!("{}: {e}", c.item));
+            assert_eq!(sh.who, c.actor);
+            let es: Vec<Entry> = sarc::parse(&sh.pack).unwrap();
+            assert!(es.iter().all(|e| e.name.len() <= MAX_PATH), "{n}");
+            crate::shelf::text::archive(&mals, &[sh.who]).unwrap_or_else(|e| panic!("{}: {e}", c.item));
         }
         let _ = std::fs::remove_dir_all(&base);
     }

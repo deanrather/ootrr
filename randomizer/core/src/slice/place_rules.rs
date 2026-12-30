@@ -97,7 +97,7 @@ pub const JUNK: [&str; 17] = [
 ];
 
 pub fn junk(d: &Data, item: &str) -> bool {
-    JUNK.contains(&item) || d.item(item).is_some_and(|i| !i.adv && i.kind == "Shop" && item != "Sold Out")
+    JUNK.contains(&item) || crate::item_pool::cures::is_cure_item(item) || d.item(item).is_some_and(|i| !i.adv && i.kind == "Shop" && item != "Sold Out")
 }
 
 pub fn swap_low_junk(w: &World, table: &[(&str, u64)], got: &mut Placement, l: LocId, others: &[LocId], ok: &dyn Fn(ItemId, LocId) -> bool, rng: &mut crate::rng::Rng) {
@@ -206,6 +206,15 @@ mod tests {
     }
 
     parts!(small_keys_at_new_game, open_gate_seeds_0_to_49 = 0, open_gate_seeds_50_to_99 = 50, open_gate_seeds_100_to_149 = 100, open_gate_seeds_150_to_199 = 150);
+
+    #[test]
+    fn feat_every_cure_and_refill_counts_as_junk() {
+        let d: Data = Data::load().unwrap();
+        for c in &crate::item_pool::cures::CURES {
+            assert!(super::junk(&d, c.item), "{}", c.item);
+        }
+        assert!(!super::junk(&d, "Piece of Heart") && !super::junk(&d, "Bottle"));
+    }
 
     #[test]
     fn with_every_dungeon_item_anywhere_none_lands_at_the_new_game_checks() {

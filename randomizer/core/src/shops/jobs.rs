@@ -180,6 +180,16 @@ mod tests {
     }
 
     #[test]
+    fn feat_every_cure_and_refill_is_sold_as_its_own_item_actor() {
+        let d: Data = Data::load().unwrap();
+        for c in &crate::item_pool::cures::CURES {
+            let j: Job = parse(&d, &format!("{PLAIN_SHELF}={}@20", c.item)).unwrap();
+            assert_eq!(j.what, What::Deal { item: c.actor.into(), price: 20, model: None }, "{}", c.item);
+            assert!(j.once(), "{}", c.item);
+        }
+    }
+
+    #[test]
     fn an_upgrade_deal_stands_with_the_tier_its_view_names() {
         let d: Data = Data::load().unwrap();
         let l: Layout = with_deals(&[(WALLET_SHELF, "Progressive Wallet", 55)]);
