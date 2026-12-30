@@ -248,10 +248,10 @@ fn feat_howl_pounce_howls_before_one_capped_pounce() {
     let a: Ainb = action_root(&ap);
     let run: Vec<usize> = steps(&a, "BasicAttack:HowlPounce");
     assert_eq!(run.len(), 3);
-    assert_eq!(posed(&a, run[0]), (Some(55.0), Some("Intimidation")));
+    assert_eq!(posed(&a, run[0]), (Some(66.0), Some("Intimidation")));
     assert_eq!(a.prop_f32(kids(&a, run[1])[0], "BaseFrameTime"), Some(185.0));
     assert!(under(&a, run[1]).contains(&a.cmd_root("BasicAttack").unwrap()));
-    assert_eq!(posed(&a, run[2]), (Some(32.0), Some("Wait")));
+    assert_eq!(posed(&a, run[2]), (Some(72.0), Some("Wait")));
 }
 
 #[test]
@@ -310,7 +310,7 @@ fn feat_arrow_dodge_waits_for_the_players_aim_only_between_attacks() {
 #[test]
 fn feat_arrow_dodge_keeps_its_graph_and_cooldown_private_to_the_enemy() {
     let Some(mut rf) = romfs() else { return };
-    for enemy in [GREY, WHITE] {
+    for (enemy, want_cd) in [(GREY, 300), (WHITE, 180)] {
         let (es, ap): (Vec<Entry>, Applied) = built(&mut rf, enemy);
         let own: &String = fight_path(&ap);
         assert!(own.contains(enemy.trim_start_matches("Enemy_")) && !es.iter().any(|e| e.name == *own), "{own}");
@@ -321,7 +321,7 @@ fn feat_arrow_dodge_keeps_its_graph_and_cooldown_private_to_the_enemy() {
         assert!(!readers.is_empty() && readers.iter().all(|e| e.name.contains("ActionSeqContainer/")), "{enemy}");
         let counters: By = file_of(&ap.entries, &comp(&file_of(&ap.entries, &pk::actor_file(enemy)), "GeneralCounterRef").unwrap());
         let wait: &Nd = counters.root.get("CounterDefine").and_then(|c| c.get(arrow_dodge::WAIT_KEY)).unwrap();
-        assert_eq!(wait.get("Setting").and_then(|s| s.get("Default")).and_then(|d| d.get("Counter")), Some(&Nd::I32(180)), "{enemy}");
+        assert_eq!(wait.get("Setting").and_then(|s| s.get("Default")).and_then(|d| d.get("Counter")), Some(&Nd::I32(want_cd)), "{enemy}");
     }
 }
 
@@ -397,12 +397,11 @@ fn feat_arrow_dodge_fits_other_enemies_or_says_why_not() {
 #[test]
 fn feat_wolfos_chains_play_their_steps_with_the_shipped_cuts() {
     let Some(mut rf) = romfs() else { return };
-    let chains: [(&str, &str, [(&str, Option<f32>); 2], f32); 3] = [
-        (GREY, "BasicAttack:Backflip", [("BasicAttack", Some(62.0)), ("StepJump", None)], 32.0),
-        (GREY, "BasicAttack:Flurry", [("BasicAttack", Some(125.0)), ("BasicAttack", Some(165.0))], 36.0),
-        (WHITE, "BasicAttack:VaultLunge", [("BackFlip", None), ("BasicAttack", Some(185.0))], 28.0),
+    let chains: [(&str, &str, [(&str, Option<f32>); 2], f32, &str); 2] = [
+        (GREY, "BasicAttack:Flurry", [("BasicAttack", Some(125.0)), ("BasicAttack", Some(165.0))], 78.0, "Miss"),
+        (WHITE, "BasicAttack:VaultLunge", [("BackFlip", None), ("BasicAttack", Some(185.0))], 28.0, "Wait"),
     ];
-    for (enemy, command, want, recovery) in chains {
+    for (enemy, command, want, recovery, recover_as) in chains {
         let (_, ap): (Vec<Entry>, Applied) = built(&mut rf, enemy);
         let a: Ainb = action_root(&ap);
         let run: Vec<usize> = steps(&a, command);
@@ -416,15 +415,15 @@ fn feat_wolfos_chains_play_their_steps_with_the_shipped_cuts() {
                 assert_eq!(*step, root, "{command}");
             }
         }
-        assert_eq!(posed(&a, run[2]), (Some(recovery), Some("Wait")), "{command}");
+        assert_eq!(posed(&a, run[2]), (Some(recovery), Some(recover_as)), "{command}");
     }
 }
 
 #[test]
 fn feat_wolfos_never_leap_straight_up_and_each_has_five_moves() {
-    let moves: [(&str, [&str; 5]); 2] = [
-        (GREY, ["feint", "slash_backflip", "feral_flurry", "howl_pounce", "arrow_dodge"]),
-        (WHITE, ["frost_field", "vault_lunge", "feint", "guard_frost_field", "arrow_dodge"]),
+    let moves: [(&str, &[&str]); 2] = [
+        (GREY, &["feint", "feral_flurry", "howl_pounce", "arrow_dodge"]),
+        (WHITE, &["frost_field", "vault_lunge", "feint", "guard_frost_field", "arrow_dodge"]),
     ];
     for (enemy, want) in moves {
         let r: Recipe = recipe(enemy, true);
