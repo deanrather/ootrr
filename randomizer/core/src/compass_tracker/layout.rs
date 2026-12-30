@@ -4,9 +4,9 @@ use crate::flair::hud;
 use crate::map_tracker::layout::{region_group, LOCATION_BUIL};
 use crate::sarc::{self, Entry};
 
-pub const READY_RGBA: &[u8] = include_bytes!("assets/ready_compass.rgba");
-pub const LOCKED_RGBA: &[u8] = include_bytes!("assets/soul_locked.rgba");
-pub const CLEARED_RGBA: &[u8] = include_bytes!("assets/cleared_check.rgba");
+pub const READY_RGBA: &[u8] = include_bytes!("assets/gold_compass.rgba");
+pub const LOCKED_RGBA: &[u8] = include_bytes!("assets/grey_compass.rgba");
+pub const CLEARED_RGBA: &[u8] = include_bytes!("assets/cleared_compass.rgba");
 
 pub const MAP_MENU_BUIL: &str = "MapMenu_00.buil";
 pub const READY_PANE: (&str, u64) = ("P_IconBase_00", 0xaa2d30e423338546);

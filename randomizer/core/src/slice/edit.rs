@@ -1202,7 +1202,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         notes.push(format!("The Archipelago client cannot see these checks, which hold your own items: {}", unmarked.join(", ")));
     }
     if !untracked.is_empty() {
-        notes.push(format!("Progressive Compasses: these checks cannot be tracked, so their areas never show as cleared: {}", untracked.join(", ")));
+        notes.push(format!("Gold Compasses: these checks cannot be tracked, so their areas never show as cleared: {}", untracked.join(", ")));
     }
     if ocarina_held {
         notes.push(crate::ocarina_hold::NOTE.to_string());

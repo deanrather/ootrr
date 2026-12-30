@@ -452,10 +452,11 @@ pub fn shop_text(text: &str) -> String {
 
 fn area_text(m: &mut Msbt, own: &str, tag: &str) -> Res<()> {
     let a: &crate::progressive_compasses::AreaCompass = crate::progressive_compasses::area_of_tag(tag).ok_or_else(|| E::Msg(format!("dungeon packs: {tag} is not an area compass")))?;
-    let line: String = format!("You found the Compass for {}! Check the Map to see what still awaits across those lands.", a.place);
+    let cap: String = crate::compass_gold::caption();
     m.put_markup(&format!("{own}_Name"), a.item)?;
-    m.put_markup(&format!("{own}_GetMessage"), &line)?;
-    m.put_markup(&crate::shelf::text::caption(own), &line)?;
+    m.put_markup(&format!("{own}_GetMessage"), &crate::compass_gold::area_line(a))?;
+    m.put_markup(&format!("{own}_GetCaption"), &cap)?;
+    m.put_markup(&crate::shelf::text::caption(own), &cap)?;
     Ok(())
 }
 

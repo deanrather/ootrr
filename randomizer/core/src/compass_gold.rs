@@ -16,6 +16,7 @@ use crate::key_colors::actor::{renamed, PROJECT};
 use crate::key_colors::look::{mean, metal, model_file};
 use crate::modpack::Pack;
 use crate::msbt::{self, Msbt, Tok};
+use crate::npc_hints::layout;
 use crate::pickup_pack::actor::MODEL_REF;
 use crate::pickup_pack::closure::{actor_file, local, COMPONENTS};
 use crate::pickup_pack::pack_of;
@@ -44,9 +45,27 @@ pub const SRC_TEX: &str = "Mt_Item_Dungeon_Compass_Alb";
 pub const NEW_TEX: &str = "Mt_Item_Ootrr_CompassGd_Alb";
 pub const ENTRY_PREFIX: &str = "Success_AreaCompass_";
 const GOLD: [u8; 3] = [245, 200, 58];
-const NAME: &str = "Golden Compass";
-const GET_MSG: &str = "You found a Golden Compass!";
-const CAPTION: &str = "Check the Map to see what still awaits.";
+const NAME: &str = "Gold Compass";
+const GET_MSG: &str = "You found a Gold Compass!";
+const CAPTION: &str = "Marks your Map: gold means treasure awaits now, grey means come back later and a check mark means all is found.";
+const DUNGEON_TAIL: &str = "Check your Map to see whether treasure awaits you there now.";
+const AREA_TAIL: &str = "Check your Map to see whether treasure awaits you across those lands.";
+
+fn found(place: &str, tail: &str) -> String {
+    format!("You found the Gold Compass for {place}! {tail}")
+}
+
+fn with_caption(line: &str) -> String {
+    layout(&format!("{line}|{CAPTION}"), "")
+}
+
+pub fn caption() -> String {
+    layout(CAPTION, "")
+}
+
+pub fn area_line(a: &AreaCompass) -> String {
+    layout(&found(a.place, AREA_TAIL), "")
+}
 
 pub fn shape(shown: &str) -> &str {
     if shown == ACTOR { SRC_ACTOR } else { shown }
@@ -240,21 +259,17 @@ pub fn text_file(raw: &[u8]) -> Res<Vec<u8>> {
     let mut get: Msbt = msbt_of(&es, FILE)?;
     for d in MAP_DUNGEONS {
         let place: Vec<Tok> = crate::dungeon_text::name(&places, place_label(d))?;
-        let mut line: Vec<Tok> = msbt::from_markup("You found the Golden Compass for ")?;
-        line.extend(place);
-        line.extend(msbt::from_markup("! Check the Map to see what still awaits inside.")?);
-        get.put_tokens(&gold_label(d), &line)?;
+        get.put_markup(&gold_label(d), &with_caption(&found(&msbt::to_markup(&place), DUNGEON_TAIL)))?;
     }
     for a in &AREAS {
-        let line: String = format!("You found the Compass for {}! Check the Map to see what still awaits across those lands.", a.place);
-        get.put_markup(&area_label(a.tag), &line)?;
+        get.put_markup(&area_label(a.tag), &with_caption(&found(a.place, AREA_TAIL)))?;
     }
     sarc::set(&mut es, FILE, get.write()?);
     let mut pouch: Msbt = msbt_of(&es, POUCH_MSG)?;
     pouch.put_markup(&format!("{ACTOR}_Name"), NAME)?;
     pouch.put_markup(&format!("{ACTOR}_GetMessage"), GET_MSG)?;
-    pouch.put_markup(&format!("{ACTOR}_GetCaption"), CAPTION)?;
-    pouch.put_markup(&format!("{ACTOR}_Caption"), CAPTION)?;
+    pouch.put_markup(&format!("{ACTOR}_GetCaption"), &caption())?;
+    pouch.put_markup(&format!("{ACTOR}_Caption"), &caption())?;
     sarc::set(&mut es, POUCH_MSG, pouch.write()?);
     sarc::write(&es)
 }
@@ -440,6 +455,49 @@ mod tests {
         assert!(sarc::get(&es, &actor_file(ACTOR)).is_some());
         assert!(sarc::get(&es, &info_path(ACTOR)).is_some());
         assert!(sarc::get(&es, &actor_file(SRC_ACTOR)).is_none());
+    }
+
+    fn boxes(m: &Msbt, label: &str) -> Vec<String> {
+        let t: String = msbt::to_markup(&m.text(label).unwrap());
+        let out: Vec<String> = t.split(crate::npc_hints::PAGE).map(|p| p.to_string()).collect();
+        for p in &out {
+            let lines: Vec<&str> = p.split('\n').collect();
+            assert!(lines.len() <= crate::npc_hints::LINES && lines.iter().all(|l| crate::npc_hints::visible(l) <= crate::npc_hints::WIDTH), "{label}: {p}");
+        }
+        out.iter().map(|p| p.replace('\n', " ")).collect()
+    }
+
+    #[test]
+    fn feat_real_romfs_every_gold_compass_message_fits_two_boxes_with_the_agreed_words() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let l: String = languages(&mut rf).unwrap().into_iter().find(|l| l.contains("USen")).unwrap();
+        let raw: Vec<u8> = rf.read_zs(&l).unwrap();
+        let es: Vec<Entry> = sarc::parse(&text_file(&raw).unwrap()).unwrap();
+        let places: Msbt = msbt_of(&es, PLACES).unwrap();
+        let get: Msbt = msbt_of(&es, FILE).unwrap();
+        for d in MAP_DUNGEONS {
+            let place: String = msbt::to_markup(&places.text(place_label(d)).unwrap());
+            let want: String = format!("You found the Gold Compass for {place}! Check your Map to see whether treasure awaits you there now.");
+            assert_eq!(boxes(&get, &gold_label(d)), [want, CAPTION.to_string()], "{d}");
+        }
+        for a in &AREAS {
+            let want: String = format!("You found the Gold Compass for {}! Check your Map to see whether treasure awaits you across those lands.", a.place);
+            assert_eq!(boxes(&get, &area_label(a.tag)), [want, CAPTION.to_string()], "{}", a.tag);
+        }
+        let pouch: Msbt = msbt_of(&es, POUCH_MSG).unwrap();
+        assert_eq!(boxes(&pouch, &format!("{ACTOR}_GetCaption")), [CAPTION]);
+        let packs: BS<crate::dungeon_packs::Pack> = AREAS.iter().map(|a| crate::dungeon_packs::Pack { kind: crate::dungeon_packs::Kind::AreaCompass, dungeon: a.tag }).collect();
+        let sold: Vec<Entry> = sarc::parse(&crate::dungeon_packs::text_file(&raw, &packs, true, None).unwrap()).unwrap();
+        let names: Msbt = msbt_of(&sold, POUCH_MSG).unwrap();
+        for p in &packs {
+            assert!(boxes(&names, &format!("{}_GetMessage", p.name()))[0].starts_with("You found the Gold Compass for "));
+            for label in [format!("{}_GetCaption", p.name()), crate::shelf::text::caption(&p.name())] {
+                assert_eq!(boxes(&names, &label), [CAPTION], "{label}");
+            }
+        }
     }
 
     #[test]

@@ -15,8 +15,8 @@ pub const SETTING: &str = "progressive_compasses";
 pub const NUM: u16 = 795;
 pub const LOGIC: &str = "ootrr_progressive_compasses";
 pub const KIND: &str = "Compass";
-pub const TITLE: &str = "Progressive Compasses";
-pub const TIP: &str = "Add a second Compass upgrade for each dungeon and six regional Compasses for Hyrule. Finding one marks discovered areas on the Map when key-item locations remain, when missing souls block the rest or when all are cleared. Follows Maps and Compasses.";
+pub const TITLE: &str = "Gold Compasses";
+pub const TIP: &str = "Add a Gold Compass for each dungeon and region. Visited areas show a gold Compass when you can claim treasure there now, grey when you need to come back later and a gold check mark when all are found.";
 
 pub struct AreaCompass {
     pub item: &'static str,
