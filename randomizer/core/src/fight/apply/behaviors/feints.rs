@@ -106,6 +106,7 @@ pub(super) fn verb_id(command: &str) -> Option<i32> {
         "PreparatoryOperation01" => Some(109),
         "Turn" => Some(22),
         "Wait" => Some(40),
+        "Provoke" => Some(80),
         _ => None,
     }
 }

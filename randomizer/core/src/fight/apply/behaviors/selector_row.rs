@@ -35,7 +35,7 @@ fn map(pairs: Vec<(&str, Nd)>) -> Nd {
     Nd::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
 }
 
-fn sight_condition() -> Nd {
+pub(super) fn sight_condition() -> Nd {
     map(vec![
         ("$type", Nd::Str("game__bsa__ActionVerbPickConditionTargetLOS".to_string())),
         ("Angle", Nd::F32(0.0)),
@@ -65,7 +65,7 @@ fn target_condition(attr: u32) -> Nd {
     ])
 }
 
-fn action(command: &str) -> Nd {
+pub(super) fn action(command: &str, end_conditions: Vec<Nd>) -> Nd {
     let (verb, variation): (&str, &str) = command.split_once(':').unwrap_or((command, ""));
     map(vec![
         ("ActionVerb", Nd::U32(murmur3_32(verb.as_bytes(), 0))),
@@ -73,7 +73,7 @@ fn action(command: &str) -> Nd {
         ("AltActionVerb", Nd::U32(NO_VERB)),
         ("AltActionVerbVariation", Nd::Str(String::new())),
         ("AltResultPolicy", Nd::U32(RESULT_POLICY)),
-        ("EndCondition", Nd::Arr(Vec::new())),
+        ("EndCondition", Nd::Arr(end_conditions)),
         ("ExecModeOnStartFailed", Nd::U32(START_FAILED)),
         ("IsDoNextActionOnTimeout", Nd::Bool(false)),
         ("IsInvertEndCondition", Nd::Bool(false)),
@@ -90,6 +90,33 @@ fn action(command: &str) -> Nd {
         ("UsePerceptionAvoidance", Nd::Bool(false)),
         ("UsePerceptionAvoidanceAlt", Nd::Bool(false)),
     ])
+}
+
+pub(super) fn row(weight: f32, add_weight: f32, first: bool, no_chain: bool, picks: Vec<Nd>, actions: Vec<Nd>) -> Nd {
+    map(vec![
+        ("ActionList", Nd::Arr(actions)),
+        ("AddWeightOnNotPicked", Nd::F32(add_weight)),
+        ("ChainPermissionNum", Nd::I32(1)),
+        ("IsFirstPick", Nd::Bool(first)),
+        ("IsNoChain", Nd::Bool(no_chain)),
+        ("PickConditions", Nd::Arr(picks)),
+        ("RandomWeight", Nd::F32(weight)),
+    ])
+}
+
+pub(super) fn append_row(es: &[Entry], n: &Names, st: &mut State, selector: &str, row: &Nd) -> Result<usize, Fail> {
+    let ending: String = format!("{selector}{SELECTOR_FILE}");
+    edit_selectors(
+        es,
+        n,
+        st,
+        &|path: &str, y: &By| path.ends_with(&ending) && y.root.get(ROWS).and_then(Nd::as_arr).is_some(),
+        &|y: &mut By| {
+            if let Some(rows) = y.root.get_mut(ROWS).and_then(Nd::as_arr_mut) {
+                rows.push(row.clone());
+            }
+        },
+    )
 }
 
 pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
@@ -142,27 +169,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if let Some(attr) = attr {
         picks.push(target_condition(attr));
     }
-    let row: Nd = map(vec![
-        ("ActionList", Nd::Arr(vec![action(&command)])),
-        ("AddWeightOnNotPicked", Nd::F32(add_weight)),
-        ("ChainPermissionNum", Nd::I32(1)),
-        ("IsFirstPick", Nd::Bool(first)),
-        ("IsNoChain", Nd::Bool(false)),
-        ("PickConditions", Nd::Arr(picks)),
-        ("RandomWeight", Nd::F32(weight)),
-    ]);
-    let ending: String = format!("{selector}{SELECTOR_FILE}");
-    let edited: usize = edit_selectors(
-        es,
-        n,
-        st,
-        &|path: &str, y: &By| path.ends_with(&ending) && y.root.get(ROWS).and_then(Nd::as_arr).is_some(),
-        &|y: &mut By| {
-            if let Some(rows) = y.root.get_mut(ROWS).and_then(Nd::as_arr_mut) {
-                rows.push(row.clone());
-            }
-        },
-    )?;
+    let added: Nd = row(weight, add_weight, first, false, picks, vec![action(&command, Vec::new())]);
+    let edited: usize = append_row(es, n, st, &selector, &added)?;
     if edited == 0 {
         return Err(refuse(format!("no selector ends with {selector:?}")).into());
     }

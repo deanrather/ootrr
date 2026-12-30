@@ -19,6 +19,7 @@ mod selector_row;
 mod skulltula;
 mod spin;
 mod steer;
+mod taunt_lure;
 
 pub(crate) use combat::can_apply_friendly_fire;
 pub use feints::{clear_on_enter, until};
@@ -841,6 +842,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     flying_aggression::CARD,
     ground_field::CARD,
     selector_row::CARD,
+    taunt_lure::CARD,
     BehaviorCardDef {
         id: "handed_swings",
         name: "Handed Swings",
@@ -889,7 +891,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "selector_row" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "selector_row" || id == "taunt_lure" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -1040,6 +1042,7 @@ pub(super) fn apply(
         "flying_aggression" => flying_aggression::apply(base_pack, rf, n, st, at, values),
         "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
+        "taunt_lure" => taunt_lure::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
         "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
@@ -3628,7 +3631,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 84);
+        assert_eq!(all.len(), 85);
         assert_eq!(find("action_cap").unwrap().params.len(), 4);
         assert_eq!(find("flying_aggression").unwrap().params.len(), 3);
         assert_eq!(category_of("flying_aggression"), "Combat & Attacks");
@@ -3640,6 +3643,8 @@ mod tests {
         assert_eq!(category_of("overhead_strike"), "Combat & Attacks");
         assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);
         assert_eq!(find("selector_row").unwrap().params.len(), 9);
+        assert_eq!(find("taunt_lure").unwrap().params.len(), 9);
+        assert_eq!(category_of("taunt_lure"), "Combat & Attacks");
         assert_eq!(find("element_immunity").unwrap().params.len(), 1);
         assert_eq!(find("paralyze_sprint").unwrap().params.len(), 1);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);

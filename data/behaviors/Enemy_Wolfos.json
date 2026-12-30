@@ -9,6 +9,12 @@
       "id": "slash_disengage",
       "card": "attack_chain",
       "values": { "move": "Wolfos: slash and disengage", "gap": 6, "recovery": 36 }
+    },
+    {
+      "op": "behavior",
+      "id": "taunt_lure",
+      "card": "taunt_lure",
+      "values": { "route": "chase", "command": "Provoke", "min_dist": 5.0, "max_dist": 18.0, "chance": 35, "taunt_frames": 126 }
     }
   ]
 }
