@@ -134,7 +134,9 @@ const EVENTS: &str = "EventSystemActor";
 pub(crate) const DEPART: &str = "OOTRR_NaviWarp";
 const SCENE: &str = "Dm_DodongoCave_0030";
 const EFFECTS: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
-const PIN_FIXED: &str = "EventWarpToTargetPosAndRot";
+const SOUND_LINK: &str = "EventXLinkSetting";
+const SOUND_USER: &str = "SLinkUserName";
+const PIN_FIXED: &str ="EventWarpToTargetPosAndRot";
 const PIN_LINK: &str = "EventWarpToTargetActor";
 const FADE_WAIT: (i32, i32) = (200, 110);
 const SOUND_WAIT: (i32, i32) = (360, 170);
@@ -484,6 +486,8 @@ fn setting_row(y: &mut Byml) -> Res<()> {
     let r: &mut Node = row_mut(y, DEPART)?;
     r.set(FLOWCHART, Node::Str(chart(DEPART)));
     r.set("MovieFileName", Node::Str(String::new()));
+    let link: &mut Node = r.get_mut(SOUND_LINK).ok_or(Error::Format("navi return: the blue light scene has no sound link"))?;
+    link.set(SOUND_USER, Node::Str(SCENE.to_string()));
     Ok(())
 }
 
@@ -1193,6 +1197,7 @@ mod tests {
             if t == SETTING_TABLE {
                 want.set("FlowchartFileName", Node::Str(format!("Work/Event/EventFlow/{DEPART}.evfc")));
                 want.set("MovieFileName", Node::Str(String::new()));
+                want.get_mut("EventXLinkSetting").unwrap().set("SLinkUserName", Node::Str(SCENE.to_string()));
                 assert!(scene.get("ExtraResources").unwrap().get("CameraAnimation").and_then(Node::as_str).unwrap().contains(SCENE));
                 assert_eq!(event_row(&now, ENTRY), event_row(&game, ENTRY));
             } else {
@@ -1200,6 +1205,43 @@ mod tests {
             }
             assert_eq!(event_row(&now, DEPART), want, "{t}");
         }
+    }
+
+    fn sound_user(row: &Node) -> String {
+        let link: &Node = row.get("EventXLinkSetting").unwrap();
+        assert_eq!(link.get("IsCreateSLink"), Some(&Node::Bool(true)));
+        let own: &str = link.get("SLinkUserName").and_then(Node::as_str).unwrap();
+        let id: &str = if own.is_empty() { row.get("__RowId").and_then(Node::as_str).unwrap() } else { own };
+        format!("Event_{id}")
+    }
+
+    #[test]
+    fn bug_the_blue_light_is_silent_when_navi_lifts_link_away() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let work: std::path::PathBuf = std::env::temp_dir().join("ootrr_navi_warp_no_work");
+        let mut late: Vec<Out> = stage(&mut rf, Mode::Everywhere, &none).unwrap();
+        stage_warp_safety(&mut rf, &mut late, &work).unwrap();
+        let flow: Bf = Bf::parse(&text(&mut rf, &late, &path_of(&format!("{DEPART}.bfevfl"))).1).unwrap();
+        let keys: Vec<&Val> = flow.flows[0].events.iter().filter_map(|e| e.kind.params().and_then(|c| c.get("SLinkKey"))).filter(|k| **k != Val::Str(String::new())).collect();
+        assert_eq!(keys, vec![&Val::Str("WARP".to_string()); 2]);
+        let raw: Vec<u8> = rf.read_zs(crate::slink::SLINK).unwrap();
+        let link: crate::slink::Link = crate::slink::Link::read(&raw).unwrap();
+        let banks: Byml = rf.read_byml("Sound/ResourceListPack/BarslistPack.Product.111.byml.zs").unwrap();
+        let game: Byml = rf.read_byml(SETTING_TABLE).unwrap();
+        let now: Byml = Byml::parse(&text(&mut rf, &late, SETTING_TABLE).1).unwrap();
+        for row in [event_row(&game, "Dm_FairyFountain_Din"), event_row(&game, SCENE), event_row(&now, DEPART)] {
+            let user: String = sound_user(&row);
+            assert!(!link.calls_of(&user).is_empty(), "no sounds for {user}");
+            let bank: Node = Node::Arr(vec![Node::Str(format!("{user}.bars"))]);
+            assert_eq!(banks.root.get("BarslistTable").unwrap().get(&user).and_then(|b| b.get("Bars")), Some(&bank));
+            assert!(rf.has(&format!("Sound/Resource/{user}.bars.zs")).unwrap(), "{user}");
+        }
+        assert!(link.calls_of(&sound_user(&event_row(&now, DEPART))).iter().any(|c| c.key == "WARP"));
+        assert!(!late.iter().any(|o| o.path.starts_with("Sound/") || o.path.starts_with("SLink2/")));
     }
 
     #[test]
