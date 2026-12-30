@@ -18,6 +18,7 @@ pub mod ap;
 pub mod ageless;
 pub mod ainb;
 pub mod autosave;
+pub mod pack_audit;
 pub mod boss_heart;
 pub mod boss_souls;
 pub mod enemy_souls;

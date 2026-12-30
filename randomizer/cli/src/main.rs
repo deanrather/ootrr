@@ -30,6 +30,7 @@ mod items_cmd;
 mod key_credit_cmd;
 mod logic_cmd;
 mod pack_add_cmd;
+mod pack_audit_cmd;
 mod pack_kit_cmd;
 mod pot_cmd;
 mod pot_scan_cmd;
@@ -109,6 +110,7 @@ const USAGE: &str = "usage:
   ootrr flow-apply <romfs_root> <load_dir> <mod_name> [--untested] <location=Item_Actor>...
   ootrr flow-verify <romfs_root> <mod_folder> [--untested] [location=Item_Actor]...
   ootrr flow-loads <romfs_root> <mod_romfs_folder>
+  ootrr pack-audit <romfs_root> <mod_romfs>
   ootrr check-catalog <romfs_root> <catalog_json>
   ootrr calibrate <romfs_root> <load_dir> <mod_name> <area> [--catalog <json>] [--dry]
   ootrr check-msbt <romfs_root> [language ... | all]
@@ -407,6 +409,7 @@ fn main() -> ExitCode {
         Some("flow-apply") => flow_cmd::run_apply(&a[1..]),
         Some("flow-verify") => flow_cmd::run_verify(&a[1..]),
         Some("flow-loads") => flow_cmd::run_loads(&a[1..]),
+        Some("pack-audit") => pack_audit_cmd::run(&a[1..]),
         Some("check-catalog") => check_catalog::run(&a[1..]),
         Some("calibrate") => calibrate_cmd::run(&a[1..]),
         Some("check-msbt") => check_msbt::run(&a[1..]),
