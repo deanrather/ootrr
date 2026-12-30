@@ -193,7 +193,7 @@ pub fn prepare_upgrades(d: &Data, w: &World, p: &Plan, s: &Settings, free: &[Loc
     Ok(if cut > 0 { vec![format!("Item Pool: {cut} optional upgrades, hearts and supplies left the item pool and became {JUNK}.")] } else { Vec::new() })
 }
 
-fn major(i: &Item) -> bool {
+pub(super) fn major(i: &Item) -> bool {
     match i.kind.as_str() {
         "Item" => !i.tiers.is_empty() || SINGLES.contains(&i.name.as_str()) || GONE_ITEMS.contains(&i.name.as_str()) || by_name(&i.name).is_some(),
         "SmallKey" | "SmallKeyRing" | "TCGSmallKey" | "TCGSmallKeyRing" | "BossKey" | "GanonBossKey" => true,
@@ -202,7 +202,7 @@ fn major(i: &Item) -> bool {
     }
 }
 
-fn roams(p: &Plan, kind: &str) -> bool {
+pub(super) fn roams(p: &Plan, kind: &str) -> bool {
     match kind {
         "SmallKey" | "SmallKeyRing" => p.keys.small == Keep::Anywhere,
         "TCGSmallKey" | "TCGSmallKeyRing" => p.tcg_keys,

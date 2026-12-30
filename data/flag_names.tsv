@@ -1052,6 +1052,7 @@ hash	type	name	how
 0x416c1597	Struct	DungeonRoomStep.BottomOfTheWell.DungeonRoom009	struct+member
 0x41833bf3	Struct	DungeonRoomStep.WaterTemple.DungeonRoom014	struct+member
 0x418ab0db	Bool	DungeonRoomStep.BottomOfTheWell_MQ.DungeonRoom008.ClearRoom	struct+member
+0x418db791	Int	PouchContentMaxNum.Arrow	struct+member
 0x4194be97	IntArray	AutoPlacementFixedSpawnAreaSpawnNum.12571968210093728707	struct+member
 0x41a00b17	Bool	IsGoBackHome.8159478394555765698	struct+member
 0x41a61a0f	Bool	IsAttacked_ScrubBusiness.5335420137275360230	struct+member
@@ -1115,6 +1116,7 @@ hash	type	name	how
 0x452edf9d	UIntArray	OwnedHorseList.Hair.SecondaryColor.Blue	struct+member
 0x4549e7e6	Bool	DungeonRoomStep.SpiritTemple_MQ.DungeonRoom012.ClearAutoSave	struct+member
 0x454a4d7d	Struct	DungeonRoomStep.ForestTemple.DungeonRoom030	struct+member
+0x457616b0	Int	PouchContentMaxNum.DekuStick	struct+member
 0x4578048b	Struct	DungeonRoomStep.ShadowTemple_MQ.DungeonRoom025	struct+member
 0x459038e5	Int	DungeonRoomStep.GerudoTrainingGround_MQ.DungeonRoom004.Step	struct+member
 0x4594c1fc	Bool	IsDoorKeepOpen.7680530216278384253	struct+member
@@ -1823,6 +1825,7 @@ hash	type	name	how
 0x73451c42	Bool	IsGoldSkullDead.IsGoldSkullDead_14473218207379268379	struct+member
 0x7351680c	Bool	DungeonRoomStep.DodongoCavern_MQ.DungeonRoom015.BeenInTheRoom	struct+member
 0x7354804d	Struct	DungeonRoomStep.DodongoCavern_MQ.DungeonRoom013	struct+member
+0x735b00f7	Int	PouchContentMaxNum.DekuNut	struct+member
 0x7383780d	Bool	DungeonRoomStep.SpiritTemple_MQ.DungeonRoom013.ClearRoom	struct+member
 0x738467e0	Struct	DungeonRoomStep.ForestTemple.DungeonRoom025	struct+member
 0x7386ec19	Bool	IsTreasureBoxOpen.18413589940135955604	struct+member
@@ -2783,6 +2786,7 @@ hash	type	name	how
 0xae4a7f78	Bool	IsAttacked_ScrubBusiness.182031956235860994	struct+member
 0xae6bd508	Bool	DungeonRoomStep.FireTemple_MQ.DungeonRoom005.BeenInTheRoom	struct+member
 0xae7551bb	Bool	AutogenGameDataLogicNode.4396128981912352121-2130216663	struct+member
+0xae8cc742	Int	PouchContentMaxNum.DekuSeed	struct+member
 0xae94e3b3	Bool	DungeonRoomStep.ShadowTemple_MQ.DungeonRoom016.BeenInTheRoom	struct+member
 0xaeae57c2	Bool	DungeonRoomStep.InsideJabuJabuBelly_MQ.DungeonRoom010.ClearRoom	struct+member
 0xaecf3cfe	Bool	AutogenGameDataLogicNode.74707228529509564701522547655	struct+member
@@ -3588,6 +3592,7 @@ hash	type	name	how
 0xdfc1f200	Bool	DungeonRoomStep.IceCavern_MQ.DungeonRoom003.ClearAutoSave	struct+member
 0xdfc57451	Int	DungeonRoomStep.InsideGanonCastle_MQ.DungeonRoom011.Step	struct+member
 0xdfe4504b	Struct	DungeonRoomStep.FireTemple_MQ.DungeonRoom024	struct+member
+0xe0010a50	Int	PouchContentMaxNum.Rupee	struct+member
 0xe03368fb	Bool	DungeonRoomStep.SpiritTemple.DungeonRoom026.ClearAutoSave	struct+member
 0xe03a2794	Bool	DungeonRoomStep.InsideJabuJabuBelly_MQ.DungeonRoom007.ClearRoom	struct+member
 0xe04d2147	Struct	DungeonRoomStep.SpiritTemple.DungeonRoom020	struct+member
@@ -3711,6 +3716,7 @@ hash	type	name	how
 0xe714e204	Bool	DungeonRoomStep.TestField.DungeonRoom002.ClearAutoSave	struct+member
 0xe73436ab	Bool	AutogenGameDataLogicNode.74542060529580944391522547655	struct+member
 0xe747e584	Bool	IsSongOfTimeSymbolChangeState.14142504315033903691	struct+member
+0xe753508b	Int	PouchContentMaxNum.Bomb	struct+member
 0xe7556442	Bool	DungeonRoomStep.ForestTemple.DungeonRoom009.ClearRoom	struct+member
 0xe756a35f	Bool	DungeonRoomStep.DodongoCavern.DungeonRoom008.ClearAutoSave	struct+member
 0xe75feb14	Struct	DungeonRoomStep.FireTemple.DungeonRoom019	struct+member
@@ -3949,6 +3955,7 @@ hash	type	name	how
 0xf80ed57f	UIntArray	OwnedHorseList.Body.SecondaryColor.Blue	struct+member
 0xf80edc73	Bool	DungeonRoomStep.InsideTheDekuTree.DungeonRoom006.BeenInTheRoom	struct+member
 0xf80ee8fd	Struct	DungeonRoomStep.WaterTemple.DungeonRoom016	struct+member
+0xf80f8077	Struct	PouchContentMaxNum	struct+member
 0xf820e50b	Bool	DungeonRoomStep.InsideTheDekuTree.DungeonRoom007.BeenInTheRoom	struct+member
 0xf8236c80	Bool	DungeonRoomStep.ForestTemple_MQ.DungeonRoom024.ClearAutoSave	struct+member
 0xf8271c1d	Bool	DungeonRoomStep.ZoraFountain_Adult.DungeonRoom000.ClearRoom	struct+member
