@@ -258,7 +258,9 @@ fn feat_real_romfs_reading_a_stone_sets_only_the_flag_its_hint_names() {
     assert!(vanilla_sets > 0);
 }
 
-fn shape(a: &Ainb, i: usize) -> Vec<(usize, usize, String, bool, u32)> {
+type Shape = Vec<(usize, usize, String, bool, u32)>;
+
+fn shape(a: &Ainb, i: usize) -> Shape {
     let s: [Vec<Slot>; 3] = a.slots(i);
     s.iter().enumerate().flat_map(|(g, v)| v.iter().map(move |x| (g, x.k, x.name.to_string(), x.src >= 0, x.flags))).collect()
 }
@@ -272,38 +274,109 @@ fn feat_real_romfs_every_badge_is_set_where_the_map_opens() {
     let a: Ainb = Ainb::parse(&menu::patch(&raw, &pins).unwrap()).unwrap();
     assert!(audit(&a).is_empty(), "{:?}", audit(&a));
     let first: usize = old.els.len();
-    assert_eq!(a.els.len(), first + pins.len() * 2 + 1);
+    let members: usize = pins.keys().map(|p| visits_of(p).unwrap().len()).sum();
+    let eithers: usize = pins.keys().filter(|p| visits_of(p).unwrap().len() == 2).count();
+    assert_eq!((members, eithers), (31, 1));
+    assert_eq!(a.els.len(), first + 1 + members + eithers + pins.len() * 4);
 
-    let chain: usize = a.els.len() - 1;
-    let root: usize = a.parent_of(chain).unwrap().0;
     let open: usize = a.find_els(menu::OPEN_NODE)[0];
-    assert_eq!(a.parent_of(open).unwrap().0, root);
+    let root: usize = a.parent_of(open).unwrap().0;
+    assert_eq!(a.el_type(root), crate::ainb::graft::SIMULTANEOUS);
     let kids: Vec<usize> = a.params[root].group(2).iter().map(|g| g.a as usize).collect();
     let was: Vec<usize> = old.params[root].group(2).iter().map(|g| g.a as usize).collect();
-    assert_eq!(kids.iter().copied().filter(|k| *k != chain).collect::<Vec<usize>>(), was);
+    assert_eq!(kids.iter().copied().filter(|k| *k < first).collect::<Vec<usize>>(), was);
     let at = |k: usize| -> usize { kids.iter().position(|x| *x == k).unwrap() };
     let stop: usize = old.find_els(menu::STOP_NODE)[0];
     let pick: usize = old.parent_of(old.parent_of(stop).unwrap().0).unwrap().0;
-    assert!(at(open) < at(pick) && at(pick) + 1 == at(chain));
+    assert!(at(open) < at(pick));
+    let gates: Vec<usize> = kids[at(pick) + 1..at(pick) + 1 + pins.len()].to_vec();
+    assert!(gates.iter().all(|k| *k >= first));
+    let label = |k: usize| -> &str { a.s(a.params[root].group(2)[at(k)].b) };
+    assert!(gates.iter().all(|k| label(*k) == label(pick)));
 
-    let game: Ainb = Ainb::parse(&rf.read("Sequence/UpdateShortCutOpenHoldFrameCounter.module.ainb").unwrap()).unwrap();
-    let get_like: Vec<(usize, usize, String, bool, u32)> = shape(&game, game.find_els(menu::GET_NODE)[0]);
-    let linked: usize = old.find_els(menu::STOP_NODE).into_iter().find(|&i| old.slots(i)[1].iter().any(|s| s.name == "Frame" && s.src >= 0)).unwrap();
-    let shows: Vec<usize> = a.params[chain].group(2).iter().map(|g| g.a as usize).collect();
-    assert_eq!(shows.len(), pins.len());
-    for ((pin, badge), show) in pins.iter().zip(shows) {
-        assert_eq!(a.in_str(show, "ScreenName"), Some("MapMenu_00"));
+    let frame = |g: &Ainb, i: usize| -> (i16, Vec<u8>) { g.slots(i)[1].iter().find(|s| s.name == "Frame").map(|s| (s.src, s.val.clone())).unwrap() };
+    let source = |i: usize, name: &str| -> usize { a.slots(i)[1].iter().find(|s| s.name == name).unwrap().src as usize };
+    let zero: Vec<u8> = 0.0f32.to_le_bytes().to_vec();
+    let counter: Ainb = Ainb::parse(&rf.read("Sequence/UpdateShortCutOpenHoldFrameCounter.module.ainb").unwrap()).unwrap();
+    let get_like: Shape = shape(&counter, counter.find_els(menu::GET_NODE)[0]);
+    let stops: Vec<usize> = old.find_els(menu::STOP_NODE);
+    let linked: usize = stops.iter().copied().find(|&i| frame(&old, i).0 >= 0).unwrap();
+    let still: usize = stops.iter().copied().find(|&i| frame(&old, i) == (-1, zero.clone())).unwrap();
+    assert_eq!(old.el_type(pick), menu::BOOL_SELECTOR);
+
+    let plus: Ainb = Ainb::parse(&rf.read(crate::flair::gameover::PLUS_MENU_AINB).unwrap()).unwrap();
+    let either_like: usize = plus.find_els(menu::EITHER_NODE)[0];
+    let member_like: usize = plus.slots(either_like)[1].iter().find(|s| s.name == "ValueA").unwrap().src as usize;
+    let struct_like: usize = plus.slots(member_like)[1].iter().find(|s| s.name == "ParentStruct").unwrap().src as usize;
+    let visits: usize = a.find_els(menu::STRUCT_NODE).into_iter().find(|&i| a.in_str(i, "GameDataFullName") == Some("IsVisitLocation")).unwrap();
+    assert_eq!(shape(&a, visits), shape(&plus, struct_like));
+    let mut read: Vec<usize> = Vec::new();
+
+    for ((pin, badge), gate) in pins.iter().zip(gates) {
+        assert_eq!(a.el_type(gate), menu::BOOL_SELECTOR, "{pin}");
+        assert_eq!(shape(&a, gate), shape(&old, pick));
+        assert_eq!(a.params[gate].pl, old.params[pick].pl);
+        assert_eq!(a.params[gate].plugs[0].extra, old.params[pick].plugs[0].extra);
+
+        let input: usize = source(gate, "Input");
+        assert_eq!(a.params[gate].group(0)[0].a as usize, input);
+        let want: &[&str] = visits_of(pin).unwrap();
+        let found: Vec<usize> = match want.len() {
+            1 => vec![input],
+            _ => {
+                assert_eq!(a.el_name(input), menu::EITHER_NODE);
+                assert_eq!(shape(&a, input), shape(&plus, either_like));
+                assert_eq!(a.params[input].pl, plus.params[either_like].pl);
+                vec![source(input, "ValueA"), source(input, "ValueB")]
+            }
+        };
+        assert_eq!(found.iter().map(|&i| a.in_str(i, "GameDataName").unwrap()).collect::<Vec<&str>>(), want);
+        for m in found {
+            assert_eq!(a.el_name(m), menu::MEMBER_NODE);
+            assert_eq!(source(m, "ParentStruct"), visits);
+            assert_eq!(shape(&a, m), shape(&plus, member_like));
+            assert_eq!(a.params[m].pl, plus.params[member_like].pl);
+            read.push(m);
+        }
+
+        let arms: Vec<(&str, usize)> = a.params[gate].group(2).iter().map(|g| (a.s(g.b), g.a as usize)).collect();
+        let [("True", show), ("False", hide)] = arms[..] else { panic!("{pin}: {arms:?}") };
         let anim: &str = if *badge == Badge::Hero { "IsTitleMenu" } else { "IsVisibleInfo" };
-        assert_eq!(a.in_str(show, "AnimationName"), Some(format!("Pa_WorldMap_00/{pin}/{anim}").as_str()));
-        let get: usize = a.slots(show)[1].iter().find(|s| s.name == "Frame").unwrap().src as usize;
+        for (node, like) in [(show, linked), (hide, still)] {
+            assert_eq!(a.el_name(node), menu::STOP_NODE);
+            assert_eq!(a.in_str(node, "ScreenName"), Some("MapMenu_00"));
+            assert_eq!(a.in_str(node, "AnimationName"), Some(format!("Pa_WorldMap_00/{pin}/{anim}").as_str()));
+            assert_eq!(shape(&a, node), shape(&old, like));
+            assert_eq!(a.params[node].pl, old.params[like].pl);
+        }
+        assert_eq!(frame(&a, hide), (-1, zero.clone()));
+        let get: usize = source(show, "Frame");
         assert_eq!(a.in_str(get, "GameDataFullName"), Some(flag_name(pin).as_str()));
         assert_eq!(shape(&a, get), get_like);
-        assert_eq!(shape(&a, show), shape(&old, linked));
-        assert_eq!(a.params[show].pl, old.params[linked].pl);
     }
-    let seq: usize = (0..old.els.len()).find(|&i| old.el_type(i) == crate::ainb::graft::SEQUENTIAL).unwrap();
-    let props = |g: &Ainb, i: usize| -> Vec<(String, Vec<u8>)> { g.slots(i)[0].iter().map(|s| (s.name.to_string(), s.val.clone())).collect() };
-    assert_eq!(props(&a, chain), props(&old, seq));
+    let back: Vec<(usize, &str)> = a.params[visits].group(0).iter().map(|g| (g.a as usize, a.s(g.b))).collect();
+    assert_eq!(back, read.into_iter().map(|m| (m, "Value")).collect::<Vec<(usize, &str)>>());
+}
+
+#[test]
+fn feat_real_romfs_every_pin_waits_for_a_visited_flag_the_game_has() {
+    assert!(visits_of("Pa_Nowhere_00").is_err());
+    let all: Vec<&str> = PINS.iter().flat_map(|(_, p)| visits_of(p).unwrap().iter().copied()).collect();
+    assert_eq!((all.len(), all.iter().copied().collect::<BS<&str>>().len()), (31, 31));
+
+    let Some(mut rf) = romfs() else { return };
+    let list: Byml = Byml::parse(&rf.read_zs(crate::chest_slot::LIST).unwrap()).unwrap();
+    let rows = |kind: &str| -> Vec<Node> { list.root.get("Data").unwrap().get(kind).unwrap().as_arr().unwrap().to_vec() };
+    let hash = |s: &str| -> Node { Node::U32(crate::ap::saved::hash(s)) };
+    let bools: Vec<Node> = rows("Bool");
+    let row: Node = rows("Struct").into_iter().find(|r| r.get("Hash") == Some(&hash(menu::VISIT))).unwrap();
+    let members: &[Node] = row.get("DefaultValue").unwrap().as_arr().unwrap();
+    for m in all {
+        let full: Node = hash(&format!("{}.{m}", menu::VISIT));
+        let member: &Node = members.iter().find(|x| x.get("Hash") == Some(&hash(m))).unwrap_or_else(|| panic!("no member {m}"));
+        assert_eq!(member.get("Value"), Some(&full), "{m}");
+        assert!(bools.iter().any(|b| b.get("Hash") == Some(&full)), "no saved flag {m}");
+    }
 }
 
 #[test]

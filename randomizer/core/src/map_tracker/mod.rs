@@ -64,6 +64,42 @@ pub fn pin_of(area: &str) -> Option<&'static str> {
     PINS.iter().find(|(a, _)| *a == area).map(|(_, p)| *p)
 }
 
+pub fn visits_of(pin: &str) -> Res<&'static [&'static str]> {
+    Ok(match pin {
+        "Pa_DekuTree_00" => &["InsideTheDekuTree"],
+        "Pa_Dodongo_00" => &["DodongoCavern"],
+        "Pa_Jabujabu_00" => &["InsideJabuJabuBelly"],
+        "Pa_IceCavern_00" => &["IceCavern"],
+        "Pa_Well_00" => &["BottomOfTheWell"],
+        "Pa_Forest_00" => &["ForestTemple"],
+        "Pa_Fire_00" => &["FireTemple"],
+        "Pa_Water_00" => &["WaterTemple"],
+        "Pa_Shadow_00" => &["ShadowTemple"],
+        "Pa_Spirit_00" => &["SpiritTemple"],
+        "Pa_KokiriForest_00" => &["KokiriForest"],
+        "Pa_LostWood_00" => &["LostWood"],
+        "Pa_Meadow_00" => &["SacredForestMeadow"],
+        "Pa_Field_00" => &["HyruleField"],
+        "Pa_Lake_00" => &["LakeHylia"],
+        "Pa_Valley_00" => &["GerudoValley"],
+        "Pa_Fortress_00" => &["GerudoFortress"],
+        "Pa_Desert_00" => &["HountedWasteland"],
+        "Pa_Colossus_00" => &["DesertColossus"],
+        "Pa_Market_00" => &["Market"],
+        "Pa_Castle_00" => &["HyruleCastle"],
+        "Pa_Village_00" => &["KakarikoVillage"],
+        "Pa_Grave_00" => &["Graveyard"],
+        "Pa_Trail_00" => &["DeathMountainTrail"],
+        "Pa_Crater_00" => &["DeathMountainCrater"],
+        "Pa_GoronCity_00" => &["GoronCity"],
+        "Pa_River_00" => &["ZoraRiver"],
+        "Pa_ZoraDomain_00" => &["ZoraDomain"],
+        "Pa_Fountain_00" => &["ZoraFountain"],
+        "Pa_LonLon_00" => &["LonLonRanch", "IngoRanch"],
+        _ => return Err(E::Msg(format!("map tracker: no visited flag for {pin}"))),
+    })
+}
+
 pub fn flag_name(pin: &str) -> String {
     format!("Ootrr_MapHint_{pin}")
 }
