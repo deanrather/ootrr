@@ -9,6 +9,7 @@ use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::staging::{edit_staged, Out};
 
+pub mod atoms;
 pub mod layout;
 pub mod menu;
 pub mod plan;

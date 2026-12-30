@@ -15,7 +15,7 @@ use crate::hints::area as ha;
 use crate::map_tracker::{pin_of, PINS};
 use crate::pot_slice::data::Kind as Bk;
 use crate::pot_slice::twin;
-use crate::progression_places::{box_of, progression, Opts as Po};
+use crate::progression_places::box_of;
 use crate::settings::seed::SeedFile as Sf;
 use crate::slice::data::Data;
 use crate::slice::enemy_rules as er;
@@ -296,19 +296,12 @@ fn area_at(i: &Input, own: &BM<String, &'static str>, loc: &str) -> Option<Strin
 pub fn plan_areas(i: &Input) -> Res<BM<&'static str, Vec<TrackedCheck>>> {
     let mut out: BM<&'static str, Vec<TrackedCheck>> = PINS.iter().map(|(_, pin)| (*pin, Vec::new())).collect();
     let skipped: Vec<&str> = edit::skipped_locations(i.p);
-    let mut shuffled: Vec<(&str, &str, LocId)> = Vec::with_capacity(i.seed.placements.len());
-    for (loc, item) in &i.seed.placements {
-        let l: LocId = i.w.loc(loc).ok_or_else(|| E::Msg(format!("compass tracker: the logic does not know {loc}")))?;
-        shuffled.push((loc, item, l));
-    }
-    let free: Vec<LocId> = shuffled.iter().map(|x| x.2).collect();
-    let mut places: Po = i.p.places.clone();
-    places.settle(i.d, i.w, &free, &i.p.excluded)?;
     let flags: Flags = Flags::new(i.d, i.untwinned)?;
     let bound: Bound = Bound::new(i)?;
     let own: BM<String, &'static str> = ha::atlas(i.w);
-    for (loc, item, l) in shuffled {
-        if skipped.contains(&loc) || (places.is_off(i.d, loc) && !progression(i.d, &places, item)) {
+    for loc in i.seed.placements.keys().map(String::as_str) {
+        let l: LocId = i.w.loc(loc).ok_or_else(|| E::Msg(format!("compass tracker: the logic does not know {loc}")))?;
+        if skipped.contains(&loc) {
             continue;
         }
         let Some(pin) = area_at(i, &own, loc).and_then(|a| pin_of(&a)) else {
@@ -360,6 +353,10 @@ pub(crate) mod tests {
 
         pub(crate) fn plan(&self, untwinned: &BS<String>) -> BM<&'static str, Vec<TrackedCheck>> {
             plan_areas(&Input { d: self.data(), p: &self.pr.p, w: &self.pr.w, seed: &self.seed, picks: &self.picks, untwinned }).unwrap()
+        }
+
+        pub(crate) fn prep(&self) -> &Prep {
+            &self.pr
         }
 
         fn area(&self, loc: &str) -> Option<String> {
@@ -466,28 +463,38 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_unticked_box_counts_only_where_it_holds_a_key_item() {
+    fn feat_every_shuffled_location_counts_even_in_an_unticked_box_with_junk() {
+        const OFF: [&str; 4] = ["pots", "grass", "crates", "loose"];
         let mut sets: Vec<(&str, V)> = wide();
-        sets.push((crate::progression_places::SETTING, ticked(&["pots", "grass"])));
+        sets.push((crate::progression_places::SETTING, ticked(&OFF)));
+        sets.push(("open_forest", V::s("open")));
+        sets.push((crate::open_world::zelda::SKIP, V::Bool(true)));
         let mut m: Made = made(&sets);
-        let boxed = |m: &Made, loc: &str| crate::progression_places::box_of(m.data(), loc).unwrap();
-        let shut: Vec<String> = m.seed.placements.keys().filter(|l| ["pots", "grass"].contains(&boxed(&m, l))).cloned().collect();
-        assert!(shut.len() > 100, "{}", shut.len());
-        for l in &shut {
+        let mut shut: BM<&str, Vec<String>> = BM::new();
+        for l in m.seed.placements.keys() {
+            let b: &str = box_of(m.data(), l).unwrap();
+            if let Some(b) = OFF.iter().find(|x| **x == b) {
+                shut.entry(*b).or_default().push(l.clone());
+            }
+        }
+        for l in shut.values().flatten() {
             m.seed.placements.insert(l.clone(), "Rupees (20)".to_string());
         }
+        for l in crate::start_state::KAKARIKO_LOCATIONS {
+            m.seed.placements.insert(l.to_string(), "Rupees (20)".to_string());
+        }
         let all: BM<String, (&'static str, TrackedCheck)> = m.flat();
-        assert!(all.keys().all(|l| !shut.contains(l)));
-        assert!(all.keys().any(|l| boxed(&m, l) == "chests") && all.keys().any(|l| boxed(&m, l) == "crates"));
-        let pinned: Vec<&String> = shut.iter().filter(|l| m.area(l).as_deref().and_then(pin_of).is_some()).collect();
-        let (key, map, wallet): (String, String, String) = (pinned[0].clone(), pinned[1].clone(), pinned[2].clone());
-        m.seed.placements.insert(key.clone(), "Small Key (Forest Temple)".to_string());
-        m.seed.placements.insert(map.clone(), "Compass (Forest Temple)".to_string());
-        m.seed.placements.insert(wallet.clone(), "Rupees (200)".to_string());
-        let now: BM<String, (&'static str, TrackedCheck)> = m.flat();
-        assert!(now.contains_key(&key), "{key} holds a small key");
-        assert!(!now.contains_key(&map) && !now.contains_key(&wallet), "a compass and rupees are not key items");
-        assert_eq!(now.len(), all.len() + 1);
+        for b in OFF {
+            let pinned: Vec<&String> = shut[b].iter().filter(|l| m.area(l).as_deref().and_then(pin_of).is_some()).collect();
+            println!("COMPASS {b}: {} pinned", pinned.len());
+            assert!(!pinned.is_empty(), "{b}");
+            assert!(pinned.iter().all(|l| all.contains_key(*l)), "{b}");
+        }
+        assert_eq!(edit::skipped_locations(&m.pr.p), crate::start_state::KAKARIKO_LOCATIONS);
+        for l in crate::start_state::KAKARIKO_LOCATIONS {
+            assert!(m.area(l).as_deref().and_then(pin_of).is_some(), "{l}");
+            assert!(!all.contains_key(l), "{l} is given at the start");
+        }
     }
 
     fn souled(regional: bool) -> Made {
