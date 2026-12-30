@@ -37,6 +37,10 @@ pub const SIGHT: &str = "SightParam";
 pub const SIGHT_RANGES: &[&str] = &["AlertHorizontalRange", "DiscoverHorizontalRange", "TrackHorizontalRange"];
 pub const DODONGO_FIRE_KEYS: &[&str] = &["FireMaxLength", "FireMaxWidth", "FireMinWidth", "FireAtkMaxYScale", "FireAttackRange", "FireWallCheckRadius"];
 pub const SLOPE_RAY_KEYS: &[&str] = &["RayCastLength", "RayCastStartPosYOffset"];
+const ATTENTION_KEY: &str = "ActorPositionCalculatorRef";
+const ATTENTION_Y_KEYS: &[&str] = &["NaviPosYOffset", "NextAttentionPosYOffset", "CursorYOffset"];
+const DODONGO_BASIC_MOD: &str = "Dodongo.action.basicattack.module";
+const DODONGO_BASIC_AINB: &str = "AI/Dodongo.action.basicattack.module.ainb";
 const ACTION_MAIN_KEY: &str = "ActionSlotMainAin";
 const SCHED_PARAM_KEY: &str = "SchedulerParamPath";
 const AI_CONST_FLAG: u32 = 0x80_0000;
@@ -403,16 +407,16 @@ impl Job<'_> {
         Ok(())
     }
 
-    fn slope(&mut self) -> Res<()> {
-        let Some(src) = comp(self.base, &self.actor, SLOPE_KEY)? else {
+    fn lengths(&mut self, key: &'static str, names: &[&str], keep: fn(&f64) -> bool) -> Res<()> {
+        let Some(src) = comp(self.base, &self.actor, key)? else {
             return Ok(());
         };
         let ys: Vec<Byml> = chain(self.base, &src)?;
         let (to, mut y): (String, Byml) = self.copy(&src)?;
         let mut hit: bool = false;
-        for k in SLOPE_RAY_KEYS {
+        for k in names {
             let Some(old) = find(&ys, &[k]) else { continue };
-            let Some(v) = num(old).filter(|v| *v > 0.0) else { continue };
+            let Some(v) = num(old).filter(keep) else { continue };
             y.root.set(k, like(old, v * self.spec.scale));
             hit = true;
         }
@@ -420,8 +424,16 @@ impl Job<'_> {
             return Ok(());
         }
         self.put(to.clone(), &y)?;
-        self.comps.push((SLOPE_KEY, format!("?{to}")));
+        self.comps.push((key, format!("?{to}")));
         Ok(())
+    }
+
+    fn slope(&mut self) -> Res<()> {
+        self.lengths(SLOPE_KEY, SLOPE_RAY_KEYS, |v| *v > 0.0)
+    }
+
+    fn attention(&mut self) -> Res<()> {
+        self.lengths(ATTENTION_KEY, ATTENTION_Y_KEYS, |v| *v != 0.0)
     }
 
     fn dodongo_fire_ai(&mut self) -> Res<()> {
@@ -674,6 +686,7 @@ pub fn clone_pack_entries(base_entries: &[Entry], base_kind: &str, spec: &SizeSp
     j.interval()?;
     j.sense()?;
     j.slope()?;
+    j.attention()?;
     j.dodongo_fire_ai()?;
     j.skullfloortulla_ai()?;
     if let Some(e) = j.out.iter().find(|e| base_entries.iter().any(|b| b.name == e.name)) {
@@ -1191,7 +1204,52 @@ mod tests {
                 return Err(format!("the clone SightParam map drops {}", k.0));
             }
         }
+        attention_kept(base, es, kind, spec)
+    }
+
+    fn attention_at(es: &[Entry], actor: &str) -> Result<Vec<Byml>, String> {
+        let src: String = comp(es, actor, ATTENTION_KEY).map_err(s)?.ok_or("no attention file")?;
+        chain(es, &src).map_err(s)
+    }
+
+    fn attention_kept(base: &[Entry], es: &[Entry], kind: &str, spec: &SizeSpec) -> Result<(), String> {
+        let bys: Vec<Byml> = attention_at(base, &pk::actor_file(kind))?;
+        let cys: Vec<Byml> = attention_at(es, &pk::actor_file(&spec.actor))?;
+        let (mut bk, mut ck): (Vec<String>, Vec<String>) = (keys(&bys), keys(&cys));
+        bk.sort();
+        ck.sort();
+        if bk != ck {
+            return Err(format!("the attention keys are {ck:?}, want {bk:?}"));
+        }
+        for k in &bk {
+            let (b, c): (Option<&Node>, Option<&Node>) = (find(&bys, &[k]), find(&cys, &[k]));
+            if !["NaviPosYOffset", "NextAttentionPosYOffset", "CursorYOffset"].contains(&k.as_str()) {
+                if b != c {
+                    return Err(format!("{k} is {c:?}, want {b:?}"));
+                }
+                continue;
+            }
+            let w: f64 = b.and_then(num).ok_or(format!("{k} is not a number"))? * spec.scale;
+            let g: f64 = c.and_then(num).ok_or(format!("the clone {k} is not a number"))?;
+            if (g - w).abs() > w.abs() * 1e-4 + 1e-5 {
+                return Err(format!("{k} is {g}, want {w}"));
+            }
+        }
         Ok(())
+    }
+
+    fn staged_files(rf: &mut Romfs, rst: &mut Rst, kind: &str) -> Res<Map<String, Vec<u8>>> {
+        if !kind.starts_with("Enemy_C_") {
+            return Ok(Map::new());
+        }
+        let m: Made = staged(rf, rst, kind)?;
+        pk::sized(rf, rst, &m)?;
+        Ok(m.outs.into_iter().map(|o| (o.path, o.z)).collect())
+    }
+
+    fn base_pack(rf: &mut Romfs, files: &Map<String, Vec<u8>>, kind: &str) -> Vec<Entry> {
+        let bz: Vec<u8> = files.get(&pk::pack_of(kind)).cloned().unwrap_or_else(|| rf.read(&pk::pack_of(kind)).unwrap());
+        sarc::parse(&rf.zs.decompress(&bz).unwrap()).unwrap()
     }
 
     fn packed(rf: &mut Romfs, m: &Made, rst: &Rst, base: &[Entry], kind: &str, spec: &SizeSpec) -> Result<(), String> {
@@ -1242,21 +1300,15 @@ mod tests {
         let (mut good_kinds, mut tried, mut good): (usize, usize, usize) = (0, 0, 0);
         let mut rejects: Vec<String> = Vec::new();
         for kind in &all {
-            let mut files: Map<String, Vec<u8>> = Map::new();
-            if kind.starts_with("Enemy_C_") {
-                let m: Made = match staged(&mut rf, &rst, kind) {
-                    Ok(m) => m,
-                    Err(e) => {
-                        rejects.push(format!("{kind}: staging failed: {e}"));
-                        continue;
-                    }
-                };
-                pk::sized(&mut rf, &mut rst, &m).unwrap();
-                files.extend(m.outs.into_iter().map(|o| (o.path, o.z)));
-            }
+            let files: Map<String, Vec<u8>> = match staged_files(&mut rf, &mut rst, kind) {
+                Ok(f) => f,
+                Err(e) => {
+                    rejects.push(format!("{kind}: staging failed: {e}"));
+                    continue;
+                }
+            };
             let have = |p: &str| files.get(p).cloned();
-            let bz: Vec<u8> = have(&pk::pack_of(kind)).unwrap_or_else(|| rf.read(&pk::pack_of(kind)).unwrap());
-            let base: Vec<Entry> = sarc::parse(&rf.zs.decompress(&bz).unwrap()).unwrap();
+            let base: Vec<Entry> = base_pack(&mut rf, &files, kind);
             let mut ok: Vec<&SizeSpec> = Vec::new();
             let before: usize = rejects.len();
             for tier in t.tiers(kind).into_iter().filter(|x| *x != Tier::M) {
@@ -1291,6 +1343,106 @@ mod tests {
         }
         assert!(rejects.is_empty(), "{} rejects", rejects.len());
     }
+
+    const WATCH: &str = "Component/ActorPositionCalculatorParam/Enemy_A.game__component__ActorPositionCalculatorParam.bgyml";
+    const WATCH_UP: &str = "Component/ActorPositionCalculatorParam/Enemy_B.game__component__ActorPositionCalculatorParam.bgyml";
+
+    fn watched(own: Vec<(String, Node)>, up: Vec<(String, Node)>) -> Vec<Entry> {
+        let mut es: Vec<Entry> = pack("Capsule", 18);
+        let mut a: Byml = parse(&es[0]).unwrap();
+        a.root.get_mut("Components").unwrap().set(ATTENTION_KEY, Node::Str(format!("?{WATCH}")));
+        es[0].data = a.write().unwrap();
+        let mut body: Vec<(String, Node)> = vec![k("$parent", Node::Str(work(WATCH_UP)))];
+        body.extend(own);
+        es.push(Entry { name: WATCH.to_string(), data: bytes(Node::Map(body)) });
+        es.push(Entry { name: WATCH_UP.to_string(), data: bytes(Node::Map(up)) });
+        es
+    }
+
+    #[test]
+    fn feat_attention_scales_y_offsets() {
+        let own: Vec<(String, Node)> = vec![k("CursorYOffset", Node::F32(-0.8)), k("NaviPosBone", Node::Str("Head".to_string())), k("NaviPosOffset", xyz(0.1, 0.2, 0.3))];
+        let base: Vec<Entry> = watched(own, vec![k("CursorYOffset", Node::F32(9.0)), k("NaviPosYOffset", Node::F32(0.75))]);
+        let zero: Vec<Entry> = watched(vec![k("NaviPosYOffset", Node::F32(0.0)), k("NextAttentionPosYOffset", Node::F32(1.5))], vec![k("NaviPosYOffset", Node::F32(2.0))]);
+        let idle: Vec<Entry> = watched(vec![k("NaviPosYOffset", Node::F32(0.0))], Vec::new());
+        let to: String = format!("Component/ActorPositionCalculatorParam/{CLASS}.game__component__ActorPositionCalculatorParam.bgyml");
+        for (scale, cursor, navi, next) in [(0.4, -0.32, 0.3, 0.6), (2.5, -2.0, 1.875, 3.75)] {
+            let out: Vec<Entry> = clone_pack_entries(&base, KIND, &spec(scale, 1.0), GlobalScale::default()).unwrap();
+            assert_eq!(&out[..base.len()], &base[..]);
+            assert_eq!(reference(&out, ATTENTION_KEY), Some(format!("?{to}")));
+            let y: Byml = read(&out, &to);
+            near(y.root.get("CursorYOffset"), cursor);
+            near(y.root.get("NaviPosYOffset"), navi);
+            assert_eq!(y.root.get("NextAttentionPosYOffset"), None);
+            assert_eq!(y.root.get("NaviPosBone").and_then(Node::as_str), Some("Head"));
+            assert_eq!(y.root.get("NaviPosOffset"), Some(&xyz(0.1, 0.2, 0.3)));
+            assert_eq!(y.root.get("$parent").and_then(Node::as_str), Some(work(WATCH_UP).as_str()));
+            let z: Byml = read(&clone_pack_entries(&zero, KIND, &spec(scale, 1.0), GlobalScale::default()).unwrap(), &to);
+            near(z.root.get("NaviPosYOffset"), 0.0);
+            near(z.root.get("NextAttentionPosYOffset"), next);
+            let i: Vec<Entry> = clone_pack_entries(&idle, KIND, &spec(scale, 1.0), GlobalScale::default()).unwrap();
+            assert_eq!(reference(&i, ATTENTION_KEY), None);
+        }
+    }
+
+    const WATCHED: [(&str, &str, f64, f32); 12] = [
+        ("Enemy_C_KnuckleBlack", "NaviPosYOffset", 2.5, 1.875),
+        ("Enemy_C_KnuckleSilver", "NaviPosYOffset", 2.5, 1.875),
+        ("Enemy_C_KnuckleWhite", "NextAttentionPosYOffset", 2.5, 1.875),
+        ("Enemy_C_LeeverGiant", "NaviPosYOffset", 2.5, 4.375),
+        ("Enemy_Dekubaba_Withered", "NaviPosYOffset", 2.034, 1.6272),
+        ("Enemy_Guay", "NaviPosYOffset", 5.0, 3.75),
+        ("Enemy_Octorok", "CursorYOffset", 2.414, -1.9312),
+        ("Enemy_Octorok", "NaviPosYOffset", 2.414, 3.621),
+        ("Enemy_Stalfos", "NaviPosYOffset", 2.011, 3.31815),
+        ("Enemy_Stalfos", "NextAttentionPosYOffset", 2.011, 3.51925),
+        ("Enemy_Stalfos_Weak", "NaviPosYOffset", 1.647, 2.3058),
+        ("Enemy_Stalfos_Weak", "NextAttentionPosYOffset", 1.647, 2.4705),
+    ];
+
+    fn attention_part(part: usize) {
+        let Some(root) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let t: &SizeTable = table().unwrap();
+        let (mut n, mut pins): (usize, usize) = (0, 0);
+        for kind in t.kinds.keys().skip(part).step_by(4) {
+            let files: Map<String, Vec<u8>> = staged_files(&mut rf, &mut rst, kind).unwrap();
+            let base: Vec<Entry> = base_pack(&mut rf, &files, kind);
+            for tier in t.tiers(kind).into_iter().filter(|x| *x != Tier::M) {
+                let spec: &SizeSpec = t.spec(kind, tier).unwrap();
+                let es: Vec<Entry> = clone_pack_entries(&base, kind, spec, GlobalScale::default()).unwrap();
+                assert_eq!(&es[..base.len()], &base[..], "{kind}");
+                attention_kept(&base, &es, kind, spec).unwrap_or_else(|e| panic!("{}: {e}", spec.actor));
+                n += 1;
+                if tier != Tier::Xl {
+                    continue;
+                }
+                let ys: Vec<Byml> = attention_at(&es, &pk::actor_file(&spec.actor)).unwrap();
+                for (_, key, scale, want) in WATCHED.iter().filter(|w| w.0 == kind.as_str()) {
+                    assert_eq!(spec.scale, *scale, "{kind}");
+                    near(find(&ys, &[key]), *want);
+                    pins += 1;
+                }
+                if kind.starts_with("Enemy_C_Knuckle") {
+                    assert_eq!(find(&ys, &["CursorYOffset"]), None);
+                    near(find(&ys, &["CursorNoticeIconBasePosOffset", "Y"]), 1.75);
+                }
+            }
+        }
+        let names: Vec<&String> = t.kinds.keys().skip(part).step_by(4).collect();
+        assert_eq!(pins, WATCHED.iter().filter(|w| names.iter().any(|k| k.as_str() == w.0)).count());
+        println!("attention: part {part}, {n} clones, {pins} pinned values");
+        assert!(n > 0);
+    }
+
+    parts!(
+        attention_part,
+        feat_romfs_attention_y_offsets_part_1 = 0,
+        feat_romfs_attention_y_offsets_part_2 = 1,
+        feat_romfs_attention_y_offsets_part_3 = 2,
+        feat_romfs_attention_y_offsets_part_4 = 3,
+    );
 
     #[test]
     fn clone_file_names_swap_only_the_stem() {
