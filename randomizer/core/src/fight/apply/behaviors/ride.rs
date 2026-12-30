@@ -188,7 +188,6 @@ mod tests {
         let top: usize = b.params[root].group(KIDS)[slot].a as usize;
         assert_eq!(b.el_type(top), SIM_TY, "{enemy}");
         assert!(b.params[top].group(KIDS).iter().any(|p| p.a as usize == node), "{enemy}");
-        println!("{enemy} enter {:?} {:?}", b.prop_s32(top, "EndPolicy"), b.prop_s32(top, "ResultPolicy"));
         let phys: String = refd_opt(&ap.entries, &actor, &format!("Components/{PHYSICS_REF}")).unwrap();
         let ctrl: String = refd_opt(&ap.entries, &phys, CONTROLLERS).unwrap();
         let cct: String = refd_opt(&ap.entries, &ctrl, CHARACTER).unwrap();
