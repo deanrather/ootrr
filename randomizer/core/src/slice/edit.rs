@@ -901,6 +901,8 @@ pub fn build_data_held_with(
     crate::entr::story::stage(&mut rf, seed, &mut late, &work)?;
     crate::entr::map_labels::stage(&mut rf, &seed.entrances, &mut late, &work)?;
     crate::area_intros::stage_titles(&mut rf, &mut late, &work)?;
+    crate::area_intros::stage_sensors(&mut rf, &mut late, &work)?;
+    crate::area_intros::stage_clouds(&mut rf, &mut late, &work)?;
     crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some(), p.tcg_keys)?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
     crate::gates::special::stage_flow(&mut rf, &mut late, &work)?;

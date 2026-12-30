@@ -208,6 +208,56 @@ pub fn stage_titles(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging:
     })
 }
 
+pub const SENSOR_MAPS: [&str; 12] = [
+    "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs",
+    "Banc/GoronCity/GoronCity_Adult_Static.bcett.byml.zs",
+    "Banc/GoronCity/GoronCity_Child_Static.bcett.byml.zs",
+    "Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs",
+    "Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs",
+    "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs",
+    "Banc/KokiriForest/KokiriForest_Adult_Static.bcett.byml.zs",
+    "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs",
+    "Banc/Market/Market_Adult_Static.bcett.byml.zs",
+    "Banc/Market/Market_Child_Static.bcett.byml.zs",
+    "Banc/ZoraFountain/ZoraFountain_Adult_Static.bcett.byml.zs",
+    "Banc/ZoraFountain/ZoraFountain_Child_Static.bcett.byml.zs",
+];
+const SENSOR: &str = "LocationArea";
+const PRESENCE: &str = "Presence";
+
+fn is_sensor(a: &Node) -> bool {
+    a.get("Gyaml").and_then(Node::as_str) == Some(SENSOR)
+}
+
+pub fn stage_sensors(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path) -> Res<()> {
+    for map in SENSOR_MAPS {
+        crate::story_skip::stage_late_file(rf, late, work, map, |raw| {
+            let mut y: Byml = Byml::parse(raw)?;
+            let actors: &mut Vec<Node> = y.root.get_mut("Actors").and_then(Node::as_arr_mut).ok_or(Error::Format("area intros: a map has no actor list"))?;
+            let removed: usize = actors.iter_mut().filter(|a| is_sensor(a)).map(|a| a.remove(PRESENCE)).filter(|r| *r).count();
+            if removed == 0 {
+                return Err(Error::Format("area intros: a map has no area sensor that waits for a flag, the game files differ"));
+            }
+            y.write()
+        })?;
+    }
+    Ok(())
+}
+
+pub fn stage_clouds(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path) -> Res<()> {
+    let path: &str = crate::world_map_fog::FILE;
+    let at: Option<usize> = late.iter().position(|o| o.path == path);
+    let from: Vec<u8> = match at {
+        Some(i) => late.remove(i).z,
+        None => crate::staging::staged(work, path)?.map_or_else(|| rf.read(path), Ok)?,
+    };
+    let mut raw: Vec<u8> = rf.zs.decompress(&from)?;
+    crate::world_map_fog::cut(&mut raw)?;
+    let z: Vec<u8> = crate::title_logo::repack(&from, &raw)?;
+    late.push(crate::staging::Out { path: path.to_string(), z, old: raw.len(), new: raw.len() });
+    Ok(())
+}
+
 pub fn start_flags() -> Vec<(String, bool)> {
     INTROS.iter().map(|s| (format!("{PLAYED}{s}"), true)).collect()
 }
@@ -435,5 +485,89 @@ mod tests {
     fn feat_every_build_lets_the_areas_show_their_own_names() {
         let src: &str = include_str!("slice/edit.rs");
         assert!(src.contains("\n    crate::area_intros::stage_titles(&mut rf, &mut late, &work)?;"));
+    }
+
+    #[test]
+    fn feat_every_build_keeps_the_area_sensors_present() {
+        let src: &str = include_str!("slice/edit.rs");
+        assert!(src.contains("\n    crate::area_intros::stage_sensors(&mut rf, &mut late, &work)?;"));
+        let read: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
+        assert!(SENSOR_MAPS.iter().all(|m| read.iter().any(|r| r == m)));
+    }
+
+    fn actors(y: &Byml) -> &[Node] {
+        y.root.get("Actors").and_then(Node::as_arr).unwrap_or(&[])
+    }
+
+    #[test]
+    fn feat_every_location_area_sensor_is_always_present() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.is_dir() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", p.display());
+            return;
+        }
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
+        let mut gated: Vec<String> = Vec::new();
+        for f in rf.list("Banc").unwrap().into_iter().filter(|f| f.ends_with(".bcett.byml.zs")) {
+            let y: Byml = rf.read_byml(&f).unwrap();
+            gated.extend(actors(&y).iter().filter(|a| is_sensor(a) && a.get(PRESENCE).is_some()).map(|_| f.clone()));
+        }
+        gated.sort();
+        assert_eq!(gated, SENSOR_MAPS);
+
+        let work: &std::path::Path = std::path::Path::new("no such work folder");
+        let mut late: Vec<crate::staging::Out> = Vec::new();
+        stage_sensors(&mut rf, &mut late, work).unwrap();
+        let paths: Vec<&str> = late.iter().map(|o| o.path.as_str()).collect();
+        assert_eq!(paths, SENSOR_MAPS);
+        for o in &late {
+            let mut want: Byml = rf.read_byml(&o.path).unwrap();
+            let new: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            assert!(actors(&new).iter().filter(|a| is_sensor(a)).all(|a| a.get(PRESENCE).is_none()), "{}", o.path);
+            let old: &mut Vec<Node> = want.root.get_mut("Actors").and_then(Node::as_arr_mut).unwrap();
+            let cleared: usize = old.iter_mut().filter(|a| is_sensor(a)).map(|a| a.remove(PRESENCE)).filter(|r| *r).count();
+            assert_eq!(cleared, 1, "{}", o.path);
+            assert_eq!(new.root, want.root, "{}", o.path);
+        }
+        assert!(stage_sensors(&mut rf, &mut late, work).is_err());
+    }
+
+    #[test]
+    fn feat_every_build_uncouples_the_world_map_clouds() {
+        let src: &str = include_str!("slice/edit.rs");
+        assert!(src.contains("\n    crate::area_intros::stage_clouds(&mut rf, &mut late, &work)?;"));
+        let read: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
+        assert!(read.iter().any(|r| r == crate::world_map_fog::FILE));
+    }
+
+    #[test]
+    fn the_cut_clouds_stay_packed_and_the_item_button_icon_draws_over_them() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.is_dir() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", p.display());
+            return;
+        }
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
+        let mut late: Vec<crate::staging::Out> = Vec::new();
+        let t: std::time::Instant = std::time::Instant::now();
+        stage_clouds(&mut rf, &mut late, std::path::Path::new("no such work folder")).unwrap();
+        let game: usize = rf.read(crate::world_map_fog::FILE).unwrap().len();
+        eprintln!("staged in {} ms, {} bytes, the game's {game}", t.elapsed().as_millis(), late[0].z.len());
+        assert_eq!((late.len(), late[0].path.as_str()), (1, crate::world_map_fog::FILE));
+        assert!(late[0].z.len() < game * 2);
+
+        let dir: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_clouds_{}", std::process::id()));
+        let root: std::path::PathBuf = dir.join("load").join("mod");
+        let out: std::path::PathBuf = root.join("romfs").join(crate::world_map_fog::FILE);
+        std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+        std::fs::write(&out, &late[0].z).unwrap();
+        let notes: Vec<String> = crate::hud_icon::apply(&root, &p).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(&out).unwrap()).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(notes.len(), 1);
+        assert!(crate::hud_icon::drawn(&raw) && crate::world_map_fog::drawn(&raw));
+        let staged: Vec<u8> = rf.zs.decompress(&late[0].z).unwrap();
+        let ts: Vec<crate::tex::bntx::Tex> = crate::tex::bntx::parse(&raw).unwrap();
+        assert!(ts.iter().filter(|t| t.name.starts_with("MapTexWorldCloud_")).all(|t| raw[t.off..t.off + t.size] == staged[t.off..t.off + t.size]));
     }
 }
