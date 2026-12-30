@@ -1,3 +1,4 @@
+use crate::ap::saved;
 use crate::bfevfl::idx16;
 use std::collections::{BTreeMap as BM, BTreeSet as BS, HashSet as HS};
 use std::sync::OnceLock as Once;
@@ -35,8 +36,8 @@ pub const TOKEN: &str = "Obj_RupeeToken_Silver";
 pub const CONTENT: &str = "TBox_Rupee_Green";
 pub const ASK: &str = "EventQueryIsGameDataBool";
 pub const ENTRY: &str = "Success_Silver_";
-pub const NOTE: &str = "Silver rupees are shuffled in the Forest and Light Trials of Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items, found anywhere the seed shuffles: chests, characters, freestanding spots, shops, Gold Skulltulas, breakables and enemies. Each one is held up with its own Silver Rupee line and no other text, adds no rupee, and counts on a spare saved flag, and the fifth sets the flag that opens the room. The spots where these silver rupees hung hold rupees, and the room's own logic no longer lets its counter set the flag or start the door scene, so picking up the rupees does not open the room and nothing happens on arrival. The counters are removed, except in the Ice Cavern, where the counter is the gate and stays until the fifth item, with one lit gem for each Silver Rupee held. The slopes room door to the next room in the Gerudo Training Ground stays locked from inside until the fifth item. The Bottom of the Well basement door stays locked from inside until the fifth item as well, and Return with Navi is the way out. The locked doors show their bars, the pause menu counts each room's Silver Rupees, the item looks like a silver rupee, and the Ice Cavern gate no longer counts the plain rupees. Only partly tested in the game.";
-pub const NEEDS_CHESTS: &str = "shuffle_silver_rupees needs shuffle_chests on, because the spots where the 25 silver rupees hung take rupees, and the shuffled chests are what gives them";
+pub const NOTE: &str = "Silver rupees are shuffled in the Forest, Fire, Light and Spirit Trials of Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items, found anywhere the seed shuffles: chests, characters, freestanding spots, shops, Gold Skulltulas, breakables and enemies. Each one is held up with its own Silver Rupee line and no other text, adds no rupee, and counts on a saved flag, and the fifth sets the flag that opens the room. The spots where these silver rupees hung hold rupees, and the room's own logic no longer lets its counter set the flag or start the door scene, so picking up the rupees does not open the room and nothing happens on arrival. The counters are removed, except in the Ice Cavern, where the counter is the gate and stays until the fifth item, with one lit gem for each Silver Rupee held. The slopes room door to the next room in the Gerudo Training Ground stays locked from inside until the fifth item. The Bottom of the Well basement door stays locked from inside until the fifth item as well, and Return with Navi is the way out. The locked doors show their bars, the pause menu counts each room's Silver Rupees, the item looks like a silver rupee, and the Ice Cavern gate no longer counts the plain rupees. Only partly tested in the game.";
+pub const NEEDS_CHESTS: &str = "shuffle_silver_rupees needs shuffle_chests on, because the spots where the 35 silver rupees hung take rupees, and the shuffled chests are what gives them";
 pub const NEEDS_NAVI: &str = "shuffle_silver_rupees needs navi_return on, because the Bottom of the Well basement door stays locked from inside until the fifth Silver Rupee item and Return with Navi is the way out";
 pub const LEFT: &str = "silver rupee spot is not in the logic world";
 pub const COPIES: usize = 5;
@@ -616,9 +617,28 @@ pub const ADD: &str = "EventTriggerAddOrSubGameDataInt";
 pub const COUNTS: [(&str, &str); 5] = [("Forest", "InsideTheDekuTree"), ("Light", "DodongoCavern"), ("IceBlock", "InsideJabuJabuBelly"), ("Well", "IceCavern"), ("GtgSlopes", "FinalBattleField")];
 pub const COUNT_MEMBER: &str = "SmallKeyTotalNum";
 
+pub const SAVED: &str = "Ootrr_Silver_";
+
+pub fn is_saved(tag: &str) -> bool {
+    COUNTS.iter().all(|c| c.0 != tag)
+}
+
 pub fn count_flag(tag: &str) -> Res<String> {
-    let d: &str = COUNTS.iter().find(|c| c.0 == tag).map(|c| c.1).ok_or_else(|| E::Msg(format!("{tag} has no silver rupee count")))?;
-    Ok(flag(d, COUNT_MEMBER))
+    if let Some((_, d)) = COUNTS.iter().find(|c| c.0 == tag) {
+        return Ok(flag(d, COUNT_MEMBER));
+    }
+    let r: &Room = room(tag).ok_or_else(|| E::Msg(format!("{tag} has no silver rupee count")))?;
+    Ok(format!("{SAVED}{}_Count", r.tag))
+}
+
+pub fn add_flags(raw: &[u8]) -> Res<Vec<u8>> {
+    let own: Vec<&Room> = rooms()?.iter().filter(|r| is_saved(r.tag)).collect();
+    let bools: Vec<String> = own.iter().flat_map(|r| r.spare.iter().map(|s| s.to_string())).collect();
+    let ints: Vec<String> = own.iter().map(|r| count_flag(r.tag)).collect::<Res<Vec<String>>>()?;
+    let mut y: Byml = Byml::parse(raw)?;
+    saved::add_bools(&mut y, &bools)?;
+    saved::add_ints(&mut y, &ints)?;
+    y.write()
 }
 
 pub fn credit(f: &mut Flow, r: &Credit) -> Res<()> {
@@ -741,7 +761,7 @@ pub fn stage_text(rf: &mut Romfs, more: &mut Vec<Out>, used: &Used) -> Res<()> {
 }
 
 pub fn spare_flags() -> Vec<&'static str> {
-    rooms().unwrap_or_default().iter().flat_map(|r| r.spare.iter().copied()).collect()
+    rooms().unwrap_or_default().iter().filter(|r| !is_saved(r.tag)).flat_map(|r| r.spare.iter().copied()).collect()
 }
 
 fn parts(run: &str, f: &mut dyn FnMut(&str)) {
@@ -953,7 +973,7 @@ mod tests {
         let before: BS<String> = st.clone();
         assert_eq!(walk(&f, &entry_name(&c.tag), &mut st, &mut added), 1);
         assert_eq!(st, before, "a sixth grant changes nothing");
-        assert_eq!(COUNTS.len(), rooms().unwrap().len());
+        assert!(count_flag(&c.tag).is_err(), "a custom room has no count flag");
     }
 
     #[test]
@@ -1068,7 +1088,7 @@ mod tests {
     }
 
     #[test]
-    fn the_table_is_five_rooms_of_five_spots_with_distinct_hashes_and_flags() {
+    fn the_table_is_rooms_of_five_spots_with_distinct_hashes_and_flags() {
         let d: Data = Data::load().unwrap();
         let mut hashes: BS<u64> = BS::new();
         let mut flags: BS<&str> = BS::new();
@@ -1088,10 +1108,54 @@ mod tests {
             }
             assert!(event_name(r.tag, Size::Small).len() <= 29);
         }
-        assert_eq!(n, 4 * 5 + 2 * 5);
-        assert_eq!(room_of_item("Silver Rupee (Ganons Castle Fire Trial)"), None);
-        assert!(spot("Ganons Castle Fire Trial Silver Rupee Inside Pillar").is_none());
+        assert_eq!(n, 6 * 5 + 2 * 5);
+        assert_eq!(room_of_item("Silver Rupee (Shadow Temple Scythe Shortcut)"), None);
+        assert!(spot("Shadow Temple Scythe Shortcut Silver Rupee Ledge").is_none());
         assert!(spot("Gerudo Training Ground Water Room Silver Rupee Top").is_none());
+    }
+
+    #[test]
+    fn a_room_past_the_first_five_counts_on_its_own_saved_flags_and_the_five_keep_their_names() {
+        let first: Vec<&str> = rooms().unwrap().iter().filter(|r| !is_saved(r.tag)).map(|r| r.tag).collect();
+        assert_eq!(first, COUNTS.map(|c| c.0));
+        for (tag, d) in COUNTS {
+            assert_eq!(count_flag(tag).unwrap(), format!("DungeonInfo.{d}.SmallKeyTotalNum"));
+        }
+        assert!(count_flag("NoSuchRoom").is_err());
+        let own: Vec<&Room> = rooms().unwrap().iter().filter(|r| is_saved(r.tag)).collect();
+        assert!(!own.is_empty());
+        for r in &own {
+            assert_eq!(r.spare.map(str::to_string), [1, 2, 3, 4].map(|k| format!("Ootrr_Silver_{}_Got{k}", r.tag)));
+            assert_eq!(count_flag(r.tag).unwrap(), format!("Ootrr_Silver_{}_Count", r.tag));
+        }
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read_zs(crate::chest_slot::LIST).unwrap();
+        let out: Vec<u8> = add_flags(&raw).unwrap();
+        let (a, b): (Byml, Byml) = (Byml::parse(&raw).unwrap(), Byml::parse(&out).unwrap());
+        let rows = |y: &Byml, k: &str| -> Vec<Node> { y.root.get("Data").and_then(|d| d.get(k)).and_then(|v| v.as_arr()).unwrap().to_vec() };
+        let bools: Vec<Node> = own.iter().flat_map(|r| r.spare.iter().map(|f| saved::row(f))).collect();
+        let ints: Vec<Node> = own.iter().map(|r| saved::int_row(&count_flag(r.tag).unwrap())).collect();
+        assert_eq!(rows(&b, "Bool"), [rows(&a, "Bool"), bools].concat());
+        assert_eq!(rows(&b, "Int"), [rows(&a, "Int"), ints].concat());
+        assert!(add_flags(&out).is_err(), "a second patch is refused");
+    }
+
+    #[test]
+    fn the_spirit_trial_ceiling_spot_hangs_above_the_center_spot() {
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let r: &Room = room("Spirit").unwrap();
+        let y: Byml = Byml::parse(&rf.read_zs(r.files[0]).unwrap()).unwrap();
+        let height = |name: &str| -> f32 {
+            let h: u64 = spot(name).unwrap().1[0];
+            let a: &Node = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().find(|a| hash_of(a) == Some(h)).unwrap();
+            match a.get("Translate").and_then(|t| t.as_arr()).map(|t| &t[1]) {
+                Some(Node::F32(v)) => *v,
+                x => panic!("{name}: {x:?}"),
+            }
+        };
+        assert!(height("Ganons Castle Spirit Trial Silver Rupee Ceiling") > height("Ganons Castle Spirit Trial Silver Rupee Center") + 2.0);
     }
 
     #[test]
@@ -1345,10 +1409,10 @@ mod tests {
                 pl.put(pr.w.loc(loc).unwrap(), pr.w.item(item).unwrap());
             }
             assert!(crate::search::explore(&pr.w, &pl, &[]).won(), "silver wide {n}");
-            assert_eq!(g.seed_file.placements.values().filter(|i| is_item(i)).count(), 25);
+            assert_eq!(g.seed_file.placements.values().filter(|i| is_item(i)).count(), COPIES * rooms().unwrap().len());
             out += g.seed_file.placements.iter().filter(|(l, i)| is_item(i) && !chest_ok(&d, l)).count();
         }
-        assert!(out > 25, "{out} of 75 silver rupees outside chests");
+        assert!(out > 25, "{out} silver rupees outside chests");
     }
 
     fn param(c: &Option<Cont>, k: &str) -> Option<String> {
@@ -1370,7 +1434,7 @@ mod tests {
                 Ev::Action { next, actor, act, params } => {
                     let does: &str = &f.actors[usize::from(*actor)].actions[usize::from(*act)];
                     let name: String = param(params, "GameDataName").unwrap_or_default();
-                    if does == ADD && COUNTS.iter().any(|c| count_flag(c.0).unwrap() == name) {
+                    if does == ADD && rooms().unwrap().iter().any(|r| count_flag(r.tag).unwrap() == name) {
                         out.insert((name, true));
                     } else if does == SET && rooms().unwrap().iter().any(|r| r.spare.contains(&name.as_str()) || r.solved.contains(&name.as_str())) {
                         out.insert((name, false));
@@ -1857,7 +1921,10 @@ mod tests {
     fn a_built_mod_swaps_only_the_token_hashes_and_routes_every_silver_chest() {
         let Some(r) = root() else { return };
         let d: Data = Data::load().unwrap();
-        let g: Generated = generate_data(&d, &with(true), "silver build", &GenOpts::default()).unwrap();
+        let spots: [&str; 7] = ["KF Midos Top Left Chest", "KF Midos Top Right Chest", "KF Midos Bottom Left Chest", "KF Midos Bottom Right Chest", "KF Storms Grotto Chest", "Kak Open Grotto Chest", "SFM Wolfos Grotto Chest"];
+        assert_eq!(spots.len(), rooms().unwrap().len(), "one chest per room");
+        let entries: Vec<crate::slice::plando::Entry> = spots.iter().zip(rooms().unwrap()).map(|(l, r)| crate::slice::plando::parse(&format!("{l}={}", r.item)).unwrap()).collect();
+        let g: Generated = generate_data(&d, &with(true), "silver build", &GenOpts { plando: entries, ..GenOpts::default() }).unwrap();
         let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/silver_mods");
         let _ = std::fs::remove_dir_all(&load);
         let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-silver", crate::modpack::Host::Longshot).unwrap();
@@ -1945,7 +2012,9 @@ mod tests {
             }
         }
         assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none(), "an edited event calls a flow its row does not load");
-        let mut s = crate::flow_extra::sim::sim(&r, flows).unwrap();
+        let mut s: crate::flow_sim::run::Sim = crate::flow_extra::sim::sim(&r, flows).unwrap();
+        let list: Byml = Byml::parse(&rf.zs.decompress(&std::fs::read(romfs.join(crate::chest_slot::LIST)).unwrap()).unwrap()).unwrap();
+        s.db.defs.extend(crate::flow_sim::db::Db::from_list(&list).unwrap().defs);
         for room in rooms().unwrap() {
             for flow in ["Dm_SY_Treasurebox", "Dm_SY_TreasureboxSmall"] {
                 for k in 0..=4 {
