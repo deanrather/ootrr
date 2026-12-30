@@ -1,10 +1,12 @@
 use crate::compass_tracker::atoms::Atom;
+use crate::entr::story::KING_MOVED;
 
 const TRIALS: [&str; 6] = ["Forest", "Fire", "Water", "Shadow", "Spirit", "Light"];
 const ANY_TRIAL: &str = "Ganon Trial Clear";
 
-const FLAGS: [(&str, &[&str]); 11] = [
+const FLAGS: [(&str, &[&str]); 12] = [
     ("Bonooru", &["HavePlayedGetEvent.Item_Melody_ScarecrowSong"]),
+    ("Deliver Letter", &[KING_MOVED]),
     ("Drain Well", &["HavePlayedEvent.PlayStormSong_InWindmill"]),
     ("Forest Temple Amy and Meg", &["ForestTemple_DefeatAmy", "ForestTemple_DefeatMeg"]),
     ("Forest Temple Jo and Beth", &["ForestTemple_DefeatJoe", "ForestTemple_DefeatBeth"]),
@@ -44,7 +46,7 @@ mod tests {
     use crate::world::World;
 
     const JSON: &str = include_str!("../../../../data/flags.json");
-    const NO_FLAG: [&str; 5] = ["GC Woods Warp Open", "Stop GC Rolling Goron as Adult", "Raise Water Level", "Deliver Letter", "GF Gate Open"];
+    const NO_FLAG: [&str; 4] = ["GC Woods Warp Open", "Stop GC Rolling Goron as Adult", "Raise Water Level", "GF Gate Open"];
 
     fn typed(a: &Atom, out: &mut Vec<(String, &'static str)>) {
         match a {
@@ -60,12 +62,12 @@ mod tests {
     fn feat_every_event_flag_is_a_flag_of_the_game_and_every_event_is_one_of_the_logic() {
         let j: Json = parse(JSON).unwrap();
         let types: HM<&str, &str> = j.get("flags").and_then(Json::as_arr).unwrap().iter().filter_map(|r| Some((r.get("hash")?.as_str()?, r.get("type")?.as_str()?))).collect();
-        let w: World = crate::slice::logic::world(&Data::load().unwrap()).unwrap();
+        let d: Data = Data::load().unwrap();
+        let w: World = crate::slice::logic::world(&d).unwrap();
         let mut met: BS<&str> = BS::new();
         let mut flags: BS<String> = BS::new();
         for l in &w.locs {
-            let Some(i) = l.event else { continue };
-            let name: &str = &w.items.names[i];
+            let Some(name) = l.event.map(|i| w.items.names[i].as_str()).or_else(|| d.vanilla_of(&l.name)) else { continue };
             let Some(a) = shown_by(name, &w.regions[l.region].name) else { continue };
             met.insert(name);
             let mut v: Vec<(String, &str)> = Vec::new();

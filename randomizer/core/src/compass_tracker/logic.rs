@@ -12,7 +12,6 @@ use crate::rules::{value, Age, Ctx, Node, Rule};
 use crate::settings::seed::SeedFile as Sf;
 use crate::settings::{Settings as St, Value as V};
 use crate::slice::data::Data;
-use crate::slice::generate::Prep;
 use crate::slice::{no_logic, starts};
 use crate::world::{ExitId, LocId, Placement, RegionId, World};
 
@@ -47,6 +46,7 @@ pub struct Dag {
     vars: Vec<Vars>,
     ids: BM<Expr, ExprId>,
     fresh: usize,
+    levels: Vec<usize>,
 }
 
 impl Default for Dag {
@@ -57,7 +57,7 @@ impl Default for Dag {
 
 impl Dag {
     pub fn new() -> Dag {
-        let mut g: Dag = Dag { nodes: Vec::new(), vars: Vec::new(), ids: BM::new(), fresh: 0 };
+        let mut g: Dag = Dag { nodes: Vec::new(), vars: Vec::new(), ids: BM::new(), fresh: 0, levels: Vec::new() };
         g.intern(Expr::Const(false));
         g.intern(Expr::Const(true));
         g
@@ -82,13 +82,22 @@ impl Dag {
         }
     }
 
+    fn level(&self, e: &Expr) -> usize {
+        match e {
+            Expr::And(kids) | Expr::Or(kids) => 1 + kids.iter().map(|k| self.levels[*k]).max().unwrap_or(0),
+            Expr::Not(k) => 1 + self.levels[*k],
+            _ => 0,
+        }
+    }
+
     fn intern(&mut self, e: Expr) -> ExprId {
         if let Some(i) = self.ids.get(&e) {
             return *i;
         }
         let i: ExprId = self.nodes.len();
-        let v: Vars = self.free(&e);
+        let (v, level): (Vars, usize) = (self.free(&e), self.level(&e));
         self.vars.push(v);
+        self.levels.push(level);
         self.nodes.push(e.clone());
         self.ids.insert(e, i);
         i
@@ -211,7 +220,7 @@ impl Dag {
                     *used.entry(*v).or_default() += 1;
                 }
             }
-            let cheap = eqs.iter().min_by_key(|(v, e)| (used.get(*v).copied().unwrap_or(0) * self.vars[**e].len(), **v)).map(|(v, e)| (*v, *e));
+            let cheap = eqs.iter().min_by_key(|(v, e)| (used.get(*v).copied().unwrap_or(0) * self.vars[**e].len() + self.levels[**e], **v)).map(|(v, e)| (*v, *e));
             let Some((v, e)) = cheap else { break };
             eqs.remove(&v);
             let own: ExprId = self.put(e, &HM::from([(v, FALSE)]));
@@ -551,9 +560,9 @@ fn world(d: &Data, seed: &Sf) -> Res<(World, Placement)> {
     starts::rebuild(d, &real)
 }
 
-pub fn compile(data: &Data, prep: &Prep, seed: &Sf, areas: &BM<&'static str, Vec<TrackedCheck>>) -> Res<CompiledLogic> {
+pub fn compile(data: &Data, owned: &Data, seed: &Sf, areas: &BM<&'static str, Vec<TrackedCheck>>) -> Res<CompiledLogic> {
     let (w, place): (World, Placement) = world(data, seed)?;
-    let f: Facts = Facts::new(prep.owned.as_ref().unwrap_or(data), &w, &place);
+    let f: Facts = Facts::new(owned, &w, &place);
     let mut g: Dag = Dag::new();
     let mut checks: Checks = BM::new();
     for (pin, v) in areas {
@@ -584,7 +593,7 @@ pub fn compile(data: &Data, prep: &Prep, seed: &Sf, areas: &BM<&'static str, Vec
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::compass_tracker::atoms::needs;
     use crate::compass_tracker::plan::tests::wide;
@@ -592,15 +601,15 @@ mod tests {
     use crate::enemy_rando::plan::Pick as Pk;
     use crate::rules::eval;
     use crate::search::Search;
-    use crate::slice::generate::{generate, plan_picks, prepare};
+    use crate::slice::generate::{generate, plan_picks, prepare, Prep};
 
-    const CHILD: &str = "Sequence_IsChildhood";
+    pub(crate) const CHILD: &str = "Sequence_IsChildhood";
     const STATES: usize = 400;
 
-    #[derive(Default)]
-    struct Save {
-        on: BS<String>,
-        num: BM<String, i32>,
+    #[derive(Clone, Default)]
+    pub(crate) struct Save {
+        pub(crate) on: BS<String>,
+        pub(crate) num: BM<String, i32>,
     }
 
     impl Save {
@@ -622,7 +631,7 @@ mod tests {
             }
         }
 
-        fn dag(&self, g: &Dag) -> Vec<bool> {
+        pub(crate) fn dag(&self, g: &Dag) -> Vec<bool> {
             let mut v: Vec<bool> = Vec::with_capacity(g.nodes.len());
             for e in &g.nodes {
                 let b: bool = match e {
@@ -656,16 +665,17 @@ mod tests {
         }
     }
 
-    struct Real {
-        d: Data,
+    pub(crate) struct Real {
+        pub(crate) d: Data,
+        pub(crate) seed: Sf,
         pr: Prep,
         w: World,
         place: Placement,
-        areas: BM<&'static str, Vec<TrackedCheck>>,
-        out: CompiledLogic,
+        pub(crate) areas: BM<&'static str, Vec<TrackedCheck>>,
+        pub(crate) out: CompiledLogic,
     }
 
-    fn real(sets: &[(&str, V)], seed: &str) -> Real {
+    pub(crate) fn real(sets: &[(&str, V)], seed: &str) -> Real {
         let d: Data = Data::load().unwrap();
         let mut s: St = St::default();
         for (k, v) in sets {
@@ -677,8 +687,8 @@ mod tests {
         let (w, place): (World, Placement) = world(&d, &sf).unwrap();
         let none: BS<String> = BS::new();
         let areas: BM<&'static str, Vec<TrackedCheck>> = plan_areas(&Input { d: pr.owned.as_ref().unwrap_or(&d), p: &pr.p, w: &w, seed: &sf, picks: &picks, untwinned: &none }).unwrap();
-        let out: CompiledLogic = compile(&d, &pr, &sf, &areas).unwrap();
-        Real { d, pr, w, place, areas, out }
+        let out: CompiledLogic = compile(&d, pr.owned.as_ref().unwrap_or(&d), &sf, &areas).unwrap();
+        Real { d, seed: sf, pr, w, place, areas, out }
     }
 
     fn names(a: &Atom, on: &mut BS<String>, num: &mut BM<String, i32>) {
@@ -696,7 +706,7 @@ mod tests {
         }
     }
 
-    fn spread(f: &CheckFlag, on: &mut BS<String>, num: &mut BM<String, i32>) {
+    pub(crate) fn spread(f:&CheckFlag, on: &mut BS<String>, num: &mut BM<String, i32>) {
         match f {
             CheckFlag::Bool(n) => {
                 on.insert(n.clone());
@@ -840,7 +850,7 @@ mod tests {
             (bits[p.any_open], bits[p.any_ready])
         }
 
-        fn rich(&self, child: bool, only: &str) -> (&'static str, Save) {
+        pub(crate) fn rich(&self,child: bool, only: &str) -> (&'static str, Save) {
             let mut save: Save = Save::default();
             for e in &self.out.dag.nodes {
                 match e {
@@ -878,8 +888,15 @@ mod tests {
         }
     }
 
-    fn l1() -> Vec<(&'static str, V)> {
+    pub(crate) fn l1() -> Vec<(&'static str, V)> {
         vec![(crate::enemy_insanity::plan::SETTING, V::s("all")), (crate::enemy_souls::SETTING, V::Bool(true)), ("shuffle_mapcompass", V::s("keysanity"))]
+    }
+
+    pub(crate) fn widest() -> Vec<(&'static str, V)> {
+        let mut sets: Vec<(&str, V)> = wide();
+        sets.push(("shuffle_shops", V::s("deals_8")));
+        sets.push(("shuffle_chests", V::s("all")));
+        sets
     }
 
     #[test]
@@ -920,10 +937,7 @@ mod tests {
 
     #[test]
     fn feat_wide_sanity_logic_matches_a_search_as_either_age() {
-        let mut sets: Vec<(&str, V)> = wide();
-        sets.push(("shuffle_shops", V::s("deals_8")));
-        sets.push(("shuffle_chests", V::s("all")));
-        real(&sets, "COMPASSWIDE").compare("wide");
+        real(&widest(), "COMPASSWIDE").compare("wide");
     }
 
     #[test]
