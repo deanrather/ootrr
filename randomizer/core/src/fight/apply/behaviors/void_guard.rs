@@ -52,13 +52,13 @@ const MODULES: [(&str, Edit); 8] = [
     ("AI/Dinolfos.action.Jump.module.ainb", Edit::Land),
     ("AI/EnemyMiddleBossGerudoThief.action.JumpAttack.module.ainb", Edit::LandOrStop),
     ("AI/Lizalfos.action.JumpOut.module.ainb", Edit::StopOverVoid),
-    ("AI/Enemy_Tektite.action.Jump.module.ainb", Edit::Hop(Hop { inputs: &[(1, SPEED)], looks: &[1.15, 2.2], caps: &[1.1] })),
-    ("AI/Enemy_Tektite.action.firstJump.module.ainb", Edit::Hop(Hop { inputs: &[(1, SPEED)], looks: &[1.15, 2.2], caps: &[1.1] })),
+    ("AI/Enemy_Tektite.action.Jump.module.ainb", Edit::Hop(Hop { inputs: &[(1, SPEED)], looks: &[1.5, 3.2], caps: &[0.8] })),
+    ("AI/Enemy_Tektite.action.firstJump.module.ainb", Edit::Hop(Hop { inputs: &[(1, SPEED)], looks: &[1.5, 3.2], caps: &[0.8] })),
     (
         "AI/Enemy_Tektite.action.JumpAttack.module.ainb",
-        Edit::Hop(Hop { inputs: &[(0, SPEED), (46, "F32"), (93, SPEED), (96, "F32")], looks: &[1.15, 2.2, 3.4], caps: &[1.0, 1.8] }),
+        Edit::Hop(Hop { inputs: &[(0, SPEED), (46, "F32"), (93, SPEED), (96, "F32")], looks: &[1.5, 2.6, 4.2], caps: &[0.8, 1.6] }),
     ),
-    ("AI/Enemy_Tektite.action.KnockBack.module.ainb", Edit::Hop(Hop { inputs: &[(12, "F32")], looks: &[1.15, 2.5], caps: &[1.0] })),
+    ("AI/Enemy_Tektite.action.KnockBack.module.ainb", Edit::Hop(Hop { inputs: &[(12, "F32")], looks: &[1.5, 3.2], caps: &[0.8] })),
 ];
 
 fn bad(why: String) -> Fail {
@@ -430,11 +430,11 @@ mod tests {
         let teks: Vec<&Built> = all.iter().filter(|b| b.name.contains("Tektite")).collect();
         assert_eq!(teks.len(), 4);
         for b in teks {
-            let hop: [(f32, f32); 3] = [(9.0, OLD), (2.0, 1.1), (1.0, 0.0)];
+            let hop: [(f32, f32); 3] = [(9.0, OLD), (2.2, 0.8), (1.0, 0.0)];
             check_hop(b, "Jump", &[(1, SPEED)], &hop);
             check_hop(b, "firstJump", &[(1, SPEED)], &hop);
-            check_hop(b, "JumpAttack", &[(0, SPEED), (46, "F32"), (93, SPEED), (96, "F32")], &[(9.0, OLD), (3.0, 1.8), (2.0, 1.0), (1.0, 0.0)]);
-            check_hop(b, "KnockBack", &[(12, "F32")], &[(9.0, OLD), (2.0, 1.0), (1.0, 0.0)]);
+            check_hop(b, "JumpAttack", &[(0, SPEED), (46, "F32"), (93, SPEED), (96, "F32")], &[(9.0, OLD), (3.0, 1.6), (2.0, 0.8), (1.0, 0.0)]);
+            check_hop(b, "KnockBack", &[(12, "F32")], &[(9.0, OLD), (2.2, 0.8), (1.0, 0.0)]);
         }
     }
 
