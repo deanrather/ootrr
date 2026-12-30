@@ -2349,7 +2349,7 @@
       "headroom": 1.701
     },
     "enters_voids": false,
-    "enters_voids_note": "guarded on the user's order: void_jump_guard stops its jump attack when no floor can be reached; not checked in the game yet",
+    "enters_voids_note": "guarded on the user's order: void_jump_guard stops its jump attack when no floor can be reached, not checked in the game yet",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 4,
@@ -2949,7 +2949,7 @@
       "why": "Moves between points on a ring 2 m round its home. How 4 m was chosen is not recorded"
     },
     "enters_voids": false,
-    "enters_voids_note": "guarded on the user's order: void_jump_guard stops its jumps over a void; not checked in the game yet",
+    "enters_voids_note": "guarded on the user's order: void_jump_guard stops its jumps over a void, not checked in the game yet",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 2,
@@ -3750,7 +3750,7 @@
       "headroom": 0.8
     },
     "enters_voids": false,
-    "enters_voids_note": "guarded on the user's order: it was seen jumping into the void in the Spirit Temple Anubis room, and void_jump_guard now shortens or stops its hops and knockback at a rim; the guard is not checked in the game yet",
+    "enters_voids_note": "guarded on the user's order: it was seen jumping into the void in the Spirit Temple Anubis room, and void_jump_guard now shortens or stops its hops and knockback at a rim, not checked in the game yet",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 20,
@@ -3804,7 +3804,7 @@
       "headroom": 0.8
     },
     "enters_voids": false,
-    "enters_voids_note": "guarded on the user's order: its base Enemy_Tektite_Red was seen jumping into the void in the Shadow Temple, and void_jump_guard now shortens or stops the hops and knockback of this copy at a rim; the guard is not checked in the game yet",
+    "enters_voids_note": "guarded on the user's order: its base Enemy_Tektite_Red was seen jumping into the void in the Shadow Temple, and void_jump_guard now shortens or stops the hops and knockback of this copy at a rim, not checked in the game yet",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 20,
@@ -4694,7 +4694,7 @@
       "headroom": 2.111
     },
     "enters_voids": false,
-    "enters_voids_note": "guarded on the user's order: void_jump_guard stops its jumps over a void when a changed map puts it on a spot with voids; not checked in the game yet",
+    "enters_voids_note": "guarded on the user's order: void_jump_guard stops its jumps over a void when a changed map puts it on a spot with voids, not checked in the game yet",
     "spawns_alone": true,
     "companions": [],
     "max_per_room": 15,
@@ -9617,7 +9617,7 @@
       "headroom": 4.111
     },
     "enters_voids": false,
-    "enters_voids_note": "guarded on the user's order: void_jump_guard stops its jumps over a void when a changed map puts it on a spot with voids; not checked in the game yet",
+    "enters_voids_note": "guarded on the user's order: void_jump_guard stops its jumps over a void when a changed map puts it on a spot with voids, not checked in the game yet",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 20,

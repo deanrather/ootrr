@@ -1050,7 +1050,7 @@ pub(super) fn apply(
         "back_walk" => back_walk::apply(base_pack, rf, n, st, at, values),
         "arrow_dodge" => arrow_dodge::apply(base_pack, rf, n, st, at, values),
         "ride_moving_floor" => ride::apply(base_pack, rf, n, st, at),
-        "void_jump_guard" => void_guard::apply(base_pack, rf, n, st, at),
+        "void_jump_guard" => void_guard::apply(def, base_pack, rf, n, st, at, values, notes),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {
@@ -3635,7 +3635,7 @@ mod tests {
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
         assert_eq!(all.len(), 86);
-        assert!(find("void_jump_guard").unwrap().params.is_empty());
+        assert_eq!(find("void_jump_guard").unwrap().params.len(), 1);
         assert_eq!(category_of("void_jump_guard"), "Movement & Terrain");
         assert!(find("ride_moving_floor").unwrap().params.is_empty());
         assert_eq!(find("action_cap").unwrap().params.len(), 4);

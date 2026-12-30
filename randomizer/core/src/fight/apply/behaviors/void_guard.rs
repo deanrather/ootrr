@@ -3,11 +3,15 @@ use super::ride::{land_on_deck, names_module, stay_at_the_rim};
 use super::steer::{f32_le, query, s32_le, VEC3};
 use super::*;
 
+const PARAMS: &[ParamDef] = &[
+    ParamDef { key: "enabled", title: "Guard Jumps Near Voids", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "void_jump_guard",
     name: "Void Jump Guard",
     summary: "Look for a floor before a jump and shorten the jump, or jump on the spot, when it would end in a pit.",
-    params: &[],
+    params: PARAMS,
     heap_extra: 0x8000,
 };
 
@@ -237,7 +241,11 @@ fn edit(a: &mut Ainb, path: &str, how: &Edit) -> Result<(), Fail> {
     if faults.is_empty() { Ok(()) } else { Err(bad(format!("{path} is broken: {}", faults.join(", ")))) }
 }
 
-pub(super) fn apply(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize) -> Result<(), Fail> {
+pub(super) fn apply(def: &BehaviorCardDef, base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)], notes: &mut Vec<Note>) -> Result<(), Fail> {
+    if !param_bool(def, values, "enabled", at)? {
+        notes.push(Note { change: at, text: "void_jump_guard is disabled, nothing changed".to_string() });
+        return Ok(());
+    }
     stay_at_the_rim(base_pack, n, st)?;
     let mut guarded: usize = 0;
     for (path, how) in &MODULES {

@@ -294,7 +294,8 @@ impl Ainb {
     }
 
     pub(crate) fn move_expression(&mut self, from: usize, to: usize) -> Res<()> {
-        let (a, b): ([u8; super::EL], [u8; super::EL]) = (self.els[from], self.els[to]);
+        let a: [u8; super::EL] = *self.els.get(from).ok_or(Error::Format("ainb: no such element"))?;
+        let b: [u8; super::EL] = *self.els.get(to).ok_or(Error::Format("ainb: no such element"))?;
         if a[EXPRS..EXPRS + 2] != [1, 0] || b[EXPRS..EXPRS + 2] != [0, 0] {
             return Err(Error::Format("ainb: only a lone expression moves, to a node without one"));
         }
