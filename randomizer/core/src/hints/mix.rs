@@ -11,8 +11,10 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::{area_in, at_altar, candidates, sentence, tiers, Hint, LABEL, MINOR, SKIP};
 use crate::error::Res;
+use crate::progression_places::Opts;
 use crate::rng::Rng;
 use crate::settings::seed::SeedFile;
+use crate::settings::Settings;
 use crate::slice::data::Data;
 use crate::world::{LocId, Placement, World};
 
@@ -160,10 +162,36 @@ pub fn areas(d: &Data, seed: &SeedFile) -> Areas {
 /// the playthrough needs it.
 const REWARD: &str = "DungeonReward";
 
+struct Goal {
+    rewards: bool,
+    tokens: bool,
+    hearts: bool,
+}
+
+impl Goal {
+    fn read(seed: &SeedFile) -> Res<Goal> {
+        let s: Settings = seed.settings()?.settings;
+        let o: Opts = crate::progression_places::read(&s, &mut Vec::new());
+        Ok(Goal { rewards: s.text(crate::medal_gate::SETTING)? == "anywhere", tokens: o.tokens_asked, hearts: o.hearts })
+    }
+
+    fn wants(&self, d: &Data, item: &str, place: &str) -> bool {
+        match d.item(item).map(|i| i.kind.as_str()) {
+            Some(REWARD) => self.rewards,
+            Some("Token") => self.tokens,
+            Some(_) if MINOR.contains(&item) => self.hearts,
+            _ => valuable(d, item, place),
+        }
+    }
+}
+
 ///
 /// `required` are the locations of the playthrough, which keep an area from being foolish. `hero`
 /// are the ones among them that nothing else can stand in for, which put it on the way of the hero.
 pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, required: &BS<LocId>, hero: &BS<LocId>) -> Areas {
+    let Ok(goal) = Goal::read(seed) else {
+        return Areas::default();
+    };
     let mut by: BM<String, Tally> = BM::new();
     let mut covered: BS<&str> = BS::new();
     // The seed's own world knows the locations a setting adds that are named after no place.
@@ -185,7 +213,7 @@ pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, requi
         };
         let need: bool = required.contains(&l);
         let left: bool = !shuffled && d.item(&item).is_some_and(|i| i.kind == REWARD);
-        t.valuable |= need || (!left && valuable(d, &item, &area));
+        t.valuable |= need || (!left && goal.wants(d, &item, &area));
         t.hero |= hero.contains(&l) && leads(d, &item, &area);
     }
     // Placed locations the logic world does not know still hold what they hold.
@@ -196,7 +224,7 @@ pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, requi
         if let Some(area) = area(name) {
             let t: &mut Tally = by.entry(area.clone()).or_default();
             t.shuffled += 1;
-            t.valuable |= valuable(d, item, &area);
+            t.valuable |= goal.wants(d, item, &area);
         }
     }
     Areas {
@@ -744,6 +772,68 @@ mod tests {
             regular_candidates(&d, &behind(&d, GOHMA_BEHIND_FIRE, &[(HEART, "Progressive Hookshot")])).into_iter().map(|h| h.place).collect(),
         ];
         assert_eq!(got, [vec![fire.clone()], vec![PLACES[p.from(b)].to_string()], vec![fire]], "junk, soul hints, item hints with souls on");
+    }
+
+    const TREE: &str = "the Deku Tree";
+    const SPARE: &str = "Deku Tree Made Up Spot";
+
+    fn tree_is_foolish(d: &Data, set: &[(&str, &str)], put: &[(&str, &str)], need: &[&str]) -> bool {
+        use crate::settings::Value;
+        let mut s: Settings = Settings::default();
+        for (k, v) in set {
+            s.set(k, Value::s(v)).unwrap();
+        }
+        let s: Settings = s.finish().unwrap();
+        let blank: SeedFile = SeedFile::new("goals", &Settings::default(), &d.scan.game, BM::new()).unwrap();
+        let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, &blank).unwrap();
+        let mut held: BM<String, String> = w
+            .real
+            .iter()
+            .map(|l| w.locs[*l].name.clone())
+            .filter(|n| area_of(d, n).as_deref() == Some(TREE))
+            .map(|n| (n, "Rupees (5)".to_string()))
+            .collect();
+        assert!(held.len() >= FOOL_SPOTS && !held.contains_key(SPARE));
+        held.extend(put.iter().map(|(l, i)| (l.to_string(), i.to_string())));
+        let seed: SeedFile = SeedFile::new("goals", &s, &d.scan.game, held).unwrap();
+        let need: BS<LocId> = need.iter().map(|l| w.loc(l).unwrap()).collect();
+        sort_areas(d, &seed, &w, &place, &need, &BS::new()).fool.iter().any(|a| a == TREE)
+    }
+
+    #[test]
+    fn bug_a_spare_dungeon_reward_keeps_no_area_from_being_foolish_unless_rewards_are_anywhere() {
+        let d: Data = Data::load().unwrap();
+        for item in ["Forest Medallion", "Kokiri Emerald"] {
+            for spot in ["Queen Gohma", SPARE] {
+                for (mode, want) in [("vanilla", true), ("dungeons", true), ("anywhere", false)] {
+                    let set: [(&str, &str); 2] = [("shuffle_rewards", "supported"), ("shuffle_dungeon_rewards", mode)];
+                    assert_eq!(tree_is_foolish(&d, &set, &[(spot, item)], &[]), want, "{mode}: {item} at {spot}");
+                }
+            }
+        }
+        let set: [(&str, &str); 2] = [("shuffle_rewards", "supported"), ("shuffle_dungeon_rewards", "dungeons")];
+        assert!(!tree_is_foolish(&d, &set, &[("Queen Gohma", "Forest Medallion")], &["Queen Gohma"]), "a needed reward");
+    }
+
+    #[test]
+    fn bug_tokens_and_hearts_keep_an_area_from_being_foolish_only_when_a_goal_asks_for_them() {
+        let d: Data = Data::load().unwrap();
+        let token: &str = crate::progression_places::TOKEN;
+        for spot in [HEART, SPARE] {
+            for key in ["bridge", "shuffle_ganon_bosskey"] {
+                for goal in ["tokens", "hearts"] {
+                    let set: [(&str, &str); 1] = [(key, goal)];
+                    assert!(tree_is_foolish(&d, &set, &[(spot, "Rupees (5)")], &[]), "{key} {goal}: only rupees");
+                    assert_eq!(tree_is_foolish(&d, &set, &[(spot, token)], &[]), goal != "tokens", "{key} {goal}: {token} at {spot}");
+                    for h in MINOR {
+                        assert_eq!(tree_is_foolish(&d, &set, &[(spot, h)], &[]), goal != "hearts", "{key} {goal}: {h} at {spot}");
+                    }
+                }
+            }
+            for item in MINOR.into_iter().chain([token]) {
+                assert!(tree_is_foolish(&d, &[], &[(spot, item)], &[]), "no goal: {item} at {spot}");
+            }
+        }
     }
 
     const ROTATED: [usize; 8] = [1, 2, 0, 4, 5, 6, 7, 3];

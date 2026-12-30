@@ -137,7 +137,11 @@ fn song_models(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 fn hints(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     let ganon_soul: bool = c.p.souls.ganon();
     if c.p.hints || c.roam || c.p.npc.any() || !c.keys.is_empty() || ganon_soul {
-        more.extend(crate::hints::stage(rf, c.d, c.seed, c.stones, c.keys, &c.p.npc, ganon_soul)?);
+        let (outs, said): (Vec<Out>, Vec<(String, crate::hints::Said)>) = crate::hints::stage(rf, c.d, c.seed, c.stones, c.keys, &c.p.npc, ganon_soul)?;
+        more.extend(outs);
+        if c.p.hints {
+            crate::map_tracker::stage(rf, c.work, more, &said)?;
+        }
     }
     Ok(())
 }

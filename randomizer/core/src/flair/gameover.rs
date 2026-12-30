@@ -96,17 +96,17 @@ fn slot(list: &mut Vec<String>, name: &str) -> u16 {
     (list.len() - 1) as u16
 }
 
-fn act_slot(f: &mut Flow, actor: &str, name: &str) -> Res<(u16, u16)> {
+pub(crate) fn act_slot(f: &mut Flow, actor: &str, name: &str) -> Res<(u16, u16)> {
     let a: usize = actor_at(f, actor)?;
     Ok((a as u16, slot(&mut f.actors[a].actions, name)))
 }
 
-fn qry_slot(f: &mut Flow, actor: &str, name: &str) -> Res<(u16, u16)> {
+pub(crate) fn qry_slot(f: &mut Flow, actor: &str, name: &str) -> Res<(u16, u16)> {
     let a: usize = actor_at(f, actor)?;
     Ok((a as u16, slot(&mut f.actors[a].queries, name)))
 }
 
-fn push(f: &mut Flow, name: &str, kind: Kind) -> Res<u16> {
+pub(crate) fn push(f: &mut Flow, name: &str, kind: Kind) -> Res<u16> {
     if f.events.len() >= NONE as usize {
         return Err(E::Format("flair gameover: too many events in flow"));
     }
@@ -114,7 +114,7 @@ fn push(f: &mut Flow, name: &str, kind: Kind) -> Res<u16> {
     Ok((f.events.len() - 1) as u16)
 }
 
-fn cont(items: Vec<(&str, Val)>) -> Option<Cont> {
+pub(crate) fn cont(items: Vec<(&str, Val)>) -> Option<Cont> {
     Some(Cont { items: items.into_iter().map(|(k, v)| (k.to_string(), v)).collect() })
 }
 
@@ -356,7 +356,7 @@ fn add_cmp_int(a: &mut Ainb, flag: &str, limit: i32, smaller: usize, eq_big: usi
     Ok(cmp)
 }
 
-fn check_and_write(a: &Ainb, label: &str) -> Res<Vec<u8>> {
+pub(crate) fn check_and_write(a: &Ainb, label: &str) -> Res<Vec<u8>> {
     let bad: Vec<String> = audit(a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("flair {label}: patched graph fails audit: {}", bad.join("; "))));
@@ -521,7 +521,7 @@ fn append_kid(a: &mut Ainb, parent: usize, kid: usize) -> Res<()> {
     a.params[parent].add_plug(2, at, Plug { a: kid as u32, b, extra: Vec::new() })
 }
 
-fn str_val(a: &mut Ainb, s: &str) -> Vec<u8> {
+pub(crate) fn str_val(a: &mut Ainb, s: &str) -> Vec<u8> {
     a.pool.add(s).to_le_bytes().to_vec()
 }
 

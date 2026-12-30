@@ -16,6 +16,8 @@ const TB_SZ: usize = 0xa8;
 const PIC_SZ: usize = 0x88;
 const MARGIN_SZ: usize = 0x10;
 const HAS_MARGIN: u8 = 0x80;
+const PANE_FLAGS: usize = 0x38;
+const PANE_VISIBLE: u8 = 0x01;
 const VIS_EFFECT: usize = 0x38;
 const VIS_MIN: usize = 0x68;
 const MAT_MIN: usize = 0xa0;
@@ -682,6 +684,9 @@ pub fn set_picture_uv_u1(raw: &mut [u8], name: &str, expected: f32, next: f32) -
     let mat: usize = usize::try_from(rd_u64(raw, m_ptr + mat_idx * 8)?).map_err(|_| E::Format("flair buil: material ptr overflow"))?;
     for off in [mat + 0xd0, mat + 0xe0] {
         let got: f32 = rd_f32(raw, off)?;
+        if (got - next).abs() <= 0.001 {
+            continue;
+        }
         if (got - expected).abs() > 0.001 {
             return Err(E::Msg(format!("flair buil: unexpected uv at {off:#x}: {got} (expected {expected})")));
         }
@@ -695,6 +700,20 @@ pub(crate) fn set_pane_pos(raw: &mut [u8], name: &str, pos: (f32, f32)) -> Res<(
     let o: usize = d0.obj(need(raw, &d0, name, "pane")?)?;
     wr_f32(raw, o + 0x1c, pos.0)?;
     wr_f32(raw, o + 0x20, pos.1)
+}
+
+pub fn pane_visible(raw: &[u8], name: &str) -> Res<bool> {
+    let d0: Dict = read_dict(raw, D0)?;
+    let at: usize = d0.obj(need(raw, &d0, name, "pane")?)? + PANE_FLAGS;
+    Ok(raw.get(at).ok_or_else(cut)? & PANE_VISIBLE != 0)
+}
+
+pub fn set_pane_visible(buf: &mut [u8], name: &str, visible: bool) -> Res<()> {
+    let d0: Dict = read_dict(buf, D0)?;
+    let at: usize = d0.obj(need(buf, &d0, name, "pane")?)? + PANE_FLAGS;
+    let flags: &mut u8 = buf.get_mut(at).ok_or_else(cut)?;
+    *flags = if visible { *flags | PANE_VISIBLE } else { *flags & !PANE_VISIBLE };
+    Ok(())
 }
 
 pub fn append_null_pane(raw: &[u8], cfg: &NullPaneSpec) -> Res<Vec<u8>> {

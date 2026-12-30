@@ -124,6 +124,19 @@ pub fn ram_str64_row(name: &str, default: &str) -> Node {
     ])
 }
 
+pub fn float_row(name: &str) -> Node {
+    Node::Map(vec![
+        ("DefaultValue".to_string(), Node::F32(0.0)),
+        ("Hash".to_string(), Node::U32(hash(name))),
+        ("ResetTypeValue".to_string(), Node::I32(RESET_NEW_GAME)),
+        ("SaveFileIndex".to_string(), Node::I32(SAVED)),
+    ])
+}
+
+pub fn add_floats(y: &mut Byml, names: &[String]) -> Res<usize> {
+    add_rows(y, "Float", names, float_row)
+}
+
 pub fn add_ints(y: &mut Byml, names: &[String]) -> Res<usize> {
     add_rows(y, "Int", names, int_row)
 }
