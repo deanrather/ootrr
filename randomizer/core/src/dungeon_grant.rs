@@ -179,7 +179,8 @@ pub fn mark(y: &mut Byml, file: &str, g: &Grants, m: &mut Marks) -> Res<usize> {
         let got: Option<(Kind, &'static str)> = h.and_then(|h| g.credits.get(&h)).copied();
         let (k, d): (Kind, &'static str) = match got {
             Some((k, d)) => {
-                if drop != k.actor() {
+                let gold: bool = g.progressive && k == Kind::Compass && drop == crate::compass_gold::ACTOR;
+                if drop != k.actor() && !gold {
                     return Err(E::Msg(format!("chest {} in {file} holds {drop} where {} was expected", h.unwrap_or(0), k.actor())));
                 }
                 if let Some(x) = h {
@@ -501,5 +502,27 @@ mod tests {
         assert!(mark(&mut z, "Banc/KokiriForest/KokiriForest_Static.bcett.byml.zs", &g, &mut Marks::default()).is_err());
         let mut w: Byml = scene(vec![chest(1, "Obj_TBox_A_01", "TBox_Rupee_Blue", None)]);
         assert!(mark(&mut w, "Banc/KokiriForest/KokiriForest_Static.bcett.byml.zs", &g, &mut Marks::default()).is_err());
+    }
+
+    #[test]
+    fn progressive_compass_credit_accepts_gold_compass_drop_only_when_progressive() {
+        let mut y: Byml = scene(vec![
+            chest(10, "Obj_TBox_A_01", "Item_Dungeon_Compass", None),
+            chest(11, "Obj_TBox_A_01", crate::compass_gold::ACTOR, None),
+        ]);
+        let g: Grants = Grants {
+            skip: vec![Kind::Compass],
+            sweep: vec![Kind::Compass],
+            credits: BM::from([(10, (Kind::Compass, "InsideTheDekuTree")), (11, (Kind::Compass, "InsideTheDekuTree"))]),
+            wrapped: Default::default(),
+            progressive: true,
+        };
+        let mut m: Marks = Marks::default();
+        assert_eq!(mark(&mut y, "Banc/KokiriForest/KokiriForest_Static.bcett.byml.zs", &g, &mut m).unwrap(), 2);
+        assert_eq!(event(&y, 0), "OOTRR_Compass_InsideTheDekuTree_Small");
+        assert_eq!(event(&y, 1), "OOTRR_Compass_InsideTheDekuTree_Small");
+        let mut off_scene: Byml = scene(vec![chest(11, "Obj_TBox_A_01", crate::compass_gold::ACTOR, None)]);
+        let off: Grants = Grants { progressive: false, ..g };
+        assert!(mark(&mut off_scene, "Banc/KokiriForest/KokiriForest_Static.bcett.byml.zs", &off, &mut Marks::default()).is_err());
     }
 }

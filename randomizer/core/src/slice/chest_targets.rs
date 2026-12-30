@@ -141,7 +141,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         }
         if pl.compasses && d.item(item).is_some_and(|i| i.kind == crate::progressive_compasses::KIND && i.dungeon.is_some()) {
             while acts.len() < locs.len() {
-                acts.push(crate::compass_gold::SRC_ACTOR.to_string());
+                acts.push(crate::compass_gold::ACTOR.to_string());
             }
         }
         if hunt && item == crate::triforce::ITEM {
