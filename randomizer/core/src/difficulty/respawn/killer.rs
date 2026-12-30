@@ -1,7 +1,9 @@
+use std::collections::BTreeSet as BS;
+
 use crate::ainb::build::Spec;
-use crate::ainb::graft::SEQUENTIAL;
+use crate::ainb::graft::{self, SEQUENTIAL};
 use crate::ainb::{audit, Ainb, Plug};
-use crate::difficulty::hook::{flag, switch_out, PARALLEL};
+use crate::difficulty::hook::{actor_of, flag, grow_heap, switch_out, PARALLEL};
 use crate::error::{Error as E, Res};
 use crate::sarc::{self, Entry};
 
@@ -10,7 +12,17 @@ pub const PLAYER_PACKS: [&str; 3] = [
     "Pack/Actor/Player_Adult.pack.zs",
     "Pack/Actor/Player_Base.pack.zs",
 ];
-pub const PREDIE_GRAPH: &str = "AI/Player.action.reactionpredie.module.ainb";
+pub const REACTION_GRAPHS: [&str; 8] = [
+    "AI/Player.action.reactionpredie.module.ainb",
+    "AI/Player.action.reactionhugehit.module.ainb",
+    "AI/Player.action.reactionmediumhit.module.ainb",
+    "AI/Player.action.reactionsmallhit.module.ainb",
+    "AI/Player.action.reactionlanddamage.module.ainb",
+    "AI/Player.action.reactioncombust.module.ainb",
+    "AI/Player.action.reactionfrozen.module.ainb",
+    "AI/Player.action.reactionparalyze.module.ainb",
+];
+pub const PLAYER_HEAP: i32 = 0x8000;
 pub const RETRY_AINB: &str = "Sequence/Retry.module.ainb";
 pub const PENDING_KILLER: &str = "Ootrr_PendingKiller";
 pub const FAMILY_PREFIX: &str = "Ootrr_FamilyOf_";
@@ -47,11 +59,11 @@ fn check_and_write(a: &Ainb, label: &str) -> Res<Vec<u8>> {
 pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if a.find_els(SET_STR).into_iter().any(|i| a.in_str(i, FULL_NAME) == Some(PENDING_KILLER)) {
-        return Err(E::Format("respawn killer: reactionpredie already patched"));
+        return Err(E::Format("respawn killer: hit reaction already patched"));
     }
-    let root: usize = (0..a.els.len())
-        .find(|&i| a.el_type(i) == PARALLEL)
-        .ok_or(E::Format("respawn killer: reactionpredie lacks Simultaneous root"))?;
+    let root: usize = graft::root(&a)
+        .filter(|&i| a.el_type(i) == PARALLEL)
+        .ok_or(E::Format("respawn killer: hit reaction lacks Simultaneous root"))?;
     let dmg: usize = a.add_node(
         &Spec::query(DMG_QUERY, "ootrr respawn killer dmg")
             .idle(0, "DamageAttr", 0i32.to_le_bytes().to_vec())
@@ -96,17 +108,24 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
     let blank: u32 = a.pool.add("");
     let pos: usize = a.params[root].group(2).len();
     a.params[root].add_plug(2, pos, Plug { a: gate as u32, b: blank, extra: Vec::new() })?;
-    check_and_write(&a, "predie")
+    check_and_write(&a, "hit reaction")
 }
 
 pub fn patch_player_pack(raw: &[u8]) -> Res<Vec<u8>> {
     let mut es: Vec<Entry> = sarc::parse(raw)?;
-    let e: &mut Entry = es
-        .iter_mut()
-        .find(|e| e.name == PREDIE_GRAPH)
-        .ok_or(E::Format("respawn killer: player pack lacks reactionpredie"))?;
-    e.data = patch_predie(&e.data)?;
+    for graph in REACTION_GRAPHS {
+        let e: &mut Entry = es
+            .iter_mut()
+            .find(|e| e.name == graph)
+            .ok_or_else(|| E::Msg(format!("respawn killer: player pack lacks {graph}")))?;
+        e.data = patch_predie(&e.data).map_err(|x| E::Msg(format!("{graph}: {x}")))?;
+    }
     sarc::write(&es)
+}
+
+pub fn grow_player_heap(raw: &[u8]) -> Res<Vec<u8>> {
+    let players: BS<String> = PLAYER_PACKS.iter().filter_map(|p| actor_of(p)).map(str::to_string).collect();
+    grow_heap(raw, &players, PLAYER_HEAP, "respawn killer")
 }
 
 fn after_destroy(a: &Ainb) -> Res<usize> {
@@ -204,28 +223,52 @@ mod tests {
     }
 
     #[test]
-    fn predie_branches_on_the_attacker_link_output_of_the_damage_query() {
+    fn all_24_hit_reactions_store_the_attacker_when_the_damage_query_has_one() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut seen: usize = 0;
         for p in PLAYER_PACKS {
-            let es: Vec<Entry> = sarc::parse(&rf.read_zs(p).unwrap()).unwrap();
-            let raw: &[u8] = &es.iter().find(|e| e.name == PREDIE_GRAPH).unwrap().data;
-            let a: Ainb = Ainb::parse(&patch_predie(raw).unwrap()).unwrap();
-            let set: usize = a
-                .find_els(SET_STR)
-                .into_iter()
-                .find(|&i| a.in_str(i, FULL_NAME) == Some(PENDING_KILLER) && a.find_in(i, STR, "Value").and_then(|g| a.input(STR, g)).is_some_and(|x| x.src >= 0))
-                .unwrap();
-            let gates: Vec<usize> = (0..a.els.len()).filter(|&i| a.params[i].group(2).iter().any(|k| k.a as usize == set && a.s(k.b) == "True")).collect();
-            assert_eq!(gates.len(), 1, "{p}");
-            let gate: usize = gates[0];
-            assert_eq!(a.el_type(gate), SWITCH, "{p}");
-            assert!(a.find_in(gate, BOOL, "Condition").is_none(), "{p}");
-            let x: Input = a.input(BOOL, a.find_in(gate, BOOL, "Input").unwrap()).unwrap();
-            assert_eq!((a.el_name(x.src as usize), x.plug), (DMG_QUERY, 2), "{p}");
+            let es: Vec<Entry> = sarc::parse(&patch_player_pack(&rf.read_zs(p).unwrap()).unwrap()).unwrap();
+            for graph in REACTION_GRAPHS {
+                let raw: &[u8] = &es.iter().find(|e| e.name == graph).unwrap().data;
+                let a: Ainb = Ainb::parse(raw).unwrap();
+                assert!(audit(&a).is_empty(), "{p} {graph}");
+                let set: usize = a
+                    .find_els(SET_STR)
+                    .into_iter()
+                    .find(|&i| a.in_str(i, FULL_NAME) == Some(PENDING_KILLER) && a.find_in(i, STR, "Value").and_then(|g| a.input(STR, g)).is_some_and(|x| x.src >= 0))
+                    .unwrap();
+                let gates: Vec<usize> = (0..a.els.len()).filter(|&i| a.params[i].group(2).iter().any(|k| k.a as usize == set && a.s(k.b) == "True")).collect();
+                assert_eq!(gates.len(), 1, "{p} {graph}");
+                let gate: usize = gates[0];
+                assert_eq!(a.el_type(gate), SWITCH, "{p} {graph}");
+                assert!(a.find_in(gate, BOOL, "Condition").is_none(), "{p} {graph}");
+                let x: Input = a.input(BOOL, a.find_in(gate, BOOL, "Input").unwrap()).unwrap();
+                assert_eq!((a.el_name(x.src as usize), x.plug), (DMG_QUERY, 2), "{p} {graph}");
+                let top: usize = graft::root(&a).unwrap();
+                assert!(a.params[top].group(2).iter().any(|k| k.a as usize == gate), "{p} {graph}");
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, 24);
+    }
+
+    #[test]
+    fn a_player_pack_without_one_of_the_hit_reactions_is_refused() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(PLAYER_PACKS[0]).unwrap()).unwrap();
+        for graph in REACTION_GRAPHS {
+            let mut cut: Vec<Entry> = es.clone();
+            cut.retain(|e| e.name != graph);
+            let bad: String = patch_player_pack(&sarc::write(&cut).unwrap()).unwrap_err().to_string();
+            assert!(bad.contains(graph), "{bad}");
         }
     }
 

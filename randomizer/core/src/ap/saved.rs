@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn an_int_array_row_has_the_keys_of_every_vanilla_row_and_both_sizes() {
-        let p: std::path::PathBuf =ootrr_game::test_romfs::path();
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
             return;
