@@ -131,13 +131,20 @@ pub const TIMER: &str = "EventQueryMiniGameTimerIsCounting";
 const SYSTEM: &str = "GameSystemActor";
 const EVENTS: &str = "EventSystemActor";
 
-pub const DEPART: &str = "OOTRR_NaviWarp";
+pub(crate) const DEPART: &str = "OOTRR_NaviWarp";
 const SCENE: &str = "Dm_DodongoCave_0030";
 const EFFECTS: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
 const PIN_FIXED: &str = "EventWarpToTargetPosAndRot";
 const PIN_LINK: &str = "EventWarpToTargetActor";
 const FADE_WAIT: (i32, i32) = (200, 110);
 const SOUND_WAIT: (i32, i32) = (360, 170);
+const CAMERA: &str = "EventCamera";
+const IS_BLOCKED: &str = "EventQueryCameraCheckOcclusionToTarget";
+const CLOSE_UP: &str = "EventMoveToTargetPosCamera";
+const PULLBACKS: [(&str, [f32; 3], [f32; 3]); 2] = [
+    ("C01-1", [0.42, 0.65, 1.91], [0.0, 0.57, -0.045]),
+    ("C01_Adult-0", [0.56, 0.65, 2.64], [0.0, 0.851, -0.044]),
+];
 
 pub(crate) fn system_actor(f: &mut Flow, name: &str) -> Res<()> {
     if f.actors.iter().any(|a| a.name == name && a.sub.is_empty()) {
@@ -334,7 +341,7 @@ fn effect_of(name: &str) -> String {
     format!("Effect/{name}.Nin_Ounce_NVN2.vsetb.byml.zs")
 }
 
-pub fn sources() -> [String; 3] {
+pub(crate) fn sources() -> [String; 3] {
     [path_of(&format!("{SCENE}.bfevfl")), effect_of(SCENE), EFFECTS.to_string()]
 }
 
@@ -359,6 +366,75 @@ fn put(c: &mut Cont, k: &str, v: Val) {
     if let Some(x) = c.items.iter_mut().find(|x| x.0 == k) {
         x.1 = v;
     }
+}
+
+fn sight_line(from: [f32; 3], to: [f32; 3]) -> Cont {
+    let (no, link): (Val, Val) = (Val::Bool(0), Val::Str("Player_Event".to_string()));
+    cont(vec![
+        ("ActorName1", link.clone()),
+        ("VectorSetType1", Val::Int(3)),
+        ("ActorName2", link),
+        ("VectorSetType2", Val::Int(3)),
+        ("Actor1InstanceName", Val::Str(String::new())),
+        ("IsIgnoreVectorReferenceActorRot1", no.clone()),
+        ("Actor2InstanceName", Val::Str(String::new())),
+        ("IsIgnoreVectorReferenceActorRot2", no.clone()),
+        ("IsEnableSpaceCheck", no.clone()),
+        ("SpaceCheckRadius", Val::Float(0.0)),
+        ("IsEnableCameraBodyCheck", Val::Bool(TRUE)),
+        ("IsConsiderWater", no),
+        ("Vector1", Val::Floats(from.to_vec())),
+        ("Vector2", Val::Floats(to.to_vec())),
+    ])
+}
+
+fn close_up() -> Cont {
+    let no: Val = Val::Bool(0);
+    cont(vec![
+        ("Actor1InstanceName", Val::Str(String::new())),
+        ("Actor2ActorName", Val::Str(String::new())),
+        ("Actor2InstanceName", Val::Str(String::new())),
+        ("IsPosVectorReferenceActorPosOnce", no.clone()),
+        ("IsAtVectorReferenceActorPosOnce", no.clone()),
+        ("LookAtDis", Val::Float(-1.0)),
+        ("StartAccelerateRate", Val::Float(0.0)),
+        ("EndRecelerateRate", Val::Float(0.0)),
+        ("IsLinearMove", no.clone()),
+        ("MoveTotargetPosType", Val::Int(0)),
+        ("CameraCollisionLookAtActor", Val::Int(2)),
+        ("LongShiftRange", Val::Float(180.0)),
+        ("FovySetType", Val::Int(0)),
+        ("LatShiftRange", Val::Float(60.0)),
+        ("MoveToTargetPosCalcMode", Val::Int(0)),
+        ("MoveTimeLater", Val::Int(0)),
+        ("DelayLater", Val::Int(0)),
+        ("CameraCollisionLookAtActorOffset", Val::Floats(vec![0.0, 1.0, 0.0])),
+        ("EnableCameraAlpha", Val::Bool(TRUE)),
+        ("MoveTime", Val::Int(0)),
+        ("IsWaitEnd", no.clone()),
+        ("Actor1ActorName", Val::Str("Player_Event".to_string())),
+        ("IsIgnorePosVectorReferenceActorRot", no.clone()),
+        ("IsIgnoreAtVectorReferenceActorRot", no.clone()),
+        ("CameraCollisionMode", Val::Int(1)),
+        ("PosVectorSetType", Val::Int(3)),
+        ("AtVectorSetType", Val::Int(3)),
+        ("AtVector", Val::Floats(vec![0.0, 0.82, 0.0])),
+        ("TargetFovy", Val::Float(60.0)),
+        ("PosVector", Val::Floats(vec![0.0, 1.2, -2.0])),
+        ("IsEnableRevertFast", no),
+    ])
+}
+
+fn guard_camera(f: &mut Flow) -> Res<()> {
+    let ask: (u16, u16) = query_slot(f, CAMERA, IS_BLOCKED)?;
+    let near: (u16, u16) = slot(f, CAMERA, CLOSE_UP)?;
+    for (scene, from, to) in PULLBACKS {
+        let name: Val = Val::Str(scene.to_string());
+        let at: usize = f.events.iter().position(|e| e.kind.params().and_then(|c| c.get("SceneName")) == Some(&name)).ok_or_else(|| Error::Msg(format!("navi return: {SCENE} has no {scene} camera")))?;
+        let close: u16 = f.push_as(PREFIX, Kind::Action { next: NONE, actor: near.0, act: near.1, params: Some(close_up()) })?;
+        crate::debug_names::before(f, at, Kind::Switch { actor: ask.0, query: ask.1, cases: two(close, idx(at)?), params: Some(sight_line(from, to)) })?;
+    }
+    Ok(())
 }
 
 fn departure_flow(raw: &[u8]) -> Res<Vec<u8>> {
@@ -386,6 +462,7 @@ fn departure_flow(raw: &[u8]) -> Res<Vec<u8>> {
     }
     both_ages(f, "EventPlayerPlayASForFlowchart", ("ASCommand", Val::Str("C01".to_string())), |c| put(c, "IsWaitEnd", Val::Bool(0)))?;
     both_ages(f, "EventMoveCameraAnimationInstructionsForFlowchart", ("IsWaitEnd", Val::Bool(TRUE)), |c| put(c, "IsWaitEnd", Val::Bool(0)))?;
+    guard_camera(f)?;
     b.write_checked()
 }
 
@@ -1002,9 +1079,9 @@ mod tests {
         let (was, now): (Bf, Bf) = (Bf::parse(&raw).unwrap(), Bf::parse(&out).unwrap());
         assert_eq!((now.name.as_str(), now.flows[0].name.as_str()), (DEPART, DEPART));
         let (a, b): (&Flow, &Flow) = (&was.flows[0], &now.flows[0]);
-        assert_eq!(a.events.len(), b.events.len());
+        assert_eq!(a.events.len() + 4, b.events.len());
         let changed: Vec<usize> = (0..a.events.len()).filter(|&i| a.events[i] != b.events[i]).collect();
-        assert_eq!(changed, vec![2, 5, 6, 7, 10, 13, 14, 15, 31, 32]);
+        assert_eq!(changed, vec![2, 3, 5, 6, 7, 10, 11, 13, 14, 15, 31, 32]);
         let get = |i: usize, k: &str| -> Option<Val> { b.events[i].kind.params().and_then(|c| c.get(k)).cloned() };
         for i in [2, 6, 10, 14] {
             assert_eq!(get(i, "IsWaitEnd"), Some(Val::Bool(0)), "{i}");
@@ -1026,6 +1103,66 @@ mod tests {
             assert_eq!(params.as_ref(), Some(&pin));
         }
         assert!(!b.actors.iter().any(|x| x.actions.iter().any(|s| s == PIN_FIXED)));
+    }
+
+    fn uses<'a>(f: &'a Flow, name: &str) -> Vec<&'a Cont> {
+        let named = |k: &Kind| -> bool {
+            match k {
+                Kind::Action { actor, act, .. } => f.actors[usize::from(*actor)].actions[usize::from(*act)] == name,
+                Kind::Switch { actor, query, .. } => f.actors[usize::from(*actor)].queries[usize::from(*query)] == name,
+                _ => false,
+            }
+        };
+        f.events.iter().filter(|e| named(&e.kind)).filter_map(|e| e.kind.params()).collect()
+    }
+
+    fn differ(a: &Cont, b: &Cont) -> Vec<String> {
+        let mut out: Vec<String> = a.items.iter().filter(|(k, v)| b.get(k) != Some(v)).map(|(k, _)| k.clone()).collect();
+        out.extend(b.items.iter().filter(|(k, _)| a.get(k).is_none()).map(|(k, _)| k.clone()));
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn feat_a_wall_in_the_way_swaps_the_boss_camera_for_one_that_stops_at_walls() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let out: Vec<u8> = departure_flow(&rf.read_zs(&sources()[0]).unwrap()).unwrap();
+        let b: Bf = Bf::parse(&out).unwrap();
+        assert_eq!(b.write().unwrap(), out);
+        let f: &Flow = &b.flows[0];
+        let song: Flow = flow_of(&mut rf, "Dm_SY_Ocarina_move");
+        let behind: Val = Val::Floats(vec![0.0, 1.2, -2.0]);
+        let vanilla: &Cont = uses(&song, CLOSE_UP).into_iter().find(|c| c.get("PosVector") == Some(&behind)).unwrap();
+        for (fork, at, scene, far, link) in [(11, 14, "C01-1", [0.42, 0.65, 1.91], [0.0, 0.57, -0.045]), (3, 6, "C01_Adult-0", [0.56, 0.65, 2.64], [0.0, 0.851, -0.044])] {
+            let Kind::Fork { forks, .. } = &f.events[fork].kind else {
+                panic!("{fork} is not a fork");
+            };
+            assert!(!forks.contains(&at), "{scene}");
+            let asks: Vec<&Kind> = forks.iter().map(|x| &f.events[usize::from(*x)].kind).filter(|k| matches!(k, Kind::Switch { .. })).collect();
+            let [Kind::Switch { actor, query, cases, params: Some(c) }] = asks.as_slice() else {
+                panic!("{scene} has no wall check");
+            };
+            assert_eq!(query_name(f, *actor, *query), "EventCamera.EventQueryCameraCheckOcclusionToTarget");
+            assert_eq!(c.get("Vector1"), Some(&Val::Floats(far.to_vec())), "{scene}");
+            assert_eq!(c.get("IsEnableCameraBodyCheck"), Some(&Val::Bool(TRUE)));
+            let same: &Cont = uses(&song, IS_BLOCKED).into_iter().find(|v| v.get("Vector2") == Some(&Val::Floats(link.to_vec()))).unwrap();
+            assert_eq!(differ(c, same), ["Vector1"], "{scene}");
+            assert_eq!(cases.iter().map(|c| c.val).collect::<Vec<u32>>(), vec![0, 1]);
+            assert_eq!(cases[1].ev, at, "{scene}");
+            let boss: &Event = &f.events[usize::from(at)];
+            assert_eq!(boss.kind.params().and_then(|c| c.get("SceneName")), Some(&Val::Str(scene.to_string())));
+            let Kind::Action { next, actor, act, params: Some(c) } = &f.events[usize::from(cases[0].ev)].kind else {
+                panic!("{scene} has no camera for a wall");
+            };
+            let cam: &Actor = &f.actors[usize::from(*actor)];
+            assert_eq!((*next, cam.name.as_str(), cam.actions[usize::from(*act)].as_str()), (NONE, "EventCamera", "EventMoveToTargetPosCamera"));
+            assert_eq!(c.get("CameraCollisionMode"), Some(&Val::Int(1)));
+            assert_eq!(c.get("IsWaitEnd"), Some(&Val::Bool(0)));
+            assert_eq!(differ(c, vanilla), ["IsWaitEnd"], "{scene}");
+        }
     }
 
     #[test]
