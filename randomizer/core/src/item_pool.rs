@@ -11,7 +11,7 @@ use crate::settings::{Setting, Settings};
 
 pub(crate) const SETTING: &str = "item_pool";
 pub(crate) const NUM: u16 = 788;
-pub(crate) const TIP: &str = "How many upgrades and high-value supplies fill the item pool. Plentiful and Ludicrous add extra copies of major items, Generous upgrades supplies without extra major items, and Scarce and Minimal cut optional upgrades and hearts. Extra supplies turn into Rupees when your bags or meters are already full.";
+pub(crate) const TIP: &str = "How many upgrades and supplies fill the item pool. Plentiful and Ludicrous add extra major items, Generous upgrades supplies, and Scarce and Minimal cut optional upgrades, hearts, and heart or ammo world drops. Extra supplies turn into Rupees when your bags or meters are already full.";
 
 const MODES: [(Mode, &str); 6] = [
     (Mode::Ludicrous, "Ludicrous"),
@@ -52,6 +52,10 @@ impl Mode {
     pub(crate) fn read(s: &Settings) -> Res<Mode> {
         let id: &str = s.text(SETTING)?;
         Mode::parse(id).ok_or_else(|| E::Msg(format!("{SETTING} is {id}, which is not a known choice")))
+    }
+
+    pub(crate) fn cuts_world_drops(self) -> bool {
+        matches!(self, Mode::Scarce | Mode::Minimal)
     }
 }
 
@@ -118,6 +122,6 @@ mod tests {
         let row: &Json = scores::of(SETTING).unwrap();
         let num = |id: &str, kind: &str| row.get(id).and_then(|x| x.get(kind)).and_then(Json::as_i64).unwrap_or(0);
         let got: Vec<(i64, i64)> = IDS.iter().map(|id| (num(id, "randomness"), num(id, "difficulty"))).collect();
-        assert_eq!(got, [(8, -15), (3, -8), (0, -3), (0, 0), (-1, 8), (-3, 18)]);
+        assert_eq!(got, [(8, -15), (3, -8), (0, -3), (0, 0), (-1, 25), (-3, 40)]);
     }
 }

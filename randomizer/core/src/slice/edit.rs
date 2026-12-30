@@ -1078,7 +1078,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             grown += crate::staging::grow_out(&mut rf, t, &o)?;
         }
     }
-    if p.difficulty.no_hearts {
+    if p.item_pool.cuts_world_drops() {
         let mut skip: BS<u64> = twins.legacy_rows().into_iter().collect();
         skip.extend(ts.iter().filter(|t| t.new_actor == crate::difficulty::drops::HEART_ACTOR).map(|t| t.hash));
         crate::difficulty::drops::cut_banc_hearts(&mut rf, &work, &mut rst, &skip)?;
@@ -2149,14 +2149,23 @@ mod tests {
     }
 
     #[test]
-    fn a_pot_shuffle_and_no_heart_drops_build_spares_legacy_pots_while_cut_banc_hearts_runs() {
+    fn a_pot_shuffle_and_scarce_pool_build_spares_legacy_pots_while_cut_banc_hearts_runs() {
+        fixed_hearts("scarce", true);
+    }
+
+    #[test]
+    fn a_pot_shuffle_and_balanced_pool_build_keeps_the_fixed_hearts() {
+        fixed_hearts("balanced", false);
+    }
+
+    fn fixed_hearts(mode: &str, cut: bool) {
         let Some(root) = real() else {
             return;
         };
         let d: Data = Data::load().unwrap();
         let mut s: crate::settings::Settings = crate::settings::Settings::default();
         s.set("shuffle_pots", crate::settings::Value::Str("all".to_string())).unwrap();
-        s.set("no_heart_drops", crate::settings::Value::Bool(true)).unwrap();
+        s.set(crate::item_pool::SETTING, crate::settings::Value::s(mode)).unwrap();
         let opts: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts {
             plando: vec![
                 crate::slice::plando::parse("GC Near Bed Pot 2=Recovery Heart").unwrap(),
@@ -2165,7 +2174,7 @@ mod tests {
             ..crate::slice::generate::GenOpts::default()
         };
         let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "cut banc test", &opts).unwrap();
-        let load: PB = std::env::temp_dir().join(format!("ootrr-cut-banc-build-{}", std::process::id()));
+        let load: PB = std::env::temp_dir().join(format!("ootrr-cut-banc-{mode}-{}", std::process::id()));
         if load.exists() {
             std::fs::remove_dir_all(&load).unwrap();
         }
@@ -2174,7 +2183,8 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let read_actors = |rf: &mut Romfs, banc: &str| -> Vec<Node> {
             let p: PB = built_romfs.join(crate::modpack::rel(banc).unwrap());
-            let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(&p).unwrap()).unwrap();
+            let z: Vec<u8> = if p.is_file() { std::fs::read(&p).unwrap() } else { rf.read(banc).unwrap() };
+            let raw: Vec<u8> = rf.zs.decompress(&z).unwrap();
             let y: crate::byml::Byml = crate::byml::Byml::parse(&raw).unwrap();
             y.root.get("Actors").unwrap().as_arr().unwrap().to_vec()
         };
@@ -2191,8 +2201,8 @@ mod tests {
                 let a: &Node = jabu_actors.iter().find(|a| crate::placement::hash_of(a) == Some(target)).unwrap();
                 assert_eq!(
                     a.get("Dynamic").and_then(|x| x.get(crate::difficulty::drops::DROP_ACTOR)).and_then(|x| x.as_str()),
-                    Some(crate::difficulty::drops::RUPEE_ACTOR),
-                    "barinade target {target} kept Obj_Heart"
+                    Some(if cut { crate::difficulty::drops::RUPEE_ACTOR } else { crate::difficulty::drops::HEART_ACTOR }),
+                    "{mode}: barinade target {target}"
                 );
             }
         }
@@ -2206,7 +2216,7 @@ mod tests {
                 .filter(|a| a.get("Dynamic").and_then(|x| x.get(crate::difficulty::drops::DROP_ACTOR)).and_then(|x| x.as_str()) == Some(crate::difficulty::drops::HEART_ACTOR))
                 .filter_map(crate::placement::hash_of)
                 .collect();
-            assert!(left.is_empty(), "{banc} kept Obj_Heart on {left:?}");
+            assert_eq!(left.is_empty(), cut, "{mode}: {banc} has Obj_Heart on {left:?}");
         }
         std::fs::remove_dir_all(&load).unwrap();
     }

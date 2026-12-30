@@ -8,7 +8,9 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
 /// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
 /// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 18] = [
+pub const RETIRED: [(u16, &str); 20] = [
+    (crate::difficulty::NO_HEARTS_NUM, crate::difficulty::NO_HEARTS),
+    (crate::difficulty::NO_AMMO_NUM, crate::difficulty::NO_AMMO),
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
@@ -236,12 +238,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("Enemies heal if you stop hitting them."),
         Setting::toggle(d::BACKUP_NUM, d::BACKUP, "difficulty", "Enemy Backup", false)
             .tip("An enemy you fight too long calls in one weaker helper."),
-        Setting::toggle(d::NO_HEARTS_NUM, d::NO_HEARTS, "difficulty", "No Heart Drops", false)
-            .tip("Enemies, pots and grass never drop hearts."),
         Setting::toggle(d::NO_FAIRIES_NUM, d::NO_FAIRIES, "difficulty", "No Gossip Fairies", false)
             .tip("Gossip stones don't give fairies."),
-        Setting::toggle(d::NO_AMMO_NUM, d::NO_AMMO, "difficulty", "Limited Ammo", false)
-            .tip("Enemies, pots and grass never drop ammo, including Deku Sticks, Deku Nuts and Bombchus. Boss fights still drop ammo. Untested in game."),
         Setting::toggle(d::LOSE_HEART_NUM, d::LOSE_HEART, "difficulty", "Lose Heart on Death", false)
             .tip("Each game over costs a heart container, down to three."),
         Setting::toggle(d::NO_BOTTLES_NUM, d::NO_BOTTLES, "difficulty", "No Bottles in Combat", false)
@@ -1087,17 +1085,6 @@ mod tests {
         assert!(t.contains("bottled fairies that revive you still work"), "{t}");
         assert!(t.contains("Needs Battle Music on."), "{t}");
         assert!(!t.contains("Untested in game."), "{t}");
-        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
-    }
-
-    #[test]
-    fn no_ammo_drops_tip_notes_baba_bombchus_and_puzzle_supplies() {
-        let s: &Setting = schema().get(crate::difficulty::NO_AMMO).unwrap();
-        let t: &str = s.tip.as_str();
-        assert!(t.contains("Deku Sticks"), "{t}");
-        assert!(t.contains("Bombchus"), "{t}");
-        assert!(t.contains("Boss fights"), "{t}");
-        assert!(t.contains("Untested in game."), "{t}");
         assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
     }
 

@@ -257,10 +257,10 @@ mod tests {
 
     #[test]
     fn a_stale_save_is_refused_and_writes_nothing() {
-        let d: Dir = Dir::new("{\n  \"no_heart_drops\": {\"true\": {\"difficulty\": 3}}\n}\n");
+        let d: Dir = Dir::new("{\n  \"no_gossip_fairies\": {\"true\": {\"difficulty\": 3}}\n}\n");
         let before: String = d.text();
         for was in ["null", r#"{"true":{"difficulty":4}}"#] {
-            let e: Fail = d.files().save(&j(&format!(r#"{{"id":"no_heart_drops","was":{was},"now":{{"true":{{"difficulty":9}}}}}}"#))).unwrap_err();
+            let e: Fail = d.files().save(&j(&format!(r#"{{"id":"no_gossip_fairies","was":{was},"now":{{"true":{{"difficulty":9}}}}}}"#))).unwrap_err();
             assert_eq!(e.status, 409);
         }
         assert_eq!(d.text(), before);
@@ -272,10 +272,10 @@ mod tests {
         for b in [
             "{}",
             r#"{"id":"nope","was":null,"now":null}"#,
-            r#"{"id":"no_heart_drops","now":null}"#,
-            r#"{"id":"no_heart_drops","was":null,"now":{"false":{"difficulty":1}}}"#,
-            r#"{"id":"no_heart_drops","was":null,"now":{"true":{"difficulty":1.5}}}"#,
-            r#"{"id":"no_heart_drops","was":null,"now":{"true":{"skip":true,"difficulty":1}}}"#,
+            r#"{"id":"no_gossip_fairies","now":null}"#,
+            r#"{"id":"no_gossip_fairies","was":null,"now":{"false":{"difficulty":1}}}"#,
+            r#"{"id":"no_gossip_fairies","was":null,"now":{"true":{"difficulty":1.5}}}"#,
+            r#"{"id":"no_gossip_fairies","was":null,"now":{"true":{"skip":true,"difficulty":1}}}"#,
             r#"{"id":"enemy_health","was":null,"now":[{"at":100},{"at":25}]}"#,
         ] {
             assert_eq!(d.files().save(&j(b)).unwrap_err().status, 400, "{b}");
@@ -287,9 +287,9 @@ mod tests {
     fn rows_come_go_and_keep_their_neighbours() {
         let d: Dir = Dir::new("{\n  \"heat_mode\": {\"hud\": {\"difficulty\": 1}},\n  \"shuffle_cows\": {\"true\": {\"randomness\": 1}}\n}\n");
         let f: Files = d.files();
-        f.save(&j(r#"{"id":"no_heart_drops","was":null,"now":{"true":{"skip":true}}}"#)).unwrap();
-        assert_eq!(d.text(), "{\n  \"heat_mode\": {\"hud\": {\"difficulty\": 1}},\n  \"no_heart_drops\": {\"true\": {\"skip\": true}},\n  \"shuffle_cows\": {\"true\": {\"randomness\": 1}}\n}\n");
-        f.save(&j(r#"{"id":"no_heart_drops","was":{"true":{"skip":true}},"now":{"true":{"difficulty":0}}}"#)).unwrap();
+        f.save(&j(r#"{"id":"no_gossip_fairies","was":null,"now":{"true":{"skip":true}}}"#)).unwrap();
+        assert_eq!(d.text(), "{\n  \"heat_mode\": {\"hud\": {\"difficulty\": 1}},\n  \"no_gossip_fairies\": {\"true\": {\"skip\": true}},\n  \"shuffle_cows\": {\"true\": {\"randomness\": 1}}\n}\n");
+        f.save(&j(r#"{"id":"no_gossip_fairies","was":{"true":{"skip":true}},"now":{"true":{"difficulty":0}}}"#)).unwrap();
         assert_eq!(f.save(&j(r#"{"id":"shuffle_cows","was":{"true":{"randomness":1}},"now":null}"#)).unwrap().get("row"), Some(&Json::Null));
         assert_eq!(d.text(), "{\n  \"heat_mode\": {\"hud\": {\"difficulty\": 1}}\n}\n");
     }
@@ -313,7 +313,7 @@ mod tests {
         assert_eq!(Files::at(None, None).err().unwrap().status, 404);
         let d: Dir = Dir::new("{bad");
         assert_eq!(d.files().load().unwrap_err().status, 422);
-        fs::write(d.0.join(SCORES_FILE), "{\"no_heart_drops\": {\"nope\": {\"difficulty\": 1}}}").unwrap();
+        fs::write(d.0.join(SCORES_FILE), "{\"no_gossip_fairies\": {\"nope\": {\"difficulty\": 1}}}").unwrap();
         assert_eq!(d.files().load().unwrap_err().status, 422);
         fs::remove_file(d.0.join(SCORES_FILE)).unwrap();
         assert_eq!(d.files().load().unwrap_err().status, 404);

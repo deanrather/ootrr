@@ -248,7 +248,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let mut chus: Vec<(&str, Value)> = many();
         chus.push((crate::bombchu_bag::SETTING, Value::s("one")));
-        for v in [Vec::new(), many(), chus, vec![(crate::difficulty::NO_AMMO, Value::Bool(true))]] {
+        for v in [Vec::new(), many(), chus, vec![(crate::item_pool::SETTING, Value::s("scarce"))]] {
             let s: Settings = with(&v);
             let p: Plan = plan(&s).unwrap();
             for n in 0..6 {

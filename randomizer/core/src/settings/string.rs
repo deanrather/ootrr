@@ -607,6 +607,40 @@ mod tests {
     }
 
     #[test]
+    fn an_old_string_with_the_heart_and_ammo_drop_settings_still_imports() {
+        use crate::difficulty::{NO_AMMO, NO_AMMO_NUM, NO_HEARTS, NO_HEARTS_NUM};
+        assert_eq!([(NO_HEARTS_NUM, NO_HEARTS), (NO_AMMO_NUM, NO_AMMO)], [(113, "no_heart_drops"), (115, "no_ammo_drops")]);
+        let real: &Schema = crate::settings::schema();
+        for (n, id) in [(NO_HEARTS_NUM, NO_HEARTS), (NO_AMMO_NUM, NO_AMMO)] {
+            assert!(real.by_num(n).is_none() && real.get(id).is_none());
+            assert_eq!(super::super::list::retired_num(n), Some(id));
+        }
+        let v: Vals = real.defaults();
+        let t: String = real.encode(&v).unwrap();
+        let (_, rest) = split_prefix(&t).unwrap();
+        let all: Vec<u8> = b32_decode(rest).unwrap();
+        let mut r: Rd = Rd::new(&all[..all.len() - 2]);
+        let mut es: Vec<(u64, Vec<u8>)> = vec![(u64::from(NO_HEARTS_NUM), vec![1]), (u64::from(NO_AMMO_NUM), vec![1])];
+        while !r.done() {
+            let num: u64 = r.varint().unwrap();
+            let len: u64 = r.varint().unwrap();
+            es.push((num, r.take(len as usize).unwrap().to_vec()));
+        }
+        es.sort();
+        let mut body: Vec<u8> = Vec::new();
+        for (num, p) in &es {
+            entry(&mut body, *num, p);
+        }
+        let (got, w) = real.decode(&wrap(body)).unwrap();
+        assert_eq!(got, v);
+        assert_eq!(w, vec!["setting number 113 (no_heart_drops) was removed, its value is ignored".to_string(), "setting number 115 (no_ammo_drops) was removed, its value is ignored".to_string()]);
+        let j: crate::json::Json = crate::json::parse("{\"no_heart_drops\": true, \"no_ammo_drops\": true}").unwrap();
+        let l: crate::settings::Loaded = crate::settings::Settings::from_json(&j).unwrap();
+        assert_eq!(l.settings.encode().unwrap(), crate::settings::Settings::default().encode().unwrap());
+        assert_eq!(l.warnings, vec!["setting no_heart_drops was removed, its value is ignored".to_string(), "setting no_ammo_drops was removed, its value is ignored".to_string()]);
+    }
+
+    #[test]
     fn an_old_string_with_the_enemy_sizes_settings_still_imports() {
         use crate::difficulty::{SIZES, SIZES_HEALTH, SIZES_HEALTH_NUM, SIZES_NUM};
         let real: &Schema = crate::settings::schema();

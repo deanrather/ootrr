@@ -52,6 +52,7 @@ use crate::enemy_rando::{data as enemy_data, plan as enemy_plan, swap_mix, swap_
 
 use crate::error::Res;
 use crate::qol::{edit_plain, edit_zs, Have};
+use crate::item_pool::Mode as Pool;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 use crate::settings::Settings;
@@ -157,9 +158,8 @@ pub struct Opts {
     pub damage: i64,
     pub hurt: hurt::Hurt,
     pub speed: i64,
-    pub no_hearts: bool,
+    pub pool: Pool,
     pub no_fairies: bool,
-    pub no_ammo: bool,
     pub lose_heart: bool,
     pub no_bottles: bool,
     pub no_target: bool,
@@ -198,7 +198,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, pool: Pool::Balanced, no_fairies: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
     }
 }
 
@@ -209,7 +209,8 @@ fn times(pct: i64) -> String {
 
 impl Opts {
     pub fn cut(&self) -> drops::Cut {
-        drops::Cut { hearts: self.no_hearts, ammo: self.no_ammo }
+        let on: bool = self.pool.cuts_world_drops();
+        drops::Cut { hearts: on, ammo: on }
     }
 
     pub fn packs(&self) -> bool {
@@ -264,10 +265,8 @@ impl Opts {
         if self.backup {
             out.push(backup::NOTE.to_string());
         }
-        if self.no_hearts {
+        if self.pool.cuts_world_drops() {
             out.push("Enemies, pots, grass and other random drops never give recovery hearts. Fixed heart drops (including Spirit Temple pillars and Ganon's Tower pots) and low-health hearts become green rupees. Shuffled Recovery Hearts still appear.".to_string());
-        }
-        if self.no_ammo {
             let shops: &str = if self.shops { " Shopsanity is on: a special deal can take the place of a shelf that sold arrows, bombs or seeds, and the logic does not check that any ammo can still be bought, so you may find a seed where the only arrows are in the shops you cannot afford or cannot reach." } else { "" };
             out.push(format!("Enemies (including Deku Baba sticks and nuts), pots, grass and other random drops never give arrows, seeds, bombs, Bombchus, Deku Nuts or Deku Sticks. Boss-fight supplies stay (Gohma larvae, eggs and room tufts, Poe Meg, Bongo Bongo hands, before-boss pots, Ganon's Castle remedies and final battle rubble), along with fixed puzzle supplies (Stick Pot, Nut Pot, Nut Crate, and eye-switch or bomb supply spots). Logic disables Deku Baba drops and overrides free Bombchu drops.{shops}"));
         }
@@ -415,7 +414,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
+    let o: Opts = Opts { health, damage, hurt, speed, pool: Pool::read(s).unwrap_or_default(), no_fairies: flag(NO_FAIRIES), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let market_open: bool = s.text(crate::start_age::SETTING).map(|t| t == "adult").unwrap_or(false) && s.text(crate::door_gate::SETTING).map(|t| t != crate::door_gate::OPEN).unwrap_or(false) && s.flag(crate::enemy_souls::SETTING).unwrap_or(false);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
@@ -846,6 +845,7 @@ mod tests {
     use super::*;
     use crate::byml::{Byml, Node};
     use crate::error::Error;
+    use crate::item_pool::SETTING as POOL;
     use crate::settings::Value;
 
     #[test]
@@ -857,7 +857,7 @@ mod tests {
         assert!(!o.any() && !o.packs() && o.notes().is_empty());
         let mut s: Settings = Settings::default();
         s.set(HEALTH, Value::Int(100)).unwrap();
-        s.set(NO_HEARTS, Value::Bool(false)).unwrap();
+        s.set(POOL, Value::s("balanced")).unwrap();
         s.set(MORE, Value::Int(100)).unwrap();
         s.set(RESPAWN, Value::Bool(false)).unwrap();
         s.set(MINIBOSSES, Value::Bool(false)).unwrap();
@@ -1262,12 +1262,12 @@ mod tests {
         assert_eq!(chosen(Err(Error::Msg("open_forest is gone".to_string())), &mut bad), None);
         assert_eq!(bad, vec!["open_forest is gone".to_string()]);
         let mut s: Settings = Settings::default();
-        s.set(NO_AMMO, Value::Bool(true)).unwrap();
+        s.set(POOL, Value::s("scarce")).unwrap();
         let plain: Opts = read(&s, &mut bad);
-        assert!(!plain.shops && !plain.notes()[0].contains("Shopsanity"));
+        assert!(!plain.shops && !plain.notes().iter().any(|n| n.contains("Shopsanity")));
         s.set(crate::shops::plan::SETTING, Value::s("deals_2")).unwrap();
         let shop: Opts = read(&s, &mut bad);
-        assert!(shop.shops && shop.notes().len() == 1 && shop.notes()[0].contains("Shopsanity is on"));
+        assert!(shop.shops && shop.notes().len() == 2 && shop.notes()[1].contains("Shopsanity is on"));
     }
 
     #[test]
@@ -1276,7 +1276,8 @@ mod tests {
         s.set(HEALTH, Value::Int(250)).unwrap();
         s.set(DAMAGE, Value::Int(50)).unwrap();
         s.set(SPEED, Value::Int(200)).unwrap();
-        for id in [NO_HEARTS, NO_FAIRIES, NO_AMMO, LOSE_HEART, NO_BOTTLES, NO_TARGET, NO_DUPES, RESPAWN, MINIBOSSES, REGEN, MINIONS, FAIRY_HELPS, BACKUP, GATES, CUCCO, SPAWN_COMBO, FIREBALLS, BOWLING, TALON, MEGA_LIKE, FUSES, VOLVAGIA] {
+        s.set(POOL, Value::s("minimal")).unwrap();
+        for id in [NO_FAIRIES, LOSE_HEART, NO_BOTTLES, NO_TARGET, NO_DUPES, RESPAWN, MINIBOSSES, REGEN, MINIONS, FAIRY_HELPS, BACKUP, GATES, CUCCO, SPAWN_COMBO, FIREBALLS, BOWLING, TALON, MEGA_LIKE, FUSES, VOLVAGIA] {
             s.set(id, Value::Bool(true)).unwrap();
         }
         s.set(RANDOMIZER, Value::s("ground")).unwrap();
@@ -1285,7 +1286,7 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         let o: Opts = read(&back, &mut bad);
         assert!(bad.is_empty());
-        assert_eq!(o, Opts { health: 250, damage: 50, speed: 200, no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 50, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, talon: true, fireballs: true, spawn_combo: true, mix: swap_mix::Mix::PureRandom, fuses: true, mega_like: true, volvagia: true, ..Opts::default() });
+        assert_eq!(o, Opts { health: 250, damage: 50, speed: 200, pool: Pool::Minimal, no_fairies: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 50, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, talon: true, fireballs: true, spawn_combo: true, mix: swap_mix::Mix::PureRandom, fuses: true, mega_like: true, volvagia: true, ..Opts::default() });
         assert!(o.any() && o.packs());
         assert_eq!(o.notes().len(), 31);
         assert_eq!(o.notes().iter().collect::<std::collections::BTreeSet<&String>>().len(), o.notes().len());
@@ -1319,7 +1320,7 @@ mod tests {
         let es: Vec<Entry> = vec![entry(foe, vec![("MaxLife", Node::I32(18))]), entry(hero, vec![("MaxLife", Node::I32(12))])];
         let raw: Vec<u8> = sarc::write(&es).unwrap();
         assert!(edit_pack(&raw, &Opts::default()).unwrap().is_none());
-        assert!(edit_pack(&raw, &Opts { damage: 300, speed: 150, no_hearts: true, ..Opts::default() }).unwrap().is_none());
+        assert!(edit_pack(&raw, &Opts { damage: 300, speed: 150, pool: Pool::Scarce, ..Opts::default() }).unwrap().is_none());
         let out: Vec<Entry> = sarc::parse(&edit_pack(&raw, &Opts { health: 300, ..Opts::default() }).unwrap().unwrap()).unwrap();
         assert_eq!(max_life(&out, foe), Some(Node::I32(54)));
         assert_eq!(max_life(&out, hero), Some(Node::I32(12)));
@@ -1404,7 +1405,7 @@ mod tests {
             client("Enemy_Scrub_Business_LockOn_EventOn", "LockOn", "Talk"),
         ];
         let raw: Vec<u8> = sarc::write(&es).unwrap();
-        assert!(edit_pack(&raw, &Opts { health: 300, no_hearts: true, ..Opts::default() }).unwrap().is_none());
+        assert!(edit_pack(&raw, &Opts { health: 300, pool: Pool::Scarce, ..Opts::default() }).unwrap().is_none());
         let out: Vec<u8> = edit_pack(&raw, &Opts { no_target: true, ..Opts::default() }).unwrap().unwrap();
         assert_eq!(out.len(), raw.len());
         let got: Vec<Entry> = sarc::parse(&out).unwrap();
@@ -1724,7 +1725,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let o: Opts = Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 100, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, ..Opts::default() };
+        let o: Opts = Opts { health: 200, damage: 150, speed: 150, pool: Pool::Minimal, no_fairies: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 100, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, ..Opts::default() };
         let mut notes: Vec<String> = Vec::new();
         let outs: Vec<Out> = stage_noted(&mut rf, &o, &none, "seed", &mut notes).unwrap();
         assert!(notes.iter().any(|n| n.starts_with("More enemies: ") && n.ends_with(" extra enemies placed.")), "{notes:?}");
@@ -1765,7 +1766,7 @@ mod tests {
         at(bowling::PACK);
         at(bowling::PACK_B);
         assert!(fairy_cutscene::PLAYER_PACKS.iter().all(|p| outs.iter().any(|x| x.path == *p)), "the fairy cutscene patches all three player packs");
-        let plain: Vec<Out> = stage(&mut rf, &Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_ammo: true, no_target: true, ..Opts::default() }, &none, "seed").unwrap();
+        let plain: Vec<Out> = stage(&mut rf, &Opts { health: 200, damage: 150, speed: 150, pool: Pool::Minimal, no_target: true, ..Opts::default() }, &none, "seed").unwrap();
         for x in plain.iter().filter(|x| x.path.ends_with(".pack.zs")) {
             if x.new > x.old {
                 let was: Vec<Entry> = sarc::parse(&rf.read_zs(&x.path).unwrap()).unwrap();
@@ -2531,7 +2532,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let o: Opts = Opts { no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 900, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, spawn_combo: true, mega_like: true, ..Opts::default() };
+        let o: Opts = Opts { pool: Pool::Minimal, no_fairies: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 900, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, spawn_combo: true, mega_like: true, ..Opts::default() };
         let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
         let paths: std::collections::BTreeSet<&str> = outs.iter().map(|x| x.path.as_str()).collect();
         assert_eq!(paths.len(), outs.len(), "no file is staged twice");
@@ -2859,15 +2860,39 @@ mod tests {
     }
 
     #[test]
-    fn no_ammo_drops_note_describes_kept_supplies_and_logic_without_stale_text() {
+    fn feat_only_scarce_and_minimal_cut_heart_and_ammo_drop_tables() {
+        let item = |t: u32| Node::Map(vec![("DropActorName".to_string(), Node::Str(String::new())), ("DropProbability".to_string(), Node::I32(50)), ("Type".to_string(), Node::U32(t))]);
+        let table = |stem: &str, ts: &[u32]| entry(&format!("{}{stem}{}", drops::DIR, drops::TABLE_EXT), vec![("Items", Node::Arr(ts.iter().map(|t| item(*t)).collect()))]);
+        let pot: Entry = table("DropTable_Pot", &[drops::HEART, drops::ARROWS]);
+        let kept: [Entry; 2] = [table(drops::BOSS_TABLES[0], &[drops::ARROWS]), table(drops::PUZZLE_TABLES[0], &[drops::ARROWS])];
+        for (id, cut) in [("ludicrous", false), ("plentiful", false), ("generous", false), ("balanced", false), ("scarce", true), ("minimal", true)] {
+            let mut s: Settings = Settings::default();
+            s.set(POOL, Value::s(id)).unwrap();
+            let mut bad: Vec<String> = Vec::new();
+            let o: Opts = read(&s, &mut bad);
+            assert!(bad.is_empty());
+            assert_eq!((o.cut(), o.packs(), o.notes().len()), (drops::Cut { hearts: cut, ammo: cut }, cut, if cut { 2 } else { 0 }), "{id}");
+            let out: Option<Vec<u8>> = edit_entry(&pot, &o).unwrap();
+            assert_eq!(out.is_some(), cut, "{id}");
+            if let Some(b) = out {
+                let y: Byml = Byml::parse(&b).unwrap();
+                let left: &[Node] = y.root.get("Items").unwrap().as_arr().unwrap();
+                assert!(left.len() == 1 && matches!(left[0].get("DropProbability"), Some(Node::I32(0))), "{id}");
+            }
+            assert!(kept.iter().all(|e| edit_entry(e, &o).unwrap().is_none()), "{id}");
+        }
+    }
+
+    #[test]
+    fn the_ammo_drop_note_describes_kept_supplies_and_logic_without_stale_text() {
         let mut bad: Vec<String> = Vec::new();
         let mut s: Settings = Settings::default();
-        s.set(NO_AMMO, Value::Bool(true)).unwrap();
+        s.set(POOL, Value::s("scarce")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(bad.is_empty());
         let notes: Vec<String> = o.notes();
-        assert_eq!(notes.len(), 1);
-        let n: &str = notes[0].as_str();
+        assert_eq!(notes.len(), 2);
+        let n: &str = notes[1].as_str();
         assert!(n.contains("Deku Baba sticks and nuts"), "{n}");
         assert!(n.contains("Bombchus"), "{n}");
         assert!(n.contains("Stick Pot, Nut Pot, Nut Crate"), "{n}");
@@ -2877,12 +2902,12 @@ mod tests {
     }
 
     #[test]
-    fn fifty_seeds_with_no_ammo_drops_generate_and_are_beatable() {
+    fn fifty_seeds_without_world_ammo_drops_generate_and_are_beatable() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let opts: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts { spoiler: true, ..crate::slice::generate::GenOpts::default() };
         for i in 0..50usize {
             let mut s: Settings = Settings::default();
-            s.set(NO_AMMO, Value::Bool(true)).unwrap();
+            s.set(POOL, Value::s(if i % 8 < 4 { "scarce" } else { "minimal" })).unwrap();
             if i % 4 == 1 || i % 4 == 3 {
                 s.set(crate::shops::plan::SETTING, Value::s("deals_4")).unwrap();
             }

@@ -773,7 +773,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let mut got: Placement = got;
     let mut jr: Rng = Rng::from_text(&format!("{seed} excluded junk"));
     let open: Vec<LocId> = pk.free.iter().copied().filter(|l| !p.excluded.contains(&w.locs[*l].name)).collect();
-    let low: Vec<(&str, u64)> = jf::low(p.difficulty.no_hearts, p.difficulty.no_ammo);
+    let low: Vec<(&str, u64)> = jf::low();
     for l in pk.free.iter().filter(|l| p.excluded.contains(&w.locs[**l].name)) {
         crate::slice::place_rules::swap_low_junk(&w, &low, &mut got, *l, &open, &ok, &mut jr);
     }
@@ -1502,7 +1502,7 @@ pub(crate) mod tests {
         let g: Generated = generate_data(&d, &s, "off", &GenOpts::default()).unwrap();
         assert!(!g.report.contains("Excluded but not shuffled"), "{}", g.report);
         let item: &String = g.seed_file.placements.get("KF Midos Top Left Chest").unwrap();
-        assert!(jf::low(false, false).iter().any(|(n, _)| n == item), "{item}");
+        assert!(jf::low().iter().any(|(n, _)| n == item), "{item}");
     }
 
     #[test]

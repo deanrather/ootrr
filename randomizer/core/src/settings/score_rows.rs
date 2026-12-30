@@ -324,7 +324,7 @@ mod tests {
 
     #[test]
     fn feat_a_setting_that_gives_one_score_and_takes_from_the_other_still_allows_the_top_of_both() {
-        let t: Json = j(r#"{"no_heart_drops":{"true":{"randomness":10,"difficulty":-10}},"shuffle_cows":{"true":{"randomness":40,"difficulty":60}}}"#);
+        let t: Json = j(r#"{"no_gossip_fairies":{"true":{"randomness":10,"difficulty":-10}},"shuffle_cows":{"true":{"randomness":40,"difficulty":60}}}"#);
         assert_eq!(most(schema(), &t), (50, 50));
         let all: Vec<&Setting> = schema().settings.iter().collect();
         assert_eq!(sum_of(&all, &t, &best(schema(), &t, [0, 1]), KINDS[1]), 60);
@@ -416,12 +416,12 @@ mod tests {
     #[test]
     fn skip_stands_alone_and_the_default_stays_at_zero() {
         assert!(ok("shuffle_smallkeys", r#"{"keysanity":{"skip":true}}"#));
-        assert!(ok("no_heart_drops", r#"{"true":{"skip":true}}"#));
+        assert!(ok("no_gossip_fairies", r#"{"true":{"skip":true}}"#));
         for t in [r#"{"keysanity":{"skip":true,"randomness":1}}"#, r#"{"keysanity":{"skip":false}}"#, r#"{"nope":{"randomness":1}}"#, r#"{"keysanity":{"randomness":201}}"#, r#"{"keysanity":{"randomness":1.5}}"#, r#"{"keysanity":3}"#, "[]"] {
             assert!(!ok("shuffle_smallkeys", t), "{t}");
         }
-        assert!(!ok("no_heart_drops", r#"{"false":{"difficulty":1}}"#));
-        assert!(!ok("no_heart_drops", r#"{"false":{"skip":true}}"#));
+        assert!(!ok("no_gossip_fairies", r#"{"false":{"difficulty":1}}"#));
+        assert!(!ok("no_gossip_fairies", r#"{"false":{"skip":true}}"#));
         assert!(ok("enemy_health", r#"[{"at":25,"difficulty":-10},{"at":100},{"at":500,"difficulty":9}]"#));
         for t in ["[]", r#"[{"at":100},{"at":100}]"#, r#"[{"at":25,"difficulty":1}]"#, r#"[{"at":24},{"at":100}]"#, r#"[{"at":100,"skip":true}]"#, r#"[{"difficulty":1}]"#] {
             assert!(!ok("enemy_health", t), "{t}");

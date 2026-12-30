@@ -26,7 +26,6 @@ pub(crate) const TO: &str = "Rupees (5)";
 const DEKU: &str = "Deku Shield";
 const SHIELDS: [&str; 2] = [DEKU, "Hylian Shield"];
 const CHUS: &str = "Bombchus";
-const CUT: u64 = 4;
 const TIERS: [Tier; 5] = [Tier::S, Tier::A, Tier::B, Tier::C, Tier::D];
 
 type Row = (&'static str, u64, Tag);
@@ -187,13 +186,8 @@ fn rows(t: Tier) -> &'static [Row] {
     }
 }
 
-fn weight(r: &Row, no_hearts: bool, no_ammo: bool) -> u64 {
-    let cut: bool = (r.2 == Tag::Heal && no_hearts) || (r.2 == Tag::Ammo && no_ammo);
-    if cut { r.1 * CUT / CUT } else { r.1 * CUT }
-}
-
-pub(crate) fn low(no_hearts: bool, no_ammo: bool) -> Vec<(&'static str, u64)> {
-    [Tier::C, Tier::D].into_iter().flat_map(rows).map(|r| (r.0, weight(r, no_hearts, no_ammo))).collect()
+pub(crate) fn low() -> Vec<(&'static str, u64)> {
+    [Tier::C, Tier::D].into_iter().flat_map(rows).map(|r| (r.0, r.1)).collect()
 }
 
 fn found(item: &str) -> Option<(Tier, &'static str)> {
@@ -208,23 +202,15 @@ fn roll_of(item: &str) -> Option<Roll> {
     found(item).map(|(tier, primary)| Roll { tier, primary, fallback: fallback(tier, primary) })
 }
 
-fn draw(v: &[Row], no_hearts: bool, no_ammo: bool, rng: &mut Rng) -> Option<&'static str> {
-    let total: u64 = v.iter().map(|r| r.1 * CUT).sum();
-    if total == 0 {
-        return None;
-    }
-    loop {
-        let mut n: u64 = rng.below(total);
-        for r in v {
-            if n < r.1 * CUT {
-                if n < weight(r, no_hearts, no_ammo) {
-                    return Some(r.0);
-                }
-                break;
-            }
-            n -= r.1 * CUT;
+fn draw(v: &[Row], rng: &mut Rng) -> Option<&'static str> {
+    let mut n: u64 = rng.below(v.iter().map(|r| r.1).sum());
+    for r in v {
+        if n < r.1 {
+            return Some(r.0);
         }
+        n -= r.1;
     }
+    None
 }
 
 fn quotas(n: usize, c: [u32; 5]) -> [usize; 5] {
@@ -336,7 +322,6 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn apply(&self, got: &mut Placement, seed: &str) -> JunkRolls {
-        let (hearts, ammo): (bool, bool) = (self.p.difficulty.no_hearts, self.p.difficulty.no_ammo);
         let sph: Vec<usize> = sphere_of(self.w, got, self.open);
         let gs: Vec<Gate> = self.gates(got);
         let end: Search = explore(self.w, got, &[]);
@@ -368,7 +353,7 @@ impl Ctx<'_> {
             let late: Vec<Row> = narrow(all, |r| !self.w.item(r.0).is_some_and(|i| gs.iter().any(|g| g.early(i, l))));
             let v: Vec<Row> = if cold.contains(name) { narrow(late, |r| junk(self.d, r.0)) } else { late };
             let mut rng: Rng = Rng::from_text(&format!("{seed} junk fill {name}"));
-            let item: Option<&'static str> = draw(&v, hearts, ammo, &mut rng).or_else(|| [fallback(tier, ""), TO, FROM].into_iter().find(|n| self.fits(n, l)));
+            let item: Option<&'static str> = draw(&v, &mut rng).or_else(|| [fallback(tier, ""), TO, FROM].into_iter().find(|n| self.fits(n, l)));
             if let Some(i) = item
                 && let Some(id) = self.w.item(i)
             {
@@ -410,7 +395,6 @@ impl Ctx<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::NO_AMMO;
     use crate::item_pool::SETTING;
     use crate::settings::Value;
     use crate::slice::chest_targets::actors_for;
@@ -443,11 +427,6 @@ mod tests {
 
     fn counts(g: &Generated, shut: &[String]) -> [usize; 5] {
         TIERS.map(|t| g.junk.iter().filter(|(l, r)| r.tier == t && !shut.contains(l)).count())
-    }
-
-    fn tagged(g: &Generated, tag: Tag) -> usize {
-        let items: Vec<&str> = TIERS.into_iter().flat_map(rows).filter(|r| r.2 == tag).map(|r| r.0).collect();
-        g.seed_file.placements.values().filter(|i| items.contains(&i.as_str())).count()
     }
 
     #[test]
@@ -494,22 +473,17 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_scaled_draw_keeps_a_quarter_of_the_weight_and_only_ever_drops_the_scaled_kind() {
+    fn feat_a_draw_follows_the_weight_of_each_item() {
         assert_eq!(TIERS.map(|t| rows(t).iter().map(|r| r.1).sum::<u64>()), [100, 120, 110, 100, 100]);
-        assert_eq!(low(true, false).iter().find(|r| r.0 == "Recovery Heart"), Some(&("Recovery Heart", 20)));
-        assert_eq!(low(false, true).iter().find(|r| r.0 == "Recovery Heart"), Some(&("Recovery Heart", 80)));
+        assert_eq!(low().iter().find(|r| r.0 == "Recovery Heart"), Some(&("Recovery Heart", 20)));
+        assert_eq!(draw(&[], &mut Rng::from_text("draw")), None);
         for t in TIERS {
-            let kind = |n: &str| rows(t).iter().find(|r| r.0 == n).unwrap().2;
-            let mut heals: [usize; 2] = [0, 0];
-            for k in 0..8000 {
-                let [off, on]: [&str; 2] = [false, true].map(|x| draw(rows(t), x, false, &mut Rng::from_text(&format!("draw {k}"))).unwrap());
-                assert!(kind(on) != Tag::Heal || kind(off) == Tag::Heal);
-                heals[0] += usize::from(kind(off) == Tag::Heal);
-                heals[1] += usize::from(kind(on) == Tag::Heal);
+            let got: Vec<&str> = (0..8000).map(|k| draw(rows(t), &mut Rng::from_text(&format!("draw {k}"))).unwrap()).collect();
+            let sum: u64 = rows(t).iter().map(|r| r.1).sum();
+            for r in rows(t) {
+                let have: usize = got.iter().filter(|n| **n == r.0).count();
+                assert!(have.abs_diff((8000 * r.1 / sum) as usize) < 250, "{t:?} {} {have}", r.0);
             }
-            let sum = |cut: bool| rows(t).iter().map(|r| weight(r, cut, false)).sum::<u64>() as usize;
-            let part = |cut: bool| 8000 * rows(t).iter().filter(|r| r.2 == Tag::Heal).map(|r| weight(r, cut, false)).sum::<u64>() as usize / sum(cut);
-            assert!(heals[0].abs_diff(part(false)) < 250 && heals[1].abs_diff(part(true)) < 250, "{t:?} {heals:?}");
         }
     }
 
@@ -546,21 +520,6 @@ mod tests {
                     let even: usize = v.len() * n[k] / total;
                     assert!(have.abs_diff(even) <= 4 + v.len() / 10, "{m:?} sphere {s}: {have} {t:?} of {}, even is {even}", v.len());
                 }
-            }
-        }
-    }
-
-    #[test]
-    fn feat_fewer_hearts_and_less_ammo_never_add_what_they_cut() {
-        let d: Data = Data::load().unwrap();
-        for m in ALL {
-            let base: Generated = roll(&d, &many(m, &[]), "junk cuts");
-            for (k, tag) in [(crate::difficulty::NO_HEARTS, Tag::Heal), (NO_AMMO, Tag::Ammo)] {
-                let g: Generated = roll(&d, &many(m, &[(k, Value::Bool(true))]), "junk cuts");
-                let (off, on): (usize, usize) = (tagged(&base, tag), tagged(&g, tag));
-                println!("{m:?} {tag:?}: {off} off, {on} on");
-                assert!(on <= off, "{m:?} {tag:?}: {off} off, {on} on");
-                assert_eq!(counts(&g, &[]), counts(&base, &[]), "{m:?} {tag:?}");
             }
         }
     }
