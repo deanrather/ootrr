@@ -246,6 +246,9 @@ pub fn plan_with(packs: &[Vec<Entry>], s: &Spec, l: &Layers) -> Res<Plan> {
     let mut p: Pool = pool_of(packs)?;
     let own: Chain = chain(&p, &s.item)?;
     let from_pickup: bool = own.files.contains(&actor_file(BASE));
+    if from_pickup && l.scale != 0 {
+        return Err(E::Format("pickup kit: a shipped pickup keeps its own size, the scale is only for an item"));
+    }
     let tc: Chain = chain(&p, TOKEN)?;
     if s.item == TOKEN || REFS.iter().all(|k| own.comps.get(*k) == tc.comps.get(*k)) {
         return Err(E::Msg(format!("{} already carries the token kit", s.item)));
