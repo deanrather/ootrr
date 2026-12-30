@@ -157,10 +157,10 @@ mod tests {
                 let ec: &Entry = es.iter().find(|e| e.name.contains("EnemyCommonParam/Enemy_C_DeadHandMob")).expect("cloned mob EnemyCommonParam");
                 let by: Byml = Byml::parse(&ec.data).unwrap();
                 assert_eq!(by.root.get("IsEnableOutRoomHomePos"), Some(&Node::Bool(true)));
-                let lb: &Entry = es.iter().find(|e| e.name == "AI/DeadHandC_DeadHandMob.brain.landbattle.module.ainb").expect("cloned mob landbattle ainb");
-                let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&lb.data).unwrap();
-                assert!((0..a.els.len()).any(|i| crate::fight::recipe::class_of(&a, i) == "QueryEnemyGetHomeOrNestPositionAndRotation"));
-                assert!((0..a.els.len()).any(|i| crate::fight::recipe::class_of(&a, i) == "SelectorRangeAntiChattering"));
+                assert!(es.iter().all(|e| e.name != "AI/DeadHandC_DeadHandMob.brain.landbattle.module.ainb"));
+                let ap: &Entry = es.iter().find(|e| e.name == "AI/DeadHandC_DeadHandMob.action.appear.module.ainb").expect("cloned mob appear ainb");
+                let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&ap.data).unwrap();
+                assert!(crate::ainb::audit(&a).is_empty());
             }
             if c == HAND_CLASS || c == MOB_HAND_CLASS {
                 let ap: &Entry = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.appear.module.ainb")).expect("cloned hand appear ainb");
