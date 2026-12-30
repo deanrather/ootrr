@@ -26,16 +26,21 @@ pub fn anim_of(b: Badge) -> &'static str {
     }
 }
 
-pub fn patch_location(raw: &[u8]) -> Res<Vec<u8>> {
+pub fn region_group(raw: &[u8]) -> Res<(Vec<u8>, usize)> {
     if buil::pane_view(raw, ALL_PANE)?.idx != ALL_IDX {
         return Err(E::Format("map tracker: the region box does not start with N_All_00"));
     }
-    let group: usize = buil::pane_names(raw)?.len();
+    let names: Vec<String> = buil::pane_names(raw)?;
+    if let Some(group) = names.iter().position(|n| n == GROUP_PANE.0) {
+        return Ok((raw.to_vec(), group));
+    }
+    let spec: Nps = Nps { template: ALL_PANE, name: GROUP_PANE.0, hash: GROUP_PANE.1, parent: ALL_IDX as u32, ancestors: &[0, ALL_IDX], pos: GROUP_POS };
+    Ok((buil::append_null_pane(raw, &spec)?, names.len()))
+}
+
+pub fn patch_location(raw: &[u8]) -> Res<Vec<u8>> {
+    let (mut out, group): (Vec<u8>, usize) = region_group(raw)?;
     let parent: u32 = u32::try_from(group).map_err(|_| E::Format("map tracker: pane index overflow"))?;
-    let mut out: Vec<u8> = buil::append_null_pane(
-        raw,
-        &Nps { template: ALL_PANE, name: GROUP_PANE.0, hash: GROUP_PANE.1, parent: ALL_IDX as u32, ancestors: &[0, ALL_IDX], pos: GROUP_POS },
-    )?;
     for ((name, hash), cy) in [(HERO_PANE, hud::MAP_WOTH_CY), (FOOL_PANE, hud::MAP_FOOL_CY)] {
         let (uv_scale, uv_offset): ((f32, f32), (f32, f32)) = hud::icon_uv(hud::MAP_BADGE_X, cy);
         let spec: Pic = Pic {
