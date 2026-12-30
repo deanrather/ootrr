@@ -43,7 +43,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "ThunderDrop",
-        "chance": 45,
+        "chance": 65,
         "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
         "donor_projectile": "PhantomGanon_Bullet_Thunder",
         "slot": "Thunder",
@@ -58,28 +58,6 @@
         "recover_as": "Wait",
         "spare_enemies": true,
         "anchor": "target",
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "volt_wave",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "VoltWave",
-        "chance": 40,
-        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
-        "donor_projectile": "Ganondorf_Bullet_Thunder_Shockwave",
-        "slot": "VoltWave",
-        "bone": "Skl_Root",
-        "charge": 36,
-        "charge_as": "Wait",
-        "charge_fx": "CounterAttack",
-        "speed": 12.0,
-        "damage": 4,
-        "recovery": 42,
-        "recover_as": "Wait",
         "in_action_root": true
       }
     }
