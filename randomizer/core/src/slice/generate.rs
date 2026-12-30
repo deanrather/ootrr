@@ -7,6 +7,7 @@ use std::time::Duration;
 use crate::enemy_rando::plan::Pick as EP;
 use crate::enemy_rando::swap_plando as ep;
 use crate::error::{Error as E, Res};
+use crate::item_pool::upgrades as iu;
 use crate::logic_items::ItemId;
 use crate::progression_places::need::Ctx as KC;
 use crate::rng::Rng;
@@ -502,6 +503,8 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     if let Some(note) = crate::start_items::pool::adjust_hearts(w, s, seed, &mut base, free)? {
         p.notes.push(note);
     }
+    let up: Vec<String> = iu::prepare_upgrades(d, w, p, s, free, &mut base, seed)?;
+    p.notes.extend(up);
     if p.souls.on() {
         let n: Vec<String> = crate::boss_souls::pool::add(d, w, p, free, &mut base)?;
         p.notes.extend(n);
@@ -520,7 +523,9 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     }
     let rn: Vec<String> = crate::key_rings::pool(w, &p.rings, free, &mut base, seed)?;
     p.notes.extend(rn);
-    let rn: Option<String> = crate::green_rupees::pool(d, w, p, free, &mut base, seed)?;
+    let up: Vec<String> = iu::duplicate_upgrades(d, w, p, s, free, &mut base, seed)?;
+    p.notes.extend(up);
+    let rn: Option<String> = crate::green_rupees::pool(d, s, w, p, free, &mut base, seed)?;
     p.notes.extend(rn);
     let ex: Vec<String> = check_excluded(d, w, p, free, &base)?;
     p.notes.extend(ex);
@@ -1022,7 +1027,9 @@ pub fn generate(s: &Settings, seed: &str) -> Res<Generated> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::item_pool::{Mode as IM, SETTING as IP};
     use crate::settings::Value;
+    use crate::start_items::pool as sp;
     use crate::slice::data::{CATALOG_JSON, ITEMS_JSON, REMAKE_JSON, VANILLA_JSON};
     use crate::slice::logic::world;
 
@@ -3006,6 +3013,196 @@ pub(crate) mod tests {
                 .map(|(_, i)| i)
                 .collect();
             assert!(key.len() >= 20, "{seed}: only {} items besides the pieces read Key: {key:?}", key.len());
+        }
+    }
+
+    const POOLS: [IM; 6] = [IM::Balanced, IM::Generous, IM::Plentiful, IM::Ludicrous, IM::Scarce, IM::Minimal];
+    const CUTS: [(&str, usize, usize); 10] = [
+        ("Double Defense", 0, 0),
+        ("Magic Meter", 1, 1),
+        ("Deku Stick Capacity", 1, 0),
+        ("Deku Nut Capacity", 1, 0),
+        ("Bow", 2, 1),
+        ("Quiver", 2, 1),
+        ("Slingshot", 2, 1),
+        ("Bullet Bag", 2, 1),
+        ("Bomb Bag", 2, 1),
+        (sp::CONTAINER, 0, 0),
+    ];
+
+    struct Made {
+        file: SeedFile,
+        n: BM<String, usize>,
+        held: BM<String, usize>,
+        traps: usize,
+        report: String,
+    }
+
+    impl Made {
+        fn count(&self, item: &str) -> usize {
+            self.n.get(item).copied().unwrap_or(0)
+        }
+    }
+
+    fn made(s: &Settings, mode: IM, seed: &str) -> Made {
+        let mut s: Settings = s.clone();
+        s.set(IP, Value::s(mode.as_str())).unwrap();
+        let s: Settings = s.finish().unwrap();
+        let tag: String = format!("{seed} {mode:?}");
+        let o: GenOpts = GenOpts { extras: true, ..GenOpts::default() };
+        let g: Generated = generate_data(&Data::load().unwrap(), &s, seed, &o).unwrap_or_else(|e| panic!("{tag}: {e}"));
+        let d: Data = crate::bombchu_bag::pool::with(crate::child_wallet::load(&s).unwrap(), plan(&s).unwrap().bag);
+        let (w, at): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
+        assert!(crate::search::explore(&w, &at, &[]).won(), "{tag} is not beatable");
+        let (out, traps): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&crate::key_rings::prepare(&g.seed_file)).unwrap_or_else(|e| panic!("{tag}: {e}"));
+        crate::slice::chest_targets::actors_for(&d, &out).unwrap_or_else(|e| panic!("{tag}: {e}"));
+        let fixed: crate::slice::tier_order::Verdict = crate::slice::tier_order::fixed_actors(&d, &out).unwrap();
+        assert!(fixed.bad.is_empty(), "{tag}: {:?}", fixed.bad);
+        let mut n: BM<String, usize> = BM::new();
+        for i in g.seed_file.placements.values() {
+            *n.entry(i.clone()).or_default() += 1;
+        }
+        let held: BM<String, usize> = w.start.iter().map(|(i, k)| (w.items.names[*i].clone(), *k as usize)).collect();
+        Made { file: g.seed_file, n, held, traps: traps.len(), report: g.report }
+    }
+
+    fn pool_modes(s: &Settings, seed: &str) -> Vec<Made> {
+        let d: Data = Data::load().unwrap();
+        let all: Vec<Made> = POOLS.iter().map(|m| made(s, *m, seed)).collect();
+        let was: &Made = &all[0];
+        assert_eq!(was.file.placements, all[1].file.placements, "{seed}");
+        assert!(!was.report.contains("Item Pool:") && !all[1].report.contains("Item Pool:"), "{seed}");
+        let filler = |i: &str| crate::pool_slots::tier(&d, i).is_some() || i == crate::frost::TRAP || crate::green_rupees::names(&d).any(|n| n == i);
+        let hearts = |m: &Made| m.count(sp::CONTAINER) * 4 + m.count(sp::PIECES[0]);
+        let more = |m: &Made| m.n.iter().filter(|(i, _)| !filler(i) && *i != sp::CONTAINER).map(|(i, n)| (i.clone(), n.saturating_sub(was.count(i)))).filter(|x| x.1 > 0).collect::<BM<String, usize>>();
+        let (few, lots): (BM<String, usize>, BM<String, usize>) = (more(&all[2]), more(&all[3]));
+        assert!(few.values().all(|n| *n == 1), "{seed}: {few:?}");
+        assert!(few.len() >= 10, "{seed}: {few:?}");
+        assert!(lots.len() >= few.len() && lots.values().sum::<usize>() >= few.len() * 2, "{seed}: {few:?} {lots:?}");
+        for m in &all[2..4] {
+            assert_eq!(hearts(m), hearts(was), "{seed}");
+            let lost: Vec<(&String, usize, usize)> = was.n.iter().filter(|(i, n)| !filler(i) && *i != sp::PIECES[0] && m.count(i) < **n).map(|(i, n)| (i, *n, m.count(i))).collect();
+            assert!(lost.is_empty(), "{seed}: {lost:?}");
+            assert!(m.report.contains("extra copies of major items"), "{seed}: {}", m.report);
+            for i in ["Gold Skulltula Token", crate::triforce::ITEM, "Bottle", "Rutos Letter"] {
+                assert_eq!(m.count(i), was.count(i), "{seed} {i}");
+            }
+        }
+        for (m, low) in [(&all[4], false), (&all[5], true)] {
+            for (item, scarce, minimal) in CUTS {
+                let cap: usize = (if low { minimal } else { scarce }).saturating_sub(m.held.get(item).copied().unwrap_or(0));
+                assert_eq!(m.count(item), was.count(item).min(cap), "{seed} {item} minimal {low}");
+            }
+            assert!(!low || sp::PIECES.iter().all(|i| m.count(i) == 0), "{seed}");
+            assert!(m.report.contains("left the item pool"), "{seed}: {}", m.report);
+        }
+        for (m, mode) in all.iter().zip(POOLS) {
+            assert_eq!(m.file.placements.len(), was.file.placements.len(), "{seed} {mode:?}");
+            assert_eq!(m.traps, m.count(crate::frost::TRAP), "{seed} {mode:?}");
+            let chus: usize = ["Bombchus (5)", "Bombchus (10)", "Bombchus (20)"].iter().map(|i| m.count(i)).sum();
+            assert_eq!(m.traps, was.traps, "{seed} {mode:?}");
+            let most: usize = match mode {
+                IM::Scarce => 3,
+                IM::Minimal => 1,
+                _ => usize::MAX,
+            };
+            assert!(!plan(s).unwrap().chus || chus <= most, "{seed} {mode:?}: {chus} Bombchu packs");
+            println!("@@POOL {seed} {mode:?}: {} checks, {} major copies, {} hearts, {} traps, {chus} Bombchu packs, {:016x}", m.n.values().sum::<usize>(), more(m).values().sum::<usize>(), hearts(m), m.traps, digest(&m.file.placements));
+        }
+        all
+    }
+
+    const POOL_PRESETS: usize = 10;
+
+    fn pool_preset(k: usize) {
+        let all: Vec<crate::settings::presets::Preset> = crate::settings::presets::builtin().unwrap();
+        assert_eq!(all.len(), POOL_PRESETS);
+        let s: Settings = all[k].apply(&Settings::default()).unwrap();
+        pool_modes(&s, &format!("item pool {}", all[k].id));
+    }
+
+    parts!(
+        pool_preset,
+        feat_every_item_pool_choice_makes_beatable_seeds_with_its_item_counts_in_preset_0 = 0,
+        feat_every_item_pool_choice_makes_beatable_seeds_with_its_item_counts_in_preset_1 = 1,
+        feat_every_item_pool_choice_makes_beatable_seeds_with_its_item_counts_in_preset_2 = 2,
+        feat_every_item_pool_choice_makes_beatable_seeds_with_its_item_counts_in_preset_3 = 3,
+        feat_every_item_pool_choice_makes_beatable_seeds_with_its_item_counts_in_preset_4 = 4,
+        feat_every_item_pool_choice_makes_beatable_seeds_with_its_item_counts_in_preset_5 = 5,
+        feat_every_item_pool_choice_makes_beatable_seeds_with_its_item_counts_in_preset_6 = 6,
+        feat_every_item_pool_choice_makes_beatable_seeds_with_its_item_counts_in_preset_7 = 7,
+        feat_every_item_pool_choice_makes_beatable_seeds_with_its_item_counts_in_preset_8 = 8,
+        feat_every_item_pool_choice_makes_beatable_seeds_with_its_item_counts_in_preset_9 = 9,
+    );
+
+    fn trap_room(k: usize) {
+        let d: Data = Data::load().unwrap();
+        let (id, seeds): (&str, usize) = [("races", 40), ("max_difficulty", 12), ("max_rando", 4)][k];
+        let x: crate::settings::presets::Preset = crate::settings::presets::builtin().unwrap().into_iter().find(|x| x.id == id).unwrap();
+        let o: GenOpts = GenOpts { extras: true, ..GenOpts::default() };
+        let mut few: Vec<(usize, usize)> = Vec::new();
+        for n in 0..seeds {
+            let mut s: Settings = x.apply(&Settings::default()).unwrap();
+            s.set(IP, Value::s(IM::Ludicrous.as_str())).unwrap();
+            s.set(crate::frost::COUNT, Value::Int(crate::frost::MAX)).unwrap();
+            let g: Generated = generate_data(&d, &s, &format!("trap room {n}"), &o).unwrap_or_else(|e| panic!("{id} {n}: {e}"));
+            let traps: usize = g.seed_file.placements.values().filter(|i| *i == crate::frost::TRAP).count();
+            if traps != crate::frost::MAX as usize {
+                few.push((n, traps));
+            }
+        }
+        assert!(few.is_empty(), "{id}: {few:?}");
+    }
+
+    parts!(
+        trap_room,
+        feat_ludicrous_keeps_room_for_every_ice_trap_in_races = 0,
+        feat_ludicrous_keeps_room_for_every_ice_trap_in_max_difficulty = 1,
+        feat_ludicrous_keeps_room_for_every_ice_trap_in_max_rando = 2,
+    );
+
+    #[test]
+    fn feat_a_default_seed_is_the_balanced_seed() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        let a: Generated = generate_data(&d, &s, "balanced", &GenOpts::default()).unwrap();
+        s.set(IP, Value::s(IM::Balanced.as_str())).unwrap();
+        let b: Generated = generate_data(&d, &s, "balanced", &GenOpts::default()).unwrap();
+        assert_eq!(a.seed_file.to_text(), b.seed_file.to_text());
+        assert_eq!(a.report, b.report);
+    }
+
+    #[test]
+    fn feat_every_item_pool_choice_works_with_souls_a_triforce_hunt_excluded_checks_and_ice_traps() {
+        let shut: Vec<String> = BIG.iter().map(|n| n.to_string()).collect();
+        let s: Settings = hunt_with(&[
+            ("shuffle_chests", Value::s("all")),
+            ("shuffle_freestanding_items", Value::s("all")),
+            ("shuffle_pots", Value::s("all")),
+            (crate::boss_souls::SETTING, Value::s("dungeons")),
+            (crate::enemy_souls::SETTING, Value::Bool(true)),
+            (crate::qol::NAVI, Value::s("dungeons")),
+            ("disabled_locations", Value::Set(shut.clone())),
+            (crate::frost::SETTING, Value::Bool(true)),
+            (crate::frost::COUNT, Value::Int(10)),
+        ]);
+        let d: Data = Data::load().unwrap();
+        let all: Vec<Made> = pool_modes(&s, "item pool mixed");
+        let souls = |m: &Made, f: fn(&str) -> bool| m.n.iter().filter(|(i, _)| f(i)).map(|x| *x.1).collect::<Vec<usize>>();
+        for (m, mode) in all.iter().zip(POOLS) {
+            assert_eq!((m.traps, m.count(crate::triforce::ITEM)), (10, 30), "{mode:?}");
+            for l in &shut {
+                assert!(crate::slice::place_rules::junk(&d, &m.file.placements[l]), "{mode:?} {l} holds {}", m.file.placements[l]);
+            }
+            for (f, kinds) in [(crate::boss_souls::is_item as fn(&str) -> bool, 8), (crate::enemy_souls::is_item, 43)] {
+                let n: Vec<usize> = souls(m, f);
+                assert!(n.len() >= kinds, "{mode:?}: {n:?}");
+                match mode {
+                    IM::Plentiful => assert!(n.iter().all(|x| *x == 2), "{n:?}"),
+                    IM::Ludicrous => assert!(n.iter().all(|x| *x >= 2), "{n:?}"),
+                    _ => assert!(n.iter().all(|x| *x == 1), "{mode:?}: {n:?}"),
+                }
+            }
         }
     }
 }

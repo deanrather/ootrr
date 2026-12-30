@@ -17,6 +17,7 @@ pub mod tests {
     pub fn on(base: &Settings, m: Mode) -> Settings {
         let mut s: Settings = base.clone();
         crate::boss_souls::set(&mut s, m).unwrap();
+        s.set(crate::item_pool::SETTING, Value::s("balanced")).unwrap();
         if s.text(crate::qol::NAVI).is_ok_and(|v| v == "off") {
             s.set(crate::qol::NAVI, Value::s("dungeons")).unwrap();
         }

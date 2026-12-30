@@ -2,6 +2,7 @@ use std::collections::{BTreeMap as BM, VecDeque as VD};
 
 use crate::boss_souls::is_item as soul;
 use crate::error::{Error as E, Res};
+use crate::frost::reserve;
 use crate::green_rupees::{names as supplies, FROM, TO};
 use crate::item_pool::Mode;
 use crate::logic_items::ItemId;
@@ -25,6 +26,7 @@ use crate::world::{LocId, Placement, World};
 
 type Cap = (&'static [&'static str], usize);
 
+const TOKEN: &str = "Gold Skulltula Token";
 const GROUP: usize = 4;
 const FULL_HEARTS: i64 = 12;
 const SCARCE: [Cap; 9] = [
@@ -213,7 +215,7 @@ fn roams(p: &Plan, kind: &str) -> bool {
     }
 }
 
-pub fn duplicate_upgrades(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &mut Placement, seed: &str) -> Res<Vec<String>> {
+pub fn duplicate_upgrades(d: &Data, w: &World, p: &Plan, s: &Settings, free: &[LocId], base: &mut Placement, seed: &str) -> Res<Vec<String>> {
     if !matches!(p.item_pool, Mode::Plentiful | Mode::Ludicrous) {
         return Ok(Vec::new());
     }
@@ -243,7 +245,10 @@ pub fn duplicate_upgrades(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &
     let homes: usize = open.iter().filter(|l| queue.iter().any(|x| gem(x.0) && fits(x.0, **l))).count();
     let mut gems: usize = homes.saturating_sub(count(&gem));
     let mut coins: usize = count(&coin).saturating_sub(spots);
-    let mut spare: usize = count(&plain).saturating_sub(free.len() - open.len() + spots);
+    let names: Vec<&str> = open.iter().map(|l| w.locs[*l].name.as_str()).collect();
+    let traps: usize = reserve(d, s, &names);
+    let tokens: usize = count(&|i: ItemId| w.items.names[i] == TOKEN);
+    let mut spare: usize = count(&plain).saturating_sub(free.len() - open.len() + spots + traps + tokens);
     let mut added: usize = 0;
     for l in take_junk(d, w, &open, base, None, Some(&mut rng)) {
         let (low, paid): (bool, bool) = (base.get(l).is_some_and(plain), base.get(l).is_some_and(coin));
@@ -357,7 +362,7 @@ mod tests {
 
         fn double(&self, from: &Placement) -> Placement {
             let mut b: Placement = from.clone();
-            duplicate_upgrades(&self.d, &self.w, &self.p, &self.free, &mut b, "upgrades").unwrap();
+            duplicate_upgrades(&self.d, &self.w, &self.p, &self.s, &self.free, &mut b, "upgrades").unwrap();
             b
         }
 

@@ -63,6 +63,7 @@ mod tests {
     fn on(base: &S, bosses: bool) -> S {
         let mut s: S = base.clone();
         s.set(crate::enemy_souls::SETTING, V::Bool(true)).unwrap();
+        s.set(crate::item_pool::SETTING, V::s("balanced")).unwrap();
         if bosses {
             crate::boss_souls::set(&mut s, crate::boss_souls::Mode::All).unwrap();
         }

@@ -14,6 +14,7 @@ use crate::bfevfl::Bf;
 use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
+use crate::item_pool::Mode as IM;
 use crate::modpack::{Host, Pack};
 use crate::msbt::{self, Msbt};
 use crate::pickup_pack::actor::{pouch_file, POUCH_ACTOR};
@@ -68,7 +69,8 @@ pub const COUNT_NUM: u16 = 205;
 /// The most Ice Traps a seed can ask for, for now.
 pub const MAX: i64 = 10;
 pub const DEFAULT: i64 = crate::slice::trap_chests::NAMES.len() as i64;
-const GROUND_KINDS: [&str; 4] = ["freestanding", "heart", "bossheart", "key"];
+const ROOM: usize = 2;
+const GROUND_KINDS:[&str; 4] = ["freestanding", "heart", "bossheart", "key"];
 const POUCH_MSG: &str = "ActorMsg/PouchContent.msbt";
 const CHILD: &str = "Player_Child";
 const CHILD_CONDITION: &str = "Component/ConditionParam/Player_Child.game__component__ConditionParam.bgyml";
@@ -367,7 +369,8 @@ pub fn prepare(seed: &SeedFile) -> Res<(SeedFile, Vec<Trap>)> {
     if !seed.placements.values().any(|v| v == TRAP) {
         return Ok((seed.clone(), Vec::new()));
     }
-    let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
+    let set: crate::settings::Settings = seed.settings()?.settings;
+    let d: Data = crate::child_wallet::load(&set)?;
     let mut places: BM<String, Place> = BM::new();
     for (loc, item) in &seed.placements {
         if item == TRAP {
@@ -377,7 +380,7 @@ pub fn prepare(seed: &SeedFile) -> Res<(SeedFile, Vec<Trap>)> {
     let chosen: BM<String, (String, String, bool)> = looks(&d, seed, &places)?;
     let mut out: SeedFile = seed.clone();
     let mut traps: Vec<Trap> = Vec::new();
-    let mut short: Vec<String> = shortfall(&d, seed);
+    let mut short: Vec<String> = shortfall(&d, IM::read(&set)?, seed);
     for (loc, place) in places {
         let (look, actor, tiered): (String, String, bool) = chosen.get(&loc).cloned().ok_or_else(|| E::Msg(format!("{loc} has no look")))?;
         let carry: bool = tiered || matches!(place, Place::Ground | Place::Skull | Place::Holder);
@@ -430,22 +433,42 @@ pub fn prepare(seed: &SeedFile) -> Res<(SeedFile, Vec<Trap>)> {
     Ok((out, traps))
 }
 
-pub fn sprinkle(d: &Data, s: &crate::settings::Settings, seed: &str, f: &mut SeedFile, excluded: &[String]) -> usize {
-    if !s.flag(SETTING).unwrap_or(false) {
+fn asked(s: &crate::settings::Settings) -> usize {
+    if s.flag(SETTING).unwrap_or(false) { s.int(COUNT).unwrap_or(0).clamp(0, MAX) as usize } else { 0 }
+}
+
+fn takes(d: &Data, contested: &[String], l: &str) -> bool {
+    can_hold(d, l) && !crate::slice::silver::is_spot(l) && d.cat.by_name(l).is_none_or(|c| c.kind != "gs" || (c.conf != crate::catalog::Conf::Pool && !contested.iter().any(|x| x == l)))
+}
+
+fn contested() -> Vec<String> {
+    crate::slice::skulls::shared().map(|t| t.contested.clone()).unwrap_or_default()
+}
+
+pub(crate) fn reserve(d: &Data, s: &crate::settings::Settings, open: &[&str]) -> usize {
+    let n: usize = asked(s);
+    if n == 0 {
         return 0;
     }
-    let n: usize = s.int(COUNT).unwrap_or(0).clamp(0, MAX) as usize;
-    let contested: Vec<String> = crate::slice::skulls::shared().map(|t| t.contested.clone()).unwrap_or_default();
+    let shut: Vec<String> = contested();
+    let homes: usize = open.iter().filter(|l| takes(d, &shut, l)).count();
+    (ROOM * n * open.len()).div_ceil(homes.max(1))
+}
+
+pub fn sprinkle(d: &Data, s: &crate::settings::Settings, seed: &str, f: &mut SeedFile, excluded: &[String]) -> usize {
+    let n: usize = asked(s);
+    if n == 0 {
+        return 0;
+    }
+    let contested: Vec<String> = contested();
     let mut spots: Vec<String> = f
         .placements
         .iter()
         .filter(|(l, i)| {
             crate::slice::place_rules::junk(d, i)
                 && !excluded.contains(l)
-                && can_hold(d, l)
-                && !crate::slice::silver::is_spot(l)
+                && takes(d, &contested, l)
                 && (!crate::shops::is_loc(l) || f.shops.get(*l).is_some_and(|e| e.deal && e.item == **i))
-                && d.cat.by_name(l).is_none_or(|c| c.kind != "gs" || (c.conf != crate::catalog::Conf::Pool && !contested.contains(l)))
         })
         .map(|(l, _)| l.clone())
         .collect();
@@ -462,7 +485,7 @@ pub fn sprinkle(d: &Data, s: &crate::settings::Settings, seed: &str, f: &mut See
     out
 }
 
-fn shortfall(d: &Data, seed: &SeedFile) -> Vec<String> {
+fn shortfall(d: &Data, mode: IM, seed: &SeedFile) -> Vec<String> {
     let mut need: BM<String, isize> = BM::new();
     for (loc, item) in &seed.placements {
         if crate::pot_slice::targets::is_loc(d, loc) || crate::shops::seed::skip(loc) || crate::slice::silver::is_spot(loc) {
@@ -483,6 +506,7 @@ fn shortfall(d: &Data, seed: &SeedFile) -> Vec<String> {
         let net: isize = crate::pot_slice::targets::delta(d, seed, &k) + crate::shops::seed::delta(seed, &k) + crate::slice::silver::delta(seed, &k);
         left.insert(k, n + net);
     }
+    crate::item_pool::upgrades::settle(d, mode, &mut left);
     crate::green_rupees::settle(d, &mut left);
     crate::open_world::ruto_bottle::settle(&mut left);
     let mut out: Vec<String> = Vec::new();
@@ -1114,6 +1138,28 @@ mod tests {
             for t in &ts {
                 assert!(LOOKS.contains(&t.item.as_str()) || d.item(&t.item).is_some_and(|i| i.kind == "Song" || i.kind == "DungeonReward" || i.kind == keys::SMALL), "{}", t.item);
             }
+        }
+    }
+
+    #[test]
+    fn feat_ice_traps_take_the_place_of_rupees_and_supplies_in_every_item_pool_choice() {
+        let d: Data = crate::bombchu_bag::pool::with(Data::load().unwrap(), crate::bombchu_bag::Bag::None);
+        let mut was: Vec<String> = Vec::new();
+        for mode in [IM::Balanced, IM::Generous, IM::Plentiful, IM::Ludicrous, IM::Scarce, IM::Minimal] {
+            let mut s: Settings = wide();
+            s.set(crate::item_pool::SETTING, Value::s(mode.as_str())).unwrap();
+            let g: Generated = generate_data(&d, &s, "cold pool", &on()).unwrap();
+            let short: Vec<String> = shortfall(&d, mode, &g.seed_file);
+            println!("{mode:?}: {short:?}");
+            assert!(!short.is_empty() && short.len() <= traps(&g).len(), "{mode:?}: {short:?}");
+            if mode == IM::Balanced {
+                was = short.clone();
+            }
+            assert!(mode != IM::Generous || short == was, "{short:?} {was:?}");
+            assert!(short.iter().all(|i| crate::pool_slots::tier(&d, i).is_some() || was.contains(i)), "{mode:?}: {short:?}");
+            let (out, ts): (SeedFile, Vec<Trap>) = prepare(&g.seed_file).unwrap();
+            assert_eq!(ts.len(), DEFAULT as usize, "{mode:?}");
+            crate::slice::chest_targets::actors_for(&d, &out).unwrap_or_else(|e| panic!("{mode:?}: {e}"));
         }
     }
 

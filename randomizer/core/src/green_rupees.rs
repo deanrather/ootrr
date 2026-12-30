@@ -2,8 +2,10 @@ use std::collections::BTreeMap as BM;
 
 use crate::bombchu_bag::Bag;
 use crate::error::{Error as E, Res};
+use crate::item_pool::Mode as IM;
 use crate::logic_items::ItemId;
 use crate::rng::Rng;
+use crate::settings::Settings;
 use crate::slice::data::Data;
 use crate::slice::generate::allowed;
 use crate::slice::place_rules::junk;
@@ -37,7 +39,7 @@ fn supply_note(n: usize) -> String {
     format!("{n} green and Blue Rupees in the item pool are rolled again as Deku Sticks, Deku Nuts, ammo or Blue Rupees, leaving at most one green rupee.")
 }
 
-pub fn pool(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &mut Placement, seed: &str) -> Res<Option<String>> {
+pub fn pool(d: &Data, s: &Settings, w: &World, p: &Plan, free: &[LocId], base: &mut Placement, seed: &str) -> Res<Option<String>> {
     let (Some(green), Some(blue)) = (w.item(FROM), w.item(TO)) else {
         return Err(E::Msg(format!("{FROM} or {TO} is not in the logic item list")));
     };
@@ -60,7 +62,14 @@ pub fn pool(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &mut Placement,
     let floor: usize = if p.silver { free.iter().filter(|l| crate::slice::silver::is_spot(&w.locs[**l].name)).count() } else { 0 };
     let shut: usize = free.iter().filter(|l| p.excluded.contains(&w.locs[**l].name)).count();
     let plain: usize = free.iter().filter_map(|l| base.get(*l)).filter(|i| junk(d, &w.items.names[*i])).count();
-    let mut chus: usize = plain.saturating_sub(shut);
+    let mut chus: usize = match p.item_pool {
+        IM::Scarce | IM::Minimal if p.chus => 0,
+        IM::Plentiful | IM::Ludicrous => {
+            let open: Vec<&str> = free.iter().map(|l| w.locs[*l].name.as_str()).filter(|n| !p.excluded.iter().any(|e| e == n)).collect();
+            plain.saturating_sub(shut + floor + crate::frost::reserve(d, s, &open))
+        }
+        _ => plain.saturating_sub(shut),
+    };
     for (n, l) in at.iter().enumerate() {
         base.put(*l, blue);
         if n < floor {
@@ -119,7 +128,7 @@ pub fn fit_actors(d: &Data, item: &str, want: usize, acts: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{Settings, Value};
+    use crate::settings::Value;
     use crate::slice::generate::{generate_data, GenOpts, Generated};
 
     fn many(more: &[(&str, Value)]) -> Settings {

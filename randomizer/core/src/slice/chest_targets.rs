@@ -461,10 +461,12 @@ mod tests {
         let low: &str = crate::start_items::pool::JUNK;
         for (mode, adds) in [("plentiful", true), ("ludicrous", true), ("scarce", false), ("minimal", false), ("balanced", true), ("balanced", false)] {
             let mut s: Settings = Settings::default();
-            for (k, v) in [("shuffle_chests", "all"), ("shuffle_smallkeys", "keysanity"), ("shuffle_songs", "anywhere"), (crate::item_pool::SETTING, mode)] {
+            for (k, v) in [("shuffle_chests", "all"), ("shuffle_smallkeys", "keysanity"), ("shuffle_songs", "anywhere")] {
                 s.set(k, crate::settings::Value::s(v)).unwrap();
             }
             let mut f: SeedFile = generate(&s, "item pool counts").unwrap().seed_file;
+            s.set(crate::item_pool::SETTING, crate::settings::Value::s(mode)).unwrap();
+            f.settings_string = s.encode().unwrap();
             let spots: Vec<String> = actors_for(&d, &f).unwrap().into_keys().filter(|l| !adds || crate::slice::silver::chest_ok(&d, l)).collect();
             let mut put: Vec<(String, &str)> = Vec::new();
             for item in if adds { more.as_slice() } else { &fewer } {
