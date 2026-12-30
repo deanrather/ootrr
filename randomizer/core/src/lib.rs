@@ -160,7 +160,6 @@ pub mod water_temple_exit;
 pub mod winter;
 pub mod trap_rooms;
 pub mod triforce;
-pub mod green_rupees;
 pub mod triforce_look;
 
 pub const TITLE_ID: &str = "0400486024DEC000";

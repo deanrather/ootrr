@@ -455,6 +455,11 @@ pub(crate) fn reserve(d: &Data, s: &crate::settings::Settings, open: &[&str]) ->
     (ROOM * n * open.len()).div_ceil(homes.max(1))
 }
 
+pub(crate) fn homes<'a>(d: &Data, s: &crate::settings::Settings, open: &[&'a str]) -> std::collections::BTreeSet<&'a str> {
+    let shut: Vec<String> = contested();
+    open.iter().copied().filter(|l| takes(d, &shut, l) && !crate::shops::is_loc(l)).take(ROOM * asked(s)).collect()
+}
+
 pub fn sprinkle(d: &Data, s: &crate::settings::Settings, seed: &str, f: &mut SeedFile, excluded: &[String]) -> usize {
     let n: usize = asked(s);
     if n == 0 {
@@ -498,7 +503,7 @@ fn shortfall(d: &Data, mode: IM, seed: &SeedFile) -> Vec<String> {
             *need.entry(item.clone()).or_insert(0) -= 1;
         }
     }
-    for k in crate::green_rupees::names(d).chain([crate::open_world::ruto_bottle::LETTER, crate::open_world::ruto_bottle::BOTTLE]) {
+    for k in crate::item_pool::junk_fill::names(d).chain([crate::open_world::ruto_bottle::LETTER, crate::open_world::ruto_bottle::BOTTLE]) {
         need.entry(k.to_string()).or_insert(0);
     }
     let mut left: BM<String, isize> = BM::new();
@@ -507,7 +512,7 @@ fn shortfall(d: &Data, mode: IM, seed: &SeedFile) -> Vec<String> {
         left.insert(k, n + net);
     }
     crate::item_pool::upgrades::settle(d, mode, &mut left);
-    crate::green_rupees::settle(d, &mut left);
+    crate::item_pool::junk_fill::settle(d, &mut left);
     crate::open_world::ruto_bottle::settle(&mut left);
     let mut out: Vec<String> = Vec::new();
     for (k, n) in left {

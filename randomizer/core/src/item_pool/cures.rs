@@ -261,12 +261,6 @@ pub fn wanted(seed: &SeedFile) -> bool {
     [&seed.placements, &seed.named, &seed.kits].into_iter().any(|m| m.values().any(|i| is_cure_item(i)))
 }
 
-pub fn fit_actors(item: &str, want: usize, acts: &mut Vec<String>) {
-    if let Some(c) = by_item(item) {
-        acts.resize(want, c.actor.to_string());
-    }
-}
-
 pub fn dry(actor: &str) -> &str {
     if CURES.iter().any(|c| c.built() && c.actor == actor) { BASE } else { actor }
 }
@@ -649,18 +643,13 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_seed_with_a_cure_anywhere_stages_the_items_and_every_chest_gets_its_actor() {
+    fn feat_a_seed_with_a_cure_anywhere_stages_the_items() {
         let mut seed: SeedFile = SeedFile::new("s", &crate::settings::Settings::default(), "g", Default::default()).unwrap();
         assert!(!wanted(&seed));
         seed.placements.insert("KF Midos Top Left Chest".to_string(), "Recovery Heart".to_string());
         assert!(!wanted(&seed));
         seed.placements.insert("KF Midos Top Right Chest".to_string(), "Milk Refill".to_string());
         assert!(wanted(&seed));
-        let mut acts: Vec<String> = Vec::new();
-        fit_actors("Recovery Heart", 2, &mut acts);
-        assert!(acts.is_empty());
-        fit_actors("Milk Refill", 2, &mut acts);
-        assert_eq!(acts, ["OOTRR_Item_Refill_Milk"; 2]);
         for c in &CURES {
             assert_eq!(dry(c.actor), if c.built() { BASE } else { c.actor }, "{}", c.item);
         }

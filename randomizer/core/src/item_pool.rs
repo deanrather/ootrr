@@ -1,4 +1,5 @@
 pub mod cures;
+pub mod junk_fill;
 pub mod upgrades;
 
 use crate::error::{Error as E, Res};

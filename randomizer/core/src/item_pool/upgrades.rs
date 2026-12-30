@@ -3,7 +3,7 @@ use std::collections::{BTreeMap as BM, VecDeque as VD};
 use crate::boss_souls::is_item as soul;
 use crate::error::{Error as E, Res};
 use crate::frost::reserve;
-use crate::green_rupees::{names as supplies, FROM, TO};
+use crate::item_pool::junk_fill::{names as supplies, FROM, TO};
 use crate::item_pool::Mode;
 use crate::logic_items::ItemId;
 use crate::open_world::trade_shuffle::by_name;

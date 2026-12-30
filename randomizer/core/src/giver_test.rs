@@ -368,7 +368,7 @@ pub(crate) mod tests {
         };
         let (with, without): (BM<String, i64>, BM<String, i64>) = (count(&g.seed_file.placements), count(&plain.seed_file.placements));
         let names: BS<&String> = with.keys().chain(without.keys()).collect();
-        for n in names {
+        for n in names.into_iter().filter(|n| !crate::item_pool::junk_fill::names(&d).any(|x| x == n.as_str())) {
             let moved: i64 = with.get(n).copied().unwrap_or(0) - without.get(n).copied().unwrap_or(0);
             assert_eq!(moved, m.copies.get(n).copied().unwrap_or(0), "{n}: the flag changed its count by {moved}, the seed file says {:?}", m.copies.get(n));
         }

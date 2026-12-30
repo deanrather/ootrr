@@ -1546,13 +1546,9 @@ mod tests {
             let mut after: Vec<String> = Vec::new();
             for (loc, actor) in &given {
                 let v: &str = &d.cat.by_name(loc).unwrap().item;
-                // crate::green_rupees turns all shuffled green rupees but one blue, so the two
-                // rupee kinds count as one here.
                 let rupee = |a: &str| -> String {
-                    match a {
-                        "TBox_Rupee_Green" | "TBox_Rupee_Blue" | "Obj_Rupee_Green" | "Obj_Rupee_Blue" => "rupee 1 or 5".to_string(),
-                        _ => a.to_string(),
-                    }
+                    let fill: bool = crate::item_pool::junk_fill::names(&d).filter_map(|n| d.item(n)).any(|i| i.actor.as_deref() == Some(a) || i.world.iter().any(|x| x == a));
+                    if fill { "junk fill".to_string() } else { a.to_string() }
                 };
                 before.push(match v {
                     "Obj_GerudoValley_Heart_Piece" => "Obj_Heart_Piece".to_string(),

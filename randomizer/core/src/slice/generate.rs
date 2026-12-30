@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::enemy_rando::plan::Pick as EP;
 use crate::enemy_rando::swap_plando as ep;
 use crate::error::{Error as E, Res};
-use crate::item_pool::upgrades as iu;
+use crate::item_pool::{junk_fill as jf, upgrades as iu};
 use crate::logic_items::ItemId;
 use crate::progression_places::need::Ctx as KC;
 use crate::rng::Rng;
@@ -68,6 +68,7 @@ pub struct Generated {
     pub spheres: Vec<Vec<(String, String)>>,
     pub places: crate::progression_places::Opts,
     pub loot_pool: Option<String>,
+    pub junk: jf::JunkRolls,
 }
 
 pub fn is_song(actor: &str) -> bool {
@@ -525,8 +526,6 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     p.notes.extend(rn);
     let up: Vec<String> = iu::duplicate_upgrades(d, w, p, s, free, &mut base, seed)?;
     p.notes.extend(up);
-    let rn: Option<String> = crate::green_rupees::pool(d, s, w, p, free, &mut base, seed)?;
-    p.notes.extend(rn);
     let ex: Vec<String> = check_excluded(d, w, p, free, &base)?;
     p.notes.extend(ex);
     Ok(base)
@@ -767,8 +766,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let mut got: Placement = got;
     let mut jr: Rng = Rng::from_text(&format!("{seed} excluded junk"));
     let open: Vec<LocId> = pk.free.iter().copied().filter(|l| !p.excluded.contains(&w.locs[*l].name)).collect();
+    let low: Vec<(&str, u64)> = jf::low(p.difficulty.no_hearts, p.difficulty.no_ammo);
     for l in pk.free.iter().filter(|l| p.excluded.contains(&w.locs[**l].name)) {
-        crate::slice::place_rules::swap_low_junk(&w, crate::green_rupees::low(p.difficulty.no_ammo), &mut got, *l, &open, &ok, &mut jr);
+        crate::slice::place_rules::swap_low_junk(&w, &low, &mut got, *l, &open, &ok, &mut jr);
     }
     if !p.no_logic && !pk.free.is_empty() && !hearts_only && gt.is_none() {
         let held: Vec<LocId> = plan
@@ -848,11 +848,19 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         }
         need = Some(n);
     }
-    if !p.no_logic && !pk.free.is_empty() && !hearts_only && gt.is_none() {
-        let loose: Vec<LocId> = pk.free.iter().copied().filter(|l| !plan.iter().chain(&stays_used).any(|x| x.0 == *l)).collect();
+    let mut junk: jf::JunkRolls = jf::JunkRolls::new();
+    if !pk.free.is_empty() && !hearts_only && gt.is_none() {
+        let fixed: HS<LocId> = plan.iter().chain(&stays_used).map(|x| x.0).collect();
+        let loose: Vec<LocId> = pk.free.iter().copied().filter(|l| !fixed.contains(l)).collect();
         let bag_ok = |it: ItemId, l: LocId| ok(it, l) && !crate::progression_places::refuses(d, &p, &w.locs[l].name, &w.items.names[it]);
-        let mut ar: Rng = Rng::from_text(&format!("{seed} ammo after bag"));
-        crate::slice::ammo_order::settle(d, &w, &p, &mut got, &loose, &bag_ok, &mut ar);
+        let fill: jf::Ctx = jf::Ctx { d, w: &w, p: &p, s, open: &loose, ok: &bag_ok };
+        junk = fill.apply(&mut got, seed);
+        if !p.no_logic {
+            let was: Placement = got.clone();
+            let mut ar: Rng = Rng::from_text(&format!("{seed} ammo after bag"));
+            crate::slice::ammo_order::settle(d, &w, &p, &mut got, &loose, &bag_ok, &mut ar);
+            fill.refresh(&was, &got, &mut junk);
+        }
     }
     if p.skulls != crate::slice::skulls::Mode::Off {
         crate::slice::skulls::check_tokens(&w, &vanilla, &got)?;
@@ -896,6 +904,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     if o.extras {
         crate::frost::sprinkle(d, s, seed, &mut seed_file, &p.excluded);
     }
+    junk.retain(|l, r| seed_file.placements.get(l).is_some_and(|i| i == r.primary));
     if o.race {
         moved.clear();
     }
@@ -982,7 +991,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         Some(n) => n.iter().map(|l| w.locs[*l].name.clone()).collect(),
         None => spheres.iter().flatten().map(|x| x.0.clone()).collect(),
     };
-    Ok(Generated { seed_file, counts, report: rep, spoiler: sp, spheres, places, loot_pool })
+    Ok(Generated { seed_file, counts, report: rep, spoiler: sp, spheres, places, loot_pool, junk })
 }
 
 pub fn settle_keys(d: &Data, p: &mut Plan, w: &World) -> bool {
@@ -1482,7 +1491,7 @@ pub(crate) mod tests {
         let g: Generated = generate_data(&d, &s, "off", &GenOpts::default()).unwrap();
         assert!(!g.report.contains("Excluded but not shuffled"), "{}", g.report);
         let item: &String = g.seed_file.placements.get("KF Midos Top Left Chest").unwrap();
-        assert!(crate::green_rupees::low(false).iter().any(|(n, _)| n == item), "{item}");
+        assert!(jf::low(false, false).iter().any(|(n, _)| n == item), "{item}");
     }
 
     #[test]
@@ -2951,8 +2960,8 @@ pub(crate) mod tests {
             place.put(pr.w.loc(loc).unwrap(), pr.w.item(item).unwrap());
         }
         let won: bool = crate::search::explore(&pr.w, &place, &[]).won();
-        let mut before: Vec<String> = pr.pk.free.iter().filter_map(|l| pr.base.get(*l)).map(|i| pr.w.items.names[i].clone()).collect();
-        let mut after: Vec<String> = g.seed_file.placements.values().cloned().collect();
+        let mut before: Vec<String> = pr.pk.free.iter().filter_map(|l| pr.base.get(*l)).map(|i| jf::lump(d, &pr.w.items.names[i])).collect();
+        let mut after: Vec<String> = g.seed_file.placements.values().map(|i| jf::lump(d, i)).collect();
         before.sort();
         after.sort();
         let at: Vec<Option<usize>> = crate::triforce::thirds(&pr.w, &place, &pr.pk.free);
@@ -3070,9 +3079,9 @@ pub(crate) mod tests {
         let d: Data = Data::load().unwrap();
         let all: Vec<Made> = POOLS.iter().map(|m| made(s, *m, seed)).collect();
         let was: &Made = &all[0];
-        assert_eq!(was.file.placements, all[1].file.placements, "{seed}");
         assert!(!was.report.contains("Item Pool:") && !all[1].report.contains("Item Pool:"), "{seed}");
-        let filler = |i: &str| crate::pool_slots::tier(&d, i).is_some() || i == crate::frost::TRAP || crate::green_rupees::names(&d).any(|n| n == i);
+        let filler = |i: &str| crate::pool_slots::tier(&d, i).is_some() || i == crate::frost::TRAP || jf::names(&d).any(|n| n == i);
+        assert!(was.n.keys().chain(all[1].n.keys()).all(|i| filler(i) || was.count(i) == all[1].count(i)), "{seed}");
         let hearts = |m: &Made| m.count(sp::CONTAINER) * 4 + m.count(sp::PIECES[0]);
         let more = |m: &Made| m.n.iter().filter(|(i, _)| !filler(i) && *i != sp::CONTAINER).map(|(i, n)| (i.clone(), n.saturating_sub(was.count(i)))).filter(|x| x.1 > 0).collect::<BM<String, usize>>();
         let (few, lots): (BM<String, usize>, BM<String, usize>) = (more(&all[2]), more(&all[3]));

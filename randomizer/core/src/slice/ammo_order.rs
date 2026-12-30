@@ -1,6 +1,7 @@
 use std::cmp::Reverse;
 
 use crate::bombchu_bag::{Bag, ITEM};
+use crate::item_pool::junk_fill::{fallback, tier_of, TO};
 use crate::logic_items::ItemId;
 use crate::progression_places::need::sphere_of;
 use crate::progressive::bags_of;
@@ -13,10 +14,17 @@ use crate::world::{LocId, Placement, World};
 const LOCKED: usize = 0;
 const LATER: usize = 1;
 const EARLY: usize = 2;
+const METER: &str = "Magic Meter";
 
-struct Gate {
+pub(crate) struct Gate {
     ammo: Vec<ItemId>,
     rank: Vec<usize>,
+}
+
+impl Gate {
+    pub(crate) fn early(&self, i: ItemId, l: LocId) -> bool {
+        self.rank[l] == EARLY && self.ammo.contains(&i)
+    }
 }
 
 fn ammo(d: &Data, w: &World, bag: Bag) -> Vec<(ItemId, &'static [&'static str])> {
@@ -26,7 +34,7 @@ fn ammo(d: &Data, w: &World, bag: Bag) -> Vec<(ItemId, &'static [&'static str])>
         .collect()
 }
 
-fn gates(d: &Data, w: &World, bag: Bag, got: &Placement) -> Vec<Gate> {
+pub(crate) fn gates(d: &Data, w: &World, bag: Bag, got: &Placement) -> Vec<Gate> {
     let all: Vec<(ItemId, &[&str])> = ammo(d, w, bag);
     let sph: Vec<usize> = sphere_of(w, got, &w.real);
     let mut out: Vec<Gate> = Vec::new();
@@ -36,25 +44,34 @@ fn gates(d: &Data, w: &World, bag: Bag, got: &Placement) -> Vec<Gate> {
         };
         let gives = |bags: &[&str]| x.actor.iter().chain(&x.tiers).any(|a| bags.contains(&a.as_str())) || (name == ITEM && bags == Bag::One.bags());
         let ammo: Vec<ItemId> = all.iter().filter(|(_, bags)| gives(bags)).map(|(i, _)| *i).collect();
-        if ammo.is_empty() || w.start.iter().any(|(i, n)| *i == b && *n > 0) {
+        if ammo.is_empty() {
             continue;
         }
-        let at: Vec<LocId> = w.real.iter().copied().filter(|l| got.get(*l) == Some(b)).collect();
-        let Some(first) = at.iter().map(|l| sph[*l]).min() else {
-            continue;
-        };
-        let mut without: Placement = got.clone();
-        for l in at {
-            without.item[l] = None;
-        }
-        let s: Search = explore(w, &without, &[]);
-        let mut rank: Vec<usize> = vec![LOCKED; w.locs.len()];
-        for l in w.real.iter().copied().filter(|l| s.loc_access(*l)) {
-            rank[l] = if sph[l] != usize::MAX && sph[l] > first { LATER } else { EARLY };
-        }
-        out.push(Gate { ammo, rank });
+        out.extend(gate(w, got, &sph, b, ammo));
     }
     out
+}
+
+fn gate(w: &World, got: &Placement, sph: &[usize], key: ItemId, ammo: Vec<ItemId>) -> Option<Gate> {
+    if w.start.iter().any(|(i, n)| *i == key && *n > 0) {
+        return None;
+    }
+    let at: Vec<LocId> = w.real.iter().copied().filter(|l| got.get(*l) == Some(key)).collect();
+    let first: usize = at.iter().map(|l| sph[*l]).min()?;
+    let mut without: Placement = got.clone();
+    for l in at {
+        without.item[l] = None;
+    }
+    let s: Search = explore(w, &without, &[]);
+    let mut rank: Vec<usize> = vec![LOCKED; w.locs.len()];
+    for l in w.real.iter().copied().filter(|l| s.loc_access(*l)) {
+        rank[l] = if sph[l] != usize::MAX && sph[l] > first { LATER } else { EARLY };
+    }
+    Some(Gate { ammo, rank })
+}
+
+pub(crate) fn magic(w: &World, got: &Placement, jars: Vec<ItemId>) -> Option<Gate> {
+    gate(w, got, &sphere_of(w, got, &w.real), w.item(METER)?, jars)
 }
 
 pub(super) fn settle(d: &Data, w: &World, p: &Plan, got: &mut Placement, open: &[LocId], ok: &dyn Fn(ItemId, LocId) -> bool, rng: &mut Rng) {
@@ -74,20 +91,21 @@ pub(super) fn settle(d: &Data, w: &World, p: &Plan, got: &mut Placement, open: &
             let fits = |j: ItemId, b: LocId| !w.items.adv[j] && d.family(&w.items.names[j]).is_none() && rank(j, a) == LOCKED && ok(it, b) && ok(j, a);
             let mut to: Vec<LocId> = open.iter().copied().filter(|b| rank(it, *b) < now && got.get(*b).is_some_and(|j| fits(j, *b))).collect();
             rng.shuffle(&mut to);
-            if let Some(b) = to.into_iter().min_by_key(|b| rank(it, *b)) {
+            let tier = |i: Option<ItemId>| i.and_then(|i| tier_of(&w.items.names[i]));
+            if let Some(b) = to.into_iter().min_by_key(|b| (rank(it, *b), tier(got.get(*b)) != tier(Some(it)))) {
                 got.item.swap(a, b);
                 moved = true;
             }
         }
     }
-    let plain: Vec<ItemId> = crate::green_rupees::low(p.difficulty.no_ammo).iter().filter(|(n, _)| *n != crate::green_rupees::FROM).filter_map(|(n, _)| w.item(n)).filter(|i| !w.items.adv[*i] && !gs.iter().any(|g| g.ammo.contains(i))).collect();
     for a in open.iter().copied() {
-        if got.get(a).is_none_or(|i| rank(i, a) != EARLY) {
+        let Some(i) = got.get(a).filter(|i| rank(*i, a) == EARLY) else {
             continue;
-        }
-        let fits: Vec<ItemId> = plain.iter().copied().filter(|j| ok(*j, a)).collect();
-        if !fits.is_empty() {
-            got.put(a, fits[rng.below(fits.len() as u64) as usize]);
+        };
+        let name: &str = &w.items.names[i];
+        let same: &str = tier_of(name).map_or(TO, |t| fallback(t, name));
+        if let Some(j) = [same, TO].into_iter().filter_map(|n| w.item(n)).find(|j| ok(*j, a)) {
+            got.put(a, j);
         }
     }
 }

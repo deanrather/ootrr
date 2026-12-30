@@ -905,14 +905,14 @@ mod tests {
         let g: Generated = made(&d, &game(tr::KEYS, "keysanity", &picked(&ONLY_GAME)), "game ring picked");
         let o: Generated = made(&d, &game(tr::KEYS, "keysanity", &[]), "game ring picked");
         let held = |x: &Generated| file_spots(x, KEY_ITEM).len() + file_spots(x, GAME_RING).len();
-        let mut moved: std::collections::BTreeMap<&str, i64> = std::collections::BTreeMap::new();
+        let mut moved: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
         for v in g.seed_file.placements.values() {
-            *moved.entry(v.as_str()).or_default() += 1;
+            *moved.entry(crate::item_pool::junk_fill::lump(&d, v)).or_default() += 1;
         }
         for v in o.seed_file.placements.values() {
-            *moved.entry(v.as_str()).or_default() -= 1;
+            *moved.entry(crate::item_pool::junk_fill::lump(&d, v)).or_default() -= 1;
         }
-        let lost: Vec<(&str, i64)> = moved.iter().filter(|(_, n)| **n < 0).map(|(k, n)| (*k, *n)).collect();
+        let lost: Vec<(&str, i64)> = moved.iter().filter(|(_, n)| **n < 0).map(|(k, n)| (k.as_str(), *n)).collect();
         let gained: i64 = moved.values().filter(|n| **n > 0).sum();
         assert_eq!(file_spots(&o, KEY_ITEM).len(), 6);
         assert_eq!(file_spots(&g, GAME_RING).len(), 1);

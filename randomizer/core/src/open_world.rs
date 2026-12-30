@@ -1116,8 +1116,8 @@ pub(crate) mod tests {
             on.set(WATERFALL, Value::s("open")).unwrap();
             let a: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "waterfall pool", &crate::slice::GenOpts::default()).unwrap();
             let b: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &on, "waterfall pool", &crate::slice::GenOpts::default()).unwrap();
-            let mut pa: Vec<String> = a.seed_file.placements.values().cloned().collect();
-            let mut pb: Vec<String> = b.seed_file.placements.values().cloned().collect();
+            let mut pa: Vec<String> = a.seed_file.placements.values().map(|i| crate::item_pool::junk_fill::lump(&d, i)).collect();
+            let mut pb: Vec<String> = b.seed_file.placements.values().map(|i| crate::item_pool::junk_fill::lump(&d, i)).collect();
             pa.sort();
             pb.sort();
             assert_eq!(pa, pb, "{songs}");
