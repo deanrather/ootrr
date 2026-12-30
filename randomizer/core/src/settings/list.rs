@@ -690,7 +690,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(90, crate::slice::silver::SETTING, "shuffle", "Silver rupees", false)
-            .tip("The silver rupees of seven rooms become items: the Forest, Fire, Light and Spirit Trials in Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items that can be at any shuffled check, and the room opens when you have found all five. The spots where the silver rupees hung hold other rupees. Needs Chests shuffled, because those rupees come from chests. Needs Return with Navi, because the Well basement door stays shut from inside until the fifth item. Experimental.")
+            .tip("The silver rupees of 12 rooms become items: the Forest, Fire, Light and Spirit Trials in Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement, the Gerudo Training Ground slopes and lava rooms, the Shadow Temple huge pit and invisible spikes room, and the Spirit Temple child side torch room and adult side boulder room. Each room has five Silver Rupee items that can be at any shuffled check, and the room opens when you have found all five. The spots where the silver rupees hung hold other rupees. Needs Chests shuffled, because those rupees come from chests. Needs Return with Navi, because the Well basement door stays shut from inside until the fifth item. Experimental.")
             .when_not("shuffle_chests", "off")
             .when_not(crate::qol::NAVI, "off"),
     );

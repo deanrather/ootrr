@@ -36,8 +36,8 @@ pub const TOKEN: &str = "Obj_RupeeToken_Silver";
 pub const CONTENT: &str = "TBox_Rupee_Green";
 pub const ASK: &str = "EventQueryIsGameDataBool";
 pub const ENTRY: &str = "Success_Silver_";
-pub const NOTE: &str = "Silver rupees are shuffled in the Forest, Fire, Light and Spirit Trials of Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items, found anywhere the seed shuffles: chests, characters, freestanding spots, shops, Gold Skulltulas, breakables and enemies. Each one is held up with its own Silver Rupee line and no other text, adds no rupee, and counts on a saved flag, and the fifth sets the flag that opens the room. The spots where these silver rupees hung hold rupees, and the room's own logic no longer lets its counter set the flag or start the door scene, so picking up the rupees does not open the room and nothing happens on arrival. The counters are removed, except in the Ice Cavern, where the counter is the gate and stays until the fifth item, with one lit gem for each Silver Rupee held. The slopes room door to the next room in the Gerudo Training Ground stays locked from inside until the fifth item. The Bottom of the Well basement door stays locked from inside until the fifth item as well, and Return with Navi is the way out. The locked doors show their bars, the pause menu counts each room's Silver Rupees, the item looks like a silver rupee, and the Ice Cavern gate no longer counts the plain rupees. Only partly tested in the game.";
-pub const NEEDS_CHESTS: &str = "shuffle_silver_rupees needs shuffle_chests on, because the spots where the 35 silver rupees hung take rupees, and the shuffled chests are what gives them";
+pub const NOTE: &str = "Silver rupees are shuffled in the Forest, Fire, Light and Spirit Trials of Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement, the Gerudo Training Ground slopes and lava rooms, the Shadow Temple huge pit and invisible spikes room, and the Spirit Temple child side torch room and adult side boulder room. Each room has five Silver Rupee items, found anywhere the seed shuffles: chests, characters, freestanding spots, shops, Gold Skulltulas, breakables and enemies. Each one is held up with its own Silver Rupee line and no other text, adds no rupee, and counts on a saved flag, and the fifth sets the flag that opens the room. The spots where these silver rupees hung hold rupees, and the room's own logic no longer lets its counter set the flag or start the door scene, so picking up the rupees does not open the room and nothing happens on arrival. The counters are removed, except in the Ice Cavern, where the counter is the gate and stays until the fifth item, with one lit gem for each Silver Rupee held. The slopes room door to the next room in the Gerudo Training Ground stays locked from inside until the fifth item. The Bottom of the Well basement door stays locked from inside until the fifth item as well, and Return with Navi is the way out. The locked doors show their bars, the pause menu counts each room's Silver Rupees, the item looks like a silver rupee, and the Ice Cavern gate no longer counts the plain rupees. Only partly tested in the game.";
+pub const NEEDS_CHESTS: &str = "shuffle_silver_rupees needs shuffle_chests on, because the spots where the 60 silver rupees hung take rupees, and the shuffled chests are what gives them";
 pub const NEEDS_NAVI: &str = "shuffle_silver_rupees needs navi_return on, because the Bottom of the Well basement door stays locked from inside until the fifth Silver Rupee item and Return with Navi is the way out";
 pub const LEFT: &str = "silver rupee spot is not in the logic world";
 pub const COPIES: usize = 5;
@@ -110,6 +110,7 @@ pub struct Room {
     pub cut: Vec<&'static str>,
     pub request: bool,
     pub hold: Hold,
+    pub shutter: Option<&'static str>,
 }
 
 fn strs(v: &'static [String]) -> Vec<&'static str> {
@@ -131,9 +132,14 @@ fn view(s: &'static Silver) -> Res<Room> {
         cut: strs(&s.cut),
         request: s.request,
         hold: match &s.hold {
-            SilverHold::Game => Hold::Game,
+            SilverHold::Game(input) => Hold::Game(input),
             SilverHold::Counter(f) => Hold::Gate(f),
-            SilverHold::Lock { logic, input, also } => Hold::Lock(logic, input, strs(also)),
+            SilverHold::Lock { logic, input, also, .. } => Hold::Lock(logic, input, strs(also)),
+            SilverHold::Net => Hold::Net,
+        },
+        shutter: match &s.hold {
+            SilverHold::Lock { instance, .. } => instance.as_deref(),
+            _ => None,
         },
     })
 }
@@ -1108,7 +1114,7 @@ mod tests {
             }
             assert!(event_name(r.tag, Size::Small).len() <= 29);
         }
-        assert_eq!(n, 6 * 5 + 2 * 5);
+        assert_eq!(n, 11 * 5 + 2 * 5);
         assert_eq!(room_of_item("Silver Rupee (Shadow Temple Scythe Shortcut)"), None);
         assert!(spot("Shadow Temple Scythe Shortcut Silver Rupee Ledge").is_none());
         assert!(spot("Gerudo Training Ground Water Room Silver Rupee Top").is_none());
@@ -1139,6 +1145,39 @@ mod tests {
         assert_eq!(rows(&b, "Bool"), [rows(&a, "Bool"), bools].concat());
         assert_eq!(rows(&b, "Int"), [rows(&a, "Int"), ints].concat());
         assert!(add_flags(&out).is_err(), "a second patch is refused");
+    }
+
+    #[test]
+    fn a_spot_with_its_own_logic_rule_stands_by_the_object_the_rule_names() {
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let place = |a: &Node| -> Option<[f32; 3]> {
+            let v: Vec<f32> = a.get("Translate")?.as_arr()?.iter().filter_map(|x| if let Node::F32(f) = x { Some(*f) } else { None }).collect();
+            <[f32; 3]>::try_from(v).ok()
+        };
+        let mut near = |name: &str, kind: &str| -> f32 {
+            let (r, hs): (&Room, &[u64]) = spot(name).unwrap();
+            let mut actors: Vec<Node> = Vec::new();
+            for f in [r.files[0].to_string(), r.files[0].replace("_Static", "_Dynamic")] {
+                actors.extend(Byml::parse(&rf.read_zs(&f).unwrap()).unwrap().root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().cloned());
+            }
+            let at: [f32; 3] = actors.iter().find(|a| hash_of(a) == Some(hs[0])).and_then(place).unwrap();
+            actors
+                .iter()
+                .filter(|a| a.get("Gyaml").and_then(|g| g.as_str()).is_some_and(|g| g.starts_with(kind)))
+                .filter_map(place)
+                .map(|p| p.iter().zip(at).map(|(x, y)| (x - y).powi(2)).sum::<f32>().sqrt())
+                .fold(f32::MAX, f32::min)
+        };
+        let lava: &str = "Gerudo Training Ground Lava Room Silver Rupee";
+        assert!(near(&format!("{lava} Hookshot Target"), "Obj_HookShotTarget") < 4.0);
+        assert!(near(&format!("{lava} Center Right"), "Obj_HookShotTarget") > 8.0);
+        assert!(near(&format!("{lava} Flame Circle"), "Obj_GerudoTrainingGround_FireWall") < 1.0);
+        let rock: &str = "Spirit Temple Adult Boulder Silver Rupee";
+        assert!(near(&format!("{rock} Back Left"), "Obj_SongOfTimeBlock") < 1.0);
+        for other in ["Ledge", "Front Left", "Front Right", "Back Right"] {
+            assert!(near(&format!("{rock} {other}"), "Obj_SongOfTimeBlock") > 5.0, "{other}");
+        }
     }
 
     #[test]
@@ -1540,7 +1579,7 @@ mod tests {
         let p: Plan = plan(&with(true)).unwrap();
         let w: World = world_with(&d, &p.logic()).unwrap();
         let v: Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
-        let world: String = ["Ganons Castle", "Ice Cavern", "Bottom of the Well", "Gerudo Training Ground"]
+        let world: String = ["Ganons Castle", "Ice Cavern", "Bottom of the Well", "Gerudo Training Ground", "Shadow Temple", "Spirit Temple"]
             .iter()
             .map(|f| std::fs::read_to_string(PB::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/logic/World/{f}.json"))).unwrap())
             .collect();
@@ -1857,6 +1896,7 @@ mod tests {
             let d: Data = Data::load().unwrap();
             let mut s: Settings = with(true);
             s.set(crate::difficulty::GATES, Value::Bool(true)).unwrap();
+            s.set("shuffle_freestanding_items", Value::s("all")).unwrap();
             let p_closed: Plan = plan(&s).unwrap();
             assert!(!p_closed.difficulty.gate_list().iter().any(|g| g.id == 6), "closed-forest claimed gate 6 is excluded from enemy_gates");
             assert!(!p_closed.difficulty.gate_list().iter().any(|g| g.id == 1), "claimed gate 1 is excluded from enemy_gates");
@@ -1921,7 +1961,20 @@ mod tests {
     fn a_built_mod_swaps_only_the_token_hashes_and_routes_every_silver_chest() {
         let Some(r) = root() else { return };
         let d: Data = Data::load().unwrap();
-        let spots: [&str; 7] = ["KF Midos Top Left Chest", "KF Midos Top Right Chest", "KF Midos Bottom Left Chest", "KF Midos Bottom Right Chest", "KF Storms Grotto Chest", "Kak Open Grotto Chest", "SFM Wolfos Grotto Chest"];
+        let spots: [&str; 12] = [
+            "KF Midos Top Left Chest",
+            "KF Midos Top Right Chest",
+            "KF Midos Bottom Left Chest",
+            "KF Midos Bottom Right Chest",
+            "KF Storms Grotto Chest",
+            "Kak Open Grotto Chest",
+            "SFM Wolfos Grotto Chest",
+            "GC Maze Left Chest",
+            "GC Maze Right Chest",
+            "GV Chest",
+            "LH Poe Chest",
+            "HF East Poe Chest",
+        ];
         assert_eq!(spots.len(), rooms().unwrap().len(), "one chest per room");
         let entries: Vec<crate::slice::plando::Entry> = spots.iter().zip(rooms().unwrap()).map(|(l, r)| crate::slice::plando::parse(&format!("{l}={}", r.item)).unwrap()).collect();
         let g: Generated = generate_data(&d, &with(true), "silver build", &GenOpts { plando: entries, ..GenOpts::default() }).unwrap();
@@ -2035,7 +2088,7 @@ mod tests {
             let p: PB = room.logic.split('/').fold(romfs.clone(), |a, s| a.join(s));
             let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&std::fs::read(&p).unwrap()).unwrap();
             for f in room.solved.iter().copied() {
-                assert_eq!(crate::slice::silver_rooms::setters(&a, f).is_empty(), room.cut.contains(&f), "{} {f}", room.tag);
+                assert_eq!(crate::slice::silver_rooms::setters(&a, f).is_empty(), room.cut.is_empty() || room.cut.contains(&f),"{} {f}", room.tag);
             }
         }
         let _ = std::fs::remove_dir_all(&load);

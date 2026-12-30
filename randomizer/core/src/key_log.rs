@@ -63,14 +63,19 @@ pub const SILVER_ONLY: Dungeon = dg("IceCavern", "Ice Cavern", "Ice Cavern", fal
 pub const TCG_ONLY: Dungeon = dg("TreasureChestGame", "Treasure Chest Game", "Treasure Chest Game", false);
 const TCG_KEYS: usize = 6;
 const SILVER_DESCRIPTION: &str = "Silver Rupees found for this location.";
-pub const SILVER_LINES: [(&str, &str, &str); 7] = [
+pub const SILVER_LINES: [(&str, &str, &str); 12] = [
     ("Forest", "InsideGanonCastle", "Forest Trial Silver Rupees"),
     ("Fire", "InsideGanonCastle", "Fire Trial Silver Rupees"),
     ("Light", "InsideGanonCastle", "Light Trial Silver Rupees"),
     ("Spirit", "InsideGanonCastle", "Spirit Trial Silver Rupees"),
     ("IceBlock", "IceCavern", "Silver Rupees"),
     ("Well", "BottomOfTheWell", "Silver Rupees"),
-    ("GtgSlopes", "GerudoTrainingGround", "Silver Rupees"),
+    ("GtgSlopes", "GerudoTrainingGround", "Slopes Silver Rupees"),
+    ("GtgLava", "GerudoTrainingGround", "Lava Silver Rupees"),
+    ("ShadowPit", "ShadowTemple", "Huge Pit Silver Rupees"),
+    ("Spikes", "ShadowTemple", "Invisible Spikes Silver Rupees"),
+    ("SpiritNet", "SpiritTemple", "Child Torches Silver Rupees"),
+    ("SpiritRock", "SpiritTemple", "Adult Boulders Silver Rupees"),
 ];
 
 pub struct Dungeon {

@@ -195,6 +195,7 @@ pub mod tests {
         let d: Data = Data::load().unwrap();
         let mut s: Settings = on(&Settings::default(), Mode::Dungeons);
         s.set(crate::slice::silver::SETTING, Value::Bool(true)).unwrap();
+        s.set("shuffle_freestanding_items", Value::s("all")).unwrap();
         s.set("adult_trade_shuffle", Value::Bool(true)).unwrap();
         let mut by: BM<Carrier, usize> = BM::new();
         for n in 0..2 {
@@ -785,6 +786,7 @@ pub mod tests {
         let d: Data = Data::load().unwrap();
         let mut s: Settings = on(&Settings::default(), Mode::All);
         s.set(crate::slice::silver::SETTING, Value::Bool(true)).unwrap();
+        s.set("shuffle_freestanding_items", Value::s("all")).unwrap();
         let g: Generated = generate_data(&d, &s, "souls and silver", &GenOpts::default()).unwrap();
         assert_eq!(g.seed_file.placements.values().filter(|i| crate::slice::silver::is_item(i)).count(), crate::slice::silver::COPIES * crate::slice::silver::rooms().unwrap().len());
         let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/boss_souls_silver");
@@ -805,8 +807,9 @@ pub mod tests {
         };
         let added: Vec<u64> = new.iter().map(hash).filter(|h| !old.iter().any(|o| hash(o) == *h)).collect();
         // Every seed also adds the flag of Biggoron's one gift.
-        let want: Vec<u64> = crate::boss_souls::flags(Mode::All).iter().map(|f| crate::ap::saved::hash(f) as u64).chain([crate::ap::saved::hash(crate::open_world::trade::GIVEN) as u64]).collect();
-        assert_eq!(new.len(), old.len() + want.len(), "only the nine soul rows and Biggoron's are added");
+        let silver: Vec<u64> = crate::slice::silver::rooms().unwrap().iter().filter(|r| crate::slice::silver::is_saved(r.tag)).flat_map(|r| r.spare.iter().map(|f| crate::ap::saved::hash(f) as u64)).collect();
+        let want: Vec<u64> = crate::boss_souls::flags(Mode::All).iter().map(|f| crate::ap::saved::hash(f) as u64).chain([crate::ap::saved::hash(crate::open_world::trade::GIVEN) as u64]).chain(silver).collect();
+        assert_eq!(new.len(), old.len() + want.len(), "only the nine soul rows, Biggoron's and the silver rupee rooms' are added");
         assert_eq!(added.len(), want.len());
         assert!(want.iter().all(|h| added.contains(h)));
         let rst: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&rf.zs.decompress(&std::fs::read(romfs.join(crate::rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
