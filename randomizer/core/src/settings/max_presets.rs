@@ -12,7 +12,7 @@ fn preset(id: &str, name: &str, tip: &str, order: i64, held: &Vals) -> Res<Prese
     let plain: Settings = Settings::default();
     let moved = |d: &&super::Setting| sch.enabled(d, vals) && vals.get(&d.id) != plain.get(&d.id);
     let values: Vec<(String, Value)> = sch.settings.iter().filter(moved).filter_map(|d| Some((d.id.clone(), vals.get(&d.id)?.clone()))).collect();
-    Ok(Preset { id: id.to_string(), name: name.to_string(), tip: tip.to_string(), order, values })
+    Ok(Preset { id: id.to_string(), name: name.to_string(), tip: tip.to_string(), order, values, hints: Default::default() })
 }
 
 pub fn make() -> Res<Vec<Preset>> {

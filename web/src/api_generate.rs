@@ -1,6 +1,8 @@
+use std::collections::BTreeMap as BM;
 use std::sync::Arc;
 use std::sync::OnceLock as Once;
 
+use ootrr_core::hints::plando as hp;
 use ootrr_core::json::Json;
 use ootrr_core::progression_places::page::{self as pg, PagePlaces as PP};
 use ootrr_core::progression_places::{self as pp, Opts};
@@ -40,8 +42,9 @@ pub fn run_in(gens: &Gens, b: &Json) -> Hr<Json> {
     if race && !plando.is_empty() {
         return Err(Fail::new(422, ootrr_core::race::NO_PLANDO));
     }
+    let hints: BM<String, String> = b.get("hints").map(hp::parse_json_map).transpose()?.unwrap_or_default();
     let slot: Slot = gens.begin(body::opt_text(b, "ticket")?)?;
-    let opts: GenOpts = GenOpts { spoiler: want_spoiler, plando, limit: Some(LIMIT), live: Some(Arc::clone(&slot.live)), extras: true, ..GenOpts::default() };
+    let opts: GenOpts = GenOpts { spoiler: want_spoiler, plando, hints, limit: Some(LIMIT), live: Some(Arc::clone(&slot.live)), extras: true, ..GenOpts::default() };
     if race {
         let r = ootrr_core::race::generate(&l.settings, &seed, &opts);
         drop(slot);
@@ -199,6 +202,19 @@ mod tests {
         assert!(summary.contains(&format!("Pieces of Heart in shuffled locations: {pieces}")));
         assert!(summary.contains(&format!("Heart Containers in shuffled locations: {containers}")));
         assert!(r.get("report").and_then(|x| x.as_str()).unwrap().contains("Randomized"));
+    }
+
+    #[test]
+    fn hints_reach_the_seed_with_and_without_race_mode_and_bad_ones_are_refused() {
+        let r: Json = run(&j(r#"{"seed":"h","settings":{},"hints":{"ToT Gossip Stone (Left)":"woth"}}"#)).unwrap();
+        let sf: SeedFile = SeedFile::parse(r.get("seed_text").and_then(|x| x.as_str()).unwrap()).unwrap();
+        assert_eq!(sf.hints.get("GOSSIP_HYRULE_MARKET_01").map(String::as_str), Some("woth"));
+        let r: Json = run(&j(r#"{"seed":"h","race":true,"settings":{},"hints":{"LW Gossip Stone":"joke"}}"#)).unwrap();
+        let rf: ootrr_core::race::RaceFile = ootrr_core::race::RaceFile::parse(r.get("seed_text").and_then(|x| x.as_str()).unwrap()).unwrap();
+        assert_eq!(rf.hints.get("GOSSIP_LOST_WOOD_02").map(String::as_str), Some("joke"));
+        for bad in [r#"["woth"]"#, r#"{"Nowhere":"woth"}"#, r#"{"LW Gossip Stone":"way"}"#] {
+            assert!(run(&j(&format!(r#"{{"seed":"h","settings":{{}},"hints":{bad}}}"#))).is_err(), "{bad}");
+        }
     }
 
     fn cells(r: &Json) -> Vec<Vec<String>> {

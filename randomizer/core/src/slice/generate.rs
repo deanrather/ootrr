@@ -41,11 +41,12 @@ pub struct GenOpts {
     /// where items went out of the report.
     pub race: bool,
     pub enemies: Vec<ep::Entry>,
+    pub hints: BM<String, String>,
 }
 
 impl Default for GenOpts {
     fn default() -> GenOpts {
-        GenOpts { spoiler: false, tries: TRIES, plando: Vec::new(), limit: None, live: None, switch: SWITCH, extras: false, giver: None, race: false, enemies: Vec::new() }
+        GenOpts { spoiler: false, tries: TRIES, plando: Vec::new(), limit: None, live: None, switch: SWITCH, extras: false, giver: None, race: false, enemies: Vec::new(), hints: BM::new() }
     }
 }
 
@@ -532,6 +533,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         return Err(E::Msg(crate::race::NO_PLANDO.to_string()));
     }
     let foes: Vec<ep::Fixed> = ep::resolve(&o.enemies)?;
+    let hints: BM<String, String> = crate::hints::plando::canonical_map(&o.hints)?;
     let enemies: Vec<ep::Entry> = foes.iter().map(|f| f.entry.clone()).collect();
     if !o.race && crate::race::reserved(seed) {
         return Err(E::Msg(crate::race::RESERVED.to_string()));
@@ -951,6 +953,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         let _ = writeln!(rep, "{}", crate::ganon_trials::random_note(n));
     }
     seed_file.giver_test = mark;
+    seed_file.hints = hints;
     seed_file.plando = !o.plando.is_empty();
     seed_file.asked = (asked != s).then(|| asked.encode()).transpose()?;
     seed_file.enemies = enemies.iter().map(|e| e.to_string()).collect();

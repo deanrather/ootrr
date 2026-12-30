@@ -6,6 +6,7 @@ use super::digest::sha256_hex;
 use super::{Loaded, Settings};
 use crate::enemy_rando::swap_plando as sp;
 use crate::error::{Error, Res};
+use crate::hints::plando as hp;
 use crate::json::{self, Json};
 
 pub const FORMAT: &str = "ootrr-seed";
@@ -34,6 +35,7 @@ pub struct SeedFile {
     pub enemies: Vec<String>,
     pub plando: bool,
     pub asked: Option<String>,
+    pub hints: Map<String, String>,
     /// Build-time only, never written: the locations crate::frost::prepare turned from Ice Traps
     /// into the items they look like. Logic that judges the seed (crate::slice::tier_order) reads
     /// them as junk, as the generator did.
@@ -104,6 +106,7 @@ impl SeedFile {
             enemies: Vec::new(),
             plando: false,
             asked: None,
+            hints: Map::new(),
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -150,6 +153,7 @@ impl SeedFile {
             }
             sp::parse(e).map_err(|x| bad(&x.to_string()))?;
         }
+        hp::check_map(&self.hints).map_err(|e| bad(&e.to_string()))?;
         if self.spawns.len() > 2 {
             return Err(bad("too many start locations"));
         }
@@ -215,6 +219,9 @@ impl SeedFile {
         if let Some(a) = &self.asked {
             t.push_str(&format!("A\t{a}\n"));
         }
+        for (k, v) in &self.hints {
+            t.push_str(&format!("Q\t{k}\t{v}\n"));
+        }
         sha256_hex(t.as_bytes())
     }
 
@@ -263,6 +270,9 @@ impl SeedFile {
         }
         if let Some(a) = &self.asked {
             j = j.with("asked", a.as_str().into());
+        }
+        if !self.hints.is_empty() {
+            j = j.with("hints", hp::to_json(&self.hints));
         }
         j.with("checksum", self.checksum().into())
     }
@@ -411,6 +421,7 @@ impl SeedFile {
             enemies: SeedFile::enemies_from(j)?,
             plando: SeedFile::plando_from(j)?,
             asked: j.get("asked").map(|_| field(j, "asked").map(str::to_string)).transpose()?,
+            hints: j.get("hints").map(hp::parse_json_map).transpose().map_err(|e| bad(&e.to_string()))?.unwrap_or_default(),
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -477,6 +488,23 @@ mod tests {
         let l: Loaded = back.settings().unwrap();
         assert_eq!(l.settings.text("shuffle_smallkeys").unwrap(), "keysanity");
         assert!(l.warnings.is_empty());
+    }
+
+    #[test]
+    fn hints_are_written_only_when_used_and_count_in_the_checksum() {
+        let plain: SeedFile = sample();
+        assert!(!plain.to_text().contains("\"hints\""));
+        let mut f: SeedFile = plain.clone();
+        f.hints = hp::resolve_map(&[hp::parse("ToT Gossip Stone (Left)=woth").unwrap(), hp::parse("LW Gossip Stone=\"Behind you.\"").unwrap()]).unwrap();
+        assert_ne!(f.checksum(), plain.checksum());
+        let t: String = f.to_text();
+        assert_eq!(SeedFile::parse(&t).unwrap(), f);
+        assert!(SeedFile::parse(&edit(&t, "\"woth\"", "\"joke\"")).unwrap_err().to_string().contains("checksum"));
+        assert!(SeedFile::parse(&edit(&t, "\"woth\"", "\"way\"")).unwrap_err().to_string().contains("GOSSIP_HYRULE_MARKET_01"));
+        f.hints.clear();
+        assert_eq!((f.checksum(), f.to_text()), (plain.checksum(), plain.to_text()));
+        f.hints.insert("ToT Gossip Stone (Left)".to_string(), "woth".to_string());
+        assert!(f.check_fields().is_err());
     }
 
     #[test]

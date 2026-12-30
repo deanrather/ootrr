@@ -682,6 +682,7 @@ mod tests {
             enemies: Vec::new(),
             plando: false,
             asked: None,
+            hints: Default::default(),
             cold: Default::default(),
         }
     }

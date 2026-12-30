@@ -12,9 +12,10 @@ use crate::staging::{rewrite, Out};
 pub mod area;
 pub mod jokes;
 pub mod mix;
+pub mod plando;
 
 pub use area::{area_in, area_of};
-pub use mix::{pick, spread, Said};
+pub use mix::{assign, pick, spread, Said};
 
 pub const FILE: &str = "EventFlowMsg/GossipStone.msbt";
 pub const FLOW: &str = "Event/EventFlow/GossipStone.bfevfl.zs";
@@ -151,7 +152,17 @@ pub fn labels(m: &msbt::Msbt) -> Vec<String> {
     v
 }
 
+pub fn stone_labels(raw: &[u8]) -> Res<Vec<String>> {
+    let es: Vec<sarc::Entry> = sarc::parse(raw)?;
+    let e: &sarc::Entry = sarc::get(&es, FILE).ok_or(Error::Format("hints: the language archive has no gossip stone text"))?;
+    Ok(labels(&msbt::parse(&e.data)?))
+}
+
 pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
+    apply_assigned(raw, &spread(&stone_labels(raw)?, hints))
+}
+
+pub fn apply_assigned(raw: &[u8], assigned: &[Said]) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let e: &sarc::Entry = sarc::get(&es, FILE).ok_or(Error::Format("hints: the language archive has no gossip stone text"))?;
     let mut m: msbt::Msbt = msbt::parse(&e.data)?;
@@ -159,7 +170,10 @@ pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
     if ls.is_empty() {
         return Err(Error::Format("hints: no gossip stone labels found"));
     }
-    for (l, h) in ls.iter().zip(spread(&ls, hints).iter()) {
+    if ls.len() != assigned.len() {
+        return Err(Error::Format("hints: the languages of the game do not have the same gossip stones"));
+    }
+    for (l, h) in ls.iter().zip(assigned.iter()) {
         m.set_markup(l, &markup(&h.text())?)?;
     }
     sarc::set(&mut es, FILE, m.write()?);
@@ -214,7 +228,11 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
 
 pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<Vec<Out>> {
     let plain: SeedFile = crate::frost::plain(seed);
-    let hints: Vec<Said> = if on { pick(d, &plain, STONES)? } else { Vec::new() };
+    let files: Vec<String> = languages(rf)?;
+    let hints: Vec<Said> = match files.first() {
+        Some(f) if on || !seed.hints.is_empty() => assign(d, &plain, &stone_labels(&rf.read_zs(f)?)?)?,
+        _ => Vec::new(),
+    };
     let shown: std::collections::BTreeMap<String, String> = crate::frost::shown_names(rf, d, seed)?;
     let told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits_shown(d, &plain, npc, &shown);
     if hints.is_empty() && keys.is_empty() && told.is_empty() {
@@ -225,12 +243,12 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
         outs.push(rewrite(rf, FLOW, unmask)?);
     }
     let counted: std::collections::BTreeSet<&str> = keys.iter().copied().collect();
-    for f in languages(rf)? {
+    for f in files {
         let english: bool = crate::dungeon_text::is_english(&f);
         outs.push(rewrite(rf, &f, |raw| {
             let mut b: Vec<u8> = raw.to_vec();
             if !hints.is_empty() {
-                b = apply(&b, &hints)?;
+                b = apply_assigned(&b, &hints)?;
             }
             if !keys.is_empty() {
                 b = crate::dungeon_text::apply_rings(&b, keys, &counted, english, &crate::key_rings::amount)?;
@@ -327,6 +345,34 @@ mod tests {
                     assert_ne!(mix::stone_area(&ls[i]), mix::stone_area(&ls[k]), "{a}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn every_language_has_the_same_stones_and_pins_are_built_with_the_hints_setting_off() {
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS");
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let ls: Vec<String> = plando::STONES.iter().map(|(l, _)| l.to_string()).collect();
+        let files: Vec<String> = languages(&rf).unwrap();
+        for f in &files {
+            assert_eq!(stone_labels(&rf.read_zs(f).unwrap()).unwrap(), ls, "{f}");
+        }
+        let d: Data = Data::load().unwrap();
+        let mut seed: SeedFile = SeedFile::new("stage", &crate::settings::Settings::default(), &d.scan.game, Default::default()).unwrap();
+        let npc: crate::npc_hints::Opts = crate::npc_hints::Opts { on: Default::default() };
+        assert!(stage(&mut rf, &d, &seed, false, &[], &npc).unwrap().is_empty());
+        seed.hints = plando::resolve_map(&[plando::parse("LW Gossip Stone=text:Look behind you.").unwrap()]).unwrap();
+        let outs: Vec<Out> = stage(&mut rf, &d, &seed, false, &[], &npc).unwrap();
+        assert_eq!(outs.len(), files.len() + 1);
+        for o in outs.iter().filter(|o| o.path != FLOW) {
+            let raw: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
+            let es: Vec<sarc::Entry> = sarc::parse(&raw).unwrap();
+            let m: msbt::Msbt = msbt::parse(&sarc::get(&es, FILE).unwrap().data).unwrap();
+            assert!(msbt::to_markup(&m.text("GOSSIP_LOST_WOOD_02").unwrap()).ends_with("Look behind you."), "{}", o.path);
         }
     }
 

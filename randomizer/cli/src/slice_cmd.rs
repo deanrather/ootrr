@@ -1,7 +1,9 @@
+use std::collections::BTreeMap as BM;
 use std::fs;
 use std::path::Path as P;
 use std::sync::Arc;
 
+use ootrr_core::hints::plando as hp;
 use ootrr_core::colors::{self, Colors};
 use ootrr_core::cosmetic::{Cosmetics, Music};
 use ootrr_core::sfx::Sfx;
@@ -24,12 +26,16 @@ fn arg<'a>(a: &'a [String], i: usize, what: &'static str) -> Res<&'a str> {
     a.get(i).map(|s| s.as_str()).ok_or(Error::Format(what))
 }
 
-fn resolve(t: &str) -> Res<Loaded> {
+fn of_preset(p: Preset) -> Res<(Loaded, BM<String, String>)> {
+    Ok((Loaded { settings: p.apply(&Settings::default())?, warnings: Vec::new() }, p.hints))
+}
+
+fn resolve(t: &str) -> Res<(Loaded, BM<String, String>)> {
     if t.starts_with("OOTRR") {
-        return Settings::decode(t);
+        return Ok((Settings::decode(t)?, BM::new()));
     }
     if let Some(p) = presets::builtin()?.into_iter().find(|p| p.id == t) {
-        return Ok(Loaded { settings: p.apply(&Settings::default())?, warnings: Vec::new() });
+        return of_preset(p);
     }
     let p: &P = P::new(t);
     if !p.is_file() {
@@ -38,14 +44,18 @@ fn resolve(t: &str) -> Res<Loaded> {
     let text: String = fs::read_to_string(p)?;
     let j: Json = json::parse(&text)?;
     if j.get("id").is_some() {
-        let pr: Preset = presets::parse(&text)?;
-        return Ok(Loaded { settings: pr.apply(&Settings::default())?, warnings: Vec::new() });
+        return of_preset(presets::parse(&text)?);
     }
-    Settings::from_json(&j)
+    Ok((Settings::from_json(&j)?, BM::new()))
+}
+
+fn hints_of(preset: &BM<String, String>, file: &[hp::Entry], flags: &[hp::Entry]) -> Res<BM<String, String>> {
+    Ok(hp::merge(&hp::merge(preset, &hp::resolve_map(file)?), &hp::resolve_map(flags)?))
 }
 
 pub fn generate(a: &[String]) -> Res<()> {
-    let s: Loaded = resolve(arg(a, 0, "missing settings string, preset id or file")?)?;
+    let (s, preset_hints): (Loaded, BM<String, String>) = resolve(arg(a, 0, "missing settings string, preset id or file")?)?;
+    let (mut file_hints, mut flag_hints): (Vec<hp::Entry>, Vec<hp::Entry>) = (Vec::new(), Vec::new());
     let seed: &str = arg(a, 1, "missing seed")?;
     let out: &str = arg(a, 2, "missing out file")?;
     let mut o: GenOpts = GenOpts { extras: true, ..GenOpts::default() };
@@ -67,9 +77,14 @@ pub fn generate(a: &[String]) -> Res<()> {
             "--plando-file" => {
                 i += 1;
                 let t: String = fs::read_to_string(arg(a, i, "--plando-file needs a file")?)?;
-                let (items, foes): (Vec<plando::Entry>, Vec<ootrr_core::enemy_rando::swap_plando::Entry>) = plando::read_file(&t)?;
-                o.plando.extend(items);
-                o.enemies.extend(foes);
+                let f: plando::File = plando::read_all(&t)?;
+                o.plando.extend(f.items);
+                o.enemies.extend(f.enemies);
+                file_hints.extend(f.hints);
+            }
+            hp::FLAG => {
+                i += 1;
+                flag_hints.push(hp::parse(arg(a, i, "--plando-hint needs Stone=Hint")?)?);
             }
             x if x == ootrr_core::enemy_rando::swap_plando::FLAG => {
                 i += 1;
@@ -81,6 +96,7 @@ pub fn generate(a: &[String]) -> Res<()> {
         }
         i += 1;
     }
+    o.hints = hints_of(&preset_hints, &file_hints, &flag_hints)?;
     for w in &s.warnings {
         eprintln!("warning: {w}");
     }
@@ -375,6 +391,16 @@ mod tests {
         let mut s: Settings = Settings::default();
         s.set(ootrr_core::difficulty::NO_BOTTLES, ootrr_core::settings::Value::Bool(no_bottles)).unwrap();
         SeedFile::new("s", &s, "oot-remake:test", BTreeMap::new()).unwrap()
+    }
+
+    #[test]
+    fn a_hint_flag_wins_over_the_file_and_the_file_over_the_preset() {
+        let preset: BTreeMap<String, String> = hp::resolve_map(&["ZD Gossip Stone", "LW Gossip Stone", "GV Gossip Stone"].map(|s| hp::parse(&format!("{s}=woth")).unwrap())).unwrap();
+        let file: Vec<hp::Entry> = plando::read_all("[hints]\nLW Gossip Stone=item\nGV Gossip Stone=item\n").unwrap().hints;
+        let flags: Vec<hp::Entry> = vec![hp::parse("GOSSIP_GERUDO_VALLEY_01=joke").unwrap()];
+        let got: BTreeMap<String, String> = hints_of(&preset, &file, &flags).unwrap();
+        assert_eq!(got.values().map(String::as_str).collect::<Vec<&str>>(), ["joke", "item", "woth"]);
+        assert!(resolve("races").unwrap().1.is_empty());
     }
 
     fn args(x: &[&str]) -> Vec<String> {

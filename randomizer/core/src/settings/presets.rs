@@ -1,3 +1,4 @@
+use std::collections::BTreeMap as BM;
 use std::fs;
 use std::path::Path as P;
 
@@ -5,6 +6,7 @@ use super::check::id_ok;
 use super::model::{Setting, Value};
 use super::{Settings, schema};
 use crate::error::{Error, Res};
+use crate::hints::plando as hp;
 use crate::json::{self, Json};
 
 const BUILTIN: [(&str, &str); 10] = [
@@ -27,6 +29,7 @@ pub struct Preset {
     pub tip: String,
     pub order: i64,
     pub values: Vec<(String, Value)>,
+    pub hints: BM<String, String>,
 }
 
 fn text_of(j: &Json, k: &str) -> Res<String> {
@@ -61,7 +64,8 @@ impl Preset {
             s.check(&v).map_err(|e| Error::Msg(format!("preset {id}: {e}")))?;
             values.push((k.clone(), v));
         }
-        let p: Preset = Preset { id, name, tip, order, values };
+        let hints: BM<String, String> = j.get("hints").map(hp::parse_json_map).transpose().map_err(|e| Error::Msg(format!("preset {id}: {e}")))?.unwrap_or_default();
+        let p: Preset = Preset { id, name, tip, order, values, hints };
         let done: Settings = p.apply(&Settings::default())?;
         for (k, v) in &p.values {
             if done.get(k) != Some(v) {
@@ -76,12 +80,13 @@ impl Preset {
 
     pub fn to_json(&self) -> Json {
         let m: Vec<(String, Json)> = self.values.iter().map(|(k, v)| (k.clone(), v.to_json())).collect();
-        Json::obj()
+        let j: Json = Json::obj()
             .with("id", self.id.as_str().into())
             .with("name", self.name.as_str().into())
             .with("tip", self.tip.as_str().into())
             .with("order", self.order.into())
-            .with("settings", Json::Obj(m))
+            .with("settings", Json::Obj(m));
+        if self.hints.is_empty() { j } else { j.with("hints", hp::to_json(&self.hints)) }
     }
 
     pub fn apply(&self, base: &Settings) -> Res<Settings> {
@@ -206,6 +211,20 @@ mod tests {
         for p in builtin().unwrap() {
             assert_eq!(Preset::from_json(&p.to_json()).unwrap(), p);
         }
+    }
+
+    #[test]
+    fn preset_hints_round_trip_and_bad_ones_are_refused() {
+        let text = |h: &str| format!(r#"{{"id":"x","name":"X","tip":"t","settings":{{}},"hints":{h}}}"#);
+        let p: Preset = parse(&text(r#"{"ToT Gossip Stone (Left)":"woth","ToT Gossip Stone (Left-Center)":"woth","ToT Gossip Stone (Right-Center)":"woth","ToT Gossip Stone (Right)":"WOTH"}"#)).unwrap();
+        assert_eq!(p.hints.len(), 4);
+        assert!(p.hints.iter().all(|(k, v)| k.starts_with("GOSSIP_HYRULE_MARKET_0") && v == "woth"));
+        assert_eq!(Preset::from_json(&p.to_json()).unwrap(), p);
+        for (bad, want) in [(r#"{"Nowhere":"woth"}"#, "Nowhere"), (r#"{"LW Gossip Stone":"way"}"#, "LW Gossip Stone"), ("[]", "object")] {
+            let e: String = parse(&text(bad)).unwrap_err().to_string();
+            assert!(e.contains("preset x") && e.contains(want), "{e}");
+        }
+        assert!(builtin().unwrap().iter().all(|p| p.hints.is_empty() && p.to_json().get("hints").is_none()));
     }
 
     #[test]

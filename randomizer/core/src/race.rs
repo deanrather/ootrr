@@ -16,10 +16,12 @@
 //! them), and anyone can change the program to print what it generates. It stops the spoiler
 //! from being made, shown or shared by any build of the app as it ships.
 
+use std::collections::BTreeMap as BM;
 use std::path::Path as P;
 use std::sync::Mutex;
 
 use crate::error::{Error as E, Res};
+use crate::hints::plando as hp;
 use crate::json::{self, Json};
 use crate::settings::digest::sha256_hex;
 use crate::settings::seed::{MAX_SEED_BYTES, SeedFile};
@@ -78,6 +80,7 @@ pub struct RaceFile {
     pub generator: String,
     /// The checksum of the full seed this file makes.
     pub hash: String,
+    pub hints: BM<String, String>,
 }
 
 fn field<'a>(j: &'a Json, k: &str) -> Res<&'a str> {
@@ -93,15 +96,19 @@ impl RaceFile {
         if full.seed != rolled(seed) {
             return Err(bad("the seed was not made as a race seed from this seed text"));
         }
-        Ok(RaceFile { seed: seed.to_string(), settings_string: full.asked_string().to_string(), game: full.game.clone(), generator: full.generator.clone(), hash: full.checksum() })
+        Ok(RaceFile { seed: seed.to_string(), settings_string: full.asked_string().to_string(), game: full.game.clone(), generator: full.generator.clone(), hash: full.checksum(), hints: full.hints.clone() })
     }
 
     fn sum(&self) -> String {
-        sha256_hex(format!("{FORMAT}\nversion\t{FORMAT_VERSION}\nseed\t{}\nsettings\t{}\ngame\t{}\ngenerator\t{}\nhash\t{}\n", self.seed, self.settings_string, self.game, self.generator, self.hash).as_bytes())
+        let mut t: String = format!("{FORMAT}\nversion\t{FORMAT_VERSION}\nseed\t{}\nsettings\t{}\ngame\t{}\ngenerator\t{}\nhash\t{}\n", self.seed, self.settings_string, self.game, self.generator, self.hash);
+        for (k, v) in &self.hints {
+            t.push_str(&format!("hint\t{k}\t{v}\n"));
+        }
+        sha256_hex(t.as_bytes())
     }
 
     pub fn to_json(&self) -> Json {
-        Json::obj()
+        let j: Json = Json::obj()
             .with("format", FORMAT.into())
             .with("version", Json::Int(FORMAT_VERSION as i64))
             .with("note", "A race seed: build it with the OOTRR app to play it. It holds only what the seed is made from, so it shows no items; no spoiler log exists for it.".into())
@@ -109,8 +116,9 @@ impl RaceFile {
             .with("seed", self.seed.as_str().into())
             .with("settings", self.settings_string.as_str().into())
             .with("game", self.game.as_str().into())
-            .with("hash", self.hash.as_str().into())
-            .with("checksum", self.sum().into())
+            .with("hash", self.hash.as_str().into());
+        let j: Json = if self.hints.is_empty() { j } else { j.with("hints", hp::to_json(&self.hints)) };
+        j.with("checksum", self.sum().into())
     }
 
     pub fn to_text(&self) -> String {
@@ -134,6 +142,7 @@ impl RaceFile {
             game: field(j, "game")?.to_string(),
             generator: field(j, "generator")?.to_string(),
             hash: field(j, "hash")?.to_string(),
+            hints: j.get("hints").map(hp::parse_json_map).transpose().map_err(|e| bad(&e.to_string()))?.unwrap_or_default(),
         };
         if f.seed.is_empty() || f.seed.len() > MAX_SEED_BYTES || f.seed.chars().any(|c| c.is_control()) {
             return Err(bad("the seed text is empty, too long or has control characters"));
@@ -242,7 +251,7 @@ pub fn make(rf: &RaceFile) -> Res<SeedFile> {
     }
     crate::open_world::trade_shuffle::refuse_old(&rf.settings_string)?;
     let l: Loaded = Settings::decode(&rf.settings_string)?;
-    let g: Generated = crate::slice::generate_with(&l.settings, &rf.seed, &opts())?;
+    let g: Generated = crate::slice::generate_with(&l.settings, &rf.seed, &GenOpts { hints: rf.hints.clone(), ..opts() })?;
     if g.seed_file.checksum() != rf.hash {
         let ours: &str = &g.seed_file.generator;
         return Err(E::Msg(if rf.generator != *ours {
@@ -333,6 +342,25 @@ mod tests {
         wrong.generator = "ootrr-core 0.0.1".into();
         let e: String = make(&wrong).unwrap_err().to_string();
         assert!(e.contains("same version"), "{e}");
+    }
+
+    #[test]
+    fn a_race_seed_with_preset_hints_builds_again_from_its_race_file() {
+        let text: &str = r#"{"id":"tot","name":"ToT","tip":"t","settings":{"shuffle_mapcompass":"vanilla"},"hints":{"ToT Gossip Stone (Left)":"woth","ToT Gossip Stone (Left-Center)":"woth","ToT Gossip Stone (Right-Center)":"woth","ToT Gossip Stone (Right)":"woth"}}"#;
+        let p: crate::settings::presets::Preset = crate::settings::presets::parse(text).unwrap();
+        let s: Settings = p.apply(&Settings::default()).unwrap();
+        let (g, rf): (Generated, RaceFile) = generate(&s, "tot", &GenOpts { hints: p.hints.clone(), ..GenOpts::default() }).unwrap();
+        assert_eq!((&g.seed_file.hints, &rf.hints), (&p.hints, &p.hints));
+        MADE.lock().unwrap().clear();
+        let (full, again): (SeedFile, Option<RaceFile>) = open(&rf.to_text()).unwrap();
+        assert_eq!((&full, again.as_ref()), (&g.seed_file, Some(&rf)));
+        assert!(RaceFile::parse(&rf.to_text().replacen("\"woth\"", "\"joke\"", 1)).unwrap_err().to_string().contains("checksum"));
+        let (plain, bare): (Generated, RaceFile) = generate(&s, "tot", &GenOpts::default()).unwrap();
+        assert_eq!(plain.seed_file.placements, g.seed_file.placements);
+        assert_ne!(bare.hash, rf.hash);
+        assert!(!bare.to_text().contains("\"hints\""));
+        let old: String = format!("{FORMAT}\nversion\t{FORMAT_VERSION}\nseed\t{}\nsettings\t{}\ngame\t{}\ngenerator\t{}\nhash\t{}\n", bare.seed, bare.settings_string, bare.game, bare.generator, bare.hash);
+        assert_eq!(bare.sum(), sha256_hex(old.as_bytes()));
     }
 
     #[test]

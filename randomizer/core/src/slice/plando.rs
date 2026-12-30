@@ -1,5 +1,6 @@
 use crate::enemy_rando::swap_plando as ep;
 use crate::error::{Error as E, Res};
+use crate::hints::plando as hp;
 use crate::logic_items::ItemId;
 use crate::world::{LocId, World};
 
@@ -23,29 +24,41 @@ pub fn parse(s: &str) -> Res<Entry> {
     Ok(Entry { location: l.to_string(), item: i.to_string() })
 }
 
-pub fn read_file(t: &str) -> Res<(Vec<Entry>, Vec<ep::Entry>)> {
-    let (mut items, mut foes): (Vec<Entry>, Vec<ep::Entry>) = (Vec::new(), Vec::new());
-    let mut enemies: bool = false;
-    for line in t.lines().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        if line.eq_ignore_ascii_case(ep::SECTION) {
-            enemies = true;
-        } else if line.eq_ignore_ascii_case(ep::ITEMS) {
-            enemies = false;
-        } else if enemies {
-            foes.push(ep::parse(line)?);
-        } else {
-            items.push(parse(line)?);
-        }
-    }
-    Ok((items, foes))
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct File {
+    pub items: Vec<Entry>,
+    pub enemies: Vec<ep::Entry>,
+    pub hints: Vec<hp::Entry>,
 }
 
-fn close(names: &mut dyn Iterator<Item = &str>, want: &str) -> Vec<String> {
+pub fn read_all(t: &str) -> Res<File> {
+    let mut f: File = File::default();
+    let mut section: &str = ep::ITEMS;
+    for line in t.lines().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        if let Some(s) = [ep::ITEMS, ep::SECTION, hp::SECTION].into_iter().find(|s| line.eq_ignore_ascii_case(s)) {
+            section = s;
+        } else if section == ep::SECTION {
+            f.enemies.push(ep::parse(line)?);
+        } else if section == hp::SECTION {
+            f.hints.push(hp::parse(line)?);
+        } else {
+            f.items.push(parse(line)?);
+        }
+    }
+    Ok(f)
+}
+
+pub fn read_file(t: &str) -> Res<(Vec<Entry>, Vec<ep::Entry>)> {
+    let f: File = read_all(t)?;
+    Ok((f.items, f.enemies))
+}
+
+pub(crate) fn close(names: &mut dyn Iterator<Item = &str>, want: &str) -> Vec<String> {
     let w: String = want.to_lowercase();
     names.filter(|n| n.to_lowercase().contains(&w) || w.contains(&n.to_lowercase())).take(SUGGEST).map(|n| n.to_string()).collect()
 }
 
-fn missing(kind: &str, want: &str, hits: Vec<String>) -> E {
+pub(crate) fn missing(kind: &str, want: &str, hits: Vec<String>) -> E {
     if hits.is_empty() {
         E::Msg(format!("plando: no {kind} is named {want:?}"))
     } else {
@@ -106,6 +119,18 @@ mod tests {
         for bad in ["nothing", "=Slingshot", "Place=", " = "] {
             assert!(parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_plando_file_reads_items_enemies_and_hints_and_its_hints_win_over_a_preset() {
+        let t: &str = "GV Cow=Iron Boots\n[enemies]\n0cd202c9be7130c3=Enemy_Keese\n[HINTS]\n# stones\nToT Gossip Stone (Left)=joke\nLW Gossip Stone=text:a=b\n[items]\nKF Midos Top Left Chest=Slingshot\n";
+        let f: File = read_all(t).unwrap();
+        assert_eq!((f.items.len(), f.enemies.len(), f.hints.len()), (2, 1, 2));
+        assert_eq!(read_file(t).unwrap(), (f.items.clone(), f.enemies.clone()));
+        let j: crate::json::Json = crate::json::parse(r#"{"GOSSIP_HYRULE_MARKET_01":"woth","GOSSIP_HYRULE_MARKET_02":"woth"}"#).unwrap();
+        let got: std::collections::BTreeMap<String, String> = hp::merge(&hp::parse_json_map(&j).unwrap(), &hp::resolve_map(&f.hints).unwrap());
+        assert_eq!(got.values().map(String::as_str).collect::<Vec<&str>>(), ["joke", "woth", "text:a=b"]);
+        assert!(read_all("[hints]\nGV Cow=Iron Boots\n").is_err());
     }
 
     #[test]

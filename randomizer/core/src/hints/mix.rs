@@ -9,8 +9,9 @@
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
+use super::plando::{self, Rule};
 use super::{area_in, candidates, item_text, sentence, Hint, LABEL, MINOR, SKIP};
-use crate::error::Res;
+use crate::error::{Error, Res};
 use crate::rng::Rng;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
@@ -56,6 +57,7 @@ pub enum Said {
     Hero(String),
     Fool(String),
     Joke(&'static str),
+    Custom(String),
 }
 
 impl Said {
@@ -65,6 +67,7 @@ impl Said {
             Said::Hero(p) => format!("They say that {p} is on the way of the hero."),
             Said::Fool(p) => format!("They say that clearing {p} is a foolish choice."),
             Said::Joke(t) => t.to_string(),
+            Said::Custom(t) => t.clone(),
         }
     }
 }
@@ -310,6 +313,10 @@ pub fn mix_with(slots: usize, rng: &mut Rng, areas: Areas, items: Vec<Hint>, sou
             break;
         }
     }
+    fill(p, slots, rng)
+}
+
+fn fill(mut p: Plan, slots: usize, rng: &mut Rng) -> Vec<Said> {
     for r in p.rows.iter_mut() {
         if p.room == 0 {
             break;
@@ -401,18 +408,181 @@ pub fn pick(d: &Data, seed: &SeedFile, slots: usize) -> Res<Vec<Said>> {
         return Ok(Vec::new());
     }
     let mut rng: Rng = Rng::from_text(&format!("{}/hints", seed.seed));
+    let f: Finds = finds(d, seed, &mut rng)?;
+    Ok(mix_with(slots, &mut rng, areas(d, seed), f.items, f.souls, f.junk))
+}
+
+struct Finds {
+    items: Vec<Hint>,
+    souls: Vec<Hint>,
+    junk: Vec<Hint>,
+}
+
+fn finds(d: &Data, seed: &SeedFile, rng: &mut Rng) -> Res<Finds> {
     let has_souls: bool = seed.placements.values().any(|i| crate::enemy_souls::is_item(i))
         || crate::slice::data::away().items.iter().any(|(i, _)| crate::enemy_souls::is_item(i));
     if !has_souls {
-        let items: Vec<Hint> = varied(candidates(d, seed), &mut rng);
-        let junk: Vec<Hint> = varied(junk(d, seed), &mut rng);
-        return Ok(mix(slots, &mut rng, areas(d, seed), items, junk));
+        let items: Vec<Hint> = varied(candidates(d, seed), rng);
+        let junk: Vec<Hint> = varied(junk(d, seed), rng);
+        return Ok(Finds { items, souls: Vec::new(), junk });
     }
-    let items: Vec<Hint> = varied(regular_candidates(d, seed), &mut rng);
+    let items: Vec<Hint> = varied(regular_candidates(d, seed), rng);
     let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(d, seed)?;
-    let souls: Vec<Hint> = varied(need, &mut rng).into_iter().chain(varied(rest, &mut rng)).collect();
-    let junk: Vec<Hint> = varied(junk(d, seed), &mut rng);
-    Ok(mix_with(slots, &mut rng, areas(d, seed), items, souls, junk))
+    let souls: Vec<Hint> = varied(need, rng).into_iter().chain(varied(rest, rng)).collect();
+    let junk: Vec<Hint> = varied(junk(d, seed), rng);
+    Ok(Finds { items, souls, junk })
+}
+
+const WOTH: usize = 0;
+const FOOLISH: usize = 1;
+const ITEM: usize = 2;
+const SOUL: usize = 3;
+const DUD: usize = 4;
+const JOKE: usize = 5;
+const QUOTA: [usize; 6] = [HERO, FOOL, ITEMS, SOULS, JUNK, JOKES];
+
+struct Pools {
+    rows: [Vec<Said>; 6],
+    pinned: [usize; 6],
+}
+
+impl Pools {
+    fn new(mut areas: Areas, f: Finds, rng: &mut Rng) -> Pools {
+        rng.shuffle(&mut areas.hero);
+        rng.shuffle(&mut areas.fool);
+        let mut jokes: Vec<&'static str> = super::jokes::LINES.to_vec();
+        rng.shuffle(&mut jokes);
+        Pools {
+            rows: [
+                areas.hero.into_iter().map(Said::Hero).collect(),
+                areas.fool.into_iter().map(Said::Fool).collect(),
+                f.items.into_iter().map(Said::Item).collect(),
+                f.souls.into_iter().map(Said::Item).collect(),
+                f.junk.into_iter().map(Said::Item).collect(),
+                jokes.into_iter().map(Said::Joke).collect(),
+            ],
+            pinned: [0; 6],
+        }
+    }
+
+    fn pin(&mut self, kind: usize, s: Said) -> Said {
+        self.pinned[kind] += 1;
+        for r in self.rows.iter_mut() {
+            r.retain(|x| *x != s);
+        }
+        s
+    }
+
+    fn area(&mut self, kind: usize, a: &str) -> Said {
+        let (hero, fool): (Said, Said) = (Said::Hero(a.to_string()), Said::Fool(a.to_string()));
+        let (told, other): (Said, Said) = if kind == WOTH { (hero, fool) } else { (fool, hero) };
+        self.rows[WOTH + FOOLISH - kind].retain(|x| *x != other);
+        self.pin(kind, told)
+    }
+
+    fn draw(&mut self, order: &[usize]) -> Said {
+        match order.iter().find_map(|k| self.rows[*k].first().map(|s| (*k, s.clone()))) {
+            Some((k, s)) => self.pin(k, s),
+            None => {
+                let n: usize = self.pinned[JOKE] % super::jokes::LINES.len();
+                self.pin(JOKE, Said::Joke(super::jokes::LINES[n]))
+            }
+        }
+    }
+
+    fn find(&self, d: &Data, seed: &SeedFile, name: &str, told: &BM<&str, Said>) -> Option<Said> {
+        let names: [String; 2] = [name.to_string(), format!("Progressive {name}")];
+        let texts: Vec<String> = names.iter().map(|n| item_text(n).to_lowercase()).collect();
+        let named = |s: &&Said| matches!(s, Said::Item(h) if texts.contains(&h.item.to_lowercase()));
+        if let Some(s) = self.rows[ITEM].iter().chain(self.rows[SOUL].iter()).find(named) {
+            return Some(s.clone());
+        }
+        seed.placements
+            .iter()
+            .filter(|(l, i)| !seed.cold.contains_key(*l) && (names.iter().any(|n| n.eq_ignore_ascii_case(i)) || texts.contains(&item_text(i).to_lowercase())))
+            .filter_map(|(l, i)| Some(Said::Item(Hint { item: item_text(i), place: area_in(d, seed, l)? })))
+            .find(|s| !told.values().any(|t| t == s))
+    }
+}
+
+fn wide(kind: usize) -> usize {
+    if kind == WOTH || kind == FOOLISH { COPIES } else { 1 }
+}
+
+fn mix_quotas(slots: usize, rng: &mut Rng, pools: Pools) -> Vec<Said> {
+    let pinned: [usize; 6] = pools.pinned;
+    let mut rows: [std::vec::IntoIter<Said>; 6] = pools.rows.map(|r| r.into_iter());
+    let mut p: Plan = Plan { rows: Vec::new(), room: slots };
+    for (k, r) in rows.iter_mut().enumerate() {
+        for (n, s) in r.by_ref().take(QUOTA[k].saturating_sub(pinned[k])).enumerate() {
+            p.add(s, if k == ITEM && n < DOUBLED { COPIES } else { wide(k) });
+        }
+    }
+    let turns: &[&[usize]] = if pinned[WOTH] >= HERO { &[&[FOOLISH, ITEM, SOUL], &[DUD, JOKE], &[WOTH]] } else { &[&[WOTH, FOOLISH, DUD, JOKE, ITEM, SOUL]] };
+    while p.room > 0 {
+        let Some(turn) = turns.iter().find(|t| t.iter().any(|k| rows[*k].len() > 0)) else {
+            break;
+        };
+        for k in turn.iter() {
+            if let Some(s) = rows[*k].next() {
+                p.add(s, wide(*k));
+            }
+        }
+    }
+    if p.rows.is_empty() {
+        for t in super::jokes::LINES {
+            p.add(Said::Joke(t), 1);
+        }
+    }
+    fill(p, slots, rng)
+}
+
+pub fn assign(d: &Data, seed: &SeedFile, labels: &[String]) -> Res<Vec<Said>> {
+    if seed.hints.is_empty() {
+        return Ok(spread(labels, &pick(d, seed, labels.len())?));
+    }
+    let mut rng: Rng = Rng::from_text(&format!("{}/hints", seed.seed));
+    let f: Finds = finds(d, seed, &mut rng)?;
+    let pools: Pools = Pools::new(areas(d, seed), f, &mut rng);
+    assign_from(d, seed, labels, &mut rng, pools)
+}
+
+fn assign_from(d: &Data, seed: &SeedFile, labels: &[String], rng: &mut Rng, mut pools: Pools) -> Res<Vec<Said>> {
+    let mut told: BM<&str, Said> = BM::new();
+    let mut open: Vec<(&str, Rule)> = Vec::new();
+    for (l, r) in seed.hints.iter().filter(|(l, _)| labels.contains(l)) {
+        let s: Said = match plando::parse_rule(r, l)? {
+            Rule::WothArea(a) => pools.area(WOTH, &a),
+            Rule::FoolishArea(a) => pools.area(FOOLISH, &a),
+            Rule::Text(t) => Said::Custom(t),
+            Rule::ItemName(n) => match pools.find(d, seed, &n, &told) {
+                Some(s) => pools.pin(ITEM, s),
+                None => {
+                    open.push((l, Rule::Item));
+                    continue;
+                }
+            },
+            rule => {
+                open.push((l, rule));
+                continue;
+            }
+        };
+        told.insert(l, s);
+    }
+    for (l, r) in open {
+        let order: &[usize] = match r {
+            Rule::Woth => &[WOTH, ITEM, SOUL, FOOLISH, DUD, JOKE],
+            Rule::Foolish => &[FOOLISH, ITEM, SOUL, DUD, JOKE],
+            Rule::Junk => &[DUD, ITEM, JOKE],
+            Rule::Joke => &[JOKE, ITEM, DUD],
+            _ => &[ITEM, SOUL, FOOLISH, DUD, JOKE],
+        };
+        told.insert(l, pools.draw(order));
+    }
+    let free: Vec<String> = labels.iter().filter(|l| !told.contains_key(l.as_str())).cloned().collect();
+    let rest: Vec<Said> = spread(&free, &mix_quotas(free.len(), rng, pools));
+    let mut rest: std::vec::IntoIter<Said> = rest.into_iter();
+    labels.iter().map(|l| told.remove(l.as_str()).or_else(|| rest.next()).ok_or(Error::Format("hints: a gossip stone was left without a hint"))).collect()
 }
 
 /// The area a stone stands in: GOSSIP_KOKIRI_FOREST_01 -> KOKIRI_FOREST.
@@ -455,6 +625,137 @@ mod tests {
 
     fn hint(item: &str, place: &str) -> Hint {
         Hint { item: item.to_string(), place: place.to_string() }
+    }
+
+    const TOT: [&str; 4] = ["ToT Gossip Stone (Left)", "ToT Gossip Stone (Left-Center)", "ToT Gossip Stone (Right-Center)", "ToT Gossip Stone (Right)"];
+
+    fn stones() -> Vec<String> {
+        plando::STONES.iter().map(|(l, _)| l.to_string()).collect()
+    }
+
+    fn pins(rows: &[(&str, &str)]) -> BM<String, String> {
+        let es: Vec<plando::Entry> = rows.iter().map(|(s, r)| plando::Entry { stone: s.to_string(), rule: r.to_string() }).collect();
+        plando::resolve_map(&es).unwrap()
+    }
+
+    fn blank(d: &Data) -> SeedFile {
+        SeedFile::new("pins", &crate::settings::Settings::default(), &d.scan.game, BM::new()).unwrap()
+    }
+
+    fn deal(d: &Data, seed: &SeedFile, areas: Areas, items: Vec<Hint>, junk: Vec<Hint>) -> BM<String, Said> {
+        let mut rng: Rng = Rng::from_text("deal");
+        let pools: Pools = Pools::new(areas, Finds { items, souls: Vec::new(), junk }, &mut rng);
+        let v: Vec<Said> = assign_from(d, seed, &stones(), &mut rng, pools).unwrap();
+        assert_eq!(v.len(), super::super::STONES);
+        stones().into_iter().zip(v).collect()
+    }
+
+    fn times(m: &BM<String, Said>, s: &Said) -> usize {
+        m.values().filter(|x| *x == s).count()
+    }
+
+    #[test]
+    fn four_pinned_woth_stones_hold_four_areas_told_nowhere_else() {
+        let d: Data = Data::load().unwrap();
+        let (areas, items, junk) = plenty();
+        let mut seed: SeedFile = blank(&d);
+        seed.hints = pins(&TOT.map(|t| (t, "woth")));
+        let m: BM<String, Said> = deal(&d, &seed, areas, items, junk);
+        let hero: Vec<&String> = m.iter().filter(|(_, s)| matches!(s, Said::Hero(_))).map(|(l, _)| l).collect();
+        assert_eq!(hero, seed.hints.keys().collect::<Vec<&String>>());
+        let areas: BS<String> = hero.iter().map(|l| m[*l].text()).collect();
+        assert_eq!(areas.len(), 4);
+        let count = |f: fn(&Said) -> bool| m.values().filter(|s| f(s)).count();
+        let items: usize = count(|s| matches!(s, Said::Item(h) if h.item.starts_with("the Item")));
+        let duds: usize = count(|s| matches!(s, Said::Item(h) if h.item.starts_with("the Junk")));
+        assert_eq!((duds, count(|s| matches!(s, Said::Joke(_)))), (JUNK, JOKES));
+        assert_eq!(items + count(|s| matches!(s, Said::Fool(_))), 28);
+        assert!(items > ITEMS + DOUBLED);
+        assert!(most(&m.values().cloned().collect::<Vec<Said>>()) <= COPIES);
+    }
+
+    #[test]
+    fn woth_pins_fall_back_to_items_then_foolish_then_junk_then_jokes() {
+        let d: Data = Data::load().unwrap();
+        let mut seed: SeedFile = blank(&d);
+        seed.hints = pins(&TOT.map(|t| (t, "woth")));
+        for n in 0..3 {
+            let (mut areas, items, junk) = plenty();
+            areas.hero.truncate(n);
+            let m: BM<String, Said> = deal(&d, &seed, areas, items, junk);
+            let held: Vec<&Said> = seed.hints.keys().map(|l| &m[l]).collect();
+            assert_eq!(held.iter().filter(|s| matches!(s, Said::Hero(_))).count(), n);
+            assert_eq!(held.iter().filter(|s| matches!(s, Said::Item(h) if h.item.starts_with("the Item"))).count(), 4 - n);
+            assert!(held.iter().all(|s| times(&m, s) == 1), "{n}");
+        }
+        let one: Areas = Areas { hero: vec!["Hero".to_string()], fool: vec!["Fool".to_string()] };
+        let m: BM<String, Said> = deal(&d, &seed, one, Vec::new(), vec![hint("the Junk", "Lake Hylia")]);
+        let held: Vec<&Said> = seed.hints.keys().map(|l| &m[l]).collect();
+        assert!(matches!(held[..], [Said::Hero(_), Said::Fool(_), Said::Item(_), Said::Joke(_)]), "{held:?}");
+        assert!(held.iter().all(|s| times(&m, s) == 1));
+        let labels: Vec<String> = stones();
+        for r in ["woth", "foolish", "item", "junk", "joke"] {
+            seed.hints = labels.iter().map(|l| (l.clone(), r.to_string())).collect();
+            deal(&d, &seed, Areas::default(), Vec::new(), Vec::new());
+            seed.hints.remove(&labels[0]);
+            deal(&d, &seed, Areas::default(), Vec::new(), Vec::new());
+        }
+    }
+
+    #[test]
+    fn a_named_pin_stands_on_its_stone_and_nowhere_else() {
+        let d: Data = Data::load().unwrap();
+        let areas: Areas = Areas { hero: vec!["the Forest Temple".to_string(), "Goron City".to_string()], fool: vec!["Kokiri Forest".to_string(), "Lake Hylia".to_string()] };
+        let (_, mut items, junk) = plenty();
+        items.push(hint("a Progressive Hookshot", "the Graveyard"));
+        let mut seed: SeedFile = blank(&d);
+        seed.placements.insert("KF Midos Top Left Chest".to_string(), "Bombs (20)".to_string());
+        seed.hints = pins(&[
+            (TOT[0], "woth:Forest Temple"),
+            (TOT[1], "foolish:Kokiri Forest"),
+            (TOT[2], "item:Hookshot"),
+            (TOT[3], "\"Behind you.\""),
+            ("LW Gossip Stone", "item:bombs (20)"),
+            ("ZD Gossip Stone", "item:Nothing Like This"),
+            ("DMC Gossip Stone", "item"),
+        ]);
+        let m: BM<String, Said> = deal(&d, &seed, areas.clone(), items.clone(), junk.clone());
+        let at = |s: &str| &m[plando::stone_label(s).unwrap()];
+        assert_eq!(at(TOT[0]), &Said::Hero("the Forest Temple".to_string()));
+        assert_eq!(at(TOT[1]), &Said::Fool("Kokiri Forest".to_string()));
+        assert_eq!(at(TOT[2]), &Said::Item(hint("a Progressive Hookshot", "the Graveyard")));
+        assert_eq!(at(TOT[3]).text(), "Behind you.");
+        assert_eq!(at("LW Gossip Stone"), &Said::Item(hint("the Bombs (20)", "Kokiri Forest")));
+        assert!(matches!(at("ZD Gossip Stone"), Said::Item(_)));
+        assert!(seed.hints.keys().all(|l| times(&m, &m[l]) == 1));
+        assert_eq!(deal(&d, &seed, areas.clone(), items.clone(), junk.clone()), m);
+        seed.hints = pins(&[(TOT[0], "foolish:Forest Temple")]);
+        let m: BM<String, Said> = deal(&d, &seed, areas, items, junk);
+        assert_eq!(times(&m, &Said::Hero("the Forest Temple".to_string())), 0);
+    }
+
+    #[test]
+    fn a_generated_seed_deals_its_pins_and_without_pins_the_same_hints_as_before() {
+        let d: Data = Data::load().unwrap();
+        let s: crate::settings::Settings = crate::settings::Settings::default();
+        let plain: SeedFile = crate::slice::generate::generate(&s, "pinned hints").unwrap().seed_file;
+        let ls: Vec<String> = stones();
+        assert_eq!(assign(&d, &plain, &ls).unwrap(), spread(&ls, &pick(&d, &plain, ls.len()).unwrap()));
+        let o: crate::slice::GenOpts = crate::slice::GenOpts { hints: pins(&TOT.map(|t| (t, "woth"))), ..Default::default() };
+        let seed: SeedFile = crate::slice::generate_with(&s, "pinned hints", &o).unwrap().seed_file;
+        assert_eq!(SeedFile { hints: BM::new(), ..seed.clone() }.to_text(), plain.to_text());
+        let v: Vec<Said> = assign(&d, &seed, &ls).unwrap();
+        assert_eq!(v.len(), ls.len());
+        let hero: usize = areas(&d, &seed).hero.len();
+        println!("Way of the Hero areas in the seed: {hero}");
+        for (l, h) in ls.iter().zip(v.iter()) {
+            if seed.hints.contains_key(l) {
+                assert_eq!(v.iter().filter(|x| *x == h).count(), 1, "{l}");
+            } else if hero >= HERO {
+                assert!(!matches!(h, Said::Hero(_)), "{l}");
+            }
+        }
+        assert_eq!(v.iter().filter(|h| matches!(h, Said::Hero(_))).count(), hero.min(4));
     }
 
     fn most(v: &[Said]) -> usize {
