@@ -9,12 +9,14 @@ use crate::TITLE_ID;
 use crate::error::{Error, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
+use crate::pack_audit::{MAX_PACK_PATH, selector_size};
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
 use crate::zs;
 
 pub const MARGIN: u32 = 0x400;
 pub const BANC_DICT: u32 = 3;
+const SELECTOR: &str = ".game__bsa__ActionVerbContainerSelector.bgyml";
 
 #[derive(Clone, Debug)]
 pub struct Out {
@@ -141,10 +143,25 @@ pub fn grow_out(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
     Ok(n)
 }
 
+fn check_pack(path: &str, es: &[crate::sarc::Entry]) -> Res<()> {
+    if let Some(e) = es.iter().find(|e| e.name.len() > MAX_PACK_PATH) {
+        return Err(Error::Msg(format!("build: {path} holds {}, whose path is {} bytes, over the game's {MAX_PACK_PATH}-byte limit for a path in a pack", e.name, e.name.len())));
+    }
+    Ok(())
+}
+
+pub fn fit_pack(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
+    let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&o.z)?)?;
+    check_pack(&o.path, &es)?;
+    fit_selectors(t, &es)
+}
+
 pub fn grow_packed(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
     let mut n: usize = 0;
     let new: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&o.z)?)?;
+    check_pack(&o.path, &new)?;
     if !rf.has(&o.path)? {
+        n += fit_selectors(t, &new)?;
         let mut peers: Vec<(String, usize)> = new.iter().filter(|e| t.get(&e.name).is_some()).map(|e| (e.name.clone(), e.data.len())).collect();
         // A gold twin's actor file took the place of the game's, which is its peer.
         peers.extend(new.iter().filter_map(|e| crate::pot_slice::twin::pack::inner_peer(&e.name).filter(|p| t.get(p).is_some()).map(|p| (p, e.data.len()))));
@@ -171,12 +188,34 @@ pub fn grow_packed(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
         return Ok(n);
     }
     let old: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&o.path)?)?;
+    let fresh: Vec<&crate::sarc::Entry> = new.iter().filter(|e| !e.name.ends_with(SELECTOR) && t.get(&e.name).is_none() && crate::sarc::get(&old, &e.name).is_none()).collect();
+    if !fresh.is_empty() {
+        let peers: Vec<(String, usize)> = old.iter().filter(|e| t.get(&e.name).is_some()).map(|e| (e.name.clone(), e.data.len())).collect();
+        for e in fresh {
+            if let Ok(sz) = crate::pickup_pack::sizes::file_size(t, &peers, &e.name, e.data.len()) {
+                t.set_size(&e.name, sz)?;
+                n += 1;
+            }
+        }
+    }
     for e in &new {
         let was: Option<usize> = crate::sarc::get(&old, &e.name).map(|x| x.data.len());
         if let Some(w) = was
             && e.data.len() > w
             && t.grow(&e.name, w as u64, e.data.len() as u64, MARGIN)?.is_some()
         {
+            n += 1;
+        }
+    }
+    Ok(n + fit_selectors(t, &new)?)
+}
+
+fn fit_selectors(t: &mut Rst, es: &[crate::sarc::Entry]) -> Res<usize> {
+    let mut n: usize = 0;
+    for e in es.iter().filter(|e| e.name.ends_with(SELECTOR)) {
+        let want: u32 = selector_size(&e.data)?;
+        if t.get(&e.name).is_none_or(|cur| cur < want) {
+            t.set_size(&e.name, want)?;
             n += 1;
         }
     }
@@ -208,6 +247,205 @@ pub fn commit(rf: &mut Romfs, load: &P, name: &str, outs: &[Out], rst_from: Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::byml::{Byml, Node};
+    use crate::custom_enemies::pack::{actor_file, pack_of};
+    use crate::pack_audit::{Finding, audit};
+    use crate::pickup_pack::sizes::file_size;
+    use crate::sarc::{self, Entry};
+
+    const PICK: &str = "Game/BSA/ActionVerbContainerSelector/T.game__bsa__ActionVerbContainerSelector.bgyml";
+    const OWN_PICK: &str = "Game/BSA/ActionVerbContainerSelector/T_Ootrr.game__bsa__ActionVerbContainerSelector.bgyml";
+    const PARAM: &str = "Component/BSAParam/T.game__component__BSAParam.bgyml";
+    const OWN_PARAM: &str = "Component/BSAParam/T_Ootrr.game__component__BSAParam.bgyml";
+    const ODD: &str = "Phive/T_Ootrr.phive__ShapeParam.bgyml";
+
+    struct Tmp {
+        at: PB,
+    }
+
+    impl Tmp {
+        fn new(name: &str) -> Tmp {
+            let at: PB = std::env::temp_dir().join(format!("ootrr_grow_packed_{name}_{}", std::process::id()));
+            let _ = fs::remove_dir_all(&at);
+            fs::create_dir_all(&at).unwrap();
+            Tmp { at }
+        }
+
+        fn put(&self, path: &str, z: &[u8]) {
+            let p: PB = self.at.join(path);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, z).unwrap();
+        }
+    }
+
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.at);
+        }
+    }
+
+    fn entry(name: &str, data: Vec<u8>) -> Entry {
+        Entry { name: name.to_string(), data }
+    }
+
+    fn picks(n: usize) -> Vec<u8> {
+        let act: Node = Node::Map(vec![("ActionVerb".to_string(), Node::U32(1))]);
+        let row: Node = Node::Map(vec![("ActionList".to_string(), Node::Arr(vec![act; 4]))]);
+        let root: Node = Node::Map(vec![("ActionVerbContainers".to_string(), Node::Arr(vec![row; n]))]);
+        Byml { root, version: 7, big: false }.write().unwrap()
+    }
+
+    fn packed(path: &str, old: usize, es: &[Entry]) -> Out {
+        let b: Vec<u8> = sarc::write(es).unwrap();
+        Out { path: path.to_string(), z: zs::compress_raw(&b, None).unwrap(), old, new: b.len() }
+    }
+
+    fn table() -> Rst {
+        Rst { version: 1, name_len: 160, crc: Vec::new(), names: Vec::new() }
+    }
+
+    #[test]
+    fn bug_pack_entry_path_over_159_bytes_is_refused() {
+        let dir: Tmp = Tmp::new("path");
+        let mut rf: Romfs = Romfs::bare(&dir.at);
+        let named = |len: usize| -> String { format!("{}{SELECTOR}", "a".repeat(len - SELECTOR.len())) };
+        let path: String = pack_of("Enemy_T");
+        for shipped in [false, true] {
+            if shipped {
+                dir.put(&path, &packed(&path, 0, &[entry(PICK, picks(1))]).z);
+            }
+            assert_eq!(rf.has(&path).unwrap(), shipped);
+            let fits: Out = packed(&path, 0, &[entry(&named(159), picks(1))]);
+            assert_eq!(grow_packed(&mut rf, &mut table(), &fits).unwrap(), 1);
+            let mut t: Rst = table();
+            let long: Out = packed(&path, 0, &[entry(&named(160), picks(1))]);
+            let e: String = grow_packed(&mut rf, &mut t, &long).unwrap_err().to_string();
+            assert!(e.contains(&path) && e.contains(&named(160)) && e.contains("is 160 bytes") && e.contains("159-byte limit"), "{e}");
+            assert!(t.crc.is_empty() && t.names.is_empty());
+        }
+    }
+
+    #[test]
+    fn bug_grown_and_added_files_in_a_pack_get_a_large_enough_size_entry() {
+        let dir: Tmp = Tmp::new("sizes");
+        let mut rf: Romfs = Romfs::bare(&dir.at);
+        let path: String = pack_of("Enemy_T");
+        let old: Vec<Entry> = vec![entry(PICK, picks(1)), entry(PARAM, vec![0; 100])];
+        let new: Vec<Entry> = vec![entry(PICK, picks(40)), entry(OWN_PICK, picks(60)), entry(PARAM, vec![0; 100]), entry(OWN_PARAM, vec![0; 300])];
+        for shipped in [false, true] {
+            let mut es: Vec<Entry> = new.clone();
+            if shipped {
+                dir.put(&path, &packed(&path, 0, &old).z);
+                es.push(entry(ODD, vec![0; 50]));
+            }
+            let mut t: Rst = table();
+            t.set_size(PICK, selector_size(&picks(1)).unwrap()).unwrap();
+            t.set_size(PARAM, 1000).unwrap();
+            let want: u32 = file_size(&t, &[(PARAM.to_string(), 100)], OWN_PARAM, 300).unwrap();
+            let o: Out = packed(&path, 0, &es);
+            assert!(grow_packed(&mut rf, &mut t, &o).unwrap() >= 3);
+            for (p, n) in [(PICK, 40), (OWN_PICK, 60)] {
+                assert!(t.get(p).unwrap() >= selector_size(&picks(n)).unwrap(), "{p}");
+            }
+            assert_eq!((t.get(PARAM), t.get(OWN_PARAM), t.get(ODD)), (Some(1000), Some(want), None));
+            assert_eq!(grow_packed(&mut rf, &mut table(), &packed(&path, 0, &[entry(OWN_PICK, picks(2))])).unwrap(), 1);
+        }
+    }
+
+    fn own_picks(n: &mut Node) {
+        match n {
+            Node::Str(s) => *s = s.replace(".game__bsa__ActionVerbContainerSelector.", "_Ootrr.game__bsa__ActionVerbContainerSelector."),
+            Node::Arr(a) => a.iter_mut().for_each(own_picks),
+            Node::Map(m) => m.iter_mut().for_each(|x| own_picks(&mut x.1)),
+            _ => {}
+        }
+    }
+
+    fn enhanced(es: &[Entry], own: bool) -> Vec<Entry> {
+        let mut out: Vec<Entry> = es.to_vec();
+        for e in &mut out {
+            let pick: bool = e.name.ends_with(SELECTOR);
+            if !pick && !e.name.contains("/ActionSeqContainer/") {
+                continue;
+            }
+            let mut y: Byml = Byml::parse(&e.data).unwrap();
+            if own {
+                own_picks(&mut y.root);
+                e.name = e.name.replace(SELECTOR, &format!("_Ootrr{SELECTOR}"));
+            }
+            if let Some(Node::Arr(a)) = y.root.get_mut("ActionVerbContainers").filter(|_| pick) {
+                *a = [a.clone(), a.clone(), a.clone()].concat();
+            }
+            e.data = y.write().unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn bug_enhanced_stalfos_selectors_pass_the_pack_audit_size_check() {
+        let p: PB = ootrr_game::test_romfs::path();
+        let Ok(mut rf) = Romfs::open(&p) else {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        };
+        let raw: Vec<u8> = rf.read_zs(&pack_of("Enemy_Stalfos")).unwrap();
+        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let base: Rst = rsizetable::load(&mut rf).unwrap();
+        for (actor, own) in [("Enemy_Stalfos", false), ("Enemy_Stalfos", true), ("Enemy_C_Big_Stalfos", true)] {
+            let dir: Tmp = Tmp::new(&format!("{actor}_{own}"));
+            let mut new: Vec<Entry> = enhanced(&es, own);
+            if actor != "Enemy_Stalfos" {
+                let d: Vec<u8> = sarc::get(&new, &actor_file("Enemy_Stalfos")).unwrap().data.clone();
+                sarc::set(&mut new, &actor_file(actor), d);
+                new.retain(|e| e.name == actor_file(actor) || e.name.ends_with(SELECTOR) || base.get(&e.name).is_some());
+            }
+            let shipped: bool = rf.has(&pack_of(actor)).unwrap();
+            assert_eq!(shipped, actor == "Enemy_Stalfos");
+            let o: Out = packed(&pack_of(actor), if shipped { raw.len() } else { 0 }, &new);
+            dir.put(&o.path, &o.z);
+            let mut count = |t: &Rst| -> usize {
+                dir.put(rsizetable::TABLE_PATH, &t.to_zs().unwrap());
+                let f: Vec<Finding> = audit(&mut rf, &dir.at).unwrap();
+                f.iter().filter(|x| x.kind == "undersized-bsa-rstbl").count()
+            };
+            let before: usize = count(&base);
+            let mut t: Rst = base.clone();
+            let grown: usize = grow_packed(&mut Romfs::open(&p).unwrap(), &mut t, &o).unwrap();
+            let after: usize = count(&t);
+            println!("{actor}, own selectors {own}: {before} undersized before, {after} after, {grown} entries set");
+            assert!(before > 0 && after == 0);
+            if !shipped {
+                let mut m: crate::custom_enemies::pack::Made = crate::custom_enemies::pack::Made::default();
+                m.sizes.push((o.path.clone(), 4096));
+                m.outs.push(Out { path: o.path.clone(), z: o.z.clone(), old: 0, new: o.new });
+                let mut t2: Rst = base.clone();
+                let grown2: usize = crate::custom_enemies::pack::sized(&mut Romfs::open(&p).unwrap(), &mut t2, &m).unwrap();
+                assert!(grown2 > 1 && count(&t2) == 0);
+            }
+        }
+    }
+
+    #[test]
+    fn feat_no_actor_pack_of_the_game_is_over_the_path_limit() {
+        let p: PB = ootrr_game::test_romfs::path();
+        let Ok(mut rf) = Romfs::open(&p) else {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        };
+        let packs: Vec<String> = rf.list("Pack/Actor").unwrap();
+        let mut long: Vec<String> = Vec::new();
+        let mut most: usize = 0;
+        for f in packs.iter().filter(|f| f.ends_with(".pack.zs")) {
+            for e in sarc::parse(&rf.read_zs(f).unwrap()).unwrap() {
+                most = most.max(e.name.len());
+                if e.name.len() > MAX_PACK_PATH {
+                    long.push(format!("{f}: {} ({})", e.name, e.name.len()));
+                }
+            }
+        }
+        println!("{} packs, longest path {most}, {long:?}", packs.len());
+        assert!(packs.len() > 8000 && long.is_empty());
+    }
 
     #[test]
     fn a_batch_that_names_one_file_twice_is_refused_and_names_the_file() {

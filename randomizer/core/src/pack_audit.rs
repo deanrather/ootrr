@@ -11,7 +11,7 @@ use crate::error::{Error as E, Res};
 use crate::murmur::murmur3_32;
 use crate::pickup_pack::rows::{self, ACTOR_INFO};
 use crate::romfs::Romfs;
-use crate::rsizetable::{Rst, TABLE_PATH as SIZES};
+use crate::rsizetable::{Rst, TABLE_PATH as SIZES, align};
 use crate::sarc::{self, Entry};
 
 const SELECTOR: &str = "missing-selector-key";
@@ -22,7 +22,7 @@ const PARENT: &str = "missing-parent";
 const TARGET: &str = "broken-selector-target";
 const SIZE: &str = "undersized-bsa-rstbl";
 const PATH_LEN: &str = "pack-path-too-long";
-const MAX_PATH: usize = 159;
+pub const MAX_PACK_PATH: usize = 159;
 const AI_GLOBAL: &str = "Pack/AI.Global.Product.111.pack.zs";
 const ENEMY: &str = "Enemy_";
 const KEY: &str = "ActionVerbContainerSelectorKey";
@@ -39,6 +39,7 @@ const SIZE_ACTION: f64 = 218.3;
 const SIZE_PICK: f64 = 90.5;
 const SIZE_START_END: f64 = 85.8;
 const SIZE_SLACK: f64 = 213.0;
+const SIZE_HEADROOM: f64 = 256.0;
 const MODULE: &str = ".module";
 const STR: usize = 3;
 const DEPTH: usize = 32;
@@ -444,6 +445,12 @@ fn needed(bytes: usize, n: &Node) -> f64 {
         + SIZE_START_END * ends as f64
 }
 
+pub fn selector_size(bytes: &[u8]) -> Res<u32> {
+    let root: Node = Byml::parse(bytes)?.root;
+    let n: u64 = align((needed(bytes.len(), &root) + SIZE_HEADROOM).ceil() as u64);
+    u32::try_from(n).map_err(|_| E::Format("selector size does not fit in 32 bits"))
+}
+
 fn undersized(src: &mut Src, es: &[Entry], b: &Brain, table: &Rst) -> Res<Vec<String>> {
     let mut out: Vec<String> = Vec::new();
     for p in picked(b).into_keys() {
@@ -460,8 +467,8 @@ fn undersized(src: &mut Src, es: &[Entry], b: &Brain, table: &Rst) -> Res<Vec<St
 
 fn long_paths(es: &[Entry]) -> Vec<String> {
     es.iter()
-        .filter(|e| e.name.len() > MAX_PATH)
-        .map(|e| format!("{} is {} bytes, over the {MAX_PATH}-byte pack path limit", e.name, e.name.len()))
+        .filter(|e| e.name.len() > MAX_PACK_PATH)
+        .map(|e| format!("{} is {} bytes, over the {MAX_PACK_PATH}-byte pack path limit", e.name, e.name.len()))
         .collect()
 }
 
@@ -995,7 +1002,10 @@ mod tests {
             }
             for k in picked(&b).into_keys() {
                 let d: Vec<u8> = src.find(&es, &k).unwrap().unwrap();
-                let off: f64 = f64::from(table.get(&k).unwrap()) - needed(d.len(), &Byml::parse(&d).unwrap().root);
+                let need: f64 = needed(d.len(), &Byml::parse(&d).unwrap().root);
+                let own: u32 = selector_size(&d).unwrap();
+                assert!(f64::from(own) >= need + SIZE_HEADROOM && own.is_multiple_of(32), "{k}: {own} for {need}");
+                let off: f64 = f64::from(table.get(&k).unwrap()) - need;
                 errors.insert(k, off.abs());
             }
         }
@@ -1016,10 +1026,10 @@ mod tests {
             let mid: String = "a".repeat(len - head.len() - tail.len());
             file(&format!("{head}{mid}{tail}"), map(vec![]))
         };
-        r.pack("mod", "Enemy_T", &with(enemy("Enemy_T"), make(MAX_PATH)));
+        r.pack("mod", "Enemy_T", &with(enemy("Enemy_T"), make(MAX_PACK_PATH)));
         assert_eq!(r.found(), vec![]);
-        r.pack("mod", "Enemy_T", &with(enemy("Enemy_T"), make(MAX_PATH + 1)));
-        r.only(PATH_LEN, &format!("is {} bytes, over the {MAX_PATH}-byte pack path limit", MAX_PATH + 1));
+        r.pack("mod", "Enemy_T", &with(enemy("Enemy_T"), make(MAX_PACK_PATH + 1)));
+        r.only(PATH_LEN, &format!("is {} bytes, over the {MAX_PACK_PATH}-byte pack path limit", MAX_PACK_PATH + 1));
     }
 
     #[test]

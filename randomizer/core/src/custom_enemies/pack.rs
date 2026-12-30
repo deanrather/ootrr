@@ -512,8 +512,12 @@ pub fn sized(rf: &mut Romfs, t: &mut Rst, m: &Made) -> Res<usize> {
             n += 1;
         }
     }
-    for o in m.outs.iter().filter(|o| !m.sizes.iter().any(|s| s.0 == o.path) && o.old > 0) {
-        n += crate::staging::grow_out(rf, t, o)?;
+    for o in &m.outs {
+        if !m.sizes.iter().any(|s| s.0 == o.path) && o.old > 0 {
+            n += crate::staging::grow_out(rf, t, o)?;
+        } else if o.path.ends_with(".pack.zs") {
+            n += crate::staging::fit_pack(rf, t, o)?;
+        }
     }
     Ok(n)
 }

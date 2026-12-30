@@ -90,10 +90,15 @@ pub fn is_seed_dir(dir: &P) -> bool {
     SEED_MARKS.iter().any(|m| dir.join(m).is_file()) || [MOD_TOML, OLD_MOD_JSON].iter().any(|m| fs::read_to_string(dir.join(m)).is_ok_and(|t| t.contains(SEED_DETAILS)))
 }
 
+fn builder_version() -> String {
+    format!("{}+{}", env!("CARGO_PKG_VERSION"), option_env!("OOTRR_GIT_SHA").unwrap_or("unknown"))
+}
+
 pub fn write_mod_toml(root: &P, name: &str, seed: &SeedFile, merged: &Merged) -> Res<PB> {
     let version: &str = env!("CARGO_PKG_VERSION");
+    let build_ver: String = builder_version();
     let mut details: String = format!(
-        "{SEED_DETAILS} {}, built with OOTRR {version}. It loads last on Longshot 4.0 and newer, so its files win over your other mods. On an older Longshot, keep it at the bottom of the Mods list.",
+        "{SEED_DETAILS} {}, built with OOTRR {build_ver}. It loads last on Longshot 4.0 and newer, so its files win over your other mods. On an older Longshot, keep it at the bottom of the Mods list.",
         seed.seed
     );
     if !merged.mods.is_empty() {
@@ -206,4 +211,31 @@ pub fn zip_dir(root: &P, top: &str, out: &P) -> Res<u64> {
     drop(w);
     fs::rename(&part, out)?;
     Ok(at + central.len() as u64 + 22)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn feat_manifest_keeps_a_plain_version_and_names_the_builder_commit_in_its_description() {
+        let root: PB = std::env::temp_dir().join(format!("ootrr-mod-toml-test-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let seed: SeedFile = SeedFile::new("s", &crate::settings::Settings::default(), "g", Default::default()).unwrap();
+        let at: PB = write_mod_toml(&root, "OOTRR-s", &seed, &Merged::default()).unwrap();
+        let text: String = fs::read_to_string(at).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+        println!("{text}");
+        let field = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix(" = \"")?.strip_suffix('"')).unwrap();
+        let version: &str = field("version");
+        assert_eq!(version, env!("CARGO_PKG_VERSION"));
+        let parts: Vec<&str> = version.split('.').collect();
+        assert_eq!(parts.len(), 3);
+        assert!(parts.iter().all(|p| p.parse::<u16>().is_ok()), "{version}");
+        let stamp: String = format!("built with OOTRR {version}+");
+        let sha: &str = field("description").split_once(&stamp).unwrap().1.split_once(". ").unwrap().0;
+        let hex: bool = sha.len() >= 7 && sha.chars().all(|c| c.is_ascii_hexdigit());
+        let in_git: bool = P::new(env!("CARGO_MANIFEST_DIR")).join("../../.git").exists();
+        assert!(hex || (!in_git && sha == "unknown"), "{sha}");
+    }
 }
