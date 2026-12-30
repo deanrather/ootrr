@@ -6,6 +6,7 @@ use crate::byml::{Byml, Node};
 use crate::chest_slot::LIST;
 use crate::difficulty::extras::{files, gyaml, raw, EXT, SKIP_DIR};
 use crate::difficulty::gates::GRAPH;
+use crate::difficulty::hook::ACTOR_INFO;
 use crate::difficulty::respawn::gold::{self, Gold};
 use crate::difficulty::respawn::killer::{
     self, DEAD_PREFIX, FAMILY_PREFIX, GEN_PREFIX, PENDING_KILLER, PLAYER_PACKS, RETRY_AINB,
@@ -287,6 +288,7 @@ pub fn stage_with(rf: &mut Romfs, have: Have) -> Res<(Vec<Out>, Gold)> {
     for p in PLAYER_PACKS {
         outs.push(edit_zs(rf, have, p, killer::patch_player_pack)?);
     }
+    outs.push(edit_zs(rf, have, ACTOR_INFO, killer::grow_player_heap)?);
     outs.push(edit_plain(rf, have, RETRY_AINB, killer::patch_retry)?);
 
     let gen_rows: Vec<(String, i32)> = family_slots.keys().map(|f| (format!("{GEN_PREFIX}{f}"), 1)).collect();
@@ -316,6 +318,9 @@ pub fn stage_with(rf: &mut Romfs, have: Have) -> Res<(Vec<Out>, Gold)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::difficulty::hook::actor_of;
+    use crate::pickup_pack::rows;
+    use crate::rsizetable::{self, Rst};
     use std::path::PathBuf as PB;
 
     fn dump() -> Option<PB> {
@@ -348,6 +353,33 @@ mod tests {
         }
         let logic_count: usize = outs.iter().filter(|o| o.path.starts_with("Logic/")).count();
         assert!(logic_count > 10, "expected staged logic modules, got {logic_count}");
+
+        let info: &Out = outs.iter().find(|o| o.path == ACTOR_INFO).unwrap();
+        let before: Byml = rf.read_byml(ACTOR_INFO).unwrap();
+        let after: Byml = Byml::parse(&rf.zs.decompress(&info.z).unwrap()).unwrap();
+        let heap = |y: &Byml, n: &str| -> i32 {
+            match rows::find(y, n).and_then(|r| r.get(rows::HEAP)) {
+                Some(Node::I32(v)) => *v,
+                other => panic!("{n}: {other:?}"),
+            }
+        };
+        for p in PLAYER_PACKS {
+            let n: &str = actor_of(p).unwrap();
+            assert_eq!(heap(&after, n), heap(&before, n) + killer::PLAYER_HEAP, "{n}");
+        }
+
+        for p in PLAYER_PACKS {
+            let o: &Out = outs.iter().find(|o| o.path == p).unwrap();
+            let mut table: Rst = rsizetable::load(&mut rf).unwrap();
+            let sizes = |t: &Rst| -> Vec<u32> { killer::REACTION_GRAPHS.iter().map(|g| t.get(g).unwrap_or_else(|| panic!("{g} has no size"))).collect() };
+            let old: Vec<u32> = sizes(&table);
+            let pack: u32 = table.get(p).unwrap();
+            assert_eq!(crate::staging::grow_out(&mut rf, &mut table, o).unwrap(), 9, "{p}");
+            assert!(table.get(p).unwrap() > pack, "{p}");
+            assert!(sizes(&table).iter().zip(&old).all(|(new, was)| new > was), "{p}");
+            let raw: usize = o.new - o.old;
+            eprintln!("{p}: {raw} bytes larger");
+        }
     }
 
     #[test]
