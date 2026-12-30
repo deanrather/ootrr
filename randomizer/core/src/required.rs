@@ -36,6 +36,7 @@ pub fn list(d: &Data) -> Vec<String> {
     }
     out.extend(crate::cow_clone::stage::sources());
     out.extend(crate::triforce_look::sources());
+    out.extend(crate::item_pool::cures::sources());
     for s in [BIG_FLOW, SMALL_FLOW, SETTING_TABLE, ANALYZED_TABLE, TABLE_PATH, LIST_PATH, start::MODULE, songs::FLOW, hints::FLOW, LANGUAGE] {
         out.insert(s.to_string());
     }
@@ -118,6 +119,15 @@ mod tests {
         let l: Vec<String> = list(&d);
         for (f, _) in crate::difficulty::flows::BOTTLE_FLOWS {
             assert!(l.iter().any(|x| x == f), "missing {f}");
+        }
+    }
+
+    #[test]
+    fn feat_the_list_names_every_file_the_cure_and_refill_items_copy() {
+        let d: Data = Data::load().unwrap();
+        let l: Vec<String> = list(&d);
+        for p in crate::item_pool::cures::sources() {
+            assert!(l.contains(&p), "missing {p}");
         }
     }
 

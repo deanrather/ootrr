@@ -35,11 +35,14 @@ pub fn ability(p: &Pool, item: &Chain, who: &str) -> Res<String> {
 }
 
 pub fn make(p: &Pool, item: &Chain, base: &Chain, who: &str, name: &str) -> Res<(String, Vec<u8>, String)> {
+    child(p, base, name, ABILITY, ability(p, item, who)?)
+}
+
+pub fn child(p: &Pool, base: &Chain, name: &str, key: &str, held: String) -> Res<(String, Vec<u8>, String)> {
     let up: String = table_of(p, base, "the pickup base")?;
-    let r: String = ability(p, item, who)?;
     let version: u16 = p.byml(&up)?.version;
     let mut comps: Node = Node::Map(Vec::new());
-    comps.set(ABILITY, Node::Str(r));
+    comps.set(key, Node::Str(held));
     let mut root: Node = Node::Map(Vec::new());
     root.set(PARENT, Node::Str(work(&up)));
     root.set(COMPONENTS, comps);

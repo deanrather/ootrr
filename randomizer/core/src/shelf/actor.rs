@@ -133,6 +133,9 @@ pub fn make(rf: &mut Romfs, base: Option<&PB>, item: &str, model: Option<&str>, 
     comps.set("GameParameterTableRef", s(&local(&table_file(name))));
     let mut tc: Node = Node::Map(Vec::new());
     tc.set("PriceParam", s(&local(&price_file(name))));
+    if let Some(r) = crate::item_pool::cures::param(&p, &it, item)? {
+        tc.set(crate::item_pool::cures::CURE, s(&r));
+    }
     let mut t: Node = Node::Map(Vec::new());
     t.set(PARENT, s(&work(&base_table)));
     t.set("Category", s("GameParameterTableDefault"));

@@ -108,7 +108,7 @@ pub fn plan(d: &Data, cs: &[Choice], o: &Opts) -> Res<(Vec<Change>, usize, Vec<S
         // The pickup actor a hold up hands out in place of a song or an Ocarina (crate::ocarina_hold)
         // is a pack the seed build writes itself, and so is the Triforce piece's item actor
         // (crate::triforce_look), which crate::triforce counts after the gift's grant.
-        let held: bool = crate::ocarina_hold::is_form(&c.item) || c.item == crate::triforce_look::ACTOR;
+        let held: bool = crate::ocarina_hold::is_form(&c.item) || c.item == crate::triforce_look::ACTOR || crate::item_pool::cures::pick_of(&c.item).is_some();
         if !d.usable(&c.item) && !(saria && plausible(&c.item)) && !held {
             if !(o.untested && plausible(&c.item)) {
                 return Err(E::Msg(format!(

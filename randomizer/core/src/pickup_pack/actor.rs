@@ -1,5 +1,6 @@
 use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
+use crate::item_pool::cures;
 use crate::pickup_pack::closure::{actor_file, chain, local, norm, work, Chain, Pool, COMPONENTS, PARENT};
 use crate::pickup_pack::magic;
 use crate::pickup_pack::meter;
@@ -189,6 +190,11 @@ pub fn make_with(p: &Pool, s: &Spec, l: &Layers) -> Res<Made> {
             return Err(E::Msg(format!("{} gives no magic meter, the magic layer would add the raise back", s.item)));
         }
         let (f, d, r): (String, Vec<u8>, String) = magic::make(p, &item, &chain(p, BASE)?, &s.item, &s.name)?;
+        comps.set(magic::TABLE_REF, Node::Str(r));
+        extra.push((f, d));
+    }
+    if let Some(held) = cures::param(p, &item, &s.name)? {
+        let (f, d, r): (String, Vec<u8>, String) = magic::child(p, &chain(p, BASE)?, &s.name, cures::CURE, held)?;
         comps.set(magic::TABLE_REF, Node::Str(r));
         extra.push((f, d));
     }

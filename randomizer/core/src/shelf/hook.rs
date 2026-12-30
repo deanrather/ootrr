@@ -181,7 +181,7 @@ fn action_name(f: &Flow, actor: u16, act: u16) -> Option<(&str, &str)> {
     Some((a.name.as_str(), a.actions.get(act as usize)?.as_str()))
 }
 
-fn grant_ok(f: &Flow, i: usize, name: &str) -> Res<u16> {
+pub(super) fn grant_ok(f: &Flow, i: usize, name: &str) -> Res<u16> {
     let e: &Event = f.events.get(i).ok_or_else(|| E::Msg(format!("shelf tiers: the shop flow has no event {i}, the game files differ")))?;
     let Kind::Action { next, actor, act, .. } = &e.kind else {
         return Err(E::Msg(format!("shelf tiers: event {i} is not an action, the game files differ")));
@@ -211,7 +211,7 @@ fn check_ok(f: &Flow) -> Res<()> {
     Ok(())
 }
 
-fn is_name(f: &mut Flow, value: &str, hit: u16, miss: u16) -> Res<u16> {
+pub(super) fn is_name(f: &mut Flow, value: &str, hit: u16, miss: u16) -> Res<u16> {
     let (a, q): (u16, u16) = query(f, DATA, ASK)?;
     let c: Cont = cont(&[("GameDataName", Val::Str(NAME.to_string())), ("Index", Val::Int(-1)), ("Value", Val::Str(value.to_string()))]);
     push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: hit }, Case { val: 1, ev: miss }], params: Some(c) })
@@ -653,7 +653,7 @@ pub fn bomb_bag(f: &mut Flow, bag: crate::bombchu_bag::Bag) -> Res<bool> {
     Ok(true)
 }
 
-fn case_of(k: &Kind, val: u32) -> Option<u16> {
+pub(super) fn case_of(k: &Kind, val: u32) -> Option<u16> {
     match k {
         Kind::Switch { cases, .. } => cases.iter().find(|c| c.val == val).map(|c| c.ev),
         _ => None,
@@ -712,7 +712,7 @@ pub fn bottles(jobs: &[Job], who: &dyn Fn(&str) -> Option<String>) -> Res<Vec<Bo
 }
 
 /// Event `i`, when it is the item category question `name`.
-fn sort_switch_kind<'a>(f: &'a Flow, i: usize, name: &str) -> Option<&'a Kind> {
+pub(super) fn sort_switch_kind<'a>(f: &'a Flow, i: usize, name: &str) -> Option<&'a Kind> {
     let e: &Event = f.events.get(i)?;
     match &e.kind {
         k @ Kind::Switch { actor, query, .. } if e.name == name && f.actors.get(*actor as usize).is_some_and(|a| a.name == STARTER && a.queries.get(*query as usize).is_some_and(|q| q == SORT)) => Some(k),
@@ -768,7 +768,7 @@ pub fn bottle_deals(f: &mut Flow, bs: &[Bottle]) -> Res<usize> {
     Ok(bs.len())
 }
 
-fn front(f: &mut Flow, n: usize, to: u16, head: u16) -> Res<()> {
+pub(super) fn front(f: &mut Flow, n: usize, to: u16, head: u16) -> Res<()> {
     let mut moved: usize = 0;
     for ev in f.events.iter_mut().take(n) {
         moved += retarget(&mut ev.kind, to, head);

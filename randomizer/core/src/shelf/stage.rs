@@ -390,7 +390,7 @@ pub fn run_hunt(romfs: &P, base: Option<&P>, load: &P, mod_name: &str, host: Hos
         _ => None,
     };
     files.push(c.file(hook::FLOW, |r: &[u8]| {
-        let out: Vec<u8> = crate::dungeon_packs::shop_file(&hook::edit_with(r, &sold, &shared, credits, &bottles, true)?, &keys)?;
+        let out: Vec<u8> = crate::shelf::refill::shop_file(crate::dungeon_packs::shop_file(&hook::edit_with(r, &sold, &shared, credits, &bottles, true)?, &keys)?, &crate::shelf::refill::sold(jobs))?;
         match &pieces {
             Some((h, end)) => crate::triforce::shop_file(&out, *h, end),
             None => Ok(out),

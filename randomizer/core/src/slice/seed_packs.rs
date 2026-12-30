@@ -133,7 +133,7 @@ fn job(w: &Want, dry: bool) -> Res<Job> {
     layers.spin = true;
     if dry {
         // The Master Sword item actor is written with the mod: a check without it reads its twin.
-        spec.item = crate::master_sword::item::dry(&spec.item).to_string();
+        spec.item = crate::item_pool::cures::dry(crate::master_sword::item::dry(&spec.item)).to_string();
     }
     if dry && crate::ap::pickup::is_pickup(&w.name) {
         layers = crate::ap::pickup::dry(&layers);

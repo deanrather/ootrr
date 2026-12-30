@@ -18,6 +18,7 @@ use crate::pickup_pack::{pack_of, PACK_DICT};
 use crate::pickup_tiers::NAME;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
+use crate::settings::seed::SeedFile;
 use crate::slice::key_spots::Pick;
 use crate::staging::Out;
 use crate::zs;
@@ -31,7 +32,8 @@ pub const TABLES: [&str; 3] = [ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO];
 pub const MAX_PATH: usize = 159;
 const BASE_JAR: &str = "Obj_MagicJar_Large";
 const TABLE_REF: &str = "GameParameterTableRef";
-const CURE: &str = "CureParam";
+pub const ENTRY_SHOP: &str = "CheckHeart_Shop";
+pub const CURE: &str = "CureParam";
 const HEAL: &str = "HitPointRecover";
 const MAGIC: &str = "MPRecover";
 const SCALE: &str = "DebugModelScale";
@@ -255,6 +257,29 @@ pub fn is_pickup(name: &str) -> bool {
     CURES.iter().filter(|c| c.built()).any(|c| c.names()[1..].iter().any(|n| n == name))
 }
 
+pub fn wanted(seed: &SeedFile) -> bool {
+    [&seed.placements, &seed.named, &seed.kits].into_iter().any(|m| m.values().any(|i| is_cure_item(i)))
+}
+
+pub fn fit_actors(item: &str, want: usize, acts: &mut Vec<String>) {
+    if let Some(c) = by_item(item) {
+        acts.resize(want, c.actor.to_string());
+    }
+}
+
+pub fn dry(actor: &str) -> &str {
+    if CURES.iter().any(|c| c.built() && c.actor == actor) { BASE } else { actor }
+}
+
+pub fn param(p: &Pool, item: &Chain, name: &str) -> Res<Option<String>> {
+    if !CURES.iter().any(|c| !c.recovers().is_empty() && c.names().iter().any(|n| n == name)) {
+        return Ok(None);
+    }
+    let table: Byml = p.byml(&held(p, item, name, TABLE_REF)?)?;
+    let r: &str = table.root.get(COMPONENTS).and_then(|c| c.get(CURE)).and_then(|v| v.as_str()).ok_or_else(|| bad(format!("the item of {name} names no {CURE}")))?;
+    Ok(Some(r.to_string()))
+}
+
 pub fn sources() -> Vec<String> {
     let mut out: BS<String> = CURES.iter().map(|c| pack_of(c.model)).collect();
     out.insert(pack_of(BASE));
@@ -458,7 +483,7 @@ fn ask(f: &mut Flow, value: &str, hit: u16, miss: u16) -> Res<u16> {
     f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: hit }, Case { val: 1, ev: miss }], params: Some(c) })
 }
 
-fn pour(f: &mut Flow, content: i32) -> Res<u16> {
+pub fn pour(f: &mut Flow, content: i32, next: u16) -> Res<u16> {
     let (a, x): (u16, u16) = crate::start_state::slot(f, POUCH, POUR)?;
     let c: Cont = Cont {
         items: vec![
@@ -468,9 +493,13 @@ fn pour(f: &mut Flow, content: i32) -> Res<u16> {
             ("BigPoeFenceId".to_string(), Val::Int(0)),
         ],
     };
-    let push: u16 = f.push_as(PREFIX, Kind::Action { next: NONE, actor: a, act: x, params: Some(c) })?;
+    let push: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(c) })?;
     let (a, q): (u16, u16) = crate::progressive::ensure(f, POUCH, EMPTY)?;
-    f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: push }], params: None })
+    let mut cases: Vec<Case> = vec![Case { val: 0, ev: push }];
+    if next != NONE {
+        cases.push(Case { val: 1, ev: next });
+    }
+    f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases, params: None })
 }
 
 fn starts_vanilla(f: &Flow, at: u16) -> bool {
@@ -494,7 +523,7 @@ pub fn patch(f: &mut Flow) -> Res<bool> {
         let Gives::Pour(content) = c.gives else {
             continue;
         };
-        let hit: u16 = pour(f, content)?;
+        let hit: u16 = pour(f, content, NONE)?;
         for n in c.names().iter().rev() {
             at = ask(f, n, hit, at)?;
         }
@@ -620,6 +649,24 @@ mod tests {
     }
 
     #[test]
+    fn feat_a_seed_with_a_cure_anywhere_stages_the_items_and_every_chest_gets_its_actor() {
+        let mut seed: SeedFile = SeedFile::new("s", &crate::settings::Settings::default(), "g", Default::default()).unwrap();
+        assert!(!wanted(&seed));
+        seed.placements.insert("KF Midos Top Left Chest".to_string(), "Recovery Heart".to_string());
+        assert!(!wanted(&seed));
+        seed.placements.insert("KF Midos Top Right Chest".to_string(), "Milk Refill".to_string());
+        assert!(wanted(&seed));
+        let mut acts: Vec<String> = Vec::new();
+        fit_actors("Recovery Heart", 2, &mut acts);
+        assert!(acts.is_empty());
+        fit_actors("Milk Refill", 2, &mut acts);
+        assert_eq!(acts, ["OOTRR_Item_Refill_Milk"; 2]);
+        for c in &CURES {
+            assert_eq!(dry(c.actor), if c.built() { BASE } else { c.actor }, "{}", c.item);
+        }
+    }
+
+    #[test]
     fn feat_every_source_is_in_the_game_and_the_stage_needs_no_other_pack() {
         let Some(r) = root() else { return };
         let rf: Romfs = Romfs::open(&r).unwrap();
@@ -679,14 +726,16 @@ mod tests {
     fn feat_the_peer_pack_gives_every_new_file_a_size() {
         let Some(r) = root() else { return };
         let (mut rf, late) = staged(&r);
-        let t: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let mut t: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        for o in late {
+            crate::staging::grow_out(&mut rf, &mut t, o).unwrap();
+        }
         for c in &CURES {
-            let es: Vec<Entry> = sarc::parse(&raw(&mut rf, late, &pack_of(c.actor))).unwrap();
-            let like: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_peer(&pack_of(c.actor)).unwrap()).unwrap()).unwrap();
-            let peers: Vec<(String, usize)> = es.iter().chain(&like).filter(|e| t.get(&e.name).is_some()).map(|e| (e.name.clone(), e.data.len())).collect();
-            for e in es.iter().filter(|e| t.get(&e.name).is_none()) {
-                let n: u32 = crate::pickup_pack::sizes::file_size(&t, &peers, &e.name, e.data.len()).unwrap();
-                assert!(n as usize > e.data.len(), "{}", e.name);
+            let path: String = pack_of(c.actor);
+            let whole: Vec<u8> = raw(&mut rf, late, &path);
+            assert!(t.get(&path).is_some_and(|n| n as usize > whole.len()), "{path}");
+            for e in sarc::parse(&whole).unwrap() {
+                assert!(t.get(&e.name).is_some_and(|n| n as usize > e.data.len()), "{}", e.name);
             }
         }
     }
@@ -801,7 +850,19 @@ mod tests {
             for n in ground[1..].iter().filter(|n| n.as_str() != JAR) {
                 let es: &Vec<Entry> = &x.packs[n];
                 assert!(es.iter().all(|e| e.name.len() <= MAX_PATH), "{n}");
-                assert_eq!(es.iter().any(|e| e.name.contains(CURE)), !c.built(), "{n}");
+                let mut p: Pool = Pool::default();
+                p.add_pack(es).unwrap();
+                let got: Option<(i64, i64)> = chain(&p, n).unwrap().comps.get(TABLE_REF).and_then(|t| {
+                    let y: Byml = p.byml(&norm(t).unwrap()).unwrap();
+                    let f: String = norm(text(y.root.get(COMPONENTS)?, CURE)?).unwrap();
+                    let v: Byml = p.byml(&f).unwrap();
+                    Some((int(&v.root, HEAL), int(&v.root, MAGIC)))
+                });
+                let want: Option<(i64, i64)> = match c.gives {
+                    Gives::Recover { life, magic } => Some((life, magic)),
+                    Gives::Pour(_) => None,
+                };
+                assert_eq!(got, want, "{n}");
                 let w: &Node = rows::need(&pouches, n, POUCH_INFO).unwrap();
                 assert_eq!(text(w, rows::DEAL), Some(rows::QUIET_DEAL), "{n}");
                 let own: &Node = rows::need(&pouches, c.actor, POUCH_INFO).unwrap();
@@ -831,6 +892,7 @@ mod tests {
             assert_eq!(sh.who, c.actor);
             let es: Vec<Entry> = sarc::parse(&sh.pack).unwrap();
             assert!(es.iter().all(|e| e.name.len() <= MAX_PATH), "{n}");
+            assert_eq!(es.iter().any(|e| e.name == cure_file(c.actor)), !c.recovers().is_empty(), "{n}");
             crate::shelf::text::archive(&mals, &[sh.who]).unwrap_or_else(|e| panic!("{}: {e}", c.item));
         }
         let _ = std::fs::remove_dir_all(&base);

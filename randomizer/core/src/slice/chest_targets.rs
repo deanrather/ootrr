@@ -132,6 +132,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         }
         crate::bombchu_bag::pool::fit_actors(item, locs.len(), &mut acts);
         crate::green_rupees::fit_actors(d, item, locs.len(), &mut acts);
+        crate::item_pool::cures::fit_actors(item, locs.len(), &mut acts);
         if pl.open.zora {
             crate::open_world::ruto_bottle::fit_actors(d, item, locs.len(), &mut acts);
         }
