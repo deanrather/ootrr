@@ -12,8 +12,6 @@ const HERO_ANIM: (&str, u64) = ("IsTitleMenu", 0x5beed1ac1a2d0c54);
 const FOOL_ANIM: (&str, u64) = ("IsVisibleInfo", 0x899e2ddeab88689e);
 const ALL_PANE: &str = "N_All_00";
 const ALL_IDX: usize = 1;
-const COLLECT_PANE: &str = "N_Collect_00";
-const MOVE_ANIM: &str = "Variation";
 const ICON_TEMPLATE: &str = "P_TMelodyIconBG_00";
 const ANIM_TEMPLATE: &str = "IsPlayer";
 const GROUP_POS: (f32, f32) = (0.0, -92.0);
@@ -38,7 +36,6 @@ pub fn patch_location(raw: &[u8]) -> Res<Vec<u8>> {
         raw,
         &Nps { template: ALL_PANE, name: GROUP_PANE.0, hash: GROUP_PANE.1, parent: ALL_IDX as u32, ancestors: &[0, ALL_IDX], pos: GROUP_POS },
     )?;
-    out = buil::append_anim_target(&out, MOVE_ANIM, COLLECT_PANE, buil::MOVE_Y_TARGET, group)?;
     for ((name, hash), cy) in [(HERO_PANE, hud::MAP_WOTH_CY), (FOOL_PANE, hud::MAP_FOOL_CY)] {
         let (uv_scale, uv_offset): ((f32, f32), (f32, f32)) = hud::icon_uv(hud::MAP_BADGE_X, cy);
         let spec: Pic = Pic {

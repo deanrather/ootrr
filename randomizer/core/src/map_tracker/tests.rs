@@ -176,7 +176,7 @@ fn feat_real_romfs_the_region_box_holds_two_hidden_icons_that_follow_the_counter
         assert_eq!(buil::pane_view(&e.data, "N_All_00").unwrap().end as usize, first + 3);
         let collect: usize = buil::pane_view(&o.data, "N_Collect_00").unwrap().idx;
         let moved: Vec<Option<(usize, u8)>> = buil::anim_targets(&e.data, "Variation").unwrap().iter().map(|t| buil::pane_of_target(t)).collect();
-        assert!(moved.contains(&Some((collect, buil::MOVE_Y_TARGET))) && moved.last() == Some(&Some((first, buil::MOVE_Y_TARGET))));
+        assert!(moved.contains(&Some((collect, buil::MOVE_Y_TARGET))) && !moved.contains(&Some((first, buil::MOVE_Y_TARGET))));
         for (k, (pane, badge, cy)) in [(HERO_PANE.0, Badge::Hero, hud::MAP_WOTH_CY), (FOOL_PANE.0, Badge::Fool, hud::MAP_FOOL_CY)].into_iter().enumerate() {
             let v: buil::PictureView = buil::picture_view(&e.data, pane).unwrap();
             assert_eq!((v.pane.idx, v.pane.parent as usize, v.pane.pos, v.pane.wh), (first + 1 + k, first, (195.0, 0.0), (135.0, 135.0)));
