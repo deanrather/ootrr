@@ -85,7 +85,7 @@
       "card": "selector_row",
       "values": {
         "selector": "ReturnFromGuard",
-        "command": "BasicAttack:FrostField",
+        "command": "BasicAttack:FrostBolt",
         "weight": 0.6,
         "add_weight": 0.2,
         "min_dist": 0.0,
