@@ -686,6 +686,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::adult_deku_tree::NOTE.to_string());
         notes.push(crate::adult_well::NOTE.to_string());
         notes.push(crate::child_temple_walls::NOTE.to_string());
+    } else if ageless.hookshot {
+        notes.push(crate::child_temple_walls::FOREST_NOTE.to_string());
     }
     if spawn {
         notes.push(crate::spawn::NOTE.to_string());

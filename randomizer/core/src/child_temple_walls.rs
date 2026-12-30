@@ -53,7 +53,8 @@ pub const FIRE_APPROACH: [(u64, &str); 7] = [
 
 pub const FILES: [(&str, &[(u64, &str)]); 3] = [(SFM_STATIC, &FOREST_CORRIDOR), (SFM_DYNAMIC, &FOREST_PORCH), (DMC_DYNAMIC, &FIRE_APPROACH)];
 
-pub const NOTE: &str = "Remove Blockages from Dungeons: the child-only invisible walls in front of the Forest Temple (two FldObj_AirWall_Player_Unridable on the porch and in the gate corridor) and in front of the Fire Temple (four FldObj_AirWall_Player), and the three boulders (Obj_BrokenRock_A_02) on the child's path from the Bolero warp pad to the Fire Temple door, never appear. A child can walk into the Fire Temple; the Forest Temple porch is still a ledge above the meadow that adults reach with the Hookshot.";
+pub const NOTE: &str = "Remove Blockages from Dungeons: the child-only invisible walls in front of the Forest Temple (two FldObj_AirWall_Player_Unridable on the porch and in the gate corridor) and in front of the Fire Temple (four FldObj_AirWall_Player), and the three boulders (Obj_BrokenRock_A_02) on the child's path from the Bolero warp pad to the Fire Temple door, never appear. A child can walk into the Fire Temple, and can enter the Forest Temple with Ageless Hookshot.";
+pub const FOREST_NOTE: &str = "Ageless Hookshot: the child-only invisible walls in front of the Forest Temple (two FldObj_AirWall_Player_Unridable on the porch and in the gate corridor) never appear, so a child with the Hookshot can enter.";
 
 fn presence() -> Node {
     Node::Map(vec![
@@ -91,9 +92,12 @@ pub fn bytes(raw: &[u8], pieces: &[(u64, &str)]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, work: &P) -> Res<()> {
+pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, work: &P, forest: bool, fire: bool) -> Res<()> {
     for (file, pieces) in FILES {
-        crate::staging::edit_staged(rf, more, work, file, true, |r| bytes(r, pieces))?;
+        let on: bool = if file == DMC_DYNAMIC { fire } else { forest };
+        if on {
+            crate::staging::edit_staged(rf, more, work, file, true, |r| bytes(r, pieces))?;
+        }
     }
     Ok(())
 }
@@ -161,6 +165,59 @@ mod tests {
                 assert_eq!(&plain, x, "{file}: only the presence is added");
             }
             assert_eq!(changed, pieces.len(), "{file}");
+        }
+    }
+
+    #[test]
+    fn bug_ageless_hookshot_hides_forest_temple_child_walls_only() {
+        use crate::settings::{Settings, Value};
+        use crate::slice::data::Data;
+        use crate::slice::stages::{Ctx, Stage, STAGES};
+        use crate::slice::support::{plan, Plan};
+        let Some(mut rf) = rom() else { return };
+        let d: Data = Data::load().unwrap();
+        let needed: Vec<String> = crate::required::list(&d);
+        assert!(FILES.iter().all(|(f, _)| needed.iter().any(|n| n == f)));
+        let made: crate::slice::Generated = crate::slice::generate::generate_data(&d, &Settings::default(), "child-temple-walls", &crate::slice::GenOpts::default()).unwrap();
+        let marked: std::collections::BTreeSet<(crate::dungeon_grant::Kind, &'static str)> = Default::default();
+        let work: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-child-temple-walls-{}", std::process::id()));
+        let stage: Stage = STAGES.iter().find(|(n, _)| *n == "child temple walls").unwrap().1;
+        let all: Vec<&str> = vec![SFM_STATIC, SFM_DYNAMIC, DMC_DYNAMIC];
+        let want: [(bool, bool, Vec<&str>, Vec<&str>); 4] = [
+            (false, false, vec![], vec![]),
+            (true, false, vec![SFM_STATIC, SFM_DYNAMIC], vec![FOREST_NOTE]),
+            (false, true, all.clone(), vec![NOTE]),
+            (true, true, all, vec![NOTE]),
+        ];
+        let mut staged: Vec<Vec<Out>> = Vec::new();
+        let mut plans: Vec<Plan> = Vec::new();
+        for (hookshot, blockages, _, _) in &want {
+            let mut s: Settings = Settings::default();
+            s.set(crate::ageless::HOOKSHOT, Value::Bool(*hookshot)).unwrap();
+            s.set(crate::dungeon_blockages::SETTING, Value::Bool(*blockages)).unwrap();
+            let p: Plan = plan(&s.finish().unwrap()).unwrap();
+            let c: Ctx = Ctx { d: &d, seed: &made.seed_file, p: &p, roam: false, keys: &[], hearts: &[], marked: &marked, quiet: &[], work: &work, pots: &[], scrub_jobs: &[], scrub_rows: 0, traps: &[], door: None };
+            let mut more: Vec<Out> = Vec::new();
+            stage(&mut rf, &c, &mut more).unwrap();
+            staged.push(more);
+            plans.push(p);
+        }
+        let got: Vec<(bool, bool, Vec<&str>, Vec<&str>)> = want
+            .iter()
+            .zip(staged.iter().zip(plans.iter()))
+            .map(|((h, b, _, _), (more, p))| {
+                let notes: Vec<&str> = p.notes.iter().map(|n| n.as_str()).filter(|n| [NOTE, FOREST_NOTE].contains(n)).collect();
+                (*h, *b, more.iter().map(|o| o.path.as_str()).collect(), notes)
+            })
+            .collect();
+        assert_eq!(got, want);
+        for o in staged.iter().flatten() {
+            let map: Vec<Node> = actors(&rf.zs.decompress(&o.z).unwrap());
+            for (h, _) in FILES.iter().find(|(f, _)| *f == o.path).unwrap().1 {
+                let p: &Node = map.iter().find(|a| hash(a) == *h).unwrap().get("Presence").unwrap();
+                assert_eq!(p.get("FlagName").and_then(|n| n.as_str()), Some(crate::always::NAME));
+                assert_eq!(p.get("IsNegation"), Some(&Node::Bool(true)));
+            }
         }
     }
 
