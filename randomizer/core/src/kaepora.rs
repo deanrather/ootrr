@@ -34,8 +34,7 @@ pub(crate) const LAND_FILE: &str = "Banc/KokiriForest/KokiriForest_Child_Dynamic
 pub const MSG_FILE: &str = "EventFlowMsg/Npc_Kaepora_DeathMountainTrail.msbt";
 pub const MESSAGE_OWNER: &str = BASE;
 pub const SEED: &str = "ootrr kaepora hint";
-pub(crate) const SPOTS: &[([f32; 3], f32); 14] = &[
-    ([-16.35, 119.23, -36.2], -2.7558),
+pub(crate) const SPOTS: &[([f32; 3], f32); 12] = &[
     ([-38.224, 119.792, 8.19], 138.1_f32.to_radians()),
     ([-39.706, 118.101, -4.819], 107.9_f32.to_radians()),
     ([-72.903, 119.16, 1.086], 100.3_f32.to_radians()),
@@ -44,7 +43,6 @@ pub(crate) const SPOTS: &[([f32; 3], f32); 14] = &[
     ([-15.03, 117.11, 14.21], 169.6_f32.to_radians()),
     ([23.99, 111.91, 12.22], (-126.8_f32).to_radians()),
     ([8.17, 113.89, -27.5], (-51.8_f32).to_radians()),
-    ([-39.78, 122.0, -53.67], 36.3_f32.to_radians()),
     ([4.95, 114.017, 28.272], (-160.4_f32).to_radians()),
     ([93.522, 118.718, -43.83], (-66.6_f32).to_radians()),
     ([80.965, 115.298, -17.694], (-87.4_f32).to_radians()),
@@ -740,7 +738,8 @@ mod tests {
         let n: usize = SPOTS.len();
         let mut hits: Vec<usize> = vec![0; n];
         let last: f32 = 1.0_f32.next_down();
-        let mut rolls: Vec<f32> = (0..1400).map(|k| (k as f32 + 0.5) / 1400.0).collect();
+        let total: usize = n * 100;
+        let mut rolls: Vec<f32> = (0..total).map(|k| (k as f32 + 0.5) / total as f32).collect();
         for r in &rolls {
             let got: Vec<usize> = owls(&a, &Now { met: true, ready: true, roll: *r });
             assert_eq!(got, [((r * n as f32) as usize).min(n - 1)], "roll {r}");
