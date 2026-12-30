@@ -1,4 +1,5 @@
 use std::collections::HashMap as Map;
+use std::collections::VecDeque;
 
 use crate::error::{Error, Res};
 use crate::rng::Rng;
@@ -21,6 +22,127 @@ pub const SHORE_STEP: f32 = 0.5;
 pub const SHORE_RAYS: usize = 16;
 pub const SHORE_UP: f32 = 1.5;
 pub const SHORE_DOWN: f32 = 3.0;
+pub const SEED_UP: f32 = 1.5;
+pub const SEED_DOWN: f32 = 4.0;
+pub const FLOOD_RISE: f32 = 1.15;
+pub const FLOOD_RISE_FLAT: f32 = 0.05;
+pub const EXIT_PAD: f32 = 0.72;
+pub const EXIT_PAD_Y: f32 = 0.5;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Obb {
+    pub at: [f32; 3],
+    pub inv: [[f32; 3]; 3],
+    pub lo: [f32; 3],
+    pub hi: [f32; 3],
+}
+
+impl Obb {
+    fn new(at: [f32; 3], rot: [f32; 3], lo: [f32; 3], hi: [f32; 3]) -> Obb {
+        let [cx, cy, cz]: [f32; 3] = rot.map(f32::cos);
+        let [sx, sy, sz]: [f32; 3] = rot.map(f32::sin);
+        let inv: [[f32; 3]; 3] = [[cz * cy, sz * cy, -sy], [cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx], [cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx]];
+        Obb { at, inv, lo, hi }
+    }
+
+    pub fn centered(pos: [f32; 3], rot: [f32; 3], half: [f32; 3]) -> Obb {
+        let h: [f32; 3] = half.map(f32::abs);
+        Obb::new(pos, rot, h.map(|x| -x), h)
+    }
+
+    pub fn grounded(pos: [f32; 3], rot: [f32; 3], half_xz: [f32; 2], height_y: f32) -> Obb {
+        Obb::new(pos, rot, [-half_xz[0], 0.0, -half_xz[1]], [half_xz[0], height_y, half_xz[1]])
+    }
+
+    fn local(&self, p: [f32; 3]) -> [f32; 3] {
+        let d: [f32; 3] = [p[0] - self.at[0], p[1] - self.at[1], p[2] - self.at[2]];
+        self.inv.map(|r| r[0] * d[0] + r[1] * d[1] + r[2] * d[2])
+    }
+
+    pub fn contains(&self, p: [f32; 3], pad_xz: f32, pad_y: f32) -> bool {
+        self.segment_hits(p, p, pad_xz, pad_y)
+    }
+
+    pub fn segment_hits(&self, a: [f32; 3], b: [f32; 3], pad_xz: f32, pad_y: f32) -> bool {
+        let (p, q): ([f32; 3], [f32; 3]) = (self.local(a), self.local(b));
+        let pad: [f32; 3] = [pad_xz, pad_y, pad_xz];
+        let (mut from, mut to): (f32, f32) = (0.0, 1.0);
+        for i in 0..3 {
+            let (lo, hi): (f32, f32) = (self.lo[i] - pad[i], self.hi[i] + pad[i]);
+            let d: f32 = q[i] - p[i];
+            if d.abs() < 1e-6 {
+                if p[i] < lo || p[i] > hi {
+                    return false;
+                }
+                continue;
+            }
+            let (s, t): (f32, f32) = ((lo - p[i]) / d, (hi - p[i]) / d);
+            from = from.max(s.min(t));
+            to = to.min(s.max(t));
+        }
+        from <= to
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Reach {
+    step: f32,
+    cells: Map<(i32, i32), Vec<f32>>,
+}
+
+impl Reach {
+    fn rise(&self) -> f32 {
+        FLOOD_RISE * self.step + FLOOD_RISE_FLAT
+    }
+
+    fn node(&self, x: f32, z: f32) -> (i32, i32) {
+        ((x / self.step).round() as i32, (z / self.step).round() as i32)
+    }
+
+    fn at(&self, n: (i32, i32), y: f32) -> [f32; 3] {
+        [n.0 as f32 * self.step, y, n.1 as f32 * self.step]
+    }
+
+    fn add(&mut self, n: (i32, i32), y: f32) -> bool {
+        let rise: f32 = self.rise();
+        let ys: &mut Vec<f32> = self.cells.entry(n).or_default();
+        if ys.iter().any(|h| (h - y).abs() <= rise) {
+            return false;
+        }
+        ys.push(y);
+        true
+    }
+
+    pub fn reaches(&self, p: [f32; 3]) -> bool {
+        let rise: f32 = self.rise();
+        around(self.node(p[0], p[2])).iter().any(|n| self.cells.get(n).is_some_and(|ys| ys.iter().any(|y| (y - p[1]).abs() <= rise)))
+    }
+
+    pub fn near(&self, p: [f32; 3], max_dist: f32, exits: &[Obb]) -> bool {
+        let c: (i32, i32) = self.node(p[0], p[2]);
+        let good = |n: (i32, i32)| -> bool {
+            self.cells.get(&n).is_some_and(|ys| {
+                ys.iter().any(|y| {
+                    let q: [f32; 3] = self.at(n, *y);
+                    (q[0] - p[0]).hypot(q[2] - p[2]).hypot(q[1] - p[1]) <= max_dist && !exits.iter().any(|e| e.segment_hits(p, q, 0.5, 0.5))
+                })
+            })
+        };
+        for r in 0..=(max_dist / self.step).ceil() as i32 {
+            for x in -r..=r {
+                let gap: usize = if x.abs() == r { 1 } else { (2 * r) as usize };
+                if (-r..=r).step_by(gap).any(|z| good((c.0 + x, c.1 + z))) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+fn around(n: (i32, i32)) -> [(i32, i32); 9] {
+    [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)].map(|d| (n.0 + d.0, n.1 + d.1))
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Mesh {
@@ -483,6 +605,49 @@ impl Ground {
         [x, height(&f.pts, x, z), z]
     }
 
+    pub fn flood(&self, seeds: &[[f32; 3]], exits: &[Obb], step: f32) -> Reach {
+        let shut = |p: [f32; 3]| -> bool { exits.iter().any(|e| e.contains(p, EXIT_PAD * step, EXIT_PAD_Y)) };
+        let mut out: Reach = Reach { step, cells: Map::new() };
+        let rise: f32 = out.rise();
+        let mut todo: VecDeque<((i32, i32), f32)> = VecDeque::new();
+        for s in seeds {
+            let Some((y, _)) = self.floor_near(s[0], s[1], s[2], SEED_UP, SEED_DOWN) else {
+                continue;
+            };
+            let from: [f32; 3] = [s[0], y, s[2]];
+            if shut(from) {
+                continue;
+            }
+            for n in around(out.node(s[0], s[2])) {
+                let q: [f32; 3] = out.at(n, y);
+                let Some((h, _)) = self.floor_near(q[0], y, q[2], rise, rise) else {
+                    continue;
+                };
+                let to: [f32; 3] = [q[0], h, q[2]];
+                if shut(to) || exits.iter().any(|e| e.segment_hits(from, to, 0.0, 0.0)) {
+                    continue;
+                }
+                if out.add(n, h) {
+                    todo.push_back((n, h));
+                }
+                break;
+            }
+        }
+        let mut seen: Map<(i32, i32), Vec<f32>> = Map::new();
+        while let Some((c, y)) = todo.pop_front() {
+            for n in around(c).into_iter().skip(1) {
+                let p: [f32; 3] = out.at(n, y);
+                let ys: &Vec<f32> = seen.entry(n).or_insert_with(|| self.floors(p[0], p[2]).into_iter().map(|f| f.0).filter(|h| !shut([p[0], *h, p[2]])).collect());
+                for h in ys.iter().filter(|h| (**h - y).abs() <= rise) {
+                    if out.add(n, *h) {
+                        todo.push_back((n, *h));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     pub fn patch_of(&self, face: u32) -> f32 {
         self.faces.get(face as usize).map(|f| self.patch_area[f.patch as usize]).unwrap_or(0.0)
     }
@@ -560,6 +725,59 @@ mod tests {
         assert!(g.roof([2.0, 10.0, 2.0], 10.0));
         assert!(!g.roof([2.0, 10.0, 2.0], 4.0));
         assert!(!g.roof([8.0, 10.0, 8.0], 10.0));
+    }
+
+    #[test]
+    fn flood_cuts_corridor_behind_rotated_exit_box() {
+        let g: Ground = Ground::build(&[square([0.0, 10.0, 0.0], 40.0, 0.0)]);
+        let turn: f32 = std::f32::consts::FRAC_PI_4;
+        let wall: Obb = Obb::centered([20.0, 10.0, 20.0], [0.0, turn, 0.0], [40.0, 3.0, 0.1]);
+        assert!(wall.contains([10.0, 10.0, 30.0], 0.0, 0.0) && wall.contains([30.0, 10.0, 10.0], 0.0, 0.0));
+        assert!(!wall.contains([10.0, 10.0, 10.0], 0.0, 0.0) && !wall.contains([20.0, 14.0, 20.0], 0.0, 0.0));
+        for step in [0.5, 1.0] {
+            let open: Reach = g.flood(&[[5.0, 10.0, 5.0]], &[], step);
+            assert!(open.reaches([35.0, 10.0, 35.0]));
+            let cut: Reach = g.flood(&[[5.0, 10.0, 5.0]], &[wall], step);
+            assert!(cut.reaches([10.0, 10.0, 10.0]) && !cut.reaches([35.0, 10.0, 35.0]) && !cut.reaches([24.0, 10.0, 24.0]));
+            assert!(!g.flood(&[[20.0, 10.0, 20.0]], &[wall], step).reaches([20.0, 10.0, 20.0]));
+        }
+    }
+
+    #[test]
+    fn boxes_turn_about_x_then_y_then_z() {
+        let turn: f32 = std::f32::consts::FRAC_PI_2;
+        let b: Obb = Obb::grounded([1.0, 2.0, 3.0], [turn, turn, 0.0], [0.5, 0.5], 4.0);
+        assert!(b.contains([4.0, 2.0, 3.0], 0.0, 0.0) && !b.contains([-2.0, 2.0, 3.0], 0.0, 0.0));
+        assert!(!b.contains([1.0, 5.0, 3.0], 0.0, 0.0) && !b.contains([1.0, 2.0, 6.0], 0.0, 0.0));
+    }
+
+    #[test]
+    fn flood_crosses_two_tile_seam() {
+        let g: Ground = Ground::build(&[square([0.0, 10.0, 0.0], 20.0, 0.0), square([20.0, 10.0, 0.0], 20.0, 0.0)]);
+        assert_eq!(g.patch_area.len(), 2);
+        let r: Reach = g.flood(&[[5.0, 10.0, 5.0]], &[], 0.5);
+        assert!(r.reaches([35.0, 10.0, 15.0]));
+        assert!(!r.reaches([45.0, 10.0, 15.0]));
+    }
+
+    #[test]
+    fn flood_keeps_unseeded_canopy_above_floor_unreachable() {
+        let g: Ground = Ground::build(&[square([0.0, 10.0, 0.0], 20.0, 0.0), square([0.0, 18.0, 0.0], 20.0, 0.0)]);
+        let r: Reach = g.flood(&[[5.0, 10.5, 5.0]], &[], 0.5);
+        assert!(r.reaches([15.0, 10.0, 15.0]) && !r.reaches([15.0, 18.0, 15.0]));
+        let both: Reach = g.flood(&[[5.0, 10.5, 5.0], [5.0, 18.0, 5.0]], &[], 0.5);
+        assert!(both.reaches([15.0, 10.0, 15.0]) && both.reaches([15.0, 18.0, 15.0]));
+    }
+
+    #[test]
+    fn reach_near_refuses_flyer_across_exit_box_and_allows_gap_beside_floor() {
+        let g: Ground = Ground::build(&[square([0.0, 10.0, 0.0], 20.0, 0.0)]);
+        let r: Reach = g.flood(&[[5.0, 10.0, 5.0]], &[], 0.5);
+        let exit: Obb = Obb::centered([22.0, 10.0, 10.0], [0.0; 3], [1.0, 20.0, 40.0]);
+        let flyer: [f32; 3] = [26.0, 13.0, 10.0];
+        assert!(!r.reaches([26.0, 10.0, 10.0]) && r.near(flyer, 12.0, &[]));
+        assert!(!r.near(flyer, 12.0, &[exit]));
+        assert!(!r.near([40.0, 13.0, 10.0], 12.0, &[]) && !r.near([10.0, 25.0, 10.0], 12.0, &[]));
     }
 
     #[test]

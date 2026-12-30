@@ -29,7 +29,7 @@ pub struct Links {
     pub of: HM<u64, Vec<usize>>,
 }
 
-fn hash(n: Option<&Node>) -> Option<u64> {
+pub(crate) fn hash(n: Option<&Node>) -> Option<u64> {
     match n? {
         Node::U64(h) => Some(*h),
         Node::I64(h) => Some(*h as u64),

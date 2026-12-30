@@ -3,8 +3,9 @@ use std::collections::HashMap as Map;
 
 use ootrr_core::byml::{Byml, Node};
 use ootrr_core::custom_enemies::tektites::plain;
+use ootrr_core::difficulty::ambush::vec3;
 use ootrr_core::difficulty::extras::{fresh, gyaml, pos, raw, room, EXT, SKIP_DIR};
-use ootrr_core::difficulty::ground::{self, Ground};
+use ootrr_core::difficulty::ground::{self, Ground, Obb, Reach};
 use ootrr_core::difficulty::moving_ground::{self as mg, Movers as Mv};
 pub use ootrr_core::difficulty::horde::{map_of, wanted};
 pub use ootrr_core::enemy_rando::plan::MAX_EXTRAS_PER_ROOM as ROOM_CAP;
@@ -12,6 +13,8 @@ use ootrr_core::error::Res;
 use ootrr_core::qol::Have;
 use ootrr_core::rng::Rng;
 use ootrr_core::romfs::Romfs;
+
+use crate::links::hash;
 
 pub const SALT: &str = "horde";
 pub const MAP_CAP: usize = 900;
@@ -37,6 +40,18 @@ pub const SAFE_ARC: f32 = 120.0;
 pub const ARRIVAL_ANCHOR: &str = "DestinationAnchor";
 pub const ARRIVAL_NAMES: &[&str] = &["FieldDungeonEntranceGo", "SwapRestartPosAnchor", "HidingHole_HoleExit", "HidingHole_HoleEntrance", "HidingHole_FieldExitGo", "HidingHole_FieldEntranceGo", "PlayerPos", "ReturnHome", "HidingHoleCoverDisappearStrom_SafePosition"];
 pub const ARRIVALS: &[&str] = &["StartPos", "AbilityChangeAreaForSceneChange", "ChangeBancBeforehandAnchor", "Obj_WarpPoint_A_01", "FieldAndDungeonEntranceEventRequestActor", "MapIconEntranceAnchor"];
+pub const EXIT_ACTOR: &str = "FieldAndDungeonEntranceEventRequestActor";
+pub const SEED_NAMES: &[&str] = &["SwapRestartPosAnchor", "HidingHole_", "PlayerPos", "ReturnHome"];
+pub const SEED_KINDS: &[&str] = &["StartPos", "Obj_WarpPoint", "Obj_TBox", "Npc_", "Obj_LiftRock", "Obj_Pot", "Obj_Grass"];
+pub const SEED_PARTS: &[&str] = &["Switch", "Door"];
+pub const HOVERS: &[&str] = &["Enemy_Bubble", "Enemy_Keese", "Enemy_Poe", "Enemy_Shabom", "Enemy_Stinger", "Enemy_Skulltula", "Enemy_Peahat_Larva"];
+pub const FLOOD_STEP: f32 = 0.5;
+pub const FLOOD_STEP_WIDE: f32 = 1.0;
+pub const FLOOD_WIDE: f32 = 40_000.0;
+pub const EXIT_GAP: f32 = 0.5;
+pub const AIR_WALL_GAP: f32 = 0.2;
+pub const FLY_REACH: f32 = 12.0;
+pub const SWIM_REACH: f32 = 24.0;
 pub const CALM: &[&str] = &["Enemy_LikeLike", "Enemy_Dekubaba", "Enemy_Amos", "Enemy_TorchSlug", "Enemy_Skullwalltula", "Enemy_Floormaster"];
 pub const CLUSTER_RADIUS: f32 = 15.0;
 pub const NEW_KINDS_CAP: usize = 8;
@@ -90,6 +105,8 @@ pub const GUARD_SHARE: u64 = 50;
 pub const GUARD_REACH: (f32, f32) = (4.0, 10.0);
 pub const RISING_WATER: &[&str] = &["WaterTemple"];
 pub const NO_MINIBOSS: &[&str] = &["KokiriForest_Child"];
+pub const CHILD_DUNGEONS: &[&str] = &["InsideTheDekuTree", "DodongoCavern", "InsideJabuJabuBelly", "BottomOfTheWell"];
+pub const DEEP_WATER: &[&str] = &["Enemy_ShellBlade", "Enemy_Stinger_UnderWater"];
 pub const FIGHT_SKIP: &[&str] = &["Gold", "Scrub", "DungeonBoss", "_Dictionary", "Haribote", "Attention", "Manager", "Performer"];
 pub const BOSSY: &[&str] = &["Enemy_DungeonBoss", "Enemy_MiddleBoss"];
 pub const AVOID: &[(&str, f32)] = &[
@@ -248,6 +265,7 @@ pub struct Plan {
     pub spots: Vec<Spot>,
     pub moving: usize,
     pub underwater: usize,
+    pub unreachable: usize,
     pub mix: Mix,
     pub room_caps: BTreeMap<i32, usize>,
 }
@@ -480,6 +498,8 @@ struct Scene {
     map: String,
     acts: Vec<(usize, Node)>,
     vanilla: usize,
+    exits: Vec<Obb>,
+    air_walls: Vec<Obb>,
 }
 
 struct Ctx<'a> {
@@ -494,7 +514,9 @@ struct Ctx<'a> {
     cum: Vec<(f32, u32)>,
     walk: Vec<(f32, u32)>,
     props: Map<(i32, i32), Vec<[f32; 3]>>,
-    reach: Vec<bool>,
+    reach: Reach,
+    exits: Vec<Obb>,
+    air_walls: Vec<Obb>,
 }
 
 pub fn cell(p: [f32; 3]) -> (i32, i32) {
@@ -679,10 +701,23 @@ impl Ctx<'_> {
         if !self.lived[f.patch as usize] || f.area > MAX_FACE || self.g.patch_area[f.patch as usize] < MIN_PATCH || f.slope > slope || self.g.clear(p) < clear {
             return false;
         }
-        if !matches!(c, Class::Fly | Class::Water) && !self.g.tiles && !self.reach[f.patch as usize] {
+        if !matches!(c, Class::Fly | Class::Water) && !self.reach.reaches(p) {
             return false;
         }
         self.g.steep(p, ring).is_some_and(|s| s <= slope)
+    }
+
+    fn reachable(&self, k: &Kind, at: [f32; 3], floor: f32) -> bool {
+        let foot: [f32; 3] = [at[0], floor, at[2]];
+        let within = |boxes: &[Obb], pad: f32| -> bool { boxes.iter().any(|b| b.contains(at, pad, pad) || b.contains(foot, pad, pad)) };
+        if within(&self.exits, EXIT_GAP) || within(&self.air_walls, AIR_WALL_GAP) {
+            return false;
+        }
+        match k.class {
+            Class::Fly => self.reach.near(at, FLY_REACH, &self.exits),
+            Class::Water => self.reach.near(at, SWIM_REACH, &self.exits),
+            _ => self.reach.reaches(foot),
+        }
     }
 
     fn key(&self, r: Option<i32>, face: u32) -> i64 {
@@ -812,13 +847,63 @@ fn walks(k: &Kind, asked: bool) -> bool {
     asked && !matches!(k.class, Class::Fly | Class::Water)
 }
 
-pub fn walkable(g: &Ground, cum: &[(f32, u32)], reach: &[bool], rooms: &[([f32; 3], i32)], banned: &[i32], dungeon: bool) -> Vec<(f32, u32)> {
+fn face_reached(reach: &Reach, pts: &[[f32; 3]]) -> bool {
+    let c: [f32; 3] = centre(pts);
+    reach.reaches(c) || pts.iter().any(|p| reach.reaches([0, 1, 2].map(|i| (c[i] + p[i]) / 2.0)))
+}
+
+fn hovers(n: &str) -> bool {
+    HOVERS.iter().any(|s| n.starts_with(s)) || kind(n).is_some_and(|k| matches!(k.class, Class::Fly | Class::Water | Class::Ceiling))
+}
+
+pub fn child_map(map: &str) -> bool {
+    map.ends_with("_Child") || CHILD_DUNGEONS.contains(&map)
+}
+
+pub fn water_fits(map: &str, gyaml: &str, asked: bool) -> bool {
+    (asked || gyaml == "Enemy_Octorok") && !(child_map(map) && DEEP_WATER.contains(&gyaml))
+}
+
+fn seeds_flood(n: &str, name: &str) -> bool {
+    (fighting(n) && !hovers(n)) || SEED_KINDS.iter().any(|s| n.starts_with(s)) || (n == ARRIVAL_ANCHOR && SEED_NAMES.iter().any(|s| name.starts_with(s))) || (n.starts_with("Obj_") && SEED_PARTS.iter().any(|s| n.contains(s)))
+}
+
+fn air_wall_of(a: &Node) -> Option<Obb> {
+    let n: &str = gyaml(a);
+    let s: [f32; 3] = vec3(a, "Scale").unwrap_or([1.0; 3]).map(f32::abs);
+    let (half, height): ([f32; 2], f32) = if n.starts_with("FldObj_AirWall_Player") {
+        ([2.0 * s[0], 2.0 * s[2]], 4.0 * s[1])
+    } else if matches!(n, "FldObj_AirWall_All" | "FldObj_AirWall_Common_Cube") {
+        ([0.5 * s[0], 0.5 * s[2]], s[1])
+    } else {
+        return None;
+    };
+    Some(Obb::grounded(pos(a)?, vec3(a, "Rotate").unwrap_or([0.0; 3]), half, height))
+}
+
+fn exits_of(acts: &[(usize, Node)], groups: &[Node]) -> Vec<Obb> {
+    let by: Map<u64, &Node> = acts.iter().filter_map(|(_, a)| Some((hash(a.get("Hash"))?, a))).collect();
+    let mut out: Vec<Obb> = Vec::new();
+    for g in groups {
+        let refs: Vec<&Node> = g.get("References").and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|r| by.get(&hash(r.get("Reference"))?).copied()).collect();
+        if !refs.iter().any(|a| gyaml(a) == EXIT_ACTOR) {
+            continue;
+        }
+        let area: Option<&Node> = refs.into_iter().find(|a| gyaml(a) == "Area");
+        if let Some((a, p)) = area.and_then(|a| Some((a, pos(a)?))) {
+            out.push(Obb::centered(p, vec3(a, "Rotate").unwrap_or([0.0; 3]), vec3(a, "Scale").unwrap_or([1.0; 3])));
+        }
+    }
+    out
+}
+
+pub fn walkable(g: &Ground, cum: &[(f32, u32)], reach: &Reach, rooms: &[([f32; 3], i32)], banned: &[i32], dungeon: bool) -> Vec<(f32, u32)> {
     let mut out: Vec<(f32, u32)> = Vec::new();
     let mut run: f32 = 0.0;
     for (_, i) in cum {
         let f: &ground::Face = &g.faces[*i as usize];
         let r: Option<i32> = room_near(rooms, centre(&f.pts));
-        if !(g.tiles || reach[f.patch as usize]) || (dungeon && r.is_none_or(|r| banned.contains(&r))) {
+        if !face_reached(reach, &f.pts) || (dungeon && r.is_none_or(|r| banned.contains(&r))) {
             continue;
         }
         run += f.area;
@@ -852,7 +937,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     let mut bigs: Vec<[f32; 3]> = Vec::new();
     let mut knights: usize = 0;
     let mut blastable: bool = NO_BLASTERS.contains(&sc.map.as_str());
-    let mut walkers: Vec<[f32; 3]> = Vec::new();
+    let mut seeds: Vec<[f32; 3]> = Vec::new();
     for (_, a) in &sc.acts {
         let Some(p) = pos(a) else {
             continue;
@@ -861,9 +946,10 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
         let n: &str = gyaml(a);
         if fighting(n) {
             foes.push(p);
-            if !kind(n).is_some_and(|k| matches!(k.class, Class::Fly | Class::Water | Class::Ceiling)) {
-                walkers.push(p);
-            }
+        }
+        let name: &str = a.get("Name").and_then(|v| v.as_str()).unwrap_or("");
+        if !origin && seeds_flood(n, name) {
+            seeds.push(p);
         }
         if big(n) {
             bigs.push(p);
@@ -886,7 +972,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
         if n == "Enemy_Octorok" {
             water.push(p);
         }
-        let named: bool = n == ARRIVAL_ANCHOR && a.get("Name").and_then(|v| v.as_str()).is_some_and(|t| ARRIVAL_NAMES.iter().any(|x| t.starts_with(x)));
+        let named: bool = n == ARRIVAL_ANCHOR && ARRIVAL_NAMES.iter().any(|x| name.starts_with(x));
         if (ARRIVALS.contains(&n) || named) && !origin {
             arrivals.push(p);
         }
@@ -927,22 +1013,18 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
         }
     }
     let open: f32 = cum.iter().map(|c| &g.faces[c.1 as usize]).filter(|f| f.slope < 10.0).map(|f| f.area).sum();
-    let mut reach: Vec<bool> = vec![false; g.patch_area.len()];
-    for p in arrivals.iter().chain(walkers.iter()) {
-        if let Some((_, f)) = g.floor_near(p[0], p[1], p[2], 1.0, 3.0) {
-            reach[g.faces[f as usize].patch as usize] = true;
-        }
-    }
+    let step: f32 = if g.tiles || g.total > FLOOD_WIDE { FLOOD_STEP_WIDE } else { FLOOD_STEP };
+    let reach: Reach = g.flood(&seeds, &sc.exits, step);
     let perches: Vec<([f32; 3], f32)> = if dungeon {
         g.walls.iter().map(|w| ([(w[0][0] + w[1][0]) / 2.0, (w[0][1] + w[1][1]) / 2.0, (w[0][2] + w[1][2]) / 2.0], PERCH_WALL_LIFT)).collect()
     } else {
         trees.iter().map(|t| (*t, PERCH_LIFT)).collect()
     };
     let walk: Vec<(f32, u32)> = if ask.is_some() { walkable(g, &cum, &reach, &rooms, &banned, dungeon) } else { Vec::new() };
-    let ctx: Ctx = Ctx { g, lived, avoid, foes, rooms, banned, dungeon, water, cum, walk, props, reach };
+    let ctx: Ctx = Ctx { g, lived, avoid, foes, rooms, banned, dungeon, water, cum, walk, props, reach, exits: sc.exits.clone(), air_walls: sc.air_walls.clone() };
     let before: usize = ctx.foes.len();
     let goal: usize = target(sc.vanilla, extra, open);
-    let mut plan: Plan = Plan { target: goal, spots: Vec::new(), moving: 0, underwater: 0, mix: Mix::default(), room_caps: BTreeMap::new() };
+    let mut plan: Plan = Plan { target: goal, spots: Vec::new(), moving: 0, underwater: 0, unreachable: 0, mix: Mix::default(), room_caps: BTreeMap::new() };
     if let Some(a) = ask {
         plan.mix.vanilla = mix_of(g, &a.goal);
     }
@@ -951,7 +1033,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     for (_, f) in &ctx.cum {
         let face: &ground::Face = &g.faces[*f as usize];
         let c: [f32; 3] = centre(&face.pts);
-        if nearest_arrival(&arrivals, c) < SAFE_CLEAR {
+        if nearest_arrival(&arrivals, c) < SAFE_CLEAR || !ctx.reach.reaches(c) {
             continue;
         }
         let r: Option<i32> = ctx.room_at(c);
@@ -1011,7 +1093,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
         let home: bool = local(k);
         let fits: bool = match k.class {
             Class::Sand => sand && ask.is_none(),
-            Class::Water => !ctx.water.is_empty() && (ask.is_some() || k.gyaml == "Enemy_Octorok"),
+            Class::Water => !ctx.water.is_empty() && water_fits(&sc.map, k.gyaml, ask.is_some()),
             Class::Ceiling => dungeon,
             Class::Fly => !(k.gyaml == "Enemy_Guay_Fixed" && dungeon) && (ask.is_some() || k.gyaml != "Enemy_Bari"),
             Class::Mini => m >= 5 && !NO_MINIBOSS.contains(&sc.map.as_str()) && !rising,
@@ -1125,6 +1207,10 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
                 plan.underwater += 1;
                 continue;
             }
+            if !ctx.reachable(k, at, floor_of(k, at, dungeon)) {
+                plan.unreachable += 1;
+                continue;
+            }
             if ask.is_some() && room_full(&used, &plan.room_caps, r) {
                 continue;
             }
@@ -1178,6 +1264,10 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
                     plan.underwater += 1;
                     continue;
                 }
+                if !ctx.reachable(k, p, floor_of(k, p, dungeon)) {
+                    plan.unreachable += 1;
+                    continue;
+                }
                 if pr != r || pk != key || !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free_with(&crowd, k, p, g0, ggap, space, cap) {
                     continue;
                 }
@@ -1221,17 +1311,23 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
 
 fn scene_of(rf: &mut Romfs, have: Have, map: &str) -> Res<Option<Scene>> {
     let mut sc: Option<Scene> = None;
+    let mut groups: Vec<Node> = Vec::new();
     for f in ootrr_core::difficulty::extras::files(rf)? {
         if !f.ends_with(EXT) || !f.starts_with("Banc/") || f.starts_with(SKIP_DIR) || map_of(&f).as_deref() != Some(map) {
             continue;
         }
         let y: Byml = Byml::parse(&raw(rf, have, &f)?.0)?;
         let van: Byml = rf.read_byml(&f)?;
-        let s: &mut Scene = sc.get_or_insert_with(|| Scene { map: map.to_string(), acts: Vec::new(), vanilla: 0 });
+        let s: &mut Scene = sc.get_or_insert_with(|| Scene { map: map.to_string(), acts: Vec::new(), vanilla: 0, exits: Vec::new(), air_walls: Vec::new() });
         s.vanilla += van.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| fighting(gyaml(a))).count();
         for a in y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
             s.acts.push((0, a.clone()));
         }
+        groups.extend(y.root.get("AiGroups").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().cloned());
+    }
+    if let Some(s) = sc.as_mut() {
+        s.exits = exits_of(&s.acts, &groups);
+        s.air_walls = s.acts.iter().filter_map(|(_, a)| air_wall_of(a)).collect();
     }
     Ok(sc)
 }
@@ -1261,6 +1357,97 @@ mod tests {
         assert_eq!(split(7, [0, 0, 0]), [7, 0, 0]);
         assert_eq!(split(0, [3, 2, 1]), [0, 0, 0]);
         assert_eq!((share_of(Class::Fly), share_of(Class::Ceiling), share_of(Class::Water), share_of(Class::Mini), share_of(Class::Sand)), (1, 1, 2, 0, 0));
+    }
+
+    fn field(at: [f32; 3], x: f32, z: f32) -> ground::Mesh {
+        let verts: Vec<[f32; 3]> = vec![at, [at[0] + x, at[1], at[2]], [at[0] + x, at[1], at[2] + z], [at[0], at[1], at[2] + z]];
+        ground::Mesh { verts, faces: vec![vec![0, 1, 2, 3]], open: vec![vec![true; 4]], next: vec![vec![-1; 4]] }
+    }
+
+    fn ctx_on(g: &Ground, exits: Vec<Obb>, air_walls: Vec<Obb>) -> Ctx<'_> {
+        let reach: Reach = g.flood(&[[5.0, 10.0, 5.0]], &exits, FLOOD_STEP);
+        Ctx { g, lived: vec![true; g.patch_area.len()], avoid: Vec::new(), foes: Vec::new(), rooms: Vec::new(), banned: Vec::new(), dungeon: false, water: Vec::new(), cum: Vec::new(), walk: Vec::new(), props: Map::new(), reach, exits, air_walls }
+    }
+
+    fn actor(hash: u64, gyaml: &str, at: [f32; 3], rot: Option<[f32; 3]>, scale: [f32; 3]) -> Node {
+        let v = |p: [f32; 3]| -> Node { Node::Arr(p.iter().map(|x| Node::F32(*x)).collect()) };
+        let mut m: Vec<(String, Node)> = vec![("Gyaml".into(), Node::Str(gyaml.into())), ("Hash".into(), Node::U64(hash)), ("Scale".into(), v(scale)), ("Translate".into(), v(at))];
+        if let Some(r) = rot {
+            m.push(("Rotate".into(), v(r)));
+        }
+        Node::Map(m)
+    }
+
+    #[test]
+    fn bug_enemies_stand_past_an_exit_inside_it_or_in_a_player_air_wall() {
+        let g: Ground = Ground::build(&[field([0.0, 10.0, 0.0], 60.0, 20.0)]);
+        let exit: Obb = Obb::centered([30.0, 10.0, 10.0], [0.0; 3], [2.0, 5.0, 12.0]);
+        let wall: Obb = Obb::grounded([15.0, 10.0, 10.0], [0.0; 3], [2.0, 2.0], 4.0);
+        let c: Ctx = ctx_on(&g, vec![exit], vec![wall]);
+        let foe: &Kind = kind("Enemy_LikeLike").unwrap();
+        assert!(c.reachable(foe, [10.0, 10.0, 10.0], 10.0) && c.reachable(foe, [15.0, 10.0, 3.0], 10.0));
+        for x in [15.0, 28.0, 30.0, 45.0] {
+            assert!(!c.reachable(foe, [x, 10.0, 10.0], 10.0), "x {x}");
+        }
+        assert!(ctx_on(&g, Vec::new(), Vec::new()).reachable(foe, [45.0, 10.0, 10.0], 10.0));
+        let cum: Vec<(f32, u32)> = vec![(1200.0, 0)];
+        assert_eq!(walkable(&g, &cum, &c.reach, &[], &[], false).len(), 1);
+        assert!(c.ground([10.0, 10.0, 10.0], 0, Class::Any) && !c.ground([45.0, 10.0, 10.0], 0, Class::Any));
+    }
+
+    #[test]
+    fn bug_flyers_and_swimmers_hang_past_an_exit() {
+        let g: Ground = Ground::build(&[field([0.0, 10.0, 0.0], 20.0, 20.0)]);
+        let exit: Obb = Obb::centered([24.0, 10.0, 10.0], [0.0; 3], [1.0, 30.0, 60.0]);
+        let (shut, open): (Ctx, Ctx) = (ctx_on(&g, vec![exit], Vec::new()), ctx_on(&g, Vec::new(), Vec::new()));
+        let (fly, swim): (&Kind, &Kind) = (kind("Enemy_Keese").unwrap(), kind("Enemy_Octorok").unwrap());
+        for (k, x, far) in [(fly, 28.0, 36.0), (swim, 38.0, 50.0)] {
+            assert!(open.reachable(k, [x, 12.0, 10.0], 10.0) && !shut.reachable(k, [x, 12.0, 10.0], 10.0), "{}", k.gyaml);
+            assert!(!open.reachable(k, [far, 12.0, 10.0], 10.0) && shut.reachable(k, [10.0, 12.0, 10.0], 10.0), "{}", k.gyaml);
+        }
+    }
+
+    #[test]
+    fn exits_take_the_first_area_of_their_group_and_walls_their_own_size() {
+        let quarter: Option<[f32; 3]> = Some([0.0, std::f32::consts::FRAC_PI_2, 0.0]);
+        let acts: Vec<(usize, Node)> = [actor(1, EXIT_ACTOR, [0.0; 3], None, [1.0; 3]), actor(2, "Area", [50.0, 0.0, 0.0], quarter, [1.0, 3.0, 8.0]), actor(3, "Area", [0.0; 3], None, [1.0; 3]), actor(4, "Area", [90.0, 0.0, 0.0], None, [1.0; 3])].into_iter().map(|a| (0, a)).collect();
+        let group = |ids: &[u64]| -> Node { Node::Map(vec![("References".into(), Node::Arr(ids.iter().map(|i| Node::Map(vec![("Reference".into(), Node::U64(*i))])).collect()))]) };
+        let exits: Vec<Obb> = exits_of(&acts, &[group(&[2, 1, 3]), group(&[4])]);
+        assert_eq!(exits, [Obb::centered([50.0, 0.0, 0.0], [0.0, std::f32::consts::FRAC_PI_2, 0.0], [1.0, 3.0, 8.0])]);
+        assert!(exits[0].contains([57.0, 2.0, 0.0], 0.0, 0.0) && !exits[0].contains([50.0, 0.0, 7.0], 0.0, 0.0));
+        let size = |n: &str| -> Option<([f32; 3], [f32; 3])> { air_wall_of(&actor(9, n, [0.0; 3], None, [2.0, 3.0, -4.0])).map(|b| (b.lo, b.hi)) };
+        assert_eq!(size("FldObj_AirWall_Player_Unridable"), Some(([-4.0, 0.0, -8.0], [4.0, 12.0, 8.0])));
+        assert_eq!(size("FldObj_AirWall_All"), Some(([-1.0, 0.0, -2.0], [1.0, 3.0, 2.0])));
+        assert_eq!(size("FldObj_AirWall_Npc"), None);
+    }
+
+    #[test]
+    fn flood_seeds_leave_out_the_exits_themselves() {
+        for n in ["StartPos", "Obj_WarpPoint_A_01", "Obj_TBox_A_01", "Npc_Dampe", "Obj_LiftRock_A_01", "Obj_Pot_A_01", "Obj_Door_Hinge_A_01", "Obj_StepSwitch_A_01", "Enemy_LikeLike", "Enemy_Beamos"] {
+            assert!(seeds_flood(n, ""), "{n}");
+        }
+        for n in [EXIT_ACTOR, "AbilityChangeAreaForSceneChange", "MapIconEntranceAnchor", "Land_SpiritTemple_DoorFrame_C_01", "Enemy_Skulltula_Gold", "Enemy_Keese_Fire", "Enemy_Bubble_Blue", "Enemy_Octorok", "Enemy_Guay_Fixed", "Enemy_Wallmaster"] {
+            assert!(!seeds_flood(n, ""), "{n}");
+        }
+        assert!(seeds_flood(ARRIVAL_ANCHOR, "HidingHole_HoleExit") && !seeds_flood(ARRIVAL_ANCHOR, "FieldDungeonEntranceGo"));
+    }
+
+    #[test]
+    fn child_maps_refuse_deep_water_enemies() {
+        for map in ["LakeHylia_Child", "HyruleField_Child", "ZoraFountain_Child", "InsideTheDekuTree", "DodongoCavern", "InsideJabuJabuBelly", "BottomOfTheWell"] {
+            assert!(child_map(map), "{map}");
+            assert!(water_fits(map, "Enemy_Octorok", true) && water_fits(map, "Enemy_Octorok", false), "{map}");
+            for k in DEEP_WATER {
+                assert!(!water_fits(map, k, true) && !water_fits(map, k, false), "{map} {k}");
+            }
+        }
+        for map in ["LakeHylia_Adult", "HyruleField_Adult", "WaterTemple", "IceCavern"] {
+            assert!(!child_map(map), "{map}");
+            assert!(water_fits(map, "Enemy_Octorok", true));
+            for k in DEEP_WATER {
+                assert!(water_fits(map, k, true) && !water_fits(map, k, false), "{map} {k}");
+            }
+        }
     }
 
     #[test]

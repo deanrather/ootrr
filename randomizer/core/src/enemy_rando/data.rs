@@ -2152,4 +2152,35 @@ mod tests {
             assert!(p.item_spot.is_none(), "{} lava red bubble still has item_spot", p.id);
         }
     }
+
+    #[test]
+    fn deep_water_enemies_stay_off_water_surface_and_child_extra_fills() {
+        let d: &Data = data().unwrap();
+        let deep: [&str; 2] = ["Enemy_ShellBlade", "Enemy_Stinger_UnderWater"];
+        let child_dungeons: [&str; 4] = ["InsideTheDekuTree", "DodongoCavern", "InsideJabuJabuBelly", "BottomOfTheWell"];
+        for id in deep {
+            let k: &Kind = d.kind(id).unwrap();
+            assert!(k.anchors.contains(&Anchor::Underwater), "{id} missing underwater anchor");
+            assert!(!k.anchors.contains(&Anchor::WaterSurface), "{id} must not allow water_surface");
+            let mut surface_spots: usize = 0;
+            for p in &d.placements {
+                let Some(s) = p.spot.as_ref() else {
+                    continue;
+                };
+                if s.offers.iter().all(|o| o.anchor == Anchor::WaterSurface) && !s.offers.is_empty() {
+                    surface_spots += 1;
+                    assert!(!fits(k, p), "{id} must not fit water_surface spot {}", p.id);
+                }
+            }
+            assert!(surface_spots > 0);
+        }
+        for i in 0..extra_fill_count() {
+            for p in extra_fill(i).unwrap() {
+                if deep.contains(&p.kind.as_str()) {
+                    assert_ne!(p.age, Age::Child, "fill {i} {} has {} on child map", p.id, p.kind);
+                    assert!(!child_dungeons.contains(&p.map.as_str()), "fill {i} {} has {} in child dungeon {}", p.id, p.kind, p.map);
+                }
+            }
+        }
+    }
 }

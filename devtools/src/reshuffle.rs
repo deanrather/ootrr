@@ -303,6 +303,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     }
     let moving: usize = p.as_ref().map_or(0, |p| p.moving);
     let underwater: usize = p.as_ref().map_or(0, |p| p.underwater);
+    let unreachable: usize = p.as_ref().map_or(0, |p| p.unreachable);
     let van: [usize; 3] = p.as_ref().map(|p| p.mix.vanilla).unwrap_or([0; 3]);
     let mut line: String = format!("{v}: deleted {}, placed {} of {count}", gone.len(), added.len());
     line += &format!(" (target {target}, minus {} in goal, {hand} hand, {special} special)", goal.len());
@@ -311,6 +312,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         if water_checked {
             line += &format!(", {underwater} underwater");
         }
+        line += &format!(", {unreachable} out of the player's reach");
         line += &format!(". Vanilla {}, placed {} ({})", shares(van), shares(placed), SHARES.join("/"));
     }
     let room: usize = p.as_ref().map_or(0, |p| p.target);
@@ -351,6 +353,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         .with("refused_moving", Json::Int(moving as i64))
         .with("water_checked", water_checked.into())
         .with("refused_underwater", Json::Int(underwater as i64))
+        .with("refused_unreachable", Json::Int(unreachable as i64))
         .with("no_spot", Json::Int(no_spot as i64))
         .with("mix", mix)
         .with("spot_refused", Json::obj().with("checked", Json::Int(dry.len() as i64)).with("refused", Json::Int(refused_n as i64)).with("why", refused))
@@ -379,7 +382,7 @@ fn num(j: &Json, k: &str) -> usize {
     j.get(k).and_then(Json::as_i64).unwrap_or(0).max(0) as usize
 }
 
-pub const SUMS: [&str; 10] = ["in_goal", "hand", "special", "random", "deleted", "placed", "refused_moving", "refused_underwater", "no_spot", "spot_refused"];
+pub const SUMS: [&str; 11] = ["in_goal", "hand", "special", "random", "deleted", "placed", "refused_moving", "refused_underwater", "refused_unreachable", "no_spot", "spot_refused"];
 
 pub fn left(rows: &[Json], maps: &[String]) -> usize {
     let seen: BS<(&str, &str)> = maps.iter().map(|v| (base_of(v), age_of(v))).collect();
@@ -391,7 +394,7 @@ pub fn every(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed:
     let version: &str = listed.get("version").and_then(Json::as_str).unwrap_or("");
     let mut ops: Vec<Json> = Vec::new();
     let mut each: Vec<Json> = Vec::new();
-    let mut sums: [usize; 10] = [0; 10];
+    let mut sums: [usize; SUMS.len()] = [0; SUMS.len()];
     let mut mix: [[usize; 3]; 2] = [[0; 3]; 2];
     let mut unchecked: Vec<String> = Vec::new();
     for v in maps {
@@ -415,7 +418,7 @@ pub fn every(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed:
     }
     let kept: usize = left(rows, maps);
     let mut line: String = format!("{} maps and ages: deleted {}, placed {} of {}", maps.len(), sums[4], sums[5], sums[3]);
-    line += &format!(". {} tries refused by the moving-surface rule, {} underwater", sums[6], sums[7]);
+    line += &format!(". {} tries refused by the moving-surface rule, {} underwater, {} out of the player's reach", sums[6], sums[7], sums[8]);
     if !unchecked.is_empty() {
         line += &format!(", not checked on {}", unchecked.join(", "));
     }
@@ -804,6 +807,9 @@ mod tests {
         let skipped: BS<&str> = out.summary.get("maps").and_then(Json::as_arr).unwrap().iter().filter(|m| text(m, "line").contains("the generator skips this map")).map(|m| text(m, "map")).collect();
         let gone: BS<&str> = ops(&out.batch, "delete").iter().map(|o| text(o, "id")).collect();
         let want: BS<&str> = rs.iter().filter(|x| text(x, "origin") == "generated" && run.contains(&(text(x, "map"), age(x)))).filter(|x| !skipped.iter().any(|v| (base_of(v), age_of(v)) == (text(x, "map"), age(x)))).map(|x| text(x, "id")).collect();
+        for m in out.summary.get("maps").and_then(Json::as_arr).unwrap() {
+            println!("{}", text(m, "line"));
+        }
         println!("{} maps, {} skipped, {} deleted, {} added", maps.len(), skipped.len(), gone.len(), ops(&out.batch, "add").len());
         assert_eq!(gone, want, "deletes are the generated rows of the maps run, less the maps the generator skips");
         let adds: Vec<&Json> = ops(&out.batch, "add").iter().map(|o| o.get("record").unwrap()).collect();
@@ -832,6 +838,28 @@ mod tests {
         let all: Vec<&Json> = adds.iter().copied().chain(others).collect();
         let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > caps.get(&x.0).copied().unwrap_or(horde::ROOM_CAP)).collect();
         assert!(full.is_empty(), "rooms over cap: {full:?}");
+    }
+
+    #[test]
+    fn bug_enemies_stand_past_a_map_exit_or_on_the_lost_woods_canopy() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let past: [(&str, fn([f32; 3]) -> bool); 3] = [("Graveyard_Child", |p| p[0] < -52.0 && p[2].abs() < 25.0), ("Market_Adult", |p| p[0] < 15.0 && p[2] < -18.0), ("LostWood_Adult", |p| p[1] >= 107.5)];
+        let mut bad: Vec<String> = Vec::new();
+        for (map, out_of_reach) in past {
+            let out: Out = planned(&mut g, &[], "past-exit", map);
+            let adds: Vec<&Json> = ops(&out.batch, "add").iter().map(|o| o.get("record").unwrap()).collect();
+            let n: usize = adds.iter().filter(|a| out_of_reach(xyz(a))).count();
+            println!("{map}: {n} of {} out of reach. {}", adds.len(), text(&out.summary, "line"));
+            assert!(!adds.is_empty(), "{map}: nothing placed");
+            if n > 0 {
+                let at: Vec<[f32; 3]> = adds.iter().map(|a| xyz(a)).filter(|p| out_of_reach(*p)).collect();
+                bad.push(format!("{map}: {n} of {}: {at:?}", adds.len()));
+            }
+        }
+        assert!(bad.is_empty(), "enemies out of reach: {bad:?}");
     }
 
     #[test]
