@@ -49,7 +49,7 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn vec3(v: [f32; 3]) -> Vec<u8> {
+pub(super) fn vec3(v: [f32; 3]) -> Vec<u8> {
     v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 

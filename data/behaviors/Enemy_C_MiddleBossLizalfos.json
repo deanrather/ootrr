@@ -10,6 +10,12 @@
       "values": {
         "brain_ain_path": "Work/AI/Root/Enemy_Lizalfos.brain.root.ain"
       }
+    },
+    {
+      "op": "behavior",
+      "id": "void_guard",
+      "card": "void_jump_guard",
+      "values": {}
     }
   ]
 }

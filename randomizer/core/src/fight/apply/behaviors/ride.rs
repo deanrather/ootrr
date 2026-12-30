@@ -65,7 +65,7 @@ fn child<'a>(n: &'a mut Nd, key: &str) -> Result<&'a mut Nd, Fail> {
     n.get_mut(key).ok_or_else(|| bad(format!("{key} is not a map")))
 }
 
-fn stay_at_the_rim(base_pack: &[Entry], n: &Names, st: &mut State) -> Result<(), Fail> {
+pub(super) fn stay_at_the_rim(base_pack: &[Entry], n: &Names, st: &mut State) -> Result<(), Fail> {
     let actor: String = pk::actor_file(&n.base);
     let Some(phys) = refd_opt(base_pack, &actor, &format!("Components/{PHYSICS_REF}")) else {
         return Ok(());
@@ -98,7 +98,7 @@ fn stay_at_the_rim(base_pack: &[Entry], n: &Names, st: &mut State) -> Result<(),
     Ok(())
 }
 
-fn names_module(base_pack: &[Entry], st: &State, path: &str) -> Res<bool> {
+pub(super) fn names_module(base_pack: &[Entry], st: &State, path: &str) -> Res<bool> {
     let want: &str = file(path);
     if st.ainbs.values().any(|(_, a)| files(a).contains(&want)) {
         return Ok(true);
@@ -111,7 +111,7 @@ fn names_module(base_pack: &[Entry], st: &State, path: &str) -> Res<bool> {
     Ok(false)
 }
 
-fn land_on_deck(a: &mut Ainb, path: &str) -> Result<(), Fail> {
+pub(super) fn land_on_deck(a: &mut Ainb, path: &str) -> Result<(), Fail> {
     let at: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_bool(i, FALLBACK).is_some()).collect();
     if at.is_empty() {
         return Err(bad(format!("{path} has no {FALLBACK}")));

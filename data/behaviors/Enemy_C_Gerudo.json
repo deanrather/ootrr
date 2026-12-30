@@ -57,6 +57,12 @@
         "bad_luck_rate": 1.0,
         "drop_type_hash": 995674644
       }
+    },
+    {
+      "op": "behavior",
+      "id": "void_guard",
+      "card": "void_jump_guard",
+      "values": {}
     }
   ]
 }

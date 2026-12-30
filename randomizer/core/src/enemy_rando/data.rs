@@ -1604,9 +1604,18 @@ mod tests {
     fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
         let d: &Data = data().unwrap();
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
-        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_C_TitanTektite", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
+        let falls: Vec<&str> = known.iter().filter(|k| k.1 == Some(true)).map(|k| k.0).collect();
+        let safe: Vec<&str> = known.iter().filter(|k| k.1 == Some(false)).map(|k| k.0).collect();
+        assert_eq!(falls, ["Enemy_C_DarkLink", "Enemy_C_Leever", "Enemy_C_LeeverGiant", "Enemy_C_TitanTektite", "Enemy_MiddleBoss_DarkLink", "Enemy_Spike", "Enemy_Tektite_Blue", "Enemy_Tektite_Red"]);
+        let guarded: [&str; 6] = ["Enemy_C_Gerudo", "Enemy_C_MiddleBossLizalfos", "Enemy_C_TektiteBlue", "Enemy_C_TektiteRed", "Enemy_Dinolfos", "Enemy_Lizalfos"];
+        assert_eq!(safe, [&guarded[..], &["Enemy_Stalfos"]].concat());
         for k in d.kinds.values() {
-            assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen") || n.contains("on the user's order")), "{}", k.id);
+            let note: &str = k.enters_voids_note.as_deref().unwrap_or("");
+            assert_eq!(k.enters_voids.is_some(), note.contains("seen") || note.contains("on the user's order"), "{}", k.id);
+            assert_eq!(guarded.contains(&k.id.as_str()), note.contains("void_jump_guard"), "{}", k.id);
+            if guarded.contains(&k.id.as_str()) {
+                continue;
+            }
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
                 assert_eq!(k.enters_voids, b.enters_voids, "{} takes {}'s", k.id, b.id);
             }

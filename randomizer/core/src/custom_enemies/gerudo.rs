@@ -290,7 +290,7 @@ mod tests {
         assert!(!r.join(pack_of(CLASS)).is_file());
         let b: Vec<Entry> = base(&mut rf);
         let (_, back): (Made, Vec<Entry>) = staged_pack(&mut rf);
-        assert_eq!(back.len(), b.len() + 11);
+        assert_eq!(back.len(), b.len() + 15);
         for e in b.iter().filter(|e| e.name != actor_file(BASE)) {
             assert_eq!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
         }
@@ -304,7 +304,7 @@ mod tests {
         assert_eq!(s(&a.root, &["Components", BSA_KEY]), format!("?{BSA_CLONE}"));
         let Some(Node::Map(c)) = a.root.get("Components") else { panic!() };
         let thief: Byml = y(&b, &actor_file(BASE));
-        assert_eq!(c.iter().filter(|(k, v)| thief.root.get("Components").and_then(|t| t.get(k)) != Some(v)).count(), 6);
+        assert_eq!(c.iter().filter(|(k, v)| thief.root.get("Components").and_then(|t| t.get(k)) != Some(v)).count(), 7);
         let t: Byml = y(&back, &table_file(CLASS));
         assert_eq!(s(&t.root, &["Components", "DungeonBossCommonParam"]), format!("?{}", boss_file(CLASS)));
         assert_eq!(s(&t.root, &["Components", "EnemyCommonParam"]), format!("?{COMMON_CLONE}"));
@@ -517,7 +517,7 @@ mod tests {
         let want: Vec<String> = vec![pack_of(CLASS), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), death_table()];
         assert_eq!(m.outs.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), want);
         assert!(m.grown.is_empty());
-        assert_eq!(m.sizes.len(), 14);
+        assert_eq!(m.sizes.len(), 18);
         for (p, sz) in &m.sizes {
             assert!(*sz > 0 && t.get(p).is_none(), "{p}");
         }

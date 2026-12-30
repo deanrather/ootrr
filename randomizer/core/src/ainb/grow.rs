@@ -1,6 +1,6 @@
 use super::build::LINKED;
 use super::tab::{INSZ, OUTSZ, PSZ};
-use super::Ainb;
+use super::{Ainb, EXPRS};
 use crate::error::{Error, Res};
 
 pub const S32: usize = 0;
@@ -291,6 +291,16 @@ impl Ainb {
         rec[6..8].copy_from_slice(&at.to_le_bytes());
         rec[8..12].copy_from_slice(&0u32.to_le_bytes());
         self.sync_queries(i)
+    }
+
+    pub(crate) fn move_expression(&mut self, from: usize, to: usize) -> Res<()> {
+        let (a, b): ([u8; super::EL], [u8; super::EL]) = (self.els[from], self.els[to]);
+        if a[EXPRS..EXPRS + 2] != [1, 0] || b[EXPRS..EXPRS + 2] != [0, 0] {
+            return Err(Error::Format("ainb: only a lone expression moves, to a node without one"));
+        }
+        self.els[to][EXPRS..EXPRS + 4].copy_from_slice(&a[EXPRS..EXPRS + 4]);
+        self.els[from][EXPRS..EXPRS + 4].copy_from_slice(&b[EXPRS..EXPRS + 4]);
+        Ok(())
     }
 
     pub fn queries_read(&self, i: usize) -> Vec<u16> {

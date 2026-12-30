@@ -10,6 +10,12 @@
       "values": {
         "enabled": true
       }
+    },
+    {
+      "op": "behavior",
+      "id": "void_guard",
+      "card": "void_jump_guard",
+      "values": {}
     }
   ]
 }

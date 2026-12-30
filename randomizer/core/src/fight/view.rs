@@ -2105,8 +2105,8 @@ mod tests {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 6] = [
             (include_str!("../../../../data/behaviors/Enemy_C_Dodongo.json"), 2),
-            (include_str!("../../../../data/behaviors/Enemy_C_TektiteBlue.json"), 1),
-            (include_str!("../../../../data/behaviors/Enemy_C_TektiteRed.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_C_TektiteBlue.json"), 2),
+            (include_str!("../../../../data/behaviors/Enemy_C_TektiteRed.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_BubbleBlue.json"), 3),
             (include_str!("../../../../data/behaviors/Enemy_C_BubbleWhite.json"), 4),
             (include_str!("../../../../data/behaviors/Enemy_C_BubbleGreenBig.json"), 5),
@@ -2222,7 +2222,7 @@ mod tests {
             (include_str!("../../../../data/behaviors/Enemy_C_MoblinSpear.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_Leever.json"), 4),
             (include_str!("../../../../data/behaviors/Enemy_C_LeeverGiant.json"), 4),
-            (include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json"), 4),
+            (include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json"), 5),
             (include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json"), 1),
         ];
         let c: Cards = Cards::load().unwrap();
@@ -2253,7 +2253,7 @@ mod tests {
         let recipes: [(&str, usize); 4] = [
             (include_str!("../../../../data/behaviors/Enemy_C_Anubis.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_FlareDancer.json"), 0),
-            (include_str!("../../../../data/behaviors/Enemy_C_MiddleBossLizalfos.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_C_MiddleBossLizalfos.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json"), 5),
         ];
         let c: Cards = Cards::load().unwrap();
