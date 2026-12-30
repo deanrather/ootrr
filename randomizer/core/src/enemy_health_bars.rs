@@ -95,6 +95,8 @@ const ATTN_NODE: usize = 59;
 const LOCKON_BOOL: usize = 44;
 const ENEMY_ATTN_NODE: usize = 45;
 const AFFILIATION_ENEMY: i32 = 1;
+const CHECK_NAME: &str = "QueryCheckActorFileName";
+const SELLER: &str = "Enemy_Scrub_Business";
 const SUB_S32: &str = "QueryMathSubS32";
 const UPDATE_PAR: usize = 6;
 const LIFE_BY_ACTOR: &str = "QueryLifeGetLifeByActor";
@@ -664,8 +666,13 @@ pub fn patch_navi_utility(raw: &[u8], gate_flag: Option<&str>) -> Res<Vec<u8>> {
     let active: usize = par(&mut a, "ootrr hp active", &gates)?;
     let not_enemy: usize = sleep_every(&mut a, "ootrr hp not enemy sleep")?;
     let aff_out: i16 = a.read_out(ENEMY_ATTN_NODE, 0, "Affiliation")?;
-    let is_enemy: usize = a.add_node(&Spec::query(EQUAL_S32, "ootrr hp is enemy").linked(0, "S32", ENEMY_ATTN_NODE, aff_out).constant(0, "S32Base", s32_bytes(AFFILIATION_ENEMY)).out(1, "Bool"))?;
-    move_int_plug_to_group5(&mut a, is_enemy, ENEMY_ATTN_NODE, "S32")?;
+    let name: Vec<u8> = str_bytes(&mut a, SELLER);
+    let seller: usize = a.add_node(&Spec::query(CHECK_NAME, "ootrr hp seller").constant(3, "ActorFileName", name).linked_ptr("Actor", ACTOR_LINK, ATTN_NODE).out(1, "Bool"))?;
+    feed(&mut a, ATTN_NODE, seller, "ActorLink")?;
+    let side: usize = a.add_node(&Spec::query(PICK_S32, "ootrr hp side").linked(0, "FalseValue", ENEMY_ATTN_NODE, aff_out).constant(0, "TrueValue", s32_bytes(0)).linked(1, "Bool", seller, 0).out(0, "S32"))?;
+    move_int_plug_to_group5(&mut a, side, ENEMY_ATTN_NODE, "FalseValue")?;
+    let is_enemy: usize = a.add_node(&Spec::query(EQUAL_S32, "ootrr hp is enemy").linked(0, "S32", side, 0).constant(0, "S32Base", s32_bytes(AFFILIATION_ENEMY)).out(1, "Bool"))?;
+    move_int_plug_to_group5(&mut a, is_enemy, side, "S32")?;
     let settled: usize = after_navi_settles(&mut a, active)?;
     let enemy: usize = a.add_node(&switch("ootrr hp enemy", is_enemy, settled, not_enemy))?;
     let sleep_all: usize = sleep_every(&mut a, "ootrr hp sleep all")?;
@@ -848,6 +855,9 @@ mod tests {
             (util.el_name(x.src as usize).to_string(), util.s(w & !LINKED).to_string())
         };
         let from = |i: usize, k: usize, name: &str, node: &str, out: &str| assert_eq!(source(i, k, name), (node.to_string(), out.to_string()), "node {i} {name}");
+        let seller: usize = one(CHECK_NAME);
+        from(seller, 5, "Actor", "QueryGetNaviAttentionInfo", "ActorLink");
+        assert_eq!(util.input(5, util.find_in(seller, 5, "Actor").unwrap()).unwrap().src as usize, ATTN_NODE);
         from(one(SUB_VEC), 4, "InputA", CAMERA, "Position");
         from(one(SUB_VEC), 4, "InputB", SPLIT, "Translation");
         let locals: Vec<usize> = util.find_els(TO_LOCAL);
@@ -937,9 +947,10 @@ mod tests {
         navi: [f32; 3],
         yaw: f32,
         held: f32,
+        target: &'static str,
     }
 
-    const AHEAD: View = View { camera: [0.0, 0.0, 1.0], navi: [0.0; 3], yaw: 0.0, held: 1.0 };
+    const AHEAD: View = View { camera: [0.0, 0.0, 1.0], navi: [0.0; 3], yaw: 0.0, held: 1.0, target: "Enemy_Stalfos" };
 
     fn spun(yaw: f32, [x, y, z]: [f32; 3]) -> [f32; 3] {
         let (sin, cos): (f32, f32) = yaw.sin_cos();
@@ -1011,8 +1022,14 @@ mod tests {
 
         fn truth(&self, i: usize) -> bool {
             let ask: usize = self.wire(i, 1, "Bool").0 as usize;
-            assert_eq!(self.a.el_name(ask), LESS_S32);
-            self.number(ask, "S32") < self.number(ask, "S32Base")
+            match self.a.el_name(ask) {
+                LESS_S32 => self.number(ask, "S32") < self.number(ask, "S32Base"),
+                CHECK_NAME => {
+                    assert_eq!(self.a.input(5, self.a.find_in(ask, 5, "Actor").unwrap()).unwrap().src as usize, ATTN_NODE);
+                    self.a.in_str(ask, "ActorFileName").unwrap() == self.view.target
+                }
+                n => panic!("{n} gives no answer"),
+            }
         }
 
         fn float(&self, i: usize, name: &str) -> f32 {
@@ -1212,6 +1229,14 @@ mod tests {
     }
 
     #[test]
+    fn bug_no_hearts_show_on_a_business_scrub_but_other_scrubs_keep_theirs() {
+        let Some(g) = Graph::open() else { return };
+        for (target, hp, hearts) in [("Enemy_Scrub_Business", 100, 0), ("Enemy_Scrub_Mad", 1, 1), ("Enemy_Scrub_Deku", 100, 25), ("Enemy_Scrub_Deku_Brothers", 100, 25), ("Enemy_Stalfos", 12, 3)] {
+            assert_eq!(g.seen(View { target, ..AHEAD }, (true, 1), hp, hp).len(), hearts, "{target} {hp}/{hp}");
+        }
+    }
+
+    #[test]
     fn bug_the_hearts_stay_hidden_until_navi_settles_above_the_enemy() {
         let Some(g) = Graph::open() else { return };
         assert_eq!(audit(&g.a), Vec::<String>::new());
@@ -1307,7 +1332,7 @@ mod tests {
                 let (sin, cos): (f32, f32) = side.to_radians().sin_cos();
                 let (rise, flat): (f32, f32) = pitch.to_radians().sin_cos();
                 let line: [f32; 3] = [flat * sin, rise, flat * cos];
-                let view: View = View { camera: [0, 1, 2].map(|n| navi[n] + 4.0 * line[n]), navi, yaw: yaw.to_radians(), held: 1.0 };
+                let view: View = View { camera: [0, 1, 2].map(|n| navi[n] + 4.0 * line[n]), navi, yaw: yaw.to_radians(), ..AHEAD };
                 let shown: Vec<Heart> = g.seen(view, (true, 1), now, max);
                 assert_eq!(shown.len(), plain.len());
                 for (h, p) in shown.iter().zip(&plain) {
