@@ -107,7 +107,7 @@ fn list(y: &mut Byml) -> Res<&mut Vec<Node>> {
     y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("gold twins: the scene has no actor list"))
 }
 
-fn strip_drop(t: &mut Node) {
+pub fn strip_drop(t: &mut Node) {
     let mut dy: Node = match t.get("Dynamic") {
         Some(d @ Node::Map(_)) => d.clone(),
         _ => Node::Map(Vec::new()),
