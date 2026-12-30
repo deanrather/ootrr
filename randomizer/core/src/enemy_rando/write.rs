@@ -584,7 +584,9 @@ fn settle(a: &Nd, n: &mut Nd, (from, to): (&ed::Kind, &ed::Kind), tilts: bool, p
     let Some(m) = mount_of(a) else {
         return fate;
     };
-    let (Mount::Wall(yaw) | Mount::Ceiling(yaw)) = m;
+    let yaw: f64 = match m {
+        Mount::Wall(yaw) | Mount::Ceiling(yaw) => yaw,
+    };
     set_rot(n, [0.0, yaw, 0.0]);
     match m {
         Mount::Wall(_) if to.anchors.contains(&ed::Anchor::Floor) => Fate::Opened,
