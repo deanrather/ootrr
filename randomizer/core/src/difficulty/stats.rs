@@ -1,4 +1,7 @@
+use crate::ainb::build::Spec;
+use crate::ainb::{Ainb, Input};
 use crate::byml::{Byml, Node};
+use crate::custom_enemies::readback::{self as rb, Keep};
 use crate::error::{Error, Res};
 
 pub const LIFE_DIR: &str = "Life/LifeParameters/";
@@ -19,6 +22,13 @@ pub(crate) const GANON_FLY: &str = "Game/BSA/ActionVerbContainerSelector/Enemy_D
 pub(crate) const KOTAKE_LIFE: i32 = 12;
 pub(crate) const KOTAKE_PARAM: &str = "Game/KotakeParam/Enemy_DungeonBoss_Kotake.game__enemy__KotakeParam.bgyml";
 pub(crate) const KOTAKE_MANAGER: &str = "Component/Blackboard/BlackboardParamTable/Enemy_KotakeKoumeBattleManager.engine__component__BlackboardParamTable.bgyml";
+pub const KNUCKLE_INT: &str = "AI/Enemy_IronKnuckle.interruptseq.root.ainb";
+pub const KNUCKLE_LIFE: &str = "Enemy_IronKnuckle";
+pub const KNUCKLE_ARMOR_SHED_PCT: f32 = 0.50;
+const KNUCKLE_ARMOR_LIFE: i32 = 10;
+const LEQ_S32: &str = "SelectorMathLessOrEqualS32";
+const LEQ_F32: &str = "SelectorMathLessOrEqualF32";
+const LIFE_QUERY: &str = "QueryActorLife";
 
 pub fn stem<'a>(name: &'a str, dir: &str, ext: &str) -> Option<&'a str> {
     name.strip_prefix(dir)?.strip_suffix(ext)
@@ -244,9 +254,92 @@ pub(crate) fn kotake_sync(raw: &[u8], max: i32) -> Res<Option<Vec<u8>>> {
     Ok(Some(done(&y, raw)?))
 }
 
+fn kid(a: &Ainb, el: usize, name: &str) -> Res<(usize, usize)> {
+    let first: usize = a.params[el].pl[2][1] as usize;
+    let at: usize = a.params[el].group(2).iter().position(|p| a.s(p.b) == name).ok_or(Error::Format("knuckle armor: a life check has lost a branch"))?;
+    Ok((first + at, a.params[el].plugs[first + at].a as usize))
+}
+
+pub fn knuckle_armor_percent(raw: &[u8], pct: f32) -> Res<Option<Vec<u8>>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let death: usize = a
+        .find_els(LEQ_S32)
+        .into_iter()
+        .find(|&i| a.in_s32(i, "S32Base") == Some(0))
+        .ok_or(Error::Format("knuckle armor: the interrupt graph has no death check"))?;
+    let (plug, old): (usize, usize) = kid(&a, death, "if_false")?;
+    if a.el_name(old) != LEQ_S32 || a.in_s32(old, "S32Base") != Some(KNUCKLE_ARMOR_LIFE) {
+        return Ok(None);
+    }
+    let src: Input = a.find_in(old, 0, "S32").and_then(|g| a.input(0, g)).ok_or(Error::Format("knuckle armor: the armor check reads no life"))?;
+    let life: usize = usize::try_from(src.src).map_err(|_| Error::Format("knuckle armor: the armor check reads no node"))?;
+    if a.el_name(life) != LIFE_QUERY {
+        return Err(Error::Format("knuckle armor: the armor check does not read the actor's life"));
+    }
+    let (_, shed): (usize, usize) = kid(&a, old, "if_true")?;
+    let (_, keep): (usize, usize) = kid(&a, old, "if_false")?;
+    let at: i16 = a.read_out(life, 2, "RemainingPercent")?;
+    let new: usize = a.add_node(
+        &Spec::node(LEQ_F32, "ootrr knuckle armor percent")
+            .prop(1, "NoChangeWhenChildIsBusy", 1u32.to_le_bytes().to_vec())
+            .prop(1, "SelectChildOnEnterOnly", 0u32.to_le_bytes().to_vec())
+            .linked(2, "F32", life, at)
+            .constant(2, "F32Base", pct.to_le_bytes().to_vec())
+            .kid(shed, "if_true")
+            .kid(keep, "if_false"),
+    )?;
+    a.params[death].plugs[plug].a = new as u32;
+    rb::sound(&a, format_args!("knuckle armor: "), "; ")?;
+    Ok(Some(rb::graph(&a, Keep::Links, Error::Format("knuckle armor: the written graph does not read back"))?))
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::romfs::Romfs;
+    use crate::sarc::{self, Entry};
+
+    const KNIGHTS: [&str; 3] = ["White", "Silver", "Black"];
+
+    pub(crate) fn assert_sheds_at_half(raw: &[u8], who: &str) {
+        let a: Ainb = Ainb::parse(raw).unwrap();
+        assert!(crate::ainb::audit(&a).is_empty(), "{who}: {:?}", crate::ainb::audit(&a));
+        assert_eq!(a.in_s32(6, "S32Base"), Some(0), "{who}");
+        let sel: usize = kid(&a, 6, "if_false").unwrap().1;
+        assert_eq!(a.el_name(sel), LEQ_F32, "{who}");
+        let base: Input = a.input(2, a.find_in(sel, 2, "F32Base").unwrap()).unwrap();
+        assert_eq!(base.val, 0.5f32.to_le_bytes().to_vec(), "{who}");
+        let x: Input = a.input(2, a.find_in(sel, 2, "F32").unwrap()).unwrap();
+        assert_eq!(a.el_name(x.src as usize), LIFE_QUERY, "{who}");
+        let out: usize = a.output_ids(x.src as usize, 2)[x.plug as usize];
+        assert_eq!(a.out_name(2, out), Some("RemainingPercent"), "{who}");
+        assert_ne!(a.out_word(x.src as usize, 2, x.plug as usize).unwrap() & crate::ainb::build::LINKED, 0, "{who}");
+        assert_eq!((kid(&a, sel, "if_true").unwrap().1, kid(&a, sel, "if_false").unwrap().1), (4, 22), "{who}");
+        assert_eq!((a.prop_bool(sel, "NoChangeWhenChildIsBusy"), a.prop_bool(sel, "SelectChildOnEnterOnly")), (Some(true), Some(false)), "{who}");
+        assert!(a.parents_of(0).is_empty(), "{who}: the 10 health check still runs");
+    }
+
+    #[test]
+    fn bug_iron_knuckle_armor_shed_uses_remaining_percent_not_absolute_hp() {
+        let Some(root) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut outs: Vec<Vec<u8>> = Vec::new();
+        for k in KNIGHTS {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&format!("Pack/Actor/Enemy_IronKnuckle_{k}.pack.zs")).unwrap()).unwrap();
+            let raw: &[u8] = &sarc::get(&es, KNUCKLE_INT).unwrap().data;
+            let was: Ainb = Ainb::parse(raw).unwrap();
+            assert_eq!(kid(&was, 6, "if_false").unwrap().1, 0, "{k}");
+            assert_eq!((was.el_name(0), was.in_s32(0, "S32Base")), (LEQ_S32, Some(KNUCKLE_ARMOR_LIFE)), "{k}");
+            let out: Vec<u8> = knuckle_armor_percent(raw, KNUCKLE_ARMOR_SHED_PCT).unwrap().unwrap();
+            assert_sheds_at_half(&out, k);
+            assert!(knuckle_armor_percent(&out, KNUCKLE_ARMOR_SHED_PCT).unwrap().is_none(), "{k}");
+            outs.push(out);
+        }
+        assert!(outs.windows(2).all(|w| w[0] == w[1]), "the packs share this path, so every copy must match");
+    }
 
     #[test]
     fn names_pick_enemies_and_leave_the_player_alone() {
