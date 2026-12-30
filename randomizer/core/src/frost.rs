@@ -1316,7 +1316,7 @@ mod tests {
     }
 
     fn pack_anims(es: &[Entry], name: &str) -> Vec<String> {
-        let (p, c) = pool_and_chain(es, name);
+        let (p, c): (crate::pickup_pack::closure::Pool, crate::pickup_pack::closure::Chain) = pool_and_chain(es, name);
         let Some(f) = c.comps.get(crate::soul_model::ANIM_REF).and_then(|v| crate::pickup_pack::closure::norm(v)) else { return Vec::new() };
         let l: Option<Node> = crate::pickup_pack::kit::inherited(&p, &f, crate::soul_model::ANIM_LIST).unwrap();
         l.map(|l| anim_names(&Node::Map(vec![(crate::soul_model::ANIM_LIST.to_string(), l)]))).unwrap_or_default()
@@ -1390,7 +1390,7 @@ mod tests {
                 _ => continue,
             };
             let es: &Vec<Entry> = &packs[&n];
-            let (p, c) = pool_and_chain(es, &n);
+            let (p, c): (crate::pickup_pack::closure::Pool, crate::pickup_pack::closure::Chain) = pool_and_chain(es, &n);
             let own: String = crate::pickup_pack::model::anim_file(&n);
             assert_eq!(c.comps[crate::soul_model::ANIM_REF], format!("?{own}"), "{n}");
             let names: Vec<String> = pack_anims(es, &n);

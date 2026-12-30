@@ -99,6 +99,8 @@ pub(crate) fn fit(rst: &mut Rst, was: &[u8], now: &[u8]) -> Res<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf as PB;
+
     use super::*;
     use crate::soul_model::PROJECT_ROW;
 
@@ -109,7 +111,7 @@ mod tests {
 
     #[test]
     fn feat_cold_animation_flips_only_rotate_obj_y_curve() {
-        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        let p: PB = ootrr_game::test_romfs::path();
         if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
             return;

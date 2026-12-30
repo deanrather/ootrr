@@ -435,7 +435,7 @@ fn cube(v: f32) -> Node {
     Node::Map(["X", "Y", "Z"].iter().map(|k| (k.to_string(), Node::F32(v))).collect())
 }
 
-pub(crate) fn swap_anims(list:&mut Vec<Node>, own: &str, extra: &[String]) -> Res<()> {
+pub(crate) fn swap_anims(list: &mut Vec<Node>, own: &str, extra: &[String]) -> Res<()> {
     let mut hit: bool = false;
     for e in list.iter_mut() {
         if e.get(PROJECT_ROW).and_then(Node::as_str) == Some(COMMON_ANIM) {
