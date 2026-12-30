@@ -17,8 +17,8 @@ const MOVE_ANIM: &str = "Variation";
 const ICON_TEMPLATE: &str = "P_TMelodyIconBG_00";
 const ANIM_TEMPLATE: &str = "IsPlayer";
 const GROUP_POS: (f32, f32) = (0.0, -92.0);
-const ICON_POS: (f32, f32) = (315.0, 0.0);
-const ICON_WH: (f32, f32) = (75.0, 75.0);
+const ICON_POS: (f32, f32) = (195.0, 0.0);
+const ICON_WH: (f32, f32) = (135.0, 135.0);
 const COPIES: usize = 4;
 
 pub fn anim_of(b: Badge) -> &'static str {

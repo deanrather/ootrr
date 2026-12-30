@@ -179,7 +179,7 @@ fn feat_real_romfs_the_region_box_holds_two_hidden_icons_that_follow_the_counter
         assert!(moved.contains(&Some((collect, buil::MOVE_Y_TARGET))) && moved.last() == Some(&Some((first, buil::MOVE_Y_TARGET))));
         for (k, (pane, badge, cy)) in [(HERO_PANE.0, Badge::Hero, hud::MAP_WOTH_CY), (FOOL_PANE.0, Badge::Fool, hud::MAP_FOOL_CY)].into_iter().enumerate() {
             let v: buil::PictureView = buil::picture_view(&e.data, pane).unwrap();
-            assert_eq!((v.pane.idx, v.pane.parent as usize, v.pane.pos, v.pane.wh), (first + 1 + k, first, (315.0, 0.0), (75.0, 75.0)));
+            assert_eq!((v.pane.idx, v.pane.parent as usize, v.pane.pos, v.pane.wh), (first + 1 + k, first, (195.0, 0.0), (135.0, 135.0)));
             assert_eq!(v.tex, hud::TEX_NAME);
             let (_, at): ((f32, f32), (f32, f32)) = hud::icon_uv(hud::MAP_BADGE_X, cy);
             assert!((v.uv_offset.0 - at.0).abs() < 1e-4 && (v.uv_offset.1 - at.1).abs() < 1e-4);
