@@ -1233,6 +1233,20 @@ pub fn build_data_held_with(
             grown += crate::staging::grow_out(&mut rf, t, &o)?;
         }
     }
+    if p.difficulty.respawn == crate::difficulty::respawn::Mode::OnDefeat {
+        let respawn_outs: Vec<crate::staging::Out> = crate::staging::with_staged(&work, |have| crate::difficulty::respawn::stage::stage(&mut rf, have))?;
+        crate::staging::once("enemy respawn", respawn_outs.iter().map(|o| o.path.as_str()))?;
+        for o in respawn_outs {
+            pk.write_romfs(&o.path, &o.z)?;
+            extra += 1;
+            if rst.is_none() {
+                rst = Some(rsizetable::load(&mut rf)?);
+            }
+            if let Some(t) = rst.as_mut() {
+                grown += crate::staging::grow_out(&mut rf, t, &o)?;
+            }
+        }
+    }
     if p.difficulty.no_hearts {
         let mut skip: BS<u64> = twins.legacy_rows().into_iter().collect();
         skip.extend(ts.iter().filter(|t| t.new_actor == crate::difficulty::drops::HEART_ACTOR).map(|t| t.hash));

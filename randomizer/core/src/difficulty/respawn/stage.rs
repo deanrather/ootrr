@@ -6,16 +6,19 @@ use crate::byml::{Byml, Node};
 use crate::chest_slot::LIST;
 use crate::difficulty::extras::{files, gyaml, raw, EXT, SKIP_DIR};
 use crate::difficulty::gates::GRAPH;
+use crate::difficulty::respawn::gold::{self, Gold};
 use crate::difficulty::respawn::killer::{
     self, DEAD_PREFIX, FAMILY_PREFIX, GEN_PREFIX, PENDING_KILLER, PLAYER_PACKS, RETRY_AINB,
 };
 use crate::difficulty::respawn::logic::{self, INST};
 use crate::difficulty::respawn::{always, files as death_files, is_ordinary};
+use crate::difficulty::size_data;
 use crate::enemy_rando::data as ed;
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of;
 use crate::qol::{edit_plain, edit_zs, Have};
 use crate::romfs::Romfs;
+use crate::slice::skull_edit::SKULL;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
@@ -39,13 +42,13 @@ pub fn family_map() -> Res<BM<String, String>> {
     Ok(out)
 }
 
-fn logic_path(module_ref: &str) -> Option<String> {
+pub fn logic_path(module_ref: &str) -> Option<String> {
     let file: &str = module_ref.rsplit('/').next()?;
     let stem: &str = file.strip_suffix(".logic.module.ain")?;
     Some(format!("Logic/{stem}.logic.module.ainb"))
 }
 
-fn module_ref_of(stem: &str) -> String {
+pub fn module_ref_of(stem: &str) -> String {
     format!("Logic/Module/{stem}/{stem}.logic.module.ain")
 }
 
@@ -100,8 +103,34 @@ fn find_actor_el(a: &Ainb, inst: &str) -> Option<usize> {
     })
 }
 
+fn module_bytes(rf: &Romfs, have: Have, staged_logic: &HM<String, Vec<u8>>, path: &str) -> Res<Vec<u8>> {
+    if let Some(b) = staged_logic.get(path) {
+        return Ok(b.clone());
+    }
+    if let Some(b) = have(path) {
+        return Ok(b);
+    }
+    rf.read_opt(path)?.ok_or_else(|| E::Msg(format!("respawn stage: a map names the logic module {path}, which neither the mod nor the game has")))
+}
+
+fn sized_map(fams: &BM<String, String>) -> Res<BM<String, String>> {
+    let t: &size_data::SizeTable = size_data::table()?;
+    let mut out: BM<String, String> = BM::new();
+    for (kind, tiers) in &t.kinds {
+        if let Some(fam) = fams.get(kind) {
+            out.extend(tiers.values().map(|s| (s.actor.clone(), fam.clone())));
+        }
+    }
+    Ok(out)
+}
+
 pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
-    let fams: BM<String, String> = family_map()?;
+    Ok(stage_with(rf, have)?.0)
+}
+
+pub fn stage_with(rf: &mut Romfs, have: Have) -> Res<(Vec<Out>, Gold)> {
+    let mut fams: BM<String, String> = family_map()?;
+    let sized: BM<String, String> = sized_map(&fams)?;
     let bancs: Vec<String> = files(rf)?
         .into_iter()
         .filter(|p| p.ends_with(EXT) && !p.starts_with(SKIP_DIR) && !p.starts_with("AoC1/"))
@@ -116,14 +145,20 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     let mut family_slots: BM<String, usize> = BM::new();
     let mut staged_logic: HM<String, Vec<u8>> = HM::new();
     let mut wired_hashes: BS<u64> = BS::new();
+    let mut golds: Gold = Gold::default();
 
     for path in &bancs {
         let (bytes, dict): (Vec<u8>, Option<u32>) = raw(rf, have, path)?;
         let mut y: Byml = Byml::parse(&bytes)?;
         let mut candidates: Vec<(u64, String)> = Vec::new();
+        let mut has_gold: bool = false;
         if let Some(acts) = y.root.get("Actors").and_then(Node::as_arr) {
             for a in acts {
                 let g: &str = gyaml(a);
+                has_gold |= g == SKULL;
+                if let Some(fam) = sized.get(g) {
+                    fams.insert(g.to_string(), fam.clone());
+                }
                 if let (Some(h), Some(fam)) = (hash_of(a), fams.get(g))
                     && wired_hashes.insert(h)
                 {
@@ -131,7 +166,7 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
                 }
             }
         }
-        if candidates.is_empty() {
+        if candidates.is_empty() && !has_gold {
             continue;
         }
         let stem: String = map_stem(path);
@@ -166,17 +201,7 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
                 if hits.is_empty() {
                     continue;
                 }
-                let src_bytes: Vec<u8> = match staged_logic.get(&src_path) {
-                    Some(b) => b.clone(),
-                    None => match have(&src_path) {
-                        Some(b) => b,
-                        None => match rf.read_opt(&src_path)? {
-                            Some(b) => b,
-                            None => continue,
-                        },
-                    },
-                };
-                let mut a: Ainb = Ainb::parse(&src_bytes)?;
+                let mut a: Ainb = Ainb::parse(&module_bytes(rf, have, &staged_logic, &src_path)?)?;
                 let mut wired_any: bool = false;
                 for (h, inst, fam) in &hits {
                     if let Some(el) = find_actor_el(&a, inst) {
@@ -240,6 +265,10 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
             banc_dirty = true;
         }
 
+        let twins: Vec<(String, Vec<u8>)> = gold::stage_map(&mut golds, &mut y, &bytes, &stem, &mut family_slots, &mut |p: &str| module_bytes(rf, have, &staged_logic, p))?;
+        banc_dirty |= !twins.is_empty();
+        staged_logic.extend(twins);
+
         if banc_dirty {
             let out_bytes: Vec<u8> = y.write()?;
             let z: Vec<u8> = zs::compress_raw(&out_bytes, dict.or(Some(BANC_DICT)))?;
@@ -270,6 +299,9 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
             ram_strs.push((key, fam.clone()));
         }
     }
+    if family_slots.contains_key(gold::FAMILY) {
+        ram_strs.push((format!("{FAMILY_PREFIX}{SKULL}"), gold::FAMILY.to_string()));
+    }
     outs.push(edit_zs(rf, have, LIST, |raw_list| {
         let mut y: Byml = Byml::parse(raw_list)?;
         saved::add_ints_with(&mut y, &gen_rows)?;
@@ -278,7 +310,7 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
         y.write()
     })?);
 
-    Ok(outs)
+    Ok((outs, golds))
 }
 
 #[cfg(test)]
@@ -316,5 +348,74 @@ mod tests {
         }
         let logic_count: usize = outs.iter().filter(|o| o.path.starts_with("Logic/")).count();
         assert!(logic_count > 10, "expected staged logic modules, got {logic_count}");
+    }
+
+    #[test]
+    fn gold_skulltulas_get_76_twins_and_every_original_stays_as_it_was() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let (outs, golds): (Vec<Out>, Gold) = stage_with(&mut rf, &none).unwrap();
+        let mut why: BM<&str, usize> = BM::new();
+        for w in golds.skipped.values() {
+            *why.entry(*w).or_insert(0) += 1;
+        }
+        eprintln!("gold skulltulas: {} twins, skipped {why:?}", golds.slots.len());
+        assert_eq!(golds.slots.len(), 76);
+        assert_eq!(why, BM::from([(gold::SKIP_SOIL, 10), (gold::SKIP_NESTED, 8), (gold::SKIP_CIRCULAR, 5), (gold::SKIP_WARP, 1)]));
+        assert!(!golds.slots.keys().any(|h| golds.skipped.contains_key(h)));
+        let twins: BS<u64> = golds.slots.keys().map(|h| gold::twin_hash(*h)).collect();
+        let slots: BS<i32> = golds.slots.values().copied().collect();
+        assert_eq!((twins.len(), slots.len()), (76, 76));
+
+        let mut kept: usize = 0;
+        for o in outs.iter().filter(|o| o.path.starts_with("Banc/")) {
+            let old: Byml = Byml::parse(&rf.read_zs(&o.path).unwrap()).unwrap();
+            let new: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let before: &[Node] = old.root.get("Actors").and_then(Node::as_arr).unwrap();
+            let after: &[Node] = new.root.get("Actors").and_then(Node::as_arr).unwrap();
+            assert_eq!(&after[..before.len()], before, "{}: an original actor changed", o.path);
+            assert!(!before.iter().any(|a| hash_of(a).is_some_and(|h| twins.contains(&h))), "{}", o.path);
+            for t in &after[before.len()..] {
+                assert!(twins.contains(&hash_of(t).unwrap()), "{}", o.path);
+                assert!(t.get("Dynamic").unwrap().get(crate::pots::DROP).is_none());
+                assert_eq!(t.get("Dynamic").unwrap().get("Drop__DropTable").and_then(Node::as_str), Some("None"));
+            }
+            kept += before.iter().filter(|a| gyaml(a) == SKULL).count();
+        }
+        eprintln!("gold skulltulas: {kept} original map entries unchanged");
+        for o in outs.iter().filter(|o| o.path.starts_with("Logic/")) {
+            let a: Ainb = Ainb::parse(&o.z).unwrap();
+            assert!(audit(&a).is_empty(), "{}", o.path);
+        }
+    }
+
+    #[test]
+    fn a_missing_logic_module_is_an_error() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let path: &str = "Logic/Ootrr_NotThere.logic.module.ainb";
+        assert!(module_bytes(&rf, &none, &HM::new(), path).unwrap_err().to_string().contains(path));
+        let held = |p: &str| -> Option<Vec<u8>> { (p == path).then(|| vec![7]) };
+        assert_eq!(module_bytes(&rf, &held, &HM::new(), path).unwrap(), vec![7]);
+    }
+
+    #[test]
+    fn a_sized_enemy_counts_for_the_family_of_its_kind() {
+        let fams: BM<String, String> = family_map().unwrap();
+        let sized: BM<String, String> = sized_map(&fams).unwrap();
+        assert!(!sized.is_empty());
+        for (kind, tiers) in &size_data::table().unwrap().kinds {
+            for s in tiers.values() {
+                assert_eq!(sized.get(&s.actor), fams.get(kind), "{kind}");
+            }
+        }
     }
 }

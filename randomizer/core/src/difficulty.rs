@@ -1005,9 +1005,6 @@ pub(crate) fn stage_planned_holders(rf: &mut Romfs, o: &Opts, have: Have, seed: 
         step(rf, &mut outs, have, stalfos_hidden::stage)?;
         notes.push(stalfos_hidden::NOTE.to_string());
     }
-    if o.respawn == respawn::Mode::OnDefeat {
-        step(rf, &mut outs, have, respawn::stage::stage)?;
-    }
     let mut size_puts: Vec<enemy_write::Put> = Vec::new();
     if o.random_sizes {
         size_puts.extend(puts.iter().filter(|p| !p.id.starts_with(ambush::ROW)).cloned());

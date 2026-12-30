@@ -1,8 +1,11 @@
 use std::collections::HashSet as HS;
 
+pub mod gold;
 pub mod killer;
 pub mod logic;
 pub mod stage;
+#[cfg(test)]
+mod whole;
 
 use crate::byml::{Byml, Node};
 use crate::enemy_rando::data as ed;
@@ -116,7 +119,7 @@ impl Mode {
             Mode::Always => Some("Most ordinary enemies come back when you leave their room or area and return. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs stay beaten. Experimental, untested in the game."),
             Mode::Sometimes => None,
             Mode::Never => Some("Defeated ordinary enemies stay dead for the rest of the playthrough, including extra enemies. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs keep their usual behavior. Experimental, untested in the game."),
-            Mode::OnDefeat => Some("Defeated ordinary enemies stay dead until an enemy of that family defeats Link and you choose Try Again. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs keep their usual behavior. Experimental, untested in the game."),
+            Mode::OnDefeat => Some("Defeated ordinary enemies stay dead until an enemy of that family defeats Link and you choose Try Again. Most Gold Skulltulas you already collected come back with the Skulltulas and are meant to drop nothing. Bosses, minibosses, Poes and Deku Scrubs keep their usual behavior. Experimental, untested in the game."),
         }
     }
 }
