@@ -43,6 +43,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(fast::reveal::files());
     out.insert(intro_skip::FILE.to_string());
     out.extend(crate::qol::files());
+    out.extend(crate::qol::navi_return::sources());
     out.extend(SPOTS.iter().map(|s| s.flow.to_string()));
     out.extend(song_models::SONGS.iter().map(|s| song_models::pack_of(s)));
     out.extend(crate::soul_model::sources());
@@ -118,6 +119,15 @@ mod tests {
         let l: Vec<String> = list(&d);
         for (f, _) in crate::difficulty::flows::BOTTLE_FLOWS {
             assert!(l.iter().any(|x| x == f), "missing {f}");
+        }
+    }
+
+    #[test]
+    fn feat_the_list_names_every_file_the_navi_warp_animation_copies() {
+        let d: Data = Data::load().unwrap();
+        let l: Vec<String> = list(&d);
+        for p in crate::qol::navi_return::sources() {
+            assert!(l.contains(&p), "missing {p}");
         }
     }
 
