@@ -46,7 +46,8 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "face_frames", title: "Turn length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120. The enemy stops turning after this many frames of the charge. 0, or the charge length or more, turns for the whole charge." },
         ParamDef { key: "face_bone", title: "Turning bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to turn the whole enemy. For a rooted enemy that never turns its body (Deku Baba), name the bone to aim at the target with ExecutePhysicsBoneMatrixControl (for example Body_Root). The bone then holds its heading until the opening ends." },
         ParamDef { key: "spin_revolutions", title: "Spin turns", unit: Unit::None, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 to face target normally, or 0.25 to 4.0 full 360-degree spins in place during the charge." },
-        ParamDef { key: "spin_as", title: "Spin AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional partial ASCommand played at Spin AS rate during the spin charge and at rate 1.0 during the opening (for example RootsRotate)." },
+        ParamDef { key: "spin_as", title: "Spin AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional partial ASCommand played at Spin AS rate during the spin charge and at rate 1.0 during the opening (for example RootsRotate), unless Spin end AS command is set." },
+        ParamDef { key: "spin_end_as", title: "Spin end AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional partial ASCommand played on Spin AS slot at rate 1.0 when the spin charge ends or is interrupted. Leave empty to reuse Spin AS command." },
         ParamDef { key: "spin_partial", title: "Spin AS slot", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Leaf"), tried: Tried::No, choices: &[], note: "Partial animation slot for Spin AS command." },
         ParamDef { key: "spin_as_rate", title: "Spin AS rate", unit: Unit::None, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.25 to 4.0 playback rate for Spin AS command during the spin charge." },
         ParamDef { key: "speed", title: "Shot speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::No, choices: &[], note: "1 to 40 metres a second towards the target." },
@@ -95,6 +96,7 @@ struct Shot<'a> {
 struct Spin<'a> {
     revolutions: f32,
     command: &'a str,
+    end_command: &'a str,
     partial: &'a str,
     rate: f32,
 }
@@ -231,7 +233,7 @@ fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     let mut parts: Vec<usize> = vec![timer, play];
     if let Some(spin) = shot.spin.as_ref() {
         let secs: f32 = shot.charge as f32 / 60.0;
-        parts.extend(spin_parts(a, &format!("{seed} charge spin"), spin, TAU * spin.revolutions / secs, spin.rate)?);
+        parts.extend(spin_parts(a, &format!("{seed} charge spin"), (spin.command, spin.partial), TAU * spin.revolutions / secs, spin.rate)?);
     } else if shot.face_bone.is_empty() {
         parts.push(face_during(a, &format!("{seed} charge"), shot)?);
     }
@@ -291,10 +293,10 @@ pub(super) fn halt(a: &mut Ainb, seed: &str) -> Res<usize> {
     a.add_node(&stop)
 }
 
-fn spin_parts(a: &mut Ainb, seed: &str, spin: &Spin, rad_per_sec: f32, rate: f32) -> Res<Vec<usize>> {
+fn spin_parts(a: &mut Ainb, seed: &str, (cmd, partial): (&str, &str), rad_per_sec: f32, rate: f32) -> Res<Vec<usize>> {
     let mut out: Vec<usize> = vec![const_spin(a, seed, rad_per_sec)?];
-    if !spin.command.is_empty() {
-        out.push(partial_play(a, &format!("{seed} anim"), spin.command, spin.partial, rate)?);
+    if !cmd.is_empty() {
+        out.push(partial_play(a, &format!("{seed} anim"), cmd, partial, rate)?);
     }
     Ok(out)
 }
@@ -315,7 +317,7 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     };
     let mut leave: usize = sleep_unfired(a, &format!("{seed} leave"))?;
     if let Some(spin) = shot.spin.as_ref() {
-        for (i, part) in spin_parts(a, &format!("{seed} spin cut"), spin, 0.0, 1.0)?.into_iter().enumerate() {
+        for (i, part) in spin_parts(a, &format!("{seed} spin cut"), (spin.end_command, spin.partial), 0.0, 1.0)?.into_iter().enumerate() {
             leave = a.add_node(&hook::both(&format!("{seed} leave and spin cut {i}"), leave, part))?;
         }
     }
@@ -323,7 +325,7 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
         let mut open: usize = pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?;
         if let Some(spin) = shot.spin.as_ref() {
             let mut parts: Vec<usize> = vec![open];
-            parts.extend(spin_parts(a, &format!("{seed} opening spin end"), spin, 0.0, 1.0)?);
+            parts.extend(spin_parts(a, &format!("{seed} opening spin end"), (spin.end_command, spin.partial), 0.0, 1.0)?);
             open = a.add_node(&timed(&format!("{seed} opening and spin end"), &parts))?;
         }
         if !shot.charge_fx.is_empty() {
@@ -456,6 +458,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     let spin_revolutions: f32 = param_f32(&CARD, values, "spin_revolutions", at)?;
     let spin_as: String = param_str(&CARD, values, "spin_as", at)?;
+    let spin_end_as: String = param_str(&CARD, values, "spin_end_as", at)?;
     let spin_partial: String = param_str(&CARD, values, "spin_partial", at)?;
     let spin_as_rate: f32 = param_f32(&CARD, values, "spin_as_rate", at)?;
     if !(0.0..=4.0).contains(&spin_revolutions) || (spin_revolutions > 0.0 && spin_revolutions < 0.25) || !(0.25..=4.0).contains(&spin_as_rate) {
@@ -464,6 +467,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if spin_as.len() > 64 || !spin_as.bytes().all(|b| b.is_ascii_graphic()) {
         return Err(refuse(format!("Invalid spin_as {spin_as:?}")).into());
     }
+    if !spin_end_as.is_empty() && (!valid_command_name(&spin_end_as) || spin_end_as.contains(' ')) {
+        return Err(refuse(format!("Invalid spin_end_as {spin_end_as:?}")).into());
+    }
     if spin_partial.is_empty() || spin_partial.len() > 64 || !spin_partial.bytes().all(|b| b.is_ascii_graphic()) {
         return Err(refuse(format!("Invalid spin_partial {spin_partial:?}")).into());
     }
@@ -471,9 +477,10 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         if !hop_step.is_empty() || !face_bone.is_empty() || face_frames > 0 || follow > 0 || !recover_verb.is_empty() {
             return Err(refuse("spin_revolutions cannot be combined with hop_step, face_bone, face_frames, follow or recover_verb".into()).into());
         }
-    } else if !spin_as.is_empty() || (spin_as_rate - 1.0).abs() > 1e-4 {
-        return Err(refuse("spin_as and spin_as_rate need spin_revolutions".into()).into());
+    } else if !spin_as.is_empty() || !spin_end_as.is_empty() || (spin_as_rate - 1.0).abs() > 1e-4 {
+        return Err(refuse("spin_as, spin_end_as and spin_as_rate need spin_revolutions".into()).into());
     }
+    let end_command: &str = if spin_end_as.is_empty() { &spin_as } else { &spin_end_as };
     let mut tune: Vec<(&str, f32)> = Vec::new();
     for s in &hop_tune {
         tune.push(parse_tune(s).ok_or_else(|| refuse(format!("Invalid hop_tune entry {s:?}: use <property>=<0 to 300>")))?);
@@ -535,7 +542,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         }
         None => None,
     };
-    let spin: Option<Spin> = (spin_revolutions > 0.0).then_some(Spin { revolutions: spin_revolutions, command: &spin_as, partial: &spin_partial, rate: spin_as_rate });
+    let spin: Option<Spin> = (spin_revolutions > 0.0).then_some(Spin { revolutions: spin_revolutions, command: &spin_as, end_command, partial: &spin_partial, rate: spin_as_rate });
     let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, hop, spin };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
@@ -1433,7 +1440,7 @@ mod tests {
             armos_card(rf, CARD.id, &values)
         };
         let plain: Applied = with(&mut rf, &[]).unwrap();
-        let spelled: [(&str, J); 4] = [("spin_revolutions", J::Num(0.0)), ("spin_as", J::from("")), ("spin_partial", J::from("Leaf")), ("spin_as_rate", J::Num(1.0))];
+        let spelled: [(&str, J); 5] = [("spin_revolutions", J::Num(0.0)), ("spin_as", J::from("")), ("spin_end_as", J::from("")), ("spin_partial", J::from("Leaf")), ("spin_as_rate", J::Num(1.0))];
         let same: Applied = with(&mut rf, &spelled).unwrap();
         assert_eq!(plain.entries.len(), same.entries.len());
         for (x, y) in plain.entries.iter().zip(&same.entries) {
@@ -1456,6 +1463,27 @@ mod tests {
             assert_eq!(root.el_name(spin), "ExecutePhysicsCctSetAngularVelocityMps");
         }
 
+        let turning: [(&str, J); 3] = [("spin_revolutions", J::Num(2.0)), ("spin_as", J::from("Hit")), ("spin_as_rate", J::Num(2.0))];
+        for (end, want) in [("", "Hit"), ("RootsRotate", "RootsRotate")] {
+            let mut extra: Vec<(&str, J)> = turning.to_vec();
+            extra.push(("spin_end_as", J::from(end)));
+            let ended: Applied = with(&mut rf, &extra).unwrap();
+            assert_audited(&ended.entries);
+            let g: Ainb = ended
+                .entries
+                .iter()
+                .filter(|e| e.name.ends_with(".ainb"))
+                .map(|e| Ainb::parse(&e.data).unwrap())
+                .find(|a| a.cmd_root("BasicAttack:Test").is_some())
+                .unwrap();
+            let state: Vec<usize> = kids(&g, g.cmd_root("BasicAttack:Test").unwrap());
+            let steps: Vec<usize> = kids(&g, state[1]);
+            let plays: [(usize, &str, f32); 3] = [(kids(&g, steps[0])[3], "Hit", 2.0), (kids(&g, steps[2])[2], want, 1.0), (kids(&g, state[2])[1], want, 1.0)];
+            for (i, cmd, rate) in plays {
+                assert_eq!((g.prop_str(i, "ASCommand"), g.prop_str(i, "Partial"), g.prop_f32(i, "PlayRate")), (Some(cmd), Some("Leaf"), Some(rate)), "{end:?}");
+            }
+        }
+
         for bad in [-0.5, 0.1, 4.5, f64::NAN, f64::INFINITY] {
             assert_bad_value(with(&mut rf, &[("spin_revolutions", J::Num(bad))]), "spin_revolutions");
         }
@@ -1464,6 +1492,7 @@ mod tests {
         }
         for (key, v) in [
             ("spin_as", J::from("Bad Space")),
+            ("spin_end_as", J::from("Bad Space")),
             ("spin_partial", J::from("")),
             ("hop_step", J::from("BasicAttack")),
             ("face_bone", J::from("Skl_Root")),
@@ -1478,6 +1507,7 @@ mod tests {
             assert_bad_value(with(&mut rf, &extra), key);
         }
         assert_bad_value(with(&mut rf, &[("spin_as", J::from("RootsRotate"))]), "need spin_revolutions");
+        assert_bad_value(with(&mut rf, &[("spin_end_as", J::from("RootsRotate"))]), "need spin_revolutions");
         assert_bad_value(with(&mut rf, &[("spin_as_rate", J::Num(2.0))]), "need spin_revolutions");
     }
 

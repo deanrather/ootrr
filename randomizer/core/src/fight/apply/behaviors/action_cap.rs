@@ -188,12 +188,12 @@ mod tests {
     fn feat_peahat_family_recipes_apply_cleanly_and_keep_default_off_parity() {
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
         let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
-        let shipped: [(&str, &str, f32, f32); 3] = [
-            ("Enemy_Peahat", "Run:SeedBarrage", 2.0, 2.0),
-            ("Enemy_Peahat_Larva_Independent", "BasicAttack:LarvaSeedShot", 3.0, 2.0),
-            ("Enemy_Peahat_AircraftCarrier", "Jump:SeedBarrage", 3.0, 3.0),
+        let shipped: [(&str, &str, f32, &str, f32); 3] = [
+            ("Enemy_Peahat", "Run:SeedBarrage", 2.0, "RootsRotate", 2.0),
+            ("Enemy_Peahat_Larva_Independent", "BasicAttack:LarvaSeedShot", 3.0, "RootsRotate", 2.0),
+            ("Enemy_Peahat_AircraftCarrier", "Jump:SeedBarrage", 2.0, "Hit", 1.0),
         ];
-        for (enemy, cmd, turns_per_sec, spin_rate) in shipped {
+        for (enemy, cmd, turns_per_sec, spin_as, spin_rate) in shipped {
             let raw: &str = crate::custom_enemies::IN_PLACE_RECIPES
                 .iter()
                 .find(|(e, _)| *e == enemy)
@@ -231,14 +231,17 @@ mod tests {
             let turning: Vec<f32> = yaw.iter().copied().filter(|&v| v != 0.0).collect();
             assert_eq!(turning.len(), 1, "{enemy}: {yaw:?}");
             assert!((turning[0] - std::f32::consts::TAU * turns_per_sec).abs() < 1e-3, "{enemy}: {yaw:?}");
-            let mut rates: Vec<f32> = a
+            let mut plays: Vec<(&str, f32)> = a
                 .find_els("OneShotASPlay")
                 .into_iter()
-                .filter(|&i| a.prop_str(i, "ASCommand") == Some("RootsRotate") && a.prop_str(i, "Partial") == Some("Leaf"))
-                .filter_map(|i| a.prop_f32(i, "PlayRate"))
+                .filter(|&i| a.prop_str(i, "Partial") == Some("Leaf"))
+                .filter_map(|i| Some((a.prop_str(i, "ASCommand")?, a.prop_f32(i, "PlayRate")?)))
+                .filter(|(c, _)| ["Hit", "RootsRotate"].contains(c))
                 .collect();
-            rates.sort_by(f32::total_cmp);
-            assert_eq!(rates, [1.0, 1.0, spin_rate], "{enemy}");
+            plays.sort_by(|x, y| x.0.cmp(y.0).then(x.1.total_cmp(&y.1)));
+            let mut want: Vec<(&str, f32)> = vec![(spin_as, spin_rate), ("RootsRotate", 1.0), ("RootsRotate", 1.0)];
+            want.sort_by(|x, y| x.0.cmp(y.0).then(x.1.total_cmp(&y.1)));
+            assert_eq!(plays, want, "{enemy}");
             for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
                 let g: Ainb = Ainb::parse(&e.data).unwrap();
                 assert!(audit(&g).is_empty(), "{enemy} {}: {:?}", e.name, audit(&g));
