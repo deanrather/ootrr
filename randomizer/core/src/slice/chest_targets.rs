@@ -11,7 +11,9 @@ use crate::slice::data::{Data, Ev, State};
 use crate::slice::flow_pool::{dest_form, pool_actor};
 use crate::slice::flow_wrap::wraps as flow_wraps;
 use crate::slice::pickups as pu;
-use crate::slice::support::plan;
+use crate::item_pool::need::for_check;
+use crate::item_pool::pair_flow::asks;
+use crate::slice::support::{plan, Plan};
 
 
 #[derive(Debug, Clone, PartialEq)]
@@ -194,6 +196,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
     let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::of(seed);
     let views: BM<String, String> = crate::slice::tier_order::chest_views(d, seed)?;
     let wrapped: BM<String, &'static str> = flow_wraps(d, seed);
+    let p: Plan = plan(&seed.settings()?.settings)?;
     for (loc, item) in &seed.placements {
         if crate::pot_slice::targets::is_loc(d, loc) || crate::slice::skulls::is_skull(d, loc) || crate::shops::seed::skip(loc) || (crate::slice::silver::is_item(item) && crate::slice::silver::chest_ok(d, loc)) {
             continue;
@@ -322,7 +325,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         // A bomb item in a chest that already held bombs still needs the bomb bag guard, or the
         // vanilla get event hands out a usable bomb bag along with the bombs.
         let room: bool = crate::slice::tcg_keys::is_room(loc) && crate::slice::tcg_keys::active(d);
-        if family.is_none() && key.is_none() && new_actor == l.item && !guarded(&new_actor, bag) && !room {
+        if family.is_none() && key.is_none() && new_actor == l.item && !guarded(&new_actor, bag) && !room && !(for_check(d, &p, seed, loc, item).is_some() && l.refs.iter().any(|r| asks(r.hash, d.event_mode(r.hash)))) {
             same += 1;
             continue;
         }

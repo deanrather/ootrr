@@ -1,6 +1,7 @@
 pub mod cures;
 pub mod junk_fill;
 pub mod need;
+pub mod pair_flow;
 pub mod upgrades;
 
 use crate::error::{Error as E, Res};

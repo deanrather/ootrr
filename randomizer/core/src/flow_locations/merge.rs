@@ -1,7 +1,8 @@
-use std::collections::BTreeMap as BM;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use crate::bfevfl::{Bf, Flow};
+use crate::bfevfl::{Bf, Flow, Kind};
 use crate::error::{Error as E, Res};
+use crate::item_pool::pair_flow::{Pairs, Site};
 use crate::flow_locations::build::{plan, Change, Choice, Opts, Stage, StagedFile, FRAME_DICT};
 use crate::flow_locations::data::{path_of, Data};
 use crate::flow_locations::edit::{set_param, Req};
@@ -63,6 +64,11 @@ fn frogs_with_wraps(d: &Data, cs: &[Choice], wrapped: &BM<String, &'static str>,
 }
 
 pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows: &[crate::flow_extra::cows::ProgressiveGrant], wrapped: &BM<String, &'static str>, o: &Opts) -> Res<Stage> {
+    stage_paired(rf, d, cs, gs, cows, wrapped, o, &Pairs::default())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn stage_paired(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows: &[crate::flow_extra::cows::ProgressiveGrant], wrapped: &BM<String, &'static str>, o: &Opts, pairs: &Pairs) -> Res<Stage> {
     let (mut changes, same, untested): (Vec<Change>, usize, Vec<String>) = plan(d, cs, o)?;
     frogs_with_wraps(d, cs, wrapped, &mut changes)?;
     let mut by: BM<String, Work> = BM::new();
@@ -108,6 +114,10 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
     for g in cows {
         by.entry(g.op.file.clone()).or_default().cow_grants.push(g);
     }
+    let paired: BS<&String> = pairs.files();
+    for file in &paired {
+        by.entry((*file).clone()).or_default();
+    }
     let mut files: Vec<StagedFile> = Vec::new();
     for (file, w) in &by {
         let path: String = path_of(file);
@@ -119,6 +129,10 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
         for x in &w.ops {
             apply_op(&mut b, x).map_err(|e| E::Msg(format!("{} edit on {}: {e}", x.kind(), x.file)))?;
         }
+        let bases: Vec<(&Site, Kind)> = match b.flows.first() {
+            Some(f) => pairs.bases(f, file)?,
+            None => Vec::new(),
+        };
         for g in &w.cow_grants {
             crate::flow_extra::progressive_once(&mut b, &g.op, g.family, &g.forms)
                 .map_err(|e| E::Msg(format!("progressive cow edit on {}: {e}", g.op.file)))?;
@@ -144,8 +158,12 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
             let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
             crate::starter_bags::follow(f, *index, tier)?;
         }
+        if paired.contains(file) {
+            let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
+            pairs.place(f, file, &bases)?;
+        }
         let out: Vec<u8> = b.write_checked()?;
-        let dict: Option<u32> = if w.reqs.is_empty() && w.ops.is_empty() && w.cow_grants.is_empty() && w.ammo.is_empty() && w.shown.is_empty() && w.bags.is_empty() { id } else { Some(id.unwrap_or(FRAME_DICT)) };
+        let dict: Option<u32> = if !paired.contains(file) && w.reqs.is_empty() && w.ops.is_empty() && w.cow_grants.is_empty() && w.ammo.is_empty() && w.shown.is_empty() && w.bags.is_empty() { id } else { Some(id.unwrap_or(FRAME_DICT)) };
         files.push(StagedFile { path, z: zs::compress_raw(&out, dict)?, old: raw.len(), new: out.len() });
     }
     Ok(Stage { files, changes, same, untested })

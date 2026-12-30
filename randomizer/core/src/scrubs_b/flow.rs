@@ -2,12 +2,13 @@ use crate::bfevfl::idx16;
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Case, Cont, Entry, Event, Flow, Kind, Val};
 use crate::error::{Error as E, Res};
+use crate::item_pool::pair_flow::{place, Pair, Spot};
 
 pub const FILE: &str = "Enemy_Scrub_Business_Common.bfevfl";
 const POUCH: &str = "SimpleShopRoot_Enemy_Scrub_Business_Pouch";
 const ONE: &str = "SimpleShopSub_Scrub_Business_OneTime";
 pub(crate) const SALE: (usize, &str) = (155, "Event293");
-const ROWS: [(usize, &str); 3] = [(327, "Event578"), (172, "Event6"), (171, "Event309")];
+pub(crate) const ROWS: [(usize, &str); 3] = [(327, "Event578"), (172, "Event6"), (171, "Event309")];
 const LEAVE: (usize, &str) = (154, "Event305");
 const HEART: &str = "Enemy_Scrub_Business_Heart_02";
 const HOLDER: &str = "GameDataActor";
@@ -30,6 +31,7 @@ pub struct Sale {
     /// The actor each tier's branch sells, when it is not the tier (crate::ocarina_hold).
     pub forms: Vec<String>,
     pub bag: crate::bombchu_bag::Bag,
+    pub pair: Option<Pair>,
 }
 
 fn call<'a>(f: &'a mut Flow, at: (usize, &str), entry: &str) -> Res<&'a mut Cont> {
@@ -149,11 +151,15 @@ pub fn add(f: &mut Flow, s: &Sale) -> Res<()> {
     let gate: u16 = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: idx16(LEAVE.0)? }, Case { val: 1, ev: sub }], params: Some(flag(&s.flag)) })?;
     f.entries.push(Entry { name: s.entry.clone(), subs: vec![sub], vars: Vec::new(), main: gate, pad });
     let name: String = f.events[usize::from(sub)].name.clone();
+    let base: Kind = f.events[usize::from(sub)].kind.clone();
     match s.family {
         Some(fam) => crate::progressive::wrap_sale_as(f, usize::from(sub), &name, "SaleActor", fam, &s.forms)?,
         None => {
             crate::progressive::ammo_sale(f, usize::from(sub), &name, "SaleActor", BOUGHT, s.bag)?;
         }
+    }
+    if let Some(x) = &s.pair {
+        place(f, &Spot { index: usize::from(sub), param: "SaleActor", sold: Some(BOUGHT), shown: false, held: false }, &base, x)?;
     }
     Ok(())
 }
@@ -229,7 +235,7 @@ pub(crate) mod tests {
     }
 
     fn sale() -> Sale {
-        Sale { entry: "OOTRR_Scrub_T".to_string(), flag: "HavePlayedEvent.X".to_string(), actor: "Item_Hookshot".to_string(), price: 30, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_T".to_string(), bag: crate::bombchu_bag::Bag::One }
+        Sale { entry: "OOTRR_Scrub_T".to_string(), flag: "HavePlayedEvent.X".to_string(), actor: "Item_Hookshot".to_string(), price: 30, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_T".to_string(), bag: crate::bombchu_bag::Bag::One, pair: None }
     }
 
     #[test]
@@ -314,7 +320,7 @@ pub(crate) mod tests {
     fn each_menu_sale_passes_its_own_text_and_the_crater_rows_keep_theirs() {
         let mut b: Bf = sample();
         let a: Sale = sale();
-        let o: Sale = Sale { entry: "OOTRR_Scrub_U".to_string(), flag: "HavePlayedEvent.Y".to_string(), actor: "Item_HoverBoot".to_string(), price: 40, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_U".to_string(), bag: crate::bombchu_bag::Bag::One };
+        let o: Sale = Sale { entry: "OOTRR_Scrub_U".to_string(), flag: "HavePlayedEvent.Y".to_string(), actor: "Item_HoverBoot".to_string(), price: 40, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_U".to_string(), bag: crate::bombchu_bag::Bag::One, pair: None };
         edit(&mut b.flows[0], &[a.clone(), o.clone()]).unwrap();
         let back: Bf = Bf::parse(&b.write().unwrap()).unwrap();
         assert_eq!(back, b);

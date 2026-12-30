@@ -131,6 +131,17 @@ impl AmmoKind {
             (None, _) => vec![got_flag(CHU)],
         }
     }
+
+    pub fn tiers(self) -> Vec<(String, i32)> {
+        match self.bag() {
+            Some(b) => self.bags().into_iter().zip(b.caps).collect(),
+            None => self.bags().into_iter().map(|f| (f, CAPACITY)).collect(),
+        }
+    }
+
+    pub fn bagless(self) -> Option<i32> {
+        (self == AmmoKind::ScrubSeed).then_some(SCRUB_SEEDS)
+    }
 }
 
 impl AmmoBound {

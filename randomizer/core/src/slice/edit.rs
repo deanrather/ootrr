@@ -6,6 +6,7 @@ use crate::byml::Byml;
 use crate::dungeon_credit::KEY_DUNGEONS;
 use crate::flow_locations::{self, Choice, Opts as FlowOpts, Stage};
 use crate::error::{Error as E, Res};
+use crate::item_pool::pair_flow as pf;
 use crate::modpack::{Host, Pack};
 use crate::pickup_persist::Extra;
 use crate::placement::banc_files;
@@ -318,7 +319,9 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             key_chests.extend(l.refs.iter().map(|r| (r.hash, k)));
         }
     }
-    let skull_drops: Vec<crate::slice::skull_edit::Drop> = crate::slice::skull_edit::drops_with(&d, seed, &order.assign)?;
+    let pairs: BM<String, pf::Pair> = pf::all(&d, &p, seed)?;
+    let chest_pairs: BM<u64, pf::Pair> = pf::routes(&d, &ts, &pf::chests(&d, seed, &pairs));
+    let skull_drops: Vec<crate::slice::skull_edit::Drop> =crate::slice::skull_edit::drops_with(&d, seed, &order.assign)?;
     crate::slice::skull_kit::check(&mut rf, &skull_drops, extra)?;
     let kit_pool: &Extra = extra;
     crate::slice::swap_guard::check(&mut rf, &d, &ts, extra)?;
@@ -357,7 +360,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             resized
         };
         let raw: &[u8] = resized.as_deref().unwrap_or(&vanilla);
-        let e: Option<Edited> = edit_file_with(&f, raw, &ts, roam, &small_hearts, &lifts, &wrapped_chests, p.bag)?;
+        let e: Option<Edited> = edit_file_with(&f, raw, &ts, roam, &small_hearts, &lifts, &wrapped_chests, p.bag, &chest_pairs)?;
         let e: Option<Edited> = match (e, &resized) {
             (Some(mut e), Some(_)) => {
                 e.old_len = vanilla.len();
@@ -388,6 +391,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         if let Some(a) = crate::key_colors::place::given(&d, seed, colors, &j.scrub.location, &j.sale.actor) {
             j.sale.actor = a;
         }
+        j.sale.pair = pairs.get(&j.scrub.location).cloned();
     }
     crate::scrubs_b::stage_banc(&mut rf, &scrub_jobs, &mut edits)?;
     let gate_notes: Vec<String> = crate::entr::build::apply(&mut rf, seed, &mut edits)?;
@@ -450,10 +454,11 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     let gs: Vec<crate::progressive::Grant> = wrap_grants(&d, seed, &chest_fams, &placed);
     let cow_grants: Vec<crate::flow_extra::cows::ProgressiveGrant> = crate::flow_extra::cows::progressive_grants(&d, &placed)?;
     if !upgrades.is_empty() || roam || !keys.is_empty() || gr.active() || !passes.silver_used.is_empty() || !passes.souls_used.is_empty() {
-        let mut outs: Vec<crate::staging::Out> = if !upgrades.is_empty() || roam || !keys.is_empty() { stage_upgrades(&mut rf, &upgrades, None, &kids, &keys, !roam, p.bag)? } else { Vec::new() };
+        let mut outs: Vec<crate::staging::Out> = if !upgrades.is_empty() || roam || !keys.is_empty() { stage_upgrades(&mut rf, &upgrades, None, &kids, &keys, !roam, p.bag, &chest_pairs.values().map(|x| (x.key(), x.clone())).collect())? } else { Vec::new() };
         crate::dungeon_grant::stage(&mut rf, &mut outs, &gr, &passes.marks.used)?;
         crate::slice::silver::stage(&mut rf, &mut outs, &passes.silver_used)?;
         crate::boss_souls::chest::stage(&mut rf, &mut outs, &passes.souls_used)?;
+        pf::stage_entries(&mut rf, &mut outs, &pf::entries(&d, seed, &pairs))?;
         scrub_rows = crate::scrubs_b::stage_rows(&mut rf, &scrub_jobs, &mut outs, false)?;
         if kid_rows && merge_kids(&mut rf, &mut outs, &kids)? {
             kid_rows = false;
@@ -477,9 +482,10 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if kid_rows {
         special_outs.push(crate::staging::rewrite(&mut rf, crate::progressive::ANALYZED_TABLE, |raw| child_rows(raw, &kids))?);
     }
-    let mut staged: Stage = flow_locations::stage_merged(&mut rf, &d.flow, &flows, &gs, &cow_grants, &placed, &FlowOpts { songs: p.songs != Songs::Off, untested: true, cuts: p.qol.cuts(), bag: p.bag })?;
+    let mut staged: Stage = flow_locations::stage_paired(&mut rf, &d.flow, &flows, &gs, &cow_grants, &placed, &FlowOpts { songs: p.songs != Songs::Off, untested: true, cuts: p.qol.cuts(), bag: p.bag }, &pf::Pairs { sites: pf::sites(&d, seed, &pairs), cows: pf::cows(&pairs)? })?;
     crate::scrubs_b::stage_flow(&mut rf, &scrub_jobs, &mut staged.files)?;
     crate::scrub_prices::stage(&mut rf, &d, seed, p.rewards.scrub_prices, &mut staged.files)?;
+    pf::stage_shared(&mut rf, &mut staged.files, &d, &pairs)?;
     crate::scrubs_b::shared_ammo(&mut rf, &mut staged.files, p.bag)?;
     crate::merchant_prices::stage_medigoron(&mut rf, seed, p.rewards.merchant_prices, p.rewards.medigoron, &mut staged.files)?;
     if p.songs != Songs::Off {
@@ -824,13 +830,14 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::pickup_tiers::stage(&mut rf, &mut late, &work, &crate::pickup_tiers::families(&d, seed))?;
     crate::bombchu_bag::guard::stage(&mut rf, &mut late, &work, p.bag)?;
+    pf::stage_loot(&mut rf, &mut late, &work, &pf::loot(&d, &pairs, &skull_drops, &order.assign)?)?;
     crate::ocarina_hold::stage(&mut rf, &mut late, &work, crate::ocarina_hold::picked_up(&d, seed))?;
     crate::ocarina_hold::stage_sales(&mut rf, &mut late, &work, &crate::ocarina_hold::sale_events(&d, &flows, &scrub_jobs))?;
     if seed.placements.contains_key(crate::flow_extra::MEDIGORON) {
         crate::ocarina_hold::stage_room(&mut rf, &mut late, &work)?;
     }
-    if let Some(t) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST && t.key.is_none() && crate::progressive::guarded(&t.new_actor, p.bag)) {
-        crate::slice::treasure::stage_guard(&mut rf, &mut late, &work, &t.new_actor, p.bag)?;
+    if let Some(t) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST && t.key.is_none() && (chest_pairs.contains_key(&t.hash) || crate::progressive::guarded(&t.new_actor, p.bag))) {
+        crate::slice::treasure::stage_guard(&mut rf, &mut late, &work, &t.new_actor, p.bag, chest_pairs.get(&t.hash))?;
     }
     // The dungeons start past their story scenes (the new game half is in stages::start_defaults).
     crate::dungeon_scenes::stage(&mut rf, &mut late, &work)?;
@@ -1480,7 +1487,7 @@ mod tests {
         let b: Vec<u8> = raw(vec![heart(1), heart(2)]);
         let chest = |h: u64, new: &str| Target { heart_chest: true, ..target(h, HEART, new) };
         let ts: Vec<Target> = vec![chest(1, "TBox_Rupee_Red"), chest(2, "Item_Hookshot")];
-        let e: Edited = edit_file_with("Banc/Area/a.bcett.byml.zs", &b, &ts, false, &BS::from([1]), &BM::new(), &BS::new(), crate::bombchu_bag::Bag::One).unwrap().unwrap();
+        let e: Edited = edit_file_with("Banc/Area/a.bcett.byml.zs", &b, &ts, false, &BS::from([1]), &BM::new(), &BS::new(), crate::bombchu_bag::Bag::One, &BM::new()).unwrap().unwrap();
         let back: Byml = Byml::parse(&e.bytes).unwrap();
         let g: Vec<&str> = back.root.get("Actors").unwrap().as_arr().unwrap().iter().map(|a| a.get("Gyaml").unwrap().as_str().unwrap()).collect();
         assert_eq!(g, vec!["Obj_TBox_A_01", CHEST]);
@@ -1497,7 +1504,7 @@ mod tests {
             ])
         };
         let b: Vec<u8> = raw(vec![heart(1)]);
-        let e: Edited = edit_file_with("Banc/Area/a.bcett.byml.zs", &b, &[target(1, HEART, "Obj_Hookshot")], false, &BS::new(), &BM::new(), &BS::new(), crate::bombchu_bag::Bag::One).unwrap().unwrap();
+        let e: Edited = edit_file_with("Banc/Area/a.bcett.byml.zs", &b, &[target(1, HEART, "Obj_Hookshot")], false, &BS::new(), &BM::new(), &BS::new(), crate::bombchu_bag::Bag::One, &BM::new()).unwrap().unwrap();
         let back: Byml = Byml::parse(&e.bytes).unwrap();
         let a: &Node = &back.root.get("Actors").unwrap().as_arr().unwrap()[0];
         assert_eq!(a.get("Gyaml").and_then(|v| v.as_str()), Some("Obj_Hookshot"));

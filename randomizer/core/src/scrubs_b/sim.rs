@@ -47,7 +47,7 @@ mod tests {
     }
 
     fn sale(s: &Scrub, item: &str) -> Sale {
-        Sale { entry: s.entry(), flag: flag_of(s), actor: item.to_string(), price: s.price, family: None, forms: Vec::new(), msg: msg_id(&s.location), bag: crate::bombchu_bag::Bag::One }
+        Sale { entry: s.entry(), flag: flag_of(s), actor: item.to_string(), price: s.price, family: None, forms: Vec::new(), msg: msg_id(&s.location), bag: crate::bombchu_bag::Bag::One, pair: None }
     }
 
     fn with_sales(r: &P, base: Flow, sales: &[Sale]) -> Flow {
@@ -331,7 +331,7 @@ mod tests {
         let b: &Book = book().unwrap();
         let v: Flow = vanilla(&r);
         let items: [&str; 10] = ["Item_Longshot", "Item_HoverBoot", "Item_GlassTruth", "Item_Hookshot", "Item_Boomerang", "Item_Hammer", "Item_Bottle", "Item_DinFire", "Item_MirrorShield", "Item_IronBoot"];
-        let sales: Vec<Sale> = b.scrubs.iter().zip(items).enumerate().map(|(i, (s, it))| Sale { entry: s.entry(), flag: if i % 2 == 0 { SPARE.to_string() } else { "HavePlayedEvent.Enemy_Scrub_Business_DekuStick_01".to_string() }, actor: it.to_string(), price: s.price, family: None, forms: Vec::new(), msg: msg_id(&s.location), bag: crate::bombchu_bag::Bag::One }).collect();
+        let sales: Vec<Sale> = b.scrubs.iter().zip(items).enumerate().map(|(i, (s, it))| Sale { entry: s.entry(), flag: if i % 2 == 0 { SPARE.to_string() } else { "HavePlayedEvent.Enemy_Scrub_Business_DekuStick_01".to_string() }, actor: it.to_string(), price: s.price, family: None, forms: Vec::new(), msg: msg_id(&s.location), bag: crate::bombchu_bag::Bag::One, pair: None }).collect();
         let e: Flow = with_sales(&r, v.clone(), &sales);
         assert_eq!(e.events.len(), v.events.len() + 40);
         assert_eq!(e.entries.len(), v.entries.len() + 10);
@@ -506,7 +506,7 @@ mod tests {
             }
         }
         let used: std::collections::BTreeSet<(String, crate::progressive::Size)> = [("Hookshot".to_string(), crate::progressive::Size::Small)].into_iter().collect();
-        let mut up: Vec<Out> = crate::progressive::stage(&mut rf, &used, None, &[], &[], false, crate::bombchu_bag::Bag::One).unwrap();
+        let mut up: Vec<Out> = crate::progressive::stage(&mut rf, &used, None, &[], &[], false, crate::bombchu_bag::Bag::One, &std::collections::BTreeMap::new()).unwrap();
         assert_eq!(stage_rows(&mut rf, &j, &mut up, false).unwrap(), 2);
         let y: Byml = Byml::parse(&rf.zs.decompress(&up.iter().find(|o| o.path == SETTING_TABLE).unwrap().z).unwrap()).unwrap();
         let ids: Vec<&str> = y.root.as_arr().unwrap().iter().filter_map(|n| n.get("__RowId").and_then(|v| v.as_str())).collect();

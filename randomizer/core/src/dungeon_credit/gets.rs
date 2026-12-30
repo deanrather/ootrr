@@ -293,7 +293,38 @@ fn retarget_to(f: &mut Flow, w: u16, n: u16) {
 /// Runs the dungeon credit right after event `at`, or right before it when it does not lead on.
 /// After a call into a whole sale (a one time scrub sale), which also returns when the player
 /// refused or could not pay, the credit runs only when the sale's flag says it sold.
+fn pair_primary(f: &Flow, at: usize) -> Option<usize> {
+    let Kind::Switch { cases, .. } = &f.events.get(at)?.kind else {
+        return None;
+    };
+    let mut stack: Vec<usize> = cases.iter().map(|c| usize::from(c.ev)).collect();
+    let mut seen: BS<usize> = BS::new();
+    while let Some(i) = stack.pop() {
+        if !seen.insert(i) {
+            continue;
+        }
+        let Some(ev) = f.events.get(i) else { continue };
+        match &ev.kind {
+            Kind::Sub { params: Some(p), .. } => {
+                let actor: Option<&str> = ["ActorName", "ContentName", "SaleActor"].into_iter().find_map(|k| match p.get(k) {
+                    Some(Val::Str(s)) => Some(s.as_str()),
+                    _ => None,
+                });
+                if actor.is_some_and(|a| !a.starts_with("TBox_Rupee_") && !a.starts_with("Obj_Rupee_")) {
+                    return Some(i);
+                }
+            }
+            Kind::Switch { cases, .. } => {
+                stack.extend(cases.iter().map(|c| usize::from(c.ev)));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 fn credit_at(f: &mut Flow, at: usize, c: &LocCredit) -> Res<bool> {
+    let at: usize = pair_primary(f, at).unwrap_or(at);
     let (then, sold): (Option<u16>, Option<&str>) = match &f.events[at].kind {
         Kind::Action { next, .. } => (Some(*next), None),
         Kind::Sub { next, entry, .. } => (Some(*next), crate::gift_keys::sale_flag(entry)),
@@ -357,8 +388,11 @@ fn once_grant_at(f: &Flow, flag: &str) -> Option<usize> {
         }
         let Some(set) = case_to(&e.kind, 1) else { continue };
         let Some(Kind::Action { next, .. }) = f.events.get(usize::from(set)).map(|x| &x.kind) else { continue };
-        if matches!(f.events.get(usize::from(*next)).map(|x| &x.kind), Some(Kind::Sub { .. })) {
-            found.push(usize::from(*next));
+        let nxt: usize = usize::from(*next);
+        if matches!(f.events.get(nxt).map(|x| &x.kind), Some(Kind::Sub { .. })) {
+            found.push(nxt);
+        } else if let Some(p) = pair_primary(f, nxt) {
+            found.push(p);
         }
     }
     match found.as_slice() {

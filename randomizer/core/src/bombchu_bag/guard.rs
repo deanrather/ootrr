@@ -116,7 +116,11 @@ fn unequip(f: &mut Flow, ammo: &str, then: u16) -> Res<u16> {
     Ok(at)
 }
 
-fn is_window(k: &Kind) -> bool {
+pub(crate) fn pack_of(actor: &str) -> Option<(i32, &'static str)> {
+    PACKS.iter().find(|p| p.0 == actor).map(|p| (p.1, p.2))
+}
+
+pub(crate) fn is_window(k: &Kind) -> bool {
     matches!(k, Kind::Sub { flow, entry, .. } if flow == WINDOW.0 && entry == WINDOW.1)
 }
 
@@ -137,7 +141,7 @@ fn retarget(k: &mut Kind, from: u16, to: u16) {
     }
 }
 
-fn refuse(f: &mut Flow, window: &Kind, own: &Kind, n: i32, ammo: &str, then: u16) -> Res<u16> {
+pub(crate) fn refuse(f: &mut Flow, window: &Kind, own: &Kind, n: i32, ammo: &str, then: u16, pay: Option<&str>) -> Res<u16> {
     let mut next: u16 = unequip(f, ammo, then)?;
     next = forget(f, ammo, next)?;
     next = settle(f, next)?;
@@ -145,6 +149,9 @@ fn refuse(f: &mut Flow, window: &Kind, own: &Kind, n: i32, ammo: &str, then: u16
     next = settle(f, next)?;
     next = f.push_as(PREFIX, with_next(own, next))?;
     next = f.push_as(PREFIX, with_next(window, next))?;
+    if let Some(actor) = pay {
+        return pouch(f, actor, 1, true, next);
+    }
     next = crate::progressive::extra_rupees(f, next)?;
     pouch(f, NO_BAG, 1, true, next)
 }
@@ -169,7 +176,7 @@ fn patch(f: &mut Flow, at: usize, name: &str, bag: Bag) -> Res<bool> {
     let mut miss: u16 = open;
     for (bundle, n, ammo) in PACKS.iter().rev() {
         let bags: &[&str] = crate::progressive::bags_of(bundle, bag).ok_or(E::Format("ammo guard: a pack names no bag"))?;
-        let none: u16 = refuse(f, &window, &own, *n, ammo, then)?;
+        let none: u16 = refuse(f, &window, &own, *n, ammo, then, None)?;
         let hit: u16 = ask_bag(f, bags, open, none)?;
         for nm in names(bundle).iter().rev() {
             miss = ask_name(f, nm, hit, miss)?;

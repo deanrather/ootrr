@@ -53,7 +53,7 @@ pub fn jobs(d: &Data, seed: &SeedFile) -> Res<Vec<Job>> {
         };
         let forms: Vec<String> = family.map(|f| crate::ocarina_hold::forms(d, loc, f)).unwrap_or_default();
         let actor: String = dest_form(d, item, loc, a);
-        out.push(Job { scrub: s.clone(), item: item.clone(), sale: Sale { entry: s.entry(), flag: s.flag.clone(), actor, price: s.price, msg: crate::scrub_prices::msg_id(loc), family, forms, bag } });
+        out.push(Job { scrub: s.clone(), item: item.clone(), sale: Sale { entry: s.entry(), flag: s.flag.clone(), actor, price: s.price, msg: crate::scrub_prices::msg_id(loc), family, forms, bag, pair: None } });
     }
     out.sort_by(|x, y| x.scrub.key.cmp(&y.scrub.key));
     Ok(out)

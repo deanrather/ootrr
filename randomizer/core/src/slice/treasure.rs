@@ -1,6 +1,7 @@
 use crate::byml::{Byml, Node};
 use crate::bfevfl::{Bf, Flow};
 use crate::error::{Error, Res};
+use crate::item_pool::pair_flow::Pair;
 use crate::placement::hash_of;
 use crate::settings::Settings;
 use crate::slice::banc::set_drop_ev;
@@ -168,8 +169,18 @@ pub fn guard_rows(y: &mut Byml, actor: &str, analyzed: bool) -> Res<usize> {
     crate::progressive::add_rows(y, EVENT, &[(guard_event(actor), entry)])
 }
 
-pub fn stage_guard(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, actor: &str, bag: crate::bombchu_bag::Bag) -> Res<()> {
-    crate::story_skip::stage_late(rf, late, work, FLOW, |b| guard_flow(b, actor, bag))?;
+pub fn pair_flow(b: &mut Bf, x: &Pair) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(Error::Format("treasure: the prize flow is missing"))?;
+    crate::item_pool::pair_flow::wrapped(f, &guard_entry_name(&x.key()), ENTRY, x)
+}
+
+pub fn stage_guard(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, actor: &str, bag: crate::bombchu_bag::Bag, pair: Option<&Pair>) -> Res<()> {
+    let key: Option<String> = pair.map(Pair::key);
+    let actor: &str = key.as_deref().unwrap_or(actor);
+    crate::story_skip::stage_late(rf, late, work, FLOW, |b| match pair {
+        Some(x) => pair_flow(b, x),
+        None => guard_flow(b, actor, bag),
+    })?;
     for (table, analyzed) in [(crate::progressive::SETTING_TABLE, false), (crate::progressive::ANALYZED_TABLE, true)] {
         crate::story_skip::stage_late_file(rf, late, work, table, |raw: &[u8]| {
             let mut y: Byml = Byml::parse(raw)?;

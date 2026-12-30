@@ -46,6 +46,14 @@ pub fn once_of(name: &str) -> Option<(String, String)> {
     })
 }
 
+pub fn gate_of(name: &str) -> Option<(String, String, usize)> {
+    let s: Spec = spec(name).ok()?;
+    s.ops.iter().find_map(|o| match &o.how {
+        How::Once(w) => Some((o.file.clone(), w.flag.clone(), o.index)),
+        _ => None,
+    })
+}
+
 pub fn changes(l: &Loc, item: &str) -> Res<Vec<Change>> {
     let s: Spec = spec(&l.name)?;
     let mut out: Vec<Change> = Vec::new();

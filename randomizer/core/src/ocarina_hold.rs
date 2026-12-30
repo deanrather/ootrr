@@ -261,6 +261,15 @@ pub fn sale_events(d: &Data, flows: &[crate::flow_locations::Choice], scrubs: &[
 /// returns whether or not the player bought, so it asks what the player owns: a refused sale only
 /// equips an Ocarina the player already had.
 pub fn follow_sale(f: &mut Flow, i: usize, name: &str) -> Res<()> {
+    if f.events.get(i).is_some_and(|e| e.name == name && matches!(e.kind, Kind::Switch { .. })) {
+        let sold = |k: &Kind| matches!(k.params().and_then(|c| c.get("ActorName")), Some(Val::Str(a)) if ocarina_form(a));
+        let copies: Vec<usize> = crate::scrub_prices::wrapped_sales(f, i, "ActorName").into_iter().filter(|c| sold(&f.events[*c].kind)).collect();
+        for c in copies {
+            let own: String = f.events[c].name.clone();
+            follow_sale(f, c, &own)?;
+        }
+        return Ok(());
+    }
     let then: u16 = match f.events.get(i) {
         Some(crate::bfevfl::Event { name: n, kind: Kind::Action { next, .. } | Kind::Sub { next, .. } }) if n == name => *next,
         _ => return Err(Error::Msg(format!("ocarina: event {i} of {} is not the sale {name}, the game files differ", f.name))),

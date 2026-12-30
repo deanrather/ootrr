@@ -198,7 +198,8 @@ pub fn wrapped_sales(f: &crate::bfevfl::Flow, at: usize, key: &str) -> Vec<usize
             Kind::Fork { join, forks } => forks.iter().copied().chain([*join]).collect(),
             Kind::Label { .. } => Vec::new(),
         };
-        todo.extend(next.into_iter().filter(|n| *n != crate::bfevfl::flow::NONE).map(|n| (usize::from(n), depth + 1)));
+        let step: usize = usize::from(!f.events[i].name.starts_with(crate::item_pool::pair_flow::PREFIX));
+        todo.extend(next.into_iter().filter(|n| *n != crate::bfevfl::flow::NONE).map(|n| (usize::from(n), depth + step)));
     }
     out
 }

@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 47] = [
+pub const STAGES: [(&str, Stage); 48] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -75,7 +75,14 @@ pub const STAGES: [(&str, Stage); 47] = [
     ("debug location names", debug_names),
     ("threads of time keys", key_log),
     ("winter hyrule", winter),
+    ("empty bottle flag", empty_bottle),
 ];
+
+fn empty_bottle(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    use crate::item_pool::need::{for_check, stage_empty_bottle, NeedRule};
+    let asked: bool = c.seed.placements.iter().any(|(l, i)| for_check(c.d, c.p, c.seed, l, i).is_some_and(|s| matches!(s.rule, NeedRule::HasEmptyBottle { .. })));
+    if asked { stage_empty_bottle(rf, more) } else { Ok(()) }
+}
 
 fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     match c.p.triforce {

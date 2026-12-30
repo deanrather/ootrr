@@ -1,4 +1,5 @@
 use crate::bfevfl::{Cont, Val};
+use crate::flags::hash_name;
 use crate::flow_sim::db::{Def, Ty};
 use crate::flow_sim::expr;
 use crate::flow_sim::run::{Env, Mach, Sim};
@@ -113,6 +114,16 @@ impl Sim {
                 let r: u32 = if c < v { 0 } else if c == v { 1 } else { 2 };
                 Ans::One(r, format!("{n} = {c} vs {v}"))
             }
+            "EventQueryCompareGameDataInt" => {
+                let (a, b): (String, String) = (need(p.s("GameDataA"))?, need(p.s("GameDataB"))?);
+                let (x, y): (i64, i64) = (self.int_of(m, &a)?, self.int_of(m, &b)?);
+                let hit: bool = match p.i("Operator") {
+                    Some(0) => x == y,
+                    Some(4) => x < y,
+                    o => return Err(format!("{q} operator {o:?} is not modeled")),
+                };
+                Ans::One(tf(hit), format!("{a} = {x} against {b} = {y}, {hit}"))
+            }
             "EventQueryGameDataIntBranch" => {
                 let n: String = need(name)?;
                 let c: i64 = self.int_of(m, &n)?;
@@ -166,6 +177,20 @@ impl Sim {
                 let c: i64 = self.int_of(m, RUPEE)?;
                 Ans::One(tf(c >= v), format!("rupees {c}, needs {v}"))
             }
+            "EventQueryIsAnyBottleEmpty" => {
+                let mut set: bool = false;
+                let mut empty: bool = false;
+                for x in ["A", "B", "C", "D", "E"] {
+                    let at: String = format!("PlayerStatus.AssignableItem.BottleInfo.Bottle{x}");
+                    let held: Option<&V> = m.st.v.get(&hash_name(&format!("{at}.IsValid")));
+                    set |= held.is_some();
+                    empty |= held == Some(&V::B(true)) && m.st.v.get(&hash_name(&format!("{at}.BottleItem"))) == Some(&V::E(hash_name("Empty")));
+                }
+                if !set {
+                    return Err(format!("{q} needs the bottles in the state"));
+                }
+                Ans::One(tf(empty), format!("an empty bottle: {empty}"))
+            }
             "EventQueryHeartPieceNum" => {
                 let c: i64 = self.stock(m, "Obj_Heart_Piece");
                 Ans::One((c.max(0) as u32).min(3), format!("heart pieces {c}"))
@@ -178,6 +203,7 @@ impl Sim {
         let r: Result<Ans, String> = match cls {
             Class::QData => self.data(m, q, p),
             Class::QPouch => self.pouch(m, q, p),
+            Class::QBottle if q == "EventQueryIsAnyBottleEmpty" => self.pouch(m, q, p),
             _ => Err(String::new()),
         };
         match r {

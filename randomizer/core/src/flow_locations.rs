@@ -9,5 +9,5 @@ pub use build::{apply, plan, stage, Applied, Change, Choice, Opts, Stage, Staged
 pub use data::{path_of, Data, Edit, Gap, Loc, Loose, JSON};
 pub use diff::{compare, verify, Checked, Diff, Size};
 pub use edit::{dict_id, edit_bytes, set_param, Req};
-pub use merge::stage_merged;
+pub use merge::{stage_merged, stage_paired};
 pub use report::{by_category, by_kind, by_reason, check_list, coverage, markdown};

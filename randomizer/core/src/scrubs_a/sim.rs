@@ -229,6 +229,7 @@ mod tests {
             family: None,
             forms: Vec::new(),
             bag: crate::bombchu_bag::Bag::One,
+            pair: None,
         };
         let dmc: &Case = &CASES[0];
         let mut s: Sim = sim(&r, with_key(&r, dmc, Some(&menu))).unwrap();

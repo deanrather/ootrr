@@ -9,6 +9,7 @@ use crate::byml::{Byml, Node};
 use crate::flow_locations::path_of;
 use crate::bombchu_bag::Bag;
 use crate::error::{Error, Res};
+use crate::item_pool::pair_flow::Pair;
 use crate::placement::{banc_files, hash_of};
 use crate::romfs::Romfs;
 use crate::slice::data::Data;
@@ -39,7 +40,7 @@ const FLAG: &str = "EventQueryIsGameDataBool";
 const POUCH: &str = "PouchSystemActor";
 const EXISTS: &str = "EventQueryIsExistInPouch";
 const HOLDER: &str = "GameDataActor";
-const ROOT_ENTRY: &str = "Success_";
+pub(crate) const ROOT_ENTRY: &str = "Success_";
 const GUARD: &str = "AmmoGuard_";
 /// What ammo gives to a player without its bag: a Blue Rupee get, then 5 rupees more
 /// (NO_BAG_EXTRA), 10 rupees in all.
@@ -177,7 +178,7 @@ fn push(f: &mut Flow, kind: Kind) -> Res<u16> {
     Ok(i)
 }
 
-fn give(f: &mut Flow, actor: &str) -> Res<u16> {
+pub(crate) fn give(f: &mut Flow, actor: &str) -> Res<u16> {
     let c: Cont = Cont {
         items: vec![
             ("ContentName".to_string(), Val::Str(actor.to_string())),
@@ -352,7 +353,7 @@ fn next_of(k: &Kind) -> Option<u16> {
     }
 }
 
-fn set_next(k: &mut Kind, to: u16) -> Res<()> {
+pub(crate) fn set_next(k: &mut Kind, to: u16) -> Res<()> {
     match k {
         Kind::Action { next, .. } | Kind::Sub { next, .. } => {
             *next = to;
@@ -384,7 +385,7 @@ const MODEL: &str = "DisplayItemActor";
 /// same item or any of `chain` (the family's tiers and their forms), so a sale wrapped on its
 /// display model also sells the tier it shows. At GC Medigoron the gated edit already set ActorName
 /// to the first tier while DisplayItemActor still held the vanilla model.
-fn with_item(k: &Kind, param: &str, value: &str, chain: &[&str]) -> Res<Kind> {
+pub(crate) fn with_item(k: &Kind, param: &str, value: &str, chain: &[&str]) -> Res<Kind> {
     let was: Option<Val> = k.params().and_then(|c| c.get(param)).cloned();
     let mut out: Kind = with_param(k, param, value)?;
     if let (true, Some(c)) = (ITEM_PARAMS.contains(&param), out.params_mut()) {
@@ -783,7 +784,7 @@ pub struct Built {
     pub grown: usize,
 }
 
-pub fn stage(rf: &mut Romfs, used: &BS<(String, Size)>, scale: Option<(f32, i32)>, kids: &[(String, String)], keys: &[&str], native_keys: bool, bag: Bag) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Romfs, used: &BS<(String, Size)>, scale: Option<(f32, i32)>, kids: &[(String, String)], keys: &[&str], native_keys: bool, bag: Bag, pairs: &BM<String, Pair>) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     let mut sizes: BS<Size> = used.iter().map(|u| u.1).collect();
     if !keys.is_empty() {
@@ -795,9 +796,10 @@ pub fn stage(rf: &mut Romfs, used: &BS<(String, Size)>, scale: Option<(f32, i32)
             let mut bf: Bf = Bf::parse(raw)?;
             let flow: &mut Flow = bf.flows.first_mut().ok_or(Error::Format("progressive: the flow file has no flow"))?;
             for fam in &fams {
-                match guard_of(fam) {
-                    Some(actor) => guard(flow, actor, bag)?,
-                    None => wrap(flow, fam)?,
+                match (pairs.get(*fam), guard_of(fam)) {
+                    (Some(x), _) => crate::item_pool::pair_flow::chest(flow, fam, x)?,
+                    (None, Some(actor)) => guard(flow, actor, bag)?,
+                    (None, None) => wrap(flow, fam)?,
                 }
             }
             if !keys.is_empty() {
@@ -885,7 +887,7 @@ pub fn build(romfs: &P, load: &P, name: &str, plans: &[(String, Vec<u64>)], o: &
             return Err(Error::Msg(format!("no chest with hash {h} and a Drop__DropActor field")));
         }
     }
-    outs.extend(stage(&mut rf, &used, o.scale, &[], &[], false, Bag::One)?);
+    outs.extend(stage(&mut rf, &used, o.scale, &[], &[], false, Bag::One, &BM::new())?);
     if o.grants {
         let d: Data = Data::load()?;
         let mut gs: Vec<Grant> = Vec::new();
