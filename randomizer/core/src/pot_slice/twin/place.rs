@@ -1,6 +1,3 @@
-//! The scene edit of a twin: a copy of the breakable under the twin's class and hash, the pickup
-//! it reveals, presence conditions on all three, and the logic group that names the new actors.
-
 use std::collections::BTreeSet as BS;
 
 use super::Kind;
@@ -31,11 +28,6 @@ pub fn presence(flag: &str, negate: bool, lazy: bool) -> Node {
 /// On the twin and its pickup: they go as soon as the item is taken.
 pub fn before(flag: &str) -> Node {
     presence(flag, true, false)
-}
-
-/// On the actor of the game: it must not appear on the spot where the item was just taken.
-pub fn after(flag: &str) -> Node {
-    presence(flag, false, true)
 }
 
 fn actors(y: &Byml) -> &[Node] {
@@ -116,15 +108,15 @@ fn list(y: &mut Byml) -> Res<&mut Vec<Node>> {
 }
 
 fn strip_drop(t: &mut Node) {
-    let mut dy: Node = t.get("Dynamic").cloned().unwrap_or(Node::Map(Vec::new()));
+    let mut dy: Node = match t.get("Dynamic") {
+        Some(d @ Node::Map(_)) => d.clone(),
+        _ => Node::Map(Vec::new()),
+    };
     dy.remove(crate::pots::DROP);
-    dy.remove("Drop__DropActor_Substitute");
     dy.set(crate::pot_slice::rocks::TABLE, Node::Str(crate::enemy_insanity::give::NO_DROP.to_string()));
     t.set("Dynamic", dy);
 }
 
-/// Adds the twin of the actor `hash`, with the content of that actor, and gives both their
-/// presence condition. Returns the twin's hash.
 pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str) -> Res<u64> {
     let twin: u64 = super::twin_hash(hash);
     free(y, raw, twin, hash)?;
@@ -141,7 +133,6 @@ pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str) -> Res<u
     }
     strip_drop(&mut t);
     t.set(PRESENCE, before(flag));
-    all[at].set(PRESENCE, after(flag));
     all.push(t);
     Ok(twin)
 }
@@ -321,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn the_twin_keeps_the_content_and_links_and_the_actor_of_the_game_waits_lazily() {
+    fn the_twin_keeps_the_place_and_links_and_the_actor_of_the_game_is_untouched() {
         let mut y: Byml = file(vec![pot("Obj_Plant_Grass_A_01", 5, vec![(LINKS, link_to(5, 60, "Reference"))]), pot("Obj_Pot_A_01", 1, vec![])]);
         let before_edit: Byml = y.clone();
         let k: &Kind = kind_of("Obj_Pot_A_01").unwrap();
@@ -329,11 +320,8 @@ mod tests {
         assert_eq!(t, twin_hash(1));
         let all: &[Node] = actors(&y);
         assert_eq!(all.len(), 3);
-        let mut old: Node = all[1].clone();
-        assert_eq!(old.get(PRESENCE), Some(&after("RandoBrk.x")));
-        assert_eq!(old.get(PRESENCE).unwrap().get("IsCheckLazy"), Some(&Node::Bool(true)));
-        old.remove(PRESENCE);
-        assert_eq!(&old, &actors(&before_edit)[1], "the actor of the game only gains its presence");
+        let old: &Node = &all[1];
+        assert_eq!(old, &actors(&before_edit)[1], "the actor of the game is untouched");
         let tw: &Node = &all[2];
         assert_eq!((gyaml(tw), hash_of(tw)), ("Obj_Pot_A_01_Gold", Some(t)));
         assert_eq!(tw.get("Phive").and_then(|p| p.get("Placement")).and_then(|p| p.get("ID")), Some(&Node::U64(t)));
@@ -364,7 +352,7 @@ mod tests {
         let silent: Node = map(vec![(TABLE, text(NO_DROP))]);
         let cases: Vec<(&str, Option<Node>, Node)> = vec![
             ("Obj_Pot_A_01", Some(map(vec![(ROOM, Node::I32(3)), (DROP, text("Obj_Rupee_Green"))])), map(vec![(ROOM, Node::I32(3)), (TABLE, text(NO_DROP))])),
-            ("Obj_Plant_Grass_A_01", Some(map(vec![("Drop__DropActor_Substitute", text("Obj_Heart"))])), silent.clone()),
+            ("Obj_Plant_Grass_A_01", None, silent.clone()),
             ("Obj_BrokenBox_A_01", Some(map(vec![(TABLE, text("DropTable_Obj_Bomb"))])), silent.clone()),
             ("Obj_LiftRock_A_01", Some(map(vec![(TABLE, text("DropTable_Obj_Bomb"))])), silent.clone()),
             ("Obj_Kokiri_Beehive_A_01", None, silent),
