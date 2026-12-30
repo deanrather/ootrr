@@ -340,6 +340,9 @@ mod tests {
                 let by: Byml = Byml::parse(&ec.data).unwrap();
                 assert_eq!(by.root.get("IsEnableOutRoomHomePos"), Some(&Node::Bool(true)));
                 assert!(es.iter().any(|e| e.name == "AI/DeadHandC_DeadHandMob.brain.landbattle.module.ainb"));
+                let ap: &Entry = es.iter().find(|e| e.name == "AI/DeadHandC_DeadHandMob.action.appear.module.ainb").expect("cloned mob appear ainb");
+                let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&ap.data).unwrap();
+                assert!(crate::ainb::audit(&a).is_empty());
             }
             if c == HAND_CLASS || c == MOB_HAND_CLASS {
                 let ap: &Entry = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.appear.module.ainb")).expect("cloned hand appear ainb");
