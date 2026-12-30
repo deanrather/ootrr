@@ -1,7 +1,7 @@
 use crate::ainb::build::Spec;
 use crate::ainb::graft::SEQUENTIAL;
 use crate::ainb::{audit, Ainb, Plug};
-use crate::difficulty::hook::{flag, PARALLEL};
+use crate::difficulty::hook::{flag, switch_out, PARALLEL};
 use crate::error::{Error as E, Res};
 use crate::sarc::{self, Entry};
 
@@ -92,14 +92,7 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
             .constant(3, FULL_NAME, key)
             .constant(3, "Value", empty),
     )?;
-    let gate: usize = a.add_node(
-        &Spec::composite(7, "ootrr respawn killer valid")
-            .prop(1, "NoChangeWhenChildIsBusy", flag(false))
-            .prop(1, "SelectChildOnEnterOnly", flag(false))
-            .linked(1, "Condition", dmg, 2)
-            .kid(set_name, "True")
-            .kid(clear_name, "False"),
-    )?;
+    let gate: usize = a.add_node(&switch_out("ootrr respawn killer valid", dmg, 2, set_name, clear_name))?;
     let blank: u32 = a.pool.add("");
     let pos: usize = a.params[root].group(2).len();
     a.params[root].add_plug(2, pos, Plug { a: gate as u32, b: blank, extra: Vec::new() })?;
@@ -200,12 +193,40 @@ pub fn patch_retry(raw: &[u8]) -> Res<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::Input;
+    use crate::difficulty::hook::SWITCH;
     use crate::romfs::Romfs;
     use std::path::PathBuf as PB;
 
     fn dump() -> Option<PB> {
         let p: PB = ootrr_game::test_romfs::env_os().map(PB::from)?;
         if p.is_dir() { Some(p) } else { None }
+    }
+
+    #[test]
+    fn predie_branches_on_the_attacker_link_output_of_the_damage_query() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for p in PLAYER_PACKS {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(p).unwrap()).unwrap();
+            let raw: &[u8] = &es.iter().find(|e| e.name == PREDIE_GRAPH).unwrap().data;
+            let a: Ainb = Ainb::parse(&patch_predie(raw).unwrap()).unwrap();
+            let set: usize = a
+                .find_els(SET_STR)
+                .into_iter()
+                .find(|&i| a.in_str(i, FULL_NAME) == Some(PENDING_KILLER) && a.find_in(i, STR, "Value").and_then(|g| a.input(STR, g)).is_some_and(|x| x.src >= 0))
+                .unwrap();
+            let gates: Vec<usize> = (0..a.els.len()).filter(|&i| a.params[i].group(2).iter().any(|k| k.a as usize == set && a.s(k.b) == "True")).collect();
+            assert_eq!(gates.len(), 1, "{p}");
+            let gate: usize = gates[0];
+            assert_eq!(a.el_type(gate), SWITCH, "{p}");
+            assert!(a.find_in(gate, BOOL, "Condition").is_none(), "{p}");
+            let x: Input = a.input(BOOL, a.find_in(gate, BOOL, "Input").unwrap()).unwrap();
+            assert_eq!((a.el_name(x.src as usize), x.plug), (DMG_QUERY, 2), "{p}");
+        }
     }
 
     #[test]
