@@ -11,6 +11,7 @@ pub mod rows;
 pub mod rules;
 pub mod scan;
 pub mod strict;
+pub mod swapped;
 pub mod targets;
 pub mod twin;
 
