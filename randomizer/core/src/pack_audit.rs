@@ -21,6 +21,8 @@ const BLIND: &str = "blind-sight-perception";
 const PARENT: &str = "missing-parent";
 const TARGET: &str = "broken-selector-target";
 const SIZE: &str = "undersized-bsa-rstbl";
+const PATH_LEN: &str = "pack-path-too-long";
+const MAX_PATH: usize = 159;
 const AI_GLOBAL: &str = "Pack/AI.Global.Product.111.pack.zs";
 const ENEMY: &str = "Enemy_";
 const KEY: &str = "ActionVerbContainerSelectorKey";
@@ -456,6 +458,13 @@ fn undersized(src: &mut Src, es: &[Entry], b: &Brain, table: &Rst) -> Res<Vec<St
     Ok(out)
 }
 
+fn long_paths(es: &[Entry]) -> Vec<String> {
+    es.iter()
+        .filter(|e| e.name.len() > MAX_PATH)
+        .map(|e| format!("{} is {} bytes, over the {MAX_PATH}-byte pack path limit", e.name, e.name.len()))
+        .collect()
+}
+
 fn held(src: &Src, info: &BS<String>, es: &[Entry]) -> Res<Vec<String>> {
     let mut out: Vec<String> = Vec::new();
     for e in es.iter().filter(|e| e.name.ends_with(".bgyml") && HOLDERS.iter().any(|h| e.name.starts_with(h))) {
@@ -545,6 +554,7 @@ fn inspect(src: &mut Src, all: &mut Global, base: &mut Option<Global>, info: &BS
         return Ok(to(HELD, vec!["is placed on a map but has no actor pack".to_string()]).collect());
     };
     let mut out: Vec<Finding> = Vec::new();
+    out.extend(to(PATH_LEN, long_paths(&es)));
     if own {
         out.extend(to(HELD, held(src, info, &es)?));
     }
@@ -995,6 +1005,21 @@ mod tests {
         assert!(errors.len() == 75 && worst <= SIZE_SLACK, "{} {worst}", errors.len());
         let known: BS<(u32, String)> = [(0x1c04_3d9a, ""), (hash("Turn"), "Quick"), (hash("ChargeAttack"), "DoubleAttack_Second")].into_iter().map(|(v, w)| (v, w.to_string())).collect();
         assert_eq!(faults, known);
+    }
+
+    #[test]
+    fn feat_pack_entry_path_over_159_bytes_is_found() {
+        let r: Rig = Rig::new("path_len");
+        let make = |len: usize| -> Entry {
+            let head: &str = "Game/BSA/ActionVerbContainerSelector/";
+            let tail: &str = ".bgyml";
+            let mid: String = "a".repeat(len - head.len() - tail.len());
+            file(&format!("{head}{mid}{tail}"), map(vec![]))
+        };
+        r.pack("mod", "Enemy_T", &with(enemy("Enemy_T"), make(MAX_PATH)));
+        assert_eq!(r.found(), vec![]);
+        r.pack("mod", "Enemy_T", &with(enemy("Enemy_T"), make(MAX_PATH + 1)));
+        r.only(PATH_LEN, &format!("is {} bytes, over the {MAX_PATH}-byte pack path limit", MAX_PATH + 1));
     }
 
     #[test]
