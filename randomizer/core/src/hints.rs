@@ -151,7 +151,7 @@ pub fn labels(m: &msbt::Msbt) -> Vec<String> {
     v
 }
 
-pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
+fn apply_said(raw: &[u8], hints: &[Said]) -> Res<(Vec<u8>, Vec<(String, Said)>)> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let e: &sarc::Entry = sarc::get(&es, FILE).ok_or(Error::Format("hints: the language archive has no gossip stone text"))?;
     let mut m: msbt::Msbt = msbt::parse(&e.data)?;
@@ -159,11 +159,17 @@ pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
     if ls.is_empty() {
         return Err(Error::Format("hints: no gossip stone labels found"));
     }
-    for (l, h) in ls.iter().zip(spread(&ls, hints).iter()) {
+    let hs: Vec<Said> = spread(&ls, hints);
+    let said: Vec<(String, Said)> = ls.into_iter().zip(hs).collect();
+    for (l, h) in &said {
         m.set_markup(l, &markup(&h.text())?)?;
     }
     sarc::set(&mut es, FILE, m.write()?);
-    sarc::write(&es)
+    Ok((sarc::write(&es)?, said))
+}
+
+pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
+    Ok(apply_said(raw, hints)?.0)
 }
 
 pub fn unmask(raw: &[u8]) -> Res<Vec<u8>> {
@@ -212,18 +218,6 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
     Ok(v)
 }
 
-pub fn assigned(rf: &mut Romfs, hints: &[Said]) -> Res<Vec<(String, Said)>> {
-    if hints.is_empty() {
-        return Ok(Vec::new());
-    }
-    let f: String = languages(rf)?.into_iter().next().ok_or(Error::Format("hints: the game has no language archive"))?;
-    let es: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(&f)?)?;
-    let e: &sarc::Entry = sarc::get(&es, FILE).ok_or(Error::Format("hints: the language archive has no gossip stone text"))?;
-    let ls: Vec<String> = labels(&msbt::parse(&e.data)?);
-    let hs: Vec<Said> = spread(&ls, hints);
-    Ok(ls.into_iter().zip(hs).collect())
-}
-
 pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<(Vec<Out>, Vec<(String, Said)>)> {
     let plain: SeedFile = crate::frost::plain(seed);
     let hints: Vec<Said> = if on { pick(d, &plain, STONES)? } else { Vec::new() };
@@ -237,12 +231,17 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
         outs.push(rewrite(rf, FLOW, unmask)?);
     }
     let counted: std::collections::BTreeSet<&str> = keys.iter().copied().collect();
+    let mut said: Vec<(String, Said)> = Vec::new();
     for f in languages(rf)? {
         let english: bool = crate::dungeon_text::is_english(&f);
         outs.push(rewrite(rf, &f, |raw| {
             let mut b: Vec<u8> = raw.to_vec();
             if !hints.is_empty() {
-                b = apply(&b, &hints)?;
+                let (next, one): (Vec<u8>, Vec<(String, Said)>) = apply_said(&b, &hints)?;
+                b = next;
+                if said.is_empty() {
+                    said = one;
+                }
             }
             if !keys.is_empty() {
                 b = crate::dungeon_text::apply_rings(&b, keys, &counted, english, &crate::key_rings::amount)?;
@@ -253,7 +252,6 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
             Ok(b)
         })?);
     }
-    let said: Vec<(String, Said)> = assigned(rf, &hints)?;
     Ok((outs, said))
 }
 
