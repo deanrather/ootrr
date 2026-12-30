@@ -251,6 +251,9 @@ fn row(a: &Act) -> Json {
             j.put("sc", nums(&sc, 3));
         }
     }
+    if let Some(rm) = ootrr_core::difficulty::extras::room(a.node) {
+        j.put("room", Json::Int(i64::from(rm)));
+    }
     if let Some(dynm) = a.node.get("Dynamic") {
         for (k, out_k) in [
             ("Drop__DropActor", "drop"),
@@ -488,5 +491,15 @@ mod tests {
         assert_eq!(tags("Enemy_Skulltula_Gold", false, false, &["moved"]), ["ootrr", "gold"]);
         assert_eq!(tags("Obj_A", true, false, &[]), ["base", "gold"]);
         assert_eq!(tags("Obj_A", false, true, &["removed"]), ["ootrr", "other"]);
+    }
+
+    #[test]
+    fn feat_an_actor_with_a_dungeon_room_carries_its_room_number() {
+        let dynm: Node = Node::Map(vec![("DefaultDungeonRoomIndex".into(), Node::I32(7))]);
+        let t: Node = Node::Arr(vec![Node::F32(0.0), Node::F32(0.0), Node::F32(0.0)]);
+        let with_room: Node = Node::Map(vec![("Dynamic".into(), dynm), ("Gyaml".into(), Node::Str("Obj_A".into())), ("Hash".into(), Node::U64(1)), ("Translate".into(), t)]);
+        let plain: Node = act(2, "Obj_B", 1.0);
+        assert_eq!(row(&Act { hash: Some(1), kind: "Static", node: &with_room }).get("room"), Some(&Json::Int(7)));
+        assert_eq!(row(&Act { hash: Some(2), kind: "Static", node: &plain }).get("room"), None);
     }
 }

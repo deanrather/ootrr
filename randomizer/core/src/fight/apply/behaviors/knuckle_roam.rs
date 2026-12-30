@@ -19,6 +19,17 @@ const CLEAR_SLOT: &str = "OneShotTargetClearSlotInfo";
 const MANUAL_BGM: &str = "OneShotManualSetBattlePresentation";
 const SET_TARGET: &str = "OneShotTargetSetFromPosAndRot";
 const ROTATION: &str = "const sead::Matrix33f";
+const ACTOR_LINK: &str = "game::actor::ActorLinkBase";
+const HIT: &str = "QueryLifeIsExternalDamaged";
+const HIT_RETURN: &str = "QueryBSAIsReturnFromInterruptThisFrame";
+const ATTACKER: &str = "QueryGetLastExternalDamageData";
+const ATTACKER_VALID: i16 = 2;
+const SET_ACTOR: &str = "OneShotTargetSetFromActor";
+const TRACK_ACTOR: &str = "OneShotPerceptionRequestTrackPerceiveData";
+const IS_ACTOR: &str = "QueryCheckActorFileName";
+const PLAYERS: [&str; 2] = ["Player_Child", "Player_Adult"];
+const BATTLE_SLOT: i32 = 0;
+const SENSE_SIGHT: i32 = 1;
 const WAIT_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_IronKnuckle_Wait.game__bsa__ActionSeqContainer.bgyml";
 const ASC_WAIT: u32 = 3229853217;
 const ASC_SIT: u32 = 2767881933;
@@ -36,13 +47,13 @@ const VERB_ONLY: [&str; 3] = ["ActionSlot", "ActionVerb", "UsePathfinding"];
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "knuckle_roam",
     name: "Iron Knuckle Standing Roam",
-    summary: "Replace the seated Iron Knuckle idle with a standing walk-and-pause loop around home, start battle without StandUp, and disengage past a leash distance.",
+    summary: "Replace the seated Iron Knuckle idle with a standing walk-and-pause loop around home, enter battle immediately on sight or when hit, and disengage past a leash distance.",
     params: &[
-        ParamDef { key: "enabled", title: "Roam Instead Of Sitting", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Needs knuckle_room_gate earlier in the recipe." },
+        ParamDef { key: "enabled", title: "Roam Instead Of Sitting", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "" },
         ParamDef { key: "roam_radius", title: "Roam Reach On Each Axis", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(4.0), tried: Tried::No, choices: &[], note: "" },
         ParamDef { key: "leash_distance", title: "Disengage Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(18.0), tried: Tried::No, choices: &[], note: "Keep this above the perception range." },
     ],
-    heap_extra: 0x4000,
+    heap_extra: 0x8000,
 };
 
 pub(super) fn kid(a: &Ainb, el: usize, at: usize) -> Option<usize> {
@@ -71,22 +82,155 @@ fn check_brain(a: &Ainb) -> Res<()> {
         || kid(a, NODE_WAIT, 2) != Some(NODE_SET_DISCOVERED)
         || kid(a, NODE_WAIT, 3) != Some(NODE_SET_DISCOVERED)
         || kid(a, NODE_FOUND_SEQ, 1) != Some(NODE_STAND_UP)
+        || a.el_name(KNUCKLE_NODE_DUMMY) != "ExecuteGenericDummyAction"
     {
         return Err(moved());
     }
     Ok(())
 }
 
-fn room_disengage(a: &Ainb) -> Res<(usize, usize)> {
-    let missing = || E::Format("knuckle_roam: add knuckle_room_gate before this card");
-    let sel: usize = a.params[KNUCKLE_NODE_BATTLE_PAR].group(2).last().map(|p| p.a as usize).ok_or_else(missing)?;
+fn room_disengage(a: &Ainb) -> Option<(usize, usize)> {
+    let sel: usize = a.params[KNUCKLE_NODE_BATTLE_PAR].group(2).last().map(|p| p.a as usize)?;
     let clears: bool = kid(a, sel, 0).and_then(|seq| kid(a, seq, 0)).is_some_and(|el| a.el_name(el) == CLEAR_SLOT);
     if a.el_type(sel) != BOOL_SEL_TY || !clears {
-        return Err(missing());
+        return None;
     }
-    let src: i16 = a.find_in(sel, BOOL, "Input").and_then(|g| a.input(BOOL, g)).map(|x| x.src).ok_or_else(missing)?;
-    let blocked: usize = usize::try_from(src).map_err(|_| missing())?;
-    Ok((sel, blocked))
+    let src: i16 = a.find_in(sel, BOOL, "Input").and_then(|g| a.input(BOOL, g)).map(|x| x.src)?;
+    let blocked: usize = usize::try_from(src).ok()?;
+    Some((sel, blocked))
+}
+
+fn steps(a: &mut Ainb, seed: &str, kids: &[usize]) -> Res<usize> {
+    let mut spec: Spec<'_> = Spec::composite(SEQ_TY, seed)
+        .prop(0, "BusyPolicy", i_bytes(0))
+        .prop(0, "NumLoop", i_bytes(0))
+        .prop(0, "PlayPolicy", i_bytes(0))
+        .prop(0, "ResultPolicy", i_bytes(0))
+        .prop(1, "IsDelayJudge", b_bytes(false))
+        .prop(1, "IsLoop", b_bytes(false))
+        .prop(1, "IsUpdateNextInFrame", b_bytes(true));
+    for el in kids {
+        spec = spec.kid(*el, "");
+    }
+    a.add_node(&spec)
+}
+
+fn force_verb(a: &mut Ainb, seed: &str, verb: i32) -> Res<usize> {
+    a.add_node(
+        &Spec::node(VERB_SETTER, seed)
+            .prop(0, "BrainVerb", i_bytes(verb))
+            .prop(1, "ExecuteEveryFrame", b_bytes(false))
+            .constant(1, "ForceActionSequenceChange", b_bytes(true)),
+    )
+}
+
+pub(super) fn disengage(a: &mut Ainb, prefix: &str) -> Res<usize> {
+    let clear: usize = a.add_node(
+        &Spec::node(CLEAR_SLOT, &format!("{prefix}#clear_slot0"))
+            .prop(1, "ExecuteEveryFrame", b_bytes(false))
+            .constant(0, "TargetSlot", i_bytes(BATTLE_SLOT)),
+    )?;
+    let set_wait: usize = force_verb(a, &format!("{prefix}#set_wait"), VERB_WAIT)?;
+    steps(a, &format!("{prefix}#disengage"), &[clear, set_wait])
+}
+
+fn add_battle_kid(a: &mut Ainb, el: usize) -> Res<()> {
+    let empty_name: u32 = a.pool.add("");
+    let len: usize = a.params[KNUCKLE_NODE_BATTLE_PAR].group(2).len();
+    a.params[KNUCKLE_NODE_BATTLE_PAR].add_plug(2, len, Plug { a: el as u32, b: empty_name, extra: Vec::new() })
+}
+
+fn bool_pair(a: &mut Ainb, class: &str, seed: &str, x: (usize, i16), y: (usize, i16)) -> Res<usize> {
+    a.add_node(&Spec::query(class, seed).linked(BOOL, "ValueA", x.0, x.1).linked(BOOL, "ValueB", y.0, y.1).out(BOOL, "Result"))
+}
+
+fn attacker_is_link(a: &mut Ainb, attacker: usize) -> Res<usize> {
+    let mut is: [usize; 2] = [0; 2];
+    for (slot, name) in is.iter_mut().zip(PLAYERS) {
+        let file: Vec<u8> = a.pool.add(name).to_le_bytes().to_vec();
+        *slot = a.add_node(
+            &Spec::query(IS_ACTOR, &format!("knuckle_roam#is_{name}"))
+                .constant(STR_KIND, "ActorFileName", file)
+                .linked_ptr("Actor", ACTOR_LINK, attacker)
+                .out(BOOL, "Bool"),
+        )?;
+    }
+    bool_pair(a, "QueryLogicalDisjunction", "knuckle_roam#by_link", (is[0], 0), (is[1], 0))
+}
+
+fn damage_wake(a: &mut Ainb, far: usize) -> Res<usize> {
+    let hit: usize = a.add_node(&Spec::query(HIT, "knuckle_roam#hit").out(BOOL, "Bool"))?;
+    let mut recovered: Spec<'_> = Spec::node(HIT_RETURN, "knuckle_roam#hit_return")
+        .prop(1, "DamageReactionOnly", b_bytes(true))
+        .prop(1, "EnableChemicalDamageReaction", b_bytes(false))
+        .prop(1, "OutputOnlyOnEnter", b_bytes(false))
+        .out(BOOL, "Bool");
+    recovered.role = QUERY;
+    let hit_return: usize = a.add_node(&recovered)?;
+    let hurt: usize = bool_pair(a, "QueryLogicalDisjunction", "knuckle_roam#hurt", (hit, 0), (hit_return, 0))?;
+    let attacker: usize = a.add_node(
+        &Spec::query(ATTACKER, "knuckle_roam#attacker")
+            .idle(0, "DamageAttr", i_bytes(0))
+            .out(0, "AttackerAffiliation")
+            .spare(0, "DamageIntensity")
+            .spare(0, "DamageRepresentativeActorLastAffiliation")
+            .spare(0, "KnockbackIntensity")
+            .spare(1, "IsDamagedFromShootable")
+            .spare(1, "IsOnDamageAttribute")
+            .out(1, "IsValidAttackerActorLink")
+            .spare(1, "IsValidAttackerPos")
+            .spare(1, "IsValidDamagePos")
+            .spare(1, "IsValidKnockbackIntensity")
+            .spare(VEC3, "AttackerPos")
+            .spare(VEC3, "DamagePos")
+            .out_ptr("AttackerActorLink", ACTOR_LINK),
+    )?;
+    let foe: usize = a.add_node(&Spec::query("QueryAffiliationIsTargetAffiliation", "knuckle_roam#foe").linked(0, "Affiliation", attacker, 0).out(BOOL, "IsTarget"))?;
+    let near: usize = a.add_node(&Spec::query("QueryInvertBool", "knuckle_roam#near").linked(BOOL, "Bool", far, 0).out(BOOL, "Bool"))?;
+    let hurt_by_foe: usize = bool_pair(a, "QueryLogicalConjunction", "knuckle_roam#hurt_by_foe", (hurt, 0), (foe, 0))?;
+    let provoked: usize = bool_pair(a, "QueryLogicalConjunction", "knuckle_roam#provoked", (hurt_by_foe, 0), (near, 0))?;
+
+    let set_link: usize = a.add_node(
+        &Spec::node(SET_ACTOR, "knuckle_roam#target_attacker")
+            .prop(1, "ExecuteEveryFrame", b_bytes(false))
+            .constant(0, "SenseType", i_bytes(SENSE_SIGHT))
+            .constant(0, "TargetSlot", i_bytes(BATTLE_SLOT))
+            .constant(1, "IsUpdateFromActorLink", b_bytes(false))
+            .linked_ptr("TargetActor", ACTOR_LINK, attacker),
+    )?;
+    let track: usize = a.add_node(
+        &Spec::node(TRACK_ACTOR, "knuckle_roam#track_attacker")
+            .prop(1, "ExecuteEveryFrame", b_bytes(false))
+            .linked_ptr("ActorLink", ACTOR_LINK, attacker)
+            .idle_ptr("MemoryData", "const game::memory::MemoryData")
+            .idle_ptr("PerceiveData", "const game::perception::PerceiveData"),
+    )?;
+    let set_battle: usize = force_verb(a, "knuckle_roam#wake_battle", VERB_BATTLE)?;
+    let fight: usize = steps(a, "knuckle_roam#fight", &[set_link, track, set_battle])?;
+
+    let link_pos: usize = a.add_node(
+        &Spec::query("QueryDungeonGetPlayerPos", "knuckle_roam#link_pos")
+            .out(VEC3, "Position")
+            .spare(VEC3, "Speed")
+            .spare_ptr("Rot", ROTATION),
+    )?;
+    let to_link: usize = set_move_target(a, "knuckle_roam#look_target", link_pos)?;
+    let look_restart: usize = force_verb(a, "knuckle_roam#look_restart", VERB_WAIT)?;
+    let look: usize = steps(a, "knuckle_roam#look", &[to_link, look_restart])?;
+
+    let by_link: usize = attacker_is_link(a, attacker)?;
+    let choose: usize = room_bool_switch(a, "knuckle_roam#choose", by_link, fight, look)?;
+    let mut has_attacker: Spec<'_> = Spec::composite(BOOL_SEL_TY, "knuckle_roam#known")
+        .prop(0, "CalculateTiming", i_bytes(0))
+        .prop(1, "ChildFrameSync", b_bytes(false))
+        .prop(1, "InputValue", b_bytes(false))
+        .prop(1, "IsNoSelectWhenChildBusy", b_bytes(false))
+        .linked(BOOL, "Input", attacker, ATTACKER_VALID)
+        .kid(choose, "True")
+        .kid(look, "False");
+    has_attacker.link_extra = 8;
+    let known: usize = a.add_node(&has_attacker)?;
+    room_bool_switch(a, "knuckle_roam#wake", provoked, known, KNUCKLE_NODE_DUMMY)
 }
 
 pub(super) fn parallel(seed: &str) -> Spec<'_> {
@@ -181,54 +325,39 @@ pub(super) fn beyond_leash(a: &mut Ainb, prefix: &str, leash: f32) -> Res<usize>
 
 fn patch_brain(a: &mut Ainb, roam_radius: f32, leash: f32) -> Res<()> {
     check_brain(a)?;
-    let (gate, blocked): (usize, usize) = room_disengage(a)?;
+    let gated: Option<(usize, usize)> = room_disengage(a);
     let point: usize = roam_point(a, roam_radius)?;
     let enter_target: usize = set_move_target(a, "knuckle_roam#enter_target", point)?;
     let next_target: usize = set_move_target(a, "knuckle_roam#next_target", point)?;
-    let restart: usize = a.add_node(
-        &Spec::node(VERB_SETTER, "knuckle_roam#restart")
-            .prop(0, "BrainVerb", i_bytes(VERB_WAIT))
-            .prop(1, "ExecuteEveryFrame", b_bytes(false))
-            .constant(1, "ForceActionSequenceChange", b_bytes(true)),
-    )?;
-    let roam_next: usize = a.add_node(
-        &Spec::composite(SEQ_TY, "knuckle_roam#next")
-            .prop(0, "BusyPolicy", i_bytes(0))
-            .prop(0, "NumLoop", i_bytes(0))
-            .prop(0, "PlayPolicy", i_bytes(0))
-            .prop(0, "ResultPolicy", i_bytes(0))
-            .prop(1, "IsDelayJudge", b_bytes(false))
-            .prop(1, "IsLoop", b_bytes(false))
-            .prop(1, "IsUpdateNextInFrame", b_bytes(true))
-            .kid(next_target, "")
-            .kid(restart, ""),
-    )?;
+    let restart: usize = force_verb(a, "knuckle_roam#restart", VERB_WAIT)?;
+    let roam_next: usize = steps(a, "knuckle_roam#next", &[next_target, restart])?;
     set_kid(a, NODE_WAIT, 2, roam_next);
     set_kid(a, NODE_WAIT, 3, roam_next);
     let quiet: usize = manual_bgm(a, "knuckle_roam#bgm_off", false)?;
+    let far: usize = beyond_leash(a, "knuckle_roam", leash)?;
+    let wake: usize = damage_wake(a, far)?;
     let idle: usize = a.add_node(
         &parallel("knuckle_roam#idle")
             .kid(enter_target, "")
             .kid(NODE_WAIT, "")
             .kid(KNUCKLE_NODE_SEARCH_SEQ, "")
-            .kid(quiet, ""),
+            .kid(quiet, "")
+            .kid(wake, ""),
     )?;
     set_kid(a, NODE_VERB_SEL, 0, idle);
     set_kid(a, NODE_FOUND_SEQ, 1, NODE_SET_BATTLE);
     a.force_bool(NODE_SET_BATTLE, "ForceActionSequenceChange", true)?;
 
-    let far: usize = beyond_leash(a, "knuckle_roam", leash)?;
-    let lost: usize = a.add_node(
-        &Spec::query("QueryLogicalDisjunction", "knuckle_roam#lost")
-            .linked(1, "ValueA", blocked, 0)
-            .linked(1, "ValueB", far, 0)
-            .out(1, "Result"),
-    )?;
-    a.feed(gate, BOOL, "Input", lost, "Result")?;
+    if let Some((gate, blocked)) = gated {
+        let lost: usize = bool_pair(a, "QueryLogicalDisjunction", "knuckle_roam#lost", (blocked, 0), (far, 0))?;
+        a.feed(gate, BOOL, "Input", lost, "Result")?;
+    } else {
+        let give_up: usize = disengage(a, "knuckle_roam")?;
+        let leashed: usize = room_bool_switch(a, "knuckle_roam#leash", far, give_up, KNUCKLE_NODE_DUMMY)?;
+        add_battle_kid(a, leashed)?;
+    }
     let loud: usize = manual_bgm(a, "knuckle_roam#bgm_on", true)?;
-    let empty_name: u32 = a.pool.add("");
-    let len: usize = a.params[KNUCKLE_NODE_BATTLE_PAR].group(2).len();
-    a.params[KNUCKLE_NODE_BATTLE_PAR].add_plug(2, len, Plug { a: loud as u32, b: empty_name, extra: Vec::new() })?;
+    add_battle_kid(a, loud)?;
 
     check_graph(a, CARD.id)
 }
@@ -438,11 +567,50 @@ mod tests {
                 }
 
                 let gate: usize = kid(&a, KNUCKLE_NODE_BATTLE_PAR, 5).unwrap();
-                let lost: usize = a.input(BOOL, a.find_in(gate, BOOL, "Input").unwrap()).unwrap().src as usize;
-                assert_eq!(a.el_name(lost), "QueryLogicalDisjunction", "{name}: disengage condition");
-                let far: usize = a.input(BOOL, a.find_in(lost, BOOL, "ValueB").unwrap()).unwrap().src as usize;
+                let (far, _): (usize, i16) = feed(gate, BOOL, "Input");
                 assert_eq!(a.el_name(far), "QueryMathLessF32", "{name}: leash compare");
                 assert_eq!(a.input(F32, a.find_in(far, F32, "F32").unwrap()).unwrap().val, f_bytes(18.0), "{name}: leash");
+                let give_up: usize = kid(&a, gate, 0).unwrap();
+                let end: Vec<&str> = a.params[give_up].group(2).iter().map(|p| a.el_name(p.a as usize)).collect();
+                assert_eq!(end, [CLEAR_SLOT, VERB_SETTER], "{name}: disengage steps");
+                assert_eq!(kid(&a, gate, 1), Some(KNUCKLE_NODE_DUMMY), "{name}: disengage idle side");
+
+                let wake: usize = a.params[kid(&a, NODE_VERB_SEL, 0).unwrap()].group(2).last().unwrap().a as usize;
+                assert_eq!(kid(&a, wake, 1), Some(KNUCKLE_NODE_DUMMY), "{name}: unhurt knuckle keeps roaming");
+                let (provoked, _): (usize, i16) = feed(wake, BOOL, "Input");
+                let (hurt_by_foe, _): (usize, i16) = feed(provoked, BOOL, "ValueA");
+                let (near, _): (usize, i16) = feed(provoked, BOOL, "ValueB");
+                assert_eq!((a.el_name(near), feed(near, BOOL, "Bool")), ("QueryInvertBool", (far, 0)), "{name}: wake stays inside the leash");
+                let (hurt, _): (usize, i16) = feed(hurt_by_foe, BOOL, "ValueA");
+                assert_eq!(a.el_name(feed(hurt, BOOL, "ValueA").0), HIT, "{name}: hit this frame");
+                assert_eq!(a.el_name(feed(hurt, BOOL, "ValueB").0), HIT_RETURN, "{name}: hit reaction just ended");
+                let (foe, _): (usize, i16) = feed(hurt_by_foe, BOOL, "ValueB");
+                let (attacker, _): (usize, i16) = feed(foe, 0, "Affiliation");
+                assert_eq!(a.el_name(attacker), ATTACKER, "{name}: attacker");
+                let known: usize = kid(&a, wake, 0).unwrap();
+                assert_eq!(feed(known, BOOL, "Input"), (attacker, ATTACKER_VALID), "{name}: attacker link is checked before it is read");
+                let choose: usize = kid(&a, known, 0).unwrap();
+                let look: usize = kid(&a, known, 1).unwrap();
+                assert_eq!(kid(&a, choose, 1), Some(look), "{name}: a hit without Link as attacker only draws the knuckle over");
+                let (by_link, _): (usize, i16) = feed(choose, BOOL, "Input");
+                let players: Vec<&str> = ["ValueA", "ValueB"]
+                    .into_iter()
+                    .map(|v| {
+                        let el: usize = feed(by_link, BOOL, v).0;
+                        assert_eq!(feed(el, crate::ainb::build::PTR, "Actor").0, attacker, "{name}: {v} attacker");
+                        let x: crate::ainb::Input = a.input(STR_KIND, a.find_in(el, STR_KIND, "ActorFileName").unwrap()).unwrap();
+                        a.s(u32::from_le_bytes(x.val[..4].try_into().unwrap()))
+                    })
+                    .collect();
+                assert_eq!(players, PLAYERS, "{name}: Link's actors");
+                let fight: Vec<usize> = a.params[kid(&a, choose, 0).unwrap()].group(2).iter().map(|p| p.a as usize).collect();
+                let names: Vec<&str> = fight.iter().map(|&i| a.el_name(i)).collect();
+                assert_eq!(names, [SET_ACTOR, TRACK_ACTOR, VERB_SETTER], "{name}: wake steps");
+                assert_eq!(a.in_s32(fight[0], "TargetSlot"), Some(BATTLE_SLOT), "{name}: wake target slot");
+                assert_eq!(a.prop_s32(fight[2], "BrainVerb"), Some(VERB_BATTLE), "{name}: wake brain verb");
+                let draw: Vec<usize> = a.params[look].group(2).iter().map(|p| p.a as usize).collect();
+                assert_eq!(a.in_s32(draw[0], "TargetSlot"), Some(MOVE_SLOT), "{name}: look target slot");
+                assert_eq!(a.prop_s32(draw[1], "BrainVerb"), Some(VERB_WAIT), "{name}: look brain verb");
 
                 let bsa: By = bsa_of(&ap.entries, name);
                 let sched_path: &str = text(&bsa.root, "SchedulerParamPath");
@@ -491,21 +659,39 @@ mod tests {
     }
 
     #[test]
-    fn feat_knuckle_roam_needs_the_room_gate_and_positive_distances() {
+    fn feat_knuckle_roam_works_without_the_room_gate_and_needs_positive_distances() {
         let Some(mut rf) = game() else { return };
         let r: Recipe = parse(RECIPES[0]).unwrap();
         let base: Vec<Entry> = pack_of(&mut rf, &r.base);
-        let mut no_gate: Recipe = Layers::default().resolve(&r).unwrap();
-        no_gate.changes.retain(|c| !matches!(c, Change::Behavior { card, .. } if card == "knuckle_room_gate"));
-        assert!(apply_recipe(&base, &no_gate, &mut rf).is_err());
-        let mut no_leash: Recipe = Layers::default().resolve(&r).unwrap();
-        for c in &mut no_leash.changes {
-            if let Change::Behavior { card, values, .. } = c
-                && card == CARD.id
-            {
-                *values = vec![("leash_distance".to_string(), J::Num(0.0))];
+        let plain: Recipe = Layers::default().resolve(&r).unwrap();
+        assert!(!plain.changes.iter().any(|c| matches!(c, Change::Behavior { card, .. } if card == "knuckle_room_gate")));
+        apply_recipe(&base, &plain, &mut rf).unwrap();
+        for key in ["leash_distance", "roam_radius"] {
+            let mut bad: Recipe = plain.clone();
+            for c in &mut bad.changes {
+                if let Change::Behavior { card, values, .. } = c
+                    && card == CARD.id
+                {
+                    *values = vec![(key.to_string(), J::Num(0.0))];
+                }
             }
+            assert!(apply_recipe(&base, &bad, &mut rf).is_err(), "{key}");
         }
-        assert!(apply_recipe(&base, &no_leash, &mut rf).is_err());
+    }
+
+    #[test]
+    fn feat_knuckle_roam_keeps_an_earlier_room_gate_and_adds_the_leash() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_IronKnuckle_Silver");
+        let mut a: Ainb = Ainb::parse(&find_entry(&es, "AI/Enemy_IronKnuckle.brain.root.ainb").unwrap().data).unwrap();
+        patch_knuckle_room_gate(&mut a).unwrap();
+        let (gate, blocked): (usize, usize) = room_disengage(&a).unwrap();
+        patch_brain(&mut a, 4.0, 18.0).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        let source = |el: usize, input: &str| -> usize { a.input(BOOL, a.find_in(el, BOOL, input).unwrap()).unwrap().src as usize };
+        let lost: usize = source(gate, "Input");
+        assert_eq!(source(lost, "ValueA"), blocked);
+        assert_eq!(a.el_name(source(lost, "ValueB")), "QueryMathLessF32");
+        assert_eq!(a.params[KNUCKLE_NODE_BATTLE_PAR].group(2).len(), 7);
     }
 }
