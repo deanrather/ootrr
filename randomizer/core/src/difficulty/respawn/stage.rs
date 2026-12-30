@@ -290,6 +290,10 @@ pub fn stage_with(rf: &mut Romfs, have: Have) -> Res<(Vec<Out>, Gold)> {
     }
     outs.push(edit_zs(rf, have, ACTOR_INFO, killer::grow_player_heap)?);
     outs.push(edit_plain(rf, have, RETRY_AINB, killer::patch_retry)?);
+    if !golds.slots.is_empty() {
+        let donor: Vec<u8> = rf.read_zs(gold::NONE_DONOR)?;
+        outs.push(edit_zs(rf, have, gold::PACK, |raw| gold::with_none_table(raw, &donor))?);
+    }
 
     let gen_rows: Vec<(String, i32)> = family_slots.keys().map(|f| (format!("{GEN_PREFIX}{f}"), 1)).collect();
     let dead_arrays: Vec<(String, usize)> = family_slots.iter().map(|(f, &n)| (format!("{DEAD_PREFIX}{f}"), n)).collect();
@@ -318,6 +322,7 @@ pub fn stage_with(rf: &mut Romfs, have: Have) -> Res<(Vec<Out>, Gold)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::custom_enemies::gerudo::{DROP_SUB_NONE, DROP_TABLE_NONE};
     use crate::difficulty::hook::actor_of;
     use crate::pickup_pack::rows;
     use crate::rsizetable::{self, Rst};
@@ -380,6 +385,15 @@ mod tests {
             let raw: usize = o.new - o.old;
             eprintln!("{p}: {raw} bytes larger");
         }
+
+        let o: &Out = outs.iter().find(|o| o.path == gold::PACK).unwrap();
+        let mut table: Rst = rsizetable::load(&mut rf).unwrap();
+        for f in [DROP_TABLE_NONE, DROP_SUB_NONE] {
+            assert!(table.get(f).is_some(), "{f} has no size");
+        }
+        let (pack, param): (u32, u32) = (table.get(gold::PACK).unwrap(), table.get(gold::DROP_PARAM).unwrap());
+        assert_eq!(crate::staging::grow_out(&mut rf, &mut table, o).unwrap(), 2);
+        assert!(table.get(gold::PACK).unwrap() > pack && table.get(gold::DROP_PARAM).unwrap() > param);
     }
 
     #[test]

@@ -4,11 +4,13 @@ use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, retitle, Ainb, Input};
 use crate::ap::saved;
 use crate::byml::{Byml, Node};
+use crate::custom_enemies::gerudo::{DROP_SUB_NONE, DROP_TABLE_NONE};
 use crate::difficulty::ambush::list;
 use crate::difficulty::gates::id_for;
 use crate::difficulty::respawn::killer::{DEAD_PREFIX, GEN_PREFIX};
 use crate::difficulty::respawn::logic::{eq_s32, get_int, set_int_sum, ALIVE, CREATE, DEAD, DELETE, INST, RESPAWN};
 use crate::difficulty::respawn::stage::{logic_path, module_ref_of};
+use crate::difficulty::surprises::{work, LISTS};
 use crate::enemy_insanity::give::no_drop;
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::{multi_node, AND, BOOL, OR, TRUE_OUT};
@@ -17,9 +19,13 @@ use crate::placement::hash_of;
 use crate::pot_slice::twin::logic::unused;
 use crate::pot_slice::twin::place::{extend, ids, GROUPS, LINKS};
 use crate::pots::DROP;
+use crate::sarc::{self, Entry};
 use crate::slice::skull_edit::SKULL;
 
 pub const FAMILY: &str = "Skulltula";
+pub const PACK: &str = "Pack/Actor/Enemy_Skulltula_Gold.pack.zs";
+pub const NONE_DONOR: &str = "Pack/Actor/Enemy_Skullwalltula.pack.zs";
+pub const DROP_PARAM: &str = "Component/DropParam/Enemy_Skulltula_Gold.game__component__DropParam.bgyml";
 pub const GOLD_ACTOR: &str = "ActorLogicEnemySkulltulaGold";
 pub const SOIL: &str = "Enemy_Skulltula_Gold_IsMagicBeanSoil";
 pub const WARP: &str = "Enemy_Skulltula_Gold_AppearMessageWarp";
@@ -76,6 +82,25 @@ pub fn twin_actor(from: &Node, twin: u64) -> Node {
     }
     no_drop(&mut t);
     t
+}
+
+pub fn with_none_table(raw: &[u8], donor: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<Entry> = sarc::parse(raw)?;
+    let from: Vec<Entry> = sarc::parse(donor)?;
+    let param: &Entry = sarc::get(&es, DROP_PARAM).ok_or(E::Format("respawn gold: the Gold Skulltula pack has no drop file"))?;
+    let mut y: Byml = Byml::parse(&param.data)?;
+    let tables: &mut Vec<Node> = y.root.get_mut(LISTS).and_then(Node::as_arr_mut).ok_or(E::Format("respawn gold: the Gold Skulltula drop file lists no tables"))?;
+    let none: Node = Node::Str(work(DROP_TABLE_NONE));
+    if tables.contains(&none) {
+        return Err(E::Format("respawn gold: the Gold Skulltula pack already has the empty drop table"));
+    }
+    tables.push(none);
+    sarc::set(&mut es, DROP_PARAM, y.write()?);
+    for f in [DROP_TABLE_NONE, DROP_SUB_NONE] {
+        let e: &Entry = sarc::get(&from, f).ok_or_else(|| E::Msg(format!("respawn gold: {NONE_DONOR} has no {f}")))?;
+        sarc::set(&mut es, f, e.data.clone());
+    }
+    sarc::write(&es)
 }
 
 fn home(y: &Byml, h: u64) -> Option<Home> {
@@ -274,6 +299,7 @@ pub fn stage_map(gold: &mut Gold, y: &mut Byml, raw: &[u8], map: &str, slots: &m
 mod tests {
     use super::*;
     use crate::difficulty::respawn::stage::sanitize_family;
+    use crate::difficulty::surprises::{DROP_TABLE_KEY, SUBS};
     use crate::gerudo_card::multi_of;
     use crate::romfs::Romfs;
     use std::path::PathBuf as PB;
@@ -315,6 +341,48 @@ mod tests {
         assert_eq!(t.get("Links").unwrap().as_arr().unwrap()[0].get("Src"), Some(&Node::U64(twin_hash(7))));
         assert_eq!(hash_of(&t), Some(twin_hash(7)));
         assert_ne!(twin_hash(7), twin_hash(8));
+    }
+
+    fn tables(es: &[Entry]) -> Vec<(Option<String>, Vec<Node>)> {
+        let open = |n: &str| -> Byml { Byml::parse(&sarc::get(es, n).unwrap_or_else(|| panic!("no {n}")).data).unwrap() };
+        let named = |y: &Byml, key: &str| -> Vec<String> {
+            y.root.get(key).and_then(Node::as_arr).unwrap().iter().map(|n| n.as_str().unwrap().strip_prefix("Work/").unwrap().replace(".gyml", ".bgyml")).collect()
+        };
+        named(&open(DROP_PARAM), LISTS)
+            .iter()
+            .map(|t| {
+                let y: Byml = open(t);
+                let items: Vec<Node> = named(&y, SUBS).iter().flat_map(|s| open(s).root.get("Items").and_then(Node::as_arr).unwrap().to_vec()).collect();
+                (y.root.get("DropTableName").and_then(Node::as_str).map(str::to_string), items)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_pack_gains_an_empty_none_table_and_keeps_the_token_table_first() {
+        let Some(mut rf) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let raw: Vec<u8> = rf.read_zs(PACK).unwrap();
+        let donor: Vec<u8> = rf.read_zs(NONE_DONOR).unwrap();
+        let old: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let before: Vec<(Option<String>, Vec<Node>)> = tables(&old);
+        assert_eq!(before.len(), 1);
+        assert_eq!(before[0].0, None);
+        assert_eq!(before[0].1.len(), 1);
+        assert_eq!(before[0].1[0].get("DropActorName").and_then(Node::as_str), Some("Work/Actor/Obj_Token_Gold.engine__actor__ActorParam.gyml"));
+
+        let out: Vec<u8> = with_none_table(&raw, &donor).unwrap();
+        let new: Vec<Entry> = sarc::parse(&out).unwrap();
+        let twin: Node = twin_actor(&placed(), twin_hash(7));
+        let asked: Option<String> = twin.get("Dynamic").and_then(|d| d.get(DROP_TABLE_KEY)).and_then(Node::as_str).map(str::to_string);
+        assert_eq!(tables(&new), vec![before[0].clone(), (asked, Vec::new())]);
+        assert_eq!(new.len(), old.len() + 2);
+        for e in old.iter().filter(|e| e.name != DROP_PARAM) {
+            assert_eq!(sarc::get(&new, &e.name).unwrap().data, e.data, "{}", e.name);
+        }
+        assert!(with_none_table(&out, &donor).is_err());
     }
 
     #[test]

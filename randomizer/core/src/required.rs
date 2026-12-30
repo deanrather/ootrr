@@ -72,6 +72,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::difficulty::respawn::killer::PLAYER_PACKS.iter().map(|s| (*s).to_string()));
     out.insert(crate::difficulty::respawn::killer::RETRY_AINB.to_string());
     out.extend(crate::difficulty::stalfos_hidden::sources());
+    out.extend([crate::difficulty::respawn::gold::PACK, crate::difficulty::respawn::gold::NONE_DONOR].map(str::to_string));
     out.extend(crate::difficulty::flows::BOTTLE_FLOWS.iter().map(|(f, _)| f.to_string()));
     out.extend(crate::difficulty::darkness::sources());
     out.extend(crate::difficulty::fairy_cutscene::sources());
