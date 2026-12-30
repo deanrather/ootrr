@@ -194,6 +194,10 @@ pub(super) fn hop_module_step(a: &mut Ainb, step: usize, tune: &[(&str, f32)], s
     Ok(copy)
 }
 
+pub(super) fn private_module_step(a: &mut Ainb, step: usize, seed: &str, module: &str) -> Res<usize> {
+    hop_module_step(a, step, &[], seed, module)
+}
+
 fn str_or_empty<'a>(values: &'a [(String, J)], key: &str) -> &'a str {
     match raw_val(values, key) {
         Some(J::Str(s)) => s.as_str(),

@@ -26,6 +26,7 @@ mod skulltula;
 mod spike;
 mod spin;
 mod steer;
+mod taunt_lure;
 mod timed_action;
 mod weapon_vfx;
 #[cfg(test)]
@@ -952,6 +953,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     flying_aggression::CARD,
     ground_field::CARD,
     selector_row::CARD,
+    taunt_lure::CARD,
     BehaviorCardDef {
         id: "handed_swings",
         name: "Handed Swings",
@@ -1022,7 +1024,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "timed_action" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "selector_row" || id == "element_immunity" || id == "no_reaction_actions" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "armos_tactics" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "spike_arsenal" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "timed_action" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "selector_row" || id == "taunt_lure" || id == "element_immunity" || id == "no_reaction_actions" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "armos_tactics" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "spike_arsenal" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id == "dead_hand_disengage" || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -1183,6 +1185,7 @@ pub(super) fn apply(
         "flying_aggression" => flying_aggression::apply(base_pack, rf, n, st, at, values),
         "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
+        "taunt_lure" => taunt_lure::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "beamos_arsenal" => beamos::apply(base_pack, rf, n, st, at, values),
         "spike_arsenal" => spike::apply(base_pack, rf, n, st, at, values),
@@ -4630,6 +4633,8 @@ mod tests {
         assert_eq!(category_of("overhead_strike"), "Combat & Attacks");
         assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);
         assert_eq!(find("selector_row").unwrap().params.len(), 9);
+        assert_eq!(find("taunt_lure").unwrap().params.len(), 9);
+        assert_eq!(category_of("taunt_lure"), "Combat & Attacks");
         assert_eq!(find("element_immunity").unwrap().params.len(), 1);
         assert_eq!(find("paralyze_sprint").unwrap().params.len(), 1);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
