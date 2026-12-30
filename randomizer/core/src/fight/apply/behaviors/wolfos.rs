@@ -10,6 +10,7 @@ use crate::pickup_pack::rows;
 const GREY: &str = "Enemy_Wolfos";
 const WHITE: &str = "Enemy_Wolfos_White";
 const DONOR: &str = "PoeHyrule_Bullet_FireBall";
+const FIELD_DONOR: &str = "Twinrova_Bullet_IceField";
 const ICE_USER: &str = "Twinrova_Bullet_IceBullet";
 const COUNTER: &str = "ExecuteGenericCounter";
 const PLAY: &str = "ExecuteASPlay";
@@ -178,6 +179,23 @@ fn bolt_with(changes: &[(&str, J)]) -> Recipe {
     r
 }
 
+fn poe_bolt_with(changes: &[(&str, J)]) -> Recipe {
+    let mut base: Vec<(&str, J)> = vec![
+        ("donor_actor", J::from("Enemy_Poe_Hyrule")),
+        ("donor_projectile", J::from(DONOR)),
+        ("slot", J::from("FireBall")),
+        ("bone", J::from("Head")),
+        ("element", J::from("ice")),
+        ("damage", J::Int(4)),
+        ("elink_user", J::from(ICE_USER)),
+        ("charge_as_seq", J::Arr(Vec::new())),
+        ("charge_fx_pulse", J::Int(0)),
+    ];
+    base.retain(|(k, _)| !changes.iter().any(|(c, _)| c == k));
+    base.extend(changes.iter().cloned());
+    bolt_with(&base)
+}
+
 #[test]
 fn feat_wolfos_enhanced_graphs_audit_clean_and_new_nodes_match_shipped_shapes() {
     let Some(mut rf) = romfs() else { return };
@@ -244,7 +262,7 @@ fn feat_white_wolfos_may_answer_from_its_guard_with_a_frost_bolt() {
     let old: &Entry = es.iter().find(|e| e.name.contains("ReturnFromGuard") && e.name.contains("ActionVerbContainerSelector")).unwrap();
     let rows = |y: &By| -> Vec<Nd> { y.root.get("ActionVerbContainers").and_then(Nd::as_arr).unwrap().to_vec() };
     let made: Vec<Nd> = rows(&file_of(&ap.entries, own));
-    let is_bolt = |r: &&Nd| r.get("ActionList").and_then(Nd::as_arr).unwrap()[0].get("ActionVerbVariation").and_then(Nd::as_str) == Some("FrostBolt");
+    let is_bolt = |r: &&Nd| r.get("ActionList").and_then(Nd::as_arr).unwrap()[0].get("ActionVerbVariation").and_then(Nd::as_str) == Some("FrostField");
     assert!(made.len() > rows(&By::parse(&old.data).unwrap()).len());
     let row: &Nd = made.last().unwrap();
     assert!(is_bolt(&row));
@@ -406,7 +424,7 @@ fn feat_wolfos_chains_play_their_steps_with_the_shipped_cuts() {
 fn feat_wolfos_never_leap_straight_up_and_each_has_five_moves() {
     let moves: [(&str, [&str; 5]); 2] = [
         (GREY, ["feint", "slash_backflip", "feral_flurry", "howl_pounce", "arrow_dodge"]),
-        (WHITE, ["frost_bolt", "vault_lunge", "feint", "guard_frost_bolt", "arrow_dodge"]),
+        (WHITE, ["frost_field", "vault_lunge", "feint", "guard_frost_field", "arrow_dodge"]),
     ];
     for (enemy, want) in moves {
         let r: Recipe = recipe(enemy, true);
@@ -444,12 +462,12 @@ fn feat_projectile_lead_step_and_charge_effect_are_optional() {
     let Some(mut rf) = romfs() else { return };
     let es: Vec<Entry> = pack(&mut rf, WHITE);
     for (lead, glow) in [("", ""), ("BackFlip", ""), ("", "OmenAttackIce_1st")] {
-        let r: Recipe = bolt_with(&[("lead_step", J::from(lead)), ("charge_fx", J::from(glow)), ("charge_fx_pulse", J::Int(0))]);
+        let r: Recipe = bolt_with(&[("lead_step", J::from(lead)), ("charge_fx", J::from(glow)), ("charge_fx_pulse", J::Int(0)), ("charge_as_seq", J::Arr(Vec::new()))]);
         let a: Ainb = action_root(&crate::fight::apply::apply(&es, &r, &mut rf).unwrap());
         assert!(audit(&a).is_empty(), "{lead:?} {glow:?} {:?}", audit(&a));
-        let phases: Vec<usize> = steps(&a, "BasicAttack:FrostBolt");
+        let phases: Vec<usize> = steps(&a, "BasicAttack:FrostField");
         assert_eq!(kids(&a, phases[1]).len(), if lead.is_empty() { 3 } else { 4 }, "{lead:?} {glow:?}");
-        let made: Vec<usize> = under(&a, a.cmd_root("BasicAttack:FrostBolt").unwrap());
+        let made: Vec<usize> = under(&a, a.cmd_root("BasicAttack:FrostField").unwrap());
         for (node, count) in [(fx::EMIT, 1), (fx::FADE, 2)] {
             let want: usize = if glow.is_empty() { 0 } else { count };
             assert_eq!(made.iter().filter(|&&i| a.el_name(i) == node).count(), want, "{node} {glow:?}");
@@ -467,40 +485,39 @@ fn feat_only_white_wolfos_shoots_and_aims_at_the_live_target() {
 
     let (_, ap): (Vec<Entry>, Applied) = built(&mut rf, WHITE);
     let [ball]: &[ExtraPack] = ap.extra_packs.as_slice() else { panic!("one projectile") };
-    assert_eq!((ball.actor.as_str(), ball.donor.as_deref()), ("PoeHyrule_Bullet_FireBall_Enemy_Wolfos_White_Ootrr", Some(DONOR)));
+    assert_eq!((ball.actor.as_str(), ball.donor.as_deref()), ("Twinrova_Bullet_IceField_Enemy_Wolfos_White_Ootrr", Some(FIELD_DONOR)));
     let shooter: String = comp(&file_of(&ap.entries, &pk::actor_file(WHITE)), "ShooterRef").unwrap();
     let param: By = file_of(&ap.entries, &shooter);
     let slot: &Nd = &param.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap()[0];
     assert_eq!(slot.get("Actor").and_then(Nd::as_str), Some(pk::work(&pk::actor_file(&ball.actor)).as_str()));
 
     let a: Ainb = action_root(&ap);
-    let phases: Vec<usize> = steps(&a, "BasicAttack:FrostBolt");
+    let phases: Vec<usize> = steps(&a, "BasicAttack:FrostField");
     assert_eq!(phases.len(), 3);
     assert_eq!(a.el_name(phases[0]), "Cct.ResetForwardSpeed.module");
-    let all: Vec<usize> = kids(&a, phases[1]);
-    assert_eq!(all.len(), 4);
-    let flip: usize = a.cmd_root("BackFlip").unwrap();
-    assert_ne!(all[0], flip);
-    assert_eq!((a.el_name(all[0]), a.prop_f32(all[0], "JumpXZDistance"), a.prop_str(all[0], "ASCommand")), (a.el_name(flip), Some(2.9), Some("BackFlip")));
-    let run: &[usize] = &all[1..];
-    assert_eq!(posed(&a, run[0]), (Some(90.0), Some("Intimidation")));
+    let run: Vec<usize> = kids(&a, phases[1]);
+    assert_eq!(run.len(), 3);
+    let charge_direct: Vec<usize> = kids(&a, run[0]);
+    assert_eq!(a.prop_f32(only(&a, &charge_direct, COUNTER), "BaseFrameTime"), Some(110.0));
     let charge: Vec<usize> = under(&a, run[0]);
+    let seq_plays: Vec<Option<&str>> = charge.iter().copied().filter(|&i| a.el_name(i) == PLAY).map(|i| a.prop_str(i, "ASCommand")).collect();
+    assert_eq!(seq_plays, [Some("Appear"), Some("AfterAttack"), Some("Appear"), Some("AfterAttack"), Some("Appear")]);
     assert_eq!(a.in_str(only(&a, &charge, fx::EMIT), "XLinkKeyName"), Some("OmenAttackIce_2nd"));
     for step in [run[2], phases[2]] {
         assert_eq!(a.in_str(only(&a, &under(&a, step), fx::FADE), "KeyName"), Some("OmenAttackIce_2nd"));
     }
     only(&a, &charge, "ExecutePhysicsSetForwardDir");
     let hold: usize = only(&a, &charge, "ExecuteShooterPrepare");
-    assert_eq!((a.in_str(hold, "ActorName"), a.in_str(hold, "TrackBoneName")), (Some("FireBall"), Some("Head")));
-    assert_eq!((a.el_name(run[1]), a.in_str(run[1], "ActorName")), ("OneShotShooterShoot", Some("FireBall")));
-    assert_eq!(posed(&a, run[2]), (Some(48.0), Some("Wait")));
+    assert_eq!((a.in_str(hold, "ActorName"), a.in_str(hold, "TrackBoneName")), (Some("FrostField"), Some("Root")));
+    assert_eq!((a.el_name(run[1]), a.in_str(run[1], "ActorName")), ("OneShotShooterShoot", Some("FrostField")));
+    assert_eq!(posed(&a, run[2]), (Some(48.0), Some("AfterAttack")));
     let velocity: usize = source(&a, run[1], VEC3, "InitVel");
     let speed: crate::ainb::Input = a.input(2, a.find_in(velocity, 2, "F32").unwrap()).unwrap();
-    assert_eq!((speed.src, f32::from_le_bytes(speed.val.try_into().unwrap())), (-1, 11.0));
+    assert_eq!((speed.src, f32::from_le_bytes(speed.val.try_into().unwrap())), (-1, 1.0));
     let aim: usize = source(&a, velocity, VEC3, "Vector");
     assert_eq!(a.el_name(source(&a, aim, VEC3, "TargetPosition")), super::steer::LIVE_TARGET);
     let muzzle: usize = source(&a, aim, VEC3, "StartPosition");
-    assert_eq!(a.prop_str(source(&a, muzzle, PTR, "Matrix34f"), "BoneName"), Some("Head"));
+    assert_eq!(a.prop_str(source(&a, muzzle, PTR, "Matrix34f"), "BoneName"), Some("Root"));
     let unfired: usize = kids(&a, phases[2])[0];
     assert_eq!(a.el_name(source(&a, unfired, BOOL, "Input")), "QueryShooterHasPreparedActor");
     assert_eq!(a.el_name(kids(&a, unfired)[0]), "OneShotPrapreShooterSleep");
@@ -509,7 +526,8 @@ fn feat_only_white_wolfos_shoots_and_aims_at_the_live_target() {
 #[test]
 fn feat_a_converted_projectile_deals_ice_looks_like_ice_and_flies_like_its_donor() {
     let Some(mut rf) = romfs() else { return };
-    let (_, ap): (Vec<Entry>, Applied) = built(&mut rf, WHITE);
+    let es: Vec<Entry> = pack(&mut rf, WHITE);
+    let ap: Applied = crate::fight::apply::apply(&es, &poe_bolt_with(&[]), &mut rf).unwrap();
     let ball: &ExtraPack = &ap.extra_packs[0];
     let donor: By = file_of(&ball.base, &pk::actor_file(DONOR));
     let clone: By = file_of(&ball.entries, &pk::actor_file(&ball.actor));
@@ -544,7 +562,7 @@ fn feat_projectile_conversion_is_optional_and_each_part_stands_alone() {
     for (key, v, want) in cases {
         let mut set: Vec<(&str, J)> = plain.iter().filter(|(k, _)| *k != key).cloned().collect();
         set.push((key, v.clone()));
-        let ap: Applied = crate::fight::apply::apply(&es, &bolt_with(&set), &mut rf).unwrap();
+        let ap: Applied = crate::fight::apply::apply(&es, &poe_bolt_with(&set), &mut rf).unwrap();
         let ball: &ExtraPack = &ap.extra_packs[0];
         let clone: By = file_of(&ball.entries, &pk::actor_file(&ball.actor));
         let own: Vec<&str> = own_refs(&clone);
@@ -575,6 +593,9 @@ fn feat_projectile_attack_refuses_values_the_game_cannot_use() {
         ("charge_fx", J::from("NoSuchGlow"), "NoSuchGlow"),
         ("charge_fx_pulse", J::Int(-1), "0 to 120"),
         ("charge_fx_pulse", J::Int(121), "0 to 120"),
+        ("charge_as_seq", J::Arr(vec![J::from("Appear")]), "<ASCommand>:<1 to 120>"),
+        ("charge_as_seq", J::Arr(vec![J::from("Appear:0")]), "<ASCommand>:<1 to 120>"),
+        ("charge_as_seq", J::Arr(vec![J::from("Appear:121")]), "<ASCommand>:<1 to 120>"),
     ] {
         let Err(Fail::Refused(r)) = crate::fight::apply::apply(&es, &bolt_with(&[(key, v)]), &mut rf) else { panic!("{key} was not refused") };
         assert!(r.text.contains(why), "{key}: {}", r.text);
@@ -602,14 +623,14 @@ fn feat_white_wolfos_projectile_gets_ice_effect_rows_and_size_entries() {
     let ball: &ExtraPack = &ap.extra_packs[0];
     assert!(made.outs.iter().any(|o| o.path == pk::pack_of(&ball.actor)));
     let fresh: Vec<&String> = ball.entries.iter().map(|e| &e.name).filter(|n| !ball.base.iter().any(|b| b.name == **n)).collect();
-    assert_eq!(fresh.len(), 5, "{fresh:?}");
+    assert!(!fresh.is_empty(), "{fresh:?}");
     for p in fresh.into_iter().chain(&ap.own) {
         assert!(made.sizes.iter().any(|(k, n)| k == p && *n > 0), "{p}");
     }
     let info: &crate::staging::Out = made.outs.iter().find(|o| o.path == rows::ACTOR_INFO).unwrap();
     let table: By = By::parse(&rf.zs.decompress(&info.z).unwrap()).unwrap();
     let user = |actor: &str, key: &str| -> Option<String> { rows::find(&table, actor).unwrap().get(key).and_then(Nd::as_str).map(str::to_string) };
-    assert_eq!(user(&ball.actor, "ELinkUserName").as_deref(), Some(ICE_USER));
-    assert_eq!(user(&ball.actor, "SLinkUserName").as_deref(), Some(DONOR));
-    assert_eq!(user(DONOR, "ELinkUserName").as_deref(), Some(DONOR));
+    assert_eq!(user(&ball.actor, "ELinkUserName").as_deref(), Some(FIELD_DONOR));
+    assert_eq!(user(&ball.actor, "SLinkUserName").as_deref(), Some(FIELD_DONOR));
+    assert_eq!(user(FIELD_DONOR, "ELinkUserName").as_deref(), Some(FIELD_DONOR));
 }

@@ -44,6 +44,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "lead_frames", title: "Lead cue length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 60 frames of waiting while the lead cue plays. 0 starts the cue and goes straight on." },
         ParamDef { key: "charge", title: "Charge length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 frames of standing still with the projectile in view." },
         ParamDef { key: "charge_as", title: "Charge AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the charge." },
+        ParamDef { key: "charge_as_seq", title: "Charge AS sequence", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <ASCommand>:<1 to 120> beats played in order during the charge instead of a single Charge AS command." },
         ParamDef { key: "charge_fx", title: "Charge effect key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional effect key of this enemy's own effect user, started with the charge and faded out after the shot or when the attack is interrupted." },
         ParamDef { key: "charge_fx_pulse", title: "Charge effect pulse", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to emit Charge effect key once, or 1 to 120 frames between repeated pulses while charging." },
         ParamDef { key: "face_frames", title: "Turn length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120. The enemy stops turning after this many frames of the charge. 0, or the charge length or more, turns for the whole charge." },
@@ -84,6 +85,7 @@ struct Shot<'a> {
     lead: Vec<usize>,
     charge: i32,
     charge_as: &'a str,
+    charge_as_seq: &'a [(&'a str, i32)],
     charge_fx: &'a str,
     charge_fx_pulse: i32,
     face_frames: i32,
@@ -231,11 +233,31 @@ fn follow_through(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     a.add_node(&timed(seed, &[t, play]))
 }
 
+fn parse_charge_beat(s: &str) -> Option<(&str, i32)> {
+    let (name, raw): (&str, &str) = s.split_once(':')?;
+    if name.is_empty() || name.len() > 64 || !name.bytes().all(|b| b.is_ascii_graphic()) {
+        return None;
+    }
+    let frames: i32 = raw.parse().ok()?;
+    if !(1..=120).contains(&frames) {
+        return None;
+    }
+    Some((name, frames))
+}
+
 fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     let timer: usize = a.add_node(&counter(&format!("{seed} charge timer"), shot.charge as f32))?;
-    let cmd: u32 = a.pool.add(shot.charge_as);
-    let empty: u32 = a.pool.add("");
-    let play: usize = a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false))?;
+    let play: usize = if shot.charge_as_seq.is_empty() {
+        let cmd: u32 = a.pool.add(shot.charge_as);
+        let empty: u32 = a.pool.add("");
+        a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false))?
+    } else {
+        let mut beats: Vec<usize> = Vec::with_capacity(shot.charge_as_seq.len());
+        for (i, (as_name, frames)) in shot.charge_as_seq.iter().enumerate() {
+            beats.push(pose(a, &format!("{seed} charge beat {i}"), *frames, as_name)?);
+        }
+        a.add_node(&run_of(&format!("{seed} charge anim seq"), &beats, false))?
+    };
     let mut parts: Vec<usize> = vec![timer, play];
     if let Some(spin) = shot.spin.as_ref() {
         let secs: f32 = shot.charge as f32 / 60.0;
@@ -418,6 +440,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let lead_step: String = param_str(&CARD, values, "lead_step", at)?;
     let charge: i32 = param_s32(&CARD, values, "charge", at)?;
     let charge_as: String = param_str(&CARD, values, "charge_as", at)?;
+    let charge_as_seq_raw: Vec<String> = param_str_list(&CARD, values, "charge_as_seq", at)?;
     let charge_fx: String = param_str(&CARD, values, "charge_fx", at)?;
     let charge_fx_pulse: i32 = param_s32(&CARD, values, "charge_fx_pulse", at)?;
     let face_frames: i32 = param_s32(&CARD, values, "face_frames", at)?;
@@ -490,10 +513,14 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         if !charge_fx.is_empty() {
             return Err(refuse("hop_step cannot be combined with charge_fx".into()).into());
         }
+        if !charge_as_seq_raw.is_empty() {
+            return Err(refuse("hop_step cannot be combined with charge_as_seq".into()).into());
+        }
         if !face_bone.is_empty() {
             return Err(refuse("hop_step cannot be combined with face_bone".into()).into());
         }
     }
+<<<<<<< HEAD
     let spin_revolutions: f32 = param_f32(&CARD, values, "spin_revolutions", at)?;
     let spin_as: String = param_str(&CARD, values, "spin_as", at)?;
     let spin_end_as: String = param_str(&CARD, values, "spin_end_as", at)?;
@@ -519,6 +546,12 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse("spin_as, spin_end_as and spin_as_rate need spin_revolutions".into()).into());
     }
     let end_command: &str = if spin_end_as.is_empty() { &spin_as } else { &spin_end_as };
+=======
+    let mut charge_as_seq: Vec<(&str, i32)> = Vec::new();
+    for s in &charge_as_seq_raw {
+        charge_as_seq.push(parse_charge_beat(s).ok_or_else(|| refuse(format!("Invalid charge_as_seq entry {s:?}: use <ASCommand>:<1 to 120>")))?);
+    }
+>>>>>>> dc5d028c (White Wolfos: restore FrostField ice AOE with stitched Appear/AfterAttack charge_as_seq tell)
     let mut tune: Vec<(&str, f32)> = Vec::new();
     for s in &hop_tune {
         tune.push(parse_tune(s).ok_or_else(|| refuse(format!("Invalid hop_tune entry {s:?}: use <property>=<0 to 300>")))?);
@@ -579,7 +612,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         None => None,
     };
     let spin: Option<Spin> = (spin_revolutions > 0.0).then_some(Spin { revolutions: spin_revolutions, command: &spin_as, end_command, partial: &spin_partial, rate: spin_as_rate });
-    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, reset_form, hop, spin };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_as_seq: &charge_as_seq, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, reset_form, hop, spin };
     let raw_state: usize = build(a, &seed, &shot)?;
     let state: usize = if min_dist > 0.0 {
         let fallback: usize = tuned_copy(a, trig_root, &[], &format!("{seed} close fallback"))?
