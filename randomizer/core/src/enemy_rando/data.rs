@@ -30,7 +30,8 @@ pub const GATES_FILE: &str = "data/gates.json";
 pub const GATES_SPEC: &str = "docs/features/gates/spec.md";
 pub const OLD_GATE_FIELDS: [&str; 7] = ["is_gate", "not_a_gate_reason", "guards_can_be_swapped", "guards_cannot_be_swapped_reason", "barrier", "target", "requires"];
 const SOULS_ROLES: [&str; 2] = ["entry", "exit"];
-const SILVER_HOLDS: [&str; 3] = ["game", "counter", "lock"];
+const SILVER_HOLDS: [&str; 4] = ["game", "counter", "lock", "net"];
+const SILVER_SIDE: &str = "LockPlusZ";
 const BARRIER_STYLE: &str = "enemy_barrier_";
 const COUNTER_KIND: &str = "Obj_EnemyCounter_A_";
 pub const RANK_MIN: u8 = 1;
@@ -492,9 +493,10 @@ pub struct Silver {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SilverHold {
-    Game,
+    Game(String),
     Counter(String),
-    Lock { logic: String, input: String, also: Vec<String> },
+    Lock { logic: String, input: String, instance: Option<String>, also: Vec<String> },
+    Net,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -908,16 +910,20 @@ fn silver_spot(v: &J) -> Option<(String, Vec<u64>)> {
 }
 
 fn silver_hold(h: &J, module: &str, w: &str) -> Res<SilverHold> {
-    let kind: String = must(h, w, "hold", |v: &J| text(v).filter(|s| SILVER_HOLDS.contains(&s.as_str())), "game, counter or lock")?;
+    let kind: String = must(h, w, "hold", |v: &J| text(v).filter(|s| SILVER_HOLDS.contains(&s.as_str())), "game, counter, lock or net")?;
     if kind == SILVER_HOLDS[1] {
         return Ok(SilverHold::Counter(must(h, w, "flag", text, "text")?));
     }
     if kind == SILVER_HOLDS[2] {
         let m: String = if h.get("logic").is_some() { must(h, w, "logic", text, "text")? } else { module.to_string() };
         let also: Vec<String> = if h.get("also").is_some() { must(h, w, "also", texts, "a list of flags")? } else { Vec::new() };
-        return Ok(SilverHold::Lock { logic: logic_path(&m), input: must(h, w, "input", text, "text")?, also });
+        let instance: Option<String> = if h.get("instance").is_some() { Some(must(h, w, "instance", text, "text")?) } else { None };
+        return Ok(SilverHold::Lock { logic: logic_path(&m), input: must(h, w, "input", text, "text")?, instance, also });
     }
-    Ok(SilverHold::Game)
+    if kind == SILVER_HOLDS[3] {
+        return Ok(SilverHold::Net);
+    }
+    Ok(SilverHold::Game(if h.get("input").is_some() { must(h, w, "input", text, "text")? } else { SILVER_SIDE.to_string() }))
 }
 
 fn silver(can: &J, module: Option<&str>, ts: &[J], w: &str) -> Res<Option<Silver>> {
@@ -1534,7 +1540,7 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (371, 1091, 322));
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (371, 1091, 323));
         assert_eq!(ranked, 160);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {

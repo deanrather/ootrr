@@ -20,6 +20,10 @@ pub fn show(a: &mut Ainb, el: &str, input: &str) -> Res<()> {
     let [door] = a.find_els(el)[..] else {
         return Err(Error::Format(ERR_SHUTTER));
     };
+    show_at(a, door, input)
+}
+
+pub fn show_at(a: &mut Ainb, door: usize, input: &str) -> Res<()> {
     if !flip_const_true(a, door, input)? {
         return Err(Error::Format(ERR_NOT_HIDDEN));
     }

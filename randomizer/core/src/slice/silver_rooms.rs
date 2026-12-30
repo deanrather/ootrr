@@ -7,6 +7,8 @@ use crate::error::{Error as E, Res};
 use crate::romfs::Romfs;
 use crate::settings::seed::SeedFile;
 use crate::difficulty::ambush::{actor, fresh};
+use crate::difficulty::gems::one_input;
+use crate::difficulty::gems_door;
 use crate::slice::silver::{add_flags, is_item, room, spot, Room, TOKEN};
 use crate::staging::Out;
 
@@ -19,6 +21,9 @@ pub const REQUEST: &str = "ActorLogicEventRequestActor";
 pub const TRIGGER: &str = "EventRequestTrigger";
 pub const REFERENCE: &str = "Reference";
 pub const SHUTTER: &str = "DungeonSwitchShutterWithLockSet_3b94.logic.module";
+pub const LARGE: &str = "DungeonSwitchShutterLargeWithLockSet_5539.logic.module";
+pub const BARE: &str = "ActorLogicSwitchShutter";
+pub const DOORS: [&str; 3] = [SHUTTER, LARGE, BARE];
 pub const READ: &str = "HoldGameDataGetBoolSimple";
 pub const NOT: &str = "OperateOR";
 pub const VANISH: &str = "Vanish";
@@ -31,9 +36,10 @@ const FALSE_OUT: i16 = 0;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Hold {
-    Game,
+    Game(&'static str),
     Lock(&'static str, &'static str, Vec<&'static str>),
     Gate(&'static str),
+    Net,
 }
 
 pub fn hold(r: &Room) -> Res<&Hold> {
@@ -114,15 +120,26 @@ pub fn or_reads(a: &Ainb, i: usize) -> Option<Vec<String>> {
 
 pub fn bars(r: &Room) -> Res<Option<(&'static str, String)>> {
     Ok(match hold(r)? {
-        Hold::Game => Some((r.logic, format!("{BARS}PlusZ"))),
+        Hold::Game(input) => Some((r.logic, input.replacen("Lock", BARS, 1))),
         Hold::Lock(m, input, _) => Some((*m, input.replacen("Lock", BARS, 1))),
-        Hold::Gate(..) => None,
+        Hold::Gate(..) | Hold::Net => None,
     })
 }
 
+pub fn door(a: &Ainb, r: &Room) -> Res<usize> {
+    let hits: Vec<usize> = DOORS.iter().flat_map(|d| a.find_els(d)).filter(|&i| r.shutter.is_none_or(|s| a.prop_str(i, "InstanceName") == Some(s))).collect();
+    let [i] = hits[..] else {
+        return Err(E::Msg(format!("silver: the lock module of {} should hold one shutter set", r.tag)));
+    };
+    Ok(i)
+}
+
 pub fn show_bars(a: &mut Ainb, r: &Room, input: &str) -> Res<()> {
-    crate::ainb::bars::show(a, SHUTTER, input).map_err(|e| match e {
-        E::Format(crate::ainb::bars::ERR_SHUTTER) => E::Msg(format!("silver: the lock module of {} should hold one shutter set", r.tag)),
+    let at: usize = door(a, r)?;
+    if a.el_name(at) == BARE {
+        return Ok(());
+    }
+    crate::ainb::bars::show_at(a, at, input).map_err(|e| match e {
         E::Format(crate::ainb::bars::ERR_INPUT) => E::Msg(format!("silver: the shutter of {} has no {input} input", r.tag)),
         E::Format(crate::ainb::bars::ERR_NOT_HIDDEN) => E::Msg(format!("silver: the shutter of {} should hide its bars with a constant {input}", r.tag)),
         other => other,
@@ -130,7 +147,8 @@ pub fn show_bars(a: &mut Ainb, r: &Room, input: &str) -> Res<()> {
 }
 
 pub fn lock_reads(r: &Room) -> Res<Vec<String>> {
-    let mut v: Vec<String> = vec![r.cut[0].to_string()];
+    let open: &str = r.cut.first().or(r.solved.first()).ok_or_else(|| E::Msg(format!("silver: {} has no flag that opens it", r.tag)))?;
+    let mut v: Vec<String> = vec![open.to_string()];
     if let Hold::Lock(_, _, also) = hold(r)? {
         v.extend(also.iter().map(|f| f.to_string()));
     }
@@ -147,13 +165,19 @@ pub fn negation(a: &Ainb, want: &[String]) -> Option<usize> {
 }
 
 pub fn lock(a: &mut Ainb, r: &Room, input: &str) -> Res<()> {
-    let [door] = a.find_els(SHUTTER)[..] else {
-        return Err(E::Msg(format!("silver: the lock module of {} should hold one shutter set", r.tag)));
-    };
+    let at: usize = door(a, r)?;
     let want: Vec<String> = lock_reads(r)?;
-    let not: usize = negation(a, &want).ok_or_else(|| E::Msg(format!("silver: the lock module of {} has no one NOT of {want:?} to lock its door with", r.tag)))?;
-    link_bool(a, door, input, not, FALSE_OUT)?;
-    mark_read(a, not, FALSE_OUT)
+    if let Some(not) = negation(a, &want) {
+        link_bool(a, at, input, not, FALSE_OUT)?;
+        return mark_read(a, not, FALSE_OUT);
+    }
+    let found: Vec<usize> = if let [flag] = want.as_slice() { reads(a, flag) } else { Vec::new() };
+    let [read] = found[..] else {
+        return Err(E::Msg(format!("silver: the lock module of {} has no one NOT of {want:?} to lock its door with", r.tag)));
+    };
+    mark_read(a, read, 0)?;
+    let not: usize = one_input(a, NOT, &format!("silver {} not", r.tag), read, 0)?;
+    gems_door::link_bool(a, at, input, not, FALSE_OUT)
 }
 
 pub fn vanish(a: &mut Ainb, r: &Room, flag: &str) -> Res<()> {
@@ -416,11 +440,27 @@ mod tests {
     use crate::slice::generate::{generate_data, GenOpts, Generated};
     use crate::slice::silver::{rooms, SETTING};
 
-    const GROUPS: [&str; 2] = ["Logic/Obj_SilverToken_Group_Prefab_a475.logic.module.ainb", "Logic/Obj_SilverToken_FirstDemoGroup_Prefab_2b57.logic.module.ainb"];
+    const GROUPS: [&str; 4] = [
+        "Logic/Obj_SilverToken_Group_Prefab_a475.logic.module.ainb",
+        "Logic/Obj_SilverToken_FirstDemoGroup_Prefab_2b57.logic.module.ainb",
+        "Logic/Obj_SilverToken_GroupShadowTemple_Prefab_ce27.logic.module.ainb",
+        "Logic/Obj_SilverToken_GroupLargeDoor_Prefab_b21f.logic.module.ainb",
+    ];
+    const LATCH: &str = "OperateORFixInputTrue";
+    const NET: &str = "ActorLogicOnOffActor";
+    const LAVA_DOOR: &str = "Logic/GerudoTrainingGround_Level_Room_06_Prefab_9b3b.logic.module.ainb";
+    const PIT: &str = "Logic/ShadowTemple_Level_Room_B3FB4F_B_Prefab_e5f7.logic.module.ainb";
+    const SPIKES: &str = "Logic/ShadowTemple_Level_Room_B3FB4F_E_Prefab_c88b.logic.module.ainb";
+    const TORCHES: &str = "Logic/SpiritTemple_Level_Room_05_Prefab_1952.logic.module.ainb";
+    const BOULDERS: &str = "Logic/SpiritTemple_Level_Room_16_Prefab_b7fb.logic.module.ainb";
     const STEP: &str = "TriggerDungeonRoomStepClear";
     const AI_PACK: &str = "Pack/AI.Global.Product.111.pack.zs";
     const COUNTER_AI: &str = "AI/Obj_silverRupeeCounter.root.ainb";
-    const OPENS: [(&str, &str, &str, &str); 9] = [
+    const OPENS: [(&str, &str, &str, &str); 13] = [
+        ("ShadowPit", PIT, BARE, "DoSendAttention"),
+        ("Spikes", SPIKES, SHUTTER, "LockMinusZ"),
+        ("SpiritNet", TORCHES, NET, "IsOn"),
+        ("SpiritRock", BOULDERS, LARGE, "LockMinusZ"),
         ("Fire", "Logic/InsideGanonCastle_Level_Room_10_Prefab_1206.logic.module.ainb", SHUTTER, "LockPlusZ"),
         ("Spirit", "Logic/InsideGanonCastle_Level_Room_16_Prefab_2f19.logic.module.ainb", SHUTTER, "LockPlusZ"),
         ("Forest", "Logic/InsideGanonCastle_Level_Room_03_Prefab_71a7.logic.module.ainb", SHUTTER, "LockPlusZ"),
@@ -560,7 +600,7 @@ mod tests {
             link(&mut a, unlock, TRIGGER, if r.request { src } else { other });
             let appear: usize = node(&mut a, REQUEST, 0, &[(BOOL, TRIGGER, f(false))]);
             link(&mut a, appear, TRIGGER, other);
-            let read: Vec<u8> = a.pool.add(r.cut[0]).to_le_bytes().to_vec();
+            let read: Vec<u8> = a.pool.add(r.solved[0]).to_le_bytes().to_vec();
             node(&mut a, READ, 0, &[(3, FLAG_IN, read)]);
             assert!(crate::ainb::audit(&a).is_empty(), "{}", r.tag);
             assert_eq!(requests(&a).len(), usize::from(r.request), "{}", r.tag);
@@ -604,14 +644,14 @@ mod tests {
             let asks: Vec<usize> = requests(&a);
             assert_eq!(asks.len(), usize::from(r.request), "{}", r.tag);
             let readers: usize = a.find_els(READ).into_iter().filter(|&i| r.solved.contains(&a.in_str(i, FLAG_IN).unwrap_or(""))).count();
-            assert!(readers > 0, "{} reads its flag", r.tag);
+            assert_eq!(readers > 0, r.tag != "GtgLava", "{} reads its flag, the lava room in its door module only", r.tag);
             let out: Vec<u8> = room_bytes(&raw, r).unwrap();
             let h: &Hold = hold(r).unwrap();
-            if *h == Hold::Game {
+            if matches!(h, Hold::Game(_) | Hold::Net) {
                 assert!(out.len() <= raw.len(), "{}", r.tag);
             }
             let b: Ainb = Ainb::parse(&out).unwrap();
-            assert_eq!(a.els.len(), b.els.len(), "{}", r.tag);
+            assert_eq!(a.els.len() + usize::from(r.tag == "ShadowPit"), b.els.len(), "{}", r.tag);
             let mut held: usize = 0;
             for i in 0..a.els.len() {
                 assert_eq!(a.el_name(i), b.el_name(i), "{} {i}", r.tag);
@@ -621,7 +661,7 @@ mod tests {
                         let set: bool = before.contains(&i) && a.s(x.name) == DRIVE;
                         let ask: bool = asks.contains(&i) && a.s(x.name) == TRIGGER;
                         let to: Option<i16> = match h {
-                            Hold::Lock(m, n, _) if *m == r.logic && k == BOOL && a.el_name(i) == SHUTTER && a.s(x.name) == *n => Some(negation(&a, &lock_reads(r).unwrap()).unwrap() as i16),
+                            Hold::Lock(m, n, _) if *m == r.logic && k == BOOL && i == door(&a, r).unwrap() && a.s(x.name) == *n => Some(negation(&b, &lock_reads(r).unwrap()).unwrap() as i16),
                             Hold::Gate(f) if k == BOOL && a.el_name(i) == COUNTER_EL && a.s(x.name) == VANISH => Some(reads(&a, f)[0] as i16),
                             _ => None,
                         };
@@ -631,7 +671,7 @@ mod tests {
                             .filter(|fs| fs.iter().any(|f| r.solved.contains(&f.as_str())))
                             .and_then(|fs| fs.into_iter().find(|f| !r.solved.contains(&f.as_str())))
                             .map(|f| reads(&a, &f)[0] as i16);
-                        let bare: bool = k == BOOL && a.el_name(i) == SHUTTER && bars(r).unwrap().is_some_and(|(m, n)| m == r.logic && a.s(x.name) == n);
+                        let bare: bool = k == BOOL && door(&a, r).is_ok_and(|d| d == i) && bars(r).unwrap().is_some_and(|(m, n)| m == r.logic && a.s(x.name) == n);
                         if bare {
                             assert_eq!((x.val.clone(), y.src, y.val.clone()), (vec![1, 0, 0, 0], -1, vec![0, 0, 0, 0]), "{} {i}", r.tag);
                         } else if let Some(s) = to {
@@ -650,13 +690,13 @@ mod tests {
                 }
             }
             let want: bool = match h {
-                Hold::Game => false,
+                Hold::Game(_) | Hold::Net => false,
                 Hold::Lock(m, _, _) => *m == r.logic,
                 Hold::Gate(..) => true,
             };
             assert_eq!(held, usize::from(want), "{}", r.tag);
             for f in r.solved.iter().copied() {
-                assert_eq!(setters(&b, f).is_empty(), r.cut.contains(&f), "{} {f}", r.tag);
+                assert_eq!(setters(&b, f).is_empty(), r.cut.is_empty() || r.cut.contains(&f), "{} {f}", r.tag);
             }
             assert!(requests(&b).is_empty(), "{} no event request is started by a counter", r.tag);
             assert_eq!(b.find_els(READ).into_iter().filter(|&i| r.solved.contains(&b.in_str(i, FLAG_IN).unwrap_or(""))).count(), readers, "{}", r.tag);
@@ -738,7 +778,7 @@ mod tests {
         let Some(root) = root() else { return };
         let rf: Romfs = Romfs::open(&root).unwrap();
         for r in rooms().unwrap() {
-            assert!(OPENS.iter().any(|o| o.0 == r.tag), "{}", r.tag);
+            assert_eq!(OPENS.iter().any(|o| o.0 == r.tag), r.tag != "GtgLava", "{}", r.tag);
         }
         for (tag, path, el, input) in OPENS {
             let r: &Room = room(tag).unwrap();
@@ -750,7 +790,8 @@ mod tests {
             assert!(feeds(&a, x.src as usize, flag), "{tag} {path}: {flag} reaches {el} {input}");
             if el == SHUTTER {
                 let or: usize = x.src as usize;
-                assert_eq!((a.el_name(or), x.plug), ("OperateOR", 0), "{tag} the lock is the False output of an OR");
+                let gate: &str = if tag == "Spikes" { "OperateAND" } else { "OperateOR" };
+                assert_eq!((a.el_name(or), x.plug), (gate, 0), "{tag} the lock is the False output of one gate");
                 let from: Vec<usize> = (0..a.params[or].pl.len()).flat_map(|k| a.params[or].group(k).iter().map(|p| p.a as usize)).collect();
                 assert_eq!(from.len(), 1, "{tag} the OR has one input");
                 assert_eq!((a.el_name(from[0]), a.in_str(from[0], FLAG_IN)), (READ, Some(flag)), "{tag} the lock is NOT {flag}");
@@ -893,14 +934,19 @@ mod tests {
     fn the_rooms_come_from_their_gate_rows_in_order_with_their_holds() {
         let all: &[Room] = rooms().unwrap();
         let tags: Vec<&str> = all.iter().map(|r| r.tag).collect();
-        assert_eq!(tags, ["Forest", "Light", "IceBlock", "Well", "GtgSlopes", "Fire", "Spirit"]);
+        assert_eq!(tags, ["Forest", "Light", "IceBlock", "Well", "GtgSlopes", "Fire", "Spirit", "GtgLava", "ShadowPit", "Spikes", "SpiritNet", "SpiritRock"]);
         let holds: Vec<&Hold> = all.iter().map(|r| &r.hold).collect();
         let well: Hold = Hold::Lock("Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb", "LockMinusZ", Vec::new());
         let gtg: Hold = Hold::Lock("Logic/GerudoTrainingGround_Level_Room_02_Prefab_e14a.logic.module.ainb", "LockMinusZ", vec!["GerudoTrainingGround_Room02_Passed_SideB"]);
-        assert_eq!(holds, [&Hold::Game, &Hold::Game, &Hold::Gate("IceCavern_Room06_Unlocked"), &well, &gtg, &Hold::Game, &Hold::Game]);
+        let (plus, minus): (Hold, Hold) = (Hold::Game("LockPlusZ"), Hold::Game("LockMinusZ"));
+        let lava: Hold = Hold::Lock(LAVA_DOOR, "LockPlusZ", Vec::new());
+        let pit: Hold = Hold::Lock(PIT, "LockPlusZ", Vec::new());
+        assert_eq!(holds, [&plus, &plus, &Hold::Gate("IceCavern_Room06_Unlocked"), &well, &gtg, &plus, &plus, &lava, &pit, &minus, &Hold::Net, &minus]);
+        let named: Vec<(&str, &str)> = all.iter().filter_map(|r| r.shutter.map(|s| (r.tag, s))).collect();
+        assert_eq!(named, [("GtgLava", "DungeonSwitchShutterWithLockSet_3b94_b506")]);
         let hashes: BS<u64> = all.iter().flat_map(|r| r.spots.iter().flat_map(|s| s.1.iter().copied())).collect();
         let spares: BS<&str> = all.iter().flat_map(|r| r.spare.iter().copied()).collect();
-        assert_eq!((hashes.len(), spares.len()), (40, 28));
+        assert_eq!((hashes.len(), spares.len()), (65, 48));
         let gates: &BM<String, crate::gates::Gate> = crate::gates::all().unwrap();
         for r in all {
             let (id, g): (&String, &crate::gates::Gate) = gates.iter().find(|(_, g)| g.silver.as_ref().is_some_and(|s| s.tag == r.tag)).unwrap();
@@ -919,7 +965,8 @@ mod tests {
                 assert!(r.solved.contains(f), "{} {f}", r.tag);
             }
         }
-        assert!(all.iter().any(|r| r.hold == Hold::Game));
+        assert!(all.iter().any(|r| matches!(r.hold, Hold::Game(_))));
+        assert!(all.iter().any(|r| r.hold == Hold::Net));
         assert!(all.iter().any(|r| matches!(r.hold, Hold::Lock(..))));
         assert!(all.iter().any(|r| matches!(r.hold, Hold::Gate(..))));
     }
@@ -1018,7 +1065,22 @@ mod tests {
     }
 
     const OPEN: [(u64, &str); 2] = [(16625183292448018016, "Well basement: left open by the first version"), (6357240931969779658, "GTG slopes room: the way back to room 1")];
+    const LAVA_COUNTER: u64 = 0xf6280b38b3266c26;
+    const PIT_COUNTER: u64 = 0x253ba095a3818d6c;
     const NEAR: f32 = 4.0;
+
+    fn shuts(a: &Ainb, d: usize, input: &str, r: &Room) -> bool {
+        let x: crate::ainb::Input = a.input(BOOL, a.find_in(d, BOOL, input).unwrap()).unwrap();
+        if x.src < 0 || x.plug != FALSE_OUT {
+            return false;
+        }
+        let from: usize = x.src as usize;
+        match a.el_name(from) {
+            NOT | "OperateAND" => or_reads(a, from) == Some(lock_reads(r).unwrap()),
+            LATCH => r.logic == BOULDERS && feeds(a, from, r.solved[0]),
+            _ => false,
+        }
+    }
 
     fn unheld(rf: &mut Romfs, r: &Room, after: &Byml, edits: &BM<String, Vec<u8>>, open: &[u64]) -> Vec<u64> {
         let y: Byml = map_of(rf, r);
@@ -1039,11 +1101,19 @@ mod tests {
                 Some((bar, path, set, input, p)) if dist(*p, at) < NEAR => {
                     let raw: Vec<u8> = edits.get(path).cloned().unwrap_or_else(|| rf.read(path).unwrap());
                     let a: Ainb = Ainb::parse(&raw).unwrap();
-                    let [d] = a.find_els(SHUTTER).into_iter().filter(|&i| a.prop_str(i, "InstanceName") == Some(set.as_str())).collect::<Vec<usize>>()[..] else { panic!("{path} holds one shutter set {set}") };
-                    let x: crate::ainb::Input = a.input(BOOL, a.find_in(d, BOOL, input).unwrap()).unwrap();
-                    let locked: bool = x.src >= 0 && x.plug == FALSE_OUT && a.el_name(x.src as usize) == NOT && or_reads(&a, x.src as usize) == Some(lock_reads(r).unwrap());
+                    let [d] = DOORS.iter().flat_map(|k| a.find_els(k)).filter(|&i| a.prop_str(i, "InstanceName") == Some(set.as_str())).collect::<Vec<usize>>()[..] else { panic!("{path} holds one shutter set {set}") };
+                    let locked: bool = shuts(&a, d, input, r);
                     println!("{} counter {h}: gone, nearest bar {bar} at {:.2}, {path} {set} {input}: {}", r.tag, dist(*p, at), if locked { "NOT the open flag" } else { "free" });
                     locked
+                }
+                _ if *hold(r).unwrap() == Hold::Net => {
+                    let a: Ainb = Ainb::parse(&edits[r.logic]).unwrap();
+                    let [net] = a.find_els(NET)[..] else { panic!("one net") };
+                    setters(&a, r.solved[0]).is_empty() && feeds(&a, net, r.solved[0])
+                }
+                _ if r.logic == PIT => {
+                    let a: Ainb = Ainb::parse(&edits[r.logic]).unwrap();
+                    shuts(&a, door(&a, r).unwrap(), "LockPlusZ", r)
                 }
                 _ => {
                     println!("{} counter {h}: gone, no shutter bar within {NEAR}: nothing holds its doorway", r.tag);
@@ -1098,8 +1168,8 @@ mod tests {
         assert!(now.is_empty(), "{now:?}");
         let gtg: u64 = 12823581757598790153;
         let ice: u64 = 9589276576518015200;
-        assert_eq!(first.iter().copied().collect::<BS<u64>>(), BS::from([gtg, ice]), "the first version left the GTG door onward and the Ice Cavern gate unheld");
-        assert_eq!(first_claimed.iter().copied().collect::<BS<u64>>(), BS::from([gtg, ice, OPEN[0].0, OPEN[1].0]), "and the Well basement door, which its doc said stayed shut");
+        assert_eq!(first.iter().copied().collect::<BS<u64>>(), BS::from([gtg, ice, LAVA_COUNTER, PIT_COUNTER]), "a cut alone leaves the two GTG doors onward, the Ice Cavern gate and the huge pit door unheld");
+        assert_eq!(first_claimed.iter().copied().collect::<BS<u64>>(), BS::from([gtg, ice, LAVA_COUNTER, PIT_COUNTER, OPEN[0].0, OPEN[1].0]), "and the Well basement door, which its doc said stayed shut");
         assert!(!now.contains(&OPEN[0].0));
     }
 
@@ -1176,7 +1246,10 @@ mod tests {
     fn each_room_opens_from_a_live_read_of_a_flag_the_fifth_item_sets() {
         let Some(root) = root() else { return };
         let rf: Romfs = Romfs::open(&root).unwrap();
-        let doors: [(&str, &str, &str, &str); 7] = [
+        let doors: [(&str, &str, &str, &str); 10] = [
+            ("GtgLava", LAVA_DOOR, SHUTTER, "LockPlusZ"),
+            ("ShadowPit", PIT, BARE, "LockPlusZ"),
+            ("Spikes", SPIKES, SHUTTER, "LockMinusZ"),
             ("Fire", "Logic/InsideGanonCastle_Level_Room_10_Prefab_1206.logic.module.ainb", SHUTTER, "LockPlusZ"),
             ("Spirit", "Logic/InsideGanonCastle_Level_Room_16_Prefab_2f19.logic.module.ainb", SHUTTER, "LockPlusZ"),
             ("Forest", "Logic/InsideGanonCastle_Level_Room_03_Prefab_71a7.logic.module.ainb", SHUTTER, "LockPlusZ"),
@@ -1190,7 +1263,8 @@ mod tests {
             let raw: Vec<u8> = rf.read(path).unwrap();
             let edited: Vec<u8> = if modules(r).unwrap().contains(&path) { module_bytes(&raw, r, path).unwrap() } else { raw };
             let a: Ainb = Ainb::parse(&edited).unwrap();
-            let [i] = a.find_els(el)[..] else { panic!("{tag} one {el}") };
+            let i: usize = if DOORS.contains(&el) { door(&a, r).unwrap() } else { a.find_els(el)[0] };
+            assert_eq!(a.el_name(i), el, "{tag}");
             let x: crate::ainb::Input = a.input(BOOL, a.find_in(i, BOOL, input).unwrap()).unwrap();
             assert!(x.src >= 0, "{tag} {input} is linked");
             let mut seen: BS<usize> = BS::new();
@@ -1230,9 +1304,10 @@ mod tests {
                 }
                 if let Hold::Lock(lm, input, _) = hold(r).unwrap() {
                     if *lm == m {
-                        let [door] = old.find_els(SHUTTER)[..] else { panic!("one shutter set") };
-                        let not: usize = negation(&old, &lock_reads(r).unwrap()).unwrap();
-                        link_bool(&mut old, door, input, not, FALSE_OUT).unwrap();
+                        let at: usize = door(&old, r).unwrap();
+                        if let Some(not) = negation(&old, &lock_reads(r).unwrap()) {
+                            link_bool(&mut old, at, input, not, FALSE_OUT).unwrap();
+                        }
                     }
                 }
                 if let Hold::Gate(f) = hold(r).unwrap() {
@@ -1412,14 +1487,109 @@ mod tests {
             let raw: Vec<u8> = rf.read(m).unwrap();
             let old: Ainb = Ainb::parse(&raw).unwrap();
             let a: Ainb = Ainb::parse(&module_bytes(&raw, r, m).unwrap()).unwrap();
-            let [d] = a.find_els(SHUTTER)[..] else { panic!("one shutter set") };
+            let d: usize = door(&a, r).unwrap();
+            if a.el_name(d) == BARE {
+                assert!(a.find_in(d, BOOL, &input).is_none(), "{} has no bars to show", r.tag);
+                continue;
+            }
             let lock: String = input.replacen(BARS, "Lock", 1);
             let val = |x: &Ainb| -> Vec<u8> { x.input(BOOL, x.find_in(d, BOOL, &input).unwrap()).unwrap().val };
             assert_eq!((val(&old), val(&a)), (vec![1, 0, 0, 0], vec![0, 0, 0, 0]), "{}", r.tag);
             assert!(src_of(&a, d, BOOL, &lock) >= 0, "{}: the barred side {lock} is the locked side", r.tag);
             seen.push(r.tag);
         }
-        assert_eq!(seen, vec!["Forest", "Light", "Well", "GtgSlopes", "Fire", "Spirit"]);
+        assert_eq!(seen, vec!["Forest", "Light", "Well", "GtgSlopes", "Fire", "Spirit", "GtgLava", "Spikes", "SpiritRock"]);
+    }
+
+    #[test]
+    fn the_lava_room_locks_only_its_water_room_door_on_the_flag_the_game_never_sets() {
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let r: &Room = room("GtgLava").unwrap();
+        assert!(r.cut.is_empty());
+        assert_eq!(lock_reads(r).unwrap(), vec![r.solved[0].to_string()]);
+        let old: Ainb = Ainb::parse(&rf.read(LAVA_DOOR).unwrap()).unwrap();
+        assert!(setters(&old, r.solved[0]).is_empty(), "the game's own trigger of the flag is never driven");
+        let autogen: &str = "OperateGameDataAllocAutogenGameData";
+        let vanilla: Ainb = Ainb::parse(&rf.read(r.logic).unwrap()).unwrap();
+        let after: Ainb = Ainb::parse(&room_bytes(&rf.read(r.logic).unwrap(), r).unwrap()).unwrap();
+        let [w] = vanilla.find_els(autogen)[..] else { panic!("one unnamed flag") };
+        let ask: usize = src_of(&vanilla, w, BOOL, "IsWrite") as usize;
+        assert_eq!(requests(&vanilla), vec![ask], "the unnamed flag is written by the counter's request only");
+        assert!(requests(&after).is_empty() && src_of(&after, ask, BOOL, TRIGGER) == -1);
+        let a: Ainb = Ainb::parse(&module_bytes(&rf.read(LAVA_DOOR).unwrap(), r, LAVA_DOOR).unwrap()).unwrap();
+        let at: usize = door(&a, r).unwrap();
+        assert_eq!(a.find_els(SHUTTER).len(), 2);
+        for d in a.find_els(SHUTTER) {
+            for side in ["LockMinusZ", "LockPlusZ"] {
+                assert_eq!(src_of(&a, d, BOOL, side) >= 0, d == at && side == "LockPlusZ", "{d} {side}");
+            }
+        }
+        let y: Byml = map_of(&mut rf, r);
+        let spot: [f32; 3] = pos(&y.root.get("Actors").unwrap().as_arr().unwrap()[counters(&y, r)[0]]).unwrap();
+        let bs: Vec<Bar> = all_bars(&y);
+        let near: &Bar = bs.iter().min_by(|a, b| dist(a.4, spot).total_cmp(&dist(b.4, spot))).unwrap();
+        assert_eq!((near.1.as_str(), Some(near.2.as_str()), near.3.as_str()), (LAVA_DOOR, r.shutter, "LockPlusZ"), "the counter hangs on the locked side");
+    }
+
+    #[test]
+    fn the_net_drops_on_the_flag_only_and_five_dead_rupees_no_longer_set_it() {
+        let Some(root) = root() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let r: &Room = room("SpiritNet").unwrap();
+        let raw: Vec<u8> = rf.read(r.logic).unwrap();
+        let old: Ainb = Ainb::parse(&raw).unwrap();
+        let [set] = setters(&old, r.solved[0])[..] else { panic!("one trigger") };
+        let kin = |a: &Ainb, start: usize| -> BS<usize> {
+            let mut seen: BS<usize> = BS::new();
+            let mut todo: Vec<usize> = vec![start];
+            while let Some(i) = todo.pop() {
+                if seen.insert(i) {
+                    todo.extend(all_sources(a, i));
+                }
+            }
+            seen
+        };
+        let tokens = |a: &Ainb, s: &BS<usize>| -> usize { s.iter().filter(|&&i| a.prop_str(i, "InstanceName").is_some_and(|n| n.starts_with(TOKEN))).count() };
+        assert_eq!(tokens(&old, &kin(&old, set)), 5, "in the game, five dead rupees set the flag");
+        let a: Ainb = Ainb::parse(&room_bytes(&raw, r).unwrap()).unwrap();
+        assert_eq!(src_of(&a, set, BOOL, DRIVE), -1);
+        assert!(setters(&a, r.solved[0]).is_empty() && requests(&a).is_empty());
+        let [net] = a.find_els(NET)[..] else { panic!("one net") };
+        let from: BS<usize> = kin(&a, net);
+        assert_eq!(tokens(&a, &from), 0, "no rupee reaches the net");
+        assert!(from.iter().any(|&i| a.el_name(i) == READ && a.in_str(i, FLAG_IN) == Some(r.solved[0])));
+        assert!(from.iter().filter(|&&i| a.el_name(i) == REQUEST).all(|&i| src_of(&a, i, BOOL, TRIGGER) == -1), "the only other way is the request that no longer starts");
+        assert_eq!((bars(r).unwrap(), modules(r).unwrap()), (None, vec![r.logic]));
+    }
+
+    #[test]
+    fn the_large_shutter_is_locked_on_both_sides_until_the_flag() {
+        let Some(root) = root() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let r: &Room = room("SpiritRock").unwrap();
+        let a: Ainb = Ainb::parse(&room_bytes(&rf.read(r.logic).unwrap(), r).unwrap()).unwrap();
+        let d: usize = door(&a, r).unwrap();
+        assert_eq!(a.el_name(d), LARGE);
+        assert!(shuts(&a, d, "LockMinusZ", r) && shuts(&a, d, "LockPlusZ", r));
+        let latch: usize = src_of(&a, d, BOOL, "LockMinusZ") as usize;
+        let from: Vec<&str> = all_sources(&a, latch).into_iter().map(|i| a.el_name(i)).collect();
+        assert_eq!(from, vec![READ, "Obj_SilverToken_GroupLargeDoor_Prefab_b21f.logic.module"], "the flag, or the group whose counter is gone");
+    }
+
+    fn all_sources(a: &Ainb, i: usize) -> Vec<usize> {
+        let mut v: Vec<usize> = Vec::new();
+        for k in 0..6 {
+            for x in a.input_ids(i, k).into_iter().filter_map(|g| a.input(k, g)) {
+                if x.src >= 0 {
+                    v.push(x.src as usize);
+                } else if x.src <= -100 {
+                    let at: usize = (-100 - i32::from(x.src)) as usize;
+                    v.extend((at..at + x.plug as usize).map(|j| crate::door_open::multi_entry(a, j).unwrap().0 as usize));
+                }
+            }
+        }
+        v
     }
 
     #[test]
@@ -1482,7 +1652,7 @@ mod tests {
                             assert!(r.solved.iter().all(|fl| !feeds(&after, x.src as usize, fl)), "{} {m} el {i} still deletes on solved flag", r.tag);
                         }
                     }
-                    if let Some(g) = before.find_in(i, BOOL, PREFAB_DELETE) {
+                    if let Some(g) = (i < before.els.len()).then(|| before.find_in(i, BOOL, PREFAB_DELETE)).flatten() {
                         let x: crate::ainb::Input = before.input(BOOL, g).unwrap();
                         if x.src >= 0 && r.solved.iter().any(|fl| feeds(&before, x.src as usize, fl)) {
                             had_solved_delete += 1;

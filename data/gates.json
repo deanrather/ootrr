@@ -4141,6 +4141,96 @@
     "challenge": null,
     "special": null
   },
+  "GerudoTrainingGround/GerudoTrainingGround_Level_Room_06_Prefab_14f8": {
+    "source": "vanilla",
+    "map": "GerudoTrainingGround",
+    "room": 6,
+    "module": "GerudoTrainingGround_Level_Room_06_Prefab_14f8",
+    "timed": false,
+    "opens": null,
+    "watches": [],
+    "targets": [
+      {
+        "hash": "ca53e83b26b5c590",
+        "kind": "door",
+        "pos": [
+          57.65,
+          94.0,
+          -43.93
+        ],
+        "silver_rupees": {
+          "hold": "lock",
+          "logic": "GerudoTrainingGround_Level_Room_06_Prefab_9b3b",
+          "instance": "DungeonSwitchShutterWithLockSet_3b94_b506",
+          "input": "LockPlusZ"
+        }
+      }
+    ],
+    "locks": [
+      {
+        "counter": "f6280b38b3266c26",
+        "type": "silver_rupees"
+      }
+    ],
+    "can_have": {
+      "silver_rupees": {
+        "order": 8,
+        "tag": "GtgLava",
+        "item": "Silver Rupee (Gerudo Training Ground Lava)",
+        "text": "You found a Silver Rupee for the lava room in the Gerudo Training Ground.",
+        "files": [
+          "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          {
+            "name": "Gerudo Training Ground Lava Room Silver Rupee Front Left",
+            "hashes": [
+              "8d3d7bd0aff53a04"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Lava Room Silver Rupee Front Right",
+            "hashes": [
+              "b3d7d0be8bee7bd0"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Lava Room Silver Rupee Flame Circle",
+            "hashes": [
+              "5ac73f3cfe149f5e"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Lava Room Silver Rupee Center Right",
+            "hashes": [
+              "e88c4cd905220761"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Lava Room Silver Rupee Hookshot Target",
+            "hashes": [
+              "d48bf013feb195ab"
+            ]
+          }
+        ],
+        "solved": [
+          "GerudoTrainingGround_Dungeon_Room06_SilverRupee"
+        ],
+        "spare": [
+          "Ootrr_Silver_GtgLava_Got1",
+          "Ootrr_Silver_GtgLava_Got2",
+          "Ootrr_Silver_GtgLava_Got3",
+          "Ootrr_Silver_GtgLava_Got4"
+        ],
+        "cut": [],
+        "request": true
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null
+  },
   "GerudoTrainingGround/GerudoTrainingGround_Level_Room_07_Prefab_13f4": {
     "source": "vanilla",
     "map": "GerudoTrainingGround",
@@ -10532,7 +10622,11 @@
           45.51,
           56.38,
           79.98
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "lock",
+          "input": "LockPlusZ"
+        }
       }
     ],
     "locks": [
@@ -10541,9 +10635,64 @@
         "type": "silver_rupees"
       }
     ],
-    "can_have": {},
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "the silver rupee shuffle does not handle this room yet",
+    "can_have": {
+      "silver_rupees": {
+        "order": 9,
+        "tag": "ShadowPit",
+        "item": "Silver Rupee (Shadow Temple Huge Pit)",
+        "text": "You found a Silver Rupee for the huge pit in the Shadow Temple.",
+        "files": [
+          "Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          {
+            "name": "Shadow Temple Huge Pit Silver Rupee Right",
+            "hashes": [
+              "743cfd29ef59b171"
+            ]
+          },
+          {
+            "name": "Shadow Temple Huge Pit Silver Rupee Left",
+            "hashes": [
+              "1fcdf4e539750d87"
+            ]
+          },
+          {
+            "name": "Shadow Temple Huge Pit Silver Rupee Center",
+            "hashes": [
+              "bd3f9202723b1441"
+            ]
+          },
+          {
+            "name": "Shadow Temple Huge Pit Silver Rupee Center Front",
+            "hashes": [
+              "f49ad43d8a7275c9"
+            ]
+          },
+          {
+            "name": "Shadow Temple Huge Pit Silver Rupee Center Back",
+            "hashes": [
+              "bd85570337f0a11d"
+            ]
+          }
+        ],
+        "solved": [
+          "ShadowTemple_Level_Room_09_Clear_B"
+        ],
+        "spare": [
+          "Ootrr_Silver_ShadowPit_Got1",
+          "Ootrr_Silver_ShadowPit_Got2",
+          "Ootrr_Silver_ShadowPit_Got3",
+          "Ootrr_Silver_ShadowPit_Got4"
+        ],
+        "cut": [
+          "ShadowTemple_Level_Room_09_Clear_B"
+        ],
+        "request": false
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null
   },
@@ -10660,7 +10809,11 @@
           44.153,
           52.51,
           33.08
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "game",
+          "input": "LockMinusZ"
+        }
       }
     ],
     "locks": [
@@ -10672,9 +10825,64 @@
         "type": "silver_rupees"
       }
     ],
-    "can_have": {},
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "the silver rupee shuffle does not handle this room yet",
+    "can_have": {
+      "silver_rupees": {
+        "order": 10,
+        "tag": "Spikes",
+        "item": "Silver Rupee (Shadow Temple Invisible Spikes)",
+        "text": "You found a Silver Rupee for the invisible spikes room in the Shadow Temple.",
+        "files": [
+          "Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          {
+            "name": "Shadow Temple Invisible Spikes Silver Rupee Ledge",
+            "hashes": [
+              "fbeaa8e3bc7e4090"
+            ]
+          },
+          {
+            "name": "Shadow Temple Invisible Spikes Silver Rupee Right",
+            "hashes": [
+              "c0db58037d189f1c"
+            ]
+          },
+          {
+            "name": "Shadow Temple Invisible Spikes Silver Rupee Center",
+            "hashes": [
+              "8241637fe67c146a"
+            ]
+          },
+          {
+            "name": "Shadow Temple Invisible Spikes Silver Rupee Left",
+            "hashes": [
+              "88b04072b4b7644f"
+            ]
+          },
+          {
+            "name": "Shadow Temple Invisible Spikes Silver Rupee Near Ledge",
+            "hashes": [
+              "e09902944c952db7"
+            ]
+          }
+        ],
+        "solved": [
+          "ShadowTemple_RoomB3FB4FE_Cleared_01"
+        ],
+        "spare": [
+          "Ootrr_Silver_Spikes_Got1",
+          "Ootrr_Silver_Spikes_Got2",
+          "Ootrr_Silver_Spikes_Got3",
+          "Ootrr_Silver_Spikes_Got4"
+        ],
+        "cut": [
+          "ShadowTemple_RoomB3FB4FE_Cleared_01"
+        ],
+        "request": false
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null
   },
@@ -11235,7 +11443,10 @@
           -15.29,
           104.739,
           -56.203
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "net"
+        }
       }
     ],
     "locks": [
@@ -11244,9 +11455,64 @@
         "type": "silver_rupees"
       }
     ],
-    "can_have": {},
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "the silver rupee shuffle does not handle this room yet",
+    "can_have": {
+      "silver_rupees": {
+        "order": 11,
+        "tag": "SpiritNet",
+        "item": "Silver Rupee (Spirit Temple Child Early Torches)",
+        "text": "You found a Silver Rupee for the child side torch room in the Spirit Temple.",
+        "files": [
+          "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          {
+            "name": "Spirit Temple Child Early Torches Silver Rupee Top Right",
+            "hashes": [
+              "822af9b03cfc75d6"
+            ]
+          },
+          {
+            "name": "Spirit Temple Child Early Torches Silver Rupee Bottom Right",
+            "hashes": [
+              "123a06e00ac830d0"
+            ]
+          },
+          {
+            "name": "Spirit Temple Child Early Torches Silver Rupee Bottom Left",
+            "hashes": [
+              "b19312d1918376b4"
+            ]
+          },
+          {
+            "name": "Spirit Temple Child Early Torches Silver Rupee Top Left",
+            "hashes": [
+              "f61cbd8464f4f4d8"
+            ]
+          },
+          {
+            "name": "Spirit Temple Child Early Torches Silver Rupee Near Torch",
+            "hashes": [
+              "a76777d06730e9db"
+            ]
+          }
+        ],
+        "solved": [
+          "SpiritTemple_Room05_BoardNet_On"
+        ],
+        "spare": [
+          "Ootrr_Silver_SpiritNet_Got1",
+          "Ootrr_Silver_SpiritNet_Got2",
+          "Ootrr_Silver_SpiritNet_Got3",
+          "Ootrr_Silver_SpiritNet_Got4"
+        ],
+        "cut": [
+          "SpiritTemple_Room05_BoardNet_On"
+        ],
+        "request": true
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null
   },
@@ -11786,7 +12052,11 @@
           48.87,
           100.25,
           -70.002
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "game",
+          "input": "LockMinusZ"
+        }
       }
     ],
     "locks": [
@@ -11795,9 +12065,64 @@
         "type": "silver_rupees"
       }
     ],
-    "can_have": {},
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "the silver rupee shuffle does not handle this room yet",
+    "can_have": {
+      "silver_rupees": {
+        "order": 12,
+        "tag": "SpiritRock",
+        "item": "Silver Rupee (Spirit Temple Adult Boulders)",
+        "text": "You found a Silver Rupee for the adult side boulder room in the Spirit Temple.",
+        "files": [
+          "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          {
+            "name": "Spirit Temple Adult Boulder Silver Rupee Ledge",
+            "hashes": [
+              "175745649864338f"
+            ]
+          },
+          {
+            "name": "Spirit Temple Adult Boulder Silver Rupee Front Left",
+            "hashes": [
+              "d12664a0540d94e8"
+            ]
+          },
+          {
+            "name": "Spirit Temple Adult Boulder Silver Rupee Front Right",
+            "hashes": [
+              "3630c03fe6fa04c3"
+            ]
+          },
+          {
+            "name": "Spirit Temple Adult Boulder Silver Rupee Back Right",
+            "hashes": [
+              "ab91261b450b353a"
+            ]
+          },
+          {
+            "name": "Spirit Temple Adult Boulder Silver Rupee Back Left",
+            "hashes": [
+              "188041154d2d8cf7"
+            ]
+          }
+        ],
+        "solved": [
+          "SpiritTemple_Room16_Unlocked"
+        ],
+        "spare": [
+          "Ootrr_Silver_SpiritRock_Got1",
+          "Ootrr_Silver_SpiritRock_Got2",
+          "Ootrr_Silver_SpiritRock_Got3",
+          "Ootrr_Silver_SpiritRock_Got4"
+        ],
+        "cut": [
+          "SpiritTemple_Room16_Unlocked"
+        ],
+        "request": false
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null
   },
