@@ -24,7 +24,7 @@ pub const ELINK_REF: &str = "ELinkRef";
 /// fishing pond Heart Piece (Obj_Heart_Piece_MiniGame) does. Without it the item model stands in
 /// its bare pose, centred on the actor, half sunk in the floor, and never turns.
 pub const SPIN: &str = "Rotate_Obj";
-const AUTO_PLAY: &str = "AutoPlayASName";
+pub(crate) const AUTO_PLAY: &str = "AutoPlayASName";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Made {
@@ -140,6 +140,19 @@ pub fn make(p: &Pool, s: &Spec) -> Res<Made> {
     make_with(p, s, &Layers::default())
 }
 
+pub(crate) fn add_spin(p: &Pool, name: &str, version: u16, comps: &mut Node, extra: &mut Vec<(String, Vec<u8>)>) -> Res<()> {
+    let donor: Chain = chain(p, DONOR)?;
+    let as_info: String = held(p, DONOR, AS_INFO_REF, need(&donor, DONOR, AS_INFO_REF)?)?;
+    let mut spin: Node = Node::Map(Vec::new());
+    spin.set(PARENT, Node::Str(work(&as_info)));
+    spin.set(AUTO_PLAY, Node::Str(SPIN.to_string()));
+    let spin_path: String = spin_file(name);
+    comps.set(AS_INFO_REF, Node::Str(local(&spin_path)));
+    comps.set(AS_REF, Node::Str(need(&donor, DONOR, AS_REF)?.to_string()));
+    extra.push((spin_path, Byml { root: spin, version, big: false }.write()?));
+    Ok(())
+}
+
 pub fn make_with(p: &Pool, s: &Spec, l: &Layers) -> Res<Made> {
     let item: Chain = chain(p, &s.item)?;
     let donor: Chain = chain(p, DONOR)?;
@@ -152,17 +165,11 @@ pub fn make_with(p: &Pool, s: &Spec, l: &Layers) -> Res<Made> {
     let mut comps: Node = Node::Map(Vec::new());
     let mut extra: Vec<(String, Vec<u8>)> = Vec::new();
     if l.spin {
-        let as_info: String = held(p, DONOR, AS_INFO_REF, need(&donor, DONOR, AS_INFO_REF)?)?;
-        let mut spin: Node = Node::Map(Vec::new());
-        spin.set(PARENT, Node::Str(work(&as_info)));
-        spin.set(AUTO_PLAY, Node::Str(SPIN.to_string()));
-        let spin_path: String = spin_file(&s.name);
-        comps.set(AS_INFO_REF, Node::Str(local(&spin_path)));
-        extra.push((spin_path, Byml { root: spin, version, big: false }.write()?));
+        add_spin(p, &s.name, version, &mut comps, &mut extra)?;
     } else {
         comps.set(AS_INFO_REF, Node::Str(need(&donor, DONOR, AS_INFO_REF)?.to_string()));
+        comps.set(AS_REF, Node::Str(need(&donor, DONOR, AS_REF)?.to_string()));
     }
-    comps.set(AS_REF, Node::Str(need(&donor, DONOR, AS_REF)?.to_string()));
     if l.own || crate::slice::key_spots::own_identity(&s.name) {
         comps.set(NAME_REF, Node::Str(own_name_ref(&s.name)));
     } else {
