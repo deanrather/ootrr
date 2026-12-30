@@ -1,7 +1,10 @@
-use super::chains::{cue_fault, find_bb_bool_table, lead_cue, original_graph, parse_tune, pose, tuned_copy, CUE_SLOT};
+use std::f32::consts::TAU;
+
+use super::chains::{cue_fault, find_bb_bool_table, lead_cue, original_graph, parse_tune, partial_play, pose, tuned_copy, CUE_SLOT};
 use super::combat::{attach_shooter_pack, derived_projectile_name, Conversion, CONVERSION_ELEMENTS};
 use super::feints::{build_play, build_playing, counter, dispatch_in_root, patch_dispatch, run_of, timed, IDLE, ON_FINISH, UNTIL};
 use super::poe::add_modc;
+use super::spin::const_spin;
 use super::steer::{aim_bone, bone_matrix, f32_le, face_target, hold_bone, live_target, s32_le, toward, MAT33, MAT34, U32_PTR, VEC3};
 use super::*;
 use crate::ainb::graft::{add_command, valid_command_name};
@@ -15,6 +18,7 @@ const PREPARE: &str = "ExecuteShooterPrepare";
 const SHOOT: &str = "OneShotShooterShoot";
 pub(super) const SLEEP_PREPARED: &str = "OneShotPrapreShooterSleep";
 pub(super) const HAS_PREPARED: &str = "QueryShooterHasPreparedActor";
+const SET_VELOCITY: &str = "OneShotPhysicsSetLinearVelocity";
 const LANDING_GUARD: i32 = 10;
 const RESET_FORM: &str = "OneShotBSAResetForm";
 
@@ -44,6 +48,10 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "charge_fx_pulse", title: "Charge effect pulse", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to emit Charge effect key once, or 1 to 120 frames between repeated pulses while charging." },
         ParamDef { key: "face_frames", title: "Turn length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120. The enemy stops turning after this many frames of the charge. 0, or the charge length or more, turns for the whole charge." },
         ParamDef { key: "face_bone", title: "Turning bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to turn the whole enemy. For a rooted enemy that never turns its body (Deku Baba), name the bone to aim at the target with ExecutePhysicsBoneMatrixControl (for example Body_Root). The bone then holds its heading until the opening ends." },
+        ParamDef { key: "spin_revolutions", title: "Spin turns", unit: Unit::None, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 to face target normally, or 0.25 to 4.0 full 360-degree spins in place during the charge." },
+        ParamDef { key: "spin_as", title: "Spin AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional partial ASCommand played at Spin AS rate during the spin charge and at rate 1.0 during the opening (for example RootsRotate)." },
+        ParamDef { key: "spin_partial", title: "Spin AS slot", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Leaf"), tried: Tried::No, choices: &[], note: "Partial animation slot for Spin AS command." },
+        ParamDef { key: "spin_as_rate", title: "Spin AS rate", unit: Unit::None, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.25 to 4.0 playback rate for Spin AS command during the spin charge." },
         ParamDef { key: "speed", title: "Shot speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::No, choices: &[], note: "1 to 40 metres a second towards the target." },
         ParamDef { key: "follow", title: "Follow-through", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120 frames to keep the charge animation after the shot, before the opening. 0 goes straight to the opening." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(48), tried: Tried::No, choices: &[], note: "12 to 120 frames after the shot." },
@@ -87,6 +95,14 @@ struct Shot<'a> {
     aim_from_actor: bool,
     reset_form: bool,
     hop: Option<Hop<'a>>,
+    spin: Option<Spin<'a>>,
+}
+
+struct Spin<'a> {
+    revolutions: f32,
+    command: &'a str,
+    partial: &'a str,
+    rate: f32,
 }
 
 struct Hop<'a> {
@@ -219,7 +235,10 @@ fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     let empty: u32 = a.pool.add("");
     let play: usize = a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false))?;
     let mut parts: Vec<usize> = vec![timer, play];
-    if shot.face_bone.is_empty() {
+    if let Some(spin) = shot.spin.as_ref() {
+        let secs: f32 = shot.charge as f32 / 60.0;
+        parts.extend(spin_parts(a, &format!("{seed} charge spin"), spin, TAU * spin.revolutions / secs, spin.rate)?);
+    } else if shot.face_bone.is_empty() {
         parts.push(face_during(a, &format!("{seed} charge"), shot)?);
     }
     parts.push(prepare(a, &format!("{seed} prepare"), shot, false)?);
@@ -301,15 +320,41 @@ pub(super) fn halt(a: &mut Ainb, seed: &str) -> Res<usize> {
     a.add_node(&stop)
 }
 
+fn spin_parts(a: &mut Ainb, seed: &str, spin: &Spin, rad_per_sec: f32, rate: f32) -> Res<Vec<usize>> {
+    let mut out: Vec<usize> = vec![const_spin(a, seed, rad_per_sec)?];
+    if !spin.command.is_empty() {
+        out.push(partial_play(a, &format!("{seed} anim"), spin.command, spin.partial, rate)?);
+    }
+    Ok(out)
+}
+
+fn stand_still(a: &mut Ainb, seed: &str) -> Res<usize> {
+    a.add_node(&Spec::node(SET_VELOCITY, seed).prop(1, "ExecuteEveryFrame", hook::flag(false)).constant(VEC3, "Velocity", vec![0; 12]))
+}
+
 fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
-    let enter: usize = halt(a, seed)?;
+    let mut enter: usize = halt(a, seed)?;
+    if shot.spin.is_some() {
+        let still: usize = stand_still(a, &format!("{seed} still"))?;
+        enter = a.add_node(&hook::both(&format!("{seed} stop and still"), enter, still))?;
+    }
     let mut steps: Vec<usize> = match shot.hop.as_ref() {
         Some(hop) => shot.lead.iter().copied().chain([hop_shot(a, seed, shot, hop)?]).collect(),
         None => standing_shot(a, seed, shot)?,
     };
     let mut leave: usize = sleep_unfired(a, &format!("{seed} leave"))?;
+    if let Some(spin) = shot.spin.as_ref() {
+        for (i, part) in spin_parts(a, &format!("{seed} spin cut"), spin, 0.0, 1.0)?.into_iter().enumerate() {
+            leave = a.add_node(&hook::both(&format!("{seed} leave and spin cut {i}"), leave, part))?;
+        }
+    }
     if !shot.split_recover {
         let mut open: usize = pose(a, &format!("{seed} opening"), shot.recovery, shot.recover_as)?;
+        if let Some(spin) = shot.spin.as_ref() {
+            let mut parts: Vec<usize> = vec![open];
+            parts.extend(spin_parts(a, &format!("{seed} opening spin end"), spin, 0.0, 1.0)?);
+            open = a.add_node(&timed(&format!("{seed} opening and spin end"), &parts))?;
+        }
         if !shot.charge_fx.is_empty() {
             let after: usize = fx::fade(a, &format!("{seed} glow end"), shot.charge_fx)?;
             open = a.add_node(&timed(&format!("{seed} opening and glow end"), &[open, after]))?;
@@ -447,6 +492,26 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             return Err(refuse("hop_step cannot be combined with face_bone".into()).into());
         }
     }
+    let spin_revolutions: f32 = param_f32(&CARD, values, "spin_revolutions", at)?;
+    let spin_as: String = param_str(&CARD, values, "spin_as", at)?;
+    let spin_partial: String = param_str(&CARD, values, "spin_partial", at)?;
+    let spin_as_rate: f32 = param_f32(&CARD, values, "spin_as_rate", at)?;
+    if !(0.0..=4.0).contains(&spin_revolutions) || (spin_revolutions > 0.0 && spin_revolutions < 0.25) || !(0.25..=4.0).contains(&spin_as_rate) {
+        return Err(refuse("Use 0, or 0.25 to 4.0, for spin_revolutions and 0.25 to 4.0 for spin_as_rate".into()).into());
+    }
+    if spin_as.len() > 64 || !spin_as.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err(refuse(format!("Invalid spin_as {spin_as:?}")).into());
+    }
+    if spin_partial.is_empty() || spin_partial.len() > 64 || !spin_partial.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err(refuse(format!("Invalid spin_partial {spin_partial:?}")).into());
+    }
+    if spin_revolutions > 0.0 {
+        if !hop_step.is_empty() || !face_bone.is_empty() || face_frames > 0 || follow > 0 || !recover_verb.is_empty() {
+            return Err(refuse("spin_revolutions cannot be combined with hop_step, face_bone, face_frames, follow or recover_verb".into()).into());
+        }
+    } else if !spin_as.is_empty() || (spin_as_rate - 1.0).abs() > 1e-4 {
+        return Err(refuse("spin_as and spin_as_rate need spin_revolutions".into()).into());
+    }
     let mut tune: Vec<(&str, f32)> = Vec::new();
     for s in &hop_tune {
         tune.push(parse_tune(s).ok_or_else(|| refuse(format!("Invalid hop_tune entry {s:?}: use <property>=<0 to 300>")))?);
@@ -506,7 +571,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         }
         None => None,
     };
-    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, reset_form, hop };
+    let spin: Option<Spin> = (spin_revolutions > 0.0).then_some(Spin { revolutions: spin_revolutions, command: &spin_as, partial: &spin_partial, rate: spin_as_rate });
+    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, reset_form, hop, spin };
     let raw_state: usize = build(a, &seed, &shot)?;
     let state: usize = if min_dist > 0.0 {
         let fallback: usize = tuned_copy(a, trig_root, &[], &format!("{seed} close fallback"))?
@@ -1412,6 +1478,75 @@ mod tests {
                 assert!(!a.find_els("QueryASIsPlayingSame").into_iter().any(|i| a.in_str(i, "ASCommand") == Some("BasicAttack_End")), "{card}");
             }
             assert_eq!(seen, 1, "{card}");
+        }
+    }
+
+    #[test]
+    fn feat_spin_charge_defaults_to_the_plain_shot_and_refuses_bad_or_mixed_values() {
+        let Some(mut rf) = romfs() else { return };
+        let base: Vec<(&str, J)> = vec![("bone", J::from("Skl_Root")), ("charge", J::Int(60))];
+        let with = |rf: &mut Romfs, extra: &[(&str, J)]| -> Result<Applied, Fail> {
+            let mut values: Vec<(&str, J)> = base.clone();
+            values.extend_from_slice(extra);
+            armos_card(rf, CARD.id, &values)
+        };
+        let plain: Applied = with(&mut rf, &[]).unwrap();
+        let spelled: [(&str, J); 4] = [("spin_revolutions", J::Num(0.0)), ("spin_as", J::from("")), ("spin_partial", J::from("Leaf")), ("spin_as_rate", J::Num(1.0))];
+        let same: Applied = with(&mut rf, &spelled).unwrap();
+        assert_eq!(plain.entries.len(), same.entries.len());
+        for (x, y) in plain.entries.iter().zip(&same.entries) {
+            assert_eq!((&x.name, &x.data), (&y.name, &y.data));
+        }
+
+        let spun: Applied = with(&mut rf, &[("spin_revolutions", J::Num(2.0))]).unwrap();
+        assert_audited(&spun.entries);
+        let root: Ainb = spun
+            .entries
+            .iter()
+            .filter(|e| e.name.ends_with(".ainb"))
+            .map(|e| Ainb::parse(&e.data).unwrap())
+            .find(|a| a.cmd_root("BasicAttack:Test").is_some())
+            .unwrap();
+        let state: Vec<usize> = kids(&root, root.cmd_root("BasicAttack:Test").unwrap());
+        assert_eq!(root.el_name(kids(&root, state[0])[1]), SET_VELOCITY);
+        let steps: Vec<usize> = kids(&root, state[1]);
+        for spin in [kids(&root, steps[0])[2], kids(&root, steps[2])[1], kids(&root, state[2])[1]] {
+            assert_eq!(root.el_name(spin), "ExecutePhysicsCctSetAngularVelocityMps");
+        }
+
+        for bad in [-0.5, 0.1, 4.5, f64::NAN, f64::INFINITY] {
+            assert_bad_value(with(&mut rf, &[("spin_revolutions", J::Num(bad))]), "spin_revolutions");
+        }
+        for bad in [0.0, 0.2, 4.5, f64::NAN, f64::INFINITY] {
+            assert_bad_value(with(&mut rf, &[("spin_revolutions", J::Num(1.0)), ("spin_as_rate", J::Num(bad))]), "spin_as_rate");
+        }
+        for (key, v) in [
+            ("spin_as", J::from("Bad Space")),
+            ("spin_partial", J::from("")),
+            ("hop_step", J::from("BasicAttack")),
+            ("face_bone", J::from("Skl_Root")),
+            ("face_frames", J::Int(10)),
+            ("follow", J::Int(10)),
+            ("recover_verb", J::from("Wait")),
+        ] {
+            let mut extra: Vec<(&str, J)> = vec![("spin_revolutions", J::Num(1.0)), (key, v)];
+            if key == "hop_step" {
+                extra.push(("fire_at", J::Int(20)));
+            }
+            assert_bad_value(with(&mut rf, &extra), key);
+        }
+        assert_bad_value(with(&mut rf, &[("spin_as", J::from("RootsRotate"))]), "need spin_revolutions");
+        assert_bad_value(with(&mut rf, &[("spin_as_rate", J::Num(2.0))]), "need spin_revolutions");
+    }
+
+    fn assert_bad_value(r: Result<Applied, Fail>, why: &str) {
+        match r {
+            Err(Fail::Refused(e)) => {
+                assert!(matches!(e.kind, Kind::BadValue), "{why}: {}", e.text);
+                assert!(e.text.contains(why), "{why}: {}", e.text);
+            }
+            Err(_) => panic!("{why} failed without a refusal"),
+            Ok(_) => panic!("{why} was accepted"),
         }
     }
 

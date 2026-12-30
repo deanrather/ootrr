@@ -516,7 +516,7 @@ fn has_matching_selector(es: &[Entry], verb_hash: u32, base_var: &str) -> bool {
         })
 }
 
-fn container_paths(es: &[Entry]) -> Vec<String> {
+pub(super) fn container_paths(es: &[Entry]) -> Vec<String> {
     es.iter()
         .filter(|e| e.name.starts_with(ASC_PREFIX) && e.name.ends_with(ASC_SUFFIX))
         .map(|e| e.name.clone())
@@ -550,7 +550,7 @@ fn seq_graph(seq: &Nd) -> Option<String> {
     Some(format!("{AI_DIR}{}.ainb", name.strip_suffix(".ain")?))
 }
 
-fn simple_rows(y: &By, verb_hash: u32, base_var: &str) -> Vec<(usize, String)> {
+pub(super) fn simple_rows(y: &By, verb_hash: u32, base_var: &str) -> Vec<(usize, String)> {
     let Some(seqs) = y.root.get("ActionSeqs").and_then(Nd::as_arr) else {
         return Vec::new();
     };
@@ -567,11 +567,22 @@ fn is_blackboard_input(a: &Ainb, i: usize, kind: usize, name: &str) -> bool {
         .is_some_and(|x| x.src == -1 && x.flags & LINKED != 0)
 }
 
-fn container_invokes(a: &Ainb) -> Vec<usize> {
+pub(super) fn container_invokes(a: &Ainb) -> Vec<usize> {
     [INVOKE, SET_VERB]
         .iter()
         .flat_map(|name| a.find_els(name))
         .filter(|&i| is_blackboard_input(a, i, S32_KIND, "ActionVerb") && is_blackboard_input(a, i, STR_KIND, "ActionVerbVariation"))
+        .collect()
+}
+
+pub(super) fn container_verb_invokes(a: &Ainb, base_var: &str) -> Vec<usize> {
+    [INVOKE, SET_VERB]
+        .iter()
+        .flat_map(|name| a.find_els(name))
+        .filter(|&i| {
+            is_blackboard_input(a, i, S32_KIND, "ActionVerb")
+                && (is_blackboard_input(a, i, STR_KIND, "ActionVerbVariation") || a.in_str(i, "ActionVerbVariation") == Some(base_var))
+        })
         .collect()
 }
 

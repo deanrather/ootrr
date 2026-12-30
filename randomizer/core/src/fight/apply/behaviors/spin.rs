@@ -148,7 +148,7 @@ fn ramp_spin(a: &mut Ainb, seed: &str, frames: f32, from_rad: f32, to_rad: f32) 
     )
 }
 
-fn const_spin(a: &mut Ainb, seed: &str, rad_per_sec: f32) -> Res<usize> {
+pub(super) fn const_spin(a: &mut Ainb, seed: &str, rad_per_sec: f32) -> Res<usize> {
     let mut bytes: Vec<u8> = Vec::with_capacity(12);
     bytes.extend_from_slice(&0f32.to_le_bytes());
     bytes.extend_from_slice(&rad_per_sec.to_le_bytes());

@@ -25,7 +25,8 @@
       "values": {
         "command": "Run",
         "frames": 135,
-        "random_frames": 30
+        "random_frames": 30,
+        "loop_in_land_battle": true
       }
     },
     {
@@ -35,66 +36,21 @@
       "values": {
         "trigger": "Run",
         "variation": "SeedBarrage",
-        "chance": 35,
+        "chance": 55,
         "donor_actor": "Enemy_SkullKid",
         "donor_projectile": "SkullKid_Bullet",
         "slot": "SeedBarrage",
         "bone": "Tail_1",
         "aim_from_actor": true,
-        "charge": 40,
-        "charge_as": "SpawnAir",
+        "charge": 60,
+        "charge_as": "FlyAir",
+        "spin_revolutions": 2.0,
+        "spin_as": "RootsRotate",
+        "spin_partial": "Leaf",
+        "spin_as_rate": 2.0,
         "speed": 16.0,
         "damage": 4,
         "recovery": 42,
-        "recover_as": "Fly",
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "storm_drop",
-      "card": "overhead_strike",
-      "values": {
-        "trigger": "Run",
-        "variation": "StormDrop",
-        "chance": 30,
-        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
-        "donor_projectile": "PhantomGanon_Bullet_Thunder",
-        "slot": "StormDrop",
-        "tell_as": "SpawnAir",
-        "tell_frames": 58,
-        "fire_at": 48,
-        "height": 4.5,
-        "drop_speed": 10.0,
-        "damage": 4,
-        "recovery": 54,
-        "recover_as": "Fly",
-        "spare_enemies": true,
-        "anchor": "target",
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "pollen_blaze",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "Run",
-        "variation": "PollenBlaze",
-        "chance": 25,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "PollenBlaze",
-        "bone": "Tail_1",
-        "aim_from_actor": true,
-        "elink_user": "Twinrova_Bullet_FireBullet",
-        "element": "fire",
-        "survive_water": true,
-        "charge": 42,
-        "charge_as": "FlyAir",
-        "speed": 12.0,
-        "damage": 4,
-        "recovery": 48,
         "recover_as": "Fly",
         "in_action_root": true
       }
