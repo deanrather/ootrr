@@ -10,7 +10,9 @@ use crate::rsizetable::Rst;
 use crate::staging::{edit_staged, Out};
 
 pub mod atoms;
+pub mod events;
 pub mod layout;
+pub mod logic;
 pub mod menu;
 pub mod plan;
 pub mod stamp;
