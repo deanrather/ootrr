@@ -410,6 +410,11 @@ fn inspect(src: &mut Src, all: &mut Global, info: &BS<String>, actor: &str, own:
 }
 
 pub fn audit(rf: &mut Romfs, mod_romfs: &P) -> Res<Vec<Finding>> {
+    if !mod_romfs.join("Pack").join("Actor").is_dir() && !mod_romfs.join("Banc").is_dir() {
+        let child: PB = mod_romfs.join("romfs");
+        let hint: String = if child.is_dir() { format!(" (pass {})", child.display()) } else { String::new() };
+        return Err(E::Msg(format!("{} has neither Pack/Actor nor Banc{hint}", mod_romfs.display())));
+    }
     let own: BS<String> = edited(mod_romfs)?;
     let mut actors: BS<String> = placed(rf, mod_romfs)?;
     actors.extend(own.iter().cloned());
@@ -659,4 +664,20 @@ mod tests {
         assert_eq!(f.len(), 1);
         assert_eq!((f[0].kind, f[0].actor.as_str()), (SELECTOR, "Enemy_Stalfos_ForChild"));
         assert!(f[0].detail.contains("selector key CoopAlly"));
-    }}
+    }
+
+    #[test]
+    fn bug_audit_refuses_mod_folder_without_pack_or_banc() {
+        let r: Rig = Rig::new("bad_root");
+        let empty: PB = r.at.join("empty");
+        fs::create_dir_all(&empty).unwrap();
+        let mut rf: Romfs = Romfs::bare(&r.at.join("game"));
+        let e1: String = audit(&mut rf, &empty).unwrap_err().to_string();
+        assert!(e1.contains("has neither Pack/Actor nor Banc"), "{e1}");
+
+        let parent: PB = r.at.join("mod_parent");
+        fs::create_dir_all(parent.join("romfs").join("Banc")).unwrap();
+        let e2: String = audit(&mut rf, &parent).unwrap_err().to_string();
+        assert!(e2.contains("has neither Pack/Actor nor Banc") && e2.contains("romfs"), "{e2}");
+    }
+}
