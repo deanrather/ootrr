@@ -55,7 +55,7 @@ struct Host<'a> {
 const NUM_FONT: &str = "Number";
 const NUM_TEXT: &str = "*";
 const LIVE_TIME_TEXT: &str = "@T_Time_00";
-const ICON_COLOR_MODE: u32 = 0x001c4bb1;
+pub const ICON_COLOR_MODE: u32 = 0x001c4bb1;
 
 const PLAYER_STATUS_ALL: u32 = 2;
 const PLAYER_STATUS_GROUP: Nps = Nps {
@@ -72,7 +72,7 @@ const MAGIC_MOVE: (&str, &str) = ("IsMpGauge", "N_MpGauge_00");
 const MAGIC_POS: (f32, f32) = (0.0, 60.0);
 const STILL_POS: (f32, f32) = (0.0, -2.0);
 
-const ICON_CUT: usize = 52;
+pub const ICON_CUT: usize = 52;
 
 const MENU_OVERLAY_HOST: Host = Host { icon: "P_Icon_00", text: "T_Slash_00", parent: 0, ancestors: &[0], time_text: NUM_TEXT };
 const GAME_OVER_HOST: Host = Host { icon: "P_CaptureBG_00", text: "T_Text_00", parent: 9, ancestors: &[0, 9], time_text: NUM_TEXT };
@@ -81,14 +81,24 @@ const STAFF_ROLL_END_HOST: Host = Host { icon: "P_Fade_00", text: "T_SubTitle_00
 const COMP_GRAY: [u8; 4] = [2, 2, 2, 5];
 const COMP_RGBA: [u8; 4] = [2, 3, 4, 5];
 
-const TEX_SIDE: usize = 253;
+pub const TEX_SIDE: usize = 253;
 const ICON_SRC: usize = 64;
-const ICON_SIZE: usize = 36;
+pub const ICON_SIZE: usize = 36;
 const ICON_ROWS: [usize; 3] = [62, 126, 190];
 const BADGE_X: usize = 264;
+pub const MAP_BADGE_X: usize = 326;
+pub const MAP_WOTH_CY: usize = 62;
+pub const MAP_FOOL_CY: usize = 126;
 
-const fn virt_canvas_w(w: usize) -> usize {
+pub const fn virt_canvas_w(w: usize) -> usize {
     (w * 3).div_ceil(2)
+}
+
+pub fn icon_uv(x: usize, cy: usize) -> ((f32, f32), (f32, f32)) {
+    let side: f32 = ICON_CUT as f32;
+    let (w, h): (f32, f32) = (virt_canvas_w(TEX_SIDE) as f32, TEX_SIDE as f32);
+    let half: f32 = side / 2.0;
+    ((side / w, side / h), (((x + ICON_SIZE / 2) as f32 - half) / w, (cy as f32 - half) / h))
 }
 
 const DICE_RGBA: &[u8] = include_bytes!("assets/dice.rgba");
@@ -120,12 +130,11 @@ pub fn patch_buil(raw: &[u8]) -> Res<Vec<u8>> {
 
 fn add_screen(raw: &[u8], h: &Host, s: &Screen) -> Res<Vec<u8>> {
     let side: f32 = ICON_CUT as f32;
-    let (w, h_px): (f32, f32) = (virt_canvas_w(TEX_SIDE) as f32, TEX_SIDE as f32);
-    let half: f32 = side / 2.0;
     let mut out: Vec<u8> = raw.to_vec();
     for (((name, hash), cy), at) in ICON_PANES.into_iter().zip(ICON_ROWS).zip(s.icons) {
         let Some(p): Option<Place> = at else { continue };
         let shown: f32 = p.size * side / ICON_SIZE as f32;
+        let (uv_scale, uv_offset): ((f32, f32), (f32, f32)) = icon_uv(BADGE_X, cy);
         let spec: Pic = Pic {
             template: h.icon,
             name,
@@ -135,8 +144,8 @@ fn add_screen(raw: &[u8], h: &Host, s: &Screen) -> Res<Vec<u8>> {
             pos: (p.x + p.size / 2.0, p.y),
             wh: (shown, shown),
             tex: TEX_NAME,
-            uv_scale: (side / w, side / h_px),
-            uv_offset: (((BADGE_X + ICON_SIZE / 2) as f32 - half) / w, (cy as f32 - half) / h_px),
+            uv_scale,
+            uv_offset,
             color_mode: ICON_COLOR_MODE,
         };
         out = buil::append_picture(&out, &spec)?;
@@ -378,6 +387,9 @@ pub fn compose_virtual(vanilla: &Img) -> Img {
     for (icon, cy) in [DICE_RGBA, FLAME_RGBA, SKULL_RGBA].into_iter().zip(ICON_ROWS) {
         draw_icon(&mut virt, icon, bx, cy, ICON_SIZE);
     }
+    for (icon, cy) in [(crate::map_tracker::TRIFORCE_RGBA, MAP_WOTH_CY), (crate::map_tracker::FOOLISH_RGBA, MAP_FOOL_CY)] {
+        draw_icon(&mut virt, icon, MAP_BADGE_X, cy, ICON_SIZE);
+    }
     virt
 }
 
@@ -439,7 +451,10 @@ pub fn patch_bntx_raw(raw: &mut [u8]) -> Res<()> {
     }
     let brti: usize = find_brti_off(raw, TEX_NAME)?;
     let comp_slice: &[u8] = raw.get(brti + 0x58..brti + 0x5c).ok_or(E::Format("flair hud: BRTI comp out of bounds"))?;
-    if comp_slice != COMP_GRAY && comp_slice != COMP_RGBA {
+    if comp_slice == COMP_RGBA {
+        return Ok(());
+    }
+    if comp_slice != COMP_GRAY {
         return Err(E::Format("flair hud: unexpected SelectItemBase_00 channel swizzle"));
     }
 
@@ -462,16 +477,42 @@ pub fn patch_bntx_raw(raw: &mut [u8]) -> Res<()> {
     Ok(())
 }
 
+fn patch_bntx(rf: &mut Romfs, src_z: &[u8]) -> Res<Option<(Vec<u8>, usize)>> {
+    let old: Vec<u8> = rf.zs.decompress(src_z)?;
+    let mut raw: Vec<u8> = old.clone();
+    patch_bntx_raw(&mut raw)?;
+    if raw == old {
+        return Ok(None);
+    }
+    let z: Vec<u8> = match title_logo::splice(src_z, &raw)? {
+        Some(z) => z,
+        None => title_logo::compress(&raw)?,
+    };
+    Ok(Some((z, raw.len())))
+}
+
+pub(crate) fn stage_bntx(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<()> {
+    let at: Option<usize> = outs.iter().position(|o| o.path == BNTX_PATH);
+    let local: PB = BNTX_PATH.split('/').fold(work.to_path_buf(), |a, s| a.join(s));
+    let src_z: Vec<u8> = match at {
+        Some(i) => outs[i].z.clone(),
+        None if local.is_file() => fs::read(&local)?,
+        None => rf.read(BNTX_PATH)?,
+    };
+    let Some((z, len)): Option<(Vec<u8>, usize)> = patch_bntx(rf, &src_z)? else { return Ok(()) };
+    let out: Out = Out { path: BNTX_PATH.to_string(), z, old: len, new: len };
+    match at {
+        Some(i) => outs[i] = out,
+        None => outs.push(out),
+    }
+    Ok(())
+}
+
 pub fn apply_bntx(mod_root: &P, romfs: &P) -> Res<()> {
     let mut rf: Romfs = Romfs::open(romfs)?;
     let out_path: PB = mod_root.join("romfs").join(BNTX_PATH);
     let src_z: Vec<u8> = if out_path.is_file() { fs::read(&out_path)? } else { rf.read(BNTX_PATH)? };
-    let mut raw: Vec<u8> = rf.zs.decompress(&src_z)?;
-    patch_bntx_raw(&mut raw)?;
-    let z: Vec<u8> = match title_logo::splice(&src_z, &raw)? {
-        Some(z) => z,
-        None => title_logo::compress(&raw)?,
-    };
+    let Some((z, _)): Option<(Vec<u8>, usize)> = patch_bntx(&mut rf, &src_z)? else { return Ok(()) };
     if let Some(par) = out_path.parent() {
         fs::create_dir_all(par)?;
     }
@@ -543,7 +584,8 @@ mod tests {
                 }
             }
         }
-        assert!(min_x >= BADGE_X && max_x < BADGE_X + ICON_SIZE, "play icons drawn outside their column: {min_x}..{max_x}");
+        assert!(min_x >= BADGE_X && max_x < MAP_BADGE_X + ICON_SIZE, "icons drawn outside their columns: {min_x}..{max_x}");
+        assert_eq!(count_alpha_rect(&virt, BADGE_X + ICON_SIZE, MAP_BADGE_X, 0, virt.h), 0, "an icon reaches between the two columns");
 
         for cy in ICON_ROWS {
             let y0: usize = cy - ICON_SIZE / 2;
@@ -556,11 +598,13 @@ mod tests {
         assert!(count_alpha_rect(&canvas, bx0, canvas.w, 172, 208) > 100);
 
         let half: usize = ICON_CUT / 2;
-        let cx: usize = BADGE_X + ICON_SIZE / 2;
-        for cy in ICON_ROWS {
+        for (x, cy) in ICON_ROWS.map(|cy| (BADGE_X, cy)).into_iter().chain([(MAP_BADGE_X, MAP_WOTH_CY), (MAP_BADGE_X, MAP_FOOL_CY)]) {
+            let cx: usize = x + ICON_SIZE / 2;
+            assert!(cx + half <= virt.w && cy + half <= virt.h, "the cut at {x} {cy} leaves the sheet");
             let (all, icon): (usize, usize) =
-                (count_alpha_rect(&virt, cx - half, cx + half, cy - half, cy + half), count_alpha_rect(&virt, BADGE_X, BADGE_X + ICON_SIZE, cy - ICON_SIZE / 2, cy + ICON_SIZE / 2));
-            assert_eq!(all, icon, "the cut at {cy} holds part of another icon");
+                (count_alpha_rect(&virt, cx - half, cx + half, cy - half, cy + half), count_alpha_rect(&virt, x, x + ICON_SIZE, cy - ICON_SIZE / 2, cy + ICON_SIZE / 2));
+            assert!(icon > 100, "no icon at {x} {cy}");
+            assert_eq!(all, icon, "the cut at {x} {cy} holds part of another icon");
         }
     }
 
@@ -789,7 +833,7 @@ mod tests {
                 assert_eq!([read_u32(a, off).unwrap(), read_u32(a, off + 4).unwrap()], want);
             }
             assert_eq!(a[COLOR_TABLE..], b[COLOR_TABLE..]);
-            assert!(patch_buil(a).is_err());
+            assert_eq!(patch_buil(a).unwrap(), a);
         }
         for (b, a) in copies(&before, MENU_OVERLAY_BUIL).into_iter().zip(copies(&after, MENU_OVERLAY_BUIL)) {
             assert_eq!(buil::textbox_view(a, "T_BtnR_00").unwrap(), buil::textbox_view(b, "T_BtnR_00").unwrap());
@@ -811,6 +855,9 @@ mod tests {
         patch_bntx_raw(&mut patched).unwrap();
         eprintln!("ASTC 4x4 encode of the flair HUD texture took {} ms", t0.elapsed().as_millis());
         assert_ne!(patched, vanilla);
+        let mut again: Vec<u8> = patched.clone();
+        patch_bntx_raw(&mut again).unwrap();
+        assert!(again == patched, "a second patch drew the sheet again");
 
         let ts: Vec<bntx::Tex> = bntx::parse(&patched).unwrap();
         let vts: Vec<bntx::Tex> = bntx::parse(&vanilla).unwrap();

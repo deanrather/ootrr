@@ -64,6 +64,7 @@ pub mod fight;
 pub mod field_palette;
 pub mod gerudo_card;
 pub mod malon_song;
+pub mod map_tracker;
 pub mod master_sword;
 pub mod child_wallet;
 pub mod ganon_door;

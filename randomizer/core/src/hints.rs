@@ -212,13 +212,25 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
     Ok(v)
 }
 
-pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<Vec<Out>> {
+pub fn assigned(rf: &mut Romfs, hints: &[Said]) -> Res<Vec<(String, Said)>> {
+    if hints.is_empty() {
+        return Ok(Vec::new());
+    }
+    let f: String = languages(rf)?.into_iter().next().ok_or(Error::Format("hints: the game has no language archive"))?;
+    let es: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(&f)?)?;
+    let e: &sarc::Entry = sarc::get(&es, FILE).ok_or(Error::Format("hints: the language archive has no gossip stone text"))?;
+    let ls: Vec<String> = labels(&msbt::parse(&e.data)?);
+    let hs: Vec<Said> = spread(&ls, hints);
+    Ok(ls.into_iter().zip(hs).collect())
+}
+
+pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<(Vec<Out>, Vec<(String, Said)>)> {
     let plain: SeedFile = crate::frost::plain(seed);
     let hints: Vec<Said> = if on { pick(d, &plain, STONES)? } else { Vec::new() };
     let shown: std::collections::BTreeMap<String, String> = crate::frost::shown_names(rf, d, seed)?;
     let told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits_shown(d, &plain, npc, &shown);
     if hints.is_empty() && keys.is_empty() && told.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let mut outs: Vec<Out> = Vec::new();
     if !hints.is_empty() {
@@ -241,7 +253,8 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
             Ok(b)
         })?);
     }
-    Ok(outs)
+    let said: Vec<(String, Said)> = assigned(rf, &hints)?;
+    Ok((outs, said))
 }
 
 #[cfg(test)]
@@ -328,6 +341,38 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn feat_the_stage_returns_the_hint_each_stone_tells_in_every_language() {
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS");
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: Data = Data::load().unwrap();
+        let s: crate::settings::Settings = crate::settings::Settings::default();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "stone list", &crate::slice::generate::GenOpts::default()).unwrap();
+        let seed: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+        let npc: crate::npc_hints::Opts = crate::npc_hints::Opts::default();
+        let (outs, said): (Vec<Out>, Vec<(String, Said)>) = stage(&mut rf, &d, &seed, true, &[], &npc).unwrap();
+        assert_eq!(said.len(), STONES);
+        let langs: Vec<String> = languages(&rf).unwrap();
+        assert!(!langs.is_empty());
+        for f in &langs {
+            let o: &Out = outs.iter().find(|o| &o.path == f).unwrap();
+            let es: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let m: msbt::Msbt = msbt::parse(&sarc::get(&es, FILE).unwrap().data).unwrap();
+            assert_eq!(labels(&m), said.iter().map(|x| x.0.clone()).collect::<Vec<String>>(), "{f}");
+            for (l, h) in &said {
+                assert_eq!(msbt::to_markup(&m.text(l).unwrap()), markup(&h.text()).unwrap(), "{f} {l}");
+            }
+        }
+        let (outs, said): (Vec<Out>, Vec<(String, Said)>) = stage(&mut rf, &d, &seed, false, &[], &npc).unwrap();
+        assert!(outs.is_empty() && said.is_empty());
+        let (outs, said): (Vec<Out>, Vec<(String, Said)>) = stage(&mut rf, &d, &seed, false, &["FireTemple"], &npc).unwrap();
+        assert!(outs.len() == langs.len() && said.is_empty());
     }
 
     #[test]
