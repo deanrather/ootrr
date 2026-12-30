@@ -1,9 +1,14 @@
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
+
 use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
+use crate::rng::Rng;
+use crate::search::Search;
 use crate::settings::{Setting, Settings as St};
 use crate::slice::data::{Data, Item};
 use crate::slice::dungeon_items::{group, near};
 use crate::slice::support::{Keep, Plan};
+use crate::spoiler::{playthrough, Spoiler};
 use crate::world::{LocId, Placement, World};
 
 pub const SETTING: &str = "progressive_compasses";
@@ -96,6 +101,153 @@ pub fn add(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &mut Placement) 
         base.put(*l, *it);
     }
     Ok(vec![format!("{TITLE}: {} low rupees or other junk items of the pool became Compasses.", picked.len())])
+}
+
+fn reach_spheres(w: &World, free: &[LocId], got: &Placement, sp: &Spoiler) -> Vec<Option<usize>> {
+    let mut avail: Vec<Option<usize>> = vec![None; w.locs.len()];
+    let mut s: Search = Search::new(w);
+    for (k, row) in sp.spheres.iter().enumerate() {
+        let _: Vec<LocId> = s.settle(got, false);
+        for &l in free {
+            if avail[l].is_none() && s.loc_access(l) {
+                avail[l] = Some(k);
+            }
+        }
+        for &(l, it) in row {
+            if avail[l].is_none() {
+                avail[l] = Some(k);
+            }
+            s.add(it, 1);
+        }
+    }
+    let mut k: usize = sp.spheres.len();
+    loop {
+        let found: Vec<LocId> = s.settle(got, false);
+        for &l in free {
+            if avail[l].is_none() && s.loc_access(l) {
+                avail[l] = Some(k);
+            }
+        }
+        if found.is_empty() {
+            break;
+        }
+        for l in found {
+            if let Some(it) = got.get(l) {
+                s.add(it, 1);
+            }
+        }
+        k += 1;
+    }
+    avail
+}
+
+fn swappable_junk(d: &Data, w: &World, p: &Plan, it: ItemId) -> bool {
+    if w.items.adv[it] {
+        return false;
+    }
+    let name: &str = &w.items.names[it];
+    d.item(name).is_some_and(|i| i.kind != KIND) && d.family(name).is_none() && !crate::progression_places::progression(d, &p.places, name)
+}
+
+pub fn place_early(
+    d: &Data,
+    w: &World,
+    p: &Plan,
+    free: &[LocId],
+    held: &[LocId],
+    ok: &dyn Fn(ItemId, LocId) -> bool,
+    got: &mut Placement,
+    rng: &mut Rng,
+) {
+    if !p.compasses || p.no_logic || p.keys.map == Keep::Start || free.is_empty() {
+        return;
+    }
+    let Ok(sp) = playthrough(w, got) else {
+        return;
+    };
+    let avail: Vec<Option<usize>> = reach_spheres(w, free, got, &sp);
+    let mut dun_sphere: BM<&str, usize> = BM::new();
+    let mut grp_sphere: BM<&str, usize> = BM::new();
+    for (k, row) in sp.spheres.iter().enumerate() {
+        for &(l, _) in row {
+            if let Some(dun) = w.regions[w.locs[l].region].dungeon.as_deref() {
+                dun_sphere.entry(dun).or_insert(k);
+            } else if let Some(grp) = area_group(d, &w.locs[l].name) {
+                grp_sphere.entry(grp).or_insert(k);
+            }
+        }
+    }
+    let fixed: BS<LocId> = held.iter().copied().collect();
+    let mut moves: Vec<(usize, LocId, ItemId)> = Vec::new();
+    let mut claimed: BS<LocId> = BS::new();
+    for &l in free {
+        if fixed.contains(&l) || p.excluded.contains(&w.locs[l].name) {
+            continue;
+        }
+        let Some(it) = got.get(l) else {
+            continue;
+        };
+        let Some(item) = d.item(&w.items.names[it]).filter(|i| i.kind == KIND) else {
+            continue;
+        };
+        let target: Option<usize> = if let Some(dun) = item.dungeon.as_deref() {
+            dun_sphere.get(dun).copied()
+        } else if let Some(grp) = region_of(&item.name) {
+            grp_sphere.get(grp).copied()
+        } else {
+            None
+        };
+        let Some(t) = target else {
+            continue;
+        };
+        if avail[l].is_some_and(|s| s <= t) {
+            claimed.insert(l);
+        } else {
+            moves.push((t, l, it));
+        }
+    }
+    moves.sort_unstable_by_key(|&(t, l, _)| (t, l));
+    for (target, cur, compass) in moves {
+        let cur_sp: usize = avail[cur].unwrap_or(usize::MAX);
+        let mut early: Vec<(LocId, ItemId)> = Vec::new();
+        let mut best_late: usize = cur_sp;
+        let mut late: Vec<(LocId, ItemId)> = Vec::new();
+        for &cand in free {
+            if cand == cur || fixed.contains(&cand) || claimed.contains(&cand) || p.excluded.contains(&w.locs[cand].name) {
+                continue;
+            }
+            let Some(sp_cand) = avail[cand] else {
+                continue;
+            };
+            let Some(other) = got.get(cand) else {
+                continue;
+            };
+            if !swappable_junk(d, w, p, other) || !ok(compass, cand) || !ok(other, cur) {
+                continue;
+            }
+            if sp_cand <= target {
+                early.push((cand, other));
+            } else if sp_cand < best_late {
+                best_late = sp_cand;
+                late.clear();
+                late.push((cand, other));
+            } else if sp_cand == best_late && sp_cand < cur_sp {
+                late.push((cand, other));
+            }
+        }
+        let chosen: Option<(LocId, ItemId)> = if !early.is_empty() {
+            Some(early[rng.below(early.len() as u64) as usize])
+        } else if !late.is_empty() {
+            Some(late[rng.below(late.len() as u64) as usize])
+        } else {
+            None
+        };
+        if let Some((dest, other)) = chosen {
+            got.put(dest, compass);
+            got.put(cur, other);
+            claimed.insert(dest);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -266,5 +418,92 @@ mod tests {
             got.insert(seed, whole(&g));
         }
         crate::slice::pins::verify("progressive_compasses_off", &got);
+    }
+
+    #[test]
+    fn early_sphere_fill_places_compasses_at_or_before_their_area_sphere_when_room_exists() {
+        let d: Data = Data::load().unwrap();
+        let mut checked: usize = 0;
+        for m in ["keysanity", "regional", "vanilla"] {
+            let s: St = on(m);
+            for k in 0..3 {
+                let seed: String = format!("early sphere {m} {k}");
+                let g: Generated = generate_data(&d, &s, &seed, &GenOpts::default()).unwrap();
+                let pr: Prep = prepare(&d, &s, &seed, &[]).unwrap();
+                let mut placed: Placement = pr.base.clone();
+                for (loc, item) in &g.seed_file.placements {
+                    if let (Some(l), Some(it)) = (pr.w.loc(loc), pr.w.item(item)) {
+                        placed.put(l, it);
+                    }
+                }
+                let sp: Spoiler = playthrough(&pr.w, &placed).unwrap();
+                for row in &sp.spheres {
+                    for &(_, it) in row {
+                        let name: &str = &pr.w.items.names[it];
+                        assert!(d.item(name).is_none_or(|i| i.kind != KIND), "{seed}: {name} entered playthrough");
+                    }
+                }
+                let avail: Vec<Option<usize>> = reach_spheres(&pr.w, &pr.pk.free, &placed, &sp);
+                let mut dun_sphere: BM<&str, usize> = BM::new();
+                let mut grp_sphere: BM<&str, usize> = BM::new();
+                for (idx, row) in sp.spheres.iter().enumerate() {
+                    for &(l, _) in row {
+                        if let Some(dun) = pr.w.regions[pr.w.locs[l].region].dungeon.as_deref() {
+                            dun_sphere.entry(dun).or_insert(idx);
+                        } else if let Some(grp) = area_group(&d, &pr.w.locs[l].name) {
+                            grp_sphere.entry(grp).or_insert(idx);
+                        }
+                    }
+                }
+                for &l in &pr.pk.free {
+                    let Some(it) = placed.get(l) else { continue };
+                    let Some(item) = d.item(&pr.w.items.names[it]).filter(|i| i.kind == KIND) else { continue };
+                    let target: Option<usize> = if let Some(dun) = item.dungeon.as_deref() {
+                        dun_sphere.get(dun).copied()
+                    } else if let Some(grp) = region_of(&item.name) {
+                        grp_sphere.get(grp).copied()
+                    } else {
+                        None
+                    };
+                    let Some(t) = target else { continue };
+                    if m == "keysanity" && avail[l].is_none_or(|x| x > t) {
+                        let missed: bool = pr.pk.free.iter().copied().any(|cand| {
+                            cand != l
+                                && !pr.p.excluded.contains(&pr.w.locs[cand].name)
+                                && avail[cand].is_some_and(|x| x <= t)
+                                && placed.get(cand).is_some_and(|other| {
+                                    swappable_junk(&d, &pr.w, &pr.p, other)
+                                        && crate::slice::generate::allowed(&d, &pr.w, &pr.p, it, cand)
+                                        && crate::slice::generate::allowed(&d, &pr.w, &pr.p, other, l)
+                                })
+                        });
+                        assert!(!missed, "{seed}: {} at {} sphere {:?} > target {t} with open early slot", item.name, pr.w.locs[l].name, avail[l]);
+                    }
+                    if avail[l].is_some_and(|x| x <= t) {
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked > 20);
+    }
+
+    #[test]
+    fn early_sphere_fill_falls_back_cleanly_when_early_spheres_are_full() {
+        let d: Data = Data::load().unwrap();
+        let s: St = on("dungeon");
+        let seed: String = "early sphere full fallback".to_string();
+        let pr: Prep = prepare(&d, &s, &seed, &[]).unwrap();
+        let g: Generated = generate_data(&d, &s, &seed, &GenOpts::default()).unwrap();
+        let mut placed: Placement = pr.base.clone();
+        for (loc, item) in &g.seed_file.placements {
+            if let (Some(l), Some(it)) = (pr.w.loc(loc), pr.w.item(item)) {
+                placed.put(l, it);
+            }
+        }
+        let before: Placement = placed.clone();
+        let mut rng: Rng = Rng::from_text("fallback test");
+        place_early(&d, &pr.w, &pr.p, &pr.pk.free, &pr.pk.free, &|_, _| true, &mut placed, &mut rng);
+        assert_eq!(placed.item, before.item);
     }
 }

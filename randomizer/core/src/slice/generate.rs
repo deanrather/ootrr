@@ -851,6 +851,11 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         }
         need = Some(n);
     }
+    if p.compasses && !p.no_logic && p.keys.map != Keep::Start && !pk.free.is_empty() && !hearts_only && gt.is_none() {
+        let held: Vec<LocId> = plan.iter().map(|x| x.0).chain(stays_used.iter().map(|x| x.0)).collect();
+        let mut cr: Rng = Rng::from_text(&format!("{seed} early compasses"));
+        crate::progressive_compasses::place_early(d, &w, &p, &pk.free, &held, &ok, &mut got, &mut cr);
+    }
     if p.skulls != crate::slice::skulls::Mode::Off {
         crate::slice::skulls::check_tokens(&w, &vanilla, &got)?;
     }
