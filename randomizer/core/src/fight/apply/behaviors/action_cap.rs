@@ -188,12 +188,12 @@ mod tests {
     fn feat_peahat_family_recipes_apply_cleanly_and_keep_default_off_parity() {
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
         let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
-        let shipped: [(&str, &str, f32); 3] = [
-            ("Enemy_Peahat", "Run:SeedBarrage", 2.0),
-            ("Enemy_Peahat_Larva_Independent", "BasicAttack:LarvaSeedShot", 3.0),
-            ("Enemy_Peahat_AircraftCarrier", "Jump:SeedBarrage", 2.0),
+        let shipped: [(&str, &str, f32, f32); 3] = [
+            ("Enemy_Peahat", "Run:SeedBarrage", 2.0, 2.0),
+            ("Enemy_Peahat_Larva_Independent", "BasicAttack:LarvaSeedShot", 3.0, 2.0),
+            ("Enemy_Peahat_AircraftCarrier", "Jump:SeedBarrage", 3.0, 3.0),
         ];
-        for (enemy, cmd, turns_per_sec) in shipped {
+        for (enemy, cmd, turns_per_sec, spin_rate) in shipped {
             let raw: &str = crate::custom_enemies::IN_PLACE_RECIPES
                 .iter()
                 .find(|(e, _)| *e == enemy)
@@ -238,7 +238,7 @@ mod tests {
                 .filter_map(|i| a.prop_f32(i, "PlayRate"))
                 .collect();
             rates.sort_by(f32::total_cmp);
-            assert_eq!(rates, [1.0, 1.0, 2.0], "{enemy}");
+            assert_eq!(rates, [1.0, 1.0, spin_rate], "{enemy}");
             for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
                 let g: Ainb = Ainb::parse(&e.data).unwrap();
                 assert!(audit(&g).is_empty(), "{enemy} {}: {:?}", e.name, audit(&g));
