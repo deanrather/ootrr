@@ -219,10 +219,30 @@ fn ain_ref_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
     find_opt(es, &format!("{AI_DIR}{st}.ainb"))
 }
 
+fn strip_shared_prefix<'a>(head: &'a str, base: &str) -> Option<&'a str> {
+    let mut cut: usize = base.len();
+    while let Some(pos) = base[..cut].rfind('_') {
+        let prefix: &str = &base[..pos];
+        if !prefix.contains('_') {
+            break;
+        }
+        if let Some(rest) = head.strip_prefix(prefix)
+            && rest.starts_with('_')
+        {
+            let tail: &str = &base[pos..];
+            return Some(rest.strip_suffix(tail).unwrap_or(rest));
+        }
+        cut = pos;
+    }
+    None
+}
+
 fn named(p: &str, base: &str, enemy: &str) -> String {
     let (dir, f): (&str, &str) = p.rsplit_once('/').unwrap_or(("", p));
     let (head, ext): (&str, &str) = f.split_once('.').unwrap_or((f, ""));
     let new_head: String = if let Some(rest) = head.strip_prefix(base) {
+        format!("{enemy}{rest}")
+    } else if let Some(rest) = strip_shared_prefix(head, base) {
         format!("{enemy}{rest}")
     } else {
         format!("{enemy}_{head}")
@@ -763,14 +783,36 @@ impl State {
         Ok(np)
     }
 
+    fn unique_byml_path(&self, candidate: String) -> String {
+        if !self.bymls.values().any(|(np, _)| np == &candidate) {
+            return candidate;
+        }
+        let (dir, f): (&str, &str) = candidate.rsplit_once('/').unwrap_or(("", &candidate));
+        let (head, ext): (&str, &str) = f.split_once('.').unwrap_or((f, ""));
+        let mut idx: usize = 2;
+        loop {
+            let suffixed: String = if ext.is_empty() {
+                format!("{head}_{idx}")
+            } else {
+                format!("{head}_{idx}.{ext}")
+            };
+            let next: String = if dir.is_empty() { suffixed } else { format!("{dir}/{suffixed}") };
+            if !self.bymls.values().any(|(np, _)| np == &next) {
+                return next;
+            }
+            idx += 1;
+        }
+    }
+
     fn ensure_byml(&mut self, es: &[Entry], old_path: &str, new_path: String) -> Result<String, Fail> {
         if let Some((np, _)) = self.bymls.get(old_path) {
             return Ok(np.clone());
         }
         let raw: &[u8] = &find(es, old_path)?.data;
         let y: By = By::parse(raw)?;
-        self.bymls.insert(old_path.to_string(), (new_path.clone(), y));
-        Ok(new_path)
+        let unique: String = self.unique_byml_path(new_path);
+        self.bymls.insert(old_path.to_string(), (unique.clone(), y));
+        Ok(unique)
     }
 
     fn set_actor_ref(&mut self, key: &str, new_path: &str) {
@@ -3626,5 +3668,59 @@ mod tests {
         let new_heap: i32 = crate::pickup_pack::rows::own_heap(&info_by, "Enemy_Moblin_Club").unwrap();
         let min_heap: i32 = orig_heap + crate::difficulty::regen::HEAP_EXTRA + 0x20000;
         assert!(new_heap >= min_heap, "stacked heap {new_heap} < {min_heap}");
+    }
+
+    #[test]
+    fn bug_named_keeps_variant_selector_paths_within_engine_160_byte_limit() {
+        let cases: [(&str, &str, &str, &str); 4] = [
+            (
+                "Game/BSA/ActionVerbContainerSelector/Enemy_Stalfos_LandBattle_ReturnFromDamage_ForChild.game__bsa__ActionVerbContainerSelector.bgyml",
+                "Enemy_Stalfos_ForChild",
+                "Enemy_Stalfos_ForChild_Ootrr",
+                "Game/BSA/ActionVerbContainerSelector/Enemy_Stalfos_ForChild_Ootrr_LandBattle_ReturnFromDamage.game__bsa__ActionVerbContainerSelector.bgyml",
+            ),
+            (
+                "Game/BSA/ActionVerbContainerSelector/Enemy_Stalfos_LandBattle_ReturnFromQuickGuard_ForChild.game__bsa__ActionVerbContainerSelector.bgyml",
+                "Enemy_Stalfos_ForChild",
+                "Enemy_Stalfos_ForChild_Ootrr",
+                "Game/BSA/ActionVerbContainerSelector/Enemy_Stalfos_ForChild_Ootrr_LandBattle_ReturnFromQuickGuard.game__bsa__ActionVerbContainerSelector.bgyml",
+            ),
+            (
+                "Game/BSA/ActionVerbContainerSelector/Enemy_Stalfos_LandBattle_ReturnFromQuickGuard.game__bsa__ActionVerbContainerSelector.bgyml",
+                "Enemy_Stalfos_AlwaysRespawn",
+                "Enemy_Stalfos_AlwaysRespawn_Ootrr",
+                "Game/BSA/ActionVerbContainerSelector/Enemy_Stalfos_AlwaysRespawn_Ootrr_LandBattle_ReturnFromQuickGuard.game__bsa__ActionVerbContainerSelector.bgyml",
+            ),
+            (
+                "Game/BSA/ActionVerbContainerSelector/Enemy_MiddleBoss_GerudoThief_LandBattle_ReturnFromGuard.game__bsa__ActionVerbContainerSelector.bgyml",
+                "Enemy_MiddleBoss_GerudoThief_02",
+                "Enemy_MiddleBoss_GerudoThief_02_Ootrr",
+                "Game/BSA/ActionVerbContainerSelector/Enemy_MiddleBoss_GerudoThief_02_Ootrr_LandBattle_ReturnFromGuard.game__bsa__ActionVerbContainerSelector.bgyml",
+            ),
+        ];
+        for (src, base, enemy, want) in cases {
+            let got: String = named(src, base, enemy);
+            assert_eq!(got, want);
+            assert!(got.len() <= 159, "{got} len {} exceeds 159", got.len());
+        }
+    }
+
+    #[test]
+    fn bug_ensure_byml_disambiguates_colliding_new_paths() {
+        let byml_bytes: Vec<u8> = By { big: false, version: 7, root: Nd::Map(Vec::new()) }.write().unwrap();
+        let a: &str = "Game/BSA/ActionVerbContainerSelector/Enemy_Stalfos_LandBattle_ReturnFromDamage.game__bsa__ActionVerbContainerSelector.bgyml";
+        let b: &str = "Game/BSA/ActionVerbContainerSelector/Enemy_Stalfos_LandBattle_ReturnFromDamage_ForChild.game__bsa__ActionVerbContainerSelector.bgyml";
+        let es: Vec<Entry> = vec![
+            Entry { name: a.to_string(), data: byml_bytes.clone() },
+            Entry { name: b.to_string(), data: byml_bytes },
+        ];
+        let mut st: State = State::new(None);
+        let target: String = named(a, "Enemy_Stalfos_ForChild", "Enemy_Stalfos_ForChild_Ootrr");
+        let np_a: String = st.ensure_byml(&es, a, target.clone()).unwrap();
+        let np_b: String = st.ensure_byml(&es, b, target).unwrap();
+        assert_ne!(np_a, np_b);
+        assert!(np_a.len() <= 159 && np_b.len() <= 159);
+        assert_eq!(st.ensure_byml(&es, a, "ignored".to_string()).unwrap(), np_a);
+        assert_eq!(st.ensure_byml(&es, b, "ignored".to_string()).unwrap(), np_b);
     }
 }
