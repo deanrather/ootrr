@@ -3,6 +3,7 @@ use std::fmt;
 
 use crate::enemy_rando::data::{self as ed, Data as Ed, Gate as Eg, Placement as Pl, Scope as Sc, Source as Src};
 use crate::enemy_rando::plan as plan;
+use crate::enemy_rando::pose::pose_for;
 use crate::enemy_rando::swap_why::Why as W;
 use crate::error::{Error as E, Res};
 use crate::settings::seed;
@@ -167,10 +168,12 @@ pub fn checks(d: &Ed, e: &Entry, p: &Pl) -> Vec<String> {
     }
     if e.at.is_some() {
         out.push(point(e, p));
-    } else if ed::resolve_spot(k, p, 1.0).is_none() && p.spot.as_ref().is_some_and(|s| ed::walled(k, s)) {
-        out.push(stays(e, &p.kind));
-    } else if let Err(w) = ed::fit_why_on(k, p, 1.0) {
-        ws.push(w);
+    } else if let Err(w) = pose_for(k, p, 1.0) {
+        if p.spot.as_ref().is_some_and(|s| ed::walled(k, s)) {
+            out.push(stays(e, &p.kind));
+        } else {
+            ws.push(w);
+        }
     } else if !plan::holds(d, k, p) {
         ws.push(W::Percher);
     } else if !plan::rails(k, p) {
@@ -369,8 +372,8 @@ mod tests {
         for p in d.placements.iter().filter(|p| p.can_be_swapped && p.scope == Sc::Enemy && p.source == Src::Vanilla && p.kind != "Enemy_Octorok" && gates_of(d, p).is_empty()) {
             let k: &ed::Kind = d.kind("Enemy_Octorok").unwrap();
             let w: Vec<String> = checks(d, &entry(p, "Enemy_Octorok"), p);
-            let misfit: bool = !ed::fits(k, p);
-            assert_eq!(w.iter().any(|l| l.contains("is forced past fit_") || *l == stays(&entry(p, "Enemy_Octorok"), &p.kind)), misfit, "{}: {w:?}", p.id);
+            let misfit: bool = pose_for(k, p, 1.0).is_err();
+            assert_eq!(w.iter().any(|l| l.contains("is forced past ") || *l == stays(&entry(p, "Enemy_Octorok"), &p.kind)), misfit, "{}: {w:?}", p.id);
             if misfit {
                 bad += 1;
             }
@@ -382,7 +385,7 @@ mod tests {
         assert!(same.iter().any(|l| l.contains(W::SameKind.key())), "{same:?}");
         let mut fitting: usize = 0;
         for p in d.placements.iter().filter(|p| p.can_be_swapped && p.scope == Sc::Enemy && p.source == Src::Vanilla && gates_of(d, p).is_empty()) {
-            let Some(to) = d.placeable().into_iter().find(|k| k.id != p.kind && ed::fits(k, p) && plan::holds(d, k, p)) else {
+            let Some(to) = d.placeable().into_iter().find(|k| k.id != p.kind && pose_for(k, p, 1.0).is_ok() && plan::holds(d, k, p)) else {
                 continue;
             };
             assert_eq!(checks(d, &entry(p, &to.id), p), Vec::<String>::new(), "{} -> {}", p.id, to.id);
@@ -418,14 +421,14 @@ mod tests {
     fn a_point_leaves_the_fit_of_the_old_spot_unjudged_and_says_it_is_checked_at_build() {
         let d: &Ed = data();
         let k: &ed::Kind = d.kind("Enemy_Octorok").unwrap();
-        let p: &Pl = d.placements.iter().find(|p| p.can_be_swapped && p.scope == Sc::Enemy && p.source == Src::Vanilla && p.kind != "Enemy_Octorok" && gates_of(d, p).is_empty() && !ed::fits(k, p)).unwrap();
+        let p: &Pl = d.placements.iter().find(|p| p.can_be_swapped && p.scope == Sc::Enemy && p.source == Src::Vanilla && p.kind != "Enemy_Octorok" && gates_of(d, p).is_empty() && pose_for(k, p, 1.0).is_err()).unwrap();
         let here: Entry = entry(p, "Enemy_Octorok");
         let there: Entry = Entry { at: Some([1.0, 2.0, 3.0]), ..here.clone() };
         let a: Vec<String> = checks(d, &here, p);
         let b: Vec<String> = checks(d, &there, p);
         println!("own spot: {a:?}\nmoved: {b:?}");
-        assert!(a.iter().any(|l| l.contains("is forced past fit_")) && !a.iter().any(|l| l.contains(POINT)), "{a:?}");
-        assert!(!b.iter().any(|l| l.contains("is forced past fit_")), "{b:?}");
+        assert!(a.iter().any(|l| l.contains("is forced past")) && !a.iter().any(|l| l.contains(POINT)), "{a:?}");
+        assert!(!b.iter().any(|l| l.contains("is forced past")), "{b:?}");
         assert_eq!(b.iter().filter(|l| l.contains(POINT)).count(), 1, "{b:?}");
         let same: Entry = Entry { kind: p.kind.clone(), ..there };
         assert!(checks(d, &same, p).iter().any(|l| l.contains(W::SameKind.key())));
@@ -499,9 +502,9 @@ mod tests {
         let d: &Ed = data();
         let flare: &Pl = d.placement("ebc4852cbd574191").unwrap();
         let ok: Vec<String> = checks(d, &entry(flare, "Enemy_Gohma_Larva"), flare);
-        assert!(!ok.iter().any(|l| l.contains("is forced past fit_")), "{ok:?}");
+        assert!(!ok.iter().any(|l| l.contains("is forced past")), "{ok:?}");
         let lava: &Pl = d.placement("04c8be0e59759e82").unwrap();
         let bad: Vec<String> = checks(d, &entry(lava, "Enemy_Gohma_Larva"), lava);
-        assert!(bad.iter().any(|l| l.contains("is forced past fit_")), "{bad:?}");
+        assert!(bad.iter().any(|l| l.contains("is forced past")), "{bad:?}");
     }
 }

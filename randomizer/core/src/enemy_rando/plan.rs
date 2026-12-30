@@ -6,6 +6,7 @@ use crate::enemy_insanity::pick::counts;
 use crate::difficulty::size_data::SizeTable;
 use crate::difficulty::size_place as sp;
 use crate::enemy_rando::joint_budget::{self as jb, Joints, JOINT_BUDGET};
+use crate::enemy_rando::pose as ps;
 use crate::enemy_rando::write::clings as cl;
 use crate::enemy_rando::swap_mix::{self as mx, Mix, RANKS};
 use crate::enemy_rando::swap_plando::Entry;
@@ -98,7 +99,7 @@ pub fn fits_of_with<'a>(d: &'a Data, minibosses_anywhere: bool, souls: Option<&[
 
 fn space_fits(k: &Kind, p: &Placement, sizes: Option<&SizeTable>) -> bool {
     match sizes {
-        None => ed::resolve_spot(k, p, 1.0).is_some(),
+        None => ps::pose_for(k, p, 1.0).is_ok(),
         Some(t) => sp::any_fits_on(k, p, t),
     }
 }
@@ -823,7 +824,7 @@ mod tests {
                     let p: &Placement = d.placement(&k.id).unwrap();
                     let kind: &Kind = d.kind(&k.to).unwrap();
                     assert!(kind.can_be_randomly_placed, "{mix:?} {} -> {}", k.id, k.to);
-                    assert!(ed::fit_why(kind, p.spot.as_ref(), 1.0).is_ok(), "{mix:?} {} -> {}", k.id, k.to);
+                    assert!(ps::pose_for(kind, p, 1.0).is_ok(), "{mix:?} {} -> {}", k.id, k.to);
                     assert!(p.can_be_swapped && p.scope == Scope::Enemy && p.source == Source::Vanilla, "{}", k.id);
                     assert_eq!((k.from.as_str(), Some(k.hash), k.map.as_str()), (p.kind.as_str(), p.hash, p.map.as_str()));
                     assert_ne!(k.from, k.to);
@@ -1436,10 +1437,15 @@ mod tests {
         let mut low: usize = 0;
         for (i, p) in present(d) {
             let room: f64 = ed::offered(p.spot.as_ref().unwrap()).iter().filter(|o| o.anchor == ed::Anchor::Floor).filter_map(|o| o.space.headroom).fold(0.0, f64::max);
-            let peahat: bool = f.at[i].iter().any(|k| k.family == "Peahat" && k.body.is_some_and(|b| b.rise > 1.0 && b.height > 1.0));
-            if room < 12.0 {
-                low += 1;
-                assert!(!peahat, "{} has {room} m of room and is offered a Peahat", p.id);
+            low += usize::from(room < 12.0);
+            for k in f.at[i].iter().filter(|k| k.id != p.kind && k.family == "Peahat" && k.body.is_some_and(|b| b.rise > 1.0 && b.height > 1.0)) {
+                let (q, alt): (ps::Pose, Option<&ed::AltSpot>) = ps::seat(k, p, 1.0).unwrap();
+                let there: f64 = match (alt, crate::enemy_rando::points::points().unwrap().get(&p.id)) {
+                    (Some(a), _) => a.spot.offers.iter().filter_map(|o| o.space.headroom).fold(0.0, f64::max),
+                    (None, Some(r)) if q.group != ps::Group::Today => std::iter::once(&r.spot).chain(r.ring.iter()).find(|c| c.x == q.pos[0] && c.z == q.pos[2]).and_then(|c| c.head).unwrap(),
+                    _ => room,
+                };
+                assert!(there >= 12.0, "{} has {there} m of room where {} stands", p.id, k.id);
             }
         }
         println!("PEAHAT-FIT places with under 12 m of room: {low}");

@@ -1093,6 +1093,10 @@ fn hover(k: &Kind, s: &Spot, scale: f64) -> Option<(f64, f64)> {
     Some((today.min(low.max(q.roof() - k.body?.height * scale.max(1.0))), q.roof()))
 }
 
+pub(crate) fn rise(k: &Kind, s: &Spot, scale: f64) -> f64 {
+    hover(k, s, scale).map_or_else(|| k.ground_lift.zip(s.floor_drop).map_or(0.0, |(l, d)| (l - d).max(0.0)), |(up, _)| up)
+}
+
 pub(crate) fn sunk(k: &Kind, s: &Spot, scale: f64) -> f64 {
     hover(k, s, 1.0).zip(hover(k, s, scale)).map_or(0.0, |(a, b)| a.0 - b.0)
 }
@@ -1129,16 +1133,6 @@ pub fn resolve_spot<'a>(k: &Kind, p: &'a Placement, scale: f64) -> Option<Resolv
         return Some(ResolvedSpot::Alt(a));
     }
     None
-}
-
-pub fn fit_why_on(k: &Kind, p: &Placement, scale: f64) -> Result<(), W> {
-    match fit_why(k, p.spot.as_ref(), scale) {
-        Ok(()) => Ok(()),
-        Err(e) => match p.alt_spot.as_ref() {
-            Some(a) if fits_at(k, Some(&a.spot), scale) => Ok(()),
-            _ => Err(e),
-        },
-    }
 }
 
 pub fn fits(k: &Kind, p: &Placement) -> bool {
@@ -1368,10 +1362,7 @@ impl Data {
 
     pub(crate) fn lifted(&self, kind: &str, s: &Spot, y: f64) -> Option<f64> {
         let k: &Kind = self.kind(kind)?;
-        let up: f64 = match hover(k, s, 1.0) {
-            Some((up, _)) => up,
-            None => (k.ground_lift? - s.floor_drop?).max(0.0),
-        };
+        let up: f64 = rise(k, s, 1.0);
         (up.abs() > SLACK).then_some(y + up)
     }
 

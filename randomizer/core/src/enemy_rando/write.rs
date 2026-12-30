@@ -10,6 +10,7 @@ use crate::enemy_rando::data::{self as ed, Age, Source as Src};
 use crate::enemy_rando::door_locks as dl;
 use crate::custom_enemies::{self as cp, beamos as bm, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk, volvagia as vg, wallmaster as wm};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
+use crate::enemy_rando::pose::{self as ps, Pose};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::enemy_rando::swap_ceiling::{self as sc, Wrote as Wr};
@@ -74,6 +75,7 @@ pub const WALL_CLEAR: f32 = 0.5;
 pub const WALL_ROOF: f32 = 2.0;
 pub const FLOOR_BAND: f32 = 1.0;
 pub const PERCH_DROP: f32 = 6.0;
+const SEATED: f32 = 0.01;
 pub const DROWN_KINDS: [&str; 28] = [
     "Enemy_Wolfos",
     "Enemy_Wolfos_White",
@@ -536,6 +538,10 @@ fn built(a: &Nd, p: &Pk, sh: &Shapes, tilts: &Map<String, bool>, g: Option<&Gr>)
         }
     }
     let pl: Option<&ed::Placement> = d.placement(&p.id);
+    if let Some((q, alt)) = pl.and_then(|x| placed(to, x, 1.0)) {
+        let fate: Fate = settle(a, &mut n, (from, to), tilts.get(&p.to).copied().unwrap_or(false), pl, (q, alt), g);
+        return Ok((n, fate));
+    }
     if let Some(pl) = pl
         && let Some(ed::ResolvedSpot::Alt(alt)) = ed::resolve_spot(to, pl, 1.0).or_else(|| ed::resolve_spot(to, pl, 0.0))
     {
@@ -545,7 +551,46 @@ fn built(a: &Nd, p: &Pk, sh: &Shapes, tilts: &Map<String, bool>, g: Option<&Gr>)
         return Ok((n, Fate::Opened));
     }
     let fate: Fate = mounted(a, &mut n, from, to, tilts.get(&p.to).copied().unwrap_or(false), pl.and_then(|x| x.spot.as_ref()), g);
+    if fate == Fate::Stayed
+        && let Some(at) = pl.and_then(|x| placed(to, x, 0.0))
+    {
+        let fate: Fate = settle(a, &mut n, (from, to), tilts.get(&p.to).copied().unwrap_or(false), pl, at, g);
+        return Ok((n, fate));
+    }
     Ok((n, fate))
+}
+
+fn placed<'a>(k: &ed::Kind, p: &'a ed::Placement, scale: f64) -> Option<(Pose, Option<&'a ed::AltSpot>)> {
+    if p.source != Src::Vanilla || !p.can_be_swapped {
+        return None;
+    }
+    ps::seat(k, p, scale).ok()
+}
+
+fn settle(a: &Nd, n: &mut Nd, (from, to): (&ed::Kind, &ed::Kind), tilts: bool, pl: Option<&ed::Placement>, (q, alt): (Pose, Option<&ed::AltSpot>), g: Option<&Gr>) -> Fate {
+    let at: [f32; 3] = q.pos.map(|v| v as f32);
+    if let Some(alt) = alt {
+        set_pos(n, at);
+        set_rot(n, [0.0, alt.rot_y.or(pl.map(|p| p.rot_y)).unwrap_or(0.0) as f32, 0.0]);
+        return Fate::Opened;
+    }
+    let fate: Fate = mounted(a, n, from, to, tilts, pl.and_then(|x| x.spot.as_ref()), g);
+    if pos(n).is_none_or(|now| gap(now, at) > SEATED) {
+        set_pos(n, at);
+    }
+    if pos(a).is_some_and(|was| gap(was, at) <= SEATED) || clings(to) || from.anchors.contains(&ed::Anchor::Floor) {
+        return fate;
+    }
+    let Some(m) = mount_of(a) else {
+        return fate;
+    };
+    let (Mount::Wall(yaw) | Mount::Ceiling(yaw)) = m;
+    set_rot(n, [0.0, yaw, 0.0]);
+    match m {
+        Mount::Wall(_) if to.anchors.contains(&ed::Anchor::Floor) => Fate::Opened,
+        Mount::Wall(_) => Fate::Pushed,
+        Mount::Ceiling(_) => Fate::Upright,
+    }
 }
 
 fn kind<'a>(d: &'a ed::Data, id: &str, g: &str) -> Res<&'a ed::Kind> {
@@ -787,7 +832,8 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 }
                 if origin(&p.to) == enc::HAND && p.from != enc::HAND {
                     let mut at: [f32; 3] = pos(&n).unwrap_or([0.0; 3]);
-                    if !pointed && matches!(fate, Fate::Kept | Fate::Stayed) {
+                    let seated: bool = ed::data()?.placement(&p.id).zip(ed::data()?.kind(&p.to)).is_some_and(|(pl, k)| placed(k, pl, 1.0).is_some());
+                    if !pointed && !seated && matches!(fate, Fate::Kept | Fate::Stayed) {
                         if let Some(drop) = ed::data()?.placement(&p.id).and_then(|pl| pl.spot.as_ref()).and_then(|sp| sp.floor_drop).filter(|&v| v > 0.0) {
                             at[1] -= drop as f32;
                             set_pos(&mut n, at);
@@ -1523,6 +1569,32 @@ mod tests {
             assert_eq!(again.outs.len(), w.outs.len());
             assert!(again.outs.iter().zip(w.outs.iter()).all(|(a, b)| a.path == b.path && a.z == b.z), "the same picks write the same files");
         }
+    }
+
+    #[test]
+    fn every_swapped_enemy_is_written_at_the_pose_the_fit_gave() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let mut by: Tree<ps::Group, usize> = Tree::new();
+        let mut bad: Vec<String> = Vec::new();
+        for i in 0..10 {
+            let picks: Vec<Pk> = plan::plan(&format!("pose-{i}"), Mix::PureRandom, d, &[]).unwrap();
+            let w: Written = write(&mut rf, &none, &picks).unwrap();
+            for p in &picks {
+                let q: Pose = ps::pose_for(d.kind(&p.to).unwrap(), d.placement(&p.id).unwrap(), 1.0).unwrap();
+                *by.entry(q.group).or_default() += 1;
+                let v: Vec<Nd> = found(&mut rf, &w.outs, p);
+                let now: Option<[f32; 3]> = v.first().filter(|n| v.len() == 1 && gy(n) == p.to).and_then(pos);
+                if now.is_none_or(|n| (0..3).any(|j| (f64::from(n[j]) - q.pos[j]).abs() > 0.01)) {
+                    bad.push(format!("pose-{i} {} {} {} -> {}: {q:?}, written {now:?}", p.id, p.map, p.from, p.to));
+                }
+            }
+        }
+        println!("AGREE {:?} swaps by group, {} off the pose", by, bad.len());
+        assert!(bad.is_empty(), "{} off: {:#?}", bad.len(), &bad[..bad.len().min(30)]);
+        assert!([ps::Group::Today, ps::Group::Own, ps::Group::Lowered, ps::Group::Below, ps::Group::Moved].iter().all(|g| by.contains_key(g)), "{by:?}");
     }
 
     #[test]

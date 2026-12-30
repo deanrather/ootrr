@@ -2,8 +2,16 @@
  "about": "Kind/place pairs somebody saw in the game, with the answer the fit rule must give. expect: refuse (the kind must not go there), pose (it must go there), refuse_or_pose (either, but a pose must keep min_y and max_y). min_y and max_y are heights in metres. known_gap: the rule gets it wrong today, and the text says what cures it; the test fails when a gap is cured, so that the mark comes out. with_anchors: the kind's anchors are read as this instead.",
  "cases": [
   {
+   "id": "tomb-poe-front",
+   "kinds": ["Enemy_Poe"],
+   "placements": ["9b68efc6a861c030", "2c5344aa5c222122"],
+   "expect": "refuse_or_pose",
+   "why": "Graveyard tomb Keese: a Poe at the spot itself stuck in the ceiling 0.27 m above it. The point 1.5 m in front of the wall has 3.09 m above it, so the 1.5 m Poe may hover there.",
+   "seen": "playtest, 15 Dec, at the spot itself. The point in front is measured and not played yet"
+  },
+  {
    "id": "tomb-poe",
-   "kinds": ["Enemy_Poe", "Enemy_C_PoeFlat", "Enemy_C_PoeSharp"],
+   "kinds": ["Enemy_C_PoeFlat", "Enemy_C_PoeSharp"],
    "placements": ["9b68efc6a861c030", "2c5344aa5c222122"],
    "expect": "refuse",
    "why": "Graveyard tomb Keese: the ceiling is 0.27 m above the spot and the pillar is 0.03 m wide, so a Poe stuck in the ceiling.",

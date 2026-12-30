@@ -191,6 +191,7 @@ mod tests {
     use crate::sarc::Entry;
     use crate::enemy_rando::data::{self as ed, Anchor, Placement as Pl, Scope, Source};
     use crate::enemy_rando::plan::{self as plan, Pick as Pk};
+    use crate::enemy_rando::pose::pose_for;
     use crate::enemy_rando::write as ew;
     use crate::difficulty::extras::{files, gyaml as gy, EXT};
     use crate::difficulty::ground;
@@ -296,7 +297,7 @@ mod tests {
         let k: &ed::Kind = d.kind(KIND).unwrap();
         d.placements
             .iter()
-            .filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && plan::rails(k, p))
+            .filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && pose_for(k, p, 1.0).is_ok() && plan::rails(k, p))
             .map(|p| Pk { id: p.id.clone(), map: p.map.clone(), hash: p.hash.unwrap(), from: p.kind.clone(), to: KIND.to_string() })
             .collect()
     }
@@ -413,7 +414,7 @@ mod tests {
         let fits: plan::Fits = plan::fits_of(d);
         for (i, p) in plan::present(d) {
             let s: &Spot = p.spot.as_ref().unwrap_or_else(|| panic!("{}", p.id));
-            let before: bool = ed::fit_why(k, Some(s), 1.0).is_ok() && plan::holds(d, k, p);
+            let before: bool = pose_for(k, p, 1.0).is_ok() && plan::holds(d, k, p);
             let now: bool = fits.at[i].iter().any(|x| x.id == KIND);
             assert_eq!(now, before && room_for(s), "{}", p.id);
             assert_eq!(plan::rails(k, p), room_for(s), "{}", p.id);
@@ -443,7 +444,7 @@ mod tests {
     fn a_forced_moblin_where_no_rail_fits_is_warned_with_fit_rail_and_the_build_still_allows_it() {
         let d: &ed::Data = ed::data().unwrap();
         let k: &ed::Kind = d.kind(KIND).unwrap();
-        let open = |p: &&Pl| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.kind != KIND && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && plan::holds(d, k, p) && crate::enemy_rando::swap_plando::gates_of(d, p).is_empty();
+        let open = |p: &&Pl| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.kind != KIND && pose_for(k, p, 1.0).is_ok() && plan::holds(d, k, p) && crate::enemy_rando::swap_plando::gates_of(d, p).is_empty();
         let no: &Pl = d.placements.iter().filter(open).find(|p| !plan::rails(k, p)).unwrap();
         let yes: &Pl = d.placements.iter().filter(open).find(|p| plan::rails(k, p)).unwrap();
         let mk = |p: &Pl| En { map: Some(p.map.clone()), hash: p.hash.unwrap(), kind: KIND.to_string(), at: None, yaw: None };
@@ -460,7 +461,7 @@ mod tests {
         };
         let d: &ed::Data = ed::data().unwrap();
         let k: &ed::Kind = d.kind(KIND).unwrap();
-        let fits: Tree<u64, Vec<&Pl>> = d.placements.iter().filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && p.spot.as_ref().is_some_and(|s| s.has_voids == Some(false) && s.water_near != Some(true)) && ed::why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, p.spot.as_ref(), 1.0).is_ok()).fold(Tree::new(), |mut m, p| {
+        let fits: Tree<u64, Vec<&Pl>> = d.placements.iter().filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && p.spot.as_ref().is_some_and(|s| s.has_voids == Some(false) && s.water_near != Some(true)) && pose_for(k, p, 1.0).is_ok()).fold(Tree::new(), |mut m, p| {
             m.entry(p.hash.unwrap()).or_default().push(p);
             m
         });
@@ -483,7 +484,8 @@ mod tests {
                 if !grounds.contains_key(&stem) {
                     grounds.insert(stem.clone(), ground::load(&mut rf, &stem).unwrap());
                 }
-                let ok: bool = grounds.get(&stem).and_then(|g| g.as_ref()).is_some_and(|g| lane_of(g, a).is_some());
+                let at: [f32; 3] = pose_for(k, p, 1.0).unwrap().pos.map(|v| v as f32);
+                let ok: bool = grounds.get(&stem).and_then(|g| g.as_ref()).is_some_and(|g| lane(g, at, yaw_of(a)).is_some());
                 rows.push((floor_clear(p), ok, format!("{} {}", p.id, f)));
             }
         }

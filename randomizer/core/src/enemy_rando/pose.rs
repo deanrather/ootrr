@@ -1,6 +1,11 @@
-use crate::enemy_rando::data::{fit_why, offered, wet, Anchor as A, Kind, Movement as M, Offer, Placement as Pl, Space, Spot, AIR_DROP, SLACK};
-use crate::enemy_rando::points::{Hazard as Hz, Point as Pt, Row};
+use std::collections::HashSet as Set;
+use std::sync::OnceLock as Once;
+
+use crate::custom_enemies::moblin_spear as rl;
+use crate::enemy_rando::data::{data, fit_why, fits_at, offered, rise, wet, AltSpot, Anchor as A, Kind, Movement as M, Offer, Open, Placement as Pl, Space, Spot, AIR_DROP, REGION, SLACK};
+use crate::enemy_rando::points::{points, Hazard as Hz, Point as Pt, Row};
 use crate::enemy_rando::swap_why::Why as W;
+use crate::enemy_rando::write::{clings, WALL_OUT};
 
 pub const SLOPE_MAX: f64 = 40.0;
 pub const DROP_MAX: f64 = 12.0;
@@ -107,10 +112,10 @@ fn refusal(seen: &[Look]) -> W {
     order.iter().find(|(l, _)| seen.contains(l)).map_or(W::FitWide, |(_, w)| *w)
 }
 
-fn ground(row: &Row, n: Need, rooted: bool) -> Result<Pose, W> {
+fn ground(row: &Row, n: Need, rooted: bool, reached: bool) -> Result<Pose, W> {
     let mut seen: Vec<Look> = Vec::new();
     for (i, q) in std::iter::once(&row.spot).chain(row.ring.iter()).enumerate() {
-        match ground_look(q, i == 0, n) {
+        match ground_look(q, i == 0 && !reached, n) {
             Look::Holds => {
                 let (Some(y), Some(drop)) = (q.y, q.drop) else {
                     continue;
@@ -152,28 +157,95 @@ fn air(p: &Pl, row: &Row, n: Need) -> Result<Pose, W> {
     Err(refusal(&seen))
 }
 
-fn raised(p: &Pl, q: &Pt, h: f64, lift: f64) -> Result<[f64; 3], W> {
-    let y: f64 = over_hazard(q, lift)?.map_or(p.pos[1], |v| v.max(p.pos[1]));
-    if y > p.pos[1] && q.up.is_some_and(|u| u < y - p.pos[1] + h) {
+fn raised(p: &Pl, at: [f64; 3], q: &Pt, h: f64, lift: f64) -> Result<[f64; 3], W> {
+    let y: f64 = over_hazard(q, lift)?.map_or(at[1], |v| v.max(at[1]));
+    if y > at[1] && q.up.is_some_and(|u| u < y - p.pos[1] + h) {
         return Err(W::PointHazard);
     }
-    Ok([p.pos[0], y, p.pos[2]])
+    Ok([at[0], y, at[2]])
+}
+
+fn opening(k: &Kind, s: &Spot) -> Option<Open> {
+    s.nearest_open.filter(|o| o.distance <= REGION + SLACK && k.anchors.contains(&o.anchor))
+}
+
+fn hold(k: &Kind, p: &Pl, row: &Row, scale: f64) -> [f64; 3] {
+    let Some(s) = p.spot.as_ref() else {
+        return p.pos;
+    };
+    if clings(k) {
+        let own: bool = data().ok().and_then(|d| d.kind(&p.kind)).is_some_and(|f| f.anchors.iter().any(|a| k.anchors.contains(a)));
+        let kept: bool = own || (row.wall && k.anchors.contains(&A::Wall));
+        return if kept { p.pos } else { opening(k, s).map_or(p.pos, |o| o.pos) };
+    }
+    let y: f64 = p.pos[1] + rise(k, s, scale);
+    match row.front.as_ref().filter(|_| !k.perches && !k.anchors.contains(&A::Floor)) {
+        Some(f) => [f.x, y, f.z],
+        None => [p.pos[0], y, p.pos[2]],
+    }
 }
 
 fn today(k: &Kind, p: &Pl, row: &Row, scale: f64, on_ground: bool) -> Result<Pose, W> {
     let swims: bool = k.anchors.iter().any(|a| matches!(a, A::WaterSurface | A::Underwater));
-    let mut pos: [f64; 3] = p.pos;
+    let mut pos: [f64; 3] = hold(k, p, row, scale);
+    if !swims && on_ground && guarded(p) && !row.spot.reach {
+        return Err(W::PointStand);
+    }
     if !swims && row.spot.hazard.is_some() {
         if on_ground {
             return Err(W::PointHazard);
         }
         let h: f64 = k.needs.and_then(|n| n.headroom).unwrap_or(0.0) * scale;
-        pos = raised(p, &row.spot, h, k.ground_lift.unwrap_or(0.0))?;
-        if pos != p.pos && !k.anchors.contains(&A::Air) {
+        let up: [f64; 3] = raised(p, pos, &row.spot, h, k.ground_lift.unwrap_or(0.0))?;
+        if up != pos && !k.anchors.contains(&A::Air) {
             return Err(W::PointHazard);
         }
+        pos = up;
     }
     fit_why(k, p.spot.as_ref(), scale).map(|()| Pose { pos, group: Group::Today })
+}
+
+fn off_wall(k: &Kind, p: &Pl, row: &Row, s: &Spot, scale: f64) -> Result<Pose, W> {
+    let o: Open = opening(k, s).filter(|o| (o.pos[0] - p.pos[0]).hypot(o.pos[2] - p.pos[2]) >= f64::from(WALL_OUT)).ok_or(W::FitWall)?;
+    if guarded(p) {
+        return Err(W::PointStand);
+    }
+    if row.spot.hazard.is_some() {
+        return Err(W::PointHazard);
+    }
+    fit_why(k, Some(s), scale).map(|()| Pose { pos: [o.pos[0], o.pos[1] + k.ground_lift.unwrap_or(0.0), o.pos[2]], group: Group::Today })
+}
+
+fn guarded(p: &Pl) -> bool {
+    static G: Once<Set<&'static str>> = Once::new();
+    G.get_or_init(|| data().map(|d| d.gates.values().flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()).unwrap_or_default()).contains(p.id.as_str())
+}
+
+pub fn is_open(g: Group) -> bool {
+    !matches!(g, Group::BelowRooted)
+}
+
+pub fn seat<'a>(k: &Kind, p: &'a Pl, scale: f64) -> Result<(Pose, Option<&'a AltSpot>), W> {
+    let got: Result<Pose, W> = match points().map_err(|_| W::PointBlank)?.get(&p.id) {
+        None => fit_why(k, p.spot.as_ref(), scale).map(|()| Pose { pos: p.pos, group: Group::Today }),
+        Some(row) => pose(k, p, row, scale).and_then(|q| {
+            if !is_open(q.group) || (p.alt_spot.is_some() && matches!(q.group, Group::Below | Group::Moved)) {
+                Err(W::PointStand)
+            } else if rl::walks(k) && matches!(q.group, Group::Below | Group::Moved) {
+                Err(W::FitRail)
+            } else {
+                Ok(q)
+            }
+        }),
+    };
+    match p.alt_spot.as_ref().filter(|a| got.is_err() && fits_at(k, Some(&a.spot), scale)) {
+        Some(a) => Ok((Pose { pos: [a.pos[0], a.pos[1] + rise(k, &a.spot, scale), a.pos[2]], group: Group::Today }, Some(a))),
+        None => got.map(|q| (q, None)),
+    }
+}
+
+pub fn pose_for(k: &Kind, p: &Pl, scale: f64) -> Result<Pose, W> {
+    seat(k, p, scale).map(|(q, _)| q)
 }
 
 fn hanging(p: &Pl, row: &Row, s: &Spot, n: Need) -> Result<Pose, W> {
@@ -187,7 +259,7 @@ fn hanging(p: &Pl, row: &Row, s: &Spot, n: Need) -> Result<Pose, W> {
     if row.spot.up.is_some_and(|u| u < n.h) {
         return Err(W::FitTall);
     }
-    raised(p, &row.spot, n.h, n.lift).map(|pos| Pose { pos, group: Group::Own })
+    raised(p, p.pos, &row.spot, n.h, n.lift).map(|pos| Pose { pos, group: Group::Own })
 }
 
 pub fn pose(k: &Kind, p: &Pl, row: &Row, scale: f64) -> Result<Pose, W> {
@@ -197,7 +269,7 @@ pub fn pose(k: &Kind, p: &Pl, row: &Row, scale: f64) -> Result<Pose, W> {
     let on_ground: bool = k.anchors.iter().any(|a| matches!(a, A::Floor | A::Sand));
     let in_air: bool = !on_ground && k.anchors.contains(&A::Air);
     let spot: Option<&Spot> = p.spot.as_ref();
-    if spot.is_some_and(wet) || !(on_ground || in_air) {
+    if spot.is_some_and(wet) || !(on_ground || in_air) || (row.wall && in_air) {
         return today(k, p, row, scale, on_ground);
     }
     let (Some(Space { clear_radius: Some(r), headroom: Some(h) }), Some(s)) = (k.needs, spot) else {
@@ -210,11 +282,14 @@ pub fn pose(k: &Kind, p: &Pl, row: &Row, scale: f64) -> Result<Pose, W> {
         return Err(W::FitWater);
     }
     let n: Need = Need { r: r * scale, h: h * scale, lift: k.ground_lift.unwrap_or(0.0) };
+    if row.wall {
+        return off_wall(k, p, row, s, scale);
+    }
     if row.spot.y.is_none() {
         return if on_ground { Err(W::NoFloor) } else { hanging(p, row, s, n) };
     }
     if on_ground {
-        ground(row, n, k.movement == Some(M::Fixed))
+        ground(row, n, k.movement == Some(M::Fixed), guarded(p) || p.alt_spot.is_some())
     } else {
         air(p, row, n)
     }
@@ -223,8 +298,7 @@ pub fn pose(k: &Kind, p: &Pl, row: &Row, scale: f64) -> Result<Pose, W> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::enemy_rando::data::{data, fits, Offer as Of};
-    use crate::enemy_rando::points::points;
+    use crate::enemy_rando::data::{fits, Offer as Of};
     use std::collections::BTreeMap as Tree;
 
     fn pt(x: f64, y: f64, drop: f64, head: f64, clear: f64, slope: f64, reach: bool) -> Pt {
@@ -262,7 +336,7 @@ mod tests {
 
     fn place(offers: Vec<Of>) -> Pl {
         let s: Spot = Spot { offers, floor_drop: Some(0.0), water_depth: None, nearest_open: None, has_voids: None, offers_from: "region".to_string(), water_near: None, measured: None };
-        Pl { kind: "Enemy_Keese".to_string(), pos: [10.0, 8.0, 20.0], spot: Some(s), ..data().unwrap().placement("9b68efc6a861c030").unwrap().clone() }
+        Pl { id: "made-up".to_string(), kind: "Enemy_Keese".to_string(), pos: [10.0, 8.0, 20.0], spot: Some(s), ..data().unwrap().placement("9b68efc6a861c030").unwrap().clone() }
     }
 
     fn offer(a: A, r: f64, h: f64) -> Of {
@@ -280,6 +354,50 @@ mod tests {
         k.id = p.kind.clone();
         let r: Row = row(blind(None), vec![]);
         assert_eq!(go(&k, &p, &r), Ok(Pose { pos: p.pos, group: Group::Original }));
+    }
+
+    fn swappable() -> Vec<&'static Pl> {
+        data().unwrap().placements.iter().filter(|p| p.can_be_swapped && p.source == crate::enemy_rando::data::Source::Vanilla).collect()
+    }
+
+    #[test]
+    fn every_swappable_spot_takes_its_own_kind_and_no_closed_group_is_given() {
+        let d: &crate::enemy_rando::data::Data = data().unwrap();
+        assert_eq!(GROUPS.iter().filter(|g| !is_open(**g)).collect::<Vec<&Group>>(), [&Group::BelowRooted]);
+        let mut shut: usize = 0;
+        for p in swappable() {
+            assert_eq!(pose_for(d.kind(&p.kind).unwrap(), p, 1.0), Ok(Pose { pos: p.pos, group: Group::Original }), "{}", p.id);
+            for k in d.placeable() {
+                assert!(pose_for(k, p, 1.0).is_ok_and(|q| is_open(q.group)) || pose_for(k, p, 1.0).is_err(), "{} {}", p.id, k.id);
+                if p.alt_spot.is_none() && pose(k, p, &points().unwrap()[&p.id], 1.0).is_ok_and(|q| q.group == Group::BelowRooted) {
+                    assert_eq!(pose_for(k, p, 1.0), Err(W::PointStand), "{} {}", p.id, k.id);
+                    shut += 1;
+                }
+            }
+        }
+        assert!(shut > 0);
+    }
+
+    #[test]
+    fn a_gate_guard_stands_only_where_the_walk_mesh_reaches() {
+        let d: &crate::enemy_rando::data::Data = data().unwrap();
+        let mut n: usize = 0;
+        for p in swappable().into_iter().filter(|p| guarded(p)) {
+            let r: &Row = &points().unwrap()[&p.id];
+            for k in d.placeable().into_iter().filter(|k| k.anchors.contains(&A::Floor) && !k.anchors.iter().any(|a| matches!(a, A::WaterSurface | A::Underwater))) {
+                let Ok(q) = pose(k, p, r, 1.0) else {
+                    continue;
+                };
+                if q.group == Group::Original {
+                    continue;
+                }
+                let c: &Pt = std::iter::once(&r.spot).chain(r.ring.iter()).find(|c| (c.x - q.pos[0]).abs() < 1e-3 && (c.z - q.pos[2]).abs() < 1e-3).unwrap();
+                assert!(c.reach, "{} at {}: {q:?}", k.id, p.id);
+                n += 1;
+            }
+        }
+        println!("GUARDS {n} ground poses, all on the walk mesh");
+        assert!(n > 100);
     }
 
     #[test]
