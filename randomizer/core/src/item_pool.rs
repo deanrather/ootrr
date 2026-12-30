@@ -1,3 +1,5 @@
+pub mod upgrades;
+
 use crate::error::{Error as E, Res};
 use crate::settings::{Setting, Settings};
 
