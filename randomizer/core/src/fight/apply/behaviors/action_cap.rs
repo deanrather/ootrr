@@ -190,7 +190,7 @@ mod tests {
         let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
         let shipped: [(&str, &str, f32); 3] = [
             ("Enemy_Peahat", "Run:SeedBarrage", 2.0),
-            ("Enemy_Peahat_Larva_Independent", "BasicAttack:LarvaSeedShot", 1.875),
+            ("Enemy_Peahat_Larva_Independent", "BasicAttack:LarvaSeedShot", 3.0),
             ("Enemy_Peahat_AircraftCarrier", "Jump:SeedBarrage", 2.0),
         ];
         for (enemy, cmd, turns_per_sec) in shipped {
