@@ -201,7 +201,7 @@ pub mod tests {
             let g: Generated = generate_data(&d, &s, &format!("souls silver trade {n}"), &GenOpts::default()).unwrap_or_else(|e| panic!("seed {n}: {e}"));
             check(&d, &s, &g, false, &mut by);
             let silver: usize = g.seed_file.placements.values().filter(|i| crate::slice::silver::is_item(i)).count();
-            assert_eq!(silver, 25, "seed {n}");
+            assert_eq!(silver, crate::slice::silver::COPIES * crate::slice::silver::rooms().unwrap().len(), "seed {n}");
             let acts: BM<String, String> = crate::slice::chest_targets::actors_for(&d, &g.seed_file).unwrap_or_else(|e| panic!("seed {n}: {e}"));
             assert!(!acts.is_empty());
         }
@@ -792,7 +792,7 @@ pub mod tests {
         let mut s: Settings = on(&Settings::default(), Mode::All);
         s.set(crate::slice::silver::SETTING, Value::Bool(true)).unwrap();
         let g: Generated = generate_data(&d, &s, "souls and silver", &GenOpts::default()).unwrap();
-        assert_eq!(g.seed_file.placements.values().filter(|i| crate::slice::silver::is_item(i)).count(), 25);
+        assert_eq!(g.seed_file.placements.values().filter(|i| crate::slice::silver::is_item(i)).count(), crate::slice::silver::COPIES * crate::slice::silver::rooms().unwrap().len());
         let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/boss_souls_silver");
         let _ = std::fs::remove_dir_all(&load);
         let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-souls-silver", crate::modpack::Host::Longshot).unwrap();

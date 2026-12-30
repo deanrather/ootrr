@@ -6584,7 +6584,10 @@
           -49.493,
           103.948,
           -98.652
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "game"
+        }
       }
     ],
     "locks": [
@@ -6593,9 +6596,64 @@
         "type": "silver_rupees"
       }
     ],
-    "can_have": {},
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "the silver rupee shuffle does not handle this room yet",
+    "can_have": {
+      "silver_rupees": {
+        "order": 6,
+        "tag": "Fire",
+        "item": "Silver Rupee (Ganons Castle Fire Trial)",
+        "text": "You found a Silver Rupee for the Fire Trial in Ganon's Castle.",
+        "files": [
+          "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          {
+            "name": "Ganons Castle Fire Trial Silver Rupee Right Back",
+            "hashes": [
+              "17694182d88f582e"
+            ]
+          },
+          {
+            "name": "Ganons Castle Fire Trial Silver Rupee Flamethrower",
+            "hashes": [
+              "659c7851d834bd73"
+            ]
+          },
+          {
+            "name": "Ganons Castle Fire Trial Silver Rupee Right Center",
+            "hashes": [
+              "35cf343928020beb"
+            ]
+          },
+          {
+            "name": "Ganons Castle Fire Trial Silver Rupee Right Front",
+            "hashes": [
+              "347ae3e058ec62d6"
+            ]
+          },
+          {
+            "name": "Ganons Castle Fire Trial Silver Rupee Inside Pillar",
+            "hashes": [
+              "7727295e5ac90fbc"
+            ]
+          }
+        ],
+        "solved": [
+          "InsideGanonCastle_Dungeon_Room10_SilverRupee"
+        ],
+        "spare": [
+          "Ootrr_Silver_Fire_Got1",
+          "Ootrr_Silver_Fire_Got2",
+          "Ootrr_Silver_Fire_Got3",
+          "Ootrr_Silver_Fire_Got4"
+        ],
+        "cut": [
+          "InsideGanonCastle_Dungeon_Room10_SilverRupee"
+        ],
+        "request": false
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null
   },
@@ -6828,7 +6886,10 @@
           -33.067,
           103.9,
           21.08
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "game"
+        }
       }
     ],
     "locks": [
@@ -6837,9 +6898,64 @@
         "type": "silver_rupees"
       }
     ],
-    "can_have": {},
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "the silver rupee shuffle does not handle this room yet",
+    "can_have": {
+      "silver_rupees": {
+        "order": 7,
+        "tag": "Spirit",
+        "item": "Silver Rupee (Ganons Castle Spirit Trial)",
+        "text": "You found a Silver Rupee for the Spirit Trial in Ganon's Castle.",
+        "files": [
+          "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          {
+            "name": "Ganons Castle Spirit Trial Silver Rupee Ceiling",
+            "hashes": [
+              "cd4013a340fcd219"
+            ]
+          },
+          {
+            "name": "Ganons Castle Spirit Trial Silver Rupee Front Right",
+            "hashes": [
+              "3faf930737b10184"
+            ]
+          },
+          {
+            "name": "Ganons Castle Spirit Trial Silver Rupee Center",
+            "hashes": [
+              "ed8772ded0ab12de"
+            ]
+          },
+          {
+            "name": "Ganons Castle Spirit Trial Silver Rupee Back Left",
+            "hashes": [
+              "0feb38734016a7b5"
+            ]
+          },
+          {
+            "name": "Ganons Castle Spirit Trial Silver Rupee Back Right",
+            "hashes": [
+              "f1fa4913c187d43a"
+            ]
+          }
+        ],
+        "solved": [
+          "InsideGanonCastle_Dungeon_Room16_SilverRupee"
+        ],
+        "spare": [
+          "Ootrr_Silver_Spirit_Got1",
+          "Ootrr_Silver_Spirit_Got2",
+          "Ootrr_Silver_Spirit_Got3",
+          "Ootrr_Silver_Spirit_Got4"
+        ],
+        "cut": [
+          "InsideGanonCastle_Dungeon_Room16_SilverRupee"
+        ],
+        "request": false
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null
   },

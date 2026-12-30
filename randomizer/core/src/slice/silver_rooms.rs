@@ -7,7 +7,7 @@ use crate::error::{Error as E, Res};
 use crate::romfs::Romfs;
 use crate::settings::seed::SeedFile;
 use crate::difficulty::ambush::{actor, fresh};
-use crate::slice::silver::{is_item, room, spot, Room, TOKEN};
+use crate::slice::silver::{add_flags, is_item, room, spot, Room, TOKEN};
 use crate::staging::Out;
 
 pub const SETTER: &str = "TriggerGameDataSetBoolTrue";
@@ -387,7 +387,12 @@ pub fn swapped(seed: &SeedFile) -> BS<&'static str> {
 }
 
 pub fn stage_rooms(rf: &mut Romfs, more: &mut Vec<Out>, work: &P, seed: &SeedFile) -> Res<()> {
-    for tag in &swapped(seed) {
+    let tags: BS<&'static str> = swapped(seed);
+    if tags.is_empty() {
+        return Ok(());
+    }
+    crate::dungeon_grant::merge(rf, more, crate::chest_slot::LIST, add_flags)?;
+    for tag in &tags {
         let r: &Room = room(tag).ok_or_else(|| E::Msg(format!("{tag} is not a silver rupee room")))?;
         for m in modules(r)? {
             crate::staging::edit_staged(rf, more, work, m, false, |raw: &[u8]| module_bytes(raw, r, m))?;
@@ -415,7 +420,9 @@ mod tests {
     const STEP: &str = "TriggerDungeonRoomStepClear";
     const AI_PACK: &str = "Pack/AI.Global.Product.111.pack.zs";
     const COUNTER_AI: &str = "AI/Obj_silverRupeeCounter.root.ainb";
-    const OPENS: [(&str, &str, &str, &str); 7] = [
+    const OPENS: [(&str, &str, &str, &str); 9] = [
+        ("Fire", "Logic/InsideGanonCastle_Level_Room_10_Prefab_1206.logic.module.ainb", SHUTTER, "LockPlusZ"),
+        ("Spirit", "Logic/InsideGanonCastle_Level_Room_16_Prefab_2f19.logic.module.ainb", SHUTTER, "LockPlusZ"),
         ("Forest", "Logic/InsideGanonCastle_Level_Room_03_Prefab_71a7.logic.module.ainb", SHUTTER, "LockPlusZ"),
         ("Forest", "Logic/InsideGanonCastle_Level_Room_03_Prefab_233d.logic.module.ainb", STEP, DRIVE),
         ("Light", "Logic/InsideGanonCastle_Level_Room_14_Prefab_9b00.logic.module.ainb", SHUTTER, "LockPlusZ"),
@@ -756,7 +763,7 @@ mod tests {
         let Some(root) = root() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let scenes: [(&str, &[&str]); 4] = [
-            ("InsideGanonCastle_CommonGimmick", &["CounterUnlock_Room03", "CounterUnlock_Room14"]),
+            ("InsideGanonCastle_CommonGimmick", &["CounterUnlock_Room03", "CounterUnlock_Room10", "CounterUnlock_Room10_Changed", "CounterUnlock_Room14", "CounterUnlock_Room16"]),
             ("IceCavern_Gimmick", &["CounterUnlock"]),
             ("BottomOfTheWell_Gimmick", &["CounterUnlock"]),
             ("GerudoTrainingGround_Gimmick", &["GerudoTrainingGround_02_SilverToken_Unlock", "GerudoTrainingGround_02From03_SilverToken_Unlock"]),
@@ -803,7 +810,7 @@ mod tests {
         let mut more: Vec<Out> = Vec::new();
         stage_rooms(&mut rf, &mut more, &work, &seed).unwrap();
         let paths: BS<&str> = more.iter().map(|o| o.path.as_str()).collect();
-        assert_eq!(paths, modules(&rooms().unwrap()[2]).unwrap().into_iter().chain(modules(&rooms().unwrap()[3]).unwrap()).chain([rooms().unwrap()[2].files[0], rooms().unwrap()[3].files[0]]).collect::<BS<&str>>());
+        assert_eq!(paths, modules(&rooms().unwrap()[2]).unwrap().into_iter().chain(modules(&rooms().unwrap()[3]).unwrap()).chain([rooms().unwrap()[2].files[0], rooms().unwrap()[3].files[0], crate::chest_slot::LIST]).collect::<BS<&str>>());
         assert!(paths.contains("Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb"));
     }
 
@@ -883,17 +890,17 @@ mod tests {
     }
 
     #[test]
-    fn the_five_rooms_come_from_their_gate_rows_in_order_with_their_holds() {
+    fn the_rooms_come_from_their_gate_rows_in_order_with_their_holds() {
         let all: &[Room] = rooms().unwrap();
         let tags: Vec<&str> = all.iter().map(|r| r.tag).collect();
-        assert_eq!(tags, ["Forest", "Light", "IceBlock", "Well", "GtgSlopes"]);
+        assert_eq!(tags, ["Forest", "Light", "IceBlock", "Well", "GtgSlopes", "Fire", "Spirit"]);
         let holds: Vec<&Hold> = all.iter().map(|r| &r.hold).collect();
         let well: Hold = Hold::Lock("Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb", "LockMinusZ", Vec::new());
         let gtg: Hold = Hold::Lock("Logic/GerudoTrainingGround_Level_Room_02_Prefab_e14a.logic.module.ainb", "LockMinusZ", vec!["GerudoTrainingGround_Room02_Passed_SideB"]);
-        assert_eq!(holds, [&Hold::Game, &Hold::Game, &Hold::Gate("IceCavern_Room06_Unlocked"), &well, &gtg]);
+        assert_eq!(holds, [&Hold::Game, &Hold::Game, &Hold::Gate("IceCavern_Room06_Unlocked"), &well, &gtg, &Hold::Game, &Hold::Game]);
         let hashes: BS<u64> = all.iter().flat_map(|r| r.spots.iter().flat_map(|s| s.1.iter().copied())).collect();
         let spares: BS<&str> = all.iter().flat_map(|r| r.spare.iter().copied()).collect();
-        assert_eq!((hashes.len(), spares.len()), (30, 20));
+        assert_eq!((hashes.len(), spares.len()), (40, 28));
         let gates: &BM<String, crate::gates::Gate> = crate::gates::all().unwrap();
         for r in all {
             let (id, g): (&String, &crate::gates::Gate) = gates.iter().find(|(_, g)| g.silver.as_ref().is_some_and(|s| s.tag == r.tag)).unwrap();
@@ -1169,7 +1176,9 @@ mod tests {
     fn each_room_opens_from_a_live_read_of_a_flag_the_fifth_item_sets() {
         let Some(root) = root() else { return };
         let rf: Romfs = Romfs::open(&root).unwrap();
-        let doors: [(&str, &str, &str, &str); 5] = [
+        let doors: [(&str, &str, &str, &str); 7] = [
+            ("Fire", "Logic/InsideGanonCastle_Level_Room_10_Prefab_1206.logic.module.ainb", SHUTTER, "LockPlusZ"),
+            ("Spirit", "Logic/InsideGanonCastle_Level_Room_16_Prefab_2f19.logic.module.ainb", SHUTTER, "LockPlusZ"),
             ("Forest", "Logic/InsideGanonCastle_Level_Room_03_Prefab_71a7.logic.module.ainb", SHUTTER, "LockPlusZ"),
             ("Light", "Logic/InsideGanonCastle_Level_Room_14_Prefab_9b00.logic.module.ainb", SHUTTER, "LockPlusZ"),
             ("Well", "Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb", SHUTTER, "LockPlusZ"),
@@ -1238,7 +1247,7 @@ mod tests {
                 before += n;
             }
         }
-        println!("without the mark: {before} door lock(s) of 5 rooms read an output the game's files never leave unmarked");
+        println!("without the mark: {before} door lock(s) read an output the game's files never leave unmarked");
         assert_eq!(before, 1, "the Gerudo Training Ground lock (a guard: not reproduced in the game)");
     }
 
@@ -1313,8 +1322,7 @@ mod tests {
             open += usize::from(fires > 0);
         }
         println!("without the fix: {open} of {} rooms open on arrival with no Silver Rupee item", rooms().unwrap().len());
-        assert_eq!(open, 5);
-        assert_eq!(rooms().unwrap().len(), 5);
+        assert_eq!(open, rooms().unwrap().len());
         let _ = std::fs::remove_dir_all(&load);
     }
 
@@ -1411,7 +1419,7 @@ mod tests {
             assert!(src_of(&a, d, BOOL, &lock) >= 0, "{}: the barred side {lock} is the locked side", r.tag);
             seen.push(r.tag);
         }
-        assert_eq!(seen, vec!["Forest", "Light", "Well", "GtgSlopes"]);
+        assert_eq!(seen, vec!["Forest", "Light", "Well", "GtgSlopes", "Fire", "Spirit"]);
     }
 
     #[test]

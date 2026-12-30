@@ -189,7 +189,7 @@
               "required": ["order", "tag", "item", "text", "files", "spots", "solved", "spare", "cut", "request"],
               "properties": {
                 "order": { "description": "The room's place in the shuffle's lists, from 1: its flow entry, its pause menu line and the order rooms are staged in.", "type": "integer", "minimum": 1 },
-                "tag": { "description": "The room's tag in the silver rupee shuffle (Forest, Light, IceBlock, Well, GtgSlopes).", "type": "string", "minLength": 1 },
+                "tag": { "description": "The room's tag in the silver rupee shuffle (Forest, Light, IceBlock, Well, GtgSlopes, Fire, Spirit).", "type": "string", "minLength": 1 },
                 "item": { "description": "The name of the room's Silver Rupee item.", "type": "string", "minLength": 1 },
                 "text": { "description": "The line shown when the item is found.", "type": "string", "minLength": 1 },
                 "files": { "description": "The Banc files that hold the room's silver rupees.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
@@ -209,7 +209,7 @@
                   }
                 },
                 "solved": { "description": "The saved flags the fifth item sets.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
-                "spare": { "description": "The four unused saved flags that count the items held.", "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "string", "minLength": 1 } },
+                "spare": { "description": "The four saved flags that count the items held: unused ones of the game for the first five rooms, Ootrr_Silver_<tag>_Got1 to _Got4 for every other room.", "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "string", "minLength": 1 } },
                 "cut": { "description": "The flags the room's own logic may no longer set; the first is the one its lock reads.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
                 "request": { "description": "True where the room's logic starts an event on arrival that the shuffle removes.", "type": "boolean" }
               }

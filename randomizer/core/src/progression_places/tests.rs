@@ -403,7 +403,7 @@ fn silver_rupees_leave_the_chests_with_chests_unticked_like_every_other_needed_i
                 out += usize::from(!crate::slice::silver::chest_ok(&d, loc));
             }
         }
-        assert_eq!(silver, 25, "{seed}");
+        assert_eq!(silver, crate::slice::silver::COPIES * crate::slice::silver::rooms().unwrap().len(), "{seed}");
         assert!(out > 0, "{seed}: every silver rupee is still in a chest");
         println!("{seed}: {out} of {silver} silver rupee items outside chests with Chests unticked");
     }

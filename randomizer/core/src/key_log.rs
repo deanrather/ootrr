@@ -62,11 +62,12 @@ pub const PARSE_ROOM: u64 = 0x400;
 pub const SILVER_ONLY: Dungeon = dg("IceCavern", "Ice Cavern", "Ice Cavern", false);
 pub const TCG_ONLY: Dungeon = dg("TreasureChestGame", "Treasure Chest Game", "Treasure Chest Game", false);
 const TCG_KEYS: usize = 6;
-const SILVER_HEADING: &str = "Silver Rupees";
 const SILVER_DESCRIPTION: &str = "Silver Rupees found for this location.";
-pub const SILVER_LINES: [(&str, &str, &str); 5] = [
+pub const SILVER_LINES: [(&str, &str, &str); 7] = [
     ("Forest", "InsideGanonCastle", "Forest Trial Silver Rupees"),
+    ("Fire", "InsideGanonCastle", "Fire Trial Silver Rupees"),
     ("Light", "InsideGanonCastle", "Light Trial Silver Rupees"),
+    ("Spirit", "InsideGanonCastle", "Spirit Trial Silver Rupees"),
     ("IceBlock", "IceCavern", "Silver Rupees"),
     ("Well", "BottomOfTheWell", "Silver Rupees"),
     ("GtgSlopes", "GerudoTrainingGround", "Silver Rupees"),
@@ -137,35 +138,17 @@ pub fn silver_on(seed: &SeedFile) -> bool {
     !crate::slice::silver_rooms::swapped(seed).is_empty()
 }
 
-pub fn silver_flag(tag: &str) -> String {
-    format!("OOTRR_Silver_{tag}_Exp")
-}
-
-fn silver_rooms_of(dn: &Dungeon, silver: bool) -> Vec<(&'static str, &'static str)> {
-    SILVER_LINES.iter().filter(|l| silver && l.1 == dn.data).map(|l| (l.0, l.2)).collect()
-}
-
-fn silver_checklist(dn: &Dungeon, silver: bool) -> Vec<String> {
-    silver_rooms_of(dn, silver).into_iter().map(|(tag, _)| silver_flag(tag)).collect()
-}
-
-fn silver_texts(dn: &Dungeon, silver: bool, from: usize) -> Res<Vec<(String, String)>> {
-    silver_rooms_of(dn, silver)
-        .into_iter()
-        .enumerate()
-        .map(|(i, (tag, label))| Ok((format!("{STEP}_NextActionContent_{:02}", from + i), format!("{label}: {}/{}", number_tag(&silver::count_flag(tag)?)?, silver::SPOTS))))
-        .collect()
+fn silver_body(head: &str, dn: &Dungeon, silver: bool) -> Res<String> {
+    let mut s: String = head.to_string();
+    for (tag, _, label) in SILVER_LINES.iter().filter(|l| silver && l.1 == dn.data) {
+        s.push_str(&format!("\n{label}: {}/{}", number_tag(&silver::count_flag(tag)?)?, silver::SPOTS));
+    }
+    Ok(s)
 }
 
 fn always() -> Vec<Node> {
     let any: u64 = hash_name(ANY_FLAG) as u64;
     vec![tok(OP_BOOL, Some(any)), tok(OP_BOOL, Some(any)), tok(OP_NOT, None), tok(OP_OR, None)]
-}
-
-const PANEL_LINES: usize = 5;
-
-fn silver_here(dn: &Dungeon, souls: Mode, silver: bool) -> bool {
-    silver && checklist(dn, souls, None).len() + silver_rooms_of(dn, true).len() <= PANEL_LINES
 }
 
 fn checklist(dn: &Dungeon, souls: Mode, door: Option<&Pg>) -> Vec<String> {
@@ -320,7 +303,7 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
             ("Name".to_string(), dn.title.to_string()),
             ("Ready".to_string(), DESCRIPTION.to_string()),
             ("Ready_NextAction".to_string(), HEADING.to_string()),
-            (STEP.to_string(), DESCRIPTION.to_string()),
+            (STEP.to_string(), silver_body(DESCRIPTION, dn, p.silver)?),
             (format!("{STEP}_NextAction"), HEADING.to_string()),
             (line(0), format!("Small Keys: {} ({}/{cap} Found)", number_tag(&key_flag(dn, "SmallKeyNum"))?, number_tag(&key_flag(dn, "SmallKeyTotalNum"))?)),
             ("Complete".to_string(), DESCRIPTION.to_string()),
@@ -335,19 +318,15 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
             texts.push((line(n), SOUL_FOUND.to_string()));
             texts.push((line(n + 1), SOUL_MISSING.to_string()));
         }
-        texts.extend(silver_texts(dn, silver_here(dn, p.souls, p.silver), checklist(dn, p.souls, None).len())?);
         v.push(Quest { id: child_id(dn), texts });
     }
     if p.silver {
-        let mut texts: Vec<(String, String)> = vec![
+        let texts: Vec<(String, String)> = vec![
             ("Name".to_string(), SILVER_ONLY.title.to_string()),
             ("Ready".to_string(), SILVER_DESCRIPTION.to_string()),
-            ("Ready_NextAction".to_string(), SILVER_HEADING.to_string()),
-            (STEP.to_string(), SILVER_DESCRIPTION.to_string()),
-            (format!("{STEP}_NextAction"), SILVER_HEADING.to_string()),
+            (STEP.to_string(), silver_body(SILVER_DESCRIPTION, &SILVER_ONLY, true)?),
             ("Complete".to_string(), SILVER_DESCRIPTION.to_string()),
         ];
-        texts.extend(silver_texts(&SILVER_ONLY, true, 0)?);
         v.push(Quest { id: child_id(&SILVER_ONLY), texts });
     }
     if p.tcg {
@@ -503,9 +482,6 @@ pub fn add_flags(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool,
     for dn in DUNGEONS.iter().filter(|d| d.boss) {
         formulas.push((no_boss(dn), vec![tok(OP_BOOL, Some(hash_name(&key_flag(dn, "IsGetBossKey")) as u64)), tok(OP_NOT, None)]));
     }
-    if silver {
-        formulas.extend(SILVER_LINES.iter().map(|l| (silver_flag(l.0), always())));
-    }
     for b in souls.bosses() {
         formulas.push((no_soul(b), vec![tok(OP_BOOL, Some(hash_name(b.flag) as u64)), tok(OP_NOT, None)]));
     }
@@ -557,20 +533,20 @@ pub fn edit_menu(y: &mut Byml, evs: &[Ev], souls: Mode, door: Option<&Pg>, silve
         for k in CHECKLIST_KEYS {
             x.remove(k);
         }
-        x.set("NextActionContent", Node::Arr(list.into_iter().map(Node::Str).collect()));
-        x.set("UseNextActionContentStep", Node::Arr(vec![Node::Str(STEP.to_string())]));
+        if !list.is_empty() {
+            x.set("NextActionContent", Node::Arr(list.into_iter().map(Node::Str).collect()));
+            x.set("UseNextActionContentStep", Node::Arr(vec![Node::Str(STEP.to_string())]));
+        }
         x
     };
     for (r, b) in soul_rows(souls) {
         group.push(panel(soul_row_id(r), soul_checklist(behind(b, door))));
     }
     for dn in &DUNGEONS {
-        let mut list: Vec<String> = checklist(dn, souls, door);
-        list.extend(silver_checklist(dn, silver_here(dn, souls, silver)));
-        group.push(panel(child_id(dn), list));
+        group.push(panel(child_id(dn), checklist(dn, souls, door)));
     }
     if silver {
-        group.push(panel(child_id(&SILVER_ONLY), silver_checklist(&SILVER_ONLY, true)));
+        group.push(panel(child_id(&SILVER_ONLY), Vec::new()));
     }
     if tcg {
         group.push(other);
@@ -627,7 +603,7 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan, door: Option<&Pg>) -
     let l: crate::flags::FlagList = crate::flags_build::load(rf)?;
     let mut read: Vec<String> = read_flags();
     if p.silver {
-        for (tag, _, _) in SILVER_LINES {
+        for (tag, _, _) in SILVER_LINES.iter().filter(|l| !silver::is_saved(l.0)) {
             read.push(silver::count_flag(tag)?);
         }
     }
@@ -905,31 +881,43 @@ mod tests {
         }
     }
 
+    const PANEL_LINES: usize = 5;
+
+    fn step_of(q: &Quest) -> &str {
+        &q.texts.iter().find(|(l, _)| l == STEP).unwrap().1
+    }
+
     #[test]
-    fn no_panel_has_more_than_five_lines_and_each_room_has_one_count() {
+    fn every_room_count_is_in_its_dungeon_body_text_with_souls_off_and_on() {
         let caps: Vec<u32> = vec![1; DUNGEONS.len()];
+        let tags: std::collections::BTreeSet<&str> = silver::rooms().unwrap().iter().map(|r| r.tag).collect();
+        assert_eq!(SILVER_LINES.iter().map(|l| l.0).collect::<std::collections::BTreeSet<&str>>(), tags, "a room has no line");
+        assert_eq!(SILVER_LINES.len(), tags.len());
         let off: Vec<Quest> = quests(&Plan { caps: caps.clone(), souls: Mode::Off, events: Vec::new(), silver: false, tcg: false, triforce: None }).unwrap();
         assert!(!off.iter().any(|q| q.texts.iter().any(|(_, t)| t.contains("Silver"))));
-        let on: Vec<Quest> = quests(&Plan { caps, souls: Mode::Off, events: Vec::new(), silver: true, tcg: false, triforce: None }).unwrap();
-        assert_eq!(on.iter().map(|q| q.id.clone()).collect::<Vec<String>>(), ids(Mode::Off, true, false));
         assert_eq!(ids(Mode::Off, true, false)[..ids(Mode::Off, false, false).len()], ids(Mode::Off, false, false)[..]);
-        let mut seen: usize = 0;
-        for dn in DUNGEONS.iter().chain(std::iter::once(&SILVER_ONLY)) {
-            let q: &Quest = on.iter().find(|q| q.id == child_id(dn)).unwrap();
-            let mut list: Vec<String> = if dn.data == SILVER_ONLY.data { Vec::new() } else { checklist(dn, Mode::Off, None) };
-            list.extend(silver_checklist(dn, true));
-            let lines: usize = q.texts.iter().filter(|(l, _)| l.contains("_NextActionContent_")).count();
-            println!("{}: {} flags, {lines} lines", dn.title, list.len());
-            assert!(list.len() <= 5 && lines <= 5, "{}: the menu shows five lines only", dn.title);
-            assert_eq!(list.len(), lines, "{}", dn.title);
-            for (tag, label) in silver_rooms_of(dn, true) {
-                let i: usize = list.iter().position(|f| *f == silver_flag(tag)).unwrap();
-                let text: &str = &q.texts.iter().find(|(l, _)| *l == format!("{STEP}_NextActionContent_{i:02}")).unwrap().1;
-                assert_eq!(*text, format!("{label}: {}/5", number_tag(&silver::count_flag(tag).unwrap()).unwrap()));
-                seen += 1;
+        for souls in [Mode::Off, Mode::Dungeons, Mode::All] {
+            let on: Vec<Quest> = quests(&Plan { caps: caps.clone(), souls, events: Vec::new(), silver: true, tcg: false, triforce: None }).unwrap();
+            assert_eq!(on.iter().map(|q| q.id.clone()).collect::<Vec<String>>(), ids(souls, true, false));
+            let mut seen: usize = 0;
+            for dn in DUNGEONS.iter().chain(std::iter::once(&SILVER_ONLY)) {
+                let q: &Quest = on.iter().find(|q| q.id == child_id(dn)).unwrap();
+                let only: bool = dn.data == SILVER_ONLY.data;
+                let slots: usize = if only { 0 } else { checklist(dn, souls, None).len() };
+                let lines: Vec<&str> = q.texts.iter().filter(|(l, _)| l.contains("_NextActionContent_")).map(|(_, t)| t.as_str()).collect();
+                assert_eq!(lines.len(), slots, "{souls:?} {}", dn.title);
+                assert!(slots <= PANEL_LINES, "{souls:?} {}: the menu shows five lines only", dn.title);
+                assert!(!lines.iter().any(|t| t.contains("Silver")), "{souls:?} {}", dn.title);
+                let mut body: std::str::Lines = step_of(q).lines();
+                assert_eq!(body.next(), Some(if only { SILVER_DESCRIPTION } else { DESCRIPTION }), "{}", dn.title);
+                for (tag, _, label) in SILVER_LINES.iter().filter(|l| l.1 == dn.data) {
+                    assert_eq!(body.next(), Some(format!("{label}: {}/5", number_tag(&silver::count_flag(tag).unwrap()).unwrap()).as_str()), "{souls:?} {tag}");
+                    seen += 1;
+                }
+                assert_eq!(body.next(), None, "{souls:?} {}", dn.title);
             }
+            assert_eq!(seen, tags.len(), "{souls:?}");
         }
-        assert_eq!(seen, silver::rooms().unwrap().len());
         let counts: std::collections::BTreeSet<String> = silver::rooms().unwrap().iter().map(|r| silver::count_flag(r.tag).unwrap()).collect();
         assert_eq!(counts.len(), silver::rooms().unwrap().len());
         assert!(read_flags().iter().all(|f| !counts.contains(f)), "a key line reads a silver count");
@@ -943,10 +931,13 @@ mod tests {
         let rows: &[Node] = y.root.get("ChallengeMenuParamArray").and_then(Node::as_arr).unwrap();
         let most: usize = rows.iter().filter_map(|r| r.get("NextActionContent").and_then(Node::as_arr)).map(|a| a.len()).max().unwrap();
         assert_eq!(most, 5);
-        let l: crate::flags::FlagList = crate::flags_build::load(&mut rf).unwrap();
+        let raw: Vec<u8> = rf.read_zs(LIST).unwrap();
+        let game: Vec<u32> = hashes(&Byml::parse(&raw).unwrap(), "Int");
+        let built: Vec<u32> = hashes(&Byml::parse(&silver::add_flags(&raw).unwrap()).unwrap(), "Int");
         for r in silver::rooms().unwrap() {
             let f: String = silver::count_flag(r.tag).unwrap();
-            assert!(l.by_hash(u64::from(hash_name(&f))).is_some(), "the game has no flag {f}");
+            assert_eq!(game.contains(&hash_name(&f)), !silver::is_saved(r.tag), "{f}");
+            assert!(built.contains(&hash_name(&f)), "the build has no flag {f}");
         }
     }
 
@@ -958,7 +949,7 @@ mod tests {
             Byml::parse(&l).unwrap()
         };
         let (mut a, mut b): (Byml, Byml) = (list.clone(), list);
-        assert_eq!(add_flags(&mut b, &[], Mode::Off, true, false, false).unwrap(), add_flags(&mut a, &[], Mode::Off, false, false, false).unwrap() + 1 + 5);
+        assert_eq!(add_flags(&mut b, &[], Mode::Off, true, false, false).unwrap(), add_flags(&mut a, &[], Mode::Off, false, false, false).unwrap() + 1);
         for (silver, raised) in [(false, false), (true, true)] {
             let mut more: Vec<Out> = Vec::new();
             stage_menu(&mut rf, &mut more, &[], Mode::Off, None, silver, false, false).unwrap();
@@ -1262,17 +1253,19 @@ mod tests {
     }
 
     #[test]
-    fn ganons_castle_keeps_its_soul_and_leaves_the_trial_counts_out_when_both_do_not_fit() {
-        let caps: Vec<u32> = vec![1; DUNGEONS.len()];
+    fn the_silver_counts_take_no_menu_slot_and_the_ice_cavern_panel_has_no_checklist() {
+        let Some(mut rf) = real() else { return };
+        let base: Byml = game_menu(&mut rf);
         for souls in [Mode::Off, Mode::Dungeons, Mode::All] {
-            let on: Vec<Quest> = quests(&Plan { caps: caps.clone(), souls, events: Vec::new(), silver: true, tcg: false, triforce: None }).unwrap();
-            for q in &on {
-                let lines: usize = q.texts.iter().filter(|(l, _)| l.contains("_NextActionContent_")).count();
-                assert!(lines <= PANEL_LINES, "{souls:?} {} {lines}", q.id);
-            }
-            let castle: &Quest = on.iter().find(|q| q.id == "OOTRR_Keys_InsideGanonCastle").unwrap();
-            let trials: bool = castle.texts.iter().any(|(_, t)| t.contains("Trial Silver Rupees"));
-            assert_eq!(trials, !matches!(souls, Mode::All), "{souls:?}");
+            let (mut off, mut on): (Byml, Byml) = (base.clone(), base.clone());
+            edit_menu(&mut off, &[], souls, None, false, false, false).unwrap();
+            edit_menu(&mut on, &[], souls, None, true, false, false).unwrap();
+            let (off, on): (Vec<Node>, Vec<Node>) = (menu_rows(&off), menu_rows(&on));
+            let ice: Vec<&Node> = on.iter().filter(|r| panel_name(r) == child_id(&SILVER_ONLY)).collect();
+            assert_eq!(ice.len(), 1);
+            assert!(CHECKLIST_KEYS.iter().all(|k| ice[0].get(k).is_none()), "{souls:?}");
+            let rest: Vec<Node> = on.iter().filter(|r| panel_name(r) != child_id(&SILVER_ONLY)).cloned().collect();
+            assert_eq!(rest, off, "{souls:?}");
         }
     }
 
