@@ -11,49 +11,37 @@ pub const NUM: u16 = 149;
 pub const NOTE: &str = "The short scene that shows off an area the first time you enter it is skipped, for the overworld areas and the dungeon entrances that only show the place. Scenes that start or advance a quest keep playing, except the Market, Zora's Domain and Lon Lon Ranch intros: on the first visit those write the scene's played flag and go straight to the quest step or flags the visit writes.";
 
 pub const PLAYED: &str = "HavePlayedEvent.";
-pub const VISIT: &str = "IsVisitLocation.";
 
-pub const INTROS: [(&str, Option<&str>); 25] = [
-    ("Dm_DeathMtTrail_0000", Some("DeathMountainTrail")),
-    ("Dm_DeathMtCrater_0000", Some("DeathMountainCrater")),
-    ("Dm_DeathMtCrater_0000_FromTop", None),
-    ("Dm_DodongoCave_0000", Some("DodongoCavern")),
-    ("Dm_FireTemple_0000", None),
-    ("Dm_GanonCastle_0000", Some("GanonCastle")),
-    ("Dm_InsideGanonCastle_0000", None),
-    ("Dm_GerudoValley_0000", Some("GerudoValley")),
-    ("Dm_Gerudo_0000", Some("GerudoFortress")),
-    ("Dm_Goron_0000", Some("GoronCity")),
-    ("Dm_Graveyard_0000", Some("Graveyard")),
-    ("Dm_HrlCastle_0000", Some("HyruleCastle")),
-    ("Dm_Kakariko_0000", Some("KakarikoVillage")),
-    ("Dm_LakeHrl_0000", Some("LakeHylia")),
-    ("Dm_SacredForest_0000", None),
-    ("Dm_ZoraFountain_0000", Some("ZoraFountain")),
-    ("Goto_FireTemple", Some("FireTemple")),
-    ("Goto_GerudoTrainingGround", Some("GerudoTrainingGround")),
-    ("Goto_IceCave", Some("IceCavern")),
-    ("Goto_KakarikoWells", Some("BottomOfTheWell")),
-    ("Goto_SacredForest", Some("SacredForestMeadow")),
-    ("Goto_ShadowTemple", Some("ShadowTemple")),
-    ("Goto_SpritTemple", Some("SpiritTemple")),
-    ("Goto_WaterTemple", Some("WaterTemple")),
-    ("Goto_ZoraRiver", Some("ZoraRiver")),
+pub const INTROS: [&str; 25] = [
+    "Dm_DeathMtTrail_0000",
+    "Dm_DeathMtCrater_0000",
+    "Dm_DeathMtCrater_0000_FromTop",
+    "Dm_DodongoCave_0000",
+    "Dm_FireTemple_0000",
+    "Dm_GanonCastle_0000",
+    "Dm_InsideGanonCastle_0000",
+    "Dm_GerudoValley_0000",
+    "Dm_Gerudo_0000",
+    "Dm_Goron_0000",
+    "Dm_Graveyard_0000",
+    "Dm_HrlCastle_0000",
+    "Dm_Kakariko_0000",
+    "Dm_LakeHrl_0000",
+    "Dm_SacredForest_0000",
+    "Dm_ZoraFountain_0000",
+    "Goto_FireTemple",
+    "Goto_GerudoTrainingGround",
+    "Goto_IceCave",
+    "Goto_KakarikoWells",
+    "Goto_SacredForest",
+    "Goto_ShadowTemple",
+    "Goto_SpritTemple",
+    "Goto_WaterTemple",
+    "Goto_ZoraRiver",
 ];
 
 // ---------------------------------------------------------------- intros with a write after them
 
-/// Three intros cannot be marked as played at new game, because the event that plays them also
-/// writes something on the first visit: the Market's (Dm_HrlCastle_0005) is followed by the castle
-/// quest's Step02_01 request, Zora's Domain's (Dm_Zora_0000) by the Water Stone's Step03 or
-/// Step03_Impa request, and Lon Lon Ranch's (Dm_LonLon_0010, which writes
-/// LonLonRanch_IsVisited_Child itself) by Malon's whereabouts flags. In those events the scene is
-/// cut out instead: the first visit writes the scene's played flag (which retires the event, as
-/// playing it would), what the scene wrote, the area's visit flag and its name banner, then runs
-/// the same arrival as a later visit and goes on to the event's own writes. The Market and
-/// Zora's Domain events are entrance boot events, so the chain replaces their whole start (its own
-/// participation and the camera set-up for the scene) with the later visit's arrival, which does
-/// those itself and closes the loading fade.
 pub struct Cut {
     pub flow: &'static str,
     /// The entry whose start becomes the new chain, or None to replace the scene in place.
@@ -146,7 +134,6 @@ pub fn patch(b: &mut Bf, c: &Cut) -> Res<u16> {
     for w in c.writes {
         kinds.push(set_bool(f, w)?);
     }
-    kinds.push(set_bool(f, &format!("{VISIT}{}", c.location))?);
     let call: Option<Kind> = match c.arrive {
         Arrive::None => None,
         Arrive::Call(entry) => {
@@ -209,36 +196,20 @@ pub fn stage_flows(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::
     Ok(())
 }
 
-pub fn stage_titles(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, unseen: &[&str]) -> Res<()> {
-    if unseen.is_empty() {
-        return Ok(());
-    }
+pub fn stage_titles(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path) -> Res<()> {
     crate::story_skip::stage_late_file(rf, late, work, crate::now_playing::TABLE, |raw| {
         let mut y: Byml = Byml::parse(raw)?;
         let rows: &mut Vec<Node> = y.root.as_arr_mut().ok_or(Error::Format("area intros: the location table is not a list"))?;
-        for m in unseen {
-            let id: String = location_file(m);
-            let row: &mut Node = rows.iter_mut().find(|r| r.get("__RowId").and_then(Node::as_str) == Some(id.as_str())).ok_or_else(|| Error::Msg(format!("area intros: {id} is not in the location table")))?;
-            if !row.remove(TITLE_IN_SCENE) {
-                return Err(Error::Msg(format!("area intros: {id} does not leave its name to a scene")));
-            }
+        let cleared: usize = rows.iter_mut().map(|r| r.remove(TITLE_IN_SCENE)).filter(|c| *c).count();
+        if cleared == 0 {
+            return Err(Error::Format("area intros: no location leaves its name to a scene, the game files differ"));
         }
         y.write()
     })
 }
 
-pub fn start_flags(unseen: &[&str]) -> Vec<(String, bool)> {
-    let mut out: Vec<(String, bool)> = Vec::new();
-    for (scene, area) in INTROS {
-        out.push((format!("{PLAYED}{scene}"), true));
-        if let Some(a) = area.filter(|a| !unseen.contains(a)) {
-            let n: String = format!("{VISIT}{a}");
-            if !out.iter().any(|(f, _)| *f == n) {
-                out.push((n, true));
-            }
-        }
-    }
-    out
+pub fn start_flags() -> Vec<(String, bool)> {
+    INTROS.iter().map(|s| (format!("{PLAYED}{s}"), true)).collect()
 }
 
 #[cfg(test)]
@@ -250,34 +221,19 @@ mod tests {
     }
 
     #[test]
-    fn the_flag_list_is_every_intro_and_each_area_once() {
-        let f: Vec<(String, bool)> = start_flags(&[]);
-        assert!(f.iter().all(|(_, v)| *v));
-        let played: usize = f.iter().filter(|(n, _)| n.starts_with(PLAYED)).count();
-        let seen: usize = f.iter().filter(|(n, _)| n.starts_with(VISIT)).count();
-        assert_eq!(played, INTROS.len());
-        assert_eq!(seen, 21);
-        assert_eq!(f.len(), 46);
+    fn feat_skipped_area_intros_are_played_and_leave_every_area_unvisited() {
+        let f: Vec<(String, bool)> = start_flags();
+        assert!(f.iter().all(|(n, v)| *v && n.starts_with("HavePlayedEvent.")), "{f:?}");
         let mut names: Vec<&String> = f.iter().map(|(n, _)| n).collect();
         names.sort();
         names.dedup();
-        assert_eq!(names.len(), f.len());
+        assert_eq!(names.len(), 25);
         assert!(f.contains(&("HavePlayedEvent.Dm_Kakariko_0000".to_string(), true)));
-        assert!(f.contains(&("IsVisitLocation.IceCavern".to_string(), true)));
         assert!(f.contains(&("HavePlayedEvent.Goto_SpritTemple".to_string(), true)));
     }
 
     #[test]
-    fn an_unseen_dungeon_keeps_its_scene_flag_and_loses_its_visit_flag() {
-        let all: Vec<(String, bool)> = start_flags(&[]);
-        let f: Vec<(String, bool)> = start_flags(&["FireTemple", "IceCavern"]);
-        let gone: Vec<&str> = all.iter().filter(|x| !f.contains(x)).map(|(n, _)| n.as_str()).collect();
-        assert_eq!(gone, ["IsVisitLocation.FireTemple", "IsVisitLocation.IceCavern"]);
-        assert_eq!(f.len(), all.len() - 2);
-    }
-
-    #[test]
-    fn feat_a_first_visit_to_an_unseen_dungeon_shows_its_name_without_the_scene() {
+    fn feat_a_first_visit_to_any_area_shows_its_name_without_a_scene() {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !p.is_dir() {
             eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", p.display());
@@ -286,32 +242,35 @@ mod tests {
         let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
         let work: &std::path::Path = std::path::Path::new("no such work folder");
         let mut late: Vec<crate::staging::Out> = Vec::new();
-        stage_titles(&mut rf, &mut late, work, &[]).unwrap();
-        assert!(late.is_empty());
-        let unseen: [&str; 5] = ["InsideTheDekuTree", "DodongoCavern", "FireTemple", "GerudoTrainingGround", "InsideJabuJabuBelly"];
-        stage_titles(&mut rf, &mut late, work, &unseen).unwrap();
+        stage_titles(&mut rf, &mut late, work).unwrap();
         assert_eq!(late.len(), 1);
         let old: Byml = rf.read_byml(crate::now_playing::TABLE).unwrap();
         let new: Byml = Byml::parse(&rf.zs.decompress(&late[0].z).unwrap()).unwrap();
         let (a, b): (&[Node], &[Node]) = (old.root.as_arr().unwrap(), new.root.as_arr().unwrap());
         assert_eq!(a.len(), b.len());
+        let mut cleared: Vec<&str> = Vec::new();
         for (x, y) in a.iter().zip(b) {
             let id: &str = x.get("__RowId").and_then(Node::as_str).unwrap();
             let mut want: Node = x.clone();
-            if unseen.iter().any(|m| location_file(m) == id) {
-                assert_eq!(x.get(TITLE_IN_SCENE), Some(&Node::Bool(true)), "{id}");
+            if x.get(TITLE_IN_SCENE) == Some(&Node::Bool(true)) {
                 assert!(want.remove(TITLE_IN_SCENE));
+                cleared.push(id);
             }
+            assert_eq!(y.get(TITLE_IN_SCENE), None, "{id}");
             assert_eq!(*y, want, "{id}");
         }
-        assert!(stage_titles(&mut rf, &mut late, work, &unseen).is_err());
-        assert!(stage_titles(&mut rf, &mut Vec::new(), work, &["Nowhere"]).is_err());
+        assert_eq!(cleared.len(), 33);
+        for c in crate::entr::pools::DUNGEONS {
+            assert!(cleared.contains(&location_file(c.map).as_str()), "{}", c.map);
+        }
+        assert!(cleared.contains(&location_file("HyruleField").as_str()));
+        assert!(stage_titles(&mut rf, &mut late, work).is_err());
     }
 
     #[test]
     fn every_flag_is_a_game_save_bool() {
         let r: String = rows();
-        for (n, _) in start_flags(&[]) {
+        for (n, _) in start_flags() {
             let row: &str = r.split('\n').find(|l| l.contains(&format!("\"name\":\"{n}\""))).unwrap_or_else(|| panic!("{n} is not a game flag"));
             assert!(row.contains("\"type\":\"Bool\"") && row.contains("\"save\":0"), "{n}: {row}");
         }
@@ -324,11 +283,11 @@ mod tests {
         theirs.extend(crate::story_skip::TEMPLE_FLAGS.iter().map(|n| n.to_string()));
         theirs.extend(crate::story_skip::OWL_FLAGS.iter().map(|n| n.to_string()));
         theirs.extend(crate::start_state::KAKARIKO_FLAGS.iter().map(|(n, _)| n.to_string()));
-        for (n, _) in start_flags(&[]) {
+        for (n, _) in start_flags() {
             assert!(!theirs.contains(&n), "{n}");
         }
         for keep in ["Dm_TimeTemple_0000", "Dm_ZoraRiver_0000", "Dm_HrlField_0000", "Dm_Kokiri_0045", "Dm_Deku_0000", "Dm_Zora_0000", "Dm_DesertColossus_0000", "Dm_ForestTemple_0000", "Dm_LonLon_0010", "Dm_WaterTemple_0000"] {
-            assert!(!INTROS.iter().any(|(s, _)| *s == keep), "{keep}");
+            assert!(!INTROS.contains(&keep), "{keep}");
         }
     }
 
@@ -336,7 +295,7 @@ mod tests {
     fn every_scene_the_intro_skip_marks_is_here_unless_the_story_skip_owns_it() {
         for n in crate::start_state::FIRST_VISIT {
             let theirs: bool = crate::story_skip::TEMPLE_FLAGS.contains(&format!("{PLAYED}{n}").as_str()) || n == "Dm_ZoraRiver_0000";
-            assert!(theirs || INTROS.iter().any(|(s, _)| *s == n), "{n}");
+            assert!(theirs || INTROS.contains(&n), "{n}");
         }
     }
 
@@ -348,7 +307,7 @@ mod tests {
             return;
         }
         let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
-        for (scene, _) in INTROS {
+        for scene in INTROS {
             if scene.starts_with("Goto_") {
                 let flow: &str = if scene == "Goto_SpritTemple" { "Goto_SpiritTemple" } else { scene };
                 rf.read_zs(&format!("Event/EventFlow/{flow}.bfevfl.zs")).unwrap_or_else(|e| panic!("{flow}: {e}"));
@@ -426,16 +385,25 @@ mod tests {
             assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), *b);
         }
         assert!(patch(&mut ranch, &CUTS[2]).is_err(), "a second patch must be refused");
+        for c in &CUTS {
+            let b: &Bf = if c.flow == "Entry_LonLonRanch" { &ranch } else { &arrive };
+            let f: &Flow = b.flows.iter().find(|f| f.name == c.flow).unwrap();
+            let entry: &str = c.entry.unwrap_or("EntryPoint0");
+            let main: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
+            let banner: String = format!("{}.{}", BANNER.0, BANNER.1);
+            let shown: Vec<String> = reach(f, main).into_iter().map(|i| &f.events[i].kind).filter(|k| action_of(f, k).as_ref() == Some(&banner)).map(|k| param(k, "LocationName").unwrap()).collect();
+            assert_eq!(shown, [location_file(c.location)], "{}", c.scene);
+        }
 
         let (flags, steps, calls, scenes) = walk(&arrive, "Dm_SY_BancChangeArrive", "Dm_SY_BancChangeArrive_Market");
         assert!(scenes.is_empty(), "{scenes:?}");
-        assert_eq!(flags, ["HavePlayedEvent.Dm_HrlCastle_0005", "IsVisitLocation.Market"]);
+        assert_eq!(flags, ["HavePlayedEvent.Dm_HrlCastle_0005"]);
         assert!(steps.is_empty());
         assert!(calls.contains(&":SubFlow_CustomMoveCamera".to_string()) && calls.contains(&"Goto_HyruleCastle:Goto_HyruleCastle_EntryMarket".to_string()), "{calls:?}");
 
         let (flags, mut steps, calls, scenes) = walk(&arrive, "Dm_SY_BancChangeArrive", "Goto_ZoraDomain");
         assert!(scenes.is_empty(), "{scenes:?}");
-        assert_eq!(flags, ["HavePlayedEvent.Dm_Zora_0000", "IsVisitLocation.ZoraDomain"]);
+        assert_eq!(flags, ["HavePlayedEvent.Dm_Zora_0000"]);
         steps.sort();
         assert_eq!(steps, ["Get_StoneOfWater:Step03", "Get_StoneOfWater:Step03_Impa"]);
         assert_eq!(calls, [":EntryPoint0"]);
@@ -444,11 +412,11 @@ mod tests {
         assert!(scenes.is_empty(), "{scenes:?}");
         assert!(steps.is_empty());
         assert_eq!(calls, before.2);
-        for w in ["HavePlayedEvent.Dm_LonLon_0010", "LonLonRanch_IsVisited_Child", "IsVisitLocation.LonLonRanch"] {
+        for w in ["HavePlayedEvent.Dm_LonLon_0010", "LonLonRanch_IsVisited_Child"] {
             assert!(flags.contains(&w.to_string()), "{w}: {flags:?}");
         }
         // Malon's flags the event writes after the scene are all still reached.
-        flags.retain(|n| !n.starts_with(PLAYED) && !n.starts_with(VISIT) && n != "LonLonRanch_IsVisited_Child");
+        flags.retain(|n| !n.starts_with(PLAYED) && n != "LonLonRanch_IsVisited_Child");
         let mut was: Vec<String> = before.0.clone();
         flags.sort();
         was.sort();
@@ -461,5 +429,11 @@ mod tests {
         let src: &str = include_str!("slice/edit.rs");
         let at: usize = src.find("crate::area_intros::stage_flows(").expect("edit.rs no longer stages the Market, Zora's Domain and Lon Lon Ranch cuts");
         assert!(src[..at].rfind("if p.area_intros {").is_some_and(|i| at - i < 200));
+    }
+
+    #[test]
+    fn feat_every_build_lets_the_areas_show_their_own_names() {
+        let src: &str = include_str!("slice/edit.rs");
+        assert!(src.contains("\n    crate::area_intros::stage_titles(&mut rf, &mut late, &work)?;"));
     }
 }

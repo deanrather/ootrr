@@ -4,8 +4,6 @@ use std::path::{Path as P, PathBuf as PB};
 use crate::TITLE_ID;
 use crate::byml::Byml;
 use crate::dungeon_credit::KEY_DUNGEONS;
-use crate::entr::layout::Layout;
-use crate::entr::story::{JABU, JABU_MAP};
 use crate::flow_locations::{self, Choice, Opts as FlowOpts, Stage};
 use crate::error::{Error as E, Res};
 use crate::modpack::{Host, Pack};
@@ -163,20 +161,7 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
     if let Some(a) = age_ops {
         ops.extend(a);
     }
-    let mut seen: crate::start_state::Ops = crate::start_state::visits(&ops);
-    let unseen: Vec<&str> = p.unseen_dungeons();
-    seen.flags.retain(|(n, _)| !unseen.iter().any(|m| n.strip_prefix(crate::start_state::VISIT) == Some(*m)));
-    ops.extend(seen);
     Ok(ops)
-}
-
-fn untitled_dungeons(p: &crate::slice::support::Plan, entrances: &BM<String, String>) -> Res<Vec<&'static str>> {
-    let mut out: Vec<&'static str> = p.unseen_dungeons();
-    let l: Layout = Layout::from_map(entrances)?;
-    if crate::entr::pools::find(JABU).is_some_and(|j| l.spot_of(j) != j) {
-        out.push(JABU_MAP);
-    }
-    Ok(out)
 }
 
 /// The locations whose items a plan gives at new game instead of in the world.
@@ -852,7 +837,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     crate::entr::story::stage(&mut rf, seed, &mut late, &work)?;
     crate::entr::map_labels::stage(&mut rf, &seed.entrances, &mut late, &work)?;
-    crate::area_intros::stage_titles(&mut rf, &mut late, &work, &untitled_dungeons(&p, &seed.entrances)?)?;
+    crate::area_intros::stage_titles(&mut rf, &mut late, &work)?;
     crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some(), p.tcg_keys)?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
     // The forest exit's first-visit write is cleared on top of the castle flow as the build left it
@@ -1923,57 +1908,21 @@ mod tests {
     }
 
     #[test]
-    fn feat_skipped_story_scenes_leave_shuffled_dungeons_unvisited() {
+    fn feat_a_new_game_starts_with_no_area_visited() {
         let d: Data = Data::load().unwrap();
-        let visited = |doors: &str, areas: bool| -> Vec<&'static str> {
-            let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        for (doors, areas, zelda) in [("off", false, false), ("off", true, true), ("dungeons", false, true), ("dungeons", true, false)] {
+            let mut s: crate::settings::Settings = aged("child", zelda);
             s.set(crate::area_intros::SETTING, crate::settings::Value::Bool(areas)).unwrap();
-            s.set("open_forest", crate::settings::Value::s("open")).unwrap();
             s.set(crate::entr::mode::SETTING, crate::settings::Value::s(doors)).unwrap();
             let p: crate::slice::support::Plan = plan(&s).unwrap();
-            let o: crate::start_state::Ops = start_state(&d, &seed_of(&d, &s), &p).unwrap();
-            assert!(o.flags.iter().any(|(n, _)| n == "IsVisitLocation.KakarikoVillage"), "{doors}");
-            assert!(o.flags.iter().any(|(n, _)| n == "HavePlayedEvent.Dm_Deku_0000"), "{doors}");
-            crate::entr::pools::DUNGEONS.iter().map(|c| c.map).filter(|m| o.flags.iter().any(|(n, _)| *n == format!("{}{m}", crate::start_state::VISIT))).collect()
-        };
-        for areas in [false, true] {
-            assert_eq!(visited("off", areas), ["InsideTheDekuTree", "DodongoCavern"], "{areas}");
-            assert!(visited("dungeons", areas).is_empty(), "{areas}");
+            let mut flags: Vec<(String, bool)> = start_state(&d, &seed_of(&d, &s), &p).unwrap().flags;
+            flags.extend(p.start_flags());
+            let seen: Vec<&String> = flags.iter().map(|(n, _)| n).filter(|n| n.starts_with("IsVisitLocation.")).collect();
+            assert!(seen.is_empty(), "{doors} {areas} {zelda}: {seen:?}");
+            for n in ["Dm_Deku_0000", "Dm_Kakariko_0000", "Dm_HrlField_0000"] {
+                assert!(flags.contains(&(format!("HavePlayedEvent.{n}"), true)), "{doors} {areas} {zelda}: {n}");
+            }
         }
-    }
-
-    #[test]
-    fn bug_a_moved_jabu_jabu_never_gets_its_world_map_pin() {
-        let mut s: crate::settings::Settings = crate::settings::Settings::default();
-        s.set("open_forest", crate::settings::Value::s("closed")).unwrap();
-        s.set("skip_intro", crate::settings::Value::Bool(false)).unwrap();
-        s.set(crate::entr::mode::SETTING, crate::settings::Value::s("dungeons")).unwrap();
-        let p: crate::slice::support::Plan = plan(&s).unwrap();
-        assert!(p.unseen_dungeons().is_empty());
-        let swapped = |a: &str, b: &str| -> BM<String, String> { BM::from([pair(a, b), pair(b, a)]) };
-        let still: [BM<String, String>; 3] = [BM::new(), Layout::vanilla().to_map(), swapped("Deku Tree", "Fire Temple")];
-        for m in &still {
-            assert!(untitled_dungeons(&p, m).unwrap().is_empty(), "{m:?}");
-        }
-        let moved: Vec<&str> = untitled_dungeons(&p, &swapped("Bottom of the Well", JABU)).unwrap();
-        assert_eq!(moved, ["InsideJabuJabuBelly"]);
-        let Some(r) = real() else { return };
-        let mut rf: Romfs = Romfs::open(&r).unwrap();
-        let mut late: Vec<crate::staging::Out> = Vec::new();
-        let work: &P = P::new("no such work folder");
-        crate::area_intros::stage_titles(&mut rf, &mut late, work, &untitled_dungeons(&p, &still[1]).unwrap()).unwrap();
-        assert!(late.is_empty());
-        crate::area_intros::stage_titles(&mut rf, &mut late, work, &moved).unwrap();
-        assert_eq!(late.len(), 1);
-        let old: Byml = rf.read_byml(crate::now_playing::TABLE).unwrap();
-        let new: Byml = Byml::parse(&rf.zs.decompress(&late[0].z).unwrap()).unwrap();
-        let in_scene = |y: &Byml| -> Option<Node> {
-            let id: &str = "Work/Location/InsideJabuJabuBelly.game__location__Location.gyml";
-            let row: &Node = y.root.as_arr().unwrap().iter().find(|x| x.get("__RowId").and_then(Node::as_str) == Some(id)).unwrap();
-            row.get("IsShowLocationUIFirstTimeInDemo").cloned()
-        };
-        assert_eq!(in_scene(&old), Some(Node::Bool(true)));
-        assert_eq!(in_scene(&new), None);
     }
 
     #[test]
