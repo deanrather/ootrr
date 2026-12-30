@@ -41,7 +41,7 @@ fn locs(d: &Ed) -> Vec<String> {
 }
 
 fn item(loc: &str) -> Item {
-    Item { loc: loc.to_string(), item: "Rupees (5)".to_string(), actor: "Obj_Rupee_Blue".to_string() }
+    Item { loc: loc.to_string(), item: "Rupees (5)".to_string(), actor: "Obj_Rupee_Blue".to_string(), tell: !loc.ends_with('3') }
 }
 
 fn short(e: &str) -> String {
@@ -198,10 +198,13 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
             assert!(module.contains(BASE), "{module}");
         }
         assert!(graphs[&g].contains(&Member { id: enemy, pick, flag: s.flag.clone() }), "{} {g}", s.loc);
-        assert!(s.tell, "{}", s.loc);
-        let t: &Node = actors(y).iter().find(|a| hash_of(a) == Some(tell_hash(s.hash))).unwrap();
-        assert_eq!((t.get("Gyaml").and_then(|v| v.as_str()), t.get(PRESENCE)), (Some(TELL), Some(&before(&s.flag))));
-        assert_eq!(t.get("Dynamic").and_then(|d| d.get(ROOM)), room);
+        assert_eq!(s.tell, !s.loc.ends_with('3'), "{}", s.loc);
+        let t: Option<&Node> = actors(y).iter().find(|a| hash_of(a) == Some(tell_hash(s.hash)));
+        assert_eq!(t.is_some(), s.tell, "{}", s.loc);
+        if let Some(t) = t {
+            assert_eq!((t.get("Gyaml").and_then(|v| v.as_str()), t.get(PRESENCE)), (Some(TELL), Some(&before(&s.flag))));
+            assert_eq!(t.get("Dynamic").and_then(|d| d.get(ROOM)), room);
+        }
         owned += usize::from(s.owned);
         moved += usize::from(s.moved);
         tells += usize::from(s.tell);
@@ -212,7 +215,7 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
         assert!(actors(&y).iter().filter_map(hash_of).all(|h| hs.insert(h)), "{} holds a hash twice", e.file);
     }
     eprintln!("enemy items: {} spots in {} files, {owned} owned ({} copies), {moved} moved, {tells} tells on {:?}, {} new graphs", p.spots.len(), p.maps().len(), p.copies.len(), p.tell_maps(), p.graphs.len());
-    assert!(owned > 0 && owned < p.spots.len() && tells > 0);
+    assert!(owned > 0 && owned < p.spots.len() && tells > 0 && tells < p.spots.len());
     let _ = std::fs::remove_dir_all(&work);
 }
 

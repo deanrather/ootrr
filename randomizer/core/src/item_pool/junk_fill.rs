@@ -18,6 +18,7 @@ use crate::slice::place_rules::{junk, JUNK};
 use crate::slice::remake_overworld::SEED;
 use crate::slice::silver::is_spot;
 use crate::slice::support::Plan;
+use crate::spoiler::shown;
 use crate::world::{Loc, LocId, Placement, World};
 
 pub(crate) const FROM: &str = "Rupee (1)";
@@ -57,6 +58,42 @@ pub struct Roll {
 }
 
 pub type JunkRolls = BM<String, Roll>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JunkMark {
+    pub tier: Tier,
+    pub fallback: String,
+}
+
+impl Tier {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Tier::S => "S",
+            Tier::A => "A",
+            Tier::B => "B",
+            Tier::C => "C",
+            Tier::D => "D",
+        }
+    }
+
+    pub fn parse(id: &str) -> Option<Tier> {
+        TIERS.into_iter().find(|t| t.as_str() == id)
+    }
+}
+
+pub fn marks(rolls: &JunkRolls) -> BM<String, JunkMark> {
+    rolls.iter().map(|(l, r)| (l.clone(), JunkMark { tier: r.tier, fallback: r.fallback.to_string() })).collect()
+}
+
+pub fn label(item: &str, m: &JunkMark) -> String {
+    let (name, tier): (&str, &str) = (shown(item), m.tier.as_str());
+    if item == m.fallback { format!("{name} [{tier}]") } else { format!("{name} [{tier} -> {}]", shown(&m.fallback)) }
+}
+
+pub fn summary(junk: &BM<String, JunkMark>) -> String {
+    let n: Vec<String> = TIERS.iter().map(|t| format!("{} {}", junk.values().filter(|m| m.tier == *t).count(), t.as_str())).collect();
+    format!("Junk Fill: {}", n.join(", "))
+}
 
 pub(crate) struct Ctx<'a> {
     pub d: &'a Data,
@@ -352,6 +389,22 @@ impl Ctx<'_> {
             }
         }
     }
+
+    pub(crate) fn read(&self, base: &Placement, got: &Placement, away: &[&str]) -> JunkRolls {
+        let mut out: JunkRolls = JunkRolls::new();
+        self.refresh(&Placement::new(self.w.locs.len()), got, &mut out);
+        for n in SHIELDS {
+            let Some((i, r)) = self.w.item(n).zip(roll_of(n)) else {
+                continue;
+            };
+            let at = |g: &Placement| self.open.iter().copied().filter(|l| g.get(*l) == Some(i)).collect::<Vec<LocId>>();
+            let here: Vec<LocId> = at(got);
+            if here.len() + away.iter().filter(|x| **x == n).count() > at(base).len() {
+                out.extend(here.into_iter().map(|l| (self.name(l).to_string(), r)));
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]
@@ -590,6 +643,26 @@ mod tests {
         let at: Vec<&String> = g.seed_file.placements.iter().filter(|(l, _)| is_spot(l)).map(|(_, i)| i).collect();
         assert!(!at.is_empty());
         assert!(at.iter().all(|i| crate::slice::silver::junk(i).is_some()), "{at:?}");
+    }
+
+    #[test]
+    fn feat_the_spoiler_and_seed_file_name_the_tier_and_fallback_of_every_junk_check() {
+        let of = |t: Tier, item: &str| label(item, &JunkMark { tier: t, fallback: fallback(t, item).to_string() });
+        assert_eq!(of(Tier::S, "Blue Potion Refill"), "Blue Potion Refill [S -> Rupees (200)]");
+        assert_eq!(of(Tier::A, "Rupees (50)"), "Rupees (50) [A]");
+        assert_eq!(of(Tier::D, FROM), "Rupee (1) [D]");
+        let d: Data = Data::load().unwrap();
+        let s: Settings = many(Mode::Balanced, &[(crate::frost::SETTING, Value::Bool(true)), (crate::frost::COUNT, Value::Int(5))]);
+        let g: Generated = generate_data(&d, &s, "junk spoiler", &GenOpts { spoiler: true, extras: true, ..GenOpts::default() }).unwrap();
+        assert_eq!(g.seed_file.junk, marks(&g.junk));
+        assert_eq!(crate::settings::seed::SeedFile::parse(&g.seed_file.to_text()).unwrap(), g.seed_file);
+        let t: String = g.spoiler.unwrap();
+        let [a, b, c, e, f]: [usize; 5] = TIERS.map(|t| g.junk.values().filter(|r| r.tier == t).count());
+        assert!(t.lines().any(|l| l == format!("Junk Fill: {a} S, {b} A, {c} B, {e} C, {f} D")));
+        for (l, m) in &g.seed_file.junk {
+            assert!(t.contains(&format!("  {l}: {} (vanilla ", label(&g.seed_file.placements[l], m))), "{l}");
+        }
+        assert!(g.seed_file.placements.iter().filter(|(_, i)| *i == crate::frost::TRAP).all(|(l, _)| !g.junk.contains_key(l)));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::error::{Error as E, Res};
+use crate::item_pool::junk_fill as jf;
 use crate::json::Json;
 use crate::logic_items::ItemId;
 use crate::search::{explore, Search};
@@ -268,7 +269,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     if crate::ganon_trials::unsettled(&s) {
         return Err(E::Msg(crate::ganon_trials::NO_AP.to_string()));
     }
-    let Prep { w, vanilla, pk, gates, bosses, spawn, lay, p: plan, .. } = prepare(d, &s, &p.seed, &[])?;
+    let Prep { w, vanilla, pk, gates, bosses, spawn, mut lay, p: plan, base, .. } = prepare(d, &s, &p.seed, &[])?;
     let free: BS<&str> = pk.free.iter().map(|l| w.locs[*l].name.as_str()).collect();
     let given: BS<&str> = p.placements.keys().map(|k| k.as_str()).collect();
     if free != given {
@@ -308,9 +309,9 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     }
     let mut seed: SeedFile = SeedFile::new(&p.seed, &s, &d.scan.game, own)?;
     seed.asked = (s != loaded.settings).then(|| loaded.settings.encode()).transpose()?;
-    if let Some(mut l) = lay {
-        crate::shops::layout::fill_deals(&mut l, &seed.placements)?;
-        seed.shops = crate::shops::seed::entries(&l);
+    if let Some(l) = lay.as_mut() {
+        crate::shops::layout::fill_deals(l, &seed.placements)?;
+        seed.shops = crate::shops::seed::entries(l);
     }
     crate::wallet_prices::check(d, &seed, &crate::wallet_prices::priced(d, &plan, &p.seed))?;
     // Rolled from the settings and the seed, as the room's export did.
@@ -323,7 +324,15 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     if let Some(r) = spawn {
         seed.spawns = r.to_map();
     }
+    let away: Vec<&str> = p.remote.iter().map(|r| r.item.as_str()).collect();
+    let open: Vec<LocId> = pk.free.iter().copied().filter(|l| !crate::slice::silver::is_spot(&w.locs[*l].name)).collect();
+    let mut junk: jf::JunkRolls = jf::Ctx { d, w: &w, p: &plan, s: &s, open: &open, ok: &|_, _| true }.read(&base, &place, &away);
     traps(d, &s, p, &plan.excluded, &mut seed);
+    junk.retain(|l, r| seed.placements.get(l).is_some_and(|i| i == r.primary));
+    seed.junk = jf::marks(&junk);
+    if let Some(l) = lay.as_mut() {
+        crate::shops::seed::reprice(&mut seed, l);
+    }
     Ok(Checked { seed, settings: s, won, notes })
 }
 

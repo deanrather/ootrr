@@ -257,8 +257,8 @@ pub fn is_pickup(name: &str) -> bool {
     CURES.iter().filter(|c| c.built()).any(|c| c.names()[1..].iter().any(|n| n == name))
 }
 
-pub fn wanted(seed: &SeedFile) -> bool {
-    [&seed.placements, &seed.named, &seed.kits].into_iter().any(|m| m.values().any(|i| is_cure_item(i)))
+pub fn wanted(seed: &SeedFile, received: &[String]) -> bool {
+    [&seed.placements, &seed.named, &seed.kits].into_iter().flat_map(|m| m.values()).chain(received).any(|i| is_cure_item(i))
 }
 
 pub fn dry(actor: &str) -> &str {
@@ -645,11 +645,12 @@ mod tests {
     #[test]
     fn feat_a_seed_with_a_cure_anywhere_stages_the_items() {
         let mut seed: SeedFile = SeedFile::new("s", &crate::settings::Settings::default(), "g", Default::default()).unwrap();
-        assert!(!wanted(&seed));
+        assert!(!wanted(&seed, &[]));
         seed.placements.insert("KF Midos Top Left Chest".to_string(), "Recovery Heart".to_string());
-        assert!(!wanted(&seed));
+        assert!(!wanted(&seed, &["Bombs (5)".to_string()]));
+        assert!(wanted(&seed, &["Bombs (5)".to_string(), "Milk Refill".to_string()]), "an item another world sends");
         seed.placements.insert("KF Midos Top Right Chest".to_string(), "Milk Refill".to_string());
-        assert!(wanted(&seed));
+        assert!(wanted(&seed, &[]));
         for c in &CURES {
             assert_eq!(dry(c.actor), if c.built() { BASE } else { c.actor }, "{}", c.item);
         }

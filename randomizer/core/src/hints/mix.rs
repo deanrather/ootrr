@@ -216,7 +216,7 @@ pub fn junk(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         let Some(i) = d.item(item) else {
             continue;
         };
-        if i.adv || !JUNK_KINDS.contains(&i.kind.as_str()) || NOT_JUNK.contains(&item.as_str()) || item.starts_with("Buy ") {
+        if (i.adv && !seed.junk.contains_key(loc)) || !JUNK_KINDS.contains(&i.kind.as_str()) || NOT_JUNK.contains(&item.as_str()) || item.starts_with("Buy ") {
             continue;
         }
         let Some(place) = area_in(d, seed, loc) else {
@@ -378,7 +378,7 @@ fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         !crate::enemy_souls::is_item(item) && d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item))
     };
     for (loc, item) in &seed.placements {
-        if !told(item) {
+        if !told(item) || seed.junk.contains_key(loc) {
             continue;
         }
         let Some(place) = area_in(d, seed, loc) else {
@@ -577,6 +577,24 @@ mod tests {
         assert!(!valuable(&d, "Small Key (Treasure Chest Game)", "the Market"));
         assert!(!valuable(&d, "Silver Rupee (Dodongos Cavern Staircase)", "Dodongo's Cavern"));
         assert!(valuable(&d, "Silver Rupee (Dodongos Cavern Staircase)", "Hyrule Field"));
+    }
+
+    #[test]
+    fn feat_junk_hints_name_the_cures_refills_and_junk_shields() {
+        use crate::item_pool::junk_fill::{JunkMark, Tier};
+        let d: Data = Data::load().unwrap();
+        let names: Vec<&str> = d.items.iter().map(|i| i.name.as_str()).filter(|n| crate::item_pool::cures::is_cure_item(n)).chain(["Deku Shield"]).collect();
+        assert_eq!(names.len(), 10);
+        let at: Vec<&str> = d.cat.locs.iter().filter(|l| l.kind == "chest" && area_of(&d, &l.name).is_some()).map(|l| l.name.as_str()).take(names.len()).collect();
+        let m: BM<String, String> = at.iter().zip(&names).map(|(l, i)| (l.to_string(), i.to_string())).collect();
+        let mut s: SeedFile = SeedFile::new("s", &crate::settings::Settings::default(), "g", m).unwrap();
+        assert_eq!(candidates(&d, &s).len(), 1);
+        for l in &at {
+            s.junk.insert(l.to_string(), JunkMark { tier: Tier::S, fallback: "Rupees (200)".to_string() });
+        }
+        let told: BS<String> = junk(&d, &s).into_iter().map(|h| h.item).collect();
+        assert_eq!(told, names.iter().map(|n| format!("the {n}")).collect::<BS<String>>());
+        assert!(candidates(&d, &s).is_empty() && regular_candidates(&d, &s).is_empty());
     }
 
     fn seed_of(d: &Data, set: &[(&str, &str)], name: &str) -> SeedFile {

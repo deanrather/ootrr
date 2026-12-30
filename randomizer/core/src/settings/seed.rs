@@ -6,6 +6,7 @@ use super::digest::sha256_hex;
 use super::{Loaded, Settings};
 use crate::enemy_rando::swap_plando as sp;
 use crate::error::{Error, Res};
+use crate::item_pool::junk_fill::{JunkMark, Tier};
 use crate::json::{self, Json};
 
 pub const FORMAT: &str = "ootrr-seed";
@@ -34,6 +35,7 @@ pub struct SeedFile {
     pub enemies: Vec<String>,
     pub plando: bool,
     pub asked: Option<String>,
+    pub junk: Map<String, JunkMark>,
     /// Build-time only, never written: the locations crate::frost::prepare turned from Ice Traps
     /// into the items they look like. Logic that judges the seed (crate::slice::tier_order) reads
     /// them as junk, as the generator did.
@@ -104,6 +106,7 @@ impl SeedFile {
             enemies: Vec::new(),
             plando: false,
             asked: None,
+            junk: Map::new(),
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -149,6 +152,11 @@ impl SeedFile {
                 return Err(bad(&format!("enemy plando entry {e:?} is empty, too long or has odd characters")));
             }
             sp::parse(e).map_err(|x| bad(&x.to_string()))?;
+        }
+        for (k, v) in &self.junk {
+            if !self.placements.contains_key(k) || !ident_ok(&v.fallback) {
+                return Err(bad(&format!("junk entry {k:?} has no placement or an odd fallback item")));
+            }
         }
         if self.spawns.len() > 2 {
             return Err(bad("too many start locations"));
@@ -215,6 +223,9 @@ impl SeedFile {
         if let Some(a) = &self.asked {
             t.push_str(&format!("A\t{a}\n"));
         }
+        for (k, v) in &self.junk {
+            t.push_str(&format!("J\t{k}\t{}\t{}\n", v.tier.as_str(), v.fallback));
+        }
         sha256_hex(t.as_bytes())
     }
 
@@ -264,7 +275,27 @@ impl SeedFile {
         if let Some(a) = &self.asked {
             j = j.with("asked", a.as_str().into());
         }
+        if !self.junk.is_empty() {
+            let e: Vec<(String, Json)> =
+                self.junk.iter().map(|(k, v)| (k.clone(), Json::obj().with("tier", v.tier.as_str().into()).with("fallback", v.fallback.as_str().into()))).collect();
+            j = j.with("junk", Json::Obj(e));
+        }
         j.with("checksum", self.checksum().into())
+    }
+
+    fn junk_from(j: &Json) -> Res<Map<String, JunkMark>> {
+        let Some(v) = j.get("junk") else {
+            return Ok(Map::new());
+        };
+        let m: &[(String, Json)] = v.as_obj().ok_or_else(|| bad("field junk must be an object"))?;
+        m.iter()
+            .map(|(k, e)| {
+                let text = |f: &str| e.get(f).and_then(|x| x.as_str());
+                let tier: Tier = text("tier").and_then(Tier::parse).ok_or_else(|| bad(&format!("junk entry {k:?} must have a tier from S to D")))?;
+                let fallback: &str = text("fallback").ok_or_else(|| bad(&format!("junk entry {k:?} must name its fallback item")))?;
+                Ok((k.clone(), JunkMark { tier, fallback: fallback.to_string() }))
+            })
+            .collect()
     }
 
     fn giver_from(j: &Json) -> Res<Option<crate::giver_test::Mark>> {
@@ -411,6 +442,7 @@ impl SeedFile {
             enemies: SeedFile::enemies_from(j)?,
             plando: SeedFile::plando_from(j)?,
             asked: j.get("asked").map(|_| field(j, "asked").map(str::to_string)).transpose()?,
+            junk: SeedFile::junk_from(j)?,
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -465,6 +497,21 @@ mod tests {
     fn edit(f: &str, find: &str, with: &str) -> String {
         assert!(f.contains(find), "{find} not in file");
         f.replacen(find, with, 1)
+    }
+
+    #[test]
+    fn feat_junk_marks_survive_the_file_and_a_file_without_them_still_reads() {
+        let plain: SeedFile = sample();
+        assert!(!plain.to_text().contains("\"junk\""));
+        assert!(SeedFile::parse(&plain.to_text()).unwrap().junk.is_empty());
+        let mut f: SeedFile = plain.clone();
+        f.junk.insert("kokiri_forest_chest".to_string(), JunkMark { tier: Tier::S, fallback: "Rupees (200)".to_string() });
+        assert_ne!(f.checksum(), plain.checksum());
+        let t: String = f.to_text();
+        assert_eq!(SeedFile::parse(&t).unwrap(), f);
+        for (from, to) in [("\"S\"", "\"A\""), ("\"S\"", "\"E\""), ("Rupees (200)", "Rupees (50)")] {
+            assert!(SeedFile::parse(&edit(&t, from, to)).is_err(), "{from} to {to}");
+        }
     }
 
     #[test]

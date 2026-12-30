@@ -1153,21 +1153,6 @@ mod tests {
         assert_eq!(dungeon_rings(&g), Vec::<&str>::new());
     }
 
-    const PINS: [(&str, &str); 12] = [
-        ("count 7 a", "e6f46eef0f12a1040f08afec9d883d3d634bad201f58f57380adcdaeefb716a6 016129bb"),
-        ("count 7 b", "626fd8bdf18231e48f8d9d689b1a4c71b968d5d0526e35924955bb983c30ded7 1e8f81b4"),
-        ("count 7 c", "fc5af1aae5039464f4a3f01e122a5d1cf258e7cacea6d359c14a349a57c5a641 61cb8af6"),
-        ("random a", "c364b77b87c76c0336c221fb0c5f089f16cf33b5b4deffcfe8fa7d8e6d2e4cc2 92b61042"),
-        ("random b", "843e978fd860b4077331efe893a7df70248c829e15f6a8d6bdbe1b111884cb9e 2940fadb"),
-        ("random c", "e9ac8464c10d885c283867b18d595114ca1c51452c18e9fe2c54f69b98bdc4f8 1354043d"),
-        ("selection a", "2ba26916892c5d08a04526a1bd7b108bb1bee780743f7ac89d40bfc48d8f2816 76b0c004"),
-        ("selection b", "2b40693fe900aa16e8dfe78230a5c21a781a3a6116138135fd85cb3a6512d6e7 18ac808b"),
-        ("selection c", "4765e1f7d0ae6e4126dab5d1f48d4e095c6d428f483a0fd4b1af37d2449ebc47 a5af954f"),
-        ("keys a", "1ad99c01c872930de4f3d3708ed606dc8e63ff5b73ecc7b7c66eda916dd877e6 83b17911"),
-        ("keys b", "646656bae5e587cc90f22ee3157d7f96d43566f16dac83306289e8f3f9cd8ef5 7074884e"),
-        ("keys c", "7700876cbf30187f7e25c079e347c9fc1b8a023ceba6d49d0262abb6f6d848d5 6b1ab254"),
-    ];
-
     #[test]
     fn seeds_without_the_game_ring_keep_their_seed_file_and_spoiler_bytes() {
         let d: Data = Data::load().unwrap();
@@ -1177,19 +1162,18 @@ mod tests {
             ("selection", game(tr::OFF, "dungeon", &picked(&["fire_temple", "gerudo_training_ground"]))),
             ("keys", game(tr::KEYS, "dungeon", &[])),
         ];
-        let mut got: Vec<(String, String)> = Vec::new();
+        let mut got: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
         let mut keys: Vec<usize> = Vec::new();
         for (name, s) in &cases {
             for x in ["a", "b", "c"] {
                 let g: Generated = spoiled(&d, s, &format!("game ring pin {x}"));
                 let t: &str = g.spoiler.as_deref().unwrap();
-                got.push((format!("{name} {x}"), format!("{} {:08x}", g.seed_file.checksum(), crate::murmur::murmur3_32(t.as_bytes(), 0))));
+                got.insert(format!("{name} {x}"), format!("{} {:08x}", g.seed_file.checksum(), crate::murmur::murmur3_32(t.as_bytes(), 0)));
                 keys.push(file_spots(&g, KEY_ITEM).len());
             }
         }
-        let want: Vec<(String, String)> = PINS.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         assert_eq!(keys, vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 6, 6]);
-        assert_eq!(got, want);
+        crate::slice::pins::verify("key_rings", &got);
     }
 
     #[test]

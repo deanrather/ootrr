@@ -255,7 +255,8 @@ mod tests {
         let bag: Option<String> = crate::bombchu_bag::of(&seed).on().then(|| crate::bombchu_bag::ACTOR.to_string());
         // Every seed also builds the Master Sword's item actor (crate::master_sword::item).
         let sword: String = crate::master_sword::item::ACTOR.to_string();
-        let want: BS<String> = kits.iter().map(|a| a.to_string()).chain(scene.iter().cloned()).chain(placed.iter().cloned()).chain(bag.clone()).chain(std::iter::once(sword)).collect();
+        let cures: Vec<String> = if crate::item_pool::cures::wanted(&seed, &[]) { crate::item_pool::cures::CURES.iter().map(|c| c.actor.to_string()).collect() } else { Vec::new() };
+        let want: BS<String> = kits.iter().map(|a| a.to_string()).chain(scene.iter().cloned()).chain(placed.iter().cloned()).chain(bag.clone()).chain(std::iter::once(sword)).chain(cures).collect();
         let shipped: std::collections::HashMap<&str, &Node> = rows::index(&base);
         let added: BS<String> = ys[0].root.as_arr().unwrap().iter().filter_map(rows::id).filter(|n| !shipped.contains_key(n)).map(|n| n.to_string()).collect();
         assert_eq!(added, want);

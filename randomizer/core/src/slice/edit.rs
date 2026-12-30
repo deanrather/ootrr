@@ -818,7 +818,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     // The Master Sword as an item: held up standing like the other swords, and with a pickup pack.
     crate::master_sword::item::stage(&mut rf, &mut late, &work)?;
-    if crate::item_pool::cures::wanted(seed) {
+    if crate::item_pool::cures::wanted(seed, &crate::slice::data::away().received) {
         crate::item_pool::cures::stage(&mut rf, &mut late, &work)?;
     }
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;

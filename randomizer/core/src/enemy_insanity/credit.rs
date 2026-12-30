@@ -37,6 +37,7 @@ pub struct Item {
     pub loc: String,
     pub item: String,
     pub actor: String,
+    pub tell: bool,
 }
 
 pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<Vec<Item>> {
@@ -46,7 +47,7 @@ pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<Vec<I
             Some(a) => a.clone(),
             None => crate::pot_slice::targets::actor_of(d, loc, item, fixed)?,
         };
-        out.push(Item { loc: loc.clone(), item: item.clone(), actor });
+        out.push(Item { loc: loc.clone(), item: item.clone(), actor, tell: !seed.junk.contains_key(loc) });
     }
     Ok(out)
 }
@@ -79,6 +80,20 @@ mod tests {
         let got: Vec<Item> = items(&d, &s, &BM::new()).unwrap();
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].loc.as_str(), got[0].actor.as_str()), (name, crate::pickup_pack::fall::dropped("Obj_Rupee_Red").as_str()));
+    }
+
+    #[test]
+    fn feat_a_junk_fill_enemy_has_no_butterfly_and_an_extra_major_copy_has_one() {
+        use crate::item_pool::junk_fill::{JunkMark, Tier};
+        let d: Data = Data::load().unwrap();
+        let hold: [(&str, &str); 4] = [("Hyrule Field Enemy 1", "Deku Shield"), ("Hyrule Field Enemy 2", "Hylian Shield"), ("Hyrule Field Enemy 3", "Boomerang"), ("Hyrule Field Enemy 4", "Boomerang")];
+        let m: BM<String, String> = hold.iter().map(|(l, i)| (l.to_string(), i.to_string())).collect();
+        let mut s: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
+        for (l, _) in &hold[..2] {
+            s.junk.insert(l.to_string(), JunkMark { tier: Tier::S, fallback: "Rupees (200)".to_string() });
+        }
+        let got: Vec<Item> = items(&d, &s, &BM::new()).unwrap();
+        assert_eq!(got.iter().map(|i| i.tell).collect::<Vec<bool>>(), [false, false, true, true]);
     }
 
     #[test]

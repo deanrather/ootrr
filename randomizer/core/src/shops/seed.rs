@@ -14,6 +14,17 @@ pub fn entries(l: &Layout) -> BM<String, ShopEntry> {
         .collect()
 }
 
+pub fn reprice(seed: &mut SeedFile, l: &mut Layout) {
+    for p in l.places.iter_mut().filter(|p| p.deal) {
+        if let Some(m) = seed.junk.get(&p.loc) {
+            p.price = crate::item_pool::junk_fill::price(m.tier);
+            if let Some(e) = seed.shops.get_mut(&p.loc) {
+                e.price = i64::from(p.price);
+            }
+        }
+    }
+}
+
 pub fn layout(seed: &SeedFile) -> Res<Option<Layout>> {
     if seed.shops.is_empty() {
         return Ok(None);
@@ -72,6 +83,38 @@ mod tests {
     use crate::settings::Settings;
     use crate::shops::layout::{fill_deals, make};
     use crate::shops::plan::{Level, Prices};
+
+    #[test]
+    fn feat_junk_fill_shelves_cost_their_tier_price_and_every_other_shelf_keeps_its_own() {
+        use crate::settings::Value;
+        use crate::slice::generate::{generate_data, prepare, GenOpts, Generated};
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set("shuffle_shops", Value::s("deals_4")).unwrap();
+        s.set(crate::item_pool::SETTING, Value::s("generous")).unwrap();
+        let (mut junk, mut kept): (usize, usize) = (0, 0);
+        for n in 0..3 {
+            let seed: String = format!("junk shelves {n}");
+            let g: Generated = generate_data(&d, &s, &seed, &GenOpts::default()).unwrap();
+            let drawn: Layout = prepare(&d, &s, &seed, &[]).unwrap().lay.unwrap();
+            let sold: Layout = layout(&g.seed_file).unwrap().unwrap();
+            for (was, now) in drawn.places.iter().zip(&sold.places) {
+                match g.junk.get(&now.loc) {
+                    Some(r) => {
+                        assert!(now.deal, "{}", now.loc);
+                        assert_eq!(now.price, crate::item_pool::junk_fill::price(r.tier), "{}", now.loc);
+                        junk += 1;
+                    }
+                    None => {
+                        assert_eq!(now.price, was.price, "{}", now.loc);
+                        kept += usize::from(now.deal);
+                    }
+                }
+            }
+        }
+        println!("{junk} junk shelves, {kept} other deals");
+        assert!(junk > 0 && kept > 0);
+    }
 
     #[test]
     fn a_layout_survives_the_seed_file() {

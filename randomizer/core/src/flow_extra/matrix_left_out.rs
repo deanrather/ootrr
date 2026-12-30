@@ -121,6 +121,20 @@ pub const LEFT_OUT: &[(&str, &[&str])] = &[
             "Magic Jar (Large)",
             "Fairy Drop",
             "Business Scrub Seed",
+            "Small Magic Jar",
+        ],
+    ),
+    (
+        "no row yet: item_pool::cures builds the actor, and its own tests cover the give",
+        &[
+            "Full Heal",
+            "Full Magic",
+            "Full Heal + Magic",
+            "Red Potion Refill",
+            "Green Potion Refill",
+            "Blue Potion Refill",
+            "Milk Refill",
+            "Fairy Refill",
         ],
     ),
     (

@@ -102,7 +102,7 @@ pub fn wanted(d: &Data, seed: &SeedFile, ctx: &Ctx, maps: bool) -> BM<u64, Want>
         if l.kind == "bossheart" {
             continue;
         }
-        let big: bool = major(it, &at(l), ctx);
+        let big: bool = !seed.junk.contains_key(loc) && major(it, &at(l), ctx);
         if !big && !shrinks(it, maps) {
             continue;
         }
@@ -155,7 +155,7 @@ pub fn small_hearts(d: &Data, seed: &SeedFile, ctx: &Ctx, maps: bool) -> BS<u64>
         let (Some(l), Some(it)) = (d.cat.by_name(loc), d.item(item)) else {
             continue;
         };
-        if l.kind == "bossheart" && !major(it, &at(l), ctx) && shrinks(it, maps) {
+        if l.kind == "bossheart" && (seed.junk.contains_key(loc) || !major(it, &at(l), ctx)) && shrinks(it, maps) {
             out.extend(l.refs.iter().map(|r| r.hash));
         }
     }
@@ -363,6 +363,30 @@ mod tests {
             n += 1;
         }
         assert!(n > crate::boss_souls::BOSSES.len() + crate::enemy_souls::souls::REGIONS.len(), "{n}");
+    }
+
+    #[test]
+    fn feat_junk_fill_chests_are_small_and_extra_major_copies_are_big() {
+        use crate::item_pool::junk_fill::{fallback, JunkMark, Tier};
+        let d: Data = Data::load().unwrap();
+        let at: [&str; 4] = ["KF Midos Top Left Chest", "KF Midos Top Right Chest", "KF Midos Bottom Left Chest", "KF Midos Bottom Right Chest"];
+        let hold: [&str; 4] = ["Deku Shield", "Hylian Shield", "Boomerang", "Boomerang"];
+        let m: BM<String, String> = at.iter().zip(hold).map(|(l, i)| (l.to_string(), i.to_string())).collect();
+        let mut s: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
+        let sizes = |s: &SeedFile| -> [bool; 4] {
+            let w: BM<u64, Want> = wanted(&d, s, &Ctx::default(), false);
+            at.map(|l| w[&d.cat.by_name(l).unwrap().refs[0].hash].big)
+        };
+        assert_eq!(sizes(&s), [true; 4]);
+        for l in &at[..2] {
+            s.junk.insert(l.to_string(), JunkMark { tier: Tier::S, fallback: fallback(Tier::S, "").to_string() });
+        }
+        assert_eq!(sizes(&s), [false, false, true, true]);
+        let heart: &str = &d.cat.locs.iter().find(|l| l.kind == "bossheart").unwrap().name;
+        s.placements.insert(heart.to_string(), "Hylian Shield".to_string());
+        assert!(small_hearts(&d, &s, &Ctx::default(), false).is_empty());
+        s.junk.insert(heart.to_string(), JunkMark { tier: Tier::S, fallback: fallback(Tier::S, "").to_string() });
+        assert!(!small_hearts(&d, &s, &Ctx::default(), false).is_empty());
     }
 
     #[test]

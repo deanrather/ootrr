@@ -632,7 +632,7 @@ mod tests {
                 if let Some(l) = d.cat.by_name(loc).filter(|l| is_world(l) && !ALWAYS.contains(&l.name.as_str())) {
                     assert_eq!(l.kind, "heart", "{loc} holds {item}");
                 }
-                assert_ne!(item, "Recovery Heart", "{loc}");
+                assert!(item != "Recovery Heart" || g.junk.contains_key(loc), "{loc}");
             }
             assert!(g.report.contains(PIECES_NOTE) && !g.report.contains(NOTE));
         }

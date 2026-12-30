@@ -52,6 +52,7 @@ pub struct Away {
     pub items: Vec<(String, String)>,
     /// The flag to set for each check that only a mark can show (crate::ap::checks).
     pub marks: std::collections::BTreeMap<String, String>,
+    pub received: Vec<String>,
 }
 
 static AWAY: std::sync::Mutex<Option<Away>> = std::sync::Mutex::new(None);

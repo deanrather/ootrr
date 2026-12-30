@@ -931,6 +931,7 @@ mod tests {
             let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
             let l: crate::shops::layout::Layout = crate::shops::seed::layout(&back).unwrap().unwrap();
             js = crate::shops::jobs::of(&d, &l, &crate::slice::tier_order::shelf_views(&d, &back).unwrap()).unwrap();
+            js.retain(|j| !matches!(&j.what, What::Deal { item, .. } if crate::item_pool::cures::pick_of(item).is_some()));
             if js.iter().filter(|j| j.tiered.is_some()).count() >= 2 {
                 break;
             }

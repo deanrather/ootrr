@@ -244,7 +244,7 @@ fn loot_pool_text(d: &Data, w: &World, pooled: &Placement, base: &Placement, got
     out
 }
 
-fn spoiler_text(w: &World, vanilla: &Placement, got: &Placement, pk: &Pick, traps: &BM<String, String>) -> Res<(String, Steps)> {
+fn spoiler_text(w: &World, vanilla: &Placement, got: &Placement, pk: &Pick, traps: &BM<String, String>, junk: &BM<String, jf::JunkMark>) -> Res<(String, Steps)> {
     let sp: Spoiler = playthrough(w, got)?;
     let steps: Steps = sp
         .spheres
@@ -253,11 +253,18 @@ fn spoiler_text(w: &World, vanilla: &Placement, got: &Placement, pk: &Pick, trap
         .collect();
     let mut out: String = String::new();
     out.push_str(crate::spoiler::LEGEND);
+    if !junk.is_empty() {
+        let _ = writeln!(out, "{}", jf::summary(junk));
+    }
     let _ = writeln!(out, "Randomized chests");
     for l in &pk.free {
         let name: &str = &w.locs[*l].name;
         let held: String = item_name(w, got, *l);
-        let item: &str = traps.get(name).map(|t| t.as_str()).unwrap_or_else(|| crate::spoiler::shown(&held));
+        let item: String = match (traps.get(name), junk.get(name)) {
+            (Some(t), _) => t.clone(),
+            (None, Some(m)) => jf::label(&held, m),
+            (None, None) => crate::spoiler::shown(&held).to_string(),
+        };
         let _ = writeln!(out, "  {name}: {item} (vanilla {})", crate::spoiler::shown(&item_name(w, vanilla, *l)));
     }
     let _ = writeln!(out, "Playthrough, {} required locations in {} spheres", sp.required.len(), sp.spheres.len());
@@ -905,6 +912,10 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         crate::frost::sprinkle(d, s, seed, &mut seed_file, &p.excluded);
     }
     junk.retain(|l, r| seed_file.placements.get(l).is_some_and(|i| i == r.primary));
+    seed_file.junk = jf::marks(&junk);
+    if let Some(l) = lay.as_mut() {
+        crate::shops::seed::reprice(&mut seed_file, l);
+    }
     if o.race {
         moved.clear();
     }
@@ -915,7 +926,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     };
     let (sp, spheres): (Option<String>, Steps) = if o.spoiler && !o.race {
         let traps: BM<String, String> = crate::frost::prepare(&crate::key_rings::prepare(&seed_file))?.1.into_iter().map(|t| (t.loc, format!("Ice Trap (looks like {})", t.look))).collect();
-        let (mut t, st): (String, Steps) = spoiler_text(&w, &vanilla, &got, &pk, &traps)?;
+        let (mut t, st): (String, Steps) = spoiler_text(&w, &vanilla, &got, &pk, &traps, &seed_file.junk)?;
         if let Some(summary) = &loot_pool {
             t.insert_str(0, &format!("{summary}\n"));
         }

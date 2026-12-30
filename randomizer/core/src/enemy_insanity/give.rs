@@ -345,7 +345,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let lift: f32 = if extra.has(&j.item.actor) { crate::pickup_pack::lift::for_pack(&info, &j.item.actor).unwrap_or(0.0) } else { 0.0 };
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
-        let tell: bool = true;
+        let tell: bool = j.item.tell;
         let use_scene: bool = scene::needs_cutscene(&kind, j.p.pos, spot);
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
@@ -359,7 +359,9 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             }
             let l: &mut Vec<Node> = list(y)?;
             l.push(pickup(&j.item.actor, ph, at, room.clone(), &fl));
-            l.push(tell_actor(TELL, tell_hash(j.h), tell_at, room.clone(), &fl));
+            if tell {
+                l.push(tell_actor(TELL, tell_hash(j.h), tell_at, room.clone(), &fl));
+            }
             if use_scene {
                 let (req, anc, _, _): (Node, Node, u64, u64) = scene::actors(j.h, ph, at, room);
                 l.push(req);

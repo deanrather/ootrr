@@ -106,11 +106,12 @@ fn not_a_patch() -> E {
 }
 
 /// What the mod tells the hints and the check marks about the other worlds.
-fn away(d: &Data, p: &Patch, placed: &std::collections::BTreeMap<String, String>) -> Res<Away> {
+fn away(d: &Data, p: &Patch, recs: &[Record], placed: &std::collections::BTreeMap<String, String>) -> Res<Away> {
     Ok(Away {
         shown: p.foreign.values().map(|f| (f.label.clone(), format!("{}'s {}", plain(&f.player), plain(&f.item)))).collect(),
         items: p.remote.iter().map(|r| (r.item.clone(), format!("{}'s world", plain(&r.player)))).collect(),
         marks: super::checks::wanted(d, placed.keys().map(|s| s.as_str()))?,
+        received: recs.iter().map(|r| r.item.clone()).collect(),
     })
 }
 
@@ -171,7 +172,7 @@ pub fn build_with(p: &Patch, romfs: &P, load: &P, name: &str, host: Host, flair:
             })
             .collect(),
     );
-    let away: Away = away(&d, p, &c.seed.placements)?;
+    let away: Away = away(&d, p, &recs, &c.seed.placements)?;
     let marks: Vec<String> = away.marks.values().cloned().collect();
     let given: Vec<String> = super::checks::given(&plan, &away.marks);
     crate::slice::data::set_away(away);
@@ -254,6 +255,7 @@ mod tests {
             shown: [(label.clone(), "Ami's Master Sword".to_string())].into(),
             items: vec![("Light Arrows".to_string(), "Ami's world".to_string()), ("Forest Medallion".to_string(), "Ami's world".to_string()), ("Rupees (5)".to_string(), "Ami's world".to_string())],
             marks: Default::default(),
+            received: Vec::new(),
         });
         let s = crate::settings::Settings::default();
         let placed = [("KF Midos Top Left Chest".to_string(), label)].into();

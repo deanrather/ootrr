@@ -79,7 +79,7 @@ pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     let mut out: Vec<Hint> = Vec::new();
     let told = |item: &str| d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item));
     for (loc, item) in &seed.placements {
-        if !told(item) || crate::enemy_insanity::check::is_check(loc) {
+        if !told(item) || seed.junk.contains_key(loc) || crate::enemy_insanity::check::is_check(loc) {
             continue;
         }
         let Some(place) = area_in(d, seed, loc) else {

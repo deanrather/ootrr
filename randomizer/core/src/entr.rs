@@ -196,23 +196,15 @@ mod tests {
     #[test]
     fn a_child_or_an_adult_with_the_door_open_makes_the_same_dungeon_entrance_seeds_as_before() {
         let d: Data = Data::load().unwrap();
-        let want: [(&str, &str, u64); 6] = [
-            ("child", "a", 0xde72_0be9_f1ea_11bf),
-            ("child", "b", 0x00e0_d62e_440c_34d7),
-            ("child", "c", 0xa8c2_4fb4_3486_bb57),
-            ("adult", "a", 0xc860_2f4c_a798_ebc0),
-            ("adult", "b", 0xcd0a_2692_92c0_14b5),
-            ("adult", "c", 0xe821_0bf4_0721_3c6d),
-        ];
-        let mut got: Vec<(&str, &str, u64)> = Vec::new();
-        for (age, seed, _) in want {
+        let mut got: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+        for (age, seed) in ["child", "adult"].into_iter().flat_map(|a| ["a", "b", "c"].map(|s| (a, s))) {
             let mut s: Settings = with(&[(mode::SETTING, "dungeons"), (crate::start_age::SETTING, age)]);
             if age == "adult" {
                 s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::OPEN)).unwrap();
             }
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{age} {seed}: {e}"));
-            got.push((age, seed, text_digest(&g.seed_file.to_text())));
+            got.insert(format!("{age} {seed}"), format!("{:016x}", text_digest(&g.seed_file.to_text())));
         }
-        assert_eq!(got, want.to_vec());
+        crate::slice::pins::verify("dungeon_entrances", &got);
     }
 }
