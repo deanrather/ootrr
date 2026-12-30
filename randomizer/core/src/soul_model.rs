@@ -103,7 +103,7 @@ pub fn actor_file(name: &str) -> String {
     format!("Actor/{name}.engine__actor__ActorParam.bgyml")
 }
 
-fn rd(b: &[u8], at: usize) -> Res<u64> {
+pub(crate) fn rd(b: &[u8], at: usize) -> Res<u64> {
     let s: &[u8] = b.get(at..at + 8).ok_or(E::Format("soul model: the model file ends inside a field"))?;
     Ok(u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
 }
@@ -113,17 +113,17 @@ fn text_at(b: &[u8], at: usize) -> Res<&[u8]> {
     b.get(at + 2..at + 2 + len).ok_or(E::Format("soul model: a name leaves the animation file"))
 }
 
-fn f32_at(b: &[u8], at: usize) -> Res<f32> {
+pub(crate) fn f32_at(b: &[u8], at: usize) -> Res<f32> {
     let s: &[u8] = b.get(at..at + 4).ok_or(E::Format("soul model: a value leaves the animation file"))?;
     Ok(f32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
-fn put_f32(b: &mut [u8], at: usize, v: f32) -> Res<()> {
+pub(crate) fn put_f32(b: &mut [u8], at: usize, v: f32) -> Res<()> {
     b.get_mut(at..at + 4).ok_or(E::Format("soul model: a value leaves the animation file"))?.copy_from_slice(&v.to_le_bytes());
     Ok(())
 }
 
-fn u32_at(b: &[u8], at: usize) -> Res<u32> {
+pub(crate) fn u32_at(b: &[u8], at: usize) -> Res<u32> {
     b.get(at..at + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]])).ok_or(E::Format("soul model: a bone animation leaves the file"))
 }
 
@@ -500,7 +500,7 @@ fn cube(v: f32) -> Node {
     Node::Map(["X", "Y", "Z"].iter().map(|k| (k.to_string(), Node::F32(v))).collect())
 }
 
-fn swap_anims(list: &mut Vec<Node>, own: &str, extra: &[String]) -> Res<()> {
+pub(crate) fn swap_anims(list: &mut Vec<Node>, own: &str, extra: &[String]) -> Res<()> {
     list.retain(|e| !e.get(PROJECT_ROW).and_then(Node::as_str).is_some_and(|s| CARRIER_ANIMS.contains(&s)));
     let mut hit: bool = false;
     for e in list.iter_mut() {

@@ -24,7 +24,7 @@ pub const ELINK_REF: &str = "ELinkRef";
 /// fishing pond Heart Piece (Obj_Heart_Piece_MiniGame) does. Without it the item model stands in
 /// its bare pose, centred on the actor, half sunk in the floor, and never turns.
 pub const SPIN: &str = "Rotate_Obj";
-const AUTO_PLAY: &str = "AutoPlayASName";
+pub(crate) const AUTO_PLAY: &str = "AutoPlayASName";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Made {
