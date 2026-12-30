@@ -33,6 +33,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "charge", title: "Charge length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 frames of standing still with the projectile in view." },
         ParamDef { key: "charge_as", title: "Charge AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the charge." },
         ParamDef { key: "charge_fx", title: "Charge effect key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional effect key of this enemy's own effect user, started with the charge and faded out after the shot or when the attack is interrupted." },
+        ParamDef { key: "charge_fx_pulse", title: "Charge effect pulse", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to emit Charge effect key once, or 1 to 120 frames between repeated pulses while charging." },
         ParamDef { key: "face_frames", title: "Turn length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120. The enemy stops turning after this many frames of the charge. 0, or the charge length or more, turns for the whole charge." },
         ParamDef { key: "face_bone", title: "Turning bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to turn the whole enemy. For a rooted enemy that never turns its body (Deku Baba), name the bone to aim at the target with ExecutePhysicsBoneMatrixControl (for example Body_Root). The bone then holds its heading until the opening ends." },
         ParamDef { key: "speed", title: "Shot speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::No, choices: &[], note: "1 to 40 metres a second towards the target." },
@@ -59,6 +60,7 @@ struct Shot<'a> {
     charge: i32,
     charge_as: &'a str,
     charge_fx: &'a str,
+    charge_fx_pulse: i32,
     face_frames: i32,
     face_bone: &'a str,
     speed: f32,
@@ -192,7 +194,14 @@ fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     }
     parts.push(prepare(a, &format!("{seed} prepare"), shot)?);
     if !shot.charge_fx.is_empty() {
-        parts.push(fx::cue(a, &format!("{seed} charge glow"), shot.charge_fx)?);
+        let glow: usize = if shot.charge_fx_pulse > 0 {
+            let emit: usize = fx::cue(a, &format!("{seed} charge glow"), shot.charge_fx)?;
+            let beat: usize = a.add_node(&counter(&format!("{seed} charge glow pulse"), shot.charge_fx_pulse as f32))?;
+            a.add_node(&run_of(&format!("{seed} charge glow loop"), &[emit, beat], true))?
+        } else {
+            fx::cue(a, &format!("{seed} charge glow"), shot.charge_fx)?
+        };
+        parts.push(glow);
     }
     let charge: usize = a.add_node(&timed(&format!("{seed} charge"), &parts))?;
     let fire: usize = shoot(a, &format!("{seed} shoot"), shot)?;
@@ -275,6 +284,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let charge: i32 = param_s32(&CARD, values, "charge", at)?;
     let charge_as: String = param_str(&CARD, values, "charge_as", at)?;
     let charge_fx: String = param_str(&CARD, values, "charge_fx", at)?;
+    let charge_fx_pulse: i32 = param_s32(&CARD, values, "charge_fx_pulse", at)?;
     let face_frames: i32 = param_s32(&CARD, values, "face_frames", at)?;
     let face_bone: String = param_str(&CARD, values, "face_bone", at)?;
     let speed: f32 = param_f32(&CARD, values, "speed", at)?;
@@ -289,8 +299,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if !(12..=120).contains(&charge) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) || !(1.0..=40.0).contains(&speed) {
         return Err(refuse("Use 12 to 120 frames for charge and recovery, 0 to 100 for chance and 1 to 40 for speed".into()).into());
     }
-    if !(0..=120).contains(&follow) || !(0..=120).contains(&face_frames) {
-        return Err(refuse("Use 0 to 120 frames for follow and face_frames".into()).into());
+    if !(0..=120).contains(&follow) || !(0..=120).contains(&face_frames) || !(0..=120).contains(&charge_fx_pulse) {
+        return Err(refuse("Use 0 to 120 frames for follow, face_frames and charge_fx_pulse".into()).into());
+    }
+    if charge_fx_pulse > 0 && charge_fx.is_empty() {
+        return Err(refuse("charge_fx_pulse needs a charge_fx".into()).into());
     }
     let in_action_root: bool = param_bool(&CARD, values, "in_action_root", at)?;
     let hop_step: String = param_str(&CARD, values, "hop_step", at)?;
@@ -378,7 +391,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         }
         None => None,
     };
-    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, hop };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, hop };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     if in_action_root {
