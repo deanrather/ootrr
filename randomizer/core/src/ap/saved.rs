@@ -108,9 +108,10 @@ pub fn int_array_row(name: &str, size: i32) -> Node {
     Node::Map(vec![
         ("DefaultValue".to_string(), Node::I32(0)),
         ("Hash".to_string(), Node::U32(hash(name))),
+        ("OriginalSize".to_string(), Node::I32(size)),
         ("ResetTypeValue".to_string(), Node::I32(RESET_NEW_GAME)),
         ("SaveFileIndex".to_string(), Node::I32(SAVED)),
-        ("Size".to_string(), Node::I32(size)),
+        ("TotalSize".to_string(), Node::I32(size)),
     ])
 }
 
@@ -380,6 +381,35 @@ mod tests {
         assert_eq!(num(&back, "SaveDataOffsetPos"), pos + 2400);
         let l = crate::flags::FlagList::from_byml(&back).unwrap();
         assert!(l.by_hash(hash("RandoAP.Got.00000000012a") as u64).is_some());
+    }
+
+    #[test]
+    fn an_int_array_row_has_the_keys_of_every_vanilla_row_and_both_sizes() {
+        let p: std::path::PathBuf =ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        }
+        let keys = |n: &Node| -> Vec<String> {
+            match n {
+                Node::Map(m) => m.iter().map(|(k, _)| k.clone()).collect(),
+                _ => panic!("the row is not a map"),
+            }
+        };
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let mut y: Byml = rf.read_byml(LIST).unwrap();
+        let ours: Vec<String> = keys(&int_array_row("Ootrr_Test", 40));
+        let n: usize = {
+            let rows: &[Node] = y.root.get("Data").unwrap().get("IntArray").unwrap().as_arr().unwrap();
+            assert!(!rows.is_empty());
+            assert!(rows.iter().all(|r| keys(r) == ours));
+            rows.len()
+        };
+        assert_eq!(add_int_arrays(&mut y, &[("Ootrr_Test".to_string(), 40)]).unwrap(), 1);
+        let back: Byml = Byml::parse(&y.write().unwrap()).unwrap();
+        let row: &Node = &back.root.get("Data").unwrap().get("IntArray").unwrap().as_arr().unwrap()[n];
+        assert_eq!(row.get("OriginalSize"), Some(&Node::I32(40)));
+        assert_eq!(row.get("TotalSize"), Some(&Node::I32(40)));
     }
 
     /// A trap chest Ice Traps turn into a shuffled chest takes a spare flag, and the client, which

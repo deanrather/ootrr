@@ -33,8 +33,7 @@ pub fn eq_s32(a: &mut Ainb, left: usize, right: Option<usize>, seed: &str) -> Re
         Some(r) => s.linked(INT, "IntBase", r, 0),
         None => s.idle(INT, "IntBase", 0i32.to_le_bytes().to_vec()),
     }
-    .out(BOOL, "Bool")
-    .spare(INT, "Int");
+    .out(BOOL, "Bool");
     s.role = QUERY;
     a.add_node(&s)
 }
@@ -47,9 +46,7 @@ pub fn set_int_sum(a: &mut Ainb, name: &str, index: i32, val_src: Option<usize>,
         None => s.constant(INT, "SetValue", 0i32.to_le_bytes().to_vec()),
     }
     .linked(BOOL, "IsDrive", drive_src, drive_plug)
-    .constant(STR, "GameDataNameInt", n)
-    .spare(BOOL, "IsDrive")
-    .spare(INT, "SetValue");
+    .constant(STR, "GameDataNameInt", n);
     s.role = QUERY;
     a.add_node(&s)
 }
@@ -141,7 +138,7 @@ pub fn wire_actor(a: &mut Ainb, actor_el: usize, family: &str, slot: i32, seed: 
     let dead_flag: String = format!("{DEAD_PREFIX}{family}");
     let gen_el: usize = get_int(a, &gen_flag, -1, &format!("{seed} gen"))?;
     let dead_el: usize = get_int(a, &dead_flag, slot, &format!("{seed} dead"))?;
-    let eq_el: usize = eq_s32(a, dead_el, Some(gen_el),&format!("{seed} eq"))?;
+    let eq_el: usize = eq_s32(a, dead_el, Some(gen_el), &format!("{seed} eq"))?;
     let dead_plug: i16 = a.read_out(actor_el, BOOL, DEAD)?;
     let set_el: usize = set_int_sum(a, &dead_flag, slot, Some(gen_el), actor_el, dead_plug, &format!("{seed} set"))?;
     let del_in: usize = a.find_in(actor_el, BOOL, DELETE).ok_or(E::Format("respawn logic: actor lacks Logic_Delete"))?;
