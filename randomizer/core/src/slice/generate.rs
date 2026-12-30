@@ -126,10 +126,14 @@ pub fn allowed(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     }
     let here: Option<&str> = w.regions[w.locs[l].region].dungeon.as_deref();
-    if scoped(p, &i.kind) {
+    let regional: bool = crate::progressive_compasses::is_region(&i.name);
+    if regional && !crate::progressive_compasses::spot_ok(d, p, i, name) {
+        return false;
+    }
+    if !regional && scoped(p, &i.kind) {
         return i.dungeon.is_some() && i.dungeon.as_deref() == here;
     }
-    if crate::slice::dungeon_items::handles(p, &i.kind) {
+    if !regional && crate::slice::dungeon_items::handles(p, &i.kind) {
         return crate::slice::dungeon_items::spot_ok(d, w, p, i, l);
     }
     if p.keys_roam() && i.kind == "SmallKey" {
@@ -508,6 +512,10 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     }
     if p.enemy_souls || p.gold_souls {
         let n: Vec<String> = crate::enemy_souls::pool::add(d, w, p, free, &mut base, seed)?;
+        p.notes.extend(n);
+    }
+    if p.compasses {
+        let n: Vec<String> = crate::progressive_compasses::add(d, w, p, free, &mut base)?;
         p.notes.extend(n);
     }
     if p.rewards.trade {

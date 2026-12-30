@@ -74,6 +74,7 @@
   "prize_reveal": {"true": {"randomness": -1, "difficulty": -1}},
   "prize_text": {"true": {"randomness": -1, "difficulty": -1}},
   "progression_places": {"unticked": {"randomness": -5}},
+  "progressive_compasses": {"true": {"randomness": 2, "difficulty": -3}},
   "random_enemy_sizes": {"true": {"randomness": 10, "difficulty": 5}},
   "random_fuses": {"true": {"randomness": 1, "difficulty": 1}},
   "random_start_location": {"true": {"randomness": 5, "difficulty": 2}},

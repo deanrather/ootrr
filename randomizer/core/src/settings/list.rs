@@ -926,6 +926,7 @@ pub fn build() -> Schema {
     s.extend(crate::shops::plan::settings());
     s.extend(crate::skull_repeat::settings());
     s.extend(crate::key_rings::settings());
+    s.push(crate::progressive_compasses::setting());
     s.push(
         Setting::choice(85, "shuffle_entrances", "shuffle", "Entrances", "off")
             .tip("Which doors and transitions lead somewhere else. Entrances are coupled, so the way back always returns you to the door you came in by. Experimental. Only Off and Dungeons work in this build.")

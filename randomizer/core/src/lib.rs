@@ -99,6 +99,7 @@ pub mod qol;
 pub mod race;
 pub mod progression_places;
 pub mod progressive;
+pub mod progressive_compasses;
 pub mod no_bag_view;
 pub mod required;
 pub mod arrow_gimmicks;

@@ -2,6 +2,7 @@ const ALIASES = {
   shuffle_entrances: "er entrance randomizer",
   shuffle_smallkeys: "keysanity",
   shuffle_bosskeys: "keysanity bk",
+  progressive_compasses: "compass map tracker checks regional area upgrade golden badge souls",
   shuffle_skulltulas: "gs skulls tokens tokensanity",
   disabled_locations: "exclude excluded",
   shuffle_scrubs: "deku scrubsanity",
