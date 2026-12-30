@@ -1004,7 +1004,7 @@ mod tests {
     }
 
     #[test]
-    fn the_setting_off_writes_nothing_and_dmt_logic_stays_vanilla() {
+    fn the_setting_off_writes_nothing_and_on_edits_only_child_trail_logic() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
@@ -1015,7 +1015,8 @@ mod tests {
         let empty_sel: Selection = select(data().unwrap(), 0, "seed");
         assert!(stage(&mut rf, &none, &empty_sel, SM::Off).unwrap().is_empty());
         let full: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts { extra_hazards: 100, ..crate::difficulty::Opts::default() }, &none, "seed").unwrap();
-        assert!(full.iter().all(|o| !o.path.ends_with(".logic.module.ainb") || !o.path.contains("DeathMountainTrail")));
+        let trail: BS<String> = full.iter().map(|o| o.path.clone()).filter(|p| p.ends_with(".logic.module.ainb") && p.contains("DeathMountainTrail")).collect();
+        assert_eq!(trail, crate::difficulty::child_dmt::sources().into_iter().collect::<BS<String>>());
     }
 
     fn slugs(rf: &mut Romfs, sel: &Selection, souls: SM) -> Vec<(String, Option<Node>)> {

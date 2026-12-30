@@ -1,6 +1,7 @@
 pub mod ambush;
 pub mod banc_rails;
 pub mod boulders;
+pub mod child_dmt;
 pub mod fire_boulders;
 pub mod fireballs;
 pub mod gates;
@@ -793,6 +794,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.extra_hazards > 0 {
         let sel: hazard_data::Selection = hazard_data::select(hazard_data::data()?, o.extra_hazards as u8, seed);
         step(rf, &mut outs, have, |rf, have| stage_hazards_with_mode(rf, have, &sel, soul_mode))?;
+        step(rf, &mut outs, have, child_dmt::stage)?;
         if let Some(n) = sel.note() {
             notes.push(n);
         }
