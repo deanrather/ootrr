@@ -2,6 +2,22 @@
  "about": "Kind/place pairs somebody saw in the game, with the answer the fit rule must give. expect: refuse (the kind must not go there), pose (it must go there), refuse_or_pose (either, but a pose must keep min_y and max_y). min_y and max_y are heights in metres. known_gap: the rule gets it wrong today, and the text says what cures it; the test fails when a gap is cured, so that the mark comes out. with_anchors: the kind's anchors are read as this instead.",
  "cases": [
   {
+   "id": "shadow-boat-riders",
+   "kinds": ["Enemy_Stalfos", "Enemy_C_Gerudo", "Enemy_Dinolfos", "Enemy_Lizalfos", "Enemy_ReDead"],
+   "placements": ["333a59b46b74422f"],
+   "expect": "pose",
+   "why": "First Stalfos on the Shadow Temple ship. These kinds may ride a moving floor. Dinolfos, Lizalfos and ReDead get a ship patch in a seed that puts them there.",
+   "seen": "Stalfos and the Gerudo thief stayed aboard in hands-on playtests. Dinolfos and Lizalfos fell without the patch, and the patched ones and the ReDead are not played yet"
+  },
+  {
+   "id": "shadow-boat-refused",
+   "kinds": ["Enemy_Keese", "Enemy_C_DarkLink", "Enemy_C_MoblinSpear", "Enemy_Dekubaba", "Enemy_C_TektiteBlue"],
+   "placements": ["333a59b46b74422f"],
+   "expect": "refuse",
+   "why": "First Stalfos on the Shadow Temple ship. The deck moves at 3.5 m/s over a void with no railing, and these kinds are not known to ride it.",
+   "seen": "not played, refused because rides_moving_floor is not set"
+  },
+  {
    "id": "tomb-poe-front",
    "kinds": ["Enemy_Poe"],
    "placements": ["9b68efc6a861c030", "2c5344aa5c222122"],

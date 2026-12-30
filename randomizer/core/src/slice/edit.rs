@@ -924,6 +924,7 @@ pub fn build_data_held_with(
     crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
     let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == crate::difficulty::gates::LEEVER_GIANT));
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
+    let riding: crate::fight::moving_floor::Riding = crate::fight::moving_floor::scan(&mut rf, &late)?;
     let sized_placed: Vec<(String, crate::difficulty::size_data::Tier)> = match p.difficulty.sizes()? {
         Some(t) => crate::difficulty::size_place::placed(&mut rf, &late, t)?,
         None => Vec::new(),
@@ -1008,10 +1009,11 @@ pub fn build_data_held_with(
     };
     let mut extra_skipped: Vec<crate::fight::extra::SkippedEntry> = loaded_extra.as_ref().map(|l| l.skipped.clone()).unwrap_or_default();
     let mut extra_warnings: Vec<String> = loaded_extra.as_ref().map(|l| l.warnings.clone()).unwrap_or_default();
-    let (enemy_layers, refused_enemies): (crate::fight::recipe::Layers, BS<String>) = match &loaded_extra {
+    let (mut enemy_layers, refused_enemies): (crate::fight::recipe::Layers, BS<String>) = match &loaded_extra {
         Some(l) => l.build_layers(p.difficulty.enhance_enemies.enabled, behaviors.strict, &mut extra_skipped, &mut extra_warnings)?,
         None => (crate::fight::recipe::Layers::enhanced(p.difficulty.enhance_enemies.enabled), BS::new()),
     };
+    enemy_layers.riding = riding;
     let mut manifest_actors: BM<String, crate::fight::manifest::ManifestActor> = BM::new();
     let mut manifest_projectiles: Vec<crate::fight::manifest::ManifestProjectile> = Vec::new();
     let mut manifest_flags: BM<String, i32> = BM::new();
@@ -1091,6 +1093,7 @@ pub fn build_data_held_with(
             &refused_enemies,
             p.difficulty.enhance_enemies.enabled,
             behaviors.strict,
+            &enemy_layers.riding,
             &mut manifest_actors,
             &mut manifest_projectiles,
             &mut manifest_flags,
@@ -1103,6 +1106,7 @@ pub fn build_data_held_with(
         &pk,
         &mut rst,
         p.difficulty.enhance_enemies.enabled,
+        &enemy_layers.riding,
         &mut manifest_actors,
         &mut manifest_projectiles,
         &mut manifest_flags,

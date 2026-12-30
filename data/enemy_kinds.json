@@ -2139,6 +2139,8 @@
   },
   "Enemy_C_Dodongo": {
     "name": "Custom Dodongo",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "No jump. The build stops its walk home when it is placed on the Shadow Temple ship. Not played there",
     "rank": 4,
     "source": "custom",
     "type": "ordinary",
@@ -2260,6 +2262,8 @@
   },
   "Enemy_C_FloormasterMini": {
     "name": "Custom Floormaster (Mini)",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "No jump node in its files. The build stops its walk home when it is placed on the Shadow Temple ship. Not played there",
     "source": "custom",
     "type": "ordinary",
     "base": "Enemy_Floormaster_Little",
@@ -2310,6 +2314,8 @@
   },
   "Enemy_C_Gerudo": {
     "name": "Custom Gerudo Thief",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "The Gerudo thief was seen to stay on the Shadow Temple ship in a hands-on playtest",
     "rank": 7,
     "source": "custom",
     "type": "miniboss",
@@ -2577,6 +2583,8 @@
   },
   "Enemy_C_KnuckleBlack": {
     "name": "Custom Iron Knuckle (Black)",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "An Iron Knuckle was seen to stay on the Shadow Temple ship in a hands-on playtest",
     "rank": 8,
     "source": "custom",
     "type": "miniboss",
@@ -2632,6 +2640,8 @@
   },
   "Enemy_C_KnuckleSilver": {
     "name": "Custom Iron Knuckle (Silver)",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "Same family as the Iron Knuckle seen to stay on the Shadow Temple ship, this one not played there",
     "rank": 8,
     "source": "custom",
     "type": "miniboss",
@@ -2687,6 +2697,8 @@
   },
   "Enemy_C_KnuckleWhite": {
     "name": "Custom Iron Knuckle (White)",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "An Iron Knuckle was seen to stay on the Shadow Temple ship in a hands-on playtest",
     "rank": 8,
     "source": "custom",
     "type": "miniboss",
@@ -2957,6 +2969,8 @@
   },
   "Enemy_C_MoblinClub": {
     "name": "Custom Moblin (Club)",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "No jump. The build stops its walk home when it is placed on the Shadow Temple ship. Not played there",
     "rank": 3,
     "source": "custom",
     "type": "ordinary",
@@ -3586,6 +3600,8 @@
   },
   "Enemy_C_Stalchild": {
     "name": "Custom Stalchild",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "From the game files: no jump and no walk home. Not played on the Shadow Temple ship",
     "rank": 2,
     "source": "custom",
     "type": "ordinary",
@@ -3642,6 +3658,8 @@
   },
   "Enemy_C_StalchildBig": {
     "name": "Custom Stalchild (Big)",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "From the game files: no jump and no walk home. Not played on the Shadow Temple ship",
     "rank": 4,
     "source": "custom",
     "type": "ordinary",
@@ -4638,6 +4656,8 @@
   },
   "Enemy_Dinolfos": {
     "name": "Dinolfos",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "Fell off the Shadow Temple ship unpatched. The build patches it when it is placed there, and the patched one is not played",
     "rank": 6,
     "source": "vanilla",
     "type": "ordinary",
@@ -7655,6 +7675,8 @@
   },
   "Enemy_Gibdo": {
     "name": "Gibdo",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "No jump. The build stops its walk home when it is placed on the Shadow Temple ship. Not played there",
     "rank": 7,
     "source": "vanilla",
     "type": "ordinary",
@@ -7883,6 +7905,8 @@
   },
   "Enemy_Gohma_Larva": {
     "name": "Gohma Larva",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "The build patches it to ride and stops its walk home when it is placed on the Shadow Temple ship. Not played there",
     "rank": 1,
     "source": "vanilla",
     "type": "ordinary",
@@ -9417,6 +9441,8 @@
   },
   "Enemy_LikeLike": {
     "name": "Like Like",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "No jump. The build stops its walk home when it is placed on the Shadow Temple ship. Not played there",
     "rank": 3,
     "source": "vanilla",
     "type": "ordinary",
@@ -9552,6 +9578,8 @@
   },
   "Enemy_Lizalfos": {
     "name": "Lizalfos",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "Fell off the Shadow Temple ship unpatched. The build patches it when it is placed there, and the patched one is not played",
     "rank": 5,
     "source": "vanilla",
     "type": "ordinary",
@@ -12693,6 +12721,8 @@
   },
   "Enemy_ReDead": {
     "name": "ReDead",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "No jump. The build stops its walk home when it is placed on the Shadow Temple ship. Not played there",
     "rank": 7,
     "source": "vanilla",
     "type": "ordinary",
@@ -15214,6 +15244,8 @@
   },
   "Enemy_Stalfos": {
     "name": "Stalfos",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "The Shadow Temple ship's own enemy",
     "rank": 6,
     "source": "vanilla",
     "type": "ordinary",
@@ -15367,6 +15399,8 @@
   },
   "Enemy_Stalfos_ForChild": {
     "name": "Stalfos (Child)",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "Fights like the Shadow Temple ship's own Stalfos, not played there",
     "rank": 6,
     "source": "vanilla",
     "type": "ordinary",
@@ -15470,6 +15504,8 @@
   },
   "Enemy_Stalfos_Weak": {
     "name": "Stalfos (Weak)",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "Fights like the Shadow Temple ship's own Stalfos, not played there",
     "rank": 6,
     "source": "vanilla",
     "type": "miniboss",
@@ -16303,6 +16339,8 @@
   },
   "Enemy_TorchSlug": {
     "name": "Torch Slug",
+    "rides_moving_floor": true,
+    "rides_moving_floor_note": "The build patches it to ride and stops its walk home when it is placed on the Shadow Temple ship. Not played there",
     "rank": 5,
     "source": "vanilla",
     "type": "ordinary",

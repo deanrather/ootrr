@@ -13,7 +13,8 @@ use crate::fight::manifest::{
     builder_version, catalogue_sha256, check_not_seed_dir, compute_built_files_sha256, projectile_sync,
     Manifest, ManifestActor, ManifestFlag, ManifestProjectile, FOUNDATION_VERSION, STANDALONE_DETAILS,
 };
-use crate::fight::recipe::{Layers, Recipe};
+use crate::fight::moving_floor::Riding;
+use crate::fight::recipe::{ride, Layers, Recipe};
 use crate::mod_out::{mod_id, MOD_TOML};
 use crate::modpack::{Host, Pack};
 use crate::qol::edit_zs;
@@ -184,6 +185,7 @@ pub fn apply_extra_in_place(
     refused_enemies: &BS<String>,
     enhanced: bool,
     strict: bool,
+    riding: &Riding,
     actors: &mut BM<String, ManifestActor>,
     projectiles: &mut Vec<ManifestProjectile>,
     gamedata_flags: &mut BM<String, i32>,
@@ -199,6 +201,7 @@ pub fn apply_extra_in_place(
         enhanced,
         strict,
         None,
+        riding,
         actors,
         projectiles,
         gamedata_flags,
@@ -217,6 +220,7 @@ fn apply_extra_in_place_filtered(
     enhanced: bool,
     strict: bool,
     only: Option<&BS<String>>,
+    riding: &Riding,
     actors: &mut BM<String, ManifestActor>,
     projectiles: &mut Vec<ManifestProjectile>,
     gamedata_flags: &mut BM<String, i32>,
@@ -249,7 +253,10 @@ fn apply_extra_in_place_filtered(
             None => recipe,
         };
         let resolved: Recipe = match combined.resolve_layers(None, enhanced, true, &[]) {
-            Ok(r) => r,
+            Ok(mut r) => {
+                ride(&mut r, riding);
+                r
+            }
             Err(e) => {
                 record_skip(strict, skipped, warnings, &label, &enemy, e.to_string())?;
                 continue;
@@ -351,11 +358,12 @@ pub fn apply_shipped_in_place(
     pk: &Pack,
     rst: &mut Option<Rst>,
     enhanced: bool,
+    riding: &Riding,
     actors: &mut BM<String, ManifestActor>,
     projectiles: &mut Vec<ManifestProjectile>,
     gamedata_flags: &mut BM<String, i32>,
 ) -> Res<usize> {
-    apply_shipped_in_place_filtered(rf, pk, rst, enhanced, None, actors, projectiles, gamedata_flags)
+    apply_shipped_in_place_filtered(rf, pk, rst, enhanced, None, riding, actors, projectiles, gamedata_flags)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -365,6 +373,7 @@ fn apply_shipped_in_place_filtered(
     rst: &mut Option<Rst>,
     enhanced: bool,
     only: Option<&BS<String>>,
+    riding: &Riding,
     actors: &mut BM<String, ManifestActor>,
     projectiles: &mut Vec<ManifestProjectile>,
     gamedata_flags: &mut BM<String, i32>,
@@ -380,6 +389,7 @@ fn apply_shipped_in_place_filtered(
         if !is_boss && !has_friendly_fire_op(&resolved.changes) && pack_supports_friendly_fire(rf, &resolved.enemy) {
             resolved.changes.insert(0, friendly_fire_op());
         }
+        ride(&mut resolved, riding);
         if resolved.changes.is_empty() {
             continue;
         }
@@ -395,22 +405,28 @@ fn apply_shipped_in_place_filtered(
         record_stage_records(recs, &layers, actors, projectiles, gamedata_flags);
     }
     if let Ok(kd) = crate::enemy_rando::data::data() {
-        let mut ids: Vec<&str> = kd.kinds.values().filter(|k| is_default_friendly_fire_target(k)).map(|k| k.id.as_str()).collect();
-        ids.sort_unstable();
+        let targets: BS<&str> = kd.kinds.values().filter(|k| is_default_friendly_fire_target(k)).map(|k| k.id.as_str()).collect();
+        let ids: BS<&str> = targets.iter().copied().chain(riding.keys().map(String::as_str)).collect();
         for enemy in ids {
-            if actors.contains_key(enemy) || only.is_some_and(|set| !set.contains(enemy)) || !pack_supports_friendly_fire(rf, enemy) {
+            let rides: bool = riding.contains_key(enemy);
+            if actors.contains_key(enemy) || only.is_some_and(|set| !set.contains(enemy)) {
                 continue;
             }
-            let r: Recipe = Recipe {
+            let hurts: bool = targets.contains(enemy) && pack_supports_friendly_fire(rf, enemy);
+            if !hurts && !rides {
+                continue;
+            }
+            let mut r: Recipe = Recipe {
                 format: crate::fight::recipe::FORMAT_V2,
                 enemy: enemy.to_string(),
                 base: enemy.to_string(),
-                changes: vec![friendly_fire_op()],
+                changes: if hurts { vec![friendly_fire_op()] } else { Vec::new() },
                 enhanced: Vec::new(),
                 multiplayer: Vec::new(),
                 inherit_base_layers: true,
                 layout: None,
             };
+            ride(&mut r, riding);
             let mut recs: Vec<StageRecord> = Vec::new();
             let res: Res<usize> = pk::write_staged(rf, pk, rst, "friendly fire: no size table", |rf, have, t| {
                 let (m, _notes, rec): (pk::Made, Vec<fa::Note>, Vec<StageRecord>) =
@@ -419,10 +435,14 @@ fn apply_shipped_in_place_filtered(
                 recs = rec;
                 Ok(m)
             });
-            if let Ok(n) = res {
-                written += n;
-                let layers: Vec<String> = active_layers(false, false);
-                record_stage_records(recs, &layers, actors, projectiles, gamedata_flags);
+            match res {
+                Ok(n) => {
+                    written += n;
+                    let layers: Vec<String> = active_layers(false, false);
+                    record_stage_records(recs, &layers, actors, projectiles, gamedata_flags);
+                }
+                Err(e) if rides => return Err(e),
+                Err(_) => {}
             }
         }
     }
@@ -611,6 +631,7 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
             opts.enhanced,
             opts.strict_behaviors,
             only_set.as_ref(),
+            &Riding::new(),
             &mut actors,
             &mut projectiles,
             &mut gamedata_flags,
@@ -624,6 +645,7 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
         &mut rst,
         opts.enhanced,
         only_set.as_ref(),
+        &Riding::new(),
         &mut actors,
         &mut projectiles,
         &mut gamedata_flags,

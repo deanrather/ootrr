@@ -105,6 +105,10 @@
           "type": "string",
           "minLength": 1
         },
+        "moving_floor": {
+          "description": "True: the spot stands on a floor that moves in the game (the Shadow Temple ship). Only kinds with rides_moving_floor true, and the spot's own kind, may stand there. Absent means false.",
+          "type": "boolean"
+        },
         "always": {
           "description": "Extra placements only: when true, always included whenever the setting is on (e.g. special encounters and ambushes), regardless of multiplier.",
           "type": "boolean"

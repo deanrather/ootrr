@@ -225,7 +225,14 @@ pub fn is_open(g: Group) -> bool {
     !matches!(g, Group::BelowRooted)
 }
 
+fn overboard(k: &Kind, p: &Pl) -> bool {
+    p.moving_floor && k.id != p.kind && k.rides_moving_floor != Some(true)
+}
+
 pub fn seat<'a>(k: &Kind, p: &'a Pl, scale: f64) -> Result<(Pose, Option<&'a AltSpot>), W> {
+    if overboard(k, p) {
+        return Err(W::FitMoving);
+    }
     let got: Result<Pose, W> = match points().map_err(|_| W::PointBlank)?.get(&p.id) {
         None => fit_why(k, p.spot.as_ref(), scale).map(|()| Pose { pos: p.pos, group: Group::Today }),
         Some(row) => pose(k, p, row, scale).and_then(|q| {
@@ -265,6 +272,9 @@ fn hanging(p: &Pl, row: &Row, s: &Spot, n: Need) -> Result<Pose, W> {
 pub fn pose(k: &Kind, p: &Pl, row: &Row, scale: f64) -> Result<Pose, W> {
     if p.kind == k.id {
         return Ok(Pose { pos: p.pos, group: Group::Original });
+    }
+    if overboard(k, p) {
+        return Err(W::FitMoving);
     }
     let on_ground: bool = k.anchors.iter().any(|a| matches!(a, A::Floor | A::Sand));
     let in_air: bool = !on_ground && k.anchors.contains(&A::Air);
@@ -355,6 +365,25 @@ mod tests {
         k.id = p.kind.clone();
         let r: Row = row(blind(None), vec![]);
         assert_eq!(go(&k, &p, &r), Ok(Pose { pos: p.pos, group: Group::Original }));
+    }
+
+    #[test]
+    fn feat_the_ship_takes_nineteen_kinds_at_the_stalfos_own_spot_and_says_why_it_refuses_the_rest() {
+        let d: &crate::enemy_rando::data::Data = data().unwrap();
+        for id in ["333a59b46b74422f", "74d22224d4c1f770"] {
+            let p: &Pl = d.placement(id).unwrap();
+            let bag: Vec<&Kind> = d.placeable();
+            let fits: Vec<&Kind> = bag.iter().copied().filter(|k| seat(k, p, 1.0).is_ok()).collect();
+            assert_eq!(fits.len(), 19, "{:?}", fits.iter().map(|k| k.id.as_str()).collect::<Vec<_>>());
+            for k in bag {
+                let row: Result<Pose, W> = pose(k, p, &points().unwrap()[id], 1.0);
+                if k.rides_moving_floor == Some(true) {
+                    assert_eq!(row.map(|q| q.pos), Ok(p.pos), "{}", k.id);
+                } else {
+                    assert_eq!((seat(k, p, 1.0).map(|_| ()), row.map(|_| ())), (Err(W::FitMoving), Err(W::FitMoving)), "{}", k.id);
+                }
+            }
+        }
     }
 
     fn swappable() -> Vec<&'static Pl> {

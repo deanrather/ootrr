@@ -15,6 +15,7 @@ mod miniboss;
 mod overhead;
 mod poe;
 mod projectile;
+mod ride;
 mod selector_row;
 mod skulltula;
 mod spin;
@@ -356,6 +357,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     skulltula::WEB_SLAM_CARD,
     back_walk::CARD,
     arrow_dodge::CARD,
+    ride::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
         name: "Gohma Claw Windup",
@@ -887,7 +889,7 @@ pub fn can_feint(es: &[Entry], r: &crate::fight::recipe::Recipe) -> bool {
 pub fn category_of(id: &str) -> &'static str {
     if id.contains("perception") || id.contains("sight") || id.contains("indoor") || id.contains("daytime") || id.contains("visible") {
         "Perception & Detection"
-    } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
+    } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") || id.contains("moving_floor") {
         "Movement & Terrain"
     } else if id == "feint" || id == "selector_row" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
@@ -1045,6 +1047,7 @@ pub(super) fn apply(
         "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
         "back_walk" => back_walk::apply(base_pack, rf, n, st, at, values),
         "arrow_dodge" => arrow_dodge::apply(base_pack, rf, n, st, at, values),
+        "ride_moving_floor" => ride::apply(base_pack, rf, n, st, at),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {
@@ -3628,7 +3631,8 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 84);
+        assert_eq!(all.len(), 85);
+        assert!(find("ride_moving_floor").unwrap().params.is_empty());
         assert_eq!(find("action_cap").unwrap().params.len(), 4);
         assert_eq!(find("flying_aggression").unwrap().params.len(), 3);
         assert_eq!(category_of("flying_aggression"), "Combat & Attacks");

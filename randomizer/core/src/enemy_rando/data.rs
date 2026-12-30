@@ -268,6 +268,7 @@ pub struct Kind {
     pub enters_voids_note: Option<String>,
     pub enters_water: Option<bool>,
     pub enters_water_note: Option<String>,
+    pub rides_moving_floor: Option<bool>,
     pub spawns_alone: Option<bool>,
     pub companions: Vec<String>,
     pub max_per_room: Option<u32>,
@@ -390,6 +391,7 @@ pub struct Placement {
     pub drop: Option<String>,
     pub can_be_swapped: bool,
     pub cannot_be_swapped_reason: Option<String>,
+    pub moving_floor: bool,
     pub always: bool,
     pub behavior: Option<String>,
     pub generated: Option<String>,
@@ -693,6 +695,11 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
     if water.is_some() && wet.is_none() {
         return Err(bad(w, "enters_water_note", "is missing, and enters_water is not null"));
     }
+    let rides: Option<bool> = if j.get("rides_moving_floor").is_some() { maybe(j, w, "rides_moving_floor", J::as_bool, "true, false or null")? } else { None };
+    let ridden: Option<String> = reason(j, w, "rides_moving_floor", "rides_moving_floor_note", true)?;
+    if rides.is_some() && ridden.is_none() {
+        return Err(bad(w, "rides_moving_floor_note", "is missing, and rides_moving_floor is not null"));
+    }
     let (ex, ex_why): (bool, Option<String>) = exempt(j, w)?;
     let k: Kind = Kind {
         soul_exempt: ex,
@@ -718,6 +725,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         enters_voids_note: seen,
         enters_water: water,
         enters_water_note: wet,
+        rides_moving_floor: rides,
         spawns_alone: maybe(j, w, "spawns_alone", J::as_bool, "true or false")?,
         companions: must(j, w, "companions", texts, "a list of text")?,
         max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
@@ -782,6 +790,7 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
         drop: must(j, w, "drop", |v: &J| or_null(v.get("location")?, text), "an object with location")?,
         can_be_swapped: can,
         cannot_be_swapped_reason: why,
+        moving_floor: if j.get("moving_floor").is_some() { must(j, w, "moving_floor", J::as_bool, "true or false")? } else { false },
         always: if j.get("always").is_some() { must(j, w, "always", J::as_bool, "true or false")? } else { false },
         behavior: if j.get("behavior").is_some() { maybe(j, w, "behavior", text, "text")? } else { None },
         generated: if j.get("generated").is_some() { maybe(j, w, "generated", text, "text")? } else { None },
@@ -1233,6 +1242,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
             drop: None,
             can_be_swapped: true,
             cannot_be_swapped_reason: None,
+            moving_floor: false,
             always: false,
             behavior: None,
             generated: None,

@@ -68,6 +68,8 @@
         "enters_voids_note": { "type": "string", "minLength": 1, "description": "Required when enters_voids is true or false: where and when it was seen." },
         "enters_water": { "type": ["boolean", "null"], "description": "True: seen to walk into deep water and get stuck or stop fighting there. The kind is refused where water_near. Missing or null: not seen." },
         "enters_water_note": { "type": "string", "minLength": 1, "description": "Required when enters_water is true or false: where and when it was seen." },
+        "rides_moving_floor": { "type": ["boolean", "null"], "description": "True: may be placed where moving_floor is true, a deck that moves in the game. False, null or missing: refused there." },
+        "rides_moving_floor_note": { "type": ["string", "null"], "minLength": 1, "description": "Required when rides_moving_floor is true or false: what was seen, or why the kind is expected to stay aboard." },
         "spawns_alone": { "type": ["boolean", "null"] },
         "companions": { "type": "array", "items": { "type": "string" } },
         "max_per_room": { "type": ["integer", "null"], "minimum": 1 },
@@ -140,6 +142,7 @@
         { "if": { "properties": { "can_be_randomly_placed": { "const": true } } }, "then": { "properties": { "can_be_hand_placed": { "const": true } } } },
         { "if": { "properties": { "enters_voids": { "type": "boolean" } } }, "then": { "required": ["enters_voids_note"] } },
         { "if": { "properties": { "enters_water": { "type": "boolean" } }, "required": ["enters_water"] }, "then": { "required": ["enters_water_note"] } },
+        { "if": { "properties": { "rides_moving_floor": { "type": "boolean" } }, "required": ["rides_moving_floor"] }, "then": { "properties": { "rides_moving_floor_note": { "type": "string" } }, "required": ["rides_moving_floor_note"] } },
         { "if": { "properties": { "source": { "const": "custom" } } }, "then": { "properties": { "base": { "type": "string", "minLength": 1 } } } },
         { "if": { "properties": { "source": { "const": "vanilla" } } }, "then": { "properties": { "base": { "type": "null" } } } }
       ]

@@ -429,6 +429,7 @@ impl LoadedExtra {
                 overlays,
                 overlay_files,
                 cards: Some(self.cards.clone()),
+                riding: BM::new(),
             },
             refused_enemies,
         ))

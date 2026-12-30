@@ -584,7 +584,7 @@ fn settle(a: &Nd, n: &mut Nd, (from, to): (&ed::Kind, &ed::Kind), tilts: bool, p
     let Some(m) = mount_of(a) else {
         return fate;
     };
-    let yaw: f64 = match m {
+    let yaw: f32 = match m {
         Mount::Wall(yaw) | Mount::Ceiling(yaw) => yaw,
     };
     set_rot(n, [0.0, yaw, 0.0]);
