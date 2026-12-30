@@ -1,8 +1,8 @@
 use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::{audit, Ainb, Input};
+use crate::ainb::{audit, Ainb, Input, Param};
 use crate::difficulty::respawn::killer::{DEAD_PREFIX, GEN_PREFIX};
 use crate::error::{Error as E, Res};
-use crate::gerudo_card::{multi_node, BOOL, OR, TRUE_OUT};
+use crate::gerudo_card::{multi_node, BOOL, MULTI, OR, TRUE_OUT};
 
 pub const SIMPLE_ACTOR: &str = "ActorLogicSimpleActor";
 pub const GET_INT: &str = "HoldGameDataGetIntSimple";
@@ -27,25 +27,29 @@ pub fn get_int(a: &mut Ainb, name: &str, index: i32, seed: &str) -> Res<usize> {
     a.add_node(&s)
 }
 
-pub fn eq_s32(a: &mut Ainb, left: usize, right: usize, seed: &str) -> Res<usize> {
-    let mut s: Spec = Spec::node(EQ_S32, seed)
-        .linked(INT, "Int", left, 0)
-        .linked(INT, "IntBase", right, 0)
-        .out(BOOL, "Bool")
-        .spare(INT, "Int");
+pub fn eq_s32(a: &mut Ainb, left: usize, right: Option<usize>, seed: &str) -> Res<usize> {
+    let s: Spec = Spec::node(EQ_S32, seed).linked(INT, "Int", left, 0);
+    let mut s: Spec = match right {
+        Some(r) => s.linked(INT, "IntBase", r, 0),
+        None => s.idle(INT, "IntBase", 0i32.to_le_bytes().to_vec()),
+    }
+    .out(BOOL, "Bool")
+    .spare(INT, "Int");
     s.role = QUERY;
     a.add_node(&s)
 }
 
-pub fn set_int_sum(a: &mut Ainb, name: &str, index: i32, val_src: usize, drive_src: usize, drive_plug: i16, seed: &str) -> Res<usize> {
+pub fn set_int_sum(a: &mut Ainb, name: &str, index: i32, val_src: Option<usize>, drive_src: usize, drive_plug: i16, seed: &str) -> Res<usize> {
     let n: Vec<u8> = a.pool.add(name).to_le_bytes().to_vec();
-    let mut s: Spec = Spec::node(SET_INT_SUM, seed)
-        .idle(INT, "GameDataArrayIndex", index.to_le_bytes().to_vec())
-        .linked(INT, "SetValue", val_src, 0)
-        .linked(BOOL, "IsDrive", drive_src, drive_plug)
-        .constant(STR, "GameDataNameInt", n)
-        .spare(BOOL, "IsDrive")
-        .spare(INT, "SetValue");
+    let s: Spec = Spec::node(SET_INT_SUM, seed).idle(INT, "GameDataArrayIndex", index.to_le_bytes().to_vec());
+    let mut s: Spec = match val_src {
+        Some(v) => s.linked(INT, "SetValue", v, 0),
+        None => s.constant(INT, "SetValue", 0i32.to_le_bytes().to_vec()),
+    }
+    .linked(BOOL, "IsDrive", drive_src, drive_plug)
+    .constant(STR, "GameDataNameInt", n)
+    .spare(BOOL, "IsDrive")
+    .spare(INT, "SetValue");
     s.role = QUERY;
     a.add_node(&s)
 }
@@ -63,6 +67,13 @@ pub fn add_simple_actor(a: &mut Ainb, inst: &str, seed: &str) -> Res<usize> {
     a.add_node(&s)
 }
 
+fn reads_multi(a: &Ainb, el: usize, src: usize) -> bool {
+    a.input_ids(el, BOOL).into_iter().filter_map(|g| a.input(BOOL, g)).filter(|x| x.src <= -100 && x.plug > 0).any(|x| {
+        let first: usize = (-100 - i32::from(x.src)) as usize;
+        (first..first + x.plug as usize).filter_map(|m| a.multi.get(m * 8..m * 8 + 2)).any(|b| usize::from(u16::from_le_bytes([b[0], b[1]])) == src)
+    })
+}
+
 fn retarget_dead_consumers(a: &mut Ainb, actor_el: usize, dead_plug: i16, eq_el: usize, skip_el: usize, seed: &str) -> Res<usize> {
     let mut hits: Vec<(usize, String)> = Vec::new();
     for el in 0..a.els.len() {
@@ -75,7 +86,6 @@ fn retarget_dead_consumers(a: &mut Ainb, actor_el: usize, dead_plug: i16, eq_el:
             if let Some(inp) = a.input(BOOL, base + j)
                 && inp.src == actor_el as i16
                 && inp.plug == dead_plug
-                && a.s(inp.name) != crate::gerudo_card::MULTI
             {
                 hits.push((el, a.s(inp.name).to_string()));
             }
@@ -110,6 +120,19 @@ fn retarget_dead_consumers(a: &mut Ainb, actor_el: usize, dead_plug: i16, eq_el:
             a.multi[o + 2..o + 4].copy_from_slice(&new_plug);
         }
     }
+    for el in 0..a.els.len() {
+        let gate: bool = el != or_el && reads_multi(a, el, or_el);
+        if gate && !reads_multi(a, el, actor_el) {
+            let p: &mut Param = &mut a.params[el];
+            let (n, first): (usize, usize) = (p.pl[0][0] as usize, p.pl[0][1] as usize);
+            for plug in p.plugs[first..first + n].iter_mut().filter(|q| q.a as usize == actor_el && a.pool.get(q.b) == Some(MULTI)) {
+                plug.a = or_el as u32;
+            }
+        }
+        if gate || hits.iter().any(|h| h.0 == el) {
+            a.sync_queries(el)?;
+        }
+    }
     Ok(hits.len() + multi_hits)
 }
 
@@ -118,9 +141,9 @@ pub fn wire_actor(a: &mut Ainb, actor_el: usize, family: &str, slot: i32, seed: 
     let dead_flag: String = format!("{DEAD_PREFIX}{family}");
     let gen_el: usize = get_int(a, &gen_flag, -1, &format!("{seed} gen"))?;
     let dead_el: usize = get_int(a, &dead_flag, slot, &format!("{seed} dead"))?;
-    let eq_el: usize = eq_s32(a, dead_el, gen_el, &format!("{seed} eq"))?;
+    let eq_el: usize = eq_s32(a, dead_el, Some(gen_el),&format!("{seed} eq"))?;
     let dead_plug: i16 = a.read_out(actor_el, BOOL, DEAD)?;
-    let set_el: usize = set_int_sum(a, &dead_flag, slot, gen_el, actor_el, dead_plug, &format!("{seed} set"))?;
+    let set_el: usize = set_int_sum(a, &dead_flag, slot, Some(gen_el), actor_el, dead_plug, &format!("{seed} set"))?;
     let del_in: usize = a.find_in(actor_el, BOOL, DELETE).ok_or(E::Format("respawn logic: actor lacks Logic_Delete"))?;
     let inp: Input = a.input(BOOL, del_in).ok_or(E::Format("respawn logic: Logic_Delete out of range"))?;
     if inp.src >= 0 {
@@ -128,6 +151,8 @@ pub fn wire_actor(a: &mut Ainb, actor_el: usize, family: &str, slot: i32, seed: 
         let or_el: usize = multi_node(a, OR, &format!("{seed} del or"), &[old, (eq_el, 0)])?;
         a.force_bool(actor_el, DELETE, false)?;
         a.link_bool(actor_el, DELETE, or_el as i16, TRUE_OUT)?;
+    } else if inp.src < -1 {
+        return Err(E::Format("respawn logic: Logic_Delete has several sources"));
     } else {
         a.force_bool(actor_el, DELETE, false)?;
         a.link_bool(actor_el, DELETE, eq_el as i16, 0)?;
@@ -185,6 +210,38 @@ mod tests {
         let bytes: Vec<u8> = a.write().unwrap();
         let back: Ainb = Ainb::parse(&bytes).unwrap();
         assert_eq!(back.write().unwrap(), bytes);
+    }
+
+    #[test]
+    fn a_reader_of_dead_through_a_gate_lists_the_new_source() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let mut a: Ainb = Ainb::parse(&rf.read(crate::difficulty::gates::GRAPH).unwrap()).unwrap();
+        let first: usize = add_simple_actor(&mut a, "One", "one").unwrap();
+        let second: usize = add_simple_actor(&mut a, "Two", "two").unwrap();
+        let gate: usize = multi_node(&mut a, crate::gerudo_card::AND, "gate", &[(first, 0), (second, 0)]).unwrap();
+        let mut one: Spec = Spec::node(OR, "one").linked(BOOL, MULTI, first, 0).idle(BOOL, "UpdateOnce", vec![0; 4]).out(BOOL, "False").out(BOOL, "True");
+        one.role = QUERY;
+        let single: usize = a.add_node(&one).unwrap();
+        let old: u16 = a.query_pos(first).unwrap() as u16;
+        assert!(a.queries_listed(gate).contains(&old));
+        wire_actor(&mut a, first, "Keese", 0, "wired").unwrap();
+        let from: (u16, u16) = crate::gerudo_card::multi_of(&a, gate)[0];
+        assert_eq!((a.el_name(from.0 as usize), from.1), (OR, TRUE_OUT as u16));
+        let mut listed: Vec<u16> = a.queries_listed(gate);
+        let mut read: Vec<u16> = a.queries_read(gate);
+        listed.sort_unstable();
+        read.sort_unstable();
+        assert_eq!(listed, read);
+        assert!(!listed.contains(&old));
+        assert!(!a.params[gate].group(0).iter().any(|p| p.a as usize == first));
+        let x: Input = a.input(BOOL, a.find_in(single, BOOL, MULTI).unwrap()).unwrap();
+        assert_eq!((x.src as u16, x.plug), (from.0, TRUE_OUT));
+        assert_eq!(a.queries_listed(single), a.queries_read(single));
+        assert!(audit(&a).is_empty());
     }
 
     #[test]
