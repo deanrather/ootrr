@@ -6164,7 +6164,13 @@ mod tests {
                 if let Some(Nd::Map(custom)) = p.root.get("CustomSightParam") {
                     groups.extend(custom.iter().filter(|(_, g)| matches!(g, Nd::Map(_))).map(|(g, v)| (g.as_ref(), v)));
                 }
+                let mut any_sight_active: bool = false;
                 for (group, g) in groups.into_iter().filter(|(g, _)| (name, *g) != BOSS_ROOM_GROUP) {
+                    let disc: bool = g.get("IsDiscoverEnabled") == Some(&Nd::Bool(true));
+                    let alert: bool = g.get("IsAlertEnabled") == Some(&Nd::Bool(true));
+                    if disc || alert {
+                        any_sight_active = true;
+                    }
                     let range: f32 = metres(Some(g), "DiscoverHorizontalRange");
                     if range > MAX_NOTICE {
                         fault(format!("{group} {range} m"));
@@ -6172,6 +6178,9 @@ mod tests {
                     if g.get("IsCastRayForSightOcclusion") != Some(&Nd::Bool(true)) {
                         fault(format!("{group} sees through walls"));
                     }
+                }
+                if !any_sight_active && !intuition && !system {
+                    fault("UseSight is true but both IsDiscoverEnabled and IsAlertEnabled are false".to_string());
                 }
             }
         }
