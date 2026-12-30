@@ -516,7 +516,7 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     }
     if let Some(h) = p.triforce {
         let pr: &Plan = p;
-        crate::triforce::fill_pool(w, h, free, &mut base, seed, &|it: ItemId, l: LocId| allowed(d, w, pr, it, l))?;
+        crate::triforce::fill_pool(d, w, h, free, &mut base, seed, &|it: ItemId, l: LocId| allowed(d, w, pr, it, l))?;
     }
     let rn: Vec<String> = crate::key_rings::pool(w, &p.rings, free, &mut base, seed)?;
     p.notes.extend(rn);

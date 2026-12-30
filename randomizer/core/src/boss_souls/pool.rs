@@ -5,47 +5,18 @@ use crate::slice::data::Data;
 use crate::slice::support::Plan;
 use crate::world::{LocId, Placement, World};
 
-pub const JUNK: [&str; 3] = ["Rupees (5)", "Rupee (1)", "Rupees (20)"];
-
 pub fn counted(d: &Data, loc: &str) -> bool {
-    !crate::pot_slice::targets::is_loc(d, loc) && !crate::slice::skulls::is_skull(d, loc) && !crate::shops::seed::skip(loc) && !crate::slice::silver::is_spot(loc) && !crate::flow_extra::trade::is(loc)
+    !crate::pot_slice::targets::is_loc(d, loc) && !crate::slice::skulls::is_skull(d, loc) && !crate::shops::seed::skip(loc) && !crate::flow_extra::trade::is(loc)
 }
 
 pub fn spots(d: &Data, w: &World, free: &[LocId], base: &Placement) -> Vec<LocId> {
-    let mut out: Vec<LocId> = Vec::new();
-    for j in JUNK {
-        let Some(it) = w.item(j) else { continue };
-        out.extend(free.iter().copied().filter(|l| base.get(*l) == Some(it) && counted(d, &w.locs[*l].name)));
-    }
-    let mut more: Vec<(usize, LocId)> = free
-        .iter()
-        .copied()
-        .filter(|l| !out.contains(l) && counted(d, &w.locs[*l].name))
-        .filter_map(|l| base.get(l).map(|i| (l, w.items.names[i].as_str())))
-        .filter_map(|(l, i)| spare_rank(d, i).map(|r| (r, l)))
-        .collect();
-    more.sort();
-    out.extend(more.into_iter().map(|x| x.1));
-    out
-}
-
-pub fn spare_rank(d: &Data, item: &str) -> Option<usize> {
-    if JUNK.contains(&item) {
-        None
-    } else if crate::slice::place_rules::junk(d, item) {
-        Some(0)
-    } else if SPARE.contains(&item) {
-        Some(1)
-    } else {
-        None
-    }
+    crate::pool_slots::take_junk(d, w, free, base, Some(&|n: &str| counted(d, n)), None)
 }
 
 pub const SHORT: &str = "boss souls: each soul takes the place of a junk item of the pool";
-pub const SPARE: [&str; 2] = ["Rupees (50)", "Rupees (200)"];
 
 pub fn fits(d: &Data, item: &str) -> bool {
-    JUNK.contains(&item) || spare_rank(d, item).is_some()
+    crate::pool_slots::tier(d, item).is_some()
 }
 
 pub fn homes(d: &Data, w: &World, p: &Plan, free: &[LocId], b: &Boss) -> usize {
@@ -133,6 +104,35 @@ mod tests {
         assert_eq!(acts.len(), 3);
         fit_actors(&d, "Kokiri Sword", 1, &mut acts);
         assert_eq!(acts.len(), 3);
+    }
+
+    #[test]
+    fn feat_souls_use_up_the_low_rupees_before_supplies_and_big_rupees() {
+        let (d, w, p): (Data, World, Plan) = of(Mode::Dungeons, "all");
+        let n: usize = Mode::Dungeons.bosses().len();
+        let v: Placement = vanilla_place(&w, &d).unwrap();
+        let at = |t: usize| spots(&d, &w, &w.real, &v).into_iter().filter(|l| crate::pool_slots::tier(&d, &w.items.names[v.get(*l).unwrap()]) == Some(t)).collect::<Vec<LocId>>();
+        let (low, mid, high): (Vec<LocId>, Vec<LocId>, Vec<LocId>) = (at(0), at(1), at(2));
+        assert!(low.len() > 2 && mid.len() >= n && high.len() > 2);
+        let left = |free: &[LocId]| {
+            let mut b: Placement = v.clone();
+            for l in &w.real {
+                if !free.contains(l) {
+                    b.item[*l] = None;
+                }
+            }
+            add(&d, &w, &p, &w.real, &mut b).unwrap();
+            free.iter().copied().filter(|l| b.get(*l) == v.get(*l)).collect::<Vec<LocId>>()
+        };
+        let free: Vec<LocId> = [&high[..2], &mid[..n], &low[..2]].concat();
+        let kept: Vec<LocId> = left(&free);
+        assert!(low[..2].iter().all(|l| !kept.contains(l)));
+        assert!(high[..2].iter().all(|l| kept.contains(l)));
+        assert_eq!(mid[..n].iter().filter(|l| kept.contains(l)).count(), 2);
+        let free: Vec<LocId> = [&high[..2], &mid[..n - 3], &low[..2]].concat();
+        let kept: Vec<LocId> = left(&free);
+        assert_eq!(kept.len(), 1);
+        assert!(high.contains(&kept[0]));
     }
 
     #[test]

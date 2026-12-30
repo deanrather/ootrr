@@ -269,9 +269,8 @@ pub fn spot_ok(d: &Data, w: &World, p: &crate::slice::support::Plan, it: ItemId,
     }
 }
 
-pub fn fill_pool(w: &World, h: Hunt, free: &[LocId], base: &mut Placement, seed: &str, ok: &dyn Fn(ItemId, LocId) -> bool) -> Res<String> {
+pub fn fill_pool(d: &Data, w: &World, h: Hunt, free: &[LocId], base: &mut Placement, seed: &str, ok: &dyn Fn(ItemId, LocId) -> bool) -> Res<String> {
     let piece: ItemId = w.item(ITEM).ok_or_else(|| E::Msg(format!("{ITEM} is not in the logic item list")))?;
-    let junk: Vec<ItemId> = JUNK.iter().filter_map(|n| w.item(n)).collect();
     let spots: usize = free.iter().filter(|l| ok(piece, **l)).count();
     if spots < usize::from(h.count) {
         return Err(E::Msg(format!(
@@ -279,7 +278,8 @@ pub fn fill_pool(w: &World, h: Hunt, free: &[LocId], base: &mut Placement, seed:
             h.count
         )));
     }
-    let mut cand: Vec<LocId> = free.iter().copied().filter(|l| base.get(*l).is_some_and(|i| junk.contains(&i))).collect();
+    let mut r: Rng = Rng::from_text(&format!("{seed} triforce pieces"));
+    let cand: Vec<LocId> = crate::pool_slots::take_junk(d, w, free, base, None, Some(&mut r));
     if cand.len() < usize::from(h.count) {
         return Err(E::Msg(format!(
             "Triforce Hunt needs {} junk items to swap for its pieces but the shuffled locations hold only {}; shuffle more locations or lower {COUNT}",
@@ -287,9 +287,6 @@ pub fn fill_pool(w: &World, h: Hunt, free: &[LocId], base: &mut Placement, seed:
             cand.len()
         )));
     }
-    cand.sort_unstable();
-    let mut r: Rng = Rng::from_text(&format!("{seed} triforce pieces"));
-    r.shuffle(&mut cand);
     for l in cand.iter().take(usize::from(h.count)) {
         base.put(*l, piece);
     }
@@ -1199,6 +1196,37 @@ mod tests {
         let wo: World = crate::slice::logic::world_with(&d, &po.logic()).unwrap();
         let pc: ItemId = wo.item(ITEM).unwrap();
         assert!(!(0..wo.locs.len()).any(|l| crate::slice::generate::allowed(&d, &wo, &po, pc, l as LocId)), "no piece without the hunt");
+    }
+
+    #[test]
+    fn feat_pieces_use_up_the_low_rupees_before_supplies_and_big_rupees() {
+        let d: Data = Data::load().unwrap();
+        let p: crate::slice::support::Plan = crate::slice::support::plan(&hunt_everywhere()).unwrap();
+        let w: World = crate::slice::logic::world_with(&d, &p.logic()).unwrap();
+        let v: Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+        let piece: ItemId = w.item(ITEM).unwrap();
+        let all: Vec<LocId> = crate::pool_slots::take_junk(&d, &w, &w.real, &v, None, None);
+        let tier = |l: LocId| crate::pool_slots::tier(&d, &w.items.names[v.get(l).unwrap()]).unwrap();
+        let of = |t: usize| all.iter().copied().filter(|l| tier(*l) == t).take(10).collect::<Vec<LocId>>();
+        let free: Vec<LocId> = [of(2), of(1), of(0)].concat();
+        assert_eq!(free.len(), 30);
+        let mut picks: BS<Vec<LocId>> = BS::new();
+        for (count, want) in [(5, [5, 0, 0]), (10, [10, 0, 0]), (15, [10, 5, 0]), (25, [10, 10, 5])] {
+            for n in 0..5 {
+                let mut b: Placement = v.clone();
+                fill_pool(&d, &w, Hunt::new(count, 1), &free, &mut b, &format!("low first {n}"), &|_: ItemId, _: LocId| true).unwrap();
+                let took: Vec<LocId> = free.iter().copied().filter(|l| b.get(*l) == Some(piece)).collect();
+                let mut got: [usize; 3] = [0; 3];
+                for l in &took {
+                    got[tier(*l)] += 1;
+                }
+                assert_eq!(got, want, "{count} pieces");
+                if count == 5 {
+                    picks.insert(took);
+                }
+            }
+        }
+        assert!(picks.len() > 1, "every seed swapped the same rupees");
     }
 
     #[test]

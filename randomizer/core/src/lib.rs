@@ -109,6 +109,7 @@ pub mod merchant_prices;
 pub mod mod_merge;
 pub mod mod_out;
 pub mod bean_text;
+mod pool_slots;
 pub mod prize_text;
 pub mod sage_order;
 pub mod scrub_prices;
