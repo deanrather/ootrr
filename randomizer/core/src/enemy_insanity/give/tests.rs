@@ -156,7 +156,7 @@ fn module_and_hash_names_are_our_own() {
 fn nothing_to_give_changes_nothing() {
     let Some(mut rf) = real() else { return };
     let mut edits: Vec<Edited> = Vec::new();
-    let p: Plan = apply(&mut rf, &[], &mut edits, &Extra::default()).unwrap();
+    let p: Plan = apply(&mut rf, &[], &[], &mut edits, &Extra::default()).unwrap();
     assert!(edits.is_empty() && p.spots.is_empty() && p.graphs.is_empty() && p.copies.is_empty() && p.note().is_none());
     let mut outs: Vec<Out> = Vec::new();
     stage(&mut rf, &std::env::temp_dir(), &mut outs, &p).unwrap();

@@ -13,7 +13,7 @@ use crate::slice::banc::fingerprint;
 use crate::slice::data::Data;
 use crate::slice::edit::Edited;
 
-fn check(y: &Byml, t: &Give) -> Res<()> {
+pub fn check(y: &Byml, t: &Give) -> Res<()> {
     let seen: Vec<crate::pot_slice::scan::Peek> = peek(y, t.hash);
     if let Some(p) = seen.iter().find(|p| p.drop != t.was) {
         return Err(E::Msg(format!(

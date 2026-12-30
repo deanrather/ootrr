@@ -234,7 +234,17 @@ pub fn build_held_with(
         let w: Want = crate::agony_stone::gem::want()?;
         wants.entry(w.name.clone()).or_insert(w);
     }
-    let gives: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
+    let all: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
+    let hard: crate::difficulty::Opts = crate::slice::support::plan(&seed.settings()?.settings)?.difficulty;
+    let (swapped, gives): (Vec<crate::pot_slice::swapped::Pot>, Vec<crate::pot_slice::targets::Give>) = crate::pot_slice::swapped::route(&hard, seed, &all)?;
+    if let Some(w) = crate::pot_slice::swapped::wants(&swapped) {
+        match wants.get_mut(&w.name) {
+            Some(had) => had.spots.extend(w.spots),
+            None => {
+                wants.insert(w.name.clone(), w);
+            }
+        }
+    }
     let foes: Vec<crate::enemy_insanity::credit::Item> = crate::enemy_insanity::credit::items(&d, seed, &order.assign)?;
     let twins: Vec<&str> = fall::wanted(gives.iter().map(|g| g.actor.as_str()).chain(foes.iter().map(|g| g.actor.as_str())));
     if wants.is_empty() && twins.is_empty() {

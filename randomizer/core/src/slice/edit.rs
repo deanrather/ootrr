@@ -427,8 +427,9 @@ pub fn build_data_held_with(
     }
     crate::slice::map_passes::finish(&passes)?;
     let pot_ts: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
-    let twins: crate::pot_slice::twin::Plan = crate::pot_slice::apply::apply_with(&mut rf, &d, &pot_ts, &mut edits, extra)?.plan;
-    let foes: crate::enemy_insanity::give::Plan = crate::enemy_insanity::give::apply(&mut rf, &crate::enemy_insanity::credit::items(&d, seed, &order.assign)?, &mut edits, extra)?;
+    let (swapped, own_ts): (Vec<crate::pot_slice::swapped::Pot>, Vec<crate::pot_slice::targets::Give>) = crate::pot_slice::swapped::route(&p.difficulty, seed, &pot_ts)?;
+    let twins: crate::pot_slice::twin::Plan = crate::pot_slice::apply::apply_with(&mut rf, &d, &own_ts, &mut edits, extra)?.plan;
+    let foes: crate::enemy_insanity::give::Plan = crate::enemy_insanity::give::apply(&mut rf, &crate::enemy_insanity::credit::items(&d, seed, &order.assign)?, &swapped, &mut edits, extra)?;
     let mut scrub_jobs: Vec<crate::scrubs_b::Job> = crate::scrubs_b::jobs(&d, seed)?;
     for j in scrub_jobs.iter_mut() {
         if let Some(a) = crate::key_colors::place::given(&d, seed, colors, &j.scrub.location, &j.sale.actor) {
@@ -2541,5 +2542,77 @@ mod tests {
             }
             let _ = std::fs::remove_dir_all(&load);
         }
+    }
+
+    #[test]
+    fn bug_a_shuffled_flying_pot_that_became_a_returning_enemy_gave_its_item_on_every_visit() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set("shuffle_pots", crate::settings::Value::Str("all".to_string())).unwrap();
+        s.set(crate::difficulty::RESPAWN, crate::settings::Value::Bool(true)).unwrap();
+        let (swapped, splits, kept): (u64, u64, u64) = (10240421721149013838, 3296148488970241946, 15996033407155777420);
+        let item = |t: &str| -> crate::slice::plando::Entry { crate::slice::plando::parse(t).unwrap() };
+        let foe = |m: &str, h: u64, k: &str| -> crate::enemy_rando::swap_plando::Entry { crate::enemy_rando::swap_plando::parse(&format!("{m}:{h:016x}={k}")).unwrap() };
+        let opts: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts {
+            plando: vec![item("Spirit Temple Lobby Flying Pot 1=Megaton Hammer"), item("Shadow Temple After Wind Flying Pot 1=Rupees (20)"), item("Spirit Temple Adult Climb Flying Pot 1=Rupees (20)")],
+            enemies: vec![foe("SpiritTemple", swapped, "Enemy_Stalfos"), foe("ShadowTemple", splits, "Enemy_Floormaster")],
+            ..crate::slice::generate::GenOpts::default()
+        };
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "swapped flying pot", &opts).unwrap();
+        let load: PB = std::env::temp_dir().join(format!("ootrr-swapped-pot-{}", std::process::id()));
+        if load.exists() {
+            std::fs::remove_dir_all(&load).unwrap();
+        }
+        let b: Built = build_for(&g.seed_file, &root, &load, "ootrr-swapped-pot", Host::Longshot).unwrap();
+        let out: PB = b.root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let file = |p: &str| -> PB { out.join(crate::modpack::rel(p).unwrap()) };
+        let mut open = |p: &str| -> Byml { Byml::parse(&rf.zs.decompress(&std::fs::read(file(p)).unwrap()).unwrap()).unwrap() };
+        let spirit: Byml = open("Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs");
+        let spirit_dyn: Byml = open("Banc/SpiritTemple/SpiritTemple_Dynamic.bcett.byml.zs");
+        let shadow: Byml = open("Banc/ShadowTemple/ShadowTemple_Dynamic.bcett.byml.zs");
+        let list: Byml = open(crate::chest_slot::LIST);
+        let at = |y: &Byml, h: u64| -> Option<Node> { y.root.get("Actors").unwrap().as_arr().unwrap().iter().find(|a| crate::placement::hash_of(a) == Some(h)).cloned() };
+        let held = |a: &Node, k: &str| -> Option<String> { a.get("Dynamic").and_then(|x| x.get(k)).and_then(|x| x.as_str()).map(str::to_string) };
+        let kind = |a: &Node| -> String { a.get("Gyaml").and_then(|x| x.as_str()).unwrap().to_string() };
+        let rows: std::collections::HashMap<u64, i64> = crate::pot_slice::scan::resets(&list);
+        let pick: u64 = crate::pot_slice::twin::pick_hash(swapped);
+        let flag: String = crate::pot_slice::twin::flag_of([swapped].into_iter()).unwrap();
+        let e: Node = at(&spirit, swapped).unwrap();
+        assert_eq!(kind(&e), "Enemy_Stalfos");
+        assert_eq!((held(&e, crate::difficulty::drops::DROP_ACTOR), held(&e, crate::pot_slice::rocks::TABLE)), (None, Some(crate::enemy_insanity::give::NO_DROP.to_string())));
+        assert_eq!(at(&spirit, pick).unwrap().get(crate::pot_slice::twin::place::PRESENCE), Some(&crate::pot_slice::twin::place::before(&flag)));
+        assert_eq!(rows.get(&pick), Some(&24), "the item is taken for good");
+        assert_ne!(rows.get(&swapped), Some(&24), "the enemy is not gone for good");
+        let bools: &[Node] = list.root.get("Data").and_then(|x| x.get("Bool")).and_then(|x| x.as_arr()).unwrap();
+        assert!(bools.iter().any(|r| r.get("Hash") == Some(&Node::U32(crate::ap::saved::hash(&flag)))));
+        let modules: Vec<String> = spirit
+            .root
+            .get("AiGroups")
+            .and_then(|a| a.as_arr())
+            .unwrap()
+            .iter()
+            .filter(|g| g.get("References").and_then(|r| r.as_arr()).is_some_and(|rs| rs.iter().any(|r| r.get("Reference") == Some(&Node::U64(pick)))))
+            .map(|g| g.get("Logic").and_then(|v| v.as_str()).unwrap().to_string())
+            .collect();
+        assert_eq!(modules.len(), 1);
+        let graph: crate::ainb::Ainb = crate::ainb::Ainb::parse(&std::fs::read(file(&crate::pot_slice::twin::steer::file_of(&modules[0]).unwrap())).unwrap()).unwrap();
+        assert!(crate::pot_slice::twin::logic::wired(&graph).iter().any(|m| m.flag == flag && m.id.starts_with("Enemy_FlyingPot")));
+        let table: Byml = Byml::parse(&std::fs::read(file(&crate::difficulty::respawn::file("Enemy_Stalfos"))).unwrap()).unwrap();
+        let cell: &Node = table.root.get(crate::difficulty::respawn::CELLS).unwrap().get(crate::difficulty::respawn::CELL).unwrap();
+        assert_eq!((cell.get(crate::difficulty::respawn::KEPT), cell.get(crate::difficulty::respawn::SAVED)), (Some(&Node::Bool(false)), Some(&Node::Bool(false))), "the Stalfos returns on every visit");
+        let own: Node = at(&spirit_dyn, kept).unwrap();
+        assert!(kind(&own).starts_with("Enemy_FlyingPot"));
+        for (y, h) in [(&spirit_dyn, kept), (&shadow, splits)] {
+            let a: Node = at(y, h).unwrap();
+            assert_eq!(held(&a, crate::difficulty::drops::DROP_ACTOR).as_deref(), Some("Obj_Rupee_Red"), "{}", kind(&a));
+            assert_eq!(rows.get(&h), Some(&24));
+            assert!(at(y, crate::pot_slice::twin::pick_hash(h)).is_none());
+        }
+        assert_eq!(kind(&at(&shadow, splits).unwrap()), "Enemy_Floormaster");
+        std::fs::remove_dir_all(&load).unwrap();
     }
 }
