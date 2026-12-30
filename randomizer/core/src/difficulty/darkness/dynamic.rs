@@ -6,7 +6,7 @@ use crate::byml::{Byml, Node};
 use crate::custom_enemies::dead_hand::{HAND_CLASS, MOB_CLASS, MOB_HAND_CLASS};
 use crate::custom_enemies::pack::{self as pk, Made, Tables};
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, Frame};
-use crate::difficulty::darkness::{clear_sky, DarknessPlan, MapPlan, Tier, STORM};
+use crate::difficulty::darkness::{clear_sky, navi_light, DarknessPlan, MapPlan, Tier, STORM};
 use crate::difficulty::encounters::{APPEAR, RING};
 use crate::difficulty::enemy_presence;
 use crate::difficulty::gates::{
@@ -68,6 +68,10 @@ const WEATHER_DEFAULT: &str = "HoldWmSetWeatherDefault";
 const RIDDLE: &str = "TriggerGeneralStartReadRiddle";
 const RIDDLE_FINAL: i32 = 0;
 const RIDDLE_PARTIAL: i32 = 1;
+pub const RIG_LIGHT: &str = "TriggerRequestSetLocationalLightRigParam";
+pub const NAVI_ON_FRAMES: i32 = 0;
+pub const NAVI_OFF_FRAMES: i32 = 30;
+const VEC3: usize = 4;
 const ROOM_KEY: &str = "DefaultDungeonRoomIndex";
 
 #[derive(Clone, Copy, Debug)]
@@ -593,6 +597,19 @@ fn hold_weather_default(a: &mut Ainb, seed: &str, speed: i32, from: usize, plug:
     a.add_node(&s)
 }
 
+fn set_navi_light(a: &mut Ainb, seed: &str, intensity: f32, frames: i32, from: usize, plug: i16) -> Res<usize> {
+    let name: Vec<u8> = a.pool.add(navi_light::LIGHT_NAME).to_le_bytes().to_vec();
+    let color: Vec<u8> = navi_light::COLOR.iter().flat_map(|c| c.to_le_bytes()).collect();
+    let mut s: Spec = Spec::node(RIG_LIGHT, seed)
+        .constant(INT, "TransitionFrameNum", frames.to_le_bytes().to_vec())
+        .linked(BOOL, "IsDrive", from, plug)
+        .constant(F32, "Intensity", intensity.to_le_bytes().to_vec())
+        .constant(STR, "LocationalLightRigName", name)
+        .constant(VEC3, "Color", color);
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
 fn trigger_riddle(a: &mut Ainb, seed: &str, riddle_type: i32, from: usize, plug: i16) -> Res<usize> {
     let mut s: Spec = Spec::node(RIDDLE, seed);
     s = if riddle_type == 0 {
@@ -938,6 +955,8 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
             ((all_cleared, 0), (all_cleared, 1))
         }
     };
+    set_navi_light(a, &format!("{SEED} {map} navi on"), navi_light::ON_INTENSITY, NAVI_ON_FRAMES, cursed.0, cursed.1)?;
+    set_navi_light(a, &format!("{SEED} {map} navi off"), navi_light::OFF_INTENSITY, NAVI_OFF_FRAMES, cleared.0, cleared.1)?;
     if let Some(indoor_pal) = crate::difficulty::darkness::indoor_palette_name(map) {
         hold_indoor_fixed_env_palette(a, &format!("{SEED} {map} env indoor"), &indoor_pal, cursed.0, cursed.1)?;
     }

@@ -1890,7 +1890,7 @@ mod tests {
             assert_eq!(color.get("R"), Some(&Node::F32(1.0)));
             assert_eq!(color.get("G"), Some(&Node::F32(0.6)));
             assert_eq!(color.get("B"), Some(&Node::F32(0.45)));
-            assert_eq!(l.root.get("Intensity"), Some(&Node::F32(4.0)));
+            assert_eq!(l.root.get("Intensity"), Some(&Node::F32(0.0)));
             assert_eq!(l.root.get("IsEnableExposure"), Some(&Node::Bool(false)));
             assert_eq!(l.root.get("IsValidVolumeFog"), Some(&Node::Bool(false)));
             let mut t: Rst = crate::rsizetable::load(&mut rf).unwrap();
@@ -1902,6 +1902,66 @@ mod tests {
             let again: Vec<u8> = group.z.clone();
             assert!(navi_light::stage(&rf, &move |p| (p == navi_light::GROUP_FILE).then(|| again.clone())).is_err());
         }
+    }
+
+    #[test]
+    fn feat_navi_warm_light_follows_the_curse_on_every_planned_map() {
+        let dir: PB = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let vanilla: Ainb = Ainb::parse(&rf.read("Logic/MiniGame_BombchuBowling_e64e.logic.module.ainb").unwrap()).unwrap();
+        let peer: usize = vanilla.find_els(dynamic::RIG_LIGHT)[0];
+        let shape = |a: &Ainb, i: usize| -> Vec<Vec<(usize, String)>> {
+            a.slots(i).iter().map(|g| g.iter().map(|s| (s.k, s.name.to_string())).collect()).collect()
+        };
+        let bytes = |a: &Ainb, i: usize, k: usize, name: &str| -> Vec<u8> {
+            let x: crate::ainb::Input = a.input(k, a.find_in(i, k, name).unwrap()).unwrap();
+            assert_eq!((x.src, x.flags), (-1, crate::ainb::build::CONST), "{name}");
+            x.val
+        };
+        let color: Vec<u8> = [1.0f32, 0.6, 0.45].iter().flat_map(|c| c.to_le_bytes()).collect();
+        let none: fn(&str) -> Option<Vec<u8>> = |_| None;
+        let mut counts: BS<usize> = BS::new();
+        for mode in [crate::enemy_souls::Mode::Off, crate::enemy_souls::Mode::Enemies] {
+            let mut notes: Vec<String> = Vec::new();
+            let outs: Vec<Out> = stage(&mut rf, &none, "navi-curse", 10, mode, &mut notes).unwrap();
+            let p: DarknessPlan = plan("navi-curse", 10, config().unwrap());
+            assert!(!p.maps.is_empty());
+            for mp in p.maps.values() {
+                let map: &str = &mp.map;
+                let (_, path): (String, String) = dynamic::logic_paths(map);
+                let a: Ainb = Ainb::parse(&outs.iter().find(|o| o.path == path).unwrap().z).unwrap();
+                assert!(audit(&a).is_empty(), "{map}: {:?}", audit(&a));
+                let els: Vec<usize> = a.find_els(dynamic::RIG_LIGHT);
+                assert_eq!(els.len(), 2, "{map}");
+                for (el, intensity, frames, plug) in [(els[0], 4.0f32, 0i32, 0i16), (els[1], 0.0, 30, 1)] {
+                    assert_eq!(a.role(el), vanilla.role(peer), "{map}");
+                    assert_eq!(shape(&a, el), shape(&vanilla, peer), "{map}");
+                    let name: Vec<u8> = bytes(&a, el, 3, "LocationalLightRigName");
+                    assert_eq!(a.s(u32::from_le_bytes(name.try_into().unwrap())), "Ootrr_Navi_Warm", "{map}");
+                    assert_eq!(bytes(&a, el, 0, "TransitionFrameNum"), frames.to_le_bytes(), "{map}");
+                    assert_eq!(bytes(&a, el, 2, "Intensity"), intensity.to_le_bytes(), "{map}");
+                    assert_eq!(bytes(&a, el, 4, "Color"), color, "{map}");
+                    let drive: crate::ainb::Input = a.input(1, a.find_in(el, 1, "IsDrive").unwrap()).unwrap();
+                    assert_eq!(drive.plug, plug, "{map}");
+                    let gate: usize = drive.src as usize;
+                    let want_gate: &str = if mp.flags.len() == 1 { crate::gerudo_card::OR } else { crate::gerudo_card::AND };
+                    assert_eq!(a.el_name(gate), want_gate, "{map}");
+                    let flags: Vec<String> = crate::gerudo_card::multi_of(&a, gate)
+                        .into_iter()
+                        .map(|(e, o)| {
+                            assert_eq!(o, 0, "{map}");
+                            a.in_str(e as usize, "GameDataNameBool").unwrap().to_string()
+                        })
+                        .collect();
+                    assert_eq!(flags, mp.flags, "{map}");
+                }
+                counts.insert(mp.flags.len());
+            }
+        }
+        assert_eq!(counts, BS::from([1, 2]));
     }
 
     #[test]
