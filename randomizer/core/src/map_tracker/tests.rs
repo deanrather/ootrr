@@ -156,7 +156,7 @@ fn feat_real_romfs_the_stones_are_numbered_as_the_game_numbers_them() {
 }
 
 #[test]
-fn feat_real_romfs_the_region_box_holds_two_hidden_icons_that_follow_the_counters() {
+fn feat_real_romfs_the_region_box_holds_two_hidden_icons_pinned_below_the_ribbon() {
     let Some(mut rf) = romfs() else { return };
     let raw: Vec<u8> = rf.read_zs(hud::BLARC_PATH).unwrap();
     let old: Vec<Entry> = sarc::parse(&raw).unwrap();
