@@ -19,13 +19,9 @@ use crate::slice::silver::{room, Room};
 use crate::slice::silver_box::{load, write};
 use crate::slice::silver_rooms::swapped;
 
-pub const TAG: &str = "IceBlock";
-pub const GATE: &str = "Obj_silverRupeeCounter_05";
+pub const GATES: [(&str, &str); 3] = [("IceBlock", "Obj_silverRupeeCounter_05"), ("IceScythe", "Obj_silverRupeeCounter_03"), ("Shortcut", "Obj_silverRupeeCounter_04")];
 pub const OLD_AI: &str = "AI/Obj_silverRupeeCounter.root.ainb";
-pub const NEW_AI: &str = "AI/Obj_silverRupeeCounter_05.root.ainb";
 pub const OLD_INFO: &str = "AI/AIInfo/Obj_silverRupeeCounter.engine__actor__AIInfo.bgyml";
-pub const NEW_INFO: &str = "AI/AIInfo/Obj_silverRupeeCounter_05.engine__actor__AIInfo.bgyml";
-pub const NEW_ROOT: &str = "Work/AI/Root/Obj_silverRupeeCounter_05.root.ain";
 pub const ROOT_REF: &str = "RootAIRef";
 pub const INFO_REF: &str = "AIInfoRef";
 pub const HELD: &str = "QueryGetNonStructGameDataBool";
@@ -36,7 +32,19 @@ pub const VANISH: &str = "Vanish";
 pub const HEAP_EXTRA: i32 = 0x8000;
 pub const SIZE_EXTRA: u64 = 0x800;
 pub const LABEL: &str = "silver gems";
-pub const REPORT: &str = "The Ice Cavern gate lights one gem for each Silver Rupee of its room that Link holds.";
+pub const REPORT: &str = "The two Ice Cavern gates and the Shadow Temple scythe shortcut gate light one gem for each Silver Rupee of their room that Link holds.";
+
+pub fn new_ai(gate: &str) -> String {
+    format!("AI/{gate}.root.ainb")
+}
+
+pub fn new_info(gate: &str) -> String {
+    format!("AI/AIInfo/{gate}.engine__actor__AIInfo.bgyml")
+}
+
+pub fn new_root(gate: &str) -> String {
+    format!("Work/AI/Root/{gate}.root.ain")
+}
 
 pub fn flags(r: &Room) -> Vec<&'static str> {
     r.spare.iter().chain(r.solved.first()).copied().collect()
@@ -133,29 +141,29 @@ fn need<'a>(es: &'a [sarc::Entry], path: &str) -> Res<&'a [u8]> {
     sarc::get(es, path).map(|e| e.data.as_slice()).ok_or_else(|| E::Msg(format!("{LABEL}: {path} is missing")))
 }
 
-pub fn info(raw: &[u8]) -> Res<Vec<u8>> {
+pub fn info(raw: &[u8], gate: &str) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     if y.root.get(ROOT_REF).is_none() {
         return Err(E::Msg(format!("{LABEL}: {OLD_INFO} names no {ROOT_REF}")));
     }
-    y.root.set(ROOT_REF, Node::Str(NEW_ROOT.to_string()));
+    y.root.set(ROOT_REF, Node::Str(new_root(gate)));
     y.write()
 }
 
-pub fn actor(raw: &[u8]) -> Res<Vec<u8>> {
+pub fn actor(raw: &[u8], gate: &str) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let c: &mut Node = y.root.get_mut("Components").ok_or(E::Format("silver gems: the gate has no components"))?;
-    c.set(INFO_REF, Node::Str(local(NEW_INFO)));
+    c.set(INFO_REF, Node::Str(local(&new_info(gate))));
     y.write()
 }
 
-pub fn pack(raw: &[u8], ai: &[u8], r: &Room) -> Res<Vec<u8>> {
+pub fn pack(raw: &[u8], ai: &[u8], r: &Room, gate: &str) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
-    let who: String = actor_file(GATE);
-    let new_info: Vec<u8> = info(need(&es, OLD_INFO)?)?;
-    let new_actor: Vec<u8> = actor(need(&es, &who)?)?;
-    sarc::set(&mut es, NEW_AI, graph(ai, r)?);
-    sarc::set(&mut es, NEW_INFO, new_info);
+    let who: String = actor_file(gate);
+    let info_file: Vec<u8> = info(need(&es, OLD_INFO)?, gate)?;
+    let new_actor: Vec<u8> = actor(need(&es, &who)?, gate)?;
+    sarc::set(&mut es, &new_ai(gate), graph(ai, r)?);
+    sarc::set(&mut es, &new_info(gate), info_file);
     sarc::set(&mut es, &who, new_actor);
     sarc::write(&es)
 }
@@ -167,28 +175,29 @@ fn size(t: &mut Rst, from: &str, to: &str, old: usize, new: usize) -> Res<()> {
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, base: &P, r: &Room) -> Res<bool> {
-    let path: String = pack_of(GATE);
-    let who: String = actor_file(GATE);
+pub fn stage(rf: &mut Romfs, base: &P, r: &Room, gate: &str) -> Res<bool> {
+    let path: String = pack_of(gate);
+    let who: String = actor_file(gate);
+    let (ai_to, info_to): (String, String) = (new_ai(gate), new_info(gate));
     let (old, dict): (Vec<u8>, Option<u32>) = load(rf, base, &path)?;
     let olds: Vec<sarc::Entry> = sarc::parse(&old)?;
-    if sarc::get(&olds, NEW_AI).is_some() {
+    if sarc::get(&olds, &ai_to).is_some() {
         return Ok(false);
     }
     let shared: Vec<sarc::Entry> = sarc::parse(&load(rf, base, GLOBAL)?.0)?;
     let ai: &[u8] = need(&shared, OLD_AI)?;
-    let new: Vec<u8> = pack(&old, ai, r)?;
+    let new: Vec<u8> = pack(&old, ai, r, gate)?;
     let news: Vec<sarc::Entry> = sarc::parse(&new)?;
     let (table, info_dict): (Vec<u8>, Option<u32>) = load(rf, base, ACTOR_INFO)?;
-    let heap: Vec<u8> = grow_heap(&table, &BS::from([GATE.to_string()]), HEAP_EXTRA, LABEL)?;
+    let heap: Vec<u8> = grow_heap(&table, &BS::from([gate.to_string()]), HEAP_EXTRA, LABEL)?;
     if heap == table {
-        return Err(E::Msg(format!("{LABEL}: {GATE} has no heap to grow")));
+        return Err(E::Msg(format!("{LABEL}: {gate} has no heap to grow")));
     }
     let tp: PB = base.join(TABLE_PATH);
     let mut t: Rst = if tp.is_file() { Rst::parse(&rf.zs.decompress(&fs::read(&tp)?)?)? } else { rsizetable::load(rf)? };
     size(&mut t, &path, &path, old.len(), new.len())?;
-    size(&mut t, OLD_AI, NEW_AI, ai.len(), 2 * need(&news, NEW_AI)?.len())?;
-    size(&mut t, OLD_INFO, NEW_INFO, need(&olds, OLD_INFO)?.len(), need(&news, NEW_INFO)?.len())?;
+    size(&mut t, OLD_AI, &ai_to, ai.len(), 2 * need(&news, &ai_to)?.len())?;
+    size(&mut t, OLD_INFO, &info_to, need(&olds, OLD_INFO)?.len(), need(&news, &info_to)?.len())?;
     size(&mut t, &who, &who, need(&olds, &who)?.len(), need(&news, &who)?.len())?;
     write(base, ACTOR_INFO, &heap, info_dict)?;
     if let Some(d) = tp.parent() {
@@ -200,13 +209,18 @@ pub fn stage(rf: &mut Romfs, base: &P, r: &Room) -> Res<bool> {
 }
 
 pub fn after(seed: &SeedFile, romfs: &P, mut b: Built) -> Res<Built> {
-    if !swapped(seed).contains(TAG) {
+    let tags: BS<&'static str> = swapped(seed);
+    if tags.is_empty() {
         return Ok(b);
     }
-    let r: &Room = room(TAG).ok_or_else(|| E::Msg(format!("{TAG} is not a silver rupee room")))?;
     let mut rf: Romfs = Romfs::open(romfs)?;
-    if stage(&mut rf, &b.root.join("romfs"), r)? {
-        b.counts.files += 1;
+    let mut made: usize = 0;
+    for (tag, gate) in GATES.iter().filter(|g| tags.contains(g.0)) {
+        let r: &Room = room(tag).ok_or_else(|| E::Msg(format!("{tag} is not a silver rupee room")))?;
+        made += usize::from(stage(&mut rf, &b.root.join("romfs"), r, gate)?);
+    }
+    if made > 0 {
+        b.counts.files += made;
         b.report.push_str(REPORT);
         b.report.push('\n');
     }
@@ -224,12 +238,13 @@ mod tests {
     use crate::slice::generate::{generate_data, GenOpts, Generated};
     use crate::slice::silver::SETTING;
 
-    const LAST: &str = "IceCavern_Room06_SilverRupeeGet";
+    const LASTS: [&str; 3] = ["IceCavern_Room06_SilverRupeeGet", "IceCavern_Room05_Unlocked", "ShadowTemple_RoomB2FC_Cleared"];
+    const PLACED: [usize; 3] = [1, 1, 2];
     const PARTS: usize = 4;
 
-    fn granted() -> [&'static str; 5] {
-        let [a, b, c, d] = room(TAG).unwrap().spare;
-        [a, b, c, d, LAST]
+    fn granted(i: usize) -> [&'static str; 5] {
+        let [a, b, c, d] = room(GATES[i].0).unwrap().spare;
+        [a, b, c, d, LASTS[i]]
     }
 
     fn game() -> Option<Romfs> {
@@ -285,10 +300,10 @@ mod tests {
         out
     }
 
-    fn check_graph(a: &Ainb) {
+    fn check_graph(a: &Ainb, gate: usize) {
         assert!(audit(a).is_empty());
         for n in 0..=5 {
-            let held: BS<&str> = granted()[..n].iter().copied().collect();
+            let held: BS<&str> = granted(gate)[..n].iter().copied().collect();
             let want: Vec<(String, String)> = (1..=5).map(|k| (format!("SilverRupeeCounter_{}_{k:02}", if k <= n { "Loop" } else { "Empty" }), format!("Count_{k:02}"))).collect();
             assert_eq!(shown(a, &held), want, "{n} held");
         }
@@ -297,14 +312,14 @@ mod tests {
         assert_eq!(a.el_name(a.params[all].plugs[0].a as usize), IDLE, "the game's own action stays");
     }
 
-    fn built(rf: &mut Romfs, at: &BM<String, Vec<u8>>) -> Ainb {
-        let z: &Vec<u8> = at.get(&pack_of(GATE)).expect("the built mod has the gate's pack");
+    fn built(rf: &mut Romfs, at: &BM<String, Vec<u8>>, gate: &str) -> Ainb {
+        let z: &Vec<u8> = at.get(&pack_of(gate)).expect("the built mod has the gate's pack");
         let es: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(z).unwrap()).unwrap();
-        let y: Byml = Byml::parse(&sarc::get(&es, &actor_file(GATE)).unwrap().data).unwrap();
-        assert_eq!(y.root.get("Components").and_then(|c| c.get(INFO_REF)).and_then(Node::as_str), Some(local(NEW_INFO).as_str()));
-        let i: Byml = Byml::parse(&sarc::get(&es, NEW_INFO).unwrap().data).unwrap();
-        assert_eq!(i.root.get(ROOT_REF).and_then(Node::as_str), Some(NEW_ROOT));
-        Ainb::parse(&sarc::get(&es, NEW_AI).unwrap().data).unwrap()
+        let y: Byml = Byml::parse(&sarc::get(&es, &actor_file(gate)).unwrap().data).unwrap();
+        assert_eq!(y.root.get("Components").and_then(|c| c.get(INFO_REF)).and_then(Node::as_str), Some(local(&new_info(gate)).as_str()));
+        let i: Byml = Byml::parse(&sarc::get(&es, &new_info(gate)).unwrap().data).unwrap();
+        assert_eq!(i.root.get(ROOT_REF).and_then(Node::as_str), Some(new_root(gate).as_str()));
+        Ainb::parse(&sarc::get(&es, &new_ai(gate)).unwrap().data).unwrap()
     }
 
     fn sizes(t: &Rst) -> HM<String, u32> {
@@ -314,6 +329,7 @@ mod tests {
     fn seed(name: &str, on: bool) -> (SeedFile, Built) {
         let mut s: Settings = Settings::default();
         s.set(SETTING, Value::Bool(on)).unwrap();
+        s.set("shuffle_freestanding_items", Value::s("all")).unwrap();
         let g: Generated = generate_data(&Data::load().unwrap(), &s, name, &GenOpts::default()).unwrap();
         let load: PB = dir(&name.replace(' ', "_"));
         let b: Built = crate::slice::edit::build_for(&g.seed_file, &ootrr_game::test_romfs::path(), &load, name, crate::modpack::Host::Longshot).unwrap();
@@ -322,76 +338,90 @@ mod tests {
 
     #[test]
     fn the_gem_flags_are_the_ones_the_grants_set_in_order() {
-        let r: &Room = room(TAG).unwrap();
-        assert_eq!(flags(r), granted().to_vec());
-        assert!(r.solved.contains(&LAST));
-        assert!(r.logic.starts_with("Logic/IceCavern_"));
+        for (i, (tag, gate)) in GATES.iter().enumerate() {
+            let r: &Room = room(tag).unwrap();
+            assert_eq!(flags(r), granted(i).to_vec(), "{tag}");
+            assert!(r.solved.contains(&LASTS[i]), "{tag}");
+            assert!(new_ai(gate) != OLD_AI && new_info(gate) != OLD_INFO, "{gate} keeps the shared files alone");
+        }
+        let plain: Vec<&str> = crate::slice::silver::rooms().unwrap().iter().filter(|r| matches!(r.hold, crate::slice::silver_rooms::Hold::Gate(..)) && !GATES.iter().any(|g| g.0 == r.tag)).map(|r| r.tag).collect();
+        assert_eq!(plain, ["GtgWater"], "its counter is the parent of every other counter pack, so its files stay as they are");
     }
 
     #[test]
     fn the_games_own_graph_reads_no_held_flag_keeps_its_nodes_and_refuses_a_second_edit() {
         let Some(mut rf) = game() else { return };
-        let r: &Room = room(TAG).unwrap();
         let es: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap();
         let raw: &[u8] = &sarc::get(&es, OLD_AI).unwrap().data;
         let old: Ainb = Ainb::parse(raw).unwrap();
-        assert!(old.find_els(HELD).iter().all(|&i| !granted().contains(&old.in_str(i, "GameDataFullName").unwrap_or(""))));
-        let new: Vec<u8> = graph(raw, r).unwrap();
-        check_graph(&Ainb::parse(&new).unwrap());
-        assert!(graph(&new, r).is_err());
-        let a: Ainb = Ainb::parse(&new).unwrap();
-        for i in 0..old.els.len() {
-            let same: bool = old.els[i][..8] == a.els[i][..8];
-            assert!(same && old.el_name(i) == a.el_name(i), "element {i} of the game's graph is kept");
+        for (gate, (tag, _)) in GATES.iter().enumerate() {
+            let r: &Room = room(tag).unwrap();
+            assert!(old.find_els(HELD).iter().all(|&i| !granted(gate).contains(&old.in_str(i, "GameDataFullName").unwrap_or(""))));
+            let new: Vec<u8> = graph(raw, r).unwrap();
+            check_graph(&Ainb::parse(&new).unwrap(), gate);
+            assert!(graph(&new, r).is_err());
+            let a: Ainb = Ainb::parse(&new).unwrap();
+            for i in 0..old.els.len() {
+                let same: bool = old.els[i][..8] == a.els[i][..8];
+                assert!(same && old.el_name(i) == a.el_name(i), "{tag}: element {i} of the game's graph is kept");
+            }
         }
     }
 
     #[test]
     fn the_stage_writes_three_files_grows_its_sizes_and_heap_and_a_second_run_changes_nothing() {
         let Some(mut rf) = game() else { return };
-        let r: &Room = room(TAG).unwrap();
+        for i in 0..GATES.len() {
+            staged(&mut rf, i);
+        }
+    }
+
+    fn staged(rf: &mut Romfs, i: usize) {
+        let (tag, gate): (&str, &str) = GATES[i];
+        let (ai, info): (String, String) = (new_ai(gate), new_info(gate));
+        let r: &Room = room(tag).unwrap();
         let base: PB = dir("silver_gems_stage");
-        assert!(stage(&mut rf, &base, r).unwrap());
+        assert!(stage(rf, &base, r, gate).unwrap());
         let one: BM<String, Vec<u8>> = files(&base);
         let names: Vec<&str> = one.keys().map(String::as_str).collect();
-        let mut want: Vec<String> = vec![pack_of(GATE), ACTOR_INFO.to_string(), TABLE_PATH.to_string()];
+        let mut want: Vec<String> = vec![pack_of(gate), ACTOR_INFO.to_string(), TABLE_PATH.to_string()];
         want.sort();
         assert_eq!(names, want);
-        check_graph(&built(&mut rf, &one));
-        let olds: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(&pack_of(GATE)).unwrap()).unwrap();
-        let news: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&one[&pack_of(GATE)]).unwrap()).unwrap();
+        check_graph(&built(rf, &one, gate), i);
+        let olds: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(&pack_of(gate)).unwrap()).unwrap();
+        let news: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&one[&pack_of(gate)]).unwrap()).unwrap();
         for e in &olds {
             let same: bool = sarc::get(&news, &e.name).map(|x| &x.data) == Some(&e.data);
-            assert_eq!(same, e.name != actor_file(GATE), "{}", e.name);
+            assert_eq!(same, e.name != actor_file(gate), "{}", e.name);
         }
         assert_eq!(news.len(), olds.len() + 2);
-        let was: Rst = rsizetable::load(&mut rf).unwrap();
+        let was: Rst = rsizetable::load(rf).unwrap();
         let now: Rst = Rst::parse(&rf.zs.decompress(&one[TABLE_PATH]).unwrap()).unwrap();
         let (a, b): (HM<String, u32>, HM<String, u32>) = (sizes(&was), sizes(&now));
         assert!(a.keys().all(|k| b.contains_key(k)));
         assert_eq!(b.iter().filter(|(k, v)| a.get(*k) != Some(*v)).count(), 4);
-        let pack: u64 = rf.zs.decompress(&one[&pack_of(GATE)]).unwrap().len() as u64;
-        let base_pack: u64 = rf.read_zs(&pack_of(GATE)).unwrap().len() as u64;
-        let grew: u64 = u64::from(now.get(&pack_of(GATE)).unwrap()) - u64::from(was.get(&pack_of(GATE)).unwrap());
+        let pack: u64 = rf.zs.decompress(&one[&pack_of(gate)]).unwrap().len() as u64;
+        let base_pack: u64 = rf.read_zs(&pack_of(gate)).unwrap().len() as u64;
+        let grew: u64 = u64::from(now.get(&pack_of(gate)).unwrap()) - u64::from(was.get(&pack_of(gate)).unwrap());
         assert!(grew >= pack - base_pack, "the pack's entry");
-        for (from, to) in [(OLD_AI, NEW_AI), (OLD_INFO, NEW_INFO)] {
+        for (from, to) in [(OLD_AI, ai.as_str()), (OLD_INFO, info.as_str())] {
             assert_eq!(was.get(to), None, "{to} is new");
             assert!(now.get(to).unwrap() > was.get(from).unwrap(), "{to}");
         }
-        assert!(now.get(&actor_file(GATE)).unwrap() > was.get(&actor_file(GATE)).unwrap());
-        assert!(u64::from(now.get(NEW_AI).unwrap()) >= 2 * sarc::get(&news, NEW_AI).unwrap().data.len() as u64);
+        assert!(now.get(&actor_file(gate)).unwrap() > was.get(&actor_file(gate)).unwrap());
+        assert!(u64::from(now.get(&ai).unwrap()) >= 2 * sarc::get(&news, &ai).unwrap().data.len() as u64);
         let old_rows: Byml = rf.read_byml(ACTOR_INFO).unwrap();
         let new_rows: Byml = Byml::parse(&rf.zs.decompress(&one[ACTOR_INFO]).unwrap()).unwrap();
         let diff: Vec<(&Node, &Node)> = old_rows.root.as_arr().unwrap().iter().zip(new_rows.root.as_arr().unwrap()).filter(|(x, y)| x != y).collect();
         let [(x, y)] = diff[..] else { panic!("{} rows changed", diff.len()) };
-        assert_eq!(rows::id(y), Some(GATE));
+        assert_eq!(rows::id(y), Some(gate));
         let heap = |n: &Node| match n.get(rows::HEAP) {
             Some(Node::I32(v)) => i64::from(*v),
             Some(Node::U32(v)) => i64::from(*v),
             _ => panic!("no heap"),
         };
         assert_eq!(heap(y), heap(x) + i64::from(HEAP_EXTRA));
-        assert!(!stage(&mut rf, &base, r).unwrap());
+        assert!(!stage(rf, &base, r, gate).unwrap());
         assert_eq!(files(&base), one);
         let _ = fs::remove_dir_all(&base);
     }
@@ -402,20 +432,23 @@ mod tests {
         let (s, made): (SeedFile, Built) = seed("silver gems on", true);
         let at: PB = made.root.join("romfs");
         let b: BM<String, Vec<u8>> = files(&at);
-        check_graph(&built(&mut rf, &b));
-        let counters: Vec<&String> = b.keys().filter(|f| f.starts_with("Pack/Actor/Obj_silverRupeeCounter")).collect();
-        assert_eq!(counters, vec![&pack_of(GATE)]);
+        let counters: BS<String> = b.keys().filter(|f| f.starts_with("Pack/Actor/Obj_silverRupeeCounter")).cloned().collect();
+        assert_eq!(counters, GATES.iter().map(|g| pack_of(g.1)).collect::<BS<String>>());
         let t: Rst = Rst::parse(&rf.zs.decompress(&b[TABLE_PATH]).unwrap()).unwrap();
-        for f in [NEW_AI, NEW_INFO, actor_file(GATE).as_str(), pack_of(GATE).as_str()] {
-            assert!(t.get(f).is_some(), "{f}");
-        }
-        let heap = |y: &Byml| rows::find(y, GATE).and_then(|r| r.get(rows::HEAP)).cloned();
         let y: Byml = Byml::parse(&rf.zs.decompress(&b[ACTOR_INFO]).unwrap()).unwrap();
-        assert_ne!(heap(&y), heap(&rf.read_byml(ACTOR_INFO).unwrap()));
+        let game_rows: Byml = rf.read_byml(ACTOR_INFO).unwrap();
+        for (i, (_, gate)) in GATES.iter().enumerate() {
+            check_graph(&built(&mut rf, &b, gate), i);
+            for f in [new_ai(gate), new_info(gate), actor_file(gate), pack_of(gate)] {
+                assert!(t.get(&f).is_some(), "{f}");
+            }
+            let heap = |y: &Byml| rows::find(y, gate).and_then(|r| r.get(rows::HEAP)).cloned();
+            assert_ne!(heap(&y), heap(&game_rows), "{gate}");
+        }
         let shared: Vec<sarc::Entry> = sarc::parse(&load(&mut rf, &at, GLOBAL).unwrap().0).unwrap();
         let game_ai: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap();
         assert_eq!(sarc::get(&shared, OLD_AI).map(|e| &e.data), sarc::get(&game_ai, OLD_AI).map(|e| &e.data));
-        assert!(sarc::get(&shared, NEW_AI).is_none());
+        assert!(GATES.iter().all(|g| sarc::get(&shared, &new_ai(g.1)).is_none()));
         assert!(made.report.contains(REPORT));
         let again: Built = after(&s, &ootrr_game::test_romfs::path(), made.clone()).unwrap();
         assert_eq!((again.counts, again.report), (made.counts, made.report));
@@ -435,14 +468,16 @@ mod tests {
 
     fn placed(k: usize) {
         let Some(mut rf) = game() else { return };
-        let r: &Room = room(TAG).unwrap();
         let maps: Vec<String> = rf.list("Banc").unwrap().into_iter().filter(|f| f.ends_with(".bcett.byml.zs")).collect();
         for m in maps.iter().skip(k).step_by(PARTS) {
             let y: Byml = rf.read_byml(m).unwrap();
             let none: Vec<Node> = Vec::new();
-            let n: usize = y.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&none).iter().filter(|x| x.get("Gyaml").and_then(Node::as_str) == Some(GATE)).count();
-            let want: usize = usize::from(r.files.contains(&m.as_str()));
-            assert_eq!(n, want, "{m}");
+            let actors: &[Node] = y.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&none);
+            for (i, (tag, gate)) in GATES.iter().enumerate() {
+                let n: usize = actors.iter().filter(|x| x.get("Gyaml").and_then(Node::as_str) == Some(*gate)).count();
+                let want: usize = if room(tag).unwrap().files.contains(&m.as_str()) { PLACED[i] } else { 0 };
+                assert_eq!(n, want, "{gate} {m}: the gate, and for the shortcut the huge pit's counter, which the shuffle removes");
+            }
         }
     }
 
@@ -450,8 +485,10 @@ mod tests {
         let Some(mut rf) = game() else { return };
         for f in rf.list("Pack/Actor").unwrap().iter().skip(k).step_by(PARTS) {
             let es: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(f).unwrap()).unwrap();
-            assert_eq!(sarc::get(&es, &actor_file(GATE)).is_some(), *f == pack_of(GATE), "{f}");
-            assert!(sarc::get(&es, NEW_AI).is_none() && sarc::get(&es, NEW_INFO).is_none(), "{f}");
+            for (_, gate) in GATES {
+                assert_eq!(sarc::get(&es, &actor_file(gate)).is_some(), *f == pack_of(gate), "{gate} {f}");
+                assert!(sarc::get(&es, &new_ai(gate)).is_none() && sarc::get(&es, &new_info(gate)).is_none(), "{gate} {f}");
+            }
         }
     }
 

@@ -855,7 +855,7 @@ fn delay(a: &mut Ainb, seed: &str, from: usize, at: i16, frames: f32) -> Res<usi
     a.add_node(&s)
 }
 
-fn flag(a: &mut Ainb, name: &str) -> Res<usize> {
+pub fn flag(a: &mut Ainb, name: &str) -> Res<usize> {
     let mut s: Spec = Spec::node(GAME_BOOL, name).idle(INT, "GameDataArrayIndex", (-1i32).to_le_bytes().to_vec()).constant(STR, "GameDataNameBool", bytes(a.pool.add(name))).out(BOOL, "Bool");
     s.role = QUERY;
     a.add_node(&s)

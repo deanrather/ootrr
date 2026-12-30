@@ -49,8 +49,8 @@
             "Shadow Temple Scythe Shortcut Silver Rupee Back Alcove": "True",
             "Shadow Temple Scythe Shortcut Silver Rupee Left Alcove": "True",
             "Shadow Temple Scythe Shortcut Silver Rupee Center Right": "True",
-            "Shadow Temple Early Silver Rupee Pot 1": "True",
-            "Shadow Temple Early Silver Rupee Pot 2": "True"
+            "Shadow Temple Early Silver Rupee Pot 1": "(Silver_Rupee_Shadow_Temple_Scythe_Shortcut, 5)",
+            "Shadow Temple Early Silver Rupee Pot 2": "(Silver_Rupee_Shadow_Temple_Scythe_Shortcut, 5)"
         },
         "exits": {
             # Bomb the cracked wall, then the first locked door.
