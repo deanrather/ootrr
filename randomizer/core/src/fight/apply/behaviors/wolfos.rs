@@ -89,8 +89,14 @@ fn only(a: &Ainb, within: &[usize], name: &str) -> usize {
 }
 
 fn posed(a: &Ainb, step: usize) -> (Option<f32>, Option<&str>) {
+    let direct: Vec<usize> = kids(a, step);
     let parts: Vec<usize> = under(a, step);
-    (a.prop_f32(only(a, &parts, COUNTER), "BaseFrameTime"), a.prop_str(only(a, &parts, PLAY), "ASCommand"))
+    let timer: usize = if direct.iter().any(|&i| a.el_name(i) == COUNTER) {
+        only(a, &direct, COUNTER)
+    } else {
+        only(a, &parts, COUNTER)
+    };
+    (a.prop_f32(timer, "BaseFrameTime"), a.prop_str(only(a, &parts, PLAY), "ASCommand"))
 }
 
 fn steps(a: &Ainb, command: &str) -> Vec<usize> {
@@ -438,7 +444,7 @@ fn feat_projectile_lead_step_and_charge_effect_are_optional() {
     let Some(mut rf) = romfs() else { return };
     let es: Vec<Entry> = pack(&mut rf, WHITE);
     for (lead, glow) in [("", ""), ("BackFlip", ""), ("", "OmenAttackIce_1st")] {
-        let r: Recipe = bolt_with(&[("lead_step", J::from(lead)), ("charge_fx", J::from(glow))]);
+        let r: Recipe = bolt_with(&[("lead_step", J::from(lead)), ("charge_fx", J::from(glow)), ("charge_fx_pulse", J::Int(0))]);
         let a: Ainb = action_root(&crate::fight::apply::apply(&es, &r, &mut rf).unwrap());
         assert!(audit(&a).is_empty(), "{lead:?} {glow:?} {:?}", audit(&a));
         let phases: Vec<usize> = steps(&a, "BasicAttack:FrostBolt");
@@ -477,7 +483,7 @@ fn feat_only_white_wolfos_shoots_and_aims_at_the_live_target() {
     assert_ne!(all[0], flip);
     assert_eq!((a.el_name(all[0]), a.prop_f32(all[0], "JumpXZDistance"), a.prop_str(all[0], "ASCommand")), (a.el_name(flip), Some(2.9), Some("BackFlip")));
     let run: &[usize] = &all[1..];
-    assert_eq!(posed(&a, run[0]), (Some(42.0), Some("GuardShock")));
+    assert_eq!(posed(&a, run[0]), (Some(90.0), Some("Intimidation")));
     let charge: Vec<usize> = under(&a, run[0]);
     assert_eq!(a.in_str(only(&a, &charge, fx::EMIT), "XLinkKeyName"), Some("OmenAttackIce_2nd"));
     for step in [run[2], phases[2]] {
@@ -567,6 +573,8 @@ fn feat_projectile_attack_refuses_values_the_game_cannot_use() {
         ("charge", J::Int(11), "12 to 120"),
         ("lead_step", J::from("NoSuchMove"), "NoSuchMove"),
         ("charge_fx", J::from("NoSuchGlow"), "NoSuchGlow"),
+        ("charge_fx_pulse", J::Int(-1), "0 to 120"),
+        ("charge_fx_pulse", J::Int(121), "0 to 120"),
     ] {
         let Err(Fail::Refused(r)) = crate::fight::apply::apply(&es, &bolt_with(&[(key, v)]), &mut rf) else { panic!("{key} was not refused") };
         assert!(r.text.contains(why), "{key}: {}", r.text);
