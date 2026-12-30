@@ -43,14 +43,13 @@ pub fn unused(a: &Ainb, id: &str) -> Res<()> {
     Ok(())
 }
 
-fn actor(a: &mut Ainb, id: &str, after: Option<usize>) -> Res<usize> {
+pub(crate) fn actor(a: &mut Ainb, id: &str, seed: &str, after: Option<(usize, i16)>) -> Res<usize> {
     unused(a, id)?;
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
     let name: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
-    let seed: String = format!("{} {id}", super::SEED);
-    let mut s: Spec = Spec::node(ACTOR, &seed).prop(STR, NAME, name);
+    let mut s: Spec = Spec::node(ACTOR, seed).prop(STR, NAME, name);
     s = match after {
-        Some(at) => s.linked(BOOL, CREATE, at, 0),
+        Some((at, out)) => s.linked(BOOL, CREATE, at, out),
         None => s.idle(BOOL, CREATE, 1u32.to_le_bytes().to_vec()),
     };
     s = s.idle(BOOL, "Logic_Delete", zero.clone()).idle(BOOL, "RespawnTrigger", zero).out(BOOL, DEAD).spare(BOOL, "Logic_Alive");
@@ -58,20 +57,23 @@ fn actor(a: &mut Ainb, id: &str, after: Option<usize>) -> Res<usize> {
     a.add_node(&s)
 }
 
+pub(crate) fn setter(a: &mut Ainb, seed: &str, flag: &str, from: (usize, i16)) -> Res<usize> {
+    let raw: Vec<u8> = a.pool.add(flag).to_le_bytes().to_vec();
+    let mut t: Spec = Spec::node(SET, seed).idle(INT, "GameDataArrayIndex", (-1i32).to_le_bytes().to_vec()).linked(BOOL, DRIVE, from.0, from.1).constant(STR, FLAG, raw);
+    t.role = QUERY;
+    a.add_node(&t)
+}
+
 /// Adds the pickup that the node `twin` reveals and the setter of the flag that follows it.
 pub fn reveal(a: &mut Ainb, twin: usize, m: &Member) -> Res<()> {
-    let taken: usize = actor(a, &m.pick, Some(twin))?;
-    let flag: Vec<u8> = a.pool.add(&m.flag).to_le_bytes().to_vec();
-    let seed: String = format!("{} {} set", super::SEED, m.id);
-    let mut t: Spec = Spec::node(SET, &seed).idle(INT, "GameDataArrayIndex", (-1i32).to_le_bytes().to_vec()).linked(BOOL, DRIVE, taken, 0).constant(STR, FLAG, flag);
-    t.role = QUERY;
-    a.add_node(&t)?;
+    let taken: usize = actor(a, &m.pick, &format!("{} {}", super::SEED, m.pick), Some((twin, 0)))?;
+    setter(a, &format!("{} {} set", super::SEED, m.id), &m.flag, (taken, 0))?;
     Ok(())
 }
 
 pub fn wire(a: &mut Ainb, ms: &[Member]) -> Res<()> {
     for m in ms {
-        let twin: usize = actor(a, &m.id, None)?;
+        let twin: usize = actor(a, &m.id, &format!("{} {}", super::SEED, m.id), None)?;
         reveal(a, twin, m)?;
     }
     let bad: Vec<String> = audit(a);

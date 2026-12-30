@@ -223,7 +223,7 @@ fn list(y: &mut Byml) -> Res<&mut Vec<Node>> {
     y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("enemy items: a map file has no actor list"))
 }
 
-fn tag_of(seed: &str, tags: &mut BS<u16>) -> u16 {
+pub(crate) fn tag_of(seed: &str, tags: &mut BS<u16>) -> u16 {
     let mut tag: u16 = (crate::murmur::murmur3_32(seed.as_bytes(), 0) & 0xffff) as u16;
     while !tags.insert(tag) {
         tag = tag.wrapping_add(1);
