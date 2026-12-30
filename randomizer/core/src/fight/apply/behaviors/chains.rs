@@ -216,17 +216,21 @@ pub(super) fn cue_fault(command: &str, partial: &str, frames: i32) -> Option<Str
     (!(0..=MAX_CUE_FRAMES).contains(&frames)).then(|| format!("Use 0 to {MAX_CUE_FRAMES} for lead_frames with lead_partial_as"))
 }
 
-pub(super) fn lead_cue(a: &mut Ainb, seed: &str, command: &str, partial: &str, frames: i32) -> Res<usize> {
+pub(super) fn partial_play(a: &mut Ainb, seed: &str, command: &str, partial: &str, rate: f32) -> Res<usize> {
     let cmd: Vec<u8> = a.pool.add(command).to_le_bytes().to_vec();
     let slot: Vec<u8> = a.pool.add(partial).to_le_bytes().to_vec();
-    let play: usize = a.add_node(
-        &Spec::node(ONE_SHOT_AS, &format!("{seed} play"))
+    a.add_node(
+        &Spec::node(ONE_SHOT_AS, seed)
             .prop(1, "ExecuteEveryFrame", hook::flag(false))
             .prop(1, "IsIgnoreSameCommand", hook::flag(false))
-            .prop(2, "PlayRate", 1.0f32.to_le_bytes().to_vec())
+            .prop(2, "PlayRate", rate.to_le_bytes().to_vec())
             .prop(3, AS_CMD, cmd)
             .prop(3, "Partial", slot),
-    )?;
+    )
+}
+
+pub(super) fn lead_cue(a: &mut Ainb, seed: &str, command: &str, partial: &str, frames: i32) -> Res<usize> {
+    let play: usize = partial_play(a, &format!("{seed} play"), command, partial, 1.0)?;
     if frames == 0 {
         return Ok(play);
     }

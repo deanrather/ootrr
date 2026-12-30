@@ -136,19 +136,22 @@ mod tests {
     fn feat_peahat_family_recipes_apply_cleanly_and_keep_default_off_parity() {
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
         let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
-        let shipped: [(&str, usize, &[&str]); 3] = [
-            ("Enemy_Peahat", 4, &["Run:SeedBarrage", "Run:StormDrop", "Run:PollenBlaze"]),
-            ("Enemy_Peahat_Larva_Independent", 3, &["BasicAttack:LarvaSeedShot", "BasicAttack:LarvaEmberSpit"]),
-            ("Enemy_Peahat_AircraftCarrier", 2, &["Jump:StormDrop"]),
+        let shipped: [(&str, &str, f32); 3] = [
+            ("Enemy_Peahat", "Run:SeedBarrage", 2.0),
+            ("Enemy_Peahat_Larva_Independent", "BasicAttack:LarvaSeedShot", 1.875),
+            ("Enemy_Peahat_AircraftCarrier", "Jump:SeedBarrage", 2.0),
         ];
-        for (enemy, count, cmds) in shipped {
+        for (enemy, cmd, turns_per_sec) in shipped {
             let raw: &str = crate::custom_enemies::IN_PLACE_RECIPES
                 .iter()
                 .find(|(e, _)| *e == enemy)
                 .map(|(_, s)| *s)
                 .expect("peahat family recipe registered");
             let recipe: Recipe = parse(raw).unwrap();
-            assert_eq!(recipe.enhanced.len(), count, "{enemy}");
+            let cards: Vec<&str> = recipe.enhanced.iter().filter_map(|c| c.get("card").and_then(J::as_str)).collect();
+            assert_eq!(cards, ["action_cap", "projectile_attack"], "{enemy}");
+            assert_eq!(recipe.enhanced.len(), 2, "{enemy}");
+            assert_eq!(raw.matches("\"donor_projectile\": \"SkullKid_Bullet\"").count(), 1, "{enemy}");
             assert!(off.resolve(&recipe).unwrap().changes.is_empty(), "{enemy} default-off parity");
             let Some(mut rf) = romfs() else { continue };
             let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
@@ -157,9 +160,33 @@ mod tests {
             let root_e: &Entry = ap.entries.iter().find(|e| ap.own.contains(&e.name) && e.name.ends_with(".action.root.ainb")).unwrap();
             let a: Ainb = Ainb::parse(&root_e.data).unwrap();
             assert!(audit(&a).is_empty(), "{enemy}: {:?}", audit(&a));
-            for cmd in cmds {
-                assert!(a.cmd_root(cmd).is_some(), "{enemy} missing command {cmd}");
+            assert!(a.cmd_root(cmd).is_some(), "{enemy} missing command {cmd}");
+            let verb: &str = cmd.split(':').next().unwrap();
+            for gone in ["StormDrop", "PollenBlaze", "LarvaEmberSpit"] {
+                assert!(a.cmd_root(&format!("{verb}:{gone}")).is_none(), "{enemy} still has {gone}");
             }
+            assert_eq!(a.find_els("OneShotShooterShoot").len(), 1, "{enemy}");
+            assert_eq!(a.find_els("OneShotPhysicsSetLinearVelocity").len(), 1, "{enemy}");
+            let yaw: Vec<f32> = a
+                .find_els("ExecutePhysicsCctSetAngularVelocityMps")
+                .into_iter()
+                .map(|i| {
+                    let val: Vec<u8> = a.input(4, a.find_in(i, 4, "AngularVelocity").unwrap()).unwrap().val.to_vec();
+                    f32::from_le_bytes(val[4..8].try_into().unwrap())
+                })
+                .collect();
+            assert_eq!(yaw.iter().filter(|&&v| v == 0.0).count(), 2, "{enemy}: {yaw:?}");
+            let turning: Vec<f32> = yaw.iter().copied().filter(|&v| v != 0.0).collect();
+            assert_eq!(turning.len(), 1, "{enemy}: {yaw:?}");
+            assert!((turning[0] - std::f32::consts::TAU * turns_per_sec).abs() < 1e-3, "{enemy}: {yaw:?}");
+            let mut rates: Vec<f32> = a
+                .find_els("OneShotASPlay")
+                .into_iter()
+                .filter(|&i| a.prop_str(i, "ASCommand") == Some("RootsRotate") && a.prop_str(i, "Partial") == Some("Leaf"))
+                .filter_map(|i| a.prop_f32(i, "PlayRate"))
+                .collect();
+            rates.sort_by(f32::total_cmp);
+            assert_eq!(rates, [1.0, 1.0, 2.0], "{enemy}");
         }
     }
 }
