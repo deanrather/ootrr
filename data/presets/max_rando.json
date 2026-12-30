@@ -101,6 +101,7 @@
     "sunlight_arrows": true,
     "random_enemy_sizes": true,
     "minibosses_anywhere": true,
-    "shuffle_gold_skulltula_souls": "one"
+    "shuffle_gold_skulltula_souls": "one",
+    "item_pool": "ludicrous"
   }
 }

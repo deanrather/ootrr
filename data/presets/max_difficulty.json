@@ -65,6 +65,7 @@
     "shuffle_ganon_soul": true,
     "shuffle_enemy_items": "all",
     "random_enemy_sizes": true,
-    "minibosses_anywhere": true
+    "minibosses_anywhere": true,
+    "item_pool": "minimal"
   }
 }

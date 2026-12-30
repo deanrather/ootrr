@@ -24,6 +24,7 @@ const ALIASES = {
   faster_blocks: "push pull slide block puzzle",
   enemy_randomizer: "enemy rando randomizer mix shuffle swap even very easy easy hard very hard easier harder nightmare kinds",
   enemy_groups: "enemy kinds souls filter categories pool list exclude include",
+  item_pool: "junk fill filler supplies extra duplicate items upgrades hearts",
 };
 
 function hay(label, tip, choices, extra) {

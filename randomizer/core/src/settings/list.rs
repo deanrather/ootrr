@@ -977,6 +977,7 @@ pub fn build() -> Schema {
     s.extend(crate::ageless::settings());
     s.push(Setting::toggle(crate::enhanced_camera::NUM, crate::enhanced_camera::SETTING, "world", "Enhanced Camera", false).tip(crate::enhanced_camera::TIP));
     s.push(where_checks(Setting::choice(crate::enemy_insanity::plan::NUM, crate::enemy_insanity::plan::SETTING, "shuffle", "Shuffle Enemy Items", "off").tip(crate::enemy_insanity::plan::TIP)));
+    s.push(crate::item_pool::setting());
     s.sort_by_key(|x| x.num);
     Schema {
         version: SCHEMA_VERSION,
