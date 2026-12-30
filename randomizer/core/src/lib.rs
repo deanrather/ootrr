@@ -17,6 +17,7 @@ pub use ootrr_cosmetics::{colors, cosmetic, hash_art, hud_icon, music_pack, musi
 pub mod ap;
 pub mod ageless;
 pub mod ainb;
+pub mod pack_audit;
 pub mod boss_heart;
 pub mod boss_souls;
 pub mod enemy_souls;
