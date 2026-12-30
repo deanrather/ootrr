@@ -42,7 +42,9 @@ const ANY_FLAG: &str = "IsGet.Weapon_Sword_Kokiri";
 const ALWAYS: &str = "OOTRR_Keys_Always_Exp";
 const DESCRIPTION: &str = "Total keys earned for this location.";
 const SUMMARY: &str = "Tracks your current keys and total keys found.";
+const PARENT_NEXT: &str = "Select a location below.";
 const HEADING: &str = "Keys";
+const SILVER_HEADING: &str = "Silver Rupees";
 pub const TRI: &str = "OOTRR_TriforceHunt";
 const PARENT_PAD: usize = 12;
 const MAIN: u32 = 460_120_899;
@@ -263,7 +265,9 @@ fn tri_quest(goal: u16, ganon: bool) -> Res<Quest> {
         texts: vec![
             ("Name".to_string(), "Triforce Hunt".to_string()),
             ("Ready".to_string(), text.clone()),
+            ("Ready_NextAction".to_string(), how.to_string()),
             (STEP.to_string(), text.clone()),
+            (format!("{STEP}_NextAction"), how.to_string()),
             ("Complete".to_string(), text),
         ],
     })
@@ -279,7 +283,9 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
         texts: vec![
             ("Name".to_string(), e.title.to_string()),
             ("Ready".to_string(), e.line()),
+            ("Ready_NextAction".to_string(), e.after.to_string()),
             (STEP.to_string(), e.line()),
+            (format!("{STEP}_NextAction"), e.after.to_string()),
             ("Complete".to_string(), e.line()),
         ],
     }));
@@ -288,7 +294,9 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
         texts: vec![
             ("Name".to_string(), "Dungeon Keys".to_string()),
             ("Ready".to_string(), SUMMARY.to_string()),
+            ("Ready_NextAction".to_string(), PARENT_NEXT.to_string()),
             (STEP.to_string(), format!("{SUMMARY}{}", "\n".repeat(PARENT_PAD))),
+            (format!("{STEP}_NextAction"), PARENT_NEXT.to_string()),
             ("Complete".to_string(), format!("{SUMMARY}{}", "\n".repeat(PARENT_PAD))),
         ],
     });
@@ -333,7 +341,9 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
         let texts: Vec<(String, String)> = vec![
             ("Name".to_string(), SILVER_ONLY.title.to_string()),
             ("Ready".to_string(), SILVER_DESCRIPTION.to_string()),
+            ("Ready_NextAction".to_string(), SILVER_HEADING.to_string()),
             (STEP.to_string(), silver_body(SILVER_DESCRIPTION, &SILVER_ONLY, true)?),
+            (format!("{STEP}_NextAction"), SILVER_HEADING.to_string()),
             ("Complete".to_string(), SILVER_DESCRIPTION.to_string()),
         ];
         v.push(Quest { id: child_id(&SILVER_ONLY), texts });
@@ -344,7 +354,9 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
             texts: vec![
                 ("Name".to_string(), "Other".to_string()),
                 ("Ready".to_string(), SUMMARY.to_string()),
+                ("Ready_NextAction".to_string(), PARENT_NEXT.to_string()),
                 (STEP.to_string(), format!("{SUMMARY}{}", "\n".repeat(PARENT_PAD))),
+                (format!("{STEP}_NextAction"), PARENT_NEXT.to_string()),
                 ("Complete".to_string(), format!("{SUMMARY}{}", "\n".repeat(PARENT_PAD))),
             ],
         });
@@ -1479,6 +1491,26 @@ mod tests {
                 assert_eq!(b[i..i + 3], want, "{m:?} {silver} {e}");
                 let rest: Vec<Ask> = b.into_iter().filter(|q| q.0 != TCG_ROW && q.0 != OTHER).collect();
                 assert_eq!(rest, a, "{m:?} {silver} {e}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_quest_card_has_next_action_text_for_every_step() {
+        let p: Plan = Plan {
+            caps: vec![1; DUNGEONS.len()],
+            souls: Mode::All,
+            events: vec![Ev { key: "Lacs", title: "Ganon's Key", after: "Visit Sheik in the Temple of Time.", goal: crate::medal_gate::Goal::Medallions(6) }],
+            silver: true,
+            tcg: true,
+            triforce: Some((20, true)),
+        };
+        let all: Vec<Quest> = quests(&p).unwrap();
+        assert!(!all.is_empty());
+        for q in &all {
+            for label in ["Ready_NextAction", "Tracking_NextAction"] {
+                let text: Option<&str> = q.texts.iter().find(|(k, _)| k == label).map(|(_, v)| v.as_str());
+                assert!(text.is_some_and(|s| !s.is_empty()), "{} is missing {label}", q.id);
             }
         }
     }
