@@ -156,7 +156,7 @@ pub fn patch_blarc(raw: &[u8]) -> Res<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet as BS;
+    use std::collections::{BTreeSet as BS, HashSet as HS};
     use std::path::PathBuf as PB;
 
     use super::*;
@@ -196,6 +196,11 @@ mod tests {
             assert_eq!(buil::pane_visible(old, n).unwrap(), buil::pane_visible(new, n).unwrap(), "{n}");
             let grown: u32 = if o.end as usize == was.len() && e.end != o.end { now.len() as u32 } else { o.end };
             assert_eq!(e, Pv { end: grown, ..o }, "{n}");
+        }
+        let (flags, kept): (HS<usize>, HS<usize>) = (buil::material_flag_offs(old).unwrap(), buil::material_flag_offs(new).unwrap());
+        assert!(!flags.is_empty() && flags.is_subset(&kept));
+        for at in flags {
+            assert_eq!(old[at..at + 8], new[at..at + 8], "the shader options at {at:#x} changed");
         }
         let anims: Vec<String> = buil::anim_names(old).unwrap();
         let all: Vec<String> = buil::anim_names(new).unwrap();
@@ -323,6 +328,9 @@ mod tests {
         for d in copies(&es, MAP_MENU_BUIL) {
             let first: usize = buil::pane_names(d).unwrap().len();
             let out: Vec<u8> = patch_map_menu(d).unwrap();
+            for water in ["P_WaterLevel_00", "P_WaterLevel_01"] {
+                assert_eq!([d, &out].map(|b| buil::material_flags(b, water).unwrap()), [0x1c100; 2], "{water}");
+            }
             keeps_vanilla(d, &out);
             assert_eq!(buil::pane_names(&out).unwrap().len(), first + DUNGEON_CHAIN.len() + BADGES.len());
             assert_eq!(DUNGEON_CHAIN.map(|(like, _)| buil::pane_view(d, like).unwrap().idx), [12, 13, 14, 15, 16, 20, DUNGEON_IDX]);

@@ -21,6 +21,7 @@ const PANE_VISIBLE: u8 = 0x01;
 const VIS_EFFECT: usize = 0x38;
 const VIS_MIN: usize = 0x68;
 const MAT_MIN: usize = 0xa0;
+const MAT_FLAGS: usize = 0x60;
 const NONE_IDX: u16 = 0xffff;
 const TARGET_MARK: u8 = 0x7f;
 const PANE_TARGET: u8 = 0x60;
@@ -267,6 +268,19 @@ fn sp_starts(d: &[u8], sp_off: usize) -> Res<HS<u64>> {
     Ok(out)
 }
 
+pub(crate) fn material_flag_offs(d: &[u8]) -> Res<HS<usize>> {
+    let (ptr, cnt): (usize, usize) = (rd_addr(d, MAT)?, rd_u32(d, MAT + 8)? as usize);
+    (0..cnt).map(|i| Ok(rd_addr(d, ptr + i * 8)? + MAT_FLAGS)).collect()
+}
+
+#[cfg(test)]
+pub(crate) fn material_flags(d: &[u8], name: &str) -> Res<u64> {
+    let d1: Dict = read_dict(d, D1)?;
+    let vis: usize = d1.obj(need(d, &d1, name, "visual")?)?;
+    let mat_idx: usize = rd_u32(d, vis + 0x14)? as usize;
+    rd_u64(d, rd_addr(d, rd_addr(d, MAT)? + mat_idx * 8)? + MAT_FLAGS)
+}
+
 fn obj_size(objs: &Dict, i: usize, bound: usize) -> Res<usize> {
     let start: usize = objs.obj(i)?;
     let end: usize = if i + 1 < objs.cnt() { objs.obj(i + 1)? } else { bound };
@@ -320,10 +334,11 @@ impl<'a> Plan<'a> {
 
     fn head(&self, delta: usize) -> Res<Vec<u8>> {
         let mut head: Vec<u8> = self.d[..self.hdr.sp_off].to_vec();
+        let flags: HS<usize> = material_flag_offs(self.d)?;
         let mut off: usize = DEF_OFF;
         while off + 8 <= self.hdr.sp_off {
             let v: u64 = rd_u64(&head, off)?;
-            if self.starts.contains(&v) {
+            if !flags.contains(&off) && self.starts.contains(&v) {
                 wr_u64(&mut head, off, v + delta as u64)?;
             }
             off += 8;
