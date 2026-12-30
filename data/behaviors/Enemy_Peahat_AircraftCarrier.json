@@ -11,7 +11,8 @@
       "values": {
         "command": "Jump",
         "frames": 240,
-        "random_frames": 60
+        "random_frames": 60,
+        "loop_in_land_battle": true
       }
     },
     {

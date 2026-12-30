@@ -11,7 +11,8 @@
       "values": {
         "command": "Run",
         "frames": 135,
-        "random_frames": 30
+        "random_frames": 30,
+        "loop_in_land_battle": true
       }
     },
     {
