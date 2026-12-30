@@ -81,10 +81,19 @@ fn tag_of(seed: &str, tags: &mut BS<u16>) -> u16 {
     tag
 }
 
-/// Gives the holders of one scene file their items. A holder gets a gold twin that reveals the
-/// item as a pickup and keeps its own content, if it can have a twin and taking the pickup is
-/// saved; any other holds the item itself, as before. Adds the logic graphs written for the
-/// twins of this file.
+fn named(base: &str, f: &str, h: u64, taken: &mut Vec<String>, refs: &mut Vec<(String, u64)>) -> String {
+    let id: String = crate::difficulty::gates::id_for(base, &format!("{} {f} {h}", twin::SEED), taken);
+    taken.push(id.clone());
+    refs.push((id.clone(), h));
+    id
+}
+
+fn member(s: &Spot, item: &str, taken: &mut Vec<String>, refs: &mut Vec<(String, u64)>) -> logic::Member {
+    let id: String = named(&s.kind.name(), &s.file, s.twin, taken, refs);
+    let pick: String = named(item, &s.file, s.pick, taken, refs);
+    logic::Member { id, pick, flag: s.flag.clone() }
+}
+
 pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&str, String>, template: &[u8], tags: &mut BS<u16>, picks: &mut Picks, plan: &mut twin::Plan) -> Res<usize> {
     let mut here: Vec<Spot> = Vec::new();
     let mut steered: BM<u64, (String, Vec<(String, Spot)>)> = BM::new();
@@ -117,27 +126,9 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
         }
     }
     let mut taken: Vec<String> = steered.keys().flat_map(|g| place::ids(y, *g)).collect();
-    let mut member = |s: &Spot, refs: &mut Vec<(String, u64)>, orig: Option<String>| -> (logic::Member, String) {
-        let id: String = crate::difficulty::gates::id_for(&s.kind.name(), &format!("{} {f} {}", twin::SEED, s.twin), &taken);
-        taken.push(id.clone());
-        refs.push((id.clone(), s.twin));
-        let pick: String = crate::difficulty::gates::id_for(&items[&s.twin], &format!("{} {f} {}", twin::SEED, s.pick), &taken);
-        taken.push(pick.clone());
-        refs.push((pick.clone(), s.pick));
-        let orig_id: String = match orig {
-            Some(o) => o,
-            None => {
-                let o: String = crate::difficulty::gates::id_for(s.kind.from, &format!("{} {f} orig {}", twin::SEED, s.hash), &taken);
-                taken.push(o.clone());
-                refs.push((o.clone(), s.hash));
-                o
-            }
-        };
-        (logic::Member { id, pick, flag: s.flag.clone() }, orig_id)
-    };
     for (g, (from, spots)) in steered {
         let mut refs: Vec<(String, u64)> = Vec::new();
-        let twins: Vec<steer::Steered> = spots.iter().map(|(of, s)| steer::Steered { of: of.clone(), member: member(s, &mut refs, Some(of.clone())).0 }).collect();
+        let twins: Vec<steer::Steered> = spots.iter().map(|(of, s)| steer::Steered { of: of.clone(), member: member(s, &items[&s.twin], &mut taken, &mut refs) }).collect();
         let (module, path): (String, String) = logic::names(tag_of(&format!("{} {f} steered {g}", twin::SEED), tags));
         place::extend(y, g, &from, &module, &refs)?;
         let file: String = steer::file_of(&from).ok_or_else(|| E::Msg(format!("gold twins: {from} is not a graph")))?;
@@ -146,7 +137,10 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
     }
     for (ci, chunk) in here.chunks(logic::CHUNK).enumerate() {
         let mut refs: Vec<(String, u64)> = Vec::new();
-        let members: Vec<(logic::Member, String)> = chunk.iter().map(|s| member(s, &mut refs, None)).collect();
+        let members: Vec<(logic::Member, String)> = chunk
+            .iter()
+            .map(|s| (member(s, &items[&s.twin], &mut taken, &mut refs), named(s.kind.from, f, s.hash, &mut taken, &mut refs)))
+            .collect();
         let (module, path): (String, String) = logic::names(tag_of(&format!("{} {f} {ci}", twin::SEED), tags));
         let hash: u64 = crate::difficulty::ambush::fresh(&[raw], &format!("{} {f} group {ci}", twin::SEED));
         place::group(y, hash, &module, &refs)?;

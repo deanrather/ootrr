@@ -2444,13 +2444,10 @@ mod tests {
         let jabu_actors: Vec<Node> = read_actors(&mut rf, "Banc/InsideJabuJabuBelly/InsideJabuJabuBelly_Static.bcett.byml.zs");
         let barinade: [u64; 6] = [13226303525664955816, 17008314122241535243, 4451366174329825617, 5637390904733861408, 7236701055993128778, 8321479553829035058];
         for h in barinade {
-            for target in [h, crate::pot_slice::twin::twin_hash(h)] {
+            for (target, drop, table) in [(h, Some(crate::difficulty::drops::RUPEE_ACTOR), None), (crate::pot_slice::twin::twin_hash(h), None, Some(crate::enemy_insanity::give::NO_DROP))] {
                 let a: &Node = jabu_actors.iter().find(|a| crate::placement::hash_of(a) == Some(target)).unwrap();
-                assert_eq!(
-                    a.get("Dynamic").and_then(|x| x.get(crate::difficulty::drops::DROP_ACTOR)).and_then(|x| x.as_str()),
-                    Some(crate::difficulty::drops::RUPEE_ACTOR),
-                    "barinade target {target} kept Obj_Heart"
-                );
+                let held = |k: &str| a.get("Dynamic").and_then(|x| x.get(k)).and_then(|x| x.as_str());
+                assert_eq!((held(crate::difficulty::drops::DROP_ACTOR), held(crate::pot_slice::rocks::TABLE)), (drop, table), "barinade target {target}");
             }
         }
         let pick1: &Node = jabu_actors.iter().find(|a| crate::placement::hash_of(a) == Some(crate::pot_slice::twin::pick_hash(barinade[0]))).unwrap();
