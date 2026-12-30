@@ -322,6 +322,25 @@ fn with_age_locked<R>(d: &Data, extra_over: &[(&str, &str)], age: &str, ask: imp
 }
 
 #[test]
+fn bug_child_with_ageless_hookshot_reaches_forest_temple_in_logic() {
+    let d: Data = Data::load().unwrap();
+    let blockages: (&str, &str) = (crate::dungeon_blockages::LOGIC_KEY, "true");
+    let cases: [(Vec<(&str, &str)>, bool); 4] = [
+        (vec![], false),
+        (vec![blockages], false),
+        (vec![(HOOKSHOT, "true")], true),
+        (vec![(HOOKSHOT, "true"), blockages], true),
+    ];
+    for (over, want) in &cases {
+        with_age_locked(&d, over, "child", |w, s| {
+            for region in ["SFM Forest Temple Entrance Ledge", "Forest Temple Lobby"] {
+                assert_eq!(s.region_reached(w.region(region).unwrap(), Some(Age::Child)), *want, "{region} as a child under {over:?}");
+            }
+        });
+    }
+}
+
+#[test]
 fn bug_lh_adult_grass_not_reachable_by_child_with_ageless_items() {
     let d: Data = Data::load().unwrap();
     let cases: [Vec<(&str, &str)>; 3] = [

@@ -291,10 +291,7 @@ fn crater_sheik(rf: &mut Romfs, _: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn child_temple_walls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if c.p.blockages {
-        crate::child_temple_walls::stage(rf, more, c.work)?;
-    }
-    Ok(())
+    crate::child_temple_walls::stage(rf, more, c.work, c.p.blockages || c.p.ageless.hookshot, c.p.blockages)
 }
 
 fn adult_deku_tree(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
