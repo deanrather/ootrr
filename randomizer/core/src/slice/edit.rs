@@ -642,11 +642,15 @@ pub fn build_data_held_with(
                 rst = Some(rsizetable::load(&mut rf)?);
             }
             if let Some(t) = rst.as_mut() {
-                if t.grow(&o.path, o.old as u64, o.new as u64, MARGIN)?.is_some() {
-                    grown += 1;
-                }
-                if o.path.ends_with(".pack.zs") && rf.has(&o.path)? {
-                    grown += crate::staging::grow_packed(&mut rf, t, &o)?;
+                if o.old == 0 && t.get(&o.path).is_none() {
+                    grown += crate::staging::grow_out(&mut rf, t, &o)?;
+                } else {
+                    if t.grow(&o.path, o.old as u64, o.new as u64, MARGIN)?.is_some() {
+                        grown += 1;
+                    }
+                    if o.path.ends_with(".pack.zs") && rf.has(&o.path)? {
+                        grown += crate::staging::grow_packed(&mut rf, t, &o)?;
+                    }
                 }
             }
         }

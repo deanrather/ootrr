@@ -4600,7 +4600,12 @@
           78.514,
           94.03,
           -43.9
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "counter",
+          "flag": "GerudoTrainingGround_Dungeon_Room09_SilverRupee",
+          "group": "Obj_SilverToken_Group_Prefab_a475"
+        }
       }
     ],
     "locks": [
@@ -4609,9 +4614,64 @@
         "type": "silver_rupees"
       }
     ],
-    "can_have": {},
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "the silver rupee shuffle does not handle this room yet",
+    "can_have": {
+      "silver_rupees": {
+        "order": 13,
+        "tag": "GtgWater",
+        "item": "Silver Rupee (Gerudo Training Ground Water)",
+        "text": "You found a Silver Rupee for the water room in the Gerudo Training Ground.",
+        "files": [
+          "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          {
+            "name": "Gerudo Training Ground Underwater Silver Rupee Top",
+            "hashes": [
+              "1eeb356140284a18"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Underwater Silver Rupee Bottom Center",
+            "hashes": [
+              "cf018cf2c0d86a7e"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Underwater Silver Rupee Bottom Back Left",
+            "hashes": [
+              "ddb014e95fd519b3"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Underwater Silver Rupee Middle",
+            "hashes": [
+              "ef4878d7320239f1"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Underwater Silver Rupee Bottom Front Right",
+            "hashes": [
+              "0d9ab445c687af84"
+            ]
+          }
+        ],
+        "solved": [
+          "GerudoTrainingGround_Dungeon_Room09_SilverRupee"
+        ],
+        "spare": [
+          "Ootrr_Silver_GtgWater_Got1",
+          "Ootrr_Silver_GtgWater_Got2",
+          "Ootrr_Silver_GtgWater_Got3",
+          "Ootrr_Silver_GtgWater_Got4"
+        ],
+        "cut": [
+          "GerudoTrainingGround_Dungeon_Room09_SilverRupee"
+        ],
+        "request": false
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null
   },
@@ -6142,6 +6202,96 @@
       }
     ],
     "can_have": {},
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null
+  },
+  "IceCavern/IceCavern_Level_Room_05_Prefab_b7b3": {
+    "source": "vanilla",
+    "map": "IceCavern",
+    "room": 3,
+    "module": "IceCavern_Level_Room_05_Prefab_b7b3",
+    "timed": false,
+    "opens": null,
+    "watches": [],
+    "targets": [
+      {
+        "hash": "af0a7a17099f8d19",
+        "kind": "wall",
+        "pos": [
+          8.737,
+          104.446,
+          -28.645
+        ],
+        "silver_rupees": {
+          "hold": "counter",
+          "flag": "IceCavern_Room05_Unlocked"
+        }
+      }
+    ],
+    "locks": [
+      {
+        "counter": "af0a7a17099f8d19",
+        "type": "silver_rupees"
+      }
+    ],
+    "can_have": {
+      "silver_rupees": {
+        "order": 14,
+        "tag": "IceScythe",
+        "item": "Silver Rupee (Ice Cavern Spinning Scythe)",
+        "text": "You found a Silver Rupee for the spinning scythe room in the Ice Cavern.",
+        "files": [
+          "Banc/IceCavern/IceCavern_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          {
+            "name": "Ice Cavern Spinning Scythe Silver Rupee Icicles",
+            "hashes": [
+              "7633db754459d19d"
+            ]
+          },
+          {
+            "name": "Ice Cavern Spinning Scythe Silver Rupee Center Left",
+            "hashes": [
+              "c066e1f9eb643d09"
+            ]
+          },
+          {
+            "name": "Ice Cavern Spinning Scythe Silver Rupee Center Back",
+            "hashes": [
+              "2d106890d9d01132"
+            ]
+          },
+          {
+            "name": "Ice Cavern Spinning Scythe Silver Rupee Center Right",
+            "hashes": [
+              "ffa5887336519e97"
+            ]
+          },
+          {
+            "name": "Ice Cavern Spinning Scythe Silver Rupee Ledge",
+            "hashes": [
+              "a6b41aa8827c975c"
+            ]
+          }
+        ],
+        "solved": [
+          "IceCavern_Room05_Unlocked"
+        ],
+        "spare": [
+          "Ootrr_Silver_IceScythe_Got1",
+          "Ootrr_Silver_IceScythe_Got2",
+          "Ootrr_Silver_IceScythe_Got3",
+          "Ootrr_Silver_IceScythe_Got4"
+        ],
+        "cut": [
+          "IceCavern_Room05_Unlocked"
+        ],
+        "request": true
+      }
+    },
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
     "challenge": null,
@@ -10602,6 +10752,105 @@
     "challenge": null,
     "special": null
   },
+  "ShadowTemple/ShadowTemple_Level_Room_B2F_C_Prefab_1484": {
+    "source": "vanilla",
+    "map": "ShadowTemple",
+    "room": 6,
+    "module": "ShadowTemple_Level_Room_B2F_C_Prefab_1484",
+    "timed": false,
+    "opens": {
+      "entries": [],
+      "exits": [],
+      "locations": [
+        "Shadow Temple Early Silver Rupee Chest",
+        "Shadow Temple Early Silver Rupee Pot 1",
+        "Shadow Temple Early Silver Rupee Pot 2"
+      ]
+    },
+    "watches": [],
+    "targets": [
+      {
+        "hash": "0f6d9d21b4856e49",
+        "kind": "chest",
+        "pos": [
+          98.895,
+          87.187,
+          -25.659
+        ],
+        "silver_rupees": {
+          "hold": "counter",
+          "flag": "ShadowTemple_RoomB2FC_Cleared",
+          "group": "Obj_SilverToken_GroupShadowTemple_Prefab_ce27"
+        }
+      }
+    ],
+    "locks": [
+      {
+        "counter": "25766be26134a2b8",
+        "type": "silver_rupees"
+      }
+    ],
+    "can_have": {
+      "silver_rupees": {
+        "order": 15,
+        "tag": "Shortcut",
+        "item": "Silver Rupee (Shadow Temple Scythe Shortcut)",
+        "text": "You found a Silver Rupee for the scythe shortcut in the Shadow Temple.",
+        "files": [
+          "Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          {
+            "name": "Shadow Temple Scythe Shortcut Silver Rupee Center Left",
+            "hashes": [
+              "fa4541fe1a2d0d44"
+            ]
+          },
+          {
+            "name": "Shadow Temple Scythe Shortcut Silver Rupee Ledge",
+            "hashes": [
+              "85424388dd3c8590"
+            ]
+          },
+          {
+            "name": "Shadow Temple Scythe Shortcut Silver Rupee Back Alcove",
+            "hashes": [
+              "7ef1165429858ebc"
+            ]
+          },
+          {
+            "name": "Shadow Temple Scythe Shortcut Silver Rupee Left Alcove",
+            "hashes": [
+              "63889e3987a9150a"
+            ]
+          },
+          {
+            "name": "Shadow Temple Scythe Shortcut Silver Rupee Center Right",
+            "hashes": [
+              "b17ab77bd26f6bdf"
+            ]
+          }
+        ],
+        "solved": [
+          "ShadowTemple_RoomB2FC_Cleared"
+        ],
+        "spare": [
+          "Ootrr_Silver_Shortcut_Got1",
+          "Ootrr_Silver_Shortcut_Got2",
+          "Ootrr_Silver_Shortcut_Got3",
+          "Ootrr_Silver_Shortcut_Got4"
+        ],
+        "cut": [
+          "ShadowTemple_RoomB2FC_Cleared"
+        ],
+        "request": false
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null
+  },
   "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_B_Prefab_e5f7": {
     "source": "vanilla",
     "map": "ShadowTemple",
@@ -11861,7 +12110,11 @@
           -55.8,
           130.0,
           -8.0
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "game",
+          "input": "LockMinusZ"
+        }
       }
     ],
     "locks": [
@@ -11870,9 +12123,64 @@
         "type": "silver_rupees"
       }
     ],
-    "can_have": {},
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "the silver rupee shuffle does not handle this room yet",
+    "can_have": {
+      "silver_rupees": {
+        "order": 16,
+        "tag": "SunBlock",
+        "item": "Silver Rupee (Spirit Temple Sun Block)",
+        "text": "You found a Silver Rupee for the sun block room in the Spirit Temple.",
+        "files": [
+          "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          {
+            "name": "Spirit Temple Sun Block Room Silver Rupee Left",
+            "hashes": [
+              "0f6a8ef57d0bbd4f"
+            ]
+          },
+          {
+            "name": "Spirit Temple Sun Block Room Silver Rupee Center Front",
+            "hashes": [
+              "5c4828587b70f44c"
+            ]
+          },
+          {
+            "name": "Spirit Temple Sun Block Room Silver Rupee Center Back",
+            "hashes": [
+              "65332cb0488e7429"
+            ]
+          },
+          {
+            "name": "Spirit Temple Sun Block Room Silver Rupee Right Front",
+            "hashes": [
+              "02f8a8f3bf0abf64"
+            ]
+          },
+          {
+            "name": "Spirit Temple Sun Block Room Silver Rupee Right Back",
+            "hashes": [
+              "eeb9d8960e2c1c92"
+            ]
+          }
+        ],
+        "solved": [
+          "SpiritTemple_Room10_Candle_On"
+        ],
+        "spare": [
+          "Ootrr_Silver_SunBlock_Got1",
+          "Ootrr_Silver_SunBlock_Got2",
+          "Ootrr_Silver_SunBlock_Got3",
+          "Ootrr_Silver_SunBlock_Got4"
+        ],
+        "cut": [
+          "SpiritTemple_Room10_Candle_On"
+        ],
+        "request": false
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null
   },

@@ -66,20 +66,21 @@
         "closed_forest_only": { "type": "boolean" },
         "spot": { "description": "On a built wall: where the editor's guard side was clicked; used only while the gate has no guard placement.", "$ref": "#/$defs/point" },
         "silver_rupees": {
-          "description": "On the target of a room in the silver rupee shuffle: what keeps it shut until the fifth Silver Rupee item. game: the room's own logic, as in the game; input is the locked side that shows its bars (LockPlusZ when left out). counter: the rupee counter is the gate and sets flag as it goes. lock: the shutter input of the door in the logic module (the gate's own when left out) stays locked until the room's first cut flag (its first solved flag when it cuts none) or one of also is set; instance names the shutter where the module holds more than one. net: no door, the room's logic drops a net when the flag is set.",
+          "description": "On the target of a room in the silver rupee shuffle: what keeps it shut until the fifth Silver Rupee item. game: the room's own logic, as in the game; input is the locked side that shows its bars (LockPlusZ when left out). counter: the rupee counter is the gate and goes when flag is set; group names the shared logic module that holds the counter, which the room gets its own copy of. lock: the shutter input of the door in the logic module (the gate's own when left out) stays locked until the room's first cut flag (its first solved flag when it cuts none) or one of also is set; instance names the shutter where the module holds more than one. net: no door, the room's logic drops a net when the flag is set.",
           "type": "object",
           "additionalProperties": false,
           "required": ["hold"],
           "properties": {
             "hold": { "enum": ["game", "counter", "lock", "net"] },
             "flag": { "type": "string", "minLength": 1 },
+            "group": { "type": "string", "minLength": 1 },
             "logic": { "type": "string", "minLength": 1 },
             "instance": { "type": "string", "minLength": 1 },
             "input": { "enum": ["LockMinusZ", "LockPlusZ"] },
             "also": { "type": "array", "items": { "type": "string", "minLength": 1 } }
           },
           "allOf": [
-            { "if": { "properties": { "hold": { "const": "counter" } } }, "then": { "required": ["flag"] }, "else": { "not": { "required": ["flag"] } } },
+            { "if": { "properties": { "hold": { "const": "counter" } } }, "then": { "required": ["flag"] }, "else": { "not": { "anyOf": [{ "required": ["flag"] }, { "required": ["group"] }] } } },
             { "if": { "properties": { "hold": { "const": "lock" } } }, "then": { "required": ["input"] }, "else": { "not": { "anyOf": [{ "required": ["logic"] }, { "required": ["instance"] }, { "required": ["also"] }] } } },
             { "if": { "properties": { "hold": { "enum": ["counter", "net"] } } }, "then": { "not": { "required": ["input"] } } }
           ]
@@ -191,7 +192,7 @@
               "required": ["order", "tag", "item", "text", "files", "spots", "solved", "spare", "cut", "request"],
               "properties": {
                 "order": { "description": "The room's place in the shuffle's lists, from 1: its flow entry, its pause menu line and the order rooms are staged in.", "type": "integer", "minimum": 1 },
-                "tag": { "description": "The room's tag in the silver rupee shuffle (Forest, Light, IceBlock, Well, GtgSlopes, Fire, Spirit, GtgLava, ShadowPit, Spikes, SpiritNet, SpiritRock).", "type": "string", "minLength": 1 },
+                "tag": { "description": "The room's tag in the silver rupee shuffle (Forest, Light, IceBlock, Well, GtgSlopes, Fire, Spirit, GtgLava, ShadowPit, Spikes, SpiritNet, SpiritRock, GtgWater, IceScythe, Shortcut, SunBlock).", "type": "string", "minLength": 1 },
                 "item": { "description": "The name of the room's Silver Rupee item.", "type": "string", "minLength": 1 },
                 "text": { "description": "The line shown when the item is found.", "type": "string", "minLength": 1 },
                 "files": { "description": "The Banc files that hold the room's silver rupees.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },

@@ -472,7 +472,7 @@ pub struct Silver {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SilverHold {
     Game(String),
-    Counter(String),
+    Counter { flag: String, group: Option<String> },
     Lock { logic: String, input: String, instance: Option<String>, also: Vec<String> },
     Net,
 }
@@ -883,7 +883,8 @@ fn silver_spot(v: &J) -> Option<(String, Vec<u64>)> {
 fn silver_hold(h: &J, module: &str, w: &str) -> Res<SilverHold> {
     let kind: String = must(h, w, "hold", |v: &J| text(v).filter(|s| SILVER_HOLDS.contains(&s.as_str())), "game, counter, lock or net")?;
     if kind == SILVER_HOLDS[1] {
-        return Ok(SilverHold::Counter(must(h, w, "flag", text, "text")?));
+        let group: Option<String> = if h.get("group").is_some() { Some(logic_path(&must(h, w, "group", text, "text")?)) } else { None };
+        return Ok(SilverHold::Counter { flag: must(h, w, "flag", text, "text")?, group });
     }
     if kind == SILVER_HOLDS[2] {
         let m: String = if h.get("logic").is_some() { must(h, w, "logic", text, "text")? } else { module.to_string() };
@@ -1465,7 +1466,7 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (365, 1090, 324));
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (365, 1090, 326));
         assert_eq!(ranked, 155);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
