@@ -8,11 +8,22 @@ use super::logic::{self, Member, BOOL, CREATE, DEAD, NAME, STR};
 use crate::ainb::build::{Spec, IDLE, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::error::{Error as E, Res};
-use crate::gerudo_card::{give_queries, multi_node, qpos, queries, rewire, BOOL_IN, OR, TRUE_OUT};
+use crate::gerudo_card::{give_queries, multi_node, qpos, queries, rewire, AND, BOOL_IN, OR, TRUE_OUT};
+use crate::item_pool::pair_logic::BoolOut;
 
 /// The node classes a steered breakable uses, with their outputs in order.
-pub const NODES: [(&str, &[&str]); 2] = [(logic::ACTOR, &[DEAD, "Logic_Alive"]), ("ActorLogicLiftableActor", &[DEAD, "Lifted", "Logic_Alive", "NoLifted"])];
+pub const NODES: [(&str, &[&str]); 3] = [
+    (logic::ACTOR, &[DEAD, "Logic_Alive"]),
+    ("ActorLogicLiftableActor", &[DEAD, "Lifted", "Logic_Alive", "NoLifted"]),
+    (GOLD, &[DEAD, "IsBattle", "IsDelete", "IsNotBattle", "Logic_Alive"]),
+];
 pub const INPUTS: [&str; 3] = [CREATE, "Logic_Delete", "RespawnTrigger"];
+pub const GOLD: &str = "ActorLogicEnemySkulltulaGold";
+const GOLD_INPUTS: [&str; 5] = ["IsBoomerangInvincible", CREATE, "Logic_Delete", "RequestPartyMemberClient", "RespawnTrigger"];
+
+fn inputs_of(class: &str) -> &'static [&'static str] {
+    if class == GOLD { &GOLD_INPUTS } else { &INPUTS }
+}
 
 /// A breakable of the graph, named by its id, and the twin that joins it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +46,7 @@ pub fn file_of(module: &str) -> Option<String> {
     Some(format!("Logic/{n}.ainb"))
 }
 
-fn node_of(a: &Ainb, id: &str) -> Option<(usize, &'static [&'static str])> {
+pub fn node_of(a: &Ainb, id: &str) -> Option<(usize, &'static [&'static str])> {
     let hits: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_str(i, NAME) == Some(id)).collect();
     let [i] = hits.as_slice() else { return None };
     NODES.iter().find(|n| n.0 == a.el_name(*i)).map(|n| (*i, n.1))
@@ -44,8 +55,9 @@ fn node_of(a: &Ainb, id: &str) -> Option<(usize, &'static [&'static str])> {
 /// True when the breakable `id` is one plain node whose conditions a twin can share.
 pub fn can(a: &Ainb, id: &str) -> bool {
     let Some((i, _)) = node_of(a, id) else { return false };
-    (0..6).all(|k| a.input_ids(i, k).len() == if k == BOOL { INPUTS.len() } else { 0 })
-        && INPUTS.iter().all(|n| a.find_in(i, BOOL, n).and_then(|g| a.input(BOOL, g)).is_some_and(|x| x.src >= -1))
+    let inputs: &[&str] = inputs_of(a.el_name(i));
+    (0..6).all(|k| a.input_ids(i, k).len() == if k == BOOL { inputs.len() } else { 0 })
+        && inputs.iter().all(|n| a.find_in(i, BOOL, n).and_then(|g| a.input(BOOL, g)).is_some_and(|x| x.src >= -1))
 }
 
 fn multi(a: &Ainb, j: usize) -> Option<(usize, u16)> {
@@ -84,20 +96,25 @@ pub fn readers(a: &Ainb, of: usize) -> Vec<(usize, usize, Vec<u16>)> {
 }
 
 fn join(a: &mut Ainb, s: &Steered) -> Res<()> {
-    let bad = |what: &str| E::Msg(format!("gold twins: the graph node {} {what}, the game files differ", s.of));
-    if !can(a, &s.of) {
+    logic::unused(a, &s.member.pick)?;
+    let twin: usize = double(a, &s.of, &s.member.id, None)?;
+    logic::reveal(a, twin, &s.member)
+}
+
+pub fn double(a: &mut Ainb, source: &str, id: &str, chosen: Option<[BoolOut; 2]>) -> Res<usize> {
+    let bad = |what: &str| E::Msg(format!("gold twins: the graph node {source} {what}, the game files differ"));
+    if !can(a, source) {
         return Err(bad("cannot be shared"));
     }
-    let (of, outs) = node_of(a, &s.of).ok_or_else(|| bad("is missing"))?;
-    for id in [&s.member.id, &s.member.pick] {
-        logic::unused(a, id)?;
-    }
+    let (of, outs) = node_of(a, source).ok_or_else(|| bad("is missing"))?;
+    logic::unused(a, id)?;
     let reads: Vec<(usize, usize, Vec<u16>)> = readers(a, of);
     let class: &'static str = NODES.iter().find(|n| n.0 == a.el_name(of)).map(|n| n.0).ok_or_else(|| bad("has another class"))?;
-    let seed: String = format!("{} {}", super::SEED, s.member.id);
-    let name: Vec<u8> = a.pool.add(&s.member.id).to_le_bytes().to_vec();
+    let inputs: &[&str] = inputs_of(class);
+    let seed: String = format!("{} {id}", super::SEED);
+    let name: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
     let mut n: Spec = Spec::node(class, &seed).prop(STR, NAME, name);
-    for input in INPUTS {
+    for &input in inputs {
         let x = a.find_in(of, BOOL, input).and_then(|g| a.input(BOOL, g)).ok_or_else(|| bad("lacks an input"))?;
         n = if x.src >= 0 {
             n.linked(BOOL, input, x.src as usize, x.plug)
@@ -114,7 +131,7 @@ fn join(a: &mut Ainb, s: &Steered) -> Res<()> {
     n.role = QUERY;
     let twin: usize = a.add_node(&n)?;
     // Everything but the name: a linked input also keeps the value it falls back on.
-    for input in INPUTS {
+    for &input in inputs {
         let (from, to) = a.find_in(of, BOOL, input).zip(a.find_in(twin, BOOL, input)).ok_or_else(|| bad("lacks an input"))?;
         let x: Vec<u8> = a.ins[BOOL][from * BOOL_IN + 4..(from + 1) * BOOL_IN].to_vec();
         a.ins[BOOL][to * BOOL_IN + 4..(to + 1) * BOOL_IN].copy_from_slice(&x);
@@ -123,7 +140,12 @@ fn join(a: &mut Ainb, s: &Steered) -> Res<()> {
     for (i, g, used) in &reads {
         for o in used {
             if !either.iter().any(|e| e.0 == *o) {
-                let x: usize = multi_node(a, OR, &format!("{seed} either {o}"), &[(of, *o), (twin, *o)])?;
+                let mut from: [(usize, u16); 2] = [(of, *o), (twin, *o)];
+                for (k, by) in chosen.iter().flatten().enumerate().filter(|_| outs[*o as usize] != DEAD) {
+                    crate::slice::silver_rooms::mark_read(a, by.el, by.out)?;
+                    from[k] = (multi_node(a, AND, &format!("{seed} chosen {k} {o}"), &[from[k], (by.el, by.out as u16)])?, TRUE_OUT as u16);
+                }
+                let x: usize = multi_node(a, OR, &format!("{seed} either {o}"), &from)?;
                 either.push((*o, x));
             }
         }
@@ -158,7 +180,7 @@ fn join(a: &mut Ainb, s: &Steered) -> Res<()> {
         }
         give_queries(a, *i, &want)?;
     }
-    logic::reveal(a, twin, &s.member)
+    Ok(twin)
 }
 
 pub fn build(graph: &[u8], twins: &[Steered]) -> Res<Vec<u8>> {
@@ -221,7 +243,7 @@ mod tests {
             let ts: Vec<Steered> = rocks
                 .iter()
                 .enumerate()
-                .map(|(i, r)| Steered { of: r.clone(), member: Member { id: format!("Obj_LiftRock_A_01_Gold_{i:04x}"), pick: format!("Obj_Rupee_Red_{i:04x}"), flag: format!("RandoBrk.{i:016x}") } })
+                .map(|(i, r)| Steered { of: r.clone(), member: Member { id: format!("Obj_LiftRock_A_01_Gold_{i:04x}"), pick: format!("Obj_Rupee_Red_{i:04x}"), flag: format!("RandoBrk.{i:016x}"), alt: None } })
                 .collect();
             let b: Ainb = Ainb::parse(&build(&was, &ts).unwrap()).unwrap();
             assert_eq!(logic::wired(&b), ts.iter().map(|t| t.member.clone()).collect::<Vec<_>>());

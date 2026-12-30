@@ -383,9 +383,21 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         }
     }
     crate::slice::map_passes::finish(&passes)?;
-    let pot_ts: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
+    let alts: BM<String, crate::item_pool::pair_logic::Alt> = crate::item_pool::pair_logic::alts(&d, &p, seed)?;
+    let mut pot_ts: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
+    for t in pot_ts.iter_mut() {
+        t.alt = alts.get(&t.name).cloned();
+    }
     let twins: crate::pot_slice::twin::Plan = crate::pot_slice::apply::apply_with(&mut rf, &d, &pot_ts, &mut edits, extra)?.plan;
-    let foes: crate::enemy_insanity::give::Plan = crate::enemy_insanity::give::apply(&mut rf, &crate::enemy_insanity::credit::items(&d, seed, &order.assign)?, &mut edits, extra)?;
+    let mut foe_items: Vec<crate::enemy_insanity::credit::Item> = crate::enemy_insanity::credit::items(&d, seed, &order.assign)?;
+    for i in foe_items.iter_mut() {
+        i.alt = alts.get(&i.loc).cloned();
+    }
+    let foes: crate::enemy_insanity::give::Plan = crate::enemy_insanity::give::apply(&mut rf, &foe_items, &mut edits, extra)?;
+    let job: crate::item_pool::free_pairs::Job = crate::item_pool::free_pairs::Job { d: &d, alts: &alts, ts: &ts, lifts: &lifts, drops: &skull_drops, souls: p.gold_souls };
+    let frees: crate::item_pool::free_pairs::Plan = crate::item_pool::free_pairs::apply(&mut rf, &job, &mut edits)?;
+    let mut own: BS<String> = twins.locs();
+    own.extend(frees.locs());
     let mut scrub_jobs: Vec<crate::scrubs_b::Job> = crate::scrubs_b::jobs(&d, seed)?;
     for j in scrub_jobs.iter_mut() {
         if let Some(a) = crate::key_colors::place::given(&d, seed, colors, &j.scrub.location, &j.sale.actor) {
@@ -416,7 +428,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         }
     }
     crate::key_colors::place::maps(&mut edits, colors, &key_chests)?;
-    crate::slice::copies::share_but(&mut rf, &d, &seed.placements, &mut edits, &twins.locs())?;
+    crate::slice::copies::share_but(&mut rf, &d, &seed.placements, &mut edits, &own)?;
     let pk: Pack = Pack::begin_for(load, TITLE_ID, mod_name, host)?;
     let mut rst: Option<Rst> = None;
     let mut grown: usize = 0;
@@ -588,6 +600,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     crate::pot_slice::rows::stage_new(&mut rf, &mut more, &fresh)?;
     crate::pot_slice::rows::stage_twins(&mut rf, &mut more, &twins.picks(), &twins.flags())?;
     crate::enemy_insanity::rows::stage(&mut rf, &mut more, &foes)?;
+    crate::pot_slice::rows::stage_twins(&mut rf, &mut more, &frees.picks(), &frees.flags())?;
     crate::staging::once("staged", more.iter().map(|o| o.path.as_str()))?;
     for o in more {
         pk.write_romfs(&o.path, &o.z)?;
@@ -968,7 +981,8 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         grown += crate::open_world::fortress::budget(&mut rf, t)?;
         grown += crate::open_world::rolling_goron::budget(&mut rf, t)?;
     }
-    extra += crate::slice::skull_kit::write(&mut rf, &pk, &mut rst, &skull_drops, kit_pool)?;
+    let kits: Vec<crate::slice::skull_edit::Drop> = skull_drops.iter().chain(&frees.drops).cloned().collect();
+    extra += crate::slice::skull_kit::write(&mut rf, &pk, &mut rst, &kits, kit_pool)?;
     let (cow_files, cow_lines): (usize, Vec<String>) = crate::cow_clone::write(&mut rf, &pk, &mut rst)?;
     extra += cow_files;
     extra += crate::triforce_look::write(&mut rf, &pk, &mut rst, p.triforce.is_some())?;
@@ -1047,6 +1061,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     crate::pot_slice::twin::stage(&mut rf, &work, &mut key_outs, &twins)?;
     crate::enemy_insanity::give::stage(&mut rf, &work, &mut key_outs, &foes)?;
+    crate::item_pool::free_pairs::stage(&mut rf, &work, &mut key_outs, &frees)?;
     if crate::slice::tcg_keys::ringed() {
         crate::key_colors::tcg_ring::files(&mut rf, &mut key_outs)?;
         crate::key_colors::tcg_ring::plain(&mut rf, &work, &mut key_outs)?;
@@ -1227,6 +1242,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         notes.push(crate::slice::key_spots::LOST.to_string());
     }
     notes.extend(foes.note());
+    notes.extend(frees.note());
     if !flows.is_empty() {
         notes.push(format!("{} reward events changed in {} flow files:", flows.len(), staged.files.len()));
         for c in staged.changes.iter().take(LISTED) {

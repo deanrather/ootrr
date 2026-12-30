@@ -6,10 +6,14 @@ use crate::enemy_insanity::give::{stem, tag_of};
 use crate::enemy_insanity::scene::{one_input, DELAY, LATCH};
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::{bool_node, multi_node, AND, OR, TRUE_OUT};
-use crate::item_pool::need::{stock_flag, AmmoBound, AmmoKind, Cap, NeedRule, Owned, EMPTY_BOTTLE};
+use crate::item_pool::need::{for_check, stock_flag, AmmoBound, AmmoKind, Cap, NeedRule, Owned, EMPTY_BOTTLE};
 use crate::item_pool::pair_flow::{LIFE, MAX_LIFE, MAX_MP, MP};
+use crate::pot_slice::pickup;
 use crate::pot_slice::twin::logic::{actor, setter, BOOL, CHUNK, STR};
+use crate::settings::seed::SeedFile;
+use crate::slice::data::Data;
 use crate::slice::silver_rooms::mark_read;
+use crate::slice::support::Plan;
 
 pub const BASE: &str = "Gimmick_FreePair";
 pub const SEED: &str = "ootrr free pair";
@@ -307,15 +311,53 @@ pub fn emit_need(g: &mut Builder, rule: &NeedRule) -> Res<BoolOut> {
     }
 }
 
-pub fn emit_pair_dispatch(g: &mut Builder, trigger_pulse: BoolOut, rule: &NeedRule, primary_ref: &str, fallback_ref: &str, done_flag: Option<&str>) -> Res<Pair> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Alt {
+    pub pick: String,
+    pub rule: NeedRule,
+}
+
+impl Alt {
+    pub fn named(&self, id: &str) -> Alt {
+        Alt { pick: id.to_string(), rule: self.rule.clone() }
+    }
+}
+
+pub fn alts(d: &Data, p: &Plan, seed: &SeedFile) -> Res<BM<String, Alt>> {
+    let mut out: BM<String, Alt> = BM::new();
+    for (loc, item) in &seed.placements {
+        let Some(s) = for_check(d, p, seed, loc, item) else { continue };
+        let pick: &str = pickup::of(&s.fallback).ok_or_else(|| E::Msg(format!("free pairs: {} at {loc} has no world pickup", s.fallback)))?;
+        out.insert(loc.clone(), Alt { pick: pick.to_string(), rule: s.rule });
+    }
+    Ok(out)
+}
+
+pub fn settle(g: &mut Builder, start: BoolOut) -> Res<BoolOut> {
+    let on: BoolOut = g.latch(start)?;
+    g.delay(on, SETTLE)
+}
+
+pub fn choose(g: &mut Builder, trigger_pulse: BoolOut, need: BoolOut) -> Res<(BoolOut, BoolOut)> {
     let started: BoolOut = g.latch(trigger_pulse)?;
     let closed: BoolOut = g.delay(started, SAMPLE)?;
     let open: BoolOut = g.not(closed)?;
-    let need: BoolOut = emit_need(g, rule)?;
     let hit: BoolOut = g.all(&[started, open, need])?;
     let take: BoolOut = g.latch(hit)?;
     let refuse: BoolOut = g.not(take)?;
     let other: BoolOut = g.all(&[closed, refuse])?;
+    Ok((take, other))
+}
+
+pub fn reveal(a: &mut Ainb, seed: &str, create: (usize, i16), primary: &str, alt: &Alt, flag: &str) -> Res<()> {
+    let mut g: Builder = Builder::new(a, seed);
+    emit_pair_dispatch(&mut g, BoolOut { el: create.0, out: create.1 }, &alt.rule, primary, &alt.pick, Some(flag))?;
+    Ok(())
+}
+
+pub fn emit_pair_dispatch(g: &mut Builder, trigger_pulse: BoolOut, rule: &NeedRule, primary_ref: &str, fallback_ref: &str, done_flag: Option<&str>) -> Res<Pair> {
+    let need: BoolOut = emit_need(g, rule)?;
+    let (take, other): (BoolOut, BoolOut) = choose(g, trigger_pulse, need)?;
     let primary: usize = g.actor(primary_ref, take)?;
     let fallback: usize = g.actor(fallback_ref, other)?;
     if let Some(flag) = done_flag {
@@ -339,8 +381,7 @@ pub fn build(template: &[u8], ms: &[Member], path: &str) -> Res<Vec<u8>> {
     let mut g: Builder = Builder::new(&mut a, &format!("{SEED} {path}"));
     for m in ms {
         let left: BoolOut = not_set(&mut g, &m.flag)?;
-        let start: BoolOut = g.latch(left)?;
-        let ready: BoolOut = g.delay(start, SETTLE)?;
+        let ready: BoolOut = settle(&mut g, left)?;
         emit_pair_dispatch(&mut g, ready, &m.rule, &m.primary, &m.fallback, Some(&m.flag))?;
     }
     let bad: Vec<String> = audit(&a);
@@ -365,13 +406,33 @@ pub fn modules(template: &[u8], seed: &str, ms: &[Member], tags: &mut BS<u16>) -
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) fn paired(a: &Ainb) -> Vec<(String, String, String)> {
+    use crate::pot_slice::twin::logic::{DRIVE, FLAG, NAME, SET};
+    let mut out: Vec<(String, String, String)> = Vec::new();
+    for i in a.find_els(SET) {
+        let Some(x) = a.find_in(i, BOOL, DRIVE).and_then(|g| a.input(BOOL, g)) else { continue };
+        let Some(flag) = a.in_str(i, FLAG) else { continue };
+        let Ok(or) = usize::try_from(x.src) else { continue };
+        if a.el_name(or) != OR {
+            continue;
+        }
+        let ids: Vec<&str> = crate::gerudo_card::multi_of(a, or).into_iter().filter_map(|m| a.prop_str(m.0 as usize, NAME)).collect();
+        if let [p, f] = ids.as_slice() {
+            out.push((p.to_string(), f.to_string(), flag.to_string()));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
     use super::*;
     use crate::ainb::build::LINKED;
     use crate::ainb::{title, Input};
     use crate::byml::{Byml, Node};
     use crate::gerudo_card::multi_of;
     use crate::pot_slice::twin::logic::{ACTOR, CREATE, DRIVE, FLAG, GRAPH, NAME, SET};
+    use crate::pot_slice::twin::steer::GOLD;
     use crate::romfs::Romfs;
 
     const DEFS: &str = "Logic/NodeDefinition/Node.Product.111.aidefn.byml.zs";
@@ -425,10 +486,10 @@ mod tests {
     }
 
     #[derive(Clone, Default)]
-    struct World {
+    pub(crate) struct World {
         ints: BM<String, i32>,
-        bools: BM<String, bool>,
-        dead: BS<String>,
+        pub bools: BM<String, bool>,
+        pub dead: BS<String>,
     }
 
     impl World {
@@ -437,24 +498,25 @@ mod tests {
             self
         }
 
-        fn bool(mut self, k: &str, v: bool) -> World {
+        pub fn bool(mut self, k: &str, v: bool) -> World {
             self.bools.insert(k.to_string(), v);
             self
         }
     }
 
-    struct Sim<'a> {
+    pub(crate) struct Sim<'a> {
         a: &'a Ainb,
         base: usize,
         held: BM<usize, u32>,
-        bools: BM<(usize, usize), bool>,
+        pub bools: BM<(usize, usize), bool>,
         ints: BM<usize, i32>,
-        made: BS<String>,
+        pub made: BS<String>,
+        pub spiders: bool,
     }
 
     impl<'a> Sim<'a> {
-        fn new(a: &'a Ainb, base: usize) -> Sim<'a> {
-            Sim { a, base, held: BM::new(), bools: BM::new(), ints: BM::new(), made: BS::new() }
+        pub fn new(a: &'a Ainb, base: usize) -> Sim<'a> {
+            Sim { a, base, held: BM::new(), bools: BM::new(), ints: BM::new(), made: BS::new(), spiders: false }
         }
 
         fn input(&self, i: usize, k: usize, name: &str) -> Input {
@@ -464,12 +526,16 @@ mod tests {
         fn bool_in(&self, i: usize, name: &str) -> Vec<bool> {
             let x: Input = self.input(i, BOOL, name);
             if x.src <= -100 {
-                return multi_of(self.a, i).iter().map(|(e, o)| self.bools[&(*e as usize, *o as usize)]).collect();
+                return multi_of(self.a, i).iter().map(|(e, o)| self.seen(*e as usize, *o as usize)).collect();
             }
             if x.src < 0 {
                 return vec![x.val != vec![0; 4]];
             }
-            vec![self.bools[&(x.src as usize, x.plug as usize)]]
+            vec![self.seen(x.src as usize, x.plug as usize)]
+        }
+
+        fn seen(&self, el: usize, out: usize) -> bool {
+            self.bools.get(&(el, out)).copied().unwrap_or(false)
         }
 
         fn int_in(&self, i: usize, name: &str) -> i32 {
@@ -477,9 +543,12 @@ mod tests {
             if x.src < 0 { i32::from_le_bytes(x.val.try_into().unwrap()) } else { self.ints[&(x.src as usize)] }
         }
 
-        fn frame(&mut self, w: &mut World) {
-            for i in self.base..self.a.els.len() {
+        pub fn frame(&mut self, w: &mut World) {
+            for i in 0..self.a.els.len() {
                 let kind: &str = self.a.el_name(i);
+                if i < self.base && !(self.spiders && kind == GOLD) {
+                    continue;
+                }
                 let outs: Vec<bool> = match kind {
                     crate::gerudo_card::GET_BOOL => vec![w.bools.get(self.a.in_str(i, FLAG).unwrap()).copied().unwrap_or(false)],
                     GET_EXP => vec![w.bools.get(self.a.in_str(i, "GameDataNameBoolExp").unwrap()).copied().unwrap_or(false)],
@@ -518,12 +587,13 @@ mod tests {
                         self.held.insert(i, n);
                         vec![n > wait]
                     }
-                    ACTOR => {
+                    ACTOR | GOLD => {
                         let id: &str = self.a.prop_str(i, NAME).unwrap();
                         if self.bool_in(i, CREATE)[0] {
                             self.made.insert(id.to_string());
                         }
-                        vec![w.dead.contains(id), false]
+                        let here: bool = self.made.contains(id);
+                        if kind == GOLD { vec![w.dead.contains(id), false, !here, false, here] } else { vec![w.dead.contains(id), false] }
                     }
                     SET => {
                         if self.bool_in(i, DRIVE)[0] {
@@ -625,7 +695,7 @@ mod tests {
     }
 
     fn cases() -> Vec<(NeedRule, World, bool)> {
-        let w = World::default;
+        let w: fn() -> World = World::default;
         let mut v: Vec<(NeedRule, World, bool)> = Vec::new();
         for (magic, bottle, max, want) in [(false, true, 0, true), (false, false, 240, false), (true, true, 0, false), (true, true, 240, true), (true, false, 240, false)] {
             v.push((NeedRule::HasEmptyBottle { require_magic: magic }, w().bool(EMPTY_BOTTLE, bottle).int(MAX_MP, max), want));

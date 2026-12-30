@@ -2,6 +2,7 @@ use std::collections::BTreeMap as BM;
 
 use crate::enemy_insanity::check::is_check;
 use crate::error::Res;
+use crate::item_pool::pair_logic::Alt;
 use crate::pot_slice::pickup;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
@@ -38,6 +39,7 @@ pub struct Item {
     pub item: String,
     pub actor: String,
     pub tell: bool,
+    pub alt: Option<Alt>,
 }
 
 pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<Vec<Item>> {
@@ -47,7 +49,7 @@ pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<Vec<I
             Some(a) => a.clone(),
             None => crate::pot_slice::targets::actor_of(d, loc, item, fixed)?,
         };
-        out.push(Item { loc: loc.clone(), item: item.clone(), actor, tell: !seed.junk.contains_key(loc) });
+        out.push(Item { loc: loc.clone(), item: item.clone(), actor, tell: !seed.junk.contains_key(loc), alt: None });
     }
     Ok(out)
 }

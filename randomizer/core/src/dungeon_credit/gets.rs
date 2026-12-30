@@ -357,6 +357,7 @@ pub enum Spot {
 }
 
 fn credit_first(f: &mut Flow, at: usize, c: &LocCredit) -> Res<bool> {
+    let at: usize = pair_primary(f, at).unwrap_or(at);
     let Kind::Sub { next, flow, entry, params } = f.events[at].kind.clone() else {
         return Err(E::Msg(format!("key credit: {} is not a call, the game files differ", f.events[at].name)));
     };

@@ -14,8 +14,10 @@ use crate::enemy_insanity::check::flag;
 use crate::enemy_insanity::credit::Item;
 use crate::enemy_insanity::scene::{self, Reveal};
 use crate::error::{Error as E, Res};
+use crate::item_pool::pair_logic::{self, Alt};
 use crate::pickup_persist::Extra;
 use crate::placement::hash_of;
+use crate::pot_slice::twin::alt_hash;
 use crate::pot_slice::twin::logic::{self, Member, ACTOR, BOOL, CREATE, DEAD, DRIVE, FLAG, NAME, SET, STR};
 use crate::pot_slice::twin::place::{before, claim, claimed, extend, group, ids, Claim, FIXED, MOTION, PLAIN, PRESENCE, ROOM};
 use crate::pot_slice::twin::steer::file_of;
@@ -81,6 +83,21 @@ pub struct Spot {
     pub moved: bool,
     pub tell: bool,
     pub scene: bool,
+    pub alt: Option<Alt>,
+}
+
+impl Spot {
+    fn member(&self, id: String, taken: &mut Vec<String>, refs: &mut Vec<(String, u64)>) -> Member {
+        let mut name = |actor: &str, h: u64, what: &str| -> String {
+            let id: String = id_for(actor, &format!("{SEED} {} {} {what}", self.file, self.hash), taken);
+            taken.push(id.clone());
+            refs.push((id.clone(), h));
+            id
+        };
+        let pick: String = name(&self.actor, self.pick, "pick");
+        let alt: Option<Alt> = self.alt.as_ref().map(|a| a.named(&name(&a.pick, alt_hash(self.pick), "alt")));
+        Member { id, pick, flag: self.flag.clone(), alt }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,7 +117,7 @@ pub struct Plan {
 
 impl Plan {
     pub fn picks(&self) -> Vec<u64> {
-        let v: BS<u64> = self.spots.iter().filter(|s| s.pick != 0).map(|s| s.pick).collect();
+        let v: BS<u64> = self.spots.iter().filter(|s| s.pick != 0).flat_map(|s| [Some(s.pick), s.alt.as_ref().map(|_| alt_hash(s.pick))]).flatten().collect();
         v.into_iter().collect()
     }
 
@@ -164,15 +181,24 @@ pub fn static_of(f: &str) -> Option<String> {
     stem.strip_suffix(DYNAMIC).map(|s| format!("{s}{STATIC}{EXT}"))
 }
 
-struct Files<'a> {
-    all: Vec<String>,
+pub(crate) struct Files<'a> {
+    pub all: Vec<String>,
     edits: &'a mut Vec<Edited>,
     open: BM<String, (Byml, Vec<u8>)>,
-    dirty: BS<String>,
+    pub dirty: BS<String>,
 }
 
-impl Files<'_> {
-    fn get(&mut self, rf: &mut Romfs, f: &str) -> Res<&mut (Byml, Vec<u8>)> {
+impl<'a> Files<'a> {
+    pub fn new(rf: &Romfs, edits: &'a mut Vec<Edited>) -> Res<Files<'a>> {
+        Ok(Files { all: files(rf)?, edits, open: BM::new(), dirty: BS::new() })
+    }
+
+    pub fn holding(&self, want: &BS<u64>) -> Vec<String> {
+        let hit = |b: &[u8]| b.chunks_exact(4).zip(b.chunks_exact(4).skip(1)).any(|(x, y)| want.contains(&(u64::from(u32::from_le_bytes([x[0], x[1], x[2], x[3]])) | (u64::from(u32::from_le_bytes([y[0], y[1], y[2], y[3]])) << 32))));
+        self.edits.iter().filter(|e| hit(&e.bytes)).map(|e| e.file.clone()).collect()
+    }
+
+    pub fn get(&mut self, rf: &mut Romfs, f: &str) -> Res<&mut (Byml, Vec<u8>)> {
         if !self.open.contains_key(f) {
             let raw: Vec<u8> = match self.edits.iter().find(|e| e.file == f) {
                 Some(e) => e.bytes.clone(),
@@ -202,7 +228,7 @@ impl Files<'_> {
         }
     }
 
-    fn write(self) -> Res<()> {
+    pub fn write(self) -> Res<()> {
         for f in &self.dirty {
             let (y, raw): &(Byml, Vec<u8>) = self.open.get(f).ok_or(E::Format("enemy items: an edited map file vanished"))?;
             let bytes: Vec<u8> = y.write()?;
@@ -215,11 +241,11 @@ impl Files<'_> {
     }
 }
 
-fn actors(y: &Byml) -> &[Node] {
+pub(crate) fn actors(y: &Byml) -> &[Node] {
     y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[])
 }
 
-fn list(y: &mut Byml) -> Res<&mut Vec<Node>> {
+pub(crate) fn list(y: &mut Byml) -> Res<&mut Vec<Node>> {
     y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("enemy items: a map file has no actor list"))
 }
 
@@ -293,7 +319,8 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
     let info: Byml = rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO)?;
     let mut jobs: Vec<Job> = Vec::new();
     for it in items {
-        if crate::pickup_persist::check_swaps_with(&mut probe, &[it.actor.as_str()], extra).is_err() {
+        let held: Vec<&str> = [Some(it.actor.as_str()), it.alt.as_ref().map(|a| a.pick.as_str())].into_iter().flatten().collect();
+        if crate::pickup_persist::check_swaps_with(&mut probe, &held, extra).is_err() {
             return Err(E::Msg(format!("enemy items: {} holds {} ({}), whose pickup is not saved once taken, so it cannot stand at an enemy", it.loc, it.item, it.actor)));
         }
         let ms: Vec<&Pl> = members(ed, &it.loc);
@@ -305,7 +332,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             jobs.push(Job { item: it, p, h });
         }
     }
-    let mut fs: Files = Files { all: files(rf)?, edits, open: BM::new(), dirty: BS::new() };
+    let mut fs: Files = Files::new(rf, edits)?;
     let mut steered: BM<(String, u64), (String, bool, Vec<(String, Spot)>)> = BM::new();
     let mut here: BM<String, Vec<(String, Spot)>> = BM::new();
     for j in &jobs {
@@ -349,7 +376,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let use_scene: bool = scene::needs_cutscene(&kind, j.p.pos, spot);
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
-            for n in [ph, tell_hash(j.h)] {
+            for n in [ph, tell_hash(j.h), alt_hash(ph)] {
                 if raw.windows(8).any(|w| w == n.to_le_bytes()) || actors(y).iter().any(|a| hash_of(a) == Some(n)) {
                     return Err(E::Msg(format!("enemy items: the hash {n:016x} made for {} is already used in {stat}", j.p.id)));
                 }
@@ -359,6 +386,9 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             }
             let l: &mut Vec<Node> = list(y)?;
             l.push(pickup(&j.item.actor, ph, at, room.clone(), &fl));
+            if let Some(alt) = &j.item.alt {
+                l.push(pickup(&alt.pick, alt_hash(ph), [at[0], at[1] - lift, at[2]], room.clone(), &fl));
+            }
             if tell {
                 l.push(tell_actor(TELL, tell_hash(j.h), tell_at, room.clone(), &fl));
             }
@@ -369,7 +399,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             }
         }
         fs.dirty.insert(stat.clone());
-        let s: Spot = Spot { loc: j.item.loc.clone(), hash: j.h, pick: ph, file: stat.clone(), actor: j.item.actor.clone(), at, flag: fl, owned, moved, tell, scene: use_scene };
+        let s: Spot = Spot { loc: j.item.loc.clone(), hash: j.h, pick: ph, file: stat.clone(), actor: j.item.actor.clone(), at, flag: fl, owned, moved, tell, scene: use_scene, alt: j.item.alt.clone() };
         if owned {
             let c: Claim = claim(&fs.get(rf, &stat)?.0, j.h).ok_or_else(|| E::Msg(format!("enemy items: {} is steered by more than one logic group, or not by its own id", j.p.id)))?;
             steered.entry((stat.clone(), c.group)).or_insert_with(|| (c.module.clone(), in_room, Vec::new())).2.push((c.id, s));
@@ -385,10 +415,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let mut adds: Vec<Member> = Vec::new();
         let mut reveals: Vec<Option<Reveal>> = Vec::new();
         for (id, s) in &spots {
-            let pick: String = id_for(&s.actor, &format!("{SEED} {stat} {} pick", s.hash), &taken);
-            taken.push(pick.clone());
-            refs.push((pick.clone(), s.pick));
-            adds.push(Member { id: id.clone(), pick, flag: s.flag.clone() });
+            adds.push(s.member(id.clone(), &mut taken, &mut refs));
             if s.scene {
                 reveals.push(Some(scene::ids(&stat, s.hash, &mut taken, &mut refs)));
             } else {
@@ -428,11 +455,8 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             for (kind, s) in chunk {
                 let id: String = id_for(kind, &format!("{SEED} {stat} {} enemy", s.hash), &taken);
                 taken.push(id.clone());
-                let pick: String = id_for(&s.actor, &format!("{SEED} {stat} {} pick", s.hash), &taken);
-                taken.push(pick.clone());
                 refs.push((id.clone(), s.hash));
-                refs.push((pick.clone(), s.pick));
-                ms.push(Member { id, pick, flag: s.flag.clone() });
+                ms.push(s.member(id, &mut taken, &mut refs));
                 if s.scene {
                     reveals.push(Some(scene::ids(&stat, s.hash, &mut taken, &mut refs)));
                 } else {
@@ -472,7 +496,7 @@ fn enemy_node(a: &mut Ainb, id: &str) -> Res<usize> {
     a.add_node(&s)
 }
 
-fn checked(a: &Ainb, what: &str) -> Res<Vec<u8>> {
+pub(crate) fn checked(a: &Ainb, what: &str) -> Res<Vec<u8>> {
     let bad: Vec<String> = audit(a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("enemy items: {what} no longer checks out: {}", bad.join(", "))));
@@ -498,6 +522,9 @@ fn build_with(template: &[u8], ms: &[Member], path: Option<&str>) -> Res<Vec<u8>
 }
 
 fn wire_pickup(a: &mut Ainb, create: (usize, i16), m: &Member) -> Res<()> {
+    if let Some(alt) = &m.alt {
+        return pair_logic::reveal(a, SEED, create, &m.pick, alt, &m.flag);
+    }
     logic::unused(a, &m.pick)?;
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
     let name: Vec<u8> = a.pool.add(&m.pick).to_le_bytes().to_vec();
@@ -625,12 +652,12 @@ pub fn wired(a: &Ainb) -> Vec<Member> {
         let Ok(p) = usize::try_from(x.src) else { continue };
         let Some(pick) = a.prop_str(p, NAME) else { continue };
         let Some(id) = enemy_of_create(a, p) else { continue };
-        out.push(Member { id, pick: pick.to_string(), flag: f.to_string() });
+        out.push(Member { id, pick: pick.to_string(), flag: f.to_string(), alt: None });
     }
     out
 }
 
-fn source(rf: &Romfs, work: &P, outs: &[Out], path: &str) -> Res<Vec<u8>> {
+pub(crate) fn source(rf: &Romfs, work: &P, outs: &[Out], path: &str) -> Res<Vec<u8>> {
     if let Some(o) = outs.iter().rev().find(|o| o.path == path) {
         return Ok(o.z.clone());
     }
@@ -650,7 +677,7 @@ pub fn quick_redead(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-fn put_out(outs: &mut Vec<Out>, path: String, old_if_new: usize, z: Vec<u8>) {
+pub(crate) fn put_out(outs: &mut Vec<Out>, path: String, old_if_new: usize, z: Vec<u8>) {
     let new: usize = z.len();
     if let Some(o) = outs.iter_mut().rev().find(|o| o.path == path) {
         o.new = new;

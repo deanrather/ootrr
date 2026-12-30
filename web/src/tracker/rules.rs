@@ -1,4 +1,5 @@
 use ootrr_core::murmur::murmur3_32;
+use ootrr_core::pot_slice::twin as tw;
 use crate::tracker::cond;
 use crate::tracker::peek::Peek;
 use crate::tracker::targets::{How, Target};
@@ -24,11 +25,10 @@ pub struct Rule {
 /// the pickup its gold twin reveals, so that row is watched. Its own row still counts, for the
 /// breakables that have no twin.
 pub fn keys_of(t: &Target) -> Vec<u64> {
-    let mut v: Vec<u64> = t.keys.clone();
     if ootrr_core::pot_slice::Kind::of(&t.kind).is_some() {
-        v.extend(t.keys.iter().map(|k| ootrr_core::pot_slice::twin::pick_hash(*k)));
+        return t.keys.iter().flat_map(|k| tw::rows_of(*k)).collect();
     }
-    v
+    t.keys.iter().flat_map(|k| [*k, tw::alt_hash(*k)]).collect()
 }
 
 pub fn rule_of(t: &Target) -> Rule {

@@ -1,4 +1,5 @@
 pub mod cures;
+pub mod free_pairs;
 pub mod junk_fill;
 pub mod need;
 pub mod pair_flow;

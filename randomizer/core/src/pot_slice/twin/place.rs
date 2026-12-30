@@ -122,22 +122,27 @@ pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str) -> Res<u
     free(y, raw, twin, hash)?;
     let all: &mut Vec<Node> = list(y)?;
     let at: usize = all.iter().position(|a| hash_of(a) == Some(hash)).ok_or_else(|| E::Msg(format!("gold twins: actor {hash} is not in the scene")))?;
-    let mut t: Node = all[at].clone();
-    t.set("Gyaml", Node::Str(k.name()));
-    t.set("Hash", Node::U64(twin));
-    t.set("Phive", Node::Map(vec![("Placement".to_string(), Node::Map(vec![("ID".to_string(), Node::U64(twin))]))]));
-    if let Some(ls) = t.get_mut(LINKS).and_then(|l| l.as_arr_mut()) {
-        for l in ls.iter_mut() {
-            l.set("Src", Node::U64(twin));
-        }
-    }
+    let mut t: Node = copy_of(&all[at], &k.name(), twin);
     t.set(PRESENCE, before(flag));
     all[at].set(PRESENCE, after(flag));
     all.push(t);
     Ok(twin)
 }
 
-fn free(y: &Byml, raw: &[u8], new: u64, of: u64) -> Res<()> {
+pub fn copy_of(a: &Node, gyaml: &str, hash: u64) -> Node {
+    let mut t: Node = a.clone();
+    t.set("Gyaml", Node::Str(gyaml.to_string()));
+    t.set("Hash", Node::U64(hash));
+    t.set("Phive", Node::Map(vec![("Placement".to_string(), Node::Map(vec![("ID".to_string(), Node::U64(hash))]))]));
+    if let Some(ls) = t.get_mut(LINKS).and_then(|l| l.as_arr_mut()) {
+        for l in ls.iter_mut() {
+            l.set("Src", Node::U64(hash));
+        }
+    }
+    t
+}
+
+pub fn free(y: &Byml, raw: &[u8], new: u64, of: u64) -> Res<()> {
     let bytes: [u8; 8] = new.to_le_bytes();
     if raw.windows(8).any(|w| w == bytes) || actors(y).iter().any(|a| hash_of(a) == Some(new)) {
         return Err(E::Msg(format!("gold twins: the hash {new} made for actor {hash} is already used in the scene", hash = of)));
@@ -149,7 +154,10 @@ fn free(y: &Byml, raw: &[u8], new: u64, of: u64) -> Res<()> {
 /// raised by `lift`, in the actor's dungeon room, placed only while the flag is off. The scene logic
 /// creates it once the twin is broken. Returns the pickup's hash.
 pub fn reveal(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str, item: &str, lift: f32) -> Res<u64> {
-    let pick: u64 = super::pick_hash(hash);
+    reveal_as(y, raw, hash, super::pick_hash(hash), k, flag, item, lift)
+}
+
+pub fn reveal_as(y: &mut Byml, raw: &[u8], hash: u64, pick: u64, k: &Kind, flag: &str, item: &str, lift: f32) -> Res<u64> {
     free(y, raw, pick, hash)?;
     let all: &mut Vec<Node> = list(y)?;
     let from: &Node = all.iter().find(|a| hash_of(a) == Some(hash)).ok_or_else(|| E::Msg(format!("gold twins: actor {hash} is not in the scene")))?;
@@ -206,7 +214,7 @@ fn insert_hash(arr: &mut Vec<Node>, h: u64) {
     arr.insert(at, Node::U64(h));
 }
 
-fn sync_shared(y: &mut Byml, old: &BS<u64>, add: &[u64]) {
+pub fn sync_shared(y: &mut Byml, old: &BS<u64>, add: &[u64]) {
     if old.is_empty() || add.is_empty() {
         return;
     }

@@ -150,7 +150,7 @@ pub fn sites(d: &Data, seed: &SeedFile, pairs: &BM<String, Pair>) -> Vec<Site> {
         let (Some(l), Some(item)) = (d.flow.by_name(loc), seed.placements.get(loc)) else {
             continue;
         };
-        if !crate::slice::edit::is_sale(d, loc) || cows::is(loc) || scripted(loc) || crate::scrubs_b::is_b(l) || crate::scrubs_a::home(d, loc, item) {
+        if !crate::slice::edit::is_sale(d, loc) || (!l.supported && !l.gated) || loc == crate::slice::tcg_keys::SALESMAN || cows::is(loc) || scripted(loc) || crate::scrubs_b::is_b(l) || crate::scrubs_a::home(d, loc, item) {
             continue;
         }
         let priced: bool = crate::slice::flow_rules::priced_loc(l);
@@ -439,7 +439,7 @@ pub fn place(f: &mut Flow, at: &Spot, base: &Kind, x: &Pair) -> Res<()> {
 }
 
 pub fn base_of(f: &Flow, s: &Site) -> Res<Kind> {
-    let e = f.events.get(s.index).ok_or_else(|| E::Msg(format!("event index {} is out of range", s.index)))?;
+    let e: &crate::bfevfl::Event = f.events.get(s.index).ok_or_else(|| E::Msg(format!("event index {} is out of range", s.index)))?;
     if e.name != s.event {
         return Err(E::Msg(format!("event {} is named {} and not {}, the game files differ", s.index, e.name, s.event)));
     }

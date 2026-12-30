@@ -41,7 +41,7 @@ fn locs(d: &Ed) -> Vec<String> {
 }
 
 fn item(loc: &str) -> Item {
-    Item { loc: loc.to_string(), item: "Rupees (5)".to_string(), actor: "Obj_Rupee_Blue".to_string(), tell: !loc.ends_with('3') }
+    Item { loc: loc.to_string(), item: "Rupees (5)".to_string(), actor: "Obj_Rupee_Blue".to_string(), tell: !loc.ends_with('3'), alt: None }
 }
 
 fn short(e: &str) -> String {
@@ -151,7 +151,8 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
     let Some(mut rf) = real() else { return };
     let d: Ed = fixture();
     let (ok, _): (Vec<String>, BM<String, usize>) = census(&mut rf, &d);
-    let items: Vec<Item> = ok.iter().map(|n| item(n)).collect();
+    let alt: Alt = Alt { pick: "Obj_Rupee_Green".to_string(), rule: crate::item_pool::need::NeedRule::LifeBelowMax };
+    let items: Vec<Item> = ok.iter().enumerate().map(|(i, n)| Item { alt: (i % 3 == 0).then(|| alt.clone()), ..item(n) }).collect();
     let mut edits: Vec<Edited> = Vec::new();
     let p: Plan = apply_with(&mut rf, &d, &items, &mut edits, &Extra::default()).unwrap();
     let work: PB = std::env::temp_dir().join(format!("ootrr_enemy_items_{}", std::process::id()));
@@ -172,6 +173,8 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
         assert!(o.old > 0 || !rf.has(&o.path).unwrap(), "{}", o.path);
     }
     let mut files: BM<String, Byml> = BM::new();
+    let pairs: BM<String, Vec<(String, String, String)>> = outs.iter().filter(|o| o.path != REDEAD_DEATH).map(|o| (o.path.clone(), pair_logic::paired(&Ainb::parse(&o.z).unwrap()))).collect();
+    let mut split: usize = 0;
     let (mut owned, mut moved, mut tells): (usize, usize, usize) = (0, 0, 0);
     for s in &p.spots {
         let y: &Byml = files.entry(s.file.clone()).or_insert_with(|| edited(&edits, &s.file));
@@ -197,7 +200,16 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
         } else {
             assert!(module.contains(BASE), "{module}");
         }
-        assert!(graphs[&g].contains(&Member { id: enemy, pick, flag: s.flag.clone() }), "{} {g}", s.loc);
+        if s.alt.is_some() {
+            let two: &Node = actors(y).iter().find(|a| hash_of(a) == Some(alt_hash(s.pick))).unwrap();
+            assert_eq!((two.get("Gyaml").and_then(|v| v.as_str()), two.get("Translate"), two.get(PRESENCE)), (Some("Obj_Rupee_Green"), pk.get("Translate"), pk.get(PRESENCE)));
+            let (am, aid): (String, String) = group_of(y, alt_hash(s.pick)).pop().unwrap();
+            assert_eq!(am, module);
+            assert!(pairs[&g].contains(&(pick, aid, s.flag.clone())), "{} {g}", s.loc);
+            split += 1;
+        } else {
+            assert!(graphs[&g].contains(&Member { id: enemy, pick, flag: s.flag.clone(), alt: None }), "{} {g}", s.loc);
+        }
         assert_eq!(s.tell, !s.loc.ends_with('3'), "{}", s.loc);
         let t: Option<&Node> = actors(y).iter().find(|a| hash_of(a) == Some(tell_hash(s.hash)));
         assert_eq!(t.is_some(), s.tell, "{}", s.loc);
@@ -215,6 +227,7 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
         assert!(actors(&y).iter().filter_map(hash_of).all(|h| hs.insert(h)), "{} holds a hash twice", e.file);
     }
     eprintln!("enemy items: {} spots in {} files, {owned} owned ({} copies), {moved} moved, {tells} tells on {:?}, {} new graphs", p.spots.len(), p.maps().len(), p.copies.len(), p.tell_maps(), p.graphs.len());
+    assert!(split >= p.spots.len() / 4 && p.picks().len() > p.spots.iter().map(|s| s.pick).collect::<BS<u64>>().len());
     assert!(owned > 0 && owned < p.spots.len() && tells > 0 && tells < p.spots.len());
     let _ = std::fs::remove_dir_all(&work);
 }
@@ -257,7 +270,7 @@ fn an_owned_enemy_reveals_through_its_own_node_in_a_copy_of_its_room_graph() {
 fn a_new_group_creates_each_enemy_and_its_pickup() {
     let Some(rf) = real() else { return };
     let t: Vec<u8> = rf.read(logic::GRAPH).unwrap();
-    let ms: Vec<Member> = (0..CHUNK).map(|i| Member { id: format!("Enemy_Keese_{i:04x}"), pick: format!("Obj_Rupee_Blue_{i:04x}"), flag: crate::enemy_insanity::check::flag(i as u64) }).collect();
+    let ms: Vec<Member> = (0..CHUNK).map(|i| Member { id: format!("Enemy_Keese_{i:04x}"), pick: format!("Obj_Rupee_Blue_{i:04x}"), flag: crate::enemy_insanity::check::flag(i as u64), alt: None }).collect();
     let b: Ainb = Ainb::parse(&build(&t, &ms).unwrap()).unwrap();
     assert_eq!(b.els.len(), Ainb::parse(&t).unwrap().els.len() + 3 * CHUNK);
     assert_eq!(wired(&b), ms);
@@ -289,7 +302,7 @@ fn a_room_graph_another_step_copied_keeps_its_edit_when_an_enemy_joins_it() {
     let (m1, p1): (String, String) = logic::names(0x7777);
     extend(&mut y, c.group, &c.module, &m1, &[]).unwrap();
     let mut a: Ainb = Ainb::parse(&rf.read(&file_of(&c.module).unwrap()).unwrap()).unwrap();
-    let marker: Member = Member { id: "Enemy_Marker_0001".to_string(), pick: "Obj_Rupee_Gold_0001".to_string(), flag: crate::enemy_insanity::check::flag(1) };
+    let marker: Member = Member { id: "Enemy_Marker_0001".to_string(), pick: "Obj_Rupee_Gold_0001".to_string(), flag: crate::enemy_insanity::check::flag(1), alt: None };
     let at: usize = enemy_node(&mut a, &marker.id).unwrap();
     logic::reveal(&mut a, at, &marker).unwrap();
     let mut outs: Vec<Out> = vec![Out { path: p1.clone(), old: 0, new: 0, z: a.write().unwrap() }];
@@ -317,7 +330,7 @@ fn a_copy_is_made_from_the_graph_as_the_build_left_it() {
     let p: Plan = apply_with(&mut rf, &d, &[item(&name)], &mut Vec::new(), &Extra::default()).unwrap();
     let c: &Copy = &p.copies[0];
     let mut a: Ainb = Ainb::parse(&rf.read(&c.from).unwrap()).unwrap();
-    let marker: Member = Member { id: "Enemy_Marker_0001".to_string(), pick: "Obj_Rupee_Gold_0001".to_string(), flag: crate::enemy_insanity::check::flag(1) };
+    let marker: Member = Member { id: "Enemy_Marker_0001".to_string(), pick: "Obj_Rupee_Gold_0001".to_string(), flag: crate::enemy_insanity::check::flag(1), alt: None };
     let at: usize = enemy_node(&mut a, &marker.id).unwrap();
     logic::reveal(&mut a, at, &marker).unwrap();
     let work: PB = std::env::temp_dir().join(format!("ootrr_enemy_items_work_{}", std::process::id()));

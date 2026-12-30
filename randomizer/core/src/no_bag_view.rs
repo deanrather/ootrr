@@ -6,7 +6,7 @@ use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Actor, Bf, Cont, Entry, Event, Flow, Kind, Val};
 use crate::dungeon_credit::{action_slot, sound};
 use crate::error::{Error, Res};
-use crate::progressive::{BIG_FLOW, NO_BAG, SMALL_FLOW};
+use crate::progressive::{BIG_FLOW, SMALL_FLOW};
 use crate::qol::chest_anim::{entry_events, remap, STARTER};
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -15,6 +15,7 @@ pub const PREFIX: &str = "OOTRR_NoBag_";
 const EVENT: &str = "OOTRRNoBag";
 const DEEP: usize = 200;
 const GUARD: &str = "AmmoGuard_";
+const PAIR: &str = "Prog_Pair";
 const PLAYER: &str = "Player_Event";
 const GUEST: &str = "PouchContentGuestPerformer";
 const SYSTEM: &str = "EventSystemActor";
@@ -47,7 +48,11 @@ fn cont(items: Vec<(&str, Val)>) -> Cont {
 }
 
 pub fn make_params() -> Cont {
-    cont(vec![("IsWaitEnd", YES), ("Actor", Val::Str(NO_BAG.to_string()))])
+    cont(vec![("IsWaitEnd", YES), ("Actor", Val::Arg("ContentName".to_string()))])
+}
+
+fn is_rupee(v: &Val) -> bool {
+    matches!(v, Val::Str(s) if matches!(s.as_str(), "TBox_Rupee_Green" | "TBox_Rupee_Blue" | "TBox_Rupee_Red" | "TBox_Rupee_Purple" | "TBox_Rupee_Gold"))
 }
 
 pub fn show_params() -> Cont {
@@ -96,14 +101,18 @@ fn events_of(flows: &[Flow], s: &Spot) -> Res<BS<u16>> {
     Ok(entry_events(f, entry_named(f, &s.1)?))
 }
 
+fn is_guard(name: &str) -> bool {
+    name.contains(GUARD) || name.contains(PAIR)
+}
+
 fn guard_calls(flows: &[Flow]) -> Res<Vec<(usize, u16)>> {
     let mut out: BS<(usize, u16)> = BS::new();
     for (i, f) in flows.iter().enumerate() {
-        for e in f.entries.iter().filter(|e| e.name.contains(GUARD)) {
+        for e in f.entries.iter().filter(|e| is_guard(&e.name)) {
             let had: usize = out.len();
             for s in &e.subs {
                 let rupee: bool = match f.events.get(usize::from(*s)).map(|x| &x.kind) {
-                    Some(Kind::Sub { params: Some(c), flow, .. }) => flow.is_empty() && c.get("ContentName") == Some(&Val::Str(NO_BAG.to_string())),
+                    Some(Kind::Sub { params: Some(c), flow, .. }) => flow.is_empty() && c.get("ContentName").is_some_and(is_rupee),
                     _ => false,
                 };
                 if rupee {
@@ -540,7 +549,7 @@ mod tests {
                 act(4, 1, 0, NONE),
                 Event { name: "E5".to_string(), kind: Kind::Switch { actor: 3, query: 0, cases: vec![Case { val: 0, ev: 6 }, Case { val: 1, ev: 7 }], params: None } },
                 call(6, "Success_", Val::Arg("ContentName".to_string()), NONE),
-                call(7, "Success_", Val::Str(NO_BAG.to_string()), NONE),
+                call(7, "Success_", Val::Str(crate::progressive::NO_BAG.to_string()), NONE),
                 call(8, "Plain", Val::Arg("ContentName".to_string()), NONE),
                 act(9, 2, 0, NONE),
             ],
@@ -730,7 +739,7 @@ mod tests {
         assert!(!did(&none, STARTER, WAKE));
         assert!(HELD.iter().all(|h| !did(&none, GUEST, h)));
         assert!(did(&none, PLAYER, MAKE) && did(&none, PLAYER, SHOW) && did(&none, PLAYER, DROP) && did(&none, STARTER, SLEEP));
-        assert!(none.iter().any(|x| x.1 == MAKE && x.2.as_ref().and_then(|c| c.get("Actor")) == Some(&Val::Str(NO_BAG.to_string()))));
+        assert!(none.iter().any(|x| x.1 == MAKE && x.2.as_ref().and_then(|c| c.get("Actor")) == Some(&Val::Arg("ContentName".to_string()))));
         let keep: Vec<(String, String, Option<Cont>)> = walk(&flows, (0, 6));
         assert!(did(&keep, STARTER, WAKE) && did(&keep, GUEST, HELD[2]) && !did(&keep, PLAYER, MAKE) && !did(&keep, PLAYER, DROP));
         let before: Flow = chest();
@@ -847,7 +856,7 @@ mod tests {
             let mut owners: usize = 0;
             for (i, f) in flows.iter().enumerate() {
                 assert!(sound(f).is_empty(), "{}", f.name);
-                for e in f.entries.iter().filter(|e| e.name.contains(GUARD) && !e.name.starts_with(PREFIX)) {
+                for e in f.entries.iter().filter(|e| is_guard(&e.name) && !e.name.starts_with(PREFIX)) {
                     guards.insert(format!("{}:{}", f.name, e.name));
                     for at in &e.subs {
                         let Kind::Sub { params: Some(c), .. } = &f.events[usize::from(*at)].kind else {
@@ -855,7 +864,7 @@ mod tests {
                         };
                         let w: Vec<(String, String, Option<Cont>)> = walk(&flows, (i, *at));
                         let held: bool = did(&w, STARTER, WAKE) || did(&w, GUEST, HELD[2]);
-                        if c.get("ContentName") == Some(&Val::Str(NO_BAG.to_string())) {
+                        if c.get("ContentName").is_some_and(is_rupee) {
                             if held || !did(&w, PLAYER, MAKE) || !did(&w, PLAYER, SHOW) || !did(&w, PLAYER, DROP) {
                                 wrong.push(format!("{}:{}", f.name, e.name));
                             }

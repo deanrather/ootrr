@@ -6,6 +6,7 @@
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::error::{Error as E, Res};
+use crate::item_pool::pair_logic::{self as pl, Alt};
 
 pub const GRAPH: &str = crate::difficulty::gates::GRAPH;
 pub const BASE: &str = "Gimmick_GoldTwin";
@@ -28,6 +29,7 @@ pub struct Member {
     /// The id of the pickup the twin reveals.
     pub pick: String,
     pub flag: String,
+    pub alt: Option<Alt>,
 }
 
 /// The module path a scene names and the file the graph is written to.
@@ -66,6 +68,9 @@ pub(crate) fn setter(a: &mut Ainb, seed: &str, flag: &str, from: (usize, i16)) -
 
 /// Adds the pickup that the node `twin` reveals and the setter of the flag that follows it.
 pub fn reveal(a: &mut Ainb, twin: usize, m: &Member) -> Res<()> {
+    if let Some(alt) = &m.alt {
+        return pl::reveal(a, super::SEED, (twin, 0), &m.pick, alt, &m.flag);
+    }
     let taken: usize = actor(a, &m.pick, &format!("{} {}", super::SEED, m.pick), Some((twin, 0)))?;
     setter(a, &format!("{} {} set", super::SEED, m.id), &m.flag, (taken, 0))?;
     Ok(())
@@ -108,7 +113,7 @@ pub fn wired(a: &Ainb) -> Vec<Member> {
         let Some(src) = source(a, i, DRIVE) else { continue };
         let Some(id) = a.prop_str(src, NAME) else { continue };
         if let Some(twin) = source(a, src, CREATE).and_then(|t| a.prop_str(t, NAME)) {
-            out.push(Member { id: twin.to_string(), pick: id.to_string(), flag: flag.to_string() });
+            out.push(Member { id: twin.to_string(), pick: id.to_string(), flag: flag.to_string(), alt: None });
         }
     }
     out
@@ -139,7 +144,7 @@ mod tests {
     fn each_twin_drives_the_setter_of_its_own_flag() {
         let Some(rf) = real() else { return };
         let was: Vec<u8> = rf.read(GRAPH).unwrap();
-        let ms: Vec<Member> = (0..CHUNK).map(|i| Member { id: format!("Obj_Pot_A_01_Gold_{i:04x}"), pick: format!("Obj_Rupee_Red_{i:04x}"), flag: format!("RandoBrk.{i:016x}") }).collect();
+        let ms: Vec<Member> = (0..CHUNK).map(|i| Member { id: format!("Obj_Pot_A_01_Gold_{i:04x}"), pick: format!("Obj_Rupee_Red_{i:04x}"), flag: format!("RandoBrk.{i:016x}"), alt: None }).collect();
         let out: Vec<u8> = build(&was, &ms).unwrap();
         let (a, b): (Ainb, Ainb) = (Ainb::parse(&was).unwrap(), Ainb::parse(&out).unwrap());
         assert_eq!(b.els.len(), a.els.len() + 3 * ms.len());

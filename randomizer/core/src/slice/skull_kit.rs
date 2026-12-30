@@ -256,13 +256,29 @@ mod tests {
         // Every seed also builds the Master Sword's item actor (crate::master_sword::item).
         let sword: String = crate::master_sword::item::ACTOR.to_string();
         let cures: Vec<String> = if crate::item_pool::cures::wanted(&seed, &[]) { crate::item_pool::cures::CURES.iter().map(|c| c.actor.to_string()).collect() } else { Vec::new() };
-        let want: BS<String> = kits.iter().map(|a| a.to_string()).chain(scene.iter().cloned()).chain(placed.iter().cloned()).chain(bag.clone()).chain(std::iter::once(sword)).chain(cures).collect();
+        let plan: crate::slice::support::Plan = crate::slice::support::plan(&seed.settings().unwrap().settings).unwrap();
+        let alts: std::collections::BTreeMap<String, crate::item_pool::pair_logic::Alt> = crate::item_pool::pair_logic::alts(&d, &plan, &seed).unwrap();
+        let fallbacks: BS<String> = ds
+            .iter()
+            .filter_map(|x| alts.get(&x.name).map(|a| kit_actor(&a.pick)))
+            .filter(|k| !kits.contains(k.as_str()) && romfs.join(pack_of(k)).is_file())
+            .collect();
+        let want: BS<String> = kits
+            .iter()
+            .map(|a| a.to_string())
+            .chain(fallbacks.iter().cloned())
+            .chain(scene.iter().cloned())
+            .chain(placed.iter().cloned())
+            .chain(bag.clone())
+            .chain(std::iter::once(sword))
+            .chain(cures)
+            .collect();
         let shipped: std::collections::HashMap<&str, &Node> = rows::index(&base);
         let added: BS<String> = ys[0].root.as_arr().unwrap().iter().filter_map(rows::id).filter(|n| !shipped.contains_key(n)).map(|n| n.to_string()).collect();
         assert_eq!(added, want);
         // One row per added actor, none twice.
         assert_eq!(ys[0].root.as_arr().unwrap().len(), 8363 + want.len());
-        for a in &kits {
+        for a in kits.iter().copied().chain(fallbacks.iter().map(|s| s.as_str())) {
             let raw: Vec<u8> = rf.zs.decompress(&fs::read(romfs.join(pack_of(a))).unwrap()).unwrap();
             assert_eq!(verify(&sarc::parse(&raw).unwrap(), a, &token).unwrap().len(), 3, "{a}");
             assert_eq!(rst.get(&pack_of(a)), Some(crate::pickup_pack::sizes::pack_size(raw.len()).unwrap()), "{a}");

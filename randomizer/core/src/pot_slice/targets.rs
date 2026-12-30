@@ -1,6 +1,7 @@
 use std::collections::BTreeMap as BM;
 
 use crate::error::{Error as E, Res};
+use crate::item_pool::pair_logic::Alt;
 use crate::pot_slice::data::Kind;
 use crate::pickup_pack::fall::dropped;
 use crate::pot_slice::pickup;
@@ -16,6 +17,7 @@ pub struct Give {
     pub was: String,
     pub item: String,
     pub actor: String,
+    pub alt: Option<Alt>,
 }
 
 pub fn is_loc(d: &Data, name: &str) -> bool {
@@ -54,7 +56,7 @@ pub fn targets_with(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Re
             None => actor_of(d, loc, item, fixed)?,
         };
         for r in &l.refs {
-            out.push(Give { name: loc.clone(), kind: k, hash: r.hash, files: r.files.clone(), was: l.item.clone(), item: item.clone(), actor: actor.clone() });
+            out.push(Give { name: loc.clone(), kind: k, hash: r.hash, files: r.files.clone(), was: l.item.clone(), item: item.clone(), actor: actor.clone(), alt: None });
         }
     }
     Ok(out)

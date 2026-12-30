@@ -390,17 +390,44 @@ fn graph_bytes(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn salesman_flow_paired(b: &mut Bf, actor: &str, pair: Option<&crate::item_pool::pair_flow::Pair>) -> Res<()> {
+    salesman_flow(b, actor)?;
+    let Some(x) = pair else {
+        return Ok(());
+    };
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == GAME_FLOW).ok_or(Error::Format("tcg keys: the Treasure Chest Game flow is missing, the game files differ"))?;
+    let i: usize = f
+        .events
+        .iter()
+        .position(|e| matches!(&e.kind, Kind::Sub { flow, entry, .. } if (flow.as_str(), entry.as_str()) == GIFT_SUB))
+        .ok_or(Error::Format("tcg keys: PassOnKey gift sub is missing"))?;
+    let base: Kind = f.events[i].kind.clone();
+    let s: crate::item_pool::pair_flow::Site = crate::item_pool::pair_flow::Site {
+        location: SALESMAN.to_string(),
+        file: format!("{GAME_FLOW}.bfevfl"),
+        index: i,
+        event: f.events[i].name.clone(),
+        param: "ActorName".to_string(),
+        pair: x.clone(),
+        sold: None,
+        shown: false,
+        held: false,
+    };
+    crate::item_pool::pair_flow::place_site(f, &s, &base)
+}
+
 pub fn stage(rf: &mut Romfs, c: &Ctx, outs: &mut Vec<Out>) -> Res<()> {
     if !c.p.tcg_keys {
         return Ok(());
     }
     let actor: String = salesman_actor(c.d, c.seed)?;
+    let pair: Option<crate::item_pool::pair_flow::Pair> = crate::item_pool::pair_flow::all(c.d, c.p, c.seed)?.remove(SALESMAN);
     crate::story_skip::stage_late_file(rf, outs, c.work, MARKET, |raw: &[u8]| {
         let mut y: Byml = Byml::parse(raw)?;
         gate_doors(&mut y)?;
         y.write()
     })?;
-    crate::story_skip::stage_late(rf, outs, c.work, GAME_FLOW, |b| salesman_flow(b, &actor))?;
+    crate::story_skip::stage_late(rf, outs, c.work, GAME_FLOW, |b| salesman_flow_paired(b, &actor, pair.as_ref()))?;
     crate::story_skip::stage_late(rf, outs, c.work, GET_FLOW, credit_window)?;
     crate::story_skip::stage_late(rf, outs, c.work, GET_FLOW, one_box)?;
     crate::dungeon_grant::merge(rf, outs, crate::chest_slot::LIST, |raw| {

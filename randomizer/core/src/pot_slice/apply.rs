@@ -2,6 +2,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::byml::Byml;
 use crate::error::{Error as E, Res};
+use crate::item_pool::pair_logic::Alt;
 use crate::placement::hash_of;
 use crate::pot_slice::rocks;
 use crate::pot_slice::scan::peek;
@@ -101,7 +102,13 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
                 let tw: u64 = place::split(y, raw, t.hash, k, flag)?;
                 let pick: u64 = place::reveal(y, raw, t.hash, k, flag, &t.actor, (picks.lift)(&t.actor))?;
                 items.insert(tw, t.actor.clone());
-                let spot: Spot = Spot { loc: t.name.clone(), hash: t.hash, twin: tw, pick, file: f.to_string(), flag: flag.clone(), kind: k };
+                if let Some(alt) = &t.alt {
+                    if !(picks.stays)(&alt.pick) {
+                        return Err(E::Msg(format!("{} holds {}, which is not saved once taken", t.name, alt.pick)));
+                    }
+                    place::reveal_as(y, raw, t.hash, twin::alt_hash(pick), k, flag, &alt.pick, (picks.lift)(&alt.pick))?;
+                }
+                let spot: Spot = Spot { loc: t.name.clone(), hash: t.hash, twin: tw, pick, file: f.to_string(), flag: flag.clone(), kind: k, alt: t.alt.clone() };
                 match claim {
                     Some(c) => steered.entry(c.group).or_insert_with(|| (c.module, Vec::new())).1.push((c.id, spot)),
                     None => here.push(spot),
@@ -123,7 +130,14 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
         let pick: String = crate::difficulty::gates::id_for(&items[&s.twin], &format!("{} {f} {}", twin::SEED, s.pick), &taken);
         taken.push(pick.clone());
         refs.push((pick.clone(), s.pick));
-        logic::Member { id, pick, flag: s.flag.clone() }
+        let alt: Option<Alt> = s.alt.as_ref().map(|a| {
+            let h: u64 = twin::alt_hash(s.pick);
+            let aid: String = crate::difficulty::gates::id_for(&a.pick, &format!("{} {f} {h}", twin::SEED), &taken);
+            taken.push(aid.clone());
+            refs.push((aid.clone(), h));
+            a.named(&aid)
+        });
+        logic::Member { id, pick, flag: s.flag.clone(), alt }
     };
     for (g, (from, spots)) in steered {
         let mut refs: Vec<(String, u64)> = Vec::new();
@@ -322,7 +336,7 @@ mod tests {
     }
 
     fn give_of(h: u64, was: &str, actor: &'static str) -> Give {
-        Give { name: "Pot".to_string(), kind: Kind::Pot, hash: h, files: vec!["f".to_string()], was: was.to_string(), item: "Rupees (5)".to_string(), actor: actor.to_string() }
+        Give { name: "Pot".to_string(), kind: Kind::Pot, hash: h, files: vec!["f".to_string()], was: was.to_string(), item: "Rupees (5)".to_string(), actor: actor.to_string(), alt: None }
     }
 
     #[test]

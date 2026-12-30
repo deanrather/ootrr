@@ -29,6 +29,7 @@ use std::collections::BTreeSet as BS;
 use std::path::Path as P;
 
 use crate::error::Res;
+use crate::item_pool::pair_logic::Alt;
 use crate::murmur::murmur3_32;
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -36,6 +37,7 @@ use crate::staging::Out;
 pub const SUFFIX: &str = "_Gold";
 pub const FLAG_HEAD: &str = "RandoBrk.";
 pub const SEED: &str = "ootrr gold twin";
+const ALT_SALT: u64 = 0x414c_5400_0000_0000;
 pub const HIVE: &str = "Obj_Kokiri_Beehive_A_01";
 /// How far above the breakable's base its revealed pickup stands, in metres.
 pub const LIFT: f32 = 0.5;
@@ -109,6 +111,14 @@ pub fn pick_hash(h: u64) -> u64 {
     if t == 0 { 1 } else { t }
 }
 
+pub fn alt_hash(h: u64) -> u64 {
+    pick_hash(h ^ ALT_SALT)
+}
+
+pub fn rows_of(h: u64) -> [u64; 3] {
+    [h, pick_hash(h), alt_hash(pick_hash(h))]
+}
+
 /// Where the pickup of a twin stands, given the base of the breakable. A beehive hangs out of
 /// reach, so its pickup stands on the floor of the hole below, half way to the middle of the
 /// hole, which keeps it clear of the walls.
@@ -135,6 +145,7 @@ pub struct Spot {
     pub file: String,
     pub flag: String,
     pub kind: &'static Kind,
+    pub alt: Option<Alt>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -156,7 +167,7 @@ impl Plan {
 
     /// The revealed pickups, whose rows are permanent. The twins have no row, as they always respawn.
     pub fn picks(&self) -> Vec<u64> {
-        let v: BS<u64> = self.spots.iter().map(|s| s.pick).collect();
+        let v: BS<u64> = self.spots.iter().flat_map(|s| [Some(s.pick), s.alt.as_ref().map(|_| alt_hash(s.pick))]).flatten().collect();
         v.into_iter().collect()
     }
 

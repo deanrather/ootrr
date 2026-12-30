@@ -5,6 +5,7 @@ use crate::item_pool::junk_fill as jf;
 use crate::json::Json;
 use crate::logic_items::ItemId;
 use crate::logic_val::Val;
+use crate::pot_slice::twin::alt_hash;
 use crate::rule_ast::{Bop, Cmp};
 use crate::rules::{Node, Rule};
 use crate::settings::Settings;
@@ -255,7 +256,7 @@ impl Detect {
             // Its own row is set when it breaks, which is the check where it holds the item itself.
             // Where the build made a gold twin, the check is the row of the pickup the twin
             // reveals, which is set when the item is taken.
-            return Ok((flags, l.refs.iter().flat_map(|r| [r.hash, crate::pot_slice::twin::pick_hash(r.hash)]).map(|h| h.to_string()).collect()));
+            return Ok((flags, l.refs.iter().flat_map(|r| crate::pot_slice::twin::rows_of(r.hash)).map(|h| h.to_string()).collect()));
         }
         if crate::enemy_insanity::check::is_check(name) {
             return Ok((crate::enemy_insanity::check::flags(name)?, keys));
@@ -265,7 +266,7 @@ impl Detect {
             flags.extend(s.counters.iter().cloned());
         } else if crate::slice::skulls::is_skull(d, name) {
             for h in crate::slice::skull_names::hashes(d, name) {
-                keys.insert(h.to_string());
+                keys.extend([h, alt_hash(h)].map(|k| k.to_string()));
             }
         } else if let Some(c) = d.cat.by_name(name) {
             for r in &c.refs {
@@ -273,6 +274,9 @@ impl Detect {
                     flags.insert(format!("{CHEST_FLAG}{}", r.hash));
                 } else {
                     keys.insert(r.hash.to_string());
+                    if crate::slice::pickups::is_world(c) {
+                        keys.insert(alt_hash(r.hash).to_string());
+                    }
                 }
             }
         }
@@ -712,7 +716,7 @@ mod tests {
             let (f, k): (BS<String>, BS<String>) = det.of(&d, &n.name).unwrap();
             let want: BS<String> = n.refs.iter().map(|r| r.hash.to_string()).collect();
             // The item may be the pickup of the gold twin of each copy, so that row is watched as well.
-            let both: BS<String> = n.refs.iter().flat_map(|r| [r.hash, crate::pot_slice::twin::pick_hash(r.hash)]).map(|h| h.to_string()).collect();
+            let both: BS<String> = n.refs.iter().flat_map(|r| crate::pot_slice::twin::rows_of(r.hash)).map(|h| h.to_string()).collect();
             assert!(f.is_empty() && k == both && !want.is_empty(), "{}: {f:?} {k:?}", n.name);
             assert!(both.is_disjoint(&shared), "{}", n.name);
             assert!(want.is_disjoint(&shared) && want.iter().all(|h| watched.contains(h.as_str())), "{}: {want:?}", n.name);

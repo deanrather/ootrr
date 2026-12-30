@@ -115,7 +115,8 @@ fn a_built_seed_gives_each_enemy_check_a_hidden_pickup_and_builds_the_same_twice
     let rst: Rst = Rst::parse(&read(&mut rf, TABLE_PATH)).unwrap();
     let banc: Vec<(&String, Byml)> = fa.iter().filter(|(k, _)| k.starts_with("Banc/") && k.ends_with("_Static.bcett.byml.zs")).map(|(k, z)| (k, Byml::parse(&rf.zs.decompress(z).unwrap()).unwrap())).collect();
     let mut maps: BS<&str> = BS::new();
-    let mut graphs: BM<String, Vec<crate::pot_slice::twin::logic::Member>> = BM::new();
+    let mut graphs: BM<String, BS<String>> = BM::new();
+    let mut split: usize = 0;
     let mut spots: usize = 0;
     for (loc, item) in &checks {
         for p in members(data().unwrap(), loc) {
@@ -144,8 +145,17 @@ fn a_built_seed_gives_each_enemy_check_a_hidden_pickup_and_builds_the_same_twice
                 let gp: String = crate::pot_slice::twin::steer::file_of(&owner[0]).unwrap();
                 let z: &Vec<u8> = fa.get(&gp).unwrap_or_else(|| panic!("{gp} was not written"));
                 assert!(rst.get(&gp).is_some(), "{gp} has no size");
-                let ws: &mut Vec<crate::pot_slice::twin::logic::Member> = graphs.entry(gp.clone()).or_insert_with(|| wired(&crate::ainb::Ainb::parse(z).unwrap()));
-                assert!(ws.iter().any(|m| m.flag == flag), "{gp} does not set {flag}");
+                let ws: &mut BS<String> = graphs.entry(gp.clone()).or_insert_with(|| {
+                    let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(z).unwrap();
+                    assert!(crate::ainb::audit(&a).is_empty(), "{gp}");
+                    wired(&a).into_iter().map(|m| m.flag).chain(crate::item_pool::pair_logic::paired(&a).into_iter().map(|m| m.2)).collect()
+                });
+                assert!(ws.contains(&flag), "{gp} does not set {flag}");
+                let ah: u64 = crate::pot_slice::twin::alt_hash(ph);
+                if let Some(alt) = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().find(|a| hash_of(a) == Some(ah)) {
+                    assert_eq!((alt.get(PRESENCE), rows.get(&ah)), (Some(&before(&flag)), Some(&24)), "{loc}");
+                    split += 1;
+                }
                 assert_eq!(rows.get(&ph), Some(&24), "{loc} keeps its pickup row");
                 assert!(bools.contains(&crate::ap::saved::hash(&flag)), "{flag}");
                 spots += 1;
@@ -154,6 +164,8 @@ fn a_built_seed_gives_each_enemy_check_a_hidden_pickup_and_builds_the_same_twice
     }
     eprintln!("enemy items whole: {spots} pickups in {} map files, {} graphs", maps.len(), graphs.len());
     assert!(spots >= checks.len());
+    eprintln!("enemy items whole: {split} of them reveal one of two pickups");
+    assert!(split > 0 && split < spots, "{split} of {spots}");
 }
 
 fn enemy_lines(text: &str) -> Option<(String, usize)> {
