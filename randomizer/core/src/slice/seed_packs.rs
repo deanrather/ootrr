@@ -139,7 +139,7 @@ fn job(w: &Want, dry: bool) -> Res<Job> {
         layers = crate::ap::pickup::dry(&layers);
     }
     if dry {
-        layers.model = layers.model.as_deref().map(|m| crate::triforce_look::shape(m).to_string());
+        layers.model = layers.model.as_deref().map(|m| crate::compass_gold::shape(crate::triforce_look::shape(m)).to_string());
     }
     Ok(Job { spec, layers, kit: w.kind.kit() })
 }

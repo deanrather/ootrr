@@ -36,6 +36,7 @@ pub fn list(d: &Data) -> Vec<String> {
     }
     out.extend(crate::cow_clone::stage::sources());
     out.extend(crate::triforce_look::sources());
+    out.extend(crate::compass_gold::sources());
     for s in [BIG_FLOW, SMALL_FLOW, SETTING_TABLE, ANALYZED_TABLE, TABLE_PATH, LIST_PATH, start::MODULE, songs::FLOW, hints::FLOW, LANGUAGE] {
         out.insert(s.to_string());
     }

@@ -18,6 +18,23 @@ pub const KIND: &str = "Compass";
 pub const TITLE: &str = "Progressive Compasses";
 pub const TIP: &str = "Add a second Compass upgrade for each dungeon and six regional Compasses for Hyrule. Finding one marks discovered areas on the Map when key-item locations remain, when missing souls block the rest or when all are cleared. Follows Maps and Compasses.";
 
+pub struct AreaCompass {
+    pub item: &'static str,
+    pub group: &'static str,
+    pub tag: &'static str,
+    pub flag: &'static str,
+    pub place: &'static str,
+}
+
+pub const AREAS: [AreaCompass; 6] = [
+    AreaCompass { item: "Compass (Forest)", group: "forest", tag: "Forest", flag: "Ootrr_AreaCompass_Forest", place: "the Forest" },
+    AreaCompass { item: "Compass (Death Mountain)", group: "mountain", tag: "Mountain", flag: "Ootrr_AreaCompass_Mountain", place: "Death Mountain" },
+    AreaCompass { item: "Compass (Water)", group: "water", tag: "Water", flag: "Ootrr_AreaCompass_Water", place: "the Water region" },
+    AreaCompass { item: "Compass (Kakariko)", group: "kakariko", tag: "Kakariko", flag: "Ootrr_AreaCompass_Kakariko", place: "Kakariko" },
+    AreaCompass { item: "Compass (Gerudo)", group: "gerudo", tag: "Gerudo", flag: "Ootrr_AreaCompass_Gerudo", place: "the Gerudo region" },
+    AreaCompass { item: "Compass (Central Hyrule)", group: "castle", tag: "Castle", flag: "Ootrr_AreaCompass_Castle", place: "Central Hyrule" },
+];
+
 pub const REGIONS: [(&str, &str); 6] = [
     ("Compass (Forest)", "forest"),
     ("Compass (Death Mountain)", "mountain"),
@@ -28,6 +45,31 @@ pub const REGIONS: [(&str, &str); 6] = [
 ];
 
 pub const EXTRA: [(&str, &str); 2] = [("LakeHylia", "water"), ("LonLonRanch", "castle")];
+
+pub fn area_of_item(item: &str) -> Option<&'static AreaCompass> {
+    AREAS.iter().find(|a| a.item == item)
+}
+
+pub fn area_of_tag(tag: &str) -> Option<&'static AreaCompass> {
+    AREAS.iter().find(|a| a.tag == tag)
+}
+
+pub fn tier2_flag(dungeon: &str) -> String {
+    format!("Ootrr_Compass2_{dungeon}")
+}
+
+pub fn all_flags() -> Vec<String> {
+    let mut out: Vec<String> = crate::slice::dungeon_items::MAP_DUNGEONS.iter().map(|d| tier2_flag(d)).collect();
+    out.extend(AREAS.iter().map(|a| a.flag.to_string()));
+    out
+}
+
+pub fn start_flags(p: &Plan) -> Vec<(String, bool)> {
+    if !p.compasses || p.keys.map != Keep::Start {
+        return Vec::new();
+    }
+    all_flags().into_iter().map(|f| (f, true)).collect()
+}
 
 pub fn setting() -> Setting {
     Setting::toggle(NUM, SETTING, "keys", TITLE, false).tip(TIP)

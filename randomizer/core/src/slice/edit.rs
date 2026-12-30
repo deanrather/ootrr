@@ -327,6 +327,9 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     let mut passes: crate::slice::map_passes::State = crate::slice::map_passes::State::new(&silver, &gr, &skull_drops);
     passes.day = p.day_skulls;
     passes.souls = crate::boss_souls::chest::grants(&d, seed)?;
+    if p.compasses {
+        passes.area_compasses = crate::compass_gold::grants(&d, seed)?;
+    }
     if p.triforce.is_some() {
         passes.triforce = crate::triforce::chests(&d, seed)?;
     }
@@ -449,11 +452,12 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     let chest_fams: BS<&str> = upgrades.iter().map(|u| u.0.as_str()).collect();
     let gs: Vec<crate::progressive::Grant> = wrap_grants(&d, seed, &chest_fams, &placed);
     let cow_grants: Vec<crate::flow_extra::cows::ProgressiveGrant> = crate::flow_extra::cows::progressive_grants(&d, &placed)?;
-    if !upgrades.is_empty() || roam || !keys.is_empty() || gr.active() || !passes.silver_used.is_empty() || !passes.souls_used.is_empty() {
+    if !upgrades.is_empty() || roam || !keys.is_empty() || gr.active() || !passes.silver_used.is_empty() || !passes.souls_used.is_empty() || !passes.area_compasses_used.is_empty() {
         let mut outs: Vec<crate::staging::Out> = if !upgrades.is_empty() || roam || !keys.is_empty() { stage_upgrades(&mut rf, &upgrades, None, &kids, &keys, !roam, p.bag)? } else { Vec::new() };
         crate::dungeon_grant::stage(&mut rf, &mut outs, &gr, &passes.marks.used)?;
         crate::slice::silver::stage(&mut rf, &mut outs, &passes.silver_used)?;
         crate::boss_souls::chest::stage(&mut rf, &mut outs, &passes.souls_used)?;
+        crate::compass_gold::stage_chests(&mut rf, &mut outs, &passes.area_compasses_used)?;
         scrub_rows = crate::scrubs_b::stage_rows(&mut rf, &scrub_jobs, &mut outs, false)?;
         if kid_rows && merge_kids(&mut rf, &mut outs, &kids)? {
             kid_rows = false;
@@ -535,7 +539,8 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     marked.extend(crate::gift_keys::marked(&gift_keys));
     marked.extend(sent.iter().filter_map(|(i, d)| match i {
         crate::gift_keys::Item::Other(k) => Some((*k, *d)),
-        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
+        crate::gift_keys::Item::ProgCompass => Some((crate::dungeon_grant::Kind::Compass, *d)),
+        crate::gift_keys::Item::Small | crate::gift_keys::Item::AreaCompass(_) | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
     }));
     // Boss keys, maps and compasses sold in a shop deal name their dungeon after the sale.
     for (loc, item) in &seed.placements {
@@ -551,11 +556,13 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     marked.extend(flow_cs.iter().chain(chest_cs.iter()).filter_map(|c| match c.item {
         crate::gift_keys::Item::Other(k) => Some((k, c.dungeon)),
-        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
+        crate::gift_keys::Item::ProgCompass => Some((crate::dungeon_grant::Kind::Compass, c.dungeon)),
+        crate::gift_keys::Item::Small | crate::gift_keys::Item::AreaCompass(_) | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
     }));
     marked.extend(key_cs.iter().filter_map(|c| match c.item {
         crate::gift_keys::Item::Other(k) => Some((k, c.dungeon)),
-        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
+        crate::gift_keys::Item::ProgCompass => Some((crate::dungeon_grant::Kind::Compass, c.dungeon)),
+        crate::gift_keys::Item::Small | crate::gift_keys::Item::AreaCompass(_) | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
     }));
     let mut traps: Vec<u64> = ts.iter().filter(|t| t.old_actor == crate::slice::trap_chests::ACTOR).map(|t| t.hash).collect();
     traps.extend(crate::slice::silver::trap_hashes(&d, seed));
@@ -813,7 +820,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     // A Bow or Slingshot from any gift or pickup brings its starting bag, as a chest's does.
     crate::starter_bags::stage(&mut rf, &mut late, &work)?;
-    crate::dungeon_packs::stage(&mut rf, &mut late, &work, &crate::dungeon_packs::credits(&d, seed))?;
+    crate::dungeon_packs::stage_with(&mut rf, &mut late, &work, &crate::dungeon_packs::credits(&d, seed), p.compasses)?;
     // Triforce pieces on the ground, in breakables and at Gold Skulltulas count in the pickup get.
     if let Some(h) = p.triforce.filter(|_| crate::triforce::picked_up(&d, seed)) {
         crate::triforce::stage_gets(&mut rf, &mut late, &work, h)?;
@@ -964,6 +971,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     let (cow_files, cow_lines): (usize, Vec<String>) = crate::cow_clone::write(&mut rf, &pk, &mut rst)?;
     extra += cow_files;
     extra += crate::triforce_look::write(&mut rf, &pk, &mut rst, p.triforce.is_some())?;
+    extra += crate::compass_gold::write(&mut rf, &pk, &mut rst, p.compasses)?;
     extra += crate::custom_enemies::write_placed(&mut rf, &pk, &mut rst, &custom_placed, p.difficulty.encounters)?;
     let volvagia_lines: Vec<String> = if p.difficulty.volvagia {
         let (n, l): (usize, Vec<String>) = crate::custom_enemies::volvagia::write(&mut rf, &pk, &mut rst)?;

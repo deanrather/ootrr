@@ -106,30 +106,33 @@ pub fn own_identity(name: &str) -> bool {
 
 pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     let i: &Item = d.item(item)?;
+    let area: Option<&'static str> = crate::progressive_compasses::area_of_item(item).map(|a| a.tag);
     let soul: Option<&'static str> = crate::boss_souls::of_item(item).map(|b| b.tag);
     let silver: Option<&'static str> = crate::slice::silver::room_of_item(item).map(|r| r.tag);
-    let dungeon: &str = match soul.or(silver) {
+    let dungeon: &str = match area.or(soul).or(silver) {
         Some(t) => t,
         None => i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of)?,
     };
-    let tag: &str = match i.kind.as_str() {
-        "SmallKey" | "HideoutSmallKey" | crate::key_rings::KIND => "SmallKey",
-        "BossKey" | "GanonBossKey" => "BossKey",
-        "Map" => "Map",
-        "Compass" => "Compass",
-        crate::boss_souls::KIND | crate::enemy_souls::KIND => crate::dungeon_packs::Kind::Soul.tag(),
-        crate::slice::silver::KIND => crate::dungeon_packs::Kind::Silver.tag(),
-        _ => return None,
+    let tag: &str = if area.is_some() {
+        crate::dungeon_packs::Kind::AreaCompass.tag()
+    } else {
+        match i.kind.as_str() {
+            "SmallKey" | "HideoutSmallKey" | crate::key_rings::KIND => "SmallKey",
+            "BossKey" | "GanonBossKey" => "BossKey",
+            "Map" => "Map",
+            "Compass" => "Compass",
+            crate::boss_souls::KIND | crate::enemy_souls::KIND => crate::dungeon_packs::Kind::Soul.tag(),
+            crate::slice::silver::KIND => crate::dungeon_packs::Kind::Silver.tag(),
+            _ => return None,
+        }
     };
-    let actor: String = match soul.or(silver) {
+    let actor: String = match area.or(soul).or(silver) {
         Some(_) => crate::dungeon_packs::Kind::Soul.template().to_string(),
         None => i.actor.clone()?,
     };
     let name: String = format!("{DUNGEON_PREFIX}{tag}_{dungeon}");
-    // Pressed, so its get runs the Dm_SY_Get add that the key sweep follows
-    // (crate::dungeon_credit::gets::key_sweep_after_add). A skulltula kit is always taken by touch.
     let mut args: Vec<String> = vec!["--name".to_string(), name.clone(), "--heap".to_string(), "199928".to_string(), "--press".to_string()];
-    if let Some(m) = soul.map(|_| crate::soul_model::TOKEN).or(silver.map(|_| crate::slice::silver::TOKEN)) {
+    if let Some(m) = area.map(|_| crate::compass_gold::ACTOR).or_else(|| soul.map(|_| crate::soul_model::TOKEN)).or_else(|| silver.map(|_| crate::slice::silver::TOKEN)) {
         args.extend(["--model-from".to_string(), m.to_string()]);
     }
     Some(Pick { content: actor, pack: name, args })

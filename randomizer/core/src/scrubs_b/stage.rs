@@ -49,7 +49,14 @@ pub fn jobs(d: &Data, seed: &SeedFile) -> Res<Vec<Job>> {
         let (a, family): (String, Option<&'static str>) = match (d.family(item), tiers.get(loc)) {
             (Some(_), Some(t)) => (t.clone(), None),
             (Some(f), None) => (crate::progressive::tiers(f)?.first().map(|t| t.to_string()).ok_or_else(|| E::Msg(format!("{f} has no tier")))?, Some(f)),
-            (None, _) => (i.actor.clone().ok_or_else(|| E::Msg(format!("{item} has no remake item actor and cannot be placed")))?, None),
+            (None, _) => (
+                if crate::progressive_compasses::is_region(item) {
+                    crate::compass_gold::ACTOR.to_string()
+                } else {
+                    i.actor.clone().ok_or_else(|| E::Msg(format!("{item} has no remake item actor and cannot be placed")))?
+                },
+                None,
+            ),
         };
         let forms: Vec<String> = family.map(|f| crate::ocarina_hold::forms(d, loc, f)).unwrap_or_default();
         let actor: String = dest_form(d, item, loc, a);

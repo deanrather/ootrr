@@ -284,6 +284,9 @@ pub fn grants(d: &Data, seed: &SeedFile, p: &Plan) -> Res<Grants> {
         let Some(i) = d.item(item) else {
             continue;
         };
+        if crate::progressive_compasses::is_region(item) {
+            continue;
+        }
         let Some(k) = Kind::of(&i.kind).filter(|k| sweep.contains(k)) else {
             continue;
         };
@@ -308,7 +311,7 @@ pub fn grants(d: &Data, seed: &SeedFile, p: &Plan) -> Res<Grants> {
             credits.insert(r.hash, (k, s));
         }
     }
-    Ok(Grants { skip, sweep, credits, wrapped })
+    Ok(Grants { skip, sweep, credits, wrapped, progressive: p.compasses })
 }
 
 pub fn apply(file: &str, raw: &[u8], prev: Option<Edited>, g: &Grants, m: &mut Marks) -> Res<Option<Edited>> {
