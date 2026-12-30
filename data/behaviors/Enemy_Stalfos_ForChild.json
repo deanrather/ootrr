@@ -18,6 +18,15 @@
         "vert_max": 5.0,
         "use_intuition": false
       }
+    },
+    {
+      "op": "behavior",
+      "id": "coop_ally_selector",
+      "card": "donor_selector",
+      "values": {
+        "donor_actor": "Enemy_Stalfos",
+        "key": "CoopAlly"
+      }
     }
   ],
   "enhanced": [

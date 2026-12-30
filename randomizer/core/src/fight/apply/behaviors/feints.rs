@@ -523,7 +523,7 @@ fn container_paths(es: &[Entry]) -> Vec<String> {
         .collect()
 }
 
-fn own_container(es: &[Entry], n: &Names, st: &mut State, asc: &str) -> Result<(), Fail> {
+pub(super) fn own_container(es: &[Entry], n: &Names, st: &mut State, asc: &str) -> Result<(), Fail> {
     let asc_new: String = if n.asc.as_deref() == Some(asc) {
         n.asc_new.clone().unwrap_or_else(|| n.new(asc))
     } else {
