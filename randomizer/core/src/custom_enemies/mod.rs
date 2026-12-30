@@ -244,6 +244,11 @@ pub fn shipped_in_place() -> Res<Vec<crate::fight::recipe::Recipe>> {
 pub fn donor_sources() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for r in shipped_in_place().unwrap_or_default() {
+        for c in &r.changes {
+            if let crate::fight::recipe::Change::Behavior { values, .. } = c {
+                out.extend(values.iter().filter(|(k, _)| k == "donor_actor").filter_map(|(_, v)| v.as_str()).filter(|s| !s.is_empty()).map(pack::pack_of));
+            }
+        }
         for values in r.enhanced.iter().filter_map(|c| c.get("values")) {
             for key in ["donor_actor", "donor_projectile"] {
                 out.extend(values.get(key).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(pack::pack_of));

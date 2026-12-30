@@ -11,6 +11,15 @@
         "enabled": true,
         "protect_self": true
       }
+    },
+    {
+      "op": "behavior",
+      "id": "coop_ally_selector",
+      "card": "donor_selector",
+      "values": {
+        "donor_actor": "Enemy_Stalfos",
+        "key": "CoopAlly"
+      }
     }
   ],
   "enhanced": [
