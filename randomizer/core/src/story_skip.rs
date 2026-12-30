@@ -27,7 +27,7 @@ use crate::staging::Out;
 use crate::start_state::Ops;
 
 pub const NOTE_DEKU: &str = "The Deku Tree is met at new game: its mouth is open, the Deku Tree quest is complete and the Forest Stone quest is where Link's first arrival inside the tree leaves it, so the meeting, the arrival scene and Navi's dungeon lesson are skipped.";
-pub const NOTE: &str = "Story cutscenes are skipped. Saria's bridge scenes are cut: crossing the bridge gives the check's item with a plain item get window. The Temple of Time's first entry and altar scenes are marked as played. The first Master Sword draw gives the sword and the item of Rauru's check and then plays the short scene of a later draw, without the sword pull, Ganondorf, Rauru or Sheik scenes. Zelda's escape at the drawbridge is cut, so the Ocarina of Time waits in the moat right away. The Light Arrows scene only plays the short scene that hands over its check, and it no longer takes out the Master Sword, so Link keeps his equipment. The owls that stop Link (Hyrule Field, Zora's River, the Lost Woods) are cut and marked as met; the Death Mountain and Lake Hylia owls still offer their flights when spoken to. King Zora's moving cutscene is cut: presenting Ruto's Letter marks it played, empties the bottle and advances the quest straight away. The burning village and Sheik's flashback before the Nocturne are cut: the village loads the way the game does, without either scene, into the Nocturne scene, and the scene no longer takes out the Master Sword. Sheik's song scenes go straight to the song: the talk and the three ocarina lessons before it and the talk after it are cut, and the song check is given as usual.";
+pub const NOTE: &str = "Story cutscenes are skipped. Saria's bridge scenes are cut: crossing the bridge gives the check's item with a plain item get window. The Temple of Time's first entry and altar scenes are marked as played. The first Master Sword draw gives the sword and the item of Rauru's check and then plays the short scene of a later draw, without the sword pull, Ganondorf, Rauru or Sheik scenes. Zelda's escape at the drawbridge is cut, so the Ocarina of Time waits in the moat right away. The Light Arrows scene only plays the short scene that hands over its check, and it no longer takes out the Master Sword, so Link keeps his equipment. The owls that stop Link (Hyrule Field, Zora's River, the Lost Woods) are cut and marked as met; the Death Mountain and Lake Hylia owls still offer their flights when spoken to. King Zora's moving cutscene is cut: presenting Ruto's Letter marks it played, empties the bottle and advances the quest straight away. The Royal Family's Tomb opening cutscene in the Graveyard is cut: playing Zelda's Lullaby breaks the gravestone and opens the tomb straight away. The burning village and Sheik's flashback before the Nocturne are cut: the village loads the way the game does, without either scene, into the Nocturne scene, and the scene no longer takes out the Master Sword. Sheik's song scenes go straight to the song: the talk and the three ocarina lessons before it and the talk after it are cut, and the song check is given as usual.";
 
 const TRUE: u32 = 0x8000_0001;
 const FALSE: u32 = 0;
@@ -2184,6 +2184,45 @@ pub fn patch_king_zora(b: &mut Bf) -> Res<()> {
     set_next(&mut f.events[step].kind, head)
 }
 
+const ROYAL_TOMB_FILE: &str = "Event/EventFlow/GimmickFlow_RoyalFamilyTomb.bfevfl.zs";
+const ROYAL_TOMB_FLOW: &str = "GimmickFlow_RoyalFamilyTomb";
+const ROYAL_TOMB_PREFIX: &str = "OOTRRRoyalTomb";
+const ROYAL_TOMB_SCENE: (&str, &str) = ("Event17", "Dm_Graveyard_0010");
+const ROYAL_TOMB_STEP: (&str, &str) = ("Event35", "ChallengeSystemActor.EventExecuteProgressChallengeStep");
+
+fn patch_royal_tomb(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = flow_mut(b, ROYAL_TOMB_FLOW)?;
+    guard(f, ROYAL_TOMB_PREFIX)?;
+    let scene: usize = find_action(f, (ROYAL_TOMB_SCENE.0, "EventSystemActor.EventTransition"))?;
+    let step: usize = find_action(f, ROYAL_TOMB_STEP)?;
+    let then: u16 = idx(step)?;
+    if next_of(&f.events[scene].kind) != Some(then) {
+        return Err(Error::Format("story skip: the Royal Family's Tomb scene no longer leads to its quest step, the game files differ"));
+    }
+    if text(&f.events[step], "ChallengeName") != Some("SubEvent_GetMelodySun") || text(&f.events[step], "StepName") != Some("GetMelodySun") {
+        return Err(Error::Format("story skip: the Royal Family's Tomb step is no longer SubEvent_GetMelodySun GetMelodySun, the game files differ"));
+    }
+    let broken: Kind = set_bool(f, "GraveYard_RoyalFamilyTomb_Breaked", true)?;
+    let open: Kind = set_bool(f, "GraveYard_RoyalFamilyTomb_Open", true)?;
+    let (wa, wx): (u16, u16) = crate::dungeon_credit::action_slot(f, "EventSystemActor", "EventWait")?;
+    let (ta, tx): (u16, u16) = crate::dungeon_credit::action_slot(f, "GameSystemActor", "EventTraverseAroundAndWaitCreateActor")?;
+    let wait: Kind = Kind::Action {
+        next: NONE,
+        actor: wa,
+        act: wx,
+        params: Some(Cont { items: vec![item("Frames", Val::Int(1)), item("IsWaitEnd", flag(true))] }),
+    };
+    let load: Kind = Kind::Action {
+        next: NONE,
+        actor: ta,
+        act: tx,
+        params: Some(Cont { items: vec![item("IsFastLoad", flag(false)), item("IsWaitEnd", flag(true))] }),
+    };
+    let first: u16 = chain(f, ROYAL_TOMB_PREFIX, vec![broken, open, wait, load], then)?;
+    transition_to_flag(f, ROYAL_TOMB_PREFIX, ROYAL_TOMB_SCENE.0, ROYAL_TOMB_SCENE.1, Some(first))?;
+    Ok(())
+}
+
 // ---------------------------------------------------------------- sheik songs
 
 /// Sheik's six song scenes (flowcharts, Dm_MelodyGet_*). Each places the actors, talks, plays the
@@ -2495,6 +2534,7 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
                 patch_king_zora(b)
             })
         })?,
+        edit_zs(rf, have, ROYAL_TOMB_FILE, |raw| rebuild(raw, patch_royal_tomb))?,
         edit_zs(rf, have, ARRIVE_FILE, |raw| {
             rebuild(raw, |b| {
                 patch_woods_owls(b)?;
@@ -2832,7 +2872,7 @@ mod tests {
             _ => true,
         }));
         Bf::parse(&b.write().unwrap()).unwrap();
-        assert_eq!(stage(&mut rf, &none).unwrap().len(), 6 + SHEIK_CUTS.len());
+        assert_eq!(stage(&mut rf, &none).unwrap().len(), 7 + SHEIK_CUTS.len());
     }
 
     #[test]
@@ -3207,6 +3247,53 @@ mod tests {
         let warp_at: usize = after.iter().position(|x| x == "Npc_Zora_KingZora_child.EventAIScheduleWarpToAnchor()").unwrap();
         assert!(flag_at < del_at && del_at < rem_at && rem_at < step_at && step_at < wait_at && wait_at < warp_at, "{after:?}");
         Bf::parse(&b.write().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn feat_zeldas_lullaby_opens_the_royal_familys_tomb_without_the_cutscene() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(ROYAL_TOMB_FILE).unwrap()).unwrap();
+        let play = |b: &Bf| -> (Vec<String>, Vec<u16>) {
+            let f: &Flow = b.flows.iter().find(|f| f.name == ROYAL_TOMB_FLOW).unwrap();
+            let e: &crate::bfevfl::Entry = f.entries.iter().find(|e| e.name == "BlowOcarina").unwrap();
+            let song: usize = find(f, "Event1").unwrap();
+            let mut at: u16 = e.main;
+            while usize::from(at) != song {
+                at = next_of(&f.events[usize::from(at)].kind).unwrap();
+            }
+            let Kind::Switch { cases, .. } = &f.events[song].kind else {
+                panic!("Event1 is no longer a switch");
+            };
+            (walk(f, cases.iter().find(|c| c.val == 0).unwrap().ev, 20), e.subs.clone())
+        };
+        let scene: &str = "EventSystemActor.EventTransition(Dm_Graveyard_0010)";
+        let (before, subs): (Vec<String>, Vec<u16>) = play(&b);
+        assert!(before.iter().any(|x| x == scene), "{before:?}");
+        patch_royal_tomb(&mut b).unwrap();
+        assert!(patch_royal_tomb(&mut b).is_err());
+        let mut b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+        let (after, kept): (Vec<String>, Vec<u16>) = play(&b);
+        assert!(!after.iter().any(|x| x == scene), "{after:?}");
+        let want: [&str; 6] = [
+            "GameDataActor.EventTriggerSetGameDataBool(HavePlayedEvent.Dm_Graveyard_0010)",
+            "GameDataActor.EventTriggerSetGameDataBool(GraveYard_RoyalFamilyTomb_Breaked)",
+            "GameDataActor.EventTriggerSetGameDataBool(GraveYard_RoyalFamilyTomb_Open)",
+            "EventSystemActor.EventWait()",
+            "GameSystemActor.EventTraverseAroundAndWaitCreateActor()",
+            "ChallengeSystemActor.EventExecuteProgressChallengeStep(SubEvent_GetMelodySun,GetMelodySun)",
+        ];
+        assert!(after.ends_with(&want.map(str::to_string)), "{after:?}");
+        assert_eq!(kept, subs);
+        let t: &SongTrigger = SONG_TRIGGERS.iter().find(|t| t.flow == ROYAL_TOMB_FLOW).unwrap();
+        let writes: Vec<Write> = scene_writes(&mut rf, t.give).unwrap();
+        let gives: Vec<SceneGive> = vec![SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None, bag: crate::bombchu_bag::Bag::One }];
+        patch_song_trigger(&mut b, t, &writes, &gives).unwrap();
+        let b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+        assert!(plays(&b.flows[0], t.give).is_empty());
+        assert_eq!(play(&b), (after, subs));
     }
 
     #[test]
