@@ -77,6 +77,10 @@ pub struct Seat {
 }
 
 impl Stand {
+    pub fn times(self, k: f32) -> Stand {
+        Stand { below: self.below * k, above: self.above * k }
+    }
+
     pub fn seat(&self, s: Spot) -> Seat {
         let room: f32 = s.gap as f32 / 1000.0 - 2.0 * AIR;
         let tall: f32 = self.below + self.above;
@@ -275,6 +279,8 @@ mod tests {
         let k: f32 = b.scale.unwrap();
         let (low, top): (f32, f32) = (b.dy - tall.below * k, b.dy + tall.above * k);
         assert!((low - (0.02 + AIR)).abs() < 1e-5 && (top - (0.52 - AIR)).abs() < 1e-5, "{b:?}");
+        assert_eq!(tall.times(0.5), Stand { below: 0.15, above: 0.2 });
+        assert_eq!(tall.times(0.5).seat(at(20, 500)).scale, None);
         // A model that starts above its origin comes down to the board.
         assert!(Stand { below: -0.034, above: 0.304 }.seat(at(0, 500)).dy < 0.0);
     }

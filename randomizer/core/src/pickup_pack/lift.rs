@@ -51,7 +51,7 @@ pub fn below_of(row: &Node) -> Option<f32> {
     Some((-y).clamp(0.0, CAP as f32 / 1000.0))
 }
 
-fn num(n: &Node) -> Option<f32> {
+pub(crate) fn num(n: &Node) -> Option<f32> {
     match n {
         Node::F32(x) => Some(*x),
         Node::F64(x) => Some(*x as f32),
@@ -65,6 +65,10 @@ fn lift_of(t: &Byml, shown: &str) -> u32 {
         return 0;
     }
     crate::pickup_pack::rows::find(t, crate::ap::pickup::shape(crate::master_sword::item::shape(crate::triforce_look::shape(shown)))).and_then(of_row).unwrap_or(0)
+}
+
+fn sized(mm: u32, k: Option<f32>) -> u32 {
+    k.map_or(mm, |k| ((mm as f32 * k).round() as u32).min(CAP))
 }
 
 /// `l` with the lift filled in for a spin layer: from the actor row of the model the pickup shows
@@ -81,26 +85,28 @@ pub fn layers_in(t: &Byml, item: &str, l: &Layers) -> Layers {
     if !l.spin || l.lift != 0 {
         return l.clone();
     }
-    Layers { lift: lift_of(t, l.model.as_deref().unwrap_or(item)), ..l.clone() }
+    Layers { lift: sized(lift_of(t, l.model.as_deref().unwrap_or(item)), l.scale_factor()), ..l.clone() }
 }
 
 /// The lift of the seed pickup pack `pack` (a pickup the catalog builds), in metres.
 pub fn for_pack(t: &Byml, pack: &str) -> Option<f32> {
-    metres(lift_of(t, &shown_of(pack)?))
+    let (shown, k): (String, Option<f32>) = shown_of(pack)?;
+    metres(sized(lift_of(t, &shown), k))
 }
 
 pub const PLACED_AS: [(&str, &str); 2] = [("Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"), ("Item_GlassTruth", "Item_HeavyBoot")];
 
 pub fn placed(t: &Byml, pack: &str) -> Option<f32> {
-    let shown: String = shown_of(pack)?;
+    let (shown, k): (String, Option<f32>) = shown_of(pack)?;
     let like: &str = PLACED_AS.iter().find(|(from, _)| *from == shown).map_or(shown.as_str(), |(_, to)| to);
-    metres(lift_of(t, like))
+    metres(sized(lift_of(t, like), k))
 }
 
-fn shown_of(pack: &str) -> Option<String> {
+fn shown_of(pack: &str) -> Option<(String, Option<f32>)> {
     let p: crate::slice::key_spots::Pick = pick_of(pack)?;
     let (s, l) = p.spec().ok()?;
-    Some(l.model.unwrap_or(s.item))
+    let k: Option<f32> = l.scale_factor();
+    Some((l.model.unwrap_or(s.item), k))
 }
 
 fn metres(mm: u32) -> Option<f32> {
@@ -307,7 +313,19 @@ mod tests {
         let Some(t) = table() else { return };
         let boots: Option<f32> = placed(&t, BOOTS);
         near(boots, 0.403, BOOTS);
-        assert_eq!(placed(&t, LENS), boots);
+        near(placed(&t, LENS), 0.403 * 1.4, LENS);
+    }
+
+    #[test]
+    fn a_scaled_pickup_is_lifted_by_its_scaled_reach() {
+        assert_eq!((sized(500, None), sized(500, Some(0.4)), sized(500, Some(1.4))), (500, 200, CAP));
+        let Some(t) = table() else { return };
+        for (pack, row, k) in [("Obj_Bottle_LetterLand", "Item_Bottle_Letter", 0.4), ("Obj_Medal_Light", "Item_Medal_Light", 1.667), ("Obj_Hammer", "Item_Hammer", 0.55)] {
+            let want: f32 = row_lift(&t, row) * k;
+            near(for_pack(&t, pack), want, pack);
+            near(placed(&t, pack), want, pack);
+            near(Some(spun(&t, pack) as f32 / 1000.0), want, pack);
+        }
     }
 
     #[test]

@@ -41,9 +41,7 @@ pub const LIKE: &str = "Item_Sword_Kokiri";
 pub const SHAPE: &str = "Dm_Sword_Master";
 pub const POSE: &str = "Weapon_Sword_Master_Animation";
 pub const LIKE_POSE: &str = "Weapon_Sword_Kokiri_Animation";
-/// The Kokiri Sword is shown a little larger than it is. The Master Sword is twice as long, so it
-/// is shown a little smaller (the Biggoron Sword is at 0.8).
-pub const SCALE: f32 = 0.85;
+pub const SCALE: f32 = 0.55;
 const LIKE_SCALE: f32 = 1.05;
 /// How far above Link's hands the item's origin is held, in metres. The grip reaches below the
 /// origin, 0.13 m for the Kokiri Sword (held at 0.2) and 0.18 m for the Master Sword.
