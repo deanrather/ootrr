@@ -745,36 +745,6 @@ fn shelf(raw: &[u8], shelf: &str, fake: &str) -> Res<Vec<u8>> {
     sarc::write(&es)
 }
 
-fn banc_files(c: &mut Ctx, d: &Data, info: &Byml, traps: &[Trap]) -> Res<Vec<File>> {
-    let mut by_file: BM<String, BM<u64, chest::Swap>> = BM::new();
-    for t in traps {
-        let swap: chest::Swap = match t.place {
-            Place::Chest => chest::Swap::Content(t.fake.clone()),
-            Place::Ground => chest::Swap::Actor(ground::name_for(&t.fake), ground::lift(d, info, &t.look, &t.actor)),
-            Place::Shop(_) | Place::Skull | Place::Holder | Place::Flow => continue,
-        };
-        let l: &crate::catalog::Loc = d.cat.by_name(&t.loc).ok_or_else(|| E::Msg(format!("{} is not in the location list", t.loc)))?;
-        for r in &l.refs {
-            for f in r.files.iter().cloned().chain(r.files.iter().filter_map(|f| crate::enemy_insanity::give::static_of(f))) {
-                by_file.entry(f).or_default().insert(r.hash, swap.clone());
-            }
-        }
-    }
-    let mut files: Vec<File> = Vec::new();
-    for (f, hits) in &by_file {
-        let mut hit: usize = 0;
-        let file: File = c.file(f, |r: &[u8]| {
-            let (out, n): (Vec<u8>, usize) = chest::banc(r, hits)?;
-            hit = n;
-            Ok(out)
-        })?;
-        if hit > 0 {
-            files.push(file);
-        }
-    }
-    Ok(files)
-}
-
 pub fn after(traps: &[Trap], seed: &str, romfs: &P, load: &P, mod_name: &str, host: Host, b: Built) -> Res<Built> {
     if traps.is_empty() {
         return Ok(b);

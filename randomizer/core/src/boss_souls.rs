@@ -1,3 +1,4 @@
+use crate::enemy_health_bars::item::BAR;
 use crate::settings::Settings;
 
 pub mod carrier;
@@ -289,6 +290,8 @@ pub fn mode(s: &Settings, navi: crate::qol::navi_return::Mode, bad: &mut Vec<Str
 
 pub const HOMES: [&str; DUNGEON_BOSSES] = ["the Deku Tree", "Dodongo's Cavern", "Jabu-Jabu's Belly", "the Forest Temple", "the Fire Temple", "the Water Temple", "the Shadow Temple", "the Spirit Temple"];
 
+pub const KEY_CUE: &str = "along the Hero's Path";
+
 pub fn said(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>) -> String {
     let home: Option<usize> = BOSSES[..DUNGEON_BOSSES].iter().position(|x| x.tag == b.tag);
     match (home, door) {
@@ -297,8 +300,48 @@ pub fn said(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>) -> String {
     }
 }
 
+pub fn said_with(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>, key: bool) -> String {
+    let base: String = said(b, door);
+    if !key {
+        return base;
+    }
+    let cue: String = format!("{}{KEY_CUE}{}", crate::npc_hints::HI, crate::npc_hints::LO);
+    let Some((first, rest)) = base.split_once(". ") else {
+        return format!("{base} {cue}.");
+    };
+    let body: &str = rest.strip_suffix('.').unwrap_or(rest);
+    let second: String = if body.ends_with(" now appear") && !body.starts_with("Its ") {
+        format!("They now appear {cue}.")
+    } else {
+        format!("{body} {cue}.")
+    };
+    format!("{first}!\n{second}")
+}
+
+pub fn required_tags(d: &crate::slice::data::Data, seed: &crate::settings::seed::SeedFile) -> std::collections::BTreeSet<&'static str> {
+    let mut out: std::collections::BTreeSet<&'static str> = std::collections::BTreeSet::new();
+    let Ok((w, place_of)) = crate::slice::starts::rebuild(d, seed) else {
+        return out;
+    };
+    let Ok(sp) = crate::spoiler::playthrough(&w, &place_of) else {
+        return out;
+    };
+    for sphere in &sp.spheres {
+        for (_, i) in sphere {
+            if let Some(b) = of_item(&w.items.names[*i]) {
+                out.insert(b.tag);
+            }
+        }
+    }
+    out
+}
+
 pub fn all() -> impl Iterator<Item = &'static Boss> {
-    BOSSES.iter().chain(crate::enemy_souls::souls::all())
+    BOSSES.iter().chain(crate::enemy_souls::souls::all()).chain(std::iter::once(&BAR))
+}
+
+pub fn is_flag(flag: &str) -> bool {
+    flag == BAR.flag || flag.starts_with("Ootrr_BossSoul_") || flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX)
 }
 
 pub fn of_item(item: &str) -> Option<&'static Boss> {
@@ -310,8 +353,16 @@ pub fn of_tag(tag: &str) -> Option<&'static Boss> {
 }
 
 impl Boss {
+    pub fn is_bar(&self) -> bool {
+        self.tag == BAR.tag
+    }
+
     pub fn shown(&self) -> String {
-        format!("{} Soul", self.name)
+        if self.is_bar() { self.item.to_string() } else { format!("{} Soul", self.name) }
+    }
+
+    pub fn look(&self) -> &'static str {
+        if self.is_bar() { crate::enemy_health_bars::HEART_BASE } else { crate::soul_model::TOKEN }
     }
 }
 

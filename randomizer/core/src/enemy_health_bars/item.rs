@@ -31,7 +31,7 @@ pub const HEART_MODEL: &str = "Component/ModelInfo/Obj_Heart.engine__component__
 pub const HEART_ANIMS: &str = "Component/AnimationParam/Obj_Heart.engine__component__AnimationParam.bgyml";
 pub const LOOK_ROW: [&str; 5] = ["FmdbName", "ModelProjectName", "ModelAabbMax", "ModelAabbMin", "AnimationResources"];
 
-pub const BAR: Boss = Boss { tag: TAG, name: ITEM, item: ITEM, event: "", table: "", flag: FLAG, text: TEXT, module: "", call: "", gates: &[], dict: "", poses: "", below: 0.0, rot: [0.0; 3] };
+pub const BAR: Boss = Boss { tag: TAG, name: ITEM, item: ITEM, event: "", table: "", flag: FLAG, text: TEXT, module: "", call: "", gates: &[], dict: "", poses: "", rot: None };
 
 pub fn wanted(over: &[(&str, &str)]) -> bool {
     over.iter().any(|(k, v)| *k == LOGIC && *v == "true")
