@@ -448,7 +448,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let chu_drops: bool = toggle(s, crate::chu_drops::SETTING, &mut bad);
     let chest_sizes: bool = crate::chest_size::mode(s, &mut bad);
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);
-    let npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
+    let mut npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
     let kaepora: bool = crate::kaepora::read(s, &mut bad);
     let (treasure, tcg_keys): (bool, bool) = crate::slice::treasure::mode(s, &mut bad);
     let day_skulls: bool = toggle(s, crate::slice::skull_day::SETTING, &mut bad);
@@ -502,6 +502,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let child_wallet: bool = crate::child_wallet::read(s, &mut bad);
     let enemy_souls: bool = crate::enemy_souls::read(s, qol.navi, &mut bad);
     let enemy_souls_mode: crate::enemy_souls::Mode = crate::enemy_souls::read_mode(s, enemy_souls, &mut bad);
+    if difficulty.extra_darkness > 0 && enemy_souls_mode == crate::enemy_souls::Mode::Enemies {
+        npc.on.insert(crate::npc_hints::Kind::KakarikoSon);
+    }
     let starting_enemy_souls: usize = crate::enemy_souls::read_start(s, enemy_souls_mode, &mut bad);
     let gold_souls: bool = crate::gold_souls::read(s, &mut bad);
     let sot_swap: bool = toggle(s, crate::sot_swap::SETTING, &mut bad);
@@ -1557,6 +1560,19 @@ mod tests {
             s.set(MODE_SETTING, Value::s(mode)).unwrap();
             let p: Plan = plan(&s).unwrap();
             assert!(p.notes.iter().any(|n| n == want) && !p.notes.iter().any(|n| n == gone), "souls {souls} {mode}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn feat_the_kakariko_son_hints_only_with_extra_darkness_and_enemy_souls_by_enemy() {
+        use crate::enemy_souls::{MODE_ENEMIES, MODE_REGIONAL, MODE_SETTING};
+        for (dark, souls, mode, want) in [(1, true, MODE_ENEMIES, true), (10, true, MODE_ENEMIES, true), (0, true, MODE_ENEMIES, false), (10, false, MODE_ENEMIES, false), (10, true, MODE_REGIONAL, false)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::EXTRA_DARKNESS, Value::Int(dark)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            s.set(MODE_SETTING, Value::s(mode)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert_eq!(p.npc.has(crate::npc_hints::Kind::KakarikoSon), want, "darkness {dark}, souls {souls} {mode}");
         }
     }
 
