@@ -1,6 +1,7 @@
 use std::collections::BTreeSet as BS;
 
 use super::card::{check_all, Card, Kind, Line, Rule, OURS, STEP};
+use super::tally::Tally;
 use crate::error::{Error as E, Res};
 
 const PICK: &str = "Select an objective below.";
@@ -26,6 +27,7 @@ pub struct Quest {
     pub description: String,
     pub heading_override: Option<String>,
     pub done_override: Option<Rule>,
+    pub tally: Option<Tally>,
     pub objectives: Vec<Objective>,
 }
 
@@ -73,6 +75,7 @@ impl Quest {
             step: STEP,
             intro: false,
             done,
+            tally: None,
         }
     }
 
@@ -107,7 +110,11 @@ pub fn lower(quests: &[Quest]) -> Res<Vec<Card>> {
                 return Err(E::Msg(format!("key log: the id {id} is there twice")));
             }
         }
-        out.extend(q.cards()?);
+        let mut cards: Vec<Card> = q.cards()?;
+        if let Some(c) = cards.first_mut() {
+            c.tally = q.tally.clone();
+        }
+        out.append(&mut cards);
     }
     check_all(&out)?;
     Ok(out)
@@ -129,6 +136,7 @@ mod tests {
             description: "First row.\nSecond row.".to_string(),
             heading_override: None,
             done_override: None,
+            tally: None,
             objectives: (0..n).map(|i| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Fountain {i}"), tasks: vec![left(i)] }).collect(),
         }
     }
@@ -155,6 +163,7 @@ mod tests {
             step: STEP,
             intro: false,
             done: rule(&["Enough_Exp", "Flag_7"]),
+            tally: None,
         };
         assert_eq!(lower(&[q]).unwrap(), [want]);
     }
@@ -200,6 +209,16 @@ mod tests {
         let own: Vec<Card> = lower(&[q]).unwrap();
         assert_eq!(own[0].heading, "Barriers left: 6");
         assert_eq!(own[1..], v[1..4]);
+    }
+
+    #[test]
+    fn feat_the_tally_of_a_quest_is_on_its_first_card_only() {
+        let t: Tally = Tally { name: "Test".to_string(), flags: vec!["Flag_0".to_string()], goal: Some(1) };
+        for n in [1, 3] {
+            let v: Vec<Card> = lower(&[Quest { tally: Some(t.clone()), ..quest("A", n) }]).unwrap();
+            assert_eq!(v[0].tally, Some(t.clone()));
+            assert!(v[1..].iter().all(|c| c.tally.is_none()));
+        }
     }
 
     #[test]

@@ -22,10 +22,12 @@ mod card;
 mod content;
 mod quest;
 mod quests;
+mod tally;
 
 pub use card::Card;
 pub use content::{cards, Plan, PLACES};
 pub use quest::{Objective, Quest, Task};
+pub use tally::{tag as tally_tag, Tally};
 
 use card::{done_exp, Kind as Ck, Rule, ANY_FLAG, DONE, OURS, STEP};
 
@@ -177,6 +179,7 @@ fn formulas(cards: &[Card]) -> Vec<(String, Vec<Node>)> {
 #[cfg(test)]
 pub fn added_hashes(cards: &[Card]) -> Vec<u32> {
     let mut out: Vec<u32> = cards.iter().map(|c| hash_name(&flag(&c.id))).collect();
+    out.extend(tallies(cards).map(|t| hash_name(&tally::flag_name(t))));
     out.extend(formulas(cards).iter().map(|(n, _)| hash_name(n)));
     out.extend(ruled(cards).map(|(c, _)| hash_name(&done_exp(&c.id))));
     out
@@ -184,6 +187,10 @@ pub fn added_hashes(cards: &[Card]) -> Vec<u32> {
 
 fn ruled(cards: &[Card]) -> impl Iterator<Item = (&Card, &Rule)> {
     cards.iter().filter_map(|c| c.done.as_ref().map(|r| (c, r)))
+}
+
+fn tallies(cards: &[Card]) -> impl Iterator<Item = &Tally> {
+    cards.iter().filter_map(|c| c.tally.as_ref())
 }
 
 pub fn add_flags(y: &mut Byml, cards: &[Card]) -> Res<usize> {
@@ -205,12 +212,13 @@ pub fn add_flags(y: &mut Byml, cards: &[Card]) -> Res<usize> {
         r.set("SaveFileIndex", Node::I32(-1));
         list.push(r);
     }
+    let ints: usize = tally::add(y, tallies(cards))?;
     let mut exps: Vec<(String, Vec<Node>)> = formulas(cards);
     let game: &[Node] = y.root.get("Data").and_then(|d| d.get("BoolExp")).and_then(Node::as_arr).unwrap_or(&[]);
     let known: BS<u64> = game.iter().filter_map(row_hash).chain(exps.iter().map(|(n, _)| u64::from(hash_name(n)))).collect();
     exps.extend(ruled(cards).map(|(c, r)| (done_exp(&c.id), r.terms(|h| known.contains(&h)))));
     crate::bool_exp::add(y, &exps, "key log")?;
-    Ok(cards.len() + exps.len())
+    Ok(cards.len() + ints + exps.len())
 }
 
 fn check_flags(y: &Byml, cards: &[Card]) -> Res<()> {
@@ -223,6 +231,11 @@ fn check_flags(y: &Byml, cards: &[Card]) -> Res<()> {
     for (c, r) in ruled(cards) {
         need.insert(done_exp(&c.id));
         need.extend(r.wants.iter().map(|(f, _)| f.clone()));
+    }
+    for t in tallies(cards) {
+        tally::check(&l, t)?;
+        need.insert(tally::flag_name(t));
+        need.extend(tally::goal_name(t).into_iter().chain(t.flags.iter().cloned()));
     }
     let missing: Vec<String> = need.into_iter().filter(|f| l.by_hash(hash_name(f) as u64).is_none()).collect();
     if !missing.is_empty() {
@@ -411,7 +424,7 @@ fn count_node(f: &mut Flow, q: (u16, u16), flags: &[&str], n: usize, i: usize, c
 }
 
 fn has_check(cards: &[Card], evs: &[Ev]) -> bool {
-    !evs.is_empty() || ruled(cards).next().is_some()
+    !evs.is_empty() || ruled(cards).next().is_some() || tallies(cards).next().is_some()
 }
 
 pub fn add_get_check(b: &mut Bf, cards: &[Card], evs: &[Ev]) -> Res<usize> {
@@ -448,6 +461,9 @@ pub fn add_get_check(b: &mut Bf, cards: &[Card], evs: &[Ev]) -> Res<usize> {
     for c in marked.into_iter().rev() {
         let done: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(&c.id, DONE, true)) })?;
         next = rule_switch(f, &c.id, done, next)?;
+    }
+    for t in tallies(cards) {
+        next = tally::recompute(f, t, next)?;
     }
     f.entries.push(Entry { name: GET_CHECK.to_string(), subs: Vec::new(), vars: Vec::new(), main: next, pad });
     let mut n: usize = 0;
@@ -491,8 +507,12 @@ fn add_hook(b: &mut Bf, flow: &str, entry: &str, before: &str) -> Res<bool> {
 }
 
 fn rule_switch(f: &mut Flow, id: &str, yes: u16, no: u16) -> Res<u16> {
-    let (a, q): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", "EventQueryIsGameDataBoolExp")?;
-    let params: Cont = Cont { items: vec![("GameDataName".to_string(), Val::Str(done_exp(id)))] };
+    flag_switch(f, done_exp(id), true, yes, no)
+}
+
+fn flag_switch(f: &mut Flow, name: String, exp: bool, yes: u16, no: u16) -> Res<u16> {
+    let (a, q): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", if exp { "EventQueryIsGameDataBoolExp" } else { "EventQueryIsGameDataBool" })?;
+    let params: Cont = if exp { Cont { items: vec![("GameDataName".to_string(), Val::Str(name))] } } else { game_data(name) };
     f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases: vec![Case { val: TRUE, ev: yes }, Case { val: FALSE, ev: no }], params: Some(params) })
 }
 
@@ -518,6 +538,9 @@ pub fn add_update(b: &mut Bf, cards: &[Card], evs: &[Ev]) -> Res<u16> {
             } else {
                 track
             };
+        }
+        for t in tallies(cards) {
+            next = tally::recompute(f, t, next)?;
         }
         f.entries.push(Entry { name: name.to_string(), subs: Vec::new(), vars: Vec::new(), main: next, pad });
         main = next;
@@ -620,6 +643,7 @@ mod tests {
                 description: "Body.".to_string(),
                 heading_override: None,
                 done_override: None,
+                tally: None,
                 objectives: flags.iter().enumerate().map(|(i, f)| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Part {i}"), tasks: vec![task(f)] }).collect(),
             }
         };
@@ -1111,6 +1135,113 @@ mod tests {
         }
     }
 
+    fn medals(goal: Option<u16>) -> Tally {
+        Tally { name: "Test".to_string(), flags: ["Forest", "Fire", "Water", "Spirit", "Shadow", "Light"].map(|m| format!("IsGet.Item_Medal_{m}")).to_vec(), goal }
+    }
+
+    fn tally_card(t: &Tally) -> Vec<Card> {
+        let task: Task = Task::Counter { done: tally::goal_name(t), text: format!("Medallions: {}/4", tally::tag(t).unwrap()) };
+        let objectives: Vec<Objective> = vec![Objective { id: format!("{OURS}Tallied_0"), name: "Medallions".to_string(), tasks: vec![task] }];
+        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), heading_override: None, done_override: None, tally: Some(t.clone()), objectives }]).unwrap()
+    }
+
+    #[test]
+    fn feat_a_tally_of_six_flags_adds_one_unsaved_number_and_its_goal_formula_in_the_shape_of_the_game() {
+        let Some(mut rf) = real() else { return };
+        let base: Byml = rf.read_byml(LIST).unwrap();
+        let v: Vec<Card> = tally_card(&medals(Some(4)));
+        let mut y: Byml = base.clone();
+        assert_eq!(add_flags(&mut y, &v).unwrap(), added_hashes(&v).len());
+        check_flags(&y, &v).unwrap();
+        let (old, new): (Vec<Node>, Vec<Node>) = (rows(&base, "Int"), rows(&y, "Int"));
+        assert_eq!(new.len(), old.len() + 1);
+        let r: &Node = new.last().unwrap();
+        assert_eq!(hash_of(r), Some(hash_name("OOTRR_Tally_Test")));
+        assert_eq!((r.get("SaveFileIndex"), r.get("DefaultValue")), (Some(&Node::I32(-1)), Some(&Node::I32(0))));
+        assert_eq!(y.root.get("MetaData"), base.root.get("MetaData"));
+        let pair = |r: &Node| -> bool {
+            matches!(r.get("Values").and_then(Node::as_arr), Some([Node::Arr(a), Node::Arr(b)]) if matches!((a.as_slice(), b.as_slice()), ([Node::U64(19), Node::U64(_)], [Node::U64(16), Node::I32(_)])))
+        };
+        assert!(rows(&base, "BoolExp").iter().any(pair), "the game compares a number in another shape");
+        assert_eq!(rows(&y, "BoolExp").iter().filter(|r| pair(r)).count(), rows(&base, "BoolExp").iter().filter(|r| pair(r)).count() + 1);
+        assert!(add_flags(&mut y.clone(), &v).is_err(), "a second patch is refused");
+    }
+
+    #[test]
+    fn a_line_with_an_unlisted_tally_and_a_tally_of_the_wrong_flags_stop_the_build() {
+        let Some(mut rf) = real() else { return };
+        let base: Byml = rf.read_byml(LIST).unwrap();
+        let fails = |v: &[Card]| -> String {
+            let mut y: Byml = base.clone();
+            add_flags(&mut y, v).unwrap();
+            check_flags(&y, v).unwrap_err().to_string()
+        };
+        let mut v: Vec<Card> = tally_card(&medals(None));
+        v[0].tally = None;
+        assert!(fails(&v).ends_with("no flag OOTRR_Tally_Test"));
+        for (flag, what) in [("Nope_Bool", "no flag Nope_Bool"), ("DodongoCavern_OpenedDodongoMouth", "it is not a Bool"), ("PlayerStatus.MaxLife", "it is not a Bool")] {
+            let e: String = fails(&tally_card(&Tally { flags: vec![flag.to_string()], ..medals(None) }));
+            assert!(e.contains(flag) && e.ends_with(what), "{e}");
+        }
+    }
+
+    #[test]
+    fn feat_every_entry_counts_a_tally_again_from_zero_before_the_card_asks_its_goal() {
+        use crate::flow_sim::{db::Db, expr, load::Mem, run::{End, Fin, Mach, Opts, Sim}, state::{State, V}};
+        let Some(mut rf) = real() else { return };
+        let t: Tally = medals(Some(4));
+        let v: Vec<Card> = tally_card(&t);
+        let mut y: Byml = rf.read_byml(LIST).unwrap();
+        add_flags(&mut y, &v).unwrap();
+        let (mut boot, mut get): (Bf, Bf) = (game_flow(&mut rf, BOOT_FLOW), game_flow(&mut rf, GET_FLOW));
+        add_update(&mut boot, &v, &[]).unwrap();
+        add_get_check(&mut get, &v, &[]).unwrap();
+        boot.write_checked().unwrap();
+        get.write_checked().unwrap();
+        let mut mem: Mem = Mem::default();
+        mem.flows.insert(BOOT_FLOW.to_string(), flow_of(&boot, BOOT_FLOW).clone());
+        mem.flows.insert(GET_FLOW.to_string(), flow_of(&get, GET_FLOW).clone());
+        let mut sim: Sim = Sim::new(Db::from_list(&y).unwrap(), Box::new(mem), Opts::default());
+        let (count, goal, step): (u32, u32, u32) = (hash_name("OOTRR_Tally_Test"), hash_name("OOTRR_Tally_Test_Goal_Exp"), hash_name("Step_OOTRR_Tallied"));
+        for (b, flow, entry) in [(&boot, BOOT_FLOW, UPDATE), (&boot, BOOT_FLOW, INTRO), (&get, GET_FLOW, GET_CHECK)] {
+            let f: &Flow = flow_of(b, flow);
+            let seen: BS<u16> = f.reach([f.entries.iter().find(|e| e.name == entry).unwrap().main]);
+            for flag in &t.flags {
+                let reads: usize = seen.iter().filter(|&&i| matches!(&f.events[usize::from(i)].kind, Kind::Switch { params: Some(p), .. } if p.get("GameDataName") == Some(&Val::Str(flag.clone())))).count();
+                assert_eq!(reads, 1, "{entry} {flag}");
+            }
+            for n in 0..=t.flags.len() {
+                let mut st: State = State::new();
+                st.v.extend(t.flags.iter().take(n).map(|x| (hash_name(x), V::B(true))));
+                st.v.insert(step, V::E(hash_name(STEP)));
+                for run in 0..2 {
+                    let m: Mach = sim.start(flow, entry, st, Default::default()).unwrap();
+                    let fins: Vec<Fin> = sim.explore(m);
+                    let [fin] = fins.as_slice() else { panic!("{entry} has {} ways", fins.len()) };
+                    assert_eq!(fin.end, End::Done, "{entry} {n}");
+                    st = fin.m.st.clone();
+                    assert_eq!(sim.db.int(&st, count), Some(n as i64), "{entry} run {run}");
+                    assert_eq!(expr::truth(&sim.db, &st, goal, 0), Some(n >= 4), "{entry} {n}");
+                    assert_eq!(sim.db.get(&st, step), Some(V::E(hash_name(if n >= 4 { DONE } else { STEP }))), "{entry} {n}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_tally_reads_a_formula_with_the_formula_question() {
+        let Some(mut rf) = real() else { return };
+        let v: Vec<Card> = tally_card(&Tally { flags: vec![ANY_FLAG.to_string(), crate::bool_exp::TEMPLATE.to_string()], ..medals(None) });
+        let mut y: Byml = rf.read_byml(LIST).unwrap();
+        add_flags(&mut y, &v).unwrap();
+        check_flags(&y, &v).unwrap();
+        let mut b: Bf = game_flow(&mut rf, GET_FLOW);
+        add_get_check(&mut b, &v, &[]).unwrap();
+        let f: &Flow = flow_of(&b, GET_FLOW);
+        let asked: Vec<String> = (0..f.events.len()).filter_map(|i| rule_at(f, i as u16)).map(|r| r.0).collect();
+        assert!(asked.iter().any(|n| n == crate::bool_exp::TEMPLATE) && !asked.iter().any(|n| n == ANY_FLAG), "{asked:?}");
+    }
+
     #[test]
     fn feat_only_a_ruled_card_or_a_goal_event_stages_the_get_check_and_every_event_can_load_it() {
         let Some(mut rf) = real() else { return };
@@ -1118,7 +1249,9 @@ mod tests {
         let hooks: Vec<String> = HOOKS.iter().map(|h| path(h.0)).collect();
         let registry: Vec<Card> = quest::lower(&quests::all(&Plan::default()).unwrap()).unwrap();
         let plain: Vec<Card> = [everything(), registry].concat();
-        for (cards, events, get, extra) in [(plain.clone(), Vec::new(), false, false), (plain, goals(), true, false), (quest_cards(), Vec::new(), true, true)] {
+        let mut counted: Vec<Card> = plain.clone();
+        counted[0].tally = Some(medals(None));
+        for (cards, events, get, extra) in [(plain.clone(), Vec::new(), false, false), (counted, Vec::new(), true, false), (plain, goals(), true, false), (quest_cards(), Vec::new(), true, true)] {
             let log: Log = Log { cards, events, grow: true };
             let mut late: Vec<Out> = Vec::new();
             stage_flows(&mut rf, &mut late, std::path::Path::new("no staged folder"), &log).unwrap();
