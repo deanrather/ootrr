@@ -81,7 +81,7 @@ pub fn gold_formula(dead: &str) -> Vec<Nd> {
     vec![tok(OP_BOOL, Some(u64::from(hn(FLAG)))), tok(OP_NOT, None), tok(OP_BOOL, Some(u64::from(hn(dead)))), tok(OP_NOT, None), tok(OP_AND, None)]
 }
 
-fn marker(name: &str, hash: u64, at: [f32; 3]) -> Nd {
+pub fn marker(name: &str, hash: u64, at: [f32; 3]) -> Nd {
     let mut m: Nd = actor(ACTOR, hash, at, [0.0; 3]);
     m.remove("Phive");
     m.set(KEY, sf::presence(name, true, false));

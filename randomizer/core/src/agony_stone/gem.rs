@@ -86,6 +86,9 @@ pub fn dry(actor: &str) -> &str {
 }
 
 pub fn pack_peer(path: &str) -> Option<String> {
+    if crate::agony_stone::area::SIZES.iter().any(|s| path == pack_of(s.name)) {
+        return Some(pack_of(crate::agony_stone::mark::BASE));
+    }
     [(SECOND, FIRST), (THIRD, FIRST), (crate::agony_stone::mark::ACTOR, crate::agony_stone::mark::BASE)].iter().find(|x| path == pack_of(x.0)).map(|x| pack_of(x.1))
 }
 

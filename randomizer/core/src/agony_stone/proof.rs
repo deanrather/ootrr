@@ -670,9 +670,9 @@ fn tracked_in(rf: &mut Rf, root: Option<&P>, s: &St, sf: &Sf) -> spots::Tracked 
         let near: BS<&str> = t
             .checks
             .iter()
-            .filter(|o| o.name != c.name && o.files == c.files)
+            .filter(|o| o.name != c.name && crate::enemy_rando::gate_lock::map_of(&o.files[0]) == crate::enemy_rando::gate_lock::map_of(f))
             .filter(|o| {
-                let b: [f32; 3] = crate::difficulty::ambush::vec3(&spots::seat(&maps[f], o).unwrap().0, "Translate").unwrap();
+                let b: [f32; 3] = crate::difficulty::ambush::vec3(&spots::seat(&maps[&o.files[0]], o).unwrap().0, "Translate").unwrap();
                 (b[0] - at[0]).hypot(b[1] - at[1]).hypot(b[2] - at[2]) <= 10.0
             })
             .map(|o| o.name.as_str())
@@ -685,7 +685,13 @@ fn tracked_in(rf: &mut Rf, root: Option<&P>, s: &St, sf: &Sf) -> spots::Tracked 
         lost.entry(kind).or_default().insert(l);
     }
     let lost: BM<spots::Kind, usize> = lost.into_iter().map(|(k, v)| (k, v.len())).collect();
-    assert_eq!(t.skipped, lost, "the tally is not the placements that are left out");
+    let mut told: BM<spots::Kind, usize> = t.skipped.clone();
+    for (kind, name) in &t.unseen {
+        assert!(!met.contains(name.as_str()), "{name} is tracked and left out");
+        *told.entry(*kind).or_default() += 1;
+    }
+    println!("AGONY UNSEEN: {} locations", t.unseen.len());
+    assert_eq!(told, lost, "the tally is not the placements that are left out");
     t
 }
 
@@ -743,6 +749,61 @@ fn an_agony_stone_tracks_every_random_check_with_a_flag_and_every_gold_skulltula
     every_gold(&mut rf, &t);
 }
 
+fn areas(rf: &mut Rf, root: &P, t: &spots::Tracked, report: &str) {
+    let list: By = By::parse(&read_zs(rf, &root.join(crate::chest_slot::LIST))).unwrap();
+    let exps: BM<u64, Nd> = rows_of(&list, "BoolExp").into_iter().filter_map(|x| crate::bool_exp::row_hash(&x).map(|h| (h, x))).collect();
+    let bool_of = |f: &str| -> Nd { crate::bool_exp::tok(crate::bool_exp::OP_BOOL, Some(u64::from(crate::flags::hash_name(f)))) };
+    let mut by: BM<&str, Vec<&spots::Check>> = BM::new();
+    for c in &t.checks {
+        by.entry(c.files[0].as_str()).or_default().push(c);
+    }
+    let (mut placed, mut bound, mut souls): (usize, usize, usize) = (0, 0, 0);
+    let mut lost: BM<spots::Kind, Vec<String>> = BM::new();
+    for (f, cs) in &by {
+        let y: By = By::parse(&read_zs(rf, &root.join(f))).unwrap();
+        let acts: &[Nd] = y.root.get("Actors").and_then(Nd::as_arr).unwrap();
+        let hashes: Vec<u64> = acts.iter().filter_map(crate::placement::hash_of).collect();
+        let ours: Vec<&Nd> = acts.iter().filter(|a| text_of(a, "Gyaml").starts_with(area::HEAD)).collect();
+        placed += ours.len();
+        for a in &ours {
+            let h: u64 = crate::placement::hash_of(a).unwrap();
+            assert_eq!(hashes.iter().filter(|x| **x == h).count(), 1, "{f} has two actors with one hash");
+        }
+        for c in cs {
+            let head: String = format!("{}_{:016x}", area::EXP, c.hash);
+            let mine: Vec<&&Nd> = ours.iter().filter(|a| text_of(a.get("Presence").unwrap(), "FlagName").starts_with(&head)).collect();
+            let [a] = mine[..] else {
+                assert!(mine.is_empty(), "{} has {} areas in {f}", c.name, mine.len());
+                lost.entry(c.kind).or_default().push(format!("{} in {f}", c.name));
+                continue;
+            };
+            let from: Nd = spots::source(&y, c).unwrap();
+            assert_eq!(text_of(a, "Gyaml"), area::size_of(c.key, c.density).unwrap().name, "{}", c.name);
+            assert_eq!(crate::difficulty::ambush::vec3(a, "Translate"), crate::difficulty::ambush::vec3(&from, "Translate"), "{}", c.name);
+            let name: &str = text_of(a.get("Presence").unwrap(), "FlagName");
+            let terms: &[Nd] = exps[&u64::from(crate::flags::hash_name(name))].get("Values").and_then(Nd::as_arr).unwrap();
+            let own: Option<Vec<Nd>> = from.get("Presence").map(|p| crate::difficulty::enemy_presence::terms(&list, p).unwrap().1);
+            bound += usize::from(own.is_some());
+            souls += usize::from(c.kind == spots::Kind::Enemy && from.get("Presence").is_some_and(|p| text_of(p, "FlagName").starts_with(crate::enemy_souls::souls::FLAG_PREFIX)));
+            assert_eq!(terms[..2], [bool_of(FLAG), bool_of(&c.flag)], "{}", c.name);
+            assert_eq!(terms, area::formula(&c.flag, own), "{}", c.name);
+            assert!(spots::is_bool(&list, &c.flag), "{} has no flag {}", c.name, c.flag);
+        }
+    }
+    let gone: BM<spots::Kind, usize> = lost.iter().map(|(k, v)| (*k, v.len())).collect();
+    println!("AGONY AREAS: {placed} placed for {} checks, {bound} with a condition of their source, {souls} enemies that wait for a soul, left out {gone:?}", t.checks.len());
+    let foes: usize = t.checks.iter().filter(|c| c.kind == spots::Kind::Enemy).count();
+    assert!(souls * 10 > foes * 9, "only {souls} of {foes} enemy areas wait for a soul");
+    for (k, v) in &lost {
+        println!("AGONY LEFT OUT {k:?}: {:?}", &v[..v.len().min(12)]);
+    }
+    for l in report.lines().filter(|l| l.contains("areas sense") || l.contains("do not sense")) {
+        println!("AGONY NOTE: {l}");
+    }
+    assert!(report.contains(&format!("{placed} areas sense the random checks")));
+    assert_eq!(placed, t.checks.len(), "a tracked check has no area");
+}
+
 #[test]
 fn an_agony_stone_mod_with_everything_shuffled_seats_every_kind_of_check() {
     let Some(r) = romfs() else {
@@ -753,6 +814,7 @@ fn an_agony_stone_mod_with_everything_shuffled_seats_every_kind_of_check() {
         s.set(k, V::s("all")).unwrap();
     }
     s.set("shuffle_beehives", V::Bool(true)).unwrap();
+    s.set(crate::enemy_souls::SETTING, V::Bool(true)).unwrap();
     let g: Gn = gd(&D::load().unwrap(), &s, "agony stone tracked", &GO::default()).unwrap();
     let (b, load): (Bu, PB) = build(&g, &r, "agony_stone_tracked");
     let mut rf: Rf = Rf::open(&r).unwrap();
@@ -761,6 +823,7 @@ fn an_agony_stone_mod_with_everything_shuffled_seats_every_kind_of_check() {
     for k in [spots::Kind::Chest, spots::Kind::Breakable, spots::Kind::Skulltula, spots::Kind::Loose, spots::Kind::Enemy] {
         assert!(t.checks.iter().any(|c| c.kind == k), "no {k:?} is tracked");
     }
+    areas(&mut rf, &b.root.join("romfs"), &t, &b.report);
     let _ = std::fs::remove_dir_all(&load);
 }
 
@@ -866,7 +929,8 @@ fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_the
     for g in mode::GEMS {
         assert!(!plain.contains(&pack_of(g)), "a default build holds {g}");
     }
-    let words: [&str; 7] = [SECOND, THIRD, gem::GROUND, gem::GROUND_3, mark::ACTOR, FLAG, FLAG_3];
+    let words: [&str; 9] = [SECOND, THIRD, gem::GROUND, gem::GROUND_3, mark::ACTOR, FLAG, FLAG_3, area::HEAD, area::EXP];
+    assert!(!plain.iter().any(|f| f.contains(area::HEAD)));
     let said: [Vec<u8>; 2] = ["Silver Echo Gem", "Golden Echo Gem"].map(|t| t.encode_utf16().flat_map(u16::to_le_bytes).collect());
     for f in plain.iter().filter(|f| f.ends_with(".zs")) {
         let raw: Vec<u8> = read_zs(&mut rf, &off_root.join(f));

@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
+use crate::agony_stone::got::watchable;
 use crate::ap::export::Detect as De;
 use crate::bool_exp::row_hash;
 use crate::byml::{Byml as By, Node as Nd};
@@ -7,6 +8,7 @@ use crate::catalog::{Loc as Lo, Via as Vi};
 use crate::difficulty::ambush::vec3;
 use crate::difficulty::enemy_presence::KEY;
 use crate::enemy_insanity::{check as ec, give as eg};
+use crate::enemy_rando::gate_lock::map_of;
 use crate::error::Res;
 use crate::flags::hash_name as hn;
 use crate::placement::hash_of;
@@ -78,6 +80,7 @@ pub struct Check {
 pub struct Tracked {
     pub checks: Vec<Check>,
     pub skipped: BM<Kind, usize>,
+    pub unseen: BS<(Kind, String)>,
 }
 
 pub fn is_bool(list: &By, name: &str) -> bool {
@@ -113,11 +116,10 @@ pub fn kind_of(d: &D, name: &str) -> Kind {
 fn skulls(d: &D, name: &str) -> Res<Vec<Check>> {
     let maps: BM<u64, Vec<String>> = crate::difficulty::gold_presence::spots(d)?;
     let hs: Vec<u64> = crate::slice::skull_names::hashes(d, name);
-    let flag: String = got(hs.iter().copied());
     let mut out: Vec<Check> = Vec::new();
     for h in hs {
         let files: Vec<String> = maps.get(&h).cloned().unwrap_or_default();
-        out.push(Check { name: name.to_string(), hash: h, files, flag: flag.clone(), kind: Kind::Skulltula, how: How::Got, key: false, density: Density::Isolated });
+        out.push(Check { name: name.to_string(), hash: h, files, flag: crate::debug_names::skull_flag(h), kind: Kind::Skulltula, how: How::Game, key: false, density: Density::Isolated });
     }
     Ok(out)
 }
@@ -144,7 +146,7 @@ fn of(d: &D, det: &De, list: &By, staged: &[String], name: &str) -> Res<Vec<Chec
     match kind_of(d, name) {
         Kind::Enemy => enemies(name, staged),
         Kind::Breakable => Ok(d.pots.get(name).map(|l| of_loc(l, &got(l.refs.iter().map(|r| r.hash)), Kind::Breakable, How::Twin)).unwrap_or_default()),
-        Kind::Skulltula => skulls(d, name),
+        Kind::Skulltula => Ok(skulls(d, name)?.into_iter().filter(|c| is_bool(list, &c.flag)).collect()),
         kind => d.cat.by_name(name).map_or_else(|| Ok(Vec::new()), |l| placed(d, det, l, kind, list)),
     }
 }
@@ -156,12 +158,19 @@ fn members<'a>(d: &'a D, seed: &'a Sf) -> BM<&'a str, Option<&'a str>> {
     out
 }
 
-fn seated(y: &By, file: &str, spots: &[Check]) -> Vec<([f32; 3], Check)> {
+fn seated(y: &By, file: &str, spots: &[Check], unseen: &mut BS<(Kind, String)>) -> Vec<([f32; 3], Check)> {
     let held: BS<u64> = y.root.get("Actors").and_then(Nd::as_arr).unwrap_or(&[]).iter().filter_map(hash_of).collect();
     spots
         .iter()
         .filter(|c| held.contains(&c.hash) || c.how == How::Twin && held.contains(&tw::twin_hash(c.hash)))
         .filter_map(|c| seat(y, c))
+        .filter(|(a, c)| {
+            let seen: bool = c.how != How::Got || watchable(file, y, a, c.hash);
+            if !seen {
+                unseen.insert((c.kind, c.name.clone()));
+            }
+            seen
+        })
         .filter_map(|(a, c)| vec3(&a, "Translate").map(|at| (at, Check { files: vec![file.to_string()], ..c })))
         .collect()
 }
@@ -184,13 +193,20 @@ pub fn tracked(d: &D, seed: &Sf, list: &By, o: &Po, staged: &[String], mut map: 
         }
     }
     let mut out: Tracked = Tracked::default();
+    let mut maps: BM<&str, Vec<([f32; 3], Check)>> = BM::new();
     for (file, spots) in &by {
-        let here: Vec<([f32; 3], Check)> = seated(&map(file)?, file, spots);
-        out.checks.extend(here.iter().map(|(at, c)| Check { density: density(others(&here, at, &c.name)), ..c.clone() }));
+        maps.entry(map_of(file)).or_default().extend(seated(&map(file)?, file, spots, &mut out.unseen));
+    }
+    for here in maps.values() {
+        out.checks.extend(here.iter().map(|(at, c)| Check { density: density(others(here, at, &c.name)), ..c.clone() }));
     }
     let met: BS<&str> = out.checks.iter().map(|c| c.name.as_str()).collect();
+    out.unseen.retain(|(_, n)| !met.contains(n.as_str()));
     for name in all.keys().filter(|n| !met.contains(*n)) {
-        *out.skipped.entry(kind_of(d, name)).or_default() += 1;
+        let kind: Kind = kind_of(d, name);
+        if !out.unseen.contains(&(kind, name.to_string())) {
+            *out.skipped.entry(kind).or_default() += 1;
+        }
     }
     Ok(out)
 }
@@ -201,6 +217,13 @@ fn find(y: &By, h: u64) -> Option<Nd> {
 
 fn waits_for(a: &Nd, head: &str) -> Option<String> {
     a.get(KEY).and_then(|p| p.get("FlagName")).and_then(Nd::as_str).filter(|f| f.starts_with(head)).map(str::to_string)
+}
+
+pub fn source(y: &By, c: &Check) -> Option<Nd> {
+    if c.how == How::Enemy {
+        return y.root.get("Actors").and_then(Nd::as_arr)?.iter().find(|a| hash_of(a).map(eg::pick_hash) == Some(c.hash)).cloned();
+    }
+    find(y, c.hash)
 }
 
 pub fn seat(y: &By, c: &Check) -> Option<(Nd, Check)> {
