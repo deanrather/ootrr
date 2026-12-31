@@ -34,19 +34,13 @@ const QUICKTURN_TIMEOUT_FRAMES: f32 = 60.0;
 const S32: usize = 0;
 const BOOL: usize = 1;
 const F32: usize = 2;
-const STR: usize = 3;
-const LANDBATTLE_SRC:&str = "AI/DeadHand.brain.landbattle.module.ainb";
-const WALK_STALL_FRAMES: f32 = 240.0;
-const CROUCH_STALL_FRAMES: f32 = 240.0;
-const WAIT_STALL_FRAMES: f32 = 180.0;
+const LANDBATTLE_SRC: &str = "AI/DeadHand.brain.landbattle.module.ainb";
+const NO_BITE_STALL_FRAMES: f32 = 480.0;
 const WATCHDOG_HEAP: i32 = 0x4000;
 const ESCAPE_BRAIN_VERB: i32 = 20;
-const WALK_VERB: i32 = 1;
-const RUN_VERB: i32 = 4;
-const WAIT_VERB: i32 = 40;
+const BITE_VERB: i32 = 112;
 const RESULT_SUCCESS: i32 = 2;
 const BOOL_SELECTOR: u16 = 7;
-const UPRIGHT_KEY: &str = "DeadHand_IsSyncPartial";
 
 pub fn sources() -> Vec<String> {
     [BASE, HAND_BASE]
@@ -198,7 +192,7 @@ fn watch(a: &mut Ainb, seed: &str, frames: f32, escape: usize) -> Res<usize> {
     )?;
     a.add_node(
         &Spec::composite(SEQUENTIAL, &format!("{seed}#then"))
-            .prop(S32, "BusyPolicy", 2i32.to_le_bytes().to_vec())
+            .prop(S32, "BusyPolicy", zero.clone())
             .prop(S32, "NumLoop", zero.clone())
             .prop(S32, "PlayPolicy", zero.clone())
             .prop(S32, "ResultPolicy", zero.clone())
@@ -247,23 +241,9 @@ fn add_watchdogs(a: &mut Ainb) -> Res<()> {
         .find(|&i| a.el_type(i) == SIMULTANEOUS && a.params[i].group(2).len() == 3 && a.params[i].group(2).last().is_some_and(|p| spots.contains(&(p.a as usize))))
         .ok_or(E::Format("dead hand watchdog: the recipe left no spare step in landbattle"))?;
     let now: usize = a.add_node(&Spec::query("QueryBSAGetActionVerb", "deadhand_stall#verb").idle(S32, "ActionSlot", vec![0; 4]).out(S32, "ActionVerb"))?;
-    let waits: usize = verb_is(a, "deadhand_stall#is_wait", now, WAIT_VERB)?;
-    let walks: usize = verb_is(a, "deadhand_stall#is_walk", now, WALK_VERB)?;
-    let runs: usize = verb_is(a, "deadhand_stall#is_run", now, RUN_VERB)?;
-    let moves: usize = a.add_node(&Spec::query("QueryLogicalDisjunction", "deadhand_stall#moves").linked(BOOL, "ValueA", walks, 0).linked(BOOL, "ValueB", runs, 0).out(BOOL, "Result"))?;
-    let key: u32 = a.pool.add(UPRIGHT_KEY);
-    let upright: usize = a.add_node(
-        &Spec::query("QueryBlackboardGetBool", "deadhand_stall#upright")
-            .prop(S32, "BlackboardType", 1i32.to_le_bytes().to_vec())
-            .prop(STR, "BlackboardKey", key.to_le_bytes().to_vec())
-            .out(BOOL, "Bool"),
-    )?;
-    let wait: usize = watch(a, "deadhand_stall#wait", WAIT_STALL_FRAMES, escape)?;
-    let walk: usize = watch(a, "deadhand_stall#walk", WALK_STALL_FRAMES, escape)?;
-    let crouch: usize = watch(a, "deadhand_stall#crouch", CROUCH_STALL_FRAMES, escape)?;
-    let stance: usize = pick(a, "deadhand_stall#stance", upright, walk, crouch)?;
-    let moving: usize = pick(a, "deadhand_stall#moving", moves, stance, calm)?;
-    let root: usize = pick(a, "deadhand_stall#root", waits, wait, moving)?;
+    let bites: usize = verb_is(a, "deadhand_stall#is_bite", now, BITE_VERB)?;
+    let stall: usize = watch(a, "deadhand_stall#no_bite", NO_BITE_STALL_FRAMES, escape)?;
+    let root: usize = pick(a, "deadhand_stall#root", bites, calm, stall)?;
     let old: Plug = a.params[top].remove_plug(2, 2)?;
     a.params[top].add_plug(2, 2, Plug { a: root as u32, b: old.b, extra: old.extra })
 }
@@ -426,18 +406,10 @@ pub(crate) mod tests {
         };
         let top: usize = (0..a.els.len()).find(|&i| a.el_type(i) == SIMULTANEOUS && a.params[i].group(2).len() == 3).unwrap();
         let root: usize = a.params[top].group(2)[2].a as usize;
-        assert_eq!(verb(asks(root)), Some(WAIT_VERB));
-        assert_eq!(limit(kid(root, "True")), (Some(WAIT_STALL_FRAMES), Some(ESCAPE_BRAIN_VERB)));
-        let moving: usize = kid(root, "False");
-        let either: usize = asks(moving);
-        assert_eq!(a.el_name(either), "QueryLogicalDisjunction");
-        let verbs: Vec<Option<i32>> = ["ValueA", "ValueB"].iter().map(|n| verb(a.input(BOOL, a.find_in(either, BOOL, n).unwrap()).unwrap().src as usize)).collect();
-        assert_eq!(verbs, vec![Some(WALK_VERB), Some(RUN_VERB)]);
-        assert_eq!(a.el_name(kid(moving, "False")), "ExecuteGenericSetResultNone");
-        let stance: usize = kid(moving, "True");
-        assert_eq!(a.prop_str(asks(stance), "BlackboardKey"), Some(UPRIGHT_KEY));
-        assert_eq!(limit(kid(stance, "True")), (Some(WALK_STALL_FRAMES), Some(ESCAPE_BRAIN_VERB)));
-        assert_eq!(limit(kid(stance, "False")), (Some(CROUCH_STALL_FRAMES), Some(ESCAPE_BRAIN_VERB)));
+        assert_eq!(verb(asks(root)), Some(BITE_VERB));
+        assert_eq!(a.el_name(kid(root, "True")), "ExecuteGenericSetResultNone");
+        assert_eq!(limit(kid(root, "False")), (Some(NO_BITE_STALL_FRAMES), Some(ESCAPE_BRAIN_VERB)));
+        assert_eq!(a.find_els("QueryBSAIsMatchActionVerb").len(), 1);
         for i in 0..a.els.len() {
             assert_eq!(a.queries_listed(i).len(), a.queries_read(i).len(), "element {i}");
         }
