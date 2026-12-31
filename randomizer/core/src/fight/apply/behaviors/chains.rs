@@ -1,3 +1,4 @@
+use super::steer::{f32_le, live_target, toward, VEC3};
 use super::*;
 use crate::fight::recipe::{Change as Op, Recipe as R};
 
@@ -210,6 +211,25 @@ pub(super) fn bool_gate(a: &mut Ainb, seed: &str, key: &str, want: bool, yes: us
     let (t_branch, f_branch): (usize, usize) = if want { (yes, no) } else { (no, yes) };
     let gate_seed: String = format!("{seed} bb gate");
     let mut sw: Spec = hook::switch(&gate_seed, q, t_branch, f_branch);
+    for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
+        x.2 = hook::flag(true);
+    }
+    a.add_node(&sw)
+}
+
+pub(super) fn distance_gate(a: &mut Ainb, seed: &str, metres: f32, beyond: usize, within: usize) -> Res<usize> {
+    let me: usize = a.add_node(&Spec::query("QueryActorGetPosition", &format!("{seed} distance position")).spare(VEC3, "Position"))?;
+    let target: usize = live_target(a, &format!("{seed} distance target"))?;
+    let gap: usize = toward(a, &format!("{seed} distance"), true, (me, "Position"), (target, "LastUpdatedPos"))?;
+    let near: usize = a.add_node(
+        &Spec::query("QueryMathLessOrEqualF32", &format!("{seed} distance within"))
+            .idle(2, "F32", f32_le(0.0))
+            .constant(2, "F32Base", f32_le(metres))
+            .out(1, "Bool"),
+    )?;
+    a.feed(near, 2, "F32", gap, "TargetDistance")?;
+    let gate_seed: String = format!("{seed} distance gate");
+    let mut sw: Spec = hook::switch(&gate_seed, near, within, beyond);
     for x in sw.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {
         x.2 = hook::flag(true);
     }
@@ -601,7 +621,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             return Ok(());
         }
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None)? {
+        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, &[])? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
         Ok(())

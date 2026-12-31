@@ -66,6 +66,28 @@ const TUG_REST_RATE: f32 = 0.1;
 const TUG_CYCLE: i32 = 26;
 const DIST_COND_HASH: u32 = 2_359_795_189;
 
+#[derive(Clone, Copy)]
+pub(super) enum Guard<'a> {
+    Bool(&'a str, bool),
+    Beyond(f32),
+}
+
+impl Guard<'_> {
+    fn setting(self) -> &'static str {
+        match self {
+            Guard::Bool(..) => "require_bool",
+            Guard::Beyond(_) => "min_distance",
+        }
+    }
+
+    fn gate(self, a: &mut Ainb, seed: &str, yes: usize, no: usize) -> Res<usize> {
+        match self {
+            Guard::Bool(key, want) => super::chains::bool_gate(a, seed, key, want, yes, no),
+            Guard::Beyond(metres) => super::chains::distance_gate(a, seed, metres, yes, no),
+        }
+    }
+}
+
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "feint",
     name: "Attack feint",
@@ -579,7 +601,7 @@ fn gate_invokes(
     specs: &[(String, i32, f32)],
     chance: i32,
     track: bool,
-    guard: Option<(&str, bool)>,
+    guards: &[Guard<'_>],
 ) -> Res<()> {
     let snap: Ainb = a.clone();
     for (idx, (orig_inv, key)) in invokes.into_iter().enumerate() {
@@ -619,11 +641,10 @@ fn gate_invokes(
             sticky_switch(a, &format!("{seed} split gate"), split_roll, invs[0], invs[1])?
         };
         let roll: usize = build_roll(a, &seed, chance, verb_num, key)?;
-        let pick: usize = sticky_switch(a, &format!("{seed} gate"), roll, feint_branch, orig_inv)?;
-        let sel: usize = match guard {
-            Some((bb_key, want)) => super::chains::bool_gate(a, &seed, bb_key, want, pick, orig_inv)?,
-            None => pick,
-        };
+        let mut sel: usize = sticky_switch(a, &format!("{seed} gate"), roll, feint_branch, orig_inv)?;
+        for guard in guards {
+            sel = guard.gate(a, &seed, sel, orig_inv)?;
+        }
         for (parent, plug_idx) in parents {
             a.params[parent].plugs[plug_idx].a = sel as u32;
         }
@@ -665,7 +686,7 @@ fn apply_simple_seqs(
                 if invokes.is_empty() {
                     return Err(Refusal::new(Kind::Graph, format!("{}: {key} never invokes the action of its container", n.enemy)).into());
                 }
-                gate_invokes(a, invokes, label, 0, specs, chance, false, None)?;
+                gate_invokes(a, invokes, label, 0, specs, chance, false, &[])?;
             }
             own_container(es, n, st, &asc)?;
             if let Some((_, y)) = st.bymls.get_mut(&asc)
@@ -948,7 +969,7 @@ pub(super) fn patch_dispatch(
     chance: i32,
     close: Option<(f32, f32)>,
     track: bool,
-    guard: Option<(&str, bool)>,
+    guards: &[Guard<'_>],
 ) -> Result<bool, Fail> {
     let (base_verb, base_var): (&str, &str) = command.split_once(':').unwrap_or((command, ""));
     let verb: Option<i32> = verb_id(base_verb);
@@ -970,8 +991,10 @@ pub(super) fn patch_dispatch(
             hits.push((seq_path, invokes));
         }
     }
-    if (track || guard.is_some()) && (matched_sel || matched_simple || split) {
-        let what: &str = if track { "track" } else { "require_bool" };
+    let strict: Option<&str> = if track { Some("track") } else { guards.first().map(|g| g.setting()) };
+    if let Some(what) = strict
+        && (matched_sel || matched_simple || split)
+    {
         return Err(Refusal::new(Kind::BadValue, format!("{}: {what} needs a fight graph that invokes {command} itself", n.enemy)).into());
     }
     if split && !matched_sel && !matched_simple {
@@ -981,7 +1004,7 @@ pub(super) fn patch_dispatch(
         matched_seq = true;
         let seq_dst: String = ensure_global_or_pack_ainb(es, rf, n, st, &seq_path, "feint")?;
         let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("Missing LandBattle graph"))?;
-        gate_invokes(a, seq_invokes, &label, verb_num, specs, chance, track, guard)?;
+        gate_invokes(a, seq_invokes, &label, verb_num, specs, chance, track, guards)?;
         st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
     }
     Ok(matched_sel || matched_simple || matched_seq)
@@ -1093,7 +1116,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
         return Ok(());
     }
 
-    if !patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, close, false, None)? {
+    if !patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, close, false, &[])? {
         return Err(refuse(format!("LandBattle has no {command} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())

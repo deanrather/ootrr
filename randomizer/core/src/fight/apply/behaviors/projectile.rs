@@ -1,6 +1,6 @@
 use super::chains::{find_bb_bool_table, original_graph, parse_tune, pose, tuned_copy};
 use super::combat::{attach_shooter_pack, derived_projectile_name, Conversion, CONVERSION_ELEMENTS};
-use super::feints::{build_play, counter, dispatch_in_root, patch_dispatch, run_of, timed, IDLE};
+use super::feints::{build_play, counter, dispatch_in_root, patch_dispatch, run_of, timed, Guard, IDLE};
 use super::poe::add_modc;
 use super::steer::{aim_bone, bone_matrix, f32_le, face_target, hold_bone, live_target, s32_le, toward, MAT33, MAT34, U32_PTR, VEC3};
 use super::*;
@@ -15,6 +15,7 @@ const PREPARE: &str = "ExecuteShooterPrepare";
 const SHOOT: &str = "OneShotShooterShoot";
 const SLEEP_PREPARED: &str = "OneShotPrapreShooterSleep";
 const HAS_PREPARED: &str = "QueryShooterHasPreparedActor";
+const MIN_PULSE: i32 = 12;
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "projectile_attack",
@@ -32,16 +33,19 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "lead_step", title: "Lead action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional action command of this enemy played in full before the charge (for example BackFlip, to gain distance). Leave empty to charge at once." },
         ParamDef { key: "charge", title: "Charge length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 frames of standing still with the projectile in view." },
         ParamDef { key: "charge_as", title: "Charge AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the charge." },
+        ParamDef { key: "charge_pulses", title: "Charge repeats", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::No, choices: &[], note: "1 to 8 times Charge AS command starts over within Charge length, at least 12 frames each. Leave 1 with Hop action." },
         ParamDef { key: "charge_fx", title: "Charge effect key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional effect key of this enemy's own effect user, started with the charge and faded out after the shot or when the attack is interrupted." },
         ParamDef { key: "face_frames", title: "Turn length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120. The enemy stops turning after this many frames of the charge. 0, or the charge length or more, turns for the whole charge." },
         ParamDef { key: "face_bone", title: "Turning bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to turn the whole enemy. For a rooted enemy that never turns its body (Deku Baba), name the bone to aim at the target with ExecutePhysicsBoneMatrixControl (for example Body_Root). The bone then holds its heading until the opening ends." },
         ParamDef { key: "speed", title: "Shot speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::No, choices: &[], note: "1 to 40 metres a second towards the target." },
         ParamDef { key: "follow", title: "Follow-through", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120 frames to keep the charge animation after the shot, before the opening. 0 goes straight to the opening." },
+        ParamDef { key: "follow_pulses", title: "Follow-through repeats", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::No, choices: &[], note: "1 to 8. Above 1, Charge AS command starts over this many times within Follow-through, at least 12 frames each. 1 keeps the charge animation running." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(48), tried: Tried::No, choices: &[], note: "12 to 120 frames after the shot." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the opening." },
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key. The shot is never picked while it differs from Required bool value. Needs a fight graph that invokes the trigger itself." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
-        ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick the shot inside ActionRoot instead of editing LandBattle. Cannot be used with Require blackboard bool." },
+        ParamDef { key: "min_distance", title: "Minimum distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 to 50 metres, measured along the ground. The shot is never picked while the target is this close or closer. 0 shoots at any distance. Needs a fight graph that invokes the trigger itself." },
+        ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick the shot inside ActionRoot instead of editing LandBattle. Cannot be used with Require blackboard bool or Minimum distance." },
         ParamDef { key: "hop_step", title: "Hop action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ActionRoot command (for example BasicAttack) to run instead of the standing charge. The enemy never turns by itself, and Charge length and Charge AS command are unused." },
         ParamDef { key: "hop_tune", title: "Hop action tuning", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <property>=<0 to 300> values set on the private copy of Hop action (for example CurvePlayFrame=34)." },
         ParamDef { key: "fire_at", title: "Hop fire frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "1 to 180 frames into Hop action before the shot. Nothing is shot if the action ends first. Leave 0 without Hop action." },
@@ -59,11 +63,13 @@ struct Shot<'a> {
     lead: Option<usize>,
     charge: i32,
     charge_as: &'a str,
+    charge_pulses: i32,
     charge_fx: &'a str,
     face_frames: i32,
     face_bone: &'a str,
     speed: f32,
     follow: i32,
+    follow_pulses: i32,
     recovery: i32,
     recover_as: &'a str,
     hop: Option<Hop>,
@@ -175,19 +181,33 @@ fn aim_then_hold(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     a.add_node(&run)
 }
 
+fn pulses(a: &mut Ainb, seed: &str, total_frames: i32, count: i32, as_cmd: &str) -> Res<usize> {
+    let mut steps: Vec<usize> = Vec::new();
+    for i in 0..count {
+        let frames: i32 = total_frames * (i + 1) / count - total_frames * i / count;
+        steps.push(pose(a, &format!("{seed} {i}"), frames, as_cmd)?);
+    }
+    a.add_node(&run_of(seed, &steps, false))
+}
+
+fn play_or_pulse(a: &mut Ainb, seed: &str, total_frames: i32, count: i32, as_cmd: &str, keep: bool) -> Res<usize> {
+    if count > 1 {
+        return pulses(a, &format!("{seed} pulses"), total_frames, count, as_cmd);
+    }
+    let cmd: u32 = a.pool.add(as_cmd);
+    let empty: u32 = a.pool.add("");
+    a.add_node(&build_play(&format!("{seed} anim"), cmd, empty, keep))
+}
+
 fn follow_through(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let t: usize = a.add_node(&counter(&format!("{seed} timer"), shot.follow as f32))?;
-    let cmd: u32 = a.pool.add(shot.charge_as);
-    let empty: u32 = a.pool.add("");
-    let play: usize = a.add_node(&build_play(&format!("{seed} anim"), cmd, empty, true))?;
+    let play: usize = play_or_pulse(a, seed, shot.follow, shot.follow_pulses, shot.charge_as, true)?;
     a.add_node(&timed(seed, &[t, play]))
 }
 
 fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     let timer: usize = a.add_node(&counter(&format!("{seed} charge timer"), shot.charge as f32))?;
-    let cmd: u32 = a.pool.add(shot.charge_as);
-    let empty: u32 = a.pool.add("");
-    let play: usize = a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false))?;
+    let play: usize = play_or_pulse(a, &format!("{seed} charge"), shot.charge, shot.charge_pulses, shot.charge_as, false)?;
     let mut parts: Vec<usize> = vec![timer, play];
     if shot.face_bone.is_empty() {
         parts.push(face_during(a, &format!("{seed} charge"), shot)?);
@@ -281,15 +301,18 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let lead_step: String = param_str(&CARD, values, "lead_step", at)?;
     let charge: i32 = param_s32(&CARD, values, "charge", at)?;
     let charge_as: String = param_str(&CARD, values, "charge_as", at)?;
+    let charge_pulses: i32 = param_s32(&CARD, values, "charge_pulses", at)?;
     let charge_fx: String = param_str(&CARD, values, "charge_fx", at)?;
     let face_frames: i32 = param_s32(&CARD, values, "face_frames", at)?;
     let face_bone: String = param_str(&CARD, values, "face_bone", at)?;
     let speed: f32 = param_f32(&CARD, values, "speed", at)?;
     let follow: i32 = param_s32(&CARD, values, "follow", at)?;
+    let follow_pulses: i32 = param_s32(&CARD, values, "follow_pulses", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
     let recover_as: String = param_str(&CARD, values, "recover_as", at)?;
     let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
     let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
+    let min_distance: f32 = param_f32(&CARD, values, "min_distance", at)?;
     let element: String = param_str(&CARD, values, "element", at)?;
     let damage: i32 = param_s32(&CARD, values, "damage", at)?;
     let elink_user: String = param_str(&CARD, values, "elink_user", at)?;
@@ -306,6 +329,24 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let prepare_on_fire: bool = param_bool(&CARD, values, "prepare_on_fire", at)?;
     if in_action_root && !require_bool.is_empty() {
         return Err(refuse("in_action_root cannot be combined with require_bool".into()).into());
+    }
+    if !(0.0..=50.0).contains(&min_distance) {
+        return Err(refuse("Use 0 to 50 metres for min_distance".into()).into());
+    }
+    if in_action_root && min_distance > 0.0 {
+        return Err(refuse("in_action_root cannot be combined with min_distance".into()).into());
+    }
+    if !(1..=8).contains(&charge_pulses) || !(1..=8).contains(&follow_pulses) {
+        return Err(refuse("Use 1 to 8 for charge_pulses and follow_pulses".into()).into());
+    }
+    if !hop_step.is_empty() && (charge_pulses > 1 || follow_pulses > 1) {
+        return Err(refuse("hop_step cannot be combined with charge_pulses or follow_pulses".into()).into());
+    }
+    if charge_pulses > 1 && charge / charge_pulses < MIN_PULSE {
+        return Err(refuse(format!("charge_pulses needs at least {MIN_PULSE} charge frames for each pulse")).into());
+    }
+    if follow_pulses > 1 && follow / follow_pulses < MIN_PULSE {
+        return Err(refuse(format!("follow_pulses needs at least {MIN_PULSE} follow frames for each pulse")).into());
     }
     if hop_step.is_empty() {
         if fire_at != 0 || !hop_tune.is_empty() || prepare_on_fire {
@@ -383,7 +424,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         }
         None => None,
     };
-    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, hop };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, lead, charge, charge_as: &charge_as, charge_pulses, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, follow_pulses, recovery, recover_as: &recover_as, hop };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     if in_action_root {
@@ -391,8 +432,14 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Ok(());
     }
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-    let guard: Option<(&str, bool)> = (!require_bool.is_empty()).then_some((require_bool.as_str(), require_value));
-    if !patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, guard)? {
+    let mut guards: Vec<Guard> = Vec::new();
+    if !require_bool.is_empty() {
+        guards.push(Guard::Bool(&require_bool, require_value));
+    }
+    if min_distance > 0.0 {
+        guards.push(Guard::Beyond(min_distance));
+    }
+    if !patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, &guards)? {
         return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())
@@ -977,6 +1024,176 @@ mod tests {
                 Ok(_) => panic!("{donor} was accepted"),
             }
         }
+    }
+
+    const NEAR: &str = "QueryMathLessOrEqualF32";
+
+    fn input_of(a: &Ainb, i: usize, k: usize, name: &str) -> crate::ainb::Input {
+        a.input(k, a.find_in(i, k, name).unwrap()).unwrap()
+    }
+
+    fn variation_of(a: &Ainb, i: usize) -> String {
+        text(a, &input_of(a, i, 3, "ActionVerbVariation").val)
+    }
+
+    fn distance_gates(a: &Ainb, metres: f32) -> Vec<usize> {
+        let near: Vec<usize> = a.find_els(NEAR).into_iter().filter(|&i| input_of(a, i, 2, "F32Base").val == f32_le(metres)).collect();
+        (0..a.els.len())
+            .filter(|&i| a.el_type(i) == hook::SWITCH)
+            .filter(|&i| a.find_in(i, 1, "Input").and_then(|g| a.input(1, g)).and_then(|x| usize::try_from(x.src).ok()).is_some_and(|s| near.contains(&s)))
+            .collect()
+    }
+
+    fn check_pulses(a: &Ainb, run: usize, as_cmd: &str, want: &[f32]) {
+        let turns: Vec<usize> = kids(a, run);
+        assert_eq!(turns.len(), want.len());
+        for (&turn, &frames) in turns.iter().zip(want) {
+            let parts: Vec<usize> = kids(a, turn);
+            assert_eq!(a.prop_f32(parts[0], "BaseFrameTime"), Some(frames));
+            assert_eq!(a.prop_str(parts[1], "ASCommand"), Some(as_cmd));
+            assert_eq!(a.prop_bool(parts[1], "IsIgnoreSameCommand"), Some(false), "each turn must restart the clip");
+        }
+    }
+
+    #[test]
+    fn feat_tektite_spits_only_from_afar_and_jiggles_two_turns_before_and_after() {
+        let Some(mut rf) = romfs() else { return };
+        for (enemy, raw, variation) in [
+            ("Enemy_Tektite_Red", include_str!("../../../../../../data/behaviors/Enemy_Tektite_Red.json"), "FireSpit"),
+            ("Enemy_Tektite_Blue", include_str!("../../../../../../data/behaviors/Enemy_Tektite_Blue.json"), "FrostSpit"),
+        ] {
+            let r: Recipe = crate::fight::recipe::parse(raw).unwrap().resolve_layers(None, true, false, &[]).unwrap();
+            let es: Vec<Entry> = pack_of(&mut rf, enemy);
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            let command: String = format!("Run:{variation}");
+            let (mut gated, mut shots): (BS<usize>, usize) = (BS::new(), 0);
+            for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                let errs: Vec<String> = audit(&a);
+                assert!(errs.is_empty(), "{enemy} {}: {errs:?}", e.name);
+                for gate in distance_gates(&a, 6.0) {
+                    assert_eq!(a.prop_bool(gate, "IsNoSelectWhenChildBusy"), Some(true), "{enemy}");
+                    let near: usize = input_of(&a, gate, 1, "Input").src as usize;
+                    let gap: usize = input_of(&a, near, 2, "F32").src as usize;
+                    assert_eq!(a.el_name(gap), "QueryMathCalcDirAndDistToTarget");
+                    assert_eq!(a.prop_bool(gap, "CalcOnXZPlane"), Some(true));
+                    let sides: Vec<usize> = kids(&a, gate);
+                    let picks: Vec<usize> = kids(&a, sides[1]);
+                    assert_eq!(picks[1], sides[0], "{enemy}: both misses must run the vanilla trigger");
+                    assert_ne!(variation_of(&a, sides[0]), variation, "{enemy}");
+                    assert_eq!(variation_of(&a, picks[0]), variation, "{enemy}");
+                    assert_eq!(a.parents_of(picks[0]).len(), 1, "{enemy}: a shot bypasses the gate");
+                    assert_eq!(a.parents_of(sides[0]).len(), 2, "{enemy}: a trigger bypasses the gate");
+                    gated.insert(sides[0]);
+                }
+                let Some(state) = a.cmd_root(&command) else { continue };
+                shots += 1;
+                let steps: Vec<usize> = kids(&a, kids(&a, state)[1]);
+                assert_eq!(steps.len(), 4);
+                let charge: Vec<usize> = kids(&a, steps[0]);
+                assert_eq!(a.prop_f32(charge[0], "BaseFrameTime"), Some(100.0));
+                check_pulses(&a, charge[1], "Finding", &[50.0, 50.0]);
+                assert!(charge.iter().any(|&i| a.el_name(i) == PREPARE));
+                assert_eq!(a.el_name(steps[1]), SHOOT);
+                let follow: Vec<usize> = kids(&a, steps[2]);
+                assert_eq!(a.prop_f32(follow[0], "BaseFrameTime"), Some(100.0));
+                check_pulses(&a, follow[1], "Finding", &[50.0, 50.0]);
+                assert_eq!(a.prop_f32(kids(&a, steps[3])[0], "BaseFrameTime"), Some(24.0));
+            }
+            assert_eq!((gated.len(), shots), (3, 1), "{enemy}");
+        }
+    }
+
+    #[test]
+    fn feat_projectile_pulses_and_min_distance_default_to_the_plain_shot() {
+        let Some(mut rf) = romfs() else { return };
+        for follow in [0, 18] {
+            let plain: Applied = dinolfos_breath(&mut rf, &[("follow", follow)]).unwrap();
+            let same: Applied = dinolfos_breath(&mut rf, &[("follow", follow), ("charge_pulses", 1), ("follow_pulses", 1), ("min_distance", 0)]).unwrap();
+            assert_eq!((same.entries.len(), same.heap_extra), (plain.entries.len(), plain.heap_extra));
+            for (x, y) in same.entries.iter().zip(&plain.entries) {
+                assert_eq!((&x.name, &x.data), (&y.name, &y.data), "follow {follow}");
+            }
+        }
+        let uneven: Applied = dinolfos_breath(&mut rf, &[("charge_pulses", 3), ("follow", 37), ("follow_pulses", 3)]).unwrap();
+        let (a, steps): (Ainb, Vec<usize>) = breath_steps(&uneven);
+        check_pulses(&a, kids(&a, steps[0])[1], "Uproar", &[13.0, 13.0, 14.0]);
+        check_pulses(&a, kids(&a, steps[2])[1], "Uproar", &[12.0, 12.0, 13.0]);
+    }
+
+    #[test]
+    fn feat_projectile_pulses_and_min_distance_refuse_bad_or_mixed_values() {
+        let Some(mut rf) = romfs() else { return };
+        let hop: [(&str, J); 2] = [("hop_step", J::from("BasicAttack")), ("fire_at", J::Int(40))];
+        let cases: Vec<(Vec<(&str, J)>, &str)> = vec![
+            (vec![("min_distance", J::Num(-0.5))], "0 to 50"),
+            (vec![("min_distance", J::Num(50.5))], "0 to 50"),
+            (vec![("min_distance", J::Num(6.0)), ("in_action_root", J::Bool(true))], "combined with min_distance"),
+            (vec![("charge_pulses", J::Int(0))], "1 to 8"),
+            (vec![("charge_pulses", J::Int(9))], "1 to 8"),
+            (vec![("follow_pulses", J::Int(0))], "1 to 8"),
+            (vec![("follow_pulses", J::Int(9))], "1 to 8"),
+            (vec![("charge", J::Int(23)), ("charge_pulses", J::Int(2))], "charge_pulses needs at least 12"),
+            (vec![("follow", J::Int(23)), ("follow_pulses", J::Int(2))], "follow_pulses needs at least 12"),
+            (vec![("follow_pulses", J::Int(2))], "follow_pulses needs at least 12"),
+            ([&hop[..], &[("charge_pulses", J::Int(2))]].concat(), "hop_step cannot be combined with charge_pulses"),
+            ([&hop[..], &[("follow_pulses", J::Int(2))]].concat(), "hop_step cannot be combined with charge_pulses or follow_pulses"),
+        ];
+        for (values, why) in cases {
+            match armos_card(&mut rf, CARD.id, &values) {
+                Err(Fail::Refused(e)) => assert!(e.text.contains(why), "{why}: {}", e.text),
+                Err(_) => panic!("{why} failed without a refusal"),
+                Ok(_) => panic!("{why} was accepted"),
+            }
+        }
+    }
+
+    #[test]
+    fn feat_projectile_guards_name_their_own_setting_when_a_selector_picks_the_trigger() {
+        let Some(mut rf) = romfs() else { return };
+        let enemy: &str = "Enemy_IronKnuckle_Silver";
+        let es: Vec<Entry> = pack_of(&mut rf, enemy);
+        for (key, v) in [("min_distance", J::Num(6.0)), ("require_bool", J::from("HasArmor"))] {
+            let values: Vec<(String, J)> = vec![("variation".to_string(), J::from("Spit")), (key.to_string(), v)];
+            let ch: Change = Change::Behavior { id: "spit".to_string(), card: CARD.id.to_string(), values };
+            match apply_recipe(&es, &recipe_v2(enemy, enemy, vec![ch]), &mut rf) {
+                Err(Fail::Refused(e)) => assert!(e.text.contains(&format!("{key} needs a fight graph")), "{key}: {}", e.text),
+                Err(_) => panic!("{key} failed without a refusal"),
+                Ok(_) => panic!("{key} was accepted"),
+            }
+        }
+    }
+
+    #[test]
+    fn feat_projectile_min_distance_wraps_the_bool_guard() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Keese_Fire");
+        let ch: Change = Change::Behavior {
+            id: "spit".to_string(),
+            card: CARD.id.to_string(),
+            values: vec![
+                ("variation".to_string(), J::from("Spit")),
+                ("require_bool".to_string(), J::from("IsFireKeese")),
+                ("min_distance".to_string(), J::Num(4.0)),
+            ],
+        };
+        let ap: Applied = apply_recipe(&es, &recipe_v2("Enemy_Keese_Fire", "Enemy_Keese_Fire", vec![ch]), &mut rf).unwrap();
+        let mut seen: usize = 0;
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            let errs: Vec<String> = audit(&a);
+            assert!(errs.is_empty(), "{}: {errs:?}", e.name);
+            for gate in distance_gates(&a, 4.0) {
+                let sides: Vec<usize> = kids(&a, gate);
+                let inner: Vec<usize> = kids(&a, sides[1]);
+                let bool_src: usize = input_of(&a, sides[1], 1, "Input").src as usize;
+                assert_eq!(a.prop_str(bool_src, "BlackboardKey"), Some("IsFireKeese"));
+                assert_eq!(inner[1], sides[0]);
+                assert_eq!(variation_of(&a, kids(&a, inner[0])[0]), "Spit");
+                seen += 1;
+            }
+        }
+        assert!(seen > 0);
     }
 
     #[test]
