@@ -106,7 +106,8 @@ pub fn own_identity(name: &str) -> bool {
 
 pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     let i: &Item = d.item(item)?;
-    let soul: Option<&'static str> = crate::boss_souls::of_item(item).map(|b| b.tag);
+    let boss: Option<&'static crate::boss_souls::Boss> = crate::boss_souls::of_item(item);
+    let soul: Option<&'static str> = boss.map(|b| b.tag);
     let silver: Option<&'static str> = crate::slice::silver::room_of_item(item).map(|r| r.tag);
     let dungeon: &str = match soul.or(silver) {
         Some(t) => t,
@@ -117,7 +118,7 @@ pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
         "BossKey" | "GanonBossKey" => "BossKey",
         "Map" => "Map",
         "Compass" => "Compass",
-        crate::boss_souls::KIND | crate::enemy_souls::KIND => crate::dungeon_packs::Kind::Soul.tag(),
+        crate::boss_souls::KIND | crate::enemy_souls::KIND | crate::enemy_health_bars::item::KIND => crate::dungeon_packs::Kind::Soul.tag(),
         crate::slice::silver::KIND => crate::dungeon_packs::Kind::Silver.tag(),
         _ => return None,
     };
@@ -125,11 +126,11 @@ pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
         Some(_) => crate::dungeon_packs::Kind::Soul.template().to_string(),
         None => i.actor.clone()?,
     };
-    let name: String = format!("{DUNGEON_PREFIX}{tag}_{dungeon}");
+    let name: String = if boss.is_some_and(crate::boss_souls::Boss::is_bar) { crate::enemy_health_bars::item::PICKUP.to_string() } else { format!("{DUNGEON_PREFIX}{tag}_{dungeon}") };
     // Pressed, so its get runs the Dm_SY_Get add that the key sweep follows
     // (crate::dungeon_credit::gets::key_sweep_after_add). A skulltula kit is always taken by touch.
     let mut args: Vec<String> = vec!["--name".to_string(), name.clone(), "--heap".to_string(), "199928".to_string(), "--press".to_string()];
-    if let Some(m) = soul.map(|_| crate::soul_model::TOKEN).or(silver.map(|_| crate::slice::silver::TOKEN)) {
+    if let Some(m) = boss.map(crate::boss_souls::Boss::look).or(silver.map(|_| crate::slice::silver::TOKEN)) {
         args.extend(["--model-from".to_string(), m.to_string()]);
     }
     Some(Pick { content: actor, pack: name, args })

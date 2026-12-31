@@ -288,8 +288,8 @@ pub fn unroot(raw: &[u8]) -> Res<Vec<u8>> {
 
 pub fn sources() -> Vec<String> {
     let mut v: Vec<String> = vec![pose_file(COMMON_ANIM), pose_file(POSES)];
-    v.extend(crate::boss_souls::all().flat_map(|b| [dict_pack(b.dict), model_of(b)]));
-    for b in crate::boss_souls::all() {
+    v.extend(crate::boss_souls::all().filter(|b| !b.is_bar()).flat_map(|b| [dict_pack(b.dict), model_of(b)]));
+    for b in crate::boss_souls::all().filter(|b| !b.is_bar()) {
         let p: String = pose_file(b.poses);
         if !v.contains(&p) {
             v.push(p);
@@ -864,7 +864,7 @@ mod tests {
         let listed: Vec<String> = sources();
         let common: Vec<u8> = rf.read_zs(&pose_file(COMMON_ANIM)).unwrap();
         let mut seen: Vec<&str> = Vec::new();
-        for b in crate::boss_souls::all() {
+        for b in crate::boss_souls::all().filter(|b| !b.is_bar()) {
             let p: Pose = pose_of(&mut rf, b);
             let file: String = model_file(&p.project, &p.fmdb);
             assert!(listed.contains(&file), "{} reads {file}, which is not in the list of game files", b.tag);
@@ -888,7 +888,7 @@ mod tests {
     #[test]
     fn no_soul_loads_a_carrier_clip_that_resets_its_hall_pose() {
         let Some(mut rf) = real() else { return };
-        for b in crate::boss_souls::all() {
+        for b in crate::boss_souls::all().filter(|b| !b.is_bar()) {
             let p: Pose = pose_of(&mut rf, b);
             let name: String = format!("Obj_Soul_{}", b.tag);
             let pack: Vec<sarc::Entry> = sarc::parse(&dress_figure_pack(&pack_named(&name, TOKEN_INFO), &name, b.tag, &p, &TOKEN_WEAR).unwrap()).unwrap();

@@ -963,7 +963,7 @@ pub const MENU: &[Page] = &[
         id: "tweaks",
         label: "Tweaks",
         heading: GAMEPLAY,
-        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"]), sec("Time travel", &[crate::sot_swap::SETTING])],
+        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings", crate::enemy_health_bars::SETTING]), sec("Time travel", &[crate::sot_swap::SETTING])],
     },
     Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[] },
     Page {

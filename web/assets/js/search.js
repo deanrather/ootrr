@@ -16,6 +16,7 @@ const ALIASES = {
   shuffle_enemy_souls: "soul souls soulsanity enemy enemies kill kinds navi",
   enemy_souls_mode: "soul souls soulsanity enemy enemies region regional area group",
   starting_enemy_souls: "soul souls soulsanity enemy enemies start starting count random",
+  enemy_health_bars: "hp hearts life navi z-target health sight bar item shuffle junk key start",
   shuffle_gold_skulltula_souls: "soul souls soulsanity gs gold skulltula skulltulas tokens spiders one",
   skip_cutscenes: "cutscene",
   skip_intro: "cutscene",

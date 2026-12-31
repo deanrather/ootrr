@@ -1106,7 +1106,7 @@ mod tests {
         "Shop", "SilverRupee", "SmallKey", "SmallKeyRing", "TCGSmallKey", "TCGSmallKeyRing", "Token",
     ];
     const UNTRACKABLE_ITEMS: &[&str] = &[
-        "Blue Fire Arrows", "Blue Potion", "Buy Magic Bean", "Deliver Letter", "Heart Container",
+        "Blue Fire Arrows", "Blue Potion", "Buy Magic Bean", "Deliver Letter", "Health Sight", "Heart Container",
         "Ocarina A Button", "Ocarina C down Button", "Ocarina C left Button", "Ocarina C right Button",
         "Ocarina C up Button", "Piece of Heart", "Piece of Heart (Treasure Chest Game)", "Sell Big Poe",
         "Triforce Piece",
