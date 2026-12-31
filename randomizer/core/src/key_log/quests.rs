@@ -7,7 +7,8 @@ mod goals;
 mod great_fairies;
 pub mod keys;
 mod master_sword;
+mod silver;
 
 pub fn all(p: &Plan) -> Res<Vec<Quest>> {
-    Ok([great_fairies::quests(p)?, master_sword::quests(p)?, goals::quests(p)?, keys::quests(p)?, endgame::quests(p)?].concat())
+    Ok([great_fairies::quests(p)?, master_sword::quests(p)?, goals::quests(p)?, keys::quests(p)?, silver::quests(p)?, endgame::quests(p)?].concat())
 }

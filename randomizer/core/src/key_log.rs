@@ -794,6 +794,38 @@ mod tests {
     }
 
     #[test]
+    fn feat_the_solved_rooms_and_not_the_counts_complete_the_silver_rupees() {
+        use crate::flow_sim::{db::Db, expr, state::{State, V}};
+        let Some(mut rf) = real() else { return };
+        let raw: Vec<u8> = rf.read_zs(LIST).unwrap();
+        let game: Vec<u32> = hashes(&Byml::parse(&raw).unwrap(), "Bool");
+        let all: Vec<Card> = cards(&Plan { silver: true, ..Plan::default() }).unwrap();
+        let v: Vec<Card> = all.into_iter().filter(|c| c.id.starts_with("OOTRR_Silver")).collect();
+        let mut y: Byml = Byml::parse(&silver::add_flags(&raw).unwrap()).unwrap();
+        add_flags(&mut y, &v).unwrap();
+        check_flags(&y, &v).unwrap();
+        let wants = |c: &Card| -> Vec<String> { c.done.as_ref().unwrap().wants.iter().map(|w| w.0.clone()).collect() };
+        let solved: Vec<String> = wants(&v[0]);
+        assert_eq!((v.len(), solved.len()), (7, 16));
+        assert!(solved.iter().all(|f| game.contains(&hash_name(f))));
+        let counts: Vec<String> = silver::rooms().unwrap().iter().map(|r| silver::count_flag(r.tag).unwrap()).collect();
+        assert_eq!(v.iter().flat_map(|c| c.ints().unwrap()).collect::<BS<String>>(), counts.iter().cloned().collect::<BS<String>>());
+        let db: Db = Db::from_list(&y).unwrap();
+        let mut st: State = State::new();
+        st.v.extend(counts.iter().map(|f| (hash_name(f), V::I(5))));
+        st.v.extend(solved.iter().map(|f| (hash_name(f), V::B(false))));
+        for n in 0..=solved.len() {
+            if n > 0 {
+                st.v.insert(hash_name(&solved[n - 1]), V::B(true));
+            }
+            for c in &v {
+                let want: bool = wants(c).iter().all(|f| solved[..n].contains(f));
+                assert_eq!(expr::truth(&db, &st, hash_name(&done_exp(&c.id)), 0), Some(want), "{} with {n} rooms", c.id);
+            }
+        }
+    }
+
+    #[test]
     fn a_formula_that_reads_a_missing_flag_or_a_number_stops_the_build() {
         let Some(mut rf) = real() else { return };
         let base: Byml = rf.read_byml(LIST).unwrap();
