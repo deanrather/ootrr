@@ -822,6 +822,33 @@ fn feat_each_taken_item_sets_its_own_hand_in_flag_and_a_refused_offer_sets_none(
 }
 
 #[test]
+fn bug_anju_taking_the_pocket_cucco_before_talon_wakes_sets_its_hand_in_flag_and_refusing_does_not() {
+    use crate::open_world::trade::{edit, ANJU, CROWED, TALON_WOKEN};
+    let Some(r) = root() else { return };
+    let mut rf: Romfs = Romfs::open(&r).unwrap();
+    let mut old: HM<String, Flow> = HM::new();
+    one(&mut rf, &mut old, ANJU, &|b: &mut Bf| {
+        edit(ANJU, b)?;
+        npc_bf(b, ANJU).map(|_| ())
+    });
+    let mut b: Bf = wrapped(&mut rf, ANJU, old[ANJU].clone());
+    assert_eq!(hand_in::mark_bf(&mut b, ANJU).unwrap(), 1);
+    let mut new: HM<String, Flow> = old.clone();
+    new.insert(ANJU.to_string(), b.flows.remove(0));
+    let sc: Scene = scene(ANJU, "Npc_Hylia_049_Adult_ShowPocketCucco", &[(STEP, "EggHatched"), (CROWED, "false"), (TALON_WOKEN, "false")], &["Item_PocketCucco"]);
+    let took = |f: &Fin| -> bool { granted(f, "Item_PocketCucco") == -1 };
+    for (fl, set) in [(old, false), (new, true)] {
+        let mut s: Sim = flagged(&r, fl);
+        let fins: Vec<Fin> = run(&mut s, &sc).unwrap();
+        assert!(fins.iter().any(took) && fins.iter().any(|f| !took(f)));
+        for f in &fins {
+            let want: Vec<String> = if set && took(f) { vec![hand_in::flag("PocketCucco")] } else { Vec::new() };
+            assert_eq!(given(f), want);
+        }
+    }
+}
+
+#[test]
 fn feat_talon_waking_and_biggorons_gift_set_the_first_and_the_last_hand_in_flag() {
     use crate::open_world::trade::{BIGGORON, CROWED, GIVEN, GIVEN_PREFIX, SWORD_GIVE, TALON};
     let Some(r) = root() else { return };
@@ -888,7 +915,7 @@ fn only_a_build_with_the_trade_shuffle_stages_the_hand_in_flags() {
             let b: Bf = Bf::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             n += b.flows.iter().flat_map(|f| &f.events).filter(|e| crate::open_world::guard::text(&e.kind, "GameDataName").is_some_and(|x| x.starts_with("OOTRR_TradeGiven_"))).count();
         }
-        assert_eq!(n, if checks { 10 } else { 0 });
+        assert_eq!(n, if checks { hand_in::HAND_INS.len() } else { 0 });
     }
 }
 
