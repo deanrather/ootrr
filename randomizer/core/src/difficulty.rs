@@ -43,6 +43,7 @@ pub mod fx;
 pub mod lottery;
 pub mod minibosses;
 pub mod minions;
+pub mod museum_presence;
 pub mod regen;
 pub mod respawn;
 pub mod saved_flags;

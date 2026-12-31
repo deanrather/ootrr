@@ -91,6 +91,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::gates::special::files());
     out.insert(crate::difficulty::minions::DODONGO_PACK.to_string());
     out.insert(crate::difficulty::minions::EGG_PACK.to_string());
+    out.insert(crate::difficulty::museum_presence::FILE.to_string());
     out.extend(crate::flair::sources());
     out.extend(crate::bombchu_open::SCHEDULES.iter().map(|s| crate::gerudo_card::schedule_path(s)));
     out.insert(crate::open_world::king_zora::SCHEDULE_PACK.to_string());
