@@ -111,6 +111,9 @@ impl<'a> Flags<'a> {
         if let Some(f) = crate::flow_extra::cows::flag_of(loc) {
             return Ok((CheckFlag::Bool(f), StampKind::Existing));
         }
+        if let Some(s) = crate::scrubs_b::book()?.by_location(loc) {
+            return Ok((CheckFlag::Bool(s.flag.clone()), StampKind::Existing));
+        }
         if ec::is_check(loc) {
             return Ok((any(ec::flags(loc)?.into_iter().map(CheckFlag::Bool).collect(), loc)?, StampKind::Existing));
         }
