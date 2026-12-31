@@ -39,6 +39,7 @@ pub const INTRO: &str = "OOTRRKeyIntro";
 pub const GET_FLOW: &str = "GetPouchContent";
 pub const GET_CHECK: &str = "OOTRREventCheck";
 const WINDOW_PREFIX: &str = "OpenGetWindow";
+const HOOKS: [(&str, &str, &str); 2] = [("Dm_FairyFountain_Din", "GreatFairy_Disappear", "Event65"), ("Common_Dungeon_WarpFromBossArea", "DungeonWarp_Choices", "Event27")];
 const ROW_ID: &str = "__RowId";
 const TEMPLATE_ROW: &str = "Work/Challenge/SubEvent_GetMelodySun.game__challenge__Challenge.gyml";
 const TEMPLATE_FLAG: &str = "Step_SubEvent_GetMelodySun";
@@ -409,10 +410,13 @@ fn count_node(f: &mut Flow, q: (u16, u16), flags: &[&str], n: usize, i: usize, c
     Ok(at)
 }
 
+fn has_check(cards: &[Card], evs: &[Ev]) -> bool {
+    !evs.is_empty() || ruled(cards).next().is_some()
+}
 
-pub fn add_get_check(b: &mut Bf, evs: &[Ev]) -> Res<usize> {
+pub fn add_get_check(b: &mut Bf, cards: &[Card], evs: &[Ev]) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == GET_FLOW).ok_or(Error::Format("key log: GetPouchContent has no flow"))?;
-    if evs.is_empty() || f.entries.iter().any(|e| e.name == GET_CHECK) {
+    if !has_check(cards, evs) || f.entries.iter().any(|e| e.name == GET_CHECK) {
         return Ok(0);
     }
     let base: usize = f.events.len();
@@ -440,6 +444,11 @@ pub fn add_get_check(b: &mut Bf, evs: &[Ev]) -> Res<usize> {
     for e in evs.iter().rev() {
         next = add_new(f, e, a, x, next)?;
     }
+    let marked: Vec<&Card> = ruled(cards).map(|(c, _)| c).collect();
+    for c in marked.into_iter().rev() {
+        let done: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(&c.id, DONE, true)) })?;
+        next = rule_switch(f, &c.id, done, next)?;
+    }
     f.entries.push(Entry { name: GET_CHECK.to_string(), subs: Vec::new(), vars: Vec::new(), main: next, pad });
     let mut n: usize = 0;
     for i in ends {
@@ -461,6 +470,24 @@ pub fn add_get_check(b: &mut Bf, evs: &[Ev]) -> Res<usize> {
         n += 1;
     }
     Ok(n)
+}
+
+fn add_hook(b: &mut Bf, flow: &str, entry: &str, before: &str) -> Res<bool> {
+    let miss = |what: &str| -> Error { Error::Msg(format!("key log: {flow} has no {what}, the game files differ")) };
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == flow).ok_or_else(|| miss("flow"))?;
+    let e: usize = f.entries.iter().position(|e| e.name == entry).ok_or_else(|| miss(entry))?;
+    let seen: BS<u16> = f.reach([f.entries[e].main]);
+    if seen.iter().any(|&i| matches!(&f.events[usize::from(i)].kind, Kind::Sub { entry, .. } if entry == GET_CHECK)) {
+        return Ok(false);
+    }
+    let at: u16 = seen.into_iter().find(|&i| f.events[usize::from(i)].name == before).ok_or_else(|| miss(before))?;
+    let call: u16 = f.push_as(PREFIX, Kind::Sub { next: NONE, params: None, flow: GET_FLOW.to_string(), entry: GET_CHECK.to_string() })?;
+    crate::entr::blue_warp::repoint(f, at, call);
+    if let Kind::Sub { next, .. } = &mut f.events[usize::from(call)].kind {
+        *next = at;
+    }
+    f.entries[e].subs.push(call);
+    Ok(true)
 }
 
 fn rule_switch(f: &mut Flow, id: &str, yes: u16, no: u16) -> Res<u16> {
@@ -537,8 +564,13 @@ pub fn hook_opening(b: &mut Bf) -> Res<()> {
 
 pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, log: &Log) -> Res<()> {
     crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, |b| add_update(b, &log.cards, &log.events).map(|_| ()))?;
-    if !log.events.is_empty() {
-        crate::story_skip::stage_late(rf, late, work, GET_FLOW, |b| add_get_check(b, &log.events).map(|_| ()))?;
+    if has_check(&log.cards, &log.events) {
+        crate::story_skip::stage_late(rf, late, work, GET_FLOW, |b| add_get_check(b, &log.cards, &log.events).map(|_| ()))?;
+    }
+    if ruled(&log.cards).next().is_some() {
+        for (flow, entry, before) in HOOKS {
+            crate::story_skip::stage_late(rf, late, work, flow, |b| add_hook(b, flow, entry, before).map(|_| ()))?;
+        }
     }
     crate::story_skip::stage_late(rf, late, work, crate::start_state::FLOW, hook_opening)?;
     Ok(())
@@ -983,6 +1015,126 @@ mod tests {
             let switches: usize = (0..f.events.len()).filter(|i| rule_at(f, *i as u16).is_some_and(|r| r.0.starts_with("OOTRR_Done_"))).count();
             assert_eq!(switches, 2 * ruled(&v).count(), "one switch for each ruled card in each entry");
             assert!(add_update(&mut b, &v, &[]).is_err(), "a second patch is refused");
+        }
+    }
+
+    fn game_flow(rf: &mut Romfs, name: &str) -> Bf {
+        Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{name}.bfevfl.zs")).unwrap()).unwrap()
+    }
+
+    fn flow_of<'a>(b: &'a Bf, name: &str) -> &'a Flow {
+        b.flows.iter().find(|f| f.name == name).unwrap()
+    }
+
+    fn check_calls(f: &Flow) -> Vec<u16> {
+        (0..f.events.len()).filter(|&i| matches!(&f.events[i].kind, Kind::Sub { entry, .. } if entry == GET_CHECK)).map(|i| i as u16).collect()
+    }
+
+    fn many(n: usize) -> Vec<Card> {
+        let base: Card = quest_cards().remove(0);
+        (0..n).map(|i| Card { id: format!("OOTRR_Many_{i}"), ..base.clone() }).collect()
+    }
+
+    #[test]
+    fn feat_the_get_check_has_one_switch_for_each_ruled_card_and_every_window_ends_in_it() {
+        let Some(mut rf) = real() else { return };
+        let old: Bf = game_flow(&mut rf, GET_FLOW);
+        for (v, evs) in [(quest_cards(), Vec::new()), ([everything(), quest_cards()].concat(), goals()), (many(100), Vec::new())] {
+            let mut b: Bf = old.clone();
+            let n: usize = add_get_check(&mut b, &v, &evs).unwrap();
+            let f: &Flow = flow_of(&b, GET_FLOW);
+            let mut at: u16 = f.entries.iter().find(|e| e.name == GET_CHECK).unwrap().main;
+            let mut names: Vec<String> = Vec::new();
+            while let Some((name, yes, no)) = rule_at(f, at) {
+                let id: String = v.iter().find(|c| done_exp(&c.id) == name).unwrap().id.clone();
+                assert_eq!(ask_at(f, yes).unwrap(), ((id, DONE.to_string(), 0), no), "{name}");
+                let skip: Option<&Val> = f.events[usize::from(yes)].kind.params().and_then(|p| p.get("IsIgnoreCompletedChallenge"));
+                assert_eq!(skip, Some(&Val::Bool(1)), "{name}");
+                names.push(name);
+                at = no;
+            }
+            assert_eq!(names, ruled(&v).map(|(c, _)| done_exp(&c.id)).collect::<Vec<String>>());
+            assert_eq!(at == NONE, evs.is_empty(), "the goal events come after the cards");
+            let calls: Vec<u16> = check_calls(f);
+            assert_eq!(calls.len(), n);
+            for e in f.entries.iter().filter(|e| e.name.starts_with(WINDOW_PREFIX)) {
+                let ends: Vec<u16> = f.reach([e.main]).into_iter().filter(|&i| f.events[usize::from(i)].kind.nexts().contains(&NONE)).collect();
+                assert!(!ends.is_empty(), "{}", e.name);
+                assert!(ends.iter().all(|i| calls.contains(i) && e.subs.contains(i)), "{}: {ends:?}", e.name);
+            }
+            if evs.is_empty() {
+                let was: usize = flow_of(&old, GET_FLOW).events.len();
+                assert_eq!(f.events.len(), was + 2 * ruled(&v).count() + n);
+                assert!(f.events.len() < 1000, "{} events", f.events.len());
+            }
+            b.write_checked().unwrap();
+            let once: Bf = b.clone();
+            assert_eq!(add_get_check(&mut b, &v, &evs).unwrap(), 0);
+            assert_eq!(b, once, "a second patch adds nothing");
+        }
+        let mut b: Bf = old.clone();
+        assert_eq!(add_get_check(&mut b, &everything(), &[]).unwrap(), 0);
+        assert_eq!(b, old, "no rule and no goal event adds nothing");
+    }
+
+    #[test]
+    fn feat_the_great_fairy_and_the_boss_warp_run_the_get_check_once_before_their_hook_event() {
+        let Some(mut rf) = real() else { return };
+        for ((flow, entry, before), index) in HOOKS.into_iter().zip([522u16, 22]) {
+            let old: Bf = game_flow(&mut rf, flow);
+            let was: &Flow = flow_of(&old, flow);
+            assert_eq!(was.events[usize::from(index)].name, before);
+            let main = |f: &Flow| -> u16 { f.entries.iter().find(|e| e.name == entry).unwrap().main };
+            let into = |f: &Flow, to: u16| -> BS<u16> { (0..f.events.len()).filter(|&i| f.events[i].kind.nexts().contains(&to)).map(|i| i as u16).collect() };
+            let ways: BS<u16> = into(was, index);
+            assert!(ways.is_subset(&was.reach([main(was)])), "{flow}: only {entry} leads to the hook");
+            let mut b: Bf = old.clone();
+            assert!(add_hook(&mut b, flow, entry, before).unwrap());
+            let f: &Flow = flow_of(&b, flow);
+            let calls: Vec<u16> = check_calls(f);
+            let [call] = calls.as_slice() else { panic!("{flow}: {calls:?}") };
+            assert_eq!(f.events[usize::from(*call)].kind, Kind::Sub { next: index, params: None, flow: GET_FLOW.to_string(), entry: GET_CHECK.to_string() });
+            assert_eq!(into(f, index), BS::from([*call]));
+            assert_eq!(into(f, *call), ways);
+            assert_eq!(main(f), if main(was) == index { *call } else { main(was) });
+            for (e, o) in f.entries.iter().zip(&was.entries) {
+                let mut subs: Vec<u16> = o.subs.clone();
+                subs.extend((e.name == entry).then_some(*call));
+                assert_eq!(e.subs, subs, "{flow}:{}", e.name);
+            }
+            assert_eq!(f.events.len(), was.events.len() + 1);
+            b.write_checked().unwrap();
+            let once: Bf = b.clone();
+            assert!(!add_hook(&mut b, flow, entry, before).unwrap());
+            assert_eq!(b, once, "a second patch adds nothing");
+            assert!(add_hook(&mut old.clone(), flow, entry, "Nope").unwrap_err().to_string().contains("Nope"));
+        }
+    }
+
+    #[test]
+    fn feat_only_a_ruled_card_or_a_goal_event_stages_the_get_check_and_every_event_can_load_it() {
+        let Some(mut rf) = real() else { return };
+        let path = |n: &str| -> String { format!("Event/EventFlow/{n}.bfevfl.zs") };
+        let hooks: Vec<String> = HOOKS.iter().map(|h| path(h.0)).collect();
+        let registry: Vec<Card> = quest::lower(&quests::all(&Plan::default()).unwrap()).unwrap();
+        let plain: Vec<Card> = [everything(), registry].concat();
+        for (cards, events, get, extra) in [(plain.clone(), Vec::new(), false, false), (plain, goals(), true, false), (quest_cards(), Vec::new(), true, true)] {
+            let log: Log = Log { cards, events, grow: true };
+            let mut late: Vec<Out> = Vec::new();
+            stage_flows(&mut rf, &mut late, std::path::Path::new("no staged folder"), &log).unwrap();
+            let has = |p: &str| -> bool { late.iter().any(|o| o.path == p) };
+            assert_eq!(has(&path(GET_FLOW)), get);
+            assert!(hooks.iter().all(|p| has(p) == extra));
+            if !extra {
+                continue;
+            }
+            let files: Vec<(String, Vec<u8>)> = late.iter().map(|o| (o.path.clone(), o.z.clone())).collect();
+            let mut flows = || crate::flow_extra::analyzed::flows_of(&mut rf, &files).unwrap();
+            let (first, second) = (flows(), flows());
+            let (table, added) = crate::flow_extra::analyzed::stage(&mut rf, &|_: &str| None, first).unwrap().unwrap();
+            assert!(added.values().any(|(subs, _)| subs.iter().any(|s| s == GET_FLOW)), "{added:?}");
+            let have = |p: &str| -> Option<Vec<u8>> { (p == table.path).then(|| table.z.clone()) };
+            assert!(crate::flow_extra::analyzed::stage(&mut rf, &have, second).unwrap().is_none(), "an event calls a flow its row does not load");
         }
     }
 }
