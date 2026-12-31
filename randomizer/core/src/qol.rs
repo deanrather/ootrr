@@ -260,7 +260,7 @@ pub fn settings() -> Vec<crate::settings::Setting> {
             .tip("Dampé runs his Heart-Pounding Gravedigging Tour by day as well as by night."),
         crate::enemy_health_bars::setting(),
         Setting::toggle(quick_swap_hud::NUM, quick_swap_hud::SETTING, "world", "Hearts and Magic in Quick Swap", false)
-            .tip("Hearts, magic and your item buttons stay on screen while the Quick Swap menu is open."),
+            .tip("Hearts, magic and your item buttons stay on screen while the Quick Swap menu is open. With the In-Game Interface set to Pro or Master, hearts and magic appear while it is open."),
     ]
 }
 
@@ -279,7 +279,7 @@ pub fn files() -> Vec<String> {
     out.extend(owl::files());
     out.push(dampe_day::FILE.to_string());
     out.push(dampe_day::MODULE.to_string());
-    out.push(quick_swap_hud::TABLE.to_string());
+    out.extend([quick_swap_hud::TABLE, quick_swap_hud::OPEN, quick_swap_hud::CLOSE].map(str::to_string));
     out
 }
 
@@ -341,7 +341,7 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
         }
     }
     if o.quick_swap_hud {
-        outs.push(quick_swap_hud::stage(rf, have)?);
+        outs.extend(quick_swap_hud::stage(rf, have)?);
     }
     Ok(outs)
 }
@@ -714,7 +714,7 @@ mod tests {
     #[test]
     fn the_file_list_is_complete_and_unique() {
         let v: Vec<String> = files();
-        assert_eq!(v.len(), 46);
+        assert_eq!(v.len(), 48);
         let mut w: Vec<String> = v.clone();
         w.sort();
         w.dedup();
