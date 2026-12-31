@@ -219,6 +219,13 @@ mod tests {
         v.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("no card {id}"))
     }
 
+    fn split(p: &Plan, door: Option<&Pg>) -> (Vec<Card>, Vec<Card>) {
+        let mut v: Vec<Card> = cards(p, door).unwrap();
+        let n: usize = quest::lower(&quests::all(p).unwrap()).unwrap().len();
+        let q: Vec<Card> = v.split_off(v.len() - n);
+        (v, q)
+    }
+
     fn soul_flags(c: &Card) -> Vec<String> {
         c.lines
             .iter()
@@ -240,15 +247,17 @@ mod tests {
     }
 
     #[test]
-    fn with_no_quest_in_the_registry_every_mix_keeps_the_cards_it_had() {
+    fn feat_every_mix_keeps_the_cards_it_had_and_ends_with_the_seven_great_fairies_cards() {
         for (p, d) in &mixes() {
-            assert!(quests::all(p).unwrap().is_empty());
+            let (own, quests): (Vec<Card>, Vec<Card>) = split(p, d.as_ref());
+            assert_eq!(quests.len(), 7);
+            assert_eq!(quests[0].title, "Great Fairies");
             let mut old: Vec<Card> = p.triforce.iter().map(|(goal, ganon)| triforce_card(*goal, *ganon).unwrap()).collect();
             old.extend(event_cards(&p.events));
             old.extend(key_cards(p, d.as_ref()).unwrap());
             old.extend(if p.silver { silver_cards().unwrap() } else { Vec::new() });
             old.extend(if p.tcg { other_cards().unwrap() } else { Vec::new() });
-            assert_eq!(cards(p, d.as_ref()).unwrap(), old, "{p:?} {d:?}");
+            assert_eq!(own, old, "{p:?} {d:?}");
         }
     }
 
@@ -292,7 +301,7 @@ mod tests {
 
     #[test]
     fn feat_a_header_card_has_one_row_of_text_and_no_padding() {
-        let v: Vec<Card> = cards(&everything(), None).unwrap();
+        let v: Vec<Card> = split(&everything(), None).0;
         let heads: Vec<&Card> = v.iter().filter(|c| c.kind == Kind::Header).collect();
         assert_eq!(heads.iter().map(|c| c.title.as_str()).collect::<Vec<&str>>(), ["Dungeon Keys", "Silver Rupees", "Other"]);
         for c in heads {
@@ -320,7 +329,7 @@ mod tests {
 
     #[test]
     fn a_place_with_nothing_to_track_gets_no_card_and_the_default_plan_has_the_eight_key_dungeons() {
-        let v: Vec<Card> = cards(&Plan::default(), None).unwrap();
+        let v: Vec<Card> = split(&Plan::default(), None).0;
         let want: Vec<String> = PLACES.iter().filter(|x| x.logic.is_some()).map(|x| format!("OOTRR_Keys_{}", x.data)).collect();
         assert_eq!(want.len(), 8);
         assert_eq!(ids(&v[1..]), want);
@@ -330,8 +339,8 @@ mod tests {
     #[test]
     fn with_the_tcg_keys_on_the_other_header_and_the_treasure_chest_game_come_last_and_nothing_else_changes() {
         for silver in [false, true] {
-            let off: Vec<Card> = cards(&Plan { silver, tcg: false, ..everything() }, None).unwrap();
-            let on: Vec<Card> = cards(&Plan { silver, tcg: true, ..everything() }, None).unwrap();
+            let off: Vec<Card> = split(&Plan { silver, tcg: false, ..everything() }, None).0;
+            let on: Vec<Card> = split(&Plan { silver, tcg: true, ..everything() }, None).0;
             assert_eq!(on[..off.len()], off[..]);
             assert_eq!(ids(&on[off.len()..]), ["OOTRR_OtherKeys", "OOTRR_Keys_TreasureChestGame"]);
             let game: &Card = &on[off.len() + 1];
