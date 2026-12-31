@@ -277,6 +277,7 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, hints: &[Said], keys: &[
         outs.push(rewrite(rf, FLOW, |raw| tiers::branch(&unmask(raw)?, &fams))?);
     }
     let counted: std::collections::BTreeSet<&str> = keys.iter().copied().collect();
+    let mut said: Vec<(String, Said)> = Vec::new();
     for f in languages(rf)? {
         let english: bool = crate::dungeon_text::is_english(&f);
         outs.push(rewrite(rf, &f, |raw| {

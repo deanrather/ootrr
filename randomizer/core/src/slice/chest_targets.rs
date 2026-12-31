@@ -105,7 +105,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             _ => vanilla_actor(d, loc)?,
         };
         pool.entry(vanilla.to_string()).or_default().push(actor);
-        if !crate::slice::silver::is_item(item) && !crate::boss_souls::is_item(item) {
+        if !crate::slice::silver::is_item(item) && !crate::boss_souls::is_item(item) && !crate::progressive_compasses::is_region(item) {
             dests.entry(item.clone()).or_default().push(loc.clone());
         }
     }
@@ -137,8 +137,13 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         }
         crate::child_wallet::fit_actors(d, pl.child_wallet, item, locs.len(), &mut acts);
         crate::agony_stone::fit_actors(d, pl.agony, item, locs.len(), &mut acts);
-        if pl.souls.on() || pl.enemy_souls || pl.gold_souls || pl.qol.enemy_health_bars.shuffled() {
+        if pl.souls.on() || pl.enemy_souls || pl.gold_souls || pl.qol.enemy_health_bars.shuffled() || pl.compasses {
             crate::boss_souls::pool::fit_actors(d, item, locs.len(), &mut acts);
+        }
+        if pl.compasses && d.item(item).is_some_and(|i| i.kind == crate::progressive_compasses::KIND && i.dungeon.is_some()) {
+            while acts.len() < locs.len() {
+                acts.push(crate::compass_gold::ACTOR.to_string());
+            }
         }
         if hunt && item == crate::triforce::ITEM {
             while acts.len() < locs.len() {
@@ -166,6 +171,9 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         }
         if let Some(r) = crate::slice::silver::room_of_item(item).filter(|_| crate::slice::silver::shown(d, loc)) {
             out.insert(loc.clone(), crate::slice::silver_box::name(r.tag));
+        }
+        if crate::progressive_compasses::is_region(item) {
+            out.insert(loc.clone(), crate::compass_gold::ACTOR.to_string());
         }
     }
     Ok(out)
@@ -248,7 +256,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
                 continue;
             }
             let new: &crate::slice::data::Item = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
-            if new.actor.is_none() {
+            if new.actor.is_none() && !crate::progressive_compasses::is_region(item) {
                 return Err(E::Msg(format!("{item} has no remake item actor and cannot be placed")));
             }
             let new_actor: String = fixed.get(loc).or_else(|| given.get(loc)).cloned().ok_or_else(|| E::Msg(format!("{loc} was given no item actor")))?;
@@ -293,7 +301,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         }
         let vanilla: &str = d.vanilla_of(loc).ok_or_else(|| E::Msg(format!("{loc} has no vanilla item")))?;
         let new: &crate::slice::data::Item = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
-        if new.actor.is_none() && !crate::boss_souls::is_item(item) && !crate::slice::silver::is_item(item) && item != crate::triforce::ITEM {
+        if new.actor.is_none() && !crate::boss_souls::is_item(item) && !crate::slice::silver::is_item(item) && !crate::progressive_compasses::is_region(item) && item != crate::triforce::ITEM {
             return Err(E::Msg(format!("{item} has no remake item actor and cannot be placed")));
         }
         let family: Option<&'static str> = d

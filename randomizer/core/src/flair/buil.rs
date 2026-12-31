@@ -21,12 +21,14 @@ const PANE_VISIBLE: u8 = 0x01;
 const VIS_EFFECT: usize = 0x38;
 const VIS_MIN: usize = 0x68;
 const MAT_MIN: usize = 0xa0;
+const MAT_FLAGS: usize = 0x60;
 const NONE_IDX: u16 = 0xffff;
 const TARGET_MARK: u8 = 0x7f;
 const PANE_TARGET: u8 = 0x60;
 pub const MOVE_Y_TARGET: u8 = 0x01;
 pub const VIS_TARGET: u8 = 0x02;
 const ANIM_TARGET_SZ: usize = 0x20;
+const TARGET_CURVES: usize = 0x0c;
 const ORIGIN_X: u8 = 0x18;
 const ORIGIN_LEFT: u8 = 0x08;
 
@@ -266,6 +268,19 @@ fn sp_starts(d: &[u8], sp_off: usize) -> Res<HS<u64>> {
     Ok(out)
 }
 
+pub(crate) fn material_flag_offs(d: &[u8]) -> Res<HS<usize>> {
+    let (ptr, cnt): (usize, usize) = (rd_addr(d, MAT)?, rd_u32(d, MAT + 8)? as usize);
+    (0..cnt).map(|i| Ok(rd_addr(d, ptr + i * 8)? + MAT_FLAGS)).collect()
+}
+
+#[cfg(test)]
+pub(crate) fn material_flags(d: &[u8], name: &str) -> Res<u64> {
+    let d1: Dict = read_dict(d, D1)?;
+    let vis: usize = d1.obj(need(d, &d1, name, "visual")?)?;
+    let mat_idx: usize = rd_u32(d, vis + 0x14)? as usize;
+    rd_u64(d, rd_addr(d, rd_addr(d, MAT)? + mat_idx * 8)? + MAT_FLAGS)
+}
+
 fn obj_size(objs: &Dict, i: usize, bound: usize) -> Res<usize> {
     let start: usize = objs.obj(i)?;
     let end: usize = if i + 1 < objs.cnt() { objs.obj(i + 1)? } else { bound };
@@ -319,10 +334,11 @@ impl<'a> Plan<'a> {
 
     fn head(&self, delta: usize) -> Res<Vec<u8>> {
         let mut head: Vec<u8> = self.d[..self.hdr.sp_off].to_vec();
+        let flags: HS<usize> = material_flag_offs(self.d)?;
         let mut off: usize = DEF_OFF;
         while off + 8 <= self.hdr.sp_off {
             let v: u64 = rd_u64(&head, off)?;
-            if self.starts.contains(&v) {
+            if !flags.contains(&off) && self.starts.contains(&v) {
                 wr_u64(&mut head, off, v + delta as u64)?;
             }
             off += 8;
@@ -912,9 +928,10 @@ pub fn append_anim_target(raw: &[u8], anim: &str, like: &str, kind: u8, pane_idx
     let like_idx: usize = need(raw, &d0, like, "pane")?;
     let hdr: usize = anim_header(raw, &da, need(raw, &da, anim, "animation")?)?;
     let n: usize = rd_u32(raw, hdr + 0x10)? as usize;
-    for (cnt, stride, want) in [(0x10, 0x14, 8), (0x20, 0x24, 8), (0x30, 0x34, 1)] {
-        if rd_u32(raw, hdr + cnt)? as usize != n || rd_u32(raw, hdr + stride)? != want {
-            return Err(E::Msg(format!("flair buil: animation {anim} does not pair one curve with each target")));
+    let n_curves: usize = rd_u32(raw, hdr + 0x20)? as usize;
+    for (cnt, have, stride, want) in [(0x10, n, 0x14, 8), (0x20, n_curves, 0x24, 8), (0x30, n_curves, 0x34, 1)] {
+        if rd_u32(raw, hdr + cnt)? as usize != have || rd_u32(raw, hdr + stride)? != want {
+            return Err(E::Msg(format!("flair buil: animation {anim} does not pair one mode with each curve")));
         }
     }
     let old: Vec<Vec<u8>> = anim_targets(raw, anim)?;
@@ -925,43 +942,44 @@ pub fn append_anim_target(raw: &[u8], anim: &str, like: &str, kind: u8, pane_idx
     }
     let mut tgts: Vec<u64> = anim_target_ptrs(raw, hdr)?.into_iter().map(|t| t as u64).collect();
     let curves_ptr: usize = rd_addr(raw, hdr + 0x18)?;
-    let mut curves: Vec<u64> = (0..n).map(|k| rd_u64(raw, curves_ptr + k * 8)).collect::<Res<Vec<u64>>>()?;
+    let mut curves: Vec<u64> = (0..n_curves).map(|k| rd_u64(raw, curves_ptr + k * 8)).collect::<Res<Vec<u64>>>()?;
     let modes_ptr: usize = rd_addr(raw, hdr + 0x28)?;
-    let mut modes: Vec<u8> = raw.get(modes_ptr..modes_ptr + n).ok_or_else(cut)?.to_vec();
+    let mut modes: Vec<u8> = raw.get(modes_ptr..modes_ptr + n_curves).ok_or_else(cut)?.to_vec();
     let like_at: usize = usize::try_from(tgts[from]).map_err(|_| cut())?;
-    if usize::from(rd_u16(raw, like_at + 8)?) != from {
-        return Err(E::Format("flair buil: animation target does not name its own curve"));
+    let own_curve: usize = usize::from(rd_u16(raw, like_at + 8)?);
+    if own_curve >= n_curves || rd::<1>(raw, like_at + TARGET_CURVES)? != [1] {
+        return Err(E::Format("flair buil: animation target does not have one curve of its own"));
     }
 
-    let curve: usize = usize::try_from(curves[from]).map_err(|_| cut())?;
+    let curve: usize = usize::try_from(curves[own_curve]).map_err(|_| cut())?;
     let curve_sz: usize = curve_size(raw, curve)?;
 
     let tgt_at: usize = p.alloc(ANIM_TARGET_SZ);
     let curve_at: usize = p.alloc(curve_sz);
     let tgts_at: usize = p.alloc((n + 1) * 8);
-    let curves_at: usize = p.alloc((n + 1) * 8);
-    let modes_at: usize = p.alloc(n + 1);
+    let curves_at: usize = p.alloc((n_curves + 1) * 8);
+    let modes_at: usize = p.alloc(n_curves + 1);
     let delta: usize = p.delta();
     let name_off: u64 = p.add_raw(&target);
     let mut head: Vec<u8> = p.head(delta)?;
 
     let mut tgt: Vec<u8> = raw.get(like_at..like_at + ANIM_TARGET_SZ).ok_or_else(cut)?.to_vec();
     wr_u64(&mut tgt, 0, name_off)?;
-    wr_u16(&mut tgt, 8, to16(n)?)?;
+    wr_u16(&mut tgt, 8, to16(n_curves)?)?;
     p.put(tgt_at, &tgt)?;
     tgts.push(tgt_at as u64);
     let own: Vec<u8> = clone_obj(&head, curve, curve_sz, curve_at)?;
     p.put(curve_at, &own)?;
     curves.push(curve_at as u64);
-    modes.push(modes[from]);
+    modes.push(modes[own_curve]);
     p.put_u64s(tgts_at, &tgts)?;
     p.put_u64s(curves_at, &curves)?;
     p.put(modes_at, &modes)?;
     for (at, v) in [(0x08, tgts_at), (0x18, curves_at), (0x28, modes_at)] {
         wr_u64(&mut head, hdr + at, v as u64)?;
     }
-    for at in [0x10, 0x20, 0x30] {
-        wr_u32(&mut head, hdr + at, to32(n + 1)?)?;
+    for (at, have) in [(0x10, n), (0x20, n_curves), (0x30, n_curves)] {
+        wr_u32(&mut head, hdr + at, to32(have + 1)?)?;
     }
 
     let out: Vec<u8> = p.finish(head, delta)?;
@@ -1319,6 +1337,59 @@ mod tests {
     }
 
     #[test]
+    fn feat_real_romfs_the_compass_names_have_the_hashes_the_game_gives_them() {
+        use crate::compass_tracker::layout::{CLEARED_ANIM, CLEARED_PANE, DUNGEON_CHAIN, LOCKED_ANIM, LOCKED_PANE, READY_ANIM, READY_PANE};
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(BLARC).unwrap()).unwrap();
+        let panes: Vec<(&str, u64)> = [READY_PANE, LOCKED_PANE, CLEARED_PANE].into_iter().chain(DUNGEON_CHAIN.map(|c| c.1)).collect();
+        for (off, names) in [(D0, panes), (ANIM, vec![READY_ANIM, LOCKED_ANIM, CLEARED_ANIM])] {
+            for (name, hash) in names {
+                let mut seen: usize = 0;
+                for e in es.iter().filter(|e| e.name.ends_with(".buil")) {
+                    let dict: Dict = read_dict(&e.data, off).unwrap();
+                    let Some(i) = find_in(&e.data, &dict, name).unwrap() else { continue };
+                    assert_eq!(dict.hashes[i], hash, "{name} in {}", e.name);
+                    assert!(!["MapMenu_00.buil", "PaMapLocationBtn_00.buil"].contains(&e.name.as_str()), "{} already has {name}", e.name);
+                    seen += 1;
+                }
+                assert!(seen > 0, "no layout has {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_real_romfs_anim_target_joins_an_animation_with_more_curves_than_targets() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(BLARC).unwrap()).unwrap();
+        let src: &[u8] = by_name(&es, "MapMenu_00.buil");
+        let last: usize = pane_names(src).unwrap().len() - 1;
+        for (anim, like, kind) in [("MapType", "N_Dungeon_00", VIS_TARGET), ("ChangeToWorld", "N_LocalMapContents_00", 4)] {
+            let (before, had): (Vec<Vec<u8>>, Vec<u64>) = (anim_targets(src, anim).unwrap(), anim_curves(src, anim).unwrap());
+            assert!(had.len() > before.len(), "{anim}");
+            let out: Vec<u8> = append_anim_target(src, anim, like, kind, last).unwrap();
+            let curves: Vec<u64> = anim_curves(&out, anim).unwrap();
+            assert_eq!(curves[..had.len()], had[..], "{anim}");
+            let da: Dict = read_dict(&out, ANIM).unwrap();
+            let hdr: usize = anim_header(&out, &da, need(&out, &da, anim, "animation").unwrap()).unwrap();
+            let ptrs: Vec<usize> = anim_target_ptrs(&out, hdr).unwrap();
+            assert_eq!((ptrs.len(), curves.len(), rd_u32(&out, hdr + 0x30).unwrap() as usize), (before.len() + 1, had.len() + 1, had.len() + 1));
+            let like_idx: usize = pane_view(src, like).unwrap().idx;
+            let from: usize = before.iter().position(|t| pane_of_target(t) == Some((like_idx, kind))).unwrap();
+            let own = |t: usize| -> usize { usize::from(rd_u16(&out, ptrs[t] + 8).unwrap()) };
+            assert_eq!(own(before.len()), had.len(), "{anim}");
+            assert_eq!(out[ptrs[from] + 10..ptrs[from] + ANIM_TARGET_SZ], out[ptrs[before.len()] + 10..ptrs[before.len()] + ANIM_TARGET_SZ]);
+            let modes: usize = rd_addr(&out, hdr + 0x28).unwrap();
+            assert_eq!(out[modes + own(from)], out[modes + had.len()], "{anim}");
+            let lists = |c: u64| -> Vec<Vec<u8>> {
+                [c as usize, c as usize + 8].map(|p| rd_addr(&out, p).unwrap()).map(|h| (rd_addr(&out, h + 8).unwrap(), rd_u32(&out, h + 0x10).unwrap() as usize * 4)).map(|(a, n)| out[a..a + n].to_vec()).to_vec()
+            };
+            assert_eq!(lists(curves[own(from)]), lists(curves[had.len()]), "{anim}");
+            assert!(append_anim_target(&out, anim, like, kind, last).is_err());
+        }
+        assert!(append_anim_target(src, "MapType", "Pa_MapIcon_00", 1, last).is_err());
+    }
+
+    #[test]
     fn real_romfs_null_pane_and_visibility_anim_append_cleanly() {
         let Some(mut rf) = romfs() else { return };
         let raw: Vec<u8> = rf.read_zs(BLARC).unwrap();
@@ -1434,6 +1505,7 @@ mod tests {
         let (play, pause): ((Vec<u8>, Vec<u8>), (Vec<u8>, Vec<u8>)) = (icon("PlayerStatus_00.buil", "P_SubItemBg_00"), icon("MenuOverlay_00.buil", "P_Icon_00"));
         assert_eq!(pause.0, play.0, "pane");
         assert_eq!(pause.1, play.1, "visual");
+        assert!(icon("MapMenu_00.buil", crate::compass_tracker::layout::MENU_TEMPLATE) == play, "a map menu badge is not drawn like a play icon");
     }
 
     #[test]

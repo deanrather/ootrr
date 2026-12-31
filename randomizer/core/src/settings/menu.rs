@@ -588,6 +588,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                 "Dungeon Items",
                 &[
                     Entry::View(&MAPS),
+                    Entry::Plain(crate::progressive_compasses::SETTING),
                     Entry::View(&SMALL_KEYS),
                     Entry::View(&BOSS_KEYS),
                     Entry::View(&DUNGEON_REWARDS),
@@ -1254,6 +1255,7 @@ mod tests {
             (crate::enemy_souls::MODE_SETTING, "dungeon"),
             (crate::enemy_souls::START_SETTING, "dungeon"),
             (crate::gold_souls::SETTING, "dungeon"),
+            (crate::progressive_compasses::SETTING, "dungeon"),
             (crate::skull_repeat::SETTING, "locations"),
             (crate::sot_swap::SETTING, "tweaks"),
             (crate::enhanced_camera::SETTING, "experimental"),

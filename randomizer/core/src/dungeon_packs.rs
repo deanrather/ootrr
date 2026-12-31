@@ -36,6 +36,7 @@ pub enum Kind {
     Boss,
     Map,
     Compass,
+    AreaCompass,
     Soul,
     Tcg,
     Silver,
@@ -63,6 +64,7 @@ impl Kind {
             Kind::Boss => "BossKey",
             Kind::Map => "Map",
             Kind::Compass => "Compass",
+            Kind::AreaCompass => "AreaCompass",
             Kind::Soul => "Soul",
             Kind::Tcg => "TCGKey",
             Kind::Silver => crate::slice::silver::KIND,
@@ -74,7 +76,7 @@ impl Kind {
             Kind::Small | Kind::Tcg => "Item_Dungeon_SmallKey",
             Kind::Boss => "Item_Dungeon_BossKey",
             Kind::Map => "Item_Dungeon_Map",
-            Kind::Compass | Kind::Soul | Kind::Silver => "Item_Dungeon_Compass",
+            Kind::Compass | Kind::AreaCompass | Kind::Soul | Kind::Silver => "Item_Dungeon_Compass",
         }
     }
 
@@ -88,6 +90,7 @@ impl Kind {
     pub fn look(self) -> Option<&'static str> {
         match self {
             Kind::Map => Some(Kind::Map.vanilla()),
+            Kind::AreaCompass => Some(crate::compass_gold::ACTOR),
             Kind::Soul => Some(crate::soul_model::TOKEN),
             Kind::Silver => Some(crate::slice::silver::TOKEN),
             _ => None,
@@ -129,6 +132,9 @@ pub fn of(d: &Data, item: &str) -> Option<Pack> {
 }
 
 pub fn of_item(i: &Item) -> Option<Pack> {
+    if let Some(a) = crate::progressive_compasses::area_of_item(&i.name) {
+        return Some(Pack { kind: Kind::AreaCompass, dungeon: a.tag });
+    }
     let kind: Kind = Kind::of(&i.kind)?;
     let dungeon: &'static str = match kind {
         Kind::Soul => crate::boss_souls::of_item(&i.name)?.tag,
@@ -144,6 +150,9 @@ pub fn by_name(name: &str) -> Option<Pack> {
         return Some(Pack { kind: Kind::Soul, dungeon: item::TAG });
     }
     let rest: &str = name.strip_prefix("Obj_")?;
+    if let Some(t) = rest.strip_prefix(Kind::AreaCompass.tag()).and_then(|r| r.strip_prefix('_')) {
+        return crate::progressive_compasses::area_of_tag(t).map(|a| Pack { kind: Kind::AreaCompass, dungeon: a.tag });
+    }
     if let Some(t) = rest.strip_prefix(Kind::Soul.tag()).and_then(|r| r.strip_prefix('_')) {
         return crate::boss_souls::of_tag(t).map(|b| Pack { kind: Kind::Soul, dungeon: b.tag });
     }
@@ -223,6 +232,10 @@ fn push(f: &mut Flow, kind: Ev) -> Res<u16> {
 }
 
 pub fn credit(f: &mut Flow, p: Pack, end: u16) -> Res<u16> {
+    credit_with(f, p, end, false)
+}
+
+pub fn credit_with(f: &mut Flow, p: Pack, end: u16, progressive: bool) -> Res<u16> {
     let (a, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
     let d: &str = p.dungeon;
     match p.kind {
@@ -234,9 +247,20 @@ pub fn credit(f: &mut Flow, p: Pack, end: u16) -> Res<u16> {
         }
         Kind::Tcg => crate::slice::tcg_keys::doors(f, end),
         Kind::Silver => crate::slice::silver::count_of(f, d, end),
+        Kind::AreaCompass => {
+            let ac: &crate::progressive_compasses::AreaCompass = crate::progressive_compasses::area_of_tag(d).ok_or_else(|| E::Msg(format!("dungeon packs: {d} is not an area compass")))?;
+            push(f, Ev::Action { next: end, actor: a, act: set, params: Some(set_bool(ac.flag.to_string())) })
+        }
         Kind::Soul => {
             let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(d).ok_or_else(|| E::Msg(format!("dungeon packs: {d} is not a boss soul")))?;
             push(f, Ev::Action { next: end, actor: a, act: set, params: Some(set_bool(b.flag.to_string())) })
+        }
+        Kind::Compass if progressive => {
+            let t1: u16 = push(f, Ev::Action { next: end, actor: a, act: set, params: Some(set_bool(flag(d, "IsGetCompass"))) })?;
+            let t2: u16 = push(f, Ev::Action { next: end, actor: a, act: set, params: Some(set_bool(crate::progressive_compasses::tier2_flag(d))) })?;
+            let (qa, q): (u16, u16) = crate::progressive::ensure(f, HOLDER, "EventQueryIsGameDataBool")?;
+            let c: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(flag(d, "IsGetCompass")))] };
+            push(f, Ev::Switch { actor: qa, query: q, cases: vec![Case { val: 0, ev: t2 }, Case { val: 1, ev: t1 }], params: Some(c) })
         }
         k => {
             let g: crate::dungeon_grant::Kind = match k {
@@ -260,9 +284,13 @@ pub fn named(packs: &BS<Pack>) -> BM<String, Pack> {
 }
 
 pub fn chain(f: &mut Flow, data: &str, packs: &BM<String, Pack>, then: u16) -> Res<u16> {
+    chain_with(f, data, packs, then, false)
+}
+
+pub fn chain_with(f: &mut Flow, data: &str, packs: &BM<String, Pack>, then: u16, progressive: bool) -> Res<u16> {
     let mut miss: u16 = then;
     for (n, p) in packs.iter().rev() {
-        let hit: u16 = credit(f, *p, then)?;
+        let hit: u16 = credit_with(f, *p, then, progressive)?;
         miss = ask(f, data, n, hit, miss)?;
     }
     Ok(miss)
@@ -286,6 +314,10 @@ fn hooked(f: &Flow) -> bool {
 }
 
 pub fn patch_get(f: &mut Flow, i: usize, name: &str, packs: &BM<String, Pack>) -> Res<()> {
+    patch_get_with(f, i, name, packs, false)
+}
+
+pub fn patch_get_with(f: &mut Flow, i: usize, name: &str, packs: &BM<String, Pack>, progressive: bool) -> Res<()> {
     let then: u16 = match f.events.get(i) {
         Some(e) if e.name == name => next_of(&e.kind).ok_or_else(|| E::Msg(format!("dungeon packs: {name} of {} is not an action", f.name)))?,
         _ => return Err(E::Msg(format!("dungeon packs: event {i} of {} is not the pouch add {name}, the game files differ", f.name))),
@@ -293,7 +325,7 @@ pub fn patch_get(f: &mut Flow, i: usize, name: &str, packs: &BM<String, Pack>) -
     if packs.is_empty() || hooked(f) {
         return Ok(());
     }
-    let first: u16 = chain(f, PICKED, packs, then)?;
+    let first: u16 = chain_with(f, PICKED, packs, then, progressive)?;
     set_next(&mut f.events[i].kind, first);
     Ok(())
 }
@@ -311,6 +343,10 @@ pub fn shop_grants(f: &Flow) -> Vec<usize> {
 }
 
 pub fn patch_shop(f: &mut Flow, packs: &BS<Pack>) -> Res<()> {
+    patch_shop_with(f, packs, false)
+}
+
+pub fn patch_shop_with(f: &mut Flow, packs: &BS<Pack>, progressive: bool) -> Res<()> {
     let grants: Vec<usize> = shop_grants(f);
     if grants.len() != SHOP_GRANTS {
         return Err(E::Msg(format!("dungeon packs: the shop flow grants {} times and not {SHOP_GRANTS}, the game files differ", grants.len())));
@@ -320,7 +356,7 @@ pub fn patch_shop(f: &mut Flow, packs: &BS<Pack>) -> Res<()> {
     }
     for g in grants {
         let then: u16 = next_of(&f.events[g].kind).ok_or(E::Format("dungeon packs: a shop grant has no next"))?;
-        let first: u16 = chain(f, ON_SALE, &named(packs), then)?;
+        let first: u16 = chain_with(f, ON_SALE, &named(packs), then, progressive)?;
         set_next(&mut f.events[g].kind, first);
     }
     Ok(())
@@ -331,22 +367,30 @@ fn flow_mut<'a>(b: &'a mut Bf, name: &str) -> Res<&'a mut Flow> {
 }
 
 pub fn shop_file(raw: &[u8], packs: &BS<Pack>) -> Res<Vec<u8>> {
+    shop_file_with(raw, packs, false)
+}
+
+pub fn shop_file_with(raw: &[u8], packs: &BS<Pack>, progressive: bool) -> Res<Vec<u8>> {
     if packs.is_empty() {
         return Ok(raw.to_vec());
     }
     let mut b: Bf = Bf::parse(raw)?;
     let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("dungeon packs: the shop flow file holds no flow"))?;
-    patch_shop(f, packs)?;
+    patch_shop_with(f, packs, progressive)?;
     let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
 
 pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &Path, packs: &BM<String, Pack>) -> Res<()> {
+    stage_with(rf, late, work, packs, false)
+}
+
+pub fn stage_with(rf: &mut Romfs, late: &mut Vec<Out>, work: &Path, packs: &BM<String, Pack>, progressive: bool) -> Res<()> {
     if packs.is_empty() {
         return Ok(());
     }
     for (flow, i, name) in GETS {
-        crate::story_skip::stage_late(rf, late, work, flow, |b| patch_get(flow_mut(b, flow)?, i, name, packs))?;
+        crate::story_skip::stage_late(rf, late, work, flow, |b| patch_get_with(flow_mut(b, flow)?, i, name, packs, progressive))?;
     }
     Ok(())
 }
@@ -424,6 +468,16 @@ pub fn shop_text(text: &str) -> String {
     text.replacen("You found the soul of", "The soul of", 1).replacen(" can now be ", " can be ", 1)
 }
 
+fn area_text(m: &mut Msbt, own: &str, tag: &str) -> Res<()> {
+    let a: &crate::progressive_compasses::AreaCompass = crate::progressive_compasses::area_of_tag(tag).ok_or_else(|| E::Msg(format!("dungeon packs: {tag} is not an area compass")))?;
+    let cap: String = crate::compass_gold::caption();
+    m.put_markup(&format!("{own}_Name"), a.item)?;
+    m.put_markup(&format!("{own}_GetMessage"), &crate::compass_gold::area_line(a))?;
+    m.put_markup(&format!("{own}_GetCaption"), &cap)?;
+    m.put_markup(&crate::shelf::text::caption(own), &cap)?;
+    Ok(())
+}
+
 pub fn put_texts(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: bool, door: Option<&Pg>) -> Res<()> {
     put_texts_with(m, places, own, p, english, door, false)
 }
@@ -436,6 +490,8 @@ pub fn put_texts_with(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: 
         tcg_text(m, own, english)?;
     } else if p.kind == Kind::Silver {
         silver_text(m, own, p.dungeon)?;
+    } else if p.kind == Kind::AreaCompass {
+        area_text(m, own, p.dungeon)?;
     } else {
         let plain: Vec<Tok> = text_of(m, &format!("{v}_Name"))?;
         let item: Vec<Tok> = if p.kind == Kind::Small { crate::dungeon_text::ring_item(&plain, crate::key_rings::amount(p.dungeon), english)? } else { plain };

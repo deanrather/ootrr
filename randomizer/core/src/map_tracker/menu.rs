@@ -28,11 +28,12 @@ pub fn anim_path(pin: &str, badge: Badge) -> String {
     format!("{WORLD_PART}/{pin}/{}", layout::anim_of(badge))
 }
 
-fn open_spot(a: &Ainb) -> Res<(usize, usize)> {
+pub(crate) fn open_spot(a: &Ainb) -> Res<(usize, usize)> {
     let opens: Vec<usize> = a.find_els(OPEN_NODE);
     let [open]: [usize; 1] = opens.try_into().map_err(|_| E::Format("map tracker: the map graph does not open the map in one place"))?;
     let (root, _): (usize, usize) = a.parent_of(open)?;
-    let stops: Vec<usize> = a.find_els(STOP_NODE).into_iter().filter(|&i| a.in_str(i, "ScreenName") == Some(SCREEN)).collect();
+    let ours = |i: usize| a.in_str(i, "AnimationName").is_some_and(|n| n.starts_with(WORLD_PART));
+    let stops: Vec<usize> = a.find_els(STOP_NODE).into_iter().filter(|&i| a.in_str(i, "ScreenName") == Some(SCREEN) && !ours(i)).collect();
     if a.el_type(root) != SIMULTANEOUS || stops.is_empty() {
         return Err(E::Format("map tracker: the map graph does not start the open animation where the map opens"));
     }
@@ -48,7 +49,7 @@ fn open_spot(a: &Ainb) -> Res<(usize, usize)> {
     Ok((root, at))
 }
 
-fn add_visit_struct(a: &mut Ainb) -> Res<usize> {
+pub(crate) fn add_visit_struct(a: &mut Ainb) -> Res<usize> {
     let name: Vec<u8> = str_val(a, VISIT);
     a.add_node(
         &Spec::query(STRUCT_NODE, "ootrr-map#visits")
@@ -59,7 +60,7 @@ fn add_visit_struct(a: &mut Ainb) -> Res<usize> {
     )
 }
 
-fn add_visit_member(a: &mut Ainb, visits: usize, member: &str, seed: &str) -> Res<usize> {
+pub(crate) fn add_visit_member(a: &mut Ainb, visits: usize, member: &str, seed: &str) -> Res<usize> {
     let name: Vec<u8> = str_val(a, member);
     let query: usize = a.add_node(
         &Spec::query(MEMBER_NODE, seed)
@@ -93,6 +94,19 @@ fn add_visited(a: &mut Ainb, visits: usize, pin: &str) -> Res<usize> {
     any.ok_or(E::Format("map tracker: a pin has no visited flag"))
 }
 
+pub(crate) fn add_gate(a: &mut Ainb, seed: &str, input: usize, yes: usize, no: usize) -> Res<usize> {
+    let mut sel: Spec = Spec::composite(BOOL_SELECTOR, seed)
+        .prop(S32, "CalculateTiming", vec![0; 4])
+        .prop(BOOL, "ChildFrameSync", vec![0; 4])
+        .prop(BOOL, "InputValue", vec![0; 4])
+        .prop(BOOL, "IsNoSelectWhenChildBusy", vec![0; 4])
+        .linked(BOOL, "Input", input, 0)
+        .kid(yes, "True")
+        .kid(no, "False");
+    sel.link_extra = 8;
+    a.add_node(&sel)
+}
+
 fn add_badge(a: &mut Ainb, visits: usize, pin: &str, badge: Badge) -> Res<usize> {
     let visited: usize = add_visited(a, visits, pin)?;
     let flag: Vec<u8> = str_val(a, &flag_name(pin));
@@ -119,17 +133,7 @@ fn add_badge(a: &mut Ainb, visits: usize, pin: &str, badge: Badge) -> Res<usize>
             .constant(STR, "AnimationName", anim)
             .constant(STR, "ScreenName", screen),
     )?;
-    let seed: String = format!("ootrr-map#gate-{pin}");
-    let mut sel: Spec = Spec::composite(BOOL_SELECTOR, &seed)
-        .prop(S32, "CalculateTiming", vec![0; 4])
-        .prop(BOOL, "ChildFrameSync", vec![0; 4])
-        .prop(BOOL, "InputValue", vec![0; 4])
-        .prop(BOOL, "IsNoSelectWhenChildBusy", vec![0; 4])
-        .linked(BOOL, "Input", visited, 0)
-        .kid(yes, "True")
-        .kid(no, "False");
-    sel.link_extra = 8;
-    a.add_node(&sel)
+    add_gate(a, &format!("ootrr-map#gate-{pin}"), visited, yes, no)
 }
 
 pub fn patch(raw: &[u8], pins: &BM<&'static str, Badge>) -> Res<Vec<u8>> {

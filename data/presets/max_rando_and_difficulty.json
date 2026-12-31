@@ -127,6 +127,7 @@
     "minibosses_anywhere": true,
     "shuffle_gold_skulltula_souls": "one",
     "extra_darkness": 9,
-    "enemy_enhancements": true
+    "enemy_enhancements": true,
+    "progressive_compasses": true
   }
 }

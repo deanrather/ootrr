@@ -7,6 +7,7 @@ use ootrr_game::tex::astc::recolor::Tables;
 use ootrr_game::tex::image::Img;
 use ootrr_game::tex::{bntx, swizzle};
 
+use crate::compass_tracker::layout as compass;
 use crate::error::{Error as E, Res};
 use crate::flair::buil::{self, NullPaneSpec as Nps, PictureSpec as Pic, TextBoxSpec as Tbs, VisAnimSpec as Vas};
 use crate::flair::layout::{Layout, Place, Screen};
@@ -39,7 +40,7 @@ pub const HUD_SHOWN_FRAME: f32 = 1.0;
 pub const HUD_HIDDEN_FRAME: f32 = 0.0;
 
 const EXPECTED_BUIL_COPIES: usize = 4;
-const SLOT_UV_U1: f32 = 2.0 / 3.0;
+const SLOT_UV_U1: f32 = 7.0 / 12.0;
 
 const SLOT_PANES: [&str; 2] = ["P_HUDBg_00", "P_ShortcutBg_01"];
 
@@ -89,9 +90,13 @@ const BADGE_X: usize = 264;
 pub const MAP_BADGE_X: usize = 326;
 pub const MAP_WOTH_CY: usize = 62;
 pub const MAP_FOOL_CY: usize = 126;
+pub const COMPASS_BADGE_X: usize = 388;
+pub const COMPASS_READY_CY: usize = 62;
+pub const COMPASS_LOCKED_CY: usize = 126;
+pub const COMPASS_CLEARED_CY: usize = 190;
 
 pub const fn virt_canvas_w(w: usize) -> usize {
-    (w * 3).div_ceil(2)
+    (w * 12).div_ceil(7)
 }
 
 pub fn icon_uv(x: usize, cy: usize) -> ((f32, f32), (f32, f32)) {
@@ -390,6 +395,9 @@ pub fn compose_virtual(vanilla: &Img) -> Img {
     for (icon, cy) in [(crate::map_tracker::TRIFORCE_RGBA, MAP_WOTH_CY), (crate::map_tracker::FOOLISH_RGBA, MAP_FOOL_CY)] {
         draw_icon(&mut virt, icon, MAP_BADGE_X, cy, ICON_SIZE);
     }
+    for (icon, cy) in [(compass::READY_RGBA, COMPASS_READY_CY), (compass::LOCKED_RGBA, COMPASS_LOCKED_CY), (compass::CLEARED_RGBA, COMPASS_CLEARED_CY)] {
+        draw_icon(&mut virt, icon, COMPASS_BADGE_X, cy, ICON_SIZE);
+    }
     virt
 }
 
@@ -527,7 +535,11 @@ mod tests {
     const BC4_UNORM: u32 = 0x1d01;
 
     fn slot_tex_w(w: usize) -> usize {
-        (w * 2 + 1) / 3
+        (w * 7).div_ceil(12)
+    }
+
+    fn badge_tex_x() -> usize {
+        BADGE_X * 7 / 12
     }
 
     fn count_alpha_rect(im: &Img, x0: usize, x1: usize, y0: usize, y1: usize) -> usize {
@@ -576,8 +588,10 @@ mod tests {
                 }
             }
         }
-        assert!(min_x >= BADGE_X && max_x < MAP_BADGE_X + ICON_SIZE, "icons drawn outside their columns: {min_x}..{max_x}");
-        assert_eq!(count_alpha_rect(&virt, BADGE_X + ICON_SIZE, MAP_BADGE_X, 0, virt.h), 0, "an icon reaches between the two columns");
+        assert!(min_x >= BADGE_X && max_x < COMPASS_BADGE_X + ICON_SIZE, "icons drawn outside their columns: {min_x}..{max_x}");
+        for (left, right) in [(BADGE_X, MAP_BADGE_X), (MAP_BADGE_X, COMPASS_BADGE_X)] {
+            assert_eq!(count_alpha_rect(&virt, left + ICON_SIZE, right, 0, virt.h), 0, "an icon reaches between the columns at {left} and {right}");
+        }
 
         for cy in ICON_ROWS {
             let y0: usize = cy - ICON_SIZE / 2;
@@ -590,7 +604,9 @@ mod tests {
         assert!(count_alpha_rect(&canvas, bx0, canvas.w, 172, 208) > 100);
 
         let half: usize = ICON_CUT / 2;
-        for (x, cy) in ICON_ROWS.map(|cy| (BADGE_X, cy)).into_iter().chain([(MAP_BADGE_X, MAP_WOTH_CY), (MAP_BADGE_X, MAP_FOOL_CY)]) {
+        let marks: [(usize, usize); 5] =
+            [(MAP_BADGE_X, MAP_WOTH_CY), (MAP_BADGE_X, MAP_FOOL_CY), (COMPASS_BADGE_X, COMPASS_READY_CY), (COMPASS_BADGE_X, COMPASS_LOCKED_CY), (COMPASS_BADGE_X, COMPASS_CLEARED_CY)];
+        for (x, cy) in ICON_ROWS.map(|cy| (BADGE_X, cy)).into_iter().chain(marks) {
             let cx: usize = x + ICON_SIZE / 2;
             assert!(cx + half <= virt.w && cy + half <= virt.h, "the cut at {x} {cy} leaves the sheet");
             let (all, icon): (usize, usize) =
@@ -866,7 +882,7 @@ mod tests {
         assert_eq!(failed, 0);
         assert_eq!(dec.at(slot_w + 4, 8), [0, 0, 0, 0]);
         assert_eq!(dec.at(slot_w + 4, tex.h - 8), [0, 0, 0, 0]);
-        let badge_tex_x: usize = (BADGE_X * 2) / 3;
+        let badge_tex_x: usize = badge_tex_x();
         let (van, _): (Img, usize) = bntx::decode(&vanilla, bntx::find(&vts, TEX_NAME).unwrap()).unwrap();
         let want: Img = compose_canvas(&van);
         let (mut off, mut n): (u64, u64) = (0, 0);
@@ -908,7 +924,7 @@ mod tests {
         assert!(hud_out.is_file());
 
         let mut rf: Romfs = Romfs::open(&p).unwrap();
-        let badge_tex_x: usize = (BADGE_X * 2) / 3;
+        let badge_tex_x: usize = badge_tex_x();
         let hud_raw: Vec<u8> = rf.zs.decompress(&fs::read(&hud_out).unwrap()).unwrap();
         let ts: Vec<bntx::Tex> = bntx::parse(&hud_raw).unwrap();
         let tex: &bntx::Tex = bntx::find(&ts, TEX_NAME).unwrap();

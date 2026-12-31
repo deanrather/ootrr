@@ -77,8 +77,9 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     let hearts: bool = HEART_GOALS.iter().any(|k| s.settings.get(k) == Some(&Val::Str("hearts".to_string())));
     let soul_mode: crate::enemy_souls::Mode = crate::enemy_souls::mode_of(over);
     let souls: bool = soul_mode == crate::enemy_souls::Mode::Enemies;
+    let compasses: bool = crate::progressive_compasses::wanted(over);
     for it in &d.items {
-        if it.name == crate::enemy_health_bars::item::ITEM && !crate::enemy_health_bars::item::wanted(over) {
+        if (it.name == crate::enemy_health_bars::item::ITEM && !crate::enemy_health_bars::item::wanted(over)) || (!compasses && crate::progressive_compasses::is_region(&it.name)) {
             continue;
         }
         if crate::enemy_souls::is_item(&it.name) {

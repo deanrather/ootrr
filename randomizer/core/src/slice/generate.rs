@@ -129,10 +129,14 @@ pub fn allowed(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     }
     let here: Option<&str> = w.regions[w.locs[l].region].dungeon.as_deref();
-    if scoped(p, &i.kind) {
+    let regional: bool = crate::progressive_compasses::is_region(&i.name);
+    if regional && !crate::progressive_compasses::spot_ok(d, p, i, name) {
+        return false;
+    }
+    if !regional && scoped(p, &i.kind) {
         return i.dungeon.is_some() && i.dungeon.as_deref() == here;
     }
-    if crate::slice::dungeon_items::handles(p, &i.kind) {
+    if !regional && crate::slice::dungeon_items::handles(p, &i.kind) {
         return crate::slice::dungeon_items::spot_ok(d, w, p, i, l);
     }
     if p.keys_roam() && i.kind == "SmallKey" {
@@ -567,6 +571,10 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     }
     let gem: Vec<String> = crate::agony_stone::pool(d, w, p, free, &mut base)?;
     p.notes.extend(gem);
+    if p.compasses {
+        let n: Vec<String> = crate::progressive_compasses::add(d, w, p, free, &mut base)?;
+        p.notes.extend(n);
+    }
     if p.rewards.trade {
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, w, free, &mut base)?;
         p.notes.extend(n);
@@ -904,6 +912,11 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
             stay_notes.push(m);
         }
         need = Some(n);
+    }
+    if p.compasses && !p.no_logic && p.keys.map != Keep::Start && !pk.free.is_empty() && !hearts_only && gt.is_none() {
+        let held: Vec<LocId> = plan.iter().map(|x| x.0).chain(stays_used.iter().map(|x| x.0)).collect();
+        let mut cr: Rng = Rng::from_text(&format!("{seed} early compasses"));
+        crate::progressive_compasses::place_early(d, &w, &p, &pk.free, &held, &ok, &mut got, &mut cr);
     }
     if p.skulls != crate::slice::skulls::Mode::Off {
         crate::slice::skulls::check_tokens(&w, &vanilla, &got)?;

@@ -167,8 +167,12 @@ pub fn group(folder: &str) -> Option<&'static str> {
     GROUPS.iter().find(|(_, f)| f.contains(&folder)).map(|(g, _)| *g)
 }
 
-fn near(d: &Data, i: &Item, name: &str) -> bool {
+pub fn near(d: &Data, p: &Plan, i: &Item, name: &str) -> bool {
     let home: Option<&str> = i.dungeon.as_deref().and_then(struct_of).and_then(group);
+    if p.compasses && i.kind == crate::progressive_compasses::KIND {
+        let own: Option<&str> = crate::progressive_compasses::region_of(&i.name).or(home);
+        return own.is_some() && own == crate::progressive_compasses::area_group(d, name);
+    }
     let at: Option<&str> = d.cat.by_name(name).map(|c| c.folder.as_str()).and_then(group);
     home.is_some() && home == at
 }
@@ -182,7 +186,7 @@ pub fn allowed(d: &Data, w: &World, p: &Plan, i: &Item, l: LocId) -> bool {
     let spot: bool = match k {
         Keep::AnyDungeon => here.is_some(),
         Keep::Overworld => here.is_none(),
-        Keep::Regional => here == i.dungeon.as_deref() || near(d, i, name),
+        Keep::Regional => here == i.dungeon.as_deref() || near(d, p, i, name),
         Keep::Anywhere | Keep::Start => true,
         Keep::Vanilla | Keep::Dungeon | Keep::Lacs | Keep::Triforce => false,
     };
@@ -200,7 +204,7 @@ pub fn spot_ok(d: &Data, w: &World, p: &Plan, i: &Item, l: LocId) -> bool {
     let spot: bool = match k {
         Keep::AnyDungeon => here.is_some(),
         Keep::Overworld => here.is_none(),
-        Keep::Regional => here == i.dungeon.as_deref() || near(d, i, &w.locs[l].name),
+        Keep::Regional => here == i.dungeon.as_deref() || near(d, p, i, &w.locs[l].name),
         Keep::Anywhere | Keep::Start => true,
         Keep::Vanilla | Keep::Dungeon | Keep::Lacs | Keep::Triforce => false,
     };
@@ -280,6 +284,9 @@ pub fn grants(d: &Data, seed: &SeedFile, p: &Plan) -> Res<Grants> {
         let Some(i) = d.item(item) else {
             continue;
         };
+        if crate::progressive_compasses::is_region(item) {
+            continue;
+        }
         let Some(k) = Kind::of(&i.kind).filter(|k| sweep.contains(k)) else {
             continue;
         };
@@ -304,7 +311,7 @@ pub fn grants(d: &Data, seed: &SeedFile, p: &Plan) -> Res<Grants> {
             credits.insert(r.hash, (k, s));
         }
     }
-    Ok(Grants { skip, sweep, credits, wrapped })
+    Ok(Grants { skip, sweep, credits, wrapped, progressive: p.compasses })
 }
 
 pub fn apply(file: &str, raw: &[u8], prev: Option<Edited>, g: &Grants, m: &mut Marks) -> Res<Option<Edited>> {
