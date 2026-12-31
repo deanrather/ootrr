@@ -2,6 +2,7 @@ use super::content::Plan;
 use super::quest::Quest;
 use crate::error::Res;
 
+mod cows;
 mod endgame;
 mod goals;
 mod great_fairies;
@@ -9,7 +10,19 @@ pub mod keys;
 mod master_sword;
 mod mighty_foes;
 mod silver;
+mod skulltula;
 
 pub fn all(p: &Plan) -> Res<Vec<Quest>> {
-    Ok([great_fairies::quests(p)?, master_sword::quests(p)?, goals::quests(p)?, mighty_foes::quests(p)?, keys::quests(p)?, silver::quests(p)?, endgame::quests(p)?].concat())
+    Ok([
+        great_fairies::quests(p)?,
+        master_sword::quests(p)?,
+        goals::quests(p)?,
+        skulltula::quests(p)?,
+        mighty_foes::quests(p)?,
+        keys::quests(p)?,
+        silver::quests(p)?,
+        endgame::quests(p)?,
+        cows::quests(p)?,
+    ]
+    .concat())
 }
