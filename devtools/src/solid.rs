@@ -279,6 +279,19 @@ impl Solid {
         best
     }
 
+    pub fn ray_but(&self, from: V3, dir: V3, max: f64, without: u16) -> Option<Hit> {
+        let mut best: Option<Hit> = None;
+        for k in self.along(from, dir, max) {
+            if !stops(self.flags[k]) || self.flags[k] & without != 0 {
+                continue;
+            }
+            if let Some(h) = self.cross_at(k, from, dir, max).filter(|h| best.is_none_or(|b| h.far < b.far)) {
+                best = Some(h);
+            }
+        }
+        best
+    }
+
     pub fn out_of(&self, of: u64, from: V3, dir: V3, max: f64) -> bool {
         let mut all: Vec<Hit> = self.along(from, dir, max).filter(|k| self.of[*k] == of && stops(self.flags[*k])).filter_map(|k| self.cross_at(k, from, dir, max)).collect();
         all.sort_by(|a, b| a.far.total_cmp(&b.far));

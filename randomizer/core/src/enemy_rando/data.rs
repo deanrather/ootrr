@@ -1195,13 +1195,17 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
     let raw: &[u8] = *EXTRA_FILLS.get(index).ok_or_else(|| E::Msg(format!("enemy data: extra fill {index} out of range (0..{})", EXTRA_FILLS.len())))?;
     let b: Vec<u8> = Zs::new().decompress(raw)?;
     let t: String = String::from_utf8(b).map_err(|e| E::Msg(format!("enemy data: extra fill {index}: invalid utf-8: {e}")))?;
+    extra_rows(&t, &format!("enemy_extras/{index}.tsv"))
+}
+
+pub fn extra_rows(t: &str, file: &str) -> Res<Vec<Placement>> {
     let d: &Data = data()?;
     let mut out: Vec<Placement> = Vec::new();
     for (i, line) in t.lines().enumerate() {
         if line.is_empty() {
             continue;
         }
-        let w: String = format!("enemy_extras/{index}.tsv line {}", i + 1);
+        let w: String = format!("{file} line {}", i + 1);
         let w: &str = &w;
         let c: Vec<&str> = line.split('\t').collect();
         if c.len() != 11 {

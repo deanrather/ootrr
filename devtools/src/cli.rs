@@ -141,6 +141,7 @@ fn answer(o: &Opts) -> Ask<Said> {
         "check-retarget" => crate::check_retarget::cli(&mut s, o),
         "water" => crate::water::cli(&mut s, o),
         "verify-placements" => crate::verify_placements::cli(&mut s, o),
+        "audit-placements" => crate::placement_audit::cli(&mut s, o),
         c => Err(No::from(format!("{c} is no command"))),
     }
 }

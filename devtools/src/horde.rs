@@ -55,7 +55,7 @@ pub const WATER_ROOF: f32 = 10.0;
 pub const RESHUFFLE_VANILLA_WEIGHT: usize = 25;
 pub const RESHUFFLE_BASE_WEIGHT: usize = 75;
 pub const RESHUFFLE_BASE_SHARES: [usize; 3] = [55, 25, 20];
-pub const TRIES: usize = 40;
+pub const TRIES: usize = 80;
 pub const MAX_FACE: f32 = 20000.0;
 pub const MIN_PATCH: f32 = 150.0;
 pub const LIVED: f32 = 1.0;
@@ -240,7 +240,17 @@ pub struct Spot {
     pub yaw: f32,
     pub room: Option<i32>,
     pub floor: f32,
+    pub turn: Option<f32>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fixed {
+    pub at: [f32; 3],
+    pub floor: f32,
+    pub turn: Option<f32>,
+}
+
+pub type Gate<'a> = dyn Fn(&Kind, [f32; 3], f32) -> Result<Fixed, &'static str> + 'a;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plan {
@@ -248,6 +258,7 @@ pub struct Plan {
     pub spots: Vec<Spot>,
     pub moving: usize,
     pub underwater: usize,
+    pub refused: BTreeMap<&'static str, usize>,
     pub mix: Mix,
     pub room_caps: BTreeMap<i32, usize>,
 }
@@ -725,7 +736,7 @@ impl Ctx<'_> {
         Some((self.g.point_in(f as usize, rng), f))
     }
 
-    fn wet_at(&self, k: &Kind, p: [f32; 3], asked: bool, under: Option<&UnderWater>) -> Option<[f32; 3]> {
+    fn wet_at(&self, k: &Kind, p: [f32; 3], asked: bool, under: Option<&UnderWater>, gated: bool) -> Option<[f32; 3]> {
         if asked && under.is_some_and(|f| !f([p[0], p[1] - 0.2, p[2]])) {
             return None;
         }
@@ -749,13 +760,13 @@ impl Ctx<'_> {
             return Some([p[0], at_y, p[2]]);
         }
         let dry: f32 = if asked { RESHUFFLE_WATER_DRY } else { WATER_DRY };
-        if self.g.floor_near(p[0], p[1], p[2], dry, dry).is_some() || !self.open_water_with(p, asked) {
+        if (!gated && self.g.floor_near(p[0], p[1], p[2], dry, dry).is_some()) || !self.open_water_with(p, asked) {
             return None;
         }
         Some(p)
     }
 
-    fn wet(&self, k: &Kind, rng: &mut Rng, asked: bool, under: Option<&UnderWater>) -> Option<[f32; 3]> {
+    fn wet(&self, k: &Kind, rng: &mut Rng, asked: bool, under: Option<&UnderWater>, gated: bool) -> Option<[f32; 3]> {
         if self.water.is_empty() {
             return None;
         }
@@ -764,7 +775,7 @@ impl Ctx<'_> {
         let d: f32 = reach.0 + unit(rng) * (reach.1 - reach.0);
         let t: f32 = unit(rng) * std::f32::consts::TAU;
         let p: [f32; 3] = [a[0] + d * t.cos(), a[1], a[2] + d * t.sin()];
-        self.wet_at(k, p, asked, under)
+        self.wet_at(k, p, asked, under, gated)
     }
 
     fn open_water_with(&self, p: [f32; 3], asked: bool) -> bool {
@@ -800,8 +811,13 @@ pub fn floor_of(k: &Kind, at: [f32; 3], dungeon: bool) -> f32 {
 
 pub type UnderWater<'a> = dyn Fn([f32; 3]) -> bool + 'a;
 
-fn moves(mv: Option<&Mv>, k: &Kind, at: [f32; 3], dungeon: bool) -> bool {
-    mv.is_some_and(|m| mg::moving_surface(m, at, floor_of(k, at, dungeon)).is_some())
+fn moves(mv: Option<&Mv>, at: [f32; 3], floor: f32) -> bool {
+    mv.is_some_and(|m| mg::moving_surface(m, at, floor).is_some())
+}
+
+fn fixed(gate: Option<&Gate>, k: &Kind, at: [f32; 3], dungeon: bool) -> Result<Fixed, &'static str> {
+    let floor: f32 = floor_of(k, at, dungeon);
+    gate.map_or(Ok(Fixed { at, floor, turn: None }), |f| f(k, at, floor))
 }
 
 fn submerged(under: Option<&UnderWater>, k: &Kind, at: [f32; 3]) -> bool {
@@ -835,7 +851,7 @@ pub fn spare_new(cap: usize, taken: usize, s: usize, open: [bool; 3], covered: [
     spare > (0..3).filter(|i| *i != s && open[*i] && !covered[*i]).count()
 }
 
-fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, u32>, mv: Option<&Mv>, ask: Option<&Ask>, under: Option<&UnderWater>) -> Plan {
+fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, u32>, mv: Option<&Mv>, ask: Option<&Ask>, under: Option<&UnderWater>, gate: Option<&Gate>) -> Plan {
     let m: i64 = (extra + 100) / 100;
     let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{}|{extra}", sc.map));
     let mut foes: Vec<[f32; 3]> = Vec::new();
@@ -942,7 +958,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     let ctx: Ctx = Ctx { g, lived, avoid, foes, rooms, banned, dungeon, water, cum, walk, props, reach };
     let before: usize = ctx.foes.len();
     let goal: usize = target(sc.vanilla, extra, open);
-    let mut plan: Plan = Plan { target: goal, spots: Vec::new(), moving: 0, underwater: 0, mix: Mix::default(), room_caps: BTreeMap::new() };
+    let mut plan: Plan = Plan { target: goal, spots: Vec::new(), moving: 0, underwater: 0, refused: BTreeMap::new(), mix: Mix::default(), room_caps: BTreeMap::new() };
     if let Some(a) = ask {
         plan.mix.vanilla = mix_of(g, &a.goal);
     }
@@ -1097,7 +1113,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
                 let hit: Option<(f32, u32)> = g.floor_near(h[0] + d * t.cos(), h[1], h[2] + d * t.sin(), 4.0, 4.0);
                 (hit.and_then(|(y, f)| ctx.settle(k, [h[0] + d * t.cos(), y, h[2] + d * t.sin()], f)), "guarding a landmark")
             } else if k.class == Class::Water {
-                (ctx.wet(k, &mut rng, ask.is_some(), under).filter(|p| ctx.free_with(&crowd, k, *p, crowd.pts.len(), space, space, cap)).map(|p| (p, ctx.room_at(p), WATER_KEY)), "water near a vanilla Octorok")
+                (ctx.wet(k, &mut rng, ask.is_some(), under, gate.is_some()).filter(|p| ctx.free_with(&crowd, k, *p, crowd.pts.len(), space, space, cap)).map(|p| (p, ctx.room_at(p), WATER_KEY)), "water near a vanilla Octorok")
             } else if ask.is_none() && home && rng.below(100) < NEAR_SHARE {
                 let hs: &Vec<[f32; 3]> = &homes[k.gyaml];
                 let h: [f32; 3] = hs[rng.below(hs.len() as u64) as usize];
@@ -1117,7 +1133,18 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
             let Some((at, r, key)) = anchor else {
                 continue;
             };
-            if moves(mv, k, at, dungeon) {
+            if gate.is_some() && dungeon && k.class == Class::Water && r.is_none_or(|r| ctx.banned.contains(&r)) {
+                continue;
+            }
+            let lead: Fixed = match fixed(gate, k, at, dungeon) {
+                Ok(f) => f,
+                Err(why) => {
+                    *plan.refused.entry(why).or_insert(0) += 1;
+                    continue;
+                }
+            };
+            let at: [f32; 3] = lead.at;
+            if moves(mv, at, lead.floor) {
                 plan.moving += 1;
                 continue;
             }
@@ -1153,24 +1180,33 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
                 1
             } else if group_cap > 1 { 1 + rng.below(group_cap as u64) as u32 } else { 1 };
             let greach: (f32, f32) = if ask.is_some() { SPREAD_GROUP_REACH } else { GROUP_REACH };
-            let mut mine: Vec<[f32; 3]> = vec![at];
+            let mut mine: Vec<Fixed> = vec![lead];
             let mut rs: Vec<Option<i32>> = vec![r];
+            let under_me: f32 = if gate.is_some() { lead.floor } else { at[1] - k.lift };
             for _ in 0..size.saturating_sub(1) * 4 {
                 if mine.len() as u32 >= size || plan.spots.len() + mine.len() >= want || mine.len() >= room_left {
                     break;
                 }
                 let d: f32 = greach.0 + unit(&mut rng) * (greach.1 - greach.0);
                 let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
-                let q: [f32; 3] = [at[0] + d * t.cos(), at[1] - k.lift, at[2] + d * t.sin()];
+                let q: [f32; 3] = [at[0] + d * t.cos(), under_me, at[2] + d * t.sin()];
                 let got: Option<([f32; 3], Option<i32>, i64)> = if k.class == Class::Water {
-                    ctx.wet_at(k, [q[0], at[1], q[2]], ask.is_some(), under).map(|p| (p, r, WATER_KEY))
+                    ctx.wet_at(k, [q[0], at[1], q[2]], ask.is_some(), under, gate.is_some()).map(|p| (p, if gate.is_some() { ctx.room_at(p) } else { r }, WATER_KEY))
                 } else {
                     g.floor_near(q[0], q[1], q[2], 1.5, 1.5).and_then(|(y, f)| ctx.settle(k, [q[0], y, q[2]], f))
                 };
                 let Some((p, pr, pk)) = got else {
                     continue;
                 };
-                if moves(mv, k, p, dungeon) {
+                let one: Fixed = match fixed(gate, k, p, dungeon) {
+                    Ok(f) => f,
+                    Err(why) => {
+                        *plan.refused.entry(why).or_insert(0) += 1;
+                        continue;
+                    }
+                };
+                let p: [f32; 3] = one.at;
+                if moves(mv, p, one.floor) {
                     plan.moving += 1;
                     continue;
                 }
@@ -1191,7 +1227,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
                     *used.entry(rm).or_insert(0) += 1;
                 }
                 crowd.add(p);
-                mine.push(p);
+                mine.push(one);
                 rs.push(pr);
             }
             if !home && !news.contains(&k.gyaml) {
@@ -1203,10 +1239,10 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
             if let Some(s) = sh.as_mut() {
                 s.took(k);
             }
-            for (p, pr) in mine.into_iter().zip(rs) {
+            for (one, pr) in mine.into_iter().zip(rs) {
                 let _hash: u64 = fresh(seen, &mut rng);
                 let yaw: f32 = unit(&mut rng) * std::f32::consts::TAU;
-                plan.spots.push(Spot { gyaml: k.gyaml.to_string(), class: k.class, at: p, yaw, room: pr, floor: if k.class == Class::Water { p[1] } else { p[1] - lift_of(k, dungeon) } });
+                plan.spots.push(Spot { gyaml: k.gyaml.to_string(), class: k.class, at: one.at, yaw, room: pr, floor: one.floor, turn: one.turn });
             }
         }
         if let Some(s) = sh.as_mut() {
@@ -1236,7 +1272,7 @@ fn scene_of(rf: &mut Romfs, have: Have, map: &str) -> Res<Option<Scene>> {
     Ok(sc)
 }
 
-pub fn reshuffle(rf: &mut Romfs, have: Have, map: &str, seed: &str, ask: &Ask, mv: Option<&Mv>, under: Option<&UnderWater>) -> Res<Option<Plan>> {
+pub fn reshuffle(rf: &mut Romfs, have: Have, map: &str, seed: &str, ask: &Ask, mv: Option<&Mv>, under: Option<&UnderWater>, gate: Option<&Gate>) -> Res<Option<Plan>> {
     if !wanted(map) {
         return Ok(None);
     }
@@ -1247,7 +1283,7 @@ pub fn reshuffle(rf: &mut Romfs, have: Have, map: &str, seed: &str, ask: &Ask, m
         return Ok(None);
     };
     let mut seen: Map<u64, u32> = Map::new();
-    Ok(Some(plan_map(&sc, &g, RESHUFFLE_EXTRA, seed, &mut seen, mv, Some(ask), under)))
+    Ok(Some(plan_map(&sc, &g, RESHUFFLE_EXTRA, seed, &mut seen, mv, Some(ask), under, gate)))
 }
 
 #[cfg(test)]

@@ -1,0 +1,553 @@
+use std::collections::BTreeMap as BM;
+use std::fs;
+use std::path::Path as P;
+
+use ootrr_core::enemy_rando::data::{self as ed, Age, Anchor, Dies, Kind, Offer, Placement, Source, Spot};
+use ootrr_core::enemy_rando::plan;
+use ootrr_core::error::{Error, Res};
+use ootrr_core::json::Json;
+use ootrr_core::zs::Zs;
+
+use crate::cli::{Ask, No, Said, Shelf, said};
+use crate::land::Land;
+use crate::library::Library;
+use crate::mat::V3;
+use crate::opts::Opts;
+use crate::names::Names;
+use crate::reach::{MARGIN, Reach};
+use crate::sound::{self, Found, Site, Stand};
+use crate::water::{self, Pool};
+
+pub const SEEDS: [&str; 16] = ["Enemy_", "Obj_TBox", "Npc_", "Obj_Pot", "Obj_Door", "Door_", "DestinationAnchor", "Obj_SignBoard", "Obj_GossipStone", "Obj_LiftRock", "Obj_Switch", "Obj_Crate", "Obj_WoodBox", "Obj_Torch", "Item_", "Obj_Grass"];
+pub const HANGS: f64 = 0.6;
+pub const SWIM: f64 = 1.0;
+pub const FILLS: usize = 64;
+pub const SHOWN: usize = 400;
+
+pub const FALSE_WATER: &str = "offers_water_where_none_is";
+pub const FALSE_FLOOR: &str = "offers_floor_in_mid_air";
+pub const FALSE_ROOF: &str = "offers_ceiling_where_none_is";
+pub const FALSE_WALL: &str = "offers_wall_where_none_is";
+pub const UNREAD: &str = "collision_not_read";
+pub const GAP_NEAR: f64 = 2.0;
+pub const DROWNED_FLOOR: &str = "floor_deep_under_water";
+pub const NO_CHILD_WET: &str = "child_cannot_kill_it_under_water";
+pub const NO_CHILD: &str = "child_cannot_kill_it";
+pub const NO_ADULT: &str = "adult_cannot_kill_it";
+pub const MISFIT: &str = "own_kind_does_not_fit_its_offers";
+pub const SWAP_WALL: &str = "a_kind_it_may_become_is_in_collision";
+pub const SWAP_KILL: &str = "a_kind_it_may_become_cannot_be_killed";
+pub const NO_SPOT: &str = "no_spot";
+pub const NO_KIND: &str = "kind_or_its_size_not_in_the_data";
+
+pub struct Ground {
+    pub land: Land,
+    pub pool: Option<Pool>,
+    pub reach: Reach,
+}
+
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub p: Placement,
+    pub fill: Option<usize>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Verdict {
+    pub codes: Vec<&'static str>,
+    pub notes: Vec<String>,
+}
+
+pub fn seeds_of(land: &Land) -> Vec<V3> {
+    let mut all: Vec<(&u64, V3)> = land.open.places.iter().filter(|(_, p)| SEEDS.iter().any(|s| p.actor.starts_with(s)) && !(p.at[0].abs() < 0.01 && p.at[2].abs() < 0.01)).map(|(h, p)| (h, p.at)).collect();
+    all.sort_by_key(|x| *x.0);
+    all.into_iter().map(|x| x.1).collect()
+}
+
+pub fn ground_of(lib: &mut Library, names: &Names, variant: &str) -> Res<Ground> {
+    let mut land: Land = crate::audit::land_for(lib, names, variant)?;
+    land.all(lib);
+    let pool: Option<Pool> = water::pool(lib, variant).ok();
+    let seeds: Vec<V3> = seeds_of(&land);
+    let cell: f64 = Reach::cell_for(&land.solid);
+    let reach: Reach = Reach::boxed(&land.solid, pool.as_ref(), &seeds, cell, MARGIN);
+    Ok(Ground { land, pool, reach })
+}
+
+impl Ground {
+    pub fn site(&self) -> Site<'_> {
+        Site { solid: &self.land.solid, pool: self.pool.as_ref(), reach: &self.reach }
+    }
+}
+
+pub fn fill_rows(dir: &P) -> Res<Vec<Row>> {
+    let mut out: Vec<Row> = Vec::new();
+    for i in 0..FILLS {
+        let file: std::path::PathBuf = dir.join(format!("{i}.tsv.zs"));
+        if !file.is_file() {
+            continue;
+        }
+        let raw: Vec<u8> = Zs::new().decompress(&fs::read(&file)?)?;
+        let text: String = String::from_utf8(raw).map_err(|e| Error::Msg(format!("{}: invalid utf-8: {e}", file.display())))?;
+        out.extend(ed::extra_rows(&text, &format!("{i}.tsv"))?.into_iter().map(|p| Row { p, fill: Some(i) }));
+    }
+    Ok(out)
+}
+
+pub fn base_rows(d: &ed::Data) -> Vec<Row> {
+    d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy).map(|p| Row { p: p.clone(), fill: None }).collect()
+}
+
+fn has(s: &Spot, a: Anchor) -> bool {
+    s.offers.iter().any(|o| o.anchor == a)
+}
+
+pub fn water_here(site: &Site, at: V3) -> bool {
+    sound::surface(site.pool, at).is_some()
+}
+
+pub fn under_here(site: &Site, at: V3) -> bool {
+    site.pool.is_some_and(|p| p.under_water([at[0], at[1] + sound::FLAT, at[2]]))
+}
+
+pub fn stand_of(site: &Site, p: &Placement, s: &Spot) -> Stand {
+    let drop: f64 = s.floor_drop.unwrap_or(0.0);
+    let floor: bool = has(s, Anchor::Floor) || has(s, Anchor::Sand);
+    if has(s, Anchor::Underwater) && under_here(site, p.pos) {
+        Stand::Under
+    } else if has(s, Anchor::WaterSurface) && water_here(site, p.pos) {
+        Stand::Surface
+    } else if has(s, Anchor::WaterSurface) && !floor && !has(s, Anchor::Air) {
+        Stand::Surface
+    } else if has(s, Anchor::Underwater) && !floor {
+        Stand::Under
+    } else if has(s, Anchor::Wall) && !floor && !has(s, Anchor::Air) && !has(s, Anchor::Ceiling) {
+        Stand::Wall
+    } else if has(s, Anchor::Ceiling) && !floor && !has(s, Anchor::Air) {
+        Stand::Roof
+    } else if drop > HANGS || !floor {
+        Stand::Air
+    } else {
+        Stand::Floor
+    }
+}
+
+fn any(w: &[Option<bool>]) -> bool {
+    w.contains(&Some(true))
+}
+
+pub fn child_dies(k: &Kind) -> bool {
+    let w: Dies = k.dies_by;
+    any(&[w.sword, w.bomb, w.boomerang, w.slingshot, w.dins_fire, w.shield]) || k.dies_by_combo.iter().any(|c| c.iter().all(|x| matches!(*x, "sword" | "bomb" | "boomerang" | "slingshot" | "dins_fire" | "shield")))
+}
+
+pub fn adult_dies(k: &Kind) -> bool {
+    let w: Dies = k.dies_by;
+    any(&[w.sword, w.bomb, w.hammer, w.dins_fire, w.hookshot, w.shield, w.bow, w.fire_arrows]) || k.dies_by_combo.iter().any(|c| c.iter().all(|x| matches!(*x, "sword" | "bomb" | "hammer" | "dins_fire" | "hookshot" | "shield" | "bow" | "fire_arrows")))
+}
+
+pub fn fights_wet(k: &Kind, stand: Stand, water: bool, depth: Option<f64>) -> bool {
+    let sinks: bool = k.anchors.contains(&Anchor::Underwater);
+    let pooled: bool = water && matches!(stand, Stand::Surface | Stand::Under) && depth.is_none_or(|d| d >= SWIM);
+    let drowned: bool = stand == Stand::Floor && !k.anchors.contains(&Anchor::WaterSurface) && depth.is_some_and(|d| d >= SWIM);
+    (sinks && pooled) || drowned
+}
+
+pub fn kill_fault(k: &Kind, age: Age, wet: bool) -> Option<&'static str> {
+    let child: bool = matches!(age, Age::Child | Age::Both);
+    let adult: bool = matches!(age, Age::Adult | Age::Both);
+    if child && wet {
+        Some(NO_CHILD_WET)
+    } else if child && !child_dies(k) {
+        Some(NO_CHILD)
+    } else if adult && !adult_dies(k) {
+        Some(NO_ADULT)
+    } else {
+        None
+    }
+}
+
+fn offer_faults(site: &Site, p: &Placement, s: &Spot, v: &mut Verdict) {
+    let drop: f64 = s.floor_drop.unwrap_or(0.0);
+    for o in &s.offers {
+        let o: &Offer = o;
+        let bad: Option<&'static str> = match o.anchor {
+            Anchor::WaterSurface if !water_here(site, p.pos) => Some(FALSE_WATER),
+            Anchor::Underwater if !under_here(site, p.pos) => Some(FALSE_WATER),
+            Anchor::Floor | Anchor::Sand if drop > HANGS => Some(FALSE_FLOOR),
+            Anchor::Ceiling if sound::hang_of(site.solid, p.pos).is_none() => Some(FALSE_ROOF),
+            Anchor::Wall if sound::wall_of(site.solid, p.pos).is_none() => Some(FALSE_WALL),
+            _ => None,
+        };
+        if let Some(code) = bad
+            && !v.codes.contains(&code)
+        {
+            v.codes.push(code);
+            v.notes.push(format!("{code}: the row offers {:?}", o.anchor));
+        }
+    }
+}
+
+pub fn swaps<'a>(d: &'a ed::Data, p: &Placement) -> Vec<&'a Kind> {
+    if !p.can_be_swapped {
+        return Vec::new();
+    }
+    d.placeable().into_iter().filter(|k| plan::age_fits(d, k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && plan::holds(d, k, p) && plan::rails(k, p)).collect()
+}
+
+pub fn check(site: &Site, d: &ed::Data, row: &Row) -> (Verdict, Option<Found>) {
+    let p: &Placement = &row.p;
+    let mut v: Verdict = Verdict::default();
+    let Some(s) = p.spot.as_ref() else {
+        v.codes.push(NO_SPOT);
+        return (v, None);
+    };
+    if let Some(gap) = site.solid.gap(p.pos[0], p.pos[2], GAP_NEAR) {
+        v.codes.push(UNREAD);
+        v.notes.push(format!("{UNREAD}: {gap}"));
+        return (v, None);
+    }
+    let k: Option<&Kind> = d.kind(if row.fill.is_some() { plan::extra_kind_remap(&p.kind) } else { &p.kind });
+    let stand: Stand = stand_of(site, p, s);
+    let lift = |k: &Kind| -> f64 { if stand == Stand::Air { (d.lifted_on(&k.id, p) - p.pos[1]).max(0.0) } else { 0.0 } };
+    let body: Option<(f64, f64)> = k.and_then(|k| crate::settle::size_of(k).map(|b| (b.0, b.1 + lift(k))));
+    if body.is_none() && row.fill.is_some() {
+        v.codes.push(NO_KIND);
+        v.notes.push(format!("{NO_KIND}: {}", p.kind));
+    }
+    let found: Found = sound::judge(site, p.pos, stand, s.floor_drop.unwrap_or(0.0), body);
+    for f in &found.faults {
+        v.codes.push(f.code);
+        v.notes.push(format!("{}: {}", f.code, f.note));
+    }
+    if found.moves {
+        v.codes.push(sound::MOVING_FLOOR);
+        v.notes.push(format!("{}: the floor under it is a thing that moves", sound::MOVING_FLOOR));
+    }
+    let own: bool = p.source == Source::Vanilla;
+    if own {
+        return (v, Some(found));
+    }
+    offer_faults(site, p, s, &mut v);
+    let under: Option<f64> = found.foot.and_then(|f| sound::depth_at(site, f));
+    let depth: Option<f64> = if stand == Stand::Floor { under } else { found.depth };
+    let water: bool = found.top.is_some();
+    if stand == Stand::Floor && under.is_some_and(|w| w >= SWIM) {
+        v.codes.push(DROWNED_FLOOR);
+        v.notes.push(format!("{DROWNED_FLOOR}: its floor lies {:.2} under a water surface", under.unwrap_or(0.0)));
+    }
+    if let Some(k) = k {
+        if let Some(code) = kill_fault(k, p.age, fights_wet(k, stand, water, depth)) {
+            v.codes.push(code);
+            v.notes.push(format!("{code}: {} at depth {}", k.id, depth.map_or("unknown".to_string(), |x| format!("{x:.2}"))));
+        }
+        if row.fill.is_some() && ed::fit_why(k, Some(s), 1.0).is_err() {
+            v.codes.push(MISFIT);
+        }
+    }
+    let mut walled: Vec<&str> = Vec::new();
+    let mut deadly: Vec<&str> = Vec::new();
+    for c in swaps(d, p) {
+        if stand != Stand::Wall && crate::settle::size_of(c).is_some_and(|b| sound::clips(&found.touches, b.0, b.1 + lift(c)).is_some()) {
+            walled.push(c.id.as_str());
+        }
+        if kill_fault(c, p.age, fights_wet(c, stand, water, depth)).is_some() {
+            deadly.push(c.id.as_str());
+        }
+    }
+    if !walled.is_empty() {
+        v.codes.push(SWAP_WALL);
+        v.notes.push(format!("{SWAP_WALL}: {}", walled.join(", ")));
+    }
+    if !deadly.is_empty() {
+        v.codes.push(SWAP_KILL);
+        v.notes.push(format!("{SWAP_KILL}: {}", deadly.join(", ")));
+    }
+    (v, Some(found))
+}
+
+fn age_name(a: Age) -> &'static str {
+    match a {
+        Age::Child => "child",
+        Age::Adult => "adult",
+        Age::Both => "both",
+    }
+}
+
+pub fn variants_for(lib: &Library, map: &str, age: &str) -> Vec<String> {
+    if lib.def(map).is_ok() {
+        return vec![map.to_string()];
+    }
+    let mut out: Vec<String> = Vec::new();
+    for (a, v) in [("child", format!("{map}_Child")), ("adult", format!("{map}_Adult"))] {
+        if (age == a || age == "both") && lib.def(&v).is_ok() {
+            out.push(v);
+        }
+    }
+    out
+}
+
+fn group_of(r: &Row) -> String {
+    match (r.fill, r.p.source, r.p.origin) {
+        (Some(_), _, _) => "fill".to_string(),
+        (None, Source::Vanilla, _) => "vanilla".to_string(),
+        (None, _, o) => format!("{o:?}").to_lowercase(),
+    }
+}
+
+#[derive(Default)]
+struct Tally {
+    rows: usize,
+    bad: usize,
+    codes: BM<&'static str, usize>,
+}
+
+impl Tally {
+    fn add(&mut self, codes: &[&'static str]) {
+        self.rows += 1;
+        if codes.iter().any(|c| *c != UNREAD) {
+            self.bad += 1;
+        }
+        for c in codes {
+            *self.codes.entry(c).or_default() += 1;
+        }
+    }
+
+    fn json(&self) -> Json {
+        let mut by: Json = Json::obj();
+        for (c, n) in &self.codes {
+            by.put(c, Json::Int(*n as i64));
+        }
+        Json::obj().with("rows", Json::Int(self.rows as i64)).with("bad", Json::Int(self.bad as i64)).with("by_code", by)
+    }
+}
+
+fn probed(r: &Row, variant: &str, stand: Stand, v: &Verdict, f: Option<&Found>) -> Json {
+    let near: Option<(f64, f64)> = f.and_then(|f| f.touches.iter().map(|t| (t.side, t.up)).min_by(|a, b| a.0.total_cmp(&b.0)));
+    Json::obj()
+        .with("id", r.p.id.as_str().into())
+        .with("fill", r.fill.map_or(Json::Null, |n| Json::Int(n as i64)))
+        .with("map", variant.into())
+        .with("kind", r.p.kind.as_str().into())
+        .with("pos", crate::target::vec(r.p.pos))
+        .with("stand", format!("{stand:?}").as_str().into())
+        .with("codes", Json::strs(v.codes.iter().copied()))
+        .with("notes", Json::strs(v.notes.iter().map(String::as_str)))
+        .with("foot", f.and_then(|x| x.foot).map_or(Json::Null, crate::target::vec))
+        .with("head", f.map_or(Json::Null, |x| Json::Num(x.head)))
+        .with("depth", f.and_then(|x| x.depth).map_or(Json::Null, Json::Num))
+        .with("back", f.map_or(Json::Null, |x| Json::Int(x.back as i64)))
+        .with("lost", f.map_or(Json::Null, |x| Json::Int(x.lost as i64)))
+        .with("walked", f.map_or(Json::Null, |x| x.walked.into()))
+        .with("seen", f.map_or(Json::Null, |x| x.seen.into()))
+        .with("nearest_side", near.map_or(Json::Null, |n| Json::Num(n.0)))
+        .with("nearest_up", near.map_or(Json::Null, |n| Json::Num(n.1)))
+}
+
+pub fn run(lib: &mut Library, names: &Names, d: &ed::Data, rows: &[Row], only: Option<&str>, probe: &[String]) -> Res<Json> {
+    let mut by_map: BM<String, Vec<usize>> = BM::new();
+    let mut unknown: BM<String, usize> = BM::new();
+    for (i, r) in rows.iter().enumerate() {
+        let vs: Vec<String> = variants_for(lib, &r.p.map, age_name(r.p.age));
+        if vs.is_empty() {
+            *unknown.entry(r.p.map.clone()).or_default() += 1;
+        }
+        for v in vs {
+            if only.is_none_or(|o| o == v || o == r.p.map) {
+                by_map.entry(v).or_default().push(i);
+            }
+        }
+    }
+    let mut groups: BM<String, Tally> = BM::new();
+    let mut maps: BM<String, BM<String, Tally>> = BM::new();
+    let mut rooms: BM<(String, String, i64), Tally> = BM::new();
+    let mut fails: Vec<Json> = Vec::new();
+    let mut probes: Vec<Json> = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
+    let mut flood: Json = Json::obj();
+    for (variant, list) in &by_map {
+        let g: Ground = match ground_of(lib, names, variant) {
+            Ok(g) => g,
+            Err(e) => {
+                notes.push(format!("{variant}: not checked, its collision can't be read: {e} ({} rows)", list.len()));
+                continue;
+            }
+        };
+        if let Some(gap) = g.land.solid.any_gap() {
+            notes.push(format!("{variant}: {gap}"));
+        }
+        notes.extend(g.land.notes.iter().map(|n| format!("{variant}: {n}")));
+        flood.put(variant, Json::obj().with("seeds", Json::Int(g.reach.seeds as i64)).with("nodes", Json::Int(g.reach.nodes as i64)).with("cell", Json::Num(g.reach.cell)).with("capped", g.reach.capped.into()));
+        eprintln!("audit-placements: {variant}: {} rows, {} seeds, {} nodes", list.len(), g.reach.seeds, g.reach.nodes);
+        let site: Site = g.site();
+        for i in list {
+            let r: &Row = &rows[*i];
+            let (v, found): (Verdict, Option<Found>) = check(&site, d, r);
+            let grp: String = group_of(r);
+            groups.entry(grp.clone()).or_default().add(&v.codes);
+            maps.entry(grp.clone()).or_default().entry(variant.clone()).or_default().add(&v.codes);
+            if let Some(room) = r.p.room {
+                rooms.entry((grp.clone(), variant.clone(), room)).or_default().add(&v.codes);
+            }
+            if probe.iter().any(|w| r.p.id.ends_with(w.as_str())) {
+                let stand: Stand = r.p.spot.as_ref().map_or(Stand::Floor, |s| stand_of(&site, &r.p, s));
+                probes.push(probed(r, variant, stand, &v, found.as_ref()));
+            }
+            if !v.codes.iter().any(|c| *c != UNREAD) {
+                continue;
+            }
+            let f: Json = Json::obj()
+                .with("id", r.p.id.as_str().into())
+                .with("fill", r.fill.map_or(Json::Null, |n| Json::Int(n as i64)))
+                .with("group", grp.as_str().into())
+                .with("map", variant.as_str().into())
+                .with("room", r.p.room.map_or(Json::Null, Json::Int))
+                .with("age", age_name(r.p.age).into())
+                .with("kind", r.p.kind.as_str().into())
+                .with("pos", crate::target::vec(r.p.pos))
+                .with("codes", Json::strs(v.codes.iter().copied()))
+                .with("notes", Json::strs(v.notes.iter().map(String::as_str)))
+                .with("back", found.as_ref().map_or(Json::Null, |x| Json::Int(x.back as i64)))
+                .with("walked", found.as_ref().map_or(Json::Null, |x| x.walked.into()))
+                .with("seen", found.as_ref().map_or(Json::Null, |x| x.seen.into()));
+            fails.push(f);
+        }
+    }
+    for (m, n) in &unknown {
+        notes.push(format!("{m}: {n} rows on no map the game has collision for"));
+    }
+    let mut gj: Json = Json::obj();
+    for (g, t) in &groups {
+        gj.put(g, t.json());
+    }
+    let mut mj: Json = Json::obj();
+    for (g, by) in &maps {
+        let mut one: Json = Json::obj();
+        for (m, t) in by {
+            one.put(m, t.json());
+        }
+        mj.put(g, one);
+    }
+    let mut worst: Vec<(&(String, String, i64), &Tally)> = rooms.iter().filter(|(_, t)| t.bad > 0).collect();
+    worst.sort_by(|a, b| b.1.bad.cmp(&a.1.bad).then(a.0.cmp(b.0)));
+    let rj: Vec<Json> = worst.iter().map(|(k, t)| Json::obj().with("group", k.0.as_str().into()).with("map", k.1.as_str().into()).with("room", Json::Int(k.2)).with("rows", Json::Int(t.rows as i64)).with("bad", Json::Int(t.bad as i64))).collect();
+    let bad: usize = groups.iter().filter(|(g, _)| g.as_str() != "vanilla").map(|(_, t)| t.bad).sum();
+    Ok(Json::obj().with("bad", Json::Int(bad as i64)).with("groups", gj).with("maps", mj).with("rooms", Json::Arr(rj)).with("flood", flood).with("failures", Json::Arr(fails)).with("probes", Json::Arr(probes)).with("notes", Json::strs(notes.iter().map(String::as_str))))
+}
+
+pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
+    if o.fills.is_none() && !o.all {
+        return Err(No::from("audit-placements needs --fills <folder of N.tsv.zs>, --all for the placements built into this tool, or both".to_string()));
+    }
+    let d: &ed::Data = ed::data()?;
+    let mut rows: Vec<Row> = Vec::new();
+    if let Some(dir) = &o.fills {
+        rows.extend(fill_rows(dir)?);
+    }
+    if o.all {
+        rows.extend(base_rows(d));
+    }
+    if let Some(kind) = &o.who {
+        if d.kind(kind).is_none() {
+            return Err(No::from(format!("{kind} is no enemy kind of this tool")));
+        }
+        for r in &mut rows {
+            r.p.kind = kind.clone();
+            r.p.source = Source::Extra;
+        }
+    }
+    let only: Option<String> = o.map.clone();
+    let full: Json = run(&mut s.lib, &s.names, d, &rows, only.as_deref(), &o.words)?;
+    if let Some(out) = &o.out {
+        fs::write(out, format!("{}\n", full.pretty())).map_err(|e| No::from(format!("{}: {e}", out.display())))?;
+    }
+    let bad: i64 = full.get("bad").and_then(Json::as_i64).unwrap_or(0);
+    let all: &[Json] = full.get("failures").and_then(Json::as_arr).unwrap_or(&[]);
+    let shown: Vec<Json> = all.iter().take(o.count.unwrap_or(SHOWN)).cloned().collect();
+    let j: Json = Json::obj()
+        .with("line", format!("{bad} bad placements that are not the game's own, of {} rows checked", rows.len()).as_str().into())
+        .with("bad", Json::Int(bad))
+        .with("groups", full.get("groups").cloned().unwrap_or(Json::Null))
+        .with("rooms", Json::Arr(full.get("rooms").and_then(Json::as_arr).unwrap_or(&[]).iter().take(30).cloned().collect()))
+        .with("failures_shown", Json::Int(shown.len() as i64))
+        .with("failures", Json::Arr(shown))
+        .with("probes", full.get("probes").cloned().unwrap_or(Json::Null))
+        .with("notes", full.get("notes").cloned().unwrap_or(Json::Null));
+    said(j, bad == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kind(id: &str) -> &'static Kind {
+        ed::data().unwrap().kind(id).unwrap()
+    }
+
+    fn spot(offers: &[(Anchor, f64, f64)]) -> Spot {
+        Spot { offers: offers.iter().map(|o| Offer { anchor: o.0, space: ed::Space { clear_radius: Some(o.1), headroom: Some(o.2) } }).collect(), floor_drop: Some(0.0), water_depth: None, nearest_open: None, has_voids: Some(false), offers_from: "point".to_string(), water_near: Some(false), measured: None }
+    }
+
+    #[test]
+    fn audit_a_shell_blade_in_deep_water_has_no_child_kill_and_one_in_a_puddle_or_on_land_has() {
+        let k: &Kind = kind("Enemy_ShellBlade");
+        assert!(fights_wet(k, Stand::Under, true, Some(2.4)));
+        assert!(fights_wet(k, Stand::Surface, true, Some(2.447)));
+        assert!(fights_wet(k, Stand::Under, true, None));
+        assert_eq!(kill_fault(k, Age::Both, true), Some(NO_CHILD_WET));
+        assert_eq!(kill_fault(k, Age::Child, true), Some(NO_CHILD_WET));
+        assert_eq!(kill_fault(k, Age::Adult, true), None);
+        assert!(!fights_wet(k, Stand::Under, true, Some(0.5)));
+        assert!(!fights_wet(k, Stand::Under, false, None));
+        assert!(!fights_wet(k, Stand::Floor, false, None));
+        assert_eq!(kill_fault(k, Age::Both, false), None);
+    }
+
+    #[test]
+    fn audit_a_floor_kind_on_a_drowned_floor_fights_wet_and_a_water_walker_does_not() {
+        assert!(fights_wet(kind("Enemy_Stalfos"), Stand::Floor, false, Some(3.0)));
+        assert!(!fights_wet(kind("Enemy_Stalfos"), Stand::Floor, false, Some(0.4)));
+        assert!(!fights_wet(kind("Enemy_C_TektiteBlue"), Stand::Surface, true, Some(3.0)));
+        assert!(!fights_wet(kind("Enemy_Octorok"), Stand::Surface, true, Some(3.0)));
+    }
+
+    #[test]
+    fn audit_the_planner_gives_a_child_no_sinking_kind_on_water_but_keeps_the_game_s_own() {
+        let d: &ed::Data = ed::data().unwrap();
+        let blade: &Kind = kind("Enemy_ShellBlade");
+        let mut p: Placement = d.placements.iter().find(|p| p.spot.is_some()).unwrap().clone();
+        p.source = Source::Extra;
+        p.kind = "Enemy_Octorok".to_string();
+        p.spot = Some(spot(&[(Anchor::Underwater, 9.0, 9.0)]));
+        for (age, fits) in [(Age::Child, false), (Age::Both, false), (Age::Adult, true)] {
+            p.age = age;
+            assert_eq!(plan::age_fits(d, blade, &p, false), fits, "{age:?}");
+        }
+        p.age = Age::Both;
+        p.spot.as_mut().unwrap().water_depth = Some(0.5);
+        assert!(plan::age_fits(d, blade, &p, false));
+        p.spot.as_mut().unwrap().water_depth = None;
+        p.source = Source::Vanilla;
+        p.kind = "Enemy_ShellBlade".to_string();
+        assert!(plan::age_fits(d, blade, &p, false));
+        p.kind = "Enemy_Octorok".to_string();
+        assert!(!plan::age_fits(d, blade, &p, false));
+        p.source = Source::Extra;
+        p.spot = Some(spot(&[(Anchor::Floor, 9.0, 9.0)]));
+        assert!(plan::age_fits(d, blade, &p, false));
+    }
+
+    #[test]
+    fn audit_the_child_and_adult_weapon_lists_agree_with_the_planner_on_dry_floor() {
+        let d: &ed::Data = ed::data().unwrap();
+        let mut p: Placement = d.placements.iter().find(|p| p.spot.is_some()).unwrap().clone();
+        p.source = Source::Extra;
+        p.spot = Some(spot(&[(Anchor::Floor, 9.0, 9.0)]));
+        for k in d.placeable() {
+            p.age = Age::Child;
+            assert_eq!(child_dies(k), plan::age_fits(d, k, &p, false), "{}", k.id);
+            p.age = Age::Adult;
+            assert_eq!(adult_dies(k), plan::age_fits(d, k, &p, false), "{}", k.id);
+        }
+    }
+}

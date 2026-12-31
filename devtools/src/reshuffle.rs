@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::{BTreeSet as BS, HashMap as HM};
 use std::path::Path as P;
 use std::time::{SystemTime as ST, UNIX_EPOCH as EPOCH};
@@ -5,9 +6,9 @@ use std::time::{SystemTime as ST, UNIX_EPOCH as EPOCH};
 use ootrr_core::byml::{Byml, Node};
 use ootrr_core::custom_enemies::tektites::worn;
 use ootrr_core::difficulty::ambush::euler;
-use ootrr_core::difficulty::ground::{self, Ground};
 use ootrr_core::difficulty::moving_ground::Movers;
 use ootrr_core::enemy_rando::data as ed;
+use ootrr_core::enemy_rando::plan::extra_kind_remap;
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 use ootrr_core::romfs::Romfs;
@@ -19,7 +20,9 @@ use crate::horde::{self, Ask as HAsk, Plan, SHARES, Spot};
 use crate::library::Library;
 use crate::maps::{Def, vec3};
 use crate::names::Names;
-use crate::one_spot::{r3, spot_for};
+use crate::one_spot::r3;
+use crate::placement_audit as pa;
+use crate::settle;
 use crate::opts::Opts;
 use crate::place::{age_of, base_of};
 
@@ -121,7 +124,7 @@ pub fn row(id: &str, base: &str, age: &str, s: &Spot, spot: Json, stamp: &str) -
         .with("scale", Json::Null)
         .with("scope", "enemy".into())
         .with("pos", num3(s.at))
-        .with("rot_y", Json::Num(r3(euler(0.0, s.yaw)[1] as f64)))
+        .with("rot_y", Json::Num(r3(s.turn.unwrap_or(euler(0.0, s.yaw)[1]) as f64)))
         .with("spot", spot)
         .with("drop", Json::obj().with("location", Json::Null))
         .with("can_be_swapped", Json::Bool(true))
@@ -227,13 +230,14 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     let mut moving_checked: bool = false;
     let mut water_checked: bool = false;
     let mut skips: bool = false;
+    let measured: RefCell<HM<[u32; 3], Json>> = RefCell::new(HM::new());
     let p: Option<Plan> = if count == 0 {
         if goal.is_empty() {
             notes.push("no vanilla enemy of this map and age is in the goal, so it gets no generated enemies".to_string());
         } else {
             let probe: HAsk = HAsk { count: 1, goal: goal.clone(), others: Vec::new(), rooms: rooms(rows, base, age), sides: sides(rows, base, age), water: Vec::new() };
             let none = |_: &str| -> Option<Vec<u8>> { None };
-            skips = horde::reshuffle(rf, &none, v, &job.seed, &probe, None, None)?.is_none();
+            skips = horde::reshuffle(rf, &none, v, &job.seed, &probe, None, None, None)?.is_none();
         }
         None
     } else {
@@ -262,20 +266,36 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let under = |p: [f32; 3]| -> bool { pool.as_ref().is_some_and(|w| w.under_water([p[0] as f64, p[1] as f64, p[2] as f64])) };
         let under_fn: Option<&horde::UnderWater> = pool.as_ref().map(|_| &under as &horde::UnderWater);
-        horde::reshuffle(rf, &none, v, &job.seed, &ask, mv.as_ref(), under_fn)?
+        let land: Option<pa::Ground> = match pa::ground_of(lib, names, v) {
+            Ok(g) => Some(g),
+            Err(e) => {
+                notes.push(format!("the collision was not read, so nothing is placed ({e})"));
+                None
+            }
+        };
+        let child: bool = age != "adult";
+        let gate = |k: &horde::Kind, at: [f32; 3], floor: f32| -> Result<horde::Fixed, &'static str> {
+            let g: &pa::Ground = land.as_ref().ok_or(settle::UNREAD)?;
+            let kind: &ed::Kind = ed::data().ok().and_then(|d| d.kind(extra_kind_remap(worn(k.gyaml)))).ok_or(settle::NO_SIZE)?;
+            let s: settle::Settled = settle::settle(&g.site(), kind, k.class == horde::Class::Water, at.map(|x| x as f64), floor as f64, child)?;
+            let fixed: horde::Fixed = horde::Fixed { at: s.at.map(|x| x as f32), floor: s.floor as f32, turn: s.yaw.map(|y| y as f32) };
+            measured.borrow_mut().insert(fixed.at.map(f32::to_bits), settle::spot_of(&s));
+            Ok(fixed)
+        };
+        let out: Option<Plan> = horde::reshuffle(rf, &none, v, &job.seed, &ask, mv.as_ref(), under_fn, Some(&gate as &horde::Gate))?;
+        out
     };
     let skip_kept: usize = gone.len();
     let skips: bool = skips || (p.is_none() && count > 0);
     let gone: Vec<(String, Json)> = if skips { Vec::new() } else { gone };
-    let g: Option<Ground> = if p.is_some() { ground::load(rf, v)? } else { None };
-    let d: &ed::Data = ed::data()?;
     let gone_ids: BS<&str> = gone.iter().map(|x| x.0.as_str()).collect();
     let kept: BS<&str> = rows.iter().map(|r| text(r, "id")).filter(|id| !gone_ids.contains(id)).collect();
     let spots: Vec<&Spot> = p.as_ref().map(|p| p.spots.iter().collect()).unwrap_or_default();
     let mut fit: Vec<(&Spot, Json)> = Vec::new();
     let mut no_spot: usize = 0;
+    let measured: HM<[u32; 3], Json> = measured.into_inner();
     for s in spots {
-        match d.kind(&s.gyaml).and_then(|k| spot_for(k, s.at, g.as_ref())) {
+        match measured.get(&s.at.map(f32::to_bits)).cloned() {
             Some(j) => fit.push((s, j)),
             None => no_spot += 1,
         }
@@ -327,8 +347,12 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     if skips {
         line += &format!(". {}", skipped(skip_kept));
     }
+    let mut walls: Json = Json::obj();
     let mut caps: Json = Json::obj();
     if let Some(p) = &p {
+        for (why, n) in &p.refused {
+            walls.put(why, Json::Int(*n as i64));
+        }
         for (r, c) in &p.room_caps {
             caps.put(&r.to_string(), Json::Int(*c as i64));
         }
@@ -351,6 +375,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         .with("refused_moving", Json::Int(moving as i64))
         .with("water_checked", water_checked.into())
         .with("refused_underwater", Json::Int(underwater as i64))
+        .with("refused_by_collision", walls)
         .with("no_spot", Json::Int(no_spot as i64))
         .with("mix", mix)
         .with("spot_refused", Json::obj().with("checked", Json::Int(dry.len() as i64)).with("refused", Json::Int(refused_n as i64)).with("why", refused))
@@ -504,7 +529,7 @@ mod tests {
     }
 
     fn spot(at: [f32; 3]) -> Spot {
-        Spot { gyaml: "Enemy_Wolfos".into(), class: Class::Flat, at, yaw: 1.0, room: Some(3), floor: at[1] }
+        Spot { gyaml: "Enemy_Wolfos".into(), class: Class::Flat, at, yaw: 1.0, room: Some(3), floor: at[1], turn: None }
     }
 
     #[test]

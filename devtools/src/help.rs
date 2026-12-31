@@ -10,7 +10,7 @@ const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
 const SPOT: [&str; 8] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--drop", "--file"];
 
-pub const CMDS: [Cmd; 24] = [
+pub const CMDS: [Cmd; 25] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count", "--all"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count", "--all"] },
@@ -100,12 +100,20 @@ pub const CMDS: [Cmd; 24] = [
         what: "check extra enemy placements, gate barriers/guards, and fireball anchors/slugs against real Phive collision",
         opts: &["--placements", "--gates", "--fireballs", "--map"],
     },
+    Cmd {
+        name: "audit-placements",
+        words: (0, ANY),
+        shape: "[--fills <folder>] [--all] [--map <map>] [--for <kind>] [--out <report.json>] [--count <number>] [end of a row's id ...]",
+        what: "judge every extra-enemy fill row, and with --all every enemy placement built into this tool, against the collision: behind a wall, cut off from where Link walks, body in collision, an offer that is not there, no kill for an age that can be there. --out writes every failure. Rows whose id ends as given are shown in full, good or bad. --for judges every row as if it held that kind",
+        opts: &["--fills", "--all", "--map", "--for", "--out", "--count"],
+    },
     Cmd { name: "help", words: (0, 1), shape: "[command]", what: "this text", opts: &[] },
 ];
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 42] = [
+const OPTS: [(&str, &str); 43] = [
+    ("--fills", "<folder>: the folder of extra-enemy fills to judge, named 0.tsv.zs and up"),
     ("--donor", "<model or actor>: donor NPC model or actor kind to compare against --base"),
     ("--bone-map", "<OldBone=NewBone>: mapped bone pair to compare rest-pose transforms (repeatable)"),
     ("--list-donors", "rank Npc_* donor models by shared bone count and zero cloth/skirt physics bones"),

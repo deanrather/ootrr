@@ -14,6 +14,7 @@ use crate::error::{Error as E, Res};
 use crate::rng::Rng;
 
 pub const PASSES: usize = 2;
+pub const SWIM_DEPTH: f64 = 1.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pick {
@@ -114,7 +115,7 @@ pub fn fits_of_sized<'a>(d: &'a Data, minibosses_anywhere: bool, souls: Option<&
         at[i] = pool
             .iter()
             .copied()
-            .filter(|k| (minibosses_anywhere || k.is_miniboss() == spot_mb) && gate_refusal(d, k, p).is_none() && age_fits(k, p, gated) && space_fits(k, p, sizes) && holds(d, k, p) && rails(k, p))
+            .filter(|k| (minibosses_anywhere || k.is_miniboss() == spot_mb) && gate_refusal(d, k, p).is_none() && age_fits(d, k, p, gated) && space_fits(k, p, sizes) && holds(d, k, p) && rails(k, p))
             .collect();
     }
     Fits { at, must: Set::new(), filtered: souls.is_some() }
@@ -171,15 +172,26 @@ fn child_ok(k: &Kind) -> bool {
     single || combo
 }
 
-pub fn age_fits(k: &Kind, p: &Placement, gated: bool) -> bool {
-    if gated {
-        return adult_ok(k) && child_ok(k);
+fn wet(a: ed::Anchor) -> bool {
+    matches!(a, ed::Anchor::Underwater | ed::Anchor::WaterSurface)
+}
+
+pub fn fought_under_water(d: &Data, k: &Kind, p: &Placement) -> bool {
+    if !k.anchors.contains(&ed::Anchor::Underwater) {
+        return false;
     }
-    match p.age {
-        Age::Child => child_ok(k),
-        Age::Adult => adult_ok(k),
-        Age::Both => adult_ok(k) && child_ok(k),
-    }
+    let Some(s) = p.spot.as_ref() else {
+        return false;
+    };
+    let own: bool = p.source == Source::Vanilla && d.kind(&p.kind).is_some_and(|f| f.anchors.contains(&ed::Anchor::Underwater));
+    let shallow: bool = s.water_depth.is_some_and(|w| w < SWIM_DEPTH);
+    !own && !shallow && s.offers.iter().any(|o| wet(o.anchor) && k.anchors.contains(&o.anchor))
+}
+
+pub fn age_fits(d: &Data, k: &Kind, p: &Placement, gated: bool) -> bool {
+    let child: bool = gated || p.age != Age::Adult;
+    let adult: bool = gated || p.age != Age::Child;
+    (!child || (child_ok(k) && !fought_under_water(d, k, p))) && (!adult || adult_ok(k))
 }
 
 pub fn rails(k: &Kind, p: &Placement) -> bool {
@@ -498,7 +510,7 @@ pub const EXTRA_MINIBOSS_PCT: i64 = 400;
 pub const NEAR_RADIUS_SQ: f64 = 80.0 * 80.0;
 pub const MAX_NEAR_ENEMIES: usize = 120;
 
-fn extra_kind_remap(kind: &str) -> &str {
+pub fn extra_kind_remap(kind: &str) -> &str {
     match kind {
         "Enemy_Guay_Fixed" => "Enemy_Guay",
         "Enemy_Wallmaster" => "Enemy_C_Wallmaster",
@@ -688,7 +700,7 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
                 .filter(|k| {
                     (mb_ok || !k.is_miniboss())
                         && gate_refusal(d, k, p).is_none()
-                        && age_fits(k, p, false)
+                        && age_fits(d, k, p, false)
                         && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok()
                         && holds(d, k, p)
                         && rails(k, p)
@@ -706,7 +718,7 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
             let Some(k) = d.kind(kind) else {
                 continue;
             };
-            if !k.can_be_randomly_placed || (!mb_ok && k.is_miniboss()) {
+            if !k.can_be_randomly_placed || (!mb_ok && k.is_miniboss()) || !age_fits(d, k, p, false) {
                 continue;
             }
         }
@@ -764,7 +776,7 @@ pub(crate) fn extra_gate_picks_drawn(seed: &str, mix: Mix, active: &[(u8, u32)],
             }
             let mut kind: &str = p.kind.as_str();
             if drawn(mix, g, p) {
-                let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && (!g.shut_in || k.dies_by.sword == Some(true)) && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+                let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && (!g.shut_in || k.dies_by.sword == Some(true)) && age_fits(d, k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
                 let ws: Vec<u64> = weigh(&w, &ok);
                 let total: u64 = ws.iter().sum();
                 if total > 0 {
