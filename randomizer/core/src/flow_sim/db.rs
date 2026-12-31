@@ -1,6 +1,8 @@
 use std::collections::HashMap as Map;
+use std::path::Path as P;
 
 use crate::byml::{Byml, Node};
+use crate::chest_slot::LIST;
 use crate::error::{Error, Res};
 use crate::flags::hash_name;
 use crate::json::Json;
@@ -102,7 +104,14 @@ fn one(ty: &str, e: &Node) -> Option<(u32, Def)> {
 
 impl Db {
     pub fn load(rf: &mut Romfs) -> Res<Db> {
-        let y: Byml = rf.read_byml("GameData/GameDataList.Product.110.byml.zs")?;
+        Db::load_over(rf, None)
+    }
+
+    pub fn load_over(rf: &mut Romfs, over: Option<&P>) -> Res<Db> {
+        let y: Byml = match over.map(|o| o.join(LIST)).filter(|p| p.is_file()) {
+            Some(p) => Byml::parse(&rf.zs.decompress(&std::fs::read(p)?)?)?,
+            None => rf.read_byml(LIST)?,
+        };
         let mut db: Db = Db::from_list(&y)?;
         db.load_deps(rf)?;
         Ok(db)

@@ -89,8 +89,12 @@ pub struct Scene {
 }
 
 pub fn sim(root: &P, flows: HM<String, Flow>) -> Res<Sim> {
+    sim_over(root, None, flows)
+}
+
+pub fn sim_over(root: &P, over: Option<&P>, flows: HM<String, Flow>) -> Res<Sim> {
     let mut rf: Romfs = Romfs::open(root)?;
-    let db: Db = Db::load(&mut rf)?;
+    let db: Db = Db::load_over(&mut rf, over)?;
     let src: Over = Over { disk: Disk::new(Romfs::open(root)?, None, Vec::new()), flows };
     Ok(Sim::new(db, Box::new(src), Opts::default()))
 }

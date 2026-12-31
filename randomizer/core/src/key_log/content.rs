@@ -89,7 +89,7 @@ mod tests {
         assert_eq!(all.len(), 4 * 3 * GOALS.len());
         for p in &all {
             let v: Vec<Card> = cards(p).unwrap_or_else(|e| panic!("{p:?}: {e}"));
-            assert!(v.iter().all(|c| !c.id.starts_with(crate::quest_events::PREFIX) && c.step == STEP), "an event card is left");
+            assert!(v.iter().all(|c| !c.id.starts_with("OOTRR_Event_") && c.step == STEP), "an event card is left");
             assert_eq!(v.iter().filter(|c| c.intro).map(|c| c.id.as_str()).collect::<Vec<&str>>(), ["OOTRR_Keys"]);
         }
     }
