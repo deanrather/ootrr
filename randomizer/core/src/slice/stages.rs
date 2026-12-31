@@ -24,6 +24,7 @@ pub struct Ctx<'a> {
     pub scrub_rows: usize,
     pub traps: &'a [u64],
     pub door: Option<&'a Pg>,
+    pub log: &'a crate::key_log::Log,
 }
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
@@ -93,11 +94,7 @@ fn winter(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn key_log(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed, c.p.souls)?;
-    kp.events = crate::quest_events::plan(c.p);
-    kp.tcg = c.p.tcg_keys;
-    kp.triforce = c.p.triforce.as_ref().map(|h| (h.goal, h.ganon));
-    crate::key_log::stage(rf, more, &kp, c.door)
+    crate::key_log::stage(rf, more, c.log)
 }
 
 pub fn run(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
