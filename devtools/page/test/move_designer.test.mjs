@@ -387,6 +387,7 @@ test("feat: Try in Game sends the card, says when a restart is needed, and follo
   assert.deepEqual(plain(tries()[0].body.recipe.enhanced).map(c => c.id), ["frost_field", "designed_move"]);
   assert.deepEqual(tries()[0].body.paused, []);
   assert.match(textOf(s.ctx.MD.ui.notes), /Changing\./);
+  assert.ok(s.timers.some(t => t.on && t.fn === s.ctx.mdTryPoll), "the page asks again while the game is changing");
   assert.match(textOf(s.ctx.MD.ui.comp), /Weapon effect skipped\.[\s\S]*Start the game again/);
   s.st.try = { state: "restart", text: "Press Restart.", restart: true };
   await s.ctx.mdTryPoll();
