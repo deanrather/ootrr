@@ -1,5 +1,7 @@
 pub mod area;
+pub mod asb;
 pub mod gem;
+pub mod glow;
 pub mod got;
 pub mod icon;
 pub mod mark;
@@ -107,6 +109,7 @@ pub fn sources() -> Vec<String> {
     let mut out: Vec<String> = vec![crate::pickup_pack::pack_of(FIRST), crate::pickup_pack::pack_of(mark::BASE), crate::pickup_pack::pack_of(mark::BOARD_PACK), mark::MAPS.to_string(), crate::pot_slice::twin::logic::GRAPH.to_string()];
     out.extend(icon::sources());
     out.extend(area::sources());
+    out.extend(glow::sources());
     out
 }
 
@@ -122,6 +125,7 @@ pub fn stage_last(rf: &mut Rf, work: &P, p: &Pl, gem: bool, d: &D, seed: &Sf) ->
         Ok((outs, said))
     })?;
     said.extend(area::stage(rf, &mut outs, work, d, seed, &p.places)?.notes());
+    glow::stage(rf, &mut outs, work)?;
     Ok((outs, said))
 }
 

@@ -517,6 +517,27 @@ fn icons(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
     }
 }
 
+fn glows(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
+    let vanilla: crate::rsizetable::Rst = crate::rsizetable::load(rf).unwrap();
+    let mut outs: Vec<Ot> = Vec::new();
+    glow::stage(rf, &mut outs, &root.join("none")).unwrap();
+    assert_eq!(outs.len(), 5 + glow::BUNDLES.len());
+    for o in &outs {
+        let raw: Vec<u8> = read_zs(rf, &root.join(&o.path));
+        let (was, now): (Option<u32>, Option<u32>) = (vanilla.get(&o.path), table.get(&o.path));
+        println!("AGONY GLOW {}: {} -> {} bytes, size table {was:?} -> {now:?}", o.path, o.old, raw.len());
+        if o.old == 0 {
+            let peer: Option<u32> = vanilla.get(&glow::bundle_file(glow::USER));
+            assert!(peer.is_some() && now == peer, "{}", o.path);
+            assert_eq!(raw, rf.zs.decompress(&o.z).unwrap(), "{}", o.path);
+            continue;
+        }
+        assert!(raw.len() >= o.new && o.new > o.old, "{} lost our rows", o.path);
+        assert!(now.unwrap() as usize >= was.unwrap() as usize + raw.len() - o.old, "{} has too little room", o.path);
+    }
+    assert!(!root.join(glow::bundle_file(glow::USER)).exists());
+}
+
 #[test]
 fn agony_stone_icons_are_silver_and_gold_and_keep_their_outline_and_shadow() {
     let Some(r) = romfs() else {
@@ -615,6 +636,7 @@ fn an_agony_stone_mod_marks_the_games_gold_skulltulas_and_no_key_item() {
     signed(&mut rf, &root, &table, &list, &gold);
     no_toggle(&mut rf, &root, &list);
     icons(&mut rf, &root, &table);
+    glows(&mut rf, &root, &table);
     let line: &str = b.report.lines().find(|l| l.contains("until the second one is found")).unwrap();
     println!("AGONY BUILD: {line}");
     assert!(line.contains("114 Gold Skulltulas") && !line.contains(';'), "{line}");
@@ -929,8 +951,11 @@ fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_the
     for g in mode::GEMS {
         assert!(!plain.contains(&pack_of(g)), "a default build holds {g}");
     }
-    let words: [&str; 9] = [SECOND, THIRD, gem::GROUND, gem::GROUND_3, mark::ACTOR, FLAG, FLAG_3, area::HEAD, area::EXP];
+    let words: [&str; 13] = [SECOND, THIRD, gem::GROUND, gem::GROUND_3, mark::ACTOR, FLAG, FLAG_3, area::HEAD, area::EXP, glow::WEAK_CALL, glow::BUNDLES[0].user, glow::BUNDLES[1].user, glow::BUNDLES[2].user];
     assert!(!plain.iter().any(|f| f.contains(area::HEAD)));
+    for f in glow::sources().into_iter().chain(glow::BUNDLES.iter().map(|b| glow::bundle_file(b.user))) {
+        assert!(!plain.contains(&f), "a default build holds {f}");
+    }
     let said: [Vec<u8>; 2] = ["Silver Echo Gem", "Golden Echo Gem"].map(|t| t.encode_utf16().flat_map(u16::to_le_bytes).collect());
     for f in plain.iter().filter(|f| f.ends_with(".zs")) {
         let raw: Vec<u8> = read_zs(&mut rf, &off_root.join(f));
@@ -981,6 +1006,7 @@ fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_the
     signed(&mut rf, &root, &table, &list, &gold);
     no_toggle(&mut rf, &root, &list);
     icons(&mut rf, &root, &table);
+    glows(&mut rf, &root, &table);
     hooked(&mut rf, &root);
     let (_, lost): (usize, Vec<String>) = uncredited(&mut rf, &root);
     assert!(lost.is_empty(), "{lost:?}");

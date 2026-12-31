@@ -23,7 +23,7 @@ pub fn sources() -> Vec<String> {
 }
 
 pub fn size_peer(path: &str) -> Option<String> {
-    TINTS.iter().flat_map(|t| files(t.0).into_iter().zip(files(FIRST))).find(|(new, _)| new.0 == path).map(|(_, old)| old.0)
+    TINTS.iter().flat_map(|t| files(t.0).into_iter().zip(files(FIRST))).find(|(new, _)| new.0 == path).map(|(_, old)| old.0).or_else(|| crate::agony_stone::glow::size_peer(path))
 }
 
 fn spot(b: &[u8], what: &[u8]) -> Option<usize> {
