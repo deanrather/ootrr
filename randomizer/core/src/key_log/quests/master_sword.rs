@@ -28,6 +28,7 @@ fn quest(body: &str, heading: &str, tasks: &[(&str, &str)], any: Vec<AnyOf>) -> 
         done_override: None,
         tally: None,
         any,
+        least: Vec::new(),
         objectives: vec![Objective {
             id: format!("{ID}_Objective"),
             name: heading.to_string(),

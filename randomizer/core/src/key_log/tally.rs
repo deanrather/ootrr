@@ -1,18 +1,16 @@
 use std::collections::BTreeSet as BS;
 
+use super::at_least::AtLeast;
 use super::card::{number_tag, OURS};
 use super::{flag_switch, PREFIX};
 use crate::ap::saved::int_row;
 use crate::bfevfl::{Cont, Flow, Kind, Val};
-use crate::bool_exp::tok;
 use crate::byml::{Byml, Node};
 use crate::dungeon_credit::{add_int, HOLDER};
 use crate::error::{Error as E, Res};
 use crate::flags::{hash_name, FlagList};
 use crate::start_state::slot;
 
-const OP_MORE: u64 = 19;
-const OP_NUMBER: u64 = 16;
 pub const EXP_END: &str = "_Exp";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,9 +33,7 @@ pub fn goal_name(t: &Tally) -> Option<String> {
 }
 
 pub fn goal_exp(t: &Tally) -> Option<(String, Vec<Node>)> {
-    let below: u16 = t.goal?.checked_sub(1)?;
-    let h: u64 = u64::from(hash_name(&flag_name(t)));
-    Some((goal_name(t)?, vec![tok(OP_MORE, Some(h)), Node::Arr(vec![Node::U64(OP_NUMBER), Node::I32(i32::from(below))])]))
+    Some(AtLeast::new(&goal_name(t)?, &flag_name(t), t.goal?).exp())
 }
 
 pub fn is_exp(flag: &str) -> bool {
@@ -74,12 +70,13 @@ pub fn add<'a>(y: &mut Byml, tallies: impl Iterator<Item = &'a Tally>) -> Res<us
 }
 
 pub fn check(l: &FlagList, name: &str, flags: &[String]) -> Res<()> {
-    for f in flags {
-        let want: &str = if is_exp(f) { "BoolExp" } else { "Bool" };
-        let got: Option<&str> = l.by_hash(u64::from(hash_name(f))).map(|x| x.ty.as_str());
-        if got.is_some_and(|g| g != want) {
-            return Err(E::Msg(format!("key log: {name} cannot read {f}, it is not a {want}")));
-        }
+    flags.iter().try_for_each(|f| typed(l, name, f, if is_exp(f) { "BoolExp" } else { "Bool" }))
+}
+
+pub fn typed(l: &FlagList, name: &str, f: &str, want: &str) -> Res<()> {
+    let got: Option<&str> = l.by_hash(u64::from(hash_name(f))).map(|x| x.ty.as_str());
+    if got.is_some_and(|g| g != want) {
+        return Err(E::Msg(format!("key log: {name} cannot read {f}, it is not a {want}")));
     }
     Ok(())
 }
@@ -99,6 +96,7 @@ pub fn recompute(f: &mut Flow, t: &Tally, mut next: u16) -> Res<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bool_exp::tok;
 
     fn tally(n: usize, goal: Option<u16>) -> Tally {
         Tally { name: "Test".to_string(), flags: (0..n).map(|i| format!("Flag_{i}")).collect(), goal }

@@ -1,12 +1,12 @@
 use std::collections::BTreeMap as BM;
 
-use super::card::{check_all, number_tag, Card, Kind, Line, DONE, STEP};
+use super::card::{check_all, number_tag, Card, Kind, Line, STEP};
 use super::{quest, quests};
 use crate::boss_shuffle::Pairing as Pg;
 use crate::boss_souls::{Boss, Mode, BOSSES};
 use crate::dungeon_credit::flag;
 use crate::error::{Error as E, Res};
-use crate::quest_events::Ev;
+use crate::medal_gate::Goal;
 use crate::slice::silver;
 
 const SUMMARY: &str = "Tracks your current keys and total keys found.";
@@ -69,7 +69,8 @@ pub const SILVER: [(&str, &str, &str); 16] = [
 pub struct Plan {
     pub caps: BM<&'static str, u32>,
     pub souls: Mode,
-    pub events: Vec<Ev>,
+    pub lacs: Option<Goal>,
+    pub bridge: Option<Goal>,
     pub silver: bool,
     pub tcg: bool,
     pub triforce: Option<(u16, bool)>,
@@ -82,7 +83,6 @@ pub fn cards(p: &Plan, door: Option<&Pg>) -> Res<Vec<Card>> {
     if let Some((goal, ganon)) = p.triforce {
         out.push(triforce_card(goal, ganon)?);
     }
-    out.extend(event_cards(&p.events));
     out.extend(key_cards(p, door)?);
     if p.silver {
         out.extend(silver_cards()?);
@@ -96,11 +96,11 @@ pub fn cards(p: &Plan, door: Option<&Pg>) -> Res<Vec<Card>> {
 }
 
 fn header(id: &str, title: &str, body: &str) -> Card {
-    Card { id: id.to_string(), kind: Kind::Header, title: title.to_string(), body: body.to_string(), heading: PICK.to_string(), lines: Vec::new(), step: STEP, intro: false, done: None, tally: None, any: Vec::new() }
+    Card { id: id.to_string(), kind: Kind::Header, title: title.to_string(), body: body.to_string(), heading: PICK.to_string(), lines: Vec::new(), step: STEP, intro: false, done: None, tally: None, any: Vec::new(), least: Vec::new() }
 }
 
 fn child(id: String, title: &str, body: &str, heading: &str, lines: Vec<Line>) -> Card {
-    Card { id, kind: Kind::Child, title: title.to_string(), body: body.to_string(), heading: heading.to_string(), lines, step: STEP, intro: false, done: None, tally: None, any: Vec::new() }
+    Card { id, kind: Kind::Child, title: title.to_string(), body: body.to_string(), heading: heading.to_string(), lines, step: STEP, intro: false, done: None, tally: None, any: Vec::new(), least: Vec::new() }
 }
 
 fn triforce_card(goal: u16, ganon: bool) -> Res<Card> {
@@ -117,13 +117,8 @@ fn triforce_card(goal: u16, ganon: bool) -> Res<Card> {
         done: None,
         tally: None,
         any: Vec::new(),
+        least: Vec::new(),
     })
-}
-
-fn event_cards(evs: &[Ev]) -> Vec<Card> {
-    evs.iter()
-        .map(|e| Card { id: e.id(), kind: Kind::Single, title: e.title.to_string(), body: e.line(), heading: e.after.to_string(), lines: Vec::new(), step: DONE, intro: false, done: None, tally: None, any: Vec::new() })
-        .collect()
 }
 
 fn soul(pl: &Place, souls: Mode, door: Option<&Pg>) -> Option<&'static Boss> {
@@ -187,26 +182,22 @@ fn other_cards() -> Res<Vec<Card>> {
 mod tests {
     use std::collections::BTreeSet as BS;
 
-    use super::super::card::{BODY_ROWS, BOX_SLOTS};
+    use super::super::card::BOX_SLOTS;
     use super::*;
     use crate::boss_souls::{DUNGEON_BOSSES, MODES};
-    use crate::medal_gate::Goal;
 
     const MOVED: [[usize; 8]; 3] = [[1, 2, 3, 4, 5, 6, 7, 0], [7, 6, 5, 4, 3, 2, 1, 0], [3, 7, 0, 5, 1, 6, 4, 2]];
 
-    fn goals() -> Vec<Ev> {
-        vec![
-            Ev { key: "Lacs", title: "Ganon's Key", after: "Visit Sheik in the Temple of Time.", goal: Goal::Medallions(6) },
-            Ev { key: "Bridge", title: "Rainbow Bridge", after: "The rainbow bridge is now open.", goal: Goal::Rewards(9) },
-        ]
-    }
+    const GOALS: [(Option<Goal>, Option<Goal>); 3] =
+        [(None, None), (Some(Goal::Medallions(6)), Some(Goal::Rewards(9))), (Some(Goal::TriforceLacs(100)), Some(Goal::Medallions(4)))];
 
     fn doors() -> Vec<Option<Pg>> {
         [None, Some(Pg::vanilla())].into_iter().chain(MOVED.map(|to| Some(Pg { to }))).collect()
     }
 
     fn everything() -> Plan {
-        Plan { souls: Mode::All, events: goals(), silver: true, tcg: true, triforce: Some((20, true)), ..Plan::default() }
+        let (lacs, bridge): (Option<Goal>, Option<Goal>) = GOALS[1];
+        Plan { souls: Mode::All, lacs, bridge, silver: true, tcg: true, triforce: Some((20, true)), ..Plan::default() }
     }
 
     fn mixes() -> Vec<(Plan, Option<Pg>)> {
@@ -214,9 +205,9 @@ mod tests {
         for souls in MODES {
             for (silver, tcg) in [(false, false), (false, true), (true, false), (true, true)] {
                 for triforce in [None, Some((20, true)), Some((999, false))] {
-                    for events in [Vec::new(), goals()] {
+                    for (lacs, bridge) in GOALS {
                         let caps: BM<&'static str, u32> = PLACES.iter().map(|x| (x.data, 99)).collect();
-                        let p: Plan = Plan { caps, souls, events, silver, tcg, triforce, ..Plan::default() };
+                        let p: Plan = Plan { caps, souls, lacs, bridge, silver, tcg, triforce, ..Plan::default() };
                         out.extend(doors().into_iter().map(|d| (p.clone(), d)));
                     }
                 }
@@ -253,21 +244,24 @@ mod tests {
     #[test]
     fn feat_every_mix_of_settings_gives_cards_the_menu_can_show() {
         let all: Vec<(Plan, Option<Pg>)> = mixes();
-        assert_eq!(all.len(), 4 * 4 * 3 * 2 * 5);
+        assert_eq!(all.len(), 4 * 4 * 3 * GOALS.len() * 5);
         for (p, d) in &all {
             let v: Vec<Card> = cards(p, d.as_ref()).unwrap_or_else(|e| panic!("{p:?} {d:?}: {e}"));
+            assert!(v.iter().all(|c| !c.id.starts_with(crate::quest_events::PREFIX) && c.step == STEP), "an event card is left");
             assert_eq!(v.iter().filter(|c| c.intro).map(|c| c.id.as_str()).collect::<Vec<&str>>(), ["OOTRR_DungeonKeys"]);
         }
     }
 
     #[test]
-    fn feat_every_mix_keeps_the_cards_it_had_and_ends_with_the_great_fairies_and_the_master_sword() {
+    fn feat_every_mix_keeps_the_cards_it_had_and_ends_with_the_quests_in_the_order_of_the_spec() {
         for (p, d) in &mixes() {
             let (own, quests): (Vec<Card>, Vec<Card>) = split(p, d.as_ref());
             let tops: Vec<(&str, Kind)> = quests.iter().filter(|c| c.kind != Kind::Child).map(|c| (c.title.as_str(), c.kind)).collect();
-            assert_eq!(tops, [("Great Fairies", Kind::Header), ("Master Sword", Kind::Single)]);
+            let mut want: Vec<(&str, Kind)> = vec![("Great Fairies", Kind::Header), ("Master Sword", Kind::Single)];
+            want.extend(p.lacs.map(|_| ("Light Arrows", Kind::Single)));
+            want.extend(p.bridge.map(|g| ("Rainbow Bridge", if g.kind() == "medallions" { Kind::Header } else { Kind::Single })));
+            assert_eq!(tops, want);
             let mut old: Vec<Card> = p.triforce.iter().map(|(goal, ganon)| triforce_card(*goal, *ganon).unwrap()).collect();
-            old.extend(event_cards(&p.events));
             old.extend(key_cards(p, d.as_ref()).unwrap());
             old.extend(if p.silver { silver_cards().unwrap() } else { Vec::new() });
             old.extend(if p.tcg { other_cards().unwrap() } else { Vec::new() });
@@ -323,9 +317,7 @@ mod tests {
         }
         for c in v.iter().filter(|c| c.step == STEP) {
             assert_eq!(c.body.split('\n').count(), 1, "{}", c.id);
-        }
-        assert!(goals().iter().all(|e| e.line().split('\n').count() <= BODY_ROWS));
-    }
+        }    }
 
     #[test]
     fn feat_ganons_castle_with_everything_on_fills_the_box_with_both_states_of_each_find() {
