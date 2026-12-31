@@ -574,7 +574,7 @@ pub(crate) fn source_of(a: &Ainb, i: usize, k: usize, name: &str) -> Option<usiz
     usize::try_from(x.src).ok().filter(|s| *s < a.els.len())
 }
 
-fn subtitle_query(a: &Ainb) -> Res<Option<usize>> {
+pub(crate) fn subtitle_query(a: &Ainb) -> Res<Option<usize>> {
     let hits: Vec<usize> = a
         .find_els(GET_BOOL_NODE)
         .into_iter()
@@ -588,7 +588,7 @@ fn subtitle_query(a: &Ainb) -> Res<Option<usize>> {
     }
 }
 
-fn add_subtitle_query(a: &mut Ainb) -> Res<usize> {
+pub(crate) fn add_subtitle_query(a: &mut Ainb) -> Res<usize> {
     let group: Vec<u8> = str_val(a, OPTION_DATA);
     let parent: usize = a.add_node(
         &Spec::query(GET_STRUCT_NODE, "ootrr-flair#option-data")
@@ -653,7 +653,7 @@ pub(crate) fn add_choice(a: &mut Ainb, query: usize, yes: usize, no: usize, seed
     a.add_node(&sel)
 }
 
-fn add_toggle(a: &mut Ainb, parent: usize, query: usize, anim: &str, on: f32, off: f32) -> Res<()> {
+pub(crate) fn add_toggle(a: &mut Ainb, parent: usize, query: usize, anim: &str, on: f32, off: f32) -> Res<()> {
     let seeds: [String; 3] = ["on", "off", "toggle"].map(|s| format!("ootrr-flair#{anim}-{s}"));
     let yes: usize = add_stop(a, anim, on, &seeds[0])?;
     let no: usize = add_stop(a, anim, off, &seeds[1])?;
