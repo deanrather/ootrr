@@ -47,6 +47,7 @@ pub fn inner_peer(path: &str) -> Option<String> {
         }
         l.kind.debris.filter(|_| debris_path(&l.name()) == path).map(|d| debris_path(d.param))
     })
+    .or_else(|| super::chest::inner_peer(path))
 }
 
 pub fn debris_path(name: &str) -> String {

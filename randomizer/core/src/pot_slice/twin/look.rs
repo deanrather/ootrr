@@ -1,3 +1,4 @@
+use super::finish::{accent, Finish, Paints};
 use super::{looks, Look};
 use crate::error::{Error as E, Res};
 use crate::key_colors::look::{mean, metal};
@@ -40,6 +41,7 @@ pub fn size_peer(path: &str) -> Option<String> {
         }
         l.textures().find(|t| path == tex_file(&l.tex(t))).map(tex_file)
     })
+    .or_else(|| super::chest::size_peer(path))
 }
 
 fn named(b: &mut [u8], l: &Look, t: &str) -> Res<()> {
@@ -91,6 +93,18 @@ pub fn texture(raw: &[u8], l: &Look, t: &str) -> Res<Vec<u8>> {
     Ok(b)
 }
 
+pub fn painted(raw: &[u8], l: &Look, t: &str, finish: Finish) -> Res<Vec<u8>> {
+    if !finish.painted() {
+        return texture(raw, l, t);
+    }
+    let mut b: Vec<u8> = raw.to_vec();
+    if l.kind.albs.contains(&t) && repaint::atlas(&mut b, |px, u, v| finish.paint(px, accent(t, u, v)))?.changed == 0 {
+        return Err(E::Msg(format!("container colors: the texture {t} of {} could not be painted", l.kind.from)));
+    }
+    named(&mut b, l, t)?;
+    Ok(b)
+}
+
 type Made = std::collections::BTreeMap<String, String>;
 
 fn copy(rf: &mut Romfs, outs: &mut Vec<Out>, made: &mut Made, from: &str, to: String, f: impl Fn(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
@@ -114,12 +128,17 @@ fn copy(rf: &mut Romfs, outs: &mut Vec<Out>, made: &mut Made, from: &str, to: St
 }
 
 pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, looks: &[Look]) -> Res<()> {
+    stage_painted(rf, outs, looks, &Paints::default())
+}
+
+pub fn stage_painted(rf: &mut Romfs, outs: &mut Vec<Out>, looks: &[Look], paints: &Paints) -> Res<()> {
     let mut made: Made = Made::new();
     for l in looks {
         let (k, project): (&super::Kind, String) = (l.kind, l.project());
+        let finish: Finish = paints.of_project(k.project, l.key);
         copy(rf, outs, &mut made, &model_file(k.project, k.fmdb), model_file(&project, k.fmdb), |b| model(b, l))?;
         for t in l.textures() {
-            copy(rf, outs, &mut made, &tex_file(t), tex_file(&l.tex(t)), |b| texture(b, l, t))?;
+            copy(rf, outs, &mut made, &tex_file(t), tex_file(&l.tex(t)), |b| painted(b, l, t, finish))?;
         }
         if rf.has(&attached(k.project))? {
             copy(rf, outs, &mut made, &attached(k.project), attached(&project), |b| Ok(b.to_vec()))?;
@@ -127,7 +146,7 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, looks: &[Look]) -> Res<()> {
         if let Some((d, owner)) = l.debris() {
             copy(rf, outs, &mut made, &model_file(k.project, d.fmdb), model_file(&project, d.fmdb), |b| debris_model(b, &owner))?;
             for t in owner.textures() {
-                copy(rf, outs, &mut made, &tex_file(t), tex_file(&owner.tex(t)), |b| texture(b, &owner, t))?;
+                copy(rf, outs, &mut made, &tex_file(t), tex_file(&owner.tex(t)), |b| painted(b, &owner, t, finish))?;
             }
         }
     }

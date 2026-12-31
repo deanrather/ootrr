@@ -215,9 +215,10 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
 }
 
 pub fn build_held(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut crate::slice::edit::Hook>) -> Res<Built> {
-    build_held_with(seed, romfs, load, mod_name, host, hook, &crate::fight::extra::BehaviorOpts::default())
+    build_held_with(seed, romfs, load, mod_name, host, hook, &crate::fight::extra::BehaviorOpts::default(), &crate::colors::Picks::new())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn build_held_with(
     seed: &SeedFile,
     romfs: &P,
@@ -226,6 +227,7 @@ pub fn build_held_with(
     host: Host,
     hook: Option<&mut crate::slice::edit::Hook>,
     behaviors: &crate::fight::extra::BehaviorOpts,
+    containers: &crate::colors::Picks,
 ) -> Res<Built> {
     let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
     let order: Verdict = fixed_actors(&d, seed)?;
@@ -261,7 +263,7 @@ pub fn build_held_with(
     let foes: Vec<crate::enemy_insanity::credit::Item> = crate::enemy_insanity::credit::items(&d, seed, &order.assign, &plain)?;
     let twins: Vec<&str> = fall::wanted(gives.iter().map(|g| g.actor.as_str()).chain(foes.iter().map(|g| g.actor.as_str())));
     if wants.is_empty() && twins.is_empty() {
-        let mut b: Built = crate::slice::edit::build_data_held_with(Data::load()?, seed, romfs, load, mod_name, host, &Extra::default(), hook, behaviors)?;
+        let mut b: Built = crate::slice::edit::build_data_held_with(Data::load()?, seed, romfs, load, mod_name, host, &Extra::default(), hook, behaviors, containers)?;
         souls(&d, seed, romfs, &mut b)?;
         return Ok(b);
     }
@@ -271,7 +273,7 @@ pub fn build_held_with(
     let x: Extra = if wants.is_empty() { Extra::default() } else { pool(romfs, host, &wants)? };
     let mut rf: Romfs = Romfs::open(romfs)?;
     check_swaps_with(&mut rf, &[], &x)?;
-    let mut b: Built = crate::slice::edit::build_data_held_with(Data::load()?, seed, romfs, load, mod_name, host, &x, hook, behaviors)?;
+    let mut b: Built = crate::slice::edit::build_data_held_with(Data::load()?, seed, romfs, load, mod_name, host, &x, hook, behaviors, containers)?;
     let base: PB = b.root.join("romfs");
     let mut packs: Vec<Job> = jobs(&wants, false)?;
     for j in packs.iter_mut().filter(|j| crate::agony_stone::TIERS.contains(&j.spec.item.as_str())) {

@@ -190,11 +190,26 @@ pub fn build_for_behaviors(
     hook: Option<&mut Hook>,
     behaviors: &crate::fight::extra::BehaviorOpts,
 ) -> Res<Built> {
-    let root: PB = Pack::root_for(load, TITLE_ID, mod_name, host)?;
-    crate::fight::manifest::check_not_standalone_enemies_dir(&root)?;
-    crate::modpack::finish(&root, build_for_held(seed, romfs, load, mod_name, host, hook, behaviors))
+    build_for_colored(seed, romfs, load, mod_name, host, hook, behaviors, &crate::colors::Picks::new())
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn build_for_colored(
+    seed: &SeedFile,
+    romfs: &P,
+    load: &P,
+    mod_name: &str,
+    host: Host,
+    hook: Option<&mut Hook>,
+    behaviors: &crate::fight::extra::BehaviorOpts,
+    containers: &crate::colors::Picks,
+) -> Res<Built> {
+    let root: PB = Pack::root_for(load, TITLE_ID, mod_name, host)?;
+    crate::fight::manifest::check_not_standalone_enemies_dir(&root)?;
+    crate::modpack::finish(&root, build_for_held(seed, romfs, load, mod_name, host, hook, behaviors, containers))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn build_for_held(
     seed: &SeedFile,
     romfs: &P,
@@ -203,13 +218,14 @@ fn build_for_held(
     host: Host,
     hook: Option<&mut Hook>,
     behaviors: &crate::fight::extra::BehaviorOpts,
+    containers: &crate::colors::Picks,
 ) -> Res<Built> {
     let race: Option<SeedFile> = crate::race::is_race(seed).then(|| seed.clone());
     crate::open_world::trade_shuffle::refuse_old(&seed.settings_string)?;
     let _rings: crate::key_rings::Scope = crate::key_rings::enter(seed);
     let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&crate::key_rings::prepare(&crate::giver_test::counted(seed)))?;
     let seed: SeedFile = crate::key_rings::prepare(&seed);
-    let b: Built = crate::slice::seed_packs::build_held_with(&seed, romfs, load, mod_name, host, hook, behaviors)?;
+    let b: Built = crate::slice::seed_packs::build_held_with(&seed, romfs, load, mod_name, host, hook, behaviors, containers)?;
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
@@ -268,12 +284,12 @@ pub fn build_plan(s: &crate::settings::Settings, seed: &SeedFile) -> Res<(crate:
 pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, hook: Option<&mut Hook>) -> Res<Built> {
     let root: PB = Pack::root_for(load, TITLE_ID, mod_name, host)?;
     crate::fight::manifest::check_not_standalone_enemies_dir(&root)?;
-    crate::modpack::finish(&root, build_data_held_with(d, seed, romfs, load, mod_name, host, extra, hook, &crate::fight::extra::BehaviorOpts::default()))
+    crate::modpack::finish(&root, build_data_held_with(d, seed, romfs, load, mod_name, host, extra, hook, &crate::fight::extra::BehaviorOpts::default(), &crate::colors::Picks::new()))
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, hook: Option<&mut Hook>) -> Res<Built> {
-    build_data_held_with(d, seed, romfs, load, mod_name, host, extra, hook, &crate::fight::extra::BehaviorOpts::default())
+    build_data_held_with(d, seed, romfs, load, mod_name, host, extra, hook, &crate::fight::extra::BehaviorOpts::default(), &crate::colors::Picks::new())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -287,6 +303,7 @@ pub fn build_data_held_with(
     extra: &Extra,
     mut hook: Option<&mut Hook>,
     behaviors: &crate::fight::extra::BehaviorOpts,
+    containers: &crate::colors::Picks,
 ) -> Res<Built> {
     let loaded = seed.settings()?;
     let p = plan(&loaded.settings)?;
@@ -435,7 +452,8 @@ pub fn build_data_held_with(
     crate::slice::map_passes::finish(&passes)?;
     let pot_ts: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
     let (swapped, own_ts): (Vec<crate::pot_slice::swapped::Pot>, Vec<crate::pot_slice::targets::Give>) = crate::pot_slice::swapped::route(&p.difficulty, seed, &pot_ts)?;
-    let twins: crate::pot_slice::twin::Plan = crate::pot_slice::apply::apply_with(&mut rf, &d, &own_ts, &mut edits, extra, &loot)?.plan;
+    let mut twins: crate::pot_slice::twin::Plan = crate::pot_slice::apply::apply_with(&mut rf, &d, &own_ts, &mut edits, extra, &loot)?.plan;
+    twins.paints = crate::pot_slice::twin::finish::Paints::of(containers);
     let compass: Option<crate::compass_tracker::stamp::Plan> = p.compasses.then(|| crate::compass_tracker::stamp::Plan::new(&d, &p, seed, &twins)).transpose()?;
     let foes: crate::enemy_insanity::give::Plan = crate::enemy_insanity::give::apply(&mut rf, &crate::enemy_insanity::credit::items(&d, seed, &order.assign, &loot)?, &swapped, &mut edits, extra)?;
     let mut scrub_jobs: Vec<crate::scrubs_b::Job> = crate::scrubs_b::jobs(&d, seed)?;
@@ -1293,6 +1311,18 @@ pub fn build_data_held_with(
         skip.extend(ts.iter().filter(|t| t.new_actor == crate::difficulty::drops::HEART_ACTOR).map(|t| t.hash));
         crate::difficulty::drops::cut_banc_hearts(&mut rf, &work, &mut rst, &skip)?;
     }
+    let mut chest_outs: Vec<crate::staging::Out> = Vec::new();
+    let painted_chests: usize = crate::pot_slice::twin::chest::stage(&mut rf, &work, &mut chest_outs, &crate::pot_slice::twin::chest::wanted(&d, seed, &loot, &twins.paints), &twins.paints)?;
+    for o in chest_outs {
+        pk.write_romfs(&o.path, &o.z)?;
+        extra += 1;
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            grown += crate::staging::grow_out(&mut rf, t, &o)?;
+        }
+    }
     let mut unmarked: Vec<String> = Vec::new();
     let mut untracked: Vec<String> = Vec::new();
     if !marks.is_empty() || compass.is_some() {
@@ -1510,6 +1540,7 @@ pub fn build_data_held_with(
         notes.extend(twins.note());
         notes.push(crate::slice::key_spots::LOST.to_string());
     }
+    notes.extend(crate::pot_slice::twin::chest::note(painted_chests));
     notes.extend(foes.note());
     if !flows.is_empty() {
         notes.push(format!("{} reward events changed in {} flow files:", flows.len(), staged.files.len()));

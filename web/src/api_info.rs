@@ -34,19 +34,33 @@ pub fn info(sh: &Shared) -> Json {
 
 /// The parts the Cosmetics page offers a colour for, in page order.
 pub fn color_parts() -> Json {
-    Json::Arr(
-        colors::ITEMS
-            .iter()
-            .map(|i| {
-                let j: Json = Json::obj().with("id", i.id.into()).with("label", i.label.into()).with("group", i.group.into());
-                match i.parent {
-                    Some(p) => j.with("parent", p.into()),
-                    None => j,
-                }
-            })
-            .collect(),
-    )
+    let mut parts: Vec<Json> = colors::ITEMS
+        .iter()
+        .map(|i| {
+            let j: Json = Json::obj().with("id", i.id.into()).with("label", i.label.into()).with("group", i.group.into());
+            match i.parent {
+                Some(p) => j.with("parent", p.into()),
+                None => j,
+            }
+        })
+        .collect();
+    for (kind, tier, accent, id) in colors::containers::ids() {
+        let (group, tone): (&str, &str) = colors::containers::GROUPS.iter().find(|g| g.0 == kind).map_or((kind, "Accent"), |g| (g.1, if accent { g.2 } else { "Body" }));
+        let part: Json = Json::obj()
+            .with("id", id.into())
+            .with("group", group.into())
+            .with("label", format!("{} · {tone}", tier.label()).into())
+            .with("default_locked", Json::Bool(true))
+            .with("default_color", colors::Pick::Rgb(colors::containers::default_color(kind, tier, accent)).id().into());
+        parts.push(if accent { part } else { part.with("tip", CONTAINER_TIPS[usize::from(tier == colors::containers::Tier::Junk)].into()) });
+    }
+    Json::Arr(parts)
 }
+
+const CONTAINER_TIPS: [&str; 2] = [
+    "Shown on containers that Loot appearance hints marks as key.",
+    "Shown on containers that Loot appearance hints marks as junk.",
+];
 
 fn gaps(p: &Preset) -> Vec<String> {
     let s: Settings = match p.apply(&Settings::default()) {
@@ -86,7 +100,11 @@ mod tests {
         assert!(j.get("version").is_some());
         assert!(!j.to_string().contains("tok123"));
         let parts: &[Json] = j.get("color_parts").and_then(|x| x.as_arr()).unwrap();
-        assert_eq!(parts.len(), colors::ITEMS.len());
+        assert_eq!(parts.len(), colors::ITEMS.len() + colors::containers::PARTS);
+        let pot: &Json = parts.iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("container_pot_key_accent")).unwrap();
+        assert_eq!(pot.get("label").and_then(|x| x.as_str()), Some("Key · Shoulder"));
+        assert_eq!((pot.get("group").and_then(|x| x.as_str()), pot.get("default_locked").and_then(|x| x.as_bool())), (Some("Pots"), Some(true)));
+        assert!(pot.get("default_color").and_then(|x| x.as_str()).is_some_and(|c| c.len() == 7 && c.starts_with('#')));
         assert!(parts.iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("kokiri_belt") && p.get("group").and_then(|x| x.as_str()) == Some("Kokiri tunic")));
     }
 
