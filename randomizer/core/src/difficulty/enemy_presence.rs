@@ -219,6 +219,7 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Need, mut t: Tally) -> Re
         };
         let mut n: usize = 0;
         let mut hands: Map<u64, (Option<Nd>, &String)> = Map::new();
+        let mut tells: Map<u64, &String> = Map::new();
         for a in acts.iter_mut() {
             let Some((h, (pid, f))) = hof(a).and_then(|h| hs.get(&h).map(|x| (h, x))) else {
                 continue;
@@ -232,6 +233,7 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Need, mut t: Tally) -> Re
             if origin(gyaml(a)) == HAND {
                 hands.extend(dead_hand_refs(a, h).into_iter().map(|d| (d, (was.clone(), f))));
             }
+            tells.insert(crate::enemy_insanity::give::tell_hash(h), f);
             *hits.entry(pid.clone()).or_insert(0) += 1;
             n += 1;
         }
@@ -248,6 +250,12 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Need, mut t: Tally) -> Re
                 t.plain += 1;
             }
             n += 1;
+        }
+        for a in acts.iter_mut() {
+            let Some(f) = hof(a).and_then(|h| tells.get(&h)) else {
+                continue;
+            };
+            apply(a, f, &list, &mut exps)?;
         }
         if n == 0 {
             continue;
