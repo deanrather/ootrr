@@ -2385,6 +2385,41 @@ mod tests {
     }
 
     #[test]
+    fn feat_a_full_build_writes_every_visual_card_field() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(
+            &d,
+            &crate::settings::Settings::default(),
+            "visual card fields",
+            &crate::slice::generate::GenOpts::default(),
+        )
+        .unwrap();
+        let load: PB = std::env::temp_dir().join("ootrr-visual-seed");
+        let extra: PB = std::env::temp_dir().join("ootrr-visual-seed-extra");
+        for p in [&load, &extra] {
+            let _ = std::fs::remove_dir_all(p);
+            std::fs::create_dir_all(p).unwrap();
+        }
+        std::fs::write(extra.join("Enemy_Dinolfos.json"), crate::fight::standalone::tests::visual_recipe("Enemy_Dinolfos", "0.5")).unwrap();
+        let b: Built = build_for_behaviors(
+            &g.seed_file,
+            &root,
+            &load,
+            "visual-seed",
+            Host::Eden,
+            None,
+            &crate::fight::extra::BehaviorOpts { extra_dir: Some(extra.clone()), strict: true },
+        )
+        .unwrap();
+        crate::fight::standalone::tests::assert_visuals(&root, &b.root, "Enemy_Dinolfos", "OotrrBladeFire0", 0.5);
+        let _ = std::fs::remove_dir_all(&load);
+        let _ = std::fs::remove_dir_all(&extra);
+    }
+
+    #[test]
     fn feat_build_refuses_standalone_enemies_folder_and_emits_manifest_with_extra_behaviors() {
         let Some(root) = real() else {
             return;

@@ -251,6 +251,9 @@ pub fn donor_sources() -> Vec<String> {
                 out.push(crate::difficulty::elink::FILE.to_string());
             }
         }
+        if r.enhanced.iter().any(|c| c.get("card").and_then(|v| v.as_str()) == Some("weapon_vfx")) {
+            out.push(crate::difficulty::elink::FILE.to_string());
+        }
     }
     out
 }

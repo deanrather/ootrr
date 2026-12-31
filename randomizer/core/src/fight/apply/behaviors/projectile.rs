@@ -38,7 +38,9 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "lead_frames", title: "Lead cue length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 60 frames of waiting while the lead cue plays. 0 starts the cue and goes straight on." },
         ParamDef { key: "charge", title: "Charge length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 frames of standing still with the projectile in view." },
         ParamDef { key: "charge_as", title: "Charge AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the charge." },
+        ParamDef { key: "charge_as_seq", title: "Charge AS sequence", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <ASCommand>:<1 to 120> beats played in order during the charge instead of Charge AS command (for example Appear:22, then AfterAttack:22). The last beat is held until Charge length ends, and beats past Charge length are cut." },
         ParamDef { key: "charge_fx", title: "Charge effect key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional effect key of this enemy's own effect user, started with the charge and faded out after the shot or when the attack is interrupted." },
+        ParamDef { key: "charge_fx_pulse", title: "Charge effect pulse", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to start Charge effect key once, or 1 to 120 frames between repeated pulses while charging." },
         ParamDef { key: "face_frames", title: "Turn length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120. The enemy stops turning after this many frames of the charge. 0, or the charge length or more, turns for the whole charge." },
         ParamDef { key: "face_bone", title: "Turning bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to turn the whole enemy. For a rooted enemy that never turns its body (Deku Baba), name the bone to aim at the target with ExecutePhysicsBoneMatrixControl (for example Body_Root). The bone then holds its heading until the opening ends." },
         ParamDef { key: "speed", title: "Shot speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::No, choices: &[], note: "1 to 40 metres a second towards the target." },
@@ -71,7 +73,9 @@ struct Shot<'a> {
     lead: Vec<usize>,
     charge: i32,
     charge_as: &'a str,
+    charge_as_seq: &'a [(&'a str, i32)],
     charge_fx: &'a str,
+    charge_fx_pulse: i32,
     face_frames: i32,
     face_bone: &'a str,
     speed: f32,
@@ -201,24 +205,54 @@ fn aim_then_hold(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
 
 fn follow_through(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let t: usize = a.add_node(&counter(&format!("{seed} timer"), shot.follow as f32))?;
-    let cmd: u32 = a.pool.add(shot.charge_as);
+    let cmd: u32 = a.pool.add(shot.charge_as_seq.last().map_or(shot.charge_as, |b| b.0));
     let empty: u32 = a.pool.add("");
     let play: usize = a.add_node(&build_play(&format!("{seed} anim"), cmd, empty, true))?;
     a.add_node(&timed(seed, &[t, play]))
 }
 
+fn parse_charge_beat(s: &str) -> Option<(&str, i32)> {
+    let (name, raw): (&str, &str) = s.split_once(':')?;
+    if name.is_empty() || name.len() > 64 || !name.bytes().all(|b| b.is_ascii_graphic()) {
+        return None;
+    }
+    let frames: i32 = raw.parse().ok()?;
+    (1..=120).contains(&frames).then_some((name, frames))
+}
+
+fn charge_anim(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+    if shot.charge_as_seq.is_empty() {
+        let cmd: u32 = a.pool.add(shot.charge_as);
+        let empty: u32 = a.pool.add("");
+        return a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false));
+    }
+    let mut beats: Vec<usize> = Vec::with_capacity(shot.charge_as_seq.len() + 1);
+    for (i, (name, frames)) in shot.charge_as_seq.iter().enumerate() {
+        beats.push(pose(a, &format!("{seed} charge beat {i}"), *frames, name)?);
+    }
+    beats.push(a.add_node(&Spec::node(IDLE, &format!("{seed} charge beats done")))?);
+    a.add_node(&run_of(&format!("{seed} charge anim seq"), &beats, false))
+}
+
+fn charge_glow(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+    let emit: usize = fx::cue(a, &format!("{seed} charge glow"), shot.charge_fx)?;
+    if shot.charge_fx_pulse <= 0 {
+        return Ok(emit);
+    }
+    let beat: usize = a.add_node(&counter(&format!("{seed} charge glow pulse"), shot.charge_fx_pulse as f32))?;
+    a.add_node(&run_of(&format!("{seed} charge glow loop"), &[emit, beat], true))
+}
+
 fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     let timer: usize = a.add_node(&counter(&format!("{seed} charge timer"), shot.charge as f32))?;
-    let cmd: u32 = a.pool.add(shot.charge_as);
-    let empty: u32 = a.pool.add("");
-    let play: usize = a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false))?;
+    let play: usize = charge_anim(a, seed, shot)?;
     let mut parts: Vec<usize> = vec![timer, play];
     if shot.face_bone.is_empty() {
         parts.push(face_during(a, &format!("{seed} charge"), shot)?);
     }
     parts.push(prepare(a, &format!("{seed} prepare"), shot, false)?);
     if !shot.charge_fx.is_empty() {
-        parts.push(fx::cue(a, &format!("{seed} charge glow"), shot.charge_fx)?);
+        parts.push(charge_glow(a, seed, shot)?);
     }
     let charge: usize = a.add_node(&timed(&format!("{seed} charge"), &parts))?;
     let fire: usize = shoot(a, &format!("{seed} shoot"), shot)?;
@@ -308,16 +342,20 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     )
 }
 
-pub(super) fn has_effect(es: &[Entry], rf: &mut Romfs, base: &str, key: &str) -> Result<bool, Fail> {
+pub(super) fn effect_user(es: &[Entry], base: &str) -> Result<Option<String>, Fail> {
     let Some(path) = refd_opt(es, &pk::actor_file(base), "Components/ELinkRef") else {
-        return Ok(false);
+        return Ok(None);
     };
     let file: By = By::parse(&find_entry(es, &path)?.data)?;
-    let Some(user) = file.root.get("UserName").and_then(Nd::as_str) else {
+    Ok(file.root.get("UserName").and_then(Nd::as_str).map(str::to_string))
+}
+
+pub(super) fn has_effect(es: &[Entry], rf: &mut Romfs, base: &str, key: &str) -> Result<bool, Fail> {
+    let Some(user) = effect_user(es, base)? else {
         return Ok(false);
     };
     let link: Link = Link::parse(&rf.read_zs(elink::FILE)?)?;
-    Ok(link.user(user).and_then(|u| link.find_key(u, key)).is_some())
+    Ok(link.user(&user).and_then(|u| link.find_key(u, key)).is_some())
 }
 
 pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
@@ -338,7 +376,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let lead_step: String = param_str(&CARD, values, "lead_step", at)?;
     let charge: i32 = param_s32(&CARD, values, "charge", at)?;
     let charge_as: String = param_str(&CARD, values, "charge_as", at)?;
+    let raw_beats: Vec<String> = param_str_list(&CARD, values, "charge_as_seq", at)?;
     let charge_fx: String = param_str(&CARD, values, "charge_fx", at)?;
+    let charge_fx_pulse: i32 = param_s32(&CARD, values, "charge_fx_pulse", at)?;
     let face_frames: i32 = param_s32(&CARD, values, "face_frames", at)?;
     let face_bone: String = param_str(&CARD, values, "face_bone", at)?;
     let speed: f32 = param_f32(&CARD, values, "speed", at)?;
@@ -355,8 +395,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if !(12..=120).contains(&charge) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) || !(1.0..=40.0).contains(&speed) {
         return Err(refuse("Use 12 to 120 frames for charge and recovery, 0 to 100 for chance and 1 to 40 for speed".into()).into());
     }
-    if !(0..=120).contains(&follow) || !(0..=120).contains(&face_frames) {
-        return Err(refuse("Use 0 to 120 frames for follow and face_frames".into()).into());
+    if !(0..=120).contains(&follow) || !(0..=120).contains(&face_frames) || !(0..=120).contains(&charge_fx_pulse) {
+        return Err(refuse("Use 0 to 120 frames for follow, face_frames and charge_fx_pulse".into()).into());
+    }
+    if charge_fx_pulse > 0 && charge_fx.is_empty() {
+        return Err(refuse("charge_fx_pulse needs a charge_fx".into()).into());
     }
     let in_action_root: bool = param_bool(&CARD, values, "in_action_root", at)?;
     let hop_step: String = param_str(&CARD, values, "hop_step", at)?;
@@ -405,9 +448,16 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         if !charge_fx.is_empty() {
             return Err(refuse("hop_step cannot be combined with charge_fx".into()).into());
         }
+        if !raw_beats.is_empty() {
+            return Err(refuse("hop_step cannot be combined with charge_as_seq".into()).into());
+        }
         if !face_bone.is_empty() {
             return Err(refuse("hop_step cannot be combined with face_bone".into()).into());
         }
+    }
+    let mut charge_as_seq: Vec<(&str, i32)> = Vec::new();
+    for s in &raw_beats {
+        charge_as_seq.push(parse_charge_beat(s).ok_or_else(|| refuse(format!("Invalid charge_as_seq entry {s:?}: use <ASCommand>:<1 to 120>")))?);
     }
     let mut tune: Vec<(&str, f32)> = Vec::new();
     for s in &hop_tune {
@@ -470,7 +520,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         }
         None => None,
     };
-    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, hop };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_as_seq: &charge_as_seq, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, hop };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     let cool_info: Option<(i32, String)> = if !recover_verb.is_empty() {
@@ -654,6 +704,87 @@ mod tests {
         }
         for bad in [("follow", -1), ("follow", 121), ("face_frames", -1), ("face_frames", 121)] {
             assert!(dinolfos_breath(&mut rf, &[bad]).is_err(), "{bad:?}");
+        }
+    }
+
+    const GLOW: &str = fx::KEY;
+
+    fn dinolfos_charge(rf: &mut Romfs, extra: &[(&str, J)]) -> Result<Applied, Fail> {
+        let es: Vec<Entry> = pack_of(rf, "Enemy_Dinolfos");
+        let mut values: Vec<(String, J)> = vec![
+            ("trigger".to_string(), J::from("RushAttack")),
+            ("variation".to_string(), J::from("Breath")),
+            ("bone".to_string(), J::from("Chin")),
+            ("charge".to_string(), J::Int(60)),
+            ("charge_as".to_string(), J::from("Uproar")),
+        ];
+        values.retain(|(k, _)| !extra.iter().any(|(e, _)| e == k));
+        values.extend(extra.iter().map(|(k, v)| (k.to_string(), v.clone())));
+        let ch: Change = Change::Behavior { id: "breath".to_string(), card: CARD.id.to_string(), values };
+        apply_recipe(&es, &recipe_v2("Enemy_Dinolfos", "Enemy_Dinolfos", vec![ch]), rf)
+    }
+
+    fn beats(list: &[&str]) -> J {
+        J::Arr(list.iter().map(|s| J::from(*s)).collect())
+    }
+
+    #[test]
+    fn feat_projectile_charge_as_seq_plays_each_beat_and_holds_the_last() {
+        let Some(mut rf) = romfs() else { return };
+        let ap: Applied = dinolfos_charge(&mut rf, &[("charge_as_seq", beats(&["Uproar:22", "BackStep:18"])), ("follow", J::Int(12))]).unwrap();
+        let (a, steps): (Ainb, Vec<usize>) = breath_steps(&ap);
+        let charge: Vec<usize> = kids(&a, steps[0]);
+        assert_eq!(a.prop_f32(charge[0], "BaseFrameTime"), Some(60.0));
+        let run: Vec<usize> = kids(&a, charge[1]);
+        assert_eq!(run.len(), 3);
+        for (beat, frames, name) in [(run[0], 22.0, "Uproar"), (run[1], 18.0, "BackStep")] {
+            let parts: Vec<usize> = kids(&a, beat);
+            assert_eq!((a.prop_f32(parts[0], "BaseFrameTime"), a.prop_str(parts[1], "ASCommand")), (Some(frames), Some(name)));
+        }
+        assert_eq!(a.el_name(run[2]), IDLE, "beats shorter than the charge must not end it early");
+        assert_eq!(a.prop_str(kids(&a, steps[2])[1], "ASCommand"), Some("BackStep"), "the follow-through keeps the last beat");
+    }
+
+    #[test]
+    fn feat_projectile_charge_fx_pulse_repeats_the_glow_until_the_shot() {
+        let Some(mut rf) = romfs() else { return };
+        let ap: Applied = dinolfos_charge(&mut rf, &[("charge_fx", J::from(GLOW)), ("charge_fx_pulse", J::Int(14))]).unwrap();
+        let (a, steps): (Ainb, Vec<usize>) = breath_steps(&ap);
+        let glow: usize = *kids(&a, steps[0]).last().unwrap();
+        assert_eq!(a.prop_bool(glow, "IsLoop"), Some(true));
+        let parts: Vec<usize> = kids(&a, glow);
+        assert_eq!((a.el_name(parts[0]), a.in_str(parts[0], "XLinkKeyName")), (fx::EMIT, Some(GLOW)));
+        assert_eq!(a.prop_f32(parts[1], "BaseFrameTime"), Some(14.0));
+        assert_eq!(a.find_els(fx::FADE).into_iter().filter(|&i| a.in_str(i, "KeyName") == Some(GLOW)).count(), 2);
+
+        let once: Applied = dinolfos_charge(&mut rf, &[("charge_fx", J::from(GLOW)), ("charge_fx_pulse", J::Int(0))]).unwrap();
+        let (a, steps): (Ainb, Vec<usize>) = breath_steps(&once);
+        assert_eq!(a.el_name(*kids(&a, steps[0]).last().unwrap()), fx::EMIT);
+    }
+
+    #[test]
+    fn feat_projectile_charge_visuals_default_to_the_plain_charge_and_refuse_bad_values() {
+        let Some(mut rf) = romfs() else { return };
+        let plain: Applied = dinolfos_charge(&mut rf, &[]).unwrap();
+        let spelled: Applied = dinolfos_charge(&mut rf, &[("charge_as_seq", beats(&[])), ("charge_fx_pulse", J::Int(0))]).unwrap();
+        assert_eq!(plain.entries.len(), spelled.entries.len());
+        for (x, y) in plain.entries.iter().zip(&spelled.entries) {
+            assert_eq!((&x.name, &x.data), (&y.name, &y.data));
+        }
+        let hop: [(&str, J); 2] = [("hop_step", J::from("BasicAttack")), ("fire_at", J::Int(20))];
+        let cases: Vec<(Vec<(&str, J)>, &str)> = vec![
+            (vec![("charge_as_seq", beats(&["Uproar"]))], "<ASCommand>:<1 to 120>"),
+            (vec![("charge_as_seq", beats(&[":20"]))], "<ASCommand>:<1 to 120>"),
+            (vec![("charge_as_seq", beats(&["Uproar:0"]))], "<ASCommand>:<1 to 120>"),
+            (vec![("charge_as_seq", beats(&["Uproar:121"]))], "<ASCommand>:<1 to 120>"),
+            (vec![("charge_fx", J::from(GLOW)), ("charge_fx_pulse", J::Int(-1))], "0 to 120"),
+            (vec![("charge_fx", J::from(GLOW)), ("charge_fx_pulse", J::Int(121))], "0 to 120"),
+            (vec![("charge_fx_pulse", J::Int(10))], "needs a charge_fx"),
+            (hop.iter().cloned().chain([("charge_as_seq", beats(&["Uproar:20"]))]).collect(), "cannot be combined with charge_as_seq"),
+        ];
+        for (extra, why) in cases {
+            let Err(Fail::Refused(r)) = dinolfos_charge(&mut rf, &extra) else { panic!("{extra:?} was not refused") };
+            assert!(r.text.contains(why), "{extra:?}: {}", r.text);
         }
     }
 
