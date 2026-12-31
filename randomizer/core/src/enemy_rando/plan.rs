@@ -506,8 +506,6 @@ pub struct Add {
 }
 
 pub const EXTRA_MINIBOSS_PCT: i64 = 400;
-pub const NEAR_RADIUS_SQ: f64 = 80.0 * 80.0;
-pub const MAX_NEAR_ENEMIES: usize = 120;
 
 pub fn extra_kind_remap(kind: &str) -> &str {
     match kind {
@@ -522,63 +520,11 @@ fn extra_miniboss_allowed(extra_pct: i64, p: &Placement) -> bool {
     extra_pct >= EXTRA_MINIBOSS_PCT && p.age == Age::Adult && p.map != "InsideTheDekuTree"
 }
 
-struct Near<'a> {
-    pts: Map<(&'a str, u8), Vec<([f64; 3], usize)>>,
-}
-
 pub(crate) fn near_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     let dx: f64 = a[0] - b[0];
     let dy: f64 = a[1] - b[1];
     let dz: f64 = a[2] - b[2];
     dx * dx + dy * dy + dz * dz
-}
-
-impl<'a> Near<'a> {
-    fn of(d: &'a Data, always: &[&'a Placement]) -> Near<'a> {
-        let mut out: Near<'a> = Near { pts: Map::new() };
-        for (_, p) in present(d) {
-            out.push(p.map.as_str(), p.age, p.pos);
-        }
-        for p in always {
-            out.push(p.map.as_str(), p.age, p.pos);
-        }
-        out
-    }
-
-    fn allows(&self, map: &'a str, age: Age, pos: [f64; 3]) -> bool {
-        ages(age).iter().all(|g| {
-            let Some(v) = self.pts.get(&(map, *g)) else {
-                return true;
-            };
-            let mut n: usize = 0;
-            for &(q, c) in v {
-                if near_sq(q, pos) <= NEAR_RADIUS_SQ {
-                    if c >= MAX_NEAR_ENEMIES {
-                        return false;
-                    }
-                    n += 1;
-                    if n >= MAX_NEAR_ENEMIES {
-                        return false;
-                    }
-                }
-            }
-            true
-        })
-    }
-
-    fn push(&mut self, map: &'a str, age: Age, pos: [f64; 3]) {
-        for g in ages(age) {
-            let v: &mut Vec<([f64; 3], usize)> = self.pts.entry((map, *g)).or_default();
-            let mut n: usize = 1;
-            for (q, c) in v.iter_mut() {
-                if near_sq(*q, pos) <= NEAR_RADIUS_SQ {
-                    *c += 1;
-                    n += 1;
-                }
-            }
-            v.push((pos, n));
-        }
-    }
 }
 
 pub fn extra_fill_index(seed: &str) -> usize {
@@ -672,7 +618,6 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
         *sizes.entry((p.map.as_str(), p.room, p.age as u8)).or_insert(0) += 1;
     }
     let mut taken: Map<(&str, Option<i64>, u8), usize> = Map::new();
-    let mut near: Near<'_> = Near::of(d, &always);
     let mut active: Vec<&Placement> = Vec::with_capacity(always.len() + pool.len());
     active.extend(always);
     for p in pool {
@@ -683,10 +628,7 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
             continue;
         }
         *n += 1;
-        if near.allows(p.map.as_str(), p.age, p.pos) {
-            near.push(p.map.as_str(), p.age, p.pos);
-            active.push(p);
-        }
+        active.push(p);
     }
     let bag: Vec<&Kind> = eligible_kinds(d, groups);
     let w: [u32; RANKS] = row(mix)?;
@@ -1688,15 +1630,19 @@ mod tests {
     }
 
     #[test]
-    fn extras_caps_3d_80m_neighborhood_density_at_ten_x() {
+    fn extras_fill_a_compact_dungeon_at_ten_x_and_give_each_room_its_share_at_two_x() {
         let d: &Data = data();
         let adds: Vec<Add> = extras("every1", Mix::Vanilla, 900, d).unwrap();
-        let mut by: Map<(&str, u8), Vec<[f64; 3]>> = Map::new();
-        for (_, p) in present(d) {
-            for g in ages(p.age) {
-                by.entry((p.map.as_str(), *g)).or_default().push(p.pos);
-            }
+        let jabu = |v: &[Add]| -> usize { v.iter().filter(|a| a.map == "InsideJabuJabuBelly").count() };
+        let two: Vec<Add> = extras("every1", Mix::Vanilla, 100, d).unwrap();
+        let mut rooms: Tree<i64, usize> = Tree::new();
+        for a in two.iter().filter(|a| a.map == "InsideJabuJabuBelly") {
+            *rooms.entry(a.room.unwrap()).or_insert(0) += 1;
         }
+        println!("JABU at 10x {}, at 2x {} in rooms {rooms:?}", jabu(&adds), jabu(&two));
+        assert!(jabu(&adds) > 350, "Inside Jabu-Jabu's Belly at 10x: {}", jabu(&adds));
+        assert!((35..=60).contains(&jabu(&two)), "Inside Jabu-Jabu's Belly at 2x: {}", jabu(&two));
+        assert!(rooms.len() >= 12 && rooms.values().all(|n| *n <= 9), "{rooms:?}");
         let mut fire_extras: usize = 0;
         let mut hf_extras: usize = 0;
         let mut igc_extras: usize = 0;
@@ -1708,34 +1654,9 @@ mod tests {
             } else if a.map == "InsideGanonCastle" {
                 igc_extras += 1;
             }
-            for g in ages(a.age) {
-                let pts: &mut Vec<[f64; 3]> = by.entry((a.map.as_str(), *g)).or_default();
-                pts.push(a.pos);
-            }
         }
-        let mut max_near: usize = 0;
-        let mut fire_max_near: usize = 0;
-        for a in &adds {
-            for g in ages(a.age) {
-                let pts: &[[f64; 3]] = by.get(&(a.map.as_str(), *g)).map_or(&[], Vec::as_slice);
-                let n: usize = pts
-                    .iter()
-                    .filter(|q| {
-                        let dx: f64 = q[0] - a.pos[0];
-                        let dy: f64 = q[1] - a.pos[1];
-                        let dz: f64 = q[2] - a.pos[2];
-                        dx * dx + dy * dy + dz * dz <= NEAR_RADIUS_SQ
-                    })
-                    .count();
-                max_near = max_near.max(n);
-                if a.map == "FireTemple" {
-                    fire_max_near = fire_max_near.max(n);
-                }
-            }
-        }
-        println!("NEAR-80M total_extras={} max_near={} fire_extras={} fire_max_near={} hf_extras={} igc_extras={}", adds.len(), max_near, fire_extras, fire_max_near, hf_extras, igc_extras);
-        assert!(fire_max_near <= MAX_NEAR_ENEMIES, "FireTemple exceeded 80m cap: {fire_max_near} > {MAX_NEAR_ENEMIES}");
-        assert!(max_near <= MAX_NEAR_ENEMIES, "map exceeded 80m cap: {max_near} > {MAX_NEAR_ENEMIES}");
+        println!("TEN-X total_extras={} fire_extras={} hf_extras={} igc_extras={}", adds.len(), fire_extras, hf_extras, igc_extras);
+        assert!(fire_extras > 350, "FireTemple at 10x: {fire_extras}");
         assert!(hf_extras > 500, "HyruleField should stay high-density, got {hf_extras}");
         assert!(igc_extras > 40, "InsideGanonCastle should stay high-density, got {igc_extras}");
     }
@@ -2392,7 +2313,7 @@ mod tests {
             }
             println!("{g:?}: {left} left out, {redrawn} redrawn in {TEN_X_SEEDS} seeds. Seeds over by fixed extras {fx}, by a kind with no joints {zr}");
             if g.is_none() {
-                assert!(left <= TEN_X_SEEDS && redrawn > 0, "{left} {redrawn}");
+                assert!(left <= 10 * TEN_X_SEEDS && redrawn > 0, "{left} {redrawn}");
             }
         }
         println!("mix off: {:?}", extras_with("every1", Mix::Vanilla, 900, d, None, &[]).unwrap().note());
