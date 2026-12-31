@@ -88,8 +88,12 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan, door: Opt
         tcg: p.tcg_keys,
         triforce: p.triforce.as_ref().map(|h| (h.goal, h.ganon)),
     };
-    let grow: bool = plan.silver || plan.souls.on() || plan.triforce.is_some() || plan.tcg;
+    let grow: bool = grows(&plan)?;
     Ok(Log { cards: cards(&plan, door)?, events: plan.events, grow })
+}
+
+fn grows(p: &Plan) -> Res<bool> {
+    Ok(p.silver || p.souls.on() || p.triforce.is_some() || p.tcg || !quests::all(p)?.is_empty())
 }
 
 pub fn row_id(q: &str) -> String {
@@ -630,6 +634,10 @@ mod tests {
         cards(&Plan { souls: Mode::All, events: goals(), silver: true, tcg: true, triforce: Some((HUNT.goal, HUNT.ganon)), ..Plan::default() }, None).unwrap()
     }
 
+    fn unruled(v: Vec<Card>) -> Vec<Card> {
+        v.into_iter().filter(|c| c.done.is_none()).collect()
+    }
+
     fn mixes() -> Vec<Vec<Card>> {
         MODES.map(souls).into_iter().chain([everything(), [everything(), quest_cards()].concat()]).collect()
     }
@@ -778,11 +786,15 @@ mod tests {
                     Ck::Header => assert_eq!(kind, (None, None), "{}", c.id),
                     Ck::Child => assert_eq!(kind.1, Some(&yes), "{}", c.id),
                 }
-                let gates: Vec<Node> = c.slots().into_iter().map(|s| Node::Str(s.gate)).collect();
+                let mut gates: Vec<Node> = c.slots().into_iter().map(|s| Node::Str(s.gate)).collect();
+                let left: bool = c.lines.iter().any(|l| matches!(l, card::Line::Left { .. }));
+                if left {
+                    gates.resize(card::BOX_SLOTS, Node::Str(card::ALWAYS.to_string()));
+                }
                 let shown: bool = !gates.is_empty();
                 assert_eq!(r.get("NextActionContent"), shown.then_some(&Node::Arr(gates)), "{}", c.id);
                 assert_eq!(r.get("UseNextActionContentStep"), shown.then_some(&Node::Arr(vec![Node::Str(STEP.to_string())])), "{}", c.id);
-                assert_eq!(r.get("IsDisplayGameDataFalse"), None, "{}", c.id);
+                assert_eq!(r.get("IsDisplayGameDataFalse"), left.then_some(&yes), "{}", c.id);
             }
         }
     }
@@ -958,11 +970,12 @@ mod tests {
     }
 
     #[test]
-    fn the_staged_menu_with_souls_raises_its_size_entry_and_keys_alone_leave_it() {
+    fn feat_a_menu_with_a_quest_or_souls_raises_its_size_entry_and_keys_alone_leave_it() {
         let Some(mut rf) = real() else { return };
         let mut t: Rst = rsizetable::load(&mut rf).unwrap();
         let vanilla: u32 = t.get(MENU_FILE).unwrap();
-        for (v, raised) in [(souls(Mode::Off), false), (souls(Mode::Dungeons), true), (souls(Mode::All), true), (everything(), true)] {
+        assert!(grows(&Plan::default()).unwrap(), "the default build has a quest");
+        for (v, raised) in [(unruled(souls(Mode::Off)), false), (souls(Mode::Off), true), (souls(Mode::Dungeons), true), (souls(Mode::All), true), (everything(), true)] {
             let mut more: Vec<Out> = Vec::new();
             stage_menu(&mut rf, &mut more, &v).unwrap();
             let mut tt: Rst = rsizetable::load(&mut rf).unwrap();
@@ -1097,7 +1110,7 @@ mod tests {
             assert_eq!(b, once, "a second patch adds nothing");
         }
         let mut b: Bf = old.clone();
-        assert_eq!(add_get_check(&mut b, &everything(), &[]).unwrap(), 0);
+        assert_eq!(add_get_check(&mut b, &unruled(everything()), &[]).unwrap(), 0);
         assert_eq!(b, old, "no rule and no goal event adds nothing");
     }
 
@@ -1247,11 +1260,10 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let path = |n: &str| -> String { format!("Event/EventFlow/{n}.bfevfl.zs") };
         let hooks: Vec<String> = HOOKS.iter().map(|h| path(h.0)).collect();
-        let registry: Vec<Card> = quest::lower(&quests::all(&Plan::default()).unwrap()).unwrap();
-        let plain: Vec<Card> = [everything(), registry].concat();
+        let plain: Vec<Card> = unruled(everything());
         let mut counted: Vec<Card> = plain.clone();
         counted[0].tally = Some(medals(None));
-        for (cards, events, get, extra) in [(plain.clone(), Vec::new(), false, false), (counted, Vec::new(), true, false), (plain, goals(), true, false), (quest_cards(), Vec::new(), true, true)] {
+        for (cards, events, get, extra) in [(plain.clone(), Vec::new(), false, false), (counted, Vec::new(), true, false), (plain, goals(), true, false), (souls(Mode::Off), Vec::new(), true, true), (quest_cards(), Vec::new(), true, true)] {
             let log: Log = Log { cards, events, grow: true };
             let mut late: Vec<Out> = Vec::new();
             stage_flows(&mut rf, &mut late, std::path::Path::new("no staged folder"), &log).unwrap();
