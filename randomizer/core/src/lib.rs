@@ -81,6 +81,7 @@ pub mod giver_test;
 pub mod item_window;
 pub mod lacs_key;
 pub mod medal_gate;
+pub mod new_year;
 pub mod nocturne_gate;
 pub mod prelude_gate;
 pub mod npc_hints;
