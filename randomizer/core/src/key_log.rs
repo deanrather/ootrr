@@ -92,6 +92,8 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<Lo
         trials: p.trials.required,
         time_door: p.door,
         master_sword: p.master_sword,
+        rewards: p.rewards.on,
+        skip_epona_race: p.open.epona,
         cows: p.rewards.cows,
         cows_other: p.rewards.cows_other,
     };
@@ -587,7 +589,7 @@ mod tests {
     }
 
     fn everything() -> Vec<Card> {
-        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, hideout_keys: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, cows: true, cows_other: true, ..Plan::default() }).unwrap()
+        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, hideout_keys: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, rewards: true, cows: true, cows_other: true, ..Plan::default() }).unwrap()
     }
 
     #[test]
@@ -843,6 +845,53 @@ mod tests {
                 assert_eq!(expr::truth(&db, &st, hash_name(&done_exp("OOTRR_Cows")), 0), Some(count == n), "{count} of {n}");
             }
         }
+    }
+
+    #[test]
+    fn feat_the_game_has_every_minigame_flag_and_each_open_game_keeps_its_region_and_the_quest_open() {
+        use crate::flow_sim::{db::Db, expr, state::{State, V}};
+        const INGO: &str = "Get_Epona_IsAfter_AfterWonGambleRace_Exp";
+        let Some(mut rf) = real() else { return };
+        let base: Byml = rf.read_byml(LIST).unwrap();
+        let state = |f: &str, on: bool| -> (u32, V) {
+            match f {
+                INGO => (hash_name("Step_Get_Epona"), V::E(hash_name(if on { "Complete" } else { "AfterWonGambleRace" }))),
+                _ => (hash_name(f), V::B(on)),
+            }
+        };
+        for (skip_epona_race, n) in [(false, 25), (true, 24)] {
+            let all: Vec<Card> = cards(&Plan { rewards: true, skip_epona_race, ..Plan::default() }).unwrap();
+            let v: Vec<Card> = all.into_iter().filter(|c| c.id.starts_with("OOTRR_Minigames")).collect();
+            assert_eq!(v.len(), 6);
+            let mut y: Byml = base.clone();
+            add_flags(&mut y, &v).unwrap();
+            check_flags(&y, &v).unwrap();
+            let db: Db = Db::from_list(&y).unwrap();
+            let wants = |c: &Card| -> Vec<String> { c.done.as_ref().unwrap().wants.iter().map(|w| w.0.clone()).collect() };
+            let need: Vec<String> = wants(&v[0]);
+            assert_eq!(need.iter().collect::<BS<&String>>().len(), n);
+            let bools: Vec<u32> = hashes(&base, "Bool");
+            assert!(need.iter().all(|f| f == INGO || bools.contains(&hash_name(f))));
+            for open in need.iter().map(Some).chain([None]) {
+                let mut st: State = State::new();
+                st.v.extend(need.iter().map(|f| state(f, Some(f) != open)));
+                for c in &v {
+                    let want: bool = open.is_none_or(|f| !wants(c).contains(f));
+                    assert_eq!(expr::truth(&db, &st, hash_name(&done_exp(&c.id)), 0), Some(want), "{} without {open:?}", c.id);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn without_npc_rewards_the_minigames_add_no_row_flag_or_text() {
+        let made = |rewards: bool| -> Vec<Card> { cards(&Plan { rewards, ..Plan::default() }).unwrap() };
+        let (off, on): (Vec<Card>, Vec<Card>) = (made(false), made(true));
+        let ours: Vec<Card> = on.iter().filter(|c| c.id.starts_with("OOTRR_Minigames")).cloned().collect();
+        let files = |v: &[Card]| -> Vec<String> { v.iter().flat_map(|c| [row_id(&c.id), text_file(&c.id)]).collect() };
+        assert_eq!((ours.len(), on.len()), (6, off.len() + 6));
+        assert!(files(&ours).iter().all(|f| !files(&off).contains(f)));
+        assert!(added_hashes(&ours).iter().all(|h| !added_hashes(&off).contains(h)));
     }
 
     #[test]
