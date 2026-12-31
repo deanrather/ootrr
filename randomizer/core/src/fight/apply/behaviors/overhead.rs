@@ -15,7 +15,9 @@ const GROUND_REACH: f32 = 10.0;
 const HOVER: f32 = 1.5;
 const WAVE_PAUSE: f32 = 20.0;
 const WAVE_SPEED: f32 = 7.2;
-const WAVE_MARGIN: i32 = 6;
+const WAVE_MARGIN: i32 = 20;
+const LINGER: f32 = 15.0;
+const LAND_SLACK: f32 = 45.0;
 const ANCHORS: &[ParamDefault] = &[ParamDefault::Str("target"), ParamDefault::Str("self")];
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
@@ -186,8 +188,12 @@ fn prepare(a: &mut Ainb, seed: &str, slot: &[u8], spot: usize, out: &str) -> Res
     Ok(n)
 }
 
+fn fall_frames(s: &Strike) -> f32 {
+    (s.height + HOVER) / s.drop_speed * 60.0
+}
+
 fn wave_delay(s: &Strike) -> i32 {
-    ((s.height + HOVER) / s.drop_speed * 60.0 + WAVE_PAUSE).ceil() as i32
+    (fall_frames(s) + WAVE_PAUSE).ceil() as i32
 }
 
 fn wave_steps(a: &mut Ainb, seed: &str, name: &str, s: &Strike) -> Res<[usize; 3]> {
@@ -233,13 +239,17 @@ fn drop_down(a: &mut Ainb, seed: &str, slot: &[u8], speed: f32) -> Res<usize> {
     Ok(n)
 }
 
-fn sleep_unfired(a: &mut Ainb, seed: &str, slot: &[u8]) -> Res<usize> {
+fn sleep_unfired(a: &mut Ainb, seed: &str, slot: &[u8], fired_too: bool) -> Res<usize> {
     let held: usize = a.add_node(&Spec::query(HAS_PREPARED, &format!("{seed} held")).out(1, "HasPreparedActor").spare_ptr("ActorNameHash", U32_PTR))?;
     let named: usize = gohma::sleep_beam(a, &format!("{seed} named"), slot)?;
     let rest: usize = a.add_node(&Spec::node(SLEEP_PREPARED, &format!("{seed} prepared")).prop(1, "ExecuteEveryFrame", hook::flag(false)))?;
     let sleep: usize = a.add_node(&hook::both(&format!("{seed} sleep"), named, rest))?;
-    let none: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} none")))?;
-    a.add_node(&hook::switch(seed, held, sleep, none))
+    let other: usize = if fired_too {
+        gohma::sleep_beam(a, &format!("{seed} fired"), slot)?
+    } else {
+        a.add_node(&Spec::node(IDLE, &format!("{seed} none")))?
+    };
+    a.add_node(&hook::switch(seed, held, sleep, other))
 }
 
 fn pulse(a: &mut Ainb, seed: &str, frames: i32, first: bool, s: &Strike) -> Res<usize> {
@@ -292,6 +302,8 @@ fn build(a: &mut Ainb, seed: &str, tell: usize, s: &Strike, wave: Option<&str>) 
     let mut seq: Vec<usize> = pre_wait.into_iter().chain([hover, fire]).collect();
     if let Some(name) = wave {
         seq.extend(wave_steps(a, &format!("{seed} wave"), name, s)?);
+        seq.push(a.add_node(&counter(&format!("{seed} linger"), LINGER))?);
+        seq.push(gohma::sleep_beam(a, &format!("{seed} landed"), &slot)?);
     }
     seq.push(rest);
     let branch: usize = a.add_node(&run_of(&format!("{seed} branch"), &seq, false))?;
@@ -306,7 +318,7 @@ fn build(a: &mut Ainb, seed: &str, tell: usize, s: &Strike, wave: Option<&str>) 
         open = a.add_node(&timed(&format!("{seed} opening and glow end"), &[open, after]))?;
     }
     let update: usize = hook::sequence(a, &format!("{seed} steps"), &[warn, open])?;
-    let mut leave: usize = sleep_unfired(a, &format!("{seed} leave"), &slot)?;
+    let mut leave: usize = sleep_unfired(a, &format!("{seed} leave"), &slot, wave.is_some())?;
     if !s.charge_fx.is_empty() {
         let cut: usize = fx::fade(a, &format!("{seed} glow cut"), &s.charge_fx)?;
         leave = a.add_node(&hook::both(&format!("{seed} leave and glow cut"), leave, cut))?;
@@ -326,7 +338,10 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if !s.charge_fx.is_empty() && !has_effect(es, rf, &n.base, &s.charge_fx)? {
         return Err(refuse(format!("the enemy's effect user has no key {:?}", s.charge_fx)).into());
     }
-    let spawned: Option<String> = if s.on_self { spawned_by(rf, &s.donor_projectile)? } else { None };
+    let lands: Option<String> = spawned_by(rf, &s.donor_projectile)?;
+    let lifetime: f32 = if lands.is_some() { fall_frames(&s) + LAND_SLACK } else { 0.0 };
+    let stop_on_ground: bool = lands.is_some();
+    let spawned: Option<String> = lands.filter(|_| s.on_self);
     if spawned.is_some() && !s.tell_as.is_empty() && s.tell_frames < s.fire_at + wave_delay(&s) + WAVE_MARGIN {
         return Err(refuse(format!("with anchor self, use at least {} for tell_frames so the ground shot is not cut off", s.fire_at + wave_delay(&s) + WAVE_MARGIN)).into());
     }
@@ -357,7 +372,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         dispatch_in_root(a, &s.trigger, &format!("{seed} root"), &[state], s.chance)?;
     }
     let projectile: String = derived_projectile_name(&s.donor_projectile, &n.enemy, &s.projectile_name);
-    let convert: Conversion = Conversion { damage: s.damage, spare_enemies: s.spare_enemies, ignore_water: true, ground_only: s.on_self, spawn_nothing: spawned.is_some(), ..Conversion::default() };
+    let convert: Conversion = Conversion { damage: s.damage, spare_enemies: s.spare_enemies, ignore_water: true, ground_only: s.on_self, lifetime, stop_on_ground, spawn_nothing: spawned.is_some(), ..Conversion::default() };
     clone_projectile(&CARD, rf, st, at, &s.donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert)?;
     free_spawned_from_water(&CARD, rf, st, at, &s.donor_projectile, &projectile)?;
     append_shooter_slot(&CARD, es, rf, n, st, at, &s.donor_actor, &s.donor_projectile, &projectile, Some(&s.slot))?;
@@ -583,8 +598,9 @@ mod tests {
             let named = |name: &str| -> Vec<usize> { a.find_els(name).into_iter().filter(|&i| a.in_str(i, "ActorName") == Some("Thunder")).collect() };
             let &[ready] = named(PREPARE).as_slice() else { panic!("expected one prepare") };
             let &[fire] = named(SHOOT).as_slice() else { panic!("expected one shot") };
-            let &[sleep] = a.find_els(SLEEP).as_slice() else { panic!("expected one named sleep") };
-            for el in [ready, fire, sleep] {
+            let sleeps: Vec<usize> = a.find_els(SLEEP);
+            assert_eq!(sleeps.len(), if in_root { 3 } else { 1 });
+            for el in sleeps.into_iter().chain([ready, fire]) {
                 assert_eq!(a.in_str(el, "ActorName"), Some("Thunder"));
             }
             assert_eq!(vector(&a, fire, "InitVel"), gohma::xyz(0.0, -6.0, 0.0));
@@ -700,11 +716,55 @@ mod tests {
             let info: String = refd_opt(es, &pk::actor_file(&bolt), "Components/AIInfoRef").unwrap();
             let brain: Ainb = Ainb::parse(&find_entry(es, &ain_ref_opt(es, &info, "RootAIRef").unwrap()).unwrap().data).unwrap();
             assert!(audit(&brain).is_empty(), "{:?}", audit(&brain));
-            let &[sleep] = brain.find_els("OneShotShootableRequestSleep").as_slice() else { panic!("expected one sleep") };
+            let sleep: usize = brain.find_els("OneShotShootableRequestSleep")[0];
             let (steps, _): (usize, usize) = brain.parent_of(sleep).unwrap();
             let kids = |i: usize| -> Vec<usize> { brain.params[i].group(2).iter().map(|p| p.a as usize).collect() };
             assert_eq!(kids(steps).last(), Some(&sleep));
             assert_eq!(kids(steps).len(), 3 + spawning);
+        }
+    }
+
+    #[test]
+    fn bug_a_landed_bolt_that_never_sleeps_keeps_the_next_one_from_dropping() {
+        let Some(mut rf) = romfs() else { return };
+        let bolt: String = format!("{THUNDER}_{SHELL}_Ootrr");
+        let shootable = |es: &[Entry], actor: &str| -> Nd {
+            let path: String = refd_opt(es, &pk::actor_file(actor), "Components/ShootableRef").unwrap();
+            By::parse(&find_entry(es, &path).unwrap().data).unwrap().root
+        };
+        let vanilla: Nd = shootable(&sarc::parse(&rf.read_zs(&pk::pack_of(THUNDER)).unwrap()).unwrap(), THUNDER);
+        for key in ["IsStationaryByGroundContact", "StraightShootStateTimeOut", "StraightShootStateTimeOutTime", "StraightSleepRange"] {
+            assert!(vanilla.get(key).is_none(), "{key}");
+        }
+        for more in ["", r#","anchor":"self""#] {
+            let ap: Applied = run(&mut rf, SHELL, &[&strike("GetAngry", &format!(r#","height":3.5,"drop_speed":10.0{more}"#))]).unwrap();
+            let es: &[Entry] = &ap.extra_packs.iter().find(|p| p.actor == bolt).unwrap().entries;
+            let ours: Nd = shootable(es, &bolt);
+            assert_eq!(ours.get("IsStationaryByGroundContact"), Some(&Nd::Bool(true)));
+            assert_eq!(ours.get("StraightShootStateTimeOut"), Some(&Nd::Bool(true)));
+            assert_eq!(ours.get("StraightShootStateTimeOutTime"), Some(&Nd::F32(75.0)));
+            if more.is_empty() {
+                continue;
+            }
+            let info: String = refd_opt(es, &pk::actor_file(&bolt), "Components/AIInfoRef").unwrap();
+            let brain: Ainb = Ainb::parse(&find_entry(es, &ain_ref_opt(es, &info, "RootAIRef").unwrap()).unwrap().data).unwrap();
+            let kids = |i: usize| -> Vec<usize> { brain.params[i].group(2).iter().map(|p| p.a as usize).collect() };
+            let (landing, _): (usize, usize) = brain.parent_of(brain.find_els("OneShotPhysicsSetLinearVelocity")[0]).unwrap();
+            let (guard, _): (usize, usize) = brain.parent_of(landing).unwrap();
+            let (states, _): (usize, usize) = brain.parent_of(guard).unwrap();
+            for (state, frames) in [(2u32, 75.0), (3u32, 32.0)] {
+                let plug: usize = brain.params[states].group(2).iter().position(|p| p.extra[4..8] == state.to_le_bytes()).unwrap();
+                let &[_, end] = kids(kids(states)[plug]).as_slice() else { panic!("expected the old step and a timer") };
+                let &[wait, sleep] = kids(end).as_slice() else { panic!("expected a wait and a sleep") };
+                assert_eq!(brain.prop_f32(wait, "BaseFrameTime"), Some(frames));
+                assert_eq!(brain.el_name(sleep), "OneShotShootableRequestSleep");
+            }
+            let a: Ainb = action_root(&ap);
+            let wave: usize = a.find_els(SHOOT).into_iter().find(|&i| a.in_str(i, "ActorName") == Some("ThunderWave")).unwrap();
+            let steps: Vec<usize> = a.params[a.parent_of(wave).unwrap().0].group(2).iter().map(|p| p.a as usize).collect();
+            let at: usize = steps.iter().position(|&k| k == wave).unwrap();
+            assert_eq!(a.prop_f32(steps[at + 1], "BaseFrameTime"), Some(15.0));
+            assert_eq!((a.el_name(steps[at + 2]), a.in_str(steps[at + 2], "ActorName")), (SLEEP, Some("Thunder")));
         }
     }
 
@@ -714,9 +774,9 @@ mod tests {
         let card = |frames: i32| -> String {
             format!(r#"{{"op":"behavior","id":"bolt","card":"overhead_strike","values":{{"trigger":"BasicAttack","variation":"Bolt","tell_as":"AttackAfter","tell_frames":{frames},"fire_at":80,"height":3.5,"drop_speed":10.0,"anchor":"self","in_action_root":true}}}}"#)
         };
-        let short: String = refusal(run(&mut rf, "Enemy_Bari", &[&card(135)]));
-        assert!(short.contains("use at least 136 for tell_frames"), "{short}");
-        let a: Ainb = action_root(&run(&mut rf, "Enemy_Bari", &[&card(136)]).unwrap());
+        let short: String = refusal(run(&mut rf, "Enemy_Bari", &[&card(149)]));
+        assert!(short.contains("use at least 150 for tell_frames"), "{short}");
+        let a: Ainb = action_root(&run(&mut rf, "Enemy_Bari", &[&card(150)]).unwrap());
         let named = |name: &str| -> usize { a.find_els(name).into_iter().find(|&i| a.in_str(i, "ActorName") == Some("ThunderWave")).unwrap() };
         let (ready, fire): (usize, usize) = (named(PREPARE), named(SHOOT));
         let kids = |i: usize| -> Vec<usize> { a.params[i].group(2).iter().map(|p| p.a as usize).collect() };

@@ -1410,6 +1410,7 @@ pub(super) struct Conversion<'a> {
     pub survive_water: bool,
     pub ground_only: bool,
     pub lifetime: f32,
+    pub stop_on_ground: bool,
     pub spawn_nothing: bool,
 }
 
@@ -1421,6 +1422,9 @@ const GROUND_MASK: &str = "HitOnlyGround";
 const SPAWNED_LIFETIME: f32 = 120.0;
 const SPAWN_STEPS: [&str; 2] = ["ExecuteShooterPrepare", "OneShotShooterShoot"];
 const SLEEP_SELF: &str = "OneShotShootableRequestSleep";
+const STATE_SHOT: u32 = 2;
+const STATE_LANDED: u32 = 3;
+const LANDED_FRAMES: f32 = 32.0;
 const BODY_ROWS: &str = "RigidBodyEntityNamePathAry";
 const ENEMY_ONLY_SENSORS: [(&str, &str, &str, &str); 2] = [
     ("RigidBodySensorNamePathAry", "LayerSensor", "AttackAll", "EnemyAttack"),
@@ -1577,14 +1581,37 @@ fn spawns(a: &Ainb, top: usize) -> bool {
     false
 }
 
-fn spawn_nothing(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+fn sleep_by_timer(a: &mut Ainb, seed: &str, steps: usize, shot_frames: f32) -> Res<usize> {
+    let (landing, _): (usize, usize) = a.parent_of(steps)?;
+    let (states, _): (usize, usize) = a.parent_of(landing)?;
+    let mut guarded: usize = 0;
+    for (state, frames) in [(STATE_SHOT, shot_frames), (STATE_LANDED, LANDED_FRAMES)] {
+        let Some(pos) = a.params[states].group(2).iter().position(|p| p.extra.get(4..8) == Some(state.to_le_bytes().as_slice())) else {
+            continue;
+        };
+        let old: usize = a.params[states].group(2)[pos].a as usize;
+        let tag: String = format!("{seed} state {state}");
+        let wait: usize = a.add_node(&super::feints::counter(&format!("{tag} wait"), frames))?;
+        let sleep: usize = a.add_node(&Spec::node(SLEEP_SELF, &format!("{tag} sleep")).prop(1, "ExecuteEveryFrame", flag(false)))?;
+        let end: usize = a.add_node(&super::feints::run_of(&format!("{tag} end"), &[wait, sleep], false))?;
+        let both: usize = a.add_node(&hook::both(&tag, old, end))?;
+        let at: usize = a.params[states].pl[2][1] as usize + pos;
+        a.params[states].plugs[at].a = both as u32;
+        guarded += 1;
+    }
+    Ok(guarded)
+}
+
+fn spawn_nothing(base: &[Entry], donor: &str, name: &str, frames: f32, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
     let missing = || Refusal::new(Kind::Graph, format!("{donor} has no landing steps that spawn something and then sleep"));
     let info_old: String = refd_opt(base, &pk::actor_file(donor), "Components/AIInfoRef").ok_or_else(missing)?;
     let path: String = ain_ref_opt(base, &info_old, "RootAIRef").ok_or_else(missing)?;
     let mut a: Ainb = Ainb::parse(&find_entry(base, &path)?.data)?;
     let mut cut: usize = 0;
+    let mut guarded: usize = 0;
     for sleep in a.find_els(SLEEP_SELF) {
         for (steps, _) in a.parents_of(sleep) {
+            guarded += sleep_by_timer(&mut a, &format!("{name} {steps}"), steps, frames)?;
             for pos in (0..a.params[steps].group(2).len()).rev() {
                 let kid: usize = a.params[steps].group(2)[pos].a as usize;
                 if spawns(&a, kid) {
@@ -1594,18 +1621,21 @@ fn spawn_nothing(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, 
             }
         }
     }
-    if cut == 0 {
+    if cut == 0 || guarded != 2 {
         return Err(missing().into());
     }
     own_root_ai(base, &info_old, a, name, out, refs)
 }
 
-fn expire(base: &[Entry], donor: &str, name: &str, frames: f32, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+fn expire(base: &[Entry], donor: &str, name: &str, frames: f32, stop_on_ground: bool, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
     let missing = || Refusal::new(Kind::DataFile, format!("{donor} has no ShootableRef file in its own pack to give a time limit"));
     let old: String = refd_opt(base, &pk::actor_file(donor), "Components/ShootableRef").ok_or_else(missing)?;
     let mut shoot: By = By::parse(&find_entry(base, &old)?.data)?;
     shoot.root.set("StraightShootStateTimeOut", Nd::Bool(true));
     shoot.root.set("StraightShootStateTimeOutTime", Nd::F32(frames));
+    if stop_on_ground {
+        shoot.root.set("IsStationaryByGroundContact", Nd::Bool(true));
+    }
     let new: String = format!("Component/ShootableParam/{name}.game__component__ShootableParam.bgyml");
     out.push(Entry { name: new.clone(), data: shoot.write()? });
     refs.push(("ShootableRef", format!("?{new}")));
@@ -1622,7 +1652,7 @@ pub(super) fn spawned_by(rf: &mut Romfs, donor: &str) -> Result<Option<String>, 
     Ok(file.and_then(|f| f.rsplit('/').next().and_then(|leaf| leaf.split('.').next()).map(str::to_string)))
 }
 
-fn survive_water(base:&[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+fn survive_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
     let actor: String = pk::actor_file(donor);
     if let Some(info_old) = refd_opt(base, &actor, "Components/AIInfoRef")
         && let Some(path) = ain_ref_opt(base, &info_old, "RootAIRef")
@@ -1765,10 +1795,10 @@ impl Conversion<'_> {
             return Err(Refusal::new(Kind::BadValue, format!("{donor} has no physics body in its own pack to limit to the ground")).into());
         }
         if self.lifetime > 0.0 {
-            expire(base, donor, name, self.lifetime, out, refs)?;
+            expire(base, donor, name, self.lifetime, self.stop_on_ground, out, refs)?;
         }
         if self.spawn_nothing {
-            spawn_nothing(base, donor, name, out, refs)?;
+            spawn_nothing(base, donor, name, self.lifetime, out, refs)?;
         }
         if self.survive_water {
             survive_water(base, donor, name, out, refs)?;
