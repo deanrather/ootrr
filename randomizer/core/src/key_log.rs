@@ -31,7 +31,7 @@ pub use content::{cards, Plan, PLACES};
 pub use quest::{Objective, Quest, Task};
 pub use tally::{tag as tally_tag, Tally};
 
-use card::{done_exp, Kind as Ck, Rule, ANY_FLAG, DONE, STEP};
+use card::{done_exp, Kind as Ck, Rule, ANY_FLAG, DONE, OURS, READY, STEP};
 
 pub const MENU_PACK: &str = "Pack/Bootup.Nin_Ounce_NVN2.pack.zs";
 pub const MENU_FILE: &str = "Game/UI/ChallengeMenu/ChallengeMenuTable/ChallengeMenuTable.game__ui__ChallengeMenuTable.bgyml";
@@ -44,6 +44,8 @@ pub const GET_FLOW: &str = "GetPouchContent";
 pub const GET_CHECK: &str = "OOTRREventCheck";
 const WINDOW_PREFIX: &str = "OpenGetWindow";
 const BOSS_WARP: (&str, &str, &str) = ("Common_Dungeon_WarpFromBossArea", "DungeonWarp_Choices", "Event27");
+const ARRIVE_FLOW: &str = "Dm_SY_BancChangeArrive";
+const ARRIVE_ENTRY: &str = "EntryPoint0";
 const ROW_ID: &str = "__RowId";
 const TEMPLATE_ROW: &str = "Work/Challenge/SubEvent_GetMelodySun.game__challenge__Challenge.gyml";
 const TEMPLATE_FLAG: &str = "Step_SubEvent_GetMelodySun";
@@ -145,11 +147,12 @@ pub fn edit_table(y: &mut Byml, cards: &[Card]) -> Res<usize> {
         if c.kind == Ck::Child {
             r.set("IsListAdventureLog", Node::Bool(false));
         }
-        let steps: Vec<Node> = ["Ready", STEP]
-            .iter()
+        let steps: Vec<Node> = c
+            .steps()
+            .into_iter()
             .map(|s| {
                 let mut x: Node = step.clone();
-                x.set("Name", Node::Str((*s).to_string()));
+                x.set("Name", Node::Str(s.to_string()));
                 x
             })
             .collect();
@@ -161,11 +164,13 @@ pub fn edit_table(y: &mut Byml, cards: &[Card]) -> Res<usize> {
 
 pub fn quiet_steps(y: &mut Byml) -> Res<usize> {
     let rows: &mut Vec<Node> = y.root.as_arr_mut().ok_or(Error::Format("key log: the quest table is not a list"))?;
+    let ours: String = format!("Work/Challenge/{OURS}");
     let mut seen: usize = 0;
     let mut n: usize = 0;
     for r in rows.iter_mut() {
+        let mine: bool = id_of(r).starts_with(&ours);
         let Some(steps) = r.get_mut("Steps").and_then(Node::as_arr_mut) else { continue };
-        for st in steps.iter_mut() {
+        for st in steps.iter_mut().filter(|st| !mine || st.get("Name").and_then(Node::as_str) == Some(READY)) {
             match st.get(QUIET) {
                 Some(Node::Bool(true)) => seen += 1,
                 Some(Node::Bool(false)) => {
@@ -208,8 +213,8 @@ pub fn add_flags(y: &mut Byml, cards: &[Card]) -> Res<usize> {
     let list: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("Enum")).and_then(Node::as_arr_mut).ok_or(Error::Format("key log: the game data list has no Enum table"))?;
     let k: u32 = hash_name(TEMPLATE_FLAG);
     let base: Node = list.iter().find(|r| hash_of(r) == Some(k)).cloned().ok_or(Error::Format("key log: no template step flag"))?;
-    let values: [&str; 4] = ["NotReady", "Ready", STEP, DONE];
     for c in cards {
+        let values: Vec<&str> = ["NotReady"].into_iter().chain(c.steps()).chain([DONE]).collect();
         let name: String = flag(&c.id);
         let h: u32 = hash_name(&name);
         if list.iter().any(|r| hash_of(r) == Some(h)) {
@@ -217,7 +222,7 @@ pub fn add_flags(y: &mut Byml, cards: &[Card]) -> Res<usize> {
         }
         let mut r: Node = base.clone();
         r.set("Hash", Node::U32(h));
-        r.set("DefaultValue", Node::U32(hash_name(values[0])));
+        r.set("DefaultValue", Node::U32(hash_name(c.first_step())));
         r.set("RawValues", Node::Arr(values.iter().map(|v| Node::Str((*v).to_string())).collect()));
         r.set("Values", Node::Arr(values.iter().map(|v| Node::U64(hash_name(v) as u64)).collect()));
         r.set("SaveFileIndex", Node::I32(-1));
@@ -471,6 +476,32 @@ fn add_hook(b: &mut Bf, flow: &str, entry: &str, before: &str) -> Res<bool> {
     Ok(true)
 }
 
+fn arrival_entries(events: &Byml) -> Res<BS<String>> {
+    let rows: &[Node] = events.root.as_arr().ok_or(Error::Format("key log: the event table is not a list"))?;
+    let file: String = format!("/{ARRIVE_FLOW}.evfc");
+    let ours = |r: &&Node| -> bool { r.get("FlowchartFileName").and_then(Node::as_str).is_some_and(|p| p.ends_with(&file)) };
+    let out: BS<String> = rows.iter().filter(ours).map(|r| r.get("EntryPointName").and_then(Node::as_str).unwrap_or(ARRIVE_ENTRY).to_string()).collect();
+    if out.is_empty() {
+        return Err(Error::Format("key log: no event plays the map arrival flow"));
+    }
+    Ok(out)
+}
+
+fn add_arrivals(b: &mut Bf, entries: &BS<String>) -> Res<usize> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == ARRIVE_FLOW).ok_or(Error::Format("key log: the map arrival file has no flow"))?;
+    if f.events.iter().any(|e| matches!(&e.kind, Kind::Sub { flow, entry, .. } if flow == BOOT_FLOW && entry == UPDATE)) {
+        return Ok(0);
+    }
+    for name in entries {
+        let at: usize = f.entries.iter().position(|e| e.name == *name).ok_or_else(|| Error::Msg(format!("key log: the map arrival flow has no entry {name}")))?;
+        let next: u16 = f.entries[at].main;
+        let call: u16 = f.push_as(PREFIX, Kind::Sub { next, params: None, flow: BOOT_FLOW.to_string(), entry: UPDATE.to_string() })?;
+        f.entries[at].main = call;
+        f.entries[at].subs.push(call);
+    }
+    Ok(entries.len())
+}
+
 fn rule_switch(f: &mut Flow, id: &str, yes: u16, no: u16) -> Res<u16> {
     flag_switch(f, done_exp(id), true, yes, no)
 }
@@ -555,6 +586,8 @@ pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
     if ruled(&log.cards).next().is_some() {
         let (flow, entry, before): (&str, &str, &str) = BOSS_WARP;
         crate::story_skip::stage_late(rf, late, work, flow, |b| add_hook(b, flow, entry, before).map(|_| ()))?;
+        let entries: BS<String> = arrival_entries(&rf.read_byml(crate::progressive::SETTING_TABLE)?)?;
+        crate::story_skip::stage_late(rf, late, work, ARRIVE_FLOW, |b| add_arrivals(b, &entries).map(|_| ()))?;
     }
     crate::story_skip::stage_late(rf, late, work, crate::start_state::FLOW, hook_opening)?;
     Ok(())
@@ -562,7 +595,7 @@ pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
 
 #[cfg(test)]
 mod tests {
-    use super::card::OURS;
+    use super::card::START;
     use super::*;
     use crate::boss_souls::{Mode, MODES};
     use crate::medal_gate::Goal;
@@ -1189,7 +1222,7 @@ mod tests {
     }
 
     #[test]
-    fn bug_no_quest_step_shows_a_new_event_message_on_a_map_load() {
+    fn bug_only_the_steps_with_their_own_text_change_the_adventure_log() {
         let Some(mut rf) = real() else { return };
         let base: Byml = rf.read_byml(TABLE).unwrap();
         let before: usize = base.root.as_arr().unwrap().len();
@@ -1199,14 +1232,18 @@ mod tests {
             assert!(quiet_steps(&mut y).unwrap() > 100);
             let rows: &[Node] = y.root.as_arr().unwrap();
             assert_eq!(rows.len(), before + v.len());
-            for r in rows {
+            for r in &rows[..before] {
                 let q: Vec<bool> = quiet(r);
-                assert!(!q.is_empty() && q.iter().all(|b| *b), "{} still shows the message: {q:?}", id_of(r));
+                assert!(!q.is_empty() && q.iter().all(|b| *b), "{} still changes the log: {q:?}", id_of(r));
             }
-            for c in v.iter().filter(|c| c.kind != Ck::Child) {
-                let r: &Node = rows.iter().find(|r| id_of(r) == row_id(&c.id)).unwrap();
+            for (r, c) in rows[before..].iter().zip(&v) {
                 let names: Vec<&str> = r.get("Steps").and_then(Node::as_arr).unwrap().iter().filter_map(|s| s.get("Name").and_then(Node::as_str)).collect();
-                assert_eq!((names, quiet(r)), (vec!["Ready", STEP], vec![true, true]), "{}", c.id);
+                let want: (Vec<&str>, Vec<bool>) = if c.intro { (vec![READY, START, STEP], vec![true, false, false]) } else { (vec![READY, STEP], vec![true, false]) };
+                assert_eq!((names.clone(), quiet(r)), want, "{}: a quiet step shows the text of the step before it", c.id);
+                let texts: BS<String> = c.labels().into_iter().map(|(l, _)| l).collect();
+                for s in &names[1..] {
+                    assert!(texts.contains(*s) && texts.contains(&format!("{s}_NextAction")), "{} has no text for {s}", c.id);
+                }
             }
             assert_eq!(quiet_steps(&mut y).unwrap(), 0);
         }
@@ -1331,13 +1368,29 @@ mod tests {
     }
 
     #[test]
+    fn bug_every_card_starts_past_ready_so_a_load_shows_no_new_event_message() {
+        let Some(mut rf) = real() else { return };
+        let base: Byml = Byml::parse(&staged_list(&rf.read_zs(LIST).unwrap())).unwrap();
+        for v in mixes() {
+            let mut y: Byml = base.clone();
+            add_flags(&mut y, &v).unwrap();
+            let enums: Vec<Node> = rows(&y, "Enum");
+            for (r, c) in enums[enums.len() - v.len()..].iter().zip(&v) {
+                let start: &str = if c.intro { START } else { STEP };
+                assert_eq!(r.get("DefaultValue"), Some(&Node::U32(hash_name(start))), "{}", c.id);
+                assert_eq!(r.get("ResetTypeValue"), Some(&Node::I32(8)), "{} takes its default on each save load", c.id);
+            }
+            assert_eq!(v.iter().filter(|c| c.intro).count(), 1, "the menu opens on the one card whose step changes last");
+        }
+    }
+
+    #[test]
     fn the_added_hashes_are_the_new_step_flags_and_formulas_and_each_step_flag_is_unsaved() {
         let Some(mut rf) = real() else { return };
         let raw: Vec<u8> = staged_list(&rf.read_zs(LIST).unwrap());
         let base: Byml = Byml::parse(&raw).unwrap();
         let listed = |y: &Byml| -> Vec<u32> { ["Enum", "Int", "BoolExp"].iter().flat_map(|t| hashes(y, t)).collect() };
         let old: BS<u32> = listed(&base).into_iter().collect();
-        let steps: [&str; 4] = ["NotReady", "Ready", "Tracking", "Complete"];
         for v in mixes() {
             let mut y: Byml = base.clone();
             let n: usize = add_flags(&mut y, &v).unwrap();
@@ -1346,7 +1399,8 @@ mod tests {
             assert_eq!(new.len(), n);
             assert_eq!(new.iter().collect::<BS<&u32>>().len(), n);
             let enums: Vec<Node> = rows(&y, "Enum");
-            for r in &enums[enums.len() - v.len()..] {
+            for (r, c) in enums[enums.len() - v.len()..].iter().zip(&v) {
+                let steps: Vec<&str> = if c.intro { vec!["NotReady", "Ready", "Opening", "Tracking", "Complete"] } else { vec!["NotReady", "Ready", "Tracking", "Complete"] };
                 assert_eq!(r.get("RawValues"), Some(&Node::Arr(steps.iter().map(|s| Node::Str(s.to_string())).collect())));
                 assert_eq!(r.get("Values"), Some(&Node::Arr(steps.iter().map(|s| Node::U64(hash_name(s) as u64)).collect())));
                 assert_eq!(r.get("SaveFileIndex"), Some(&Node::I32(-1)));
@@ -1639,6 +1693,33 @@ mod tests {
         assert!(add_hook(&mut old.clone(), flow, entry, "Nope").unwrap_err().to_string().contains("Nope"));
     }
 
+    #[test]
+    fn bug_every_map_arrival_runs_the_quest_update_before_its_own_events() {
+        let Some(mut rf) = real() else { return };
+        let entries: BS<String> = arrival_entries(&rf.read_byml(crate::progressive::SETTING_TABLE).unwrap()).unwrap();
+        for name in [ARRIVE_ENTRY, "Dm_SY_BancChangeArrive_HyruleCastle_01", "Dm_SY_BancChangeArrive_KokiriForest_01"] {
+            assert!(entries.contains(name), "{name}");
+        }
+        let old: Bf = game_flow(&mut rf, ARRIVE_FLOW);
+        let mut b: Bf = old.clone();
+        assert_eq!(add_arrivals(&mut b, &entries).unwrap(), entries.len());
+        let (f, was): (&Flow, &Flow) = (flow_of(&b, ARRIVE_FLOW), flow_of(&old, ARRIVE_FLOW));
+        for (e, o) in f.entries.iter().zip(&was.entries) {
+            if !entries.contains(&e.name) {
+                assert_eq!(e, o);
+                continue;
+            }
+            let want: Kind = Kind::Sub { next: o.main, params: None, flow: BOOT_FLOW.to_string(), entry: UPDATE.to_string() };
+            assert_eq!(f.events[usize::from(e.main)].kind, want, "{}", e.name);
+            assert_eq!(e.subs, [o.subs.clone(), vec![e.main]].concat(), "{}", e.name);
+        }
+        b.write_checked().unwrap();
+        let once: Bf = b.clone();
+        assert_eq!(add_arrivals(&mut b, &entries).unwrap(), 0);
+        assert_eq!(b, once, "a second patch adds nothing");
+        assert!(add_arrivals(&mut old.clone(), &BS::from(["Nope".to_string()])).unwrap_err().to_string().contains("Nope"));
+    }
+
     fn warp_calls(b: &Bf) -> BS<(String, String)> {
         use crate::story_skip::ENDING_FLOW;
         let f: &Flow = flow_of(b, ENDING_FLOW);
@@ -1809,7 +1890,7 @@ mod tests {
             stage_flows(&mut rf, &mut late, std::path::Path::new("no staged folder"), &log).unwrap();
             let has = |p: &str| -> bool { late.iter().any(|o| o.path == p) };
             assert_eq!(has(&path(GET_FLOW)), get);
-            assert_eq!(has(&hook), extra);
+            assert_eq!((has(&hook), has(&path(ARRIVE_FLOW))), (extra, extra));
             assert!(!has(&path("Dm_FairyFountain_Din")));
             if !extra {
                 continue;
@@ -1818,7 +1899,9 @@ mod tests {
             let mut flows = || crate::flow_extra::analyzed::flows_of(&mut rf, &files).unwrap();
             let (first, second) = (flows(), flows());
             let (table, added) = crate::flow_extra::analyzed::stage(&mut rf, &|_: &str| None, first).unwrap().unwrap();
-            assert!(added.values().any(|(subs, _)| subs.iter().any(|s| s == GET_FLOW)), "{added:?}");
+            for want in [GET_FLOW, BOOT_FLOW] {
+                assert!(added.values().any(|(subs, _)| subs.iter().any(|s| s == want)), "{want}: {added:?}");
+            }
             let have = |p: &str| -> Option<Vec<u8>> { (p == table.path).then(|| table.z.clone()) };
             assert!(crate::flow_extra::analyzed::stage(&mut rf, &have, second).unwrap().is_none(), "an event calls a flow its row does not load");
         }

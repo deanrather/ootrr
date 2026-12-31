@@ -10,6 +10,8 @@ use crate::flags::hash_name;
 use crate::msbt::{from_markup, Tok};
 
 pub const OURS: &str = "OOTRR_";
+pub const READY: &str = "Ready";
+pub const START: &str = "Opening";
 pub const STEP: &str = "Tracking";
 pub const DONE: &str = "Complete";
 pub const ALWAYS: &str = "OOTRR_Keys_Always_Exp";
@@ -166,10 +168,22 @@ impl Card {
         out
     }
 
+    pub fn steps(&self) -> Vec<&'static str> {
+        [READY].into_iter().chain(self.intro.then_some(START)).chain([STEP]).collect()
+    }
+
+    pub fn first_step(&self) -> &'static str {
+        if self.intro {
+            START
+        } else {
+            STEP
+        }
+    }
+
     pub fn labels(&self) -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> = vec![("Name".to_string(), self.title.clone())];
-        out.extend(["Ready", STEP, DONE].map(|s| (s.to_string(), self.body.clone())));
-        out.push((format!("{STEP}_NextAction"), self.heading.clone()));
+        out.extend(self.steps().into_iter().chain([DONE]).map(|s| (s.to_string(), self.body.clone())));
+        out.extend(self.steps().into_iter().filter(|s| *s != READY).map(|s| (format!("{s}_NextAction"), self.heading.clone())));
         out.extend(self.slots().into_iter().enumerate().map(|(i, s)| (format!("{STEP}_NextActionContent_{i:02}"), s.text)));
         out
     }
