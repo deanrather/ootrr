@@ -164,9 +164,9 @@
   "region": "Bottom of the Well Behind Locked Doors",
   "item_spot": {
    "pos": [
-    -49.156,
-    100.146,
-    -12.156
+    -47.838,
+    100.0,
+    -10.36
    ]
   },
   "spot_geometry_status": "auto_captured",
@@ -256,9 +256,9 @@
   "region": "Bottom of the Well Behind Locked Doors",
   "item_spot": {
    "pos": [
-    -48.781,
-    100.146,
-    -12.531
+    -46.99,
+    100.0,
+    -11.208
    ]
   },
   "spot_geometry_status": "auto_captured",
@@ -437,9 +437,9 @@
   "region": "Bottom of the Well Main Area",
   "item_spot": {
    "pos": [
-    -54.201,
-    100.146,
-    -22.451
+    -52.34,
+    100.0,
+    -21.188
    ]
   },
   "spot_geometry_status": "auto_captured",
@@ -539,9 +539,9 @@
   "region": "Bottom of the Well Main Area",
   "item_spot": {
    "pos": [
-    -54.451,
-    100.146,
-    -22.201
+    -53.188,
+    100.0,
+    -20.34
    ]
   },
   "spot_geometry_status": "auto_captured",
