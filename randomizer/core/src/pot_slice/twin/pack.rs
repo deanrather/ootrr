@@ -26,6 +26,7 @@ pub const FMDB: &str = "FmdbName";
 pub const SETTING: &str = "ActorGameDataSetting";
 pub const ALWAYS: &str = "?Component/ActorGameDataSetting/AlwaysRespawn.game__component__ActorGameDataSetting.bgyml";
 pub const DEATH: &str = "DeathRef";
+pub const DESTRUCTION: &str = "DestructionRef";
 /// The pot the respawning setup is taken from, and the two death files it carries for it.
 pub const DONOR: &str = "Obj_Pot_A_02_Respawn";
 pub const DEATHS: [&str; 2] = [
@@ -40,7 +41,31 @@ pub fn info_path(name: &str) -> String {
 
 /// The game file whose size-table entry the twin's actor file is sized from.
 pub fn inner_peer(path: &str) -> Option<String> {
-    super::looks().find(|l| actor_file(&l.name()) == path).map(|l| actor_file(l.kind.from))
+    super::looks().find_map(|l| {
+        if actor_file(&l.name()) == path {
+            return Some(actor_file(l.kind.from));
+        }
+        l.kind.debris.filter(|_| debris_path(&l.name()) == path).map(|d| debris_path(d.param))
+    })
+}
+
+pub fn debris_path(name: &str) -> String {
+    format!("Destruction/{name}.engine__component__DestructionParam.bgyml")
+}
+
+fn debris(p: &Pool, l: &Look, comps: &std::collections::BTreeMap<String, String>) -> Res<Option<Vec<u8>>> {
+    let k: &Kind = l.kind;
+    let Some(d) = k.debris else { return Ok(None) };
+    let file: String = comps.get(DESTRUCTION).and_then(|r| norm(r)).ok_or_else(|| bad(k, "has no debris"))?;
+    if file != debris_path(d.param) {
+        return Err(bad(k, "breaks by another debris file"));
+    }
+    let mut y: Byml = p.byml(&file)?;
+    if y.root.get(PROJECT).and_then(|v| v.as_str()) != Some(k.project) || y.root.get(FMDB).and_then(|v| v.as_str()) != Some(d.fmdb) {
+        return Err(bad(k, "breaks into another model"));
+    }
+    y.root.set(PROJECT, Node::Str(l.project()));
+    Ok(Some(y.write()?))
 }
 
 fn bad(k: &Kind, what: &str) -> E {
@@ -61,7 +86,9 @@ pub fn deaths(rf: &mut Romfs) -> Res<Vec<Entry>> {
 pub fn twin(src: &[Entry], l: &Look, deaths: &[Entry]) -> Res<Vec<Entry>> {
     let (k, name): (&Kind, String) = (l.kind, l.name());
     let p: Pool = pool_of(&[src.to_vec()])?;
-    let file: String = chain(&p, k.from)?.comps.get(MODEL_REF).and_then(|r| norm(r)).ok_or_else(|| bad(k, "has no model"))?;
+    let comps: std::collections::BTreeMap<String, String> = chain(&p, k.from)?.comps;
+    let file: String = comps.get(MODEL_REF).and_then(|r| norm(r)).ok_or_else(|| bad(k, "has no model"))?;
+    let shards: Option<Vec<u8>> = debris(&p, l, &comps)?;
     let mut info: Byml = p.byml(&file)?;
     if info.root.get(PROJECT).and_then(|v| v.as_str()) != Some(k.project) || info.root.get(FMDB).and_then(|v| v.as_str()) != Some(k.fmdb) {
         return Err(bad(k, "shows another model"));
@@ -69,8 +96,8 @@ pub fn twin(src: &[Entry], l: &Look, deaths: &[Entry]) -> Res<Vec<Entry>> {
     info.root.set(PROJECT, Node::Str(l.project()));
     let (from, to): (String, String) = (actor_file(k.from), actor_file(&name));
     let mut es: Vec<Entry> = src.to_vec();
-    if sarc::get(&es, &to).is_some() || sarc::get(&es, &info_path(&name)).is_some() {
-        return Err(bad(k, "already has a gold twin in its pack"));
+    if let Some(taken) = [to.clone(), info_path(&name), debris_path(&name)].into_iter().find(|f| sarc::get(&es, f).is_some()) {
+        return Err(bad(k, &format!("already has a gold twin in its pack ({taken})")));
     }
     let e: &mut Entry = es.iter_mut().find(|e| e.name == from).ok_or_else(|| bad(k, "has no actor file in its pack"))?;
     let mut y: Byml = Byml::parse(&e.data)?;
@@ -80,9 +107,15 @@ pub fn twin(src: &[Entry], l: &Look, deaths: &[Entry]) -> Res<Vec<Entry>> {
         c.set(SETTING, Node::Str(ALWAYS.to_string()));
         c.set(DEATH, Node::Str(local(DEATHS[0])));
     }
+    if shards.is_some() {
+        c.set(DESTRUCTION, Node::Str(local(&debris_path(&name))));
+    }
     e.name = to;
     e.data = y.write()?;
     sarc::set(&mut es, &info_path(&name), info.write()?);
+    if let Some(b) = shards {
+        sarc::set(&mut es, &debris_path(&name), b);
+    }
     for d in deaths.iter().filter(|_| k.breaks()) {
         sarc::set(&mut es, &d.name, d.data.clone());
     }
@@ -130,6 +163,9 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, looks: &[Look]) -> R
         if rf.has(&path)? {
             return Err(E::Msg(format!("gold twins: the game already ships {}", l.name())));
         }
+        if outs.iter().any(|o| o.path == path) {
+            return Err(E::Msg(format!("gold twins: the pack of {} would be written twice", l.name())));
+        }
         let src: String = pack_of(l.kind.from);
         let id: u32 = dict_id(&rf.read(&src)?).unwrap_or(PACK_DICT);
         let raw: Vec<u8> = sarc::write(&twin(&sarc::parse(&start(rf, Some(&work.to_path_buf()), &src)?)?, l, &ds)?)?;
@@ -162,6 +198,10 @@ mod tests {
             return None;
         }
         Some(Romfs::open(&p).unwrap())
+    }
+
+    fn src_again(rf: &mut Romfs, k: &Kind) -> Vec<Entry> {
+        sarc::parse(&rf.read_zs(&pack_of(k.from)).unwrap()).unwrap()
     }
 
     #[test]
@@ -218,7 +258,7 @@ mod tests {
             let src: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(k.from)).unwrap()).unwrap();
             let es: Vec<Entry> = twin(&src, &l, &ds).unwrap();
             let fresh: usize = ds.iter().filter(|e| sarc::get(&src, &e.name).is_none()).count();
-            assert_eq!(es.len(), src.len() + 1 + fresh, "{}", k.from);
+            assert_eq!(es.len(), src.len() + 2 + fresh, "{}", k.from);
             assert!(ds.iter().all(|e| sarc::get(&es, &e.name).unwrap().data == e.data), "{}", k.from);
             assert!(sarc::get(&es, &actor_file(k.from)).is_none());
             for e in src.iter().filter(|e| e.name != actor_file(k.from)) {
@@ -226,7 +266,16 @@ mod tests {
             }
             let (old, new): (Chain, Chain) = (chain(&pool_of(&[src]).unwrap(), k.from).unwrap(), chain(&pool_of(&[es.clone()]).unwrap(), &l.name()).unwrap());
             let diff: Vec<&String> = new.comps.iter().filter(|(c, v)| old.comps.get(*c) != Some(*v)).map(|(c, _)| c).collect();
-            assert_eq!(diff, [SETTING, DEATH, MODEL_REF], "{}", k.from);
+            assert_eq!(diff, [SETTING, DEATH, DESTRUCTION, MODEL_REF], "{}", k.from);
+            let d: crate::pot_slice::twin::Debris = k.debris.unwrap();
+            assert_eq!(new.comps[DESTRUCTION], local(&debris_path(&l.name())), "{}", k.from);
+            assert_eq!(inner_peer(&debris_path(&l.name())), Some(debris_path(d.param)), "{}", k.from);
+            let (was, now): (Byml, Byml) = (Byml::parse(&sarc::get(&es, &debris_path(d.param)).unwrap().data).unwrap(), Byml::parse(&sarc::get(&es, &debris_path(&l.name())).unwrap().data).unwrap());
+            assert_eq!(now.root.get(PROJECT).and_then(|v| v.as_str()), Some(l.project().as_str()), "{}", k.from);
+            assert_eq!(now.root.get(FMDB).and_then(|v| v.as_str()), Some(d.fmdb), "{}", k.from);
+            let mut back: Byml = now.clone();
+            back.root.set(PROJECT, Node::Str(k.project.to_string()));
+            assert!(back.root == was.root, "{} debris differs from the game's in more than its model project", k.from);
             assert_eq!((new.comps[SETTING].as_str(), new.comps[DEATH].clone()), (ALWAYS, local(DEATHS[0])));
             let mut x: crate::pickup_persist::Extra = crate::pickup_persist::Extra::default();
             x.add_pack(&l.name(), &sarc::write(&es).unwrap()).unwrap();
@@ -241,7 +290,38 @@ mod tests {
             assert_eq!(y.root.get(PROJECT).and_then(|v| v.as_str()), Some(l.project().as_str()));
             assert_eq!(y.root.get(FMDB).and_then(|v| v.as_str()), Some(k.fmdb));
             assert!(twin(&es, &l, &ds).is_err());
+            let mut both: Vec<Entry> = src_again(&mut rf, k);
+            sarc::set(&mut both, &debris_path(&l.name()), Vec::new());
+            assert!(matches!(twin(&both, &l, &ds), Err(E::Msg(m)) if m.contains("already has a gold twin") && m.contains(&debris_path(&l.name()))));
         }
+    }
+
+    #[test]
+    fn a_twin_pack_is_refused_when_it_is_staged_twice_and_every_packed_file_gets_a_size() {
+        let Some(mut rf) = real() else { return };
+        let all: Vec<Look> = looks().collect();
+        let work: std::path::PathBuf = std::env::temp_dir().join("ootrr-twin-pack-guard-none");
+        let mut outs: Vec<Out> = Vec::new();
+        stage(&mut rf, &work, &mut outs, &all).unwrap();
+        let paths: std::collections::BTreeSet<&str> = outs.iter().map(|o| o.path.as_str()).collect();
+        assert_eq!(paths.len(), outs.len(), "a file is written twice");
+        let mut table: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        for o in &outs {
+            crate::staging::grow_out(&mut rf, &mut table, o).unwrap();
+        }
+        for l in &all {
+            let name: String = l.name();
+            assert!(table.get(&pack_of(&name)).is_some() && table.get(&actor_file(&name)).is_some() && table.get(&info_path(&name)).is_some(), "{name}");
+            if l.kind.debris.is_some() {
+                assert!(inner_peer(&debris_path(&name)).is_some_and(|p| table.get(&p).is_some()), "{name} has no debris peer");
+                assert!(table.get(&debris_path(&name)).is_some(), "{name} has no debris size");
+            }
+        }
+        let first: String = all[0].name();
+        assert!(matches!(stage(&mut rf, &work, &mut outs, &all[..1]), Err(E::Msg(m)) if m.contains("written twice") && m.contains(&first)));
+        let mut y: Byml = rf.read_byml(ACTOR_INFO).unwrap();
+        add_rows(&mut y, ACTOR_INFO, &all[..1]).unwrap();
+        assert!(matches!(add_rows(&mut y, ACTOR_INFO, &all[..1]), Err(E::Msg(m)) if m.contains("already has a row") && m.contains(&first)));
     }
 
     #[test]
