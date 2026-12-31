@@ -11,7 +11,7 @@ pub const HALF: f64 = 0.5;
 pub const LATE_SHARE: f64 = 0.4;
 pub const LATE: [&str; 1] = ["Light Arrows"];
 
-pub const MAJOR: [&str; 40] = [
+pub const SPREAD: [&str; 40] = [
     "Progressive Hookshot", "Bow", "Slingshot", "Bomb Bag", "Megaton Hammer", "Iron Boots", "Hover Boots",
     "Progressive Strength Upgrade", "Progressive Scale", "Magic Meter", "Lens of Truth", "Boomerang", "Ocarina",
     "Goron Tunic", "Zora Tunic", "Mirror Shield", "Light Arrows", "Fire Arrows", "Dins Fire", "Zeldas Lullaby",
@@ -21,8 +21,8 @@ pub const MAJOR: [&str; 40] = [
     "Light Medallion",
 ];
 
-pub fn major(w: &World, i: ItemId) -> bool {
-    w.items.adv[i] && MAJOR.contains(&w.items.names[i].as_str())
+pub fn spreads(w: &World, i: ItemId) -> bool {
+    w.items.adv[i] && SPREAD.contains(&w.items.names[i].as_str())
 }
 
 fn late(w: &World, i: ItemId) -> bool {
@@ -50,12 +50,12 @@ impl Shape {
 }
 
 fn overloaded(w: &World, g: &Placement, free: &[LocId], s: &Shape) -> Option<usize> {
-    let total: usize = free.iter().filter(|l| g.get(**l).is_some_and(|i| major(w, i))).count();
+    let total: usize = free.iter().filter(|l| g.get(**l).is_some_and(|i| spreads(w, i))).count();
     for (k, sh) in s.share.iter().enumerate() {
         if *sh >= HALF {
             break;
         }
-        let n: usize = free.iter().filter(|l| s.sph[**l] <= k && g.get(**l).is_some_and(|i| major(w, i))).count();
+        let n: usize = free.iter().filter(|l| s.sph[**l] <= k && g.get(**l).is_some_and(|i| spreads(w, i))).count();
         let cap: usize = ((sh * total as f64 * SHARE).floor() as usize).max(1);
         if n > cap {
             return Some(k);
@@ -94,7 +94,7 @@ pub fn deepen(
             let v: Vec<LocId> = free
                 .iter()
                 .copied()
-                .filter(|l| s.sph[*l] <= k && !held.contains(l) && !stuck.contains(l) && g.get(*l).is_some_and(|i| major(w, i)))
+                .filter(|l| s.sph[*l] <= k && !held.contains(l) && !stuck.contains(l) && g.get(*l).is_some_and(|i| spreads(w, i)))
                 .collect();
             (v, s.share.get(k).copied().unwrap_or(1.0) + f64::EPSILON)
         } else {

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap as Map;
+use std::collections::{BTreeMap as Map, BTreeSet as Bs};
 use std::fs;
 use std::path::Path as P;
 
@@ -8,6 +8,7 @@ use crate::difficulty::Regate as Rg;
 use crate::enemy_rando::swap_plando as sp;
 use crate::error::{Error, Res};
 use crate::json::{self, Json};
+use crate::key_items::KeySet as Ks;
 
 pub const FORMAT: &str = "ootrr-seed";
 pub const FORMAT_VERSION: u32 = 1;
@@ -36,6 +37,7 @@ pub struct SeedFile {
     pub plando: bool,
     pub asked: Option<String>,
     pub regates: Map<String, Rg>,
+    pub key_items: Option<Ks>,
     /// Build-time only, never written: the locations crate::frost::prepare turned from Ice Traps
     /// into the items they look like. Logic that judges the seed (crate::slice::tier_order) reads
     /// them as junk, as the generator did.
@@ -120,6 +122,7 @@ impl SeedFile {
             plando: false,
             asked: None,
             regates: Map::new(),
+            key_items: None,
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -298,7 +301,25 @@ impl SeedFile {
         if !self.regates.is_empty() {
             j = j.with("regates", Json::Obj(self.regates.iter().map(|(k, v)| (k.clone(), regate_json(*v))).collect()));
         }
+        if let Some(k) = &self.key_items {
+            let list = |s: &Bs<String>| Json::Arr(s.iter().map(|l| Json::Str(l.clone())).collect());
+            j = j.with("key_items", Json::obj().with("route", list(&k.route)).with("hero", list(&k.hero)));
+        }
         j.with("checksum", self.checksum().into())
+    }
+
+    fn keys_from(j: &Json) -> Res<Option<Ks>> {
+        let Some(v) = j.get("key_items") else {
+            return Ok(None);
+        };
+        let read = |k: &str| -> Res<Bs<String>> {
+            let a: &[Json] = v.get(k).and_then(|x| x.as_arr()).ok_or_else(|| bad(&format!("field key_items.{k} must be a list")))?;
+            if a.len() > MAX_PLACEMENTS {
+                return Err(bad("too many key item locations"));
+            }
+            a.iter().map(|x| x.as_str().filter(|s| ident_ok(s)).map(str::to_string).ok_or_else(|| bad(&format!("each key_items.{k} entry must name a location")))).collect()
+        };
+        Ok(Some(Ks { route: read("route")?, hero: read("hero")? }))
     }
 
     fn giver_from(j: &Json) -> Res<Option<crate::giver_test::Mark>> {
@@ -463,6 +484,7 @@ impl SeedFile {
             plando: SeedFile::plando_from(j)?,
             asked: j.get("asked").map(|_| field(j, "asked").map(str::to_string)).transpose()?,
             regates: SeedFile::regates_from(j)?,
+            key_items: SeedFile::keys_from(j)?,
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -474,6 +496,13 @@ impl SeedFile {
         for (old, new) in RENAMED {
             if let Some(item) = f.placements.remove(old) {
                 f.placements.insert(new.to_string(), item);
+            }
+            if let Some(k) = f.key_items.as_mut() {
+                for s in [&mut k.route, &mut k.hero] {
+                    if s.remove(old) {
+                        s.insert(new.to_string());
+                    }
+                }
             }
         }
         Ok(f)

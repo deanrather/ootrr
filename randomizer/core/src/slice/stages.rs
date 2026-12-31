@@ -12,6 +12,7 @@ use crate::staging::Out;
 pub struct Ctx<'a> {
     pub d: &'a Data,
     pub seed: &'a SeedFile,
+    pub needed: &'a crate::key_items::KeySet,
     pub p: &'a Plan,
     pub roam: bool,
     pub keys: &'a [&'static str],
@@ -134,7 +135,7 @@ fn song_models(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn hints(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     if c.p.hints || c.roam || c.p.npc.any() || !c.keys.is_empty() {
-        more.extend(crate::hints::stage(rf, c.d, c.seed, c.p.hints, c.keys, &c.p.npc)?);
+        more.extend(crate::hints::stage(rf, c.d, c.seed, c.needed, c.p.hints, c.keys, &c.p.npc)?);
     }
     Ok(())
 }

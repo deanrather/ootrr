@@ -604,7 +604,7 @@ mod tests {
         assert!(!g.seed_file.placements.values().any(|i| i == crate::frost::TRAP));
         let mut p: Patch = solo(&s, &g);
         // Every junk spot but one holds another player's item.
-        let junk: Vec<String> = p.placements.iter().filter(|(_, i)| crate::slice::place_rules::junk(&d, i)).map(|(l, _)| l.clone()).collect();
+        let junk: Vec<String> = p.placements.iter().filter(|(_, i)| crate::key_items::filler(&d, i)).map(|(l, _)| l.clone()).collect();
         let mut foreign: BM<String, Foreign> = BM::new();
         for l in junk.iter().skip(crate::frost::DEFAULT as usize) {
             foreign.insert(l.clone(), Foreign { label: "AP: 0123456789ab".to_string(), item: "Key".to_string(), player: "Quester".to_string(), progression: false });

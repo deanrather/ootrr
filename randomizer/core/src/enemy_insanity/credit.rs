@@ -2,6 +2,7 @@ use std::collections::BTreeMap as BM;
 
 use crate::enemy_insanity::check::is_check;
 use crate::error::Res;
+use crate::key_items::KeySet as Ks;
 use crate::pot_slice::pickup;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
@@ -41,21 +42,14 @@ pub struct Item {
     pub junk: bool,
 }
 
-pub fn is_junk(d: &Data, item: &str) -> bool {
-    let Some(i) = d.item(item) else {
-        return true;
-    };
-    !i.adv && !crate::chest_size::GEAR.contains(&i.name.as_str())
-}
-
-pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<Vec<Item>> {
+pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>, keys: &Ks) -> Res<Vec<Item>> {
     let mut out: Vec<Item> = Vec::new();
     for (loc, item) in seed.placements.iter().filter(|(l, _)| is_loc(l)) {
         let actor: String = match seed.drops.get(loc) {
             Some(a) => a.clone(),
             None => crate::pot_slice::targets::actor_of(d, loc, item, fixed)?,
         };
-        out.push(Item { loc: loc.clone(), item: item.clone(), actor, junk: is_junk(d, item) });
+        out.push(Item { loc: loc.clone(), item: item.clone(), actor, junk: !keys.is_required(loc) });
     }
     Ok(out)
 }
@@ -85,7 +79,7 @@ mod tests {
         assert_eq!(at(&d, name, crate::slice::skulls::TOKEN), Some(false), "the build refuses a token on an enemy");
         let m: BM<String, String> = [(name.to_string(), "Rupees (20)".to_string()), ("KF Midos Top Left Chest".to_string(), "Boomerang".to_string())].into_iter().collect();
         let s: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
-        let got: Vec<Item> = items(&d, &s, &BM::new()).unwrap();
+        let got: Vec<Item> = items(&d, &s, &BM::new(), &Ks::default()).unwrap();
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].loc.as_str(), got[0].actor.as_str()), (name, crate::pickup_pack::fall::dropped("Obj_Rupee_Red").as_str()));
     }
@@ -105,7 +99,7 @@ mod tests {
         for item in &held {
             let m: BM<String, String> = [(name.to_string(), item.to_string())].into_iter().collect();
             let s: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
-            let got: Vec<Item> = items(&d, &s, &BM::new()).unwrap();
+            let got: Vec<Item> = items(&d, &s, &BM::new(), &Ks::default()).unwrap();
             if let Err(e) = crate::pickup_persist::check_swaps_with(&mut rf, &[got[0].actor.as_str()], &Ex::default()) {
                 refused.push(format!("{item} ({}): {e}", got[0].actor));
             }

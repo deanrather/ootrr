@@ -683,6 +683,7 @@ mod tests {
             plando: false,
             asked: None,
             regates: BTreeMap::new(),
+            key_items: None,
             cold: Default::default(),
         }
     }

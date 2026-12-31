@@ -2,6 +2,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::byml::{Byml, Node};
 use crate::error::Res;
+use crate::key_items::KeySet as Ks;
 use crate::placement::{banc_files, hash_of};
 use crate::romfs::Romfs;
 use crate::settings::seed::SeedFile;
@@ -14,7 +15,7 @@ pub const SETTING: &str = "chests_match_contents";
 /// chests, the minigame chests, A_03 and A_04) keep their model.
 pub const PAIRS: [(&str, &str); 2] = [("Obj_TBox_A_01", "Obj_TBox_A_02"), ("Obj_TBox_A_01_NoBake", "Obj_TBox_A_02_NoBake")];
 
-pub const NOTE: &str = "Chest size matches contents: chests holding progression items, songs, stones, medallions, souls, boss keys, keys away from their own dungeon and shields or capacity upgrades you do not start with are big, the rest are small. Boss hearts that fall back to a chest and summoned chests (Jabu Boomerang, Iron Boots, Ice Arrows, Silver Gauntlets, Dampe race) follow the same rule. Story-scene chests, invisible chests and other special models keep their size. Experimental, untested in the game.";
+pub const NOTE: &str = "Chest size matches contents: chests holding an item required to beat the game are big, the rest are small. Boss hearts that fall back to a chest and summoned chests (Jabu Boomerang, Iron Boots, Ice Arrows, Silver Gauntlets, Dampe race) follow the same rule. Story-scene chests, invisible chests and other special models keep their size. Experimental, untested in the game.";
 
 pub const AREAS: [&str; 2] = ["DropKeepAwayArea_TBox_A_01", "DropKeepAwayArea_TBox_A_02"];
 
@@ -46,54 +47,9 @@ pub fn mode(s: &Settings, bad: &mut Vec<String>) -> bool {
     })
 }
 
-/// Gear that is not progression but still worth a big chest, unless the seed starts with it.
-pub const GEAR: [&str; 5] = ["Deku Shield", "Hylian Shield", "Double Defense", "Deku Nut Capacity", "Deku Stick Capacity"];
-
-/// Small keys, key rings and silver rupees: big only when they sit outside their own dungeon.
-pub const KEYS: [&str; 7] = ["SmallKey", "SmallKeyRing", "HideoutSmallKey", "HideoutSmallKeyRing", "TCGSmallKey", "TCGSmallKeyRing", "SilverRupee"];
-
-/// What the build knows about the player when the chest is placed.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Ctx {
-    /// Bombchus are in logic.
-    pub chus: bool,
-    /// Logic names of the starting items.
-    pub owned: Vec<&'static str>,
-}
-
-pub fn major(i: &Item, at: &str, ctx: &Ctx) -> bool {
-    match i.kind.as_str() {
-        "BossKey" | "GanonBossKey" | "Song" | "DungeonReward" | "BossSoul" | "EnemySoul" => true,
-        k if KEYS.contains(&k) => !home(&i.name, at),
-        "Item" if GEAR.contains(&i.name.as_str()) => !ctx.owned.contains(&i.name.as_str()),
-        "Item" => i.adv && i.name != "Heart Container" && !i.name.starts_with("Piece of Heart") && (ctx.chus || !i.name.starts_with("Bombchus")),
-        _ => false,
-    }
-}
-
-fn norm(s: &str) -> String {
-    s.replace('\'', "").replace("Ganons Tower", "Ganons Castle")
-}
-
-/// Whether a dungeon item (named "Small Key (Forest Temple)", "Silver Rupee (Dodongos Cavern
-/// Staircase)", ...) sits in its own dungeon. An item that names no dungeon counts as home.
-pub fn home(item: &str, at: &str) -> bool {
-    let Some(d) = item.split_once('(').and_then(|(_, r)| r.strip_suffix(')')) else {
-        return true;
-    };
-    let d: String = norm(d);
-    let (name, area) = at.split_once('|').unwrap_or((at, ""));
-    let (name, area) = (norm(name), norm(area));
-    name.contains(&d) ||(!area.is_empty() && (d == area || d.starts_with(&format!("{area} "))))
-}
-
-pub fn at(l: &crate::catalog::Loc) -> String {
-    format!("{}|{}", l.name, l.area)
-}
-
 /// The size each placed chest should have, by actor hash. Chests whose story event stays,
 /// and the special chests that always run the big chest flow, are left out.
-pub fn wanted(d: &Data, seed: &SeedFile, ctx: &Ctx, maps: bool) -> BM<u64, Want> {
+pub fn wanted(d: &Data, seed: &SeedFile, keys: &Ks, maps: bool) -> BM<u64, Want> {
     let mut out: BM<u64, Want> = BM::new();
     for (loc, item) in &seed.placements {
         let (Some(l), Some(it)) = (d.cat.by_name(loc), d.item(item)) else {
@@ -102,7 +58,7 @@ pub fn wanted(d: &Data, seed: &SeedFile, ctx: &Ctx, maps: bool) -> BM<u64, Want>
         if l.kind == "bossheart" {
             continue;
         }
-        let big: bool = major(it, &at(l), ctx);
+        let big: bool = keys.is_required(loc);
         if !big && !shrinks(it, maps) {
             continue;
         }
@@ -149,13 +105,13 @@ pub fn retargets(w: &BM<u64, Want>, m: &Moves) -> Vec<(u64, crate::progressive::
 
 /// Boss heart spots whose new item is minor. Their heart container turns into a small chest
 /// instead of the big one; the heart itself (kept vanilla) stays a heart.
-pub fn small_hearts(d: &Data, seed: &SeedFile, ctx: &Ctx, maps: bool) -> BS<u64> {
+pub fn small_hearts(d: &Data, seed: &SeedFile, keys: &Ks, maps: bool) -> BS<u64> {
     let mut out: BS<u64> = BS::new();
     for (loc, item) in &seed.placements {
         let (Some(l), Some(it)) = (d.cat.by_name(loc), d.item(item)) else {
             continue;
         };
-        if l.kind == "bossheart" && !major(it, &at(l), ctx) && shrinks(it, maps) {
+        if l.kind == "bossheart" && !keys.is_required(loc) && shrinks(it, maps) {
             out.extend(l.refs.iter().map(|r| r.hash));
         }
     }
@@ -329,58 +285,18 @@ mod tests {
     }
 
     #[test]
-    fn majors_are_progression_rewards_boss_keys_and_unowned_gear() {
-        let c: Ctx = Ctx::default();
-        let x: &str = "KF Midos Top Left Chest|Kokiri Forest";
-        assert!(major(&item("Progressive Hookshot", "Item", true), x, &c));
-        assert!(major(&item("Boss Key (Forest Temple)", "BossKey", false), "Forest Temple Map Chest|Forest Temple", &c));
-        assert!(major(&item("Zeldas Lullaby", "Song", true), x, &c));
-        assert!(major(&item("Forest Medallion", "DungeonReward", true), x, &c));
-        assert!(major(&item("Mirror Shield", "Item", true), x, &c));
-        assert!(!major(&item("Piece of Heart", "Item", true), x, &c));
-        assert!(!major(&item("Heart Container", "Item", true), x, &c));
-        assert!(!major(&item("Bombchus (10)", "Item", true), x, &c));
-        assert!(major(&item("Bombchus (10)", "Item", true), x, &Ctx { chus: true, ..Ctx::default() }));
-        assert!(!major(&item("Rupees (20)", "Item", false), x, &c));
-        assert!(!major(&item("Map (Forest Temple)", "Map", false), x, &c));
-        assert!(major(&item("Deku Shield", "Item", false), x, &c));
-        assert!(!major(&item("Deku Shield", "Item", false), x, &Ctx { owned: vec!["Deku Shield"], ..Ctx::default() }));
-        assert!(major(&item("Hylian Shield", "Item", false), x, &Ctx { owned: vec!["Deku Shield"], ..Ctx::default() }));
-        assert!(major(&item("Gohma Soul", "BossSoul", false), x, &c));
-        assert!(major(&item("Deku Tree Soul", "EnemySoul", false), x, &c));
-        assert!(!major(&item("Compass (Forest Temple)", "Compass", false), x, &c));
-    }
-
-    #[test]
-    fn every_boss_enemy_and_region_soul_is_major() {
+    fn feat_only_a_required_location_gets_a_big_chest_or_a_big_boss_heart_chest() {
         let d: Data = Data::load().unwrap();
-        let c: Ctx = Ctx::default();
-        let x: &str = "KF Midos Top Left Chest|Kokiri Forest";
-        let mut n: usize = 0;
-        for b in crate::boss_souls::all() {
-            let i: &Item = d.item(b.item).unwrap_or_else(|| panic!("{} is not an item", b.item));
-            assert!(major(i, x, &c), "{} {}", i.name, i.kind);
-            n += 1;
-        }
-        assert!(n > crate::boss_souls::BOSSES.len() + crate::enemy_souls::souls::REGIONS.len(), "{n}");
-    }
-
-    #[test]
-    fn keys_are_big_only_away_from_their_dungeon() {
-        let c: Ctx = Ctx::default();
-        let key: Item = item("Small Key (Forest Temple)", "SmallKey", true);
-        assert!(!major(&key, "Forest Temple First Room Chest|Forest Temple", &c));
-        assert!(major(&key, "Fire Temple Eye Switch Door Chest|Fire Temple", &c));
-        assert!(major(&key, "KF Midos Top Left Chest|Kokiri Forest", &c));
-        let ring: Item = item("Small Key Ring (Ganons Castle)", "SmallKeyRing", true);
-        assert!(!major(&ring, "Ganons Tower Boss Key Chest|Ganon's Tower", &c));
-        assert!(!major(&ring, "Ganons Castle Light Trial Lullaby Room Invisible Chest|Ganon's Castle", &c));
-        let silver: Item = item("Silver Rupee (Dodongos Cavern Staircase)", "SilverRupee", true);
-        assert!(!major(&silver, "Dodongos Cavern Map Chest|Dodongo's Cavern", &c));
-        assert!(major(&silver, "Deku Tree Map Chest|Deku Tree", &c));
-        assert!(!major(&item("Small Key (Treasure Chest Game)", "TCGSmallKey", true), "Market Treasure Chest Game Room 1 Top|Market", &c));
-        assert!(!major(&item("Small Key (Thieves Hideout)", "HideoutSmallKey", true), "Hideout 1 Torch Jail Gerudo Key|Thieves' Hideout", &c));
-        assert!(major(&item("Boss Key (Fire Temple)", "BossKey", true), "Fire Temple Eye Switch Door Chest|Fire Temple", &c));
+        let (own, spare, heart): (&str, &str, &str) = ("Forest Temple First Room Chest", "KF Midos Top Left Chest", "Deku Tree Queen Gohma Heart");
+        let put: BM<String, String> = [(own, "Small Key (Forest Temple)"), (spare, "Progressive Hookshot"), (heart, "Double Defense")].into_iter().map(|(l, i)| (l.to_string(), i.to_string())).collect();
+        let seed: SeedFile = SeedFile::new("sizes", &Settings::default(), "g", put).unwrap();
+        let hashes = |n: &str| -> Vec<u64> { d.cat.by_name(n).unwrap().refs.iter().map(|r| r.hash).collect() };
+        let keys = |v: &[&str]| -> Ks { Ks { route: v.iter().map(|l| l.to_string()).collect(), hero: BS::new() } };
+        let w: BM<u64, Want> = wanted(&d, &seed, &keys(&[own]), true);
+        assert!(hashes(own).iter().all(|h| w[h].big), "a required small key in its own dungeon is big");
+        assert!(hashes(spare).iter().all(|h| !w[h].big), "a Hookshot nobody needs is small");
+        assert_eq!(small_hearts(&d, &seed, &keys(&[own]), true), hashes(heart).into_iter().collect::<BS<u64>>());
+        assert!(small_hearts(&d, &seed, &keys(&[heart]), true).is_empty());
     }
 
     fn chest(hash: u64, gyaml: &str, story: bool) -> Node {

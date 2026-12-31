@@ -46,18 +46,17 @@ fn item(loc: &str) -> Item {
 
 #[test]
 fn feat_only_the_holders_of_key_items_are_named() {
-    let sd: Sd = Sd::load().unwrap();
     let d: Ed = fixture();
     let all: Vec<String> = locs(&d);
-    let gift = |loc: &str, name: &str| -> Item { Item { item: name.to_string(), ..item(loc) } };
+    let gift = |loc: &str, name: &str| -> Item { Item { item: name.to_string(), junk: false, ..item(loc) } };
     let items: Vec<Item> = vec![
         item(&all[0]),
         gift(&all[1], "Progressive Hookshot"),
-        gift(&all[2], "Piece of Heart"),
+        Item { junk: true, ..gift(&all[2], "Progressive Hookshot") },
         gift(&all[3], "Zeldas Lullaby"),
         gift(&all[4], "Small Key"),
     ];
-    let got: BS<String> = holders(&sd, &d, &items, &Ctx::default());
+    let got: BS<String> = holders(&d, &items);
     let want: BS<String> = [&all[1], &all[3], &all[4]].into_iter().flat_map(|l| members(&d, l)).map(|p| p.id.clone()).collect();
     assert!(want.len() >= 3);
     assert_eq!(got, want);
@@ -69,8 +68,8 @@ fn feat_only_the_holders_of_key_items_are_named() {
     let own_items: Vec<Item> = own.into_iter().map(|(loc, name)| gift(loc, name)).collect();
     let own_want: BS<String> = own.into_iter().flat_map(|(loc, _)| members(real, loc)).map(|p| p.id.clone()).collect();
     assert!(own_want.len() >= 2);
-    assert_eq!(holders(&sd, real, &own_items, &Ctx::default()), own_want);
-    assert!(holders(&sd, &d, &[], &Ctx::default()).is_empty());
+    assert_eq!(holders(real, &own_items), own_want);
+    assert!(holders(&d, &[]).is_empty());
 }
 
 fn short(e: &str) -> String {

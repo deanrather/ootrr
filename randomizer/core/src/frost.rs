@@ -440,7 +440,7 @@ pub fn sprinkle(d: &Data, s: &crate::settings::Settings, seed: &str, f: &mut See
         .placements
         .iter()
         .filter(|(l, i)| {
-            crate::slice::place_rules::junk(d, i)
+            crate::key_items::filler(d, i)
                 && !excluded.contains(l)
                 && can_hold(d, l)
                 && !crate::slice::silver::is_spot(l)
@@ -1114,7 +1114,7 @@ mod tests {
             for l in &at {
                 assert!(can_hold(&d, l), "{l}");
                 let was: &str = plain.seed_file.placements.get(l).map(|x| x.as_str()).unwrap_or("");
-                assert!(crate::slice::place_rules::junk(&d, was), "{l} held {was}");
+                assert!(crate::key_items::filler(&d, was), "{l} held {was}");
             }
             for (l, i) in &g.seed_file.placements {
                 if !at.contains(l) {

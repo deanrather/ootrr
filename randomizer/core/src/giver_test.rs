@@ -174,7 +174,7 @@ pub fn fill_pool(d: &Data, w: &World, free: &[LocId], keep: &[(LocId, ItemId)], 
             let l: LocId = free
                 .iter()
                 .copied()
-                .find(|l| !held.contains(l) && base.get(*l).is_some_and(|j| crate::slice::place_rules::junk(d, &w.items.names[j])))
+                .find(|l| !held.contains(l) && base.get(*l).is_some_and(|j| crate::key_items::filler(d, &w.items.names[j])))
                 .ok_or_else(|| E::Msg(format!("{LINE}: the pool has no junk left to make a copy of {}", w.items.names[i])))?;
             let was: ItemId = base.get(l).ok_or(E::Format("giver test: a junk spot lost its item"))?;
             *net.entry(w.items.names[was].clone()).or_insert(0) -= 1;

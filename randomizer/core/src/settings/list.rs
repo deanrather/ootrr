@@ -842,7 +842,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)
-            .tip("Big chests hold important items, small chests hold the rest."),
+            .tip("Big chests hold items required to beat the game, small chests hold the rest."),
     );
     s.push(
         Setting::toggle(44, "skip_intro", "world", "Skip the opening cutscenes", true)

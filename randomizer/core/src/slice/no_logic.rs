@@ -19,6 +19,7 @@ use crate::world::{LocId, Placement, World};
 
 pub const SETTING: &str = "logic_rules";
 pub const ON: &str = "no_logic";
+pub const OFF: &str = "glitchless";
 /// The logic override key that turns every rule of the world True (see crate::slice::logic::spec).
 pub const LOGIC_KEY: &str = "ootrr_no_logic";
 

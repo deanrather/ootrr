@@ -444,7 +444,7 @@ mod tests {
             actors_for(&d, f).unwrap_or_else(|e| panic!("{name}: {e}"));
             for loc in ["Deku Theater Mask of Truth", "Deku Theater Skull Mask", "LW Ocarina Memory Game"] {
                 let item: &String = f.placements.get(loc).unwrap();
-                assert!(crate::slice::place_rules::junk(&d, item), "{name}: {loc} holds {item}");
+                assert!(crate::key_items::filler(&d, item), "{name}: {loc} holds {item}");
             }
         }
     }

@@ -1,11 +1,10 @@
 use crate::boss_souls::{Boss, Mode};
 use crate::error::{Error as E, Res};
+use crate::key_items::{filler, LOW, SPARE};
 use crate::logic_items::ItemId;
 use crate::slice::data::Data;
 use crate::slice::support::Plan;
 use crate::world::{LocId, Placement, World};
-
-pub const JUNK: [&str; 3] = ["Rupees (5)", "Rupee (1)", "Rupees (20)"];
 
 pub fn counted(d: &Data, loc: &str) -> bool {
     !crate::pot_slice::targets::is_loc(d, loc) && !crate::slice::skulls::is_skull(d, loc) && !crate::shops::seed::skip(loc) && !crate::slice::silver::is_spot(loc) && !crate::flow_extra::trade::is(loc)
@@ -13,7 +12,7 @@ pub fn counted(d: &Data, loc: &str) -> bool {
 
 pub fn spots(d: &Data, w: &World, free: &[LocId], base: &Placement) -> Vec<LocId> {
     let mut out: Vec<LocId> = Vec::new();
-    for j in JUNK {
+    for j in LOW {
         let Some(it) = w.item(j) else { continue };
         out.extend(free.iter().copied().filter(|l| base.get(*l) == Some(it) && counted(d, &w.locs[*l].name)));
     }
@@ -30,22 +29,17 @@ pub fn spots(d: &Data, w: &World, free: &[LocId], base: &Placement) -> Vec<LocId
 }
 
 pub fn spare_rank(d: &Data, item: &str) -> Option<usize> {
-    if JUNK.contains(&item) {
+    if LOW.contains(&item) || !filler(d, item) {
         None
-    } else if crate::slice::place_rules::junk(d, item) {
-        Some(0)
-    } else if SPARE.contains(&item) {
-        Some(1)
     } else {
-        None
+        Some(usize::from(SPARE.contains(&item)))
     }
 }
 
 pub const SHORT: &str = "boss souls: each soul takes the place of a junk item of the pool";
-pub const SPARE: [&str; 2] = ["Rupees (50)", "Rupees (200)"];
 
 pub fn fits(d: &Data, item: &str) -> bool {
-    JUNK.contains(&item) || spare_rank(d, item).is_some()
+    filler(d, item)
 }
 
 pub fn homes(d: &Data, w: &World, p: &Plan, free: &[LocId], b: &Boss) -> usize {

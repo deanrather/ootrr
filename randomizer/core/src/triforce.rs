@@ -59,29 +59,6 @@ const WAIT: &str = "EventWait";
 const SET: &str = "EventTriggerSetGameDataBool";
 const GET_EVENT: &str = "GetEventName";
 
-pub const JUNK: [&str; 20] = [
-    "Rupee (1)",
-    "Rupees (5)",
-    "Rupees (20)",
-    "Rupees (50)",
-    "Rupees (200)",
-    "Bomb (1)",
-    "Bombs (5)",
-    "Bombs (10)",
-    "Bombs (20)",
-    "Deku Nuts (5)",
-    "Deku Nuts (10)",
-    "Deku Stick (1)",
-    "Deku Sticks (3)",
-    "Arrows (5)",
-    "Arrows (10)",
-    "Arrows (30)",
-    "Deku Seeds (30)",
-    "Recovery Heart",
-    "Magic Jar (Large)",
-    "Business Scrub Seed",
-];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Hunt {
     pub count: u16,
@@ -271,7 +248,7 @@ pub fn spot_ok(d: &Data, w: &World, p: &crate::slice::support::Plan, it: ItemId,
 
 pub fn fill_pool(w: &World, h: Hunt, free: &[LocId], base: &mut Placement, seed: &str, ok: &dyn Fn(ItemId, LocId) -> bool) -> Res<String> {
     let piece: ItemId = w.item(ITEM).ok_or_else(|| E::Msg(format!("{ITEM} is not in the logic item list")))?;
-    let junk: Vec<ItemId> = JUNK.iter().filter_map(|n| w.item(n)).collect();
+    let junk: Vec<ItemId> = crate::key_items::FILLER.iter().filter_map(|n| w.item(n)).collect();
     let spots: usize = free.iter().filter(|l| ok(piece, **l)).count();
     if spots < usize::from(h.count) {
         return Err(E::Msg(format!(
@@ -333,7 +310,7 @@ pub fn spread(w: &World, got: &Placement, free: &[LocId], fixed: &[LocId], ok: &
     let Some(piece) = w.item(ITEM) else {
         return got.clone();
     };
-    let junk: Vec<ItemId> = JUNK.iter().filter_map(|n| w.item(n)).filter(|i| !w.items.adv[*i]).collect();
+    let junk: Vec<ItemId> = crate::key_items::FILLER.iter().filter_map(|n| w.item(n)).filter(|i| !w.items.adv[*i]).collect();
     let mut g: Placement = got.clone();
     let mut best: Option<(usize, Placement)> = None;
     let mut prev: Option<Placement> = None;

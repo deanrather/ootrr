@@ -2,6 +2,7 @@ use std::collections::BTreeSet as BS;
 
 use crate::bfevfl::{Bf, Kind};
 use crate::error::{Error, Res};
+use crate::key_items::KeySet as Ks;
 use crate::msbt;
 use crate::romfs::Romfs;
 use crate::sarc;
@@ -74,12 +75,12 @@ pub fn item_text(name: &str) -> String {
     }
 }
 
-pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
+pub fn candidates(d: &Data, seed: &SeedFile, keys: &Ks) -> Vec<Hint> {
     let mut seen: BS<(String, String)> = BS::new();
     let mut out: Vec<Hint> = Vec::new();
     let told = |item: &str| d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item));
     for (loc, item) in &seed.placements {
-        if !told(item) || crate::enemy_insanity::check::is_check(loc) {
+        if !keys.is_required(loc) || !told(item) || crate::enemy_insanity::check::is_check(loc) {
             continue;
         }
         let Some(place) = area_in(d, seed, loc) else {
@@ -212,9 +213,9 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
     Ok(v)
 }
 
-pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, needed: &Ks, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<Vec<Out>> {
     let plain: SeedFile = crate::frost::plain(seed);
-    let hints: Vec<Said> = if on { pick(d, &plain, STONES)? } else { Vec::new() };
+    let hints: Vec<Said> = if on { pick(d, &plain, needed, STONES)? } else { Vec::new() };
     let shown: std::collections::BTreeMap<String, String> = crate::frost::shown_names(rf, d, seed)?;
     let told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits_shown(d, &plain, npc, &shown);
     if hints.is_empty() && keys.is_empty() && told.is_empty() {

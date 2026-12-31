@@ -794,16 +794,13 @@ pub fn pool(d: &Data, w: &World, free: &[LocId], base: &mut Placement) -> Res<Ve
     if hatched {
         return Ok(vec![format!("Adult trade shuffle: {n} trade spots add their trade item to the pool. Anju's first gift adds the {HATCHED}: there is no {EGG}.")]);
     }
-    let spot: Option<LocId> = free.iter().copied().find(|l| !crate::flow_extra::trade::is(&w.locs[*l].name) && base.get(*l).is_some_and(|i| JUNK.contains(&w.items.names[i].as_str())));
+    let spot: Option<LocId> = free.iter().copied().find(|l| !crate::flow_extra::trade::is(&w.locs[*l].name) && base.get(*l).is_some_and(|i| crate::key_items::LOW.contains(&w.items.names[i].as_str())));
     let Some(spot) = spot else {
         return Err(Error::Format("trade shuffle: no junk item left in the pool for the Pocket Cucco"));
     };
     base.put(spot, cucco);
     Ok(vec![format!("Adult trade shuffle: {n} trade spots add their trade item to the pool, and one junk item became the {HATCHED}. There is no {EGG}.")])
 }
-
-/// The junk items whose copies the trade spots and the Pocket Cucco take from the pool.
-pub const JUNK: [&str; 3] = ["Rupees (5)", "Rupee (1)", "Rupees (20)"];
 
 /// The seed build's actor count per placed item: the trade spots joined the pool with their trade
 /// item where the vanilla data has junk ([`pool`]). A trade item is its own actor; a junk item
@@ -814,7 +811,7 @@ pub fn fit_actors(d: &Data, item: &str, want: usize, acts: &mut Vec<String>) {
         acts.extend(std::iter::repeat_n(x.actor.to_string(), want));
         return;
     }
-    if JUNK.contains(&item) && acts.len() > want {
+    if crate::key_items::LOW.contains(&item) && acts.len() > want {
         let _ = d;
         acts.truncate(want);
     }

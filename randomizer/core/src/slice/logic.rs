@@ -92,8 +92,7 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
                 continue;
             }
         }
-        let heart: bool = crate::slice::generate::HEARTS.iter().any(|h| it.name.starts_with(h));
-        s.add_item(&it.name, it.adv && (hearts || !heart), 0);
+        s.add_item(&it.name, crate::key_items::counts(it, hearts, true), 0);
     }
     if crate::key_rings::wanted(over) {
         s.counts_as = crate::key_rings::counts();

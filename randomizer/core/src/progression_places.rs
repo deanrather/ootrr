@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::error::{Error as E, Res};
+use crate::key_items::candidate;
 use crate::logic_items::ItemId;
 use crate::settings::model::{Cond as Cd, Dep as Dp, Setting, Value as Va};
 use crate::settings::Settings;
@@ -64,7 +65,7 @@ pub fn settings() -> Vec<Setting> {
     vec![s.all_ticked()]
 }
 
-pub const TIP: &str = "Key Items are the items you may need to beat the game. Another choice can still put one in an unticked place.\n\nMaps, compasses, rupees and Deku Stick and Nut upgrades don't count. Hearts and Skulltula Tokens count only while something needs them.\n\nPlaces that aren't shuffled are greyed out.";
+pub const TIP: &str = "Key Items are the items required to beat the game. Another choice can still put one in an unticked place.\n\nMaps, compasses, rupees and Deku Stick and Nut upgrades don't count. Hearts and Skulltula Tokens count only while something needs them.\n\nPlaces that aren't shuffled are greyed out.";
 
 pub type Need = (&'static str, &'static [&'static str]);
 
@@ -279,22 +280,6 @@ pub fn item_kind(o: &Opts, loc: &str) -> &'static str {
     if o.need.contains(loc) { KEY } else { JUNK }
 }
 
-pub fn progression(d: &Data, o: &Opts, item: &str) -> bool {
-    let Some(i) = d.item(item) else {
-        return false;
-    };
-    if !i.adv {
-        return false;
-    }
-    if HEARTS.contains(&item) {
-        return o.hearts;
-    }
-    if item == TOKEN {
-        return o.tokens;
-    }
-    true
-}
-
 pub fn reserved(d: &Data, p: &Plan, name: &str) -> bool {
     (p.songs == Songs::Own && d.song_ok(name))
         || (p.rewards.dungeon_own && d.flow.by_name(name).is_some_and(|l| l.cat == DUNGEON_REWARD_CAT))
@@ -311,7 +296,7 @@ pub fn pinned(d: &Data, p: &Plan, name: &str, item: &str) -> bool {
 }
 
 pub fn refuses(d: &Data, p: &Plan, name: &str, item: &str) -> bool {
-    !p.places.all() && progression(d, &p.places, item) && p.places.is_off(d, name) && !pinned(d, p, name, item)
+    !p.places.all() && candidate(d, &p.places, item) && p.places.is_off(d, name) && !pinned(d, p, name, item)
 }
 
 fn pinned_item(d: &Data, p: &Plan, item: &str) -> bool {
@@ -522,7 +507,7 @@ pub fn verify(d: &Data, w: &World, p: &Plan, free: &[LocId], got: &Placement) ->
             continue;
         };
         if refuses(d, p, &w.locs[*l].name, &w.items.names[i]) {
-            return Err(E::Msg(format!("{} is a Key Item, and {} is not ticked in Key Item Locations", w.items.names[i], w.locs[*l].name)));
+            return Err(E::Msg(format!("{} may be needed to beat the game, and {} is not ticked in Key Item Locations", w.items.names[i], w.locs[*l].name)));
         }
     }
     Ok(())

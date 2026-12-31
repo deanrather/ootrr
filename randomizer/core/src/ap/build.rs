@@ -258,7 +258,7 @@ mod tests {
         let s = crate::settings::Settings::default();
         let placed = [("KF Midos Top Left Chest".to_string(), label)].into();
         let seed = crate::settings::seed::SeedFile::new("x", &s, "game", placed).unwrap();
-        let said: Vec<String> = crate::hints::candidates(&d, &seed).iter().map(crate::hints::sentence).collect();
+        let said: Vec<String> = crate::hints::candidates(&d, &seed, &crate::key_items::of_seed(&d, &seed)).iter().map(crate::hints::sentence).collect();
         assert!(said.contains(&"They say that Ami's Master Sword lies in Kokiri Forest.".to_string()), "{said:?}");
         assert!(said.contains(&"They say that the Light Arrows lies in Ami's world.".to_string()), "{said:?}");
         assert!(!said.iter().any(|x| x.contains("AP: ") || x.contains("Rupees")), "{said:?}");
