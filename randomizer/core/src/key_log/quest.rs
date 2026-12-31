@@ -1,13 +1,13 @@
 use std::collections::BTreeSet as BS;
 
-use super::card::{check_all, Card, Kind, Line, OURS, STEP};
+use super::card::{check_all, Card, Kind, Line, Rule, OURS, STEP};
 use crate::error::{Error as E, Res};
 
 const PICK: &str = "Select an objective below.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Task {
-    Counter { text: String },
+    Counter { done: Option<String>, text: String },
     Left { done: String, text: String },
     Bool { flag: String, yes: String, no: String },
 }
@@ -25,21 +25,44 @@ pub struct Quest {
     pub name: String,
     pub description: String,
     pub heading_override: Option<String>,
+    pub done_override: Option<Rule>,
     pub objectives: Vec<Objective>,
 }
 
 impl Task {
     fn line(&self) -> Line {
         match self {
-            Task::Counter { text } => Line::Shown(text.clone()),
+            Task::Counter { text, .. } => Line::Shown(text.clone()),
             Task::Left { done, text } => Line::Left { done: done.clone(), text: text.clone() },
             Task::Bool { flag, yes, no } => Line::Either { flag: flag.clone(), yes: yes.clone(), no: no.clone() },
         }
     }
+
+    fn done(&self) -> Option<&String> {
+        match self {
+            Task::Counter { done, .. } => done.as_ref(),
+            Task::Left { done, .. } => Some(done),
+            Task::Bool { .. } => None,
+        }
+    }
+}
+
+impl Objective {
+    fn done(&self) -> Option<Rule> {
+        Rule::all(self.tasks.iter().filter_map(Task::done).map(|f| (f.clone(), true)))
+    }
 }
 
 impl Quest {
-    fn card(&self, id: &str, kind: Kind, title: &str, heading: &str, tasks: &[Task]) -> Card {
+    fn done(&self) -> Option<Rule> {
+        if self.done_override.is_some() {
+            return self.done_override.clone();
+        }
+        let rules: Vec<Rule> = self.objectives.iter().map(Objective::done).collect::<Option<Vec<Rule>>>()?;
+        Rule::all(rules.into_iter().flat_map(|r| r.wants))
+    }
+
+    fn card(&self, id: &str, kind: Kind, title: &str, heading: &str, tasks: &[Task], done: Option<Rule>) -> Card {
         Card {
             id: id.to_string(),
             kind,
@@ -49,6 +72,7 @@ impl Quest {
             lines: tasks.iter().map(Task::line).collect(),
             step: STEP,
             intro: false,
+            done,
         }
     }
 
@@ -60,11 +84,11 @@ impl Quest {
         match self.objectives.as_slice() {
             [] => bad("has no objective"),
             [_] if self.heading_override.is_some() => bad("has one objective and a header heading"),
-            [o] => Ok(vec![self.card(&self.id, Kind::Single, &self.name, &o.name, &o.tasks)]),
+            [o] => Ok(vec![self.card(&self.id, Kind::Single, &self.name, &o.name, &o.tasks, self.done())]),
             many => {
                 let heading: &str = self.heading_override.as_deref().unwrap_or(PICK);
-                let mut out: Vec<Card> = vec![self.card(&self.id, Kind::Header, &self.name, heading, &[])];
-                out.extend(many.iter().map(|o| self.card(&o.id, Kind::Child, &o.name, &o.name, &o.tasks)));
+                let mut out: Vec<Card> = vec![self.card(&self.id, Kind::Header, &self.name, heading, &[], self.done())];
+                out.extend(many.iter().map(|o| self.card(&o.id, Kind::Child, &o.name, &o.name, &o.tasks, o.done())));
                 Ok(out)
             }
         }
@@ -104,6 +128,7 @@ mod tests {
             name: "Great Fairies".to_string(),
             description: "First row.\nSecond row.".to_string(),
             heading_override: None,
+            done_override: None,
             objectives: (0..n).map(|i| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Fountain {i}"), tasks: vec![left(i)] }).collect(),
         }
     }
@@ -112,7 +137,7 @@ mod tests {
     fn feat_a_quest_with_one_objective_is_one_single_card_with_a_line_per_task() {
         let mut q: Quest = quest("A", 1);
         q.objectives[0].tasks = vec![
-            Task::Counter { text: "Found: 1".to_string() },
+            Task::Counter { done: Some("Enough_Exp".to_string()), text: "Found: 1".to_string() },
             left(7),
             Task::Bool { flag: "Key".to_string(), yes: "1/1".to_string(), no: "0/1".to_string() },
         ];
@@ -129,8 +154,32 @@ mod tests {
             ],
             step: STEP,
             intro: false,
+            done: rule(&["Enough_Exp", "Flag_7"]),
         };
         assert_eq!(lower(&[q]).unwrap(), [want]);
+    }
+
+    fn rule(flags: &[&str]) -> Option<Rule> {
+        Rule::all(flags.iter().map(|f| (f.to_string(), true)))
+    }
+
+    fn dones(q: &Quest) -> Vec<Option<Rule>> {
+        lower(std::slice::from_ref(q)).unwrap().into_iter().map(|c| c.done).collect()
+    }
+
+    #[test]
+    fn feat_an_objective_is_done_with_its_tasks_and_a_quest_with_all_its_objectives() {
+        let mut q: Quest = quest("A", 3);
+        q.objectives[1].tasks.push(left(8));
+        assert_eq!(dones(&q), [rule(&["Flag_0", "Flag_1", "Flag_8", "Flag_2"]), rule(&["Flag_0"]), rule(&["Flag_1", "Flag_8"]), rule(&["Flag_2"])]);
+        q.objectives[2].tasks = vec![Task::Counter { done: None, text: "Found: 1".to_string() }];
+        assert_eq!(dones(&q), [None, rule(&["Flag_0"]), rule(&["Flag_1", "Flag_8"]), None]);
+        q.done_override = rule(&["All_Clear"]);
+        assert_eq!(dones(&q), [rule(&["All_Clear"]), rule(&["Flag_0"]), rule(&["Flag_1", "Flag_8"]), None]);
+        q.objectives.truncate(1);
+        assert_eq!(dones(&q), [rule(&["All_Clear"])]);
+        q.done_override = None;
+        assert_eq!(dones(&q), [rule(&["Flag_0"])]);
     }
 
     #[test]

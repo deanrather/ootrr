@@ -3,6 +3,7 @@ use std::collections::BTreeSet as BS;
 use crate::bfevfl::flow::NONE;
 use crate::boss_shuffle::Pairing as Pg;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
+use crate::bool_exp::row_hash;
 use crate::byml::{Byml, Node};
 use crate::chest_slot::LIST;
 use crate::error::{Error, Res};
@@ -26,7 +27,7 @@ pub use card::Card;
 pub use content::{cards, Plan, PLACES};
 pub use quest::{Objective, Quest, Task};
 
-use card::{Kind as Ck, ANY_FLAG, DONE, OURS, STEP};
+use card::{done_exp, Kind as Ck, Rule, ANY_FLAG, DONE, OURS, STEP};
 
 pub const MENU_PACK: &str = "Pack/Bootup.Nin_Ounce_NVN2.pack.zs";
 pub const MENU_FILE: &str = "Game/UI/ChallengeMenu/ChallengeMenuTable/ChallengeMenuTable.game__ui__ChallengeMenuTable.bgyml";
@@ -174,7 +175,14 @@ fn formulas(cards: &[Card]) -> Vec<(String, Vec<Node>)> {
 
 #[cfg(test)]
 pub fn added_hashes(cards: &[Card]) -> Vec<u32> {
-    cards.iter().map(|c| hash_name(&flag(&c.id))).chain(formulas(cards).iter().map(|(n, _)| hash_name(n))).collect()
+    let mut out: Vec<u32> = cards.iter().map(|c| hash_name(&flag(&c.id))).collect();
+    out.extend(formulas(cards).iter().map(|(n, _)| hash_name(n)));
+    out.extend(ruled(cards).map(|(c, _)| hash_name(&done_exp(&c.id))));
+    out
+}
+
+fn ruled(cards: &[Card]) -> impl Iterator<Item = (&Card, &Rule)> {
+    cards.iter().filter_map(|c| c.done.as_ref().map(|r| (c, r)))
 }
 
 pub fn add_flags(y: &mut Byml, cards: &[Card]) -> Res<usize> {
@@ -196,7 +204,10 @@ pub fn add_flags(y: &mut Byml, cards: &[Card]) -> Res<usize> {
         r.set("SaveFileIndex", Node::I32(-1));
         list.push(r);
     }
-    let exps: Vec<(String, Vec<Node>)> = formulas(cards);
+    let mut exps: Vec<(String, Vec<Node>)> = formulas(cards);
+    let game: &[Node] = y.root.get("Data").and_then(|d| d.get("BoolExp")).and_then(Node::as_arr).unwrap_or(&[]);
+    let known: BS<u64> = game.iter().filter_map(row_hash).chain(exps.iter().map(|(n, _)| u64::from(hash_name(n)))).collect();
+    exps.extend(ruled(cards).map(|(c, r)| (done_exp(&c.id), r.terms(|h| known.contains(&h)))));
     crate::bool_exp::add(y, &exps, "key log")?;
     Ok(cards.len() + exps.len())
 }
@@ -207,6 +218,10 @@ fn check_flags(y: &Byml, cards: &[Card]) -> Res<()> {
     for c in cards {
         need.extend(c.gates());
         need.extend(c.ints()?);
+    }
+    for (c, r) in ruled(cards) {
+        need.insert(done_exp(&c.id));
+        need.extend(r.wants.iter().map(|(f, _)| f.clone()));
     }
     let missing: Vec<String> = need.into_iter().filter(|f| l.by_hash(hash_name(f) as u64).is_none()).collect();
     if !missing.is_empty() {
@@ -448,6 +463,12 @@ pub fn add_get_check(b: &mut Bf, evs: &[Ev]) -> Res<usize> {
     Ok(n)
 }
 
+fn rule_switch(f: &mut Flow, id: &str, yes: u16, no: u16) -> Res<u16> {
+    let (a, q): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", "EventQueryIsGameDataBoolExp")?;
+    let params: Cont = Cont { items: vec![("GameDataName".to_string(), Val::Str(done_exp(id)))] };
+    f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases: vec![Case { val: TRUE, ev: yes }, Case { val: FALSE, ev: no }], params: Some(params) })
+}
+
 pub fn add_update(b: &mut Bf, cards: &[Card], evs: &[Ev]) -> Res<u16> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == BOOT_FLOW).ok_or(Error::Format("key log: DefaultBootEvent has no flow"))?;
     if f.entries.iter().any(|e| e.name == UPDATE) {
@@ -463,7 +484,13 @@ pub fn add_update(b: &mut Bf, cards: &[Card], evs: &[Ev]) -> Res<u16> {
             next = add_event(f, e, a, x, next)?;
         }
         for c in first.iter().chain(&last).rev() {
-            next = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(&c.id, STEP, show && c.intro)) })?;
+            let track: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(&c.id, STEP, show && c.intro)) })?;
+            next = if c.done.is_some() {
+                let done: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&c.id, DONE)) })?;
+                rule_switch(f, &c.id, done, track)?
+            } else {
+                track
+            };
         }
         f.entries.push(Entry { name: name.to_string(), subs: Vec::new(), vars: Vec::new(), main: next, pad });
         main = next;
@@ -549,7 +576,44 @@ mod tests {
     }
 
     fn mixes() -> Vec<Vec<Card>> {
-        MODES.map(souls).into_iter().chain([everything()]).collect()
+        MODES.map(souls).into_iter().chain([everything(), [everything(), quest_cards()].concat()]).collect()
+    }
+
+    fn quest_cards() -> Vec<Card> {
+        let task = |f: &str| -> Task { Task::Counter { done: Some(f.to_string()), text: "Found: 1".to_string() } };
+        let quest = |id: &str, flags: &[&str]| -> Quest {
+            Quest {
+                id: format!("{OURS}{id}"),
+                name: id.to_string(),
+                description: "Body.".to_string(),
+                heading_override: None,
+                done_override: None,
+                objectives: flags.iter().enumerate().map(|(i, f)| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Part {i}"), tasks: vec![task(f)] }).collect(),
+            }
+        };
+        quest::lower(&[quest("One", &[ANY_FLAG]), quest("Three", &[ANY_FLAG, crate::bool_exp::TEMPLATE, "IsGet.Item_Melody_TimeSong"])]).unwrap()
+    }
+
+    #[test]
+    fn feat_each_ruled_card_has_one_formula_and_a_rule_naming_a_missing_flag_stops_the_build() {
+        let Some(mut rf) = real() else { return };
+        let base: Byml = rf.read_byml(LIST).unwrap();
+        let mut v: Vec<Card> = quest_cards();
+        let mut y: Byml = base.clone();
+        add_flags(&mut y, &v).unwrap();
+        check_flags(&y, &v).unwrap();
+        let exps: Vec<Node> = rows(&y, "BoolExp");
+        let terms = |id: &str| -> Vec<Node> { exps.iter().find(|r| hash_of(r) == Some(hash_name(&done_exp(id)))).and_then(|r| r.get("Values")).and_then(Node::as_arr).unwrap().to_vec() };
+        let read = |op: u64, f: &str| -> Node { crate::bool_exp::tok(op, Some(u64::from(hash_name(f)))) };
+        let and: Node = crate::bool_exp::tok(crate::bool_exp::OP_AND, None);
+        let (sword, sage, song): (Node, Node, Node) = (read(0, ANY_FLAG), read(10, crate::bool_exp::TEMPLATE), read(0, "IsGet.Item_Melody_TimeSong"));
+        assert_eq!(terms("OOTRR_One"), [sword.clone()]);
+        assert_eq!(terms("OOTRR_Three"), [sword.clone(), sage.clone(), and.clone(), song.clone(), and]);
+        assert_eq!([terms("OOTRR_Three_0"), terms("OOTRR_Three_1"), terms("OOTRR_Three_2")], [[sword], [sage], [song]]);
+        v[0].done = Rule::all([(ANY_FLAG.to_string(), true), ("Nope_Done".to_string(), false)]);
+        let mut y: Byml = base;
+        add_flags(&mut y, &v).unwrap();
+        assert!(check_flags(&y, &v).unwrap_err().to_string().ends_with("no flag Nope_Done"));
     }
 
     fn staged_list(raw: &[u8]) -> Vec<u8> {
@@ -860,25 +924,42 @@ mod tests {
 
     type Ask = (String, String, u32);
 
-    fn boot_asks(b: &Bf, entry: &str) -> Vec<Ask> {
+    fn ask_at(f: &Flow, at: u16) -> Option<(Ask, u16)> {
+        let Kind::Action { next, params: Some(p), .. } = &f.events.get(usize::from(at))?.kind else { return None };
+        match (p.get("ChallengeName"), p.get("StepName"), p.get("IsIgnoreChallengeProgressUI")) {
+            (Some(Val::Str(q)), Some(Val::Str(s)), Some(Val::Bool(ui))) => Some(((q.clone(), s.clone(), *ui), *next)),
+            _ => None,
+        }
+    }
+
+    fn rule_at(f: &Flow, at: u16) -> Option<(String, u16, u16)> {
+        let Kind::Switch { actor, query, cases, params: Some(p) } = &f.events.get(usize::from(at))?.kind else { return None };
+        if f.actors[usize::from(*actor)].queries[usize::from(*query)] != "EventQueryIsGameDataBoolExp" {
+            return None;
+        }
+        let Some(Val::Str(name)) = p.get("GameDataName") else { panic!("a rule switch with no name") };
+        let to = |val: u32| -> u16 { cases.iter().find(|c| c.val == val).unwrap().ev };
+        assert_eq!(cases.len(), 2, "{name}");
+        Some((name.clone(), to(TRUE), to(FALSE)))
+    }
+
+    fn boot_asks(b: &Bf, entry: &str) -> (Vec<Ask>, Vec<String>) {
         let f: &Flow = b.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap();
         let mut out: Vec<Ask> = Vec::new();
+        let mut rules: Vec<String> = Vec::new();
         let mut at: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
-        while let Some(Kind::Action { next, params: Some(p), .. }) = f.events.get(usize::from(at)).map(|e| &e.kind) {
-            if let Some(Val::Str(s)) = p.get("ChallengeName") {
-                let step: String = match p.get("StepName") {
-                    Some(Val::Str(x)) => x.clone(),
-                    _ => String::new(),
-                };
-                let ui: u32 = match p.get("IsIgnoreChallengeProgressUI") {
-                    Some(Val::Bool(x)) => *x,
-                    _ => u32::MAX,
-                };
-                out.push((s.clone(), step, ui));
+        loop {
+            if let Some((name, yes, no)) = rule_at(f, at) {
+                let (done, after): (Ask, u16) = ask_at(f, yes).unwrap();
+                assert_eq!(ask_at(f, no).unwrap().1, after, "{name}: both answers go on to the next card");
+                rules.push(name);
+                out.push(done);
+                at = no;
             }
-            at = *next;
+            let Some((ask, next)) = ask_at(f, at) else { return (out, rules) };
+            out.push(ask);
+            at = next;
         }
-        out
     }
 
     #[test]
@@ -889,10 +970,18 @@ mod tests {
             let mut b: Bf = Bf::parse(&raw).unwrap();
             add_update(&mut b, &v, &goals()).unwrap();
             for (entry, ui) in [(INTRO, 0), (UPDATE, 1)] {
-                let mut want: Vec<Ask> = v.iter().filter(|c| c.step == STEP && !c.intro).map(|c| (c.id.clone(), STEP.to_string(), 1)).collect();
+                let mut want: Vec<Ask> = Vec::new();
+                for c in v.iter().filter(|c| c.step == STEP && !c.intro) {
+                    want.extend(c.done.iter().map(|_| (c.id.clone(), DONE.to_string(), 1)));
+                    want.push((c.id.clone(), STEP.to_string(), 1));
+                }
                 want.push(("OOTRR_DungeonKeys".to_string(), STEP.to_string(), ui));
-                assert_eq!(boot_asks(&b, entry), want, "{entry}");
+                let rules: Vec<String> = ruled(&v).map(|(c, _)| done_exp(&c.id)).collect();
+                assert_eq!(boot_asks(&b, entry), (want, rules), "{entry}");
             }
+            let f: &Flow = b.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap();
+            let switches: usize = (0..f.events.len()).filter(|i| rule_at(f, *i as u16).is_some_and(|r| r.0.starts_with("OOTRR_Done_"))).count();
+            assert_eq!(switches, 2 * ruled(&v).count(), "one switch for each ruled card in each entry");
             assert!(add_update(&mut b, &v, &[]).is_err(), "a second patch is refused");
         }
     }
