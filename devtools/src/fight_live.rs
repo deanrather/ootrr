@@ -38,7 +38,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn parse_key(j: &Json) -> Hr<String> {
+pub(crate) fn parse_key(j: &Json) -> Hr<String> {
     let raw: &str = body::text(j, "key")?;
     let trimmed: &str = raw.trim();
     if !recolor::valid_key(trimmed) {
@@ -47,7 +47,7 @@ fn parse_key(j: &Json) -> Hr<String> {
     Ok(trimmed.to_string())
 }
 
-fn parse_u32_range(v: &Json, name: &str, min: u32, max: u32) -> Hr<u32> {
+pub(crate) fn parse_u32_range(v: &Json, name: &str, min: u32, max: u32) -> Hr<u32> {
     let n: i64 = v.as_i64().ok_or_else(|| Fail::bad(&format!("{name} must be an integer between {min} and {max}")))?;
     if n < i64::from(min) || n > i64::from(max) {
         return Err(Fail::bad(&format!("{name} must be between {min} and {max}")));
@@ -142,7 +142,7 @@ pub fn unwrap_result(doc: Json) -> Json {
     doc
 }
 
-fn unsupported_msg(op: &Op) -> &'static str {
+pub(crate) fn unsupported_msg(op: &Op) -> &'static str {
     match op {
         Op::Ai { .. } => "the running game does not support live AI inspection",
         Op::Freeze { .. } => "the running game does not support freezing actors",
@@ -152,13 +152,16 @@ fn unsupported_msg(op: &Op) -> &'static str {
 }
 
 pub fn execute(tools: &P, target: &str, op: &Op) -> Hr<Json> {
-    let extra: Vec<String> = op_args(op);
-    let argv: Vec<String> = recolor::build_argv(recolor::python_bin(), tools, target, &extra);
+    send(tools, target, &op_args(op), timeout_for(op), unsupported_msg(op))
+}
+
+pub(crate) fn send(tools: &P, target: &str, extra: &[String], limit: Dur, unsupported: &str) -> Hr<Json> {
+    let argv: Vec<String> = recolor::build_argv(recolor::python_bin(), tools, target, extra);
     let text: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
     let sink: Arc<Mutex<String>> = Arc::clone(&text);
     let got: Result<Option<i32>, String> = warp::run(
         &argv,
-        timeout_for(op),
+        limit,
         Arc::new(move |l: &str| lock(&sink).push_str(&format!("{l}\n"))),
     );
     let out: String = lock(&text).clone();
@@ -169,7 +172,7 @@ pub fn execute(tools: &P, target: &str, op: &Op) -> Hr<Json> {
         }
         Ok(Some(code)) => {
             if is_unsupported(&out) {
-                return Err(Fail::new(501, unsupported_msg(op)));
+                return Err(Fail::new(501, unsupported));
             }
             let msg: String = match recolor::last_line(&out) {
                 Some(l) => format!("behavior live command failed (code {code}): {l}"),

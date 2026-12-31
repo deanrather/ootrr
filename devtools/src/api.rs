@@ -100,6 +100,8 @@ pub struct Api {
     placing: Mutex<()>,
     recoloring: Mutex<()>,
     behavior_live: Mutex<()>,
+    move_live: Mutex<()>,
+    move_fx: Mutex<Option<(u64, crate::move_catalog::Store)>>,
     skinning: Mutex<()>,
     editing: Mutex<()>,
     page_dir: Option<PB>,
@@ -211,6 +213,7 @@ fn is_game_press(path: &str) -> bool {
             | "/api/silver/game"
             | "/api/recolor/game"
             | "/api/behavior/live"
+            | "/api/move_designer/live"
             | "/api/skin/live"
             | "/api/editor/game"
     )
@@ -249,6 +252,7 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/silver/game"
             | "/api/recolor/game"
             | "/api/behavior/live"
+            | "/api/move_designer/live"
             | "/api/skin/live"
             | "/api/skin/recipes"
             | "/api/skin/mod"
@@ -259,7 +263,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), behavior_live: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), minimap: Mutex::new(None), score_port: None, fight_mod: None, fight_try: None, gate_try: crate::gate_try::GateTry::new() }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), behavior_live: Mutex::new(()), move_live: Mutex::new(()), move_fx: Mutex::new(None), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), minimap: Mutex::new(None), score_port: None, fight_mod: None, fight_try: None, gate_try: crate::gate_try::GateTry::new() }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -701,6 +705,92 @@ impl Api {
         };
         let target: String = warp::target(&row);
         crate::fight_live::execute(tools, &target, &op)
+    }
+
+    fn move_live(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        if !warp::ls4ctl_of(tools).is_file() {
+            return Err(no("trying a move in the game needs tools/game/ls4ctl.py"));
+        }
+        let op: crate::move_designer::Op = crate::move_designer::parse(j)?;
+        let (row, _): (Row, String) = self.game_ctl(false)?;
+        if op == crate::move_designer::Op::Reload && row.run.is_empty() {
+            return Err(no(crate::move_designer::RELOAD_NEEDS_RUN));
+        }
+        let Ok(_guard) = self.move_live.try_lock() else {
+            return Err(no("a move designer command is already running"));
+        };
+        let target: String = warp::target(&row);
+        crate::move_designer::execute(tools, &target, &op)
+    }
+
+    fn move_store<T>(&self, f: impl FnOnce(&mut crate::move_catalog::Store) -> Hr<T>) -> Hr<T> {
+        let mut g: MutexGuard<Option<(u64, crate::move_catalog::Store)>> = lock(&self.move_fx);
+        let epoch: u64 = self.open_gen.load(Ordering::Acquire);
+        if g.as_ref().is_none_or(|s| s.0 != epoch) {
+            let (at, fs, _): (u64, Files, Vec<crate::maps::Def>) = self.snapshot_files()?;
+            *g = Some((at, crate::move_catalog::Store::new(fs)));
+        }
+        let s: &mut (u64, crate::move_catalog::Store) = g.as_mut().ok_or_else(|| Fail::new(409, "no game folder is open"))?;
+        f(&mut s.1)
+    }
+
+    fn move_catalog(&self, kind: &str, bundles: Option<&str>) -> Hr<Json> {
+        if kind.is_empty() || !kind.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err(Fail::new(404, "no enemy has that name"));
+        }
+        let data: Option<PB> = self.remake_dir();
+        let refs = || -> Hr<Option<crate::move_catalog::Refs>> {
+            let own: Option<crate::move_catalog::Refs> = self.with(|s| crate::move_catalog::refs_of(&mut s.lib, kind))?;
+            match (own, crate::fight::base_of(data.as_deref(), kind)) {
+                (None, Some(base)) => self.with(|s| crate::move_catalog::refs_of(&mut s.lib, &base)),
+                (own, _) => Ok(own),
+            }
+        };
+        self.move_store(|s| s.page(kind, refs, bundles))
+    }
+
+    fn move_donors(&self, asked: Option<&[String]>) -> Hr<Json> {
+        use crate::move_designer::donors as told;
+        use crate::move_palette as mp;
+        let had: Vec<String> = self.fight_mod.as_deref().map(mp::added).unwrap_or_default();
+        let Some(asked) = asked else {
+            return Ok(told(&had, false, false, "No effect bundles were chosen, so none were changed."));
+        };
+        let picks: Vec<String> = self.move_store(|s| s.donors(asked))?;
+        let (Some(m), Some(game)) = (&self.fight_mod, self.fight_game()) else {
+            return Ok(told(&picks, false, false, "DevTools was started without a test mod, so the effect bundles were not added to a game."));
+        };
+        let layer: Option<Vec<u8>> = self.with(|s| {
+            for x in s.lib.mods.iter().rev().filter(|x| !same_dir(&x.root, &m.join("romfs"))) {
+                if let Some(b) = x.read(crate::move_catalog::INFO)? {
+                    return Ok(Some(b));
+                }
+            }
+            Ok(None)
+        })?;
+        let changed: bool = mp::stage(m, &game, layer, &picks)?;
+        let note: &str = if changed { "The effect bundles were changed in the test mod. Close the game and start it again to load them." } else { "The test mod already has these effect bundles." };
+        Ok(told(&picks, true, changed, note))
+    }
+
+    fn move_export(&self, j: &Json) -> Hr<Json> {
+        use crate::move_designer as md;
+        let a: md::Ask = md::ask(j)?;
+        let (game, data): (Option<PB>, Option<PB>) = (self.fight_game(), self.remake_dir());
+        let (st, seen): crate::fight::Out = crate::fight::view(game.as_deref(), data.as_deref(), &a.enemy)?;
+        let recipe: &Json = seen.get("recipe").ok_or_else(|| Fail::new(422, "the enemy's saved behavior does not read"))?;
+        if st != 200 {
+            return Err(Fail::new(st, "the enemy's saved behavior does not read"));
+        }
+        let b: md::Built = md::build(&a, recipe);
+        let o: crate::fight::Out = crate::fight::edit(game.as_deref(), data.as_deref(), &b.recipe, Some(&[]), false)?;
+        let donors: Json = self.move_donors(a.donors.as_deref())?;
+        Ok(md::reply(b, md::refusal(&o), donors))
     }
 
     fn skin_live(&self, j: &Json) -> Hr<Json> {
@@ -1778,6 +1868,7 @@ impl Api {
             }
             "/api/behavior/enemies" => Answer::json(&crate::fight::list(self.fight_game().as_deref(), self.remake_dir().as_deref())),
             "/api/behavior/view" => fought(crate::fight::view(self.fight_game().as_deref(), self.remake_dir().as_deref(), p("enemy")?)?),
+            "/api/move_designer/catalog" => Answer::json(&self.move_catalog(p("kind")?, r.param("bundles"))?),
             "/api/behavior/try" => Answer::json(&self.fight_try.as_ref().map_or_else(|| crate::fight_try::shown("off", crate::fight_try::OFF, false), crate::fight_try::Try::get)),
             "/api/skins/enemies" => Answer::json(&self.with(|s| crate::skins::enemies(&mut s.lib, &mut s.skins))?),
             "/api/skin/pixel" => {
@@ -2178,6 +2269,13 @@ impl Api {
             }
             "/api/behavior/check" => fought(crate::fight::edit(self.fight_game().as_deref(), self.remake_dir().as_deref(), j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?, j.get("paused").and_then(Json::as_arr), false)?),
             "/api/behavior/live" => Answer::json(&self.behavior_live(&j)?),
+            "/api/move_designer/live" => Answer::json(&self.move_live(&j)?),
+            "/api/move_designer/export_card" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a move is exported from this program's own page only"));
+                }
+                Answer::json(&self.move_export(&j)?)
+            }
             "/api/behavior/create" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("a behavior is created from this program's own page only"));
@@ -3278,6 +3376,115 @@ mod tests {
             assert_eq!(post(&a, &[own], bad).0, 400, "{bad}");
         }
         let _ = std::fs::remove_dir_all(&empty);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn move_post(a: &Api, path: &str, heads: &[(&str, &str)], b: &str) -> (u16, Json) {
+        let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+        h.extend_from_slice(heads);
+        let o: Answer = a.answer(&rq("POST", path, &h, b));
+        (o.status, ootrr_core::json::parse(&String::from_utf8(o.body).unwrap()).unwrap())
+    }
+
+    const OWN: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+    const EXPORT: &str = "/api/move_designer/export_card";
+
+    #[test]
+    fn feat_a_live_move_is_taken_only_from_the_own_page_with_the_tools_and_a_known_op() {
+        const LIVE: &str = "/api/move_designer/live";
+        const CLEAR: &str = r#"{"op":"particle_clear"}"#;
+        assert_eq!(move_post(&Api::new(true, true), LIVE, &[OWN], CLEAR).0, 404);
+        let d: PB = tools_dir("move-live");
+        let no_look: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        assert_eq!(move_post(&no_look, LIVE, &[], CLEAR).0, 403);
+        assert_eq!(move_post(&no_look, LIVE, &[("origin", "https://evil.example")], CLEAR).0, 403);
+        assert_eq!(no_look.answer(&rq("POST", LIVE, &[OWN, ("content-type", "text/plain")], CLEAR)).status, 415);
+        assert_eq!(move_post(&no_look, LIVE, &[OWN], CLEAR).0, 409);
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
+        let (st, v): (u16, Json) = move_post(&a, LIVE, &[OWN], CLEAR);
+        assert!(st == 409 && v.to_string().contains("ls4ctl.py"), "{st} {v}");
+        let ctl: PB = warp::ls4ctl_of(&d);
+        std::fs::create_dir_all(ctl.parent().unwrap()).unwrap();
+        std::fs::write(&ctl, "x").unwrap();
+        for bad in [r#"{}"#, r#"{"op":"ai","key":"103.1"}"#, r#"{"op":"particle_hide","from":"--run"}"#, r#"{"op":"actor_play","key":"103.1","name":"Guard","rate":9}"#] {
+            assert_eq!(move_post(&a, LIVE, &[OWN], bad).0, 400, "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_a_move_is_exported_from_the_own_page_only_and_the_catalog_needs_a_known_kind() {
+        let a: Api = Api::new(false, false);
+        assert_eq!(move_post(&a, EXPORT, &[], "{}").0, 403);
+        assert_eq!(move_post(&a, EXPORT, &[("origin", "https://evil.example")], "{}").0, 403);
+        assert_eq!(a.answer(&rq("POST", EXPORT, &[OWN, ("content-type", "text/plain")], "{}")).status, 415);
+        assert_eq!(move_post(&a, EXPORT, &[OWN], "{}").0, 400);
+        let get = |a: &Api, kind: Option<&str>| {
+            let mut r: Req = rq("GET", "/api/move_designer/catalog", &[], "");
+            r.query = kind.map(|k| ("kind".to_string(), k.to_string())).into_iter().collect();
+            a.answer(&r)
+        };
+        assert_eq!((get(&a, None).status, get(&a, Some("../x")).status, get(&a, Some("Enemy_Biri")).status), (400, 404, 409));
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        a.open(&g, None, &[]).unwrap();
+        assert_eq!(get(&a, Some("Enemy_NoSuch")).status, 404);
+        let t: Instant = Instant::now();
+        let first: Answer = get(&a, Some("Enemy_Wolfos_White"));
+        let (ms, t): (u128, Instant) = (t.elapsed().as_millis(), Instant::now());
+        let again: Answer = get(&a, Some("Enemy_Wolfos_White"));
+        println!("catalog by request: first {ms} ms, cached {} ms, {} bytes", t.elapsed().as_millis(), first.body.len());
+        assert_eq!((first.status, first.body == again.body), (200, true));
+    }
+
+    #[test]
+    fn feat_an_exported_move_is_a_recipe_the_fight_editor_takes_and_its_donors_reach_the_test_mod() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let d: PB = crate::fight::tests::data("api-move");
+        let m: PB = crate::fight_mod::tests::fixture("api-move", &g);
+        let shipped: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../data/behaviors/Enemy_Keese_Fire.json");
+        let saved: PB = crate::fight::file_of(&d, "Enemy_Keese_Fire");
+        std::fs::copy(shipped, &saved).unwrap();
+        let before: Vec<u8> = std::fs::read(&saved).unwrap();
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        a.open(&g, None, &[]).unwrap();
+        assert_eq!(move_post(&a, EXPORT, &[OWN], r#"{"enemy":"Enemy_NoSuch","move":{"charge":60}}"#).0, 400);
+        let body: &str = r#"{"enemy":"Enemy_Keese_Fire","move":{"charge":60,"recovery":30},"donor_bundles":["Enemy_Biri","Enemy_Spike"]}"#;
+        let (st, v): (u16, Json) = move_post(&a, EXPORT, &[OWN], body);
+        println!("{v}");
+        assert_eq!((st, v.get("valid"), v.get("donor_bundles").and_then(|x| x.get("staged"))), (200, Some(&Json::Bool(true)), Some(&Json::Bool(false))), "{v}");
+        let (st, c): (u16, Json) = move_post(&a, "/api/behavior/check", &[OWN], &format!("{{\"recipe\":{}}}", v.get("recipe").unwrap()));
+        assert_eq!(st, 200, "{c}");
+        assert_eq!(move_post(&a, EXPORT, &[OWN], &body.replace("Enemy_Spike", "Enemy_Nope")).0, 400);
+        let (st, v): (u16, Json) = move_post(&a, EXPORT, &[OWN], r#"{"enemy":"Enemy_Keese_Fire","move":{"charge":500}}"#);
+        assert_eq!((st, v.get("valid"), v.get("problems").and_then(Json::as_arr).map(<[Json]>::len)), (200, Some(&Json::Bool(false)), Some(1)), "{v}");
+        let a: Api = a.with_fight_mod(Some(m.as_path())).unwrap();
+        for (relaunch, merged) in [(true, 2), (false, 2)] {
+            let (st, v): (u16, Json) = move_post(&a, EXPORT, &[OWN], body);
+            let p: &Json = v.get("donor_bundles").unwrap();
+            assert_eq!((st, p.get("staged"), p.get("needs_relaunch"), p.get("merged").and_then(Json::as_arr).map(<[Json]>::len)), (200, Some(&Json::Bool(true)), Some(&Json::Bool(relaunch)), Some(merged)), "{v}");
+        }
+        assert_eq!(std::fs::read(&saved).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&m);
+    }
+
+    #[test]
+    fn feat_the_new_move_fields_are_cards_the_fight_check_accepts() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let d: PB = crate::fight::tests::data("api-move-new");
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        a.open(&g, None, &[]).unwrap();
+        let body: &str = r#"{"enemy":"Enemy_Dinolfos","move":{"charge":60,"charge_as_seq":["Uproar:22","BackStep:18"],"charge_fx":"デクの実有効","charge_fx_pulse":14,
+            "weapon_vfx":{"effect":"Enm_Fire_Burn_L_00","light_effect":"Enm_Fire_Burn_PointLight_00","bone":"Weapon_R","offsets_z":"0.3,0.6,0.9","stagger":4,"commands":["BasicAttack"]}},
+            "base_card":{"op":"behavior","id":"x","card":"projectile_attack","values":{"trigger":"BasicAttack","variation":"Shot","donor_actor":"Enemy_Poe_Hyrule","donor_projectile":"PoeHyrule_Bullet_FireBall","slot":"FireBall"}}}"#;
+        let (st, v): (u16, Json) = move_post(&a, EXPORT, &[OWN], body);
+        assert_eq!((st, v.get("valid"), v.get("cards").and_then(Json::as_arr).map(<[Json]>::len)), (200, Some(&Json::Bool(true)), Some(2)), "{v}");
         let _ = std::fs::remove_dir_all(&d);
     }
 

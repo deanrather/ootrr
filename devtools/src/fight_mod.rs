@@ -36,7 +36,7 @@ struct Built {
     made: Applied,
 }
 
-fn romfs(m: &P, p: &str) -> PB {
+pub(crate) fn romfs(m: &P, p: &str) -> PB {
     m.join("romfs").join(p)
 }
 
@@ -84,7 +84,7 @@ fn build(rf: &mut Rf, r: &Rp) -> Res<Built> {
     Ok(Built { enemy: r.enemy.clone(), base: r.base.clone(), raw, base_len: braw.len(), near, made })
 }
 
-fn unzip(rf: &mut Rf, p: &P) -> Res<(Vec<u8>, Option<u32>)> {
+pub(crate) fn unzip(rf: &mut Rf, p: &P) -> Res<(Vec<u8>, Option<u32>)> {
     let z: Vec<u8> = fs::read(p).map_err(|e| E::Msg(format!("{} was not read: {e}", p.display())))?;
     Ok((rf.zs.decompress(&z)?, zs::dict_of(&z)))
 }
@@ -108,7 +108,7 @@ fn needs(t: &Rst, b: &Built, pack_more: usize, file_more: usize) -> Res<Vec<(Str
     Ok(v)
 }
 
-fn swap(m: &P, to: &P, bytes: &[u8]) -> Res<()> {
+pub(crate) fn swap(m: &P, to: &P, bytes: &[u8]) -> Res<()> {
     let tmp: PB = m.join(format!(".fight-try.{}.tmp", std::process::id()));
     fs::write(&tmp, bytes)?;
     if let Err(e) = fs::rename(&tmp, to) {
