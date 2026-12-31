@@ -1,4 +1,4 @@
-use crate::agony_stone::{FIRST, SECOND};
+use crate::agony_stone::{FIRST, SECOND, THIRD};
 use crate::error::{Error as E, Res};
 use crate::romfs::Romfs as Rf;
 use crate::song_models::recolor;
@@ -6,7 +6,7 @@ use crate::staging::Out as Ot;
 use crate::tex::repaint as rp;
 use crate::zs;
 
-pub const AMBER: [u8; 3] = [255, 176, 32];
+pub const TINTS: [(&str, [u8; 3]); 2] = [(SECOND, [206, 214, 226]), (THIRD, [255, 200, 40])];
 const DIC: &[u8] = b"_DIC";
 const BIT_AT: usize = 24;
 
@@ -23,7 +23,7 @@ pub fn sources() -> Vec<String> {
 }
 
 pub fn size_peer(path: &str) -> Option<String> {
-    files(SECOND).iter().zip(files(FIRST)).find(|(new, _)| new.0 == path).map(|(_, old)| old.0)
+    TINTS.iter().flat_map(|t| files(t.0).into_iter().zip(files(FIRST))).find(|(new, _)| new.0 == path).map(|(_, old)| old.0)
 }
 
 fn spot(b: &[u8], what: &[u8]) -> Option<usize> {
@@ -50,10 +50,10 @@ pub fn retitle(b: &mut [u8], old: &str, new: &str) -> Res<()> {
     Ok(())
 }
 
-pub fn paint(raw: &[u8], old: &str, new: &str) -> Res<Vec<u8>> {
+pub fn paint(raw: &[u8], old: &str, new: &str, tint: [u8; 3]) -> Res<Vec<u8>> {
     let mut b: Vec<u8> = raw.to_vec();
     let shadow: bool = old != FIRST;
-    if !shadow && rp::repaint(&mut b, &|px| recolor(px, AMBER))?.changed == 0 {
+    if !shadow && rp::repaint(&mut b, &|px| recolor(px, tint))?.changed == 0 {
         return Err(bad(format!("the icon {old} could not be recoloured")));
     }
     retitle(&mut b, old, new)?;
@@ -62,13 +62,15 @@ pub fn paint(raw: &[u8], old: &str, new: &str) -> Res<Vec<u8>> {
 
 pub fn stage(rf: &mut Rf) -> Res<Vec<Ot>> {
     let mut outs: Vec<Ot> = Vec::new();
-    for ((from, old), (path, new)) in files(FIRST).into_iter().zip(files(SECOND)) {
-        if rf.has(&path)? {
-            return Err(bad(format!("the game already has {path}")));
+    for (item, tint) in TINTS {
+        for ((from, old), (path, new)) in files(FIRST).into_iter().zip(files(item)) {
+            if rf.has(&path)? {
+                return Err(bad(format!("the game already has {path}")));
+            }
+            let z: Vec<u8> = rf.read(&from)?;
+            let b: Vec<u8> = paint(&rf.zs.decompress(&z)?, &old, &new, tint)?;
+            outs.push(Ot { path, old: 0, new: b.len(), z: zs::compress_raw(&b, zs::dict_of(&z))? });
         }
-        let z: Vec<u8> = rf.read(&from)?;
-        let b: Vec<u8> = paint(&rf.zs.decompress(&z)?, &old, &new)?;
-        outs.push(Ot { path, old: 0, new: b.len(), z: zs::compress_raw(&b, zs::dict_of(&z))? });
     }
     Ok(outs)
 }

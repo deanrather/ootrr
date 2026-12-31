@@ -509,21 +509,23 @@ fn an_agony_stone_proxy_is_present_only_before_tier_two_and_while_its_skulltula_
 
 fn icons(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
     let vanilla: crate::rsizetable::Rst = crate::rsizetable::load(rf).unwrap();
-    for (o, (from, _)) in icon::stage(rf).unwrap().iter().zip(icon::files(FIRST)) {
+    let outs: Vec<Ot> = icon::stage(rf).unwrap();
+    assert_eq!(outs.len(), 4);
+    for (o, (from, _)) in outs.iter().zip(icon::files(FIRST).into_iter().cycle()) {
         assert_eq!(std::fs::read(root.join(&o.path)).unwrap(), o.z, "{}", o.path);
         assert!(table.get(&o.path).is_some() && table.get(&o.path) == vanilla.get(&from), "{}", o.path);
     }
 }
 
 #[test]
-fn the_treasure_gem_icon_is_amber_and_keeps_its_outline_and_its_shadow() {
+fn agony_stone_icons_are_silver_and_gold_and_keep_their_outline_and_shadow() {
     let Some(r) = romfs() else {
         return;
     };
     let mut rf: Rf = Rf::open(&r).unwrap();
     let outs: Vec<Ot> = icon::stage(&mut rf).unwrap();
-    assert_eq!(outs.len(), 2);
-    for ((x, (path, name)), (from, _)) in outs.iter().zip(icon::files(SECOND)).zip(icon::files(FIRST)) {
+    assert_eq!(outs.len(), 4);
+    for ((x, (path, name)), (from, _)) in outs.iter().zip([SECOND, THIRD].into_iter().flat_map(icon::files)).zip(icon::files(FIRST).into_iter().cycle()) {
         assert_eq!(x.path, path);
         let raw: Vec<u8> = rf.zs.decompress(&x.z).unwrap();
         let was: Vec<u8> = rf.read_zs(&from).unwrap();
@@ -534,8 +536,11 @@ fn the_treasure_gem_icon_is_amber_and_keeps_its_outline_and_its_shadow() {
         let (now, old): (crate::tex::image::Img, crate::tex::image::Img) = (crate::tex::surface::decode(&raw, &t).unwrap(), crate::tex::surface::decode(&was, &o).unwrap());
         let sum = |i: &crate::tex::image::Img, k: usize| -> u64 { i.px.chunks_exact(4).filter(|c| c[3] > 128).map(|c| u64::from(c[k])).sum() };
         println!("AGONY ICON {path}: {:?} from {:?}", [0, 1, 2].map(|k| sum(&now, k)), [0, 1, 2].map(|k| sum(&old, k)));
+        let (red, green, blue): (u64, u64, u64) = (sum(&now, 0), sum(&now, 1), sum(&now, 2));
         if name == SECOND {
-            assert!(sum(&now, 0) > sum(&now, 1) && sum(&now, 1) > sum(&now, 2) && now.px != old.px, "{path} is not amber");
+            assert!(blue >= red && blue * 10 < red * 13 && now.px != old.px, "{path} is not silver");
+        } else if name == THIRD {
+            assert!(red > green && green > blue && red > blue * 2 && now.px != old.px, "{path} is not gold");
         } else {
             assert_eq!(now.px, old.px, "{path} is a shadow and keeps its look");
         }
@@ -620,10 +625,15 @@ fn an_agony_stone_mod_marks_the_games_gold_skulltulas_and_no_key_item() {
 }
 
 #[test]
-fn the_treasure_gem_pickup_is_built_under_the_name_a_player_spawns() {
-    let w: crate::slice::seed_packs::Want = gem::want().unwrap();
-    let (s, _): (crate::pickup_pack::Spec, crate::pickup_pack::Layers) = w.spec().unwrap();
-    assert_eq!((s.name.as_str(), s.item.as_str(), s.style), (gem::GROUND, SECOND, crate::pickup_pack::Style::Touch));
+fn agony_stone_pickups_are_built_under_the_names_a_player_spawns() {
+    let ws: Vec<crate::slice::seed_packs::Want> = gem::wants().unwrap();
+    assert_eq!(ws.len(), 2);
+    for (w, (item, name)) in ws.iter().zip([(SECOND, "Obj_AgonyStone_Silver"), (THIRD, "Obj_AgonyStone_Golden")]) {
+        let (s, _): (crate::pickup_pack::Spec, crate::pickup_pack::Layers) = w.spec().unwrap();
+        assert_eq!((s.name.as_str(), s.item.as_str(), s.style), (name, item, crate::pickup_pack::Style::Touch));
+        assert!(SPAWN_NOTE.contains(name), "{name}");
+    }
+    assert!(SPAWN_NOTE.contains("actor spawn --type Obj_AgonyStone_Silver --ahead 2"));
     let shown = |flag: &str, want: [&str; 4]| -> [bool; 4] {
         let ns: Vec<String> = gem::names_shown(flag).unwrap();
         want.map(|w| ns.iter().any(|n| n == w))
@@ -654,27 +664,32 @@ fn files_of(root: &P) -> BS<String> {
 }
 
 fn spawnable(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
-    let path: String = pack_of(gem::GROUND);
-    let raw: Vec<u8> = read_zs(rf, &root.join(&path));
-    assert_eq!(table.get(&path), Some(crate::pickup_pack::sizes::pack_size(raw.len()).unwrap()));
-    for t in gem::TABLES {
-        let y: By = By::parse(&read_zs(rf, &root.join(t))).unwrap();
-        let n: usize = y.root.as_arr().unwrap().iter().filter(|r| crate::pickup_pack::rows::id(r) == Some(gem::GROUND)).count();
-        assert_eq!(n, 1, "{} has {n} rows in {t}", gem::GROUND);
-    }
-    let es: Vec<En> = sarc::parse(&raw).unwrap();
-    let pouch: By = By::parse(&sarc::get(&es, &crate::pickup_pack::actor::pouch_file(gem::GROUND)).unwrap().data).unwrap();
-    assert_eq!(pouch.root.get(crate::pickup_pack::actor::AUTO_GET), Some(&Nd::Bool(true)), "a spawned gem must be collected by touch");
-    assert!(text_of(&pouch.root, crate::pickup_pack::actor::POUCH_ACTOR).contains(&format!("{SECOND}.")), "a spawned gem gives another item");
-    for k in [crate::pickup_pack::kit::MANY, crate::pickup_pack::kit::AT_MAX] {
-        assert_eq!(pouch.root.get(k), Some(&Nd::Bool(true)), "{k}");
+    for (item, ground, _) in gem::MADE {
+        let path: String = pack_of(ground);
+        let raw: Vec<u8> = read_zs(rf, &root.join(&path));
+        assert_eq!(table.get(&path), Some(crate::pickup_pack::sizes::pack_size(raw.len()).unwrap()));
+        for t in gem::TABLES {
+            let y: By = By::parse(&read_zs(rf, &root.join(t))).unwrap();
+            let n: usize = y.root.as_arr().unwrap().iter().filter(|r| crate::pickup_pack::rows::id(r) == Some(ground)).count();
+            assert_eq!(n, 1, "{ground} has {n} rows in {t}");
+        }
+        let es: Vec<En> = sarc::parse(&raw).unwrap();
+        let pouch: By = By::parse(&sarc::get(&es, &crate::pickup_pack::actor::pouch_file(ground)).unwrap().data).unwrap();
+        assert_eq!(pouch.root.get(crate::pickup_pack::actor::AUTO_GET), Some(&Nd::Bool(true)), "{ground} must be collected by touch");
+        assert!(text_of(&pouch.root, crate::pickup_pack::actor::POUCH_ACTOR).contains(&format!("{item}.")), "{ground} gives another item");
+        for k in [crate::pickup_pack::kit::MANY, crate::pickup_pack::kit::AT_MAX] {
+            assert_eq!(pouch.root.get(k), Some(&Nd::Bool(true)), "{ground} {k}");
+        }
+        let gives: Vec<En> = sarc::parse(&read_zs(rf, &root.join(pack_of(item)))).unwrap();
+        let held: By = By::parse(&sarc::get(&gives, &crate::pickup_pack::actor::pouch_file(item)).unwrap().data).unwrap();
+        assert!(text_of(&held.root, "BundleActor").contains(&format!("{FIRST}.")), "{item} does not bring the first gem");
     }
     for flow in crate::frost::trigger::PICKUPS {
         let b: Bf = Bf::parse(&read_zs(rf, &root.join(format!("Event/EventFlow/{flow}.bfevfl.zs")))).unwrap();
         if b.flows.iter().any(|f| f.name == flow && gem::tiered(f)) {
             continue;
         }
-        for (n, flag) in [(SECOND, FLAG), (gem::GROUND, FLAG), (THIRD, FLAG), (THIRD, FLAG_3), (gem::GROUND_3, FLAG_3)] {
+        for (n, flag) in [(SECOND, FLAG), (gem::GROUND, FLAG), (THIRD, FLAG), (THIRD, FLAG_3), (gem::GROUND_3, FLAG), (gem::GROUND_3, FLAG_3)] {
             let asked: Vec<u16> = b
                 .flows
                 .iter()
@@ -694,7 +709,7 @@ fn spawnable(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
 }
 
 #[test]
-fn a_default_seed_holds_the_treasure_gem_only_when_the_build_asks_for_it() {
+fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_them() {
     let Some(r) = romfs() else {
         return;
     };
@@ -705,15 +720,17 @@ fn a_default_seed_holds_the_treasure_gem_only_when_the_build_asks_for_it() {
     let (off, off_load): (Bu, PB) = build(&g, &r, "agony_stone_plain");
     let off_root: PB = off.root.join("romfs");
     let plain: BS<String> = files_of(&off_root);
-    for a in [SECOND, gem::GROUND, mark::ACTOR] {
+    for a in [SECOND, THIRD, gem::GROUND, gem::GROUND_3, mark::ACTOR] {
         assert!(!plain.contains(&pack_of(a)), "a default build holds {a}");
     }
     for g in mode::GEMS {
         assert!(!plain.contains(&pack_of(g)), "a default build holds {g}");
     }
     let words: [&str; 7] = [SECOND, THIRD, gem::GROUND, gem::GROUND_3, mark::ACTOR, FLAG, FLAG_3];
+    let said: [Vec<u8>; 2] = ["Silver Echo Gem", "Golden Echo Gem"].map(|t| t.encode_utf16().flat_map(u16::to_le_bytes).collect());
     for f in plain.iter().filter(|f| f.ends_with(".zs")) {
         let raw: Vec<u8> = read_zs(&mut rf, &off_root.join(f));
+        assert!(!said.iter().any(|t| raw.windows(t.len()).any(|x| x == t.as_slice())), "a default build holds gem text in {f}");
         for w in words {
             assert!(!raw.windows(w.len()).any(|x| x == w.as_bytes()), "a default build names {w} in {f}");
         }
@@ -725,7 +742,7 @@ fn a_default_seed_holds_the_treasure_gem_only_when_the_build_asks_for_it() {
 
     let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target").join("agony_stone_spawned");
     let _ = std::fs::remove_dir_all(&load);
-    let opts: crate::fight::extra::BehaviorOpts = crate::fight::extra::BehaviorOpts { treasure_gem: true, ..Default::default() };
+    let opts: crate::fight::extra::BehaviorOpts = crate::fight::extra::BehaviorOpts { progressive_echo_gem: true, ..Default::default() };
     let on: Bu = crate::slice::edit::build_for_behaviors(&g.seed_file, &r, &load, "ootrr-agony", crate::modpack::Host::Longshot, None, &opts).unwrap();
     let root: PB = on.root.join("romfs");
     assert_eq!(g.seed_file.to_text(), before);
@@ -734,6 +751,17 @@ fn a_default_seed_holds_the_treasure_gem_only_when_the_build_asks_for_it() {
     assert!(plain.is_subset(&all), "the gem build lost a file of the default build");
     let table: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&read_zs(&mut rf, &root.join(crate::rsizetable::TABLE_PATH))).unwrap();
     spawnable(&mut rf, &root, &table);
+    let mut spoken: usize = 0;
+    for f in crate::hints::languages(&mut rf).unwrap() {
+        let es: Vec<En> = sarc::parse(&read_zs(&mut rf, &root.join(&f))).unwrap();
+        let m: crate::msbt::Msbt = crate::msbt::parse(&sarc::get(&es, crate::bombchu_bag::text::MESSAGES).unwrap().data).unwrap();
+        let line = |item: &str, k: &str| -> String { crate::msbt::to_markup(&m.text(&format!("{item}_{k}")).unwrap()) };
+        assert_eq!((line(SECOND, "Name"), line(THIRD, "Name")), ("Silver Echo Gem".to_string(), "Golden Echo Gem".to_string()), "{f}");
+        assert_eq!(line(SECOND, "GetMessage"), "You got the Silver Echo Gem!\nGlows dimly near checks, pulses up close.", "{f}");
+        assert_eq!(line(THIRD, "GetMessage"), "You got the Golden Echo Gem!\nPulses bright gold near key items.", "{f}");
+        spoken += 1;
+    }
+    assert!(spoken > 1);
     for a in [SECOND, THIRD, mark::ACTOR] {
         assert!(all.contains(&pack_of(a)) && table.get(&pack_of(a)).is_some(), "{a}");
     }

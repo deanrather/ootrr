@@ -17,7 +17,7 @@ pub const CARDS_DIR: &str = "cards";
 pub struct BehaviorOpts {
     pub extra_dir: Option<PB>,
     pub strict: bool,
-    pub treasure_gem: bool,
+    pub progressive_echo_gem: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

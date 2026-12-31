@@ -230,9 +230,10 @@ pub fn build_held_with(
     let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
     let order: Verdict = fixed_actors(&d, seed)?;
     let mut wants: BM<String, Want> = need(&d, seed, &order.assign)?;
-    if behaviors.treasure_gem || crate::agony_stone::on(&seed.settings()?.settings)? {
-        let w: Want = crate::agony_stone::gem::want()?;
-        wants.entry(w.name.clone()).or_insert(w);
+    if behaviors.progressive_echo_gem || crate::agony_stone::on(&seed.settings()?.settings)? {
+        for w in crate::agony_stone::gem::wants()? {
+            wants.entry(w.name.clone()).or_insert(w);
+        }
     }
     let gives: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
     let foes: Vec<crate::enemy_insanity::credit::Item> = crate::enemy_insanity::credit::items(&d, seed, &order.assign)?;

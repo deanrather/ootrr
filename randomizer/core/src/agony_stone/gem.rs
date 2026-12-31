@@ -21,20 +21,20 @@ use crate::zs;
 
 pub const TABLES: [&str; 3] = [ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO];
 pub const TEXTS: [(&str, &str); 5] = [
-    ("Name", "Treasure Echo Gem"),
-    ("Caption", "Reacts near key items you have not collected yet."),
-    ("ShopCaption", "Reacts near key items you have not collected yet."),
-    ("GetMessage", "You got the Treasure Echo Gem!"),
-    ("GetCaption", "Reacts near key items you have not collected yet."),
+    ("Name", "Silver Echo Gem"),
+    ("Caption", "Glows dimly near checks, pulses up close."),
+    ("ShopCaption", "Glows dimly near checks, pulses up close."),
+    ("GetMessage", "You got the Silver Echo Gem!\nGlows dimly near checks, pulses up close."),
+    ("GetCaption", "Glows dimly near checks, pulses up close."),
 ];
 pub const TEXTS_3: [(&str, &str); 5] = [
     ("Name", "Golden Echo Gem"),
     ("Caption", "Pulses bright gold near key items."),
     ("ShopCaption", "Pulses bright gold near key items."),
-    ("GetMessage", "You got the Golden Echo Gem!"),
+    ("GetMessage", "You got the Golden Echo Gem!\nPulses bright gold near key items."),
     ("GetCaption", "Pulses bright gold near key items."),
 ];
-pub const GROUND: &str = "Obj_AgonyStone_Treasure";
+pub const GROUND: &str = "Obj_AgonyStone_Silver";
 pub const GROUND_3: &str = "Obj_AgonyStone_Golden";
 pub const MADE: [(&str, &str, &[(&str, &str)]); 2] = [(SECOND, GROUND, &TEXTS), (THIRD, GROUND_3, &TEXTS_3)];
 const OWNS: &str = "EventQueryCheckIsGet";
@@ -55,8 +55,8 @@ fn need_pick(item: &str) -> Res<Pk> {
     pick_of(item).ok_or_else(|| bad(format!("{FIRST} has no pickup to copy")))
 }
 
-pub fn want() -> Res<Wt> {
-    Ok(Wt { name: GROUND.to_string(), pick: need_pick(SECOND)?, kind: Free, spots: vec![SPAWNED.to_string()], named: false })
+pub fn wants() -> Res<Vec<Wt>> {
+    MADE.iter().map(|(item, pack, _)| Ok(Wt { name: pack.to_string(), pick: need_pick(item)?, kind: Free, spots: vec![SPAWNED.to_string()], named: false })).collect()
 }
 
 pub fn names_shown(flag: &str) -> Res<Vec<String>> {

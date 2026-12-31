@@ -39,7 +39,7 @@ pub const FLAG_3: &str = "Ootrr_AgonyStone_3";
 pub const FLAGS: [&str; 2] = [FLAG, FLAG_3];
 pub const EXTRA: usize = TIERS.len() - 1;
 pub const NOTE: &str = "Progressive Stone of Agony: the first copy is the Echo Gem, which senses Gold Skulltulas, the second is the Silver Echo Gem, which senses any random item you have not collected, and the third is the Golden Echo Gem, which also senses key items. Not tested in the game yet.";
-pub const SPAWN_NOTE: &str = "Treasure Echo Gem: this mod can give it, and no check of the seed holds it. Spawn Obj_AgonyStone_Treasure beside Link and walk into it. The seed's items are unchanged. Not tested in the game yet.";
+pub const SPAWN_NOTE: &str = "Progressive Stone of Agony: this mod can give the Silver Echo Gem and the Golden Echo Gem, and no check of the seed holds them. Spawn Obj_AgonyStone_Silver or Obj_AgonyStone_Golden beside Link (actor spawn --type Obj_AgonyStone_Silver --ahead 2) and walk into it. Each gives its own gem and every gem below it. The seed's items are unchanged. Not tested in the game yet.";
 
 pub fn read(s: &St, bad: &mut Vec<String>) -> bool {
     crate::slice::support::toggle(s, SETTING, bad)

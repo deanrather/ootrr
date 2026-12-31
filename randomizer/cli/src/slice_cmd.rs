@@ -247,10 +247,13 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 1;
             continue;
         }
-        if a[i] == "--treasure-echo-gem" {
-            behaviors.treasure_gem = true;
+        if a[i] == "--progressive-echo-gem" {
+            behaviors.progressive_echo_gem = true;
             i += 1;
             continue;
+        }
+        if a[i].starts_with("--") {
+            return Err(Error::Msg(format!("unknown option {}", a[i])));
         }
         rest.push(a[i].clone());
         i += 1;
