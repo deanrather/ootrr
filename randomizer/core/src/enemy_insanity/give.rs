@@ -16,8 +16,11 @@ use crate::enemy_insanity::scene::{self, Reveal};
 use crate::error::{Error as E, Res};
 use crate::pickup_persist::Extra;
 use crate::placement::hash_of;
+use crate::pot_slice::apply::check;
+use crate::pot_slice::swapped::Pot;
+use crate::pot_slice::targets::Give;
 use crate::pot_slice::twin::logic::{self, Member, ACTOR, BOOL, CREATE, DEAD, DRIVE, FLAG, NAME, SET, STR};
-use crate::pot_slice::twin::place::{before, claim, claimed, extend, group, ids, Claim, FIXED, MOTION, PLAIN, PRESENCE, ROOM};
+use crate::pot_slice::twin::place::{before, claim, claimed, extend, group, ids, strip_drop, Claim, FIXED, MOTION, PLAIN, PRESENCE, ROOM};
 use crate::pot_slice::twin::steer::file_of;
 use crate::romfs::Romfs;
 use crate::slice::edit::Edited;
@@ -278,38 +281,59 @@ pub fn no_drop(n: &mut Node) -> bool {
 }
 
 struct Job<'a> {
-    item: &'a Item,
+    loc: &'a str,
+    actor: &'a str,
+    pot: Option<&'a Pot>,
+    tell: bool,
     p: &'a Pl,
     h: u64,
 }
 
-pub fn apply(rf: &mut Romfs, items: &[Item], edits: &mut Vec<Edited>, extra: &Extra) -> Res<Plan> {
-    if items.is_empty() {
+pub fn apply(rf: &mut Romfs, items: &[Item], pots: &[Pot], edits: &mut Vec<Edited>, extra: &Extra) -> Res<Plan> {
+    if items.is_empty() && pots.is_empty() {
         return Ok(Plan::default());
     }
-    apply_with(rf, crate::enemy_rando::data::data()?, items, edits, extra)
+    apply_all(rf, crate::enemy_rando::data::data()?, items, pots, edits, extra)
 }
 
 pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edited>, extra: &Extra) -> Res<Plan> {
+    apply_all(rf, ed, items, &[], edits, extra)
+}
+
+fn saved(probe: &mut Romfs, loc: &str, item: &str, actor: &str, extra: &Extra) -> Res<()> {
+    crate::pickup_persist::check_swaps_with(probe, &[actor], extra)
+        .map(|_| ())
+        .map_err(|_| E::Msg(format!("enemy items: {loc} holds {item} ({actor}), whose pickup is not saved once taken, so it cannot stand at an enemy")))
+}
+
+pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &mut Vec<Edited>, extra: &Extra) -> Res<Plan> {
     let mut out: Plan = Plan::default();
-    if items.is_empty() {
+    if items.is_empty() && pots.is_empty() {
         return Ok(out);
     }
     let mut probe: Romfs = rf.again()?;
     let info: Byml = rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO)?;
     let mut jobs: Vec<Job> = Vec::new();
     for it in items {
-        if crate::pickup_persist::check_swaps_with(&mut probe, &[it.actor.as_str()], extra).is_err() {
-            return Err(E::Msg(format!("enemy items: {} holds {} ({}), whose pickup is not saved once taken, so it cannot stand at an enemy", it.loc, it.item, it.actor)));
-        }
+        saved(&mut probe, &it.loc, &it.item, &it.actor, extra)?;
         let ms: Vec<&Pl> = members(ed, &it.loc);
         if ms.is_empty() {
             return Err(E::Msg(format!("enemy items: {} is named by no vanilla enemy placement", it.loc)));
         }
         for p in ms {
             let h: u64 = p.hash.ok_or_else(|| E::Msg(format!("enemy items: {} has no hash", p.id)))?;
-            jobs.push(Job { item: it, p, h });
+            jobs.push(Job { loc: &it.loc, actor: &it.actor, pot: None, tell: !it.junk, p, h });
         }
+    }
+    for t in pots {
+        let g: &Give = &t.give;
+        saved(&mut probe, &g.name, &g.item, &g.actor, extra)?;
+        let p: &Pl = ed
+            .placements
+            .iter()
+            .find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.hash == Some(g.hash))
+            .ok_or_else(|| E::Msg(format!("enemy items: {} is no vanilla enemy placement", g.name)))?;
+        jobs.push(Job { loc: &g.name, actor: &g.actor, pot: Some(t), tell: false, p, h: g.hash });
     }
     let mut fs: Files = Files { all: files(rf)?, edits, open: BM::new(), dirty: BS::new() };
     let mut steered: BM<(String, u64), (String, bool, Vec<(String, Spot)>)> = BM::new();
@@ -327,9 +351,17 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         }
         let (node, quiet): (Node, bool) = {
             let y: &mut Byml = &mut fs.get(rf, &home)?.0;
+            if let Some(t) = j.pot {
+                check(y, &t.give)?;
+            }
             let l: &mut Vec<Node> = list(y)?;
             let k: usize = l.iter().position(|a| hash_of(a) == Some(j.h)).ok_or_else(|| E::Msg(format!("enemy items: {} left {home}", j.p.id)))?;
-            let quiet: bool = no_drop(&mut l[k]);
+            let quiet: bool = if j.pot.is_some() {
+                strip_drop(&mut l[k]);
+                true
+            } else {
+                no_drop(&mut l[k])
+            };
             if moved {
                 (l.remove(k), quiet)
             } else {
@@ -345,14 +377,16 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let kind: String = node.get("Gyaml").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let room: Option<Node> = node.get("Dynamic").and_then(|d| d.get(ROOM)).cloned();
         let in_room: bool = room.is_some();
-        let ph: u64 = pick_hash(j.h);
-        let fl: String = flag(j.h);
+        let (ph, fl): (u64, String) = match j.pot {
+            Some(t) => (crate::pot_slice::twin::pick_hash(j.h), t.flag.clone()),
+            None => (pick_hash(j.h), flag(j.h)),
+        };
         let spot: [f64; 3] = j.p.item_spot.ok_or_else(|| E::Msg(format!("enemy items: {} has no item spot", j.p.id)))?;
-        let lift: f32 = if extra.has(&j.item.actor) { crate::pickup_pack::lift::for_pack(&info, &j.item.actor).unwrap_or(0.0) } else { 0.0 };
+        let lift: f32 = if extra.has(j.actor) { crate::pickup_pack::lift::for_pack(&info, j.actor).unwrap_or(0.0) } else { 0.0 };
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
-        let tell: bool = !j.item.junk;
-        let use_scene: bool = scene::needs_cutscene(&kind, j.p.pos, spot);
+        let tell: bool = j.tell;
+        let use_scene: bool = j.pot.is_none() && scene::needs_cutscene(&kind, j.p.pos, spot);
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
             let mut check: Vec<u64> = vec![ph];
@@ -368,7 +402,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
                 scene::check_free(y, raw, j.h, &stat, &j.p.id)?;
             }
             let l: &mut Vec<Node> = list(y)?;
-            l.push(pickup(&j.item.actor, ph, at, room.clone(), &fl));
+            l.push(pickup(j.actor, ph, at, room.clone(), &fl));
             if tell {
                 l.push(tell_actor(TELL, tell_hash(j.h), tell_at, room.clone(), &fl));
             }
@@ -379,7 +413,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             }
         }
         fs.dirty.insert(stat.clone());
-        let s: Spot = Spot { loc: j.item.loc.clone(), hash: j.h, pick: ph, file: stat.clone(), actor: j.item.actor.clone(), at, flag: fl, owned, moved, tell, scene: use_scene };
+        let s: Spot = Spot { loc: j.loc.to_string(), hash: j.h, pick: ph, file: stat.clone(), actor: j.actor.to_string(), at, flag: fl, owned, moved, tell, scene: use_scene };
         if owned {
             let c: Claim = claim(&fs.get(rf, &stat)?.0, j.h).ok_or_else(|| E::Msg(format!("enemy items: {} is steered by more than one logic group, or not by its own id", j.p.id)))?;
             steered.entry((stat.clone(), c.group)).or_insert_with(|| (c.module.clone(), in_room, Vec::new())).2.push((c.id, s));
