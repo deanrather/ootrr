@@ -1,6 +1,6 @@
 use std::collections::BTreeMap as BM;
 use std::fs;
-use std::path::Path as P;
+use std::path::{Path as P, PathBuf as PB};
 
 use ootrr_core::enemy_rando::data::{self as ed, Age, Anchor, Dies, Kind, Offer, Placement, Source, Spot};
 use ootrr_core::enemy_rando::plan;
@@ -83,7 +83,7 @@ impl Ground {
 pub fn fill_rows(dir: &P) -> Res<Vec<Row>> {
     let mut out: Vec<Row> = Vec::new();
     for i in 0..FILLS {
-        let file: std::path::PathBuf = dir.join(format!("{i}.tsv.zs"));
+        let file: PB =dir.join(format!("{i}.tsv.zs"));
         if !file.is_file() {
             continue;
         }
@@ -447,7 +447,8 @@ pub fn run(lib: &mut Library, names: &Names, d: &ed::Data, rows: &[Row], only: O
     worst.sort_by(|a, b| b.1.bad.cmp(&a.1.bad).then(a.0.cmp(b.0)));
     let rj: Vec<Json> = worst.iter().map(|(k, t)| Json::obj().with("group", k.0.as_str().into()).with("map", k.1.as_str().into()).with("room", Json::Int(k.2)).with("rows", Json::Int(t.rows as i64)).with("bad", Json::Int(t.bad as i64))).collect();
     let bad: usize = groups.iter().filter(|(g, _)| g.as_str() != "vanilla").map(|(_, t)| t.bad).sum();
-    Ok(Json::obj().with("bad", Json::Int(bad as i64)).with("groups", gj).with("maps", mj).with("rooms", Json::Arr(rj)).with("flood", flood).with("failures", Json::Arr(fails)).with("probes", Json::Arr(probes)).with("notes", Json::strs(notes.iter().map(String::as_str))))
+    let checked: usize = groups.values().map(|t| t.rows).sum();
+    Ok(Json::obj().with("bad", Json::Int(bad as i64)).with("checked", Json::Int(checked as i64)).with("groups", gj).with("maps", mj).with("rooms", Json::Arr(rj)).with("flood", flood).with("failures", Json::Arr(fails)).with("probes", Json::Arr(probes)).with("notes", Json::strs(notes.iter().map(String::as_str))))
 }
 
 pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
@@ -477,10 +478,11 @@ pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         fs::write(out, format!("{}\n", full.pretty())).map_err(|e| No::from(format!("{}: {e}", out.display())))?;
     }
     let bad: i64 = full.get("bad").and_then(Json::as_i64).unwrap_or(0);
+    let checked: i64 = full.get("checked").and_then(Json::as_i64).unwrap_or(0);
     let all: &[Json] = full.get("failures").and_then(Json::as_arr).unwrap_or(&[]);
     let shown: Vec<Json> = all.iter().take(o.count.unwrap_or(SHOWN)).cloned().collect();
     let j: Json = Json::obj()
-        .with("line", format!("{bad} bad placements that are not the game's own, of {} rows checked", rows.len()).as_str().into())
+        .with("line", format!("{bad} bad non-vanilla placements, of {checked} rows checked").as_str().into())
         .with("bad", Json::Int(bad))
         .with("groups", full.get("groups").cloned().unwrap_or(Json::Null))
         .with("rooms", Json::Arr(full.get("rooms").and_then(Json::as_arr).unwrap_or(&[]).iter().take(30).cloned().collect()))

@@ -2356,12 +2356,28 @@ mod tests {
                 if s == 0 || !ex.warn.is_empty() {
                     println!("{g:?} {seed}: {} extras, {n} left out (Market_Adult {}, HyruleField_Adult {}), {r} redrawn, {} without the budget, warn {:?}", ex.adds.len(), at("Market_Adult"), at("HyruleField_Adult"), free.adds.len(), ex.warn);
                 }
+                if g.is_none() {
+                    let fill: Vec<Placement> = ed::extra_fill(extra_fill_index(&seed)).unwrap();
+                    let kept: Set<&str> = ex.adds.iter().map(|a| a.id.as_str()).collect();
+                    let j: Joints<'_> = with_extras(d, &seed, &plan.picks, &ex.adds);
+                    for a in free.adds.iter().filter(|a| !kept.contains(a.id.as_str())) {
+                        let p: &Placement = d.placements.iter().chain(fill.iter()).find(|p| p.id == a.id).unwrap();
+                        let ok: Vec<&Kind> = d
+                            .placeable()
+                            .into_iter()
+                            .filter(|k| (!k.is_miniboss() || extra_miniboss_allowed(900, p)) && gate_refusal(d, k, p).is_none() && age_fits(d, k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p))
+                            .collect();
+                        let costs: Vec<(&str, u32)> = ok.iter().map(|k| (k.id.as_str(), k.joint_count)).collect();
+                        println!("LEFT {seed} {} {} {:?} {:?} {:?}: {costs:?}", p.id, p.kind, p.room, p.pos, p.spot.as_ref().unwrap().offers);
+                        assert!(ok.iter().all(|k| !j.fits(&p.map, p.age, p.pos, k.joint_count)), "{seed}: {} was left out though a kind that fits its spot is within the budget: {costs:?}", p.id);
+                    }
+                }
                 left += n;
                 redrawn += r;
             }
             println!("{g:?}: {left} left out, {redrawn} redrawn in {TEN_X_SEEDS} seeds. Seeds over by fixed extras {fx}, by a kind with no joints {zr}");
             if g.is_none() {
-                assert!(left == 0 && redrawn > 0, "{left} {redrawn}");
+                assert!(left <= TEN_X_SEEDS && redrawn > 0, "{left} {redrawn}");
             }
         }
         println!("mix off: {:?}", extras_with("every1", Mix::Vanilla, 900, d, None, &[]).unwrap().note());

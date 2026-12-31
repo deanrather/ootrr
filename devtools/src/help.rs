@@ -103,8 +103,8 @@ pub const CMDS: [Cmd; 25] = [
     Cmd {
         name: "audit-placements",
         words: (0, ANY),
-        shape: "[--fills <folder>] [--all] [--map <map>] [--for <kind>] [--out <report.json>] [--count <number>] [end of a row's id ...]",
-        what: "judge every extra-enemy fill row, and with --all every enemy placement built into this tool, against the collision: behind a wall, cut off from where Link walks, body in collision, an offer that is not there, no kill for an age that can be there. --out writes every failure. Rows whose id ends as given are shown in full, good or bad. --for judges every row as if it held that kind",
+        shape: "[--fills <folder>] [--all] [--map <map>] [--for <kind>] [--out <report.json>] [--count <number>] [id suffix ...]",
+        what: "judge every extra-enemy fill row, and with --all every enemy placement built into this tool, against the collision: behind a wall, cut off from where Link walks, body in collision, an offer that is not there, unkillable by an age that visits. --out writes every failure. Rows whose id ends as given are shown in full, good or bad. --for judges every row as if it held that kind",
         opts: &["--fills", "--all", "--map", "--for", "--out", "--count"],
     },
     Cmd { name: "help", words: (0, 1), shape: "[command]", what: "this text", opts: &[] },

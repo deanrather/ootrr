@@ -984,8 +984,8 @@
   {"id":"extra/encounter/dead_hand_death_mountain_hole","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"DeathMountainTrail","room":null,"age":"both","kind":"Enemy_DeadHand","scale":null,"scope":"enemy","pos":[-5.0,58.17,-38.5],"rot_y":0.262,"spot":{"offers":[{"anchor":"floor","clear_radius":1.5,"headroom":3.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":false,"cannot_be_swapped_reason":"special encounter: spawns with its ring of hands","always":true,"behavior":"dead_hand_hands","origin":"special","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/encounter/iron_knuckle_hyrule_field","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"HyruleField","room":null,"age":"both","kind":"Enemy_C_KnuckleSilver","scale":null,"scope":"enemy","pos":[134.0,157.7,168.5],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":1.5,"headroom":3.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"always":true,"origin":"special","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/encounter/like_like_lake_hylia_north_west_corner","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"HyruleField","room":null,"age":"both","kind":"Enemy_LikeLike","scale":null,"scope":"enemy","pos":[-202.4,133.5,403.7],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":1.5,"headroom":3.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":true},"drop":{"location":null},"can_be_swapped":true,"always":true,"origin":"special","soul_exempt":false,"spot_geometry_status":"verified"},
-  {"id":"extra/encounter/like_like_lake_hylia_north_east_shore","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"HyruleField","room":null,"age":"both","kind":"Enemy_LikeLike","scale":null,"scope":"enemy","pos":[-87.3,133.5,416.6],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":1.5,"headroom":3.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"always":true,"origin":"special","soul_exempt":false,"spot_geometry_status":"verified"},
-  {"id":"extra/encounter/like_like_lake_hylia_bridge_island","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"HyruleField","room":null,"age":"both","kind":"Enemy_LikeLike","scale":null,"scope":"enemy","pos":[-206.3,130.9,452.85],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":1.5,"headroom":3.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":true},"drop":{"location":null},"can_be_swapped":true,"always":true,"origin":"special","soul_exempt":false,"spot_geometry_status":"verified"},
+  {"id":"extra/encounter/like_like_lake_hylia_north_east_shore","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"HyruleField","room":null,"age":"both","kind":"Enemy_LikeLike","scale":null,"scope":"enemy","pos":[-87.3,134.734,416.6],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":1.5,"headroom":3.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"always":true,"origin":"special","soul_exempt":false,"spot_geometry_status":"verified"},
+  {"id":"extra/encounter/like_like_lake_hylia_bridge_island","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"HyruleField","room":null,"age":"both","kind":"Enemy_LikeLike","scale":null,"scope":"enemy","pos":[-206.3,137.675,452.85],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":1.5,"headroom":3.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":true},"drop":{"location":null},"can_be_swapped":true,"always":true,"origin":"special","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/encounter/like_like_lake_hylia_west_island","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"HyruleField","room":null,"age":"both","kind":"Enemy_LikeLike","scale":null,"scope":"enemy","pos":[-294.2,131.3,482.7],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":1.5,"headroom":3.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":true},"drop":{"location":null},"can_be_swapped":true,"always":true,"origin":"special","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/encounter/like_like_lake_hylia_central_island","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"HyruleField","room":null,"age":"both","kind":"Enemy_LikeLike","scale":null,"scope":"enemy","pos":[-188.5,131.3,510.3],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":1.5,"headroom":3.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":true},"drop":{"location":null},"can_be_swapped":true,"always":true,"origin":"special","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/encounter/like_like_lake_hylia_ring_island","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"HyruleField","room":null,"age":"both","kind":"Enemy_LikeLike","scale":null,"scope":"enemy","pos":[-155.5,131.46,523.0],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":1.5,"headroom":3.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":true},"drop":{"location":null},"can_be_swapped":true,"always":true,"origin":"special","soul_exempt":false,"spot_geometry_status":"verified"},
@@ -1117,8 +1117,13 @@
    "offers": [
     {
      "anchor": "floor",
-     "clear_radius": 1.661,
+     "clear_radius": 1.171,
      "headroom": 12.0
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 1.661,
+     "headroom": 4.2
     }
    ],
    "floor_drop": 0.0,
@@ -1328,9 +1333,9 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   0.353,
-   100.061,
-   -4.306
+   -1.147,
+   100.047,
+   -3.306
   ],
   "rot_y": 0.0,
   "spot": {
@@ -1367,16 +1372,16 @@
   {"id":"extra/gate/16/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"DeathMountainTrail","room":null,"age":"adult","kind":"Enemy_Dodongo","scale":null,"scope":"enemy","pos":[-14.0,123.13,-24.0],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_16","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/16/1","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"DeathMountainTrail","room":null,"age":"adult","kind":"Enemy_Dodongo","scale":null,"scope":"enemy","pos":[-12.5,123.05,-26.3],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_16","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/16/2","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"DeathMountainTrail","room":null,"age":"adult","kind":"Enemy_Dodongo","scale":null,"scope":"enemy","pos":[-16.5,123.6,-20.5],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_16","soul_exempt":false,"spot_geometry_status":"verified"},
-  {"id":"extra/gate/16/3","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"DeathMountainTrail","room":null,"age":"adult","kind":"Enemy_Dodongo","scale":null,"scope":"enemy","pos":[-17.5,123.69,-17.0],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_16","soul_exempt":false,"spot_geometry_status":"verified"},
+  {"id":"extra/gate/16/3","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"DeathMountainTrail","room":null,"age":"adult","kind":"Enemy_Dodongo","scale":null,"scope":"enemy","pos":[-19.5,123.373,-17.0],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_16","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/17/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"Graveyard","room":null,"age":"child","kind":"Enemy_Poe","scale":null,"scope":"enemy","pos":[67.6,108.64,2.5],"rot_y":0.0,"spot":{"offers":[{"anchor":"air","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_17","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/17/1","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"Graveyard","room":null,"age":"child","kind":"Enemy_Poe","scale":null,"scope":"enemy","pos":[69.0,108.62,0.9],"rot_y":0.0,"spot":{"offers":[{"anchor":"air","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_17","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/17/2","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"Graveyard","room":null,"age":"child","kind":"Enemy_Poe","scale":null,"scope":"enemy","pos":[69.0,108.54,4.3],"rot_y":0.0,"spot":{"offers":[{"anchor":"air","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_17","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/18/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"Graveyard","room":null,"age":"adult","kind":"Enemy_Poe","scale":null,"scope":"enemy","pos":[67.6,109.03,2.5],"rot_y":0.0,"spot":{"offers":[{"anchor":"air","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_18","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/18/1","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"Graveyard","room":null,"age":"adult","kind":"Enemy_Poe","scale":null,"scope":"enemy","pos":[69.0,109.27,0.9],"rot_y":0.0,"spot":{"offers":[{"anchor":"air","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_18","soul_exempt":false,"spot_geometry_status":"verified"},
-  {"id":"extra/gate/18/2","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"Graveyard","room":null,"age":"adult","kind":"Enemy_Poe","scale":null,"scope":"enemy","pos":[69.0,108.22,4.3],"rot_y":0.0,"spot":{"offers":[{"anchor":"air","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_18","soul_exempt":false,"spot_geometry_status":"verified"},
-  {"id":"extra/gate/19/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"HyruleField","room":null,"age":"child","kind":"Enemy_Lizalfos","scale":null,"scope":"enemy","pos":[-80.6,141.11,374.0],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13},{"anchor":"water_surface","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_19","soul_exempt":false,"spot_geometry_status":"verified"},
-  {"id":"extra/gate/19/1","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"HyruleField","room":null,"age":"child","kind":"Enemy_Lizalfos","scale":null,"scope":"enemy","pos":[-88.8,141.48,371.7],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13},{"anchor":"water_surface","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_19","soul_exempt":false,"spot_geometry_status":"verified"},
-  {"id":"extra/gate/19/2","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"HyruleField","room":null,"age":"child","kind":"Enemy_Lizalfos","scale":null,"scope":"enemy","pos":[-75.1,140.86,379.9],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13},{"anchor":"water_surface","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_19","soul_exempt":false,"spot_geometry_status":"verified"},
+  {"id":"extra/gate/18/2","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"Graveyard","room":null,"age":"adult","kind":"Enemy_Poe","scale":null,"scope":"enemy","pos":[68.5,109.03,4.3],"rot_y":0.0,"spot":{"offers":[{"anchor":"air","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_18","soul_exempt":false,"spot_geometry_status":"verified"},
+  {"id":"extra/gate/19/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"HyruleField","room":null,"age":"child","kind":"Enemy_Lizalfos","scale":null,"scope":"enemy","pos":[-80.6,141.11,374.0],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_19","soul_exempt":false,"spot_geometry_status":"verified"},
+  {"id":"extra/gate/19/1","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"HyruleField","room":null,"age":"child","kind":"Enemy_Lizalfos","scale":null,"scope":"enemy","pos":[-88.8,141.48,371.7],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_19","soul_exempt":false,"spot_geometry_status":"verified"},
+  {"id":"extra/gate/19/2","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"HyruleField","room":null,"age":"child","kind":"Enemy_Lizalfos","scale":null,"scope":"enemy","pos":[-75.1,140.86,379.9],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_19","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/20/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"HyruleField","room":null,"age":"child","kind":"Enemy_Stalfos","scale":null,"scope":"enemy","pos":[-60.5,150.02,168.0],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_20","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/20/1","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"HyruleField","room":null,"age":"child","kind":"Enemy_Stalfos","scale":null,"scope":"enemy","pos":[-64.0,150.2,166.0],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_20","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/20/2","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"HyruleField","room":null,"age":"child","kind":"Enemy_Stalfos","scale":null,"scope":"enemy","pos":[-57.0,149.91,166.0],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_20","soul_exempt":false,"spot_geometry_status":"verified"},
@@ -1571,8 +1576,13 @@
    "offers": [
     {
      "anchor": "floor",
+     "clear_radius": 1.207,
+     "headroom": 7.15
+    },
+    {
+     "anchor": "floor",
      "clear_radius": 1.737,
-     "headroom": 12.0
+     "headroom": 4.2
     }
    ],
    "floor_drop": 0.0,
@@ -1603,17 +1613,22 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   -18.858,
-   152.925,
-   -35.798
+   -18.358,
+   152.891,
+   -35.548
   ],
   "rot_y": 0.0,
   "spot": {
    "offers": [
     {
      "anchor": "floor",
+     "clear_radius": 1.316,
+     "headroom": 6.49
+    },
+    {
+     "anchor": "floor",
      "clear_radius": 1.379,
-     "headroom": 12.0
+     "headroom": 4.2
     }
    ],
    "floor_drop": 0.0,

@@ -2422,7 +2422,7 @@ mod tests {
         }
         assert!(wet_rows > 100 && dry_rows > 100, "wet={wet_rows} dry={dry_rows}");
         if floor_and_water == 0 {
-            let mut s: Spot = ps.iter().find(|p| p.spot.as_ref().unwrap().water_near == Some(true)).unwrap().spot.clone().unwrap();
+            let mut s: Spot = ps.iter().filter_map(|p| p.spot.clone()).find(|s| s.water_near == Some(true) && s.has_voids != Some(true)).unwrap();
             s.offers.push(Offer { anchor: Anchor::Floor, space: Space { clear_radius: Some(3.0), headroom: Some(4.0) } });
             assert_eq!(fit_why(dl, Some(&s), 1.0), Err(W::FitWater));
         }
