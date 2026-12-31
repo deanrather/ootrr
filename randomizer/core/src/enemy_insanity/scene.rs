@@ -170,7 +170,7 @@ fn delay(a: &mut Ainb, seed: &str, from: usize, at: i16, frames: f32) -> Res<usi
     a.add_node(&s)
 }
 
-fn one_input(a: &mut Ainb, name: &str, seed: &str, from: usize, at: i16) -> Res<usize> {
+pub fn one_input(a: &mut Ainb, name: &str, seed: &str, from: usize, at: i16) -> Res<usize> {
     let mut s: Spec = Spec::node(name, seed).linked(BOOL, "BoolMulti", from, at).idle(BOOL, "UpdateOnce", bytes(0)).out(BOOL, "False").out(BOOL, "True");
     s.role = QUERY;
     a.add_node(&s)

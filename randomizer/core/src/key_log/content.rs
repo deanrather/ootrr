@@ -112,6 +112,7 @@ mod tests {
             want.extend(p.triforce.map(|_| ("Triforce Hunt", Kind::Single)));
             want.extend((p.trials > 0).then_some(("Ganon's Trials", Kind::Header)));
             want.extend((p.cows || p.cows_other).then_some(("Cows", Kind::Single)));
+            want.push(("Beans", Kind::Header));
             assert_eq!(tops, want, "{p:?}");
         }
     }

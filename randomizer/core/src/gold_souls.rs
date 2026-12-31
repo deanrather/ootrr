@@ -122,8 +122,17 @@ mod tests {
         let vanilla: crate::byml::Byml = rf.read_byml(crate::chest_slot::LIST).unwrap();
         let bools = |y: &crate::byml::Byml| -> Vec<crate::byml::Node> { y.root.get("Data").and_then(|x| x.get("Bool")).and_then(crate::byml::Node::as_arr).unwrap().to_vec() };
         let (new, old): (Vec<crate::byml::Node>, Vec<crate::byml::Node>) = (bools(&list), bools(&vanilla));
-        // The soul's flag, and the one of Biggoron's gift that every seed adds.
-        assert_eq!(new.len(), old.len() + 2);
+        let beans: Vec<String> = crate::bean_gold::flags();
+        assert_eq!(new.len(), old.len() + 2 + beans.len());
+        assert!(beans.iter().all(|f| new.contains(&crate::ap::saved::row(f))));
+        for (patch, map, h) in crate::bean_gold::PATCHES {
+            let m: crate::byml::Byml = crate::byml::Byml::parse(&rf.zs.decompress(&std::fs::read(romfs.join(crate::bean_gold::map_file(map))).unwrap()).unwrap()).unwrap();
+            let c: crate::pot_slice::twin::place::Claim = crate::pot_slice::twin::place::claim(&m, h).unwrap();
+            let graph: String = crate::pot_slice::twin::steer::file_of(&c.module).unwrap();
+            let bytes: Vec<u8> = std::fs::read(romfs.join(graph)).unwrap();
+            let name: String = crate::bean_gold::flag(patch);
+            assert!(bytes.windows(name.len()).any(|w| w == name.as_bytes()), "{patch}");
+        }
         for name in [crate::enemy_souls::souls::GOLD[0].flag, crate::open_world::trade::GIVEN] {
             let row: crate::byml::Node = crate::ap::saved::row(name);
             assert_eq!(new.iter().filter(|n| **n == row).count(), 1, "{name}");

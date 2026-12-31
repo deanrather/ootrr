@@ -731,6 +731,7 @@ pub fn build_data_held_with(
     crate::slice::silver::stage_rooms(&mut rf, &pk, &p.silver_custom, &mut late)?;
     let mut difficulty_notes: Vec<String> = difficulty_notes;
     difficulty_notes.extend(crate::difficulty::gold_presence::worked(&mut rf, &pk, p.gold_souls, &mut late)?);
+    crate::bean_gold::worked(&mut rf, &pk, &mut late)?;
     if p.enhanced_camera {
         crate::enhanced_camera::worked(&mut rf, &pk, &mut late)?;
     }

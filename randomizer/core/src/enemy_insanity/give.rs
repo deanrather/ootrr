@@ -50,7 +50,7 @@ pub fn title(a: &Ainb) -> Option<&str> {
     a.pool.get(u32::from_le_bytes(b))
 }
 
-fn retitle(a: &mut Ainb, path: &str) {
+pub fn retitle(a: &mut Ainb, path: &str) {
     let o: u32 = a.pool.add(stem(path));
     a.hdr[TITLE_AT..TITLE_AT + 4].copy_from_slice(&o.to_le_bytes());
 }
