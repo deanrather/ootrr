@@ -83,11 +83,11 @@ pub fn cards(p: &Plan, door: Option<&Pg>) -> Res<Vec<Card>> {
 }
 
 fn header(id: &str, title: &str, body: &str) -> Card {
-    Card { id: id.to_string(), kind: Kind::Header, title: title.to_string(), body: body.to_string(), heading: PICK.to_string(), lines: Vec::new(), step: STEP, intro: false }
+    Card { id: id.to_string(), kind: Kind::Header, title: title.to_string(), body: body.to_string(), heading: PICK.to_string(), lines: Vec::new(), step: STEP, intro: false, done: None }
 }
 
 fn child(id: String, title: &str, body: &str, heading: &str, lines: Vec<Line>) -> Card {
-    Card { id, kind: Kind::Child, title: title.to_string(), body: body.to_string(), heading: heading.to_string(), lines, step: STEP, intro: false }
+    Card { id, kind: Kind::Child, title: title.to_string(), body: body.to_string(), heading: heading.to_string(), lines, step: STEP, intro: false, done: None }
 }
 
 fn triforce_card(goal: u16, ganon: bool) -> Res<Card> {
@@ -101,12 +101,13 @@ fn triforce_card(goal: u16, ganon: bool) -> Res<Card> {
         lines: vec![Line::Shown(format!("Found: {}/{goal}", number_tag(crate::triforce::COUNTER)?))],
         step: STEP,
         intro: false,
+        done: None,
     })
 }
 
 fn event_cards(evs: &[Ev]) -> Vec<Card> {
     evs.iter()
-        .map(|e| Card { id: e.id(), kind: Kind::Single, title: e.title.to_string(), body: e.line(), heading: e.after.to_string(), lines: Vec::new(), step: DONE, intro: false })
+        .map(|e| Card { id: e.id(), kind: Kind::Single, title: e.title.to_string(), body: e.line(), heading: e.after.to_string(), lines: Vec::new(), step: DONE, intro: false, done: None })
         .collect()
 }
 
