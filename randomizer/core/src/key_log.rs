@@ -19,9 +19,12 @@ use crate::world::{Placement, World};
 
 mod card;
 mod content;
+mod quest;
+mod quests;
 
 pub use card::Card;
 pub use content::{cards, Plan, PLACES};
+pub use quest::{Objective, Quest, Task};
 
 use card::{Kind as Ck, ANY_FLAG, DONE, OURS, STEP};
 
