@@ -1408,12 +1408,14 @@ pub(super) struct Conversion<'a> {
     pub spare_enemies: bool,
     pub ignore_water: bool,
     pub survive_water: bool,
+    pub ground_only: bool,
 }
 
 const IN_WATER: &str = "QueryPhysicsMainRigidBodyIsInWater";
 const WATER_CONTACT: &str = "StraightIsCheckWaterContact";
 const ENEMY_LAYER: &str = "Enemy";
 const BUOYANCY_OFF: &str = "Disable";
+const GROUND_MASK: &str = "HitOnlyGround";
 const BODY_ROWS: &str = "RigidBodyEntityNamePathAry";
 const ENEMY_ONLY_SENSORS: [(&str, &str, &str, &str); 2] = [
     ("RigidBodySensorNamePathAry", "LayerSensor", "AttackAll", "EnemyAttack"),
@@ -1493,17 +1495,17 @@ fn put_entry(out: &mut Vec<Entry>, name: String, data: Vec<u8>) {
     }
 }
 
-fn ignore_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+fn retune_bodies(c: &Conversion, base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<bool, Fail> {
     let all: Vec<Entry> = base.iter().chain(out.iter()).cloned().collect();
     let own: Option<String> = refs.iter().find(|(k, _)| *k == "PhysicsRef").and_then(|(_, r)| resolve_ref(r));
     let Some(physics_old) = own.clone().or_else(|| refd_opt(&all, &pk::actor_file(donor), "Components/PhysicsRef")) else {
-        return Ok(());
+        return Ok(false);
     };
     let Some(set_old) = refd_opt(&all, &physics_old, "ControllerSetPath") else {
-        return Ok(());
+        return Ok(false);
     };
     let Some(mut rows) = body_rows(&all, &set_old) else {
-        return Ok(());
+        return Ok(false);
     };
     let mut changed: usize = 0;
     for (i, row) in rows.iter_mut().enumerate() {
@@ -1511,16 +1513,21 @@ fn ignore_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, r
             continue;
         };
         let mut body: By = By::parse(&file.data)?;
-        body.root.set("BuoyancySettingMethod", Nd::U32(murmur3_32(BUOYANCY_OFF.as_bytes(), 0)));
-        body.root.set("WaterFlowScale", Nd::F32(0.0));
-        body.root.set("WaterResistanceScale", Nd::F32(0.0));
+        if c.ignore_water {
+            body.root.set("BuoyancySettingMethod", Nd::U32(murmur3_32(BUOYANCY_OFF.as_bytes(), 0)));
+            body.root.set("WaterFlowScale", Nd::F32(0.0));
+            body.root.set("WaterResistanceScale", Nd::F32(0.0));
+        }
+        if c.ground_only {
+            body.root.set("EnableLayerHitMask", Nd::Str(GROUND_MASK.to_string()));
+        }
         let new: String = format!("Phive/RigidBodyEntityParam/{name}_{i}.phive__RigidBodyEntityParam.bgyml");
         row.set("FilePath", Nd::Str(pk::work(&new)));
         put_entry(out, new, body.write()?);
         changed += 1;
     }
     if changed == 0 {
-        return Ok(());
+        return Ok(false);
     }
     let set_new: String = format!("Phive/ControllerSetParam/{name}.phive__ControllerSetParam.bgyml");
     let physics_new: String = format!("Component/Physics/{name}.engine__component__PhysicsParam.bgyml");
@@ -1533,7 +1540,7 @@ fn ignore_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, r
     if own.is_none() {
         refs.push(("PhysicsRef", format!("?{physics_new}")));
     }
-    Ok(())
+    Ok(true)
 }
 
 fn survive_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
@@ -1681,8 +1688,8 @@ impl Conversion<'_> {
         if self.spare_enemies {
             spare_other_enemies(base, donor, name, out, refs)?;
         }
-        if self.ignore_water {
-            ignore_water(base, donor, name, out, refs)?;
+        if (self.ignore_water || self.ground_only) && !retune_bodies(self, base, donor, name, out, refs)? && self.ground_only {
+            return Err(Refusal::new(Kind::BadValue, format!("{donor} has no physics body in its own pack to limit to the ground")).into());
         }
         if self.survive_water {
             survive_water(base, donor, name, out, refs)?;

@@ -35,16 +35,17 @@
         "donor_projectile": "PhantomGanon_Bullet_Thunder",
         "slot": "Thunder",
         "tell_as": "AttackAfter",
-        "tell_frames": 108,
-        "fire_at": 90,
+        "tell_frames": 160,
+        "tell_pulses": 4,
+        "fire_at": 80,
         "charge_fx": "CounterAttack",
         "height": 3.5,
-        "drop_speed": 8.5,
+        "drop_speed": 10.0,
         "damage": 4,
-        "recovery": 48,
+        "recovery": 24,
         "recover_as": "Wait",
         "spare_enemies": true,
-        "anchor": "target",
+        "anchor": "self",
         "in_action_root": true
       }
     }
