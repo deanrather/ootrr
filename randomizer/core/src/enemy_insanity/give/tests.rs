@@ -540,3 +540,101 @@ fn feat_butterfly_tell_skips_junk_and_deletes_on_enemy_death() {
     }
     let _ = std::fs::remove_dir_all(&work);
 }
+
+#[test]
+fn bug_arrival_flag_twins_spawn_counted_enemy_and_suppress_twin() {
+    let Some(mut rf) = real() else { return };
+    let d: &Ed = data().unwrap();
+    let locs: [&str; 6] = [
+        "Zora River Enemy 1",
+        "Zora River Enemy 2",
+        "Death Mountain Enemy 1",
+        "Death Mountain Enemy 3",
+        "Death Mountain Enemy 4",
+        "Death Mountain Enemy 6",
+    ];
+    let items: Vec<Item> = locs.iter().map(|n| item(n)).collect();
+    let mut edits: Vec<Edited> = Vec::new();
+    let pl: Plan = apply_with(&mut rf, d, &items, &mut edits, &Extra::default()).unwrap();
+    let work: std::path::PathBuf = std::env::temp_dir().join("ootrr_test_arrival_twins");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let mut outs: Vec<Out> = Vec::new();
+    stage(&mut rf, &work, &mut outs, &pl).unwrap();
+
+    let actor_pres = |file: &str, h: u64| -> Option<Node> {
+        let e: &Edited = edits.iter().find(|e| e.file == file).unwrap();
+        let y: Byml = Byml::parse(&e.bytes).unwrap();
+        actors(&y).iter().find(|a| hash_of(a) == Some(h)).unwrap().get(PRESENCE).cloned()
+    };
+    assert!(actor_pres("Banc/ZoraRiver/ZoraRiver_Child_Static.bcett.byml.zs", 0x93cf7332a641d6f7).is_none());
+    assert!(actor_pres("Banc/ZoraRiver/ZoraRiver_Child_Static.bcett.byml.zs", 0x981c4346c28025ac).is_none());
+    assert!(actor_pres("Banc/DeathMountainTrail/DeathMountainTrail_Adult_Static.bcett.byml.zs", 0xbe46b91d041bcf4d).is_none());
+    assert!(actor_pres("Banc/DeathMountainTrail/DeathMountainTrail_Child_Static.bcett.byml.zs", 0x949ba17bbf33e0f6).is_some());
+
+    let create_state = |from: &str, id: &str| -> (i16, u32, u32) {
+        let c: &Copy = pl.copies.iter().find(|c| c.from == from).unwrap();
+        let o: &Out = outs.iter().find(|o| o.path == c.path).unwrap();
+        let a: Ainb = Ainb::parse(&o.z).unwrap();
+        assert!(audit(&a).is_empty(), "{from}");
+        let n: usize = node_named(&a, id).unwrap();
+        let x: crate::ainb::Input = a.input(BOOL, a.find_in(n, BOOL, CREATE).unwrap()).unwrap();
+        (x.src, x.flags, u32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
+    };
+    let idle: u32 = crate::ainb::build::IDLE;
+    assert_eq!(create_state("Logic/ZoraRiver_Child_Prefab_61ca.logic.module.ainb", "Enemy_Tektite_Blue_0e3a"), (-1, idle, 0));
+    assert_eq!(create_state("Logic/ZoraRiver_Child_Prefab_61ca.logic.module.ainb", "Enemy_Tektite_Blue_3342"), (-1, idle, 0));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Adult_Prefab_8339.logic.module.ainb", "Enemy_Tektite_Red_eb80"), (-1, idle, 0));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_3674"), (-1, idle, 1));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_f7ab"), (-1, idle, 1));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_92c4"), (-1, idle, 0));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_0d11"), (-1, idle, 0));
+    assert!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_fe57").0 >= 0);
+    assert!(create_state("Logic/DeathMountainTrail_Child_Prefab_84f0.logic.module.ainb", "Enemy_Tektite_Red_46a8").0 >= 0);
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_37f2.logic.module.ainb", "Enemy_Tektite_Red_4244"), (-1, idle, 1));
+    assert_eq!(create_state("Logic/DeathMountainTrail_Child_Prefab_37f2.logic.module.ainb", "Enemy_Tektite_Red_d6c9"), (-1, idle, 0));
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+fn bug_dungeon_direction_twins_spawn_counted_enemy_and_suppress_twin() {
+    let Some(mut rf) = real() else { return };
+    let d: &Ed = data().unwrap();
+    let locs: [&str; 5] = [
+        "Gerudo Training Ground Heavy Block Room Enemy 2",
+        "Gerudo Training Ground Heavy Block Room Enemy 4",
+        "Gerudo Training Ground Heavy Block Room Enemy 6",
+        "Gerudo Training Ground Heavy Block Room Enemy 7",
+        "Ganons Castle Forest Trial Enemy 1",
+    ];
+    let items: Vec<Item> = locs.iter().map(|n| item(n)).collect();
+    let mut edits: Vec<Edited> = Vec::new();
+    let pl: Plan = apply_with(&mut rf, d, &items, &mut edits, &Extra::default()).unwrap();
+    let work: std::path::PathBuf = std::env::temp_dir().join("ootrr_test_dungeon_twins");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let mut outs: Vec<Out> = Vec::new();
+    stage(&mut rf, &work, &mut outs, &pl).unwrap();
+    let idle: u32 = crate::ainb::build::IDLE;
+
+    let gtg_c: &Copy = pl.copies.iter().find(|c| c.from == "Logic/GerudoTrainingGround_Level_Room_03_Prefab_9aa9.logic.module.ainb").unwrap();
+    let gtg_a: Ainb = Ainb::parse(&outs.iter().find(|o| o.path == gtg_c.path).unwrap().z).unwrap();
+    assert!(audit(&gtg_a).is_empty());
+    let gtg_and: crate::ainb::Input = gtg_a.input(BOOL, gtg_a.find_in(54, BOOL, "BoolMulti").unwrap()).unwrap();
+    assert_eq!((gtg_and.src, gtg_and.plug), (44, 1));
+    for twin in ["Enemy_Wolfos_7261", "Enemy_Wolfos_e919", "Enemy_Wolfos_White_7cbe", "Enemy_Wolfos_White_aa44"] {
+        let n: usize = node_named(&gtg_a, twin).unwrap();
+        let x: crate::ainb::Input = gtg_a.input(BOOL, gtg_a.find_in(n, BOOL, CREATE).unwrap()).unwrap();
+        assert_eq!((x.src, x.flags, u32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]])), (-1, idle, 0), "{twin}");
+    }
+
+    let igc_c: &Copy = pl.copies.iter().find(|c| c.from == "Logic/InsideGanonCastle_Level_Room_02_Prefab_f5b3.logic.module.ainb").unwrap();
+    let igc_a: Ainb = Ainb::parse(&outs.iter().find(|o| o.path == igc_c.path).unwrap().z).unwrap();
+    assert!(audit(&igc_a).is_empty());
+    let igc_and: crate::ainb::Input = igc_a.input(BOOL, igc_a.find_in(18, BOOL, "BoolMulti").unwrap()).unwrap();
+    assert_eq!((igc_and.src, igc_and.plug), (25, 0));
+    let n: usize = node_named(&igc_a, "Enemy_Wolfos_6f98").unwrap();
+    let x: crate::ainb::Input = igc_a.input(BOOL, igc_a.find_in(n, BOOL, CREATE).unwrap()).unwrap();
+    assert_eq!((x.src, x.flags, u32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]])), (-1, idle, 0));
+    let _ = std::fs::remove_dir_all(&work);
+}
