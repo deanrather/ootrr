@@ -13599,7 +13599,7 @@
     "locks": [],
     "can_have": {
       "enemies": {
-        "guard_kind": "Enemy_DeadHand",
+        "guard_kind": "Enemy_C_DeadHandMob",
         "more_kind": null,
         "zone": {
           "center": [

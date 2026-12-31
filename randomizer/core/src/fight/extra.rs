@@ -299,6 +299,7 @@ fn shipped_clone_recipe(enemy: &str) -> Option<&'static str> {
         "Enemy_C_DarkLink" => Some(include_str!("../../../../data/behaviors/Enemy_C_DarkLink.json")),
         "Enemy_C_DeadHandHand" => Some(include_str!("../../../../data/behaviors/Enemy_C_DeadHandHand.json")),
         "Enemy_C_DeadHandMob" => Some(include_str!("../../../../data/behaviors/Enemy_C_DeadHandMob.json")),
+        "Enemy_C_DeadHandMobHand" => Some(include_str!("../../../../data/behaviors/Enemy_C_DeadHandMobHand.json")),
         "Enemy_C_DeadHandSolo" => Some(include_str!("../../../../data/behaviors/Enemy_C_DeadHandSolo.json")),
         "Enemy_C_Dinolfos" => Some(include_str!("../../../../data/behaviors/Enemy_C_Dinolfos.json")),
         "Enemy_C_Dodongo" => Some(include_str!("../../../../data/behaviors/Enemy_C_Dodongo.json")),

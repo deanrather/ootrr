@@ -901,7 +901,7 @@ mod tests {
         for x in off.iter().filter(|x| x.path.ends_with(EXT)) {
             let y: By = By::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
             let m: &mut Map<u64, String> = souls.entry(x.path.clone()).or_default();
-            for a in actors(&y).iter().filter(|a| crate::difficulty::extras::gyaml(a) == HAND) {
+            for a in actors(&y).iter().filter(|a| origin(crate::difficulty::extras::gyaml(a)) == HAND) {
                 let Some(f) = hof(a).and_then(|h| m.get(&h)).cloned() else {
                     continue;
                 };

@@ -3,6 +3,7 @@ use std::collections::HashMap as Map;
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
+use crate::custom_enemies::dead_hand::MOB_CLASS;
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
 use crate::difficulty::encounters::{dead_hand_nodes, knight_node, HAND, KNIGHT};
 use crate::enemy_rando::data as ed;
@@ -38,7 +39,7 @@ pub const LEEVER_GUARD: &str = "Enemy_C_Leever";
 pub const LEEVER_GIANT: &str = "Enemy_C_LeeverGiant";
 pub const KEESE_GUARD: &str = "Enemy_Keese";
 pub const DARKLINK_GUARD: &str = crate::custom_enemies::darklink::CLASS;
-pub const MARKET_GUARD: &str = HAND;
+pub const MARKET_GUARD: &str = MOB_CLASS;
 pub const FIELD_GUARD: &str = KNIGHT;
 
 pub(crate) fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
@@ -110,7 +111,7 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
         let seed: String = format!("{SEED} gate {} guard", g.id);
         let first: &str = overrides.get(&format!("extra/gate/{:02}/0", g.id)).map(|s| s.as_str()).unwrap_or_else(|| spot_kind(g, 0));
         match first {
-            HAND if g.more.is_empty() => {
+            HAND | MOB_CLASS if g.more.is_empty() => {
                 let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(g.spot, turn(g), raws, &seed);
                 add.push(body.clone());
                 add.extend(hands.iter().cloned());
@@ -130,7 +131,7 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
                     let s: String = if j == 0 { seed.clone() } else { format!("{seed} {j}") };
                     let base_k: &str = spot_kind(g, j);
                     let k: &str = overrides.get(&format!("extra/gate/{:02}/{j}", g.id)).map(|x| x.as_str()).unwrap_or(base_k);
-                    let mut n: Node = if k == HAND {
+                    let mut n: Node = if k == HAND || k == MOB_CLASS {
                         let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(*at, turn_from(g, *at), raws, &s);
                         add.extend(hands.iter().cloned());
                         ring.extend(hands);

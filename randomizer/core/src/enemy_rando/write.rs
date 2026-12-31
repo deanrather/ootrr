@@ -53,6 +53,9 @@ pub const BARE: &[&str] = &[
 pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
 pub const MAX_BANC_ACTORS: usize = 4_600;
+const HAND_STEPS: [f32; 4] = [1.0, 0.75, 0.5, 0.25];
+const HAND_BAND: f32 = 2.0;
+const HAND_CLEAR: f32 = 0.25;
 
 fn has_dead_hand_hands(kind: &str) -> bool {
     kind == enc::HAND || kind == dh::MOB_CLASS
@@ -647,6 +650,22 @@ fn dead_hand_body(body: &mut Nd, rm: Option<i32>) {
     body.set("Name", Nd::Str("DeadHand".to_string()));
 }
 
+fn hand_spot(ring: &am::Frame, off: [f32; 3], ground: Option<&Gr>) -> [f32; 3] {
+    let at: [f32; 3] = ring.at;
+    let Some(gr) = ground.filter(|g| g.floor_near(at[0], at[1], at[2], HAND_BAND, HAND_BAND).is_some()) else {
+        return ring.point(off);
+    };
+    for f in HAND_STEPS {
+        let p: [f32; 3] = ring.point([off[0] * f, off[1], off[2] * f]);
+        if let Some((fy, _)) = gr.floor_near(p[0], p[1], p[2], HAND_BAND, HAND_BAND)
+            && gr.clear([p[0], fy, p[2]]) >= HAND_CLEAR
+        {
+            return [p[0], fy, p[2]];
+        }
+    }
+    at
+}
+
 fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i32>, ground: Option<&Gr>, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (Vec<Nd>, Vec<u64>) {
     let hand_kind: &str = if gy(body) == dh::MOB_CLASS { dh::MOB_HAND_CLASS } else { enc::FINGERS };
     dead_hand_body(body, rm);
@@ -662,12 +681,7 @@ fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i
     let mut ids: Vec<u64> = Vec::new();
     for (off, face, (k, v)) in spots {
         let hh: u64 = fresh(seen, rng);
-        let mut hp: [f32; 3] = ring.point(off);
-        if let Some(gr) = ground
-            && let Some((fy, _)) = gr.floor_near(hp[0], hp[1], hp[2], 3.0, 3.0)
-        {
-            hp[1] = fy;
-        }
+        let hp: [f32; 3] = hand_spot(&ring, off, ground);
         let mut h: Nd = am::actor(hand_kind, hh, hp, am::euler(0.0, ring.turn(face)));
         let mut hd: Vec<(String, Nd)> = vec![(k.to_string(), v)];
         if let Some(r) = rm {
@@ -3373,6 +3387,30 @@ mod tests {
         let max_y: f32 = ys.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         assert!((min_y - (10.0 - enc::RING * 0.2)).abs() < 1e-3, "low hand y={min_y}");
         assert!((max_y - (10.0 + enc::RING * 0.2)).abs() < 1e-3, "high hand y={max_y}");
+    }
+
+    fn flat(x: [f32; 2]) -> Gr {
+        Gr::build(&[ground::Mesh {
+            verts: vec![[x[0], 10.0, -20.0], [x[1], 10.0, -20.0], [x[1], 10.0, 20.0], [x[0], 10.0, 20.0]],
+            faces: vec![vec![0, 1, 2, 3]],
+            open: vec![vec![true; 4]],
+            next: vec![vec![-1; 4]],
+        }])
+    }
+
+    #[test]
+    fn bug_dead_hand_hands_step_inward_off_a_pit_edge_and_never_float() {
+        let ring: am::Frame = am::Frame { at: [0.0, 10.0, 0.0], yaw: 0.0 };
+        let east: [f32; 3] = [enc::RING, 0.0, 0.0];
+        let west: [f32; 3] = [-enc::RING, 0.0, 0.0];
+        let x = |edge: f32, off: [f32; 3]| -> f32 { hand_spot(&ring, off, Some(&flat([-20.0, edge])))[0].abs() };
+        for (edge, want) in [(20.0, 3.0), (2.6, 2.25), (1.8, 1.5), (1.1, 0.75), (0.3, 0.0)] {
+            assert!((x(edge, east) - want).abs() < 1e-3, "edge {edge}: {}", x(edge, east));
+            assert!((x(edge, west) - enc::RING).abs() < 1e-3, "edge {edge}: the far hand stays out");
+        }
+        let far: Gr = flat([100.0, 120.0]);
+        assert_eq!(hand_spot(&ring, east, Some(&far)), ring.point(east));
+        assert_eq!(hand_spot(&ring, east, None), ring.point(east));
     }
 
     #[test]

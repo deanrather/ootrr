@@ -1,6 +1,7 @@
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use crate::byml::Node;
+use crate::custom_enemies::dead_hand as dh;
 use crate::difficulty::ambush::{actor, euler, fresh, Frame};
 use crate::difficulty::wake;
 
@@ -52,14 +53,14 @@ pub fn dead_hand_nodes(at: [f32; 3], turn: f32, raws: &[&[u8]], seed: &str) -> (
     let mut ids: Vec<u64> = Vec::new();
     for (i, (off, face, dynamic)) in spots.iter().enumerate() {
         let id: u64 = next(raws, &mut taken, &format!("{seed} hand {i}"));
-        let mut h: Node = actor(FINGERS, id, ring.point(*off), euler(0.0, ring.turn(*face)));
+        let mut h: Node = actor(dh::MOB_HAND_CLASS, id, ring.point(*off), euler(0.0, ring.turn(*face)));
         if let Some((k, v)) = dynamic {
             h.set("Dynamic", Node::Map(vec![(k.to_string(), v.clone())]));
         }
         hands.push(h);
         ids.push(id);
     }
-    let mut b: Node = actor(HAND, body, at, [0.0; 3]);
+    let mut b: Node = actor(dh::MOB_CLASS, body, at, [0.0; 3]);
     b.set(
         "Dynamic",
         Node::Map(vec![
@@ -130,7 +131,7 @@ mod tests {
     fn a_dead_hand_comes_with_four_hands_that_it_links_to_and_unique_hashes() {
         let at: [f32; 3] = [148.6, 136.41, 13.7];
         let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(at, 0.0, &[], "Test");
-        assert_eq!(text(&body, "Gyaml"), HAND);
+        assert_eq!(text(&body, "Gyaml"), dh::MOB_CLASS);
         assert_eq!(text(&body, "Name"), "DeadHand");
         assert_eq!(vec3(&body, "Translate"), Some(at));
         assert_eq!(body.get("Dynamic").and_then(|d| d.get("DeadHand_IsManageHandNumByLife")), Some(&Node::Bool(true)));
@@ -146,7 +147,7 @@ mod tests {
             assert_eq!(text(l, "Gyaml"), "Reference");
             let Some(Node::U64(dst)) = l.get("Dst") else { panic!() };
             let hand: &Node = hands.iter().find(|a| hash_of(a) == Some(*dst)).unwrap();
-            assert_eq!(text(hand, "Gyaml"), FINGERS);
+            assert_eq!(text(hand, "Gyaml"), dh::MOB_HAND_CLASS);
             let t: [f32; 3] = vec3(hand, "Translate").unwrap();
             assert!((((t[0] - at[0]).powi(2) + (t[2] - at[2]).powi(2)).sqrt() - RING).abs() < 0.01 && t[1] == at[1]);
             hs.push(*dst);
@@ -215,7 +216,7 @@ mod tests {
             }
             for dh in ["extra/encounter/dead_hand_hyrule_field_hole", "extra/encounter/dead_hand_death_mountain_hole"] {
                 let row: &Add = adds.iter().find(|a| a.id == dh).unwrap();
-                assert_eq!(row.kind, HAND, "{dh} changed kind in {label}");
+                assert_eq!(row.kind, "Enemy_C_DeadHandMob", "{dh} changed kind in {label}");
                 assert_eq!(row.behavior.as_deref(), Some("dead_hand_hands"));
             }
         }
@@ -257,15 +258,16 @@ mod tests {
             "Banc/DeathMountainTrail/DeathMountainTrail_Adult_Static.bcett.byml.zs",
         ] {
             let (was, now): (By, By) = check_banc(&mut rf, path);
-            assert_eq!(count_gyaml(&now, HAND), count_gyaml(&was, HAND) + 1, "{path}");
-            assert_eq!(count_gyaml(&now, FINGERS), count_gyaml(&was, FINGERS) + 4, "{path}");
+            assert_eq!(count_gyaml(&now, dh::MOB_CLASS), 1, "{path}");
+            assert_eq!(count_gyaml(&now, dh::MOB_HAND_CLASS), 4, "{path}");
+            assert_eq!(count_gyaml(&now, HAND), count_gyaml(&was, HAND), "{path}");
             for g in GROUPS {
                 let a: usize = was.root.get(g).and_then(Node::as_arr).map_or(0, |n| n.len());
                 let b: usize = now.root.get(g).and_then(Node::as_arr).map_or(0, |n| n.len());
                 assert_eq!(b, a + 1, "{g} in {path}");
             }
             let added: &[Node] = &actors(&now)[actors(&was).len()..];
-            for a in added.iter().filter(|a| text(a, "Gyaml") == HAND || text(a, "Gyaml") == FINGERS) {
+            for a in added.iter().filter(|a| text(a, "Gyaml") == dh::MOB_CLASS || text(a, "Gyaml") == dh::MOB_HAND_CLASS) {
                 let t: [f32; 3] = vec3(a, "Translate").unwrap();
                 let exit: [f32; 3] = actors(&was)
                     .iter()
@@ -275,7 +277,7 @@ mod tests {
                     .unwrap();
                 let far: f32 = ((exit[0] - t[0]).powi(2) + (exit[2] - t[2]).powi(2)).sqrt();
                 assert!(far >= 6.0, "{} sits {far} from hole exit in {path}", text(a, "Gyaml"));
-                if text(a, "Gyaml") == HAND {
+                if text(a, "Gyaml") == dh::MOB_CLASS {
                     let landing: [f32; 3] = actors(&was)
                         .iter()
                         .filter(|x| text(x, "Name") == "SwapRestartPosAnchor")
