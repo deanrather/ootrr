@@ -97,6 +97,9 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<Lo
         cows: p.rewards.cows,
         cows_other: p.rewards.cows_other,
         adult_trade_shuffle: p.rewards.trade,
+        skip_mask_quest: p.open.masks,
+        shuffle_frog_songs: p.rewards.frog_songs,
+        free_scarecrow: p.qol.free_scarecrow,
     };
     Ok(Log { cards: cards(&plan)? })
 }
@@ -590,7 +593,7 @@ mod tests {
     }
 
     fn everything() -> Vec<Card> {
-        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, hideout_keys: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, rewards: true, cows: true, cows_other: true, adult_trade_shuffle: true, ..Plan::default() }).unwrap()
+        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, hideout_keys: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, rewards: true, cows: true, cows_other: true, adult_trade_shuffle: true, shuffle_frog_songs: true, ..Plan::default() }).unwrap()
     }
 
     #[test]
@@ -942,6 +945,113 @@ mod tests {
         let shared: Vec<u32> = added_hashes(&ours).into_iter().filter(|h| added_hashes(&off).contains(h)).collect();
         assert_eq!(shared, [hash_name(card::ALWAYS)]);
         assert!(off.iter().flat_map(Card::gates).all(|g| !g.contains("Trade")));
+    }
+
+    #[test]
+    fn feat_the_side_quests_read_the_steps_and_points_of_the_game() {
+        use crate::flow_sim::{db::Db, expr, state::{State, V}};
+        const MASKS: &str = "Step_SubEvent_MaskSalesman";
+        const SCARECROW: &str = "Step_SubEvent_GetScarecrow";
+        const EPONA: &str = "Step_Get_Epona";
+        const TRUTH: &str = "IsGet.Armor_Child_Mask_Truth";
+        let Some(mut rf) = real() else { return };
+        let mut y: Byml = rf.read_byml(LIST).unwrap();
+        let ids: [&str; 5] = ["OOTRR_MaskQuest", "OOTRR_BigPoes", "OOTRR_ZoraFrogs", "OOTRR_ScarecrowsSong", "OOTRR_Epona"];
+        let all: Vec<Card> = cards(&Plan { shuffle_frog_songs: true, ..Plan::default() }).unwrap();
+        let v: Vec<Card> = all.into_iter().filter(|c| ids.contains(&c.id.as_str())).collect();
+        assert_eq!(v.iter().map(|c| c.id.as_str()).collect::<Vec<&str>>(), ids);
+        add_flags(&mut y, &v).unwrap();
+        check_flags(&y, &v).unwrap();
+        let db: Db = Db::from_list(&y).unwrap();
+        let enums: Vec<Node> = rows(&y, "Enum");
+        let steps = |f: &str| -> Vec<String> {
+            let r: &Node = enums.iter().find(|r| hash_of(r) == Some(hash_name(f))).unwrap();
+            r.get("RawValues").and_then(Node::as_arr).unwrap().iter().filter_map(|s| s.as_str().map(str::to_string)).collect()
+        };
+        let is = |st: &State, f: &str| -> bool { expr::truth(&db, st, hash_name(f), 0).unwrap() };
+        for (step, exp, first) in [
+            (MASKS, "SubEvent_MaskSalesman_IsAfter_Step02_Exp", "UntilRentMaskOfSkull"),
+            (MASKS, "SubEvent_MaskSalesman_IsAfter_Step04_Exp", "UntilRentMaskOfSpooky"),
+            (MASKS, "SubEvent_MaskSalesman_IsAfter_Step06_Exp", "UntilRentMaskOfBunny"),
+            (MASKS, "SubEvent_MaskSalesman_IsAfter_Step08_Exp", "Complete"),
+            (SCARECROW, "SubEvent_GetScarecrow_IsAfter_PlayScarecrowSong_Exp", "IntoTheFuture"),
+            (SCARECROW, "SubEvent_GetScarecrow_IsCompleted_Exp", "Complete"),
+            (EPONA, "Get_Epona_IsCompleted_Exp", "Complete"),
+        ] {
+            let names: Vec<String> = steps(step);
+            let from: usize = names.iter().position(|s| s == first).unwrap();
+            for (i, s) in names.iter().enumerate() {
+                let mut st: State = State::new();
+                st.v.insert(hash_name(step), V::E(hash_name(s)));
+                assert_eq!(is(&st, exp), i >= from, "{exp} at {s}");
+            }
+        }
+        let done = |st: &State, id: &str| -> bool { is(st, &done_exp(id)) };
+        for (masks, truth, want) in [("Complete", true, true), ("Complete", false, false), ("Step08", true, false)] {
+            let mut st: State = State::new();
+            st.v.insert(hash_name(MASKS), V::E(hash_name(masks)));
+            st.v.insert(hash_name(TRUTH), V::B(truth));
+            assert_eq!(done(&st, ids[0]), want, "{masks} {truth}");
+        }
+        for (points, want) in [(0, false), (900, false), (999, false), (1000, true), (1100, true)] {
+            let mut st: State = State::new();
+            st.v.insert(hash_name("GhostShop_CouponNum"), V::I(points));
+            assert_eq!(done(&st, ids[1]), want, "{points}");
+        }
+        let songs: Vec<String> = v[2].gates();
+        for open in songs.iter().map(Some).chain([None]) {
+            let mut st: State = State::new();
+            st.v.extend(songs.iter().map(|f| (hash_name(f), V::B(Some(f) != open))));
+            assert_eq!(done(&st, ids[2]), open.is_none(), "{open:?}");
+        }
+        for (id, step, last) in [(ids[3], SCARECROW, "IntoTheFuture"), (ids[4], EPONA, "Ready")] {
+            for (s, want) in [(last, false), (DONE, true)] {
+                let mut st: State = State::new();
+                st.v.insert(hash_name(step), V::E(hash_name(s)));
+                assert_eq!(done(&st, id), want, "{id} at {s}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_side_quest_that_is_not_shown_adds_no_row_flag_or_text() {
+        let on: Plan = Plan { shuffle_frog_songs: true, ..Plan::default() };
+        let all: Vec<Card> = cards(&on).unwrap();
+        let files = |v: &[Card]| -> Vec<String> { v.iter().flat_map(|c| [row_id(&c.id), text_file(&c.id)]).collect() };
+        for (p, id) in [
+            (Plan { skip_mask_quest: true, ..on.clone() }, "OOTRR_MaskQuest"),
+            (Plan { shuffle_frog_songs: false, ..on.clone() }, "OOTRR_ZoraFrogs"),
+            (Plan { free_scarecrow: true, ..on.clone() }, "OOTRR_ScarecrowsSong"),
+            (Plan { skip_epona_race: true, ..on }, "OOTRR_Epona"),
+        ] {
+            let off: Vec<Card> = cards(&p).unwrap();
+            let ours: Vec<Card> = all.iter().filter(|c| c.id == id).cloned().collect();
+            assert_eq!((ours.len(), all.len()), (1, off.len() + 1), "{id}");
+            assert!(files(&ours).iter().all(|f| !files(&off).contains(f)), "{id}");
+            let shared: Vec<u32> = added_hashes(&ours).into_iter().filter(|h| *h != hash_name(card::ALWAYS) && added_hashes(&off).contains(h)).collect();
+            assert!(shared.is_empty(), "{id}");
+            assert!(off.iter().flat_map(Card::gates).all(|g| g == card::ALWAYS || !ours[0].gates().contains(&g)), "{id}");
+        }
+    }
+
+    #[test]
+    fn feat_the_side_quests_follow_the_settings_of_the_seed() {
+        use crate::settings::{Settings, Value};
+        use crate::slice::generate::{generate_data, GenOpts, Generated};
+        let d: Data = Data::load().unwrap();
+        let shown = |set: &[(&str, bool)]| -> Vec<String> {
+            let mut s: Settings = Settings::default();
+            for (k, v) in set {
+                s.set(k, Value::Bool(*v)).unwrap();
+            }
+            let g: Generated = generate_data(&d, &s, "side", &GenOpts::default()).unwrap();
+            let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+            let ids: [&str; 5] = ["OOTRR_MaskQuest", "OOTRR_BigPoes", "OOTRR_ZoraFrogs", "OOTRR_ScarecrowsSong", "OOTRR_Epona"];
+            log(&d, &g.seed_file, &p).unwrap().cards.into_iter().map(|c| c.id).filter(|id| ids.contains(&id.as_str())).collect()
+        };
+        assert_eq!(shown(&[]), ["OOTRR_MaskQuest", "OOTRR_BigPoes", "OOTRR_ScarecrowsSong"]);
+        let turned: [(&str, bool); 4] = [("skip_mask_quest", true), ("shuffle_frog_songs", true), ("free_scarecrow", true), ("skip_epona_race", false)];
+        assert_eq!(shown(&turned), ["OOTRR_BigPoes", "OOTRR_ZoraFrogs", "OOTRR_Epona"]);
     }
 
     #[test]
