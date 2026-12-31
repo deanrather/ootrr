@@ -114,6 +114,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::open_world::king_zora::ACTOR_PACK.to_string());
     out.extend(crate::map_tracker::sources());
     out.extend(crate::area_intros::SENSOR_MAPS.iter().map(|m| m.to_string()));
+    out.insert(crate::entr::story::RUTO.to_string());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }
@@ -148,6 +149,7 @@ mod tests {
         }
         let goron_sched: String = crate::gerudo_card::schedule_path("Npc_Goron_012_Child");
         assert!(l.iter().any(|x| *x == goron_sched), "missing {goron_sched}");
+        assert!(l.iter().any(|x| x == crate::entr::story::RUTO), "missing Ruto's room logic");
         assert!(l.windows(2).all(|w| w[0] < w[1]));
     }
 
