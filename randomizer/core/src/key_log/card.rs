@@ -1,0 +1,282 @@
+use std::collections::BTreeSet as BS;
+
+use crate::bool_exp::{tok, OP_BOOL, OP_NOT, OP_OR};
+use crate::byml::Node;
+use crate::error::{Error as E, Res};
+use crate::flags::hash_name;
+use crate::msbt::{from_markup, Tok};
+
+pub const OURS: &str = "OOTRR_";
+pub const STEP: &str = "Tracking";
+pub const DONE: &str = "Complete";
+pub const ALWAYS: &str = "OOTRR_Keys_Always_Exp";
+pub const ANY_FLAG: &str = "IsGet.Weapon_Sword_Kokiri";
+pub const BOX_SLOTS: usize = 5;
+pub const BODY_ROWS: usize = 4;
+pub const TITLE_CHARS: usize = 22;
+pub const LINE_CHARS: usize = 40;
+pub const BODY_CHARS: usize = 60;
+const TAG_SHOWN: &str = "00";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Single,
+    Header,
+    Child,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Line {
+    Shown(String),
+    Either { flag: String, yes: String, no: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Slot {
+    pub gate: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Card {
+    pub id: String,
+    pub kind: Kind,
+    pub title: String,
+    pub body: String,
+    pub heading: String,
+    pub lines: Vec<Line>,
+    pub step: &'static str,
+    pub intro: bool,
+}
+
+pub fn not_exp(flag: &str) -> String {
+    format!("{OURS}Not_{}_Exp", flag.replace('.', "_"))
+}
+
+pub fn number_tag(name: &str) -> Res<String> {
+    let n: u16 = u16::try_from(name.len()).map_err(|_| E::Format("key log: flag name too long"))?;
+    let mut hex: String = String::new();
+    for b in n.to_le_bytes().into_iter().chain(name.bytes()).chain([0xFF, 0xFF, 0x00]) {
+        hex.push_str(&format!("{b:02x}"));
+    }
+    Ok(format!("{{2.1:{hex}}}"))
+}
+
+fn counter(args: &[u8]) -> Res<String> {
+    let bad = || -> E { E::Format("key log: a counter tag has no flag name") };
+    let n: usize = args.first_chunk::<2>().map(|b| usize::from(u16::from_le_bytes(*b))).ok_or_else(bad)?;
+    let b: &[u8] = args.get(2..2 + n).ok_or_else(bad)?;
+    String::from_utf8(b.to_vec()).map_err(|_| bad())
+}
+
+pub fn counters(text: &str) -> Res<Vec<String>> {
+    from_markup(text)?
+        .iter()
+        .filter_map(|t| match t {
+            Tok::Code { grp: 2, kind: 1, args } => Some(counter(args)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn widest(text: &str) -> Res<usize> {
+    let mut s: String = String::new();
+    for t in from_markup(text)? {
+        match t {
+            Tok::Text(x) => s.push_str(&x),
+            Tok::Code { .. } => s.push_str(TAG_SHOWN),
+            Tok::Close { .. } => {}
+        }
+    }
+    Ok(s.split('\n').map(|r| r.chars().count()).max().unwrap_or(0))
+}
+
+fn always() -> Vec<Node> {
+    let any: u64 = u64::from(hash_name(ANY_FLAG));
+    vec![tok(OP_BOOL, Some(any)), tok(OP_BOOL, Some(any)), tok(OP_NOT, None), tok(OP_OR, None)]
+}
+
+impl Card {
+    pub fn slots(&self) -> Vec<Slot> {
+        self.lines
+            .iter()
+            .flat_map(|l| match l {
+                Line::Shown(text) => vec![Slot { gate: ALWAYS.to_string(), text: text.clone() }],
+                Line::Either { flag, yes, no } => vec![Slot { gate: flag.clone(), text: yes.clone() }, Slot { gate: not_exp(flag), text: no.clone() }],
+            })
+            .collect()
+    }
+
+    pub fn labels(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = vec![("Name".to_string(), self.title.clone())];
+        out.extend(["Ready", STEP, DONE].map(|s| (s.to_string(), self.body.clone())));
+        out.push((format!("{STEP}_NextAction"), self.heading.clone()));
+        out.extend(self.slots().into_iter().enumerate().map(|(i, s)| (format!("{STEP}_NextActionContent_{i:02}"), s.text)));
+        out
+    }
+
+    pub fn bools(&self) -> Vec<String> {
+        self.lines
+            .iter()
+            .filter_map(|l| match l {
+                Line::Either { flag, .. } => Some(flag.clone()),
+                Line::Shown(_) => None,
+            })
+            .collect()
+    }
+
+    pub fn ints(&self) -> Res<Vec<String>> {
+        let mut out: Vec<String> = Vec::new();
+        for (_, text) in self.labels() {
+            out.extend(counters(&text)?);
+        }
+        out.sort();
+        out.dedup();
+        Ok(out)
+    }
+
+    pub fn exps(&self) -> Vec<(String, Vec<Node>)> {
+        let shown: bool = self.lines.iter().any(|l| matches!(l, Line::Shown(_)));
+        let mut out: Vec<(String, Vec<Node>)> = Vec::new();
+        if shown {
+            out.push((ALWAYS.to_string(), always()));
+        }
+        out.extend(self.bools().iter().map(|f| (not_exp(f), vec![tok(OP_BOOL, Some(u64::from(hash_name(f)))), tok(OP_NOT, None)])));
+        out
+    }
+
+    pub fn check(&self) -> Res<()> {
+        let bad = |what: &str| -> Res<()> { Err(E::Msg(format!("key log: the card {} {what}", self.id))) };
+        if !self.id.starts_with(OURS) {
+            return bad("has an id without our prefix");
+        }
+        if self.title.is_empty() || widest(&self.title)? > TITLE_CHARS {
+            return bad("has no title or one too long for its pane");
+        }
+        if self.heading.is_empty() || self.heading.contains('\n') {
+            return bad("needs a heading of one row");
+        }
+        if self.body.split('\n').count() > BODY_ROWS || widest(&self.body)? > BODY_CHARS {
+            return bad("has a description too big for its pane");
+        }
+        if (self.kind == Kind::Header || self.step == DONE) && !self.lines.is_empty() {
+            return bad("cannot show lines");
+        }
+        let slots: Vec<Slot> = self.slots();
+        if slots.len() > BOX_SLOTS {
+            return bad("needs more lines than the menu has");
+        }
+        for s in &slots {
+            if s.text.contains('\n') || widest(&s.text)? > LINE_CHARS {
+                return bad("has a line too long for the box");
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn check_all(cards: &[Card]) -> Res<()> {
+    let mut seen: BS<&str> = BS::new();
+    for (i, c) in cards.iter().enumerate() {
+        c.check()?;
+        let bad = |what: &str| -> Res<()> { Err(E::Msg(format!("key log: the card {} {what}", c.id))) };
+        if !seen.insert(&c.id) {
+            return bad("is there twice");
+        }
+        let above: Option<Kind> = i.checked_sub(1).and_then(|j| cards.get(j)).map(|x| x.kind);
+        if c.kind == Kind::Child && !matches!(above, Some(Kind::Header | Kind::Child)) {
+            return bad("has no header above it");
+        }
+        if c.kind == Kind::Header && cards.get(i + 1).map(|x| x.kind) != Some(Kind::Child) {
+            return bad("is a header with no card under it");
+        }
+    }
+    if cards.iter().filter(|c| c.intro).count() > 1 {
+        return Err(E::Format("key log: the opening can show one card only"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(id: &str, kind: Kind) -> Card {
+        let lines: Vec<Line> = if kind == Kind::Header { Vec::new() } else { vec![Line::Shown("Found: 1".to_string())] };
+        Card { id: format!("{OURS}{id}"), kind, title: "Title".to_string(), body: "Body.".to_string(), heading: "Heading".to_string(), lines, step: STEP, intro: false }
+    }
+
+    fn either(flag: &str) -> Line {
+        Line::Either { flag: flag.to_string(), yes: "1/1".to_string(), no: "0/1".to_string() }
+    }
+
+    #[test]
+    fn a_number_tag_reads_back_as_its_flag_and_a_broken_one_is_refused() {
+        let a: String = number_tag("A.B").unwrap();
+        let b: String = number_tag("Other_Count").unwrap();
+        assert_eq!(counters(&a).unwrap(), ["A.B"]);
+        assert_eq!(counters(&format!("Keys: {a} ({b}/5 Found)")).unwrap(), ["A.B", "Other_Count"]);
+        assert!(counters("no tag").unwrap().is_empty());
+        assert!(counters("{2.1:0900412e42ffff00}").is_err());
+    }
+
+    #[test]
+    fn a_two_state_line_takes_the_flag_slot_then_its_negation() {
+        let mut c: Card = card("A", Kind::Single);
+        c.lines.push(either("Dungeon.Key"));
+        let gates: Vec<String> = c.slots().into_iter().map(|s| s.gate).collect();
+        assert_eq!(gates, [ALWAYS, "Dungeon.Key", "OOTRR_Not_Dungeon_Key_Exp"]);
+        let exps: Vec<(String, Vec<Node>)> = c.exps();
+        assert_eq!(exps.iter().map(|e| e.0.as_str()).collect::<Vec<&str>>(), [ALWAYS, "OOTRR_Not_Dungeon_Key_Exp"]);
+        assert_eq!(exps[1].1, vec![tok(OP_BOOL, Some(u64::from(hash_name("Dungeon.Key")))), tok(OP_NOT, None)]);
+    }
+
+    #[test]
+    fn a_card_the_menu_cannot_show_is_refused_by_name() {
+        type Break = fn(&mut Card);
+        let breaks: [(&str, Break); 12] = [
+            ("prefix", |c| c.id = "Keys".to_string()),
+            ("title", |c| c.title.clear()),
+            ("title", |c| c.title = "x".repeat(TITLE_CHARS + 1)),
+            ("heading", |c| c.heading.clear()),
+            ("heading", |c| c.heading.push('\n')),
+            ("description", |c| c.body = "\n".repeat(BODY_ROWS)),
+            ("description", |c| c.body = "x".repeat(BODY_CHARS + 1)),
+            ("more lines", |c| c.lines.extend([either("A"), either("B"), Line::Shown("6".to_string())])),
+            ("too long", |c| c.lines = vec![Line::Shown("x".repeat(LINE_CHARS + 1))]),
+            ("too long", |c| c.lines = vec![Line::Shown("a\nb".to_string())]),
+            ("cannot show", |c| c.kind = Kind::Header),
+            ("cannot show", |c| c.step = DONE),
+        ];
+        card("A", Kind::Single).check().unwrap();
+        for (what, f) in breaks {
+            let mut c: Card = card("A", Kind::Single);
+            f(&mut c);
+            let e: String = c.check().unwrap_err().to_string();
+            assert!(e.contains(what) && e.contains(&c.id), "{what}: {e}");
+        }
+        let mut full: Card = card("A", Kind::Single);
+        full.lines.extend([either("A"), either("B")]);
+        assert_eq!(full.slots().len(), BOX_SLOTS);
+        full.check().unwrap();
+    }
+
+    #[test]
+    fn a_list_with_a_lost_child_an_empty_header_a_twin_or_two_intros_is_refused() {
+        let h = |id: &str| -> Card { card(id, Kind::Header) };
+        let c = |id: &str| -> Card { card(id, Kind::Child) };
+        let s = |id: &str| -> Card { card(id, Kind::Single) };
+        check_all(&[s("A"), h("B"), c("C"), c("D"), h("E"), c("F")]).unwrap();
+        for (what, list) in [
+            ("twice", vec![s("A"), s("A")]),
+            ("no header", vec![c("A")]),
+            ("no header", vec![s("A"), c("B")]),
+            ("no card under", vec![h("A")]),
+            ("no card under", vec![h("A"), h("B"), c("C")]),
+            ("one card only", vec![Card { intro: true, ..s("A") }, Card { intro: true, ..s("B") }]),
+        ] {
+            let e: String = check_all(&list).unwrap_err().to_string();
+            assert!(e.contains(what), "{what}: {e}");
+        }
+    }
+}
