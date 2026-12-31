@@ -406,16 +406,20 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     )
 }
 
-pub(super) fn has_effect(es: &[Entry], rf: &mut Romfs, base: &str, key: &str) -> Result<bool, Fail> {
+pub(super) fn effect_user(es: &[Entry], base: &str) -> Result<Option<String>, Fail> {
     let Some(path) = refd_opt(es, &pk::actor_file(base), "Components/ELinkRef") else {
-        return Ok(false);
+        return Ok(None);
     };
     let file: By = By::parse(&find_entry(es, &path)?.data)?;
-    let Some(user) = file.root.get("UserName").and_then(Nd::as_str) else {
+    Ok(file.root.get("UserName").and_then(Nd::as_str).map(str::to_string))
+}
+
+pub(super) fn has_effect(es: &[Entry], rf: &mut Romfs, base: &str, key: &str) -> Result<bool, Fail> {
+    let Some(user) = effect_user(es, base)? else {
         return Ok(false);
     };
     let link: Link = Link::parse(&rf.read_zs(elink::FILE)?)?;
-    Ok(link.user(user).and_then(|u| link.find_key(u, key)).is_some())
+    Ok(link.user(&user).and_then(|u| link.find_key(u, key)).is_some())
 }
 
 pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {

@@ -76,6 +76,19 @@
         "after_attack_wander_frames": 60.0,
         "default_wander_frames": 30.0
       }
+    },
+    {
+      "op": "behavior",
+      "id": "attack_ward",
+      "card": "attack_ward",
+      "values": {
+        "command": "BasicAttack",
+        "chance": 35,
+        "player_only": false,
+        "look": "white_flame",
+        "scale": 1.0,
+        "break_sound": "AttackFail_Voice"
+      }
     }
   ]
 }

@@ -138,6 +138,9 @@ mod tests {
             assert!(l.iter().any(|x| *x == p), "missing {p}");
         }
         assert!(l.iter().any(|x| x == crate::difficulty::fast_redead::FILE), "missing fast redead death table");
+        for p in [crate::difficulty::elink::FILE, crate::difficulty::fx::EFFECT_INFO] {
+            assert!(l.iter().any(|x| x == p), "missing {p}");
+        }
         for p in [crate::difficulty::minions::DODONGO_PACK, crate::difficulty::minions::EGG_PACK] {
             assert!(l.iter().any(|x| x == p), "missing {p}");
         }

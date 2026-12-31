@@ -329,6 +329,9 @@ pub fn donor_sources() -> Vec<String> {
                 out.push(crate::difficulty::elink::FILE.to_string());
             }
         }
+        if r.enhanced.iter().any(|c| c.get("card").and_then(|v| v.as_str()) == Some(crate::fight::apply::behaviors::WARD_CARD)) {
+            out.extend([crate::difficulty::elink::FILE, crate::difficulty::fx::EFFECT_INFO].map(str::to_string));
+        }
     }
     out
 }
