@@ -42,6 +42,8 @@ const DYNAMIC: &str = "_Dynamic";
 const TITLE_AT: usize = 0x08;
 const ARRIVE: &str = "ArriveFrom";
 const TWIN_DIST_SQ: f32 = 2.25;
+const RESPAWN: &str = "RespawnTrigger";
+const OUT_HOLE: &str = "OutHole";
 
 pub fn stem(path: &str) -> &str {
     path.strip_prefix("Logic/").and_then(|s| s.strip_suffix(".ainb")).unwrap_or(path)
@@ -757,6 +759,32 @@ fn set_create(a: &mut Ainb, at: usize, on: bool) -> Res<()> {
 }
 
 fn adopt_one(a: &mut Ainb, m: &Member, rev: Option<&Reveal>, tell: Option<&str>, q: Option<usize>) -> Res<()> {
+fn fix_exit_create(a: &mut Ainb, at: usize) -> Res<()> {
+    let Some(cg) = a.find_in(at, BOOL, CREATE) else { return Ok(()) };
+    let Some(ci) = a.input(BOOL, cg) else { return Ok(()) };
+    let Ok(src) = usize::try_from(ci.src) else { return Ok(()) };
+    let Some(w) = out_word(a, src, ci.plug) else { return Ok(()) };
+    if a.s(w & 0x3fff_ffff) != OUT_HOLE {
+        return Ok(());
+    }
+    let Some(rg) = a.find_in(at, BOOL, RESPAWN) else { return Ok(()) };
+    let Some(ri) = a.input(BOOL, rg) else { return Ok(()) };
+    if ri.src != -1 {
+        return Ok(());
+    }
+    a.set_in_link(BOOL, cg, -1, 0)?;
+    a.set_in_flags(BOOL, cg, crate::ainb::build::IDLE)?;
+    a.set_in_val(BOOL, cg, &1u32.to_le_bytes())?;
+    a.set_in_link(BOOL, rg, ci.src, ci.plug)?;
+    a.set_in_flags(BOOL, rg, 0)?;
+    let hit: Vec<usize> = a.params[at].plugs.iter().enumerate().filter(|(_, p)| p.a == src as u32 && a.s(p.b) == CREATE).map(|(j, _)| j).collect();
+    let name: u32 = a.pool.add(RESPAWN);
+    for j in hit {
+        a.params[at].plugs[j].b = name;
+    }
+    Ok(())
+}
+
     logic::unused(a, &m.pick)?;
     let at: usize = node_named(a, &m.id)?;
     if a.role(at) != QUERY {
@@ -765,6 +793,7 @@ fn adopt_one(a: &mut Ainb, m: &Member, rev: Option<&Reveal>, tell: Option<&str>,
     if create_reads_arrive(a, at) {
         set_create(a, at, true)?;
     }
+    fix_exit_create(a, at)?;
     let dead: i16 = dead_of(a, at).ok_or_else(|| E::Msg(format!("enemy items: the node {} ({}) has no Dead output", m.id, a.el_name(at))))?;
     mark_read(a, at, dead)?;
     let create: (usize, i16) = match (rev, q) {

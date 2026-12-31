@@ -638,3 +638,34 @@ fn bug_dungeon_direction_twins_spawn_counted_enemy_and_suppress_twin() {
     assert_eq!((x.src, x.flags, u32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]])), (-1, idle, 0));
     let _ = std::fs::remove_dir_all(&work);
 }
+
+#[test]
+fn bug_out_hole_wired_to_create_moves_to_respawn_trigger() {
+    let Some(rf) = real() else { return };
+    let path: &str = "Logic/HidingHole_Level_Hole_15_Prefab_96c7.logic.module.ainb";
+    let raw: Vec<u8> = rf.read(path).unwrap();
+    let before: Ainb = Ainb::parse(&raw).unwrap();
+    let bad_node: usize = node_named(&before, "Enemy_BabyDodongo_62de").unwrap();
+    let ok_node: usize = node_named(&before, "Enemy_BabyDodongo_05f9").unwrap();
+    let bc: crate::ainb::Input = before.input(BOOL, before.find_in(bad_node, BOOL, CREATE).unwrap()).unwrap();
+    let br: crate::ainb::Input = before.input(BOOL, before.find_in(bad_node, BOOL, RESPAWN).unwrap()).unwrap();
+    assert!(bc.src >= 0 && br.src == -1, "vanilla Hole 15 miswiring should be present");
+    let bw: u32 = out_word(&before, bc.src as usize, bc.plug).unwrap();
+    assert_eq!(before.s(bw & 0x3fff_ffff), OUT_HOLE);
+
+    let adds: Vec<Member> = vec![
+        Member { id: "Enemy_BabyDodongo_62de".to_string(), pick: "Obj_Hammer_0001".to_string(), flag: "RandoEnm.e66e45bcac1adae2".to_string() },
+        Member { id: "Enemy_BabyDodongo_05f9".to_string(), pick: "Obj_Rupee_Blue_0001".to_string(), flag: "RandoEnm.7c24105ef26ff1ba".to_string() },
+    ];
+    let out: Vec<u8> = adopt(&raw, &adds).unwrap();
+    let after: Ainb = Ainb::parse(&out).unwrap();
+    assert!(audit(&after).is_empty());
+    for node in [bad_node, ok_node] {
+        let c: crate::ainb::Input = after.input(BOOL, after.find_in(node, BOOL, CREATE).unwrap()).unwrap();
+        let r: crate::ainb::Input = after.input(BOOL, after.find_in(node, BOOL, RESPAWN).unwrap()).unwrap();
+        assert_eq!((c.src, c.plug, c.flags, c.val.as_slice()), (-1, 0, crate::ainb::build::IDLE, 1u32.to_le_bytes().as_slice()));
+        assert_eq!((r.src, r.plug, r.flags), (bc.src, bc.plug, 0));
+        assert!(after.params[node].plugs.iter().any(|p| p.a == bc.src as u32 && after.s(p.b) == RESPAWN));
+        assert!(!after.params[node].plugs.iter().any(|p| p.a == bc.src as u32 && after.s(p.b) == CREATE));
+    }
+}
