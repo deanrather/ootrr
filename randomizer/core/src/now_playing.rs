@@ -366,7 +366,11 @@ pub fn apply(mod_root: &P, romfs: &P, heard: &[Heard]) -> Res<Vec<String>> {
 
 /// The cosmetics, then the song card when it is asked for.
 pub fn cosmetics(mod_root: &P, romfs: &P, c: &Cosmetics) -> Res<Vec<String>> {
+    let new_year: bool = crate::new_year::built(mod_root, romfs)?;
     let (mut notes, heard): (Vec<String>, Vec<Heard>) = cosmetic::apply_heard(mod_root, romfs, c)?;
+    if new_year {
+        crate::new_year::keep_boom(mod_root, romfs)?;
+    }
     if c.now_playing {
         notes.extend(apply(mod_root, romfs, &heard)?);
     }

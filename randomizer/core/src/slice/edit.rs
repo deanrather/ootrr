@@ -601,6 +601,15 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             }
             continue;
         }
+        if crate::new_year::is_new(&o.path) {
+            if rst.is_none() {
+                rst = Some(rsizetable::load(&mut rf)?);
+            }
+            if let Some(t) = rst.as_mut() {
+                grown += crate::staging::grow_out(&mut rf, t, &o)?;
+            }
+            continue;
+        }
         if o.new > o.old {
             if rst.is_none() {
                 rst = Some(rsizetable::load(&mut rf)?);

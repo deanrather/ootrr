@@ -3,7 +3,6 @@ use crate::rsizetable::hash;
 
 pub const FILE: &str = "ELink2/elink2.Product.110.belnk.zs";
 pub const VERSION: u32 = 0x24;
-/// The sound table: the same layout, one version older and with more user parameters.
 pub const SOUND_FILE: &str = "SLink2/slink2.Product.111.bslnk.zs";
 pub const SOUND_VERSION: u32 = 0x22;
 pub const HEAD: usize = 0x60;
@@ -12,7 +11,6 @@ pub const USER_HEAD: usize = 0x38;
 pub const TEXT: u32 = 1;
 pub const NONE: u64 = 0xFFFF_FFFF;
 pub const CONTAINER: u16 = 0xFFFF;
-/// The container kind that plays all its members together.
 pub const BLEND: u32 = 3;
 pub const ALIGN: usize = 8;
 
@@ -266,7 +264,6 @@ impl Link {
             offs.push(pos_at(b, offs_at + 8 * i)?);
         }
         let own: usize = 4 * u32_at(b, define_at + 4)? as usize;
-        // The sound table keeps one more table between that position and the first user.
         let users_at: usize = offs.iter().copied().min().ok_or_else(|| bad("elink: the file has no users"))?;
         let before: usize = pos_at(b, AT_USERS_FROM)?;
         let params_at: usize = define_at + u32_at(b, define_at)? as usize;
@@ -478,9 +475,6 @@ impl Link {
         Ok(idx)
     }
 
-    /// Adds a user with one container, `key`, that plays every one of `kids` (key, parameters) at
-    /// once. `like` is a user of the game with the same shape: its user parameters and the
-    /// condition its members carry are copied.
     pub fn add_blend_user(&mut self, name: &str, like: &str, key: &str, kids: &[(&str, Param)]) -> Res<usize> {
         let from: usize = self.user(like).ok_or_else(|| bad("elink: the user to copy is missing"))?;
         let t: User = self.users[from].clone();
@@ -521,12 +515,10 @@ impl Link {
         self.hashes.insert(place, u.hash);
         self.slots.insert(place, at);
         self.users.push(u);
-        // The padding after the hashes keeps the position table 8-aligned.
         self.gap = vec![0; 4 * (self.hashes.len() % 2)];
         Ok(at)
     }
 
-    /// Adds a copy of the user `like` whose every asset call goes through `edit`.
     pub fn copy_user(&mut self, name: &str, like: &str, edit: impl Fn(&Param) -> Res<Param>) -> Res<usize> {
         let from: usize = self.user(like).ok_or_else(|| bad("elink: the user to copy is missing"))?;
         let mut u: User = self.users[from].clone();

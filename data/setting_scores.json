@@ -78,7 +78,6 @@
   "random_fuses": {"true": {"randomness": 1, "difficulty": 1}},
   "random_start_location": {"true": {"randomness": 5, "difficulty": 2}},
   "remove_dungeon_blockages": {"true": {"randomness": 5}},
-  "sanity_logic_fix": {"true": {"randomness": -1}},
   "scrub_hint_text": {"true": {"randomness": -1}},
   "scrub_prices": {"wallet": {"randomness": 1, "difficulty": 1}},
   "shop_wallet_child": [{"at": 0}, {"at": 5}, {"at": 10}, {"at": 15}, {"at": 20}, {"at": 25}, {"at": 30}, {"at": 35}, {"at": 40}, {"at": 45}, {"at": 50}, {"at": 55}, {"at": 60}, {"at": 65}, {"at": 70}, {"at": 75, "difficulty": -1}, {"at": 80, "difficulty": -1}, {"at": 85, "difficulty": -1}, {"at": 90, "difficulty": -1}, {"at": 95, "difficulty": -1}, {"at": 100, "difficulty": -1}],

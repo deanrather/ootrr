@@ -1,11 +1,3 @@
-//! New Years Nights: fireworks in the night sky. So far a test mod for Hyrule Field only.
-//!
-//! The launcher is a copy of the game's Ganon's Castle thunder actor. Its graph waits a random
-//! time, then OneShotXLinkEmitThunder plays the effect key "thunder" somewhere around the camera,
-//! with the sound following. The copy gets a day/night check in front of that node, its own effect
-//! user (sparks that climb, a tinted burst, a point light, smoke), its own sound and distances. The thunder actors of the game
-//! are left alone.
-
 use std::path::Path as P;
 
 use crate::ainb::build::Spec;
@@ -22,21 +14,20 @@ use crate::sarc::{self, Entry};
 use crate::staging::{self, Committed, Out};
 use crate::zs;
 
+pub const SETTING: &str = "new_years_nights";
+pub const NUM: u16 = 1231;
+pub const LABEL: &str = "New Years Nights";
+pub const TIP: &str = "Fireworks light up the sky over Hyrule Field at night.";
+
 pub const BASE: &str = "EftLoc_GanonCastleThunder_00";
-/// The storm thunder, heard from far away as a dull boom.
 pub const BOOM: &str = "EftLoc_BasicThunder_00";
-/// The copy of it that waits for the shell to climb.
 pub const SOUND: &str = "EftLoc_OotrrFireworkBoom";
-/// Which effect file each effect user loads.
 pub const FILES: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
-/// The smoke over burning Kakariko, as seen from Death Mountain Trail, and the file it is in.
 pub const KAK_SMOKE: &str = "Env_Smoke_Kakariko_01";
 pub const KAK_FILE: &str = "EftLoc_DeathMtTrail_Kakariko_Fire_00";
-/// A puff from the set every scene loads.
 pub const PUFF: &str = "Obj_BombFlower_Appear_Smoke_00";
 pub const FLAME: &str = "Wpn_NormalArrow_Burn_Loop_00";
 pub const ORB: &str = "Npc_Navi_Wait_00";
-/// A plain "play all of these" effect user to copy the shape of.
 pub const GROUP: &str = "Eftloc_GoronCity_RiseSmoke_00";
 pub const KEY: &str = "thunder";
 pub const LIGHT: &str = "Ply_Burn_PoinrLight_00";
@@ -55,11 +46,8 @@ const SCALE: u32 = 13;
 const POS_Y: u32 = 15;
 const RGB: [u32; 3] = [20, 21, 22];
 const BITS: u32 = 29;
-/// The delay among the sound parameters.
 const SOUND_DELAY: u32 = 14;
 
-/// Launchers around Hyrule Field, each firing two of the shells: by the middle, Kakariko, the
-/// castle, Gerudo Valley, the Lost Woods, Lake Hylia and Lon Lon Ranch.
 pub const SITES: [([f32; 3], [usize; 2]); 7] = [
     ([100.0, 150.0, 200.0], [0, 1]),
     ([200.0, 160.0, 40.0], [2, 3]),
@@ -76,16 +64,12 @@ pub struct Shell {
     pub effect: &'static str,
     pub rgb: [f32; 3],
     pub scale: f32,
-    /// The effect that climbs before the burst, and its size.
     pub spark: (&'static str, f32),
-    /// The smoke left behind, and its size.
     pub smoke: (&'static str, f32),
-    /// Metres above the camera, and the nearest and furthest distance from it.
     pub height: f32,
     pub reach: [f32; 2],
 }
 
-/// Each look has its own colour, so they can be told apart in game.
 pub const SHELLS: [Shell; 5] = [
     Shell { name: "EftLoc_OotrrFirework_Red", effect: "Wpn_Explosion_Air_00", rgb: [1.0, 0.1, 0.1], scale: 8.0, spark: (FLAME, 12.0), smoke: (KAK_SMOKE, 0.5), height: 80.0, reach: [100.0, 200.0] },
     Shell { name: "EftLoc_OotrrFirework_Gold", effect: "RctHit_Arrow_Light_Finish_00", rgb: [1.0, 0.8, 0.2], scale: 20.0, spark: (ORB, 12.0), smoke: (KAK_SMOKE, 1.0), height: 100.0, reach: [140.0, 260.0] },
@@ -94,23 +78,17 @@ pub const SHELLS: [Shell; 5] = [
     Shell { name: "EftLoc_OotrrFirework_Purple", effect: "Obj_TokenGold_GetAir_00", rgb: [0.8, 0.2, 1.0], scale: 20.0, spark: (ORB, 12.0), smoke: (PUFF, 20.0), height: 80.0, reach: [80.0, 160.0] },
 ];
 
-/// Frames between two shells of one launcher. Fourteen launchers make about one shell every 16.
 pub const WAIT: [f32; 2] = [120.0, 330.0];
-/// Frames a shell climbs, and the sparks that draw its way up.
 pub const CLIMB: f32 = 45.0;
 pub const SPARKS: usize = 12;
 pub const SPARK_FRAMES: f32 = 5.0;
 pub const LIGHT_SCALE: f32 = 40.0;
 pub const LIGHT_FRAMES: f32 = 30.0;
-/// The smoke starts as the burst fades. Both smokes get an end, since the Kakariko one loops.
 pub const SMOKE_AFTER: f32 = 10.0;
 pub const SMOKE_FRAMES: f32 = 30.0;
 
-/// Room for a launcher's file of a kind the size table never lists (the game leaves the thunder
-/// actor's own out too). Too much costs nothing, too little crashes.
 const SPARE: u64 = 0x4000;
 
-/// The size for such a file, or none when the table can tell: the game's own file is listed.
 pub fn spare_size(t: &Rst, pack: &str, file: &str, len: usize) -> Option<u32> {
     let s: &Shell = SHELLS.iter().find(|s| pack == pack_path(s.name))?;
     if t.get(&file.replace(s.name, BASE)).is_some() {
@@ -119,7 +97,6 @@ pub fn spare_size(t: &Rst, pack: &str, file: &str, len: usize) -> Option<u32> {
     u32::try_from(rsizetable::align(len as u64) + SPARE).ok()
 }
 
-/// The pack a launcher's files learn their sizes from.
 pub fn pack_peer(pack: &str) -> Option<String> {
     SHELLS.iter().any(|s| pack == pack_path(s.name)).then(|| pack_path(BASE))
 }
@@ -128,7 +105,6 @@ fn pack_path(name: &str) -> String {
     format!("Pack/Actor/{name}.pack.zs")
 }
 
-/// The stored number nearest `v`, which may be off by `slack`.
 fn stored(l: &Link, v: f32, slack: f32) -> Res<u32> {
     let i: u32 = l.nearest_f32(v, 0.0, 1000.0).ok_or(E::Format("new year: the link table stores no numbers"))?;
     let got: f32 = l.direct(i as usize).map(f32::from_bits).unwrap_or(f32::NAN);
@@ -139,7 +115,6 @@ fn stored(l: &Link, v: f32, slack: f32) -> Res<u32> {
     }
 }
 
-/// One effect of a shell.
 struct Part<'a> {
     effect: &'a str,
     scale: f32,
@@ -149,7 +124,6 @@ struct Part<'a> {
     frames: Option<f32>,
 }
 
-/// The game's thunder call with another effect, colour, size, height and time.
 fn call(l: &mut Link, key: &str, x: &Part) -> Res<Param> {
     let u: usize = l.user(BASE).ok_or(E::Format("new year: the thunder has no effect user"))?;
     let c: usize = l.find_key(u, KEY).ok_or(E::Format("new year: the thunder has no effect"))?;
@@ -175,8 +149,6 @@ fn call(l: &mut Link, key: &str, x: &Part) -> Res<Param> {
     Ok(p)
 }
 
-/// Everything one shell plays: sparks one above the other, each later and closer to the last as
-/// the shell slows, then the burst with its light, then the smoke.
 fn parts(s: &Shell) -> Vec<(String, Part<'static>)> {
     let mut v: Vec<(String, Part)> = Vec::new();
     for i in 0..SPARKS {
@@ -204,7 +176,6 @@ pub fn link(raw: &[u8]) -> Res<Vec<u8>> {
     l.write()
 }
 
-/// The storm thunder again, as late as the burst.
 pub fn sound(raw: &[u8]) -> Res<Vec<u8>> {
     let mut l: Link = Link::parse(raw)?;
     let late: u32 = stored(&l, CLIMB, 0.5)?;
@@ -212,8 +183,6 @@ pub fn sound(raw: &[u8]) -> Res<Vec<u8>> {
     l.write()
 }
 
-/// Has the shells with the Kakariko smoke load the file it is in. The others need no file: all
-/// their effects are in the set every scene loads.
 pub fn files(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let d: &mut Node = y.root.get_mut("BinaryDict").ok_or(E::Format("new year: the effect file list has no users"))?;
@@ -226,8 +195,6 @@ pub fn files(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-/// The thunder graph with its emit node behind a night check. By day the node's place is taken
-/// by one that succeeds at once, so the graph goes back to waiting.
 pub fn graph(raw: &[u8], title: &str) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let [emit] = a.find_els(EMIT)[..] else {
@@ -338,26 +305,74 @@ pub fn place(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-pub fn stage(rf: &mut Romfs) -> Res<Vec<Out>> {
-    let mut out: Vec<Out> = vec![staging::rewrite(rf, elink::FILE, link)?, staging::rewrite(rf, elink::SOUND_FILE, sound)?, staging::rewrite(rf, FILES, files)?];
-    let (a, g): (Vec<u8>, Vec<u8>) = (rf.read_zs(rows::ACTOR_INFO)?, rf.read_zs(rows::GAME_ACTOR_INFO)?);
-    let (a, g): (Vec<u8>, Vec<u8>) = actor_rows(&a, &g)?;
-    out.push(staging::rewrite(rf, rows::ACTOR_INFO, |_| Ok(a))?);
-    out.push(staging::rewrite(rf, rows::GAME_ACTOR_INFO, |_| Ok(g))?);
+pub fn is_new(path: &str) -> bool {
+    pack_peer(path).is_some()
+}
+
+pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, work: &P) -> Res<()> {
+    staging::edit_staged(rf, more, work, elink::FILE, true, link)?;
+    staging::edit_staged(rf, more, work, elink::SOUND_FILE, true, sound)?;
+    staging::edit_staged(rf, more, work, FILES, true, files)?;
+    let mut game: Vec<u8> = Vec::new();
+    staging::edit_staged(rf, more, work, rows::GAME_ACTOR_INFO, true, |g| {
+        game = g.to_vec();
+        Ok(game.clone())
+    })?;
+    let mut games: Vec<u8> = Vec::new();
+    staging::edit_staged(rf, more, work, rows::ACTOR_INFO, true, |a| {
+        let (a, g): (Vec<u8>, Vec<u8>) = actor_rows(a, &game)?;
+        games = g;
+        Ok(a)
+    })?;
+    staging::edit_staged(rf, more, work, rows::GAME_ACTOR_INFO, true, |_| Ok(games))?;
     let base: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_path(BASE))?)?;
     for s in &SHELLS {
         let b: Vec<u8> = pack(&base, s)?;
-        out.push(Out { path: pack_path(s.name), z: zs::compress_raw(&b, Some(PACK_DICT))?, old: 0, new: b.len() });
+        more.push(Out { path: pack_path(s.name), z: zs::compress_raw(&b, Some(PACK_DICT))?, old: 0, new: b.len() });
     }
     for m in MAPS {
-        out.push(staging::rewrite(rf, m, place)?);
+        staging::edit_staged(rf, more, work, m, true, place)?;
     }
-    Ok(out)
+    Ok(())
+}
+
+fn has_boom(raw: &[u8]) -> Res<bool> {
+    Ok(Link::parse(raw)?.user(SOUND).is_some())
+}
+
+fn table_of(mod_root: &P, rf: &mut Romfs) -> Res<Option<(std::path::PathBuf, Vec<u8>)>> {
+    let p: std::path::PathBuf = mod_root.join("romfs").join(elink::SOUND_FILE);
+    if !p.is_file() {
+        return Ok(None);
+    }
+    let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(&p)?)?;
+    Ok(Some((p, raw)))
+}
+
+pub fn built(mod_root: &P, romfs: &P) -> Res<bool> {
+    if !mod_root.join("romfs").join(pack_path(SHELLS[0].name)).is_file() {
+        return Ok(false);
+    }
+    Ok(table_of(mod_root, &mut Romfs::open(romfs)?)?.is_some())
+}
+
+pub fn keep_boom(mod_root: &P, romfs: &P) -> Res<()> {
+    let mut rf: Romfs = Romfs::open(romfs)?;
+    let Some((p, raw)) = table_of(mod_root, &mut rf)? else {
+        return Ok(());
+    };
+    if has_boom(&raw)? {
+        return Ok(());
+    }
+    let z: Vec<u8> = rf.read(elink::SOUND_FILE)?;
+    std::fs::write(&p, zs::compress_raw(&sound(&raw)?, zs::dict_of(&z))?)?;
+    Ok(())
 }
 
 pub fn testmod(root: &P, load: &P, name: &str) -> Res<Committed> {
     let mut rf: Romfs = Romfs::open(root)?;
-    let outs: Vec<Out> = stage(&mut rf)?;
+    let mut outs: Vec<Out> = Vec::new();
+    stage(&mut rf, &mut outs, &load.join("none"))?;
     staging::commit(&mut rf, load, name, &outs, None)
 }
 
@@ -433,7 +448,6 @@ mod tests {
         for (x, y) in a.calls.iter().zip(&b.calls).filter(|c| c.0.asset() != elink::CONTAINER) {
             let (p, q) = (now.param_at(x.param_pos()).unwrap(), now.param_at(y.param_pos()).unwrap());
             assert_eq!(now.direct(q.get(SOUND_DELAY).unwrap() as usize).map(f32::from_bits), Some(CLIMB));
-            // The storm thunder has a delay of its own, drawn at random, which the fixed one replaces.
             let rest = |p: &Param| p.pairs().into_iter().filter(|v| v.0 != SOUND_DELAY).collect::<Vec<_>>();
             assert_eq!(rest(p), rest(q));
         }
@@ -497,7 +511,8 @@ mod tests {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
-        let outs: Vec<Out> = stage(&mut rf).unwrap();
+        let mut outs: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut outs, &P::new("ootrr no such folder")).unwrap();
         assert_eq!(outs.len(), 5 + SHELLS.len() + MAPS.len());
         let mut t: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
         for o in &outs {
@@ -523,7 +538,63 @@ mod tests {
         }
     }
 
-    /// Writes the test mod to `OOTRR_NEW_YEAR_OUT`.
+    #[test]
+    fn a_seed_with_shuffled_music_keeps_the_fireworks_and_their_sound() {
+        use crate::cosmetic::{Cosmetics, Music};
+        use crate::settings::model::Value;
+        if game().is_none() {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        }
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        let base: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-new-year-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(SETTING, Value::Bool(true)).unwrap();
+        s.set(crate::winter::SETTING, Value::Bool(true)).unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate(&s, "new year").unwrap();
+        let made: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &root, &base, "ootrr-new-year", crate::modpack::Host::Longshot).unwrap();
+        let at: std::path::PathBuf = made.root;
+        let mut rf: Romfs = game().unwrap();
+        let mut read = |f: &str| -> Vec<u8> { rf.zs.decompress(&std::fs::read(at.join("romfs").join(f)).unwrap()).unwrap() };
+        let plain: Vec<u8> = read(elink::SOUND_FILE);
+        assert!(has_boom(&plain).unwrap());
+        assert!(built(&at, &root).unwrap());
+        let c: Cosmetics = Cosmetics { music: Music::Grouped, seed: "new year".into(), ..Cosmetics::default() };
+        for _ in 0..2 {
+            crate::now_playing::cosmetics(&at, &root, &c).unwrap();
+            let now: Vec<u8> = read(elink::SOUND_FILE);
+            assert!(has_boom(&now).unwrap());
+            assert!(now != plain, "the music is shuffled");
+        }
+        let t: Rst = Rst::parse(&read(rsizetable::TABLE_PATH)).unwrap();
+        let mut all: Vec<String> = SHELLS.iter().map(|s| pack_path(s.name)).collect();
+        all.extend([elink::FILE, elink::SOUND_FILE, FILES, rows::ACTOR_INFO, rows::GAME_ACTOR_INFO].map(String::from));
+        all.extend(MAPS.map(String::from));
+        for f in &all {
+            let b: Vec<u8> = read(f);
+            assert!(t.get(f).is_some_and(|n| n as usize > b.len()), "{f} has room");
+            if f.starts_with("Pack/") {
+                for e in sarc::parse(&b).unwrap() {
+                    assert!(t.get(&e.name).is_some_and(|n| n as usize > e.data.len()), "{} has room", e.name);
+                }
+            }
+        }
+        for f in [rows::ACTOR_INFO, rows::GAME_ACTOR_INFO] {
+            let y: Byml = Byml::parse(&read(f)).unwrap();
+            for s in &SHELLS {
+                rows::need(&y, s.name, f).unwrap();
+            }
+        }
+        for m in MAPS {
+            let y: Byml = Byml::parse(&read(m)).unwrap();
+            let n: usize = y.root.get("Actors").unwrap().as_arr().unwrap().iter().filter(|x| x.get("Gyaml").and_then(|g| g.as_str()).is_some_and(|g| SHELLS.iter().any(|s| s.name == g))).count();
+            assert_eq!(n, 2 * SITES.len(), "{m}");
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn write_the_test_mod() {
         let (Some(root), Some(out)) = (ootrr_game::test_romfs::env_os(), std::env::var_os("OOTRR_NEW_YEAR_OUT")) else {
