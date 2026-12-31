@@ -395,6 +395,7 @@ mod tests {
         ours.push(crate::ap::saved::hash(crate::open_world::trade::GIVEN));
         ours.extend(crate::boss_kills::ALL.iter().map(|(_, n)| key(n)));
         ours.extend(crate::flair::state::SAVED_COUNTERS.iter().flat_map(|(n, c)| [key(n), key(c)]));
+        ours.extend(crate::bean_gold::flags().iter().map(|n| key(n)));
         // The gold twins of breakables: a saved flag per location, a saved row per twin and per revealed pickup.
         ours.extend(d.pots.locs.iter().filter_map(|l| crate::pot_slice::twin::flag_of(l.refs.iter().map(|r| r.hash))).map(|f| crate::ap::saved::hash(&f)));
         // A shuffled holder that grew back on every visit gets a permanent row of its own.
