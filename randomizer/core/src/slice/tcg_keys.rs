@@ -1175,13 +1175,10 @@ mod tests {
         }
     }
 
-    fn quest() -> Vec<crate::quest_events::Ev> {
-        vec![crate::quest_events::Ev { key: "Lacs", title: "Ganon's Key", after: "x", goal: crate::medal_gate::Goal::Medallions(6) }]
-    }
-
     fn add_both(b: &mut Bf) {
+        let v: Vec<crate::key_log::Card> = crate::key_log::cards(&crate::key_log::Plan::default()).unwrap();
         let _: usize = crate::dungeon_credit::gets::add_key_sweep(b, &[sweep_credit()]).unwrap();
-        let _: usize = crate::key_log::add_get_check(b, &[], &quest()).unwrap();
+        let _: usize = crate::key_log::add_get_check(b, &v[..1]).unwrap();
     }
 
     #[test]
