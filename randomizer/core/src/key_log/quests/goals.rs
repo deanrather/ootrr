@@ -51,7 +51,7 @@ fn light_arrows(g: Goal) -> Res<Quest> {
         tallies: c.tallies,
         any: Vec::new(),
         least: c.least,
-        objectives: vec![Objective { id: format!("{LACS_ID}_Objective"), name: "Earn the Light Arrows".to_string(), tasks: vec![Task::Counter { done: c.done, text: c.text }, visit], unlock: None }],
+        objectives: vec![Objective { id: format!("{LACS_ID}_Objective"), name: "Earn the Light Arrows".to_string(), tasks: vec![Task::Counter { done: c.done, text: c.text }, visit] }],
     })
 }
 
@@ -68,7 +68,7 @@ fn rainbow_bridge(g: Goal) -> Res<Quest> {
         tallies: c.tallies,
         any: Vec::new(),
         least: c.least,
-        objectives: vec![Objective { id: format!("{BRIDGE_ID}_Objective"), name: "Build the Bridge".to_string(), tasks: vec![Task::Counter { done: c.done, text: c.text }, visit], unlock: None }],
+        objectives: vec![Objective { id: format!("{BRIDGE_ID}_Objective"), name: "Build the Bridge".to_string(), tasks: vec![Task::Counter { done: c.done, text: c.text }, visit] }],
     })
 }
 

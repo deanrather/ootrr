@@ -58,7 +58,6 @@ const SINGLE_PANEL: &str = "Meet_DekuTree";
 const QUIET: &str = "IsNotChangeAdventureLog";
 const PREFIX: &str = "OOTRRKeys";
 const SHOWS_FALSE: &str = "IsDisplayGameDataFalse";
-const SKIPS_UNOPENED: &str = "IsSingleChallenge";
 const CHECKLIST_KEYS: [&str; 3] = ["NextActionContent", "UseNextActionContentStep", SHOWS_FALSE];
 const TRUE: u32 = 0;
 const FALSE: u32 = 1;
@@ -315,9 +314,6 @@ pub fn edit_menu(y: &mut Byml, cards: &[Card]) -> Res<usize> {
             };
             x.set("ChallengeShort", Node::Str(c.id.clone()));
             let gates: Vec<Node> = c.gates().into_iter().map(Node::Str).collect();
-            if c.unlock.is_some() {
-                x.set(SKIPS_UNOPENED, Node::Bool(true));
-            }
             if c.shows_false() {
                 x.set(SHOWS_FALSE, Node::Bool(true));
             }
@@ -753,7 +749,7 @@ mod tests {
                 tallies: Vec::new(),
                 any: Vec::new(),
                 least: Vec::new(),
-                objectives: flags.iter().enumerate().map(|(i, f)| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Part {i}"), tasks: vec![task(f)], unlock: None }).collect(),
+                objectives: flags.iter().enumerate().map(|(i, f)| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Part {i}"), tasks: vec![task(f)] }).collect(),
             }
         };
         quest::lower(&[quest("One", &[ANY_FLAG]), quest("Three", &[ANY_FLAG, crate::bool_exp::TEMPLATE, "IsGet.Item_Melody_TimeSong"])]).unwrap()
@@ -1083,41 +1079,13 @@ mod tests {
         }
     }
 
-    const UNLOCKS: [(&str, &[&str]); 30] = [
-        ("Keys_ForestTemple", &["DungeonInfo.ForestTemple.SmallKeyTotalNum", "DungeonInfo.ForestTemple.IsGetBossKey"]),
-        ("Keys_FireTemple", &["DungeonInfo.FireTemple.SmallKeyTotalNum", "DungeonInfo.FireTemple.IsGetBossKey"]),
-        ("Keys_WaterTemple", &["DungeonInfo.WaterTemple.SmallKeyTotalNum", "DungeonInfo.WaterTemple.IsGetBossKey"]),
-        ("Keys_ShadowTemple", &["DungeonInfo.ShadowTemple.SmallKeyTotalNum", "DungeonInfo.ShadowTemple.IsGetBossKey"]),
-        ("Keys_SpiritTemple", &["DungeonInfo.SpiritTemple.SmallKeyTotalNum", "DungeonInfo.SpiritTemple.IsGetBossKey"]),
-        ("Keys_BottomOfTheWell", &["DungeonInfo.BottomOfTheWell.SmallKeyTotalNum"]),
-        ("Keys_GerudoTrainingGround", &["DungeonInfo.GerudoTrainingGround.SmallKeyTotalNum"]),
-        ("Keys_InsideGanonCastle", &["DungeonInfo.InsideGanonCastle.SmallKeyTotalNum", "DungeonInfo.InsideGanonCastle.IsGetBossKey"]),
-        ("Keys_GerudoFortress", &["DungeonInfo.GerudoFortress.SmallKeyNum", "DungeonInfo.GerudoFortress.SmallKeyTotalNum"]),
-        ("Keys_TreasureChestGame", &["DungeonInfo.FinalBattleField.SmallKeyNum"]),
-        ("Silver_BottomOfTheWell", &["BottomOfTheWell_Level_Room_09_A_SilverRupee_GetAll"]),
-        ("Silver_IceCavern", &["IceCavern_Room05_Unlocked", "IceCavern_Room06_SilverRupeeGet"]),
-        ("Silver_GerudoTrainingGround", &["GerudoTrainingGround_Dungeon_Room02_SilverRupee", "GerudoTrainingGround_Dungeon_Room09_SilverRupee"]),
-        ("Silver_ShadowTemple", &["ShadowTemple_RoomB2FC_Cleared", "ShadowTemple_RoomB3FB4FE_Cleared_01"]),
-        ("Silver_SpiritTemple", &["SpiritTemple_Room05_BoardNet_On", "SpiritTemple_Room16_Unlocked"]),
-        ("Silver_InsideGanonCastle", &["InsideGanonCastle_Dungeon_Room03_SilverRupee", "InsideGanonCastle_Dungeon_Room16_SilverRupee"]),
-        ("Minigames_CastleTown", &["IsVisitLocation.Market", "MiniGame_ChoiceTreasure_IsClear"]),
-        ("Minigames_Kakariko", &["IsVisitLocation.KakarikoVillage", "IsVisitLocation.Graveyard", "MiniGame_CatchCucco_IsCompleted"]),
-        ("Minigames_RanchFortress", &["IsVisitLocation.LonLonRanch", "IsVisitLocation.IngoRanch", "IsVisitLocation.GerudoFortress", "MiniGame_HorseRace_IsNewRecord"]),
-        ("Minigames_Waterside", &["IsVisitLocation.ZoraRiver", "IsVisitLocation.ZoraDomain", "IsVisitLocation.LakeHylia", "MiniGame_Diving_Cleared"]),
-        ("Minigames_LostWoods", &["IsVisitLocation.LostWood", "Npc_SkullKid_Child_IsGetHeartPiece"]),
-        ("Foes_Forest", &["IsVisitLocation.KokiriForest", "IsVisitLocation.LostWood", "IsVisitLocation.SacredForestMeadow", "IsVisitLocation.InsideTheDekuTree", "IsVisitLocation.ForestTemple", "Ootrr_EnemySoul_Region_SFM"]),
-        ("Foes_DeathMountain", &["IsVisitLocation.DeathMountainTrail", "IsVisitLocation.DeathMountainCrater", "IsVisitLocation.GoronCity", "IsVisitLocation.DodongoCavern", "IsVisitLocation.FireTemple", "Ootrr_EnemySoul_Region_DMT"]),
-        ("Foes_ZoraWaters", &["IsVisitLocation.ZoraRiver", "IsVisitLocation.ZoraDomain", "IsVisitLocation.ZoraFountain", "IsVisitLocation.InsideJabuJabuBelly", "IsVisitLocation.IceCavern", "Ootrr_EnemySoul_Region_Ice"]),
-        ("Foes_Kakariko", &["IsVisitLocation.KakarikoVillage", "IsVisitLocation.Graveyard", "IsVisitLocation.BottomOfTheWell", "IsVisitLocation.ShadowTemple", "Ootrr_EnemySoul_Region_Well"]),
-        ("Foes_HyruleField", &["IsVisitLocation.HyruleField", "IsVisitLocation.LonLonRanch", "IsVisitLocation.IngoRanch", "IsVisitLocation.LakeHylia", "IsVisitLocation.GerudoValley", "IsVisitLocation.WaterTemple", "Ootrr_EnemySoul_Region_HField"]),
-        ("Foes_Desert", &["IsVisitLocation.GerudoFortress", "IsVisitLocation.GerudoTrainingGround", "IsVisitLocation.HountedWasteland", "IsVisitLocation.DesertColossus", "IsVisitLocation.SpiritTemple", "Ootrr_EnemySoul_Region_Waste"]),
-        ("Foes_Castle", &["IsVisitLocation.Market", "IsVisitLocation.TimeTemple", "IsVisitLocation.HyruleCastle", "IsVisitLocation.GanonCastle", "IsVisitLocation.InsideGanonCastle", "Ootrr_EnemySoul_Region_GanonC"]),
+    const UNLOCKS: [(&str, &[&str]); 2] = [
         ("Trading", &["IsGet.Item_PocketCucco", "IsGet.Item_ClaimCheck", "OOTRR_TradeGiven_PocketCucco"]),
         ("Beans", &["Get_MagicBeans", "IsPlantedMagicBean_SmallFarm.176409868210268833", "OOTRR_BeanGold_ZoraRiver", "Gimmick_MagicBeanSoil_KokiriForest", "Gimmick_MagicBeanSoil_ZoraRiver02"]),
     ];
 
     #[test]
-    fn feat_each_hidden_card_shows_with_its_first_find_or_visit_and_stays_hidden_without_one() {
+    fn feat_only_trading_and_beans_hide_and_each_shows_with_its_first_find() {
         use crate::flow_sim::{run::{End, Fin, Mach, Sim}, state::{State, V}};
         let Some(mut rf) = real() else { return };
         let v: Vec<Card> = everything();
@@ -1126,19 +1094,6 @@ mod tests {
         check_flags(&y, &v).unwrap();
         let hidden: BS<&str> = v.iter().filter(|c| c.unlock.is_some()).map(|c| c.id.strip_prefix(OURS).unwrap()).collect();
         assert_eq!(hidden, UNLOCKS.iter().map(|u| u.0).collect::<BS<&str>>());
-        assert_eq!((v.len(), hidden.len()), (57, 30));
-        let mut finds: BM<String, BS<&str>> = BM::new();
-        for (id, signals) in UNLOCKS {
-            for s in signals {
-                finds.entry(s.to_string()).or_default().insert(id);
-            }
-        }
-        for tag in silver::rooms().unwrap().iter().map(|r| r.tag) {
-            let solved: &str = silver::room(tag).unwrap().solved[0];
-            let area: &str = solved.split('_').next().unwrap();
-            let id: &str = UNLOCKS.iter().map(|u| u.0).find(|u| u.strip_prefix("Silver_") == Some(area)).unwrap();
-            finds.entry(silver::count_flag(tag).unwrap()).or_default().insert(id);
-        }
         let mut sims: Vec<Sim> = counting(&mut rf, &y, &v);
         for (sim, (flow, entry)) in sims.iter_mut().zip([(BOOT_FLOW, UPDATE), (GET_FLOW, GET_CHECK)]) {
             let mut run = |st: State| -> (State, BS<&str>) {
@@ -1150,19 +1105,19 @@ mod tests {
                 (fin.m.st.clone(), shown)
             };
             assert_eq!(run(State::new()).1, BS::new(), "{entry}: a fresh save");
-            for (name, want) in &finds {
+            for (id, name) in UNLOCKS.iter().flat_map(|(id, finds)| finds.iter().map(move |f| (*id, *f))) {
                 let mut st: State = State::new();
                 let one: V = if hashes(&y, "Int").contains(&hash_name(name)) { V::I(1) } else { V::B(true) };
                 st.v.insert(hash_name(name), one);
                 let (after, shown): (State, BS<&str>) = run(st);
-                assert_eq!(&shown, want, "{name} {entry}");
+                assert_eq!(shown, BS::from([id]), "{name} {entry}");
                 assert_eq!(run(after.clone()).0.v, after.v, "{name} {entry}: a second run changes nothing");
             }
         }
     }
 
     #[test]
-    fn feat_only_a_card_with_an_unlock_is_a_child_row_the_menu_leaves_out_before_it_opens() {
+    fn bug_a_child_row_is_never_marked_as_a_single_row_so_it_stays_indented() {
         let Some(mut rf) = real() else { return };
         let mut y: Byml = game_menu(&mut rf);
         let v: Vec<Card> = everything();
@@ -1170,7 +1125,7 @@ mod tests {
         let on = |r: &Node, k: &str| -> bool { r.get(k) == Some(&Node::Bool(true)) };
         for (r, c) in menu_rows(&y).iter().zip(&v) {
             assert_eq!(on(r, "IsChildChallenge"), c.kind == Ck::Child, "{}", c.id);
-            assert_eq!(on(r, "IsSingleChallenge"), c.kind == Ck::Single || c.unlock.is_some(), "{}", c.id);
+            assert_eq!(on(r, "IsSingleChallenge"), c.kind == Ck::Single, "{}", c.id);
         }
     }
 
@@ -1182,9 +1137,9 @@ mod tests {
         let mut y: Byml = Byml::parse(&staged_list(&rf.read_zs(LIST).unwrap())).unwrap();
         add_flags(&mut y, &v).unwrap();
         let mut sims: Vec<Sim> = counting(&mut rf, &y, &v);
-        let c: &Card = v.iter().find(|c| c.id == "OOTRR_Minigames_CastleTown").unwrap();
+        let c: &Card = v.iter().find(|c| c.id == "OOTRR_Trading").unwrap();
         let mut st: State = State::new();
-        st.v.extend(c.done.as_ref().unwrap().wants.iter().map(|(f, _)| (hash_name(f), V::B(true))));
+        st.v.extend(crate::open_world::trade_shuffle::hand_in::flags().iter().map(|f| (hash_name(f), V::B(true))));
         for (sim, (flow, entry)) in sims.iter_mut().zip([(BOOT_FLOW, UPDATE), (GET_FLOW, GET_CHECK)]) {
             let m: Mach = sim.start(flow, entry, st.clone(), Default::default()).unwrap();
             let fins: Vec<Fin> = sim.explore(m);
@@ -2028,7 +1983,7 @@ mod tests {
 
     fn tally_card(t: &Tally) -> Vec<Card> {
         let task: Task = Task::Counter { done: tally::goal_name(t), text: format!("Medallions: {}/4", tally::tag(t).unwrap()) };
-        let objectives: Vec<Objective> = vec![Objective { id: format!("{OURS}Tallied_0"), name: "Medallions".to_string(), tasks: vec![task], unlock: None }];
+        let objectives: Vec<Objective> = vec![Objective { id: format!("{OURS}Tallied_0"), name: "Medallions".to_string(), tasks: vec![task] }];
         quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), intro: false, unlock: None, done_override: None, tallies: vec![t.clone()], any: Vec::new(), least: Vec::new(), objectives }]).unwrap()
     }
 

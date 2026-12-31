@@ -33,7 +33,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         least: vec![AtLeast::new(&unlock_exp(ID), &flag_name(&seen), 1)],
         tallies: vec![seen, given],
         any: ITEMS.iter().map(|i| AnyOf::new(&found(i), &[&format!("IsGet.Item_{i}"), &flag(i)])).collect(),
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Adult Trading".to_string(), tasks, unlock: None }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Adult Trading".to_string(), tasks }],
     }])
 }
 
