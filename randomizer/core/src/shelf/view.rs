@@ -70,11 +70,7 @@ fn paths(s: &[Step], at: usize, seen: &mut Vec<(usize, bool)>, out: &mut Vec<(us
 }
 
 fn got_flag(x: &str) -> String {
-    if x == crate::agony_stone::SECOND {
-        crate::agony_stone::FLAG.to_string()
-    } else {
-        format!("IsGet.{x}")
-    }
+    crate::agony_stone::credits(x).last().map_or_else(|| format!("IsGet.{x}"), |f| f.to_string())
 }
 
 pub fn tier_terms(family: &str, t: usize) -> Res<Vec<Node>> {

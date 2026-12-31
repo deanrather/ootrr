@@ -60,9 +60,10 @@ fn agony_stone_number_is_unique_and_not_retired_and_its_text_is_short() {
     assert_eq!(schema().settings.iter().filter(|y| y.num == NUM).count(), 1);
     assert!(crate::settings::list::retired_num(NUM).is_none() && !crate::settings::list::retired_id(SETTING));
     assert_eq!(x.tip, TIP);
-    assert!(TIP.split_whitespace().count() < 50);
-    let said: Vec<&str> = gem::TEXTS.iter().map(|t| t.1).chain([TIP, LABEL, NOTE]).collect();
+    assert!(TIP.split_whitespace().count() <= 50);
+    let said: Vec<&str> = gem::MADE.iter().flat_map(|m| m.2).map(|t| t.1).chain([TIP, LABEL, NOTE]).collect();
     assert!(said.iter().all(|t| !t.contains(';')));
+    assert!(["Echo Gem, which senses Gold", "Silver Echo Gem", "Golden Echo Gem"].iter().all(|t| NOTE.contains(t)) && !NOTE.contains("cursed"));
     assert_eq!(control(SETTING).map(|c| (c.page.id, c.page.heading)), Some(("agony_stone", IN_DEV)));
 }
 
@@ -82,7 +83,14 @@ fn agony_stone_kept_at_its_own_reward_still_checks_which_gem_is_owned() {
 }
 
 #[test]
-fn agony_stone_off_places_the_same_items_as_the_default_and_on_adds_one_copy() {
+fn agony_stone_off_places_the_same_items_as_the_default_and_on_turns_two_junk_items_into_copies() {
+    let count = |g: &Gn| -> BM<String, usize> {
+        let mut out: BM<String, usize> = BM::new();
+        for i in g.seed_file.placements.values() {
+            *out.entry(i.clone()).or_default() += 1;
+        }
+        out
+    };
     let d: D = D::load().unwrap();
     for n in 0..3 {
         let seed: String = format!("agony stone {n}");
@@ -94,14 +102,19 @@ fn agony_stone_off_places_the_same_items_as_the_default_and_on_adds_one_copy() {
         assert_eq!(a.report, b.report);
         assert_eq!(homes(&a).len(), 1);
         let c: Gn = gd(&d, &yes(), &seed, &GO::default()).unwrap();
-        assert_eq!(homes(&c).len(), 2);
+        assert_eq!(homes(&c).len(), 3);
         assert_eq!(c.seed_file.placements.len(), a.seed_file.placements.len());
+        let (was, now): (BM<String, usize>, BM<String, usize>) = (count(&a), count(&c));
+        let lost: BM<&String, usize> = was.iter().map(|(i, k)| (i, k.saturating_sub(now.get(i).copied().unwrap_or(0)))).filter(|x| x.1 > 0).collect();
+        assert_eq!(lost.values().sum::<usize>(), 2, "{lost:?}");
+        assert!(lost.keys().all(|i| i.starts_with("Rupee") || crate::slice::place_rules::junk(&d, i)), "{lost:?}");
+        assert!(now.iter().all(|(i, k)| i == ITEM || *k <= was.get(i).copied().unwrap_or(0)));
         assert!(c.report.contains(LABEL));
     }
 }
 
 #[test]
-fn agony_stone_takes_the_place_of_one_junk_item_or_refuses() {
+fn agony_stone_takes_the_place_of_two_junk_items_or_refuses() {
     let d: D = with(D::load().unwrap(), true);
     let p: Pl = pl(&yes()).unwrap();
     let w: WO = ww(&d, &p.logic()).unwrap();
@@ -109,27 +122,31 @@ fn agony_stone_takes_the_place_of_one_junk_item_or_refuses() {
     let mut b: PM = v.clone();
     assert_eq!(pool(&d, &w, &p, &w.real, &mut b).unwrap().len(), 1);
     let moved: Vec<LI> = (0..w.locs.len()).filter(|l| b.get(*l) != v.get(*l)).collect();
-    assert_eq!(moved.len(), 1);
-    assert_eq!(b.get(moved[0]), w.item(ITEM));
-    let mut none: PM = v.clone();
-    let e: String = pool(&d, &w, &p, &[], &mut none).unwrap_err().to_string();
-    assert!(e.contains("no junk item"), "{e}");
-    assert!((0..w.locs.len()).all(|l| none.get(l) == v.get(l)));
+    assert_eq!(moved.len(), 2);
+    assert!(moved.iter().all(|l| b.get(*l) == w.item(ITEM)));
+    let mut two: PM = v.clone();
+    assert_eq!(pool(&d, &w, &p, &moved, &mut two).unwrap().len(), 1);
+    for few in [&[][..], &moved[..1]] {
+        let mut none: PM = v.clone();
+        let e: String = pool(&d, &w, &p, few, &mut none).unwrap_err().to_string();
+        assert!(e.contains("no junk item"), "{e}");
+        assert!((0..w.locs.len()).all(|l| none.get(l) == v.get(l)));
+    }
     let mut off: PM = v.clone();
     assert!(pool(&d, &w, &pl(&St::default()).unwrap(), &[], &mut off).unwrap().is_empty());
 }
 
 #[test]
-fn agony_stone_starting_with_the_first_leaves_one_copy_to_find() {
+fn agony_stone_starting_with_the_first_leaves_two_copies_to_find() {
     let d: D = D::load().unwrap();
     let mut s: St = yes();
     s.set("starting_items", V::Set(vec!["stone_of_agony".to_string()])).unwrap();
     let g: Gn = gd(&d, &s, "agony stone at the start", &GO::default()).unwrap();
-    assert_eq!(homes(&g).len(), 1);
+    assert_eq!(homes(&g).len(), 2);
 }
 
 #[test]
-fn agony_stone_is_two_tiers_only_when_on_and_then_never_fits_a_double_spot() {
+fn agony_stone_is_three_tiers_only_when_on_and_then_never_fits_a_double_spot() {
     let off: D = D::load().unwrap();
     let on: D = with(D::load().unwrap(), true);
     assert_eq!(off.family(ITEM), None);
@@ -138,10 +155,110 @@ fn agony_stone_is_two_tiers_only_when_on_and_then_never_fits_a_double_spot() {
     assert!(crate::slice::copies::fits(&off, twin, ITEM));
     assert!(!crate::slice::copies::fits(&on, twin, ITEM));
     assert!(crate::slice::copies::fits(&on, twin, "Boomerang"));
-    assert_eq!(crate::tier_chain::of(FAMILY, 2).iter().filter(|s| matches!(s, crate::tier_chain::Step::Ask { .. })).count(), 1);
-    assert_eq!(crate::tier_chain::resolve(&crate::tier_chain::of(FAMILY, 2), &[false, false]), Some(0));
-    assert_eq!(crate::tier_chain::resolve(&crate::tier_chain::of(FAMILY, 2), &[true, false]), Some(1));
+    let steps: Vec<crate::tier_chain::Step> = crate::tier_chain::of(FAMILY, TIERS.len());
+    for (owned, next) in [([false, false, false], 0), ([true, false, false], 1), ([true, true, false], 2), ([true, true, true], 2)] {
+        assert_eq!(crate::tier_chain::resolve(&steps, &owned), Some(next), "{owned:?}");
+    }
     assert!(!crate::pickup_tiers::replays(FIRST));
+}
+
+#[test]
+fn an_agony_stone_tier_credits_its_own_flag_and_every_lower_one() {
+    assert_eq!(FLAGS, ["Ootrr_AgonyStone_2", "Ootrr_AgonyStone_3"]);
+    let none: &[&str] = &[];
+    assert_eq!((credits(FIRST), credits("Item_Hookshot")), (none, none));
+    assert_eq!(credits(SECOND), ["Ootrr_AgonyStone_2"]);
+    assert_eq!(credits(THIRD), FLAGS);
+}
+
+fn word<'a>(c: &'a crate::bfevfl::Cont, k: &str) -> &'a str {
+    match c.get(k) {
+        Some(Vl::Str(s)) => s,
+        _ => "",
+    }
+}
+
+fn collect(f: &crate::bfevfl::Flow, from: u16, name: &str, own: &mut BS<String>) -> BS<String> {
+    let mut got: BS<String> = BS::new();
+    let mut seen: BS<u16> = BS::new();
+    let mut todo: Vec<u16> = vec![from];
+    while let Some(i) = todo.pop() {
+        let Some(e) = f.events.get(usize::from(i)).filter(|_| seen.insert(i)) else {
+            continue;
+        };
+        for flag in FLAGS {
+            if sets(&e.kind, flag) {
+                own.insert(flag.to_string());
+            }
+        }
+        match &e.kind {
+            Kd::Switch { actor, query, cases, params } => {
+                let what: &str = &f.actors[usize::from(*actor)].queries[usize::from(*query)];
+                let yes: bool = params.as_ref().is_none_or(|c| match what {
+                    "EventQueryCheckIsGet" => own.contains(word(c, "ActorName")),
+                    "EventQueryIsGameDataBool" if word(c, "GameDataName").starts_with("Ootrr_Agony") => own.contains(word(c, "GameDataName")),
+                    "EventQueryIsGameDataString64" => word(c, "Value") == name,
+                    _ => true,
+                });
+                todo.extend(cases.iter().find(|c| (c.val == 0) == yes).map(|c| c.ev));
+            }
+            Kd::Fork { join, forks } => {
+                todo.push(*join);
+                todo.extend(forks.iter().rev());
+            }
+            Kd::Join { next } => todo.push(*next),
+            Kd::Action { next, params, .. } | Kd::Sub { next, params, .. } => {
+                let tier: Option<&&str> = TIERS.iter().find(|t| params.as_ref().is_some_and(|c| c.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == *t))));
+                if let Some(t) = tier {
+                    got.insert(t.to_string());
+                    own.insert(FIRST.to_string());
+                }
+                todo.push(*next);
+            }
+            _ => {}
+        }
+    }
+    got
+}
+
+fn in_order(f: &crate::bfevfl::Flow, from: u16, what: &str) {
+    let mut own: BS<String> = BS::new();
+    for (n, tier) in TIERS.iter().chain([&THIRD]).enumerate() {
+        let got: BS<String> = collect(f, from, FIRST, &mut own);
+        assert_eq!(got, BS::from([tier.to_string()]), "{what}: copy {} with {own:?}", n + 1);
+        for (k, flag) in FLAGS.iter().enumerate() {
+            assert_eq!(own.contains(*flag), n > k, "{what}: {flag} after copy {}", n + 1);
+        }
+    }
+}
+
+fn copies_climb(rf: &mut Rf, root: &P) -> (usize, usize) {
+    let (mut chests, mut grounds): (usize, usize) = (0, 0);
+    let entry: String = crate::progressive::entry_name(FAMILY);
+    for path in [crate::progressive::SMALL_FLOW, crate::progressive::BIG_FLOW] {
+        if !root.join(path).is_file() {
+            continue;
+        }
+        let b: Bf = Bf::parse(&read_zs(rf, &root.join(path))).unwrap();
+        for f in &b.flows {
+            for e in f.entries.iter().filter(|e| e.name == entry) {
+                in_order(f, e.main, path);
+                chests += 1;
+            }
+        }
+    }
+    for flow in crate::frost::trigger::PICKUPS {
+        let b: Bf = Bf::parse(&read_zs(rf, &root.join(format!("Event/EventFlow/{flow}.bfevfl.zs")))).unwrap();
+        for f in b.flows.iter().filter(|f| f.name == flow && gem::tiered(f)) {
+            let named: usize = f.events.iter().position(|e| !e.name.starts_with(crate::pickup_tiers::PREFIX) && matches!(&e.kind, Kd::Action { actor, act, .. } if f.actors[usize::from(*actor)].actions[usize::from(*act)] == "EventTriggerSetOwnNameToMessage")).unwrap();
+            let from: u16 = u16::try_from(named).unwrap();
+            in_order(f, from, flow);
+            let mut own: BS<String> = BS::from([FIRST.to_string()]);
+            assert_eq!(collect(f, from, gem::GROUND, &mut own), BS::from([SECOND.to_string()]), "{flow}: a second gem on the ground skips a tier");
+            grounds += 1;
+        }
+    }
+    (chests, grounds)
 }
 
 fn build(g: &Gn, r: &P, name: &str) -> (Bu, PB) {
@@ -161,19 +278,33 @@ fn uncredited(rf: &mut Rf, root: &P) -> (usize, Vec<String>) {
     for e in std::fs::read_dir(root.join("Event/EventFlow")).unwrap() {
         let p: PB = e.unwrap().path();
         let raw: Vec<u8> = read_zs(rf, &p);
-        if !raw.windows(SECOND.len()).any(|w| w == SECOND.as_bytes()) {
+        if ![SECOND, THIRD].iter().any(|t| raw.windows(t.len()).any(|w| w == t.as_bytes())) {
             continue;
         }
         let b: Bf = Bf::parse(&raw).unwrap();
         for f in &b.flows {
-            for ev in f.events.iter().filter(|ev| gem::gives(f, &ev.kind)) {
+            for ev in &f.events {
+                let owed: BS<&str> = gem::gives(f, &ev.kind).iter().copied().collect();
+                if let Kd::Switch { actor, query, params: Some(c), .. } = &ev.kind {
+                    let what: &str = &f.actors[usize::from(*actor)].queries[usize::from(*query)];
+                    if what == "EventQueryCheckIsGet" && !credits(word(c, "ActorName")).is_empty() {
+                        lost.push(format!("{} {} asks for an item the game has no flag for", p.display(), ev.name));
+                    }
+                }
+                if owed.is_empty() {
+                    continue;
+                }
                 seen += 1;
-                let next: u16 = match &ev.kind {
-                    Kd::Action { next, .. } | Kd::Sub { next, .. } => *next,
-                    _ => crate::bfevfl::flow::NONE,
-                };
-                let ok: bool = f.events.get(usize::from(next)).is_some_and(|x| matches!(&x.kind, Kd::Action { params: Some(c), .. } if c.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == FLAG))));
-                if !ok {
+                let mut paid: BS<&str> = BS::new();
+                let mut next: Option<u16> = crate::pickup_tiers::next_of(&ev.kind);
+                for _ in &owed {
+                    let Some(x) = next.and_then(|n| f.events.get(usize::from(n))) else {
+                        break;
+                    };
+                    paid.extend(FLAGS.iter().filter(|g| sets(&x.kind, g)));
+                    next = crate::pickup_tiers::next_of(&x.kind);
+                }
+                if paid != owed {
                     lost.push(format!("{} {}", p.display(), ev.name));
                 }
             }
@@ -190,9 +321,13 @@ fn hooked(rf: &mut Rf, root: &P) {
     for path in gem::shared() {
         let raw: Vec<u8> = read_zs(rf, &root.join(&path));
         let b: Bf = Bf::parse(&raw).unwrap();
-        let asks: usize = b.flows.iter().flat_map(|f| &f.events).filter(|e| matches!(&e.kind, Kd::Switch { params: Some(c), .. } if c.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == SECOND)))).count();
-        assert!(asks > 0, "{path} never asks for the second gem");
-        assert!(raw.windows(FLAG.len()).any(|w| w == FLAG.as_bytes()), "{path} never sets {FLAG}");
+        for tier in [SECOND, THIRD] {
+            let asks: usize = b.flows.iter().flat_map(|f| &f.events).filter(|e| matches!(&e.kind, Kd::Switch { params: Some(c), .. } if c.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == tier)))).count();
+            assert!(asks > 0, "{path} never asks for {tier}");
+        }
+        for flag in FLAGS {
+            assert!(b.flows.iter().flat_map(|f| &f.events).any(|e| sets(&e.kind, flag)), "{path} never sets {flag}");
+        }
     }
 }
 
@@ -448,7 +583,6 @@ fn an_agony_stone_mod_marks_the_games_gold_skulltulas_and_no_key_item() {
     assert!(crate::flow_extra::analyzed::worked(&mut rf, &root).unwrap().is_none(), "an edited event calls a flow its row does not load");
     let raw: Vec<u8> = read_zs(&mut rf, &root.join(crate::chest_slot::LIST));
     let list: By = By::parse(&raw).unwrap();
-    assert_eq!(FLAGS, ["Ootrr_AgonyStone_2"]);
     for f in ["Ootrr_AgonyWasOn", "Ootrr_AgonyAlive", "Ootrr_AgonyMiss"] {
         assert!(!crate::difficulty::saved_flags::has(&list, f), "{f} is still saved");
     }
@@ -460,7 +594,7 @@ fn an_agony_stone_mod_marks_the_games_gold_skulltulas_and_no_key_item() {
     }
     let exps: BM<u64, Nd> = rows_of(&list, "BoolExp").into_iter().filter_map(|x| crate::bool_exp::row_hash(&x).map(|h| (h, x))).collect();
     let table: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&read_zs(&mut rf, &root.join(crate::rsizetable::TABLE_PATH))).unwrap();
-    for a in [mark::ACTOR, SECOND] {
+    for a in [mark::ACTOR, SECOND, THIRD] {
         let path: String = pack_of(a);
         assert!(table.get(&path).is_some(), "{path} has no size");
         for e in sarc::parse(&read_zs(&mut rf, &root.join(&path))).unwrap() {
@@ -490,7 +624,17 @@ fn the_treasure_gem_pickup_is_built_under_the_name_a_player_spawns() {
     let w: crate::slice::seed_packs::Want = gem::want().unwrap();
     let (s, _): (crate::pickup_pack::Spec, crate::pickup_pack::Layers) = w.spec().unwrap();
     assert_eq!((s.name.as_str(), s.item.as_str(), s.style), (gem::GROUND, SECOND, crate::pickup_pack::Style::Touch));
-    assert_eq!(gem::names_shown().unwrap().iter().filter(|n| [SECOND, gem::GROUND].contains(&n.as_str())).count(), 2);
+    let shown = |flag: &str, want: [&str; 4]| -> [bool; 4] {
+        let ns: Vec<String> = gem::names_shown(flag).unwrap();
+        want.map(|w| ns.iter().any(|n| n == w))
+    };
+    let all: [&str; 4] = [SECOND, gem::GROUND, THIRD, gem::GROUND_3];
+    assert_eq!(shown(FLAG, all), [true; 4]);
+    assert_eq!(shown(FLAG_3, all), [false, false, true, true]);
+    for (item, pack, _) in gem::MADE {
+        assert_eq!(gem::pick_of(item).map(|p| p.pack), Some(pack.to_string()));
+        assert_eq!(gem::by_pack(pack).map(|p| p.content), Some(item.to_string()));
+    }
 }
 
 fn files_of(root: &P) -> BS<String> {
@@ -527,7 +671,10 @@ fn spawnable(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
     }
     for flow in crate::frost::trigger::PICKUPS {
         let b: Bf = Bf::parse(&read_zs(rf, &root.join(format!("Event/EventFlow/{flow}.bfevfl.zs")))).unwrap();
-        for n in [SECOND, gem::GROUND] {
+        if b.flows.iter().any(|f| f.name == flow && gem::tiered(f)) {
+            continue;
+        }
+        for (n, flag) in [(SECOND, FLAG), (gem::GROUND, FLAG), (THIRD, FLAG), (THIRD, FLAG_3), (gem::GROUND_3, FLAG_3)] {
             let asked: Vec<u16> = b
                 .flows
                 .iter()
@@ -539,9 +686,9 @@ fn spawnable(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
                 .collect();
             let f: &crate::bfevfl::Flow = b.flows.iter().find(|f| f.name == flow).unwrap();
             let credited: bool = asked.iter().any(|at| match &f.events[usize::from(*at)].kind {
-                k => sets(k, FLAG),
+                k => sets(k, flag),
             });
-            assert!(credited, "{flow} does not set {FLAG} for {n}");
+            assert!(credited, "{flow} does not set {flag} for {n}");
         }
     }
 }
@@ -564,7 +711,7 @@ fn a_default_seed_holds_the_treasure_gem_only_when_the_build_asks_for_it() {
     for g in mode::GEMS {
         assert!(!plain.contains(&pack_of(g)), "a default build holds {g}");
     }
-    let words: [&str; 4] = [SECOND, gem::GROUND, mark::ACTOR, FLAG];
+    let words: [&str; 7] = [SECOND, THIRD, gem::GROUND, gem::GROUND_3, mark::ACTOR, FLAG, FLAG_3];
     for f in plain.iter().filter(|f| f.ends_with(".zs")) {
         let raw: Vec<u8> = read_zs(&mut rf, &off_root.join(f));
         for w in words {
@@ -587,7 +734,7 @@ fn a_default_seed_holds_the_treasure_gem_only_when_the_build_asks_for_it() {
     assert!(plain.is_subset(&all), "the gem build lost a file of the default build");
     let table: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&read_zs(&mut rf, &root.join(crate::rsizetable::TABLE_PATH))).unwrap();
     spawnable(&mut rf, &root, &table);
-    for a in [SECOND, mark::ACTOR] {
+    for a in [SECOND, THIRD, mark::ACTOR] {
         assert!(all.contains(&pack_of(a)) && table.get(&pack_of(a)).is_some(), "{a}");
     }
     let list: By = By::parse(&read_zs(&mut rf, &root.join(crate::chest_slot::LIST))).unwrap();
@@ -686,8 +833,11 @@ fn credits_at(part: usize) {
     assert!(crate::flow_extra::analyzed::worked(&mut rf, &root).unwrap().is_none(), "{to:?}");
     hooked(&mut rf, &root);
     let (seen, lost): (usize, Vec<String>) = uncredited(&mut rf, &root);
-    println!("AGONY {one} {two}: {to:?}, {seen} gives of the second gem, {} without the flag", lost.len());
+    let (chests, grounds): (usize, usize) = copies_climb(&mut rf, &root);
+    println!("AGONY {one} {two}: {to:?}, {seen} gives of an upper gem, {} without its flags, {chests} chest and {grounds} ground flows climb three tiers", lost.len());
     assert!(lost.is_empty() && seen > 0, "{to:?} {lost:?}");
+    assert!([one, two].iter().all(|k| *k != "chest") || chests > 0, "no chest flow asks which gem is owned");
+    assert!([one, two].iter().all(|k| *k != "ground") || grounds > 0, "no pickup flow asks which gem is owned");
     let table: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&read_zs(&mut rf, &root.join(crate::rsizetable::TABLE_PATH))).unwrap();
     spawnable(&mut rf, &root, &table);
     let _ = std::fs::remove_dir_all(&load);

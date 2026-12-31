@@ -971,7 +971,7 @@ mod tests {
     use super::*;
     use crate::romfs::Romfs;
 
-    const MADE_TIERS: [&str; 2] = [crate::child_wallet::TIERS[0], crate::agony_stone::SECOND];
+    const MADE_TIERS: [&str; 3] = [crate::child_wallet::TIERS[0], crate::agony_stone::SECOND, crate::agony_stone::THIRD];
 
     fn real() -> Option<Romfs> {
         let p = ootrr_game::test_romfs::path();

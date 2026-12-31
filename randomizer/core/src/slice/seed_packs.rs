@@ -252,7 +252,7 @@ pub fn build_held_with(
     let base: PB = b.root.join("romfs");
     let mut packs: Vec<Job> = jobs(&wants, false)?;
     for j in packs.iter_mut().filter(|j| crate::agony_stone::TIERS.contains(&j.spec.item.as_str())) {
-        j.layers.replay = j.spec.item == crate::agony_stone::SECOND || d.family(crate::agony_stone::ITEM).is_some();
+        j.layers.replay = !crate::agony_stone::credits(&j.spec.item).is_empty() || d.family(crate::agony_stone::ITEM).is_some();
     }
     batch::run(romfs, Some(&base), &packs)?;
     if !twins.is_empty() {
