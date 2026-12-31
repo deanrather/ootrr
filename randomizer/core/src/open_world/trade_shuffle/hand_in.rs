@@ -16,7 +16,7 @@ pub enum Spot {
     Sets(&'static str),
 }
 
-pub const HAND_INS: [(&str, &str, Spot); 10] = [
+pub const HAND_INS: [(&str, &str, Spot); 11] = [
     ("PocketCucco", trade::TALON, Spot::Sets(trade::CROWED)),
     ("CojiroCucco", "Npc_Hylia_017_Adult", Spot::Take),
     ("OddMushroom", "Npc_Hylia_053_Adult", Spot::Take),
@@ -27,6 +27,7 @@ pub const HAND_INS: [(&str, &str, Spot); 10] = [
     ("EyeballFrog", "Npc_Hylia_045_Adult", Spot::Take),
     ("EyeDrop", "Dm_DeathMtTrail_0050", Spot::Take),
     ("ClaimCheck", trade::BIGGORON, Spot::Sets(trade::GIVEN)),
+    ("PocketCucco", trade::ANJU, Spot::Take),
 ];
 
 pub fn flag(item: &str) -> String {
@@ -34,7 +35,14 @@ pub fn flag(item: &str) -> String {
 }
 
 pub fn flags() -> Vec<String> {
-    HAND_INS.iter().map(|h| flag(h.0)).collect()
+    let mut out: Vec<String> = Vec::new();
+    for h in &HAND_INS {
+        let f: String = flag(h.0);
+        if !out.contains(&f) {
+            out.push(f);
+        }
+    }
+    out
 }
 
 fn sets(f: &Flow, e: &Event, name: &str) -> bool {
