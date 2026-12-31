@@ -625,6 +625,146 @@ fn an_agony_stone_mod_marks_the_games_gold_skulltulas_and_no_key_item() {
 }
 
 #[test]
+fn agony_stone_density_counts_the_other_checks_within_ten_meters() {
+    use spots::Density as De;
+    let got: Vec<De> = [0, 1, 3, 4, 50].map(spots::density).to_vec();
+    assert_eq!(got, [De::Isolated, De::Medium, De::Medium, De::Dense, De::Dense]);
+}
+
+fn tracked_in(rf: &mut Rf, root: Option<&P>, s: &St, sf: &Sf) -> spots::Tracked {
+    let d: D = with(D::load().unwrap(), true);
+    let p: Pl = pl(s).unwrap();
+    let own = |f: &str| -> Option<PB> { root.map(|r| r.join(f)).filter(|x| x.is_file()) };
+    let staged: Vec<String> = crate::difficulty::extras::files(rf).unwrap().into_iter().filter(|f| own(f).is_some()).collect();
+    let mut maps: BM<String, By> = BM::new();
+    let list: By = rf.read_byml(crate::chest_slot::LIST).unwrap();
+    let t: spots::Tracked = spots::tracked(&d, sf, &list, &p.places, &staged, |f| {
+        let y: By = match own(f) {
+            Some(x) => By::parse(&read_zs(rf, &x))?,
+            None => rf.read_byml(f)?,
+        };
+        maps.insert(f.to_string(), y.clone());
+        Ok(y)
+    })
+    .unwrap();
+    let met: BS<&str> = t.checks.iter().map(|c| c.name.as_str()).collect();
+    let mut keys: usize = 0;
+    let mut lost: BM<spots::Kind, BS<&str>> = BM::new();
+    for (l, i) in &sf.placements {
+        let key: bool = crate::progression_places::progression(&d, &p.places, i);
+        for c in t.checks.iter().filter(|c| c.name == *l) {
+            assert_eq!(c.key, key, "{l} holds {i}");
+            keys += usize::from(key);
+        }
+    }
+    assert!(keys > 0);
+    let mut seen: BS<(&str, u64)> = BS::new();
+    for c in &t.checks {
+        let [f] = &c.files[..] else {
+            panic!("{} is one check in {} map files", c.name, c.files.len());
+        };
+        assert!(seen.insert((f, c.hash)), "{} is tracked twice in {f}", c.name);
+        let (a, same): (Nd, spots::Check) = spots::seat(&maps[f], c).unwrap();
+        assert_eq!(&same, c);
+        let at: [f32; 3] = crate::difficulty::ambush::vec3(&a, "Translate").unwrap();
+        let near: BS<&str> = t
+            .checks
+            .iter()
+            .filter(|o| o.name != c.name && o.files == c.files)
+            .filter(|o| {
+                let b: [f32; 3] = crate::difficulty::ambush::vec3(&spots::seat(&maps[f], o).unwrap().0, "Translate").unwrap();
+                (b[0] - at[0]).hypot(b[1] - at[1]).hypot(b[2] - at[2]) <= 10.0
+            })
+            .map(|o| o.name.as_str())
+            .collect();
+        assert_eq!(c.density, spots::density(near.len()), "{} in {f}", c.name);
+        assert!(sf.placements.contains_key(&c.name) || (c.kind == spots::Kind::Skulltula && !c.key), "{} is not random", c.name);
+    }
+    for l in sf.placements.keys().filter(|l| !met.contains(l.as_str())) {
+        let kind: spots::Kind = spots::kind_of(&d, l);
+        lost.entry(kind).or_default().insert(l);
+    }
+    let lost: BM<spots::Kind, usize> = lost.into_iter().map(|(k, v)| (k, v.len())).collect();
+    assert_eq!(t.skipped, lost, "the tally is not the placements that are left out");
+    t
+}
+
+fn every_gold(rf: &mut Rf, t: &spots::Tracked) {
+    let ours: BS<(&str, u64)> = t.checks.iter().filter(|c| c.kind == spots::Kind::Skulltula).map(|c| (c.files[0].as_str(), c.hash)).collect();
+    let mut game: BS<(String, u64)> = BS::new();
+    for f in crate::difficulty::extras::files(rf).unwrap() {
+        let y: By = rf.read_byml(&f).unwrap();
+        for a in y.root.get("Actors").and_then(Nd::as_arr).unwrap_or(&[]).iter().filter(|a| a.get("Gyaml").and_then(Nd::as_str).is_some_and(|g| g.starts_with(mark::SKULL))) {
+            game.insert((f.clone(), crate::placement::hash_of(a).unwrap()));
+        }
+    }
+    let game: BS<(&str, u64)> = game.iter().map(|(f, h)| (f.as_str(), *h)).collect();
+    let missed: Vec<&str> = game.difference(&ours).map(|x| x.0).collect();
+    assert_eq!(missed, ["Banc/DreamWorld/EnemyMuseum_Static.bcett.byml.zs"; 2], "a Gold Skulltula is not tracked");
+    assert!(ours.is_subset(&game));
+    assert_eq!(ours.iter().map(|x| x.1).collect::<BS<u64>>().len(), crate::gold_souls::COUNT);
+}
+
+fn per_map(what: &str, t: &spots::Tracked) {
+    let mut n: BM<&str, usize> = BM::new();
+    for c in &t.checks {
+        *n.entry(crate::enemy_rando::gate_lock::map_of(&c.files[0])).or_default() += 1;
+    }
+    let mut kinds: BM<spots::Kind, usize> = BM::new();
+    let mut dense: BM<spots::Density, usize> = BM::new();
+    for c in &t.checks {
+        *kinds.entry(c.kind).or_default() += 1;
+        *dense.entry(c.density).or_default() += 1;
+    }
+    let (map, most): (&&str, &usize) = n.iter().max_by_key(|x| x.1).unwrap();
+    println!("AGONY TRACKED {what}: {} checks, {kinds:?}, {dense:?}, skipped {:?}, largest map {map} with {most}", t.checks.len(), t.skipped);
+    for (m, k) in &n {
+        println!("AGONY TRACKED {what}: {m} {k}");
+    }
+}
+
+#[test]
+fn an_agony_stone_tracks_every_random_check_with_a_flag_and_every_gold_skulltula() {
+    let Some(r) = romfs() else {
+        return;
+    };
+    let d: D = D::load().unwrap();
+    let g: Gn = gd(&d, &yes(), "agony stone tracked", &GO::default()).unwrap();
+    let mut rf: Rf = Rf::open(&r).unwrap();
+    let t: spots::Tracked = tracked_in(&mut rf, None, &yes(), &g.seed_file);
+    per_map("DEFAULT", &t);
+    for key in [false, true] {
+        assert!(t.checks.iter().any(|c| c.kind == spots::Kind::Chest && c.key == key), "no chest with key {key}");
+    }
+    assert!(d.pots.locs.iter().any(|l| !g.seed_file.placements.contains_key(&l.name)));
+    assert!(!t.checks.iter().any(|c| c.kind == spots::Kind::Breakable));
+    assert!(t.checks.iter().any(|c| c.kind == spots::Kind::Skulltula && !g.seed_file.placements.contains_key(&c.name) && !c.key));
+    assert!(t.skipped.get(&spots::Kind::Other).is_some_and(|n| *n > 0));
+    every_gold(&mut rf, &t);
+}
+
+#[test]
+fn an_agony_stone_mod_with_everything_shuffled_seats_every_kind_of_check() {
+    let Some(r) = romfs() else {
+        return;
+    };
+    let mut s: St = yes();
+    for k in ["shuffle_skulltulas", "shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_freestanding_items", crate::enemy_insanity::plan::SETTING] {
+        s.set(k, V::s("all")).unwrap();
+    }
+    s.set("shuffle_beehives", V::Bool(true)).unwrap();
+    let g: Gn = gd(&D::load().unwrap(), &s, "agony stone tracked", &GO::default()).unwrap();
+    let (b, load): (Bu, PB) = build(&g, &r, "agony_stone_tracked");
+    let mut rf: Rf = Rf::open(&r).unwrap();
+    let t: spots::Tracked = tracked_in(&mut rf, Some(&b.root.join("romfs")), &s, &g.seed_file);
+    per_map("FULL", &t);
+    for k in [spots::Kind::Chest, spots::Kind::Breakable, spots::Kind::Skulltula, spots::Kind::Loose, spots::Kind::Enemy] {
+        assert!(t.checks.iter().any(|c| c.kind == k), "no {k:?} is tracked");
+    }
+    let _ = std::fs::remove_dir_all(&load);
+}
+
+#[test]
 fn agony_stone_pickups_are_built_under_the_names_a_player_spawns() {
     let ws: Vec<crate::slice::seed_packs::Want> = gem::wants().unwrap();
     assert_eq!(ws.len(), 2);

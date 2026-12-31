@@ -4,6 +4,7 @@ use crate::ap::export::Detect as De;
 use crate::bool_exp::row_hash;
 use crate::byml::{Byml as By, Node as Nd};
 use crate::catalog::{Loc as Lo, Via as Vi};
+use crate::difficulty::ambush::vec3;
 use crate::difficulty::enemy_presence::KEY;
 use crate::enemy_insanity::{check as ec, give as eg};
 use crate::error::Res;
@@ -13,6 +14,7 @@ use crate::pot_slice::twin as tw;
 use crate::progression_places::{progression, Opts as Po};
 use crate::settings::seed::SeedFile as Sf;
 use crate::slice::data::Data as D;
+use crate::slice::skulls::KIND;
 
 pub const GOT: &str = "Ootrr_AgonyGot_";
 
@@ -43,6 +45,23 @@ pub enum How {
     Got,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Density {
+    Isolated,
+    Medium,
+    Dense,
+}
+
+pub const CROWD_M: f32 = 10.0;
+
+pub fn density(others_within_10_m: usize) -> Density {
+    match others_within_10_m {
+        0 => Density::Isolated,
+        1..=3 => Density::Medium,
+        _ => Density::Dense,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Check {
     pub name: String,
@@ -51,6 +70,14 @@ pub struct Check {
     pub flag: String,
     pub kind: Kind,
     pub how: How,
+    pub key: bool,
+    pub density: Density,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tracked {
+    pub checks: Vec<Check>,
+    pub skipped: BM<Kind, usize>,
 }
 
 pub fn is_bool(list: &By, name: &str) -> bool {
@@ -63,34 +90,45 @@ pub fn got(hashes: impl Iterator<Item = u64>) -> String {
 }
 
 fn of_loc(l: &Lo, flag: &str, kind: Kind, how: How) -> Vec<Check> {
-    l.refs.iter().map(|r| Check { name: l.name.clone(), hash: r.hash, files: r.files.clone(), flag: flag.to_string(), kind, how }).collect()
+    l.refs.iter().map(|r| Check { name: l.name.clone(), hash: r.hash, files: r.files.clone(), flag: flag.to_string(), kind, how, key: false, density: Density::Isolated }).collect()
 }
 
-fn skulls(d: &D, name: &str) -> Vec<Check> {
+pub fn kind_of(d: &D, name: &str) -> Kind {
+    if ec::is_check(name) {
+        return Kind::Enemy;
+    }
+    if d.pots.get(name).is_some() {
+        return Kind::Breakable;
+    }
+    if crate::slice::skulls::is_skull(d, name) {
+        return Kind::Skulltula;
+    }
+    match d.cat.by_name(name) {
+        Some(l) if l.kind == "chest" => Kind::Chest,
+        Some(l) if crate::slice::pickups::on_ground(l) || l.kind == "key" => Kind::Loose,
+        _ => Kind::Other,
+    }
+}
+
+fn skulls(d: &D, name: &str) -> Res<Vec<Check>> {
+    let maps: BM<u64, Vec<String>> = crate::difficulty::gold_presence::spots(d)?;
     let hs: Vec<u64> = crate::slice::skull_names::hashes(d, name);
     let flag: String = got(hs.iter().copied());
     let mut out: Vec<Check> = Vec::new();
     for h in hs {
-        let files: BS<String> = d.cat.locs.iter().flat_map(|l| &l.refs).filter(|r| r.hash == h).flat_map(|r| r.files.clone()).collect();
-        out.push(Check { name: name.to_string(), hash: h, files: files.into_iter().collect(), flag: flag.clone(), kind: Kind::Skulltula, how: How::Got });
+        let files: Vec<String> = maps.get(&h).cloned().unwrap_or_default();
+        out.push(Check { name: name.to_string(), hash: h, files, flag: flag.clone(), kind: Kind::Skulltula, how: How::Got, key: false, density: Density::Isolated });
     }
-    out
+    Ok(out)
 }
 
 fn enemies(name: &str, staged: &[String]) -> Res<Vec<Check>> {
     let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
     let hs: Vec<u64> = eg::members(d, name).iter().filter_map(|p| p.hash).collect();
-    Ok(hs.into_iter().map(|h| Check { name: name.to_string(), hash: eg::pick_hash(h), files: staged.to_vec(), flag: ec::flag(h), kind: Kind::Enemy, how: How::Enemy }).collect())
+    Ok(hs.into_iter().map(|h| Check { name: name.to_string(), hash: eg::pick_hash(h), files: staged.to_vec(), flag: ec::flag(h), kind: Kind::Enemy, how: How::Enemy, key: false, density: Density::Isolated }).collect())
 }
 
-fn placed(d: &D, det: &De, l: &Lo, list: &By) -> Res<Vec<Check>> {
-    let kind: Kind = if l.kind == "chest" {
-        Kind::Chest
-    } else if crate::slice::pickups::on_ground(l) || l.kind == "key" {
-        Kind::Loose
-    } else {
-        Kind::Other
-    };
+fn placed(d: &D, det: &De, l: &Lo, kind: Kind, list: &By) -> Res<Vec<Check>> {
     let (flags, _): (BS<String>, BS<String>) = det.of(d, &l.name)?;
     let known: Vec<&String> = flags.iter().filter(|f| is_bool(list, f)).collect();
     if let ([flag], 1) = (&known[..], flags.len()) {
@@ -102,29 +140,57 @@ fn placed(d: &D, det: &De, l: &Lo, list: &By) -> Res<Vec<Check>> {
     Ok(Vec::new())
 }
 
-pub fn of(d: &D, det: &De, list: &By, staged: &[String], name: &str) -> Res<Vec<Check>> {
-    if ec::is_check(name) {
-        return enemies(name, staged);
-    }
-    if let Some(l) = d.pots.get(name) {
-        return Ok(of_loc(l, &got(l.refs.iter().map(|r| r.hash)), Kind::Breakable, How::Twin));
-    }
-    if crate::slice::skulls::is_skull(d, name) {
-        return Ok(skulls(d, name));
-    }
-    match d.cat.by_name(name) {
-        Some(l) => placed(d, det, l, list),
-        None => Ok(Vec::new()),
+fn of(d: &D, det: &De, list: &By, staged: &[String], name: &str) -> Res<Vec<Check>> {
+    match kind_of(d, name) {
+        Kind::Enemy => enemies(name, staged),
+        Kind::Breakable => Ok(d.pots.get(name).map(|l| of_loc(l, &got(l.refs.iter().map(|r| r.hash)), Kind::Breakable, How::Twin)).unwrap_or_default()),
+        Kind::Skulltula => skulls(d, name),
+        kind => d.cat.by_name(name).map_or_else(|| Ok(Vec::new()), |l| placed(d, det, l, kind, list)),
     }
 }
 
-pub fn checks(d: &D, seed: &Sf, list: &By, o: &Po, staged: &[String]) -> Res<BM<String, Vec<Check>>> {
+fn members<'a>(d: &'a D, seed: &'a Sf) -> BM<&'a str, Option<&'a str>> {
+    let mut out: BM<&str, Option<&str>> = d.cat.locs.iter().filter(|l| l.kind == KIND).map(|l| (l.name.as_str(), None)).collect();
+    out.extend(crate::slice::skull_names::extra(d).into_iter().map(|n| (n, None)));
+    out.extend(seed.placements.iter().map(|(n, i)| (n.as_str(), Some(i.as_str()))));
+    out
+}
+
+fn seated(y: &By, file: &str, spots: &[Check]) -> Vec<([f32; 3], Check)> {
+    let held: BS<u64> = y.root.get("Actors").and_then(Nd::as_arr).unwrap_or(&[]).iter().filter_map(hash_of).collect();
+    spots
+        .iter()
+        .filter(|c| held.contains(&c.hash) || c.how == How::Twin && held.contains(&tw::twin_hash(c.hash)))
+        .filter_map(|c| seat(y, c))
+        .filter_map(|(a, c)| vec3(&a, "Translate").map(|at| (at, Check { files: vec![file.to_string()], ..c })))
+        .collect()
+}
+
+fn others(all: &[([f32; 3], Check)], at: &[f32; 3], name: &str) -> usize {
+    let near = |p: &[f32; 3]| -> bool { p.iter().zip(at).map(|(a, b)| (a - b).powi(2)).sum::<f32>() <= CROWD_M * CROWD_M };
+    all.iter().filter(|(p, c)| c.name != name && near(p)).map(|(_, c)| c.name.as_str()).collect::<BS<&str>>().len()
+}
+
+pub fn tracked(d: &D, seed: &Sf, list: &By, o: &Po, staged: &[String], mut map: impl FnMut(&str) -> Res<By>) -> Res<Tracked> {
     let det: De = De::load()?;
-    let mut out: BM<String, Vec<Check>> = BM::new();
-    for (name, item) in &seed.placements {
-        if progression(d, o, item) {
-            out.insert(name.clone(), of(d, &det, list, staged, name)?);
+    let all: BM<&str, Option<&str>> = members(d, seed);
+    let mut by: BM<String, Vec<Check>> = BM::new();
+    for (name, item) in &all {
+        let key: bool = item.is_some_and(|i| progression(d, o, i));
+        for c in of(d, &det, list, staged, name)? {
+            for f in &c.files {
+                by.entry(f.clone()).or_default().push(Check { key, ..c.clone() });
+            }
         }
+    }
+    let mut out: Tracked = Tracked::default();
+    for (file, spots) in &by {
+        let here: Vec<([f32; 3], Check)> = seated(&map(file)?, file, spots);
+        out.checks.extend(here.iter().map(|(at, c)| Check { density: density(others(&here, at, &c.name)), ..c.clone() }));
+    }
+    let met: BS<&str> = out.checks.iter().map(|c| c.name.as_str()).collect();
+    for name in all.keys().filter(|n| !met.contains(*n)) {
+        *out.skipped.entry(kind_of(d, name)).or_default() += 1;
     }
     Ok(out)
 }
@@ -144,7 +210,7 @@ pub fn seat(y: &By, c: &Check) -> Option<(Nd, Check)> {
     if let Some(a) = find(y, tw::twin_hash(c.hash))
         && let Some(flag) = waits_for(&a, tw::FLAG_HEAD)
     {
-        return Some((a, Check { flag, how: How::Game, ..c.clone() }));
+        return Some((a, Check { flag, how: How::Game, hash: tw::twin_hash(c.hash), ..c.clone() }));
     }
     find(y, c.hash).map(|a| (a, Check { how: How::Got, ..c.clone() }))
 }
