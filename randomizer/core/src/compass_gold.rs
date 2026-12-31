@@ -90,8 +90,10 @@ pub fn stage_house_pickups(rf: &mut Romfs, work: &std::path::Path, outs: &mut Ve
                 let x: f32 = xs[idx % 4];
                 let z: f32 = zs[idx / 4];
                 let gyaml: String = pack.name();
-                let h: u64 = hash_of(&format!("ootrr_house_compass_{map}_{gyaml}"));
-                let srt: u32 = hash_of(&format!("ootrr_house_compass_srt_{map}_{gyaml}")) as u32;
+                let h_hi: u64 = u64::from(crate::murmur::murmur3_32(format!("ootrr_house_compass_{map}_{gyaml}").as_bytes(), 0));
+                let h_lo: u64 = u64::from(crate::murmur::murmur3_32(format!("ootrr_house_compass_lo_{map}_{gyaml}").as_bytes(), 1));
+                let h: u64 = (h_hi << 32) | h_lo;
+                let srt: u32 = crate::murmur::murmur3_32(format!("ootrr_house_compass_srt_{map}_{gyaml}").as_bytes(), 0);
                 let presence: Node = Node::Map(vec![
                     ("FlagName".to_string(), Node::Str(flag.clone())),
                     ("IsCheckLazy".to_string(), Node::Bool(false)),
