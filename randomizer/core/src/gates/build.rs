@@ -443,7 +443,17 @@ fn zone(a: &mut Ainb, p: &Plan) -> Res<(usize, Option<(usize, u16)>)> {
 
 pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
     fresh_ids(a, p)?;
-    let (held_at, armed): (usize, Option<(usize, u16)>) = zone(a, p)?;
+    let (held_at, sword): (usize, Option<(usize, u16)>) = zone(a, p)?;
+    let soul_at: Option<usize> = match p.soul_flags.iter().find_map(|f| f.as_deref()) {
+        Some(f) => Some(bool_node(a, f, &format!("{SEED} {} soul", p.area))?),
+        None => None,
+    };
+    let armed: Option<(usize, u16)> = match (sword, soul_at) {
+        (Some(w), Some(s)) => Some((multi_node(a, SWORD_AND, &format!("{SEED} {} armed", p.area), &[w, (s, 0)])?, 1)),
+        (Some(w), None) => Some(w),
+        (None, Some(s)) => Some((s, 0)),
+        (None, None) => None,
+    };
     let inside_at: usize = match armed {
         Some(s) => multi_node(a, SWORD_AND, &format!("{SEED} {} inside sword", p.area), &[(held_at, 1), s])?,
         None => held_at,
@@ -452,7 +462,7 @@ pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
     for (j, id) in p.guards.iter().enumerate() {
         at.push(actor_node(a, id, p.modes[j], inside_at, armed, true, None)?);
     }
-    let done: Vec<(usize, i16)> = guards_done(a, p, &at)?;
+    let done: Vec<(usize, i16)> = if p.counters.is_empty() { Vec::new() } else { guards_done(a, p, &at)? };
     for id in &p.hands {
         actor_node(a, id, Mode::Trigger, inside_at, armed, false, None)?;
     }
