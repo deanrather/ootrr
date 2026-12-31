@@ -1,0 +1,195 @@
+use std::collections::BTreeSet as BS;
+
+use super::card::{check_all, Card, Kind, Line, OURS, STEP};
+use crate::error::{Error as E, Res};
+
+const PICK: &str = "Select an objective below.";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Task {
+    Counter { text: String },
+    Left { done: String, text: String },
+    Bool { flag: String, yes: String, no: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Objective {
+    pub id: String,
+    pub name: String,
+    pub tasks: Vec<Task>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Quest {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub heading_override: Option<String>,
+    pub objectives: Vec<Objective>,
+}
+
+impl Task {
+    fn line(&self) -> Line {
+        match self {
+            Task::Counter { text } => Line::Shown(text.clone()),
+            Task::Left { done, text } => Line::Left { done: done.clone(), text: text.clone() },
+            Task::Bool { flag, yes, no } => Line::Either { flag: flag.clone(), yes: yes.clone(), no: no.clone() },
+        }
+    }
+}
+
+impl Quest {
+    fn card(&self, id: &str, kind: Kind, title: &str, heading: &str, tasks: &[Task]) -> Card {
+        Card {
+            id: id.to_string(),
+            kind,
+            title: title.to_string(),
+            body: self.description.clone(),
+            heading: heading.to_string(),
+            lines: tasks.iter().map(Task::line).collect(),
+            step: STEP,
+            intro: false,
+        }
+    }
+
+    fn cards(&self) -> Res<Vec<Card>> {
+        let bad = |what: &str| -> Res<Vec<Card>> { Err(E::Msg(format!("key log: the quest {} {what}", self.id))) };
+        if self.description.is_empty() {
+            return bad("has no description");
+        }
+        match self.objectives.as_slice() {
+            [] => bad("has no objective"),
+            [_] if self.heading_override.is_some() => bad("has one objective and a header heading"),
+            [o] => Ok(vec![self.card(&self.id, Kind::Single, &self.name, &o.name, &o.tasks)]),
+            many => {
+                let heading: &str = self.heading_override.as_deref().unwrap_or(PICK);
+                let mut out: Vec<Card> = vec![self.card(&self.id, Kind::Header, &self.name, heading, &[])];
+                out.extend(many.iter().map(|o| self.card(&o.id, Kind::Child, &o.name, &o.name, &o.tasks)));
+                Ok(out)
+            }
+        }
+    }
+}
+
+pub fn lower(quests: &[Quest]) -> Res<Vec<Card>> {
+    let mut seen: BS<&str> = BS::new();
+    let mut out: Vec<Card> = Vec::new();
+    for q in quests {
+        for id in [q.id.as_str()].into_iter().chain(q.objectives.iter().map(|o| o.id.as_str())) {
+            if !id.starts_with(OURS) {
+                return Err(E::Msg(format!("key log: the id {id} has no {OURS} prefix")));
+            }
+            if !seen.insert(id) {
+                return Err(E::Msg(format!("key log: the id {id} is there twice")));
+            }
+        }
+        out.extend(q.cards()?);
+    }
+    check_all(&out)?;
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::card::{BODY_CHARS, BODY_ROWS, TITLE_CHARS};
+    use super::*;
+
+    fn left(n: usize) -> Task {
+        Task::Left { done: format!("Flag_{n}"), text: format!("Task {n}") }
+    }
+
+    fn quest(id: &str, n: usize) -> Quest {
+        Quest {
+            id: format!("{OURS}{id}"),
+            name: "Great Fairies".to_string(),
+            description: "First row.\nSecond row.".to_string(),
+            heading_override: None,
+            objectives: (0..n).map(|i| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Fountain {i}"), tasks: vec![left(i)] }).collect(),
+        }
+    }
+
+    #[test]
+    fn feat_a_quest_with_one_objective_is_one_single_card_with_a_line_per_task() {
+        let mut q: Quest = quest("A", 1);
+        q.objectives[0].tasks = vec![
+            Task::Counter { text: "Found: 1".to_string() },
+            left(7),
+            Task::Bool { flag: "Key".to_string(), yes: "1/1".to_string(), no: "0/1".to_string() },
+        ];
+        let want: Card = Card {
+            id: "OOTRR_A".to_string(),
+            kind: Kind::Single,
+            title: "Great Fairies".to_string(),
+            body: "First row.\nSecond row.".to_string(),
+            heading: "Fountain 0".to_string(),
+            lines: vec![
+                Line::Shown("Found: 1".to_string()),
+                Line::Left { done: "Flag_7".to_string(), text: "Task 7".to_string() },
+                Line::Either { flag: "Key".to_string(), yes: "1/1".to_string(), no: "0/1".to_string() },
+            ],
+            step: STEP,
+            intro: false,
+        };
+        assert_eq!(lower(&[q]).unwrap(), [want]);
+    }
+
+    #[test]
+    fn feat_a_quest_with_three_objectives_is_a_header_and_a_child_card_for_each() {
+        let mut q: Quest = quest("A", 3);
+        let v: Vec<Card> = lower(&[q.clone(), quest("B", 1)]).unwrap();
+        let got: Vec<(&str, Kind, &str, &str, usize)> = v.iter().map(|c| (c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str(), c.lines.len())).collect();
+        let want: [(&str, Kind, &str, &str, usize); 5] = [
+            ("OOTRR_A", Kind::Header, "Great Fairies", "Select an objective below.", 0),
+            ("OOTRR_A_0", Kind::Child, "Fountain 0", "Fountain 0", 1),
+            ("OOTRR_A_1", Kind::Child, "Fountain 1", "Fountain 1", 1),
+            ("OOTRR_A_2", Kind::Child, "Fountain 2", "Fountain 2", 1),
+            ("OOTRR_B", Kind::Single, "Great Fairies", "Fountain 0", 1),
+        ];
+        assert_eq!(got, want);
+        assert!(v.iter().all(|c| c.body == "First row.\nSecond row." && c.step == STEP && !c.intro));
+        q.heading_override = Some("Barriers left: 6".to_string());
+        let own: Vec<Card> = lower(&[q]).unwrap();
+        assert_eq!(own[0].heading, "Barriers left: 6");
+        assert_eq!(own[1..], v[1..4]);
+    }
+
+    #[test]
+    fn a_quest_the_menu_cannot_show_is_refused_by_name() {
+        type Break = fn(&mut Quest);
+        let breaks: [(&str, &str, Break); 14] = [
+            ("OOTRR_A", "title", |q| q.name = "x".repeat(TITLE_CHARS + 1)),
+            ("OOTRR_A", "title", |q| q.name.clear()),
+            ("OOTRR_A", "no description", |q| q.description.clear()),
+            ("OOTRR_A", "description too big", |q| q.description = ["row"; BODY_ROWS + 1].join("\n")),
+            ("OOTRR_A", "description too big", |q| q.description = "x".repeat(BODY_CHARS + 1)),
+            ("OOTRR_A", "no objective", |q| q.objectives.clear()),
+            ("OOTRR_A", "header heading", |q| {
+                q.objectives.truncate(1);
+                q.heading_override = Some("Pick".to_string());
+            }),
+            ("OOTRR_A_1", "title", |q| q.objectives[1].name = "x".repeat(TITLE_CHARS + 1)),
+            ("OOTRR_A_1", "more lines", |q| q.objectives[1].tasks = (0..6).map(left).collect()),
+            ("Quest", "prefix", |q| q.id = "Quest".to_string()),
+            ("Child", "prefix", |q| q.objectives[2].id = "Child".to_string()),
+            ("Only", "prefix", |q| {
+                q.objectives.truncate(1);
+                q.objectives[0].id = "Only".to_string();
+            }),
+            ("OOTRR_A_0", "twice", |q| q.objectives[1].id = q.objectives[0].id.clone()),
+            ("OOTRR_A", "twice", |q| q.objectives[1].id = q.id.clone()),
+        ];
+        let mut full: Quest = quest("A", 3);
+        full.name = "x".repeat(TITLE_CHARS);
+        full.description = vec!["x".repeat(BODY_CHARS); BODY_ROWS].join("\n");
+        full.objectives[1].tasks = (0..5).map(left).collect();
+        lower(&[full]).unwrap();
+        for (id, what, f) in breaks {
+            let mut q: Quest = quest("A", 3);
+            f(&mut q);
+            let e: String = lower(&[q]).unwrap_err().to_string();
+            assert!(e.contains(what) && e.contains(&format!(" {id} ")), "{id} {what}: {e}");
+        }
+        let e: String = lower(&[quest("A", 1), quest("A", 3)]).unwrap_err().to_string();
+        assert!(e.contains(" OOTRR_A ") && e.contains("twice"), "{e}");
+    }
+}

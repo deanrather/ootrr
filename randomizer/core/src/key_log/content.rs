@@ -1,6 +1,7 @@
 use std::collections::BTreeMap as BM;
 
 use super::card::{check_all, number_tag, Card, Kind, Line, DONE, STEP};
+use super::{quest, quests};
 use crate::boss_shuffle::Pairing as Pg;
 use crate::boss_souls::{Boss, Mode, BOSSES};
 use crate::dungeon_credit::flag;
@@ -87,6 +88,7 @@ pub fn cards(p: &Plan, door: Option<&Pg>) -> Res<Vec<Card>> {
     if p.tcg {
         out.extend(other_cards()?);
     }
+    out.extend(quest::lower(&quests::all(p)?)?);
     check_all(&out)?;
     Ok(out)
 }
@@ -243,6 +245,19 @@ mod tests {
         for (p, d) in &all {
             let v: Vec<Card> = cards(p, d.as_ref()).unwrap_or_else(|e| panic!("{p:?} {d:?}: {e}"));
             assert_eq!(v.iter().filter(|c| c.intro).map(|c| c.id.as_str()).collect::<Vec<&str>>(), ["OOTRR_DungeonKeys"]);
+        }
+    }
+
+    #[test]
+    fn with_no_quest_in_the_registry_every_mix_keeps_the_cards_it_had() {
+        for (p, d) in &mixes() {
+            assert!(quests::all(p).unwrap().is_empty());
+            let mut old: Vec<Card> = p.triforce.iter().map(|(goal, ganon)| triforce_card(*goal, *ganon).unwrap()).collect();
+            old.extend(event_cards(&p.events));
+            old.extend(key_cards(p, d.as_ref()).unwrap());
+            old.extend(if p.silver { silver_cards().unwrap() } else { Vec::new() });
+            old.extend(if p.tcg { other_cards().unwrap() } else { Vec::new() });
+            assert_eq!(cards(p, d.as_ref()).unwrap(), old, "{p:?} {d:?}");
         }
     }
 
