@@ -30,7 +30,7 @@ fn triforce_hunt(goal: u16, ganon: bool) -> Res<Quest> {
         tallies: Vec::new(),
         any: Vec::new(),
         least: vec![AtLeast::new(ENOUGH, COUNTER, goal)],
-        objectives: vec![Objective { id: format!("{HUNT_ID}_Objective"), name: "Triforce Pieces".to_string(), tasks, unlock: None }],
+        objectives: vec![Objective { id: format!("{HUNT_ID}_Objective"), name: "Triforce Pieces".to_string(), tasks }],
     })
 }
 
@@ -47,7 +47,7 @@ fn ganon_trials(n: usize) -> Res<Quest> {
         tallies: vec![t],
         any: Vec::new(),
         least: Vec::new(),
-        objectives: vec![Objective { id: format!("{TRIALS_ID}_Objective"), name: "Ganon's Tower".to_string(), tasks: vec![task], unlock: None }],
+        objectives: vec![Objective { id: format!("{TRIALS_ID}_Objective"), name: "Ganon's Tower".to_string(), tasks: vec![task] }],
     })
 }
 

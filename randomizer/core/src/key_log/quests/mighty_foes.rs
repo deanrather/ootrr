@@ -23,7 +23,7 @@ const DEFEATS: [&str; BOSSES.len()] = [
 fn objective(b: &Boss, defeat: &str, soul: bool) -> Objective {
     let find: Option<Task> = soul.then(|| Task::Left { done: b.flag.to_string(), text: format!("Find {}'s Soul", b.name) });
     let fight: Task = Task::Left { done: defeat.to_string(), text: format!("Defeat {}", b.name) };
-    Objective { id: format!("{ID}_{}", b.tag), name: b.name.to_string(), tasks: find.into_iter().chain([fight]).collect(), unlock: None }
+    Objective { id: format!("{ID}_{}", b.tag), name: b.name.to_string(), tasks: find.into_iter().chain([fight]).collect() }
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {

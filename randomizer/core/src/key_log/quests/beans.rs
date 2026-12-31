@@ -46,7 +46,7 @@ pub fn quests(_: &Plan) -> Res<Vec<Quest>> {
         tallies: vec![planted, bugged],
         any: vec![begun],
         least,
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Magic Beans".to_string(), tasks, unlock: None }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Magic Beans".to_string(), tasks }],
     }])
 }
 

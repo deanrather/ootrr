@@ -1,9 +1,6 @@
 use crate::error::Res;
-use crate::key_log::any_of::AnyOf;
-use crate::key_log::card::unlock_exp;
 use crate::key_log::content::Plan;
 use crate::key_log::quest::{Objective, Quest, Task};
-use crate::start_state::VISIT;
 
 const ID: &str = "OOTRR_Minigames";
 const INGO: &str = "Get_Epona_IsAfter_AfterWonGambleRace_Exp";
@@ -68,24 +65,10 @@ const REGIONS: [Region; 5] = [
     ),
 ];
 
-const AREAS: [&[&str]; 5] =
-    [&["Market"], &["KakarikoVillage", "Graveyard"], &["LonLonRanch", "IngoRanch", "GerudoFortress"], &["ZoraRiver", "ZoraDomain", "LakeHylia"], &["LostWood"]];
-
 fn objective((tag, name, games): &Region, skip_epona_race: bool) -> Objective {
-    let id: String = format!("{ID}_{tag}");
-    let tasks: Vec<Task> = open(games, skip_epona_race).map(|(t, f)| Task::Left { done: f.to_string(), text: t.to_string() }).collect();
-    Objective { name: name.to_string(), tasks, unlock: Some(unlock_exp(&id)), id }
-}
-
-fn open(games: &[(&'static str, &'static str); 5], skip_epona_race: bool) -> impl Iterator<Item = (&'static str, &'static str)> {
-    games.to_owned().into_iter().filter(move |(_, f)| !(skip_epona_race && *f == INGO))
-}
-
-fn seen((tag, _, games): &Region, areas: &[&str], skip_epona_race: bool) -> AnyOf {
-    AnyOf {
-        name: unlock_exp(&format!("{ID}_{tag}")),
-        flags: areas.iter().map(|a| format!("{VISIT}{a}")).chain(open(games, skip_epona_race).map(|(_, f)| f.to_string())).collect(),
-    }
+    let shown = |f: &str| -> bool { !(skip_epona_race && f == INGO) };
+    let tasks: Vec<Task> = games.iter().filter(|(_, f)| shown(f)).map(|(t, f)| Task::Left { done: f.to_string(), text: t.to_string() }).collect();
+    Objective { id: format!("{ID}_{tag}"), name: name.to_string(), tasks }
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
@@ -100,7 +83,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         unlock: None,
         done_override: None,
         tallies: Vec::new(),
-        any: REGIONS.iter().zip(AREAS).map(|(r, a)| seen(r, a, p.skip_epona_race)).collect(),
+        any: Vec::new(),
         least: Vec::new(),
         objectives: REGIONS.iter().map(|r| objective(r, p.skip_epona_race)).collect(),
     }])
