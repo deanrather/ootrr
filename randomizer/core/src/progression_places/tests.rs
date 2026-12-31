@@ -497,13 +497,13 @@ fn hearts_count_only_for_a_hearts_goal_and_tokens_for_a_tokens_goal_or_an_open_r
     let d: Data = Data::load().unwrap();
     let mut o: Opts = Opts::default();
     for h in HEARTS {
-        assert!(!progression(&d, &o, h), "{h}");
+        assert!(!candidate(&d,&o, h), "{h}");
     }
-    assert!(!progression(&d, &Opts { tokens: false, ..Opts::default() }, TOKEN));
-    assert!(progression(&d, &Opts::default(), TOKEN));
+    assert!(!candidate(&d,&Opts { tokens: false, ..Opts::default() }, TOKEN));
+    assert!(candidate(&d,&Opts::default(), TOKEN));
     o.hearts = true;
     for h in HEARTS {
-        assert!(progression(&d, &o, h), "{h}");
+        assert!(candidate(&d,&o, h), "{h}");
     }
     for (k, v, hearts, tokens) in [("bridge", "hearts", true, false), ("bridge", "tokens", false, true), ("shuffle_ganon_bosskey", "hearts", true, false), ("shuffle_ganon_bosskey", "tokens", false, true)] {
         let mut s: Settings = Settings::default();
@@ -595,7 +595,7 @@ fn the_logic_reads_hearts_and_tokens_only_where_the_rule_expects() {
     let diff: Vec<String> = want.keys().chain(got.keys()).filter(|k| want.get(*k) != got.get(*k)).map(|k| format!("{} in {}: expected {:?}, found {:?}", k.1, k.0, want.get(k), got.get(k))).collect();
     assert!(
         diff.is_empty(),
-        "The logic files read hearts or tokens in a way Key Item Locations does not expect: {diff:?}. Look at progression() in progression_places.rs: it decides when hearts and tokens count as Key Items, and it must still match what these logic files ask for. Then update the counts in this test."
+        "The logic files read hearts or tokens in a way Key Item Locations does not expect: {diff:?}. Look at candidate() in key_items.rs: it decides when hearts and tokens count as Key Items, and it must still match what these logic files ask for. Then update the counts in this test."
     );
 }
 
@@ -824,7 +824,7 @@ fn the_wording_says_key_items_and_never_progression_items() {
     let st: &Setting = crate::settings::schema().get(SETTING).unwrap();
     assert_eq!(st.label, "Key Item Locations");
     assert!(st.tip.ends_with("Places that aren't shuffled are greyed out."), "{}", st.tip);
-    assert!(st.tip.contains("Key Items are the items you may need to beat the game"));
+    assert!(st.tip.contains("Key Items are the items required to beat the game"));
     let all: String = format!("{} {} {}", st.label, st.tip, Opts { off: vec!["pots"], ..Opts::default() }.note().unwrap());
     assert!(!all.to_lowercase().contains("progression"), "{all}");
 }

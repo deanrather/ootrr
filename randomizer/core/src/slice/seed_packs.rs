@@ -256,7 +256,7 @@ pub fn build_held_with(
             }
         }
     }
-    let foes: Vec<crate::enemy_insanity::credit::Item> = crate::enemy_insanity::credit::items(&d, seed, &order.assign)?;
+    let foes: Vec<crate::enemy_insanity::credit::Item> = crate::enemy_insanity::credit::items(&d, seed, &order.assign, &crate::key_items::of_seed(&d, seed))?;
     let twins: Vec<&str> = fall::wanted(gives.iter().map(|g| g.actor.as_str()).chain(foes.iter().map(|g| g.actor.as_str())));
     if wants.is_empty() && twins.is_empty() {
         let mut b: Built = crate::slice::edit::build_data_held_with(Data::load()?, seed, romfs, load, mod_name, host, &Extra::default(), hook, behaviors)?;

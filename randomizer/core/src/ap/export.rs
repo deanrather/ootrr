@@ -526,7 +526,7 @@ pub fn export_with(d0: &Data, given: &Settings, preset: &str, seed: &str, n: usi
                 .with("id", int(*i))
                 .with("kind", Json::Str(it.map(|x| x.kind.clone()).unwrap_or_default()))
                 .with("dungeon", opt(&it.and_then(|x| x.dungeon.clone())))
-                .with("junk", Json::Bool(crate::slice::place_rules::junk(d, name)))
+                .with("junk", Json::Bool(crate::key_items::filler(d, name)))
                 .with("local", Json::Bool(local_only(d, &p, name)))
         })
         .collect();

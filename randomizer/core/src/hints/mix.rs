@@ -1,7 +1,5 @@
 //! What the gossip stones say. A seed's 40 stones share a mix of hints:
 //! - Way of the Hero: an area that holds an item the seed cannot be beaten without (two stones each).
-//! - Foolish: an area whose shuffled locations hold nothing the logic values (two stones each).
-//! - Items: where an important item lies (a few get two stones).
 //! - Junk: where a junk item lies, so an item hint is not always good news.
 //! - Jokes: useless lines (crate::hints::jokes).
 //!
@@ -11,12 +9,12 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::{area_in, at_altar, candidates, sentence, tiers, Hint, LABEL, MINOR, SKIP};
 use crate::error::Res;
-use crate::progression_places::Opts;
+use crate::key_items::KeySet as Ks;
 use crate::rng::Rng;
 use crate::settings::seed::SeedFile;
 use crate::settings::Settings;
 use crate::slice::data::Data;
-use crate::world::{LocId, Placement, World};
+use crate::world::{Placement, World};
 
 /// The most stones that tell the same hint.
 pub const COPIES: usize = 2;
@@ -89,23 +87,6 @@ fn fixture(i: &crate::slice::data::Item) -> bool {
     FIXTURES.contains(&i.kind.as_str()) || DEEDS.contains(&i.name.as_str())
 }
 
-/// Whether an item is worth going to `place` for: anything the logic can ask for. Hearts and
-/// tokens are not, nor a dungeon's own keys, map and compass while they lie in that dungeon. An
-/// unknown item (another player's) counts.
-pub fn valuable(d: &Data, item: &str, place: &str) -> bool {
-    let Some(i) = d.item(item) else {
-        return true;
-    };
-    let k: &str = i.kind.as_str();
-    if !i.adv || fixture(i) || MINOR.contains(&item) {
-        return false;
-    }
-    if LOCAL.contains(&k) {
-        return leads(d, item, place);
-    }
-    !SKIP.contains(&k)
-}
-
 /// The area a dungeon item belongs to: its dungeon, or the place its name gives in brackets.
 fn home(i: &crate::slice::data::Item, name: &str) -> Option<&'static str> {
     let inner: String = i.dungeon.clone().or_else(|| name.rsplit_once(" (").map(|(_, x)| x.trim_end_matches(')').to_string()))?;
@@ -135,7 +116,7 @@ pub fn leads(d: &Data, item: &str, place: &str) -> bool {
 #[derive(Default)]
 struct Tally {
     shuffled: usize,
-    valuable: bool,
+    key: bool,
     hero: bool,
 }
 
@@ -145,53 +126,18 @@ struct Tally {
 /// The playthrough is one way to win. Where two items do the same job (one of several bottles, two
 /// routes to one door) it walks through one of them, and neither is on the way of the hero: only an
 /// item the seed cannot be beaten without is (`spoiler::pivotal`).
-pub fn areas(d: &Data, seed: &SeedFile) -> Areas {
+pub fn areas(d: &Data, seed: &SeedFile, keys: &Ks) -> Areas {
+    if keys.hero.is_empty() {
+        return Areas::default();
+    }
     let seed: &SeedFile = &crate::key_rings::whole(seed);
-    let Ok((w, place)) = crate::slice::starts::rebuild(d, seed) else {
-        return Areas::default();
-    };
-    let Ok(sp) = crate::spoiler::playthrough(&w, &place) else {
-        return Areas::default();
-    };
-    let hero: BS<LocId> = crate::spoiler::pivotal(&w, &place, &sp.required).into_iter().collect();
-    let required: BS<LocId> = sp.required.into_iter().collect();
-    sort_areas(d, seed, &w, &place, &required, &hero)
-}
-
-/// What a dungeon's boss gives. Left with its boss it is no find: the area only counts for it when
-/// the playthrough needs it.
-const REWARD: &str = "DungeonReward";
-
-struct Goal {
-    rewards: bool,
-    tokens: bool,
-    hearts: bool,
-}
-
-impl Goal {
-    fn read(seed: &SeedFile) -> Res<Goal> {
-        let s: Settings = seed.settings()?.settings;
-        let o: Opts = crate::progression_places::read(&s, &mut Vec::new());
-        Ok(Goal { rewards: s.text(crate::medal_gate::SETTING)? == "anywhere", tokens: o.tokens_asked, hearts: o.hearts })
-    }
-
-    fn wants(&self, d: &Data, item: &str, place: &str) -> bool {
-        match d.item(item).map(|i| i.kind.as_str()) {
-            Some(REWARD) => self.rewards,
-            Some("Token") => self.tokens,
-            Some(_) if MINOR.contains(&item) => self.hearts,
-            _ => valuable(d, item, place),
-        }
+    match crate::slice::starts::rebuild(d, seed) {
+        Ok((w, place)) => sort_areas(d, seed, &w, &place, keys),
+        Err(_) => Areas::default(),
     }
 }
 
-///
-/// `required` are the locations of the playthrough, which keep an area from being foolish. `hero`
-/// are the ones among them that nothing else can stand in for, which put it on the way of the hero.
-pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, required: &BS<LocId>, hero: &BS<LocId>) -> Areas {
-    let Ok(goal) = Goal::read(seed) else {
-        return Areas::default();
-    };
+pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, keys: &Ks) -> Areas {
     let mut by: BM<String, Tally> = BM::new();
     let mut covered: BS<&str> = BS::new();
     // The seed's own world knows the locations a setting adds that are named after no place.
@@ -204,32 +150,27 @@ pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, requi
         };
         covered.insert(name);
         let t: &mut Tally = by.entry(area.clone()).or_default();
-        let shuffled: bool = seed.placements.contains_key(name);
-        if shuffled {
-            t.shuffled += 1;
-        }
+        t.shuffled += usize::from(seed.placements.contains_key(name));
+        t.key |= keys.is_required(name);
         let Some(item) = seed.placements.get(name).cloned().or_else(|| place.get(l).map(|i| w.items.names[i].clone())) else {
             continue;
         };
-        let need: bool = required.contains(&l);
-        let left: bool = !shuffled && d.item(&item).is_some_and(|i| i.kind == REWARD);
-        t.valuable |= need || (!left && goal.wants(d, &item, &area));
-        t.hero |= hero.contains(&l) && leads(d, &item, &area);
+        t.hero |= keys.is_hero(name) && leads(d, &item, &area);
     }
     // Placed locations the logic world does not know still hold what they hold.
-    for (name, item) in &seed.placements {
+    for name in seed.placements.keys() {
         if covered.contains(name.as_str()) {
             continue;
         }
         if let Some(area) = area(name) {
             let t: &mut Tally = by.entry(area.clone()).or_default();
             t.shuffled += 1;
-            t.valuable |= goal.wants(d, item, &area);
+            t.key |= keys.is_required(name);
         }
     }
     Areas {
         hero: by.iter().filter(|(_, t)| t.hero).map(|(a, _)| a.clone()).collect(),
-        fool: by.iter().filter(|(_, t)| !t.valuable && t.shuffled >= FOOL_SPOTS).map(|(a, _)| a.clone()).collect(),
+        fool: by.iter().filter(|(_, t)| !t.key && t.shuffled >= FOOL_SPOTS).map(|(a, _)| a.clone()).collect(),
     }
 }
 
@@ -358,21 +299,7 @@ pub fn mix_with(slots: usize, rng: &mut Rng, areas: Areas, items: Vec<Hint>, sou
     out
 }
 
-fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
-    let seed: &SeedFile = &crate::key_rings::whole(seed);
-    let req: BS<String> = if crate::slice::data::away().items.is_empty() {
-        let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
-        let sp: crate::spoiler::Spoiler = crate::spoiler::playthrough(&w, &place)?;
-        sp.required.into_iter().map(|l| w.locs[l].name.clone()).collect()
-    } else {
-        crate::slice::starts::rebuild(d, seed)
-            .ok()
-            .and_then(|(w, place)| {
-                let sp: crate::spoiler::Spoiler = crate::spoiler::playthrough(&w, &place).ok()?;
-                Some(sp.required.into_iter().map(|l| w.locs[l].name.clone()).collect())
-            })
-            .unwrap_or_default()
-    };
+fn soul_candidates(d: &Data, seed: &SeedFile, keys: &Ks) -> (Vec<Hint>, Vec<Hint>) {
     let mut seen: BS<(String, String)> = BS::new();
     let mut need: Vec<Hint> = Vec::new();
     let mut rest: Vec<Hint> = Vec::new();
@@ -385,7 +312,7 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
         };
         if seen.insert((item.clone(), place.clone())) {
             let h: Hint = Hint::own(item, place, false);
-            if req.contains(loc) {
+            if keys.is_required(loc) {
                 need.push(h);
             } else {
                 rest.push(h);
@@ -397,10 +324,10 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
             rest.push(Hint::away(&item, place));
         }
     }
-    Ok((need, rest))
+    (need, rest)
 }
 
-fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
+pub(crate) fn regular_candidates(d: &Data, seed: &SeedFile, keys: &Ks) -> Vec<Hint> {
     let mut seen: BS<(String, String)> = BS::new();
     let mut out: Vec<Hint> = Vec::new();
     let child: bool = tiers::child_wallet(seed);
@@ -408,7 +335,7 @@ fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         !crate::enemy_souls::is_item(item) && !at_altar(item) && d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item))
     };
     for (loc, item) in &seed.placements {
-        if !told(item) {
+        if !keys.is_required(loc) || !told(item) {
             continue;
         }
         let Some(place) = area_in(d, seed, loc) else {
@@ -426,7 +353,7 @@ fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     out
 }
 
-pub fn pick(d: &Data, seed: &SeedFile, slots: usize) -> Res<Vec<Said>> {
+pub fn pick(d: &Data, seed: &SeedFile, keys: &Ks, slots: usize) -> Res<Vec<Said>> {
     if slots == 0 {
         return Ok(Vec::new());
     }
@@ -434,15 +361,15 @@ pub fn pick(d: &Data, seed: &SeedFile, slots: usize) -> Res<Vec<Said>> {
     let has_souls: bool = seed.placements.values().any(|i| crate::enemy_souls::is_item(i))
         || crate::slice::data::away().items.iter().any(|(i, _)| crate::enemy_souls::is_item(i));
     if !has_souls {
-        let items: Vec<Hint> = varied(candidates(d, seed), &mut rng);
+        let items: Vec<Hint> = varied(candidates(d, seed, keys), &mut rng);
         let junk: Vec<Hint> = varied(junk(d, seed), &mut rng);
-        return Ok(mix(slots, &mut rng, areas(d, seed), items, junk));
+        return Ok(mix(slots, &mut rng, areas(d, seed, keys), items, junk));
     }
-    let items: Vec<Hint> = varied(regular_candidates(d, seed), &mut rng);
-    let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(d, seed)?;
+    let items: Vec<Hint> = varied(regular_candidates(d, seed, keys), &mut rng);
+    let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(d, seed, keys);
     let souls: Vec<Hint> = varied(need, &mut rng).into_iter().chain(varied(rest, &mut rng)).collect();
     let junk: Vec<Hint> = varied(junk(d, seed), &mut rng);
-    Ok(mix_with(slots, &mut rng, areas(d, seed), items, souls, junk))
+    Ok(mix_with(slots, &mut rng, areas(d, seed, keys), items, souls, junk))
 }
 
 /// The area a stone stands in: GOSSIP_KOKIRI_FOREST_01 -> KOKIRI_FOREST.
@@ -461,6 +388,7 @@ pub fn spread(labels: &[String], hints: &[Said]) -> Vec<Said> {
 mod tests {
     use super::*;
     use crate::hints::{area_of, item_text, markup, markup_of};
+    use crate::key_items::of_seed;
 
     fn hint(item: &str, place: &str) -> Hint {
         Hint { item: item.to_string(), place: place.to_string(), family: None }
@@ -558,34 +486,39 @@ mod tests {
         assert!(!leads(&d, key, "the Forest Temple"));
         assert!(leads(&d, key, "Kokiri Forest"));
         assert!(leads(&d, "Progressive Hookshot", "the Forest Temple"));
-        assert!(!valuable(&d, "Rupees (5)", "Kokiri Forest"));
-        assert!(valuable(&d, "Progressive Hookshot", "Kokiri Forest"));
     }
 
     #[test]
-    fn an_area_is_worth_a_visit_for_what_the_logic_can_ask_for() {
+    fn a_required_item_leads_to_its_area_unless_it_is_a_fixture_or_opens_only_that_area() {
         let d: Data = Data::load().unwrap();
-        for i in ["Progressive Hookshot", "Progressive Strength Upgrade", "Bow", "Bomb Bag", "Mirror Shield", "Zeldas Lullaby", "Bottle", "Eyedrops", "Gerudo Membership Card", "Queen Gohma Soul"] {
-            assert!(valuable(&d, i, "the Gerudo Fortress"), "{i}");
+        for i in ["Progressive Hookshot", "Bow", "Zeldas Lullaby", "Bottle", "Eyedrops", "Gerudo Membership Card", "Queen Gohma Soul"] {
+            assert!(leads(&d, i, "the Gerudo Fortress"), "{i}");
         }
-        // Junk, hearts, tokens and what the logic never asks for.
-        for i in ["Rupees (50)", "Bombs (20)", "Recovery Heart", "Piece of Heart", "Heart Container", "Gold Skulltula Token", "Double Defense", "Deku Nut Capacity", "Ice Trap", "Map (Fire Temple)", "Compass (Fire Temple)"] {
-            assert!(!valuable(&d, i, "the Gerudo Fortress"), "{i}");
-        }
-        // What a bush, a fairy spot or a shop shelf always gives is not a find.
         for i in ["Bugs", "Fairy", "Deku Stick Drop", "Blue Fire", "Time Travel", "Buy Deku Shield", "Buy Bombchu (10)", "Deliver Letter", "Sell Big Poe"] {
-            assert!(!valuable(&d, i, "Kokiri Forest") && !leads(&d, i, "Kokiri Forest"), "{i}");
+            assert!(!leads(&d, i, "Kokiri Forest"), "{i}");
         }
-        // A dungeon's keys are a find anywhere but in their own dungeon.
-        assert!(valuable(&d, "Small Key (Fire Temple)", "the Gerudo Fortress"));
-        assert!(!valuable(&d, "Small Key (Fire Temple)", "the Fire Temple"));
-        assert!(valuable(&d, "Boss Key (Ganons Castle)", "the Temple of Time"));
-        assert!(!valuable(&d, "Boss Key (Ganons Castle)", "Ganon's Castle"));
-        assert!(!valuable(&d, "Small Key (Thieves Hideout)", "the Gerudo Fortress"));
-        assert!(valuable(&d, "Small Key (Thieves Hideout)", "Lake Hylia"));
-        assert!(!valuable(&d, "Small Key (Treasure Chest Game)", "the Market"));
-        assert!(!valuable(&d, "Silver Rupee (Dodongos Cavern Staircase)", "Dodongo's Cavern"));
-        assert!(valuable(&d, "Silver Rupee (Dodongos Cavern Staircase)", "Hyrule Field"));
+        for (i, own, other) in [
+            ("Small Key (Fire Temple)", "the Fire Temple", "the Gerudo Fortress"),
+            ("Boss Key (Ganons Castle)", "Ganon's Castle", "the Temple of Time"),
+            ("Small Key (Thieves Hideout)", "the Gerudo Fortress", "Lake Hylia"),
+            ("Small Key (Treasure Chest Game)", "the Market", "Lake Hylia"),
+            ("Silver Rupee (Dodongos Cavern Staircase)", "Dodongo's Cavern", "Hyrule Field"),
+        ] {
+            assert!(!leads(&d, i, own) && leads(&d, i, other), "{i}");
+        }
+    }
+
+    fn keyed(locs: &[&str]) -> Ks {
+        let route: BS<String> = locs.iter().map(|l| l.to_string()).collect();
+        Ks { hero: route.clone(), route }
+    }
+
+    fn every(seed: &SeedFile) -> Ks {
+        keyed(&seed.placements.keys().map(String::as_str).collect::<Vec<&str>>())
+    }
+
+    fn holds_required(d: &Data, seed: &SeedFile, keys: &Ks, area: &str) -> Option<String> {
+        keys.route.iter().find(|l| area_in(d, seed, l).as_deref() == Some(area)).cloned()
     }
 
     fn seed_of(d: &Data, set: &[(&str, &str)], name: &str) -> SeedFile {
@@ -602,30 +535,23 @@ mod tests {
     /// and the archery prizes were "the Gerudo Fortress", the roof chest "Gerudo's Fortress" and the
     /// jails nowhere, so each half was judged without the other.
     #[test]
-    fn a_hookshot_anywhere_in_the_fortress_keeps_it_from_being_foolish() {
+    fn a_required_item_anywhere_in_the_fortress_keeps_it_from_being_foolish() {
         let d: Data = Data::load().unwrap();
         let base: SeedFile = seed_of(&d, &[("shuffle_chests", "all")], "fortress");
         let (w, place) = crate::slice::starts::rebuild(&d, &base).unwrap();
         let fortress: Vec<String> = base.placements.keys().filter(|l| area_of(&d, l).as_deref() == Some("the Gerudo Fortress")).cloned().collect();
         assert!(fortress.iter().any(|l| l == "GF Top Chest"), "{fortress:?}");
+        let none: Areas = sort_areas(&d, &base, &w, &place, &Ks::default());
+        assert!(none.fool.iter().any(|a| a == "the Gerudo Fortress"), "{:?}", none.fool);
+        assert!(!none.fool.iter().any(|a| a.contains("Gerudo's") || a.contains("Hideout")), "{:?}", none.fool);
         for spot in &fortress {
-            let mut s: SeedFile = base.clone();
-            for l in &fortress {
-                s.placements.insert(l.clone(), "Rupee (1)".to_string());
-            }
-            let none: Areas = sort_areas(&d, &s, &w, &place, &BS::new(), &BS::new());
-            assert!(none.fool.iter().any(|a| a == "the Gerudo Fortress"), "{:?}", none.fool);
-            assert!(!none.fool.iter().any(|a| a.contains("Gerudo's") || a.contains("Hideout")), "{:?}", none.fool);
-            s.placements.insert(spot.clone(), "Progressive Hookshot".to_string());
-            let one: Areas = sort_areas(&d, &s, &w, &place, &BS::new(), &BS::new());
-            assert!(!one.fool.iter().any(|a| a == "the Gerudo Fortress"), "{spot} holds a Hookshot");
+            let one: Areas = sort_areas(&d, &base, &w, &place, &keyed(&[spot.as_str()]));
+            assert!(!one.fool.iter().any(|a| a == "the Gerudo Fortress"), "{spot} is required");
         }
     }
 
-    /// Whatever the settings shuffle, a foolish area holds nothing the logic can ask for at any
-    /// of its shuffled spots, every shuffled spot belongs to an area, and no area has two names.
     #[test]
-    fn foolish_areas_hold_nothing_of_value_whatever_is_shuffled() {
+    fn foolish_areas_hold_nothing_required_whatever_is_shuffled() {
         let d: Data = Data::load().unwrap();
         let known: BS<&str> = crate::hints::area::AREAS.iter().map(|a| a.0).collect();
         for (n, set) in [
@@ -636,17 +562,15 @@ mod tests {
             for l in seed.placements.keys() {
                 assert!(area_of(&d, l).is_some(), "{l} has no area");
             }
-            let a: Areas = areas(&d, &seed);
+            let keys: Ks = of_seed(&d, &seed);
+            let a: Areas = areas(&d, &seed, &keys);
+            assert!(!a.fool.is_empty(), "seed {n}");
             for f in a.fool.iter().chain(a.hero.iter()) {
                 assert!(known.contains(f.as_str()), "{f}");
             }
             for f in &a.fool {
                 assert!(!a.hero.contains(f), "{f} is both");
-                for (loc, item) in &seed.placements {
-                    if area_of(&d, loc).as_deref() == Some(f.as_str()) {
-                        assert!(!valuable(&d, item, f), "{f} is foolish but {loc} holds {item}");
-                    }
-                }
+                assert_eq!(holds_required(&d, &seed, &keys, f), None, "{f}");
             }
         }
     }
@@ -679,17 +603,15 @@ mod tests {
             let g = generate_data(&d, &s, &format!("way of the hero {n}"), &GenOpts::default()).unwrap();
             let seed: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
             let (w, place) = crate::slice::starts::rebuild(&d, &seed).unwrap();
-            let sp = crate::spoiler::playthrough(&w, &place).unwrap();
-            let hero: BS<LocId> = crate::spoiler::pivotal(&w, &place, &sp.required).into_iter().collect();
-            loose += sp.required.len() - hero.len();
-            let a: Areas = areas(&d, &seed);
+            let keys: Ks = of_seed(&d, &seed);
+            loose += keys.route.len() - keys.hero.len();
+            let a: Areas = areas(&d, &seed, &keys);
             assert!(!a.hero.is_empty(), "seed {n}");
             for h in &a.hero {
                 assert!(cannot_skip(&d, &w, &place, h), "seed {n}: {h}");
             }
             // The playthrough alone names no hero area, and keeps its areas from being foolish.
-            let required: BS<LocId> = sp.required.iter().copied().collect();
-            let none: Areas = sort_areas(&d, &seed, &w, &place, &required, &BS::new());
+            let none: Areas = sort_areas(&d, &seed, &w, &place, &Ks { hero: BS::new(), ..keys });
             assert!(none.hero.is_empty(), "{:?}", none.hero);
             assert_eq!(none.fool, a.fool);
         }
@@ -712,14 +634,17 @@ mod tests {
         let built: SeedFile = key_rings::prepare(&full);
         let (w, place) = crate::slice::starts::rebuild(&d, &built).unwrap();
         assert!(crate::spoiler::playthrough(&w, &place).is_err(), "the single keys beat this seed, so it shows nothing");
-        let want: (Areas, Vec<Said>) = (areas(&d, &full), pick(&d, &full, crate::hints::STONES).unwrap());
+        let keys: Ks = of_seed(&d, &full);
+        assert_eq!(of_seed(&d, &SeedFile { key_items: None, ..full.clone() }), keys);
+        let want: (Areas, Vec<Said>) = (areas(&d, &full, &keys), pick(&d, &full, &keys, crate::hints::STONES).unwrap());
         assert!(!want.0.hero.is_empty());
         let _on: Scope = key_rings::enter(&full);
         assert_eq!(key_rings::whole(&built).placements, full.placements);
-        assert_eq!(areas(&d, &built), want.0);
-        let (need, _) = soul_candidates(&d, &built).unwrap();
-        assert_eq!(need, soul_candidates(&d, &full).unwrap().0);
-        assert_eq!(pick(&d, &built, crate::hints::STONES).unwrap().len(), want.1.len());
+        assert_eq!(of_seed(&d, &SeedFile { key_items: None, ..built.clone() }), keys);
+        assert_eq!(areas(&d, &built, &keys), want.0);
+        let (need, _) = soul_candidates(&d, &built, &keys);
+        assert_eq!(need, soul_candidates(&d, &full, &keys).0);
+        assert_eq!(pick(&d, &built, &keys, crate::hints::STONES).unwrap().len(), want.1.len());
     }
 
     fn behind(d: &Data, to: [usize; 8], put: &[(&str, &str)]) -> SeedFile {
@@ -742,14 +667,13 @@ mod tests {
         put.extend(tree.iter().map(|n| (n.as_str(), "Rupees (5)")));
         let seed: SeedFile = behind(&d, GOHMA_BEHIND_FIRE, &put);
         let (w, place): (World, Placement) = crate::slice::starts::rebuild(&d, &seed).unwrap();
-        let heart: LocId = w.loc(HEART).unwrap();
-        let need: BS<LocId> = [heart].into_iter().collect();
-        let got: Areas = sort_areas(&d, &seed, &w, &place, &need, &need);
+        let need: Ks = keyed(&[HEART]);
+        let got: Areas = sort_areas(&d, &seed, &w, &place, &need);
         assert_eq!(got.hero, vec!["the Fire Temple".to_string()]);
         assert!(got.fool.iter().any(|a| a == "the Deku Tree"), "{:?}", got.fool);
         assert!(!got.fool.iter().any(|a| a == "the Fire Temple"), "{:?}", got.fool);
         let hook: String = item_text("Progressive Hookshot");
-        let told: Vec<String> = candidates(&d, &seed).into_iter().filter(|h| h.item == hook).map(|h| h.place).collect();
+        let told: Vec<String> = candidates(&d, &seed, &need).into_iter().filter(|h| h.item == hook).map(|h| h.place).collect();
         assert_eq!(told, vec!["the Fire Temple".to_string()]);
         assert_eq!(crate::npc_hints::place(&d, &seed, HEART).as_deref(), Some("the Fire Temple"));
     }
@@ -765,11 +689,11 @@ mod tests {
         let b: usize = (0..8).find(|b| p.from(*b) != *b).unwrap();
         let boss: &crate::boss_shuffle::Boss = &crate::boss_shuffle::BOSSES[b];
         soul_seed.placements.insert(format!("{} {} Heart", boss.dungeon, boss.name), soul.to_string());
-        let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(&d, &soul_seed).unwrap();
+        let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(&d, &soul_seed, &of_seed(&d, &soul_seed));
         let got: [Vec<String>; 3] = [
             junk(&d, &junk_seed).into_iter().map(|h| h.place).collect(),
             need.into_iter().chain(rest).filter(|h| h.item == item_text(soul)).map(|h| h.place).collect(),
-            regular_candidates(&d, &behind(&d, GOHMA_BEHIND_FIRE, &[(HEART, "Progressive Hookshot")])).into_iter().map(|h| h.place).collect(),
+            regular_candidates(&d, &behind(&d, GOHMA_BEHIND_FIRE, &[(HEART, "Progressive Hookshot")]), &keyed(&[HEART])).into_iter().map(|h| h.place).collect(),
         ];
         assert_eq!(got, [vec![fire.clone()], vec![PLACES[p.from(b)].to_string()], vec![fire]], "junk, soul hints, item hints with souls on");
     }
@@ -916,13 +840,13 @@ mod tests {
     #[test]
     fn bug_item_hints_of_a_moved_grotto_name_the_area_of_its_hole() {
         let d: Data = Data::load().unwrap();
-        assert_eq!(told_of(candidates(&d, &both(&d, "Progressive Hookshot")), "Progressive Hookshot"), now());
+        assert_eq!(told_of(candidates(&d, &both(&d, "Progressive Hookshot"), &keyed(&[CHEST, POT])),"Progressive Hookshot"), now());
     }
 
     #[test]
     fn bug_item_hints_beside_souls_of_a_moved_grotto_name_the_area_of_its_hole() {
         let d: Data = Data::load().unwrap();
-        assert_eq!(told_of(regular_candidates(&d, &both(&d, "Progressive Hookshot")), "Progressive Hookshot"), now());
+        assert_eq!(told_of(regular_candidates(&d, &both(&d, "Progressive Hookshot"), &keyed(&[CHEST, POT])),"Progressive Hookshot"), now());
     }
 
     #[test]
@@ -952,7 +876,7 @@ mod tests {
             })
             .unwrap();
         seed.placements.insert(spot, soul.to_string());
-        let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(&d, &seed).unwrap();
+        let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(&d, &seed, &of_seed(&d, &seed));
         assert_eq!(told_of(need.into_iter().chain(rest).collect(), soul), [want].into_iter().collect::<BS<String>>());
     }
 
@@ -976,8 +900,7 @@ mod tests {
                 seed.placements.insert(name.to_string(), "Rupees (5)".to_string());
             }
         }
-        let need: BS<LocId> = [CHEST, POT].iter().map(|l| w.loc(l).unwrap()).collect();
-        let got: Areas = sort_areas(&d, &seed, &w, &place, &need, &need);
+        let got: Areas = sort_areas(&d, &seed, &w, &place, &keyed(&[CHEST, POT]));
         assert_eq!(got.hero.iter().cloned().collect::<BS<String>>(), now());
         assert!(got.fool.iter().any(|a| a == "Kokiri Forest"), "{:?}", got.fool);
         assert!(!got.fool.iter().any(|a| a == CHEST_NOW || a == POT_NOW), "{:?}", got.fool);
@@ -1070,9 +993,10 @@ mod tests {
         let enemy: SeedFile = planted(&d, "hints", &|i| format!("HF Enemy {}", i + 1));
         let plain: SeedFile = planted(&d, "hints", &|i| format!("HF Spot {}", i + 1));
         let told: Vec<String> = WANTED.iter().map(|x| item_text(x)).chain(std::iter::once(item_text("Bombs (20)"))).collect();
-        assert_eq!(candidates(&d, &enemy).len(), 1);
+        let (of_enemy, of_plain): (Ks, Ks) = (every(&enemy), every(&plain));
+        assert_eq!(candidates(&d, &enemy, &of_enemy).len(), 1);
         assert!(junk(&d, &enemy).is_empty());
-        assert_eq!(candidates(&d, &plain).len(), 1 + WANTED.len());
+        assert_eq!(candidates(&d, &plain, &of_plain).len(), 1 + WANTED.len());
         assert_eq!(junk(&d, &plain).len(), 1);
         let (mut said_enemy, mut said_plain): (usize, usize) = (0, 0);
         for n in 0..50 {
@@ -1080,8 +1004,8 @@ mod tests {
             a.seed = format!("hint-{n}");
             b.seed = format!("hint-{n}");
             let from = |v: &[Said]| v.iter().filter(|s| matches!(s, Said::Item(h) if told.contains(&h.item))).count();
-            said_enemy += from(&pick(&d, &a, 40).unwrap());
-            said_plain += from(&pick(&d, &b, 40).unwrap());
+            said_enemy += from(&pick(&d, &a, &of_enemy, 40).unwrap());
+            said_plain += from(&pick(&d, &b, &of_plain, 40).unwrap());
         }
         println!("over 50 seeds: {said_enemy} stones name an item held by an enemy check, {said_plain} name the same items held by ordinary locations");
         assert_eq!(said_enemy, 0);
@@ -1108,7 +1032,7 @@ mod tests {
         let mut place: Placement = Placement::new(w.locs.len());
         let hook: usize = w.item("Progressive Hookshot").unwrap();
         let rupee: usize = w.item("Rupees (5)").unwrap();
-        let l: LocId = w.loc(hero.1).unwrap();
+        let l: usize = w.loc(hero.1).unwrap();
         assert!(w.real.contains(&l));
         seed.placements.insert(hero.1.to_string(), "Progressive Hookshot".to_string());
         place.put(l, hook);
@@ -1116,11 +1040,10 @@ mod tests {
             seed.placements.insert(n.to_string(), "Rupees (5)".to_string());
             place.put(w.loc(n).unwrap(), rupee);
         }
-        let need: BS<LocId> = [l].into_iter().collect();
-        let got: Areas = sort_areas(&d, &seed, &w, &place, &need, &need);
+        let got: Areas = sort_areas(&d, &seed, &w, &place, &keyed(&[hero.1]));
         assert_eq!(got.hero, vec![hero.0.to_string()]);
         assert!(got.fool.iter().any(|a| a == barren.0) && !got.fool.iter().any(|a| a == hero.0), "{:?}", got.fool);
-        let none: Areas = sort_areas(&d, &base, &w, &Placement::new(w.locs.len()), &BS::new(), &BS::new());
+        let none: Areas = sort_areas(&d, &base, &w, &Placement::new(w.locs.len()), &Ks::default());
         assert!(none.hero.is_empty() && !none.fool.iter().any(|a| a == barren.0));
         println!("way of the hero: {} (one enemy check holding a Hookshot); barren: {} ({} enemy checks holding rupees)", hero.0, barren.0, barren.1.len());
     }
@@ -1136,7 +1059,8 @@ mod tests {
         let seed: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
         let (w, place) = crate::slice::starts::rebuild(&d, &seed).unwrap();
         let sp = crate::spoiler::playthrough(&w, &place).unwrap();
-        let a: Areas = areas(&d, &seed);
+        let keys: Ks = of_seed(&d, &seed);
+        let a: Areas = areas(&d, &seed, &keys);
         assert!(!a.hero.is_empty(), "a beatable seed has a way of the hero");
         for h in &a.hero {
             assert!(sp.required.iter().any(|l| area_of(&d, &w.locs[*l].name).as_deref() == Some(h.as_str())), "{h}");
@@ -1144,13 +1068,9 @@ mod tests {
             assert!(!a.fool.contains(h), "{h} is both");
         }
         for f in &a.fool {
-            for (loc, item) in &seed.placements {
-                if area_of(&d, loc).as_deref() == Some(f.as_str()) {
-                    assert!(!valuable(&d, item, f), "{f} is foolish but {loc} holds {item}");
-                }
-            }
+            assert_eq!(holds_required(&d, &seed, &keys, f), None, "{f}");
         }
-        let v: Vec<Said> = pick(&d, &seed, 40).unwrap();
+        let v: Vec<Said> = pick(&d, &seed, &keys, 40).unwrap();
         assert_eq!(v.len(), 40);
         assert!(most(&v) <= COPIES);
         for s in &v {

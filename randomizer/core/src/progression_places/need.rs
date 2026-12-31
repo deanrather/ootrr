@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::error::Res;
+use crate::key_items::candidate;
 use crate::logic_items::ItemId;
 use crate::rng::Rng;
 use crate::search::{explore, Search};
@@ -10,7 +11,7 @@ use crate::slice::support::Plan;
 use crate::slice::watch::Watch;
 use crate::world::{LocId, Placement, World};
 
-use super::{pinned, pinned_item, progression, reserved};
+use super::{pinned, pinned_item, reserved};
 
 pub const ROUNDS: usize = 16;
 pub const TRIES: usize = 40;
@@ -61,7 +62,7 @@ pub fn estimate(
             out.insert(held[k].0);
             continue;
         }
-        if !progression(d, &p.places, &w.items.names[it]) {
+        if !candidate(d, &p.places, &w.items.names[it]) {
             t0.push(k);
         } else if cap_locs.contains(&held[k].0) {
             t1.push(k);
@@ -239,7 +240,7 @@ impl Ctx<'_> {
                     };
                     let name: &str = self.name(*l);
                     let item: &str = &self.w.items.names[i];
-                    if !self.w.items.adv[i] || !progression(self.d, &self.p.places, item) || pinned_item(self.d, self.p, item) || self.p.excluded.iter().any(|e| e == name) {
+                    if !self.w.items.adv[i] || !candidate(self.d, &self.p.places, item) || pinned_item(self.d, self.p, item) || self.p.excluded.iter().any(|e| e == name) {
                         continue;
                     }
                     if taken.iter().any(|(_, y)| *y == i) || !(self.ok)(i, *l) {
@@ -276,7 +277,7 @@ impl Ctx<'_> {
             };
             let name: &str = self.name(*l);
             let item: &str = &self.w.items.names[i];
-            if !self.w.items.adv[i] || !progression(self.d, &self.p.places, item) || pinned_item(self.d, self.p, item) || self.p.excluded.iter().any(|e| e == name) {
+            if !self.w.items.adv[i] || !candidate(self.d, &self.p.places, item) || pinned_item(self.d, self.p, item) || self.p.excluded.iter().any(|e| e == name) {
                 continue;
             }
             if taken.iter().any(|(x, y)| x == l || *y == i) || unlocks.iter().any(|(x, _)| x == l) || !(self.ok)(i, *l) {
@@ -428,7 +429,7 @@ impl Ctx<'_> {
                 continue;
             }
             let item: &str = &self.w.items.names[*i];
-            if !progression(self.d, &self.p.places, item) && !pinned_item(self.d, self.p, item) {
+            if !candidate(self.d, &self.p.places, item) && !pinned_item(self.d, self.p, item) {
                 t0.push(k);
             } else if cap_locs.contains(l) {
                 t1.push(k);

@@ -6,7 +6,7 @@ use crate::logic_items::ItemId;
 use crate::rng::Rng;
 use crate::settings::seed::SeedFile;
 use crate::settings::{Setting, Settings};
-use crate::start_items::pool::JUNK;
+use crate::key_items::BLANK;
 use crate::world::{LocId, Placement, World};
 
 pub const MODE: &str = "key_rings";
@@ -211,7 +211,7 @@ pub fn pool(w: &World, o: &Opts, free: &[LocId], base: &mut Placement, seed: &st
     if !o.on() {
         return Ok(Vec::new());
     }
-    let junk: ItemId = w.item(JUNK).ok_or_else(|| E::Msg(format!("{JUNK} is not in the logic item list")))?;
+    let junk: ItemId = w.item(BLANK).ok_or_else(|| E::Msg(format!("{BLANK} is not in the logic item list")))?;
     let can: Vec<Open> = open(w, free, base);
     let game: Option<usize> = can.iter().position(|c| *c.ring == TCG);
     let nd: usize = can.len() - usize::from(game.is_some());
@@ -249,12 +249,12 @@ pub fn pool(w: &World, o: &Opts, free: &[LocId], base: &mut Placement, seed: &st
     let mut notes: Vec<String> = Vec::new();
     if rings > 0 {
         notes.push(format!(
-            "Keyrings: {rings} of the dungeons hold one Small Key Ring in place of their Small Keys. A ring gives every Small Key of its dungeon at once, and the spots its other keys came from hold {JUNK}."
+            "Keyrings: {rings} of the dungeons hold one Small Key Ring in place of their Small Keys. A ring gives every Small Key of its dungeon at once, and the spots its other keys came from hold {BLANK}."
         ));
     }
     if whole {
         notes.push(format!(
-            "Keyrings: the Treasure Chest Game holds one Small Key Ring in place of its six Small Keys. The ring opens all six doors at once, and the spots its other keys came from hold {JUNK}."
+            "Keyrings: the Treasure Chest Game holds one Small Key Ring in place of its six Small Keys. The ring opens all six doors at once, and the spots its other keys came from hold {BLANK}."
         ));
     }
     match o {

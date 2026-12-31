@@ -8,6 +8,7 @@ use crate::difficulty::Regate as RG;
 use crate::enemy_rando::plan::Pick as EP;
 use crate::enemy_rando::swap_plando as ep;
 use crate::error::{Error as E, Res};
+use crate::key_items::KeySet as Ks;
 use crate::logic_items::ItemId;
 use crate::progression_places::need::Ctx as KC;
 use crate::rng::Rng;
@@ -68,6 +69,7 @@ pub struct Generated {
     pub spoiler: Option<String>,
     pub spheres: Vec<Vec<(String, String)>>,
     pub places: crate::progression_places::Opts,
+    pub keys: Ks,
     pub loot_pool: Option<String>,
     pub time_estimate: Option<crate::time_estimate::SpoilerEstimate>,
 }
@@ -249,8 +251,7 @@ fn loot_pool_text(d: &Data, w: &World, pooled: &Placement, base: &Placement, got
     out
 }
 
-fn spoiler_text(w: &World, vanilla: &Placement, got: &Placement, pk: &Pick, traps: &BM<String, String>) -> Res<(String, Steps)> {
-    let sp: Spoiler = playthrough(w, got)?;
+fn spoiler_text(w: &World, vanilla: &Placement, got: &Placement, pk: &Pick, traps: &BM<String, String>, sp: &Spoiler) -> (String, Steps) {
     let steps: Steps = sp
         .spheres
         .iter()
@@ -272,7 +273,7 @@ fn spoiler_text(w: &World, vanilla: &Placement, got: &Placement, pk: &Pick, trap
             let _ = writeln!(out, "  {}: {}", w.locs[*l].name, crate::spoiler::shown(&w.items.names[*i]));
         }
     }
-    Ok((out, steps))
+    (out, steps)
 }
 
 fn report(s: &str, p: &Plan, pk: &Pick, c: &Counts, moved: &[String]) -> String {
@@ -342,7 +343,7 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
         let gone: Vec<&str> = p.excluded.iter().filter(|e| !here.iter().any(|l| w.locs[**l].name == **e)).map(|e| e.as_str()).collect();
         notes.push(format!("Excluded but not shuffled with these settings, so they keep their vanilla item: {}.", gone.join(", ")));
     }
-    let junk: usize = free.iter().filter_map(|l| base.get(*l)).filter(|i| crate::slice::place_rules::junk(d, &w.items.names[*i])).count();
+    let junk: usize = free.iter().filter_map(|l| base.get(*l)).filter(|i| crate::key_items::filler(d, &w.items.names[*i])).count();
     if here.len() > junk {
         return Err(E::Msg(format!(
             "too many locations are excluded: {} excluded locations can only hold junk (low rupees, ammo, refills), and these settings shuffle only {junk} junk items. Exclude fewer locations or shuffle more items",
@@ -669,7 +670,7 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
         }
         if crate::progression_places::refuses(d, &p, &w.locs[*l].name, &w.items.names[*i]) {
             return Err(E::Msg(format!(
-                "plando: {} is a Key Item, and {} is not ticked in Key Item Locations",
+                "plando: {} may be needed to beat the game, and {} is not ticked in Key Item Locations",
                 w.items.names[*i], w.locs[*l].name
             )));
         }
@@ -868,7 +869,6 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
         got = crate::triforce::spread(&w, &got, &pk.free, &held, &even_ok, &good, &mut er);
     }
     let mut stay_notes: Vec<String> = Vec::new();
-    let mut need: Option<BS<LocId>> = None;
     if !p.places.all() {
         let held: Vec<LocId> = plan.iter().map(|x| x.0).chain(stays_used.iter().map(|x| x.0)).collect();
         let stay: Vec<LocId> = stays_used.iter().map(|x| x.0).collect();
@@ -911,7 +911,6 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
         if let Some(m) = crate::progression_places::stay_note(&kept) {
             stay_notes.push(m);
         }
-        need = Some(n);
     }
     if p.compasses && !p.no_logic && p.keys.map != Keep::Start && !pk.free.is_empty() && !hearts_only && gt.is_none() {
         let held: Vec<LocId> = plan.iter().map(|x| x.0).chain(stays_used.iter().map(|x| x.0)).collect();
@@ -970,9 +969,11 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
     };
     let est: Option<crate::time_estimate::TimeEstimate> = crate::time_estimate::estimate(d0, asked, &o.plando).ok();
     let mut time_estimate: Option<crate::time_estimate::SpoilerEstimate> = None;
-    let (sp, spheres): (Option<String>, Steps) = if o.spoiler && !o.race {
+    let told: bool = o.spoiler && !o.race;
+    let play: Option<Spoiler> = if told { Some(playthrough(&w, &got)?) } else { playthrough(&w, &got).ok() };
+    let (sp, spheres): (Option<String>, Steps) = if let Some(play) = play.as_ref().filter(|_| told) {
         let traps: BM<String, String> = crate::frost::prepare(&crate::key_rings::prepare(&seed_file))?.1.into_iter().map(|t| (t.loc, format!("Ice Trap (looks like {})", t.look))).collect();
-        let (mut t, st): (String, Steps) = spoiler_text(&w, &vanilla, &got, &pk, &traps)?;
+        let (mut t, st): (String, Steps) = spoiler_text(&w, &vanilla, &got, &pk, &traps, play);
         if let Some(summary) = &loot_pool {
             t.insert_str(0, &format!("{summary}\n"));
         }
@@ -1056,12 +1057,12 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
     if let Some(e) = &est {
         let _ = writeln!(rep, "{}", e.cli_line());
     }
+    let found: Option<Ks> = if p.no_logic { crate::key_items::solo(d, &seed_file) } else { play.as_ref().map(|x| Ks::of(&w, &got, x)) };
+    let keys: Ks = found.unwrap_or_else(|| crate::key_items::candidates(d, &seed_file));
+    seed_file.key_items = Some(keys.clone());
     let mut places: crate::progression_places::Opts = p.places.clone();
-    places.need = match &need {
-        Some(n) => n.iter().map(|l| w.locs[*l].name.clone()).collect(),
-        None => spheres.iter().flatten().map(|x| x.0.clone()).collect(),
-    };
-    Ok(Generated { seed_file, counts, report: rep, spoiler: sp, spheres, places, loot_pool, time_estimate })
+    places.need = keys.route.clone();
+    Ok(Generated { seed_file, counts, report: rep, spoiler: sp, spheres, places, keys, loot_pool, time_estimate })
 }
 
 pub fn settle_keys(d: &Data, p: &mut Plan, w: &World) -> bool {
@@ -1529,7 +1530,7 @@ pub(crate) mod tests {
             for nm in &names {
                 if let Some(item) = g.seed_file.placements.get(nm) {
                     moved += 1;
-                    assert!(crate::slice::place_rules::junk(&d, item), "{nm} holds {item}");
+                    assert!(crate::key_items::filler(&d, item), "{nm} holds {item}");
                 }
             }
             assert!(moved >= 4, "{moved}");
@@ -2481,6 +2482,10 @@ pub(crate) mod tests {
         h
     }
 
+    pub(crate) fn placed_digest(f: &SeedFile) -> u64 {
+        text_digest(&SeedFile { key_items: None, ..f.clone() }.to_text())
+    }
+
     #[test]
     fn the_seed_digest_ignores_the_build_version_a_nightly_stamps() {
         let d: Data = Data::load().unwrap();
@@ -2515,7 +2520,7 @@ pub(crate) mod tests {
         let mut got: Vec<(&str, u64)> = Vec::new();
         for (seed, _) in want {
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
-            got.push((seed, text_digest(&g.seed_file.to_text())));
+            got.push((seed, placed_digest(&g.seed_file)));
         }
         assert_eq!(got, want.to_vec());
     }
@@ -2525,7 +2530,7 @@ pub(crate) mod tests {
         let d: Data = Data::load().unwrap();
         let s: Settings = closed("adult", crate::door_gate::SONG_ONLY, &[], false);
         let pr: Prep = prepare(&d, &s, "a", &[]).unwrap();
-        let junk: ItemId = pr.w.item(crate::start_items::pool::JUNK).unwrap();
+        let junk: ItemId = pr.w.item(crate::key_items::BLANK).unwrap();
         for spot in ["Song from Ocarina of Time", crate::start_age::SARIA] {
             let l: LocId = pr.w.loc(spot).unwrap();
             assert_eq!(pr.base.get(l), Some(junk), "{spot} holds {:?}", pr.base.get(l).map(|i| pr.w.items.names[i].clone()));
@@ -2841,7 +2846,7 @@ pub(crate) mod tests {
         for (tag, s) in pin_cases() {
             for seed in ["a", "b", "c"] {
                 let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{tag} {seed}: {e}"));
-                got.push((tag, seed, text_digest(&g.seed_file.to_text())));
+                got.push((tag, seed, placed_digest(&g.seed_file)));
             }
         }
         assert_eq!(got, want);

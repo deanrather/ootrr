@@ -1,6 +1,7 @@
 use std::collections::BTreeSet as BS;
 
 use crate::error::{Error as E, Res};
+use crate::key_items::BLANK;
 use crate::logic_items::ItemId;
 use crate::rng::Rng;
 use crate::settings::Settings;
@@ -11,10 +12,9 @@ use crate::start_items::give::Take;
 use crate::start_items::table::Strip;
 use crate::world::{LocId, Placement, World};
 
-pub const JUNK: &str = "Rupee (1)";
 pub(crate) const PIECES: [&str; 3] = ["Piece of Heart", "Piece of Heart (Out of Logic)", "Piece of Heart (Treasure Chest Game)"];
 pub(crate) const CONTAINER: &str = "Heart Container";
-const RUPEES: [&str; 5] = [JUNK, "Rupees (5)", "Rupees (20)", "Rupees (50)", "Rupees (200)"];
+const RUPEES: [&str; 5] = [BLANK, "Rupees (5)", "Rupees (20)", "Rupees (50)", "Rupees (200)"];
 
 pub fn heart_adjusted_item(item: &str) -> bool {
     PIECES.contains(&item) || item == CONTAINER || RUPEES.contains(&item)
@@ -61,7 +61,7 @@ pub fn adjust_hearts(w: &World, s: &Settings, seed: &str, base: &mut Placement, 
     }
     let (c, p) = choices[0];
     if delta > 0 {
-        let replacement: ItemId = w.item(JUNK).ok_or_else(|| E::Msg(format!("{JUNK} is not in the logic item list")))?;
+        let replacement: ItemId = w.item(BLANK).ok_or_else(|| E::Msg(format!("{BLANK} is not in the logic item list")))?;
         rng.shuffle(&mut pieces);
         rng.shuffle(&mut containers);
         for l in containers.into_iter().take(c).chain(pieces.into_iter().take(4 * p)) {
@@ -162,7 +162,7 @@ fn strip_one(c: &Ctx, t: &Take, base: &mut Placement, notes: &mut Vec<String>) -
 }
 
 pub fn fit_actors(d: &Data, item: &str, want: usize, acts: &mut Vec<String>) {
-    if (item == JUNK || PIECES.contains(&item) || item == CONTAINER)
+    if (item == BLANK || PIECES.contains(&item) || item == CONTAINER)
         && let Some(a) = d.item(item).and_then(|i| i.actor.clone())
     {
         while acts.len() < want {
@@ -182,7 +182,7 @@ pub fn base(d: &Data, w: &World, p: &Plan, vanilla: &Placement, free: &[LocId]) 
     if !active(p) {
         return Ok((out, notes));
     }
-    let junk: ItemId = w.item(JUNK).ok_or_else(|| E::Msg(format!("{JUNK} is not in the logic item list")))?;
+    let junk: ItemId = w.item(BLANK).ok_or_else(|| E::Msg(format!("{BLANK} is not in the logic item list")))?;
     let set: BS<LocId> = free.iter().copied().collect();
     let kinds: Vec<&str> = gone_kinds(p);
     if !kinds.is_empty() {
@@ -194,7 +194,7 @@ pub fn base(d: &Data, w: &World, p: &Plan, vanilla: &Placement, free: &[LocId]) 
             }
         }
         if n > 0 {
-            notes.push(format!("{n} removed dungeon items (Maps, Compasses or Boss Keys whose setting is Removed or Start with) were taken out of the shuffled locations and replaced by {JUNK}."));
+            notes.push(format!("{n} removed dungeon items (Maps, Compasses or Boss Keys whose setting is Removed or Start with) were taken out of the shuffled locations and replaced by {BLANK}."));
         }
     }
     if p.fire_loop_open() {
@@ -212,7 +212,7 @@ pub fn base(d: &Data, w: &World, p: &Plan, vanilla: &Placement, free: &[LocId]) 
             }
         }
         if n > 0 {
-            notes.push(format!("The Magic Bean is not needed with planted beans, so it was taken out of the shuffled locations and replaced by {JUNK}."));
+            notes.push(format!("The Magic Bean is not needed with planted beans, so it was taken out of the shuffled locations and replaced by {BLANK}."));
         }
     }
     if p.gates.zelda {
@@ -226,7 +226,7 @@ pub fn base(d: &Data, w: &World, p: &Plan, vanilla: &Placement, free: &[LocId]) 
             }
         }
         if n > 0 {
-            notes.push(format!("Zelda's Letter and the Weird Egg are not needed once the Zelda meeting is skipped, so they were taken out of the shuffled locations and replaced by {JUNK}."));
+            notes.push(format!("Zelda's Letter and the Weird Egg are not needed once the Zelda meeting is skipped, so they were taken out of the shuffled locations and replaced by {BLANK}."));
         }
     }
     if p.open.zora {
@@ -308,7 +308,7 @@ mod tests {
         want.sort();
         assert_eq!(changed, want);
         for spot in changed {
-            assert_eq!(b.get(w.loc(spot).unwrap()), w.item(JUNK), "{spot}");
+            assert_eq!(b.get(w.loc(spot).unwrap()), w.item(BLANK), "{spot}");
         }
         assert_eq!(n, vec![FIRE_NOTE.to_string(), WATER_NOTE.to_string(), FOREST_NOTE.to_string()]);
         // Roaming keys keep every key, Forest's included.
@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn newly_added_heart_actors_match_the_item() {
         let d = Data::load().unwrap();
-        for (item, expected) in [(JUNK, "TBox_Rupee_Green"), ("Piece of Heart", "Obj_Heart_Piece"), ("Heart Container", "Obj_Heart_Container")] {
+        for (item, expected) in [(BLANK, "TBox_Rupee_Green"), ("Piece of Heart", "Obj_Heart_Piece"), ("Heart Container", "Obj_Heart_Container")] {
             let mut actors = Vec::new();
             fit_actors(&d, item, 1, &mut actors);
             assert_eq!(actors, vec![expected], "{item}");
@@ -560,7 +560,7 @@ mod tests {
         let gone = |pl: &Placement| pk.free.iter().filter(|l| pl.get(**l).is_some_and(|i| ["Map", "Compass", "BossKey", "GanonBossKey"].contains(&kind_of(&d, &w, i)))).count();
         assert!(gone(&v) > 20);
         assert_eq!(gone(&b), 0);
-        assert_eq!(count(&w, &b, &pk.free, JUNK), count(&w, &v, &pk.free, JUNK) + gone(&v));
+        assert_eq!(count(&w, &b, &pk.free, BLANK), count(&w, &v, &pk.free, BLANK) + gone(&v));
         assert_eq!(n.len(), 1);
     }
 
@@ -639,7 +639,7 @@ mod tests {
         assert_eq!(count(&w, &b, &w.real, "Boomerang"), 0);
         let hook: LocId = w.loc("Graveyard Dampe Race Hookshot Chest").unwrap();
         let long: LocId = w.loc("Water Temple Longshot Chest").unwrap();
-        assert_eq!(b.get(hook), w.item(JUNK));
+        assert_eq!(b.get(hook), w.item(BLANK));
         assert_eq!(b.get(long), w.item("Progressive Hookshot"));
     }
 }

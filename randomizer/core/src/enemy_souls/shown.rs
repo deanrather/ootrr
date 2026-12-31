@@ -3,7 +3,8 @@ mod tests {
     use std::collections::BTreeSet as BS;
 
     use crate::enemy_souls::souls::SOULS as SL;
-    use crate::hints::{candidates, item_text, mix::valuable};
+    use crate::hints::{candidates, item_text};
+    use crate::key_items::{of_seed, KeySet as Ks};
     use crate::settings::seed::SeedFile as SF;
     use crate::settings::{Settings as S, Value as V};
     use crate::slice::data::Data as D;
@@ -76,22 +77,24 @@ mod tests {
         let d: D = D::load().unwrap();
         let g: Gn = make(&d, true, "souls hints");
         let seed: SF = SF::parse(&g.seed_file.to_text()).unwrap();
-        let said: Vec<String> = candidates(&d, &seed).into_iter().map(|h| h.item).collect();
-        let n: usize = SL.iter().filter(|b| said.contains(&format!("the {}", b.shown()))).count();
-        println!("HINTS {n} of 43 souls are hint candidates, {} candidates in all", said.len());
-        assert!(n >= 30, "{n}");
-        assert!(said.iter().any(|t| t == "the Keese Soul") || said.iter().any(|t| t.ends_with(" Soul")));
+        let keys: Ks = of_seed(&d, &seed);
+        let said: BS<String> = candidates(&d, &seed, &keys).into_iter().map(|h| h.item).filter(|t| SL.iter().any(|b| *t == format!("the {}", b.shown()))).collect();
+        let need: BS<String> = SL
+            .iter()
+            .filter(|b| seed.placements.iter().any(|(l, i)| i == b.item && keys.is_required(l) && crate::npc_hints::place(&d, &seed, l).is_some()))
+            .map(|b| format!("the {}", b.shown()))
+            .collect();
+        println!("HINTS {} of 43 souls are required and hint candidates", said.len());
+        assert!(!need.is_empty());
+        assert_eq!(said, need);
         assert_eq!(item_text("Lizalfos Soul"), "the Lizalfos Soul");
         assert_eq!(item_text("Keese Soul"), "the Keese Soul");
         assert_eq!(item_text("Queen Gohma Soul"), "the Queen Gohma Soul");
-        for b in &SL {
-            assert!(valuable(&d, b.item, "the Gerudo Fortress"), "{}", b.item);
-        }
         let off: Gn = make(&d, false, "souls hints");
         let seed: SF = SF::parse(&off.seed_file.to_text()).unwrap();
-        assert!(candidates(&d, &seed).iter().all(|h| !SL.iter().any(|b| h.item == format!("the {}", b.shown()))));
+        assert!(candidates(&d, &seed, &of_seed(&d, &seed)).iter().all(|h| !SL.iter().any(|b| h.item == format!("the {}", b.shown()))));
         let on_seed: SF = SF::parse(&g.seed_file.to_text()).unwrap();
-        let stones: Vec<crate::hints::Said> = crate::hints::pick(&d, &on_seed, crate::hints::STONES).unwrap();
+        let stones: Vec<crate::hints::Said> = crate::hints::pick(&d, &on_seed, &keys, crate::hints::STONES).unwrap();
         assert_eq!(stones.len(), crate::hints::STONES);
         let soul_stones: usize = stones.iter().filter(|s| matches!(s, crate::hints::Said::Item(h) if SL.iter().any(|b| h.item == format!("the {}", b.shown())))).count();
         assert!(soul_stones >= crate::hints::mix::SOULS, "expected dedicated enemy soul hints, got {soul_stones}");

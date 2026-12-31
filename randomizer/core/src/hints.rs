@@ -2,6 +2,7 @@ use std::collections::BTreeSet as BS;
 
 use crate::bfevfl::{Bf, Kind};
 use crate::error::{Error, Res};
+use crate::key_items::KeySet as Ks;
 use crate::msbt;
 use crate::romfs::Romfs;
 use crate::sarc;
@@ -91,13 +92,13 @@ pub fn at_altar(item: &str) -> bool {
     crate::npc_hints::MEDALLIONS.iter().any(|(m, _)| *m == item)
 }
 
-pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
+pub fn candidates(d: &Data, seed: &SeedFile, keys: &Ks) -> Vec<Hint> {
     let mut seen: BS<(String, String)> = BS::new();
     let mut out: Vec<Hint> = Vec::new();
     let child: bool = tiers::child_wallet(seed);
     let told = |item: &str| !at_altar(item) && d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item));
     for (loc, item) in &seed.placements {
-        if !told(item) || crate::enemy_insanity::check::is_check(loc) {
+        if !keys.is_required(loc) || !told(item) || crate::enemy_insanity::check::is_check(loc) {
             continue;
         }
         let Some(place) = area_in(d, seed, loc) else {
@@ -244,8 +245,8 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
     Ok(v)
 }
 
-pub fn chosen(d: &Data, seed: &SeedFile, on: bool) -> Res<Vec<Said>> {
-    if on { pick(d, &crate::frost::plain(seed), STONES) } else { Ok(Vec::new()) }
+pub fn chosen(d: &Data, seed: &SeedFile, needed: &Ks, on: bool) -> Res<Vec<Said>> {
+    if on { pick(d, &crate::frost::plain(seed), needed, STONES) } else { Ok(Vec::new()) }
 }
 
 pub fn assigned(rf: &mut Romfs, hints: &[Said], blocks: &Blocks) -> Res<Vec<(String, Said)>> {

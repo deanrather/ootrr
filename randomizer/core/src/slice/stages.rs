@@ -12,6 +12,7 @@ use crate::staging::Out;
 pub struct Ctx<'a> {
     pub d: &'a Data,
     pub seed: &'a SeedFile,
+    pub needed: &'a crate::key_items::KeySet,
     pub p: &'a Plan,
     pub roam: bool,
     pub keys: &'a [&'static str],

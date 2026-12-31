@@ -48,7 +48,7 @@ mod tests {
     use crate::settings::seed::SeedFile;
     use crate::slice::data::Data;
     use crate::slice::generate::{generate_data, GenOpts, Generated};
-    use crate::slice::generate::tests::text_digest;
+    use crate::slice::generate::tests::placed_digest;
 
     fn with(pairs: &[(&str, &str)]) -> Settings {
         let mut s: Settings = Settings::default();
@@ -212,7 +212,7 @@ mod tests {
                 s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::OPEN)).unwrap();
             }
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{age} {seed}: {e}"));
-            got.push((age, seed, text_digest(&g.seed_file.to_text())));
+            got.push((age, seed, placed_digest(&g.seed_file)));
         }
         assert_eq!(got, want.to_vec());
     }

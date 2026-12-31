@@ -475,7 +475,7 @@ mod tests {
     use crate::slice::generate::{generate_data, prepare, GenOpts, Generated, Prep};
     use crate::slice::logic::world_with;
     use crate::slice::pick::pick;
-    use crate::slice::place_rules::junk;
+    use crate::key_items::filler;
     use crate::world::{LocId, Placement, World};
 
     const DEFAULT_STRING: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B";
@@ -858,7 +858,7 @@ mod tests {
         for n in 0..4 {
             let g: Generated = generate_data(&d, &s, &format!("tcg excluded {n}"), &GenOpts::default()).unwrap();
             let it: &String = g.seed_file.placements.get(SALESMAN).unwrap_or_else(|| panic!("seed {n}: the Salesman is not shuffled"));
-            assert!(junk(&d, it), "seed {n}: {it}");
+            assert!(filler(&d, it),"seed {n}: {it}");
         }
     }
 
