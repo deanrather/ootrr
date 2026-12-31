@@ -2,12 +2,9 @@ use crate::boss_souls::Boss;
 use crate::enemy_souls::souls::REGIONS;
 use crate::enemy_souls::Mode;
 use crate::error::{Error as E, Res};
-use crate::key_log::any_of::AnyOf;
-use crate::key_log::card::unlock_exp;
 use crate::key_log::content::Plan;
 use crate::key_log::quest::{Objective, Quest, Task};
 use crate::key_log::tally::{goal_name, tag, Tally};
-use crate::start_state::VISIT;
 
 const ID: &str = "OOTRR_Foes";
 const REGION: &str = "Ootrr_EnemySoul_Region_";
@@ -21,17 +18,7 @@ const LANDS: [(&str, &[&str]); 7] = [
     ("Castle", &["Market", "HCastle", "GanonC"]),
 ];
 
-const AREAS: [&[&str]; 7] = [
-    &["KokiriForest", "LostWood", "SacredForestMeadow", "InsideTheDekuTree", "ForestTemple"],
-    &["DeathMountainTrail", "DeathMountainCrater", "GoronCity", "DodongoCavern", "FireTemple"],
-    &["ZoraRiver", "ZoraDomain", "ZoraFountain", "InsideJabuJabuBelly", "IceCavern"],
-    &["KakarikoVillage", "Graveyard", "BottomOfTheWell", "ShadowTemple"],
-    &["HyruleField", "LonLonRanch", "IngoRanch", "LakeHylia", "GerudoValley", "WaterTemple"],
-    &["GerudoFortress", "GerudoTrainingGround", "HountedWasteland", "DesertColossus", "SpiritTemple"],
-    &["Market", "TimeTemple", "HyruleCastle", "GanonCastle", "InsideGanonCastle"],
-];
-
-fn quest(description: &str, tallies: Vec<Tally>, any: Vec<AnyOf>, objectives: Vec<Objective>) -> Quest {
+fn quest(description: &str, tallies: Vec<Tally>,objectives: Vec<Objective>) -> Quest {
     Quest {
         id: ID.to_string(),
         name: "Foes".to_string(),
@@ -40,7 +27,7 @@ fn quest(description: &str, tallies: Vec<Tally>, any: Vec<AnyOf>, objectives: Ve
         unlock: None,
         done_override: None,
         tallies,
-        any,
+        any: Vec::new(),
         least: Vec::new(),
         objectives,
     }
@@ -50,8 +37,8 @@ fn by_enemy(souls: &[Boss]) -> Res<Quest> {
     let n: u16 = u16::try_from(souls.len()).map_err(|_| E::Format("key log: too many enemy souls"))?;
     let t: Tally = Tally { name: "Foes".to_string(), flags: souls.iter().map(|b| b.flag.to_string()).collect(), goal: Some(n) };
     let task: Task = Task::Counter { done: goal_name(&t), text: format!("Enemy Souls: {}/{n}", tag(&t)?) };
-    let all: Objective = Objective { id: format!("{ID}_Objective"), name: "Souls of the Foes".to_string(), tasks: vec![task], unlock: None };
-    Ok(quest("Monsters stay away until you find their souls.\nVisit the Dream Realm to see which ones you hold.", vec![t], Vec::new(), vec![all]))
+    let all: Objective = Objective { id: format!("{ID}_Objective"), name: "Souls of the Foes".to_string(), tasks: vec![task] };
+    Ok(quest("Monsters stay away until you find their souls.\nVisit the Dream Realm to see which ones you hold.", vec![t],vec![all]))
 }
 
 fn find(suffix: &str) -> Res<Task> {
@@ -61,22 +48,12 @@ fn find(suffix: &str) -> Res<Task> {
 
 fn land(name: &str, suffixes: &[&str]) -> Res<Objective> {
     let tasks: Vec<Task> = suffixes.iter().map(|s| find(s)).collect::<Res<Vec<Task>>>()?;
-    let id: String = land_id(name);
-    Ok(Objective { name: name.to_string(), tasks, unlock: Some(unlock_exp(&id)), id })
-}
-
-fn land_id(name: &str) -> String {
-    format!("{ID}_{}", name.replace(' ', ""))
-}
-
-fn seen(name: &str, suffixes: &[&str], areas: &[&str]) -> AnyOf {
-    AnyOf { name: unlock_exp(&land_id(name)), flags: areas.iter().map(|a| format!("{VISIT}{a}")).chain(suffixes.iter().map(|s| format!("{REGION}{s}"))).collect() }
+    Ok(Objective { id: format!("{ID}_{}", name.replace(' ', "")), name: name.to_string(), tasks })
 }
 
 fn by_region() -> Res<Quest> {
     let lands: Vec<Objective> = LANDS.iter().map(|(n, s)| land(n, s)).collect::<Res<Vec<Objective>>>()?;
-    let any: Vec<AnyOf> = LANDS.iter().zip(AREAS).map(|((n, s), a)| seen(n, s, a)).collect();
-    Ok(quest("Each land stays quiet until you find the soul\nthat wakes its monsters.", Vec::new(), any, lands))
+    Ok(quest("Each land stays quiet until you find the soul\nthat wakes its monsters.", Vec::new(),lands))
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {

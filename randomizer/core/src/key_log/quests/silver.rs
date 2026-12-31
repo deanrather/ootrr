@@ -1,7 +1,5 @@
 use crate::error::{Error as E, Res};
-use crate::key_log::any_of::AnyOf;
-use crate::key_log::at_least::AtLeast;
-use crate::key_log::card::{number_tag, unlock_exp};
+use crate::key_log::card::number_tag;
 use crate::key_log::content::{Place, Plan, PLACES};
 use crate::key_log::quest::{Objective, Quest, Task};
 use crate::slice::silver::{count_flag, SPOTS};
@@ -45,20 +43,7 @@ fn task(r: &Row) -> Res<Task> {
 fn objective(rows: &[Row]) -> Res<Objective> {
     let data: &str = rows[0].data;
     let pl: &Place = PLACES.iter().find(|x| x.data == data).ok_or_else(|| E::Msg(format!("key log: no place {data}")))?;
-    let id: String = objective_id(data);
-    Ok(Objective { name: pl.title.to_string(), tasks: rows.iter().map(task).collect::<Res<Vec<Task>>>()?, unlock: Some(unlock_exp(&id)), id })
-}
-
-fn objective_id(data: &str) -> String {
-    format!("OOTRR_Silver_{data}")
-}
-
-fn found_exp(r: &Row) -> String {
-    format!("OOTRR_SilverFound_{}_Exp", r.tag)
-}
-
-fn begun(rows: &[Row]) -> AnyOf {
-    AnyOf { name: unlock_exp(&objective_id(rows[0].data)), flags: rows.iter().flat_map(|r| [found_exp(r), r.solved.to_string()]).collect() }
+    Ok(Objective { id: format!("OOTRR_Silver_{data}"), name: pl.title.to_string(), tasks: rows.iter().map(task).collect::<Res<Vec<Task>>>()? })
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
@@ -73,8 +58,8 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         unlock: None,
         done_override: None,
         tallies: Vec::new(),
-        any: SILVER.chunk_by(|a, b| a.data == b.data).map(begun).collect(),
-        least: SILVER.iter().map(|r| Ok(AtLeast::new(&found_exp(r), &count_flag(r.tag)?, 1))).collect::<Res<Vec<AtLeast>>>()?,
+        any: Vec::new(),
+        least: Vec::new(),
         objectives: SILVER.chunk_by(|a, b| a.data == b.data).map(objective).collect::<Res<Vec<Objective>>>()?,
     }])
 }

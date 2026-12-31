@@ -30,7 +30,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         tallies: vec![t],
         any: Vec::new(),
         least: Vec::new(),
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Friendly Cows".to_string(), tasks: vec![task], unlock: None }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Friendly Cows".to_string(), tasks: vec![task] }],
     }])
 }
 

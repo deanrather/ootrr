@@ -20,7 +20,7 @@ pub fn quests(_p: &Plan) -> Res<Vec<Quest>> {
         tallies: vec![t],
         any: Vec::new(),
         least: Vec::new(),
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Great Fairy Fountains".to_string(), tasks: vec![task], unlock: None }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Great Fairy Fountains".to_string(), tasks: vec![task] }],
     }])
 }
 

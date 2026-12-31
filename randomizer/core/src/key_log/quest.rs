@@ -20,7 +20,6 @@ pub struct Objective {
     pub id: String,
     pub name: String,
     pub tasks: Vec<Task>,
-    pub unlock: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,11 +98,10 @@ impl Quest {
         }
         match self.objectives.as_slice() {
             [] => bad("has no objective"),
-            [o] if o.unlock.is_some() => bad("has one objective with an unlock of its own"),
             [o] => Ok(vec![self.card(&self.id, Kind::Single, &self.name, &o.name, &o.tasks, self.done())]),
             many => {
                 let mut out: Vec<Card> = vec![self.card(&self.id, Kind::Header, &self.name, PICK, &[], self.done())];
-                out.extend(many.iter().map(|o| Card { unlock: o.unlock.clone(), ..self.card(&o.id, Kind::Child, &o.name, &o.name, &o.tasks, o.done()) }));
+                out.extend(many.iter().map(|o| self.card(&o.id, Kind::Child, &o.name, &o.name, &o.tasks, o.done())));
                 Ok(out)
             }
         }
@@ -156,7 +154,7 @@ mod tests {
             tallies: Vec::new(),
             any: Vec::new(),
             least: Vec::new(),
-            objectives: (0..n).map(|i| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Fountain {i}"), tasks: vec![left(i)], unlock: None }).collect(),
+            objectives: (0..n).map(|i| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Fountain {i}"), tasks: vec![left(i)] }).collect(),
         }
     }
 
@@ -229,12 +227,10 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_quest_unlock_hides_its_first_card_and_an_objective_unlock_its_own_card() {
+    fn feat_an_unlock_hides_a_single_card_and_a_quest_with_child_cards_is_always_shown() {
         let unlocks = |q: Quest| -> Vec<(Option<String>, &'static str)> { lower(&[q]).unwrap().into_iter().map(|c| (c.unlock.clone(), c.first_step())).collect() };
         let key: Option<String> = Some("Key".to_string());
-        let mut q: Quest = quest("A", 3);
-        q.objectives[2].unlock = key.clone();
-        assert_eq!(unlocks(q), [(None, STEP), (None, STEP), (None, STEP), (key.clone(), "Ready")]);
+        assert_eq!(unlocks(quest("A", 3)), vec![(None, STEP); 4]);
         assert_eq!(unlocks(Quest { unlock: key.clone(), ..quest("A", 1) }), [(key, "Ready")]);
     }
 
@@ -253,19 +249,16 @@ mod tests {
     #[test]
     fn a_quest_the_menu_cannot_show_is_refused_by_name() {
         type Break = fn(&mut Quest);
-        let breaks: [(&str, &str, Break); 16] = [
-            ("OOTRR_A_2", "never listed", |q| q.objectives[1].unlock = Some("Key".to_string())),
+        let breaks: [(&str, &str, Break); 15] = [
+            ("OOTRR_A", "not a single card", |q| q.unlock = Some("Key".to_string())),
             ("OOTRR_A", "title", |q| q.name = "x".repeat(TITLE_CHARS + 1)),
             ("OOTRR_A", "title", |q| q.name.clear()),
             ("OOTRR_A", "no description", |q| q.description.clear()),
             ("OOTRR_A", "description too big", |q| q.description = ["row"; BODY_ROWS + 1].join("\n")),
             ("OOTRR_A", "description too big", |q| q.description = "x".repeat(BODY_CHARS + 1)),
             ("OOTRR_A", "no objective", |q| q.objectives.clear()),
-            ("OOTRR_A", "unlock of its own", |q| {
+            ("OOTRR_A", "opens the menu", |q| {
                 q.objectives.truncate(1);
-                q.objectives[0].unlock = Some("Key".to_string());
-            }),
-            ("OOTRR_A", "cannot be hidden", |q| {
                 q.intro = true;
                 q.unlock = Some("Key".to_string());
             }),

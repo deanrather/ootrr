@@ -253,6 +253,9 @@ impl Card {
         if self.intro && self.unlock.is_some() {
             return bad("opens the menu and cannot be hidden");
         }
+        if self.kind != Kind::Single && self.unlock.is_some() {
+            return bad("is not a single card and cannot be hidden");
+        }
         if let Some(what) = self.tallies.iter().find_map(fault).or_else(|| self.any.iter().find_map(AnyOf::fault)).or_else(|| self.least.iter().find_map(AtLeast::fault)) {
             return bad(what);
         }
@@ -288,9 +291,6 @@ pub fn check_all(cards: &[Card]) -> Res<()> {
         let above: Option<&Card> = i.checked_sub(1).and_then(|j| cards.get(j));
         if c.kind == Kind::Child && !matches!(above.map(|x| x.kind), Some(Kind::Header | Kind::Child)) {
             return bad("has no header above it");
-        }
-        if c.kind == Kind::Child && c.unlock.is_none() && above.is_some_and(|x| x.kind == Kind::Child && x.unlock.is_some()) {
-            return bad("is never listed below a card with an unlock");
         }
         if c.kind == Kind::Header && cards.get(i + 1).map(|x| x.kind) != Some(Kind::Child) {
             return bad("is a header with no card under it");
@@ -420,7 +420,8 @@ mod tests {
     #[test]
     fn a_card_the_menu_cannot_show_is_refused_by_name() {
         type Break = fn(&mut Card);
-        let breaks: [(&str, Break); 15] = [
+        let breaks: [(&str, Break); 16] = [
+            ("not a single card", |c| (c.kind, c.unlock) = (Kind::Child, Some("Key".to_string()))),
             ("no number", |c| c.least = vec![AtLeast::new("OOTRR_Enough_Exp", "Count", 0)]),
             ("two different", |c| c.any = vec![AnyOf::new("OOTRR_Two_Exp", &["A"])]),
             ("no flag", |c| c.done = Some(Rule { wants: Vec::new() })),
