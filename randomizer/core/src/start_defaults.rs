@@ -379,7 +379,8 @@ mod tests {
     fn changed_rows(a: &Byml, b: &Byml) -> Vec<(String, u32)> {
         let mut out: Vec<(String, u32)> = Vec::new();
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
-        let mut ours: Vec<u32> = crate::key_log::added_hashes(&crate::key_log::cards(&Default::default(), None).unwrap());
+        let trials: usize = crate::slice::support::plan(&crate::settings::Settings::default()).unwrap().trials.required;
+        let mut ours: Vec<u32> = crate::key_log::added_hashes(&crate::key_log::cards(&crate::key_log::Plan { trials, ..Default::default() }).unwrap());
         ours.extend(crate::slice::pickups::NEW_ROWS.iter().filter_map(|n| d.cat.by_name(n)).flat_map(|l| l.refs.iter().map(|r| r.hash as u32)));
         ours.push(crate::qol::dampe_race::HEART as u32);
         ours.push(crate::ap::saved::hash(crate::open_world::trade::GIVEN));

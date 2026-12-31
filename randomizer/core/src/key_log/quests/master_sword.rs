@@ -24,6 +24,7 @@ fn quest(body: &str, heading: &str, tasks: &[(&str, &str)], any: Vec<AnyOf>) -> 
         id: ID.to_string(),
         name: "Master Sword".to_string(),
         description: body.to_string(),
+        intro: false,
         heading_override: None,
         done_override: None,
         tally: None,
@@ -135,7 +136,7 @@ mod tests {
     fn an_open_door_with_the_sword_in_its_pedestal_adds_no_card_flag_or_text() {
         let p: Plan = plan("open", true, false);
         assert!(quests(&p).unwrap().is_empty());
-        let v: Vec<Card> = cards(&p, None).unwrap();
+        let v: Vec<Card> = cards(&p).unwrap();
         assert!(!v.iter().any(|c| c.id.contains("MasterSword")));
         let added: Vec<u32> = added_hashes(&v);
         for name in ["Step_OOTRR_MasterSword", "OOTRR_Done_OOTRR_MasterSword_Exp", "OOTRR_HasOcarina_Exp"] {

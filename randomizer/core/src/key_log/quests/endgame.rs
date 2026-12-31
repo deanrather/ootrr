@@ -24,6 +24,7 @@ fn triforce_hunt(goal: u16, ganon: bool) -> Res<Quest> {
         id: HUNT_ID.to_string(),
         name: "Triforce Hunt".to_string(),
         description: if ganon { GANON_BODY } else { PIECES_BODY }.to_string(),
+        intro: false,
         heading_override: None,
         done_override: None,
         tally: None,
@@ -43,6 +44,7 @@ fn ganon_trials() -> Res<Quest> {
         id: TRIALS_ID.to_string(),
         name: "Ganon's Trials".to_string(),
         description: TRIALS_BODY.to_string(),
+        intro: false,
         heading_override: Some(format!("Barriers left: {}", number_tag(LEFT)?)),
         done_override: Rule::all([(ALL_CLEAR[0].to_string(), true)]),
         tally: None,
@@ -151,7 +153,7 @@ mod tests {
         for sets in [[("skip_ganon_trials", Value::Bool(true)), ("trials", Value::Int(6))], [("skip_ganon_trials", Value::Bool(false)), ("trials", Value::Int(0))]] {
             let p: Plan = plan(&sets);
             assert!(quests(&p).unwrap().is_empty(), "{p:?}");
-            let v: Vec<Card> = cards(&p, None).unwrap();
+            let v: Vec<Card> = cards(&p).unwrap();
             assert!(!v.iter().any(|c| c.id.contains("Triforce") || c.id.contains("Trials")), "{p:?}");
             let added: Vec<u32> = added_hashes(&v);
             for name in ["Step_OOTRR_TriforceHunt", "Step_OOTRR_GanonTrials", "OOTRR_Pieces_TriforceHunt_Goal_Exp", "OOTRR_Done_OOTRR_GanonTrials_Exp"] {
