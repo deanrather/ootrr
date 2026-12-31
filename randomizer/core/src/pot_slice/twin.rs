@@ -15,6 +15,7 @@
 //! An item left behind is not lost: the twin is set up like the `_Respawn` pots of the game, which
 //! save nothing when they break, so it is whole again on the next load until the flag is on.
 
+pub mod finish;
 pub mod logic;
 pub mod look;
 pub mod pack;
@@ -49,6 +50,12 @@ pub struct Skin {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Debris {
+    pub param: &'static str,
+    pub fmdb: &'static str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Kind {
     pub from: &'static str,
     pub project: &'static str,
@@ -56,32 +63,36 @@ pub struct Kind {
     pub albs: &'static [&'static str],
     pub key: Skin,
     pub junk: Skin,
+    pub debris: Option<Debris>,
 }
 
 const fn dyed(dye: [u8; 3]) -> Skin {
     Skin { dye, greys: &[] }
 }
 
-const fn pot(from: &'static str, albs: &'static [&'static str]) -> Kind {
-    Kind { from, project: "Obj_Pot_A", fmdb: from, albs, key: dyed([232, 158, 18]), junk: dyed([112, 74, 46]) }
+const fn pot(from: &'static str, albs: &'static [&'static str], fmdb: &'static str) -> Kind {
+    Kind { from, project: "Obj_Pot_A", fmdb: from, albs, key: dyed([232, 158, 18]), junk: dyed([112, 74, 46]), debris: Some(Debris { param: from, fmdb }) }
 }
 
+const BUSH_DEBRIS: Debris = Debris { param: "Obj_Plant_Grass_A_01", fmdb: "Obj_Plant_Grass_A_02_fracture" };
+
 const fn bush(from: &'static str) -> Kind {
-    Kind { from, project: "Obj_Plant_A", fmdb: "Obj_Plant_Grass_A_02", albs: &["Plant_LiftGrass_A_02_Alb", "Obj_Plant_A_BillBoard_Alb"], key: dyed([236, 162, 22]), junk: dyed([134, 92, 52]) }
+    Kind { from, project: "Obj_Plant_A", fmdb: "Obj_Plant_Grass_A_02", albs: &["Plant_LiftGrass_A_02_Alb", "Obj_Plant_A_BillBoard_Alb"], key: dyed([236, 162, 22]), junk: dyed([134, 92, 52]), debris: Some(BUSH_DEBRIS) }
 }
 
 const CRATE_KEY: [u8; 3] = [255, 196, 38];
 const CRATE_JUNK: [u8; 3] = [170, 176, 186];
+const CRATE_DEBRIS: Debris = Debris { param: "Obj_BrokenBox_A_01", fmdb: "Obj_BrokenBox_A_04_fracture" };
 
 pub const KINDS: [Kind; 14] = [
-    pot("Obj_Pot_A_01", &["Rock_Pot_A_Alb"]),
-    pot("Obj_Pot_A_02", &["Rock_Pot_A_02_Alb"]),
-    pot("Obj_Pot_A_03", &["Rock_Pot_A_03_Alb"]),
-    pot("Obj_Pot_A_04", &["Rock_Pot_A_04_Alb"]),
-    pot("Obj_Pot_A_05", &["Rock_Pot_A_05_Alb"]),
-    pot("Obj_Pot_A_06", &["Rock_Pot_A_06_Alb"]),
-    pot("Obj_Pot_A_07", &["Rock_Pot_A_07_Alb"]),
-    pot("Obj_Pot_A_08", &["Rock_Pot_A_08_Alb"]),
+    pot("Obj_Pot_A_01", &["Rock_Pot_A_Alb"], "Obj_Pot_A_fracture"),
+    pot("Obj_Pot_A_02", &["Rock_Pot_A_02_Alb"], "Obj_Pot_A_02_fracture"),
+    pot("Obj_Pot_A_03", &["Rock_Pot_A_03_Alb"], "Obj_Pot_A_03_fracture"),
+    pot("Obj_Pot_A_04", &["Rock_Pot_A_04_Alb"], "Obj_Pot_A_04_fracture"),
+    pot("Obj_Pot_A_05", &["Rock_Pot_A_05_Alb"], "Obj_Pot_A_05_fracture"),
+    pot("Obj_Pot_A_06", &["Rock_Pot_A_06_Alb"], "Obj_Pot_A_06_fracture"),
+    pot("Obj_Pot_A_07", &["Rock_Pot_A_07_Alb"], "Obj_Pot_A_07_fracture"),
+    pot("Obj_Pot_A_08", &["Rock_Pot_A_08_Alb"], "Obj_Pot_A_08_fracture"),
     Kind {
         from: "Obj_BrokenBox_A_01",
         project: "Obj_BrokenBox_A",
@@ -89,6 +100,7 @@ pub const KINDS: [Kind; 14] = [
         albs: &["Obj_BrokenBox_A_04_Alb"],
         key: Skin { dye: CRATE_KEY, greys: &[("Obj_BrokenBox_A_04_Mtl", 215), ("Obj_BrokenBox_A_04_Rgh", 58)] },
         junk: Skin { dye: CRATE_JUNK, greys: &[("Obj_BrokenBox_A_04_Mtl", 120), ("Obj_BrokenBox_A_04_Rgh", 120)] },
+        debris: Some(CRATE_DEBRIS),
     },
     Kind {
         from: "Obj_BrokenBox_A_03",
@@ -97,16 +109,17 @@ pub const KINDS: [Kind; 14] = [
         albs: &["Stone_BrokenBox_A_Alb"],
         key: Skin { dye: CRATE_KEY, greys: &[("Stone_BrokenBox_A_Rgh", 58)] },
         junk: Skin { dye: CRATE_JUNK, greys: &[("Stone_BrokenBox_A_Rgh", 120)] },
+        debris: Some(CRATE_DEBRIS),
     },
-    Kind { from: HIVE, project: "Obj_Kokiri_Beehive_A", fmdb: HIVE, albs: &["Obj_HidingHole_Beehive_A_Alb"], key: dyed([232, 160, 20]), junk: dyed([204, 178, 124]) },
-    Kind { from: "Obj_LiftRock_A_01", project: "Obj_Rock_A", fmdb: "Obj_LiftRock_A_01", albs: &["MT_Rock_LiftRock_A_01_Alb"], key: dyed([255, 196, 38]), junk: dyed([58, 96, 42]) },
+    Kind { from: HIVE, project: "Obj_Kokiri_Beehive_A", fmdb: HIVE, albs: &["Obj_HidingHole_Beehive_A_Alb"], key: dyed([232, 160, 20]), junk: dyed([204, 178, 124]), debris: Some(Debris { param: HIVE, fmdb: "Obj_Kokiri_Beehive_A_01_fracture" }) },
+    Kind { from: "Obj_LiftRock_A_01", project: "Obj_Rock_A", fmdb: "Obj_LiftRock_A_01", albs: &["MT_Rock_LiftRock_A_01_Alb"], key: dyed([255, 196, 38]), junk: dyed([58, 96, 42]), debris: Some(Debris { param: "Obj_LiftRock_A_01", fmdb: "Obj_LiftRock_A_01_fracture" }) },
     bush("Obj_Plant_Grass_A_01"),
     bush(crate::pot_slice::rocks::TALL_GRASS),
 ];
 
 const FLY: &str = "Animal_Butterfly";
 
-pub static MOTH: Kind = Kind { from: FLY, project: FLY, fmdb: FLY, albs: &["Mt_Body_Animal_Butterfly_Alb"], key: dyed([166, 212, 158]), junk: dyed([98, 84, 118]) };
+pub static MOTH: Kind = Kind { from: FLY, project: FLY, fmdb: FLY, albs: &["Mt_Body_Animal_Butterfly_Alb"], key: dyed([166, 212, 158]), junk: dyed([98, 84, 118]), debris: None };
 
 impl Kind {
     pub fn breaks(&self) -> bool {
@@ -144,6 +157,12 @@ impl Look {
 
     pub fn textures(&self) -> impl Iterator<Item = &'static str> {
         self.kind.albs.iter().copied().chain(self.skin().greys.iter().map(|g| g.0))
+    }
+
+    pub fn debris(&self) -> Option<(Debris, Look)> {
+        let debris: Debris = self.kind.debris?;
+        let kind: &'static Kind = KINDS.iter().find(|k| k.project == self.kind.project && k.debris == Some(debris))?;
+        Some((debris, Look { kind, key: self.key }))
     }
 }
 
@@ -297,6 +316,22 @@ mod tests {
             }
         }
         assert_eq!(names.len(), 2 * (KINDS.len() + 1));
+    }
+
+    #[test]
+    fn feat_every_breakable_look_has_debris_painted_by_one_look_of_its_own_model_project() {
+        for l in looks() {
+            let Some((d, owner)) = l.debris() else {
+                assert!(!l.kind.breaks(), "{}", l.name());
+                continue;
+            };
+            assert!(l.kind.breaks() && d.fmdb.ends_with("_fracture"), "{}", l.name());
+            assert_eq!((owner.key, owner.kind.project, owner.kind.debris), (l.key, l.kind.project, Some(d)), "{}", l.name());
+            assert_eq!(owner.debris(), Some((d, owner)), "{}", l.name());
+            assert!(kind_of(d.param).is_some(), "{}", l.name());
+        }
+        let stone: Look = Look { kind: kind_of("Obj_BrokenBox_A_03").unwrap(), key: true };
+        assert_eq!(stone.debris().unwrap().1.kind.from, "Obj_BrokenBox_A_01");
     }
 
     #[test]

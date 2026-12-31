@@ -18,7 +18,12 @@ pub fn attached(project: &str) -> String {
 }
 
 pub fn sources(l: &Look) -> Vec<String> {
-    [model_file(l.kind.project, l.kind.fmdb)].into_iter().chain(l.textures().map(tex_file)).collect()
+    let mut out: Vec<String> = [model_file(l.kind.project, l.kind.fmdb)].into_iter().chain(l.textures().map(tex_file)).collect();
+    if let Some((d, owner)) = l.debris() {
+        out.push(model_file(l.kind.project, d.fmdb));
+        out.extend(owner.textures().map(tex_file).filter(|t| !out.contains(t)).collect::<Vec<String>>());
+    }
+    out
 }
 
 pub fn size_peer(path: &str) -> Option<String> {
@@ -29,6 +34,9 @@ pub fn size_peer(path: &str) -> Option<String> {
         }
         if path == attached(&project) {
             return Some(attached(k.project));
+        }
+        if let Some(d) = k.debris.filter(|d| path == model_file(&project, d.fmdb)) {
+            return Some(model_file(k.project, d.fmdb));
         }
         l.textures().find(|t| path == tex_file(&l.tex(t))).map(tex_file)
     })
@@ -45,6 +53,18 @@ pub fn model(raw: &[u8], l: &Look) -> Res<Vec<u8>> {
     let mut b: Vec<u8> = raw.to_vec();
     for t in l.textures() {
         named(&mut b, l, t)?;
+    }
+    Ok(b)
+}
+
+pub fn debris_model(raw: &[u8], owner: &Look) -> Res<Vec<u8>> {
+    let mut b: Vec<u8> = raw.to_vec();
+    let mut hits: usize = 0;
+    for t in owner.textures() {
+        hits += rename(&mut b, t, &owner.tex(t))?;
+    }
+    if hits == 0 {
+        return Err(E::Msg(format!("gold twins: the debris of {} names none of its textures, the game files differ", owner.kind.from)));
     }
     Ok(b)
 }
@@ -71,7 +91,16 @@ pub fn texture(raw: &[u8], l: &Look, t: &str) -> Res<Vec<u8>> {
     Ok(b)
 }
 
-fn copy(rf: &mut Romfs, outs: &mut Vec<Out>, from: &str, to: String, f: impl Fn(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
+type Made = std::collections::BTreeMap<String, String>;
+
+fn copy(rf: &mut Romfs, outs: &mut Vec<Out>, made: &mut Made, from: &str, to: String, f: impl Fn(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
+    if let Some(first) = made.get(&to) {
+        if first != from {
+            return Err(E::Msg(format!("gold twins: {first} and {from} would both be written as {to}")));
+        }
+        return Ok(());
+    }
+    made.insert(to.clone(), from.to_string());
     if outs.iter().any(|o| o.path == to) {
         return Ok(());
     }
@@ -85,14 +114,21 @@ fn copy(rf: &mut Romfs, outs: &mut Vec<Out>, from: &str, to: String, f: impl Fn(
 }
 
 pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, looks: &[Look]) -> Res<()> {
+    let mut made: Made = Made::new();
     for l in looks {
         let (k, project): (&super::Kind, String) = (l.kind, l.project());
-        copy(rf, outs, &model_file(k.project, k.fmdb), model_file(&project, k.fmdb), |b| model(b, l))?;
+        copy(rf, outs, &mut made, &model_file(k.project, k.fmdb), model_file(&project, k.fmdb), |b| model(b, l))?;
         for t in l.textures() {
-            copy(rf, outs, &tex_file(t), tex_file(&l.tex(t)), |b| texture(b, l, t))?;
+            copy(rf, outs, &mut made, &tex_file(t), tex_file(&l.tex(t)), |b| texture(b, l, t))?;
         }
         if rf.has(&attached(k.project))? {
-            copy(rf, outs, &attached(k.project), attached(&project), |b| Ok(b.to_vec()))?;
+            copy(rf, outs, &mut made, &attached(k.project), attached(&project), |b| Ok(b.to_vec()))?;
+        }
+        if let Some((d, owner)) = l.debris() {
+            copy(rf, outs, &mut made, &model_file(k.project, d.fmdb), model_file(&project, d.fmdb), |b| debris_model(b, &owner))?;
+            for t in owner.textures() {
+                copy(rf, outs, &mut made, &tex_file(t), tex_file(&owner.tex(t)), |b| texture(b, &owner, t))?;
+            }
         }
     }
     Ok(())
@@ -119,6 +155,13 @@ mod tests {
             assert_eq!(size_peer(&model_file(&l.project(), k.fmdb)), Some(model_file(k.project, k.fmdb)));
             assert_eq!(size_peer(&attached(&l.project())), Some(attached(k.project)));
             assert_eq!(size_peer(&model_file(k.project, k.fmdb)), None);
+            if let Some((d, owner)) = l.debris() {
+                assert_eq!(size_peer(&model_file(&l.project(), d.fmdb)), Some(model_file(k.project, d.fmdb)));
+                assert_eq!(size_peer(&model_file(k.project, d.fmdb)), None);
+                for t in owner.textures() {
+                    assert_eq!(size_peer(&tex_file(&owner.tex(t))), Some(tex_file(t)));
+                }
+            }
             for t in l.textures() {
                 assert_eq!(size_peer(&tex_file(&l.tex(t))), Some(tex_file(t)));
             }
@@ -169,5 +212,60 @@ mod tests {
             }
             assert_eq!(rf.has(&attached(k.project)).unwrap(), outs.iter().any(|o| o.path == attached(&l.project())), "{}", l.name());
         }
+    }
+
+    #[test]
+    fn feat_each_breakable_look_gets_debris_that_reads_its_dyed_textures_and_every_file_has_a_size() {
+        let Some(mut rf) = real() else { return };
+        let all: Vec<Look> = looks().collect();
+        let mut outs: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut outs, &all).unwrap();
+        let has = |b: &[u8], s: &str| b.windows(s.len()).any(|w| w == s.as_bytes());
+        let mut debris: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for l in &all {
+            let Some((d, owner)) = l.debris() else { continue };
+            let path: String = model_file(&l.project(), d.fmdb);
+            debris.insert(path.clone());
+            let m: &Out = outs.iter().find(|o| o.path == path).unwrap_or_else(|| panic!("{path} is not staged"));
+            let was: Vec<u8> = rf.read_zs(&model_file(l.kind.project, d.fmdb)).unwrap();
+            let now: Vec<u8> = rf.zs.decompress(&m.z).unwrap();
+            assert_eq!(now.len(), was.len(), "{path}");
+            let alb: &str = owner.kind.albs[0];
+            assert!(has(&was, alb) && has(&now, &owner.tex(alb)), "{path} {alb}");
+            for t in owner.textures() {
+                assert!(!has(&now, t), "{path} still reads {t}");
+                if has(&was, t) {
+                    assert!(outs.iter().any(|o| o.path == tex_file(&owner.tex(t))), "{path} reads {t}, which is not dyed");
+                }
+            }
+        }
+        assert_eq!(debris.len(), 24);
+        let mut table: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let paths: std::collections::BTreeSet<&str> = outs.iter().map(|o| o.path.as_str()).collect();
+        assert_eq!(paths.len(), outs.len(), "a file is written twice");
+        for o in &outs {
+            assert!(size_peer(&o.path).is_some_and(|p| rf.has(&p).unwrap() && table.get(&p).is_some()), "{} has no peer to take its size from", o.path);
+            crate::staging::grow_out(&mut rf, &mut table, o).unwrap();
+            assert!(table.get(&o.path).is_some(), "{} has no size", o.path);
+        }
+    }
+
+    #[test]
+    fn a_look_file_is_refused_when_the_game_ships_it_or_two_sources_make_it() {
+        let Some(mut rf) = real() else { return };
+        let l: Look = looks().next().unwrap();
+        let (from, to): (String, String) = (tex_file(l.kind.albs[0]), tex_file(&l.tex(l.kind.albs[0])));
+        let mut outs: Vec<Out> = Vec::new();
+        let mut made: Made = Made::new();
+        let same = |b: &[u8]| -> Res<Vec<u8>> { Ok(b.to_vec()) };
+        let shipped: String = model_file(l.kind.project, l.kind.fmdb);
+        assert!(matches!(copy(&mut rf, &mut outs, &mut made, &from, shipped.clone(), same), Err(E::Msg(m)) if m.contains("already ships") && m.contains(&shipped)));
+        assert!(outs.is_empty());
+        let mut made: Made = Made::new();
+        copy(&mut rf, &mut outs, &mut made, &from, to.clone(), same).unwrap();
+        copy(&mut rf, &mut outs, &mut made, &from, to.clone(), same).unwrap();
+        assert_eq!(outs.len(), 1);
+        assert!(matches!(copy(&mut rf, &mut outs, &mut made, &shipped, to.clone(), same), Err(E::Msg(m)) if m.contains("would both be written") && m.contains(&to)));
+        assert_eq!(outs.len(), 1);
     }
 }

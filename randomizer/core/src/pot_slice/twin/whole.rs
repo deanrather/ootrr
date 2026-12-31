@@ -258,6 +258,13 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
         }
         assert!(rst.get(&crate::pickup_pack::closure::actor_file(&name)).is_some());
         assert!(rst.get(&pack::info_path(&name)).is_some());
+        if let Some((d, owner)) = l.debris() {
+            assert!(rst.get(&pack::debris_path(&name)).is_some(), "{name} has no debris size");
+            for p in [look::model_file(&l.project(), d.fmdb)].into_iter().chain(owner.textures().map(|t| tex_file(&owner.tex(t)))) {
+                assert!(m.own(&p), "{p} was not written");
+                assert!(rst.get(&p).is_some(), "{p} has no size");
+            }
+        }
         assert_eq!(rows::find(&info, &name).and_then(|r| r.get(pack::PROJECT)).and_then(|v| v.as_str()), Some(l.project().as_str()));
         assert!(rows::find(&game, &name).is_some_and(|r| r.get(rows::RESPAWN).is_none()), "{name} would save that it broke");
         for d in pack::DEATHS {

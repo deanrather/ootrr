@@ -199,6 +199,9 @@ fn register(raw: &[u8]) -> Res<Vec<u8>> {
 fn stage_look(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = vec![edit_zs(rf, have, elink::FILE, wisp)?, edit_zs(rf, have, EFFECTS, register)?];
     for (path, base) in copies() {
+        if have(&path).is_some() || rf.has(&path)? {
+            return Err(E::Msg(format!("enemy ghosts: {path} is already there (a second patch)")));
+        }
         let z: Vec<u8> = rf.read(&base)?;
         let raw: Vec<u8> = rf.zs.decompress(&z)?;
         let new: Vec<u8> = match SHADES.iter().find(|s| bundle_file(s.user) == path) {
@@ -1053,8 +1056,10 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
+        let taken = |p: &str| -> Option<Vec<u8>> { (p == MODEL).then(Vec::new) };
+        assert!(matches!(stage_look(&mut rf, &taken), Err(E::Msg(m)) if m.contains(MODEL) && m.contains("already there")));
         let outs: Vec<Out> = stage_look(&mut rf, &none).unwrap();
-        let mut bytes = |p: &str| -> Vec<u8> { rf.zs.decompress(&outs.iter().find(|o| o.path == p).unwrap().z).unwrap() };
+        let mut bytes =|p: &str| -> Vec<u8> { rf.zs.decompress(&outs.iter().find(|o| o.path == p).unwrap().z).unwrap() };
         let (model, anim, link, effects): (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) = (bytes(MODEL), bytes(ANIM), bytes(elink::FILE), bytes(EFFECTS));
         let flames: Vec<Vec<u8>> = SHADES.iter().map(|s| bytes(&bundle_file(s.user))).collect();
 
