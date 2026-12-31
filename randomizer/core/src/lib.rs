@@ -30,6 +30,7 @@ pub mod compass_tracker;
 pub mod container;
 pub mod cow_clone;
 pub mod custom_enemies;
+mod dark_link_room;
 pub mod debug_names;
 pub mod deku_bridge;
 pub mod difficulty;
