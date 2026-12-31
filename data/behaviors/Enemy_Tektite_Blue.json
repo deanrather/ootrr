@@ -61,8 +61,7 @@
         "element": "ice",
         "damage": 2,
         "elink_user": "Twinrova_Bullet_IceBullet",
-        "follow": 100,
-        "follow_pulses": 2,
+        "follow": 50,
         "recovery": 24,
         "recover_as": "Wait"
       }

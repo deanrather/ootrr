@@ -222,7 +222,8 @@ fn play_or_pulse(a: &mut Ainb, seed: &str, total_frames: i32, count: i32, as_cmd
 
 fn follow_through(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let t: usize = a.add_node(&counter(&format!("{seed} timer"), shot.follow as f32))?;
-    let play: usize = play_or_pulse(a, seed, shot.follow, shot.follow_pulses, shot.charge_as, true)?;
+    let keep: bool = shot.charge_pulses == 1;
+    let play: usize = play_or_pulse(a, seed, shot.follow, shot.follow_pulses, shot.charge_as, keep)?;
     let mut parts: Vec<usize> = vec![t, play];
     if !shot.charge_fx.is_empty() {
         parts.push(fx::fade(a, &format!("{seed} glow end"), shot.charge_fx)?);
@@ -1225,8 +1226,9 @@ mod tests {
                 assert!(fades.iter().any(|i| follow.contains(i)), "{enemy}: the glow ends with the shot");
                 let leave: Vec<usize> = kids(&a, kids(&a, state)[2]);
                 assert!(fades.iter().any(|i| leave.contains(i)), "{enemy}: an interrupt ends the glow");
-                assert_eq!(a.prop_f32(follow[0], "BaseFrameTime"), Some(100.0));
-                check_pulses(&a, follow[1], "Finding", &[50.0, 50.0]);
+                assert_eq!(a.prop_f32(follow[0], "BaseFrameTime"), Some(50.0));
+                assert_eq!(a.prop_str(follow[1], "ASCommand"), Some("Finding"));
+                assert_eq!(a.prop_bool(follow[1], "IsIgnoreSameCommand"), Some(false));
                 assert_eq!(a.prop_f32(kids(&a, steps[3])[0], "BaseFrameTime"), Some(24.0));
             }
             assert_eq!((gated.len(), shots), (3, 1), "{enemy}");
