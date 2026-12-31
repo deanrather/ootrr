@@ -60,10 +60,7 @@ fn rank(order: &[&str], shop: &str) -> usize {
 }
 
 fn undeal(t: &Table, shop: &str, deals: &mut BS<String>, forced: &[String]) -> bool {
-    let last: Option<String> = t.shop(shop).and_then(|sh| {
-        let mut names = sh.deal_order.iter().rev().filter_map(|i| t.at(shop, *i)).map(|s| &s.name);
-        names.find(|n| deals.contains(*n) && !forced.contains(n)).cloned()
-    });
+    let last: Option<String> = t.shop(shop).and_then(|sh| sh.deal_order.iter().rev().filter_map(|i| t.at(shop, *i)).map(|s| &s.name).find(|n| deals.contains(*n) && !forced.contains(n)).cloned());
     last.is_some_and(|n| deals.remove(&n))
 }
 
@@ -75,8 +72,7 @@ pub(super) fn open_shelves(t: &Table, want: &[Kind], deals: &mut BS<String>, for
     }
     let mut turn: usize = 0;
     while t.slots.len() - deals.len() < want.len() + t.pin.len() {
-        let early = (0..EARLY.len()).map(|k| EARLY[(turn + k) % EARLY.len()]);
-        if !early.chain(LATE).any(|shop| undeal(t, shop, deals, forced)) {
+        if !(0..EARLY.len()).map(|k| EARLY[(turn + k) % EARLY.len()]).chain(LATE).any(|shop| undeal(t, shop, deals, forced)) {
             break;
         }
         turn += 1;
