@@ -1,6 +1,8 @@
 use crate::dungeon_credit::flag;
 use crate::error::Res;
-use crate::key_log::card::number_tag;
+use crate::key_log::any_of::AnyOf;
+use crate::key_log::at_least::AtLeast;
+use crate::key_log::card::{number_tag, unlock_exp};
 use crate::key_log::content::{Place, Plan, PLACES};
 use crate::key_log::quest::{Objective, Quest, Task};
 use crate::key_rings::TCG;
@@ -9,10 +11,19 @@ use crate::slice::tcg_keys::COUNT;
 
 const ID: &str = "OOTRR_Keys";
 const HIDEOUT: &str = "GerudoFortress";
+const CHEST_GAME: &str = "TreasureChestGame";
 const HIDEOUT_SETTING: &str = "shuffle_hideoutkeys";
 
 fn objective(id: &str, name: &str, tasks: Vec<Task>) -> Objective {
-    Objective { id: format!("{ID}_{id}"), name: name.to_string(), tasks }
+    Objective { id: format!("{ID}_{id}"), name: name.to_string(), tasks, unlock: Some(unlock(id)) }
+}
+
+fn unlock(id: &str) -> String {
+    unlock_exp(&format!("{ID}_{id}"))
+}
+
+fn found_exp(data: &str) -> String {
+    format!("OOTRR_KeyFound_{data}_Exp")
 }
 
 fn count(text: String) -> Task {
@@ -35,24 +46,40 @@ pub fn hideout_shuffled(s: &Settings) -> Res<bool> {
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
-    let mut objectives: Vec<Objective> = PLACES.iter().filter(|x| x.logic.is_some()).map(|x| dungeon(p, x)).collect::<Res<Vec<Objective>>>()?;
+    let mut objectives: Vec<Objective> = Vec::new();
+    let mut any: Vec<AnyOf> = Vec::new();
+    let mut least: Vec<AtLeast> = Vec::new();
+    for pl in PLACES.iter().filter(|x| x.logic.is_some()) {
+        objectives.push(dungeon(p, pl)?);
+        let total: String = flag(pl.data, "SmallKeyTotalNum");
+        if pl.boss_key {
+            least.push(AtLeast::new(&found_exp(pl.data), &total, 1));
+            any.push(AnyOf::new(&unlock(pl.data), &[&found_exp(pl.data), &flag(pl.data, "IsGetBossKey")]));
+        } else {
+            least.push(AtLeast::new(&unlock(pl.data), &total, 1));
+        }
+    }
     if p.hideout_keys {
+        let held_exp: String = format!("OOTRR_KeyHeld_{HIDEOUT}_Exp");
+        least.extend([(&held_exp, "SmallKeyNum"), (&found_exp(HIDEOUT), "SmallKeyTotalNum")].map(|(name, int)| AtLeast::new(name, &flag(HIDEOUT, int), 1)));
+        any.push(AnyOf::new(&unlock(HIDEOUT), &[&held_exp, &found_exp(HIDEOUT)]));
         let held: String = number_tag(&flag(HIDEOUT, "SmallKeyNum"))?;
         objectives.push(objective(HIDEOUT, "Thieves' Hideout", vec![count(format!("Small Keys: {held}"))]));
     }
     if p.tcg {
-        objectives.push(objective("TreasureChestGame", "Treasure Chest Game", vec![count(format!("Small Keys: {}/{}", number_tag(COUNT)?, TCG.keys))]));
+        least.push(AtLeast::new(&unlock(CHEST_GAME), COUNT, 1));
+        objectives.push(objective(CHEST_GAME, "Treasure Chest Game", vec![count(format!("Small Keys: {}/{}", number_tag(COUNT)?, TCG.keys))]));
     }
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Keys".to_string(),
         description: "Keep track of the keys you hold and the keys you have found.".to_string(),
         intro: true,
-        heading_override: None,
+        unlock: None,
         done_override: None,
         tallies: Vec::new(),
-        any: Vec::new(),
-        least: Vec::new(),
+        any,
+        least,
         objectives,
     }])
 }
@@ -116,7 +143,7 @@ mod tests {
         let game: (&str, &str, String) = ("OOTRR_Keys_TreasureChestGame", "Treasure Chest Game", format!("Small Keys: {}/6", num("DungeonInfo.FinalBattleField.SmallKeyNum")));
         for (hideout_keys, tcg) in [(false, false), (true, false), (false, true), (true, true)] {
             let v: Vec<Card> = made(&Plan { hideout_keys, tcg, ..Plan::default() });
-            assert_eq!(v[..base.len()], base[..]);
+            assert_eq!(v[1..base.len()], base[1..]);
             let want: Vec<&(&str, &str, String)> = [(hideout_keys, &hideout), (tcg, &game)].into_iter().filter(|x| x.0).map(|x| x.1).collect();
             assert_eq!(v.len(), base.len() + want.len());
             for (c, (id, name, line)) in v[base.len()..].iter().zip(want) {

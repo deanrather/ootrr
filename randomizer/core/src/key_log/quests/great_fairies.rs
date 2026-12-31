@@ -15,12 +15,12 @@ pub fn quests(_p: &Plan) -> Res<Vec<Quest>> {
         name: "Great Fairies".to_string(),
         description: "Great Fairies wait in hidden fountains across Hyrule.\nSeek them out and receive their gifts.".to_string(),
         intro: false,
-        heading_override: None,
+        unlock: None,
         done_override: None,
         tallies: vec![t],
         any: Vec::new(),
         least: Vec::new(),
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Great Fairy Fountains".to_string(), tasks: vec![task] }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Great Fairy Fountains".to_string(), tasks: vec![task], unlock: None }],
     }])
 }
 

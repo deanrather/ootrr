@@ -58,6 +58,7 @@ const SINGLE_PANEL: &str = "Meet_DekuTree";
 const QUIET: &str = "IsNotChangeAdventureLog";
 const PREFIX: &str = "OOTRRKeys";
 const SHOWS_FALSE: &str = "IsDisplayGameDataFalse";
+const SKIPS_UNOPENED: &str = "IsSingleChallenge";
 const CHECKLIST_KEYS: [&str; 3] = ["NextActionContent", "UseNextActionContentStep", SHOWS_FALSE];
 const TRUE: u32 = 0;
 const FALSE: u32 = 1;
@@ -144,7 +145,7 @@ pub fn edit_table(y: &mut Byml, cards: &[Card]) -> Res<usize> {
         }
         r.set(ROW_ID, Node::Str(row_id(&c.id)));
         r.set("Category", Node::U32(MAIN));
-        if c.kind == Ck::Child {
+        if c.kind == Ck::Child || c.unlock.is_some() {
             r.set("IsListAdventureLog", Node::Bool(false));
         }
         let steps: Vec<Node> = c
@@ -205,6 +206,10 @@ fn ruled(cards: &[Card]) -> impl Iterator<Item = (&Card, &Rule)> {
     cards.iter().filter_map(|c| c.done.as_ref().map(|r| (c, r)))
 }
 
+fn moves(c: &Card) -> bool {
+    c.done.is_some() || c.unlock.is_some()
+}
+
 fn tallies(cards: &[Card]) -> impl Iterator<Item = &Tally> {
     cards.iter().flat_map(|c| &c.tallies)
 }
@@ -243,6 +248,8 @@ fn check_flags(y: &Byml, cards: &[Card]) -> Res<()> {
     for c in cards {
         need.extend(c.gates());
         need.extend(c.ints()?);
+        tally::check(&l, &c.id, c.unlock.as_slice())?;
+        need.extend(c.unlock.clone());
     }
     for (c, r) in ruled(cards) {
         need.insert(done_exp(&c.id));
@@ -308,6 +315,9 @@ pub fn edit_menu(y: &mut Byml, cards: &[Card]) -> Res<usize> {
             };
             x.set("ChallengeShort", Node::Str(c.id.clone()));
             let gates: Vec<Node> = c.gates().into_iter().map(Node::Str).collect();
+            if c.unlock.is_some() {
+                x.set(SKIPS_UNOPENED, Node::Bool(true));
+            }
             if c.shows_false() {
                 x.set(SHOWS_FALSE, Node::Bool(true));
             }
@@ -376,10 +386,6 @@ pub fn stage_table(rf: &mut Romfs, outs: &mut Vec<Out>, log: &Log) -> Res<()> {
     })
 }
 
-fn ask_step(q: &str, s: &str) -> Cont {
-    ask_step_ui(q, s, false)
-}
-
 fn ask_step_ui(q: &str, s: &str, card: bool) -> Cont {
     Cont {
         items: vec![
@@ -397,7 +403,7 @@ fn game_data(name: String) -> Cont {
 }
 
 fn has_check(cards: &[Card]) -> bool {
-    ruled(cards).next().is_some() || tallies(cards).next().is_some()
+    cards.iter().any(moves) || tallies(cards).next().is_some()
 }
 
 pub fn add_get_check(b: &mut Bf, cards: &[Card]) -> Res<usize> {
@@ -425,12 +431,9 @@ pub fn add_get_check(b: &mut Bf, cards: &[Card]) -> Res<usize> {
         }
         todo.extend(nx);
     }
-    let (a, x): (u16, u16) = crate::start_state::slot(f, "ChallengeSystemActor", "EventExecuteProgressChallengeStep")?;
     let mut next: u16 = NONE;
-    let marked: Vec<&Card> = ruled(cards).map(|(c, _)| c).collect();
-    for c in marked.into_iter().rev() {
-        let done: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(&c.id, DONE, true)) })?;
-        next = done_switch(f, &c.id, done, next)?;
+    for c in cards.iter().rev() {
+        next = progress(f, c, true, next)?;
     }
     for t in tallies(cards) {
         next = tally::recompute(f, t, next)?;
@@ -502,9 +505,26 @@ fn add_arrivals(b: &mut Bf, entries: &BS<String>) -> Res<usize> {
     Ok(entries.len())
 }
 
-fn done_switch(f: &mut Flow, id: &str, ask: u16, skip: u16) -> Res<u16> {
-    let open: u16 = step_switch(f, id, DONE, skip, ask)?;
-    flag_switch(f, done_exp(id), true, open, skip)
+fn progress(f: &mut Flow, c: &Card, ui: bool, end: u16) -> Res<u16> {
+    let mut next: u16 = end;
+    if c.unlock.is_some() {
+        let track: u16 = ask(f, &c.id, STEP, false, end)?;
+        next = step_switch(f, &c.id, READY, track, end)?;
+    }
+    if c.done.is_some() {
+        let done: u16 = ask(f, &c.id, DONE, ui, end)?;
+        let open: u16 = step_switch(f, &c.id, DONE, end, done)?;
+        next = flag_switch(f, done_exp(&c.id), true, open, next)?;
+    }
+    match &c.unlock {
+        Some(u) => flag_switch(f, u.clone(), tally::is_exp(u), next, end),
+        None => Ok(next),
+    }
+}
+
+fn ask(f: &mut Flow, id: &str, step: &str, ui: bool, next: u16) -> Res<u16> {
+    let (a, x): (u16, u16) = crate::start_state::slot(f, "ChallengeSystemActor", "EventExecuteProgressChallengeStep")?;
+    f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(id, step, ui)) })
 }
 
 fn step_switch(f: &mut Flow, id: &str, step: &str, yes: u16, no: u16) -> Res<u16> {
@@ -529,18 +549,14 @@ pub fn add_update(b: &mut Bf, cards: &[Card]) -> Res<u16> {
         return Err(Error::Format("key log: DefaultBootEvent already has the update"));
     }
     let pad: u16 = f.entries.first().map(|e| e.pad).unwrap_or(0);
-    let (a, x): (u16, u16) = crate::start_state::slot(f, "ChallengeSystemActor", "EventExecuteProgressChallengeStep")?;
     let (last, first): (Vec<&Card>, Vec<&Card>) = cards.iter().filter(|c| c.step == STEP).partition(|c| c.intro);
     let mut main: u16 = NONE;
     for name in [INTRO, UPDATE] {
         let mut next: u16 = NONE;
         for c in first.iter().chain(&last).rev() {
-            if c.done.is_some() {
-                let done: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&c.id, DONE)) })?;
-                next = done_switch(f, &c.id, done, next)?;
-            }
+            next = progress(f, c, false, next)?;
             if c.intro {
-                let track: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&c.id, STEP)) })?;
+                let track: u16 = ask(f, &c.id, STEP, false, next)?;
                 next = step_switch(f, &c.id, START, track, next)?;
             }
         }
@@ -595,7 +611,7 @@ pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
     if has_check(&log.cards) {
         crate::story_skip::stage_late(rf, late, work, GET_FLOW, |b| add_get_check(b, &log.cards).map(|_| ()))?;
     }
-    if ruled(&log.cards).next().is_some() {
+    if log.cards.iter().any(moves) {
         let (flow, entry, before): (&str, &str, &str) = BOSS_WARP;
         crate::story_skip::stage_late(rf, late, work, flow, |b| add_hook(b, flow, entry, before).map(|_| ()))?;
         let entries: BS<String> = arrival_entries(&rf.read_byml(crate::progressive::SETTING_TABLE)?)?;
@@ -717,7 +733,7 @@ mod tests {
     }
 
     fn unruled(v: Vec<Card>) -> Vec<Card> {
-        v.into_iter().filter(|c| c.done.is_none()).collect()
+        v.into_iter().filter(|c| !moves(c)).collect()
     }
 
     fn mixes() -> Vec<Vec<Card>> {
@@ -732,12 +748,12 @@ mod tests {
                 name: id.to_string(),
                 description: "Body.".to_string(),
                 intro: false,
-                heading_override: None,
+                unlock: None,
                 done_override: None,
                 tallies: Vec::new(),
                 any: Vec::new(),
                 least: Vec::new(),
-                objectives: flags.iter().enumerate().map(|(i, f)| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Part {i}"), tasks: vec![task(f)] }).collect(),
+                objectives: flags.iter().enumerate().map(|(i, f)| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Part {i}"), tasks: vec![task(f)], unlock: None }).collect(),
             }
         };
         quest::lower(&[quest("One", &[ANY_FLAG]), quest("Three", &[ANY_FLAG, crate::bool_exp::TEMPLATE, "IsGet.Item_Melody_TimeSong"])]).unwrap()
@@ -1067,6 +1083,129 @@ mod tests {
         }
     }
 
+    const UNLOCKS: [(&str, &[&str]); 30] = [
+        ("Keys_ForestTemple", &["DungeonInfo.ForestTemple.SmallKeyTotalNum", "DungeonInfo.ForestTemple.IsGetBossKey"]),
+        ("Keys_FireTemple", &["DungeonInfo.FireTemple.SmallKeyTotalNum", "DungeonInfo.FireTemple.IsGetBossKey"]),
+        ("Keys_WaterTemple", &["DungeonInfo.WaterTemple.SmallKeyTotalNum", "DungeonInfo.WaterTemple.IsGetBossKey"]),
+        ("Keys_ShadowTemple", &["DungeonInfo.ShadowTemple.SmallKeyTotalNum", "DungeonInfo.ShadowTemple.IsGetBossKey"]),
+        ("Keys_SpiritTemple", &["DungeonInfo.SpiritTemple.SmallKeyTotalNum", "DungeonInfo.SpiritTemple.IsGetBossKey"]),
+        ("Keys_BottomOfTheWell", &["DungeonInfo.BottomOfTheWell.SmallKeyTotalNum"]),
+        ("Keys_GerudoTrainingGround", &["DungeonInfo.GerudoTrainingGround.SmallKeyTotalNum"]),
+        ("Keys_InsideGanonCastle", &["DungeonInfo.InsideGanonCastle.SmallKeyTotalNum", "DungeonInfo.InsideGanonCastle.IsGetBossKey"]),
+        ("Keys_GerudoFortress", &["DungeonInfo.GerudoFortress.SmallKeyNum", "DungeonInfo.GerudoFortress.SmallKeyTotalNum"]),
+        ("Keys_TreasureChestGame", &["DungeonInfo.FinalBattleField.SmallKeyNum"]),
+        ("Silver_BottomOfTheWell", &["BottomOfTheWell_Level_Room_09_A_SilverRupee_GetAll"]),
+        ("Silver_IceCavern", &["IceCavern_Room05_Unlocked", "IceCavern_Room06_SilverRupeeGet"]),
+        ("Silver_GerudoTrainingGround", &["GerudoTrainingGround_Dungeon_Room02_SilverRupee", "GerudoTrainingGround_Dungeon_Room09_SilverRupee"]),
+        ("Silver_ShadowTemple", &["ShadowTemple_RoomB2FC_Cleared", "ShadowTemple_RoomB3FB4FE_Cleared_01"]),
+        ("Silver_SpiritTemple", &["SpiritTemple_Room05_BoardNet_On", "SpiritTemple_Room16_Unlocked"]),
+        ("Silver_InsideGanonCastle", &["InsideGanonCastle_Dungeon_Room03_SilverRupee", "InsideGanonCastle_Dungeon_Room16_SilverRupee"]),
+        ("Minigames_CastleTown", &["IsVisitLocation.Market", "MiniGame_ChoiceTreasure_IsClear"]),
+        ("Minigames_Kakariko", &["IsVisitLocation.KakarikoVillage", "IsVisitLocation.Graveyard", "MiniGame_CatchCucco_IsCompleted"]),
+        ("Minigames_RanchFortress", &["IsVisitLocation.LonLonRanch", "IsVisitLocation.IngoRanch", "IsVisitLocation.GerudoFortress", "MiniGame_HorseRace_IsNewRecord"]),
+        ("Minigames_Waterside", &["IsVisitLocation.ZoraRiver", "IsVisitLocation.ZoraDomain", "IsVisitLocation.LakeHylia", "MiniGame_Diving_Cleared"]),
+        ("Minigames_LostWoods", &["IsVisitLocation.LostWood", "Npc_SkullKid_Child_IsGetHeartPiece"]),
+        ("Foes_Forest", &["IsVisitLocation.KokiriForest", "IsVisitLocation.LostWood", "IsVisitLocation.SacredForestMeadow", "IsVisitLocation.InsideTheDekuTree", "IsVisitLocation.ForestTemple", "Ootrr_EnemySoul_Region_SFM"]),
+        ("Foes_DeathMountain", &["IsVisitLocation.DeathMountainTrail", "IsVisitLocation.DeathMountainCrater", "IsVisitLocation.GoronCity", "IsVisitLocation.DodongoCavern", "IsVisitLocation.FireTemple", "Ootrr_EnemySoul_Region_DMT"]),
+        ("Foes_ZoraWaters", &["IsVisitLocation.ZoraRiver", "IsVisitLocation.ZoraDomain", "IsVisitLocation.ZoraFountain", "IsVisitLocation.InsideJabuJabuBelly", "IsVisitLocation.IceCavern", "Ootrr_EnemySoul_Region_Ice"]),
+        ("Foes_Kakariko", &["IsVisitLocation.KakarikoVillage", "IsVisitLocation.Graveyard", "IsVisitLocation.BottomOfTheWell", "IsVisitLocation.ShadowTemple", "Ootrr_EnemySoul_Region_Well"]),
+        ("Foes_HyruleField", &["IsVisitLocation.HyruleField", "IsVisitLocation.LonLonRanch", "IsVisitLocation.IngoRanch", "IsVisitLocation.LakeHylia", "IsVisitLocation.GerudoValley", "IsVisitLocation.WaterTemple", "Ootrr_EnemySoul_Region_HField"]),
+        ("Foes_Desert", &["IsVisitLocation.GerudoFortress", "IsVisitLocation.GerudoTrainingGround", "IsVisitLocation.HountedWasteland", "IsVisitLocation.DesertColossus", "IsVisitLocation.SpiritTemple", "Ootrr_EnemySoul_Region_Waste"]),
+        ("Foes_Castle", &["IsVisitLocation.Market", "IsVisitLocation.TimeTemple", "IsVisitLocation.HyruleCastle", "IsVisitLocation.GanonCastle", "IsVisitLocation.InsideGanonCastle", "Ootrr_EnemySoul_Region_GanonC"]),
+        ("Trading", &["IsGet.Item_PocketCucco", "IsGet.Item_ClaimCheck", "OOTRR_TradeGiven_PocketCucco"]),
+        ("Beans", &["Get_MagicBeans", "IsPlantedMagicBean_SmallFarm.176409868210268833", "OOTRR_BeanGold_ZoraRiver", "Gimmick_MagicBeanSoil_KokiriForest", "Gimmick_MagicBeanSoil_ZoraRiver02"]),
+    ];
+
+    #[test]
+    fn feat_each_hidden_card_shows_with_its_first_find_or_visit_and_stays_hidden_without_one() {
+        use crate::flow_sim::{run::{End, Fin, Mach, Sim}, state::{State, V}};
+        let Some(mut rf) = real() else { return };
+        let v: Vec<Card> = everything();
+        let mut y: Byml = Byml::parse(&staged_list(&rf.read_zs(LIST).unwrap())).unwrap();
+        add_flags(&mut y, &v).unwrap();
+        check_flags(&y, &v).unwrap();
+        let hidden: BS<&str> = v.iter().filter(|c| c.unlock.is_some()).map(|c| c.id.strip_prefix(OURS).unwrap()).collect();
+        assert_eq!(hidden, UNLOCKS.iter().map(|u| u.0).collect::<BS<&str>>());
+        assert_eq!((v.len(), hidden.len()), (57, 30));
+        let mut finds: BM<String, BS<&str>> = BM::new();
+        for (id, signals) in UNLOCKS {
+            for s in signals {
+                finds.entry(s.to_string()).or_default().insert(id);
+            }
+        }
+        for tag in silver::rooms().unwrap().iter().map(|r| r.tag) {
+            let solved: &str = silver::room(tag).unwrap().solved[0];
+            let area: &str = solved.split('_').next().unwrap();
+            let id: &str = UNLOCKS.iter().map(|u| u.0).find(|u| u.strip_prefix("Silver_") == Some(area)).unwrap();
+            finds.entry(silver::count_flag(tag).unwrap()).or_default().insert(id);
+        }
+        let mut sims: Vec<Sim> = counting(&mut rf, &y, &v);
+        for (sim, (flow, entry)) in sims.iter_mut().zip([(BOOT_FLOW, UPDATE), (GET_FLOW, GET_CHECK)]) {
+            let mut run = |st: State| -> (State, BS<&str>) {
+                let m: Mach = sim.start(flow, entry, st, Default::default()).unwrap();
+                let fins: Vec<Fin> = sim.explore(m);
+                let [fin] = fins.as_slice() else { panic!("{entry} has {} ways", fins.len()) };
+                assert_eq!(fin.end, End::Done, "{entry}");
+                let shown: BS<&str> = hidden.iter().filter(|id| sim.db.get(&fin.m.st, hash_name(&flag(&format!("{OURS}{id}")))) != Some(V::E(hash_name(READY)))).copied().collect();
+                (fin.m.st.clone(), shown)
+            };
+            assert_eq!(run(State::new()).1, BS::new(), "{entry}: a fresh save");
+            for (name, want) in &finds {
+                let mut st: State = State::new();
+                let one: V = if hashes(&y, "Int").contains(&hash_name(name)) { V::I(1) } else { V::B(true) };
+                st.v.insert(hash_name(name), one);
+                let (after, shown): (State, BS<&str>) = run(st);
+                assert_eq!(&shown, want, "{name} {entry}");
+                assert_eq!(run(after.clone()).0.v, after.v, "{name} {entry}: a second run changes nothing");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_only_a_card_with_an_unlock_is_a_child_row_the_menu_leaves_out_before_it_opens() {
+        let Some(mut rf) = real() else { return };
+        let mut y: Byml = game_menu(&mut rf);
+        let v: Vec<Card> = everything();
+        edit_menu(&mut y, &v).unwrap();
+        let on = |r: &Node, k: &str| -> bool { r.get(k) == Some(&Node::Bool(true)) };
+        for (r, c) in menu_rows(&y).iter().zip(&v) {
+            assert_eq!(on(r, "IsChildChallenge"), c.kind == Ck::Child, "{}", c.id);
+            assert_eq!(on(r, "IsSingleChallenge"), c.kind == Ck::Single || c.unlock.is_some(), "{}", c.id);
+        }
+    }
+
+    #[test]
+    fn feat_a_card_done_while_hidden_goes_straight_to_complete() {
+        use crate::flow_sim::{run::{Fin, Mach, Sim}, state::{State, V}};
+        let Some(mut rf) = real() else { return };
+        let v: Vec<Card> = everything();
+        let mut y: Byml = Byml::parse(&staged_list(&rf.read_zs(LIST).unwrap())).unwrap();
+        add_flags(&mut y, &v).unwrap();
+        let mut sims: Vec<Sim> = counting(&mut rf, &y, &v);
+        let c: &Card = v.iter().find(|c| c.id == "OOTRR_Minigames_CastleTown").unwrap();
+        let mut st: State = State::new();
+        st.v.extend(c.done.as_ref().unwrap().wants.iter().map(|(f, _)| (hash_name(f), V::B(true))));
+        for (sim, (flow, entry)) in sims.iter_mut().zip([(BOOT_FLOW, UPDATE), (GET_FLOW, GET_CHECK)]) {
+            let m: Mach = sim.start(flow, entry, st.clone(), Default::default()).unwrap();
+            let fins: Vec<Fin> = sim.explore(m);
+            assert_eq!(sim.db.get(&fins[0].m.st, hash_name(&flag(&c.id))), Some(V::E(hash_name(DONE))), "{entry}");
+        }
+    }
+
+    #[test]
+    fn an_unlock_that_reads_a_missing_flag_or_a_number_stops_the_build() {
+        let Some(mut rf) = real() else { return };
+        let base: Byml = rf.read_byml(LIST).unwrap();
+        for (name, what) in [("OOTRR_Nothing", "no flag"), ("Get_MagicBeans", "not a Bool")] {
+            let mut v: Vec<Card> = quest_cards();
+            v[0].unlock = Some(name.to_string());
+            let mut y: Byml = base.clone();
+            add_flags(&mut y, &v).unwrap();
+            let e: String = check_flags(&y, &v).unwrap_err().to_string();
+            assert!(e.contains(what) && e.contains(name), "{e}");
+        }
+    }
+
     #[test]
     fn feat_the_salesman_adds_one_to_the_purchases_with_each_bean() {
         let Some(mut rf) = real() else { return };
@@ -1324,7 +1463,7 @@ mod tests {
     }
 
     #[test]
-    fn the_quest_rows_follow_the_cards_and_only_the_child_cards_stay_out_of_the_adventure_log() {
+    fn the_quest_rows_follow_the_cards_and_only_child_and_hidden_cards_stay_out_of_the_adventure_log() {
         let Some(mut rf) = real() else { return };
         let base: Byml = rf.read_byml(TABLE).unwrap();
         for v in mixes() {
@@ -1333,7 +1472,7 @@ mod tests {
             let ours: Vec<&Node> = y.root.as_arr().unwrap().iter().filter(|r| id_of(r).starts_with(&format!("Work/Challenge/{OURS}"))).collect();
             assert_eq!(ours.iter().map(|r| id_of(r).to_string()).collect::<Vec<String>>(), v.iter().map(|c| row_id(&c.id)).collect::<Vec<String>>());
             for (r, c) in ours.iter().zip(&v) {
-                assert_eq!(r.get("IsListAdventureLog"), (c.kind == Ck::Child).then_some(&Node::Bool(false)), "{}", c.id);
+                assert_eq!(r.get("IsListAdventureLog"), (c.kind == Ck::Child || c.unlock.is_some()).then_some(&Node::Bool(false)), "{}", c.id);
             }
             assert!(edit_table(&mut y, &v).is_err(), "a second patch is refused");
         }
@@ -1440,7 +1579,7 @@ mod tests {
     }
 
     #[test]
-    fn bug_every_card_starts_past_ready_so_a_load_shows_no_new_event_message() {
+    fn bug_every_shown_card_starts_past_ready_and_a_hidden_one_on_it() {
         let Some(mut rf) = real() else { return };
         let base: Byml = Byml::parse(&staged_list(&rf.read_zs(LIST).unwrap())).unwrap();
         for v in mixes() {
@@ -1448,7 +1587,11 @@ mod tests {
             add_flags(&mut y, &v).unwrap();
             let enums: Vec<Node> = rows(&y, "Enum");
             for (r, c) in enums[enums.len() - v.len()..].iter().zip(&v) {
-                let start: &str = if c.intro { START } else { STEP };
+                let start: &str = match (c.intro, &c.unlock) {
+                    (_, Some(_)) => READY,
+                    (true, None) => START,
+                    (false, None) => STEP,
+                };
                 assert_eq!(r.get("DefaultValue"), Some(&Node::U32(hash_name(start))), "{}", c.id);
                 assert_eq!(r.get("ResetTypeValue"), Some(&Node::I32(8)), "{} takes its default on each save load", c.id);
             }
@@ -1640,6 +1783,10 @@ mod tests {
         v.into_iter().map(|c| done_exp(&c.id)).collect()
     }
 
+    fn unlock_names(v: &[Card]) -> BS<String> {
+        v.iter().filter_map(|c| c.unlock.clone()).collect()
+    }
+
     fn play(f: &Flow, entry: &str, done: &BS<String>, steps: &mut BM<String, String>) -> (Vec<Ask>, Vec<String>) {
         let mut asks: Vec<Ask> = Vec::new();
         let mut rules: Vec<String> = Vec::new();
@@ -1677,14 +1824,21 @@ mod tests {
             let rules: Vec<String> = marked.iter().map(|c| done_exp(&c.id)).collect();
             let ask = |c: &Card| -> Ask { (c.id.clone(), DONE.to_string(), 1) };
             let keys: Ask = ("OOTRR_Keys".to_string(), STEP.to_string(), 1);
-            let (none, all): (BS<String>, BS<String>) = (BS::new(), done_names(marked.iter().copied()));
+            let track = |c: &Card| -> Ask { (c.id.clone(), STEP.to_string(), 1) };
+            let (none, done): (BS<String>, BS<String>) = (unlock_names(&v), done_names(marked.iter().copied()));
+            let all: BS<String> = &none | &done;
             for entry in [INTRO, UPDATE] {
                 let f: &Flow = flow_of(&b, BOOT_FLOW);
                 let mut steps: BM<String, String> = first_steps(&v);
-                assert_eq!(play(f, entry, &none, &mut steps), (vec![keys.clone()], rules.clone()), "{entry}: the first load moves only Keys");
+                let shown: Vec<String> = marked.iter().filter(|c| c.unlock.is_none()).map(|c| done_exp(&c.id)).collect();
+                assert_eq!(play(f, entry, &BS::new(), &mut steps), (vec![keys.clone()], shown.clone()), "{entry}: the first load moves only Keys");
+                assert_eq!(play(f, entry, &BS::new(), &mut steps), (Vec::new(), shown.clone()), "{entry}: a hidden card asks nothing");
+                assert_eq!(play(f, entry, &(&done - &shown.into_iter().collect()), &mut steps).0, Vec::new(), "{entry}: a hidden card stays hidden when it is done");
+                let opened: Vec<Ask> = v.iter().filter(|c| c.unlock.is_some()).map(track).collect();
+                assert_eq!(play(f, entry, &none, &mut steps), (opened, rules.clone()), "{entry}: each unlocked card shows once");
                 assert_eq!(play(f, entry, &none, &mut steps), (Vec::new(), rules.clone()), "{entry}: an open card asks nothing");
                 if let Some(c) = marked.first() {
-                    let one: BS<String> = done_names([*c]);
+                    let one: BS<String> = &none | &done_names([*c]);
                     assert_eq!(play(f, entry, &one, &mut steps).0, [ask(c)], "{entry}");
                     assert_eq!(steps[&flag(&c.id)], DONE);
                     assert!(play(f, entry, &one, &mut steps).0.is_empty(), "{entry}: a done card asks nothing");
@@ -1692,7 +1846,7 @@ mod tests {
                 let rest: Vec<Ask> = marked.iter().skip(1).map(|c| ask(c)).collect();
                 assert_eq!(play(f, entry, &all, &mut steps).0, rest, "{entry}");
                 assert!(play(f, entry, &all, &mut steps).0.is_empty(), "{entry}: all cards done asks nothing");
-                let load: Vec<Ask> = marked.iter().map(|c| ask(c)).chain([keys.clone()]).collect();
+                let load: Vec<Ask> = v.iter().filter(|c| moves(c)).map(|c| if c.done.is_some() { ask(c) } else { track(c) }).chain([keys.clone()]).collect();
                 assert_eq!(play(f, entry, &all, &mut first_steps(&v)).0, load, "{entry}: Keys moves last");
             }
             let f: &Flow = b.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap();
@@ -1730,9 +1884,13 @@ mod tests {
             let marked: Vec<&Card> = ruled(&v).map(|(c, _)| c).collect();
             let rules: Vec<String> = marked.iter().map(|c| done_exp(&c.id)).collect();
             let ask = |c: &Card| -> Ask { (c.id.clone(), DONE.to_string(), 0) };
-            let (one, all): (BS<String>, BS<String>) = (done_names([marked[0]]), done_names(marked.iter().copied()));
+            let open: BS<String> = unlock_names(&v);
+            let (one, all): (BS<String>, BS<String>) = (&open | &done_names([marked[0]]), &open | &done_names(marked.iter().copied()));
             let mut steps: BM<String, String> = first_steps(&v);
-            assert_eq!(play(f, GET_CHECK, &BS::new(), &mut steps), (Vec::new(), rules), "an open card asks nothing");
+            assert!(play(f, GET_CHECK, &BS::new(), &mut steps).0.is_empty(), "a hidden card asks nothing");
+            let opened: Vec<Ask> = v.iter().filter(|c| c.unlock.is_some()).map(|c| (c.id.clone(), STEP.to_string(), 1)).collect();
+            assert_eq!(play(f, GET_CHECK, &open, &mut steps), (opened, rules.clone()), "each unlocked card shows once and quietly");
+            assert_eq!(play(f, GET_CHECK, &open, &mut steps), (Vec::new(), rules), "an open card asks nothing");
             assert_eq!(play(f, GET_CHECK, &one, &mut steps).0, [ask(marked[0])]);
             assert!(play(f, GET_CHECK, &one, &mut steps).0.is_empty(), "a done card asks nothing");
             assert_eq!(play(f, GET_CHECK, &all, &mut steps).0, marked.iter().skip(1).map(|c| ask(c)).collect::<Vec<Ask>>());
@@ -1746,7 +1904,7 @@ mod tests {
             }
             let was: usize = flow_of(&old, GET_FLOW).events.len();
             let recount: usize = tallies(&v).map(|t| 1 + 2 * t.flags.len()).sum();
-            assert_eq!(f.events.len(), was + 3 * ruled(&v).count() + recount + n);
+            assert_eq!(f.events.len(), was + 3 * (ruled(&v).count() + open.len()) + recount + n);
             assert!(f.events.len() < 1000, "{} events", f.events.len());
             b.write_checked().unwrap();
             let once: Bf = b.clone();
@@ -1870,8 +2028,8 @@ mod tests {
 
     fn tally_card(t: &Tally) -> Vec<Card> {
         let task: Task = Task::Counter { done: tally::goal_name(t), text: format!("Medallions: {}/4", tally::tag(t).unwrap()) };
-        let objectives: Vec<Objective> = vec![Objective { id: format!("{OURS}Tallied_0"), name: "Medallions".to_string(), tasks: vec![task] }];
-        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), intro: false, heading_override: None, done_override: None, tallies: vec![t.clone()], any: Vec::new(), least: Vec::new(), objectives }]).unwrap()
+        let objectives: Vec<Objective> = vec![Objective { id: format!("{OURS}Tallied_0"), name: "Medallions".to_string(), tasks: vec![task], unlock: None }];
+        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), intro: false, unlock: None, done_override: None, tallies: vec![t.clone()], any: Vec::new(), least: Vec::new(), objectives }]).unwrap()
     }
 
     #[test]
