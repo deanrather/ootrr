@@ -1607,23 +1607,28 @@ mod tests {
     #[test]
     fn extras_respects_max_per_room_and_per_map_age_cap() {
         let d: &Data = data();
+        let drawn = |seed: &str, d: &Data| -> Vec<Add> {
+            let fill: Vec<Placement> = ed::extra_fill(extra_fill_index(seed)).unwrap();
+            let own: Map<&str, &str> = d.placements.iter().chain(&fill).map(|p| (p.id.as_str(), p.kind.as_str())).collect();
+            extras(seed, Mix::PureRandom, 900, d).unwrap().into_iter().filter(|a| own.get(a.id.as_str()).is_none_or(|k| extra_kind_remap(k) != a.kind)).collect()
+        };
         let mut counts: Tree<String, usize> = Tree::new();
-        for a in extras("cap-probe", Mix::PureRandom, 900, d).unwrap() {
+        for a in drawn("cap-probe", d) {
             *counts.entry(a.kind).or_insert(0) += 1;
         }
-        let own: Set<String> = (0..ed::extra_fill_count()).flat_map(|i| ed::extra_fill(i).unwrap()).map(|p| extra_kind_remap(&p.kind).to_string()).collect();
-        let kind: &str = d.placeable().iter().filter(|k| k.source == Source::Custom && !own.contains(&k.id)).map(|k| k.id.as_str()).max_by_key(|k| counts.get(*k).copied().unwrap_or(0)).unwrap();
+        let kind: &str = d.placeable().iter().filter(|k| k.source == Source::Custom).map(|k| k.id.as_str()).max_by_key(|k| counts.get(*k).copied().unwrap_or(0)).unwrap();
         let mut alt: Data = d.clone();
         alt.kinds.get_mut(kind).unwrap().max_per_room = Some(1);
         let (mut free, mut capped, mut dark): (usize, usize, usize) = (0, 0, 0);
         let dark_cap: usize = cap(d, "Enemy_C_DarkLink") as usize;
         for s in 0..10 {
             let seed: String = format!("extra-cap-{s}");
-            let base: Vec<Add> = extras(&seed, Mix::PureRandom, 900, d).unwrap();
+            let base: Vec<Add> = drawn(&seed, d);
             free += extras_over_cap(d, &base, kind, 1);
             dark += extras_over_cap(d, &base, "Enemy_C_DarkLink", dark_cap);
-            capped += extras_over_cap(&alt, &extras(&seed, Mix::PureRandom, 900, &alt).unwrap(), kind, 1);
+            capped += extras_over_cap(&alt, &drawn(&seed, &alt), kind, 1);
         }
+        println!("CAP {kind}: over 1 in {free} rooms uncapped, {capped} capped");
         assert!(free > 0, "the cap never binds for {kind}");
         assert_eq!(capped, 0, "{kind} exceeded cap of 1 in extras");
         assert_eq!(dark, 0, "Enemy_C_DarkLink exceeded cap of {dark_cap} in extras");

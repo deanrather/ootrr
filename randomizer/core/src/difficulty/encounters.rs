@@ -91,7 +91,7 @@ mod tests {
     use crate::byml::Byml as By;
     use crate::difficulty::ambush::{text, vec3};
     use crate::difficulty::horde as hd;
-    use crate::enemy_rando::data::{self as ed, Data, Placement, Scope, Source};
+    use crate::enemy_rando::data::{self as ed, Age, Data, Placement, Scope, Source};
     use crate::enemy_rando::plan::{self as plan, Add};
     use crate::enemy_rando::swap_mix::{self as mx, Mix};
     use crate::enemy_rando::write::{self as ew, BANC};
@@ -257,15 +257,21 @@ mod tests {
             "Banc/DeathMountainTrail/DeathMountainTrail_Adult_Static.bcett.byml.zs",
         ] {
             let (was, now): (By, By) = check_banc(&mut rf, path);
-            assert_eq!(count_gyaml(&now, HAND), count_gyaml(&was, HAND) + 1, "{path}");
-            assert_eq!(count_gyaml(&now, FINGERS), count_gyaml(&was, FINGERS) + 4, "{path}");
+            let age: Age = if path.contains("_Child_") { Age::Child } else { Age::Adult };
+            let hands: Vec<&Add> = adds.iter().filter(|a| a.kind == HAND && path.starts_with(&format!("Banc/{}/", a.map)) && (a.age == age || a.age == Age::Both)).collect();
+            let hole: &Add = hands.iter().find(|a| a.id.starts_with("extra/encounter/")).unwrap();
+            let by_hole = |t: [f32; 3]| -> bool { (t[0] - hole.pos[0] as f32).hypot(t[2] - hole.pos[2] as f32) < RING + 1.0 };
+            println!("DEAD HANDS {path}: {}", hands.len());
+            assert_eq!(count_gyaml(&now, HAND), count_gyaml(&was, HAND) + hands.len(), "{path}");
+            assert_eq!(count_gyaml(&now, FINGERS), count_gyaml(&was, FINGERS) + 4 * hands.len(), "{path}");
             for g in GROUPS {
                 let a: usize = was.root.get(g).and_then(Node::as_arr).map_or(0, |n| n.len());
                 let b: usize = now.root.get(g).and_then(Node::as_arr).map_or(0, |n| n.len());
-                assert_eq!(b, a + 1, "{g} in {path}");
+                assert_eq!(b, a + hands.len(), "{g} in {path}");
             }
-            let added: &[Node] = &actors(&now)[actors(&was).len()..];
-            for a in added.iter().filter(|a| text(a, "Gyaml") == HAND || text(a, "Gyaml") == FINGERS) {
+            let near: Vec<&Node> = actors(&now)[actors(&was).len()..].iter().filter(|a| (text(a, "Gyaml") == HAND || text(a, "Gyaml") == FINGERS) && by_hole(vec3(a, "Translate").unwrap())).collect();
+            assert_eq!(near.len(), 5, "the Dead Hand of the hole and its hands in {path}");
+            for a in near {
                 let t: [f32; 3] = vec3(a, "Translate").unwrap();
                 let exit: [f32; 3] = actors(&was)
                     .iter()
@@ -301,10 +307,11 @@ mod tests {
         let (was_m, now_m): (By, By) = check_banc(&mut rf, "Banc/Market/Market_Adult_Static.bcett.byml.zs");
         let added_m: &[Node] = &actors(&now_m)[actors(&was_m).len()..];
         let beamos: Vec<&Node> = added_m.iter().filter(|a| text(a, "Gyaml") == "Enemy_C_BeamosLongRange").collect();
-        assert_eq!(beamos.len(), 10, "expected 10 Temple of Time Beamos");
-        for b in beamos {
-            assert_eq!(b.get("Presence").and_then(|p| p.get("FlagName")), Some(&Node::Str(FIRST_ADULT.to_string())));
-        }
+        let planned: usize = adds.iter().filter(|a| a.map == "Market" && a.age != Age::Child && a.kind == "Enemy_C_BeamosLongRange").count();
+        let waiting: usize = beamos.iter().filter(|b| b.get("Presence").and_then(|p| p.get("FlagName")) == Some(&Node::Str(FIRST_ADULT.to_string()))).count();
+        println!("BEAMOS Market_Adult: {} written, {waiting} wait for the flag", beamos.len());
+        assert_eq!(beamos.len(), planned, "Beamos in the adult Market");
+        assert_eq!(waiting, 10, "expected 10 Temple of Time Beamos");
         let always_maps: Set<&str> = d
             .placements
             .iter()

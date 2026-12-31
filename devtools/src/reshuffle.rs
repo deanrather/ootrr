@@ -4,12 +4,10 @@ use std::path::Path as P;
 use std::time::{SystemTime as ST, UNIX_EPOCH as EPOCH};
 
 use ootrr_core::byml::{Byml, Node};
-use ootrr_core::custom_enemies::tektites::worn;
 use ootrr_core::difficulty::ambush::euler;
 use ootrr_core::difficulty::extras::room as room_of;
 use ootrr_core::difficulty::moving_ground::Movers;
 use ootrr_core::enemy_rando::data as ed;
-use ootrr_core::enemy_rando::plan::extra_kind_remap;
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 use ootrr_core::romfs::Romfs;
@@ -103,7 +101,7 @@ pub fn row(id: &str, base: &str, age: &str, s: &Spot, spot: Json, stamp: &str) -
         .with("map", base.into())
         .with("room", s.room.map_or(Json::Null, |r| Json::Int(r as i64)))
         .with("age", age.into())
-        .with("kind", worn(&s.gyaml).into())
+        .with("kind", s.gyaml.as_str().into())
         .with("scale", Json::Null)
         .with("scope", "enemy".into())
         .with("pos", num3(s.at))
@@ -287,13 +285,12 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         let gate = |k: &horde::Kind, at: [f32; 3], floor: f32, room: Option<i32>, wet: bool| -> Result<horde::Fixed, &'static str> {
             let g: &pa::Ground = land.as_ref().ok_or(settle::UNREAD)?;
             let d: &ed::Data = ed::data().map_err(|_| settle::NO_SIZE)?;
-            let kind: &ed::Kind = d.kind(extra_kind_remap(worn(k.gyaml))).ok_or(settle::NO_SIZE)?;
-            let s: settle::Settled = settle::settle(&g.site(), kind, wet, at.map(|x| x as f64), floor as f64, child)?;
+            let s: settle::Settled = settle::settle(&g.site(), k.of, wet, at.map(|x| x as f64), floor as f64, child)?;
             if !wet && g.pool.as_ref().is_some_and(|p| p.under_water(s.at)) {
                 return Err(settle::DROWNED);
             }
             let fixed: horde::Fixed = horde::Fixed { at: s.at.map(|x| x as f32), floor: s.floor as f32, turn: s.yaw.map(|y| y as f32) };
-            let line: String = settle::line_of("gate", base, room, age, worn(k.gyaml), &s);
+            let line: String = settle::line_of("gate", base, room, age, k.id(), &s);
             let p: ed::Placement = ed::extra_rows(&line, "gate").ok().and_then(|mut v| v.pop()).ok_or(settle::NO_SIZE)?;
             let (verdict, _): (pa::Verdict, Option<crate::sound::Found>) = pa::check(&g.site(), d, &pa::Row { p, fill: Some(0) });
             if let Some(code) = verdict.codes.iter().copied().find(|c| *c != pa::UNREAD) {
@@ -900,7 +897,7 @@ mod tests {
         }
         let pond: &Json = hs.iter().copied().find(|h| h.get("room").and_then(Json::as_i64) == Some(13)).unwrap();
         let kinds: Vec<&str> = pond.get("kinds").and_then(Json::as_obj).unwrap().iter().map(|e| e.0.as_str()).collect();
-        let shares: BS<usize> = kinds.iter().filter_map(|k| horde::kind(k)).map(|k| horde::share_of(k.class)).collect();
+        let shares: BS<usize> = kinds.iter().map(|k| horde::share_of_kind(ed::data().unwrap(), k)).collect();
         assert!(kinds.len() >= 4 && shares.len() == 3, "room 13 holds {kinds:?}");
         assert!(num(&out.summary, "placed") > 200, "{}", text(&out.summary, "line"));
     }
@@ -916,11 +913,9 @@ mod tests {
             let pool: crate::water::Pool = crate::water::pool(&mut g.lib, map).unwrap();
             let adds: Vec<&Json> = ops(&out.batch, "add").iter().map(|o| o.get("record").unwrap()).collect();
             for a in &adds {
-                let Some(k) = horde::kind(text(a, "kind")) else {
-                    continue;
-                };
-                let walker: bool = ed::data().unwrap().kind(text(a, "kind")).is_some_and(|e| e.anchors.contains(&ed::Anchor::WaterSurface));
-                if horde::share_of(k.class) == 0 && !walker {
+                let k: &ed::Kind = ed::data().unwrap().kind(text(a, "kind")).unwrap();
+                let walker: bool = k.anchors.contains(&ed::Anchor::WaterSurface);
+                if horde::share_of(horde::class_of(k)) == 0 && !walker {
                     let p: [f32; 3] = xyz(a);
                     assert!(!pool.under_water([p[0] as f64, p[1] as f64, p[2] as f64]), "{map}: ground {} placed underwater at {p:?}", text(a, "kind"));
                 }

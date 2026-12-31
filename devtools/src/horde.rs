@@ -1,13 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::collections::HashMap as Map;
 
 use ootrr_core::byml::{Byml, Node};
-use ootrr_core::custom_enemies::tektites::{plain, worn};
 use ootrr_core::difficulty::extras::{gyaml, pos, raw, room, EXT, SKIP_DIR};
 use ootrr_core::difficulty::ground::{self, Ground};
 use ootrr_core::difficulty::moving_ground::{self as mg, Movers as Mv};
 pub use ootrr_core::difficulty::horde::{map_of, wanted};
-use ootrr_core::enemy_rando::data::{self as ed, Age, Anchor};
+use ootrr_core::enemy_rando::data::{self as ed, Age, Anchor, Movement};
 use ootrr_core::enemy_rando::joint_budget::Joints;
 use ootrr_core::enemy_rando::plan::extra_kind_remap;
 use ootrr_core::error::Res;
@@ -66,21 +65,19 @@ pub const ROOM_REACH: f32 = 25.0;
 pub const ROOM_BAND: f32 = 6.0;
 pub const DUNGEON_LIFT: f32 = 2.5;
 pub const GRAIN: u64 = 1 << 20;
-pub const BIG: &[&str] = &["Enemy_LikeLike", "Enemy_Wolfos", "Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_Dodongo", "Enemy_C_Dodongo", "Enemy_ReDead", "Enemy_IronKnuckle", "Enemy_C_Knuckle", "Enemy_Moblin", "Enemy_Floormaster", "Enemy_Amos", "Enemy_Gibdo", "Enemy_DeadHand", "Enemy_Lizalfos"];
 pub const BIG_GAP: f32 = 8.0;
-pub const KNIGHTS: &[&str] = &["Enemy_IronKnuckle", "Enemy_C_Knuckle"];
+pub const KNIGHT_SOUL: &str = "Iron_Knuckle";
 pub const KNIGHTS_FIELD: usize = 2;
 pub const KNIGHTS_ELSEWHERE: usize = 1;
 pub const HOME_ONLY: &[&str] = &["Enemy_Keese_Fire"];
-pub const OUTDOORS_ONLY: &[&str] = &["Enemy_Guay_Fixed", "Enemy_Peahat"];
-pub const BLASTERS: &[&str] = &["Enemy_C_Dodongo", "Enemy_BabyDodongo"];
+pub const OUTDOOR_FAMILIES: &[&str] = &["Guay", "Peahat"];
+pub const BLAST_FAMILIES: &[&str] = &["Dodongo", "BabyDodongo"];
 pub const NO_BLASTERS: &[&str] = &["DodongoCavern"];
 pub const BLASTABLE: &[&str] = &["WallCrack", "CrackWall", "HitOnlyBomb", "HitBomb", "Obj_InsideTheDekuTree_SpiderWeb", "InteractiveSpiderWeb", "BreakableRock", "BombRock"];
 pub const SIGHTS: &[&str] = &["Tree", "LookAttentionActor", "InterestSpotActor"];
 pub const RISING_WATER: &[&str] = &["WaterTemple"];
 pub const NO_MINIBOSS: &[&str] = &["KokiriForest_Child"];
 pub const BOSSY: &[&str] = &["Enemy_DungeonBoss", "Enemy_MiddleBoss"];
-pub const ALIAS: &[(&str, &str)] = &[("Enemy_Dodongo", "Enemy_C_Dodongo"), ("Enemy_IronKnuckle_Silver", "Enemy_C_KnuckleSilver"), ("Enemy_Shabom_AlwaysRespawn", "Enemy_Shabom")];
 pub const AVOID: &[(&str, f32)] = &[
     ("StartPos", 5.0),
     ("ChangeBancBeforehandAnchor", 5.0),
@@ -137,53 +134,63 @@ pub enum Class {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Kind {
-    pub gyaml: &'static str,
+    pub of: &'static ed::Kind,
     pub class: Class,
     pub lift: f32,
     pub group: u32,
 }
 
-const fn k(gyaml: &'static str, class: Class, lift: f32, group: u32) -> Kind {
-    Kind { gyaml, class, lift, group }
+impl Kind {
+    pub fn new(of: &'static ed::Kind) -> Kind {
+        let class: Class = class_of(of);
+        let unset: f64 = match class {
+            Class::Fly => 2.0,
+            Class::Ceiling => 4.0,
+            _ => 0.0,
+        };
+        let lift: f64 = of.ground_lift.or(of.body.map(|b| b.rise)).unwrap_or(unset);
+        let flock: u32 = match band(of) {
+            _ if of.is_miniboss() => 1,
+            0 => 1,
+            1 => 2,
+            _ => 4,
+        };
+        Kind { of, class, lift: lift as f32, group: flock.min(of.max_per_room.unwrap_or(flock)) }
+    }
+
+    pub fn id(&self) -> &'static str {
+        self.of.id.as_str()
+    }
 }
 
-pub const KINDS: &[Kind] = &[
-    k("Enemy_Stalfos", Class::Mini, 0.0, 1),
-    k("Enemy_Dinolfos", Class::Mini, 0.0, 2),
-    k("Enemy_C_KnuckleSilver", Class::Mini, 0.0, 1),
-    k("Enemy_Wolfos_White", Class::Mini, 0.0, 1),
-    k("Enemy_Wolfos", Class::Flat, 0.0, 3),
-    k("Enemy_Floormaster", Class::Flat, 0.0, 1),
-    k("Enemy_C_Dodongo", Class::Flat, 0.0, 2),
-    k("Enemy_Amos", Class::Flat, 0.0, 2),
-    k("Enemy_Peahat", Class::Flat, 0.0, 1),
-    k("Enemy_Freezard", Class::Flat, 0.0, 2),
-    k("Enemy_Spike", Class::Flat, 0.0, 2),
-    k("Enemy_LikeLike", Class::Gentle, 0.0, 2),
-    k("Enemy_ReDead", Class::Gentle, 0.0, 3),
-    k("Enemy_Gibdo", Class::Gentle, 0.0, 2),
-    k("Enemy_BabyDodongo", Class::Gentle, 0.0, 4),
-    k("Enemy_TorchSlug", Class::Gentle, 0.0, 2),
-    k("Enemy_Dekubaba", Class::Gentle, 0.0, 3),
-    k("Enemy_Tektite_Red", Class::Any, 0.0, 4),
-    k("Enemy_Tektite_Blue", Class::Any, 0.0, 3),
-    k("Enemy_Skullwalltula", Class::Any, 0.0, 3),
-    k("Enemy_Keese", Class::Fly, 3.5, 5),
-    k("Enemy_Keese_Ice", Class::Fly, 3.5, 4),
-    k("Enemy_Keese_Fire", Class::Fly, 3.0, 1),
-    k("Enemy_Guay_Fixed", Class::Fly, 6.0, 4),
-    k("Enemy_Poe", Class::Fly, 0.0, 2),
-    k("Enemy_Bubble_Green", Class::Fly, 1.5, 2),
-    k("Enemy_Bubble_Red", Class::Fly, 1.5, 2),
-    k("Enemy_Shabom", Class::Fly, 2.0, 3),
-    k("Enemy_Biri", Class::Fly, 2.0, 3),
-    k("Enemy_Bari", Class::Fly, 3.0, 2),
-    k("Enemy_Octorok", Class::Water, 0.0, 3),
-    k("Enemy_ShellBlade", Class::Water, 0.0, 1),
-    k("Enemy_Stinger_UnderWater", Class::Water, 0.0, 1),
-    k("Enemy_Skulltula", Class::Ceiling, 4.5, 1),
-    k("Enemy_Wallmaster", Class::Ceiling, 4.0, 1),
-];
+pub fn kinds_from(d: &'static ed::Data) -> Vec<Kind> {
+    d.placeable().into_iter().map(Kind::new).collect()
+}
+
+pub fn class_of(k: &ed::Kind) -> Class {
+    let has = |a: Anchor| -> bool { k.anchors.contains(&a) };
+    let floor: bool = has(Anchor::Floor) || has(Anchor::Sand);
+    if has(Anchor::Underwater) || (has(Anchor::WaterSurface) && !floor) {
+        Class::Water
+    } else if has(Anchor::Ceiling) && !floor {
+        Class::Ceiling
+    } else if has(Anchor::Air) && !floor {
+        Class::Fly
+    } else if k.is_miniboss() {
+        Class::Mini
+    } else if has(Anchor::Wall) || k.movement == Some(Movement::Hops) {
+        Class::Any
+    } else if band(k) == 0 {
+        Class::Flat
+    } else {
+        Class::Gentle
+    }
+}
+
+pub fn band(k: &ed::Kind) -> usize {
+    let needs: Option<(f64, f64)> = k.needs.map(|n| (n.clear_radius.unwrap_or(0.5), n.headroom.unwrap_or(1.0)));
+    k.body.map(|b| (b.radius, b.height)).or(needs).map_or(2, |b| band_of(b.0, b.1))
+}
 
 pub fn slope_max(c: Class) -> f32 {
     match c {
@@ -194,18 +201,16 @@ pub fn slope_max(c: Class) -> f32 {
     }
 }
 
-pub fn big(g: &str) -> bool {
-    BIG.iter().any(|b| g.starts_with(b))
+pub fn big(k: &ed::Kind) -> bool {
+    band(k) == 0 && share_of(class_of(k)) == 0
 }
 
-pub fn knight(g: &str) -> bool {
-    KNIGHTS.iter().any(|b| g.starts_with(b))
+pub fn knight(k: &ed::Kind) -> bool {
+    k.soul.as_deref() == Some(KNIGHT_SOUL)
 }
 
-pub fn kind(g: &str) -> Option<&'static Kind> {
-    let g: &str = plain(g);
-    let g: &str = ALIAS.iter().find(|a| a.0 == g).map_or(g, |a| a.1);
-    KINDS.iter().find(|k| k.gyaml == g)
+pub fn lives_as(k: &ed::Kind, vanilla: &str) -> bool {
+    k.id == extra_kind_remap(vanilla) || k.base.as_deref() == Some(vanilla)
 }
 
 pub fn band_of(radius: f64, height: f64) -> usize {
@@ -304,20 +309,7 @@ pub fn share_of(c: Class) -> usize {
 }
 
 pub fn share_of_kind(d: &ed::Data, g: &str) -> usize {
-    if let Some(k) = kind(g) {
-        return share_of(k.class);
-    }
-    let Some(k) = d.kind(g) else {
-        return 0;
-    };
-    let has = |a: Anchor| -> bool { k.anchors.contains(&a) };
-    if has(Anchor::Floor) || has(Anchor::Sand) || has(Anchor::Wall) {
-        0
-    } else if has(Anchor::WaterSurface) || has(Anchor::Underwater) {
-        2
-    } else {
-        1
-    }
+    d.kind(g).map_or(0, |k| share_of(class_of(k)))
 }
 
 pub fn split(n: usize, w: [usize; 3]) -> [usize; 3] {
@@ -577,13 +569,12 @@ struct Cell {
     arr: f32,
     gap: f32,
     shore: f32,
-    tried: u64,
+    tried: u128,
 }
 
 #[derive(Clone, Copy)]
 struct Info {
-    k: &'static Kind,
-    ek: &'static ed::Kind,
+    k: Kind,
     r: f32,
     h: f32,
     tall: f32,
@@ -633,6 +624,7 @@ struct World {
     land: Map<(i32, i32), Vec<f32>>,
     bodies: Vec<Body>,
     held: Map<(i32, i32), Vec<u32>>,
+    widest: f32,
     arrivals: Vec<[f32; 3]>,
     zone: Vec<Vec<f32>>,
     avoid: Avoid,
@@ -666,12 +658,14 @@ impl World {
             }
         }
         self.held.entry(bucket(b.at, BUCKET)).or_default().push(self.bodies.len() as u32);
+        self.widest = self.widest.max(b.r);
         self.bodies.push(b);
     }
 
     fn clash(&self, b: &Body) -> bool {
         let c: (i32, i32) = bucket(b.at, BUCKET);
-        (c.0 - 1..=c.0 + 1).any(|x| (c.1 - 1..=c.1 + 1).any(|z| self.held.get(&(x, z)).is_some_and(|v| v.iter().any(|i| clashes(&self.bodies[*i as usize], b)))))
+        let span: i32 = ((b.r + self.widest).max(SPACING) / BUCKET).ceil() as i32;
+        (c.0 - span..=c.0 + span).any(|x| (c.1 - span..=c.1 + span).any(|z| self.held.get(&(x, z)).is_some_and(|v| v.iter().any(|i| clashes(&self.bodies[*i as usize], b)))))
     }
 
     fn safe(&self, calm: bool, p: [f32; 3]) -> bool {
@@ -725,10 +719,10 @@ impl World {
 
     fn ok(&mut self, c: u32, n: usize, i: &Info) -> bool {
         let cell: Cell = self.cells[c as usize];
-        let Some((stand, wet)) = stand_on(&i.ek.anchors, i.k.class, cell.wet, self.child) else {
+        let Some((stand, wet)) = stand_on(&i.k.of.anchors, i.k.class, cell.wet, self.child) else {
             return false;
         };
-        if cell.dead & bit(stand) != 0 || cell.tried & (1 << n) != 0 || cell.gap < i.r.max(SPACING) || (cell.arr < SAFE_WIDE && !i.calm) {
+        if cell.dead & bit(stand) != 0 || cell.tried & (1 << n) != 0 || cell.gap < i.r.clamp(SPACING, GAP_CAP) || (cell.arr < SAFE_WIDE && !i.calm) {
             return false;
         }
         if stand == Stand::Floor && cell.slope > slope_max(i.k.class) {
@@ -848,7 +842,7 @@ impl Run<'_> {
     fn put(&mut self, h: usize, n: usize, c: u32) -> Result<(), (u32, bool)> {
         let cell: Cell = self.w.cells[c as usize];
         let i: Info = self.pool[n];
-        let Some((stand, wet)) = stand_on(&i.ek.anchors, i.k.class, cell.wet, self.w.child) else {
+        let Some((stand, wet)) = stand_on(&i.k.of.anchors, i.k.class, cell.wet, self.w.child) else {
             return Err((STRIKE_KIND, false));
         };
         let floor: f32 = if cell.wet == SWIM { cell.at[1] + SWIM_SINK as f32 } else { cell.at[1] };
@@ -863,7 +857,7 @@ impl Run<'_> {
             return Err((0, true));
         }
         let key: Option<i32> = self.halls[h].key;
-        let fx: Fixed = match (self.gate)(i.k, at, floor, key, wet) {
+        let fx: Fixed = match (self.gate)(&i.k, at, floor, key, wet) {
             Ok(f) => f,
             Err(why) => return Err((self.refuse(h, c, n, stand,why), false)),
         };
@@ -896,13 +890,13 @@ impl Run<'_> {
             self.w.knights += 1;
         }
         let yaw: f32 = unit(&mut self.rng) * std::f32::consts::TAU;
-        self.plan.spots.push(Spot { gyaml: i.k.gyaml.to_string(), class: i.k.class, at: fx.at, yaw, room: key, floor: fx.floor, turn: fx.turn });
+        self.plan.spots.push(Spot { gyaml: i.k.id().to_string(), class: i.k.class, at: fx.at, yaw, room: key, floor: fx.floor, turn: fx.turn });
         let hall: &mut Hall = &mut self.halls[h];
         hall.last[n] = Some(fx.at);
         hall.sh.mix.placed[i.share] += 1;
         hall.tally.placed += 1;
         hall.tally.sizes[i.band] += 1;
-        *hall.tally.kinds.entry(i.k.gyaml).or_insert(0) += 1;
+        *hall.tally.kinds.entry(i.k.id()).or_insert(0) += 1;
         Ok(())
     }
 
@@ -963,7 +957,7 @@ fn plan_map(sc: &Scene, g: &Ground, land: &pa::Ground, d: &'static ed::Data, bas
     let mut avoid: Avoid = Avoid::default();
     let mut rooms: Vec<([f32; 3], i32)> = Vec::new();
     let mut banned: Vec<i32> = Vec::new();
-    let mut homes: Vec<&'static str> = Vec::new();
+    let mut homes: BTreeSet<&str> = BTreeSet::new();
     let mut arrivals: Vec<[f32; 3]> = Vec::new();
     let mut props: Map<(i32, i32), Vec<[f32; 3]>> = Map::new();
     let mut sights: Vec<[f32; 3]> = Vec::new();
@@ -980,20 +974,20 @@ fn plan_map(sc: &Scene, g: &Ground, land: &pa::Ground, d: &'static ed::Data, bas
         if n.starts_with("Enemy_") && !origin {
             bodies.push(body_of(d, n, p));
         }
-        if big(n) {
-            bigs.push(p);
+        if n.starts_with("Enemy_") {
+            homes.insert(n);
         }
-        if knight(n) {
-            knights += 1;
+        if let Some(k) = d.kind(n) {
+            if big(k) {
+                bigs.push(p);
+            }
+            knights += usize::from(knight(k));
         }
         if BLASTABLE.iter().any(|b| n.contains(b)) {
             blastable = true;
         }
         if !origin && SIGHTS.iter().any(|x| n.contains(x)) {
             sights.push(p);
-        }
-        if let Some(k) = kind(n) {
-            homes.push(k.gyaml);
         }
         let named: bool = n == ARRIVAL_ANCHOR && a.get("Name").and_then(|v| v.as_str()).is_some_and(|t| ARRIVAL_NAMES.iter().any(|x| t.starts_with(x)));
         if (ARRIVALS.contains(&n) || named) && !origin {
@@ -1018,11 +1012,11 @@ fn plan_map(sc: &Scene, g: &Ground, land: &pa::Ground, d: &'static ed::Data, bas
     }
     for o in &ask.others {
         bodies.push(body_of(d, &o.kind, o.at));
-        if big(&o.kind) {
-            bigs.push(o.at);
-        }
-        if knight(&o.kind) {
-            knights += 1;
+        if let Some(k) = d.kind(&o.kind) {
+            if big(k) {
+                bigs.push(o.at);
+            }
+            knights += usize::from(knight(k));
         }
     }
     let dungeon: bool = !rooms.is_empty();
@@ -1061,7 +1055,7 @@ fn plan_map(sc: &Scene, g: &Ground, land: &pa::Ground, d: &'static ed::Data, bas
     let site: Site = land.site();
     let tagged: Vec<([f64; 3], i32)> = rooms.iter().map(|r| (r.0.map(|v| v as f64), r.1)).collect();
     let nodes: Vec<reach::Node> = land.reach.spots(&land.land.solid, &tagged);
-    let mut w: World = World { cells: Vec::new(), grid: Map::new(), land: Map::new(), bodies: Vec::new(), held: Map::new(), zone: vec![Vec::new(); arrivals.len()], arrivals, avoid, bigs, knights, knight_cap: if sc.map.starts_with("HyruleField") { KNIGHTS_FIELD } else { KNIGHTS_ELSEWHERE }, shore: if dungeon { SHORE_ROOFED } else { SHORE_OPEN }, child: age != Age::Adult, dungeon };
+    let mut w: World = World { cells: Vec::new(), grid: Map::new(), land: Map::new(), bodies: Vec::new(), held: Map::new(), widest: 0.0, zone: vec![Vec::new(); arrivals.len()], arrivals, avoid, bigs, knights, knight_cap: if sc.map.starts_with("HyruleField") { KNIGHTS_FIELD } else { KNIGHTS_ELSEWHERE }, shore: if dungeon { SHORE_ROOFED } else { SHORE_OPEN }, child: age != Age::Adult, dungeon };
     for n in &nodes {
         let p: [f32; 3] = n.at.map(|v| v as f32);
         let deep: Option<f64> = if n.swim { None } else { depth(&site, n.at) };
@@ -1115,25 +1109,24 @@ fn plan_map(sc: &Scene, g: &Ground, land: &pa::Ground, d: &'static ed::Data, bas
     }
     let rising: bool = RISING_WATER.contains(&sc.map.as_str());
     let mut pool: Vec<Info> = Vec::new();
-    for k in KINDS {
-        let home: bool = homes.contains(&k.gyaml);
+    for k in kinds_from(d) {
+        let of: &'static ed::Kind = k.of;
+        let home: bool = homes.iter().any(|n| lives_as(of, n));
         let fits: bool = match k.class {
             Class::Ceiling => dungeon,
-            Class::Mini => !NO_MINIBOSS.contains(&sc.map.as_str()) && !rising,
             Class::Fly | Class::Water => true,
+            Class::Mini => !rising,
             _ => !rising || home,
         };
-        if !fits || (OUTDOORS_ONLY.contains(&k.gyaml) && dungeon) || (HOME_ONLY.contains(&k.gyaml) && !home) || (BLASTERS.contains(&k.gyaml) && blastable && (!home || NO_BLASTERS.contains(&sc.map.as_str()))) {
+        let family: &str = of.family.as_str();
+        if !fits || (of.is_miniboss() && NO_MINIBOSS.contains(&sc.map.as_str())) || (OUTDOOR_FAMILIES.contains(&family) && dungeon) || (HOME_ONLY.contains(&k.id()) && !home) || (BLAST_FAMILIES.contains(&family) && blastable && (!home || NO_BLASTERS.contains(&sc.map.as_str()))) {
             continue;
         }
-        let Some(ek) = d.kind(extra_kind_remap(worn(k.gyaml))).filter(|e| e.can_be_randomly_placed) else {
+        let Some(need) = of.room() else {
             continue;
         };
-        let Some(need) = ek.room() else {
-            continue;
-        };
-        let (br, bh): (f64, f64) = ek.body.map_or((need.clear_radius.unwrap_or(0.5), need.headroom.unwrap_or(1.0)), |b| (b.radius, b.height));
-        pool.push(Info { k, ek, r: need.clear_radius.unwrap_or(0.5) as f32, h: need.headroom.unwrap_or(2.0) as f32, tall: bh as f32, cost: ek.joint_count, share: share_of(k.class), band: band_of(br, bh), home, big: big(k.gyaml), calm: CALM.contains(&k.gyaml), knight: knight(k.gyaml), airy: ek.anchors == [Anchor::Air] });
+        let h: f64 = need.headroom.unwrap_or(2.0);
+        pool.push(Info { k, r: need.clear_radius.unwrap_or(0.5) as f32, h: h as f32, tall: of.body.map_or(h, |b| b.height) as f32, cost: of.joint_count, share: share_of(k.class), band: band(of), home, big: big(of), calm: CALM.contains(&k.id()), knight: knight(of), airy: of.anchors == [Anchor::Air] });
     }
     for h in halls.iter_mut() {
         let dry: bool = h.cells.iter().any(|c| w.cells[*c as usize].wet == DRY);
@@ -1243,17 +1236,65 @@ mod tests {
         assert_eq!((share_of(Class::Fly), share_of(Class::Ceiling), share_of(Class::Water), share_of(Class::Mini), share_of(Class::Any)), (1, 1, 2, 0, 0));
     }
 
+    fn made(id: &str) -> Kind {
+        kinds_from(ed::data().unwrap()).into_iter().find(|k| k.id() == id).unwrap_or_else(|| panic!("{id} is not placeable"))
+    }
+
     #[test]
-    fn horde_every_kind_it_writes_is_one_the_seed_may_place() {
-        let d: &ed::Data = ed::data().unwrap();
-        for k in KINDS {
-            let e: &ed::Kind = d.kind(extra_kind_remap(worn(k.gyaml))).unwrap_or_else(|| panic!("{} is not in the data", k.gyaml));
-            assert!(e.can_be_randomly_placed, "{} is written to the fills but the seed drops it", k.gyaml);
-            assert!(e.room().is_some(), "{} has no needs", k.gyaml);
+    fn feat_horde_places_every_kind_the_data_calls_placeable_and_no_other() {
+        let d: &'static ed::Data = ed::data().unwrap();
+        let kinds: Vec<Kind> = kinds_from(d);
+        let have: BTreeSet<&str> = kinds.iter().map(|k| k.id()).collect();
+        let want: BTreeSet<&str> = d.kinds.values().filter(|k| k.can_be_randomly_placed).map(|k| k.id.as_str()).collect();
+        assert_eq!(have, want);
+        assert_eq!(kinds.len(), want.len());
+        assert!(kinds.len() <= u128::BITS as usize, "Cell::tried has one bit a kind");
+        for k in &kinds {
+            assert!(k.of.room().is_some(), "{} has no needs, so the horde would skip it", k.id());
         }
-        for (old, new) in ALIAS {
-            assert_eq!(kind(old).map(|k| k.gyaml), Some(*new));
+        for id in CALM.iter().chain(HOME_ONLY) {
+            assert!(have.contains(id), "a rule names {id}, which is not placeable");
         }
+        for f in OUTDOOR_FAMILIES.iter().chain(BLAST_FAMILIES) {
+            assert!(kinds.iter().any(|k| k.of.family == *f), "a rule names the family {f}, which has no placeable kind");
+        }
+    }
+
+    #[test]
+    fn horde_reads_class_lift_group_size_and_knights_from_the_kind_data() {
+        let classes: [(&str, Class); 11] = [
+            ("Enemy_C_TektiteRed", Class::Any),
+            ("Enemy_C_TektiteBlue", Class::Any),
+            ("Enemy_Skullwalltula", Class::Any),
+            ("Enemy_Wolfos", Class::Flat),
+            ("Enemy_TorchSlug", Class::Gentle),
+            ("Enemy_C_KnuckleSilver", Class::Mini),
+            ("Enemy_C_PoeBlue", Class::Fly),
+            ("Enemy_Keese", Class::Fly),
+            ("Enemy_Octorok", Class::Water),
+            ("Enemy_ShellBlade", Class::Water),
+            ("Enemy_C_Wallmaster", Class::Ceiling),
+        ];
+        for (id, class) in classes {
+            assert_eq!(made(id).class, class, "{id}");
+        }
+        assert_eq!(["Enemy_Guay", "Enemy_Keese", "Enemy_Poe"].map(|id| made(id).lift), [1.57, 3.5, 0.0]);
+        assert_eq!(["Enemy_Keese", "Enemy_C_TektiteRed", "Enemy_Wolfos", "Enemy_C_PoeMeg"].map(|id| made(id).group), [4, 2, 1, 1]);
+        let knights: Vec<&str> = kinds_from(ed::data().unwrap()).iter().filter(|k| knight(k.of)).map(|k| k.id()).collect();
+        assert_eq!(knights, ["Enemy_C_KnuckleBlack", "Enemy_C_KnuckleSilver", "Enemy_C_KnuckleWhite"]);
+        assert!(big(made("Enemy_LikeLike").of) && !big(made("Enemy_Keese").of));
+        assert!(!big(made("Enemy_Octorok").of), "the gap between big enemies would keep new Octoroks out of an Octorok pool");
+        assert!(lives_as(made("Enemy_C_Dodongo").of, "Enemy_Dodongo") && lives_as(made("Enemy_Guay").of, "Enemy_Guay_Fixed") && !lives_as(made("Enemy_Keese_Fire").of, "Enemy_Keese"));
+    }
+
+    #[test]
+    fn horde_a_wide_kind_sees_enemies_more_than_one_bucket_away() {
+        let mut w: World = World { cells: Vec::new(), grid: Map::new(), land: Map::new(), bodies: Vec::new(), held: Map::new(), widest: 0.0, zone: Vec::new(), arrivals: Vec::new(), avoid: Avoid::default(), bigs: Vec::new(), knights: 0, knight_cap: 0, shore: 0.0, child: false, dungeon: false };
+        w.hold(column(Stand::Air, [0.0, 0.0, 0.0], 0.0, 8.0, 2.0, 1.5));
+        for (x, hit) in [(9.0, true), (15.0, true), (16.5, false)] {
+            assert_eq!(w.clash(&column(Stand::Air, [x, 0.0, 0.0], 0.0, 8.0, 2.0, 1.5)), hit, "{x}");
+        }
+        assert!(w.clash(&column(Stand::Floor, [8.2, 0.0, 0.0], 0.0, 0.5, 2.0, 2.0)));
     }
 
     #[test]
