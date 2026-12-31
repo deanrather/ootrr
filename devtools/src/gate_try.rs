@@ -552,9 +552,14 @@ mod tests {
 
     #[test]
     fn bug_wait_launch_child_reports_non_zero_exit_and_accepts_zero() {
-        let ok_child: Child = Cmd::new("python").args(["-I", "-c", "import sys; sys.exit(0)"]).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let runs = |p: &&str| Cmd::new(*p).args(["-I", "-c", ""]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        let Some(python) = ["python", "python3", "py"].into_iter().find(|p| runs(&p)) else {
+            eprintln!("skipped: no python on this machine");
+            return;
+        };
+        let ok_child: Child = Cmd::new(python).args(["-I", "-c", "import sys; sys.exit(0)"]).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         assert!(wait_launch_child(ok_child, Duration::from_secs(5)).is_ok());
-        let bad_child: Child = Cmd::new("python").args(["-I", "-c", "import sys; sys.stderr.write('launch boom\\n'); sys.exit(1)"]).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let bad_child: Child = Cmd::new(python).args(["-I", "-c", "import sys; sys.stderr.write('launch boom\\n'); sys.exit(1)"]).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         let err: String = wait_launch_child(bad_child, Duration::from_secs(5)).unwrap_err();
         assert!(err.contains("launch boom"), "{err}");
     }

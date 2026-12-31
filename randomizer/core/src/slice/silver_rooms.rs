@@ -1461,7 +1461,7 @@ mod tests {
     fn bug_precollected_silver_rupees_do_not_delete_room_spots() {
         let Some(root) = root() else { return };
         let rf: Romfs = Romfs::open(&root).unwrap();
-        for r in &ROOMS {
+        for r in rooms().unwrap() {
             for m in modules(r).unwrap() {
                 let raw: Vec<u8> = rf.read(m).unwrap();
                 let before: Ainb = Ainb::parse(&raw).unwrap();
