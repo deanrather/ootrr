@@ -18,6 +18,7 @@ pub const TITLE_CHARS: usize = 22;
 pub const LINE_CHARS: usize = 40;
 pub const BODY_CHARS: usize = 60;
 const TAG_SHOWN: &str = "00";
+const OP_EXP: u64 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -40,6 +41,11 @@ pub struct Slot {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rule {
+    pub wants: Vec<(String, bool)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
     pub id: String,
     pub kind: Kind,
@@ -49,6 +55,34 @@ pub struct Card {
     pub lines: Vec<Line>,
     pub step: &'static str,
     pub intro: bool,
+    pub done: Option<Rule>,
+}
+
+impl Rule {
+    pub fn all(wants: impl IntoIterator<Item = (String, bool)>) -> Option<Rule> {
+        let mut seen: BS<(String, bool)> = BS::new();
+        let wants: Vec<(String, bool)> = wants.into_iter().filter(|w| seen.insert(w.clone())).collect();
+        (!wants.is_empty()).then_some(Rule { wants })
+    }
+
+    pub fn terms(&self, is_exp: impl Fn(u64) -> bool) -> Vec<Node> {
+        let mut out: Vec<Node> = Vec::new();
+        for (i, (flag, want)) in self.wants.iter().enumerate() {
+            let h: u64 = u64::from(hash_name(flag));
+            out.push(tok(if is_exp(h) { OP_EXP } else { OP_BOOL }, Some(h)));
+            if !want {
+                out.push(tok(OP_NOT, None));
+            }
+            if i > 0 {
+                out.push(tok(OP_AND, None));
+            }
+        }
+        out
+    }
+}
+
+pub fn done_exp(id: &str) -> String {
+    format!("{OURS}Done_{id}_Exp")
 }
 
 pub fn not_exp(flag: &str) -> String {
@@ -183,6 +217,9 @@ impl Card {
         if (self.kind == Kind::Header || self.step == DONE) && !self.lines.is_empty() {
             return bad("cannot show lines");
         }
+        if self.done.as_ref().is_some_and(|r| r.wants.is_empty()) {
+            return bad("has a done rule with no flag");
+        }
         let slots: Vec<Slot> = self.slots();
         if slots.len() > BOX_SLOTS {
             return bad("needs more lines than the menu has");
@@ -224,7 +261,20 @@ mod tests {
 
     fn card(id: &str, kind: Kind) -> Card {
         let lines: Vec<Line> = if kind == Kind::Header { Vec::new() } else { vec![Line::Shown("Found: 1".to_string())] };
-        Card { id: format!("{OURS}{id}"), kind, title: "Title".to_string(), body: "Body.".to_string(), heading: "Heading".to_string(), lines, step: STEP, intro: false }
+        Card { id: format!("{OURS}{id}"), kind, title: "Title".to_string(), body: "Body.".to_string(), heading: "Heading".to_string(), lines, step: STEP, intro: false, done: None }
+    }
+
+    #[test]
+    fn feat_a_rule_reads_flags_and_formulas_with_their_own_op_and_ands_each_wanted_value() {
+        let h = |f: &str| -> u64 { u64::from(hash_name(f)) };
+        let want = |f: &str, on: bool| -> (String, bool) { (f.to_string(), on) };
+        let r: Rule = Rule::all([want("A", true), want("B_Exp", false), want("A", true), want("C", true)]).unwrap();
+        assert_eq!(r.wants, [want("A", true), want("B_Exp", false), want("C", true)]);
+        let got: Vec<Node> = r.terms(|x| x == h("B_Exp"));
+        let and: Node = tok(OP_AND, None);
+        assert_eq!(got, [tok(0, Some(h("A"))), tok(10, Some(h("B_Exp"))), tok(OP_NOT, None), and.clone(), tok(0, Some(h("C"))), and]);
+        assert_eq!(Rule::all([]), None);
+        assert_eq!(done_exp("OOTRR_A"), "OOTRR_Done_OOTRR_A_Exp");
     }
 
     fn either(flag: &str) -> Line {
@@ -323,7 +373,8 @@ mod tests {
     #[test]
     fn a_card_the_menu_cannot_show_is_refused_by_name() {
         type Break = fn(&mut Card);
-        let breaks: [(&str, Break); 12] = [
+        let breaks: [(&str, Break); 13] = [
+            ("no flag", |c| c.done = Some(Rule { wants: Vec::new() })),
             ("prefix", |c| c.id = "Keys".to_string()),
             ("title", |c| c.title.clear()),
             ("title", |c| c.title = "x".repeat(TITLE_CHARS + 1)),
