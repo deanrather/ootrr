@@ -46,7 +46,8 @@ const CHILD_PANEL: &str = "Get_StoneOfFire";
 const SINGLE_PANEL: &str = "Meet_DekuTree";
 const QUIET: &str = "IsNotChangeAdventureLog";
 const PREFIX: &str = "OOTRRKeys";
-const CHECKLIST_KEYS: [&str; 3] = ["NextActionContent", "UseNextActionContentStep", "IsDisplayGameDataFalse"];
+const SHOWS_FALSE: &str = "IsDisplayGameDataFalse";
+const CHECKLIST_KEYS: [&str; 3] = ["NextActionContent", "UseNextActionContentStep", SHOWS_FALSE];
 const TRUE: u32 = 0;
 const FALSE: u32 = 1;
 pub const PARSE_ROOM: u64 = 0x400;
@@ -201,7 +202,7 @@ fn check_flags(y: &Byml, cards: &[Card]) -> Res<()> {
     let l: FlagList = FlagList::from_byml(y)?;
     let mut need: BS<String> = BS::from([ANY_FLAG.to_string()]);
     for c in cards {
-        need.extend(c.slots().into_iter().map(|s| s.gate));
+        need.extend(c.gates());
         need.extend(c.ints()?);
     }
     let missing: Vec<String> = need.into_iter().filter(|f| l.by_hash(hash_name(f) as u64).is_none()).collect();
@@ -250,7 +251,10 @@ pub fn edit_menu(y: &mut Byml, cards: &[Card]) -> Res<usize> {
                 Ck::Child => child.clone(),
             };
             x.set("ChallengeShort", Node::Str(c.id.clone()));
-            let gates: Vec<Node> = c.slots().into_iter().map(|s| Node::Str(s.gate)).collect();
+            let gates: Vec<Node> = c.gates().into_iter().map(Node::Str).collect();
+            if c.shows_false() {
+                x.set(SHOWS_FALSE, Node::Bool(true));
+            }
             if !gates.is_empty() {
                 x.set("NextActionContent", Node::Arr(gates));
                 x.set("UseNextActionContentStep", Node::Arr(vec![Node::Str(STEP.to_string())]));
@@ -657,6 +661,30 @@ mod tests {
                 assert_eq!(r.get("UseNextActionContentStep"), shown.then_some(&Node::Arr(vec![Node::Str(STEP.to_string())])), "{}", c.id);
                 assert_eq!(r.get("IsDisplayGameDataFalse"), None, "{}", c.id);
             }
+        }
+    }
+
+    #[test]
+    fn feat_a_card_with_a_left_line_has_the_polarity_field_five_gates_and_every_gate_in_the_flag_list() {
+        let Some(mut rf) = real() else { return };
+        let mut c: Card = souls(Mode::Off)[0].clone();
+        c.kind = Ck::Single;
+        c.lines = vec![card::Line::Shown("Found: 1".to_string()), card::Line::Left { done: ANY_FLAG.to_string(), text: "Find the sword".to_string() }];
+        c.check().unwrap();
+        let v: Vec<Card> = vec![c];
+        let mut y: Byml = game_menu(&mut rf);
+        edit_menu(&mut y, &v).unwrap();
+        let back: Byml = Byml::parse(&y.write().unwrap()).unwrap();
+        let r: Node = menu_rows(&back).remove(0);
+        let want: Vec<Node> = [card::NEVER, ANY_FLAG, card::ALWAYS, card::ALWAYS, card::ALWAYS].iter().map(|g| Node::Str(g.to_string())).collect();
+        assert_eq!(r.get("NextActionContent"), Some(&Node::Arr(want)));
+        assert_eq!(r.get("IsDisplayGameDataFalse"), Some(&Node::Bool(true)));
+        let mut list: Byml = rf.read_byml(LIST).unwrap();
+        assert!(check_flags(&list, &v).unwrap_err().to_string().contains(card::NEVER));
+        add_flags(&mut list, &v).unwrap();
+        check_flags(&list, &v).unwrap();
+        for g in [card::NEVER, card::ALWAYS] {
+            assert!(added_hashes(&v).contains(&hash_name(g)) && hashes(&list, "BoolExp").contains(&hash_name(g)), "{g}");
         }
     }
 
