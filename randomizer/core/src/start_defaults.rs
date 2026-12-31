@@ -380,7 +380,15 @@ mod tests {
         let mut out: Vec<(String, u32)> = Vec::new();
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let p: crate::slice::support::Plan = crate::slice::support::plan(&crate::settings::Settings::default()).unwrap();
-        let shown: crate::key_log::Plan = crate::key_log::Plan { trials: p.trials.required, rewards: p.rewards.on, ..Default::default() };
+        let shown: crate::key_log::Plan = crate::key_log::Plan {
+            trials: p.trials.required,
+            rewards: p.rewards.on,
+            skip_epona_race: p.open.epona,
+            skip_mask_quest: p.open.masks,
+            shuffle_frog_songs: p.rewards.frog_songs,
+            free_scarecrow: p.qol.free_scarecrow,
+            ..Default::default()
+        };
         let mut ours: Vec<u32> = crate::key_log::added_hashes(&crate::key_log::cards(&shown).unwrap());
         ours.extend(crate::slice::pickups::NEW_ROWS.iter().filter_map(|n| d.cat.by_name(n)).flat_map(|l| l.refs.iter().map(|r| r.hash as u32)));
         ours.push(crate::qol::dampe_race::HEART as u32);
