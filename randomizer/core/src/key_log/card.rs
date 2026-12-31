@@ -1,6 +1,6 @@
 use std::collections::BTreeSet as BS;
 
-use crate::bool_exp::{tok, OP_BOOL, OP_NOT, OP_OR};
+use crate::bool_exp::{tok, OP_AND, OP_BOOL, OP_NOT, OP_OR};
 use crate::byml::Node;
 use crate::error::{Error as E, Res};
 use crate::flags::hash_name;
@@ -10,7 +10,8 @@ pub const OURS: &str = "OOTRR_";
 pub const STEP: &str = "Tracking";
 pub const DONE: &str = "Complete";
 pub const ALWAYS: &str = "OOTRR_Keys_Always_Exp";
-pub const ANY_FLAG: &str = "IsGet.Weapon_Sword_Kokiri";
+pub const NEVER: &str = "OOTRR_Keys_Never_Exp";
+pub const ANY_FLAG:&str = "IsGet.Weapon_Sword_Kokiri";
 pub const BOX_SLOTS: usize = 5;
 pub const BODY_ROWS: usize = 4;
 pub const TITLE_CHARS: usize = 22;
@@ -29,6 +30,7 @@ pub enum Kind {
 pub enum Line {
     Shown(String),
     Either { flag: String, yes: String, no: String },
+    Left { done: String, text: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,20 +93,37 @@ fn widest(text: &str) -> Res<usize> {
     Ok(s.split('\n').map(|r| r.chars().count()).max().unwrap_or(0))
 }
 
-fn always() -> Vec<Node> {
+fn constant(op: u64) -> Vec<Node> {
     let any: u64 = u64::from(hash_name(ANY_FLAG));
-    vec![tok(OP_BOOL, Some(any)), tok(OP_BOOL, Some(any)), tok(OP_NOT, None), tok(OP_OR, None)]
+    vec![tok(OP_BOOL, Some(any)), tok(OP_BOOL, Some(any)), tok(OP_NOT, None), tok(op, None)]
 }
 
 impl Card {
+    pub fn shows_false(&self) -> bool {
+        self.lines.iter().any(|l| matches!(l, Line::Left { .. }))
+    }
+
     pub fn slots(&self) -> Vec<Slot> {
+        let flip: bool = self.shows_false();
         self.lines
             .iter()
             .flat_map(|l| match l {
-                Line::Shown(text) => vec![Slot { gate: ALWAYS.to_string(), text: text.clone() }],
-                Line::Either { flag, yes, no } => vec![Slot { gate: flag.clone(), text: yes.clone() }, Slot { gate: not_exp(flag), text: no.clone() }],
+                Line::Shown(text) => vec![Slot { gate: if flip { NEVER } else { ALWAYS }.to_string(), text: text.clone() }],
+                Line::Either { flag, yes, no } => {
+                    let (on, off): (String, String) = if flip { (not_exp(flag), flag.clone()) } else { (flag.clone(), not_exp(flag)) };
+                    vec![Slot { gate: on, text: yes.clone() }, Slot { gate: off, text: no.clone() }]
+                }
+                Line::Left { done, text } => vec![Slot { gate: done.clone(), text: text.clone() }],
             })
             .collect()
+    }
+
+    pub fn gates(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.slots().into_iter().map(|s| s.gate).collect();
+        while self.shows_false() && out.len() < BOX_SLOTS {
+            out.push(ALWAYS.to_string());
+        }
+        out
     }
 
     pub fn labels(&self) -> Vec<(String, String)> {
@@ -120,7 +139,7 @@ impl Card {
             .iter()
             .filter_map(|l| match l {
                 Line::Either { flag, .. } => Some(flag.clone()),
-                Line::Shown(_) => None,
+                Line::Shown(_) | Line::Left { .. } => None,
             })
             .collect()
     }
@@ -136,10 +155,12 @@ impl Card {
     }
 
     pub fn exps(&self) -> Vec<(String, Vec<Node>)> {
-        let shown: bool = self.lines.iter().any(|l| matches!(l, Line::Shown(_)));
+        let gates: Vec<String> = self.gates();
         let mut out: Vec<(String, Vec<Node>)> = Vec::new();
-        if shown {
-            out.push((ALWAYS.to_string(), always()));
+        for (name, op) in [(ALWAYS, OP_OR), (NEVER, OP_AND)] {
+            if gates.iter().any(|g| g == name) {
+                out.push((name.to_string(), constant(op)));
+            }
         }
         out.extend(self.bools().iter().map(|f| (not_exp(f), vec![tok(OP_BOOL, Some(u64::from(hash_name(f)))), tok(OP_NOT, None)])));
         out
@@ -229,6 +250,74 @@ mod tests {
         let exps: Vec<(String, Vec<Node>)> = c.exps();
         assert_eq!(exps.iter().map(|e| e.0.as_str()).collect::<Vec<&str>>(), [ALWAYS, "OOTRR_Not_Dungeon_Key_Exp"]);
         assert_eq!(exps[1].1, vec![tok(OP_BOOL, Some(u64::from(hash_name("Dungeon.Key")))), tok(OP_NOT, None)]);
+    }
+
+    fn left(done: &str) -> Line {
+        Line::Left { done: done.to_string(), text: format!("Find {done}") }
+    }
+
+    fn value(c: &Card, gate: &str, on: &[&str]) -> bool {
+        let Some((_, toks)) = c.exps().into_iter().find(|e| e.0 == gate) else { return on.contains(&gate) };
+        let mut st: Vec<bool> = Vec::new();
+        for t in toks {
+            if t == tok(OP_NOT, None) {
+                let a: bool = st.pop().unwrap();
+                st.push(!a);
+            } else if t == tok(OP_AND, None) || t == tok(OP_OR, None) {
+                let (b, a): (bool, bool) = (st.pop().unwrap(), st.pop().unwrap());
+                st.push(if t == tok(OP_AND, None) { a && b } else { a || b });
+            } else {
+                st.push(on.iter().any(|f| t == tok(OP_BOOL, Some(u64::from(hash_name(f))))));
+            }
+        }
+        assert_eq!(st.len(), 1, "{gate}");
+        st[0]
+    }
+
+    fn seen(c: &Card, on: &[&str]) -> Vec<String> {
+        let texts: Vec<String> = c.slots().into_iter().map(|s| s.text).collect();
+        let shown: Vec<usize> = c.gates().iter().enumerate().filter(|(_, g)| value(c, g, on) != c.shows_false()).map(|(i, _)| i).collect();
+        shown.into_iter().map(|i| texts.get(i).cloned().unwrap_or_else(|| "MsgNotFound".to_string())).collect()
+    }
+
+    #[test]
+    fn feat_a_left_line_vanishes_when_done_and_its_card_always_names_five_gates() {
+        let mut c: Card = card("A", Kind::Single);
+        c.lines.clear();
+        for f in ["A", "B", "C", "D", "E"] {
+            c.lines.push(left(f));
+            c.check().unwrap();
+            assert!(c.shows_false());
+            assert_eq!(c.gates().len(), BOX_SLOTS);
+            assert!(c.gates()[c.lines.len()..].iter().all(|g| g == ALWAYS));
+            assert_eq!(c.exps().iter().any(|e| e.0 == ALWAYS), c.lines.len() < BOX_SLOTS);
+            assert_eq!(seen(&c, &[]).len(), c.lines.len());
+        }
+        assert_eq!(seen(&c, &["B", "D"]), ["Find A", "Find C", "Find E"]);
+        assert!(seen(&c, &["A", "B", "C", "D", "E"]).is_empty());
+        c.lines.push(left("F"));
+        assert!(c.check().unwrap_err().to_string().contains("more lines"));
+    }
+
+    #[test]
+    fn feat_a_mixed_card_shows_each_line_under_the_right_flag_values_with_and_without_a_left_line() {
+        let mut c: Card = card("A", Kind::Single);
+        c.lines.push(either("Key"));
+        assert!(!c.shows_false());
+        assert_eq!(c.gates().len(), 3);
+        for any in [&[][..], &[ANY_FLAG][..]] {
+            assert_eq!(seen(&c, any), ["Found: 1", "0/1"]);
+            assert_eq!(seen(&c, &[any, &["Key"]].concat()), ["Found: 1", "1/1"]);
+        }
+        c.lines.push(left("Song"));
+        c.check().unwrap();
+        assert_eq!(c.gates(), [NEVER, "OOTRR_Not_Key_Exp", "Key", "Song", ALWAYS]);
+        for any in [&[][..], &[ANY_FLAG][..]] {
+            assert_eq!(seen(&c, any), ["Found: 1", "0/1", "Find Song"]);
+            assert_eq!(seen(&c, &[any, &["Key"]].concat()), ["Found: 1", "1/1", "Find Song"]);
+            assert_eq!(seen(&c, &[any, &["Song"]].concat()), ["Found: 1", "0/1"]);
+            assert_eq!(seen(&c, &[any, &["Key", "Song"]].concat()), ["Found: 1", "1/1"]);
+        }
     }
 
     #[test]
