@@ -1409,6 +1409,8 @@ pub(super) struct Conversion<'a> {
     pub ignore_water: bool,
     pub survive_water: bool,
     pub ground_only: bool,
+    pub lifetime: f32,
+    pub spawn_nothing: bool,
 }
 
 const IN_WATER: &str = "QueryPhysicsMainRigidBodyIsInWater";
@@ -1416,6 +1418,9 @@ const WATER_CONTACT: &str = "StraightIsCheckWaterContact";
 const ENEMY_LAYER: &str = "Enemy";
 const BUOYANCY_OFF: &str = "Disable";
 const GROUND_MASK: &str = "HitOnlyGround";
+const SPAWNED_LIFETIME: f32 = 120.0;
+const SPAWN_STEPS: [&str; 2] = ["ExecuteShooterPrepare", "OneShotShooterShoot"];
+const SLEEP_SELF: &str = "OneShotShootableRequestSleep";
 const BODY_ROWS: &str = "RigidBodyEntityNamePathAry";
 const ENEMY_ONLY_SENSORS: [(&str, &str, &str, &str); 2] = [
     ("RigidBodySensorNamePathAry", "LayerSensor", "AttackAll", "EnemyAttack"),
@@ -1543,7 +1548,81 @@ fn retune_bodies(c: &Conversion, base: &[Entry], donor: &str, name: &str, out: &
     Ok(true)
 }
 
-fn survive_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+fn own_root_ai(base: &[Entry], info_old: &str, mut a: Ainb, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+    retitle(&mut a, &format!("{name}.root"));
+    let info_new: String = format!("AI/AIInfo/{name}.engine__actor__AIInfo.bgyml");
+    let mut info: By = By::parse(&find_entry(base, info_old)?.data)?;
+    info.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{name}.root.ain")));
+    out.push(Entry { name: format!("AI/{name}.root.ainb"), data: a.write()? });
+    out.push(Entry { name: info_new.clone(), data: info.write()? });
+    refs.push(("AIInfoRef", format!("?{info_new}")));
+    Ok(())
+}
+
+fn spawns(a: &Ainb, top: usize) -> bool {
+    let mut seen: Vec<usize> = vec![top];
+    let mut at: usize = 0;
+    while let Some(&i) = seen.get(at) {
+        if SPAWN_STEPS.contains(&a.el_name(i)) {
+            return true;
+        }
+        for p in a.params[i].group(2) {
+            let kid: usize = p.a as usize;
+            if !seen.contains(&kid) {
+                seen.push(kid);
+            }
+        }
+        at += 1;
+    }
+    false
+}
+
+fn spawn_nothing(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+    let missing = || Refusal::new(Kind::Graph, format!("{donor} has no landing steps that spawn something and then sleep"));
+    let info_old: String = refd_opt(base, &pk::actor_file(donor), "Components/AIInfoRef").ok_or_else(missing)?;
+    let path: String = ain_ref_opt(base, &info_old, "RootAIRef").ok_or_else(missing)?;
+    let mut a: Ainb = Ainb::parse(&find_entry(base, &path)?.data)?;
+    let mut cut: usize = 0;
+    for sleep in a.find_els(SLEEP_SELF) {
+        for (steps, _) in a.parents_of(sleep) {
+            for pos in (0..a.params[steps].group(2).len()).rev() {
+                let kid: usize = a.params[steps].group(2)[pos].a as usize;
+                if spawns(&a, kid) {
+                    a.params[steps].remove_plug(2, pos)?;
+                    cut += 1;
+                }
+            }
+        }
+    }
+    if cut == 0 {
+        return Err(missing().into());
+    }
+    own_root_ai(base, &info_old, a, name, out, refs)
+}
+
+fn expire(base: &[Entry], donor: &str, name: &str, frames: f32, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
+    let missing = || Refusal::new(Kind::DataFile, format!("{donor} has no ShootableRef file in its own pack to give a time limit"));
+    let old: String = refd_opt(base, &pk::actor_file(donor), "Components/ShootableRef").ok_or_else(missing)?;
+    let mut shoot: By = By::parse(&find_entry(base, &old)?.data)?;
+    shoot.root.set("StraightShootStateTimeOut", Nd::Bool(true));
+    shoot.root.set("StraightShootStateTimeOutTime", Nd::F32(frames));
+    let new: String = format!("Component/ShootableParam/{name}.game__component__ShootableParam.bgyml");
+    out.push(Entry { name: new.clone(), data: shoot.write()? });
+    refs.push(("ShootableRef", format!("?{new}")));
+    Ok(())
+}
+
+pub(super) fn spawned_by(rf: &mut Romfs, donor: &str) -> Result<Option<String>, Fail> {
+    let base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(donor))?)?;
+    let Some(path) = refd_opt(&base, &pk::actor_file(donor), "Components/ShooterRef") else {
+        return Ok(None);
+    };
+    let mut shooter: By = By::parse(&find_entry(&base, &path)?.data)?;
+    let file: Option<String> = shooter_settings(&mut shooter)?.first().and_then(|row| row.get("Actor")).and_then(Nd::as_str).and_then(resolve_ref);
+    Ok(file.and_then(|f| f.rsplit('/').next().and_then(|leaf| leaf.split('.').next()).map(str::to_string)))
+}
+
+fn survive_water(base:&[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, refs: &mut Vec<(&str, String)>) -> Result<(), Fail> {
     let actor: String = pk::actor_file(donor);
     if let Some(info_old) = refd_opt(base, &actor, "Components/AIInfoRef")
         && let Some(path) = ain_ref_opt(base, &info_old, "RootAIRef")
@@ -1570,13 +1649,7 @@ fn survive_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, 
             if (0..a.els.len()).any(|i| a.queries_read(i).iter().any(|q| spots.contains(q))) {
                 return Err(Refusal::new(Kind::Graph, format!("{donor} reads {IN_WATER} in a way survive_water cannot cut")).into());
             }
-            retitle(&mut a, &format!("{name}.root"));
-            let info_new: String = format!("AI/AIInfo/{name}.engine__actor__AIInfo.bgyml");
-            let mut info: By = By::parse(&find_entry(base, &info_old)?.data)?;
-            info.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{name}.root.ain")));
-            out.push(Entry { name: format!("AI/{name}.root.ainb"), data: a.write()? });
-            out.push(Entry { name: info_new.clone(), data: info.write()? });
-            refs.push(("AIInfoRef", format!("?{info_new}")));
+            own_root_ai(base, &info_old, a, name, out, refs)?;
         }
     }
     if let Some(shoot_old) = refd_opt(base, &actor, "Components/ShootableRef") {
@@ -1595,7 +1668,7 @@ pub(super) fn free_spawned_from_water(def: &BehaviorCardDef, rf: &mut Romfs, st:
         return Ok(());
     };
     let mut shooter: By = By::parse(&find_entry(&base, &path)?.data)?;
-    let convert: Conversion = Conversion { ignore_water: true, ..Conversion::default() };
+    let convert: Conversion = Conversion { ignore_water: true, lifetime: SPAWNED_LIFETIME, ..Conversion::default() };
     for (i, row) in shooter_settings(&mut shooter)?.iter_mut().enumerate() {
         let file: String = row.get("Actor").and_then(Nd::as_str).and_then(resolve_ref).ok_or(E::Format("shooter: a setting names no actor"))?;
         let leaf: &str = file.rsplit('/').next().unwrap_or(&file);
@@ -1690,6 +1763,12 @@ impl Conversion<'_> {
         }
         if (self.ignore_water || self.ground_only) && !retune_bodies(self, base, donor, name, out, refs)? && self.ground_only {
             return Err(Refusal::new(Kind::BadValue, format!("{donor} has no physics body in its own pack to limit to the ground")).into());
+        }
+        if self.lifetime > 0.0 {
+            expire(base, donor, name, self.lifetime, out, refs)?;
+        }
+        if self.spawn_nothing {
+            spawn_nothing(base, donor, name, out, refs)?;
         }
         if self.survive_water {
             survive_water(base, donor, name, out, refs)?;

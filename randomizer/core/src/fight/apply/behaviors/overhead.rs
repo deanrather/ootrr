@@ -1,8 +1,8 @@
 use super::chains::{original_graph, pose, tuned_copy};
-use super::combat::{append_shooter_slot, clone_projectile, derived_projectile_name, free_spawned_from_water, Conversion};
+use super::combat::{append_shooter_slot, clone_projectile, derived_projectile_name, free_spawned_from_water, spawned_by, Conversion};
 use super::feints::{counter, dispatch_in_root, patch_dispatch, run_of, timed, IDLE};
 use super::projectile::{halt, has_effect, HAS_PREPARED, OVERWRITE, SLEEP_PREPARED, STATE};
-use super::steer::{f32_le, face_target, live_target, s32_le, MAT33, U32_PTR, VEC3};
+use super::steer::{f32_le, face_target, live_target, query, s32_le, toward, MAT33, U32_PTR, VEC3};
 use super::*;
 use crate::ainb::build::CONST;
 use crate::ainb::graft::{add_command, valid_command_name};
@@ -10,6 +10,12 @@ use crate::ainb::graft::{add_command, valid_command_name};
 const PREPARE: &str = "ExecuteShooterPrepareWithTarget";
 const MIN_TELL: i32 = 22;
 const MIN_PULSE: i32 = 12;
+const GROUND: &str = "QueryPhysicsRayCastDistanceToGround";
+const GROUND_REACH: f32 = 10.0;
+const HOVER: f32 = 1.5;
+const WAVE_PAUSE: f32 = 20.0;
+const WAVE_SPEED: f32 = 7.2;
+const WAVE_MARGIN: i32 = 6;
 const ANCHORS: &[ParamDefault] = &[ParamDefault::Str("target"), ParamDefault::Str("self")];
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
@@ -36,7 +42,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(30), tried: Tried::No, choices: &[], note: "12 to 120 frames after the warning ends." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the opening." },
         ParamDef { key: "spare_enemies", title: "Spare other enemies", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Stop the projectile from hitting other enemies. A donor that never hits them stays that way when this is off." },
-        ParamDef { key: "anchor", title: "Drop anchor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("target"), tried: Tried::No, choices: ANCHORS, note: "Drop above the target or above the enemy itself. Above itself, the projectile only collides with the ground, so it falls through the enemy's own body." },
+        ParamDef { key: "anchor", title: "Drop anchor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("target"), tried: Tried::No, choices: ANCHORS, note: "Drop above the target or above the enemy itself. Above itself, the projectile only collides with the ground, so it falls through the enemy's own body, and the enemy sends one of the shots it would spawn on landing along the ground to the target. Warning length must leave time for that." },
         ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick the strike inside ActionRoot instead of editing LandBattle." },
     ],
     heap_extra: 0x28000,
@@ -159,7 +165,7 @@ fn above(a: &mut Ainb, seed: &str, s: &Strike) -> Res<usize> {
     Ok(spot)
 }
 
-fn prepare(a: &mut Ainb, seed: &str, slot: &[u8], spot: usize) -> Res<usize> {
+fn prepare(a: &mut Ainb, seed: &str, slot: &[u8], spot: usize, out: &str) -> Res<usize> {
     let world: Vec<u8> = gohma::key(a, "");
     let n: usize = a.add_node(
         &Spec::node(PREPARE, seed)
@@ -176,8 +182,47 @@ fn prepare(a: &mut Ainb, seed: &str, slot: &[u8], spot: usize) -> Res<usize> {
             .idle_ptr("PrepareRot", MAT33)
             .spare(0, "ShootableIndex"),
     )?;
-    a.feed(n, VEC3, "PreparePos", spot, "Result")?;
+    a.feed(n, VEC3, "PreparePos", spot, out)?;
     Ok(n)
+}
+
+fn wave_delay(s: &Strike) -> i32 {
+    ((s.height + HOVER) / s.drop_speed * 60.0 + WAVE_PAUSE).ceil() as i32
+}
+
+fn wave_steps(a: &mut Ainb, seed: &str, name: &str, s: &Strike) -> Res<[usize; 3]> {
+    let slot: Vec<u8> = gohma::key(a, name);
+    let wait: usize = a.add_node(&counter(&format!("{seed} wait"), wave_delay(s) as f32))?;
+    let floor: usize = a.add_node(
+        &query(GROUND, &format!("{seed} floor"))
+            .prop(1, "CalcOnce", hook::flag(true))
+            .prop(1, "OutputOnlyOnEnter", hook::flag(false))
+            .idle(1, "IsIncludeWater", hook::flag(false))
+            .idle(1, "IsNoHitGroundObject", hook::flag(false))
+            .idle(1, "IsOnlyGroundAndObjectAndWater", hook::flag(false))
+            .constant(2, "RayLength", f32_le(GROUND_REACH))
+            .spare(0, "HitMaterial")
+            .spare(1, "IsLastMotionStatic")
+            .spare(1, "IsRayHitGround")
+            .spare(2, "DistanceToGround")
+            .spare(2, "GroundHeight")
+            .spare(VEC3, "GroundHitNormal")
+            .spare(VEC3, "GroundHitPos"),
+    )?;
+    let ready: usize = prepare(a, &format!("{seed} prepare"), &slot, floor, "GroundHitPos")?;
+    let me: usize = a.add_node(&Spec::query("QueryActorGetPosition", &format!("{seed} self")).spare(VEC3, "Position"))?;
+    let target: usize = live_target(a, &format!("{seed} target"))?;
+    let dir: usize = toward(a, &format!("{seed} direction"), true, (me, "Position"), (target, "LastUpdatedPos"))?;
+    let vel: usize = a.add_node(
+        &Spec::query("QueryMathMulF32AndVector3f", &format!("{seed} velocity"))
+            .constant(2, "F32", f32_le(WAVE_SPEED))
+            .idle(VEC3, "Vector", vec![0; 12])
+            .spare(VEC3, "Vector"),
+    )?;
+    a.feed(vel, VEC3, "Vector", dir, "TargetDirection")?;
+    let fire: usize = gohma::shoot_beam(a, &format!("{seed} fire"), &slot)?;
+    a.feed(fire, VEC3, "InitVel", vel, "Vector")?;
+    Ok([wait, ready, fire])
 }
 
 fn drop_down(a: &mut Ainb, seed: &str, slot: &[u8], speed: f32) -> Res<usize> {
@@ -229,7 +274,7 @@ fn posed_tell(a: &mut Ainb, seed: &str, s: &Strike) -> Res<usize> {
     a.add_node(&timed(seed, &[play, face]))
 }
 
-fn build(a: &mut Ainb, seed: &str, tell: usize, s: &Strike) -> Res<usize> {
+fn build(a: &mut Ainb, seed: &str, tell: usize, s: &Strike, wave: Option<&str>) -> Res<usize> {
     let slot: Vec<u8> = gohma::key(a, &s.slot);
     let enter: usize = halt(a, seed)?;
     let (pre_wait, hover_frames): (Option<usize>, i32) = if s.fire_at > 50 {
@@ -239,15 +284,16 @@ fn build(a: &mut Ainb, seed: &str, tell: usize, s: &Strike) -> Res<usize> {
     };
     let timer: usize = a.add_node(&counter(&format!("{seed} timer"), hover_frames as f32))?;
     let spot: usize = above(a, &format!("{seed} spot"), s)?;
-    let ready: usize = prepare(a, &format!("{seed} prepare"), &slot, spot)?;
+    let ready: usize = prepare(a, &format!("{seed} prepare"), &slot, spot, "Result")?;
     let hold: usize = gohma::hold_start(a, &format!("{seed} hold"), &slot, spot, "Result")?;
     let hover: usize = a.add_node(&timed(&format!("{seed} hover"), &[timer, ready, hold]))?;
     let fire: usize = drop_down(a, &format!("{seed} drop"), &slot, s.drop_speed)?;
     let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} dropped")))?;
-    let seq: Vec<usize> = match pre_wait {
-        Some(w) => vec![w, hover, fire, rest],
-        None => vec![hover, fire, rest],
-    };
+    let mut seq: Vec<usize> = pre_wait.into_iter().chain([hover, fire]).collect();
+    if let Some(name) = wave {
+        seq.extend(wave_steps(a, &format!("{seed} wave"), name, s)?);
+    }
+    seq.push(rest);
     let branch: usize = a.add_node(&run_of(&format!("{seed} branch"), &seq, false))?;
     let mut parts: Vec<usize> = vec![tell, branch];
     if !s.charge_fx.is_empty() && s.tell_pulses == 1 {
@@ -280,6 +326,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if !s.charge_fx.is_empty() && !has_effect(es, rf, &n.base, &s.charge_fx)? {
         return Err(refuse(format!("the enemy's effect user has no key {:?}", s.charge_fx)).into());
     }
+    let spawned: Option<String> = if s.on_self { spawned_by(rf, &s.donor_projectile)? } else { None };
+    if spawned.is_some() && !s.tell_as.is_empty() && s.tell_frames < s.fire_at + wave_delay(&s) + WAVE_MARGIN {
+        return Err(refuse(format!("with anchor self, use at least {} for tell_frames so the ground shot is not cut off", s.fire_at + wave_delay(&s) + WAVE_MARGIN)).into());
+    }
+    let wave_slot: String = format!("{}Wave", s.slot);
     let (path, _): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, CARD.id)?;
     let original: Ainb = original_graph(es, rf, st, &path)?;
     let tell_root: Option<usize> = if s.tell_as.is_empty() {
@@ -300,16 +351,19 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         Some(el) => tuned_copy(a, el, &[], &tell_seed)?.ok_or(E::Format("overhead_strike: the warning action is empty"))?,
         None => posed_tell(a, &tell_seed, &s)?,
     };
-    let state: usize = build(a, &seed, tell, &s)?;
+    let state: usize = build(a, &seed, tell, &s, spawned.as_ref().map(|_| wave_slot.as_str()))?;
     add_command(a, &s.command, state, &format!("{seed} cmd"))?;
     if s.in_action_root {
         dispatch_in_root(a, &s.trigger, &format!("{seed} root"), &[state], s.chance)?;
     }
     let projectile: String = derived_projectile_name(&s.donor_projectile, &n.enemy, &s.projectile_name);
-    let convert: Conversion = Conversion { damage: s.damage, spare_enemies: s.spare_enemies, ignore_water: true, ground_only: s.on_self, ..Conversion::default() };
+    let convert: Conversion = Conversion { damage: s.damage, spare_enemies: s.spare_enemies, ignore_water: true, ground_only: s.on_self, spawn_nothing: spawned.is_some(), ..Conversion::default() };
     clone_projectile(&CARD, rf, st, at, &s.donor_projectile, &projectile, 1.0, 1.0, 1.0, 1, &convert)?;
     free_spawned_from_water(&CARD, rf, st, at, &s.donor_projectile, &projectile)?;
     append_shooter_slot(&CARD, es, rf, n, st, at, &s.donor_actor, &s.donor_projectile, &projectile, Some(&s.slot))?;
+    if let Some(wave) = &spawned {
+        append_shooter_slot(&CARD, es, rf, n, st, at, &s.donor_projectile, wave, &format!("{projectile}_0"), Some(&wave_slot))?;
+    }
     if s.in_action_root {
         return Ok(());
     }
@@ -326,7 +380,7 @@ mod tests {
 
     use super::super::combat::slot_hash;
     use super::*;
-    use crate::fight::apply::{apply as apply_recipe, resolve_ref, Applied};
+    use crate::fight::apply::{ain_ref_opt, apply as apply_recipe, resolve_ref, Applied};
     use crate::fight::recipe::{parse, Recipe};
 
     const SHELL: &str = "Enemy_ShellBlade";
@@ -517,13 +571,18 @@ mod tests {
         ] {
             let ap: Applied = run(&mut rf, SHELL, &[&strike("GetAngry", more)]).unwrap();
             assert!(ap.notes.is_empty(), "{:?}", ap.notes);
-            assert_eq!(rows(&ap), vec![row("Thunder", &actor)]);
+            let mut slots: Vec<(u32, String)> = vec![row("Thunder", &actor)];
+            if in_root {
+                slots.push(row("ThunderWave", &format!("{actor}_0")));
+            }
+            assert_eq!(rows(&ap), slots);
             assert!(shooter(&ap).get("$parent").is_none());
             let a: Ainb = action_root(&ap);
             assert!(a.cmd_root("BasicAttack:Bolt").is_some());
             assert_eq!(ap.own.iter().any(|p| p.ends_with(".actionseq.root.ainb")), !in_root);
-            let &[ready] = a.find_els(PREPARE).as_slice() else { panic!("expected one prepare") };
-            let &[fire] = a.find_els(SHOOT).as_slice() else { panic!("expected one shot") };
+            let named = |name: &str| -> Vec<usize> { a.find_els(name).into_iter().filter(|&i| a.in_str(i, "ActorName") == Some("Thunder")).collect() };
+            let &[ready] = named(PREPARE).as_slice() else { panic!("expected one prepare") };
+            let &[fire] = named(SHOOT).as_slice() else { panic!("expected one shot") };
             let &[sleep] = a.find_els(SLEEP).as_slice() else { panic!("expected one named sleep") };
             for el in [ready, fire, sleep] {
                 assert_eq!(a.in_str(el, "ActorName"), Some("Thunder"));
@@ -612,6 +671,75 @@ mod tests {
     }
 
     #[test]
+    fn bug_spawned_shockwaves_without_a_time_limit_keep_the_next_bolt_from_dropping() {
+        let Some(mut rf) = romfs() else { return };
+        let bolt: String = format!("{THUNDER}_{SHELL}_Ootrr");
+        let wave: String = format!("{bolt}_0");
+        let limits = |es: &[Entry], actor: &str| -> (Option<bool>, Option<f32>, Option<f32>) {
+            let path: String = refd_opt(es, &pk::actor_file(actor), "Components/ShootableRef").unwrap();
+            let y: By = By::parse(&find_entry(es, &path).unwrap().data).unwrap();
+            let on: Option<bool> = match y.root.get("StraightShootStateTimeOut") {
+                Some(Nd::Bool(b)) => Some(*b),
+                _ => None,
+            };
+            let num = |key: &str| -> Option<f32> {
+                match y.root.get(key) {
+                    Some(Nd::F32(v)) => Some(*v),
+                    _ => None,
+                }
+            };
+            (on, num("StraightShootStateTimeOutTime"), num("StraightSleepRange"))
+        };
+        let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("PhantomGanon_Bullet_Thunder_Shockwave")).unwrap()).unwrap();
+        assert_eq!(limits(&vanilla, "PhantomGanon_Bullet_Thunder_Shockwave"), (Some(false), Some(60.0), Some(-1.0)));
+        for (more, spawning) in [("", 2), (r#","anchor":"self""#, 0)] {
+            let ap: Applied = run(&mut rf, SHELL, &[&strike("GetAngry", more)]).unwrap();
+            let pack = |name: &str| -> &crate::fight::apply::ExtraPack { ap.extra_packs.iter().find(|p| p.actor == name).unwrap() };
+            assert_eq!(limits(&pack(&wave).entries, &wave), (Some(true), Some(120.0), Some(-1.0)));
+            let es: &[Entry] = &pack(&bolt).entries;
+            let info: String = refd_opt(es, &pk::actor_file(&bolt), "Components/AIInfoRef").unwrap();
+            let brain: Ainb = Ainb::parse(&find_entry(es, &ain_ref_opt(es, &info, "RootAIRef").unwrap()).unwrap().data).unwrap();
+            assert!(audit(&brain).is_empty(), "{:?}", audit(&brain));
+            let &[sleep] = brain.find_els("OneShotShootableRequestSleep").as_slice() else { panic!("expected one sleep") };
+            let (steps, _): (usize, usize) = brain.parent_of(sleep).unwrap();
+            let kids = |i: usize| -> Vec<usize> { brain.params[i].group(2).iter().map(|p| p.a as usize).collect() };
+            assert_eq!(kids(steps).last(), Some(&sleep));
+            assert_eq!(kids(steps).len(), 3 + spawning);
+        }
+    }
+
+    #[test]
+    fn bug_the_ground_shot_of_a_strike_above_itself_runs_straight_at_the_target() {
+        let Some(mut rf) = romfs() else { return };
+        let card = |frames: i32| -> String {
+            format!(r#"{{"op":"behavior","id":"bolt","card":"overhead_strike","values":{{"trigger":"BasicAttack","variation":"Bolt","tell_as":"AttackAfter","tell_frames":{frames},"fire_at":80,"height":3.5,"drop_speed":10.0,"anchor":"self","in_action_root":true}}}}"#)
+        };
+        let short: String = refusal(run(&mut rf, "Enemy_Bari", &[&card(135)]));
+        assert!(short.contains("use at least 136 for tell_frames"), "{short}");
+        let a: Ainb = action_root(&run(&mut rf, "Enemy_Bari", &[&card(136)]).unwrap());
+        let named = |name: &str| -> usize { a.find_els(name).into_iter().find(|&i| a.in_str(i, "ActorName") == Some("ThunderWave")).unwrap() };
+        let (ready, fire): (usize, usize) = (named(PREPARE), named(SHOOT));
+        let kids = |i: usize| -> Vec<usize> { a.params[i].group(2).iter().map(|p| p.a as usize).collect() };
+        let steps: Vec<usize> = kids(a.parent_of(fire).unwrap().0);
+        let at: usize = steps.iter().position(|&k| k == fire).unwrap();
+        assert_eq!(steps[at - 1], ready);
+        assert_eq!(a.prop_f32(steps[at - 2], "BaseFrameTime"), Some(50.0));
+        assert_eq!(a.el_name(steps[at - 3]), SHOOT);
+        let floor: usize = source(&a, ready, "PreparePos");
+        assert_eq!(a.el_name(floor), GROUND);
+        let vel: usize = source(&a, fire, "InitVel");
+        assert_eq!(a.el_name(vel), "QueryMathMulF32AndVector3f");
+        let dir: usize = source(&a, vel, "Vector");
+        assert_eq!(a.prop_bool(dir, "CalcOnXZPlane"), Some(true));
+        assert_eq!(a.el_name(source(&a, dir, "StartPosition")), "QueryActorGetPosition");
+        assert_eq!(a.el_name(source(&a, dir, "TargetPosition")), "QueryTargetGetTargetInfoActor");
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Bari")).unwrap()).unwrap();
+        let vanilla: Ainb = Ainb::parse(&find_entry(&es, "AI/Bari.action.interruptlightshock.module.ainb").unwrap().data).unwrap();
+        let pins = |g: &Ainb, el: usize| -> Vec<Vec<String>> { g.slots(el).iter().map(|k| k.iter().map(|s| s.name.to_string()).collect()).collect() };
+        assert_eq!(pins(&a, floor), pins(&vanilla, vanilla.find_els(GROUND)[0]));
+    }
+
+    #[test]
     fn feat_overhead_strike_pulses_replay_the_warning_while_the_bolt_drops() {
         let Some(mut rf) = romfs() else { return };
         for bad in [("tell_pulses", J::Int(0)), ("tell_pulses", J::Int(9)), ("tell_pulses", J::Int(5))] {
@@ -630,7 +758,7 @@ mod tests {
             let &[_, update, _] = kids(a.cmd_root("BasicAttack:Bolt").unwrap()).as_slice() else { panic!("expected three phases") };
             let warn: usize = kids(update)[0];
             let &[tell, branch] = kids(warn).as_slice() else { panic!("expected the warning and the drop side by side") };
-            let &[wait, hover, fire, _] = kids(branch).as_slice() else { panic!("expected a wait, a hover and a drop") };
+            let &[wait, hover, fire, ..] = kids(branch).as_slice() else { panic!("expected a wait, a hover and a drop") };
             let before: f32 = a.prop_f32(wait, "BaseFrameTime").unwrap() + a.prop_f32(kids(hover)[0], "BaseFrameTime").unwrap();
             assert_eq!(before, 80.0);
             assert_eq!(a.el_name(fire), SHOOT);
