@@ -315,10 +315,11 @@ pub fn build(a: &[String]) -> Res<()> {
         }
         Ok(())
     };
+    let container_picks: ootrr_core::colors::Picks = cos.container_picks();
     let b: Built = if flair_scores.is_some() {
-        slice::build_for_behaviors(&seed, romfs, P::new(load), name, host, Some(&mut flair_hook), &behaviors)?
+        slice::edit::build_for_colored(&seed, romfs, P::new(load), name, host, Some(&mut flair_hook), &behaviors, &container_picks)?
     } else {
-        slice::build_for_behaviors(&seed, romfs, P::new(load), name, host, None, &behaviors)?
+        slice::edit::build_for_colored(&seed, romfs, P::new(load), name, host, None, &behaviors, &container_picks)?
     };
     let c: &BuildCounts = &b.counts;
     print!("{}", b.report);

@@ -15,6 +15,7 @@
 //! An item left behind is not lost: the twin is set up like the `_Respawn` pots of the game, which
 //! save nothing when they break, so it is whole again on the next load until the flag is on.
 
+pub mod chest;
 pub mod finish;
 pub mod logic;
 pub mod look;
@@ -233,6 +234,7 @@ pub struct Plan {
     /// Graphs of the scenes that get a copy with the twins of the breakables they steer. They are
     /// written late (`stage`), so that a copy keeps what the rest of the build changed.
     pub copies: Vec<steer::Copy>,
+    pub paints: finish::Paints,
 }
 
 impl Plan {
@@ -283,7 +285,7 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
     if looks.is_empty() {
         return Ok(());
     }
-    look::stage(rf, outs, &looks)?;
+    look::stage_painted(rf, outs, &looks, &plan.paints)?;
     pack::stage(rf, work, outs, &looks)?;
     for (path, bytes) in &plan.graphs {
         outs.push(Out { path: path.clone(), old: 0, new: bytes.len(), z: bytes.clone() });

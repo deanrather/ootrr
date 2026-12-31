@@ -1,4 +1,6 @@
 use crate::byml::Node;
+use crate::colors::containers::{part_id, Tier, GROUPS};
+use crate::colors::{Pick, Picks};
 use crate::pickup_pack::rows::VARIATION;
 use crate::soul_model::FMAB_ROW;
 use crate::tex::shift::luma;
@@ -92,6 +94,56 @@ pub fn remap_animation_resource(node: &mut Node, source: &str, target: &str) -> 
     changed
 }
 
+pub const POT_ALBEDOS: &str = "Rock_Pot_A_";
+pub const STONE_CRATE_ALBEDO: &str = "Stone_BrokenBox_A_Alb";
+pub const WOOD_CRATE_ALBEDO: &str = "Obj_BrokenBox_A_04_Alb";
+pub const SHOULDER: std::ops::Range<f32> = 0.26..0.40;
+pub const STONE_EDGE: f32 = 0.08;
+
+pub fn accent(albedo: &str, u: f32, v: f32) -> bool {
+    if albedo.starts_with(POT_ALBEDOS) {
+        return SHOULDER.contains(&v);
+    }
+    match albedo {
+        STONE_CRATE_ALBEDO => u.min(1.0 - u).min(v.min(1.0 - v)) < STONE_EDGE,
+        WOOD_CRATE_ALBEDO => on_crossbeam(u, v),
+        _ => false,
+    }
+}
+
+pub fn group_of(project: &str) -> Option<&'static str> {
+    match project {
+        "Obj_Pot_A" => Some("pot"),
+        "Obj_BrokenBox_A" => Some("crate"),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Paints {
+    pub groups: [[Finish; 2]; 3],
+}
+
+impl Paints {
+    pub fn of(picks: &Picks) -> Paints {
+        let rgb = |id: String| -> Option<[u8; 3]> {
+            match picks.get(&id) {
+                Some(Pick::Rgb(c)) => Some(*c),
+                _ => None,
+            }
+        };
+        Paints { groups: GROUPS.map(|(group, _, _)| Tier::ALL.map(|tier| Finish { colors: [false, true].map(|accent| rgb(part_id(group, tier, accent))) })) }
+    }
+
+    pub fn get(&self, group: &str, key: bool) -> Finish {
+        GROUPS.iter().position(|g| g.0 == group).map_or(Finish::default(), |i| self.groups[i][usize::from(!key)])
+    }
+
+    pub fn of_project(&self, project: &str, key: bool) -> Finish {
+        group_of(project).map_or(Finish::default(), |group| self.get(group, key))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,6 +154,32 @@ mod tests {
 
     fn map(rows: &[(&str, Node)]) -> Node {
         Node::Map(rows.iter().map(|(k, v)| (k.to_string(), v.clone())).collect())
+    }
+
+    #[test]
+    fn feat_container_paints_read_only_set_colors_of_their_own_group_and_tier() {
+        let mut picks: Picks = Picks::new();
+        picks.insert(part_id("pot", Tier::Key, false), Pick::Rgb([1, 2, 3]));
+        picks.insert(part_id("crate", Tier::Junk, true), Pick::Rgb([4, 5, 6]));
+        picks.insert(part_id("chest", Tier::Key, true), Pick::Original);
+        picks.insert("hair".to_string(), Pick::Rgb([7, 8, 9]));
+        let paints: Paints = Paints::of(&picks);
+        assert_eq!(paints.get("pot", true).colors, [Some([1, 2, 3]), None]);
+        assert_eq!(paints.of_project("Obj_Pot_A", true), paints.get("pot", true));
+        assert_eq!(paints.of_project("Obj_BrokenBox_A", false).colors, [None, Some([4, 5, 6])]);
+        for unset in [paints.get("pot", false), paints.get("crate", true), paints.get("chest", true), paints.get("chest", false), paints.of_project("Obj_Plant_A", true), paints.get("bush", true)] {
+            assert!(!unset.painted());
+        }
+        assert_eq!(Paints::of(&Picks::new()), Paints::default());
+    }
+
+    #[test]
+    fn feat_the_accent_is_the_pot_shoulder_the_stone_rim_and_the_wood_crossbeam() {
+        assert!(accent("Rock_Pot_A_Alb", 0.5, 0.3) && accent("Rock_Pot_A_05_Alb", 0.1, 0.39));
+        assert!(!accent("Rock_Pot_A_Alb", 0.5, 0.25) && !accent("Rock_Pot_A_Alb", 0.5, 0.4));
+        assert!(accent(STONE_CRATE_ALBEDO, 0.05, 0.5) && accent(STONE_CRATE_ALBEDO, 0.5, 0.95) && !accent(STONE_CRATE_ALBEDO, 0.5, 0.5));
+        assert!(accent(WOOD_CRATE_ALBEDO, 330.0 / ATLAS_SIDE, 300.0 / ATLAS_SIDE) && !accent(WOOD_CRATE_ALBEDO, 0.1, 0.1));
+        assert!(!accent("MT_Rock_LiftRock_A_01_Alb", 0.5, 0.3));
     }
 
     #[test]
