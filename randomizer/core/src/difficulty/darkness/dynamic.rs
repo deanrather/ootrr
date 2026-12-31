@@ -294,9 +294,16 @@ fn gather_raw_placements(d: &Data, map: &str, open_sky: bool, min_want: usize) -
 fn hand_candidates(raw: &[Placement]) -> Vec<Spot> {
     let mut out: Vec<Spot> = raw
         .iter()
-        .filter(|p| is_open_mob_spot(p, 0.5, true))
+        .filter(|p| is_open_mob_spot(p, 1.5, true))
         .map(spot_from)
         .collect();
+    if out.is_empty() {
+        out = raw
+            .iter()
+            .filter(|p| is_open_mob_spot(p, 0.5, true))
+            .map(spot_from)
+            .collect();
+    }
     if out.is_empty() {
         out = raw.iter().map(spot_from).collect();
     }
@@ -503,10 +510,11 @@ fn mob_nodes(spot: &Spot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> (
     (body, hands)
 }
 
-fn roam_hand_node(spot: &Spot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> Node {
+fn roam_hand_node(spot: &Spot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str, open_sky: bool) -> Node {
     let yaw: f32 = spot.rot_deg.to_radians();
     let hh: u64 = next_hash(raws, taken, seed);
-    let pos: [f32; 3] = [spot.pos[0], spot.pos[1] - HAND_SINK, spot.pos[2]];
+    let sink: f32 = if open_sky { HAND_SINK } else { 0.0 };
+    let pos: [f32; 3] = [spot.pos[0], spot.pos[1] - sink, spot.pos[2]];
     let mut h: Node = actor(HAND_CLASS, hh, pos, euler(0.0, yaw));
     let mut dyn_map: Vec<(String, Node)> = vec![
         ("DeadHandHand_IsEnableAppearDelay".to_string(), Node::Bool(false)),
@@ -1088,7 +1096,13 @@ pub fn stage_all(rf: &mut Romfs, have: Have, seed: &str, plan: &DarknessPlan, so
                 }
             }
             for (i, spot) in hand_spots.iter().enumerate() {
-                let mut h: Node = roam_hand_node(spot, &raws, &mut taken_h, &format!("{SEED} {map} roam {i}"));
+                let mut h: Node = roam_hand_node(
+                    spot,
+                    &raws,
+                    &mut taken_h,
+                    &format!("{SEED} {map} roam {i}"),
+                    clear_sky::has_open_sky(map),
+                );
                 if let Some(sf) = soul_flag.as_deref() {
                     h.set(enemy_presence::KEY, enemy_presence::presence(sf));
                 }
@@ -1385,5 +1399,31 @@ mod tests {
         let raw: Vec<Placement> = gather_raw_placements(d, "WaterTemple", false, 1).unwrap();
         let every: BS<i32> = raw.iter().filter_map(|x| x.room.map(|r| r as i32)).collect();
         assert_eq!(pick_mobs(&raw, 1, &every, None).len(), 1);
+    }
+
+    #[test]
+    fn indoor_roam_hands_do_not_sink_and_require_wider_clearance() {
+        let spot: Spot = Spot {
+            pos: [0.14, 92.15, -121.187],
+            rot_deg: 0.0,
+            room: Some(2),
+            clear_radius: 1.042,
+        };
+        let mut taken: Vec<u64> = Vec::new();
+        let indoor: Node = roam_hand_node(&spot, &[], &mut taken, "test indoor", false);
+        let outdoor: Node = roam_hand_node(&spot, &[], &mut taken, "test outdoor", true);
+        let y_of = |n: &Node| -> f32 {
+            match n.get("Translate").and_then(Node::as_arr).unwrap()[1] {
+                Node::F32(v) => v,
+                _ => panic!("expected f32 Translate.y"),
+            }
+        };
+        assert_eq!(y_of(&indoor), 92.15);
+        assert!((y_of(&outdoor) - (92.15 - HAND_SINK)).abs() < 1e-4);
+        let d: &Data = ed::data().unwrap();
+        let raw: Vec<Placement> = gather_raw_placements(d, "InsideJabuJabuBelly", false, 1).unwrap();
+        let hands: Vec<Spot> = hand_candidates(&raw);
+        assert!(!hands.is_empty());
+        assert!(hands.iter().all(|h| h.clear_radius >= 1.5));
     }
 }
