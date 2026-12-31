@@ -74,16 +74,13 @@ pub struct Plan {
     pub silver: bool,
     pub tcg: bool,
     pub triforce: Option<(u16, bool)>,
+    pub trials: usize,
     pub time_door: crate::door_gate::Opts,
     pub master_sword: bool,
 }
 
 pub fn cards(p: &Plan, door: Option<&Pg>) -> Res<Vec<Card>> {
-    let mut out: Vec<Card> = Vec::new();
-    if let Some((goal, ganon)) = p.triforce {
-        out.push(triforce_card(goal, ganon)?);
-    }
-    out.extend(key_cards(p, door)?);
+    let mut out: Vec<Card> = key_cards(p, door)?;
     if p.silver {
         out.extend(silver_cards()?);
     }
@@ -101,24 +98,6 @@ fn header(id: &str, title: &str, body: &str) -> Card {
 
 fn child(id: String, title: &str, body: &str, heading: &str, lines: Vec<Line>) -> Card {
     Card { id, kind: Kind::Child, title: title.to_string(), body: body.to_string(), heading: heading.to_string(), lines, step: STEP, intro: false, done: None, tally: None, any: Vec::new(), least: Vec::new() }
-}
-
-fn triforce_card(goal: u16, ganon: bool) -> Res<Card> {
-    let body: &str = if ganon { "Find all of the pieces and defeat Ganon to win." } else { "Find all of the pieces to win." };
-    Ok(Card {
-        id: "OOTRR_TriforceHunt".to_string(),
-        kind: Kind::Single,
-        title: "Triforce Hunt".to_string(),
-        body: body.to_string(),
-        heading: "Triforce Pieces".to_string(),
-        lines: vec![Line::Shown(format!("Found: {}/{goal}", number_tag(crate::triforce::COUNTER)?))],
-        step: STEP,
-        intro: false,
-        done: None,
-        tally: None,
-        any: Vec::new(),
-        least: Vec::new(),
-    })
 }
 
 fn soul(pl: &Place, souls: Mode, door: Option<&Pg>) -> Option<&'static Boss> {
@@ -197,17 +176,17 @@ mod tests {
 
     fn everything() -> Plan {
         let (lacs, bridge): (Option<Goal>, Option<Goal>) = GOALS[1];
-        Plan { souls: Mode::All, lacs, bridge, silver: true, tcg: true, triforce: Some((20, true)), ..Plan::default() }
+        Plan { souls: Mode::All, lacs, bridge, silver: true, tcg: true, triforce: Some((20, true)), trials: 6, ..Plan::default() }
     }
 
     fn mixes() -> Vec<(Plan, Option<Pg>)> {
         let mut out: Vec<(Plan, Option<Pg>)> = Vec::new();
         for souls in MODES {
-            for (silver, tcg) in [(false, false), (false, true), (true, false), (true, true)] {
+            for (silver, tcg, trials) in [(false, false, 0), (false, true, 6), (true, false, 1), (true, true, 0)] {
                 for triforce in [None, Some((20, true)), Some((999, false))] {
                     for (lacs, bridge) in GOALS {
                         let caps: BM<&'static str, u32> = PLACES.iter().map(|x| (x.data, 99)).collect();
-                        let p: Plan = Plan { caps, souls, lacs, bridge, silver, tcg, triforce, ..Plan::default() };
+                        let p: Plan = Plan { caps, souls, lacs, bridge, silver, tcg, triforce, trials, ..Plan::default() };
                         out.extend(doors().into_iter().map(|d| (p.clone(), d)));
                     }
                 }
@@ -260,9 +239,10 @@ mod tests {
             let mut want: Vec<(&str, Kind)> = vec![("Great Fairies", Kind::Header), ("Master Sword", Kind::Single)];
             want.extend(p.lacs.map(|_| ("Light Arrows", Kind::Single)));
             want.extend(p.bridge.map(|g| ("Rainbow Bridge", if g.kind() == "medallions" { Kind::Header } else { Kind::Single })));
+            want.extend(p.triforce.map(|_| ("Triforce Hunt", Kind::Single)));
+            want.extend((p.trials > 0).then_some(("Ganon's Trials", Kind::Header)));
             assert_eq!(tops, want);
-            let mut old: Vec<Card> = p.triforce.iter().map(|(goal, ganon)| triforce_card(*goal, *ganon).unwrap()).collect();
-            old.extend(key_cards(p, d.as_ref()).unwrap());
+            let mut old: Vec<Card> = key_cards(p, d.as_ref()).unwrap();
             old.extend(if p.silver { silver_cards().unwrap() } else { Vec::new() });
             old.extend(if p.tcg { other_cards().unwrap() } else { Vec::new() });
             assert_eq!(own, old, "{p:?} {d:?}");
