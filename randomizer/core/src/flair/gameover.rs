@@ -36,13 +36,13 @@ const ADD_EXEC_NODE: &str = "SeqExecuteAddNonStructGameDataInt";
 const CMP_NODE: &str = "SeqSelectorMathCompareInt";
 const UNLOAD_NODE: &str = "SeqExecuteCloseAndUnloadScreen";
 const LOAD_NODE: &str = "SeqOneShotLoadScreen";
-const VISIBLE_NODE: &str = "SeqOneShotSetScreenVisible";
+pub(crate) const VISIBLE_NODE: &str = "SeqOneShotSetScreenVisible";
 const UNLOAD_ONESHOT_NODE: &str = "SeqOneShotUnloadScreen";
 const LOAD_OPEN_NODE: &str = "SeqExecuteLoadAndOpenScreen";
-const STOP_ANIM_NODE: &str = "SeqOneShotRequestStopAnimationScreen";
+pub(crate) const STOP_ANIM_NODE: &str = "SeqOneShotRequestStopAnimationScreen";
 const GET_BOOL_NODE: &str = "SeqQueryGetGameDataBool";
 const GET_STRUCT_NODE: &str = "SeqQueryGetNonStructGameDataStruct";
-const MASTER_NODE: &str = "SeqQueryIsProMasterMode";
+pub(crate) const MASTER_NODE: &str = "SeqQueryIsProMasterMode";
 const STRUCT_CLASS: &str = "const void";
 const TEXT_NODE: &str = "SeqOneShotSetMessageScreen";
 const HUD_SCREEN: &str = "PlayerStatus_00";
@@ -51,11 +51,11 @@ const PAUSE_SCREEN: &str = "MenuOverlay_00";
 const OPTION_DATA: &str = "OptionData";
 const SUBTITLES: &str = "VoiceSubtitle";
 const FULL_NAME: &str = "GameDataFullName";
-const BOOL_SELECTOR: u16 = 7;
-const S32: usize = 0;
-const BOOL: usize = 1;
+pub(crate) const BOOL_SELECTOR: u16 = 7;
+pub(crate) const S32: usize = 0;
+pub(crate) const BOOL: usize = 1;
 const F32: usize = 2;
-const STR: usize = 3;
+pub(crate) const STR: usize = 3;
 const PTR: usize = 5;
 
 pub const PLUS_MENU_AINB: &str = "Sequence/PlusMenu.module.ainb";
@@ -472,7 +472,7 @@ pub fn patch_main_update_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     check_and_write(&a, "main_update")
 }
 
-fn in_bool_const(a: &Ainb, i: usize, name: &str) -> Option<bool> {
+pub(crate) fn in_bool_const(a: &Ainb, i: usize, name: &str) -> Option<bool> {
     let x: Input = a.input(BOOL, a.find_in(i, BOOL, name)?)?;
     if x.src >= 0 {
         return None;
@@ -498,7 +498,7 @@ fn shown_screen_parent(a: &Ainb, screen: &str) -> Res<usize> {
     }
 }
 
-fn append_kid(a: &mut Ainb, parent: usize, kid: usize) -> Res<()> {
+pub(crate) fn append_kid(a: &mut Ainb, parent: usize, kid: usize) -> Res<()> {
     let b: u32 = match a.params[parent].group(2).last().map(|g| g.b) {
         Some(b) => b,
         None => a.pool.add(""),
@@ -507,7 +507,7 @@ fn append_kid(a: &mut Ainb, parent: usize, kid: usize) -> Res<()> {
     a.params[parent].add_plug(2, at, Plug { a: kid as u32, b, extra: Vec::new() })
 }
 
-fn str_val(a: &mut Ainb, s: &str) -> Vec<u8> {
+pub(crate) fn str_val(a: &mut Ainb, s: &str) -> Vec<u8> {
     a.pool.add(s).to_le_bytes().to_vec()
 }
 
@@ -555,7 +555,7 @@ pub fn patch_menu_refresh_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     check_and_write(&a, "menu refresh")
 }
 
-fn source_of(a: &Ainb, i: usize, k: usize, name: &str) -> Option<usize> {
+pub(crate) fn source_of(a: &Ainb, i: usize, k: usize, name: &str) -> Option<usize> {
     let x: Input = a.input(k, a.find_in(i, k, name)?)?;
     usize::try_from(x.src).ok().filter(|s| *s < a.els.len())
 }
@@ -614,7 +614,7 @@ fn show_in_master(a: &mut Ainb, show: usize) -> Res<usize> {
     }
 }
 
-fn add_stop(a: &mut Ainb, anim: &str, frame: f32, seed: &str) -> Res<usize> {
+pub(crate) fn add_stop(a: &mut Ainb, anim: &str, frame: f32, seed: &str) -> Res<usize> {
     let anim: Vec<u8> = str_val(a, anim);
     let screen: Vec<u8> = str_val(a, HUD_SCREEN);
     a.add_node(
@@ -626,11 +626,8 @@ fn add_stop(a: &mut Ainb, anim: &str, frame: f32, seed: &str) -> Res<usize> {
     )
 }
 
-fn add_toggle(a: &mut Ainb, parent: usize, query: usize, anim: &str, on: f32, off: f32) -> Res<()> {
-    let seeds: [String; 3] = ["on", "off", "toggle"].map(|s| format!("ootrr-flair#{anim}-{s}"));
-    let yes: usize = add_stop(a, anim, on, &seeds[0])?;
-    let no: usize = add_stop(a, anim, off, &seeds[1])?;
-    let mut sel: Spec = Spec::composite(BOOL_SELECTOR, &seeds[2])
+pub(crate) fn add_choice(a: &mut Ainb, query: usize, yes: usize, no: usize, seed: &str) -> Res<usize> {
+    let mut sel: Spec = Spec::composite(BOOL_SELECTOR, seed)
         .prop(S32, "CalculateTiming", vec![0; 4])
         .prop(BOOL, "ChildFrameSync", vec![0; 4])
         .prop(BOOL, "InputValue", vec![0; 4])
@@ -639,7 +636,14 @@ fn add_toggle(a: &mut Ainb, parent: usize, query: usize, anim: &str, on: f32, of
         .kid(yes, "True")
         .kid(no, "False");
     sel.link_extra = 8;
-    let node: usize = a.add_node(&sel)?;
+    a.add_node(&sel)
+}
+
+fn add_toggle(a: &mut Ainb, parent: usize, query: usize, anim: &str, on: f32, off: f32) -> Res<()> {
+    let seeds: [String; 3] = ["on", "off", "toggle"].map(|s| format!("ootrr-flair#{anim}-{s}"));
+    let yes: usize = add_stop(a, anim, on, &seeds[0])?;
+    let no: usize = add_stop(a, anim, off, &seeds[1])?;
+    let node: usize = add_choice(a, query, yes, no, &seeds[2])?;
     append_kid(a, parent, node)
 }
 
@@ -702,7 +706,7 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, l: &Layout) -> Res<(
     for path in HUD_AINBS {
         crate::staging::edit_staged(rf, late, work, path, false, |raw: &[u8]| timed(patch_hud_toggle_ainb(raw)?, when_shown))?;
     }
-    Ok(())
+    crate::qol::quick_swap_hud::stage_flair(rf, late, work)
 }
 
 #[cfg(test)]
