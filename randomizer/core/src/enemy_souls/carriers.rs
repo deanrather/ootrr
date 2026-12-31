@@ -8,7 +8,7 @@ pub mod tests {
     use crate::boss_souls::seeds::tests::{credits_at as cred, souls_in as sin, talks as tk, writes as wr};
     use crate::boss_souls::Boss as Bs;
     use crate::byml::{Byml as By, Node as Nd};
-    use crate::flow_extra::sim::{broken as brk, run as go, sim as mk, state as st_of, Scene as Sc};
+    use crate::flow_extra::sim::{broken as brk, run as go, sim_over as mk, state as st_of, Scene as Sc};
     use crate::flow_sim::run::{End as En, Env as Ev, Fin as Fx, Mach as Mc, Sim as Sm};
     use crate::flow_sim::state::State as Stt;
     use crate::logic_items::ItemId as Iid;
@@ -213,7 +213,7 @@ pub mod tests {
                 flows.insert(f.name.clone(), f);
             }
         }
-        let mut m: Sm = mk(&r, flows.clone()).unwrap();
+        let mut m: Sm = mk(&r, Some(&romfs), flows.clone()).unwrap();
         for (loc, item, c) in PLANDO {
             let bs: &Bs = soul(item);
             match c {
@@ -335,7 +335,7 @@ pub mod tests {
             }
             flows.insert(stem.to_string(), f);
         }
-        let mut m: Sm = mk(&r, flows).unwrap();
+        let mut m: Sm = mk(&r, Some(&romfs), flows).unwrap();
         for (stem, tag, flag) in [("Dm_SY_Treasurebox", soul("Keese Soul").tag, soul("Keese Soul").flag), ("Dm_SY_Treasurebox", crate::boss_souls::of_item("Barinade Soul").unwrap().tag, crate::boss_souls::of_item("Barinade Soul").unwrap().flag)] {
             let fins: Vec<Fx> = go(&mut m, &Sc { flow: stem.to_string(), entry: crate::boss_souls::chest::entry_name(tag), set: Vec::new(), own: Vec::new() }).unwrap();
             ends_well(&fins, flag, &format!("{stem} {tag}"));
