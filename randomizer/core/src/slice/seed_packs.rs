@@ -234,6 +234,17 @@ pub fn build_held_with(
         let w: Want = crate::agony_stone::gem::want()?;
         wants.entry(w.name.clone()).or_insert(w);
     }
+    if behaviors.gold_compasses {
+        for (pack, _) in crate::dungeon_packs::house_compass_packs() {
+            let mut pick: crate::slice::key_spots::Pick = pack.pick();
+            if !pick.args.iter().any(|a| a == "--press") {
+                pick.args.push("--press".to_string());
+            }
+            let name: String = pack.name();
+            let w: Want = Want { name: name.clone(), pick, kind: Kind::Free, spots: vec!["Link's House Gold Compass".to_string()], named: false };
+            wants.entry(name).or_insert(w);
+        }
+    }
     let all: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
     let hard: crate::difficulty::Opts = crate::slice::support::plan(&seed.settings()?.settings)?.difficulty;
     let (swapped, gives): (Vec<crate::pot_slice::swapped::Pot>, Vec<crate::pot_slice::targets::Give>) = crate::pot_slice::swapped::route(&hard, seed, &all)?;

@@ -294,7 +294,10 @@ pub fn build_data_held_with(
     if crate::ganon_trials::unsettled(&loaded.settings) {
         return Err(E::Msg(crate::ganon_trials::UNSETTLED.to_string()));
     }
-    let (p, spawn): (crate::slice::support::Plan, Option<crate::spawn::Roll>) = build_plan(&loaded.settings, seed)?;
+    let (mut p, spawn): (crate::slice::support::Plan, Option<crate::spawn::Roll>) = build_plan(&loaded.settings, seed)?;
+    if behaviors.gold_compasses {
+        p.compasses = true;
+    }
     if p.age == crate::start_age::Age::Unsettled {
         return Err(E::Msg(format!("this seed's {} is still random, generate the seed again to settle it", crate::start_age::SETTING)));
     }
@@ -894,7 +897,14 @@ pub fn build_data_held_with(
     }
     // A Bow or Slingshot from any gift or pickup brings its starting bag, as a chest's does.
     crate::starter_bags::stage(&mut rf, &mut late, &work)?;
-    crate::dungeon_packs::stage_with(&mut rf, &mut late, &work, &crate::dungeon_packs::credits(&d, seed), p.compasses)?;
+    let mut dp_credits: BM<String, crate::dungeon_packs::Pack> = crate::dungeon_packs::credits(&d, seed);
+    if behaviors.gold_compasses {
+        for (pack, _) in crate::dungeon_packs::house_compass_packs() {
+            dp_credits.insert(pack.name(), pack);
+        }
+    }
+    crate::dungeon_packs::stage_with(&mut rf, &mut late, &work, &dp_credits, p.compasses)?;
+    crate::compass_gold::stage_house_pickups(&mut rf, &work, &mut late, behaviors.gold_compasses)?;
     // Triforce pieces on the ground, in breakables and at Gold Skulltulas count in the pickup get.
     if let Some(h) = p.triforce.filter(|_| crate::triforce::picked_up(&d, seed)) {
         crate::triforce::stage_gets(&mut rf, &mut late, &work, h)?;
@@ -2531,7 +2541,7 @@ mod tests {
             "seed-with-extra",
             Host::Eden,
             None,
-            &crate::fight::extra::BehaviorOpts { extra_dir: Some(extra.clone()), strict: true, treasure_gem: false },
+            &crate::fight::extra::BehaviorOpts { extra_dir: Some(extra.clone()), strict: true, treasure_gem: false, gold_compasses: false },
         )
         .unwrap();
         assert!(b.root.join(crate::fight::manifest::MANIFEST_FILE).is_file());

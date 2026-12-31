@@ -36,6 +36,7 @@ pub enum Kind {
     Boss,
     Map,
     Compass,
+    GoldCompass,
     AreaCompass,
     Soul,
     Tcg,
@@ -64,6 +65,7 @@ impl Kind {
             Kind::Boss => "BossKey",
             Kind::Map => "Map",
             Kind::Compass => "Compass",
+            Kind::GoldCompass => "GoldCompass",
             Kind::AreaCompass => "AreaCompass",
             Kind::Soul => "Soul",
             Kind::Tcg => "TCGKey",
@@ -76,7 +78,7 @@ impl Kind {
             Kind::Small | Kind::Tcg => "Item_Dungeon_SmallKey",
             Kind::Boss => "Item_Dungeon_BossKey",
             Kind::Map => "Item_Dungeon_Map",
-            Kind::Compass | Kind::AreaCompass | Kind::Soul | Kind::Silver => "Item_Dungeon_Compass",
+            Kind::Compass | Kind::GoldCompass | Kind::AreaCompass | Kind::Soul | Kind::Silver => "Item_Dungeon_Compass",
         }
     }
 
@@ -90,7 +92,7 @@ impl Kind {
     pub fn look(self) -> Option<&'static str> {
         match self {
             Kind::Map => Some(Kind::Map.vanilla()),
-            Kind::AreaCompass => Some(crate::compass_gold::ACTOR),
+            Kind::GoldCompass | Kind::AreaCompass => Some(crate::compass_gold::ACTOR),
             Kind::Soul => Some(crate::soul_model::TOKEN),
             Kind::Silver => Some(crate::slice::silver::TOKEN),
             _ => None,
@@ -250,6 +252,10 @@ pub fn credit_with(f: &mut Flow, p: Pack, end: u16, progressive: bool) -> Res<u1
         Kind::AreaCompass => {
             let ac: &crate::progressive_compasses::AreaCompass = crate::progressive_compasses::area_of_tag(d).ok_or_else(|| E::Msg(format!("dungeon packs: {d} is not an area compass")))?;
             push(f, Ev::Action { next: end, actor: a, act: set, params: Some(set_bool(ac.flag.to_string())) })
+        }
+        Kind::GoldCompass => {
+            let t2: u16 = push(f, Ev::Action { next: end, actor: a, act: set, params: Some(set_bool(crate::progressive_compasses::tier2_flag(d))) })?;
+            push(f, Ev::Action { next: t2, actor: a, act: set, params: Some(set_bool(flag(d, "IsGetCompass"))) })
         }
         Kind::Soul => {
             let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(d).ok_or_else(|| E::Msg(format!("dungeon packs: {d} is not a boss soul")))?;
@@ -478,6 +484,33 @@ fn area_text(m: &mut Msbt, own: &str, tag: &str) -> Res<()> {
     Ok(())
 }
 
+fn gold_compass_text(m: &mut Msbt, places: &Msbt, own: &str, dungeon: &str) -> Res<()> {
+    let place: String = text_of(places, place_label(dungeon))?
+        .into_iter()
+        .filter_map(|t| match t {
+            Tok::Text(s) => Some(s),
+            _ => None,
+        })
+        .collect();
+    let cap: String = crate::compass_gold::caption();
+    m.put_markup(&format!("{own}_Name"), &format!("Gold Compass ({place})"))?;
+    m.put_markup(&format!("{own}_GetMessage"), &crate::compass_gold::dungeon_line(&place))?;
+    m.put_markup(&format!("{own}_GetCaption"), &cap)?;
+    m.put_markup(&crate::shelf::text::caption(own), &cap)?;
+    Ok(())
+}
+
+pub fn house_compass_packs() -> Vec<(Pack, String)> {
+    let mut out: Vec<(Pack, String)> = Vec::with_capacity(16);
+    for d in crate::slice::dungeon_items::MAP_DUNGEONS {
+        out.push((Pack { kind: Kind::GoldCompass, dungeon: d }, crate::progressive_compasses::tier2_flag(d)));
+    }
+    for a in &crate::progressive_compasses::AREAS {
+        out.push((Pack { kind: Kind::AreaCompass, dungeon: a.tag }, a.flag.to_string()));
+    }
+    out
+}
+
 pub fn put_texts(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: bool, door: Option<&Pg>) -> Res<()> {
     put_texts_with(m, places, own, p, english, door, false)
 }
@@ -492,6 +525,8 @@ pub fn put_texts_with(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: 
         silver_text(m, own, p.dungeon)?;
     } else if p.kind == Kind::AreaCompass {
         area_text(m, own, p.dungeon)?;
+    } else if p.kind == Kind::GoldCompass {
+        gold_compass_text(m, places, own, p.dungeon)?;
     } else {
         let plain: Vec<Tok> = text_of(m, &format!("{v}_Name"))?;
         let item: Vec<Tok> = if p.kind == Kind::Small { crate::dungeon_text::ring_item(&plain, crate::key_rings::amount(p.dungeon), english)? } else { plain };

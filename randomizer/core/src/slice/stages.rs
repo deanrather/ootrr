@@ -153,7 +153,13 @@ fn kaepora(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 fn dungeon_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::dungeon_grant::stage_text(rf, more, c.marked)?;
     let key: BS<&'static str> = if c.p.souls.on() || c.p.enemy_souls || c.p.gold_souls { crate::boss_souls::required_tags(c.d, c.seed) } else { BS::new() };
-    crate::dungeon_packs::stage_text_with(rf, more, &crate::dungeon_packs::placed(c.d, c.seed), c.door, &key)?;
+    let mut dp_placed: BS<crate::dungeon_packs::Pack> = crate::dungeon_packs::placed(c.d, c.seed);
+    if c.p.compasses {
+        for (pack, _) in crate::dungeon_packs::house_compass_packs() {
+            dp_placed.insert(pack);
+        }
+    }
+    crate::dungeon_packs::stage_text_with(rf, more, &dp_placed, c.door, &key)?;
     crate::compass_gold::stage_flags(rf, more, c.p)?;
     crate::compass_gold::stage_text(rf, more, c.p.compasses)?;
     if c.p.tcg_keys {

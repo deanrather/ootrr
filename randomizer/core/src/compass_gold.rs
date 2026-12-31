@@ -67,6 +67,52 @@ pub fn area_line(a: &AreaCompass) -> String {
     layout(&found(a.place, AREA_TAIL), "")
 }
 
+pub fn dungeon_line(place: &str) -> String {
+    layout(&found(place, DUNGEON_TAIL), "")
+}
+
+pub fn stage_house_pickups(rf: &mut Romfs, work: &std::path::Path, outs: &mut Vec<Out>, on: bool) -> Res<()> {
+    if !on {
+        return Ok(());
+    }
+    let xs: [f32; 4] = [-45.7, -45.1, -44.5, -43.9];
+    let zs: [f32; 4] = [14.1, 14.65, 15.2, 15.75];
+    let y: f32 = 118.42;
+    let packs: Vec<(crate::dungeon_packs::Pack, String)> = crate::dungeon_packs::house_compass_packs();
+    for map in [
+        "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.zs",
+        "Banc/KokiriForest/KokiriForest_Adult_Dynamic.bcett.byml.zs",
+    ] {
+        crate::staging::edit_staged(rf, outs, work, map, false, |raw: &[u8]| {
+            let mut b: Byml = Byml::parse(raw)?;
+            let actors: &mut Vec<Node> = b.root.get_mut("Actors").and_then(Node::as_arr_mut).ok_or(E::Format("compass gold: KokiriForest map has no Actors"))?;
+            for (idx, (pack, flag)) in packs.iter().enumerate() {
+                let x: f32 = xs[idx % 4];
+                let z: f32 = zs[idx / 4];
+                let gyaml: String = pack.name();
+                let h: u64 = hash_of(&format!("ootrr_house_compass_{map}_{gyaml}"));
+                let srt: u32 = hash_of(&format!("ootrr_house_compass_srt_{map}_{gyaml}")) as u32;
+                let presence: Node = Node::Map(vec![
+                    ("FlagName".to_string(), Node::Str(flag.clone())),
+                    ("IsCheckLazy".to_string(), Node::Bool(false)),
+                    ("IsNegation".to_string(), Node::Bool(true)),
+                ]);
+                let actor: Node = Node::Map(vec![
+                    ("Gyaml".to_string(), Node::Str(gyaml.clone())),
+                    ("Hash".to_string(), Node::U64(h)),
+                    ("Name".to_string(), Node::Str(format!("OotrrHouse_{gyaml}"))),
+                    ("Presence".to_string(), presence),
+                    ("SRTHash".to_string(), Node::U32(srt)),
+                    ("Translate".to_string(), Node::Arr(vec![Node::F32(x), Node::F32(y), Node::F32(z)])),
+                ]);
+                actors.push(actor);
+            }
+            b.write()
+        })?;
+    }
+    Ok(())
+}
+
 pub fn shape(shown: &str) -> &str {
     if shown == ACTOR { SRC_ACTOR } else { shown }
 }

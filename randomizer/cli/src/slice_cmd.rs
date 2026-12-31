@@ -252,6 +252,11 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 1;
             continue;
         }
+        if a[i] == "--gold-compasses" {
+            behaviors.gold_compasses = true;
+            i += 1;
+            continue;
+        }
         rest.push(a[i].clone());
         i += 1;
     }

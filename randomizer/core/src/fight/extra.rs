@@ -18,6 +18,7 @@ pub struct BehaviorOpts {
     pub extra_dir: Option<PB>,
     pub strict: bool,
     pub treasure_gem: bool,
+    pub gold_compasses: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
