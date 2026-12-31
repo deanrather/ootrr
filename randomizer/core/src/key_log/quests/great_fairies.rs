@@ -26,6 +26,7 @@ pub fn quests(_p: &Plan) -> Res<Vec<Quest>> {
         heading_override: None,
         done_override: None,
         tally: None,
+        any: Vec::new(),
         objectives: FOUNTAINS.iter().map(|(f, n)| objective(f, n)).collect(),
     }])
 }

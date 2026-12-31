@@ -13,7 +13,7 @@ use crate::start_state::slot;
 
 const OP_MORE: u64 = 19;
 const OP_NUMBER: u64 = 16;
-const EXP_END: &str = "_Exp";
+pub const EXP_END: &str = "_Exp";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tally {
@@ -40,7 +40,7 @@ pub fn goal_exp(t: &Tally) -> Option<(String, Vec<Node>)> {
     Some((goal_name(t)?, vec![tok(OP_MORE, Some(h)), Node::Arr(vec![Node::U64(OP_NUMBER), Node::I32(i32::from(below))])]))
 }
 
-fn is_exp(flag: &str) -> bool {
+pub fn is_exp(flag: &str) -> bool {
     flag.ends_with(EXP_END)
 }
 
@@ -73,12 +73,12 @@ pub fn add<'a>(y: &mut Byml, tallies: impl Iterator<Item = &'a Tally>) -> Res<us
     Ok(names.len())
 }
 
-pub fn check(l: &FlagList, t: &Tally) -> Res<()> {
-    for f in &t.flags {
+pub fn check(l: &FlagList, name: &str, flags: &[String]) -> Res<()> {
+    for f in flags {
         let want: &str = if is_exp(f) { "BoolExp" } else { "Bool" };
         let got: Option<&str> = l.by_hash(u64::from(hash_name(f))).map(|x| x.ty.as_str());
         if got.is_some_and(|g| g != want) {
-            return Err(E::Msg(format!("key log: the tally {} cannot count {f}, it is not a {want}", t.name)));
+            return Err(E::Msg(format!("key log: {name} cannot read {f}, it is not a {want}")));
         }
     }
     Ok(())
