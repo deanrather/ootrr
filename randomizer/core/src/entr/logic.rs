@@ -263,7 +263,8 @@ mod tests {
     fn layouts_that_lean_on_a_warp_to_the_boss_dungeons_own_door_are_refused() {
         let d: Data = Data::load().unwrap();
         let mut w: World = world(&d).unwrap();
-        let h: Have = all(&d, &w);
+        let mut h: Have = all(&d, &w);
+        h.prog.push(w.item("Buy Bombs (10)").unwrap());
         let (_, base): (bool, Vec<bool>) = reach(&w, &h);
         let x: Wires = wires(&w).unwrap();
         let mut doors: Wires = x.clone();

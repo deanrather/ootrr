@@ -519,6 +519,7 @@ mod tests {
         let reg_on: [(&str, &str); 1] = [(crate::enemy_souls::LOGIC, crate::enemy_souls::MODE_REGIONAL)];
         let none: WO = ww(&d, &[]).unwrap();
         let reg: WO = ww(&d, &reg_on).unwrap();
+        let wants = |w: &WO, i: usize| -> std::collections::BTreeSet<String> { w.locs[i].rule.deps.iter().map(|x| w.items.names[*x].clone()).collect() };
         for (loc, same) in [
             ("Market 5 Big Poes", false),
             ("LW Skull Kid", false),
@@ -531,8 +532,9 @@ mod tests {
         ] {
             let i: usize = none.loc(loc).unwrap();
             let j: usize = reg.loc(loc).unwrap();
-            let eq: bool = format!("{:?}", none.locs[i].rule.node) == format!("{:?}", reg.locs[j].rule.node);
-            assert_eq!(eq, same, "{loc}");
+            let (was, now): (std::collections::BTreeSet<String>, std::collections::BTreeSet<String>) = (wants(&none, i), wants(&reg, j));
+            assert!(!was.is_empty(), "{loc}");
+            assert_eq!(was == now, same, "{loc}: {was:?} {now:?}");
         }
         let mut unmapped: Vec<JS> = vec![JS::Arr(vec![JS::Obj(vec![
             ("region_name".to_string(), JS::Str("Mystery Unmapped Room".to_string())),

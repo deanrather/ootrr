@@ -379,4 +379,4 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

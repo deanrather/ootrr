@@ -138,6 +138,7 @@ mod tests {
         for h in have {
             cnt[w.item(h).unwrap()] += 1;
         }
+        crate::shops::ammo::stock(w, &mut cnt);
         let l: &crate::world::Loc = &w.locs[w.loc(name).unwrap()];
         let c: Ctx = Ctx { cnt: &cnt, age: Some(age), tod: 0, region: l.region, q: None };
         l.rule.always || (!l.rule.never && eval(&l.rule.node, &c))
@@ -150,6 +151,7 @@ mod tests {
         for h in have {
             cnt[w.item(h).unwrap()] += 1;
         }
+        crate::shops::ammo::stock(w, &mut cnt);
         let c: Ctx = Ctx { cnt: &cnt, age: Some(age), tod: 0, region: f, q: None };
         x.rule.always || (!x.rule.never && eval(&x.rule.node, &c))
     }

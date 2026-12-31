@@ -350,6 +350,7 @@ impl Data {
 
     pub fn load() -> Res<Data> {
         let mut d: Data = Data::new(ITEMS_JSON, VANILLA_JSON, SLICE_JSON, CATALOG_JSON)?.with_events(EVENTS_JSON)?.with_remake(REMAKE_JSON)?.with_flow()?.with_pots()?.with_free()?;
+        d = crate::shops::logic::data_with(&d, &crate::shops::layout::home()?)?;
         if let Ok(g) = EXTRA.lock() {
             for it in g.iter() {
                 if !d.item_ix.contains_key(&it.name) {

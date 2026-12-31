@@ -13,7 +13,7 @@ pub const HIGH: i32 = 995;
 pub const FLOOR: i32 = 10;
 
 pub const NOTE: &str = "Shop shelves are shuffled. The shop goods trade places between the eight shelf shops, each keeps its own price, and the logic needs a bigger wallet for anything above 200 rupees. Experimental, untested in the game.";
-pub const DEALS: &str = "Special deals sell a random item once, through a new shelf actor per item and price. A deal can hold any item a shelf can sell, dungeon items included (the shop credits their dungeon), and songs only when songs can go anywhere. Deals take the right side of each shop first (Right Side Top Left, Top Right, Bottom Left, Bottom Right), then the left side; the shop goods of a deal shelf join the item pool (a Deku Shield or Hylian Shield as itself, ammo as its pool ammo, bottle contents as filler). The other shelves sell shop goods from any shop: a left side shelf takes the goods of the same shelf position, a right side shelf the goods of any right side shelf. In the Kokiri, Goron and Zora Shops, which have a keeper per age, a deal bought from one keeper is sold out at the other too. Experimental, only one Kokiri Shop deal is tested in the game.";
+pub const DEALS: &str = "Special deals sell a random item once, through a new shelf actor per item and price. A deal can hold any item a shelf can sell, dungeon items included (the shop credits their dungeon), and songs only when songs can go anywhere. Deals take the right side of each shop first (Right Side Top Left, Top Right, Bottom Left, Bottom Right), then the left side; the shop goods of a deal shelf join the item pool (a Deku Shield or Hylian Shield as itself, ammo as its pool ammo, bottle contents as filler). The other shelves sell shop goods from any shop: a left side shelf takes the goods of the same shelf position, a right side shelf the goods of any right side shelf. One shelf each of Bombs, Arrows, Deku Seeds, Deku Sticks and Deku Nuts (and Bombchus when the logic needs them) always stays at its usual price, in the Kokiri Shop or a Bazaar when there is room, and the Kokiri Shop keeps its Deku Shield. In the Kokiri, Goron and Zora Shops, which have a keeper per age, a deal bought from one keeper is sold out at the other too. Experimental, only one Kokiri Shop deal is tested in the game.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -37,6 +37,7 @@ pub struct Opts {
     pub min: i32,
     pub max: i32,
     pub kinds: Kinds,
+    pub chus: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -53,7 +54,7 @@ impl Kinds {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { level: Level::Off, prices: Prices::Weighted, min: 10, max: 200, kinds: Kinds::default() }
+        Opts { level: Level::Off, prices: Prices::Weighted, min: 10, max: 200, kinds: Kinds::default(), chus: false }
     }
 }
 
@@ -96,11 +97,11 @@ pub fn settings() -> Vec<Setting> {
             .opt("deals_2", "2 Items", "Two right side shelves in each shop are special deals, their goods join the item pool. The other right side shelves sell right side goods from any shop, the left side sells left side goods shuffled by shelf position.")
             .opt("deals_3", "3 Items", "Three right side shelves in each shop are special deals, their goods join the item pool. The other right side shelves sell right side goods from any shop, the left side sells left side goods shuffled by shelf position.")
             .opt("deals_4", "4 Items", "The four right side shelves of each shop are special deals and their goods join the item pool. The left side sells the left side goods of every shop, each shuffled with the same shelf position elsewhere (Left Side Bottom Left with Left Side Bottom Left).")
-            .opt("random", "Random", "Each shop gets 0 to 8 special deals (the Bombchu Shop at most 7), the Kokiri Shop at least one. Untested in game.")
+            .opt("random", "Random", "Each shop gets 0 to 8 special deals, the Kokiri Shop at least one. One shelf of each ammo and the Kokiri Shop's Deku Shield always stay. Untested in game.")
             .opt("deals_5", "5 Items", "Five shelves in each shop are special deals. Some refills (bugs, fish, blue fire, potions) may not be sold in any shop. Untested in game.")
             .opt("deals_6", "6 Items", "Six shelves in each shop are special deals. Some refills (bugs, fish, blue fire, potions) may not be sold in any shop. Untested in game.")
             .opt("deals_7", "7 Items", "Seven shelves in each shop are special deals. Some refills (bugs, fish, blue fire, potions) may not be sold in any shop. Untested in game.")
-            .opt("deals_8", "8 Items", "Every shelf is a special deal, except one shelf in the Bombchu Shop that sells Bombchus. Some refills (bugs, fish, blue fire, potions) are not sold in any shop. Untested in game."),
+            .opt("deals_8", "8 Items", "Every shelf is a special deal, except the Kokiri Shop's Deku Shield and one shelf each of Bombs, Arrows, Deku Seeds, Deku Sticks and Deku Nuts (and Bombchus when the logic needs them). Some refills (bugs, fish, blue fire, potions) are not sold in any shop. Untested in game."),
         with_deals(
             Setting::choice(95, PRICES, "shuffle", "Shopsanity Prices", "cheap")
                 .tip("The price range of special deals. The remake's wallets hold 200, 500 and 1000 rupees. Prices lean to the middle of the range, in steps of 5 rupees. Kokiri Shop deals never cost more than 200, so the Kokiri Sword and other early items stay in reach. Shop goods always keep their own price.")
@@ -135,7 +136,8 @@ fn prices(v: &str) -> Option<(Prices, i32, i32)> {
 }
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
-    let mut o: Opts = Opts::default();
+    let trials: usize = crate::ganon_trials::read(s, &mut Vec::new()).required;
+    let mut o: Opts = Opts { chus: trials == 6 || s.flag(crate::slice::bombchus::SETTING).unwrap_or(false), ..Opts::default() };
     match s.text(SETTING) {
         Ok(v) => match level(v) {
             Some(l) => o.level = l,
@@ -186,6 +188,18 @@ mod tests {
             assert!(o.notes()[0].contains("Experimental"));
         }
         assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn feat_a_bombchu_shelf_stays_for_bombchus_in_logic_or_all_six_trials() {
+        for (trials, logic, want) in [(6, false, true), (6, true, true), (5, false, false), (5, true, true), (0, false, false)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::ganon_trials::COUNT, Value::Int(trials)).unwrap();
+            s.set(crate::slice::bombchus::SETTING, Value::Bool(logic)).unwrap();
+            let mut bad: Vec<String> = Vec::new();
+            assert_eq!(read(&s, &mut bad).chus, want, "{trials} trials, Bombchus in logic {logic}");
+            assert!(bad.is_empty(), "{bad:?}");
+        }
     }
 
     #[test]

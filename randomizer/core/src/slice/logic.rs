@@ -704,15 +704,15 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        4228156661226727170, 14424687687245250201, 12086089525202856163, 12086089525202856163,
-        16373071200198224884, 5691041095182332288, 12086089525202856163, 12086089525202856163,
+        14349074405991658273, 5884422013783429645, 12086089525202856163, 12086089525202856163,
+        5588246653613852260, 7451875010776952531, 12086089525202856163, 12086089525202856163,
     ];
 
     #[test]
     fn an_empty_priced_list_builds_the_same_rules_as_before() {
         let d: Data = Data::load().unwrap();
         let m: crate::shops::Layout = crate::shops::layout::make(
-            &crate::shops::plan::Opts { level: crate::shops::plan::Level::Deals(4), prices: crate::shops::plan::Prices::Weighted, min: 10, max: 300, kinds: crate::shops::plan::Kinds::default() },
+            &crate::shops::plan::Opts { level: crate::shops::plan::Level::Deals(4), prices: crate::shops::plan::Prices::Weighted, min: 10, max: 300, ..crate::shops::plan::Opts::default() },
             "world pin",
             crate::shops::layout::Room::any(64),
         )
@@ -794,11 +794,11 @@ mod tests {
         "can_kill_keese",
     ];
     const ARMED: [&str; 3] = ["armed_sword", "armed_melee", "armed_any"];
-    const CHILD_GEAR: [&str; 6] = ["Kokiri Sword", "Buy Deku Stick (1)", "Deku Stick Drop", "Slingshot", "Boomerang", "Deku Shield"];
+    const CHILD_GEAR: [&str; 7] = ["Kokiri Sword", "Buy Deku Stick (1)", "Buy Deku Stick (5)", "Deku Stick Drop", "Slingshot", "Boomerang", "Deku Shield"];
     const ITEM_COUNTS: [(&[(&str, &str)], usize); 3] = [
-        (&[], 456),
-        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 593),
-        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 456),
+        (&[], 465),
+        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 602),
+        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 465),
     ];
 
     fn probe_world(d: &Data, over: &[(&str, &str)], names: &[&str]) -> World {
@@ -829,6 +829,7 @@ mod tests {
         for i in items {
             cnt[w.item(i).unwrap()] += 1;
         }
+        crate::shops::ammo::stock(w, &mut cnt);
         cnt
     }
 

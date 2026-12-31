@@ -167,7 +167,10 @@ mod tests {
             }
             assert_eq!(saved.contains_key(&r.hash) && !before.contains_key(&r.hash), jar, "jar key spot row");
         }
-        assert_eq!(saved.len(), before.len() + 3 + usize::from(jar));
+        let picks: std::collections::BTreeSet<u64> = crate::item_pool::free_pairs::tests::added_by(&d, &seed).picks;
+        assert!(picks.iter().all(|h| !before.contains_key(h)));
+        let spare: usize = picks.iter().filter(|h| saved.contains_key(h)).count();
+        assert_eq!(saved.len(), before.len() + 3 + usize::from(jar) + spare);
         assert!(crate::pickup_persist::kept(&saved, crate::qol::dampe_race::HEART));
         let order: Vec<u64> = list.root.get("Data").unwrap().get(crate::pots::TABLE).unwrap().as_arr().unwrap().iter().filter_map(crate::placement::hash_of).collect();
         assert!(order.windows(2).all(|w| w[0] < w[1]));

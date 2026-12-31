@@ -563,13 +563,13 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let settled: Option<crate::ganon_trials::Settled> = crate::ganon_trials::settle(s, seed)?;
     let s: &Settings = settled.as_ref().map(|t| &t.settings).unwrap_or(s);
     let forced: Vec<Entry> = o.plando.iter().cloned().chain(gt.iter().flat_map(|m| m.entries())).collect();
-    let Prep { p, mut lay, owned, w, vanilla, pk, gates, bosses, grottos, spawn, mut base } = prepare_with(d, s, seed, &forced, &enemies)?;
+    let Prep { p, mut lay, owned, w, mut vanilla, mut pk, gates, bosses, grottos, spawn, mut base } = prepare_with(d, s, seed, &forced, &enemies)?;
     let door: bool = crate::start_age::needs_door(p.age, &p.door);
     if door && !crate::start_age::crosses(&w, &base, &pk.free)? {
         return Err(E::Msg(crate::start_age::stuck(&p.door).to_string()));
     }
     let d: &Data = owned.as_ref().unwrap_or(d);
-    let pooled: Placement = restore_upgrades(&w, d, &vanilla, &pk.free, &|it: ItemId, l: LocId| allowed(d, &w, &p, it, l));
+    let mut pooled: Placement = restore_upgrades(&w, d, &vanilla, &pk.free, &|it: ItemId, l: LocId| allowed(d, &w, &p, it, l));
     let seen: Vec<Cell<u8>> = vec![Cell::new(0); w.items.len() * w.locs.len()];
     let ok = |it: ItemId, l: LocId| {
         let c: &Cell<u8> = &seen[it * w.locs.len() + l];
@@ -869,6 +869,27 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
             fill.refresh(&was, &got, &mut junk);
         }
     }
+    if let Some(l) = lay.as_mut().filter(|_| !p.no_logic && gt.is_none()) {
+        let fixed: HS<LocId> = plan.iter().chain(&stays_used).map(|x| x.0).collect();
+        let rules: crate::shops::ammo_reach::Rules = crate::shops::ammo_reach::Rules {
+            movable: &|x: LocId| !fixed.contains(&x) && !p.excluded.contains(&w.locs[x].name),
+            fits: &|it: ItemId, x: LocId| ok(it, x) && d.family(&w.items.names[it]).is_none() && !crate::progression_places::refuses(d, &p, &w.locs[x].name, &w.items.names[it]),
+            good: &|g: &Placement| crate::search::explore(&w, g, &[]).won() && (!door || crate::start_age::arrives(&w, g).unwrap_or(false)),
+        };
+        let kinds: Vec<crate::shops::ammo::Kind> = crate::shops::ammo::kinds(p.shops.chus);
+        for (a, b) in crate::shops::ammo_reach::settle(&w, l, &mut got, &kinds, &rules)? {
+            for m in [&mut vanilla, &mut base, &mut pooled] {
+                m.item.swap(a, b);
+            }
+            if let Some(x) = pk.free.iter_mut().find(|x| **x == b) {
+                *x = a;
+            }
+            if let Some(r) = junk.remove(&w.locs[b].name) {
+                junk.insert(w.locs[a].name.clone(), r);
+            }
+        }
+        pk.free.sort_unstable();
+    }
     if p.skulls != crate::slice::skulls::Mode::Off {
         crate::slice::skulls::check_tokens(&w, &vanilla, &got)?;
     }
@@ -1071,7 +1092,8 @@ pub(crate) mod tests {
             "{{\"format\":1,\"game\":\"oot-remake:synthetic\",\"files\":[],\"chests\":[{}]}}",
             rows.join(",")
         );
-        let mut d: Data = Data::new(ITEMS_JSON, VANILLA_JSON, &scan, CATALOG_JSON).unwrap().with_remake(REMAKE_JSON).unwrap();
+        let raw: Data = Data::new(ITEMS_JSON, VANILLA_JSON, &scan, CATALOG_JSON).unwrap().with_remake(REMAKE_JSON).unwrap();
+        let mut d: Data = crate::shops::logic::data_with(&raw, &crate::shops::layout::home().unwrap()).unwrap();
         // Only six chests are scanned, so the tools that reach most freestanding Pieces of Heart
         // (always shuffled) are never found. The synthetic world leaves the ground spots out.
         d.cat.locs.retain(|l| !crate::slice::pickups::is_world(l) && !crate::slice::pickups::is_held(&l.name));

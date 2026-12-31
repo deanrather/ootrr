@@ -1124,6 +1124,10 @@ mod tests {
         assert!(trap_hashes(&d, &s).contains(&d.cat.by_name(light).unwrap().refs[0].hash));
     }
 
+    fn others<'a>(v: &'a [Node], p: &crate::item_pool::free_pairs::tests::Added) -> Vec<&'a Node> {
+        v.iter().filter(|a| !hash_of(a).is_some_and(|h| p.homes.contains(&h) || p.picks.contains(&h))).collect()
+    }
+
     #[test]
     fn a_built_mod_swaps_only_the_token_hashes_and_routes_every_silver_chest() {
         let Some(r) = root() else { return };
@@ -1137,6 +1141,7 @@ mod tests {
         let ours: BS<u64> = ROOMS.iter().flat_map(|r| r.spots.iter().flat_map(|s| s.1.iter().copied())).collect();
         let chests: BM<u64, &'static str> = grants(&d, &g.seed_file).unwrap();
         assert_eq!(chests.values().collect::<BS<_>>().len(), ROOMS.len());
+        let pairs: crate::item_pool::free_pairs::tests::Added = crate::item_pool::free_pairs::tests::added_by(&d, &g.seed_file);
         let mut swapped: BS<u64> = BS::new();
         let mut routed: BS<u64> = BS::new();
         for f in crate::placement::banc_files(&rf).unwrap() {
@@ -1150,8 +1155,9 @@ mod tests {
             let news: &[Node] = new.root.get("Actors").unwrap().as_arr().unwrap();
             let gate: bool = room("IceBlock").is_some_and(|r| r.files.contains(&f.as_str()));
             let added: usize = if f == crate::qol::dampe_race::GRAVE { 2 } else if gate { crate::slice::silver_rooms::STAND_INS } else { 0 };
+            let (olds, news): (Vec<&Node>, Vec<&Node>) = (others(olds, &pairs), others(news, &pairs));
             assert_eq!(olds.len() + added, news.len(), "{f}");
-            for (a, b) in olds.iter().zip(news) {
+            for (a, b) in olds.into_iter().zip(news) {
                 let h: u64 = hash_of(a).unwrap_or(0);
                 if text(a, "Gyaml") == TOKEN {
                     if ours.contains(&h) {

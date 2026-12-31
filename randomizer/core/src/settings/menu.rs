@@ -690,7 +690,7 @@ const MERCHANTS: View = View {
 const SHOPSANITY: View = View {
     id: "shuffle_shops",
     label: "Shopsanity",
-    tip: "Off - Shops sell their usual items.\n\n0 Items - Shop items are shuffled between shops.\n\n1-8 Items - Also 1 to 8 special deals per shop. From 5, some refills (bugs, fish, blue fire, potions) may not be sold anywhere. At 8 only one Bombchu shelf in the Bombchu Shop is not a deal.\n\nRandom - Also 0 to 8 special deals per shop, the Bombchu Shop at most 7 and the Kokiri Shop at least one.\n\nA special deal sells a random item once. Untested in game.",
+    tip: "Off - Shops sell their usual items.\n\n0 Items - Shop items are shuffled between shops.\n\n1-8 Items - Also 1 to 8 special deals per shop. From 5, some refills (bugs, fish, blue fire, potions) may not be sold anywhere. At 8 only the Kokiri Shop's Deku Shield and one shelf of each ammo are not deals.\n\nRandom - Also 0 to 8 special deals per shop, the Kokiri Shop at least one.\n\nA special deal sells a random item once. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Off", "off"),

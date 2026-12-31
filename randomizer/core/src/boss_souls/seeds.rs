@@ -807,9 +807,10 @@ pub mod tests {
         let added: Vec<u64> = new.iter().map(hash).filter(|h| !old.iter().any(|o| hash(o) == *h)).collect();
         // Every seed also adds the flag of Biggoron's one gift.
         let want: Vec<u64> = crate::boss_souls::flags(Mode::All).iter().map(|f| crate::ap::saved::hash(f) as u64).chain([crate::ap::saved::hash(crate::open_world::trade::GIVEN) as u64]).collect();
-        assert_eq!(new.len(), old.len() + want.len(), "only the nine soul rows and Biggoron's are added");
-        assert_eq!(added.len(), want.len());
+        let pairs: std::collections::BTreeSet<u32> = crate::item_pool::free_pairs::tests::added_by(&d, &g.seed_file).flags;
+        assert_eq!(new.len(), old.len() + added.len());
         assert!(want.iter().all(|h| added.contains(h)));
+        assert!(added.iter().all(|h| want.contains(h) || pairs.iter().any(|p| u64::from(*p) == *h)), "only the nine soul rows, Biggoron's and those of the spare ground items are added");
         let rst: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&rf.zs.decompress(&std::fs::read(romfs.join(crate::rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
         let key: &str = crate::chest_slot::LIST.trim_end_matches(".zs");
         let base: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();

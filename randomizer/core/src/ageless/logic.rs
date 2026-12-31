@@ -19,6 +19,7 @@ fn holds(w: &World, i: usize, age: Age, items: &[&str]) -> bool {
     for n in items {
         cnt[w.item(n).unwrap()] += 1;
     }
+    crate::shops::ammo::stock(w, &mut cnt);
     let l: &crate::world::Loc = &w.locs[w.loc(&format!("P{i}")).unwrap()];
     let c: Ctx = Ctx { cnt: &cnt, age: Some(age), tod: 0, region: l.region, q: None };
     l.rule.always || (!l.rule.never && eval(&l.rule.node, &c))
@@ -115,6 +116,7 @@ fn ageless_helpers_build_and_gate_every_item_individually() {
         for n in items {
             cnt[w_boss.item(n).unwrap()] += 1;
         }
+        crate::shops::ammo::stock(&w_boss, &mut cnt);
         let c: Ctx = Ctx { cnt: &cnt, age: Some(age), tod: 0, region: l.region, q: None };
         l.rule.always || (!l.rule.never && eval(&l.rule.node, &c))
     };

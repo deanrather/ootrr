@@ -72,7 +72,7 @@ mod tests {
     use crate::shops::plan::Level;
 
     fn o(p: Prices, min: i32, max: i32) -> Opts {
-        Opts { level: Level::Deals(1), prices: p, min, max, kinds: crate::shops::plan::Kinds::default() }
+        Opts { level: Level::Deals(1), prices: p, min, max, ..Opts::default() }
     }
 
     #[test]

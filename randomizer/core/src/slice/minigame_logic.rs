@@ -21,6 +21,7 @@ pub(super) mod tests {
         for (n, k) in have {
             s.add(w.item(n).unwrap(), *k);
         }
+        crate::shops::ammo::stock(w, &mut s.cnt);
         let l: &Loc = &w.locs[w.loc(name).unwrap()];
         let c: Ctx = Ctx { cnt: &s.cnt, age: Some(age), tod: 0, region: l.region, q: Some(&s) };
         l.rule.always || (!l.rule.never && eval(&l.rule.node, &c))

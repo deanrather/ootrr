@@ -1,5 +1,6 @@
 use crate::error::{Error as E, Res};
 use crate::logic_json::Json;
+use crate::shops::ammo::Kind;
 use crate::shops::data::{table, Table};
 use crate::shops::layout::{Layout, Place};
 use crate::shops::price;
@@ -20,7 +21,7 @@ pub fn data_with(d: &Data, l: &Layout) -> Res<Data> {
         out.items.push(Item {
             name: n.name.clone(),
             kind: "Shop".to_string(),
-            adv: false,
+            adv: Kind::of(&n.name).is_some(),
             actor: Some(n.actor.clone()),
             conf: "exact".to_string(),
             dungeon: None,
@@ -99,14 +100,15 @@ pub fn each_rule(s: &mut Spec, what: &str, mut f: impl FnMut(&str) -> Option<Vec
     Ok(n)
 }
 
+pub fn needs(t: &Table, s: &crate::logic_val::Settings, p: &Place) -> Vec<&'static str> {
+    let (w, k): (Option<&'static str>, Option<&'static str>) = price_rules(s, p.price);
+    w.into_iter().chain(goods(t, p)).chain(k).collect()
+}
+
 pub fn patch(s: &mut Spec, l: &Layout) -> Res<usize> {
     let t: &Table = table()?;
     let set: crate::logic_val::Settings = s.settings.clone();
-    let n: usize = each_rule(s, "shops", |name| {
-        let p: &Place = l.get(name)?;
-        let (w, k): (Option<&'static str>, Option<&'static str>) = price_rules(&set, p.price);
-        Some(w.into_iter().chain(goods(t, p)).chain(k).collect())
-    })?;
+    let n: usize = each_rule(s, "shops", |name| l.get(name).map(|p| needs(t, &set, p)))?;
     if n != l.places.len() {
         return Err(E::Msg(format!("shops: {n} of {} shop locations found in the logic", l.places.len())));
     }
@@ -131,7 +133,7 @@ pub(crate) mod tests {
     use crate::world::Placement;
 
     fn opts(l: Level) -> Opts {
-        Opts { level: l, prices: Prices::Weighted, min: 10, max: 300, kinds: crate::shops::plan::Kinds::default() }
+        Opts { level: l, prices: Prices::Weighted, min: 10, max: 300, ..Opts::default() }
     }
 
     #[test]
@@ -161,7 +163,7 @@ pub(crate) mod tests {
             assert_eq!(sd.vanilla_of(&s.name), Some(s.item.as_str()), "{}", s.name);
         }
         assert!(table().unwrap().slots.iter().any(|s| s.name == "KF Shop Right Side Top Right" && s.item.contains("Deku")));
-        assert_eq!(d.vanilla_of("KF Shop Right Side Top Right"), Some("Buy Arrows (30)"));
+        assert_eq!(d.vanilla_of("KF Shop Right Side Top Right"), Some("Buy Deku Stick (5)"));
         let m: Layout = make(&opts(Level::Deals(2)), "logic", crate::shops::layout::Room::any(64)).unwrap();
         let md: Data = data_with(&d, &m).unwrap();
         let mw: World = super::world(&md, &[], &m).unwrap();
@@ -344,7 +346,7 @@ pub(crate) mod tests {
 
     const SHELF_PINS: [u64; 12] = [
         2639465136734657675, 7154147386874123295, 11569011679213629755, 4960427359315339809, 9320633835814819412, 15856033402934195108,
-        17357571775555172627, 13631583753108422904, 1106158095226613152, 14708268460164956760, 3088913718139203469, 16686723125075364568,
+        290117509414829724, 3504319129277545411, 13601532247028619148, 16244149539889683488, 2316357696022113279, 8830732293163390458,
     ];
 
     #[test]

@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn a_layout_becomes_one_job_per_slot() {
         let d: Data = Data::load().unwrap();
-        let mut l: Layout = make(&Opts { level: Level::Deals(1), prices: Prices::Affordable, min: 10, max: 10, kinds: crate::shops::plan::Kinds::default() }, "jobs", crate::shops::layout::Room::any(64)).unwrap();
+        let mut l: Layout = make(&Opts { level: Level::Deals(1), prices: Prices::Affordable, min: 10, max: 10, ..Opts::default() }, "jobs", crate::shops::layout::Room::any(64)).unwrap();
         let got: BM<String, String> = l.deals().map(|p| (p.loc.clone(), "Hover Boots".to_string())).collect();
         fill_deals(&mut l, &got).unwrap();
         let js: Vec<Job> = of(&d, &l, &BM::new()).unwrap();

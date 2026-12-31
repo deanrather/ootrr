@@ -123,7 +123,9 @@ mod tests {
         let bools = |y: &crate::byml::Byml| -> Vec<crate::byml::Node> { y.root.get("Data").and_then(|x| x.get("Bool")).and_then(crate::byml::Node::as_arr).unwrap().to_vec() };
         let (new, old): (Vec<crate::byml::Node>, Vec<crate::byml::Node>) = (bools(&list), bools(&vanilla));
         // The soul's flag, and the one of Biggoron's gift that every seed adds.
-        assert_eq!(new.len(), old.len() + 2);
+        let pairs: Vec<crate::byml::Node> = crate::item_pool::free_pairs::tests::added_by(&d, &g.seed_file).flags.into_iter().map(crate::byml::Node::U32).collect();
+        let spare: usize = new.iter().filter(|n| n.get("Hash").is_some_and(|h| pairs.contains(h))).count();
+        assert_eq!(new.len(), old.len() + 2 + spare);
         for name in [crate::enemy_souls::souls::GOLD[0].flag, crate::open_world::trade::GIVEN] {
             let row: crate::byml::Node = crate::ap::saved::row(name);
             assert_eq!(new.iter().filter(|n| **n == row).count(), 1, "{name}");

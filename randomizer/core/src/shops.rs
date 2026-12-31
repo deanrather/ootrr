@@ -1,3 +1,5 @@
+pub mod ammo;
+pub mod ammo_reach;
 pub mod check;
 pub mod data;
 pub mod door;

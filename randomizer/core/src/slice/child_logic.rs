@@ -10,7 +10,7 @@ pub(crate) mod tests {
     use crate::world::{Placement, World};
 
     const BLAST: [&str; 6] = ["Bomb Bag", "Bombchus", "Bombchus (5)", "Bombchus (10)", "Bombchus (20)", "Megaton Hammer"];
-    const FIRE: [&str; 5] = ["Deku Stick Drop", "Buy Deku Stick (1)", "Dins Fire", "Fire Arrows", "Bow"];
+    const FIRE: [&str; 6] = ["Deku Stick Drop", "Buy Deku Stick (1)", "Buy Deku Stick (5)", "Dins Fire", "Fire Arrows", "Bow"];
 
     pub(crate) fn build(d: &Data) -> World {
         let on: [(&str, &str); 4] = [
@@ -122,7 +122,7 @@ pub(crate) mod tests {
         let d: Data = Data::load().unwrap();
         let w: World = build(&d);
         let back: &str = "Deku Tree Basement Back Room";
-        assert!(reach(&w, &d, &FIRE[2..], back));
+        assert!(reach(&w, &d, &FIRE[3..], back));
         assert!(!reach(&w, &d, &FIRE, back));
         assert!(reach(&w, &d, &FIRE, "Deku Tree Basement Water Room"));
         assert!(reach(&w, &d, &FIRE, "Deku Tree Push Block Skulltula Room Grass 1"));

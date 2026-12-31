@@ -248,8 +248,9 @@ mod tests {
         for (n, _) in &t.rupees {
             assert!(d.item(n).is_some_and(|i| i.actor.is_some()), "{n}");
         }
+        let own: Vec<crate::slice::data::Item> = crate::slice::data::parse_items(crate::slice::data::ITEMS_JSON).unwrap();
         for i in &t.items {
-            assert!(d.item(&i.name).is_none(), "{} is already an item", i.name);
+            assert!(!own.iter().any(|o| o.name == i.name), "{} is already an item", i.name);
         }
     }
 

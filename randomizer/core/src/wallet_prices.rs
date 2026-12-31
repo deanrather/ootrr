@@ -646,7 +646,7 @@ pub(crate) mod tests {
             assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id} {c}: {t}");
         }
         let r: &crate::settings::model::Choice = sch.get("shuffle_shops").unwrap().choices.iter().find(|x| x.id == "random").unwrap();
-        assert!(r.tip.contains("the Bombchu Shop at most 7"), "{}", r.tip);
+        assert!(r.tip.contains("One shelf of each ammo"), "{}", r.tip);
     }
 
     const LW: &str = "LW Deku Scrub Near Bridge";
@@ -719,9 +719,10 @@ pub(crate) mod tests {
                 for (i, n) in locs.iter().enumerate() {
                     let far: usize = usize::from(child && *n == COLOSSUS);
                     assert_eq!(got[i].0, Some(far), "child {child} price {p} region of {n}");
-                    assert_eq!(got[i].1, Some(want.max(far)), "child {child} price {p} {n}");
+                    let bombs: usize = usize::from(child && *n == DMC);
+                    assert_eq!(got[i].1, Some(want.max(far).max(bombs)), "child {child} price {p} {n}");
                 }
-                assert_eq!(got[4], (Some(0), Some(usize::from(child))), "child {child} price {p} unpriced {DMT}");
+                assert_eq!(got[4], (Some(usize::from(child)), Some(usize::from(child))), "child {child} price {p} unpriced {DMT}");
             }
         }
     }

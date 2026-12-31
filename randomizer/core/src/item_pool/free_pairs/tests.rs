@@ -24,6 +24,37 @@ const DAY: &str = "Logic/Gimmick_AllDay_Skulltula_115c.logic.module.ainb";
 const NIGHT: &str = "Logic/Gimmick_Nighttime_Skulltula_Gold_Appear_05a9.logic.module.ainb";
 const TOP: &str = "Test.Top";
 
+#[derive(Default)]
+pub(crate) struct Added {
+    pub(crate) homes: BS<u64>,
+    pub(crate) picks: BS<u64>,
+    pub(crate) flags: BS<u32>,
+}
+
+pub(crate) fn added<'a>(d: &Data, locs: impl IntoIterator<Item = &'a str>) -> Added {
+    let mut out: Added = Added::default();
+    for loc in locs {
+        for r in d.cat.by_name(loc).filter(|l| pu::is_world(l)).iter().flat_map(|l| &l.refs) {
+            out.homes.insert(r.hash);
+            out.picks.insert(alt_hash(r.hash));
+            out.flags.insert(crate::ap::saved::hash(&format!("{FREE_HEAD}{:016x}", r.hash)));
+        }
+        if crate::slice::skulls::is_skull(d, loc) {
+            for h in crate::slice::skull_names::hashes(d, loc) {
+                out.homes.insert(h);
+                out.picks.extend([alt_hash(h), alt_hash(h) ^ 2]);
+                out.flags.extend(skull_flags(&format!("{SKULL_HEAD}{h:016x}")).iter().map(|f| crate::ap::saved::hash(f)));
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn added_by(d: &Data, seed: &crate::settings::seed::SeedFile) -> Added {
+    let p: crate::slice::support::Plan = plan(&seed.settings().unwrap().settings).unwrap();
+    added(d, seed.placements.iter().filter(|(l, i)| for_check(d, &p, seed, l, i).is_some()).map(|(l, _)| l.as_str()))
+}
+
 fn real() -> Option<PB> {
     let p: PB = ootrr_game::test_romfs::path();
     if !p.join("Pack").join("ZsDic.pack.zs").is_file() {

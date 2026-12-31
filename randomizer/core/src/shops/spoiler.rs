@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn every_slot_is_listed_with_its_price() {
-        let l: Layout = make(&Opts { level: Level::Shuffle, prices: Prices::Weighted, min: 10, max: 200, kinds: crate::shops::plan::Kinds::default() }, "sp", crate::shops::layout::Room::any(64)).unwrap();
+        let l: Layout = make(&Opts { level: Level::Shuffle, prices: Prices::Weighted, min: 10, max: 200, ..Opts::default() }, "sp", crate::shops::layout::Room::any(64)).unwrap();
         let s: String = text(&l, false);
         assert!(s.starts_with("Shops, 0 special deals"));
         assert_eq!(s.lines().filter(|x| x.contains("rupees")).count(), 64);

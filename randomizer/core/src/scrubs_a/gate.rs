@@ -234,6 +234,7 @@ mod tests {
         for h in have {
             cnt[w.item(h).unwrap()] += 1;
         }
+        crate::shops::ammo::stock(w, &mut cnt);
         let l: &crate::world::Loc = &w.locs[w.loc(name).unwrap()];
         assert_eq!(w.regions[l.region].name, "Lost Woods", "{name}");
         let c: crate::rules::Ctx = crate::rules::Ctx { cnt: &cnt, age: Some(age), tod: 0, region: l.region, q: None };

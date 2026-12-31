@@ -21,16 +21,17 @@
     "Goron_Tunic": "'Goron Tunic' or Buy_Goron_Tunic",
     "Zora_Tunic": "'Zora Tunic' or Buy_Zora_Tunic",
 
-    # Refill aliases. If we start considering Bow etc refills we can enable these aliases
-    # without editing all logic files.
-    # "Bow": "'Bow'",
-    # "Slingshot": "'Slingshot'",
+    "can_refill_arrows": "Buy_Arrows_10 or Buy_Arrows_30 or Buy_Arrows_50",
+    "can_refill_seeds": "Buy_Deku_Seeds_10 or Buy_Deku_Seeds_30",
+    "can_refill_bombs": "Buy_Bombs_5_for_25_Rupees or Buy_Bombs_5_for_35_Rupees or Buy_Bombs_10 or Buy_Bombs_20 or Buy_Bombs_30",
+    "Bow": "'Bow' and can_refill_arrows",
+    "Slingshot": "'Slingshot' and can_refill_seeds",
     # Bombchus in logic (free_bombchu_drops): the Bombchu Bag counts wherever Bombs do.
-    "Bombs": "Bomb_Bag or (free_bombchu_drops and has_bombchus)",
+    "Bombs": "(Bomb_Bag and can_refill_bombs) or (free_bombchu_drops and has_bombchus)",
     "Deku_Shield": "'Deku Shield' or Buy_Deku_Shield or Deku_Shield_Drop",
     "Hylian_Shield": "'Hylian Shield' or Buy_Hylian_Shield",
     "Nuts": "Buy_Deku_Nut_5 or Buy_Deku_Nut_10 or Deku_Nut_Drop",
-    "Sticks": "Buy_Deku_Stick_1 or Deku_Stick_Drop",
+    "Sticks": "Buy_Deku_Stick_1 or Buy_Deku_Stick_5 or Deku_Stick_Drop",
     "Bugs": "'Bugs' or Buy_Bottle_Bug",
     "Blue_Fire": "'Blue Fire' or Buy_Blue_Fire or (blue_fire_arrows and can_use(Blue_Fire_Arrows))",
     "can_melt_red_ice": "Blue_Fire or (blue_fire_arrows and (is_adult or ageless_bow) and Ice_Arrows and Bow and Magic_Meter)",
@@ -39,7 +40,7 @@
     "Fairy": "'Fairy' or Buy_Fairys_Spirit",
     # "Big_Poe": "'Big Poe'",
 
-    "can_refill_bombchus": "Buy_Bombchu_5 or Buy_Bombchu_10 or Buy_Bombchu_20 or Bombchu_Drop",
+    "can_refill_bombchus": "Buy_Bombchu_1 or Buy_Bombchu_3 or Buy_Bombchu_5 or Buy_Bombchu_8 or Buy_Bombchu_10 or Buy_Bombchu_15 or Buy_Bombchu_20 or Buy_Bombchu_30 or Bombchu_Drop",
     "has_bombchus": "found_bombchus and (free_bombchu_drops or can_refill_bombchus)",
     "found_bombchus": "Bombchu_Bag or (bombchu_bag == 'off' and Bomb_Bag)",
     "has_both_explosives": "Bombs and has_bombchus",

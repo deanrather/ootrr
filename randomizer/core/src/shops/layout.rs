@@ -2,6 +2,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::error::{Error as E, Res};
 use crate::rng::Rng;
+use crate::shops::ammo;
 use crate::shops::data::{table, Slot, Table};
 use crate::shops::plan::{Kinds, Level, Opts, MOST};
 use crate::shops::price;
@@ -92,7 +93,7 @@ pub fn right_side(t: &Table, s: &Slot) -> bool {
     t.shop(&s.shop).is_some_and(|sh| sh.deal_order.iter().take(4).any(|i| *i == s.slot))
 }
 
-fn group(t: &Table, s: &Slot) -> usize {
+pub(super) fn group(t: &Table, s: &Slot) -> usize {
     if right_side(t, s) {
         RIGHT
     } else {
@@ -103,14 +104,13 @@ fn group(t: &Table, s: &Slot) -> usize {
 fn deal_slots(t: &Table, o: &Opts, room: Room, rng: &mut Rng, forced: &[String]) -> (BS<String>, usize) {
     let mut all: Vec<(usize, usize, String)> = Vec::new();
     for (si, sh) in t.shops.iter().enumerate().filter(|(_, s)| s.deals) {
-        let top: u64 = u64::from(MOST) - u64::from(sh.shop == CHU_SHOP);
         let n: usize = match o.level {
             Level::Deals(n) => n as usize,
-            Level::Random if si == 0 => 1 + rng.below(top) as usize,
-            Level::Random => rng.below(top + 1) as usize,
+            Level::Random if si == 0 => 1 + rng.below(u64::from(MOST)) as usize,
+            Level::Random => rng.below(u64::from(MOST) + 1) as usize,
             _ => 0,
         };
-        for (k, i) in sh.deal_order.iter().take(n.min(top as usize)).enumerate() {
+        for (k, i) in sh.deal_order.iter().take(n).enumerate() {
             if let Some(s) = t.at(&sh.shop, *i) {
                 all.push((k, si, s.name.clone()));
             }
@@ -134,6 +134,7 @@ fn deal_slots(t: &Table, o: &Opts, room: Room, rng: &mut Rng, forced: &[String])
     for f in forced.iter().filter(|f| t.slots.iter().any(|s| &s.name == *f)) {
         out.insert(f.clone());
     }
+    ammo::open_shelves(t, &ammo::kinds(o.chus), &mut out, forced);
     (out, cut)
 }
 
@@ -149,7 +150,6 @@ fn rupee(t: &Table, rng: &mut Rng) -> String {
     t.rupees[0].0.clone()
 }
 
-const CHU_SHOP: &str = "Market Bombchu Shop";
 const CHU_REFILLS: [&str; 3] = ["Buy Bombchu (5)", "Buy Bombchu (10)", "Buy Bombchu (20)"];
 
 pub fn own_pool(item: &str) -> Option<&'static str> {
@@ -250,6 +250,8 @@ pub fn make_with(o: &Opts, seed: &str, room: Room, forced: &[String]) -> Res<Lay
         let g: &Goods = given.get(&t.unit(s)).ok_or_else(|| E::Msg(format!("shops: {} got no goods", s.name)))?;
         places.push(Place { loc: s.name.clone(), item: g.item.clone(), actor: g.actor.clone(), price: g.price, deal: false, pool: String::new() });
     }
+    ammo::reserve(t, &ammo::kinds(o.chus), &mut places, &mut Rng::from_text(&format!("{seed}/shop ammo")));
+    ammo::repool(t, &mut places);
     Ok(Layout { places, cut })
 }
 
@@ -283,22 +285,15 @@ mod tests {
     use crate::shops::plan::Prices;
 
     fn opts(l: Level) -> Opts {
-        Opts { level: l, prices: Prices::Weighted, min: 10, max: 300, kinds: crate::shops::plan::Kinds::default() }
+        Opts { level: l, prices: Prices::Weighted, min: 10, max: 300, chus: true, ..Opts::default() }
     }
 
     fn count(l: &Layout, item: &str) -> usize {
         l.places.iter().filter(|p| !p.deal && p.item == item).count()
     }
 
-    const CHU: &str = "Market Bombchu Shop";
-    const REFILLS: [&str; 3] = ["Buy Bombchu (5)", "Buy Bombchu (10)", "Buy Bombchu (20)"];
-
     fn chu_refills(l: &Layout) -> Vec<&Place> {
-        l.places.iter().filter(|p| !p.deal && REFILLS.contains(&p.item.as_str())).collect()
-    }
-
-    fn top(shop: &str, n: u8) -> usize {
-        (n as usize).min(if shop == CHU { 7 } else { 8 })
+        l.places.iter().filter(|p| !p.deal && ammo::Kind::of(&p.item) == Some(ammo::Kind::Bombchus)).collect()
     }
 
     #[test]
@@ -330,21 +325,24 @@ mod tests {
     }
 
     #[test]
-    fn right_side_goods_mix_across_positions_and_the_left_side_keeps_them() {
+    fn right_side_goods_mix_across_positions_and_only_ammo_trades_move_left_side_goods() {
         let t: &Table = table().unwrap();
+        let trades: usize = ammo::kinds(true).len() + t.pin.len();
         for l in [Level::Shuffle, Level::Deals(1), Level::Deals(2), Level::Deals(3)] {
             let mut crossed: bool = false;
             for n in 0..20 {
                 let lay: Layout = make(&opts(l), &format!("mix{n}"), Room::any(64)).unwrap();
+                let mut moved: usize = 0;
                 for p in lay.places.iter().filter(|p| !p.deal) {
                     let s: &Slot = t.slot(&p.loc).unwrap();
                     let from: Vec<&Slot> = t.slots.iter().filter(|x| x.item == p.item).collect();
                     if right_side(t, s) {
                         crossed |= from.iter().all(|x| x.slot != s.slot);
                     } else if l == Level::Shuffle {
-                        assert!(from.iter().any(|x| x.slot == s.slot && !right_side(t, x)), "{l:?}: {} sells {} from another position", p.loc, p.item);
+                        moved += usize::from(!from.iter().any(|x| x.slot == s.slot && !right_side(t, x)));
                     }
                 }
+                assert!(moved <= 2 * trades, "{l:?} {n}: {moved} left side shelves sell goods from another position");
             }
             assert!(crossed, "{l:?}: right side goods never left their shelf position");
         }
@@ -372,30 +370,30 @@ mod tests {
     }
 
     #[test]
-    fn deals_take_the_first_slots_of_each_shop_at_most_7_in_the_bombchu_shop_and_keep_the_needed_goods() {
+    fn deals_take_the_first_slots_of_each_shop_and_keep_the_needed_goods() {
         let t: &Table = table().unwrap();
         for n in 1..=8u8 {
             for s in 0..6 {
                 let l: Layout = make(&opts(Level::Deals(n)), &format!("d{n} {s}"), Room::any(64)).unwrap();
                 assert_eq!(l.places.len(), 64);
-                let want: usize = t.shops.iter().filter(|sh| sh.deals).map(|sh| top(&sh.shop, n)).sum();
-                assert_eq!(l.deal_count(), want, "deals {n}");
+                assert_eq!(l.deal_count(), (8 * n as usize).min(57), "deals {n}");
                 assert!(!chu_refills(&l).is_empty(), "deals {n} {s}: no open shelf sells a Bombchu refill");
                 for sh in t.shops.iter() {
                     for (k, i) in sh.deal_order.iter().enumerate() {
                         let slot = t.at(&sh.shop, *i).unwrap();
                         let p: &Place = l.get(&slot.name).unwrap();
-                        assert_eq!(p.deal, sh.deals && k < top(&sh.shop, n), "{} {i}", sh.shop);
+                        assert!(n == 8 || p.deal == (sh.deals && k < n as usize), "{} {i}", sh.shop);
                         if p.deal {
+                            let back: bool = t.keep.iter().any(|k| ammo::Kind::of(k).is_none() && own_pool(k) == Some(p.pool.as_str()) && count(&l, k) == 0);
                             match own_pool(&slot.item) {
-                                Some(own) => assert_eq!(p.pool, own, "{}", slot.name),
-                                None => assert!(t.rupees.iter().any(|r| r.0 == p.pool), "{}", slot.name),
+                                Some(own) => assert!(p.pool == own || (back && ammo::Kind::of(&slot.item).is_some()), "{}", slot.name),
+                                None => assert!(back || t.rupees.iter().any(|r| r.0 == p.pool), "{}", slot.name),
                             }
                             assert!((10..=300).contains(&p.price) && p.price % 5 == 0);
                         }
                     }
                 }
-                for k in t.keep.iter().filter(|k| n <= 4 || own_pool(k).is_some()) {
+                for k in t.keep.iter().filter(|k| ammo::Kind::of(k).is_none() && (n <= 4 || own_pool(k).is_some())) {
                     let pooled: bool = l.places.iter().any(|p| p.deal && own_pool(k) == Some(p.pool.as_str()));
                     assert!(count(&l, k) >= 1 || pooled, "{k} lost at deals {n}");
                 }
@@ -493,49 +491,47 @@ mod tests {
     }
 
     #[test]
-    fn affordable_and_weighted_prices_give_the_base_branch_layouts() {
+    fn affordable_and_weighted_prices_keep_their_pinned_layouts() {
         let seeds: [&str; 3] = ["pin a", "pin b", "pin c"];
         let cases: [(Opts, u64); 5] = [
-            (Opts { prices: Prices::Affordable, min: 10, max: 10, ..opts(Level::Deals(4)) }, 0x2cc1_b903_8b46_d35a),
-            (Opts { prices: Prices::Affordable, min: 10, max: 10, ..opts(Level::Deals(2)) }, 0xd079_176a_4383_7e6f),
-            (Opts { min: 0, max: 95, ..opts(Level::Deals(4)) }, 0xdf6c_4291_49c0_1704),
-            (Opts { min: 10, max: 500, ..opts(Level::Deals(2)) }, 0x00e9_6aa5_208f_0f40),
-            (Opts { min: 10, max: 995, kinds: crate::shops::plan::Kinds::ALL, ..opts(Level::Deals(4)) }, 0x45c4_fb73_3fd0_470c),
+            (Opts { prices: Prices::Affordable, min: 10, max: 10, ..opts(Level::Deals(4)) }, 15696578921513769679),
+            (Opts { prices: Prices::Affordable, min: 10, max: 10, ..opts(Level::Deals(2)) }, 16186281887539705715),
+            (Opts { min: 0, max: 95, ..opts(Level::Deals(4)) }, 10167284024347454723),
+            (Opts { min: 10, max: 500, ..opts(Level::Deals(2)) }, 6057373612126928084),
+            (Opts { min: 10, max: 995, kinds: crate::shops::plan::Kinds::ALL, ..opts(Level::Deals(4)) }, 3354409089998192687),
         ];
-        for (o, want) in cases {
-            assert_eq!(fingerprint(&o, &seeds), want, "{o:?}");
-        }
+        let got: Vec<u64> = cases.iter().map(|(o, _)| fingerprint(o, &seeds)).collect();
+        let want: Vec<u64> = cases.iter().map(|(_, w)| *w).collect();
+        assert_eq!(got, want);
     }
 
     #[test]
-    fn shuffle_and_1_to_4_deals_give_the_base_branch_layouts() {
+    fn shuffle_and_1_to_4_deals_keep_their_pinned_layouts() {
         let seeds: [&str; 3] = ["base a", "base b", "base c"];
         let cases: [(Level, u64); 5] = [
-            (Level::Shuffle, 0xac12_a32a_fbc5_759b),
-            (Level::Deals(1), 0x1339_8ee1_195f_11ba),
-            (Level::Deals(2), 0x58cc_3dd3_3adb_3fb6),
-            (Level::Deals(3), 0x6072_7e50_7640_836a),
-            (Level::Deals(4), 0x7a58_b221_59c8_1786),
+            (Level::Shuffle, 18436420091051641787),
+            (Level::Deals(1), 6465196979387045654),
+            (Level::Deals(2), 11420117650530861650),
+            (Level::Deals(3), 659392608474395183),
+            (Level::Deals(4), 6037426197490483068),
         ];
         let got: Vec<(Level, u64)> = cases.iter().map(|(l, _)| (*l, fingerprint(&opts(*l), &seeds))).collect();
         assert_eq!(got, cases.to_vec());
     }
 
     #[test]
-    fn eight_deals_fill_every_place_but_one_bombchu_shop_shelf_that_sells_a_bombchu_refill_and_five_deals_take_slot_0_of_every_shop() {
+    fn eight_deals_leave_shelves_in_the_early_shops_only_and_five_deals_take_slot_0_of_every_shop() {
         let t: &Table = table().unwrap();
         for s in 0..6 {
             let all: Layout = make(&opts(Level::Deals(8)), &format!("eight {s}"), Room::any(64)).unwrap();
             assert_eq!(all.places.len(), 64);
-            assert_eq!(all.deal_count(), 63);
-            let open: Vec<&Place> = all.places.iter().filter(|p| !p.deal).collect();
-            assert_eq!(open.len(), 1, "{s}");
-            assert_eq!(t.slot(&open[0].loc).unwrap().shop, CHU, "{s}: {}", open[0].loc);
-            assert!(REFILLS.contains(&open[0].item.as_str()), "{s}: the open shelf sells {}", open[0].item);
+            assert_eq!(all.deal_count(), 57);
+            for p in all.places.iter().filter(|p| !p.deal) {
+                assert!(ammo::EARLY.contains(&t.slot(&p.loc).unwrap().shop.as_str()), "{s}: {}", p.loc);
+            }
             let goods: Vec<&Place> = all.deals().filter(|p| !p.item.is_empty() || !p.actor.is_empty()).collect();
             assert!(goods.is_empty(), "{s}: {:?}", goods.first());
             let seven: Layout = make(&opts(Level::Deals(7)), &format!("seven {s}"), Room::any(64)).unwrap();
-            assert_eq!(seven.deals().filter(|p| t.slot(&p.loc).unwrap().shop == CHU).count(), 7, "{s}");
             assert!(!chu_refills(&seven).is_empty(), "{s}: 7 deals leave no Bombchu refill on an open shelf");
             let five: Layout = make(&opts(Level::Deals(5)), &format!("five {s}"), Room::any(64)).unwrap();
             for sh in t.shops.iter() {
@@ -546,20 +542,16 @@ mod tests {
     }
 
     #[test]
-    fn random_rolls_0_to_8_deals_per_shop_1_to_8_in_the_kokiri_shop_0_to_7_in_the_bombchu_shop_and_keeps_a_bombchu_refill() {
+    fn random_rolls_0_to_8_deals_per_shop_and_1_to_7_in_the_kokiri_shop() {
         let t: &Table = table().unwrap();
         let mut most: usize = 0;
         for i in 0..200 {
             let l: Layout = make(&opts(Level::Random), &format!("roll {i}"), Room::any(64)).unwrap();
-            assert!(!chu_refills(&l).is_empty(), "{i}: no open shelf sells a Bombchu refill");
             for sh in t.shops.iter() {
                 let n: usize = l.deals().filter(|p| t.slot(&p.loc).unwrap().shop == sh.shop).count();
                 assert!(n <= 8, "{i}: {} has {n}", sh.shop);
-                if sh.shop == CHU {
-                    assert!(n <= 7, "{i}: the Bombchu Shop has {n}");
-                }
                 if sh.shop == "KF Shop" {
-                    assert!(n >= 1, "{i}: the Kokiri Shop has no deal");
+                    assert!((1..=7).contains(&n), "{i}: the Kokiri Shop has {n}");
                 }
                 most = most.max(n);
             }

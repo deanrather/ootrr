@@ -293,6 +293,7 @@ mod tests {
                         for (b, id) in ids.iter().enumerate() {
                             cnt[*id] = (m >> b) & 1;
                         }
+                        crate::shops::ammo::stock(&w, &mut cnt);
                         let (o, n): (bool, bool) = (says(&w, &old_name, &cnt, age), says(&w, &new_name, &cnt, age));
                         checked += 1;
                         let have: Vec<&&str> = items.iter().enumerate().filter(|(b, _)| (m >> b) & 1 == 1).map(|x| x.1).collect();
@@ -365,6 +366,7 @@ mod tests {
         for n in items {
             cnt[w.item(n).unwrap_or_else(|| panic!("{n}"))] = 1;
         }
+        crate::shops::ammo::stock(w, &mut cnt);
         cnt
     }
 

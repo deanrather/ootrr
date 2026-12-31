@@ -387,7 +387,12 @@ mod tests {
         // The gold twins of breakables: a saved flag per location, a saved row per twin and per revealed pickup.
         ours.extend(d.pots.locs.iter().filter_map(|l| crate::pot_slice::twin::flag_of(l.refs.iter().map(|r| r.hash))).map(|f| crate::ap::saved::hash(&f)));
         // A shuffled holder that grew back on every visit gets a permanent row of its own.
-        let twins: std::collections::HashSet<u64> = d.pots.locs.iter().flat_map(|l| l.refs.iter().flat_map(|r| [crate::pot_slice::twin::twin_hash(r.hash), crate::pot_slice::twin::pick_hash(r.hash), r.hash])).collect();
+        let mut twins: std::collections::HashSet<u64> = d.pots.locs.iter().flat_map(|l| l.refs.iter().flat_map(|r| [crate::pot_slice::twin::twin_hash(r.hash), crate::pot_slice::twin::pick_hash(r.hash), r.hash])).collect();
+        let spare: crate::item_pool::free_pairs::tests::Added = crate::item_pool::free_pairs::tests::added(&d, d.cat.locs.iter().map(|l| l.name.as_str()));
+        ours.push(key(crate::item_pool::need::EMPTY_BOTTLE));
+        ours.extend(spare.flags);
+        twins.extend(spare.picks);
+        twins.extend(d.pots.locs.iter().flat_map(|l| l.refs.iter().flat_map(|r| crate::pot_slice::twin::rows_of(r.hash))));
         for ((k, x), (_, z)) in tables(a).iter().zip(tables(b).iter()) {
             let xa: &[Node] = x.as_arr().unwrap();
             let had: std::collections::HashSet<u64> = xa.iter().filter_map(|r| match r.get("Hash") {

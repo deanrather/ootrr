@@ -76,7 +76,6 @@ mod tests {
                 assert!(a.won, "{lv} {n}");
                 assert!(a.bad.is_empty(), "{lv} {n}: {:?}", a.bad);
                 assert!(g.spoiler.unwrap().contains("Shops, "));
-                assert!(!open_refills(&back).is_empty(), "{lv} {n}: no open shelf sells a Bombchu refill");
                 for (loc, e) in &back.shops {
                     if e.deal {
                         assert!(crate::shops::rules::shelf_ok(&d, &e.item), "{loc} {}", e.item);
@@ -111,15 +110,9 @@ mod tests {
             let deals: usize = back.shops.values().filter(|e| e.deal).count();
             match lv {
                 "deals_5" => assert_eq!(deals, 40, "{n}"),
-                "deals_8" => {
-                    assert_eq!(deals, 63, "{n}");
-                    let open: Vec<&String> = back.shops.iter().filter(|(_, e)| !e.deal).map(|(loc, _)| loc).collect();
-                    assert_eq!(open.len(), 1, "{n}: {open:?}");
-                    assert!(open[0].starts_with("Market Bombchu Shop "), "{n}: {}", open[0]);
-                }
+                "deals_8" => assert_eq!(deals, 57, "{n}"),
                 _ => assert!(deals >= 1, "{n}"),
             }
-            assert!(!open_refills(&back).is_empty(), "{lv} {n}: no open shelf sells a Bombchu refill");
             for (loc, e) in back.shops.iter().filter(|(_, e)| e.deal) {
                 assert_eq!(back.placements.get(loc), Some(&e.item), "{lv} {n}");
             }
@@ -143,13 +136,28 @@ mod tests {
     );
 
     #[test]
-    fn an_eight_deal_mod_with_one_bombchu_refill_shelf_builds_and_passes_flow_loads() {
+    fn feat_eight_deals_with_five_trials_make_58_deals_and_a_seed_that_wins() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = with(&[("shuffle_shops", "deals_8"), ("shuffle_chests", "all")]);
+        s.set(crate::ganon_trials::COUNT, Value::Int(5)).unwrap();
+        for n in 0..3 {
+            let g: Generated = generate_data(&d, &s, &format!("five trials {n}"), &GenOpts::default()).unwrap_or_else(|e| panic!("{n}: {e}"));
+            let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+            assert_eq!(back.shops.values().filter(|e| e.deal).count(), 58, "{n}");
+            let a: Audit = audit(&d, &back).unwrap();
+            assert!(a.won && a.bad.is_empty(), "{n}: {:?}", a.bad);
+        }
+    }
+
+    #[test]
+    fn an_eight_deal_mod_with_bombchus_in_logic_builds_and_passes_flow_loads() {
         let Some(mut rf) = crate::scrub_prices::tests::game() else { return };
         let r: std::path::PathBuf = ootrr_game::test_romfs::path();
         let d: Data = Data::load().unwrap();
-        let s: Settings = with(&[("shuffle_shops", "deals_8"), ("shuffle_chests", "all")]);
+        let mut s: Settings = with(&[("shuffle_shops", "deals_8"), ("shuffle_chests", "all")]);
+        s.set(crate::slice::bombchus::SETTING, Value::Bool(true)).unwrap();
         let sf: SeedFile = generate_data(&d, &s, "eight mod", &GenOpts::default()).unwrap().seed_file;
-        assert_eq!(sf.shops.values().filter(|e| e.deal).count(), 63);
+        assert_eq!(sf.shops.values().filter(|e| e.deal).count(), 57);
         assert_eq!(open_refills(&sf).len(), 1, "the eight deal seed keeps no Bombchu refill shelf");
         let load: std::path::PathBuf = std::env::temp_dir().join(format!("s8_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&load);

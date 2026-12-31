@@ -105,9 +105,14 @@ mod tests {
                         assert_eq!(now.price, crate::item_pool::junk_fill::price(r.tier), "{}", now.loc);
                         junk += 1;
                     }
-                    None => {
+                    None if now.deal && was.deal => {
                         assert_eq!(now.price, was.price, "{}", now.loc);
-                        kept += usize::from(now.deal);
+                        kept += 1;
+                    }
+                    None if now.deal => assert!(drawn.deals().any(|p| p.price == now.price && p.pool == now.pool), "{}", now.loc),
+                    None => {
+                        assert!(!was.deal || crate::shops::ammo::Kind::of(&now.item).is_some(), "{} sells {}", now.loc, now.item);
+                        assert!(table().unwrap().slots.iter().any(|x| x.item == now.item && x.price == now.price), "{}", now.loc);
                     }
                 }
             }
@@ -118,7 +123,7 @@ mod tests {
 
     #[test]
     fn a_layout_survives_the_seed_file() {
-        let o: Opts = Opts { level: Level::Deals(1), prices: Prices::Weighted, min: 20, max: 400, kinds: crate::shops::plan::Kinds::default() };
+        let o: Opts = Opts { level: Level::Deals(1), prices: Prices::Weighted, min: 20, max: 400, ..Opts::default() };
         let mut l: Layout = make(&o, "seed rt", crate::shops::layout::Room::any(64)).unwrap();
         let got: BM<String, String> = l.deals().map(|p| (p.loc.clone(), "Boomerang".to_string())).collect();
         fill_deals(&mut l, &got).unwrap();

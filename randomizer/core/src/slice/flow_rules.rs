@@ -333,7 +333,7 @@ mod tests {
         assert!(!goron(&[open], &both));
         assert!(goron(&[], &["Bombchus (10)","Bombchus (5)", "Bombchus (20)"]));
         let line: &str = crate::slice::world_files::overworld_text().lines().find(|l| l.contains("\"GC Rolling Goron as Child\":")).unwrap();
-        assert_eq!(line.trim(), "\"GC Rolling Goron as Child\": \"is_child and Bomb_Bag\",");
+        assert_eq!(line.trim(), "\"GC Rolling Goron as Child\": \"is_child and Bomb_Bag and can_refill_bombs\",");
     }
 
     #[test]
