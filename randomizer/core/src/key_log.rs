@@ -31,7 +31,7 @@ pub use content::{cards, Plan, PLACES};
 pub use quest::{Objective, Quest, Task};
 pub use tally::{tag as tally_tag, Tally};
 
-use card::{done_exp, Kind as Ck, Rule, ANY_FLAG, DONE, OURS, READY, STEP};
+use card::{done_exp, Kind as Ck, Rule, ANY_FLAG, DONE, OURS, READY, START, STEP};
 
 pub const MENU_PACK: &str = "Pack/Bootup.Nin_Ounce_NVN2.pack.zs";
 pub const MENU_FILE: &str = "Game/UI/ChallengeMenu/ChallengeMenuTable/ChallengeMenuTable.game__ui__ChallengeMenuTable.bgyml";
@@ -430,7 +430,7 @@ pub fn add_get_check(b: &mut Bf, cards: &[Card]) -> Res<usize> {
     let marked: Vec<&Card> = ruled(cards).map(|(c, _)| c).collect();
     for c in marked.into_iter().rev() {
         let done: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(&c.id, DONE, true)) })?;
-        next = rule_switch(f, &c.id, done, next)?;
+        next = done_switch(f, &c.id, done, next)?;
     }
     for t in tallies(cards) {
         next = tally::recompute(f, t, next)?;
@@ -502,13 +502,24 @@ fn add_arrivals(b: &mut Bf, entries: &BS<String>) -> Res<usize> {
     Ok(entries.len())
 }
 
-fn rule_switch(f: &mut Flow, id: &str, yes: u16, no: u16) -> Res<u16> {
-    flag_switch(f, done_exp(id), true, yes, no)
+fn done_switch(f: &mut Flow, id: &str, ask: u16, skip: u16) -> Res<u16> {
+    let open: u16 = step_switch(f, id, DONE, skip, ask)?;
+    flag_switch(f, done_exp(id), true, open, skip)
+}
+
+fn step_switch(f: &mut Flow, id: &str, step: &str, yes: u16, no: u16) -> Res<u16> {
+    let mut params: Cont = game_data(flag(id));
+    params.items.push(("Value".to_string(), Val::Str(step.to_string())));
+    data_switch(f, "EventQueryIsGameDataEnum", params, yes, no)
 }
 
 fn flag_switch(f: &mut Flow, name: String, exp: bool, yes: u16, no: u16) -> Res<u16> {
-    let (a, q): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", if exp { "EventQueryIsGameDataBoolExp" } else { "EventQueryIsGameDataBool" })?;
     let params: Cont = if exp { Cont { items: vec![("GameDataName".to_string(), Val::Str(name))] } } else { game_data(name) };
+    data_switch(f, if exp { "EventQueryIsGameDataBoolExp" } else { "EventQueryIsGameDataBool" }, params, yes, no)
+}
+
+fn data_switch(f: &mut Flow, query: &str, params: Cont, yes: u16, no: u16) -> Res<u16> {
+    let (a, q): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", query)?;
     f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases: vec![Case { val: TRUE, ev: yes }, Case { val: FALSE, ev: no }], params: Some(params) })
 }
 
@@ -524,13 +535,14 @@ pub fn add_update(b: &mut Bf, cards: &[Card]) -> Res<u16> {
     for name in [INTRO, UPDATE] {
         let mut next: u16 = NONE;
         for c in first.iter().chain(&last).rev() {
-            let track: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&c.id, STEP)) })?;
-            next = if c.done.is_some() {
+            if c.done.is_some() {
                 let done: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&c.id, DONE)) })?;
-                rule_switch(f, &c.id, done, track)?
-            } else {
-                track
-            };
+                next = done_switch(f, &c.id, done, next)?;
+            }
+            if c.intro {
+                let track: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&c.id, STEP)) })?;
+                next = step_switch(f, &c.id, START, track, next)?;
+            }
         }
         for t in tallies(cards) {
             next = tally::recompute(f, t, next)?;
@@ -595,7 +607,8 @@ pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
 
 #[cfg(test)]
 mod tests {
-    use super::card::START;
+    use std::collections::BTreeMap as BM;
+
     use super::*;
     use crate::boss_souls::{Mode, MODES};
     use crate::medal_gate::Goal;
@@ -1550,52 +1563,78 @@ mod tests {
         Some((name.clone(), to(TRUE), to(FALSE)))
     }
 
-    fn after_tallies(f: &Flow, mut at: u16) -> u16 {
-        while rule_at(f, at).is_none() && ask_at(f, at).is_none() {
-            at = match f.events.get(usize::from(at)).map(|e| &e.kind) {
-                Some(Kind::Action { next, .. }) => *next,
-                Some(Kind::Switch { cases, .. }) => cases.iter().find(|c| c.val == FALSE).unwrap().ev,
-                _ => return at,
-            };
+    fn step_at(f: &Flow, at: u16) -> Option<(String, String, u16, u16)> {
+        let Kind::Switch { actor, query, cases, params: Some(p) } = &f.events.get(usize::from(at))?.kind else { return None };
+        if f.actors[usize::from(*actor)].queries[usize::from(*query)] != "EventQueryIsGameDataEnum" {
+            return None;
         }
-        at
+        let (Some(Val::Str(name)), Some(Val::Str(step)), Some(Val::Int(-1))) = (p.get("GameDataName"), p.get("Value"), p.get("Index")) else { panic!("a step switch in another shape") };
+        let to = |val: u32| -> u16 { cases.iter().find(|c| c.val == val).unwrap().ev };
+        Some((name.clone(), step.clone(), to(TRUE), to(FALSE)))
     }
 
-    fn boot_asks(b: &Bf, entry: &str) -> (Vec<Ask>, Vec<String>) {
-        let f: &Flow = b.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap();
-        let mut out: Vec<Ask> = Vec::new();
+    fn first_steps(v: &[Card]) -> BM<String, String> {
+        v.iter().map(|c| (flag(&c.id), c.first_step().to_string())).collect()
+    }
+
+    fn done_names<'a>(v: impl IntoIterator<Item = &'a Card>) -> BS<String> {
+        v.into_iter().map(|c| done_exp(&c.id)).collect()
+    }
+
+    fn play(f: &Flow, entry: &str, done: &BS<String>, steps: &mut BM<String, String>) -> (Vec<Ask>, Vec<String>) {
+        let mut asks: Vec<Ask> = Vec::new();
         let mut rules: Vec<String> = Vec::new();
-        let mut at: u16 = after_tallies(f, f.entries.iter().find(|e| e.name == entry).unwrap().main);
-        loop {
-            if let Some((name, yes, no)) = rule_at(f, at) {
-                let (done, after): (Ask, u16) = ask_at(f, yes).unwrap();
-                assert_eq!(ask_at(f, no).unwrap().1, after, "{name}: both answers go on to the next card");
-                rules.push(name);
-                out.push(done);
-                at = no;
+        let mut at: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
+        while at != NONE {
+            if let Some((ask, next)) = ask_at(f, at) {
+                assert_eq!(f.events[usize::from(at)].kind.params().and_then(|p| p.get("IsIgnoreCompletedChallenge")), Some(&Val::Bool(1)), "{ask:?}");
+                assert!(steps.insert(flag(&ask.0), ask.1.clone()).is_some(), "{ask:?}");
+                asks.push(ask);
+                at = next;
+            } else if let Some((name, step, yes, no)) = step_at(f, at) {
+                at = if steps[&name] == step { yes } else { no };
+            } else if let Some((name, yes, no)) = rule_at(f, at) {
+                at = if done.contains(&name) { yes } else { no };
+                rules.extend(name.starts_with("OOTRR_Done_").then_some(name));
+            } else {
+                at = match &f.events[usize::from(at)].kind {
+                    Kind::Action { next, .. } => *next,
+                    Kind::Switch { cases, .. } => cases.iter().find(|c| c.val == FALSE).unwrap().ev,
+                    k => panic!("{entry} has {k:?}"),
+                };
             }
-            let Some((ask, next)) = ask_at(f, at) else { return (out, rules) };
-            out.push(ask);
-            at = next;
         }
+        (asks, rules)
     }
 
     #[test]
-    fn the_opening_and_the_boot_update_ask_every_tracking_card_once_and_show_no_card() {
+    fn bug_an_update_asks_only_for_a_newly_done_card_and_moves_keys_on_once() {
         let Some(mut rf) = real() else { return };
         let raw: Vec<u8> = rf.read_zs(&format!("Event/EventFlow/{BOOT_FLOW}.bfevfl.zs")).unwrap();
         for v in mixes() {
             let mut b: Bf = Bf::parse(&raw).unwrap();
             add_update(&mut b, &v).unwrap();
+            let marked: Vec<&Card> = ruled(&v).map(|(c, _)| c).collect();
+            let rules: Vec<String> = marked.iter().map(|c| done_exp(&c.id)).collect();
+            let ask = |c: &Card| -> Ask { (c.id.clone(), DONE.to_string(), 1) };
+            let keys: Ask = ("OOTRR_Keys".to_string(), STEP.to_string(), 1);
+            let (none, all): (BS<String>, BS<String>) = (BS::new(), done_names(marked.iter().copied()));
             for entry in [INTRO, UPDATE] {
-                let mut want: Vec<Ask> = Vec::new();
-                for c in v.iter().filter(|c| c.step == STEP && !c.intro) {
-                    want.extend(c.done.iter().map(|_| (c.id.clone(), DONE.to_string(), 1)));
-                    want.push((c.id.clone(), STEP.to_string(), 1));
+                let f: &Flow = flow_of(&b, BOOT_FLOW);
+                let mut steps: BM<String, String> = first_steps(&v);
+                assert_eq!(play(f, entry, &none, &mut steps), (vec![keys.clone()], rules.clone()), "{entry}: the first load moves only Keys");
+                assert_eq!(play(f, entry, &none, &mut steps), (Vec::new(), rules.clone()), "{entry}: an open card asks nothing");
+                if let Some(c) = marked.first() {
+                    let one: BS<String> = done_names([*c]);
+                    assert_eq!(play(f, entry, &one, &mut steps).0, [ask(c)], "{entry}");
+                    assert_eq!(steps[&flag(&c.id)], DONE);
+                    assert!(play(f, entry, &one, &mut steps).0.is_empty(), "{entry}: a done card asks nothing");
                 }
-                want.push(("OOTRR_Keys".to_string(), STEP.to_string(), 1));
-                let rules: Vec<String> = ruled(&v).map(|(c, _)| done_exp(&c.id)).collect();
-                assert_eq!(boot_asks(&b, entry), (want, rules), "{entry}");
+                let rest: Vec<Ask> = marked.iter().skip(1).map(|c| ask(c)).collect();
+                assert_eq!(play(f, entry, &all, &mut steps).0, rest, "{entry}");
+                assert!(play(f, entry, &all, &mut steps).0.is_empty(), "{entry}: all cards done asks nothing");
+                let load: Vec<Ask> = marked.iter().map(|c| ask(c)).chain([keys.clone()]).collect();
+                assert_eq!(play(f, entry, &all, &mut first_steps(&v)).0, load, "{entry}: Keys moves last");
             }
             let f: &Flow = b.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap();
             let switches: usize = (0..f.events.len()).filter(|i| rule_at(f, *i as u16).is_some_and(|r| r.0.starts_with("OOTRR_Done_"))).count();
@@ -1629,18 +1668,16 @@ mod tests {
             let mut b: Bf = old.clone();
             let n: usize = add_get_check(&mut b, &v).unwrap();
             let f: &Flow = flow_of(&b, GET_FLOW);
-            let mut at: u16 = after_tallies(f, f.entries.iter().find(|e| e.name == GET_CHECK).unwrap().main);
-            let mut names: Vec<String> = Vec::new();
-            while let Some((name, yes, no)) = rule_at(f, at) {
-                let id: String = v.iter().find(|c| done_exp(&c.id) == name).unwrap().id.clone();
-                assert_eq!(ask_at(f, yes).unwrap(), ((id, DONE.to_string(), 0), no), "{name}");
-                let skip: Option<&Val> = f.events[usize::from(yes)].kind.params().and_then(|p| p.get("IsIgnoreCompletedChallenge"));
-                assert_eq!(skip, Some(&Val::Bool(1)), "{name}");
-                names.push(name);
-                at = no;
-            }
-            assert_eq!(names, ruled(&v).map(|(c, _)| done_exp(&c.id)).collect::<Vec<String>>());
-            assert_eq!(at, NONE, "nothing comes after the cards");
+            let marked: Vec<&Card> = ruled(&v).map(|(c, _)| c).collect();
+            let rules: Vec<String> = marked.iter().map(|c| done_exp(&c.id)).collect();
+            let ask = |c: &Card| -> Ask { (c.id.clone(), DONE.to_string(), 0) };
+            let (one, all): (BS<String>, BS<String>) = (done_names([marked[0]]), done_names(marked.iter().copied()));
+            let mut steps: BM<String, String> = first_steps(&v);
+            assert_eq!(play(f, GET_CHECK, &BS::new(), &mut steps), (Vec::new(), rules), "an open card asks nothing");
+            assert_eq!(play(f, GET_CHECK, &one, &mut steps).0, [ask(marked[0])]);
+            assert!(play(f, GET_CHECK, &one, &mut steps).0.is_empty(), "a done card asks nothing");
+            assert_eq!(play(f, GET_CHECK, &all, &mut steps).0, marked.iter().skip(1).map(|c| ask(c)).collect::<Vec<Ask>>());
+            assert!(play(f, GET_CHECK, &all, &mut steps).0.is_empty(), "all cards done asks nothing");
             let calls: Vec<u16> = check_calls(f);
             assert_eq!(calls.len(), n);
             for e in f.entries.iter().filter(|e| e.name.starts_with(WINDOW_PREFIX)) {
@@ -1650,7 +1687,7 @@ mod tests {
             }
             let was: usize = flow_of(&old, GET_FLOW).events.len();
             let recount: usize = tallies(&v).map(|t| 1 + 2 * t.flags.len()).sum();
-            assert_eq!(f.events.len(), was + 2 * ruled(&v).count() + recount + n);
+            assert_eq!(f.events.len(), was + 3 * ruled(&v).count() + recount + n);
             assert!(f.events.len() < 1000, "{} events", f.events.len());
             b.write_checked().unwrap();
             let once: Bf = b.clone();
