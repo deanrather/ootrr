@@ -1,6 +1,7 @@
 use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::floormaster_mini::{file as ai_file, files as ai_files, rename, repoint, stem as ai_stem};
+use crate::custom_enemies::hookshot_shock::is_shape;
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::custom_enemies::readback as rb;
 use crate::difficulty::size_data::SizeSpec;
@@ -236,7 +237,7 @@ impl Job<'_> {
     fn physics(&mut self) -> Res<()> {
         let src: String = comp(self.base, &self.actor, PHYSICS_KEY)?.ok_or_else(|| E::Msg(format!("enemy sizes: {} has no physics file", self.kind)))?;
         let dodongo: bool = self.has_dodongo_param()?;
-        let es: Vec<Entry> = sh::physics_entries_skip(self.base, self.kind, self.class, &src, self.spec.scale as f32, &|at| dodongo && at.contains("_Atk_Bullet."))?;
+        let es: Vec<Entry> = sh::physics_entries_skip(self.base, self.kind, self.class, &src, self.spec.scale as f32, &|at| is_shape(at) || (dodongo && at.contains("_Atk_Bullet.")))?;
         for e in es {
             if self.out.iter().any(|o| o.name == e.name) {
                 return Err(E::Msg(format!("enemy sizes: {} would be written twice", e.name)));

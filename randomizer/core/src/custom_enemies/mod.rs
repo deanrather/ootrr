@@ -15,6 +15,7 @@ pub mod gerudo;
 pub mod gohma_laser;
 pub mod guay;
 pub mod gossip_missile;
+pub mod hookshot_shock;
 pub mod kamikaze_keese;
 pub mod kit;
 pub mod knuckles;
@@ -143,6 +144,7 @@ pub fn sources() -> Vec<String> {
         out.extend((f.sources)());
     }
     out.extend(skin::sources());
+    out.extend(hookshot_shock::sources());
     out
 }
 
@@ -481,7 +483,9 @@ mod tests {
         assert!(l.iter().all(|s| all.contains(s)));
         let sk: Vec<String> = skin::sources();
         assert!(sk.iter().all(|s| all.contains(s)));
-        assert_eq!(all.len(), n + v.len() + g.len() + l.len() + sk.len());
+        let hs: Vec<String> = hookshot_shock::sources();
+        assert!(hs.iter().all(|s| all.contains(s)));
+        assert_eq!(all.len(), n + v.len() + g.len() + l.len() + sk.len() + hs.len());
         assert!(all.contains(&leevers::GLOBAL.to_string()) && all.contains(&beamos::MODEL_SRC.to_string()) && all.contains(&skull_kid::DEATH_PROC.to_string()));
     }
 
