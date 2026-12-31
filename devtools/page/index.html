@@ -655,6 +655,37 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-changes { margin: 4px 0; padding-left: 20px; }
 .ft-changes li { margin: 3px 0; }
 @media (max-width: 900px) { .ft-mid { flex-direction: column; } .ft-side { width: auto; max-height: 40vh; border-left: 0; border-top: 1px solid var(--line); } }
+#panel-move-designer { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#md-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#md-root button:disabled { opacity: .45; cursor: not-allowed; }
+.md-donors { font-size: 12px; gap: 4px 6px; }
+.md-chip { padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--soft); font-size: 11.5px; }
+.md-notes { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.md-notes:empty { display: none; }
+.md-notes button, .md-send + .ft-note button { margin-left: 8px; }
+.md-mid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 1fr) minmax(300px, 1.6fr) minmax(300px, 1.3fr); }
+.md-pane { min-width: 0; min-height: 0; overflow-y: auto; padding: 12px 14px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.md-pane > * { flex: none; }
+.md-pane h2 { font-size: 15px; margin: 0; }
+.md-pane h4 { margin: 10px 0 0; font-size: 12.5px; }
+.md-search { width: 100%; font-size: 12.5px; }
+.md-num { width: 78px; }
+.md-from { width: 230px; }
+.md-rate { width: 120px; }
+.md-lists { display: flex; flex-direction: column; gap: 3px; }
+.md-item { text-align: left; overflow-wrap: anywhere; }
+.md-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.md-send { margin-top: 12px; }
+.md-fx { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.md-fx.on { border-color: var(--hot); }
+.md-fx-name { text-align: left; overflow-wrap: anywhere; min-width: 0; }
+.md-fx .ft-picker-meta { flex: 0 0 100%; overflow-wrap: anywhere; }
+.md-fx .md-acts button { font-size: 11.5px; padding: 1px 6px; }
+.md-beat { display: flex; align-items: center; gap: 4px; }
+.md-weapon, .md-pick { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.md-weapon { margin-top: 10px; }
+.md-pick { padding: 3px 8px; font-size: 12.5px; }
+@media (max-width: 900px) { .md-mid { display: block; overflow-y: auto; } .md-pane { border-right: 0; border-bottom: 1px solid var(--line); } }
 #sc-panel { display: none; flex: 1; min-height: 0; overflow: auto; padding: 14px; flex-direction: column; gap: 12px; }
 #actor-mod-live { margin-left: auto; }
 .sz-wrap { width: 100%; max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
@@ -1478,7 +1509,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 
   <div id="panel-actor-mod">
     <div id="actor-mod-bar" class="sub-bar">
-      <div id="actor-mod-subtabs" class="sub-tabs"><button class="on" data-sub="color">Color</button><button data-sub="scale">Scale</button><button data-sub="behavior">Enemy Behavior</button></div>
+      <div id="actor-mod-subtabs" class="sub-tabs"><button class="on" data-sub="color">Color</button><button data-sub="scale">Scale</button><button data-sub="behavior">Enemy Behavior</button><button data-sub="move_designer">Move Designer</button></div>
       <div id="actor-mod-live" class="rc-row">
         <span id="rc-dot" class="rc-dot"></span>
         <span id="rc-conn" class="rc-msg">checking game...</span>
@@ -1488,6 +1519,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
     </div>
     <div id="sc-panel"></div>
     <div id="panel-behavior"><div id="ft-root"></div></div>
+    <div id="panel-move-designer"><div id="md-root"></div></div>
   <div id="panel-recolor">
     <div class="rc-wrap">
       <div class="rc-bar">
@@ -1753,6 +1785,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 <script src="score_frame.js"></script>
 <script src="ui_editor.js"></script>
 <script src="fight.js"></script>
+<script src="move_designer.js"></script>
 <script src="actors_view.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>
