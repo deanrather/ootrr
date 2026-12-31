@@ -763,6 +763,135 @@ fn with_the_checks_off_showing_one_to_nobody_still_switches_and_one_item_stays_p
     }
 }
 
+fn wrapped(rf: &mut Romfs, name: &str, f: Flow) -> Bf {
+    let raw: Vec<u8> = rf.read_zs(&format!("Event/EventFlow/{name}.bfevfl.zs")).unwrap();
+    let mut b: Bf = Bf::parse(&raw).unwrap();
+    b.flows[0] = f;
+    b
+}
+
+fn marked(rf: &mut Romfs) -> (HM<String, Flow>, HM<String, Flow>) {
+    use crate::open_world::trade::{edit, sword, BIGGORON, TALON};
+    let mut old: HM<String, Flow> = patched(rf);
+    one(rf, &mut old, TALON, &|b: &mut Bf| edit(TALON, b));
+    let mut big: Bf = wrapped(rf, BIGGORON, old[BIGGORON].clone());
+    sword(&mut big).unwrap();
+    old.insert(BIGGORON.to_string(), big.flows.remove(0));
+    let mut new: HM<String, Flow> = old.clone();
+    for name in hand_in::flows() {
+        let mut b: Bf = wrapped(rf, name, old[name].clone());
+        assert_eq!(hand_in::mark_bf(&mut b, name).unwrap(), hand_in::HAND_INS.iter().filter(|h| h.1 == name).count(), "{name}");
+        assert!(hand_in::mark_bf(&mut b, name).is_err(), "{name}");
+        assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), b, "{name}");
+        new.insert(name.to_string(), b.flows.remove(0));
+    }
+    (old, new)
+}
+
+fn flagged(r: &std::path::Path, fl: HM<String, Flow>) -> Sim {
+    use crate::flow_sim::db::{Def, Ty};
+    let mut s: Sim = sim(r, fl).unwrap();
+    for name in hand_in::flags().into_iter().chain([crate::open_world::trade::GIVEN.to_string()]) {
+        let h: u32 = s.db.reg(&name);
+        s.db.defs.insert(h, Def { ty: Ty::Bool, dv: V::B(false), vals: Vec::new(), exp: Vec::new() });
+    }
+    s
+}
+
+fn given(f: &Fin) -> Vec<String> {
+    hand_in::flags().into_iter().filter(|x| f.m.writes.get(x).map(|v| v.as_str()) == Some("true")).collect()
+}
+
+#[test]
+fn feat_each_taken_item_sets_its_own_hand_in_flag_and_a_refused_offer_sets_none() {
+    let Some(r) = root() else { return };
+    let mut rf: Romfs = Romfs::open(&r).unwrap();
+    let (_, fl): (HM<String, Flow>, HM<String, Flow>) = marked(&mut rf);
+    let mut s: Sim = flagged(&r, fl);
+    for ((flow, entry, shown), (item, at, _)) in HANDS[1..].iter().zip(&hand_in::HAND_INS[1..9]) {
+        assert_eq!((*flow, *shown), (*at, format!("Item_{item}").as_str()));
+        let fins: Vec<Fin> = run(&mut s, &scene(flow, entry, &[(STEP, "Step07")], &[*shown])).unwrap();
+        let took = |f: &Fin| -> bool { granted(f, shown) == -1 };
+        assert!(fins.iter().any(took), "{item}");
+        assert!(*flow == "Dm_DeathMtTrail_0050" || fins.iter().any(|f| !took(f)), "{item} cannot be refused");
+        for f in &fins {
+            let want: Vec<String> = if took(f) { vec![hand_in::flag(item)] } else { Vec::new() };
+            assert_eq!(given(f), want, "{item}");
+        }
+    }
+}
+
+#[test]
+fn feat_talon_waking_and_biggorons_gift_set_the_first_and_the_last_hand_in_flag() {
+    use crate::open_world::trade::{BIGGORON, CROWED, GIVEN, GIVEN_PREFIX, SWORD_GIVE, TALON};
+    let Some(r) = root() else { return };
+    let mut rf: Romfs = Romfs::open(&r).unwrap();
+    let (_, mut fl): (HM<String, Flow>, HM<String, Flow>) = marked(&mut rf);
+    let f: &mut Flow = fl.get_mut(BIGGORON).unwrap();
+    let give: u16 = idx(f.events.iter().position(|e| e.name == SWORD_GIVE).unwrap()).unwrap();
+    let paid: u16 = idx(f.events.iter().position(|e| e.name.starts_with(GIVEN_PREFIX) && matches!(e.kind, Kind::Action { .. })).unwrap()).unwrap();
+    assert!(matches!(f.events[usize::from(give)].kind, Kind::Sub { next, .. } if next == paid));
+    crate::door_fix::retarget(f, give, paid);
+    let mut s: Sim = flagged(&r, fl);
+    let show: &str = "Npc_Hylia_Talon_Adult_ShowPocketCucco";
+    let fins: Vec<Fin> = run(&mut s, &scene(TALON, show, &[(CROWED, "false")], &["Item_PocketCucco"])).unwrap();
+    assert!(!fins.is_empty() && fins.iter().all(|f| given(f) == ["OOTRR_TradeGiven_PocketCucco"] && granted(f, "Item_PocketCucco") == 0));
+    for paid in ["false", "true"] {
+        let fins: Vec<Fin> = run(&mut s, &scene(BIGGORON, "SubEvent_GetSwordBigGoron_Step11", &[(STEP, "Step11"), (GIVEN, paid)], &["Item_ClaimCheck"])).unwrap();
+        assert_eq!(fins.iter().any(|f| !given(f).is_empty()), paid == "false");
+        for f in &fins {
+            let now: bool = f.m.writes.get(GIVEN).map(|v| v.as_str()) == Some("true");
+            let want: Vec<&str> = if now { vec!["OOTRR_TradeGiven_ClaimCheck"] } else { Vec::new() };
+            assert_eq!(given(f), want, "paid before: {paid}");
+        }
+    }
+}
+
+#[test]
+fn feat_the_hand_in_flags_change_no_event_but_the_one_before_and_no_flow_the_game_must_load() {
+    use crate::flow_extra::analyzed::{Need, Reach};
+    use crate::flow_extra::sim::Over;
+    use crate::flow_sim::load::Disk;
+    let Some(r) = root() else { return };
+    let mut rf: Romfs = Romfs::open(&r).unwrap();
+    let (old, new): (HM<String, Flow>, HM<String, Flow>) = marked(&mut rf);
+    let needs = |flows: &HM<String, Flow>| -> Vec<Need> {
+        let mut src: Over = Over { disk: Disk::new(Romfs::open(&r).unwrap(), None, Vec::new()), flows: flows.clone() };
+        let mut reach: Reach = Reach::new(&mut src);
+        hand_in::flows().iter().flat_map(|n| flows[*n].entries.iter().map(|e| (*n, e.name.clone())).collect::<Vec<(&str, String)>>()).map(|(n, e)| reach.need(n, &e).unwrap()).collect()
+    };
+    assert_eq!(needs(&old), needs(&new));
+    for name in hand_in::flows() {
+        let (a, b): (&Flow, &Flow) = (&old[name], &new[name]);
+        let n: usize = hand_in::HAND_INS.iter().filter(|h| h.1 == name).count();
+        assert_eq!((&a.entries, b.events.len()), (&b.entries, a.events.len() + n), "{name}");
+        assert_eq!(a.events.iter().zip(&b.events).filter(|(x, y)| x != y).count(), n, "{name}");
+    }
+}
+
+#[test]
+fn only_a_build_with_the_trade_shuffle_stages_the_hand_in_flags() {
+    let at = |name: &str| -> usize { crate::slice::stages::STAGES.iter().position(|s| s.0 == name).unwrap() };
+    assert!(at("trade hand in flags") < at("threads of time keys"));
+    let Some(r) = root() else { return };
+    let mut rf: Romfs = Romfs::open(&r).unwrap();
+    let work: PB = std::env::temp_dir().join("ootrr_trade_hand_in_none");
+    for checks in [false, true] {
+        let mut more: Vec<Out> = Vec::new();
+        hand_in::stage_flags(&mut rf, &mut more, checks).unwrap();
+        assert_eq!(more.iter().map(|o| o.path.as_str()).collect::<Vec<&str>>(), if checks { vec![crate::chest_slot::LIST] } else { Vec::new() });
+        let mut late: Vec<Out> = Vec::new();
+        crate::open_world::trade::stage_late(&mut rf, &mut late, &work).unwrap();
+        stage(&mut rf, &mut late, &work, checks).unwrap();
+        let mut n: usize = 0;
+        for o in late.iter().filter(|o| o.path.ends_with(".bfevfl.zs")) {
+            let b: Bf = Bf::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            n += b.flows.iter().flat_map(|f| &f.events).filter(|e| crate::open_world::guard::text(&e.kind, "GameDataName").is_some_and(|x| x.starts_with("OOTRR_TradeGiven_"))).count();
+        }
+        assert_eq!(n, if checks { 10 } else { 0 });
+    }
+}
+
 #[test]
 fn every_trade_npc_talk_follows_the_trade_item_out() {
     let Some(r) = root() else { return };

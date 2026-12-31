@@ -828,6 +828,7 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, checks
         for flow in NPCS {
             crate::story_skip::stage_late(rf, late, work, flow, |b| npc_bf(b, flow).map(|_| ()))?;
         }
+        hand_in::stage(rf, late, work)?;
     }
     crate::story_skip::stage_late(rf, late, work, SHOW_FLOW, |b| show(b, checks))?;
     crate::story_skip::stage_late(rf, late, work, GET_FLOW, |b| get(b, checks))?;
@@ -863,6 +864,7 @@ fn late_plain(rf: &Romfs, late: &mut Vec<Out>, work: &std::path::Path, path: &st
     Ok(())
 }
 
+pub mod hand_in;
 pub mod menu;
 pub mod text;
 pub mod woods;
