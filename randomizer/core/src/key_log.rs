@@ -765,6 +765,52 @@ mod tests {
     }
 
     #[test]
+    fn feat_either_volvagia_flag_counts_and_all_nine_defeats_complete_mighty_foes() {
+        use crate::flow_sim::{db::Db, expr, state::{State, V}};
+        let Some(mut rf) = real() else { return };
+        let raw: Vec<u8> = rf.read_zs(LIST).unwrap();
+        let state = |f: &str, on: bool| -> (u32, V) {
+            if let Some((tag, _)) = crate::boss_kills::ALL.iter().find(|(_, n)| *n == f) {
+                let a: &crate::boss_shuffle::arena::Arena = crate::boss_shuffle::arena::ARENAS.iter().find(|a| a.tag == *tag).unwrap();
+                return (hash_name(&format!("Step_{}", a.quest)), V::E(hash_name(a.steps[if on { 2 } else { 1 }])));
+            }
+            let f: &str = if f == "OOTRR_DefeatedVolvagia_Exp" { "HaveDefeatedEnemy_Enemy_DungeonBoss_Volvagia" } else { f };
+            match f.strip_prefix("HaveDefeatedEnemy_") {
+                Some(boss) => (hash_name(&format!("DefeatedEnemyNum.{boss}")), V::I(i64::from(on))),
+                None => (hash_name(f), V::B(on)),
+            }
+        };
+        for souls in MODES {
+            let all: Vec<Card> = cards(&Plan { souls, ..Plan::default() }).unwrap();
+            let v: Vec<Card> = all.into_iter().filter(|c| c.id.starts_with("OOTRR_MightyFoes")).collect();
+            assert_eq!(v.len(), 10);
+            let mut y: Byml = Byml::parse(&crate::boss_souls::room::add_flags(&raw, souls).unwrap()).unwrap();
+            crate::start_defaults::apply(&mut y, &crate::boss_kills::edits()).unwrap();
+            add_flags(&mut y, &v).unwrap();
+            check_flags(&y, &v).unwrap();
+            let db: Db = Db::from_list(&y).unwrap();
+            let volvagia: u32 = hash_name("OOTRR_DefeatedVolvagia_Exp");
+            for (enemy, dm) in [(false, false), (true, false), (false, true), (true, true)] {
+                let mut st: State = State::new();
+                st.v.insert(hash_name("DefeatedEnemyNum.Enemy_DungeonBoss_Volvagia"), V::I(i64::from(enemy)));
+                st.v.insert(hash_name("DefeatedEnemyNum.Dm_Enemy_DungeonBoss_Volvagia"), V::I(i64::from(dm)));
+                assert_eq!(expr::truth(&db, &st, volvagia, 0), Some(enemy || dm), "{enemy} {dm}");
+            }
+            let wants = |c: &Card| -> Vec<String> { c.done.as_ref().unwrap().wants.iter().map(|w| w.0.clone()).collect() };
+            let need: Vec<String> = wants(&v[0]);
+            assert_eq!(need.len(), 9 + souls.bosses().len());
+            for open in need.iter().map(Some).chain([None]) {
+                let mut st: State = State::new();
+                st.v.extend(need.iter().map(|f| state(f, Some(f) != open)));
+                for c in &v {
+                    let want: bool = open.is_none_or(|f| !wants(c).contains(f));
+                    assert_eq!(expr::truth(&db, &st, hash_name(&done_exp(&c.id)), 0), Some(want), "{} without {open:?}", c.id);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_formula_that_reads_a_missing_flag_or_a_number_stops_the_build() {
         let Some(mut rf) = real() else { return };
         let base: Byml = rf.read_byml(LIST).unwrap();
@@ -937,7 +983,7 @@ mod tests {
         let mut plain: Byml = Byml::parse(&raw).unwrap();
         add_flags(&mut plain, &v).unwrap();
         let e: String = check_flags(&plain, &v).unwrap_err().to_string();
-        for name in [crate::triforce::COUNTER, "Ootrr_Silver_Fire_Count"] {
+        for name in [crate::triforce::COUNTER, "Ootrr_Silver_Fire_Count", "Ootrr_BossSoul_Gohma"] {
             assert!(e.contains(name), "{name}: {e}");
         }
     }
@@ -970,7 +1016,7 @@ mod tests {
     fn feat_a_triforce_hunt_build_has_the_piece_counter_before_its_card_reads_it() {
         let order: Vec<&str> = crate::slice::stages::STAGES.iter().map(|s| s.0).collect();
         let at = |n: &str| -> usize { order.iter().position(|x| *x == n).unwrap() };
-        for before in ["boss souls", "silver rupee rooms", "triforce hunt"] {
+        for before in ["boss souls", "silver rupee rooms", "triforce hunt", "start defaults"] {
             assert!(at(before) < at("threads of time keys"), "{before}");
         }
         let Some(mut rf) = real() else { return };
@@ -981,6 +1027,7 @@ mod tests {
         assert!(stage(&mut rf, &mut bare, &log).unwrap_err().to_string().contains(crate::triforce::COUNTER));
         let mut more: Vec<Out> = Vec::new();
         crate::triforce::stage(&mut rf, HUNT, std::path::Path::new("no staged folder"), &mut more).unwrap();
+        crate::start_defaults::stage(&mut rf, &mut more, &crate::boss_kills::edits()).unwrap();
         stage(&mut rf, &mut more, &log).unwrap();
         for lang in crate::hints::languages(&rf).unwrap() {
             let o: &Out = more.iter().find(|o| o.path == lang).unwrap();

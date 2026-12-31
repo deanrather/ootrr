@@ -12,6 +12,7 @@ use crate::flags::{hash_name, FlagList};
 use crate::start_state::slot;
 
 pub const EXP_END: &str = "_Exp";
+const KILLED: &str = "HaveDefeatedEnemy_";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tally {
@@ -37,7 +38,7 @@ pub fn goal_exp(t: &Tally) -> Option<(String, Vec<Node>)> {
 }
 
 pub fn is_exp(flag: &str) -> bool {
-    flag.ends_with(EXP_END)
+    flag.ends_with(EXP_END) || flag.starts_with(KILLED)
 }
 
 pub fn fault(t: &Tally) -> Option<&'static str> {

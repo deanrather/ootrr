@@ -88,7 +88,7 @@ mod tests {
             let mut want: Vec<(&str, Kind)> = vec![("Great Fairies", Kind::Header), ("Master Sword", Kind::Single)];
             want.extend(p.lacs.map(|_| ("Light Arrows", Kind::Single)));
             want.extend(p.bridge.map(|g| ("Rainbow Bridge", if g.kind() == "medallions" { Kind::Header } else { Kind::Single })));
-            want.push(("Keys", Kind::Header));
+            want.extend([("Mighty Foes", Kind::Header), ("Keys", Kind::Header)]);
             want.extend(p.silver.then_some(("Silver Rupees", Kind::Header)));
             want.extend(p.triforce.map(|_| ("Triforce Hunt", Kind::Single)));
             want.extend((p.trials > 0).then_some(("Ganon's Trials", Kind::Header)));
