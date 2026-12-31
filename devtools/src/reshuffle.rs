@@ -274,11 +274,18 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
             }
         };
         let child: bool = age != "adult";
-        let gate = |k: &horde::Kind, at: [f32; 3], floor: f32| -> Result<horde::Fixed, &'static str> {
+        let gate = |k: &horde::Kind, at: [f32; 3], floor: f32, room: Option<i32>| -> Result<horde::Fixed, &'static str> {
             let g: &pa::Ground = land.as_ref().ok_or(settle::UNREAD)?;
-            let kind: &ed::Kind = ed::data().ok().and_then(|d| d.kind(extra_kind_remap(worn(k.gyaml)))).ok_or(settle::NO_SIZE)?;
+            let d: &ed::Data = ed::data().map_err(|_| settle::NO_SIZE)?;
+            let kind: &ed::Kind = d.kind(extra_kind_remap(worn(k.gyaml))).ok_or(settle::NO_SIZE)?;
             let s: settle::Settled = settle::settle(&g.site(), kind, k.class == horde::Class::Water, at.map(|x| x as f64), floor as f64, child)?;
             let fixed: horde::Fixed = horde::Fixed { at: s.at.map(|x| x as f32), floor: s.floor as f32, turn: s.yaw.map(|y| y as f32) };
+            let line: String = settle::line_of("gate", base, room, age, worn(k.gyaml), &s);
+            let p: ed::Placement = ed::extra_rows(&line, "gate").ok().and_then(|mut v| v.pop()).ok_or(settle::NO_SIZE)?;
+            let (verdict, _): (pa::Verdict, Option<crate::sound::Found>) = pa::check(&g.site(), d, &pa::Row { p, fill: Some(0) });
+            if let Some(code) = verdict.codes.iter().copied().find(|c| *c != pa::UNREAD) {
+                return Err(code);
+            }
             measured.borrow_mut().insert(fixed.at.map(f32::to_bits), settle::spot_of(&s));
             Ok(fixed)
         };

@@ -220,6 +220,15 @@ pub fn check(site: &Site, d: &ed::Data, row: &Row) -> (Verdict, Option<Found>) {
         v.codes.push(f.code);
         v.notes.push(format!("{}: {}", f.code, f.note));
     }
+    if stand == Stand::Surface && found.top.is_some_and(|w| w - p.pos[1] > sound::SURFACE) {
+        let own: Found = sound::judge(site, p.pos, Stand::Air, 0.0, None);
+        for f in &own.faults {
+            if !v.codes.contains(&f.code) {
+                v.codes.push(f.code);
+                v.notes.push(format!("{}: at the place written down, {:.2} under the surface: {}", f.code, found.top.map_or(0.0, |w| w - p.pos[1]), f.note));
+            }
+        }
+    }
     if found.moves {
         v.codes.push(sound::MOVING_FLOOR);
         v.notes.push(format!("{}: the floor under it is a thing that moves", sound::MOVING_FLOOR));
@@ -248,7 +257,13 @@ pub fn check(site: &Site, d: &ed::Data, row: &Row) -> (Verdict, Option<Found>) {
     let mut walled: Vec<&str> = Vec::new();
     let mut deadly: Vec<&str> = Vec::new();
     for c in swaps(d, p) {
-        if stand != Stand::Wall && crate::settle::size_of(c).is_some_and(|b| sound::clips(&found.touches, b.0, b.1 + lift(c)).is_some()) {
+        let size: Option<(f64, f64)> = crate::settle::size_of(c);
+        let hit: bool = match stand {
+            Stand::Wall => false,
+            Stand::Roof => size.is_some_and(|b| sound::judge(site, p.pos, stand, s.floor_drop.unwrap_or(0.0), Some(b)).faults.iter().any(|f| f.code == sound::IN_WALL)),
+            _ => size.is_some_and(|b| sound::clips(&found.touches, b.0, b.1 + lift(c)).is_some()),
+        };
+        if hit {
             walled.push(c.id.as_str());
         }
         if kill_fault(c, p.age, fights_wet(c, stand, water, depth)).is_some() {
@@ -535,6 +550,96 @@ mod tests {
         p.source = Source::Extra;
         p.spot = Some(spot(&[(Anchor::Floor, 9.0, 9.0)]));
         assert!(plan::age_fits(d, blade, &p, false));
+    }
+
+    fn room() -> crate::solid::Solid {
+        use crate::rules::made::{floor, quad, roof};
+        let yes: u16 = crate::body::YES;
+        let mut s: crate::solid::Solid = crate::solid::Solid::default();
+        floor(&mut s, 10.0, 0.0, yes);
+        roof(&mut s, 10.0, 6.0);
+        quad(&mut s, [[10.0, 0.0, -10.0], [10.0, 0.0, 10.0], [10.0, 6.0, 10.0], [10.0, 6.0, -10.0]], yes, 3);
+        quad(&mut s, [[-10.0, 0.0, 10.0], [-10.0, 0.0, -10.0], [-10.0, 6.0, -10.0], [-10.0, 6.0, 10.0]], yes, 3);
+        quad(&mut s, [[-10.0, 0.0, -10.0], [10.0, 0.0, -10.0], [10.0, 6.0, -10.0], [-10.0, 6.0, -10.0]], yes, 3);
+        quad(&mut s, [[10.0, 0.0, 10.0], [-10.0, 0.0, 10.0], [-10.0, 6.0, 10.0], [10.0, 6.0, 10.0]], yes, 3);
+        s
+    }
+
+    fn judged(site: &Site, line: &str) -> Verdict {
+        let p: Placement = ed::extra_rows(line, "test").unwrap().pop().unwrap();
+        check(site, ed::data().unwrap(), &Row { p, fill: Some(0) }).0
+    }
+
+    #[test]
+    fn audit_the_row_the_gate_writes_passes_this_check_and_the_same_row_in_the_wall_does_not() {
+        let s: crate::solid::Solid = room();
+        let r: Reach = Reach::of(&s, None, &[[0.0, 0.0, 0.0]], crate::reach::CELL);
+        let site: Site = Site { solid: &s, pool: None, reach: &r };
+        for (id, at) in [("Enemy_Wolfos", [2.0, 0.0, 3.0]), ("Enemy_Keese", [2.0, 1.5, 3.0]), ("Enemy_Skulltula", [2.0, 4.0, 3.0]), ("Enemy_Skullwalltula", [8.0, 0.0, 0.0])] {
+            let set: crate::settle::Settled = crate::settle::settle(&site, kind(id), false, at, 0.0, false).unwrap();
+            let v: Verdict = judged(&site, &crate::settle::line_of("t", "NoSuchMap", Some(0), "adult", id, &set));
+            assert!(v.codes.is_empty(), "{id}: {:?} {:?}", v.codes, v.notes);
+        }
+        let mut wolf: crate::settle::Settled = crate::settle::settle(&site, kind("Enemy_Wolfos"), false, [2.0, 0.0, 3.0], 0.0, false).unwrap();
+        wolf.at = [9.9, 0.0, 3.0];
+        assert!(judged(&site, &crate::settle::line_of("t", "NoSuchMap", Some(0), "adult", "Enemy_Wolfos", &wolf)).codes.contains(&sound::IN_WALL));
+        wolf.at = [14.0, 0.0, 3.0];
+        assert!(judged(&site, &crate::settle::line_of("t", "NoSuchMap", Some(0), "adult", "Enemy_Wolfos", &wolf)).codes.contains(&sound::NO_FLOOR));
+    }
+
+    fn jabu() -> Option<Ground> {
+        let root: String = std::env::var(crate::opts::ENV).ok()?;
+        let mut lib: Library = Library::open(crate::files::Files::folder(P::new(&root)).ok()?, Vec::new()).ok()?;
+        ground_of(&mut lib, &Names::load().ok()?, "InsideJabuJabuBelly").ok()
+    }
+
+    fn jabu_row(id: &str, room: i64, kind: &str, at: V3) -> String {
+        format!("extra/horde/InsideJabuJabuBelly/{id}\tInsideJabuJabuBelly\t{room}\tboth\t{kind}\t{}\t{}\t{}\t0\t0\twater_surface,0.5,2", at[0], at[1], at[2])
+    }
+
+    #[test]
+    fn audit_the_jabu_jabu_rows_a_player_reported_fail_and_the_gate_refuses_their_places() {
+        let Some(g) = jabu() else {
+            println!("SKIPPED: the reported rows need the game files in OOTRR_ROMFS");
+            return;
+        };
+        let site: Site = g.site();
+        let octo: &Kind = kind("Enemy_Octorok");
+        let walled: [(&str, i64, V3, &str); 6] = [
+            ("0023", 5, [42.935, 99.493, -58.264], sound::BEHIND),
+            ("0022", 5, [43.005, 99.493, -54.633], sound::IN_WALL),
+            ("0027", 5, [43.245, 99.493, -52.143], sound::IN_WALL),
+            ("0063", 18, [-8.394, 73.709, -39.357], sound::BEHIND),
+            ("0021", 5, [32.603, 99.493, -41.72], sound::BEHIND),
+            ("0058", 5, [37.365, 99.493, -48.916], sound::BEHIND),
+        ];
+        for (id, room, at, code) in walled {
+            let v: Verdict = judged(&site, &jabu_row(id, room, "Enemy_Octorok", at));
+            assert!(v.codes.contains(&code), "{id}: {:?}", v.codes);
+            assert!(crate::settle::settle(&site, octo, true, at, at[1], true).is_err(), "{id}");
+        }
+        let deep: V3 = [-13.789, 73.709, -42.44];
+        let blade: Verdict = judged(&site, &jabu_row("0038", 18, "Enemy_ShellBlade", deep));
+        assert!(blade.codes.contains(&NO_CHILD_WET), "{:?}", blade.codes);
+        assert_eq!(crate::settle::settle(&site, kind("Enemy_ShellBlade"), true, deep, deep[1], true).unwrap_err(), crate::settle::CHILD_WET);
+        let own: Verdict = judged(&site, &jabu_row("0038", 18, "Enemy_Octorok", deep));
+        assert!(own.codes.is_empty(), "{:?}", own.codes);
+    }
+
+    #[test]
+    fn fills_of_jabu_jabu_as_shipped_hold_no_row_this_check_fails() {
+        let Some(g) = jabu() else {
+            println!("SKIPPED: the shipped fills need the game files in OOTRR_ROMFS");
+            return;
+        };
+        let site: Site = g.site();
+        let d: &ed::Data = ed::data().unwrap();
+        let rows: Vec<Row> = fill_rows(&P::new(env!("CARGO_MANIFEST_DIR")).join("../data/enemy_extras")).unwrap();
+        let mine: Vec<&Row> = rows.iter().filter(|r| r.p.map == "InsideJabuJabuBelly").collect();
+        assert!(mine.len() > 100, "{}", mine.len());
+        let bad: Vec<String> = mine.iter().filter_map(|r| Some(check(&site, d, r).0).filter(|v| v.codes.iter().any(|c| *c != UNREAD)).map(|v| format!("{:?} {} {:?}", r.fill, r.p.id, v.codes))).collect();
+        assert!(bad.is_empty(), "{} of {}: {:?}", bad.len(), mine.len(), bad.iter().take(5).collect::<Vec<&String>>());
+        assert!(mine.iter().all(|r| r.p.age == Age::Adult || d.kind(plan::extra_kind_remap(&r.p.kind)).is_none_or(|k| !k.anchors.contains(&Anchor::Underwater))));
     }
 
     #[test]

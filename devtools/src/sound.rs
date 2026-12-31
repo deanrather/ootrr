@@ -16,6 +16,7 @@ pub const STEEP: f64 = 55.0;
 pub const SURFACE: f64 = 0.6;
 pub const SLOPE: f64 = 30.0;
 pub const WIDEST: f64 = 4.0;
+pub const OFFERED: f64 = 8.0;
 pub const TALLEST: f64 = 6.0;
 pub const ROOF: f64 = 12.0;
 pub const TIGHT: f64 = 0.85;
@@ -25,7 +26,10 @@ pub const HANG_DOWN: f64 = 1.0;
 pub const WALL_OFF: f64 = 0.3;
 pub const WALL_NEAR: f64 = 0.7;
 
+pub const SUNK: f64 = 0.5;
+
 pub const NO_FLOOR: &str = "no_floor_below";
+pub const BELOW_FLOOR: &str = "below_its_floor";
 pub const FLOATS: &str = "floats_above_floor";
 pub const VOID_FLOOR: &str = "void_floor";
 pub const UNSEEN_FLOOR: &str = "invisible_floor";
@@ -136,12 +140,15 @@ pub fn clips(touches: &[Touch], radius: f64, height: f64) -> Option<f64> {
     touches.iter().filter(|t| t.side < radius * TIGHT && t.up < height).map(|t| t.side).reduce(f64::min)
 }
 
+#[cfg(test)]
 pub fn clear_of(touches: &[Touch], height: f64) -> f64 {
     touches.iter().filter(|t| t.up < height).map(|t| t.side).fold(WIDEST, f64::min)
 }
 
 pub fn clear_at(s: &Solid, on: V3, tall: f64, floor: bool) -> f64 {
-    s.touches(&tube(on, WIDEST, tall, floor)).iter().map(|t| t.side).fold(WIDEST, f64::min)
+    let mut t: Tube = tube(on, OFFERED, tall, floor);
+    t.rise = tube(on, WIDEST, tall, floor).rise;
+    s.touches(&t).iter().map(|t| t.side).fold(OFFERED, f64::min)
 }
 
 pub fn head_of(s: &Solid, foot: V3) -> f64 {
@@ -179,6 +186,7 @@ pub fn judge(site: &Site, at: V3, stand: Stand, drop: f64, body: Option<(f64, f6
         (Some(h), Stand::Floor) if h.flags & VOID != 0 => out.faults.push(fault(VOID_FLOOR, "the floor is marked as a void".to_string())),
         (Some(h), Stand::Floor) if h.flags & HIDDEN != 0 => out.faults.push(fault(UNSEEN_FLOOR, "the floor is an invisible wall".to_string())),
         (Some(h), Stand::Floor) if slope_of(h.normal) > STEEP => out.faults.push(fault(STEEP_FLOOR, format!("the floor slopes {:.0} degrees", slope_of(h.normal)))),
+        (Some(h), Stand::Floor) if h.at[1] - (at[1] - drop) > SUNK => out.faults.push(fault(BELOW_FLOOR, format!("its floor lies {:.2} above the place written down", h.at[1] - (at[1] - drop)))),
         _ => {}
     }
     out.moves = stand == Stand::Floor && foot.is_some_and(|h| h.flags & MOVES != 0);
@@ -292,6 +300,8 @@ mod tests {
         assert_eq!(codes(&judge(&site, [0.0, 3.0, 0.0], Stand::Floor, 0.0, None)), vec![FLOATS]);
         assert!(codes(&judge(&site, [30.0, 0.0, 0.0], Stand::Floor, 0.0, None)).contains(&NO_FLOOR));
         assert!(codes(&judge(&site, [0.0, 0.0, 0.0], Stand::Surface, 0.0, None)).contains(&NO_WATER));
+        assert_eq!(codes(&judge(&site, [0.0, -0.7, 0.0], Stand::Floor, 0.0, None)), vec![BELOW_FLOOR]);
+        assert!(judge(&site, [0.0, -0.3, 0.0], Stand::Floor, 0.0, None).faults.is_empty());
     }
 
     #[test]

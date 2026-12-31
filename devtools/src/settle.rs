@@ -132,7 +132,7 @@ pub fn spaces(s: &Solid, stand: Stand, f: &Found, need: (f64, f64)) -> Vec<(f64,
             vec![(sound::clear_at(s, from, tall, false), gap)]
         }
         _ => {
-            let top: f64 = f.head - FLAT;
+            let top: f64 = if f.head >= sound::ROOF { sound::ROOF } else { f.head - FLAT };
             let mut out: Vec<(f64, f64)> = Vec::new();
             for h in HEADS {
                 let tall: f64 = h.min(top);
@@ -156,7 +156,7 @@ fn fits(k: &Kind, offers: &[(Anchor, f64, f64)]) -> bool {
 
 pub fn settle(site: &Site, k: &Kind, water: bool, at: V3, floor: f64, child: bool) -> Result<Settled, &'static str> {
     let s: &Solid = site.solid;
-    let (x, z): (f64, f64) = (at[0], at[2]);
+    let (x, z): (f64, f64) = (r3(at[0]), r3(at[2]));
     if s.gap(x, z, GAP_NEAR).is_some() {
         return Err(UNREAD);
     }
@@ -172,8 +172,9 @@ pub fn settle(site: &Site, k: &Kind, water: bool, at: V3, floor: f64, child: boo
         Stand::Air => {
             let f: f64 = ground(s, x, z, floor)?;
             let room: f64 = sound::head_of(s, [x, f, z]) - need.1 - 2.0 * FLAT;
-            let lift: f64 = (at[1] - floor).min(room);
-            if lift < AIR_LEAST {
+            let want: f64 = (at[1] - floor).max(0.0);
+            let lift: f64 = want.min(room);
+            if lift < want.min(AIR_LEAST) {
                 return Err(LOW_AIR);
             }
             ([x, f + lift, z], f)
@@ -217,7 +218,9 @@ pub fn settle(site: &Site, k: &Kind, water: bool, at: V3, floor: f64, child: boo
             ([x, y, z], bed)
         }
     };
+    let place: V3 = place.map(r3);
     let found: Found = sound::judge(site, place, stand, 0.0, Some(size));
+    let base: f64 = if stand == Stand::Wall { found.foot.map_or(base, |f| f[1]) } else { base };
     if let Some(f) = found.faults.first() {
         return Err(f.code);
     }
@@ -249,6 +252,12 @@ pub fn settle(site: &Site, k: &Kind, water: bool, at: V3, floor: f64, child: boo
 
 fn anchor_name(a: Anchor) -> &'static str {
     ed::ANCHORS.iter().find(|x| x.1 == a).map_or("floor", |x| x.0)
+}
+
+pub fn line_of(id: &str, map: &str, room: Option<i32>, age: &str, kind: &str, s: &Settled) -> String {
+    let offers: Vec<String> = s.offers.iter().map(|o| format!("{},{},{}", anchor_name(o.0), r3(o.1), r3(o.2))).collect();
+    let drop: f64 = s.found.foot.map_or(0.0, |f| (s.at[1] - f[1]).max(0.0));
+    format!("{id}\t{map}\t{}\t{age}\t{kind}\t{}\t{}\t{}\t0\t{}\t{}", room.map_or(String::new(), |r| r.to_string()), s.at[0], s.at[1], s.at[2], r3(drop), offers.join(";"))
 }
 
 pub fn spot_of(s: &Settled) -> Json {

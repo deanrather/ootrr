@@ -128,6 +128,7 @@ impl Reach {
         ya - yb <= UP || clear(s, [bx, top, bz], [bx, yb + LAYER, bz])
     }
 
+    #[cfg(test)]
     pub fn of(s: &Solid, pool: Option<&Pool>, seeds: &[V3], cell: f64) -> Reach {
         Reach::boxed(s, pool, seeds, cell, f64::MAX)
     }

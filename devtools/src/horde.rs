@@ -250,7 +250,7 @@ pub struct Fixed {
     pub turn: Option<f32>,
 }
 
-pub type Gate<'a> = dyn Fn(&Kind, [f32; 3], f32) -> Result<Fixed, &'static str> + 'a;
+pub type Gate<'a> = dyn Fn(&Kind, [f32; 3], f32, Option<i32>) -> Result<Fixed, &'static str> + 'a;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plan {
@@ -815,9 +815,9 @@ fn moves(mv: Option<&Mv>, at: [f32; 3], floor: f32) -> bool {
     mv.is_some_and(|m| mg::moving_surface(m, at, floor).is_some())
 }
 
-fn fixed(gate: Option<&Gate>, k: &Kind, at: [f32; 3], dungeon: bool) -> Result<Fixed, &'static str> {
+fn fixed(gate: Option<&Gate>, k: &Kind, at: [f32; 3], dungeon: bool, room: Option<i32>) -> Result<Fixed, &'static str> {
     let floor: f32 = floor_of(k, at, dungeon);
-    gate.map_or(Ok(Fixed { at, floor, turn: None }), |f| f(k, at, floor))
+    gate.map_or(Ok(Fixed { at, floor, turn: None }), |f| f(k, at, floor, room))
 }
 
 fn submerged(under: Option<&UnderWater>, k: &Kind, at: [f32; 3]) -> bool {
@@ -1136,7 +1136,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
             if gate.is_some() && dungeon && k.class == Class::Water && r.is_none_or(|r| ctx.banned.contains(&r)) {
                 continue;
             }
-            let lead: Fixed = match fixed(gate, k, at, dungeon) {
+            let lead: Fixed = match fixed(gate, k, at, dungeon, r) {
                 Ok(f) => f,
                 Err(why) => {
                     *plan.refused.entry(why).or_insert(0) += 1;
@@ -1198,7 +1198,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
                 let Some((p, pr, pk)) = got else {
                     continue;
                 };
-                let one: Fixed = match fixed(gate, k, p, dungeon) {
+                let one: Fixed = match fixed(gate, k, p, dungeon, pr) {
                     Ok(f) => f,
                     Err(why) => {
                         *plan.refused.entry(why).or_insert(0) += 1;
