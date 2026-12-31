@@ -803,7 +803,7 @@ mod tests {
         let off: Plan = plan(&Settings::default()).unwrap();
         assert!(!off.area_intros);
         assert!(!off.notes.iter().any(|n| n == crate::area_intros::NOTE));
-        assert!(!off.start_flags().iter().any(|(n, _)| n.starts_with(crate::area_intros::VISIT) || n.contains("Goto_")));
+        assert!(!off.start_flags().iter().any(|(n, _)| n.contains("Goto_")));
         let mut s: Settings = Settings::default();
         s.set(crate::area_intros::SETTING, Value::Bool(true)).unwrap();
         let on: Plan = plan(&s).unwrap();

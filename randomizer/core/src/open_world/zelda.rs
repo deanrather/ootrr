@@ -626,18 +626,10 @@ pub const FIELD_OWL: [(&str, bool); 6] = [
     ("NaviHint_Disp_FieldHint_01", false),
     (crate::start_state::FIELD_FIRST_VISIT, false),
 ];
-/// What Link's first steps into Hyrule Field leave behind in a vanilla save that this build's saves
-/// lacked (diff of a frozen-clock save against the eden playthrough saves): the field opening
-/// scene (Dm_HrlField_0000, which also marks the field visited, see crate::start_state::visits),
-/// the field arrival boot event (Saria's bridge cut keeps Link on the bridge, so it never runs),
-/// Kaepora's talk marker and the opening's own load event. The clock is code side; these are the
-/// field intro state the game has whenever it runs. Written at every new game and again at the end
-/// of Saria's gift (crate::story_skip::patch_saria_give).
-pub const FIELD_INTRO: [(&str, bool); 9] = [
+pub const FIELD_INTRO: [(&str, bool); 8] = [
     ("HavePlayedEvent.Dm_HrlField_0000", true),
     ("HavePlayedEvent.Dm_HrlField_0005", true),
     ("HavePlayedEvent.Dm_HrlField_0010", true),
-    ("IsVisitLocation.HyruleField", true),
     ("HavePlayedEvent.Dm_SY_BancChangeArrive_HyruleField", true),
     ("HaveTalked.Npc_Kaepora", true),
     ("HavePlayedEvent.Opening_LoadingKokiriForest", true),

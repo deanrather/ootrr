@@ -161,8 +161,6 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
     if let Some(a) = age_ops {
         ops.extend(a);
     }
-    let seen: crate::start_state::Ops = crate::start_state::visits(&ops);
-    ops.extend(seen);
     Ok(ops)
 }
 
@@ -902,6 +900,10 @@ pub fn build_data_held_with(
         crate::short_get::stage(&mut rf, &mut late, &work, extra)?;
     }
     crate::entr::story::stage(&mut rf, seed, &mut late, &work)?;
+    crate::entr::map_labels::stage(&mut rf, &seed.entrances, &mut late, &work)?;
+    crate::area_intros::stage_titles(&mut rf, &mut late, &work)?;
+    crate::area_intros::stage_sensors(&mut rf, &mut late, &work)?;
+    crate::area_intros::stage_clouds(&mut rf, &mut late, &work)?;
     crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some(), p.tcg_keys)?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
     crate::gates::special::stage_flow(&mut rf, &mut late, &work)?;
@@ -2131,6 +2133,24 @@ mod tests {
         assert_eq!(o.warp, None);
         assert!(!o.items.iter().any(|i| i == "Weapon_Sword_Master"), "{:?}", o.items);
         assert!(!o.flags.iter().any(|(n, _)| n == "Sequence_IsChildhood"), "{:?}", o.flags);
+    }
+
+    #[test]
+    fn feat_a_new_game_starts_with_no_area_visited() {
+        let d: Data = Data::load().unwrap();
+        for (doors, areas, zelda) in [("off", false, false), ("off", true, true), ("dungeons", false, true), ("dungeons", true, false)] {
+            let mut s: crate::settings::Settings = aged("child", zelda);
+            s.set(crate::area_intros::SETTING, crate::settings::Value::Bool(areas)).unwrap();
+            s.set(crate::entr::mode::SETTING, crate::settings::Value::s(doors)).unwrap();
+            let p: crate::slice::support::Plan = plan(&s).unwrap();
+            let mut flags: Vec<(String, bool)> = start_state(&d, &seed_of(&d, &s), &p).unwrap().flags;
+            flags.extend(p.start_flags());
+            let seen: Vec<&String> = flags.iter().map(|(n, _)| n).filter(|n| n.starts_with("IsVisitLocation.")).collect();
+            assert!(seen.is_empty(), "{doors} {areas} {zelda}: {seen:?}");
+            for n in ["Dm_Deku_0000", "Dm_Kakariko_0000", "Dm_HrlField_0000"] {
+                assert!(flags.contains(&(format!("HavePlayedEvent.{n}"), true)), "{doors} {areas} {zelda}: {n}");
+            }
+        }
     }
 
     #[test]
