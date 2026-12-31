@@ -51,10 +51,11 @@ fn source(cache: &mut HM<(String, bool), Vec<Entry>>, rf: &mut Romfs, base: Opti
 }
 
 fn resolve_layers(rf: &Romfs, game: &Byml, jobs: &[Job]) -> Res<Vec<Layers>> {
+    let mut lifts: lift::Lifts = lift::Lifts::new(rf, game)?;
     jobs.iter()
         .map(|j| {
             let posed: Layers = model::layers_in(rf, game, &j.layers)?;
-            Ok(lift::layers_in(game, &j.spec.item, &posed))
+            lifts.layers(&j.spec.item, &posed)
         })
         .collect()
 }

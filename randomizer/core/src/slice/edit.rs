@@ -376,7 +376,15 @@ pub fn build_data_held_with(
     let mut resized_n: usize = 0;
     let lifts: BM<String, f32> = {
         let info: crate::byml::Byml = rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO)?;
-        ts.iter().filter(|t| extra.has(&t.new_actor)).filter_map(|t| crate::pickup_pack::lift::placed(&info, &t.new_actor).map(|l| (t.new_actor.clone(), l))).collect()
+        let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(&rf, &info)?;
+        let names: BS<&str> = ts.iter().map(|t| t.new_actor.as_str()).filter(|a| extra.has(a)).collect();
+        let mut out: BM<String, f32> = BM::new();
+        for a in names {
+            if let Some(up) = lifts.pack(a)? {
+                out.insert(a.to_string(), up);
+            }
+        }
+        out
     };
     for f in banc_files(&rf)? {
         let vanilla: Vec<u8> = rf.read_zs(&f)?;

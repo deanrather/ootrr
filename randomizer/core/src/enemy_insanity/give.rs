@@ -313,6 +313,7 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
     }
     let mut probe: Romfs = rf.again()?;
     let info: Byml = rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO)?;
+    let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(rf, &info)?;
     let mut jobs: Vec<Job> = Vec::new();
     for it in items {
         saved(&mut probe, &it.loc, &it.item, &it.actor, extra)?;
@@ -382,7 +383,7 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
             None => (pick_hash(j.h), flag(j.h)),
         };
         let spot: [f64; 3] = j.p.item_spot.ok_or_else(|| E::Msg(format!("enemy items: {} has no item spot", j.p.id)))?;
-        let lift: f32 = if extra.has(j.actor) { crate::pickup_pack::lift::for_pack(&info, j.actor).unwrap_or(0.0) } else { 0.0 };
+        let lift: f32 = if extra.has(j.actor) { lifts.pack(j.actor)?.unwrap_or(0.0) } else { 0.0 };
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
         let tell: bool = j.tell;

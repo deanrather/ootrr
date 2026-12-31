@@ -746,11 +746,12 @@ fn shelf(raw: &[u8], shelf: &str, fake: &str) -> Res<Vec<u8>> {
 }
 
 fn banc_files(c: &mut Ctx, d: &Data, info: &Byml, traps: &[Trap]) -> Res<Vec<File>> {
+    let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(&c.rf, info)?;
     let mut by_file: BM<String, BM<u64, chest::Swap>> = BM::new();
     for t in traps {
         let swap: chest::Swap = match t.place {
             Place::Chest => chest::Swap::Content(t.fake.clone()),
-            Place::Ground => chest::Swap::Actor(ground::name_for(&t.fake), ground::lift(d, info, &t.look, &t.actor)),
+            Place::Ground => chest::Swap::Actor(ground::name_for(&t.fake), ground::lift(d, &mut lifts, &t.look, &t.actor)?),
             Place::Shop(_) | Place::Skull | Place::Holder | Place::Flow => continue,
         };
         let l: &crate::catalog::Loc = d.cat.by_name(&t.loc).ok_or_else(|| E::Msg(format!("{} is not in the location list", t.loc)))?;
