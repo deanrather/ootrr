@@ -8,7 +8,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
 /// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
 /// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 22] = [
+pub const RETIRED: [(u16, &str); 23] = [
     (crate::difficulty::GOHMA_LASER_NUM, crate::difficulty::GOHMA_LASER),
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
@@ -31,6 +31,7 @@ pub const RETIRED: [(u16, &str); 22] = [
     crate::shops::plan::OLD[3],
     crate::enemy_rando::swap_mix::OLD,
     crate::skull_repeat::OLD,
+    (212, "sanity_logic_fix"),
 ];
 
 pub fn retired_num(num: u16) -> Option<&'static str> {
@@ -360,6 +361,7 @@ pub fn build() -> Schema {
             .disabled_as(Value::Bool(false)),
         Setting::toggle(crate::dungeon_blockages::NUM, crate::dungeon_blockages::SETTING, "world", crate::dungeon_blockages::LABEL, false).tip(crate::dungeon_blockages::TIP),
         Setting::toggle(crate::winter::NUM, crate::winter::SETTING, "world", crate::winter::LABEL, false).tip(crate::winter::TIP),
+        Setting::toggle(crate::new_year::NUM, crate::new_year::SETTING, "world", crate::new_year::LABEL, false).tip(crate::new_year::TIP),
     ];
     s.push(
         Setting::choice(2, "starting_age", "world", "Starting age", "child")
@@ -582,7 +584,6 @@ pub fn build() -> Schema {
     s.extend(crate::door_gate::settings());
     s.extend(crate::nocturne_gate::settings());
     s.extend(crate::prelude_gate::settings());
-    s.extend(crate::pot_slice::strict::settings());
     s.push(
         Setting::toggle(30, crate::ganon_trials::SKIP, "goal", "Skip Ganon's Trials", false)
             .tip("The barrier in Ganon's Castle starts dispelled, so the tower is open without clearing any of the six trials. The trial rooms stay open and their chests and pots can still be checked. Experimental."),

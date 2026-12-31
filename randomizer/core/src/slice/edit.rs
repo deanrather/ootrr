@@ -517,7 +517,7 @@ pub fn build_data_held_with(
     let mut staged: Stage = flow_locations::stage_merged(&mut rf, &d.flow, &flows, &gs, &cow_grants, &placed, &FlowOpts { songs: p.songs != Songs::Off, untested: true, cuts: p.qol.cuts(), bag: p.bag })?;
     crate::scrubs_b::stage_flow(&mut rf, &scrub_jobs, &mut staged.files)?;
     crate::scrub_prices::stage(&mut rf, &d, seed, p.rewards.scrub_prices, &mut staged.files)?;
-    crate::scrubs_b::shared_ammo(&mut rf, &mut staged.files, p.bag)?;
+    crate::scrubs_b::shared_gives(&mut rf, &d, seed, &placed, &mut staged.files, p.bag)?;
     crate::merchant_prices::stage_medigoron(&mut rf, seed, p.rewards.merchant_prices, p.rewards.medigoron, &mut staged.files)?;
     if p.songs != Songs::Off {
         crate::song_lessons::stage_flow(&mut rf, &mut staged.files)?;
@@ -637,6 +637,15 @@ pub fn build_data_held_with(
             }
             continue;
         }
+        if crate::new_year::is_new(&o.path) {
+            if rst.is_none() {
+                rst = Some(rsizetable::load(&mut rf)?);
+            }
+            if let Some(t) = rst.as_mut() {
+                grown += crate::staging::grow_out(&mut rf, t, &o)?;
+            }
+            continue;
+        }
         if o.new > o.old {
             if rst.is_none() {
                 rst = Some(rsizetable::load(&mut rf)?);
@@ -725,6 +734,7 @@ pub fn build_data_held_with(
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
     let marks: BM<String, String> = crate::slice::data::away().marks;
+    let in_play: BS<&'static str> = crate::slice::tier_order::in_play(&d, &seed.placements);
     let give_for = |loc: &str| -> crate::story_skip::SceneGive {
         let vanilla: String = d.flow.by_name(loc).and_then(|l| l.item.clone()).unwrap_or_default();
         crate::story_skip::SceneGive {
@@ -734,7 +744,9 @@ pub fn build_data_held_with(
                 if seed.placements.contains_key(loc) {
                     None
                 } else {
-                    crate::slice::flow_wrap::PRIZES.iter().find(|x| x.0 == loc).map(|x| x.1)
+                    // So does an unshuffled upgrade whose family the seed places elsewhere.
+                    let kept: Option<&'static str> = d.vanilla_of(loc).and_then(|v| d.family(v)).filter(|f| in_play.contains(f));
+                    kept.or_else(|| crate::slice::flow_wrap::PRIZES.iter().find(|x| x.0 == loc).map(|x| x.1))
                 }
             }),
             key: key_at(loc),
@@ -861,13 +873,15 @@ pub fn build_data_held_with(
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::pickup_tiers::stage(&mut rf, &mut late, &work, &crate::pickup_tiers::families(&d, seed))?;
     crate::bombchu_bag::guard::stage(&mut rf, &mut late, &work, p.bag)?;
-    crate::ocarina_hold::stage(&mut rf, &mut late, &work, crate::ocarina_hold::picked_up(&d, seed))?;
     crate::ocarina_hold::stage_sales(&mut rf, &mut late, &work, &crate::ocarina_hold::sale_events(&d, &flows, &scrub_jobs))?;
     if seed.placements.contains_key(crate::flow_extra::MEDIGORON) {
         crate::ocarina_hold::stage_room(&mut rf, &mut late, &work)?;
     }
-    if let Some(t) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST && t.key.is_none() && crate::progressive::guarded(&t.new_actor, p.bag)) {
+    if let Some(t) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST && t.key.is_none() && t.family.is_none() && crate::progressive::guarded(&t.new_actor, p.bag)) {
         crate::slice::treasure::stage_guard(&mut rf, &mut late, &work, &t.new_actor, p.bag)?;
+    }
+    if let Some(f) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST).and_then(|t| t.family) {
+        crate::slice::treasure::stage_chain(&mut rf, &mut late, &work, f)?;
     }
     // The dungeons start past their story scenes (the new game half is in stages::start_defaults).
     crate::dungeon_scenes::stage(&mut rf, &mut late, &work)?;
@@ -923,6 +937,8 @@ pub fn build_data_held_with(
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
     crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
+    // After the ageless edit: it reads which age can use what.
+    crate::qol::item_button::stage(&mut rf, &mut late, &work)?;
     let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == crate::difficulty::gates::LEEVER_GIANT));
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let sized_placed: Vec<(String, crate::difficulty::size_data::Tier)> = match p.difficulty.sizes()? {
@@ -1462,7 +1478,7 @@ pub fn build_data_held_with(
 mod tests {
     use super::*;
     use crate::boss_heart::{CHEST, HEART};
-    use crate::progressive::{guarded, needs_every_holder};
+    use crate::progressive::guarded;
     use crate::slice::banc::find;
     use crate::slice::data::State;
     use crate::byml::Node;
@@ -1768,7 +1784,7 @@ mod tests {
     }
 
     #[test]
-    fn upgrade_chests_route_through_the_wrappers_unless_exact_tiers_matter() {
+    fn upgrade_chests_always_route_through_the_wrappers() {
         use crate::settings::Settings;
         use crate::slice::generate::{generate_data, GenOpts};
         let d: Data = crate::bombchu_bag::pool::with(Data::load().unwrap(), crate::bombchu_bag::Bag::None);
@@ -1784,15 +1800,9 @@ mod tests {
                     (Some(f), _) => {
                         seen.insert(f);
                         assert_eq!(t.new_actor, crate::slice::chest_targets::chest_drop(f, views.get(&t.name).map(|s| s.as_str())).unwrap());
-                        assert!(
-                            !needs_every_holder(f) || d.holders(f).iter().all(|h| g.seed_file.placements.contains_key(*h) || d.wrappable(h)),
-                            "{f}"
-                        );
+                        assert!(crate::slice::tier_order::covered(&d, &g.seed_file.placements, f), "{f}");
                     }
-                    (None, Some(f)) => {
-                        assert!(needs_every_holder(f), "{} {f}", t.name);
-                        assert!(!d.holders(f).iter().all(|h| g.seed_file.placements.contains_key(*h) || d.wrappable(h)), "{} {f}", t.name);
-                    }
+                    (None, Some(f)) => panic!("{} hands out one fixed tier of {f}", t.name),
                     (None, None) => {}
                 }
             }
