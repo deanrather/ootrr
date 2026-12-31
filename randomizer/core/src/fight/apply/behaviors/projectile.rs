@@ -2,6 +2,7 @@ use super::chains::{cue_fault, find_bb_bool_table, lead_cue, original_graph, par
 use super::combat::{attach_shooter_pack, derived_projectile_name, Conversion, CONVERSION_ELEMENTS};
 use super::feints::{build_play, build_playing, counter, dispatch_in_root, patch_dispatch, run_of, timed, IDLE, ON_FINISH, UNTIL};
 use super::poe::add_modc;
+use super::spin::valid_ascii_cmd;
 use super::steer::{aim_bone, bone_matrix, f32_le, face_target, hold_bone, live_target, s32_le, toward, MAT33, MAT34, U32_PTR, VEC3};
 use super::*;
 use crate::ainb::graft::{add_command, valid_command_name};
@@ -213,7 +214,7 @@ fn follow_through(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
 
 fn parse_charge_beat(s: &str) -> Option<(&str, i32)> {
     let (name, raw): (&str, &str) = s.split_once(':')?;
-    if name.is_empty() || name.len() > 64 || !name.bytes().all(|b| b.is_ascii_graphic()) {
+    if !valid_ascii_cmd(name) {
         return None;
     }
     let frames: i32 = raw.parse().ok()?;

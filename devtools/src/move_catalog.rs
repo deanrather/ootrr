@@ -5,17 +5,19 @@ use ootrr_core::byml::{Byml, Node};
 use ootrr_core::difficulty::elink::{self, Link, Param};
 use ootrr_core::difficulty::fx::{ASSET_NAME, BONE, RUNTIME_NAME};
 use ootrr_core::error::{Error as E, Res};
+use ootrr_core::fight::view::split_words;
 use ootrr_core::json::Json;
 use ootrr_web::error::{Fail, Hr};
 
 use crate::bin::u32_at;
 use crate::check_actor as ca;
 use crate::files::Files;
+use crate::human;
 use crate::library::Library;
 
 pub const INFO: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
-pub const MAX_DONORS: usize = 16;
-pub const DEFAULT_DONORS: [&str; 14] = [
+const MAX_DONORS: usize = 16;
+const DEFAULT_DONORS: [&str; 14] = [
     "Enemy_Biri",
     "Enemy_Bari",
     "Enemy_Bubble_Red",
@@ -53,28 +55,11 @@ const SHOCK: [&str; 7] = ["shockwave", "shock", "wave", "impact", "explosion", "
 const LAMPS: [&str; 8] = ["point", "spot", "body", "mouth", "eye", "rim", "sun", "moon"];
 const FAMILIES: [[&str; 2]; 2] = [["biri", "attack"], ["bari", "attack"]];
 
-pub fn words(name: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut cur: String = String::new();
-    let cs: Vec<char> = name.chars().collect();
-    for (i, c) in cs.iter().enumerate() {
-        let before: Option<&char> = i.checked_sub(1).and_then(|k| cs.get(k));
-        let after_low: bool = cs.get(i + 1).is_some_and(char::is_ascii_lowercase);
-        let starts: bool = c.is_ascii_uppercase() && before.is_some_and(|b| b.is_ascii_lowercase() || (b.is_ascii_uppercase() && after_low));
-        if (starts || !c.is_ascii_alphabetic()) && !cur.is_empty() {
-            out.push(std::mem::take(&mut cur));
-        }
-        if c.is_ascii_alphabetic() {
-            cur.push(c.to_ascii_lowercase());
-        }
-    }
-    if !cur.is_empty() {
-        out.push(cur);
-    }
-    out
+fn words(name: &str) -> Vec<String> {
+    split_words(name).iter().map(|w| w.chars().filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_lowercase()).collect::<String>()).filter(|w| !w.is_empty()).collect()
 }
 
-pub fn category(name: &str) -> &'static str {
+fn category(name: &str) -> &'static str {
     let w: Vec<String> = words(name);
     let any = |list: &[&str]| w.iter().any(|x| list.contains(&x.as_str()));
     let light: bool = w.iter().enumerate().any(|(i, x)| x == "light" && i.checked_sub(1).and_then(|k| w.get(k)).is_none_or(|p| !LAMPS.contains(&p.as_str())));
@@ -96,7 +81,7 @@ pub fn category(name: &str) -> &'static str {
     }
 }
 
-pub fn is_loop(name: &str) -> bool {
+fn is_loop(name: &str) -> bool {
     words(name).iter().any(|w| w == "loop" || w == "lp")
 }
 
@@ -104,7 +89,7 @@ fn at(b: &[u8], o: usize) -> Res<usize> {
     Ok(u32_at(b, o)? as usize)
 }
 
-pub fn as_commands(b: &[u8]) -> Res<Vec<String>> {
+fn as_commands(b: &[u8]) -> Res<Vec<String>> {
     if b.get(..4) != Some(b"ASB ".as_slice()) || at(b, 4)? != AS_VERSION {
         return Err(E::Format("asb: not a version 0x41b animation file"));
     }
@@ -122,7 +107,7 @@ pub fn as_commands(b: &[u8]) -> Res<Vec<String>> {
     Ok(out)
 }
 
-pub fn live_states(rows: &[String]) -> Vec<String> {
+fn live_states(rows: &[String]) -> Vec<String> {
     rows.iter().enumerate().filter(|(i, _)| i % LIVE_STRIDE < LIVE_READ).map(|(_, n)| n.clone()).collect()
 }
 
@@ -138,7 +123,7 @@ fn hide_binaries(b: &mut [u8]) -> Res<()> {
     Ok(())
 }
 
-pub fn effect_names(mut b: Vec<u8>) -> Res<Vec<String>> {
+fn effect_names(mut b: Vec<u8>) -> Res<Vec<String>> {
     if b.get(..2) != Some(b"YB".as_slice()) {
         return Err(E::Format("effect bundle: not a little-endian BYML file"));
     }
@@ -155,15 +140,19 @@ fn sorted(v: impl IntoIterator<Item = String>) -> Vec<String> {
     v.into_iter().collect::<BS<String>>().into_iter().collect()
 }
 
-fn names(v: &[String]) -> Json {
-    Json::strs(v.iter().map(String::as_str))
+fn named(v: impl IntoIterator<Item = String>, label: impl Fn(&str) -> String) -> Json {
+    Json::Arr(sorted(v).iter().map(|n| Json::obj().with("name", n.as_str().into()).with("label", label(n).as_str().into())).collect())
+}
+
+fn bundle_label(name: &str) -> String {
+    human::effect_name(name, "")
 }
 
 fn effect(name: &str) -> Json {
-    Json::obj().with("name", name.into()).with("is_loop", is_loop(name).into()).with("category", category(name).into())
+    Json::obj().with("name", name.into()).with("label", bundle_label(name).as_str().into()).with("is_loop", is_loop(name).into()).with("category", category(name).into())
 }
 
-pub fn native_fx(l: &Link, user: &str) -> Vec<Json> {
+fn native_fx(l: &Link, user: &str, own: &str) -> Vec<Json> {
     let Some(u) = l.user(user) else {
         return Vec::new();
     };
@@ -186,14 +175,24 @@ pub fn native_fx(l: &Link, user: &str) -> Vec<Json> {
                 "misc" => category(&key),
                 k => k,
             };
-            Json::obj().with("key", key.as_str().into()).with("effect", fx.as_str().into()).with("bone", bone.as_str().into()).with("is_loop", is_loop(&fx).into()).with("category", kind.into())
+            let shown: &str = if key.is_ascii() { &key } else { &fx };
+            Json::obj()
+                .with("key", key.as_str().into())
+                .with("label", human::effect_name(shown, own).as_str().into())
+                .with("effect", fx.as_str().into())
+                .with("effect_label", human::effect_name(&fx, own).as_str().into())
+                .with("bone", bone.as_str().into())
+                .with("bone_label", human::bone_name(&bone).as_str().into())
+                .with("is_loop", is_loop(&fx).into())
+                .with("category", kind.into())
         })
         .collect()
 }
 
 pub struct Refs {
+    own: String,
     asb: Option<String>,
-    user: Option<String>,
+    user: String,
     model: Option<String>,
 }
 
@@ -203,9 +202,9 @@ pub fn refs_of(lib: &mut Library, kind: &str) -> Res<Option<Refs>> {
         Err(_) => return Ok(None),
     };
     let file = |k: &str| comps.get(k).and_then(|v| ca::norm_ref(v));
-    let user: Option<String> = file("ELinkRef").and_then(|p| ca::merge_byml_chain(&pack, &p).get("UserName").and_then(Node::as_str).map(str::to_string));
+    let user: String = file("ELinkRef").and_then(|p| ca::merge_byml_chain(&pack, &p).get("UserName").and_then(Node::as_str).map(str::to_string)).unwrap_or_else(|| kind.to_string());
     let asb: Option<String> = file("ASRef").map(|p| format!("{p}.zs"));
-    Ok(Some(Refs { asb, user, model: ca::model_file(lib, kind, None)?.ok() }))
+    Ok(Some(Refs { own: kind.to_string(), asb, user, model: ca::model_file(lib, kind, None)?.ok() }))
 }
 
 struct Lists {
@@ -226,20 +225,27 @@ impl Store {
         Store { fs, lists: None, link: None, kinds: BM::new(), bundles: BM::new() }
     }
 
-    fn effects(&mut self, bundle: &str) -> Res<Json> {
-        let raw: Vec<u8> = self.fs.read_zs(&format!("Effect/{bundle}{BUNDLE_END}"))?;
-        Ok(Json::Arr(sorted(effect_names(raw)?).iter().map(|n| effect(n)).collect()))
+    fn effects(&mut self, bundles: &[String]) -> Res<Json> {
+        let mut all: BS<String> = BS::new();
+        for b in bundles {
+            all.extend(effect_names(self.fs.read_zs(&format!("Effect/{b}{BUNDLE_END}"))?)?);
+        }
+        Ok(Json::Arr(all.iter().map(|n| effect(n)).collect()))
+    }
+
+    fn file(&mut self, path: Option<&String>) -> Res<Option<Vec<u8>>> {
+        let Some(z) = path.map(|p| self.fs.read_opt(p)).transpose()?.flatten() else {
+            return Ok(None);
+        };
+        Ok(Some(self.fs.unpack(&z)?))
     }
 
     fn lists(&mut self) -> Res<&Lists> {
         if self.lists.is_none() {
             let info: Node = self.fs.view(INFO)?;
             let enemies: Vec<String> = sorted(texts(&info, "EsetbList")?.into_iter().filter(|n| n.starts_with("Enemy_")));
-            let mut all: BS<String> = BS::new();
-            for b in texts(&info, "StaticEsetb")? {
-                all.extend(effect_names(self.fs.read_zs(&format!("Effect/{b}{BUNDLE_END}"))?)?);
-            }
-            self.lists = Some(Lists { enemies, fixed: Json::Arr(all.iter().map(|n| effect(n)).collect()) });
+            let fixed: Json = self.effects(&texts(&info, "StaticEsetb")?)?;
+            self.lists = Some(Lists { enemies, fixed });
         }
         self.lists.as_ref().ok_or(E::Format("move designer: no effect lists"))
     }
@@ -262,33 +268,18 @@ impl Store {
     }
 
     fn native(&mut self, kind: &str, r: &Refs) -> Res<Json> {
-        let rows: Vec<String> = match &r.asb {
-            Some(p) => match self.fs.read_opt(p)? {
-                Some(z) => as_commands(&self.fs.unpack(&z)?)?,
-                None => Vec::new(),
-            },
-            None => Vec::new(),
-        };
-        let bones: Vec<String> = match &r.model {
-            Some(p) => match self.fs.read_opt(p)? {
-                Some(z) => bfres::bones(&self.fs.unpack(&z)?)?.into_iter().map(|b| b.name).collect(),
-                None => Vec::new(),
-            },
-            None => Vec::new(),
-        };
+        let rows: Vec<String> = self.file(r.asb.as_ref())?.map(|b| as_commands(&b)).transpose()?.unwrap_or_default();
+        let bones: Vec<String> = self.file(r.model.as_ref())?.map(|b| bfres::bones(&b)).transpose()?.unwrap_or_default().into_iter().map(|b| b.name).collect();
         if self.link.is_none() {
             self.link = Some(Link::parse(&self.fs.read_zs(elink::FILE)?)?);
         }
-        let fx: Vec<Json> = match (&self.link, &r.user) {
-            (Some(l), Some(u)) => native_fx(l, u),
-            _ => Vec::new(),
-        };
+        let fx: Vec<Json> = self.link.as_ref().map(|l| native_fx(l, &r.user, &r.own)).unwrap_or_default();
         Ok(Json::obj()
             .with("kind", kind.into())
-            .with("as_commands", names(&sorted(rows.iter().cloned())))
-            .with("playable_states", names(&sorted(live_states(&rows))))
+            .with("as_commands", named(rows.iter().cloned(), human::anim_name))
+            .with("playable_states", named(live_states(&rows), human::anim_name))
             .with("native_fx", Json::Arr(fx))
-            .with("bones", names(&sorted(bones))))
+            .with("bones", named(bones, human::bone_name)))
     }
 
     pub fn page(&mut self, kind: &str, refs: impl FnOnce() -> Hr<Option<Refs>>, bundles: Option<&str>) -> Hr<Json> {
@@ -309,13 +300,13 @@ impl Store {
         let mut donors: Vec<Json> = Vec::with_capacity(picked.len());
         for n in &picked {
             if !self.bundles.contains_key(n) {
-                let list: Json = self.effects(n)?;
+                let list: Json = self.effects(std::slice::from_ref(n))?;
                 self.bundles.insert(n.clone(), list);
             }
-            donors.push(Json::obj().with("bundle", n.as_str().into()).with("effects", self.bundles.get(n).cloned().unwrap_or(Json::Null)));
+            donors.push(Json::obj().with("bundle", n.as_str().into()).with("label", bundle_label(n).as_str().into()).with("effects", self.bundles.get(n).cloned().unwrap_or(Json::Null)));
         }
         let l: &Lists = self.lists()?;
-        Ok(page.with("static_fx", l.fixed.clone()).with("donor_bundles", Json::Arr(donors)).with("default_donor_bundles", Json::strs(DEFAULT_DONORS)).with("all_enemy_bundles", names(&l.enemies)))
+        Ok(page.with("static_fx", l.fixed.clone()).with("donor_bundles", Json::Arr(donors)).with("default_donor_bundles", Json::strs(DEFAULT_DONORS)).with("all_enemy_bundles", named(l.enemies.iter().cloned(), bundle_label)))
     }
 }
 
@@ -331,7 +322,11 @@ mod tests {
     }
 
     fn strs(j: &Json, k: &str) -> Vec<String> {
-        list(j, k).iter().map(|x| x.as_str().unwrap().to_string()).collect()
+        list(j, k).iter().map(|x| x.get("name").and_then(Json::as_str).unwrap().to_string()).collect()
+    }
+
+    fn label_of<'a>(j: &'a Json, k: &str, at: &str, name: &str) -> Option<&'a str> {
+        list(j, k).iter().find(|x| x.get(at).and_then(Json::as_str) == Some(name))?.get("label")?.as_str()
     }
 
     fn opened() -> Option<(Library, Store)> {
@@ -421,6 +416,33 @@ mod tests {
         assert!(list(&j, "donor_bundles").iter().all(|d| !list(d, "effects").is_empty()));
         for k in ["as_commands", "playable_states", "bones", "all_enemy_bundles"] {
             assert!(strs(&j, k).windows(2).all(|w| w[0] < w[1]), "{k} is not sorted without repeats");
+        }
+    }
+
+    #[test]
+    fn feat_every_catalog_entry_carries_a_plain_name_beside_the_game_name() {
+        let Some((mut lib, mut s)) = opened() else {
+            return;
+        };
+        let j: Json = page(&mut lib, &mut s, "Enemy_Wolfos_White", None).unwrap();
+        for (k, at, name, want) in [
+            ("as_commands", "name", "AfterAttack", "After Attack"),
+            ("playable_states", "name", "AfterAttack", "After Attack"),
+            ("bones", "name", "Root", "Root"),
+            ("native_fx", "key", "OmenAttackIce_2nd", "Omen Attack Ice 2nd"),
+            ("donor_bundles", "bundle", "Enemy_Bubble_Red", "Bubble (Red)"),
+            ("donor_bundles", "bundle", "Enemy_DarkLink", "Dark Link"),
+            ("all_enemy_bundles", "name", "Enemy_Wolfos_White", "Wolfos (White)"),
+        ] {
+            assert_eq!(label_of(&j, k, at, name), Some(want), "{k} {name}");
+        }
+        let row: &Json = list(&j, "native_fx").iter().find(|r| r.get("key").and_then(Json::as_str) == Some("OmenAttackIce_1st")).unwrap();
+        assert_eq!(row.get("effect_label").and_then(Json::as_str), Some("Omen Ice"), "{row}");
+        let biri: &Json = list(&j, "donor_bundles").iter().find(|d| d.get("bundle").and_then(Json::as_str) == Some("Enemy_Biri")).unwrap();
+        assert_eq!(label_of(biri, "effects", "name", "Enm_Biri_Attack_00"), Some("Biri: Attack"));
+        for k in ["as_commands", "playable_states", "bones", "native_fx", "static_fx", "all_enemy_bundles"] {
+            let bare: Vec<&Json> = list(&j, k).iter().filter(|x| x.get("label").and_then(Json::as_str).is_none_or(str::is_empty)).collect();
+            assert!(bare.is_empty(), "{k} has entries without a label: {bare:?}");
         }
     }
 

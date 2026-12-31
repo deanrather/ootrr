@@ -1,11 +1,15 @@
 use std::path::Path as P;
 use std::time::Duration as Dur;
 
+use ootrr_core::fight::apply::{ParamDef, behaviors};
+use ootrr_core::fight::cards::Type;
 use ootrr_core::json::Json;
 use ootrr_web::body;
 use ootrr_web::error::{Fail, Hr};
 
 use crate::fight_live as fl;
+use crate::human;
+use crate::reshuffle::text;
 
 const MAX_EFFECT: usize = 128;
 const MAX_NAME: usize = 63;
@@ -13,12 +17,9 @@ const MAX_SLOT: u32 = 16;
 const MIN_RATE: f64 = 0.15;
 const MAX_RATE: f64 = 2.0;
 const MAX_ID: usize = 48;
-const MAX_TEXT: usize = 256;
-const MAX_LIST: usize = 64;
 const NEW_ID: &str = "designed_move";
 const SHOT: &str = "projectile_attack";
 const VFX: &str = "weapon_vfx";
-const WHOLE_LIMIT: f64 = 1e6;
 pub const RELOAD_NEEDS_RUN: &str = "reloading the area needs a game started from a playtest";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -69,7 +70,7 @@ pub fn parse(j: &Json) -> Hr<Op> {
     }
 }
 
-pub fn op_args(op: &Op) -> Vec<String> {
+fn op_args(op: &Op) -> Vec<String> {
     let own = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
     match op {
         Op::Replace { from, to } => own(&["particle", "replace", "--from", from, "--to", to]),
@@ -120,29 +121,6 @@ pub fn execute(tools: &P, target: &str, op: &Op) -> Hr<Json> {
     fl::send(tools, target, &op_args(op), timeout_for(op), unsupported_msg(op))
 }
 
-#[derive(Clone, Copy)]
-enum Ty {
-    Text,
-    Whole,
-    Real,
-    List,
-}
-
-const SHOT_FIELDS: [(&str, Ty); 10] = [
-    ("charge_as", Ty::Text),
-    ("charge_as_seq", Ty::List),
-    ("charge", Ty::Whole),
-    ("charge_fx", Ty::Text),
-    ("charge_fx_pulse", Ty::Whole),
-    ("bone", Ty::Text),
-    ("muzzle_y", Ty::Real),
-    ("muzzle_z", Ty::Real),
-    ("recover_as", Ty::Text),
-    ("recovery", Ty::Whole),
-];
-
-const VFX_FIELDS: [(&str, Ty); 6] = [("effect", Ty::Text), ("light_effect", Ty::Text), ("bone", Ty::Text), ("offsets_z", Ty::Text), ("stagger", Ty::Whole), ("commands", Ty::List)];
-
 const DONOR_FIELDS: [&str; 3] = ["donor_actor", "donor_projectile", "slot"];
 
 #[derive(Debug)]
@@ -156,40 +134,49 @@ pub struct Ask {
 }
 
 pub struct Built {
-    pub cards: Vec<Json>,
+    cards: Vec<Json>,
     pub recipe: Json,
     pub problems: Vec<String>,
-    pub warnings: Vec<String>,
+    warnings: Vec<String>,
 }
 
-fn value(name: &str, ty: Ty, v: &Json) -> Hr<Json> {
-    let short = |s: &Json| s.as_str().is_some_and(|t| t.len() <= MAX_TEXT);
-    let (ok, want): (bool, &str) = match ty {
-        Ty::Text => (short(v), "a text"),
-        Ty::Whole => (v.as_f64().is_some_and(|f| f.fract() == 0.0 && f.abs() < WHOLE_LIMIT), "a whole number"),
-        Ty::Real => (v.as_f64().is_some_and(f64::is_finite), "a number"),
-        Ty::List => (v.as_arr().is_some_and(|a| a.len() <= MAX_LIST && a.iter().all(short)), "a list of texts"),
+fn param(card: &str, key: &str) -> Option<&'static ParamDef> {
+    behaviors::find(card)?.params.iter().find(|p| p.key == key)
+}
+
+fn card_name(kind: &str) -> &str {
+    behaviors::find(kind).map_or(kind, |c| c.name)
+}
+
+fn worded(text: &str) -> String {
+    let inside = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let named = |w: &str| -> Option<String> {
+        if w.starts_with("Enemy_") {
+            return Some(human::actor_name(w));
+        }
+        [SHOT, VFX].into_iter().find_map(|c| (c == w).then(|| card_name(c)).or_else(|| param(c, w).map(|p| p.title))).map(str::to_string)
     };
-    if !ok {
-        return Err(Fail::bad(&format!("{name} must be {want}")));
-    }
-    Ok(match (ty, v.as_f64()) {
-        (Ty::Whole, Some(f)) => Json::Int(f as i64),
-        _ => v.clone(),
-    })
+    text.split_inclusive(|c: char| !inside(c))
+        .map(|piece| {
+            let w: &str = piece.trim_end_matches(|c: char| !inside(c));
+            match w.contains('_').then(|| named(w)).flatten() {
+                Some(t) => format!("{t}{}", &piece[w.len()..]),
+                None => piece.to_string(),
+            }
+        })
+        .collect()
 }
 
-fn fields(j: &Json, at: &str, known: &[(&str, Ty)], aside: &str) -> Hr<Vec<(String, Json)>> {
+fn fields(j: &Json, at: &str, card: &str, aside: &str) -> Hr<Vec<(String, Json)>> {
     let mut out: Vec<(String, Json)> = Vec::new();
     for (k, v) in j.as_obj().ok_or_else(|| Fail::bad(&format!("{at} must be an object")))? {
-        if k == aside {
+        if k == aside || *v == Json::Null {
             continue;
         }
-        let ty: Ty = known.iter().find(|f| f.0 == k).map(|f| f.1).ok_or_else(|| Fail::bad(&format!("{at} has no field {k}")))?;
-        if *v != Json::Null {
-            out.push((k.clone(), value(&format!("{at}.{k}"), ty, v)?));
-        }
+        let whole: Option<f64> = v.as_f64().filter(|f| f.fract() == 0.0 && param(card, k).is_some_and(|p| p.ty == Type::S32));
+        out.push((k.clone(), whole.map_or_else(|| v.clone(), |f| Json::Int(f as i64))));
     }
+    behaviors::check_card(card, &out).map_err(|r| Fail::bad(&r.text))?;
     Ok(out)
 }
 
@@ -200,11 +187,11 @@ pub fn ask(j: &Json) -> Hr<Ask> {
         None => NEW_ID.to_string(),
     };
     if id == "start" || id == "end" {
-        return Err(Fail::bad(&format!("id {id} is taken")));
+        return Err(Fail::bad(&format!("a card cannot be called {id}")));
     }
     let m: &Json = given(j, "move").ok_or_else(|| Fail::bad("give the move"))?;
-    let shot: Vec<(String, Json)> = fields(m, "move", &SHOT_FIELDS, VFX)?;
-    let vfx: Vec<(String, Json)> = given(m, VFX).map(|v| fields(v, VFX, &VFX_FIELDS, "")).transpose()?.unwrap_or_default();
+    let shot: Vec<(String, Json)> = fields(m, "move", SHOT, VFX)?;
+    let vfx: Vec<(String, Json)> = given(m, VFX).map(|v| fields(v, VFX, VFX, "")).transpose()?.unwrap_or_default();
     let base: Option<Json> = given(j, "base_card").cloned();
     if let Some(b) = &base {
         let values: bool = given(b, "values").is_none_or(|v| v.as_obj().is_some());
@@ -227,10 +214,6 @@ pub fn ask(j: &Json) -> Hr<Ask> {
 
 fn edits<'a>(recipe: &'a Json) -> impl Iterator<Item = &'a Json> {
     ["enhanced", "changes"].into_iter().filter_map(|k| recipe.get(k).and_then(Json::as_arr)).flatten()
-}
-
-fn text<'a>(j: &'a Json, k: &str) -> &'a str {
-    j.get(k).and_then(Json::as_str).unwrap_or("")
 }
 
 fn card(id: &str, kind: &str, values: Json) -> Json {
@@ -256,7 +239,8 @@ fn shot_card(a: &Ask, recipe: &Json, problems: &mut Vec<String>, warnings: &mut 
     let base: Option<&Json> = a.base.as_ref().or_else(|| edits(recipe).find(|c| text(c, "card") == SHOT && c.get("values").is_some()));
     let mut values: Json = base.and_then(|b| given(b, "values")).cloned().unwrap_or_else(Json::obj);
     if base.is_none() {
-        problems.push(format!("This enemy has no projectile attack to start from. Fill in {} in the Fight Editor.", DONOR_FIELDS.join(", ")));
+        let fill: Vec<&str> = DONOR_FIELDS.iter().filter_map(|k| param(SHOT, k)).map(|p| p.title).collect();
+        problems.push(format!("This enemy has no {} card to start from. Add one in Enemy Behavior and fill in {}.", card_name(SHOT), fill.join(", ")));
     }
     for (k, v) in &a.shot {
         values.put(k, v.clone());
@@ -283,7 +267,7 @@ fn upsert(recipe: &Json, cards: &[Json], warnings: &mut Vec<String>) -> Json {
         match list.iter_mut().find(|x| text(x, "id") == id) {
             Some(x) => {
                 if text(x, "card") != text(c, "card") {
-                    warnings.push(format!("The {} card {id} was replaced.", text(x, "card")));
+                    warnings.push(format!("The {} card {id} was replaced.", card_name(text(x, "card"))));
                 }
                 *x = c.clone();
             }
@@ -309,7 +293,7 @@ pub fn build(a: &Ask, recipe: &Json) -> Built {
 
 pub fn refusal(o: &crate::fight::Out) -> Option<String> {
     let real = |j: &Json| given(j, "refusal").map(|f| f.get("text").and_then(Json::as_str).map_or_else(|| f.to_string(), str::to_string));
-    real(&o.1).or_else(|| o.1.get("view").and_then(real)).or_else(|| (o.0 != 200).then(|| "the recipe was refused".to_string()))
+    real(&o.1).or_else(|| o.1.get("view").and_then(real)).map(|t| worded(&t)).or_else(|| (o.0 != 200).then(|| "the recipe was refused".to_string()))
 }
 
 pub fn reply(b: Built, checked: Option<String>, donors: Json) -> Json {
@@ -438,8 +422,24 @@ mod tests {
         let empty: &str = r#"{"format":2,"enemy":"Enemy_Amos","base":"Enemy_Amos","changes":[]}"#;
         let b: Built = made(r#"{"enemy":"Enemy_Amos","move":{"charge":40}}"#, empty);
         assert_eq!(b.cards[0].get("values"), Some(&js(r#"{"charge":40}"#)));
-        assert!(b.problems.len() == 1 && DONOR_FIELDS.iter().all(|f| b.problems[0].contains(f)), "{:?}", b.problems);
+        assert_eq!(b.problems, ["This enemy has no Projectile Attack card to start from. Add one in Enemy Behavior and fill in Shooter donor actor, Donor projectile actor, Shooter slot name."]);
         assert_eq!(reply(b, None, Json::Null).get("valid"), Some(&Json::Bool(false)));
+    }
+
+    #[test]
+    fn feat_a_refused_card_is_told_in_the_names_the_fight_editor_shows() {
+        let said = |t: &str| refusal(&(422, js(&format!(r#"{{"refusal":{{"text":"{t}"}}}}"#)))).unwrap();
+        assert_eq!(said("Enemy_Wolfos_White: charge_fx_pulse needs a charge_fx"), "Wolfos (White): Charge effect pulse needs a Charge effect key");
+        assert_eq!(said("Enemy_Dinolfos: the enemy already has a weapon_vfx card"), "Dinolfos: the enemy already has a Weapon VFX card");
+        assert_eq!(said("offsets_z needs 1 to 8 numbers, not \\\"a_b\\\""), "Offsets along the weapon needs 1 to 8 numbers, not \"a_b\"");
+        assert_eq!(said("Use 12 to 120 frames for charge and recovery"), "Use 12 to 120 frames for charge and recovery");
+    }
+
+    #[test]
+    fn feat_a_replaced_card_is_named_by_its_card_title() {
+        let old: &str = r#"{"format":2,"enemy":"Enemy_Dinolfos","base":"Enemy_Dinolfos","changes":[],"enhanced":[{"op":"behavior","id":"blaze","card":"weapon_vfx","values":{}}]}"#;
+        let b: Built = made(r#"{"enemy":"Enemy_Dinolfos","id":"blaze","move":{"charge":40}}"#, old);
+        assert!(b.warnings.contains(&"The Weapon VFX card blaze was replaced.".to_string()), "{:?}", b.warnings);
     }
 
     #[test]

@@ -2,7 +2,7 @@ use std::collections::HashMap as Map;
 use std::sync::OnceLock as Once;
 
 use ootrr_core::enemy_rando::data as ed;
-use ootrr_core::fight::view::{class_display, human as core_human, human_class, verb_display};
+use ootrr_core::fight::view::{class_display, human as core_human, human_class, split_words, verb_display};
 use ootrr_core::json::{self as jn, Json as J};
 
 const TEXT: &str = include_str!("../../data/devtools_human_names.json");
@@ -46,6 +46,13 @@ const TEX_SUFFIXES: [(&str, &str); 9] = [
     ("_Ao", "AO"),
     ("_Spm", "Specular"),
 ];
+
+const SIDES: [(&str, &str); 2] = [("L", "Left"), ("R", "Right")];
+const ANIM_PHASES: [(&str, &str); 3] = [("St", "Start"), ("Lp", "Loop"), ("Ed", "End")];
+const BONE_KINDS: [(&str, &str); 4] = [("Skl", "Skeleton"), ("Ph", "(Physics)"), ("Cl", "(Cloth)"), ("At", "")];
+const EFFECT_OWNED: [&str; 2] = ["Enm", "Enemy"];
+const EFFECT_NOISE: [&str; 2] = ["Wpn", "Ply"];
+const EFFECT_KINDS: [(&str, &str); 7] = [("RctHit", "Hit"), ("RctFld", "Field"), ("Env", "Environment"), ("Obj", "Object"), ("Npc", "NPC"), ("Plnt", "Plant"), ("Dm", "Cutscene")];
 
 struct Dict {
     classes: Map<String, (String, String)>,
@@ -398,9 +405,135 @@ pub fn texture_name(raw: &str) -> String {
     actor_name(clean)
 }
 
+fn tidy(words: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in words {
+        let ordinal: bool = ["st", "nd", "rd", "th"].contains(&w.as_str()) && out.last().is_some_and(|p| p.chars().all(|c| c.is_ascii_digit()));
+        match out.last_mut().filter(|_| ordinal) {
+            Some(p) => p.push_str(&w),
+            None if !w.is_empty() && w.chars().all(|c| c == '0') => {}
+            None => out.push(w),
+        }
+    }
+    out
+}
+
+fn titled(words: &[String]) -> String {
+    let cap = |w: &String| -> String {
+        let mut cs: std::str::Chars<'_> = w.chars();
+        cs.next().map(|c| c.to_uppercase().chain(cs).collect()).unwrap_or_default()
+    };
+    words.iter().map(cap).collect::<Vec<String>>().join(" ")
+}
+
+fn cut_last<'a>(words: &mut Vec<String>, table: &[(&str, &'a str)]) -> Option<&'a str> {
+    let hit: &'a str = table.iter().find(|(k, _)| words.len() > 1 && words.last().is_some_and(|w| w == k))?.1;
+    words.pop();
+    Some(hit)
+}
+
+fn or_raw(label: String, raw: &str) -> String {
+    if label.is_empty() { raw.trim().to_string() } else { label }
+}
+
+pub fn anim_name(raw: &str) -> String {
+    let mut words: Vec<String> = tidy(split_words(raw));
+    let phase: Option<&str> = cut_last(&mut words, &ANIM_PHASES);
+    if let Some(side) = cut_last(&mut words, &SIDES) {
+        words.push(side.to_string());
+    }
+    let base: String = titled(&words);
+    or_raw(phase.map_or(base.clone(), |p| format!("{base} ({p})")), raw)
+}
+
+pub fn bone_name(raw: &str) -> String {
+    let mut words: Vec<String> = tidy(split_words(raw));
+    let side: Option<&str> = cut_last(&mut words, &SIDES);
+    let kind: Option<&str> = BONE_KINDS.iter().find(|(k, _)| words.len() > 1 && words.first().is_some_and(|w| w == k)).map(|(_, v)| *v);
+    if kind.is_some() {
+        words.remove(0);
+    }
+    let lead: Vec<String> = side.into_iter().chain(kind.filter(|k| !k.is_empty() && !k.starts_with('('))).map(str::to_string).collect();
+    let base: String = titled(&[lead, words].concat());
+    or_raw(kind.filter(|k| k.starts_with('(')).map_or(base.clone(), |k| format!("{base} {k}")), raw)
+}
+
+fn owners() -> &'static Map<String, String> {
+    static CACHE: Once<Map<String, String>> = Once::new();
+    CACHE.get_or_init(|| {
+        let mut out: Map<String, String> = Map::new();
+        if let Ok(table) = ed::data() {
+            for k in table.kinds.keys().filter(|k| !k.starts_with("Enemy_C_")) {
+                if let Some(rest) = k.strip_prefix("Enemy_") {
+                    out.insert(rest.replace('_', "").to_lowercase(), k.clone());
+                }
+            }
+        }
+        out
+    })
+}
+
+fn owner(words: &[String]) -> Option<(usize, &'static String)> {
+    let hit = |n: usize| owners().get(&words[..n].concat().to_lowercase());
+    let most: usize = words.len().min(4);
+    let long: &String = (1..=most).rev().find_map(hit)?;
+    (1..=most).find_map(|n| hit(n).filter(|k| actor_name(k) == actor_name(long)).map(|k| (n, k)))
+}
+
+pub fn effect_name(raw: &str, own: &str) -> String {
+    let clean: &str = raw.trim();
+    let (head, rest): (&str, &str) = clean.split_once('_').unwrap_or(("", clean));
+    let kind: Option<&str> = EFFECT_KINDS.iter().find(|(k, _)| *k == head).map(|(_, v)| *v);
+    let known: bool = kind.is_some() || EFFECT_OWNED.contains(&head) || EFFECT_NOISE.contains(&head);
+    let mut words: Vec<String> = tidy(split_words(if known { rest } else { clean }));
+    let mut who: String = String::new();
+    if EFFECT_OWNED.contains(&head)
+        && let Some((n, k)) = owner(&words)
+    {
+        words.drain(..n);
+        if k != own {
+            who = actor_name(k);
+        }
+    }
+    let what: String = titled(&kind.map(str::to_string).into_iter().chain(words).collect::<Vec<String>>());
+    or_raw(if who.is_empty() || what.is_empty() { format!("{who}{what}") } else { format!("{who}: {what}") }, raw)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feat_animations_bones_and_effects_read_as_plain_names() {
+        for (raw, want) in [("AfterAttack", "After Attack"), ("BackFlipLong_St", "Back Flip Long (Start)"), ("Stun_Air_Lp", "Stun Air (Loop)"), ("Jump_Ed", "Jump (End)"), ("Run_Turn_L", "Run Turn Left"), ("Uproar_Coop2", "Uproar Coop 2"), ("Act_GanonCastle_00", "Act Ganon Castle"), ("Wait", "Wait")] {
+            assert_eq!(anim_name(raw), want, "{raw}");
+        }
+        for (raw, want) in [("Weapon_R", "Right Weapon"), ("Root", "Root"), ("Head", "Head"), ("Skl_Root", "Skeleton Root"), ("Arm_1_L", "Left Arm 1"), ("Finger_A_1_R", "Right Finger A 1"), ("Ph_Hair_L", "Left Hair (Physics)"), ("Cl_Apron_2", "Apron 2 (Cloth)"), ("At_Attach_L", "Left Attach"), ("L", "L")] {
+            assert_eq!(bone_name(raw), want, "{raw}");
+        }
+        for (raw, own, want) in [
+            ("Enm_WolfosWhite_Omen_Ice_00", "Enemy_Wolfos_White", "Omen Ice"),
+            ("Enm_Wolfos_White_Appear_02", "Enemy_Wolfos_White", "Appear 02"),
+            ("Enm_WolfosWhite_Omen_Ice_00", "", "Wolfos (White): Omen Ice"),
+            ("Enm_BubbleRed_Omen_AttackFire_00", "", "Bubble (Red): Omen Attack Fire"),
+            ("Enm_Biri_Attack_00", "", "Biri: Attack"),
+            ("Enemy_Bubble_White_Die01", "", "Bubble (White): Die 01"),
+            ("Enemy_Bubble_Red", "", "Bubble (Red)"),
+            ("Enemy_DarkLink", "", "Dark Link"),
+            ("Enm_Fire_Burn_L_00", "", "Fire Burn L"),
+            ("Wpn_ItemArrowFire_ChargeLoop_00", "", "Item Arrow Fire Charge Loop"),
+            ("Ply_ChargeLv2_Loop_00", "", "Charge Lv 2 Loop"),
+            ("RctHit_DekuNutStun_00", "", "Hit Deku Nut Stun"),
+            ("Env_2DVolume_FireTemple_00", "", "Environment 2 D Volume Fire Temple"),
+            ("OmenAttackIce_2nd", "Enemy_Wolfos_White", "Omen Attack Ice 2nd"),
+            ("Condition_Frozen_End", "", "Condition Frozen End"),
+            ("PointLight_01", "", "Point Light 01"),
+            ("Ply", "", "Ply"),
+            ("00", "", "00"),
+        ] {
+            assert_eq!(effect_name(raw, own), want, "{raw}");
+        }
+    }
 
     #[test]
     fn feat_human_node_classes_cover_ai_logic_sequence_and_eventflow() {

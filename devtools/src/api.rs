@@ -23,7 +23,7 @@ use crate::library::{COMMIT, Library};
 use crate::live::Live;
 use crate::logic_win;
 use crate::mods;
-use crate::names::Names;
+use crate::names::{Names, texts};
 use crate::page;
 use crate::place;
 use crate::mat::V3;
@@ -156,10 +156,6 @@ fn probing(r: &Req) -> bool {
 
 fn fought(o: crate::fight::Out) -> Answer {
     Answer { status: o.0, ..Answer::json(&o.1) }
-}
-
-fn texts(j: &Json, k: &str) -> Vec<String> {
-    j.get(k).and_then(Json::as_arr).unwrap_or(&[]).iter().filter_map(Json::as_str).map(str::to_string).collect()
 }
 
 fn refs(v: &[String]) -> Vec<&str> {
@@ -635,15 +631,20 @@ impl Api {
         }
     }
 
-    fn silver_game(&self, j: &Json) -> Hr<Json> {
+    fn ctl_tools(&self, what: &str) -> Hr<&P> {
         let no = |m: &str| Fail::new(409, m);
         if !(self.desktop && self.look) {
             return Err(no("this program isn't looking for a running game"));
         }
         let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
         if !warp::ls4ctl_of(tools).is_file() {
-            return Err(no("silver editing needs tools/game/ls4ctl.py"));
+            return Err(no(&format!("{what} needs tools/game/ls4ctl.py")));
         }
+        Ok(tools)
+    }
+
+    fn silver_game(&self, j: &Json) -> Hr<Json> {
+        let tools: &P = self.ctl_tools("silver editing")?;
         let op: crate::silver_live::Op = crate::silver_live::parse(j)?;
         let (row, here): (Row, String) = self.game_ctl(false)?;
         crate::silver_live::validate(&op, Some(&here))?;
@@ -673,13 +674,7 @@ impl Api {
 
     fn recolor_game(&self, j: &Json) -> Hr<Json> {
         let no = |m: &str| Fail::new(409, m);
-        if !(self.desktop && self.look) {
-            return Err(no("this program isn't looking for a running game"));
-        }
-        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
-        if !warp::ls4ctl_of(tools).is_file() {
-            return Err(no("actor recolor needs tools/game/ls4ctl.py"));
-        }
+        let tools: &P = self.ctl_tools("actor recolor")?;
         let op: crate::recolor::Op = crate::recolor::parse(j)?;
         let (row, _): (Row, String) = self.game_ctl(false)?;
         let Ok(_guard) = self.recoloring.try_lock() else {
@@ -691,13 +686,7 @@ impl Api {
 
     fn behavior_live(&self, j: &Json) -> Hr<Json> {
         let no = |m: &str| Fail::new(409, m);
-        if !(self.desktop && self.look) {
-            return Err(no("this program isn't looking for a running game"));
-        }
-        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
-        if !warp::ls4ctl_of(tools).is_file() {
-            return Err(no("live behavior debugging needs tools/game/ls4ctl.py"));
-        }
+        let tools: &P = self.ctl_tools("live behavior debugging")?;
         let op: crate::fight_live::Op = crate::fight_live::parse(j)?;
         let (row, _): (Row, String) = self.game_ctl(false)?;
         let Ok(_guard) = self.behavior_live.try_lock() else {
@@ -709,13 +698,7 @@ impl Api {
 
     fn move_live(&self, j: &Json) -> Hr<Json> {
         let no = |m: &str| Fail::new(409, m);
-        if !(self.desktop && self.look) {
-            return Err(no("this program isn't looking for a running game"));
-        }
-        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
-        if !warp::ls4ctl_of(tools).is_file() {
-            return Err(no("trying a move in the game needs tools/game/ls4ctl.py"));
-        }
+        let tools: &P = self.ctl_tools("trying a move in the game")?;
         let op: crate::move_designer::Op = crate::move_designer::parse(j)?;
         let (row, _): (Row, String) = self.game_ctl(false)?;
         if op == crate::move_designer::Op::Reload && row.run.is_empty() {
@@ -740,7 +723,7 @@ impl Api {
     }
 
     fn move_catalog(&self, kind: &str, bundles: Option<&str>) -> Hr<Json> {
-        if kind.is_empty() || !kind.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        if !warp::plain_name(kind) {
             return Err(Fail::new(404, "no enemy has that name"));
         }
         let data: Option<PB> = self.remake_dir();
@@ -782,11 +765,8 @@ impl Api {
         use crate::move_designer as md;
         let a: md::Ask = md::ask(j)?;
         let (game, data): (Option<PB>, Option<PB>) = (self.fight_game(), self.remake_dir());
-        let (st, seen): crate::fight::Out = crate::fight::view(game.as_deref(), data.as_deref(), &a.enemy)?;
+        let (_, seen): crate::fight::Out = crate::fight::view(game.as_deref(), data.as_deref(), &a.enemy)?;
         let recipe: &Json = seen.get("recipe").ok_or_else(|| Fail::new(422, "the enemy's saved behavior does not read"))?;
-        if st != 200 {
-            return Err(Fail::new(st, "the enemy's saved behavior does not read"));
-        }
         let b: md::Built = md::build(&a, recipe);
         let o: crate::fight::Out = crate::fight::edit(game.as_deref(), data.as_deref(), &b.recipe, Some(&[]), false)?;
         let checked: Option<String> = md::refusal(&o);
@@ -829,14 +809,7 @@ impl Api {
     }
 
     fn editor_live(&self, j: &Json) -> Hr<Json> {
-        let no = |m: &str| Fail::new(409, m);
-        if !(self.desktop && self.look) {
-            return Err(no("this program isn't looking for a running game"));
-        }
-        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
-        if !warp::ls4ctl_of(tools).is_file() {
-            return Err(no("editor mode needs tools/game/ls4ctl.py"));
-        }
+        let tools: &P = self.ctl_tools("editor mode")?;
         let op: crate::editor_live::Op = crate::editor_live::parse(j)?;
         let (row, here): (Row, String) = self.game_ctl(false)?;
         crate::editor_live::validate(&op, Some(&here))?;
@@ -1239,13 +1212,7 @@ impl Api {
 
     fn spawn(&self, j: &Json) -> Hr<Json> {
         let no = |m: &str| Fail::new(409, m);
-        if !(self.desktop && self.look) {
-            return Err(no("this program isn't looking for a running game"));
-        }
-        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
-        if !warp::ls4ctl_of(tools).is_file() {
-            return Err(no("spawn needs tools/game/ls4ctl.py"));
-        }
+        let tools: &P = self.ctl_tools("spawn")?;
         let kind: &str = body::text(j, "kind")?;
         if !warp::plain_name(kind) {
             return Err(Fail::bad("that is not an actor kind name"));

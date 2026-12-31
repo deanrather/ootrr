@@ -111,6 +111,9 @@ fn needs(t: &Rst, b: &Built, pack_more: usize, file_more: usize) -> Res<Vec<(Str
 }
 
 pub(crate) fn swap(m: &P, to: &P, bytes: &[u8]) -> Res<()> {
+    if let Some(par) = to.parent() {
+        fs::create_dir_all(par)?;
+    }
     let tmp: PB = m.join(format!(".fight-try.{}.tmp", std::process::id()));
     fs::write(&tmp, bytes)?;
     if let Err(e) = fs::rename(&tmp, to) {
@@ -137,9 +140,6 @@ fn put_in(m: &P, rf: &mut Rf, b: &Built) -> Res<(Room, bool)> {
     let z: Vec<u8> = zs::compress_raw(&b.raw, dict)?;
     let mut changed: bool = prev.as_deref() != Some(z.as_slice());
     if changed {
-        if let Some(par) = pp.parent() {
-            fs::create_dir_all(par)?;
-        }
         swap(m, &pp, &z)?;
     }
     for ep in &b.made.extra_packs {
@@ -149,9 +149,6 @@ fn put_in(m: &P, rf: &mut Rf, b: &Built) -> Res<(Room, bool)> {
         let edict: Option<u32> = prev.as_deref().and_then(zs::dict_of).or(Some(ootrr_core::pickup_pack::PACK_DICT));
         let ez: Vec<u8> = zs::compress_raw(&eraw, edict)?;
         if prev.as_deref() != Some(ez.as_slice()) {
-            if let Some(par) = ep_path.parent() {
-                fs::create_dir_all(par)?;
-            }
             swap(m, &ep_path, &ez)?;
             changed = true;
         }
@@ -225,11 +222,7 @@ pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
     tm.outs.extend(links.into_iter().filter(|o| have(&o.path).as_deref() != Some(o.z.as_slice())));
     if !tm.outs.is_empty() {
         for o in &tm.outs {
-            let p: PB = romfs(m, &o.path);
-            if let Some(par) = p.parent() {
-                fs::create_dir_all(par)?;
-            }
-            swap(m, &p, &o.z)?;
+            swap(m, &romfs(m, &o.path), &o.z)?;
         }
         if pk::sized(&mut rf, &mut t, &tm)? > 0 {
             grew = true;
@@ -254,11 +247,7 @@ fn stage_into(m: &P, game: &P, r: &Rp) -> Res<()> {
     let have = |p: &str| -> Option<Vec<u8>> { fs::read(romfs(m, p)).ok() };
     let (made, _): (pk::Made, Vec<ap::Note>) = ap::stage(&mut rf, &have, &t, r).map_err(|f| E::Msg(format!("the fight was not staged: {f}")))?;
     for o in &made.outs {
-        let p: PB = romfs(m, &o.path);
-        if let Some(par) = p.parent() {
-            fs::create_dir_all(par)?;
-        }
-        swap(m, &p, &o.z)?;
+        swap(m, &romfs(m, &o.path), &o.z)?;
     }
     pk::sized(&mut rf, &mut t, &made)?;
     swap(m, &tp, &zs::compress_raw(&t.write()?, tdict)?)?;

@@ -506,7 +506,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #rg-status { color: var(--soft); font-size: 12px; }
 #rg-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
 #rg-table { flex: 1; min-height: 0; overflow: auto; }
-#panel-behavior { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#panel-behavior, #panel-move-designer { display: none; flex: 1; min-height: 0; flex-direction: column; }
 #ft-root { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
 .ft-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 .ft-who { font-size: 14px; margin-right: 6px; max-width: 220px; }
@@ -554,7 +554,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-drawer-list { display: flex; flex-direction: column; gap: 2px; }
 .ft-sp { flex: 1; }
 .ft-notes { position: absolute; left: 0; right: 340px; bottom: 0; z-index: 3; pointer-events: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; background: rgba(24, 28, 36, .93); border-top: 1px solid var(--line); }
-.ft-notes:empty { display: none; }
+.ft-notes:empty, .md-notes:empty { display: none; }
 .ft-notes button { pointer-events: auto; margin-left: 8px; }
 .ft-ok { color: #7ee787; border-left: 3px solid #7ee787; padding-left: 8px; }
 .ft-state { font-size: 12px; flex: 1 1 0; flex-basis: 90px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
@@ -655,13 +655,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-changes { margin: 4px 0; padding-left: 20px; }
 .ft-changes li { margin: 3px 0; }
 @media (max-width: 900px) { .ft-mid { flex-direction: column; } .ft-side { width: auto; max-height: 40vh; border-left: 0; border-top: 1px solid var(--line); } }
-#panel-move-designer { display: none; flex: 1; min-height: 0; flex-direction: column; }
 #md-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #md-root button:disabled { opacity: .45; cursor: not-allowed; }
 .md-donors { font-size: 12px; gap: 4px 6px; }
 .md-chip { padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--soft); font-size: 11.5px; }
 .md-notes { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.md-notes:empty { display: none; }
 .md-notes button, .md-send + .ft-note button { margin-left: 8px; }
 .md-mid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 1fr) minmax(300px, 1.6fr) minmax(300px, 1.3fr); }
 .md-pane { min-width: 0; min-height: 0; overflow-y: auto; padding: 12px 14px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
@@ -670,21 +668,18 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .md-pane h4 { margin: 10px 0 0; font-size: 12.5px; }
 .md-search { width: 100%; font-size: 12.5px; }
 .md-num { width: 78px; }
-.md-from { width: 230px; }
 .md-rate { width: 120px; }
 .md-lists { display: flex; flex-direction: column; gap: 3px; }
 .md-item { text-align: left; overflow-wrap: anywhere; }
-.md-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .md-send { margin-top: 12px; }
 .md-fx { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; }
 .md-fx.on { border-color: var(--hot); }
 .md-fx-name { text-align: left; overflow-wrap: anywhere; min-width: 0; }
 .md-fx .ft-picker-meta { flex: 0 0 100%; overflow-wrap: anywhere; }
-.md-fx .md-acts button { font-size: 11.5px; padding: 1px 6px; }
+.md-fx .ft-wrow button { font-size: 11.5px; padding: 1px 6px; }
 .md-beat { display: flex; align-items: center; gap: 4px; }
-.md-weapon, .md-pick { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.md-weapon { margin-top: 10px; }
-.md-pick { padding: 3px 8px; font-size: 12.5px; }
+.md-weapon { margin-top: 10px; font-weight: 600; }
+.ft-modal .md-pick { flex-direction: row; padding: 3px 8px; }
 @media (max-width: 900px) { .md-mid { display: block; overflow-y: auto; } .md-pane { border-right: 0; border-bottom: 1px solid var(--line); } }
 #sc-panel { display: none; flex: 1; min-height: 0; overflow: auto; padding: 14px; flex-direction: column; gap: 12px; }
 #actor-mod-live { margin-left: auto; }

@@ -1,11 +1,12 @@
 use super::feints::{counter, timed, IDLE};
 use super::projectile::{effect_user, STATE};
+use super::spin::valid_ascii_cmd;
 use super::steer::s32_le;
 use super::*;
 use crate::ainb::graft::set_command;
 use crate::difficulty::elink;
 use crate::difficulty::fx::BoneFx;
-use crate::difficulty::hook::PARALLEL;
+use crate::difficulty::spawn::par;
 
 const FIRE_KEY: &str = "OotrrBladeFire";
 const LIGHT_KEY: &str = "OotrrBladeLight";
@@ -30,26 +31,18 @@ fn offsets(text: &str) -> Option<Vec<f32>> {
     (1..=8).contains(&out.len()).then_some(out)
 }
 
-fn parallel_all(a: &mut Ainb, seed: &str, kids: &[usize]) -> Res<usize> {
-    let mut spec: Spec = Spec::composite(PARALLEL, seed).prop(0, "EndPolicy", vec![0; 4]).prop(0, "ResultPolicy", vec![0; 4]);
-    for &k in kids {
-        spec = spec.kid(k, "");
-    }
-    a.add_node(&spec)
-}
-
 fn wrap(a: &mut Ainb, seed: &str, update: usize, keys: &[&str], fire_count: usize, stagger: i32) -> Res<usize> {
     let mut out: Vec<usize> = Vec::new();
     for key in keys {
         out.push(fx::fade(a, &format!("{seed} fade {key}"), key)?);
     }
-    let leave: usize = parallel_all(a, &format!("{seed} leave"), &out)?;
+    let leave: usize = par(a, &format!("{seed} leave"), &out)?;
     let (enter, body): (usize, usize) = if stagger <= 0 || fire_count <= 1 {
         let mut lit: Vec<usize> = Vec::new();
         for key in keys {
             lit.push(fx::cue(a, &format!("{seed} emit {key}"), key)?);
         }
-        (parallel_all(a, &format!("{seed} enter"), &lit)?, update)
+        (par(a, &format!("{seed} enter"), &lit)?, update)
     } else {
         let enter_idle: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} enter idle")))?;
         let mut sweep: Vec<usize> = Vec::new();
@@ -90,7 +83,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse(format!("stagger needs 0 to 30 frames, not {stagger}")).into());
     }
     for (name, v) in [("effect", &effect), ("bone", &bone)] {
-        if v.is_empty() || v.len() > 64 || !v.bytes().all(|b| b.is_ascii_graphic()) {
+        if !valid_ascii_cmd(v) {
             return Err(refuse(format!("Invalid {name} {v:?}")).into());
         }
     }

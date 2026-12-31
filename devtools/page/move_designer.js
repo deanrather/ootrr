@@ -1,17 +1,18 @@
 "use strict";
 const MD_FIRST = "Enemy_Wolfos_White";
+const MD_SUB = "move_designer";
 const MD_STORE = "md_donor_bundles";
 const MD_MAX_BUNDLES = 16;
 const MD_CAP = 200;
 const MD_MISSES = 3;
 const MD_LIVE = "/api/move_designer/live";
-const MD_SOURCES = [["native", "Native"], ["static", "Static"], ["donor", "Donor Bundles"]];
+const MD_NEW = "designed_move";
+const MD_SOURCES = [
+  ["native", "Own", "Effects this enemy already uses."],
+  ["static", "Always Loaded", "Effects the game always keeps loaded."],
+  ["donor", "Donors", "Effects borrowed from the donor enemies above."]
+];
 const MD_CATS = [["fire", "Fire"], ["ice", "Ice"], ["electric", "Electric"], ["dark", "Dark"], ["holy", "Holy"], ["shockwave", "Shockwave"]];
-const MD_SOURCE_TIPS = {
-  native: "Effects this enemy already uses.",
-  static: "Effects the game always keeps loaded.",
-  donor: "Effects borrowed from the donor bundles above."
-};
 const MD_NUMS = {
   charge: { lo: 12, hi: 120, int: true },
   charge_fx_pulse: { lo: 0, hi: 120, int: true },
@@ -24,20 +25,15 @@ const MD_NUMS = {
   rate: { lo: 0.15, hi: 2 }
 };
 const MD_TEXTS = ["charge_as", "charge_fx", "bone", "recover_as"];
-const MD_HTTP = {
-  0: "DevTools did not answer.",
-  404: "This copy of DevTools has no Move Designer tools.",
-  409: "No game is being watched, or it is busy.",
-  501: "The running game is too old for this. Update Longshot and start it again.",
-  502: "The game tool failed.",
-  504: "The game did not answer in time."
-};
 const MD = {
-  enemy: MD_FIRST, cat: null, catError: "", loaded: false, loadN: 0, recipe: null, bundles: null, drawer: null, picker: false, pickerQuery: "",
-  watching: false, pid: 0, why: "", gone: false, timer: null, polling: false, actors: [], others: [], key: "", misses: 0, frozen: false, held: "", rate: 1, frames: 1, sig: "",
-  animQuery: "", beat: 22, filter: { sources: [], cats: [], query: "", oneShot: true }, from: "", swap: null, badges: {},
-  move: {}, seq: null, weapon: null, base: "", id: "designed_move", sending: false, out: null, msg: null, try: null, tryTimer: null, ui: null
+  enemy: MD_FIRST, cat: null, catError: "", loadN: 0, bundles: null, drawer: null, picker: false, pickerQuery: "",
+  watching: false, pid: 0, why: "", gone: false, timer: null, polling: false, key: "", misses: 0, frozen: false, held: "", rate: 1, frames: 1,
+  animQuery: "", beat: 22, filter: { sources: [], cats: [], query: "", oneShot: true }, sending: false, tryTimer: null, ui: null, ...mdFresh()
 };
+
+function mdFresh() {
+  return { actors: [], others: [], recipe: null, from: "", swap: null, badges: {}, move: {}, seq: null, weapon: null, base: "", id: MD_NEW, out: null, msg: null, try: null, loaded: false };
+}
 
 function mdNum(text, name) {
   const d = MD_NUMS[name], t = String(text === null || text === undefined ? "" : text).trim();
@@ -48,13 +44,30 @@ function mdNum(text, name) {
   return d.int ? Math.round(c) : c;
 }
 
+function mdLabel(list, name) {
+  const x = (list || []).find(e => e.name === name);
+  return (x && x.label) || name;
+}
+
+function mdTip(tip, raw) {
+  return raw ? tip + " Game name: " + raw : tip;
+}
+
 function mdEffects(cat) {
   if (!cat) return [];
-  const row = (x, source, more) => ({ name: x.name || x.effect || "", key: x.key || "", bone: x.bone || "", loop: !!x.is_loop, category: x.category || "misc", source, bundle: "", ...more });
+  const row = (x, source, b) => ({
+    name: x.name || x.effect || "", key: x.key || "", label: x.label || x.key || x.name || x.effect || "", effectLabel: x.effect_label || "",
+    bone: x.bone || "", boneLabel: x.bone_label || x.bone || "", loop: !!x.is_loop, category: x.category || "misc", source, bundle: b ? b.bundle : "", bundleLabel: b ? b.label || b.bundle : ""
+  });
   const out = (cat.native_fx || []).map(x => row(x, "native"));
   for (const x of cat.static_fx || []) out.push(row(x, "static"));
-  for (const b of cat.donor_bundles || []) for (const x of b.effects || []) out.push(row(x, "donor", { bundle: b.bundle }));
+  for (const b of cat.donor_bundles || []) for (const x of b.effects || []) out.push(row(x, "donor", b));
   return out;
+}
+
+function mdFxLabel(cat, name) {
+  const x = mdEffects(cat).find(e => e.key === name || e.name === name);
+  return x ? (x.key === name ? x.label : x.effectLabel || x.label) : name;
 }
 
 function mdFilterEffects(rows, f) {
@@ -64,14 +77,14 @@ function mdFilterEffects(rows, f) {
     if (f.sources.length && !f.sources.includes(x.source)) return false;
     if (f.cats.length && !f.cats.includes(x.category)) return false;
     if (!words.length) return true;
-    const hay = (x.name + " " + x.key + " " + x.bundle).toLowerCase();
+    const hay = [x.label, x.effectLabel, x.bundleLabel, x.name, x.key, x.bundle].join(" ").toLowerCase();
     return words.every(w => hay.includes(w));
   });
 }
 
 function mdFilterNames(list, query) {
   const q = String(query || "").trim().toLowerCase();
-  return q ? (list || []).filter(n => n.toLowerCase().includes(q)) : list || [];
+  return (list || []).filter(e => !q || (e.label + " " + e.name).toLowerCase().includes(q));
 }
 
 function mdFirstFrom(cat) {
@@ -102,10 +115,10 @@ function mdSeqMove(seq, i, by) {
 function mdSeqNote(seq, charge) {
   const total = seq.reduce((n, b) => n + b.frames, 0);
   const text = "Total " + total + " frames";
-  if (typeof charge !== "number") return { total, over: false, text: text + "." };
-  if (total > charge) return { total, over: true, text: text + " of " + charge + ". The last " + (total - charge) + " are cut." };
-  if (total < charge) return { total, over: false, text: text + " of " + charge + ". The last step holds for " + (charge - total) + " more." };
-  return { total, over: false, text: text + " of " + charge + "." };
+  if (typeof charge !== "number") return { over: false, text: text + "." };
+  if (total > charge) return { over: true, text: text + " of " + charge + ". The last " + (total - charge) + " are cut." };
+  if (total < charge) return { over: false, text: text + " of " + charge + ". The last step holds for " + (charge - total) + " more." };
+  return { over: false, text: text + " of " + charge + "." };
 }
 
 function mdBaseCards(recipe) {
@@ -160,24 +173,17 @@ function mdToggle(list, v) {
   return list.includes(v) ? list.filter(x => x !== v) : list.concat(v);
 }
 
-function mdBadge(unplayed) {
-  if (typeof unplayed !== "number") return null;
-  return unplayed > 0
-    ? { ok: false, text: "not loaded here (" + unplayed + ")", tip: "The running game does not have this effect loaded, so it could not be shown " + unplayed + (unplayed === 1 ? " time." : " times.") }
+function mdBadge(missed) {
+  if (typeof missed !== "number") return null;
+  return missed > 0
+    ? { ok: false, text: "not loaded here (" + missed + ")", tip: "The running game does not have this effect loaded, so it could not be shown " + missed + (missed === 1 ? " time." : " times.") }
     : { ok: true, text: "playing", tip: "The running game can show this effect. Watch the enemy's next attack." };
-}
-
-function mdLiveError(status, error) {
-  return error || MD_HTTP[status] || "DevTools answered " + status + ".";
-}
-
-function mdSaysLine(x) {
-  return typeof x === "string" ? x : (x && (x.text || x.error || x.kind)) || JSON.stringify(x);
 }
 
 function mdSwapNote(st) {
   if (!st.swap || ((st.cat && st.cat.native_fx) || []).some(x => x.effect === st.swap.to)) return "";
-  return "The card keeps the enemy's own charge effect" + (st.move.charge_fx ? " " + st.move.charge_fx : "") + ". " + st.swap.to + " is only swapped in the running game. To keep it, add it under Weapon Effect or swap it again after each start.";
+  const own = st.move.charge_fx ? " " + mdFxLabel(st.cat, st.move.charge_fx) : "";
+  return "The card keeps the enemy's own charge effect" + own + ". " + mdFxLabel(st.cat, st.swap.to) + " is only swapped in the running game. To keep it, add it under Weapon Effect or swap it again after each start.";
 }
 
 function mdReadBundles(store) {
@@ -214,12 +220,7 @@ function mdReadFilter(p) {
 }
 
 function mdShown() {
-  const d = typeof window !== "undefined" && window.DevTools;
-  return !!MD.ui && !!d && d.currentTab() === "actor_mod" && d.currentSub() === "move_designer";
-}
-
-function mdSync(push) {
-  if (mdShown()) window.DevTools.syncHash(!!push);
+  return ftShown(MD.ui, MD_SUB);
 }
 
 function mdSay(text, ok) {
@@ -253,9 +254,13 @@ function mdRender() {
   mdDrawDonors();
   mdDrawNotes();
   mdDrawAnim();
+  mdDrawCard();
+  mdDrawDrawer();
+}
+
+function mdDrawCard() {
   mdDrawVfx();
   mdDrawComposer();
-  mdDrawDrawer();
 }
 
 function mdNoGame() {
@@ -263,12 +268,16 @@ function mdNoGame() {
 }
 
 function mdNoTarget() {
-  return mdNoGame() || (MD.key ? "" : "No " + mdEnemyName() + " near Link. Spawn one or walk up to it.");
+  return mdNoGame() || (MD.key ? "" : "No " + ftEnemyDisplayName(MD.enemy) + " near Link. Spawn one or walk up to it.");
 }
 
-function mdEnemyName(id = MD.enemy) {
-  const x = FT.enemies.find(e => e.enemy === id);
-  return (x && x.name) || id;
+function mdWaitText() {
+  return MD.catError ? "Nothing to show." : "Loading…";
+}
+
+function mdDonorName(bundle) {
+  const x = ((MD.cat && MD.cat.all_enemy_bundles) || []).find(e => e.name === bundle);
+  return x ? x.label : window.HumanNames.actorFallback(bundle);
 }
 
 function mdSearch(value, placeholder, done) {
@@ -281,14 +290,18 @@ function mdSearch(value, placeholder, done) {
   return q;
 }
 
+function mdNamed(el, label, tip) {
+  el.title = tip;
+  el.setAttribute("aria-label", label);
+  return el;
+}
+
 function mdNumber(value, name, label, tip, done) {
-  const d = MD_NUMS[name], el = ftEl("input", "ft-input md-num");
+  const d = MD_NUMS[name], el = mdNamed(ftEl("input", "ft-input md-num"), label, tip);
   el.type = "number";
   el.min = String(d.lo);
   el.max = String(d.hi);
   el.step = d.int ? "1" : "0.05";
-  el.title = tip;
-  el.setAttribute("aria-label", label);
   el.value = value === undefined ? "" : String(value);
   el.addEventListener("change", () => {
     const n = mdNum(el.value, name);
@@ -299,14 +312,43 @@ function mdNumber(value, name, label, tip, done) {
   return el;
 }
 
+function mdSelect(entries, cur, blank, label, tip, done) {
+  const el = mdNamed(ftEl("select", "ft-input"), label, tip);
+  const all = !cur || entries.some(e => e.name === cur) ? entries : [{ name: cur, label: cur }].concat(entries);
+  for (const e of (blank === null ? [] : [{ name: "", label: blank }]).concat(all)) {
+    const o = ftEl("option", "", e.label);
+    o.value = e.name;
+    if (e.name !== e.label) o.title = e.name;
+    el.append(o);
+  }
+  el.value = cur;
+  el.addEventListener("change", () => done(el.value));
+  return el;
+}
+
+function mdText(value, label, tip, done, type) {
+  return ftRow(label, mdNamed(ftInput(value, null, v => done(Array.isArray(v) ? v : v.trim()), type), label, tip));
+}
+
+function mdCheck(cls, text, tip, on, off, done) {
+  const lab = ftEl("label", cls), box = ftEl("input");
+  box.type = "checkbox";
+  box.checked = on;
+  box.disabled = off;
+  lab.title = tip;
+  box.addEventListener("change", () => done(!!box.checked));
+  lab.append(box, ftEl("span", "", text));
+  return lab;
+}
+
 function mdDrawBar() {
   const ui = MD.ui;
   if (!ui) return;
   ui.bar.replaceChildren();
-  const wrap = ftEl("div", "ft-picker-wrap"), btn = ftEl("button", "ft-who-btn");
+  const name = ftEnemyDisplayName(MD.enemy), wrap = ftEl("div", "ft-picker-wrap"), btn = ftEl("button", "ft-who-btn");
   btn.type = "button";
   btn.title = MD.enemy;
-  btn.append(ftEl("span", "", mdEnemyName()), ftEl("span", "", "▾"));
+  btn.append(ftEl("span", "", name), ftEl("span", "", "▾"));
   btn.addEventListener("click", () => { MD.picker = !MD.picker; mdDrawBar(); });
   wrap.append(btn);
   if (MD.picker) {
@@ -318,20 +360,17 @@ function mdDrawBar() {
   }
   ui.bar.append(wrap);
   const none = mdNoGame(), off = mdNoTarget();
-  const pill = ftEl("span", MD.key && !none ? "ft-live-here" : "soft", none || (MD.key ? "● Live: " + MD.key : "Watching the game. " + off));
-  pill.title = none || off || "The buttons here act on this " + mdEnemyName() + " in the running game.";
+  const pill = ftEl("span", MD.key && !none ? "ft-live-here" : "soft", none || (MD.key ? "● Live" : "Watching the game. " + off));
+  pill.title = none || off || mdTip("The buttons here act on this " + name + " in the running game.", MD.key);
   ui.bar.append(pill);
   if (!none && MD.actors.length > 1) {
-    const sel = ftEl("select", "ft-mode");
-    sel.setAttribute("aria-label", "Bench Enemy");
-    sel.title = "Which of the enemies near Link the buttons act on.";
-    MD.actors.forEach((k, i) => { const o = ftEl("option", "", k + (i ? "" : " (nearest)")); o.value = k; sel.append(o); });
-    sel.value = MD.key;
-    sel.addEventListener("change", () => { mdAdopt(sel.value); mdDrawBar(); mdDrawAnim(); });
+    const near = MD.actors.map((k, i) => ({ name: k, label: name + " " + (i + 1) + (i ? "" : " (nearest)") }));
+    const sel = mdSelect(near, MD.key, null, "Bench Enemy", "Which of the enemies near Link the buttons act on.", k => { mdAdopt(k); mdDrawBar(); mdDrawAnim(); });
+    sel.className = "ft-mode";
     ui.bar.append(sel);
   }
   if (!none) for (const x of MD.others) {
-    const b = ftButton("↗ Live: " + (x.name || x.enemy), "Switch to this enemy, which stands near Link.", false, () => mdSelectEnemy(x.enemy));
+    const b = ftButton("↗ Live: " + (x.name || x.enemy), mdTip("Switch to this enemy, which stands near Link.", x.enemy), false, () => mdSelectEnemy(x.enemy));
     b.className = "ft-live-jump";
     ui.bar.append(b);
   }
@@ -346,15 +385,23 @@ function mdDrawBar() {
   );
 }
 
+function mdResetButton() {
+  return ftButton("Reset to Defaults", "Go back to the usual donor enemies.", false, () => { MD.drawer = null; mdSetBundles(null); });
+}
+
 function mdDrawDonors() {
   const ui = MD.ui;
   ui.donors.replaceChildren();
-  const label = ftEl("b", "", "Donor Bundles");
+  const label = ftEl("b", "", "Donor Enemies");
   label.title = "Which enemies lend their effects. Pick them before the game starts, as it only loads them at launch.";
   ui.donors.append(label);
-  for (const b of mdBundles(MD)) ui.donors.append(ftEl("span", "md-chip", b.replace(/^Enemy_/, "")));
-  ui.donors.append(ftButton("Swap Donors", "Choose up to 16 enemies that lend their effects.", !MD.cat, () => { MD.drawer = { picks: mdBundles(MD).slice(), query: "" }; mdDrawDrawer(); }));
-  if (MD.bundles) ui.donors.append(ftButton("Reset to Defaults", "Go back to the usual donor bundles.", false, () => mdSetBundles(null)));
+  for (const b of mdBundles(MD)) {
+    const chip = ftEl("span", "md-chip", mdDonorName(b));
+    chip.title = b;
+    ui.donors.append(chip);
+  }
+  ui.donors.append(ftButton("Swap Donors", "Choose up to " + MD_MAX_BUNDLES + " enemies that lend their effects.", !MD.cat, () => { MD.drawer = { picks: mdBundles(MD).slice(), query: "" }; mdDrawDrawer(); }));
+  if (MD.bundles) ui.donors.append(mdResetButton());
 }
 
 function mdDrawDrawer() {
@@ -362,33 +409,23 @@ function mdDrawDrawer() {
   ui.modal.replaceChildren();
   if (!d) return;
   const bg = ftEl("div", "ft-modal-bg"), box = ftEl("div", "ft-modal"), list = ftEl("div", "ft-picker-list"), count = ftEl("div", "ft-why");
-  const close = () => { MD.drawer = null; mdDrawDrawer(); };
   const use = ftButton("Use These Donors", "Read these enemies' effects into the list.", false, () => { MD.drawer = null; mdSetBundles(d.picks); });
   use.className = "ft-save";
   const fill = () => {
     count.textContent = d.picks.length + " of " + MD_MAX_BUNDLES + " picked. The game loads them the next time it starts.";
     use.disabled = !d.picks.length;
     list.replaceChildren();
-    const names = mdFilterNames((MD.cat && MD.cat.all_enemy_bundles) || [], d.query);
-    for (const n of names) {
-      const row = ftEl("label", "md-pick"), c = ftEl("input");
-      c.type = "checkbox";
-      c.checked = d.picks.includes(n);
-      c.disabled = !c.checked && d.picks.length >= MD_MAX_BUNDLES;
-      c.addEventListener("change", () => { d.picks = mdToggle(d.picks, n); fill(); });
-      row.append(c, ftEl("span", "", n));
-      list.append(row);
+    const names = mdFilterNames(MD.cat && MD.cat.all_enemy_bundles, d.query);
+    for (const e of names) {
+      const on = d.picks.includes(e.name);
+      list.append(mdCheck("md-pick", e.label, e.name, on, !on && d.picks.length >= MD_MAX_BUNDLES, () => { d.picks = mdToggle(d.picks, e.name); fill(); }));
     }
     if (!names.length) list.append(ftEl("div", "ft-why", "No enemy matches this search."));
   };
   fill();
   const acts = ftEl("div", "ft-modal-actions");
-  acts.append(
-    ftButton("Reset to Defaults", "Go back to the usual donor bundles.", false, () => { MD.drawer = null; mdSetBundles(null); }),
-    ftButton("Cancel", "", false, close),
-    use
-  );
-  box.append(ftEl("b", "", "Donor Bundles"), mdSearch(d.query, "Search enemies", v => { d.query = v; fill(); }), count, list, acts);
+  acts.append(mdResetButton(), ftButton("Cancel", "", false, () => { MD.drawer = null; mdDrawDrawer(); }), use);
+  box.append(ftEl("b", "", "Donor Enemies"), mdSearch(d.query, "Search enemies", v => { d.query = v; fill(); }), count, list, acts);
   bg.append(box);
   ui.modal.append(bg);
 }
@@ -408,99 +445,78 @@ function mdDrawNotes() {
 }
 
 function mdRestartButton() {
-  return ftButton("Restart Game", "Save the card and start the game again with it.", MD.sending, () => mdRunTry(true));
+  return ftButton("Restart Game", "Save the card and start the game again with it.", MD.sending, () => mdBusy(() => mdTry(true)));
 }
 
 function mdDrawAnim() {
   const ui = MD.ui, s = ui.anim, c = MD.cat;
   s.replaceChildren(ftEl("h2", "", "Animations"));
-  const lists = ftEl("div", "md-lists");
-  const rate = ftEl("input", "md-rate"), rateText = ftEl("span", "ft-v", MD.rate.toFixed(2) + "×");
+  const lists = ftEl("div", "md-lists"), lim = MD_NUMS.rate;
+  const rate = mdNamed(ftEl("input", "md-rate"), "Playback Rate", "How fast the next animation plays, from " + lim.lo + " to " + lim.hi + " times.");
+  const rateText = ftEl("span", "ft-v", MD.rate.toFixed(2) + "×");
   rate.type = "range";
-  rate.min = "0.15";
-  rate.max = "2";
+  rate.min = String(lim.lo);
+  rate.max = String(lim.hi);
   rate.step = "0.05";
   rate.value = String(MD.rate);
-  rate.title = "How fast the next animation plays, from 0.15 to 2 times.";
-  rate.setAttribute("aria-label", "Playback Rate");
   rate.addEventListener("input", () => { MD.rate = mdNum(rate.value, "rate") || 1; rateText.textContent = MD.rate.toFixed(2) + "×"; });
   const rateRow = ftRow("Playback Rate", rateText);
   rateRow.append(rate);
+  const item = (text, tip, e, on, run) => {
+    const b = ftButton(text, mdTip(tip, e.name), false, run);
+    b.className = "md-item" + (on ? " on" : "");
+    return b;
+  };
   const fill = () => {
     lists.replaceChildren();
     const states = mdFilterNames(c && c.playable_states, MD.animQuery), cmds = mdFilterNames(c && c.as_commands, MD.animQuery);
     const h1 = ftEl("h4", "", "Live Preview (" + states.length + ")");
-    h1.title = "Animations the running enemy can play and hold. A card cannot use these names unless they are also listed under Card Commands.";
+    h1.title = "Animations the running enemy can play and hold. A card cannot use these unless they are also listed under Card Animations.";
     lists.append(h1, ftEl("div", "ft-why", "Click one to play and hold it on the enemy in the game."));
-    for (const n of states) {
-      const b = ftButton(n + (MD.held === n ? " (held)" : ""), "Play and hold this animation in the running game.", false, () => mdPlay(n));
-      b.className = "md-item" + (MD.held === n ? " on" : "");
-      lists.append(b);
-    }
-    const h2 = ftEl("h4", "", "Card Commands (" + cmds.length + ")");
-    h2.title = "Animation commands a card can use. Not all of them can be previewed.";
+    for (const e of states) lists.append(item(e.label + (MD.held === e.name ? " (held)" : ""), "Play and hold this animation in the running game.", e, MD.held === e.name, () => mdPlay(e.name)));
+    const h2 = ftEl("h4", "", "Card Animations (" + cmds.length + ")");
+    h2.title = "Animations a card can use. Not all of them can be previewed.";
     const beat = ftRow("Step Length (frames)", mdNumber(MD.beat, "beat", "Step Length", "How many frames a new step in the Charge Sequence lasts.", n => { MD.beat = n || 22; }));
     lists.append(h2, ftEl("div", "ft-why", "Click one to add it to the Charge Sequence."), beat);
-    for (const n of cmds) {
-      const b = ftButton("+ " + n, "Add this command to the end of the Charge Sequence.", false, () => { mdSetSeq((MD.seq || []).concat({ name: n, frames: MD.beat })); });
-      b.className = "md-item";
-      lists.append(b);
-    }
+    for (const e of cmds) lists.append(item("+ " + e.label, "Add this animation to the end of the Charge Sequence.", e, false, () => mdSetSeq((MD.seq || []).concat({ name: e.name, frames: MD.beat }))));
   };
-  s.append(rateRow, mdSearch(MD.animQuery, "Search animations", v => { MD.animQuery = v; fill(); mdSync(false); }), lists);
-  if (!c) lists.append(ftEl("div", "ft-why", MD.catError ? "Nothing to show." : "Loading…"));
+  s.append(rateRow, mdSearch(MD.animQuery, "Search animations", v => { MD.animQuery = v; fill(); ftSync(false, MD_SUB); }), lists);
+  if (!c) lists.append(ftEl("div", "ft-why", mdWaitText()));
   else fill();
+}
+
+function mdSetFrom(v) {
+  MD.from = String(v).trim();
+  mdDrawVfx();
 }
 
 function mdDrawVfx() {
   const ui = MD.ui, s = ui.vfx, f = MD.filter;
   s.replaceChildren(ftEl("h2", "", "Effects"));
-  const native = (MD.cat && MD.cat.native_fx) || [];
-  const from = ftEl("input", "ft-input md-from");
-  from.type = "text";
-  from.value = MD.from;
-  from.title = "Which effect the game replaces. Use * for any letters, as in Enm_WolfosWhite_Omen_*.";
-  from.setAttribute("aria-label", "Swap From");
-  from.addEventListener("change", () => { MD.from = String(from.value).trim(); mdDrawVfx(); });
-  s.append(ftRow("Swap From", from));
-  if (native.length) {
-    const pick = ftEl("select", "ft-input md-from"), none = ftEl("option", "", "Pick one of its own effects");
-    none.value = "";
-    pick.append(none);
-    native.forEach((x, i) => { const o = ftEl("option", "", x.key); o.value = String(i); pick.append(o); });
-    const cur = native.findIndex(x => x.effect === MD.from);
-    pick.value = cur < 0 ? "" : String(cur);
-    pick.title = "Fill Swap From with one of this enemy's own effects.";
-    pick.setAttribute("aria-label", "Own Effect");
-    pick.addEventListener("change", () => { const x = native[Number(pick.value)]; if (pick.value !== "" && x) { MD.from = x.effect; mdDrawVfx(); } });
-    s.append(ftRow("Own Effect", pick));
-  }
-  const acts = ftEl("div", "md-acts");
+  const own = ((MD.cat && MD.cat.native_fx) || []).filter((x, i, a) => a.findIndex(y => y.effect === x.effect) === i).map(x => ({ name: x.effect, label: x.effect_label || x.effect }));
+  const acts = ftEl("div", "ft-wrow");
   acts.append(
     ftButton("Refresh", "Ask the game again whether the swapped effect could be shown.", !MD.swap, mdStats),
     ftButton("Clear Swaps", "Give the enemy its own effects back.", false, mdClearSwaps)
   );
-  s.append(acts);
-  const note = mdSwapNote(MD);
-  if (note) s.append(ftEl("div", "ft-note md-swap-note", note));
-  const chips = ftEl("div", "md-acts");
+  const chips = ftEl("div", "ft-wrow");
   const chip = (list, name, key, label, tip) => {
-    const b = ftButton(label, tip, false, () => { f[name] = mdToggle(f[name], key); mdDrawVfx(); mdSync(false); });
+    const b = ftButton(label, tip, false, () => { f[name] = mdToggle(f[name], key); mdDrawVfx(); ftSync(false, MD_SUB); });
     b.className = "ft-picker-tab" + (list.includes(key) ? " on" : "");
     return b;
   };
-  for (const [k, label] of MD_SOURCES) chips.append(chip(f.sources, "sources", k, label, MD_SOURCE_TIPS[k]));
-  const cats = ftEl("div", "md-acts");
+  for (const [k, label, tip] of MD_SOURCES) chips.append(chip(f.sources, "sources", k, label, tip));
+  const cats = ftEl("div", "ft-wrow");
   for (const [k, label] of MD_CATS) cats.append(chip(f.cats, "cats", k, label, "Show " + label + " effects. With none picked, every kind is shown."));
-  const once = ftEl("label", "ft-picker-chk"), box = ftEl("input");
-  box.type = "checkbox";
-  box.checked = f.oneShot;
-  once.title = "Hide effects that never end by themselves.";
-  box.addEventListener("change", () => { f.oneShot = !!box.checked; mdDrawEffects(); mdSync(false); });
-  once.append(box, ftEl("span", "", "One-Shot Only"));
-  cats.append(once);
+  cats.append(mdCheck("ft-picker-chk", "One-Shot Only", "Hide effects that never end by themselves.", f.oneShot, false, on => { f.oneShot = on; mdDrawEffects(); ftSync(false, MD_SUB); }));
   ui.rows = ftEl("div", "md-lists");
-  s.append(chips, cats, mdSearch(f.query, "Search effects", v => { f.query = v; mdDrawEffects(); mdSync(false); }), ui.rows);
+  s.append(
+    ftRow("Swap From", mdSelect(own, MD.from, "Pick one of its own effects", "Swap From", "Which of this enemy's own effects the game replaces.", mdSetFrom)),
+    ftFold("Engine details", [["Effect name or pattern", mdNamed(ftInput(MD.from, null, mdSetFrom), "Swap From Pattern", "The game name of the effect to replace. Use * for any letters, as in Enm_WolfosWhite_Omen_*.")]]),
+    acts, chips, cats,
+    mdSearch(f.query, "Search effects", v => { f.query = v; mdDrawEffects(); ftSync(false, MD_SUB); }),
+    ui.rows
+  );
   mdDrawEffects();
 }
 
@@ -509,17 +525,17 @@ function mdDrawEffects() {
   if (!host) return;
   host.replaceChildren();
   if (!MD.cat) {
-    host.append(ftEl("div", "ft-why", MD.catError ? "Nothing to show." : "Loading…"));
+    host.append(ftEl("div", "ft-why", mdWaitText()));
     return;
   }
-  const rows = mdFilterEffects(mdEffects(MD.cat), MD.filter);
+  const rows = mdFilterEffects(mdEffects(MD.cat), MD.filter), from = MD.from ? mdFxLabel(MD.cat, MD.from) : "the effect in Swap From";
   host.append(ftEl("div", "ft-why", !rows.length ? "No effect matches these filters." : rows.length > MD_CAP ? "Showing " + MD_CAP + " of " + rows.length + " effects. Search to narrow the list." : rows.length + (rows.length === 1 ? " effect." : " effects.")));
-  for (const x of rows.slice(0, MD_CAP)) host.append(mdEffectRow(x));
+  for (const x of rows.slice(0, MD_CAP)) host.append(mdEffectRow(x, from));
 }
 
-function mdEffectRow(x) {
+function mdEffectRow(x, from) {
   const row = ftEl("div", "md-fx" + (MD.swap && MD.swap.to === x.name ? " on" : ""));
-  const b = ftButton(x.key || x.name, "Show " + x.name + " in place of " + (MD.from || "the effect in Swap From") + " in the running game.", false, () => mdSwapTo(x));
+  const b = ftButton(x.label, mdTip("Show this effect in place of " + from + " in the running game.", x.name), false, () => mdSwapTo(x));
   b.className = "md-fx-name";
   row.append(b);
   if (x.loop) {
@@ -527,18 +543,21 @@ function mdEffectRow(x) {
     l.title = "This effect never ends by itself. It keeps burning until you press Reload Area.";
     row.append(l);
   }
-  const g = MD.badges[x.name], bd = g === undefined ? null : mdBadge(g);
+  const bd = mdBadge(MD.badges[x.name]);
   if (bd) {
     const e = ftEl("span", bd.ok ? "ft-live-here" : "ft-tag ft-tag-warn", bd.text);
     e.title = bd.tip;
     row.append(e);
   }
-  row.append(ftEl("div", "ft-picker-meta", [x.key ? x.name : "", x.bone, x.bundle, x.category].filter(Boolean).join(" · ")));
+  const cat = MD_CATS.find(c => c[0] === x.category);
+  const meta = ftEl("div", "ft-picker-meta", [x.effectLabel !== x.label ? x.effectLabel : "", x.boneLabel ? "on " + x.boneLabel : "", x.bundleLabel, cat ? cat[1] : ""].filter(Boolean).join(" · "));
+  meta.title = [x.key, x.name, x.bone, x.bundle].filter(Boolean).join(" · ");
+  row.append(meta);
   if (x.source === "native") {
-    const acts = ftEl("div", "md-acts");
+    const acts = ftEl("div", "ft-wrow");
     acts.append(
-      ftButton("Swap From This", "Replace this effect with the next one you click.", false, () => { MD.from = x.name; mdDrawVfx(); }),
-      ftButton("Use as Charge Effect", "Put this effect on the card, so it shows while the enemy charges.", false, () => { MD.move.charge_fx = x.key; mdDrawVfx(); mdDrawComposer(); })
+      ftButton("Swap From This", "Replace this effect with the next one you click.", false, () => mdSetFrom(x.name)),
+      ftButton("Use as Charge Effect", "Put this effect on the card, so it shows while the enemy charges.", false, () => { MD.move.charge_fx = x.key; mdDrawCard(); })
     );
     row.append(acts);
   }
@@ -556,26 +575,8 @@ function mdSet(key, v) {
   mdDrawComposer();
 }
 
-function mdPick(key, choices, label, tip, blank = MD.base ? "As on the Base Card" : "Default") {
-  const el = ftEl("select", "ft-input"), cur = MD.move[key] || "";
-  const all = cur && !choices.includes(cur) ? [cur].concat(choices) : choices;
-  for (const c of [""].concat(all)) { const o = ftEl("option", "", c || blank); o.value = c; el.append(o); }
-  el.value = cur;
-  el.title = tip;
-  el.setAttribute("aria-label", label);
-  el.addEventListener("change", () => mdSet(key, el.value));
-  return ftRow(label, el);
-}
-
-function mdText(value, label, tip, done, list) {
-  const el = ftEl("input", "ft-input");
-  el.type = "text";
-  el.value = value || "";
-  el.title = tip;
-  el.setAttribute("aria-label", label);
-  if (list) el.setAttribute("list", list);
-  el.addEventListener("change", () => done(String(el.value).trim()));
-  return ftRow(label, el);
+function mdPick(key, entries, label, tip, blank = MD.base ? "As on the Base Card" : "Default") {
+  return ftRow(label, mdSelect(entries, MD.move[key] || "", blank, label, tip, v => mdSet(key, v)));
 }
 
 function mdNumRow(key, label, tip) {
@@ -591,65 +592,54 @@ function mdRecipe() {
 function mdSetBase(id) {
   const card = mdBaseCards(mdRecipe()).find(c => c.id === id), got = mdFromCard(card);
   MD.base = card ? id : "";
-  MD.id = card ? id : "designed_move";
+  MD.id = card ? id : MD_NEW;
   MD.move = got.move;
   MD.seq = got.seq;
-  mdDrawVfx();
-  mdDrawComposer();
+  mdDrawCard();
 }
 
 function mdDrawComposer() {
-  const s = MD.ui.comp, c = MD.cat || {}, cmds = c.as_commands || [];
-  s.replaceChildren(ftEl("h2", "", "Card"));
-  const bones = ftEl("datalist");
-  bones.setAttribute("id", "md-bones");
-  for (const b of c.bones || []) { const o = ftEl("option"); o.value = b; bones.append(o); }
-  s.append(bones);
-  const base = ftEl("select", "ft-input"), fresh = ftEl("option", "", "New Card");
-  fresh.value = "";
-  base.append(fresh);
-  for (const x of mdBaseCards(mdRecipe())) { const o = ftEl("option", "", x.id); o.value = x.id; base.append(o); }
-  base.value = MD.base;
-  base.title = "Which projectile card to start from. Fields left empty stay as they are on it.";
-  base.setAttribute("aria-label", "Base Card");
-  base.addEventListener("change", () => mdSetBase(base.value));
-  s.append(
-    ftRow("Base Card", base),
-    mdText(MD.id, "Card Name", "What the card is called. A name the enemy already has replaces that card.", v => { MD.id = v || MD.base || "designed_move"; mdDrawComposer(); }),
+  const s = MD.ui.comp, c = MD.cat || {}, cmds = c.as_commands || [], bones = c.bones || [];
+  const cards = mdBaseCards(mdRecipe()).map(x => ({ name: x.id, label: window.HumanNames.field(x.id) }));
+  const own = (c.native_fx || []).filter((x, i, a) => x.key && a.findIndex(y => y.key === x.key) === i).map(x => ({ name: x.key, label: x.label || x.key }));
+  s.replaceChildren(
+    ftEl("h2", "", "Card"),
+    ftRow("Base Card", mdSelect(cards, MD.base, "New Card", "Base Card", "Which projectile card to start from. Fields left empty stay as they are on it.", mdSetBase)),
+    mdText(MD.id, "Card Name", "What the card is called, in letters, digits and _. A name the enemy already has replaces that card.", v => { MD.id = v || MD.base || MD_NEW; mdDrawComposer(); }),
     ftEl("h4", "", "Charge"),
-    mdNumRow("charge", "Charge (frames)", "How long the enemy charges before the attack, from 12 to 120 frames."),
+    mdNumRow("charge", "Charge Length (frames)", "How long the enemy charges before the attack, from 12 to 120 frames."),
     mdPick("charge_as", cmds, "Charge Animation", "Which animation plays while the enemy charges. A Charge Sequence replaces it."),
     ftRow("Charge Sequence", ftEl("span", "ft-v", MD.seq && MD.seq.length ? String(MD.seq.length) : "empty"))
   );
-  mdDrawSeq(s);
-  const keys = (c.native_fx || []).map(x => x.key).filter((k, i, a) => k && a.indexOf(k) === i);
-  s.append(mdPick("charge_fx", keys, "Charge Effect", "Which of this enemy's own effects shows while it charges.", "None"));
+  mdDrawSeq(s, cmds);
+  s.append(mdPick("charge_fx", own, "Charge Effect", "Which of this enemy's own effects shows while it charges.", "None"));
   const note = mdSwapNote(MD);
   if (note) s.append(ftEl("div", "ft-note", note));
   s.append(
     mdNumRow("charge_fx_pulse", "Charge Effect Pulse (frames)", "How many frames pass before the Charge Effect shows again. 0 shows it once."),
-    mdText(MD.move.bone, "Bone", "Which part of the body holds the projectile until the shot.", v => mdSet("bone", v), "md-bones"),
+    mdPick("bone", bones, "Muzzle Bone", "Which part of the body holds the projectile until the shot."),
     mdNumRow("muzzle_y", "Muzzle Height (m)", "How far above the bone the projectile starts, from -5 to 5 metres."),
     mdNumRow("muzzle_z", "Muzzle Forward (m)", "How far in front of the bone the projectile starts, from -5 to 5 metres."),
-    ftEl("h4", "", "Recovery"),
-    mdNumRow("recovery", "Recovery (frames)", "How long the enemy stays open after the attack, from 12 to 120 frames."),
-    mdPick("recover_as", cmds, "Recovery Animation", "Which animation plays while the enemy recovers.")
+    ftEl("h4", "", "Opening"),
+    mdNumRow("recovery", "Opening (frames)", "How long the enemy stays open after the attack, from 12 to 120 frames."),
+    mdPick("recover_as", cmds, "Opening Animation", "Which animation plays while the enemy stays open.")
   );
-  mdDrawWeapon(s);
+  mdDrawWeapon(s, bones);
   mdDrawExport(s);
 }
 
-function mdDrawSeq(s) {
+function mdDrawSeq(s, cmds) {
   const seq = MD.seq || [];
   if (!seq.length) {
-    s.append(ftEl("div", "ft-why", "Click a name under Card Commands to add a step."));
+    s.append(ftEl("div", "ft-why", "Click a name under Card Animations to add a step."));
     return;
   }
   seq.forEach((b, i) => {
-    const row = ftEl("div", "md-beat");
-    const len = mdNumber(b.frames, "beat", b.name + " Frames", "How many frames this step lasts, from 1 to 120.", n => mdSetSeq(seq.map((x, j) => (j === i && n ? { name: x.name, frames: n } : x))));
+    const row = ftEl("div", "md-beat"), label = mdLabel(cmds, b.name), name = ftEl("span", "ft-k", i + 1 + ". " + label);
+    name.title = b.name;
     row.append(
-      ftEl("span", "ft-k", i + 1 + ". " + b.name), len,
+      name,
+      mdNumber(b.frames, "beat", label + " Frames", "How many frames this step lasts, from 1 to 120.", n => mdSetSeq(seq.map((x, j) => (j === i && n ? { name: x.name, frames: n } : x)))),
       ftButton("↑", "Move this step earlier.", i === 0, () => mdSetSeq(mdSeqMove(seq, i, -1))),
       ftButton("↓", "Move this step later.", i === seq.length - 1, () => mdSetSeq(mdSeqMove(seq, i, 1))),
       ftButton("×", "Remove this step.", false, () => mdSetSeq(seq.filter((x, j) => j !== i)))
@@ -660,42 +650,43 @@ function mdDrawSeq(s) {
   s.append(ftEl("div", n.over ? "ft-why ft-warn" : "ft-why", n.text));
 }
 
-function mdDrawWeapon(s) {
-  const w = MD.weapon, lab = ftEl("label", "md-weapon"), on = ftEl("input");
-  on.type = "checkbox";
-  on.checked = !!w;
-  lab.title = "Light the enemy's weapon with an effect during the attacks you list.";
-  on.addEventListener("change", () => {
-    MD.weapon = on.checked ? { effect: "", light_effect: "", bone: "Weapon_R", offsets_z: "0.3,0.6", stagger: 0, commands: [] } : null;
+function mdDrawWeapon(s, bones) {
+  const w = MD.weapon;
+  s.append(mdCheck("md-weapon", "Weapon Effect", "Light the enemy's weapon with an effect during the attacks you list.", !!w, false, on => {
+    MD.weapon = on ? { effect: "", light_effect: "", bone: "Weapon_R", offsets_z: "0.3,0.6", stagger: 0, commands: [] } : null;
     mdDrawComposer();
-  });
-  lab.append(on, ftEl("b", "", "Weapon Effect"));
-  s.append(lab);
+  }));
   if (!w) return;
   const put = k => v => { w[k] = v; mdDrawComposer(); };
+  const known = k => {
+    const label = w[k] ? mdFxLabel(MD.cat, w[k]) : "";
+    return label && label !== w[k] ? [ftEl("div", "ft-why", label)] : [];
+  };
   const box = ftEl("div", "ft-bh");
   box.append(
-    mdText(w.effect, "Effect", "Which effect burns along the weapon.", put("effect")),
+    mdText(w.effect, "Effect", "The game name of the effect that burns along the weapon.", put("effect")),
+    ...known("effect"),
     ftButton("Use Swapped Effect", "Fill Effect with the one you last swapped in.", !MD.swap, () => put("effect")(MD.swap.to)),
-    mdText(w.light_effect, "Light Effect", "Which light shines from the middle of the weapon. Leave empty for none.", put("light_effect")),
-    mdText(w.bone, "Weapon Bone", "Which part of the body holds the weapon.", put("bone"), "md-bones"),
+    mdText(w.light_effect, "Light Effect", "The game name of the light that shines from the middle of the weapon. Leave empty for none.", put("light_effect")),
+    ...known("light_effect"),
+    ftRow("Weapon Bone", mdSelect(bones, w.bone, "Default", "Weapon Bone", "Which part of the body holds the weapon.", put("bone"))),
     mdText(w.offsets_z, "Offsets (m)", "How far along the weapon each effect sits. Up to 8 distances with commas between them.", put("offsets_z")),
     ftRow("Stagger (frames)", mdNumber(w.stagger, "stagger", "Stagger", "How many frames pass before the next effect along the weapon lights up. 0 lights them all at once.", n => put("stagger")(n || 0))),
-    mdText(w.commands.join(", "), "Attacks", "Which attacks light the weapon, with commas between them, as in BasicAttack.", v => put("commands")(v.split(",").map(x => x.trim()).filter(Boolean)))
+    mdText(w.commands, "Attacks", "Which attacks light the weapon, with commas between them, as in BasicAttack.", put("commands"), "str_list")
   );
   s.append(box);
 }
 
 function mdDrawExport(s) {
-  const acts = ftEl("div", "md-acts md-send"), busy = MD.sending ? "Sending the card." : MD.cat ? "" : "The enemy is not loaded yet.";
+  const acts = ftEl("div", "ft-wrow md-send"), busy = MD.sending ? "Sending the card." : MD.cat ? "" : "The enemy is not loaded yet.";
   const go = ftButton("Send to Fight Card / Try in Game", busy || "Put the card in Enemy Behavior, save it and load it in the running game.", !!busy, () => mdSend(true));
   go.className = "ft-try";
   acts.append(go, ftButton("Send to Fight Card Only", busy || "Put the card in Enemy Behavior as an unsaved change.", !!busy, () => mdSend(false)));
   s.append(acts);
   const o = MD.out;
   if (!o) return;
-  for (const p of o.problems || []) s.append(ftEl("div", "ft-bad", mdSaysLine(p)));
-  for (const p of o.warnings || []) s.append(ftEl("div", "ft-note", mdSaysLine(p)));
+  for (const p of o.problems || []) s.append(ftEl("div", "ft-bad", p));
+  for (const p of o.warnings || []) s.append(ftEl("div", "ft-note", p));
   const d = o.donor_bundles, donors = !!(d && d.needs_relaunch), lit = (o.cards || []).some(c => c.card === "weapon_vfx");
   if (donors || (lit && o.sent)) {
     const n = ftEl("div", "ft-note", donors ? "Start the game again to load the donor effects." + (d.note ? " " + d.note : "") : "");
@@ -704,36 +695,22 @@ function mdDrawExport(s) {
   }
 }
 
-async function mdJson(url, body) {
-  try {
-    const r = await (body === undefined ? fetch(url) : fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
-    return await mdReply(r);
-  } catch (e) {
-    return { ok: false, status: 0, error: mdLiveError(0, String((e && e.message) || "")) };
-  }
-}
-
-async function mdReply(r) {
-  let j = null;
-  try { j = await r.json(); } catch { j = null; }
-  if (r.ok && j && j.ok !== false) return { ok: true, status: r.status, j };
-  return { ok: false, status: r.status, j, error: mdLiveError(r.ok ? 502 : r.status, j && typeof j.error === "string" ? j.error : "") };
+function mdTold(answer) {
+  return answer.then(j => ({ j }), e => ({ error: String((e && e.message) || e) }));
 }
 
 async function mdLive(body) {
-  try {
-    return await mdReply(await ftLiveCall(MD_LIVE, body, false));
-  } catch (e) {
-    return { ok: false, status: 0, error: mdLiveError(0, String((e && e.message) || "")) };
-  }
+  const r = await ftLiveCall(MD_LIVE, body, false);
+  if (!r.ok) throw await said(r);
+  return r.json();
 }
 
 async function mdDo(body, why, done) {
   if (why) { mdSay(why); return false; }
   const enemy = MD.enemy, key = MD.key;
-  const a = await mdLive(body);
+  const a = await mdTold(mdLive(body));
   if (enemy !== MD.enemy || (body.key && key !== MD.key)) return false;
-  if (!a.ok) { mdSay(a.error); return false; }
+  if (a.error) { mdSay(a.error); return false; }
   mdSay("");
   done(a.j);
   mdDrawBar();
@@ -775,8 +752,7 @@ function mdSwapTo(x) {
     MD.swap = { from, to: x.name };
     MD.badges[x.name] = j.unplayed;
     if (x.loop) mdSay("This effect never ends by itself. Press Reload Area to stop it.", true);
-    mdDrawVfx();
-    mdDrawComposer();
+    mdDrawCard();
   });
 }
 
@@ -820,7 +796,7 @@ async function mdPoll() {
   if (MD.timer) clearTimeout(MD.timer);
   MD.timer = null;
   if (MD.polling || MD.gone || !MD.watching || !mdShown()) return;
-  if (MD.try && ["starting", "changing"].includes(MD.try.state)) return mdNext(1000);
+  if (ftTryMoving(MD.try)) return mdNext(1000);
   MD.polling = true;
   const was = mdBarSig(), held = MD.held;
   try {
@@ -843,14 +819,12 @@ function mdForgetSwaps() {
   if (!MD.swap && !Object.keys(MD.badges).length) return;
   MD.swap = null;
   MD.badges = {};
-  if (!MD.ui) return;
-  mdDrawVfx();
-  mdDrawComposer();
+  if (MD.ui) mdDrawCard();
 }
 
 function mdSetLive(info) {
   const was = mdBarSig(), held = MD.held, pid = (info && info.live && info.pid) || 0;
-  MD.watching =!!(info && info.live && (!info.warp || info.warp.ok !== false));
+  MD.watching = !!(info && info.live && (!info.warp || info.warp.ok !== false));
   MD.why = MD.watching || !info ? "" : String((info.warp && info.warp.ok === false && info.warp.why) || info.why || "");
   if (!MD.watching || pid !== MD.pid) {
     MD.pid = pid;
@@ -882,13 +856,13 @@ function mdSelectEnemy(enemy) {
     return Promise.resolve();
   }
   mdUseEnemy(enemy);
-  mdSync(true);
+  ftSync(true, MD_SUB);
   return mdLoad();
 }
 
 function mdUseEnemy(enemy) {
   mdAdopt("");
-  Object.assign(MD, { enemy, actors: [], others: [], recipe: null, from: "", swap: null, badges: {}, move: {}, seq: null, weapon: null, base: "", id: "designed_move", out: null, msg: null, try: null, loaded: false });
+  Object.assign(MD, { enemy }, mdFresh());
 }
 
 async function mdLoad() {
@@ -897,26 +871,37 @@ async function mdLoad() {
   MD.cat = null;
   MD.catError = "";
   mdRender();
-  const [c, v] = await Promise.all([mdJson(mdCatalogUrl(enemy, MD.bundles)), mdJson("/api/behavior/view?enemy=" + encodeURIComponent(enemy))]);
+  const [c, v] = await Promise.all([mdTold(get(mdCatalogUrl(enemy, MD.bundles))), mdTold(get("/api/behavior/view?enemy=" + encodeURIComponent(enemy)))]);
   if (n !== MD.loadN) return;
-  MD.cat = c.ok ? c.j : null;
-  MD.catError = c.ok ? "" : c.error;
-  MD.recipe = v.ok && v.j.recipe ? v.j.recipe : null;
+  MD.cat = c.j || null;
+  MD.catError = c.error || "";
+  MD.recipe = (v.j && v.j.recipe) || null;
   if (!MD.from) MD.from = mdFirstFrom(MD.cat);
   mdRender();
 }
 
-async function mdSend(tryIt) {
+async function mdBusy(work) {
   if (MD.sending) return;
-  const enemy = MD.enemy;
   MD.sending = true;
-  MD.out = null;
-  mdSay("");
+  mdDrawNotes();
   mdDrawComposer();
   try {
-    const a = await mdJson("/api/move_designer/export_card", mdExportBody(MD, mdBaseCard(MD, mdRecipe())));
+    await work();
+  } finally {
+    MD.sending = false;
+    mdDrawNotes();
+    mdDrawComposer();
+  }
+}
+
+function mdSend(tryIt) {
+  return mdBusy(async () => {
+    const enemy = MD.enemy;
+    MD.out = null;
+    mdSay("");
+    const a = await mdTold(post("/api/move_designer/export_card", mdExportBody(MD, mdBaseCard(MD, mdRecipe()))));
     if (enemy !== MD.enemy) return;
-    if (!a.ok) return mdSay(a.error);
+    if (a.error) return mdSay(a.error);
     MD.out = a.j;
     if (!a.j.valid) return mdSay("The card was not sent. The problems are listed under it.");
     const l = await window.FightStudio.loadRecipe(enemy, a.j.recipe, a.j.cards);
@@ -925,11 +910,7 @@ async function mdSend(tryIt) {
     MD.out.sent = true;
     if (!tryIt) return mdSay("The card is in Enemy Behavior as an unsaved change.", true);
     await mdTry(false);
-  } finally {
-    MD.sending = false;
-    mdDrawNotes();
-    mdDrawComposer();
-  }
+  });
 }
 
 async function mdTry(restart) {
@@ -946,22 +927,8 @@ async function mdTry(restart) {
   mdTryNext();
 }
 
-async function mdRunTry(restart) {
-  if (MD.sending) return;
-  MD.sending = true;
-  mdDrawNotes();
-  mdDrawComposer();
-  try {
-    await mdTry(restart);
-  } finally {
-    MD.sending = false;
-    mdDrawNotes();
-    mdDrawComposer();
-  }
-}
-
 function mdTryNext() {
-  if (MD.tryTimer || !MD.try || !["starting", "changing"].includes(MD.try.state)) return;
+  if (MD.tryTimer || !ftTryMoving(MD.try)) return;
   MD.tryTimer = setTimeout(mdTryPoll, 1000);
 }
 
@@ -971,7 +938,7 @@ async function mdTryPoll() {
   const t = await window.FightStudio.tryState();
   if (!MD.try) return;
   MD.try = t;
-  if (t && !["starting", "changing"].includes(t.state)) MD.msg = null;
+  if (t && !ftTryMoving(t)) MD.msg = null;
   mdDrawNotes();
   mdTryNext();
 }

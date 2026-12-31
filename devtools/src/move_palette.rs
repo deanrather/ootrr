@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
 use ootrr_core::byml::{Byml as By, Node as Nd};
+use ootrr_core::custom_enemies::readback;
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::json::{self as jn, Json};
 use ootrr_core::romfs::Romfs as Rf;
@@ -12,15 +13,14 @@ use ootrr_core::zs;
 use crate::fight_mod::{romfs, swap, unzip};
 use crate::move_catalog::{INFO, texts};
 
-pub const LIST: &str = "StaticEsetb";
+const LIST: &str = "StaticEsetb";
 const RECORD: &str = "move_designer.json";
 
 pub fn added(m: &P) -> Vec<String> {
     if !romfs(m, INFO).is_file() {
         return Vec::new();
     }
-    let doc: Option<Json> = fs::read_to_string(m.join(RECORD)).ok().and_then(|t| jn::parse(&t).ok());
-    doc.as_ref().and_then(|d| d.get("added")).and_then(Json::as_arr).unwrap_or(&[]).iter().filter_map(Json::as_str).map(str::to_string).collect()
+    fs::read_to_string(m.join(RECORD)).ok().and_then(|t| jn::parse(&t).ok()).map(|d| crate::names::texts(&d, "added")).unwrap_or_default()
 }
 
 fn make_room(m: &P, rf: &mut Rf, len: usize) -> Res<()> {
@@ -58,16 +58,10 @@ pub fn stage(m: &P, game: &P, layer: Option<Vec<u8>>, picks: &[String]) -> Res<b
         return Ok(false);
     }
     y.root.set(LIST, Nd::Arr(next.into_iter().map(Nd::Str).collect()));
-    let raw: Vec<u8> = y.write()?;
-    if By::parse(&raw)? != y {
-        return Err(E::Msg(format!("the changed {INFO} does not read back")));
-    }
+    let raw: Vec<u8> = readback::byml(&y, E::Msg(format!("the changed {INFO} does not read back")))?;
     make_room(m, &mut rf, raw.len())?;
     let record: Json = Json::obj().with("added", Json::strs(new.iter().map(String::as_str)));
     swap(m, &m.join(RECORD), record.pretty().as_bytes())?;
-    if let Some(d) = own.parent() {
-        fs::create_dir_all(d)?;
-    }
     swap(m, &own, &zs::compress_raw(&raw, zs::dict_of(&z))?)?;
     Ok(true)
 }

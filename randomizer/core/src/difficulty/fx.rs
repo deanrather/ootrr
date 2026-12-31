@@ -125,9 +125,13 @@ pub fn when_hurt(a: &mut Ainb, tag: &str, full: usize, hurt: usize, keys: &[&str
     Ok(pick)
 }
 
+fn played<'a>(l: &'a Link, u: usize, effect: &str) -> Option<&'a Param> {
+    l.users[u].calls.iter().filter(|c| c.asset() != elink::CONTAINER).filter_map(|c| l.param_at(c.param_pos())).find(|p| p.get(RUNTIME_NAME).and_then(|v| l.text(v)) == Some(effect))
+}
+
 pub fn effect_template(l: &Link, effect: &str, duration: f32) -> Res<Param> {
     let missing = || Error::Format("elink: the player has no call for the requested heal effect");
-    let found: Option<&Param> = HEAL_FROM.iter().filter_map(|n| l.user(n)).find_map(|u| l.users[u].calls.iter().filter(|c| c.asset() != elink::CONTAINER).filter_map(|c| l.param_at(c.param_pos())).find(|p| p.get(RUNTIME_NAME).and_then(|v| l.text(v)) == Some(effect)));
+    let found: Option<&Param> = HEAL_FROM.iter().filter_map(|n| l.user(n)).find_map(|u| played(l, u, effect));
     let p: &Param = found.ok_or_else(missing)?;
     let frames: u32 = l.direct_f32(duration).ok_or(Error::Format("elink: no stored value for the heal effect duration"))?;
     let keep: Vec<(u32, u32)> = p.pairs().into_iter().filter(|(b, _)| *b != ASSET_NAME && *b != BONE && *b != DURATION && *b != SCALE).chain([(DURATION, frames)]).collect();
@@ -230,14 +234,7 @@ fn link_bone_effects(raw: &[u8], adds: &[BoneFx], retune: bool) -> Res<Vec<u8>> 
     let mut l: Link = Link::parse(raw)?;
     for add in adds {
         let u: usize = l.user(&add.user).ok_or_else(|| Error::Msg(format!("elink: no effect user named {}", add.user)))?;
-        let base: Param = l.users[u]
-            .calls
-            .iter()
-            .filter(|c| c.asset() != elink::CONTAINER)
-            .filter_map(|c| l.param_at(c.param_pos()))
-            .find(|p| p.get(RUNTIME_NAME).and_then(|v| l.text(v)) == Some(add.effect.as_str()))
-            .cloned()
-            .ok_or_else(|| Error::Msg(format!("elink: {} plays no effect named {}", add.user, add.effect)))?;
+        let base: Param = played(&l, u, &add.effect).cloned().ok_or_else(|| Error::Msg(format!("elink: {} plays no effect named {}", add.user, add.effect)))?;
         let z: u32 = l.direct_f32(add.offset_z).ok_or_else(|| Error::Msg(format!("elink: no stored value for the offset {}", add.offset_z)))?;
         let key: u32 = (TEXT << 24) | l.add_name(&add.key)? as u32;
         let bone: u32 = (TEXT << 24) | l.add_name(&add.bone)? as u32;
@@ -264,18 +261,19 @@ fn link_bone_effects(raw: &[u8], adds: &[BoneFx], retune: bool) -> Res<Vec<u8>> 
     l.write()
 }
 
-pub(crate) fn bone_stage(rf: &mut Romfs, have: Have, adds: &[BoneFx]) -> Res<Vec<Out>> {
+fn staged(rf: &mut Romfs, have: Have, adds: &[BoneFx], retune: bool) -> Res<Vec<Out>> {
     if adds.is_empty() {
         return Ok(Vec::new());
     }
-    Ok(vec![edit_zs(rf, have, elink::FILE, |raw| add_bone_effects(raw, adds))?])
+    Ok(vec![edit_zs(rf, have, elink::FILE, |raw| link_bone_effects(raw, adds, retune))?])
+}
+
+pub(crate) fn bone_stage(rf: &mut Romfs, have: Have, adds: &[BoneFx]) -> Res<Vec<Out>> {
+    staged(rf, have, adds, false)
 }
 
 pub fn bone_restage(rf: &mut Romfs, have: Have, adds: &[BoneFx]) -> Res<Vec<Out>> {
-    if adds.is_empty() {
-        return Ok(Vec::new());
-    }
-    Ok(vec![edit_zs(rf, have, elink::FILE, |raw| link_bone_effects(raw, adds, true))?])
+    staged(rf, have, adds, true)
 }
 
 pub fn heal_link(raw: &[u8], users: &[String]) -> Res<(Vec<u8>, Vec<String>)> {

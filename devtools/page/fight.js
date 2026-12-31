@@ -290,9 +290,9 @@ function ftHashParams() {
   return p.toString();
 }
 
-function ftSync(push) {
+function ftSync(push, sub = "behavior") {
   if (typeof window === "undefined" || !window.DevTools || !window.DevTools.syncHash) return;
-  if (window.DevTools.currentTab() === "actor_mod" && window.DevTools.currentSub() === "behavior") window.DevTools.syncHash(!!push);
+  if (window.DevTools.currentTab() === "actor_mod" && window.DevTools.currentSub() === sub) window.DevTools.syncHash(!!push);
 }
 
 function ftFresh() {
@@ -314,9 +314,9 @@ function ftDirty() {
   return !!FT.recipe && (!!FT.want || FT.open.length > 0 || ftKey(FT.recipe) !== ftKey(FT.saved));
 }
 
-function ftShown() {
+function ftShown(ui = FT.ui, sub = "behavior") {
   const d = typeof window !== "undefined" && window.DevTools;
-  return !!FT.ui && !!d && d.currentTab() === "actor_mod" && d.currentSub() === "behavior";
+  return !!ui && !!d && d.currentTab() === "actor_mod" && d.currentSub() === sub;
 }
 
 function ftTyping(n) {
@@ -587,12 +587,7 @@ function ftGroupedEnemies(list) {
   return groups;
 }
 
-function ftSelectEnemy(enemyId) {
-  FT.pickerOpen = false;
-  if (!enemyId || enemyId === FT.enemy) {
-    ftDrawBar();
-    return;
-  }
+function ftUseEnemy(enemyId) {
   FT.enemy = enemyId;
   FT.level = "";
   FT.card = "";
@@ -600,6 +595,15 @@ function ftSelectEnemy(enemyId) {
   FT.tell = "";
   FT.addingBehavior = false;
   FT.loaded = false;
+}
+
+function ftSelectEnemy(enemyId) {
+  FT.pickerOpen = false;
+  if (!enemyId || enemyId === FT.enemy) {
+    ftDrawBar();
+    return;
+  }
+  ftUseEnemy(enemyId);
   ftSync(true);
   ftLoad();
 }
@@ -708,10 +712,10 @@ function ftHumanTitle(t) {
     .replace(/\bwalkbackwards\b/gi, "Walk Backwards");
 }
 
-function ftEnemyDisplayName() {
-  const rec = FT.enemies.find(x => x.enemy === FT.enemy);
+function ftEnemyDisplayName(id = FT.enemy) {
+  const rec = FT.enemies.find(x => x.enemy === id);
   if (rec && rec.name) return rec.name;
-  return (FT.view && FT.view.enemy_name) || FT.enemy || "";
+  return (id === FT.enemy && FT.view && FT.view.enemy_name) || id || "";
 }
 
 function ftEnemySubtitle() {
@@ -2554,12 +2558,15 @@ async function ftTryPoll() {
   ftTryNext(false);
 }
 
+function ftTryMoving(t) {
+  return !!t && (t.state === "starting" || t.state === "changing");
+}
+
 function ftTryNext(now) {
   if (now && FT.tryTimer) clearTimeout(FT.tryTimer);
   if (now) FT.tryTimer = null;
   if (FT.tryGone || FT.tryTimer || typeof setTimeout !== "function") return;
-  const fast = FT.try && (FT.try.state === "starting" || FT.try.state === "changing");
-  FT.tryTimer = setTimeout(ftTryPoll, fast ? 1000 : 5000);
+  FT.tryTimer = setTimeout(ftTryPoll, ftTryMoving(FT.try) ? 1000 : 5000);
 }
 
 async function ftLoad() {
@@ -2646,8 +2653,7 @@ async function ftAnimPoll() {
   }
   if (typeof window !== "undefined" && window.RecolorStudio && !FT.live) return;
   if (FT.animGone || !ftShown() || typeof fetch !== "function") return;
-  const trying = FT.try && (FT.try.state === "starting" || FT.try.state === "changing");
-  if (trying) {
+  if (ftTryMoving(FT.try)) {
     if (typeof setTimeout === "function") FT.animTimer = setTimeout(ftAnimPoll, 1000);
     return;
   }
@@ -2856,11 +2862,7 @@ async function ftLoadRecipe(enemy, recipe, cards) {
   if (FT.busy || FT.want) return { ok: false, error: "Enemy Behavior is still checking a change. Send the card again in a moment." };
   if (enemy !== FT.enemy && ftDirty()) return { ok: false, error: "Enemy Behavior has unsaved changes to " + ftEnemyDisplayName() + ". Save or revert them, then send the card again." };
   if (enemy !== FT.enemy || !FT.loaded || !FT.recipe) {
-    FT.enemy = enemy;
-    FT.level = "";
-    FT.card = "";
-    FT.msg = null;
-    FT.loaded = false;
+    ftUseEnemy(enemy);
     FT.loading = ftLoad().finally(() => { FT.loading = null; });
     await FT.loading;
   }

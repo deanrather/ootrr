@@ -52,7 +52,7 @@ fn vec3(x: f32, y: f32, z: f32) -> Vec<u8> {
     [x, y, z].iter().flat_map(|v| v.to_le_bytes()).collect()
 }
 
-fn par(a: &mut Ainb, seed: &str, kids: &[usize]) -> Res<usize> {
+pub(crate) fn par(a: &mut Ainb, seed: &str, kids: &[usize]) -> Res<usize> {
     let mut s: Spec = Spec::composite(PARALLEL, seed).prop(0, "EndPolicy", vec![0; 4]).prop(0, "ResultPolicy", vec![0; 4]);
     for k in kids {
         s = s.kid(*k, "");

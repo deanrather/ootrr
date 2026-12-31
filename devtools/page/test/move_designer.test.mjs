@@ -28,19 +28,20 @@ const textOf = n => String(n.textContent || "") + n.children.map(textOf).join(" 
 const plain = v => JSON.parse(JSON.stringify(v));
 const flush = async () => { for (let i = 0; i < 12; i++) await new Promise(r => setImmediate(r)); };
 
+const N = (name, label = name) => ({ name, label });
 const catalog = () => ({
   kind: WOLF,
-  as_commands: ["AfterAttack", "Appear", "Intimidation"],
-  playable_states: ["AfterAttack", "Appear", "Guard", "Wait"],
+  as_commands: [N("AfterAttack", "After Attack"), N("Appear"), N("Intimidation")],
+  playable_states: [N("AfterAttack", "After Attack"), N("Appear"), N("Guard"), N("Wait")],
   native_fx: [
-    { key: "Dust", effect: "Enm_WolfosWhite_Dust_00", bone: "Root", is_loop: false, category: "misc" },
-    { key: "OmenAttackIce_1st", effect: "Enm_WolfosWhite_Omen_Ice_00", bone: "Root", is_loop: false, category: "ice" }
+    { key: "Dust", label: "Dust", effect: "Enm_WolfosWhite_Dust_00", effect_label: "Dust", bone: "Root", bone_label: "Root", is_loop: false, category: "misc" },
+    { key: "OmenAttackIce_1st", label: "Omen Attack Ice 1st", effect: "Enm_WolfosWhite_Omen_Ice_00", effect_label: "Omen Ice", bone: "Weapon_R", bone_label: "Right Weapon", is_loop: false, category: "ice" }
   ],
-  bones: ["Root"],
-  static_fx: [{ name: "Wpn_Fire_Loop_00", is_loop: true, category: "fire" }, { name: "Wpn_Fire_Hit_00", is_loop: false, category: "fire" }],
-  donor_bundles: [{ bundle: "Enemy_Biri", effects: [{ name: "Enm_Biri_Attack_00", is_loop: false, category: "electric" }] }],
+  bones: [N("Root"), N("Weapon_R", "Right Weapon")],
+  static_fx: [{ name: "Wpn_Fire_Loop_00", label: "Fire Loop", is_loop: true, category: "fire" }, { name: "Wpn_Fire_Hit_00", label: "Fire Hit", is_loop: false, category: "fire" }],
+  donor_bundles: [{ bundle: "Enemy_Biri", label: "Biri", effects: [{ name: "Enm_Biri_Attack_00", label: "Biri: Attack", is_loop: false, category: "electric" }] }],
   default_donor_bundles: ["Enemy_Biri"],
-  all_enemy_bundles: Array.from({ length: 20 }, (_, i) => "Enemy_B" + i).concat("Enemy_Biri")
+  all_enemy_bundles: Array.from({ length: 20 }, (_, i) => N("Enemy_B" + i, "B " + i)).concat(N("Enemy_Biri", "Biri"))
 });
 const frost = () => ({ op: "behavior", id: "frost_field", card: "projectile_attack", values: { charge: 110, charge_as_seq: ["Appear:22", "AfterAttack:30"], charge_fx: "OmenAttackIce_1st", bone: "Root", speed: 9 } });
 const recipe = (enhanced = [frost()]) => ({ format: 2, enemy: WOLF, base: WOLF, changes: [], enhanced });
@@ -78,7 +79,7 @@ function load(over = {}) {
     }
   };
   vm.createContext(ctx);
-  for (const f of ["fight.js", "move_designer.js"]) vm.runInContext(read(f), ctx, { filename: f });
+  for (const f of ["api.js", "human.js", "fight.js", "move_designer.js"]) vm.runInContext(read(f), ctx, { filename: f });
   ctx.MD = vm.runInContext("MD", ctx);
   ctx.FT = vm.runInContext("FT", ctx);
   const root = roots["md-root"];
@@ -113,6 +114,44 @@ test("feat: effects are filtered by source, category, words and one-shot, and an
   assert.equal(ctx.mdFirstFrom({}), "");
 });
 
+test("feat: a search finds an animation, an effect or a donor by its plain name and by the game's own name", async () => {
+  const s = await bench();
+  const anims = q => plain(s.ctx.mdFilterNames(catalog().as_commands, q)).map(e => e.name);
+  assert.deepEqual([anims("after att"), anims("afterattack"), anims("zap")], [["AfterAttack"], ["AfterAttack"], []]);
+  const fx = q => plain(s.ctx.mdFilterEffects(s.ctx.mdEffects(catalog()), { sources: [], cats: [], query: q, oneShot: true })).map(x => x.name);
+  assert.deepEqual([fx("omen ice"), fx("wolfoswhite_omen"), fx("biri:")], [["Enm_WolfosWhite_Omen_Ice_00"], ["Enm_WolfosWhite_Omen_Ice_00"], ["Enm_Biri_Attack_00"]]);
+  s.button("Swap Donors").fire("click");
+  const modal = s.ctx.MD.ui.modal, find = walk(modal).find(n => n.type === "search");
+  const shown = q => { find.value = q; find.fire("input"); return walk(modal).filter(n => n.type === "checkbox").length; };
+  assert.deepEqual([shown("enemy_b1"), shown("b 1"), shown("biri")], [11, 11, 1]);
+  assert.doesNotMatch(textOf(modal), /Enemy_/);
+});
+
+test("feat: enemies, animations, effects and bones read as plain names, and the game's own name is one hover away", async () => {
+  const s = await bench();
+  const { ui } = s.ctx.MD;
+  assert.match(s.button("After Attack").title, /Game name: AfterAttack$/);
+  assert.doesNotMatch(textOf(ui.anim), /AfterAttack/);
+  const chip = walk(ui.donors).find(n => n.className === "md-chip");
+  assert.deepEqual([chip.textContent, chip.title], ["Biri", "Enemy_Biri"]);
+  const row = walk(ui.rows).filter(n => n.className === "md-fx").find(n => textOf(n).includes("Omen Attack Ice 1st"));
+  const meta = walk(row).find(n => n.className === "ft-picker-meta");
+  assert.deepEqual([meta.textContent, meta.title], ["Omen Ice · on Right Weapon · Ice", "OmenAttackIce_1st · Enm_WolfosWhite_Omen_Ice_00 · Weapon_R"]);
+  assert.match(s.button("Biri: Attack").title, /in place of Omen Ice in the running game\. Game name: Enm_Biri_Attack_00$/);
+  assert.doesNotMatch(textOf(ui.rows), /Enm_|Wpn_|_00|Weapon_R/);
+  const options = label => s.field(label).children.map(o => [o.textContent, o.value]);
+  assert.deepEqual(options("Swap From"), [["Pick one of its own effects", ""], ["Dust", "Enm_WolfosWhite_Dust_00"], ["Omen Ice", "Enm_WolfosWhite_Omen_Ice_00"]]);
+  assert.deepEqual(options("Muzzle Bone"), [["Default", ""], ["Root", "Root"], ["Right Weapon", "Weapon_R"]]);
+  assert.deepEqual(options("Charge Animation")[1], ["After Attack", "AfterAttack"]);
+  assert.deepEqual(options("Charge Effect")[2], ["Omen Attack Ice 1st", "OmenAttackIce_1st"]);
+  assert.deepEqual(options("Base Card"), [["New Card", ""], ["Frost field", "frost_field"]]);
+  s.button("+ After Attack").fire("click");
+  assert.deepEqual(plain(s.ctx.MD.seq), [{ name: "AfterAttack", frames: 22 }]);
+  assert.match(textOf(ui.comp), /1\. After Attack/);
+  assert.match(textOf(ui.bar), /White Wolfos[\s\S]*● Live/);
+  assert.doesNotMatch(textOf(s.root), /Enemy_|103\.1|Static|unplayed|charge_as|charge_fx|weapon_vfx|clear_hold/);
+});
+
 test("feat: the charge sequence reads, writes, reorders and says what is held or cut against the charge", () => {
   const { ctx } = load();
   const seq = ctx.mdSeqParse(["Appear:22", "AfterAttack:30", "Wait"]);
@@ -120,7 +159,7 @@ test("feat: the charge sequence reads, writes, reorders and says what is held or
   assert.deepEqual(plain(ctx.mdSeqText(ctx.mdSeqMove(seq, 2, -1))), ["Appear:22", "Wait:22", "AfterAttack:30"]);
   assert.equal(ctx.mdSeqMove(seq, 0, -1), seq);
   assert.equal(ctx.mdSeqMove(seq, 2, 1), seq);
-  assert.deepEqual(plain(ctx.mdSeqNote(seq, 60)), { total: 74, over: true, text: "Total 74 frames of 60. The last 14 are cut." });
+  assert.deepEqual(plain(ctx.mdSeqNote(seq, 60)), { over: true, text: "Total 74 frames of 60. The last 14 are cut." });
   assert.match(ctx.mdSeqNote(seq, 110).text, /holds for 36 more\./);
   assert.equal(ctx.mdSeqNote(seq, 74).text, "Total 74 frames of 74.");
   assert.equal(ctx.mdSeqNote(seq).text, "Total 74 frames.");
@@ -152,18 +191,16 @@ test("feat: the export request holds only the filled fields, and clears what the
   assert.deepEqual(plain(ctx.mdExportBody({ ...st, seq: [] }, frost()).move), { charge_fx: "", charge_as_seq: [] });
 });
 
-test("feat: the badge tells a loaded effect from one the game lacks, and each refusal is one plain line", () => {
+test("feat: the badge tells a loaded effect from one the game lacks", () => {
   const { ctx } = load();
   assert.equal(ctx.mdBadge(0).text, "playing");
   assert.equal(ctx.mdBadge(3).text, "not loaded here (3)");
   assert.equal(ctx.mdBadge(undefined), null);
-  assert.equal(ctx.mdLiveError(409, "Another command is running."), "Another command is running.");
-  for (const s of [404, 409, 501, 502, 504, 500]) assert.match(ctx.mdLiveError(s, ""), /^[^\n]+\.$/);
 });
 
 test("feat: the page lists both animation kinds apart, and playing one sends the rate and marks it held until Clear Hold", async () => {
   const s = await bench();
-  assert.match(textOf(s.ctx.MD.ui.anim), /Live Preview \(4\)[\s\S]*Guard[\s\S]*Card Commands \(3\)[\s\S]*Intimidation/);
+  assert.match(textOf(s.ctx.MD.ui.anim), /Live Preview \(4\)[\s\S]*Guard[\s\S]*Card Animations \(3\)[\s\S]*Intimidation/);
   const rate = s.field("Playback Rate");
   rate.value = "0.5";
   rate.fire("input");
@@ -178,11 +215,14 @@ test("feat: the page lists both animation kinds apart, and playing one sends the
   assert.deepEqual(plain(s.ctx.MD.seq), [{ name: "Appear", frames: 22 }]);
 });
 
-test("feat: a refused command shows the server's sentence and marks nothing", async () => {
+test("feat: a refused command shows the server's sentence, or one plain line when it sent none, and marks nothing", async () => {
   const s = await bench();
   s.st.live.actor_play = [409, { error: "The game is busy." }];
   await s.button("Guard").fire("click");
   assert.equal(textOf(s.ctx.MD.ui.notes), "The game is busy.");
+  s.st.live.actor_play = [504, {}];
+  await s.button("Guard").fire("click");
+  assert.equal(textOf(s.ctx.MD.ui.notes), "the viewer answered 504");
   assert.equal(s.ctx.MD.held, "");
 });
 
@@ -232,7 +272,7 @@ test("feat: with no game watched the live buttons say why and send nothing", asy
 test("feat: clicking an effect swaps it in, shows whether the game has it, and never writes it to the card", async () => {
   const s = await bench();
   s.st.live.particle_replace = [200, { ok: true, active: 1, unplayed: 2 }];
-  await s.button("Enm_Biri_Attack_00").fire("click");
+  await s.button("Biri: Attack").fire("click");
   assert.deepEqual(s.lives(), [{ op: "particle_replace", from: "Enm_WolfosWhite_Omen_Ice_00", to: "Enm_Biri_Attack_00" }]);
   assert.match(textOf(s.ctx.MD.ui.vfx), /not loaded here \(2\)/);
   assert.match(textOf(s.ctx.MD.ui.comp), /only swapped in the running game/);
@@ -240,7 +280,7 @@ test("feat: clicking an effect swaps it in, shows whether the game has it, and n
   s.st.live.particle_stats = [200, { ok: true, active: 1, unplayed: 0 }];
   await s.button("Refresh").fire("click");
   assert.match(textOf(s.ctx.MD.ui.vfx), /playing/);
-  const row = walk(s.ctx.MD.ui.rows).filter(n => n.className === "md-fx").find(n => textOf(n).includes("OmenAttackIce_1st"));
+  const row = walk(s.ctx.MD.ui.rows).filter(n => n.className === "md-fx").find(n => textOf(n).includes("Omen Attack Ice 1st"));
   s.button("Use as Charge Effect", row).fire("click");
   assert.equal(s.ctx.mdExportBody(s.ctx.MD, null).move.charge_fx, "OmenAttackIce_1st");
   await s.button("Clear Swaps").fire("click");
@@ -305,11 +345,11 @@ test("feat: a late answer for the enemy left behind is dropped, and a catalog re
   s.st.hold = new Promise(r => { release = r; });
   const late = s.ctx.mdSelectEnemy(WOLF);
   s.st.hold = null;
-  s.st.catalog = [200, { ...catalog(), playable_states: ["Zap"] }];
+  s.st.catalog = [200, { ...catalog(), playable_states: [N("Zap")] }];
   await s.ctx.mdSelectEnemy("Enemy_Biri");
   release();
   await late;
-  assert.deepEqual(plain(s.ctx.MD.cat.playable_states), ["Zap"]);
+  assert.deepEqual(plain(s.ctx.MD.cat.playable_states), [N("Zap")]);
 });
 
 test("feat: Send to Fight Card Only puts the card in Enemy Behavior as an unsaved change that Undo takes back", async () => {
@@ -318,7 +358,7 @@ test("feat: Send to Fight Card Only puts the card in Enemy Behavior as an unsave
   const base = s.field("Base Card");
   base.value = "frost_field";
   base.fire("change");
-  assert.equal(s.field("Charge (frames)").value, "110");
+  assert.equal(s.field("Charge Length (frames)").value, "110");
   const name = s.field("Card Name");
   name.value = "designed_move";
   name.fire("change");
