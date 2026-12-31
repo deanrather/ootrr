@@ -235,7 +235,7 @@ fn difficulty() -> Vec<Setting> {
             .multiplier(d::SPEED_STEP, d::NORMAL)
             .tip("How fast most enemies move and attack, from 0.75x to 2x. Bosses and minibosses keep their usual speed. Untested in game."),
         Setting::toggle(d::REGEN_NUM, d::REGEN, "difficulty", "Enemy Health Regen", false)
-            .tip("Enemies heal if you stop hitting them."),
+            .tip("Enemies heal if you stop hitting them. Stronger enemies wait longer and heal faster in combat, and enemies out of combat start healing right away."),
         Setting::toggle(d::BACKUP_NUM, d::BACKUP, "difficulty", "Enemy Backup", false)
             .tip("An enemy you fight too long calls in one weaker helper."),
         Setting::toggle(d::NO_HEARTS_NUM, d::NO_HEARTS, "difficulty", "No Heart Drops", false)
