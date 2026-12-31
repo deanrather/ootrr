@@ -285,7 +285,8 @@ pub fn build_held_with(
             .collect();
         crate::key_colors::pickup::paint_as(&mut rf, &base, &game)?;
     }
-    let worn: Vec<String> = crate::soul_model::dress(&mut rf, &base, &wants.keys().cloned().collect::<Vec<String>>())?;
+    let soul_pairs: Vec<(&str, &str)> = picks.iter().map(|(n, p)| (n.as_str(), p.as_str())).collect();
+    let worn: Vec<String> = crate::soul_model::dress_pairs(&mut rf, &base, &soul_pairs)?;
     if !worn.is_empty() {
         let _ = writeln!(b.report, "{}", crate::soul_model::report(&worn));
     }

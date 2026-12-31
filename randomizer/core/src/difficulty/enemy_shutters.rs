@@ -1,15 +1,17 @@
 use std::collections::{BTreeSet as Set, HashMap as Map};
 
-use crate::ainb::{audit, Ainb};
-use crate::byml::{Byml as By, Node as Nd};
+use crate::ainb::{audit, Ainb, Input};
+use crate::byml::{Byml, Node};
+use crate::difficulty::ambush::vec3;
 use crate::difficulty::enemy_bound::Row;
+use crate::difficulty::enemy_seals::{exit_doors, find_banc, ExitDoor};
 use crate::difficulty::extras::EXT;
 use crate::enemy_rando::data as ed;
 use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::error::{Error as E, Res};
 use crate::gates as gs;
 use crate::gerudo_card::{bool_node, multi_node};
-use crate::placement::hash_of as hof;
+use crate::placement::hash_of;
 use crate::qol::Have;
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -18,6 +20,9 @@ pub const AND_NODE: &str = "OperateAND";
 pub const SEED: &str = "ootrr enemy shutters";
 const BOOL: usize = 1;
 const LOCKS: [&str; 2] = ["LockMinusZ", "LockPlusZ"];
+const COUNTER_NODE: &str = "ActorLogicEnemyCounter";
+const COUNTER_PREFIX: &str = "Obj_EnemyCounter_";
+const COUNTER_RANGE: f32 = 2.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Entry {
@@ -99,7 +104,127 @@ fn gate_lock(a: &mut Ainb, el: usize, name: &str, soul: (usize, u16), seed: &str
     Ok(false)
 }
 
+fn bool_sources(a: &Ainb, el: usize) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::new();
+    for g in a.input_ids(el, BOOL) {
+        let Some(inp) = a.input(BOOL, g) else {
+            continue;
+        };
+        if inp.src >= 0 {
+            out.push(inp.src as usize);
+        } else if inp.src <= -100 {
+            let base: usize = (-100 - inp.src) as usize;
+            let count: usize = inp.plug.max(0) as usize;
+            for j in 0..count {
+                let off: usize = (base + j) * 8;
+                if off + 2 <= a.multi.len() {
+                    let s: i16 = i16::from_le_bytes([a.multi[off], a.multi[off + 1]]);
+                    if s >= 0 {
+                        out.push(s as usize);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn reach_bool(a: &Ainb, start: usize) -> Set<usize> {
+    let mut seen: Set<usize> = Set::new();
+    let mut stack: Vec<usize> = vec![start];
+    while let Some(cur) = stack.pop() {
+        if seen.insert(cur) {
+            stack.extend(bool_sources(a, cur));
+        }
+    }
+    seen
+}
+
+fn exit_counter_inst(y: &Byml, door_hash: u64) -> Option<String> {
+    let actors: &[Node] = y.root.get("Actors").and_then(Node::as_arr)?;
+    let by_hash: Map<u64, &Node> = actors.iter().filter_map(|a| hash_of(a).map(|h| (h, a))).collect();
+    let dpos: [f32; 3] = vec3(by_hash.get(&door_hash)?, "Translate")?;
+    let groups: &[Node] = y.root.get("AiGroups").and_then(Node::as_arr)?;
+    let mut best: Option<(f32, String)> = None;
+    for g in groups {
+        let Some(refs) = g.get("References").and_then(Node::as_arr) else {
+            continue;
+        };
+        let has_door: bool = refs.iter().any(|r| matches!(r.get("Reference"), Some(Node::U64(h)) if *h == door_hash));
+        if !has_door {
+            continue;
+        }
+        for r in refs {
+            let Some(Node::U64(h)) = r.get("Reference") else {
+                continue;
+            };
+            let Some(a) = by_hash.get(h) else {
+                continue;
+            };
+            if !a.get("Gyaml").and_then(Node::as_str).is_some_and(|s| s.starts_with(COUNTER_PREFIX)) {
+                continue;
+            }
+            let Some(cpos) = vec3(a, "Translate") else {
+                continue;
+            };
+            let dx: f32 = cpos[0] - dpos[0];
+            let dy: f32 = cpos[1] - dpos[1];
+            let dz: f32 = cpos[2] - dpos[2];
+            let dist: f32 = (dx * dx + dy * dy + dz * dz).sqrt();
+            if dist < COUNTER_RANGE && best.as_ref().is_none_or(|(b, _)| dist < *b)
+                && let Some(id) = r.get("Id").and_then(Node::as_str)
+            {
+                best = Some((dist, id.to_string()));
+            }
+        }
+    }
+    best.map(|(_, id)| id)
+}
+
+fn rewire_exit_counter(a: &mut Ainb, e: &Entry, entry_el: usize, counter_inst: &str) -> Res<bool> {
+    let hits: Vec<usize> = (0..a.els.len())
+        .filter(|&i| a.el_name(i) == COUNTER_NODE && a.prop_str(i, "InstanceName") == Some(counter_inst))
+        .collect();
+    if hits.len() != 1 {
+        return Ok(false);
+    }
+    let ci: usize = hits[0];
+    let Some(g) = a.find_in(ci, BOOL, "Logic_Create") else {
+        return Ok(false);
+    };
+    let Some(lc) = a.input(BOOL, g) else {
+        return Ok(false);
+    };
+    if lc.src < 0 {
+        return Ok(false);
+    }
+    let deps: Set<usize> = reach_bool(a, lc.src as usize);
+    if !deps.contains(&entry_el) {
+        return Ok(false);
+    }
+    let others: Vec<usize> = (0..a.els.len()).filter(|&i| i != entry_el && a.el_name(i).contains("SwitchShutter")).collect();
+    if others.iter().any(|o| deps.contains(o)) {
+        return Ok(false);
+    }
+    if others.len() != 1 {
+        return Err(E::Msg(format!("enemy shutters: {} has {} non-entry shutters for {counter_inst}", e.module, others.len())));
+    }
+    let exit_el: usize = others[0];
+    let lock: Input = LOCKS
+        .iter()
+        .filter_map(|name| a.find_in(exit_el, BOOL, name).and_then(|gid| a.input(BOOL, gid)))
+        .find(|inp| inp.src >= 0)
+        .ok_or_else(|| E::Msg(format!("enemy shutters: {} exit shutter lacks linked lock for {counter_inst}", e.module)))?;
+    a.force_bool(ci, "Logic_Create", false)?;
+    a.link_bool(ci, "Logic_Create", lock.src, lock.plug)?;
+    Ok(true)
+}
+
 pub fn wire(a: &mut Ainb, e: &Entry, souls: &[String]) -> Res<usize> {
+    wire_with_exit(a, e, souls, None)
+}
+
+fn wire_with_exit(a: &mut Ainb, e: &Entry, souls: &[String], exit_counter: Option<&str>) -> Res<usize> {
     if souls.is_empty() {
         return Ok(0);
     }
@@ -122,6 +247,9 @@ pub fn wire(a: &mut Ainb, e: &Entry, souls: &[String]) -> Res<usize> {
             touched += 1;
         }
     }
+    if let Some(inst) = exit_counter {
+        rewire_exit_counter(a, e, el, inst)?;
+    }
     let bad: Vec<String> = audit(a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("enemy shutters: {} failed audit: {}", e.module, bad.join(", "))));
@@ -140,19 +268,19 @@ pub fn current_logic(rf: &mut Romfs, have: Have, map: &str, module: &str) -> Res
             continue;
         };
         let van_raw: Vec<u8> = rf.read_zs(&bp)?;
-        let van: By = By::parse(&van_raw)?;
-        let van_groups: &[Nd] = van.root.get("AiGroups").and_then(|v| v.as_arr()).unwrap_or(&[]);
+        let van: Byml =Byml::parse(&van_raw)?;
+        let van_groups: &[Node] = van.root.get("AiGroups").and_then(|v| v.as_arr()).unwrap_or(&[]);
         let Some(ag_hash) = van_groups.iter().find_map(|ag| {
             let logic: &str = ag.get("Logic").and_then(|v| v.as_str())?;
-            logic.ends_with(&want).then(|| hof(ag)).flatten()
+            logic.ends_with(&want).then(|| hash_of(ag)).flatten()
         }) else {
             continue;
         };
         let st_raw: Vec<u8> = rf.zs.decompress(&staged_z)?;
-        let st: By = By::parse(&st_raw)?;
-        let st_groups: &[Nd] = st.root.get("AiGroups").and_then(|v| v.as_arr()).unwrap_or(&[]);
+        let st: Byml =Byml::parse(&st_raw)?;
+        let st_groups: &[Node] = st.root.get("AiGroups").and_then(|v| v.as_arr()).unwrap_or(&[]);
         if let Some(stem) = st_groups.iter().find_map(|ag| {
-            (hof(ag) == Some(ag_hash))
+            (hash_of(ag) == Some(ag_hash))
                 .then(|| ag.get("Logic").and_then(|v| v.as_str()).and_then(|l| l.rsplit('/').next()))
                 .flatten()
         }) {
@@ -163,6 +291,8 @@ pub fn current_logic(rf: &mut Romfs, have: Have, map: &str, module: &str) -> Res
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row]) -> Res<(Vec<Out>, usize)> {
+    let exits: Map<&'static str, ExitDoor> = exit_doors()?.into_iter().map(|x| (x.gate, x)).collect();
+    let mut bancs: Map<String, Byml> = Map::new();
     let mut outs: Vec<Out> = Vec::new();
     let mut doors: usize = 0;
     for e in &self::doors()? {
@@ -170,6 +300,23 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row]) -> Res<(Vec
         if souls.is_empty() {
             continue;
         }
+        let exit_counter: Option<String> = match exits.get(e.gate) {
+            Some(ex) if ex.counter_kind.is_none() => match find_banc(rf, have, &ex.banc) {
+                Some(bp) => {
+                    if !bancs.contains_key(&bp) {
+                        let zs_b: Vec<u8> = match have(&bp) {
+                            Some(b) => b,
+                            None => rf.read(&bp)?,
+                        };
+                        let raw_b: Vec<u8> = rf.zs.decompress(&zs_b)?;
+                        bancs.insert(bp.clone(), Byml::parse(&raw_b)?);
+                    }
+                    bancs.get(&bp).and_then(|y| exit_counter_inst(y, ex.door_hash))
+                }
+                None => None,
+            },
+            _ => None,
+        };
         let orig: String = format!("Logic/{}.logic.module.ainb", e.module);
         let path: String = match d.gates.get(e.gate) {
             Some(g) => current_logic(rf, have, &g.map, e.module)?,
@@ -180,7 +327,7 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row]) -> Res<(Vec
             None => rf.read(&path)?,
         };
         let mut a: Ainb = Ainb::parse(&raw)?;
-        let n: usize = wire(&mut a, e, &souls)?;
+        let n: usize = wire_with_exit(&mut a, e, &souls, exit_counter.as_deref())?;
         if n == 0 {
             continue;
         }
@@ -215,6 +362,52 @@ mod tests {
         let moved: Vec<(&str, &str)> = all.iter().filter(|e| !e.gate.ends_with(&format!("/{}", e.module))).map(|e| (e.gate, e.module)).collect();
         assert_eq!(moved, vec![("DodongoCavern/DodongoCavern_Level_Room_16_Prefab_e9f3", "Gimmick_DodongoCavern_MiddleBoss02_6dee")]);
         assert!(all.iter().all(|e| ed::data().unwrap().gates.get(e.gate).is_some_and(|g| g.by_enemies())));
+    }
+
+    #[test]
+    fn bug_exit_door_enemy_counter_stays_created_when_entry_shutter_is_soul_unlocked() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: &ed::Data = ed::data().unwrap();
+        let rows: Vec<Row> = enemy_bound::bound(d, true, &[], &[]);
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let (outs, _): (Vec<Out>, usize) = stage(&mut rf, &none, d, &rows).unwrap();
+        let cases: [(&str, &str, &str); 9] = [
+            ("Gimmick_DodongoCavern_MiddleBoss02_6dee", "Obj_EnemyCounter_A_09_abed", "Obj_EnemyCounter_A_09_a420"),
+            ("Gimmick_DodongoCavern_MiddleBoss01_2807", "Obj_EnemyCounter_A_09_88bf", "Obj_EnemyCounter_A_09_6b37"),
+            ("InsideGanonCastle_Level_Room_12_Prefab_6f15", "Obj_EnemyCounter_A_01_da9f", "Obj_EnemyCounter_A_01_7036"),
+            ("InsideGanonCastle_Level_Room_20_Prefab_d2ed", "Obj_EnemyCounter_A_01_a2a9", "Obj_EnemyCounter_A_01_e1cd"),
+            ("InsideGanonCastle_Level_Room_22_Prefab_f5f8", "Obj_EnemyCounter_A_01_e816", "Obj_EnemyCounter_A_01_2a6a"),
+            ("InsideGanonCastle_Level_Room_24_Prefab_6066", "Obj_EnemyCounter_A_01_5b4c", "Obj_EnemyCounter_A_01_1b33"),
+            ("SpiritTemple_Level_Room_12_Prefab_036c", "Obj_EnemyCounter_A_09_4b16", "Obj_EnemyCounter_A_09_8d37"),
+            ("SpiritTemple_Level_Room_22_01_Prefab_7277", "Obj_EnemyCounter_A_09_531a", "Obj_EnemyCounter_A_09_a12a"),
+            ("SpiritTemple_Level_Room_25_Prefab_1804", "Obj_EnemyCounter_A_09_6c1d", "Obj_EnemyCounter_A_09_684a"),
+        ];
+        let entries: Vec<Entry> = super::doors().unwrap();
+        for (module, exit_inst, entry_inst) in cases {
+            let e: &Entry = entries.iter().find(|x| x.module == module).unwrap();
+            let path: String = format!("Logic/{module}.logic.module.ainb");
+            let out: &Out = outs.iter().find(|o| o.path == path).unwrap();
+            let a: Ainb = Ainb::parse(&out.z).unwrap();
+            assert!(audit(&a).is_empty(), "{module}: {:?}", audit(&a));
+            let entry_el: usize = find_shutter(&a, e).unwrap();
+            let exit_el: usize = (0..a.els.len()).find(|&i| i != entry_el && a.el_name(i).contains("SwitchShutter")).unwrap();
+            let exit_lock: Input = LOCKS
+                .iter()
+                .filter_map(|name| a.find_in(exit_el, BOOL, name).and_then(|gid| a.input(BOOL, gid)))
+                .find(|inp| inp.src >= 0)
+                .unwrap();
+            let exit_ci: usize = (0..a.els.len()).find(|&i| a.el_name(i) == COUNTER_NODE && a.prop_str(i, "InstanceName") == Some(exit_inst)).unwrap();
+            let exit_lc: Input = a.input(BOOL, a.find_in(exit_ci, BOOL, "Logic_Create").unwrap()).unwrap();
+            assert_eq!((exit_lc.src, exit_lc.plug), (exit_lock.src, exit_lock.plug), "{module}: exit counter {exit_inst} must follow exit shutter lock");
+            let entry_ci: usize = (0..a.els.len()).find(|&i| a.el_name(i) == COUNTER_NODE && a.prop_str(i, "InstanceName") == Some(entry_inst)).unwrap();
+            let entry_lc: Input = a.input(BOOL, a.find_in(entry_ci, BOOL, "Logic_Create").unwrap()).unwrap();
+            assert_ne!(exit_lc.src, entry_lc.src, "{module}: exit counter {exit_inst} must be decoupled from entry counter {entry_inst}");
+            assert!(reach_bool(&a, entry_lc.src as usize).contains(&entry_el), "{module}: entry counter {entry_inst} must still follow entry shutter");
+        }
     }
 
     #[test]

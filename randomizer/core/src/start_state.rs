@@ -411,7 +411,7 @@ pub fn slot(f: &mut Flow, actor: &str, action: &str) -> Res<(u16, u16)> {
         };
         return Ok((idx(i)?, idx(j)?));
     }
-    let base: Actor = f.actors.first().cloned().ok_or(Error::Format("start state: the flow has no actors"))?;
+    let base: Actor = f.actors.iter().find(|a| a.name.ends_with("SystemActor")).or_else(|| f.actors.first()).cloned().ok_or(Error::Format("start state: the flow has no actors"))?;
     f.actors.push(Actor {
         name: actor.to_string(),
         sub: String::new(),
@@ -438,7 +438,7 @@ pub fn query_slot(f: &mut Flow, actor: &str, query: &str) -> Res<(u16, u16)> {
         };
         return Ok((idx(i)?, idx(j)?));
     }
-    let base: Actor = f.actors.first().cloned().ok_or(Error::Format("start state: the flow has no actors"))?;
+    let base: Actor = f.actors.iter().find(|a| a.name.ends_with("SystemActor")).or_else(|| f.actors.first()).cloned().ok_or(Error::Format("start state: the flow has no actors"))?;
     f.actors.push(Actor {
         name: actor.to_string(),
         sub: String::new(),

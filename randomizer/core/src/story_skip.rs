@@ -2160,11 +2160,19 @@ pub fn patch_woods_owls(b: &mut Bf) -> Res<()> {
 const KING_ZORA_PREFIX: &str = "OOTRRKingZora";
 const KING_ZORA_SCENE: (&str, &str) = ("Event66", "Dm_Zora_0010");
 const KING_ZORA_STEP: (&str, &str) = ("Event65", "ChallengeSystemActor.EventExecuteProgressChallengeStep");
+const KING_ZORA_TALK_TEMPLATE: &str = "Event242";
+const KING_ZORA_LINE: &str = "EventFlowMsg/Dm_Zora_0010:Dm_Zore_0010_0012";
 
 fn patch_king_zora(b: &mut Bf) -> Res<()> {
     let f: &mut Flow = flow_mut(b, "Get_StoneOfWater")?;
     guard(f, KING_ZORA_PREFIX)?;
+    let flag_idx: usize = find(f, KING_ZORA_SCENE.0)?;
     transition_to_flag(f, KING_ZORA_PREFIX, KING_ZORA_SCENE.0, KING_ZORA_SCENE.1, None)?;
+    let after_flag: u16 = next_of(&f.events[flag_idx].kind).ok_or(Error::Format("story skip: King Zora flag event has no single next"))?;
+    let mut talk: Kind = copy_kind(f, KING_ZORA_TALK_TEMPLATE)?;
+    set_param(&mut talk, "MessageId", Val::Str(KING_ZORA_LINE.to_string()))?;
+    let talk_at: u16 = chain(f, KING_ZORA_PREFIX, vec![talk], after_flag)?;
+    set_next(&mut f.events[flag_idx].kind, talk_at)?;
     let step: usize = find_action(f, KING_ZORA_STEP)?;
     if text(&f.events[step], "ChallengeName") != Some("Get_StoneOfWater") || text(&f.events[step], "StepName") != Some("Step07") {
         return Err(Error::Format("story skip: King Zora's step is no longer Get_StoneOfWater Step07, the game files differ"));
@@ -3467,5 +3475,33 @@ mod tests {
         assert!(r.is_err(), "the work file could not be read and the edit went on from {} bytes (the game's file has {game}), staging {} file", seen.len(), late.len());
         assert!(late.is_empty());
         assert!(r.unwrap_err().to_string().contains("EventSetting"));
+    }
+
+    #[test]
+    fn bug_king_zora_mweep_cutscene_is_skipped_and_warps_king_aside() {
+        let Some(root) = dump() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read_zs(RIVER_FILE).unwrap();
+        let mut b: Bf = Bf::parse(&raw).unwrap();
+        patch_river_owl(&mut b).unwrap();
+        patch_king_zora(&mut b).unwrap();
+        let out: Vec<u8> = b.write_checked().unwrap();
+        let back: Bf = Bf::parse(&out).unwrap();
+        let f: &Flow = back.flows.iter().find(|x| x.name == "Get_StoneOfWater").unwrap();
+        assert!(!f.events.iter().any(|e| text(e, "EventName") == Some(KING_ZORA_SCENE.1)));
+        let flag_idx: usize = f.events.iter().position(|e| text(e, "GameDataName") == Some("HavePlayedEvent.Dm_Zora_0010")).unwrap();
+        let talk_idx: usize = next_of(&f.events[flag_idx].kind).unwrap() as usize;
+        assert_eq!(action(f, talk_idx).as_deref(), Some("Npc_Zora_KingZora_child.EventTalk"));
+        assert_eq!(text(&f.events[talk_idx], "MessageId"), Some(KING_ZORA_LINE));
+        let del_idx: usize = next_of(&f.events[talk_idx].kind).unwrap() as usize;
+        assert_eq!(action(f, del_idx).as_deref(), Some("Player_Event.EventDeleteShowItem"));
+        let step_idx: usize = find(f, KING_ZORA_STEP.0).unwrap();
+        let wait_idx: usize = next_of(&f.events[step_idx].kind).unwrap() as usize;
+        assert_eq!(action(f, wait_idx).as_deref(), Some("EventSystemActor.EventWait"));
+        let warp_idx: usize = next_of(&f.events[wait_idx].kind).unwrap() as usize;
+        assert_eq!(action(f, warp_idx).as_deref(), Some("Npc_Zora_KingZora_child.EventAIScheduleWarpToAnchor"));
+        let ui_idx: usize = next_of(&f.events[warp_idx].kind).unwrap() as usize;
+        assert_eq!(action(f, ui_idx).as_deref(), Some("ChallengeSystemActor.EventTriggerShowChallengeProgressUI"));
+        assert!(patch_king_zora(&mut b).is_err());
     }
 }
