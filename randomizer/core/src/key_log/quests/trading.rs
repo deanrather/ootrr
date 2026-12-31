@@ -51,7 +51,7 @@ mod tests {
     use super::*;
     use crate::key_log::card::{Card, Kind, Line, Rule, LINE_CHARS, TITLE_CHARS};
     use crate::key_log::quest::lower;
-    use crate::open_world::trade_shuffle::hand_in::HAND_INS;
+    use crate::open_world::trade_shuffle::hand_in::flags;
 
     fn made(adult_trade_shuffle: bool) -> Vec<Card> {
         lower(&quests(&Plan { adult_trade_shuffle, ..Plan::default() }).unwrap()).unwrap()
@@ -64,7 +64,7 @@ mod tests {
         assert!(v.iter().all(|c| !c.intro && c.body == "People all over Hyrule are waiting for something special.\nFind each item and bring it to the one who needs it."));
         assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_Trading", Kind::Header, "Trading", "Select an objective below."));
         assert!(v[0].lines.is_empty());
-        assert_eq!(TRADES.map(|t| t.0), HAND_INS.map(|h| h.0));
+        assert_eq!(TRADES.map(|t| flag(t.0)).as_slice(), flags());
         for (c, (item, name, find, give)) in v[1..].iter().zip(TRADES) {
             assert_eq!((c.kind, c.title.as_str(), c.heading.as_str()), (Kind::Child, name, name));
             assert!(name.chars().count() <= TITLE_CHARS && [find, give].iter().all(|t| t.chars().count() <= LINE_CHARS), "{name}");
