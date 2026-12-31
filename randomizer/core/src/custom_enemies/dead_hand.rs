@@ -1,3 +1,5 @@
+use crate::ainb::build::Spec;
+use crate::ainb::graft::{SEQUENTIAL, SIMULTANEOUS};
 use crate::ainb::{self, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{self as pk, Made};
@@ -6,6 +8,7 @@ use crate::fight::apply as fa;
 use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
+use crate::pickup_pack::rows::ACTOR_INFO;
 use crate::pickup_pack::sizes::{file_size, pack_size};
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
@@ -28,6 +31,22 @@ const HAND_ATTN_SRC: &str = "Component/AttentionSenderParam/Enemy_DeadHand_Hand.
 const HAND_LOCKON_RADIUS: f32 = 3.5;
 const QUICKTURN_SRC: &str = "AI/DeadHand.action.quickturn.module.ainb";
 const QUICKTURN_TIMEOUT_FRAMES: f32 = 60.0;
+const S32: usize = 0;
+const BOOL: usize = 1;
+const F32: usize = 2;
+const STR: usize = 3;
+const LANDBATTLE_SRC:&str = "AI/DeadHand.brain.landbattle.module.ainb";
+const WALK_STALL_FRAMES: f32 = 240.0;
+const CROUCH_STALL_FRAMES: f32 = 240.0;
+const WAIT_STALL_FRAMES: f32 = 180.0;
+const WATCHDOG_HEAP: i32 = 0x4000;
+const ESCAPE_BRAIN_VERB: i32 = 20;
+const WALK_VERB: i32 = 1;
+const RUN_VERB: i32 = 4;
+const WAIT_VERB: i32 = 40;
+const RESULT_SUCCESS: i32 = 2;
+const BOOL_SELECTOR: u16 = 7;
+const UPRIGHT_KEY: &str = "DeadHand_IsSyncPartial";
 
 pub fn sources() -> Vec<String> {
     [BASE, HAND_BASE]
@@ -155,13 +174,101 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
             tighten_hand_lockon(rf, rst, &mut m, c)?;
         }
         if c == CLASS || c == MOB_CLASS {
-            cap_quickturn_timeout(rf, rst, &mut m, c)?;
+            cap_stalls(rf, rst, &mut m, c)?;
         }
     }
     Ok(m)
 }
 
-fn cap_quickturn_timeout(rf: &mut Romfs, rst: &Rst, m: &mut Made, class: &str) -> Res<()> {
+fn first_el(a: &Ainb, name: &str) -> Res<usize> {
+    a.find_els(name).into_iter().next().ok_or_else(|| E::Msg(format!("dead hand watchdog: landbattle lacks {name}")))
+}
+
+fn watch(a: &mut Ainb, seed: &str, frames: f32, escape: usize) -> Res<usize> {
+    let zero: Vec<u8> = vec![0; 4];
+    let count: usize = a.add_node(
+        &Spec::node("ExecuteGenericCounter", &format!("{seed}#count"))
+            .prop(S32, "ResultBeforeFinish", zero.clone())
+            .prop(S32, "ResultOnFinish", RESULT_SUCCESS.to_le_bytes().to_vec())
+            .prop(F32, "BaseFrameTime", frames.to_le_bytes().to_vec())
+            .prop(F32, "RandomTimeMax", zero.clone())
+            .spare(F32, "ElapsedFrameTime")
+            .spare(F32, "PercentComplete")
+            .spare(F32, "RemainingFrameTime"),
+    )?;
+    a.add_node(
+        &Spec::composite(SEQUENTIAL, &format!("{seed}#then"))
+            .prop(S32, "BusyPolicy", 2i32.to_le_bytes().to_vec())
+            .prop(S32, "NumLoop", zero.clone())
+            .prop(S32, "PlayPolicy", zero.clone())
+            .prop(S32, "ResultPolicy", zero.clone())
+            .prop(BOOL, "IsDelayJudge", zero.clone())
+            .prop(BOOL, "IsLoop", zero)
+            .prop(BOOL, "IsUpdateNextInFrame", 1u32.to_le_bytes().to_vec())
+            .kid(count, "")
+            .kid(escape, ""),
+    )
+}
+
+fn verb_is(a: &mut Ainb, seed: &str, now: usize, verb: i32) -> Res<usize> {
+    let q: usize = a.add_node(
+        &Spec::query("QueryBSAIsMatchActionVerb", seed)
+            .idle(S32, "ActionA", vec![0; 4])
+            .constant(S32, "ActionB", verb.to_le_bytes().to_vec())
+            .out(BOOL, "Bool"),
+    )?;
+    a.feed(q, S32, "ActionA", now, "ActionVerb")?;
+    Ok(q)
+}
+
+fn pick(a: &mut Ainb, seed: &str, ask: usize, yes: usize, no: usize) -> Res<usize> {
+    let zero: Vec<u8> = vec![0; 4];
+    let mut s: Spec = Spec::composite(BOOL_SELECTOR, seed)
+        .prop(S32, "CalculateTiming", zero.clone())
+        .prop(BOOL, "ChildFrameSync", zero.clone())
+        .prop(BOOL, "InputValue", zero.clone())
+        .prop(BOOL, "IsNoSelectWhenChildBusy", zero)
+        .linked(BOOL, "Input", ask, 0)
+        .kid(yes, "True")
+        .kid(no, "False");
+    s.link_extra = 8;
+    a.add_node(&s)
+}
+
+fn add_watchdogs(a: &mut Ainb) -> Res<()> {
+    let escape: usize = a
+        .find_els("OneShotBSABrainVerbSetter")
+        .into_iter()
+        .find(|&i| a.prop_s32(i, "BrainVerb") == Some(ESCAPE_BRAIN_VERB))
+        .ok_or(E::Format("dead hand watchdog: landbattle lacks its Escape setter"))?;
+    let calm: usize = first_el(a, "ExecuteGenericSetResultNone")?;
+    let spots: Vec<usize> = a.find_els("ExecuteGenericDummyAction");
+    let top: usize = (0..a.els.len())
+        .find(|&i| a.el_type(i) == SIMULTANEOUS && a.params[i].group(2).len() == 3 && a.params[i].group(2).last().is_some_and(|p| spots.contains(&(p.a as usize))))
+        .ok_or(E::Format("dead hand watchdog: the recipe left no spare step in landbattle"))?;
+    let now: usize = a.add_node(&Spec::query("QueryBSAGetActionVerb", "deadhand_stall#verb").idle(S32, "ActionSlot", vec![0; 4]).out(S32, "ActionVerb"))?;
+    let waits: usize = verb_is(a, "deadhand_stall#is_wait", now, WAIT_VERB)?;
+    let walks: usize = verb_is(a, "deadhand_stall#is_walk", now, WALK_VERB)?;
+    let runs: usize = verb_is(a, "deadhand_stall#is_run", now, RUN_VERB)?;
+    let moves: usize = a.add_node(&Spec::query("QueryLogicalDisjunction", "deadhand_stall#moves").linked(BOOL, "ValueA", walks, 0).linked(BOOL, "ValueB", runs, 0).out(BOOL, "Result"))?;
+    let key: u32 = a.pool.add(UPRIGHT_KEY);
+    let upright: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetBool", "deadhand_stall#upright")
+            .prop(S32, "BlackboardType", 1i32.to_le_bytes().to_vec())
+            .prop(STR, "BlackboardKey", key.to_le_bytes().to_vec())
+            .out(BOOL, "Bool"),
+    )?;
+    let wait: usize = watch(a, "deadhand_stall#wait", WAIT_STALL_FRAMES, escape)?;
+    let walk: usize = watch(a, "deadhand_stall#walk", WALK_STALL_FRAMES, escape)?;
+    let crouch: usize = watch(a, "deadhand_stall#crouch", CROUCH_STALL_FRAMES, escape)?;
+    let stance: usize = pick(a, "deadhand_stall#stance", upright, walk, crouch)?;
+    let moving: usize = pick(a, "deadhand_stall#moving", moves, stance, calm)?;
+    let root: usize = pick(a, "deadhand_stall#root", waits, wait, moving)?;
+    let old: Plug = a.params[top].remove_plug(2, 2)?;
+    a.params[top].add_plug(2, 2, Plug { a: root as u32, b: old.b, extra: old.extra })
+}
+
+fn cap_stalls(rf: &mut Romfs, rst: &Rst, m: &mut Made, class: &str) -> Res<()> {
     let pack_path: String = pk::pack_of(class);
     let Some(out) = m.outs.iter_mut().find(|o| o.path == pack_path) else {
         return Ok(());
@@ -220,17 +327,37 @@ fn cap_quickturn_timeout(rf: &mut Romfs, rst: &Rst, m: &mut Made, class: &str) -
     }
     es[qt_idx].data = qt.write()?;
     let qt_size: u32 = file_size(rst, &[(QUICKTURN_SRC.to_string(), qt_src_len)], &qt_name, es[qt_idx].data.len())?;
+    let Some(lb_entry) = es.iter_mut().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".brain.landbattle.module.ainb")) else {
+        return Err(E::Msg(format!("dead hand watchdog: missing cloned landbattle brain in {pack_path}")));
+    };
+    let lb_name: String = lb_entry.name.clone();
+    let lb_src_len: usize = lb_entry.data.len();
+    let mut lb: Ainb = Ainb::parse(&lb_entry.data)?;
+    add_watchdogs(&mut lb)?;
+    let lb_errs: Vec<String> = ainb::audit(&lb);
+    if !lb_errs.is_empty() {
+        return Err(E::Msg(format!("dead hand watchdog audit failed for {lb_name}: {lb_errs:?}")));
+    }
+    lb_entry.data = lb.write()?;
+    let lb_size: u32 = file_size(rst, &[(LANDBATTLE_SRC.to_string(), lb_src_len)], &lb_name, lb_entry.data.len())?;
     let new_raw: Vec<u8> = sarc::write(&es)?;
     out.new = new_raw.len();
     out.z = zs::compress_raw(&new_raw, dict)?;
     let new_pack_size: u32 = pack_size(new_raw.len())?;
-    for (k, sz) in [(qt_name, qt_size), (pack_path, new_pack_size)] {
+    for (k, sz) in [(qt_name, qt_size), (lb_name, lb_size), (pack_path, new_pack_size)] {
         if let Some(slot) = m.sizes.iter_mut().find(|(p, _)| *p == k) {
             slot.1 = slot.1.max(sz);
         } else {
             m.sizes.push((k, sz));
         }
     }
+    let info_out: &mut Out = m.outs.iter_mut().find(|o| o.path == ACTOR_INFO).ok_or(E::Format("dead hand watchdog: no actor table was staged"))?;
+    let info_dict: Option<u32> = dict_id(&info_out.z);
+    let mut info: Byml = Byml::parse(&rf.zs.decompress(&info_out.z)?)?;
+    pk::grow_heap(&mut info, class, raw.len(), new_raw.len(), WATCHDOG_HEAP)?;
+    let info_raw: Vec<u8> = info.write()?;
+    info_out.new = info_raw.len();
+    info_out.z = zs::compress_raw(&info_raw, info_dict)?;
     Ok(())
 }
 
@@ -246,11 +373,12 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::path::PathBuf as PB;
 
     use crate::byml::{Byml, Node};
+    use crate::pickup_pack::rows::own_heap;
     use crate::enemy_rando::data as ed;
     use crate::rsizetable;
     use crate::sarc::{self, Entry};
@@ -258,6 +386,61 @@ mod tests {
     fn game() -> Option<Romfs> {
         let p: PB = PB::from(std::env::var("OOTRR_ROMFS").ok()?);
         p.is_dir().then(|| Romfs::open(&p).unwrap())
+    }
+
+    fn graph(es: &[Entry], suffix: &str) -> Ainb {
+        let hits: Vec<&Entry> = es.iter().filter(|e| e.name.contains("C_DeadHand") && e.name.ends_with(suffix)).collect();
+        assert_eq!(hits.len(), 1, "{suffix}");
+        let a: Ainb = Ainb::parse(&hits[0].data).unwrap();
+        assert!(ainb::audit(&a).is_empty(), "{:?}", ainb::audit(&a));
+        a
+    }
+
+    fn crouch_greps(es: &[Entry]) -> Vec<String> {
+        let hit: &Entry = es
+            .iter()
+            .find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.crouch.module.ainb"))
+            .or_else(|| es.iter().find(|e| e.name == "AI/DeadHand.action.crouch.module.ainb"))
+            .unwrap();
+        let a: Ainb = Ainb::parse(&hit.data).unwrap();
+        a.find_els("QueryEnemyCheckEnableAttackFromPerceptionData").into_iter().map(|i| a.in_str(i, "GrepEnemyName").unwrap().to_string()).collect()
+    }
+
+    pub(crate) fn assert_watchdogs(es: &[Entry]) {
+        let a: Ainb = graph(es, ".brain.landbattle.module.ainb");
+        let own: &str = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".brain.landbattle.module.ainb")).unwrap().name.strip_prefix("AI/").unwrap().strip_suffix(".ainb").unwrap();
+        let brain: Ainb = graph(es, ".brain.root.ainb");
+        assert_eq!((brain.find_els(own).len(), brain.find_els("DeadHand.brain.landbattle.module").len()), (1, 0));
+        let kid = |i: usize, name: &str| -> usize { a.params[i].group(2).iter().find(|p| a.s(p.b) == name).unwrap().a as usize };
+        let asks = |i: usize| -> usize { a.input(BOOL, a.find_in(i, BOOL, "Input").unwrap()).unwrap().src as usize };
+        let verb = |q: usize| -> Option<i32> {
+            let from: usize = a.input(S32, a.find_in(q, S32, "ActionA").unwrap()).unwrap().src as usize;
+            assert_eq!(a.el_name(from), "QueryBSAGetActionVerb");
+            a.in_s32(q, "ActionB")
+        };
+        let limit = |i: usize| -> (Option<f32>, Option<i32>) {
+            assert_eq!(a.el_type(i), SEQUENTIAL);
+            let kids: Vec<usize> = a.params[i].group(2).iter().map(|p| p.a as usize).collect();
+            assert_eq!((kids.len(), a.el_name(kids[0]), a.el_name(kids[1])), (2, "ExecuteGenericCounter", "OneShotBSABrainVerbSetter"));
+            (a.prop_f32(kids[0], "BaseFrameTime"), a.prop_s32(kids[1], "BrainVerb"))
+        };
+        let top: usize = (0..a.els.len()).find(|&i| a.el_type(i) == SIMULTANEOUS && a.params[i].group(2).len() == 3).unwrap();
+        let root: usize = a.params[top].group(2)[2].a as usize;
+        assert_eq!(verb(asks(root)), Some(WAIT_VERB));
+        assert_eq!(limit(kid(root, "True")), (Some(WAIT_STALL_FRAMES), Some(ESCAPE_BRAIN_VERB)));
+        let moving: usize = kid(root, "False");
+        let either: usize = asks(moving);
+        assert_eq!(a.el_name(either), "QueryLogicalDisjunction");
+        let verbs: Vec<Option<i32>> = ["ValueA", "ValueB"].iter().map(|n| verb(a.input(BOOL, a.find_in(either, BOOL, n).unwrap()).unwrap().src as usize)).collect();
+        assert_eq!(verbs, vec![Some(WALK_VERB), Some(RUN_VERB)]);
+        assert_eq!(a.el_name(kid(moving, "False")), "ExecuteGenericSetResultNone");
+        let stance: usize = kid(moving, "True");
+        assert_eq!(a.prop_str(asks(stance), "BlackboardKey"), Some(UPRIGHT_KEY));
+        assert_eq!(limit(kid(stance, "True")), (Some(WALK_STALL_FRAMES), Some(ESCAPE_BRAIN_VERB)));
+        assert_eq!(limit(kid(stance, "False")), (Some(CROUCH_STALL_FRAMES), Some(ESCAPE_BRAIN_VERB)));
+        for i in 0..a.els.len() {
+            assert_eq!(a.queries_listed(i).len(), a.queries_read(i).len(), "element {i}");
+        }
     }
 
     #[test]
@@ -329,6 +512,14 @@ mod tests {
                 assert_eq!(kids, vec![bf, cnt]);
                 let as_el: usize = qa.find_els("Common.ExecuteAnimeDrivenASPlay.module")[0];
                 assert_eq!(qa.prop_bool(as_el, "EnableMove"), Some(false));
+                assert_watchdogs(&es);
+                let grep: Vec<String> = crouch_greps(&es);
+                let want: &str = if c == MOB_CLASS { MOB_HAND_CLASS } else { HAND_BASE };
+                assert_eq!(grep, vec![want.to_string(), want.to_string()]);
+                let info_out: &Out = m.outs.iter().find(|o| o.path == ACTOR_INFO).unwrap();
+                let info: Byml = Byml::parse(&rf.zs.decompress(&info_out.z).unwrap()).unwrap();
+                let van_info: Byml = Byml::parse(&rf.read_zs(ACTOR_INFO).unwrap()).unwrap();
+                assert!(own_heap(&info, c).unwrap() >= own_heap(&van_info, BASE).unwrap() + WATCHDOG_HEAP);
             }
             if c == CLASS {
                 let lp: &Entry = es.iter().find(|e| e.name.contains("LifeParameters/Enemy_C_DeadHandSolo")).expect("cloned solo LifeParameters");
@@ -339,7 +530,6 @@ mod tests {
                 let ec: &Entry = es.iter().find(|e| e.name.contains("EnemyCommonParam/Enemy_C_DeadHandMob")).expect("cloned mob EnemyCommonParam");
                 let by: Byml = Byml::parse(&ec.data).unwrap();
                 assert_eq!(by.root.get("IsEnableOutRoomHomePos"), Some(&Node::Bool(true)));
-                assert!(!es.iter().any(|e| e.name == "AI/DeadHandC_DeadHandMob.brain.landbattle.module.ainb"));
             }
             if c == HAND_CLASS || c == MOB_HAND_CLASS {
                 let ap: &Entry = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.appear.module.ainb")).expect("cloned hand appear ainb");

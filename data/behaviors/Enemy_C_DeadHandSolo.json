@@ -64,6 +64,19 @@
       },
       "value": "EnableMove",
       "to": false
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.landbattle.module.ainb",
+      "from": {
+        "class": "Simultaneous",
+        "guid": "0203d69c36804d4da93c4f5f948cf0c6"
+      },
+      "exit": "+",
+      "to": {
+        "class": "ExecuteGenericDummyAction",
+        "guid": "f65487ed33b04e47a477c67c9bbfd730"
+      }
     }
   ]
 }
