@@ -9,6 +9,7 @@ pub mod gear_cycle;
 pub mod hook_probe;
 pub mod low_health;
 pub mod night_skulls;
+pub mod quick_swap_hud;
 pub mod scarecrow;
 pub mod skull_kid_session;
 pub mod tower_escape;
@@ -67,6 +68,7 @@ pub struct Opts {
     pub gear_cycle: bool,
     pub low_health: bool,
     pub enemy_health_bars: crate::enemy_health_bars::Mode,
+    pub quick_swap_hud: bool,
 }
 
 pub type Have<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
@@ -77,7 +79,7 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health || self.dampe_day
+        self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health || self.dampe_day || self.quick_swap_hud
     }
 
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
@@ -166,6 +168,9 @@ impl Opts {
             out.push(low_health::NOTE.to_string());
         }
         out.extend(self.enemy_health_bars.notes());
+        if self.quick_swap_hud {
+            out.push(quick_swap_hud::NOTE.to_string());
+        }
         out
     }
 
@@ -210,6 +215,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let gear_cycle: bool = true;
     let low_health: bool = flag(low_health::SETTING);
     let enemy_health_bars: crate::enemy_health_bars::Mode = crate::enemy_health_bars::read(s, bad);
+    let quick_swap_hud: bool = flag(quick_swap_hud::SETTING);
     let navi: navi_return::Mode = match s.text(NAVI) {
         Ok("off") => navi_return::Mode::Off,
         Ok("dungeons") => navi_return::Mode::Dungeons,
@@ -236,7 +242,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             bunny::Mode::Off
         }
     };
-    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health, enemy_health_bars }
+    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health, enemy_health_bars, quick_swap_hud }
 }
 
 pub fn settings() -> Vec<crate::settings::Setting> {
@@ -253,6 +259,8 @@ pub fn settings() -> Vec<crate::settings::Setting> {
         Setting::toggle(dampe_day::NUM, dampe_day::SETTING, "world", "Dampé's Tour by Day", false)
             .tip("Dampé runs his Heart-Pounding Gravedigging Tour by day as well as by night."),
         crate::enemy_health_bars::setting(),
+        Setting::toggle(quick_swap_hud::NUM, quick_swap_hud::SETTING, "world", "Hearts and Magic in Quick Swap", false)
+            .tip("Hearts, magic and your item buttons stay on screen while the Quick Swap menu is open."),
     ]
 }
 
@@ -271,6 +279,7 @@ pub fn files() -> Vec<String> {
     out.extend(owl::files());
     out.push(dampe_day::FILE.to_string());
     out.push(dampe_day::MODULE.to_string());
+    out.push(quick_swap_hud::TABLE.to_string());
     out
 }
 
@@ -330,6 +339,9 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
         for file in low_health::PACKS {
             stack(rf, &mut outs, have, file, low_health::pulse_pack)?;
         }
+    }
+    if o.quick_swap_hud {
+        outs.push(quick_swap_hud::stage(rf, have)?);
     }
     Ok(outs)
 }
@@ -681,6 +693,7 @@ mod tests {
             (blocks::SETTING, Value::Bool(true)),
             (dampe_day::SETTING, Value::Bool(true)),
             (owl::SETTING, Value::Bool(true)),
+            (quick_swap_hud::SETTING, Value::Bool(true)),
             ("skip_intro", Value::Bool(true)),
         ]);
         let out: std::path::PathBuf = built(&root, &s, "qol all", "OOTRR Qol All Test");
@@ -701,7 +714,7 @@ mod tests {
     #[test]
     fn the_file_list_is_complete_and_unique() {
         let v: Vec<String> = files();
-        assert_eq!(v.len(), 45);
+        assert_eq!(v.len(), 46);
         let mut w: Vec<String> = v.clone();
         w.sort();
         w.dedup();

@@ -991,6 +991,7 @@ pub const MENU: &[Page] = &[
     Page { id: "grottos", label: "Grotto Shuffle", heading: IN_DEV, sections: &[sec("Grotto Shuffle", &[crate::grotto_shuffle::SETTING])] },
     Page { id: "agony_stone", label: crate::agony_stone::LABEL, heading: IN_DEV, sections: &[sec(crate::agony_stone::LABEL, &[crate::agony_stone::SETTING])] },
     Page { id: "dampe_tour", label: "Dampé's Tour",heading: GAMEPLAY, sections: &[sec("Time of day", &["dampe_tour_any_time"])] },
+    Page { id: "quick_swap", label: "Quick Swap", heading: IN_DEV, sections: &[sec("Quick Swap", &[crate::qol::quick_swap_hud::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 pub fn problems(sch: &Schema) -> Vec<String> {
@@ -1234,7 +1235,7 @@ mod tests {
     #[test]
     fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_and_the_agony_stone_stay_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, vec!["grottos", "agony_stone"]);
+        assert_eq!(in_dev, vec!["grottos", "agony_stone", "quick_swap"]);
         assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("dungeon"));
         for (id, page) in [
             ("starting_age", "world"),

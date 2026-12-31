@@ -13,7 +13,7 @@ pub fn run(a: &[String]) -> Res<()> {
     let root: &str = arg(a, 0, "missing romfs_root")?;
     let load: &str = arg(a, 1, "missing load_dir")?;
     let name: &str = arg(a, 2, "missing mod_name")?;
-    let o: Opts = match arg(a, 3, "missing option (skip-story, skip-all, anju, poe, navi-dungeons, navi-everywhere, bunny-speed, bunny-jump, big-chest-anim, owl-warps, gear-cycle or low-health)")? {
+    let o: Opts = match arg(a, 3, "missing option (skip-story, skip-all, anju, poe, navi-dungeons, navi-everywhere, bunny-speed, bunny-jump, big-chest-anim, owl-warps, gear-cycle, low-health or quick-swap-hud)")? {
         "skip-story" => Opts { skip: Skip::Story, ..Opts::default() },
         "skip-all" => Opts { skip: Skip::All, ..Opts::default() },
         "anju" => Opts { anju: true, ..Opts::default() },
@@ -26,6 +26,7 @@ pub fn run(a: &[String]) -> Res<()> {
         "big-chest-anim" => Opts { big_chests: true, ..Opts::default() },
         "gear-cycle" => Opts { gear_cycle: true, ..Opts::default() },
         "low-health" => Opts { low_health: true, ..Opts::default() },
+        "quick-swap-hud" => Opts { quick_swap_hud: true, ..Opts::default() },
         x => return Err(Error::Msg(format!("unknown option {x}"))),
     };
     print!("{}", build(P::new(root), P::new(load), name, &o)?);
