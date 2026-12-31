@@ -64,7 +64,7 @@ pub struct Plan {
     pub harp_colors: bool,
     pub hints: bool,
     pub fast: bool,
-    pub chest_sizes: bool,
+    pub loot: crate::loot_hints::HintMode,
     pub intro: bool,
     pub start: crate::start_items::Start,
     pub gates: crate::open_world::Gates,
@@ -444,7 +444,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::read(s, &mut bad);
     let bowl: crate::bombchu_open::Bowl = crate::bombchu_open::read(s, bag, &mut bad);
     let chu_drops: bool = toggle(s, crate::chu_drops::SETTING, &mut bad);
-    let chest_sizes: bool = crate::chest_size::mode(s, &mut bad);
+    let loot: crate::loot_hints::HintMode = crate::loot_hints::HintMode::read(s, &mut bad);
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);
     let npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
     let (treasure, tcg_keys): (bool, bool) = crate::slice::treasure::mode(s, &mut bad);
@@ -612,9 +612,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     } else if chus {
         notes.push(NO_AMMO_CHUS_NOTE.to_string());
     }
-    if chest_sizes {
-        notes.push(crate::chest_size::NOTE.to_string());
-    }
+    notes.extend(crate::chest_size::note(loot));
     notes.extend(qol.notes());
     notes.extend(crate::npc_hints::note(&npc));
     notes.extend(kit.notes.iter().cloned());
@@ -734,7 +732,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::ageless::NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, ageless, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, loot, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, ageless, age })
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet as BS;
 
-use super::Kind;
+use super::{Kind, Look};
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{actor, link, vec3, GROUPS as SHARED};
 use crate::error::{Error as E, Res};
@@ -117,7 +117,7 @@ pub fn strip_drop(t: &mut Node) {
     t.set("Dynamic", dy);
 }
 
-pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str) -> Res<u64> {
+pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Look, flag: &str) -> Res<u64> {
     let twin: u64 = super::twin_hash(hash);
     free(y, raw, twin, hash)?;
     let all: &mut Vec<Node> = list(y)?;
@@ -256,6 +256,10 @@ mod tests {
     use super::*;
     use crate::pot_slice::twin::{kind_of, twin_hash};
 
+    fn seen(class: &str, key: bool) -> Look {
+        Look { kind: kind_of(class).unwrap(), key }
+    }
+
     fn pot(g: &str, h: u64, extra: Vec<(&str, Node)>) -> Node {
         let mut a: Node = Node::Map(vec![
             ("Dynamic".to_string(), Node::Map(vec![("Drop__DropTable".to_string(), Node::Str("DropTable_Obj_Heart".to_string()))])),
@@ -315,7 +319,7 @@ mod tests {
     fn the_twin_keeps_the_place_and_links_and_the_actor_of_the_game_is_untouched() {
         let mut y: Byml = file(vec![pot("Obj_Plant_Grass_A_01", 5, vec![(LINKS, link_to(5, 60, "Reference"))]), pot("Obj_Pot_A_01", 1, vec![])]);
         let before_edit: Byml = y.clone();
-        let k: &Kind = kind_of("Obj_Pot_A_01").unwrap();
+        let k: &Look = &seen("Obj_Pot_A_01", true);
         let t: u64 = split(&mut y, &[], 1, k, "RandoBrk.x").unwrap();
         assert_eq!(t, twin_hash(1));
         let all: &[Node] = actors(&y);
@@ -323,7 +327,7 @@ mod tests {
         let old: &Node = &all[1];
         assert_eq!(old, &actors(&before_edit)[1], "the actor of the game is untouched");
         let tw: &Node = &all[2];
-        assert_eq!((gyaml(tw), hash_of(tw)), ("Obj_Pot_A_01_Gold", Some(t)));
+        assert_eq!((gyaml(tw), hash_of(tw)), ("Obj_Pot_A_01_Key", Some(t)));
         assert_eq!(tw.get("Phive").and_then(|p| p.get("Placement")).and_then(|p| p.get("ID")), Some(&Node::U64(t)));
         assert_eq!(tw.get(PRESENCE), Some(&before("RandoBrk.x")));
         assert_eq!(tw.get(PRESENCE).unwrap().get("IsCheckLazy"), Some(&Node::Bool(false)));
@@ -334,8 +338,9 @@ mod tests {
         assert_eq!(content.get(crate::pot_slice::rocks::TABLE), Some(&Node::Str(crate::enemy_insanity::give::NO_DROP.to_string())));
         assert_eq!(content.get(crate::pots::DROP), None);
         assert!(split(&mut y, &[], 1, k, "RandoBrk.x").is_err(), "a second twin would reuse the hash");
-        let tg: u64 = split(&mut y, &[], 5, kind_of("Obj_Plant_Grass_A_01").unwrap(), "RandoBrk.y").unwrap();
+        let tg: u64 = split(&mut y, &[], 5, &seen("Obj_Plant_Grass_A_01", false), "RandoBrk.y").unwrap();
         let grass: &Node = actors(&y).iter().find(|a| hash_of(a) == Some(tg)).unwrap();
+        assert_eq!(gyaml(grass), "Obj_Plant_Grass_A_01_Junk");
         assert_eq!(grass.get(LINKS), Some(&link_to(tg, 60, "Reference")));
         assert_eq!(links(&actors(&y)[0]), link_to(5, 60, "Reference").as_arr().unwrap());
         let used: Vec<u8> = twin_hash(1).to_le_bytes().to_vec();
@@ -364,7 +369,7 @@ mod tests {
                 a.set("Dynamic", d.clone());
             }
             let mut y: Byml = file(vec![a]);
-            split(&mut y, &[], 1, kind_of(class).unwrap(), "RandoBrk.x").unwrap();
+            split(&mut y, &[], 1, &seen(class, true), "RandoBrk.x").unwrap();
             let all: &[Node] = actors(&y);
             assert_eq!(all[1].get("Dynamic"), Some(&want), "the gold {class} drops nothing of its own");
             assert_eq!(all[0].get("Dynamic"), had.as_ref(), "the {class} of the game keeps its drop");

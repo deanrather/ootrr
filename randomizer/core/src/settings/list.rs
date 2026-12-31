@@ -841,8 +841,14 @@ pub fn build() -> Schema {
             .tip("Blocks and Goron statues slide twice as fast."),
     );
     s.push(
-        Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)
-            .tip("Big chests hold items required to beat the game, small chests hold the rest."),
+        Setting::choice(45, crate::chest_size::SETTING, "world", "Loot appearance hints", crate::loot_hints::RANDOM)
+            .tip("Whether the look of shuffled chests, boss hearts, pots, crates, bushes, small rocks, beehives, enemies and soul shadows tells you what they hold.")
+            .opt(crate::loot_hints::HIDDEN, "Hidden", "Everything looks like it holds junk.")
+            .wire_code(2)
+            .opt(crate::loot_hints::RANDOM, "Random", "About one in five looks special, whatever it holds. Chests and boss hearts keep their usual size.")
+            .wire_code(0)
+            .opt(crate::loot_hints::HELPFUL, "Helpful", "Items required to beat the game look special. Everything else looks like junk.")
+            .wire_code(1),
     );
     s.push(
         Setting::toggle(44, "skip_intro", "world", "Skip the opening cutscenes", true)

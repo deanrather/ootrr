@@ -58,6 +58,7 @@ impl Preset {
                 .get(k)
                 .ok_or_else(|| Error::Msg(format!("preset {id}: unknown setting {k}")))?;
             let v: Value = crate::enemy_rando::swap_mix::legacy(k, Value::from_json(x).map_err(|e| Error::Msg(format!("preset {id}: {k}: {e}")))?);
+            let v: Value = crate::loot_hints::legacy(k, v);
             s.check(&v).map_err(|e| Error::Msg(format!("preset {id}: {e}")))?;
             values.push((k.clone(), v));
         }

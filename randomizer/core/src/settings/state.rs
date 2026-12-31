@@ -110,6 +110,7 @@ impl Schema {
                     {
                         val = Value::s(crate::slice::treasure::old_value(b));
                     }
+                    val = crate::loot_hints::legacy(k, val);
                     s.check(&val)?;
                     v.insert(k.clone(), val);
                 }

@@ -370,8 +370,9 @@ pub fn build_data_held_with(
     passes.qol = p.qol;
     let mut edits: Vec<Edited> = Vec::new();
     let needed: crate::key_items::KeySet = crate::key_items::of_seed(&d, seed);
-    let sizes: BM<u64, crate::chest_size::Want> = if p.chest_sizes { crate::chest_size::wanted(&d, seed, &needed,crate::slice::dungeon_items::credited(p.keys.map)) } else { BM::new() };
-    let small_hearts: BS<u64> = if p.chest_sizes { crate::chest_size::small_hearts(&d, seed, &needed,crate::slice::dungeon_items::credited(p.keys.map)) } else { BS::new() };
+    let loot: crate::loot_hints::Hints = crate::loot_hints::Hints { mode: p.loot, keys: &needed, seed: &seed.seed };
+    let sizes: BM<u64, crate::chest_size::Want> = crate::chest_size::wanted(&d, seed, &loot, crate::slice::dungeon_items::credited(p.keys.map));
+    let small_hearts: BS<u64> = crate::chest_size::small_hearts(&d, seed, &loot, crate::slice::dungeon_items::credited(p.keys.map));
     let moves: crate::chest_size::Moves = if sizes.is_empty() { crate::chest_size::Moves::default() } else { crate::chest_size::moves(&crate::chest_size::scan(&mut rf, &sizes)?, &sizes) };
     let mut resized_n: usize = 0;
     let lifts: BM<String, f32> = {
@@ -419,8 +420,8 @@ pub fn build_data_held_with(
     crate::slice::map_passes::finish(&passes)?;
     let pot_ts: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
     let (swapped, own_ts): (Vec<crate::pot_slice::swapped::Pot>, Vec<crate::pot_slice::targets::Give>) = crate::pot_slice::swapped::route(&p.difficulty, seed, &pot_ts)?;
-    let twins: crate::pot_slice::twin::Plan = crate::pot_slice::apply::apply_with(&mut rf, &d, &own_ts, &mut edits, extra)?.plan;
-    let foes: crate::enemy_insanity::give::Plan = crate::enemy_insanity::give::apply(&mut rf, &crate::enemy_insanity::credit::items(&d, seed, &order.assign, &needed)?, &swapped, &mut edits, extra)?;
+    let twins: crate::pot_slice::twin::Plan = crate::pot_slice::apply::apply_with(&mut rf, &d, &own_ts, &mut edits, extra, &loot)?.plan;
+    let foes: crate::enemy_insanity::give::Plan = crate::enemy_insanity::give::apply(&mut rf, &crate::enemy_insanity::credit::items(&d, seed, &order.assign, &loot)?, &swapped, &mut edits, extra)?;
     let mut scrub_jobs: Vec<crate::scrubs_b::Job> = crate::scrubs_b::jobs(&d, seed)?;
     for j in scrub_jobs.iter_mut() {
         if let Some(a) = crate::key_colors::place::given(&d, seed, colors, &j.scrub.location, &j.sale.actor) {
@@ -717,10 +718,10 @@ pub fn build_data_held_with(
     crate::dungeon_fixes::stage(&mut rf, &mut late, &work)?;
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
-    let holders: BS<String> = if p.enemy_souls_mode.on() {
-        crate::enemy_insanity::give::holders(crate::enemy_rando::data::data()?, &crate::enemy_insanity::credit::items(&d, seed, &order.assign, &needed)?)
+    let holders: BM<String, bool> = if p.enemy_souls_mode.on() {
+        crate::enemy_insanity::give::holders(crate::enemy_rando::data::data()?, &crate::enemy_insanity::credit::items(&d, seed, &order.assign, &loot)?)
     } else {
-        BS::new()
+        BM::new()
     };
     let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_holders(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &holders, &mut late)?;
     let mut difficulty_notes: Vec<String> = difficulty_notes;
@@ -1364,7 +1365,7 @@ pub fn build_data_held_with(
         notes.push(crate::prize_text::note(p.rewards.prize_reveal).to_string());
         notes.extend(crate::prize_text::dig::note(&d, seed, &order.assign));
     }
-    if p.chest_sizes {
+    if p.loot.sizes() {
         notes.push(crate::chest_size::report(resized_n + small_hearts.len()));
     }
     if p.world.on() && !seed.placements.keys().any(|k| pu::listed(&d, k)) {

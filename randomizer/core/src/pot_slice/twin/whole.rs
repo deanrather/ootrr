@@ -6,7 +6,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM};
 use std::fs;
 use std::path::PathBuf as PB;
 
-use super::{flag_of, kind_of, logic, look, pack, pick_hash, place, seat, twin_hash, Kind};
+use super::{flag_of, kind_of, logic, look, looks, pack, pick_hash, place, seat, twin_hash, Kind, Look};
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
 use crate::catalog::Loc;
@@ -68,6 +68,7 @@ fn settings() -> Settings {
     s.set("shuffle_beehives", Value::Bool(true)).unwrap();
     // Tokens land in breakables too.
     s.set("shuffle_skulltulas", Value::s(crate::slice::skulls::ALL)).unwrap();
+    s.set(crate::chest_size::SETTING, Value::s(crate::loot_hints::HELPFUL)).unwrap();
     s
 }
 
@@ -117,7 +118,7 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
     let mut items: BS<String> = BS::new();
     let (mut mixed, mut ages): (BS<String>, usize) = (BS::new(), 0);
     let mut why: BM<&'static str, usize> = BM::new();
-    let mut kinds: BS<&'static str> = BS::new();
+    let mut kinds: BS<String> = BS::new();
     let mut flags: BS<String> = BS::new();
     for l in &placed {
         let flag: String = flag_of(l.refs.iter().map(|r| r.hash)).unwrap();
@@ -156,13 +157,13 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                 twins += 1;
                 flags.insert(flag.clone());
                 let k: &'static Kind = kind_of(old.get("Gyaml").and_then(|v| v.as_str()).unwrap()).unwrap();
-                kinds.insert(k.from);
+                let seen: Look = Look { kind: k, key: g.keys.is_required(&l.name) };
+                kinds.insert(seen.name());
                 assert_eq!(own, old, "{}", l.name);
                 // Its refill row as the game has it: 88, or none for a `_Respawn` pot.
                 assert_eq!(now_rows.get(&r.hash), stock_rows.get(&r.hash), "{} keeps its refill", l.name);
                 assert!(matches!(stock_rows.get(&r.hash), Some(&88) | None), "{} ({})", l.name, r.hash);
-                // The twin: the same spot, the gold class, gone once the flag is on.
-                assert_eq!(tw.get("Gyaml").and_then(|v| v.as_str()), Some(k.name().as_str()), "{}", l.name);
+                assert_eq!(tw.get("Gyaml").and_then(|v| v.as_str()), Some(seen.name().as_str()), "{}", l.name);
                 assert_eq!(tw.get(place::PRESENCE), Some(&place::before(&flag)), "{}", l.name);
                 for same in ["Translate", "Rotate", "Scale", "SRTHash", "IsPhysicsStable"] {
                     assert_eq!(tw.get(same), old.get(same), "{} {same}", l.name);
@@ -247,21 +248,23 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
     // Every used class ships its pack, its rows, its model and its texture, each with a size.
     let info: Byml = Byml::parse(&m.read(ACTOR_INFO)).unwrap();
     let game: Byml = Byml::parse(&m.read(GAME_ACTOR_INFO)).unwrap();
-    for k in super::KINDS.iter().filter(|k| kinds.contains(k.from)) {
-        let name: String = k.name();
-        for p in [pack_of(&name), look::model_file(&k.gold_project(), k.fmdb), tex_file(k.gold)] {
+    assert!(kinds.iter().any(|n| n.ends_with(super::KEY)) && kinds.iter().any(|n| n.ends_with(super::JUNK)), "{kinds:?}");
+    assert!(kinds.contains("Obj_Plant_Grass_A_03_Junk") || kinds.contains("Obj_Plant_Grass_A_03_Key"), "{kinds:?}");
+    for l in looks().filter(|l| kinds.contains(&l.name())) {
+        let (k, name): (&Kind, String) = (l.kind, l.name());
+        for p in [pack_of(&name), look::model_file(&l.project(), k.fmdb)].into_iter().chain(l.textures().map(|t| tex_file(&l.tex(t)))) {
             assert!(m.own(&p), "{p} was not written");
             assert!(rst.get(&p).is_some(), "{p} has no size");
         }
         assert!(rst.get(&crate::pickup_pack::closure::actor_file(&name)).is_some());
         assert!(rst.get(&pack::info_path(&name)).is_some());
-        assert_eq!(rows::find(&info, &name).and_then(|r| r.get(pack::PROJECT)).and_then(|v| v.as_str()), Some(k.gold_project().as_str()));
+        assert_eq!(rows::find(&info, &name).and_then(|r| r.get(pack::PROJECT)).and_then(|v| v.as_str()), Some(l.project().as_str()));
         assert!(rows::find(&game, &name).is_some_and(|r| r.get(rows::RESPAWN).is_none()), "{name} would save that it broke");
         for d in pack::DEATHS {
             assert!(rst.get(d).is_some(), "{d} has no size");
         }
         if m.rf.has(&look::attached(k.project)).unwrap() {
-            assert!(m.own(&look::attached(&k.gold_project())), "{name}");
+            assert!(m.own(&look::attached(&l.project())), "{name}");
         }
     }
     assert!(rows::sorted(&info).unwrap() && rows::sorted(&game).unwrap());

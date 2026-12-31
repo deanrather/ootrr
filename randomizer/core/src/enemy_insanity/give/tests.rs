@@ -45,7 +45,7 @@ fn item(loc: &str) -> Item {
 }
 
 #[test]
-fn feat_only_the_holders_of_key_items_are_named() {
+fn feat_every_holder_is_named_with_its_look() {
     let d: Ed = fixture();
     let all: Vec<String> = locs(&d);
     let gift = |loc: &str, name: &str| -> Item { Item { item: name.to_string(), junk: false, ..item(loc) } };
@@ -56,9 +56,9 @@ fn feat_only_the_holders_of_key_items_are_named() {
         gift(&all[3], "Zeldas Lullaby"),
         gift(&all[4], "Small Key"),
     ];
-    let got: BS<String> = holders(&d, &items);
-    let want: BS<String> = [&all[1], &all[3], &all[4]].into_iter().flat_map(|l| members(&d, l)).map(|p| p.id.clone()).collect();
-    assert!(want.len() >= 3);
+    let got: BM<String, bool> = holders(&d, &items);
+    let want: BM<String, bool> = [false, true, false, true, true].into_iter().zip(&all).flat_map(|(key, l)| members(&d, l).into_iter().map(move |p| (p.id.clone(), key))).collect();
+    assert!(want.len() >= 5);
     assert_eq!(got, want);
     let real: &Ed = data().unwrap();
     let own: [(&str, &str); 2] = [
@@ -66,7 +66,7 @@ fn feat_only_the_holders_of_key_items_are_named() {
         ("Dodongos Cavern Staircase Room Enemy 1", "Silver Rupee (Dodongos Cavern Staircase)"),
     ];
     let own_items: Vec<Item> = own.into_iter().map(|(loc, name)| gift(loc, name)).collect();
-    let own_want: BS<String> = own.into_iter().flat_map(|(loc, _)| members(real, loc)).map(|p| p.id.clone()).collect();
+    let own_want: BM<String, bool> = own.into_iter().flat_map(|(loc, _)| members(real, loc)).map(|p| (p.id.clone(), true)).collect();
     assert!(own_want.len() >= 2);
     assert_eq!(holders(real, &own_items), own_want);
     assert!(holders(&d, &[]).is_empty());
@@ -192,8 +192,8 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
     assert_eq!(edits.iter().map(|e| (&e.file, &e.bytes)).collect::<Vec<_>>(), again.iter().map(|e| (&e.file, &e.bytes)).collect::<Vec<_>>(), "the same items give the same map files");
     assert_eq!(outs.iter().map(|o| (&o.path, &o.z)).collect::<Vec<_>>(), outs2.iter().map(|o| (&o.path, &o.z)).collect::<Vec<_>>(), "and the same graphs");
     assert!(outs.iter().any(|o| o.path == REDEAD_DEATH));
-    let graphs: BM<String, Vec<Member>> = outs.iter().filter(|o| o.path != REDEAD_DEATH).map(|o| (o.path.clone(), wired(&Ainb::parse(&o.z).unwrap()))).collect();
-    for o in outs.iter().filter(|o| o.path != REDEAD_DEATH) {
+    let graphs: BM<String, Vec<Member>> = outs.iter().filter(|o| o.path.starts_with("Logic/")).map(|o| (o.path.clone(), wired(&Ainb::parse(&o.z).unwrap()))).collect();
+    for o in outs.iter().filter(|o| o.path.starts_with("Logic/")) {
         let a: Ainb = Ainb::parse(&o.z).unwrap();
         assert!(audit(&a).is_empty(), "{}", o.path);
         assert_eq!(title(&a), Some(stem(&o.path)), "{}", o.path);
@@ -226,11 +226,11 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
             assert!(module.contains(BASE), "{module}");
         }
         assert!(graphs[&g].contains(&Member { id: enemy, pick, flag: s.flag.clone() }), "{} {g}", s.loc);
-        assert!(!s.tell, "{}", s.loc);
-        assert!(actors(y).iter().all(|a| hash_of(a) != Some(tell_hash(s.hash))), "{}", s.loc);
+        assert_eq!(s.tell, Some(Look { kind: &MOTH, key: false }), "{}", s.loc);
+        assert_eq!(actors(y).iter().filter(|a| hash_of(a) == Some(tell_hash(s.hash))).count(), 1, "{}", s.loc);
         owned += usize::from(s.owned);
         moved += usize::from(s.moved);
-        tells += usize::from(s.tell);
+        tells += 1;
     }
     for e in &edits {
         let y: Byml = Byml::parse(&e.bytes).unwrap();
@@ -238,7 +238,7 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
         assert!(actors(&y).iter().filter_map(hash_of).all(|h| hs.insert(h)), "{} holds a hash twice", e.file);
     }
     eprintln!("enemy items: {} spots in {} files, {owned} owned ({} copies), {moved} moved, {tells} tells on {:?}, {} new graphs", p.spots.len(), p.maps().len(), p.copies.len(), p.tell_maps(), p.graphs.len());
-    assert!(owned > 0 && owned < p.spots.len() && tells == 0);
+    assert!(owned > 0 && owned < p.spots.len() && tells == p.spots.len());
     let _ = std::fs::remove_dir_all(&work);
 }
 
@@ -529,7 +529,7 @@ fn every_in_place_room_edit_adds_pickups_to_matching_far_delete_and_simultaneous
 }
 
 #[test]
-fn feat_butterfly_tell_skips_junk_and_deletes_on_enemy_death() {
+fn feat_every_enemy_item_has_a_moth_in_its_look_that_leaves_with_the_enemy() {
     let Some(mut rf) = real() else { return };
     let d: &Ed = data().unwrap();
     let major: Item = Item { loc: "Zora River Enemy 1".to_string(), item: "Heart Container".to_string(), actor: "Obj_Heart_Container".to_string(), junk: false };
@@ -545,26 +545,44 @@ fn feat_butterfly_tell_skips_junk_and_deletes_on_enemy_death() {
 
     for s in &pl.spots {
         let y: Byml = edited(&edits, &s.file);
-        if s.loc == "Zora River Enemy 2" {
-            assert!(!s.tell);
-            assert!(actors(&y).iter().all(|a| hash_of(a) != Some(tell_hash(s.hash))));
-        } else {
-            assert!(s.tell, "{}", s.loc);
-            let t: &Node = actors(&y).iter().find(|a| hash_of(a) == Some(tell_hash(s.hash))).unwrap();
-            assert_eq!((t.get("Gyaml").and_then(|v| v.as_str()), t.get(PRESENCE)), (Some(TELL), Some(&before(&s.flag))));
-            let (em, eid): (String, String) = group_of(&y, s.hash).pop().unwrap();
-            let (tm, tid): (String, String) = group_of(&y, tell_hash(s.hash)).pop().unwrap();
-            assert_eq!(em, tm);
-            let gpath: String = file_of(&em).unwrap();
-            let o: &Out = outs.iter().find(|o| o.path == gpath).unwrap();
-            let a: Ainb = Ainb::parse(&o.z).unwrap();
-            assert!(audit(&a).is_empty(), "{gpath}");
-            let en: usize = node_named(&a, &eid).unwrap();
-            let tn: usize = node_named(&a, &tid).unwrap();
-            let dead: i16 = dead_of(&a, en).unwrap();
-            let del: crate::ainb::Input = a.input(BOOL, a.find_in(tn, BOOL, "Logic_Delete").unwrap()).unwrap();
-            assert_eq!((del.src, del.plug), (en as i16, dead), "{}", s.loc);
+        let want: &str = if s.loc == "Zora River Enemy 2" { "Animal_Butterfly_Junk" } else { "Animal_Butterfly_Key" };
+        let t: &Node = actors(&y).iter().find(|a| hash_of(a) == Some(tell_hash(s.hash))).unwrap();
+        assert_eq!((t.get("Gyaml").and_then(|v| v.as_str()), t.get(PRESENCE)), (Some(want), Some(&before(&s.flag))), "{}", s.loc);
+        let (em, eid): (String, String) = group_of(&y, s.hash).pop().unwrap();
+        let (tm, tid): (String, String) = group_of(&y, tell_hash(s.hash)).pop().unwrap();
+        assert_eq!(em, tm);
+        let gpath: String = file_of(&em).unwrap();
+        let o: &Out = outs.iter().find(|o| o.path == gpath).unwrap();
+        let a: Ainb = Ainb::parse(&o.z).unwrap();
+        assert!(audit(&a).is_empty(), "{gpath}");
+        let en: usize = node_named(&a, &eid).unwrap();
+        let tn: usize = node_named(&a, &tid).unwrap();
+        let dead: i16 = dead_of(&a, en).unwrap();
+        let del: crate::ainb::Input = a.input(BOOL, a.find_in(tn, BOOL, "Logic_Delete").unwrap()).unwrap();
+        assert_eq!((del.src, del.plug), (en as i16, dead), "{}", s.loc);
+    }
+    let mut sizes: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+    for o in &outs {
+        crate::staging::grow_out(&mut rf, &mut sizes, o).unwrap();
+    }
+    for key in [true, false] {
+        let l: Look = Look { kind: &MOTH, key };
+        let name: String = l.name();
+        let own: [String; 5] = [
+            crate::pickup_pack::pack_of(&name),
+            crate::pickup_pack::closure::actor_file(&name),
+            pack::info_path(&name),
+            look::model_file(&l.project(), MOTH.fmdb),
+            crate::song_models::tex_file(&l.tex(MOTH.albs[0])),
+        ];
+        assert!(own.iter().all(|p| sizes.get(p).is_some()), "{name}: {own:?}");
+        for t in pack::TABLES {
+            let rows: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == t).unwrap().z).unwrap()).unwrap();
+            assert!(crate::pickup_pack::rows::find(&rows, &name).is_some(), "{t} {name}");
         }
     }
+    assert!(outs.iter().all(|o| o.path != crate::pickup_pack::pack_of(MOTH.from)), "the game's butterfly is untouched");
+    let need: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
+    assert!(sources().iter().all(|f| need.contains(f) && rf.has(f).unwrap()));
     let _ = std::fs::remove_dir_all(&work);
 }

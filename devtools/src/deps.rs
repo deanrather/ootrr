@@ -345,7 +345,7 @@ mod tests {
 
     fn rig(s: Settings, seed: Option<&str>, items: &[(&str, &str)]) -> Rig {
         let d: Data = Data::load().unwrap();
-        let c: Chosen = Chosen { settings: s, seed: seed.map(str::to_string), items: items.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), race: false, warnings: Vec::new() };
+        let c: Chosen = Chosen { settings: s, seed: seed.map(str::to_string), items: items.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), keys: None, race: false, warnings: Vec::new() };
         let p: Prep = prepare(&d, &c.settings, c.seed.as_deref().unwrap_or("map viewer"), &[]).unwrap();
         Rig { p, w: words().unwrap(), c }
     }

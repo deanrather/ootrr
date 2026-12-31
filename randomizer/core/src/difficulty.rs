@@ -53,7 +53,7 @@ pub mod wake;
 
 use crate::enemy_rando::{data as enemy_data, plan as enemy_plan, swap_mix, swap_plando, write as enemy_write};
 
-use std::collections::{BTreeMap as BM, BTreeSet as BS};
+use std::collections::BTreeMap as BM;
 
 use crate::error::Res;
 use crate::qol::{edit_plain, edit_zs, Have};
@@ -665,11 +665,11 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
 
 #[allow(clippy::too_many_arguments)]
 pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
-    stage_planned_holders(rf, o, have, seed, plando, notes, gates, soul_mode, &BS::new())
+    stage_planned_holders(rf, o, have, seed, plando, notes, gates, soul_mode, &BM::new())
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn stage_planned_holders(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode, holders: &BS<String>) -> Res<Vec<Out>> {
+pub(crate) fn stage_planned_holders(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode, holders: &BM<String, bool>) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
         if let Some(x) = pack_out(rf, have, &f, o)? {
@@ -894,11 +894,11 @@ pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, p
 }
 
 pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
-    worked_holders(rf, pk, o, seed, plando, soul_mode, &BS::new(), late)
+    worked_holders(rf, pk, o, seed, plando, soul_mode, &BM::new(), late)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn worked_holders(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, holders: &BS<String>, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
+pub(crate) fn worked_holders(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, holders: &BM<String, bool>, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
     let mut notes: Vec<String> = Vec::new();
     let mut gates: bool = false;
     if !o.any() && plando.is_empty() && !soul_mode.on() {

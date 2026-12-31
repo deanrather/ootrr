@@ -114,6 +114,7 @@ mod tests {
     use crate::enemy_insanity::credit::Item as Drop;
     use crate::hints::mix::Areas;
     use crate::hints::Hint;
+    use crate::loot_hints::{HintMode, Hints};
     use crate::progression_places::{item_kind, KEY};
     use crate::slice::generate::{generate_data, GenOpts, Generated};
 
@@ -140,9 +141,13 @@ mod tests {
         ]
     }
 
+    fn helpful(keys: &KeySet) -> Hints<'_> {
+        Hints { mode: HintMode::Helpful, keys, seed: "" }
+    }
+
     fn chests(d: &Data, seed: &SeedFile, keys: &KeySet, bad: &mut Vec<String>) -> usize {
-        let sizes: BM<u64, Want> = crate::chest_size::wanted(d, seed, keys, true);
-        let small: BS<u64> = crate::chest_size::small_hearts(d, seed, keys, true);
+        let sizes: BM<u64, Want> = crate::chest_size::wanted(d, seed, &helpful(keys), true);
+        let small: BS<u64> = crate::chest_size::small_hearts(d, seed, &helpful(keys), true);
         let mut n: usize = 0;
         for loc in seed.placements.keys() {
             let Some(l) = d.cat.by_name(loc) else {
@@ -163,7 +168,7 @@ mod tests {
 
     fn enemies(d: &Data, seed: &SeedFile, keys: &KeySet, bad: &mut Vec<String>) -> usize {
         let tiers: BM<String, String> = crate::slice::tier_order::fixed_actors(d, seed).unwrap().assign;
-        let v: Vec<Drop> = crate::enemy_insanity::credit::items(d, seed, &tiers, keys).unwrap();
+        let v: Vec<Drop> = crate::enemy_insanity::credit::items(d, seed, &tiers, &helpful(keys)).unwrap();
         for i in v.iter().filter(|i| i.junk == keys.route.contains(&i.loc)) {
             bad.push(format!("enemy {} junk {}", i.loc, i.junk));
         }
