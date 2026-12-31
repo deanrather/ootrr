@@ -2,8 +2,8 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::path::Path as P;
 
 use crate::agony_stone::mark;
-use crate::agony_stone::mode::pick;
 use crate::agony_stone::spots::{self, Check, Density as De, How, Kind, KINDS, Tracked};
+use crate::agony_stone::worn::pick;
 use crate::agony_stone::{got, FLAG, LABEL};
 use crate::ainb::{audit, graft, retitle, Ainb as Ai};
 use crate::ap::saved::row_with;
@@ -104,7 +104,7 @@ impl Tally {
     }
 }
 
-fn bad(m: String) -> E {
+pub fn bad(m: String) -> E {
     E::Msg(format!("progressive stone of agony: {m}"))
 }
 
@@ -121,7 +121,7 @@ fn puts(a: &Ai, on: bool) -> Vec<usize> {
     a.find_els(sf::PUT).into_iter().filter(|i| a.in_str(*i, "GameDataFullName") == Some(FORCE) && value(*i) == Some(on)).collect()
 }
 
-fn at_plug(n: usize) -> Res<u32> {
+pub fn at_plug(n: usize) -> Res<u32> {
     u32::try_from(n).map_err(|_| bad("a graph is too large".to_string()))
 }
 
@@ -227,7 +227,7 @@ pub fn area_pack(base: &[En], donor: &[En], lod: &En, size: &Size) -> Res<Vec<En
     Ok(es)
 }
 
-fn more_heap(r: &mut Nd, more: i32, what: &str) -> Res<()> {
+pub fn more_heap(r: &mut Nd, more: i32, what: &str) -> Res<()> {
     let Some(Nd::I32(n)) = r.get(HEAP).cloned() else {
         return Err(bad(format!("{what} has no {HEAP}")));
     };

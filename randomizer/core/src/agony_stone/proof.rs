@@ -463,8 +463,32 @@ fn no_toggle(rf: &mut Rf, root: &P, list: &By) {
         assert!(["8811", "8812"].iter().all(|k| m.find(k).is_none()), "{l} still has an answer of the toggle");
         assert_eq!(sarc::get(&now, file).unwrap().data, sarc::get(&was, file).unwrap().data, "{l}");
     }
-    for g in mode::GEMS {
-        assert!(!root.join(pack_of(g)).exists(), "the build edits {g}");
+}
+
+fn worn_gems(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst, music: bool) {
+    let vanilla: crate::rsizetable::Rst = crate::rsizetable::load(rf).unwrap();
+    let (was, now): (By, By) = (By::parse(&rf.read_zs(crate::pickup_pack::rows::ACTOR_INFO).unwrap()).unwrap(), By::parse(&read_zs(rf, &root.join(crate::pickup_pack::rows::ACTOR_INFO))).unwrap());
+    let heap = |y: &By, g: &str| -> i32 {
+        let Some(Nd::I32(n)) = crate::pickup_pack::rows::find(y, g).unwrap().get(crate::pickup_pack::rows::HEAP) else {
+            panic!("{g} has no heap size");
+        };
+        *n
+    };
+    for g in worn::GEMS {
+        let path: String = pack_of(g);
+        let raw: Vec<u8> = rf.read_zs(&path).unwrap();
+        assert_eq!(read_zs(rf, &root.join(&path)), worn::gem_pack(&raw, music).unwrap(), "{g}");
+        assert_eq!(heap(&now, g), heap(&was, g) + worn::HEAP_MORE, "{g}");
+        assert!(table.get(&path) > vanilla.get(&path), "{g} has too little room");
+    }
+    assert!(vanilla.get(worn::GEM_AI).is_some() && table.get(worn::GEM_AI) > vanilla.get(worn::GEM_AI));
+    for a in ["Enemy_Leever", "Enemy_Leever_Big", "Enemy_Leever_Fixed", "Enemy_Moblin", "Enemy_Moblin_Club"] {
+        let path: String = pack_of(a);
+        let raw: Vec<u8> = if root.join(&path).exists() { read_zs(rf, &root.join(&path)) } else { rf.read_zs(&path).unwrap() };
+        let es: Vec<En> = sarc::parse(&raw).unwrap();
+        let link: String = crate::difficulty::battle_bgm::linked(&es).unwrap()[0].clone();
+        assert_eq!(crate::difficulty::battle_bgm::silent(&es, &link, 0).unwrap(), !music, "{a}");
+        assert!(table.get(&link).is_some(), "{link} has no size");
     }
 }
 
@@ -637,6 +661,7 @@ fn an_agony_stone_mod_marks_the_games_gold_skulltulas_and_no_key_item() {
     no_toggle(&mut rf, &root, &list);
     icons(&mut rf, &root, &table);
     glows(&mut rf, &root, &table);
+    worn_gems(&mut rf, &root, &table, true);
     let line: &str = b.report.lines().find(|l| l.contains("until the second one is found")).unwrap();
     println!("AGONY BUILD: {line}");
     assert!(line.contains("114 Gold Skulltulas") && !line.contains(';'), "{line}");
@@ -948,7 +973,7 @@ fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_the
     for a in [SECOND, THIRD, gem::GROUND, gem::GROUND_3, mark::ACTOR] {
         assert!(!plain.contains(&pack_of(a)), "a default build holds {a}");
     }
-    for g in mode::GEMS {
+    for g in worn::GEMS {
         assert!(!plain.contains(&pack_of(g)), "a default build holds {g}");
     }
     let words: [&str; 13] = [SECOND, THIRD, gem::GROUND, gem::GROUND_3, mark::ACTOR, FLAG, FLAG_3, area::HEAD, area::EXP, glow::WEAK_CALL, glow::BUNDLES[0].user, glow::BUNDLES[1].user, glow::BUNDLES[2].user];
@@ -971,7 +996,7 @@ fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_the
 
     let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target").join("agony_stone_spawned");
     let _ = std::fs::remove_dir_all(&load);
-    let opts: crate::fight::extra::BehaviorOpts = crate::fight::extra::BehaviorOpts { progressive_echo_gem: true, ..Default::default() };
+    let opts: crate::fight::extra::BehaviorOpts = crate::fight::extra::BehaviorOpts { progressive_echo_gem: true, no_battle_music: true, ..Default::default() };
     let on: Bu = crate::slice::edit::build_for_behaviors(&g.seed_file, &r, &load, "ootrr-agony", crate::modpack::Host::Longshot, None, &opts).unwrap();
     let root: PB = on.root.join("romfs");
     assert_eq!(g.seed_file.to_text(), before);
@@ -1007,6 +1032,7 @@ fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_the
     no_toggle(&mut rf, &root, &list);
     icons(&mut rf, &root, &table);
     glows(&mut rf, &root, &table);
+    worn_gems(&mut rf, &root, &table, false);
     hooked(&mut rf, &root);
     let (_, lost): (usize, Vec<String>) = uncredited(&mut rf, &root);
     assert!(lost.is_empty(), "{lost:?}");

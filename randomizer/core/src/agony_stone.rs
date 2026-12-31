@@ -5,8 +5,8 @@ pub mod glow;
 pub mod got;
 pub mod icon;
 pub mod mark;
-pub mod mode;
 pub mod spots;
+pub mod worn;
 
 #[cfg(test)]
 mod proof;
@@ -110,10 +110,11 @@ pub fn sources() -> Vec<String> {
     out.extend(icon::sources());
     out.extend(area::sources());
     out.extend(glow::sources());
+    out.extend(worn::sources());
     out
 }
 
-pub fn stage_last(rf: &mut Rf, work: &P, p: &Pl, gem: bool, d: &D, seed: &Sf) -> Res<(Vec<Ot>, Vec<String>)> {
+pub fn stage_last(rf: &mut Rf, work: &P, p: &Pl, gem: bool, d: &D, seed: &Sf, music: bool) -> Res<(Vec<Ot>, Vec<String>)> {
     if !gem {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -126,6 +127,7 @@ pub fn stage_last(rf: &mut Rf, work: &P, p: &Pl, gem: bool, d: &D, seed: &Sf) ->
     })?;
     said.extend(area::stage(rf, &mut outs, work, d, seed, &p.places)?.notes());
     glow::stage(rf, &mut outs, work)?;
+    worn::stage(rf, &mut outs, work, music)?;
     Ok((outs, said))
 }
 

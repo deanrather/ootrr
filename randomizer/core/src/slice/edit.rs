@@ -295,7 +295,7 @@ pub fn build_data_held_with(
     if crate::ganon_trials::unsettled(&loaded.settings) {
         return Err(E::Msg(crate::ganon_trials::UNSETTLED.to_string()));
     }
-    let (p, spawn): (crate::slice::support::Plan, Option<crate::spawn::Roll>) = build_plan(&loaded.settings, seed)?;
+    let (mut p, spawn): (crate::slice::support::Plan, Option<crate::spawn::Roll>) = build_plan(&loaded.settings, seed)?;
     if p.age == crate::start_age::Age::Unsettled {
         return Err(E::Msg(format!("this seed's {} is still random, generate the seed again to settle it", crate::start_age::SETTING)));
     }
@@ -303,6 +303,8 @@ pub fn build_data_held_with(
     let d: Data = crate::slice::tcg_keys::with(d, p.tcg_keys);
     let d: Data = crate::agony_stone::with(crate::child_wallet::with(d, p.child_wallet), p.agony);
     let gem: bool = p.agony || behaviors.progressive_echo_gem;
+    let music: bool = !behaviors.no_battle_music;
+    p.difficulty.battle_music = gem && music;
     let mut rf: Romfs = Romfs::open(romfs)?;
     let have: String = fingerprint(&rf, &d.scan.files)?;
     if have != seed.game {
@@ -1274,7 +1276,7 @@ pub fn build_data_held_with(
             grown += crate::staging::grow_out(&mut rf, t, &o)?;
         }
     }
-    let (gem_outs, gem_notes): (Vec<crate::staging::Out>, Vec<String>) = crate::agony_stone::stage_last(&mut rf, &pk.work.join("romfs"), &p, gem, &d, seed)?;
+    let (gem_outs, gem_notes): (Vec<crate::staging::Out>, Vec<String>) = crate::agony_stone::stage_last(&mut rf, &pk.work.join("romfs"), &p, gem, &d, seed, music)?;
     crate::staging::once("agony stone", gem_outs.iter().map(|o| o.path.as_str()))?;
     for o in gem_outs {
         pk.write_romfs(&o.path, &o.z)?;
