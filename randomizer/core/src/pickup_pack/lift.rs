@@ -28,7 +28,7 @@ pub fn below_of(row: &Node) -> Option<f32> {
     Some((-y).clamp(0.0, CAP as f32 / 1000.0))
 }
 
-fn num(n: &Node) -> Option<f32> {
+pub(crate) fn num(n: &Node) -> Option<f32> {
     match n {
         Node::F32(x) => Some(*x),
         Node::F64(x) => Some(*x as f32),
@@ -73,11 +73,11 @@ impl<'a> Lifts<'a> {
         };
         let k: (String, Vec<String>) = (like.to_string(), anims);
         if let Some(v) = self.known.get(&k) {
-            return Ok(*v);
+            return Ok(sized(*v, l.scale_factor()));
         }
         let v: u32 = of_row(&mut self.rf, row, &k.1)?;
         self.known.insert(k, v);
-        Ok(v)
+        Ok(sized(v, l.scale_factor()))
     }
 
     pub fn layers(&mut self, item: &str, l: &Layers) -> Res<Layers> {
@@ -96,6 +96,10 @@ impl<'a> Lifts<'a> {
         let mm: u32 = self.millis(&s.item, &l)?;
         Ok((mm > 0).then_some(mm as f32 / 1000.0))
     }
+}
+
+fn sized(mm: u32, k: Option<f32>) -> u32 {
+    k.map_or(mm, |k| ((mm as f32 * k).round() as u32).min(CAP))
 }
 
 pub fn layers(rf: &mut Romfs, item: &str, l: &Layers) -> Res<Layers> {

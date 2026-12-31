@@ -180,6 +180,12 @@ pub fn make_with(p: &Pool, s: &Spec, l: &Layers) -> Res<Made> {
             comps.set(MODEL_REF, Node::Str(need(&item, &s.item, MODEL_REF)?.to_string()));
         }
     }
+    if let Some(k) = l.scale_factor() {
+        let from: &str = comps.get(MODEL_REF).and_then(|v| v.as_str()).ok_or_else(|| E::Msg(format!("{} has no {MODEL_REF}", s.name)))?;
+        let (r, f, b): (String, String, Vec<u8>) = model::scaled_info(p, from, &s.name, k)?;
+        comps.set(MODEL_REF, Node::Str(r));
+        extra.push((f, b));
+    }
     comps.set(POUCH_REF, Node::Str(local(&pouch_path)));
     if s.style == Style::Press {
         comps.set(ATTENTION_REF, Node::Str(need(&donor, DONOR, ATTENTION_REF)?.to_string()));
