@@ -1274,7 +1274,7 @@ pub fn build_data_held_with(
             grown += crate::staging::grow_out(&mut rf, t, &o)?;
         }
     }
-    let (gem_outs, gem_notes): (Vec<crate::staging::Out>, Vec<String>) = crate::agony_stone::stage_last(&mut rf, &pk.work.join("romfs"), &p, gem)?;
+    let (gem_outs, gem_notes): (Vec<crate::staging::Out>, Vec<String>) = crate::agony_stone::stage_last(&mut rf, &pk.work.join("romfs"), &p, gem, &d, seed)?;
     crate::staging::once("agony stone", gem_outs.iter().map(|o| o.path.as_str()))?;
     for o in gem_outs {
         pk.write_romfs(&o.path, &o.z)?;

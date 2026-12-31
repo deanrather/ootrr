@@ -108,7 +108,7 @@ pub fn sources() -> Vec<String> {
     out
 }
 
-pub fn stage_last(rf: &mut Rf, work: &P, p: &Pl, gem: bool) -> Res<(Vec<Ot>, Vec<String>)> {
+pub fn stage_last(rf: &mut Rf, work: &P, p: &Pl, gem: bool, _d: &D, _seed: &Sf) -> Res<(Vec<Ot>, Vec<String>)> {
     if !gem {
         return Ok((Vec::new(), Vec::new()));
     }

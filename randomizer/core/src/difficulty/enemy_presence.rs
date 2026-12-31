@@ -63,6 +63,14 @@ fn has(rows: &[Nd], name: &str) -> bool {
 }
 
 pub fn old_terms(list: &By, p: &Nd) -> Res<(String, Vec<Nd>)> {
+    let (name, out): (String, Vec<Nd>) = terms(list, p)?;
+    if name.starts_with(FP) {
+        return Err(E::Msg(format!("enemy souls: the presence {name} already asks for a soul (a second patch)")));
+    }
+    Ok((name, out))
+}
+
+pub fn terms(list: &By, p: &Nd) -> Res<(String, Vec<Nd>)> {
     let Nd::Map(m) = p else {
         return Err(E::Format("enemy souls: a presence is not a map"));
     };
@@ -70,9 +78,6 @@ pub fn old_terms(list: &By, p: &Nd) -> Res<(String, Vec<Nd>)> {
         return Err(E::Msg(format!("enemy souls: a presence has the key {}, which the soul formula cannot keep", k.0)));
     }
     let name: &str = p.get(KEYS[0]).and_then(Nd::as_str).filter(|s| !s.is_empty()).ok_or(E::Format("enemy souls: a presence names no flag"))?;
-    if name.starts_with(FP) {
-        return Err(E::Msg(format!("enemy souls: the presence {name} already asks for a soul (a second patch)")));
-    }
     let k: u64 = u64::from(hn(name));
     let mut out: Vec<Nd> = if has(table(list, "Bool")?, name) {
         vec![tok(OP_BOOL, Some(k))]
