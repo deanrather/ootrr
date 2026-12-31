@@ -50,6 +50,7 @@ pub struct Plan {
     pub skip_mask_quest: bool,
     pub shuffle_frog_songs: bool,
     pub free_scarecrow: bool,
+    pub enemy_souls: crate::enemy_souls::Mode,
 }
 
 pub fn cards(p: &Plan) -> Res<Vec<Card>> {
@@ -60,6 +61,7 @@ pub fn cards(p: &Plan) -> Res<Vec<Card>> {
 mod tests {
     use super::super::card::{Kind, STEP};
     use super::*;
+    use crate::enemy_souls::Mode as Foes;
 
     const GOALS: [(Option<Goal>, Option<Goal>); 3] =
         [(None, None), (Some(Goal::Medallions(6)), Some(Goal::Rewards(9))), (Some(Goal::TriforceLacs(100)), Some(Goal::Medallions(4)))];
@@ -72,7 +74,8 @@ mod tests {
             for triforce in [None, Some((20, true)), Some((999, false))] {
                 for (lacs, bridge) in GOALS {
                     let caps: BM<&'static str, u32> = PLACES.iter().map(|x| (x.data, 99)).collect();
-                    let side: Plan = Plan { skip_mask_quest: silver, shuffle_frog_songs: cows_other, free_scarecrow: hideout_keys, skip_epona_race: tcg, ..Plan::default() };
+                    let enemy_souls: Foes = if cows_other { Foes::Regional } else if tcg { Foes::Enemies } else { Foes::Off };
+                    let side: Plan = Plan { skip_mask_quest: silver, shuffle_frog_songs: cows_other, free_scarecrow: hideout_keys, skip_epona_race: tcg, enemy_souls, ..Plan::default() };
                     out.push(Plan { caps, lacs, bridge, silver, tcg, hideout_keys, triforce, trials, rewards, cows, cows_other, adult_trade_shuffle: rewards && tcg, ..side });
                 }
             }
@@ -102,7 +105,9 @@ mod tests {
             want.push(("Skulltula's Curse", Kind::Single));
             want.extend(p.adult_trade_shuffle.then_some(("Trading", Kind::Header)));
             want.extend(p.rewards.then_some(("Minigames", Kind::Header)));
-            want.extend([("Mighty Foes", Kind::Header), ("Keys", Kind::Header)]);
+            want.push(("Mighty Foes", Kind::Header));
+            want.extend(p.enemy_souls.on().then_some(("Foes", if p.enemy_souls.regional() { Kind::Header } else { Kind::Single })));
+            want.push(("Keys", Kind::Header));
             want.extend(p.silver.then_some(("Silver Rupees", Kind::Header)));
             want.extend((!p.skip_mask_quest).then_some(("Mask Quest", Kind::Single)));
             want.push(("Big Poes", Kind::Single));
