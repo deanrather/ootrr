@@ -100,6 +100,7 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<Lo
         skip_mask_quest: p.open.masks,
         shuffle_frog_songs: p.rewards.frog_songs,
         free_scarecrow: p.qol.free_scarecrow,
+        enemy_souls: p.enemy_souls_mode,
     };
     Ok(Log { cards: cards(&plan)? })
 }
@@ -1087,6 +1088,64 @@ mod tests {
         assert_eq!(shown(&[]), ["OOTRR_MaskQuest", "OOTRR_BigPoes", "OOTRR_ScarecrowsSong"]);
         let turned: [(&str, bool); 4] = [("skip_mask_quest", true), ("shuffle_frog_songs", true), ("free_scarecrow", true), ("skip_epona_race", false)];
         assert_eq!(shown(&turned), ["OOTRR_BigPoes", "OOTRR_ZoraFrogs", "OOTRR_Epona"]);
+    }
+
+    #[test]
+    fn feat_foes_follows_the_enemy_souls_settings_of_the_seed() {
+        use crate::enemy_souls::{MODE_ENEMIES, MODE_REGIONAL, MODE_SETTING, SETTING};
+        use crate::settings::{Settings, Value};
+        use crate::slice::generate::{generate_data, GenOpts, Generated};
+        let d: Data = Data::load().unwrap();
+        for (on, mode, n) in [(false, MODE_REGIONAL, 0), (true, MODE_ENEMIES, 1), (true, MODE_REGIONAL, 8)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::qol::NAVI, Value::s("everywhere")).unwrap();
+            s.set(SETTING, Value::Bool(on)).unwrap();
+            s.set(MODE_SETTING, Value::s(mode)).unwrap();
+            let g: Generated = generate_data(&d, &s, "foes", &GenOpts::default()).unwrap();
+            let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+            let v: Vec<Card> = log(&d, &g.seed_file, &p).unwrap().cards;
+            assert_eq!(v.iter().filter(|c| c.id.starts_with("OOTRR_Foes")).count(), n, "{on} {mode}");
+        }
+    }
+
+    #[test]
+    fn feat_foes_reads_the_staged_souls_and_is_done_only_with_all_of_them() {
+        use crate::enemy_souls::{flags::stage_mode, Mode as Foes};
+        use crate::flow_sim::{db::Db, expr, state::{State, V}};
+        let Some(mut rf) = real() else { return };
+        for (mode, missing) in [(Foes::Enemies, "Ootrr_EnemySoul_Anubis"), (Foes::Regional, "Ootrr_EnemySoul_Region_Kokiri")] {
+            let all: Vec<Card> = cards(&Plan { enemy_souls: mode, ..Plan::default() }).unwrap();
+            let v: Vec<Card> = all.into_iter().filter(|c| c.id.starts_with("OOTRR_Foes")).collect();
+            let log: Log = Log { cards: v.clone() };
+            let e: String = stage(&mut rf, &mut Vec::new(), &log).unwrap_err().to_string();
+            assert!(e.contains(missing), "{mode:?}: {e}");
+            let mut more: Vec<Out> = Vec::new();
+            stage_mode(&mut rf, &mut more, mode, &[]).unwrap();
+            stage(&mut rf, &mut more, &log).unwrap();
+            let o: &Out = more.iter().find(|o| o.path == LIST).unwrap();
+            let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            check_flags(&y, &v).unwrap();
+            let db: Db = Db::from_list(&y).unwrap();
+            let done = |st: &State, c: &Card| -> Option<bool> { expr::truth(&db, st, hash_name(&done_exp(&c.id)), 0) };
+            if mode == Foes::Enemies {
+                for n in 0..=43 {
+                    let mut st: State = State::new();
+                    st.v.insert(hash_name("OOTRR_Tally_Foes"), V::I(n));
+                    assert_eq!(done(&st, &v[0]), Some(n == 43), "{n}");
+                }
+                continue;
+            }
+            let wants = |c: &Card| -> Vec<String> { c.done.as_ref().unwrap().wants.iter().map(|w| w.0.clone()).collect() };
+            let need: Vec<String> = wants(&v[0]);
+            assert_eq!(need.len(), 32);
+            for open in need.iter().map(Some).chain([None]) {
+                let mut st: State = State::new();
+                st.v.extend(need.iter().map(|f| (hash_name(f), V::B(Some(f) != open))));
+                for c in &v {
+                    assert_eq!(done(&st, c), Some(open.is_none_or(|f| !wants(c).contains(f))), "{} without {open:?}", c.id);
+                }
+            }
+        }
     }
 
     #[test]

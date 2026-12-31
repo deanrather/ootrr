@@ -5,6 +5,7 @@ use crate::error::Res;
 mod beans;
 mod cows;
 mod endgame;
+mod foes;
 mod goals;
 mod great_fairies;
 pub mod keys;
@@ -25,6 +26,7 @@ pub fn all(p: &Plan) -> Res<Vec<Quest>> {
         trading::quests(p)?,
         minigames::quests(p)?,
         mighty_foes::quests(p)?,
+        foes::quests(p)?,
         keys::quests(p)?,
         silver::quests(p)?,
         side::quests(p)?,
