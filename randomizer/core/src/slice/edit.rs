@@ -674,7 +674,7 @@ pub fn build_data_held_with(
                 }
             }
         }
-        if o.path == crate::key_log::MENU_PACK && log.grow {
+        if o.path == crate::key_log::MENU_PACK {
             if rst.is_none() {
                 rst = Some(rsizetable::load(&mut rf)?);
             }
