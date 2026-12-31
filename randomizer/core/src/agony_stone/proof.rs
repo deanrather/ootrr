@@ -804,7 +804,7 @@ fn areas(rf: &mut Rf, root: &P, t: &spots::Tracked, report: &str) {
     for c in &t.checks {
         by.entry(c.files[0].as_str()).or_default().push(c);
     }
-    let (mut placed, mut bound, mut souls): (usize, usize, usize) = (0, 0, 0);
+    let (mut placed, mut bound, mut souls, mut nights): (usize, usize, usize, usize) = (0, 0, 0, 0);
     let mut lost: BM<spots::Kind, Vec<String>> = BM::new();
     for (f, cs) in &by {
         let y: By = By::parse(&read_zs(rf, &root.join(f))).unwrap();
@@ -825,7 +825,9 @@ fn areas(rf: &mut Rf, root: &P, t: &spots::Tracked, report: &str) {
                 continue;
             };
             let from: Nd = spots::source(&y, c).unwrap();
-            assert_eq!(text_of(a, "Gyaml"), area::size_of(c.key, c.density).unwrap().name, "{}", c.name);
+            let night: bool = c.kind == spots::Kind::Skulltula && from.get("Dynamic").is_some_and(|d| d.get("Enemy_Skulltula_Gold_Nocturnal").is_some());
+            nights += usize::from(night);
+            assert_eq!(text_of(a, "Gyaml"), area::size_of(c.key, c.density, night).unwrap().name, "{}", c.name);
             assert_eq!(crate::difficulty::ambush::vec3(a, "Translate"), crate::difficulty::ambush::vec3(&from, "Translate"), "{}", c.name);
             let name: &str = text_of(a.get("Presence").unwrap(), "FlagName");
             let terms: &[Nd] = exps[&u64::from(crate::flags::hash_name(name))].get("Values").and_then(Nd::as_arr).unwrap();
@@ -849,6 +851,7 @@ fn areas(rf: &mut Rf, root: &P, t: &spots::Tracked, report: &str) {
     }
     assert!(report.contains(&format!("{placed} areas sense the random checks")));
     assert_eq!(placed, t.checks.len(), "a tracked check has no area");
+    assert_eq!(nights, 30, "the game has 30 night-only Gold Skulltulas");
 }
 
 #[test]

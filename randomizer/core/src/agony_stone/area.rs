@@ -5,6 +5,7 @@ use crate::agony_stone::mark;
 use crate::agony_stone::spots::{self, Check, Density as De, How, Kind, KINDS, Tracked};
 use crate::agony_stone::worn::pick;
 use crate::agony_stone::{got, FLAG, LABEL};
+use crate::ainb::build::Spec as Sp;
 use crate::ainb::{audit, graft, retitle, Ainb as Ai};
 use crate::ap::saved::row_with;
 use crate::bool_exp::{self as bx, tok, OP_AND, OP_BOOL, OP_NOT};
@@ -28,6 +29,7 @@ use crate::romfs::Romfs as Rf;
 use crate::sarc::{self, Entry as En};
 use crate::settings::seed::SeedFile as Sf;
 use crate::slice::data::Data as D;
+use crate::slice::skull_day::FLAG as NIGHT_ONLY;
 use crate::staging::Out as Ot;
 use crate::story_skip::stage_late_file as late;
 use crate::zs;
@@ -47,7 +49,9 @@ pub const EVERY: &str = "ExecuteEveryFrame";
 pub const LOD: &str = "LODRef";
 pub const LOD_PACK: &str = "Animal_Kokiri_Insect_A";
 pub const LOD_FILE: &str = "Component/LODParam/DisableForbidPushJob_NoCalcSkip.engine__component__LODParam.bgyml";
+pub const CLOCK: &str = "QueryTimeDivision";
 const AREA_HEAP: i32 = 0x1000;
+const NIGHT_HEAP: i32 = 0x1000;
 const RESET: &str = "ResetTypeValue";
 const TAG: &str = "OOTRRAgonyArea";
 const BOOL: usize = 1;
@@ -59,15 +63,22 @@ pub struct Size {
     pub density: De,
     pub near: f32,
     pub key: Option<f32>,
+    pub night: bool,
 }
 
-pub const SIZES: [Size; 6] = [
-    Size { name: "Obj_Ootrr_AgonyArea_Dense", density: De::Dense, near: 2.5, key: None },
-    Size { name: "Obj_Ootrr_AgonyArea_Medium", density: De::Medium, near: 5.0, key: None },
-    Size { name: "Obj_Ootrr_AgonyArea_Isolated", density: De::Isolated, near: 10.0, key: None },
-    Size { name: "Obj_Ootrr_AgonyArea_KeyDense", density: De::Dense, near: 2.5, key: Some(6.0) },
-    Size { name: "Obj_Ootrr_AgonyArea_KeyMedium", density: De::Medium, near: 5.0, key: Some(9.0) },
-    Size { name: "Obj_Ootrr_AgonyArea_KeyIsolated", density: De::Isolated, near: 10.0, key: Some(12.0) },
+pub const SIZES: [Size; 12] = [
+    Size { name: "Obj_Ootrr_AgonyArea_Dense", density: De::Dense, near: 2.5, key: None, night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_Medium", density: De::Medium, near: 5.0, key: None, night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_Isolated", density: De::Isolated, near: 10.0, key: None, night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_KeyDense", density: De::Dense, near: 2.5, key: Some(6.0), night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_KeyMedium", density: De::Medium, near: 5.0, key: Some(9.0), night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_KeyIsolated", density: De::Isolated, near: 10.0, key: Some(12.0), night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_NightDense", density: De::Dense, near: 2.5, key: None, night: true },
+    Size { name: "Obj_Ootrr_AgonyArea_NightMedium", density: De::Medium, near: 5.0, key: None, night: true },
+    Size { name: "Obj_Ootrr_AgonyArea_NightIsolated", density: De::Isolated, near: 10.0, key: None, night: true },
+    Size { name: "Obj_Ootrr_AgonyArea_NightKeyDense", density: De::Dense, near: 2.5, key: Some(6.0), night: true },
+    Size { name: "Obj_Ootrr_AgonyArea_NightKeyMedium", density: De::Medium, near: 5.0, key: Some(9.0), night: true },
+    Size { name: "Obj_Ootrr_AgonyArea_NightKeyIsolated", density: De::Isolated, near: 10.0, key: Some(12.0), night: true },
 ];
 
 impl Size {
@@ -108,8 +119,12 @@ pub fn bad(m: String) -> E {
     E::Msg(format!("progressive stone of agony: {m}"))
 }
 
-pub fn size_of(key: bool, density: De) -> Res<&'static Size> {
-    SIZES.iter().find(|s| s.key.is_some() == key && s.density == density).ok_or_else(|| bad(format!("no area is made for {density:?}")))
+pub fn night_only(source: &Nd) -> bool {
+    source.get("Gyaml").and_then(Nd::as_str) == Some(mark::SKULL) && source.get("Dynamic").and_then(|d| d.get(NIGHT_ONLY)) == Some(&Nd::Bool(true))
+}
+
+pub fn size_of(key: bool, density: De, night: bool) -> Res<&'static Size> {
+    SIZES.iter().find(|s| s.key.is_some() == key && s.density == density && s.night == night).ok_or_else(|| bad(format!("no area is made for {density:?}")))
 }
 
 pub fn sources() -> Vec<String> {
@@ -151,7 +166,8 @@ fn timing(vanilla: &[u8]) -> Res<(Ai, [usize; 4], [usize; 2])> {
     Ok((v, [split, both, enter, leave], [check, hold]))
 }
 
-pub fn area_graph(host: &[u8], vanilla: &[u8], name: &str, rings: &[(f32, &str)]) -> Res<Vec<u8>> {
+pub fn area_graph(host: &[u8], vanilla: &[u8], size: &Size) -> Res<Vec<u8>> {
+    let (name, rings): (&str, Vec<(f32, &str)>) = (size.name, size.rings());
     let (v, ids, [check, hold]): (Ai, [usize; 4], [usize; 2]) = timing(vanilla)?;
     let mut a: Ai = Ai::parse(host)?;
     let made: Vec<usize> = graft(&mut a, &v, &ids, &format!("{TAG}#timing"))?;
@@ -165,21 +181,25 @@ pub fn area_graph(host: &[u8], vanilla: &[u8], name: &str, rings: &[(f32, &str)]
     let mut ends: Vec<usize> = vec![leave];
     let mut sides: Vec<[usize; 2]> = Vec::new();
     let mut idles: Vec<usize> = Vec::new();
-    for (_, flag) in rings {
+    let mut days: Vec<usize> = Vec::new();
+    for (_, flag) in &rings {
         let hot: usize = sf::write(&mut a, flag, &format!("{TAG}#in {flag}"), true)?;
         a.set_prop_bool(hot, EVERY, true)?;
         let cold: usize = sf::write(&mut a, flag, &format!("{TAG}#out {flag}"), false)?;
         if *flag != ANY_MAP {
             ends.push(sf::write(&mut a, flag, &format!("{TAG}#end {flag}"), false)?);
         }
+        if size.night {
+            days.push(sf::write(&mut a, flag, &format!("{TAG}#day {flag}"), false)?);
+        }
         sides.push([hot, cold]);
     }
     let mut g: Gr = Gr::from_ainb(a);
-    for (_, flag) in rings {
+    for (_, flag) in &rings {
         idles.push(g.dummy(&format!("{TAG}#set {flag}"))?);
     }
     let mut a: Ai = g.set_root(split)?;
-    for ((s, idle), (_, flag)) in sides.iter_mut().zip(idles).zip(rings) {
+    for ((s, idle), (_, flag)) in sides.iter_mut().zip(idles).zip(&rings) {
         let have: usize = sf::read(&mut a, flag, &format!("{TAG}#have {flag}"))?;
         s[0] = pick(&mut a, &format!("area have {flag}"), have, idle, s[0])?;
     }
@@ -191,10 +211,15 @@ pub fn area_graph(host: &[u8], vanilla: &[u8], name: &str, rings: &[(f32, &str)]
     for ((reach, flag), s) in rings.iter().zip(sides) {
         tests.push(g.less_or_equal_f32(&format!("{TAG}#ring {flag}"), (far, 0), *reach, false, s[0], s[1])?);
     }
-    let top: usize = g.parallel(&format!("{TAG}#rings"), 0, 0, &tests)?;
+    let mut top: usize = g.parallel(&format!("{TAG}#rings"), 0, 0, &tests)?;
     let end: usize = g.parallel(&format!("{TAG}#ends"), 0, 0, &ends)?;
     let idle: usize = g.dummy(&format!("{TAG}#idle"))?;
+    let quiet: Option<usize> = if size.night { Some(g.parallel(&format!("{TAG}#days"), 0, 0, &days)?) } else { None };
     let mut a: Ai = g.set_root(split)?;
+    if let Some(quiet) = quiet {
+        let day: usize = a.add_node(&Sp::query(CLOCK, &format!("{TAG}#clock")).out(BOOL, "IsDayTime").spare(BOOL, "IsNightTime"))?;
+        top = pick(&mut a, "area by day", day, quiet, top)?;
+    }
     a.params[both].plugs[check].a = at_plug(top)?;
     a.params[both].plugs[hold].a = at_plug(idle)?;
     a.params[up].plugs[last].a = at_plug(end)?;
@@ -218,7 +243,7 @@ pub fn area_pack(base: &[En], donor: &[En], lod: &En, size: &Size) -> Res<Vec<En
     c.set(LOD, Nd::Str(local(&lod.name)));
     let mut info: By = By::parse(&get(&body, &old[1])?)?;
     info.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{name}.root.ain")));
-    let graph: Vec<u8> = area_graph(&get(base, mark::BASE_AI)?, &get(donor, &format!("AI/{BASE}.root.ainb"))?, name, &size.rings())?;
+    let graph: Vec<u8> = area_graph(&get(base, mark::BASE_AI)?, &get(donor, &format!("AI/{BASE}.root.ainb"))?, size)?;
     let mut es: Vec<En> = body.iter().filter(|e| !old.contains(&e.name)).cloned().collect();
     es.push(En { name: actor_file(name), data: a.write()? });
     es.push(En { name: info_path, data: info.write()? });
@@ -235,10 +260,11 @@ pub fn more_heap(r: &mut Nd, more: i32, what: &str) -> Res<()> {
     Ok(())
 }
 
-pub fn row(t: &mut By, table: &str, name: &str) -> Res<()> {
+pub fn row(t: &mut By, table: &str, size: &Size) -> Res<()> {
+    let name: &str = size.name;
     let mut r: Nd = rows::pouch_row(rows::need(t, mark::ACTOR, table)?, name);
     if table == ACTOR_INFO {
-        more_heap(&mut r, AREA_HEAP, mark::ACTOR)?;
+        more_heap(&mut r, if size.night { AREA_HEAP + NIGHT_HEAP } else { AREA_HEAP }, mark::ACTOR)?;
         r.set(rows::ACTOR_NAME, Nd::Str(name.to_string()));
         for (key, reach) in RADII {
             if !matches!(r.get(key), Some(Nd::F32(_))) {
@@ -287,7 +313,7 @@ pub fn area(source: &Nd, c: &Check, hash: u64, list: &By) -> Res<(Nd, String, Ve
         }
     };
     let mut n: Nd = mark::marker(&name, hash, at);
-    n.set("Gyaml", Nd::Str(size_of(c.key, c.density)?.name.to_string()));
+    n.set("Gyaml", Nd::Str(size_of(c.key, c.density, night_only(source))?.name.to_string()));
     Ok((n, name, all))
 }
 
@@ -310,7 +336,7 @@ fn stage_packs(rf: &mut Rf, outs: &mut Vec<Ot>, work: &P) -> Res<()> {
         late(rf, outs, work, t, |b| {
             let mut y: By = By::parse(b)?;
             for s in &SIZES {
-                row(&mut y, t, s.name)?;
+                row(&mut y, t, s)?;
             }
             y.write()
         })?;
@@ -438,10 +464,17 @@ mod tests {
             ("KeyDense", vec![100.0, 2.5, 6.0]),
             ("KeyMedium", vec![100.0, 5.0, 9.0]),
             ("KeyIsolated", vec![100.0, 10.0, 12.0]),
+            ("NightDense", vec![100.0, 2.5]),
+            ("NightMedium", vec![100.0, 5.0]),
+            ("NightIsolated", vec![100.0, 10.0]),
+            ("NightKeyDense", vec![100.0, 2.5, 6.0]),
+            ("NightKeyMedium", vec![100.0, 5.0, 9.0]),
+            ("NightKeyIsolated", vec![100.0, 10.0, 12.0]),
         ];
         assert_eq!(got, want);
         for s in &SIZES {
-            assert_eq!(size_of(s.key.is_some(), s.density).unwrap(), s);
+            assert_eq!(s.night, s.name.contains("_Night"));
+            assert_eq!(size_of(s.key.is_some(), s.density, s.night).unwrap(), s);
         }
     }
 
@@ -455,7 +488,7 @@ mod tests {
         for (t, y) in [(ACTOR_INFO, &mut info), (GAME_ACTOR_INFO, &mut rules)] {
             mark::row(y, t).unwrap();
             for s in &SIZES {
-                row(y, t, s.name).unwrap();
+                row(y, t, s).unwrap();
             }
         }
         for s in &SIZES {
@@ -503,7 +536,7 @@ mod tests {
             let mut ends: BS<usize> = BS::new();
             for (reach, want) in s.rings() {
                 let all: Vec<usize> = a.find_els(sf::PUT).into_iter().filter(|i| a.in_str(*i, "GameDataFullName") == Some(want)).collect();
-                assert_eq!(all.len(), 3, "{} {want}", s.name);
+                assert_eq!(all.len(), if s.night { 4 } else { 3 }, "{} {want}", s.name);
                 let hot: Vec<usize> = all.iter().copied().filter(|i| a.prop_bool(*i, EVERY) == Some(true)).collect();
                 assert_eq!(hot.len(), 1);
                 let (guard, _): (usize, usize) = a.parent_of(hot[0]).unwrap();
@@ -517,10 +550,92 @@ mod tests {
                 let kids: Vec<usize> = a.params[ring].group(2).iter().map(|p| p.a as usize).collect();
                 assert!(kids[0] == guard && all.contains(&kids[1]) && off(&kids[1]), "{} {want} is not cleared outside its ring", s.name);
                 let end: Vec<usize> = all.iter().copied().filter(|i| *i != hot[0] && *i != kids[1]).collect();
-                assert!(off(&end[0]));
-                ends.insert(a.parent_of(end[0]).unwrap().0);
+                assert!(end.iter().all(off));
+                ends.extend(end.iter().map(|i| a.parent_of(*i).unwrap().0));
             }
-            assert_eq!(ends.len(), 1);
+            assert_eq!(ends.len(), if s.night { 2 } else { 1 });
+        }
+    }
+
+    fn clock(a: &Ai) -> (usize, usize) {
+        let [q] = a.find_els(CLOCK)[..] else {
+            panic!("the graph does not ask the clock just once");
+        };
+        let reads = |i: &usize| -> bool { a.find_in(*i, BOOL, "Input").and_then(|g| a.input(BOOL, g)).is_some_and(|x| usize::try_from(x.src) == Ok(q) && x.plug == 0) };
+        let gates: Vec<usize> = (0..a.els.len()).filter(reads).collect();
+        let [gate] = gates[..] else {
+            panic!("{} nodes read the first output of the clock", gates.len());
+        };
+        (q, gate)
+    }
+
+    fn shape(a: &Ai, i: usize) -> Vec<(usize, usize, String, u32, Vec<u8>)> {
+        a.slots(i).iter().enumerate().flat_map(|(n, v)| v.iter().map(move |x| (n, x.k, x.name.to_string(), x.flags, x.val.clone()))).collect()
+    }
+
+    fn below(a: &Ai, from: usize) -> BS<usize> {
+        let mut seen: BS<usize> = BS::new();
+        let mut next: Vec<usize> = vec![from];
+        while let Some(i) = next.pop() {
+            if seen.insert(i) {
+                next.extend(a.params[i].group(2).iter().map(|p| p.a as usize));
+            }
+        }
+        seen
+    }
+
+    fn written(a: &Ai, at: &BS<usize>, on: bool) -> BS<String> {
+        let value = |i: usize| -> bool { a.input(BOOL, a.find_in(i, BOOL, "Value").unwrap()).unwrap().val[0] == 1 };
+        a.find_els(sf::PUT).into_iter().filter(|i| at.contains(i) && value(*i) == on).map(|i| a.in_str(i, "GameDataFullName").unwrap().to_string()).collect()
+    }
+
+    #[test]
+    fn agony_stone_night_areas_ask_the_clock_of_a_gold_skulltula_before_they_light_up() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let skull: Ai = Ai::parse(&sarc::get(&entries(&mut rf, mark::SKULL), "AI/Enemy_Skulltula_Gold.utility.root.ainb").unwrap().data).unwrap();
+        let theirs: usize = clock(&skull).0;
+        let (base, donor, awake): (Vec<En>, Vec<En>, Vec<En>) = (entries(&mut rf, mark::BASE), entries(&mut rf, BASE), entries(&mut rf, LOD_PACK));
+        let lod: &En = sarc::get(&awake, LOD_FILE).unwrap();
+        for s in &SIZES {
+            let es: Vec<En> = area_pack(&base, &donor, lod, s).unwrap();
+            let a: Ai = Ai::parse(&sarc::get(&es, &format!("AI/{}.root.ainb", s.name)).unwrap().data).unwrap();
+            assert_eq!(audit(&a), Vec::<String>::new(), "{}", s.name);
+            if !s.night {
+                assert!(a.find_els(CLOCK).is_empty(), "{} asks the clock", s.name);
+                continue;
+            }
+            let (ours, gate): (usize, usize) = clock(&a);
+            assert_eq!(shape(&a, ours), shape(&skull, theirs), "{}", s.name);
+            assert_eq!(a.prop_bool(gate, "IsNoSelectWhenChildBusy"), Some(false));
+            let kids: Vec<usize> = a.params[gate].group(2).iter().map(|p| p.a as usize).collect();
+            let [day, night] = kids[..] else {
+                panic!("{} has {} branches at its clock", s.name, kids.len());
+            };
+            let rings: BS<String> = s.rings().iter().map(|r| r.1.to_string()).collect();
+            let (by_day, at_night): (BS<usize>, BS<usize>) = (below(&a, day), below(&a, night));
+            assert_eq!((written(&a, &by_day, true), written(&a, &by_day, false)), (BS::new(), rings.clone()), "{}", s.name);
+            assert_eq!((written(&a, &at_night, true), written(&a, &at_night, false)), (rings.clone(), rings), "{}", s.name);
+            let rest: BS<usize> = (0..a.els.len()).filter(|i| !at_night.contains(i)).collect();
+            assert!(written(&a, &rest, true).is_empty(), "{} lights up without asking the clock", s.name);
+        }
+    }
+
+    #[test]
+    fn agony_stone_night_areas_go_only_to_night_only_gold_skulltulas() {
+        let list: By = By { root: Nd::Map(Vec::new()), version: 7, big: false };
+        let c: Check = Check { name: "A".to_string(), hash: 1, files: Vec::new(), flag: "Got".to_string(), kind: Kind::Skulltula, how: How::Game, key: true, density: De::Medium };
+        let pack = |gyaml: &str, night: Option<bool>| -> String {
+            let mut n: Nd = crate::difficulty::ambush::actor(gyaml, 1, [1.0, 2.0, 3.0], [0.0; 3]);
+            if let Some(v) = night {
+                n.set("Dynamic", Nd::Map(vec![(NIGHT_ONLY.to_string(), Nd::Bool(v))]));
+            }
+            area(&n, &c, 2, &list).unwrap().0.get("Gyaml").and_then(Nd::as_str).unwrap().to_string()
+        };
+        assert_eq!(pack(mark::SKULL, Some(true)), "Obj_Ootrr_AgonyArea_NightKeyMedium");
+        for (gyaml, night) in [(mark::SKULL, Some(false)), (mark::SKULL, None), ("Enemy_Guay", Some(true))] {
+            assert_eq!(pack(gyaml, night), "Obj_Ootrr_AgonyArea_KeyMedium", "{gyaml}");
         }
     }
 
