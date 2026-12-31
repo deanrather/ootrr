@@ -1,8 +1,10 @@
 use crate::error::Res;
-use crate::key_log::card::number_tag;
+use crate::key_log::any_of::AnyOf;
+use crate::key_log::at_least::AtLeast;
+use crate::key_log::card::{number_tag, unlock_exp};
 use crate::key_log::content::Plan;
 use crate::key_log::quest::{Objective, Quest, Task};
-use crate::key_log::tally::Tally;
+use crate::key_log::tally::{flag_name, Tally};
 
 const ID: &str = "OOTRR_Beans";
 const BOUGHT: &str = "Get_MagicBeans";
@@ -21,6 +23,8 @@ const FARMS: [u64; ALL as usize] = [
     14429198438059673734,
 ];
 
+const SOIL: [&str; ALL as usize] = ["KokiriForest", "LostWood01", "LostWood02", "Graveyard", "DeathMountainTrail", "DeathMountainCrater", "ZoraRiver02", "LakeHylia", "GerudoValley", "DesertColossus"];
+
 pub fn quests(_: &Plan) -> Res<Vec<Quest>> {
     let of: usize = usize::from(ALL);
     let planted: Tally = Tally { name: "BeansPlanted".to_string(), flags: FARMS.iter().map(|f| format!("IsPlantedMagicBean_SmallFarm.{f}")).collect(), goal: Some(ALL) };
@@ -30,17 +34,19 @@ pub fn quests(_: &Plan) -> Res<Vec<Quest>> {
         Task::count("Planted", &planted, of)?,
         Task::count("Bugged", &bugged, of)?,
     ];
+    let least: Vec<AtLeast> = [("Bought", BOUGHT.to_string()), ("Planted", flag_name(&planted)), ("Bugged", flag_name(&bugged))].iter().map(|(what, int)| AtLeast::new(&format!("{ID}_{what}_Exp"), int, 1)).collect();
+    let begun: AnyOf = AnyOf { name: unlock_exp(ID), flags: least.iter().map(|a| a.name.clone()).chain(SOIL.iter().map(|s| format!("Gimmick_MagicBeanSoil_{s}"))).collect() };
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Beans".to_string(),
         description: "Magic Beans grow in patches of soft soil.\nDrop bugs in the soil to draw out what hides below.".to_string(),
         intro: false,
-        heading_override: None,
+        unlock: Some(unlock_exp(ID)),
         done_override: None,
         tallies: vec![planted, bugged],
-        any: Vec::new(),
-        least: Vec::new(),
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Magic Beans".to_string(), tasks }],
+        any: vec![begun],
+        least,
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Magic Beans".to_string(), tasks, unlock: None }],
     }])
 }
 

@@ -13,12 +13,12 @@ pub fn quests(_: &Plan) -> Res<Vec<Quest>> {
         name: "Skulltula's Curse".to_string(),
         description: "A family in Kakariko Village suffers under a curse.\nGold Skulltula Tokens will set them free.".to_string(),
         intro: false,
-        heading_override: None,
+        unlock: None,
         done_override: None,
         tallies: Vec::new(),
         any: Vec::new(),
         least: Vec::new(),
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: format!("Tokens: {}/100", number_tag(TOKENS)?), tasks: REWARDS.iter().map(claim).collect() }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: format!("Tokens: {}/100", number_tag(TOKENS)?), tasks: REWARDS.iter().map(claim).collect(), unlock: None }],
     }])
 }
 

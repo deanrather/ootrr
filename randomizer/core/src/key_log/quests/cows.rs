@@ -25,12 +25,12 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         name: "Cows".to_string(),
         description: "Cows across Hyrule have more than milk to give.\nPlay Epona's Song for each of them.".to_string(),
         intro: false,
-        heading_override: None,
+        unlock: None,
         done_override: None,
         tallies: vec![t],
         any: Vec::new(),
         least: Vec::new(),
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Friendly Cows".to_string(), tasks: vec![task] }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Friendly Cows".to_string(), tasks: vec![task], unlock: None }],
     }])
 }
 

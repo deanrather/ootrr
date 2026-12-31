@@ -1,8 +1,10 @@
 use crate::error::Res;
 use crate::key_log::any_of::AnyOf;
+use crate::key_log::at_least::AtLeast;
+use crate::key_log::card::unlock_exp;
 use crate::key_log::content::Plan;
 use crate::key_log::quest::{Objective, Quest, Task};
-use crate::key_log::tally::Tally;
+use crate::key_log::tally::{flag_name, Tally};
 use crate::open_world::trade_shuffle::hand_in::{flag, flags};
 
 const ID: &str = "OOTRR_Trading";
@@ -26,12 +28,12 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         name: "Trading".to_string(),
         description: "People all over Hyrule are waiting for something special.\nFind each item and bring it to the one who needs it.".to_string(),
         intro: false,
-        heading_override: None,
+        unlock: Some(unlock_exp(ID)),
         done_override: None,
+        least: vec![AtLeast::new(&unlock_exp(ID), &flag_name(&seen), 1)],
         tallies: vec![seen, given],
         any: ITEMS.iter().map(|i| AnyOf::new(&found(i), &[&format!("IsGet.Item_{i}"), &flag(i)])).collect(),
-        least: Vec::new(),
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Adult Trading".to_string(), tasks }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Adult Trading".to_string(), tasks, unlock: None }],
     }])
 }
 

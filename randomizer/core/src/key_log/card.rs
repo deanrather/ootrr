@@ -61,6 +61,7 @@ pub struct Card {
     pub step: &'static str,
     pub intro: bool,
     pub done: Option<Rule>,
+    pub unlock: Option<String>,
     pub tallies: Vec<Tally>,
     pub any: Vec<AnyOf>,
     pub least: Vec<AtLeast>,
@@ -91,6 +92,10 @@ impl Rule {
 
 pub fn done_exp(id: &str) -> String {
     format!("{OURS}Done_{id}_Exp")
+}
+
+pub fn unlock_exp(id: &str) -> String {
+    format!("{OURS}Unlock_{id}_Exp")
 }
 
 pub fn not_exp(flag: &str) -> String {
@@ -173,7 +178,9 @@ impl Card {
     }
 
     pub fn first_step(&self) -> &'static str {
-        if self.intro {
+        if self.unlock.is_some() {
+            READY
+        } else if self.intro {
             START
         } else {
             STEP
@@ -218,8 +225,8 @@ impl Card {
         }
         out.extend(self.bools().iter().map(|f| (not_exp(f), vec![tok(OP_BOOL, Some(u64::from(hash_name(f)))), tok(OP_NOT, None)])));
         out.extend(self.tallies.iter().filter_map(goal_exp));
-        out.extend(self.any.iter().map(AnyOf::exp));
         out.extend(self.least.iter().map(AtLeast::exp));
+        out.extend(self.any.iter().map(AnyOf::exp));
         out
     }
 
@@ -242,6 +249,9 @@ impl Card {
         }
         if self.done.as_ref().is_some_and(|r| r.wants.is_empty()) {
             return bad("has a done rule with no flag");
+        }
+        if self.intro && self.unlock.is_some() {
+            return bad("opens the menu and cannot be hidden");
         }
         if let Some(what) = self.tallies.iter().find_map(fault).or_else(|| self.any.iter().find_map(AnyOf::fault)).or_else(|| self.least.iter().find_map(AtLeast::fault)) {
             return bad(what);
@@ -275,9 +285,12 @@ pub fn check_all(cards: &[Card]) -> Res<()> {
         if c.exps().into_iter().any(|(n, x)| *exps.entry(n).or_insert_with(|| x.clone()) != x) {
             return bad("has a formula that is there twice with other flags");
         }
-        let above: Option<Kind> = i.checked_sub(1).and_then(|j| cards.get(j)).map(|x| x.kind);
-        if c.kind == Kind::Child && !matches!(above, Some(Kind::Header | Kind::Child)) {
+        let above: Option<&Card> = i.checked_sub(1).and_then(|j| cards.get(j));
+        if c.kind == Kind::Child && !matches!(above.map(|x| x.kind), Some(Kind::Header | Kind::Child)) {
             return bad("has no header above it");
+        }
+        if c.kind == Kind::Child && c.unlock.is_none() && above.is_some_and(|x| x.kind == Kind::Child && x.unlock.is_some()) {
+            return bad("is never listed below a card with an unlock");
         }
         if c.kind == Kind::Header && cards.get(i + 1).map(|x| x.kind) != Some(Kind::Child) {
             return bad("is a header with no card under it");
@@ -295,7 +308,7 @@ mod tests {
 
     fn card(id: &str, kind: Kind) -> Card {
         let lines: Vec<Line> = if kind == Kind::Header { Vec::new() } else { vec![Line::Shown("Found: 1".to_string())] };
-        Card { id: format!("{OURS}{id}"), kind, title: "Title".to_string(), body: "Body.".to_string(), heading: "Heading".to_string(), lines, step: STEP, intro: false, done: None, tallies: Vec::new(), any: Vec::new(), least: Vec::new() }
+        Card { id: format!("{OURS}{id}"), kind, title: "Title".to_string(), body: "Body.".to_string(), heading: "Heading".to_string(), lines, step: STEP, intro: false, done: None, unlock: None, tallies: Vec::new(), any: Vec::new(), least: Vec::new() }
     }
 
     #[test]

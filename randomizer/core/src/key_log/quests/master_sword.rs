@@ -25,7 +25,7 @@ fn quest(body: &str, heading: &str, tasks: &[(&str, &str)], any: Vec<AnyOf>) -> 
         name: "Master Sword".to_string(),
         description: body.to_string(),
         intro: false,
-        heading_override: None,
+        unlock: None,
         done_override: None,
         tallies: Vec::new(),
         any,
@@ -34,6 +34,7 @@ fn quest(body: &str, heading: &str, tasks: &[(&str, &str)], any: Vec<AnyOf>) -> 
             id: format!("{ID}_Objective"),
             name: heading.to_string(),
             tasks: tasks.iter().map(|(text, done)| Task::Left { done: done.to_string(), text: text.to_string() }).collect(),
+            unlock: None,
         }],
     }
 }

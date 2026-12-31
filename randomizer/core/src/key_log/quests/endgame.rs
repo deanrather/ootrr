@@ -25,12 +25,12 @@ fn triforce_hunt(goal: u16, ganon: bool) -> Res<Quest> {
         name: "Triforce Hunt".to_string(),
         description: if ganon { GANON_BODY } else { PIECES_BODY }.to_string(),
         intro: false,
-        heading_override: None,
+        unlock: None,
         done_override: None,
         tallies: Vec::new(),
         any: Vec::new(),
         least: vec![AtLeast::new(ENOUGH, COUNTER, goal)],
-        objectives: vec![Objective { id: format!("{HUNT_ID}_Objective"), name: "Triforce Pieces".to_string(), tasks }],
+        objectives: vec![Objective { id: format!("{HUNT_ID}_Objective"), name: "Triforce Pieces".to_string(), tasks, unlock: None }],
     })
 }
 
@@ -42,12 +42,12 @@ fn ganon_trials(n: usize) -> Res<Quest> {
         name: "Ganon's Trials".to_string(),
         description: TRIALS_BODY.to_string(),
         intro: false,
-        heading_override: None,
+        unlock: None,
         done_override: Rule::all([(ALL_CLEAR[0].to_string(), true)]),
         tallies: vec![t],
         any: Vec::new(),
         least: Vec::new(),
-        objectives: vec![Objective { id: format!("{TRIALS_ID}_Objective"), name: "Ganon's Tower".to_string(), tasks: vec![task] }],
+        objectives: vec![Objective { id: format!("{TRIALS_ID}_Objective"), name: "Ganon's Tower".to_string(), tasks: vec![task], unlock: None }],
     })
 }
 
