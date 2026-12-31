@@ -4,7 +4,8 @@ use crate::key_log::card::{number_tag, Rule};
 use crate::key_log::content::Plan;
 use crate::key_log::quest::{Objective, Quest, Task};
 use crate::key_log::tally::{goal_name, tag, Tally};
-use crate::medal_gate::{medal, Goal, LACS_PLAYED};
+use crate::medal_gate::{Goal, LACS_PLAYED};
+use crate::rainbow_bridge::PLAYED;
 use crate::triforce::COUNTER;
 
 const LACS: &str = "LightArrows";
@@ -12,14 +13,12 @@ const BRIDGE: &str = "Bridge";
 const LACS_ID: &str = "OOTRR_LightArrows";
 const BRIDGE_ID: &str = "OOTRR_RainbowBridge";
 const LACS_BODY: &str = "Someone waits for you in the Temple of Time.\nReturn there once you hold all that is needed.";
-const SAGES_BODY: &str = "The power of the Sages builds a bridge to Ganon's Castle.";
 const BRIDGE_BODY: &str = "A bridge of light leads to Ganon's Castle.\nGather what is needed to make it appear.";
-const MEDALS: [&str; 6] = ["Forest", "Fire", "Water", "Spirit", "Shadow", "Light"];
 
 struct Count {
     text: String,
     done: Option<String>,
-    tally: Option<Tally>,
+    tallies: Vec<Tally>,
     least: Vec<AtLeast>,
 }
 
@@ -28,15 +27,15 @@ fn count(name: &str, g: Goal) -> Res<Count> {
     if g.is_triforce() {
         let a: AtLeast = AtLeast::new(&format!("OOTRR_Pieces_{name}_Goal_Exp"), COUNTER, n);
         let text: String = format!("Triforce Pieces: {}/{n}", number_tag(COUNTER)?);
-        return Ok(Count { text, done: Some(a.name.clone()), tally: None, least: vec![a] });
+        return Ok(Count { text, done: Some(a.name.clone()), tallies: Vec::new(), least: vec![a] });
     }
     let t: Tally = Tally { name: name.to_string(), flags: g.flags().iter().map(|f| f.to_string()).collect(), goal: Some(n) };
     let things: &str = if matches!(g, Goal::Medallions(_)) { "Medallions" } else { "Stones and Medallions" };
-    Ok(Count { text: format!("{things}: {}/{n}", tag(&t)?), done: goal_name(&t), tally: Some(t), least: Vec::new() })
+    Ok(Count { text: format!("{things}: {}/{n}", tag(&t)?), done: goal_name(&t), tallies: vec![t], least: Vec::new() })
 }
 
-fn rule(flag: Option<String>) -> Option<Rule> {
-    Rule::all(flag.map(|f| (f, true)))
+fn rule(flag: &str) -> Option<Rule> {
+    Rule::all([(flag.to_string(), true)])
 }
 
 fn light_arrows(g: Goal) -> Res<Quest> {
@@ -48,29 +47,29 @@ fn light_arrows(g: Goal) -> Res<Quest> {
         description: LACS_BODY.to_string(),
         intro: false,
         heading_override: None,
-        done_override: rule(Some(LACS_PLAYED.to_string())),
-        tally: c.tally,
+        done_override: rule(LACS_PLAYED),
+        tallies: c.tallies,
         any: Vec::new(),
         least: c.least,
         objectives: vec![Objective { id: format!("{LACS_ID}_Objective"), name: "Earn the Light Arrows".to_string(), tasks: vec![Task::Counter { done: c.done, text: c.text }, visit] }],
     })
 }
 
-fn medallion(m: &str) -> Objective {
-    let task: Task = Task::Left { done: medal(m), text: format!("Find the {m} Medallion") };
-    Objective { id: format!("{BRIDGE_ID}_{m}"), name: format!("{m} Medallion"), tasks: vec![task] }
-}
-
 fn rainbow_bridge(g: Goal) -> Res<Quest> {
     let c: Count = count(BRIDGE, g)?;
-    let done_override: Option<Rule> = rule(c.done.clone());
-    let (description, objectives): (String, Vec<Objective>) = if matches!(g, Goal::Medallions(_)) {
-        (format!("{SAGES_BODY}\n{}", c.text), MEDALS.iter().map(|m| medallion(m)).collect())
-    } else {
-        let task: Task = Task::Counter { done: c.done, text: c.text };
-        (BRIDGE_BODY.to_string(), vec![Objective { id: format!("{BRIDGE_ID}_Objective"), name: "Build the Bridge".to_string(), tasks: vec![task] }])
-    };
-    Ok(Quest { id: BRIDGE_ID.to_string(), name: "Rainbow Bridge".to_string(), description, intro: false, heading_override: None, done_override, tally: c.tally, any: Vec::new(), least: c.least, objectives })
+    let visit: Task = Task::Left { done: PLAYED.to_string(), text: "Approach Ganon's Castle".to_string() };
+    Ok(Quest {
+        id: BRIDGE_ID.to_string(),
+        name: "Rainbow Bridge".to_string(),
+        description: BRIDGE_BODY.to_string(),
+        intro: false,
+        heading_override: None,
+        done_override: rule(PLAYED),
+        tallies: c.tallies,
+        any: Vec::new(),
+        least: c.least,
+        objectives: vec![Objective { id: format!("{BRIDGE_ID}_Objective"), name: "Build the Bridge".to_string(), tasks: vec![Task::Counter { done: c.done, text: c.text }, visit] }],
+    })
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
@@ -91,7 +90,8 @@ mod tests {
     use crate::settings::{Settings, Value};
 
     const TEMPLE: &str = "Someone waits for you in the Temple of Time.\nReturn there once you hold all that is needed.";
-    const PLAYED: &str = "HavePlayedEvent.Dm_TimeTemple_0130";
+    const SCENE: &str = "HavePlayedEvent.Dm_TimeTemple_0130";
+    const CROSSED: &str = "HavePlayedEvent.GanonCastle_Adult_Field_Rainbow";
     const SIX: [&str; 6] = ["IsGet.Item_Medal_Fire", "IsGet.Item_Medal_Forest", "IsGet.Item_Medal_Light", "IsGet.Item_Medal_Shadow", "IsGet.Item_Medal_Spirit", "IsGet.Item_Medal_Water"];
     const STONES: [&str; 3] = ["IsGet.Item_Stone_Fire", "IsGet.Item_Stone_Forest", "IsGet.Item_Stone_Water"];
 
@@ -119,7 +119,7 @@ mod tests {
     }
 
     fn check_tally(c: &Card, name: &str, flags: &[&str], goal: u16) {
-        let t: &Tally = c.tally.as_ref().unwrap();
+        let [t] = c.tallies.as_slice() else { panic!("{} tallies", c.tallies.len()) };
         let mut got: Vec<&str> = t.flags.iter().map(String::as_str).collect();
         got.sort();
         assert_eq!((t.name.as_str(), got.as_slice(), t.goal), (name, flags, Some(goal)));
@@ -127,15 +127,16 @@ mod tests {
     }
 
     fn check_pieces(c: &Card, name: &str, goal: u16) {
-        assert_eq!((c.tally.as_ref(), &c.least), (None, &vec![AtLeast::new(name, "OOTRR_TriforcePieceNum", goal)]));
+        assert!(c.tallies.is_empty());
+        assert_eq!(c.least, [AtLeast::new(name, "OOTRR_TriforcePieceNum", goal)]);
     }
 
     fn check_lacs(c: &Card, line: String) {
         assert_eq!((c.id.as_str(), c.kind, c.title.as_str()), ("OOTRR_LightArrows", Kind::Single, "Light Arrows"));
         assert_eq!((c.body.as_str(), c.heading.as_str()), (TEMPLE, "Earn the Light Arrows"));
-        assert_eq!(c.lines, [Line::Shown(line), Line::Left { done: PLAYED.to_string(), text: "Visit the Temple of Time".to_string() }]);
-        assert_eq!(c.gates(), [NEVER, PLAYED, ALWAYS, ALWAYS, ALWAYS]);
-        assert_eq!(c.done, wants(PLAYED));
+        assert_eq!(c.lines, [Line::Shown(line), Line::Left { done: SCENE.to_string(), text: "Visit the Temple of Time".to_string() }]);
+        assert_eq!(c.gates(), [NEVER, SCENE, ALWAYS, ALWAYS, ALWAYS]);
+        assert_eq!(c.done, wants(SCENE));
     }
 
     #[test]
@@ -160,41 +161,33 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_medallion_bridge_has_six_objectives_and_is_done_at_its_own_count() {
+    fn feat_a_medallion_bridge_is_one_card_that_counts_medallions() {
         for n in [6, 4] {
-            let v: Vec<Card> = made(&plan(&[("bridge", Value::s("medallions")), ("bridge_medallions", Value::Int(n))]));
-            let body: String = format!("The power of the Sages builds a bridge to Ganon's Castle.\nMedallions: {}/{n}", number_tag("OOTRR_Tally_Bridge").unwrap());
-            assert_eq!(v.len(), 7);
-            assert!(v.iter().all(|c| c.body == body));
-            assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_RainbowBridge", Kind::Header, "Rainbow Bridge", "Select an objective below."));
-            assert_eq!(v[0].done, wants("OOTRR_Tally_Bridge_Goal_Exp"));
-            check_tally(&v[0], "Bridge", &SIX, n as u16);
-            for (c, m) in v[1..].iter().zip(["Forest", "Fire", "Water", "Spirit", "Shadow", "Light"]) {
-                let (title, flag): (String, String) = (format!("{m} Medallion"), format!("IsGet.Item_Medal_{m}"));
-                assert_eq!((c.kind, &c.title, &c.heading), (Kind::Child, &title, &title));
-                assert_eq!(c.lines, [Line::Left { done: flag.clone(), text: format!("Find the {m} Medallion") }]);
-                assert_eq!(c.done, wants(&flag));
-            }
+            let c: Card = one(&[("bridge", Value::s("medallions")), ("bridge_medallions", Value::Int(n))]);
+            check_bridge(&c, format!("Medallions: {}/{n}", number_tag("OOTRR_Tally_Bridge").unwrap()));
+            check_tally(&c, "Bridge", &SIX, n as u16);
         }
     }
 
-    fn check_bridge(c: &Card, line: String, done: &str) {
+    fn check_bridge(c: &Card, line: String) {
         assert_eq!((c.id.as_str(), c.kind, c.title.as_str()), ("OOTRR_RainbowBridge", Kind::Single, "Rainbow Bridge"));
         assert_eq!((c.body.as_str(), c.heading.as_str()), ("A bridge of light leads to Ganon's Castle.\nGather what is needed to make it appear.", "Build the Bridge"));
-        assert_eq!((c.lines.as_slice(), &c.done), ([Line::Shown(line)].as_slice(), &wants(done)));
+        assert_eq!(c.lines, [Line::Shown(line), Line::Left { done: CROSSED.to_string(), text: "Approach Ganon's Castle".to_string() }]);
+        assert_eq!(c.gates(), [NEVER, CROSSED, ALWAYS, ALWAYS, ALWAYS]);
+        assert_eq!(c.done, wants(CROSSED));
     }
 
     #[test]
     fn feat_a_rewards_bridge_counts_stones_and_medallions_together() {
         let c: Card = one(&[("bridge", Value::s("dungeons")), ("bridge_rewards", Value::Int(5))]);
-        check_bridge(&c, format!("Stones and Medallions: {}/5", number_tag("OOTRR_Tally_Bridge").unwrap()), "OOTRR_Tally_Bridge_Goal_Exp");
+        check_bridge(&c, format!("Stones and Medallions: {}/5", number_tag("OOTRR_Tally_Bridge").unwrap()));
         check_tally(&c, "Bridge", &[SIX.as_slice(), STONES.as_slice()].concat(), 5);
     }
 
     #[test]
     fn feat_a_triforce_bridge_counts_pieces_up_to_its_own_number() {
         let c: Card = one(&[("triforce_hunt", Value::Bool(true)), ("bridge", Value::s("triforce")), ("bridge_triforce", Value::Int(15))]);
-        check_bridge(&c, format!("Triforce Pieces: {}/15", number_tag("OOTRR_TriforcePieceNum").unwrap()), "OOTRR_Pieces_Bridge_Goal_Exp");
+        check_bridge(&c, format!("Triforce Pieces: {}/15", number_tag("OOTRR_TriforcePieceNum").unwrap()));
         check_pieces(&c, "OOTRR_Pieces_Bridge_Goal_Exp", 15);
     }
 

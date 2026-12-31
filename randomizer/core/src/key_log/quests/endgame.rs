@@ -1,9 +1,10 @@
 use crate::error::Res;
-use crate::ganon_trials::{ALL_CLEAR, LEFT, NAMES, REMOVED};
+use crate::ganon_trials::{ALL_CLEAR, NAMES, REMOVED};
 use crate::key_log::at_least::AtLeast;
 use crate::key_log::card::{number_tag, Rule};
 use crate::key_log::content::Plan;
 use crate::key_log::quest::{Objective, Quest, Task};
+use crate::key_log::tally::Tally;
 use crate::triforce::COUNTER;
 
 const HUNT_ID: &str = "OOTRR_TriforceHunt";
@@ -13,7 +14,6 @@ const GANONDORF: &str = "HaveDefeatedEnemy_Enemy_DungeonBoss_Ganondorf";
 const PIECES_BODY: &str = "Find all of the pieces to win.";
 const GANON_BODY: &str = "Find all of the pieces and defeat Ganon to win.";
 const TRIALS_BODY: &str = "Barriers of evil power protect Ganon's Tower.\nClear the trials to break them.";
-const PER_OBJECTIVE: usize = 3;
 
 fn triforce_hunt(goal: u16, ganon: bool) -> Res<Quest> {
     let mut tasks: Vec<Task> = vec![Task::Counter { done: Some(ENOUGH.to_string()), text: format!("Found: {}/{goal}", number_tag(COUNTER)?) }];
@@ -27,36 +27,33 @@ fn triforce_hunt(goal: u16, ganon: bool) -> Res<Quest> {
         intro: false,
         heading_override: None,
         done_override: None,
-        tally: None,
+        tallies: Vec::new(),
         any: Vec::new(),
         least: vec![AtLeast::new(ENOUGH, COUNTER, goal)],
         objectives: vec![Objective { id: format!("{HUNT_ID}_Objective"), name: "Triforce Pieces".to_string(), tasks }],
     })
 }
 
-fn trial(t: &str) -> Task {
-    Task::Left { done: format!("{REMOVED}{t}"), text: format!("Clear the {t} Trial") }
-}
-
-fn ganon_trials() -> Res<Quest> {
-    let objective = |ts: &[&str]| -> Objective { Objective { id: format!("{TRIALS_ID}_{}", ts.concat()), name: ts.join(", "), tasks: ts.iter().map(|t| trial(t)).collect() } };
+fn ganon_trials(n: usize) -> Res<Quest> {
+    let t: Tally = Tally { name: "Trials".to_string(), flags: NAMES.map(|t| format!("{REMOVED}{t}")).to_vec(), goal: None };
+    let task: Task = Task::count("Barriers", &t, n)?;
     Ok(Quest {
         id: TRIALS_ID.to_string(),
         name: "Ganon's Trials".to_string(),
         description: TRIALS_BODY.to_string(),
         intro: false,
-        heading_override: Some(format!("Barriers left: {}", number_tag(LEFT)?)),
+        heading_override: None,
         done_override: Rule::all([(ALL_CLEAR[0].to_string(), true)]),
-        tally: None,
+        tallies: vec![t],
         any: Vec::new(),
         least: Vec::new(),
-        objectives: NAMES.chunks(PER_OBJECTIVE).map(objective).collect(),
+        objectives: vec![Objective { id: format!("{TRIALS_ID}_Objective"), name: "Ganon's Tower".to_string(), tasks: vec![task] }],
     })
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     let hunt: Option<Quest> = p.triforce.map(|(goal, ganon)| triforce_hunt(goal, ganon)).transpose()?;
-    let trials: Option<Quest> = (p.trials > 0).then(ganon_trials).transpose()?;
+    let trials: Option<Quest> = (p.trials > 0).then(|| ganon_trials(p.trials)).transpose()?;
     Ok(hunt.into_iter().chain(trials).collect())
 }
 
@@ -72,7 +69,6 @@ mod tests {
 
     const PIECES: &str = "OOTRR_TriforcePieceNum";
     const BOSS: &str = "HaveDefeatedEnemy_Enemy_DungeonBoss_Ganondorf";
-    const COUNT: &str = "InsideGanonCastle_Dungeon_Barrier_Count";
 
     fn plan(sets: &[(&str, Value)]) -> Plan {
         let mut s: Settings = Settings::default();
@@ -125,26 +121,16 @@ mod tests {
     }
 
     #[test]
-    fn feat_ganons_trials_show_all_six_and_are_done_when_the_barriers_are_gone() {
+    fn feat_ganons_trials_is_one_card_that_counts_to_the_trials_of_the_seed_and_is_done_when_the_barriers_are_gone() {
+        let flags: Vec<String> = ["Forest", "Fire", "Water", "Shadow", "Spirit", "Light"].map(|t| format!("InsideGanonCastle_Dungeon_BarrierRemove_{t}")).to_vec();
         for n in [6, 4, 1] {
             let v: Vec<Card> = made(&plan(&[("trials", Value::Int(n))]));
-            let got: Vec<(&str, Kind, &str)> = v.iter().map(|c| (c.id.as_str(), c.kind, c.title.as_str())).collect();
-            let want: [(&str, Kind, &str); 3] = [
-                ("OOTRR_GanonTrials", Kind::Header, "Ganon's Trials"),
-                ("OOTRR_GanonTrials_ForestFireWater", Kind::Child, "Forest, Fire, Water"),
-                ("OOTRR_GanonTrials_ShadowSpiritLight", Kind::Child, "Shadow, Spirit, Light"),
-            ];
-            assert_eq!(got, want);
-            assert!(v.iter().all(|c| c.body == "Barriers of evil power protect Ganon's Tower.\nClear the trials to break them."));
-            assert_eq!(v[0].heading, format!("Barriers left: {}", number_tag(COUNT).unwrap()));
-            assert_eq!(v[0].ints().unwrap(), [COUNT]);
-            assert_eq!(v[0].done, wants(&["InsideGanonCastle_IsAllBarrierClear"]));
-            for (c, trials) in v[1..].iter().zip([["Forest", "Fire", "Water"], ["Shadow", "Spirit", "Light"]]) {
-                let flags: [String; 3] = trials.map(|t| format!("InsideGanonCastle_Dungeon_BarrierRemove_{t}"));
-                let lines: Vec<Line> = trials.iter().zip(&flags).map(|(t, f)| Line::Left { done: f.clone(), text: format!("Clear the {t} Trial") }).collect();
-                assert_eq!((&c.heading, &c.lines), (&c.title, &lines));
-                assert_eq!(c.done, wants(&flags.each_ref().map(String::as_str)));
-            }
+            let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
+            assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str()), ("OOTRR_GanonTrials", Kind::Single, "Ganon's Trials", "Ganon's Tower"));
+            assert_eq!(c.body, "Barriers of evil power protect Ganon's Tower.\nClear the trials to break them.");
+            assert_eq!(c.lines, [Line::Shown(format!("Barriers: {}/{n}", number_tag("OOTRR_Tally_Trials").unwrap()))]);
+            assert_eq!(c.tallies, [Tally { name: "Trials".to_string(), flags: flags.clone(), goal: None }]);
+            assert_eq!(c.done, wants(&["InsideGanonCastle_IsAllBarrierClear"]));
         }
     }
 
@@ -156,7 +142,7 @@ mod tests {
             let v: Vec<Card> = cards(&p).unwrap();
             assert!(!v.iter().any(|c| c.id.contains("Triforce") || c.id.contains("Trials")), "{p:?}");
             let added: Vec<u32> = added_hashes(&v);
-            for name in ["Step_OOTRR_TriforceHunt", "Step_OOTRR_GanonTrials", "OOTRR_Pieces_TriforceHunt_Goal_Exp", "OOTRR_Done_OOTRR_GanonTrials_Exp"] {
+            for name in ["Step_OOTRR_TriforceHunt", "Step_OOTRR_GanonTrials", "OOTRR_Pieces_TriforceHunt_Goal_Exp", "OOTRR_Done_OOTRR_GanonTrials_Exp", "OOTRR_Tally_Trials"] {
                 assert!(!added.contains(&hash_name(name)), "{name}");
             }
         }

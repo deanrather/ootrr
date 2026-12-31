@@ -50,7 +50,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         intro: true,
         heading_override: None,
         done_override: None,
-        tally: None,
+        tallies: Vec::new(),
         any: Vec::new(),
         least: Vec::new(),
         objectives,
