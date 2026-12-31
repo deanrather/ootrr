@@ -396,11 +396,37 @@ mod tests {
         let fast: f64 = 2.0 * 1.5;
         assert!((speed_of("WalkSpeed", fast, s, STAGED).unwrap() - 2.0 * 1.5 * s.speed_mult).abs() < 1e-9);
         let one: i32 = stats::scaled_life(10, stats::INSTA_KILL);
-        assert_eq!(life_of(one, &held(s, true), STAGED), Some(1));
-        assert!(life_of(one, &held(s, false), STAGED).unwrap() > 1);
-        let mut pinned: SizeSpec = s.clone();
+        let xl_high: &SizeSpec = sizes().spec("Enemy_Keese", Tier::Xl).unwrap();
+        assert_eq!(life_of(one, &held(xl_high, true), STAGED), Some(1));
+        assert!(life_of(one, &held(xl_high, false), STAGED).unwrap() > 1);
+        let mut pinned: SizeSpec = xl_high.clone();
         pinned.overrides.hp = Some(40);
         assert_eq!(life_of(one, &held(&pinned, true), STAGED), Some(1));
+    }
+
+    #[test]
+    fn feat_xl_enemy_hp_uses_sublinear_size_curve() {
+        let t: &SizeTable = sizes();
+        for (kind, tiers) in &t.kinds {
+            for (tier, spec) in tiers {
+                let exp: f64 = if spec.scale > 1.0 { 0.35 } else { 1.0 };
+                let want: f64 = (spec.scale.powf(exp) * 1000.0).round() / 1000.0;
+                assert!((spec.hp_mult - want).abs() < 1e-9, "{kind} {tier:?}: hp_mult {} != {want}", spec.hp_mult);
+            }
+        }
+        let s: &SizeSpec = t.spec("Enemy_C_KnuckleBlack", Tier::S).unwrap();
+        let l: &SizeSpec = t.spec("Enemy_C_KnuckleBlack", Tier::L).unwrap();
+        let xl: &SizeSpec = t.spec("Enemy_C_KnuckleBlack", Tier::Xl).unwrap();
+        let base_100: i32 = stats::scaled_life(34, 100);
+        let base_150: i32 = stats::scaled_life(34, 150);
+        let base_175: i32 = stats::scaled_life(34, 175);
+        assert_eq!(life_of(base_100, s, STAGED), Some(21));
+        assert_eq!(life_of(base_100, l, STAGED), Some(36));
+        assert_eq!(life_of(base_100, xl, STAGED), Some(38));
+        assert_eq!(life_of(base_150, s, STAGED), Some(32));
+        assert_eq!(life_of(base_150, l, STAGED), Some(54));
+        assert_eq!(life_of(base_150, xl, STAGED), Some(57));
+        assert_eq!(life_of(base_175, xl, STAGED), Some(67));
     }
 
     #[test]
