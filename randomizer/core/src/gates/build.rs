@@ -909,6 +909,8 @@ mod tests {
         for g in gs().iter() {
             assert!(g.sink >= 0.0, "gate {}", g.id);
         }
+        let g25: &Gate = gs().iter().find(|g| g.id == 25).unwrap();
+        assert!((g25.sink - 0.6).abs() < 1e-4);
     }
 
     #[test]
