@@ -13,6 +13,8 @@ pub mod area;
 pub mod jokes;
 pub mod mix;
 mod prereq;
+pub mod tiers;
+pub mod wording;
 
 pub use area::{area_in, area_of};
 pub use mix::{pick, spread, Said};
@@ -33,6 +35,7 @@ pub const PAGE: &str = "{0.4}";
 pub const WIDTH: usize = 56;
 pub const LINES: usize = 2;
 pub const PAGES: usize = 3;
+const SLOT: &str = "\u{1}";
 /// The GOSSIP_ labels of the game: one per stone.
 pub const STONES: usize = 40;
 /// Item kinds no hint names: dungeon items and tokens.
@@ -56,6 +59,17 @@ pub const MINOR: [&str; 4] = ["Piece of Heart", "Piece of Heart (Out of Logic)",
 pub struct Hint {
     pub item: String,
     pub place: String,
+    pub family: Option<&'static str>,
+}
+
+impl Hint {
+    pub fn own(item: &str, place: String, child: bool) -> Hint {
+        Hint { item: item_text(item), place, family: tiers::family_of(item, child) }
+    }
+
+    pub fn away(item: &str, place: String) -> Hint {
+        Hint { item: item_text(item), place, family: None }
+    }
 }
 
 pub fn item_text(name: &str) -> String {
@@ -65,21 +79,23 @@ pub fn item_text(name: &str) -> String {
     if let Some(b) = crate::enemy_souls::of_item(name) {
         return format!("the {}", b.shown());
     }
+    if let Some(t) = tiers::vague(name) {
+        return t.to_string();
+    }
     let ring: Option<String> = crate::key_rings::shown(name);
     let name: &str = ring.as_deref().unwrap_or(name);
-    // Variants of a junk item that only matter to the logic read as the item itself.
-    let name: String = crate::spoiler::hinted(name).replace(" (Out of Logic)", "").replace(" (Treasure Chest Game)", "");
-    if name.starts_with("Progressive ") {
-        format!("a {name}")
-    } else {
-        format!("the {name}")
-    }
+    wording::of(crate::spoiler::hinted(name))
+}
+
+pub fn at_altar(item: &str) -> bool {
+    crate::npc_hints::MEDALLIONS.iter().any(|(m, _)| *m == item)
 }
 
 pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     let mut seen: BS<(String, String)> = BS::new();
     let mut out: Vec<Hint> = Vec::new();
-    let told = |item: &str| d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item));
+    let child: bool = tiers::child_wallet(seed);
+    let told = |item: &str| !at_altar(item) && d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item));
     for (loc, item) in &seed.placements {
         if !told(item) || crate::enemy_insanity::check::is_check(loc) {
             continue;
@@ -88,13 +104,13 @@ pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
             continue;
         };
         if seen.insert((item.clone(), place.clone())) {
-            out.push(Hint { item: item_text(item), place });
+            out.push(Hint::own(item, place, child));
         }
     }
     // Archipelago: this slot's items in the other worlds.
     for (item, place) in crate::slice::data::away().items {
         if told(&item) && seen.insert((item.clone(), place.clone())) {
-            out.push(Hint { item: item_text(&item), place });
+            out.push(Hint::away(&item, place));
         }
     }
     out
@@ -142,6 +158,15 @@ pub fn markup(text: &str) -> Res<String> {
     Ok(out)
 }
 
+pub fn markup_of(s: &Said) -> Res<String> {
+    let Said::Item(Hint { place, family: Some(f), .. }) = s else {
+        return markup(&s.text());
+    };
+    let slot: String = SLOT.repeat(tiers::longest(f)?);
+    let h: Hint = Hint { item: slot.clone(), place: place.clone(), family: None };
+    Ok(markup(&sentence(&h))?.replacen(&slot, &tiers::tag(f)?, 1))
+}
+
 pub fn labels(m: &msbt::Msbt) -> Vec<String> {
     let mut v: Vec<String> = m
         .names()
@@ -166,9 +191,10 @@ fn apply_with(raw: &[u8], hints: &[Said], blocks: &Blocks) -> Res<Vec<u8>> {
         return Err(Error::Format("hints: no gossip stone labels found"));
     }
     for (l, h) in ls.iter().zip(assign(&ls, hints, blocks).iter()) {
-        m.set_markup(l, &markup(&h.text())?)?;
+        m.set_markup(l, &markup_of(h)?)?;
     }
     sarc::set(&mut es, FILE, m.write()?);
+    tiers::put_names(&mut es, &tiers::told(hints))?;
     sarc::write(&es)
 }
 
@@ -218,9 +244,12 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
     Ok(v)
 }
 
-pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts, ganon_soul: bool) -> Res<Vec<Out>> {
+pub fn chosen(d: &Data, seed: &SeedFile, on: bool) -> Res<Vec<Said>> {
+    if on { pick(d, &crate::frost::plain(seed), STONES) } else { Ok(Vec::new()) }
+}
+
+pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, hints: &[Said], keys: &[&'static str], npc: &crate::npc_hints::Opts, ganon_soul: bool) -> Res<Vec<Out>> {
     let plain: SeedFile = crate::frost::plain(seed);
-    let hints: Vec<Said> = if on { pick(d, &plain, STONES)? } else { Vec::new() };
     let shown: std::collections::BTreeMap<String, String> = crate::frost::shown_names(rf, d, seed)?;
     let mut told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits_shown(d, &plain, npc, &shown);
     if ganon_soul {
@@ -229,10 +258,11 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
     if hints.is_empty() && keys.is_empty() && told.is_empty() {
         return Ok(Vec::new());
     }
-    let blocked: Blocks = blocks(d, &plain, &hints);
+    let blocked: Blocks = blocks(d, &plain, hints);
     let mut outs: Vec<Out> = Vec::new();
     if !hints.is_empty() {
-        outs.push(rewrite(rf, FLOW, unmask)?);
+        let fams: Vec<&'static str> = tiers::told(hints);
+        outs.push(rewrite(rf, FLOW, |raw| tiers::branch(&unmask(raw)?, &fams))?);
     }
     let counted: std::collections::BTreeSet<&str> = keys.iter().copied().collect();
     for f in languages(rf)? {
@@ -240,7 +270,7 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
         outs.push(rewrite(rf, &f, |raw| {
             let mut b: Vec<u8> = raw.to_vec();
             if !hints.is_empty() {
-                b = apply_with(&b, &hints, &blocked)?;
+                b = apply_with(&b, hints, &blocked)?;
             }
             if !keys.is_empty() {
                 b = crate::dungeon_text::apply_rings(&b, keys, &counted, english, &crate::key_rings::amount)?;
@@ -260,7 +290,7 @@ mod tests {
 
     #[test]
     fn a_short_hint_is_one_page_with_the_game_prefix() {
-        let h: Hint = Hint { item: "the Hookshot".to_string(), place: "Goron City".to_string() };
+        let h: Hint = Hint { item: "the Hookshot".to_string(), place: "Goron City".to_string(), family: None };
         let m: String = markup(&sentence(&h)).unwrap();
         assert!(m.starts_with(FIRST));
         assert!(m.ends_with("They say that the Hookshot lies in Goron City."));
@@ -272,6 +302,7 @@ mod tests {
         let h: Hint = Hint {
             item: "a Progressive Strength Upgrade".to_string(),
             place: "the Haunted Wasteland near the Desert Colossus".to_string(),
+            family: None,
         };
         let t: String = sentence(&h);
         let lines: Vec<String> = wrap(&t);
@@ -343,9 +374,25 @@ mod tests {
     #[test]
     fn the_item_article_follows_the_progressive_name() {
         assert_eq!(item_text("Hookshot"), "the Hookshot");
-        assert_eq!(item_text("Progressive Hookshot"), "a Progressive Hookshot");
-        assert_eq!(item_text("Rupees (Treasure Chest Game) (20)"), "the Rupees (20)");
-        assert_eq!(item_text("Piece of Heart (Out of Logic)"), "the Piece of Heart");
+        assert_eq!(item_text("Progressive Hookshot"), "a grappling tool");
+        assert_eq!(item_text("Rupees (Treasure Chest Game) (20)"), "a red rupee");
+        assert_eq!(item_text("Piece of Heart (Out of Logic)"), "a Piece of Heart");
+    }
+
+    #[test]
+    fn medallions_are_left_to_the_altar_and_stones_are_still_told() {
+        let d: Data = Data::load().unwrap();
+        for (i, (m, _)) in crate::npc_hints::MEDALLIONS.iter().enumerate() {
+            assert!(at_altar(m) && d.item(m).is_some_and(|x| x.adv), "{m}");
+            let put: std::collections::BTreeMap<String, String> = [
+                ("KF Midos Top Left Chest".to_string(), m.to_string()),
+                ("HF Southeast Grotto Chest".to_string(), ["Kokiri Emerald", "Goron Ruby", "Zora Sapphire"][i % 3].to_string()),
+            ]
+            .into();
+            let seed: SeedFile = SeedFile::new("altar", &crate::settings::Settings::default(), &d.scan.game, put).unwrap();
+            let got: Vec<String> = candidates(&d, &seed).into_iter().map(|h| h.item).collect();
+            assert_eq!(got, vec![item_text(["Kokiri Emerald", "Goron Ruby", "Zora Sapphire"][i % 3])], "{m}");
+        }
     }
 
     #[test]
@@ -423,9 +470,9 @@ mod tests {
             cold: Default::default(),
         };
         let none: crate::npc_hints::Opts = crate::npc_hints::Opts::default();
-        let off: Vec<Out> = stage(&mut rf, &d, &s, false, &[], &none, false).unwrap();
+        let off: Vec<Out> = stage(&mut rf, &d, &s, &[], &[], &none, false).unwrap();
         assert!(off.is_empty());
-        let on: Vec<Out> = stage(&mut rf, &d, &s, false, &[], &none, true).unwrap();
+        let on: Vec<Out> = stage(&mut rf, &d, &s, &[], &[], &none, true).unwrap();
         assert!(!on.is_empty());
         let us: &Out = on.iter().find(|o| o.path == "Mals/USen.Product.110.sarc.zs").unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&us.z).unwrap();

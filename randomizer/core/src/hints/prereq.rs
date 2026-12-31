@@ -301,7 +301,7 @@ mod tests {
         let open: usize = ls.iter().position(|l| l == "GOSSIP_KOKIRI_FOREST_03").unwrap();
         let put: BM<String, String> = [("Dodongos Cavern Bomb Bag Chest".to_string(), "Bomb Bag".to_string())].into_iter().collect();
         let seed: SeedFile = SeedFile::new("bomb stone", &Settings::default(), &d.scan.game, put).unwrap();
-        let bombs: Said = Said::Item(Hint { item: item_text("Bomb Bag"), place: "Dodongo's Cavern".to_string() });
+        let bombs: Said = Said::Item(Hint { item: item_text("Bomb Bag"), place: "Dodongo's Cavern".to_string(), family: None });
         let mut hs: Vec<Said> = crate::hints::jokes::LINES.iter().cycle().take(ls.len()).map(|t| Said::Joke(t)).collect();
         hs[gated] = bombs.clone();
         hs[open] = bombs.clone();
@@ -360,7 +360,7 @@ mod tests {
         let put: BM<String, String> = [("KF Midos Top Left Chest", "Bomb Bag"), ("KF Midos Top Right Chest", "Boomerang")].into_iter().map(|(l, i)| (l.to_string(), i.to_string())).collect();
         let seed: SeedFile = SeedFile::new("early hint", &Settings::default(), &d.scan.game, put).unwrap();
         let place: String = area_in(&d, &seed, "KF Midos Top Right Chest").unwrap();
-        let boom: Said = Said::Item(Hint { item: item_text("Boomerang"), place });
+        let boom: Said = Said::Item(Hint { item: item_text("Boomerang"), place, family: None });
         let mut hs: Vec<Said> = crate::hints::jokes::LINES.iter().cycle().take(ls.len()).map(|t| Said::Joke(t)).collect();
         hs[late] = boom.clone();
         let b: Blocks = blocks(&d, &seed, &hs);
@@ -402,13 +402,13 @@ mod tests {
         let want: Vec<Said> = assign(&ls, &hs, &blocks(&d, &seed, &hs));
         assert_ne!(want, spread(&ls, &hs));
         let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
-        let outs: Vec<crate::staging::Out> = crate::hints::stage(&mut rf, &d, &seed, true, &[], &crate::npc_hints::Opts::default()).unwrap();
+        let outs: Vec<crate::staging::Out> = crate::hints::stage(&mut rf, &d, &seed, &hs, &[], &crate::npc_hints::Opts::default(), false).unwrap();
         let mut files: usize = 0;
         for o in outs.iter().filter(|o| o.path.starts_with("Mals/")) {
             let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let m: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&es, crate::hints::FILE).unwrap().data).unwrap();
             for (l, h) in ls.iter().zip(&want) {
-                assert_eq!(crate::msbt::to_markup(&m.text(l).unwrap()), crate::hints::markup(&h.text()).unwrap(), "{} {l}", o.path);
+                assert_eq!(crate::msbt::to_markup(&m.text(l).unwrap()), crate::hints::markup_of(h).unwrap(), "{} {l}", o.path);
             }
             files += 1;
         }
