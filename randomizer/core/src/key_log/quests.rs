@@ -2,6 +2,7 @@ use super::content::Plan;
 use super::quest::Quest;
 use crate::error::Res;
 
+mod beans;
 mod cows;
 mod endgame;
 mod goals;
@@ -29,6 +30,7 @@ pub fn all(p: &Plan) -> Res<Vec<Quest>> {
         side::quests(p)?,
         endgame::quests(p)?,
         cows::quests(p)?,
+        beans::quests(p)?,
     ]
     .concat())
 }

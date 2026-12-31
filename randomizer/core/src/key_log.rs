@@ -716,6 +716,7 @@ mod tests {
         let mut y: Byml = Byml::parse(&crate::triforce::list_file(&b, HUNT).unwrap()).unwrap();
         crate::start_defaults::apply(&mut y, &crate::boss_kills::edits()).unwrap();
         crate::ap::saved::add_bools(&mut y, &crate::open_world::trade_shuffle::hand_in::flags()).unwrap();
+        crate::ap::saved::add_bools(&mut y, &crate::bean_gold::flags()).unwrap();
         y.write().unwrap()
     }
 
@@ -932,6 +933,40 @@ mod tests {
             st.v.extend(HAND_INS.iter().map(|h| (hash_name(&flag(h.0)), V::B(Some(h.0) != open))));
             assert_eq!(expr::truth(&db, &st, hash_name(&done_exp("OOTRR_Trading")), 0), Some(open.is_none()), "{open:?}");
         }
+    }
+
+    #[test]
+    fn feat_a_bean_patch_is_done_with_its_bean_and_its_gold_skulltula_and_beans_with_all_ten() {
+        use crate::bean_gold::{flag, flags, PATCHES};
+        use crate::flow_sim::{db::Db, expr, state::{State, V}};
+        let Some(mut rf) = real() else { return };
+        let mut y: Byml = rf.read_byml(LIST).unwrap();
+        let v: Vec<Card> = cards(&Plan::default()).unwrap().into_iter().filter(|c| c.id.starts_with("OOTRR_Beans")).collect();
+        assert_eq!(v.len(), 11);
+        let mut bare: Byml = y.clone();
+        add_flags(&mut bare, &v).unwrap();
+        assert!(check_flags(&bare, &v).is_err());
+        crate::ap::saved::add_bools(&mut y, &flags()).unwrap();
+        add_flags(&mut y, &v).unwrap();
+        check_flags(&y, &v).unwrap();
+        let db: Db = Db::from_list(&y).unwrap();
+        let done = |st: &State, id: &str| -> Option<bool> { expr::truth(&db, st, hash_name(&done_exp(id)), 0) };
+        let mut all: State = State::new();
+        for (c, (patch, _, _)) in v[1..].iter().zip(PATCHES) {
+            assert_eq!(c.id, format!("OOTRR_Beans_{patch}"));
+            let plant: String = c.gates()[0].clone();
+            assert!(plant.starts_with("IsPlantedMagicBean_SmallFarm."), "{plant}");
+            for (planted, beaten) in [(false, false), (true, false), (false, true), (true, true)] {
+                let mut st: State = State::new();
+                st.v.insert(hash_name(&plant), V::B(planted));
+                st.v.insert(hash_name(&flag(patch)), V::B(beaten));
+                assert_eq!(done(&st, &c.id), Some(planted && beaten), "{patch} {planted} {beaten}");
+            }
+            assert_eq!(done(&all, "OOTRR_Beans"), Some(false), "{patch}");
+            all.v.insert(hash_name(&plant), V::B(true));
+            all.v.insert(hash_name(&flag(patch)), V::B(true));
+        }
+        assert_eq!(done(&all, "OOTRR_Beans"), Some(true));
     }
 
     #[test]
@@ -1261,7 +1296,7 @@ mod tests {
     fn feat_a_triforce_hunt_build_has_the_piece_counter_before_its_card_reads_it() {
         let order: Vec<&str> = crate::slice::stages::STAGES.iter().map(|s| s.0).collect();
         let at = |n: &str| -> usize { order.iter().position(|x| *x == n).unwrap() };
-        for before in ["boss souls", "silver rupee rooms", "triforce hunt", "start defaults"] {
+        for before in ["boss souls", "silver rupee rooms", "triforce hunt", "start defaults", "bean patch flags"] {
             assert!(at(before) < at("threads of time keys"), "{before}");
         }
         let Some(mut rf) = real() else { return };
@@ -1273,6 +1308,7 @@ mod tests {
         let mut more: Vec<Out> = Vec::new();
         crate::triforce::stage(&mut rf, HUNT, std::path::Path::new("no staged folder"), &mut more).unwrap();
         crate::start_defaults::stage(&mut rf, &mut more, &crate::boss_kills::edits()).unwrap();
+        crate::bean_gold::stage_flags(&mut rf, &mut more).unwrap();
         stage(&mut rf, &mut more, &log).unwrap();
         for lang in crate::hints::languages(&rf).unwrap() {
             let o: &Out = more.iter().find(|o| o.path == lang).unwrap();

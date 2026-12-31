@@ -123,6 +123,7 @@ pub mod fire_gorons;
 pub mod merchant_prices;
 pub mod mod_merge;
 pub mod mod_out;
+pub mod bean_gold;
 pub mod bean_text;
 pub mod prize_text;
 pub mod sage_order;
