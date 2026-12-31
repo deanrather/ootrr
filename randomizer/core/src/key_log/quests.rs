@@ -12,6 +12,7 @@ mod mighty_foes;
 mod minigames;
 mod silver;
 mod skulltula;
+mod trading;
 
 pub fn all(p: &Plan) -> Res<Vec<Quest>> {
     Ok([
@@ -19,6 +20,7 @@ pub fn all(p: &Plan) -> Res<Vec<Quest>> {
         master_sword::quests(p)?,
         goals::quests(p)?,
         skulltula::quests(p)?,
+        trading::quests(p)?,
         minigames::quests(p)?,
         mighty_foes::quests(p)?,
         keys::quests(p)?,
