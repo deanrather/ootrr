@@ -189,7 +189,7 @@ const BUBBLE_FREE_FLIGHT_AI_PARAMS: &[ParamDef] = &[
 
 const KNIGHT_WAKE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "key", title: "Wake Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrKnightWake"), tried: Tried::Yes, choices: &[], note: "" },
-    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("awake"), tried: Tried::Yes, choices: &[ParamDefault::Str("awake"), ParamDefault::Str("asleep")], note: "awake = wakes immediately; asleep = stays seated until Link enters Wake Radius." },
+    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("awake"), tried: Tried::Yes, choices: &[ParamDefault::Str("awake"), ParamDefault::Str("asleep")], note: "awake = wakes immediately, asleep = stays seated until Link enters Wake Radius." },
     ParamDef { key: "radius", title: "Wake Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(9.0), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "bone_name", title: "Center Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Spine_2"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "init_val", title: "Default Awake", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },

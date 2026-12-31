@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::Path as P;
 
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
@@ -169,7 +169,7 @@ pub fn patch_actor_pack(raw: &[u8]) -> Res<Vec<u8>> {
     write(&es)
 }
 
-pub fn stage_late(rf: &mut Romfs, late: &mut Vec<Out>, work: &Path) -> Res<()> {
+pub fn stage_late(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
     let mut cond_slot: Option<Node> = None;
     stage_late_file(rf, late, work, SCHEDULE_PACK, |raw| {
         let (out, cond): (Vec<u8>, Node) = patch_schedule_pack(raw)?;

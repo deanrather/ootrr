@@ -25,7 +25,7 @@ use words::Tt;
 const MODULE_END: &str = ".action.basicattack.module.ainb";
 const FIGHT_END: &str = "_LandBattle.actionseq.root.ainb";
 const NO_ANIMATION: &str = "Missing required animation clip";
-const NOT_READ: &str = "Could not read back the edited fight; showing the unmodified fight";
+const NOT_READ: &str = "Could not read back the edited fight, showing the unmodified fight";
 const FOLLOW: &str = "Aims the shockwave along current facing direction every frame of this action";
 
 pub struct Inputs<'a> {
