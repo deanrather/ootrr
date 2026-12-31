@@ -3,8 +3,8 @@ use crate::ainb::graft::SIMULTANEOUS;
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
-use crate::flair::gameover::{add_choice, add_stop, append_kid, in_bool_const, source_of, str_val, BOOL, BOOL_SELECTOR, MASTER_NODE, S32, STOP_ANIM_NODE, STR, VISIBLE_NODE};
-use crate::flair::hud::{HUD_HIDDEN_FRAME, HUD_OWN_ANIM, HUD_SHOWN_FRAME};
+use crate::flair::gameover::{add_choice, add_stop, add_subtitle_query, add_toggle, append_kid, in_bool_const, source_of, str_val, subtitle_query, BOOL, BOOL_SELECTOR, MASTER_NODE, S32, STOP_ANIM_NODE, STR, VISIBLE_NODE};
+use crate::flair::hud::{HUD_HIDDEN_FRAME, HUD_OWN_ANIM, HUD_SHOWN_FRAME, HUD_TOGGLE_ANIM};
 use crate::qol::{edit_plain, edit_zs, Have};
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -208,6 +208,9 @@ pub fn flair_open(raw: &[u8]) -> Res<Vec<u8>> {
     }
     let own: usize = add_stop(&mut a, HUD_OWN_ANIM.0, HUD_SHOWN_FRAME, "ootrr-quick-swap#open-own")?;
     append_kid(&mut a, master, own)?;
+    let parent: usize = host(&a, OPEN_NODE)?;
+    let row: usize = add_stop(&mut a, HUD_TOGGLE_ANIM.0, HUD_SHOWN_FRAME, "ootrr-quick-swap#open-flair")?;
+    append_kid(&mut a, parent, row)?;
     finish(&a, "open with flair")
 }
 
@@ -220,6 +223,12 @@ pub fn flair_close(raw: &[u8]) -> Res<Vec<u8>> {
     }
     let own: usize = add_stop(&mut a, HUD_OWN_ANIM.0, HUD_HIDDEN_FRAME, "ootrr-quick-swap#close-own")?;
     a.params[sel].plugs[at].a = own as u32;
+    let parent: usize = host(&a, CLOSE_NODE)?;
+    let subtitles: usize = match subtitle_query(&a)? {
+        Some(q) => q,
+        None => add_subtitle_query(&mut a)?,
+    };
+    add_toggle(&mut a, parent, subtitles, HUD_TOGGLE_ANIM.0, HUD_SHOWN_FRAME, HUD_HIDDEN_FRAME)?;
     finish(&a, "close with flair")
 }
 
@@ -287,6 +296,20 @@ mod tests {
     fn stops(a: &Ainb, i: usize, anim: &str, frame: f32) -> bool {
         let at: Option<f32> = a.find_in(i, F32, "Frame").and_then(|g| a.input(F32, g)).and_then(|x: Input| x.val.get(..4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])));
         a.el_name(i) == STOP_ANIM_NODE && a.in_str(i, "ScreenName") == Some(HUD) && a.in_str(i, "AnimationName") == Some(anim) && at == Some(frame)
+    }
+
+    fn flair_row(a: &Ainb, i: usize, mode: &str, subtitles: bool) -> Vec<bool> {
+        if a.in_str(i, "AnimationName") == Some(HUD_TOGGLE_ANIM.0) {
+            let shown: bool = stops(a, i, HUD_TOGGLE_ANIM.0, HUD_SHOWN_FRAME);
+            assert!(shown || stops(a, i, HUD_TOGGLE_ANIM.0, HUD_HIDDEN_FRAME), "element {i}");
+            return vec![shown];
+        }
+        if a.el_type(i) == BOOL_SELECTOR {
+            let (query, yes, no): (&str, usize, usize) = choice(a, i);
+            let on: bool = if source_of(a, i, BOOL, "Input") == subtitle_query(a).unwrap() { subtitles } else { query == mode };
+            return flair_row(a, if on { yes } else { no }, mode, subtitles);
+        }
+        kids(a, i).into_iter().flat_map(|k| flair_row(a, k, mode, subtitles)).collect()
     }
 
     fn shape(a: &Ainb, i: usize) -> Vec<String> {
@@ -643,6 +666,26 @@ mod tests {
         let mut names: Vec<String> = seen.into_iter().collect();
         names.sort();
         assert_eq!(names, [STOP_ANIM_NODE, LAYER_NODE, VISIBLE_NODE, PARTS_NODE, MASTER_NODE, PRO_NODE, "type 3", "type 7"]);
+    }
+
+    #[test]
+    fn feat_real_romfs_the_flair_row_always_shows_on_the_wheel_and_follows_subtitles_when_it_closes_in_every_mode() {
+        let Some(rf) = romfs() else {
+            return;
+        };
+        let raw: Vec<u8> = rf.read(CLOSE).unwrap();
+        let game_query: Option<usize> = subtitle_query(&Ainb::parse(&raw).unwrap()).unwrap();
+        assert!(game_query.is_some(), "the close graph of the game asks for subtitles itself");
+        let open: Ainb = Ainb::parse(&flair_open(&patch_open(&rf.read(OPEN).unwrap()).unwrap()).unwrap()).unwrap();
+        let close: Ainb = Ainb::parse(&flair_close(&patch_close(&raw).unwrap()).unwrap()).unwrap();
+        assert_eq!(subtitle_query(&close).unwrap(), game_query, "the edit must reuse the game's own query");
+        let (opened, closed): (usize, usize) = (host(&open, OPEN_NODE).unwrap(), host(&close, CLOSE_NODE).unwrap());
+        for mode in ["Normal", PRO_NODE, MASTER_NODE] {
+            for subtitles in [true, false] {
+                assert_eq!(flair_row(&open, opened, mode, subtitles), [true], "open, {mode}, subtitles {subtitles}");
+                assert_eq!(flair_row(&close, closed, mode, subtitles), [subtitles], "close, {mode}, subtitles {subtitles}");
+            }
+        }
     }
 
     #[test]
