@@ -505,7 +505,6 @@ pub struct Add {
     pub behavior: Option<String>,
 }
 
-pub const MAX_EXTRAS_PER_ROOM: usize = 12;
 pub const EXTRA_MINIBOSS_PCT: i64 = 400;
 pub const NEAR_RADIUS_SQ: f64 = 80.0 * 80.0;
 pub const MAX_NEAR_ENEMIES: usize = 120;
@@ -668,11 +667,22 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
     let mut rng: Rng = Rng::from_text(&format!("enemy-extra|{seed}"));
     rng.shuffle(&mut pool);
     let share: f64 = (extra_pct as f64 / 900.0).clamp(0.0, 1.0);
-    let take: usize = ((pool.len() as f64) * share).round() as usize;
+    let mut sizes: Map<(&str, Option<i64>, u8), usize> = Map::new();
+    for p in &pool {
+        *sizes.entry((p.map.as_str(), p.room, p.age as u8)).or_insert(0) += 1;
+    }
+    let mut taken: Map<(&str, Option<i64>, u8), usize> = Map::new();
     let mut near: Near<'_> = Near::of(d, &always);
-    let mut active: Vec<&Placement> = Vec::with_capacity(always.len() + take);
+    let mut active: Vec<&Placement> = Vec::with_capacity(always.len() + pool.len());
     active.extend(always);
-    for p in pool.into_iter().take(take) {
+    for p in pool {
+        let hall: (&str, Option<i64>, u8) = (p.map.as_str(), p.room, p.age as u8);
+        let take: usize = ((sizes.get(&hall).copied().unwrap_or(0) as f64) * share).round() as usize;
+        let n: &mut usize = taken.entry(hall).or_insert(0);
+        if *n >= take {
+            continue;
+        }
+        *n += 1;
         if near.allows(p.map.as_str(), p.age, p.pos) {
             near.push(p.map.as_str(), p.age, p.pos);
             active.push(p);
@@ -1632,7 +1642,7 @@ mod tests {
         }
         let best: usize = by.values().copied().max().unwrap_or(0);
         println!("MAX-ROOM-EXTRAS at 10x: {best}");
-        assert!(best > MAX_EXTRAS_PER_ROOM, "expected a dungeon room with more than {MAX_EXTRAS_PER_ROOM} extras, got {best}");
+        assert!(best > 12, "expected a dungeon room with more than 12 extras, got {best}");
     }
 
     fn extras_over_cap(d: &Data, adds: &[Add], kind: &str, limit: usize) -> usize {
@@ -1659,7 +1669,8 @@ mod tests {
         for a in extras("cap-probe", Mix::PureRandom, 900, d).unwrap() {
             *counts.entry(a.kind).or_insert(0) += 1;
         }
-        let kind: &str = d.placeable().iter().filter(|k| k.source == Source::Custom).map(|k| k.id.as_str()).max_by_key(|k| counts.get(*k).copied().unwrap_or(0)).unwrap();
+        let own: Set<String> = (0..ed::extra_fill_count()).flat_map(|i| ed::extra_fill(i).unwrap()).map(|p| extra_kind_remap(&p.kind).to_string()).collect();
+        let kind: &str = d.placeable().iter().filter(|k| k.source == Source::Custom && !own.contains(&k.id)).map(|k| k.id.as_str()).max_by_key(|k| counts.get(*k).copied().unwrap_or(0)).unwrap();
         let mut alt: Data = d.clone();
         alt.kinds.get_mut(kind).unwrap().max_per_room = Some(1);
         let (mut free, mut capped, mut dark): (usize, usize, usize) = (0, 0, 0);
@@ -2360,12 +2371,16 @@ mod tests {
                     let fill: Vec<Placement> = ed::extra_fill(extra_fill_index(&seed)).unwrap();
                     let kept: Set<&str> = ex.adds.iter().map(|a| a.id.as_str()).collect();
                     let j: Joints<'_> = with_extras(d, &seed, &plan.picks, &ex.adds);
+                    let mut held: ExtraCaps<'_> = ExtraCaps::of(d);
+                    for a in &ex.adds {
+                        held.put(a.map.as_str(), a.room, a.age, a.kind.as_str());
+                    }
                     for a in free.adds.iter().filter(|a| !kept.contains(a.id.as_str())) {
                         let p: &Placement = d.placements.iter().chain(fill.iter()).find(|p| p.id == a.id).unwrap();
                         let ok: Vec<&Kind> = d
                             .placeable()
                             .into_iter()
-                            .filter(|k| (!k.is_miniboss() || extra_miniboss_allowed(900, p)) && gate_refusal(d, k, p).is_none() && age_fits(d, k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p))
+                            .filter(|k| (!k.is_miniboss() || extra_miniboss_allowed(900, p)) && gate_refusal(d, k, p).is_none() && age_fits(d, k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p) && held.allows(d, p.map.as_str(), p.room, p.age, &k.id))
                             .collect();
                         let costs: Vec<(&str, u32)> = ok.iter().map(|k| (k.id.as_str(), k.joint_count)).collect();
                         println!("LEFT {seed} {} {} {:?} {:?} {:?}: {costs:?}", p.id, p.kind, p.room, p.pos, p.spot.as_ref().unwrap().offers);

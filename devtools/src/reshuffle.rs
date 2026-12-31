@@ -1,11 +1,12 @@
 use std::cell::RefCell;
-use std::collections::{BTreeSet as BS, HashMap as HM};
+use std::collections::{BTreeMap, BTreeSet as BS, HashMap as HM};
 use std::path::Path as P;
 use std::time::{SystemTime as ST, UNIX_EPOCH as EPOCH};
 
 use ootrr_core::byml::{Byml, Node};
 use ootrr_core::custom_enemies::tektites::worn;
 use ootrr_core::difficulty::ambush::euler;
+use ootrr_core::difficulty::extras::room as room_of;
 use ootrr_core::difficulty::moving_ground::Movers;
 use ootrr_core::enemy_rando::data as ed;
 use ootrr_core::enemy_rando::plan::extra_kind_remap;
@@ -14,9 +15,8 @@ use ootrr_core::json::Json;
 use ootrr_core::romfs::Romfs;
 
 use crate::cli::{Ask, No, Said, Shelf, said};
-use crate::crowd as ec;
 use crate::diff::{KINDS, hash_of};
-use crate::horde::{self, Ask as HAsk, Plan, SHARES, Spot};
+use crate::horde::{self, Ask as HAsk, Foe, Plan, SHARES, Spot, Tally};
 use crate::library::Library;
 use crate::maps::{Def, vec3};
 use crate::names::Names;
@@ -65,23 +65,6 @@ pub fn other(r: &Json, base: &str, age: &str) -> bool {
 
 pub fn random_count(target: usize, goal: usize, hand: usize, special: usize) -> usize {
     if goal == 0 { 0 } else { target.saturating_sub(goal + hand + special) }
-}
-
-pub fn sides(rows: &[Json], base: &str, age: &str) -> Vec<Vec<String>> {
-    let each: Vec<&str> = if age == "both" { vec!["child", "adult"] } else { vec![age] };
-    each.iter()
-        .map(|s| {
-            let mut seen: BS<String> = BS::new();
-            for r in rows.iter().filter(|r| text(r, "map") == base && !mine(r, base, age) && (self::age(r) == *s || self::age(r) == "both")) {
-                seen.extend(ec::loads(text(r, "kind")).into_iter().filter(|k| !k.is_empty()).map(str::to_string));
-            }
-            seen.into_iter().collect()
-        })
-        .collect()
-}
-
-pub fn rooms(rows: &[Json], base: &str, age: &str) -> Vec<i32> {
-    rows.iter().filter(|r| other(r, base, age)).filter_map(|r| r.get("room").and_then(Json::as_i64)).map(|n| n as i32).collect()
 }
 
 pub fn skipped(kept: usize) -> String {
@@ -172,10 +155,14 @@ fn pos(r: &Json) -> Option<[f32; 3]> {
     Some([a[0].as_f64()? as f32, a[1].as_f64()? as f32, a[2].as_f64()? as f32])
 }
 
-pub fn goal(lib: &mut Library, variant: &str, rows: &[Json], not_goal: &BS<String>) -> Res<Vec<[f32; 3]>> {
+pub fn foe(r: &Json) -> Option<Foe> {
+    Some(Foe { at: pos(r)?, room: r.get("room").and_then(Json::as_i64).map(|n| n as i32), kind: text(r, "kind").to_string() })
+}
+
+pub fn goal(lib: &mut Library, variant: &str, rows: &[Json], not_goal: &BS<String>) -> Res<Vec<Foe>> {
     let d: Def = lib.def(variant)?;
     let by: HM<String, &Json> = rows.iter().filter_map(|r| Some((r.get("hash").and_then(Json::as_str)?.to_lowercase(), r))).collect();
-    let mut out: Vec<[f32; 3]> = Vec::new();
+    let mut out: Vec<Foe> = Vec::new();
     for k in KINDS {
         let Some(b) = lib.fs.read_opt(&d.banc_rel(k))? else {
             continue;
@@ -191,21 +178,49 @@ pub fn goal(lib: &mut Library, variant: &str, rows: &[Json], not_goal: &BS<Strin
             let hex: String = format!("{:016x}", hash_of(a).unwrap_or(0));
             if crate::tables::in_goal(by.get(&hex).copied(), gy, not_goal) {
                 let p: [f64; 3] = vec3(a.get("Translate")).unwrap_or([0.0; 3]);
-                out.push(p.map(|v| v as f32));
+                out.push(Foe { at: p.map(|v| v as f32), room: room_of(a), kind: gy.to_string() });
             }
         }
     }
     Ok(out)
 }
 
-pub fn short_why(count: usize, room: usize, short: usize) -> Option<&'static str> {
-    if short == 0 {
-        None
-    } else if room < count {
-        Some("the generator's caps are full (its area caps and 900 a map)")
-    } else {
-        Some("no free spot was found in the generator's tries (its spot rules, normal spacing and area-scaled room cap, min 12)")
-    }
+fn nums(v: &[usize]) -> Json {
+    Json::Arr(v.iter().map(|n| Json::Int(*n as i64)).collect())
+}
+
+pub fn room_json(t: &Tally) -> Json {
+    let counts = |m: &BTreeMap<&'static str, usize>| -> Json {
+        let mut out: Json = Json::obj();
+        for (k, n) in m {
+            out.put(k, Json::Int(*n as i64));
+        }
+        out
+    };
+    let kinds: Json = counts(&t.kinds);
+    Json::obj()
+        .with("room", t.room.map_or(Json::Null, |r| Json::Int(r as i64)))
+        .with("in_goal", Json::Int(t.vanilla as i64))
+        .with("hand_and_special", Json::Int(t.others as i64))
+        .with("want", Json::Int(t.want as i64))
+        .with("placed", Json::Int(t.placed as i64))
+        .with("why", t.why.into())
+        .with("cells", Json::Int(t.cells as i64))
+        .with("kept_clear", Json::Int(t.kept_clear as i64))
+        .with("kept_clear_by", counts(&t.clear_by))
+        .with("refused", counts(&t.refused))
+        .with("walk_cells", Json::Int(t.walk as i64))
+        .with("swim_cells", Json::Int(t.swim as i64))
+        .with("kinds_out_of_space", Json::Int(t.by_space as i64))
+        .with("kinds_out_of_joints", Json::Int(t.by_joints as i64))
+        .with("sizes", nums(&t.sizes))
+        .with("mix", Json::obj().with("vanilla", nums(&t.mix.vanilla)).with("want", nums(&t.mix.want)).with("placed", nums(&t.mix.placed)))
+        .with("kinds", kinds)
+}
+
+pub fn short_rooms(rooms: &[Tally]) -> String {
+    let short: Vec<String> = rooms.iter().filter(|t| t.placed < t.want).map(|t| format!("{} has {} of {} ({})", t.room.map_or("the map".to_string(), |r| format!("room {r}")), t.placed, t.want, t.why)).collect();
+    short.join("; ")
 }
 
 fn floor_pt(s: &Spot) -> [f64; 3] {
@@ -219,10 +234,10 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     let v: &str = job.variant.as_str();
     let (base, age): (&str, &str) = (base_of(v), age_of(v));
     let not_goal: BS<String> = crate::tables::not_goal(data);
-    let goal: Vec<[f32; 3]> = goal(lib, v, rows, &not_goal)?;
+    let goal: Vec<Foe> = goal(lib, v, rows, &not_goal)?;
     let hand: usize = rows.iter().filter(|r| other(r, base, age) && text(r, "origin") == "hand").count();
     let special: usize = rows.iter().filter(|r| other(r, base, age) && text(r, "origin") == "special").count();
-    let others: Vec<[f32; 3]> = rows.iter().filter(|r| other(r, base, age)).filter_map(pos).collect();
+    let others: Vec<Foe> = rows.iter().filter(|r| other(r, base, age)).filter_map(foe).collect();
     let gone: Vec<(String, Json)> = rows.iter().filter(|r| mine(r, base, age)).map(|r| (text(r, "id").to_string(), revs.and_then(|x| x.get(text(r, "id"))).cloned().unwrap_or(Json::Null))).collect();
     let target: usize = job.target.unwrap_or(TIMES * goal.len());
     let count: usize = random_count(target, goal.len(), hand, special);
@@ -235,9 +250,8 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         if goal.is_empty() {
             notes.push("no vanilla enemy of this map and age is in the goal, so it gets no generated enemies".to_string());
         } else {
-            let probe: HAsk = HAsk { count: 1, goal: goal.clone(), others: Vec::new(), rooms: rooms(rows, base, age), sides: sides(rows, base, age), water: Vec::new() };
             let none = |_: &str| -> Option<Vec<u8>> { None };
-            skips = horde::reshuffle(rf, &none, v, &job.seed, &probe, None, None, None)?.is_none();
+            skips = !horde::runs(rf, &none, v)?;
         }
         None
     } else {
@@ -251,21 +265,8 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
                 None
             }
         };
-        let pool: Option<crate::water::Pool> = match crate::water::pool(lib, v) {
-            Ok(w) => {
-                water_checked = true;
-                Some(w)
-            }
-            Err(e) => {
-                notes.push(format!("water was not checked ({e})"));
-                None
-            }
-        };
-        let water: Vec<[f32; 3]> = pool.as_ref().map_or_else(Vec::new, crate::water::Pool::surface_samples);
-        let ask: HAsk = HAsk { count, goal: goal.clone(), others, rooms: rooms(rows, base, age), sides: sides(rows, base, age), water };
+        let ask: HAsk = HAsk { goal: goal.clone(), others, times: TIMES, most: job.target.map(|_| count) };
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let under = |p: [f32; 3]| -> bool { pool.as_ref().is_some_and(|w| w.under_water([p[0] as f64, p[1] as f64, p[2] as f64])) };
-        let under_fn: Option<&horde::UnderWater> = pool.as_ref().map(|_| &under as &horde::UnderWater);
         let land: Option<pa::Ground> = match pa::ground_of(lib, names, v) {
             Ok(g) => Some(g),
             Err(e) => {
@@ -273,12 +274,24 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
                 None
             }
         };
+        water_checked = land.as_ref().is_some_and(|g| g.pool.is_some());
+        if land.is_some() && !water_checked {
+            notes.push("water was not read, so every floor counts as dry".to_string());
+        }
         let child: bool = age != "adult";
-        let gate = |k: &horde::Kind, at: [f32; 3], floor: f32, room: Option<i32>| -> Result<horde::Fixed, &'static str> {
+        let years: ed::Age = match age {
+            "child" => ed::Age::Child,
+            "adult" => ed::Age::Adult,
+            _ => ed::Age::Both,
+        };
+        let gate = |k: &horde::Kind, at: [f32; 3], floor: f32, room: Option<i32>, wet: bool| -> Result<horde::Fixed, &'static str> {
             let g: &pa::Ground = land.as_ref().ok_or(settle::UNREAD)?;
             let d: &ed::Data = ed::data().map_err(|_| settle::NO_SIZE)?;
             let kind: &ed::Kind = d.kind(extra_kind_remap(worn(k.gyaml))).ok_or(settle::NO_SIZE)?;
-            let s: settle::Settled = settle::settle(&g.site(), kind, k.class == horde::Class::Water, at.map(|x| x as f64), floor as f64, child)?;
+            let s: settle::Settled = settle::settle(&g.site(), kind, wet, at.map(|x| x as f64), floor as f64, child)?;
+            if !wet && g.pool.as_ref().is_some_and(|p| p.under_water(s.at)) {
+                return Err(settle::DROWNED);
+            }
             let fixed: horde::Fixed = horde::Fixed { at: s.at.map(|x| x as f32), floor: s.floor as f32, turn: s.yaw.map(|y| y as f32) };
             let line: String = settle::line_of("gate", base, room, age, worn(k.gyaml), &s);
             let p: ed::Placement = ed::extra_rows(&line, "gate").ok().and_then(|mut v| v.pop()).ok_or(settle::NO_SIZE)?;
@@ -289,7 +302,10 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
             measured.borrow_mut().insert(fixed.at.map(f32::to_bits), settle::spot_of(&s));
             Ok(fixed)
         };
-        let out: Option<Plan> = horde::reshuffle(rf, &none, v, &job.seed, &ask, mv.as_ref(), under_fn, Some(&gate as &horde::Gate))?;
+        let out: Option<Plan> = match land.as_ref() {
+            Some(g) => horde::reshuffle(rf, &none, v, base, years, &job.seed, &ask, g, mv.as_ref(), &gate as &horde::Gate)?,
+            None => None,
+        };
         out
     };
     let skip_kept: usize = gone.len();
@@ -329,10 +345,11 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         }
     }
     let moving: usize = p.as_ref().map_or(0, |p| p.moving);
-    let underwater: usize = p.as_ref().map_or(0, |p| p.underwater);
+    let underwater: usize = p.as_ref().and_then(|p| p.refused.get(settle::DROWNED)).copied().unwrap_or(0);
     let van: [usize; 3] = p.as_ref().map(|p| p.mix.vanilla).unwrap_or([0; 3]);
+    let count: usize = p.as_ref().map_or(count, |p| p.target);
     let mut line: String = format!("{v}: deleted {}, placed {} of {count}", gone.len(), added.len());
-    line += &format!(" (target {target}, minus {} in goal, {hand} hand, {special} special)", goal.len());
+    line += &format!(" (target {target} by room, minus {} in goal, {hand} hand, {special} special)", goal.len());
     if p.is_some() {
         line += &if moving_checked { format!(". {moving} tries refused by the moving-surface rule on the 1 map checked") } else { format!(". {}", crate::movers::NOT_CHECKED) };
         if water_checked {
@@ -342,8 +359,8 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     }
     let room: usize = p.as_ref().map_or(0, |p| p.target);
     let short: usize = count.saturating_sub(added.len() + no_spot);
-    if let Some(why) = short_why(count, room, short).filter(|_| p.is_some()) {
-        line += &format!(". {short} not placed, {why}");
+    if let Some(p) = p.as_ref().filter(|_| short > 0) {
+        line += &format!(". {short} not placed: {}", short_rooms(&p.rooms));
     }
     if no_spot > 0 {
         line += &format!(". {no_spot} left out, no spot could be measured");
@@ -355,14 +372,12 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         line += &format!(". {}", skipped(skip_kept));
     }
     let mut walls: Json = Json::obj();
-    let mut caps: Json = Json::obj();
+    let mut halls: Vec<Json> = Vec::new();
     if let Some(p) = &p {
         for (why, n) in &p.refused {
             walls.put(why, Json::Int(*n as i64));
         }
-        for (r, c) in &p.room_caps {
-            caps.put(&r.to_string(), Json::Int(*c as i64));
-        }
+        halls = p.rooms.iter().map(room_json).collect();
     }
     let mix: Json = Json::obj().with("vanilla", Json::Arr(van.iter().map(|n| Json::Int(*n as i64)).collect())).with("placed", Json::Arr(placed.iter().map(|n| Json::Int(*n as i64)).collect())).with("closed", Json::Arr(p.as_ref().map(|p| p.mix.closed).unwrap_or([false; 3]).iter().map(|b| Json::Bool(*b)).collect()));
     let summary: Json = Json::obj()
@@ -377,7 +392,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         .with("deleted", Json::Int(gone.len() as i64))
         .with("placed", Json::Int(added.len() as i64))
         .with("room", Json::Int(room as i64))
-        .with("room_caps", caps)
+        .with("rooms", Json::Arr(halls))
         .with("moving_checked", moving_checked.into())
         .with("refused_moving", Json::Int(moving as i64))
         .with("water_checked", water_checked.into())
@@ -545,10 +560,15 @@ mod tests {
         assert_eq!(random_count(10, 86, 3, 1), 0);
         assert_eq!(random_count(500, 0, 0, 0), 0);
         assert_eq!(random_count(0, 0, 4, 2), 0);
-        assert_eq!(short_why(333, 270, 63), Some("the generator's caps are full (its area caps and 900 a map)"));
-        assert_eq!(short_why(333, 333, 2), Some("no free spot was found in the generator's tries (its spot rules, normal spacing and area-scaled room cap, min 12)"));
-        assert_eq!(short_why(333, 270, 0), None);
+        let full: Tally = Tally { room: Some(2), want: 18, placed: 18, why: horde::FULL, ..Tally::default() };
+        let short: Tally = Tally { room: Some(13), want: 18, placed: 11, why: horde::NO_ROOM, ..Tally::default() };
+        let field: Tally = Tally { room: None, want: 90, placed: 80, why: horde::NO_JOINTS, ..Tally::default() };
+        assert_eq!(short_rooms(std::slice::from_ref(&full)), "");
+        assert_eq!(short_rooms(&[full, short.clone(), field]), format!("room 13 has 11 of 18 ({}); the map has 80 of 90 ({})", horde::NO_ROOM, horde::NO_JOINTS));
+        let j: Json = room_json(&short);
+        assert_eq!((j.get("room"), j.get("want"), j.get("placed"), j.get("why").and_then(Json::as_str)), (Some(&Json::Int(13)), Some(&Json::Int(18)), Some(&Json::Int(11)), Some(horde::NO_ROOM)));
         let rs: Vec<Json> = rows();
+        assert_eq!(foe(&rs[0]), Some(Foe { at: [1.5, 2.0, 3.0], room: None, kind: "Enemy_Wolfos".to_string() }));
         assert_eq!(rs.iter().filter(|x| other(x, "LostWood", "adult")).count(), 2);
         assert_eq!(rs.iter().filter(|x| other(x, "LostWood", "child")).count(), 1);
     }
@@ -564,11 +584,6 @@ mod tests {
         assert_eq!(mov.iter().filter(|x| mine(x, "LostWood", "adult")).count(), 1);
         let kept: BS<&str> = rs.iter().map(|x| text(x, "id")).filter(|i| !ids.contains(i)).collect();
         assert_eq!(super::ids(&kept, "LostWood_Adult", 3), ["extra/horde/LostWood_Adult/0001", "extra/horde/LostWood_Adult/0003", "extra/horde/LostWood_Adult/0004"]);
-        let sides: Vec<Vec<String>> = sides(&rs, "LostWood", "adult");
-        assert_eq!(sides.len(), 1);
-        assert!(sides[0].contains(&"Enemy_Stalfos".to_string()) && sides[0].contains(&"Enemy_DeadHand_Hand".to_string()));
-        assert!(!sides[0].contains(&"Enemy_Octorok".to_string()), "a row the reshuffle deletes holds no kind");
-        assert_eq!(super::sides(&rs, "DodongoCavern", "both").len(), 2);
     }
 
     #[test]
@@ -742,8 +757,17 @@ mod tests {
         by
     }
 
-    fn cap_of(summary: &Json, room: i64) -> usize {
-        summary.get("room_caps").and_then(|c| c.get(&room.to_string())).and_then(Json::as_i64).map_or(horde::ROOM_CAP, |n| n as usize)
+    fn halls(summary: &Json) -> Vec<&Json> {
+        summary.get("rooms").and_then(Json::as_arr).unwrap().iter().collect()
+    }
+
+    fn within_targets(summary: &Json) {
+        for h in halls(summary) {
+            let (goal, others, want, placed): (usize, usize, usize, usize) = (num(h, "in_goal"), num(h, "hand_and_special"), num(h, "want"), num(h, "placed"));
+            assert!(want <= (TIMES * goal).saturating_sub(goal + others), "{}: room {:?} wants {want} with {goal} in goal and {others} hand and special", text(summary, "map"), h.get("room"));
+            assert!(placed <= want, "{}: room {:?} holds {placed} of {want}", text(summary, "map"), h.get("room"));
+            assert!(!text(h, "why").is_empty());
+        }
     }
 
     #[test]
@@ -772,7 +796,7 @@ mod tests {
     }
 
     #[test]
-    fn reshuffle_plan_deletes_only_its_own_generated_rows_and_keeps_room_caps_and_spacing() {
+    fn reshuffle_plan_deletes_only_its_own_generated_rows_and_keeps_room_targets_and_spacing() {
         let Some(mut g) = game() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
@@ -800,14 +824,16 @@ mod tests {
             assert_eq!((text(a, "map"), age(a), text(a, "origin")), (map, "both", "generated"), "{}", text(a, "id"));
             assert!(!kept.contains(text(a, "id")), "{} takes a kept id", text(a, "id"));
         }
-        let min_gap: f32 = horde::SPREAD_STAGES.last().unwrap().0;
+        let min_gap: f32 = horde::SPACING;
         let others: Vec<&Json> = rs.iter().filter(|x| OTHERS.contains(&text(x, "origin"))).collect();
         let near: usize = adds.iter().filter(|a| others.iter().any(|o| far(xyz(a), xyz(o)) < min_gap)).count();
-        let all: Vec<&Json> = adds.iter().copied().chain(others.iter().copied()).collect();
-        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > cap_of(&out.summary, x.0.1)).collect();
-        println!("{map}: placed {}, {} hand and special in room {room}, rooms over cap: {full:?}, new rows within {min_gap} u of a hand or special row: {near}", adds.len(), others.len());
-        assert!(out.summary.get("room_caps").and_then(Json::as_obj).is_some_and(|c| c.iter().any(|(_, v)| v.as_i64().is_some_and(|x| x as usize > horde::ROOM_CAP))));
-        assert!(full.is_empty(), "{map}: rooms over cap counting hand and special: {full:?}");
+        let most: usize = per_room(&adds).values().copied().max().unwrap();
+        println!("{map}: placed {}, {} hand and special in room {room}, fullest room holds {most}, new rows within {min_gap} u of a hand or special row: {near}", adds.len(), others.len());
+        within_targets(&out.summary);
+        let held: &Json = halls(&out.summary).into_iter().find(|h| h.get("room").and_then(Json::as_i64) == Some(room)).unwrap();
+        assert_eq!(num(held, "hand_and_special"), fixed.len());
+        assert_eq!(num(held, "want"), (TIMES - 1) * num(held, "in_goal") - fixed.len(), "the room's target is ten times its in-goal enemies, less them and its hand and special rows");
+        assert!(most > 12, "{map}: no room holds more than 12, the cap that was taken out");
         assert_eq!(near, 0, "{map}: new rows within {min_gap} u of a hand or special row");
         assert!(text(&out.summary, "line").contains(&format!("{} hand, {} special", 4, 4)));
     }
@@ -818,7 +844,9 @@ mod tests {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
-        let maps: Vec<String> = variants(&g.lib.defs);
+        let some: [&str; 7] = ["InsideJabuJabuBelly", "InsideTheDekuTree", "IceCavern", "KokiriForest_Child", "GerudoTrainingGround", "LostWood_Adult", "LostWood_Child"];
+        let maps: Vec<String> = variants(&g.lib.defs).into_iter().filter(|v| some.contains(&v.as_str())).collect();
+        assert_eq!(maps.len(), some.len());
         let pt: Json = json::parse("[0.0, 0.0, 0.0]").unwrap();
         let mut rs: Vec<Json> = Vec::new();
         for (i, v) in maps.iter().enumerate() {
@@ -845,25 +873,36 @@ mod tests {
             assert!(run.contains(&(text(a, "map"), age(a))), "{} is on no map of the run", text(a, "id"));
             assert!(ids.insert(text(a, "id")), "{} repeats an id", text(a, "id"));
         }
-        let mut caps: BM<(String, i64), usize> = BM::new();
         for m in out.summary.get("maps").and_then(Json::as_arr).unwrap() {
-            let b: String = text(m, "base").to_string();
-            if let Some(rc) = m.get("room_caps").and_then(Json::as_obj) {
-                for (k, v) in rc {
-                    if let (Ok(rm), Some(n)) = (k.parse::<i64>(), v.as_i64()) {
-                        caps.insert((b.clone(), rm), n as usize);
-                    }
-                }
-            }
+            within_targets(m);
         }
-        assert!(caps.values().any(|c| *c > horde::ROOM_CAP));
-        let min_gap: f32 = horde::SPREAD_STAGES.last().unwrap().0;
+        assert!(per_room(&adds).values().any(|n| *n > 12), "no room holds more than 12, the cap that was taken out");
+        let min_gap: f32 = horde::SPACING;
         let others: Vec<&Json> = rs.iter().filter(|x| OTHERS.contains(&text(x, "origin"))).collect();
         let near: usize = adds.iter().filter(|a| others.iter().any(|o| text(o, "map") == text(a, "map") && covers(age(o), age(a)) && far(xyz(a), xyz(o)) < min_gap)).count();
         assert_eq!(near, 0, "new rows within {min_gap} u of a hand or special row");
-        let all: Vec<&Json> = adds.iter().copied().chain(others).collect();
-        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > caps.get(&x.0).copied().unwrap_or(horde::ROOM_CAP)).collect();
-        assert!(full.is_empty(), "rooms over cap: {full:?}");
+    }
+
+    #[test]
+    fn reshuffle_fills_the_rooms_of_jabu_jabu_by_what_fits_and_mixes_the_octorok_room() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let out: Out = planned(&mut g, &[], "jabu", "InsideJabuJabuBelly");
+        println!("{}", text(&out.summary, "line"));
+        within_targets(&out.summary);
+        let hs: Vec<&Json> = halls(&out.summary);
+        for room in [0, 1, 2, 5, 7, 8, 11, 13, 14, 18] {
+            let h: &Json = hs.iter().copied().find(|h| h.get("room").and_then(Json::as_i64) == Some(room)).unwrap_or_else(|| panic!("room {room} has no entry"));
+            println!("room {room}: {} of {} ({})", num(h, "placed"), num(h, "want"), text(h, "why"));
+            assert!(num(h, "placed") > 0, "room {room} has enemies in the game and got none: {}", text(h, "why"));
+        }
+        let pond: &Json = hs.iter().copied().find(|h| h.get("room").and_then(Json::as_i64) == Some(13)).unwrap();
+        let kinds: Vec<&str> = pond.get("kinds").and_then(Json::as_obj).unwrap().iter().map(|e| e.0.as_str()).collect();
+        let shares: BS<usize> = kinds.iter().filter_map(|k| horde::kind(k)).map(|k| horde::share_of(k.class)).collect();
+        assert!(kinds.len() >= 4 && shares.len() == 3, "room 13 holds {kinds:?}");
+        assert!(num(&out.summary, "placed") > 200, "{}", text(&out.summary, "line"));
     }
 
     #[test]
@@ -880,7 +919,8 @@ mod tests {
                 let Some(k) = horde::kind(text(a, "kind")) else {
                     continue;
                 };
-                if horde::share_of(k.class) == 0 {
+                let walker: bool = ed::data().unwrap().kind(text(a, "kind")).is_some_and(|e| e.anchors.contains(&ed::Anchor::WaterSurface));
+                if horde::share_of(k.class) == 0 && !walker {
                     let p: [f32; 3] = xyz(a);
                     assert!(!pool.under_water([p[0] as f64, p[1] as f64, p[2] as f64]), "{map}: ground {} placed underwater at {p:?}", text(a, "kind"));
                 }

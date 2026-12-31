@@ -7,7 +7,6 @@ use crate::horde;
 use ootrr_core::byml::{Byml, Node as Nd};
 use ootrr_core::difficulty::ambush::vec3 as v3;
 use ootrr_core::enemy_rando::data::{self as ed, Anchor, Kind, Origin};
-use ootrr_core::enemy_rando::plan::MAX_EXTRAS_PER_ROOM as ROOM_CAP;
 use ootrr_core::difficulty::extras::{gyaml, pos, room};
 use ootrr_core::difficulty::ground::{self, Ground};
 use ootrr_core::difficulty::horde::map_of;
@@ -168,12 +167,6 @@ fn near(a: [f64; 3], b: [f64; 3]) -> bool {
 }
 
 fn pick(cands: Vec<Cand>, fixed: &[Spot], want: usize) -> Vec<Cand> {
-    let mut used: Map<(String, i64), usize> = Map::new();
-    for f in fixed {
-        if let Some(r) = f.room {
-            *used.entry((f.map.clone(), r)).or_insert(0) += 1;
-        }
-    }
     let mut by_map: Map<&str, Vec<[f64; 3]>> = Map::new();
     for f in fixed {
         by_map.entry(f.map.as_str()).or_default().push(f.pos);
@@ -188,13 +181,6 @@ fn pick(cands: Vec<Cand>, fixed: &[Spot], want: usize) -> Vec<Cand> {
     for i in order {
         if keep.len() >= want {
             break;
-        }
-        if let Some(r) = cands[i].at.room {
-            let n: &mut usize = used.entry((cands[i].at.map.clone(), r)).or_insert(0);
-            if *n >= ROOM_CAP {
-                continue;
-            }
-            *n += 1;
         }
         keep.push(i);
     }
@@ -415,24 +401,14 @@ mod tests {
     }
 
     #[test]
-    fn a_room_never_holds_more_than_the_cap_counting_the_hand_and_special_rows() {
+    fn a_room_takes_every_row_that_keeps_its_distance_whatever_the_count() {
         let fixed: Vec<Spot> = (0..5).map(|i| fix("M", Some(1), 1000.0 + i as f64 * 100.0)).collect();
         let mut cands: Vec<Cand> = (0..40).map(|i| cand("M", Some(1), i as f64 * 10.0)).collect();
-        cands.extend((0..40).map(|i| cand("M", Some(2), i as f64 * 10.0)));
         cands.extend((0..40).map(|i| cand("M", None, i as f64 * 10.0)));
         let got: Vec<Cand> = pick(cands, &fixed, 1000);
         let c: Map<(String, i64), usize> = counts(&got, &fixed);
-        assert_eq!(c[&("M".to_string(), 1)], ROOM_CAP);
-        assert_eq!(c[&("M".to_string(), 2)], ROOM_CAP);
-        assert_eq!(got.iter().filter(|x| x.at.room == Some(1)).count(), ROOM_CAP - 5);
+        assert_eq!(c[&("M".to_string(), 1)], 45);
         assert_eq!(got.iter().filter(|x| x.at.room.is_none()).count(), 40);
-    }
-
-    #[test]
-    fn a_full_room_of_fixed_rows_takes_no_new_row() {
-        let fixed: Vec<Spot> = (0..ROOM_CAP).map(|i| fix("M", Some(3), 1000.0 + i as f64 * 100.0)).collect();
-        let cands: Vec<Cand> = (0..10).map(|i| cand("M", Some(3), i as f64 * 10.0)).collect();
-        assert!(pick(cands, &fixed, 100).is_empty());
     }
 
     #[test]

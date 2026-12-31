@@ -16,6 +16,7 @@ pub const STINGER_DEEP: f64 = 3.0;
 pub const STINGER_SINK: f64 = 1.5;
 pub const SWIM: f64 = 1.0;
 pub const AIR_LEAST: f64 = 0.5;
+pub const OVER_WATER: f64 = 1.0;
 pub const ROOF_MOST: f64 = 10.0;
 pub const ROOF_FLAT: f64 = 0.7;
 pub const WALL_REACH: f64 = 4.0;
@@ -49,6 +50,7 @@ pub const TIGHT: &str = "the space measured there is less than the kind needs";
 pub struct Settled {
     pub at: V3,
     pub floor: f64,
+    pub drop: f64,
     pub yaw: Option<f64>,
     pub stand: Stand,
     pub found: Found,
@@ -169,6 +171,15 @@ pub fn settle(site: &Site, k: &Kind, water: bool, at: V3, floor: f64, child: boo
             let f: f64 = ground(s, x, z, floor)?;
             ([x, f, z], f)
         }
+        Stand::Air if water => {
+            let top: f64 = sound::surface(site.pool, [x, floor, z]).ok_or(NO_POOL)?;
+            let room: f64 = sound::head_of(s, [x, top, z]) - need.1 - 2.0 * FLAT;
+            let lift: f64 = (at[1] - floor).max(OVER_WATER).min(room);
+            if lift < AIR_LEAST {
+                return Err(LOW_AIR);
+            }
+            ([x, top + lift, z], top)
+        }
         Stand::Air => {
             let f: f64 = ground(s, x, z, floor)?;
             let room: f64 = sound::head_of(s, [x, f, z]) - need.1 - 2.0 * FLAT;
@@ -247,7 +258,8 @@ pub fn settle(site: &Site, k: &Kind, water: bool, at: V3, floor: f64, child: boo
     if stand == Stand::Air && sound::clips(&found.touches, size.0, lifted + size.1).is_some() {
         return Err(sound::IN_WALL);
     }
-    Ok(Settled { at: place, floor: base, yaw, stand, found, offers })
+    let drop: f64 = if stand == Stand::Air && water { place[1] - base } else { found.foot.map_or(0.0, |f| (place[1] - f[1]).max(0.0)) };
+    Ok(Settled { at: place, floor: base, drop, yaw, stand, found, offers })
 }
 
 fn anchor_name(a: Anchor) -> &'static str {
@@ -256,14 +268,14 @@ fn anchor_name(a: Anchor) -> &'static str {
 
 pub fn line_of(id: &str, map: &str, room: Option<i32>, age: &str, kind: &str, s: &Settled) -> String {
     let offers: Vec<String> = s.offers.iter().map(|o| format!("{},{},{}", anchor_name(o.0), r3(o.1), r3(o.2))).collect();
-    let drop: f64 = s.found.foot.map_or(0.0, |f| (s.at[1] - f[1]).max(0.0));
+    let drop: f64 = s.drop;
     format!("{id}\t{map}\t{}\t{age}\t{kind}\t{}\t{}\t{}\t0\t{}\t{}", room.map_or(String::new(), |r| r.to_string()), s.at[0], s.at[1], s.at[2], r3(drop), offers.join(";"))
 }
 
 pub fn spot_of(s: &Settled) -> Json {
     let offers: Vec<Json> = s.offers.iter().map(|o| Json::obj().with("anchor", anchor_name(o.0).into()).with("clear_radius", Json::Num(r3(o.1))).with("headroom", Json::Num(r3(o.2)))).collect();
     let wet: bool = matches!(s.stand, Stand::Surface | Stand::Under);
-    let drop: f64 = s.found.foot.map_or(0.0, |f| (s.at[1] - f[1]).max(0.0));
+    let drop: f64 = s.drop;
     Json::obj()
         .with("offers", Json::Arr(offers))
         .with("floor_drop", Json::Num(r3(drop)))

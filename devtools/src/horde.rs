@@ -2,98 +2,86 @@ use std::collections::BTreeMap;
 use std::collections::HashMap as Map;
 
 use ootrr_core::byml::{Byml, Node};
-use ootrr_core::custom_enemies::tektites::plain;
-use ootrr_core::difficulty::extras::{fresh, gyaml, pos, raw, room, EXT, SKIP_DIR};
+use ootrr_core::custom_enemies::tektites::{plain, worn};
+use ootrr_core::difficulty::extras::{gyaml, pos, raw, room, EXT, SKIP_DIR};
 use ootrr_core::difficulty::ground::{self, Ground};
 use ootrr_core::difficulty::moving_ground::{self as mg, Movers as Mv};
 pub use ootrr_core::difficulty::horde::{map_of, wanted};
-pub use ootrr_core::enemy_rando::plan::MAX_EXTRAS_PER_ROOM as ROOM_CAP;
+use ootrr_core::enemy_rando::data::{self as ed, Age, Anchor};
+use ootrr_core::enemy_rando::joint_budget::Joints;
+use ootrr_core::enemy_rando::plan::extra_kind_remap;
 use ootrr_core::error::Res;
 use ootrr_core::qol::Have;
 use ootrr_core::rng::Rng;
 use ootrr_core::romfs::Romfs;
 
-pub const SALT: &str = "horde";
-pub const MAP_CAP: usize = 900;
-pub const ACTIVE_CAP: usize = 350;
-pub const ACTIVE_RADIUS: f32 = 60.0;
-pub const CLUSTER_CAP: usize = 45;
-pub const SPREAD_STAGES: [(f32, f32, usize); 3] = [(4.0, 2.5, 6), (2.2, 1.6, 12), (1.2, 1.0, 20)];
-pub const SPREAD_GROUP_REACH: (f32, f32) = (2.5, 5.5);
-pub const SPREAD_GROUP_MAX: u32 = 3;
-pub const SPREAD_STAGE_RUN: usize = 60;
-pub const SPREAD_PERCH_SHARE: u64 = 25;
-pub const SPREAD_GUARD_SHARE: u64 = 20;
-pub const GROUND_AREA: f32 = 4.0;
-pub const AIR_AREA: f32 = 7.5;
-pub const WATER_PER_ANCHOR: usize = 20;
-pub const WATER_KEY: i64 = -1;
-pub const OUTDOOR: i64 = 1 << 32;
+use crate::placement_audit as pa;
+use crate::reach::{self, SWIM_SINK};
+use crate::settle;
+use crate::sound::{self, Site, Stand};
+
+pub const SALT: &str = "horde-v2";
 pub const SAFE_CLEAR: f32 = 5.0;
 pub const SAFE_WIDE: f32 = 10.0;
 pub const SAFE_BAND: f32 = 12.0;
 pub const SAFE_FEW: usize = 2;
 pub const SAFE_ARC: f32 = 120.0;
 pub const ARRIVAL_ANCHOR: &str = "DestinationAnchor";
-pub const ARRIVAL_NAMES: &[&str] = &["FieldDungeonEntranceGo", "SwapRestartPosAnchor", "HidingHole_HoleExit", "HidingHole_HoleEntrance", "HidingHole_FieldExitGo", "HidingHole_FieldEntranceGo", "PlayerPos", "ReturnHome", "HidingHoleCoverDisappearStrom_SafePosition"];
-pub const ARRIVALS: &[&str] = &["StartPos", "AbilityChangeAreaForSceneChange", "ChangeBancBeforehandAnchor", "Obj_WarpPoint_A_01", "FieldAndDungeonEntranceEventRequestActor", "MapIconEntranceAnchor"];
+pub const ARRIVAL_NAMES: &[&str] = &["FieldDungeonEntranceGo", "SwapRestartPosAnchor", "HidingHole_HoleExit", "HidingHole_HoleEntrance", "HidingHole_FieldExitGo", "HidingHole_FieldEntranceGo", "PlayerPos", "ReturnHome", "HidingHoleCoverDisappearStrom_SafePosition", "PlayerWarpPoint", "FallPoint"];
+pub const ARRIVALS: &[&str] = &["StartPos", "ChangeBancBeforehandAnchor", "Obj_WarpPoint_A_01", "FieldAndDungeonEntranceEventRequestActor", "MapIconEntranceAnchor"];
 pub const CALM: &[&str] = &["Enemy_LikeLike", "Enemy_Dekubaba", "Enemy_Amos", "Enemy_TorchSlug", "Enemy_Skullwalltula", "Enemy_Floormaster"];
-pub const CLUSTER_RADIUS: f32 = 15.0;
-pub const NEW_KINDS_CAP: usize = 8;
 pub const SPACING: f32 = 0.5;
-pub const GROUP_SPACING: f32 = 0.5;
-pub const GROUP_REACH: (f32, f32) = (1.6, 3.6);
-pub const NEAR_HOME: (f32, f32) = (4.0, 14.0);
-pub const WATER_REACH: (f32, f32) = (3.0, 15.0);
-pub const RESHUFFLE_WATER_REACH: (f32, f32) = (0.0, 2.5);
-pub const WATER_DRY: f32 = 3.0;
-pub const RESHUFFLE_WATER_DRY: f32 = 0.8;
-pub const WATER_SHORE_ROOFED: f32 = 4.5;
-pub const WATER_SHORE_OPEN: f32 = 9.0;
-pub const RESHUFFLE_WATER_SHORE_OPEN: f32 = 24.0;
-pub const WATER_ROOF: f32 = 10.0;
+pub const GAP_CAP: f32 = 8.0;
+pub const GAP_BAND: f32 = 6.0;
+pub const BUCKET: f32 = 4.0;
+pub const AVOID_BUCKET: f32 = 16.0;
+pub const LAND_BUCKET: f32 = 2.0;
+pub const SAMPLES: usize = 24;
+pub const TRIES: usize = 3;
+pub const STRIKE_OUT: u32 = 48;
+pub const STRIKE_KIND: u32 = 4;
+pub const STRIKE_DEAD: u32 = 1;
+pub const JOINT_OUT: u32 = 2;
+pub const SWIM_FROM: f64 = 0.8;
+pub const OVER_WATER: f32 = 1.0;
+pub const SHORE_ROOFED: f32 = 12.0;
+pub const SHORE_OPEN: f32 = 24.0;
+pub const SHORE_BAND: f32 = 4.0;
+pub const MESH_NEAR: f32 = 0.6;
+pub const GROUP_SHARE: u64 = 40;
+pub const GROUP_FROM: u32 = 3;
+pub const GROUP_REACH: (f32, f32) = (1.6, 4.5);
+pub const GUARD_SHARE: u64 = 20;
+pub const GUARD_REACH: (f32, f32) = (4.0, 10.0);
+pub const HOME_TURNS: usize = 2;
+pub const LARGE: f64 = 1.9;
+pub const SMALL: f64 = 1.0;
 pub const RESHUFFLE_VANILLA_WEIGHT: usize = 25;
 pub const RESHUFFLE_BASE_WEIGHT: usize = 75;
 pub const RESHUFFLE_BASE_SHARES: [usize; 3] = [55, 25, 20];
-pub const TRIES: usize = 80;
-pub const MAX_FACE: f32 = 20000.0;
-pub const MIN_PATCH: f32 = 150.0;
-pub const LIVED: f32 = 1.0;
-pub const LIVED_MIN: u32 = 3;
 pub const PROP_REACH: f32 = 30.0;
 pub const SCENERY: &[&str] = &["Land_", "Tree_", "EftLoc", "SoundLocator", "Foliage", "Env", "Animal", "EnvironmentalAnimal"];
 pub const PROP_BAND: f32 = 12.0;
-pub const AREA_PER_FOE: f32 = 30.0;
 pub const ROOM_REACH: f32 = 25.0;
 pub const ROOM_BAND: f32 = 6.0;
 pub const DUNGEON_LIFT: f32 = 2.5;
 pub const GRAIN: u64 = 1 << 20;
-pub const LOCAL_WEIGHT: u32 = 3;
-pub const NEAR_SHARE: u64 = 60;
-pub const SAND_MAPS: &[&str] = &["HountedWasteland_Child", "HountedWasteland_Adult", "DesertColossus_Child", "DesertColossus_Adult"];
-pub const BIG: &[&str] = &["Enemy_LikeLike", "Enemy_Wolfos", "Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_Dodongo", "Enemy_ReDead", "Enemy_IronKnuckle", "Enemy_Moblin", "Enemy_Floormaster", "Enemy_Amos", "Enemy_Gibdo", "Enemy_DeadHand", "Enemy_Lizalfos"];
+pub const BIG: &[&str] = &["Enemy_LikeLike", "Enemy_Wolfos", "Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_Dodongo", "Enemy_C_Dodongo", "Enemy_ReDead", "Enemy_IronKnuckle", "Enemy_C_Knuckle", "Enemy_Moblin", "Enemy_Floormaster", "Enemy_Amos", "Enemy_Gibdo", "Enemy_DeadHand", "Enemy_Lizalfos"];
 pub const BIG_GAP: f32 = 8.0;
-pub const KNIGHT_PREFIX: &str = "Enemy_IronKnuckle";
+pub const KNIGHTS: &[&str] = &["Enemy_IronKnuckle", "Enemy_C_Knuckle"];
 pub const KNIGHTS_FIELD: usize = 2;
 pub const KNIGHTS_ELSEWHERE: usize = 1;
-pub const PERCHERS: &[&str] = &["Enemy_Keese", "Enemy_Keese_Ice", "Enemy_Keese_Fire"];
-pub const PERCH_TREE: &str = "Tree";
-pub const PERCH_LIFT: f32 = 4.0;
-pub const PERCH_WALL_LIFT: f32 = 3.0;
-pub const PERCH_NUDGE: f32 = 0.8;
 pub const HOME_ONLY: &[&str] = &["Enemy_Keese_Fire"];
-pub const BLASTERS: &[&str] = &["Enemy_Dodongo", "Enemy_BabyDodongo"];
+pub const OUTDOORS_ONLY: &[&str] = &["Enemy_Guay_Fixed", "Enemy_Peahat"];
+pub const BLASTERS: &[&str] = &["Enemy_C_Dodongo", "Enemy_BabyDodongo"];
 pub const NO_BLASTERS: &[&str] = &["DodongoCavern"];
 pub const BLASTABLE: &[&str] = &["WallCrack", "CrackWall", "HitOnlyBomb", "HitBomb", "Obj_InsideTheDekuTree_SpiderWeb", "InteractiveSpiderWeb", "BreakableRock", "BombRock"];
 pub const SIGHTS: &[&str] = &["Tree", "LookAttentionActor", "InterestSpotActor"];
-pub const GUARD_SHARE: u64 = 50;
-pub const GUARD_REACH: (f32, f32) = (4.0, 10.0);
 pub const RISING_WATER: &[&str] = &["WaterTemple"];
 pub const NO_MINIBOSS: &[&str] = &["KokiriForest_Child"];
-pub const FIGHT_SKIP: &[&str] = &["Gold", "Scrub", "DungeonBoss", "_Dictionary", "Haribote", "Attention", "Manager", "Performer"];
 pub const BOSSY: &[&str] = &["Enemy_DungeonBoss", "Enemy_MiddleBoss"];
+pub const ALIAS: &[(&str, &str)] = &[("Enemy_Dodongo", "Enemy_C_Dodongo"), ("Enemy_IronKnuckle_Silver", "Enemy_C_KnuckleSilver"), ("Enemy_Shabom_AlwaysRespawn", "Enemy_Shabom")];
 pub const AVOID: &[(&str, f32)] = &[
-    ("DestinationAnchor", 5.0),
     ("StartPos", 5.0),
     ("ChangeBancBeforehandAnchor", 5.0),
     ("AbilityChangeAreaForSceneChange", 5.0),
@@ -122,6 +110,20 @@ pub const AVOID: &[(&str, f32)] = &[
     ("TempleOfTime", 30.0),
 ];
 
+pub const FULL: &str = "its 10x target is met";
+pub const NO_ROOM: &str = "no kind fits anywhere else in it";
+pub const NO_JOINTS: &str = "the joint budget is spent and no kind without joints fits anywhere else in it";
+pub const NO_CELLS: &str = "no floor Link can reach in it is free of the keep-clear rules";
+pub const KEPT_CLEAR: &str = "most of its floor is kept clear (an entrance, a door, a chest, a person or an event) and no kind fits in the rest";
+pub const BOSS_ROOM: &str = "a boss or miniboss fights in it";
+pub const KIND_FAULTS: &[&str] = &[settle::TIGHT, settle::LOW_AIR, settle::LOW_ROOF, settle::SHALLOW, settle::CHILD_WET, settle::NO_SIZE, sound::IN_WALL, pa::MISFIT, pa::NO_CHILD, pa::NO_CHILD_WET, pa::NO_ADULT, pa::NO_KIND];
+pub const CROWDED: &str = "another enemy's space is in the way";
+pub const BIG_NEAR: &str = "another big enemy is within 8";
+pub const UNSAFE: &str = "it is too near a place Link arrives at";
+pub const JOINTS: &str = "the joint budget there is spent";
+pub const NO_PROP: &str = "nothing placed within 30";
+pub const ARRIVAL: &str = "an arrival point within 5";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
     Flat,
@@ -130,7 +132,6 @@ pub enum Class {
     Fly,
     Water,
     Ceiling,
-    Sand,
     Mini,
 }
 
@@ -138,63 +139,58 @@ pub enum Class {
 pub struct Kind {
     pub gyaml: &'static str,
     pub class: Class,
-    pub fun: u32,
     pub lift: f32,
     pub group: u32,
 }
 
-const fn k(gyaml: &'static str, class: Class, fun: u32, lift: f32, group: u32) -> Kind {
-    Kind { gyaml, class, fun, lift, group }
+const fn k(gyaml: &'static str, class: Class, lift: f32, group: u32) -> Kind {
+    Kind { gyaml, class, lift, group }
 }
 
 pub const KINDS: &[Kind] = &[
-    k("Enemy_Stalfos", Class::Mini, 3, 0.0, 1),
-    k("Enemy_Dinolfos", Class::Mini, 3, 0.0, 2),
-    k("Enemy_IronKnuckle_Silver", Class::Mini, 2, 0.0, 1),
-    k("Enemy_Wolfos_White", Class::Mini, 2, 0.0, 1),
-    k("Enemy_Wolfos", Class::Flat, 3, 0.0, 3),
-    k("Enemy_Floormaster", Class::Flat, 2, 0.0, 1),
-    k("Enemy_Dodongo", Class::Flat, 2, 0.0, 2),
-    k("Enemy_Amos", Class::Flat, 1, 0.0, 2),
-    k("Enemy_Peahat", Class::Flat, 2, 0.0, 1),
-    k("Enemy_Freezard", Class::Flat, 2, 0.0, 2),
-    k("Enemy_Spike", Class::Flat, 1, 0.0, 2),
-    k("Enemy_LikeLike", Class::Gentle, 3, 0.0, 2),
-    k("Enemy_ReDead", Class::Gentle, 1, 0.0, 3),
-    k("Enemy_Gibdo", Class::Gentle, 2, 0.0, 2),
-    k("Enemy_BabyDodongo", Class::Gentle, 2, 0.0, 4),
-    k("Enemy_TorchSlug", Class::Gentle, 1, 0.0, 2),
-    k("Enemy_Dekubaba", Class::Gentle, 2, 0.0, 3),
-    k("Enemy_Tektite_Red", Class::Any, 3, 0.0, 4),
-    k("Enemy_Tektite_Blue", Class::Any, 2, 0.0, 3),
-    k("Enemy_Skullwalltula", Class::Any, 1, 0.0, 3),
-    k("Enemy_Keese", Class::Fly, 3, 3.5, 5),
-    k("Enemy_Keese_Ice", Class::Fly, 1, 3.5, 4),
-    k("Enemy_Keese_Fire", Class::Fly, 3, 3.0, 1),
-    k("Enemy_Guay_Fixed", Class::Fly, 2, 6.0, 4),
-    k("Enemy_Poe", Class::Fly, 2, 0.0, 2),
-    k("Enemy_Bubble_Green", Class::Fly, 1, 1.5, 2),
-    k("Enemy_Bubble_Red", Class::Fly, 1, 1.5, 2),
-    k("Enemy_Shabom_AlwaysRespawn", Class::Fly, 1, 2.0, 3),
-    k("Enemy_Biri", Class::Fly, 1, 2.0, 3),
-    k("Enemy_Bari", Class::Fly, 2, 3.0, 2),
-    k("Enemy_Octorok", Class::Water, 2, 0.0, 3),
-    k("Enemy_ShellBlade", Class::Water, 2, 0.0, 1),
-    k("Enemy_Stinger_UnderWater", Class::Water, 2, 0.0, 1),
-    k("Enemy_Skulltula", Class::Ceiling, 2, 4.5, 1),
-    k("Enemy_Wallmaster", Class::Ceiling, 2, 4.0, 1),
-    k("Enemy_Leever_Fixed", Class::Sand, 3, 0.0, 4),
+    k("Enemy_Stalfos", Class::Mini, 0.0, 1),
+    k("Enemy_Dinolfos", Class::Mini, 0.0, 2),
+    k("Enemy_C_KnuckleSilver", Class::Mini, 0.0, 1),
+    k("Enemy_Wolfos_White", Class::Mini, 0.0, 1),
+    k("Enemy_Wolfos", Class::Flat, 0.0, 3),
+    k("Enemy_Floormaster", Class::Flat, 0.0, 1),
+    k("Enemy_C_Dodongo", Class::Flat, 0.0, 2),
+    k("Enemy_Amos", Class::Flat, 0.0, 2),
+    k("Enemy_Peahat", Class::Flat, 0.0, 1),
+    k("Enemy_Freezard", Class::Flat, 0.0, 2),
+    k("Enemy_Spike", Class::Flat, 0.0, 2),
+    k("Enemy_LikeLike", Class::Gentle, 0.0, 2),
+    k("Enemy_ReDead", Class::Gentle, 0.0, 3),
+    k("Enemy_Gibdo", Class::Gentle, 0.0, 2),
+    k("Enemy_BabyDodongo", Class::Gentle, 0.0, 4),
+    k("Enemy_TorchSlug", Class::Gentle, 0.0, 2),
+    k("Enemy_Dekubaba", Class::Gentle, 0.0, 3),
+    k("Enemy_Tektite_Red", Class::Any, 0.0, 4),
+    k("Enemy_Tektite_Blue", Class::Any, 0.0, 3),
+    k("Enemy_Skullwalltula", Class::Any, 0.0, 3),
+    k("Enemy_Keese", Class::Fly, 3.5, 5),
+    k("Enemy_Keese_Ice", Class::Fly, 3.5, 4),
+    k("Enemy_Keese_Fire", Class::Fly, 3.0, 1),
+    k("Enemy_Guay_Fixed", Class::Fly, 6.0, 4),
+    k("Enemy_Poe", Class::Fly, 0.0, 2),
+    k("Enemy_Bubble_Green", Class::Fly, 1.5, 2),
+    k("Enemy_Bubble_Red", Class::Fly, 1.5, 2),
+    k("Enemy_Shabom", Class::Fly, 2.0, 3),
+    k("Enemy_Biri", Class::Fly, 2.0, 3),
+    k("Enemy_Bari", Class::Fly, 3.0, 2),
+    k("Enemy_Octorok", Class::Water, 0.0, 3),
+    k("Enemy_ShellBlade", Class::Water, 0.0, 1),
+    k("Enemy_Stinger_UnderWater", Class::Water, 0.0, 1),
+    k("Enemy_Skulltula", Class::Ceiling, 4.5, 1),
+    k("Enemy_Wallmaster", Class::Ceiling, 4.0, 1),
 ];
 
-pub fn limits(c: Class) -> (f32, f32, f32) {
+pub fn slope_max(c: Class) -> f32 {
     match c {
-        Class::Flat => (10.0, 2.0, 2.5),
-        Class::Mini => (8.0, 3.0, 4.0),
-        Class::Gentle => (20.0, 1.5, 2.0),
-        Class::Any | Class::Sand => (32.0, 1.0, 1.0),
-        Class::Fly => (45.0, 0.0, 3.0),
-        Class::Ceiling => (20.0, 1.0, 1.5),
-        Class::Water => (90.0, 0.0, 0.0),
+        Class::Flat => 10.0,
+        Class::Mini => 8.0,
+        Class::Gentle => 20.0,
+        _ => 32.0,
     }
 }
 
@@ -202,34 +198,25 @@ pub fn big(g: &str) -> bool {
     BIG.iter().any(|b| g.starts_with(b))
 }
 
-pub fn percher(g: &str) -> bool {
-    PERCHERS.contains(&g)
+pub fn knight(g: &str) -> bool {
+    KNIGHTS.iter().any(|b| g.starts_with(b))
 }
 
 pub fn kind(g: &str) -> Option<&'static Kind> {
     let g: &str = plain(g);
+    let g: &str = ALIAS.iter().find(|a| a.0 == g).map_or(g, |a| a.1);
     KINDS.iter().find(|k| k.gyaml == g)
 }
 
-pub fn fighting(g: &str) -> bool {
-    g.starts_with("Enemy_") && !FIGHT_SKIP.iter().any(|s| g.contains(s))
-}
-
-pub fn target(vanilla: usize, extra: i64, open: f32) -> usize {
-    let m: f32 = (extra + 100) as f32 / 100.0;
-    let by_count: f32 = vanilla as f32 * m;
-    let by_room: f32 = if m > 2.0 { open / AREA_PER_FOE * (m - 2.0) / 8.0 } else { 0.0 };
-    (by_count.max(by_room).round() as usize).min(MAP_CAP)
-}
-
-pub fn group_max(extra: i64) -> u32 {
-    let m: i64 = (extra + 100) / 100;
-    if m < 5 { 1 } else { (1 + (m - 3) / 2) as u32 }
-}
-
-pub fn mini_cap(extra: i64) -> usize {
-    let m: i64 = (extra + 100) / 100;
-    if m < 5 { 0 } else { (m - 4) as usize }
+pub fn band_of(radius: f64, height: f64) -> usize {
+    let bulk: f64 = (2.0 * radius).max(height);
+    if bulk >= LARGE {
+        0
+    } else if bulk >= SMALL {
+        1
+    } else {
+        2
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -250,42 +237,21 @@ pub struct Fixed {
     pub turn: Option<f32>,
 }
 
-pub type Gate<'a> = dyn Fn(&Kind, [f32; 3], f32, Option<i32>) -> Result<Fixed, &'static str> + 'a;
+pub type Gate<'a> = dyn Fn(&Kind, [f32; 3], f32, Option<i32>, bool) -> Result<Fixed, &'static str> + 'a;
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Plan {
-    pub target: usize,
-    pub spots: Vec<Spot>,
-    pub moving: usize,
-    pub underwater: usize,
-    pub refused: BTreeMap<&'static str, usize>,
-    pub mix: Mix,
-    pub room_caps: BTreeMap<i32, usize>,
+pub struct Foe {
+    pub at: [f32; 3],
+    pub room: Option<i32>,
+    pub kind: String,
 }
-
-pub const RESHUFFLE_EXTRA: i64 = 900;
-pub const SHARES: [&str; 3] = ["ground", "air", "water"];
-pub const CLOSE_RUN: usize = TRIES * 10;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ask {
-    pub count: usize,
-    pub goal: Vec<[f32; 3]>,
-    pub others: Vec<[f32; 3]>,
-    pub rooms: Vec<i32>,
-    pub sides: Vec<Vec<String>>,
-    pub water: Vec<[f32; 3]>,
-}
-
-pub fn room_cap(area: f32) -> usize {
-    if !area.is_finite() || area <= 0.0 {
-        return ROOM_CAP;
-    }
-    ((area / AREA_PER_FOE).floor() as usize).max(ROOM_CAP)
-}
-
-pub fn room_full(used: &BTreeMap<i32, usize>, caps: &BTreeMap<i32, usize>, r: Option<i32>) -> bool {
-    r.is_some_and(|r| used.get(&r).copied().unwrap_or(0) >= caps.get(&r).copied().unwrap_or(ROOM_CAP))
+    pub goal: Vec<Foe>,
+    pub others: Vec<Foe>,
+    pub times: usize,
+    pub most: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -296,6 +262,39 @@ pub struct Mix {
     pub closed: [bool; 3],
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tally {
+    pub room: Option<i32>,
+    pub vanilla: usize,
+    pub others: usize,
+    pub want: usize,
+    pub placed: usize,
+    pub cells: usize,
+    pub walk: usize,
+    pub swim: usize,
+    pub kept_clear: usize,
+    pub clear_by: BTreeMap<&'static str, usize>,
+    pub refused: BTreeMap<&'static str, usize>,
+    pub by_space: usize,
+    pub by_joints: usize,
+    pub sizes: [usize; 3],
+    pub kinds: BTreeMap<&'static str, usize>,
+    pub mix: Mix,
+    pub why: &'static str,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Plan {
+    pub target: usize,
+    pub spots: Vec<Spot>,
+    pub moving: usize,
+    pub refused: BTreeMap<&'static str, usize>,
+    pub mix: Mix,
+    pub rooms: Vec<Tally>,
+}
+
+pub const SHARES: [&str; 3] = ["ground", "air", "water"];
+
 pub fn share_of(c: Class) -> usize {
     match c {
         Class::Fly | Class::Ceiling => 1,
@@ -304,20 +303,21 @@ pub fn share_of(c: Class) -> usize {
     }
 }
 
-pub fn layer(g: &Ground, p: [f32; 3]) -> usize {
-    match g.floor_near(p[0], p[1], p[2], 1.0, 30.0) {
-        Some((y, _)) if (p[1] - y).abs() <= 1.0 => 0,
-        Some(_) => 1,
-        None => 2,
+pub fn share_of_kind(d: &ed::Data, g: &str) -> usize {
+    if let Some(k) = kind(g) {
+        return share_of(k.class);
     }
-}
-
-pub fn mix_of(g: &Ground, goal: &[[f32; 3]]) -> [usize; 3] {
-    let mut m: [usize; 3] = [0; 3];
-    for p in goal {
-        m[layer(g, *p)] += 1;
+    let Some(k) = d.kind(g) else {
+        return 0;
+    };
+    let has = |a: Anchor| -> bool { k.anchors.contains(&a) };
+    if has(Anchor::Floor) || has(Anchor::Sand) || has(Anchor::Wall) {
+        0
+    } else if has(Anchor::WaterSurface) || has(Anchor::Underwater) {
+        2
+    } else {
+        1
     }
-    m
 }
 
 pub fn split(n: usize, w: [usize; 3]) -> [usize; 3] {
@@ -336,13 +336,6 @@ pub fn split(n: usize, w: [usize; 3]) -> [usize; 3] {
         out[i] += 1;
     }
     out
-}
-
-pub struct Shares {
-    pub mix: Mix,
-    runs: [usize; 3],
-    sides: Vec<std::collections::BTreeSet<String>>,
-    last: Option<(usize, usize)>,
 }
 
 pub fn reshuffle_weights(vanilla: [usize; 3], has: [bool; 3]) -> [usize; 3] {
@@ -367,11 +360,14 @@ pub fn reshuffle_weights(vanilla: [usize; 3], has: [bool; 3]) -> [usize; 3] {
     })
 }
 
+pub struct Shares {
+    pub mix: Mix,
+}
+
 impl Shares {
-    pub fn for_reshuffle(vanilla: [usize; 3], want: usize, has: [bool; 3], sides: &[Vec<String>]) -> Shares {
+    pub fn of(vanilla: [usize; 3], want: usize, has: [bool; 3]) -> Shares {
         let w: [usize; 3] = reshuffle_weights(vanilla, has);
-        let mix: Mix = Mix { vanilla, want: split(want, w), ..Mix::default() };
-        let mut s: Shares = Shares { mix, runs: [0; 3], sides: sides.iter().map(|v| v.iter().cloned().collect()).collect(), last: None };
+        let mut s: Shares = Shares { mix: Mix { vanilla, want: split(want, w), ..Mix::default() } };
         for (i, h) in has.iter().enumerate() {
             if !h {
                 s.close(i);
@@ -392,10 +388,7 @@ impl Shares {
         let left: usize = self.need(s);
         self.mix.want[s] = self.mix.placed[s];
         let open: [bool; 3] = self.mix.closed.map(|c| !c);
-        let mut w: [usize; 3] = [0; 3];
-        for i in 0..3 {
-            w[i] = if open[i] { self.mix.vanilla[i] } else { 0 };
-        }
+        let mut w: [usize; 3] = reshuffle_weights(self.mix.vanilla, open);
         if w.iter().sum::<usize>() == 0 {
             w = open.map(usize::from);
         }
@@ -408,104 +401,25 @@ impl Shares {
         }
     }
 
-    pub fn admits(&self, g: &str) -> bool {
-        self.sides.iter().all(|s| crate::crowd::admits(&s.iter().map(String::as_str).collect(), g))
-    }
-
-    pub fn allows(&self, k: &Kind) -> bool {
-        let s: usize = share_of(k.class);
-        !self.mix.closed[s] && self.need(s) > 0 && self.admits(k.gyaml)
-    }
-
-    pub fn picked(&mut self, k: &Kind, n: usize) {
-        self.last = Some((share_of(k.class), n));
-    }
-
-    pub fn reset_runs(&mut self) {
-        self.runs = [0; 3];
-        self.last = None;
-    }
-
-    pub fn stalled(&self, limit: usize) -> bool {
-        (0..3).all(|i| self.mix.closed[i] || self.need(i) == 0 || self.runs[i] >= limit)
-    }
-
-    pub fn tick_with(&mut self, n: usize, may_close: bool) {
-        let Some((s, was)) = self.last.take() else {
-            return;
-        };
-        if n > was {
-            self.mix.placed[s] += n - was;
-            self.runs[s] = 0;
-        } else {
-            self.runs[s] += 1;
-            if may_close && self.runs[s] >= CLOSE_RUN {
-                self.close(s);
-            }
-        }
-    }
-
-    pub fn took(&mut self, k: &Kind) {
-        for s in self.sides.iter_mut() {
-            s.extend(crate::crowd::loads(k.gyaml).into_iter().map(str::to_string));
-        }
+    pub fn next(&self) -> Option<usize> {
+        (0..3).filter(|i| !self.mix.closed[*i] && self.need(*i) > 0).max_by_key(|i| (self.need(*i) * 1000 / self.mix.want[*i].max(1), std::cmp::Reverse(*i)))
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Area {
-    pub key: i64,
-    pub vanilla: usize,
-    pub ground_cap: usize,
-    pub air_cap: usize,
-    pub limit: usize,
-    pub ground: usize,
-    pub air: usize,
-    pub total: usize,
-}
-
-impl Area {
-    pub fn room_for(&self, c: Class) -> bool {
-        self.total < self.limit && if c == Class::Fly { self.air < self.air_cap } else { c == Class::Water || self.ground < self.ground_cap }
-    }
-
-    pub fn take(&mut self, c: Class) {
-        self.total += 1;
-        if c == Class::Fly {
-            self.air += 1;
-        } else if c != Class::Water {
-            self.ground += 1;
+pub fn deck(bands: &[Vec<usize>; 3]) -> Vec<usize> {
+    let mut keyed: Vec<(f32, usize, usize)> = Vec::new();
+    for (b, v) in bands.iter().enumerate() {
+        for (j, i) in v.iter().enumerate() {
+            keyed.push(((j as f32 + 0.5) / v.len() as f32, b, *i));
         }
     }
-}
-
-pub fn area_target(vanilla: usize, extra: i64, usable: f32) -> usize {
-    let m: f32 = (extra + 100) as f32 / 100.0;
-    if vanilla > 0 {
-        return (vanilla as f32 * m).round() as usize;
-    }
-    if m > 2.0 { (usable / AREA_PER_FOE * (m - 2.0) / 8.0).floor() as usize } else { 0 }
+    keyed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    keyed.into_iter().map(|x| x.2).collect()
 }
 
 struct Scene {
     map: String,
-    acts: Vec<(usize, Node)>,
-    vanilla: usize,
-}
-
-struct Ctx<'a> {
-    g: &'a Ground,
-    lived: Vec<bool>,
-    avoid: Vec<([f32; 3], f32)>,
-    foes: Vec<[f32; 3]>,
-    rooms: Vec<([f32; 3], i32)>,
-    banned: Vec<i32>,
-    dungeon: bool,
-    water: Vec<[f32; 3]>,
-    cum: Vec<(f32, u32)>,
-    walk: Vec<(f32, u32)>,
-    props: Map<(i32, i32), Vec<[f32; 3]>>,
-    reach: Vec<bool>,
+    acts: Vec<Node>,
 }
 
 pub fn cell(p: [f32; 3]) -> (i32, i32) {
@@ -522,23 +436,6 @@ pub fn near_prop(props: &Map<(i32, i32), Vec<[f32; 3]>>, p: [f32; 3]) -> bool {
         }
     }
     false
-}
-
-pub fn centre(p: &[[f32; 3]]) -> [f32; 3] {
-    let n: f32 = p.len().max(1) as f32;
-    [p.iter().map(|v| v[0]).sum::<f32>() / n, p.iter().map(|v| v[1]).sum::<f32>() / n, p.iter().map(|v| v[2]).sum::<f32>() / n]
-}
-
-pub struct Crowd {
-    pub pts: Vec<[f32; 3]>,
-    pub n: Vec<usize>,
-    pub far: Vec<usize>,
-    pub arrivals: Vec<[f32; 3]>,
-    pub zone: Vec<Vec<f32>>,
-}
-
-pub fn calm(k: &Kind) -> bool {
-    CALM.contains(&k.gyaml)
 }
 
 pub fn flat_gap(a: [f32; 3], p: [f32; 3]) -> Option<f32> {
@@ -569,20 +466,215 @@ pub fn nearest_arrival(arrivals: &[[f32; 3]], p: [f32; 3]) -> f32 {
     arrivals.iter().filter_map(|a| flat_gap(*a, p)).fold(f32::MAX, f32::min)
 }
 
-impl Crowd {
-    pub fn new(pts: &[[f32; 3]]) -> Crowd {
-        let n: Vec<usize> = pts.iter().map(|p| pts.iter().filter(|q| near(*p, **q) < CLUSTER_RADIUS).count()).collect();
-        let far: Vec<usize> = pts.iter().map(|p| pts.iter().filter(|q| near(*p, **q) < ACTIVE_RADIUS).count()).collect();
-        Crowd { pts: pts.to_vec(), n, far, arrivals: Vec::new(), zone: Vec::new() }
+fn unit(rng: &mut Rng) -> f32 {
+    rng.below(GRAIN) as f32 / GRAIN as f32
+}
+
+fn near(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] - b[0]).hypot(a[2] - b[2]).hypot(a[1] - b[1])
+}
+
+fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] - b[0]).hypot(a[2] - b[2])
+}
+
+pub fn room_near(rooms: &[([f32; 3], i32)], p: [f32; 3]) -> Option<i32> {
+    rooms.iter().filter(|r| (r.0[1] - p[1]).abs() < ROOM_BAND).map(|r| ((r.0[0] - p[0]).hypot(r.0[2] - p[2]), r.1)).filter(|r| r.0 < ROOM_REACH).min_by(|a, b| a.0.total_cmp(&b.0)).map(|r| r.1)
+}
+
+fn bucket(p: [f32; 3], size: f32) -> (i32, i32) {
+    ((p[0] / size).floor() as i32, (p[2] / size).floor() as i32)
+}
+
+#[derive(Default)]
+pub struct Avoid {
+    close: Map<(i32, i32), Vec<([f32; 3], f32, &'static str)>>,
+    wide: Vec<([f32; 3], f32, &'static str)>,
+}
+
+impl Avoid {
+    pub fn add(&mut self, p: [f32; 3], r: f32, rule: &'static str) {
+        if r > AVOID_BUCKET {
+            self.wide.push((p, r, rule));
+        } else {
+            self.close.entry(bucket(p, AVOID_BUCKET)).or_default().push((p, r, rule));
+        }
     }
 
-    pub fn with_arrivals(mut self, a: Vec<[f32; 3]>) -> Crowd {
-        self.zone = vec![Vec::new(); a.len()];
-        self.arrivals = a;
-        self
+    pub fn rule(&self, p: [f32; 3]) -> Option<&'static str> {
+        if let Some(w) = self.wide.iter().find(|(a, r, _)| near(*a, p) < *r) {
+            return Some(w.2);
+        }
+        let c: (i32, i32) = bucket(p, AVOID_BUCKET);
+        for x in c.0 - 1..=c.0 + 1 {
+            for z in c.1 - 1..=c.1 + 1 {
+                if let Some(hit) = self.close.get(&(x, z)).and_then(|v| v.iter().find(|(a, r, _)| near(*a, p) < *r)) {
+                    return Some(hit.2);
+                }
+            }
+        }
+        None
     }
 
-    pub fn safe(&self, k: &Kind, p: [f32; 3]) -> bool {
+    pub fn hits(&self, p: [f32; 3]) -> bool {
+        self.rule(p).is_some()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Body {
+    pub at: [f32; 3],
+    pub lo: f32,
+    pub hi: f32,
+    pub r: f32,
+}
+
+pub fn clashes(a: &Body, b: &Body) -> bool {
+    a.lo < b.hi && b.lo < a.hi && flat(a.at, b.at) < (a.r + b.r).max(SPACING)
+}
+
+pub fn body_of(d: &ed::Data, g: &str, p: [f32; 3]) -> Body {
+    let k: Option<&ed::Kind> = d.kind(extra_kind_remap(g));
+    let (r, h): (f64, f64) = k.and_then(|k| k.needs).map_or((0.5, 2.0), |n| (n.clear_radius.unwrap_or(0.5), n.headroom.unwrap_or(2.0)));
+    let hangs: bool = k.is_some_and(|k| k.anchors == [Anchor::Ceiling]);
+    let (lo, hi): (f32, f32) = if hangs { (p[1] - h as f32, p[1]) } else { (p[1] - 1.0, p[1] + h as f32) };
+    Body { at: p, lo, hi, r: r as f32 }
+}
+
+pub fn column(stand: Stand, at: [f32; 3], floor: f32, r: f32, h: f32, tall: f32) -> Body {
+    let (lo, hi): (f32, f32) = match stand {
+        Stand::Floor | Stand::Under => (at[1], at[1] + h),
+        Stand::Air => (floor, (at[1] + tall).max(floor + h)),
+        Stand::Roof => (at[1] - h, at[1]),
+        Stand::Wall => (at[1] - 0.5, at[1] + 0.5),
+        Stand::Surface => (at[1] - 0.5, at[1] + h),
+    };
+    Body { at, lo, hi, r }
+}
+
+fn bit(s: Stand) -> u8 {
+    match s {
+        Stand::Floor => 1,
+        Stand::Air => 2,
+        Stand::Roof => 4,
+        Stand::Wall => 8,
+        Stand::Surface => 16,
+        Stand::Under => 32,
+    }
+}
+
+pub const DRY: u8 = 0;
+pub const SHALLOW: u8 = 1;
+pub const SWIM: u8 = 2;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Cell {
+    at: [f32; 3],
+    room: u32,
+    wet: u8,
+    dead: u8,
+    slope: f32,
+    arr: f32,
+    gap: f32,
+    shore: f32,
+    tried: u64,
+}
+
+#[derive(Clone, Copy)]
+struct Info {
+    k: &'static Kind,
+    ek: &'static ed::Kind,
+    r: f32,
+    h: f32,
+    tall: f32,
+    cost: u32,
+    share: usize,
+    band: usize,
+    home: bool,
+    big: bool,
+    calm: bool,
+    knight: bool,
+    airy: bool,
+}
+
+pub fn stand_on(anchors: &[Anchor], class: Class, wet: u8, child: bool) -> Option<(Stand, bool)> {
+    let has = |a: Anchor| -> bool { anchors.contains(&a) };
+    let airy: bool = anchors == [Anchor::Air];
+    match wet {
+        SWIM if has(Anchor::Underwater) => (!child).then_some((Stand::Under, true)),
+        SWIM if has(Anchor::WaterSurface) => Some((Stand::Surface, true)),
+        SWIM | SHALLOW => airy.then_some((Stand::Air, true)),
+        _ if class == Class::Water => None,
+        _ if has(Anchor::Floor) || has(Anchor::Sand) => Some((Stand::Floor, false)),
+        _ if has(Anchor::Wall) => Some((Stand::Wall, false)),
+        _ if has(Anchor::Ceiling) => Some((Stand::Roof, false)),
+        _ => airy.then_some((Stand::Air, false)),
+    }
+}
+
+struct Hall {
+    key: Option<i32>,
+    tally: Tally,
+    cells: Vec<u32>,
+    sh: Shares,
+    decks: [Vec<usize>; 3],
+    at: [usize; 3],
+    strikes: Vec<u32>,
+    jfail: Vec<u32>,
+    shut: Vec<u8>,
+    last: Vec<Option<[f32; 3]>>,
+    sights: Vec<[f32; 3]>,
+    done: bool,
+}
+
+struct World {
+    cells: Vec<Cell>,
+    grid: Map<(i32, i32), Vec<u32>>,
+    land: Map<(i32, i32), Vec<f32>>,
+    bodies: Vec<Body>,
+    held: Map<(i32, i32), Vec<u32>>,
+    arrivals: Vec<[f32; 3]>,
+    zone: Vec<Vec<f32>>,
+    avoid: Avoid,
+    bigs: Vec<[f32; 3]>,
+    knights: usize,
+    knight_cap: usize,
+    shore: f32,
+    child: bool,
+    dungeon: bool,
+}
+
+impl World {
+    fn around(&self, p: [f32; 3], r: f32) -> Vec<u32> {
+        let (a, b): ((i32, i32), (i32, i32)) = (bucket([p[0] - r, 0.0, p[2] - r], BUCKET), bucket([p[0] + r, 0.0, p[2] + r], BUCKET));
+        let mut out: Vec<u32> = Vec::new();
+        for x in a.0..=b.0 {
+            for z in a.1..=b.1 {
+                if let Some(v) = self.grid.get(&(x, z)) {
+                    out.extend(v.iter().copied().filter(|c| flat(self.cells[*c as usize].at, p) <= r));
+                }
+            }
+        }
+        out
+    }
+
+    fn hold(&mut self, b: Body) {
+        for c in self.around(b.at, GAP_CAP) {
+            let cell: &mut Cell = &mut self.cells[c as usize];
+            if cell.at[1] > b.lo - GAP_BAND && cell.at[1] < b.hi + GAP_BAND {
+                cell.gap = cell.gap.min(flat(cell.at, b.at));
+            }
+        }
+        self.held.entry(bucket(b.at, BUCKET)).or_default().push(self.bodies.len() as u32);
+        self.bodies.push(b);
+    }
+
+    fn clash(&self, b: &Body) -> bool {
+        let c: (i32, i32) = bucket(b.at, BUCKET);
+        (c.0 - 1..=c.0 + 1).any(|x| (c.1 - 1..=c.1 + 1).any(|z| self.held.get(&(x, z)).is_some_and(|v| v.iter().any(|i| clashes(&self.bodies[*i as usize], b)))))
+    }
+
+    fn safe(&self, calm: bool, p: [f32; 3]) -> bool {
         for (i, a) in self.arrivals.iter().enumerate() {
             let Some(d) = flat_gap(*a, p) else {
                 continue;
@@ -591,7 +683,7 @@ impl Crowd {
                 return false;
             }
             if d < SAFE_WIDE {
-                if !calm(k) || self.zone[i].len() >= SAFE_FEW {
+                if !calm || self.zone[i].len() >= SAFE_FEW {
                     return false;
                 }
                 let mut v: Vec<f32> = self.zone[i].clone();
@@ -604,310 +696,312 @@ impl Crowd {
         true
     }
 
-    pub fn fits_with(&self, p: [f32; 3], g0: usize, gap: f32, space: f32, cap: usize) -> bool {
-        let mut close: usize = 0;
-        let mut wide: usize = 0;
-        for (i, q) in self.pts.iter().enumerate() {
-            let d: f32 = near(*q, p);
-            if d < if i >= g0 { gap } else { space } {
-                return false;
-            }
-            if d < CLUSTER_RADIUS {
-                if self.n[i] >= cap {
-                    return false;
-                }
-                close += 1;
-            }
-            if d < ACTIVE_RADIUS {
-                if self.far[i] >= ACTIVE_CAP {
-                    return false;
-                }
-                wide += 1;
-            }
-        }
-        close < cap && wide < ACTIVE_CAP
-    }
-
-    pub fn add(&mut self, p: [f32; 3]) {
-        let mut close: usize = 1;
-        let mut wide: usize = 1;
-        for (i, q) in self.pts.iter().enumerate() {
-            let d: f32 = near(*q, p);
-            if d < CLUSTER_RADIUS {
-                self.n[i] += 1;
-                close += 1;
-            }
-            if d < ACTIVE_RADIUS {
-                self.far[i] += 1;
-                wide += 1;
-            }
-        }
-        self.pts.push(p);
-        self.n.push(close);
-        self.far.push(wide);
+    fn arrive(&mut self, p: [f32; 3]) {
         for (i, a) in self.arrivals.iter().enumerate() {
             if flat_gap(*a, p).is_some_and(|d| d < SAFE_WIDE) {
                 self.zone[i].push(bearing(*a, p));
             }
         }
     }
-}
 
-pub fn lift_of(k: &Kind, dungeon: bool) -> f32 {
-    if dungeon && k.class == Class::Fly { k.lift.min(DUNGEON_LIFT) } else { k.lift }
-}
-
-fn unit(rng: &mut Rng) -> f32 {
-    rng.below(GRAIN) as f32 / GRAIN as f32
-}
-
-fn near(a: [f32; 3], b: [f32; 3]) -> f32 {
-    (a[0] - b[0]).hypot(a[2] - b[2]).hypot(a[1] - b[1])
-}
-
-pub fn room_near(rooms: &[([f32; 3], i32)], p: [f32; 3]) -> Option<i32> {
-    rooms.iter().filter(|r| (r.0[1] - p[1]).abs() < ROOM_BAND).map(|r| ((r.0[0] - p[0]).hypot(r.0[2] - p[2]), r.1)).filter(|r| r.0 < ROOM_REACH).min_by(|a, b| a.0.total_cmp(&b.0)).map(|r| r.1)
-}
-
-impl Ctx<'_> {
-    fn room_at(&self, p: [f32; 3]) -> Option<i32> {
-        room_near(&self.rooms, p)
-    }
-
-    fn free_with(&self, crowd: &Crowd, k: &Kind, p: [f32; 3], g0: usize, gap: f32, space: f32, cap: usize) -> bool {
-        if !crowd.safe(k, p) {
-            return false;
+    fn shore_of(&mut self, c: u32) -> f32 {
+        let cell: Cell = self.cells[c as usize];
+        if !cell.shore.is_nan() {
+            return cell.shore;
         }
-        if self.avoid.iter().any(|(a, r)| near(*a, p) < *r) {
-            return false;
-        }
-        crowd.fits_with(p, g0, gap, space, cap)
-    }
-
-    fn ground(&self, p: [f32; 3], face: u32, c: Class) -> bool {
-        let f: &ground::Face = &self.g.faces[face as usize];
-        let (slope, ring, clear): (f32, f32, f32) = limits(c);
-        if !self.lived[f.patch as usize] || f.area > MAX_FACE || self.g.patch_area[f.patch as usize] < MIN_PATCH || f.slope > slope || self.g.clear(p) < clear {
-            return false;
-        }
-        if !matches!(c, Class::Fly | Class::Water) && !self.g.tiles && !self.reach[f.patch as usize] {
-            return false;
-        }
-        self.g.steep(p, ring).is_some_and(|s| s <= slope)
-    }
-
-    fn key(&self, r: Option<i32>, face: u32) -> i64 {
-        match r {
-            Some(r) if self.dungeon => r as i64,
-            _ => OUTDOOR + self.g.faces[face as usize].patch as i64,
-        }
-    }
-
-    fn settle(&self, k: &Kind, p: [f32; 3], face: u32) -> Option<([f32; 3], Option<i32>, i64)> {
-        if !self.ground(p, face, k.class) || !near_prop(&self.props, p) {
-            return None;
-        }
-        let r: Option<i32> = self.room_at(p);
-        if self.dungeon && (r.is_none() || r.is_some_and(|r| self.banned.contains(&r))) {
-            return None;
-        }
-        Some(([p[0], p[1] + lift_of(k, self.dungeon), p[2]], r, self.key(r, face)))
-    }
-
-    fn perch(&self, p: [f32; 3], lift: f32) -> Option<([f32; 3], Option<i32>, i64)> {
-        let (y, face): (f32, u32) = self.g.floor_near(p[0], p[1] + 0.5, p[2], 1.5, 6.0)?;
-        let f: &ground::Face = &self.g.faces[face as usize];
-        if !self.lived[f.patch as usize] || self.g.patch_area[f.patch as usize] < MIN_PATCH || !near_prop(&self.props, p) {
-            return None;
-        }
-        let r: Option<i32> = self.room_at(p);
-        if self.dungeon && (r.is_none() || r.is_some_and(|r| self.banned.contains(&r))) {
-            return None;
-        }
-        Some(([p[0], y + lift, p[2]], r, self.key(r, face)))
-    }
-
-    fn pick(&self, rng: &mut Rng, walks: bool) -> Option<([f32; 3], u32)> {
-        let cum: &[(f32, u32)] = if walks && !self.walk.is_empty() { &self.walk } else { &self.cum };
-        let total: f32 = cum.last()?.0;
-        let t: f32 = unit(rng) * total;
-        let i: usize = cum.partition_point(|c| c.0 < t).min(cum.len() - 1);
-        let f: u32 = cum[i].1;
-        Some((self.g.point_in(f as usize, rng), f))
-    }
-
-    fn wet_at(&self, k: &Kind, p: [f32; 3], asked: bool, under: Option<&UnderWater>, gated: bool) -> Option<[f32; 3]> {
-        if asked && under.is_some_and(|f| !f([p[0], p[1] - 0.2, p[2]])) {
-            return None;
-        }
-        if self.g.roof(p, WATER_ROOF) {
-            return None;
-        }
-        if k.gyaml == "Enemy_ShellBlade" {
-            let (y, _): (f32, u32) = self.g.floor_near(p[0], p[1] - 0.5, p[2], 0.0, 25.0)?;
-            if p[1] - y < 1.0 {
-                return None;
+        let k: (i32, i32) = bucket(cell.at, LAND_BUCKET);
+        let span: i32 = (self.shore / LAND_BUCKET).ceil() as i32;
+        let mut best: f32 = f32::MAX;
+        for x in k.0 - span..=k.0 + span {
+            for z in k.1 - span..=k.1 + span {
+                if self.land.get(&(x, z)).is_some_and(|v| v.iter().any(|y| (y - cell.at[1]).abs() <= SHORE_BAND)) {
+                    best = best.min((((x - k.0) * (x - k.0) + (z - k.1) * (z - k.1)) as f32).sqrt() * LAND_BUCKET);
+                }
             }
-            return Some([p[0], y, p[2]]);
         }
-        if k.gyaml == "Enemy_Stinger_UnderWater" {
-            let (y, _): (f32, u32) = self.g.floor_near(p[0], p[1] - 0.5, p[2], 0.0, 25.0)?;
-            let depth: f32 = p[1] - y;
-            if depth < 1.2 {
-                return None;
-            }
-            let at_y: f32 = if depth >= 3.0 { p[1] - 1.5 } else { y + depth * 0.5 };
-            return Some([p[0], at_y, p[2]]);
-        }
-        let dry: f32 = if asked { RESHUFFLE_WATER_DRY } else { WATER_DRY };
-        if (!gated && self.g.floor_near(p[0], p[1], p[2], dry, dry).is_some()) || !self.open_water_with(p, asked) {
-            return None;
-        }
-        Some(p)
+        self.cells[c as usize].shore = best;
+        best
     }
 
-    fn wet(&self, k: &Kind, rng: &mut Rng, asked: bool, under: Option<&UnderWater>, gated: bool) -> Option<[f32; 3]> {
-        if self.water.is_empty() {
-            return None;
-        }
-        let a: [f32; 3] = self.water[rng.below(self.water.len() as u64) as usize];
-        let reach: (f32, f32) = if asked { RESHUFFLE_WATER_REACH } else { WATER_REACH };
-        let d: f32 = reach.0 + unit(rng) * (reach.1 - reach.0);
-        let t: f32 = unit(rng) * std::f32::consts::TAU;
-        let p: [f32; 3] = [a[0] + d * t.cos(), a[1], a[2] + d * t.sin()];
-        self.wet_at(k, p, asked, under, gated)
-    }
-
-    fn open_water_with(&self, p: [f32; 3], asked: bool) -> bool {
-        let reach: f32 = if self.dungeon {
-            WATER_SHORE_ROOFED
-        } else if asked {
-            RESHUFFLE_WATER_SHORE_OPEN
-        } else {
-            WATER_SHORE_OPEN
+    fn ok(&mut self, c: u32, n: usize, i: &Info) -> bool {
+        let cell: Cell = self.cells[c as usize];
+        let Some((stand, wet)) = stand_on(&i.ek.anchors, i.k.class, cell.wet, self.child) else {
+            return false;
         };
-        self.g.shore(p, reach) <= reach && !self.g.roof(p, WATER_ROOF)
-    }
-}
-
-fn pick_kind<'a>(pool: &'a [(&'static Kind, u32)], rng: &mut Rng) -> Option<&'a (&'static Kind, u32)> {
-    let total: u64 = pool.iter().map(|p| p.1 as u64).sum();
-    if total == 0 {
-        return None;
-    }
-    let mut t: u64 = rng.below(total);
-    for p in pool {
-        if t < p.1 as u64 {
-            return Some(p);
+        if cell.dead & bit(stand) != 0 || cell.tried & (1 << n) != 0 || cell.gap < i.r.max(SPACING) || (cell.arr < SAFE_WIDE && !i.calm) {
+            return false;
         }
-        t -= p.1 as u64;
-    }
-    None
-}
-
-pub fn floor_of(k: &Kind, at: [f32; 3], dungeon: bool) -> f32 {
-    if k.class == Class::Water { at[1] } else { at[1] - lift_of(k, dungeon) }
-}
-
-pub type UnderWater<'a> = dyn Fn([f32; 3]) -> bool + 'a;
-
-fn moves(mv: Option<&Mv>, at: [f32; 3], floor: f32) -> bool {
-    mv.is_some_and(|m| mg::moving_surface(m, at, floor).is_some())
-}
-
-fn fixed(gate: Option<&Gate>, k: &Kind, at: [f32; 3], dungeon: bool, room: Option<i32>) -> Result<Fixed, &'static str> {
-    let floor: f32 = floor_of(k, at, dungeon);
-    gate.map_or(Ok(Fixed { at, floor, turn: None }), |f| f(k, at, floor, room))
-}
-
-fn submerged(under: Option<&UnderWater>, k: &Kind, at: [f32; 3]) -> bool {
-    share_of(k.class) == 0 && under.is_some_and(|f| f(at))
-}
-
-fn walks(k: &Kind, asked: bool) -> bool {
-    asked && !matches!(k.class, Class::Fly | Class::Water)
-}
-
-pub fn walkable(g: &Ground, cum: &[(f32, u32)], reach: &[bool], rooms: &[([f32; 3], i32)], banned: &[i32], dungeon: bool) -> Vec<(f32, u32)> {
-    let mut out: Vec<(f32, u32)> = Vec::new();
-    let mut run: f32 = 0.0;
-    for (_, i) in cum {
-        let f: &ground::Face = &g.faces[*i as usize];
-        let r: Option<i32> = room_near(rooms, centre(&f.pts));
-        if !(g.tiles || reach[f.patch as usize]) || (dungeon && r.is_none_or(|r| banned.contains(&r))) {
-            continue;
+        if stand == Stand::Floor && cell.slope > slope_max(i.k.class) {
+            return false;
         }
-        run += f.area;
-        out.push((run, *i));
+        !(wet && stand != Stand::Under) || self.shore_of(c) <= self.shore
     }
-    out
 }
 
-pub fn spare_new(cap: usize, taken: usize, s: usize, open: [bool; 3], covered: [bool; 3]) -> bool {
-    let spare: usize = cap.saturating_sub(taken);
-    if !covered[s] {
-        return spare > 0;
+fn dealt(pool: &[Info], share: usize, rng: &mut Rng) -> Vec<usize> {
+    let mut bands: [Vec<usize>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    for (n, i) in pool.iter().enumerate().filter(|x| x.1.share == share) {
+        for _ in 0..if i.home { HOME_TURNS } else { 1 } {
+            bands[i.band].push(n);
+        }
     }
-    spare > (0..3).filter(|i| *i != s && open[*i] && !covered[*i]).count()
+    for b in bands.iter_mut() {
+        rng.shuffle(b);
+    }
+    deck(&bands)
 }
 
-fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, u32>, mv: Option<&Mv>, ask: Option<&Ask>, under: Option<&UnderWater>, gate: Option<&Gate>) -> Plan {
-    let m: i64 = (extra + 100) / 100;
-    let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{}|{extra}", sc.map));
-    let mut foes: Vec<[f32; 3]> = Vec::new();
-    let mut avoid: Vec<([f32; 3], f32)> = Vec::new();
+struct Run<'a> {
+    w: World,
+    halls: Vec<Hall>,
+    pool: Vec<Info>,
+    rng: Rng,
+    joints: Joints<'static>,
+    map: &'static str,
+    age: Age,
+    mv: Option<&'a Mv>,
+    gate: &'a Gate<'a>,
+    plan: Plan,
+}
+
+impl Run<'_> {
+    fn open(&self, h: usize, n: usize) -> bool {
+        self.halls[h].shut[n] == 0 && (!self.pool[n].knight || self.w.knights < self.w.knight_cap)
+    }
+
+    fn draw(&mut self, h: usize, s: usize) -> Option<usize> {
+        for _ in 0..2 {
+            while self.halls[h].at[s] < self.halls[h].decks[s].len() {
+                let n: usize = self.halls[h].decks[s][self.halls[h].at[s]];
+                self.halls[h].at[s] += 1;
+                if self.open(h, n) {
+                    return Some(n);
+                }
+            }
+            let fresh: Vec<usize> = dealt(&self.pool, s, &mut self.rng);
+            if !fresh.iter().any(|n| self.open(h, *n)) {
+                return None;
+            }
+            self.halls[h].decks[s] = fresh;
+            self.halls[h].at[s] = 0;
+        }
+        None
+    }
+
+    fn by(&mut self, h: usize, n: usize, from: [f32; 3], reach: (f32, f32)) -> Option<u32> {
+        let room: u32 = h as u32;
+        let near: Vec<u32> = self.w.around(from, reach.1).into_iter().filter(|c| self.w.cells[*c as usize].room == room && flat(self.w.cells[*c as usize].at, from) >= reach.0).collect();
+        if near.is_empty() {
+            return None;
+        }
+        let start: usize = self.rng.below(near.len() as u64) as usize;
+        (0..near.len().min(SAMPLES)).map(|j| near[(start + j * 7) % near.len()]).find(|c| self.w.ok(*c, n, &self.pool[n]))
+    }
+
+    fn choose(&mut self, h: usize, n: usize) -> Option<u32> {
+        let i: Info = self.pool[n];
+        if i.big && !self.halls[h].sights.is_empty() && self.rng.below(100) < GUARD_SHARE {
+            let s: [f32; 3] = self.halls[h].sights[self.rng.below(self.halls[h].sights.len() as u64) as usize];
+            if let Some(c) = self.by(h, n, s, GUARD_REACH) {
+                return Some(c);
+            }
+        }
+        if !i.big && i.k.group >= GROUP_FROM && self.rng.below(100) < GROUP_SHARE {
+            if let Some(c) = self.halls[h].last[n].and_then(|p| self.by(h, n, p, GROUP_REACH)) {
+                return Some(c);
+            }
+        }
+        let len: usize = self.halls[h].cells.len();
+        if len == 0 {
+            return None;
+        }
+        let mut best: Option<(f32, u32)> = None;
+        for _ in 0..SAMPLES {
+            let c: u32 = self.halls[h].cells[self.rng.below(len as u64) as usize];
+            if self.w.ok(c, n, &self.pool[n]) && best.is_none_or(|b| self.w.cells[c as usize].gap > b.0) {
+                best = Some((self.w.cells[c as usize].gap, c));
+            }
+        }
+        if let Some(b) = best {
+            return Some(b.1);
+        }
+        let start: usize = self.rng.below(len as u64) as usize;
+        (0..len).map(|j| self.halls[h].cells[(start + j) % len]).find(|c| self.w.ok(*c, n, &self.pool[n]))
+    }
+
+    fn refuse(&mut self, h: usize, c: u32, n: usize, stand: Stand, why: &'static str) -> u32 {
+        *self.plan.refused.entry(why).or_insert(0) += 1;
+        *self.halls[h].tally.refused.entry(why).or_insert(0) += 1;
+        let cell: &mut Cell = &mut self.w.cells[c as usize];
+        cell.tried |= 1 << n;
+        if why == settle::UNREAD {
+            cell.dead = u8::MAX;
+            STRIKE_DEAD
+        } else if KIND_FAULTS.contains(&why) || [CROWDED, BIG_NEAR, UNSAFE].contains(&why) {
+            STRIKE_KIND
+        } else {
+            cell.dead |= bit(stand);
+            STRIKE_DEAD
+        }
+    }
+
+    fn put(&mut self, h: usize, n: usize, c: u32) -> Result<(), (u32, bool)> {
+        let cell: Cell = self.w.cells[c as usize];
+        let i: Info = self.pool[n];
+        let Some((stand, wet)) = stand_on(&i.ek.anchors, i.k.class, cell.wet, self.w.child) else {
+            return Err((STRIKE_KIND, false));
+        };
+        let floor: f32 = if cell.wet == SWIM { cell.at[1] + SWIM_SINK as f32 } else { cell.at[1] };
+        let lift: f32 = match stand {
+            Stand::Air if wet => (if self.w.dungeon { i.k.lift.min(DUNGEON_LIFT) } else { i.k.lift }).max(OVER_WATER),
+            Stand::Air => if self.w.dungeon { i.k.lift.min(DUNGEON_LIFT) } else { i.k.lift },
+            _ => 0.0,
+        };
+        let at: [f32; 3] = [cell.at[0], floor + lift, cell.at[2]];
+        if !self.joints.fits(self.map, self.age, at.map(|v| v as f64), i.cost) {
+            *self.plan.refused.entry(JOINTS).or_insert(0) += 1;
+            return Err((0, true));
+        }
+        let key: Option<i32> = self.halls[h].key;
+        let fx: Fixed = match (self.gate)(i.k, at, floor, key, wet) {
+            Ok(f) => f,
+            Err(why) => return Err((self.refuse(h, c, n, stand,why), false)),
+        };
+        if self.mv.is_some_and(|m| mg::moving_surface(m, fx.at, fx.floor).is_some()) {
+            self.plan.moving += 1;
+            return Err((self.refuse(h, c, n, stand,settle::MOVING), false));
+        }
+        let body: Body = column(stand, fx.at, fx.floor, i.r, i.h, i.tall);
+        let moved: bool = flat(fx.at, cell.at) > SPACING;
+        if (moved && self.w.avoid.hits(fx.at)) || !self.w.safe(i.calm, fx.at) {
+            return Err((self.refuse(h, c, n, stand,UNSAFE), false));
+        }
+        if self.w.clash(&body) {
+            return Err((self.refuse(h, c, n, stand,CROWDED), false));
+        }
+        if i.big && self.w.bigs.iter().any(|b| near(*b, fx.at) < BIG_GAP) {
+            return Err((self.refuse(h, c, n, stand,BIG_NEAR), false));
+        }
+        if !self.joints.fits(self.map, self.age, fx.at.map(|v| v as f64), i.cost) {
+            *self.plan.refused.entry(JOINTS).or_insert(0) += 1;
+            return Err((0, true));
+        }
+        self.joints.put(self.map, self.age, fx.at.map(|v| v as f64), i.cost);
+        self.w.hold(body);
+        self.w.arrive(fx.at);
+        if i.big {
+            self.w.bigs.push(fx.at);
+        }
+        if i.knight {
+            self.w.knights += 1;
+        }
+        let yaw: f32 = unit(&mut self.rng) * std::f32::consts::TAU;
+        self.plan.spots.push(Spot { gyaml: i.k.gyaml.to_string(), class: i.k.class, at: fx.at, yaw, room: key, floor: fx.floor, turn: fx.turn });
+        let hall: &mut Hall = &mut self.halls[h];
+        hall.last[n] = Some(fx.at);
+        hall.sh.mix.placed[i.share] += 1;
+        hall.tally.placed += 1;
+        hall.tally.sizes[i.band] += 1;
+        *hall.tally.kinds.entry(i.k.gyaml).or_insert(0) += 1;
+        Ok(())
+    }
+
+    fn turn(&mut self, h: usize) {
+        let Some(s) = self.halls[h].sh.next() else {
+            self.halls[h].done = true;
+            return;
+        };
+        let Some(n) = self.draw(h, s) else {
+            self.halls[h].sh.close(s);
+            return;
+        };
+        for _ in 0..TRIES {
+            let Some(c) = self.choose(h, n) else {
+                self.halls[h].shut[n] = 1;
+                return;
+            };
+            match self.put(h, n, c) {
+                Ok(()) => {
+                    self.halls[h].strikes[n] = 0;
+                    self.halls[h].jfail[n] = 0;
+                    return;
+                }
+                Err((_, true)) => {
+                    self.halls[h].jfail[n] += 1;
+                    if self.halls[h].jfail[n] >= JOINT_OUT {
+                        self.halls[h].shut[n] = 2;
+                    }
+                    return;
+                }
+                Err((points, false)) => {
+                    self.halls[h].strikes[n] += points;
+                    if self.halls[h].strikes[n] >= STRIKE_OUT {
+                        self.halls[h].shut[n] = 1;
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    fn all(&mut self) {
+        loop {
+            let next: Option<usize> = (0..self.halls.len()).filter(|h| !self.halls[*h].done).min_by_key(|h| (self.halls[*h].tally.placed * 100_000 / self.halls[*h].tally.want.max(1), *h));
+            let Some(h) = next else {
+                break;
+            };
+            self.turn(h);
+        }
+    }
+}
+
+fn depth(site: &Site, p: [f64; 3]) -> Option<f64> {
+    sound::depth_at(site, [p[0], p[1] + sound::FLAT, p[2]])
+}
+
+fn plan_map(sc: &Scene, g: &Ground, land: &pa::Ground, d: &'static ed::Data, base: &str, age: Age, seed: &str, mv: Option<&Mv>, ask: &Ask, gate: &Gate) -> Res<Plan> {
+    let mut avoid: Avoid = Avoid::default();
     let mut rooms: Vec<([f32; 3], i32)> = Vec::new();
     let mut banned: Vec<i32> = Vec::new();
-    let mut water: Vec<[f32; 3]> = Vec::new();
-    let mut homes: BTreeMap<&str, Vec<[f32; 3]>> = BTreeMap::new();
-    let mut lives: Vec<u32> = vec![0; g.patch_area.len()];
+    let mut homes: Vec<&'static str> = Vec::new();
     let mut arrivals: Vec<[f32; 3]> = Vec::new();
     let mut props: Map<(i32, i32), Vec<[f32; 3]>> = Map::new();
-    let mut trees: Vec<[f32; 3]> = Vec::new();
     let mut sights: Vec<[f32; 3]> = Vec::new();
     let mut bigs: Vec<[f32; 3]> = Vec::new();
     let mut knights: usize = 0;
     let mut blastable: bool = NO_BLASTERS.contains(&sc.map.as_str());
-    let mut walkers: Vec<[f32; 3]> = Vec::new();
-    for (_, a) in &sc.acts {
+    let mut bodies: Vec<Body> = Vec::new();
+    for a in &sc.acts {
         let Some(p) = pos(a) else {
             continue;
         };
         let origin: bool = p[0].abs() < 0.01 && p[2].abs() < 0.01;
         let n: &str = gyaml(a);
-        if fighting(n) {
-            foes.push(p);
-            if !kind(n).is_some_and(|k| matches!(k.class, Class::Fly | Class::Water | Class::Ceiling)) {
-                walkers.push(p);
-            }
+        if n.starts_with("Enemy_") && !origin {
+            bodies.push(body_of(d, n, p));
         }
         if big(n) {
             bigs.push(p);
         }
-        if n.starts_with(KNIGHT_PREFIX) {
+        if knight(n) {
             knights += 1;
         }
         if BLASTABLE.iter().any(|b| n.contains(b)) {
             blastable = true;
         }
-        if !origin && n.contains(PERCH_TREE) {
-            trees.push(p);
-        }
         if !origin && SIGHTS.iter().any(|x| n.contains(x)) {
             sights.push(p);
         }
         if let Some(k) = kind(n) {
-            homes.entry(k.gyaml).or_default().push(p);
-        }
-        if n == "Enemy_Octorok" {
-            water.push(p);
+            homes.push(k.gyaml);
         }
         let named: bool = n == ARRIVAL_ANCHOR && a.get("Name").and_then(|v| v.as_str()).is_some_and(|t| ARRIVAL_NAMES.iter().any(|x| t.starts_with(x)));
         if (ARRIVALS.contains(&n) || named) && !origin {
             arrivals.push(p);
         }
-        if let Some((_, r)) = AVOID.iter().find(|(s, _)| n.contains(s)) {
-            avoid.push((p, *r));
+        let lair: bool = room(a).is_some() && BOSSY.iter().any(|b| n.starts_with(b));
+        if let Some((s, r)) = AVOID.iter().find(|(s, _)| n.contains(s)).filter(|_| !lair) {
+            avoid.add(p, *r, s);
         }
         if let Some(r) = room(a) {
             rooms.push((p, r));
@@ -921,338 +1015,186 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
         if !SCENERY.iter().any(|x| n.starts_with(x)) {
             props.entry(cell(p)).or_default().push(p);
         }
-        if !n.starts_with("Land_") {
-            if let Some((_, f)) = g.floor_near(p[0], p[1], p[2], LIVED, LIVED) {
-                lives[g.faces[f as usize].patch as usize] += 1;
-            }
+    }
+    for o in &ask.others {
+        bodies.push(body_of(d, &o.kind, o.at));
+        if big(&o.kind) {
+            bigs.push(o.at);
+        }
+        if knight(&o.kind) {
+            knights += 1;
         }
     }
-    if let Some(a) = ask {
-        foes.extend(a.others.iter().copied());
-        water.extend(a.water.iter().copied());
-    }
-    let lived: Vec<bool> = lives.iter().map(|n| *n >= LIVED_MIN).collect();
-    let propped = |p: [f32; 3]| -> bool { near_prop(&props, p) };
     let dungeon: bool = !rooms.is_empty();
-    let mut cum: Vec<(f32, u32)> = Vec::new();
-    let mut run: f32 = 0.0;
-    for (i, f) in g.faces.iter().enumerate() {
-        if lived[f.patch as usize] && f.area <= MAX_FACE && g.patch_area[f.patch as usize] >= MIN_PATCH && f.slope <= limits(Class::Fly).0 && propped(centre(&f.pts)) {
-            run += f.area;
-            cum.push((run, i as u32));
+    let roomed: bool = ask.goal.iter().any(|f| f.room.is_some());
+    let key_of = |tag: Option<i32>, p: [f32; 3]| -> Option<i32> { if roomed { tag.or_else(|| room_near(&rooms, p)) } else { None } };
+    let mut halls: Vec<Hall> = Vec::new();
+    let mut hall_of: BTreeMap<Option<i32>, usize> = BTreeMap::new();
+    for (list, goal) in [(&ask.goal, true), (&ask.others, false)] {
+        for f in list {
+            let key: Option<i32> = key_of(f.room, f.at);
+            let h: usize = *hall_of.entry(key).or_insert_with(|| {
+                halls.push(Hall { key, tally: Tally { room: key, ..Tally::default() }, cells: Vec::new(), sh: Shares { mix: Mix::default() }, decks: [Vec::new(), Vec::new(), Vec::new()], at: [0; 3], strikes: Vec::new(), jfail: Vec::new(), shut: Vec::new(), last: Vec::new(), sights: Vec::new(), done: false });
+                halls.len() - 1
+            });
+            if goal {
+                halls[h].tally.vanilla += 1;
+                halls[h].tally.mix.vanilla[share_of_kind(d, &f.kind)] += 1;
+            } else {
+                halls[h].tally.others += 1;
+            }
         }
     }
-    let open: f32 = cum.iter().map(|c| &g.faces[c.1 as usize]).filter(|f| f.slope < 10.0).map(|f| f.area).sum();
-    let mut reach: Vec<bool> = vec![false; g.patch_area.len()];
-    for p in arrivals.iter().chain(walkers.iter()) {
-        if let Some((_, f)) = g.floor_near(p[0], p[1], p[2], 1.0, 3.0) {
-            reach[g.faces[f as usize].patch as usize] = true;
+    for h in halls.iter_mut() {
+        h.tally.want = (ask.times * h.tally.vanilla).saturating_sub(h.tally.vanilla + h.tally.others);
+        if h.key.is_some_and(|r| banned.contains(&r)) {
+            h.tally.want = 0;
+            h.tally.why = BOSS_ROOM;
         }
     }
-    let perches: Vec<([f32; 3], f32)> = if dungeon {
-        g.walls.iter().map(|w| ([(w[0][0] + w[1][0]) / 2.0, (w[0][1] + w[1][1]) / 2.0, (w[0][2] + w[1][2]) / 2.0], PERCH_WALL_LIFT)).collect()
-    } else {
-        trees.iter().map(|t| (*t, PERCH_LIFT)).collect()
-    };
-    let walk: Vec<(f32, u32)> = if ask.is_some() { walkable(g, &cum, &reach, &rooms, &banned, dungeon) } else { Vec::new() };
-    let ctx: Ctx = Ctx { g, lived, avoid, foes, rooms, banned, dungeon, water, cum, walk, props, reach };
-    let before: usize = ctx.foes.len();
-    let goal: usize = target(sc.vanilla, extra, open);
-    let mut plan: Plan = Plan { target: goal, spots: Vec::new(), moving: 0, underwater: 0, refused: BTreeMap::new(), mix: Mix::default(), room_caps: BTreeMap::new() };
-    if let Some(a) = ask {
-        plan.mix.vanilla = mix_of(g, &a.goal);
-    }
-    let mut areas: BTreeMap<i64, Area> = BTreeMap::new();
-    let mut usable: BTreeMap<i64, (f32, f32)> = BTreeMap::new();
-    for (_, f) in &ctx.cum {
-        let face: &ground::Face = &g.faces[*f as usize];
-        let c: [f32; 3] = centre(&face.pts);
-        if nearest_arrival(&arrivals, c) < SAFE_CLEAR {
-            continue;
-        }
-        let r: Option<i32> = ctx.room_at(c);
-        if dungeon && (r.is_none() || r.is_some_and(|r| ctx.banned.contains(&r))) {
-            continue;
-        }
-        let u: &mut (f32, f32) = usable.entry(ctx.key(r, *f)).or_insert((0.0, 0.0));
-        u.1 += face.area;
-        if face.slope <= limits(Class::Gentle).0 {
-            u.0 += face.area;
+    let asked: usize = halls.iter().map(|h| h.tally.want).sum();
+    if let Some(most) = ask.most.filter(|m| *m < asked) {
+        for h in halls.iter_mut() {
+            h.tally.want = h.tally.want * most / asked;
         }
     }
-    for (key, (ug, ua)) in &usable {
-        areas.insert(*key, Area { key: *key, ground_cap: (ug / GROUND_AREA) as usize, air_cap: (ua / AIR_AREA) as usize, ..Area::default() });
-        if dungeon {
-            plan.room_caps.insert(*key as i32, room_cap(*ua));
-        }
-    }
-    areas.insert(WATER_KEY, Area { key: WATER_KEY, ..Area::default() });
-    for p in &ctx.foes {
-        let hit: Option<(f32, u32)> = g.floor_near(p[0], p[1], p[2], 1.0, 30.0);
-        let r: Option<i32> = ctx.room_at(*p);
-        let key: i64 = match (hit, r) {
-            (Some((_, f)), _) => ctx.key(r, f),
-            (None, Some(r)) if dungeon => r as i64,
-            _ => WATER_KEY,
-        };
-        let a: &mut Area = areas.entry(key).or_insert(Area { key, ..Area::default() });
-        a.vanilla += 1;
-        a.total += 1;
-        match hit {
-            Some((y, _)) if (p[1] - y).abs() <= 1.0 => a.ground += 1,
-            Some(_) => a.air += 1,
-            None => {}
-        }
-    }
-    for a in areas.values_mut() {
-        let ug: f32 = usable.get(&a.key).map(|u| u.0).unwrap_or(0.0);
-        a.limit = if a.key == WATER_KEY { a.vanilla + WATER_PER_ANCHOR * ctx.water.len() } else { area_target(a.vanilla, extra, ug).min(a.ground_cap + a.air_cap).max(a.vanilla) };
-    }
-    let room: usize = areas.values().map(|a| a.limit.saturating_sub(a.total)).sum();
-    let want: usize = match ask {
-        Some(a) => a.count.min(MAP_CAP.saturating_sub(before)).min(room),
-        None => goal.saturating_sub(before).min(room),
-    };
-    if ask.is_some() {
-        plan.target = want;
-    }
-    if want == 0 {
-        return plan;
-    }
-    let local = |k: &Kind| -> bool { homes.contains_key(k.gyaml) };
-    let sand: bool = SAND_MAPS.contains(&sc.map.as_str());
-    let rising: bool = RISING_WATER.contains(&sc.map.as_str());
-    let mut pool: Vec<(&'static Kind, u32)> = Vec::new();
-    for k in KINDS {
-        let home: bool = local(k);
-        let fits: bool = match k.class {
-            Class::Sand => sand && ask.is_none(),
-            Class::Water => !ctx.water.is_empty() && (ask.is_some() || k.gyaml == "Enemy_Octorok"),
-            Class::Ceiling => dungeon,
-            Class::Fly => !(k.gyaml == "Enemy_Guay_Fixed" && dungeon) && (ask.is_some() || k.gyaml != "Enemy_Bari"),
-            Class::Mini => m >= 5 && !NO_MINIBOSS.contains(&sc.map.as_str()) && !rising,
-            _ => (!rising || home) && !(k.gyaml == "Enemy_Peahat" && dungeon) && (ask.is_some() || !matches!(k.gyaml, "Enemy_Peahat" | "Enemy_Freezard" | "Enemy_Spike" | "Enemy_Gibdo")),
-        };
-        if !fits || (HOME_ONLY.contains(&k.gyaml) && !home) || (BLASTERS.contains(&k.gyaml) && blastable && (!home || NO_BLASTERS.contains(&sc.map.as_str()))) || (percher(k.gyaml) && perches.is_empty()) {
-            continue;
-        }
-        let w: u32 = if home {
-            k.fun * LOCAL_WEIGHT
-        } else if m >= 5 || (m >= 3 && matches!(k.gyaml, "Enemy_Keese" | "Enemy_Guay_Fixed" | "Enemy_Octorok")) {
-            k.fun
+    let site: Site = land.site();
+    let tagged: Vec<([f64; 3], i32)> = rooms.iter().map(|r| (r.0.map(|v| v as f64), r.1)).collect();
+    let nodes: Vec<reach::Node> = land.reach.spots(&land.land.solid, &tagged);
+    let mut w: World = World { cells: Vec::new(), grid: Map::new(), land: Map::new(), bodies: Vec::new(), held: Map::new(), zone: vec![Vec::new(); arrivals.len()], arrivals, avoid, bigs, knights, knight_cap: if sc.map.starts_with("HyruleField") { KNIGHTS_FIELD } else { KNIGHTS_ELSEWHERE }, shore: if dungeon { SHORE_ROOFED } else { SHORE_OPEN }, child: age != Age::Adult, dungeon };
+    for n in &nodes {
+        let p: [f32; 3] = n.at.map(|v| v as f32);
+        let deep: Option<f64> = if n.swim { None } else { depth(&site, n.at) };
+        let wet: u8 = if n.swim {
+            SWIM
+        } else if deep.is_some() {
+            SHALLOW
         } else {
-            0
+            DRY
         };
-        if w > 0 {
-            pool.push((k, w));
+        if wet == DRY {
+            let v: &mut Vec<f32> = w.land.entry(bucket(p, LAND_BUCKET)).or_default();
+            if !v.iter().any(|y| (y - p[1]).abs() < 1.0) {
+                v.push(p[1]);
+            }
+        }
+        if deep.is_some_and(|x| x > SWIM_FROM) {
+            continue;
+        }
+        let Some(h) = hall_of.get(&key_of(n.tag, p)).copied().filter(|h| halls[*h].tally.want > 0) else {
+            continue;
+        };
+        halls[h].tally.cells += 1;
+        let arr: f32 = nearest_arrival(&w.arrivals, p);
+        let rule: Option<&'static str> = if !near_prop(&props, p) {
+            Some(NO_PROP)
+        } else if arr < SAFE_CLEAR {
+            Some(ARRIVAL)
+        } else {
+            w.avoid.rule(p)
+        };
+        if let Some(r) = rule {
+            halls[h].tally.kept_clear += 1;
+            *halls[h].tally.clear_by.entry(r).or_insert(0) += 1;
+            continue;
+        }
+        let slope: f32 = if wet == DRY { g.floor_near(p[0], p[1], p[2], MESH_NEAR, MESH_NEAR).map_or(f32::MAX, |(_, f)| g.faces[f as usize].slope) } else { f32::MAX };
+        if wet == SWIM {
+            halls[h].tally.swim += 1;
+        } else if slope < f32::MAX {
+            halls[h].tally.walk += 1;
+        }
+        let c: u32 = w.cells.len() as u32;
+        w.cells.push(Cell { at: p, room: h as u32, wet, dead: 0, slope, arr, gap: GAP_CAP, shore: f32::NAN, tried: 0 });
+        w.grid.entry(bucket(p, BUCKET)).or_default().push(c);
+        halls[h].cells.push(c);
+    }
+    drop(nodes);
+    for b in bodies {
+        w.hold(b);
+    }
+    let rising: bool = RISING_WATER.contains(&sc.map.as_str());
+    let mut pool: Vec<Info> = Vec::new();
+    for k in KINDS {
+        let home: bool = homes.contains(&k.gyaml);
+        let fits: bool = match k.class {
+            Class::Ceiling => dungeon,
+            Class::Mini => !NO_MINIBOSS.contains(&sc.map.as_str()) && !rising,
+            Class::Fly | Class::Water => true,
+            _ => !rising || home,
+        };
+        if !fits || (OUTDOORS_ONLY.contains(&k.gyaml) && dungeon) || (HOME_ONLY.contains(&k.gyaml) && !home) || (BLASTERS.contains(&k.gyaml) && blastable && (!home || NO_BLASTERS.contains(&sc.map.as_str()))) {
+            continue;
+        }
+        let Some(ek) = d.kind(extra_kind_remap(worn(k.gyaml))).filter(|e| e.can_be_randomly_placed) else {
+            continue;
+        };
+        let Some(need) = ek.room() else {
+            continue;
+        };
+        let (br, bh): (f64, f64) = ek.body.map_or((need.clear_radius.unwrap_or(0.5), need.headroom.unwrap_or(1.0)), |b| (b.radius, b.height));
+        pool.push(Info { k, ek, r: need.clear_radius.unwrap_or(0.5) as f32, h: need.headroom.unwrap_or(2.0) as f32, tall: bh as f32, cost: ek.joint_count, share: share_of(k.class), band: band_of(br, bh), home, big: big(k.gyaml), calm: CALM.contains(&k.gyaml), knight: knight(k.gyaml), airy: ek.anchors == [Anchor::Air] });
+    }
+    for h in halls.iter_mut() {
+        let dry: bool = h.cells.iter().any(|c| w.cells[*c as usize].wet == DRY);
+        let swim: bool = h.cells.iter().any(|c| w.cells[*c as usize].wet == SWIM);
+        let has: [bool; 3] = [0, 1, 2].map(|s| pool.iter().any(|i| i.share == s && (if s == 2 { swim } else { dry || i.airy })));
+        let van: [usize; 3] = h.tally.mix.vanilla;
+        h.sh = Shares::of(van, h.tally.want, if h.cells.is_empty() { [false; 3] } else { has });
+        h.strikes = vec![0; pool.len()];
+        h.jfail = vec![0; pool.len()];
+        h.shut = vec![0; pool.len()];
+        h.last = vec![None; pool.len()];
+        h.done = h.tally.want == 0 || h.cells.is_empty();
+    }
+    for s in &sights {
+        if let Some(h) = w.around(*s, GUARD_REACH.0).first().map(|c| w.cells[*c as usize].room as usize) {
+            halls[h].sights.push(*s);
         }
     }
-    let mut sh: Option<Shares> = ask.map(|a| {
-        let has: [bool; 3] = [0, 1, 2].map(|s| pool.iter().any(|(k, _)| share_of(k.class) == s));
-        Shares::for_reshuffle(plan.mix.vanilla, want, has, &a.sides)
-    });
-    let mut crowd: Crowd = Crowd::new(&ctx.foes).with_arrivals(arrivals.clone());
-    let gmax: u32 = group_max(extra);
-    let mini: usize = mini_cap(extra);
-    let mut minis: usize = 0;
-    let mut news: Vec<&str> = Vec::new();
-    let mut tries: usize = 0;
-    let mut used: BTreeMap<i32, usize> = BTreeMap::new();
-    for rm in ask.map_or(&[][..], |a| a.rooms.as_slice()) {
-        *used.entry(*rm).or_insert(0) += 1;
-    }
-    let stages: &[(f32, f32, usize)] = if ask.is_some() { &SPREAD_STAGES } else { &[(SPACING, GROUP_SPACING, CLUSTER_CAP)] };
-    let max_tries: usize = want * TRIES;
-    for (si, &(space, ggap, cap)) in stages.iter().enumerate() {
-        let last_stage: bool = si + 1 == stages.len();
-        let stage_limit: usize = if last_stage { max_tries } else { tries + (max_tries / stages.len()).max(1) };
-        if let Some(s) = sh.as_mut() {
-            s.reset_runs();
+    let map: &'static str = match d.placements.iter().find(|p| p.map == base) {
+        Some(p) => p.map.as_str(),
+        None => Box::leak(base.to_string().into_boxed_str()),
+    };
+    let mut joints: Joints<'static> = Joints::of(d)?;
+    for p in d.placements.iter().filter(|p| p.source != ed::Source::Vanilla && p.scope == ed::Scope::Enemy) {
+        if let Some(k) = d.kind(extra_kind_remap(&p.kind)) {
+            joints.put(p.map.as_str(), p.age, p.pos, k.joint_count);
         }
-        while plan.spots.len() < want && tries < stage_limit {
-            tries += 1;
-            if let Some(s) = sh.as_mut() {
-                s.tick_with(plan.spots.len(), last_stage);
-                if !last_stage && s.stalled(SPREAD_STAGE_RUN) {
-                    break;
-                }
-            }
-            let knight_cap: usize = if sc.map.starts_with("HyruleField") { KNIGHTS_FIELD } else { KNIGHTS_ELSEWHERE };
-            let open: [bool; 3] = sh.as_ref().map_or([false; 3], |s| [0, 1, 2].map(|i| !s.mix.closed[i] && s.need(i) > 0));
-            let covered: [bool; 3] = [0, 1, 2].map(|i| pool.iter().any(|(k, _)| share_of(k.class) == i && (local(k) || news.contains(&k.gyaml))));
-            let usable = |k: &Kind| -> bool { (k.class != Class::Mini || minis < mini) && (!k.gyaml.starts_with(KNIGHT_PREFIX) || knights < knight_cap) && (ask.is_some() || local(k) || news.contains(&k.gyaml) || spare_new(NEW_KINDS_CAP, news.len(), share_of(k.class), open, covered)) };
-            if let Some(s) = sh.as_mut() {
-                for i in 0..3 {
-                    if !s.mix.closed[i] && s.need(i) > 0 && !pool.iter().any(|(k, _)| share_of(k.class) == i && usable(k) && s.allows(k)) {
-                        s.close(i);
-                    }
-                }
-            }
-            let live: Vec<(&'static Kind, u32)> = pool.iter().filter(|(k, _)| usable(k) && sh.as_ref().is_none_or(|s| s.allows(k))).copied().collect();
-            let Some(&(k, _)) = pick_kind(&live, &mut rng) else {
-                break;
-            };
-            if let Some(s) = sh.as_mut() {
-                s.picked(k, plan.spots.len());
-            }
-            let room_left: usize = sh.as_ref().map_or(usize::MAX, |s| s.need(share_of(k.class)));
-            let home: bool = local(k);
-            let tough: bool = big(k.gyaml) || k.class == Class::Mini;
-            let open_why: &'static str = if home { "open ground (own kind)" } else { "open ground (new kind)" };
-            let perch_now: bool = percher(k.gyaml) && (ask.is_none() || dungeon || rng.below(100) < SPREAD_PERCH_SHARE);
-            let guard_share: u64 = if ask.is_some() { SPREAD_GUARD_SHARE } else { GUARD_SHARE };
-            let (anchor, _): (Option<([f32; 3], Option<i32>, i64)>, &'static str) = if perch_now {
-                let (b, _): ([f32; 3], f32) = perches[rng.below(perches.len() as u64) as usize];
-                let lift: f32 = lift_of(k, dungeon);
-                let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
-                (ctx.perch([b[0] + PERCH_NUDGE * t.cos(), b[1], b[2] + PERCH_NUDGE * t.sin()], lift), if dungeon { "perched by a wall" } else { "perched in a tree" })
-            } else if tough && !sights.is_empty() && rng.below(100) < guard_share {
-                let h: [f32; 3] = sights[rng.below(sights.len() as u64) as usize];
-                let d: f32 = GUARD_REACH.0 + unit(&mut rng) * (GUARD_REACH.1 - GUARD_REACH.0);
-                let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
-                let hit: Option<(f32, u32)> = g.floor_near(h[0] + d * t.cos(), h[1], h[2] + d * t.sin(), 4.0, 4.0);
-                (hit.and_then(|(y, f)| ctx.settle(k, [h[0] + d * t.cos(), y, h[2] + d * t.sin()], f)), "guarding a landmark")
-            } else if k.class == Class::Water {
-                (ctx.wet(k, &mut rng, ask.is_some(), under, gate.is_some()).filter(|p| ctx.free_with(&crowd, k, *p, crowd.pts.len(), space, space, cap)).map(|p| (p, ctx.room_at(p), WATER_KEY)), "water near a vanilla Octorok")
-            } else if ask.is_none() && home && rng.below(100) < NEAR_SHARE {
-                let hs: &Vec<[f32; 3]> = &homes[k.gyaml];
-                let h: [f32; 3] = hs[rng.below(hs.len() as u64) as usize];
-                let d: f32 = NEAR_HOME.0 + unit(&mut rng) * (NEAR_HOME.1 - NEAR_HOME.0);
-                let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
-                let base: f32 = h[1] - k.lift;
-                let hit: Option<(f32, u32)> = g.floor_near(h[0] + d * t.cos(), base, h[2] + d * t.sin(), 2.0, 4.0);
-                (hit.and_then(|(y, f)| ctx.settle(k, [h[0] + d * t.cos(), y, h[2] + d * t.sin()], f)), "near one of its own kind")
+    }
+    let mut run: Run = Run { w, halls, pool, rng: Rng::from_text(&format!("{seed}|{SALT}|{}", sc.map)), joints, map, age, mv, gate, plan: Plan::default() };
+    run.all();
+    let mut plan: Plan = run.plan;
+    for mut h in run.halls {
+        let pool_n: usize = run.pool.len();
+        h.tally.by_space = (0..pool_n).filter(|n| h.shut[*n] == 1).count();
+        h.tally.by_joints = (0..pool_n).filter(|n| h.shut[*n] == 2).count();
+        let van: [usize; 3] = h.tally.mix.vanilla;
+        h.tally.mix = h.sh.mix.clone();
+        h.tally.mix.vanilla = van;
+        if h.tally.why.is_empty() {
+            h.tally.why = if h.tally.placed >= h.tally.want {
+                FULL
+            } else if h.cells.is_empty() {
+                NO_CELLS
+            } else if h.tally.by_joints > 0 {
+                NO_JOINTS
+            } else if h.tally.kept_clear * 2 > h.tally.cells {
+                KEPT_CLEAR
             } else {
-                (ctx.pick(&mut rng, walks(k, ask.is_some())).and_then(|(p, f)| ctx.settle(k, p, f)), open_why)
+                NO_ROOM
             };
-            let (anchor, _): (Option<([f32; 3], Option<i32>, i64)>, &'static str) = if anchor.is_none() && ask.is_some() && !perch_now && k.class != Class::Water {
-                (ctx.pick(&mut rng, walks(k, true)).and_then(|(p, f)| ctx.settle(k, p, f)), open_why)
-            } else {
-                (anchor, open_why)
-            };
-            let Some((at, r, key)) = anchor else {
-                continue;
-            };
-            if gate.is_some() && dungeon && k.class == Class::Water && r.is_none_or(|r| ctx.banned.contains(&r)) {
-                continue;
-            }
-            let lead: Fixed = match fixed(gate, k, at, dungeon, r) {
-                Ok(f) => f,
-                Err(why) => {
-                    *plan.refused.entry(why).or_insert(0) += 1;
-                    continue;
-                }
-            };
-            let at: [f32; 3] = lead.at;
-            if moves(mv, at, lead.floor) {
-                plan.moving += 1;
-                continue;
-            }
-            if submerged(under, k, at) {
-                plan.underwater += 1;
-                continue;
-            }
-            if ask.is_some() && room_full(&used, &plan.room_caps, r) {
-                continue;
-            }
-            if !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free_with(&crowd, k, at, crowd.pts.len(), space, space, cap) {
-                continue;
-            }
-            if big(k.gyaml) && bigs.iter().any(|b| near(*b, at) < BIG_GAP) {
-                continue;
-            }
-            if big(k.gyaml) {
-                bigs.push(at);
-            }
-            if k.gyaml.starts_with(KNIGHT_PREFIX) {
-                knights += 1;
-            }
-            if let Some(a) = areas.get_mut(&key) {
-                a.take(k.class);
-            }
-            if let Some(rm) = r.filter(|_| ask.is_some()) {
-                *used.entry(rm).or_insert(0) += 1;
-            }
-            let g0: usize = crowd.pts.len();
-            crowd.add(at);
-            let group_cap: u32 = if ask.is_some() { k.group.min(SPREAD_GROUP_MAX).min(gmax) } else { k.group.min(gmax) };
-            let size: u32 = if big(k.gyaml) || percher(k.gyaml) {
-                1
-            } else if group_cap > 1 { 1 + rng.below(group_cap as u64) as u32 } else { 1 };
-            let greach: (f32, f32) = if ask.is_some() { SPREAD_GROUP_REACH } else { GROUP_REACH };
-            let mut mine: Vec<Fixed> = vec![lead];
-            let mut rs: Vec<Option<i32>> = vec![r];
-            let under_me: f32 = if gate.is_some() { lead.floor } else { at[1] - k.lift };
-            for _ in 0..size.saturating_sub(1) * 4 {
-                if mine.len() as u32 >= size || plan.spots.len() + mine.len() >= want || mine.len() >= room_left {
-                    break;
-                }
-                let d: f32 = greach.0 + unit(&mut rng) * (greach.1 - greach.0);
-                let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
-                let q: [f32; 3] = [at[0] + d * t.cos(), under_me, at[2] + d * t.sin()];
-                let got: Option<([f32; 3], Option<i32>, i64)> = if k.class == Class::Water {
-                    ctx.wet_at(k, [q[0], at[1], q[2]], ask.is_some(), under, gate.is_some()).map(|p| (p, if gate.is_some() { ctx.room_at(p) } else { r }, WATER_KEY))
-                } else {
-                    g.floor_near(q[0], q[1], q[2], 1.5, 1.5).and_then(|(y, f)| ctx.settle(k, [q[0], y, q[2]], f))
-                };
-                let Some((p, pr, pk)) = got else {
-                    continue;
-                };
-                let one: Fixed = match fixed(gate, k, p, dungeon, pr) {
-                    Ok(f) => f,
-                    Err(why) => {
-                        *plan.refused.entry(why).or_insert(0) += 1;
-                        continue;
-                    }
-                };
-                let p: [f32; 3] = one.at;
-                if moves(mv, p, one.floor) {
-                    plan.moving += 1;
-                    continue;
-                }
-                if submerged(under, k, p) {
-                    plan.underwater += 1;
-                    continue;
-                }
-                if pr != r || pk != key || !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free_with(&crowd, k, p, g0, ggap, space, cap) {
-                    continue;
-                }
-                if ask.is_some() && room_full(&used, &plan.room_caps, pr) {
-                    continue;
-                }
-                if let Some(a) = areas.get_mut(&key) {
-                    a.take(k.class);
-                }
-                if let Some(rm) = pr.filter(|_| ask.is_some()) {
-                    *used.entry(rm).or_insert(0) += 1;
-                }
-                crowd.add(p);
-                mine.push(one);
-                rs.push(pr);
-            }
-            if !home && !news.contains(&k.gyaml) {
-                news.push(k.gyaml);
-            }
-            if k.class == Class::Mini {
-                minis += 1;
-            }
-            if let Some(s) = sh.as_mut() {
-                s.took(k);
-            }
-            for (one, pr) in mine.into_iter().zip(rs) {
-                let _hash: u64 = fresh(seen, &mut rng);
-                let yaw: f32 = unit(&mut rng) * std::f32::consts::TAU;
-                plan.spots.push(Spot { gyaml: k.gyaml.to_string(), class: k.class, at: one.at, yaw, room: pr, floor: one.floor, turn: one.turn });
-            }
         }
-        if let Some(s) = sh.as_mut() {
-            s.tick_with(plan.spots.len(), last_stage);
+        plan.target += h.tally.want;
+        for i in 0..3 {
+            plan.mix.vanilla[i] += h.tally.mix.vanilla[i];
+            plan.mix.want[i] += h.tally.mix.want[i];
+            plan.mix.placed[i] += h.tally.mix.placed[i];
         }
+        plan.rooms.push(h.tally);
     }
-    if let Some(s) = sh {
-        plan.mix = s.mix;
-    }
-    plan
+    plan.rooms.sort_by_key(|t| t.room);
+    Ok(plan)
 }
 
 fn scene_of(rf: &mut Romfs, have: Have, map: &str) -> Res<Option<Scene>> {
@@ -1262,17 +1204,19 @@ fn scene_of(rf: &mut Romfs, have: Have, map: &str) -> Res<Option<Scene>> {
             continue;
         }
         let y: Byml = Byml::parse(&raw(rf, have, &f)?.0)?;
-        let van: Byml = rf.read_byml(&f)?;
-        let s: &mut Scene = sc.get_or_insert_with(|| Scene { map: map.to_string(), acts: Vec::new(), vanilla: 0 });
-        s.vanilla += van.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| fighting(gyaml(a))).count();
+        let s: &mut Scene = sc.get_or_insert_with(|| Scene { map: map.to_string(), acts: Vec::new() });
         for a in y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
-            s.acts.push((0, a.clone()));
+            s.acts.push(a.clone());
         }
     }
     Ok(sc)
 }
 
-pub fn reshuffle(rf: &mut Romfs, have: Have, map: &str, seed: &str, ask: &Ask, mv: Option<&Mv>, under: Option<&UnderWater>, gate: Option<&Gate>) -> Res<Option<Plan>> {
+pub fn runs(rf: &mut Romfs, have: Have, map: &str) -> Res<bool> {
+    Ok(wanted(map) && scene_of(rf, have, map)?.is_some() && ground::load(rf, map)?.is_some())
+}
+
+pub fn reshuffle(rf: &mut Romfs, have: Have, map: &str, base: &str, age: Age, seed: &str, ask: &Ask, land: &pa::Ground, mv: Option<&Mv>, gate: &Gate) -> Res<Option<Plan>> {
     if !wanted(map) {
         return Ok(None);
     }
@@ -1282,8 +1226,8 @@ pub fn reshuffle(rf: &mut Romfs, have: Have, map: &str, seed: &str, ask: &Ask, m
     let Some(g) = ground::load(rf, map)? else {
         return Ok(None);
     };
-    let mut seen: Map<u64, u32> = Map::new();
-    Ok(Some(plan_map(&sc, &g, RESHUFFLE_EXTRA, seed, &mut seen, mv, Some(ask), under, gate)))
+    let d: &'static ed::Data = ed::data()?;
+    Ok(Some(plan_map(&sc, &g, land, d, base, age, seed, mv, ask, gate)?))
 }
 
 #[cfg(test)]
@@ -1296,14 +1240,78 @@ mod tests {
         assert_eq!(split(100, [70, 25, 5]), [70, 25, 5]);
         assert_eq!(split(7, [0, 0, 0]), [7, 0, 0]);
         assert_eq!(split(0, [3, 2, 1]), [0, 0, 0]);
-        assert_eq!((share_of(Class::Fly), share_of(Class::Ceiling), share_of(Class::Water), share_of(Class::Mini), share_of(Class::Sand)), (1, 1, 2, 0, 0));
+        assert_eq!((share_of(Class::Fly), share_of(Class::Ceiling), share_of(Class::Water), share_of(Class::Mini), share_of(Class::Any)), (1, 1, 2, 0, 0));
     }
 
     #[test]
-    fn reshuffle_room_cap_scales_by_area_with_min_12() {
-        assert_eq!(room_cap(0.0), ROOM_CAP);
-        assert_eq!(room_cap(389.9), ROOM_CAP);
-        assert_eq!(room_cap(390.0), 13);
-        assert_eq!(room_cap(600.0), 20);
+    fn horde_every_kind_it_writes_is_one_the_seed_may_place() {
+        let d: &ed::Data = ed::data().unwrap();
+        for k in KINDS {
+            let e: &ed::Kind = d.kind(extra_kind_remap(worn(k.gyaml))).unwrap_or_else(|| panic!("{} is not in the data", k.gyaml));
+            assert!(e.can_be_randomly_placed, "{} is written to the fills but the seed drops it", k.gyaml);
+            assert!(e.room().is_some(), "{} has no needs", k.gyaml);
+        }
+        for (old, new) in ALIAS {
+            assert_eq!(kind(old).map(|k| k.gyaml), Some(*new));
+        }
+    }
+
+    #[test]
+    fn horde_a_room_with_only_water_enemies_still_asks_for_ground_and_air() {
+        let s: Shares = Shares::of([0, 0, 2], 18, [true, true, true]);
+        assert_eq!(s.mix.want.iter().sum::<usize>(), 18);
+        assert!(s.mix.want[0] >= 6 && s.mix.want[1] >= 3 && s.mix.want[2] >= 6, "{:?}", s.mix.want);
+        let mut dry: Shares = Shares::of([0, 0, 2], 18, [true, true, false]);
+        assert_eq!((dry.mix.want[2], dry.mix.want.iter().sum::<usize>()), (0, 18));
+        dry.close(0);
+        assert_eq!(dry.mix.want, [0, 18, 0]);
+        assert_eq!(dry.next(), Some(1));
+    }
+
+    #[test]
+    fn horde_the_deck_deals_every_kind_once_and_spreads_the_sizes_along_it() {
+        let d: Vec<usize> = deck(&[vec![0, 1, 2, 3], vec![10, 11], vec![20]]);
+        let mut sorted: Vec<usize> = d.clone();
+        sorted.sort();
+        assert_eq!(sorted, vec![0, 1, 2, 3, 10, 11, 20]);
+        assert_eq!(d, vec![0, 10, 1, 20, 2, 11, 3]);
+        assert_eq!((band_of(0.25, 0.45), band_of(0.5, 1.6), band_of(1.35, 2.0), band_of(1.3, 1.1)), (2, 1, 0, 0));
+    }
+
+    #[test]
+    fn horde_two_enemies_share_no_space_and_stacked_ones_may_overlap_in_plan() {
+        let wolf: Body = column(Stand::Floor, [0.0, 0.0, 0.0], 0.0, 1.0, 2.0, 2.0);
+        let near_wolf: Body = column(Stand::Floor, [1.2, 0.0, 0.0], 0.0, 0.3, 2.0, 2.0);
+        let far_wolf: Body = column(Stand::Floor, [1.4, 0.0, 0.0], 0.0, 0.3, 2.0, 2.0);
+        let hung: Body = column(Stand::Roof, [0.0, 8.0, 0.0], 0.0, 0.3, 3.1, 1.5);
+        let low_hung: Body = column(Stand::Roof, [0.0, 4.0, 0.0], 0.0, 0.3, 3.1, 1.5);
+        let keese: Body = column(Stand::Air, [0.2, 2.0, 0.0], 0.0, 0.25, 3.95, 0.45);
+        assert!(clashes(&wolf, &near_wolf) && !clashes(&wolf, &far_wolf));
+        assert!(!clashes(&wolf, &hung) && clashes(&wolf, &low_hung));
+        assert!(clashes(&wolf, &keese));
+        let a: Body = column(Stand::Floor, [0.0, 0.0, 0.0], 0.0, 0.1, 2.0, 2.0);
+        let b: Body = column(Stand::Floor, [0.4, 0.0, 0.0], 0.0, 0.1, 2.0, 2.0);
+        assert!(clashes(&a, &b), "two thin kinds still keep {SPACING} apart");
+    }
+
+    #[test]
+    fn horde_a_kind_stands_where_its_anchors_let_it() {
+        let air: [Anchor; 1] = [Anchor::Air];
+        let floor: [Anchor; 1] = [Anchor::Floor];
+        let blue: [Anchor; 2] = [Anchor::Floor, Anchor::WaterSurface];
+        let blade: [Anchor; 2] = [Anchor::Underwater, Anchor::Floor];
+        assert_eq!(stand_on(&air, Class::Fly, SWIM, true), Some((Stand::Air, true)));
+        assert_eq!(stand_on(&air, Class::Fly, SHALLOW, true), Some((Stand::Air, true)));
+        assert_eq!(stand_on(&air, Class::Fly, DRY, true), Some((Stand::Air, false)));
+        assert_eq!(stand_on(&floor, Class::Flat, SWIM, false), None);
+        assert_eq!(stand_on(&floor, Class::Flat, SHALLOW, false), None);
+        assert_eq!(stand_on(&blue, Class::Any, SWIM, true), Some((Stand::Surface, true)));
+        assert_eq!(stand_on(&blue, Class::Any, DRY, true), Some((Stand::Floor, false)));
+        assert_eq!(stand_on(&blade, Class::Water, SWIM, true), None);
+        assert_eq!(stand_on(&blade, Class::Water, SWIM, false), Some((Stand::Under, true)));
+        assert_eq!(stand_on(&blade, Class::Water, DRY, false), None);
+        assert_eq!(stand_on(&[Anchor::WaterSurface], Class::Water, DRY, false), None);
+        assert_eq!(stand_on(&[Anchor::Ceiling], Class::Ceiling, DRY, false), Some((Stand::Roof, false)));
+        assert_eq!(stand_on(&[Anchor::Wall], Class::Any, DRY, false), Some((Stand::Wall, false)));
     }
 }

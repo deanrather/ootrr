@@ -33,6 +33,13 @@ struct Col {
     y: [f32; LAYERS],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Node {
+    pub at: V3,
+    pub swim: bool,
+    pub tag: Option<i32>,
+}
+
 #[derive(Default)]
 pub struct Reach {
     pub cell: f64,
@@ -178,6 +185,68 @@ impl Reach {
             }
         }
         r
+    }
+
+    fn layer_at(&self, p: V3) -> Option<((i32, i32), usize)> {
+        let k: (i32, i32) = self.key(p[0], p[2]);
+        let c: &Col = self.cols.get(&k)?;
+        (0..c.n as usize).filter(|i| c.got & (1 << i) != 0 && (c.y[*i] as f64) <= p[1] + SEED_UP && p[1] - c.y[*i] as f64 <= SEED_DOWN).max_by(|a, b| c.y[*a].total_cmp(&c.y[*b])).map(|i| (k, i))
+    }
+
+    fn tags(&self, s: &Solid, tagged: &[(V3, i32)]) -> Map<((i32, i32), usize), i32> {
+        let mut out: Map<((i32, i32), usize), i32> = Map::new();
+        let mut q: Queue<((i32, i32), usize)> = Queue::new();
+        for (p, tag) in tagged {
+            if let Some(n) = self.layer_at(*p)
+                && !out.contains_key(&n)
+            {
+                out.insert(n, *tag);
+                q.push_back(n);
+            }
+        }
+        while let Some((k, i)) = q.pop_front() {
+            let Some(here) = self.cols.get(&k).copied() else {
+                continue;
+            };
+            let tag: i32 = out[&(k, i)];
+            let y: f64 = here.y[i] as f64;
+            if here.swim & (1 << i) != 0 && i > 0 && !out.contains_key(&(k, i - 1)) {
+                out.insert((k, i - 1), tag);
+                q.push_back((k, i - 1));
+            }
+            for (dx, dz) in AROUND {
+                let n: (i32, i32) = (k.0 + dx, k.1 + dz);
+                let Some(c) = self.cols.get(&n).copied() else {
+                    continue;
+                };
+                let Some(j) = (0..c.n as usize).filter(|j| (c.y[*j] as f64) <= y + UP).max_by(|a, b| c.y[*a].total_cmp(&c.y[*b])) else {
+                    continue;
+                };
+                if c.got & (1 << j) == 0 || out.contains_key(&(n, j)) || !self.step(s, k, y, n, c.y[j] as f64) {
+                    continue;
+                }
+                out.insert((n, j), tag);
+                q.push_back((n, j));
+            }
+        }
+        out
+    }
+
+    pub fn spots(&self, s: &Solid, tagged: &[(V3, i32)]) -> Vec<Node> {
+        let tags: Map<((i32, i32), usize), i32> = self.tags(s, tagged);
+        let mut keys: Vec<(i32, i32)> = self.cols.keys().copied().collect();
+        keys.sort();
+        let mut out: Vec<Node> = Vec::new();
+        for k in keys {
+            let c: &Col = &self.cols[&k];
+            let (x, z): (f64, f64) = self.mid(k);
+            for i in 0..c.n as usize {
+                if c.got & (1 << i) != 0 {
+                    out.push(Node { at: [x, c.y[i] as f64, z], swim: c.swim & (1 << i) != 0, tag: tags.get(&(k, i)).copied() });
+                }
+            }
+        }
+        out
     }
 
     fn reached(&self, k: (i32, i32)) -> Vec<f64> {

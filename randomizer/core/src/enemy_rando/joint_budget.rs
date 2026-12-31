@@ -4,12 +4,12 @@ use crate::enemy_rando::data::{self as ed, Age, Data};
 use crate::enemy_rando::plan::{ages, near_sq, present, Pick};
 use crate::error::{Error as E, Res};
 
-pub(crate) const JOINT_BUDGET: u32 = 2_500;
-pub(crate) const JOINT_RADIUS_SQ: f64 = 130.0 * 130.0;
+pub const JOINT_BUDGET: u32 = 2_500;
+pub const JOINT_RADIUS_SQ: f64 = 130.0 * 130.0;
 
 type Pt = ([f64; 3], u32, u32);
 
-pub(crate) struct Joints<'a> {
+pub struct Joints<'a> {
     pts: Tree<(&'a str, u8), Vec<Pt>>,
 }
 
@@ -18,7 +18,7 @@ pub(crate) fn cost(d: &Data, kind: &str, at: &str) -> Res<u32> {
 }
 
 impl<'a> Joints<'a> {
-    pub(crate) fn of(d: &'a Data) -> Res<Joints<'a>> {
+    pub fn of(d: &'a Data) -> Res<Joints<'a>> {
         Joints::after(d, &[])
     }
 
@@ -32,7 +32,7 @@ impl<'a> Joints<'a> {
         Ok(out)
     }
 
-    pub(crate) fn fits(&self, map: &'a str, age: Age, pos: [f64; 3], cost: u32) -> bool {
+    pub fn fits(&self, map: &'a str, age: Age, pos: [f64; 3], cost: u32) -> bool {
         if cost == 0 {
             return true;
         }
@@ -51,7 +51,7 @@ impl<'a> Joints<'a> {
         })
     }
 
-    pub(crate) fn put(&mut self, map: &'a str, age: Age, pos: [f64; 3], cost: u32) {
+    pub fn put(&mut self, map: &'a str, age: Age, pos: [f64; 3], cost: u32) {
         for g in ages(age) {
             let v: &mut Vec<Pt> = self.pts.entry((map, *g)).or_default();
             let mut n: u32 = cost;
