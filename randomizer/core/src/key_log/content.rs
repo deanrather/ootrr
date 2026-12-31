@@ -46,6 +46,7 @@ pub struct Plan {
     pub skip_epona_race: bool,
     pub cows: bool,
     pub cows_other: bool,
+    pub adult_trade_shuffle: bool,
 }
 
 pub fn cards(p: &Plan) -> Res<Vec<Card>> {
@@ -68,7 +69,7 @@ mod tests {
             for triforce in [None, Some((20, true)), Some((999, false))] {
                 for (lacs, bridge) in GOALS {
                     let caps: BM<&'static str, u32> = PLACES.iter().map(|x| (x.data, 99)).collect();
-                    out.push(Plan { caps, lacs, bridge, silver, tcg, hideout_keys, triforce, trials, rewards, skip_epona_race: tcg, cows, cows_other, ..Plan::default() });
+                    out.push(Plan { caps, lacs, bridge, silver, tcg, hideout_keys, triforce, trials, rewards, skip_epona_race: tcg, cows, cows_other, adult_trade_shuffle: rewards && tcg, ..Plan::default() });
                 }
             }
         }
@@ -95,6 +96,7 @@ mod tests {
             want.extend(p.lacs.map(|_| ("Light Arrows", Kind::Single)));
             want.extend(p.bridge.map(|g| ("Rainbow Bridge", if g.kind() == "medallions" { Kind::Header } else { Kind::Single })));
             want.push(("Skulltula's Curse", Kind::Single));
+            want.extend(p.adult_trade_shuffle.then_some(("Trading", Kind::Header)));
             want.extend(p.rewards.then_some(("Minigames", Kind::Header)));
             want.extend([("Mighty Foes", Kind::Header), ("Keys", Kind::Header)]);
             want.extend(p.silver.then_some(("Silver Rupees", Kind::Header)));

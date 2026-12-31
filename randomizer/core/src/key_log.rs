@@ -96,6 +96,7 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<Lo
         skip_epona_race: p.open.epona,
         cows: p.rewards.cows,
         cows_other: p.rewards.cows_other,
+        adult_trade_shuffle: p.rewards.trade,
     };
     Ok(Log { cards: cards(&plan)? })
 }
@@ -589,7 +590,7 @@ mod tests {
     }
 
     fn everything() -> Vec<Card> {
-        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, hideout_keys: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, rewards: true, cows: true, cows_other: true, ..Plan::default() }).unwrap()
+        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, hideout_keys: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, rewards: true, cows: true, cows_other: true, adult_trade_shuffle: true, ..Plan::default() }).unwrap()
     }
 
     #[test]
@@ -711,6 +712,7 @@ mod tests {
         let b: Vec<u8> = silver::add_flags(&a).unwrap();
         let mut y: Byml = Byml::parse(&crate::triforce::list_file(&b, HUNT).unwrap()).unwrap();
         crate::start_defaults::apply(&mut y, &crate::boss_kills::edits()).unwrap();
+        crate::ap::saved::add_bools(&mut y, &crate::open_world::trade_shuffle::hand_in::flags()).unwrap();
         y.write().unwrap()
     }
 
@@ -892,6 +894,54 @@ mod tests {
         assert_eq!((ours.len(), on.len()), (6, off.len() + 6));
         assert!(files(&ours).iter().all(|f| !files(&off).contains(f)));
         assert!(added_hashes(&ours).iter().all(|h| !added_hashes(&off).contains(h)));
+    }
+
+    #[test]
+    fn feat_an_item_handed_in_and_gone_stays_found_and_all_ten_hand_ins_complete_trading() {
+        use crate::flow_sim::{db::Db, expr, state::{State, V}};
+        use crate::open_world::trade_shuffle::hand_in::{flag, flags, HAND_INS};
+        let Some(mut rf) = real() else { return };
+        let mut y: Byml = rf.read_byml(LIST).unwrap();
+        let all: Vec<Card> = cards(&Plan { adult_trade_shuffle: true, ..Plan::default() }).unwrap();
+        let v: Vec<Card> = all.into_iter().filter(|c| c.id.starts_with("OOTRR_Trading")).collect();
+        assert_eq!(v.len(), 11);
+        let mut bare: Byml = y.clone();
+        add_flags(&mut bare, &v).unwrap();
+        assert!(check_flags(&bare, &v).is_err());
+        crate::ap::saved::add_bools(&mut y, &flags()).unwrap();
+        add_flags(&mut y, &v).unwrap();
+        check_flags(&y, &v).unwrap();
+        let bools: Vec<Node> = rows(&y, "Bool");
+        assert!(flags().iter().all(|f| bools.contains(&crate::ap::saved::row(f))));
+        let db: Db = Db::from_list(&y).unwrap();
+        for (item, _, _) in HAND_INS {
+            let id: String = format!("OOTRR_Trading_{item}");
+            for (held, given) in [(false, false), (true, false), (false, true), (true, true)] {
+                let mut st: State = State::new();
+                st.v.insert(hash_name(&format!("IsGet.Item_{item}")), V::B(held));
+                st.v.insert(hash_name(&flag(item)), V::B(given));
+                assert_eq!(expr::truth(&db, &st, hash_name(&format!("OOTRR_TradeFound_{item}_Exp")), 0), Some(held || given), "{item} {held} {given}");
+                assert_eq!(expr::truth(&db, &st, hash_name(&done_exp(&id)), 0), Some(given), "{item} {held} {given}");
+            }
+        }
+        for open in HAND_INS.iter().map(|h| Some(h.0)).chain([None]) {
+            let mut st: State = State::new();
+            st.v.extend(HAND_INS.iter().map(|h| (hash_name(&flag(h.0)), V::B(Some(h.0) != open))));
+            assert_eq!(expr::truth(&db, &st, hash_name(&done_exp("OOTRR_Trading")), 0), Some(open.is_none()), "{open:?}");
+        }
+    }
+
+    #[test]
+    fn without_the_trade_shuffle_trading_adds_no_row_flag_or_text() {
+        let made = |adult_trade_shuffle: bool| -> Vec<Card> { cards(&Plan { adult_trade_shuffle, ..Plan::default() }).unwrap() };
+        let (off, on): (Vec<Card>, Vec<Card>) = (made(false), made(true));
+        let ours: Vec<Card> = on.iter().filter(|c| c.id.starts_with("OOTRR_Trading")).cloned().collect();
+        let files = |v: &[Card]| -> Vec<String> { v.iter().flat_map(|c| [row_id(&c.id), text_file(&c.id)]).collect() };
+        assert_eq!((ours.len(), on.len()), (11, off.len() + 11));
+        assert!(files(&ours).iter().all(|f| !files(&off).contains(f)));
+        let shared: Vec<u32> = added_hashes(&ours).into_iter().filter(|h| added_hashes(&off).contains(h)).collect();
+        assert_eq!(shared, [hash_name(card::ALWAYS)]);
+        assert!(off.iter().flat_map(Card::gates).all(|g| !g.contains("Trade")));
     }
 
     #[test]
