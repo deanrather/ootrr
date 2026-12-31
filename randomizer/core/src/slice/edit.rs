@@ -619,7 +619,8 @@ pub fn build_data_held_with(
     let mut traps: Vec<u64> = ts.iter().filter(|t| t.old_actor == crate::slice::trap_chests::ACTOR).map(|t| t.hash).collect();
     traps.extend(crate::slice::silver::trap_hashes(&d, seed));
     let stones: Vec<crate::hints::Said> = crate::hints::chosen(&d, seed, &needed, p.hints)?;
-    let c:crate::slice::stages::Ctx = crate::slice::stages::Ctx {
+    let log: crate::key_log::Log = crate::key_log::log(&d, seed, &p, bosses.as_ref())?;
+    let c: crate::slice::stages::Ctx = crate::slice::stages::Ctx {
         d: &d,
         seed,
         needed: &needed,
@@ -635,6 +636,7 @@ pub fn build_data_held_with(
         scrub_rows,
         traps: &traps,
         door: bosses.as_ref(),
+        log: &log,
     };
     crate::slice::stages::run(&mut rf, &c, &mut more)?;
     if let Some(c) = &compass {
@@ -682,7 +684,7 @@ pub fn build_data_held_with(
                 }
             }
         }
-        if o.path == crate::key_log::MENU_PACK && (crate::key_log::silver_on(seed) || p.souls.on() || p.triforce.is_some() || p.tcg_keys) {
+        if o.path == crate::key_log::MENU_PACK && log.grow {
             if rst.is_none() {
                 rst = Some(rsizetable::load(&mut rf)?);
             }
@@ -729,7 +731,7 @@ pub fn build_data_held_with(
         if p.gates.zelda {
             outs.push(crate::start_state::stage_free_quest(&mut rf)?);
         }
-        crate::key_log::stage_table(&mut rf, &mut outs, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some(), p.tcg_keys)?;
+        crate::key_log::stage_table(&mut rf, &mut outs, &log)?;
         crate::staging::once("new game", outs.iter().map(|o| o.path.as_str()))?;
         for o in outs {
             pk.write_romfs(&o.path, &o.z)?;
@@ -937,7 +939,7 @@ pub fn build_data_held_with(
     crate::area_intros::stage_titles(&mut rf, &mut late, &work)?;
     crate::area_intros::stage_sensors(&mut rf, &mut late, &work)?;
     crate::area_intros::stage_clouds(&mut rf, &mut late, &work)?;
-    crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some(), p.tcg_keys)?;
+    crate::key_log::stage_flows(&mut rf, &mut late, &work, &log)?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
     crate::gates::special::stage_flow(&mut rf, &mut late, &work)?;
     // The forest exit's first-visit write is cleared on top of the castle flow as the build left it

@@ -392,7 +392,7 @@ mod tests {
         for r in &RINGS {
             assert_eq!(of_item(&ring_name(r.logic)), Some(r));
             assert_eq!(of_item(&key_name(r.logic)), None);
-            assert!(crate::key_log::DUNGEONS.iter().any(|d| d.data == r.data && d.logic == r.logic), "{}", r.id);
+            assert!(crate::key_log::PLACES.iter().any(|d| d.data == r.data && d.logic == Some(r.logic)), "{}", r.id);
         }
         assert_eq!(of_item("Small Key Ring (Thieves Hideout)"), None);
         assert_eq!(of_item("Small Key Ring (Ganons Castle)"), None);
