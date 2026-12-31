@@ -162,8 +162,8 @@ pub fn patch_open(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = fresh(raw)?;
     let at: usize = host(&a, OPEN_NODE)?;
     let show: usize = add_visible(&mut a, HUD, true, "ootrr-quick-swap#open-show")?;
-    let gauge: usize = add_stop(&mut a, GAUGE_ANIM, GAUGE_FRAME, "ootrr-quick-swap#open-gauge")?;
-    let master: usize = a.add_node(&Spec::composite(SIMULTANEOUS, "ootrr-quick-swap#open-master").prop(S32, "EndPolicy", vec![0; 4]).prop(S32, "ResultPolicy", vec![0; 4]).kid(show, "").kid(gauge, ""))?;
+    let parts: usize = add_parts(&mut a, true, "ootrr-quick-swap#open-master-parts")?;
+    let master: usize = a.add_node(&Spec::composite(SIMULTANEOUS, "ootrr-quick-swap#open-master").prop(S32, "EndPolicy", vec![0; 4]).prop(S32, "ResultPolicy", vec![0; 4]).kid(show, "").kid(parts, ""))?;
     let pro: usize = add_parts(&mut a, true, "ootrr-quick-swap#open-parts")?;
     let other: usize = add_visible(&mut a, SUBTITLE_SCREEN, false, "ootrr-quick-swap#open-other")?;
     let mode: usize = add_by_mode(&mut a, master, pro, other, "open")?;
@@ -549,7 +549,7 @@ mod tests {
         let steps: Vec<usize> = kids(&new, master);
         assert_eq!(steps.len(), 2);
         assert!(sets_screen(&new, steps[0], HUD, true));
-        assert!(stops(&new, steps[1], GAUGE_ANIM, GAUGE_FRAME));
+        assert!(sets_parts(&new, steps[1], true));
         let (mode, pro, other): (&str, usize, usize) = choice(&new, lower);
         assert_eq!(mode, PRO_NODE);
         assert!(sets_parts(&new, pro, true));
@@ -684,7 +684,7 @@ mod tests {
         let (sel, at): (usize, usize) = master_step(&open).unwrap();
         let steps: Vec<usize> = kids(&open, open.params[sel].plugs[at].a as usize);
         assert_eq!(steps.len(), 3);
-        assert!(sets_screen(&open, steps[0], HUD, true) && stops(&open, steps[1], GAUGE_ANIM, GAUGE_FRAME) && stops(&open, steps[2], HUD_OWN_ANIM.0, HUD_SHOWN_FRAME));
+        assert!(sets_screen(&open, steps[0], HUD, true) && sets_parts(&open, steps[1], true) && stops(&open, steps[2], HUD_OWN_ANIM.0, HUD_SHOWN_FRAME));
         let close: Ainb = graph(&hook, CLOSE);
         let (mode, master, lower): (&str, usize, usize) = choice(&close, master_step(&close).unwrap().0);
         assert_eq!(mode, MASTER_NODE);
