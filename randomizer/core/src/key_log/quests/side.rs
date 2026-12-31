@@ -45,7 +45,7 @@ fn single(id: &str, name: &str, description: &str, heading: &str, tasks: Vec<Tas
         intro: false,
         heading_override: None,
         done_override: None,
-        tally: None,
+        tallies: Vec::new(),
         any: Vec::new(),
         least: Vec::new(),
         objectives: vec![Objective { id: format!("{id}_Objective"), name: heading.to_string(), tasks }],

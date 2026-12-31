@@ -57,7 +57,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         intro: false,
         heading_override: None,
         done_override: None,
-        tally: None,
+        tallies: Vec::new(),
         any: Vec::new(),
         least: Vec::new(),
         objectives: SILVER.chunk_by(|a, b| a.data == b.data).map(objective).collect::<Res<Vec<Objective>>>()?,

@@ -206,7 +206,7 @@ fn ruled(cards: &[Card]) -> impl Iterator<Item = (&Card, &Rule)> {
 }
 
 fn tallies(cards: &[Card]) -> impl Iterator<Item = &Tally> {
-    cards.iter().filter_map(|c| c.tally.as_ref())
+    cards.iter().flat_map(|c| &c.tallies)
 }
 
 pub fn add_flags(y: &mut Byml, cards: &[Card]) -> Res<usize> {
@@ -636,20 +636,21 @@ mod tests {
     }
 
     #[test]
-    fn feat_every_quest_at_once_fills_91_rows() {
+    fn feat_every_quest_at_once_fills_57_rows() {
         let v: Vec<Card> = everything();
         let mut n: std::collections::BTreeMap<&str, usize> = Default::default();
         for c in &v {
             let id: &str = c.id.strip_prefix(OURS).unwrap();
             *n.entry(id.split('_').next().unwrap()).or_default() += 1;
         }
-        assert_eq!(v.len(), 91, "{n:?}");
-        assert_eq!((n["Foes"], n["RainbowBridge"]), (8, 7), "{n:?}");
+        assert_eq!(v.len(), 57, "{n:?}");
+        assert_eq!(n["Foes"], 8, "{n:?}");
+        assert_eq!(["RainbowBridge", "Trading", "Beans", "GreatFairies", "GanonTrials"].map(|q| n[q]), [1; 5], "{n:?}");
     }
 
     #[test]
-    fn feat_each_goal_quest_is_done_at_its_own_count_and_light_arrows_with_the_scene() {
-        use crate::flow_sim::{db::Db, load::Mem, run::{End, Fin, Mach, Opts, Sim}, state::{State, V}};
+    fn feat_each_goal_quest_is_done_with_its_own_scene_and_not_at_its_count() {
+        use crate::flow_sim::{db::Db, expr, load::Mem, run::{End, Fin, Mach, Opts, Sim}, state::{State, V}};
         let Some(mut rf) = real() else { return };
         let raw: Vec<u8> = staged_list(&rf.read_zs(LIST).unwrap());
         let (boot, get): (Bf, Bf) = (game_flow(&mut rf, BOOT_FLOW), game_flow(&mut rf, GET_FLOW));
@@ -673,13 +674,14 @@ mod tests {
             let mut sim: Sim = Sim::new(Db::from_list(&y).unwrap(), Box::new(mem), Opts::default());
             let need: usize = usize::from(bridge.n());
             for n in [0, need - 1, need] {
-                for played in [false, true] {
+                for (crossed, played) in [(false, false), (false, true), (true, false), (true, true)] {
                     let mut st: State = State::new();
                     if bridge.is_triforce() {
                         st.v.insert(hash_name(crate::triforce::COUNTER), V::I(n as i64));
                     } else {
                         st.v.extend(bridge.flags().iter().take(n).map(|f| (hash_name(f), V::B(true))));
                     }
+                    st.v.insert(hash_name(crate::rainbow_bridge::PLAYED), V::B(crossed));
                     st.v.insert(hash_name(crate::medal_gate::LACS_PLAYED), V::B(played));
                     let ids: [&str; 2] = ["OOTRR_RainbowBridge", "OOTRR_LightArrows"];
                     st.v.extend(ids.map(|id| (hash_name(&flag(id)), V::E(hash_name(STEP)))));
@@ -688,10 +690,12 @@ mod tests {
                         let fins: Vec<Fin> = sim.explore(m);
                         let [fin] = fins.as_slice() else { panic!("{entry} has {} ways", fins.len()) };
                         assert_eq!(fin.end, End::Done, "{entry}");
-                        for (id, done) in ids.into_iter().zip([n >= need, played]) {
+                        for (id, done) in ids.into_iter().zip([crossed, played]) {
                             let want: V = V::E(hash_name(if done { DONE } else { STEP }));
                             assert_eq!(sim.db.get(&fin.m.st, hash_name(&flag(id))), Some(want), "{id} {bridge:?} {n} {entry}");
                         }
+                        let goal: &str = if bridge.is_triforce() { "OOTRR_Pieces_Bridge_Goal_Exp" } else { "OOTRR_Tally_Bridge_Goal_Exp" };
+                        assert_eq!(expr::truth(&sim.db, &fin.m.st, hash_name(goal), 0), Some(n >= need), "{bridge:?} {n} {entry}");
                     }
                 }
             }
@@ -730,7 +734,7 @@ mod tests {
                 intro: false,
                 heading_override: None,
                 done_override: None,
-                tally: None,
+                tallies: Vec::new(),
                 any: Vec::new(),
                 least: Vec::new(),
                 objectives: flags.iter().enumerate().map(|(i, f)| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Part {i}"), tasks: vec![task(f)] }).collect(),
@@ -952,14 +956,14 @@ mod tests {
     }
 
     #[test]
-    fn feat_an_item_handed_in_and_gone_stays_found_and_all_ten_hand_ins_complete_trading() {
-        use crate::flow_sim::{db::Db, expr, state::{State, V}};
-        use crate::open_world::trade_shuffle::hand_in::{flag, flags, HAND_INS};
+    fn feat_an_item_handed_in_and_gone_stays_discovered_and_all_ten_hand_ins_complete_trading() {
+        use crate::flow_sim::{run::Sim, state::{State, V}};
+        use crate::open_world::trade_shuffle::hand_in::flags;
         let Some(mut rf) = real() else { return };
         let mut y: Byml = rf.read_byml(LIST).unwrap();
         let all: Vec<Card> = cards(&Plan { adult_trade_shuffle: true, ..Plan::default() }).unwrap();
         let v: Vec<Card> = all.into_iter().filter(|c| c.id.starts_with("OOTRR_Trading")).collect();
-        assert_eq!(v.len(), 11);
+        assert_eq!(v.len(), 1);
         let mut bare: Byml = y.clone();
         add_flags(&mut bare, &v).unwrap();
         assert!(check_flags(&bare, &v).is_err());
@@ -968,56 +972,111 @@ mod tests {
         check_flags(&y, &v).unwrap();
         let bools: Vec<Node> = rows(&y, "Bool");
         assert!(flags().iter().all(|f| bools.contains(&crate::ap::saved::row(f))));
-        let db: Db = Db::from_list(&y).unwrap();
-        for (item, _, _) in HAND_INS {
-            let id: String = format!("OOTRR_Trading_{item}");
-            for (held, given) in [(false, false), (true, false), (false, true), (true, true)] {
-                let mut st: State = State::new();
-                st.v.insert(hash_name(&format!("IsGet.Item_{item}")), V::B(held));
-                st.v.insert(hash_name(&flag(item)), V::B(given));
-                assert_eq!(expr::truth(&db, &st, hash_name(&format!("OOTRR_TradeFound_{item}_Exp")), 0), Some(held || given), "{item} {held} {given}");
-                assert_eq!(expr::truth(&db, &st, hash_name(&done_exp(&id)), 0), Some(given), "{item} {held} {given}");
-            }
-        }
-        for open in HAND_INS.iter().map(|h| Some(h.0)).chain([None]) {
+        let given: Vec<String> = flags();
+        let held: Vec<String> = given.iter().map(|f| f.replace("OOTRR_TradeGiven_", "IsGet.Item_")).collect();
+        let mut sims: Vec<Sim> = counting(&mut rf, &y, &v);
+        for (has, gave) in [(0, 0), (1, 0), (0, 1), (4, 2), (10, 0), (10, 9), (0, 10), (10, 10)] {
             let mut st: State = State::new();
-            st.v.extend(HAND_INS.iter().map(|h| (hash_name(&flag(h.0)), V::B(Some(h.0) != open))));
-            assert_eq!(expr::truth(&db, &st, hash_name(&done_exp("OOTRR_Trading")), 0), Some(open.is_none()), "{open:?}");
+            st.v.extend(held.iter().take(has).chain(given.iter().take(gave)).map(|f| (hash_name(f), V::B(true))));
+            let want: [(&str, i64); 2] = [("OOTRR_Tally_TradeFound", has.max(gave) as i64), ("OOTRR_Tally_TradeGiven", gave as i64)];
+            check_counts(&mut sims, "OOTRR_Trading", &st, &want, gave == 10);
+        }
+        for f in held.iter().chain(&given) {
+            let mut st: State = State::new();
+            st.v.insert(hash_name(f), V::B(true));
+            check_counts(&mut sims, "OOTRR_Trading", &st, &[("OOTRR_Tally_TradeFound", 1), ("OOTRR_Tally_TradeGiven", i64::from(given.contains(f)))], false);
+        }
+    }
+
+    fn counting(rf: &mut Romfs, y: &Byml, v: &[Card]) -> Vec<crate::flow_sim::run::Sim> {
+        use crate::flow_sim::{db::Db, load::Mem, run::{Opts, Sim}};
+        let (mut boot, mut get): (Bf, Bf) = (game_flow(rf, BOOT_FLOW), game_flow(rf, GET_FLOW));
+        add_update(&mut boot, v).unwrap();
+        add_get_check(&mut get, v).unwrap();
+        [(boot, BOOT_FLOW), (get, GET_FLOW)]
+            .into_iter()
+            .map(|(b, flow)| {
+                let mut mem: Mem = Mem::default();
+                mem.flows.insert(flow.to_string(), flow_of(&b, flow).clone());
+                Sim::new(Db::from_list(y).unwrap(), Box::new(mem), Opts::default())
+            })
+            .collect()
+    }
+
+    fn check_counts(sims: &mut [crate::flow_sim::run::Sim], id: &str, st: &crate::flow_sim::state::State, want: &[(&str, i64)], done: bool) {
+        use crate::flow_sim::{run::{End, Fin, Mach}, state::{State, V}};
+        let step: u32 = hash_name(&flag(id));
+        for (sim, (flow, entry)) in sims.iter_mut().zip([(BOOT_FLOW, UPDATE), (GET_FLOW, GET_CHECK)]) {
+            let mut now: State = st.clone();
+            now.v.insert(step, V::E(hash_name(STEP)));
+            let m: Mach = sim.start(flow, entry, now, Default::default()).unwrap();
+            let fins: Vec<Fin> = sim.explore(m);
+            let [fin] = fins.as_slice() else { panic!("{entry} has {} ways", fins.len()) };
+            assert_eq!(fin.end, End::Done, "{entry}");
+            for (int, n) in want {
+                assert_eq!(sim.db.int(&fin.m.st, hash_name(int)), Some(*n), "{int} {entry}");
+            }
+            assert_eq!(sim.db.get(&fin.m.st, step), Some(V::E(hash_name(if done { DONE } else { STEP }))), "{id} {want:?} {entry}");
         }
     }
 
     #[test]
-    fn feat_a_bean_patch_is_done_with_its_bean_and_its_gold_skulltula_and_beans_with_all_ten() {
-        use crate::bean_gold::{flag, flags, PATCHES};
-        use crate::flow_sim::{db::Db, expr, state::{State, V}};
+    fn feat_six_blessings_complete_great_fairies_and_the_trials_wait_for_the_barriers_of_the_game() {
+        use crate::flow_sim::{run::Sim, state::{State, V}};
+        let Some(mut rf) = real() else { return };
+        let mut y: Byml = rf.read_byml(LIST).unwrap();
+        let all: Vec<Card> = cards(&Plan { trials: 4, ..Plan::default() }).unwrap();
+        let v: Vec<Card> = all.into_iter().filter(|c| c.id == "OOTRR_GreatFairies" || c.id == "OOTRR_GanonTrials").collect();
+        assert_eq!(v.len(), 2);
+        add_flags(&mut y, &v).unwrap();
+        check_flags(&y, &v).unwrap();
+        let mut sims: Vec<Sim> = counting(&mut rf, &y, &v);
+        for n in 0..=6 {
+            for clear in [false, true] {
+                let mut st: State = State::new();
+                st.v.extend(v.iter().flat_map(|c| c.tallies[0].flags.iter().take(n)).map(|f| (hash_name(f), V::B(true))));
+                st.v.insert(hash_name("InsideGanonCastle_IsAllBarrierClear"), V::B(clear));
+                check_counts(&mut sims, "OOTRR_GreatFairies", &st, &[("OOTRR_Tally_Fairies", n as i64)], n == 6);
+                check_counts(&mut sims, "OOTRR_GanonTrials", &st, &[("OOTRR_Tally_Trials", n as i64)], clear);
+            }
+        }
+    }
+
+    #[test]
+    fn feat_beans_is_done_with_ten_planted_and_ten_bugged_whatever_was_purchased() {
+        use crate::bean_gold::flags;
+        use crate::flow_sim::{run::Sim, state::{State, V}};
         let Some(mut rf) = real() else { return };
         let mut y: Byml = rf.read_byml(LIST).unwrap();
         let v: Vec<Card> = cards(&Plan::default()).unwrap().into_iter().filter(|c| c.id.starts_with("OOTRR_Beans")).collect();
-        assert_eq!(v.len(), 11);
+        assert_eq!(v.len(), 1);
         let mut bare: Byml = y.clone();
         add_flags(&mut bare, &v).unwrap();
         assert!(check_flags(&bare, &v).is_err());
         crate::ap::saved::add_bools(&mut y, &flags()).unwrap();
         add_flags(&mut y, &v).unwrap();
         check_flags(&y, &v).unwrap();
-        let db: Db = Db::from_list(&y).unwrap();
-        let done = |st: &State, id: &str| -> Option<bool> { expr::truth(&db, st, hash_name(&done_exp(id)), 0) };
-        let mut all: State = State::new();
-        for (c, (patch, _, _)) in v[1..].iter().zip(PATCHES) {
-            assert_eq!(c.id, format!("OOTRR_Beans_{patch}"));
-            let plant: String = c.gates()[0].clone();
-            assert!(plant.starts_with("IsPlantedMagicBean_SmallFarm."), "{plant}");
-            for (planted, beaten) in [(false, false), (true, false), (false, true), (true, true)] {
-                let mut st: State = State::new();
-                st.v.insert(hash_name(&plant), V::B(planted));
-                st.v.insert(hash_name(&flag(patch)), V::B(beaten));
-                assert_eq!(done(&st, &c.id), Some(planted && beaten), "{patch} {planted} {beaten}");
-            }
-            assert_eq!(done(&all, "OOTRR_Beans"), Some(false), "{patch}");
-            all.v.insert(hash_name(&plant), V::B(true));
-            all.v.insert(hash_name(&flag(patch)), V::B(true));
+        let [planted, bugged] = v[0].tallies.as_slice() else { panic!("{} tallies", v[0].tallies.len()) };
+        let mut sims: Vec<Sim> = counting(&mut rf, &y, &v);
+        for (bought, plants, bugs) in [(0, 0, 0), (3, 2, 1), (10, 10, 0), (10, 0, 10), (10, 10, 9), (10, 9, 10), (9, 10, 10), (0, 10, 10), (10, 10, 10)] {
+            let mut st: State = State::new();
+            st.v.insert(hash_name("Get_MagicBeans"), V::I(bought));
+            st.v.extend(planted.flags.iter().take(plants).chain(bugged.flags.iter().take(bugs)).map(|f| (hash_name(f), V::B(true))));
+            let want: [(&str, i64); 3] = [("Get_MagicBeans", bought), ("OOTRR_Tally_BeansPlanted", plants as i64), ("OOTRR_Tally_BeansBugged", bugs as i64)];
+            check_counts(&mut sims, "OOTRR_Beans", &st, &want, plants == 10 && bugs == 10);
         }
-        assert_eq!(done(&all, "OOTRR_Beans"), Some(true));
+    }
+
+    #[test]
+    fn feat_the_salesman_adds_one_to_the_purchases_with_each_bean() {
+        let Some(mut rf) = real() else { return };
+        let b: Bf = game_flow(&mut rf, "SimpleShop");
+        let adds: Vec<&Cont> = b.flows.iter().flat_map(|f| &f.events).filter_map(|e| match &e.kind {
+            Kind::Action { params: Some(p), .. } if p.get("GameDataName") == Some(&Val::Str("Get_MagicBeans".to_string())) => Some(p),
+            _ => None,
+        }).collect();
+        let [add] = adds.as_slice() else { panic!("{} writes", adds.len()) };
+        assert_eq!(add.get("Value"), Some(&Val::Int(1)));
     }
 
     #[test]
@@ -1026,7 +1085,7 @@ mod tests {
         let (off, on): (Vec<Card>, Vec<Card>) = (made(false), made(true));
         let ours: Vec<Card> = on.iter().filter(|c| c.id.starts_with("OOTRR_Trading")).cloned().collect();
         let files = |v: &[Card]| -> Vec<String> { v.iter().flat_map(|c| [row_id(&c.id), text_file(&c.id)]).collect() };
-        assert_eq!((ours.len(), on.len()), (11, off.len() + 11));
+        assert_eq!((ours.len(), on.len()), (1, off.len() + 1));
         assert!(files(&ours).iter().all(|f| !files(&off).contains(f)));
         let shared: Vec<u32> = added_hashes(&ours).into_iter().filter(|h| added_hashes(&off).contains(h)).collect();
         assert_eq!(shared, [hash_name(card::ALWAYS)]);
@@ -1812,7 +1871,7 @@ mod tests {
     fn tally_card(t: &Tally) -> Vec<Card> {
         let task: Task = Task::Counter { done: tally::goal_name(t), text: format!("Medallions: {}/4", tally::tag(t).unwrap()) };
         let objectives: Vec<Objective> = vec![Objective { id: format!("{OURS}Tallied_0"), name: "Medallions".to_string(), tasks: vec![task] }];
-        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), intro: false, heading_override: None, done_override: None, tally: Some(t.clone()), any: Vec::new(), least: Vec::new(), objectives }]).unwrap()
+        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), intro: false, heading_override: None, done_override: None, tallies: vec![t.clone()], any: Vec::new(), least: Vec::new(), objectives }]).unwrap()
     }
 
     #[test]
@@ -1847,7 +1906,7 @@ mod tests {
             check_flags(&y, v).unwrap_err().to_string()
         };
         let mut v: Vec<Card> = tally_card(&medals(None));
-        v[0].tally = None;
+        v[0].tallies.clear();
         assert!(fails(&v).ends_with("no flag OOTRR_Tally_Test"));
         for (flag, what) in [("Nope_Bool", "no flag Nope_Bool"), ("DodongoCavern_OpenedDodongoMouth", "it is not a Bool"), ("PlayerStatus.MaxLife", "it is not a Bool")] {
             let e: String = fails(&tally_card(&Tally { flags: vec![flag.to_string()], ..medals(None) }));
@@ -1919,7 +1978,7 @@ mod tests {
         let hook: String = path(BOSS_WARP.0);
         let plain: Vec<Card> = unruled(everything());
         let mut counted: Vec<Card> = plain.clone();
-        counted[0].tally = Some(medals(None));
+        counted[0].tallies = vec![medals(None)];
         let goal_cards: Vec<Card> = cards(&Plan { lacs: Some(Goal::Rewards(7)), bridge: Some(Goal::Medallions(4)), ..Plan::default() }).unwrap();
         for (cards, get, extra) in [(goal_cards, true, true), (plain, false, false), (counted, true, false), (souls(Mode::Off), true, true), (quest_cards(), true, true)] {
             let log: Log = Log { cards };

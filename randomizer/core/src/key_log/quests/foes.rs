@@ -18,7 +18,7 @@ const LANDS: [(&str, &[&str]); 7] = [
     ("Castle", &["Market", "HCastle", "GanonC"]),
 ];
 
-fn quest(description: &str, tally: Option<Tally>, objectives: Vec<Objective>) -> Quest {
+fn quest(description: &str, tallies: Vec<Tally>,objectives: Vec<Objective>) -> Quest {
     Quest {
         id: ID.to_string(),
         name: "Foes".to_string(),
@@ -26,7 +26,7 @@ fn quest(description: &str, tally: Option<Tally>, objectives: Vec<Objective>) ->
         intro: false,
         heading_override: None,
         done_override: None,
-        tally,
+        tallies,
         any: Vec::new(),
         least: Vec::new(),
         objectives,
@@ -38,7 +38,7 @@ fn by_enemy(souls: &[Boss]) -> Res<Quest> {
     let t: Tally = Tally { name: "Foes".to_string(), flags: souls.iter().map(|b| b.flag.to_string()).collect(), goal: Some(n) };
     let task: Task = Task::Counter { done: goal_name(&t), text: format!("Enemy Souls: {}/{n}", tag(&t)?) };
     let all: Objective = Objective { id: format!("{ID}_Objective"), name: "Souls of the Foes".to_string(), tasks: vec![task] };
-    Ok(quest("Monsters stay away until you find their souls.\nVisit the Dream Realm to see which ones you hold.", Some(t), vec![all]))
+    Ok(quest("Monsters stay away until you find their souls.\nVisit the Dream Realm to see which ones you hold.", vec![t],vec![all]))
 }
 
 fn find(suffix: &str) -> Res<Task> {
@@ -53,7 +53,7 @@ fn land(name: &str, suffixes: &[&str]) -> Res<Objective> {
 
 fn by_region() -> Res<Quest> {
     let lands: Vec<Objective> = LANDS.iter().map(|(n, s)| land(n, s)).collect::<Res<Vec<Objective>>>()?;
-    Ok(quest("Each land stays quiet until you find the soul\nthat wakes its monsters.", None, lands))
+    Ok(quest("Each land stays quiet until you find the soul\nthat wakes its monsters.", Vec::new(),lands))
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
@@ -102,7 +102,7 @@ mod tests {
         assert_eq!(c.body, "Monsters stay away until you find their souls.\nVisit the Dream Realm to see which ones you hold.");
         assert_eq!(c.lines, [Line::Shown(format!("Enemy Souls: {}/43", number_tag("OOTRR_Tally_Foes").unwrap()))]);
         assert_eq!(c.done, Rule::all([("OOTRR_Tally_Foes_Goal_Exp".to_string(), true)]));
-        let t: &Tally = c.tally.as_ref().unwrap();
+        let [t] = c.tallies.as_slice() else { panic!("{} tallies", c.tallies.len()) };
         assert_eq!((t.name.as_str(), t.goal), ("Foes", Some(43)));
         assert_eq!(t.flags, SOULS.map(|b| b.flag.to_string()));
         assert_eq!(t.flags.iter().collect::<BS<&String>>().len(), 43);
@@ -113,7 +113,7 @@ mod tests {
     fn feat_souls_by_region_are_seven_cards_that_hold_each_of_the_32_regions_once() {
         let v: Vec<Card> = made(Mode::Regional);
         assert_eq!(v.len(), 8);
-        assert!(v.iter().all(|c| !c.intro && c.tally.is_none() && c.body == "Each land stays quiet until you find the soul\nthat wakes its monsters."));
+        assert!(v.iter().all(|c| !c.intro && c.tallies.is_empty() && c.body == "Each land stays quiet until you find the soul\nthat wakes its monsters."));
         assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_Foes", Kind::Header, "Foes", "Select an objective below."));
         assert!(v[0].lines.is_empty());
         let mut all: Vec<String> = Vec::new();

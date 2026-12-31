@@ -27,7 +27,7 @@ fn quest(body: &str, heading: &str, tasks: &[(&str, &str)], any: Vec<AnyOf>) -> 
         intro: false,
         heading_override: None,
         done_override: None,
-        tally: None,
+        tallies: Vec::new(),
         any,
         least: Vec::new(),
         objectives: vec![Objective {

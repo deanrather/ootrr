@@ -99,11 +99,11 @@ mod tests {
         for p in &mixes() {
             let v: Vec<Card> = cards(p).unwrap();
             let tops: Vec<(&str, Kind)> = v.iter().filter(|c| c.kind != Kind::Child).map(|c| (c.title.as_str(), c.kind)).collect();
-            let mut want: Vec<(&str, Kind)> = vec![("Great Fairies", Kind::Header), ("Master Sword", Kind::Single)];
+            let mut want: Vec<(&str, Kind)> = vec![("Great Fairies", Kind::Single),("Master Sword", Kind::Single)];
             want.extend(p.lacs.map(|_| ("Light Arrows", Kind::Single)));
-            want.extend(p.bridge.map(|g| ("Rainbow Bridge", if g.kind() == "medallions" { Kind::Header } else { Kind::Single })));
+            want.extend(p.bridge.map(|_| ("Rainbow Bridge", Kind::Single)));
             want.push(("Skulltula's Curse", Kind::Single));
-            want.extend(p.adult_trade_shuffle.then_some(("Trading", Kind::Header)));
+            want.extend(p.adult_trade_shuffle.then_some(("Trading", Kind::Single)));
             want.extend(p.rewards.then_some(("Minigames", Kind::Header)));
             want.push(("Mighty Foes", Kind::Header));
             want.extend(p.enemy_souls.on().then_some(("Foes", if p.enemy_souls.regional() { Kind::Header } else { Kind::Single })));
@@ -115,9 +115,9 @@ mod tests {
             want.extend((!p.free_scarecrow).then_some(("Scarecrow's Song", Kind::Single)));
             want.extend((!p.skip_epona_race).then_some(("Epona", Kind::Single)));
             want.extend(p.triforce.map(|_| ("Triforce Hunt", Kind::Single)));
-            want.extend((p.trials > 0).then_some(("Ganon's Trials", Kind::Header)));
+            want.extend((p.trials > 0).then_some(("Ganon's Trials", Kind::Single)));
             want.extend((p.cows || p.cows_other).then_some(("Cows", Kind::Single)));
-            want.push(("Beans", Kind::Header));
+            want.push(("Beans", Kind::Single));
             assert_eq!(tops, want, "{p:?}");
         }
     }

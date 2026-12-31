@@ -61,7 +61,7 @@ pub struct Card {
     pub step: &'static str,
     pub intro: bool,
     pub done: Option<Rule>,
-    pub tally: Option<Tally>,
+    pub tallies: Vec<Tally>,
     pub any: Vec<AnyOf>,
     pub least: Vec<AtLeast>,
 }
@@ -217,7 +217,7 @@ impl Card {
             }
         }
         out.extend(self.bools().iter().map(|f| (not_exp(f), vec![tok(OP_BOOL, Some(u64::from(hash_name(f)))), tok(OP_NOT, None)])));
-        out.extend(self.tally.as_ref().and_then(goal_exp));
+        out.extend(self.tallies.iter().filter_map(goal_exp));
         out.extend(self.any.iter().map(AnyOf::exp));
         out.extend(self.least.iter().map(AtLeast::exp));
         out
@@ -243,7 +243,7 @@ impl Card {
         if self.done.as_ref().is_some_and(|r| r.wants.is_empty()) {
             return bad("has a done rule with no flag");
         }
-        if let Some(what) = self.tally.as_ref().and_then(fault).or_else(|| self.any.iter().find_map(AnyOf::fault)).or_else(|| self.least.iter().find_map(AtLeast::fault)) {
+        if let Some(what) = self.tallies.iter().find_map(fault).or_else(|| self.any.iter().find_map(AnyOf::fault)).or_else(|| self.least.iter().find_map(AtLeast::fault)) {
             return bad(what);
         }
         let slots: Vec<Slot> = self.slots();
@@ -269,8 +269,8 @@ pub fn check_all(cards: &[Card]) -> Res<()> {
         if !seen.insert(&c.id) {
             return bad("is there twice");
         }
-        if c.tally.as_ref().is_some_and(|t| !names.insert(&t.name)) {
-            return bad("has a tally that another card has");
+        if c.tallies.iter().any(|t| !names.insert(&t.name)) {
+            return bad("has a tally that is there twice");
         }
         if c.exps().into_iter().any(|(n, x)| *exps.entry(n).or_insert_with(|| x.clone()) != x) {
             return bad("has a formula that is there twice with other flags");
@@ -295,7 +295,7 @@ mod tests {
 
     fn card(id: &str, kind: Kind) -> Card {
         let lines: Vec<Line> = if kind == Kind::Header { Vec::new() } else { vec![Line::Shown("Found: 1".to_string())] };
-        Card { id: format!("{OURS}{id}"), kind, title: "Title".to_string(), body: "Body.".to_string(), heading: "Heading".to_string(), lines, step: STEP, intro: false, done: None, tally: None, any: Vec::new(), least: Vec::new() }
+        Card { id: format!("{OURS}{id}"), kind, title: "Title".to_string(), body: "Body.".to_string(), heading: "Heading".to_string(), lines, step: STEP, intro: false, done: None, tallies: Vec::new(), any: Vec::new(), least: Vec::new() }
     }
 
     #[test]
@@ -443,7 +443,9 @@ mod tests {
         let c = |id: &str| -> Card { card(id, Kind::Child) };
         let s = |id: &str| -> Card { card(id, Kind::Single) };
         let any = |id: &str, flags: &[&str]| -> Card { Card { any: vec![AnyOf::new("OOTRR_Same_Exp", flags)], ..s(id) } };
+        let same: Tally = Tally { name: "Same".to_string(), flags: vec!["F".to_string()], goal: None };
         check_all(&[s("A"), h("B"), c("C"), c("D"), h("E"), c("F")]).unwrap();
+        check_all(&[Card { tallies: vec![same.clone(), Tally { name: "Other".to_string(), ..same.clone() }], ..s("A") }]).unwrap();
         check_all(&[any("A", &["F", "G"]), any("B", &["F", "G"])]).unwrap();
         for (what, list) in [
             ("twice", vec![s("A"), s("A")]),
@@ -454,7 +456,8 @@ mod tests {
             ("one card only", vec![Card { intro: true, ..s("A") }, Card { intro: true, ..s("B") }]),
             ("with other flags", vec![any("A", &["F", "G"]), any("B", &["F", "H"])]),
             ("with other flags", vec![any("A", &["F", "G"]), Card { least: vec![AtLeast::new("OOTRR_Same_Exp", "Count", 2)], ..s("B") }]),
-            ("another card has", ["A", "B"].map(|id| Card { tally: Some(Tally { name: "Same".to_string(), flags: vec!["F".to_string()], goal: None }), ..s(id) }).to_vec()),
+            ("a tally that is there twice", ["A", "B"].map(|id| Card { tallies: vec![same.clone()], ..s(id) }).to_vec()),
+            ("a tally that is there twice", vec![Card { tallies: vec![same.clone(), same.clone()], ..s("A") }]),
         ] {
             let e: String = check_all(&list).unwrap_err().to_string();
             assert!(e.contains(what), "{what}: {e}");
