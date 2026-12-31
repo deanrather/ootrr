@@ -196,14 +196,23 @@ fn posed_tell(a: &mut Ainb, seed: &str, s: &Strike) -> Res<usize> {
 fn build(a: &mut Ainb, seed: &str, tell: usize, s: &Strike) -> Res<usize> {
     let slot: Vec<u8> = gohma::key(a, &s.slot);
     let enter: usize = halt(a, seed)?;
-    let timer: usize = a.add_node(&counter(&format!("{seed} timer"), s.fire_at as f32))?;
+    let (pre_wait, hover_frames): (Option<usize>, i32) = if s.fire_at > 50 {
+        (Some(a.add_node(&counter(&format!("{seed} wait"), (s.fire_at - 45) as f32))?), 45)
+    } else {
+        (None, s.fire_at)
+    };
+    let timer: usize = a.add_node(&counter(&format!("{seed} timer"), hover_frames as f32))?;
     let spot: usize = above(a, &format!("{seed} spot"), s)?;
     let ready: usize = prepare(a, &format!("{seed} prepare"), &slot, spot)?;
     let hold: usize = gohma::hold_start(a, &format!("{seed} hold"), &slot, spot, "Result")?;
     let hover: usize = a.add_node(&timed(&format!("{seed} hover"), &[timer, ready, hold]))?;
     let fire: usize = drop_down(a, &format!("{seed} drop"), &slot, s.drop_speed)?;
     let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} dropped")))?;
-    let branch: usize = a.add_node(&run_of(&format!("{seed} branch"), &[hover, fire, rest], false))?;
+    let seq: Vec<usize> = match pre_wait {
+        Some(w) => vec![w, hover, fire, rest],
+        None => vec![hover, fire, rest],
+    };
+    let branch: usize = a.add_node(&run_of(&format!("{seed} branch"), &seq, false))?;
     let mut parts: Vec<usize> = vec![tell, branch];
     if !s.charge_fx.is_empty() {
         parts.push(fx::cue(a, &format!("{seed} glow"), &s.charge_fx)?);
