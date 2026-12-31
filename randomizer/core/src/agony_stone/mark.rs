@@ -1,14 +1,14 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use crate::agony_stone::spots::{checks, is_bool, seat, Check, How, Kind, KINDS};
-use crate::agony_stone::{got, FLAG, FLAGS, LABEL, MODE};
+use crate::agony_stone::spots::is_bool;
+use crate::agony_stone::{FLAG, FLAGS, LABEL};
 use crate::ainb::Ainb as Ai;
 use crate::bool_exp::{self as bx, tok, OP_AND, OP_BOOL, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::chest_slot::LIST;
 use crate::custom_enemies::kit::Graph as Gr;
 use crate::difficulty::ambush::{actor, fresh, vec3};
-use crate::difficulty::enemy_presence::{old_terms, KEY};
+use crate::difficulty::enemy_presence::KEY;
 use crate::difficulty::saved_flags as sf;
 use crate::enemy_rando::gate_lock::map_of;
 use crate::error::{Error as E, Res};
@@ -17,12 +17,9 @@ use crate::pickup_pack::closure::{actor_file, local, norm, COMPONENTS};
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO};
 use crate::pickup_pack::{pack_of, PACK_DICT};
 use crate::placement::hash_of;
-use crate::progression_places::Opts as Po;
 use crate::qol::{edit_zs, Have as Hv};
 use crate::romfs::Romfs as Rf;
 use crate::sarc::{self, Entry as En};
-use crate::settings::seed::SeedFile as Sf;
-use crate::slice::data::Data as D;
 use crate::staging::Out as Ot;
 use crate::zs;
 
@@ -50,20 +47,14 @@ pub const BOARD_ACTOR: &str = "DungeonRoomArea";
 pub const BOARD_TABLES: &str = "BlackboardParamTables";
 pub const MAPS: &str = "Banc/BancBasedResource/MapParam.byml.zs";
 pub const SIGNS: &str = "CollectSign";
-pub const CAP: usize = 16;
 const LOOK: [&str; 5] = ["FmdbName", "ModelProjectName", "ModelAabbMax", "ModelAabbMin", "UsePreActorRenderer"];
 const RENDER_HEAP: &str = "PreActorRenderInfoHeapSize";
 const BODY: [&str; 2] = ["IsRespawn", "MainRigidBodyLayer"];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
-    pub kinds: BM<Kind, usize>,
-    pub marks: usize,
-    pub maps: usize,
-    pub capped: usize,
-    pub silent: BM<Kind, usize>,
-    pub placeless: usize,
     pub golds: usize,
+    pub maps: usize,
     pub left: usize,
 }
 
@@ -75,18 +66,10 @@ pub struct Gold {
     pub flag: String,
 }
 
-fn listed(m: &BM<Kind, usize>) -> String {
-    KINDS.iter().filter_map(|(k, name)| m.get(k).filter(|n| **n > 0).map(|n| format!("{n} {name}"))).collect::<Vec<String>>().join(", ")
-}
-
 impl Tally {
     pub fn note(&self) -> String {
-        let found: String = if self.kinds.is_empty() { "nothing".to_string() } else { listed(&self.kinds) };
-        let capped: String = if self.capped == 0 { String::new() } else { format!(" {} more stay silent, because the game follows at most {CAP} spots in one map.", self.capped) };
-        let silent: String = if self.silent.is_empty() { String::new() } else { format!(" Key items it can't follow: {}.", listed(&self.silent)) };
-        let placeless: String = if self.placeless == 0 { String::new() } else { format!(" Key items at gifts, shops and other spots without a marker: {}.", self.placeless) };
-        let left: String = if self.left == 0 { String::new() } else { format!(" {} Gold Skulltulas keep the game's own spot and react in both modes.", self.left) };
-        format!("{LABEL}: the second one reacts to key items at {found} ({} markers in {} map files), or to {} Gold Skulltulas after the cursed man switches it.{capped}{silent}{placeless}{left}", self.marks, self.maps, self.golds)
+        let left: String = if self.left == 0 { String::new() } else { format!(" {} Gold Skulltulas keep the game's own spot and always react.", self.left) };
+        format!("{LABEL}: the first one reacts to {} Gold Skulltulas in {} map files until the second one is found.{left}", self.golds, self.maps)
     }
 }
 
@@ -94,24 +77,8 @@ fn bad(m: String) -> E {
     E::Msg(format!("progressive stone of agony: {m}"))
 }
 
-pub fn formula(got: &str, old: Option<Vec<Nd>>) -> Vec<Nd> {
-    let mut v: Vec<Nd> = vec![
-        tok(OP_BOOL, Some(u64::from(hn(FLAG)))),
-        tok(OP_BOOL, Some(u64::from(hn(MODE)))),
-        tok(OP_AND, None),
-        tok(OP_BOOL, Some(u64::from(hn(got)))),
-        tok(OP_NOT, None),
-        tok(OP_AND, None),
-    ];
-    if let Some(o) = old {
-        v.extend(o);
-        v.push(tok(OP_AND, None));
-    }
-    v
-}
-
 pub fn gold_formula(dead: &str) -> Vec<Nd> {
-    vec![tok(OP_BOOL, Some(u64::from(hn(MODE)))), tok(OP_NOT, None), tok(OP_BOOL, Some(u64::from(hn(dead)))), tok(OP_NOT, None), tok(OP_AND, None)]
+    vec![tok(OP_BOOL, Some(u64::from(hn(FLAG)))), tok(OP_NOT, None), tok(OP_BOOL, Some(u64::from(hn(dead)))), tok(OP_NOT, None), tok(OP_AND, None)]
 }
 
 fn marker(name: &str, hash: u64, at: [f32; 3]) -> Nd {
@@ -119,18 +86,6 @@ fn marker(name: &str, hash: u64, at: [f32; 3]) -> Nd {
     m.remove("Phive");
     m.set(KEY, sf::presence(name, true, false));
     m
-}
-
-pub fn mark(a: &Nd, c: &Check, hash: u64, list: &By) -> Res<(Nd, String, Vec<Nd>)> {
-    let at: [f32; 3] = vec3(a, "Translate").ok_or_else(|| bad(format!("{} has no position", c.name)))?;
-    let (name, terms): (String, Vec<Nd>) = match a.get(KEY) {
-        None => (format!("{EXP}_{:016x}", c.hash), formula(&c.flag, None)),
-        Some(p) => {
-            let (old, terms): (String, Vec<Nd>) = old_terms(list, p)?;
-            (format!("{EXP}_{:016x}_And_{old}", c.hash), formula(&c.flag, Some(terms)))
-        }
-    };
-    Ok((marker(&name, hash, at), name, terms))
 }
 
 pub fn id_of(sign: &Nd) -> Option<u64> {
@@ -206,36 +161,9 @@ pub fn turn_signs(y: &mut By, to: &BM<String, BM<u64, u64>>) -> Res<usize> {
     Ok(n)
 }
 
-pub fn sign(a: &Nd, hash: u64, name: &str) -> Res<Nd> {
-    let at: [f32; 3] = vec3(a, "Translate").ok_or_else(|| bad(format!("{name} has no position")))?;
-    let row = |v: [f32; 3]| -> Nd { Nd::Arr(v.iter().map(|x| Nd::F32(*x)).collect()) };
-    Ok(Nd::Map(vec![
-        (ID.to_string(), Nd::U64(hash)),
-        (IN_BOX.to_string(), Nd::Bool(true)),
-        ("IsUseOriginTrans".to_string(), Nd::Bool(false)),
-        ("OriginTrans".to_string(), row([0.0; 3])),
-        ("Trans".to_string(), row(at)),
-    ]))
-}
-
 pub fn signs(map: &Nd) -> Vec<&Nd> {
     let floors: &[Nd] = map.get("Floor").and_then(Nd::as_arr).unwrap_or(&[]);
     floors.iter().chain([map]).filter_map(|x| x.get(SIGNS).and_then(Nd::as_arr)).flatten().collect()
-}
-
-pub fn add_signs(y: &mut By, new: &BM<String, Vec<Nd>>) -> Res<()> {
-    for (name, v) in new {
-        let map: &mut Nd = y.root.get_mut(name).ok_or_else(|| bad(format!("{MAPS} has no {name}")))?;
-        let n: usize = signs(map).len() + v.len();
-        if n > CAP {
-            return Err(bad(format!("{name} would follow {n} spots, over the {CAP} the game reads")));
-        }
-        if map.get(SIGNS).is_none() {
-            map.set(SIGNS, Nd::Arr(Vec::new()));
-        }
-        map.get_mut(SIGNS).and_then(Nd::as_arr_mut).ok_or_else(|| bad(format!("the {SIGNS} of {name} is not a list")))?.extend(v.iter().cloned());
-    }
-    Ok(())
 }
 
 fn board(donor: &[En]) -> Res<(Nd, Vec<En>)> {
@@ -341,76 +269,20 @@ fn stage_pack(rf: &mut Rf, have: Hv) -> Res<Vec<Ot>> {
     Ok(outs)
 }
 
-pub fn staged_maps(rf: &Rf, have: Hv) -> Res<Vec<String>> {
-    Ok(crate::difficulty::extras::files(rf)?.into_iter().filter(|f| have(f).is_some()).collect())
-}
-
-pub fn stage(rf: &mut Rf, have: Hv, d: &D, seed: &Sf, o: &Po) -> Res<(Vec<Ot>, Tally)> {
+pub fn stage(rf: &mut Rf, have: Hv) -> Res<(Vec<Ot>, Tally)> {
     let list: By = By::parse(&crate::difficulty::extras::raw(rf, have, LIST)?.0)?;
-    let all: BM<String, Vec<Check>> = checks(d, seed, &list, o, &staged_maps(rf, have)?)?;
-    let mut by: BM<&str, Vec<&Check>> = BM::new();
-    for c in all.values().flatten() {
-        for f in &c.files {
-            by.entry(f.as_str()).or_default().push(c);
-        }
-    }
     let mut outs: Vec<Ot> = stage_pack(rf, have)?;
     let mut exps: BM<String, Vec<Nd>> = BM::new();
-    let mut met: BS<&str> = BS::new();
-    let mut over: BS<&str> = BS::new();
-    let mut flags: BS<String> = FLAGS.iter().map(|f| f.to_string()).collect();
-    let mut tags: got::Tags = got::Tags::default();
     let mut t: Tally = Tally::default();
     let params: By = By::parse(&crate::difficulty::extras::raw(rf, have, MAPS)?.0)?;
-    let mut added: BM<String, Vec<Nd>> = BM::new();
     let gold: BM<String, Vec<Gold>> = golds(rf, have, &params, &list)?;
     let mut turned: BM<String, BM<u64, u64>> = BM::new();
-    for f in gold.keys() {
-        by.entry(f.as_str()).or_default();
-    }
-    for (file, cs) in &by {
-        let map: &str = map_of(file);
-        let Some(own) = params.root.get(map) else {
-            continue;
-        };
-        let vanilla: usize = signs(own).len();
-        let spots: &mut Vec<Nd> = added.entry(map.to_string()).or_default();
+    for (file, gs) in &gold {
         let (raw, id): (Vec<u8>, Option<u32>) = crate::difficulty::extras::raw(rf, have, file)?;
         let mut y: By = By::parse(&raw)?;
         let mut used: BS<u64> = BS::new();
         let mut new: Vec<Nd> = Vec::new();
-        let mut watch: got::Watch = got::Watch::new(file);
-        for spot in cs {
-            let Some((a, c)) = seat(&y, spot) else {
-                continue;
-            };
-            let name: &str = spot.name.as_str();
-            if vanilla + spots.len() >= CAP {
-                t.capped += 1;
-                over.insert(name);
-                continue;
-            }
-            if c.how == How::Got {
-                if !watch.add(rf, have, &y, &a, &c, &mut tags)? {
-                    continue;
-                }
-                flags.insert(c.flag.clone());
-            }
-            let mut h: u64 = fresh(&[&raw], &format!("{ACTOR} {file} {:016x}", c.hash));
-            while !used.insert(h) {
-                h = fresh(&[&raw], &format!("{ACTOR} {file} {h:016x}"));
-            }
-            let (m, exp, terms): (Nd, String, Vec<Nd>) = mark(&a, &c, h, &list)?;
-            if exps.insert(exp.clone(), terms.clone()).is_some_and(|was| was != terms) {
-                return Err(bad(format!("two formulas are named {exp}")));
-            }
-            spots.push(sign(&m, h, name)?);
-            new.push(m);
-            met.insert(name);
-        }
-        t.marks += new.len();
-        t.maps += usize::from(!new.is_empty());
-        for g in gold.get(*file).into_iter().flatten() {
+        for g in gs {
             let mut h: u64 = fresh(&[&raw], &format!("{GOLD_EXP} {file} {:016x}", g.id));
             while !used.insert(h) {
                 h = fresh(&[&raw], &format!("{GOLD_EXP} {file} {h:016x}"));
@@ -419,39 +291,23 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &D, seed: &Sf, o: &Po) -> Res<(Vec<Ot>, T
             new.push(marker(&exp, h, g.at));
             exps.insert(exp, gold_formula(&g.flag));
             turned.entry(g.map.clone()).or_default().insert(g.id, h);
-            t.golds += 1;
         }
-        if new.is_empty() {
-            continue;
-        }
-        outs.extend(watch.finish(rf, &mut y, &raw, &mut tags)?);
+        t.golds += new.len();
+        t.maps += 1;
         y.root.get_mut("Actors").and_then(Nd::as_arr_mut).ok_or_else(|| bad(format!("{file} has no actors")))?.extend(new);
         let b: Vec<u8> = y.write()?;
         outs.push(Ot { path: file.to_string(), old: raw.len(), new: b.len(), z: zs::compress_raw(&b, id)? });
     }
-    for (name, cs) in &all {
-        let Some(c) = cs.first() else {
-            t.placeless += 1;
-            continue;
-        };
-        if met.contains(name.as_str()) {
-            *t.kinds.entry(c.kind).or_default() += 1;
-        } else if !over.contains(name.as_str()) {
-            *t.silent.entry(c.kind).or_default() += 1;
-        }
-    }
-    added.retain(|_, v| !v.is_empty());
     outs.push(edit_zs(rf, have, MAPS, |raw| {
         let mut y: By = By::parse(raw)?;
         let all: usize = if let Nd::Map(m) = &y.root { m.iter().map(|(_, v)| signs(v).len()).sum() } else { 0 };
         t.left = all.saturating_sub(turn_signs(&mut y, &turned)?);
-        add_signs(&mut y, &added)?;
         y.write()
     })?);
     let terms: Vec<(String, Vec<Nd>)> = exps.into_iter().collect();
     outs.push(edit_zs(rf, have, LIST, |raw| {
         let mut y: By = By::parse(raw)?;
-        sf::register(&mut y, &flags.iter().map(String::as_str).collect::<Vec<&str>>())?;
+        sf::register(&mut y, &FLAGS)?;
         bx::add(&mut y, &terms, EXP)?;
         y.write()
     })?);

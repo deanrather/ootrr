@@ -861,7 +861,6 @@ pub fn build_data_held_with(
     crate::master_sword::item::stage(&mut rf, &mut late, &work)?;
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::agony_stone::gem::stage(&mut rf, &mut late, &work, gem)?;
-    crate::agony_stone::dad::stage(&mut rf, &mut late, &work, gem,p.skull_repeat.map_or(100, |r| i32::from(r.tokens)))?;
     crate::pickup_tiers::stage(&mut rf, &mut late, &work, &crate::pickup_tiers::families(&d, seed))?;
     crate::bombchu_bag::guard::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::ocarina_hold::stage(&mut rf, &mut late, &work, crate::ocarina_hold::picked_up(&d, seed))?;
@@ -1275,7 +1274,7 @@ pub fn build_data_held_with(
             grown += crate::staging::grow_out(&mut rf, t, &o)?;
         }
     }
-    let (gem_outs, gem_notes): (Vec<crate::staging::Out>, Vec<String>) = crate::agony_stone::stage_last(&mut rf, &d, seed, &pk.work.join("romfs"), &p, gem)?;
+    let (gem_outs, gem_notes): (Vec<crate::staging::Out>, Vec<String>) = crate::agony_stone::stage_last(&mut rf, &pk.work.join("romfs"), &p, gem)?;
     crate::staging::once("agony stone", gem_outs.iter().map(|o| o.path.as_str()))?;
     for o in gem_outs {
         pk.write_romfs(&o.path, &o.z)?;

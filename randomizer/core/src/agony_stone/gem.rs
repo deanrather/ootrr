@@ -1,6 +1,6 @@
 use std::path::Path as P;
 
-use crate::agony_stone::{FIRST, FLAG, MODE, SECOND};
+use crate::agony_stone::{FIRST, FLAG, SECOND};
 use crate::bfevfl::{Bf, Cont as Ct, Flow as Fl, Kind as Kd, Val as Vl};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::dungeon_credit::{action_slot, push, set_bool, HOLDER, SET};
@@ -24,8 +24,8 @@ pub const TEXTS: [(&str, &str); 5] = [
     ("Name", "Treasure Echo Gem"),
     ("Caption", "Reacts near key items you have not collected yet."),
     ("ShopCaption", "Reacts near key items you have not collected yet."),
-    ("GetMessage", "You got the Treasure Echo Gem!\nSpeak to the cursed man to toggle back to Skulltula Echo Gem."),
-    ("GetCaption", "Speak to the cursed man in Kakariko Village\nto switch between Treasure and Skulltulas."),
+    ("GetMessage", "You got the Treasure Echo Gem!"),
+    ("GetCaption", "Reacts near key items you have not collected yet."),
 ];
 pub const GROUND: &str = "Obj_AgonyStone_Treasure";
 const SPAWNED: &str = "ready to be spawned beside Link with a test tool";
@@ -134,7 +134,6 @@ pub fn say(raw: &[u8]) -> Res<Vec<u8>> {
         m.put_tokens(&format!("{SECOND}_{k}"), &[Tk::Text(t.to_string())])?;
     }
     sarc::set(&mut es, file, m.write()?);
-    crate::agony_stone::dad::texts(&mut es)?;
     sarc::write(&es)
 }
 
@@ -221,31 +220,6 @@ pub fn credit_shared(b: &mut Bf, path: &str) -> Res<usize> {
     }
 }
 
-pub fn sets(k: &Kd, flag: &str) -> bool {
-    matches!(k, Kd::Action { params: Some(c), .. } if *c == set_bool(flag.to_string()))
-}
-
-pub fn start_treasure(b: &mut Bf) -> Res<usize> {
-    let mut n: usize = 0;
-    for f in b.flows.iter_mut() {
-        let sites: Vec<usize> = (0..f.events.len()).filter(|i| sets(&f.events[*i].kind, FLAG)).collect();
-        for i in sites {
-            let Kd::Action { next: then, actor, act, .. } = f.events[i].kind else {
-                continue;
-            };
-            if f.events.get(usize::from(then)).is_some_and(|e| sets(&e.kind, MODE)) {
-                continue;
-            }
-            let mode: u16 = push(f, Kd::Action { next: then, actor, act, params: Some(set_bool(MODE.to_string())) })?;
-            if let Kd::Action { next, .. } = &mut f.events[i].kind {
-                *next = mode;
-            }
-            n += 1;
-        }
-    }
-    Ok(n)
-}
-
 fn staged_flows(work: &P) -> Res<Vec<String>> {
     let dir: std::path::PathBuf = work.join(FLOWS);
     let mut out: Vec<String> = Vec::new();
@@ -284,7 +258,6 @@ pub fn credit(rf: &mut Rf, have: Hv, work: &P) -> Res<Vec<Ot>> {
             if n == 0 {
                 return Ok(raw.to_vec());
             }
-            start_treasure(&mut b)?;
             b.write()
         })?;
         if n > 0 {

@@ -177,16 +177,13 @@ fn uncredited(rf: &mut Rf, root: &P) -> (usize, Vec<String>) {
                     lost.push(format!("{} {}", p.display(), ev.name));
                 }
             }
-            for ev in f.events.iter().filter(|ev| gem::sets(&ev.kind, FLAG)) {
-                let Kd::Action { next, .. } = &ev.kind else {
-                    continue;
-                };
-                let ok: bool = f.events.get(usize::from(*next)).is_some_and(|x| gem::sets(&x.kind, MODE));
-                assert!(ok, "{} {} does not start Treasure mode", p.display(), ev.name);
-            }
         }
     }
     (seen, lost)
+}
+
+fn sets(k: &Kd, flag: &str) -> bool {
+    matches!(k, Kd::Action { params: Some(c), .. } if *c == crate::dungeon_credit::set_bool(flag.to_string()))
 }
 
 fn hooked(rf: &mut Rf, root: &P) {
@@ -195,9 +192,7 @@ fn hooked(rf: &mut Rf, root: &P) {
         let b: Bf = Bf::parse(&raw).unwrap();
         let asks: usize = b.flows.iter().flat_map(|f| &f.events).filter(|e| matches!(&e.kind, Kd::Switch { params: Some(c), .. } if c.items.iter().any(|(_, v)| matches!(v, Vl::Str(s) if s == SECOND)))).count();
         assert!(asks > 0, "{path} never asks for the second gem");
-        for f in [FLAG, MODE] {
-            assert!(raw.windows(f.len()).any(|w| w == f.as_bytes()), "{path} never sets {f}");
-        }
+        assert!(raw.windows(FLAG.len()).any(|w| w == FLAG.as_bytes()), "{path} never sets {FLAG}");
     }
 }
 
@@ -270,26 +265,19 @@ fn unsigned(n: &Nd) -> Nd {
     out
 }
 
-fn signed(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst, ids: &BS<(String, u64)>, list: &By, gold: &Golds) {
+fn signed(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst, list: &By, gold: &Golds) {
     let raw: Vec<u8> = read_zs(rf, &root.join(mark::MAPS));
     let old: BM<String, Nd> = maps_of(&rf.read_byml(mark::MAPS).unwrap());
     let new: BM<String, Nd> = maps_of(&By::parse(&raw).unwrap());
     let before: u32 = crate::rsizetable::load(rf).unwrap().get(mark::MAPS).unwrap();
-    assert!(table.get(mark::MAPS).unwrap() > before);
+    assert!(table.get(mark::MAPS).unwrap() >= before);
     assert!(old.keys().eq(new.keys()));
-    let mut hung: BM<(String, u64), Vec<u32>> = BM::new();
-    for (f, h) in ids {
-        let y: By = By::parse(&read_zs(rf, &root.join(f))).unwrap();
-        let a: &Nd = y.root.get("Actors").and_then(Nd::as_arr).unwrap().iter().find(|a| crate::placement::hash_of(a) == Some(*h)).unwrap();
-        assert!(hung.insert((crate::enemy_rando::gate_lock::map_of(f).to_string(), *h), bits(a, "Translate")).is_none());
-    }
-    let mut seen: usize = 0;
     let mut met: BS<(String, u64)> = BS::new();
     let (mut kept, mut boxed): (usize, usize) = (0, 0);
     for (name, was) in &old {
         let now: &Nd = &new[name];
         let (a, b): (Vec<&Nd>, Vec<&Nd>) = (mark::signs(was), mark::signs(now));
-        assert!(b.len() <= mark::CAP.max(a.len()), "{name} follows {} spots", b.len());
+        assert_eq!(b.len(), a.len(), "{name} follows more or fewer spots than the game");
         for (s, t) in a.iter().zip(&b) {
             let dead: String = crate::debug_names::skull_flag(id_of(s));
             if s == t {
@@ -311,51 +299,37 @@ fn signed(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst, ids: &BS<(Strin
             assert_eq!(*t, &want, "{name} changed more than the target of a spot");
             met.insert(key);
         }
-        for s in &b[a.len()..] {
-            assert_eq!((s.get("IsInBox"), s.get("IsUseOriginTrans")), (Some(&Nd::Bool(true)), Some(&Nd::Bool(false))));
-            assert_eq!(bits(s, "OriginTrans"), vec![0; 3]);
-            assert_eq!(hung.get(&(name.clone(), id_of(s))), Some(&bits(s, "Trans")), "{name} follows a spot with no marker");
-            seen += 1;
-        }
-        if b.len() > a.len() {
-            println!("AGONY SPOTS {name}: {} vanilla, {} added, {} of 16", a.len(), b.len() - a.len(), b.len());
-        }
         assert_eq!(unsigned(now), unsigned(was), "{name} changed outside its followed spots");
     }
-    assert_eq!(seen, ids.len(), "a marker has no followed spot");
     assert_eq!(met, gold.keys().cloned().collect::<BS<(String, u64)>>(), "a Skulltula marker has no followed spot");
-    assert_eq!((met.len(), kept), (114, 0), "a Skulltula of the game still reacts in both modes");
-    println!("AGONY SPOTS: {seen} added in all");
+    assert_eq!((met.len(), kept), (114, 0), "a Skulltula of the game still reacts at tier 2");
     println!("AGONY GOLDS: {} followed through a marker ({boxed} of them in a box before), {kept} left as they were", met.len());
 }
 
-fn moded(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
-    let vanilla: crate::rsizetable::Rst = crate::rsizetable::load(rf).unwrap();
-    let grew = |p: &str| -> bool { table.get(p).is_some() && table.get(p) > vanilla.get(p) };
-    let counter_bytes: Vec<u8> = std::fs::read(root.join(crate::qol::gear_cycle::COUNTER_FILE)).unwrap_or_default();
-    assert!(!counter_bytes.windows(11).any(|w| w == b"Ootrr_Agony"), "the item menu graph still holds an agony flag");
+fn no_toggle(rf: &mut Rf, root: &P, list: &By) {
+    let gone: &str = "Ootrr_AgonyMode_Treasure";
+    assert!(!crate::difficulty::saved_flags::has(list, gone), "{gone} is still saved");
     crate::flow_extra::entries::check(rf, root).unwrap();
-    for flow in [dad::CURSED, dad::CURED] {
-        let path: String = format!("Event/EventFlow/{flow}.bfevfl.zs");
-        let b: Bf = Bf::parse(&read_zs(rf, &root.join(&path))).unwrap();
-        let said: usize = b.flows[0].events.iter().filter(|e| dad::LABELS.iter().any(|l| e.kind.params().and_then(|c| c.get("MessageId")) == Some(&Vl::Str(dad::id(l))))).count();
-        assert_eq!(said, dad::LABELS.len(), "{path}");
-        assert!(grew(&path), "{path} has no room in the size table");
+    for f in files_of(root) {
+        let raw: Vec<u8> = if f.ends_with(".zs") { read_zs(rf, &root.join(&f)) } else { std::fs::read(root.join(&f)).unwrap() };
+        assert!(!raw.windows(gone.len()).any(|w| w == gone.as_bytes()), "{f} names {gone}");
     }
-    for l in crate::hints::languages(rf).unwrap() {
-        let es: Vec<En> = sarc::parse(&read_zs(rf, &root.join(&l))).unwrap();
-        let m: crate::msbt::Msbt = crate::msbt::parse(&sarc::get(&es, crate::npc_hints::SKULL_FILE).unwrap().data).unwrap();
-        for k in dad::LABELS.iter().map(|k| k.to_string()).chain([dad::YES.0, dad::NO.0].map(|n| n.to_string())) {
-            assert!(m.find(&k).is_some(), "{l} has no {k}");
+    for flow in ["Npc_SkullDad", "Npc_Hylia_024"] {
+        let path: String = format!("Event/EventFlow/{flow}.bfevfl.zs");
+        if root.join(&path).is_file() {
+            assert_eq!(read_zs(rf, &root.join(&path)), rf.read_zs(&path).unwrap(), "{path} differs from the game's");
         }
     }
+    for l in crate::hints::languages(rf).unwrap() {
+        let now: Vec<En> = sarc::parse(&read_zs(rf, &root.join(&l))).unwrap();
+        let was: Vec<En> = sarc::parse(&rf.read_zs(&l).unwrap()).unwrap();
+        let file: &str = crate::npc_hints::SKULL_FILE;
+        let m: crate::msbt::Msbt = crate::msbt::parse(&sarc::get(&now, file).unwrap().data).unwrap();
+        assert!(["8811", "8812"].iter().all(|k| m.find(k).is_none()), "{l} still has an answer of the toggle");
+        assert_eq!(sarc::get(&now, file).unwrap().data, sarc::get(&was, file).unwrap().data, "{l}");
+    }
     for g in mode::GEMS {
-        let path: String = pack_of(g);
-        let es: Vec<En> = sarc::parse(&read_zs(rf, &root.join(&path))).unwrap();
-        let a: Ai = Ai::parse(&sarc::get(&es, mode::GEM_AI).unwrap().data).unwrap();
-        assert!(crate::ainb::audit(&a).is_empty(), "{g}");
-        assert!(a.find_els(crate::difficulty::saved_flags::PUT).is_empty(), "{g} writes a flag");
-        assert!(grew(&path) && grew(mode::GEM_AI), "{g} has no room in the size table");
+        assert!(!root.join(pack_of(g)).exists(), "the build edits {g}");
     }
 }
 
@@ -368,48 +342,34 @@ fn kids(a: &Ai, i: usize) -> Vec<(String, usize)> {
 }
 
 #[test]
-fn both_worn_agony_stones_turn_green_in_treasure_mode_and_keep_the_games_color_otherwise() {
-    let Some(r) = romfs() else {
-        return;
-    };
-    let mut rf: Rf = Rf::open(&r).unwrap();
-    for g in mode::GEMS {
-        let raw: Vec<u8> = rf.read_zs(&pack_of(g)).unwrap();
-        let old: Vec<En> = sarc::parse(&raw).unwrap();
-        let new: Vec<En> = sarc::parse(&mode::gem(&raw).unwrap()).unwrap();
-        assert_eq!(old.len(), new.len());
-        for e in old.iter().filter(|e| e.name != mode::GEM_AI) {
-            assert_eq!(e.data, sarc::get(&new, &e.name).unwrap().data, "{g}: {}", e.name);
+fn an_agony_stone_proxy_is_present_only_before_tier_two_and_while_its_skulltula_lives() {
+    let terms: Vec<Nd> = mark::gold_formula("Dead");
+    let [tier, dead]: [u64; 2] = [FLAG, "Dead"].map(|f| u64::from(crate::flags::hash_name(f)));
+    let shown = |two: bool, gone: bool| -> bool {
+        let mut st: Vec<bool> = Vec::new();
+        for t in &terms {
+            let v: &[Nd] = t.as_arr().unwrap();
+            match (&v[0], v.get(1)) {
+                (Nd::U64(crate::bool_exp::OP_BOOL), Some(Nd::U64(h))) => {
+                    assert!([tier, dead].contains(h), "a proxy asks for another flag");
+                    st.push(if *h == tier { two } else { gone });
+                }
+                (Nd::U64(crate::bool_exp::OP_NOT), _) => {
+                    let x: bool = st.pop().unwrap();
+                    st.push(!x);
+                }
+                (Nd::U64(crate::bool_exp::OP_AND), _) => {
+                    let (y, x): (bool, bool) = (st.pop().unwrap(), st.pop().unwrap());
+                    st.push(x && y);
+                }
+                _ => panic!("a proxy formula holds {t:?}"),
+            }
         }
-        let a: Ai = Ai::parse(&sarc::get(&new, mode::GEM_AI).unwrap().data).unwrap();
-        assert!(crate::ainb::audit(&a).is_empty(), "{g}: {:?}", crate::ainb::audit(&a));
-        let before: Ai = Ai::parse(&sarc::get(&old, mode::GEM_AI).unwrap().data).unwrap();
-        assert_eq!(crate::ainb::graft::root(&a), crate::ainb::graft::root(&before), "{g}: the game's own graph still runs");
-        let paints: Vec<usize> = a.find_els(mode::PAINT);
-        assert_eq!(paints.len(), 2);
-        let (sel, _): (usize, usize) = a.parent_of(paints[1]).unwrap();
-        assert_eq!(kids(&a, sel), vec![("True".to_string(), paints[1]), ("False".to_string(), paints[0])]);
-        assert_eq!(a.in_str(source(&a, sel, 1, "Input"), "GameDataFullName"), Some(MODE));
-        assert_eq!(a.el_name(source(&a, paints[0], 0, "S32")), "SelectorAgonyStone");
-        let v: Vec<u8> = a.input(0, a.find_in(paints[1], 0, "S32").unwrap()).unwrap().val;
-        assert_eq!(v, mode::GREEN.to_le_bytes());
-        let shown: String = crate::ainb::show::show(&a);
-        assert_eq!(shown.matches(&format!("prop str BlackboardKey = \"{}\"", mode::PAINT_KEY)).count(), 2);
-    }
-}
-
-#[test]
-fn agony_stone_markers_answer_to_one_mode_each() {
-    let on = |f: &str| -> Nd { crate::bool_exp::tok(crate::bool_exp::OP_BOOL, Some(u64::from(crate::flags::hash_name(f)))) };
-    let op = |o: u64| -> Nd { crate::bool_exp::tok(o, None) };
-    let (and, not): (u64, u64) = (crate::bool_exp::OP_AND, crate::bool_exp::OP_NOT);
-    assert_eq!(mark::formula("Got", None), vec![on(FLAG), on(MODE), op(and), on("Got"), op(not), op(and)]);
-    assert_eq!(mark::formula("Got", Some(vec![on("Old")])), vec![on(FLAG), on(MODE), op(and), on("Got"), op(not), op(and), on("Old"), op(and)]);
-    assert_eq!(mark::gold_formula("Dead"), vec![on(MODE), op(not), on("Dead"), op(not), op(and)]);
-}
-
-fn near(a: &[f32; 3], b: &[f32; 3]) -> bool {
-    a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.001)
+        assert_eq!(st.len(), 1);
+        st[0]
+    };
+    let got: [bool; 4] = [(false, false), (false, true), (true, false), (true, true)].map(|(two, gone)| shown(two, gone));
+    assert_eq!(got, [true, false, false, false]);
 }
 
 fn icons(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
@@ -456,28 +416,23 @@ fn the_treasure_gem_icon_is_amber_and_keeps_its_outline_and_its_shadow() {
     }
 }
 
-fn watched(rf: &mut Rf, root: &P) -> BS<String> {
-    let mut out: BS<String> = BS::new();
-    for e in std::fs::read_dir(root.join("Logic")).unwrap() {
-        let p: PB = e.unwrap().path();
-        let a: Ai = Ai::parse(&std::fs::read(&p).unwrap()).unwrap();
-        for i in a.find_els(crate::pot_slice::twin::logic::SET) {
-            if let Some(f) = a.in_str(i, crate::pot_slice::twin::logic::FLAG).filter(|f| f.starts_with(spots::GOT)) {
-                assert!(crate::ainb::audit(&a).is_empty(), "{}", p.display());
-                out.insert(f.to_string());
-            }
+fn proxies(rf: &mut Rf, root: &P) -> usize {
+    let mut n: usize = 0;
+    for f in files_of(root).iter().filter(|f| f.starts_with("Banc/") && f.ends_with(".zs")) {
+        let y: By = By::parse(&read_zs(rf, &root.join(f))).unwrap();
+        let acts: &[Nd] = y.root.get("Actors").and_then(Nd::as_arr).unwrap_or(&[]);
+        for m in acts.iter().filter(|a| text_of(a, "Gyaml") == mark::ACTOR) {
+            let h: Option<u64> = crate::placement::hash_of(m);
+            assert_eq!(acts.iter().filter(|a| crate::placement::hash_of(a) == h).count(), 1, "{f} has two actors with one hash");
+            assert!(text_of(m.get("Presence").unwrap(), "FlagName").starts_with(mark::GOLD_EXP), "{f} has a marker that is not a Skulltula's");
+            n += 1;
         }
     }
-    let table: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&read_zs(rf, &root.join(crate::rsizetable::TABLE_PATH))).unwrap();
-    for e in std::fs::read_dir(root.join("Logic")).unwrap() {
-        let n: String = e.unwrap().file_name().into_string().unwrap();
-        assert!(table.get(&format!("Logic/{n}")).is_some(), "{n} has no size");
-    }
-    out
+    n
 }
 
 #[test]
-fn an_agony_stone_mod_marks_key_items_of_every_kind_and_never_junk() {
+fn an_agony_stone_mod_marks_the_games_gold_skulltulas_and_no_key_item() {
     let Some(r) = romfs() else {
         return;
     };
@@ -493,7 +448,7 @@ fn an_agony_stone_mod_marks_key_items_of_every_kind_and_never_junk() {
     assert!(crate::flow_extra::analyzed::worked(&mut rf, &root).unwrap().is_none(), "an edited event calls a flow its row does not load");
     let raw: Vec<u8> = read_zs(&mut rf, &root.join(crate::chest_slot::LIST));
     let list: By = By::parse(&raw).unwrap();
-    assert_eq!(FLAGS, ["Ootrr_AgonyStone_2", "Ootrr_AgonyMode_Treasure"]);
+    assert_eq!(FLAGS, ["Ootrr_AgonyStone_2"]);
     for f in ["Ootrr_AgonyWasOn", "Ootrr_AgonyAlive", "Ootrr_AgonyMiss"] {
         assert!(!crate::difficulty::saved_flags::has(&list, f), "{f} is still saved");
     }
@@ -503,7 +458,6 @@ fn an_agony_stone_mod_marks_key_items_of_every_kind_and_never_junk() {
         let r: Nd = rows_of(&list, "Bool").into_iter().find(|r| crate::bool_exp::row_hash(r) == Some(h)).unwrap();
         assert_eq!(r.get("DefaultValue"), Some(&Nd::Bool(false)), "{f}");
     }
-    let known: BS<u64> = rows_of(&list, "Bool").iter().filter_map(crate::bool_exp::row_hash).collect();
     let exps: BM<u64, Nd> = rows_of(&list, "BoolExp").into_iter().filter_map(|x| crate::bool_exp::row_hash(&x).map(|h| (h, x))).collect();
     let table: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&read_zs(&mut rf, &root.join(crate::rsizetable::TABLE_PATH))).unwrap();
     for a in [mark::ACTOR, SECOND] {
@@ -517,91 +471,14 @@ fn an_agony_stone_mod_marks_key_items_of_every_kind_and_never_junk() {
             assert!(crate::pickup_pack::rows::find(&y, a).is_some(), "{a} has no row in {t}");
         }
     }
-    let dt: D = with(D::load().unwrap(), true);
-    let vanilla: By = rf.read_byml(crate::chest_slot::LIST).unwrap();
-    let p: Pl = pl(&s).unwrap();
-    let det: crate::ap::export::Detect = crate::ap::export::Detect::load().unwrap();
-    let key: BM<String, Vec<spots::Check>> = spots::checks(&dt, &g.seed_file, &vanilla, &p.places, &[]).unwrap();
-    let mut junk: BM<String, Vec<spots::Check>> = BM::new();
-    for (l, i) in &g.seed_file.placements {
-        assert_eq!(key.contains_key(l), crate::progression_places::progression(&dt, &p.places, i), "{l}");
-        if !key.contains_key(l) {
-            junk.insert(l.clone(), spots::of(&dt, &det, &vanilla, &[], l).unwrap());
-        }
-    }
-    let files: BS<String> = key.values().chain(junk.values()).flatten().flat_map(|c| c.files.clone()).collect();
-    let (mut marks, mut ids): (usize, BS<(String, u64)>) = (0, BS::new());
-    let mut met: BM<spots::Kind, BS<&str>> = BM::new();
-    let mut quiet: BM<spots::Kind, usize> = BM::new();
-    let mut used: BS<String> = BS::new();
-    for f in &files {
-        let y: By = By::parse(&read_zs(&mut rf, &root.join(f))).unwrap();
-        let acts: Vec<Nd> = y.root.get("Actors").and_then(Nd::as_arr).unwrap().to_vec();
-        let hashes: Vec<u64> = acts.iter().filter_map(crate::placement::hash_of).collect();
-        assert_eq!(hashes.len(), hashes.iter().collect::<BS<&u64>>().len(), "{f} has two actors with one hash");
-        let mut here: Vec<[f32; 3]> = Vec::new();
-        for m in acts.iter().filter(|a| text_of(a, "Gyaml") == mark::ACTOR) {
-            let q: &Nd = m.get("Presence").unwrap();
-            if text_of(q, "FlagName").starts_with(mark::GOLD_EXP) {
-                continue;
-            }
-            assert_eq!((q.get("IsCheckLazy"), q.get("IsNegation")), (Some(&Nd::Bool(true)), Some(&Nd::Bool(false))));
-            let e: &Nd = exps.get(&u64::from(crate::flags::hash_name(text_of(q, "FlagName")))).unwrap();
-            let terms: &[Nd] = e.get("Values").and_then(Nd::as_arr).unwrap();
-            let want: Vec<Nd> = mark::formula("x", None);
-            assert_eq!((&terms[..3], &terms[4..6]), (&want[..3], &want[4..6]));
-            for t in [&terms[0], &terms[1], &terms[3]] {
-                let Some(Nd::U64(h)) = t.as_arr().and_then(|v| v.get(1)) else {
-                    panic!("a formula term is not a flag");
-                };
-                assert!(known.contains(h));
-            }
-            assert!(ids.insert((f.clone(), crate::placement::hash_of(m).unwrap())));
-            here.push(crate::difficulty::ambush::vec3(m, "Translate").unwrap());
-            marks += 1;
-        }
-        let mut owned: usize = 0;
-        for c in key.values().flatten().filter(|c| c.files.contains(f)) {
-            let Some((a, c)) = spots::seat(&y, c) else {
-                continue;
-            };
-            let at: [f32; 3] = crate::difficulty::ambush::vec3(&a, "Translate").unwrap();
-            if here.iter().any(|h| near(h, &at)) {
-                owned += 1;
-                met.entry(c.kind).or_default().insert(key.get_key_value(&c.name).unwrap().0);
-                if c.how == spots::How::Got {
-                    used.insert(c.flag.clone());
-                }
-            }
-        }
-        assert_eq!(owned, here.len(), "{f} has a marker that no key item owns");
-        for c in junk.values().flatten().filter(|c| c.files.contains(f)) {
-            if let Some((a, c)) = spots::seat(&y, c) {
-                let at: [f32; 3] = crate::difficulty::ambush::vec3(&a, "Translate").unwrap();
-                assert!(!here.iter().any(|h| near(h, &at)), "{} holds junk but has a marker", c.name);
-                *quiet.entry(c.kind).or_default() += 1;
-            }
-        }
-    }
     let gold: Golds = golds(&mut rf, &root, &exps);
-    signed(&mut rf, &root, &table, &ids, &list, &gold);
-    moded(&mut rf, &root, &table);
+    assert_eq!((gold.len(), proxies(&mut rf, &root)), (114, 114));
+    signed(&mut rf, &root, &table, &list, &gold);
+    no_toggle(&mut rf, &root, &list);
     icons(&mut rf, &root, &table);
-    let line: &str = b.report.lines().find(|l| l.contains("markers in")).unwrap();
-    println!("AGONY BUILD: {marks} markers, junk without one: {quiet:?}, {line}");
-    println!("AGONY KEY ITEMS: {} in all, marked: {:?}", key.len(), met.iter().map(|(k, v)| (*k, v.len())).collect::<Vec<(spots::Kind, usize)>>());
-    assert!(line.contains(&format!("({marks} markers in")) && !line.contains(';'), "{line}");
-    for k in [spots::Kind::Chest, spots::Kind::Breakable, spots::Kind::Skulltula, spots::Kind::Loose] {
-        let name: &str = spots::KINDS.iter().find(|x| x.0 == k).unwrap().1;
-        assert!(met.contains_key(&k) && quiet.contains_key(&k), "{name}");
-        assert!(line.contains(&format!("{} {name}", met[&k].len())), "{name}: {line}");
-    }
-    assert!(key.keys().all(|l| !line.contains(l.as_str())), "the report names where a key item is");
-    assert!(!used.is_empty());
-    assert_eq!(watched(&mut rf, &root), used);
-    for f in &used {
-        assert!(crate::difficulty::saved_flags::has(&list, f), "{f} is not saved");
-    }
+    let line: &str = b.report.lines().find(|l| l.contains("until the second one is found")).unwrap();
+    println!("AGONY BUILD: {line}");
+    assert!(line.contains("114 Gold Skulltulas") && !line.contains(';'), "{line}");
     hooked(&mut rf, &root);
     let (_, lost): (usize, Vec<String>) = uncredited(&mut rf, &root);
     assert!(lost.is_empty(), "{lost:?}");
@@ -662,10 +539,9 @@ fn spawnable(rf: &mut Rf, root: &P, table: &crate::rsizetable::Rst) {
                 .collect();
             let f: &crate::bfevfl::Flow = b.flows.iter().find(|f| f.name == flow).unwrap();
             let credited: bool = asked.iter().any(|at| match &f.events[usize::from(*at)].kind {
-                k @ Kd::Action { next, .. } if gem::sets(k, FLAG) => gem::sets(&f.events[usize::from(*next)].kind, MODE),
-                _ => false,
+                k => sets(k, FLAG),
             });
-            assert!(credited, "{flow} does not set {FLAG} and {MODE} for {n}");
+            assert!(credited, "{flow} does not set {FLAG} for {n}");
         }
     }
 }
@@ -688,7 +564,7 @@ fn a_default_seed_holds_the_treasure_gem_only_when_the_build_asks_for_it() {
     for g in mode::GEMS {
         assert!(!plain.contains(&pack_of(g)), "a default build holds {g}");
     }
-    let words: [&str; 5] = [SECOND, gem::GROUND, mark::ACTOR, FLAG, MODE];
+    let words: [&str; 4] = [SECOND, gem::GROUND, mark::ACTOR, FLAG];
     for f in plain.iter().filter(|f| f.ends_with(".zs")) {
         let raw: Vec<u8> = read_zs(&mut rf, &off_root.join(f));
         for w in words {
@@ -721,25 +597,16 @@ fn a_default_seed_holds_the_treasure_gem_only_when_the_build_asks_for_it() {
         assert_eq!(row.get("DefaultValue"), Some(&Nd::Bool(false)), "{f}");
     }
     let exps: BM<u64, Nd> = rows_of(&list, "BoolExp").into_iter().filter_map(|x| crate::bool_exp::row_hash(&x).map(|h| (h, x))).collect();
-    let mut ids: BS<(String, u64)> = BS::new();
-    for f in all.iter().filter(|f| f.starts_with("Banc/") && f.ends_with(".zs")) {
-        let y: By = By::parse(&read_zs(&mut rf, &root.join(f))).unwrap();
-        for m in y.root.get("Actors").and_then(Nd::as_arr).into_iter().flatten().filter(|a| text_of(a, "Gyaml") == mark::ACTOR) {
-            if !text_of(m.get("Presence").unwrap(), "FlagName").starts_with(mark::GOLD_EXP) {
-                ids.insert((f.clone(), crate::placement::hash_of(m).unwrap()));
-            }
-        }
-    }
-    assert!(!ids.is_empty(), "no key item of the seed has a marker");
     let gold: Golds = golds(&mut rf, &root, &exps);
-    signed(&mut rf, &root, &table, &ids, &list, &gold);
-    moded(&mut rf, &root, &table);
+    assert_eq!((gold.len(), proxies(&mut rf, &root)), (114, 114));
+    signed(&mut rf, &root, &table, &list, &gold);
+    no_toggle(&mut rf, &root, &list);
     icons(&mut rf, &root, &table);
     hooked(&mut rf, &root);
     let (_, lost): (usize, Vec<String>) = uncredited(&mut rf, &root);
     assert!(lost.is_empty(), "{lost:?}");
     assert!(crate::flow_extra::analyzed::worked(&mut rf, &root).unwrap().is_none());
-    println!("AGONY SPAWNED: {} key item markers, {} Skulltula markers, {} files more than the default build", ids.len(), gold.len(), all.len() - plain.len());
+    println!("AGONY SPAWNED: {} Skulltula markers, {} files more than the default build", gold.len(), all.len() - plain.len());
     let _ = std::fs::remove_dir_all(&load);
 }
 
@@ -824,24 +691,6 @@ fn credits_at(part: usize) {
     let table: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&read_zs(&mut rf, &root.join(crate::rsizetable::TABLE_PATH))).unwrap();
     spawnable(&mut rf, &root, &table);
     let _ = std::fs::remove_dir_all(&load);
-}
-
-#[test]
-fn a_map_over_the_agony_cap_is_refused_and_one_at_the_cap_keeps_its_own_spots_first() {
-    let spot = |h: u64| -> Nd { mark::sign(&crate::difficulty::ambush::actor(mark::ACTOR, h, [1.0, 2.0, 3.0], [0.0; 3]), h, "x").unwrap() };
-    let floor: Nd = Nd::Map(vec![(mark::SIGNS.to_string(), Nd::Arr(vec![spot(1), spot(2)]))]);
-    let map: Nd = Nd::Map(vec![("Floor".to_string(), Nd::Arr(vec![floor]))]);
-    let mut y: By = By { root: Nd::Map(vec![("M".to_string(), map)]), version: 7, big: false };
-    let was: By = y.clone();
-    let of = |n: u64| -> BM<String, Vec<Nd>> { BM::from([("M".to_string(), (10..10 + n).map(spot).collect::<Vec<Nd>>())]) };
-    assert!(mark::add_signs(&mut y, &of(15)).is_err());
-    assert_eq!(y, was);
-    mark::add_signs(&mut y, &of(14)).unwrap();
-    let ids: Vec<u64> = mark::signs(y.root.get("M").unwrap()).into_iter().map(id_of).collect();
-    assert_eq!(ids, [1, 2].into_iter().chain(10..24).collect::<Vec<u64>>());
-    let t: mark::Tally = mark::Tally { capped: 18, ..mark::Tally::default() };
-    assert!(t.note().contains("18 more stay silent") && !t.note().contains(';'));
-    assert!(!mark::Tally::default().note().contains("silent"));
 }
 
 fn waits(a: &Ai) {

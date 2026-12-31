@@ -52,25 +52,16 @@ fn talk(f: &mut Flow) -> Res<u16> {
     f.push_as(PREFIX, Kind::Action { next: NONE, actor: a, act: x, params: Some(c) })
 }
 
-pub fn at_least(f: &mut Flow, n: i32, yes: u16, no: u16) -> Res<u16> {
+fn at_least(f: &mut Flow, n: i32, yes: u16, no: u16) -> Res<u16> {
     let (a, q): (u16, u16) = query_slot(f, "GameDataActor", "EventQueryIsGameDataInt")?;
     let c: Cont = cont(vec![("GameDataName", Val::Str(TOKENS.to_string())), ("Index", Val::Int(-1)), ("Value", Val::Int(n))]);
     f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: no }, Case { val: 1, ev: yes }, Case { val: 2, ev: yes }], params: Some(c) })
 }
 
-pub fn has(f: &mut Flow, flag: &str, yes: u16, no: u16) -> Res<u16> {
+fn has(f: &mut Flow, flag: &str, yes: u16, no: u16) -> Res<u16> {
     let (a, q): (u16, u16) = query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
     let c: Cont = cont(vec![("GameDataName", Val::Str(flag.to_string())), ("Index", Val::Int(-1))]);
     f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: yes }, Case { val: 1, ev: no }], params: Some(c) })
-}
-
-pub fn unless_due(f: &mut Flow, idle: u16, game: u16) -> Res<u16> {
-    let mut at: u16 = idle;
-    for (n, flag) in REWARDS.iter().rev() {
-        let taken: u16 = has(f, flag, at, game)?;
-        at = at_least(f, *n, taken, at)?;
-    }
-    Ok(at)
 }
 
 pub fn patch(b: &mut Bf) -> Res<()> {
@@ -84,8 +75,11 @@ pub fn patch_at(b: &mut Bf, cure: i32) -> Res<()> {
     }
     let e: usize = f.entries.iter().position(|e| e.name == ENTRY).ok_or(Error::Format("skull dad: the flow has no Talk entry, the game files differ"))?;
     let game: u16 = f.entries[e].main;
-    let line: u16 = talk(f)?;
-    let mut at: u16 = unless_due(f, line, game)?;
+    let mut at: u16 = talk(f)?;
+    for (n, flag) in REWARDS.iter().rev() {
+        let taken: u16 = has(f, flag, at, game)?;
+        at = at_least(f, *n, taken, at)?;
+    }
     at = at_least(f, cure, game, at)?;
     f.entries[e].main = at;
     Ok(())

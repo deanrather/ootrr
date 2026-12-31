@@ -1,4 +1,3 @@
-pub mod dad;
 pub mod gem;
 pub mod got;
 pub mod icon;
@@ -27,7 +26,7 @@ use crate::world::{LocId as LI, Placement as PM, World as WO};
 pub const SETTING: &str = "progressive_stone_of_agony";
 pub const NUM: u16 = 773;
 pub const LABEL: &str = "Progressive Stone of Agony";
-pub const TIP: &str = "Adds a second Stone of Agony (Echo Gem). The second one you find reacts near key items you have not collected yet. Talk to the cursed man in Kakariko's House of Skulltula to switch it to Gold Skulltulas and back. Untested in game.";
+pub const TIP: &str = "Adds a second Stone of Agony (Echo Gem). The second one you find reacts near key items you have not collected yet. Untested in game.";
 pub const ITEM: &str = "Stone of Agony";
 pub const HOME: &str = "Kak 20 Gold Skulltula Reward";
 pub const FAMILY: &str = "AgonyStone";
@@ -35,9 +34,8 @@ pub const FIRST: &str = "Item_AgonyStone";
 pub const SECOND: &str = "Item_AgonyStone_02";
 pub const TIERS: [&str; 2] = [FIRST, SECOND];
 pub const FLAG: &str = "Ootrr_AgonyStone_2";
-pub const MODE: &str = "Ootrr_AgonyMode_Treasure";
-pub const FLAGS: [&str; 2] = [FLAG, MODE];
-pub const NOTE: &str = "Progressive Stone of Agony: the first copy is the game's own Echo Gem, the second one is the Treasure Echo Gem, which reacts near uncollected key items. The cursed man in Kakariko's House of Skulltula switches it between key items and Gold Skulltulas when he has no reward for you. His lines about it are in English in every language. Not tested in the game yet.";
+pub const FLAGS: [&str; 1] = [FLAG];
+pub const NOTE: &str = "Progressive Stone of Agony: the first copy is the game's own Echo Gem, the second one is the Treasure Echo Gem, which reacts near uncollected key items. Not tested in the game yet.";
 pub const SPAWN_NOTE: &str = "Treasure Echo Gem: this mod can give it, and no check of the seed holds it. Spawn Obj_AgonyStone_Treasure beside Link and walk into it. The seed's items are unchanged. Not tested in the game yet.";
 
 pub fn read(s: &St, bad: &mut Vec<String>) -> bool {
@@ -98,19 +96,16 @@ pub fn fit_actors(d: &D, on: bool, item: &str, want: usize, acts: &mut Vec<Strin
 pub fn sources() -> Vec<String> {
     let mut out: Vec<String> = vec![crate::pickup_pack::pack_of(FIRST), crate::pickup_pack::pack_of(mark::BASE), crate::pickup_pack::pack_of(mark::BOARD_PACK), mark::MAPS.to_string(), crate::pot_slice::twin::logic::GRAPH.to_string()];
     out.extend(icon::sources());
-    out.extend(mode::sources());
-    out.extend(dad::sources());
     out
 }
 
-pub fn stage_last(rf: &mut Rf, d: &D, seed: &Sf, work: &P, p: &Pl, gem: bool) -> Res<(Vec<Ot>, Vec<String>)> {
+pub fn stage_last(rf: &mut Rf, work: &P, p: &Pl, gem: bool) -> Res<(Vec<Ot>, Vec<String>)> {
     if !gem {
         return Ok((Vec::new(), Vec::new()));
     }
     crate::staging::with_staged(work, |have| {
-        let (mut outs, t): (Vec<Ot>, mark::Tally) = mark::stage(rf, have, d, seed, &p.places)?;
+        let (mut outs, t): (Vec<Ot>, mark::Tally) = mark::stage(rf, have)?;
         outs.extend(icon::stage(rf)?);
-        outs.extend(mode::stage(rf, have)?);
         let mut said: Vec<String> = if p.agony { Vec::new() } else { vec![SPAWN_NOTE.to_string()] };
         said.push(t.note());
         Ok((outs, said))
