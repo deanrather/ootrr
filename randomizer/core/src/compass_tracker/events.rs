@@ -1,5 +1,5 @@
 use crate::compass_tracker::atoms::Atom;
-use crate::entr::story::KING_MOVED;
+const KING_MOVED: &str = "HavePlayedEvent.Dm_Zora_0010";
 
 const TRIALS: [&str; 6] = ["Forest", "Fire", "Water", "Shadow", "Spirit", "Light"];
 const ANY_TRIAL: &str = "Ganon Trial Clear";
