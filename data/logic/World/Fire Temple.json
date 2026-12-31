@@ -39,11 +39,11 @@
             "Fire Temple Near Boss Pot 4": "is_adult and Hover_Boots",
             "Fairy Pot": "is_adult and has_bottle and Hover_Boots"
         },
-        # The boss door ledge is reached on the pillar that the Hammer drops from
-        # the top floor, so the way in is from Fire Temple Upper.
+        # The boss door ledge (Fire Temple Before Boss) is reached by hovering over
+        # the lava from here, or by dropping the pillar from Fire Temple Upper.
         "exits": {
             "Fire Temple Lower": "True",
-            "Volvagia Boss Room": "Boss_Key_Fire_Temple"
+            "Fire Temple Before Boss": "can_use(Hover_Boots)"
         }
     },
     {
@@ -196,9 +196,10 @@
             "Fire Temple Pickable Block (Unshuffled) 2": "Megaton_Hammer"
         },
         "exits": {
-            # The second hammer floor drops onto a pillar in the room before the
-            # boss, and the pillar stays down as the way to the boss door.
-            "Fire Temple Before Boss": "can_use(Megaton_Hammer)"
+            # Hammer through the floor and clear the Song of Time block to drop to the
+            # pillar. Hammer it down into the room before the boss, where it stays as
+            # the way to the boss door.
+            "Fire Temple Before Boss": "can_use(Megaton_Hammer) and can_play(Song_of_Time)"
         }
     }
 ]

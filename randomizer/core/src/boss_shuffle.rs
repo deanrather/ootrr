@@ -130,7 +130,7 @@ pub const BOSSES: [Boss; 8] = [
         map: "FireTemple",
         name: "Volvagia",
         room: "Volvagia Boss Room",
-        before: &["Fire Temple Before Boss", "Fire Temple Near Boss"],
+        before: &["Fire Temple Before Boss"],
         child: false,
         land: at(-43.02, 104.56, 0.0, -90.0),
         out: at(-36.0, 105.0, 0.0, 90.0),

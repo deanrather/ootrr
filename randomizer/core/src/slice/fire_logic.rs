@@ -42,14 +42,33 @@ mod tests {
     }
 
     #[test]
-    fn the_boss_door_is_reached_from_the_hammer_floor_and_not_from_the_lava_room() {
+    fn the_boss_door_is_reached_from_the_hammer_floor_or_by_hovering_from_the_lava_room() {
         let d: Data = Data::load().unwrap();
         let w: World = open(&d);
-        let p: Placement = stripped(&w, &d, &["Megaton Hammer"]);
-        let all: [&str; 2] = ["Hover Boots", "Progressive Hookshot"];
-        assert!(region(&w, &p, &all, "Fire Temple Upper"));
-        assert!(!region(&w, &p, &all, "Fire Temple Before Boss"));
-        assert!(region(&w, &p, &["Megaton Hammer"], "Fire Temple Before Boss"));
+        let p: Placement = stripped(&w, &d, &["Megaton Hammer", "Song of Time", "Hover Boots"]);
+        let door: &str = "Fire Temple Before Boss";
+        assert!(region(&w, &p, &["Song of Time", "Progressive Hookshot"], "Fire Temple Upper"));
+        assert!(!region(&w, &p, &["Song of Time", "Progressive Hookshot"], door));
+        assert!(region(&w, &p, &["Song of Time", "Megaton Hammer"], door));
+        assert!(region(&w, &p, &["Hover Boots"], door));
+    }
+
+    #[test]
+    fn bug_volvagia_requires_song_of_time_or_hover_boots() {
+        let d: Data = Data::load().unwrap();
+        let w: World = open(&d);
+        let boss_key: &str = "Boss Key (Fire Temple)";
+        let p: Placement = stripped(&w, &d, &["Megaton Hammer", "Song of Time", "Hover Boots", boss_key]);
+        let mut top: Vec<&str> = vec![KEY; 8];
+        top.extend(["Goron Tunic", "Megaton Hammer", boss_key]);
+        let mut song: Vec<&str> = top.clone();
+        song.push("Song of Time");
+        assert!(region(&w, &p, &top, "Fire Temple Upper"));
+        for at in ["Fire Temple Before Boss", "Volvagia Boss Room"] {
+            assert!(!region(&w, &p, &top, at), "{at} opens without the song or the boots");
+            assert!(region(&w, &p, &song, at), "{at} stays shut with the song");
+            assert!(region(&w, &p, &["Hover Boots", boss_key], at), "{at} stays shut with the boots");
+        }
     }
 
     // Hover Boots stand in for the Hookshot on the way to the temple door, so

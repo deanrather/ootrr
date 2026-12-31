@@ -2804,7 +2804,7 @@ pub(crate) mod tests {
             ("adult closed vanilla", "c", 0x8615_4d6a_ab7a_ebe7),
             ("adult classic, rewards off, dungeon rewards anywhere", "a", 0x4209_3612_8b41_8189),
             ("adult classic, rewards off, dungeon rewards anywhere", "b", 0x049d_8435_75ca_17b7),
-            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0xd112_6fb5_5f90_5923),
+            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0xce09_7c2b_00bd_653f),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();
         for (tag, s) in pin_cases() {
