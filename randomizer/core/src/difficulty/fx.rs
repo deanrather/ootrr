@@ -1,5 +1,6 @@
 use crate::ainb::build::Spec;
 use crate::ainb::{Ainb, Plug};
+use crate::byml::{Byml, Node};
 use crate::difficulty::elink::{self, Link, Param, TEXT};
 use crate::difficulty::hook::{both, flag, PARALLEL};
 use crate::error::{Error, Res};
@@ -47,6 +48,12 @@ pub const ASSET_NAME: u32 = 0;
 pub const RUNTIME_NAME: u32 = 1;
 pub const DURATION: u32 = 7;
 pub const BONE: u32 = 12;
+pub const POSITION_X: u32 = 14;
+pub const POSITION_Y: u32 = 15;
+pub const POSITION_Z: u32 = 16;
+pub const ROTATION_Z: u32 = 19;
+pub const OFFSET_SLACK: f32 = 0.05;
+pub const EFFECT_INFO: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
 pub const HANDLE: &str = "xlink2::HandleSet";
 pub const LIFE: &str = "QueryActorLife";
 pub const FULL: &str = "SelectorMathLessOrEqualS32";
@@ -55,6 +62,17 @@ pub const CUE_ADDED: usize = 2;
 pub const HURT_ADDED: usize = 6;
 pub const REGEN_HURT_ADDED: usize = 4;
 pub const FAIRY_HURT_ADDED: usize = 5;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BorrowedFx {
+    pub user: String,
+    pub donor: String,
+    pub effect: String,
+    pub key: String,
+    pub bone: String,
+    pub up: f32,
+    pub ahead: f32,
+}
 
 pub fn cue(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
     let key: Vec<u8> = a.pool.add(name).to_le_bytes().to_vec();
@@ -124,7 +142,7 @@ pub fn when_hurt(a: &mut Ainb, tag: &str, full: usize, hurt: usize, keys: &[&str
 
 pub fn effect_template(l: &Link, effect: &str, duration: f32) -> Res<Param> {
     let missing = || Error::Format("elink: the player has no call for the requested heal effect");
-    let found: Option<&Param> = HEAL_FROM.iter().filter_map(|n| l.user(n)).find_map(|u| l.users[u].calls.iter().filter(|c| c.asset() != elink::CONTAINER).filter_map(|c| l.param_at(c.param_pos())).find(|p| p.get(RUNTIME_NAME).and_then(|v| l.text(v)) == Some(effect)));
+    let found: Option<&Param> = HEAL_FROM.iter().find_map(|n| donor_param(l, n, effect));
     let p: &Param = found.ok_or_else(missing)?;
     let frames: u32 = l.direct_f32(duration).ok_or(Error::Format("elink: no stored value for the heal effect duration"))?;
     let keep: Vec<(u32, u32)> = p.pairs().into_iter().filter(|(b, _)| *b != ASSET_NAME && *b != BONE && *b != DURATION && *b != SCALE).chain([(DURATION, frames)]).collect();
@@ -233,6 +251,80 @@ pub fn link_stage_for(rf: &mut Romfs, have: Have, users: Vec<String>) -> Res<Vec
 pub fn link_stage_parts(rf: &mut Romfs, have: Have, parts: &[Part], frames: f32) -> Res<Vec<Out>> {
     let users: Vec<String> = enemy_users(rf)?;
     Ok(vec![edit_zs(rf, have, elink::FILE, |raw| Ok(add_parts(raw, &users, parts, frames)?.0))?])
+}
+
+pub fn bundle_of(user: &str) -> String {
+    format!("Effect/{user}.Nin_Ounce_NVN2.vsetb.byml.zs")
+}
+
+pub fn donor_param<'a>(l: &'a Link, donor: &str, effect: &str) -> Option<&'a Param> {
+    let u: usize = l.user(donor)?;
+    l.users[u].calls.iter().filter(|c| c.asset() != elink::CONTAINER).filter_map(|c| l.param_at(c.param_pos())).find(|p| p.get(RUNTIME_NAME).and_then(|v| l.text(v)) == Some(effect))
+}
+
+fn borrow_link(raw: &[u8], adds: &[BorrowedFx]) -> Res<Vec<u8>> {
+    let mut l: Link = Link::parse(raw)?;
+    for x in adds {
+        let u: usize = l.user(&x.user).ok_or_else(|| Error::Msg(format!("elink: no effect user named {}", x.user)))?;
+        let base: Param = donor_param(&l, &x.donor, &x.effect).cloned().ok_or_else(|| Error::Msg(format!("elink: {} plays no effect named {}", x.donor, x.effect)))?;
+        let key: u32 = (TEXT << 24) | l.add_name(&x.key)? as u32;
+        let bone: u32 = (TEXT << 24) | l.add_name(&x.bone)? as u32;
+        let mut pairs: Vec<(u32, u32)> = base.pairs().into_iter().filter(|(b, _)| ![ASSET_NAME, DURATION, BONE].contains(b) && !(POSITION_X..=ROTATION_Z).contains(b)).collect();
+        pairs.extend([(ASSET_NAME, key), (BONE, bone)]);
+        for (bit, v) in [(POSITION_Y, x.up), (POSITION_Z, x.ahead)] {
+            if v != 0.0 {
+                let at: u32 = l.nearest_f32(v, v - OFFSET_SLACK, v + OFFSET_SLACK).ok_or_else(|| Error::Msg(format!("elink: no stored value near the offset {v}")))?;
+                pairs.push((bit, at));
+            }
+        }
+        let param: Param = Param::from_pairs(&pairs)?;
+        if let Some(c) = l.find_key(u, &x.key) {
+            if l.param_at(l.users[u].calls[c].param_pos()) == Some(&param) {
+                continue;
+            }
+            return Err(Error::Msg(format!("elink: {} already has another effect under the key {}", x.user, x.key)));
+        }
+        l.add_call(u, &x.key, param)?;
+    }
+    l.write()
+}
+
+fn bundle_textures(raw: &[u8], donor: &str, effect: &str) -> Res<Vec<String>> {
+    let y: Node = Byml::view(raw)?;
+    let rows = |list: &str| -> Res<&[Node]> { y.get(list).and_then(Node::as_arr).ok_or_else(|| Error::Msg(format!("the {donor} effect file has no {list}"))) };
+    if !rows("Esets")?.iter().any(|n| n.as_str() == Some(effect)) {
+        return Err(Error::Msg(format!("the {donor} effect file does not hold {effect}")));
+    }
+    Ok(rows("Textures")?.iter().filter_map(|t| t.get("name").and_then(Node::as_str)).map(str::to_string).collect())
+}
+
+fn keep_loaded(raw: &[u8], bundles: &[String], textures: &[String]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    for (list, names) in [("StaticEsetb", bundles), ("StaticTexture", textures)] {
+        let rows: &mut Vec<Node> = y.root.get_mut(list).and_then(Node::as_arr_mut).ok_or_else(|| Error::Msg(format!("{EFFECT_INFO} has no {list}")))?;
+        for name in names {
+            if !rows.iter().any(|r| r.as_str() == Some(name)) {
+                rows.push(Node::Str(name.clone()));
+            }
+        }
+    }
+    y.write()
+}
+
+pub fn stage_borrowed(rf: &mut Romfs, have: Have, adds: &[BorrowedFx]) -> Res<Vec<Out>> {
+    if adds.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut bundles: Vec<String> = Vec::new();
+    let mut textures: Vec<String> = Vec::new();
+    for x in adds {
+        let raw: Vec<u8> = rf.read_zs(&bundle_of(&x.donor))?;
+        textures.extend(bundle_textures(&raw, &x.donor, &x.effect)?);
+        bundles.push(x.donor.clone());
+    }
+    let link: Out = edit_zs(rf, have, elink::FILE, |raw| borrow_link(raw, adds))?;
+    let info: Out = edit_zs(rf, have, EFFECT_INFO, |raw| keep_loaded(raw, &bundles, &textures))?;
+    Ok(vec![link, info])
 }
 
 fn one_source(a: &mut Ainb, el: usize, from: usize, name: &str) -> Res<()> {

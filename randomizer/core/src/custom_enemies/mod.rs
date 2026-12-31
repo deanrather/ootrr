@@ -249,6 +249,10 @@ pub fn donor_sources() -> Vec<String> {
             if ["elink_user", "charge_fx"].iter().any(|k| values.get(k).and_then(|v| v.as_str()).is_some_and(|u| !u.is_empty())) {
                 out.push(crate::difficulty::elink::FILE.to_string());
             }
+            if values.get("charge_fx_asset").and_then(|v| v.as_str()).is_some_and(|x| !x.is_empty()) {
+                out.push(crate::difficulty::fx::EFFECT_INFO.to_string());
+                out.extend(values.get("elink_user").and_then(|v| v.as_str()).map(crate::difficulty::fx::bundle_of));
+            }
         }
     }
     out
