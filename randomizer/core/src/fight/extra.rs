@@ -18,6 +18,7 @@ pub struct BehaviorOpts {
     pub extra_dir: Option<PB>,
     pub strict: bool,
     pub progressive_echo_gem: bool,
+    pub no_battle_music: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

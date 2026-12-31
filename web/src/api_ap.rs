@@ -106,6 +106,7 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
     let title: bool = cos.title;
     let icon: bool = cos.icon;
     let flair: bool = cos.flair;
+    let behaviors: ootrr_core::fight::extra::BehaviorOpts = api_build::behaviors(&cos);
     let target: String = pathsafe::text(&pl.target);
     let n: usize = p.placements.len();
     let id: u64 = jobs.start(move |c: &Ctl| {
@@ -134,7 +135,7 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         }
         c.begin("Check the world with OOTRR's logic and build the mod");
-        let (mut built, s) = match ap_build::build_with(&p, &romfs, &pl.load, &pl.name, pl.host, flair) {
+        let (mut built, s) = match ap_build::build_with(&p, &romfs, &pl.load, &pl.name, pl.host, flair, &behaviors) {
             Ok(x) => x,
             Err(e) => return fail(c, &e.to_string()),
         };

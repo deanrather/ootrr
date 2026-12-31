@@ -977,7 +977,7 @@ pub fn build_data_held_with(
             crate::difficulty::bowling::size(&mut rf, t)?;
         }
     }
-    if p.difficulty.no_bottles {
+    if p.difficulty.loud() {
         if rst.is_none() {
             rst = Some(rsizetable::load(&mut rf)?);
         }
@@ -2433,7 +2433,7 @@ mod tests {
             "seed-with-extra",
             Host::Eden,
             None,
-            &crate::fight::extra::BehaviorOpts { extra_dir: Some(extra.clone()), strict: true, progressive_echo_gem: false },
+            &crate::fight::extra::BehaviorOpts { extra_dir: Some(extra.clone()), strict: true, ..Default::default() },
         )
         .unwrap();
         assert!(b.root.join(crate::fight::manifest::MANIFEST_FILE).is_file());

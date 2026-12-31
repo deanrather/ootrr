@@ -143,10 +143,10 @@ pub fn read(text: &str) -> Res<Patch> {
 
 /// Checks the patch against OOTRR's own logic and writes its mod to `load/<name>`.
 pub fn build(p: &Patch, romfs: &P, load: &P, name: &str, host: Host) -> Res<(Built, Summary)> {
-    build_with(p, romfs, load, name, host, false)
+    build_with(p, romfs, load, name, host, false, &crate::fight::extra::BehaviorOpts::default())
 }
 
-pub fn build_with(p: &Patch, romfs: &P, load: &P, name: &str, host: Host, flair: bool) -> Res<(Built, Summary)> {
+pub fn build_with(p: &Patch, romfs: &P, load: &P, name: &str, host: Host, flair: bool, behaviors: &crate::fight::extra::BehaviorOpts) -> Res<(Built, Summary)> {
     let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _extras: Extras = Extras::on();
     let foreign: Vec<Foreign> = p.foreign_list();
@@ -188,7 +188,7 @@ pub fn build_with(p: &Patch, romfs: &P, load: &P, name: &str, host: Host, flair:
         }
         Ok(())
     };
-    let mut b: Built = crate::slice::edit::build_for_with(&c.seed, romfs, load, name, host, Some(&mut hook))?;
+    let mut b: Built = crate::slice::edit::build_for_behaviors(&c.seed, romfs, load, name, host, Some(&mut hook), behaviors)?;
     let s: Summary = summary(p);
     b.report.push_str(&format!(
         "Archipelago: slot {} of {}, {} items to receive, {} items for other players, seed marker {}\n",

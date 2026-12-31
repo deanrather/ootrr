@@ -203,6 +203,10 @@ pub fn check_battle_music(cos: &Cosmetics, s: &ootrr_core::settings::Settings) -
     Ok(())
 }
 
+pub fn behaviors(cos: &Cosmetics) -> ootrr_core::fight::extra::BehaviorOpts {
+    ootrr_core::fight::extra::BehaviorOpts { no_battle_music: !cos.battle_music, ..Default::default() }
+}
+
 pub fn plan(b: &Json) -> Hr<Plan> {
     let (seed, race): (SeedFile, Option<ootrr_core::race::RaceFile>) = ootrr_core::race::open(body::text(b, "seed_text")?)?;
     let pl: Place = place_with(b, Some(&seed.seed))?;
@@ -455,10 +459,11 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
             Ok(())
         };
+        let behaviors: ootrr_core::fight::extra::BehaviorOpts = behaviors(&p.cos);
         let built_res: ootrr_core::error::Res<slice::Built> = if flair_scores.is_some() {
-            slice::build_for_with(&p.seed, &romfs, &p.load, &p.name, p.host, Some(&mut flair_hook))
+            slice::build_for_behaviors(&p.seed, &romfs, &p.load, &p.name, p.host, Some(&mut flair_hook), &behaviors)
         } else {
-            slice::build_for(&p.seed, &romfs, &p.load, &p.name, p.host)
+            slice::build_for_behaviors(&p.seed, &romfs, &p.load, &p.name, p.host, None, &behaviors)
         };
         match built_res {
             Ok(mut built) => {
@@ -829,7 +834,9 @@ mod tests {
         assert_eq!(run(&jobs, &base().with("battle_music", false.into())).unwrap_err().status, 422);
         assert_eq!(jobs.running(), 0);
         let plain: String = seed_text();
-        assert!(!plan(&req(&plain, &g, &m, "x").with("battle_music", false.into())).unwrap().cos.battle_music);
+        let quiet: Plan = plan(&req(&plain, &g, &m, "x").with("battle_music", false.into())).unwrap();
+        assert!(!quiet.cos.battle_music && behaviors(&quiet.cos).no_battle_music);
+        assert!(!behaviors(&silent.cos).no_battle_music);
         let _ = fs::remove_dir_all(&d);
     }
 

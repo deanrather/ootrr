@@ -162,6 +162,7 @@ pub fn build(a: &[String]) -> Res<()> {
         }
         if a[i] == "--no-battle-music" {
             cos.battle_music = false;
+            behaviors.no_battle_music = true;
             i += 1;
             continue;
         }
