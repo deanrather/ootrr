@@ -520,7 +520,6 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             return Err(refuse("hop_step cannot be combined with face_bone".into()).into());
         }
     }
-<<<<<<< HEAD
     let spin_revolutions: f32 = param_f32(&CARD, values, "spin_revolutions", at)?;
     let spin_as: String = param_str(&CARD, values, "spin_as", at)?;
     let spin_end_as: String = param_str(&CARD, values, "spin_end_as", at)?;
@@ -546,12 +545,10 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Err(refuse("spin_as, spin_end_as and spin_as_rate need spin_revolutions".into()).into());
     }
     let end_command: &str = if spin_end_as.is_empty() { &spin_as } else { &spin_end_as };
-=======
     let mut charge_as_seq: Vec<(&str, i32)> = Vec::new();
     for s in &charge_as_seq_raw {
         charge_as_seq.push(parse_charge_beat(s).ok_or_else(|| refuse(format!("Invalid charge_as_seq entry {s:?}: use <ASCommand>:<1 to 120>")))?);
     }
->>>>>>> dc5d028c (White Wolfos: restore FrostField ice AOE with stitched Appear/AfterAttack charge_as_seq tell)
     let mut tune: Vec<(&str, f32)> = Vec::new();
     for s in &hop_tune {
         tune.push(parse_tune(s).ok_or_else(|| refuse(format!("Invalid hop_tune entry {s:?}: use <property>=<0 to 300>")))?);
