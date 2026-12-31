@@ -18,12 +18,14 @@ use crate::staging::Out;
 use crate::quest_events::Ev;
 use crate::world::{Placement, World};
 
+mod any_of;
 mod card;
 mod content;
 mod quest;
 mod quests;
 mod tally;
 
+pub use any_of::AnyOf;
 pub use card::Card;
 pub use content::{cards, Plan, PLACES};
 pub use quest::{Objective, Quest, Task};
@@ -87,6 +89,8 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan, door: Opt
         silver: !crate::slice::silver_rooms::swapped(seed).is_empty(),
         tcg: p.tcg_keys,
         triforce: p.triforce.as_ref().map(|h| (h.goal, h.ganon)),
+        time_door: p.door,
+        master_sword: p.master_sword,
     };
     let grow: bool = grows(&plan)?;
     Ok(Log { cards: cards(&plan, door)?, events: plan.events, grow })
@@ -237,9 +241,13 @@ fn check_flags(y: &Byml, cards: &[Card]) -> Res<()> {
         need.extend(r.wants.iter().map(|(f, _)| f.clone()));
     }
     for t in tallies(cards) {
-        tally::check(&l, t)?;
+        tally::check(&l, &tally::flag_name(t), &t.flags)?;
         need.insert(tally::flag_name(t));
         need.extend(tally::goal_name(t).into_iter().chain(t.flags.iter().cloned()));
+    }
+    for a in cards.iter().flat_map(|c| &c.any) {
+        tally::check(&l, &a.name, &a.flags)?;
+        need.extend(a.flags.iter().chain([&a.name]).cloned());
     }
     let missing: Vec<String> = need.into_iter().filter(|f| l.by_hash(hash_name(f) as u64).is_none()).collect();
     if !missing.is_empty() {
@@ -652,6 +660,7 @@ mod tests {
                 heading_override: None,
                 done_override: None,
                 tally: None,
+                any: Vec::new(),
                 objectives: flags.iter().enumerate().map(|(i, f)| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Part {i}"), tasks: vec![task(f)] }).collect(),
             }
         };
@@ -683,7 +692,45 @@ mod tests {
     fn staged_list(raw: &[u8]) -> Vec<u8> {
         let a: Vec<u8> = crate::boss_souls::room::add_flags(raw, Mode::All).unwrap();
         let b: Vec<u8> = silver::add_flags(&a).unwrap();
-        crate::triforce::list_file(&b, HUNT).unwrap()
+        let mut y: Byml = Byml::parse(&crate::triforce::list_file(&b, HUNT).unwrap()).unwrap();
+        crate::start_defaults::apply(&mut y, &crate::boss_kills::edits()).unwrap();
+        y.write().unwrap()
+    }
+
+    #[test]
+    fn feat_either_ocarina_ticks_the_ocarina_task_and_a_classic_door_is_done_with_all_five() {
+        use crate::door_gate::{Need, Opts};
+        use crate::flow_sim::{db::Db, expr, state::{State, V}};
+        let Some(mut rf) = real() else { return };
+        let mut y: Byml = Byml::parse(&staged_list(&rf.read_zs(LIST).unwrap())).unwrap();
+        let v: Vec<Card> = cards(&Plan { time_door: Opts { need: Need::Stones, ..Opts::default() }, ..Plan::default() }, None).unwrap();
+        add_flags(&mut y, &v).unwrap();
+        check_flags(&y, &v).unwrap();
+        let db: Db = Db::from_list(&y).unwrap();
+        let flags: [&str; 6] = ["Item_Ocarina_Fairy", "Item_Ocarina_Time", "Item_Melody_TimeSong", "Item_Stone_Forest", "Item_Stone_Fire", "Item_Stone_Water"];
+        for bits in 0..1usize << flags.len() {
+            let on: [bool; 6] = std::array::from_fn(|i| bits >> i & 1 == 1);
+            let mut st: State = State::new();
+            st.v.extend(flags.iter().zip(on).map(|(f, b)| (hash_name(&format!("IsGet.{f}")), V::B(b))));
+            let ocarina: bool = on[0] || on[1];
+            assert_eq!(expr::truth(&db, &st, hash_name("OOTRR_HasOcarina_Exp"), 0), Some(ocarina), "{on:?}");
+            let done: Option<bool> = expr::truth(&db, &st, hash_name("OOTRR_Done_OOTRR_MasterSword_Exp"), 0);
+            assert_eq!(done, Some(ocarina && on[2..].iter().all(|b| *b)), "{on:?}");
+        }
+    }
+
+    #[test]
+    fn a_formula_that_reads_a_missing_flag_or_a_number_stops_the_build() {
+        let Some(mut rf) = real() else { return };
+        let base: Byml = rf.read_byml(LIST).unwrap();
+        for (flag, what) in [("Nope_Bool", "no flag Nope_Bool"), ("PlayerStatus.MaxLife", "it is not a Bool")] {
+            let mut v: Vec<Card> = quest_cards();
+            v[0].any = vec![AnyOf::new("OOTRR_Two_Exp", &[ANY_FLAG, flag])];
+            let mut y: Byml = base.clone();
+            add_flags(&mut y, &v).unwrap();
+            let e: String = check_flags(&y, &v).unwrap_err().to_string();
+            assert!(e.contains(flag) && e.ends_with(what), "{e}");
+        }
     }
 
     fn quiet(r: &Node) -> Vec<bool> {
@@ -878,7 +925,8 @@ mod tests {
             assert!(at(before) < at("threads of time keys"), "{before}");
         }
         let Some(mut rf) = real() else { return };
-        let v: Vec<Card> = cards(&Plan { triforce: Some((HUNT.goal, HUNT.ganon)), ..Plan::default() }, None).unwrap();
+        let time_door: crate::door_gate::Opts = crate::door_gate::Opts { open: true, ..Default::default() };
+        let v: Vec<Card> = cards(&Plan { triforce: Some((HUNT.goal, HUNT.ganon)), time_door, ..Plan::default() }, None).unwrap();
         let log: Log = Log { cards: v, events: Vec::new(), grow: true };
         let mut bare: Vec<Out> = Vec::new();
         assert!(stage(&mut rf, &mut bare, &log).unwrap_err().to_string().contains(crate::triforce::COUNTER));
@@ -1155,7 +1203,7 @@ mod tests {
     fn tally_card(t: &Tally) -> Vec<Card> {
         let task: Task = Task::Counter { done: tally::goal_name(t), text: format!("Medallions: {}/4", tally::tag(t).unwrap()) };
         let objectives: Vec<Objective> = vec![Objective { id: format!("{OURS}Tallied_0"), name: "Medallions".to_string(), tasks: vec![task] }];
-        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), heading_override: None, done_override: None, tally: Some(t.clone()), objectives }]).unwrap()
+        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), heading_override: None, done_override: None, tally: Some(t.clone()), any: Vec::new(), objectives }]).unwrap()
     }
 
     #[test]

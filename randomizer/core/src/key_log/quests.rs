@@ -3,7 +3,8 @@ use super::quest::Quest;
 use crate::error::Res;
 
 mod great_fairies;
+mod master_sword;
 
 pub fn all(p: &Plan) -> Res<Vec<Quest>> {
-    great_fairies::quests(p)
+    Ok([great_fairies::quests(p)?, master_sword::quests(p)?].concat())
 }

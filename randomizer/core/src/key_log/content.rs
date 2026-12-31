@@ -73,6 +73,8 @@ pub struct Plan {
     pub silver: bool,
     pub tcg: bool,
     pub triforce: Option<(u16, bool)>,
+    pub time_door: crate::door_gate::Opts,
+    pub master_sword: bool,
 }
 
 pub fn cards(p: &Plan, door: Option<&Pg>) -> Res<Vec<Card>> {
@@ -94,11 +96,11 @@ pub fn cards(p: &Plan, door: Option<&Pg>) -> Res<Vec<Card>> {
 }
 
 fn header(id: &str, title: &str, body: &str) -> Card {
-    Card { id: id.to_string(), kind: Kind::Header, title: title.to_string(), body: body.to_string(), heading: PICK.to_string(), lines: Vec::new(), step: STEP, intro: false, done: None, tally: None }
+    Card { id: id.to_string(), kind: Kind::Header, title: title.to_string(), body: body.to_string(), heading: PICK.to_string(), lines: Vec::new(), step: STEP, intro: false, done: None, tally: None, any: Vec::new() }
 }
 
 fn child(id: String, title: &str, body: &str, heading: &str, lines: Vec<Line>) -> Card {
-    Card { id, kind: Kind::Child, title: title.to_string(), body: body.to_string(), heading: heading.to_string(), lines, step: STEP, intro: false, done: None, tally: None }
+    Card { id, kind: Kind::Child, title: title.to_string(), body: body.to_string(), heading: heading.to_string(), lines, step: STEP, intro: false, done: None, tally: None, any: Vec::new() }
 }
 
 fn triforce_card(goal: u16, ganon: bool) -> Res<Card> {
@@ -114,12 +116,13 @@ fn triforce_card(goal: u16, ganon: bool) -> Res<Card> {
         intro: false,
         done: None,
         tally: None,
+        any: Vec::new(),
     })
 }
 
 fn event_cards(evs: &[Ev]) -> Vec<Card> {
     evs.iter()
-        .map(|e| Card { id: e.id(), kind: Kind::Single, title: e.title.to_string(), body: e.line(), heading: e.after.to_string(), lines: Vec::new(), step: DONE, intro: false, done: None, tally: None })
+        .map(|e| Card { id: e.id(), kind: Kind::Single, title: e.title.to_string(), body: e.line(), heading: e.after.to_string(), lines: Vec::new(), step: DONE, intro: false, done: None, tally: None, any: Vec::new() })
         .collect()
 }
 
@@ -213,7 +216,7 @@ mod tests {
                 for triforce in [None, Some((20, true)), Some((999, false))] {
                     for events in [Vec::new(), goals()] {
                         let caps: BM<&'static str, u32> = PLACES.iter().map(|x| (x.data, 99)).collect();
-                        let p: Plan = Plan { caps, souls, events, silver, tcg, triforce };
+                        let p: Plan = Plan { caps, souls, events, silver, tcg, triforce, ..Plan::default() };
                         out.extend(doors().into_iter().map(|d| (p.clone(), d)));
                     }
                 }
@@ -258,11 +261,11 @@ mod tests {
     }
 
     #[test]
-    fn feat_every_mix_keeps_the_cards_it_had_and_ends_with_the_seven_great_fairies_cards() {
+    fn feat_every_mix_keeps_the_cards_it_had_and_ends_with_the_great_fairies_and_the_master_sword() {
         for (p, d) in &mixes() {
             let (own, quests): (Vec<Card>, Vec<Card>) = split(p, d.as_ref());
-            assert_eq!(quests.len(), 7);
-            assert_eq!(quests[0].title, "Great Fairies");
+            let tops: Vec<(&str, Kind)> = quests.iter().filter(|c| c.kind != Kind::Child).map(|c| (c.title.as_str(), c.kind)).collect();
+            assert_eq!(tops, [("Great Fairies", Kind::Header), ("Master Sword", Kind::Single)]);
             let mut old: Vec<Card> = p.triforce.iter().map(|(goal, ganon)| triforce_card(*goal, *ganon).unwrap()).collect();
             old.extend(event_cards(&p.events));
             old.extend(key_cards(p, d.as_ref()).unwrap());
