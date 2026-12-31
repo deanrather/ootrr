@@ -14691,8 +14691,9 @@
       "Logic_Alive"
     ],
     "soul_exempt": false,
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "still in development: not approved for release yet",
     "holds_item": true,
     "dies": "respawns_on_load"
   },

@@ -1,16 +1,16 @@
 {
-  "closed Easy": "20 2100 63289d0ace0001fd",
-  "closed Hard": "20 2100 95c35c493acea31d",
-  "closed PureRandom": "20 2100 b83d9d07adb9dde2",
-  "closed Shuffle": "20 2100 b83d9d07adb9dde2",
+  "closed Easy": "20 2100 ac9f1ba5105c743a",
+  "closed Hard": "20 2100 76d328bfcf8d8e14",
+  "closed PureRandom": "20 2100 300edabd121e1805",
+  "closed Shuffle": "20 2100 300edabd121e1805",
   "closed Vanilla": "20 2100 f8a06348fc3426fc",
-  "closed VeryEasy": "20 2100 626201fb31ee395e",
-  "closed VeryHard": "20 2100 f2588e15c85e7aae",
-  "open Easy": "10 800 bebf6ac3f113d24a",
-  "open Hard": "10 800 c722b46c1740248e",
-  "open PureRandom": "10 800 b6f7046b21c0d255",
-  "open Shuffle": "10 800 b6f7046b21c0d255",
+  "closed VeryEasy": "20 2100 440d0d2317425d62",
+  "closed VeryHard": "20 2100 d99b0498e8dc87b1",
+  "open Easy": "10 800 9ab2be303b0c2331",
+  "open Hard": "10 800 dfc812c740be4d6e",
+  "open PureRandom": "10 800 d3974d12ca3b0f9c",
+  "open Shuffle": "10 800 d3974d12ca3b0f9c",
   "open Vanilla": "10 800 0bf963de49e6a2d2",
-  "open VeryEasy": "10 800 4604d647b0be1ba7",
-  "open VeryHard": "10 800 81b1fb573099d2d5"
+  "open VeryEasy": "10 800 eda5f8f375c3665e",
+  "open VeryHard": "10 800 14a4dd5f445e4066"
 }

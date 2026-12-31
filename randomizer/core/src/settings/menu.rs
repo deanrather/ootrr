@@ -399,7 +399,7 @@ pub const WARNINGS: &[(&str, &str)] = &[("experimental", UNSTABLE), ("difficulty
 
 pub const UNSTABLE: &str = "These settings have known unexpected behavior that could lead to many seeds being unbeatable and other minor bugs.";
 
-pub const HIDDEN: &[&str] = &[];
+pub const HIDDEN: &[&str] = &[crate::difficulty::enhance_enemies::SETTING, crate::difficulty::EXTRA_DARKNESS];
 
 pub const NOTES: &[(&str, &str)] = &[
     ("starting_age", "Adult cannot be used with Door of Time Closed - Vanilla."),
@@ -1207,6 +1207,23 @@ mod tests {
         seen.sort();
         want.sort();
         assert_eq!(seen, want);
+    }
+
+    #[test]
+    fn feat_enhanced_enemies_and_extra_darkness_are_off_the_page_and_old_strings_still_carry_them() {
+        use super::super::{Settings, Value};
+
+        let j: Json = menu_json(schema());
+        let listed = |key: &str, id: &str| {
+            j.as_arr().unwrap().iter().flat_map(|p| p.get("sections").and_then(|x| x.as_arr()).unwrap().iter()).filter_map(|s| s.get(key).and_then(|x| x.as_arr())).flatten().any(|x| x.as_str() == Some(id))
+        };
+        for (id, v) in [(crate::difficulty::enhance_enemies::SETTING, Value::Bool(true)), (crate::difficulty::EXTRA_DARKNESS, Value::Int(5))] {
+            assert!(!listed("ids", id) && listed("hidden", id) && control(id).is_none(), "{id}");
+            let mut s: Settings = Settings::default();
+            s.set(id, v.clone()).unwrap();
+            let back: Settings = Settings::decode(&s.encode().unwrap()).unwrap().settings;
+            assert_eq!(back.get(id), Some(&v), "{id}");
+        }
     }
 
     #[test]

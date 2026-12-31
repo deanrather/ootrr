@@ -1853,6 +1853,14 @@ mod tests {
     }
 
     #[test]
+    fn the_skullfloortulla_is_held_out_and_the_skullwalltula_stays_in() {
+        let d: &Data = data().unwrap();
+        let k: &Kind = d.kind(crate::custom_enemies::skullwalltula::CLASS).unwrap();
+        assert!(!k.can_be_randomly_placed && !k.can_be_hand_placed && k.cannot_be_placed_reason.is_some());
+        assert!(d.can_be_randomly_placed("Enemy_Skullwalltula") && d.can_be_hand_placed("Enemy_Skullwalltula"));
+    }
+
+    #[test]
     fn bug_guay_flock_is_not_placeable() {
         let d: &Data = data().unwrap();
         for id in ["Enemy_C_GuayFlock", "Enemy_Guay_Flock", "Enemy_FlockGuayManager"] {

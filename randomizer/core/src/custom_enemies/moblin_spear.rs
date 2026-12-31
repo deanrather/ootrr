@@ -260,7 +260,7 @@ mod tests {
         let k: &ed::Kind = d.kind(KIND).unwrap();
         d.placements
             .iter()
-            .filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && plan::rails(k, p))
+            .filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && ed::fits(k, p) && plan::rails(k, p))
             .map(|p| Pk { id: p.id.clone(), map: p.map.clone(), hash: p.hash.unwrap(), from: p.kind.clone(), to: KIND.to_string() })
             .collect()
     }

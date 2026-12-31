@@ -119,8 +119,6 @@
     "sunlight_arrows": true,
     "random_enemy_sizes": true,
     "minibosses_anywhere": true,
-    "shuffle_gold_skulltula_souls": "one",
-    "extra_darkness": 9,
-    "enemy_enhancements": true
+    "shuffle_gold_skulltula_souls": "one"
   }
 }

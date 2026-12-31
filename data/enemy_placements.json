@@ -668,12 +668,12 @@
     "offers": [
      {
       "anchor": "floor",
-      "clear_radius": 12.0,
+      "clear_radius": 1.194,
       "headroom": 12.0
      },
      {
       "anchor": "air",
-      "clear_radius": 12.0,
+      "clear_radius": 1.194,
       "headroom": 12.0
      }
     ],
