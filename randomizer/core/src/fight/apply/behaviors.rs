@@ -2,6 +2,7 @@ mod action_cap;
 mod advanced;
 mod anubis;
 mod arrow_dodge;
+mod attack_ward;
 mod back_walk;
 pub(crate) mod chains;
 mod combat;
@@ -44,6 +45,7 @@ use crate::murmur::murmur3_32;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 
+pub const WARD_CARD: &str = attack_ward::CARD.id;
 const BOOL: usize = 1;
 const STR_KIND: usize = 3;
 const INDOOR_QUERY: &str = "QueryTargetIsIndoor";
@@ -841,6 +843,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     projectile::CARD,
     overhead::CARD,
     action_cap::CARD,
+    attack_ward::CARD,
     flying_aggression::CARD,
     ground_field::CARD,
     selector_row::CARD,
@@ -1040,6 +1043,7 @@ pub(super) fn apply(
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
         "overhead_strike" => overhead::apply(base_pack, rf, n, st, at, values),
         "action_cap" => action_cap::apply(base_pack, rf, n, st, at, values),
+        "attack_ward" => attack_ward::apply(base_pack, rf, n, st, at, values),
         "flying_aggression" => flying_aggression::apply(base_pack, rf, n, st, at, values),
         "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
@@ -3634,7 +3638,9 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 87);
+        assert_eq!(all.len(), 88);
+        assert_eq!(find("attack_ward").unwrap().params.len(), 6);
+        assert_eq!(category_of("attack_ward"), "Combat & Attacks");
         assert_eq!(find("action_cap").unwrap().params.len(), 4);
         assert_eq!(find("flying_aggression").unwrap().params.len(), 3);
         assert_eq!(category_of("flying_aggression"), "Combat & Attacks");

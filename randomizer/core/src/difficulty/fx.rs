@@ -1,5 +1,6 @@
 use crate::ainb::build::Spec;
 use crate::ainb::{Ainb, Plug};
+use crate::byml::{Byml, Node};
 use crate::difficulty::elink::{self, Link, Param, TEXT};
 use crate::difficulty::hook::{both, flag, PARALLEL};
 use crate::error::{Error, Res};
@@ -39,6 +40,35 @@ pub type Part = (&'static str, &'static str, &'static [&'static str]);
 pub const PARTS: [Part; 3] = [(RING_KEY, RING_EFFECT, &["Root", "Skl_Root", "Body"]), (HEAL_KEY, HEAL_EFFECT, &[]), (ORB_KEY, ORB_EFFECT, &["Head", "Skl_Head"])];
 pub const REGEN_PARTS: [Part; 1] = [(REGEN_KEY, REGEN_EFFECT, &[])];
 pub const FAIRY_PARTS: [Part; 2] = [(FAIRY_KEY, FAIRY_EFFECT, &[]), (FAIRY_VEIL_KEY, FAIRY_VEIL_EFFECT, &["Root", "Skl_Root", "Body"])];
+pub const EFFECT_INFO: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
+pub const WARD_START_KEY: &str = "OotrrWardStart";
+pub const WARD_GLOW_KEY: &str = "OotrrWardGlow";
+pub const WARD_BREAK_KEY: &str = "OotrrWardBreak";
+pub const WARD_BONES: [&str; 3] = ["Head", "Spine_1", "Skl_Root"];
+pub const WARD_SCALE_MIN: f32 = 0.25;
+pub const WARD_SCALE_MAX: f32 = 4.0;
+pub const WHITE_FLAME: Look = Look {
+    id: "white_flame",
+    sources: &["Enemy_Bubble_White"],
+    bundle: "Enemy_Bubble_White",
+    textures: &[
+        "Cloud_Fog_Magic_01_Fi",
+        "Glow_Rectangle_00_Fi",
+        "Ink_Detail_07_Fi4L",
+        "Ink_Powder_00_Blend_FiL",
+        "Ink_Powder_00_Roughness_FiL",
+        "Noise_Abstract_06_correct_Nrm",
+        "Noise_Rock_00_FiL",
+        "Noise_Rock_00_Nrm",
+        "Noise_Specular_00_FiL",
+        "Shape_Burst_00_LessFill_FiL",
+        "Shape_Miasma_Particle_00_Fi",
+    ],
+    start: "Enm_Bubble_White_BarrierStart_00",
+    glow: "Enm_Bubble_White_Barrier_Glow",
+    broken: "Enm_Bubble_White_BarrierCancellation_00",
+};
+pub const LOOKS: [Look; 1] = [WHITE_FLAME];
 pub const ENEMIES: &str = "Pack/Actor";
 pub const ENEMY: &str = "Enemy_";
 pub const SKIP: &str = "_Dictionary";
@@ -56,6 +86,24 @@ pub const HURT_ADDED: usize = 6;
 pub const REGEN_HURT_ADDED: usize = 4;
 pub const FAIRY_HURT_ADDED: usize = 5;
 
+#[derive(Debug, PartialEq)]
+pub struct Look {
+    pub id: &'static str,
+    pub sources: &'static [&'static str],
+    pub bundle: &'static str,
+    pub textures: &'static [&'static str],
+    pub start: &'static str,
+    pub glow: &'static str,
+    pub broken: &'static str,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ward {
+    pub user: String,
+    pub look: &'static Look,
+    pub scale: f32,
+}
+
 pub fn cue(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
     let key: Vec<u8> = a.pool.add(name).to_le_bytes().to_vec();
     a.add_node(
@@ -63,6 +111,18 @@ pub fn cue(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
             .prop(1, "ExecuteEveryFrame", flag(false))
             .idle(1, "ELinkCall", flag(true))
             .constant(1, "SLinkCall", flag(false))
+            .constant(3, "XLinkKeyName", key)
+            .spare_ptr("HandleSet", HANDLE),
+    )
+}
+
+pub fn sound(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
+    let key: Vec<u8> = a.pool.add(name).to_le_bytes().to_vec();
+    a.add_node(
+        &Spec::node(EMIT, seed)
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .constant(1, "ELinkCall", flag(false))
+            .idle(1, "SLinkCall", flag(true))
             .constant(3, "XLinkKeyName", key)
             .spare_ptr("HandleSet", HANDLE),
     )
@@ -122,13 +182,21 @@ pub fn when_hurt(a: &mut Ainb, tag: &str, full: usize, hurt: usize, keys: &[&str
     Ok(pick)
 }
 
-pub fn effect_template(l: &Link, effect: &str, duration: f32) -> Res<Param> {
-    let missing = || Error::Format("elink: the player has no call for the requested heal effect");
-    let found: Option<&Param> = HEAL_FROM.iter().filter_map(|n| l.user(n)).find_map(|u| l.users[u].calls.iter().filter(|c| c.asset() != elink::CONTAINER).filter_map(|c| l.param_at(c.param_pos())).find(|p| p.get(RUNTIME_NAME).and_then(|v| l.text(v)) == Some(effect)));
+pub fn effect_template_from(l: &Link, sources: &[&str], effect: &str, duration: Option<f32>) -> Res<Param> {
+    let missing = || Error::Msg(format!("elink: {sources:?} have no call for {effect}"));
+    let found: Option<&Param> = sources.iter().filter_map(|n| l.user(n)).find_map(|u| l.users[u].calls.iter().filter(|c| c.asset() != elink::CONTAINER).filter_map(|c| l.param_at(c.param_pos())).find(|p| p.get(RUNTIME_NAME).and_then(|v| l.text(v)) == Some(effect)));
     let p: &Param = found.ok_or_else(missing)?;
-    let frames: u32 = l.direct_f32(duration).ok_or(Error::Format("elink: no stored value for the heal effect duration"))?;
-    let keep: Vec<(u32, u32)> = p.pairs().into_iter().filter(|(b, _)| *b != ASSET_NAME && *b != BONE && *b != DURATION && *b != SCALE).chain([(DURATION, frames)]).collect();
+    let mut keep: Vec<(u32, u32)> = p.pairs().into_iter().filter(|(b, _)| *b != ASSET_NAME && *b != BONE && *b != SCALE).collect();
+    if let Some(want) = duration {
+        let frames: u32 = l.direct_f32(want).ok_or(Error::Format("elink: no stored value for the effect duration"))?;
+        keep.retain(|(b, _)| *b != DURATION);
+        keep.push((DURATION, frames));
+    }
     Param::from_pairs(&keep)
+}
+
+pub fn effect_template(l: &Link, effect: &str, duration: f32) -> Res<Param> {
+    effect_template_from(l, &HEAL_FROM, effect, Some(duration))
 }
 
 pub fn heal_template(l: &Link, effect: &str) -> Res<Param> {
@@ -174,6 +242,19 @@ pub fn bone_for(l: &Link, u: usize, want: &[&str]) -> Option<u32> {
     want.iter().find_map(|b| seen.iter().find(|s| s.1 == *b).map(|s| s.0)).or_else(|| bone_of(l, u))
 }
 
+fn attach(l: &mut Link, u: usize, key: &str, at: u32, base: &Param, bones: &[&str], scale: Option<u32>) -> Res<()> {
+    let mut pairs: Vec<(u32, u32)> = base.pairs();
+    pairs.push((ASSET_NAME, at));
+    if let Some(b) = bone_for(l, u, bones) {
+        pairs.push((BONE, b));
+    }
+    if let Some(s) = scale {
+        pairs.push((SCALE, s));
+    }
+    l.add_call(u, key, Param::from_pairs(&pairs)?)?;
+    Ok(())
+}
+
 pub fn add_parts(raw: &[u8], users: &[String], spec: &[Part], frames: f32) -> Res<(Vec<u8>, Vec<String>)> {
     let mut l: Link = Link::parse(raw)?;
     let mut parts: Vec<(u32, Param, &str, &[&str])> = Vec::new();
@@ -192,15 +273,7 @@ pub fn add_parts(raw: &[u8], users: &[String], spec: &[Part], frames: f32) -> Re
             if l.find_key(u, key).is_some() {
                 continue;
             }
-            let mut pairs: Vec<(u32, u32)> = base.pairs();
-            pairs.push((ASSET_NAME, *at));
-            if let Some(b) = bone_for(&l, u, bones) {
-                pairs.push((BONE, b));
-            }
-            if let Some(s) = scale {
-                pairs.push((SCALE, s));
-            }
-            l.add_call(u, key, Param::from_pairs(&pairs)?)?;
+            attach(&mut l, u, key, *at, base, bones, scale)?;
             added = true;
         }
         if added {
@@ -233,6 +306,62 @@ pub fn link_stage_for(rf: &mut Romfs, have: Have, users: Vec<String>) -> Res<Vec
 pub fn link_stage_parts(rf: &mut Romfs, have: Have, parts: &[Part], frames: f32) -> Res<Vec<Out>> {
     let users: Vec<String> = enemy_users(rf)?;
     Ok(vec![edit_zs(rf, have, elink::FILE, |raw| Ok(add_parts(raw, &users, parts, frames)?.0))?])
+}
+
+pub fn look_of(id: &str) -> Option<&'static Look> {
+    LOOKS.iter().find(|l| l.id == id)
+}
+
+fn stored_scale(l: &Link, scale: f32) -> Res<Option<u32>> {
+    if scale == 1.0 {
+        return Ok(None);
+    }
+    l.nearest_f32(scale, WARD_SCALE_MIN, WARD_SCALE_MAX).map(Some).ok_or(Error::Format("elink: no stored value for the ward scale"))
+}
+
+pub fn ward_link(raw: &[u8], wards: &[Ward]) -> Res<Vec<u8>> {
+    let mut l: Link = Link::parse(raw)?;
+    for w in wards {
+        let u: usize = l.user(&w.user).ok_or_else(|| Error::Msg(format!("elink: no effect user named {}", w.user)))?;
+        let scale: Option<u32> = stored_scale(&l, w.scale)?;
+        for (key, effect) in [(WARD_START_KEY, w.look.start), (WARD_GLOW_KEY, w.look.glow), (WARD_BREAK_KEY, w.look.broken)] {
+            if let Some(c) = l.find_key(u, key) {
+                let p: Option<&Param> = l.param_at(l.users[u].calls[c].param_pos());
+                if p.is_none_or(|p| p.get(SCALE) != scale || p.get(RUNTIME_NAME).and_then(|v| l.text(v)) != Some(effect)) {
+                    return Err(Error::Msg(format!("elink: {} already has a ward with another look or scale", w.user)));
+                }
+                continue;
+            }
+            let base: Param = effect_template_from(&l, w.look.sources, effect, None)?;
+            let at: u32 = (TEXT << 24) | l.add_name(key)? as u32;
+            attach(&mut l, u, key, at, &base, &WARD_BONES, scale)?;
+        }
+    }
+    l.write()
+}
+
+pub fn resident_effects(raw: &[u8], bundles: &[&str], textures: &[&str]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    for (list, names) in [("StaticEsetb", bundles), ("StaticTexture", textures)] {
+        let rows: &mut Vec<Node> = y.root.get_mut(list).and_then(Node::as_arr_mut).ok_or_else(|| Error::Msg(format!("{EFFECT_INFO} has no {list}")))?;
+        for name in names {
+            if !rows.iter().any(|r| r.as_str() == Some(*name)) {
+                rows.push(Node::Str(name.to_string()));
+            }
+        }
+    }
+    y.write()
+}
+
+pub fn stage_wards(rf: &mut Romfs, have: Have, wards: &[Ward]) -> Res<Vec<Out>> {
+    if wards.is_empty() {
+        return Ok(Vec::new());
+    }
+    let bundles: Vec<&str> = wards.iter().map(|w| w.look.bundle).collect();
+    let textures: Vec<&str> = wards.iter().flat_map(|w| w.look.textures.iter().copied()).collect();
+    let link: Out = edit_zs(rf, have, elink::FILE, |raw| ward_link(raw, wards))?;
+    let info: Out = edit_zs(rf, have, EFFECT_INFO, |raw| resident_effects(raw, &bundles, &textures))?;
+    Ok(vec![link, info])
 }
 
 fn one_source(a: &mut Ainb, el: usize, from: usize, name: &str) -> Res<()> {
@@ -518,6 +647,71 @@ mod tests {
         let have = move |p: &str| -> Option<Vec<u8>> { (p == elink::FILE).then(|| z.clone()) };
         let twice: Vec<Out> = link_stage_parts(&mut rf, &have, &PARTS, HEAL_FRAMES).unwrap();
         assert_eq!(rf.zs.decompress(&twice[0].z).unwrap(), raw, "a second pass changes nothing");
+    }
+
+    fn names(raw: &[u8], list: &str) -> Vec<String> {
+        Byml::parse(raw).unwrap().root.get(list).and_then(Node::as_arr).unwrap().iter().filter_map(Node::as_str).map(str::to_string).collect()
+    }
+
+    #[test]
+    fn feat_ward_effects_become_resident_once_and_change_nothing_else() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let raw: Vec<u8> = rf.read_zs(EFFECT_INFO).unwrap();
+        let out: Vec<u8> = resident_effects(&raw, &[WHITE_FLAME.bundle], WHITE_FLAME.textures).unwrap();
+        assert_eq!(names(&out, "StaticEsetb"), ["static", "Enemy_Bubble_White"]);
+        let (was, now): (Vec<String>, Vec<String>) = (names(&raw, "StaticTexture"), names(&out, "StaticTexture"));
+        assert_eq!((WHITE_FLAME.textures.len(), &now[..was.len()], &now[was.len()..]), (11, &was[..], &WHITE_FLAME.textures.iter().map(|t| t.to_string()).collect::<Vec<String>>()[..]));
+        assert_eq!(resident_effects(&out, &[WHITE_FLAME.bundle], WHITE_FLAME.textures).unwrap(), out, "a second pass changes nothing");
+        let (mut a, mut b): (Byml, Byml) = (Byml::parse(&raw).unwrap(), Byml::parse(&out).unwrap());
+        for y in [&mut a, &mut b] {
+            assert!(y.root.remove("StaticEsetb") && y.root.remove("StaticTexture"));
+        }
+        assert_eq!(a.root, b.root);
+        let bundle: Vec<u8> = rf.read_zs(&format!("Effect/{}.Nin_Ounce_NVN2.vsetb.byml.zs", WHITE_FLAME.bundle)).unwrap();
+        for effect in [WHITE_FLAME.start, WHITE_FLAME.glow, WHITE_FLAME.broken] {
+            assert!(bundle.windows(effect.len()).any(|w| w == effect.as_bytes()), "{effect} is in the bundle");
+        }
+        for t in WHITE_FLAME.textures {
+            assert!(bundle.windows(t.len()).any(|w| w == t.as_bytes()), "{t} is in the bundle");
+            assert!(rf.read_zs(&format!("Tex/{t}.bntx.zs")).is_ok(), "Tex/{t}.bntx.zs exists");
+        }
+    }
+
+    #[test]
+    fn feat_ward_link_copies_the_white_bubble_calls_and_touches_only_the_warded_user() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let raw: Vec<u8> = rf.read_zs(elink::FILE).unwrap();
+        let ward = |scale: f32| -> Ward { Ward { user: "Enemy_Keese".to_string(), look: &WHITE_FLAME, scale } };
+        let was: Link = Link::parse(&raw).unwrap();
+        for (scale, stored) in [(1.0, None), (2.0, Some(2.0))] {
+            let out: Vec<u8> = ward_link(&raw, &[ward(scale), ward(scale)]).unwrap();
+            assert_eq!(ward_link(&out, &[ward(scale)]).unwrap(), out, "a second pass changes nothing");
+            assert!(ward_link(&out, &[ward(3.0)]).is_err(), "one user has one ward scale");
+            let now: Link = Link::parse(&out).unwrap();
+            let u: usize = now.user("Enemy_Keese").unwrap();
+            assert_eq!(now.users[u].calls.len(), was.users[u].calls.len() + 3);
+            assert!((0..was.users.len()).filter(|i| *i != u).all(|i| now.users[i] == was.users[i]));
+            for (key, effect) in [(WARD_START_KEY, WHITE_FLAME.start), (WARD_GLOW_KEY, WHITE_FLAME.glow), (WARD_BREAK_KEY, WHITE_FLAME.broken)] {
+                let p: &Param = now.param_at(now.users[u].calls[now.find_key(u, key).unwrap()].param_pos()).unwrap();
+                assert_eq!(p.get(RUNTIME_NAME).and_then(|v| now.text(v)), Some(effect));
+                assert_eq!(p.get(BONE).and_then(|v| now.text(v)), Some("Head"));
+                assert_eq!(p.get(SCALE).and_then(|v| now.direct(v as usize)).map(f32::from_bits), stored);
+                let base: Param = effect_template_from(&was, WHITE_FLAME.sources, effect, None).unwrap();
+                assert!(base.pairs().iter().all(|(bit, v)| p.get(*bit) == Some(*v)), "{effect} keeps the donor's values");
+                assert_eq!(p.get(DURATION), None);
+            }
+        }
+        assert!(ward_link(&raw, &[Ward { user: "NoSuchUser".to_string(), look: &WHITE_FLAME, scale: 1.0 }]).is_err());
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        assert!(stage_wards(&mut rf, &none, &[]).unwrap().is_empty());
     }
 
     #[test]

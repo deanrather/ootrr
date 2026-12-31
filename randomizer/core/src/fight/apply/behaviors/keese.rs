@@ -72,6 +72,11 @@ fn only(a: &Ainb, within: &[usize], name: &str) -> usize {
     hits[0]
 }
 
+fn dives(a: &Ainb, step: usize, warded: bool) -> bool {
+    let bare: usize = if warded { kids(a, step)[1] } else { step };
+    a.el_name(bare) == "Keese.action.basicattack.module" && a.find_els("ExecuteInvincible").len() == usize::from(warded)
+}
+
 fn source(a: &Ainb, i: usize, k: usize, name: &str) -> usize {
     usize::try_from(a.input(k, a.find_in(i, k, name).unwrap()).unwrap().src).unwrap()
 }
@@ -93,7 +98,7 @@ fn shape(a: &Ainb, i: usize) -> Shape {
 fn shipped_shapes(rf: &mut Romfs) -> BM<String, Vec<Shape>> {
     let mut out: BM<String, Vec<Shape>> = BM::new();
     let mut packs: Vec<Vec<Entry>> = vec![sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap()];
-    for actor in ["Enemy_Keese_Fire", "Enemy_Poe_Hyrule", "Enemy_SkullKid", "Enemy_Beamos"] {
+    for actor in ["Enemy_Keese_Fire", "Enemy_Poe_Hyrule", "Enemy_SkullKid", "Enemy_Beamos", "Enemy_Floormaster"] {
         packs.push(pack(rf, actor));
     }
     for e in packs.iter().flatten().filter(|e| e.name.ends_with(".ainb")) {
@@ -141,7 +146,7 @@ fn feat_keese_double_retreats_from_the_live_target_between_two_dives() {
         let a: Ainb = action_root(&ap);
         let steps: Vec<usize> = kids(&a, a.cmd_root("BasicAttack:Double").unwrap());
         let dive: usize = steps[0];
-        assert_eq!(a.el_name(dive), "Keese.action.basicattack.module", "{enemy}");
+        assert!(dives(&a, dive, base == "Enemy_Keese"), "{enemy}");
         assert_eq!((steps.len(), steps[2]), (4, dive), "{enemy}");
         let retreat: Vec<usize> = under(&a, steps[1]);
         let fly: usize = only(&a, &retreat, FLY);
@@ -175,7 +180,7 @@ fn feat_keese_flank_flies_a_private_fast_banked_circle() {
         let circle: usize = only(&a, &arc, stem(orbit));
         assert_eq!(a.prop_str(circle, "ASCommand"), Some("Glide"), "{enemy}");
         assert_eq!(a.prop_f32(only(&a, &arc, COUNTER), "BaseFrameTime"), Some(95.0), "{enemy}");
-        assert_eq!(a.el_name(steps[1]), "Keese.action.basicattack.module", "{enemy}");
+        assert!(dives(&a, steps[1], base == "Enemy_Keese"), "{enemy}");
         assert_eq!(files(&a).iter().filter(|f| **f == file(orbit)).count(), 1, "{enemy}");
         assert_eq!(a.find_els(CIRCLE), graph(&es, "AI/Keese.action.root.ainb").find_els(CIRCLE), "{enemy}");
         let m: Ainb = graph(&ap.entries, orbit);
