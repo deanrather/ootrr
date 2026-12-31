@@ -14,7 +14,6 @@ use crate::sarc;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
 use crate::staging::Out;
-use crate::quest_events::Ev;
 use crate::world::{Placement, World};
 
 mod any_of;
@@ -64,8 +63,6 @@ pub const PARSE_ROOM: u64 = 0x400;
 
 pub struct Log {
     pub cards: Vec<Card>,
-    pub events: Vec<Ev>,
-    pub grow: bool,
 }
 
 pub fn start_ops() -> crate::start_state::Ops {
@@ -96,12 +93,7 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<Lo
         time_door: p.door,
         master_sword: p.master_sword,
     };
-    let grow: bool = grows(&plan)?;
-    Ok(Log { cards: cards(&plan)?, events: Vec::new(), grow })
-}
-
-fn grows(p: &Plan) -> Res<bool> {
-    Ok(p.silver || p.souls.on() || p.triforce.is_some() || p.tcg || !quests::all(p)?.is_empty())
+    Ok(Log { cards: cards(&plan)? })
 }
 
 pub fn row_id(q: &str) -> String {
@@ -361,7 +353,6 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, log: &Log) -> Res<()> {
         let mut y: Byml = Byml::parse(raw)?;
         add_flags(&mut y, &log.cards)?;
         check_flags(&y, &log.cards)?;
-        crate::ap::saved::add_bools(&mut y, &log.events.iter().map(Ev::seen).collect::<Vec<String>>())?;
         y.write()
     })?;
     for lang in crate::hints::languages(rf)? {
@@ -399,55 +390,13 @@ fn game_data(name: String) -> Cont {
     Cont { items: vec![("GameDataName".to_string(), Val::Str(name)), ("Index".to_string(), Val::Int(-1))] }
 }
 
-fn add_event(f: &mut Flow, e: &Ev, a: u16, x: u16, next: u16) -> Res<u16> {
-    let (qa, qb): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
-    let new: u16 = add_count(f, e, a, x, next)?;
-    let quiet: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&e.id(), DONE)) })?;
-    f.push_as(PREFIX, Kind::Switch { actor: qa, query: qb, cases: vec![Case { val: TRUE, ev: quiet }, Case { val: FALSE, ev: new }], params: Some(game_data(e.seen())) })
+fn has_check(cards: &[Card]) -> bool {
+    ruled(cards).next().is_some() || tallies(cards).next().is_some()
 }
 
-fn add_new(f: &mut Flow, e: &Ev, a: u16, x: u16, next: u16) -> Res<u16> {
-    let (qa, qb): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
-    let start: u16 = add_count(f, e, a, x, next)?;
-    f.push_as(PREFIX, Kind::Switch { actor: qa, query: qb, cases: vec![Case { val: TRUE, ev: next }, Case { val: FALSE, ev: start }], params: Some(game_data(e.seen())) })
-}
-
-fn add_count(f: &mut Flow, e: &Ev, a: u16, x: u16, next: u16) -> Res<u16> {
-    let (qa, qb): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
-    let (sa, sb): (u16, u16) = crate::start_state::slot(f, "GameDataActor", "EventTriggerSetGameDataBool")?;
-    let mark: u16 = f.push_as(PREFIX, Kind::Action { next, actor: sa, act: sb, params: Some(crate::dungeon_credit::set_bool(e.seen())) })?;
-    let loud: u16 = f.push_as(PREFIX, Kind::Action { next: mark, actor: a, act: x, params: Some(ask_step_ui(&e.id(), DONE, true)) })?;
-    let flags: &[&str] = e.goal.flags();
-    let n: usize = usize::from(e.goal.n());
-    let mut memo: std::collections::HashMap<(usize, usize), u16> = std::collections::HashMap::new();
-    count_node(f, (qa, qb), flags, n, 0, 0, loud, next, &mut memo)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn count_node(f: &mut Flow, q: (u16, u16), flags: &[&str], n: usize, i: usize, c: usize, yes: u16, no: u16, memo: &mut std::collections::HashMap<(usize, usize), u16>) -> Res<u16> {
-    if c >= n {
-        return Ok(yes);
-    }
-    if c + (flags.len() - i) < n {
-        return Ok(no);
-    }
-    if let Some(e) = memo.get(&(i, c)) {
-        return Ok(*e);
-    }
-    let held: u16 = count_node(f, q, flags, n, i + 1, c + 1, yes, no, memo)?;
-    let not: u16 = count_node(f, q, flags, n, i + 1, c, yes, no, memo)?;
-    let at: u16 = f.push_as(PREFIX, Kind::Switch { actor: q.0, query: q.1, cases: vec![Case { val: TRUE, ev: held }, Case { val: FALSE, ev: not }], params: Some(game_data(flags[i].to_string())) })?;
-    memo.insert((i, c), at);
-    Ok(at)
-}
-
-fn has_check(cards: &[Card], evs: &[Ev]) -> bool {
-    !evs.is_empty() || ruled(cards).next().is_some() || tallies(cards).next().is_some()
-}
-
-pub fn add_get_check(b: &mut Bf, cards: &[Card], evs: &[Ev]) -> Res<usize> {
+pub fn add_get_check(b: &mut Bf, cards: &[Card]) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == GET_FLOW).ok_or(Error::Format("key log: GetPouchContent has no flow"))?;
-    if !has_check(cards, evs) || f.entries.iter().any(|e| e.name == GET_CHECK) {
+    if !has_check(cards) || f.entries.iter().any(|e| e.name == GET_CHECK) {
         return Ok(0);
     }
     let base: usize = f.events.len();
@@ -472,9 +421,6 @@ pub fn add_get_check(b: &mut Bf, cards: &[Card], evs: &[Ev]) -> Res<usize> {
     }
     let (a, x): (u16, u16) = crate::start_state::slot(f, "ChallengeSystemActor", "EventExecuteProgressChallengeStep")?;
     let mut next: u16 = NONE;
-    for e in evs.iter().rev() {
-        next = add_new(f, e, a, x, next)?;
-    }
     let marked: Vec<&Card> = ruled(cards).map(|(c, _)| c).collect();
     for c in marked.into_iter().rev() {
         let done: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(&c.id, DONE, true)) })?;
@@ -534,7 +480,7 @@ fn flag_switch(f: &mut Flow, name: String, exp: bool, yes: u16, no: u16) -> Res<
     f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases: vec![Case { val: TRUE, ev: yes }, Case { val: FALSE, ev: no }], params: Some(params) })
 }
 
-pub fn add_update(b: &mut Bf, cards: &[Card], evs: &[Ev]) -> Res<u16> {
+pub fn add_update(b: &mut Bf, cards: &[Card]) -> Res<u16> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == BOOT_FLOW).ok_or(Error::Format("key log: DefaultBootEvent has no flow"))?;
     if f.entries.iter().any(|e| e.name == UPDATE) {
         return Err(Error::Format("key log: DefaultBootEvent already has the update"));
@@ -545,9 +491,6 @@ pub fn add_update(b: &mut Bf, cards: &[Card], evs: &[Ev]) -> Res<u16> {
     let mut main: u16 = NONE;
     for name in [INTRO, UPDATE] {
         let mut next: u16 = NONE;
-        for e in evs.iter().rev() {
-            next = add_event(f, e, a, x, next)?;
-        }
         for c in first.iter().chain(&last).rev() {
             let track: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&c.id, STEP)) })?;
             next = if c.done.is_some() {
@@ -604,9 +547,9 @@ pub fn hook_opening(b: &mut Bf) -> Res<()> {
 }
 
 pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, log: &Log) -> Res<()> {
-    crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, |b| add_update(b, &log.cards, &log.events).map(|_| ()))?;
-    if has_check(&log.cards, &log.events) {
-        crate::story_skip::stage_late(rf, late, work, GET_FLOW, |b| add_get_check(b, &log.cards, &log.events).map(|_| ()))?;
+    crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, |b| add_update(b, &log.cards).map(|_| ()))?;
+    if has_check(&log.cards) {
+        crate::story_skip::stage_late(rf, late, work, GET_FLOW, |b| add_get_check(b, &log.cards).map(|_| ()))?;
     }
     if ruled(&log.cards).next().is_some() {
         let (flow, entry, before): (&str, &str, &str) = BOSS_WARP;
@@ -637,10 +580,6 @@ mod tests {
         }
     }
 
-    fn goals() -> Vec<Ev> {
-        vec![Ev { key: "Lacs", title: "Ganon's Key", after: "x", goal: Goal::Medallions(6) }]
-    }
-
     fn souls(m: Mode) -> Vec<Card> {
         cards(&Plan { souls: m, ..Plan::default() }).unwrap()
     }
@@ -667,8 +606,8 @@ mod tests {
             add_flags(&mut y, &v).unwrap();
             check_flags(&y, &v).unwrap();
             let (mut b, mut g): (Bf, Bf) = (boot.clone(), get.clone());
-            add_update(&mut b, &v, &[]).unwrap();
-            add_get_check(&mut g, &v, &[]).unwrap();
+            add_update(&mut b, &v).unwrap();
+            add_get_check(&mut g, &v).unwrap();
             let mut mem: Mem = Mem::default();
             mem.flows.insert(BOOT_FLOW.to_string(), flow_of(&b, BOOT_FLOW).clone());
             mem.flows.insert(GET_FLOW.to_string(), flow_of(&g, GET_FLOW).clone());
@@ -1037,7 +976,7 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let time_door: crate::door_gate::Opts = crate::door_gate::Opts { open: true, ..Default::default() };
         let v: Vec<Card> = cards(&Plan { triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, time_door, ..Plan::default() }).unwrap();
-        let log: Log = Log { cards: v, events: Vec::new(), grow: true };
+        let log: Log = Log { cards: v };
         let mut bare: Vec<Out> = Vec::new();
         assert!(stage(&mut rf, &mut bare, &log).unwrap_err().to_string().contains(crate::triforce::COUNTER));
         let mut more: Vec<Out> = Vec::new();
@@ -1132,7 +1071,7 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let mut t: Rst = rsizetable::load(&mut rf).unwrap();
         let vanilla: u32 = t.get(MENU_FILE).unwrap();
-        assert!(grows(&Plan::default()).unwrap(), "the default build has a quest");
+        assert!(!souls(Mode::Off).is_empty(), "the default build has a quest");
         for (v, raised) in [(unruled(souls(Mode::Off)), false), (souls(Mode::Off), true), (souls(Mode::Dungeons), true), (souls(Mode::All), true), (everything(), true)] {
             let mut more: Vec<Out> = Vec::new();
             stage_menu(&mut rf, &mut more, &v).unwrap();
@@ -1195,7 +1134,7 @@ mod tests {
         let raw: Vec<u8> = rf.read_zs(&format!("Event/EventFlow/{BOOT_FLOW}.bfevfl.zs")).unwrap();
         for v in mixes() {
             let mut b: Bf = Bf::parse(&raw).unwrap();
-            add_update(&mut b, &v, &goals()).unwrap();
+            add_update(&mut b, &v).unwrap();
             for entry in [INTRO, UPDATE] {
                 let mut want: Vec<Ask> = Vec::new();
                 for c in v.iter().filter(|c| c.step == STEP && !c.intro) {
@@ -1209,7 +1148,7 @@ mod tests {
             let f: &Flow = b.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap();
             let switches: usize = (0..f.events.len()).filter(|i| rule_at(f, *i as u16).is_some_and(|r| r.0.starts_with("OOTRR_Done_"))).count();
             assert_eq!(switches, 2 * ruled(&v).count(), "one switch for each ruled card in each entry");
-            assert!(add_update(&mut b, &v, &[]).is_err(), "a second patch is refused");
+            assert!(add_update(&mut b, &v).is_err(), "a second patch is refused");
         }
     }
 
@@ -1234,9 +1173,9 @@ mod tests {
     fn feat_the_get_check_has_one_switch_for_each_ruled_card_and_every_window_ends_in_it() {
         let Some(mut rf) = real() else { return };
         let old: Bf = game_flow(&mut rf, GET_FLOW);
-        for (v, evs) in [(quest_cards(), Vec::new()), ([everything(), quest_cards()].concat(), goals()), (many(100), Vec::new())] {
+        for v in [quest_cards(), [everything(), quest_cards()].concat(), many(100)] {
             let mut b: Bf = old.clone();
-            let n: usize = add_get_check(&mut b, &v, &evs).unwrap();
+            let n: usize = add_get_check(&mut b, &v).unwrap();
             let f: &Flow = flow_of(&b, GET_FLOW);
             let mut at: u16 = f.entries.iter().find(|e| e.name == GET_CHECK).unwrap().main;
             let mut names: Vec<String> = Vec::new();
@@ -1249,7 +1188,7 @@ mod tests {
                 at = no;
             }
             assert_eq!(names, ruled(&v).map(|(c, _)| done_exp(&c.id)).collect::<Vec<String>>());
-            assert_eq!(at == NONE, evs.is_empty(), "the goal events come after the cards");
+            assert_eq!(at, NONE, "nothing comes after the cards");
             let calls: Vec<u16> = check_calls(f);
             assert_eq!(calls.len(), n);
             for e in f.entries.iter().filter(|e| e.name.starts_with(WINDOW_PREFIX)) {
@@ -1257,19 +1196,17 @@ mod tests {
                 assert!(!ends.is_empty(), "{}", e.name);
                 assert!(ends.iter().all(|i| calls.contains(i) && e.subs.contains(i)), "{}: {ends:?}", e.name);
             }
-            if evs.is_empty() {
-                let was: usize = flow_of(&old, GET_FLOW).events.len();
-                assert_eq!(f.events.len(), was + 2 * ruled(&v).count() + n);
-                assert!(f.events.len() < 1000, "{} events", f.events.len());
-            }
+            let was: usize = flow_of(&old, GET_FLOW).events.len();
+            assert_eq!(f.events.len(), was + 2 * ruled(&v).count() + n);
+            assert!(f.events.len() < 1000, "{} events", f.events.len());
             b.write_checked().unwrap();
             let once: Bf = b.clone();
-            assert_eq!(add_get_check(&mut b, &v, &evs).unwrap(), 0);
+            assert_eq!(add_get_check(&mut b, &v).unwrap(), 0);
             assert_eq!(b, once, "a second patch adds nothing");
         }
         let mut b: Bf = old.clone();
-        assert_eq!(add_get_check(&mut b, &unruled(everything()), &[]).unwrap(), 0);
-        assert_eq!(b, old, "no rule and no goal event adds nothing");
+        assert_eq!(add_get_check(&mut b, &unruled(everything())).unwrap(), 0);
+        assert_eq!(b, old, "no rule adds nothing");
     }
 
     #[test]
@@ -1334,7 +1271,7 @@ mod tests {
         })
         .unwrap();
         crate::entr::blue_warp::stage(&mut rf, &crate::entr::data::load().unwrap(), &crate::entr::layout::Layout::vanilla(), &crate::entr::blue_warp::SAME, &mut late, work).unwrap();
-        stage_flows(&mut rf, &mut late, work, &Log { cards: quest_cards(), events: Vec::new(), grow: true }).unwrap();
+        stage_flows(&mut rf, &mut late, work, &Log { cards: quest_cards() }).unwrap();
         let mut built = |p: &str| -> Bf { Bf::parse(&rf.zs.decompress(&late.iter().find(|o| o.path == p).unwrap().z).unwrap()).unwrap() };
         let ending: Bf = built(ENDING_FILE);
         let warp: Bf = built(&format!("Event/EventFlow/{}.bfevfl.zs", BOSS_WARP.0));
@@ -1410,8 +1347,8 @@ mod tests {
         let mut y: Byml = rf.read_byml(LIST).unwrap();
         add_flags(&mut y, &v).unwrap();
         let (mut boot, mut get): (Bf, Bf) = (game_flow(&mut rf, BOOT_FLOW), game_flow(&mut rf, GET_FLOW));
-        add_update(&mut boot, &v, &[]).unwrap();
-        add_get_check(&mut get, &v, &[]).unwrap();
+        add_update(&mut boot, &v).unwrap();
+        add_get_check(&mut get, &v).unwrap();
         boot.write_checked().unwrap();
         get.write_checked().unwrap();
         let mut mem: Mem = Mem::default();
@@ -1452,14 +1389,14 @@ mod tests {
         add_flags(&mut y, &v).unwrap();
         check_flags(&y, &v).unwrap();
         let mut b: Bf = game_flow(&mut rf, GET_FLOW);
-        add_get_check(&mut b, &v, &[]).unwrap();
+        add_get_check(&mut b, &v).unwrap();
         let f: &Flow = flow_of(&b, GET_FLOW);
         let asked: Vec<String> = (0..f.events.len()).filter_map(|i| rule_at(f, i as u16)).map(|r| r.0).collect();
         assert!(asked.iter().any(|n| n == crate::bool_exp::TEMPLATE) && !asked.iter().any(|n| n == ANY_FLAG), "{asked:?}");
     }
 
     #[test]
-    fn feat_only_a_ruled_card_or_a_goal_event_stages_the_get_check_and_every_event_can_load_it() {
+    fn feat_only_a_ruled_or_counted_card_stages_the_get_check_and_every_event_can_load_it() {
         let Some(mut rf) = real() else { return };
         let path = |n: &str| -> String { format!("Event/EventFlow/{n}.bfevfl.zs") };
         let hook: String = path(BOSS_WARP.0);
@@ -1467,8 +1404,8 @@ mod tests {
         let mut counted: Vec<Card> = plain.clone();
         counted[0].tally = Some(medals(None));
         let goal_cards: Vec<Card> = cards(&Plan { lacs: Some(Goal::Rewards(7)), bridge: Some(Goal::Medallions(4)), ..Plan::default() }).unwrap();
-        for (cards, events, get, extra) in [(goal_cards, Vec::new(), true, true), (plain.clone(), Vec::new(), false, false), (counted, Vec::new(), true, false), (plain, goals(), true, false), (souls(Mode::Off), Vec::new(), true, true), (quest_cards(), Vec::new(), true, true)] {
-            let log: Log = Log { cards, events, grow: true };
+        for (cards, get, extra) in [(goal_cards, true, true), (plain, false, false), (counted, true, false), (souls(Mode::Off), true, true), (quest_cards(), true, true)] {
+            let log: Log = Log { cards };
             let mut late: Vec<Out> = Vec::new();
             stage_flows(&mut rf, &mut late, std::path::Path::new("no staged folder"), &log).unwrap();
             let has = |p: &str| -> bool { late.iter().any(|o| o.path == p) };
