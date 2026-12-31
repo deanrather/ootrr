@@ -35,8 +35,8 @@ pub(crate) const DUNGEON_CHAIN: [(&str, Named); 7] = [
 ];
 
 const BADGE_WH: (f32, f32) = (135.0, 135.0);
-const REGION_POS: (f32, f32) = (52.0, 0.0);
-const DUNGEON_POS: (f32, f32) = (-590.0, 640.0);
+const REGION_POS: (f32, f32) = (60.0, 0.0);
+const DUNGEON_POS: (f32, f32) = (1755.0, 15.0);
 const COPIES: usize = 4;
 
 struct Host<'a> {
@@ -289,7 +289,7 @@ mod tests {
                 assert_eq!((g.parent, g.pos), (1, (0.0, -92.0)));
                 let mut shown: Vec<&str> = Vec::new();
                 if compassed {
-                    badges_are_hidden_until_their_animation(d, g.idx, (52.0, 0.0));
+                    badges_are_hidden_until_their_animation(d, g.idx, (60.0, 0.0));
                     shown.extend(BADGES.map(|b| b.0 .0));
                 }
                 if hinted {
@@ -316,7 +316,7 @@ mod tests {
                 keeps_vanilla(d, b);
                 let group: Pv = buil::pane_view(b, hints::GROUP_PANE.0).unwrap();
                 assert_eq!(group.end as usize, group.idx + 6);
-                badges_are_hidden_until_their_animation(b, group.idx, (52.0, 0.0));
+                badges_are_hidden_until_their_animation(b, group.idx, (60.0, 0.0));
             }
         }
     }
@@ -350,7 +350,7 @@ mod tests {
             assert!(has("MapType", DUNGEON_PANE, buil::VIS_TARGET), "the badge would stay on field maps");
             assert!(has("ChangeToWorld", "N_LocalMapContents_00", 4), "the badge would stay over the world map");
             assert!(has("MapIn", "N_InOut_00", 4) && has("MenuIn", "N_MenuIn_00", 4));
-            badges_are_hidden_until_their_animation(&out, first + DUNGEON_CHAIN.len() - 1, (-590.0, 640.0));
+            badges_are_hidden_until_their_animation(&out, first + DUNGEON_CHAIN.len() - 1, (1755.0, 15.0));
             cuts_apart(&out, &BADGES.map(|b| b.0 .0));
         }
     }

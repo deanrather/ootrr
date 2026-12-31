@@ -47,7 +47,7 @@ pub const ENTRY_PREFIX: &str = "Success_AreaCompass_";
 const GOLD: [u8; 3] = [245, 200, 58];
 const NAME: &str = "Gold Compass";
 const GET_MSG: &str = "You found a Gold Compass!";
-const CAPTION: &str = "Marks your Map: gold means treasure awaits now, grey means come back later and a check mark means all is found.";
+const CAPTION: &str = "The compass fades if the treasure is not yet obtainable.";
 const DUNGEON_TAIL: &str = "Check your Map to see whether treasure awaits you there now.";
 const AREA_TAIL: &str = "Check your Map to see whether treasure awaits you across those lands.";
 
