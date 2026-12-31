@@ -5,10 +5,11 @@ use std::path::{Path as P, PathBuf as PB};
 use ootrr_core::ap::build::PATCH_FILE;
 use ootrr_core::ap::container;
 use ootrr_core::ap::patch::Patch;
-use ootrr_core::chest_size::{Ctx, at, major};
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
+use ootrr_core::key_items::{self, KeySet};
 use ootrr_core::logic_items::ItemId;
+use ootrr_core::progression_places::{self, Opts};
 use ootrr_core::race::{self, RaceFile};
 use ootrr_core::search::{Search, explore};
 use ootrr_core::settings::presets::{self, Preset};
@@ -27,6 +28,7 @@ pub struct Chosen {
     pub settings: Settings,
     pub seed: Option<String>,
     pub items: BM<String, String>,
+    pub keys: Option<KeySet>,
     pub race: bool,
     pub warnings: Vec<String>,
 }
@@ -52,10 +54,10 @@ pub fn text_of(raw: &[u8]) -> Res<String> {
 fn of_patch(p: Patch) -> Res<Chosen> {
     let l: Loaded = Settings::decode(&p.settings)?;
     if race::reserved(&p.seed) {
-        return Ok(Chosen { settings: l.settings, seed: Some(p.seed), items: BM::new(), race: true, warnings: l.warnings });
+        return Ok(Chosen { settings: l.settings, seed: Some(p.seed), items: BM::new(), keys: None, race: true, warnings: l.warnings });
     }
     let items: BM<String, String> = p.placements.into_iter().map(|(k, v)| (k, p.foreign.get(&v).map(|f| format!("{}'s {}", f.player, f.item)).unwrap_or(v))).collect();
-    Ok(Chosen { settings: l.settings, seed: Some(p.seed), items, race: false, warnings: l.warnings })
+    Ok(Chosen { settings: l.settings, seed: Some(p.seed), items, keys: None, race: false, warnings: l.warnings })
 }
 
 pub fn of_text(text: &str) -> Res<Chosen> {
@@ -65,13 +67,14 @@ pub fn of_text(text: &str) -> Res<Chosen> {
     if race::is_race_text(text) {
         let rf: RaceFile = RaceFile::parse(text)?;
         let l: Loaded = Settings::decode(&rf.settings_string)?;
-        return Ok(Chosen { settings: l.settings, seed: Some(rf.seed), items: BM::new(), race: true, warnings: l.warnings });
+        return Ok(Chosen { settings: l.settings, seed: Some(rf.seed), items: BM::new(), keys: None, race: true, warnings: l.warnings });
     }
     let sf: SeedFile = SeedFile::parse(text)?;
     let l: Loaded = sf.settings()?;
     let hidden: bool = race::is_race(&sf);
+    let keys: Option<KeySet> = sf.key_items.filter(|_| !hidden);
     let items: BM<String, String> = if hidden { BM::new() } else { sf.placements };
-    Ok(Chosen { settings: l.settings, seed: Some(sf.seed), items, race: hidden, warnings: l.warnings })
+    Ok(Chosen { settings: l.settings, seed: Some(sf.seed), items, keys, race: hidden, warnings: l.warnings })
 }
 
 pub fn chosen(j: &Json) -> Res<Chosen> {
@@ -88,7 +91,7 @@ pub fn chosen(j: &Json) -> Res<Chosen> {
         if let (false, Some(Json::Obj(o))) = (race, j.get("items")) {
             items.extend(o.iter().filter_map(|(k, v)| Some((k.to_string(), v.as_str()?.to_string()))));
         }
-        return Ok(Chosen { settings: l.settings, seed, items, race, warnings: l.warnings });
+        return Ok(Chosen { settings: l.settings, seed, items, keys: None, race, warnings: l.warnings });
     }
     let base: Settings = Settings::default();
     let settings: Settings = match text("preset") {
@@ -98,15 +101,7 @@ pub fn chosen(j: &Json) -> Res<Chosen> {
         }
         None => base,
     };
-    Ok(Chosen { settings, seed: None, items: BM::new(), race: false, warnings: Vec::new() })
-}
-
-fn homes(p: &Prep) -> BM<&str, &str> {
-    p.w.locs.iter().filter_map(|l| Some((plain(&l.name), p.w.regions[l.region].dungeon.as_deref()?))).collect()
-}
-
-fn spot(d: &Data, homes: &BM<&str, &str>, k: &str) -> String {
-    d.cat.by_name(plain(k)).map(at).or_else(|| homes.get(plain(k)).map(|a| format!("{}|{a}", plain(k)))).unwrap_or_else(|| plain(k).to_string())
+    Ok(Chosen { settings, seed: None, items: BM::new(), keys: None, race: false, warnings: Vec::new() })
 }
 
 pub fn presets_json() -> Res<Json> {
@@ -156,9 +151,11 @@ impl Chosen {
             *pool.entry(shown(&p.w.items.names[i])).or_default() += 1;
         }
         let pool: Vec<Json> = pool.iter().map(|(k, n)| Json::Arr(vec![(*k).into(), Json::Int(*n as i64)])).collect();
-        let ctx: Ctx = Ctx { chus: p.p.chus, owned: p.p.start.owned.clone(), sight: p.p.qol.enemy_health_bars.key() };
-        let homes: BM<&str, &str> = homes(&p);
-        let big = |k: &str, v: &str| d.item(unshown(v)).or_else(|| d.item(v)).is_some_and(|i| major(i, &spot(d, &homes, k), &ctx));
+        let o: Opts = progression_places::read(&self.settings, &mut Vec::new());
+        let big = |k: &str, v: &str| match &self.keys {
+            Some(keys) => keys.is_required(k),
+            None => key_items::candidate(d, &o, unshown(v)) || key_items::candidate(d, &o, v),
+        };
         let majors: BS<&str> = self.items.iter().filter(|(k, v)| big(k, v)).map(|(k, _)| plain(k)).collect();
         Ok(Json::obj()
             .with("settings_string", self.settings.encode()?.into())
@@ -311,19 +308,13 @@ mod tests {
     }
 
     #[test]
-    fn a_pot_in_its_own_dungeon_holds_no_major_key() {
+    fn feat_a_seed_s_own_key_items_are_the_major_ones() {
         let d: Data = Data::load().unwrap();
-        let key: &str = "Small Key (Ganons Castle)";
-        let pot: &str = "Shadow Temple Whispering Walls Front Pot 1";
-        let mut s: Settings = Settings::default();
-        s.set("shuffle_pots", ootrr_core::settings::Value::s("all")).unwrap();
-        let mut c: Chosen = pick(&format!("{{\"settings_string\":\"{}\"}}", s.finish().unwrap().encode().unwrap()));
-        c.items = BM::from([("Ganons Castle Forest Trial Pot 1".to_string(), key.to_string()), ("GC Medigoron Pot".to_string(), key.to_string())]);
-        assert_eq!(names(&c.json(&d).unwrap(), "major"), ["GC Medigoron Pot"]);
-        let p: Prep = c.prep(&d).unwrap();
-        let h: BM<&str, &str> = homes(&p);
-        assert_eq!(spot(&d, &h, pot), format!("{pot}|Shadow Temple"));
-        assert_eq!(spot(&d, &h, "GC Medigoron Pot"), "GC Medigoron Pot");
+        let (left, right): (String, String) = ("KF Midos Top Left Chest".to_string(), "KF Midos Top Right Chest".to_string());
+        let mut sf: SeedFile = SeedFile::new("s", &Settings::default(), &d.scan.game, BM::from([(left.clone(), "Progressive Bow".to_string()), (right.clone(), "Progressive Hookshot".to_string())])).unwrap();
+        assert_eq!(names(&of_text(&sf.to_text()).unwrap().json(&d).unwrap(), "major"), [left, right.clone()], "without a list, every item that can open something counts");
+        sf.key_items = Some(KeySet { route: BS::from([right.clone()]), hero: BS::new() });
+        assert_eq!(names(&of_text(&sf.to_text()).unwrap().json(&d).unwrap(), "major"), [right]);
     }
 
     #[test]

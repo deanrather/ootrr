@@ -2,11 +2,10 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::byml::{Byml, Node};
 use crate::error::Res;
-use crate::key_items::KeySet as Ks;
+use crate::loot_hints::{HintMode, Hints};
 use crate::placement::{banc_files, hash_of};
 use crate::romfs::Romfs;
 use crate::settings::seed::SeedFile;
-use crate::settings::Settings;
 use crate::slice::data::{Data, Ev, Item};
 
 pub const SETTING: &str = "chests_match_contents";
@@ -15,7 +14,7 @@ pub const SETTING: &str = "chests_match_contents";
 /// chests, the minigame chests, A_03 and A_04) keep their model.
 pub const PAIRS: [(&str, &str); 2] = [("Obj_TBox_A_01", "Obj_TBox_A_02"), ("Obj_TBox_A_01_NoBake", "Obj_TBox_A_02_NoBake")];
 
-pub const NOTE: &str = "Chest size matches contents: chests holding an item required to beat the game are big, the rest are small. Boss hearts that fall back to a chest and summoned chests (Jabu Boomerang, Iron Boots, Ice Arrows, Silver Gauntlets, Dampe race) follow the same rule. Story-scene chests, invisible chests and other special models keep their size. Experimental, untested in the game.";
+const KEPT: &str = "Boss hearts that fall back to a chest and summoned chests (Jabu Boomerang, Iron Boots, Ice Arrows, Silver Gauntlets, Dampe race) follow the same rule. Story-scene chests, invisible chests and other special models keep their size.";
 
 pub const AREAS: [&str; 2] = ["DropKeepAwayArea_TBox_A_01", "DropKeepAwayArea_TBox_A_02"];
 
@@ -40,17 +39,21 @@ pub struct Want {
     pub strip: bool,
 }
 
-pub fn mode(s: &Settings, bad: &mut Vec<String>) -> bool {
-    s.flag(SETTING).unwrap_or_else(|e| {
-        bad.push(e.to_string());
-        false
-    })
+pub fn note(mode: HintMode) -> Option<String> {
+    match mode {
+        HintMode::Random => None,
+        HintMode::Hidden => Some(format!("Loot appearance hints are hidden: every chest that can change size is small. {KEPT}")),
+        HintMode::Helpful => Some(format!("Loot appearance hints are helpful: chests holding an item required to beat the game are big, and the rest are small. {KEPT}")),
+    }
 }
 
 /// The size each placed chest should have, by actor hash. Chests whose story event stays,
 /// and the special chests that always run the big chest flow, are left out.
-pub fn wanted(d: &Data, seed: &SeedFile, keys: &Ks, maps: bool) -> BM<u64, Want> {
+pub fn wanted(d: &Data, seed: &SeedFile, hints: &Hints, maps: bool) -> BM<u64, Want> {
     let mut out: BM<u64, Want> = BM::new();
+    if !hints.mode.sizes() {
+        return out;
+    }
     for (loc, item) in &seed.placements {
         let (Some(l), Some(it)) = (d.cat.by_name(loc), d.item(item)) else {
             continue;
@@ -58,7 +61,7 @@ pub fn wanted(d: &Data, seed: &SeedFile, keys: &Ks, maps: bool) -> BM<u64, Want>
         if l.kind == "bossheart" {
             continue;
         }
-        let big: bool = keys.is_required(loc);
+        let big: bool = hints.key(loc);
         if !big && !shrinks(it, maps) {
             continue;
         }
@@ -105,13 +108,16 @@ pub fn retargets(w: &BM<u64, Want>, m: &Moves) -> Vec<(u64, crate::progressive::
 
 /// Boss heart spots whose new item is minor. Their heart container turns into a small chest
 /// instead of the big one; the heart itself (kept vanilla) stays a heart.
-pub fn small_hearts(d: &Data, seed: &SeedFile, keys: &Ks, maps: bool) -> BS<u64> {
+pub fn small_hearts(d: &Data, seed: &SeedFile, hints: &Hints, maps: bool) -> BS<u64> {
     let mut out: BS<u64> = BS::new();
+    if !hints.mode.sizes() {
+        return out;
+    }
     for (loc, item) in &seed.placements {
         let (Some(l), Some(it)) = (d.cat.by_name(loc), d.item(item)) else {
             continue;
         };
-        if l.kind == "bossheart" && !keys.is_required(loc) && shrinks(it, maps) {
+        if l.kind == "bossheart" && !hints.key(loc) && shrinks(it, maps) {
             out.extend(l.refs.iter().map(|r| r.hash));
         }
     }
@@ -270,6 +276,12 @@ pub fn report(n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::key_items::KeySet as Ks;
+    use crate::settings::Settings;
+
+    fn hints(mode: HintMode, keys: &Ks) -> Hints<'_> {
+        Hints { mode, keys, seed: "sizes" }
+    }
 
     fn item(name: &str, kind: &str, adv: bool) -> Item {
         Item {
@@ -292,11 +304,19 @@ mod tests {
         let seed: SeedFile = SeedFile::new("sizes", &Settings::default(), "g", put).unwrap();
         let hashes = |n: &str| -> Vec<u64> { d.cat.by_name(n).unwrap().refs.iter().map(|r| r.hash).collect() };
         let keys = |v: &[&str]| -> Ks { Ks { route: v.iter().map(|l| l.to_string()).collect(), hero: BS::new() } };
-        let w: BM<u64, Want> = wanted(&d, &seed, &keys(&[own]), true);
+        let sets: [Ks; 2] = [keys(&[own]), keys(&[heart])];
+        let [need, late]: [&Ks; 2] = sets.each_ref();
+        let w: BM<u64, Want> = wanted(&d, &seed, &hints(HintMode::Helpful, need), true);
         assert!(hashes(own).iter().all(|h| w[h].big), "a required small key in its own dungeon is big");
         assert!(hashes(spare).iter().all(|h| !w[h].big), "a Hookshot nobody needs is small");
-        assert_eq!(small_hearts(&d, &seed, &keys(&[own]), true), hashes(heart).into_iter().collect::<BS<u64>>());
-        assert!(small_hearts(&d, &seed, &keys(&[heart]), true).is_empty());
+        let small: BS<u64> = hashes(heart).into_iter().collect();
+        assert_eq!(small_hearts(&d, &seed, &hints(HintMode::Helpful, need), true), small);
+        assert!(small_hearts(&d, &seed, &hints(HintMode::Helpful, late), true).is_empty());
+        let w: BM<u64, Want> = wanted(&d, &seed, &hints(HintMode::Hidden, need), true);
+        assert!(hashes(own).iter().chain(&hashes(spare)).all(|h| !w[h].big), "a hidden chest is small whatever it holds");
+        assert_eq!(small_hearts(&d, &seed, &hints(HintMode::Hidden, late), true), small);
+        assert!(wanted(&d, &seed, &hints(HintMode::Random, need), true).is_empty(), "random keeps the game's sizes");
+        assert!(small_hearts(&d, &seed, &hints(HintMode::Random, need), true).is_empty());
     }
 
     fn chest(hash: u64, gyaml: &str, story: bool) -> Node {

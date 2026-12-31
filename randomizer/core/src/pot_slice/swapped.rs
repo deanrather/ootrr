@@ -162,7 +162,7 @@ mod tests {
             assert_eq!(pk.get("Dynamic").and_then(|x| x.get(ROOM)), foe.get("Dynamic").and_then(|x| x.get(ROOM)), "{}", s.loc);
             let (a, b): ([f32; 3], [f32; 3]) = (crate::difficulty::ambush::vec3(foe, "Translate").unwrap(), crate::difficulty::ambush::vec3(pk, "Translate").unwrap());
             assert!((a[0] - b[0]).abs() < 0.01 && (a[1] + LIFT - b[1]).abs() < 0.01 && (a[2] - b[2]).abs() < 0.01, "{} {a:?} {b:?}", s.loc);
-            assert!(!s.tell && !s.scene && at(&y, tell_hash(s.hash)).is_none(), "{}", s.loc);
+            assert!(s.tell.is_none() && !s.scene && at(&y, tell_hash(s.hash)).is_none(), "{}", s.loc);
             let (foes, picks): (Vec<(String, String)>, Vec<(String, String)>) = (named_by(&y, s.hash), named_by(&y, s.pick));
             assert!(foes.len() == 1 && picks.len() == 1 && foes[0].0 == picks[0].0, "{} {foes:?} {picks:?}", s.loc);
             let g: Ainb = Ainb::parse(&outs.iter().find(|o| Some(&o.path) == file_of(&foes[0].0).as_ref()).unwrap().z).unwrap();

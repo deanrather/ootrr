@@ -53,7 +53,7 @@ pub const NEEDS: [(&str, &[&str], &str); 15] = [
     ("shuffle_songs", &["anywhere"], "anywhere"),
     (crate::song_models::SETTING, &["true"], "true"),
     ("shuffle_mapcompass", &["keysanity"], "keysanity"),
-    (crate::chest_size::SETTING, &["false"], "false"),
+    (crate::chest_size::SETTING, &[crate::loot_hints::RANDOM], crate::loot_hints::RANDOM),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

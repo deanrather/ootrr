@@ -71,6 +71,7 @@ pub mod fight;
 pub mod field_palette;
 pub mod gates;
 pub mod gerudo_card;
+pub mod loot_hints;
 pub mod malon_song;
 pub mod map_tracker;
 pub mod master_sword;

@@ -2,11 +2,12 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::byml::Byml;
 use crate::error::{Error as E, Res};
+use crate::loot_hints::Hints;
 use crate::placement::hash_of;
 use crate::pot_slice::rocks;
 use crate::pot_slice::scan::peek;
 use crate::pot_slice::targets::Give;
-use crate::pot_slice::twin::{self, logic, place, steer, Spot};
+use crate::pot_slice::twin::{self, logic, place, steer, Look, Spot};
 use crate::pots::give;
 use crate::romfs::Romfs;
 use crate::slice::banc::fingerprint;
@@ -71,6 +72,7 @@ pub struct Picks<'a> {
     pub stays: &'a mut dyn FnMut(&str) -> bool,
     pub lift: &'a mut dyn FnMut(&str) -> Res<f32>,
     pub shares: &'a mut dyn FnMut(&place::Claim) -> Res<bool>,
+    pub hints: &'a Hints<'a>,
 }
 
 fn tag_of(seed: &str, tags: &mut BS<u16>) -> u16 {
@@ -89,7 +91,7 @@ fn named(base: &str, f: &str, h: u64, taken: &mut Vec<String>, refs: &mut Vec<(S
 }
 
 fn member(s: &Spot, item: &str, taken: &mut Vec<String>, refs: &mut Vec<(String, u64)>) -> logic::Member {
-    let id: String = named(&s.kind.name(), &s.file, s.twin, taken, refs);
+    let id: String = named(&s.look.name(), &s.file, s.twin, taken, refs);
     let pick: String = named(item, &s.file, s.pick, taken, refs);
     logic::Member { id, pick, flag: s.flag.clone() }
 }
@@ -107,11 +109,12 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
         match (place::twinable(y, t.hash), flags.get(t.name.as_str())) {
             (Ok(k), Some(flag)) if shared && (picks.stays)(&t.actor) => {
                 check(y, t)?;
-                let tw: u64 = place::split(y, raw, t.hash, k, flag)?;
+                let look: Look = Look { kind: k, key: picks.hints.key(&t.name) };
+                let tw: u64 = place::split(y, raw, t.hash, &look, flag)?;
                 let up: f32 = (picks.lift)(&t.actor)?;
                 let pick: u64 = place::reveal(y, raw, t.hash, k, flag, &t.actor, up)?;
                 items.insert(tw, t.actor.clone());
-                let spot: Spot = Spot { loc: t.name.clone(), hash: t.hash, twin: tw, pick, file: f.to_string(), flag: flag.clone(), kind: k };
+                let spot: Spot = Spot { loc: t.name.clone(), hash: t.hash, twin: tw, pick, file: f.to_string(), flag: flag.clone(), look };
                 match claim {
                     Some(c) => steered.entry(c.group).or_insert_with(|| (c.module, Vec::new())).1.push((c.id, spot)),
                     None => here.push(spot),
@@ -139,7 +142,7 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
         let mut refs: Vec<(String, u64)> = Vec::new();
         let members: Vec<(logic::Member, String)> = chunk
             .iter()
-            .map(|s| (member(s, &items[&s.twin], &mut taken, &mut refs), named(s.kind.from, f, s.hash, &mut taken, &mut refs)))
+            .map(|s| (member(s, &items[&s.twin], &mut taken, &mut refs), named(s.look.kind.from, f, s.hash, &mut taken, &mut refs)))
             .collect();
         let (module, path): (String, String) = logic::names(tag_of(&format!("{} {f} {ci}", twin::SEED), tags));
         let hash: u64 = crate::difficulty::ambush::fresh(&[raw], &format!("{} {f} group {ci}", twin::SEED));
@@ -198,12 +201,14 @@ pub fn check_remake(rf: &Romfs, d: &Data) -> Res<()> {
     Ok(())
 }
 
+#[cfg(test)]
 pub fn apply(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>) -> Res<Applied> {
-    apply_with(rf, d, ts, edits, &crate::pickup_persist::Extra::default())
+    let hints: Hints = Hints { mode: crate::loot_hints::HintMode::Hidden, keys: &crate::key_items::KeySet::default(), seed: "" };
+    apply_with(rf, d, ts, edits, &crate::pickup_persist::Extra::default(), &hints)
 }
 
 /// As `apply`, with the pickup packs the build made, which a revealed pickup may be.
-pub fn apply_with(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>, extra: &crate::pickup_persist::Extra) -> Res<Applied> {
+pub fn apply_with(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>, extra: &crate::pickup_persist::Extra, hints: &Hints) -> Res<Applied> {
     let mut out: Applied = Applied::default();
     if ts.is_empty() {
         return Ok(out);
@@ -250,7 +255,7 @@ pub fn apply_with(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>
         }
         Ok(read.get(&file).and_then(|a| a.as_ref()).is_some_and(|a| steer::can(a, &c.id)))
     };
-    let mut picks: Picks = Picks { stays: &mut stays, lift: &mut lift, shares: &mut shares };
+    let mut picks: Picks = Picks { stays: &mut stays, lift: &mut lift, shares: &mut shares, hints };
     for (f, list) in by {
         let at: Option<usize> = edits.iter().position(|e| e.file == f);
         let (raw, old): (Vec<u8>, usize) = match at {

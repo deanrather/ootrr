@@ -5,7 +5,7 @@
 
 use std::path::Path as P;
 
-use super::Kind;
+use super::{Kind, Look};
 use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -40,7 +40,7 @@ pub fn info_path(name: &str) -> String {
 
 /// The game file whose size-table entry the twin's actor file is sized from.
 pub fn inner_peer(path: &str) -> Option<String> {
-    super::KINDS.iter().find(|k| actor_file(&k.name()) == path).map(|k| actor_file(k.from))
+    super::looks().find(|l| actor_file(&l.name()) == path).map(|l| actor_file(l.kind.from))
 }
 
 fn bad(k: &Kind, what: &str) -> E {
@@ -58,15 +58,15 @@ pub fn deaths(rf: &mut Romfs) -> Res<Vec<Entry>> {
 }
 
 /// The twin's pack, made from the pack of the game's actor and the death files of `deaths`.
-pub fn twin(src: &[Entry], k: &Kind, deaths: &[Entry]) -> Res<Vec<Entry>> {
-    let name: String = k.name();
+pub fn twin(src: &[Entry], l: &Look, deaths: &[Entry]) -> Res<Vec<Entry>> {
+    let (k, name): (&Kind, String) = (l.kind, l.name());
     let p: Pool = pool_of(&[src.to_vec()])?;
     let file: String = chain(&p, k.from)?.comps.get(MODEL_REF).and_then(|r| norm(r)).ok_or_else(|| bad(k, "has no model"))?;
     let mut info: Byml = p.byml(&file)?;
     if info.root.get(PROJECT).and_then(|v| v.as_str()) != Some(k.project) || info.root.get(FMDB).and_then(|v| v.as_str()) != Some(k.fmdb) {
         return Err(bad(k, "shows another model"));
     }
-    info.root.set(PROJECT, Node::Str(k.gold_project()));
+    info.root.set(PROJECT, Node::Str(l.project()));
     let (from, to): (String, String) = (actor_file(k.from), actor_file(&name));
     let mut es: Vec<Entry> = src.to_vec();
     if sarc::get(&es, &to).is_some() || sarc::get(&es, &info_path(&name)).is_some() {
@@ -76,20 +76,22 @@ pub fn twin(src: &[Entry], k: &Kind, deaths: &[Entry]) -> Res<Vec<Entry>> {
     let mut y: Byml = Byml::parse(&e.data)?;
     let c: &mut Node = y.root.get_mut(COMPONENTS).ok_or_else(|| bad(k, "has no components"))?;
     c.set(MODEL_REF, Node::Str(local(&info_path(&name))));
-    c.set(SETTING, Node::Str(ALWAYS.to_string()));
-    c.set(DEATH, Node::Str(local(DEATHS[0])));
+    if k.breaks() {
+        c.set(SETTING, Node::Str(ALWAYS.to_string()));
+        c.set(DEATH, Node::Str(local(DEATHS[0])));
+    }
     e.name = to;
     e.data = y.write()?;
     sarc::set(&mut es, &info_path(&name), info.write()?);
-    for d in deaths {
+    for d in deaths.iter().filter(|_| k.breaks()) {
         sarc::set(&mut es, &d.name, d.data.clone());
     }
     Ok(es)
 }
 
-pub fn add_rows(y: &mut Byml, table: &str, kinds: &[&'static Kind]) -> Res<()> {
-    for k in kinds {
-        let name: String = k.name();
+pub fn add_rows(y: &mut Byml, table: &str, looks: &[Look]) -> Res<()> {
+    for l in looks {
+        let (k, name): (&Kind, String) = (l.kind, l.name());
         if rows::find(y, &name).is_some() {
             return Err(E::Msg(format!("gold twins: {name} already has a row in {table}")));
         }
@@ -98,8 +100,8 @@ pub fn add_rows(y: &mut Byml, table: &str, kinds: &[&'static Kind]) -> Res<()> {
             if r.get(PROJECT).and_then(|v| v.as_str()) != Some(k.project) {
                 return Err(bad(k, "has an actor row that names another model"));
             }
-            r.set(PROJECT, Node::Str(k.gold_project()));
-        } else {
+            r.set(PROJECT, Node::Str(l.project()));
+        } else if k.breaks() {
             r.remove(rows::RESPAWN);
         }
         rows::insert(y, r)?;
@@ -107,13 +109,13 @@ pub fn add_rows(y: &mut Byml, table: &str, kinds: &[&'static Kind]) -> Res<()> {
     Ok(())
 }
 
-pub fn add_tags(t: &mut Table, kinds: &[&'static Kind]) -> Res<()> {
-    for k in kinds {
-        let name: String = k.name();
+pub fn add_tags(t: &mut Table, looks: &[Look]) -> Res<()> {
+    for l in looks {
+        let name: String = l.name();
         if t.find(&name).is_some() {
             return Err(E::Msg(format!("gold twins: the tag table already holds {name}")));
         }
-        let own: Vec<String> = t.tags_of(k.from);
+        let own: Vec<String> = t.tags_of(l.kind.from);
         if !own.is_empty() {
             t.insert(&name, &own)?;
         }
@@ -121,28 +123,28 @@ pub fn add_tags(t: &mut Table, kinds: &[&'static Kind]) -> Res<()> {
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, kinds: &[&'static Kind]) -> Res<()> {
-    let ds: Vec<Entry> = deaths(rf)?;
-    for k in kinds {
-        let path: String = pack_of(&k.name());
+pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, looks: &[Look]) -> Res<()> {
+    let ds: Vec<Entry> = if looks.iter().any(|l| l.kind.breaks()) { deaths(rf)? } else { Vec::new() };
+    for l in looks {
+        let path: String = pack_of(&l.name());
         if rf.has(&path)? {
-            return Err(E::Msg(format!("gold twins: the game already ships {}", k.name())));
+            return Err(E::Msg(format!("gold twins: the game already ships {}", l.name())));
         }
-        let src: String = pack_of(k.from);
+        let src: String = pack_of(l.kind.from);
         let id: u32 = dict_id(&rf.read(&src)?).unwrap_or(PACK_DICT);
-        let raw: Vec<u8> = sarc::write(&twin(&sarc::parse(&start(rf, Some(&work.to_path_buf()), &src)?)?, k, &ds)?)?;
+        let raw: Vec<u8> = sarc::write(&twin(&sarc::parse(&start(rf, Some(&work.to_path_buf()), &src)?)?, l, &ds)?)?;
         outs.push(Out { path, old: 0, new: raw.len(), z: zs::compress_raw(&raw, Some(id))? });
     }
     for table in TABLES {
         edit_staged(rf, outs, work, table, true, |raw| {
             let mut y: Byml = Byml::parse(raw)?;
-            add_rows(&mut y, table, kinds)?;
+            add_rows(&mut y, table, looks)?;
             y.write()
         })?;
     }
     edit_staged(rf, outs, work, TAG, true, |raw| {
         let mut t: Table = Table::parse(raw)?;
-        add_tags(&mut t, kinds)?;
+        add_tags(&mut t, looks)?;
         t.write()
     })
 }
@@ -151,7 +153,7 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, kinds: &[&'static Ki
 mod tests {
     use super::*;
     use crate::pickup_pack::closure::Chain;
-    use crate::pot_slice::twin::KINDS;
+    use crate::pot_slice::twin::{looks, KINDS};
 
     fn real() -> Option<Romfs> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -187,7 +189,23 @@ mod tests {
                 assert_eq!(pool.byml(&s).unwrap().root.get("Items").and_then(|v| v.as_arr()).map(|v| v.len()), Some(0), "{name} {s}");
             }
         }
-        assert_eq!(packs, 18);
+        assert_eq!(packs, 19);
+    }
+
+    #[test]
+    fn feat_a_moth_is_the_butterfly_with_another_model_project() {
+        let Some(mut rf) = real() else { return };
+        for l in looks().filter(|l| !l.kind.breaks()) {
+            let k: &Kind = l.kind;
+            let src: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(k.from)).unwrap()).unwrap();
+            let es: Vec<Entry> = twin(&src, &l, &[]).unwrap();
+            assert_eq!(es.len(), src.len() + 1, "{}", l.name());
+            let (old, new): (Chain, Chain) = (chain(&pool_of(&[src]).unwrap(), k.from).unwrap(), chain(&pool_of(&[es.clone()]).unwrap(), &l.name()).unwrap());
+            let diff: Vec<&String> = new.comps.iter().filter(|(c, v)| old.comps.get(*c) != Some(*v)).map(|(c, _)| c).collect();
+            assert_eq!(diff, [MODEL_REF], "{}", l.name());
+            let y: Byml = Byml::parse(&sarc::get(&es, &info_path(&l.name())).unwrap().data).unwrap();
+            assert_eq!(y.root.get(PROJECT).and_then(|v| v.as_str()), Some(l.project().as_str()));
+        }
     }
 
     #[test]
@@ -195,9 +213,10 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let ds: Vec<Entry> = deaths(&mut rf).unwrap();
         assert_eq!(ds.len(), DEATHS.len());
-        for k in &KINDS {
+        for l in looks().filter(|l| l.kind.breaks()) {
+            let k: &Kind = l.kind;
             let src: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(k.from)).unwrap()).unwrap();
-            let es: Vec<Entry> = twin(&src, k, &ds).unwrap();
+            let es: Vec<Entry> = twin(&src, &l, &ds).unwrap();
             let fresh: usize = ds.iter().filter(|e| sarc::get(&src, &e.name).is_none()).count();
             assert_eq!(es.len(), src.len() + 1 + fresh, "{}", k.from);
             assert!(ds.iter().all(|e| sarc::get(&es, &e.name).unwrap().data == e.data), "{}", k.from);
@@ -205,30 +224,30 @@ mod tests {
             for e in src.iter().filter(|e| e.name != actor_file(k.from)) {
                 assert_eq!(sarc::get(&es, &e.name).unwrap().data, e.data, "{} {}", k.from, e.name);
             }
-            let (old, new): (Chain, Chain) = (chain(&pool_of(&[src]).unwrap(), k.from).unwrap(), chain(&pool_of(&[es.clone()]).unwrap(), &k.name()).unwrap());
+            let (old, new): (Chain, Chain) = (chain(&pool_of(&[src]).unwrap(), k.from).unwrap(), chain(&pool_of(&[es.clone()]).unwrap(), &l.name()).unwrap());
             let diff: Vec<&String> = new.comps.iter().filter(|(c, v)| old.comps.get(*c) != Some(*v)).map(|(c, _)| c).collect();
             assert_eq!(diff, [SETTING, DEATH, MODEL_REF], "{}", k.from);
             assert_eq!((new.comps[SETTING].as_str(), new.comps[DEATH].clone()), (ALWAYS, local(DEATHS[0])));
             let mut x: crate::pickup_persist::Extra = crate::pickup_persist::Extra::default();
-            x.add_pack(&k.name(), &sarc::write(&es).unwrap()).unwrap();
-            let v: crate::pickup_persist::Verdict = crate::pickup_persist::verdict_with(&mut rf, &std::collections::HashMap::new(), &x, &k.name()).unwrap();
+            x.add_pack(&l.name(), &sarc::write(&es).unwrap()).unwrap();
+            let v: crate::pickup_persist::Verdict = crate::pickup_persist::verdict_with(&mut rf, &std::collections::HashMap::new(), &x, &l.name()).unwrap();
             assert_eq!((v.respawn, v.setting.as_str(), v.table.as_str()), (false, crate::pickup_persist::ALWAYS, "Default_AlwaysRespawn"), "{}", k.from);
             let ch: Vec<Byml> = crate::pickup_persist::chain(&mut rf, &v.table).unwrap();
             for r in ["LifeDepleted", "Burned", "Exploded", "Frozen", "PickedUp"] {
                 assert!(!crate::pickup_persist::cell_of(&ch, r).dead, "{} {r}", k.from);
             }
             assert_eq!(old.comps.len(), new.comps.len());
-            let y: Byml = Byml::parse(&sarc::get(&es, &info_path(&k.name())).unwrap().data).unwrap();
-            assert_eq!(y.root.get(PROJECT).and_then(|v| v.as_str()), Some(k.gold_project().as_str()));
+            let y: Byml = Byml::parse(&sarc::get(&es, &info_path(&l.name())).unwrap().data).unwrap();
+            assert_eq!(y.root.get(PROJECT).and_then(|v| v.as_str()), Some(l.project().as_str()));
             assert_eq!(y.root.get(FMDB).and_then(|v| v.as_str()), Some(k.fmdb));
-            assert!(twin(&es, k, &ds).is_err());
+            assert!(twin(&es, &l, &ds).is_err());
         }
     }
 
     #[test]
     fn the_tables_gain_one_row_per_twin_and_keep_every_other_row() {
         let Some(mut rf) = real() else { return };
-        let all: Vec<&'static Kind> = KINDS.iter().collect();
+        let all: Vec<Look> = looks().collect();
         let mut at: Vec<Vec<usize>> = Vec::new();
         for table in TABLES {
             let was: Byml = rf.read_byml(table).unwrap();
@@ -236,31 +255,32 @@ mod tests {
             add_rows(&mut y, table, &all).unwrap();
             assert!(rows::sorted(&y).unwrap());
             let (a, b): (&[Node], &[Node]) = (was.root.as_arr().unwrap(), y.root.as_arr().unwrap());
-            assert_eq!(b.len(), a.len() + KINDS.len());
-            let names: Vec<String> = KINDS.iter().map(|k| k.name()).collect();
+            assert_eq!(b.len(), a.len() + all.len());
+            let names: Vec<String> = all.iter().map(|l| l.name()).collect();
             let kept: Vec<&Node> = b.iter().filter(|r| !rows::id(r).is_some_and(|i| names.iter().any(|n| n == i))).collect();
             assert!(kept.iter().zip(a.iter()).all(|(x, z)| *x == z));
-            for k in &KINDS {
-                let (mut mine, theirs): (Node, &Node) = (rows::find(&y, &k.name()).unwrap().clone(), rows::find(&y, k.from).unwrap());
+            for l in &all {
+                let k: &Kind = l.kind;
+                let (mut mine, theirs): (Node, &Node) = (rows::find(&y, &l.name()).unwrap().clone(), rows::find(&y, k.from).unwrap());
                 mine.set(rows::ROW_ID, Node::Str(k.from.to_string()));
                 if table == ACTOR_INFO {
-                    assert_eq!(mine.get(PROJECT).and_then(|v| v.as_str()), Some(k.gold_project().as_str()));
+                    assert_eq!(mine.get(PROJECT).and_then(|v| v.as_str()), Some(l.project().as_str()));
                     mine.set(PROJECT, Node::Str(k.project.to_string()));
-                } else {
+                } else if k.breaks() {
                     assert!(mine.get(rows::RESPAWN).is_none() && theirs.get(rows::RESPAWN) == Some(&Node::Bool(true)), "{}", k.from);
                     mine.set(rows::RESPAWN, Node::Bool(true));
                 }
                 assert_eq!(&mine, theirs, "{}", k.from);
             }
-            at.push(KINDS.iter().map(|k| b.iter().position(|r| rows::id(r) == Some(k.name().as_str())).unwrap()).collect());
+            at.push(names.iter().map(|n| b.iter().position(|r| rows::id(r) == Some(n.as_str())).unwrap()).collect());
             assert!(add_rows(&mut y, table, &all).is_err());
         }
         assert_eq!(at[0], at[1], "the two actor tables must stay row for row");
         let mut t: Table = Table::parse(&rf.read_zs(TAG).unwrap()).unwrap();
         let before: Table = t.clone();
         add_tags(&mut t, &all).unwrap();
-        for k in &KINDS {
-            assert_eq!(t.tags_of(&k.name()), before.tags_of(k.from), "{}", k.from);
+        for l in &all {
+            assert_eq!(t.tags_of(&l.name()), before.tags_of(l.kind.from), "{}", l.name());
         }
         assert!(Table::parse(&t.write().unwrap()).unwrap() == t);
     }

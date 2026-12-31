@@ -31,7 +31,8 @@ use crate::murmur::murmur3_32;
 use crate::romfs::Romfs;
 use crate::staging::Out;
 
-pub const SUFFIX: &str = "_Gold";
+pub const KEY: &str = "_Key";
+pub const JUNK: &str = "_Junk";
 pub const FLAG_HEAD: &str = "RandoBrk.";
 pub const SEED: &str = "ootrr gold twin";
 pub const HIVE: &str = "Obj_Kokiri_Beehive_A_01";
@@ -41,45 +42,113 @@ pub const LIFT: f32 = 0.5;
 /// the anchors of the hole all stand at this height, in each version of the village.
 pub const HOLE: [f32; 3] = [-6.13, 83.188, 66.73];
 
-/// A breakable class that can have a gold twin: its actor, the model it shows and the albedo
-/// texture that is recoloured. The gold texture name is as long as the game's and ends the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Skin {
+    pub dye: [u8; 3],
+    pub greys: &'static [(&'static str, u8)],
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Kind {
     pub from: &'static str,
     pub project: &'static str,
     pub fmdb: &'static str,
-    pub tex: &'static str,
-    pub gold: &'static str,
+    pub albs: &'static [&'static str],
+    pub key: Skin,
+    pub junk: Skin,
 }
 
-const fn pot(from: &'static str, fmdb: &'static str, tex: &'static str, gold: &'static str) -> Kind {
-    Kind { from, project: "Obj_Pot_A", fmdb, tex, gold }
+const fn dyed(dye: [u8; 3]) -> Skin {
+    Skin { dye, greys: &[] }
 }
 
-pub const KINDS: [Kind; 13] = [
-    pot("Obj_Pot_A_01", "Obj_Pot_A_01", "Rock_Pot_A_Alb", "Gold_Pot_A_Alb"),
-    pot("Obj_Pot_A_02", "Obj_Pot_A_02", "Rock_Pot_A_02_Alb", "Gold_Pot_A_02_Alb"),
-    pot("Obj_Pot_A_03", "Obj_Pot_A_03", "Rock_Pot_A_03_Alb", "Gold_Pot_A_03_Alb"),
-    pot("Obj_Pot_A_04", "Obj_Pot_A_04", "Rock_Pot_A_04_Alb", "Gold_Pot_A_04_Alb"),
-    pot("Obj_Pot_A_05", "Obj_Pot_A_05", "Rock_Pot_A_05_Alb", "Gold_Pot_A_05_Alb"),
-    pot("Obj_Pot_A_06", "Obj_Pot_A_06", "Rock_Pot_A_06_Alb", "Gold_Pot_A_06_Alb"),
-    pot("Obj_Pot_A_07", "Obj_Pot_A_07", "Rock_Pot_A_07_Alb", "Gold_Pot_A_07_Alb"),
-    pot("Obj_Pot_A_08", "Obj_Pot_A_08", "Rock_Pot_A_08_Alb", "Gold_Pot_A_08_Alb"),
-    Kind { from: "Obj_BrokenBox_A_01", project: "Obj_BrokenBox_A", fmdb: "Obj_BrokenBox_A_04", tex: "Obj_BrokenBox_A_04_Alb", gold: "Gld_BrokenBox_A_04_Alb" },
-    Kind { from: "Obj_BrokenBox_A_03", project: "Obj_BrokenBox_A", fmdb: "Obj_BrokenBox_A_03", tex: "Stone_BrokenBox_A_Alb", gold: "Golds_BrokenBox_A_Alb" },
-    Kind { from: "Obj_Kokiri_Beehive_A_01", project: "Obj_Kokiri_Beehive_A", fmdb: "Obj_Kokiri_Beehive_A_01", tex: "Obj_HidingHole_Beehive_A_Alb", gold: "Gld_HidingHole_Beehive_A_Alb" },
-    Kind { from: "Obj_LiftRock_A_01", project: "Obj_Rock_A", fmdb: "Obj_LiftRock_A_01", tex: "MT_Rock_LiftRock_A_01_Alb", gold: "MT_Gold_LiftRock_A_01_Alb" },
-    Kind { from: "Obj_Plant_Grass_A_01", project: "Obj_Plant_A", fmdb: "Obj_Plant_Grass_A_02", tex: "Plant_LiftGrass_A_02_Alb", gold: "Plant_GoldGrass_A_02_Alb" },
+const fn pot(from: &'static str, albs: &'static [&'static str]) -> Kind {
+    Kind { from, project: "Obj_Pot_A", fmdb: from, albs, key: dyed([232, 158, 18]), junk: dyed([112, 74, 46]) }
+}
+
+const fn bush(from: &'static str) -> Kind {
+    Kind { from, project: "Obj_Plant_A", fmdb: "Obj_Plant_Grass_A_02", albs: &["Plant_LiftGrass_A_02_Alb", "Obj_Plant_A_BillBoard_Alb"], key: dyed([236, 162, 22]), junk: dyed([134, 92, 52]) }
+}
+
+const CRATE_KEY: [u8; 3] = [255, 196, 38];
+const CRATE_JUNK: [u8; 3] = [170, 176, 186];
+
+pub const KINDS: [Kind; 14] = [
+    pot("Obj_Pot_A_01", &["Rock_Pot_A_Alb"]),
+    pot("Obj_Pot_A_02", &["Rock_Pot_A_02_Alb"]),
+    pot("Obj_Pot_A_03", &["Rock_Pot_A_03_Alb"]),
+    pot("Obj_Pot_A_04", &["Rock_Pot_A_04_Alb"]),
+    pot("Obj_Pot_A_05", &["Rock_Pot_A_05_Alb"]),
+    pot("Obj_Pot_A_06", &["Rock_Pot_A_06_Alb"]),
+    pot("Obj_Pot_A_07", &["Rock_Pot_A_07_Alb"]),
+    pot("Obj_Pot_A_08", &["Rock_Pot_A_08_Alb"]),
+    Kind {
+        from: "Obj_BrokenBox_A_01",
+        project: "Obj_BrokenBox_A",
+        fmdb: "Obj_BrokenBox_A_04",
+        albs: &["Obj_BrokenBox_A_04_Alb"],
+        key: Skin { dye: CRATE_KEY, greys: &[("Obj_BrokenBox_A_04_Mtl", 215), ("Obj_BrokenBox_A_04_Rgh", 58)] },
+        junk: Skin { dye: CRATE_JUNK, greys: &[("Obj_BrokenBox_A_04_Mtl", 120), ("Obj_BrokenBox_A_04_Rgh", 120)] },
+    },
+    Kind {
+        from: "Obj_BrokenBox_A_03",
+        project: "Obj_BrokenBox_A",
+        fmdb: "Obj_BrokenBox_A_03",
+        albs: &["Stone_BrokenBox_A_Alb"],
+        key: Skin { dye: CRATE_KEY, greys: &[("Stone_BrokenBox_A_Rgh", 58)] },
+        junk: Skin { dye: CRATE_JUNK, greys: &[("Stone_BrokenBox_A_Rgh", 120)] },
+    },
+    Kind { from: HIVE, project: "Obj_Kokiri_Beehive_A", fmdb: HIVE, albs: &["Obj_HidingHole_Beehive_A_Alb"], key: dyed([232, 160, 20]), junk: dyed([204, 178, 124]) },
+    Kind { from: "Obj_LiftRock_A_01", project: "Obj_Rock_A", fmdb: "Obj_LiftRock_A_01", albs: &["MT_Rock_LiftRock_A_01_Alb"], key: dyed([255, 196, 38]), junk: dyed([58, 96, 42]) },
+    bush("Obj_Plant_Grass_A_01"),
+    bush(crate::pot_slice::rocks::TALL_GRASS),
 ];
 
+const FLY: &str = "Animal_Butterfly";
+
+pub static MOTH: Kind = Kind { from: FLY, project: FLY, fmdb: FLY, albs: &["Mt_Body_Animal_Butterfly_Alb"], key: dyed([166, 212, 158]), junk: dyed([98, 84, 118]) };
+
 impl Kind {
-    pub fn name(&self) -> String {
-        format!("{}{SUFFIX}", self.from)
+    pub fn breaks(&self) -> bool {
+        self.from != MOTH.from
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Look {
+    pub kind: &'static Kind,
+    pub key: bool,
+}
+
+impl Look {
+    fn tail(&self) -> &'static str {
+        if self.key { KEY } else { JUNK }
     }
 
-    pub fn gold_project(&self) -> String {
-        format!("{}{SUFFIX}", self.project)
+    pub fn skin(&self) -> &'static Skin {
+        if self.key { &self.kind.key } else { &self.kind.junk }
     }
+
+    pub fn name(&self) -> String {
+        format!("{}{}", self.kind.from, self.tail())
+    }
+
+    pub fn project(&self) -> String {
+        format!("{}{}", self.kind.project, self.tail())
+    }
+
+    pub fn tex(&self, of: &str) -> String {
+        let head: &str = if self.key { "Key" } else { "Jnk" };
+        format!("{head}{}", of.get(head.len()..).unwrap_or(""))
+    }
+
+    pub fn textures(&self) -> impl Iterator<Item = &'static str> {
+        self.kind.albs.iter().copied().chain(self.skin().greys.iter().map(|g| g.0))
+    }
+}
+
+pub fn looks() -> impl Iterator<Item = Look> {
+    KINDS.iter().chain([&MOTH]).flat_map(|kind| [true, false].map(|key| Look { kind, key }))
 }
 
 /// The twin class of an actor. A pot or grass that grows back on every visit gets the twin of its
@@ -132,7 +201,7 @@ pub struct Spot {
     pub pick: u64,
     pub file: String,
     pub flag: String,
-    pub kind: &'static Kind,
+    pub look: Look,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -148,8 +217,8 @@ pub struct Plan {
 }
 
 impl Plan {
-    pub fn kinds(&self) -> Vec<&'static Kind> {
-        KINDS.iter().filter(|k| self.spots.iter().any(|s| s.kind == *k)).collect()
+    pub fn looks(&self) -> Vec<Look> {
+        looks().filter(|l| self.spots.iter().any(|s| s.look == *l)).collect()
     }
 
     /// The revealed pickups, whose rows are permanent. The twins have no row, as they always respawn.
@@ -178,8 +247,9 @@ impl Plan {
             return None;
         }
         Some(format!(
-            "{} breakables got a gold twin ({} saved flags, {} logic groups): breaking it reveals the item, the gold twin returns until the item is taken, and after that the game's own actor is back with its own content. {} breakables keep the old behaviour and give once without returning.",
+            "{} breakables got a recoloured twin ({} in the key look, {} saved flags, {} logic groups): breaking it reveals the item, the twin returns until the item is taken, and after that the game's own actor is back with its own content. {} breakables keep the old behaviour and give once without returning.",
             self.spots.len(),
+            self.spots.iter().filter(|s| s.look.key).count(),
             self.flags().len(),
             self.graphs.len() + self.copies.len(),
             self.legacy_rows().len()
@@ -190,12 +260,12 @@ impl Plan {
 /// The new files of the twins: models and textures, actor packs, their table rows and the logic
 /// graphs. The scene files and the saved rows are edited by the seed build itself.
 pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<()> {
-    let kinds: Vec<&'static Kind> = plan.kinds();
-    if kinds.is_empty() {
+    let looks: Vec<Look> = plan.looks();
+    if looks.is_empty() {
         return Ok(());
     }
-    look::stage(rf, outs, &kinds)?;
-    pack::stage(rf, work, outs, &kinds)?;
+    look::stage(rf, outs, &looks)?;
+    pack::stage(rf, work, outs, &looks)?;
     for (path, bytes) in &plan.graphs {
         outs.push(Out { path: path.clone(), old: 0, new: bytes.len(), z: bytes.clone() });
     }
@@ -213,16 +283,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gold_texture_names_keep_their_length_and_their_end() {
-        let mut seen: BS<&str> = BS::new();
-        for k in &KINDS {
-            assert_eq!(k.tex.len(), k.gold.len(), "{}", k.from);
-            assert_eq!(k.tex[k.tex.len() - 4..], k.gold[k.gold.len() - 4..], "{}", k.from);
-            assert_ne!(k.tex, k.gold);
-            assert!(seen.insert(k.gold), "{} is used twice", k.gold);
-            assert!(seen.insert(k.from));
-            assert_eq!(kind_of(k.from), Some(k));
-            assert!(kind_of(&k.name()).is_none());
+    fn feat_each_look_has_its_own_names_and_its_textures_keep_their_length_and_their_end() {
+        let mut names: BS<String> = BS::new();
+        let mut from: std::collections::BTreeMap<String, &str> = std::collections::BTreeMap::new();
+        for l in looks() {
+            assert!(names.insert(l.name()), "{} is used twice", l.name());
+            assert!(kind_of(&l.name()).is_none());
+            assert_eq!(kind_of(l.kind.from), l.kind.breaks().then_some(l.kind));
+            for t in l.textures() {
+                let new: String = l.tex(t);
+                assert_eq!((new.len(), &new[3..]), (t.len(), &t[3..]), "{t}");
+                assert_eq!(*from.entry(new.clone()).or_insert(t), t, "{new} stands for two textures");
+            }
+        }
+        assert_eq!(names.len(), 2 * (KINDS.len() + 1));
+    }
+
+    #[test]
+    fn feat_the_looks_carry_the_approved_colours() {
+        let of = |from: &str| -> [[u8; 3]; 2] { looks().filter(|l| l.kind.from == from).map(|l| l.skin().dye).collect::<Vec<[u8; 3]>>().try_into().unwrap() };
+        for i in 1..=8 {
+            assert_eq!(of(&format!("Obj_Pot_A_0{i}")), [[232, 158, 18], [112, 74, 46]]);
+        }
+        for (from, want) in [
+            ("Obj_BrokenBox_A_01", [[255, 196, 38], [170, 176, 186]]),
+            ("Obj_BrokenBox_A_03", [[255, 196, 38], [170, 176, 186]]),
+            ("Obj_Plant_Grass_A_01", [[236, 162, 22], [134, 92, 52]]),
+            ("Obj_Plant_Grass_A_03", [[236, 162, 22], [134, 92, 52]]),
+            ("Obj_LiftRock_A_01", [[255, 196, 38], [58, 96, 42]]),
+            (HIVE, [[232, 160, 20], [204, 178, 124]]),
+            ("Animal_Butterfly", [[166, 212, 158], [98, 84, 118]]),
+        ] {
+            assert_eq!(of(from), want, "{from}");
         }
     }
 
@@ -239,6 +331,6 @@ mod tests {
         assert_eq!(flag_of([255u64].into_iter()).as_deref(), Some("RandoBrk.00000000000000ff"));
         assert_eq!(flag_of(std::iter::empty()), None);
         let p: Plan = Plan::default();
-        assert!(p.note().is_none() && p.kinds().is_empty());
+        assert!(p.note().is_none() && p.looks().is_empty());
     }
 }

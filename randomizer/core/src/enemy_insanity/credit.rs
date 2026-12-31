@@ -2,7 +2,7 @@ use std::collections::BTreeMap as BM;
 
 use crate::enemy_insanity::check::is_check;
 use crate::error::Res;
-use crate::key_items::KeySet as Ks;
+use crate::loot_hints::Hints;
 use crate::pot_slice::pickup;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
@@ -41,14 +41,14 @@ pub struct Item {
     pub junk: bool,
 }
 
-pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>, keys: &Ks) -> Res<Vec<Item>> {
+pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>, hints: &Hints) -> Res<Vec<Item>> {
     let mut out: Vec<Item> = Vec::new();
     for (loc, item) in seed.placements.iter().filter(|(l, _)| is_loc(l)) {
         let actor: String = match seed.drops.get(loc) {
             Some(a) => a.clone(),
             None => crate::pot_slice::targets::actor_of(d, loc, item, fixed)?,
         };
-        out.push(Item { loc: loc.clone(), item: item.clone(), actor, junk: !keys.is_required(loc) });
+        out.push(Item { loc: loc.clone(), item: item.clone(), actor, junk: !hints.key(loc) });
     }
     Ok(out)
 }
@@ -58,9 +58,15 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
+    use crate::key_items::KeySet as Ks;
+    use crate::loot_hints::HintMode;
     use crate::pickup_persist::Extra as Ex;
     use crate::romfs::Romfs;
     use crate::settings::Settings;
+
+    fn read(d: &Data, s: &SeedFile) -> Vec<Item> {
+        items(d, s, &BM::new(), &Hints { mode: HintMode::Helpful, keys: &Ks::default(), seed: "s" }).unwrap()
+    }
 
     #[test]
     fn an_enemy_check_has_a_blue_rupee_and_takes_only_items_with_a_world_pickup() {
@@ -78,7 +84,7 @@ mod tests {
         assert_eq!(at(&d, name, crate::slice::skulls::TOKEN), Some(false), "the build refuses a token on an enemy");
         let m: BM<String, String> = [(name.to_string(), "Rupees (20)".to_string()), ("KF Midos Top Left Chest".to_string(), "Boomerang".to_string())].into_iter().collect();
         let s: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
-        let got: Vec<Item> = items(&d, &s, &BM::new(), &Ks::default()).unwrap();
+        let got: Vec<Item> = read(&d, &s);
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].loc.as_str(), got[0].actor.as_str(), got[0].junk), (name, crate::pickup_pack::fall::dropped("Obj_Rupee_Red").as_str(), true));
     }
@@ -110,7 +116,7 @@ mod tests {
         for item in &held {
             let m: BM<String, String> = [(name.to_string(), item.to_string())].into_iter().collect();
             let s: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
-            let got: Vec<Item> = items(&d, &s, &BM::new(), &Ks::default()).unwrap();
+            let got: Vec<Item> = read(&d, &s);
             if let Err(e) = crate::pickup_persist::check_swaps_with(&mut rf, &[got[0].actor.as_str()], &Ex::default()) {
                 refused.push(format!("{item} ({}): {e}", got[0].actor));
             }

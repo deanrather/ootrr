@@ -213,7 +213,7 @@ mod tests {
         };
         let d: Data = Data::load().unwrap();
         let hash: u64 = d.cat.locs.iter().find(|l| l.name == BOSS_KEY).unwrap().refs[0].hash;
-        let named: [(&str, Value); 3] = [("shuffle_bosskeys", Value::s("vanilla")), (crate::chest_size::SETTING, Value::Bool(true)), (crate::debug_names::SETTING, Value::Bool(true))];
+        let named: [(&str, Value); 3] = [("shuffle_bosskeys", Value::s("vanilla")), (crate::chest_size::SETTING, Value::s(crate::loot_hints::HELPFUL)), (crate::debug_names::SETTING, Value::Bool(true))];
         let cases: [(&str, &[(&str, Value)]); 2] = [("fire boss key chest default", &[]), ("fire boss key chest named", &named)];
         for (seed, pairs) in cases {
             let root: PB = ootrr_game::test_romfs::path();

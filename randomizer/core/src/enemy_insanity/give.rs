@@ -22,6 +22,7 @@ use crate::pot_slice::targets::Give;
 use crate::pot_slice::twin::logic::{self, Member, ACTOR, BOOL, CREATE, DEAD, DRIVE, FLAG, NAME, SET, STR};
 use crate::pot_slice::twin::place::{before, claim, claimed, extend, group, ids, strip_drop, Claim, FIXED, MOTION, PLAIN, PRESENCE, ROOM};
 use crate::pot_slice::twin::steer::file_of;
+use crate::pot_slice::twin::{looks, look, pack, Look, MOTH};
 use crate::romfs::Romfs;
 use crate::slice::edit::Edited;
 use crate::slice::silver_rooms::{mark_read, out_word};
@@ -30,7 +31,6 @@ use crate::staging::Out;
 pub const BASE: &str = "Gimmick_EnemyItem";
 pub const SEED: &str = "ootrr enemy item";
 pub const LIFT: f32 = 0.5;
-pub const TELL: &str = "Animal_Butterfly";
 pub const TELL_LIFT: f32 = 1.0;
 pub const SALT: u64 = 0x454e_4d00_0000_0000;
 pub const CHUNK: usize = 16;
@@ -86,7 +86,7 @@ pub struct Spot {
     pub flag: String,
     pub owned: bool,
     pub moved: bool,
-    pub tell: bool,
+    pub tell: Option<Look>,
     pub scene: bool,
     pub small_scene: bool,
 }
@@ -128,7 +128,7 @@ impl Plan {
     }
 
     pub fn tell_maps(&self) -> BS<String> {
-        self.spots.iter().filter(|s| s.tell).map(|s| s.file.clone()).collect()
+        self.spots.iter().filter(|s| s.tell.is_some()).map(|s| s.file.clone()).collect()
     }
 
     pub fn has_small_scene(&self) -> bool {
@@ -141,10 +141,11 @@ impl Plan {
         }
         let owned: usize = self.spots.iter().filter(|s| s.owned).count();
         let moved: usize = self.spots.iter().filter(|s| s.moved).count();
-        let tells: usize = self.spots.iter().filter(|s| s.tell).count();
+        let tells: usize = self.spots.iter().filter(|s| s.tell.is_some()).count();
+        let keys: usize = self.spots.iter().filter(|s| s.tell.is_some_and(|t| t.key)).count();
         let scenes: usize = self.spots.iter().filter(|s| s.scene).count();
         Some(format!(
-            "Enemy items: {} enemies in {} map files hold an item that appears at their spot when they die, in place of their own drop ({} with a camera reveal scene, {} through a copy of their room's own logic in {} graphs, {} through {} new logic groups, {} of those moved from the map's dynamic file to its static one). {} carry a visual tell while their item is not taken.",
+            "Enemy items: {} enemies in {} map files hold an item that appears at their spot when they die, in place of their own drop ({} with a camera reveal scene, {} through a copy of their room's own logic in {} graphs, {} through {} new logic groups, {} of those moved from the map's dynamic file to its static one). {} have a moth while their item is not taken, {} of them in the key look.",
             self.spots.len(),
             self.maps().len(),
             scenes,
@@ -153,7 +154,8 @@ impl Plan {
             self.spots.len() - owned,
             self.graphs.len(),
             moved,
-            tells
+            tells,
+            keys
         ))
     }
 }
@@ -163,8 +165,8 @@ pub fn members<'a>(ed: &'a Ed, loc: &str) -> Vec<&'a Pl> {
     kept(ed, found)
 }
 
-pub(crate) fn holders(ed: &Ed, items: &[Item]) -> BS<String> {
-    items.iter().filter(|i| !i.junk).flat_map(|i| members(ed, &i.loc)).map(|p| p.id.clone()).collect()
+pub(crate) fn holders(ed: &Ed, items: &[Item]) -> BM<String, bool> {
+    items.iter().flat_map(|i| members(ed, &i.loc).into_iter().map(|p| (p.id.clone(), !i.junk))).collect()
 }
 
 fn in_file(id: &str, f: &str) -> bool {
@@ -395,13 +397,13 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
         let lift: f32 = if extra.has(j.actor) { lifts.pack(j.actor)?.unwrap_or(0.0) } else { 0.0 };
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
-        let tell: bool = j.pot.is_none() && !j.junk;
+        let tell: Option<Look> = j.pot.is_none().then_some(Look { kind: &MOTH, key: !j.junk });
         let use_scene: bool = j.pot.is_none() && scene::needs_cutscene(&kind, j.p.pos, spot);
         let small_scene: bool = use_scene && j.junk;
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
             let mut check: Vec<u64> = vec![ph];
-            if tell {
+            if tell.is_some() {
                 check.push(tell_hash(j.h));
             }
             for n in check {
@@ -414,8 +416,8 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
             }
             let l: &mut Vec<Node> = list(y)?;
             l.push(pickup(j.actor, ph, at, room.clone(), &fl));
-            if tell {
-                l.push(tell_actor(TELL, tell_hash(j.h), tell_at, room.clone(), &fl));
+            if let Some(t) = tell {
+                l.push(tell_actor(&t.name(),tell_hash(j.h), tell_at, room.clone(), &fl));
             }
             if use_scene {
                 let (req, anc, _, _): (Node, Node, u64, u64) = scene::actors(j.h, ph, at, room, scene::event_for(j.junk));
@@ -450,8 +452,8 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
             } else {
                 reveals.push(None);
             }
-            if s.tell {
-                let tid: String = id_for(TELL, &format!("{SEED} {stat} {} tell", s.hash), &taken);
+            if let Some(t) = s.tell {
+                let tid: String = id_for(&t.name(),&format!("{SEED} {stat} {} tell", s.hash), &taken);
                 taken.push(tid.clone());
                 refs.push((tid.clone(), tell_hash(s.hash)));
                 tells.push(Some(tid));
@@ -504,8 +506,8 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
                 } else {
                     reveals.push(None);
                 }
-                if s.tell {
-                    let tid: String = id_for(TELL, &format!("{SEED} {stat} {} tell", s.hash), &taken);
+                if let Some(t) = s.tell {
+                    let tid: String = id_for(&t.name(),&format!("{SEED} {stat} {} tell", s.hash), &taken);
                     taken.push(tid.clone());
                     refs.push((tid.clone(), tell_hash(s.hash)));
                     tells.push(Some(tid));
@@ -970,11 +972,19 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
         let z: Vec<u8> = quick_redead(&raw)?;
         put_out(outs, REDEAD_DEATH.to_string(), raw.len(), z);
     }
+    let moths: Vec<Look> = looks().filter(|l| plan.spots.iter().any(|s| s.tell == Some(*l))).collect();
+    if !moths.is_empty() {
+        look::stage(rf, outs, &moths)?;
+        pack::stage(rf, work, outs, &moths)?;
+    }
     Ok(())
 }
 
 pub fn sources() -> Vec<String> {
-    vec![logic::GRAPH.to_string(), crate::pickup_pack::rows::ACTOR_INFO.to_string(), REDEAD_DEATH.to_string(), scene::FLOW_PATH.to_string()]
+    let mut out: Vec<String> = vec![logic::GRAPH.to_string(), REDEAD_DEATH.to_string(), scene::FLOW_PATH.to_string(), crate::pickup_pack::pack_of(MOTH.from), crate::pickup_pack::tag::TAG.to_string()];
+    out.extend(pack::TABLES.iter().map(|t| t.to_string()));
+    out.extend(look::sources(&Look { kind: &MOTH, key: true }));
+    out
 }
 
 #[cfg(test)]
