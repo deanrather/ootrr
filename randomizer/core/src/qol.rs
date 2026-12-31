@@ -16,6 +16,9 @@ pub mod tower_escape;
 pub mod bunny;
 pub mod navi_return;
 pub mod owl;
+pub mod owl_exit;
+pub mod owl_flight;
+pub mod owl_land;
 pub mod poe;
 pub mod skip;
 
@@ -196,8 +199,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let poe: bool = flag(POE);
     let big_chests: bool = flag(chest_anim::SETTING);
     let blocks: bool = flag(blocks::SETTING);
-    // More owl rides was retired (settings::list::RETIRED): always off, also for old settings.
-    let owls: bool = false;
+    let owls: bool = flag(owl::SETTING);
     let suns_skulls: bool = flag(night_skulls::SUNS);
     let any_fish: bool = true;
     let free_scarecrow: bool = flag(scarecrow::SETTING);
@@ -267,6 +269,7 @@ pub fn files() -> Vec<String> {
     out.push(bunny::ADULT_FILE.to_string());
     out.extend(chest_anim::files().iter().map(|s| s.to_string()));
     out.extend(blocks::files());
+    out.extend(owl::files());
     out.push(dampe_day::FILE.to_string());
     out.push(dampe_day::MODULE.to_string());
     out
@@ -678,6 +681,7 @@ mod tests {
             ("faster_chests", Value::Bool(true)),
             (blocks::SETTING, Value::Bool(true)),
             (dampe_day::SETTING, Value::Bool(true)),
+            (owl::SETTING, Value::Bool(true)),
             ("skip_intro", Value::Bool(true)),
         ]);
         let out: std::path::PathBuf = built(&root, &s, "qol all", "OOTRR Qol All Test");
@@ -698,7 +702,7 @@ mod tests {
     #[test]
     fn the_file_list_is_complete_and_unique() {
         let v: Vec<String> = files();
-        assert_eq!(v.len(), 35);
+        assert_eq!(v.len(), 45);
         let mut w: Vec<String> = v.clone();
         w.sort();
         w.dedup();

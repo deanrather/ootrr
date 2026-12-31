@@ -6,9 +6,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// still imports, with a warning that its value is ignored, and no setting may reuse them.
 /// 55 and 92 (remake only chests and pots) now follow Chests, Pots and Crates. 53 (the trade hand
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
-/// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
-/// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 23] = [
+pub const RETIRED: [(u16, &str); 22] = [
     (crate::difficulty::GOHMA_LASER_NUM, crate::difficulty::GOHMA_LASER),
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
@@ -20,7 +18,6 @@ pub const RETIRED: [(u16, &str); 23] = [
     crate::difficulty::enhance_enemies::OLD_FEINTS,
     crate::open_world::trade_shuffle::OLD,
     crate::slice::skulls::OLD,
-    (crate::qol::owl::NUM, crate::qol::owl::SETTING),
     (55, "shuffle_remake_chests"),
     (63, "shop_deal_gear"),
     (92, "shuffle_remake_pots"),
@@ -848,6 +845,10 @@ pub fn build() -> Schema {
     s.push(
         Setting::toggle(141, crate::qol::blocks::SETTING, "world", "Faster sliding blocks", false)
             .tip("Blocks and Goron statues slide twice as fast."),
+    );
+    s.push(
+        Setting::toggle(crate::qol::owl::NUM, crate::qol::owl::SETTING, "world", "More owl rides", false)
+            .tip(crate::qol::owl::NOTE),
     );
     s.push(
         Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)

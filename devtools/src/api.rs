@@ -409,6 +409,10 @@ impl Api {
         self.longshot_mod.as_deref().ok_or_else(|| Fail::new(404, "requires --longshot-mod"))
     }
 
+    fn flight_drafts(&self) -> Option<PB> {
+        crate::flights::file(self.longshot_mod.as_deref(), self.current_data_dir().as_deref())
+    }
+
     fn gs_paths(&self) -> Hr<gs::Paths> {
         let dd: Option<PB> = self.current_data_dir();
         gs::find(&gs::dirs(dd.as_deref(), self.longshot_mod.as_deref()))
@@ -2155,6 +2159,14 @@ impl Api {
                     Answer::json(&self.with(|s| crate::water::one(&mut s.lib, map, at))?)
                 }
             }
+            "/api/flights" => {
+                let f: Option<PB> = self.flight_drafts();
+                Answer::json(&self.with(|s| Ok(crate::flights::list(&mut s.lib, f.as_deref())))??)
+            }
+            "/api/flights/clearance" => {
+                let (id, f, names): (&str, Option<PB>, Arc<Names>) = (p("id")?, self.flight_drafts(), self.names()?);
+                Answer::json(&self.with(|s| Ok(crate::flights::check(&mut s.lib, &names, f.as_deref(), id)))??)
+            }
             "/api/gs/state" => Answer::json(&self.gs_state()?),
             "/api/gs/map" => Answer::json(&self.gs_map(p("name")?)?),
             "/api/logic-win/target" => {
@@ -2562,6 +2574,14 @@ impl Api {
                 self.silver_post(&j)?
             }
             "/api/silver/game" => Answer::json(&self.silver_game(&j)?),
+            "/api/flights/preview" | "/api/flights/save" => {
+                let keep: bool = r.path == "/api/flights/save" || crate::flights::wants_save(&j);
+                if keep && r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("owl flight drafts are saved from this program's own page only"));
+                }
+                let (f, names): (Option<PB>, Arc<Names>) = (self.flight_drafts(), self.names()?);
+                Answer::json(&self.with(|s| Ok(crate::flights::preview(&mut s.lib, &names, f.as_deref(), &j, keep)))??)
+            }
             "/api/recolor/game" => Answer::json(&self.recolor_game(&j)?),
             "/api/lighting/config" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {

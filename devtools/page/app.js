@@ -103,15 +103,15 @@ function setFov(deg) {
 }
 if ($("fov")) $("fov").addEventListener("change", e => setFov(e.target.value));
 function frame() {
-  const w = gl.canvas.width, h = gl.canvas.height;
-  if (S.mode === "2d") {
+  const w = gl.canvas.width, h = gl.canvas.height, pov = window.OwlFlights ? window.OwlFlights.view() : null;
+  if (S.mode === "2d" && !pov) {
     const e = [S.t[0], S.t[1] + 500, S.t[2]], f = [0, -1, 0], r = [cos(S.yaw), 0, -sin(S.yaw)], u = [-sin(S.yaw), 0, -cos(S.yaw)];
     const oh = Math.max(0.5, S.d * Math.tan(FOV / 2)), ow = oh * w / h, near = -4000, far = 6000, sz = 2 / (far - near);
     return { ortho: true, e, f, r, u, w, h, ow, oh, k: 1 / oh, ax: 1 / ow, near, far,
       m: new Float32Array([r[0] / ow, u[0] / oh, f[0] * sz, 0, r[1] / ow, u[1] / oh, f[1] * sz, 0, r[2] / ow, u[2] / oh, f[2] * sz, 0, 0, 0, -(far + near) / (far - near), 1]) };
   }
-  const e = eye(), f = fwd(), r = rightv(), u = upv();
-  const k = 1 / Math.tan(FOV / 2), near = S.mode === "fly" ? 0.1 : Math.max(0.1, S.d * 0.01), far = 12000;
+  const { e, f, r, u } = pov || { e: eye(), f: fwd(), r: rightv(), u: upv() };
+  const k = 1 / Math.tan((pov ? pov.fov : FOV) / 2), near = pov || S.mode === "fly" ? 0.1 : Math.max(0.1, S.d * 0.01), far = 12000;
   return { ortho: false, e, f, r, u, w, h, k, ax: k * h / w, near, far,
     m: new Float32Array([r[0] * k * h / w, u[0] * k, f[0] * (far + near) / (far - near), f[0], r[1] * k * h / w, u[1] * k, f[1] * (far + near) / (far - near), f[1],
       r[2] * k * h / w, u[2] * k, f[2] * (far + near) / (far - near), f[2], 0, 0, -2 * far * near / (far - near), 0]) };
@@ -300,8 +300,10 @@ function draw() {
     gl.uniform1f(G.alpha, mainAlpha); gl.drawArrays(shape, 0, set.n);
     if (mainAlpha < 0.999) { gl.depthMask(true); gl.disable(gl.BLEND); }
   }
+  if (window.OwlFlights) window.OwlFlights.drawLines(F);
   gl.bindVertexArray(null);
   labels(F);
+  if (window.OwlFlights) window.OwlFlights.drawMarks(F, l2);
   drawMinimap(F);
   return drawn;
 }
@@ -1112,6 +1114,8 @@ function status() {
 function hashText() {
   const n = v => +v.toFixed(3), p = new URLSearchParams();
   if (S.map) p.set("map", S.map.name);
+  const flight = window.OwlFlights ? window.OwlFlights.hashId() : "";
+  if (flight) p.set("flight", flight);
   p.set("cam", [S.mode, ...S.t.map(n), n(S.d), n(S.yaw), n(S.pitch)].join(","));
   p.set("show", Object.keys(TAGS).filter(k => k !== "base" && !FIXED.has(k) && S.on[k]).join(","));
   p.set("kinds", KINDS.filter(k => S.on[kindTag(k.id)]).map(k => k.id).join(","));
@@ -1168,7 +1172,8 @@ function readHash() {
 }
 function applyMapHash() {
   const h = readHash(); showFilters(); rebuild(); showMods();
-  if (h.map && S.maps.length && (!S.map || h.map !== S.map.name)) openMap(h.map, h.view);
+  if (S.maps.length && window.OwlFlights && window.OwlFlights.wants()) window.OwlFlights.applyHash(h);
+  else if (h.map && S.maps.length && (!S.map || h.map !== S.map.name)) openMap(h.map, h.view);
   else { if (h.view) { Object.assign(S, h.view); modeShow(); cutShow(); touch(); } if (S.sel >= 0) select(S.sel); }
 }
 $("label").append(...Object.entries(LABELS).map(([value, text]) => el("option", { value, textContent: "Names: " + text })));

@@ -120,6 +120,14 @@ button.dt-linkbtn:hover, a.dt-linkbtn:hover { background: #2d4c73; }
 #gs-badge { font-variant-numeric: tabular-nums; }
 #gs-panel { display: none; width: 490px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
 #gs-panel.open { display: block; }
+#owl-panel { display: none; width: 360px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
+#owl-panel.open { display: block; }
+#owl-panel select, #owl-panel textarea, #owl-panel input[type=text], #owl-panel input[type=range] { width: 100%; }
+#owl-panel textarea { height: 130px; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 6px; font: 12px ui-monospace, Consolas, monospace; }
+#owl-panel section { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+#owl-panel .owl-dl { display: grid; grid-template-columns: 120px 1fr; gap: 3px 8px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+#owl-panel .owl-key { height: 8px; border-radius: 4px; margin-top: 6px; }
+#owl-panel button:disabled { opacity: .5; cursor: not-allowed; }
 #gs-panel .gs-prog { height: 7px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; margin: 4px 0; overflow: hidden; }
 #gs-panel .gs-prog span { display: block; height: 100%; background: #ffd23f; }
 #gs-panel .gs-path { font-size: 11px; overflow-wrap: anywhere; }
@@ -1285,6 +1293,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
       <button id="em-btn" style="display:none" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
       <button id="gs-btn" style="display:none" aria-label="Gold Skulltulas" title="Gold Skulltula pool editor: add custom spots to each area's pool, test them in game and save them to gs_positions.json">Skulltulas <span id="gs-badge"></span></button>
       <button id="sv-btn" style="display:none" aria-label="Silver Rupees" title="Silver rupee room editor: capture 5 rupee spots and timer switch via Longshot 4 and save to silver_rupee_rooms.json">Silver Rupees <span id="sv-badge"></span></button>
+      <button id="owl-btn"title="Show the owl's flight paths on the map, play them, and make new ones from waypoints">Owl Flights</button>
       <button id="lw-btn" title="Floating logic rules editor for whatever you select on the map">Rules</button>
       <button id="hz-btn" style="display:none" title="Extra Hazards map editor: place, size, orient, test in game, and save hazards to extra_hazards.json">Hazards <span id="hz-badge"></span></button>
       <span id="edmode-wrap" style="display:none"><button id="edmode-btn" title="Toggle live in-game Editor Mode across Enemies, Gates, Gold Skulltulas, and Silver Rupees">Editor Mode</button><select id="edmode-select" aria-label="Editor render mode" title="In-game preview render mode"><option value="bbox">Bounding Box</option><option value="static">Static Model</option><option value="actor">Actual Actor</option></select></span>
@@ -1382,6 +1391,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
       </details>
     </div>
     <div id="gs-panel"></div>
+    <div id="owl-panel"></div>
     <div id="sv-panel"></div>
     <div id="hz-panel"></div>
     <div id="unc-panel"></div>
@@ -1851,6 +1861,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 <script src="hazard-edit.js"></script>
 <script src="copy.js"></script>
 <script src="gs.js"></script>
+<script src="flights.js"></script>
 <script src="logic-win.js"></script>
 <script src="silver.js"></script>
 <script src="recolor.js"></script>
