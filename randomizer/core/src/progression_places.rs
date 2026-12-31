@@ -2,6 +2,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::error::{Error as E, Res};
 use crate::key_items::candidate;
+pub use crate::key_items::candidate as progression;
 use crate::logic_items::ItemId;
 use crate::settings::model::{Cond as Cd, Dep as Dp, Setting, Value as Va};
 use crate::settings::Settings;
