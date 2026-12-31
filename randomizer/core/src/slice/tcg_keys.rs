@@ -1181,7 +1181,7 @@ mod tests {
 
     fn add_both(b: &mut Bf) {
         let _: usize = crate::dungeon_credit::gets::add_key_sweep(b, &[sweep_credit()]).unwrap();
-        let _: usize = crate::key_log::add_get_check(b, &quest()).unwrap();
+        let _: usize = crate::key_log::add_get_check(b, &[], &quest()).unwrap();
     }
 
     #[test]
