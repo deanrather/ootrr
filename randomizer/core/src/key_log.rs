@@ -31,7 +31,7 @@ pub use content::{cards, Plan, PLACES};
 pub use quest::{Objective, Quest, Task};
 pub use tally::{tag as tally_tag, Tally};
 
-use card::{done_exp, Kind as Ck, Rule, ANY_FLAG, DONE, OURS, STEP};
+use card::{done_exp, Kind as Ck, Rule, ANY_FLAG, DONE, STEP};
 
 pub const MENU_PACK: &str = "Pack/Bootup.Nin_Ounce_NVN2.pack.zs";
 pub const MENU_FILE: &str = "Game/UI/ChallengeMenu/ChallengeMenuTable/ChallengeMenuTable.game__ui__ChallengeMenuTable.bgyml";
@@ -43,7 +43,7 @@ pub const INTRO: &str = "OOTRRKeyIntro";
 pub const GET_FLOW: &str = "GetPouchContent";
 pub const GET_CHECK: &str = "OOTRREventCheck";
 const WINDOW_PREFIX: &str = "OpenGetWindow";
-const HOOKS: [(&str, &str, &str); 2] = [("Dm_FairyFountain_Din", "GreatFairy_Disappear", "Event65"), ("Common_Dungeon_WarpFromBossArea", "DungeonWarp_Choices", "Event27")];
+const BOSS_WARP: (&str, &str, &str) = ("Common_Dungeon_WarpFromBossArea", "DungeonWarp_Choices", "Event27");
 const ROW_ID: &str = "__RowId";
 const TEMPLATE_ROW: &str = "Work/Challenge/SubEvent_GetMelodySun.game__challenge__Challenge.gyml";
 const TEMPLATE_FLAG: &str = "Step_SubEvent_GetMelodySun";
@@ -156,13 +156,11 @@ pub fn edit_table(y: &mut Byml, cards: &[Card]) -> Res<usize> {
 
 pub fn quiet_steps(y: &mut Byml) -> Res<usize> {
     let rows: &mut Vec<Node> = y.root.as_arr_mut().ok_or(Error::Format("key log: the quest table is not a list"))?;
-    let ours: String = format!("Work/Challenge/{OURS}");
     let mut seen: usize = 0;
     let mut n: usize = 0;
     for r in rows.iter_mut() {
-        let mine: bool = id_of(r).starts_with(&ours);
         let Some(steps) = r.get_mut("Steps").and_then(Node::as_arr_mut) else { continue };
-        for st in steps.iter_mut().filter(|st| !(mine && st.get("Name").and_then(Node::as_str) == Some(STEP))) {
+        for st in steps.iter_mut() {
             match st.get(QUIET) {
                 Some(Node::Bool(true)) => seen += 1,
                 Some(Node::Bool(false)) => {
@@ -537,13 +535,13 @@ pub fn add_update(b: &mut Bf, cards: &[Card], evs: &[Ev]) -> Res<u16> {
     let (a, x): (u16, u16) = crate::start_state::slot(f, "ChallengeSystemActor", "EventExecuteProgressChallengeStep")?;
     let (last, first): (Vec<&Card>, Vec<&Card>) = cards.iter().filter(|c| c.step == STEP).partition(|c| c.intro);
     let mut main: u16 = NONE;
-    for (name, show) in [(INTRO, true), (UPDATE, false)] {
+    for name in [INTRO, UPDATE] {
         let mut next: u16 = NONE;
         for e in evs.iter().rev() {
             next = add_event(f, e, a, x, next)?;
         }
         for c in first.iter().chain(&last).rev() {
-            let track: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(&c.id, STEP, show && c.intro)) })?;
+            let track: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&c.id, STEP)) })?;
             next = if c.done.is_some() {
                 let done: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&c.id, DONE)) })?;
                 rule_switch(f, &c.id, done, track)?
@@ -603,9 +601,8 @@ pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
         crate::story_skip::stage_late(rf, late, work, GET_FLOW, |b| add_get_check(b, &log.cards, &log.events).map(|_| ()))?;
     }
     if ruled(&log.cards).next().is_some() {
-        for (flow, entry, before) in HOOKS {
-            crate::story_skip::stage_late(rf, late, work, flow, |b| add_hook(b, flow, entry, before).map(|_| ()))?;
-        }
+        let (flow, entry, before): (&str, &str, &str) = BOSS_WARP;
+        crate::story_skip::stage_late(rf, late, work, flow, |b| add_hook(b, flow, entry, before).map(|_| ()))?;
     }
     crate::story_skip::stage_late(rf, late, work, crate::start_state::FLOW, hook_opening)?;
     Ok(())
@@ -613,6 +610,7 @@ pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
 
 #[cfg(test)]
 mod tests {
+    use super::card::OURS;
     use super::*;
     use crate::boss_souls::{Mode, MODES};
     use crate::slice::silver;
@@ -756,25 +754,29 @@ mod tests {
     }
 
     #[test]
-    fn every_quest_step_stops_the_next_objective_card() {
+    fn bug_no_quest_step_shows_a_new_event_message_on_a_map_load() {
         let Some(mut rf) = real() else { return };
-        let mut y: Byml = rf.read_byml(TABLE).unwrap();
-        let before: usize = y.root.as_arr().unwrap().len();
-        let v: Vec<Card> = everything();
-        edit_table(&mut y, &v).unwrap();
-        assert!(quiet_steps(&mut y).unwrap() > 100);
-        let rows: &[Node] = y.root.as_arr().unwrap();
-        assert_eq!(rows.len(), before + v.len());
-        for r in rows {
-            let q: Vec<bool> = quiet(r);
-            assert!(!q.is_empty(), "{} has no steps", id_of(r));
-            if id_of(r).starts_with(&format!("Work/Challenge/{OURS}")) {
-                assert_eq!(q, vec![true, false], "{}", id_of(r));
-            } else {
-                assert!(q.iter().all(|b| *b), "{} still shows the card", id_of(r));
+        let base: Byml = rf.read_byml(TABLE).unwrap();
+        let before: usize = base.root.as_arr().unwrap().len();
+        for v in mixes() {
+            let mut y: Byml = base.clone();
+            edit_table(&mut y, &v).unwrap();
+            assert!(quiet_steps(&mut y).unwrap() > 100);
+            let rows: &[Node] = y.root.as_arr().unwrap();
+            assert_eq!(rows.len(), before + v.len());
+            for r in rows {
+                let q: Vec<bool> = quiet(r);
+                assert!(!q.is_empty() && q.iter().all(|b| *b), "{} still shows the message: {q:?}", id_of(r));
             }
+            for c in v.iter().filter(|c| c.kind != Ck::Child) {
+                let r: &Node = rows.iter().find(|r| id_of(r) == row_id(&c.id)).unwrap();
+                let names: Vec<&str> = r.get("Steps").and_then(Node::as_arr).unwrap().iter().filter_map(|s| s.get("Name").and_then(Node::as_str)).collect();
+                assert_eq!((names, quiet(r)), (vec!["Ready", STEP], vec![true, true]), "{}", c.id);
+            }
+            assert_eq!(quiet_steps(&mut y).unwrap(), 0);
         }
-        assert_eq!(quiet_steps(&mut y).unwrap(), 0);
+        let kinds: Vec<Ck> = mixes().concat().iter().map(|c| c.kind).collect();
+        assert!(kinds.contains(&Ck::Header) && kinds.contains(&Ck::Single));
     }
 
     #[test]
@@ -1080,19 +1082,19 @@ mod tests {
     }
 
     #[test]
-    fn the_boot_update_asks_every_tracking_card_once_and_only_the_opening_shows_the_dungeon_keys_card() {
+    fn the_opening_and_the_boot_update_ask_every_tracking_card_once_and_show_no_card() {
         let Some(mut rf) = real() else { return };
         let raw: Vec<u8> = rf.read_zs(&format!("Event/EventFlow/{BOOT_FLOW}.bfevfl.zs")).unwrap();
         for v in mixes() {
             let mut b: Bf = Bf::parse(&raw).unwrap();
             add_update(&mut b, &v, &goals()).unwrap();
-            for (entry, ui) in [(INTRO, 0), (UPDATE, 1)] {
+            for entry in [INTRO, UPDATE] {
                 let mut want: Vec<Ask> = Vec::new();
                 for c in v.iter().filter(|c| c.step == STEP && !c.intro) {
                     want.extend(c.done.iter().map(|_| (c.id.clone(), DONE.to_string(), 1)));
                     want.push((c.id.clone(), STEP.to_string(), 1));
                 }
-                want.push(("OOTRR_DungeonKeys".to_string(), STEP.to_string(), ui));
+                want.push(("OOTRR_DungeonKeys".to_string(), STEP.to_string(), 1));
                 let rules: Vec<String> = ruled(&v).map(|(c, _)| done_exp(&c.id)).collect();
                 assert_eq!(boot_asks(&b, entry), (want, rules), "{entry}");
             }
@@ -1163,36 +1165,81 @@ mod tests {
     }
 
     #[test]
-    fn feat_the_great_fairy_and_the_boss_warp_run_the_get_check_once_before_their_hook_event() {
+    fn feat_the_boss_warp_runs_the_get_check_once_before_its_question() {
         let Some(mut rf) = real() else { return };
-        for ((flow, entry, before), index) in HOOKS.into_iter().zip([522u16, 22]) {
-            let old: Bf = game_flow(&mut rf, flow);
-            let was: &Flow = flow_of(&old, flow);
-            assert_eq!(was.events[usize::from(index)].name, before);
-            let main = |f: &Flow| -> u16 { f.entries.iter().find(|e| e.name == entry).unwrap().main };
-            let into = |f: &Flow, to: u16| -> BS<u16> { (0..f.events.len()).filter(|&i| f.events[i].kind.nexts().contains(&to)).map(|i| i as u16).collect() };
-            let ways: BS<u16> = into(was, index);
-            assert!(ways.is_subset(&was.reach([main(was)])), "{flow}: only {entry} leads to the hook");
-            let mut b: Bf = old.clone();
-            assert!(add_hook(&mut b, flow, entry, before).unwrap());
-            let f: &Flow = flow_of(&b, flow);
-            let calls: Vec<u16> = check_calls(f);
-            let [call] = calls.as_slice() else { panic!("{flow}: {calls:?}") };
-            assert_eq!(f.events[usize::from(*call)].kind, Kind::Sub { next: index, params: None, flow: GET_FLOW.to_string(), entry: GET_CHECK.to_string() });
-            assert_eq!(into(f, index), BS::from([*call]));
-            assert_eq!(into(f, *call), ways);
-            assert_eq!(main(f), if main(was) == index { *call } else { main(was) });
-            for (e, o) in f.entries.iter().zip(&was.entries) {
-                let mut subs: Vec<u16> = o.subs.clone();
-                subs.extend((e.name == entry).then_some(*call));
-                assert_eq!(e.subs, subs, "{flow}:{}", e.name);
+        let (flow, entry, before): (&str, &str, &str) = BOSS_WARP;
+        let index: u16 = 22;
+        let old: Bf = game_flow(&mut rf, flow);
+        let was: &Flow = flow_of(&old, flow);
+        assert_eq!(was.events[usize::from(index)].name, before);
+        let main = |f: &Flow| -> u16 { f.entries.iter().find(|e| e.name == entry).unwrap().main };
+        let into = |f: &Flow, to: u16| -> BS<u16> { (0..f.events.len()).filter(|&i| f.events[i].kind.nexts().contains(&to)).map(|i| i as u16).collect() };
+        assert_eq!((main(was), into(was, index)), (index, BS::new()), "only {entry} leads to the hook");
+        let mut b: Bf = old.clone();
+        assert!(add_hook(&mut b, flow, entry, before).unwrap());
+        let f: &Flow = flow_of(&b, flow);
+        let calls: Vec<u16> = check_calls(f);
+        let [call] = calls.as_slice() else { panic!("{calls:?}") };
+        assert_eq!(f.events[usize::from(*call)].kind, Kind::Sub { next: index, params: None, flow: GET_FLOW.to_string(), entry: GET_CHECK.to_string() });
+        assert_eq!((main(f), into(f, index)), (*call, BS::from([*call])));
+        for (e, o) in f.entries.iter().zip(&was.entries) {
+            let mut subs: Vec<u16> = o.subs.clone();
+            subs.extend((e.name == entry).then_some(*call));
+            assert_eq!(e.subs, subs, "{}", e.name);
+        }
+        assert_eq!(f.events.len(), was.events.len() + 1);
+        b.write_checked().unwrap();
+        let once: Bf = b.clone();
+        assert!(!add_hook(&mut b, flow, entry, before).unwrap());
+        assert_eq!(b, once, "a second patch adds nothing");
+        assert!(add_hook(&mut old.clone(), flow, entry, "Nope").unwrap_err().to_string().contains("Nope"));
+    }
+
+    fn warp_calls(b: &Bf) -> BS<(String, String)> {
+        use crate::story_skip::ENDING_FLOW;
+        let f: &Flow = flow_of(b, ENDING_FLOW);
+        let mut out: BS<(String, String)> = BS::new();
+        for e in &f.entries {
+            for i in f.reach([e.main]) {
+                match &f.events[usize::from(i)].kind {
+                    Kind::Sub { flow, entry, .. } | Kind::SubSwitch { flow, entry, .. } if flow == BOSS_WARP.0 => {
+                        out.insert((e.name.clone(), entry.clone()));
+                    }
+                    _ => {}
+                }
             }
-            assert_eq!(f.events.len(), was.events.len() + 1);
-            b.write_checked().unwrap();
-            let once: Bf = b.clone();
-            assert!(!add_hook(&mut b, flow, entry, before).unwrap());
-            assert_eq!(b, once, "a second patch adds nothing");
-            assert!(add_hook(&mut old.clone(), flow, entry, "Nope").unwrap_err().to_string().contains("Nope"));
+        }
+        out
+    }
+
+    #[test]
+    fn feat_the_boss_warp_hook_is_still_reached_after_the_earlier_build_edits() {
+        use crate::story_skip::{patch_endings, patch_fire_ending, patch_reward_gives, stage_late, SceneGive, ENDING_FILE, ENDING_FLOW, REWARD_SCENES};
+        let Some(mut rf) = real() else { return };
+        let work: &std::path::Path = std::path::Path::new("no staged folder");
+        let mut late: Vec<Out> = Vec::new();
+        let gives: Vec<(&str, &[&str], SceneGive)> = REWARD_SCENES.iter().map(|(_, scene, extra)| (*scene, *extra, SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None, bag: crate::bombchu_bag::Bag::One })).collect();
+        stage_late(&mut rf, &mut late, work, ENDING_FLOW, |b| {
+            patch_endings(b)?;
+            patch_fire_ending(b)?;
+            patch_reward_gives(b, &gives)
+        })
+        .unwrap();
+        crate::entr::blue_warp::stage(&mut rf, &crate::entr::data::load().unwrap(), &crate::entr::layout::Layout::vanilla(), &crate::entr::blue_warp::SAME, &mut late, work).unwrap();
+        stage_flows(&mut rf, &mut late, work, &Log { cards: quest_cards(), events: Vec::new(), grow: true }).unwrap();
+        let mut built = |p: &str| -> Bf { Bf::parse(&rf.zs.decompress(&late.iter().find(|o| o.path == p).unwrap().z).unwrap()).unwrap() };
+        let ending: Bf = built(ENDING_FILE);
+        let warp: Bf = built(&format!("Event/EventFlow/{}.bfevfl.zs", BOSS_WARP.0));
+        let calls: BS<(String, String)> = warp_calls(&ending);
+        assert_eq!(calls, warp_calls(&game_flow(&mut rf, ENDING_FLOW)), "a build edit cut a boss scene off from the warp question");
+        assert!(!calls.is_empty());
+        let f: &Flow = flow_of(&warp, BOSS_WARP.0);
+        let main = |name: &str| -> u16 { f.entries.iter().find(|e| e.name == name).unwrap().main };
+        let check: BS<u16> = check_calls(f).into_iter().collect();
+        assert!(!f.reach([main(BOSS_WARP.1)]).is_disjoint(&check));
+        for (scene, entry) in &calls {
+            let asks: bool = f.reach([main(entry)]).iter().any(|&i| matches!(&f.events[usize::from(i)].kind, Kind::SubSwitch { flow, entry, .. } if flow.is_empty() && entry == BOSS_WARP.1));
+            assert!(asks || entry == BOSS_WARP.1, "{scene} asks {entry}, which skips the hook");
         }
     }
 
@@ -1307,7 +1354,7 @@ mod tests {
     fn feat_only_a_ruled_card_or_a_goal_event_stages_the_get_check_and_every_event_can_load_it() {
         let Some(mut rf) = real() else { return };
         let path = |n: &str| -> String { format!("Event/EventFlow/{n}.bfevfl.zs") };
-        let hooks: Vec<String> = HOOKS.iter().map(|h| path(h.0)).collect();
+        let hook: String = path(BOSS_WARP.0);
         let plain: Vec<Card> = unruled(everything());
         let mut counted: Vec<Card> = plain.clone();
         counted[0].tally = Some(medals(None));
@@ -1317,7 +1364,8 @@ mod tests {
             stage_flows(&mut rf, &mut late, std::path::Path::new("no staged folder"), &log).unwrap();
             let has = |p: &str| -> bool { late.iter().any(|o| o.path == p) };
             assert_eq!(has(&path(GET_FLOW)), get);
-            assert!(hooks.iter().all(|p| has(p) == extra));
+            assert_eq!(has(&hook), extra);
+            assert!(!has(&path("Dm_FairyFountain_Din")));
             if !extra {
                 continue;
             }
