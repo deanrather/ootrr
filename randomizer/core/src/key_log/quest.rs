@@ -3,7 +3,7 @@ use std::collections::BTreeSet as BS;
 use super::any_of::AnyOf;
 use super::at_least::AtLeast;
 use super::card::{check_all, Card, Kind, Line, Rule, OURS, STEP};
-use super::tally::Tally;
+use super::tally::{goal_name, tag, Tally};
 use crate::error::{Error as E, Res};
 
 const PICK: &str = "Select an objective below.";
@@ -30,13 +30,17 @@ pub struct Quest {
     pub intro: bool,
     pub heading_override: Option<String>,
     pub done_override: Option<Rule>,
-    pub tally: Option<Tally>,
+    pub tallies: Vec<Tally>,
     pub any: Vec<AnyOf>,
     pub least: Vec<AtLeast>,
     pub objectives: Vec<Objective>,
 }
 
 impl Task {
+    pub fn count(what: &str, t: &Tally, of: usize) -> Res<Task> {
+        Ok(Task::Counter { done: goal_name(t), text: format!("{what}: {}/{of}", tag(t)?) })
+    }
+
     fn line(&self) -> Line {
         match self {
             Task::Counter { text, .. } => Line::Shown(text.clone()),
@@ -80,7 +84,7 @@ impl Quest {
             step: STEP,
             intro: false,
             done,
-            tally: None,
+            tallies: Vec::new(),
             any: Vec::new(),
             least: Vec::new(),
         }
@@ -120,7 +124,7 @@ pub fn lower(quests: &[Quest]) -> Res<Vec<Card>> {
         let mut cards: Vec<Card> = q.cards()?;
         if let Some(c) = cards.first_mut() {
             c.intro = q.intro;
-            c.tally = q.tally.clone();
+            c.tallies = q.tallies.clone();
             c.any = q.any.clone();
             c.least = q.least.clone();
         }
@@ -147,7 +151,7 @@ mod tests {
             intro: false,
             heading_override: None,
             done_override: None,
-            tally: None,
+            tallies: Vec::new(),
             any: Vec::new(),
             least: Vec::new(),
             objectives: (0..n).map(|i| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Fountain {i}"), tasks: vec![left(i)] }).collect(),
@@ -176,7 +180,7 @@ mod tests {
             step: STEP,
             intro: false,
             done: rule(&["Enough_Exp", "Flag_7"]),
-            tally: None,
+            tallies: Vec::new(),
             any: Vec::new(),
             least: Vec::new(),
         };
@@ -228,13 +232,13 @@ mod tests {
 
     #[test]
     fn feat_the_intro_mark_the_tally_and_the_formulas_of_a_quest_are_on_its_first_card_only() {
-        let t: Tally = Tally { name: "Test".to_string(), flags: vec!["Flag_0".to_string()], goal: Some(1) };
+        let tallies: Vec<Tally> = ["Test", "Other"].map(|n| Tally { name: n.to_string(), flags: vec!["Flag_0".to_string()], goal: Some(1) }).to_vec();
         let any: Vec<AnyOf> = vec![AnyOf::new("OOTRR_Two_Exp", &["A", "B"]), AnyOf::new("OOTRR_Other_Exp", &["A", "C"])];
         let least: Vec<AtLeast> = vec![AtLeast::new("OOTRR_Enough_Exp", "Count", 2)];
         for n in [1, 3] {
-            let v: Vec<Card> = lower(&[Quest { intro: true, tally: Some(t.clone()), any: any.clone(), least: least.clone(), ..quest("A", n) }]).unwrap();
-            assert_eq!((v[0].intro, v[0].tally.as_ref(), &v[0].any, &v[0].least), (true, Some(&t), &any, &least));
-            assert!(v[1..].iter().all(|c| !c.intro && c.tally.is_none() && c.any.is_empty() && c.least.is_empty()));
+            let v: Vec<Card> = lower(&[Quest { intro: true, tallies: tallies.clone(), any: any.clone(), least: least.clone(), ..quest("A", n) }]).unwrap();
+            assert_eq!((v[0].intro, &v[0].tallies, &v[0].any, &v[0].least), (true, &tallies, &any, &least));
+            assert!(v[1..].iter().all(|c| !c.intro && c.tallies.is_empty()&& c.any.is_empty() && c.least.is_empty()));
         }
     }
 

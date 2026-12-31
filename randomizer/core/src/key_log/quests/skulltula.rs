@@ -15,7 +15,7 @@ pub fn quests(_: &Plan) -> Res<Vec<Quest>> {
         intro: false,
         heading_override: None,
         done_override: None,
-        tally: None,
+        tallies: Vec::new(),
         any: Vec::new(),
         least: Vec::new(),
         objectives: vec![Objective { id: format!("{ID}_Objective"), name: format!("Tokens: {}/100", number_tag(TOKENS)?), tasks: REWARDS.iter().map(claim).collect() }],

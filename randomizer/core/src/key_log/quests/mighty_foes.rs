@@ -34,7 +34,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         intro: false,
         heading_override: None,
         done_override: None,
-        tally: None,
+        tallies: Vec::new(),
         any: vec![AnyOf::new(VOLVAGIA, &VOLVAGIAS)],
         least: Vec::new(),
         objectives: BOSSES.iter().zip(DEFEATS).map(|(b, f)| objective(b, f, p.souls.bosses().contains(b))).collect(),

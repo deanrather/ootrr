@@ -27,7 +27,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         intro: false,
         heading_override: None,
         done_override: None,
-        tally: Some(t),
+        tallies: vec![t],
         any: Vec::new(),
         least: Vec::new(),
         objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Friendly Cows".to_string(), tasks: vec![task] }],
@@ -56,7 +56,7 @@ mod tests {
             let n: usize = want.len();
             assert_eq!(c.lines, [Line::Shown(format!("Cows: {}/{n}", number_tag("OOTRR_Tally_Cows").unwrap()))]);
             let flags: Vec<String> = want.iter().map(|x| format!("HavePlayedEvent.Dm_StaffCredit_00{x}")).collect();
-            assert_eq!(c.tally, Some(Tally { name: "Cows".to_string(), flags, goal: Some(n as u16) }));
+            assert_eq!(c.tallies, [Tally { name: "Cows".to_string(), flags, goal: Some(n as u16) }]);
             assert_eq!(c.done, Rule::all([("OOTRR_Tally_Cows_Goal_Exp".to_string(), true)]));
         }
     }
