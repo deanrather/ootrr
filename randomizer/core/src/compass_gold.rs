@@ -83,7 +83,7 @@ pub fn stage_house_pickups(rf: &mut Romfs, work: &std::path::Path, outs: &mut Ve
         "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.zs",
         "Banc/KokiriForest/KokiriForest_Adult_Dynamic.bcett.byml.zs",
     ] {
-        crate::staging::edit_staged(rf, outs, work, map, false, |raw: &[u8]| {
+        crate::staging::edit_staged(rf, outs, work, map, true, |raw: &[u8]| {
             let mut b: Byml = Byml::parse(raw)?;
             let actors: &mut Vec<Node> = b.root.get_mut("Actors").and_then(Node::as_arr_mut).ok_or(E::Format("compass gold: KokiriForest map has no Actors"))?;
             for (idx, (pack, flag)) in packs.iter().enumerate() {
