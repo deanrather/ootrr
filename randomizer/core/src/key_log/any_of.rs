@@ -49,6 +49,8 @@ mod tests {
         assert_eq!(two.exp(), ("OOTRR_Two_Exp".to_string(), vec![read(0, "A"), read(0, "B"), or.clone()]));
         let three: AnyOf = AnyOf::new("OOTRR_Three_Exp", &["A", "B_Exp", "C"]);
         assert_eq!(three.exp().1, [read(0, "A"), read(10, "B_Exp"), or.clone(), read(0, "C"), or]);
+        let kills: AnyOf = AnyOf::new("OOTRR_Kills_Exp", &["HaveDefeatedEnemy_A", "HaveDefeatedEnemy_B"]);
+        assert_eq!(kills.exp().1, [read(10, "HaveDefeatedEnemy_A"), read(10, "HaveDefeatedEnemy_B"), tok(OP_OR, None)]);
         assert_eq!((two.fault(), three.fault()), (None, None));
     }
 
