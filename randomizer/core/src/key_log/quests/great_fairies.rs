@@ -23,6 +23,7 @@ pub fn quests(_p: &Plan) -> Res<Vec<Quest>> {
         id: ID.to_string(),
         name: "Great Fairies".to_string(),
         description: "Great Fairies wait in hidden fountains across Hyrule.\nSeek them out and receive their gifts.".to_string(),
+        intro: false,
         heading_override: None,
         done_override: None,
         tally: None,
