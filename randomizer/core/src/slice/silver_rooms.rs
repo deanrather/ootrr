@@ -22,6 +22,7 @@ pub const SHUTTER: &str = "DungeonSwitchShutterWithLockSet_3b94.logic.module";
 pub const READ: &str = "HoldGameDataGetBoolSimple";
 pub const NOT: &str = "OperateOR";
 pub const VANISH: &str = "Vanish";
+const PREFAB_DELETE: &str = "PrefabAllDelete";
 pub const BARS: &str = "InvalidLattice";
 pub const STAND_INS: usize = 5;
 pub const DEPTH: f32 = 40.0;
@@ -211,6 +212,24 @@ pub fn cut(a: &mut Ainb, r: &Room) -> Res<usize> {
     Ok(n)
 }
 
+fn keep_spots(a: &mut Ainb, r: &Room) -> Res<usize> {
+    let mut n: usize = 0;
+    for i in 0..a.els.len() {
+        let Some(src) = a.find_in(i, BOOL, PREFAB_DELETE).and_then(|g| a.input(BOOL, g)).filter(|x| x.src >= 0).map(|x| x.src as usize) else { continue };
+        let Some(fs) = (a.el_name(src) == NOT).then(|| or_reads(a, src)).flatten().filter(|fs| fs.iter().any(|f| r.solved.contains(&f.as_str()))) else { continue };
+        let [flag] = fs.iter().filter(|f| !r.solved.contains(&f.as_str())).collect::<Vec<&String>>()[..] else {
+            return Err(E::Msg(format!("silver: {} deletes a prefab on {fs:?}", r.logic)));
+        };
+        let [rd] = reads(a, flag)[..] else {
+            return Err(E::Msg(format!("silver: {} should read {flag} once", r.logic)));
+        };
+        crate::open_world::skips::relink_bool(a, i, PREFAB_DELETE, rd, 0)?;
+        mark_read(a, rd, 0)?;
+        n += 1;
+    }
+    Ok(n)
+}
+
 pub fn modules(r: &Room) -> Res<Vec<&'static str>> {
     let mut v: Vec<&'static str> = vec![r.logic];
     if let Hold::Lock(m, _, _) = hold(r)? {
@@ -225,6 +244,7 @@ pub fn module_bytes(raw: &[u8], r: &Room, path: &str) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if path == r.logic {
         cut(&mut a, r)?;
+        keep_spots(&mut a, r)?;
         if let Hold::Gate(flag) = hold(r)? {
             vanish(&mut a, r, flag)?;
         }
@@ -598,6 +618,12 @@ mod tests {
                             Hold::Gate(f) if k == BOOL && a.el_name(i) == COUNTER_EL && a.s(x.name) == VANISH => Some(reads(&a, f)[0] as i16),
                             _ => None,
                         };
+                        let keep_to: Option<i16> = (k == BOOL && a.s(x.name) == PREFAB_DELETE && x.src >= 0)
+                            .then(|| or_reads(&a, x.src as usize))
+                            .flatten()
+                            .filter(|fs| fs.iter().any(|f| r.solved.contains(&f.as_str())))
+                            .and_then(|fs| fs.into_iter().find(|f| !r.solved.contains(&f.as_str())))
+                            .map(|f| reads(&a, &f)[0] as i16);
                         let bare: bool = k == BOOL && a.el_name(i) == SHUTTER && bars(r).unwrap().is_some_and(|(m, n)| m == r.logic && a.s(x.name) == n);
                         if bare {
                             assert_eq!((x.val.clone(), y.src, y.val.clone()), (vec![1, 0, 0, 0], -1, vec![0, 0, 0, 0]), "{} {i}", r.tag);
@@ -605,6 +631,9 @@ mod tests {
                             assert_ne!(x.src, s, "{} {i}", r.tag);
                             assert_eq!((y.src, y.plug), (s, 0), "{} {i}", r.tag);
                             held += 1;
+                        } else if let Some(s) = keep_to {
+                            assert_ne!(x.src, s, "{} {i}", r.tag);
+                            assert_eq!((y.src, y.plug), (s, 0), "{} {i}", r.tag);
                         } else if k == BOOL && (set || ask) {
                             assert_eq!((y.src, y.val.clone()), (-1, vec![0, 0, 0, 0]), "{} {i}", r.tag);
                         } else {
@@ -1426,5 +1455,37 @@ mod tests {
         assert_eq!(a.input(BOOL, a.find_in(door, BOOL, "InvalidLatticePlusZ").unwrap()).unwrap().val, f(false));
         let e4: String = show_bars(&mut a, r, "InvalidLatticePlusZ").unwrap_err().to_string();
         assert_eq!(e4, format!("silver: the shutter of {} should hide its bars with a constant InvalidLatticePlusZ", r.tag));
+    }
+
+    #[test]
+    fn bug_precollected_silver_rupees_do_not_delete_room_spots() {
+        let Some(root) = root() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        for r in &ROOMS {
+            for m in modules(r).unwrap() {
+                let raw: Vec<u8> = rf.read(m).unwrap();
+                let before: Ainb = Ainb::parse(&raw).unwrap();
+                let after: Ainb = Ainb::parse(&module_bytes(&raw, r, m).unwrap()).unwrap();
+                let mut had_solved_delete: usize = 0;
+                for i in 0..after.els.len() {
+                    if let Some(g) = after.find_in(i, BOOL, PREFAB_DELETE) {
+                        let x: crate::ainb::Input = after.input(BOOL, g).unwrap();
+                        if x.src >= 0 {
+                            assert!(r.solved.iter().all(|fl| !feeds(&after, x.src as usize, fl)), "{} {m} el {i} still deletes on solved flag", r.tag);
+                        }
+                    }
+                    if let Some(g) = before.find_in(i, BOOL, PREFAB_DELETE) {
+                        let x: crate::ainb::Input = before.input(BOOL, g).unwrap();
+                        if x.src >= 0 && r.solved.iter().any(|fl| feeds(&before, x.src as usize, fl)) {
+                            had_solved_delete += 1;
+                        }
+                    }
+                    if after.el_name(i) == "ActorLogicSimpleActor" && after.prop_str(i, "InstanceName").is_some_and(|s| s.starts_with(TOKEN)) {
+                        assert_eq!(src_of(&after, i, BOOL, "Logic_Delete"), -1, "{} {m} el {i}", r.tag);
+                    }
+                }
+                assert_eq!(had_solved_delete, if r.tag == "GtgSlopes" && m == r.logic { 2 } else { 0 }, "{} {m}", r.tag);
+            }
+        }
     }
 }
