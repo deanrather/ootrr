@@ -92,6 +92,7 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan, door: Opt
         silver: !crate::slice::silver_rooms::swapped(seed).is_empty(),
         tcg: p.tcg_keys,
         triforce: p.triforce.as_ref().map(|h| (h.goal, h.ganon)),
+        trials: p.trials.required,
         time_door: p.door,
         master_sword: p.master_sword,
     };
@@ -645,7 +646,7 @@ mod tests {
     }
 
     fn everything() -> Vec<Card> {
-        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, triforce: Some((HUNT.goal, HUNT.ganon)), ..Plan::default() }, None).unwrap()
+        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, ..Plan::default() }, None).unwrap()
     }
 
     #[test]
@@ -1002,7 +1003,7 @@ mod tests {
         }
         let Some(mut rf) = real() else { return };
         let time_door: crate::door_gate::Opts = crate::door_gate::Opts { open: true, ..Default::default() };
-        let v: Vec<Card> = cards(&Plan { triforce: Some((HUNT.goal, HUNT.ganon)), time_door, ..Plan::default() }, None).unwrap();
+        let v: Vec<Card> = cards(&Plan { triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, time_door, ..Plan::default() }, None).unwrap();
         let log: Log = Log { cards: v, events: Vec::new(), grow: true };
         let mut bare: Vec<Out> = Vec::new();
         assert!(stage(&mut rf, &mut bare, &log).unwrap_err().to_string().contains(crate::triforce::COUNTER));
