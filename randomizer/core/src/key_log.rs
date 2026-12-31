@@ -330,15 +330,12 @@ pub fn stage_menu(rf: &mut Romfs, more: &mut Vec<Out>, cards: &[Card]) -> Res<()
     Ok(())
 }
 
-pub fn menu_entry(cur: u32, was: usize, now: usize, more: bool) -> Option<u32> {
-    if now <= was && !more {
-        return None;
-    }
+pub fn menu_entry(cur: u32, was: usize, now: usize) -> u32 {
     let grown: u64 = rsizetable::align(u64::from(cur) + now.saturating_sub(was) as u64 + PARSE_ROOM);
-    Some(u32::try_from(grown.max(2 * u64::from(cur))).unwrap_or(u32::MAX))
+    u32::try_from(grown.max(2 * u64::from(cur))).unwrap_or(u32::MAX)
 }
 
-pub fn grow_menu(rf: &mut Romfs, t: &mut Rst, o: &Out, more: bool) -> Res<bool> {
+pub fn grow_menu(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<bool> {
     if o.path != MENU_PACK {
         return Ok(false);
     }
@@ -347,13 +344,8 @@ pub fn grow_menu(rf: &mut Romfs, t: &mut Rst, o: &Out, more: bool) -> Res<bool> 
     let was: usize = sarc::get(&old, MENU_FILE).map(|e| e.data.len()).ok_or(Error::Format("key log: the boot pack has no menu table"))?;
     let now: usize = sarc::get(&new, MENU_FILE).map(|e| e.data.len()).ok_or(Error::Format("key log: the staged boot pack has no menu table"))?;
     let cur: u32 = t.get(MENU_FILE).ok_or(Error::Format("key log: the size table has no entry for the menu table"))?;
-    match menu_entry(cur, was, now, more) {
-        Some(n) => {
-            t.set_size(MENU_FILE, n)?;
-            Ok(true)
-        }
-        None => Ok(false),
-    }
+    t.set_size(MENU_FILE, menu_entry(cur, was, now))?;
+    Ok(true)
 }
 
 pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, log: &Log) -> Res<()> {
@@ -594,7 +586,19 @@ mod tests {
     }
 
     fn everything() -> Vec<Card> {
-        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, hideout_keys: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, rewards: true, cows: true, cows_other: true, adult_trade_shuffle: true, shuffle_frog_songs: true, ..Plan::default() }).unwrap()
+        cards(&Plan { souls: Mode::All, enemy_souls: crate::enemy_souls::Mode::Regional, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::Medallions(6)), silver: true, tcg: true, hideout_keys: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, rewards: true, cows: true, cows_other: true, adult_trade_shuffle: true, shuffle_frog_songs: true, ..Plan::default() }).unwrap()
+    }
+
+    #[test]
+    fn feat_every_quest_at_once_fills_91_rows() {
+        let v: Vec<Card> = everything();
+        let mut n: std::collections::BTreeMap<&str, usize> = Default::default();
+        for c in &v {
+            let id: &str = c.id.strip_prefix(OURS).unwrap();
+            *n.entry(id.split('_').next().unwrap()).or_default() += 1;
+        }
+        assert_eq!(v.len(), 91, "{n:?}");
+        assert_eq!((n["Foes"], n["RainbowBridge"]), (8, 7), "{n:?}");
     }
 
     #[test]
@@ -718,7 +722,7 @@ mod tests {
         crate::start_defaults::apply(&mut y, &crate::boss_kills::edits()).unwrap();
         crate::ap::saved::add_bools(&mut y, &crate::open_world::trade_shuffle::hand_in::flags()).unwrap();
         crate::ap::saved::add_bools(&mut y, &crate::bean_gold::flags()).unwrap();
-        y.write().unwrap()
+        crate::enemy_souls::flags::add_flags_mode(&y.write().unwrap(), crate::enemy_souls::Mode::Regional, &[]).unwrap()
     }
 
     #[test]
@@ -1444,35 +1448,31 @@ mod tests {
     }
 
     #[test]
-    fn a_grown_or_soul_menu_table_gets_at_least_twice_its_load_room_and_keys_alone_keep_it() {
-        assert_eq!(menu_entry(14992, 4564, 3036, false), None);
-        assert_eq!(menu_entry(14992, 4564, 4564, false), None);
-        assert_eq!(menu_entry(14992, 4564, 4784, false), Some(29984));
-        assert_eq!(menu_entry(14992, 4564, 3900, true), Some(29984));
-        let big: u32 = menu_entry(14992, 4564, 4564 + 40000, false).unwrap();
+    fn the_menu_table_always_gets_at_least_twice_its_load_room() {
+        for now in [3036, 4564, 4784] {
+            assert_eq!(menu_entry(14992, 4564, now), 29984, "{now}");
+        }
+        let big: u32 = menu_entry(14992, 4564, 4564 + 40000);
         assert!(u64::from(big) >= 14992 + 40000 + PARSE_ROOM && big % 32 == 0, "{big}");
     }
 
     #[test]
-    fn feat_a_menu_with_a_quest_or_souls_raises_its_size_entry_and_keys_alone_leave_it() {
+    fn feat_every_menu_raises_its_size_entry_and_another_pack_does_not() {
         let Some(mut rf) = real() else { return };
         let mut t: Rst = rsizetable::load(&mut rf).unwrap();
         let vanilla: u32 = t.get(MENU_FILE).unwrap();
         assert!(!souls(Mode::Off).is_empty(), "the default build has a quest");
-        for (v, raised) in [(unruled(souls(Mode::Off)), false), (souls(Mode::Off), true), (souls(Mode::Dungeons), true), (souls(Mode::All), true), (everything(), true)] {
+        for v in MODES.map(souls).into_iter().chain([everything()]) {
             let mut more: Vec<Out> = Vec::new();
             stage_menu(&mut rf, &mut more, &v).unwrap();
             let mut tt: Rst = rsizetable::load(&mut rf).unwrap();
-            assert_eq!(grow_menu(&mut rf, &mut tt, &more[0], raised).unwrap(), raised, "{} cards", v.len());
+            assert!(grow_menu(&mut rf, &mut tt, &more[0]).unwrap(), "{} cards", v.len());
             let n: u32 = tt.get(MENU_FILE).unwrap();
-            if raised {
-                assert!(n >= 2 * vanilla, "{} cards {n}", v.len());
-            } else {
-                assert_eq!(n, vanilla);
-            }
+            assert!(n >= 2 * vanilla, "{} cards {n}", v.len());
         }
         let other: Out = Out { path: "Pack/Other.pack.zs".to_string(), z: Vec::new(), old: 0, new: 0 };
-        assert!(!grow_menu(&mut rf, &mut t, &other, true).unwrap());
+        assert!(!grow_menu(&mut rf, &mut t, &other).unwrap());
+        assert_eq!(t.get(MENU_FILE), Some(vanilla));
     }
 
     type Ask = (String, String, u32);

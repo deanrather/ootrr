@@ -56,7 +56,6 @@ pub mod dungeon_credit;
 pub mod dungeon_grant;
 pub mod key_log;
 pub mod key_rings;
-pub mod quest_events;
 pub mod dungeon_packs;
 pub mod enemy_insanity;
 pub mod entr;

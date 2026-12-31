@@ -679,7 +679,7 @@ pub fn build_data_held_with(
                 rst = Some(rsizetable::load(&mut rf)?);
             }
             if let Some(t) = rst.as_mut()
-                && crate::key_log::grow_menu(&mut rf, t, &o, true)?
+                && crate::key_log::grow_menu(&mut rf, t, &o)?
             {
                 grown += 1;
             }
