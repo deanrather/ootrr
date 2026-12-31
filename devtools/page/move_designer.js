@@ -696,9 +696,9 @@ function mdDrawExport(s) {
   if (!o) return;
   for (const p of o.problems || []) s.append(ftEl("div", "ft-bad", mdSaysLine(p)));
   for (const p of o.warnings || []) s.append(ftEl("div", "ft-note", mdSaysLine(p)));
-  const d = o.donor_bundles;
-  if (d && d.needs_relaunch) {
-    const n = ftEl("div", "ft-note", "Start the game again to load the donor effects." + (d.note ? " " + d.note : ""));
+  const d = o.donor_bundles, donors = !!(d && d.needs_relaunch), lit = (o.cards || []).some(c => c.card === "weapon_vfx");
+  if (donors || (lit && o.sent)) {
+    const n = ftEl("div", "ft-note", donors ? "Start the game again to load the donor effects." + (d.note ? " " + d.note : "") : "");
     if (o.sent) n.append(mdRestartButton());
     s.append(n);
   }

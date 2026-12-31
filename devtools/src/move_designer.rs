@@ -49,7 +49,7 @@ fn given<'a>(j: &'a Json, k: &str) -> Option<&'a Json> {
 
 pub fn parse(j: &Json) -> Hr<Op> {
     match body::text(j, "op")? {
-        "particle_replace" => Ok(Op::Replace { from: plain(j, "from", MAX_EFFECT, "*?")?, to: plain(j, "to", MAX_EFFECT, "*?")? }),
+        "particle_replace" => Ok(Op::Replace { from: plain(j, "from", MAX_EFFECT, "*?")?, to: plain(j, "to", MAX_EFFECT, "")? }),
         "particle_hide" => Ok(Op::Hide { from: plain(j, "from", MAX_EFFECT, "*?")? }),
         "particle_clear" => Ok(Op::ClearFx),
         "particle_stats" => Ok(Op::Stats),
@@ -373,6 +373,8 @@ mod tests {
             r#"{"op":"particle_replace","from":"","to":"B"}"#,
             r#"{"op":"particle_replace","from":"A","to":"--run"}"#,
             r#"{"op":"particle_replace","from":"A","to":"B C"}"#,
+            r#"{"op":"particle_replace","from":"A","to":"Enm_*"}"#,
+            r#"{"op":"particle_replace","from":"A","to":"Enm_Biri_Attack_0?"}"#,
             r#"{"op":"particle_hide"}"#,
             long.as_str(),
             r#"{"op":"actor_play","key":"103.1"}"#,

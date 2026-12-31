@@ -4,6 +4,7 @@ use std::path::{Path as P, PathBuf as PB};
 use ootrr_core::byml::{Byml as By, Node as Nd};
 use ootrr_core::cow_clone::rows::heap;
 use ootrr_core::custom_enemies::pack as pk;
+use ootrr_core::difficulty::fx;
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::fight::apply::{self as ap, Applied};
 use ootrr_core::fight::recipe::{self as rc, Recipe as Rp};
@@ -13,6 +14,7 @@ use ootrr_core::pickup_pack::sizes::{file_size, pack_size};
 use ootrr_core::romfs::Romfs as Rf;
 use ootrr_core::rsizetable::{Rst, TABLE_PATH};
 use ootrr_core::sarc::{self as sr, Entry as En};
+use ootrr_core::staging::Out;
 use ootrr_core::zs;
 
 use crate::fight::ENEMY;
@@ -215,9 +217,13 @@ pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
             grew = true;
         }
     }
+    let mut tm: pk::Made = pk::Made::default();
     if tables_dirty {
-        let mut tm: pk::Made = pk::Made::default();
         tables.outs(&mut tm.outs)?;
+    }
+    let links: Vec<Out> = fx::bone_restage(&mut rf, &have, &b.made.elink_adds)?;
+    tm.outs.extend(links.into_iter().filter(|o| have(&o.path).as_deref() != Some(o.z.as_slice())));
+    if !tm.outs.is_empty() {
         for o in &tm.outs {
             let p: PB = romfs(m, &o.path);
             if let Some(par) = p.parent() {
@@ -310,6 +316,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::fight::BASE;
     use ootrr_core::byml::Byml as By;
+    use ootrr_core::difficulty::elink;
     use ootrr_core::rsizetable;
 
     fn files(d: &P, at: &P, out: &mut BM<PB, Vec<u8>>) {
@@ -523,6 +530,46 @@ pub(crate) mod tests {
         assert!(h >= heap(rw::own_heap(&info, BASE).unwrap(), b.base_len, b.raw.len() + PACK_ROOM).unwrap());
         assert_eq!(reserve(&m, &g, &shipped()).unwrap(), (room, h));
         assert_eq!(snap(&m), once);
+        let _ = fs::remove_dir_all(&m);
+    }
+
+    fn blade(changes: &str) -> Rp {
+        rc::parse(&format!(r#"{{"format": 2, "enemy": "Enemy_Dinolfos", "base": "Enemy_Dinolfos", "changes": [{changes}]}}"#)).unwrap()
+    }
+
+    fn lit(offsets: &str) -> Rp {
+        blade(&format!(r#"{{"op": "behavior", "id": "blade", "card": "weapon_vfx", "values": {{"effect": "Enm_Fire_Burn_L_00", "bone": "Weapon_R", "offsets_z": "{offsets}", "commands": ["BasicAttack"]}}}}"#))
+    }
+
+    #[test]
+    fn bug_reserve_stages_the_weapon_effects_of_an_enemy_already_in_the_test_mod() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let m: PB = fixture("blade", &g);
+        let mut rf: Rf = Rf::open(&g).unwrap();
+        reserve(&m, &g, &blade("")).unwrap();
+        assert!(romfs(&m, &pk::pack_of("Enemy_Dinolfos")).is_file());
+        assert!(!romfs(&m, elink::FILE).exists());
+        let size = |rf: &mut Rf| -> u32 { Rst::parse(&unzip(rf, &romfs(&m, TABLE_PATH)).unwrap().0).unwrap().get(elink::FILE).unwrap() };
+        let before: u32 = size(&mut rf);
+        let vanilla: usize = rf.read_zs(elink::FILE).unwrap().len();
+        for offsets in ["0.3,0.6", "0.9,0.6", "0.3,0.6"] {
+            reserve(&m, &g, &lit(offsets)).unwrap();
+            let raw: Vec<u8> = unzip(&mut rf, &romfs(&m, elink::FILE)).unwrap().0;
+            assert!(size(&mut rf) as usize >= before as usize + raw.len() - vanilla, "{offsets}");
+            let l: elink::Link = elink::Link::parse(&raw).unwrap();
+            let u: usize = l.user("Enemy_Dinolfos").unwrap();
+            for (i, z) in offsets.split(',').enumerate() {
+                let c: usize = l.find_key(u, &format!("OotrrBladeFire{i}")).unwrap();
+                let p: &elink::Param = l.param_at(l.users[u].calls[c].param_pos()).unwrap();
+                assert_eq!(p.get(fx::POSITION_Z), l.direct_f32(z.parse::<f32>().unwrap()), "{offsets} {i}");
+            }
+            let once: BM<PB, Vec<u8>> = snap(&m);
+            reserve(&m, &g, &lit(offsets)).unwrap();
+            assert_eq!(snap(&m), once, "{offsets}");
+        }
+        assert!(size(&mut rf) > before);
         let _ = fs::remove_dir_all(&m);
     }
 

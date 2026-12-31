@@ -356,6 +356,23 @@ test("feat: Try in Game sends the card, says when a restart is needed, and follo
   assert.equal(tries()[1].body.restart, true);
 });
 
+test("feat: a sent weapon effect offers Restart Game without new donor effects, and other cards do not", async () => {
+  const s = await bench();
+  const inCard = () => s.button("Restart Game", s.ctx.MD.ui.comp);
+  s.st.export = exported();
+  await s.button("Send to Fight Card / Try in Game").fire("click");
+  await flush();
+  assert.equal(inCard(), undefined);
+  s.st.export = exported({ cards: [{ op: "behavior", id: "designed_move_vfx", card: "weapon_vfx", values: {} }] });
+  await s.button("Send to Fight Card / Try in Game").fire("click");
+  await flush();
+  assert.ok(inCard());
+  assert.doesNotMatch(textOf(s.ctx.MD.ui.comp), /donor effects/);
+  await inCard().fire("click");
+  await flush();
+  assert.equal(s.calls.filter(c => c.url === "/api/behavior/try" && c.body).at(-1).body.restart, true);
+});
+
 test("feat: a card with problems, a refused check and unsaved work on another enemy all stop before the game", async () => {
   const s = await bench();
   const send = async () => { await s.button("Send to Fight Card / Try in Game").fire("click"); await flush(); return textOf(s.ctx.MD.ui.notes); };

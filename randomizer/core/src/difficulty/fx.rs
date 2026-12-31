@@ -48,7 +48,7 @@ pub const RUNTIME_NAME: u32 = 1;
 pub const DURATION: u32 = 7;
 pub const BONE: u32 = 12;
 pub(crate) const POSITION_X: u32 = 14;
-pub(crate) const POSITION_Z: u32 = 16;
+pub const POSITION_Z: u32 = 16;
 const ROTATION_Z: u32 = 19;
 pub const HANDLE: &str = "xlink2::HandleSet";
 pub const LIFE: &str = "QueryActorLife";
@@ -223,6 +223,10 @@ pub struct BoneFx {
 }
 
 pub(crate) fn add_bone_effects(raw: &[u8], adds: &[BoneFx]) -> Res<Vec<u8>> {
+    link_bone_effects(raw, adds, false)
+}
+
+fn link_bone_effects(raw: &[u8], adds: &[BoneFx], retune: bool) -> Res<Vec<u8>> {
     let mut l: Link = Link::parse(raw)?;
     for add in adds {
         let u: usize = l.user(&add.user).ok_or_else(|| Error::Msg(format!("elink: no effect user named {}", add.user)))?;
@@ -248,6 +252,11 @@ pub(crate) fn add_bone_effects(raw: &[u8], adds: &[BoneFx]) -> Res<Vec<u8>> {
             if l.param_at(l.users[u].calls[c].param_pos()) == Some(&param) {
                 continue;
             }
+            if retune {
+                let pos: u64 = l.add_param(param);
+                l.users[u].calls[c].set_param_pos(pos);
+                continue;
+            }
             return Err(Error::Msg(format!("elink: {} already has another effect under the key {}", add.user, add.key)));
         }
         l.add_call(u, &add.key, param)?;
@@ -260,6 +269,13 @@ pub(crate) fn bone_stage(rf: &mut Romfs, have: Have, adds: &[BoneFx]) -> Res<Vec
         return Ok(Vec::new());
     }
     Ok(vec![edit_zs(rf, have, elink::FILE, |raw| add_bone_effects(raw, adds))?])
+}
+
+pub fn bone_restage(rf: &mut Romfs, have: Have, adds: &[BoneFx]) -> Res<Vec<Out>> {
+    if adds.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(vec![edit_zs(rf, have, elink::FILE, |raw| link_bone_effects(raw, adds, true))?])
 }
 
 pub fn heal_link(raw: &[u8], users: &[String]) -> Res<(Vec<u8>, Vec<String>)> {

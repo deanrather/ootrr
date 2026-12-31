@@ -789,8 +789,10 @@ impl Api {
         }
         let b: md::Built = md::build(&a, recipe);
         let o: crate::fight::Out = crate::fight::edit(game.as_deref(), data.as_deref(), &b.recipe, Some(&[]), false)?;
-        let donors: Json = self.move_donors(a.donors.as_deref())?;
-        Ok(md::reply(b, md::refusal(&o), donors))
+        let checked: Option<String> = md::refusal(&o);
+        let valid: bool = b.problems.is_empty() && checked.is_none();
+        let donors: Json = self.move_donors(a.donors.as_deref().filter(|_| valid))?;
+        Ok(md::reply(b, checked, donors))
     }
 
     fn skin_live(&self, j: &Json) -> Hr<Json> {
@@ -3462,6 +3464,10 @@ mod tests {
         let (st, v): (u16, Json) = move_post(&a, EXPORT, &[OWN], r#"{"enemy":"Enemy_Keese_Fire","move":{"charge":500}}"#);
         assert_eq!((st, v.get("valid"), v.get("problems").and_then(Json::as_arr).map(<[Json]>::len)), (200, Some(&Json::Bool(false)), Some(1)), "{v}");
         let a: Api = a.with_fight_mod(Some(m.as_path())).unwrap();
+        let info: PB = m.join("romfs").join(crate::move_catalog::INFO);
+        let (st, v): (u16, Json) = move_post(&a, EXPORT, &[OWN], &body.replace("\"charge\":60", "\"charge\":500"));
+        assert_eq!((st, v.get("valid"), v.get("donor_bundles").and_then(|x| x.get("staged"))), (200, Some(&Json::Bool(false)), Some(&Json::Bool(false))), "{v}");
+        assert!(!info.exists(), "a refused export changed the effect bundles");
         for (relaunch, merged) in [(true, 2), (false, 2)] {
             let (st, v): (u16, Json) = move_post(&a, EXPORT, &[OWN], body);
             let p: &Json = v.get("donor_bundles").unwrap();
