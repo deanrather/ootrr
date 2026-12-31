@@ -1,10 +1,9 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::path::Path as P;
 
-use crate::agony_stone::mark;
 use crate::agony_stone::spots::{self, Check, Density as De, How, Kind, KINDS, Tracked};
 use crate::agony_stone::worn::pick;
-use crate::agony_stone::{got, FLAG, LABEL};
+use crate::agony_stone::{got, FLAG, FLAGS, LABEL};
 use crate::ainb::build::Spec as Sp;
 use crate::ainb::{audit, graft, retitle, Ainb as Ai};
 use crate::ap::saved::row_with;
@@ -12,14 +11,14 @@ use crate::bool_exp::{self as bx, tok, OP_AND, OP_BOOL, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::chest_slot::LIST;
 use crate::custom_enemies::kit::Graph as Gr;
-use crate::difficulty::ambush::{fresh, vec3};
+use crate::difficulty::ambush::{actor, fresh, vec3};
 use crate::difficulty::enemy_presence::{terms, KEY};
 use crate::difficulty::extras;
 use crate::difficulty::saved_flags as sf;
 use crate::enemy_rando::gate_lock::map_of;
 use crate::error::{Error as E, Res};
 use crate::flags::hash_name as hn;
-use crate::pickup_pack::closure::{actor_file, local, COMPONENTS};
+use crate::pickup_pack::closure::{actor_file, local, norm, COMPONENTS};
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, HEAP};
 use crate::pickup_pack::{pack_of, PACK_DICT};
 use crate::placement::hash_of;
@@ -34,14 +33,23 @@ use crate::staging::Out as Ot;
 use crate::story_skip::stage_late_file as late;
 use crate::zs;
 
-pub const BASE: &str = mark::BOARD_PACK;
+pub const BASE: &str = "AgonyStoneReactArea";
+pub const HOST: &str = "Land_HidingHoleCover_Base";
+pub const HOST_AI: &str = "AI/HidingHoleCover.root.ainb";
+pub const HOST_AI_INFO: &str = "AI/AIInfo/HidingHoleCover.engine__actor__AIInfo.bgyml";
+pub const KEEP: [&str; 4] = ["AIInfoRef", LOD, "SystemSetting", "WorldInfoRef"];
+pub const BOARD: &str = "BlackboardRef";
+pub const BOARD_TABLES: &str = "BlackboardParamTables";
+pub const SKULL: &str = "Enemy_Skulltula_Gold";
 pub const HEAD: &str = "Obj_Ootrr_AgonyArea_";
 pub const EXP: &str = "Ootrr_AgonyArea";
 pub const FORCE: &str = "AgonyStone_ForceReact";
 pub const ANY_MAP: &str = "Ootrr_Agony_AnyMap";
+pub const ANY_FAR: &str = "Ootrr_Agony_AnyFar";
 pub const ANY_NEAR: &str = "Ootrr_Agony_AnyNear";
+pub const KEY_FAR: &str = "Ootrr_Agony_KeyFar";
 pub const KEY_NEAR: &str = "Ootrr_Agony_KeyNear";
-pub const RINGS: [&str; 3] = [ANY_MAP, ANY_NEAR, KEY_NEAR];
+pub const RINGS: [&str; 5] = [ANY_MAP, ANY_FAR, ANY_NEAR, KEY_FAR, KEY_NEAR];
 pub const ROOM: f32 = 100.0;
 pub const RADII: [(&str, f32); 3] = [("CalcRadius", 600.0), ("LoadRadius", 700.0), ("DisplayRadius", 600.0)];
 pub const AWAKE: &str = "IgnoreSystemCullingMgr";
@@ -50,10 +58,14 @@ pub const LOD: &str = "LODRef";
 pub const LOD_PACK: &str = "Animal_Kokiri_Insect_A";
 pub const LOD_FILE: &str = "Component/LODParam/DisableForbidPushJob_NoCalcSkip.engine__component__LODParam.bgyml";
 pub const CLOCK: &str = "QueryTimeDivision";
-const AREA_HEAP: i32 = 0x1000;
-const NIGHT_HEAP: i32 = 0x1000;
+const AREA_HEAP: i32 = 0x2000;
+const NIGHT_HEAP: i32 = 0x2000;
 const RESET: &str = "ResetTypeValue";
 const TAG: &str = "OOTRRAgonyArea";
+const BOARD_ACTOR: &str = "DungeonRoomArea";
+const LOOK: [&str; 5] = ["FmdbName", "ModelProjectName", "ModelAabbMax", "ModelAabbMin", "UsePreActorRenderer"];
+const BODY: [&str; 2] = ["IsRespawn", "MainRigidBodyLayer"];
+const RENDER_HEAP: &str = "PreActorRenderInfoHeapSize";
 const BOOL: usize = 1;
 const STR: usize = 3;
 
@@ -61,30 +73,40 @@ const STR: usize = 3;
 pub struct Size {
     pub name: &'static str,
     pub density: De,
-    pub near: f32,
-    pub key: Option<f32>,
+    pub key: bool,
     pub night: bool,
 }
 
 pub const SIZES: [Size; 12] = [
-    Size { name: "Obj_Ootrr_AgonyArea_Dense", density: De::Dense, near: 2.5, key: None, night: false },
-    Size { name: "Obj_Ootrr_AgonyArea_Medium", density: De::Medium, near: 5.0, key: None, night: false },
-    Size { name: "Obj_Ootrr_AgonyArea_Isolated", density: De::Isolated, near: 10.0, key: None, night: false },
-    Size { name: "Obj_Ootrr_AgonyArea_KeyDense", density: De::Dense, near: 2.5, key: Some(6.0), night: false },
-    Size { name: "Obj_Ootrr_AgonyArea_KeyMedium", density: De::Medium, near: 5.0, key: Some(9.0), night: false },
-    Size { name: "Obj_Ootrr_AgonyArea_KeyIsolated", density: De::Isolated, near: 10.0, key: Some(12.0), night: false },
-    Size { name: "Obj_Ootrr_AgonyArea_NightDense", density: De::Dense, near: 2.5, key: None, night: true },
-    Size { name: "Obj_Ootrr_AgonyArea_NightMedium", density: De::Medium, near: 5.0, key: None, night: true },
-    Size { name: "Obj_Ootrr_AgonyArea_NightIsolated", density: De::Isolated, near: 10.0, key: None, night: true },
-    Size { name: "Obj_Ootrr_AgonyArea_NightKeyDense", density: De::Dense, near: 2.5, key: Some(6.0), night: true },
-    Size { name: "Obj_Ootrr_AgonyArea_NightKeyMedium", density: De::Medium, near: 5.0, key: Some(9.0), night: true },
-    Size { name: "Obj_Ootrr_AgonyArea_NightKeyIsolated", density: De::Isolated, near: 10.0, key: Some(12.0), night: true },
+    Size { name: "Obj_Ootrr_AgonyArea_Dense", density: De::Dense, key: false, night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_Medium", density: De::Medium, key: false, night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_Isolated", density: De::Isolated, key: false, night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_KeyDense", density: De::Dense, key: true, night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_KeyMedium", density: De::Medium, key: true, night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_KeyIsolated", density: De::Isolated, key: true, night: false },
+    Size { name: "Obj_Ootrr_AgonyArea_NightDense", density: De::Dense, key: false, night: true },
+    Size { name: "Obj_Ootrr_AgonyArea_NightMedium", density: De::Medium, key: false, night: true },
+    Size { name: "Obj_Ootrr_AgonyArea_NightIsolated", density: De::Isolated, key: false, night: true },
+    Size { name: "Obj_Ootrr_AgonyArea_NightKeyDense", density: De::Dense, key: true, night: true },
+    Size { name: "Obj_Ootrr_AgonyArea_NightKeyMedium", density: De::Medium, key: true, night: true },
+    Size { name: "Obj_Ootrr_AgonyArea_NightKeyIsolated", density: De::Isolated, key: true, night: true },
 ];
+
+fn reach(density: De) -> [f32; 2] {
+    match density {
+        De::Isolated => [15.0, 7.5],
+        De::Medium => [11.25, 5.625],
+        De::Dense => [7.5, 3.75],
+    }
+}
 
 impl Size {
     pub fn rings(&self) -> Vec<(f32, &'static str)> {
-        let mut v: Vec<(f32, &'static str)> = vec![(ROOM, ANY_MAP), (self.near, ANY_NEAR)];
-        v.extend(self.key.map(|r| (r, KEY_NEAR)));
+        let [far, near]: [f32; 2] = reach(self.density);
+        let mut v: Vec<(f32, &'static str)> = vec![(ROOM, ANY_MAP), (far, ANY_FAR), (near, ANY_NEAR)];
+        if self.key {
+            v.extend([(far, KEY_FAR), (near, KEY_NEAR)]);
+        }
         v
     }
 }
@@ -120,15 +142,15 @@ pub fn bad(m: String) -> E {
 }
 
 pub fn night_only(source: &Nd) -> bool {
-    source.get("Gyaml").and_then(Nd::as_str) == Some(mark::SKULL) && source.get("Dynamic").and_then(|d| d.get(NIGHT_ONLY)) == Some(&Nd::Bool(true))
+    source.get("Gyaml").and_then(Nd::as_str) == Some(SKULL) && source.get("Dynamic").and_then(|d| d.get(NIGHT_ONLY)) == Some(&Nd::Bool(true))
 }
 
 pub fn size_of(key: bool, density: De, night: bool) -> Res<&'static Size> {
-    SIZES.iter().find(|s| s.key.is_some() == key && s.density == density && s.night == night).ok_or_else(|| bad(format!("no area is made for {density:?}")))
+    SIZES.iter().find(|s| s.key == key &&s.density == density && s.night == night).ok_or_else(|| bad(format!("no area is made for {density:?}")))
 }
 
 pub fn sources() -> Vec<String> {
-    vec![pack_of(LOD_PACK)]
+    [HOST, BASE, LOD_PACK].map(pack_of).to_vec()
 }
 
 fn puts(a: &Ai, on: bool) -> Vec<usize> {
@@ -231,20 +253,44 @@ pub fn area_graph(host: &[u8], vanilla: &[u8], size: &Size) -> Res<Vec<u8>> {
     a.write()
 }
 
+fn need<'a>(es: &'a [En], p: &str) -> Res<&'a En> {
+    sarc::get(es, p).ok_or_else(|| bad(format!("a pack to copy has no {p}")))
+}
+
+fn board(donor: &[En]) -> Res<(Nd, Vec<En>)> {
+    let a: By = By::parse(&need(donor, &actor_file(BOARD_ACTOR))?.data)?;
+    let r: &Nd = a.root.get(COMPONENTS).and_then(|c| c.get(BOARD)).ok_or_else(|| bad(format!("{BOARD_ACTOR} has no {BOARD}")))?;
+    let path: String = r.as_str().and_then(norm).ok_or_else(|| bad(format!("the {BOARD} of {BOARD_ACTOR} names no file")))?;
+    let info: &En = need(donor, &path)?;
+    let y: By = By::parse(&info.data)?;
+    let tables: &[Nd] = y.root.get(BOARD_TABLES).and_then(Nd::as_arr).ok_or_else(|| bad(format!("{path} lists no tables")))?;
+    let mut es: Vec<En> = vec![info.clone()];
+    for t in tables {
+        let p: String = t.as_str().and_then(norm).ok_or_else(|| bad(format!("a table of {path} names no file")))?;
+        es.push(need(donor, &p)?.clone());
+    }
+    Ok((r.clone(), es))
+}
+
 pub fn area_pack(base: &[En], donor: &[En], lod: &En, size: &Size) -> Res<Vec<En>> {
-    let name: &str = size.name;
-    let body: Vec<En> = mark::pack(base, donor)?;
-    let old: [String; 3] = [actor_file(mark::ACTOR), mark::AI_INFO.to_string(), mark::AI.to_string()];
-    let get = |es: &[En], p: &str| -> Res<Vec<u8>> { sarc::get(es, p).map(|e| e.data.clone()).ok_or_else(|| bad(format!("a pack for {name} has no {p}"))) };
+    let (name, old): (&str, String) = (size.name, actor_file(HOST));
+    let (board_ref, mut es): (Nd, Vec<En>) = board(donor)?;
     let info_path: String = format!("AI/AIInfo/{name}.engine__actor__AIInfo.bgyml");
-    let mut a: By = By::parse(&get(&body, &old[0])?)?;
-    let c: &mut Nd = a.root.get_mut(COMPONENTS).ok_or_else(|| bad(format!("{} has no components", old[0])))?;
+    let mut a: By = By::parse(&need(base, &old)?.data)?;
+    let c: &mut Nd = a.root.get_mut(COMPONENTS).ok_or_else(|| bad(format!("{old} has no components")))?;
+    let Nd::Map(m) = c else {
+        return Err(bad(format!("the components of {old} are not a map")));
+    };
+    m.retain(|(k, _)| KEEP.contains(&k.as_str()));
+    if m.len() != KEEP.len() {
+        return Err(bad(format!("{old} has {} of the {} components an area keeps", m.len(), KEEP.len())));
+    }
     c.set("AIInfoRef", Nd::Str(local(&info_path)));
     c.set(LOD, Nd::Str(local(&lod.name)));
-    let mut info: By = By::parse(&get(&body, &old[1])?)?;
+    c.set(BOARD, board_ref);
+    let mut info: By = By::parse(&need(base, HOST_AI_INFO)?.data)?;
     info.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{name}.root.ain")));
-    let graph: Vec<u8> = area_graph(&get(base, mark::BASE_AI)?, &get(donor, &format!("AI/{BASE}.root.ainb"))?, size)?;
-    let mut es: Vec<En> = body.iter().filter(|e| !old.contains(&e.name)).cloned().collect();
+    let graph: Vec<u8> = area_graph(&need(base, HOST_AI)?.data, &need(donor, &format!("AI/{BASE}.root.ainb"))?.data, size)?;
     es.push(En { name: actor_file(name), data: a.write()? });
     es.push(En { name: info_path, data: info.write()? });
     es.push(En { name: format!("AI/{name}.root.ainb"), data: graph });
@@ -262,13 +308,19 @@ pub fn more_heap(r: &mut Nd, more: i32, what: &str) -> Res<()> {
 
 pub fn row(t: &mut By, table: &str, size: &Size) -> Res<()> {
     let name: &str = size.name;
-    let mut r: Nd = rows::pouch_row(rows::need(t, mark::ACTOR, table)?, name);
+    let mut r: Nd = rows::pouch_row(rows::need(t, HOST, table)?, name);
+    for k in LOOK.iter().chain(&BODY) {
+        r.remove(k);
+    }
+    if r.get(RENDER_HEAP).is_some() {
+        r.set(RENDER_HEAP, Nd::I32(0));
+    }
     if table == ACTOR_INFO {
-        more_heap(&mut r, if size.night { AREA_HEAP + NIGHT_HEAP } else { AREA_HEAP }, mark::ACTOR)?;
+        more_heap(&mut r, if size.night { AREA_HEAP + NIGHT_HEAP } else { AREA_HEAP }, HOST)?;
         r.set(rows::ACTOR_NAME, Nd::Str(name.to_string()));
         for (key, reach) in RADII {
             if !matches!(r.get(key), Some(Nd::F32(_))) {
-                return Err(bad(format!("{} has no {key}", mark::ACTOR)));
+                return Err(bad(format!("{HOST} has no {key}")));
             }
             r.set(key, Nd::F32(reach));
         }
@@ -312,13 +364,14 @@ pub fn area(source: &Nd, c: &Check, hash: u64, list: &By) -> Res<(Nd, String, Ve
             (format!("{EXP}_{:016x}_And_{old}", c.hash), formula(&c.flag, Some(own)))
         }
     };
-    let mut n: Nd = mark::marker(&name, hash, at);
-    n.set("Gyaml", Nd::Str(size_of(c.key, c.density, night_only(source))?.name.to_string()));
+    let mut n: Nd = actor(size_of(c.key, c.density, night_only(source))?.name, hash, at, [0.0; 3]);
+    n.remove("Phive");
+    n.set(KEY, sf::presence(&name, true, false));
     Ok((n, name, all))
 }
 
 fn stage_packs(rf: &mut Rf, outs: &mut Vec<Ot>, work: &P) -> Res<()> {
-    let z: Vec<u8> = rf.read(&pack_of(mark::BASE))?;
+    let z: Vec<u8> = rf.read(&pack_of(HOST))?;
     let base: Vec<En> = sarc::parse(&rf.zs.decompress(&z)?)?;
     let donor: Vec<En> = sarc::parse(&rf.read_zs(&pack_of(BASE))?)?;
     let awake: Vec<En> = sarc::parse(&rf.read_zs(&pack_of(LOD_PACK))?)?;
@@ -425,7 +478,7 @@ pub fn stage(rf: &mut Rf, outs: &mut Vec<Ot>, work: &P, d: &D, seed: &Sf, o: &Po
         outs.extend(extra);
     }
     let named: Vec<(String, Vec<Nd>)> = plan.exps.into_iter().collect();
-    let saved: Vec<&str> = plan.flags.iter().map(String::as_str).collect();
+    let saved: Vec<&str> = FLAGS.into_iter().chain(plan.flags.iter().map(String::as_str)).collect();
     late(rf, outs, work, LIST, |raw| {
         let mut y: By = By::parse(raw)?;
         flags(&mut y)?;
@@ -458,23 +511,25 @@ mod tests {
     fn agony_stone_areas_have_the_ring_sizes_of_the_spec() {
         let got: Vec<(&str, Vec<f32>)> = SIZES.iter().map(|s| (s.name.strip_prefix(HEAD).unwrap(), s.rings().iter().map(|r| r.0).collect())).collect();
         let want: Vec<(&str, Vec<f32>)> = vec![
-            ("Dense", vec![100.0, 2.5]),
-            ("Medium", vec![100.0, 5.0]),
-            ("Isolated", vec![100.0, 10.0]),
-            ("KeyDense", vec![100.0, 2.5, 6.0]),
-            ("KeyMedium", vec![100.0, 5.0, 9.0]),
-            ("KeyIsolated", vec![100.0, 10.0, 12.0]),
-            ("NightDense", vec![100.0, 2.5]),
-            ("NightMedium", vec![100.0, 5.0]),
-            ("NightIsolated", vec![100.0, 10.0]),
-            ("NightKeyDense", vec![100.0, 2.5, 6.0]),
-            ("NightKeyMedium", vec![100.0, 5.0, 9.0]),
-            ("NightKeyIsolated", vec![100.0, 10.0, 12.0]),
+            ("Dense", vec![100.0, 7.5, 3.75]),
+            ("Medium", vec![100.0, 11.25, 5.625]),
+            ("Isolated", vec![100.0, 15.0, 7.5]),
+            ("KeyDense", vec![100.0, 7.5, 3.75, 7.5, 3.75]),
+            ("KeyMedium", vec![100.0, 11.25, 5.625, 11.25, 5.625]),
+            ("KeyIsolated", vec![100.0, 15.0, 7.5, 15.0, 7.5]),
+            ("NightDense", vec![100.0, 7.5, 3.75]),
+            ("NightMedium", vec![100.0, 11.25, 5.625]),
+            ("NightIsolated", vec![100.0, 15.0, 7.5]),
+            ("NightKeyDense", vec![100.0, 7.5, 3.75, 7.5, 3.75]),
+            ("NightKeyMedium", vec![100.0, 11.25, 5.625, 11.25, 5.625]),
+            ("NightKeyIsolated", vec![100.0, 15.0, 7.5, 15.0, 7.5]),
         ];
         assert_eq!(got, want);
         for s in &SIZES {
             assert_eq!(s.night, s.name.contains("_Night"));
-            assert_eq!(size_of(s.key.is_some(), s.density, s.night).unwrap(), s);
+            assert_eq!(size_of(s.key, s.density, s.night).unwrap(), s);
+            let flags: Vec<&str> = s.rings().iter().map(|r| r.1).collect();
+            assert_eq!(flags, RINGS[..if s.key { 5 } else { 3 }]);
         }
     }
 
@@ -486,7 +541,6 @@ mod tests {
         let mut info: By = By::parse(&rf.read_zs(ACTOR_INFO).unwrap()).unwrap();
         let mut rules: By = By::parse(&rf.read_zs(GAME_ACTOR_INFO).unwrap()).unwrap();
         for (t, y) in [(ACTOR_INFO, &mut info), (GAME_ACTOR_INFO, &mut rules)] {
-            mark::row(y, t).unwrap();
             for s in &SIZES {
                 row(y, t, s).unwrap();
             }
@@ -507,7 +561,7 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
-        let (base, donor, awake): (Vec<En>, Vec<En>, Vec<En>) = (entries(&mut rf, mark::BASE), entries(&mut rf, BASE), entries(&mut rf, LOD_PACK));
+        let (base, donor, awake): (Vec<En>, Vec<En>, Vec<En>) = (entries(&mut rf, HOST), entries(&mut rf, BASE), entries(&mut rf, LOD_PACK));
         let lod: &En = sarc::get(&awake, LOD_FILE).unwrap();
         let rules: By = By::parse(&lod.data).unwrap();
         assert_eq!(rules.root.get("ForbidPushJobDistance"), Some(&Nd::F32(0.0)));
@@ -525,7 +579,7 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
-        let (base, donor, awake): (Vec<En>, Vec<En>, Vec<En>) = (entries(&mut rf, mark::BASE), entries(&mut rf, BASE), entries(&mut rf, LOD_PACK));
+        let (base, donor, awake): (Vec<En>, Vec<En>, Vec<En>) = (entries(&mut rf, HOST), entries(&mut rf, BASE), entries(&mut rf, LOD_PACK));
         let lod: &En = sarc::get(&awake, LOD_FILE).unwrap();
         for s in &SIZES {
             let es: Vec<En> = area_pack(&base, &donor, lod, s).unwrap();
@@ -594,9 +648,9 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
-        let skull: Ai = Ai::parse(&sarc::get(&entries(&mut rf, mark::SKULL), "AI/Enemy_Skulltula_Gold.utility.root.ainb").unwrap().data).unwrap();
+        let skull: Ai = Ai::parse(&sarc::get(&entries(&mut rf, SKULL), "AI/Enemy_Skulltula_Gold.utility.root.ainb").unwrap().data).unwrap();
         let theirs: usize = clock(&skull).0;
-        let (base, donor, awake): (Vec<En>, Vec<En>, Vec<En>) = (entries(&mut rf, mark::BASE), entries(&mut rf, BASE), entries(&mut rf, LOD_PACK));
+        let (base, donor, awake): (Vec<En>, Vec<En>, Vec<En>) = (entries(&mut rf, HOST), entries(&mut rf, BASE), entries(&mut rf, LOD_PACK));
         let lod: &En = sarc::get(&awake, LOD_FILE).unwrap();
         for s in &SIZES {
             let es: Vec<En> = area_pack(&base, &donor, lod, s).unwrap();
@@ -633,8 +687,8 @@ mod tests {
             }
             area(&n, &c, 2, &list).unwrap().0.get("Gyaml").and_then(Nd::as_str).unwrap().to_string()
         };
-        assert_eq!(pack(mark::SKULL, Some(true)), "Obj_Ootrr_AgonyArea_NightKeyMedium");
-        for (gyaml, night) in [(mark::SKULL, Some(false)), (mark::SKULL, None), ("Enemy_Guay", Some(true))] {
+        assert_eq!(pack(SKULL, Some(true)), "Obj_Ootrr_AgonyArea_NightKeyMedium");
+        for (gyaml, night) in [(SKULL, Some(false)), (SKULL, None), ("Enemy_Guay", Some(true))] {
             assert_eq!(pack(gyaml, night), "Obj_Ootrr_AgonyArea_KeyMedium", "{gyaml}");
         }
     }

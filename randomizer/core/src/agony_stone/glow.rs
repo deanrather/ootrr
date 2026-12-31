@@ -19,14 +19,16 @@ pub const LINK_FILE: &str = "ELink2/elink2.Product.110.belnk.zs";
 pub const RUMBLE_FILE: &str = "RSDB/RumbleCall.Product.111.rstbl.byml.zs";
 pub const USER: &str = "Armor_Child_AgonyStone";
 pub const DIM: &str = "RoomDim";
-pub const SILVER: &str = "NearSilver";
-pub const GOLD: &str = "NearGold";
+pub const FAR_SILVER: &str = "FarSilver";
+pub const NEAR_SILVER: &str = "NearSilver";
+pub const FAR_GOLD: &str = "FarGold";
+pub const NEAR_GOLD: &str = "NearGold";
 pub const WEAK_CALL: &str = "Ootrr_AgonyWeak";
 pub const STRONG_CALL: &str = "PlayerDottSmall";
 pub const WEAK_GAIN: f32 = 0.08;
 pub const SILVER_RGB: [f32; 3] = [0.75, 0.82, 0.95];
 pub const GOLD_RGB: [f32; 3] = [1.0, 0.82, 0.15];
-pub const DIM_LEVEL: f32 = 1.2;
+pub const DIM_LEVEL: f32 = 0.5;
 pub const SILVER_PEAK: f32 = 2.5;
 pub const SILVER_LIGHT: [f32; 3] = [0.7, 0.82, 1.0];
 pub const GOLD_LIGHT: [f32; 3] = [1.0, 0.62, 0.02];
@@ -34,17 +36,23 @@ pub const FAR_SET: &str = "Obj_AgonyStone_PointLight_Far_00";
 pub const NEAR_SET: &str = "Obj_AgonyStone_PointLight_Near_00";
 pub const DIM_SET: &str = "Obj_AgonyStone_PointLight_Dim_00";
 pub const SPARE_SET: &str = "Obj_AgonyStone_PointLight_Dims_00";
-pub const SILVER_SET: &str = "Obj_AgonyStone_PointLight_Arg_00";
-pub const SILVER_SPARE: &str = "Obj_AgonyStone_PointLight_Args_00";
-pub const GOLD_SPARE: &str = "Obj_AgonyStone_PointLight_Gol_00";
-pub const GOLD_SET: &str = "Obj_AgonyStone_PointLight_Gold_00";
-pub const LIGHTS: [(&str, &str, &str, f32); 3] = [(GOLD, "ON_near", GOLD_SET, 1.0), (SILVER, "ON_far", SILVER_SET, 0.7), (DIM, "ON_far", DIM_SET, 0.3)];
+pub const SILVER_FAR_SET: &str = "Obj_AgonyStone_PointLight_Arg_00";
+pub const SILVER_NEAR_SET: &str = "Obj_AgonyStone_PointLight_Args_00";
+pub const GOLD_FAR_SET: &str = "Obj_AgonyStone_PointLight_Gol_00";
+pub const GOLD_NEAR_SET: &str = "Obj_AgonyStone_PointLight_Gold_00";
+pub const LIGHTS: [(&str, &str, &str, f32); 5] = [
+    (NEAR_GOLD, "ON_near", GOLD_NEAR_SET, 1.0),
+    (FAR_GOLD, "ON_far", GOLD_FAR_SET, 0.7),
+    (NEAR_SILVER, "ON_near", SILVER_NEAR_SET, 1.0),
+    (FAR_SILVER, "ON_far", SILVER_FAR_SET, 0.7),
+    (DIM, "ON_far", DIM_SET, 0.12),
+];
 pub const EFFECTS: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
 pub const TEXTURE: &str = "Noise_Cloud_Fog_Magic_00_Dir_Fi";
 pub const BUNDLES: [Bundle; 3] = [
-    Bundle { user: "Ootrr_AgonyStone_Dim00", sets: [DIM_SET, SPARE_SET], rgb: SILVER_LIGHT, glow: 30.0, steady: true },
-    Bundle { user: "Ootrr_AgonyStone_Near0", sets: [SILVER_SET, SILVER_SPARE], rgb: SILVER_LIGHT, glow: 30.0, steady: false },
-    Bundle { user: "Ootrr_AgonyStone_Gold0", sets: [GOLD_SPARE, GOLD_SET], rgb: GOLD_LIGHT, glow: 60.0, steady: false },
+    Bundle { user: "Ootrr_AgonyStone_Dim00", sets: [DIM_SET, SPARE_SET], rgb: SILVER_LIGHT, glow: 12.0, steady: true },
+    Bundle { user: "Ootrr_AgonyStone_Near0", sets: [SILVER_FAR_SET, SILVER_NEAR_SET], rgb: SILVER_LIGHT, glow: 30.0, steady: false },
+    Bundle { user: "Ootrr_AgonyStone_Gold0", sets: [GOLD_FAR_SET, GOLD_NEAR_SET], rgb: GOLD_LIGHT, glow: 60.0, steady: false },
 ];
 const SHADERS: [Shader; 2] = [
     Shader { red: &[0x12974], minus_red: 0x128e4, late: [0x11c14, 0x11c24], ramp: [(0x11c30, [0x180d_8823, 0x0001_000b, 0x040f_e200], 0x000d_8802), (0x11c40, [0x180c_8423, 0x0001_000b, 0x000f_e200], 0x000c_8802)] },
@@ -78,6 +86,15 @@ const COLOR_SILVER: &str = "Color_Silver";
 const COLOR_GOLD: &str = "Color_Gold";
 const ON_DIM: &str = "On_DimSilver";
 const BLINK_SILVER: &str = "On_BlinkSilver";
+const BLINK: &str = "On_Blink";
+const BLINK_QUICK: &str = "On_BlinkQuick";
+const COMMANDS: [(&str, &str, &str, &str); 5] = [
+    (DIM, "Off", ON_DIM, COLOR_SILVER),
+    (FAR_SILVER, BLINK, BLINK_SILVER, COLOR_SILVER),
+    (NEAR_SILVER, BLINK_QUICK, BLINK_QUICK, COLOR_SILVER),
+    (FAR_GOLD, BLINK, BLINK_SILVER, COLOR_GOLD),
+    (NEAR_GOLD, BLINK_QUICK, BLINK_QUICK, COLOR_GOLD),
+];
 const FMAA: usize = 0x70;
 const ARRAY_PTR: usize = 0x68;
 const DICT_PTR: usize = 0x70;
@@ -308,7 +325,7 @@ fn news() -> Vec<New> {
         color(COLOR_SILVER, SILVER_RGB),
         color(COLOR_GOLD, GOLD_RGB),
         New { from: "Off", name: ON_DIM, edits: vec![(0x7c, 0.3, r), (0x84, 1.0, g), (0x8c, 0.0, b), (0x9c, 0.5, DIM_LEVEL)], paint: None },
-        New { from: "On_Blink", name: BLINK_SILVER, edits: vec![(0xa0, 5.0, SILVER_PEAK), (0xb0, 5.0, SILVER_PEAK)], paint: None },
+        New { from: BLINK, name: BLINK_SILVER, edits: vec![(0xa0, 5.0, SILVER_PEAK), (0xb0, 5.0, SILVER_PEAK)], paint: None },
     ]
 }
 
@@ -424,7 +441,7 @@ pub fn anim_file(raw: &[u8]) -> Res<Vec<u8>> {
 pub fn sequence(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Asb = Asb::parse(raw)?;
     let find = |a: &Asb, clip: &str| -> Res<usize> { (0..a.nodes.len()).find(|n| a.nodes[*n].head[0] == 0x0b && a.clip(*n) == Some(clip)).ok_or_else(|| bad("a clip to copy is missing")) };
-    for (name, from, clip, color) in [(DIM, "Off", ON_DIM, COLOR_SILVER), (SILVER, "On_Blink", BLINK_SILVER, COLOR_SILVER), (GOLD, "On_BlinkQuick", "On_BlinkQuick", COLOR_GOLD)] {
+    for (name, from, clip, color) in COMMANDS {
         let host: usize = find(&a, from)?;
         let tint: usize = find(&a, "Color_Default")?;
         a.add_command(name, [(host, clip), (tint, color)])?;
@@ -559,8 +576,10 @@ mod tests {
             assert_eq!(new.commands[new.command(name).unwrap()], old.commands[old.command(name).unwrap()], "{name}");
         }
         assert_eq!(clips(&new, DIM), [ON_DIM, COLOR_SILVER]);
-        assert_eq!(clips(&new, SILVER), [BLINK_SILVER, COLOR_SILVER]);
-        assert_eq!(clips(&new, GOLD), ["On_BlinkQuick", COLOR_GOLD]);
+        assert_eq!(clips(&new, FAR_SILVER), [BLINK_SILVER, COLOR_SILVER]);
+        assert_eq!(clips(&new, NEAR_SILVER), ["On_BlinkQuick", COLOR_SILVER]);
+        assert_eq!(clips(&new, FAR_GOLD), [BLINK_SILVER, COLOR_GOLD]);
+        assert_eq!(clips(&new, NEAR_GOLD), ["On_BlinkQuick", COLOR_GOLD]);
     }
 
     fn game() -> Option<Rf> {
@@ -573,7 +592,7 @@ mod tests {
     }
 
     #[test]
-    fn agony_stone_asb_round_trips_and_gains_three_commands() {
+    fn agony_stone_asb_round_trips_and_gains_five_commands() {
         let Some(mut rf) = game() else {
             return;
         };
@@ -583,13 +602,19 @@ mod tests {
         let new: Vec<u8> = sequence(&raw).unwrap();
         let a: Asb = Asb::parse(&new).unwrap();
         assert_eq!(a.write().unwrap(), new);
-        assert_eq!((a.commands.len(), a.nodes.len()), (7, 45));
+        assert_eq!((a.commands.len(), a.nodes.len()), (9, 51));
         let names: Vec<&str> = a.commands.iter().map(|c| a.text(u32_at(c, 0).unwrap() as usize).unwrap()).collect();
-        assert_eq!(names, [GOLD, SILVER, "Off", "OffFade", "OnFar", "OnNear", DIM]);
+        assert_eq!(names, [FAR_GOLD, FAR_SILVER, NEAR_GOLD, NEAR_SILVER, "Off", "OffFade", "OnFar", "OnNear", DIM]);
         let events: usize = a.nodes.len() - 2;
         assert!(a.nodes[events..].iter().all(|n| n.head[0] == 0x0a));
         assert_eq!(a.nodes[events..], old.nodes[34..]);
-        for (name, clips, event) in [(DIM, [ON_DIM, COLOR_SILVER], None), (SILVER, [BLINK_SILVER, COLOR_SILVER], Some(events)), (GOLD, ["On_BlinkQuick", COLOR_GOLD], Some(events + 1))] {
+        for (name, clips, event) in [
+            (DIM, [ON_DIM, COLOR_SILVER], None),
+            (FAR_SILVER, [BLINK_SILVER, COLOR_SILVER], Some(events)),
+            (NEAR_SILVER, ["On_BlinkQuick", COLOR_SILVER], Some(events + 1)),
+            (FAR_GOLD, [BLINK_SILVER, COLOR_GOLD], Some(events)),
+            (NEAR_GOLD, ["On_BlinkQuick", COLOR_GOLD], Some(events + 1)),
+        ] {
             let kids: Vec<usize> = a.nodes[a.root(name).unwrap()].kids().unwrap();
             assert_eq!(kids.iter().map(|k| a.clip(*k).unwrap()).collect::<Vec<&str>>(), clips);
             assert_eq!(a.nodes[kids[0]].kids().unwrap(), event.into_iter().collect::<Vec<usize>>());
@@ -721,15 +746,17 @@ mod tests {
         let l: Link = Link::parse(&lights(&rf.read_zs(LINK_FILE).unwrap()).unwrap()).unwrap();
         let u: usize = l.user(USER).unwrap();
         let t: &[u8] = &l.users[u].triggers;
-        assert_eq!(t.len(), SLOT + 5 * (ACTION + TRIGGER));
+        assert_eq!(t.len(), SLOT + 7 * (ACTION + TRIGGER));
         let mut seen: Vec<(String, String)> = Vec::new();
-        for i in 0..5 {
+        for i in 0..7 {
             let a: usize = SLOT + ACTION * i;
-            let g: usize = SLOT + 5 * ACTION + TRIGGER * at(t, a + 8).unwrap();
+            let g: usize = SLOT + 7 * ACTION +TRIGGER * at(t, a + 8).unwrap();
             seen.push((l.name(at(t, a).unwrap()).unwrap().to_string(), l.key(u, at(t, g + 8).unwrap() / 48).unwrap().to_string()));
         }
-        assert_eq!(seen.iter().map(|s| s.1.as_str()).collect::<Vec<&str>>(), ["Ootrr_NearGold", "Ootrr_NearSilver", "ON_far", "ON_near", "Ootrr_RoomDim"]);
-        for (name, _, set, level) in LIGHTS {
+        assert_eq!(seen.iter().map(|s| s.1.as_str()).collect::<Vec<&str>>(), ["Ootrr_FarGold", "Ootrr_FarSilver", "Ootrr_NearGold", "Ootrr_NearSilver", "ON_far", "ON_near", "Ootrr_RoomDim"]);
+        for (name, from, set, level) in LIGHTS {
+            let side: usize = usize::from(from == "ON_near");
+            assert!(BUNDLES.iter().any(|b| b.sets[side] == set), "{name} pulses at the pace of the other ring");
             let c: usize = l.find_key(u, &format!("Ootrr_{name}")).unwrap();
             let p: &Param = l.param_at(l.users[u].calls[c].param_pos()).unwrap();
             assert_eq!(l.text(p.get(RUNTIME_NAME).unwrap()), Some(set));

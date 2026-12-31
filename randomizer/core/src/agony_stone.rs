@@ -4,7 +4,6 @@ pub mod gem;
 pub mod glow;
 pub mod got;
 pub mod icon;
-pub mod mark;
 pub mod spots;
 pub mod worn;
 
@@ -106,7 +105,7 @@ pub fn fit_actors(d: &D, on: bool, item: &str, want: usize, acts: &mut Vec<Strin
 }
 
 pub fn sources() -> Vec<String> {
-    let mut out: Vec<String> = vec![crate::pickup_pack::pack_of(FIRST), crate::pickup_pack::pack_of(mark::BASE), crate::pickup_pack::pack_of(mark::BOARD_PACK), mark::MAPS.to_string(), crate::pot_slice::twin::logic::GRAPH.to_string()];
+    let mut out: Vec<String> = vec![crate::pickup_pack::pack_of(FIRST), crate::pot_slice::twin::logic::GRAPH.to_string()];
     out.extend(icon::sources());
     out.extend(area::sources());
     out.extend(glow::sources());
@@ -118,13 +117,8 @@ pub fn stage_last(rf: &mut Rf, work: &P, p: &Pl, gem: bool, d: &D, seed: &Sf, mu
     if !gem {
         return Ok((Vec::new(), Vec::new()));
     }
-    let (mut outs, mut said): (Vec<Ot>, Vec<String>) = crate::staging::with_staged(work, |have| {
-        let (mut outs, t): (Vec<Ot>, mark::Tally) = mark::stage(rf, have)?;
-        outs.extend(icon::stage(rf)?);
-        let mut said: Vec<String> = if p.agony { Vec::new() } else { vec![SPAWN_NOTE.to_string()] };
-        said.push(t.note());
-        Ok((outs, said))
-    })?;
+    let mut outs: Vec<Ot> = icon::stage(rf)?;
+    let mut said: Vec<String> = if p.agony { Vec::new() } else { vec![SPAWN_NOTE.to_string()] };
     said.extend(area::stage(rf, &mut outs, work, d, seed, &p.places)?.notes());
     glow::stage(rf, &mut outs, work)?;
     worn::stage(rf, &mut outs, work, music)?;

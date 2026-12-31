@@ -22,17 +22,17 @@ use crate::zs;
 pub const TABLES: [&str; 3] = [ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO];
 pub const TEXTS: [(&str, &str); 5] = [
     ("Name", "Silver Echo Gem"),
-    ("Caption", "Glows dimly near checks, pulses up close."),
-    ("ShopCaption", "Glows dimly near checks, pulses up close."),
-    ("GetMessage", "You got the Silver Echo Gem!\nGlows dimly near checks, pulses up close."),
-    ("GetCaption", "Glows dimly near checks, pulses up close."),
+    ("Caption", "Pulses a soft silver near treasure."),
+    ("ShopCaption", "Pulses a soft silver near treasure."),
+    ("GetMessage", "You got the Silver Echo Gem!\nPulses a soft silver near treasure."),
+    ("GetCaption", "Pulses a soft silver near treasure."),
 ];
 pub const TEXTS_3: [(&str, &str); 5] = [
     ("Name", "Golden Echo Gem"),
-    ("Caption", "Pulses bright gold near key items."),
-    ("ShopCaption", "Pulses bright gold near key items."),
-    ("GetMessage", "You got the Golden Echo Gem!\nPulses bright gold near key items."),
-    ("GetCaption", "Pulses bright gold near key items."),
+    ("Caption", "Pulses gold near treasure on the hero's path."),
+    ("ShopCaption", "Pulses gold near treasure on the hero's path."),
+    ("GetMessage", "You got the Golden Echo Gem!\nPulses gold near treasure on the hero's path."),
+    ("GetCaption", "Pulses gold near treasure on the hero's path."),
 ];
 pub const GROUND: &str = "Obj_AgonyStone_Silver";
 pub const GROUND_3: &str = "Obj_AgonyStone_Golden";
@@ -87,9 +87,9 @@ pub fn dry(actor: &str) -> &str {
 
 pub fn pack_peer(path: &str) -> Option<String> {
     if crate::agony_stone::area::SIZES.iter().any(|s| path == pack_of(s.name)) {
-        return Some(pack_of(crate::agony_stone::mark::BASE));
+        return Some(pack_of(crate::agony_stone::area::HOST));
     }
-    [(SECOND, FIRST), (THIRD, FIRST), (crate::agony_stone::mark::ACTOR, crate::agony_stone::mark::BASE)].iter().find(|x| path == pack_of(x.0)).map(|x| pack_of(x.1))
+    [SECOND, THIRD].iter().any(|t| path == pack_of(t)).then(|| pack_of(FIRST))
 }
 
 fn bad(m: String) -> E {

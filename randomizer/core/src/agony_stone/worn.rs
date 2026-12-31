@@ -1,7 +1,7 @@
 use std::path::Path as P;
 
-use crate::agony_stone::area::{at_plug, bad, more_heap, ANY_MAP, ANY_NEAR, EVERY, KEY_NEAR};
-use crate::agony_stone::glow::{DIM, GOLD, SILVER, WEAK_CALL};
+use crate::agony_stone::area::{at_plug, bad, more_heap, ANY_FAR, ANY_MAP, ANY_NEAR, EVERY, KEY_FAR, KEY_NEAR};
+use crate::agony_stone::glow::{DIM, FAR_GOLD, FAR_SILVER, NEAR_GOLD, NEAR_SILVER, WEAK_CALL};
 use crate::agony_stone::{FLAG, FLAG_3};
 use crate::ainb::build::Spec as Sp;
 use crate::ainb::{audit, root, Ainb as Ai};
@@ -22,7 +22,7 @@ pub const GEM_AI: &str = "AI/Armor_Child_AgonyStone.root.ainb";
 pub const BATTLE: [&str; 2] = [BATTLE_BGM, MINIBOSS_BGM];
 pub const ACTIVE: &str = "QuerySoundIsActiveBgm";
 pub const VANILLA: &str = "SelectorAgonyStone";
-pub const HEAP_MORE: i32 = 0x4000;
+pub const HEAP_MORE: i32 = 0x6000;
 const PLAY: &str = "OneShotASPlay";
 const RUMBLE: &str = "OneShotControllerRumble";
 const RESPONSE: &str = "OneShotSetNonStructGameDataEnum";
@@ -116,16 +116,23 @@ pub fn gem_graph(raw: &[u8], music: bool) -> Res<Vec<u8>> {
     let nothing: usize = one(&a, NOTHING)?;
     let buzz: usize = weak(&mut a)?;
     let soft_buzz: usize = pick(&mut a, "weak rumble", event, buzz, nothing)?;
-    let plays: [usize; 3] = [play(&mut a, DIM)?, play(&mut a, SILVER)?, play(&mut a, GOLD)?];
+    let rings: [(&str, usize, usize); 4] = [(FAR_SILVER, soft, soft_buzz), (NEAR_SILVER, loud, strong), (FAR_GOLD, soft, soft_buzz), (NEAR_GOLD, loud, strong)];
+    let steady: usize = play(&mut a, DIM)?;
+    let plays: Vec<usize> = rings.iter().map(|r| play(&mut a, r.0)).collect::<Res<Vec<usize>>>()?;
     let top: usize = root(&a).ok_or_else(|| bad(format!("{GEM_AI} has no root")))?;
     let mut g: Gr = Gr::from_ainb(a);
-    let dim: usize = g.parallel(&format!("{TAG}#dim"), 0, 0, &[quiet, plays[0]])?;
-    let silver: usize = g.parallel(&format!("{TAG}#silver"), 0, 0, &[soft, plays[1], soft_buzz])?;
-    let gold: usize = g.parallel(&format!("{TAG}#gold"), 0, 0, &[loud, plays[2], strong])?;
+    let dim: usize = g.parallel(&format!("{TAG}#dim"), 0, 0, &[quiet, steady])?;
+    let mut states: [usize; 4] = [0; 4];
+    for ((s, p), (name, reply, shake)) in states.iter_mut().zip(plays).zip(rings) {
+        *s = g.parallel(&format!("{TAG}#{name}"), 0, 0, &[reply, p, shake])?;
+    }
+    let [far_silver, near_silver, far_gold, near_gold]: [usize; 4] = states;
     let mut a: Ai = g.set_root(top)?;
     let room: usize = when(&mut a, ANY_MAP, dim, off)?;
-    let near: usize = when(&mut a, ANY_NEAR, silver, room)?;
-    let key: usize = when(&mut a, KEY_NEAR, gold, near)?;
+    let far: usize = when(&mut a, ANY_FAR, far_silver, room)?;
+    let near: usize = when(&mut a, ANY_NEAR, near_silver, far)?;
+    let key_far: usize = when(&mut a, KEY_FAR, far_gold, near)?;
+    let key: usize = when(&mut a, KEY_NEAR, near_gold, key_far)?;
     let third: usize = when(&mut a, FLAG_3, key, near)?;
     let mut calm: usize = when(&mut a, BOSS_FLAG, room, third)?;
     for b in BATTLE.into_iter().filter(|_| music) {
@@ -239,30 +246,32 @@ mod tests {
         (commands, answers, calls)
     }
 
-    fn want(third: bool, map: bool, near: bool, key: bool, combat: bool) -> (&'static str, &'static str, Option<&'static str>) {
-        match (combat, third && key, near, map) {
-            (true, _, _, true) => (DIM, "None", None),
-            (true, _, _, false) => ("Off", "None", None),
-            (false, true, _, _) => (GOLD, "Strong", Some(STRONG_CALL)),
-            (false, false, true, _) => (SILVER, "Weak", Some(WEAK_CALL)),
-            (false, false, false, true) => (DIM, "None", None),
-            (false, false, false, false) => ("Off", "None", None),
-        }
+    fn want(yes: &[&str], combat: bool) -> (&'static str, &'static str, Option<&'static str>) {
+        let on = |f: &str| -> bool { yes.contains(&f) };
+        let (key, calm): (bool, bool) = (on(FLAG_3), !combat);
+        let order: [(bool, (&str, &str, Option<&str>)); 5] = [
+            (calm && key && on(KEY_NEAR), (NEAR_GOLD, "Strong", Some(STRONG_CALL))),
+            (calm && key && on(KEY_FAR), (FAR_GOLD, "Weak", Some(WEAK_CALL))),
+            (calm && on(ANY_NEAR), (NEAR_SILVER, "Strong", Some(STRONG_CALL))),
+            (calm && on(ANY_FAR), (FAR_SILVER, "Weak", Some(WEAK_CALL))),
+            (on(ANY_MAP), (DIM, "None", None)),
+        ];
+        order.into_iter().find(|x| x.0).map_or(("Off", "None", None), |x| x.1)
     }
 
     fn table(a: &Ai, fights: &[&str]) -> usize {
         let mut states: usize = 0;
-        for bits in 0..64u32 {
+        for bits in 0..256u32 {
             let on = |k: u32| -> bool { bits >> k & 1 == 1 };
-            let mut yes: Vec<&str> = [FLAG, FLAG_3, ANY_MAP, ANY_NEAR, KEY_NEAR].into_iter().enumerate().filter(|(k, _)| on(*k as u32)).map(|x| x.1).collect();
-            let sources: Vec<Option<&str>> = if on(5) { fights.iter().map(|f| Some(*f)).collect() } else { vec![None] };
+            let mut yes: Vec<&str> = [FLAG, FLAG_3, ANY_MAP, ANY_FAR, ANY_NEAR, KEY_FAR, KEY_NEAR].into_iter().enumerate().filter(|(k, _)| on(*k as u32)).map(|x| x.1).collect();
+            let sources: Vec<Option<&str>> = if on(7) { fights.iter().map(|f| Some(*f)).collect() } else { vec![None] };
             for fight in sources {
                 yes.extend(fight);
                 let n: usize = reached(a, &yes);
                 if !on(0) {
                     assert_eq!(a.el_name(n), VANILLA, "{yes:?}");
                 } else {
-                    let (command, reply, call): (&str, &str, Option<&str>) = want(on(1), on(2), on(3), on(4), on(5));
+                    let (command, reply, call): (&str, &str, Option<&str>) = want(&yes, on(7));
                     let got: (Vec<String>, Vec<String>, Vec<String>) = shown(a, n);
                     assert_eq!(got, (vec![command.to_string()], vec![reply.to_string()], call.iter().map(|c| c.to_string()).collect()), "{yes:?}");
                 }
@@ -284,7 +293,7 @@ mod tests {
             let a: Ai = Ai::parse(&gem_graph(&vanilla(&mut rf, g), true).unwrap()).unwrap();
             assert!(audit(&a).is_empty());
             assert_eq!(a.find_els(ACTIVE).len(), 2);
-            assert_eq!(table(&a, &[BATTLE[0], BATTLE[1], BOSS_FLAG]), 64);
+            assert_eq!(table(&a, &[BATTLE[0], BATTLE[1], BOSS_FLAG]), 256);
         }
     }
 
@@ -298,7 +307,7 @@ mod tests {
             assert!(audit(&a).is_empty());
             assert!(a.find_els(ACTIVE).is_empty());
             assert_eq!(a.find_els(sf::GET).into_iter().filter(|i| a.in_str(*i, "GameDataFullName") == Some(BOSS_FLAG)).count(), 1);
-            assert_eq!(table(&a, &[BOSS_FLAG]), 64);
+            assert_eq!(table(&a, &[BOSS_FLAG]), 256);
         }
     }
 
