@@ -226,7 +226,7 @@ fn difficulty() -> Vec<Setting> {
             .tip("Enemy and boss health, from 0.5x to 5x. Insta-Kill sets every enemy and boss to 1 health."),
         Setting::number(d::DAMAGE_NUM, d::DAMAGE, "difficulty", "Enemy Damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("How hard enemies hit, including grabs, from 0.5x to 5x. Untested in game."),
+            .tip("How hard enemies hit, including grabs, from 0.5x to 5x."),
         Setting::choice(d::HURT_NUM, d::HURT, "difficulty", "Damage Link Takes", "normal")
             .opt("normal", "Normal", "Usual damage.")
             .opt("double", "Double", "Twice the damage.")
@@ -1149,5 +1149,15 @@ mod tests {
         let mut off: S = S::default();
         off.set(d::enhance_enemies::SETTING, Value::Bool(false)).unwrap();
         assert_eq!(off.encode().unwrap(), S::default().encode().unwrap());
+    }
+
+    #[test]
+    fn feat_enemy_damage_tip_notes_grabs_and_is_tested() {
+        let s: &Setting = schema().get(crate::difficulty::DAMAGE).unwrap();
+        let t: &str = s.tip.as_str();
+        assert!(t.contains("grabs"), "{t}");
+        assert!(t.contains("0.5x to 5x"), "{t}");
+        assert!(!t.contains("Untested in game."), "{t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
     }
 }
