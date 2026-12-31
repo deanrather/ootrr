@@ -9,6 +9,7 @@ mod great_fairies;
 pub mod keys;
 mod master_sword;
 mod mighty_foes;
+mod minigames;
 mod silver;
 mod skulltula;
 
@@ -18,6 +19,7 @@ pub fn all(p: &Plan) -> Res<Vec<Quest>> {
         master_sword::quests(p)?,
         goals::quests(p)?,
         skulltula::quests(p)?,
+        minigames::quests(p)?,
         mighty_foes::quests(p)?,
         keys::quests(p)?,
         silver::quests(p)?,
