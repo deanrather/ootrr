@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::any_of::AnyOf;
+use super::at_least::AtLeast;
 use super::tally::{fault, goal_exp, Tally};
 use crate::bool_exp::{tok, OP_AND, OP_BOOL, OP_NOT, OP_OR};
 use crate::byml::Node;
@@ -60,6 +61,7 @@ pub struct Card {
     pub done: Option<Rule>,
     pub tally: Option<Tally>,
     pub any: Vec<AnyOf>,
+    pub least: Vec<AtLeast>,
 }
 
 impl Rule {
@@ -203,6 +205,7 @@ impl Card {
         out.extend(self.bools().iter().map(|f| (not_exp(f), vec![tok(OP_BOOL, Some(u64::from(hash_name(f)))), tok(OP_NOT, None)])));
         out.extend(self.tally.as_ref().and_then(goal_exp));
         out.extend(self.any.iter().map(AnyOf::exp));
+        out.extend(self.least.iter().map(AtLeast::exp));
         out
     }
 
@@ -226,7 +229,7 @@ impl Card {
         if self.done.as_ref().is_some_and(|r| r.wants.is_empty()) {
             return bad("has a done rule with no flag");
         }
-        if let Some(what) = self.tally.as_ref().and_then(fault).or_else(|| self.any.iter().find_map(AnyOf::fault)) {
+        if let Some(what) = self.tally.as_ref().and_then(fault).or_else(|| self.any.iter().find_map(AnyOf::fault)).or_else(|| self.least.iter().find_map(AtLeast::fault)) {
             return bad(what);
         }
         let slots: Vec<Slot> = self.slots();
@@ -245,7 +248,7 @@ impl Card {
 pub fn check_all(cards: &[Card]) -> Res<()> {
     let mut seen: BS<&str> = BS::new();
     let mut names: BS<&str> = BS::new();
-    let mut any: BM<&str, &AnyOf> = BM::new();
+    let mut exps: BM<String, Vec<Node>> = BM::new();
     for (i, c) in cards.iter().enumerate() {
         c.check()?;
         let bad = |what: &str| -> Res<()> { Err(E::Msg(format!("key log: the card {} {what}", c.id))) };
@@ -255,8 +258,8 @@ pub fn check_all(cards: &[Card]) -> Res<()> {
         if c.tally.as_ref().is_some_and(|t| !names.insert(&t.name)) {
             return bad("has a tally that another card has");
         }
-        if c.any.iter().any(|a| *any.entry(&a.name).or_insert(a) != a) {
-            return bad("has a formula that another card has with other flags");
+        if c.exps().into_iter().any(|(n, x)| *exps.entry(n).or_insert_with(|| x.clone()) != x) {
+            return bad("has a formula that is there twice with other flags");
         }
         let above: Option<Kind> = i.checked_sub(1).and_then(|j| cards.get(j)).map(|x| x.kind);
         if c.kind == Kind::Child && !matches!(above, Some(Kind::Header | Kind::Child)) {
@@ -278,7 +281,7 @@ mod tests {
 
     fn card(id: &str, kind: Kind) -> Card {
         let lines: Vec<Line> = if kind == Kind::Header { Vec::new() } else { vec![Line::Shown("Found: 1".to_string())] };
-        Card { id: format!("{OURS}{id}"), kind, title: "Title".to_string(), body: "Body.".to_string(), heading: "Heading".to_string(), lines, step: STEP, intro: false, done: None, tally: None, any: Vec::new() }
+        Card { id: format!("{OURS}{id}"), kind, title: "Title".to_string(), body: "Body.".to_string(), heading: "Heading".to_string(), lines, step: STEP, intro: false, done: None, tally: None, any: Vec::new(), least: Vec::new() }
     }
 
     #[test]
@@ -390,7 +393,8 @@ mod tests {
     #[test]
     fn a_card_the_menu_cannot_show_is_refused_by_name() {
         type Break = fn(&mut Card);
-        let breaks: [(&str, Break); 14] = [
+        let breaks: [(&str, Break); 15] = [
+            ("no number", |c| c.least = vec![AtLeast::new("OOTRR_Enough_Exp", "Count", 0)]),
             ("two different", |c| c.any = vec![AnyOf::new("OOTRR_Two_Exp", &["A"])]),
             ("no flag", |c| c.done = Some(Rule { wants: Vec::new() })),
             ("prefix", |c| c.id = "Keys".to_string()),
@@ -435,6 +439,7 @@ mod tests {
             ("no card under", vec![h("A"), h("B"), c("C")]),
             ("one card only", vec![Card { intro: true, ..s("A") }, Card { intro: true, ..s("B") }]),
             ("with other flags", vec![any("A", &["F", "G"]), any("B", &["F", "H"])]),
+            ("with other flags", vec![any("A", &["F", "G"]), Card { least: vec![AtLeast::new("OOTRR_Same_Exp", "Count", 2)], ..s("B") }]),
             ("another card has", ["A", "B"].map(|id| Card { tally: Some(Tally { name: "Same".to_string(), flags: vec!["F".to_string()], goal: None }), ..s(id) }).to_vec()),
         ] {
             let e: String = check_all(&list).unwrap_err().to_string();

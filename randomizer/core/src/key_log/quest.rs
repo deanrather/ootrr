@@ -1,6 +1,7 @@
 use std::collections::BTreeSet as BS;
 
 use super::any_of::AnyOf;
+use super::at_least::AtLeast;
 use super::card::{check_all, Card, Kind, Line, Rule, OURS, STEP};
 use super::tally::Tally;
 use crate::error::{Error as E, Res};
@@ -30,6 +31,7 @@ pub struct Quest {
     pub done_override: Option<Rule>,
     pub tally: Option<Tally>,
     pub any: Vec<AnyOf>,
+    pub least: Vec<AtLeast>,
     pub objectives: Vec<Objective>,
 }
 
@@ -79,6 +81,7 @@ impl Quest {
             done,
             tally: None,
             any: Vec::new(),
+            least: Vec::new(),
         }
     }
 
@@ -117,6 +120,7 @@ pub fn lower(quests: &[Quest]) -> Res<Vec<Card>> {
         if let Some(c) = cards.first_mut() {
             c.tally = q.tally.clone();
             c.any = q.any.clone();
+            c.least = q.least.clone();
         }
         out.append(&mut cards);
     }
@@ -142,6 +146,7 @@ mod tests {
             done_override: None,
             tally: None,
             any: Vec::new(),
+            least: Vec::new(),
             objectives: (0..n).map(|i| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Fountain {i}"), tasks: vec![left(i)] }).collect(),
         }
     }
@@ -170,6 +175,7 @@ mod tests {
             done: rule(&["Enough_Exp", "Flag_7"]),
             tally: None,
             any: Vec::new(),
+            least: Vec::new(),
         };
         assert_eq!(lower(&[q]).unwrap(), [want]);
     }
@@ -221,10 +227,11 @@ mod tests {
     fn feat_the_tally_and_the_formulas_of_a_quest_are_on_its_first_card_only() {
         let t: Tally = Tally { name: "Test".to_string(), flags: vec!["Flag_0".to_string()], goal: Some(1) };
         let any: Vec<AnyOf> = vec![AnyOf::new("OOTRR_Two_Exp", &["A", "B"]), AnyOf::new("OOTRR_Other_Exp", &["A", "C"])];
+        let least: Vec<AtLeast> = vec![AtLeast::new("OOTRR_Enough_Exp", "Count", 2)];
         for n in [1, 3] {
-            let v: Vec<Card> = lower(&[Quest { tally: Some(t.clone()), any: any.clone(), ..quest("A", n) }]).unwrap();
-            assert_eq!((v[0].tally.as_ref(), &v[0].any), (Some(&t), &any));
-            assert!(v[1..].iter().all(|c| c.tally.is_none() && c.any.is_empty()));
+            let v: Vec<Card> = lower(&[Quest { tally: Some(t.clone()), any: any.clone(), least: least.clone(), ..quest("A", n) }]).unwrap();
+            assert_eq!((v[0].tally.as_ref(), &v[0].any, &v[0].least), (Some(&t), &any, &least));
+            assert!(v[1..].iter().all(|c| c.tally.is_none() && c.any.is_empty() && c.least.is_empty()));
         }
     }
 

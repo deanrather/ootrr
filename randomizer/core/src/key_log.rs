@@ -19,6 +19,7 @@ use crate::quest_events::Ev;
 use crate::world::{Placement, World};
 
 mod any_of;
+mod at_least;
 mod card;
 mod content;
 mod quest;
@@ -26,6 +27,7 @@ mod quests;
 mod tally;
 
 pub use any_of::AnyOf;
+pub use at_least::AtLeast;
 pub use card::Card;
 pub use content::{cards, Plan, PLACES};
 pub use quest::{Objective, Quest, Task};
@@ -85,7 +87,8 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan, door: Opt
     let plan: Plan = Plan {
         caps: PLACES.iter().filter_map(|x| x.logic.map(|l| (x.data, cap(x.data, l)))).collect(),
         souls: p.souls,
-        events: crate::quest_events::plan(p),
+        lacs: p.lacs,
+        bridge: p.rainbow,
         silver: !crate::slice::silver_rooms::swapped(seed).is_empty(),
         tcg: p.tcg_keys,
         triforce: p.triforce.as_ref().map(|h| (h.goal, h.ganon)),
@@ -93,7 +96,7 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan, door: Opt
         master_sword: p.master_sword,
     };
     let grow: bool = grows(&plan)?;
-    Ok(Log { cards: cards(&plan, door)?, events: plan.events, grow })
+    Ok(Log { cards: cards(&plan, door)?, events: Vec::new(), grow })
 }
 
 fn grows(p: &Plan) -> Res<bool> {
@@ -246,6 +249,10 @@ fn check_flags(y: &Byml, cards: &[Card]) -> Res<()> {
     for a in cards.iter().flat_map(|c| &c.any) {
         tally::check(&l, &a.name, &a.flags)?;
         need.extend(a.flags.iter().chain([&a.name]).cloned());
+    }
+    for a in cards.iter().flat_map(|c| &c.least) {
+        tally::typed(&l, &a.name, &a.int, "Int")?;
+        need.extend([a.name.clone(), a.int.clone()]);
     }
     let missing: Vec<String> = need.into_iter().filter(|f| l.by_hash(hash_name(f) as u64).is_none()).collect();
     if !missing.is_empty() {
@@ -613,6 +620,7 @@ mod tests {
     use super::card::OURS;
     use super::*;
     use crate::boss_souls::{Mode, MODES};
+    use crate::medal_gate::Goal;
     use crate::slice::silver;
     use crate::triforce::Hunt;
 
@@ -629,7 +637,7 @@ mod tests {
     }
 
     fn goals() -> Vec<Ev> {
-        vec![Ev { key: "Lacs", title: "Ganon's Key", after: "x", goal: crate::medal_gate::Goal::Medallions(6) }]
+        vec![Ev { key: "Lacs", title: "Ganon's Key", after: "x", goal: Goal::Medallions(6) }]
     }
 
     fn souls(m: Mode) -> Vec<Card> {
@@ -637,7 +645,72 @@ mod tests {
     }
 
     fn everything() -> Vec<Card> {
-        cards(&Plan { souls: Mode::All, events: goals(), silver: true, tcg: true, triforce: Some((HUNT.goal, HUNT.ganon)), ..Plan::default() }, None).unwrap()
+        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, triforce: Some((HUNT.goal, HUNT.ganon)), ..Plan::default() }, None).unwrap()
+    }
+
+    #[test]
+    fn feat_each_goal_quest_is_done_at_its_own_count_and_light_arrows_with_the_scene() {
+        use crate::flow_sim::{db::Db, load::Mem, run::{End, Fin, Mach, Opts, Sim}, state::{State, V}};
+        let Some(mut rf) = real() else { return };
+        let raw: Vec<u8> = staged_list(&rf.read_zs(LIST).unwrap());
+        let (boot, get): (Bf, Bf) = (game_flow(&mut rf, BOOT_FLOW), game_flow(&mut rf, GET_FLOW));
+        let pairs: [(Goal, Goal); 4] = [
+            (Goal::Medallions(6), Goal::Medallions(4)),
+            (Goal::Rewards(7), Goal::Medallions(6)),
+            (Goal::Medallions(1), Goal::Rewards(5)),
+            (Goal::TriforceLacs(12), Goal::TriforceBridge(15)),
+        ];
+        for (lacs, bridge) in pairs {
+            let v: Vec<Card> = cards(&Plan { lacs: Some(lacs), bridge: Some(bridge), ..Plan::default() }, None).unwrap();
+            let mut y: Byml = Byml::parse(&raw).unwrap();
+            add_flags(&mut y, &v).unwrap();
+            check_flags(&y, &v).unwrap();
+            let (mut b, mut g): (Bf, Bf) = (boot.clone(), get.clone());
+            add_update(&mut b, &v, &[]).unwrap();
+            add_get_check(&mut g, &v, &[]).unwrap();
+            let mut mem: Mem = Mem::default();
+            mem.flows.insert(BOOT_FLOW.to_string(), flow_of(&b, BOOT_FLOW).clone());
+            mem.flows.insert(GET_FLOW.to_string(), flow_of(&g, GET_FLOW).clone());
+            let mut sim: Sim = Sim::new(Db::from_list(&y).unwrap(), Box::new(mem), Opts::default());
+            let need: usize = usize::from(bridge.n());
+            for n in [0, need - 1, need] {
+                for played in [false, true] {
+                    let mut st: State = State::new();
+                    if bridge.is_triforce() {
+                        st.v.insert(hash_name(crate::triforce::COUNTER), V::I(n as i64));
+                    } else {
+                        st.v.extend(bridge.flags().iter().take(n).map(|f| (hash_name(f), V::B(true))));
+                    }
+                    st.v.insert(hash_name(crate::medal_gate::LACS_PLAYED), V::B(played));
+                    let ids: [&str; 2] = ["OOTRR_RainbowBridge", "OOTRR_LightArrows"];
+                    st.v.extend(ids.map(|id| (hash_name(&flag(id)), V::E(hash_name(STEP)))));
+                    for (flow, entry) in [(GET_FLOW, GET_CHECK), (BOOT_FLOW, UPDATE)] {
+                        let m: Mach = sim.start(flow, entry, st.clone(), Default::default()).unwrap();
+                        let fins: Vec<Fin> = sim.explore(m);
+                        let [fin] = fins.as_slice() else { panic!("{entry} has {} ways", fins.len()) };
+                        assert_eq!(fin.end, End::Done, "{entry}");
+                        for (id, done) in ids.into_iter().zip([n >= need, played]) {
+                            let want: V = V::E(hash_name(if done { DONE } else { STEP }));
+                            assert_eq!(sim.db.get(&fin.m.st, hash_name(&flag(id))), Some(want), "{id} {bridge:?} {n} {entry}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_threshold_on_a_missing_flag_or_on_a_bool_stops_the_build() {
+        let Some(mut rf) = real() else { return };
+        let base: Byml = rf.read_byml(LIST).unwrap();
+        for (int, what) in [("Nope_Count", "no flag Nope_Count"), (ANY_FLAG, "it is not a Int")] {
+            let mut v: Vec<Card> = quest_cards();
+            v[0].least = vec![AtLeast::new("OOTRR_Enough_Exp", int, 2)];
+            let mut y: Byml = base.clone();
+            add_flags(&mut y, &v).unwrap();
+            let e: String = check_flags(&y, &v).unwrap_err().to_string();
+            assert!(e.ends_with(what), "{e}");
+        }
     }
 
     fn unruled(v: Vec<Card>) -> Vec<Card> {
@@ -659,6 +732,7 @@ mod tests {
                 done_override: None,
                 tally: None,
                 any: Vec::new(),
+                least: Vec::new(),
                 objectives: flags.iter().enumerate().map(|(i, f)| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Part {i}"), tasks: vec![task(f)] }).collect(),
             }
         };
@@ -1250,7 +1324,7 @@ mod tests {
     fn tally_card(t: &Tally) -> Vec<Card> {
         let task: Task = Task::Counter { done: tally::goal_name(t), text: format!("Medallions: {}/4", tally::tag(t).unwrap()) };
         let objectives: Vec<Objective> = vec![Objective { id: format!("{OURS}Tallied_0"), name: "Medallions".to_string(), tasks: vec![task] }];
-        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), heading_override: None, done_override: None, tally: Some(t.clone()), any: Vec::new(), objectives }]).unwrap()
+        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), heading_override: None, done_override: None, tally: Some(t.clone()), any: Vec::new(), least: Vec::new(), objectives }]).unwrap()
     }
 
     #[test]
@@ -1358,7 +1432,8 @@ mod tests {
         let plain: Vec<Card> = unruled(everything());
         let mut counted: Vec<Card> = plain.clone();
         counted[0].tally = Some(medals(None));
-        for (cards, events, get, extra) in [(plain.clone(), Vec::new(), false, false), (counted, Vec::new(), true, false), (plain, goals(), true, false), (souls(Mode::Off), Vec::new(), true, true), (quest_cards(), Vec::new(), true, true)] {
+        let goal_cards: Vec<Card> = cards(&Plan { lacs: Some(Goal::Rewards(7)), bridge: Some(Goal::Medallions(4)), ..Plan::default() }, None).unwrap();
+        for (cards, events, get, extra) in [(goal_cards, Vec::new(), true, true), (plain.clone(), Vec::new(), false, false), (counted, Vec::new(), true, false), (plain, goals(), true, false), (souls(Mode::Off), Vec::new(), true, true), (quest_cards(), Vec::new(), true, true)] {
             let log: Log = Log { cards, events, grow: true };
             let mut late: Vec<Out> = Vec::new();
             stage_flows(&mut rf, &mut late, std::path::Path::new("no staged folder"), &log).unwrap();
