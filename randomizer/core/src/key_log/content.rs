@@ -47,6 +47,9 @@ pub struct Plan {
     pub cows: bool,
     pub cows_other: bool,
     pub adult_trade_shuffle: bool,
+    pub skip_mask_quest: bool,
+    pub shuffle_frog_songs: bool,
+    pub free_scarecrow: bool,
 }
 
 pub fn cards(p: &Plan) -> Res<Vec<Card>> {
@@ -69,7 +72,8 @@ mod tests {
             for triforce in [None, Some((20, true)), Some((999, false))] {
                 for (lacs, bridge) in GOALS {
                     let caps: BM<&'static str, u32> = PLACES.iter().map(|x| (x.data, 99)).collect();
-                    out.push(Plan { caps, lacs, bridge, silver, tcg, hideout_keys, triforce, trials, rewards, skip_epona_race: tcg, cows, cows_other, adult_trade_shuffle: rewards && tcg, ..Plan::default() });
+                    let side: Plan = Plan { skip_mask_quest: silver, shuffle_frog_songs: cows_other, free_scarecrow: hideout_keys, skip_epona_race: tcg, ..Plan::default() };
+                    out.push(Plan { caps, lacs, bridge, silver, tcg, hideout_keys, triforce, trials, rewards, cows, cows_other, adult_trade_shuffle: rewards && tcg, ..side });
                 }
             }
         }
@@ -100,6 +104,11 @@ mod tests {
             want.extend(p.rewards.then_some(("Minigames", Kind::Header)));
             want.extend([("Mighty Foes", Kind::Header), ("Keys", Kind::Header)]);
             want.extend(p.silver.then_some(("Silver Rupees", Kind::Header)));
+            want.extend((!p.skip_mask_quest).then_some(("Mask Quest", Kind::Single)));
+            want.push(("Big Poes", Kind::Single));
+            want.extend(p.shuffle_frog_songs.then_some(("Zora Frogs", Kind::Single)));
+            want.extend((!p.free_scarecrow).then_some(("Scarecrow's Song", Kind::Single)));
+            want.extend((!p.skip_epona_race).then_some(("Epona", Kind::Single)));
             want.extend(p.triforce.map(|_| ("Triforce Hunt", Kind::Single)));
             want.extend((p.trials > 0).then_some(("Ganon's Trials", Kind::Header)));
             want.extend((p.cows || p.cows_other).then_some(("Cows", Kind::Single)));

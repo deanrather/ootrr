@@ -10,6 +10,7 @@ pub mod keys;
 mod master_sword;
 mod mighty_foes;
 mod minigames;
+mod side;
 mod silver;
 mod skulltula;
 mod trading;
@@ -25,6 +26,7 @@ pub fn all(p: &Plan) -> Res<Vec<Quest>> {
         mighty_foes::quests(p)?,
         keys::quests(p)?,
         silver::quests(p)?,
+        side::quests(p)?,
         endgame::quests(p)?,
         cows::quests(p)?,
     ]
