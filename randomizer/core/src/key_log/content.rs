@@ -42,6 +42,8 @@ pub struct Plan {
     pub trials: usize,
     pub time_door: crate::door_gate::Opts,
     pub master_sword: bool,
+    pub cows: bool,
+    pub cows_other: bool,
 }
 
 pub fn cards(p: &Plan) -> Res<Vec<Card>> {
@@ -58,11 +60,11 @@ mod tests {
 
     fn mixes() -> Vec<Plan> {
         let mut out: Vec<Plan> = Vec::new();
-        for (silver, tcg, hideout_keys, trials) in [(false, false, false, 0), (false, true, true, 6), (true, false, true, 1), (true, true, false, 0)] {
+        for (silver, tcg, hideout_keys, trials, cows, cows_other) in [(false, false, false, 0, false, false), (false, true, true, 6, true, false), (true, false, true, 1, false, true), (true, true, false, 0, true, true)] {
             for triforce in [None, Some((20, true)), Some((999, false))] {
                 for (lacs, bridge) in GOALS {
                     let caps: BM<&'static str, u32> = PLACES.iter().map(|x| (x.data, 99)).collect();
-                    out.push(Plan { caps, lacs, bridge, silver, tcg, hideout_keys, triforce, trials, ..Plan::default() });
+                    out.push(Plan { caps, lacs, bridge, silver, tcg, hideout_keys, triforce, trials, cows, cows_other, ..Plan::default() });
                 }
             }
         }
@@ -88,10 +90,11 @@ mod tests {
             let mut want: Vec<(&str, Kind)> = vec![("Great Fairies", Kind::Header), ("Master Sword", Kind::Single)];
             want.extend(p.lacs.map(|_| ("Light Arrows", Kind::Single)));
             want.extend(p.bridge.map(|g| ("Rainbow Bridge", if g.kind() == "medallions" { Kind::Header } else { Kind::Single })));
-            want.extend([("Mighty Foes", Kind::Header), ("Keys", Kind::Header)]);
+            want.extend([("Skulltula's Curse", Kind::Single), ("Mighty Foes", Kind::Header), ("Keys", Kind::Header)]);
             want.extend(p.silver.then_some(("Silver Rupees", Kind::Header)));
             want.extend(p.triforce.map(|_| ("Triforce Hunt", Kind::Single)));
             want.extend((p.trials > 0).then_some(("Ganon's Trials", Kind::Header)));
+            want.extend((p.cows || p.cows_other).then_some(("Cows", Kind::Single)));
             assert_eq!(tops, want, "{p:?}");
         }
     }

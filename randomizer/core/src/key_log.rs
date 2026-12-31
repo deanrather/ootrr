@@ -92,6 +92,8 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<Lo
         trials: p.trials.required,
         time_door: p.door,
         master_sword: p.master_sword,
+        cows: p.rewards.cows,
+        cows_other: p.rewards.cows_other,
     };
     Ok(Log { cards: cards(&plan)? })
 }
@@ -585,7 +587,7 @@ mod tests {
     }
 
     fn everything() -> Vec<Card> {
-        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, hideout_keys: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, ..Plan::default() }).unwrap()
+        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, hideout_keys: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, cows: true, cows_other: true, ..Plan::default() }).unwrap()
     }
 
     #[test]
@@ -811,6 +813,39 @@ mod tests {
     }
 
     #[test]
+    fn feat_all_five_token_rewards_and_every_cow_in_play_complete_their_quests() {
+        use crate::flow_sim::{db::Db, expr, state::{State, V}};
+        let Some(mut rf) = real() else { return };
+        let base: Byml = rf.read_byml(LIST).unwrap();
+        let menu: Byml = game_menu(&mut rf);
+        for (cows, cows_other, n) in [(false, false, 0), (true, false, 2), (false, true, 6), (true, true, 8)] {
+            let all: Vec<Card> = cards(&Plan { cows, cows_other, ..Plan::default() }).unwrap();
+            let v: Vec<Card> = all.into_iter().filter(|c| c.id == "OOTRR_SkulltulasCurse" || c.id == "OOTRR_Cows").collect();
+            assert_eq!(v.len(), 1 + usize::from(n > 0));
+            let mut m: Byml = menu.clone();
+            edit_menu(&mut m, &v).unwrap();
+            let r: Node = menu_rows(&m).remove(0);
+            assert_eq!(r.get(SHOWS_FALSE), Some(&Node::Bool(true)));
+            assert_eq!(r.get("NextActionContent").and_then(Node::as_arr).map(|a| a.len()), Some(5));
+            let mut y: Byml = base.clone();
+            add_flags(&mut y, &v).unwrap();
+            check_flags(&y, &v).unwrap();
+            let db: Db = Db::from_list(&y).unwrap();
+            let rewards: [&str; 5] = crate::skull_dad::REWARDS.map(|r| r.1);
+            for open in rewards.iter().map(Some).chain([None]) {
+                let mut st: State = State::new();
+                st.v.extend(rewards.iter().map(|f| (hash_name(f), V::B(Some(f) != open))));
+                assert_eq!(expr::truth(&db, &st, hash_name(&done_exp("OOTRR_SkulltulasCurse")), 0), Some(open.is_none()), "{open:?}");
+            }
+            for count in (0..=n).filter(|_| n > 0) {
+                let mut st: State = State::new();
+                st.v.insert(hash_name("OOTRR_Tally_Cows"), V::I(count));
+                assert_eq!(expr::truth(&db, &st, hash_name(&done_exp("OOTRR_Cows")), 0), Some(count == n), "{count} of {n}");
+            }
+        }
+    }
+
+    #[test]
     fn a_formula_that_reads_a_missing_flag_or_a_number_stops_the_build() {
         let Some(mut rf) = real() else { return };
         let base: Byml = rf.read_byml(LIST).unwrap();
@@ -993,12 +1028,13 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let raw: Vec<u8> = staged_list(&rf.read_zs(LIST).unwrap());
         let base: Byml = Byml::parse(&raw).unwrap();
-        let old: BS<u32> = hashes(&base, "Enum").into_iter().chain(hashes(&base, "BoolExp")).collect();
+        let listed = |y: &Byml| -> Vec<u32> { ["Enum", "Int", "BoolExp"].iter().flat_map(|t| hashes(y, t)).collect() };
+        let old: BS<u32> = listed(&base).into_iter().collect();
         let steps: [&str; 4] = ["NotReady", "Ready", "Tracking", "Complete"];
         for v in mixes() {
             let mut y: Byml = base.clone();
             let n: usize = add_flags(&mut y, &v).unwrap();
-            let new: Vec<u32> = hashes(&y, "Enum").into_iter().chain(hashes(&y, "BoolExp")).filter(|h| !old.contains(h)).collect();
+            let new: Vec<u32> = listed(&y).into_iter().filter(|h| !old.contains(h)).collect();
             assert_eq!(new, added_hashes(&v));
             assert_eq!(new.len(), n);
             assert_eq!(new.iter().collect::<BS<&u32>>().len(), n);
@@ -1156,11 +1192,22 @@ mod tests {
         Some((name.clone(), to(TRUE), to(FALSE)))
     }
 
+    fn after_tallies(f: &Flow, mut at: u16) -> u16 {
+        while rule_at(f, at).is_none() && ask_at(f, at).is_none() {
+            at = match f.events.get(usize::from(at)).map(|e| &e.kind) {
+                Some(Kind::Action { next, .. }) => *next,
+                Some(Kind::Switch { cases, .. }) => cases.iter().find(|c| c.val == FALSE).unwrap().ev,
+                _ => return at,
+            };
+        }
+        at
+    }
+
     fn boot_asks(b: &Bf, entry: &str) -> (Vec<Ask>, Vec<String>) {
         let f: &Flow = b.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap();
         let mut out: Vec<Ask> = Vec::new();
         let mut rules: Vec<String> = Vec::new();
-        let mut at: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
+        let mut at: u16 = after_tallies(f, f.entries.iter().find(|e| e.name == entry).unwrap().main);
         loop {
             if let Some((name, yes, no)) = rule_at(f, at) {
                 let (done, after): (Ask, u16) = ask_at(f, yes).unwrap();
@@ -1224,7 +1271,7 @@ mod tests {
             let mut b: Bf = old.clone();
             let n: usize = add_get_check(&mut b, &v).unwrap();
             let f: &Flow = flow_of(&b, GET_FLOW);
-            let mut at: u16 = f.entries.iter().find(|e| e.name == GET_CHECK).unwrap().main;
+            let mut at: u16 = after_tallies(f, f.entries.iter().find(|e| e.name == GET_CHECK).unwrap().main);
             let mut names: Vec<String> = Vec::new();
             while let Some((name, yes, no)) = rule_at(f, at) {
                 let id: String = v.iter().find(|c| done_exp(&c.id) == name).unwrap().id.clone();
@@ -1244,7 +1291,8 @@ mod tests {
                 assert!(ends.iter().all(|i| calls.contains(i) && e.subs.contains(i)), "{}: {ends:?}", e.name);
             }
             let was: usize = flow_of(&old, GET_FLOW).events.len();
-            assert_eq!(f.events.len(), was + 2 * ruled(&v).count() + n);
+            let recount: usize = tallies(&v).map(|t| 1 + 2 * t.flags.len()).sum();
+            assert_eq!(f.events.len(), was + 2 * ruled(&v).count() + recount + n);
             assert!(f.events.len() < 1000, "{} events", f.events.len());
             b.write_checked().unwrap();
             let once: Bf = b.clone();
