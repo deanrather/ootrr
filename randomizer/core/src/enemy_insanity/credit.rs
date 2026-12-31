@@ -86,7 +86,19 @@ mod tests {
         let s: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
         let got: Vec<Item> = items(&d, &s, &BM::new()).unwrap();
         assert_eq!(got.len(), 1);
-        assert_eq!((got[0].loc.as_str(), got[0].actor.as_str()), (name, crate::pickup_pack::fall::dropped("Obj_Rupee_Red").as_str()));
+        assert_eq!((got[0].loc.as_str(), got[0].actor.as_str(), got[0].junk), (name, crate::pickup_pack::fall::dropped("Obj_Rupee_Red").as_str(), true));
+    }
+
+    #[test]
+    fn feat_enemy_item_junk_classification_separates_consumables_from_major_and_gear() {
+        let d: Data = Data::load().unwrap();
+        for j in ["Rupee (1)", "Rupees (5)", "Rupees (20)", "Rupees (50)", "Rupees (200)", "Recovery Heart", "Bombs (5)", "Arrows (10)", "Deku Nuts (5)", "Ice Trap", "Map (Dodongos Cavern)", "Compass (Dodongos Cavern)"] {
+            assert!(is_junk(&d, j), "{j} should be junk");
+        }
+        for m in ["Megaton Hammer", "Bow", "Progressive Hookshot", "Biggoron Sword", "Heart Container", "Piece of Heart", "Double Defense", "Deku Nut Capacity", "Deku Stick Capacity", "Small Key (Forest Temple)", "Boss Key (Forest Temple)", "Triforce Piece", "Keese Soul", "Queen Gohma Soul"] {
+            assert!(!is_junk(&d, m), "{m} should not be junk");
+        }
+        assert!(is_junk(&d, "Unknown Item Name"));
     }
 
     #[test]

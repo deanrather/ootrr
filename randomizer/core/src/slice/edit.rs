@@ -631,7 +631,7 @@ pub fn build_data_held_with(
     }
     crate::pot_slice::rows::stage_new(&mut rf, &mut more, &fresh)?;
     crate::pot_slice::rows::stage_twins(&mut rf, &mut more, &twins.picks(), &twins.flags())?;
-    crate::enemy_insanity::rows::stage(&mut rf, &mut more, &foes)?;
+    crate::enemy_insanity::rows::stage(&mut rf, &work, &mut more, &foes)?;
     crate::staging::once("staged", more.iter().map(|o| o.path.as_str()))?;
     for o in more {
         pk.write_romfs(&o.path, &o.z)?;
