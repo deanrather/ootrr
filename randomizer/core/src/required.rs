@@ -85,6 +85,9 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::difficulty::minions::EGG_PACK.to_string());
     out.extend(crate::flair::sources());
     out.extend(crate::bombchu_open::SCHEDULES.iter().map(|s| crate::gerudo_card::schedule_path(s)));
+    out.insert(crate::open_world::king_zora::SCHEDULE_PACK.to_string());
+    out.insert(crate::open_world::king_zora::DEFAULT_SCHEDULE.to_string());
+    out.insert(crate::open_world::king_zora::ACTOR_PACK.to_string());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }
