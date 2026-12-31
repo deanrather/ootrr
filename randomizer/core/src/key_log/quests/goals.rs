@@ -46,6 +46,7 @@ fn light_arrows(g: Goal) -> Res<Quest> {
         id: LACS_ID.to_string(),
         name: "Light Arrows".to_string(),
         description: LACS_BODY.to_string(),
+        intro: false,
         heading_override: None,
         done_override: rule(Some(LACS_PLAYED.to_string())),
         tally: c.tally,
@@ -69,7 +70,7 @@ fn rainbow_bridge(g: Goal) -> Res<Quest> {
         let task: Task = Task::Counter { done: c.done, text: c.text };
         (BRIDGE_BODY.to_string(), vec![Objective { id: format!("{BRIDGE_ID}_Objective"), name: "Build the Bridge".to_string(), tasks: vec![task] }])
     };
-    Ok(Quest { id: BRIDGE_ID.to_string(), name: "Rainbow Bridge".to_string(), description, heading_override: None, done_override, tally: c.tally, any: Vec::new(), least: c.least, objectives })
+    Ok(Quest { id: BRIDGE_ID.to_string(), name: "Rainbow Bridge".to_string(), description, intro: false, heading_override: None, done_override, tally: c.tally, any: Vec::new(), least: c.least, objectives })
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
@@ -205,7 +206,7 @@ mod tests {
         plans.push(Plan { bridge: Some(Goal::TriforceBridge(0)), lacs: Some(Goal::TriforceLacs(0)), ..Plan::default() });
         for p in plans {
             assert!(quests(&p).unwrap().is_empty(), "{p:?}");
-            let v: Vec<Card> = cards(&p, None).unwrap();
+            let v: Vec<Card> = cards(&p).unwrap();
             assert!(!v.iter().any(|c| c.id.contains("Bridge") || c.id.contains("LightArrows")), "{p:?}");
             let added: Vec<u32> = added_hashes(&v);
             for name in ["Step_OOTRR_RainbowBridge", "Step_OOTRR_LightArrows", "OOTRR_Tally_Bridge", "OOTRR_Tally_LightArrows", "OOTRR_Pieces_Bridge_Goal_Exp"] {

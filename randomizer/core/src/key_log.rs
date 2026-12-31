@@ -1,7 +1,6 @@
 use std::collections::BTreeSet as BS;
 
 use crate::bfevfl::flow::NONE;
-use crate::boss_shuffle::Pairing as Pg;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
 use crate::bool_exp::row_hash;
 use crate::byml::{Byml, Node};
@@ -73,7 +72,7 @@ pub fn start_ops() -> crate::start_state::Ops {
     crate::start_state::Ops { flags: vec![(MENU_OPEN.to_string(), true)], ..Default::default() }
 }
 
-pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan, door: Option<&Pg>) -> Res<Log> {
+pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<Log> {
     let (w, pl): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
     let away: Vec<(crate::gift_keys::Item, &'static str)> = crate::slice::data::extra_dungeon_items();
     let cap = |data: &str, logic: &str| -> u32 {
@@ -91,13 +90,14 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan, door: Opt
         bridge: p.rainbow,
         silver: !crate::slice::silver_rooms::swapped(seed).is_empty(),
         tcg: p.tcg_keys,
+        hideout_keys: quests::keys::hideout_shuffled(&seed.settings()?.settings)?,
         triforce: p.triforce.as_ref().map(|h| (h.goal, h.ganon)),
         trials: p.trials.required,
         time_door: p.door,
         master_sword: p.master_sword,
     };
     let grow: bool = grows(&plan)?;
-    Ok(Log { cards: cards(&plan, door)?, events: Vec::new(), grow })
+    Ok(Log { cards: cards(&plan)?, events: Vec::new(), grow })
 }
 
 fn grows(p: &Plan) -> Res<bool> {
@@ -642,11 +642,11 @@ mod tests {
     }
 
     fn souls(m: Mode) -> Vec<Card> {
-        cards(&Plan { souls: m, ..Plan::default() }, None).unwrap()
+        cards(&Plan { souls: m, ..Plan::default() }).unwrap()
     }
 
     fn everything() -> Vec<Card> {
-        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, ..Plan::default() }, None).unwrap()
+        cards(&Plan { souls: Mode::All, lacs: Some(Goal::TriforceLacs(12)), bridge: Some(Goal::TriforceBridge(15)), silver: true, tcg: true, hideout_keys: true, triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, ..Plan::default() }).unwrap()
     }
 
     #[test]
@@ -662,7 +662,7 @@ mod tests {
             (Goal::TriforceLacs(12), Goal::TriforceBridge(15)),
         ];
         for (lacs, bridge) in pairs {
-            let v: Vec<Card> = cards(&Plan { lacs: Some(lacs), bridge: Some(bridge), ..Plan::default() }, None).unwrap();
+            let v: Vec<Card> = cards(&Plan { lacs: Some(lacs), bridge: Some(bridge), ..Plan::default() }).unwrap();
             let mut y: Byml = Byml::parse(&raw).unwrap();
             add_flags(&mut y, &v).unwrap();
             check_flags(&y, &v).unwrap();
@@ -729,6 +729,7 @@ mod tests {
                 id: format!("{OURS}{id}"),
                 name: id.to_string(),
                 description: "Body.".to_string(),
+                intro: false,
                 heading_override: None,
                 done_override: None,
                 tally: None,
@@ -776,7 +777,7 @@ mod tests {
         use crate::flow_sim::{db::Db, expr, state::{State, V}};
         let Some(mut rf) = real() else { return };
         let mut y: Byml = Byml::parse(&staged_list(&rf.read_zs(LIST).unwrap())).unwrap();
-        let v: Vec<Card> = cards(&Plan { time_door: Opts { need: Need::Stones, ..Opts::default() }, ..Plan::default() }, None).unwrap();
+        let v: Vec<Card> = cards(&Plan { time_door: Opts { need: Need::Stones, ..Opts::default() }, ..Plan::default() }).unwrap();
         add_flags(&mut y, &v).unwrap();
         check_flags(&y, &v).unwrap();
         let db: Db = Db::from_list(&y).unwrap();
@@ -965,7 +966,7 @@ mod tests {
         let mut plain: Byml = Byml::parse(&raw).unwrap();
         add_flags(&mut plain, &v).unwrap();
         let e: String = check_flags(&plain, &v).unwrap_err().to_string();
-        for name in [crate::triforce::COUNTER, "Ootrr_BossSoul_Gohma", "Ootrr_Silver_Fire_Count"] {
+        for name in [crate::triforce::COUNTER, "Ootrr_Silver_Fire_Count"] {
             assert!(e.contains(name), "{name}: {e}");
         }
     }
@@ -1003,7 +1004,7 @@ mod tests {
         }
         let Some(mut rf) = real() else { return };
         let time_door: crate::door_gate::Opts = crate::door_gate::Opts { open: true, ..Default::default() };
-        let v: Vec<Card> = cards(&Plan { triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, time_door, ..Plan::default() }, None).unwrap();
+        let v: Vec<Card> = cards(&Plan { triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, time_door, ..Plan::default() }).unwrap();
         let log: Log = Log { cards: v, events: Vec::new(), grow: true };
         let mut bare: Vec<Out> = Vec::new();
         assert!(stage(&mut rf, &mut bare, &log).unwrap_err().to_string().contains(crate::triforce::COUNTER));
@@ -1169,7 +1170,7 @@ mod tests {
                     want.extend(c.done.iter().map(|_| (c.id.clone(), DONE.to_string(), 1)));
                     want.push((c.id.clone(), STEP.to_string(), 1));
                 }
-                want.push(("OOTRR_DungeonKeys".to_string(), STEP.to_string(), 1));
+                want.push(("OOTRR_Keys".to_string(), STEP.to_string(), 1));
                 let rules: Vec<String> = ruled(&v).map(|(c, _)| done_exp(&c.id)).collect();
                 assert_eq!(boot_asks(&b, entry), (want, rules), "{entry}");
             }
@@ -1325,7 +1326,7 @@ mod tests {
     fn tally_card(t: &Tally) -> Vec<Card> {
         let task: Task = Task::Counter { done: tally::goal_name(t), text: format!("Medallions: {}/4", tally::tag(t).unwrap()) };
         let objectives: Vec<Objective> = vec![Objective { id: format!("{OURS}Tallied_0"), name: "Medallions".to_string(), tasks: vec![task] }];
-        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), heading_override: None, done_override: None, tally: Some(t.clone()), any: Vec::new(), least: Vec::new(), objectives }]).unwrap()
+        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), intro: false, heading_override: None, done_override: None, tally: Some(t.clone()), any: Vec::new(), least: Vec::new(), objectives }]).unwrap()
     }
 
     #[test]
@@ -1433,7 +1434,7 @@ mod tests {
         let plain: Vec<Card> = unruled(everything());
         let mut counted: Vec<Card> = plain.clone();
         counted[0].tally = Some(medals(None));
-        let goal_cards: Vec<Card> = cards(&Plan { lacs: Some(Goal::Rewards(7)), bridge: Some(Goal::Medallions(4)), ..Plan::default() }, None).unwrap();
+        let goal_cards: Vec<Card> = cards(&Plan { lacs: Some(Goal::Rewards(7)), bridge: Some(Goal::Medallions(4)), ..Plan::default() }).unwrap();
         for (cards, events, get, extra) in [(goal_cards, Vec::new(), true, true), (plain.clone(), Vec::new(), false, false), (counted, Vec::new(), true, false), (plain, goals(), true, false), (souls(Mode::Off), Vec::new(), true, true), (quest_cards(), Vec::new(), true, true)] {
             let log: Log = Log { cards, events, grow: true };
             let mut late: Vec<Out> = Vec::new();
