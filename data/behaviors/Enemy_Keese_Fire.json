@@ -16,7 +16,7 @@
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "FireBall",
         "bone": "Head",
-        "charge": 36,
+        "charge": 100,
         "charge_as": "Walk",
         "speed": 10.0,
         "recovery": 48,
