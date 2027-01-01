@@ -1,38 +1,31 @@
 use std::collections::HashMap as Map;
 
-use super::floormaster_mini::{file, rename, repoint, stem};
-use crate::custom_enemies::readback as rb;
-use crate::ainb::{retitle, Ainb};
-use crate::byml::{Byml, Node as Nd};
+use crate::byml::Node as Nd;
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::vec3 as v3;
+use crate::difficulty::banc_rails as br;
 use crate::enemy_rando::data::{offered, Anchor, Kind, Spot};
 use crate::difficulty::extras::{fresh, pos};
 use crate::difficulty::ground::Ground as Gr;
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
 use crate::rng::Rng;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
-use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE_KIND: &str = "Enemy_Moblin";
 pub const CLASS: &str = "Enemy_C_MoblinSpear";
 pub const KIND: &str = CLASS;
 pub const RUSH: &str = "AI/Moblin.action.RushAttack.module.ainb";
-pub const RUSH_NEW: &str = "AI/MoblinSpearC.action.RushAttack.module.ainb";
-pub const ACTION_ROOT: &str = "AI/Enemy_Moblin.action.root.ainb";
-pub const ACTION_ROOT_NEW: &str = "AI/Enemy_C_MoblinSpear.action.root.ainb";
-pub const BSA: &str = "Component/BSAParam/Enemy_Moblin.game__component__BSAParam.bgyml";
-pub const BSA_NEW: &str = "Component/BSAParam/Enemy_C_MoblinSpear.game__component__BSAParam.bgyml";
-const BSA_REF: &str = "BSARef";
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_MoblinSpear.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE_KIND)
 }
 pub const CMP: &str = "QueryMathLessOrEqualF32";
-pub const MUL: &str = "QueryMathMulF32";
 pub const BASE: &str = "F32Base";
 pub const F32_IN: usize = 2;
 pub const STOP_DIST: f32 = 2.5;
@@ -113,150 +106,53 @@ pub fn length(l: &Lane) -> f32 {
 }
 
 fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
-    (a[0] - b[0]).hypot(a[2] - b[2]).hypot(a[1] - b[1])
-}
-
-fn arr(p: [f32; 3]) -> Nd {
-    Nd::Arr(p.iter().map(|v| Nd::F32(*v)).collect())
-}
-
-fn point(h: u64, p: [f32; 3], prev: Option<f32>, next: Option<f32>) -> Nd {
-    let mut m: Vec<(String, Nd)> = vec![("Gyaml".to_string(), Nd::Str(NAME.to_string())), ("Hash".to_string(), Nd::U64(h))];
-    if let Some(n) = next {
-        m.push(("NextDistance".to_string(), Nd::F32(n)));
-    }
-    if let Some(n) = prev {
-        m.push(("PrevDistance".to_string(), Nd::F32(n)));
-    }
-    m.push(("Translate".to_string(), arr(p)));
-    Nd::Map(m)
+    br::dist(a, b)
 }
 
 pub fn build(l: &Lane, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (u64, Nd) {
-    let hash: u64 = fresh(seen, rng);
-    let legs: Vec<f32> = l.pts.windows(2).map(|w| dist(w[0], w[1])).collect();
-    let pts: Vec<Nd> = l
-        .pts
-        .iter()
-        .enumerate()
-        .map(|(i, p)| point(fresh(seen, rng), *p, i.checked_sub(1).map(|j| legs[j]), legs.get(i).copied()))
-        .collect();
-    let rail: Nd = Nd::Map(vec![
-        ("Gyaml".to_string(), Nd::Str(NAME.to_string())),
-        ("Hash".to_string(), Nd::U64(hash)),
-        ("IsClosed".to_string(), Nd::Bool(false)),
-        ("Name".to_string(), Nd::Str(NAME.to_string())),
-        ("Points".to_string(), Nd::Arr(pts)),
-    ]);
-    (hash, rail)
+    br::build_rail(&l.pts, false, &mut || fresh(seen, rng))
 }
 
 pub fn attach(a: &mut Nd, rail: u64, yaw: f32) {
-    let r: Nd = Nd::Map(vec![("Dst".to_string(), Nd::U64(rail)), ("Gyaml".to_string(), Nd::Str("Reference".to_string())), ("Name".to_string(), Nd::Str("Reference".to_string()))]);
-    a.set("Rails", Nd::Arr(vec![r]));
-    a.set("Rotate", arr([0.0, yaw, 0.0]));
+    br::attach(a, rail, yaw);
 }
 
 pub fn add(root: &mut Nd, rails: Vec<Nd>) {
-    if let Some(Nd::Arr(a)) = root.get_mut("Rails") {
-        a.extend(rails);
-    } else {
-        root.set("Rails", Nd::Arr(rails));
-    }
+    br::add(root, rails);
 }
 
 pub fn static_of(f: &str, ext: &str) -> String {
     f.strip_suffix(&format!("_Dynamic{ext}")).map_or_else(|| f.to_string(), |s| format!("{s}_Static{ext}"))
 }
 
-pub fn patch_rush(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    let hits: Vec<usize> = a
-        .find_els(CMP)
-        .into_iter()
-        .filter(|&i| {
-            a.find_in(i, F32_IN, BASE)
-                .and_then(|g| a.input(F32_IN, g))
-                .and_then(|x| usize::try_from(x.src).ok())
-                .is_some_and(|s| a.el_name(s) == MUL)
-        })
-        .collect();
-    let [cmp] = hits.as_slice() else {
-        let done: bool = a.find_els(CMP).into_iter().any(|i| {
-            a.find_in(i, F32_IN, BASE)
-                .and_then(|g| a.input(F32_IN, g))
-                .is_some_and(|x| x.src < 0 && x.val == STOP_DIST.to_le_bytes())
-        });
-        if done {
-            return Ok(raw.to_vec());
-        }
-        return Err(E::Format("moblin rail: RushAttack does not hold the charge distance check once"));
-    };
-    a.force_f32(*cmp, BASE, STOP_DIST)?;
-    retitle(&mut a, stem(RUSH_NEW));
-    rb::sound(&a, format_args!("moblin rail: RushAttack: "), ", ")?;
-    rb::graph(&a, rb::Keep::Bytes, E::Format("moblin rail: the patched RushAttack does not read back"))
-}
-
-fn patch_action_root(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    let at: Vec<usize> = a.find_els(stem(RUSH));
-    if at.is_empty() {
-        return Err(E::Format("moblin rail: action.root has no RushAttack module"));
-    }
-    for i in at {
-        rename(&mut a, i, stem(RUSH_NEW));
-    }
-    repoint(&mut a, file(RUSH), file(RUSH_NEW))?;
-    retitle(&mut a, stem(ACTION_ROOT_NEW));
-    rb::sound(&a, format_args!("moblin rail: action.root: "), ", ")?;
-    rb::graph(&a, rb::Keep::Params, E::Format("moblin rail: the patched action.root does not read back"))
-}
-
-fn patch_bsa(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(ACTION_ROOT));
-    if y.root.get("ActionSlotMainAin").and_then(Nd::as_str) != Some(want.as_str()) {
-        return Err(E::Msg(format!("moblin rail: BSAParam ActionSlotMainAin does not match {want}")));
-    }
-    y.root.set("ActionSlotMainAin", Nd::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(ACTION_ROOT_NEW))));
-    y.write()
-}
-
-pub fn build_pack(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
-    if base.iter().any(|e| e.name.contains(class)) {
-        return Err(E::Msg(format!("moblin rail: the {from} pack already holds files named {class}")));
-    }
-    let mut es: Vec<Entry> = base.to_vec();
-    let rush: &Entry = base.iter().find(|e| e.name == RUSH).ok_or(E::Format("moblin rail: Enemy_Moblin pack has no RushAttack module"))?;
-    let act: &Entry = base.iter().find(|e| e.name == ACTION_ROOT).ok_or(E::Format("moblin rail: Enemy_Moblin pack has no action.root"))?;
-    let bsa: &Entry = base.iter().find(|e| e.name == BSA).ok_or(E::Format("moblin rail: Enemy_Moblin pack has no BSAParam"))?;
-    es.push(Entry { name: RUSH_NEW.to_string(), data: patch_rush(&rush.data)? });
-    es.push(Entry { name: ACTION_ROOT_NEW.to_string(), data: patch_action_root(&act.data)? });
-    es.push(Entry { name: BSA_NEW.to_string(), data: patch_bsa(&bsa.data)? });
-    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(BSA_REF, format!("?{BSA_NEW}"))])? });
-    Ok(es)
-}
-
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[CLASS])
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
-    let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build_pack)?;
-    pk::size_new(rf, have, rst, &mut m, BASE_KIND, CLASS, &[RUSH_NEW, ACTION_ROOT_NEW, BSA_NEW])?;
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
+    let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("moblin spear recipe: {e}")))?;
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(rf, have, rst, &r, layers).map_err(|f| E::Msg(f.to_string()))?;
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    pk::write_with(rf, pack, rst, classes, base_of, build_pack)
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    stage_with(rf, have, rst, &Layers::default())
+}
+
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
+    if !classes.contains(&CLASS) {
+        return Ok((0, Vec::new()));
+    }
+    pk::write_staged_records(rf, pack, rst, "moblin spear: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ainb::audit;
+    use crate::ainb::{audit, Ainb};
     use crate::byml::Byml as By;
+    use crate::sarc::Entry;
     use crate::enemy_rando::data::{self as ed, Anchor, Placement as Pl, Scope, Source};
     use crate::enemy_rando::plan::{self as plan, Pick as Pk};
     use crate::enemy_rando::write as ew;
@@ -348,7 +244,7 @@ mod tests {
     fn a_moblin_on_a_tilted_or_flipped_donor_is_written_upright_facing_its_rail() {
         let donors: Vec<[f32; 3]> = vec![[2.6895525, -1.1539509, -2.5632856], [std::f32::consts::PI, -1.168, std::f32::consts::PI], [-std::f32::consts::PI, 0.0, -std::f32::consts::PI], [3.101, 1.401, 3.039], [0.0, 0.7, 0.0]];
         for d in donors {
-            let mut a: Nd = Nd::Map(vec![("Gyaml".to_string(), Nd::Str(KIND.to_string())), ("Rotate".to_string(), arr(d))]);
+            let mut a: Nd = Nd::Map(vec![("Gyaml".to_string(), Nd::Str(KIND.to_string())), ("Rotate".to_string(), br::arr(d))]);
             attach(&mut a, 7, -0.3685527);
             let r: [f32; 3] = v3(&a, "Rotate").unwrap();
             assert_eq!(r, [0.0, -0.3685527, 0.0], "{d:?}");
@@ -364,7 +260,7 @@ mod tests {
         let k: &ed::Kind = d.kind(KIND).unwrap();
         d.placements
             .iter()
-            .filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && plan::rails(k, p))
+            .filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && ed::fits(k, p) && plan::rails(k, p))
             .map(|p| Pk { id: p.id.clone(), map: p.map.clone(), hash: p.hash.unwrap(), from: p.kind.clone(), to: KIND.to_string() })
             .collect()
     }
@@ -480,8 +376,8 @@ mod tests {
         let (mut open, mut shut): (usize, usize) = (0, 0);
         let fits: plan::Fits = plan::fits_of(d);
         for (i, p) in plan::present(d) {
-            let s: &Spot = p.spot.as_ref().unwrap_or_else(|| panic!("{}", p.id));
-            let before: bool = ed::fit_why(k, Some(s), 1.0).is_ok() && plan::holds(d, k, p);
+            let s: &Spot = ed::resolve_spot(k, p, 1.0).or_else(|| ed::resolve_spot(k, p, 0.0)).map(|r| r.spot()).or(p.spot.as_ref()).unwrap_or_else(|| panic!("{}", p.id));
+            let before: bool = ed::resolve_spot(k, p, 1.0).is_some() && plan::holds(d, k, p);
             let now: bool = fits.at[i].iter().any(|x| x.id == KIND);
             assert_eq!(now, before && room_for(s), "{}", p.id);
             assert_eq!(plan::rails(k, p), room_for(s), "{}", p.id);
@@ -501,7 +397,8 @@ mod tests {
                 let picks: Vec<Pk> = plan::plan(&format!("rail-{i}"), mix, d, &[]).unwrap();
                 for p in picks.iter().filter(|p| p.to == KIND) {
                     let pl: &Pl = d.placement(&p.id).unwrap();
-                    assert!(room_for(pl.spot.as_ref().unwrap()), "{} {mix:?}", p.id);
+                    let s: &Spot = ed::resolve_spot(k, pl, 1.0).or_else(|| ed::resolve_spot(k, pl, 0.0)).map(|r| r.spot()).or(pl.spot.as_ref()).unwrap();
+                    assert!(room_for(s), "{} {mix:?}", p.id);
                 }
             }
         }
@@ -583,7 +480,7 @@ mod tests {
             assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
         }
         assert!(es.iter().any(|e| e.name == pk::actor_file(CLASS)));
-        let rush: &Entry = es.iter().find(|e| e.name == RUSH_NEW).unwrap();
+        let rush: &Entry = es.iter().find(|e| e.name.contains("RushAttack") && e.name != RUSH).unwrap();
         let a: Ainb = Ainb::parse(&rush.data).unwrap();
         assert!(audit(&a).is_empty(), "{:?}", audit(&a));
         let stop: Vec<f32> = a
@@ -594,9 +491,9 @@ mod tests {
             .map(|x| f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
             .collect();
         assert!(stop.contains(&STOP_DIST), "expected {STOP_DIST} in {stop:?}");
-        for p in [RUSH_NEW, ACTION_ROOT_NEW, BSA_NEW] {
-            assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size for {p}");
-        }
+        assert!(m.sizes.iter().any(|(k, _)| k == &rush.name), "missing size for {}", rush.name);
+        assert!(m.sizes.iter().any(|(k, _)| k.contains("action.root.ainb")), "missing size for action.root");
+        assert!(m.sizes.iter().any(|(k, _)| k.contains("BSAParam")), "missing size for BSAParam");
         assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
         for (p, sz) in &m.sizes {
             assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");

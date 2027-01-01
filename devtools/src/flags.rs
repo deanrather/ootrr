@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM};
+use std::fs;
+use std::path::PathBuf as PB;
 
 use ootrr_core::bfevfl::{Bf, Cont, Kind, Val};
 use ootrr_core::byml::Node;
@@ -6,10 +8,42 @@ use ootrr_core::error::Res;
 use ootrr_core::flags_names::RECOVERED;
 use ootrr_core::json::Json;
 use ootrr_core::murmur::murmur3_32;
+use ootrr_core::sarc;
 
 use crate::diff::hash_of;
 use crate::graph::{flag_of, parse_ainb, read_banc_docs};
+use crate::human;
 use crate::library::Library;
+
+fn overlay_list(lib: &Library, dir: &str, suffix: &str) -> Vec<String> {
+    let mut out: BS<String> = BS::new();
+    if let Ok(files) = lib.fs.list(dir) {
+        for f in files {
+            if f.ends_with(suffix) {
+                out.insert(f);
+            }
+        }
+    }
+    for m in &lib.mods {
+        let sub: PB = dir.split('/').fold(m.root.clone(), |a, s| a.join(s));
+        for e in fs::read_dir(&sub).into_iter().flatten().flatten() {
+            let nm: String = e.file_name().to_string_lossy().into_owned();
+            if nm.ends_with(suffix) {
+                out.insert(format!("{dir}/{nm}"));
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+fn overlay_read(lib: &mut Library, rel: &str) -> Option<Vec<u8>> {
+    for m in lib.mods.iter().rev() {
+        if let Ok(Some(bytes)) = m.read(rel) {
+            return Some(bytes);
+        }
+    }
+    lib.fs.read(rel).ok()
+}
 
 #[derive(Clone)]
 pub struct FlagRef {
@@ -24,10 +58,30 @@ pub struct FlagRef {
 
 impl FlagRef {
     fn to_json(&self) -> Json {
+        let (label_h, detail_h): (String, String) = match self.kind {
+            "banc" => {
+                let lh: String = match self.label.rsplit_once(" (") {
+                    Some((act, mp)) => format!("{} ({})", human::actor_name(act), human::map_name(mp.trim_end_matches(')'))),
+                    None => human::actor_name(&self.label),
+                };
+                let dh: String = match self.detail.as_str() {
+                    "Presence.FlagName" => "Spawn condition flag".to_string(),
+                    "Actor Dynamic" => "Actor dynamic property".to_string(),
+                    other => human::field_label(other),
+                };
+                (lh, dh)
+            }
+            "logic" => (human::module_name(&self.label), human::node_class(&self.detail).0),
+            "evflow" => (human::module_name(&self.label), human::node_class(&format!("EventSystemActor.{}", self.detail)).0),
+            "boolexp" => (human::flag_name(&self.label), self.detail.clone()),
+            _ => (human::field_label(&self.label), self.detail.clone()),
+        };
         let mut o: Json = Json::obj()
             .with("kind", self.kind.into())
             .with("label", self.label.as_str().into())
-            .with("detail", self.detail.as_str().into());
+            .with("label_human", label_h.into())
+            .with("detail", self.detail.as_str().into())
+            .with("detail_human", detail_h.into());
         if let Some(m) = &self.map {
             o.put("map", m.as_str().into());
         }
@@ -232,7 +286,7 @@ impl FlagIndex {
         }
 
         let mut logic_to_group: HM<String, (String, String)> = HM::new();
-        let active_mod: Option<usize> = if lib.mods.is_empty() { None } else { Some(0) };
+        let active_mod: Option<usize> = lib.mods.len().checked_sub(1);
         let defs: Vec<_> = lib.defs.iter().filter(|d| !d.variant).cloned().collect();
         for d in defs {
             let docs: Vec<(String, Node)> = read_banc_docs(lib, &d, active_mod);
@@ -289,12 +343,9 @@ impl FlagIndex {
             }
         }
 
-        let logic_files: Vec<String> = lib.fs.list("Logic").unwrap_or_default();
+        let logic_files: Vec<String> = overlay_list(lib, "Logic", ".ainb");
         for rel in logic_files {
-            if !rel.ends_with(".ainb") {
-                continue;
-            }
-            let Ok(bytes) = lib.fs.read(&rel) else {
+            let Some(bytes) = overlay_read(lib, &rel) else {
                 continue;
             };
             let Ok(els) = parse_ainb(&bytes) else {
@@ -321,6 +372,94 @@ impl FlagIndex {
                         ent.writers.push(fref);
                     } else {
                         ent.readers.push(fref);
+                    }
+                }
+            }
+        }
+
+        for (dir, kind_tag) in [("Sequence", "sequence"), ("AI", "ai")] {
+            let prefix: String = format!("{dir}/");
+            for rel in overlay_list(lib, dir, ".ainb") {
+                let Some(bytes) = overlay_read(lib, &rel) else {
+                    continue;
+                };
+                let Ok(els) = parse_ainb(&bytes) else {
+                    continue;
+                };
+                let stem: String = rel.trim_start_matches(&prefix).trim_end_matches(".ainb").to_string();
+                for e in &els {
+                    let Some(fl) = flag_of(e) else {
+                        continue;
+                    };
+                    let fh: u32 = idx.ensure_named(&fl, "Bool");
+                    let fref: FlagRef = FlagRef {
+                        kind: kind_tag,
+                        label: stem.clone(),
+                        detail: e.cls.clone(),
+                        map: None,
+                        actor_hash: None,
+                        graph_key: Some(format!("seq:{rel}")),
+                        evflow: None,
+                    };
+                    if let Some(ent) = idx.by_hash.get_mut(&fh) {
+                        if e.cls.starts_with("Trigger") {
+                            ent.writers.push(fref);
+                        } else {
+                            ent.readers.push(fref);
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut mod_packs: BS<String> = BS::new();
+        for m in &lib.mods {
+            let sub: PB = m.root.join("Pack").join("Actor");
+            for e in fs::read_dir(&sub).into_iter().flatten().flatten() {
+                let nm: String = e.file_name().to_string_lossy().into_owned();
+                if nm.ends_with(".pack.zs") {
+                    mod_packs.insert(format!("Pack/Actor/{nm}"));
+                }
+            }
+        }
+        for rel in mod_packs {
+            let Some(raw) = overlay_read(lib, &rel) else {
+                continue;
+            };
+            let Ok(unpacked) = lib.fs.unpack(&raw) else {
+                continue;
+            };
+            let Ok(entries) = sarc::parse(&unpacked) else {
+                continue;
+            };
+            let actor_kind: String = rel.trim_start_matches("Pack/Actor/").trim_end_matches(".pack.zs").to_string();
+            for sarc::Entry { name: inner, data: bytes } in &entries {
+                if !inner.ends_with(".ainb") {
+                    continue;
+                }
+                let Ok(els) = parse_ainb(bytes) else {
+                    continue;
+                };
+                for e in &els {
+                    let Some(fl) = flag_of(e) else {
+                        continue;
+                    };
+                    let fh: u32 = idx.ensure_named(&fl, "Bool");
+                    let fref: FlagRef = FlagRef {
+                        kind: "ai",
+                        label: format!("{actor_kind} ({inner})"),
+                        detail: e.cls.clone(),
+                        map: None,
+                        actor_hash: None,
+                        graph_key: Some(format!("ai:{actor_kind}")),
+                        evflow: None,
+                    };
+                    if let Some(ent) = idx.by_hash.get_mut(&fh) {
+                        if e.cls.starts_with("Trigger") {
+                            ent.writers.push(fref);
+                        } else {
+                            ent.readers.push(fref);
+                        }
                     }
                 }
             }
@@ -354,12 +493,9 @@ impl FlagIndex {
             }
         }
 
-        let ev_files: Vec<String> = lib.fs.list("Event/EventFlow").unwrap_or_default();
+        let ev_files: Vec<String> = overlay_list(lib, "Event/EventFlow", ".bfevfl.zs");
         for rel in ev_files {
-            if !rel.ends_with(".bfevfl.zs") {
-                continue;
-            }
-            let Ok(raw) = lib.fs.read(&rel) else {
+            let Some(raw) = overlay_read(lib, &rel) else {
                 continue;
             };
             let Ok(unpacked) = lib.fs.unpack(&raw) else {
@@ -369,9 +505,9 @@ impl FlagIndex {
                 continue;
             };
             let stem: String = rel.trim_start_matches("Event/EventFlow/").trim_end_matches(".bfevfl.zs").to_string();
-            if let Some(flow) = bf.flows.first() {
-                let mut seen_w: BS<u32> = BS::new();
-                let mut seen_r: BS<u32> = BS::new();
+            let mut seen_w: BS<u32> = BS::new();
+            let mut seen_r: BS<u32> = BS::new();
+            for flow in &bf.flows {
                 for ev in &flow.events {
                     match &ev.kind {
                         Kind::Action { actor, act, params, .. } => {
@@ -439,6 +575,116 @@ impl FlagIndex {
                     }
                 }
             }
+            for tl in &bf.tls {
+                if let Some(fl) = extract_cont_flag(tl.params.as_ref()) {
+                    let fh: u32 = idx.ensure_named(&fl, "Bool");
+                    if seen_r.insert(fh)
+                        && let Some(ent) = idx.by_hash.get_mut(&fh)
+                    {
+                        ent.readers.push(FlagRef {
+                            kind: "evflow",
+                            label: stem.clone(),
+                            detail: format!("Timeline {}", tl.name),
+                            map: None,
+                            actor_hash: None,
+                            graph_key: Some(format!("evflow:{stem}")),
+                            evflow: Some(stem.clone()),
+                        });
+                    }
+                }
+                for cut in &tl.cuts {
+                    if let Some(fl) = extract_cont_flag(cut.params.as_ref()) {
+                        let fh: u32 = idx.ensure_named(&fl, "Bool");
+                        if seen_r.insert(fh)
+                            && let Some(ent) = idx.by_hash.get_mut(&fh)
+                        {
+                            ent.readers.push(FlagRef {
+                                kind: "evflow",
+                                label: stem.clone(),
+                                detail: format!("Cut {}", cut.name),
+                                map: None,
+                                actor_hash: None,
+                                graph_key: Some(format!("evflow:{stem}")),
+                                evflow: Some(stem.clone()),
+                            });
+                        }
+                    }
+                }
+                for c in &tl.clips {
+                    if let Some(fl) = extract_cont_flag(c.params.as_ref()) {
+                        let act_name: String = tl
+                            .actors
+                            .get(c.actor as usize)
+                            .and_then(|a| a.actions.get(c.act as usize))
+                            .cloned()
+                            .unwrap_or_else(|| "TimelineClip".into());
+                        let is_write: bool = act_name.contains("Set") || act_name.contains("Flag") || act_name.contains("Add");
+                        let fh: u32 = idx.ensure_named(&fl, "Bool");
+                        if is_write && seen_w.insert(fh) {
+                            if let Some(ent) = idx.by_hash.get_mut(&fh) {
+                                ent.writers.push(FlagRef {
+                                    kind: "evflow",
+                                    label: stem.clone(),
+                                    detail: act_name,
+                                    map: None,
+                                    actor_hash: None,
+                                    graph_key: Some(format!("evflow:{stem}")),
+                                    evflow: Some(stem.clone()),
+                                });
+                            }
+                        } else if !is_write && seen_r.insert(fh)
+                            && let Some(ent) = idx.by_hash.get_mut(&fh)
+                        {
+                            ent.readers.push(FlagRef {
+                                kind: "evflow",
+                                label: stem.clone(),
+                                detail: act_name,
+                                map: None,
+                                actor_hash: None,
+                                graph_key: Some(format!("evflow:{stem}")),
+                                evflow: Some(stem.clone()),
+                            });
+                        }
+                    }
+                }
+                for tr in &tl.shots {
+                    if let Some(fl) = extract_cont_flag(tr.params.as_ref()) {
+                        let act_name: String = tl
+                            .actors
+                            .get(tr.actor as usize)
+                            .and_then(|a| a.actions.get(tr.act as usize))
+                            .cloned()
+                            .unwrap_or_else(|| "TimelineShot".into());
+                        let is_write: bool = act_name.contains("Set") || act_name.contains("Flag") || act_name.contains("Add");
+                        let fh: u32 = idx.ensure_named(&fl, "Bool");
+                        if is_write && seen_w.insert(fh) {
+                            if let Some(ent) = idx.by_hash.get_mut(&fh) {
+                                ent.writers.push(FlagRef {
+                                    kind: "evflow",
+                                    label: stem.clone(),
+                                    detail: act_name,
+                                    map: None,
+                                    actor_hash: None,
+                                    graph_key: Some(format!("evflow:{stem}")),
+                                    evflow: Some(stem.clone()),
+                                });
+                            }
+                        } else if !is_write && seen_r.insert(fh)
+                            && let Some(ent) = idx.by_hash.get_mut(&fh)
+                        {
+                            ent.readers.push(FlagRef {
+                                kind: "evflow",
+                                label: stem.clone(),
+                                detail: act_name,
+                                map: None,
+                                actor_hash: None,
+                                graph_key: Some(format!("evflow:{stem}")),
+                                evflow: Some(stem.clone()),
+                            });
+                        }
+                    }
+                }
+            }
         }
 
         Ok(idx)
@@ -458,11 +704,13 @@ impl FlagIndex {
                 sources.insert(r.kind);
             }
             let src_arr: Vec<Json> = sources.into_iter().map(Json::from).collect();
+            let human_lbl: String = e.name.as_deref().map(human::flag_name).unwrap_or_default();
             rows.push(
                 Json::obj()
                     .with("hash", Json::Int(e.hash as i64))
                     .with("hex", format!("0x{:08x}", e.hash).into())
                     .with("name", e.name.as_deref().unwrap_or("").into())
+                    .with("label", human_lbl.into())
                     .with("ty", e.ty.as_str().into())
                     .with("default", e.default_val.clone())
                     .with("save", e.save.into())
@@ -503,16 +751,23 @@ impl FlagIndex {
                     .get(&ah)
                     .and_then(|x| x.name.clone())
                     .unwrap_or_else(|| format!("0x{ah:08x}"));
-                Json::obj().with("hash", Json::Int(ah as i64)).with("hex", format!("0x{ah:08x}").into()).with("name", nm.into())
+                let lbl: String = human::flag_name(&nm);
+                Json::obj()
+                    .with("hash", Json::Int(ah as i64))
+                    .with("hex", format!("0x{ah:08x}").into())
+                    .with("name", nm.into())
+                    .with("label", lbl.into())
             })
             .collect();
         let writers: Vec<Json> = e.writers.iter().map(FlagRef::to_json).collect();
         let readers: Vec<Json> = e.readers.iter().map(FlagRef::to_json).collect();
+        let human_lbl: String = e.name.as_deref().map(human::flag_name).unwrap_or_default();
         Some(
             Json::obj()
                 .with("hash", Json::Int(e.hash as i64))
                 .with("hex", format!("0x{:08x}", e.hash).into())
                 .with("name", e.name.as_deref().unwrap_or("").into())
+                .with("label", human_lbl.into())
                 .with("ty", e.ty.as_str().into())
                 .with("default", e.default_val.clone())
                 .with("save", e.save.into())
