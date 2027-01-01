@@ -644,7 +644,7 @@ pub fn stage_in(rf: &mut Romfs, have: Have, d: &ed::Data, gates: &[Gate], overri
     if (gates.iter().any(|x| x.new_kind == KNIGHT || x.spot_kinds.iter().any(|k| k == KNIGHT)) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
         outs.extend(wake::stage(rf, have)?);
     }
-    if (gates.iter().any(|x| sa::is_kind(x.new_kind) || sa::is_kind(x.more_kind) || x.spot_kinds.iter().any(|k| sa::is_kind(k))) || overrides.values().any(|k| sa::is_kind(k))) && !sa::done(rf, have)? {
+    if (gates.iter().any(|x| sa::is_kind(&x.new_kind) || sa::is_kind(&x.more_kind) || x.spot_kinds.iter().any(|k| sa::is_kind(k))) || overrides.values().any(|k| sa::is_kind(k))) && !sa::done(rf, have)? {
         outs.extend(sa::stage(rf, have)?);
     }
     if ed_data.is_some() && plans.iter().any(|(p, _, _, _)| p.soul_flags.iter().any(|f| f.is_some())) {
