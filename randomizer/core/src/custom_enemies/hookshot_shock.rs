@@ -26,6 +26,8 @@ pub const HEAP_EXTRA: i32 = 0x10000;
 pub const ELECTRIC: u32 = 702910523;
 pub const HIT: &str = "QuerySensorHitIsHitTgHookShot";
 pub const FREE_TYPES: [(i32, u32); 2] = [(10, 703722629), (2, 2226336372)];
+const HAMMER: i32 = 17;
+const DAMAGE_KIND: &str = "QueryGetLastDamageTypeFromExternalDamageCalculator";
 const COUNTER: u32 = 3704741704;
 const STRONG: u32 = 2226336372;
 const MOTION: u32 = 4269567940;
@@ -246,7 +248,10 @@ pub fn watch(raw: &[u8], who: &str, attack_type: i32) -> Res<Vec<u8>> {
     ask.role = QUERY;
     let ask: usize = a.add_node(&ask)?;
     let hooked: usize = a.add_node(&Spec::query("QueryLogicalConjunction", "ootrr-hookshock#hooked").linked(BOOL, "ValueA", ask, 0).linked(BOOL, "ValueB", ask, 1).out(BOOL, "Result"))?;
-    let wait: usize = a.add_node(&Spec::node("ExecuteGenericBoolForceResult", "ootrr-hookshock#wait").prop(S32, "FalseResult", s32(0)).prop(S32, "TrueResult", s32(2)).linked(BOOL, "Bool", hooked, 0))?;
+    let kind: usize = a.add_node(&Spec::query(DAMAGE_KIND, "ootrr-hookshock#kind").constant(S32, "DamageType", s32(HAMMER)).out(BOOL, "Bool"))?;
+    let hammered: usize = a.add_node(&Spec::query("QueryLogicalConjunction", "ootrr-hookshock#hammered").linked(BOOL, "ValueA", ask, 0).linked(BOOL, "ValueB", kind, 0).out(BOOL, "Result"))?;
+    let either: usize = a.add_node(&Spec::query("QueryLogicalDisjunction", "ootrr-hookshock#either").linked(BOOL, "ValueA", hooked, 0).linked(BOOL, "ValueB", hammered, 0).out(BOOL, "Result"))?;
+    let wait: usize = a.add_node(&Spec::node("ExecuteGenericBoolForceResult", "ootrr-hookshock#wait").prop(S32, "FalseResult", s32(0)).prop(S32, "TrueResult", s32(2)).linked(BOOL, "Bool", either, 0))?;
     let window: usize = count(&mut a, "ootrr-hookshock#window", WINDOW)?;
     let shock: usize = a.add_node(
         &Spec::node("ExecuteSensorHitSetupAttack", "ootrr-hookshock#shock")
@@ -577,12 +582,63 @@ mod tests {
             let before: Ainb = Ainb::parse(&sarc::get(&entries(&mut rf, &home), &at.graph).unwrap().data).unwrap();
             let after: Ainb = Ainb::parse(&sarc::get(&staged(&mut rf, &m, &home), &at.graph).unwrap().data).unwrap();
             assert!(crate::ainb::audit(&after).is_empty(), "{}", t.actor);
-            assert_eq!(after.els.len(), before.els.len() + 9, "{}", t.actor);
+            assert_eq!(after.els.len(), before.els.len() + 12, "{}", t.actor);
             let top: usize = root(&after).unwrap();
             let kids: Vec<usize> = after.params[top].group(2).iter().map(|g| g.a as usize).collect();
             assert_eq!((after.el_type(top), kids[0], kids.len()), (SIMULTANEOUS, root(&before).unwrap(), 2), "{}", t.actor);
             assert_eq!((after.el_type(kids[1]), after.params[kids[1]].group(2).len()), (SEQUENTIAL, 3), "{}", t.actor);
             assert_eq!(after.find_els(HIT).len(), 1, "{}", t.actor);
+        }
+    }
+
+    fn feeds(a: &Ainb, el: usize, name: &str) -> (usize, i16) {
+        let x: crate::ainb::Input = a.input(BOOL, a.find_in(el, BOOL, name).unwrap()).unwrap();
+        (x.src as usize, x.plug)
+    }
+
+    fn pins(a: &Ainb, el: usize) -> Vec<Vec<(usize, String, String, u32)>> {
+        a.slots(el).iter().map(|g| g.iter().map(|s| (s.k, s.name.to_string(), s.class.to_string(), s.flags)).collect()).collect()
+    }
+
+    fn damage_kind(a: &Ainb, el: usize) -> Vec<u8> {
+        a.input(S32, a.find_in(el, S32, "DamageType").unwrap()).unwrap().val
+    }
+
+    #[test]
+    fn feat_every_electric_enemy_graph_watches_hammer_hits_beside_hookshot() {
+        let Some(mut rf) = game() else { return };
+        let boss: &Target = TARGETS.iter().find(|t| t.actor == "Enemy_DungeonBoss_Barinade").unwrap();
+        let stock: Vec<Entry> = entries(&mut rf, &pk::pack_of(boss.actor));
+        let vanilla: Vec<Vec<(usize, String, String, u32)>> = stock
+            .iter()
+            .filter(|e| e.name.ends_with(".ainb"))
+            .filter_map(|e| Ainb::parse(&e.data).ok())
+            .find_map(|a| a.find_els(DAMAGE_KIND).first().map(|&i| pins(&a, i)))
+            .unwrap();
+        let (_, m): (Rst, Made) = made(&mut rf);
+        for t in &TARGETS {
+            let own: Vec<Entry> = staged(&mut rf, &m, &pk::pack_of(t.actor));
+            let at: Active = active(&own, t.actor).unwrap();
+            let home: String = home(&own, t, &at);
+            let after: Ainb = Ainb::parse(&sarc::get(&staged(&mut rf, &m, &home), &at.graph).unwrap().data).unwrap();
+            assert!(crate::ainb::audit(&after).is_empty(), "{}", t.actor);
+            let ask: usize = after.find_els(HIT)[0];
+            let kinds: Vec<usize> = after.find_els(DAMAGE_KIND).into_iter().filter(|&i| damage_kind(&after, i) == s32(HAMMER)).collect();
+            assert_eq!(kinds.len(), 1, "{}", t.actor);
+            assert_eq!(pins(&after, kinds[0]), vanilla, "{}", t.actor);
+            let cycle: usize = after.params[root(&after).unwrap()].group(2)[1].a as usize;
+            let wait: usize = after.params[cycle].group(2)[0].a as usize;
+            assert_eq!(after.el_name(wait), "ExecuteGenericBoolForceResult", "{}", t.actor);
+            let (either, plug): (usize, i16) = feeds(&after, wait, "Bool");
+            assert_eq!((after.el_name(either), plug), ("QueryLogicalDisjunction", 0), "{}", t.actor);
+            let (hooked, hook_plug): (usize, i16) = feeds(&after, either, "ValueA");
+            let (hammered, hammer_plug): (usize, i16) = feeds(&after, either, "ValueB");
+            assert_eq!((hook_plug, hammer_plug), (0, 0), "{}", t.actor);
+            for both in [hooked, hammered] {
+                assert_eq!(after.el_name(both), "QueryLogicalConjunction", "{}", t.actor);
+            }
+            assert_eq!((feeds(&after, hooked, "ValueA"), feeds(&after, hooked, "ValueB")), ((ask, 0), (ask, 1)), "{}", t.actor);
+            assert_eq!((feeds(&after, hammered, "ValueA"), feeds(&after, hammered, "ValueB")), ((ask, 0), (kinds[0], 0)), "{}", t.actor);
         }
     }
 
