@@ -1,21 +1,11 @@
-use std::collections::{BTreeMap as Tree, HashMap as Map};
-
-use crate::enemy_rando::data::{self as ed, Age, Data};
-use crate::enemy_rando::plan::{ages, near_sq, present, Pick};
-use crate::error::{Error as E, Res};
+use crate::enemy_rando::budgets::Circles;
+use crate::enemy_rando::data::Data;
+use crate::enemy_rando::plan::Pick;
+use crate::error::Res;
 
 pub const JOINT_BUDGET: u32 = 2_500;
-pub const JOINT_RADIUS_SQ: f64 = 130.0 * 130.0;
 
-type Pt = ([f64; 3], u32, u32);
-
-pub struct Joints<'a> {
-    pts: Tree<(&'a str, u8), Vec<Pt>>,
-}
-
-pub(crate) fn cost(d: &Data, kind: &str, at: &str) -> Res<u32> {
-    d.kind(kind).map(|k| k.joint_count).ok_or_else(|| E::Msg(format!("joint budget: {kind} at {at} is not in {}", ed::KINDS_FILE)))
-}
+pub type Joints<'a> = Circles<'a, JOINT_BUDGET>;
 
 impl<'a> Joints<'a> {
     pub fn of(d: &'a Data) -> Res<Joints<'a>> {
@@ -23,82 +13,14 @@ impl<'a> Joints<'a> {
     }
 
     pub(crate) fn after(d: &'a Data, picks: &[Pick]) -> Res<Joints<'a>> {
-        let to: Map<&str, &str> = picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect();
-        let mut out: Joints<'a> = Joints { pts: Tree::new() };
-        for (_, p) in present(d) {
-            let k: &str = to.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str());
-            out.put(p.map.as_str(), p.age, p.pos, cost(d, k, &p.id)?);
-        }
-        Ok(out)
-    }
-
-    pub fn fits(&self, map: &'a str, age: Age, pos: [f64; 3], cost: u32) -> bool {
-        if cost == 0 {
-            return true;
-        }
-        ages(age).iter().all(|g| {
-            let v: &[Pt] = self.pts.get(&(map, *g)).map_or(&[], |v| v.as_slice());
-            let mut s: u32 = cost;
-            for &(q, c, t) in v {
-                if near_sq(q, pos) <= JOINT_RADIUS_SQ {
-                    if t + cost > JOINT_BUDGET {
-                        return false;
-                    }
-                    s += c;
-                }
-            }
-            s <= JOINT_BUDGET
-        })
-    }
-
-    pub fn put(&mut self, map: &'a str, age: Age, pos: [f64; 3], cost: u32) {
-        for g in ages(age) {
-            let v: &mut Vec<Pt> = self.pts.entry((map, *g)).or_default();
-            let mut n: u32 = cost;
-            for (q, c, t) in v.iter_mut() {
-                if near_sq(*q, pos) <= JOINT_RADIUS_SQ {
-                    *t += cost;
-                    n += *c;
-                }
-            }
-            v.push((pos, cost, n));
-        }
-    }
-
-    pub(crate) fn swap(&mut self, map: &'a str, age: Age, pos: [f64; 3], old_cost: u32, new_cost: u32) -> Res<()> {
-        for g in ages(age) {
-            let v: &mut Vec<Pt> = self.pts.get_mut(&(map, *g)).ok_or_else(|| E::Msg(format!("joint budget: no enemy reserved on {map} age {g} to swap")))?;
-            let i: usize = v
-                .iter()
-                .position(|&(q, c, _)| q == pos && c == old_cost)
-                .ok_or_else(|| E::Msg(format!("joint budget: no enemy of cost {old_cost} reserved at {pos:?} on {map} age {g} to swap")))?;
-            v[i].1 = new_cost;
-            for (q, _, t) in v.iter_mut() {
-                if near_sq(*q, pos) <= JOINT_RADIUS_SQ {
-                    *t = *t + new_cost - old_cost;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    pub(crate) fn over(&self) -> Vec<(&'a str, u8, [f64; 3], u32)> {
-        let mut out: Vec<(&'a str, u8, [f64; 3], u32)> = Vec::new();
-        for (&(m, g), v) in &self.pts {
-            for &(q, _, t) in v {
-                if t > JOINT_BUDGET {
-                    out.push((m, g, q, t));
-                }
-            }
-        }
-        out
+        Circles::filled(d, picks, |k| k.joint_count)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::enemy_rando::data::Placement;
+    use crate::enemy_rando::data::{self as ed, Age, Placement};
 
     const M: &str = "M";
     const O: [f64; 3] = [0.0, 0.0, 0.0];
@@ -108,7 +30,7 @@ mod tests {
     }
 
     fn empty() -> Joints<'static> {
-        Joints { pts: Tree::new() }
+        Joints::default()
     }
 
     fn at(x: f64) -> [f64; 3] {

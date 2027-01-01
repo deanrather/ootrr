@@ -648,7 +648,8 @@ pub fn picks(o: &Opts, seed: &str, plando: &[swap_plando::Entry]) -> Res<Vec<ene
 }
 
 pub fn fits<'a>(ed: &'a enemy_data::Data, o: &Opts) -> Res<enemy_plan::Fits<'a>> {
-    Ok(enemy_plan::holding(ed, enemy_plan::fits_of_sized(ed, o.minibosses_anywhere, o.groups.as_deref(), o.sizes()?), o.insanity != crate::slice::support::Mode::Off))
+    let f: enemy_plan::Fits = enemy_plan::fits_of_sized(ed, o.minibosses_anywhere, o.groups.as_deref(), o.sizes()?);
+    Ok(enemy_plan::holding(ed, enemy_plan::Fits { enhanced: o.enhance_enemies.enabled, ..f }, o.insanity != crate::slice::support::Mode::Off))
 }
 
 pub fn gate_picks(o: &Opts, seed: &str, base: &[enemy_plan::Pick]) -> Res<Vec<enemy_plan::Pick>> {
@@ -800,7 +801,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     let mut puts: Vec<enemy_write::Put> = Vec::new();
     if o.extra > 0 || (!gl.is_empty() && (o.mix.on() || !plando.is_empty())) {
         let base: Vec<enemy_plan::Pick> = picked.iter().chain(gate.iter()).cloned().collect();
-        let ex: enemy_plan::Extras = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base)?;
+        let ex: enemy_plan::Extras = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base, o.enhance_enemies.enabled)?;
         notes.extend(ex.note());
         notes.extend(ex.warn);
         adds = ex.adds;
@@ -1228,6 +1229,15 @@ mod tests {
         for k in &wide {
             let i: usize = ed.placements.iter().position(|p| p.id == k.id).unwrap();
             assert!(f.at[i].iter().any(|x| x.id == k.to), "{} {}", k.id, k.to);
+        }
+    }
+
+    #[test]
+    fn feat_the_enemy_plan_counts_enhanced_sizes_only_with_enhanced_enemies_on() {
+        let ed: &enemy_data::Data = enemy_data::data().unwrap();
+        for enabled in [false, true] {
+            let o: Opts = Opts { enhance_enemies: enhance_enemies::Opts { enabled }, ..Opts::default() };
+            assert_eq!(fits(ed, &o).unwrap().enhanced, enabled);
         }
     }
 

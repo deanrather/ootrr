@@ -1,8 +1,10 @@
+pub mod budgets;
 pub mod data;
 pub mod door_locks;
 #[cfg(test)]
 mod fit_cases;
 pub mod gate_lock;
+pub mod heap_budget;
 pub mod joint_budget;
 pub mod kill_gen;
 pub mod plan;

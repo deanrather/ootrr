@@ -5,7 +5,7 @@ use crate::custom_enemies::moblin_spear as rl;
 use crate::enemy_insanity::pick::counts;
 use crate::difficulty::size_data::SizeTable;
 use crate::difficulty::size_place as sp;
-use crate::enemy_rando::joint_budget::{self as jb, Joints, JOINT_BUDGET};
+use crate::enemy_rando::budgets::{Budgets, Cost};
 use crate::enemy_rando::pose as ps;
 use crate::enemy_rando::write::clings as cl;
 use crate::enemy_rando::swap_mix::{self as mx, Mix, RANKS};
@@ -63,6 +63,7 @@ pub struct Fits<'a> {
     pub at: Vec<Vec<&'a Kind>>,
     pub must: Set<&'a str>,
     pub filtered: bool,
+    pub enhanced: bool,
 }
 
 type Room<'a> = (&'a str, Option<i64>);
@@ -118,7 +119,7 @@ pub fn fits_of_sized<'a>(d: &'a Data, minibosses_anywhere: bool, souls: Option<&
             .filter(|k| (minibosses_anywhere || k.is_miniboss() == spot_mb) && gate_refusal(d, k, p).is_none() && age_fits(d, k, p, gated) && space_fits(k, p, sizes) && holds(d, k, p) && rails(k, p))
             .collect();
     }
-    Fits { at, must: Set::new(), filtered: souls.is_some() }
+    Fits { at, must: Set::new(), filtered: souls.is_some(), enhanced: false }
 }
 
 pub fn fits_of_souls<'a>(d: &'a Data, souls: Option<&[String]>) -> Fits<'a> {
@@ -294,29 +295,8 @@ pub fn names(e: &Entry, p: &Placement) -> bool {
     }
 }
 
-fn swap_fits<'a>(j: &Joints<'a>, p: &'a Placement, old: u32, new: u32) -> bool {
-    new <= old || j.fits(&p.map, p.age, p.pos, new - old)
-}
-
-fn over_maps<'a>(j: &Joints<'a>) -> Set<(&'a str, u8)> {
-    j.over().into_iter().map(|(m, g, _, _)| (m, g)).collect()
-}
-
-fn overrun<'a>(j: &Joints<'a>, skip: &Set<(&'a str, u8)>, why: &str, warn: &mut Vec<String>) {
-    let mut worst: Tree<(&str, u8), ([f64; 3], u32)> = Tree::new();
-    for (m, g, q, t) in j.over().into_iter().filter(|o| !skip.contains(&(o.0, o.1))) {
-        let e: &mut ([f64; 3], u32) = worst.entry((m, g)).or_insert((q, t));
-        if t > e.1 {
-            *e = (q, t);
-        }
-    }
-    for ((m, g), (q, t)) in worst {
-        warn.push(format!("joint budget: {m} {} over by {} at {:.0},{:.0} ({why})", if g == 0 { "child" } else { "adult" }, t - JOINT_BUDGET, q[0], q[2]));
-    }
-}
-
 pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry]) -> Res<Plan> {
-    let mut joints: Joints<'a> = Joints::of(d)?;
+    let mut budgets: Budgets<'a> = Budgets::after(d, f.enhanced, &[])?;
     let mut out: Plan = Plan::default();
     let mut rooms: Rooms<'a> = Rooms::of(d);
     let mut done: Set<&str> = Set::new();
@@ -334,13 +314,13 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
             }
             rooms.put(room(p), p.kind.as_str(), e.kind.as_str());
             if vanilla(p) {
-                let (was, now): (u32, u32) = (jb::cost(d, &p.kind, &p.id)?, jb::cost(d, &e.kind, &p.id)?);
+                let (was, now): (Cost, Cost) = (budgets.cost(&p.kind, &p.id)?, budgets.cost(&e.kind, &p.id)?);
                 match e.at {
                     Some(a) => {
-                        joints.swap(&p.map, p.age, p.pos, was, 0)?;
-                        joints.put(&p.map, p.age, a.map(f64::from), now);
+                        budgets.swap(p, was, Cost::default())?;
+                        budgets.put(p, a.map(f64::from), now);
                     }
-                    None => joints.swap(&p.map, p.age, p.pos, was, now)?,
+                    None => budgets.swap(p, was, now)?,
                 }
             }
             if p.kind != e.kind || e.moves() {
@@ -349,7 +329,7 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
         }
     }
     if mix == Mix::Vanilla {
-        overrun(&joints, &Set::new(), "plando", &mut out.warn);
+        budgets.overrun(&Set::new(), "plando", &mut out.warn);
         return Ok(out);
     }
     let gates: Map<&str, Keep> = gate_keeps(d);
@@ -368,11 +348,11 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
         }
     }
     if mix == Mix::Shuffle {
-        shuffle(seed, d, f, &open, &mut rooms, &mut joints, &mut out)?;
+        shuffle(seed, d, f, &open, &mut rooms, &mut budgets, &mut out)?;
     } else {
-        draw(seed, mix, d, f, &open, &mut rooms, &mut joints, &mut out)?;
+        draw(seed, mix, d, f, &open, &mut rooms, &mut budgets, &mut out)?;
     }
-    overrun(&joints, &Set::new(), "plando", &mut out.warn);
+    budgets.overrun(&Set::new(), "plando", &mut out.warn);
     Ok(out)
 }
 
@@ -388,7 +368,7 @@ fn row(mix: Mix) -> Res<[u32; RANKS]> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan) -> Res<()> {
+fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, budgets: &mut Budgets<'a>, out: &mut Plan) -> Res<()> {
     let w: [u32; RANKS] = row(mix)?;
     let mut missed: usize = 0;
     for &(i, p) in open {
@@ -399,8 +379,8 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
             }
             continue;
         }
-        let was: u32 = jb::cost(d, &p.kind, &p.id)?;
-        let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| (k.id == p.kind || rooms.room_for(d, room(p), &k.id)) && swap_fits(joints, p, was, k.joint_count)).collect();
+        let (was, spare): (Cost, Cost) = (budgets.cost(&p.kind, &p.id)?, budgets.spare(p));
+        let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| (k.id == p.kind || rooms.room_for(d, room(p), &k.id)) && budgets.of(k).above(was).within(spare)).collect();
         let ws: Vec<u64> = weigh(&w, &ok);
         let total: u64 = ws.iter().sum();
         if total == 0 {
@@ -414,7 +394,7 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
             continue;
         }
         rooms.put(room(p), p.kind.as_str(), k.id.as_str());
-        joints.swap(&p.map, p.age, p.pos, was, k.joint_count)?;
+        budgets.swap(p, was, budgets.of(k))?;
         out.picks.push(pick(p, &k.id));
     }
     if missed > 0 {
@@ -423,10 +403,10 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
     Ok(())
 }
 
-fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan) -> Res<()> {
+fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, budgets: &mut Budgets<'a>, out: &mut Plan) -> Res<()> {
     let mut live: Vec<&'a Placement> = Vec::new();
     let mut fit: Vec<Set<&str>> = Vec::new();
-    let mut cost: Vec<u32> = Vec::new();
+    let mut cost: Vec<Cost> = Vec::new();
     let mut missed: usize = 0;
     for &(i, p) in open {
         if !d.can_be_randomly_placed(&p.kind) {
@@ -438,7 +418,7 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             missed += 1;
             continue;
         }
-        cost.push(jb::cost(d, &p.kind, &p.id)?);
+        cost.push(budgets.cost(&p.kind, &p.id)?);
         live.push(p);
         fit.push(f.at[i].iter().map(|k| k.id.as_str()).collect());
     }
@@ -456,6 +436,7 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
                 continue;
             }
             let (ri, a): (Room<'a>, &'a str) = (room(live[i]), cur[i]);
+            let spare: Cost = budgets.spare(live[i]);
             let mates: Vec<usize> = (0..live.len())
                 .filter(|j| {
                     let (rj, b): (Room<'a>, &'a str) = (room(live[*j]), cur[*j]);
@@ -465,8 +446,8 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
                         && fit[i].contains(b)
                         && fit[*j].contains(a)
                         && (ri == rj || (rooms.room_for(d, ri, b) && rooms.room_for(d, rj, a)))
-                        && swap_fits(joints, live[i], cost[i], cost[*j])
-                        && swap_fits(joints, live[*j], cost[*j], cost[i])
+                        && cost[*j].above(cost[i]).within(spare)
+                        && cost[i].above(cost[*j]).within(budgets.spare(live[*j]))
                 })
                 .collect();
             if mates.is_empty() {
@@ -476,8 +457,8 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             let (rj, b): (Room<'a>, &'a str) = (room(live[j]), cur[j]);
             rooms.put(ri, a, b);
             rooms.put(rj, b, a);
-            joints.swap(&live[i].map, live[i].age, live[i].pos, cost[i], cost[j])?;
-            joints.swap(&live[j].map, live[j].age, live[j].pos, cost[j], cost[i])?;
+            budgets.swap(live[i], cost[i], cost[j])?;
+            budgets.swap(live[j], cost[j], cost[i])?;
             cur.swap(i, j);
             cost.swap(i, j);
         }
@@ -576,32 +557,32 @@ impl Extras {
     pub(crate) fn note(&self) -> Option<String> {
         let n: usize = self.left.values().sum();
         let at: Vec<String> = self.left.iter().map(|(m, c)| format!("{m} {c}")).collect();
-        (n > 0).then(|| format!("More enemies: {n} extras left out for the physics joint budget: {}.", at.join(", ")))
+        (n > 0).then(|| format!("More enemies: {n} extras left out so the game does not run out of physics joints or enemy memory: {}.", at.join(", ")))
     }
 }
 
 #[cfg(test)]
 pub(crate) fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
-    Ok(extras_with(seed, mix, extra_pct, d, None, &[])?.adds)
+    Ok(extras_with(seed, mix, extra_pct, d, None, &[], false)?.adds)
 }
 
-pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Option<&[String]>, base: &[Pick]) -> Res<Extras> {
-    let mut joints: Joints<'_> = Joints::after(d, base)?;
+pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Option<&[String]>, base: &[Pick], enhanced: bool) -> Res<Extras> {
+    let mut budgets: Budgets<'_> = Budgets::after(d, enhanced, base)?;
     let mut res: Extras = Extras::default();
-    let swapped: Set<(&str, u8)> = over_maps(&joints);
+    let swapped: Set<(&str, &str, u8)> = budgets.over_maps();
     let mut counted: Set<&str> = Set::new();
     for k in base {
         if let Some(p) = d.placement(&k.id).filter(|p| !vanilla(p)) {
             if counted.insert(p.id.as_str()) {
-                joints.put(&p.map, p.age, p.pos, jb::cost(d, &k.to, &p.id)?);
+                budgets.put(p, p.pos, budgets.cost(&k.to, &p.id)?);
             }
         }
     }
-    overrun(&joints, &swapped, "plando or gate guard", &mut res.warn);
+    budgets.overrun(&swapped, "plando or gate guard", &mut res.warn);
     if extra_pct <= 0 {
         return Ok(res);
     }
-    let guarded: Set<(&str, u8)> = over_maps(&joints);
+    let guarded: Set<(&str, &str, u8)> = budgets.over_maps();
     let fill: Vec<Placement> = ed::extra_fill(extra_fill_index(seed))?;
     let always: Vec<&Placement> = always(d).collect();
     let mut pool: Vec<&Placement> = d
@@ -645,6 +626,7 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
         let mb_ok: bool = p.always || extra_miniboss_allowed(extra_pct, p);
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         let swappable: bool = mix.on() && p.can_be_swapped;
+        let spare: Cost = budgets.spare(p);
         if swappable {
             let ok: Vec<&Kind> = bag
                 .iter()
@@ -657,7 +639,7 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
                         && holds(d, k, p)
                         && rails(k, p)
                         && caps.allows(d, p.map.as_str(), p.room, p.age, &k.id)
-                        && joints.fits(&p.map, p.age, p.pos, k.joint_count)
+                        && budgets.of(k).within(spare)
                 })
                 .collect();
             let ws: Vec<u64> = weigh(&w, &ok);
@@ -674,18 +656,18 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
                 continue;
             }
         }
-        let c: u32 = jb::cost(d, kind, &p.id)?;
-        if !p.always && !joints.fits(&p.map, p.age, p.pos, c) {
+        let c: Cost = budgets.cost(kind, &p.id)?;
+        if !p.always && !c.within(spare) {
             *res.left.entry(format!("{}_{:?}", p.map, p.age)).or_insert(0) += 1;
             continue;
         }
-        joints.put(&p.map, p.age, p.pos, c);
+        budgets.put(p, p.pos, c);
         if swappable {
             caps.put(p.map.as_str(), p.room, p.age, kind);
         }
         res.adds.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_on(kind, p), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
     }
-    overrun(&joints, &guarded, "fixed extra or a kind with no joints", &mut res.warn);
+    budgets.overrun(&guarded, "fixed extra or a kind with no joints", &mut res.warn);
     Ok(res)
 }
 
@@ -746,7 +728,10 @@ pub(crate) fn extra_gate_picks_drawn(seed: &str, mix: Mix, active: &[(u8, u32)],
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::enemy_rando::budgets::Circles;
     use crate::enemy_rando::data::Gate;
+    use crate::enemy_rando::heap_budget::HEAP_BUDGET;
+    use crate::enemy_rando::joint_budget::{Joints, JOINT_BUDGET};
 
     const DRAWN: &[Mix] = &[Mix::VeryEasy, Mix::Easy, Mix::Shuffle, Mix::Hard, Mix::VeryHard, Mix::PureRandom];
 
@@ -1645,25 +1630,17 @@ mod tests {
             *rooms.entry(a.room.unwrap()).or_insert(0) += 1;
         }
         println!("JABU at 10x {}, at 2x {} in rooms {rooms:?}", jabu(&adds), jabu(&two));
-        assert!(jabu(&adds) > 350, "Inside Jabu-Jabu's Belly at 10x: {}", jabu(&adds));
         assert!((35..=60).contains(&jabu(&two)), "Inside Jabu-Jabu's Belly at 2x: {}", jabu(&two));
         assert!(rooms.len() >= 12 && rooms.values().all(|n| *n <= 9), "{rooms:?}");
-        let mut fire_extras: usize = 0;
-        let mut hf_extras: usize = 0;
-        let mut igc_extras: usize = 0;
+        let mut by: Tree<&str, usize> = Tree::new();
         for a in &adds {
-            if a.map == "FireTemple" {
-                fire_extras += 1;
-            } else if a.map == "HyruleField" {
-                hf_extras += 1;
-            } else if a.map == "InsideGanonCastle" {
-                igc_extras += 1;
-            }
+            *by.entry(a.map.as_str()).or_insert(0) += 1;
         }
-        println!("TEN-X total_extras={} fire_extras={} hf_extras={} igc_extras={}", adds.len(), fire_extras, hf_extras, igc_extras);
-        assert!(fire_extras > 350, "FireTemple at 10x: {fire_extras}");
-        assert!(hf_extras > 500, "HyruleField should stay high-density, got {hf_extras}");
-        assert!(igc_extras > 40, "InsideGanonCastle should stay high-density, got {igc_extras}");
+        println!("TEN-X {} extras: {by:?}", adds.len());
+        for (map, least) in [("InsideJabuJabuBelly", 150), ("FireTemple", 100), ("HyruleField", 500), ("InsideGanonCastle", 40)] {
+            let n: usize = by.get(map).copied().unwrap_or(0);
+            assert!(n > least, "{map} at 10x: {n}");
+        }
     }
 
     #[test]
@@ -1691,7 +1668,7 @@ mod tests {
         let p: Plan = planned("grp-1", Mix::PureRandom, d, &f, &[]).unwrap();
         assert!(!p.picks.is_empty());
         assert!(p.picks.iter().all(|k| allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(&k.to).unwrap().filter_key()))));
-        let adds: Vec<Add> = extras_with("grp-1", Mix::PureRandom, 100, d, Some(&allow), &[]).unwrap().adds;
+        let adds: Vec<Add> = extras_with("grp-1", Mix::PureRandom, 100, d, Some(&allow), &[], false).unwrap().adds;
         let g1: Map<String, Placement> = fill_map("grp-1");
         for a in &adds {
             let fp: &Placement = find_extra(d, &g1, &a.id);
@@ -1728,8 +1705,8 @@ mod tests {
             let b: Plan = planned("eq-seed", *mix, d, &f_all, &[]).unwrap();
             assert_eq!(a.picks, b.picks, "{mix:?}");
         }
-        let ea: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, None, &[]).unwrap().adds;
-        let eb: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, Some(&every), &[]).unwrap().adds;
+        let ea: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, None, &[], false).unwrap().adds;
+        let eb: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, Some(&every), &[], false).unwrap().adds;
         assert_eq!(ea, eb);
         let ids: Vec<u8> = all_gates();
         let ga: Vec<Pick> = extra_gate_picks_with("eq-seed", Mix::PureRandom, &ids, d, &[], None).unwrap();
@@ -2082,11 +2059,15 @@ mod tests {
     }
 
     fn fits_at<'a>(d: &'a Data, at: &[(usize, Vec<&'a Kind>)]) -> Fits<'a> {
-        let mut f: Fits = Fits { at: vec![Vec::new(); d.placements.len()], must: Set::new(), filtered: false };
+        let mut f: Fits = Fits { at: vec![Vec::new(); d.placements.len()], must: Set::new(), filtered: false, enhanced: false };
         for (i, ks) in at {
             f.at[*i] = ks.clone();
         }
         f
+    }
+
+    fn over_maps<'a, const CAP: u32>(c: &Circles<'a, CAP>) -> Set<(&'a str, u8)> {
+        c.over().into_iter().map(|(m, g, _, _)| (m, g)).collect()
     }
 
     fn no_joints(d: &Data) -> Data {
@@ -2100,7 +2081,7 @@ mod tests {
     fn refit<'a>(f: &Fits, z: &'a Data) -> Fits<'a> {
         let at: Vec<Vec<&Kind>> = f.at.iter().map(|ks| ks.iter().map(|k| z.kind(&k.id).unwrap()).collect()).collect();
         let must: Set<&str> = f.must.iter().map(|id| z.placement(id).unwrap().id.as_str()).collect();
-        Fits { at, must, filtered: f.filtered }
+        Fits { at, must, filtered: f.filtered, enhanced: f.enhanced }
     }
 
     fn both<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>) -> (Plan, Plan) {
@@ -2248,6 +2229,96 @@ mod tests {
         assert_eq!(warns, vec![&want], "{} at {:?}", p.id, p.pos);
     }
 
+    fn no_heap(d: &Data) -> Data {
+        let mut z: Data = d.clone();
+        for k in z.kinds.values_mut() {
+            (k.heap_bytes, k.enhanced_heap_bytes) = (0, None);
+        }
+        z
+    }
+
+    fn heaviest(d: &Data, seed: &str, picks: &[Pick], adds: &[Add]) -> Tree<(String, u8), u64> {
+        let fill: Map<String, Placement> = fill_map(seed);
+        let to: Map<&str, &str> = picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect();
+        let mut all: Vec<(&Placement, &str)> = present(d)
+            .map(|x| x.1)
+            .chain(picks.iter().filter_map(|k| d.placement(&k.id)).filter(|p| !vanilla(p)))
+            .map(|p| (p, to.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str())))
+            .collect();
+        all.extend(adds.iter().map(|a| (find_extra(d, &fill, &a.id), a.kind.as_str())));
+        let mut by: Tree<(String, u8), Vec<([f64; 3], u64)>> = Tree::new();
+        for (p, k) in all {
+            for g in ages(p.age) {
+                by.entry((p.map.clone(), *g)).or_default().push((p.pos, u64::from(d.kind(k).unwrap().heap(true))));
+            }
+        }
+        by.into_iter().map(|(at, v)| (at, v.iter().map(|a| v.iter().filter(|b| near_sq(a.0, b.0).sqrt() <= 130.0).map(|b| b.1).sum()).max().unwrap())).collect()
+    }
+
+    fn ten_x_enhanced_stays_within_the_enemy_memory(seeds: std::ops::Range<usize>) {
+        let d: &Data = data();
+        let z: Data = no_heap(d);
+        let cap: u64 = u64::from(HEAP_BUDGET);
+        let f: Fits = Fits { enhanced: true, ..fits_of(d) };
+        for s in seeds {
+            let seed: String = if s == 0 { "V3-10X-TOUR".to_string() } else { format!("heap-{s}") };
+            let mut base: Vec<Pick> = planned(&seed, Mix::PureRandom, d, &f, &[]).unwrap().picks;
+            base.extend(extra_gate_picks(&seed, Mix::PureRandom, &all_gates(), d, &base).unwrap());
+            let ex: Extras = extras_with(&seed, Mix::PureRandom, 900, d, None, &base, true).unwrap();
+            assert!(ex.warn.iter().all(|w| !w.starts_with("memory budget: ")), "{seed}: {:?}", ex.warn);
+            let most: Tree<(String, u8), u64> = heaviest(d, &seed, &base, &ex.adds);
+            assert!(most.values().all(|t| *t <= cap), "{seed}: {most:?}");
+            let free: Extras = extras_with(&seed, Mix::PureRandom, 900, &z, None, &base, true).unwrap();
+            let over: usize = heaviest(d, &seed, &base, &free.adds).values().filter(|t| **t > cap).count();
+            println!("{seed}: {} extras, {} without the memory budget, which put {over} maps over it", ex.adds.len(), free.adds.len());
+            assert!(over > 0 && ex.adds.len() < free.adds.len(), "{seed}: the budget never binds");
+        }
+    }
+
+    parts!(
+        ten_x_enhanced_stays_within_the_enemy_memory,
+        feat_ten_x_enhanced_enemies_stay_within_the_enemy_memory_a = 0..3,
+        feat_ten_x_enhanced_enemies_stay_within_the_enemy_memory_b = 3..6,
+        feat_ten_x_enhanced_enemies_stay_within_the_enemy_memory_c = 6..9,
+        feat_ten_x_enhanced_enemies_stay_within_the_enemy_memory_d = 9..12,
+    );
+
+    #[test]
+    fn feat_a_swap_counts_the_enhanced_size_only_with_enhanced_enemies_on() {
+        let d: Data = no_joints(&crowd_of(34, &[("t", 50.0, "Enemy_Shabom", true)]));
+        let fire: &Kind = d.kind("Enemy_Keese_Fire").unwrap();
+        for (enhanced, want) in [(false, vec![("t", "Enemy_Keese_Fire")]), (true, vec![])] {
+            let f: Fits = Fits { enhanced, ..fits_at(&d, &[(34, vec![fire])]) };
+            let got: Plan = planned("fire", Mix::PureRandom, &d, &f, &[]).unwrap();
+            assert_eq!(tos(&got), want, "enhanced {enhanced}");
+            assert!(got.warn.is_empty(), "{:?}", got.warn);
+        }
+    }
+
+    #[test]
+    fn feat_an_extra_near_a_full_memory_becomes_a_lighter_kind_or_is_left_out() {
+        let base: &Placement = present(data()).next().unwrap().1;
+        let mut d: Data = no_joints(&crowd_of(34, &[]));
+        let mut p: Placement = base.clone();
+        (p.id, p.map, p.room, p.age, p.pos, p.kind, p.can_be_swapped) = ("x".to_string(), "M".to_string(), Some(1), Age::Adult, [50.0, 0.0, 0.0], DH.to_string(), true);
+        (p.source, p.setting, p.always) = (Source::Extra, Some("more_enemies".to_string()), false);
+        d.placements.push(p);
+        let spare: u32 = HEAP_BUDGET - 34 * d.kind(DH).unwrap().heap(true);
+        let only: Vec<String> = vec!["dead_hand".to_string()];
+        let mut lighter: usize = 0;
+        for s in 0..10 {
+            let on_m = |g: Option<&[String]>| -> (Vec<String>, Option<usize>) {
+                let ex: Extras = extras_with(&format!("light-{s}"), Mix::PureRandom, 900, &d, g, &[], true).unwrap();
+                (ex.adds.into_iter().filter(|a| a.map == "M").map(|a| a.kind).collect(), ex.left.get("M_Adult").copied())
+            };
+            assert_eq!(on_m(Some(&only)), (Vec::new(), Some(1)), "{s}");
+            let (kinds, left): (Vec<String>, Option<usize>) = on_m(None);
+            assert!(left.is_none() && kinds.len() == 1 && d.kind(&kinds[0]).unwrap().heap(true) <= spare, "{s}: {kinds:?} {left:?}");
+            lighter += usize::from(kinds[0] != DH);
+        }
+        assert_eq!(lighter, 10);
+    }
+
     const TEN_X_SEEDS: usize = 20;
 
     fn with_extras<'a>(d: &'a Data, seed: &str, picks: &[Pick], adds: &'a [Add]) -> Joints<'a> {
@@ -2255,14 +2326,14 @@ mod tests {
         let at: Map<&str, [f64; 3]> = d.placements.iter().chain(fill.iter()).map(|p| (p.id.as_str(), p.pos)).collect();
         let mut j: Joints<'a> = Joints::after(d, picks).unwrap();
         for a in adds {
-            j.put(&a.map, a.age, at[a.id.as_str()], jb::cost(d, &a.kind, &a.id).unwrap());
+            j.put(&a.map, a.age, at[a.id.as_str()], d.kind(&a.kind).unwrap().joint_count);
         }
         j
     }
 
     #[test]
     fn feat_ten_x_extras_fill_no_circle_past_the_budget() {
-        let d: &Data = data();
+        let d: &Data = &no_heap(data());
         let z: Data = no_joints(d);
         for g in [None, Some("dead_hand"), Some("iron_knuckle"), Some("like_like"), Some("stalfos")] {
             let allow: Option<Vec<String>> = g.map(|s| vec![s.to_string()]);
@@ -2271,8 +2342,8 @@ mod tests {
             for s in 0..TEN_X_SEEDS {
                 let seed: String = format!("tenx-{s}");
                 let plan: Plan = planned(&seed, Mix::PureRandom, d, &f, &[]).unwrap();
-                let ex: Extras = extras_with(&seed, Mix::PureRandom, 900, d, allow.as_deref(), &plan.picks).unwrap();
-                let free: Extras = extras_with(&seed, Mix::PureRandom, 900, &z, allow.as_deref(), &plan.picks).unwrap();
+                let ex: Extras = extras_with(&seed, Mix::PureRandom, 900, d, allow.as_deref(), &plan.picks, false).unwrap();
+                let free: Extras = extras_with(&seed, Mix::PureRandom, 900, &z, allow.as_deref(), &plan.picks, false).unwrap();
                 assert!(free.left.is_empty());
                 assert!(ex.warn.iter().all(|w| !w.ends_with("(plando or gate guard)")), "{g:?} {s}: {:?}", ex.warn);
                 let (fixed, rest): (Vec<Add>, Vec<Add>) = ex.adds.iter().cloned().partition(|a| d.placement(&a.id).is_some_and(|p| p.always));
@@ -2321,7 +2392,7 @@ mod tests {
                 assert!(left <= 10 * TEN_X_SEEDS && redrawn > 0, "{left} {redrawn}");
             }
         }
-        println!("mix off: {:?}", extras_with("every1", Mix::Vanilla, 900, d, None, &[]).unwrap().note());
+        println!("mix off: {:?}", extras_with("every1", Mix::Vanilla, 900, d, None, &[], false).unwrap().note());
     }
 
     #[test]
@@ -2338,14 +2409,14 @@ mod tests {
         let allow: Vec<String> = vec!["dead_hand".to_string()];
         let z: Data = no_joints(&d);
         for mix in [Mix::Vanilla, Mix::PureRandom] {
-            let ex: Extras = extras_with("left", mix, 900, &d, Some(&allow), &[]).unwrap();
-            let free: Extras = extras_with("left", mix, 900, &z, Some(&allow), &[]).unwrap();
+            let ex: Extras = extras_with("left", mix, 900, &d, Some(&allow), &[], false).unwrap();
+            let free: Extras = extras_with("left", mix, 900, &z, Some(&allow), &[], false).unwrap();
             let on_m = |e: &Extras| -> Set<(String, String)> { e.adds.iter().filter(|a| a.map == "M").map(|a| (a.id.clone(), a.kind.clone())).collect() };
             assert_eq!(on_m(&ex), Set::from([("x_far".to_string(), DH.to_string())]), "{mix:?}");
             assert_eq!(on_m(&free), Set::from([("x_near".to_string(), DH.to_string()), ("x_far".to_string(), DH.to_string())]), "{mix:?}");
             assert_eq!(ex.left.get("M_Adult"), Some(&1), "{mix:?}");
             let note: String = ex.note().unwrap();
-            assert!(note.starts_with("More enemies: ") && note.contains(" extras left out for the physics joint budget: ") && note.contains("M_Adult 1"), "{note}");
+            assert!(note.starts_with("More enemies: ") && note.contains(" extras left out so the game does not run out of physics joints or enemy memory: ") && note.contains("M_Adult 1"), "{note}");
         }
         assert_eq!(Extras::default().note(), None);
     }
@@ -2360,14 +2431,14 @@ mod tests {
         let m: &str = gs[0].map.as_str();
         let base: Vec<Pick> = gs.iter().filter(|p| p.map == m).map(|p| pick(p, "Enemy_TestHeavy")).collect();
         let want: Set<u8> = gs.iter().filter(|p| p.map == m).flat_map(|p| ages(p.age).iter().copied()).collect();
-        let ex: Extras = extras_with("heavy", Mix::Vanilla, 900, &d, None, &base).unwrap();
+        let ex: Extras = extras_with("heavy", Mix::Vanilla, 900, &d, None, &base, false).unwrap();
         let warns: Vec<&String> = ex.warn.iter().filter(|w| w.ends_with("(plando or gate guard)")).collect();
         assert_eq!(warns.len(), want.len(), "{} picks on {m}: {warns:?}", base.len());
         assert!(warns.iter().all(|w| w.starts_with(&format!("joint budget: {m} "))), "{warns:?}");
-        let off: Extras = extras_with("heavy", Mix::Vanilla, 0, &d, None, &base).unwrap();
+        let off: Extras = extras_with("heavy", Mix::Vanilla, 0, &d, None, &base, false).unwrap();
         assert!(off.adds.is_empty() && off.left.is_empty(), "{:?}", off.adds.len());
         assert_eq!(off.warn.iter().filter(|w| w.ends_with("(plando or gate guard)")).count(), want.len(), "More enemies off: {:?}", off.warn);
-        let none: Extras = extras_with("heavy", Mix::Vanilla, 900, &d, None, &[]).unwrap();
+        let none: Extras = extras_with("heavy", Mix::Vanilla, 900, &d, None, &[], false).unwrap();
         assert!(none.warn.iter().all(|w| !w.ends_with("(plando or gate guard)")), "{:?}", none.warn);
     }
 }

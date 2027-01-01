@@ -273,6 +273,8 @@ pub struct Kind {
     pub companions: Vec<String>,
     pub max_per_room: Option<u32>,
     pub joint_count: u32,
+    pub heap_bytes: u32,
+    pub enhanced_heap_bytes: Option<u32>,
     pub drops: Option<String>,
     pub outputs: Option<Vec<String>>,
     pub can_be_randomly_placed: bool,
@@ -299,6 +301,10 @@ impl Kind {
     pub fn room(&self) -> Option<Space> {
         let fight: f64 = self.fight_room.as_ref().map_or(0.0, |f| f.clear_radius);
         self.needs.map(|n| Space { clear_radius: n.clear_radius.map(|r| r.max(fight)), ..n })
+    }
+
+    pub fn heap(&self, enhanced: bool) -> u32 {
+        self.enhanced_heap_bytes.filter(|_| enhanced).unwrap_or(self.heap_bytes)
     }
 
     pub fn is_miniboss(&self) -> bool {
@@ -730,6 +736,8 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         companions: must(j, w, "companions", texts, "a list of text")?,
         max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
         joint_count: must(j, w, "joint_count", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number from 0")?,
+        heap_bytes: must(j, w, "heap_bytes", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number from 0")?,
+        enhanced_heap_bytes: if j.get("enhanced_heap_bytes").is_some() { Some(must(j, w, "enhanced_heap_bytes", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number from 0")?) } else { None },
         drops: maybe(j, w, "drops", text, "text")?,
         outputs: maybe(j, w, "outputs", texts, "a list of text")?,
         can_be_randomly_placed: random,
@@ -1403,7 +1411,7 @@ impl Data {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "joint_count": 0, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "joint_count": 0, "heap_bytes": 0, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
 
     #[test]
     fn an_added_gate_without_a_chest_or_a_built_wall_is_refused_by_name() {
@@ -1989,6 +1997,20 @@ mod tests {
             assert!(e.contains("field joint_count is"), "{v}: {e}");
         }
         assert_eq!(Data::parse(&one_kind("true").replace(r#""joint_count": 0"#, r#""joint_count": 7"#), "[]", "{}").unwrap().kind("Enemy_K").map(|k| k.joint_count), Some(7));
+    }
+
+    #[test]
+    fn feat_a_kind_loads_its_heap_bytes_and_a_kind_without_them_fails_to_load() {
+        let with = |v: &str| -> Result<Data, String> { Data::parse(&one_kind("true").replace(r#""heap_bytes": 0, "#, v), "[]", "{}").map_err(|e| e.to_string()) };
+        let e: String = with("").unwrap_err();
+        assert!(e.contains("Enemy_K") && e.contains("field heap_bytes is missing"), "{e}");
+        for v in ["null", "-1", "2.5"] {
+            let e: String = with(&format!(r#""heap_bytes": 7, "enhanced_heap_bytes": {v}, "#)).unwrap_err();
+            assert!(e.contains("field enhanced_heap_bytes is"), "{v}: {e}");
+        }
+        let heaps = |d: &Data| -> (u32, u32) { d.kind("Enemy_K").map(|k| (k.heap(false), k.heap(true))).unwrap() };
+        assert_eq!(heaps(&with(r#""heap_bytes": 7, "#).unwrap()), (7, 7));
+        assert_eq!(heaps(&with(r#""heap_bytes": 7, "enhanced_heap_bytes": 9, "#).unwrap()), (7, 9));
     }
 
     #[test]
