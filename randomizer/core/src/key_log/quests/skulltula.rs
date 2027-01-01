@@ -11,14 +11,15 @@ pub fn quests(_: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Skulltula's Curse".to_string(),
-        description: "A family in Kakariko Village suffers under a curse.\nGold Skulltula Tokens will set them free.".to_string(),
+        description: "A family in Kakariko Village suffers under a dark curse.\nGold Skulltula Tokens are the only way to break it.".to_string(),
+        heading: None,
         intro: false,
-        unlock: None,
+        unlock: Some("GatheringTokenGold_FirstTalk".to_string()),
         done_override: None,
         tallies: Vec::new(),
         any: Vec::new(),
         least: Vec::new(),
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: format!("Tokens: {}/100", number_tag(TOKENS)?), tasks: REWARDS.iter().map(claim).collect() }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: format!("Tokens: {} of 100", number_tag(TOKENS)?), heading: None, tasks: REWARDS.iter().map(claim).collect() }],
     }])
 }
 
@@ -42,8 +43,9 @@ mod tests {
         let v: Vec<Card> = lower(&quests(&Plan::default()).unwrap()).unwrap();
         let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
         assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.intro), ("OOTRR_SkulltulasCurse", Kind::Single, "Skulltula's Curse", false));
-        assert_eq!(c.body, "A family in Kakariko Village suffers under a curse.\nGold Skulltula Tokens will set them free.");
-        assert_eq!(c.heading, format!("Tokens: {}/100", number_tag(COUNT).unwrap()));
+        assert_eq!(c.body, "A family in Kakariko Village suffers under a dark curse.\nGold Skulltula Tokens are the only way to break it.");
+        assert_eq!(c.unlock.as_deref(), Some("GatheringTokenGold_FirstTalk"));
+        assert_eq!(c.heading, format!("Tokens: {} of 100", number_tag(COUNT).unwrap()));
         assert_eq!(c.ints().unwrap(), [COUNT]);
         assert_eq!(c.lines, WANT.map(|(f, t)| Line::Left { done: f.to_string(), text: t.to_string() }));
         assert_eq!((c.slots().len(), c.gates()), (5, WANT.map(|w| w.0.to_string()).to_vec()));

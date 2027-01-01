@@ -3,6 +3,7 @@ use crate::key_log::at_least::AtLeast;
 use crate::key_log::card::number_tag;
 use crate::key_log::content::Plan;
 use crate::key_log::quest::{Objective, Quest, Task};
+use crate::key_log::tally::{tag, Tally};
 use crate::qol::poe::COUNTER;
 
 const POINTS: u16 = 1000;
@@ -42,36 +43,44 @@ fn single(id: &str, name: &str, description: &str, heading: &str, tasks: Vec<Tas
         id: id.to_string(),
         name: name.to_string(),
         description: description.to_string(),
+        heading: None,
         intro: false,
         unlock: None,
         done_override: None,
         tallies: Vec::new(),
         any: Vec::new(),
         least: Vec::new(),
-        objectives: vec![Objective { id: format!("{id}_Objective"), name: heading.to_string(), tasks }],
+        objectives: vec![Objective { id: format!("{id}_Objective"), name: heading.to_string(), heading: None, tasks }],
     }
 }
 
 fn big_poes() -> Res<Quest> {
-    let points: Task = Task::Counter { done: Some(ENOUGH.to_string()), text: format!("Points: {}/{POINTS}", number_tag(COUNTER)?) };
-    let q: Quest = single("OOTRR_BigPoes", "Big Poes", "Big Poes haunt Hyrule Field.\nCatch them in a bottle and sell them at the Ghost Shop.", "Ghost Shop", vec![points]);
+    let points: Task = Task::Counter { done: Some(ENOUGH.to_string()), text: format!("Points: {} of {POINTS}", number_tag(COUNTER)?) };
+    let q: Quest = single("OOTRR_BigPoes", "Big Poes", "Big Poes wander the plains of Hyrule Field.\nLink can bottle them and bring them to the Ghost Shop.", "Ghost Shop", vec![points]);
     Ok(Quest { least: vec![AtLeast::new(ENOUGH, COUNTER, POINTS)], ..q })
+}
+
+fn zora_frogs() -> Res<Quest> {
+    let frogs_t: Tally = Tally { name: "ZoraFrogs".to_string(), flags: SONGS.map(|(_, f)| f.to_string()).to_vec(), goal: None };
+    let heading: String = format!("Songs: {} of 5", tag(&frogs_t)?);
+    let q: Quest = single("OOTRR_ZoraFrogs", "Zora Frogs", "The frogs of Zora's River delight in ocarina melodies.\nLink can earn their gratitude by playing for them.", &heading, left(&SONGS));
+    Ok(Quest { tallies: vec![frogs_t], ..q })
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     let mut out: Vec<Quest> = Vec::new();
     if !p.skip_mask_quest {
-        out.push(single("OOTRR_MaskQuest", "Mask Quest", "The Happy Mask Shop wants to bring smiles to Hyrule.\nFind a buyer for each mask.", "Masks to Sell", left(&MASKS)));
+        out.push(single("OOTRR_MaskQuest", "Mask Quest", "The Happy Mask Shop hopes to bring smiles to Hyrule.\nLink can help by finding a buyer for each mask.", "Masks to Sell", left(&MASKS)));
     }
     out.push(big_poes()?);
     if p.shuffle_frog_songs {
-        out.push(single("OOTRR_ZoraFrogs", "Zora Frogs", "The frogs of Zora's River love music.\nPlay each of these songs for them.", "Songs to Play", left(&SONGS)));
+        out.push(zora_frogs()?);
     }
     if !p.free_scarecrow {
-        out.push(single("OOTRR_ScarecrowsSong", "Scarecrow's Song", "A scarecrow by Lake Hylia never forgets a tune.\nPlay him one of your own.", "Bonooru the Scarecrow", left(&BONOORU)));
+        out.push(single("OOTRR_ScarecrowsSong", "Scarecrow's Song", "A scarecrow by Lake Hylia claims he never forgets a tune.\nLink can play him a melody of his own.", "Bonooru the Scarecrow", left(&BONOORU)));
     }
     if !p.skip_epona_race {
-        out.push(single("OOTRR_Epona", "Epona", "Epona is held at the ranch by Ingo.\nWin her back.", "Lon Lon Ranch", left(&RANCH)));
+        out.push(single("OOTRR_Epona", "Epona", "Ingo has claimed Lon Lon Ranch and holds Epona there.\nLink can challenge him to win her back.", "Lon Lon Ranch", left(&RANCH)));
     }
     Ok(out)
 }
@@ -96,14 +105,17 @@ mod tests {
     fn feat_the_five_side_quests_are_single_cards_with_the_text_of_the_spec() {
         let v: Vec<Card> = five();
         let got: Vec<(&str, &str, &str, &str)> = v.iter().map(|c| (c.id.as_str(), c.title.as_str(), c.body.as_str(), c.heading.as_str())).collect();
+        let songs: String = format!("Songs: {} of 5", number_tag("OOTRR_Tally_ZoraFrogs").unwrap());
         let want: [(&str, &str, &str, &str); 5] = [
-            (ALL[0], "Mask Quest", "The Happy Mask Shop wants to bring smiles to Hyrule.\nFind a buyer for each mask.", "Masks to Sell"),
-            (ALL[1], "Big Poes", "Big Poes haunt Hyrule Field.\nCatch them in a bottle and sell them at the Ghost Shop.", "Ghost Shop"),
-            (ALL[2], "Zora Frogs", "The frogs of Zora's River love music.\nPlay each of these songs for them.", "Songs to Play"),
-            (ALL[3], "Scarecrow's Song", "A scarecrow by Lake Hylia never forgets a tune.\nPlay him one of your own.", "Bonooru the Scarecrow"),
-            (ALL[4], "Epona", "Epona is held at the ranch by Ingo.\nWin her back.", "Lon Lon Ranch"),
+            (ALL[0], "Mask Quest", "The Happy Mask Shop hopes to bring smiles to Hyrule.\nLink can help by finding a buyer for each mask.", "Masks to Sell"),
+            (ALL[1], "Big Poes", "Big Poes wander the plains of Hyrule Field.\nLink can bottle them and bring them to the Ghost Shop.", "Ghost Shop"),
+            (ALL[2], "Zora Frogs", "The frogs of Zora's River delight in ocarina melodies.\nLink can earn their gratitude by playing for them.", &songs),
+            (ALL[3], "Scarecrow's Song", "A scarecrow by Lake Hylia claims he never forgets a tune.\nLink can play him a melody of his own.", "Bonooru the Scarecrow"),
+            (ALL[4], "Epona", "Ingo has claimed Lon Lon Ranch and holds Epona there.\nLink can challenge him to win her back.", "Lon Lon Ranch"),
         ];
         assert_eq!(got, want);
+        let sung: Vec<String> = ["ZeldaLullaby", "EponaSong", "SariaSong", "SunSong", "TimeSong"].map(|s| format!("MiniGame_FrogTenors_{s}")).to_vec();
+        assert_eq!(v[2].tallies, [Tally { name: "ZoraFrogs".to_string(), flags: sung, goal: None }]);
         assert!(v.iter().all(|c| c.kind == Kind::Single && !c.intro));
     }
 
@@ -154,7 +166,7 @@ mod tests {
     fn feat_big_poes_counts_points_and_is_done_at_1000() {
         let v: Vec<Card> = five();
         let c: &Card = &v[1];
-        assert_eq!(c.lines, [Row::Shown(format!("Points: {}/1000", number_tag("GhostShop_CouponNum").unwrap()))]);
+        assert_eq!(c.lines, [Row::Shown(format!("Points: {} of 1000", number_tag("GhostShop_CouponNum").unwrap()))]);
         assert_eq!(c.ints().unwrap(), ["GhostShop_CouponNum"]);
         assert_eq!(c.least, [AtLeast::new("OOTRR_BigPoes_Goal_Exp", "GhostShop_CouponNum", 1000)]);
         assert_eq!(c.done, Rule::all([("OOTRR_BigPoes_Goal_Exp".to_string(), true)]));

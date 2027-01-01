@@ -19,6 +19,7 @@ pub enum Task {
 pub struct Objective {
     pub id: String,
     pub name: String,
+    pub heading: Option<String>,
     pub tasks: Vec<Task>,
 }
 
@@ -27,6 +28,7 @@ pub struct Quest {
     pub id: String,
     pub name: String,
     pub description: String,
+    pub heading: Option<String>,
     pub intro: bool,
     pub unlock: Option<String>,
     pub done_override: Option<Rule>,
@@ -38,7 +40,7 @@ pub struct Quest {
 
 impl Task {
     pub fn count(what: &str, t: &Tally, of: usize) -> Res<Task> {
-        Ok(Task::Counter { done: goal_name(t), text: format!("{what}: {}/{of}", tag(t)?) })
+        Ok(Task::Counter { done: goal_name(t), text: format!("{what}: {} of {of}", tag(t)?) })
     }
 
     fn line(&self) -> Line {
@@ -59,6 +61,10 @@ impl Task {
 }
 
 impl Objective {
+    fn heading(&self) -> &str {
+        self.heading.as_deref().unwrap_or(&self.name)
+    }
+
     fn done(&self) -> Option<Rule> {
         Rule::all(self.tasks.iter().filter_map(Task::done).map(|f| (f.clone(), true)))
     }
@@ -98,10 +104,11 @@ impl Quest {
         }
         match self.objectives.as_slice() {
             [] => bad("has no objective"),
-            [o] => Ok(vec![self.card(&self.id, Kind::Single, &self.name, &o.name, &o.tasks, self.done())]),
+            [o] => Ok(vec![self.card(&self.id, Kind::Single, &self.name, o.heading(), &o.tasks, self.done())]),
             many => {
-                let mut out: Vec<Card> = vec![self.card(&self.id, Kind::Header, &self.name, PICK, &[], self.done())];
-                out.extend(many.iter().map(|o| self.card(&o.id, Kind::Child, &o.name, &o.name, &o.tasks, o.done())));
+                let heading: &str = self.heading.as_deref().unwrap_or(PICK);
+                let mut out: Vec<Card> = vec![self.card(&self.id, Kind::Header, &self.name, heading, &[], self.done())];
+                out.extend(many.iter().map(|o| self.card(&o.id, Kind::Child, &o.name, o.heading(), &o.tasks, o.done())));
                 Ok(out)
             }
         }
@@ -148,13 +155,14 @@ mod tests {
             id: format!("{OURS}{id}"),
             name: "Great Fairies".to_string(),
             description: "First row.\nSecond row.".to_string(),
+            heading: None,
             intro: false,
             unlock: None,
             done_override: None,
             tallies: Vec::new(),
             any: Vec::new(),
             least: Vec::new(),
-            objectives: (0..n).map(|i| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Fountain {i}"), tasks: vec![left(i)] }).collect(),
+            objectives: (0..n).map(|i| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Fountain {i}"), heading: None, tasks: vec![left(i)] }).collect(),
         }
     }
 
@@ -224,6 +232,20 @@ mod tests {
         ];
         assert_eq!(got, want);
         assert!(v.iter().all(|c| c.body == "First row.\nSecond row." && c.step == STEP && !c.intro));
+    }
+
+    #[test]
+    fn feat_a_heading_replaces_the_text_over_the_box_and_leaves_the_title() {
+        for n in [1, 3] {
+            let mut q: Quest = quest("A", n);
+            q.heading = Some("All fountains:".to_string());
+            q.objectives[0].heading = Some("Found: 1 of 2".to_string());
+            let v: Vec<Card> = lower(&[q]).unwrap();
+            let got: Vec<(&str, &str)> = v.iter().map(|c| (c.title.as_str(), c.heading.as_str())).collect();
+            let many: [(&str, &str); 4] = [("Great Fairies", "All fountains:"), ("Fountain 0", "Found: 1 of 2"), ("Fountain 1", "Fountain 1"), ("Fountain 2", "Fountain 2")];
+            let want: &[(&str, &str)] = if n == 1 { &[("Great Fairies", "Found: 1 of 2")] } else { &many };
+            assert_eq!(got, want);
+        }
     }
 
     #[test]

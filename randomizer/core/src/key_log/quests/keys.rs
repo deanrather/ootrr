@@ -12,7 +12,7 @@ const HIDEOUT: &str = "GerudoFortress";
 const HIDEOUT_SETTING: &str = "shuffle_hideoutkeys";
 
 fn objective(id: &str, name: &str, tasks: Vec<Task>) -> Objective {
-    Objective { id: format!("{ID}_{id}"), name: name.to_string(), tasks }
+    Objective { id: format!("{ID}_{id}"), name: name.to_string(), heading: None, tasks }
 }
 
 fn count(text: String) -> Task {
@@ -25,7 +25,7 @@ fn dungeon(p: &Plan, pl: &Place) -> Res<Objective> {
     let found: String = number_tag(&flag(pl.data, "SmallKeyTotalNum"))?;
     let mut tasks: Vec<Task> = vec![count(format!("Found {found} of {cap} keys, holding {held}."))];
     if pl.boss_key {
-        tasks.push(Task::Bool { flag: flag(pl.data, "IsGetBossKey"), yes: "Boss Key: 1/1".to_string(), no: "Boss Key: 0/1".to_string() });
+        tasks.push(Task::Bool { flag: flag(pl.data, "IsGetBossKey"), yes: "Boss Key: 1 of 1".to_string(), no: "Boss Key: 0 of 1".to_string() });
     }
     Ok(objective(pl.data, pl.title, tasks))
 }
@@ -41,12 +41,13 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         objectives.push(objective(HIDEOUT, "Thieves' Hideout", vec![count(format!("Small Keys: {held}"))]));
     }
     if p.tcg {
-        objectives.push(objective("TreasureChestGame", "Treasure Chest Game", vec![count(format!("Small Keys: {}/{}", number_tag(COUNT)?, TCG.keys))]));
+        objectives.push(objective("TreasureChestGame", "Treasure Chest Game", vec![count(format!("Small Keys: {} of {}", number_tag(COUNT)?, TCG.keys))]));
     }
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Keys".to_string(),
-        description: "Collect keys to unlock the doors of Hyrule's dungeons.".to_string(),
+        description: "Locked doors guard the passages of Hyrule's dungeons.\nLink must gather keys to press deeper within.".to_string(),
+        heading: Some("Keys across Hyrule's dungeons:".to_string()),
         intro: true,
         unlock: None,
         done_override: None,
@@ -91,16 +92,16 @@ mod tests {
         let caps: std::collections::BTreeMap<&'static str, u32> = WANT.iter().zip(3..).map(|((_, d, _), n)| (*d, n)).collect();
         let v: Vec<Card> = made(&Plan { caps, ..Plan::default() });
         assert_eq!(v.len(), 9);
-        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_Keys", Kind::Header, "Keys", "Select an objective below."));
+        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_Keys", Kind::Header, "Keys", "Keys across Hyrule's dungeons:"));
         assert_eq!(v.iter().map(|c| c.intro).collect::<Vec<bool>>(), [true, false, false, false, false, false, false, false, false]);
-        assert!(v.iter().all(|c| c.done.is_none() && c.body == "Collect keys to unlock the doors of Hyrule's dungeons."));
+        assert!(v.iter().all(|c| c.done.is_none() && c.body == "Locked doors guard the passages of Hyrule's dungeons.\nLink must gather keys to press deeper within."));
         for ((c, (name, d, boss)), cap) in v[1..].iter().zip(WANT).zip(3..) {
             assert_eq!((c.kind, c.title.as_str(), c.heading.as_str()), (Kind::Child, name, name));
             let (held, found): (String, String) = (num(&format!("DungeonInfo.{d}.SmallKeyNum")), num(&format!("DungeonInfo.{d}.SmallKeyTotalNum")));
             let mut texts: Vec<String> = vec![format!("Found {found} of {cap} keys, holding {held}.")];
             let mut gates: Vec<String> = vec![ALWAYS.to_string()];
             if boss {
-                texts.extend(["Boss Key: 1/1", "Boss Key: 0/1"].map(str::to_string));
+                texts.extend(["Boss Key: 1 of 1", "Boss Key: 0 of 1"].map(str::to_string));
                 gates.extend([format!("DungeonInfo.{d}.IsGetBossKey"), format!("OOTRR_Not_DungeonInfo_{d}_IsGetBossKey_Exp")]);
             }
             assert_eq!(c.slots().into_iter().map(|s| s.text).collect::<Vec<String>>(), texts, "{name}");
@@ -113,7 +114,7 @@ mod tests {
     fn feat_shuffled_hideout_keys_and_chest_game_keys_each_add_one_card_at_the_end() {
         let base: Vec<Card> = made(&Plan::default());
         let hideout: (&str, &str, String) = ("OOTRR_Keys_GerudoFortress", "Thieves' Hideout", format!("Small Keys: {}", num("DungeonInfo.GerudoFortress.SmallKeyNum")));
-        let game: (&str, &str, String) = ("OOTRR_Keys_TreasureChestGame", "Treasure Chest Game", format!("Small Keys: {}/6", num("DungeonInfo.FinalBattleField.SmallKeyNum")));
+        let game: (&str, &str, String) = ("OOTRR_Keys_TreasureChestGame", "Treasure Chest Game", format!("Small Keys: {} of 6", num("DungeonInfo.FinalBattleField.SmallKeyNum")));
         for (hideout_keys, tcg) in [(false, false), (true, false), (false, true), (true, true)] {
             let v: Vec<Card> = made(&Plan { hideout_keys, tcg, ..Plan::default() });
             assert_eq!(v[..base.len()], base[..]);

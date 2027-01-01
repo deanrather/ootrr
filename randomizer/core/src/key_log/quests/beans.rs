@@ -30,7 +30,7 @@ pub fn quests(_: &Plan) -> Res<Vec<Quest>> {
     let planted: Tally = Tally { name: "BeansPlanted".to_string(), flags: FARMS.iter().map(|f| format!("IsPlantedMagicBean_SmallFarm.{f}")).collect(), goal: Some(ALL) };
     let bugged: Tally = Tally { name: "BeansBugged".to_string(), flags: crate::bean_gold::flags(), goal: Some(ALL) };
     let tasks: Vec<Task> = vec![
-        Task::Counter { done: None, text: format!("Purchased: {}/{of}", number_tag(BOUGHT)?) },
+        Task::Counter { done: None, text: format!("Purchased: {} of {of}", number_tag(BOUGHT)?) },
         Task::count("Planted", &planted, of)?,
         Task::count("Bugged", &bugged, of)?,
     ];
@@ -39,14 +39,15 @@ pub fn quests(_: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Beans".to_string(),
-        description: "Magic Beans grow in patches of soft soil.\nDrop bugs in the soil to draw out what hides below.".to_string(),
+        description: "Patches of soft soil lie hidden across Hyrule.\nLink can plant Magic Beans and see what hides below.".to_string(),
+        heading: None,
         intro: false,
         unlock: Some(unlock_exp(ID)),
         done_override: None,
         tallies: vec![planted, bugged],
         any: vec![begun],
         least,
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Magic Beans".to_string(), tasks }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Magic Beans".to_string(), heading: None, tasks }],
     }])
 }
 
@@ -74,8 +75,8 @@ mod tests {
         let v: Vec<Card> = lower(&quests(&Plan::default()).unwrap()).unwrap();
         let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
         assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str(), c.intro), ("OOTRR_Beans", Kind::Single, "Beans", "Magic Beans", false));
-        assert_eq!(c.body, "Magic Beans grow in patches of soft soil.\nDrop bugs in the soil to draw out what hides below.");
-        let line = |what: &str, int: &str| -> Line { Line::Shown(format!("{what}: {}/10", number_tag(int).unwrap())) };
+        assert_eq!(c.body, "Patches of soft soil lie hidden across Hyrule.\nLink can plant Magic Beans and see what hides below.");
+        let line = |what: &str, int: &str| -> Line { Line::Shown(format!("{what}: {} of 10", number_tag(int).unwrap())) };
         assert_eq!(c.lines, [line("Purchased", "Get_MagicBeans"), line("Planted", "OOTRR_Tally_BeansPlanted"), line("Bugged", "OOTRR_Tally_BeansBugged")]);
         let got: Vec<(&str, Vec<&str>, Option<u16>)> = c.tallies.iter().map(|t| (t.name.as_str(), t.flags.iter().map(String::as_str).collect(), t.goal)).collect();
         let gold: Vec<String> = crate::bean_gold::flags();
