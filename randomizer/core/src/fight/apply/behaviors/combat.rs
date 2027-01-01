@@ -1489,12 +1489,16 @@ fn spare_other_enemies(base: &[Entry], donor: &str, name: &str, out: &mut Vec<En
     Ok(())
 }
 
-fn inherited_rows(es: &[Entry], set: &str, list: &str) -> Option<Vec<Nd>> {
-    let y: By = By::parse(&es.iter().find(|e| e.name == set)?.data).ok()?;
-    match y.root.get(list).and_then(Nd::as_arr) {
-        Some(rows) => Some(rows.to_vec()),
-        None => inherited_rows(es, &resolve_ref(y.root.get("$parent").and_then(Nd::as_str)?)?, list),
+fn inherited_node(es: &[Entry], from: &str, key: &str) -> Option<Nd> {
+    let y: By = By::parse(&es.iter().find(|e| e.name == from)?.data).ok()?;
+    match y.root.get(key) {
+        Some(v) => Some(v.clone()),
+        None => inherited_node(es, &resolve_ref(y.root.get("$parent").and_then(Nd::as_str)?)?, key),
     }
+}
+
+fn inherited_rows(es: &[Entry], set: &str, list: &str) -> Option<Vec<Nd>> {
+    inherited_node(es, set, list)?.as_arr().map(<[Nd]>::to_vec)
 }
 
 fn put_entry(out: &mut Vec<Entry>, name: String, data: Vec<u8>) {
@@ -2479,21 +2483,14 @@ pub(crate) fn can_apply_friendly_fire(base_pack: &[Entry], base: &str) -> bool {
     let Some(cs_old) = refd_opt(base_pack, &phys_old, "ControllerSetPath") else {
         return false;
     };
-    let Some(cs_e) = base_pack.iter().find(|e| e.name == cs_old) else {
-        return false;
-    };
-    let Ok(csy) = By::parse(&cs_e.data) else {
-        return false;
-    };
     let Some(gpt_old) = refd_opt(base_pack, &actor_path, "Components/GameParameterTableRef") else {
         return false;
     };
     if refd_opt(base_pack, &gpt_old, "Components/gamebalance_AttackParam").is_none() {
         return false;
     }
-    let has_rb: bool = csy
-        .root
-        .get("RigidBodySensorNamePathAry")
+    let has_rb: bool = inherited_node(base_pack, &cs_old, "RigidBodySensorNamePathAry")
+        .as_ref()
         .and_then(Nd::as_arr)
         .is_some_and(|arr| {
             arr.iter().any(|item| {
@@ -2505,9 +2502,8 @@ pub(crate) fn can_apply_friendly_fire(base_pack: &[Entry], base: &str) -> bool {
                     .is_some_and(|y| matches!(y.root.get("LayerSensor").and_then(Nd::as_str), Some("EnemyAttack" | "AttackEnemy")))
             })
         });
-    let has_cc: bool = csy
-        .root
-        .get("CColSensorNamePathAry")
+    let has_cc: bool = inherited_node(base_pack, &cs_old, "CColSensorNamePathAry")
+        .as_ref()
         .and_then(Nd::as_arr)
         .is_some_and(|arr| {
             arr.iter().any(|item| {
@@ -2781,6 +2777,14 @@ pub(super) fn apply_can_hurt_other_enemies(
     let cs_np: String = st.ensure_byml(base_pack, &cs_old, cs_new)?;
     if let Some((_, py)) = st.bymls.get_mut(&phys_old) {
         py.root.set("ControllerSetPath", Nd::Str(pk::work(&cs_np)));
+    }
+    for key in ["RigidBodySensorNamePathAry", "CColSensorNamePathAry"] {
+        if let Some((_, csy)) = st.bymls.get_mut(&cs_old)
+            && csy.root.get(key).is_none()
+            && let Some(list) = inherited_node(base_pack, &cs_old, key)
+        {
+            csy.root.set(key, list);
+        }
     }
     let mut rb_rewires: Vec<(usize, String, String, Vec<u8>, usize)> = Vec::new();
     let mut cc_rewires: Vec<(usize, String, String, Vec<u8>, usize)> = Vec::new();

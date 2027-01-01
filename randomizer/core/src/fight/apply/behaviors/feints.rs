@@ -551,7 +551,7 @@ pub(super) fn container_paths(es: &[Entry]) -> Vec<String> {
         .collect()
 }
 
-fn own_container(es: &[Entry], n: &Names, st: &mut State, asc: &str) -> Result<(), Fail> {
+pub(super) fn own_container(es: &[Entry], n: &Names, st: &mut State, asc: &str) -> Result<(), Fail> {
     let asc_new: String = if n.asc.as_deref() == Some(asc) {
         n.asc_new.clone().unwrap_or_else(|| n.new(asc))
     } else {
@@ -2734,39 +2734,52 @@ mod tests {
         assert!(audit(&back).is_empty(), "{:?}", audit(&back));
     }
 
+    const STALFOS_VARIANTS: [&str; 4] = ["Enemy_Stalfos", "Enemy_Stalfos_Weak", "Enemy_Stalfos_ForChild", "Enemy_Stalfos_AlwaysRespawn"];
+
     #[test]
     fn feat_stalfos_in_place_enhanced_builds_and_audits_cleanly() {
         let Some(mut rf) = romfs() else { return };
-        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Stalfos")).unwrap()).unwrap();
+        let mut taken: BS<String> = BS::new();
+        for enemy in STALFOS_VARIANTS {
+            let ap: Applied = stalfos_variant_applies(&mut rf, enemy);
+            let actor: String = pk::actor_file(enemy);
+            for name in ap.own.iter().filter(|n| **n != actor) {
+                assert!(taken.insert(name.clone()), "{enemy}: {name} is private to two variants");
+            }
+        }
+    }
+
+    fn stalfos_variant_applies(rf: &mut Romfs, enemy: &str) -> Applied {
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
         let parsed: Recipe = crate::custom_enemies::shipped_in_place()
             .unwrap()
             .into_iter()
-            .find(|r| r.enemy == "Enemy_Stalfos")
+            .find(|r| r.enemy == enemy)
             .unwrap();
+        assert_eq!(parsed.base, enemy);
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
-        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
-        let action_path: &str = "AI/Enemy_Stalfos_Ootrr.action.root.ainb";
-        assert!(es.iter().all(|e| !e.name.ends_with("Enemy_Stalfos.action.root.ainb")));
-        let a: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
-        assert!(audit(&a).is_empty(), "action audit: {:?}", audit(&a));
-        for cmd in [
-            "BasicAttack:Chance",
-            "BasicAttack:FeintShort",
-            "BasicAttack:FeintLong",
-            "ConsecutiveAttack:LateFinish",
-            "JumpAttack:Coil",
-            "BasicAttack:FadeLeap",
-            "BasicAttack:LeapFollow",
-            "BasicAttack:ShieldBash",
-        ] {
-            assert!(a.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
+        let ap: Applied = apply_recipe(&es, &r, rf).unwrap();
+        assert!(ap.notes.is_empty(), "{enemy}: {:?}", ap.notes);
+        let roots: Vec<&String> = ap.own.iter().filter(|p| p.ends_with(".action.root.ainb")).collect();
+        assert_eq!(roots.len(), 1, "{enemy}: {roots:?}");
+        for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+            let g: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&g).is_empty(), "{enemy} {}: {:?}", e.name, audit(&g));
         }
+        let a: Ainb = Ainb::parse(&find_entry(&ap.entries, roots[0]).unwrap().data).unwrap();
+        for cmd in ["BasicAttack:Chance", "BasicAttack:FeintShort", "BasicAttack:FeintLong", "ConsecutiveAttack:LateFinish", "JumpAttack:Coil"] {
+            assert!(a.cmd_root(cmd).is_some(), "{enemy}: missing ActionRoot command {cmd}");
+        }
+        for cmd in ["BasicAttack:FadeLeap", "BasicAttack:LeapFollow", "BasicAttack:ShieldBash", "BasicAttack:GraveBolt"] {
+            assert!(a.cmd_root(cmd).is_none(), "{enemy}: {cmd} was dropped");
+        }
+        assert!(ap.extra_packs.is_empty(), "{enemy}: {:?}", ap.extra_packs.iter().map(|p| &p.actor).collect::<Vec<_>>());
 
-        let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file("Enemy_Stalfos")).unwrap().data).unwrap();
+        let actor_by: By = By::parse(&find_entry(&ap.entries, &pk::actor_file(enemy)).unwrap().data).unwrap();
         let bsa_ref: &str = actor_by.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap();
         let bsa_by: By = By::parse(&find_entry(&ap.entries, &resolve_ref(bsa_ref).unwrap()).unwrap().data).unwrap();
         let slot: &str = bsa_by.root.get("ActionSlotMainAin").and_then(Nd::as_str).unwrap();
-        assert!(slot.ends_with("/Enemy_Stalfos_Ootrr.action.root.ain"), "{slot}");
+        assert_eq!(slot.rsplit('/').next(), roots[0].strip_prefix("AI/").and_then(|p| p.strip_suffix("b")), "{enemy}: {slot}");
 
         let selectors: Vec<By> = ap
             .entries
@@ -2776,7 +2789,7 @@ mod tests {
             .collect();
         assert!(!selectors.is_empty());
         for (verb, variations) in [
-            ("BasicAttack", vec!["FeintShort", "FeintLong", "FadeLeap", "LeapFollow", "ShieldBash"]),
+            ("BasicAttack", vec!["FeintShort", "FeintLong"]),
             ("ConsecutiveAttack", vec!["LateFinish"]),
             ("JumpAttack", vec!["Coil"]),
         ] {
@@ -2786,11 +2799,12 @@ mod tests {
                 let base: usize = find_selector_weights(y, h, "Chance").len();
                 seen += base;
                 for var in &variations {
-                    assert_eq!(find_selector_weights(y, h, var).len(), base, "{verb}:{var}");
+                    assert_eq!(find_selector_weights(y, h, var).len(), base, "{enemy} {verb}:{var}");
                 }
             }
-            assert!(seen > 0, "no privatized selector offers {verb}:Chance");
+            assert!(seen > 0, "{enemy}: no privatized selector offers {verb}:Chance");
         }
+        ap
     }
 
     const SIMPLE: &str = "AI/Simple.actionseq.root.ainb";
