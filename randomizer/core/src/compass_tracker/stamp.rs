@@ -7,6 +7,7 @@ use crate::ap::checks as ac;
 use crate::ap::saved::add_bools;
 use crate::byml::{Byml, Node};
 use crate::compass_tracker::plan::{plan_areas, stamp_flag, Input, StampKind as Sk, TrackedCheck as Tc};
+use crate::compass_tracker::NODE_DEFS;
 use crate::custom_enemies::floormaster_mini::{rename, repoint};
 use crate::difficulty::ambush::fresh;
 use crate::difficulty::gates::id_for;
@@ -37,6 +38,7 @@ pub const BASE: &str = "CompassChk";
 pub const GOLD: &str = "ActorLogicEnemySkulltulaGold";
 const SEED: &str = "ootrr compass check";
 const CALL: &str = "AiGroup";
+const PREFAB: &str = "PrefabModule";
 
 type Marks = BM<String, String>;
 type Flags = BS<String>;
@@ -73,6 +75,7 @@ struct Writer<'a> {
     rf: &'a mut Romfs,
     work: &'a P,
     tags: BS<u16>,
+    split: BS<String>,
 }
 
 pub fn names(tag: u16) -> (String, String) {
@@ -154,9 +157,13 @@ impl Plan {
             }
         }
         let mut seen: BS<u64> = BS::new();
-        let mut wr: Writer = Writer { rf, work, tags: BS::new() };
+        let mut wr: Writer = Writer { rf, work, tags: BS::new(), split: BS::new() };
         for s in scenes {
             self.scene(&mut wr, s, &want, &uses, &mut seen, outs)?;
+        }
+        let split: BS<String> = wr.split;
+        if !split.is_empty() {
+            edit_staged(rf, outs, work, NODE_DEFS, true, |raw| register(raw, &split))?;
         }
         let flags: Vec<String> = self.flags(sent);
         if !flags.is_empty() {
@@ -203,6 +210,7 @@ impl Plan {
                 dirty = true;
                 let mut b: Ainb = Ainb::parse(&wr.read(&was)?)?;
                 retitle(&mut b, stem(&sub));
+                wr.split.insert(stem(&sub).to_string());
                 for (id, flags) in members {
                     tap(&mut b, id, flags)?;
                 }
@@ -349,6 +357,17 @@ fn recall(y: &mut Byml, group: u64, call: &str, was: &str, to: &str) -> Res<()> 
     Ok(())
 }
 
+fn register(raw: &[u8], graphs: &BS<String>) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    for g in graphs {
+        let row: Node = Node::Map(vec![("Inputs".to_string(), Node::Map(Vec::new())), ("Tags".to_string(), Node::Arr(vec![Node::Str(PREFAB.to_string())]))]);
+        if y.root.get(g).is_some() || !y.root.set(g, row) {
+            return Err(E::Msg(format!("compass checks: {g} cannot be added to the node list")));
+        }
+    }
+    y.write()
+}
+
 fn split_call(a: &mut Ainb, call: &str, sub: &str) -> Res<String> {
     let at: usize = named(a, call)?;
     let was: String = a.el_name(at).to_string();
@@ -433,6 +452,44 @@ mod tests {
             let flags: Flags = a.find_els(SET).into_iter().filter(|i| read(*i)).filter_map(|i| a.in_str(i, FLAG)).filter(|f| f.starts_with(STAMP_HEAD)).map(str::to_string).collect();
             (a.el_name(at).to_string(), flags)
         }
+
+        fn nested(&mut self) -> (Flags, Flags) {
+            let mut calls: BM<String, BS<(String, String)>> = BM::new();
+            let mut graphs: Flags = BS::new();
+            let mut strays: Flags = BS::new();
+            for f in banc_files(self.rf).unwrap() {
+                let y: Byml = self.scene(&f);
+                for g in list(&y, GROUPS) {
+                    let refs: &[Node] = g.get("References").and_then(|r| r.as_arr()).unwrap_or(&[]);
+                    for r in refs.iter().filter(|r| text(r, "Id") == CALL) {
+                        let path: &str = text(r, "Path");
+                        let pre: &str = path.strip_suffix(&format!("/{CALL}")).unwrap();
+                        let caller: &str = match pre.rsplit_once('/') {
+                            Some((up, _)) => text(refs.iter().find(|x| text(x, "Path") == format!("{up}/{CALL}")).unwrap(), "Logic"),
+                            None => text(g, "Logic"),
+                        };
+                        let from: String = file_of(caller).unwrap();
+                        if !calls.contains_key(&from) {
+                            let a: Ainb = self.graph(&from);
+                            let all: BS<(String, String)> = (0..a.els.len()).filter_map(|i| a.prop_str(i, NAME).map(|n| (n.to_string(), a.el_name(i).to_string()))).collect();
+                            calls.insert(from.clone(), all);
+                        }
+                        let graph: String = stem(&file_of(text(r, "Logic")).unwrap()).to_string();
+                        if !calls[&from].contains(&(text(r, "InstanceName").to_string(), graph.clone())) {
+                            strays.insert(format!("{f} {path} {graph}"));
+                        }
+                        graphs.insert(graph);
+                    }
+                }
+            }
+            (graphs, strays)
+        }
+
+        fn untagged(&mut self, graphs: &Flags) -> Vec<String> {
+            let defs: Byml = self.scene(NODE_DEFS);
+            let row: Node = Node::Map(vec![("Inputs".to_string(), Node::Map(Vec::new())), ("Tags".to_string(), Node::Arr(vec![Node::Str(PREFAB.to_string())]))]);
+            graphs.iter().filter(|g| defs.root.get(g) != Some(&row)).cloned().collect()
+        }
     }
 
     #[test]
@@ -448,8 +505,8 @@ mod tests {
         assert!(missed.is_empty(), "{missed:?}");
         crate::staging::once("compass", outs.iter().map(|o| o.path.as_str())).unwrap();
         let want: BM<u64, Flags> = plan.want();
-        let kept: BS<String> = outs.iter().filter(|o| o.path.starts_with("Logic/") && o.old > 0).map(|o| stem(&o.path).to_string()).collect();
-        for o in outs.iter().filter(|o| o.path.starts_with("Logic/")) {
+        let kept: BS<String> = outs.iter().filter(|o| o.path.starts_with("Logic/") && o.path.ends_with(".ainb") && o.old > 0).map(|o| stem(&o.path).to_string()).collect();
+        for o in outs.iter().filter(|o| o.path.starts_with("Logic/") && o.path.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&o.z).unwrap();
             assert!(audit(&a).is_empty() && a.write().unwrap() == o.z, "{}", o.path);
             assert!(unread_links(&a).is_empty(), "{}", o.path);
@@ -479,6 +536,23 @@ mod tests {
             let called: Vec<&str> = (0..a.els.len()).map(|i| a.el_name(i)).filter(|n| kept.contains(*n)).collect();
             assert!(called.is_empty(), "{p} calls {called:?}, which is edited in place");
         }
+        let (graphs, strays): (Flags, Flags) = now.nested();
+        let mut game: After = After { rf: &mut rf, outs: BM::new() };
+        let (vanilla, known): (Flags, Flags) = game.nested();
+        let before: Byml = game.scene(NODE_DEFS);
+        assert!(game.untagged(&vanilla).is_empty());
+        assert!(known.len() == 1 && known.iter().all(|s| s.contains("Dodongo")), "{known:?}");
+        assert_eq!(strays, known, "a nested row names another graph than its call");
+        let split: Flags = graphs.iter().filter(|g| g.starts_with(BASE)).cloned().collect();
+        println!("COMPASS nested graphs {} in the game, {} built, split {split:?}", vanilla.len(), graphs.len());
+        assert!(!split.is_empty());
+        let mut now: After = After { rf: &mut rf, outs: outs.iter().map(|o| (o.path.clone(), o.z.clone())).collect() };
+        assert_eq!(now.untagged(&graphs), Vec::<String>::new(), "nested graphs without a {PREFAB} entry");
+        let (Node::Map(was), Node::Map(rows)) = (before.root, now.scene(NODE_DEFS).root) else { panic!("the node list is not a map") };
+        assert!(rows.windows(2).all(|w| w[0].0 < w[1].0), "the node list is out of order");
+        let (added, rest): (Vec<(String, Node)>, Vec<(String, Node)>) = rows.into_iter().partition(|r| split.contains(&r.0));
+        assert_eq!(added.len(), split.len());
+        assert!(rest == was, "another entry of the node list changed");
     }
 
     #[test]
