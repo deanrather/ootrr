@@ -139,12 +139,79 @@ mod tests {
     }
 
     #[test]
-    fn feat_every_count_reads_x_of_y_and_every_header_names_its_own_list() {
-        for p in &mixes() {
-            for c in cards(p).unwrap() {
-                assert!(c.labels().iter().all(|(_, t)| !t.contains('/') && !t.contains("Select an objective")), "{}", c.id);
+    fn feat_no_text_has_a_banned_word_a_slash_count_or_the_stand_in_heading() {
+        let (base, flips): (Plan, Vec<(&str, Plan)>) = flips();
+        for p in mixes().into_iter().chain([base]).chain(flips.into_iter().map(|(_, p)| p)) {
+            for c in cards(&p).unwrap() {
+                let lines: Vec<String> = c.slots().into_iter().map(|s| s.text).collect();
+                for t in [&c.title, &c.body, &c.heading].into_iter().chain(&lines) {
+                    let low: String = t.to_lowercase();
+                    assert!(!low.replace("forget", "").contains("forge") && !low.contains("forging"), "{}: {t}", c.id);
+                    assert!(!low.split(|x: char| !x.is_alphanumeric()).any(|w| w == "link"), "{}: {t}", c.id);
+                    assert!(!t.contains('/') && !t.contains("Select an objective below."), "{}: {t}", c.id);
+                }
             }
         }
+    }
+
+    fn flips() -> (Plan, Vec<(&'static str, Plan)>) {
+        let base: Plan = Plan { hideout_keys: true, time_door: crate::door_gate::Opts { open: true, ..Default::default() }, ..Plan::default() };
+        let Plan {
+            caps,
+            souls,
+            lacs,
+            bridge,
+            silver,
+            tcg,
+            hideout_keys,
+            triforce,
+            trials,
+            time_door,
+            master_sword,
+            rewards,
+            skip_epona_race,
+            cows,
+            cows_other,
+            adult_trade_shuffle,
+            skip_mask_quest,
+            shuffle_frog_songs,
+            free_scarecrow,
+            enemy_souls,
+        } = base.clone();
+        assert!(caps.is_empty() && lacs.is_none() && bridge.is_none() && triforce.is_none() && trials == 0);
+        assert!(souls == Mode::Off && enemy_souls == Foes::Off);
+        let b = || -> Plan { base.clone() };
+        let all: Vec<(&'static str, Plan)> = vec![
+            ("caps", Plan { caps: [("GerudoFortress", 4)].into(), ..b() }),
+            ("souls", Plan { souls: Mode::All, ..b() }),
+            ("lacs", Plan { lacs: Some(Goal::Medallions(6)), ..b() }),
+            ("bridge", Plan { bridge: Some(Goal::Medallions(6)), ..b() }),
+            ("silver", Plan { silver: !silver, ..b() }),
+            ("tcg", Plan { tcg: !tcg, ..b() }),
+            ("hideout_keys", Plan { hideout_keys: !hideout_keys, ..b() }),
+            ("triforce", Plan { triforce: Some((20, true)), ..b() }),
+            ("trials", Plan { trials: 6, ..b() }),
+            ("time_door", Plan { time_door: crate::door_gate::Opts { open: !time_door.open, ..time_door }, ..b() }),
+            ("master_sword", Plan { master_sword: !master_sword, ..b() }),
+            ("rewards", Plan { rewards: !rewards, ..b() }),
+            ("skip_epona_race", Plan { skip_epona_race: !skip_epona_race, ..b() }),
+            ("cows", Plan { cows: !cows, ..b() }),
+            ("cows_other", Plan { cows_other: !cows_other, ..b() }),
+            ("adult_trade_shuffle", Plan { adult_trade_shuffle: !adult_trade_shuffle, ..b() }),
+            ("skip_mask_quest", Plan { skip_mask_quest: !skip_mask_quest, ..b() }),
+            ("shuffle_frog_songs", Plan { shuffle_frog_songs: !shuffle_frog_songs, ..b() }),
+            ("free_scarecrow", Plan { free_scarecrow: !free_scarecrow, ..b() }),
+            ("enemy_souls", Plan { enemy_souls: Foes::Regional, ..b() }),
+        ];
+        (base, all)
+    }
+
+    #[test]
+    fn feat_each_field_of_the_plan_changes_the_cards() {
+        let (base, flips): (Plan, Vec<(&str, Plan)>) = flips();
+        let old: Vec<Card> = cards(&base).unwrap();
+        let same: Vec<&str> = flips.iter().filter(|(_, p)| cards(p).unwrap() == old).map(|(n, _)| *n).collect();
+        assert!(same.is_empty(), "no quest changes with {same:?}");
     }
 
     #[test]

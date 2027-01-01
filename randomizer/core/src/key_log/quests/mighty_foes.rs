@@ -30,7 +30,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Mighty Foes".to_string(),
-        description: "Fearsome monsters lurk in the depths of Hyrule's dungeons.\nLink must overcome them all on the Way of the Hero.".to_string(),
+        description: "Fearsome monsters lurk in the depths of Hyrule's dungeons.\nA true Hero may seek them out to test their mettle.".to_string(),
         heading: Some("Rulers of Hyrule's dungeons:".to_string()),
         intro: false,
         unlock: None,
@@ -88,7 +88,7 @@ mod tests {
         for souls in MODES {
             let v: Vec<Card> = made(souls);
             assert_eq!(v.len(), 10, "{souls:?}");
-            assert!(v.iter().all(|c| !c.intro && c.body == "Fearsome monsters lurk in the depths of Hyrule's dungeons.\nLink must overcome them all on the Way of the Hero."));
+            assert!(v.iter().all(|c| !c.intro && c.body == "Fearsome monsters lurk in the depths of Hyrule's dungeons.\nA true Hero may seek them out to test their mettle."));
             assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_MightyFoes", Kind::Header, "Mighty Foes", "Rulers of Hyrule's dungeons:"));
             assert!(v[0].lines.is_empty());
             for (i, (c, (name, soul, defeat))) in v[1..].iter().zip(WANT).enumerate() {

@@ -93,7 +93,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Minigames".to_string(),
-        description: "Games and contests await Link all across Hyrule.\nHe can test his skill in each land to claim their prizes.".to_string(),
+        description: "Games and contests await the Hero all across Hyrule.\nEach land holds trials and prizes waiting to be won.".to_string(),
         heading: Some("Contests across Hyrule:".to_string()),
         intro: false,
         unlock: None,
@@ -131,7 +131,7 @@ mod tests {
     fn feat_minigames_is_a_header_and_five_regions_that_fit_the_menu() {
         let v: Vec<Card> = made(false);
         assert_eq!(v.len(), 6);
-        assert!(v.iter().all(|c| !c.intro && c.body == "Games and contests await Link all across Hyrule.\nHe can test his skill in each land to claim their prizes."));
+        assert!(v.iter().all(|c| !c.intro && c.body == "Games and contests await the Hero all across Hyrule.\nEach land holds trials and prizes waiting to be won."));
         assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_Minigames", Kind::Header, "Minigames", "Contests across Hyrule:"));
         assert!(v[0].lines.is_empty());
         for (i, (c, name)) in v[1..].iter().zip(NAMES).enumerate() {

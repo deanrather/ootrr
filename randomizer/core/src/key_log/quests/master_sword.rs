@@ -20,7 +20,7 @@ const SWORD: [(&str, &str); 1] = [("Find the missing blade", "IsGet.Weapon_Sword
 const STONES_BODY: &str = "The Door of Time stands sealed within the Temple of Time.\nAn ocarina, a sacred song, and three stones hold the key.";
 const SONG_BODY: &str = "The Door of Time stands sealed within the Temple of Time.\nAn ocarina and a sacred song hold the key.";
 const VANILLA_BODY: &str = "The Door of Time stands sealed within the Temple of Time.\nTrials across Hyrule hold the key to opening it.";
-const OPEN_BODY: &str = "The pedestal behind the Door of Time stands empty.\nLink must search Hyrule for what once rested there.";
+const OPEN_BODY: &str = "The pedestal behind the Door of Time stands empty.\nThe Hero must search Hyrule for what once rested there.";
 
 fn quest(body: &str, heading: &str, tasks: &[(&str, &str)], any: Vec<AnyOf>) -> Quest {
     Quest {
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn feat_an_open_door_with_the_sword_shuffled_asks_for_the_sword_only() {
-        let body: &str = "The pedestal behind the Door of Time stands empty.\nLink must search Hyrule for what once rested there.";
+        let body: &str = "The pedestal behind the Door of Time stands empty.\nThe Hero must search Hyrule for what once rested there.";
         check(&plan("open", true, true), body, "Search for the Blade", &[("Find the missing blade", "IsGet.Weapon_Sword_Master")]);
     }
 
