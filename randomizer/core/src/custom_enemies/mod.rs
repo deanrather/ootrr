@@ -278,6 +278,8 @@ pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_Stalfos_AlwaysRespawn", include_str!("../../../../data/behaviors/Enemy_Stalfos_AlwaysRespawn.json")),
     ("Enemy_Stalfos_ForChild", include_str!("../../../../data/behaviors/Enemy_Stalfos_ForChild.json")),
     ("Enemy_Stalfos_Weak", include_str!("../../../../data/behaviors/Enemy_Stalfos_Weak.json")),
+    ("Enemy_Tektite_Blue", include_str!("../../../../data/behaviors/Enemy_Tektite_Blue.json")),
+    ("Enemy_Tektite_Red", include_str!("../../../../data/behaviors/Enemy_Tektite_Red.json")),
     ("Enemy_Wolfos", include_str!("../../../../data/behaviors/Enemy_Wolfos.json")),
     ("Enemy_Wolfos_White", include_str!("../../../../data/behaviors/Enemy_Wolfos_White.json")),
 ];
@@ -327,6 +329,10 @@ pub fn donor_sources() -> Vec<String> {
             }
             if ["elink_user", "charge_fx"].iter().any(|k| values.get(k).and_then(|v| v.as_str()).is_some_and(|u| !u.is_empty())) {
                 out.push(crate::difficulty::elink::FILE.to_string());
+            }
+            if values.get("charge_fx_asset").and_then(|v| v.as_str()).is_some_and(|x| !x.is_empty()) {
+                out.push(crate::difficulty::fx::EFFECT_INFO.to_string());
+                out.extend(values.get("elink_user").and_then(|v| v.as_str()).map(crate::difficulty::fx::bundle_of));
             }
         }
         if r.enhanced.iter().any(|c| c.get("card").and_then(|v| v.as_str()) == Some(crate::fight::apply::behaviors::WARD_CARD)) {

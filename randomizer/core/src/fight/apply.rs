@@ -136,6 +136,7 @@ pub struct Applied {
     pub peers: Vec<(String, usize)>,
     pub extra_packs: Vec<ExtraPack>,
     pub elink_adds: Vec<BoneFx>,
+    pub borrowed_fx: Vec<fx::BorrowedFx>,
     pub wards: Vec<fx::Ward>,
     pub heap_extra: i32,
     pub fight_adds: Adds,
@@ -173,6 +174,7 @@ struct State {
     peers: Vec<(String, usize)>,
     extra_packs: Vec<ExtraPack>,
     elink_adds: Vec<BoneFx>,
+    borrowed_fx: Vec<fx::BorrowedFx>,
     wards: Vec<fx::Ward>,
     actor_refs: BM<String, String>,
     global_z: Option<Vec<u8>>,
@@ -747,7 +749,7 @@ fn apply_action_root(a: &mut Ainb, items: &[(usize, &str, &str, &J)], notes: &mu
 
 impl State {
     fn new(global_z: Option<Vec<u8>>) -> State {
-        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), elink_adds: Vec::new(), wards: Vec::new(), actor_refs: BM::new(), global_z }
+        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), elink_adds: Vec::new(), borrowed_fx: Vec::new(), wards: Vec::new(), actor_refs: BM::new(), global_z }
     }
 
     fn add_extra_pack(&mut self, actor: String, donor: Option<String>, base: Vec<Entry>, entries: Vec<Entry>) {
@@ -1452,7 +1454,7 @@ pub fn apply_with_cards(
     }
     notes.sort_by_key(|x| x.change);
     let heap_extra: i32 = behaviors::heap_extra(&r.changes);
-    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, elink_adds: st.elink_adds, wards: st.wards, heap_extra, fight_adds, module_adds })
+    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, elink_adds: st.elink_adds, borrowed_fx: st.borrowed_fx, wards: st.wards, heap_extra, fight_adds, module_adds })
 }
 
 fn merge_over(under: Nd, over: Nd) -> Nd {
@@ -1623,6 +1625,7 @@ pub fn stage_many_with_cards(
     let snap: pk::PackSnapshot = pk::PackSnapshot::capture(rf, have, &in_place_actors)?;
     let mut t: pk::Tables = pk::Tables::load(rf, have)?;
     let mut elink_adds: Vec<BoneFx> = Vec::new();
+    let mut borrowed_fx: Vec<fx::BorrowedFx> = Vec::new();
     for r in recipes {
         let in_place: bool = r.enemy == r.base;
         let clone_have: Box<dyn Fn(&str) -> Option<Vec<u8>> + '_> = Box::new(snap.overlay(have));
@@ -1682,12 +1685,14 @@ pub fn stage_many_with_cards(
             gamedata_flags,
         });
         elink_adds.extend(ap.elink_adds);
+        borrowed_fx.extend(ap.borrowed_fx);
         notes.extend(ap.notes);
         wards.extend(ap.wards);
     }
     m.outs.extend(fx::bone_stage(rf, have, &elink_adds)?);
     shadow::stage(rf, have, rst, &mut m, &mut t, &edited)?;
     t.outs(&mut m.outs)?;
+    fx::stage_borrowed(rf, have, &borrowed_fx, &mut m.outs)?;
     fx::stage_wards(rf, have, &wards, &mut m.outs)?;
     m.records = records.clone();
     Ok((m, notes, records))

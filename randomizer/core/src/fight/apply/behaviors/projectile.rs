@@ -21,6 +21,7 @@ pub(super) const HAS_PREPARED: &str = "QueryShooterHasPreparedActor";
 const SET_VELOCITY: &str = "OneShotPhysicsSetLinearVelocity";
 const RESET_FORM: &str = "OneShotBSAResetForm";
 const LANDING_GUARD: i32 = 10;
+const MIN_PULSE: i32 = 12;
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "projectile_attack",
@@ -35,7 +36,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "projectile_name", title: "Projectile name override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to derive a unique projectile name from the enemy id." },
         ParamDef { key: "slot", title: "Shooter slot name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("FireBall"), tried: Tried::No, choices: &[], note: "Name whose hash is the KeyHash of the donor's first shooter setting, or the Variation name to give the shot a slot of its own." },
         ParamDef { key: "bone", title: "Muzzle bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Head"), tried: Tried::No, choices: &[], note: "Bone of this enemy that holds the projectile until the shot." },
-        ParamDef { key: "muzzle_y", title: "Muzzle height offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "Vertical PreparePos offset in metres from Muzzle bone, so low floor-crawlers clear the ground and their own body." },
+        ParamDef { key: "muzzle_y", title: "Muzzle height offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "Vertical PreparePos offset in metres from Muzzle bone, so low floor-crawlers clear the ground and their own body. The aim is corrected for it." },
         ParamDef { key: "muzzle_z", title: "Muzzle forward offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "Forward PreparePos offset in metres from Muzzle bone." },
         ParamDef { key: "lead_step", title: "Lead action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional action command of this enemy played in full before the charge (for example BackFlip, to gain distance). Leave empty to charge at once." },
         ParamDef { key: "lead_partial_as", title: "Lead cue AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand started once on Lead cue slot before anything else, while the body waits for Lead cue length (for example MaterialAnim_Awake)." },
@@ -43,8 +44,10 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "lead_frames", title: "Lead cue length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 60 frames of waiting while the lead cue plays. 0 starts the cue and goes straight on." },
         ParamDef { key: "charge", title: "Charge length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 frames of standing still with the projectile in view." },
         ParamDef { key: "charge_as", title: "Charge AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::No, choices: &[], note: "ASCommand played during the charge." },
-        ParamDef { key: "charge_as_seq", title: "Charge AS sequence", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <ASCommand>:<1 to 120> beats played in order during the charge instead of a single Charge AS command." },
+        ParamDef { key: "charge_pulses", title: "Charge repeats", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::No, choices: &[], note: "1 to 8 times Charge AS command starts over within Charge length, at least 12 frames each. Leave 1 with Hop action or Charge AS sequence." },
+        ParamDef { key: "charge_as_seq",title: "Charge AS sequence", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <ASCommand>:<1 to 120> beats played in order during the charge instead of a single Charge AS command." },
         ParamDef { key: "charge_fx", title: "Charge effect key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional effect key of this enemy's own effect user, started with the charge and faded out after the shot or when the attack is interrupted." },
+        ParamDef { key: "charge_fx_asset", title: "Charge effect asset", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional effect that Projectile effect user plays (for example Enm_Twinrova_IceBullet_Wait_01). It is added to this enemy under Charge effect key, which must be new, and shown where the projectile is held. Leave empty to use a key the enemy already has." },
         ParamDef { key: "charge_fx_pulse", title: "Charge effect pulse", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to emit Charge effect key once, or 1 to 120 frames between repeated pulses while charging." },
         ParamDef { key: "face_frames", title: "Turn length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 120. The enemy stops turning after this many frames of the charge. 0, or the charge length or more, turns for the whole charge." },
         ParamDef { key: "face_bone", title: "Turning bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to turn the whole enemy. For a rooted enemy that never turns its body (Deku Baba), name the bone to aim at the target with ExecutePhysicsBoneMatrixControl (for example Body_Root). The bone then holds its heading until the opening ends." },
@@ -85,6 +88,7 @@ struct Shot<'a> {
     lead: Vec<usize>,
     charge: i32,
     charge_as: &'a str,
+    charge_pulses: i32,
     charge_as_seq: &'a [(&'a str, i32)],
     charge_fx: &'a str,
     charge_fx_pulse: i32,
@@ -158,7 +162,19 @@ fn velocity(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
                 .spare_ptr("Rotation", MAT33),
         )?;
         backup::feed(a, matrix, muzzle, "Mat34F")?;
-        toward(a, &format!("{seed} direction"), false, (muzzle, "Translation"), (target, "LastUpdatedAttackPos"))?
+        let mut origin: (usize, &str) = (muzzle, "Translation");
+        if shot.muzzle_y != 0.0 {
+            let up: Vec<u8> = [0.0, shot.muzzle_y, 0.0].iter().flat_map(|v: &f32| v.to_le_bytes()).collect();
+            let raised: usize = a.add_node(
+                &Spec::query("QueryMathAddVector3f", &format!("{seed} raised muzzle"))
+                    .idle(VEC3, "InputA", vec![0; 12])
+                    .constant(VEC3, "InputB", up)
+                    .out(VEC3, "Result"),
+            )?;
+            a.feed(raised, VEC3, "InputA", muzzle, "Translation")?;
+            origin = (raised, "Result");
+        }
+        toward(a, &format!("{seed} direction"), false, origin, (target, "LastUpdatedAttackPos"))?
     };
     let vel: usize = a.add_node(
         &Spec::query("QueryMathMulF32AndVector3f", &format!("{seed} velocity"))
@@ -229,8 +245,21 @@ fn follow_through(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let t: usize = a.add_node(&counter(&format!("{seed} timer"), shot.follow as f32))?;
     let cmd: u32 = a.pool.add(shot.charge_as);
     let empty: u32 = a.pool.add("");
-    let play: usize = a.add_node(&build_play(&format!("{seed} anim"), cmd, empty, true))?;
-    a.add_node(&timed(seed, &[t, play]))
+    let play: usize = a.add_node(&build_play(&format!("{seed} anim"), cmd, empty, shot.charge_pulses == 1))?;
+    let mut parts: Vec<usize> = vec![t, play];
+    if !shot.charge_fx.is_empty() {
+        parts.push(fx::fade(a, &format!("{seed} glow end"), shot.charge_fx)?);
+    }
+    a.add_node(&timed(seed, &parts))
+}
+
+fn charge_beats(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
+    let mut beats: Vec<usize> = Vec::new();
+    for i in 0..shot.charge_pulses {
+        let frames: i32 = shot.charge * (i + 1) / shot.charge_pulses - shot.charge * i / shot.charge_pulses;
+        beats.push(pose(a, &format!("{seed} {i}"), frames, shot.charge_as)?);
+    }
+    a.add_node(&run_of(seed, &beats, false))
 }
 
 fn parse_charge_beat(s: &str) -> Option<(&str, i32)> {
@@ -251,7 +280,9 @@ fn reset_form(a: &mut Ainb, seed: &str) -> Res<usize> {
 
 fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     let timer: usize = a.add_node(&counter(&format!("{seed} charge timer"), shot.charge as f32))?;
-    let play: usize = if shot.charge_as_seq.is_empty() {
+    let play: usize = if shot.charge_pulses > 1 {
+        charge_beats(a, &format!("{seed} charge pulses"), shot)?
+    } else if shot.charge_as_seq.is_empty() {
         let cmd: u32 = a.pool.add(shot.charge_as);
         let empty: u32 = a.pool.add("");
         a.add_node(&build_play(&format!("{seed} charge anim"), cmd, empty, false))?
@@ -374,12 +405,12 @@ fn build(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
             parts.extend(spin_parts(a, &format!("{seed} opening spin end"), (spin.end_command, spin.partial), 0.0, 1.0)?);
             open = a.add_node(&timed(&format!("{seed} opening and spin end"), &parts))?;
         }
-        if !shot.charge_fx.is_empty() {
+        if !shot.charge_fx.is_empty() && shot.follow == 0 {
             let after: usize = fx::fade(a, &format!("{seed} glow end"), shot.charge_fx)?;
             open = a.add_node(&timed(&format!("{seed} opening and glow end"), &[open, after]))?;
         }
         steps.push(open);
-    } else if !shot.charge_fx.is_empty() {
+    } else if !shot.charge_fx.is_empty() && shot.follow == 0 {
         let after: usize = fx::fade(a, &format!("{seed} glow end"), shot.charge_fx)?;
         steps.push(after);
     }
@@ -438,6 +469,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let charge_as_seq_raw: Vec<String> = param_str_list(&CARD, values, "charge_as_seq", at)?;
     let charge_fx: String = param_str(&CARD, values, "charge_fx", at)?;
     let charge_fx_pulse: i32 = param_s32(&CARD, values, "charge_fx_pulse", at)?;
+    let charge_fx_asset: String = param_str(&CARD, values, "charge_fx_asset", at)?;
+    let charge_pulses: i32 = param_s32(&CARD, values, "charge_pulses", at)?;
     let face_frames: i32 = param_s32(&CARD, values, "face_frames", at)?;
     let face_bone: String = param_str(&CARD, values, "face_bone", at)?;
     let speed: f32 = param_f32(&CARD, values, "speed", at)?;
@@ -465,6 +498,15 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     if charge_fx_pulse > 0 && charge_fx.is_empty() {
         return Err(refuse("charge_fx_pulse needs a charge_fx".into()).into());
+    }
+    if !charge_fx_asset.is_empty() && (charge_fx.is_empty() || elink_user.is_empty()) {
+        return Err(refuse("charge_fx_asset needs charge_fx and elink_user".into()).into());
+    }
+    if !(1..=8).contains(&charge_pulses) || (charge_pulses > 1 && charge / charge_pulses < MIN_PULSE) {
+        return Err(refuse(format!("Use 1 to 8 for charge_pulses, with at least {MIN_PULSE} charge frames for each")).into());
+    }
+    if charge_pulses > 1 && !charge_as_seq_raw.is_empty() {
+        return Err(refuse("charge_pulses cannot be combined with charge_as_seq".into()).into());
     }
     let in_action_root: bool = param_bool(&CARD, values, "in_action_root", at)?;
     let hop_step: String = param_str(&CARD, values, "hop_step", at)?;
@@ -513,8 +555,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         if !charge_fx.is_empty() {
             return Err(refuse("hop_step cannot be combined with charge_fx".into()).into());
         }
-        if !charge_as_seq_raw.is_empty() {
-            return Err(refuse("hop_step cannot be combined with charge_as_seq".into()).into());
+        if !charge_as_seq_raw.is_empty() || charge_pulses > 1 {
+            return Err(refuse("hop_step cannot be combined with charge_as_seq or charge_pulses".into()).into());
         }
         if !face_bone.is_empty() {
             return Err(refuse("hop_step cannot be combined with face_bone".into()).into());
@@ -569,8 +611,23 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if !require_bool.is_empty() && find_bb_bool_table(es, st, &require_bool).is_none() {
         return Err(refuse(format!("no BlackboardParamTable bool {require_bool}")).into());
     }
-    if !charge_fx.is_empty() && !has_effect(es, rf, &n.base, &charge_fx)? {
-        return Err(refuse(format!("the enemy's effect user has no key {charge_fx:?}")).into());
+    if !charge_fx.is_empty() {
+        let known: bool = has_effect(es, rf, &n.base, &charge_fx)? || st.borrowed_fx.iter().any(|x| x.key == charge_fx);
+        if charge_fx_asset.is_empty() {
+            if !known {
+                return Err(refuse(format!("the enemy's effect user has no key {charge_fx:?}")).into());
+            }
+        } else {
+            if known || !charge_fx.bytes().all(|b| b.is_ascii_graphic()) {
+                return Err(refuse(format!("charge_fx_asset needs a new charge_fx key, not {charge_fx:?}")).into());
+            }
+            let user: String = effect_user(es, &n.base)?.ok_or_else(|| refuse("the enemy has no effect user for charge_fx".into()))?;
+            let link: Link = Link::parse(&rf.read_zs(elink::FILE)?)?;
+            if fx::donor_param(&link, &elink_user, &charge_fx_asset).is_none() {
+                return Err(refuse(format!("{elink_user} plays no effect named {charge_fx_asset:?}")).into());
+            }
+            st.borrowed_fx.push(fx::BorrowedFx { user, donor: elink_user.clone(), effect: charge_fx_asset, key: charge_fx.clone(), bone: bone.clone(), up: muzzle_y, ahead: muzzle_z });
+        }
     }
     let projectile: String = derived_projectile_name(&donor_projectile, &n.enemy, &raw_name);
     let convert: Conversion = Conversion { element: &element, damage, elink_user: &elink_user, ignore_water: survive_water, survive_water, ..Conversion::default() };
@@ -611,7 +668,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         None => None,
     };
     let spin: Option<Spin> = (spin_revolutions > 0.0).then_some(Spin { revolutions: spin_revolutions, command: &spin_as, end_command, partial: &spin_partial, rate: spin_as_rate });
-    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_as_seq: &charge_as_seq, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, reset_form, hop, spin };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_pulses, charge_as_seq: &charge_as_seq, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, reset_form, hop, spin };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     let cool_info: Option<(i32, String)> = if !recover_verb.is_empty() {
@@ -751,6 +808,135 @@ mod tests {
             }
         }
         panic!("RushAttack:Breath missing from ActionRoot")
+    }
+
+    fn vec3_of(x: f32, y: f32, z: f32) -> Vec<u8> {
+        [x, y, z].iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+
+    fn input_at(a: &Ainb, i: usize, k: usize, name: &str) -> crate::ainb::Input {
+        a.input(k, a.find_in(i, k, name).unwrap()).unwrap()
+    }
+
+    fn check_muzzle(a: &Ainb, shot: usize, up: f32, ahead: f32) {
+        let prep: usize = a.find_els(PREPARE).into_iter().find(|i| input_at(a, *i, VEC3, "PreparePos").val == vec3_of(0.0, up, ahead)).unwrap();
+        let (seq, _): (usize, usize) = a.parent_of(shot).unwrap();
+        assert!(kids(a, seq).into_iter().any(|step| kids(a, step).contains(&prep)));
+        let vel: usize = input_at(a, shot, VEC3, "InitVel").src as usize;
+        let dir: usize = input_at(a, vel, VEC3, "Vector").src as usize;
+        let raised: usize = input_at(a, dir, VEC3, "StartPosition").src as usize;
+        assert_eq!(a.el_name(raised), "QueryMathAddVector3f", "the aim starts where the shot does");
+        assert_eq!(input_at(a, raised, VEC3, "InputB").val, vec3_of(0.0, up, 0.0));
+        let split: usize = input_at(a, raised, VEC3, "InputA").src as usize;
+        assert_eq!(a.el_name(split), "QueryMathMtx34fToVec3fMat33f");
+    }
+
+    fn enhanced_tektite(enemy: &str) -> Recipe {
+        let r: Recipe = crate::custom_enemies::shipped_in_place().unwrap().into_iter().find(|r| r.enemy == enemy).unwrap();
+        r.resolve_layers(None, true, false, &[]).unwrap()
+    }
+
+    #[test]
+    fn feat_tektite_spits_with_a_glow_and_two_charge_turns() {
+        let Some(mut rf) = romfs() else { return };
+        for (enemy, command, key, slots) in [("Enemy_Tektite_Red", "Run:FireSpit", "OotrrChargeFire", 2usize), ("Enemy_Tektite_Blue", "Run:FrostSpit", "OotrrChargeIce", 1)] {
+            let es: Vec<Entry> = pack_of(&mut rf, enemy);
+            let ap: Applied = apply_recipe(&es, &enhanced_tektite(enemy), &mut rf).unwrap();
+            assert!(ap.notes.is_empty(), "{enemy}: {:?}", ap.notes);
+            assert_eq!(ap.extra_packs.len(), slots, "{enemy}");
+            let mut shots: usize = 0;
+            for e in ap.entries.iter().filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                let errs: Vec<String> = audit(&a);
+                assert!(errs.is_empty(), "{enemy} {}: {errs:?}", e.name);
+                let Some(state) = a.cmd_root(command) else { continue };
+                shots += 1;
+                let steps: Vec<usize> = kids(&a, kids(&a, state)[1]);
+                assert_eq!(steps.len(), 4);
+                let charge: Vec<usize> = kids(&a, steps[0]);
+                assert_eq!(a.prop_f32(charge[0], "BaseFrameTime"), Some(100.0));
+                let turns: Vec<usize> = kids(&a, charge[1]);
+                assert_eq!(turns.len(), 2);
+                for turn in turns {
+                    let parts: Vec<usize> = kids(&a, turn);
+                    assert_eq!(a.prop_f32(parts[0], "BaseFrameTime"), Some(50.0));
+                    assert_eq!(a.prop_str(parts[1], "ASCommand"), Some("Finding"));
+                    assert_eq!(a.prop_bool(parts[1], "IsIgnoreSameCommand"), Some(false), "each turn must restart the clip");
+                }
+                check_muzzle(&a, steps[1], 0.85, 0.8);
+                let follow: Vec<usize> = kids(&a, steps[2]);
+                assert_eq!(a.prop_f32(follow[0], "BaseFrameTime"), Some(50.0));
+                let lit: Vec<usize> = a.find_els(fx::EMIT).into_iter().filter(|i| a.in_str(*i, "XLinkKeyName") == Some(key)).collect();
+                let fades: Vec<usize> = a.find_els(fx::FADE).into_iter().filter(|i| a.in_str(*i, "KeyName") == Some(key)).collect();
+                assert_eq!((lit.len(), fades.len()), (1, 2), "{enemy}");
+                assert!(charge.contains(&lit[0]), "{enemy}: the glow starts with the charge");
+                assert!(fades.iter().any(|i| follow.contains(i)), "{enemy}: the glow ends with the shot");
+                let leave: Vec<usize> = kids(&a, kids(&a, state)[2]);
+                assert!(fades.iter().any(|i| leave.contains(i)), "{enemy}: an interrupt ends the glow");
+            }
+            assert_eq!(shots, 1, "{enemy}");
+        }
+    }
+
+    #[test]
+    fn feat_tektite_glow_and_keese_ward_share_one_effect_file() {
+        use crate::rsizetable::Rst;
+        use crate::staging::Out;
+        let Some(mut rf) = romfs() else { return };
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let recipes: Vec<Recipe> = ["Enemy_Tektite_Red", "Enemy_Keese", "Enemy_Tektite_Blue"].map(enhanced_tektite).to_vec();
+        let made: pk::Made = crate::fight::apply::stage_many(&mut rf, &|_| None, &rst, &recipes.iter().collect::<Vec<&Recipe>>()).unwrap().0;
+        let raw_of = |rf: &mut Romfs, p: &str| -> Vec<u8> {
+            let found: Vec<&Out> = made.outs.iter().filter(|o| o.path == p).collect();
+            assert_eq!(found.len(), 1, "{p}");
+            rf.zs.decompress(&found[0].z).unwrap()
+        };
+        let link: Link = Link::parse(&raw_of(&mut rf, elink::FILE)).unwrap();
+        for (user, key) in [("Enemy_Tektite_Red", "OotrrChargeFire"), ("Enemy_Tektite_Blue", "OotrrChargeIce"), ("Enemy_Keese", fx::WARD_GLOW_KEY)] {
+            assert!(link.find_key(link.user(user).unwrap(), key).is_some(), "{user} lost {key}");
+        }
+        let info: By = By::parse(&raw_of(&mut rf, fx::EFFECT_INFO)).unwrap();
+        let loaded: Vec<&str> = info.root.get("StaticEsetb").and_then(Nd::as_arr).unwrap().iter().filter_map(Nd::as_str).collect();
+        for bundle in ["Twinrova_Bullet_FireBullet", "Twinrova_Bullet_IceBullet", fx::WHITE_FLAME.bundle] {
+            assert!(loaded.contains(&bundle), "{bundle} is not kept loaded");
+        }
+        let sources: Vec<String> = crate::custom_enemies::donor_sources();
+        for p in [elink::FILE, fx::EFFECT_INFO, &fx::bundle_of("Twinrova_Bullet_FireBullet"), &fx::bundle_of("Twinrova_Bullet_IceBullet")] {
+            assert!(sources.iter().any(|s| s == p), "{p} is not a required file");
+        }
+    }
+
+    #[test]
+    fn feat_projectile_charge_glow_and_repeats_refuse_what_they_cannot_show() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Dinolfos");
+        let ice: &str = "Twinrova_Bullet_IceBullet";
+        let orb: &str = "Enm_Twinrova_IceBullet_Wait_01";
+        let cases: Vec<(Vec<(&str, J)>, &str)> = vec![
+            (vec![("elink_user", J::from(ice)), ("charge_fx_asset", J::from(orb))], "needs charge_fx and elink_user"),
+            (vec![("charge_fx", J::from("OotrrTest")), ("charge_fx_asset", J::from(orb))], "needs charge_fx and elink_user"),
+            (vec![("charge_fx", J::from("OotrrTest")), ("elink_user", J::from(ice)), ("charge_fx_asset", J::from("Enm_Twinrova_FireBullet_Wait_01"))], "plays no effect named"),
+            (vec![("charge_fx", J::from(fx::KEY)), ("elink_user", J::from(ice)), ("charge_fx_asset", J::from(orb))], "needs a new charge_fx key"),
+            (vec![("charge_fx", J::from("OotrrTest"))], "has no key"),
+            (vec![("charge_pulses", J::Int(9))], "Use 1 to 8 for charge_pulses"),
+            (vec![("charge_pulses", J::Int(4))], "Use 1 to 8 for charge_pulses"),
+            (vec![("charge_pulses", J::Int(2)), ("charge_as_seq", J::Arr(vec![J::from("Uproar:20")]))], "cannot be combined with charge_as_seq"),
+        ];
+        for (extra, why) in cases {
+            let mut values: Vec<(String, J)> = vec![
+                ("trigger".to_string(), J::from("RushAttack")),
+                ("variation".to_string(), J::from("Breath")),
+                ("bone".to_string(), J::from("Chin")),
+                ("charge".to_string(), J::Int(40)),
+                ("charge_as".to_string(), J::from("Uproar")),
+            ];
+            values.extend(extra.into_iter().map(|(k, v)| (k.to_string(), v)));
+            let ch: Change = Change::Behavior { id: "breath".to_string(), card: CARD.id.to_string(), values };
+            match apply_recipe(&es, &recipe_v2("Enemy_Dinolfos", "Enemy_Dinolfos", vec![ch]), &mut rf) {
+                Err(Fail::Refused(e)) => assert!(e.text.contains(why), "{why}: {}", e.text),
+                _ => panic!("{why} was not refused"),
+            }
+        }
     }
 
     #[test]

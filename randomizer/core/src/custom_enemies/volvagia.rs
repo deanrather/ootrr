@@ -339,6 +339,7 @@ pub fn stage_selection(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, r
         &mut t,
         ap.extra_packs,
     )?;
+    crate::difficulty::fx::stage_borrowed(rf, have, &ap.borrowed_fx, &mut m.outs)?;
     crate::difficulty::fx::stage_wards(rf, have, &ap.wards, &mut m.outs)?;
     for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw.len(), gid)] {
         let out: Vec<u8> = y.write()?;

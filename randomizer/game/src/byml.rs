@@ -101,6 +101,7 @@ fn cut() -> Error {
 }
 
 const HASH_MAP: u8 = 0x20;
+const ALIGNED_BIN: u8 = 0xA2;
 
 struct Rd<'a> {
     b: &'a [u8],
@@ -178,7 +179,7 @@ impl<'a> Rd<'a> {
         self.spend(NODE_COST)?;
         let o: usize = v as usize;
         match t {
-            HASH_MAP if self.skip => Ok(Node::Null),
+            HASH_MAP | ALIGNED_BIN if self.skip => Ok(Node::Null),
             HASH_MAP => {
                 if self.bytes(o, 1)?[0] != HASH_MAP {
                     return Err(Error::Format("byml: bad hash map"));
@@ -748,16 +749,18 @@ mod tests {
     }
 
     #[test]
-    fn a_view_passes_over_a_hash_map_and_a_parse_refuses_it() {
+    fn a_view_passes_over_a_hash_map_or_aligned_binary_and_a_parse_refuses_it() {
         let y: Byml = Byml { root: Node::Map(vec![("a".into(), Node::U32(7)), ("b".into(), Node::U32(0))]), version: 7, big: false };
         let mut b: Vec<u8> = y.write().unwrap();
         let at: usize = u32::from_le_bytes([b[12], b[13], b[14], b[15]]) as usize + 4 + 8 + 3;
         assert_eq!(b[at], 0xD3);
-        b[at] = HASH_MAP;
-        assert!(Byml::parse(&b).is_err());
-        let n: Node = Byml::view(&b).unwrap();
-        assert_eq!(n.get("a"), Some(&Node::U32(7)));
-        assert_eq!(n.get("b"), Some(&Node::Null));
+        for tag in [HASH_MAP, ALIGNED_BIN] {
+            b[at] = tag;
+            assert!(Byml::parse(&b).is_err());
+            let n: Node = Byml::view(&b).unwrap();
+            assert_eq!(n.get("a"), Some(&Node::U32(7)));
+            assert_eq!(n.get("b"), Some(&Node::Null));
+        }
     }
 
     #[test]
