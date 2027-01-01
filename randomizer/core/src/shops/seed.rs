@@ -16,8 +16,8 @@ pub fn entries(l: &Layout) -> BM<String, ShopEntry> {
 
 pub fn reprice(seed: &mut SeedFile, l: &mut Layout) {
     for p in l.places.iter_mut().filter(|p| p.deal) {
-        if let Some(m) = seed.junk.get(&p.loc) {
-            p.price = crate::item_pool::junk_fill::price(m.tier);
+        if seed.junk.contains_key(&p.loc) && !crate::item_pool::junk_fill::is_shield(&p.item) {
+            p.price = crate::item_pool::junk_fill::price(&p.item);
             if let Some(e) = seed.shops.get_mut(&p.loc) {
                 e.price = i64::from(p.price);
             }
@@ -85,7 +85,7 @@ mod tests {
     use crate::shops::plan::{Level, Prices};
 
     #[test]
-    fn feat_junk_fill_shelves_cost_their_tier_price_and_every_other_shelf_keeps_its_own() {
+    fn feat_junk_fill_shelves_cost_their_item_price_and_every_other_shelf_keeps_its_own() {
         use crate::settings::Value;
         use crate::slice::generate::{generate_data, prepare, GenOpts, Generated};
         let d: Data = Data::load().unwrap();
@@ -99,10 +99,11 @@ mod tests {
             let drawn: Layout = prepare(&d, &s, &seed, &[]).unwrap().lay.unwrap();
             let sold: Layout = layout(&g.seed_file).unwrap().unwrap();
             for (was, now) in drawn.places.iter().zip(&sold.places) {
-                match g.junk.get(&now.loc) {
+                match g.junk.get(&now.loc).filter(|r| !crate::item_pool::junk_fill::is_shield(r.primary)) {
                     Some(r) => {
                         assert!(now.deal, "{}", now.loc);
-                        assert_eq!(now.price, crate::item_pool::junk_fill::price(r.tier), "{}", now.loc);
+                        assert_eq!(now.price, crate::item_pool::junk_fill::price(r.primary), "{}", now.loc);
+                        assert_eq!(now.item, r.primary, "{}", now.loc);
                         junk += 1;
                     }
                     None if now.deal && was.deal => {

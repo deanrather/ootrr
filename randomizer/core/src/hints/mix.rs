@@ -562,7 +562,7 @@ mod tests {
 
     #[test]
     fn feat_junk_hints_name_the_cures_refills_and_junk_shields() {
-        use crate::item_pool::junk_fill::{JunkMark, Tier};
+        use crate::item_pool::junk_fill::JunkMark;
         let d: Data = Data::load().unwrap();
         let names: Vec<&str> = d.items.iter().map(|i| i.name.as_str()).filter(|n| crate::item_pool::cures::is_cure_item(n)).chain(["Deku Shield"]).collect();
         assert_eq!(names.len(), 10);
@@ -571,7 +571,7 @@ mod tests {
         let mut s: SeedFile = SeedFile::new("s", &crate::settings::Settings::default(), "g", m).unwrap();
         assert_eq!(candidates(&d, &s).len(), 1);
         for l in &at {
-            s.junk.insert(l.to_string(), JunkMark { tier: Tier::S, fallback: "Rupees (200)".to_string() });
+            s.junk.insert(l.to_string(), JunkMark { rarity: 10, fallback: "Rupees (200)".to_string() });
         }
         let told: BS<String> = junk(&d, &s).into_iter().map(|h| h.item).collect();
         assert_eq!(told, names.iter().map(|n| if *n == "Deku Shield" { format!("a {n}") } else { format!("the {n}") }).collect::<BS<String>>());

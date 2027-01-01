@@ -459,7 +459,7 @@ pub fn export_with(d0: &Data, given: &Settings, preset: &str, seed: &str, n: usi
     let open: Vec<LocId> = free.iter().copied().filter(|l| !lacs.iter().any(|x| x.0 == *l)).collect();
     let ok = |i: ItemId, l: LocId| allowed(d, &w, &p, i, l) && !crate::progression_places::refuses(d, &p, &w.locs[l].name, &w.items.names[i]);
     let fill: jf::Ctx = jf::Ctx { d, w: &w, p: &p, s, open: &open, ok: &ok };
-    fill.apply(&mut base, seed);
+    fill.apply(&mut base, seed)?;
     let mut pool: Vec<ItemId> = Vec::with_capacity(free.len());
     for l in &free {
         pool.push(base.get(*l).ok_or_else(|| E::Msg(format!("archipelago: the shuffled location {} holds no pool item", w.locs[*l].name)))?);
@@ -588,7 +588,7 @@ mod tests {
         let tiered = |v: Vec<String>| -> BM<String, usize> {
             let mut out: BM<String, usize> = BM::new();
             for i in v {
-                *out.entry(jf::tier_of(&i).map_or(i, |t| format!("junk {}", t.as_str()))).or_default() += 1;
+                *out.entry(jf::rarity_of(&i).map_or(i, |r| format!("junk R{r}"))).or_default() += 1;
             }
             out
         };

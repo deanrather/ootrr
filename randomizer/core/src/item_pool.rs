@@ -24,7 +24,7 @@ const MODES: [(Mode, &str); 6] = [
     (Mode::Minimal, "Minimal"),
 ];
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Mode {
     Ludicrous,
     Plentiful,

@@ -299,7 +299,7 @@ mod tests {
     use crate::flow_sim::db::Db;
     use crate::flow_sim::expr::truth;
     use crate::flow_sim::state::{State, V};
-    use crate::item_pool::junk_fill::{fallback, tier_of, JunkMark, Tier};
+    use crate::item_pool::junk_fill::{fallback, rarity_of, JunkMark};
     use crate::item_pool::SETTING;
     use crate::settings::{Settings, Value};
     use crate::slice::support::plan;
@@ -332,8 +332,8 @@ mod tests {
         vec![
             ("Blue Potion Refill", "Rupees (200)", bottle(false)),
             ("Full Heal + Magic", "Rupees (200)", Some(NeedRule::LifeOrMagicAtMostHalf)),
-            ("Hylian Shield", "Rupees (200)", Some(NeedRule::MissingShield("Weapon_Shield_Hylian"))),
-            ("Deku Shield", "Rupees (200)", Some(NeedRule::MissingShield("Weapon_Shield_Deku"))),
+            ("Hylian Shield", "Rupees (50)", Some(NeedRule::MissingShield("Weapon_Shield_Hylian"))),
+            ("Deku Shield", "Rupees (50)", Some(NeedRule::MissingShield("Weapon_Shield_Deku"))),
             ("Rupees (200)", "Rupees (200)", None),
             ("Red Potion Refill", "Rupees (50)", bottle(false)),
             ("Green Potion Refill", "Rupees (50)", bottle(true)),
@@ -389,11 +389,10 @@ mod tests {
         for own_bag in [false, true] {
             let t: Vec<(&str, &str, Option<NeedRule>)> = junk_table(own_bag);
             let listed: BS<&str> = t.iter().map(|r| r.0).collect();
-            let rolled: BS<&str> = d.items.iter().map(|i| i.name.as_str()).filter(|n| tier_of(n).is_some()).collect();
+            let rolled: BS<&str> = d.items.iter().map(|i| i.name.as_str()).filter(|n| rarity_of(n).is_some()).collect();
             assert_eq!(listed, rolled);
             for (item, other, rule) in t {
-                let tier: Tier = tier_of(item).unwrap();
-                assert_eq!(fallback(tier, item), other, "{item}");
+                assert_eq!(fallback(item), other, "{item}");
                 let want: Option<PairSpec> = rule.map(|rule| PairSpec { primary: item.to_string(), fallback: other.to_string(), rule, refill_ammo: None });
                 assert_eq!(for_junk(item, other, own_bag), want, "{item}");
             }
@@ -511,7 +510,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let mut p: Plan = plan_of(Mode::Plentiful);
         let mut seed: SeedFile = SeedFile::new("need", &Settings::default(), "test", Default::default()).unwrap();
-        seed.junk.insert("A".to_string(), JunkMark { tier: Tier::B, fallback: "Rupees (20)".to_string() });
+        seed.junk.insert("A".to_string(), JunkMark { rarity: 6, fallback: "Rupees (20)".to_string() });
         assert_eq!(for_check(&d, &p, &seed, "A", "Bombchus (5)"), for_junk("Bombchus (5)", "Rupees (20)", false));
         p.bag = crate::bombchu_bag::Bag::One;
         assert_eq!(for_check(&d, &p, &seed, "A", "Bombchus (5)"), for_junk("Bombchus (5)", "Rupees (20)", true));

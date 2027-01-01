@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 
 use crate::bombchu_bag::{Bag, ITEM};
-use crate::item_pool::junk_fill::{fallback, tier_of, TO};
+use crate::item_pool::junk_fill::{fallback, rarity_of, TO};
 use crate::logic_items::ItemId;
 use crate::progression_places::need::sphere_of;
 use crate::progressive::bags_of;
@@ -91,8 +91,8 @@ pub(super) fn settle(d: &Data, w: &World, p: &Plan, got: &mut Placement, open: &
             let fits = |j: ItemId, b: LocId| !w.items.adv[j] && d.family(&w.items.names[j]).is_none() && rank(j, a) == LOCKED && ok(it, b) && ok(j, a);
             let mut to: Vec<LocId> = open.iter().copied().filter(|b| rank(it, *b) < now && got.get(*b).is_some_and(|j| fits(j, *b))).collect();
             rng.shuffle(&mut to);
-            let tier = |i: Option<ItemId>| i.and_then(|i| tier_of(&w.items.names[i]));
-            if let Some(b) = to.into_iter().min_by_key(|b| (rank(it, *b), tier(got.get(*b)) != tier(Some(it)))) {
+            let rarity = |i: Option<ItemId>| i.and_then(|i| rarity_of(&w.items.names[i]));
+            if let Some(b) = to.into_iter().min_by_key(|b| (rank(it, *b), rarity(got.get(*b)) != rarity(Some(it)))) {
                 got.item.swap(a, b);
                 moved = true;
             }
@@ -102,9 +102,7 @@ pub(super) fn settle(d: &Data, w: &World, p: &Plan, got: &mut Placement, open: &
         let Some(i) = got.get(a).filter(|i| rank(*i, a) == EARLY) else {
             continue;
         };
-        let name: &str = &w.items.names[i];
-        let same: &str = tier_of(name).map_or(TO, |t| fallback(t, name));
-        if let Some(j) = [same, TO].into_iter().filter_map(|n| w.item(n)).find(|j| ok(*j, a)) {
+        if let Some(j) = [fallback(&w.items.names[i]), TO].into_iter().filter_map(|n| w.item(n)).find(|j| ok(*j, a)) {
             got.put(a, j);
         }
     }

@@ -919,7 +919,7 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
         let loose: Vec<LocId> = pk.free.iter().copied().filter(|l| !fixed.contains(l)).collect();
         let bag_ok = |it: ItemId, l: LocId| ok(it, l) && (jf::spare_chus(&w, &p, it) || !crate::progression_places::refuses(d, &p, &w.locs[l].name, &w.items.names[it]));
         let fill: jf::Ctx = jf::Ctx { d, w: &w, p: &p, s, open: &loose, ok: &bag_ok };
-        junk = fill.apply(&mut got, seed);
+        junk = fill.apply(&mut got, seed)?;
         if !p.no_logic {
             let was: Placement = got.clone();
             let mut ar: Rng = Rng::from_text(&format!("{seed} ammo after bag"));

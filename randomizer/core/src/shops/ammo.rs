@@ -266,12 +266,13 @@ mod tests {
                         let l: Layout = make(&Opts { forest, ..opts(level, chus) }, &format!("forest {n}"), Room::any(64)).unwrap();
                         assert!(kinds(chus).into_iter().all(|k| !sells(&l, k).is_empty()), "{level:?} {chus} {n}");
                         assert!(l.places.iter().any(|p| !p.deal && p.item == "Buy Deku Shield" && p.loc.starts_with("KF Shop")), "{level:?} {chus} {n}");
-                        move |k: Kind| sells(&l, k).iter().any(|p| p.loc.starts_with("KF Shop"))
+                        l
                     };
-                    let old = here(false);
-                    bare += usize::from(!old(Kind::Nuts) && !old(Kind::Seeds));
-                    let new = here(true);
-                    assert!(FOREST.into_iter().all(new), "{level:?} {chus} {n}");
+                    let has = |l: &Layout, k: Kind| sells(l, k).iter().any(|p| p.loc.starts_with("KF Shop"));
+                    let old: Layout = here(false);
+                    bare += usize::from(!has(&old, Kind::Nuts) && !has(&old, Kind::Seeds));
+                    let new: Layout = here(true);
+                    assert!(FOREST.into_iter().all(|k| has(&new, k)), "{level:?} {chus} {n}");
                 }
             }
         }

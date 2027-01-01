@@ -7,7 +7,7 @@ use super::{Loaded, Settings};
 use crate::difficulty::Regate as Rg;
 use crate::enemy_rando::swap_plando as sp;
 use crate::error::{Error, Res};
-use crate::item_pool::junk_fill::{JunkMark, Tier};
+use crate::item_pool::junk_fill::{JunkMark, RARITY_MAX, RARITY_MIN};
 use crate::json::{self, Json};
 
 pub const FORMAT: &str = "ootrr-seed";
@@ -53,6 +53,7 @@ pub struct ShopEntry {
 }
 
 pub const MAX_PRICE: i64 = 999;
+const OLD_TIERS: [(&str, u8); 5] = [("S", 10), ("A", 8), ("B", 6), ("C", 4), ("D", 1)];
 
 /// Locations renamed since seeds were first written, old name then new. A seed file keeps
 /// the names it was made with (its checksum covers them), so they are read under the new
@@ -215,6 +216,10 @@ impl SeedFile {
     }
 
     pub fn checksum(&self) -> String {
+        self.sum(false)
+    }
+
+    fn sum(&self, old_tiers: bool) -> String {
         let mut t: String = String::new();
         t.push_str(&format!("{FORMAT}\nversion\t{FORMAT_VERSION}\n"));
         t.push_str(&format!("seed\t{}\n", self.seed));
@@ -248,7 +253,8 @@ impl SeedFile {
             t.push_str(&format!("A\t{a}\n"));
         }
         for (k, v) in &self.junk {
-            t.push_str(&format!("J\t{k}\t{}\t{}\n", v.tier.as_str(), v.fallback));
+            let tier: Option<&str> = OLD_TIERS.iter().find(|x| old_tiers && x.1 == v.rarity).map(|x| x.0);
+            t.push_str(&format!("J\t{k}\t{}\t{}\n", tier.map_or_else(|| v.rarity.to_string(), str::to_string), v.fallback));
         }
         for (k, v) in &self.regates {
             let n: String = match v {
@@ -308,7 +314,7 @@ impl SeedFile {
         }
         if !self.junk.is_empty() {
             let e: Vec<(String, Json)> =
-                self.junk.iter().map(|(k, v)| (k.clone(), Json::obj().with("tier", v.tier.as_str().into()).with("fallback", v.fallback.as_str().into()))).collect();
+                self.junk.iter().map(|(k, v)| (k.clone(), Json::obj().with("rarity", Json::Int(i64::from(v.rarity))).with("fallback", v.fallback.as_str().into()))).collect();
             j = j.with("junk", Json::Obj(e));
         }
         if !self.regates.is_empty() {
@@ -325,11 +331,17 @@ impl SeedFile {
         m.iter()
             .map(|(k, e)| {
                 let text = |f: &str| e.get(f).and_then(|x| x.as_str());
-                let tier: Tier = text("tier").and_then(Tier::parse).ok_or_else(|| bad(&format!("junk entry {k:?} must have a tier from S to D")))?;
+                let new: Option<u8> = e.get("rarity").and_then(Json::as_i64).and_then(|n| u8::try_from(n).ok()).filter(|n| (RARITY_MIN..=RARITY_MAX).contains(n));
+                let old: Option<u8> = text("tier").and_then(|t| OLD_TIERS.iter().find(|x| x.0 == t)).map(|x| x.1);
+                let rarity: u8 = if e.get("rarity").is_some() { new } else { old }.ok_or_else(|| bad(&format!("junk entry {k:?} must have a rarity from {RARITY_MIN} to {RARITY_MAX}")))?;
                 let fallback: &str = text("fallback").ok_or_else(|| bad(&format!("junk entry {k:?} must name its fallback item")))?;
-                Ok((k.clone(), JunkMark { tier, fallback: fallback.to_string() }))
+                Ok((k.clone(), JunkMark { rarity, fallback: fallback.to_string() }))
             })
             .collect()
+    }
+
+    fn has_old_tiers(j: &Json) -> bool {
+        j.get("junk").and_then(Json::as_obj).is_some_and(|m| !m.is_empty() && m.iter().all(|(_, e)| e.get("rarity").is_none()))
     }
 
     fn giver_from(j: &Json) -> Res<Option<crate::giver_test::Mark>> {
@@ -499,7 +511,7 @@ impl SeedFile {
         };
         f.check_fields()?;
         let want: String = field(j, "checksum")?.to_string();
-        if want != f.checksum() {
+        if want != f.sum(SeedFile::has_old_tiers(j)) {
             return Err(bad("the checksum does not match, the file was edited or damaged"));
         }
         let mut f: SeedFile = f;
@@ -557,12 +569,37 @@ mod tests {
         assert!(!plain.to_text().contains("\"junk\""));
         assert!(SeedFile::parse(&plain.to_text()).unwrap().junk.is_empty());
         let mut f: SeedFile = plain.clone();
-        f.junk.insert("kokiri_forest_chest".to_string(), JunkMark { tier: Tier::S, fallback: "Rupees (200)".to_string() });
+        f.junk.insert("kokiri_forest_chest".to_string(), JunkMark { rarity: 10, fallback: "Rupees (200)".to_string() });
         assert_ne!(f.checksum(), plain.checksum());
         let t: String = f.to_text();
         assert_eq!(SeedFile::parse(&t).unwrap(), f);
-        for (from, to) in [("\"S\"", "\"A\""), ("\"S\"", "\"E\""), ("Rupees (200)", "Rupees (50)")] {
+        for (from, to) in [("\"rarity\": 10", "\"rarity\": 9"), ("\"rarity\": 10", "\"rarity\": 11"), ("\"rarity\": 10", "\"rarity\": 0"), ("\"rarity\": 10", "\"tier\": \"S\""), ("Rupees (200)", "Rupees (50)")] {
             assert!(SeedFile::parse(&edit(&t, from, to)).is_err(), "{from} to {to}");
+        }
+    }
+
+    #[test]
+    fn feat_a_seed_file_with_the_old_junk_tiers_still_reads() {
+        let old: &str = r#"{
+            "format": "ootrr-seed", "version": 1, "seed": "old", "settings": "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B", "game": "g",
+            "placements": {"KF Midos Top Left Chest": "Rupees (20)", "KF Midos Top Right Chest": "Rupees (20)", "KF Midos Bottom Left Chest": "Rupees (20)", "KF Midos Bottom Right Chest": "Rupees (20)", "KF Kokiri Sword Chest": "Rupees (20)"},
+            "junk": {
+                "KF Midos Top Left Chest": {"tier": "S", "fallback": "Rupees (20)"},
+                "KF Midos Top Right Chest": {"tier": "A", "fallback": "Rupees (20)"},
+                "KF Midos Bottom Left Chest": {"tier": "B", "fallback": "Rupees (20)"},
+                "KF Midos Bottom Right Chest": {"tier": "C", "fallback": "Rupees (20)"},
+                "KF Kokiri Sword Chest": {"tier": "D", "fallback": "Rupees (20)"}
+            },
+            "checksum": "c850ed09d72eaa51eb490acd6a5d0da2a338b251e2371dc84e6b272498ea4662"
+        }"#;
+        let f: SeedFile = SeedFile::parse(old).unwrap();
+        let at: [&str; 5] = ["KF Midos Top Left Chest", "KF Midos Top Right Chest", "KF Midos Bottom Left Chest", "KF Midos Bottom Right Chest", "KF Kokiri Sword Chest"];
+        assert_eq!(at.map(|l| f.junk[l].rarity), [10, 8, 6, 4, 1]);
+        let new: String = f.to_text();
+        assert!(!new.contains("\"tier\""));
+        assert_eq!(SeedFile::parse(&new).unwrap(), f);
+        for (from, to) in [("\"S\"", "\"A\""), ("\"S\"", "\"E\""), ("\"fallback\": \"Rupees (20)\"", "\"fallback\": \"Rupees (50)\"")] {
+            assert!(SeedFile::parse(&edit(old, from, to)).is_err(), "{from} to {to}");
         }
     }
 

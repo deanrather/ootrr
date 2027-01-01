@@ -392,7 +392,8 @@ mod tests {
 
     #[test]
     fn feat_junk_fill_chests_are_small_and_extra_major_copies_are_big() {
-        use crate::item_pool::junk_fill::{fallback, JunkMark, Tier};
+        use crate::item_pool::junk_fill::JunkMark;
+        let mark: JunkMark = JunkMark { rarity: 9, fallback: "Rupees (50)".to_string() };
         let d: Data = Data::load().unwrap();
         let at: [&str; 4] = ["KF Midos Top Left Chest", "KF Midos Top Right Chest", "KF Midos Bottom Left Chest", "KF Midos Bottom Right Chest"];
         let hold: [&str; 4] = ["Deku Shield", "Hylian Shield", "Boomerang", "Boomerang"];
@@ -404,13 +405,13 @@ mod tests {
         };
         assert_eq!(sizes(&s), [true; 4]);
         for l in &at[..2] {
-            s.junk.insert(l.to_string(), JunkMark { tier: Tier::S, fallback: fallback(Tier::S, "").to_string() });
+            s.junk.insert(l.to_string(), mark.clone());
         }
         assert_eq!(sizes(&s), [false, false, true, true]);
         let heart: &str = &d.cat.locs.iter().find(|l| l.kind == "bossheart").unwrap().name;
         s.placements.insert(heart.to_string(), "Hylian Shield".to_string());
         assert!(small_hearts(&d, &s, &Ctx::default(), false).is_empty());
-        s.junk.insert(heart.to_string(), JunkMark { tier: Tier::S, fallback: fallback(Tier::S, "").to_string() });
+        s.junk.insert(heart.to_string(), mark);
         assert!(!small_hearts(&d, &s, &Ctx::default(), false).is_empty());
     }
 

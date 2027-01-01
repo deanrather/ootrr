@@ -105,13 +105,13 @@ mod tests {
 
     #[test]
     fn feat_a_junk_fill_enemy_has_no_butterfly_and_an_extra_major_copy_has_one() {
-        use crate::item_pool::junk_fill::{JunkMark, Tier};
+        use crate::item_pool::junk_fill::JunkMark;
         let d: Data = Data::load().unwrap();
         let hold: [(&str, &str); 4] = [("Hyrule Field Enemy 1", "Deku Shield"), ("Hyrule Field Enemy 2", "Hylian Shield"), ("Hyrule Field Enemy 3", "Boomerang"), ("Hyrule Field Enemy 4", "Boomerang")];
         let m: BM<String, String> = hold.iter().map(|(l, i)| (l.to_string(), i.to_string())).collect();
         let mut s: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
         for (l, _) in &hold[..2] {
-            s.junk.insert(l.to_string(), JunkMark { tier: Tier::S, fallback: "Rupees (200)".to_string() });
+            s.junk.insert(l.to_string(), JunkMark { rarity: 9, fallback: "Rupees (50)".to_string() });
         }
         let got: Vec<Item> = items(&d, &s, &BM::new()).unwrap();
         assert_eq!(got.iter().map(|i| i.junk).collect::<Vec<bool>>(), [true, true, false, false]);
