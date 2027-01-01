@@ -16,15 +16,15 @@
         "donor_actor": "Enemy_Octorok",
         "donor_projectile": "Octorok_Bullet",
         "slot": "RockFling",
-        "bone": "Spine_2",
-        "muzzle_y": 0.4,
-        "muzzle_z": 0.6,
+        "bone": "Root",
+        "muzzle_y": 0.6,
+        "muzzle_z": 0.0,
         "aim_from_actor": true,
         "charge": 36,
         "charge_as": "Attack",
         "speed": 13.0,
         "recovery": 42,
-        "recover_as": "Wait",
+        "recover_as": "Run",
         "damage": 2
       }
     },
@@ -40,15 +40,15 @@
         "donor_actor": "Enemy_SkullKid",
         "donor_projectile": "SkullKid_Bullet",
         "slot": "SpineDart",
-        "bone": "Spine_2",
-        "muzzle_y": 0.4,
-        "muzzle_z": 0.6,
+        "bone": "Root",
+        "muzzle_y": 0.6,
+        "muzzle_z": 0.0,
         "aim_from_actor": true,
         "charge": 32,
         "charge_as": "Attack",
         "speed": 18.0,
         "recovery": 42,
-        "recover_as": "Wait",
+        "recover_as": "Run",
         "damage": 2
       }
     },
@@ -66,7 +66,7 @@
         "attack_frames": 75,
         "cap_attack": true,
         "cooldown_frames": 48,
-        "cooldown_as": "Wait",
+        "cooldown_as": "Run",
         "revolutions": 2.5
       }
     },
@@ -85,7 +85,7 @@
         "gap": 6,
         "cut_last": 110,
         "recovery": 42,
-        "recover_as": "Wait"
+        "recover_as": "Run"
       }
     },
     {
@@ -102,10 +102,10 @@
         "steps": ["Run", "Run"],
         "cut": 75,
         "gap": 18,
-        "gap_as": "Wait",
+        "gap_as": "Run",
         "cut_last": 90,
         "recovery": 48,
-        "recover_as": "Wait"
+        "recover_as": "Run"
       }
     }
   ]
