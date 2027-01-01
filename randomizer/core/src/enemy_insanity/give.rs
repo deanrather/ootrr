@@ -398,8 +398,8 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
         let tell: Option<Look> = j.pot.is_none().then_some(Look { kind: &MOTH, key: !j.junk });
-        let use_scene: bool = j.pot.is_none() && scene::needs_cutscene(&kind, j.p.pos, spot);
-        let small_scene: bool = use_scene && j.junk;
+        let use_scene: bool = j.pot.is_none() && !j.junk && scene::needs_cutscene(&kind, j.p.pos, spot);
+        let small_scene: bool = false;
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
             let mut check: Vec<u64> = vec![ph];
