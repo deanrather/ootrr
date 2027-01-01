@@ -1,0 +1,47 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Peahat_AircraftCarrier",
+  "base": "Enemy_Peahat_AircraftCarrier",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "cap_float",
+      "card": "action_cap",
+      "values": {
+        "command": "Jump",
+        "frames": 240,
+        "random_frames": 60,
+        "loop_in_land_battle": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "carrier_seed_barrage",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Jump",
+        "variation": "SeedBarrage",
+        "chance": 40,
+        "donor_actor": "Enemy_SkullKid",
+        "donor_projectile": "SkullKid_Bullet",
+        "slot": "SeedBarrage",
+        "bone": "Tail_1",
+        "aim_from_actor": true,
+        "charge": 90,
+        "charge_as": "Hit",
+        "charge_fx": "Fly_Blur_Rotation",
+        "spin_revolutions": 3.0,
+        "spin_as": "Hit",
+        "spin_partial": "Leaf",
+        "spin_as_rate": 1.0,
+        "spin_end_as": "RootsRotate",
+        "speed": 16.0,
+        "damage": 4,
+        "recovery": 54,
+        "recover_as": "FlyAir",
+        "in_action_root": true
+      }
+    }
+  ]
+}

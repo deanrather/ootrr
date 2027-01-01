@@ -1,0 +1,44 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Peahat_Larva_Independent",
+  "base": "Enemy_Peahat_Larva_Independent",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "cap_chase",
+      "card": "action_cap",
+      "values": {
+        "command": "BasicAttack",
+        "frames": 105,
+        "random_frames": 25
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "larva_seed_shot",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "LarvaSeedShot",
+        "chance": 45,
+        "donor_actor": "Enemy_SkullKid",
+        "donor_projectile": "SkullKid_Bullet",
+        "slot": "LarvaSeedShot",
+        "bone": "Hip",
+        "aim_from_actor": true,
+        "charge": 90,
+        "charge_as": "Fly",
+        "spin_revolutions": 3.0,
+        "spin_as": "RootsRotate",
+        "spin_partial": "Leaf",
+        "spin_as_rate": 2.0,
+        "speed": 14.0,
+        "damage": 2,
+        "recovery": 40,
+        "recover_as": "Fly",
+        "in_action_root": true
+      }
+    }
+  ]
+}

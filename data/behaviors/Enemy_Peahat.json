@@ -1,0 +1,45 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Peahat",
+  "base": "Enemy_Peahat",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "cap_run",
+      "card": "action_cap",
+      "values": {
+        "command": "Run",
+        "frames": 135,
+        "random_frames": 30,
+        "loop_in_land_battle": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "seed_barrage",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "SeedBarrage",
+        "chance": 55,
+        "donor_actor": "Enemy_SkullKid",
+        "donor_projectile": "SkullKid_Bullet",
+        "slot": "SeedBarrage",
+        "bone": "Tail_1",
+        "aim_from_actor": true,
+        "charge": 90,
+        "charge_as": "FlyAir",
+        "spin_revolutions": 2.0,
+        "spin_as": "RootsRotate",
+        "spin_partial": "Leaf",
+        "spin_as_rate": 2.0,
+        "speed": 16.0,
+        "damage": 4,
+        "recovery": 42,
+        "recover_as": "Fly",
+        "in_action_root": true
+      }
+    }
+  ]
+}

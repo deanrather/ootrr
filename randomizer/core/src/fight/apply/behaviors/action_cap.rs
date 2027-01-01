@@ -1,4 +1,4 @@
-use super::feints::{counter, fight_graphs, matching_invokes, run_of, timed, verb_id};
+use super::feints::{container_paths, container_verb_invokes, counter, fight_graphs, matching_invokes, run_of, seq_graph_paths, simple_rows, timed, verb_id};
 use super::*;
 use crate::ainb::graft::{set_command, valid_command_name};
 
@@ -19,25 +19,80 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     heap_extra: 0x4000,
 };
 
+fn fed_graphs(es: &[Entry], st: &State, verb_hash: u32, base_var: &str) -> Result<Vec<(String, bool)>, Fail> {
+    let mut out: Vec<(String, bool)> = Vec::new();
+    for asc in container_paths(es) {
+        let e: &Entry = find_entry(es, &asc)?;
+        if seq_graph_paths(std::slice::from_ref(e)).is_empty() {
+            continue;
+        }
+        let y: By = match st.bymls.get(&asc) {
+            Some((_, y)) => y.clone(),
+            None => By::parse(&e.data)?,
+        };
+        let rows: Vec<(usize, String)> = simple_rows(&y, verb_hash, base_var);
+        for (_, cur) in &rows {
+            let tail: String = format!("/{}.ain", stem(cur));
+            let users: usize = y
+                .root
+                .get("ActionSeqs")
+                .and_then(Nd::as_arr)
+                .into_iter()
+                .flatten()
+                .filter(|s| s.get("AinPath").and_then(Nd::as_str).is_some_and(|p| p.ends_with(&tail)))
+                .count();
+            let shared: bool = users > rows.iter().filter(|(_, p)| p == cur).count();
+            let key: String = st.ainbs.iter().find(|(_, (np, _))| np == cur).map(|(k, _)| k.clone()).unwrap_or_else(|| cur.clone());
+            match out.iter_mut().find(|(p, _)| *p == key) {
+                Some((_, s)) => *s |= shared,
+                None => out.push((key, shared)),
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn peek_graph<T>(es: &[Entry], rf: &mut Romfs, st: &State, path: &str, pick: &dyn Fn(&Ainb) -> T) -> Result<T, Fail> {
+    if let Some((_, a)) = st.ainbs.get(path) {
+        return Ok(pick(a));
+    }
+    if let Some(e) = es.iter().find(|e| e.name == path) {
+        return Ok(pick(&Ainb::parse(&e.data)?));
+    }
+    let global: Vec<Entry> = read_global(rf, st)?;
+    Ok(pick(&Ainb::parse(&find_entry(&global, path)?.data)?))
+}
+
 fn loop_verb_in_land_battle(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, command: &str, seed: &str) -> Result<bool, Fail> {
     let (base_verb, base_var): (&str, &str) = command.split_once(':').unwrap_or((command, ""));
     let Some(verb_num) = verb_id(base_verb) else {
         return Ok(false);
     };
+    let fight: Vec<String> = fight_graphs(es, n);
+    let fed: Vec<(String, bool)> = fed_graphs(es, st, murmur3_32(base_verb.as_bytes(), 0), base_var)?;
+    let mut paths: Vec<String> = fight.clone();
+    paths.extend(fed.iter().map(|(p, _)| p.clone()).filter(|p| !fight.contains(p)));
     let mut patched: bool = false;
-    for seq_path in fight_graphs(es, n) {
-        let seq_dst: String = ensure_global_or_pack_ainb(es, rf, n, st, &seq_path, CARD.id)?;
-        let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("action_cap: missing LandBattle graph"))?;
-        let invokes: Vec<usize> = matching_invokes(a, verb_num, base_var);
+    for seq_path in paths {
+        let row: Option<bool> = fed.iter().find(|(p, _)| *p == seq_path).map(|(_, shared)| *shared);
+        let pick = |a: &Ainb| -> (Vec<usize>, Vec<usize>) {
+            let own: Vec<usize> = if fight.contains(&seq_path) { matching_invokes(a, verb_num, base_var) } else { Vec::new() };
+            let by_row: Vec<usize> = if row.is_some() { container_verb_invokes(a, base_var) } else { Vec::new() };
+            let live = |v: Vec<usize>| -> Vec<usize> { v.into_iter().filter(|&i| !a.parents_of(i).is_empty()).collect() };
+            (live(own), live(by_row))
+        };
+        let (mut invokes, by_row): (Vec<usize>, Vec<usize>) = peek_graph(es, rf, st, &seq_path, &pick)?;
+        if !by_row.is_empty() && row == Some(true) {
+            return Err(Refusal::new(Kind::Graph, format!("{}: {seq_path} already serves another action, so {command} cannot loop in it", n.enemy)).into());
+        }
+        invokes.extend(by_row);
         if invokes.is_empty() {
             continue;
         }
-        let mut touched: bool = false;
+        let seq_dst: String = ensure_global_or_pack_ainb(es, rf, n, st, &seq_path, CARD.id)?;
+        let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("action_cap: missing LandBattle graph"))?;
         for (idx, inv) in invokes.into_iter().enumerate() {
             let parents: Vec<(usize, usize)> = a.parents_of(inv);
-            if parents.is_empty() {
-                continue;
-            }
             let loop_seed: String = format!("{seed} loop {idx}");
             let mut seq: Spec = run_of(&loop_seed, &[inv], true);
             for p in &mut seq.props {
@@ -49,12 +104,9 @@ fn loop_verb_in_land_battle(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut St
             for (parent, plug_idx) in parents {
                 a.params[parent].plugs[plug_idx].a = loop_node as u32;
             }
-            touched = true;
         }
-        if touched {
-            st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
-            patched = true;
-        }
+        st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
+        patched = true;
     }
     Ok(patched)
 }
@@ -130,5 +182,105 @@ mod tests {
         assert_eq!(lb.prop_bool(loop_node, "IsLoop"), Some(true));
         assert_eq!(lb.prop_bool(loop_node, "IsUpdateNextInFrame"), Some(false));
         assert_eq!(lb.parents_of(loop_node).len(), 2);
+    }
+
+    #[test]
+    fn feat_peahat_family_recipes_apply_cleanly_and_keep_default_off_parity() {
+        let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
+        let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);
+        let shipped: [(&str, &str, f32, &str, f32); 3] = [
+            ("Enemy_Peahat", "Run:SeedBarrage", 2.0, "RootsRotate", 2.0),
+            ("Enemy_Peahat_Larva_Independent", "BasicAttack:LarvaSeedShot", 3.0, "RootsRotate", 2.0),
+            ("Enemy_Peahat_AircraftCarrier", "Jump:SeedBarrage", 2.0, "Hit", 1.0),
+        ];
+        for (enemy, cmd, turns_per_sec, spin_as, spin_rate) in shipped {
+            let raw: &str = crate::custom_enemies::IN_PLACE_RECIPES
+                .iter()
+                .find(|(e, _)| *e == enemy)
+                .map(|(_, s)| *s)
+                .expect("peahat family recipe registered");
+            let recipe: Recipe = parse(raw).unwrap();
+            let cards: Vec<&str> = recipe.enhanced.iter().filter_map(|c| c.get("card").and_then(J::as_str)).collect();
+            assert_eq!(cards, ["action_cap", "projectile_attack"], "{enemy}");
+            assert_eq!(recipe.enhanced.len(), 2, "{enemy}");
+            assert_eq!(raw.matches("\"donor_projectile\": \"SkullKid_Bullet\"").count(), 1, "{enemy}");
+            assert!(off.resolve(&recipe).unwrap().changes.is_empty(), "{enemy} default-off parity");
+            let Some(mut rf) = romfs() else { continue };
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
+            let resolved: Recipe = on.resolve(&recipe).unwrap();
+            let ap: Applied = apply_recipe(&es, &resolved, &mut rf).unwrap();
+            let root_e: &Entry = ap.entries.iter().find(|e| ap.own.contains(&e.name) && e.name.ends_with(".action.root.ainb")).unwrap();
+            let a: Ainb = Ainb::parse(&root_e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{enemy}: {:?}", audit(&a));
+            assert!(a.cmd_root(cmd).is_some(), "{enemy} missing command {cmd}");
+            let verb: &str = cmd.split(':').next().unwrap();
+            for gone in ["StormDrop", "PollenBlaze", "LarvaEmberSpit"] {
+                assert!(a.cmd_root(&format!("{verb}:{gone}")).is_none(), "{enemy} still has {gone}");
+            }
+            assert_eq!(a.find_els("OneShotShooterShoot").len(), 1, "{enemy}");
+            assert_eq!(a.find_els("OneShotPhysicsSetLinearVelocity").len(), 1, "{enemy}");
+            let yaw: Vec<f32> = a
+                .find_els("ExecutePhysicsCctSetAngularVelocityMps")
+                .into_iter()
+                .map(|i| {
+                    let val: Vec<u8> = a.input(4, a.find_in(i, 4, "AngularVelocity").unwrap()).unwrap().val.to_vec();
+                    f32::from_le_bytes(val[4..8].try_into().unwrap())
+                })
+                .collect();
+            assert_eq!(yaw.iter().filter(|&&v| v == 0.0).count(), 2, "{enemy}: {yaw:?}");
+            let turning: Vec<f32> = yaw.iter().copied().filter(|&v| v != 0.0).collect();
+            assert_eq!(turning.len(), 1, "{enemy}: {yaw:?}");
+            assert!((turning[0] - std::f32::consts::TAU * turns_per_sec).abs() < 1e-3, "{enemy}: {yaw:?}");
+            let mut plays: Vec<(&str, f32)> = a
+                .find_els("OneShotASPlay")
+                .into_iter()
+                .filter(|&i| a.prop_str(i, "Partial") == Some("Leaf"))
+                .filter_map(|i| Some((a.prop_str(i, "ASCommand")?, a.prop_f32(i, "PlayRate")?)))
+                .filter(|(c, _)| ["Hit", "RootsRotate"].contains(c))
+                .collect();
+            plays.sort_by(|x, y| x.0.cmp(y.0).then(x.1.total_cmp(&y.1)));
+            let mut want: Vec<(&str, f32)> = vec![(spin_as, spin_rate), ("RootsRotate", 1.0), ("RootsRotate", 1.0)];
+            want.sort_by(|x, y| x.0.cmp(y.0).then(x.1.total_cmp(&y.1)));
+            assert_eq!(plays, want, "{enemy}");
+            for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+                let g: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&g).is_empty(), "{enemy} {}: {:?}", e.name, audit(&g));
+                assert!(!file(&e.name).starts_with("Simple"), "{enemy} ships {}", e.name);
+            }
+            if enemy == "Enemy_Peahat_Larva_Independent" {
+                continue;
+            }
+            const SEQ: &str = "AI/Enemy_Peahat_LandBattle.actionseq.root.ainb";
+            const SIMPLE: &str = "AI/Simple.actionseq.root.ainb";
+            let bsa: String = refd_opt(&ap.entries, &pk::actor_file(enemy), "Components/BSARef").unwrap();
+            let sched: String = refd_opt(&ap.entries, &bsa, "SchedulerParamPath").unwrap();
+            let sched_by: By = By::parse(&find_entry(&ap.entries, &sched).unwrap().data).unwrap();
+            let ascs: Vec<String> = sched_by
+                .root
+                .get("BrainVerbs")
+                .and_then(Nd::as_arr)
+                .unwrap()
+                .iter()
+                .filter_map(|v| v.get("ActionSeqContainer").and_then(Nd::as_str).and_then(crate::fight::apply::resolve_ref))
+                .filter(|p| p.contains("LandBattle"))
+                .collect();
+            assert_eq!(ascs.len(), 1, "{enemy} {ascs:?}");
+            assert!(ap.own.contains(&ascs[0]), "{enemy} {ascs:?}");
+            let old_asc: &Entry = es.iter().find(|e| e.name.contains("ActionSeqContainer/") && e.name.contains("_LandBattle.")).unwrap();
+            let old_seqs: Vec<String> = seq_graph_paths(std::slice::from_ref(old_asc));
+            let new_seqs: Vec<String> = seq_graph_paths(std::slice::from_ref(find_entry(&ap.entries, &ascs[0]).unwrap()));
+            assert!(old_seqs.iter().any(|p| p == SEQ), "{enemy} {old_seqs:?}");
+            assert_eq!(old_seqs.iter().any(|p| p == SIMPLE), new_seqs.iter().any(|p| p == SIMPLE), "{enemy} {new_seqs:?}");
+            assert_eq!(old_seqs.len(), new_seqs.len(), "{enemy}");
+            let own_seqs: Vec<&String> = new_seqs.iter().filter(|p| ap.own.contains(p)).collect();
+            assert_eq!(own_seqs.len(), 1, "{enemy} {new_seqs:?}");
+            let lb: Ainb = Ainb::parse(&find_entry(&ap.entries, own_seqs[0]).unwrap().data).unwrap();
+            let invokes: Vec<usize> = container_verb_invokes(&lb, "");
+            assert_eq!(invokes.len(), 1, "{enemy}");
+            let parents: Vec<(usize, usize)> = lb.parents_of(invokes[0]);
+            assert_eq!(parents.len(), 1, "{enemy}");
+            assert_eq!(lb.prop_bool(parents[0].0, "IsLoop"), Some(true), "{enemy}");
+            assert_eq!(lb.prop_bool(parents[0].0, "IsUpdateNextInFrame"), Some(false), "{enemy}");
+        }
     }
 }
