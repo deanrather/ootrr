@@ -33,6 +33,7 @@ pub const ATT_HDR: usize = 16;
 pub const ATT_BLK: usize = 100;
 const EXPRS: usize = 0x18;
 pub const EXB_COUNT: usize = 0xc;
+const REPL_LIMIT: usize = 4;
 const ATT_ENDS: [usize; 6] = [56, 64, 72, 80, 88, 96];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -292,6 +293,13 @@ impl Ainb {
         nodes + atts
     }
 
+    pub fn repl_limit(&self) -> Option<usize> {
+        let b: &[u8] = self.repl.get(REPL_LIMIT..REPL_LIMIT + 2)?;
+        let limit: usize = usize::try_from(i16::from_le_bytes([b[0], b[1]])).ok()?;
+        let n: usize = self.els.len();
+        Some(if n > hdr32(&self.hdr, 0x10) { limit.max(n) } else { limit })
+    }
+
     pub fn write(&self) -> Res<Vec<u8>> {
         if self.els.len() != self.params.len() {
             return Err(Error::Format("ainb: element and parameter counts differ"));
@@ -324,11 +332,16 @@ impl Ainb {
             let count: &mut [u8] = x.get_mut(EXB_COUNT..EXB_COUNT + 4).ok_or(Error::Format("ainb: short expression section"))?;
             count.copy_from_slice(&(self.expressions() as u32).to_le_bytes());
         }
+        let mut repl: Vec<u8> = self.repl.clone();
+        if let Some(n) = self.repl_limit() {
+            let limit: i16 = i16::try_from(n).map_err(|_| Error::Format("ainb: too many elements for the element limit"))?;
+            repl[REPL_LIMIT..REPL_LIMIT + 2].copy_from_slice(&limit.to_le_bytes());
+        }
         let mut blobs: Vec<&Vec<u8>> = vec![&a2, &c2, &h2, &self.qids];
         if let Some(x) = &exb {
             blobs.push(x);
         }
-        for x in [&self.modc, &self.ext, &self.mcl, &self.repl, &self.h6c, &self.enm, &self.pool.b] {
+        for x in [&self.modc, &self.ext, &self.mcl, &repl, &self.h6c, &self.enm, &self.pool.b] {
             blobs.push(x);
         }
         let mut at: Vec<usize> = Vec::new();
@@ -589,6 +602,67 @@ pub(crate) mod tests {
         assert_eq!(b, c.write().unwrap());
         assert_eq!(Ainb::parse(&c.write().unwrap()).unwrap(), c);
         assert!(audit(&c).is_empty());
+    }
+
+    fn limited(limit: i16) -> Ainb {
+        let mut a: Ainb = synth();
+        a.repl = vec![1, 0, 2, 0];
+        a.repl.extend_from_slice(&limit.to_le_bytes());
+        a.repl.extend_from_slice(&[7, 0, 9, 8, 6, 5]);
+        put(&mut a.hdr, 0x10, a.els.len());
+        a
+    }
+
+    #[test]
+    fn bug_a_grown_graph_raises_its_element_limit_and_an_unedited_one_keeps_it() {
+        for limit in [3, -1] {
+            let a: Ainb = limited(limit);
+            let raw: Vec<u8> = a.write().unwrap();
+            let back: Ainb = Ainb::parse(&raw).unwrap();
+            assert_eq!(back.repl, a.repl);
+            assert_eq!(back.write().unwrap(), raw);
+        }
+        let mut a: Ainb = Ainb::parse(&limited(3).write().unwrap()).unwrap();
+        a.add_node(&build::Spec::node("SeqExecuteGenericDummyAction", "t#limit")).unwrap();
+        let b: Ainb = Ainb::parse(&a.write().unwrap()).unwrap();
+        assert_eq!(b.els.len(), 5);
+        assert_eq!(b.repl[4..6], 5i16.to_le_bytes());
+        assert_eq!((&b.repl[..4], &b.repl[6..]), (&a.repl[..4], &a.repl[6..]));
+        let mut c: Ainb = Ainb::parse(&limited(-1).write().unwrap()).unwrap();
+        c.add_node(&build::Spec::node("SeqExecuteGenericDummyAction", "t#limit")).unwrap();
+        assert_eq!(Ainb::parse(&c.write().unwrap()).unwrap().repl, limited(-1).repl);
+    }
+
+    #[test]
+    fn the_audit_names_reached_elements_at_or_over_the_limit() {
+        assert!(audit(&limited(4)).is_empty());
+        assert!(audit(&limited(-1)).is_empty());
+        assert_eq!(audit(&limited(3)), ["element 3 is reached but the element limit is 3"]);
+        let mut spare: Ainb = limited(4);
+        node(&mut spare, "SeqExecuteGenericDummyAction", 0, &[]);
+        put(&mut spare.hdr, 0x10, 5);
+        assert!(audit(&spare).is_empty());
+        put(&mut spare.cmds, 0x14, 4);
+        assert_eq!(audit(&spare), ["element 4 is reached but the element limit is 4"]);
+    }
+
+    #[test]
+    fn the_games_own_limited_graphs_pass_the_audit_and_keep_their_bytes() {
+        let Some(dir) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&dir).unwrap();
+        for (kind, least) in [("Enemy_Leever", 1), ("Enemy_Leever_Big", 2), ("Enemy_Leever_Fixed", 2), ("Enemy_ReDead", 1), ("Enemy_Gibdo", 4), ("Enemy_DungeonBoss_Volvagia", 4), ("Enemy_DungeonBoss_Barinade", 4)] {
+            let raw: Vec<u8> = rf.read_zs(&format!("Pack/Actor/{kind}.pack.zs")).unwrap();
+            let mut cut: usize = 0;
+            for e in crate::sarc::parse(&raw).unwrap().iter().filter(|e| e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(a.write().unwrap() == e.data, "{kind} {}", e.name);
+                assert!(audit(&a).is_empty(), "{kind} {}: {:?}", e.name, audit(&a));
+                cut += usize::from(a.repl_limit().is_some_and(|n| n < a.els.len()));
+            }
+            assert!(cut >= least, "{kind}: {cut}");
+        }
     }
 
     #[test]

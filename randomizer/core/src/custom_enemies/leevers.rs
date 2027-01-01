@@ -547,6 +547,29 @@ mod tests {
     }
 
     #[test]
+    fn bug_every_command_of_an_enhanced_leever_is_under_the_element_limit() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        for kind in ALL {
+            let ap: fa::Applied = applied(&mut rf, kind, &Layers::enhanced(true));
+            let (root, _): (Ainb, Ainb) = live_graphs(&ap.entries, kind);
+            assert!(root.els.len() > 39, "{kind} did not grow");
+            let back: Ainb = Ainb::parse(&root.write().unwrap()).unwrap();
+            assert!(audit(&back).is_empty(), "{kind}: {:?}", audit(&back));
+            let limit: usize = back.repl_limit().unwrap_or(usize::MAX);
+            let heads: Vec<usize> = back.cmds.chunks_exact(0x18).map(|c| u16::from_le_bytes([c[0x14], c[0x15]]) as usize).collect();
+            assert!(heads.len() > MOVES.len(), "{kind}");
+            assert!(heads.iter().all(|&i| i < limit), "{kind}: {heads:?} against {limit}");
+            let mut stale: Ainb = back.clone();
+            stale.repl[4..6].copy_from_slice(&34i16.to_le_bytes());
+            assert!(!audit(&stale).is_empty(), "{kind} passes with the game's own limit");
+        }
+    }
+
+    #[test]
     fn feat_enhanced_leever_clones_loop_the_whole_dispatch_tree() {
         let Some(dir) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
