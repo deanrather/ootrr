@@ -30,6 +30,7 @@ mod spin;
 mod steer;
 mod tailpasaran;
 mod taunt_lure;
+mod turn;
 mod weapon_vfx;
 #[cfg(test)]
 mod wolfos;
@@ -895,6 +896,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     selector_row::CARD,
     taunt_lure::CARD,
     donor_selector::CARD,
+    turn::CARD,
     BehaviorCardDef {
         id: "handed_swings",
         name: "Handed Swings",
@@ -1021,6 +1023,9 @@ pub fn check_card(card: &str, values: &[(String, J)]) -> Result<(), Refusal> {
     if card == retreat::CARD.id {
         retreat::check_values(values)?;
     }
+    if card == turn::CARD.id {
+        turn::check_values(values)?;
+    }
     if card == creep::CARD.id {
         creep::check_values(values)?;
     }
@@ -1131,6 +1136,7 @@ pub(super) fn apply(
         "weapon_vfx" => weapon_vfx::apply(base_pack, rf, n, st, at, values),
         "taunt_lure" => taunt_lure::apply(base_pack, rf, n, st, at, values),
         "donor_selector" => donor_selector::apply(base_pack, rf, n, st, at, values),
+        "turn_tuning" => turn::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "spike_arsenal" => spike::apply(base_pack, rf, n, st, at, values),
         "beamos_arsenal" => beamos::apply(base_pack, rf, n, st, at, values),
@@ -4164,7 +4170,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 99);
+        assert_eq!(all.len(), 100);
         assert_eq!(find("donor_selector").unwrap().params.len(), 2);
         assert_eq!(find("attack_ward").unwrap().params.len(), 6);
         assert_eq!(category_of("attack_ward"), "Combat & Attacks");

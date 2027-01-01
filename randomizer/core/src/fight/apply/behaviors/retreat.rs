@@ -81,10 +81,10 @@ fn detector<'a>(name: &'a str, seed: &'a str) -> Spec<'a> {
     s
 }
 
-fn set_flag<'a>(seed: &'a str, key: u32, v: bool) -> Spec<'a> {
+fn set_flag<'a>(seed: &'a str, key: u32, v: bool, once: bool) -> Spec<'a> {
     Spec::node("ExecuteBlackboardSetBool", seed)
         .prop(S32, "BlackboardType", 1i32.to_le_bytes().to_vec())
-        .prop(1, "ExecuteOnce", flag(false))
+        .prop(1, "ExecuteOnce", flag(once))
         .prop(1, "IsIgnoreNotExistsError", flag(false))
         .prop(STR_KIND, "BlackboardKey", key.to_le_bytes().to_vec())
         .constant(BOOL, "Bool", flag(v))
@@ -180,7 +180,7 @@ fn build_motion(a: &mut Ainb, fight: &Ainb, seed: &str, m: &Motion) -> Res<usize
 fn build_watch(a: &mut Ainb, seed: &str, key: u32, chance: i32) -> Res<usize> {
     let hit: usize = a.add_node(&Spec::query("QueryLifeIsExternalDamaged", &format!("{seed} hit")).out(BOOL, "Bool"))?;
     let roll: usize = a.add_node(&build_draw(&format!("{seed} roll"), chance))?;
-    let set: usize = a.add_node(&set_flag(&format!("{seed} remember"), key, true))?;
+    let set: usize = a.add_node(&set_flag(&format!("{seed} remember"), key, true, false))?;
     let missed: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} no retreat")))?;
     let quiet: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} not hit")))?;
     let pick: usize = sticky_switch(a, &format!("{seed} chance"), roll, set, missed)?;
@@ -242,7 +242,7 @@ fn hook_fight(a: &mut Ainb, seed: &str, flag_key: &str, chance: i32) -> Res<()> 
             .prop(1, "SelectChildOnEnterOnly", flag(false))
             .kid(invoke, "Execute"),
     )?;
-    let clear: usize = a.add_node(&set_flag(&format!("{seed} forget"), key, false))?;
+    let clear: usize = a.add_node(&set_flag(&format!("{seed} forget"), key, false, false))?;
     let retreat: usize = sequence(a, &format!("{seed} run"), &[done, clear])?;
     let ready: usize = build_ready(a, seed, key)?;
     let gate: usize = a.add_node(&switch(&format!("{seed} gate"), ready, retreat, normal))?;
@@ -292,6 +292,21 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let seed: String = format!("{} retreat motion", n.enemy);
     let motion: usize = build_motion(a, &before, &seed, &m)?;
     add_command(a, RETREAT_CMD, motion, &format!("{seed} cmd"))?;
+    let mut hooked_roots: Vec<usize> = Vec::new();
+    for hit_cmd in ["InterruptSmallHit", "InterruptMediumHit"] {
+        if let Some(hit_root) = a.cmd_root(hit_cmd)
+            && !hooked_roots.contains(&hit_root)
+        {
+            hooked_roots.push(hit_root);
+            let k: u32 = a.pool.add(&flag_key);
+            let roll: usize = a.add_node(&build_draw(&format!("{seed} {hit_cmd} roll"), chance))?;
+            let set: usize = a.add_node(&set_flag(&format!("{seed} {hit_cmd} remember"), k, true, true))?;
+            let missed: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} {hit_cmd} no retreat")))?;
+            let pick: usize = sticky_switch(a, &format!("{seed} {hit_cmd} chance"), roll, set, missed)?;
+            let wrapped: usize = a.add_node(&timed(&format!("{seed} on {hit_cmd}"), &[hit_root, pick]))?;
+            crate::ainb::graft::set_command(a, hit_cmd, wrapped)?;
+        }
+    }
     let table: String = st.resolve_and_wire_data(es, n, BB_TABLE, at)?;
     let (_, y): &mut (String, By) = st.bymls.get_mut(&table).ok_or(E::Format("retreat_on_hit: blackboard table missing"))?;
     let rows: &mut Vec<Nd> = y.root.get_mut("BlackboardParamBoolArray").and_then(Nd::as_arr_mut).ok_or(E::Format("retreat_on_hit: blackboard table has no bools"))?;
