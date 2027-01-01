@@ -65,7 +65,7 @@ const HAND_SINK: f32 = 0.35;
 const MOB_HAND_SINK: f32 = 0.25;
 const ENV_HOLD: &str = "HoldWmSetEnvPalette";
 const INDOOR_ENV_HOLD: &str = "HoldWmSetIndoorFixedEnvPalette";
-const ENV_CHANGE_SPEED: i32 = 0;
+const ENV_CHANGE_SPEED: i32 = 3;
 const ENV_PRIORITY: i32 = 2;
 const WEATHER_HOLD: &str = "HoldWmSetWeather";
 const WEATHER_DEFAULT: &str = "HoldWmSetWeatherDefault";
@@ -973,8 +973,8 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
         hold_indoor_fixed_env_palette(a, &format!("{SEED} {map} env indoor"), &indoor_pal, cursed.0, cursed.1)?;
     }
     if mp.storm {
-        hold_weather(a, &format!("{SEED} {map} storm"), STORM, 1, cursed.0, cursed.1)?;
-        hold_weather_default(a, &format!("{SEED} {map} weather def"), 1, cleared.0, cleared.1)?;
+        hold_weather(a, &format!("{SEED} {map} storm"), STORM, ENV_CHANGE_SPEED, cursed.0, cursed.1)?;
+        hold_weather_default(a, &format!("{SEED} {map} weather def"), ENV_CHANGE_SPEED, cleared.0, cleared.1)?;
     }
     let roam_sig: (usize, i16) = if !ids.extra_hands.is_empty()
         && let Some(hs) = has_soul
@@ -1528,5 +1528,34 @@ mod tests {
         let hands: Vec<Spot> = hand_candidates(&raw);
         assert!(!hands.is_empty());
         assert!(hands.iter().all(|h| h.clear_radius >= 1.5));
+    }
+
+    #[test]
+    fn bug_clear_sky_uses_fast_env_and_weather_change_speed() {
+        assert_eq!(ENV_CHANGE_SPEED, 3, "ChangeSpeed 0 is 20s slowest, 3 is 1.5s, 5 is instant");
+        let dir: PB = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let rf: Romfs = Romfs::open(&dir).unwrap();
+        let p: DarknessPlan = plan("speed", 10, config().unwrap());
+        let mp: &MapPlan = p.maps.values().find(|m| m.storm).unwrap();
+        let mut a: Ainb = Ainb::parse(&rf.read(GRAPH).unwrap()).unwrap();
+        let ids: WiredIds = WiredIds {
+            mobs: vec![("mob0".to_string(), Vec::new())],
+            clear_reqs: Vec::new(),
+            extra_hands: Vec::new(),
+            bgms: Vec::new(),
+        };
+        wire_logic(&mut a, mp, &ids, None).unwrap();
+        let want: Vec<u8> = 3i32.to_le_bytes().to_vec();
+        for kind in [ENV_HOLD, WEATHER_HOLD, WEATHER_DEFAULT] {
+            let els: Vec<usize> = a.find_els(kind);
+            assert!(!els.is_empty(), "missing {kind}");
+            for i in els {
+                let x: crate::ainb::Input = a.input(INT, a.find_in(i, INT, "ChangeSpeed").unwrap()).unwrap();
+                assert_eq!(x.val, want, "{kind} must use ChangeSpeed=3 (0=20s slowest, 5=instant)");
+            }
+        }
     }
 }
