@@ -28,7 +28,7 @@
         "slot": "SeedBarrage",
         "bone": "Tail_1",
         "aim_from_actor": true,
-        "charge": 60,
+        "charge": 90,
         "charge_as": "FlyAir",
         "spin_revolutions": 2.0,
         "spin_as": "RootsRotate",

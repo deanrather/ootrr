@@ -27,7 +27,7 @@
         "slot": "LarvaSeedShot",
         "bone": "Hip",
         "aim_from_actor": true,
-        "charge": 60,
+        "charge": 90,
         "charge_as": "Fly",
         "spin_revolutions": 3.0,
         "spin_as": "RootsRotate",
