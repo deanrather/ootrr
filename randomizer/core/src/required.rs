@@ -39,6 +39,7 @@ pub fn list(d: &Data) -> Vec<String> {
     for s in [BIG_FLOW, SMALL_FLOW, SETTING_TABLE, ANALYZED_TABLE, TABLE_PATH, LIST_PATH, start::MODULE, songs::FLOW, hints::FLOW, LANGUAGE] {
         out.insert(s.to_string());
     }
+    out.extend(hints::got::files());
     out.extend(fast::FILES.iter().map(|s| s.to_string()));
     out.extend(fast::reveal::files());
     out.insert(intro_skip::FILE.to_string());

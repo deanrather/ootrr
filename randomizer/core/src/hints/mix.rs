@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use super::{area_in, candidates, check, item_text, pages, red, sentence, Hint, LABEL, MINOR, SKIP};
+use super::{area_in, candidates, check, green, pages, red, sentence, Hint, LABEL, MINOR, SKIP};
 use crate::error::Res;
 use crate::rng::Rng;
 use crate::settings::seed::SeedFile;
@@ -59,9 +59,9 @@ pub enum Said {
 }
 
 impl Said {
-    fn line(&self, name: fn(&str) -> String) -> String {
+    fn line(&self, item: fn(&str) -> String, name: fn(&str) -> String) -> String {
         match self {
-            Said::Item(h) => sentence(&Hint { item: name(&h.item), place: name(&h.place) }),
+            Said::Item(h) => sentence(&Hint { item: item(&h.item), place: name(&h.place), ..Hint::default() }),
             Said::Hero(p) => format!("They say that {} is on the way of the hero.", name(p)),
             Said::Fool(p) => format!("They say that clearing {} is a foolish choice.", name(p)),
             Said::Joke(t) => t.to_string(),
@@ -69,12 +69,17 @@ impl Said {
     }
 
     pub fn text(&self) -> String {
-        self.line(str::to_string)
+        self.line(str::to_string, str::to_string)
     }
 
     pub fn markup(&self) -> Res<String> {
         check(&self.text())?;
-        pages(&self.line(red))
+        pages(&self.line(red, red))
+    }
+
+    pub fn markup_got(&self) -> Res<String> {
+        check(&self.text())?;
+        pages(&self.line(green, red))
     }
 }
 
@@ -231,7 +236,7 @@ pub fn junk(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         let Some(place) = area_in(d, seed, loc) else {
             continue;
         };
-        let h: Hint = Hint { item: item_text(item), place };
+        let h: Hint = Hint::of(item, place);
         if seen.insert((h.item.clone(), h.place.clone())) {
             out.push(h);
         }
@@ -364,7 +369,7 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
             continue;
         };
         if seen.insert((item.clone(), place.clone())) {
-            let h: Hint = Hint { item: item_text(item), place };
+            let h: Hint = Hint::of(item, place);
             if req.contains(loc) {
                 need.push(h);
             } else {
@@ -374,7 +379,7 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
     }
     for (item, place) in crate::slice::data::away().items {
         if crate::enemy_souls::is_item(&item) && seen.insert((item.clone(), place.clone())) {
-            rest.push(Hint { item: item_text(&item), place });
+            rest.push(Hint::of(&item, place));
         }
     }
     Ok((need, rest))
@@ -394,12 +399,12 @@ fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
             continue;
         };
         if seen.insert((item.clone(), place.clone())) {
-            out.push(Hint { item: item_text(item), place });
+            out.push(Hint::of(item, place));
         }
     }
     for (item, place) in crate::slice::data::away().items {
         if told(&item) && seen.insert((item.clone(), place.clone())) {
-            out.push(Hint { item: item_text(&item), place });
+            out.push(Hint::of(&item, place));
         }
     }
     out
@@ -460,10 +465,10 @@ pub fn spread(labels: &[String], hints: &[Said]) -> Vec<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hints::area_of;
+    use crate::hints::{area_of, item_text, markup};
 
     fn hint(item: &str, place: &str) -> Hint {
-        Hint { item: item.to_string(), place: place.to_string() }
+        Hint { item: item.to_string(), place: place.to_string(), ..Hint::default() }
     }
 
     fn most(v: &[Said]) -> usize {
