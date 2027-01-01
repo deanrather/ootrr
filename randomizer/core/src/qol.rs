@@ -40,6 +40,7 @@ pub enum Skip {
     Off,
     Story,
     All,
+    Every,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -106,6 +107,7 @@ impl Opts {
             Skip::Off => {}
             Skip::Story => out.push(skip::NOTE_STORY.to_string()),
             Skip::All => out.push(skip::NOTE_ALL.to_string()),
+            Skip::Every => out.push(skip::NOTE_EVERY.to_string()),
         }
         if self.anju {
             out.push(anju::NOTE.to_string());
@@ -175,6 +177,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
         Ok("off") => Skip::Off,
         Ok("story") => Skip::Story,
         Ok("all") => Skip::All,
+        Ok("every") => Skip::Every,
         Ok(v) => {
             bad.push(format!("{SKIP} is {v}, which is not a known choice"));
             Skip::Off

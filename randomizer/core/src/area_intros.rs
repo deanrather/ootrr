@@ -1,8 +1,6 @@
 use crate::bfevfl::{Bf, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error, Res};
-
-const TRUE: u32 = 0x8000_0001;
-const NONE: u16 = 0xFFFF;
+use crate::flow_ops::{action_of, set_bool, set_next, NONE};
 
 pub const SETTING: &str = "skip_area_intros";
 pub const NUM: u16 = 149;
@@ -96,32 +94,10 @@ fn idx(n: usize) -> Res<u16> {
     u16::try_from(n).ok().filter(|v| *v != NONE).ok_or(Error::Format("area intros: too many events in the flow"))
 }
 
-fn set_bool(f: &mut Flow, name: &str) -> Res<Kind> {
-    let (a, x) = crate::start_state::slot(f, "GameDataActor", "EventTriggerSetGameDataBool")?;
-    let items: Vec<(String, Val)> = vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(name.to_string())), ("Value".to_string(), Val::Bool(TRUE))];
-    Ok(Kind::Action { next: NONE, actor: a, act: x, params: Some(Cont { items }) })
-}
-
-fn action_of(f: &Flow, k: &Kind) -> Option<String> {
-    let Kind::Action { actor, act, .. } = k else { return None };
-    let a = f.actors.get(*actor as usize)?;
-    Some(format!("{}.{}", a.name, a.actions.get(*act as usize)?))
-}
-
 fn scene_of(k: &Kind) -> Option<&str> {
     match k.params()?.get("EventName")? {
         Val::Str(s) => Some(s.as_str()),
         _ => None,
-    }
-}
-
-fn set_next(k: &mut Kind, to: u16) -> Res<()> {
-    match k {
-        Kind::Action { next, .. } | Kind::Sub { next, .. } => {
-            *next = to;
-            Ok(())
-        }
-        _ => Err(Error::Format("area intros: the event has no single next")),
     }
 }
 
@@ -140,11 +116,11 @@ pub fn patch(b: &mut Bf, c: &Cut) -> Res<u16> {
     let Kind::Action { next: then, .. } = f.events[at].kind else {
         return Err(Error::Format("area intros: the scene transition is not an action"));
     };
-    let mut kinds: Vec<Kind> = vec![set_bool(f, &format!("{PLAYED}{}", c.scene))?];
+    let mut kinds: Vec<Kind> = vec![set_bool(f, &format!("{PLAYED}{}", c.scene), true)?];
     for w in c.writes {
-        kinds.push(set_bool(f, w)?);
+        kinds.push(set_bool(f, w, true)?);
     }
-    kinds.push(set_bool(f, &format!("{VISIT}{}", c.location))?);
+    kinds.push(set_bool(f, &format!("{VISIT}{}", c.location), true)?);
     let call: Option<Kind> = match c.arrive {
         Arrive::None => None,
         Arrive::Call(entry) => {

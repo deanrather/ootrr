@@ -13,7 +13,8 @@ pub const KEY: &str = "IsDisableSkip";
 pub const COMPONENT: &str = "SkipSetting";
 const TARGET: &str = "DisableSkip.engine__event__SkipSetting.bgyml";
 
-pub const NOTE_STORY: &str = "The opening movie and the first credits movie can be skipped by the player. The other cutscenes were already skippable and the title screen demos stay locked.";
+pub const NOTE_STORY: &str = "The opening movie and the first credits movie can be skipped by the player. The title screen demos stay locked.";
+pub const NOTE_EVERY: &str = "Every movie can be skipped: press X and then +. Scripted cutscenes show Skip wherever skipping is safe: press X. No talk is cut.";
 pub const NOTE_ALL: &str = "Every cutscene lock is removed, including the six title screen demos. The first bean sale's planting talk, the Kokiri Shop shield lesson and the speeches after the Silver Scale, Weird Egg, Pocket Egg and milk gifts are cut.";
 pub const SHIELD_TALK: &str = "KokiriForest_Meet_DekuTree_BoughtDekuShield";
 
@@ -50,7 +51,7 @@ pub fn stage(rf: &Romfs, mode: Skip, have: Have) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     match mode {
         Skip::Off => {}
-        Skip::All => outs.push(edit_plain(rf, have, FILE, flip)?),
+        Skip::All | Skip::Every => outs.push(edit_plain(rf, have, FILE, flip)?),
         Skip::Story => {
             for l in LISTS {
                 outs.push(edit_plain(rf, have, l, unlock)?);
@@ -193,7 +194,7 @@ mod tests {
 
     #[test]
     fn only_all_locks_marks_the_shield_lesson_as_done() {
-        for (v, want) in [("off", false), ("story", false), ("all", true)] {
+        for (v, want) in [("off", false), ("story", false), ("all", true), ("every", false)] {
             let mut s: Settings = Settings::default();
             s.set(crate::qol::SKIP, Value::s(v)).unwrap();
             let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
@@ -201,6 +202,7 @@ mod tests {
             assert_eq!(p.start_flags().contains(&(SHIELD_TALK.to_string(), true)), want, "{v}");
             assert!(!crate::no_tutorials::start_flags().iter().any(|(n, _)| n == SHIELD_TALK), "{v}");
             assert_eq!(p.notes.iter().any(|n| n == NOTE_ALL), want, "{v}");
+            assert_eq!(p.notes.iter().any(|n| n == NOTE_EVERY), v == "every", "{v}");
         }
         let rows: String = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/flags.json")).unwrap();
         let row: &str = rows.split('\n').find(|l| l.contains(&format!("\"name\":\"{SHIELD_TALK}\""))).unwrap();
