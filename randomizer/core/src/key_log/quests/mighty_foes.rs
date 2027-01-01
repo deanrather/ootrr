@@ -23,14 +23,15 @@ const DEFEATS: [&str; BOSSES.len()] = [
 fn objective(b: &Boss, defeat: &str, soul: bool) -> Objective {
     let find: Option<Task> = soul.then(|| Task::Left { done: b.flag.to_string(), text: format!("Find {}'s Soul", b.name) });
     let fight: Task = Task::Left { done: defeat.to_string(), text: format!("Defeat {}", b.name) };
-    Objective { id: format!("{ID}_{}", b.tag), name: b.name.to_string(), tasks: find.into_iter().chain([fight]).collect() }
+    Objective { id: format!("{ID}_{}", b.tag), name: b.name.to_string(), heading: None, tasks: find.into_iter().chain([fight]).collect() }
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Mighty Foes".to_string(),
-        description: "Fearsome monsters rule the depths of Hyrule's dungeons.\nDefeat them all.".to_string(),
+        description: "Fearsome monsters lurk in the depths of Hyrule's dungeons.\nLink must overcome them all on the Way of the Hero.".to_string(),
+        heading: Some("Rulers of Hyrule's dungeons:".to_string()),
         intro: false,
         unlock: None,
         done_override: None,
@@ -87,8 +88,8 @@ mod tests {
         for souls in MODES {
             let v: Vec<Card> = made(souls);
             assert_eq!(v.len(), 10, "{souls:?}");
-            assert!(v.iter().all(|c| !c.intro && c.body == "Fearsome monsters rule the depths of Hyrule's dungeons.\nDefeat them all."));
-            assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_MightyFoes", Kind::Header, "Mighty Foes", "Select an objective below."));
+            assert!(v.iter().all(|c| !c.intro && c.body == "Fearsome monsters lurk in the depths of Hyrule's dungeons.\nLink must overcome them all on the Way of the Hero."));
+            assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_MightyFoes", Kind::Header, "Mighty Foes", "Rulers of Hyrule's dungeons:"));
             assert!(v[0].lines.is_empty());
             for (i, (c, (name, soul, defeat))) in v[1..].iter().zip(WANT).enumerate() {
                 assert_eq!((c.kind, c.title.as_str(), c.heading.as_str()), (Kind::Child, name, name));

@@ -13,14 +13,15 @@ pub fn quests(_p: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Great Fairies".to_string(),
-        description: "Great Fairies wait in hidden fountains across Hyrule.\nSeek them out and receive their gifts.".to_string(),
+        description: "Great Fairies wait in hidden fountains across Hyrule.\nLink may seek them out to receive their blessings.".to_string(),
+        heading: None,
         intro: false,
         unlock: None,
         done_override: None,
         tallies: vec![t],
         any: Vec::new(),
         least: Vec::new(),
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Great Fairy Fountains".to_string(), tasks: vec![task] }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Great Fairy Fountains".to_string(), heading: None, tasks: vec![task] }],
     }])
 }
 
@@ -44,8 +45,8 @@ mod tests {
         let v: Vec<Card> = lower(&quests(&Plan::default()).unwrap()).unwrap();
         let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
         assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str()), ("OOTRR_GreatFairies", Kind::Single, "Great Fairies", "Great Fairy Fountains"));
-        assert_eq!(c.body, "Great Fairies wait in hidden fountains across Hyrule.\nSeek them out and receive their gifts.");
-        assert_eq!(c.lines, [Line::Shown(format!("Blessings: {}/6", number_tag("OOTRR_Tally_Fairies").unwrap()))]);
+        assert_eq!(c.body, "Great Fairies wait in hidden fountains across Hyrule.\nLink may seek them out to receive their blessings.");
+        assert_eq!(c.lines, [Line::Shown(format!("Blessings: {} of 6", number_tag("OOTRR_Tally_Fairies").unwrap()))]);
         assert_eq!(c.tallies, [Tally { name: "Fairies".to_string(), flags: VISITS.map(str::to_string).to_vec(), goal: Some(6) }]);
         assert_eq!(c.done, Rule::all([("OOTRR_Tally_Fairies_Goal_Exp".to_string(), true)]));
     }

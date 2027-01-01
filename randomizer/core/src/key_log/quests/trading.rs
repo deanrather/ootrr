@@ -26,14 +26,15 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Trading".to_string(),
-        description: "People all over Hyrule are waiting for something special.\nFind each item and bring it to the one who needs it.".to_string(),
+        description: "Folks across Hyrule are searching for rare keepsakes.\nLink can pass each one along to the one who needs it.".to_string(),
+        heading: None,
         intro: false,
         unlock: Some(unlock_exp(ID)),
         done_override: None,
         least: vec![AtLeast::new(&unlock_exp(ID), &flag_name(&seen), 1)],
         tallies: vec![seen, given],
         any: ITEMS.iter().map(|i| AnyOf::new(&found(i), &[&format!("IsGet.Item_{i}"), &flag(i)])).collect(),
-        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Adult Trading".to_string(), tasks }],
+        objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Hyrule's Keepsakes".to_string(), heading: None, tasks }],
     }])
 }
 
@@ -51,9 +52,9 @@ mod tests {
     fn feat_trading_is_one_card_that_counts_items_discovered_and_gifted() {
         let v: Vec<Card> = made(true);
         let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
-        assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str(), c.intro), ("OOTRR_Trading", Kind::Single, "Trading", "Adult Trading", false));
-        assert_eq!(c.body, "People all over Hyrule are waiting for something special.\nFind each item and bring it to the one who needs it.");
-        let line = |what: &str, int: &str| -> Line { Line::Shown(format!("{what}: {}/10", number_tag(int).unwrap())) };
+        assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str(), c.intro), ("OOTRR_Trading", Kind::Single, "Trading", "Hyrule's Keepsakes", false));
+        assert_eq!(c.body, "Folks across Hyrule are searching for rare keepsakes.\nLink can pass each one along to the one who needs it.");
+        let line = |what: &str, int: &str| -> Line { Line::Shown(format!("{what}: {} of 10", number_tag(int).unwrap())) };
         assert_eq!(c.lines, [line("Discovered", "OOTRR_Tally_TradeFound"), line("Gifted", "OOTRR_Tally_TradeGiven")]);
         assert_eq!(ITEMS.map(flag).as_slice(), flags());
         let [seen, given] = c.tallies.as_slice() else { panic!("{} tallies", c.tallies.len()) };
