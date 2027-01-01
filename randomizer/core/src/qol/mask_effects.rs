@@ -9,6 +9,7 @@ use crate::difficulty::regen::{counter, ADD, IDLE};
 use crate::difficulty::spawn::{LESS_S32, PARALLEL, ROOT as SCHEDULER};
 use crate::enemy_health_bars::move_int_plug_to_group5 as int_link;
 use crate::error::{Error as E, Res};
+use crate::no_knockback::{FILES as REACTIONS, INPUT, SETTERS, WAIT_VERB};
 use crate::qol::bunny::{Mode, ADULT_SCALE, IS_CHILD, JUMP, OPEN, WORN};
 use crate::sarc;
 use crate::settings::Setting;
@@ -16,7 +17,7 @@ use crate::settings::Setting;
 pub const NUM: u16 = 774;
 pub const SETTING: &str = "mask_effects";
 pub const LABEL: &str = "Mask effects";
-pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run. Zora Mask: swim faster. Mask of Truth: refill your magic meter every few seconds. Spooky Mask: float through jumps and falls, and take no fall damage. Skull Mask: enemies that hit you get hurt too. Keaton Mask: earn a rupee every second while you move.";
+pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run. Zora Mask: swim faster. Mask of Truth: refill your magic meter every few seconds. Spooky Mask: float through jumps and falls, and take no fall damage. Skull Mask: enemies that hit you get hurt too. Keaton Mask: earn a rupee every second while you move. Gerudo Mask: hits don't knock you back, and you backflip and sidehop farther.";
 pub const NOTE_SPEED: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast. Leevers and Moblins now start the battle music.";
 pub const NOTE_JUMP: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast and jump 1.5 times as far. Leevers and Moblins now start the battle music.";
 pub const NOTE_ROLL: &str = "Wearing the Goron Mask makes Link keep rolling while he runs.";
@@ -25,6 +26,7 @@ pub const NOTE_MAGIC: &str = "Wearing the Mask of Truth refills Link's magic met
 pub const NOTE_SPOOKY: &str = "Wearing the Spooky Mask makes Link float through jumps and falls and take no fall damage.";
 pub const NOTE_SKULL: &str = "Wearing the Skull Mask hurts any enemy that hits Link.";
 pub const NOTE_KEATON: &str = "Wearing the Keaton Mask gives Link a rupee every second while he moves.";
+pub const NOTE_GERUDO: &str = "Wearing the Gerudo Mask stops hits from knocking Link back and makes his backflips and sidehops 1.5 times as fast.";
 pub const HEAP_EXTRA: i32 = 0x40000;
 
 pub const GORON: &str = "Armor_Child_Mask_Goron";
@@ -86,6 +88,13 @@ pub const MOVE_MIN: f32 = 1.0;
 pub const RUPEE_FRAMES: f32 = 60.0;
 pub const RUPEES: i32 = 1;
 pub const GIVE_RUPEE: &str = "OneshotIncreaseRupee";
+
+pub const GERUDO: &str = "Armor_Child_Mask_Gerudo";
+pub const EVADE_RATE: f32 = 1.5;
+pub const EVASIONS: [(&str, &str, f32); 2] = [
+    ("AI/Player.action.backflip.module.ainb", "ExecutePlayerBackFlip", 6.8),
+    ("AI/Player.action.sidestep.module.ainb", "ExecutePlayerSideStep", 6.6),
+];
 
 pub const HEAD: &str ="QueryEquipmentUserGetStaticEquipmentGameActorLink";
 pub const IS_ACTOR: &str = "QueryCheckActorFileName";
@@ -454,6 +463,78 @@ pub fn scheduler_pack(raw: &[u8]) -> Res<Vec<u8>> {
     sarc::write(&es)
 }
 
+pub fn poise_graph(raw: &[u8], file: &str, verb: i32) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    if !a.find_els(IS_ACTOR).is_empty() {
+        return Err(E::Msg(format!("gerudo mask: {file} already checks for a mask")));
+    }
+    let hits: Vec<usize> = SETTERS.iter().flat_map(|s| a.find_els(s)).filter(|i| a.in_s32(*i, INPUT) == Some(verb)).collect();
+    let [hit] = hits.as_slice() else {
+        return Err(E::Msg(format!("gerudo mask: {file} has {} verb setters with {INPUT} {verb}, expected one", hits.len())));
+    };
+    let (parent, plug): (usize, usize) = a.parent_of(*hit)?;
+    let prefix: &str = "ootrr gerudo mask";
+    let worn: usize = add_mask_worn_check(&mut a, GERUDO, prefix)?;
+    let stand: usize = clone_leaf(&mut a, *hit, &format!("{prefix} stand"))?;
+    let pin: usize = a.find_in(stand, S32, INPUT).ok_or(E::Format("gerudo mask: the verb setter lost its input"))?;
+    a.set_in_val(S32, pin, &WAIT_VERB.to_le_bytes())?;
+    let pick: usize = selector(&mut a, &format!("{prefix} pick"), worn, stand, *hit)?;
+    a.params[parent].plugs[plug].a = pick as u32;
+    checked(&a, "gerudo mask")
+}
+
+pub fn evade_graph(raw: &[u8], action: &str, speed: f32) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    if !a.find_els(SET_SPEED).is_empty() {
+        return Err(E::Msg(format!("gerudo mask: the graph of {action} already sets the speed")));
+    }
+    let node: usize = match a.find_els(action).as_slice() {
+        [one] => *one,
+        _ => return Err(E::Msg(format!("gerudo mask: the graph does not have exactly one {action}"))),
+    };
+    let (parent, plug): (usize, usize) = a.parent_of(node)?;
+    let prefix: &str = "ootrr gerudo mask";
+    let worn: usize = add_mask_worn_check(&mut a, GERUDO, prefix)?;
+    let mut by_mask = |name: &str, on: f32, off: f32| -> Res<usize> {
+        a.add_node(
+            &Spec::query(SELECT, &format!("{prefix} {name}"))
+                .linked(BOOL, "Bool", worn, 0)
+                .constant(F32, "A", on.to_le_bytes().to_vec())
+                .constant(F32, "B", off.to_le_bytes().to_vec())
+                .out(F32, "F32"),
+        )
+    };
+    let rate: usize = by_mask("rate", EVADE_RATE, 1.0)?;
+    let limit: usize = by_mask("limit", speed * EVADE_RATE, OPEN)?;
+    let now: usize = a.add_node(&Spec::query(SPEED, &format!("{prefix} speed")).out(F32, "SpeedMps"))?;
+    let fast: usize = a.add_node(&Spec::query(MUL, &format!("{prefix} fast")).linked(F32, "InputA", now, 0).linked(F32, "InputB", rate, 0).out(F32, "Result"))?;
+    let cap: usize = a.add_node(&Spec::query(MIN, &format!("{prefix} cap")).linked(F32, "a", fast, 0).linked(F32, "b", limit, 0).out(F32, "F32"))?;
+    let set: usize = a.add_node(&Spec::node(SET_SPEED, &format!("{prefix} set")).linked(F32, "SpeedMps", cap, 0))?;
+    let both: usize = a.add_node(
+        &Spec::composite(PARALLEL, &format!("{prefix} both"))
+            .prop(S32, "EndPolicy", vec![0; 4])
+            .prop(S32, "ResultPolicy", vec![0; 4])
+            .kid(node, "")
+            .kid(set, ""),
+    )?;
+    a.params[parent].plugs[plug].a = both as u32;
+    checked(&a, "gerudo mask")
+}
+
+pub fn warrior_pack(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
+    let missing = |file: &str| -> E { E::Msg(format!("gerudo mask: the player pack has no {file}")) };
+    for (file, verb) in REACTIONS {
+        let g: Vec<u8> = poise_graph(&sarc::get(&es, file).ok_or_else(|| missing(file))?.data, file, verb)?;
+        sarc::set(&mut es, file, g);
+    }
+    for (file, action, speed) in EVASIONS {
+        let g: Vec<u8> = evade_graph(&sarc::get(&es, file).ok_or_else(|| missing(file))?.data, action, speed)?;
+        sarc::set(&mut es, file, g);
+    }
+    sarc::write(&es)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -508,6 +589,8 @@ mod tests {
         assert!(o.notes().contains(&NOTE_SPOOKY.to_string()));
         assert!(o.notes().contains(&NOTE_SKULL.to_string()));
         assert!(o.notes().contains(&NOTE_KEATON.to_string()));
+        assert!(o.notes().contains(&NOTE_GERUDO.to_string()));
+        assert!(NOTE_GERUDO.contains(&format!("{EVADE_RATE} times")));
         assert!(NOTE_SWIM.contains(&format!("{SWIM_RATE} times")));
         let d: difficulty::Opts = difficulty::read(&on, &mut bad);
         assert!(d.battle_bgm && d.packs() && !d.no_bottles);
@@ -942,6 +1025,92 @@ mod tests {
             copies.push(files);
         }
         assert_eq!(copies[0], copies[1], "both packs carry the same hit graphs");
+    }
+
+    #[test]
+    fn the_gerudo_mask_stands_through_hits_and_evades_faster_only_while_worn() {
+        let Some(mut rf) = game() else { return };
+        let plain: qol::Opts = qol::Opts { gear_cycle: true, low_health: true, ..qol::Opts::default() };
+        let off: Vec<Out> = qol::stage(&mut rf, &plain, &|_: &str| None).unwrap();
+        let outs: Vec<Out> = qol::stage(&mut rf, &qol::Opts { mask_effects: true, ..plain }, &|_: &str| None).unwrap();
+        let worn = |a: &Ainb, gate: usize| {
+            assert_eq!(a.el_name(gate), BOTH);
+            assert_eq!(a.in_str(source(a, gate, "ValueA"), "ActorFileName"), Some(GERUDO));
+            assert_eq!(a.in_str(source(a, gate, "ValueB"), "GameDataFullName"), Some(WORN));
+        };
+        let link = |a: &Ainb, node: usize, pin: &str| -> usize { usize::try_from(number(a, node, pin).0).unwrap() };
+        let files: Vec<&str> = REACTIONS.iter().map(|x| x.0).chain(EVASIONS.iter().map(|x| x.0)).collect();
+        let mut copies: Vec<Vec<Vec<u8>>> = Vec::new();
+        for (path, actor) in bunny::PACKS {
+            let hits: Vec<&Out> = outs.iter().filter(|x| x.path == path).collect();
+            assert_eq!(hits.len(), 1, "{path} is staged once");
+            let without: Vec<Entry> = sarc::parse(&rf.zs.decompress(&off.iter().find(|x| x.path == path).unwrap().z).unwrap()).unwrap();
+            let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(path).unwrap()).unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&hits[0].z).unwrap()).unwrap();
+            let mut t: Rst = rsizetable::load(&mut rf).unwrap();
+            let before: Vec<u32> = files.iter().map(|f| t.get(f).unwrap()).collect();
+            staging::grow_out(&mut rf, &mut t, hits[0]).unwrap();
+            for (file, size) in files.iter().zip(before) {
+                assert!(t.get(file).unwrap() > size, "{actor} {file}");
+                assert_eq!(sarc::get(&without, file).unwrap().data, sarc::get(&vanilla, file).unwrap().data, "{actor} {file} without the setting");
+            }
+            let data: Vec<Vec<u8>> = files.iter().map(|f| sarc::get(&es, f).unwrap().data.clone()).collect();
+            for ((file, verb), new) in REACTIONS.into_iter().zip(&data) {
+                let old: Ainb = Ainb::parse(&sarc::get(&vanilla, file).unwrap().data).unwrap();
+                let a: Ainb = Ainb::parse(new).unwrap();
+                assert!(audit(&a).is_empty(), "{actor} {file}");
+                let setter = |g: &Ainb| -> usize { SETTERS.iter().flat_map(|s| g.find_els(s)).find(|i| g.in_s32(*i, INPUT) == Some(verb)).unwrap() };
+                let hit: usize = setter(&a);
+                let (parent, plug): (usize, usize) = old.parent_of(setter(&old)).unwrap();
+                let pick: usize = a.params[parent].plugs[plug].a as usize;
+                assert_eq!((a.el_type(pick), a.prop_s32(pick, "CalculateTiming"), a.prop_bool(pick, "IsNoSelectWhenChildBusy")), (7, Some(0), Some(false)));
+                let stand: usize = kid(&a, pick, "True");
+                assert_eq!((kid(&a, pick, "False"), a.in_s32(stand, INPUT)), (hit, Some(WAIT_VERB)), "{file}");
+                assert_eq!((a.el_name(stand), pins(&a, stand)), (a.el_name(hit), pins(&a, hit)), "{file}");
+                worn(&a, source(&a, pick, "Input"));
+                assert!(poise_graph(new, file, verb).is_err(), "a second patch is refused");
+                let god: Ainb = Ainb::parse(&crate::no_knockback::patch_graph(new, file, verb, WAIT_VERB).unwrap()).unwrap();
+                assert_eq!((god.in_s32(hit, INPUT), god.in_s32(stand, INPUT)), (Some(WAIT_VERB), Some(WAIT_VERB)), "{file} with God mode");
+            }
+            for ((file, action, speed), new) in EVASIONS.into_iter().zip(&data[REACTIONS.len()..]) {
+                let old: Ainb = Ainb::parse(&sarc::get(&vanilla, file).unwrap().data).unwrap();
+                let a: Ainb = Ainb::parse(new).unwrap();
+                assert!(audit(&a).is_empty(), "{actor} {file}");
+                let (parent, plug): (usize, usize) = old.parent_of(old.find_els(action)[0]).unwrap();
+                assert_eq!(old.pool.get(old.params[parent].plugs[plug].b), Some("Jump"), "{file}");
+                let both: usize = a.params[parent].plugs[plug].a as usize;
+                assert_eq!((a.el_type(both), kids(&a, both)), (PARALLEL, vec![action, SET_SPEED]), "{file}");
+                assert_eq!((a.prop_s32(both, "EndPolicy"), a.prop_s32(both, "ResultPolicy")), (Some(0), Some(0)));
+                let cap: usize = link(&a, a.find_els(SET_SPEED)[0], "SpeedMps");
+                let (fast, limit): (usize, usize) = (link(&a, cap, "a"), link(&a, cap, "b"));
+                let rate: usize = link(&a, fast, "InputB");
+                assert_eq!((a.el_name(cap), a.el_name(fast), a.el_name(link(&a, fast, "InputA"))), (MIN, MUL, SPEED), "{file}");
+                assert_eq!((number(&a, rate, "A").1, number(&a, rate, "B").1), (1.5, 1.0), "{file}");
+                assert_eq!((number(&a, limit, "A").1, number(&a, limit, "B").1), (speed * 1.5, OPEN), "{file}");
+                for node in [rate, limit] {
+                    worn(&a, source(&a, node, "Bool"));
+                }
+                assert!(evade_graph(new, action, speed).is_err(), "a second patch is refused");
+            }
+            copies.push(data);
+        }
+        assert_eq!(copies[0], copies[1], "both packs carry the same graphs");
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(bunny::FILE).unwrap()).unwrap();
+        let speeds: Vec<(String, f32)> = es
+            .iter()
+            .filter(|e| e.name.ends_with("PlayerGameParam.bgyml"))
+            .flat_map(|e| {
+                let y: Byml = Byml::parse(&e.data).unwrap();
+                ["BackFlipSpeed", "SideStepSpeed"].into_iter().filter_map(move |k| match y.root.get(k) {
+                    Some(crate::byml::Node::F32(v)) => Some((k.to_string(), *v)),
+                    _ => None,
+                })
+            })
+            .collect();
+        for (key, want) in [("BackFlipSpeed", EVASIONS[0].2), ("SideStepSpeed", EVASIONS[1].2)] {
+            let found: Vec<f32> = speeds.iter().filter(|x| x.0 == key).map(|x| x.1).collect();
+            assert!(!found.is_empty() && found.iter().all(|v| *v == want), "{key} {found:?}");
+        }
     }
 
     #[test]

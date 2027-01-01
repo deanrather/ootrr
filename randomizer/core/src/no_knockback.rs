@@ -92,12 +92,22 @@ mod tests {
 
     #[test]
     fn a_god_mode_build_carries_the_zero_damage_and_the_wait_verbs_in_every_player_pack() {
+        god_build(false);
+    }
+
+    #[test]
+    fn a_god_mode_build_with_mask_effects_still_has_no_knockback_in_any_player_pack() {
+        god_build(true);
+    }
+
+    fn god_build(masks: bool) {
         let Some(root) = dump() else { return };
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let mut s: crate::settings::Settings = crate::settings::Settings::default();
         s.set(crate::difficulty::HURT, crate::settings::Value::s("god")).unwrap();
+        s.set(crate::qol::mask_effects::SETTING, crate::settings::Value::Bool(masks)).unwrap();
         let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "god build", &crate::slice::generate::GenOpts::default()).unwrap();
-        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/god_mods").join(std::process::id().to_string());
+        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/god_mods").join(format!("{}-{masks}", std::process::id()));
         let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &root, &load, "ootrr-god", crate::modpack::Host::Eden).unwrap();
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         for pack in PACKS {
@@ -107,6 +117,8 @@ mod tests {
                 let a: Ainb = Ainb::parse(&sarc::get(&es, file).unwrap().data).unwrap();
                 assert_eq!(count(&a, from), 0, "{pack} {file} still plays the knockback verb");
                 assert!(count(&a, WAIT_VERB) > 0, "{pack} {file}");
+                let masked: bool = masks && !pack.contains("Player_Base");
+                assert_eq!(a.find_els(crate::qol::mask_effects::IS_ACTOR).len(), usize::from(masked), "{pack} {file} carries the Gerudo Mask edit");
             }
             let old: Vec<Entry> = sarc::parse(&rf.read_zs(pack).unwrap()).unwrap();
             let was: &[u8] = &sarc::get(&old, crate::difficulty::hurt::FILE).unwrap().data;
