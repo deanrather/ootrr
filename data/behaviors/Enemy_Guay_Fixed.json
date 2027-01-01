@@ -51,52 +51,6 @@
         "recovery": 48,
         "recover_as": "Walk"
       }
-    },
-    {
-      "op": "behavior",
-      "id": "ember_spit",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "FireSpit",
-        "chance": 36,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "FireBall",
-        "bone": "Jaw",
-        "charge": 36,
-        "charge_as": "Walk_Attacker",
-        "charge_fx": "Attack",
-        "speed": 11.0,
-        "damage": 2,
-        "element": "fire",
-        "elink_user": "Twinrova_Bullet_FireBullet",
-        "recovery": 48,
-        "recover_as": "Walk"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "storm_crow",
-      "card": "overhead_strike",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "Storm",
-        "chance": 43,
-        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
-        "donor_projectile": "PhantomGanon_Bullet_Thunder",
-        "slot": "Thunder",
-        "tell_as": "Walk_Attacker",
-        "tell_frames": 55,
-        "charge_fx": "Attack",
-        "fire_at": 36,
-        "height": 3.5,
-        "drop_speed": 10.0,
-        "damage": 4,
-        "spare_enemies": true,
-        "recovery": 48,
-        "recover_as": "Walk"
-      }
     }
   ]
 }

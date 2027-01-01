@@ -1,10 +1,9 @@
 use super::super::{stage_many, Applied};
-use super::combat::slot_hash;
 use super::*;
 use crate::fight::recipe::{parse, Layers, Recipe};
 
 const KINDS: [&str; 2] = ["Enemy_Guay", "Enemy_Guay_Fixed"];
-const MOVES: [&str; 4] = ["Double", "Plunge", "FireSpit", "Storm"];
+const MOVES: [&str; 2] = ["Double", "Plunge"];
 const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
 const COUNTER: &str = "ExecuteGenericCounter";
 const RETURN_HOME: i32 = 208;
@@ -75,7 +74,7 @@ fn component(es: &[Entry], from: &str, key: &str) -> By {
 fn feat_guay_recipes_are_registered_and_share_one_moveset() {
     let [guay, fixed]: [Recipe; 2] = KINDS.map(shipped);
     assert_eq!(guay.enhanced, fixed.enhanced);
-    assert_eq!(guay.enhanced.len(), 5);
+    assert_eq!(guay.enhanced.len(), 3);
     for enemy in KINDS {
         assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy), "{enemy}");
     }
@@ -103,7 +102,7 @@ fn feat_guay_enhanced_graphs_audit_clean_in_every_pack_and_keep_the_vanilla_file
     for enemy in KINDS {
         let (es, ap): (Vec<Entry>, Applied) = built(&mut rf, enemy, true);
         assert!(ap.notes.is_empty(), "{enemy} {:?}", ap.notes);
-        assert!(ap.extra_packs.len() >= 2, "{enemy}");
+        assert!(ap.extra_packs.is_empty(), "{enemy}");
         let mut seen: usize = 0;
         for e in ap.entries.iter().chain(ap.extra_packs.iter().flat_map(|p| &p.entries)).filter(|e| e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();
@@ -140,14 +139,11 @@ fn feat_guay_fight_dispatches_every_move_without_the_flight_home() {
 }
 
 #[test]
-fn feat_guay_params_hold_both_shooter_slots_and_the_longer_battle_distance() {
+fn feat_guay_params_hold_the_longer_battle_distance() {
     let Some(mut rf) = romfs() else { return };
     for enemy in KINDS {
         let (es, ap): (Vec<Entry>, Applied) = built(&mut rf, enemy, true);
         let actor: String = pk::actor_file(enemy);
-        let shooter: By = component(&ap.entries, &actor, "ShooterRef");
-        let slots: Vec<Option<u32>> = shooter.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap().iter().map(slot_hash).collect();
-        assert_eq!(slots, ["FireBall", "Thunder"].map(|s| Some(murmur3_32(s.as_bytes(), 0))), "{enemy}");
         let table = |es: &[Entry]| -> Option<Nd> {
             let gpt: String = refd_opt(es, &actor, "Components/GameParameterTableRef").unwrap();
             component(es, &gpt, "EnemyCommonParam").root.get("KeepBattleDistance").cloned()
