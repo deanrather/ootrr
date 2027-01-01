@@ -173,7 +173,7 @@ fn find_volley(a: &Ainb) -> Res<Volley> {
     })
 }
 
-fn busy_counter(seed: &str, frames: f32) -> Spec<'_> {
+pub(super) fn busy_counter(seed: &str, frames: f32) -> Spec<'_> {
     let mut s: Spec = counter(seed, frames);
     for x in s.props.iter_mut().filter(|x| x.1 == "ResultBeforeFinish") {
         x.2 = BUSY.to_le_bytes().to_vec();
@@ -181,7 +181,7 @@ fn busy_counter(seed: &str, frames: f32) -> Spec<'_> {
     s
 }
 
-fn steps_of<'a>(seed: &'a str, steps: &[usize]) -> Spec<'a> {
+pub(super) fn steps_of<'a>(seed: &'a str, steps: &[usize]) -> Spec<'a> {
     let mut s: Spec = run_of(seed, steps, false);
     for x in s.props.iter_mut().filter(|x| x.1 == "IsUpdateNextInFrame") {
         x.2 = flag(true);
@@ -194,7 +194,7 @@ fn drawn(a: &mut Ainb, seed: &str, chance: i32, yes: usize, no: usize) -> Res<us
     gated(a, seed, roll, yes, no)
 }
 
-fn gated(a: &mut Ainb, seed: &str, when: usize, yes: usize, no: usize) -> Res<usize> {
+pub(super) fn gated(a: &mut Ainb, seed: &str, when: usize, yes: usize, no: usize) -> Res<usize> {
     let gate: String = format!("{seed} gate");
     let mut s: Spec = hook::switch(&gate, when, yes, no);
     for x in s.props.iter_mut().filter(|x| x.1 == "IsNoSelectWhenChildBusy") {

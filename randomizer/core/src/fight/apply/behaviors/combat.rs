@@ -1428,9 +1428,9 @@ const ENEMY_ONLY_SENSORS: [(&str, &str, &str, &str); 2] = [
     ("CColSensorNamePathAry", "LayerHitMask", "AttackAllReceipt", "EnemyAttackReceipt"),
 ];
 
-fn already_spares(base: &[Entry], set: &Nd) -> bool {
+fn already_spares(base: &[Entry], set: &str) -> bool {
     ENEMY_ONLY_SENSORS.iter().all(|&(list, field, _, to)| {
-        let rows: &[Nd] = set.get(list).and_then(Nd::as_arr).unwrap_or_default();
+        let rows: Vec<Nd> = inherited_rows(base, set, list).unwrap_or_default();
         !rows.is_empty()
             && rows.iter().all(|row| {
                 row.get("FilePath")
@@ -1448,12 +1448,13 @@ fn spare_other_enemies(base: &[Entry], donor: &str, name: &str, out: &mut Vec<En
     let physics_old: String = refd_opt(base, &pk::actor_file(donor), "Components/PhysicsRef").ok_or_else(missing)?;
     let set_old: String = refd_opt(base, &physics_old, "ControllerSetPath").ok_or_else(missing)?;
     let mut set: By = By::parse(&find_entry(base, &set_old)?.data)?;
-    if already_spares(base, &set.root) {
+    if already_spares(base, &set_old) {
         return Ok(());
     }
     for (list, field, from, to) in ENEMY_ONLY_SENSORS {
         let mut narrowed: usize = 0;
-        for (i, row) in set.root.get_mut(list).and_then(Nd::as_arr_mut).ok_or_else(missing)?.iter_mut().enumerate() {
+        let mut rows: Vec<Nd> = inherited_rows(base, &set_old, list).ok_or_else(missing)?;
+        for (i, row) in rows.iter_mut().enumerate() {
             let Some(old) = row.get("FilePath").and_then(Nd::as_str).and_then(resolve_ref) else {
                 continue;
             };
@@ -1475,6 +1476,7 @@ fn spare_other_enemies(base: &[Entry], donor: &str, name: &str, out: &mut Vec<En
         if narrowed == 0 {
             return Err(missing().into());
         }
+        set.root.set(list, Nd::Arr(rows));
     }
     let set_new: String = format!("Phive/ControllerSetParam/{name}.phive__ControllerSetParam.bgyml");
     let physics_new: String = format!("Component/Physics/{name}.engine__component__PhysicsParam.bgyml");
@@ -1486,11 +1488,11 @@ fn spare_other_enemies(base: &[Entry], donor: &str, name: &str, out: &mut Vec<En
     Ok(())
 }
 
-fn body_rows(es: &[Entry], set: &str) -> Option<Vec<Nd>> {
+fn inherited_rows(es: &[Entry], set: &str, list: &str) -> Option<Vec<Nd>> {
     let y: By = By::parse(&es.iter().find(|e| e.name == set)?.data).ok()?;
-    match y.root.get(BODY_ROWS).and_then(Nd::as_arr) {
+    match y.root.get(list).and_then(Nd::as_arr) {
         Some(rows) => Some(rows.to_vec()),
-        None => body_rows(es, &resolve_ref(y.root.get("$parent").and_then(Nd::as_str)?)?),
+        None => inherited_rows(es, &resolve_ref(y.root.get("$parent").and_then(Nd::as_str)?)?, list),
     }
 }
 
@@ -1510,7 +1512,7 @@ fn ignore_water(base: &[Entry], donor: &str, name: &str, out: &mut Vec<Entry>, r
     let Some(set_old) = refd_opt(&all, &physics_old, "ControllerSetPath") else {
         return Ok(());
     };
-    let Some(mut rows) = body_rows(&all, &set_old) else {
+    let Some(mut rows) = inherited_rows(&all, &set_old, BODY_ROWS) else {
         return Ok(());
     };
     let mut changed: usize = 0;
@@ -3316,6 +3318,55 @@ mod tests {
             Some(Nd::Hash(rates)) => rates.clone(),
             other => panic!("DamageRates is {other:?}"),
         }
+    }
+
+    fn spared(rf: &mut Romfs, donor: &str) -> (Vec<Entry>, Vec<Entry>) {
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(donor)).unwrap()).unwrap();
+        let mut out: Vec<Entry> = Vec::new();
+        let mut refs: Vec<(&str, String)> = Vec::new();
+        spare_other_enemies(&es, donor, "Spared", &mut out, &mut refs).unwrap();
+        assert_eq!(refs, [("PhysicsRef", "?Component/Physics/Spared.engine__component__PhysicsParam.bgyml".to_string())]);
+        assert_eq!(out.len(), 4);
+        (es, out)
+    }
+
+    #[test]
+    fn feat_spare_other_enemies_edits_only_the_sensor_paths_of_the_beamos_beam() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let (es, out): (Vec<Entry>, Vec<Entry>) = spared(&mut rf, "BeamosBeam");
+        let mut set: By = By::parse(&find_entry(&es, "Phive/ControllerSetParam/BeamosBeam.phive__ControllerSetParam.bgyml").unwrap().data).unwrap();
+        for (from, to) in [
+            ("Work/Phive/RigidBodySensorParam/BeamosBeam_Atk_0.phive__RigidBodySensorParam.gyml", "Work/Phive/RigidBodySensorParam/Spared_EnemyAttack_0.phive__RigidBodySensorParam.gyml"),
+            ("Work/Phive/ContactCollectionSensorParam/BeamosAttackReceipt.phive__ContactCollectionSensorParam.gyml", "Work/Phive/ContactCollectionSensorParam/Spared_EnemyAttackReceipt_0.phive__ContactCollectionSensorParam.gyml"),
+        ] {
+            assert_eq!(replace_exact_str(&mut set.root, from, to), 1);
+        }
+        assert_eq!(find_entry(&out, "Phive/ControllerSetParam/Spared.phive__ControllerSetParam.bgyml").unwrap().data, set.write().unwrap());
+    }
+
+    #[test]
+    fn bug_spare_other_enemies_narrows_sensor_lists_inherited_from_the_parent() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let donor: &str = "Enemy_DungeonBoss_Barinade_Beam";
+        let (es, out): (Vec<Entry>, Vec<Entry>) = spared(&mut rf, donor);
+        let was: By = By::parse(&find_entry(&es, &format!("Phive/ControllerSetParam/{donor}.phive__ControllerSetParam.bgyml")).unwrap().data).unwrap();
+        let now: By = By::parse(&find_entry(&out, "Phive/ControllerSetParam/Spared.phive__ControllerSetParam.bgyml").unwrap().data).unwrap();
+        for (list, field, _, to) in ENEMY_ONLY_SENSORS {
+            assert!(was.root.get(list).is_none(), "{list}");
+            let [row] = now.root.get(list).and_then(Nd::as_arr).unwrap() else { panic!("{list}") };
+            let path: String = resolve_ref(row.get("FilePath").and_then(Nd::as_str).unwrap()).unwrap();
+            let sensor: By = By::parse(&find_entry(&out, &path).unwrap().data).unwrap();
+            assert_eq!(sensor.root.get(field).and_then(Nd::as_str), Some(to));
+        }
+        assert_eq!(now.root.get("$parent"), was.root.get("$parent"));
     }
 
     #[test]

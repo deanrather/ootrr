@@ -22,6 +22,7 @@ mod selector_row;
 mod skulltula;
 mod spin;
 mod steer;
+mod tailpasaran;
 mod taunt_lure;
 mod weapon_vfx;
 #[cfg(test)]
@@ -920,6 +921,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
         params: TAILPASARAN_SURGE_PARAMS,
         heap_extra: 0,
     },
+    tailpasaran::CARD,
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -1224,6 +1226,7 @@ pub(super) fn apply(
         "skullwalltula_floor_mode" => combat::apply_skullwalltula_floor_mode(def, base_pack, rf, n, st, at, values),
         "tailpasaran_land_mode" => apply_tailpasaran_land_mode(def, base_pack, n, st, at, values),
         "tailpasaran_surge" => apply_tailpasaran_surge(def, base_pack, n, st, at, values),
+        "tailpasaran_laser" => tailpasaran::apply(base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -4143,7 +4146,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 94);
+        assert_eq!(all.len(), 95);
         assert_eq!(find("attack_ward").unwrap().params.len(), 6);
         assert_eq!(category_of("attack_ward"), "Combat & Attacks");
         assert_eq!(find("action_cap").unwrap().params.len(), 4);
@@ -4164,6 +4167,7 @@ mod tests {
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
         assert_eq!(find("tailpasaran_land_mode").unwrap().params.len(), 5);
         assert_eq!(find("tailpasaran_surge").unwrap().params.len(), 6);
+        assert_eq!(find("tailpasaran_laser").unwrap().params.len(), 8);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 13);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));

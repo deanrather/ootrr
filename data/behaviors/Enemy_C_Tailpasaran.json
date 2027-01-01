@@ -41,6 +41,21 @@
         "slow_speed": 0.6,
         "bout_ticks": 300.0
       }
+    },
+    {
+      "op": "behavior",
+      "id": "laser",
+      "card": "tailpasaran_laser",
+      "values": {
+        "chance": 35,
+        "min_dist": 4.0,
+        "charge_frames": 100.0,
+        "lock_frames": 40.0,
+        "fire_frames": 50.0,
+        "recovery_frames": 60.0,
+        "range": 15.0,
+        "damage": 4
+      }
     }
   ]
 }
