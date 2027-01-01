@@ -173,6 +173,8 @@ pub fn checks(d: &Ed, e: &Entry, p: &Pl) -> Vec<String> {
         ws.push(w);
     } else if !plan::holds(d, k, p) {
         ws.push(W::Percher);
+    } else if !ed::leash_ok(k, p) {
+        ws.push(W::FitVoid);
     } else if !plan::rails(k, p) {
         ws.push(W::FitRail);
     }

@@ -112,7 +112,7 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
         let first: &str = overrides.get(&format!("extra/gate/{:02}/0", g.id)).map(|s| s.as_str()).unwrap_or_else(|| spot_kind(g, 0));
         match first {
             HAND | MOB_CLASS if g.more.is_empty() => {
-                let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(g.spot, turn(g), raws, &seed);
+                let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(g.spot, turn(g), raws, &seed, None);
                 add.push(body.clone());
                 add.extend(hands.iter().cloned());
                 ring = hands;
@@ -132,7 +132,7 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
                     let base_k: &str = spot_kind(g, j);
                     let k: &str = overrides.get(&format!("extra/gate/{:02}/{j}", g.id)).map(|x| x.as_str()).unwrap_or(base_k);
                     let mut n: Node = if k == HAND || k == MOB_CLASS {
-                        let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(*at, turn_from(g, *at), raws, &s);
+                        let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(*at, turn_from(g, *at), raws, &s, None);
                         add.extend(hands.iter().cloned());
                         ring.extend(hands);
                         body

@@ -702,7 +702,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf as PB;
 
-    use crate::enemy_rando::{data as ed, plan::Pick, write as ew};
+    use crate::enemy_rando::{data as ed, plan::Pick, swap_plando as sp, write as ew};
     use crate::gerudo_card::multi_of;
 
     fn game() -> Option<Romfs> {
@@ -814,7 +814,8 @@ mod tests {
         for h in [0x57aa_2b57_6f61_d495_u64, 0x95c6_281c_edf2_6cef] {
             let p: &ed::Placement = d.placements.iter().find(|p| p.hash == Some(h)).unwrap();
             let pick: Pick = Pick { id: p.id.clone(), hash: h, map: p.map.clone(), from: p.kind.clone(), to: MOB_CLASS.to_string() };
-            let mut outs: Vec<Out> = ew::write(&mut rf, &none, &[pick]).unwrap().outs;
+            let told: sp::Entry = sp::Entry { map: None, hash: h, kind: MOB_CLASS.to_string(), at: None, yaw: None };
+            let mut outs: Vec<Out> = ew::write_forced(&mut rf, &none, &[pick], &[told]).unwrap().outs;
             let before: Vec<Out> = outs.clone();
             assert!(stage(&mut rf, &none, &mut outs).unwrap() >= 1);
             for o in outs.iter().filter(|o| o.path.starts_with("Banc/") && o.path.ends_with("_Static.bcett.byml.zs")) {

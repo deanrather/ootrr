@@ -1,8 +1,9 @@
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::{PI, TAU};
 
 use crate::byml::Node;
 use crate::custom_enemies::dead_hand as dh;
 use crate::difficulty::ambush::{actor, euler, fresh, Frame};
+use crate::difficulty::ground::Ground as Gr;
 use crate::difficulty::wake;
 
 pub const HAND: &str = "Enemy_DeadHand";
@@ -16,6 +17,14 @@ pub const SEED: &str = "ootrr special encounters";
 pub const GROUPS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
 pub const RING: f32 = 3.0;
 pub const APPEAR: f32 = 3.5;
+pub const HANDS: usize = 6;
+pub const LEASH: f32 = 4.5;
+const ORDERS: [i32; HANDS - 1] = [2, 2, 3, 3, 3];
+const HAND_STEPS: [f32; 4] = [1.0, 0.75, 0.5, 0.25];
+const HAND_BAND: f32 = 2.0;
+const HAND_CLEAR: f32 = 0.25;
+const LEASH_BAND: f32 = 1.0;
+const LEASH_RAYS: [(usize, f32); 2] = [(8, 1.0), (4, 0.5)];
 pub const NOTE: &str = "Special encounters: Dead Hand waits in the Hyrule Field and Death Mountain holes, an Iron Knuckle patrols Hyrule Field, Like Likes and Octoroks guard Lake Hylia, Guays flock over child Hyrule Field, Mad Scrubs hide near Lon Lon Ranch, and long-sight Beamos line the adult Temple of Time.";
 
 fn next(raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> u64 {
@@ -39,24 +48,58 @@ fn reference(src: u64, dst: u64) -> Node {
     l
 }
 
-pub fn dead_hand_nodes(at: [f32; 3], turn: f32, raws: &[&[u8]], seed: &str) -> (Node, Vec<Node>) {
+pub fn ring() -> Vec<([f32; 3], f32, (&'static str, Node))> {
+    (0..HANDS)
+        .map(|i| {
+            let a: f32 = i as f32 * TAU / HANDS as f32;
+            let face: f32 = if a >= PI { TAU - a } else { -a };
+            let dynamic: (&str, Node) = match i.checked_sub(1) {
+                None => ("DeadHandHand_IsEnableAppearDelay", Node::Bool(false)),
+                Some(j) => ("DeadHandHand_AppearOrderNum", Node::I32(ORDERS[j])),
+            };
+            ([RING * a.sin(), 0.0, -RING * a.cos()], face, dynamic)
+        })
+        .collect()
+}
+
+pub fn hand_spot(ring: &Frame, off: [f32; 3], ground: Option<&Gr>) -> [f32; 3] {
+    let at: [f32; 3] = ring.at;
+    let Some(gr) = ground.filter(|g| g.floor_near(at[0], at[1], at[2], HAND_BAND, HAND_BAND).is_some()) else {
+        return ring.point(off);
+    };
+    for f in HAND_STEPS {
+        let p: [f32; 3] = ring.point([off[0] * f, off[1], off[2] * f]);
+        if let Some((fy, _)) = gr.floor_near(p[0], p[1], p[2], HAND_BAND, HAND_BAND)
+            && gr.clear([p[0], fy, p[2]]) >= HAND_CLEAR
+        {
+            return [p[0], fy, p[2]];
+        }
+    }
+    at
+}
+
+pub fn leash_floor(g: &Gr, at: [f32; 3], drop: f32) -> bool {
+    let Some((fy, _)) = g.floor_near(at[0], at[1], at[2], HAND_BAND, HAND_BAND + drop) else {
+        return false;
+    };
+    LEASH_RAYS.iter().all(|&(n, part)| {
+        (0..n).all(|i| {
+            let a: f32 = i as f32 * TAU / n as f32;
+            g.floor_near(at[0] + LEASH * part * a.sin(), fy, at[2] + LEASH * part * a.cos(), LEASH_BAND, LEASH_BAND).is_some()
+        })
+    })
+}
+
+pub fn dead_hand_nodes(at: [f32; 3], turn: f32, raws: &[&[u8]], seed: &str, ground: Option<&Gr>) -> (Node, Vec<Node>) {
     let mut taken: Vec<u64> = Vec::new();
     let body: u64 = next(raws, &mut taken, &format!("{seed} body"));
-    let ring: Frame = Frame { at, yaw: turn };
-    let spots: [([f32; 3], f32, Option<(&str, Node)>); 4] = [
-        ([0.0, 0.0, -RING], 0.0, Some(("DeadHandHand_IsEnableAppearDelay", Node::Bool(false)))),
-        ([0.0, 0.0, RING], PI, Some(("DeadHandHand_AppearOrderNum", Node::I32(2)))),
-        ([-RING, 0.0, 0.0], FRAC_PI_2, Some(("DeadHandHand_AppearOrderNum", Node::I32(3)))),
-        ([RING, 0.0, 0.0], -FRAC_PI_2, Some(("DeadHandHand_AppearOrderNum", Node::I32(3)))),
-    ];
+    let frame: Frame = Frame { at, yaw: turn };
     let mut hands: Vec<Node> = Vec::new();
     let mut ids: Vec<u64> = Vec::new();
-    for (i, (off, face, dynamic)) in spots.iter().enumerate() {
+    for (i, (off, face, (k, v))) in ring().into_iter().enumerate() {
         let id: u64 = next(raws, &mut taken, &format!("{seed} hand {i}"));
-        let mut h: Node = actor(dh::MOB_HAND_CLASS, id, ring.point(*off), euler(0.0, ring.turn(*face)));
-        if let Some((k, v)) = dynamic {
-            h.set("Dynamic", Node::Map(vec![(k.to_string(), v.clone())]));
-        }
+        let mut h: Node = actor(dh::MOB_HAND_CLASS, id, hand_spot(&frame, off, ground), euler(0.0, frame.turn(face)));
+        h.set("Dynamic", Node::Map(vec![(k.to_string(), v)]));
         hands.push(h);
         ids.push(id);
     }
@@ -87,10 +130,12 @@ pub fn knight_node(at: [f32; 3], turn: f32, raws: &[&[u8]], seed: &str) -> Node 
 mod tests {
     use super::*;
     use std::collections::BTreeSet as Set;
+    use std::f32::consts::FRAC_PI_2;
     use std::path::PathBuf as PB;
 
     use crate::byml::Byml as By;
     use crate::difficulty::ambush::{text, vec3};
+    use crate::difficulty::ground::Mesh;
     use crate::difficulty::horde as hd;
     use crate::enemy_rando::data::{self as ed, Data, Placement, Scope, Source};
     use crate::enemy_rando::plan::{self as plan, Add};
@@ -128,19 +173,19 @@ mod tests {
     }
 
     #[test]
-    fn a_dead_hand_comes_with_four_hands_that_it_links_to_and_unique_hashes() {
+    fn a_dead_hand_comes_with_six_hands_that_it_links_to_and_unique_hashes() {
         let at: [f32; 3] = [148.6, 136.41, 13.7];
-        let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(at, 0.0, &[], "Test");
+        let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(at, 0.0, &[], "Test", None);
         assert_eq!(text(&body, "Gyaml"), dh::MOB_CLASS);
         assert_eq!(text(&body, "Name"), "DeadHand");
         assert_eq!(vec3(&body, "Translate"), Some(at));
         assert_eq!(body.get("Dynamic").and_then(|d| d.get("DeadHand_IsManageHandNumByLife")), Some(&Node::Bool(true)));
         assert_eq!(body.get("Dynamic").and_then(|d| d.get("DeadHand_RangeOfAppearArea")), Some(&Node::F32(APPEAR)));
         assert_eq!(body.get("Dynamic").and_then(|d| d.get("Drop__DropTable")), Some(&Node::Str("None".to_string())));
-        assert_eq!(hands.len(), 4);
+        assert_eq!(hands.len(), HANDS);
         let me: u64 = hash_of(&body).unwrap();
         let links: &[Node] = body.get("Links").unwrap().as_arr().unwrap();
-        assert_eq!(links.len(), 4);
+        assert_eq!(links.len(), 6);
         let mut hs: Vec<u64> = vec![me];
         for l in links {
             assert_eq!(l.get("Src"), Some(&Node::U64(me)));
@@ -154,23 +199,76 @@ mod tests {
         }
         hs.sort();
         hs.dedup();
-        assert_eq!(hs.len(), 5);
+        assert_eq!(hs.len(), 7);
+    }
+
+    fn slab(x: [f32; 2], z: [f32; 2], y: f32) -> Mesh {
+        Mesh { verts: vec![[x[0], y, z[0]], [x[1], y, z[0]], [x[1], y, z[1]], [x[0], y, z[1]]], faces: vec![vec![0, 1, 2, 3]], open: vec![vec![true; 4]], next: vec![vec![-1; 4]] }
+    }
+
+    #[test]
+    fn feat_six_hands_stand_every_sixty_degrees_and_rise_in_the_shadow_temple_order() {
+        let spots: Vec<([f32; 3], f32, (&str, Node))> = ring();
+        assert_eq!(spots.len(), 6);
+        for (i, (off, face, _)) in spots.iter().enumerate() {
+            let a: f32 = (i as f32 * 60.0).to_radians();
+            assert!(close(*off, [RING * a.sin(), 0.0, -RING * a.cos()], 0.001), "{i}");
+            assert!(((face + a).rem_euclid(TAU)).min(TAU - (face + a).rem_euclid(TAU)) < 0.001, "{i}");
+            let next: [f32; 3] = spots[(i + 1) % 6].0;
+            assert!(((off[0] - next[0]).hypot(off[2] - next[2]) - RING).abs() < 0.001, "{i}");
+        }
+        let rise: Vec<(&str, Node)> = spots.into_iter().map(|s| s.2).collect();
+        assert_eq!(rise[0], ("DeadHandHand_IsEnableAppearDelay", Node::Bool(false)));
+        assert_eq!(rise[1..].iter().map(|r| (r.0, r.1.clone())).collect::<Vec<(&str, Node)>>(), [2, 2, 3, 3, 3].map(|n| ("DeadHandHand_AppearOrderNum", Node::I32(n))).to_vec());
+    }
+
+    #[test]
+    fn feat_each_hand_stands_on_the_floor_under_it() {
+        let at: [f32; 3] = [0.0, 10.0, 0.0];
+        let g: Gr = Gr::build(&[slab([-20.0, 0.5], [-20.0, 20.0], 10.0), slab([0.5, 20.0], [-20.0, 20.0], 11.0)]);
+        let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(at, 0.0, &[], "Test", Some(&g));
+        assert_eq!(vec3(&body, "Translate"), Some(at));
+        let ys: Vec<(bool, f32)> = hands.iter().map(|h| vec3(h, "Translate").unwrap()).map(|t| (t[0] > 0.5, t[1])).collect();
+        assert_eq!(ys.iter().filter(|y| y.0).count(), 2);
+        for (east, y) in ys {
+            assert!((y - if east { 11.0 } else { 10.0 }).abs() < 0.001, "{east} {y}");
+        }
+        let (_, flat): (Node, Vec<Node>) = dead_hand_nodes(at, 0.0, &[], "Test", None);
+        assert!(flat.iter().all(|h| vec3(h, "Translate").unwrap()[1] == at[1]));
+    }
+
+    #[test]
+    fn feat_a_drop_inside_the_leash_ring_is_refused_with_floor_under_the_middle() {
+        let at: [f32; 3] = [0.0, 10.0, 0.0];
+        let whole: Gr = Gr::build(&[slab([-20.0, 20.0], [-20.0, 20.0], 10.0)]);
+        assert!(leash_floor(&whole, at, 0.0));
+        assert!(leash_floor(&whole, [0.0, 13.0, 0.0], 3.0) && !leash_floor(&whole, [0.0, 13.0, 0.0], 0.0));
+        let ledge: Gr = Gr::build(&[slab([-20.0, 4.0], [-20.0, 20.0], 10.0)]);
+        assert!(ledge.floor_near(at[0], at[1], at[2], 1.0, 1.0).is_some() && ledge.floor_near(RING, at[1], 0.0, 1.0, 1.0).is_some());
+        assert!(!leash_floor(&ledge, at, 0.0));
+        let pit: Gr = Gr::build(&[slab([-20.0, 4.0], [-20.0, 20.0], 10.0), slab([4.0, 20.0], [-20.0, 20.0], 6.0)]);
+        assert!(!leash_floor(&pit, at, 0.0));
+        let step: Gr = Gr::build(&[slab([-20.0, 4.0], [-20.0, 20.0], 10.0), slab([4.0, 20.0], [-20.0, 20.0], 10.5)]);
+        assert!(leash_floor(&step, at, 0.0));
+        let hole: Gr = Gr::build(&[slab([-20.0, 20.0], [-20.0, -3.0], 10.0), slab([-20.0, 20.0], [-1.5, 20.0], 10.0)]);
+        assert!(hole.floor_near(0.0, 10.0, -LEASH, 1.0, 1.0).is_some() && !leash_floor(&hole, at, 0.0));
+        assert!(LEASH > APPEAR && LEASH > RING);
     }
 
     #[test]
     fn the_hands_face_the_middle_like_the_vanilla_ring() {
         let at: [f32; 3] = [-5.0, 58.17, -38.5];
-        let (_, hands): (Node, Vec<Node>) = dead_hand_nodes(at, 0.0, &[], "Test");
+        let (_, hands): (Node, Vec<Node>) = dead_hand_nodes(at, 0.0, &[], "Test", None);
         let north: &Node = hands.iter().find(|h| vec3(h, "Translate").unwrap()[2] < at[2] - 1.0).unwrap();
         assert!(close(vec3(north, "Translate").unwrap(), [at[0], at[1], at[2] - RING], 0.001));
         assert_eq!(vec3(north, "Rotate"), Some([0.0, 0.0, 0.0]));
-        let south: &Node = hands.iter().find(|h| vec3(h, "Translate").unwrap()[2] > at[2] + 1.0).unwrap();
+        let south: &Node = hands.iter().find(|h| vec3(h, "Translate").unwrap()[2] > at[2] + 2.5).unwrap();
         assert!(close(vec3(south, "Rotate").unwrap(), [PI, 0.0, PI], 0.001));
-        let west: &Node = hands.iter().find(|h| vec3(h, "Translate").unwrap()[0] < at[0] - 1.0).unwrap();
-        assert!(close(vec3(west, "Rotate").unwrap(), [0.0, FRAC_PI_2, 0.0], 0.001));
+        let west: &Node = hands.iter().find(|h| vec3(h, "Translate").unwrap()[0] < at[0] - 1.0 && vec3(h, "Translate").unwrap()[2] < at[2]).unwrap();
+        assert!(close(vec3(west, "Rotate").unwrap(), [0.0, FRAC_PI_2 * 2.0 / 3.0, 0.0], 0.001));
         let order = |h: &Node, k: &str| h.get("Dynamic").and_then(|d| d.get(k)).cloned();
         assert_eq!(order(north, "DeadHandHand_IsEnableAppearDelay"), Some(Node::Bool(false)));
-        assert_eq!(order(south, "DeadHandHand_AppearOrderNum"), Some(Node::I32(2)));
+        assert_eq!(order(south, "DeadHandHand_AppearOrderNum"), Some(Node::I32(3)));
         assert_eq!(order(west, "DeadHandHand_AppearOrderNum"), Some(Node::I32(3)));
     }
 
@@ -259,7 +357,7 @@ mod tests {
         ] {
             let (was, now): (By, By) = check_banc(&mut rf, path);
             assert_eq!(count_gyaml(&now, dh::MOB_CLASS), 1, "{path}");
-            assert_eq!(count_gyaml(&now, dh::MOB_HAND_CLASS), 4, "{path}");
+            assert_eq!(count_gyaml(&now, dh::MOB_HAND_CLASS), HANDS, "{path}");
             assert_eq!(count_gyaml(&now, HAND), count_gyaml(&was, HAND), "{path}");
             for g in GROUPS {
                 let a: usize = was.root.get(g).and_then(Node::as_arr).map_or(0, |n| n.len());

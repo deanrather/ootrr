@@ -2217,10 +2217,11 @@
     },
     "scale": null,
     "needs": {
-      "clear_radius": 1.0,
+      "clear_radius": 5.5,
       "headroom": 3.0
     },
-    "enters_voids": null,
+    "enters_voids": true,
+    "enters_voids_note": "on the user's order: he is kept off every spot with a void near it, because he walks 4.5 m from his hands",
     "enters_water": true,
     "enters_water_note": "floats weirdly near water (the user)",
     "spawns_alone": false,
@@ -2228,7 +2229,7 @@
       "Enemy_C_DeadHandMobHand"
     ],
     "max_per_room": 2,
-    "joint_count": 117,
+    "joint_count": 153,
     "drops": "Drop_Enemy_MagicJar_01",
     "outputs": [
       "Dead",
@@ -2322,10 +2323,11 @@
     },
     "scale": null,
     "needs": {
-      "clear_radius": 1.0,
+      "clear_radius": 5.5,
       "headroom": 3.0
     },
-    "enters_voids": null,
+    "enters_voids": true,
+    "enters_voids_note": "on the user's order: he is kept off every spot with a void near it, because he walks 4.5 m from where he rose",
     "enters_water": true,
     "enters_water_note": "floats weirdly near water (the user)",
     "spawns_alone": true,

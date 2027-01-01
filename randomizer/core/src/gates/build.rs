@@ -1434,7 +1434,7 @@ mod tests {
             for (g, n) in [(&*G, 1), (&two, 2)] {
                 let over: Map<String, String> = (0..n).map(|j| (format!("extra/gate/{:02}/{j}", g.id), kind.to_string())).collect();
                 let o: Found = resolve_with(&ys, &mut yd, &[], g, &over).unwrap().unwrap();
-                assert_eq!((o.guards.len(), o.ring.len(), o.add.len()), (n, 4 * n, 5 * n), "{kind}");
+                assert_eq!((o.guards.len(), o.ring.len(), o.add.len()), (n, 6 * n, 7 * n), "{kind}");
                 for b in &o.guards {
                     assert_eq!((text(b, "Gyaml"), text(b, "Name")), (MARKET_GUARD, "DeadHand"));
                     assert!(b.get("Dynamic").unwrap().get("DeadHand_RangeOfAppearArea").is_some());
@@ -1444,15 +1444,15 @@ mod tests {
         }
         assert_eq!(f.guards.len(), 1);
         assert_eq!(text(&f.guards[0], "Gyaml"), MARKET_GUARD);
-        assert_eq!(f.ring.len(), 4);
-        assert_eq!(f.add.len(), 5);
+        assert_eq!(f.ring.len(), 6);
+        assert_eq!(f.add.len(), 7);
         let knight: Gate = Gate { new_kind: KNIGHT.to_string(), ..G.clone() };
         let k: Found = resolve(&ys, &mut yd, &[], &knight).unwrap().unwrap();
         assert_eq!(text(&k.guards[0], "Gyaml"), KNIGHT);
         assert!(k.guards[0].get("Dynamic").unwrap().get(wake::KEY).is_some());
         let mut y: Byml = map(Vec::new(), true);
         let plan: Plan = place(&mut y, &[], &hand, &f).unwrap();
-        assert_eq!(plan.hands.len(), 4);
+        assert_eq!(plan.hands.len(), 6);
         assert_eq!(y.root.get("SimultaneousGroups").unwrap().as_arr().unwrap().len(), 1 + count(&G) + 1);
     }
 

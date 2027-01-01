@@ -1202,7 +1202,7 @@ mod tests {
                 let at: usize = 0x38 + 8 * (first + range as usize);
                 let name: u32 = u32::from_le_bytes([g.bb[at], g.bb[at + 1], g.bb[at + 2], g.bb[at + 3]]) & 0x3f_ffff;
                 assert_eq!(g.s(name), "WalkDistanceCrouch");
-                ce::dead_hand::tests::assert_watchdogs(&es);
+                ce::dead_hand::tests::assert_leash(&es);
                 let turn: &Entry = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.quickturn.module.ainb")).unwrap();
                 let q: Ainb = Ainb::parse(&turn.data).unwrap();
                 assert_eq!(q.prop_f32(q.find_els("ExecuteGenericCounter")[0], "BaseFrameTime"), Some(60.0));

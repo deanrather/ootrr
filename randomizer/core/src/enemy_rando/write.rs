@@ -53,9 +53,6 @@ pub const BARE: &[&str] = &[
 pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
 pub const MAX_BANC_ACTORS: usize = 4_600;
-const HAND_STEPS: [f32; 4] = [1.0, 0.75, 0.5, 0.25];
-const HAND_BAND: f32 = 2.0;
-const HAND_CLEAR: f32 = 0.25;
 
 fn has_dead_hand_hands(kind: &str) -> bool {
     kind == enc::HAND || kind == dh::MOB_CLASS
@@ -66,7 +63,7 @@ pub fn spawn_slots(kind: &str) -> usize {
         return 1;
     }
     match crate::custom_enemies::origin(kind) {
-        "Enemy_DeadHand" => 5,
+        "Enemy_DeadHand" => 1 + enc::HANDS,
         "Enemy_Peahat" | "Enemy_Peahat_AircraftCarrier" | "Enemy_Bari" | "Enemy_Leever_Big" | "Enemy_Floormaster" | "Enemy_Floormaster_Truth" => 4,
         "Enemy_Scrub_Mad" | "Enemy_Poe_Big" | "Enemy_Octorok" | "Enemy_Beamos" | "Enemy_Beamos_For_High_Place" | "Enemy_Anubis" | "Enemy_Moblin_Club" | "Enemy_Poe_Hyrule" | "Enemy_Bubble_Green" => 2,
         _ => 1,
@@ -650,20 +647,12 @@ fn dead_hand_body(body: &mut Nd, rm: Option<i32>) {
     body.set("Name", Nd::Str("DeadHand".to_string()));
 }
 
-fn hand_spot(ring: &am::Frame, off: [f32; 3], ground: Option<&Gr>) -> [f32; 3] {
-    let at: [f32; 3] = ring.at;
-    let Some(gr) = ground.filter(|g| g.floor_near(at[0], at[1], at[2], HAND_BAND, HAND_BAND).is_some()) else {
-        return ring.point(off);
+fn off_leash(p: &Pk, n: &Nd, fate: Fate, g: Option<&Gr>) -> Res<bool> {
+    let Some(g) = g.filter(|_| p.from != p.to && ed::leashed(&p.to)) else {
+        return Ok(false);
     };
-    for f in HAND_STEPS {
-        let p: [f32; 3] = ring.point([off[0] * f, off[1], off[2] * f]);
-        if let Some((fy, _)) = gr.floor_near(p[0], p[1], p[2], HAND_BAND, HAND_BAND)
-            && gr.clear([p[0], fy, p[2]]) >= HAND_CLEAR
-        {
-            return [p[0], fy, p[2]];
-        }
-    }
-    at
+    let sunk: f32 = ed::data()?.placement(&p.id).and_then(|pl| pl.spot.as_ref()).and_then(|sp| sp.floor_drop).filter(|&v| v > 0.0 && !matches!(fate, Fate::Opened)).unwrap_or(0.0) as f32;
+    Ok(!enc::leash_floor(g, pos(n).unwrap_or([0.0; 3]), sunk))
 }
 
 fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i32>, ground: Option<&Gr>, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (Vec<Nd>, Vec<u64>) {
@@ -671,17 +660,11 @@ fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i
     dead_hand_body(body, rm);
     let pres: Option<Nd> = body.get("Presence").cloned();
     let ring: am::Frame = am::Frame { at, yaw };
-    let spots: [([f32; 3], f32, (&str, Nd)); 4] = [
-        ([0.0, 0.0, -enc::RING], 0.0, ("DeadHandHand_IsEnableAppearDelay", Nd::Bool(false))),
-        ([0.0, 0.0, enc::RING], std::f32::consts::PI, ("DeadHandHand_AppearOrderNum", Nd::I32(2))),
-        ([-enc::RING, 0.0, 0.0], std::f32::consts::FRAC_PI_2, ("DeadHandHand_AppearOrderNum", Nd::I32(3))),
-        ([enc::RING, 0.0, 0.0], -std::f32::consts::FRAC_PI_2, ("DeadHandHand_AppearOrderNum", Nd::I32(3))),
-    ];
     let mut hands: Vec<Nd> = Vec::new();
     let mut ids: Vec<u64> = Vec::new();
-    for (off, face, (k, v)) in spots {
+    for (off, face, (k, v)) in enc::ring() {
         let hh: u64 = fresh(seen, rng);
-        let hp: [f32; 3] = hand_spot(&ring, off, ground);
+        let hp: [f32; 3] = enc::hand_spot(&ring, off, ground);
         let mut h: Nd = am::actor(hand_kind, hh, hp, am::euler(0.0, ring.turn(face)));
         let mut hd: Vec<(String, Nd)> = vec![(k.to_string(), v)];
         if let Some(r) = rm {
@@ -701,7 +684,7 @@ fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i
     };
     links.extend(ids.iter().map(|i| ref_link(bh, *i)));
     body.set("Links", Nd::Arr(links));
-    let mut group: Vec<u64> = Vec::with_capacity(5);
+    let mut group: Vec<u64> = Vec::with_capacity(1 + enc::HANDS);
     group.push(bh);
     group.extend(ids);
     group.sort();
@@ -777,14 +760,16 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 let pointed: bool = to.is_some_and(|e| e.at.is_some());
                 let walks: bool = p.from != p.to && rl::walks(kind(ed::data()?, &p.id, &p.to)?);
                 if let Some(st) = &stem {
-                    if !grounds.contains_key(st) && (pointed || walks || reorients(a, p, &tilts)? || (has_dead_hand_hands(&p.to) && p.to != p.from)) {
+                    if !grounds.contains_key(st) && (pointed || walks || reorients(a, p, &tilts)? || ((has_dead_hand_hands(&p.to) || ed::leashed(&p.to)) && p.to != p.from)) {
                         grounds.insert(st.clone(), ground::load(rf, st)?);
                     }
                 }
                 let g: Option<&Gr> = stem.as_ref().and_then(|st| grounds.get(st)).and_then(|g| g.as_ref());
                 let (mut n, fate): (Nd, Fate) = built(a, p, &sh, &tilts, g)?;
-                if !pointed && stays(a, fate, kind(ed::data()?, &p.id, &p.from)?, kind(ed::data()?, &p.id, &p.to)?) {
-                    notes.push(format!("Enemy randomizer: {map} {:016x}: {}: kept {} on wall mount (no free place for {})", p.hash, p.id, p.from, p.to));
+                let loose: bool = to.is_none() && off_leash(p, &n, fate, g)?;
+                if loose || (!pointed && stays(a, fate, kind(ed::data()?, &p.id, &p.from)?, kind(ed::data()?, &p.id, &p.to)?)) {
+                    let why: &str = if loose { "in place (no floor under the whole leash of" } else { "on wall mount (no free place for" };
+                    notes.push(format!("Enemy randomizer: {map} {:016x}: {}: kept {} {why} {})", p.hash, p.id, p.from, p.to));
                     points.extend(to.map(|e| swap_plando::stays(e, &p.from)));
                     fates.push((p.id.clone(), fate));
                     done.push(p.id.as_str());
@@ -826,8 +811,8 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                     let yaw: f32 = v3(&n, "Rotate").map_or(0.0, |r| r[1]);
                     let rm: Option<i32> = room(a);
                     if is_static {
-                        if slots.saturating_add(4) <= MAX_BANC_ACTORS {
-                            slots += 4;
+                        if slots.saturating_add(enc::HANDS) <= MAX_BANC_ACTORS {
+                            slots += enc::HANDS;
                             let mut rng: Rng = Rng::from_text(&format!("{}|{}", enc::SEED, p.id));
                             let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut n, p.hash, at, yaw, rm, g, &mut seen, &mut rng);
                             extra_actors.extend(hands);
@@ -895,8 +880,8 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
             if let Some(queued) = dead_hands.remove(f.as_str()) {
                 let qg: Option<&Gr> = hd::map_of(f).as_ref().and_then(|st| grounds.get(st)).and_then(|g| g.as_ref());
                 for (mut body, bh, at, yaw, rm, pid) in queued {
-                    if slots.saturating_add(5) <= MAX_BANC_ACTORS {
-                        slots += 5;
+                    if slots.saturating_add(1 + enc::HANDS) <= MAX_BANC_ACTORS {
+                        slots += 1 + enc::HANDS;
                         let mut rng: Rng = Rng::from_text(&format!("{}|{pid}", enc::SEED));
                         let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, at, yaw, rm, qg, &mut seen, &mut rng);
                         extra_actors.push(body);
@@ -1548,7 +1533,7 @@ mod tests {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
                     let hidden_chair: bool = gy(a).contains("IronKnuckle_Chair") && a.get("Presence") == Some(&never_present());
-                    if !was.contains(a) && !mine && !hidden_chair && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS {
+                    if !was.contains(a) && !mine && !hidden_chair && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS && gy(a) != dh::MOB_HAND_CLASS {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }
@@ -2490,7 +2475,8 @@ mod tests {
     #[test]
     fn spawn_slots_and_banc_actor_cap_leave_safe_buffer_below_5000() {
         assert!(MAX_BANC_ACTORS <= 4_600);
-        assert_eq!(spawn_slots("Enemy_DeadHand"), 5);
+        assert_eq!(spawn_slots("Enemy_DeadHand"), 7);
+        assert_eq!(spawn_slots(dh::MOB_CLASS), 7);
         assert_eq!(spawn_slots("Enemy_Peahat_AircraftCarrier"), 4);
         assert_eq!(spawn_slots("Enemy_Scrub_Mad"), 2);
         assert_eq!(spawn_slots("Enemy_C_BeamosLongRange"), 2);
@@ -2573,7 +2559,7 @@ mod tests {
     }
 
     #[test]
-    fn dead_hand_attach_preserves_hash_room_carry_and_builds_four_linked_hands() {
+    fn dead_hand_attach_preserves_hash_room_carry_and_builds_six_linked_hands() {
         let bh: u64 = 0x1111_2222_3333_4444;
         let pres: Nd = presence("Test_Flag");
         let mut body: Nd = Nd::Map(vec![
@@ -2594,9 +2580,9 @@ mod tests {
         assert_eq!(bd.get("DeadHand_HoldActorCancelSleepFrame"), Some(&Nd::F32(1800.0)));
         assert_eq!(bd.get("DeadHand_IsManageHandNumByLife"), Some(&Nd::Bool(true)));
         assert_eq!(bd.get("DeadHand_RangeOfAppearArea"), Some(&Nd::F32(enc::APPEAR)));
-        assert_eq!(hands.len(), 4);
+        assert_eq!(hands.len(), 6);
         let links: &[Nd] = body.get("Links").and_then(|l| l.as_arr()).unwrap();
-        assert_eq!(links.len(), 4);
+        assert_eq!(links.len(), 6);
         let mut hand_ids: Vec<u64> = Vec::new();
         for (i, h) in hands.iter().enumerate() {
             assert_eq!(gy(h), enc::FINGERS);
@@ -2610,9 +2596,14 @@ mod tests {
             assert_eq!(links[i].get("Dst"), Some(&Nd::U64(hh)));
         }
         assert_eq!(hands[0].get("Dynamic").and_then(|d| d.get("DeadHandHand_IsEnableAppearDelay")), Some(&Nd::Bool(false)));
-        assert_eq!(hands[1].get("Dynamic").and_then(|d| d.get("DeadHandHand_AppearOrderNum")), Some(&Nd::I32(2)));
-        assert_eq!(hands[2].get("Dynamic").and_then(|d| d.get("DeadHandHand_AppearOrderNum")), Some(&Nd::I32(3)));
-        assert_eq!(hands[3].get("Dynamic").and_then(|d| d.get("DeadHandHand_AppearOrderNum")), Some(&Nd::I32(3)));
+        for (i, order) in [2, 2, 3, 3, 3].into_iter().enumerate() {
+            assert_eq!(hands[i + 1].get("Dynamic").and_then(|d| d.get("DeadHandHand_AppearOrderNum")), Some(&Nd::I32(order)), "hand {}", i + 1);
+        }
+        for (i, h) in hands.iter().enumerate() {
+            let t: [f32; 3] = pos(h).unwrap();
+            let a: f32 = (i as f32 * 60.0).to_radians();
+            assert!((t[0] - (5.0 + enc::RING * a.sin())).abs() < 1e-3 && t[1] == 1.0 && (t[2] - (-2.0 - enc::RING * a.cos())).abs() < 1e-3, "hand {i}: {t:?}");
+        }
         let mut expected: Vec<u64> = vec![bh];
         expected.extend(&hand_ids);
         expected.sort();
@@ -2634,7 +2625,7 @@ mod tests {
         let mut rng: Rng = Rng::from_text("dead-hand-merge-test");
         let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [0.0, 0.0, 0.0], 0.0, Some(3), None, &mut seen, &mut rng);
         let hand_ids: Vec<u64> = hands.iter().filter_map(hof).collect();
-        assert_eq!(hand_ids.len(), 4);
+        assert_eq!(hand_ids.len(), 6);
         let mut root: Nd = Nd::Map(Vec::new());
         for g in enc::GROUPS {
             root.set(
@@ -2655,7 +2646,7 @@ mod tests {
             assert_eq!(list.len(), 2, "{g} should merge instead of appending a second group");
             let matches: Vec<&[Nd]> = list.iter().filter_map(|e| e.as_arr()).filter(|a| a.contains(&Nd::U64(bh))).collect();
             assert_eq!(matches.len(), 1, "{g} must contain bh in exactly one group");
-            assert_eq!(matches[0], want_nd.as_slice(), "{g} merged group must contain partner, bh, and all 4 hands sorted");
+            assert_eq!(matches[0], want_nd.as_slice(), "{g} merged group must contain partner, bh, and all 6 hands sorted");
             assert_eq!(list[0], Nd::Arr(vec![Nd::U64(other_a), Nd::U64(other_b)]));
         }
         let fresh_bh: u64 = 0x3333_0000_0000_0001;
@@ -2668,7 +2659,7 @@ mod tests {
     }
 
     #[test]
-    fn swapping_a_dungeon_enemy_to_dead_hand_attaches_four_hands_and_leaves_ai_groups_untouched() {
+    fn swapping_a_dungeon_enemy_to_dead_hand_attaches_six_hands_and_leaves_ai_groups_untouched() {
         let Some(mut rf) = game() else {
             return;
         };
@@ -2690,7 +2681,7 @@ mod tests {
         assert_eq!(body.get("Name").and_then(|v| v.as_str()), Some("DeadHand"));
         assert_eq!(room(body), pl.room.map(|r| r as i32));
         let links: Vec<&Nd> = body.get("Links").and_then(|l| l.as_arr()).unwrap().iter().filter(|l| l.get("Gyaml").and_then(|v| v.as_str()) == Some("Reference") && l.get("Src") == Some(&Nd::U64(pick.hash))).collect();
-        assert_eq!(links.len(), 4);
+        assert_eq!(links.len(), 6);
         let mut group: Vec<u64> = vec![pick.hash];
         for l in &links {
             let Some(Nd::U64(hh)) = l.get("Dst") else {
@@ -2711,7 +2702,7 @@ mod tests {
     }
 
     #[test]
-    fn swapping_an_aigroup_gated_enemy_to_dead_hand_wires_all_four_hands_into_a_cloned_logic_module() {
+    fn swapping_an_aigroup_gated_enemy_to_dead_hand_wires_all_six_hands_into_a_cloned_logic_module() {
         let Some(mut rf) = game() else {
             return;
         };
@@ -2727,7 +2718,7 @@ mod tests {
         let y: By = By::parse(&rf.zs.decompress(&banc_out.z).unwrap()).unwrap();
         let acts: &[Nd] = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap();
         let hand_ids: Vec<u64> = dead_hand_links(acts, pick.hash);
-        assert_eq!(hand_ids.len(), 4);
+        assert_eq!(hand_ids.len(), 6);
         let groups: &[Nd] = y.root.get("AiGroups").and_then(|v| v.as_arr()).unwrap();
         let ag: &Nd = groups
             .iter()
@@ -2752,10 +2743,14 @@ mod tests {
         let body_actor: &Nd = acts.iter().find(|x| hof(x) == Some(pick.hash)).unwrap();
         let body_y: f32 = pos(body_actor).unwrap()[1];
         assert!(body_y < 134.0, "body should be grounded from airborne Poe spot, got y={body_y}");
+        let floor: Gr = ground::load(&mut rf, &hd::map_of(&banc_out.path).unwrap()).unwrap().unwrap();
         for (idx, &hh) in hand_ids.iter().enumerate() {
             let h_actor: &Nd = acts.iter().find(|x| hof(x) == Some(hh)).unwrap();
-            let hy: f32 = pos(h_actor).unwrap()[1];
-            assert!((hy - body_y).abs() < 1e-3, "hand {idx} should match grounded body y={body_y}, got {hy}");
+            let ht: [f32; 3] = pos(h_actor).unwrap();
+            let hy: f32 = ht[1];
+            let (fy, _): (f32, u32) = floor.floor_near(ht[0], hy, ht[2], 0.5, 0.5).expect("floor under hand");
+            assert!((hy - fy).abs() < 1e-3, "hand {idx} should stand on the floor y={fy}, got {hy}");
+            assert!((hy - body_y).abs() < enc::RING, "hand {idx} should stay within slope reach of grounded body y={body_y}, got {hy}");
             let hid: String = format!("Enemy_DeadHand_Hand_{:08x}_{idx}", pick.hash as u32);
             let hel: usize = (0..a.els.len()).find(|&i| a.prop_str(i, "InstanceName") == Some(hid.as_str())).expect("hand element");
             assert_eq!(a.el_name(hel), "ActorLogicSimpleActor");
@@ -3282,7 +3277,7 @@ mod tests {
     #[test]
     fn feat_dead_hand_solo_uses_one_spawn_slot_and_attaches_no_hands() {
         assert_eq!(spawn_slots(dh::CLASS), 1);
-        assert_eq!(spawn_slots(enc::HAND), 5);
+        assert_eq!(spawn_slots(enc::HAND), 7);
         let Some(mut rf) = game() else {
             return;
         };
@@ -3290,7 +3285,7 @@ mod tests {
         let pl: &ed::Placement = d
             .placements
             .iter()
-            .find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.can_be_swapped && p.room.is_some() && p.kind != enc::HAND && !p.id.contains('/'))
+            .find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.can_be_swapped && p.room.is_some() && p.kind != enc::HAND && !p.id.contains('/') && ed::fit_why(d.kind(dh::CLASS).unwrap(), p.spot.as_ref(), 1.0).is_ok() && plan::rails(d.kind(dh::CLASS).unwrap(), p))
             .unwrap();
         let pick: Pk = pick_of(&pl.id, dh::CLASS);
         let w: Written = write_forced(&mut rf, &none, std::slice::from_ref(&pick), &[]).unwrap();
@@ -3337,7 +3332,7 @@ mod tests {
     }
 
     #[test]
-    fn bug_swapped_vanilla_dead_hand_to_mob_attaches_four_mob_hands_and_aigroup() {
+    fn bug_swapped_vanilla_dead_hand_to_mob_attaches_six_mob_hands_and_aigroup() {
         let Some(mut rf) = game() else {
             return;
         };
@@ -3359,7 +3354,7 @@ mod tests {
             mob_hands += acts.iter().filter(|a| gy(a) == dh::MOB_HAND_CLASS).count();
         }
         assert_eq!(mob_bodies, 1);
-        assert_eq!(mob_hands, 4);
+        assert_eq!(mob_hands, 6);
     }
 
     #[test]
@@ -3381,12 +3376,17 @@ mod tests {
         let mut seen: Map<u64, u32> = Map::from([(bh, 1)]);
         let mut rng: Rng = Rng::from_text("dead-hand-slope-test");
         let (hands, _): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [0.0, 10.0, 0.0], 0.0, None, Some(&gr), &mut seen, &mut rng);
-        assert_eq!(hands.len(), 4);
+        assert_eq!(hands.len(), 6);
+        for h in &hands {
+            let t: [f32; 3] = pos(h).unwrap();
+            assert!((t[1] - (10.0 + t[0] * 0.2)).abs() < 1e-3 && (t[0].hypot(t[2]) - enc::RING).abs() < 1e-3, "{t:?}");
+        }
         let ys: Vec<f32> = hands.iter().map(|h| pos(h).unwrap()[1]).collect();
         let min_y: f32 = ys.iter().copied().fold(f32::INFINITY, f32::min);
         let max_y: f32 = ys.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-        assert!((min_y - (10.0 - enc::RING * 0.2)).abs() < 1e-3, "low hand y={min_y}");
-        assert!((max_y - (10.0 + enc::RING * 0.2)).abs() < 1e-3, "high hand y={max_y}");
+        let reach: f32 = enc::RING * std::f32::consts::FRAC_PI_3.sin();
+        assert!((min_y - (10.0 - reach * 0.2)).abs() < 1e-3, "low hand y={min_y}");
+        assert!((max_y - (10.0 + reach * 0.2)).abs() < 1e-3, "high hand y={max_y}");
     }
 
     fn flat(x: [f32; 2]) -> Gr {
@@ -3403,14 +3403,68 @@ mod tests {
         let ring: am::Frame = am::Frame { at: [0.0, 10.0, 0.0], yaw: 0.0 };
         let east: [f32; 3] = [enc::RING, 0.0, 0.0];
         let west: [f32; 3] = [-enc::RING, 0.0, 0.0];
-        let x = |edge: f32, off: [f32; 3]| -> f32 { hand_spot(&ring, off, Some(&flat([-20.0, edge])))[0].abs() };
+        let x = |edge: f32, off: [f32; 3]| -> f32 { enc::hand_spot(&ring, off, Some(&flat([-20.0, edge])))[0].abs() };
         for (edge, want) in [(20.0, 3.0), (2.6, 2.25), (1.8, 1.5), (1.1, 0.75), (0.3, 0.0)] {
             assert!((x(edge, east) - want).abs() < 1e-3, "edge {edge}: {}", x(edge, east));
             assert!((x(edge, west) - enc::RING).abs() < 1e-3, "edge {edge}: the far hand stays out");
         }
         let far: Gr = flat([100.0, 120.0]);
-        assert_eq!(hand_spot(&ring, east, Some(&far)), ring.point(east));
-        assert_eq!(hand_spot(&ring, east, None), ring.point(east));
+        assert_eq!(enc::hand_spot(&ring, east, Some(&far)), ring.point(east));
+        assert_eq!(enc::hand_spot(&ring, east, None), ring.point(east));
+    }
+
+    #[test]
+    fn feat_a_dead_hand_pick_with_a_drop_inside_its_leash_is_refused_and_other_kinds_are_not() {
+        let at: Nd = am::actor(dh::MOB_CLASS, 1, [0.0, 10.0, 0.0], [0.0; 3]);
+        let (whole, ledge): (Gr, Gr) = (flat([-20.0, 20.0]), flat([-20.0, 4.0]));
+        assert!(ledge.floor_near(0.0, 10.0, 0.0, FLOOR_BAND, FLOOR_BAND).is_some());
+        for to in [dh::MOB_CLASS, dh::CLASS] {
+            let pk: Pk = Pk { id: "none".to_string(), map: "M".to_string(), hash: 1, from: "Enemy_Stalfos".to_string(), to: to.to_string() };
+            assert!(!off_leash(&pk, &at, Fate::Upright, Some(&whole)).unwrap(), "{to}");
+            assert!(off_leash(&pk, &at, Fate::Upright, Some(&ledge)).unwrap(), "{to}");
+            assert!(!off_leash(&pk, &at, Fate::Upright, None).unwrap(), "{to}");
+            let same: Pk = Pk { from: to.to_string(), ..pk.clone() };
+            assert!(!off_leash(&same, &at, Fate::Kept, Some(&ledge)).unwrap(), "{to}");
+        }
+        let other: Pk = Pk { id: "none".to_string(), map: "M".to_string(), hash: 1, from: "Enemy_Stalfos".to_string(), to: "Enemy_Wolfos".to_string() };
+        assert!(!off_leash(&other, &at, Fate::Upright, Some(&ledge)).unwrap());
+    }
+
+    #[test]
+    fn feat_dead_hand_leash_floor_census_over_every_spot_the_plan_allows() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let k: &ed::Kind = d.kind(dh::MOB_CLASS).unwrap();
+        let mut grounds: Map<String, Option<Gr>> = Map::new();
+        let (mut whole, mut blind): (usize, usize) = (0, 0);
+        let mut gaps: Vec<&str> = Vec::new();
+        for pl in d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.can_be_swapped && p.hash.is_some() && !p.id.contains('/') && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok()) {
+            let sunk: f32 = pl.spot.as_ref().and_then(|s| s.floor_drop).filter(|&v| v > 0.0).unwrap_or(0.0) as f32;
+            let at: [f32; 3] = [pl.pos[0] as f32, pl.pos[1] as f32, pl.pos[2] as f32];
+            let mut seen: Vec<bool> = Vec::new();
+            for stem in [pl.map.clone(), format!("{}_Adult", pl.map), format!("{}_Child", pl.map)] {
+                if !grounds.contains_key(&stem) {
+                    grounds.insert(stem.clone(), ground::load(&mut rf, &stem).unwrap());
+                }
+                seen.extend(grounds.get(&stem).and_then(|g| g.as_ref()).map(|g| enc::leash_floor(g, at, sunk)));
+            }
+            if seen.is_empty() {
+                blind += 1;
+            } else if seen.iter().all(|ok| *ok) {
+                whole += 1;
+            } else {
+                gaps.push(pl.id.as_str());
+                println!("no floor under the whole leash: {} \"{}\" {at:?}", pl.map, pl.id);
+            }
+        }
+        println!("dead hand leash floor: {whole} whole, {} without, {blind} on maps without a walk mesh", gaps.len());
+        gaps.sort();
+        let mut known: Vec<&str> = ed::LEASH_GAPS.to_vec();
+        known.sort();
+        assert_eq!(gaps, known);
+        assert!(whole > 0);
     }
 
     #[test]
