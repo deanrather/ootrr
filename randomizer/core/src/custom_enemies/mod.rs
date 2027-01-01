@@ -241,6 +241,7 @@ pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_Moblin", include_str!("../../../../data/behaviors/Enemy_Moblin.json")),
     ("Enemy_Moblin_Club", include_str!("../../../../data/behaviors/Enemy_Moblin_Club.json")),
     ("Enemy_ReDead", include_str!("../../../../data/behaviors/Enemy_ReDead.json")),
+    ("Enemy_Poe", include_str!("../../../../data/behaviors/Enemy_Poe.json")),
     ("Enemy_ShellBlade", include_str!("../../../../data/behaviors/Enemy_ShellBlade.json")),
     ("Enemy_SkullKid", include_str!("../../../../data/behaviors/Enemy_SkullKid.json")),
     ("Enemy_Skulltula", include_str!("../../../../data/behaviors/Enemy_Skulltula.json")),
