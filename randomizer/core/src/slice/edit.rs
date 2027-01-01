@@ -960,7 +960,7 @@ pub fn build_data_held_with(
     crate::area_intros::stage_clouds(&mut rf, &mut late, &work)?;
     crate::key_log::stage_flows(&mut rf, &mut late, &work, &log)?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
-    crate::gates::special::stage_flow(&mut rf, &mut late, &work)?;
+    crate::gates::special::stage_flow(&mut rf, &mut late, &work, p.qol.cuts())?;
     // The forest exit's first-visit write is cleared on top of the castle flow as the build left it
     // (it holds Malon's gift, Saria's gift and the owl cuts): rewriting it from the game's file here
     // dropped the location edits, and Malon handed out the Weird Egg whatever her check held.
