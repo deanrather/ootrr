@@ -1188,7 +1188,7 @@ mod tests {
                 ] {
                     near(find(&param, &[key]), (vanilla * spec.scale) as f32);
                 }
-                near(find(&param, &["AppearTargetDistance"]), 6.0);
+                near(find(&param, &["AppearTargetDistance"]), 2.5);
                 let sense: String = comp(&es, &actor, SENSE_KEY).unwrap().unwrap();
                 near(find(&chain(&es, &sense).unwrap(), &[SIGHT, "TrackOffset", "Y"]), (2.0 * spec.scale.min(1.0)) as f32);
                 let crouch: &Entry = es

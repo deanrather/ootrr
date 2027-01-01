@@ -46,6 +46,12 @@
       "to": true
     },
     {
+      "op": "data",
+      "file": "DeadHandParam",
+      "path": "AppearTargetDistance",
+      "to": 2.5
+    },
+    {
       "op": "set",
       "in": "file:AI/DeadHand.action.appear.module.ainb",
       "node": {
@@ -71,7 +77,7 @@
       "id": "leash",
       "card": "near_home",
       "values": {
-        "distance": 4.5
+        "distance": 5.0
       }
     },
     {

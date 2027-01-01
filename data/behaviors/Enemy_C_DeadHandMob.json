@@ -41,6 +41,12 @@
     },
     {
       "op": "data",
+      "file": "DeadHandParam",
+      "path": "AppearTargetDistance",
+      "to": 2.5
+    },
+    {
+      "op": "data",
       "file": "ActorHolderParam",
       "path": "ActorHoldSettings/DeadHandHand/Actor",
       "to": "Work/Actor/Enemy_C_DeadHandMobHand.engine__actor__ActorParam.gyml"
@@ -71,7 +77,7 @@
       "id": "leash",
       "card": "near_home",
       "values": {
-        "distance": 4.5
+        "distance": 5.0
       }
     },
     {

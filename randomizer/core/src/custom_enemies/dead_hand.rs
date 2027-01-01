@@ -34,6 +34,8 @@ const HIDE_SRC: &str = "AI/DeadHand.brain.hide.module.ainb";
 const HOME_QUERY: &str = "QueryEnemyGetHomeOrNestPositionAndRotation";
 const DIST_QUERY: &str = "QueryMathCalcDirAndDistToTarget";
 const LINK_QUERY: &str = "QueryTargetGetTargetPosActor";
+const LEASH_SRC: &str = "AI/DeadHand.brain.landbattle.module.ainb";
+const LEASH_QUERY: &str = "QueryTargetGetTargetInfoActor";
 
 pub fn sources() -> Vec<String> {
     [BASE, HAND_BASE]
@@ -171,14 +173,31 @@ fn vec_src(a: &Ainb, i: usize, name: &str) -> Option<usize> {
     a.find_in(i, VEC3, name).and_then(|g| a.input(VEC3, g)).and_then(|x| usize::try_from(x.src).ok())
 }
 
-fn bait_from_link(a: &mut Ainb) -> Res<()> {
+fn bait_from_link(a: &mut Ainb, query: &str) -> Res<()> {
     let dist: usize = a
         .find_els(DIST_QUERY)
         .into_iter()
         .find(|&i| vec_src(a, i, "TargetPosition").is_some_and(|s| a.el_name(s) == HOME_QUERY))
-        .ok_or(E::Format("dead hand bait: the recipe left no home distance in hide"))?;
-    let link: usize = a.find_els(LINK_QUERY).into_iter().next().ok_or(E::Format("dead hand bait: hide lacks Link's position"))?;
+        .ok_or(E::Format("dead hand bait: the recipe left no home distance"))?;
+    let link: usize = a.find_els(query).into_iter().next().ok_or(E::Format("dead hand bait: the graph lacks Link's position"))?;
     a.feed(dist, VEC3, "StartPosition", link, "LastUpdatedPos")
+}
+
+fn bait_graph(rst: &Rst, es: &mut [Entry], suffix: &str, src: &str, query: &str, pack_path: &str) -> Res<(String, u32)> {
+    let Some(entry) = es.iter_mut().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(suffix)) else {
+        return Err(E::Msg(format!("dead hand bait: missing cloned {suffix} in {pack_path}")));
+    };
+    let name: String = entry.name.clone();
+    let src_len: usize = entry.data.len();
+    let mut a: Ainb = Ainb::parse(&entry.data)?;
+    bait_from_link(&mut a, query)?;
+    let errs: Vec<String> = ainb::audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("dead hand bait audit failed for {name}: {errs:?}")));
+    }
+    entry.data = a.write()?;
+    let size: u32 = file_size(rst, &[(src.to_string(), src_len)], &name, entry.data.len())?;
+    Ok((name, size))
 }
 
 fn cap_stalls(rf: &mut Romfs, rst: &Rst, m: &mut Made, class: &str) -> Res<()> {
@@ -240,24 +259,13 @@ fn cap_stalls(rf: &mut Romfs, rst: &Rst, m: &mut Made, class: &str) -> Res<()> {
     }
     es[qt_idx].data = qt.write()?;
     let qt_size: u32 = file_size(rst, &[(QUICKTURN_SRC.to_string(), qt_src_len)], &qt_name, es[qt_idx].data.len())?;
-    let Some(hd_entry) = es.iter_mut().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".brain.hide.module.ainb")) else {
-        return Err(E::Msg(format!("dead hand bait: missing cloned hide brain in {pack_path}")));
-    };
-    let hd_name: String = hd_entry.name.clone();
-    let hd_src_len: usize = hd_entry.data.len();
-    let mut hd: Ainb = Ainb::parse(&hd_entry.data)?;
-    bait_from_link(&mut hd)?;
-    let hd_errs: Vec<String> = ainb::audit(&hd);
-    if !hd_errs.is_empty() {
-        return Err(E::Msg(format!("dead hand bait audit failed for {hd_name}: {hd_errs:?}")));
-    }
-    hd_entry.data = hd.write()?;
-    let hd_size: u32 = file_size(rst, &[(HIDE_SRC.to_string(), hd_src_len)], &hd_name, hd_entry.data.len())?;
+    let (hd_name, hd_size): (String, u32) = bait_graph(rst, &mut es, ".brain.hide.module.ainb", HIDE_SRC, LINK_QUERY, &pack_path)?;
+    let (lb_name, lb_size): (String, u32) = bait_graph(rst, &mut es, ".brain.landbattle.module.ainb", LEASH_SRC, LEASH_QUERY, &pack_path)?;
     let new_raw: Vec<u8> = sarc::write(&es)?;
     out.new = new_raw.len();
     out.z = zs::compress_raw(&new_raw, dict)?;
     let new_pack_size: u32 = pack_size(new_raw.len())?;
-    for (k, sz) in [(qt_name, qt_size), (hd_name, hd_size), (pack_path, new_pack_size)] {
+    for (k, sz) in [(qt_name, qt_size), (hd_name, hd_size), (lb_name, lb_size), (pack_path, new_pack_size)] {
         if let Some(slot) = m.sizes.iter_mut().find(|(p, _)| *p == k) {
             slot.1 = slot.1.max(sz);
         } else {
@@ -297,7 +305,8 @@ pub(crate) mod tests {
     const F32: usize = 2;
     const ESCAPE_BRAIN_VERB: i32 = 20;
     const APPEAR_BRAIN_VERB: i32 = 38;
-    const LEASH_M: f32 = 4.5;
+    const LEASH_M: f32 = 5.0;
+    const APPEAR_M: f32 = 2.5;
     const BAIT_M: f32 = 4.0;
     use crate::enemy_rando::data as ed;
     use crate::rsizetable;
@@ -349,7 +358,7 @@ pub(crate) mod tests {
         }
         let top: usize = (0..lb.els.len()).find(|&i| lb.el_type(i) == SIMULTANEOUS && lb.params[i].group(2).len() == 3).unwrap();
         let (leash, leash_m, leash_from): (usize, f32, String) = home_check(&lb, top);
-        assert_eq!((leash_m, leash_from.as_str()), (LEASH_M, "QueryActorGetPosition"));
+        assert_eq!((leash_m, leash_from.as_str()), (LEASH_M, LEASH_QUERY));
         let flee: usize = kid(&lb, leash, "OutsideRange");
         assert_eq!((lb.el_name(flee), lb.prop_s32(flee, "BrainVerb")), ("OneShotBSABrainVerbSetter", Some(ESCAPE_BRAIN_VERB)));
         assert_eq!(lb.el_name(kid(&lb, leash, "InsideRange")), "ExecuteGenericSetResultNone");
@@ -444,6 +453,8 @@ pub(crate) mod tests {
                 let as_el: usize = qa.find_els("Common.ExecuteAnimeDrivenASPlay.module")[0];
                 assert_eq!(qa.prop_bool(as_el, "EnableMove"), Some(false));
                 assert_leash(&es);
+                let dp: &Entry = es.iter().find(|e| e.name.contains("DeadHandParam/Enemy_C_DeadHand")).expect("cloned body DeadHandParam");
+                assert_eq!(Byml::parse(&dp.data).unwrap().root.get("AppearTargetDistance"), Some(&Node::F32(APPEAR_M)));
                 let grep: Vec<String> = crouch_greps(&es);
                 let want: &str = if c == MOB_CLASS { MOB_HAND_CLASS } else { HAND_BASE };
                 assert_eq!(grep, vec![want.to_string(), want.to_string()]);
