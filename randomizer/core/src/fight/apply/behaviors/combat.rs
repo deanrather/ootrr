@@ -498,6 +498,7 @@ pub(super) fn apply_ignore_sand_surface_check(
             st.ainbs.insert(LEEVER_LAND.to_string(), (np.clone(), a));
             np
         };
+        st.borrowed_fight = Some(LEEVER_LAND.to_string());
         let seq_new: String = format!("Game/BSA/ActionSeqContainer/{}_LandBattle.game__bsa__ActionSeqContainer.bgyml", n.enemy);
         if !st.bymls.contains_key(LEEVER_SEQ) {
             let se: &Entry = find_entry(&fixed_pack, LEEVER_SEQ)?;
@@ -2899,7 +2900,7 @@ pub(super) fn apply_shield_bash(
     )?;
     crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-    if !super::feints::patch_dispatch(base_pack, rf, n, st, &trigger, &variation, &specs, chance, None, false, None)? {
+    if !super::feints::patch_dispatch(base_pack, rf, n, st, &trigger, &variation, &specs, chance, None, false, None, None)? {
         return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())

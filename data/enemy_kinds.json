@@ -2780,7 +2780,7 @@
     "dies": "always_respawns",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_C_LeeverGiant": {
     "name": "Custom Leever (Big)",
@@ -2834,7 +2834,7 @@
     "dies": "always_respawns",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_C_LikeLikeStorage": {
     "name": "Custom Like Like (Storage)",
@@ -9103,7 +9103,7 @@
     "cannot_be_placed_reason": "needs fixing: placed alone it sits still or removes itself (3 of 3 sweep runs); SoH leaves it out for the same reason (no spawner)",
     "soul_exempt": false,
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Leever_Big": {
     "name": "Leever (Big)",
@@ -9149,7 +9149,7 @@
     "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (2 of 2 sweep runs); SoH leaves it out for the same reason (no spawner)",
     "soul_exempt": false,
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Leever_Big_Dictionary": {
     "name": "Leever (Big)",
@@ -9361,7 +9361,7 @@
     "soul_exempt": false,
     "dies": "always_respawns",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_LikeLike": {
     "name": "Like Like",

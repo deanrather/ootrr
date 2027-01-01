@@ -62,7 +62,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let mut gates: usize = 0;
     let mut dropped: usize = 0;
     let global: Vec<Entry> = read_global(rf, st)?;
-    let mut paths: Vec<String> = fight_graphs(es, n);
+    let mut paths: Vec<String> = fight_graphs(es, n, st);
     for p in seq_graph_paths(es) {
         if !paths.contains(&p) {
             paths.push(p);

@@ -170,6 +170,7 @@ struct State {
     extra_packs: Vec<ExtraPack>,
     actor_refs: BM<String, String>,
     global_z: Option<Vec<u8>>,
+    borrowed_fight: Option<String>,
 }
 
 fn find<'a>(es: &'a [Entry], p: &str) -> Result<&'a Entry, Fail> {
@@ -721,7 +722,7 @@ fn apply_action_root(a: &mut Ainb, items: &[(usize, &str, &str, &J)], notes: &mu
 
 impl State {
     fn new(global_z: Option<Vec<u8>>) -> State {
-        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), actor_refs: BM::new(), global_z }
+        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), actor_refs: BM::new(), global_z, borrowed_fight: None }
     }
 
     fn add_extra_pack(&mut self, actor: String, donor: Option<String>, base: Vec<Entry>, entries: Vec<Entry>) {

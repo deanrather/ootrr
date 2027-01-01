@@ -337,7 +337,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         None
     };
     if f.in_action_root {
-        dispatch_in_root(a, &f.trigger, &format!("{seed} root"), &[state], f.chance)?;
+        dispatch_in_root(a, &f.trigger, &format!("{seed} root"), &[state], f.chance, None)?;
     }
     let projectile: String = derived_projectile_name(&f.donor_projectile, &n.enemy, "");
     let convert: Conversion = Conversion { damage: f.damage, spare_enemies: f.spare_enemies, ignore_water: true, ..Conversion::default() };
@@ -348,7 +348,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Ok(());
     }
     let specs: Vec<(String, i32, f32)> = vec![(f.variation.clone(), 0, 1.0)];
-    if !patch_dispatch(es, rf, n, st, &f.trigger, &f.variation, &specs, f.chance, None, false, None)? {
+    if !patch_dispatch(es, rf, n, st, &f.trigger, &f.variation, &specs, f.chance, None, false, None, None)? {
         return Err(refuse(format!("LandBattle has no {} invoke or ActionVerbContainerSelector entry", f.trigger)).into());
     }
     if let Some((vid, ref rvar)) = cool_info

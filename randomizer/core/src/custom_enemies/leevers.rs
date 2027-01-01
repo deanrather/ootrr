@@ -406,4 +406,206 @@ mod tests {
         assert!(a.outs.iter().zip(b.outs.iter()).all(|(x, y)| x.path == y.path && x.z == y.z));
         assert_eq!(a.sizes, b.sizes);
     }
+
+    const RUN_VERB: i32 = 4;
+    const MOVES: [&str; 5] = ["BurrowAmbush", "RockFling", "SandCyclone", "SpineDart", "TwinRush"];
+    const ALL: [&str; 5] = ["Enemy_Leever", BASE, GIANT_BASE, SMALL_CLASS, GIANT_CLASS];
+    const SEQUENCE: u16 = 2;
+    const COUNTER: &str = "ExecuteGenericCounter";
+
+    fn recipe_of(layers: &Layers, kind: &str) -> Recipe {
+        match layers.bases.get(kind) {
+            Some(r) => r.clone(),
+            None => recipe_for(kind).unwrap(),
+        }
+    }
+
+    fn applied(rf: &mut Romfs, kind: &str, layers: &Layers) -> fa::Applied {
+        let r: Recipe = layers.resolve(&recipe_of(layers, kind)).unwrap();
+        let es: Vec<Entry> = entries(rf, &pack_of(&r.base));
+        fa::apply(&es, &r, rf).unwrap_or_else(|e| panic!("{kind}: {e}"))
+    }
+
+    fn refd(es: &[Entry], from: &str, key: &str) -> Option<String> {
+        let y: Byml = Byml::parse(&get(es, from).data).unwrap();
+        let hit: Option<String> = key.split('/').try_fold(&y.root, |n, s| n.get(s)).and_then(Node::as_str).map(str::to_string);
+        hit.or_else(|| {
+            let up: String = y.root.get("$parent").and_then(Node::as_str).and_then(|p| p.strip_prefix('?').map(str::to_string).or_else(|| unwork(p)))?;
+            refd(es, &up, key)
+        })
+    }
+
+    fn file_of(r: &str) -> String {
+        r.strip_prefix('?').map(str::to_string).or_else(|| unwork(r)).unwrap()
+    }
+
+    fn live_graphs(es: &[Entry], kind: &str) -> (Ainb, Ainb) {
+        let bsa: String = file_of(&refd(es, &actor_file(kind), "Components/BSARef").unwrap());
+        let root: Ainb = Ainb::parse(&get(es, &ain_to_path(&refd(es, &bsa, "ActionSlotMainAin").unwrap())).data).unwrap();
+        let sched: Byml = Byml::parse(&get(es, &file_of(&refd(es, &bsa, "SchedulerParamPath").unwrap())).data).unwrap();
+        let verbs: &[Node] = sched.root.get("BrainVerbs").and_then(Node::as_arr).unwrap();
+        let mut lands: Vec<Ainb> = Vec::new();
+        for v in verbs {
+            let Some(asc) = v.get("ActionSeqContainer").and_then(Node::as_str).map(file_of) else { continue };
+            let Some(e) = es.iter().find(|e| e.name == asc) else { continue };
+            let y: Byml = Byml::parse(&e.data).unwrap();
+            for s in y.root.get("ActionSeqs").and_then(Node::as_arr).unwrap_or(&[]) {
+                if s.get("$type").and_then(Node::as_str) == Some("game__bsa__ActionSeq_Simple") {
+                    let h: u32 = crate::murmur::murmur3_32(b"Run", 0);
+                    let is_run: bool = matches!(s.get("ActionVerb"), Some(Node::U32(v)) if *v == h)
+                        || matches!(s.get("ActionVerb"), Some(Node::I32(v)) if *v as u32 == h);
+                    if !is_run {
+                        continue;
+                    }
+                }
+                let Some(ain) = s.get("AinPath").and_then(Node::as_str) else { continue };
+                let Some(g) = es.iter().find(|e| e.name == ain_to_path(ain)) else { continue };
+                let a: Ainb = Ainb::parse(&g.data).unwrap();
+                if !run_picks(&a, 0..a.els.len()).is_empty() {
+                    lands.push(a);
+                }
+            }
+        }
+        assert_eq!(lands.len(), 1, "{kind} must run exactly one fight graph that invokes Run");
+        (root, lands.remove(0))
+    }
+
+    fn run_picks(a: &Ainb, ids: impl IntoIterator<Item = usize>) -> Vec<String> {
+        let mut out: Vec<String> = ids
+            .into_iter()
+            .filter(|&i| {
+                a.in_s32(i, "ActionVerb") == Some(RUN_VERB)
+                    || (matches!(a.el_name(i), "ExecuteBSAInvokeActionVerbWithArgs" | "ExecuteBSASetActionVerb")
+                        && a.find_in(i, 0, "ActionVerb")
+                            .and_then(|g| a.input(0, g))
+                            .is_some_and(|x| x.src == -1 && x.flags & crate::ainb::build::LINKED != 0))
+            })
+            .map(|i| a.in_str(i, "ActionVerbVariation").unwrap_or("?").to_string())
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    fn under(a: &Ainb, roots: &[usize], stop: Option<usize>) -> Vec<usize> {
+        let mut seen: Vec<usize> = Vec::new();
+        let mut todo: Vec<usize> = roots.to_vec();
+        while let Some(i) = todo.pop() {
+            if seen.contains(&i) || Some(i) == stop {
+                continue;
+            }
+            seen.push(i);
+            todo.extend(a.params[i].group(2).iter().map(|p| p.a as usize));
+        }
+        seen
+    }
+
+    fn roots(a: &Ainb) -> Vec<usize> {
+        (0..a.els.len()).filter(|&i| !a.params[i].group(2).is_empty() && a.parents_of(i).is_empty()).collect()
+    }
+
+    fn all_picks() -> Vec<String> {
+        [""].iter().chain(MOVES.iter()).map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn feat_every_enhanced_leever_builds_audited_graphs_with_all_five_moves() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        for kind in ALL {
+            let ap: fa::Applied = applied(&mut rf, kind, &Layers::enhanced(true));
+            assert!(ap.notes.is_empty(), "{kind}: {:?}", ap.notes);
+            assert_eq!(ap.extra_packs.len(), 2, "{kind}");
+            for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{kind} {}: {:?}", e.name, audit(&a));
+            }
+            let (root, land): (Ainb, Ainb) = live_graphs(&ap.entries, kind);
+            assert_eq!(run_picks(&land, under(&land, &roots(&land), None)), all_picks(), "{kind}");
+            for m in MOVES {
+                let at: usize = root.cmd_root(&format!("Run:{m}")).unwrap_or_else(|| panic!("{kind} has no Run:{m}"));
+                assert!(under(&root, &[at], None).into_iter().any(|i| root.el_name(i) == COUNTER), "{kind} Run:{m} has no timer");
+            }
+            let want: f32 = if [GIANT_BASE, GIANT_CLASS].contains(&kind) { 4.0 } else { 3.5 };
+            let gates: Vec<f32> = land
+                .find_els("QueryMathLessOrEqualF32")
+                .into_iter()
+                .filter_map(|i| land.input(2, land.find_in(i, 2, "F32Base")?))
+                .map(|x| f32::from_le_bytes(x.val[..4].try_into().unwrap()))
+                .collect();
+            let expected_gates: usize = if kind == GIANT_BASE { 4 } else { 2 };
+            assert_eq!(gates.iter().filter(|g| **g == want).count(), expected_gates, "{kind}: {gates:?}");
+        }
+    }
+
+    #[test]
+    fn feat_enhanced_leever_clones_loop_the_whole_dispatch_tree() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        for kind in [SMALL_CLASS, GIANT_CLASS] {
+            let ap: fa::Applied = applied(&mut rf, kind, &Layers::enhanced(true));
+            let (root, land): (Ainb, Ainb) = live_graphs(&ap.entries, kind);
+            let loops: Vec<usize> = (0..land.els.len()).filter(|&i| land.el_type(i) == SEQUENCE && land.prop_bool(i, "IsLoop") == Some(true)).collect();
+            let [top]: [usize; 1] = loops.try_into().unwrap();
+            let heads: Vec<usize> = land.params[top].group(2).iter().map(|p| p.a as usize).collect();
+            assert_eq!(heads.len(), 1, "{kind}");
+            assert_eq!(land.el_type(heads[0]), crate::difficulty::hook::SWITCH, "{kind} loops a bare Run");
+            assert_eq!(run_picks(&land, under(&land, &heads, None)), all_picks(), "{kind}");
+            let outside: Vec<usize> = under(&land, &roots(&land), Some(top));
+            assert!(run_picks(&land, outside.iter().copied()).is_empty(), "{kind} invokes Run outside the loop");
+            assert!(land.parents_of(top).iter().all(|(p, _)| outside.contains(p)), "{kind}");
+
+            let run: usize = root.cmd_root("Run").unwrap();
+            let parts: Vec<usize> = root.params[run].group(2).iter().map(|p| p.a as usize).collect();
+            assert_eq!((root.prop_f32(parts[0], "BaseFrameTime"), root.prop_f32(parts[0], "RandomTimeMax")), (Some(120.0), Some(60.0)), "{kind}");
+            let chase: String = root.el_name(parts[1]).to_string();
+            assert!(chase.contains("Run"), "{kind}: {chase}");
+            for m in ["BurrowAmbush", "SandCyclone", "TwinRush"] {
+                let ids: Vec<usize> = under(&root, &[root.cmd_root(&format!("Run:{m}")).unwrap()], None);
+                let names: Vec<&str> = ids.iter().map(|&i| root.el_name(i)).filter(|s| s.contains(".action.Run")).collect();
+                assert!(!names.is_empty() && names.iter().all(|s| *s == chase), "{kind} Run:{m} plays {names:?}, not {chase}");
+            }
+            let cyclone: Vec<usize> = under(&root, &[root.cmd_root("Run:SandCyclone").unwrap()], None);
+            let spin: usize = cyclone.iter().copied().find(|&i| root.params[i].group(2).iter().any(|p| root.el_name(p.a as usize) == chase)).unwrap();
+            let clock: usize = root.params[spin].group(2)[0].a as usize;
+            assert_eq!(root.prop_f32(clock, "BaseFrameTime"), Some(75.0), "{kind} never ends Sand Cyclone");
+        }
+    }
+
+    #[test]
+    fn feat_leevers_without_enhancements_build_the_same_bytes_as_their_plain_recipes() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let off: Layers = Layers::enhanced(false);
+        for kind in ALL {
+            let mut plain: Recipe = recipe_of(&off, kind);
+            plain.enhanced.clear();
+            assert_eq!(off.resolve(&recipe_of(&off, kind)).unwrap().changes, plain.changes, "{kind}");
+            let es: Vec<Entry> = entries(&mut rf, &pack_of(&plain.base));
+            let want: fa::Applied = fa::apply(&es, &plain, &mut rf).unwrap();
+            let got: fa::Applied = applied(&mut rf, kind, &off);
+            assert!(got.extra_packs.is_empty(), "{kind}");
+            assert_eq!(got.entries.len(), want.entries.len(), "{kind}");
+            for (x, y) in got.entries.iter().zip(&want.entries) {
+                assert_eq!((&x.name, &x.data), (&y.name, &y.data), "{kind}");
+            }
+            if plain.enemy == plain.base {
+                assert!(plain.changes.is_empty(), "{kind}");
+                assert!(!crate::fight::apply::behaviors::can_apply_friendly_fire(&es, kind), "{kind}");
+                assert_eq!(got.entries.len(), es.len(), "{kind}");
+                for (x, y) in got.entries.iter().zip(&es) {
+                    assert_eq!((&x.name, &x.data), (&y.name, &y.data), "{kind}");
+                }
+            }
+        }
+    }
 }

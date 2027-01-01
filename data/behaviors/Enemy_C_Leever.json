@@ -49,5 +49,18 @@
         "remap_run_to_rush": false
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "run_cap",
+      "card": "action_cap",
+      "values": {
+        "command": "Run",
+        "frames": 120,
+        "random_frames": 60,
+        "loop_in_land_battle": true
+      }
+    }
   ]
 }

@@ -36,6 +36,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "revolutions", title: "Revolutions per phase", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.25 to 3.0 full 360-degree revolutions per phase." },
         ParamDef { key: "breath_length", title: "Breath length", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 to keep vanilla attack module, or 1.0 to 20.0 m to clone and shorten breath reach and duration." },
         ParamDef { key: "breath_grow_frames", title: "Breath grow frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(15), tried: Tried::No, choices: &[], note: "1 to 120 frames to ramp breath reach when Breath length is set." },
+        ParamDef { key: "cap_attack", title: "End attack on time", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "End the spinning attack after Spin attack frames even when the trigger action runs on, for actions that last longer or never end." },
     ],
     heap_extra: 0x10000,
 };
@@ -311,11 +312,12 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let revolutions: f32 = param_f32(&CARD, values, "revolutions", at)?;
     let breath_length: f32 = param_f32(&CARD, values, "breath_length", at)?;
     let breath_grow_frames: i32 = param_s32(&CARD, values, "breath_grow_frames", at)?;
+    let cap_attack: bool = param_bool(&CARD, values, "cap_attack", at)?;
 
     let (path, _): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, CARD.id)?;
     let original: Ainb = original_graph(es, rf, st, &path)?;
-    let attack_root: usize = original
-        .cmd_root(&trigger)
+    let (_, live): &(String, Ainb) = st.ainbs.get(&path).ok_or(E::Format("Missing attack graph"))?;
+    let attack_root: usize = super::chains::unwrapped_root(&original, live, &trigger)
         .ok_or_else(|| refuse(format!("{} has no {trigger} action", n.base)))?;
 
     let base_verb: &str = trigger.split_once(':').map(|(v, _)| v).unwrap_or(trigger.as_str());
@@ -362,7 +364,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let phase1: usize = a.add_node(&super::feints::timed(&format!("{label} phase1"), &k1))?;
 
     let s2: usize = const_spin(a, &format!("{label} attack spin"), w_attack)?;
-    let phase2: usize = a.add_node(&super::feints::timed(&format!("{label} phase2"), &[phase2_root, s2]))?;
+    let mut k2: Vec<usize> = vec![phase2_root, s2];
+    if cap_attack {
+        k2.insert(0, a.add_node(&super::feints::counter(&format!("{label} attack timer"), attack_frames as f32))?);
+    }
+    let phase2: usize = a.add_node(&super::feints::timed(&format!("{label} phase2"), &k2))?;
 
     let t3: usize = a.add_node(&super::feints::counter(&format!("{label} cool timer"), cooldown_frames as f32))?;
     let s3: usize = ramp_spin(a, &format!("{label} cool"), cooldown_frames as f32, w_cool_start, w_cool_end)?;
@@ -415,7 +421,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     crate::ainb::graft::add_command(a, &cool_cmd, cool_entry, &format!("{label} cool cmd"))?;
 
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-    if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, None)? {
+    if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, None, None)? {
         return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
     }
     let pre: Vec<(i32, &str)> = tell_info.as_ref().map(|(tid, tvar)| (*tid, tvar.as_str())).into_iter().collect();

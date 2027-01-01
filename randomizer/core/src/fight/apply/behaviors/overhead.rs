@@ -258,7 +258,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let state: usize = build(a, &seed, tell, &s)?;
     add_command(a, &s.command, state, &format!("{seed} cmd"))?;
     if s.in_action_root {
-        dispatch_in_root(a, &s.trigger, &format!("{seed} root"), &[state], s.chance)?;
+        dispatch_in_root(a, &s.trigger, &format!("{seed} root"), &[state], s.chance, None)?;
     }
     let projectile: String = derived_projectile_name(&s.donor_projectile, &n.enemy, &s.projectile_name);
     let convert: Conversion = Conversion { damage: s.damage, spare_enemies: s.spare_enemies, ignore_water: true, ..Conversion::default() };
@@ -269,7 +269,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Ok(());
     }
     let specs: Vec<(String, i32, f32)> = vec![(s.variation.clone(), 0, 1.0)];
-    if !patch_dispatch(es, rf, n, st, &s.trigger, &s.variation, &specs, s.chance, None, false, None)? {
+    if !patch_dispatch(es, rf, n, st, &s.trigger, &s.variation, &specs, s.chance, None, false, None, None)? {
         return Err(refuse(format!("LandBattle has no {} invoke or ActionVerbContainerSelector entry", s.trigger)).into());
     }
     Ok(())

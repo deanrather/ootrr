@@ -1,0 +1,112 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Leever",
+  "base": "Enemy_Leever",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "rock_fling",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "RockFling",
+        "chance": 20,
+        "min_distance": 3.5,
+        "donor_actor": "Enemy_Octorok",
+        "donor_projectile": "Octorok_Bullet",
+        "slot": "RockFling",
+        "bone": "Spine_2",
+        "muzzle_y": 0.4,
+        "muzzle_z": 0.6,
+        "aim_from_actor": true,
+        "charge": 36,
+        "charge_as": "Attack",
+        "speed": 13.0,
+        "recovery": 42,
+        "recover_as": "Wait",
+        "damage": 2
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "spine_dart",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "SpineDart",
+        "chance": 20,
+        "min_distance": 3.5,
+        "donor_actor": "Enemy_SkullKid",
+        "donor_projectile": "SkullKid_Bullet",
+        "slot": "SpineDart",
+        "bone": "Spine_2",
+        "muzzle_y": 0.4,
+        "muzzle_z": 0.6,
+        "aim_from_actor": true,
+        "charge": 32,
+        "charge_as": "Attack",
+        "speed": 18.0,
+        "recovery": 42,
+        "recover_as": "Wait",
+        "damage": 2
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "sand_cyclone",
+      "card": "spin_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "SandCyclone",
+        "chance": 20,
+        "tell_frames": 45,
+        "tell_as": "Attack",
+        "tell_rate": 0.35,
+        "attack_frames": 75,
+        "cap_attack": true,
+        "cooldown_frames": 48,
+        "cooldown_as": "Wait",
+        "revolutions": 2.5
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "burrow_ambush",
+      "card": "attack_chain",
+      "values": {
+        "move": "custom",
+        "trigger": "Run",
+        "variation": "BurrowAmbush",
+        "chance": 20,
+        "lead_as": "Disappear",
+        "lead_frames": 40,
+        "steps": ["Appear", "Run"],
+        "gap": 6,
+        "cut_last": 110,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "twin_rush",
+      "card": "attack_chain",
+      "values": {
+        "move": "custom",
+        "trigger": "Run",
+        "variation": "TwinRush",
+        "chance": 20,
+        "lead_as": "Attack",
+        "lead_frames": 30,
+        "steps": ["Run", "Run"],
+        "cut": 75,
+        "gap": 18,
+        "gap_as": "Wait",
+        "cut_last": 90,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}
