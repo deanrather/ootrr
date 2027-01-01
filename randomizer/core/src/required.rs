@@ -38,7 +38,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::kaepora_pack::sources());
     out.extend(crate::triforce_look::sources());
     out.extend(crate::compass_gold::sources());
-    out.insert(crate::compass_tracker::HEAP_DEF.to_string());
+    out.extend(crate::compass_tracker::sources());
     for s in [BIG_FLOW, SMALL_FLOW, SETTING_TABLE, ANALYZED_TABLE, TABLE_PATH, LIST_PATH, start::MODULE, songs::FLOW, hints::FLOW, LANGUAGE] {
         out.insert(s.to_string());
     }
@@ -128,6 +128,9 @@ mod tests {
         assert!(l.iter().any(|x| x.starts_with("Banc/")));
         assert!(l.iter().any(|x| x.contains("Enemy_Scrub_Business_Common")));
         for p in crate::enemy_rando::write::drown_packs() {
+            assert!(l.iter().any(|x| *x == p), "missing {p}");
+        }
+        for p in crate::compass_tracker::sources() {
             assert!(l.iter().any(|x| *x == p), "missing {p}");
         }
         assert!(l.iter().any(|x| x == crate::difficulty::fast_redead::FILE), "missing fast redead death table");
