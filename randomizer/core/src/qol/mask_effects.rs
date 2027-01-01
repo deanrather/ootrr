@@ -3,23 +3,26 @@ use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::graft::clone_leaf;
 use crate::ainb::{audit, root, Ainb, Plug};
 use crate::difficulty::battle_bgm::THEME;
+use crate::difficulty::enhance_enemies::get_int;
 use crate::difficulty::flows::{BOSS_FLAG, MINIBOSS_BGM};
 use crate::difficulty::regen::{counter, IDLE};
-use crate::difficulty::spawn::{PARALLEL, ROOT as SCHEDULER};
+use crate::difficulty::spawn::{LESS_S32, PARALLEL, ROOT as SCHEDULER};
+use crate::enemy_health_bars::move_int_plug_to_group5 as int_link;
 use crate::error::{Error as E, Res};
-use crate::qol::bunny::{Mode, ADULT_SCALE, IS_CHILD, OPEN, WORN};
+use crate::qol::bunny::{Mode, ADULT_SCALE, IS_CHILD, JUMP, OPEN, WORN};
 use crate::sarc;
 use crate::settings::Setting;
 
 pub const NUM: u16 = 774;
 pub const SETTING: &str = "mask_effects";
 pub const LABEL: &str = "Mask effects";
-pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run. Zora Mask: swim faster. Mask of Truth: refill your magic meter every few seconds.";
+pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run. Zora Mask: swim faster. Mask of Truth: refill your magic meter every few seconds. Spooky Mask: float through jumps and falls, and take no fall damage.";
 pub const NOTE_SPEED: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast. Leevers and Moblins now start the battle music.";
 pub const NOTE_JUMP: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast and jump 1.5 times as far. Leevers and Moblins now start the battle music.";
 pub const NOTE_ROLL: &str = "Wearing the Goron Mask makes Link keep rolling while he runs.";
 pub const NOTE_SWIM: &str = "Wearing the Zora Mask makes Link swim and dive up to 1.75 times as fast.";
 pub const NOTE_MAGIC: &str = "Wearing the Mask of Truth refills Link's magic meter every few seconds.";
+pub const NOTE_SPOOKY: &str = "Wearing the Spooky Mask makes Link float through jumps and falls and take no fall damage.";
 pub const HEAP_EXTRA: i32 = 0x40000;
 
 pub const GORON: &str = "Armor_Child_Mask_Goron";
@@ -48,6 +51,18 @@ pub const SELECT: &str = "QuerySelectF32ByBool";
 pub const TRUTH: &str = "Armor_Child_Mask_Truth";
 pub const MAGIC_FRAMES: f32 = 180.0;
 pub const FILL_MAGIC: &str = "OneShotPlayerHealMPMax";
+pub const MAGIC: &str = "PlayerStatus.MP";
+pub const MAGIC_MAX: &str = "PlayerStatus.MPMax";
+
+pub const SPOOKY: &str = "Armor_Child_Mask_Spooky";
+pub const FALL: &str = "AI/Player.action.fall.module.ainb";
+pub const FALL_NODE: &str = "ExecutePlayerFall";
+pub const FLOAT: f32 = 0.42;
+pub const JUMP_GRAVITY: f32 = 0.55;
+pub const JUMP_FLOAT: f32 = JUMP_GRAVITY * FLOAT;
+pub const GRAVITY: &str = "ExecutePhysicsSetCharacterGravityScale";
+pub const NO_FALL_DAMAGE: &str = "ExecuteBSAForbidInterruptFallAndFallDamage";
+pub const FALL_START: &str = "OneshotEventPlayerRequestUpdateFallDistancePos";
 
 pub const HEAD: &str = "QueryEquipmentUserGetStaticEquipmentGameActorLink";
 pub const IS_ACTOR: &str = "QueryCheckActorFileName";
@@ -191,16 +206,18 @@ pub fn roll_pack(raw: &[u8]) -> Res<Vec<u8>> {
     sarc::write(&es)
 }
 
-fn stroke(a: &Ainb, name: &str) -> Res<(usize, usize)> {
+fn run_after(a: &mut Ainb, who: &str, name: &str, add: usize) -> Res<()> {
     let node: usize = match a.find_els(name).as_slice() {
         [one] => *one,
-        _ => return Err(E::Msg(format!("zora mask: {SWIM} does not have exactly one {name}"))),
+        _ => return Err(E::Msg(format!("{who}: the graph does not have exactly one {name}"))),
     };
     let (parent, plug): (usize, usize) = a.parent_of(node)?;
-    if a.el_type(parent) != 3 {
-        return Err(E::Msg(format!("zora mask: {name} no longer sits in a parallel")));
+    if a.el_type(parent) != PARALLEL {
+        return Err(E::Msg(format!("{who}: {name} no longer sits in a parallel")));
     }
-    Ok((parent, plug))
+    let b: usize = a.params[parent].pl[2][1] as usize;
+    let label: u32 = a.params[parent].plugs[plug].b;
+    a.params[parent].add_plug(2, plug - b + 1, Plug { a: add as u32, b: label, extra: Vec::new() })
 }
 
 pub fn swim_graph(raw: &[u8]) -> Res<Vec<u8>> {
@@ -221,7 +238,6 @@ pub fn swim_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let speed: usize = a.add_node(&Spec::query(SPEED, &format!("{prefix} speed")).out(F32, "SpeedMps"))?;
     let fast: usize = a.add_node(&Spec::query(MUL, &format!("{prefix} fast")).linked(F32, "InputA", speed, 0).linked(F32, "InputB", rate, 0).out(F32, "Result"))?;
     for (name, max) in STROKES {
-        let (parent, plug): (usize, usize) = stroke(&a, name)?;
         let top: f32 = max * SWIM_RATE;
         let form: usize = a.add_node(
             &Spec::query(SELECT, &format!("{prefix} {name} form cap"))
@@ -239,9 +255,7 @@ pub fn swim_graph(raw: &[u8]) -> Res<Vec<u8>> {
         )?;
         let cap: usize = a.add_node(&Spec::query(MIN, &format!("{prefix} {name} cap")).linked(F32, "a", fast, 0).linked(F32, "b", limit, 0).out(F32, "F32"))?;
         let set: usize = a.add_node(&Spec::node(SET_SPEED, &format!("{prefix} {name} set")).linked(F32, "SpeedMps", cap, 0))?;
-        let b: usize = a.params[parent].pl[2][1] as usize;
-        let label: u32 = a.params[parent].plugs[plug].b;
-        a.params[parent].add_plug(2, plug - b + 1, Plug { a: set as u32, b: label, extra: Vec::new() })?;
+        run_after(&mut a, "zora mask", name, set)?;
     }
     checked(&a, "zora mask")
 }
@@ -253,6 +267,69 @@ pub fn swim_pack(raw: &[u8]) -> Res<Vec<u8>> {
     sarc::write(&es)
 }
 
+fn add_float(a: &mut Ainb, seed: &str, scale: f32) -> Res<usize> {
+    a.add_node(&Spec::node(GRAVITY, seed).prop(BOOL, "IsScaleOneWhenLeave", vec![1, 0, 0, 0]).constant(F32, "F32", scale.to_le_bytes().to_vec()))
+}
+
+fn add_while_worn(a: &mut Ainb, prefix: &str, action: &str, effect: usize) -> Res<()> {
+    let worn: usize = add_mask_worn_check(a, SPOOKY, prefix)?;
+    let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{prefix} rest")))?;
+    let pick: usize = selector(a, &format!("{prefix} pick"), worn, effect, rest)?;
+    run_after(a, "spooky mask", action, pick)
+}
+
+fn unfloated(raw: &[u8]) -> Res<Ainb> {
+    let a: Ainb = Ainb::parse(raw)?;
+    if !a.find_els(GRAVITY).is_empty() {
+        return Err(E::Format("spooky mask: the graph already sets the gravity"));
+    }
+    Ok(a)
+}
+
+pub fn jump_graph(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = unfloated(raw)?;
+    let prefix: &str = "ootrr spooky mask jump";
+    let float: usize = add_float(&mut a, &format!("{prefix} float"), JUMP_FLOAT)?;
+    add_while_worn(&mut a, prefix, JUMP.node, float)?;
+    checked(&a, "spooky mask")
+}
+
+pub fn fall_graph(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = unfloated(raw)?;
+    let prefix: &str = "ootrr spooky mask fall";
+    let float: usize = add_float(&mut a, &format!("{prefix} float"), FLOAT)?;
+    let safe: usize = a.add_node(&Spec::node(NO_FALL_DAMAGE, &format!("{prefix} safe")))?;
+    let start: usize = a.add_node(&Spec::node(FALL_START, &format!("{prefix} start")).prop(BOOL, "ExecuteEveryFrame", vec![1, 0, 0, 0]))?;
+    let effect: usize = a.add_node(
+        &Spec::composite(PARALLEL, &format!("{prefix} effect"))
+            .prop(S32, "EndPolicy", vec![0; 4])
+            .prop(S32, "ResultPolicy", vec![0; 4])
+            .kid(float, "")
+            .kid(safe, "")
+            .kid(start, ""),
+    )?;
+    add_while_worn(&mut a, prefix, FALL_NODE, effect)?;
+    checked(&a, "spooky mask")
+}
+
+pub fn float_pack(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
+    let jump: Vec<u8> = jump_graph(&sarc::get(&es, JUMP.file).ok_or(E::Format("spooky mask: the player pack has no jump graph"))?.data)?;
+    let fall: Vec<u8> = fall_graph(&sarc::get(&es, FALL).ok_or(E::Format("spooky mask: the player pack has no fall graph"))?.data)?;
+    sarc::set(&mut es, JUMP.file, jump);
+    sarc::set(&mut es, FALL, fall);
+    sarc::write(&es)
+}
+
+fn add_missing_magic(a: &mut Ainb, prefix: &str) -> Res<usize> {
+    let now: usize = get_int(a, &format!("{prefix} now"), MAGIC)?;
+    let max: usize = get_int(a, &format!("{prefix} max"), MAGIC_MAX)?;
+    let room: usize = a.add_node(&Spec::query(LESS_S32, &format!("{prefix} room")).linked(S32, "S32", now, 0).linked(S32, "S32Base", max, 0).out(BOOL, "Bool"))?;
+    int_link(a, room, now, "S32")?;
+    int_link(a, room, max, "S32Base")?;
+    Ok(room)
+}
+
 pub fn magic_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if !a.find_els(FILL_MAGIC).is_empty() {
@@ -261,11 +338,13 @@ pub fn magic_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let top: usize = root(&a).filter(|i| a.el_type(*i) == PARALLEL).ok_or_else(|| E::Msg(format!("mask of truth: {SCHEDULER} does not start with a parallel")))?;
     let prefix: &str = "ootrr mask of truth";
     let worn: usize = add_mask_worn_check(&mut a, TRUTH, prefix)?;
+    let room: usize = add_missing_magic(&mut a, prefix)?;
+    let gate: usize = join(&mut a, BOTH, &format!("{prefix} gate"), worn, room)?;
     let fill: usize = a.add_node(&Spec::node(FILL_MAGIC, &format!("{prefix} fill")).prop(BOOL, "ExecuteEveryFrame", vec![0; 4]))?;
     let wait: usize = a.add_node(&Spec::node(IDLE, &format!("{prefix} wait")))?;
     let tick: usize = a.add_node(&counter(&format!("{prefix} tick"), MAGIC_FRAMES, true, wait, fill))?;
     let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{prefix} rest")))?;
-    let pick: usize = selector(&mut a, &format!("{prefix} pick"), worn, tick, rest)?;
+    let pick: usize = selector(&mut a, &format!("{prefix} pick"), gate, tick, rest)?;
     let name: u32 = a.pool.add("");
     let end: usize = a.params[top].group(2).len();
     a.params[top].add_plug(2, end, Plug { a: pick as u32, b: name, extra: Vec::new() })?;
@@ -330,6 +409,7 @@ mod tests {
         assert!(o.notes().contains(&NOTE_ROLL.to_string()));
         assert!(o.notes().contains(&NOTE_SWIM.to_string()));
         assert!(o.notes().contains(&NOTE_MAGIC.to_string()));
+        assert!(o.notes().contains(&NOTE_SPOOKY.to_string()));
         assert!(NOTE_SWIM.contains(&format!("{SWIM_RATE} times")));
         let d: difficulty::Opts = difficulty::read(&on, &mut bad);
         assert!(d.battle_bgm && d.packs() && !d.no_bottles);
@@ -560,8 +640,11 @@ mod tests {
             let fill: usize = kid(&a, tick, "Finish");
             assert_eq!((a.el_name(fill), a.prop_bool(fill, "ExecuteEveryFrame"), pins(&a, fill)), (FILL_MAGIC, Some(false), [0; 6]));
 
-            let worn: usize = source(&a, pick, "Input");
-            assert_eq!(a.el_name(worn), BOTH);
+            let gate: usize = source(&a, pick, "Input");
+            let (worn, room): (usize, usize) = (source(&a, gate, "ValueA"), source(&a, gate, "ValueB"));
+            assert_eq!([gate, worn, room].map(|i| a.el_name(i)), [BOTH, BOTH, LESS_S32]);
+            let flags: [Option<&str>; 2] = ["S32", "S32Base"].map(|p| a.in_str(a.input(S32, a.find_in(room, S32, p).unwrap()).unwrap().src as usize, "GameDataFullName"));
+            assert_eq!(flags, [Some(MAGIC), Some(MAGIC_MAX)], "a full or missing meter is left alone");
             assert_eq!(a.in_str(source(&a, worn, "ValueA"), "ActorFileName"), Some(TRUTH));
             assert_eq!(a.in_str(source(&a, worn, "ValueB"), "GameDataFullName"), Some(WORN));
 
@@ -574,6 +657,78 @@ mod tests {
             copies.push(data);
         }
         assert_eq!(copies[0], copies[1], "both packs carry the same scheduler");
+    }
+
+    fn kids(a: &Ainb, node: usize) -> Vec<&str> {
+        a.params[node].group(2).iter().map(|p| a.el_name(p.a as usize)).collect()
+    }
+
+    fn player_gravity(rf: &mut Romfs) -> f32 {
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(bunny::FILE).unwrap()).unwrap();
+        let y: Byml = Byml::parse(&sarc::get(&es, "Player/PlayerGameParam/Player.game__player__PlayerGameParam.bgyml").unwrap().data).unwrap();
+        match y.root.get("JumpGravityScale") {
+            Some(crate::byml::Node::F32(v)) => *v,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_spooky_mask_floats_jumps_and_falls_with_every_bunny_hood_choice() {
+        let Some(mut rf) = game() else { return };
+        assert_eq!(player_gravity(&mut rf), JUMP_GRAVITY, "the float is a share of the game's own jump gravity");
+        let global: Vec<Entry> = sarc::parse(&rf.read_zs(difficulty::hook::GLOBAL).unwrap()).unwrap();
+        let kokko: Ainb = Ainb::parse(&sarc::get(&global, "AI/Kokko.action.jump.module.ainb").unwrap().data).unwrap();
+        let own: usize = kokko.find_els(GRAVITY)[0];
+        assert_eq!((kokko.prop_bool(own, "IsScaleOneWhenLeave"), pins(&kokko, own), number(&kokko, own, "F32")), (Some(true), [0, 0, 1, 0, 0, 0], (-1, 0.3)));
+        for mode in [Mode::Off, Mode::Speed, Mode::Jump] {
+            let plain: qol::Opts = qol::Opts { gear_cycle: true, low_health: true, bunny: mode, ..qol::Opts::default() };
+            let off: Vec<Out> = qol::stage(&mut rf, &plain, &|_: &str| None).unwrap();
+            let outs: Vec<Out> = qol::stage(&mut rf, &qol::Opts { mask_effects: true, ..plain }, &|_: &str| None).unwrap();
+            let mut copies: Vec<[Vec<u8>; 2]> = Vec::new();
+            for (path, actor) in bunny::PACKS {
+                let hits: Vec<&Out> = outs.iter().filter(|x| x.path == path).collect();
+                assert_eq!(hits.len(), 1, "{path} is staged once");
+                let without: Vec<Entry> = sarc::parse(&rf.zs.decompress(&off.iter().find(|x| x.path == path).unwrap().z).unwrap()).unwrap();
+                let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(path).unwrap()).unwrap();
+                assert_eq!(sarc::get(&without, FALL).unwrap().data, sarc::get(&vanilla, FALL).unwrap().data, "{actor} without the setting");
+                let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&hits[0].z).unwrap()).unwrap();
+                let files: [Vec<u8>; 2] = [JUMP.file, FALL].map(|f| sarc::get(&es, f).unwrap().data.clone());
+                for (file, node, scale, data) in [(JUMP.file, JUMP.node, JUMP_FLOAT, &files[0]), (FALL, FALL_NODE, FLOAT, &files[1])] {
+                    let a: Ainb = Ainb::parse(data).unwrap();
+                    assert!(audit(&a).is_empty(), "{actor} {file} {mode:?}");
+                    assert_eq!(&a.write().unwrap(), data, "{actor} {file} round trip");
+                    let (parent, at): (usize, usize) = a.parent_of(a.find_els(node)[0]).unwrap();
+                    let hooded: bool = file == JUMP.file && mode == Mode::Jump;
+                    assert_eq!(a.params[parent].group(2).len(), 3 + usize::from(hooded), "{file} {mode:?}");
+                    assert_eq!((a.find_els(SET_SPEED).len(), a.find_els(IS_ACTOR).len()), (usize::from(hooded), 1 + usize::from(hooded)), "{file} {mode:?}");
+                    let pick: usize = a.params[parent].plugs[at + 1].a as usize;
+                    assert_eq!((a.el_type(pick), a.prop_s32(pick, "CalculateTiming"), a.prop_bool(pick, "IsNoSelectWhenChildBusy")), (7, Some(0), Some(false)));
+                    assert_eq!(a.el_name(kid(&a, pick, "False")), IDLE, "the game's own gravity is left alone without the mask");
+                    let float: usize = a.find_els(GRAVITY)[0];
+                    assert_eq!(a.find_els(GRAVITY).len(), 1);
+                    assert_eq!((a.prop_bool(float, "IsScaleOneWhenLeave"), number(&a, float, "F32")), (Some(true), (-1, scale)));
+                    let effect: usize = kid(&a, pick, "True");
+                    if file == FALL {
+                        assert_eq!((a.el_type(effect), kids(&a, effect)), (PARALLEL, vec![GRAVITY, NO_FALL_DAMAGE, FALL_START]));
+                        assert_eq!(a.prop_bool(a.find_els(FALL_START)[0], "ExecuteEveryFrame"), Some(true));
+                    } else {
+                        assert_eq!(effect, float);
+                    }
+                    let worn: usize = source(&a, pick, "Input");
+                    assert_eq!(a.el_name(worn), BOTH);
+                    assert_eq!(a.in_str(source(&a, worn, "ValueA"), "ActorFileName"), Some(SPOOKY));
+                    assert_eq!(a.in_str(source(&a, worn, "ValueB"), "GameDataFullName"), Some(WORN));
+                }
+                assert!(jump_graph(&files[0]).is_err() && fall_graph(&files[1]).is_err(), "a second patch is refused");
+                let mut t: Rst = rsizetable::load(&mut rf).unwrap();
+                let before: [u32; 3] = [path, JUMP.file, FALL].map(|p| t.get(p).unwrap());
+                staging::grow_out(&mut rf, &mut t, hits[0]).unwrap();
+                let after: [u32; 3] = [path, JUMP.file, FALL].map(|p| t.get(p).unwrap());
+                assert!(after.iter().zip(before).all(|(x, y)| *x > y), "{actor} {before:?} {after:?}");
+                copies.push(files);
+            }
+            assert_eq!(copies[0], copies[1], "both packs carry the same jump and fall graphs");
+        }
     }
 
     #[test]
