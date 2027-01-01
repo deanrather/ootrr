@@ -27,7 +27,7 @@ pub const NOTE: &str = "Minigame hosts and NPCs say a mystery item until the rew
 pub const NOTE_REVEAL: &str = "Minigame hosts, NPCs and signs name their shuffled item from the start, and 10 rupees for ammo while Link lacks its bag (all languages, English text). The counters at Talon's and the Potion Shop show the real item.";
 
 const BIG: &str = "{0.2:7d00}";
-const SHEIK_HINT: &str = "One more thing, Link.";
+pub const SHEIK_HINT: &str = "One more thing, Link.";
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> bool {
     s.flag(SETTING).unwrap_or_else(|e| {
@@ -269,7 +269,7 @@ mod tests {
     fn frog_character_hint_is_preserved_over_prize_mystery() {
         let d: Data = Data::load().unwrap();
         let s: SeedFile = seed(&[("ZR Frogs Bug Game", ITEM)]);
-        let with_frog: NpcOpts = NpcOpts { on: [NpcKind::Frogs].into() };
+        let with_frog: NpcOpts = NpcOpts { on: [NpcKind::Frogs].into(), ..NpcOpts::default() };
         assert!(!plan::edits(&d, &s, true, &with_frog, false).iter().any(|e| e.file == FROGS && e.key == "Talk_19"));
         assert!(plan::edits(&d, &s, true, &NpcOpts::default(), false).iter().any(|e| e.file == FROGS && e.key == "Talk_19"));
     }
@@ -323,7 +323,7 @@ mod tests {
         let s: SeedFile = all_shuffled();
         let mut sheik_seed: SeedFile = s.clone();
         sheik_seed.placements.insert("KF Kokiri Sword Chest".to_string(), "Light Arrows".to_string());
-        let npc_sheik: NpcOpts = NpcOpts { on: [NpcKind::Sheik].into() };
+        let npc_sheik: NpcOpts = NpcOpts { on: [NpcKind::Sheik].into(), ..NpcOpts::default() };
         let hint_edits: Vec<npc_hints::Edit> = npc_hints::edits(&d, &sheik_seed, &npc_sheik);
         let langs: Vec<String> = crate::hints::languages(&rf).unwrap();
         assert_eq!(langs.len(), 16);
@@ -343,6 +343,38 @@ mod tests {
                         assert!(fits(&got), "{l} {} {} overflows box: {got}", ed.file, ed.key);
                     } else {
                         assert!(plain(&got).contains("Light Arrows") && !plain(&got).contains("Kakariko"), "{l} {}: {got}", ed.key);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_stone_and_medallion_keeper_still_tells_its_reward_after_prize_text_in_all_languages() {
+        use crate::npc_hints::rewards::{tests::SPREAD, RewardHints, KEEPERS};
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut s: SeedFile = all_shuffled();
+        s.placements.extend(SPREAD.iter().map(|(a, b)| (a.to_string(), b.to_string())));
+        s.placements.insert("KF Kokiri Sword Chest".to_string(), "Light Arrows".to_string());
+        for on in [BS::new(), [NpcKind::Sheik].into()] {
+            let o: NpcOpts = NpcOpts { on, rewards: RewardHints::Npc };
+            let hints: Vec<npc_hints::Edit> = npc_hints::edits(&d, &s, &o);
+            for reveal in [false, true] {
+                let eds: Vec<Edit> = plan::edits(&d, &s, true, &o, reveal);
+                assert!(eds.iter().any(|e| e.file == SHEIK));
+                for l in crate::hints::languages(&rf).unwrap() {
+                    let raw: Vec<u8> = rf.read_zs(&l).unwrap();
+                    let out: Vec<u8> = apply_archive(&npc_hints::apply(&raw, &hints).unwrap(), &eds).unwrap();
+                    for (item, file, labels) in KEEPERS {
+                        let name: String = item.replace("Goron Ruby", "Goron's Ruby").replace("Zora Sapphire", "Zora's Sapphire");
+                        for k in labels {
+                            let t: String = markup(&out, file, k);
+                            assert!(msbt::from_markup(&t).is_ok(), "{l} {file} {k}");
+                            assert_eq!(plain(&t).matches(&format!("The {name} lies in ")).count(), 1, "{l} {file} {k}: {t}");
+                        }
                     }
                 }
             }

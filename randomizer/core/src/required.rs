@@ -78,6 +78,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::difficulty::minions::DODONGO_PACK.to_string());
     out.insert(crate::difficulty::minions::EGG_PACK.to_string());
     out.extend(crate::flair::sources());
+    out.extend(crate::npc_hints::stones::sources());
     out.extend(crate::bombchu_open::SCHEDULES.iter().map(|s| crate::gerudo_card::schedule_path(s)));
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()

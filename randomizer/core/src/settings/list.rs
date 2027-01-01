@@ -818,10 +818,11 @@ pub fn build() -> Schema {
         Setting::toggle(41, "gossip_hints", "world", "Gossip stone hints", false)
             .tip("Gossip Stones tell you which areas you need, which hold nothing useful, and where some items are. No Mask of Truth needed."),
     );
+    s.push(crate::npc_hints::rewards::setting());
     s.push(
         Setting::multi(80, crate::npc_hints::SETTING, "world", "Character hints")
             .tip("Picked characters tell you where an item is or what a reward will be.")
-            .opt("altar", "Temple of Time altar", "Tells where each Medallion is.")
+            .old_opt("altar", "Temple of Time altar", "Tells where each Spiritual Stone and Medallion is.")
             .opt("dampe_diary", "Dampé's diary", "Tells where the Hookshot is.")
             .opt("skulltulas", "House of Skulltula", "Names the reward for each token count.")
             .opt("frogs", "Zora's River frogs", "Names the rewards for the bug game and the Song of Storms.")

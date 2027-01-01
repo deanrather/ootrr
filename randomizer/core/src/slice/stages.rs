@@ -3,6 +3,7 @@ use std::path::PathBuf as PB;
 
 use crate::boss_shuffle::Pairing as Pg;
 use crate::error::Res;
+use crate::npc_hints::rewards::RewardHints;
 use crate::romfs::Romfs;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
@@ -28,7 +29,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 48] = [
+pub const STAGES: [(&str, Stage); 49] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -77,6 +78,7 @@ pub const STAGES: [(&str, Stage); 48] = [
     ("threads of time keys", key_log),
     ("winter hyrule", winter),
     ("new years nights", new_year),
+    ("reward hint stones", reward_stones),
 ];
 
 fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
@@ -96,6 +98,13 @@ fn winter(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 fn new_year(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     if c.p.new_year {
         crate::new_year::stage(rf, more, c.work)?;
+    }
+    Ok(())
+}
+
+fn reward_stones(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if c.p.npc.mode() == RewardHints::Npc {
+        crate::npc_hints::stones::stage(rf, more, c.work)?;
     }
     Ok(())
 }

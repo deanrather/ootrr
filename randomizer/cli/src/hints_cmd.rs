@@ -27,7 +27,7 @@ pub fn show(a: &[String]) -> Res<()> {
     }
     if a.iter().any(|x| x == "--npc") {
         use ootrr_core::npc_hints::{self, Edit, Opts, KINDS};
-        let o: Opts = Opts { on: KINDS.iter().map(|k| k.0).collect() };
+        let o: Opts = Opts { on: KINDS.iter().map(|k| k.0).collect(), rewards: npc_hints::rewards::of(&s) };
         let ts: Vec<Edit> = npc_hints::edits(&d, &s, &o);
         let out: Vec<u8> = npc_hints::apply(&raw, &ts)?;
         let es: Vec<sarc::Entry> = sarc::parse(&out)?;

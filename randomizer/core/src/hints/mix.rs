@@ -374,8 +374,9 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
 fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     let mut seen: BS<(String, String)> = BS::new();
     let mut out: Vec<Hint> = Vec::new();
+    let unsaid: BS<&str> = crate::npc_hints::rewards::unsaid(seed);
     let told = |item: &str| {
-        !crate::enemy_souls::is_item(item) && d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item))
+        !crate::enemy_souls::is_item(item) && !unsaid.contains(item) && d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item))
     };
     for (loc, item) in &seed.placements {
         if !told(item) {
@@ -587,6 +588,33 @@ mod tests {
             s.set(k, Value::s(v)).unwrap();
         }
         SeedFile::parse(&generate_data(d, &s, name, &GenOpts::default()).unwrap().seed_file.to_text()).unwrap()
+    }
+
+    #[test]
+    fn rewards_leave_the_item_hints_in_altar_and_npc_mode_and_still_keep_areas_from_being_foolish() {
+        use crate::npc_hints::rewards::{ROWS, SETTING};
+        use crate::settings::Settings;
+        let d: Data = Data::load().unwrap();
+        let base: SeedFile = seed_of(&d, &[("shuffle_dungeon_rewards", "anywhere"), ("shuffle_chests", "all")], "reward hints");
+        let a: Areas = areas(&d, &base);
+        for (mode, want) in [("gossip", 9), ("altar", 0), ("npc", 0)] {
+            let mut s: Settings = base.settings().unwrap().settings;
+            s.set(SETTING, crate::settings::Value::s(mode)).unwrap();
+            let seed: SeedFile = SeedFile { settings_string: s.encode().unwrap(), ..base.clone() };
+            for hs in [regular_candidates(&d, &seed), crate::hints::candidates(&d, &seed)] {
+                let told: BS<&str> = ROWS.iter().map(|r| r.item).filter(|i| hs.iter().any(|h| h.item == item_text(i))).collect();
+                assert_eq!(told.len(), want, "{mode}: {told:?}");
+                assert!(hs.len() > 9, "{mode}");
+            }
+            let b: Areas = areas(&d, &seed);
+            assert_eq!((&b.fool, &b.hero), (&a.fool, &a.hero), "{mode}");
+            for (loc, item) in &seed.placements {
+                if ROWS.iter().any(|r| r.item == item) {
+                    let at: String = area_of(&d, loc).unwrap();
+                    assert!(valuable(&d, item, &at) && !b.fool.contains(&at), "{mode}: {at} is foolish but holds {item}");
+                }
+            }
+        }
     }
 
     /// The report: a stone called the Gerudo Fortress foolish while a Hookshot lay there. The cow

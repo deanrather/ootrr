@@ -17,6 +17,7 @@ const ALIASES = {
   enemy_souls_mode: "soul souls soulsanity enemy enemies region regional area group",
   starting_enemy_souls: "soul souls soulsanity enemy enemies start starting count random",
   shuffle_gold_skulltula_souls: "soul souls soulsanity gs gold skulltula skulltulas tokens spiders one",
+  reward_hints: "temple of time altar spiritual stones medallions dungeon rewards emerald ruby sapphire keepers",
   skip_cutscenes: "cutscene",
   skip_intro: "cutscene",
   skip_story_scenes: "cutscene",

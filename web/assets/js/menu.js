@@ -144,7 +144,7 @@ function settings_secs(p) {
       const s = by_id.get(it.id);
       if (!s) return null;
       if (it.each) {
-        const rs = s.choices.map((c) => each_row(s, c));
+        const rs = s.choices.filter((c) => !c.hidden).map((c) => each_row(s, c));
         rows.push(...rs);
         return rs.map((r) => r.el);
       }

@@ -3,6 +3,7 @@ use std::collections::BTreeSet as BS;
 use crate::bfevfl::{Bf, Kind};
 use crate::error::{Error, Res};
 use crate::msbt;
+use crate::npc_hints::rewards::RewardHints;
 use crate::romfs::Romfs;
 use crate::sarc;
 use crate::settings::seed::SeedFile;
@@ -77,7 +78,8 @@ pub fn item_text(name: &str) -> String {
 pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     let mut seen: BS<(String, String)> = BS::new();
     let mut out: Vec<Hint> = Vec::new();
-    let told = |item: &str| d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item));
+    let unsaid: BS<&str> = crate::npc_hints::rewards::unsaid(seed);
+    let told = |item: &str| d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item) && !unsaid.contains(item));
     for (loc, item) in &seed.placements {
         if !told(item) || crate::enemy_insanity::check::is_check(loc) {
             continue;
@@ -217,11 +219,12 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
     let hints: Vec<Said> = if on { pick(d, &plain, STONES)? } else { Vec::new() };
     let shown: std::collections::BTreeMap<String, String> = crate::frost::shown_names(rf, d, seed)?;
     let told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits_shown(d, &plain, npc, &shown);
-    if hints.is_empty() && keys.is_empty() && told.is_empty() {
+    let stones: Vec<(&str, String)> = if npc.mode() == RewardHints::Npc { crate::npc_hints::stones::lines(d, &plain)? } else { Vec::new() };
+    if hints.is_empty() && keys.is_empty() && told.is_empty() && stones.is_empty() {
         return Ok(Vec::new());
     }
     let mut outs: Vec<Out> = Vec::new();
-    if !hints.is_empty() {
+    if !hints.is_empty() || !stones.is_empty() {
         outs.push(rewrite(rf, FLOW, unmask)?);
     }
     let counted: std::collections::BTreeSet<&str> = keys.iter().copied().collect();
@@ -231,6 +234,9 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
             let mut b: Vec<u8> = raw.to_vec();
             if !hints.is_empty() {
                 b = apply(&b, &hints)?;
+            }
+            if !stones.is_empty() {
+                b = crate::npc_hints::stones::add_lines(&b, &stones)?;
             }
             if !keys.is_empty() {
                 b = crate::dungeon_text::apply_rings(&b, keys, &counted, english, &crate::key_rings::amount)?;

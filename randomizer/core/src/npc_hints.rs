@@ -14,6 +14,11 @@ use crate::sarc;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
 
+pub mod rewards;
+pub mod stones;
+
+use rewards::RewardHints;
+
 pub const SETTING: &str = "misc_hints";
 
 /// Highlight on and off, the same pair the game uses for key words.
@@ -39,6 +44,7 @@ pub enum Kind {
     Malon,
     Mido,
     Saria,
+    Reward,
 }
 
 pub const KINDS: [(Kind, &str, &str); 9] = [
@@ -58,19 +64,8 @@ pub fn kind_of(id: &str) -> Option<Kind> {
 }
 
 pub fn id_of(k: Kind) -> &'static str {
-    KINDS.iter().find(|x| x.0 == k).map_or("", |x| x.1)
+    KINDS.iter().find(|x| x.0 == k).map_or(rewards::SETTING, |x| x.1)
 }
-
-/// The medallions in altar order, with the event that holds each one when
-/// dungeon rewards are not shuffled.
-pub const MEDALLIONS: [(&str, &str); 6] = [
-    ("Forest Medallion", "Phantom Ganon"),
-    ("Fire Medallion", "Volvagia"),
-    ("Water Medallion", "Morpha"),
-    ("Shadow Medallion", "Bongo Bongo"),
-    ("Spirit Medallion", "Twinrova"),
-    ("Light Medallion", "ToT Reward from Rauru"),
-];
 
 /// Places that are events rather than catalog spots.
 const EVENT_PLACES: [(&str, &str); 2] = [
@@ -154,11 +149,16 @@ pub struct Edit {
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Opts {
     pub on: BS<Kind>,
+    pub rewards: RewardHints,
 }
 
 impl Opts {
     pub fn any(&self) -> bool {
-        !self.on.is_empty()
+        !self.on.is_empty() || self.rewards != RewardHints::Gossip
+    }
+
+    pub fn mode(&self) -> RewardHints {
+        if self.rewards == RewardHints::Gossip && self.has(Kind::Altar) { RewardHints::Altar } else { self.rewards }
     }
 
     pub fn has(&self, k: Kind) -> bool {
@@ -186,7 +186,7 @@ pub fn read(s: &crate::settings::Settings, kakariko_open: bool, bad: &mut Vec<St
             None => bad.push(format!("{SETTING} has an unknown hint {id}")),
         }
     }
-    Opts { on }
+    Opts { on, rewards: rewards::read(s, bad) }
 }
 
 /// Item name as a phrase: "a Progressive Hookshot", "the Lens of Truth",
@@ -355,23 +355,6 @@ pub fn edits_shown(d: &Data, seed: &SeedFile, o: &Opts, shown: &std::collections
     let mut push = |kind: Kind, file: &'static str, label: &str, op: Op, page_prefix: &'static str| {
         out.push(Edit { kind, file, label: label.to_string(), op, page_prefix });
     };
-    if o.has(Kind::Altar) {
-        let mut lines: Vec<String> = Vec::new();
-        for (m, boss) in MEDALLIONS {
-            let here = || where_is(d, seed, m).or_else(|| Some(boss.to_string())).and_then(|l| place(d, seed, &l));
-            if let Some(p) = world_of(seed, m).or_else(here) {
-                lines.push(format!("The {} rests in {}.", hi(m), hi(&p)));
-            }
-        }
-        if !lines.is_empty() {
-            let mut t: String = "Ye who would awaken the six sages, heed the words carved upon this stone.".to_string();
-            for pair in lines.chunks(2) {
-                t.push('|');
-                t.push_str(&pair.join(" "));
-            }
-            push(Kind::Altar, ALTAR_FILE, ALTAR_LABEL, Op::Append(t), "");
-        }
-    }
     if o.has(Kind::Dampe)
         && let Some(p) = place_of(d, seed, "Progressive Hookshot")
     {
@@ -518,6 +501,14 @@ pub fn edits_shown(d: &Data, seed: &SeedFile, o: &Opts, shown: &std::collections
         }
         push(Kind::Saria, SARIA_SCENE_FILE, SARIA_SCENE, Op::Append(t), "");
     }
+    match o.mode() {
+        RewardHints::Gossip => {}
+        RewardHints::Altar => out.extend(rewards::altar(d, seed)),
+        RewardHints::Npc => {
+            let told: bool = out.iter().any(|e| e.kind == Kind::Sheik);
+            out.extend(rewards::keepers(d, seed, told));
+        }
+    }
     out
 }
 
@@ -637,7 +628,12 @@ pub fn note(o: &Opts) -> Option<String> {
     if !o.any() {
         return None;
     }
-    let names: Vec<&str> = KINDS.iter().filter(|k| o.has(k.0)).map(|k| k.2).collect();
+    let mut names: Vec<&str> = KINDS.iter().filter(|k| k.0 != Kind::Altar && o.has(k.0)).map(|k| k.2).collect();
+    match o.mode() {
+        RewardHints::Gossip => {}
+        RewardHints::Altar => names.insert(0, "Temple of Time altar"),
+        RewardHints::Npc => names.insert(0, "Stone and Medallion keepers and four new Gossip Stones"),
+    }
     Some(format!(
         "Character hints: {}. Their lines are rewritten in every language (the hint itself is in English), experimental and untested in the game.",
         names.join(", ")
@@ -688,7 +684,7 @@ mod tests {
     }
 
     fn all() -> Opts {
-        Opts { on: KINDS.iter().map(|k| k.0).collect() }
+        Opts { on: KINDS.iter().map(|k| k.0).collect(), ..Opts::default() }
     }
 
     #[test]
@@ -811,7 +807,7 @@ mod tests {
     fn unticked_hints_change_nothing() {
         let d: Data = Data::load().unwrap();
         assert!(edits(&d, &seed(&[]), &Opts::default()).is_empty());
-        let only: Opts = Opts { on: [Kind::Mido].into_iter().collect() };
+        let only: Opts = Opts { on: [Kind::Mido].into_iter().collect(), ..Opts::default() };
         assert!(edits(&d, &seed(&[]), &only).iter().all(|e| e.kind == Kind::Mido));
     }
 }

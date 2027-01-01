@@ -37,6 +37,11 @@ assert.equal(eff.c, false);
 assert.deepEqual(eff.m, []);
 assert.deepEqual(r.skipped, []);
 
+const old_schema = { settings: [{ id: "h", kind: "multi", default: [], deps: [], choices: [{ id: "altar", hidden: true }, { id: "sheik" }] }] };
+assert.deepEqual(bulk_set(old_schema, {}, ["h"], true).vals.h, ["sheik"]);
+assert.deepEqual(bulk_set(old_schema, { h: ["altar"] }, ["h"], true).vals.h, ["altar", "sheik"]);
+assert.deepEqual(bulk_set(old_schema, { h: ["altar"] }, ["h"], false).vals.h, []);
+
 r = bulk_set(schema, {}, ["a", "zzz"], true);
 assert.deepEqual(effective(schema, r.vals).a, true);
 const lock = "starting_age!=adult|door_of_time_condition!=stones";

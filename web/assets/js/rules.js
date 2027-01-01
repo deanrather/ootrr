@@ -79,7 +79,7 @@ export function bulk_set(schema, vals, ids, on) {
     const s = by_id.get(id);
     if (!s) continue;
     if (s.kind === "toggle") want[id] = on;
-    else if (s.kind === "multi") want[id] = on ? s.choices.map((c) => c.id) : [];
+    else if (s.kind === "multi") want[id] = on ? s.choices.filter((c) => !c.hidden || (out[id] || []).includes(c.id)).map((c) => c.id) : [];
     else continue;
     out = with_value(schema, out, id, clone(want[id]));
   }

@@ -549,7 +549,7 @@ const STARTING_TAB: &[PortSection] = &[
 
 const HINTS_TAB: &[PortSection] = &[
     port("Gossip Stones", &[Entry::Plain("gossip_hints")]),
-    port("Character hints", &[Entry::Each(crate::npc_hints::SETTING)]),
+    port("Character hints", &[Entry::Plain(crate::npc_hints::rewards::SETTING), Entry::Each(crate::npc_hints::SETTING)]),
     port("Rewards and shops", &[Entry::Plain(crate::prize_text::SETTING), Entry::Plain(crate::prize_text::REVEAL), Entry::Plain(crate::scrub_prices::HINT)]),
     port("Chests", &[Entry::Plain(crate::chest_size::SETTING)]),
 ];

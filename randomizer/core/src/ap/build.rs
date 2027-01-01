@@ -263,7 +263,7 @@ mod tests {
         assert!(said.contains(&"They say that the Light Arrows lies in Ami's world.".to_string()), "{said:?}");
         assert!(!said.iter().any(|x| x.contains("AP: ") || x.contains("Rupees")), "{said:?}");
         assert_eq!(crate::npc_hints::item_phrase("AP: 99bd67686da0"), "Ami's Master Sword");
-        let o = crate::npc_hints::Opts { on: [crate::npc_hints::Kind::Altar].into() };
+        let o: crate::npc_hints::Opts = crate::npc_hints::Opts { on: [crate::npc_hints::Kind::Altar].into(), ..Default::default() };
         let altar: String = format!("{:?}", crate::npc_hints::edits(&d, &seed, &o));
         assert!(altar.contains("Ami's world"), "{altar}");
         drop(_extras);
