@@ -667,7 +667,7 @@ mod tests {
         let pk: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs[0].z).unwrap()).unwrap();
         let ar: Ainb = Ainb::parse(&sarc::get(&pk, ACTION_ROOT_CLONE).unwrap().data).unwrap();
         assert!(audit(&ar).is_empty());
-        for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:CoilLeap", "BasicAttack:BladeWave"] {
+        for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:CoilLeap"] {
             assert!(ar.cmd_root(cmd).is_some(), "{CLASS} missing {cmd}");
         }
         let bsa: Byml = y(&pk, BSA_CLONE);
@@ -684,7 +684,7 @@ mod tests {
         let step2_path: String = s(&step3_by.root, &["$parent"]).trim_start_matches("Work/").replace(".gyml", ".bgyml");
         assert!(step2_path.contains(CLASS), "{step2_path}");
         let step2_txt: String = format!("{:?}", y(&pk, &step2_path).root);
-        for var in ["FeintShort", "CoilLeap", "BladeWave"] {
+        for var in ["FeintShort", "CoilLeap"] {
             assert!(step2_txt.contains(var), "{step2_path} missing {var}");
         }
 
@@ -699,7 +699,7 @@ mod tests {
             let ar_ref: String = s(&bsa_i.root, &["ActionSlotMainAin"]).trim_start_matches("Work/AI/Root/Enemy/").replace(".ain", ".ainb");
             let ar_i: Ainb = Ainb::parse(&sarc::get(&es, &format!("AI/{ar_ref}")).unwrap().data).unwrap();
             assert!(audit(&ar_i).is_empty(), "{enemy} audit failed");
-            for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:CoilLeap", "BasicAttack:BladeWave"] {
+            for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:CoilLeap"] {
                 assert!(ar_i.cmd_root(cmd).is_some(), "{enemy} missing {cmd}");
             }
             let sched_p: String = s(&bsa_i.root, &["SchedulerParamPath"]).trim_start_matches("Work/").replace(".gyml", ".bgyml");

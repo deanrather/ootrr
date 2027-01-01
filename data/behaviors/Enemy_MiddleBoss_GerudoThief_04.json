@@ -44,31 +44,6 @@
         "recovery": 42,
         "recover_as": "Wait"
       }
-    },
-    {
-      "op": "behavior",
-      "id": "blade_wave",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "BladeWave",
-        "chance": 25,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "FireBall",
-        "bone": "Weapon_L",
-        "lead_step": "BackFlip",
-        "charge": 40,
-        "charge_as": "DoubleAttack_v2",
-        "face_frames": 26,
-        "speed": 13.0,
-        "follow": 30,
-        "recovery": 48,
-        "recover_as": "Wait",
-        "element": "fire",
-        "damage": 4,
-        "elink_user": "Twinrova_Bullet_FireBullet"
-      }
     }
   ]
 }
