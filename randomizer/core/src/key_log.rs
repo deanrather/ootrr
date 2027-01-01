@@ -23,6 +23,7 @@ mod content;
 mod quest;
 mod quests;
 mod tally;
+mod visits;
 
 pub use any_of::AnyOf;
 pub use at_least::AtLeast;
@@ -196,6 +197,7 @@ fn formulas(cards: &[Card]) -> Vec<(String, Vec<Node>)> {
 pub fn added_hashes(cards: &[Card]) -> Vec<u32> {
     let mut out: Vec<u32> = cards.iter().map(|c| hash_name(&flag(&c.id))).collect();
     out.extend(tallies(cards).map(|t| hash_name(&tally::flag_name(t))));
+    out.extend(visits::flags(cards).iter().map(|f| hash_name(f)));
     out.extend(formulas(cards).iter().map(|(n, _)| hash_name(n)));
     out.extend(ruled(cards).map(|(c, _)| hash_name(&done_exp(&c.id))));
     out
@@ -233,12 +235,13 @@ pub fn add_flags(y: &mut Byml, cards: &[Card]) -> Res<usize> {
         list.push(r);
     }
     let ints: usize = tally::add(y, tallies(cards))?;
+    let bools: usize = crate::ap::saved::add_bools(y, &visits::flags(cards))?;
     let mut exps: Vec<(String, Vec<Node>)> = formulas(cards);
     let game: &[Node] = y.root.get("Data").and_then(|d| d.get("BoolExp")).and_then(Node::as_arr).unwrap_or(&[]);
     let known: BS<u64> = game.iter().filter_map(row_hash).chain(exps.iter().map(|(n, _)| u64::from(hash_name(n)))).collect();
     exps.extend(ruled(cards).map(|(c, r)| (done_exp(&c.id), r.terms(|h| known.contains(&h)))));
     crate::bool_exp::add(y, &exps, "key log")?;
-    Ok(cards.len() + ints + exps.len())
+    Ok(cards.len() + ints + bools + exps.len())
 }
 
 fn check_flags(y: &Byml, cards: &[Card]) -> Res<()> {
@@ -486,19 +489,34 @@ fn arrival_entries(events: &Byml) -> Res<BS<String>> {
     Ok(out)
 }
 
-fn add_arrivals(b: &mut Bf, entries: &BS<String>) -> Res<usize> {
+fn add_arrivals(b: &mut Bf, entries: &BS<String>, seen: &[String]) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == ARRIVE_FLOW).ok_or(Error::Format("key log: the map arrival file has no flow"))?;
     if f.events.iter().any(|e| matches!(&e.kind, Kind::Sub { flow, entry, .. } if flow == BOOT_FLOW && entry == UPDATE)) {
         return Ok(0);
+    }
+    let marks: Vec<(&str, &str)> = visits::entries(seen);
+    if let Some((name, _)) = marks.iter().find(|(name, _)| !entries.contains(*name)) {
+        return Err(Error::Msg(format!("key log: no event plays the map arrival entry {name}")));
     }
     for name in entries {
         let at: usize = f.entries.iter().position(|e| e.name == *name).ok_or_else(|| Error::Msg(format!("key log: the map arrival flow has no entry {name}")))?;
         let next: u16 = f.entries[at].main;
         let call: u16 = f.push_as(PREFIX, Kind::Sub { next, params: None, flow: BOOT_FLOW.to_string(), entry: UPDATE.to_string() })?;
-        f.entries[at].main = call;
+        f.entries[at].main = match marks.iter().find(|(n, _)| n == name) {
+            Some((_, flag)) => mark(f, flag, call)?,
+            None => call,
+        };
         f.entries[at].subs.push(call);
     }
     Ok(entries.len())
+}
+
+fn mark(f: &mut Flow, flag: &str, then: u16) -> Res<u16> {
+    let mut k: Kind = crate::area_intros::set_bool(f, flag)?;
+    if let Kind::Action { next, .. } = &mut k {
+        *next = then;
+    }
+    f.push_as(PREFIX, k)
 }
 
 fn progress(f: &mut Flow, c: &Card, ui: bool, end: u16) -> Res<u16> {
@@ -611,7 +629,7 @@ pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
         let (flow, entry, before): (&str, &str, &str) = BOSS_WARP;
         crate::story_skip::stage_late(rf, late, work, flow, |b| add_hook(b, flow, entry, before).map(|_| ()))?;
         let entries: BS<String> = arrival_entries(&rf.read_byml(crate::progressive::SETTING_TABLE)?)?;
-        crate::story_skip::stage_late(rf, late, work, ARRIVE_FLOW, |b| add_arrivals(b, &entries).map(|_| ()))?;
+        crate::story_skip::stage_late(rf, late, work, ARRIVE_FLOW, |b| add_arrivals(b, &entries, &visits::flags(&log.cards)).map(|_| ()))?;
     }
     crate::story_skip::stage_late(rf, late, work, crate::start_state::FLOW, hook_opening)?;
     Ok(())
@@ -693,7 +711,7 @@ mod tests {
                     } else {
                         st.v.extend(bridge.flags().iter().take(n).map(|f| (hash_name(f), V::B(true))));
                     }
-                    st.v.insert(hash_name("IsVisitLocation.GanonCastle"), V::B(true));
+                    st.v.insert(hash_name("OOTRR_Visited_GanonCastle"), V::B(true));
                     st.v.insert(hash_name(crate::rainbow_bridge::PLAYED), V::B(crossed));
                     st.v.insert(hash_name(crate::medal_gate::LACS_PLAYED), V::B(played));
                     let ids: [&str; 2] = ["OOTRR_RainbowBridge", "OOTRR_LightArrows"];
@@ -1089,8 +1107,8 @@ mod tests {
     }
 
     const UNLOCKS: [(&str, &[&str]); 5] = [
-        ("MasterSword", &["IsVisitLocation.TimeTemple"]),
-        ("RainbowBridge", &["IsVisitLocation.GanonCastle"]),
+        ("MasterSword", &["OOTRR_Visited_TimeTemple"]),
+        ("RainbowBridge", &["OOTRR_Visited_GanonCastle"]),
         ("SkulltulasCurse", &["GatheringTokenGold_FirstTalk"]),
         ("Trading", &["IsGet.Item_PocketCucco", "IsGet.Item_ClaimCheck", "OOTRR_TradeGiven_PocketCucco"]),
         ("Beans", &["Get_MagicBeans", "IsPlantedMagicBean_SmallFarm.176409868210268833", "OOTRR_BeanGold_ZoraRiver", "Gimmick_MagicBeanSoil_KokiriForest", "Gimmick_MagicBeanSoil_ZoraRiver02"]),
@@ -1571,7 +1589,7 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let raw: Vec<u8> = staged_list(&rf.read_zs(LIST).unwrap());
         let base: Byml = Byml::parse(&raw).unwrap();
-        let listed = |y: &Byml| -> Vec<u32> { ["Enum", "Int", "BoolExp"].iter().flat_map(|t| hashes(y, t)).collect() };
+        let listed = |y: &Byml| -> Vec<u32> { ["Enum", "Int", "Bool", "BoolExp"].iter().flat_map(|t| hashes(y, t)).collect() };
         let old: BS<u32> = listed(&base).into_iter().collect();
         for v in mixes() {
             let mut y: Byml = base.clone();
@@ -1926,7 +1944,12 @@ mod tests {
         }
         let old: Bf = game_flow(&mut rf, ARRIVE_FLOW);
         let mut b: Bf = old.clone();
-        assert_eq!(add_arrivals(&mut b, &entries).unwrap(), entries.len());
+        let seen: Vec<String> = visits::flags(&everything());
+        assert_eq!(seen, ["OOTRR_Visited_TimeTemple", "OOTRR_Visited_GanonCastle"]);
+        assert_eq!(add_arrivals(&mut b, &entries, &seen).unwrap(), entries.len());
+        let temple: [&str; 4] = ["Dm_SY_BancChangeArrive_Market", "Dm_SY_BancChangeArrive_Market_01", "Dm_SY_BancChangeArrive_Market_02", "Dm_SY_BancChangeArrive_Market_03"];
+        let castle: [&str; 3] = ["Dm_SY_BancChangeArrive_GanonCastle_01", "Dm_SY_BancChangeArrive_GanonCastle_02", "GanonCastle_Adult_Field_Entry"];
+        let mut marked: BS<&str> = BS::new();
         let (f, was): (&Flow, &Flow) = (flow_of(&b, ARRIVE_FLOW), flow_of(&old, ARRIVE_FLOW));
         for (e, o) in f.entries.iter().zip(&was.entries) {
             if !entries.contains(&e.name) {
@@ -1934,14 +1957,53 @@ mod tests {
                 continue;
             }
             let want: Kind = Kind::Sub { next: o.main, params: None, flow: BOOT_FLOW.to_string(), entry: UPDATE.to_string() };
-            assert_eq!(f.events[usize::from(e.main)].kind, want, "{}", e.name);
-            assert_eq!(e.subs, [o.subs.clone(), vec![e.main]].concat(), "{}", e.name);
+            let mut call: u16 = e.main;
+            if let Kind::Action { next, actor, act, params: Some(p) } = &f.events[usize::from(e.main)].kind {
+                let a: &crate::bfevfl::Actor = &f.actors[usize::from(*actor)];
+                assert_eq!((a.name.as_str(), a.actions[usize::from(*act)].as_str()), ("GameDataActor", "EventTriggerSetGameDataBool"), "{}", e.name);
+                let name: &str = if temple.contains(&e.name.as_str()) { "OOTRR_Visited_TimeTemple" } else { "OOTRR_Visited_GanonCastle" };
+                assert_eq!(p.get("GameDataName"), Some(&Val::Str(name.to_string())), "{}", e.name);
+                assert_eq!(p.get("Value"), Some(&Val::Bool(0x8000_0001)), "{}", e.name);
+                marked.insert(&e.name);
+                call = *next;
+            }
+            assert_eq!(f.events[usize::from(call)].kind, want, "{}", e.name);
+            assert_eq!(e.subs, [o.subs.clone(), vec![call]].concat(), "{}", e.name);
         }
+        assert_eq!(marked, temple.into_iter().chain(castle).collect::<BS<&str>>());
         b.write_checked().unwrap();
         let once: Bf = b.clone();
-        assert_eq!(add_arrivals(&mut b, &entries).unwrap(), 0);
+        assert_eq!(add_arrivals(&mut b, &entries, &seen).unwrap(), 0);
         assert_eq!(b, once, "a second patch adds nothing");
-        assert!(add_arrivals(&mut old.clone(), &BS::from(["Nope".to_string()])).unwrap_err().to_string().contains("Nope"));
+        assert!(add_arrivals(&mut old.clone(), &BS::from(["Nope".to_string()]), &[]).unwrap_err().to_string().contains("Nope"));
+        assert!(add_arrivals(&mut old.clone(), &BS::from([ARRIVE_ENTRY.to_string()]), &seen).unwrap_err().to_string().contains(temple[0]));
+    }
+
+    #[test]
+    fn bug_the_visit_flags_are_saved_start_false_and_no_intro_skip_sets_them() {
+        use crate::settings::{Settings, Value};
+        use crate::start_state::Ops;
+        let ours: [&str; 2] = ["OOTRR_Visited_TimeTemple", "OOTRR_Visited_GanonCastle"];
+        let mut s: Settings = Settings::default();
+        s.set("skip_intro", Value::Bool(true)).unwrap();
+        s.set("skip_area_intros", Value::Bool(true)).unwrap();
+        let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+        assert!(p.intro);
+        let mut ops: Ops = crate::start_state::first_visit();
+        ops.flags.extend(p.start_flags());
+        let more: Ops = crate::start_state::visits(&ops);
+        ops.flags.extend(more.flags);
+        for set in ["IsVisitLocation.TimeTemple", "IsVisitLocation.GanonCastle"] {
+            assert!(ops.flags.contains(&(set.to_string(), true)), "{set}");
+        }
+        assert!(!ops.flags.iter().any(|(n, _)| ours.contains(&n.as_str())));
+        let Some(mut rf) = real() else { return };
+        let mut y: Byml = Byml::parse(&staged_list(&rf.read_zs(LIST).unwrap())).unwrap();
+        add_flags(&mut y, &everything()).unwrap();
+        let bools: Vec<Node> = rows(&y, "Bool");
+        for f in ours {
+            assert!(bools.contains(&crate::ap::saved::row(f)), "{f}");
+        }
     }
 
     fn warp_calls(b: &Bf) -> BS<(String, String)> {

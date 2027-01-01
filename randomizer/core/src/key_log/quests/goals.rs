@@ -4,6 +4,7 @@ use crate::key_log::card::{number_tag, Rule};
 use crate::key_log::content::Plan;
 use crate::key_log::quest::{Objective, Quest, Task};
 use crate::key_log::tally::{goal_name, tag, Tally};
+use crate::key_log::visits::CASTLE;
 use crate::medal_gate::{Goal, LACS_PLAYED};
 use crate::rainbow_bridge::PLAYED;
 use crate::triforce::COUNTER;
@@ -64,7 +65,7 @@ fn rainbow_bridge(g: Goal) -> Res<Quest> {
         description: BRIDGE_BODY.to_string(),
         heading: None,
         intro: false,
-        unlock: Some("IsVisitLocation.GanonCastle".to_string()),
+        unlock: Some(CASTLE.to_string()),
         done_override: rule(&[PLAYED]),
         tallies: c.tallies,
         any: Vec::new(),
@@ -175,7 +176,7 @@ mod tests {
         assert_eq!((c.body.as_str(), c.heading.as_str()), ("A deep chasm bars Link from Ganon's Castle.\nThe power of the Sages may forge a path across.", "Forge a Path Across"));
         assert_eq!(c.lines, [Line::Shown(line)]);
         assert_eq!(c.gates(), [ALWAYS]);
-        assert_eq!((c.unlock.as_deref(), &c.done), (Some("IsVisitLocation.GanonCastle"), &wants(CROSSED)));
+        assert_eq!((c.unlock.as_deref(), &c.done), (Some("OOTRR_Visited_GanonCastle"), &wants(CROSSED)));
     }
 
     #[test]

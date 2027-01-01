@@ -4,6 +4,7 @@ use crate::error::Res;
 use crate::key_log::any_of::AnyOf;
 use crate::key_log::content::Plan;
 use crate::key_log::quest::{Objective, Quest, Task};
+use crate::key_log::visits::TEMPLE;
 
 const ID: &str = "OOTRR_MasterSword";
 const HAS_OCARINA: &str = "OOTRR_HasOcarina_Exp";
@@ -16,7 +17,9 @@ const STONES: [(&str, &str); 3] = [
 ];
 const BOSSES: [(&str, &str); 2] = [("Clear Dodongo's Cavern", DODONGO), ("Clear Jabu-Jabu's Belly", BARINADE)];
 const SWORD: [(&str, &str); 1] = [("Find the missing blade", "IsGet.Weapon_Sword_Master")];
-const CLOSED_BODY: &str = "The Door of Time stands sealed within the Temple of Time.\nAn ocarina, a sacred song, and three stones hold the key.";
+const STONES_BODY: &str = "The Door of Time stands sealed within the Temple of Time.\nAn ocarina, a sacred song, and three stones hold the key.";
+const SONG_BODY: &str = "The Door of Time stands sealed within the Temple of Time.\nAn ocarina and a sacred song hold the key.";
+const VANILLA_BODY: &str = "The Door of Time stands sealed within the Temple of Time.\nTrials across Hyrule hold the key to opening it.";
 const OPEN_BODY: &str = "The pedestal behind the Door of Time stands empty.\nLink must search Hyrule for what once rested there.";
 
 fn quest(body: &str, heading: &str, tasks: &[(&str, &str)], any: Vec<AnyOf>) -> Quest {
@@ -26,7 +29,7 @@ fn quest(body: &str, heading: &str, tasks: &[(&str, &str)], any: Vec<AnyOf>) -> 
         description: body.to_string(),
         heading: None,
         intro: false,
-        unlock: Some("IsVisitLocation.TimeTemple".to_string()),
+        unlock: Some(TEMPLE.to_string()),
         done_override: None,
         tallies: Vec::new(),
         any,
@@ -47,12 +50,18 @@ fn closed(door: &Opts) -> Option<Quest> {
         tasks.extend(PLAY);
         any.push(AnyOf::new(HAS_OCARINA, &OCARINAS));
     }
-    match door.need {
-        _ if door.only => {}
-        Need::Stones => tasks.extend(STONES),
-        Need::Vanilla => tasks.extend(BOSSES),
-    }
-    (!tasks.is_empty()).then(|| quest(CLOSED_BODY, "Open the Door of Time", &tasks, any))
+    let body: &str = match door.need {
+        _ if door.only => SONG_BODY,
+        Need::Stones => {
+            tasks.extend(STONES);
+            STONES_BODY
+        }
+        Need::Vanilla => {
+            tasks.extend(BOSSES);
+            VANILLA_BODY
+        }
+    };
+    (!tasks.is_empty()).then(|| quest(body,"Open the Door of Time", &tasks, any))
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
@@ -75,6 +84,8 @@ mod tests {
     use crate::settings::{Settings, Value};
 
     const DOOR: &str = "The Door of Time stands sealed within the Temple of Time.\nAn ocarina, a sacred song, and three stones hold the key.";
+    const SONG_DOOR: &str = "The Door of Time stands sealed within the Temple of Time.\nAn ocarina and a sacred song hold the key.";
+    const TRIALS_DOOR: &str = "The Door of Time stands sealed within the Temple of Time.\nTrials across Hyrule hold the key to opening it.";
     const OCARINA: (&str, &str) = ("Find an Ocarina", "OOTRR_HasOcarina_Exp");
     const SONG: (&str, &str) = ("Learn the Song of Time", "IsGet.Item_Melody_TimeSong");
     const EMERALD: (&str, &str) = ("Find the Kokiri's Emerald", "IsGet.Item_Stone_Forest");
@@ -96,7 +107,7 @@ mod tests {
         let v: Vec<Card> = lower(&quests(p).unwrap()).unwrap();
         let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
         assert_eq!((c.kind, c.title.as_str(), c.body.as_str(), c.heading.as_str()), (Kind::Single, "Temple of Time", body, heading));
-        assert_eq!(c.unlock.as_deref(), Some("IsVisitLocation.TimeTemple"));
+        assert_eq!(c.unlock.as_deref(), Some("OOTRR_Visited_TimeTemple"));
         assert_eq!(c.lines, tasks.iter().map(|(text, done)| Line::Left { done: done.to_string(), text: text.to_string() }).collect::<Vec<Line>>());
         assert_eq!(c.done, Rule::all(tasks.iter().map(|(_, done)| (done.to_string(), true))));
         let ocarina: usize = usize::from(tasks.contains(&OCARINA));
@@ -111,20 +122,20 @@ mod tests {
 
     #[test]
     fn feat_a_vanilla_door_asks_for_the_ocarina_the_song_and_the_two_bosses() {
-        check(&plan("vanilla", true, false), DOOR, "Open the Door of Time", &[OCARINA, SONG, DODONGO_TASK, BARINADE_TASK]);
+        check(&plan("vanilla", true, false), TRIALS_DOOR, "Open the Door of Time", &[OCARINA, SONG, DODONGO_TASK, BARINADE_TASK]);
     }
 
     #[test]
     fn feat_a_song_only_door_asks_for_the_ocarina_and_the_song_whatever_the_song_toggle_says() {
         for song in [true, false] {
-            check(&plan("song", song, false), DOOR, "Open the Door of Time", &[OCARINA, SONG]);
+            check(&plan("song", song, false), SONG_DOOR, "Open the Door of Time", &[OCARINA, SONG]);
         }
     }
 
     #[test]
     fn feat_a_door_that_needs_no_song_leaves_out_the_ocarina_and_the_song() {
         check(&plan("stones", false, false), DOOR, "Open the Door of Time", &[EMERALD, RUBY, SAPPHIRE]);
-        check(&plan("vanilla", false, false), DOOR, "Open the Door of Time", &[DODONGO_TASK, BARINADE_TASK]);
+        check(&plan("vanilla", false, false), TRIALS_DOOR, "Open the Door of Time", &[DODONGO_TASK, BARINADE_TASK]);
         let none: Opts = Opts { only: true, song: false, ..Opts::default() };
         assert!(quests(&Plan { time_door: none, ..Plan::default() }).unwrap().is_empty());
     }
